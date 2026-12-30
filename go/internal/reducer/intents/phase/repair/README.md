@@ -29,7 +29,7 @@ instead, alongside the rest of that package's readiness vocabulary.
 | `StateLookup` | resolves whether one exact readiness phase is already published |
 
 `cmd/reducer`'s construction (`main_helpers.go`, `config_projection.go`) and
-`internal/reducer/service.go`'s field name the `repair` leaf directly
+`internal/reducer/engine/service.go`'s field name the `repair` leaf directly
 (`Repairer`, `Config`): retired the `GraphProjectionPhaseRepairer` /
 `GraphProjectionPhaseRepairerConfig` root aliases once those last callers
 moved.
@@ -68,4 +68,4 @@ though the generation-scoped phase key is still safe to replay.
 ## Related docs
 
 - `go/internal/reducer/README.md` — the root package and its subpackage inventory
-- `go/internal/reducer/gpphase/README.md` — the repair shape and phase/keyspace vocabulary this package drains
+- `go/internal/reducer/intents/readiness/README.md` — the repair shape and phase/keyspace vocabulary this package drains

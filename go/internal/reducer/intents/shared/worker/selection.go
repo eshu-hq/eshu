@@ -8,21 +8,21 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 const maxSharedSelectionScanLimit = 10_000
 
 // PartitionBatchResult holds the result of selecting one partition batch.
 type PartitionBatchResult struct {
-	LatestRows  []sharedintent.Row
-	BlockedRows []sharedintent.Row
+	LatestRows  []model.Row
+	BlockedRows []model.Row
 	// TerminalRows are phase-ready rows that are complete with no edge — the
 	// handles_route #2809 terminal-no-endpoint set. They are retracted (to clear
 	// any stale edge whose endpoint vanished) and marked complete, but never
 	// written and never deferred, so a route-only repo cannot stall the backlog.
-	TerminalRows []sharedintent.Row
+	TerminalRows []model.Row
 	StaleIDs     []string
 	StaleCount   int
 	// SupersededGenerationCount is the subset of StaleIDs drained because the
@@ -38,7 +38,7 @@ type PartitionBatchResult struct {
 	// AbsentKeptRows are absent-acceptance rows whose scope generation
 	// still exists (torn writes). They are never drained; the caller counts
 	// and WARNs on them.
-	AbsentKeptRows []sharedintent.Row
+	AbsentKeptRows []model.Row
 	BlockedCount   int
 	TerminalCount  int
 	// IndexedSelection is true when candidates were read through the indexed
@@ -61,7 +61,7 @@ type PartitionBatchResult struct {
 	// cache hits, and store durations (#7724 telemetry: per-visit
 	// prefetch keys/queries/rows/cache-hits + durations). Acceptance
 	// CacheHits is always zero: acceptance is never cached.
-	PrefetchStats sharedintent.PrefetchStats
+	PrefetchStats model.PrefetchStats
 }
 
 // LatestIntentsByRepoAndPartition deduplicates intents to the most recent per
@@ -79,15 +79,15 @@ type PartitionBatchResult struct {
 // commits (#3451). Mirroring the refresh-first primary key guarantees the
 // refresh leads the surviving set regardless of its created_at relative to the
 // head upsert edges.
-func LatestIntentsByRepoAndPartition(intents []sharedintent.Row) ([]sharedintent.Row, []string) {
+func LatestIntentsByRepoAndPartition(intents []model.Row) ([]model.Row, []string) {
 	if len(intents) == 0 {
 		return nil, nil
 	}
 
-	sorted := make([]sharedintent.Row, len(intents))
+	sorted := make([]model.Row, len(intents))
 	copy(sorted, intents)
 	sort.SliceStable(sorted, func(i, j int) bool {
-		ri, rj := sharedintent.IsRepoRefreshRow(sorted[i]), sharedintent.IsRepoRefreshRow(sorted[j])
+		ri, rj := model.IsRepoRefreshRow(sorted[i]), model.IsRepoRefreshRow(sorted[j])
 		if ri != rj {
 			return ri // refresh rows sort first (true > false)
 		}
@@ -105,7 +105,7 @@ func LatestIntentsByRepoAndPartition(intents []sharedintent.Row) ([]sharedintent
 		partitionKey     string
 	}
 
-	latestByKey := make(map[repoPartitionKey]sharedintent.Row)
+	latestByKey := make(map[repoPartitionKey]model.Row)
 	order := make([]repoPartitionKey, 0)
 	var supersededIDs []string
 
@@ -129,7 +129,7 @@ func LatestIntentsByRepoAndPartition(intents []sharedintent.Row) ([]sharedintent
 		latestByKey[k] = intent
 	}
 
-	result := make([]sharedintent.Row, 0, len(order))
+	result := make([]model.Row, 0, len(order))
 	for _, k := range order {
 		result = append(result, latestByKey[k])
 	}
@@ -141,9 +141,9 @@ func LatestIntentsByRepoAndPartition(intents []sharedintent.Row) ([]sharedintent
 // generation) and stale (mismatching generation) sets, matching the Python
 // _filter_authoritative_intents function.
 func FilterAuthoritativeIntents(
-	intents []sharedintent.Row,
-	acceptedGen sharedintent.AcceptedGenerationLookup,
-) (active []sharedintent.Row, staleIDs []string) {
+	intents []model.Row,
+	acceptedGen model.AcceptedGenerationLookup,
+) (active []model.Row, staleIDs []string) {
 	for _, intent := range intents {
 		key, ok := intent.AcceptanceKey()
 		if !ok {
@@ -175,11 +175,11 @@ func SelectPartitionBatch(
 	domain string,
 	partitionID, partitionCount int,
 	batchLimit int,
-	acceptedGen sharedintent.AcceptedGenerationLookup,
-	prefetch sharedintent.AcceptedGenerationPrefetch,
-	readinessLookup gpphase.ReadinessLookup,
-	readinessPrefetch gpphase.ReadinessPrefetch,
-	endpointPresence gpphase.EndpointPresenceLookup,
+	acceptedGen model.AcceptedGenerationLookup,
+	prefetch model.AcceptedGenerationPrefetch,
+	readinessLookup readiness.ReadinessLookup,
+	readinessPrefetch readiness.ReadinessPrefetch,
+	endpointPresence readiness.EndpointPresenceLookup,
 ) (PartitionBatchResult, error) {
 	if batchLimit < 1 {
 		batchLimit = 1
@@ -199,8 +199,8 @@ func SelectPartitionBatch(
 	// Prefetch telemetry rides on the context so the frozen prefetch
 	// signatures stay unchanged (#7724 1A). Cancellation still flows:
 	// the wrapper only adds the stats value.
-	var prefetchStats sharedintent.PrefetchStats
-	ctx = sharedintent.ContextWithPrefetchStats(ctx, &prefetchStats)
+	var prefetchStats model.PrefetchStats
+	ctx = model.ContextWithPrefetchStats(ctx, &prefetchStats)
 
 	// Cross-round readiness cache (#7724 1B): each widen round re-scans a
 	// superset of the previous window, so rounds share most of their

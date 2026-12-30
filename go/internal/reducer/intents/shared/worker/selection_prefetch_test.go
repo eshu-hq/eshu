@@ -12,12 +12,12 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
-func selectionTestRow(domain, scope, unit, gen string, i int) sharedintent.Row {
-	return sharedintent.Row{
+func selectionTestRow(domain, scope, unit, gen string, i int) model.Row {
+	return model.Row{
 		IntentID:         fmt.Sprintf("intent-%s-%d", scope, i),
 		ProjectionDomain: domain,
 		PartitionKey:     fmt.Sprintf("part-%s-%d", scope, i),
@@ -53,26 +53,26 @@ func TestSelectPartitionBatchCachesReadinessAcrossRounds(t *testing.T) {
 	t.Parallel()
 
 	const domain = reducercontract.DomainSQLRelationships
-	var pending []sharedintent.Row
+	var pending []model.Row
 	for i := 0; i < 50; i++ {
 		pending = append(pending, selectionTestRow(domain, fmt.Sprintf("scope-%d", i), fmt.Sprintf("unit-%d", i), "gen-1", i))
 	}
 	reader := &stubSharedIntentReader{
-		limitResponder: func(limit int) []sharedintent.Row {
+		limitResponder: func(limit int) []model.Row {
 			if limit > len(pending) {
 				limit = len(pending)
 			}
-			return append([]sharedintent.Row(nil), pending[:limit]...)
+			return append([]model.Row(nil), pending[:limit]...)
 		},
 	}
 
-	acceptAll := func(_ context.Context, intents []sharedintent.Row) (sharedintent.AcceptedGenerationLookup, error) {
-		return func(key sharedintent.AcceptanceKey) (string, bool) { return "gen-1", true }, nil
+	acceptAll := func(_ context.Context, intents []model.Row) (model.AcceptedGenerationLookup, error) {
+		return func(key model.AcceptanceKey) (string, bool) { return "gen-1", true }, nil
 	}
-	var readinessCalls [][]gpphase.PhaseKey
-	neverReady := func(_ context.Context, keys []gpphase.PhaseKey, _ gpphase.Phase) (gpphase.ReadinessLookup, error) {
+	var readinessCalls [][]readiness.PhaseKey
+	neverReady := func(_ context.Context, keys []readiness.PhaseKey, _ readiness.Phase) (readiness.ReadinessLookup, error) {
 		readinessCalls = append(readinessCalls, keys)
-		return func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) { return false, false }, nil
+		return func(readiness.PhaseKey, readiness.Phase) (bool, bool) { return false, false }, nil
 	}
 
 	batch, err := SelectPartitionBatch(context.Background(), reader, domain, 0, 1, 10,
@@ -87,7 +87,7 @@ func TestSelectPartitionBatchCachesReadinessAcrossRounds(t *testing.T) {
 		t.Fatalf("readiness prefetch called %d times, want 3 (once per round)", len(readinessCalls))
 	}
 
-	seen := make(map[gpphase.PhaseKey]int)
+	seen := make(map[readiness.PhaseKey]int)
 	for round, keys := range readinessCalls {
 		for _, key := range keys {
 			if prev, dup := seen[key]; dup {
@@ -113,27 +113,27 @@ func TestSelectPartitionBatchRefreshesAcceptanceEveryRound(t *testing.T) {
 	t.Parallel()
 
 	const domain = reducercontract.DomainWorkloadDependency
-	var pending []sharedintent.Row
+	var pending []model.Row
 	for i := 0; i < 30; i++ {
 		pending = append(pending, selectionTestRow(domain, fmt.Sprintf("scope-%d", i), fmt.Sprintf("unit-%d", i), "gen-2", i))
 	}
 	reader := &stubSharedIntentReader{
-		limitResponder: func(limit int) []sharedintent.Row {
+		limitResponder: func(limit int) []model.Row {
 			if limit > len(pending) {
 				limit = len(pending)
 			}
-			return append([]sharedintent.Row(nil), pending[:limit]...)
+			return append([]model.Row(nil), pending[:limit]...)
 		},
 	}
 
 	acceptanceCalls := 0
-	changingAcceptance := func(_ context.Context, _ []sharedintent.Row) (sharedintent.AcceptedGenerationLookup, error) {
+	changingAcceptance := func(_ context.Context, _ []model.Row) (model.AcceptedGenerationLookup, error) {
 		acceptanceCalls++
 		generation := "gen-1"
 		if acceptanceCalls >= 2 {
 			generation = "gen-2"
 		}
-		return func(sharedintent.AcceptanceKey) (string, bool) { return generation, true }, nil
+		return func(model.AcceptanceKey) (string, bool) { return generation, true }, nil
 	}
 
 	batch, err := SelectPartitionBatch(context.Background(), reader, domain, 0, 1, 10,
@@ -160,22 +160,22 @@ func TestSelectPartitionBatchDrainRereadBypassesCache(t *testing.T) {
 	t.Parallel()
 
 	const domain = reducercontract.DomainSQLRelationships
-	var pending []sharedintent.Row
+	var pending []model.Row
 	for i := 0; i < 5; i++ {
 		pending = append(pending, selectionTestRow(domain, "scope-a", "unit-a", "gen-1", i))
 	}
 	reader := &stubSupersededReader{stubSharedIntentReader: stubSharedIntentReader{pending: pending}}
 
-	acceptAll := func(_ context.Context, _ []sharedintent.Row) (sharedintent.AcceptedGenerationLookup, error) {
-		return func(sharedintent.AcceptanceKey) (string, bool) { return "gen-1", true }, nil
+	acceptAll := func(_ context.Context, _ []model.Row) (model.AcceptedGenerationLookup, error) {
+		return func(model.AcceptanceKey) (string, bool) { return "gen-1", true }, nil
 	}
 	readinessCalls := 0
-	publishBetweenReads := func(_ context.Context, _ []gpphase.PhaseKey, _ gpphase.Phase) (gpphase.ReadinessLookup, error) {
+	publishBetweenReads := func(_ context.Context, _ []readiness.PhaseKey, _ readiness.Phase) (readiness.ReadinessLookup, error) {
 		readinessCalls++
 		if readinessCalls == 1 {
-			return func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) { return false, false }, nil
+			return func(readiness.PhaseKey, readiness.Phase) (bool, bool) { return false, false }, nil
 		}
-		return func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) { return true, true }, nil
+		return func(readiness.PhaseKey, readiness.Phase) (bool, bool) { return true, true }, nil
 	}
 
 	batch, err := SelectPartitionBatch(context.Background(), reader, domain, 0, 1, 100,
@@ -205,32 +205,32 @@ func TestSelectPartitionBatchReportsSelectionStats(t *testing.T) {
 	t.Parallel()
 
 	const domain = reducercontract.DomainSQLRelationships
-	var pending []sharedintent.Row
+	var pending []model.Row
 	for i := 0; i < 50; i++ {
 		pending = append(pending, selectionTestRow(domain, fmt.Sprintf("scope-%d", i), fmt.Sprintf("unit-%d", i), "gen-1", i))
 	}
 	reader := &stubSharedIntentReader{
-		limitResponder: func(limit int) []sharedintent.Row {
+		limitResponder: func(limit int) []model.Row {
 			if limit > len(pending) {
 				limit = len(pending)
 			}
-			return append([]sharedintent.Row(nil), pending[:limit]...)
+			return append([]model.Row(nil), pending[:limit]...)
 		},
 	}
 
-	recordingAcceptance := func(ctx context.Context, intents []sharedintent.Row) (sharedintent.AcceptedGenerationLookup, error) {
-		seen := make(map[sharedintent.AcceptanceKey]struct{})
+	recordingAcceptance := func(ctx context.Context, intents []model.Row) (model.AcceptedGenerationLookup, error) {
+		seen := make(map[model.AcceptanceKey]struct{})
 		for _, intent := range intents {
 			if key, ok := intent.AcceptanceKey(); ok {
 				seen[key] = struct{}{}
 			}
 		}
-		sharedintent.RecordPrefetch(ctx, sharedintent.PrefetchKindAcceptance, len(seen), 1, len(seen), 0, time.Millisecond)
-		return func(sharedintent.AcceptanceKey) (string, bool) { return "gen-1", true }, nil
+		model.RecordPrefetch(ctx, model.PrefetchKindAcceptance, len(seen), 1, len(seen), 0, time.Millisecond)
+		return func(model.AcceptanceKey) (string, bool) { return "gen-1", true }, nil
 	}
-	recordingReadiness := func(ctx context.Context, keys []gpphase.PhaseKey, _ gpphase.Phase) (gpphase.ReadinessLookup, error) {
-		sharedintent.RecordPrefetch(ctx, sharedintent.PrefetchKindReadiness, len(keys), 1, 0, 0, time.Millisecond)
-		return func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) { return false, false }, nil
+	recordingReadiness := func(ctx context.Context, keys []readiness.PhaseKey, _ readiness.Phase) (readiness.ReadinessLookup, error) {
+		model.RecordPrefetch(ctx, model.PrefetchKindReadiness, len(keys), 1, 0, 0, time.Millisecond)
+		return func(readiness.PhaseKey, readiness.Phase) (bool, bool) { return false, false }, nil
 	}
 
 	batch, err := SelectPartitionBatch(context.Background(), reader, domain, 0, 1, 10,
@@ -266,13 +266,13 @@ func TestSelectPartitionBatchPrefetchErrorFailsSelection(t *testing.T) {
 
 	const domain = reducercontract.DomainSQLRelationships
 	reader := &stubSharedIntentReader{
-		pending: []sharedintent.Row{selectionTestRow(domain, "scope-a", "unit-a", "gen-1", 0)},
+		pending: []model.Row{selectionTestRow(domain, "scope-a", "unit-a", "gen-1", 0)},
 	}
-	failing := func(_ context.Context, _ []sharedintent.Row) (sharedintent.AcceptedGenerationLookup, error) {
+	failing := func(_ context.Context, _ []model.Row) (model.AcceptedGenerationLookup, error) {
 		return nil, errors.New("boom")
 	}
-	neverReady := func(_ context.Context, _ []gpphase.PhaseKey, _ gpphase.Phase) (gpphase.ReadinessLookup, error) {
-		return func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) { return false, false }, nil
+	neverReady := func(_ context.Context, _ []readiness.PhaseKey, _ readiness.Phase) (readiness.ReadinessLookup, error) {
+		return func(readiness.PhaseKey, readiness.Phase) (bool, bool) { return false, false }, nil
 	}
 
 	_, err := SelectPartitionBatch(context.Background(), reader, domain, 0, 1, 100,
@@ -291,14 +291,14 @@ func TestSelectPartitionBatchErrorReturnsPartialStats(t *testing.T) {
 
 	const domain = reducercontract.DomainSQLRelationships
 	reader := &stubSharedIntentReader{
-		pending: []sharedintent.Row{selectionTestRow(domain, "scope-a", "unit-a", "gen-1", 0)},
+		pending: []model.Row{selectionTestRow(domain, "scope-a", "unit-a", "gen-1", 0)},
 	}
-	recordThenFail := func(ctx context.Context, rows []sharedintent.Row) (sharedintent.AcceptedGenerationLookup, error) {
-		sharedintent.RecordPrefetch(ctx, sharedintent.PrefetchKindAcceptance, len(rows), 1, 0, 0, time.Millisecond)
+	recordThenFail := func(ctx context.Context, rows []model.Row) (model.AcceptedGenerationLookup, error) {
+		model.RecordPrefetch(ctx, model.PrefetchKindAcceptance, len(rows), 1, 0, 0, time.Millisecond)
 		return nil, errors.New("boom")
 	}
-	neverReady := func(_ context.Context, _ []gpphase.PhaseKey, _ gpphase.Phase) (gpphase.ReadinessLookup, error) {
-		return func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) { return false, false }, nil
+	neverReady := func(_ context.Context, _ []readiness.PhaseKey, _ readiness.Phase) (readiness.ReadinessLookup, error) {
+		return func(readiness.PhaseKey, readiness.Phase) (bool, bool) { return false, false }, nil
 	}
 
 	batch, err := SelectPartitionBatch(context.Background(), reader, domain, 0, 1, 100,

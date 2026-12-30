@@ -19,7 +19,7 @@
 # Hand-derived, and non-vacuous now a fault cell exists:
 # S3ExternalPrincipalGrantMaterializationHandler embeds
 # `FactLoader factload.FactLoader`
-# (go/internal/reducer/s3grant/s3_external_principal_grant_materialization.go)
+# (go/internal/reducer/aws/s3/grant/materialization.go)
 # and Handle refuses to run without it (:92-93) before passing it to
 # factload.LoadFactsForKinds (:119), which pages over FROM fact_records
 # (go/internal/storage/postgres/facts_filtered.go:49,75,103,130), so an
@@ -82,6 +82,6 @@ IFA_FAMILY_RETRY_BASELINE_VAR[s3_external_principal_grant]=""
 # instead.
 IFA_FAMILY_FAULT_SHARED_DRIVE[s3_external_principal_grant]="0"
 
-IFA_FAMILY_HANDLER_GO_FILE[s3_external_principal_grant]="go/internal/reducer/s3grant/s3_external_principal_grant_materialization.go"
+IFA_FAMILY_HANDLER_GO_FILE[s3_external_principal_grant]="go/internal/reducer/aws/s3/grant/materialization.go"
 
 IFA_FAMILY_NAMES+=(s3_external_principal_grant)

@@ -8,7 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 )
 
 const (
@@ -67,7 +67,7 @@ func rdsPostureEnvelope(resourceType, arn, identifier string, public bool) facts
 }
 
 func rdsUID(resourceType, arn string) string {
-	return cloudjoin.CloudResourceUID(testRDSAccount, testRDSRegion, resourceType, arn)
+	return join.CloudResourceUID(testRDSAccount, testRDSRegion, resourceType, arn)
 }
 
 func TestExtractRDSPostureRowsProjectsInstanceAndCluster(t *testing.T) {
@@ -260,7 +260,7 @@ func TestExtractRDSPostureRowsQuarantinesMissingRequiredField(t *testing.T) {
 		t.Fatalf("tally.updated = %d, want 1", tally.updated)
 	}
 	for _, row := range rows {
-		if row["uid"] == cloudjoin.CloudResourceUID("", testRDSRegion, testRDSInstance, instanceARN) {
+		if row["uid"] == join.CloudResourceUID("", testRDSRegion, testRDSInstance, instanceARN) {
 			t.Fatalf("found a row with a fabricated empty-account_id uid: %#v", row)
 		}
 	}

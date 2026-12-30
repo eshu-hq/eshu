@@ -7,7 +7,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	incidentv1 "github.com/eshu-hq/eshu-sdk/factschema/incident/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // DecodeIncidentRecord decodes one incident.record envelope into the typed
@@ -21,7 +21,7 @@ import (
 func DecodeIncidentRecord(env facts.Envelope) (incidentv1.IncidentRecord, error) {
 	record, err := factschema.DecodeIncidentRecord(FactschemaEnvelope(env))
 	if err != nil {
-		return incidentv1.IncidentRecord{}, factdecode.NewFactDecodeError(factschema.FactKindIncidentRecord, err)
+		return incidentv1.IncidentRecord{}, decode.NewFactDecodeError(factschema.FactKindIncidentRecord, err)
 	}
 	return record, nil
 }
@@ -38,7 +38,7 @@ func DecodeIncidentRecord(env facts.Envelope) (incidentv1.IncidentRecord, error)
 func DecodeIncidentRoutingAppliedPagerDutyResource(env facts.Envelope) (incidentv1.AppliedPagerDutyResource, error) {
 	resource, err := factschema.DecodeIncidentRoutingAppliedPagerDutyResource(FactschemaEnvelope(env))
 	if err != nil {
-		return incidentv1.AppliedPagerDutyResource{}, factdecode.NewFactDecodeError(factschema.FactKindIncidentRoutingAppliedPagerDutyResource, err)
+		return incidentv1.AppliedPagerDutyResource{}, decode.NewFactDecodeError(factschema.FactKindIncidentRoutingAppliedPagerDutyResource, err)
 	}
 	return resource, nil
 }
@@ -53,7 +53,7 @@ func DecodeIncidentRoutingAppliedPagerDutyResource(env facts.Envelope) (incident
 func DecodeIncidentRoutingObservedPagerDutyService(env facts.Envelope) (incidentv1.ObservedPagerDutyService, error) {
 	service, err := factschema.DecodeIncidentRoutingObservedPagerDutyService(FactschemaEnvelope(env))
 	if err != nil {
-		return incidentv1.ObservedPagerDutyService{}, factdecode.NewFactDecodeError(factschema.FactKindIncidentRoutingObservedPagerDutyService, err)
+		return incidentv1.ObservedPagerDutyService{}, decode.NewFactDecodeError(factschema.FactKindIncidentRoutingObservedPagerDutyService, err)
 	}
 	return service, nil
 }
@@ -68,7 +68,7 @@ func DecodeIncidentRoutingObservedPagerDutyService(env facts.Envelope) (incident
 func DecodeIncidentRoutingCoverageWarning(env facts.Envelope) (incidentv1.CoverageWarning, error) {
 	warning, err := factschema.DecodeIncidentRoutingCoverageWarning(FactschemaEnvelope(env))
 	if err != nil {
-		return incidentv1.CoverageWarning{}, factdecode.NewFactDecodeError(factschema.FactKindIncidentRoutingCoverageWarning, err)
+		return incidentv1.CoverageWarning{}, decode.NewFactDecodeError(factschema.FactKindIncidentRoutingCoverageWarning, err)
 	}
 	return warning, nil
 }
@@ -79,7 +79,7 @@ func DecodeIncidentRoutingCoverageWarning(env facts.Envelope) (incidentv1.Covera
 func DecodeIncidentRoutingObservedPagerDutyIntegration(env facts.Envelope) (incidentv1.ObservedPagerDutyIntegration, error) {
 	integration, err := factschema.DecodeIncidentRoutingObservedPagerDutyIntegration(FactschemaEnvelope(env))
 	if err != nil {
-		return incidentv1.ObservedPagerDutyIntegration{}, factdecode.NewFactDecodeError(factschema.FactKindIncidentRoutingObservedPagerDutyIntegration, err)
+		return incidentv1.ObservedPagerDutyIntegration{}, decode.NewFactDecodeError(factschema.FactKindIncidentRoutingObservedPagerDutyIntegration, err)
 	}
 	return integration, nil
 }
@@ -90,7 +90,7 @@ func DecodeIncidentRoutingObservedPagerDutyIntegration(env facts.Envelope) (inci
 func DecodeIncidentRoutingObservedPagerDutyEscalationPolicy(env facts.Envelope) (incidentv1.ObservedPagerDutyEscalationPolicy, error) {
 	policy, err := factschema.DecodeIncidentRoutingObservedPagerDutyEscalationPolicy(FactschemaEnvelope(env))
 	if err != nil {
-		return incidentv1.ObservedPagerDutyEscalationPolicy{}, factdecode.NewFactDecodeError(factschema.FactKindIncidentRoutingObservedPagerDutyEscalationPolicy, err)
+		return incidentv1.ObservedPagerDutyEscalationPolicy{}, decode.NewFactDecodeError(factschema.FactKindIncidentRoutingObservedPagerDutyEscalationPolicy, err)
 	}
 	return policy, nil
 }
@@ -101,7 +101,7 @@ func DecodeIncidentRoutingObservedPagerDutyEscalationPolicy(env facts.Envelope) 
 func DecodeIncidentRoutingObservedPagerDutySchedule(env facts.Envelope) (incidentv1.ObservedPagerDutySchedule, error) {
 	schedule, err := factschema.DecodeIncidentRoutingObservedPagerDutySchedule(FactschemaEnvelope(env))
 	if err != nil {
-		return incidentv1.ObservedPagerDutySchedule{}, factdecode.NewFactDecodeError(factschema.FactKindIncidentRoutingObservedPagerDutySchedule, err)
+		return incidentv1.ObservedPagerDutySchedule{}, decode.NewFactDecodeError(factschema.FactKindIncidentRoutingObservedPagerDutySchedule, err)
 	}
 	return schedule, nil
 }
@@ -113,7 +113,7 @@ func DecodeIncidentRoutingObservedPagerDutySchedule(env facts.Envelope) (inciden
 func DecodeIncidentRoutingObservedPagerDutyServiceDependency(env facts.Envelope) (incidentv1.ObservedPagerDutyServiceDependency, error) {
 	dep, err := factschema.DecodeIncidentRoutingObservedPagerDutyServiceDependency(FactschemaEnvelope(env))
 	if err != nil {
-		return incidentv1.ObservedPagerDutyServiceDependency{}, factdecode.NewFactDecodeError(factschema.FactKindIncidentRoutingObservedPagerDutyServiceDependency, err)
+		return incidentv1.ObservedPagerDutyServiceDependency{}, decode.NewFactDecodeError(factschema.FactKindIncidentRoutingObservedPagerDutyServiceDependency, err)
 	}
 	return dep, nil
 }
@@ -123,7 +123,7 @@ func DecodeIncidentRoutingObservedPagerDutyServiceDependency(env facts.Envelope)
 func DecodeIncidentAlert(env facts.Envelope) (incidentv1.IncidentAlert, error) {
 	alert, err := factschema.DecodeIncidentAlert(FactschemaEnvelope(env))
 	if err != nil {
-		return incidentv1.IncidentAlert{}, factdecode.NewFactDecodeError(factschema.FactKindIncidentAlert, err)
+		return incidentv1.IncidentAlert{}, decode.NewFactDecodeError(factschema.FactKindIncidentAlert, err)
 	}
 	return alert, nil
 }

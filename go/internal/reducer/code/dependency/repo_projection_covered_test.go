@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // coveredRepoDependencyIntentStore opts the fake into the
@@ -36,7 +36,7 @@ func (f *coveredRepoDependencyIntentStore) CoveredByEmittedFullSuccessorIDs(
 	return covered, nil
 }
 
-func coveredRepoDependencyRow(intentID, genID string, now time.Time) sharedintent.Row {
+func coveredRepoDependencyRow(intentID, genID string, now time.Time) model.Row {
 	repoID := "repository:r_repo_a"
 	return repoDependencyIntentRow(
 		intentID, "scope-a", repoID, repoID, "run-1", genID, now,
@@ -44,7 +44,7 @@ func coveredRepoDependencyRow(intentID, genID string, now time.Time) sharedinten
 			"repo_id":           repoID,
 			"target_repo_id":    "repository:r_target",
 			"relationship_type": "DEPENDS_ON",
-			"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+			"evidence_source":   repo.CrossRepoEvidenceSource,
 		},
 	)
 }
@@ -63,8 +63,8 @@ func TestRepoDependencyProjectionRunnerDrainsCoveredGenerations(t *testing.T) {
 	row := coveredRepoDependencyRow("covered-1", "gen-old", now)
 	reader := &coveredRepoDependencyIntentStore{
 		fakeRepoDependencyIntentStore: &fakeRepoDependencyIntentStore{
-			pendingByDomain:         []sharedintent.Row{row},
-			pendingByAcceptanceUnit: map[string][]sharedintent.Row{repoID: {row}},
+			pendingByDomain:         []model.Row{row},
+			pendingByAcceptanceUnit: map[string][]model.Row{repoID: {row}},
 			leaseGranted:            true,
 		},
 		covered: map[string]struct{}{"gen-old": {}},
@@ -116,8 +116,8 @@ func TestRepoDependencyProjectionRunnerKeepsUncoveredGenerations(t *testing.T) {
 	row := coveredRepoDependencyRow("kept-1", "gen-1", now)
 	reader := &coveredRepoDependencyIntentStore{
 		fakeRepoDependencyIntentStore: &fakeRepoDependencyIntentStore{
-			pendingByDomain:         []sharedintent.Row{row},
-			pendingByAcceptanceUnit: map[string][]sharedintent.Row{repoID: {row}},
+			pendingByDomain:         []model.Row{row},
+			pendingByAcceptanceUnit: map[string][]model.Row{repoID: {row}},
 			leaseGranted:            true,
 		},
 		covered: map[string]struct{}{},

@@ -12,8 +12,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 )
 
 func TestPostgresContainerImageIdentityCompletedCutoverRejectsLaterLegacyWriter(

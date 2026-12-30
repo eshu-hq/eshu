@@ -9,8 +9,10 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 )
 
 func presenceIntent(domain reducercontract.Domain) reducercontract.Intent {
@@ -39,7 +41,7 @@ func TestAWSResourceMaterializationRecordsEndpointPresenceWhenEnabled(t *testing
 			"arn": "arn:aws:iam::111122223333:role/app",
 		}),
 	}}
-	handler := AWSResourceMaterializationHandler{FactLoader: loader, NodeWriter: &recordingCloudResourceNodeWriter{}, PresenceWriter: presence}
+	handler := cloud.AWSResourceMaterializationHandler{FactLoader: loader, NodeWriter: &recordingCloudResourceNodeWriter{}, PresenceWriter: presence}
 
 	if _, err := handler.Handle(context.Background(), presenceIntent(DomainAWSResourceMaterialization)); err != nil {
 		t.Fatalf("Handle error = %v", err)
@@ -52,7 +54,7 @@ func TestAWSResourceMaterializationRecordsEndpointPresenceWhenEnabled(t *testing
 		t.Fatalf("presence rows = %d, want 2 (one per committed node uid)", len(rows))
 	}
 	for _, r := range rows {
-		if r.Keyspace != gpphase.KeyspaceCloudResourceUID || r.ScopeID != "scope-1" || r.UID == "" {
+		if r.Keyspace != readiness.KeyspaceCloudResourceUID || r.ScopeID != "scope-1" || r.UID == "" {
 			t.Fatalf("bad presence row: %+v", r)
 		}
 	}
@@ -70,7 +72,7 @@ func TestAWSResourceMaterializationNoPresenceWhenWriterNil(t *testing.T) {
 		}),
 	}}
 	writer := &recordingCloudResourceNodeWriter{}
-	handler := AWSResourceMaterializationHandler{FactLoader: loader, NodeWriter: writer} // PresenceWriter nil
+	handler := cloud.AWSResourceMaterializationHandler{FactLoader: loader, NodeWriter: writer} // PresenceWriter nil
 
 	if _, err := handler.Handle(context.Background(), presenceIntent(DomainAWSResourceMaterialization)); err != nil {
 		t.Fatalf("Handle error = %v", err)
@@ -88,7 +90,7 @@ func TestKubernetesWorkloadMaterializationRecordsEndpointPresenceWhenEnabled(t *
 		kubernetesPodTemplateEnvelope(samplePodTemplatePayload("object-a", "checkout")),
 		kubernetesPodTemplateEnvelope(samplePodTemplatePayload("object-b", "ledger")),
 	}}
-	handler := KubernetesWorkloadMaterializationHandler{FactLoader: loader, NodeWriter: &recordingKubernetesWorkloadNodeWriter{}, PresenceWriter: presence}
+	handler := correlation.KubernetesWorkloadMaterializationHandler{FactLoader: loader, NodeWriter: &recordingKubernetesWorkloadNodeWriter{}, PresenceWriter: presence}
 
 	if _, err := handler.Handle(context.Background(), presenceIntent(DomainKubernetesWorkloadMaterialization)); err != nil {
 		t.Fatalf("Handle error = %v", err)
@@ -97,7 +99,7 @@ func TestKubernetesWorkloadMaterializationRecordsEndpointPresenceWhenEnabled(t *
 		t.Fatalf("presence upsert calls = %d, want 1", len(presence.upserts))
 	}
 	for _, r := range presence.upserts[0] {
-		if r.Keyspace != gpphase.KeyspaceKubernetesWorkloadUID || r.ScopeID != "scope-1" || r.UID == "" {
+		if r.Keyspace != readiness.KeyspaceKubernetesWorkloadUID || r.ScopeID != "scope-1" || r.UID == "" {
 			t.Fatalf("bad presence row: %+v", r)
 		}
 	}

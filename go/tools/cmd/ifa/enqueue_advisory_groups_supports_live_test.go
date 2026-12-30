@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
@@ -127,7 +127,7 @@ func stripFirstSeenStampKeys(payload any) {
 // form orders keys its own way) while the rows carry the cassette's
 // re-marshaled bytes, so a text comparison would be order-sensitive where the
 // contract is content.
-func advisoryCellSupportsEqualLiveRows(t *testing.T, ctx context.Context, database *sql.DB, rows []factwrite.VersionedRow) {
+func advisoryCellSupportsEqualLiveRows(t *testing.T, ctx context.Context, database *sql.DB, rows []write.VersionedRow) {
 	t.Helper()
 	live := map[string]json.RawMessage{}
 	for _, row := range rows {
@@ -243,7 +243,7 @@ func TestAdvisoryGroupCellFactsOnlyAdmissionMarksTheScopeDirtyLive(t *testing.T)
 	// finding history, so the plant runs in a scoped SeedFindingFacts window
 	// on the armed database.
 	postgresproof.SeedFindingFacts(t, database, func() {
-		if err := factwrite.BatchInsertVersionedFacts(ctx, database, rows); err != nil {
+		if err := write.BatchInsertVersionedFacts(ctx, database, rows); err != nil {
 			t.Fatalf("facts-only admission: %v", err)
 		}
 	})

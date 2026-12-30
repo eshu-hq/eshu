@@ -7,7 +7,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/exposure"
 	pgcloudposture "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture"
 )
 
@@ -26,7 +26,7 @@ func TestCloudPostureExposureProjectorWiring(t *testing.T) {
 
 	txDB := txFakeReducerDB{fakeReducerDB: &fakeReducerDB{}}
 	got := CloudPostureExposureProjector(postureExposureGraphStub{}, txDB)
-	projector, ok := got.(internetexposure.GraphPostureExposureProjector)
+	projector, ok := got.(exposure.GraphPostureExposureProjector)
 	if !ok {
 		t.Fatalf("projector type = %T, want internetexposure.GraphPostureExposureProjector", got)
 	}

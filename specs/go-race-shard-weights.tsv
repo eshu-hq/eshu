@@ -18,7 +18,7 @@ github.com/eshu-hq/eshu/go/internal/collector/repo/git	95.84
 github.com/eshu-hq/eshu/go/tools/cmd/golden-corpus-gate	95.72
 github.com/eshu-hq/eshu/go/internal/graph	93.05
 github.com/eshu-hq/eshu/go/tools/internal/cigates	90.95
-github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog	69.12
+github.com/eshu-hq/eshu/go/internal/reducer/catalog/service	69.12
 github.com/eshu-hq/eshu/go/internal/storage/cypher	68.84
 github.com/eshu-hq/eshu/go/internal/storage/postgres/config/artifacts	55.33
 github.com/eshu-hq/eshu/go/internal/testutil/postgresproof	48.84
@@ -70,11 +70,11 @@ github.com/eshu-hq/eshu/go/tools/internal/evidencecontinuity	3.84
 github.com/eshu-hq/eshu/go/internal/runtime/postgres	3.80
 github.com/eshu-hq/eshu/go/cmd/collector-component-extension	3.58
 github.com/eshu-hq/eshu/go/internal/collector/repo/git/deadline	3.55
-github.com/eshu-hq/eshu/go/internal/reducer/cicdrun	3.35
+github.com/eshu-hq/eshu/go/internal/reducer/cicd/run	3.35
 github.com/eshu-hq/eshu/go/internal/collector/repo/runtime/declaration	2.92
 github.com/eshu-hq/eshu/go/tools/internal/replay/parserfixture	2.63
 github.com/eshu-hq/eshu/go/internal/cli/admin	2.55
 github.com/eshu-hq/eshu/go/tools/internal/synth/gcp	2.36
 github.com/eshu-hq/eshu/go/internal/eshulocal	2.32
-github.com/eshu-hq/eshu/go/internal/reducer/containerimage	2.30
+github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity	2.30
 github.com/eshu-hq/eshu/go/internal/parser/python	2.05

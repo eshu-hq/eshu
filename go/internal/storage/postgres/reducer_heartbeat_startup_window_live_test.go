@@ -22,6 +22,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -62,7 +63,7 @@ const heartbeatProofStartupLease = 150 * time.Millisecond
 //     the executor never entered rather than a lease lost mid-execution.
 //
 // The in-memory TestServiceRunPreHeartbeatsImmediatelyOnClaim in
-// internal/reducer/service_heartbeat_test.go proves the unpatched service
+// internal/reducer/engine/service_heartbeat_test.go proves the unpatched service
 // waits for the ticker; this proof checks the same fix end to end.
 func TestReducerServiceClosesLeaseExpiryStartupWindowAgainstPostgres(t *testing.T) {
 	adminDSN := strings.TrimSpace(os.Getenv("ESHU_REDUCER_HEARTBEAT_PROOF_DSN"))
@@ -88,7 +89,7 @@ func TestReducerServiceClosesLeaseExpiryStartupWindowAgainstPostgres(t *testing.
 	sweepStop := make(chan struct{})
 	sweep := startReclaimSweep(ctx, db, workItemID, sweepStop)
 	executor := &blockingProofExecutor{release: make(chan struct{}), entered: make(chan struct{})}
-	service := reducer.Service{
+	service := engine.Service{
 		PollInterval:      10 * time.Millisecond,
 		WorkSource:        claimQueue,
 		Executor:          executor,

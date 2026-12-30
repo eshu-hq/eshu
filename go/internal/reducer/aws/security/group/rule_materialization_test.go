@@ -11,7 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // recordingSecurityGroupRuleNodeWriter captures the rule-node write so tests can
@@ -33,11 +33,11 @@ func (w *recordingSecurityGroupRuleNodeWriter) WriteSecurityGroupRuleNodes(
 // recordingPhasePublisher captures published readiness phases so tests can assert
 // the node handler publishes the rule-uid canonical-nodes phase.
 type recordingPhasePublisher struct {
-	states []gpphase.PhaseState
+	states []readiness.PhaseState
 	err    error
 }
 
-func (p *recordingPhasePublisher) PublishGraphProjectionPhases(_ context.Context, states []gpphase.PhaseState) error {
+func (p *recordingPhasePublisher) PublishGraphProjectionPhases(_ context.Context, states []readiness.PhaseState) error {
 	p.states = append(p.states, states...)
 	return p.err
 }
@@ -108,10 +108,10 @@ func TestSecurityGroupRuleMaterializationWritesNodesAndPublishesPhase(t *testing
 		t.Fatalf("expected exactly one published phase, got %d", len(publisher.states))
 	}
 	state := publisher.states[0]
-	if state.Key.Keyspace != gpphase.KeyspaceSecurityGroupRuleUID {
+	if state.Key.Keyspace != readiness.KeyspaceSecurityGroupRuleUID {
 		t.Fatalf("phase keyspace = %q, want security_group_rule_uid", state.Key.Keyspace)
 	}
-	if state.Phase != gpphase.PhaseCanonicalNodesCommitted {
+	if state.Phase != readiness.PhaseCanonicalNodesCommitted {
 		t.Fatalf("phase = %q, want canonical_nodes_committed", state.Phase)
 	}
 }

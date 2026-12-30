@@ -14,9 +14,9 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestIfaRepoDependencyProofWorkersOverlapDistinctAcceptanceUnits(t *testing.T) {
@@ -26,7 +26,7 @@ func TestIfaRepoDependencyProofWorkersOverlapDistinctAcceptanceUnits(t *testing.
 	defer cancel()
 
 	now := time.Date(2026, time.July, 13, 12, 0, 0, 0, time.UTC)
-	rows := make([]sharedintent.Row, 0, 4)
+	rows := make([]model.Row, 0, 4)
 	for i := range 4 {
 		repoID := fmt.Sprintf("repository:r_source_%d", i)
 		rows = append(rows, repoDependencyIntentRow(
@@ -41,7 +41,7 @@ func TestIfaRepoDependencyProofWorkersOverlapDistinctAcceptanceUnits(t *testing.
 				"repo_id":           repoID,
 				"target_repo_id":    "repository:r_shared_target",
 				"relationship_type": "DEPENDS_ON",
-				"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+				"evidence_source":   repo.CrossRepoEvidenceSource,
 			},
 		))
 	}
@@ -56,7 +56,7 @@ func TestIfaRepoDependencyProofWorkersOverlapDistinctAcceptanceUnits(t *testing.
 		EdgeWriter:                      writer,
 		WorkloadMaterializationReplayer: &recordingWorkloadMaterializationReplayer{},
 		WorkloadReadinessPrefetch:       readyRepoDependencyWorkloadPrefetch,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			return "gen-" + strings.TrimPrefix(key.SourceRunID, "run-"), true
 		},
 		Config: RepoDependencyProjectionRunnerConfig{
@@ -90,7 +90,7 @@ func TestIfaRepoDependencyProofWorkersKeepWholeAcceptanceUnitTogether(t *testing
 	defer cancel()
 	now := time.Date(2026, time.July, 13, 13, 0, 0, 0, time.UTC)
 	const repoID = "repository:r_source_atomic"
-	rows := make([]sharedintent.Row, 0, 3)
+	rows := make([]model.Row, 0, 3)
 	for i := range 3 {
 		rows = append(rows, repoDependencyIntentRow(
 			fmt.Sprintf("atomic-intent-%d", i),
@@ -104,7 +104,7 @@ func TestIfaRepoDependencyProofWorkersKeepWholeAcceptanceUnitTogether(t *testing
 				"repo_id":           repoID,
 				"target_repo_id":    fmt.Sprintf("repository:r_target_%d", i),
 				"relationship_type": "DEPENDS_ON",
-				"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+				"evidence_source":   repo.CrossRepoEvidenceSource,
 			},
 		))
 	}
@@ -118,7 +118,7 @@ func TestIfaRepoDependencyProofWorkersKeepWholeAcceptanceUnitTogether(t *testing
 		EdgeWriter:                      writer,
 		WorkloadMaterializationReplayer: &recordingWorkloadMaterializationReplayer{},
 		WorkloadReadinessPrefetch:       readyRepoDependencyWorkloadPrefetch,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			return "atomic-gen-" + strings.TrimPrefix(key.SourceRunID, "atomic-run-"), true
 		},
 		Config: RepoDependencyProjectionRunnerConfig{
@@ -141,25 +141,25 @@ func TestIfaRepoDependencyProofWorkersKeepWholeAcceptanceUnitTogether(t *testing
 
 type proofRepoDependencyStore struct {
 	mu             sync.Mutex
-	rows           []sharedintent.Row
+	rows           []model.Row
 	leases         map[string]string
 	leaseKeys      []string
 	completed      map[string]struct{}
 	onAllCompleted func()
 }
 
-func newProofRepoDependencyStore(rows []sharedintent.Row) *proofRepoDependencyStore {
+func newProofRepoDependencyStore(rows []model.Row) *proofRepoDependencyStore {
 	return &proofRepoDependencyStore{
-		rows:      append([]sharedintent.Row(nil), rows...),
+		rows:      append([]model.Row(nil), rows...),
 		leases:    make(map[string]string),
 		completed: make(map[string]struct{}),
 	}
 }
 
-func (s *proofRepoDependencyStore) ListPendingDomainIntents(_ context.Context, _ string, limit int) ([]sharedintent.Row, error) {
+func (s *proofRepoDependencyStore) ListPendingDomainIntents(_ context.Context, _ string, limit int) ([]model.Row, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	rows := make([]sharedintent.Row, 0, len(s.rows))
+	rows := make([]model.Row, 0, len(s.rows))
 	for _, row := range s.rows {
 		if _, ok := s.completed[row.IntentID]; ok {
 			continue
@@ -169,10 +169,10 @@ func (s *proofRepoDependencyStore) ListPendingDomainIntents(_ context.Context, _
 	return truncateRowsForLimit(rows, limit), nil
 }
 
-func (s *proofRepoDependencyStore) ListAcceptanceUnitDomainIntents(_ context.Context, acceptanceUnitID, _ string, limit int) ([]sharedintent.Row, error) {
+func (s *proofRepoDependencyStore) ListAcceptanceUnitDomainIntents(_ context.Context, acceptanceUnitID, _ string, limit int) ([]model.Row, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	rows := make([]sharedintent.Row, 0, len(s.rows))
+	rows := make([]model.Row, 0, len(s.rows))
 	for _, row := range s.rows {
 		if row.AcceptanceUnitID != acceptanceUnitID {
 			continue
@@ -259,11 +259,11 @@ type overlapRecordingRepoDependencyWriter struct {
 	batches []int
 }
 
-func (w *overlapRecordingRepoDependencyWriter) RetractEdges(context.Context, string, []sharedintent.Row, string) error {
+func (w *overlapRecordingRepoDependencyWriter) RetractEdges(context.Context, string, []model.Row, string) error {
 	return nil
 }
 
-func (w *overlapRecordingRepoDependencyWriter) WriteEdges(_ context.Context, _ string, rows []sharedintent.Row, _ string) (sharedintent.WriteReport, error) {
+func (w *overlapRecordingRepoDependencyWriter) WriteEdges(_ context.Context, _ string, rows []model.Row, _ string) (model.WriteReport, error) {
 	w.mu.Lock()
 	w.current++
 	w.batches = append(w.batches, len(rows))
@@ -275,7 +275,7 @@ func (w *overlapRecordingRepoDependencyWriter) WriteEdges(_ context.Context, _ s
 	w.mu.Lock()
 	w.current--
 	w.mu.Unlock()
-	return sharedintent.WriteReport{}, nil
+	return model.WriteReport{}, nil
 }
 
 func (w *overlapRecordingRepoDependencyWriter) maxConcurrent() int {

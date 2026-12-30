@@ -32,7 +32,7 @@ import (
 // seam's name (#6382 review finding 3).
 var decodePackageImports = map[string]string{
 	"github.com/eshu-hq/eshu-sdk/factschema":                   "factschema",
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode": "schemadecode",
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema": "schema",
 }
 
 // decodeSurfaceDirs returns the six trees Load feeds to ScanDecodeUsage, by

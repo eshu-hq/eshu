@@ -7,7 +7,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	scannerworkerv1 "github.com/eshu-hq/eshu-sdk/factschema/scannerworker/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // DecodeScannerWorkerAnalysis decodes one scanner_worker.analysis envelope
@@ -25,7 +25,7 @@ import (
 func DecodeScannerWorkerAnalysis(env facts.Envelope) (scannerworkerv1.Analysis, error) {
 	analysis, err := factschema.DecodeScannerWorkerAnalysis(FactschemaEnvelope(env))
 	if err != nil {
-		return scannerworkerv1.Analysis{}, factdecode.NewFactDecodeError(factschema.FactKindScannerWorkerAnalysis, err)
+		return scannerworkerv1.Analysis{}, decode.NewFactDecodeError(factschema.FactKindScannerWorkerAnalysis, err)
 	}
 	return analysis, nil
 }
@@ -44,7 +44,7 @@ func DecodeScannerWorkerAnalysis(env facts.Envelope) (scannerworkerv1.Analysis, 
 func DecodeScannerWorkerWarning(env facts.Envelope) (scannerworkerv1.Warning, error) {
 	warning, err := factschema.DecodeScannerWorkerWarning(FactschemaEnvelope(env))
 	if err != nil {
-		return scannerworkerv1.Warning{}, factdecode.NewFactDecodeError(factschema.FactKindScannerWorkerWarning, err)
+		return scannerworkerv1.Warning{}, decode.NewFactDecodeError(factschema.FactKindScannerWorkerWarning, err)
 	}
 	return warning, nil
 }

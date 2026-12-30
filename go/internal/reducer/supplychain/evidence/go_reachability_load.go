@@ -12,8 +12,8 @@ import (
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
@@ -78,7 +78,7 @@ func (h EvidenceLoader) LoadGoReachabilityEvidence(
 	if loader, ok := h.FactLoader.(activeGoReachabilityEvidenceLoader); ok {
 		envelopes, generations, err := loader.ListActiveGoReachabilityEvidence(ctx, filter)
 		if err != nil {
-			return GoReachabilityEvidence{}, factload.ClassifyFactLoadError(err)
+			return GoReachabilityEvidence{}, load.ClassifyFactLoadError(err)
 		}
 		return GoReachabilityEvidence{Facts: envelopes, Generations: generations}, nil
 	}
@@ -139,7 +139,7 @@ func goReachabilityFactFilter(envelopes []facts.Envelope) GoReachabilityFactFilt
 		ids = append(ids, repositoryID)
 	}
 	return GoReachabilityFactFilter{
-		RepositoryIDs: payloadcore.UniqueSortedStrings(ids),
+		RepositoryIDs: payload.UniqueSortedStrings(ids),
 	}
 }
 

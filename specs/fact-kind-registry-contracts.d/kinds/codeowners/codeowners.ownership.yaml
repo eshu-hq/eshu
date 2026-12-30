@@ -8,5 +8,5 @@ payload_schema_registered: true
 producers:
     - git-core
 reducer_bindings:
-    - owners/owners_handle
+    - owners/handle
 declaration: go/internal/facts/codeowners.go:59

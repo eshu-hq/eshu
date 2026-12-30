@@ -9,7 +9,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/ec2blockkms"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/encryption"
 )
 
 // stubEC2BlockDeviceKMSPostureNodeWriter is a minimal root-side fake satisfying
@@ -63,7 +63,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesEC2BlockDeviceKMSPostureWhen
 			continue
 		}
 		found = true
-		handler, ok := def.Handler.(ec2blockkms.EC2BlockDeviceKMSPostureMaterializationHandler)
+		handler, ok := def.Handler.(encryption.EC2BlockDeviceKMSPostureMaterializationHandler)
 		if !ok {
 			t.Fatalf("ec2_block_device_kms_posture_materialization handler type = %T, want ec2blockkms.EC2BlockDeviceKMSPostureMaterializationHandler", def.Handler)
 		}

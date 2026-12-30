@@ -7,20 +7,20 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 func secretsIAMWildcardTrustObservations(trusts map[string][]facts.Envelope) []SecretsIAMPrivilegePostureObservation {
 	var observations []SecretsIAMPrivilegePostureObservation
 	for roleARN, envelopes := range trusts {
 		for _, envelope := range envelopes {
-			if !payloadcore.PayloadBool(envelope.Payload, "web_identity_subject_wildcard") {
+			if !payload.PayloadBool(envelope.Payload, "web_identity_subject_wildcard") {
 				continue
 			}
-			if payloadcore.PayloadString(envelope.Payload, "effect") != "Allow" {
+			if payload.PayloadString(envelope.Payload, "effect") != "Allow" {
 				continue
 			}
-			if !secretsIAMContainsLower(payloadcore.PayloadStrings(envelope.Payload, "", "actions"), "sts:assumerolewithwebidentity") {
+			if !secretsIAMContainsLower(payload.PayloadStrings(envelope.Payload, "", "actions"), "sts:assumerolewithwebidentity") {
 				continue
 			}
 			subject := secretsIAMFingerprint("iam_role", roleARN)
@@ -78,9 +78,9 @@ func secretsIAMGap(
 		State:                 state,
 		Reason:                reason,
 		ServiceAccountJoinKey: serviceAccountKey,
-		EvidenceFactIDs:       payloadcore.UniqueSortedStrings(evidenceFactIDs),
-		MissingEvidence:       payloadcore.UniqueSortedStrings(missingEvidence),
-		UnsupportedLayers:     payloadcore.UniqueSortedStrings(unsupportedLayers),
+		EvidenceFactIDs:       payload.UniqueSortedStrings(evidenceFactIDs),
+		MissingEvidence:       payload.UniqueSortedStrings(missingEvidence),
+		UnsupportedLayers:     payload.UniqueSortedStrings(unsupportedLayers),
 	}
 }
 

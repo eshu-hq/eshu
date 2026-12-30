@@ -13,7 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	terraformcatalog "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog"
 )
@@ -421,7 +421,7 @@ func TestHandlerMalformedStateProviderBindingReturnsFactDecodeError(t *testing.T
 				t.Fatalf("ReplaceScopeGeneration calls = %d, want 0 when decode fails", store.calls)
 			}
 
-			var decodeErr *factdecode.FactDecodeError
+			var decodeErr *decode.FactDecodeError
 			if !errors.As(err, &decodeErr) {
 				t.Fatalf("Handle() error = %v (%T), want wrapped *factdecode.FactDecodeError", err, err)
 			}

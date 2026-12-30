@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy"
 )
 
 // TestIAMEscalationUnscannedTargetIsSkipped proves a target ARN that was not
@@ -39,7 +39,7 @@ func TestIAMEscalationUnscannedTargetIsSkipped(t *testing.T) {
 func TestIAMEscalationStsAssumeRoleIsDeferred(t *testing.T) {
 	t.Parallel()
 
-	resources := []facts.Envelope{attackerNode(), iamNodeEnvelope(iampolicy.ResourceTypeRole, targetRoleARN)}
+	resources := []facts.Envelope{attackerNode(), iamNodeEnvelope(policy.ResourceTypeRole, targetRoleARN)}
 	perms := []facts.Envelope{escalationPermissionEnvelope(attackerUserARN, "Allow",
 		[]string{"sts:assumerole"}, []string{targetRoleARN})}
 
@@ -79,7 +79,7 @@ func TestIAMEscalationUnscannedPrincipalIsSkipped(t *testing.T) {
 	t.Parallel()
 
 	// Only the target is scanned, not the principal.
-	resources := []facts.Envelope{iamNodeEnvelope(iampolicy.ResourceTypePolicy, targetPolicyARN)}
+	resources := []facts.Envelope{iamNodeEnvelope(policy.ResourceTypePolicy, targetPolicyARN)}
 	perms := []facts.Envelope{escalationPermissionEnvelope(attackerUserARN, "Allow",
 		[]string{"iam:createpolicyversion"}, []string{targetPolicyARN})}
 
@@ -101,7 +101,7 @@ func TestIAMEscalationUnscannedPrincipalIsSkipped(t *testing.T) {
 func TestIAMEscalationMultiplePrimitivesMergeIntoOneEdge(t *testing.T) {
 	t.Parallel()
 
-	resources := []facts.Envelope{attackerNode(), iamNodeEnvelope(iampolicy.ResourceTypeRole, targetRoleARN)}
+	resources := []facts.Envelope{attackerNode(), iamNodeEnvelope(policy.ResourceTypeRole, targetRoleARN)}
 	// Both AttachRolePolicy and PutRolePolicy target the same role.
 	perms := []facts.Envelope{
 		escalationPermissionEnvelope(attackerUserARN, "Allow", []string{"iam:attachrolepolicy", "iam:putrolepolicy"}, []string{targetRoleARN}),
@@ -110,7 +110,7 @@ func TestIAMEscalationMultiplePrimitivesMergeIntoOneEdge(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExtractIAMEscalationEdges() error = %v, want nil", err)
 	}
-	edge := edgeFor(result.Edges, uidOf(iampolicy.ResourceTypeUser, attackerUserARN), uidOf(iampolicy.ResourceTypeRole, targetRoleARN))
+	edge := edgeFor(result.Edges, uidOf(policy.ResourceTypeUser, attackerUserARN), uidOf(policy.ResourceTypeRole, targetRoleARN))
 	if edge == nil {
 		t.Fatalf("expected one merged edge; rows=%v", result.Edges)
 	}
@@ -132,14 +132,14 @@ func TestIAMEscalationMultiplePrimitivesMergeIntoOneEdge(t *testing.T) {
 func TestIAMEscalationServiceWildcardCoversAction(t *testing.T) {
 	t.Parallel()
 
-	resources := []facts.Envelope{attackerNode(), iamNodeEnvelope(iampolicy.ResourceTypeRole, targetRoleARN)}
+	resources := []facts.Envelope{attackerNode(), iamNodeEnvelope(policy.ResourceTypeRole, targetRoleARN)}
 	perms := []facts.Envelope{escalationPermissionEnvelope(attackerUserARN, "Allow", []string{"iam:*"}, []string{targetRoleARN})}
 
 	result, err := ExtractIAMEscalationEdges(resources, perms)
 	if err != nil {
 		t.Fatalf("ExtractIAMEscalationEdges() error = %v, want nil", err)
 	}
-	edge := edgeFor(result.Edges, uidOf(iampolicy.ResourceTypeUser, attackerUserARN), uidOf(iampolicy.ResourceTypeRole, targetRoleARN))
+	edge := edgeFor(result.Edges, uidOf(policy.ResourceTypeUser, attackerUserARN), uidOf(policy.ResourceTypeRole, targetRoleARN))
 	if edge == nil {
 		t.Fatalf("iam:* must arm iam: role primitives; rows=%v", result.Edges)
 	}
@@ -159,8 +159,8 @@ func TestIAMEscalationDeterministicAndIdempotent(t *testing.T) {
 
 	resources := []facts.Envelope{
 		attackerNode(),
-		iamNodeEnvelope(iampolicy.ResourceTypePolicy, targetPolicyARN),
-		iamNodeEnvelope(iampolicy.ResourceTypeRole, targetRoleARN),
+		iamNodeEnvelope(policy.ResourceTypePolicy, targetPolicyARN),
+		iamNodeEnvelope(policy.ResourceTypeRole, targetRoleARN),
 	}
 	perms := []facts.Envelope{
 		escalationPermissionEnvelope(attackerUserARN, "Allow", []string{"iam:createpolicyversion"}, []string{targetPolicyARN}),

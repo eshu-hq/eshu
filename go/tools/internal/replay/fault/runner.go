@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/tools/internal/replay/schedule"
 )
 
@@ -131,7 +132,7 @@ func RunFault(ctx context.Context, cfg Config) (Report, error) {
 
 	total := len(intents) + extraDrainCount(cfg.Script)
 
-	svc := reducer.Service{
+	svc := engine.Service{
 		PollInterval:   time.Millisecond,
 		WorkSource:     source,
 		Executor:       faultExec,

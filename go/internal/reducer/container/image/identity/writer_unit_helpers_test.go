@@ -7,7 +7,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 )
 
 type containerImageIdentityUnitCompletedCutover struct{}
@@ -43,7 +43,7 @@ func (e containerImageIdentityUnitClaimedExecer) ExecContainerImageIdentityClaim
 	if len(args) != 23 {
 		return 0, false, fmt.Errorf("completed-cutover args = %d, want 23", len(args))
 	}
-	if _, err := e.db.ExecContext(ctx, factwrite.BatchInsertQuery, args[:17]...); err != nil {
+	if _, err := e.db.ExecContext(ctx, write.BatchInsertQuery, args[:17]...); err != nil {
 		return 0, false, err
 	}
 	return 0, true, nil

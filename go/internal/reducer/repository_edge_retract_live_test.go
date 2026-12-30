@@ -16,12 +16,14 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-)
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 
-// Test B of #7285 (ruling B1). With the projector no longer deleting the
-// Repository node, workload_materialization owns the retraction of its own
-// stale DEFINES and repository-side EXPOSES_ENDPOINT edges. These run the real
-// WorkloadMaterializationHandler against the live graph.
+	// Test B of #7285 (ruling B1). With the projector no longer deleting the
+	// Repository node, workload_materialization owns the retraction of its own
+	// stale DEFINES and repository-side EXPOSES_ENDPOINT edges. These run the real
+	// WorkloadMaterializationHandler against the live graph.
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
+)
 
 // liveRepoFactLoader serves one repository fact per repo for the scope, with
 // the delta flag the collector stamps on incremental generations.
@@ -45,11 +47,11 @@ func (l liveRepoFactLoader) ListFacts(context.Context, string, string) ([]facts.
 	return envelopes, nil
 }
 
-type liveCandidateLoader struct{ candidates []reducer.WorkloadCandidate }
+type liveCandidateLoader struct{ candidates []workload.WorkloadCandidate }
 
 func (l liveCandidateLoader) LoadWorkloadProjectionInputs(
 	context.Context, reducercontract.Intent,
-) ([]reducer.WorkloadCandidate, map[string][]string, error) {
+) ([]workload.WorkloadCandidate, map[string][]string, error) {
 	return l.candidates, nil, nil
 }
 
@@ -57,8 +59,8 @@ func (l liveCandidateLoader) LoadWorkloadProjectionInputs(
 // scope generation: each intent here owns a single-repository scope.
 func (l liveCandidateLoader) LoadWorkloadProjectionScopeInputs(
 	context.Context, reducercontract.Intent,
-) (reducer.WorkloadProjectionInputs, error) {
-	return reducer.WorkloadProjectionInputs{Candidates: l.candidates, ScopeCandidates: l.candidates}, nil
+) (workload.WorkloadProjectionInputs, error) {
+	return workload.WorkloadProjectionInputs{Candidates: l.candidates, ScopeCandidates: l.candidates}, nil
 }
 
 // handleWorkloads runs one workload_materialization intent for repo with the
@@ -79,14 +81,14 @@ func (l *repoRetryLive) handleWorkloadsErr(
 	ctx context.Context, repo, gen string, delta bool, names ...string,
 ) (reducercontract.Result, error) {
 	repoID := l.repoID(repo)
-	candidates := make([]reducer.WorkloadCandidate, 0, len(names))
+	candidates := make([]workload.WorkloadCandidate, 0, len(names))
 	for _, name := range names {
-		candidates = append(candidates, reducer.WorkloadCandidate{
+		candidates = append(candidates, workload.WorkloadCandidate{
 			RepoID: repoID, RepoName: repo, WorkloadName: name, Classification: "service", Confidence: 0.95,
-			APIEndpoints: []reducer.APIEndpointSignal{{Path: "/v1/" + name, Methods: []string{"GET"}}},
+			APIEndpoints: []workload.APIEndpointSignal{{Path: "/v1/" + name, Methods: []string{"GET"}}},
 		})
 	}
-	handler := reducer.WorkloadMaterializationHandler{
+	handler := correlation.WorkloadMaterializationHandler{
 		FactLoader:           liveRepoFactLoader{repoIDs: []string{repoID}, delta: delta},
 		InputLoader:          liveCandidateLoader{candidates: candidates},
 		Materializer:         l.materializer(),
@@ -171,7 +173,7 @@ SET w.name = 'foreign' MERGE (r)-[rel:DEFINES]->(w) SET rel.evidence_source = 'o
 		map[string]any{"repo": live.repoID(retryFixtureRepo.name), "prefix": live.prefix})
 
 	repo, other := retryFixtureRepo.name, retryFixtureOther.name
-	const own = reducer.EvidenceSourceWorkloads
+	const own = workload.EvidenceSourceWorkloads
 	live.handleWorkloads(ctx, t, repo, "gen-1", false, "api", "billing", "worker")
 	live.handleWorkloads(ctx, t, other, "gen-1", false, "billing")
 	assertTargets(t, "gen-1 own DEFINES", live.ownEdgeTargets(ctx, t, repo, "DEFINES", own), "api", "billing", "worker")

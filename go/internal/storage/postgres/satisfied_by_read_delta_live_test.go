@@ -18,7 +18,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossplane"
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 

@@ -8,12 +8,12 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/inheritance"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/shell"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/inheritance"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sqlrelationship"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/sql/relationship"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // deltaRepositoryFactWithoutCheckoutPath returns the repository fact a delta
@@ -38,7 +38,7 @@ import (
 // pre-relativization delta.
 func deltaRepositoryFactWithoutCheckoutPath(repoID, scopeID string) facts.Envelope {
 	return facts.Envelope{
-		FactKind: factload.FactKindRepository,
+		FactKind: load.FactKindRepository,
 		ScopeID:  scopeID,
 		Payload: map[string]any{
 			"graph_id":                     repoID,
@@ -66,7 +66,7 @@ func deltaRepositoryFactWithCheckoutPath(repoID, scopeID string) facts.Envelope 
 // repo-wide retract is the correct scope for it.
 func fullGenerationRepositoryFact(repoID, scopeID string) facts.Envelope {
 	return facts.Envelope{
-		FactKind: factload.FactKindRepository,
+		FactKind: load.FactKindRepository,
 		ScopeID:  scopeID,
 		Payload: map[string]any{
 			"graph_id":      repoID,
@@ -85,9 +85,9 @@ type siblingDeltaGateCase struct {
 	build func(
 		envelopes []facts.Envelope,
 		repoIDs []string,
-		contexts map[string]sharedintent.ProjectionContext,
+		contexts map[string]model.ProjectionContext,
 		createdAt time.Time,
-	) (intents []sharedintent.Row, deltaRepoIDs []string, qualified map[string][]string)
+	) (intents []model.Row, deltaRepoIDs []string, qualified map[string][]string)
 }
 
 // siblingDeltaGateCases covers all FOUR fenced repo-wide-retract domains.
@@ -100,9 +100,9 @@ func siblingDeltaGateCases() []siblingDeltaGateCase {
 			build: func(
 				envelopes []facts.Envelope,
 				repoIDs []string,
-				contexts map[string]sharedintent.ProjectionContext,
+				contexts map[string]model.ProjectionContext,
 				createdAt time.Time,
-			) ([]sharedintent.Row, []string, map[string][]string) {
+			) ([]model.Row, []string, map[string][]string) {
 				scope := inheritance.BuildDeltaScope(envelopes)
 				return inheritance.BuildRefreshIntents(scope, repoIDs, contexts, createdAt),
 					scope.RepositoryIDs, scope.FilePathsByRepoID
@@ -113,9 +113,9 @@ func siblingDeltaGateCases() []siblingDeltaGateCase {
 			build: func(
 				envelopes []facts.Envelope,
 				repoIDs []string,
-				contexts map[string]sharedintent.ProjectionContext,
+				contexts map[string]model.ProjectionContext,
 				createdAt time.Time,
-			) ([]sharedintent.Row, []string, map[string][]string) {
+			) ([]model.Row, []string, map[string][]string) {
 				scope := buildRationaleDeltaScope(envelopes)
 				return buildRationaleRefreshIntents(scope, repoIDs, contexts, createdAt),
 					scope.repositoryIDs, scope.filePathsByRepoID
@@ -126,11 +126,11 @@ func siblingDeltaGateCases() []siblingDeltaGateCase {
 			build: func(
 				envelopes []facts.Envelope,
 				repoIDs []string,
-				contexts map[string]sharedintent.ProjectionContext,
+				contexts map[string]model.ProjectionContext,
 				createdAt time.Time,
-			) ([]sharedintent.Row, []string, map[string][]string) {
-				scope := sqlrelationship.BuildDeltaScope(envelopes)
-				return sqlrelationship.BuildRefreshIntents(scope, repoIDs, contexts, createdAt),
+			) ([]model.Row, []string, map[string][]string) {
+				scope := relationship.BuildDeltaScope(envelopes)
+				return relationship.BuildRefreshIntents(scope, repoIDs, contexts, createdAt),
 					scope.RepositoryIDs, scope.FilePathsByRepoID
 			},
 		},
@@ -139,12 +139,12 @@ func siblingDeltaGateCases() []siblingDeltaGateCase {
 			build: func(
 				envelopes []facts.Envelope,
 				repoIDs []string,
-				contexts map[string]sharedintent.ProjectionContext,
+				contexts map[string]model.ProjectionContext,
 				createdAt time.Time,
-			) ([]sharedintent.Row, []string, map[string][]string) {
+			) ([]model.Row, []string, map[string][]string) {
 				// Shell exec reuses the SQL-relationship delta scope
 				// (shell_exec_materialization.go), so it inherits the same gate.
-				scope := sqlrelationship.BuildDeltaScope(envelopes)
+				scope := relationship.BuildDeltaScope(envelopes)
 				return shell.BuildRefreshIntents(scope, repoIDs, contexts, createdAt),
 					scope.RepositoryIDs, scope.FilePathsByRepoID
 			},
@@ -152,7 +152,7 @@ func siblingDeltaGateCases() []siblingDeltaGateCase {
 	}
 }
 
-func refreshIntentPayloadForRepo(t *testing.T, intents []sharedintent.Row, repoID string) map[string]any {
+func refreshIntentPayloadForRepo(t *testing.T, intents []model.Row, repoID string) map[string]any {
 	t.Helper()
 	for _, intent := range intents {
 		if intent.RepositoryID == repoID {
@@ -204,7 +204,7 @@ func TestSiblingRefreshIntentsKeepUnusableDeltaFailClosed(t *testing.T) {
 			t.Parallel()
 
 			envelopes := []facts.Envelope{deltaRepositoryFactWithoutCheckoutPath(repoID, scopeID)}
-			contexts := schemadecode.BuildProjectionContexts(envelopes, genID)
+			contexts := schema.BuildProjectionContexts(envelopes, genID)
 			if _, ok := contexts[repoID]; !ok {
 				t.Fatalf("no projection context built for %q; the fixture repository fact is malformed", repoID)
 			}
@@ -236,8 +236,8 @@ func TestSiblingRefreshIntentsKeepUnusableDeltaFailClosed(t *testing.T) {
 			if len(filePaths) != 0 {
 				t.Fatalf("delta_file_paths = %v, want empty; the fixture qualifies no path", filePaths)
 			}
-			if payload["intent_type"] != sharedintent.RepoRefreshIntentType {
-				t.Fatalf("refresh intent intent_type = %v, want %q", payload["intent_type"], sharedintent.RepoRefreshIntentType)
+			if payload["intent_type"] != model.RepoRefreshIntentType {
+				t.Fatalf("refresh intent intent_type = %v, want %q", payload["intent_type"], model.RepoRefreshIntentType)
 			}
 		})
 	}
@@ -272,7 +272,7 @@ func TestSiblingRefreshIntentsScopeDeltaToItsOwnRepositories(t *testing.T) {
 				deltaRepositoryFactWithoutCheckoutPath(deltaRepoID, scopeID),
 				fullGenerationRepositoryFact(fullRepoID, scopeID),
 			}
-			contexts := schemadecode.BuildProjectionContexts(envelopes, genID)
+			contexts := schema.BuildProjectionContexts(envelopes, genID)
 			if len(contexts) != 2 {
 				t.Fatalf("projection contexts = %d, want 2; the fixture repository facts are malformed", len(contexts))
 			}
@@ -322,7 +322,7 @@ func TestSiblingRefreshIntentsCarryQualifiedDeltaPaths(t *testing.T) {
 			t.Parallel()
 
 			envelopes := []facts.Envelope{deltaRepositoryFactWithCheckoutPath(repoID, scopeID)}
-			contexts := schemadecode.BuildProjectionContexts(envelopes, genID)
+			contexts := schema.BuildProjectionContexts(envelopes, genID)
 			intents, _, qualified := tc.build(envelopes, []string{repoID}, contexts, createdAt)
 
 			if got, want := qualified[repoID], "/repo/src/a.py"; len(got) != 1 || got[0] != want {

@@ -7,19 +7,19 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 func TestOSHoldingFixMultiWindowRangesAndEdgeCases(t *testing.T) {
 	t.Parallel()
 
-	factWithEvents := func(id string, events ...supplychainmodel.AffectedRangeEvent) supplychainmodel.AffectedPackage {
-		return supplychainmodel.AffectedPackage{
+	factWithEvents := func(id string, events ...model.AffectedRangeEvent) model.AffectedPackage {
+		return model.AffectedPackage{
 			FactID:      id,
 			AdvisoryID:  id,
 			Source:      "debian",
 			ReleaseLine: "debian:12",
-			AffectedRanges: []supplychainmodel.AffectedRange{
+			AffectedRanges: []model.AffectedRange{
 				{Kind: "ECOSYSTEM", Events: events},
 			},
 		}
@@ -27,70 +27,70 @@ func TestOSHoldingFixMultiWindowRangesAndEdgeCases(t *testing.T) {
 
 	tests := []struct {
 		name string
-		pkgs []supplychainmodel.AffectedPackage
+		pkgs []model.AffectedPackage
 		want []OsHoldingFact
 	}{
 		{
 			name: "closed earlier window below observed is ignored in favor of active window fix",
-			pkgs: []supplychainmodel.AffectedPackage{
+			pkgs: []model.AffectedPackage{
 				factWithEvents("a",
-					supplychainmodel.AffectedRangeEvent{Introduced: "1.0-1"},
-					supplychainmodel.AffectedRangeEvent{Fixed: "3.0-1"},
-					supplychainmodel.AffectedRangeEvent{Introduced: "4.0-1"},
-					supplychainmodel.AffectedRangeEvent{Fixed: "8.0-1"},
+					model.AffectedRangeEvent{Introduced: "1.0-1"},
+					model.AffectedRangeEvent{Fixed: "3.0-1"},
+					model.AffectedRangeEvent{Introduced: "4.0-1"},
+					model.AffectedRangeEvent{Fixed: "8.0-1"},
 				),
 				factWithEvents("b",
-					supplychainmodel.AffectedRangeEvent{Introduced: "0"},
-					supplychainmodel.AffectedRangeEvent{Fixed: "7.0-1"},
+					model.AffectedRangeEvent{Introduced: "0"},
+					model.AffectedRangeEvent{Fixed: "7.0-1"},
 				),
 			},
 			want: []OsHoldingFact{{FactID: "a", FixRank: 2}, {FactID: "b", FixRank: 1}},
 		},
 		{
 			name: "multiple fixes above observed in ascending order pick the lowest fix above observed",
-			pkgs: []supplychainmodel.AffectedPackage{
+			pkgs: []model.AffectedPackage{
 				factWithEvents("a",
-					supplychainmodel.AffectedRangeEvent{Introduced: "4.0-1"},
-					supplychainmodel.AffectedRangeEvent{Fixed: "7.0-1"},
-					supplychainmodel.AffectedRangeEvent{Introduced: "8.0-1"},
-					supplychainmodel.AffectedRangeEvent{Fixed: "9.0-1"},
+					model.AffectedRangeEvent{Introduced: "4.0-1"},
+					model.AffectedRangeEvent{Fixed: "7.0-1"},
+					model.AffectedRangeEvent{Introduced: "8.0-1"},
+					model.AffectedRangeEvent{Fixed: "9.0-1"},
 				),
 				factWithEvents("b",
-					supplychainmodel.AffectedRangeEvent{Introduced: "0"},
-					supplychainmodel.AffectedRangeEvent{Fixed: "8.0-1"},
+					model.AffectedRangeEvent{Introduced: "0"},
+					model.AffectedRangeEvent{Fixed: "8.0-1"},
 				),
 			},
 			want: []OsHoldingFact{{FactID: "a", FixRank: 1}, {FactID: "b", FixRank: 2}},
 		},
 		{
 			name: "multiple fixes above observed in descending order still pick the lowest fix above observed",
-			pkgs: []supplychainmodel.AffectedPackage{
+			pkgs: []model.AffectedPackage{
 				factWithEvents("a",
-					supplychainmodel.AffectedRangeEvent{Introduced: "8.0-1"},
-					supplychainmodel.AffectedRangeEvent{Fixed: "9.0-1"},
-					supplychainmodel.AffectedRangeEvent{Introduced: "4.0-1"},
-					supplychainmodel.AffectedRangeEvent{Fixed: "7.0-1"},
+					model.AffectedRangeEvent{Introduced: "8.0-1"},
+					model.AffectedRangeEvent{Fixed: "9.0-1"},
+					model.AffectedRangeEvent{Introduced: "4.0-1"},
+					model.AffectedRangeEvent{Fixed: "7.0-1"},
 				),
 				factWithEvents("b",
-					supplychainmodel.AffectedRangeEvent{Introduced: "0"},
-					supplychainmodel.AffectedRangeEvent{Fixed: "8.0-1"},
+					model.AffectedRangeEvent{Introduced: "0"},
+					model.AffectedRangeEvent{Fixed: "8.0-1"},
 				),
 			},
 			want: []OsHoldingFact{{FactID: "a", FixRank: 1}, {FactID: "b", FixRank: 2}},
 		},
 		{
 			name: "equal fixes share a rank while an unfixed holder keeps rank zero",
-			pkgs: []supplychainmodel.AffectedPackage{
+			pkgs: []model.AffectedPackage{
 				factWithEvents("a",
-					supplychainmodel.AffectedRangeEvent{Introduced: "0"},
-					supplychainmodel.AffectedRangeEvent{Fixed: "7.0-1"},
+					model.AffectedRangeEvent{Introduced: "0"},
+					model.AffectedRangeEvent{Fixed: "7.0-1"},
 				),
 				factWithEvents("b",
-					supplychainmodel.AffectedRangeEvent{Introduced: "0"},
+					model.AffectedRangeEvent{Introduced: "0"},
 				),
 				factWithEvents("c",
-					supplychainmodel.AffectedRangeEvent{Introduced: "0"},
-					supplychainmodel.AffectedRangeEvent{Fixed: "7.0-1"},
+					model.AffectedRangeEvent{Introduced: "0"},
+					model.AffectedRangeEvent{Fixed: "7.0-1"},
 				),
 			},
 			want: []OsHoldingFact{
@@ -101,13 +101,13 @@ func TestOSHoldingFixMultiWindowRangesAndEdgeCases(t *testing.T) {
 		},
 		{
 			name: "untagged fact without release evidence does not hold while exact version list holds",
-			pkgs: []supplychainmodel.AffectedPackage{
+			pkgs: []model.AffectedPackage{
 				{
 					FactID:     "untagged",
 					AdvisoryID: "untagged",
 					Source:     "osv",
-					AffectedRanges: []supplychainmodel.AffectedRange{
-						{Kind: "ECOSYSTEM", Events: []supplychainmodel.AffectedRangeEvent{{Introduced: "0"}, {Fixed: "9.0-1"}}},
+					AffectedRanges: []model.AffectedRange{
+						{Kind: "ECOSYSTEM", Events: []model.AffectedRangeEvent{{Introduced: "0"}, {Fixed: "9.0-1"}}},
 					},
 				},
 				{
@@ -135,17 +135,17 @@ func TestOSHoldingFixMultiWindowRangesAndEdgeCases(t *testing.T) {
 func TestOSHoldingFactsForRowGuardsAndEcosystemComparators(t *testing.T) {
 	t.Parallel()
 
-	pkgs := []supplychainmodel.AffectedPackage{
+	pkgs := []model.AffectedPackage{
 		{
 			FactID: "a", AdvisoryID: "ADV-1", Source: "osv", ReleaseLine: "line",
-			AffectedRanges: []supplychainmodel.AffectedRange{
-				{Kind: "ECOSYSTEM", Events: []supplychainmodel.AffectedRangeEvent{{Introduced: "0"}, {Fixed: "2.0.0-1"}}},
+			AffectedRanges: []model.AffectedRange{
+				{Kind: "ECOSYSTEM", Events: []model.AffectedRangeEvent{{Introduced: "0"}, {Fixed: "2.0.0-1"}}},
 			},
 		},
 		{
 			FactID: "b", AdvisoryID: "ADV-2", Source: "osv", ReleaseLine: "line",
-			AffectedRanges: []supplychainmodel.AffectedRange{
-				{Kind: "ECOSYSTEM", Events: []supplychainmodel.AffectedRangeEvent{{Introduced: "0"}, {Fixed: "3.0.0-1"}}},
+			AffectedRanges: []model.AffectedRange{
+				{Kind: "ECOSYSTEM", Events: []model.AffectedRangeEvent{{Introduced: "0"}, {Fixed: "3.0.0-1"}}},
 			},
 		},
 	}
@@ -161,8 +161,8 @@ func TestOSHoldingFactsForRowGuardsAndEcosystemComparators(t *testing.T) {
 		t.Fatalf("non-OS ecosystem OsHoldingFacts = %+v, want nil", got)
 	}
 
-	osPkg := supplychainmodel.OSPackage{InstalledVersion: "1.0.0-1", PackageManager: "dpkg"}
-	repPkg := supplychainmodel.AffectedPackage{Ecosystem: "os"}
+	osPkg := model.OSPackage{InstalledVersion: "1.0.0-1", PackageManager: "dpkg"}
+	repPkg := model.AffectedPackage{Ecosystem: "os"}
 	if got := OsHoldingFactsForRow(osPkg, repPkg, pkgs, false, false); got != nil {
 		t.Fatalf("hasOSPackage=false OsHoldingFactsForRow = %+v, want nil", got)
 	}
@@ -179,21 +179,21 @@ func TestOSHoldingFactsForRowGuardsAndEcosystemComparators(t *testing.T) {
 		{"rpm", "1.0.0-1", "2.0.0-1", "3.0.0-1"},
 		{"apk", "1.0.0-r1", "2.0.0-r1", "3.0.0-r1"},
 	} {
-		pmPkgs := []supplychainmodel.AffectedPackage{
+		pmPkgs := []model.AffectedPackage{
 			{
 				FactID: "a", AdvisoryID: "ADV-1", Source: "osv", ReleaseLine: "line",
-				AffectedRanges: []supplychainmodel.AffectedRange{
-					{Kind: "ECOSYSTEM", Events: []supplychainmodel.AffectedRangeEvent{{Introduced: "0"}, {Fixed: tc.f1}}},
+				AffectedRanges: []model.AffectedRange{
+					{Kind: "ECOSYSTEM", Events: []model.AffectedRangeEvent{{Introduced: "0"}, {Fixed: tc.f1}}},
 				},
 			},
 			{
 				FactID: "b", AdvisoryID: "ADV-2", Source: "osv", ReleaseLine: "line",
-				AffectedRanges: []supplychainmodel.AffectedRange{
-					{Kind: "ECOSYSTEM", Events: []supplychainmodel.AffectedRangeEvent{{Introduced: "0"}, {Fixed: tc.f2}}},
+				AffectedRanges: []model.AffectedRange{
+					{Kind: "ECOSYSTEM", Events: []model.AffectedRangeEvent{{Introduced: "0"}, {Fixed: tc.f2}}},
 				},
 			},
 		}
-		row := supplychainmodel.OSPackage{InstalledVersion: tc.observed, PackageManager: tc.pm}
+		row := model.OSPackage{InstalledVersion: tc.observed, PackageManager: tc.pm}
 		got := OsHoldingFactsForRow(row, repPkg, pmPkgs, true, false)
 		want := []OsHoldingFact{{FactID: "a", FixRank: 1}, {FactID: "b", FixRank: 2}}
 		if !slices.Equal(got, want) {

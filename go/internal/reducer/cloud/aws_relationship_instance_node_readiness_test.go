@@ -11,9 +11,9 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // reducercontract.DomainAWSRelationshipMaterialization gates on the canonical-nodes phase
@@ -60,8 +60,8 @@ func ec2AMIRelationshipEnvelope() facts.Envelope {
 // perUnitReadyLookup answers readiness per acceptance unit, so a test can commit
 // one node phase and withhold the other. readyLookup cannot express that: it
 // returns the same answer for every key.
-func perUnitReadyLookup(readyUnits map[string]bool) gpphase.ReadinessLookup {
-	return func(key gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+func perUnitReadyLookup(readyUnits map[string]bool) readiness.ReadinessLookup {
+	return func(key readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 		ready, found := readyUnits[key.AcceptanceUnitID]
 		return ready, found
 	}
@@ -241,7 +241,7 @@ func TestAWSRelationshipLaunchTemplateReadinessGateContention(t *testing.T) {
 	handler := AWSRelationshipMaterializationHandler{
 		FactLoader: concurrentStubFactLoader{envelopes: envelopes},
 		EdgeWriter: writer,
-		ReadinessLookup: func(key gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+		ReadinessLookup: func(key readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 			if key.AcceptanceUnitID == "aws_resource_materialization:"+scopeID {
 				return true, true
 			}
@@ -282,8 +282,8 @@ func TestAWSRelationshipLaunchTemplateReadinessGateContention(t *testing.T) {
 
 	// Phase 2: commit EC2 node phase while concurrent retries contend; every worker converges on 1 deduplicated edge.
 	ec2Ready.Store(true)
-	wantSrc := cloudjoin.CloudResourceUID(accountID, region, "aws_ec2_instance", "i-0abc1234def567890")
-	wantDst := cloudjoin.CloudResourceUID(accountID, region, "aws_ec2_launch_template", "lt-0123456789abcdef0")
+	wantSrc := join.CloudResourceUID(accountID, region, "aws_ec2_instance", "i-0abc1234def567890")
+	wantDst := join.CloudResourceUID(accountID, region, "aws_ec2_launch_template", "lt-0123456789abcdef0")
 	for i := 0; i < workers; i++ {
 		wg.Add(1)
 		go func() {
@@ -683,8 +683,8 @@ func TestBatchNeedsEC2InstanceNodesForECSTaskRunsOnEC2(t *testing.T) {
 		GenerationID: "gen-ecs-1",
 	}
 	stubSiblings := stubSiblingTargetLoader{
-		snapshot: cloudjoin.SiblingTargetSnapshot{
-			Scopes: []cloudjoin.SiblingTargetScope{
+		snapshot: join.SiblingTargetSnapshot{
+			Scopes: []join.SiblingTargetScope{
 				{ScopeID: ec2Scope, ActiveGenerationID: "gen-ec2-1", GenerationActive: true, NodesCommitted: true},
 			},
 			Resources: map[string][]facts.Envelope{
@@ -729,10 +729,10 @@ func TestBatchNeedsEC2InstanceNodesForECSTaskRunsOnEC2(t *testing.T) {
 	}
 
 	// Verify siblingEC2InstanceNodesReady edge cases: nil lookup -> true; empty generation -> false.
-	if !(&AWSRelationshipMaterializationHandler{}).siblingEC2InstanceNodesReady(cloudjoin.SiblingTargetScope{ScopeID: ec2Scope, ActiveGenerationID: "gen-ec2-1"}) {
+	if !(&AWSRelationshipMaterializationHandler{}).siblingEC2InstanceNodesReady(join.SiblingTargetScope{ScopeID: ec2Scope, ActiveGenerationID: "gen-ec2-1"}) {
 		t.Fatal("nil ReadinessLookup must keep siblingEC2InstanceNodesReady open")
 	}
-	if uncommittedHandler.siblingEC2InstanceNodesReady(cloudjoin.SiblingTargetScope{ScopeID: ec2Scope, ActiveGenerationID: ""}) {
+	if uncommittedHandler.siblingEC2InstanceNodesReady(join.SiblingTargetScope{ScopeID: ec2Scope, ActiveGenerationID: ""}) {
 		t.Fatal("empty ActiveGenerationID must fail closed in siblingEC2InstanceNodesReady")
 	}
 
@@ -752,8 +752,8 @@ func TestBatchNeedsEC2InstanceNodesForECSTaskRunsOnEC2(t *testing.T) {
 	)
 	mixedHandler := AWSRelationshipMaterializationHandler{
 		CrossScopeTargets: stubSiblingTargetLoader{
-			snapshot: cloudjoin.SiblingTargetSnapshot{
-				Scopes: []cloudjoin.SiblingTargetScope{
+			snapshot: join.SiblingTargetSnapshot{
+				Scopes: []join.SiblingTargetScope{
 					{ScopeID: ec2Scope, ActiveGenerationID: "gen-ec2-1", GenerationActive: true, NodesCommitted: true},
 					{ScopeID: kmsScope, ActiveGenerationID: "gen-kms-1", GenerationActive: true, NodesCommitted: true},
 					{ScopeID: unslicedScope, ActiveGenerationID: "gen-all-1", GenerationActive: true, NodesCommitted: true},
@@ -791,9 +791,9 @@ func TestBatchNeedsEC2InstanceNodesForECSTaskRunsOnEC2(t *testing.T) {
 }
 
 type stubSiblingTargetLoader struct {
-	snapshot cloudjoin.SiblingTargetSnapshot
+	snapshot join.SiblingTargetSnapshot
 }
 
-func (s stubSiblingTargetLoader) LoadSiblingTargets(_ context.Context, _ cloudjoin.SiblingTargetRequest) (cloudjoin.SiblingTargetSnapshot, error) {
+func (s stubSiblingTargetLoader) LoadSiblingTargets(_ context.Context, _ join.SiblingTargetRequest) (join.SiblingTargetSnapshot, error) {
 	return s.snapshot, nil
 }

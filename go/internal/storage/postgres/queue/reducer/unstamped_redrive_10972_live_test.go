@@ -19,6 +19,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -177,8 +178,8 @@ func prove10972FencedReplayGatesOnFenceChange(t *testing.T, ctx context.Context,
 		Reason:       "unstamped re-drive proof",
 		SourceSystem: "reducer",
 		Payload: map[string]any{
-			reducer.RepoDependencyReadinessFencePayloadKey:  "fence-a",
-			reducer.RepoDependencyReadinessRepoIDPayloadKey: repoID,
+			dependency.RepoDependencyReadinessFencePayloadKey:  "fence-a",
+			dependency.RepoDependencyReadinessRepoIDPayloadKey: repoID,
 		},
 	}
 	if _, err := queue.Enqueue(ctx, []runtime.ReducerIntent{intent}); err != nil {

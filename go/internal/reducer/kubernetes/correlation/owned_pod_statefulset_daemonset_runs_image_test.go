@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // TestOwnedPodCRIDigestRollupStatefulSetDaemonSetRunsImage is the Defect 2
@@ -54,20 +54,20 @@ func TestOwnedPodCRIDigestRollupStatefulSetDaemonSetRunsImage(t *testing.T) {
 			}
 			var controllerRow map[string]any
 			for _, row := range rows {
-				if payloadcore.AnyToString(row["workload_uid"]) == controllerID {
+				if payload.AnyToString(row["workload_uid"]) == controllerID {
 					controllerRow = row
 				}
 			}
 			if controllerRow == nil {
 				t.Fatalf("no RUNS_IMAGE candidate row for controller %s in %v", controllerID, rows)
 			}
-			if got := payloadcore.AnyToString(controllerRow["resolution_mode"]); got != "owned_pod_cri_digest" {
+			if got := payload.AnyToString(controllerRow["resolution_mode"]); got != "owned_pod_cri_digest" {
 				t.Fatalf("controller resolution_mode = %q, want owned_pod_cri_digest", got)
 			}
-			if got := payloadcore.AnyToString(controllerRow["source_digest"]); got != testK8sDigest {
+			if got := payload.AnyToString(controllerRow["source_digest"]); got != testK8sDigest {
 				t.Fatalf("controller source_digest = %q, want %q", got, testK8sDigest)
 			}
-			if got := payloadcore.AnyToString(controllerRow["source_uid"]); got != testCheckoutDescriptorID() {
+			if got := payload.AnyToString(controllerRow["source_uid"]); got != testCheckoutDescriptorID() {
 				t.Fatalf("controller source_uid = %q, want %q", got, testCheckoutDescriptorID())
 			}
 		})
@@ -121,7 +121,7 @@ func TestOwnedPodCRIDigestRollupUncollectedRegistryProducesNoRunsImage(t *testin
 				t.Fatalf("ExtractKubernetesCorrelationEdgeRows error = %v", err)
 			}
 			for _, row := range rows {
-				if payloadcore.AnyToString(row["workload_uid"]) == controllerID {
+				if payload.AnyToString(row["workload_uid"]) == controllerID {
 					t.Fatalf("fabricated RUNS_IMAGE candidate for uncollected registry: %v", row)
 				}
 			}

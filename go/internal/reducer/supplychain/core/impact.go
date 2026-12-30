@@ -17,9 +17,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	crossscope "github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	factdecode "github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/handle"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/trace"

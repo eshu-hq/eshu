@@ -9,7 +9,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	kuberneteslivev1 "github.com/eshu-hq/eshu-sdk/factschema/kuberneteslive/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // This file holds the reducer decode seams for the thirteen kubernetes_live
@@ -31,7 +31,7 @@ var errUnknownSecretObservationSource = errors.New(
 func DecodeKubernetesLiveService(env facts.Envelope) (kuberneteslivev1.Service, error) {
 	decoded, err := factschema.DecodeKubernetesLiveService(FactschemaEnvelope(env))
 	if err != nil {
-		return kuberneteslivev1.Service{}, factdecode.NewFactDecodeError(factschema.FactKindKubernetesLiveService, err)
+		return kuberneteslivev1.Service{}, decode.NewFactDecodeError(factschema.FactKindKubernetesLiveService, err)
 	}
 	return decoded, nil
 }
@@ -41,7 +41,7 @@ func DecodeKubernetesLiveService(env facts.Envelope) (kuberneteslivev1.Service, 
 func DecodeKubernetesLiveIngress(env facts.Envelope) (kuberneteslivev1.Ingress, error) {
 	decoded, err := factschema.DecodeKubernetesLiveIngress(FactschemaEnvelope(env))
 	if err != nil {
-		return kuberneteslivev1.Ingress{}, factdecode.NewFactDecodeError(factschema.FactKindKubernetesLiveIngress, err)
+		return kuberneteslivev1.Ingress{}, decode.NewFactDecodeError(factschema.FactKindKubernetesLiveIngress, err)
 	}
 	return decoded, nil
 }
@@ -51,7 +51,7 @@ func DecodeKubernetesLiveIngress(env facts.Envelope) (kuberneteslivev1.Ingress, 
 func DecodeKubernetesLiveNode(env facts.Envelope) (kuberneteslivev1.Node, error) {
 	decoded, err := factschema.DecodeKubernetesLiveNode(FactschemaEnvelope(env))
 	if err != nil {
-		return kuberneteslivev1.Node{}, factdecode.NewFactDecodeError(factschema.FactKindKubernetesLiveNode, err)
+		return kuberneteslivev1.Node{}, decode.NewFactDecodeError(factschema.FactKindKubernetesLiveNode, err)
 	}
 	return decoded, nil
 }
@@ -61,7 +61,7 @@ func DecodeKubernetesLiveNode(env facts.Envelope) (kuberneteslivev1.Node, error)
 func DecodeKubernetesLivePersistentVolumeClaim(env facts.Envelope) (kuberneteslivev1.PersistentVolumeClaim, error) {
 	decoded, err := factschema.DecodeKubernetesLivePersistentVolumeClaim(FactschemaEnvelope(env))
 	if err != nil {
-		return kuberneteslivev1.PersistentVolumeClaim{}, factdecode.NewFactDecodeError(factschema.FactKindKubernetesLivePersistentVolumeClaim, err)
+		return kuberneteslivev1.PersistentVolumeClaim{}, decode.NewFactDecodeError(factschema.FactKindKubernetesLivePersistentVolumeClaim, err)
 	}
 	return decoded, nil
 }
@@ -71,7 +71,7 @@ func DecodeKubernetesLivePersistentVolumeClaim(env facts.Envelope) (kubernetesli
 func DecodeKubernetesLivePersistentVolume(env facts.Envelope) (kuberneteslivev1.PersistentVolume, error) {
 	decoded, err := factschema.DecodeKubernetesLivePersistentVolume(FactschemaEnvelope(env))
 	if err != nil {
-		return kuberneteslivev1.PersistentVolume{}, factdecode.NewFactDecodeError(factschema.FactKindKubernetesLivePersistentVolume, err)
+		return kuberneteslivev1.PersistentVolume{}, decode.NewFactDecodeError(factschema.FactKindKubernetesLivePersistentVolume, err)
 	}
 	return decoded, nil
 }
@@ -81,7 +81,7 @@ func DecodeKubernetesLivePersistentVolume(env facts.Envelope) (kuberneteslivev1.
 func DecodeKubernetesLiveConfigMapMetadata(env facts.Envelope) (kuberneteslivev1.ConfigMapMetadata, error) {
 	decoded, err := factschema.DecodeKubernetesLiveConfigMapMetadata(FactschemaEnvelope(env))
 	if err != nil {
-		return kuberneteslivev1.ConfigMapMetadata{}, factdecode.NewFactDecodeError(factschema.FactKindKubernetesLiveConfigMapMetadata, err)
+		return kuberneteslivev1.ConfigMapMetadata{}, decode.NewFactDecodeError(factschema.FactKindKubernetesLiveConfigMapMetadata, err)
 	}
 	return decoded, nil
 }
@@ -91,7 +91,7 @@ func DecodeKubernetesLiveConfigMapMetadata(env facts.Envelope) (kuberneteslivev1
 func DecodeKubernetesLiveNetworkPolicy(env facts.Envelope) (kuberneteslivev1.NetworkPolicy, error) {
 	decoded, err := factschema.DecodeKubernetesLiveNetworkPolicy(FactschemaEnvelope(env))
 	if err != nil {
-		return kuberneteslivev1.NetworkPolicy{}, factdecode.NewFactDecodeError(factschema.FactKindKubernetesLiveNetworkPolicy, err)
+		return kuberneteslivev1.NetworkPolicy{}, decode.NewFactDecodeError(factschema.FactKindKubernetesLiveNetworkPolicy, err)
 	}
 	return decoded, nil
 }
@@ -101,7 +101,7 @@ func DecodeKubernetesLiveNetworkPolicy(env facts.Envelope) (kuberneteslivev1.Net
 func DecodeKubernetesLiveHPA(env facts.Envelope) (kuberneteslivev1.HPA, error) {
 	decoded, err := factschema.DecodeKubernetesLiveHPA(FactschemaEnvelope(env))
 	if err != nil {
-		return kuberneteslivev1.HPA{}, factdecode.NewFactDecodeError(factschema.FactKindKubernetesLiveHPA, err)
+		return kuberneteslivev1.HPA{}, decode.NewFactDecodeError(factschema.FactKindKubernetesLiveHPA, err)
 	}
 	return decoded, nil
 }
@@ -111,7 +111,7 @@ func DecodeKubernetesLiveHPA(env facts.Envelope) (kuberneteslivev1.HPA, error) {
 func DecodeKubernetesLivePDB(env facts.Envelope) (kuberneteslivev1.PDB, error) {
 	decoded, err := factschema.DecodeKubernetesLivePDB(FactschemaEnvelope(env))
 	if err != nil {
-		return kuberneteslivev1.PDB{}, factdecode.NewFactDecodeError(factschema.FactKindKubernetesLivePDB, err)
+		return kuberneteslivev1.PDB{}, decode.NewFactDecodeError(factschema.FactKindKubernetesLivePDB, err)
 	}
 	return decoded, nil
 }
@@ -121,7 +121,7 @@ func DecodeKubernetesLivePDB(env facts.Envelope) (kuberneteslivev1.PDB, error) {
 func DecodeKubernetesLiveExternalSecret(env facts.Envelope) (kuberneteslivev1.ExternalSecret, error) {
 	decoded, err := factschema.DecodeKubernetesLiveExternalSecret(FactschemaEnvelope(env))
 	if err != nil {
-		return kuberneteslivev1.ExternalSecret{}, factdecode.NewFactDecodeError(factschema.FactKindKubernetesLiveExternalSecret, err)
+		return kuberneteslivev1.ExternalSecret{}, decode.NewFactDecodeError(factschema.FactKindKubernetesLiveExternalSecret, err)
 	}
 	return decoded, nil
 }
@@ -131,7 +131,7 @@ func DecodeKubernetesLiveExternalSecret(env facts.Envelope) (kuberneteslivev1.Ex
 func DecodeKubernetesLiveGatewayRoute(env facts.Envelope) (kuberneteslivev1.GatewayRoute, error) {
 	decoded, err := factschema.DecodeKubernetesLiveGatewayRoute(FactschemaEnvelope(env))
 	if err != nil {
-		return kuberneteslivev1.GatewayRoute{}, factdecode.NewFactDecodeError(factschema.FactKindKubernetesLiveGatewayRoute, err)
+		return kuberneteslivev1.GatewayRoute{}, decode.NewFactDecodeError(factschema.FactKindKubernetesLiveGatewayRoute, err)
 	}
 	return decoded, nil
 }
@@ -141,7 +141,7 @@ func DecodeKubernetesLiveGatewayRoute(env facts.Envelope) (kuberneteslivev1.Gate
 func DecodeKubernetesLiveGitOpsApplication(env facts.Envelope) (kuberneteslivev1.GitOpsApplication, error) {
 	decoded, err := factschema.DecodeKubernetesLiveGitOpsApplication(FactschemaEnvelope(env))
 	if err != nil {
-		return kuberneteslivev1.GitOpsApplication{}, factdecode.NewFactDecodeError(factschema.FactKindKubernetesLiveGitOpsApplication, err)
+		return kuberneteslivev1.GitOpsApplication{}, decode.NewFactDecodeError(factschema.FactKindKubernetesLiveGitOpsApplication, err)
 	}
 	return decoded, nil
 }
@@ -158,13 +158,13 @@ func DecodeKubernetesLiveGitOpsApplication(env facts.Envelope) (kuberneteslivev1
 func DecodeKubernetesLiveSecretMetadata(env facts.Envelope) (kuberneteslivev1.SecretMetadata, error) {
 	decoded, err := factschema.DecodeKubernetesLiveSecretMetadata(FactschemaEnvelope(env))
 	if err != nil {
-		return kuberneteslivev1.SecretMetadata{}, factdecode.NewFactDecodeError(factschema.FactKindKubernetesLiveSecretMetadata, err)
+		return kuberneteslivev1.SecretMetadata{}, decode.NewFactDecodeError(factschema.FactKindKubernetesLiveSecretMetadata, err)
 	}
 	switch decoded.ObservationSource {
 	case kuberneteslivev1.SecretObservationSourceInferredRef, kuberneteslivev1.SecretObservationSourceLiveMetadata:
 		return decoded, nil
 	default:
-		return kuberneteslivev1.SecretMetadata{}, factdecode.NewFactDecodeError(
+		return kuberneteslivev1.SecretMetadata{}, decode.NewFactDecodeError(
 			factschema.FactKindKubernetesLiveSecretMetadata,
 			&factschema.DecodeError{
 				FactKind:       factschema.FactKindKubernetesLiveSecretMetadata,

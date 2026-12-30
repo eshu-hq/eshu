@@ -9,10 +9,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 const (
@@ -50,7 +50,7 @@ func (t rdsPostureTally) totalSkipped() int {
 func ExtractRDSPostureRows(
 	resourceEnvelopes []facts.Envelope,
 	postureEnvelopes []facts.Envelope,
-) ([]map[string]any, rdsPostureTally, []factdecode.QuarantinedFact, error) {
+) ([]map[string]any, rdsPostureTally, []decode.QuarantinedFact, error) {
 	tally := newRDSPostureTally()
 	if len(postureEnvelopes) == 0 {
 		return nil, tally, nil, nil
@@ -67,7 +67,7 @@ func ExtractRDSPostureRows(
 		}
 		row, uid, ok, err := rdsPostureRow(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, tally, quarantined, fatal
 			}
@@ -107,16 +107,16 @@ func ExtractRDSPostureRows(
 	return rows, tally, quarantined, nil
 }
 
-func buildRDSPostureResourceIndex(envelopes []facts.Envelope) (map[string]struct{}, []factdecode.QuarantinedFact, error) {
+func buildRDSPostureResourceIndex(envelopes []facts.Envelope) (map[string]struct{}, []decode.QuarantinedFact, error) {
 	index := make(map[string]struct{}, len(envelopes))
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		if env.FactKind != cloud.AWSResourceFactKind {
 			continue
 		}
-		resource, err := schemadecode.DecodeAWSResource(env)
+		resource, err := schema.DecodeAWSResource(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -130,12 +130,12 @@ func buildRDSPostureResourceIndex(envelopes []facts.Envelope) (map[string]struct
 		}
 		resourceID := resource.ResourceID
 		if resourceID == "" {
-			resourceID = payloadcore.DerefString(resource.ARN)
+			resourceID = payload.DerefString(resource.ARN)
 		}
 		if resourceID == "" {
 			continue
 		}
-		uid := cloudjoin.CloudResourceUID(resource.AccountID, resource.Region, resource.ResourceType, resourceID)
+		uid := join.CloudResourceUID(resource.AccountID, resource.Region, resource.ResourceType, resourceID)
 		index[uid] = struct{}{}
 	}
 	return index, quarantined, nil
@@ -152,15 +152,15 @@ func buildRDSPostureResourceIndex(envelopes []facts.Envelope) (map[string]struct
 // partitionDecodeFailures so it dead-letters as input_invalid instead of
 // silently zeroing the identity, per Contract System v1.
 func rdsPostureRow(env facts.Envelope) (map[string]any, string, bool, error) {
-	posture, err := schemadecode.DecodeRDSInstancePosture(env)
+	posture, err := schema.DecodeRDSInstancePosture(env)
 	if err != nil {
 		return nil, "", false, err
 	}
 
-	resourceType := payloadcore.DerefString(posture.ResourceType)
-	resourceID := payloadcore.DerefString(posture.ResourceID)
+	resourceType := payload.DerefString(posture.ResourceType)
+	resourceID := payload.DerefString(posture.ResourceID)
 	if resourceID == "" {
-		resourceID = payloadcore.DerefString(posture.ARN)
+		resourceID = payload.DerefString(posture.ARN)
 	}
 	if !isRDSPostureResourceType(resourceType) || resourceID == "" {
 		return nil, "", false, nil
@@ -176,26 +176,26 @@ func rdsPostureRow(env facts.Envelope) (map[string]any, string, bool, error) {
 		securityParameters = *posture.SecurityParameters
 	}
 
-	uid := cloudjoin.CloudResourceUID(posture.AccountID, posture.Region, resourceType, resourceID)
+	uid := join.CloudResourceUID(posture.AccountID, posture.Region, resourceType, resourceID)
 	row := map[string]any{
 		"uid":                       uid,
-		"rds_identifier":            payloadcore.DerefString(posture.Identifier),
+		"rds_identifier":            payload.DerefString(posture.Identifier),
 		"rds_resource_type":         resourceType,
-		"rds_engine":                payloadcore.DerefString(posture.Engine),
+		"rds_engine":                payload.DerefString(posture.Engine),
 		"rds_publicly_accessible":   posture.PubliclyAccessible,
 		"rds_public_exposure_state": publicState,
 		"rds_storage_encrypted":     posture.StorageEncrypted,
-		"rds_kms_key_id":            payloadcore.DerefString(posture.KMSKeyID),
+		"rds_kms_key_id":            payload.DerefString(posture.KMSKeyID),
 		"rds_iam_database_authentication_enabled": posture.IAMDatabaseAuthenticationEnabled,
 		"rds_multi_az":                            posture.MultiAZ,
 		"rds_deletion_protection":                 posture.DeletionProtection,
 		"rds_backup_retention_period":             int64(posture.BackupRetentionPeriod),
 		"rds_performance_insights_enabled":        posture.PerformanceInsightsEnabled,
 		"rds_performance_insights_retention_days": int64(posture.PerformanceInsightsRetentionDays),
-		"rds_performance_insights_kms_key_id":     payloadcore.DerefString(posture.PerformanceInsightsKMSKeyID),
-		"rds_ca_certificate_identifier":           payloadcore.DerefString(posture.CACertificateIdentifier),
-		"rds_parameter_groups":                    payloadcore.UniqueSortedStrings(posture.ParameterGroups),
-		"rds_option_groups":                       payloadcore.UniqueSortedStrings(posture.OptionGroups),
+		"rds_performance_insights_kms_key_id":     payload.DerefString(posture.PerformanceInsightsKMSKeyID),
+		"rds_ca_certificate_identifier":           payload.DerefString(posture.CACertificateIdentifier),
+		"rds_parameter_groups":                    payload.UniqueSortedStrings(posture.ParameterGroups),
+		"rds_option_groups":                       payload.UniqueSortedStrings(posture.OptionGroups),
 		"rds_security_parameters":                 rdsPostureSecurityParameters(securityParameters),
 		"source_fact_id":                          env.FactID,
 	}
@@ -228,7 +228,7 @@ func rdsPostureSecurityParameters(params map[string]string) []string {
 	for key, value := range params {
 		values = appendRDSPostureKeyValue(values, key, value)
 	}
-	return payloadcore.UniqueSortedStrings(values)
+	return payload.UniqueSortedStrings(values)
 }
 
 func appendRDSPostureKeyValue(values []string, key string, value string) []string {

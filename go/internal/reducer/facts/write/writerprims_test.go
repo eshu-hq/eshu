@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 )
 
 func TestNowUsesTheInjectedClockAndNormalizesToUTC(t *testing.T) {
@@ -19,7 +19,7 @@ func TestNowUsesTheInjectedClockAndNormalizesToUTC(t *testing.T) {
 	zone := time.FixedZone("UTC+7", 7*60*60)
 	fixed := time.Date(2026, time.March, 14, 9, 30, 0, 0, zone)
 
-	got := factwrite.Now(func() time.Time { return fixed })
+	got := write.Now(func() time.Time { return fixed })
 
 	if !got.Equal(fixed) {
 		t.Fatalf("Now(clock) = %s, want the instant %s", got, fixed)
@@ -33,7 +33,7 @@ func TestNowFallsBackToTheWallClockWhenNoClockIsInjected(t *testing.T) {
 	t.Parallel()
 
 	before := time.Now().UTC()
-	got := factwrite.Now(nil)
+	got := write.Now(nil)
 	after := time.Now().UTC()
 
 	if got.Before(before) || got.After(after) {
@@ -65,7 +65,7 @@ func TestCollectorKindTrimsAndDefaultsBlankToUnknown(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := factwrite.CollectorKind(tc.source); got != tc.want {
+			if got := write.CollectorKind(tc.source); got != tc.want {
 				t.Fatalf("CollectorKind(%q) = %q, want %q", tc.source, got, tc.want)
 			}
 		})

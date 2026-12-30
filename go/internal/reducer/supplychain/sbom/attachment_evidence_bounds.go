@@ -8,7 +8,7 @@ import (
 	"sort"
 
 	sbomv1 "github.com/eshu-hq/eshu-sdk/factschema/sbom/v1"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // derefString forwards to [payloadcore.DerefString]. Declared once here
@@ -16,7 +16,7 @@ import (
 // reducer root's own one-line forwarder convention (see
 // aws_relationship_join.go there).
 func derefString(value *string) string {
-	return payloadcore.DerefString(value)
+	return payload.DerefString(value)
 }
 
 const (

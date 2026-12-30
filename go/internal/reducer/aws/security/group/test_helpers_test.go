@@ -13,9 +13,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // Local copies of the reducer-root test helpers this family's tests used before
@@ -32,7 +32,7 @@ func anyToString(v any) string {
 // cloudResourceUID forwards to [cloudjoin.CloudResourceUID] so the moved tests
 // keep their pre-move call sites unchanged.
 func cloudResourceUID(accountID, region, resourceType, resourceID string) string {
-	return cloudjoin.CloudResourceUID(accountID, region, resourceType, resourceID)
+	return join.CloudResourceUID(accountID, region, resourceType, resourceID)
 }
 
 func awsResourceEnvelope(payload map[string]any) facts.Envelope {
@@ -73,15 +73,15 @@ func (f *stubFactLoader) ListFacts(_ context.Context, _, _ string) ([]facts.Enve
 // recordingGraphProjectionPhasePublisher captures the readiness publications the
 // handler emits so a test can assert the keyspace and phase it published.
 type recordingGraphProjectionPhasePublisher struct {
-	calls [][]gpphase.PhaseState
+	calls [][]readiness.PhaseState
 	err   error
 }
 
 func (r *recordingGraphProjectionPhasePublisher) PublishGraphProjectionPhases(
 	_ context.Context,
-	rows []gpphase.PhaseState,
+	rows []readiness.PhaseState,
 ) error {
-	cloned := make([]gpphase.PhaseState, len(rows))
+	cloned := make([]readiness.PhaseState, len(rows))
 	copy(cloned, rows)
 	r.calls = append(r.calls, cloned)
 	return r.err

@@ -10,13 +10,13 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	servicecatalog "github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	supplychainmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 type manifestBackedSupplyChainImpactLoader struct {

@@ -8,8 +8,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // TestBuildSupplyChainImpactIndexQuarantinesMalformedSBOMComponent proves the
@@ -166,28 +166,28 @@ func TestSBOMComponentEffectiveVersionOKMatchesNonEmptyVersion(t *testing.T) {
 
 	cases := []struct {
 		name      string
-		component supplychainmodel.SBOMComponent
+		component model.SBOMComponent
 		want      string
 	}{
 		{name: "empty component"},
 		{
 			name:      "whitespace-only version",
-			component: supplychainmodel.SBOMComponent{CPE: wildcardCPE, Version: " \t "},
+			component: model.SBOMComponent{CPE: wildcardCPE, Version: " \t "},
 		},
 		{
 			name: "conflicting payload and purl versions",
-			component: supplychainmodel.SBOMComponent{
+			component: model.SBOMComponent{
 				CPE: wildcardCPE, Version: "3.0.12", PayloadVersion: "3.0.12", PURLVersion: "3.0.13",
 			},
 		},
 		{
 			name:      "concrete version",
-			component: supplychainmodel.SBOMComponent{Version: " 3.0.12 "},
+			component: model.SBOMComponent{Version: " 3.0.12 "},
 			want:      "3.0.12",
 		},
 		{
 			name: "CPE version wins over conflicting versions",
-			component: supplychainmodel.SBOMComponent{
+			component: model.SBOMComponent{
 				CPE: concreteCPE, Version: "1.0.0", PayloadVersion: "1.0.0", PURLVersion: "2.0.0",
 			},
 			want: "3.0.12",

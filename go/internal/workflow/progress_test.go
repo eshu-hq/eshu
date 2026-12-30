@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
@@ -100,8 +100,8 @@ func TestReconcileRunProgressReducerConverging(t *testing.T) {
 			CompletedWorkItems: 2,
 			PublishedPhaseCounts: map[PhasePublicationKey]int{
 				{
-					Keyspace:  gpphase.KeyspaceCodeEntitiesUID,
-					PhaseName: gpphase.PhaseCanonicalNodesCommitted,
+					Keyspace:  readiness.KeyspaceCodeEntitiesUID,
+					PhaseName: readiness.PhaseCanonicalNodesCommitted,
 				}: 2,
 			},
 		}},
@@ -115,7 +115,7 @@ func TestReconcileRunProgressReducerConverging(t *testing.T) {
 	if got, want := completeness[0].Status, CompletenessStatusReady; got != want {
 		t.Fatalf("first phase status = %q, want %q", got, want)
 	}
-	if got, want := completeness[0].Keyspace, gpphase.KeyspaceCodeEntitiesUID; got != want {
+	if got, want := completeness[0].Keyspace, readiness.KeyspaceCodeEntitiesUID; got != want {
 		t.Fatalf("first phase keyspace = %q, want %q", got, want)
 	}
 	if got, want := completeness[1].Status, CompletenessStatusPending; got != want {
@@ -141,28 +141,28 @@ func TestReconcileRunProgressComplete(t *testing.T) {
 			CompletedWorkItems: 1,
 			PublishedPhaseCounts: map[PhasePublicationKey]int{
 				{
-					Keyspace:  gpphase.KeyspaceCodeEntitiesUID,
-					PhaseName: gpphase.PhaseCanonicalNodesCommitted,
+					Keyspace:  readiness.KeyspaceCodeEntitiesUID,
+					PhaseName: readiness.PhaseCanonicalNodesCommitted,
 				}: 1,
 				{
-					Keyspace:  gpphase.KeyspaceCodeEntitiesUID,
-					PhaseName: gpphase.PhaseSemanticNodesCommitted,
+					Keyspace:  readiness.KeyspaceCodeEntitiesUID,
+					PhaseName: readiness.PhaseSemanticNodesCommitted,
 				}: 1,
 				{
-					Keyspace:  gpphase.KeyspaceDeployableUnitUID,
-					PhaseName: gpphase.PhaseDeployableUnitCorrelation,
+					Keyspace:  readiness.KeyspaceDeployableUnitUID,
+					PhaseName: readiness.PhaseDeployableUnitCorrelation,
 				}: 1,
 				{
-					Keyspace:  gpphase.KeyspaceServiceUID,
-					PhaseName: gpphase.PhaseCanonicalNodesCommitted,
+					Keyspace:  readiness.KeyspaceServiceUID,
+					PhaseName: readiness.PhaseCanonicalNodesCommitted,
 				}: 1,
 				{
-					Keyspace:  gpphase.KeyspaceServiceUID,
-					PhaseName: gpphase.PhaseDeploymentMapping,
+					Keyspace:  readiness.KeyspaceServiceUID,
+					PhaseName: readiness.PhaseDeploymentMapping,
 				}: 1,
 				{
-					Keyspace:  gpphase.KeyspaceServiceUID,
-					PhaseName: gpphase.PhaseWorkloadMaterialization,
+					Keyspace:  readiness.KeyspaceServiceUID,
+					PhaseName: readiness.PhaseWorkloadMaterialization,
 				}: 1,
 			},
 		}},
@@ -265,8 +265,8 @@ func TestReconcileRunProgressFailed(t *testing.T) {
 			FailedTerminalItems: 1,
 			PublishedPhaseCounts: map[PhasePublicationKey]int{
 				{
-					Keyspace:  gpphase.KeyspaceCodeEntitiesUID,
-					PhaseName: gpphase.PhaseCanonicalNodesCommitted,
+					Keyspace:  readiness.KeyspaceCodeEntitiesUID,
+					PhaseName: readiness.PhaseCanonicalNodesCommitted,
 				}: 1,
 			},
 		}},
@@ -312,20 +312,20 @@ func TestReconcileRunProgressTerminalReducerDeadLetterBlocksConvergence(t *testi
 			CompletedWorkItems: 1,
 			PublishedPhaseCounts: map[PhasePublicationKey]int{
 				{
-					Keyspace:  gpphase.KeyspaceCodeEntitiesUID,
-					PhaseName: gpphase.PhaseCanonicalNodesCommitted,
+					Keyspace:  readiness.KeyspaceCodeEntitiesUID,
+					PhaseName: readiness.PhaseCanonicalNodesCommitted,
 				}: 1,
 				{
-					Keyspace:  gpphase.KeyspaceCodeEntitiesUID,
-					PhaseName: gpphase.PhaseSemanticNodesCommitted,
+					Keyspace:  readiness.KeyspaceCodeEntitiesUID,
+					PhaseName: readiness.PhaseSemanticNodesCommitted,
 				}: 1,
 				{
-					Keyspace:  gpphase.KeyspaceDeployableUnitUID,
-					PhaseName: gpphase.PhaseDeployableUnitCorrelation,
+					Keyspace:  readiness.KeyspaceDeployableUnitUID,
+					PhaseName: readiness.PhaseDeployableUnitCorrelation,
 				}: 1,
 				{
-					Keyspace:  gpphase.KeyspaceServiceUID,
-					PhaseName: gpphase.PhaseCanonicalNodesCommitted,
+					Keyspace:  readiness.KeyspaceServiceUID,
+					PhaseName: readiness.PhaseCanonicalNodesCommitted,
 				}: 1,
 				// deployment_mapping and workload_materialization are
 				// intentionally absent: their reducer intents dead-lettered
@@ -333,8 +333,8 @@ func TestReconcileRunProgressTerminalReducerDeadLetterBlocksConvergence(t *testi
 			},
 			TerminalDeadLetterCounts: map[PhasePublicationKey]int{
 				{
-					Keyspace:  gpphase.KeyspaceServiceUID,
-					PhaseName: gpphase.PhaseDeploymentMapping,
+					Keyspace:  readiness.KeyspaceServiceUID,
+					PhaseName: readiness.PhaseDeploymentMapping,
 				}: 1,
 			},
 		}},
@@ -351,8 +351,8 @@ func TestReconcileRunProgressTerminalReducerDeadLetterBlocksConvergence(t *testi
 
 	var sawBlockedDeploymentMapping bool
 	for _, state := range completeness {
-		if state.Keyspace == gpphase.KeyspaceServiceUID &&
-			state.PhaseName == string(gpphase.PhaseDeploymentMapping) {
+		if state.Keyspace == readiness.KeyspaceServiceUID &&
+			state.PhaseName == string(readiness.PhaseDeploymentMapping) {
 			sawBlockedDeploymentMapping = true
 			if got, want := state.Status, CompletenessStatusBlocked; got != want {
 				t.Fatalf("deployment_mapping completeness status = %q, want %q", got, want)
@@ -392,20 +392,20 @@ func TestReconcileRunProgressRetryableDeadLetterDoesNotBlockConvergence(t *testi
 			CompletedWorkItems: 1,
 			PublishedPhaseCounts: map[PhasePublicationKey]int{
 				{
-					Keyspace:  gpphase.KeyspaceCodeEntitiesUID,
-					PhaseName: gpphase.PhaseCanonicalNodesCommitted,
+					Keyspace:  readiness.KeyspaceCodeEntitiesUID,
+					PhaseName: readiness.PhaseCanonicalNodesCommitted,
 				}: 1,
 				{
-					Keyspace:  gpphase.KeyspaceCodeEntitiesUID,
-					PhaseName: gpphase.PhaseSemanticNodesCommitted,
+					Keyspace:  readiness.KeyspaceCodeEntitiesUID,
+					PhaseName: readiness.PhaseSemanticNodesCommitted,
 				}: 1,
 				{
-					Keyspace:  gpphase.KeyspaceDeployableUnitUID,
-					PhaseName: gpphase.PhaseDeployableUnitCorrelation,
+					Keyspace:  readiness.KeyspaceDeployableUnitUID,
+					PhaseName: readiness.PhaseDeployableUnitCorrelation,
 				}: 1,
 				{
-					Keyspace:  gpphase.KeyspaceServiceUID,
-					PhaseName: gpphase.PhaseCanonicalNodesCommitted,
+					Keyspace:  readiness.KeyspaceServiceUID,
+					PhaseName: readiness.PhaseCanonicalNodesCommitted,
 				}: 1,
 				// deployment_mapping/workload_materialization still
 				// legitimately in flight (retrying, not dead-lettered).
@@ -423,8 +423,8 @@ func TestReconcileRunProgressRetryableDeadLetterDoesNotBlockConvergence(t *testi
 		t.Fatal("run.FinishedAt = non-zero, want zero for a still-converging run")
 	}
 	for _, state := range completeness {
-		if state.Keyspace == gpphase.KeyspaceServiceUID &&
-			state.PhaseName == string(gpphase.PhaseDeploymentMapping) {
+		if state.Keyspace == readiness.KeyspaceServiceUID &&
+			state.PhaseName == string(readiness.PhaseDeploymentMapping) {
 			if got, want := state.Status, CompletenessStatusPending; got != want {
 				t.Fatalf("deployment_mapping completeness status = %q, want %q (must not false-block on non-terminal work)", got, want)
 			}
@@ -439,22 +439,22 @@ func TestRequiredPhasesForCollectorIncludesGitSecondPassGates(t *testing.T) {
 	if got, want := len(requirements), 6; got != want {
 		t.Fatalf("collector %q requirements = %d, want %d", scope.CollectorGit, got, want)
 	}
-	if got, want := requirements[2].Keyspace, gpphase.KeyspaceDeployableUnitUID; got != want {
+	if got, want := requirements[2].Keyspace, readiness.KeyspaceDeployableUnitUID; got != want {
 		t.Fatalf("deployable unit keyspace = %q, want %q", got, want)
 	}
-	if got, want := requirements[2].PhaseName, gpphase.PhaseDeployableUnitCorrelation; got != want {
+	if got, want := requirements[2].PhaseName, readiness.PhaseDeployableUnitCorrelation; got != want {
 		t.Fatalf("deployable unit phase = %q, want %q", got, want)
 	}
-	if got, want := requirements[3].Keyspace, gpphase.KeyspaceServiceUID; got != want {
+	if got, want := requirements[3].Keyspace, readiness.KeyspaceServiceUID; got != want {
 		t.Fatalf("service canonical keyspace = %q, want %q", got, want)
 	}
-	if got, want := requirements[3].PhaseName, gpphase.PhaseCanonicalNodesCommitted; got != want {
+	if got, want := requirements[3].PhaseName, readiness.PhaseCanonicalNodesCommitted; got != want {
 		t.Fatalf("service canonical phase = %q, want %q", got, want)
 	}
-	if got, want := requirements[4].PhaseName, gpphase.PhaseDeploymentMapping; got != want {
+	if got, want := requirements[4].PhaseName, readiness.PhaseDeploymentMapping; got != want {
 		t.Fatalf("deployment mapping phase = %q, want %q", got, want)
 	}
-	if got, want := requirements[5].PhaseName, gpphase.PhaseWorkloadMaterialization; got != want {
+	if got, want := requirements[5].PhaseName, readiness.PhaseWorkloadMaterialization; got != want {
 		t.Fatalf("workload materialization phase = %q, want %q", got, want)
 	}
 }

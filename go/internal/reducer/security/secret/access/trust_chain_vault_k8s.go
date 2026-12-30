@@ -3,7 +3,7 @@
 
 package access
 
-import "github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+import "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 // secretsIAMVaultK8sChainKind is the ChainID kind for a Kubernetes
 // ServiceAccount that authenticates to a Vault Kubernetes auth role directly,
@@ -74,8 +74,8 @@ func secretsIAMVaultK8sChain(
 		VaultRoleJoinKey:      vaultRole.decoded.RoleJoinKey,
 		VaultMountJoinKey:     stringOrEmpty(vaultRole.decoded.MountJoinKey),
 		VaultPolicyJoinKeys:   vaultRole.decoded.TokenPolicyJoinKeys,
-		EvidenceFactIDs:       payloadcore.UniqueSortedStrings([]string{workload.env.FactID, vaultRole.env.FactID}),
-		SourceScopes:          payloadcore.UniqueSortedStrings([]string{workload.env.ScopeID, vaultRole.env.ScopeID}),
-		SourceGenerations:     payloadcore.UniqueSortedStrings([]string{workload.env.GenerationID, vaultRole.env.GenerationID}),
+		EvidenceFactIDs:       payload.UniqueSortedStrings([]string{workload.env.FactID, vaultRole.env.FactID}),
+		SourceScopes:          payload.UniqueSortedStrings([]string{workload.env.ScopeID, vaultRole.env.ScopeID}),
+		SourceGenerations:     payload.UniqueSortedStrings([]string{workload.env.GenerationID, vaultRole.env.GenerationID}),
 	}
 }

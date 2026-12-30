@@ -26,7 +26,7 @@ lifecycle, queue writes, retries, and telemetry. The reducer's
 `DomainObservabilityCoverageCorrelation` handler (domain definition
 `observabilityCoverageCorrelationDomainDefinition` in
 `go/internal/reducer/registry/additive_domains.go`, correlation contract in
-`go/internal/reducer/obscoverage/observability_coverage_correlation.go`) owns the
+`go/internal/reducer/observability/coverage/correlation.go`) owns the
 six-outcome correlation, the canonical coverage write, and the counters.
 
 ## Exported surface
@@ -63,7 +63,7 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
   root's materialization-trigger copy
   (`materialization/materialization_intents.go`), and the
   reducer's `observabilityResourceSignals`
-  (`go/internal/reducer/obscoverage/observability_coverage_correlation_index.go`) must
+  (`go/internal/reducer/observability/coverage/correlation_index.go`) must
   agree on what counts as an observability object. Add a resource type to
   all three or the triggers and the classifier diverge.
 - The candidate-kind predicate mirrors the trigger's kind-level branches so

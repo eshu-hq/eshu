@@ -7,7 +7,7 @@ import (
 	"sort"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // BuildContainerImageIdentityDecisions classifies source image references
@@ -62,7 +62,7 @@ func BuildContainerImageIdentityDecisions(envelopes []facts.Envelope) []Containe
 func BuildContainerImageIdentityDecisionsWithQuarantine(
 	envelopes []facts.Envelope,
 	ownerRepositoryID string,
-) ([]ContainerImageIdentityDecision, []factdecode.QuarantinedFact, error) {
+) ([]ContainerImageIdentityDecision, []decode.QuarantinedFact, error) {
 	// SLSA anchors are computed FIRST (#5810 Part B): extractContainerImageRefsWithQuarantine
 	// needs the digest->anchor map up front so it can synthesize a bare-digest
 	// ref for a digest attested ONLY by a verified SLSA attestation (see

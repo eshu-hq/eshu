@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/obscoverage/assets"
+	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/observability/coverage/assets"
 	pgobs "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets"
 )
 

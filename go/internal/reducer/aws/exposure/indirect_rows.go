@@ -10,10 +10,10 @@ import (
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 const (
@@ -193,14 +193,14 @@ func ExtractIndirectExposureRows(input IndirectExposureInput) (IndirectExposureR
 			"backend_uid":        edge.backendUID,
 			"entry_point_uid":    edge.entryPointUID,
 			"exposure_mode":      edge.exposureMode,
-			"via_uids":           payloadcore.NonNilStrings(edge.viaUIDs),
+			"via_uids":           payload.NonNilStrings(edge.viaUIDs),
 			"hop_count":          edge.hopCount,
 			"port":               edge.port,
 			"protocol":           edge.protocol,
 			"waf_posture":        edge.wafPosture,
 			"origin_bypass_risk": edge.originBypassRisk,
 			"resolution_mode":    indirectExposureResolutionMode,
-			"source_fact_ids":    payloadcore.UniqueSortedStrings(edge.factIDs),
+			"source_fact_ids":    payload.UniqueSortedStrings(edge.factIDs),
 		})
 	}
 
@@ -222,7 +222,7 @@ func ExtractIndirectExposureRows(input IndirectExposureInput) (IndirectExposureR
 	}, nil
 }
 
-func buildIndirectTopology(input IndirectExposureInput) (*indirectTopology, []factdecode.QuarantinedFact, error) {
+func buildIndirectTopology(input IndirectExposureInput) (*indirectTopology, []decode.QuarantinedFact, error) {
 	topo := &indirectTopology{
 		scopeID:                 input.ScopeID,
 		resourcesByUID:          make(map[string]indirectResource),
@@ -271,7 +271,7 @@ func buildIndirectTopology(input IndirectExposureInput) (*indirectTopology, []fa
 			if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
 				continue
 			}
-			res, err := schemadecode.DecodeAWSResource(env)
+			res, err := schema.DecodeAWSResource(env)
 			if err != nil {
 				continue
 			}
@@ -288,15 +288,15 @@ func buildIndirectTopology(input IndirectExposureInput) (*indirectTopology, []fa
 	return topo, quarantined, nil
 }
 
-func (t *indirectTopology) indexEC2Postures(envelopes []facts.Envelope) ([]factdecode.QuarantinedFact, error) {
-	var quarantined []factdecode.QuarantinedFact
+func (t *indirectTopology) indexEC2Postures(envelopes []facts.Envelope) ([]decode.QuarantinedFact, error) {
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		if env.FactKind != cloud.EC2InstancePostureFactKind || env.IsTombstone {
 			continue
 		}
-		posture, err := schemadecode.DecodeEC2InstancePosture(env)
+		posture, err := schema.DecodeEC2InstancePosture(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, fatal
 			}
@@ -311,17 +311,17 @@ func (t *indirectTopology) indexEC2Postures(envelopes []facts.Envelope) ([]factd
 		}
 		t.ec2PostureByUID[uid] = ec2PostureInfo{
 			factID:     env.FactID,
-			publicIP:   payloadcore.CloneBoolPointer(posture.PublicIPAssociated),
+			publicIP:   payload.CloneBoolPointer(posture.PublicIPAssociated),
 			instanceID: instanceID,
 		}
-		arn := payloadcore.DerefStringTrimmed(posture.ARN)
+		arn := payload.DerefStringTrimmed(posture.ARN)
 		if _, exists := t.resourcesByUID[uid]; !exists {
 			t.addResource(env.FactID, env.ScopeID, true, awsv1.Resource{
 				AccountID:    posture.AccountID,
 				Region:       posture.Region,
 				ResourceType: awsv1.ResourceTypeEC2Instance,
 				ResourceID:   instanceID,
-				ARN:          payloadcore.StringPointer(arn),
+				ARN:          payload.StringPointer(arn),
 			})
 		}
 	}
@@ -337,12 +337,12 @@ func (t *indirectTopology) isLocalResource(uid string) bool {
 }
 
 func (t *indirectTopology) addResource(factID, scopeID string, local bool, res awsv1.Resource) {
-	uid := cloudjoin.CloudResourceUID(res.AccountID, res.Region, res.ResourceType, res.ResourceID)
+	uid := join.CloudResourceUID(res.AccountID, res.Region, res.ResourceType, res.ResourceID)
 	if existing, exists := t.resourcesByUID[uid]; exists && existing.local && !local {
 		return
 	}
-	arn := payloadcore.DerefStringTrimmed(res.ARN)
-	attrs := payloadcore.PayloadMap(res.Attributes, "attributes")
+	arn := payload.DerefStringTrimmed(res.ARN)
+	attrs := payload.PayloadMap(res.Attributes, "attributes")
 	if len(attrs) == 0 {
 		attrs = res.Attributes
 	}
@@ -376,16 +376,16 @@ func (t *indirectTopology) addResource(factID, scopeID string, local bool, res a
 	case awsv1.ResourceTypeELBv2LoadBalancer:
 		t.addLoadBalancer(rec)
 	case awsv1.ResourceTypeELBv2Listener:
-		port := payloadcore.PayloadInt(attrs, "port")
-		proto := strings.ToUpper(payloadcore.PayloadString(attrs, "protocol"))
-		lbRef := strings.TrimSpace(payloadcore.PayloadString(attrs, "load_balancer_arn"))
+		port := payload.PayloadInt(attrs, "port")
+		proto := strings.ToUpper(payload.PayloadString(attrs, "protocol"))
+		lbRef := strings.TrimSpace(payload.PayloadString(attrs, "load_balancer_arn"))
 		t.listeners[uid] = indirectListener{res: rec, port: port, protocol: proto, lbRef: lbRef}
 	case awsv1.ResourceTypeELBv2TargetGroup:
 		t.targetGroups[uid] = indirectTargetGroup{
 			res:        rec,
-			port:       payloadcore.PayloadInt(attrs, "port"),
-			protocol:   strings.ToUpper(payloadcore.PayloadString(attrs, "protocol")),
-			targetType: strings.ToLower(payloadcore.PayloadString(attrs, "target_type")),
+			port:       payload.PayloadInt(attrs, "port"),
+			protocol:   strings.ToUpper(payload.PayloadString(attrs, "protocol")),
+			targetType: strings.ToLower(payload.PayloadString(attrs, "target_type")),
 		}
 	case awsv1.ResourceTypeWAFv2WebACL:
 		t.addWAFv2WebACL(rec)
@@ -402,14 +402,14 @@ func (t *indirectTopology) addLoadBalancer(rec indirectResource) {
 	lbType := strings.ToLower(strings.TrimSpace(decoded.LoadBalancerType))
 	dnsHost := normalizeOriginHost(decoded.DNSName)
 	if err != nil || scheme == "" {
-		if s := strings.ToLower(strings.TrimSpace(payloadcore.PayloadString(rec.attrs, "scheme"))); s != "" {
+		if s := strings.ToLower(strings.TrimSpace(payload.PayloadString(rec.attrs, "scheme"))); s != "" {
 			scheme = s
 		}
-		if tp := strings.ToLower(strings.TrimSpace(payloadcore.PayloadString(rec.attrs, "type"))); tp != "" {
+		if tp := strings.ToLower(strings.TrimSpace(payload.PayloadString(rec.attrs, "type"))); tp != "" {
 			lbType = tp
 		}
 		if dnsHost == "" {
-			dnsHost = normalizeOriginHost(payloadcore.PayloadString(rec.attrs, "dns_name"))
+			dnsHost = normalizeOriginHost(payload.PayloadString(rec.attrs, "dns_name"))
 		}
 	}
 	if dnsHost != "" {

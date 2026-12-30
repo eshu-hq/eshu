@@ -10,7 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 )
 
 // failureClassOf reads the durable failure class the reducer queue would
@@ -49,9 +50,9 @@ func TestTargetMissingErrorCarriesNonCountingReadinessClass(t *testing.T) {
 		t.Fatalf("WriteEdges() error = %#v, want a *targetMissingError", err)
 	}
 	class, ok := failureClassOf(err)
-	if !ok || class != reducer.SharedEdgeTargetNotReadyFailureClass {
+	if !ok || class != workload.SharedEdgeTargetNotReadyFailureClass {
 		t.Fatalf("failure class = %q (found=%v), want %q so the queue defers without spending the retry budget",
-			class, ok, reducer.SharedEdgeTargetNotReadyFailureClass)
+			class, ok, workload.SharedEdgeTargetNotReadyFailureClass)
 	}
 	if !reducer.IsRetryable(err) {
 		t.Fatalf("WriteEdges() error = %v, want retryable", err)

@@ -8,7 +8,7 @@ import (
 
 	reducercloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/platform/family"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
@@ -548,7 +548,7 @@ func TestBuildProjectionRowsAddsProvisionedInfrastructurePlatforms(t *testing.T)
 			DeploymentRepoID:    "repo-payments",
 			ProvisioningRepoIDs: []string{"repo-infra"},
 			ProvisioningEvidenceKinds: map[string][]string{
-				"repo-infra": {platformfam.TerraformPlatformEvidenceKind("ecs", "service")},
+				"repo-infra": {family.TerraformPlatformEvidenceKind("ecs", "service")},
 			},
 			Classification: "service",
 			Confidence:     0.96,
@@ -597,8 +597,8 @@ func TestBuildProjectionRowsAddsMultipleProvisionedInfrastructurePlatforms(t *te
 			ProvisioningRepoIDs: []string{"repo-infra"},
 			ProvisioningEvidenceKinds: map[string][]string{
 				"repo-infra": {
-					platformfam.TerraformPlatformEvidenceKind("ecs", "service"),
-					platformfam.TerraformPlatformEvidenceKind("eks", "cluster"),
+					family.TerraformPlatformEvidenceKind("ecs", "service"),
+					family.TerraformPlatformEvidenceKind("eks", "cluster"),
 				},
 			},
 			Classification: "service",

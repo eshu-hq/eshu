@@ -9,8 +9,8 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
@@ -18,8 +18,8 @@ import (
 // retract fence by carrying the retract_via_refresh marker its paired refresh
 // intent guarantees. Rows without it predate #2898 emission and stay on the
 // legacy per-partition retract path.
-func RowUsesRefreshFence(row sharedintent.Row) bool {
-	return payloadcore.PayloadBool(row.Payload, sharedintent.RetractViaRefreshKey)
+func RowUsesRefreshFence(row model.Row) bool {
+	return payload.PayloadBool(row.Payload, model.RetractViaRefreshKey)
 }
 
 // RefreshFenceLookup reports whether a repo's whole-scope
@@ -32,7 +32,7 @@ func RowUsesRefreshFence(row sharedintent.Row) bool {
 type RefreshFenceLookup interface {
 	HasCompletedAcceptanceUnitSourceRunGenerationPartitionDomainIntents(
 		ctx context.Context,
-		key sharedintent.AcceptanceKey,
+		key model.AcceptanceKey,
 		generationID string,
 		partitionKey string,
 		domain string,
@@ -56,9 +56,9 @@ type FirstProjectionLookup interface {
 // into the rows that retract, the rows that write, the rows to mark completed,
 // and the count of per-edge rows held by the refresh fence this cycle.
 type RepoWideRetractPlan struct {
-	RetractRows   []sharedintent.Row
-	WriteRows     []sharedintent.Row
-	CompletedRows []sharedintent.Row
+	RetractRows   []model.Row
+	WriteRows     []model.Row
+	CompletedRows []model.Row
 	Deferred      int
 }
 
@@ -87,7 +87,7 @@ type RepoWideRetractPlan struct {
 func PlanRepoWideRetractWork(
 	ctx context.Context,
 	domain string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	fence RefreshFenceLookup,
 	firstProjection FirstProjectionLookup,
 	logger *slog.Logger,
@@ -95,15 +95,15 @@ func PlanRepoWideRetractWork(
 	plan := RepoWideRetractPlan{}
 	refreshReposInBatch := make(map[string]struct{})
 	for _, row := range rows {
-		if sharedintent.IsRepoRefreshRow(row) {
-			refreshReposInBatch[sharedintent.RowRepoID(row)] = struct{}{}
+		if model.IsRepoRefreshRow(row) {
+			refreshReposInBatch[model.RowRepoID(row)] = struct{}{}
 		}
 	}
 
 	firstProjectionMemo := make(map[string]bool)
 
 	for _, row := range rows {
-		if sharedintent.IsRepoRefreshRow(row) {
+		if model.IsRepoRefreshRow(row) {
 			plan.CompletedRows = append(plan.CompletedRows, row)
 			skip, err := skipFirstProjectionRetract(ctx, domain, row, firstProjection, firstProjectionMemo, logger)
 			if err != nil {
@@ -125,7 +125,7 @@ func PlanRepoWideRetractWork(
 			continue
 		}
 
-		repoID := sharedintent.RowRepoID(row)
+		repoID := model.RowRepoID(row)
 		if _, refreshHere := refreshReposInBatch[repoID]; refreshHere {
 			// The refresh for this repo retracts earlier in this same cycle, so the
 			// write is already ordered after it.
@@ -159,7 +159,7 @@ func PlanRepoWideRetractWork(
 func skipFirstProjectionRetract(
 	ctx context.Context,
 	domain string,
-	row sharedintent.Row,
+	row model.Row,
 	firstProjection FirstProjectionLookup,
 	memo map[string]bool,
 	logger *slog.Logger,
@@ -190,7 +190,7 @@ func skipFirstProjectionRetract(
 			ctx,
 			"skipped whole-scope retract on first projection",
 			log.Domain(domain),
-			slog.String("repo_id", sharedintent.RowRepoID(row)),
+			slog.String("repo_id", model.RowRepoID(row)),
 			slog.String("scope_id", scopeID),
 			slog.String("generation_id", row.GenerationID),
 		)
@@ -206,14 +206,14 @@ func skipFirstProjectionRetract(
 func perEdgeRowReady(
 	ctx context.Context,
 	domain string,
-	row sharedintent.Row,
+	row model.Row,
 	fence RefreshFenceLookup,
 ) (bool, error) {
 	key, ok := row.AcceptanceKey()
 	if !ok {
 		return true, nil
 	}
-	refreshKey := sharedintent.RepoWideRetractRefreshPartitionKey(domain, sharedintent.RowRepoID(row))
+	refreshKey := model.RepoWideRetractRefreshPartitionKey(domain, model.RowRepoID(row))
 	done, err := fence.HasCompletedAcceptanceUnitSourceRunGenerationPartitionDomainIntents(
 		ctx,
 		key,

@@ -14,7 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 // TestHandleRejectsNilManifestConsumptionExtractor covers the fail-closed guard
@@ -78,7 +78,7 @@ func TestSecurityAlertReconciliationFilterResolvesCanonicalRepoByRepoSlugAndRepo
 		{
 			FactID:   "repo-api",
 			ScopeID:  "scope:git:acme/api",
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			Payload: map[string]any{
 				"graph_id":   "repository:r_api12345",
 				"graph_kind": "repository",
@@ -90,7 +90,7 @@ func TestSecurityAlertReconciliationFilterResolvesCanonicalRepoByRepoSlugAndRepo
 		{
 			FactID:   "repo-worker",
 			ScopeID:  "scope:git:acme/worker",
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			Payload: map[string]any{
 				"graph_id":  "repository:r_worker6789",
 				"repo_id":   "repository:r_worker6789",
@@ -101,7 +101,7 @@ func TestSecurityAlertReconciliationFilterResolvesCanonicalRepoByRepoSlugAndRepo
 		{
 			FactID:   "repo-other",
 			ScopeID:  "scope:git:acme/other",
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			Payload: map[string]any{
 				"graph_id":  "repository:r_other9999",
 				"repo_id":   "repository:r_other9999",
@@ -168,7 +168,7 @@ func TestExtractActiveSecurityAlertRepositoriesHandlesTombstonesAndNamelessRepos
 		{
 			FactID:      "repo-tombstone",
 			ScopeID:     "scope:git:acme/api",
-			FactKind:    factload.FactKindRepository,
+			FactKind:    load.FactKindRepository,
 			IsTombstone: true,
 			Payload: map[string]any{
 				"graph_id":  "repository:r_tombstoned",
@@ -187,7 +187,7 @@ func TestExtractActiveSecurityAlertRepositoriesHandlesTombstonesAndNamelessRepos
 		{
 			FactID:   "repo-named",
 			ScopeID:  "scope:git:acme/api",
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			Payload: map[string]any{
 				"graph_id":  "repository:r_api",
 				"name":      "api",
@@ -197,7 +197,7 @@ func TestExtractActiveSecurityAlertRepositoriesHandlesTombstonesAndNamelessRepos
 		{
 			FactID:   "repo-nameless",
 			ScopeID:  "scope:git:acme/nameless",
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			Payload: map[string]any{
 				"graph_id": "repository:r_nameless",
 			},
@@ -257,7 +257,7 @@ func TestHandleRepositoryLoadingOrderAndErrorWrapping(t *testing.T) {
 	repoFact := facts.Envelope{
 		FactID:   "repo-api",
 		ScopeID:  "scope:git:acme/api",
-		FactKind: factload.FactKindRepository,
+		FactKind: load.FactKindRepository,
 		Payload: map[string]any{
 			"graph_id":  "repository:r_api",
 			"name":      "api",
@@ -362,7 +362,7 @@ func TestHandleRepositoryLoadingOrderAndErrorWrapping(t *testing.T) {
 			Writer:     &recordingSecurityAlertReconciliationWriter{},
 			ExtractManifestConsumptions: func(_ []ProviderSecurityAlert, envs []facts.Envelope) []SecurityAlertConsumption {
 				for _, env := range envs {
-					if env.FactKind == factload.FactKindRepository && env.FactID == "repo-api" {
+					if env.FactKind == load.FactKindRepository && env.FactID == "repo-api" {
 						sawRepoFact = true
 					}
 				}

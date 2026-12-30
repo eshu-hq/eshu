@@ -13,8 +13,8 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
 
 // runRepoDependencyProjection fans source-owned acceptance units across
@@ -82,19 +82,19 @@ type repoDependencyPendingIntentContinuationReader interface {
 		afterCreatedAt time.Time,
 		afterIntentID string,
 		limit int,
-	) ([]sharedintent.Row, error)
+	) ([]model.Row, error)
 }
 
 func (r *repoDependencyShardReader) ListPendingDomainIntents(
 	ctx context.Context,
 	domain string,
 	limit int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	rows, err := r.inner.ListPendingDomainIntents(ctx, domain, maxRepoDependencyAcceptanceScanLimit)
 	if err != nil {
 		return nil, err
 	}
-	owned := make([]sharedintent.Row, 0, min(len(rows), max(limit, 1)))
+	owned := make([]model.Row, 0, min(len(rows), max(limit, 1)))
 	for {
 		owned = r.appendOwnedPendingRows(owned, rows, limit)
 		if limit > 0 && len(owned) >= limit {
@@ -136,16 +136,16 @@ func (r *repoDependencyShardReader) ListPendingDomainIntents(
 	}
 }
 
-func repoDependencyPendingCursorAfter(row, cursor sharedintent.Row) bool {
+func repoDependencyPendingCursorAfter(row, cursor model.Row) bool {
 	return row.CreatedAt.After(cursor.CreatedAt) ||
 		(row.CreatedAt.Equal(cursor.CreatedAt) && row.IntentID > cursor.IntentID)
 }
 
 func (r *repoDependencyShardReader) appendOwnedPendingRows(
-	owned []sharedintent.Row,
-	rows []sharedintent.Row,
+	owned []model.Row,
+	rows []model.Row,
 	limit int,
-) []sharedintent.Row {
+) []model.Row {
 	for _, row := range rows {
 		acceptanceUnitID, ok := repoDependencyAcceptanceUnitID(row)
 		if !ok {
@@ -169,7 +169,7 @@ func (r *repoDependencyShardReader) ListAcceptanceUnitDomainIntents(
 	acceptanceUnitID string,
 	domain string,
 	limit int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	return r.inner.ListAcceptanceUnitDomainIntents(ctx, acceptanceUnitID, domain, limit)
 }
 
@@ -202,7 +202,7 @@ func ifaRepoDependencyAcceptanceShard(acceptanceUnitID string, shardCount int) i
 	return int(hasher.Sum32() % uint32(shardCount)) // #nosec G115 -- bounded: shardCount is workers > 1 (early return above), so the modulo result fits int
 }
 
-func repoDependencyNeedsRetract(rows []sharedintent.Row, staleIDs []string) bool {
+func repoDependencyNeedsRetract(rows []model.Row, staleIDs []string) bool {
 	if len(staleIDs) > 0 {
 		return true
 	}
@@ -219,7 +219,7 @@ func (r *RepoDependencyProjectionRunner) loadAllAcceptanceUnitIntents(
 	ctx context.Context,
 	reader RepoDependencyProjectionIntentReader,
 	acceptanceUnitID string,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	limit := r.Config.batchLimit()
 	if limit > maxRepoDependencyAcceptanceScanLimit {
 		limit = maxRepoDependencyAcceptanceScanLimit
@@ -247,8 +247,8 @@ func (r *RepoDependencyProjectionRunner) loadAllAcceptanceUnitIntents(
 	}
 }
 
-func (r *RepoDependencyProjectionRunner) retractRepo(ctx context.Context, rows []sharedintent.Row) (int, error) {
-	retractRows := buildRepoDependencyRetractRows(sharedintent.UniqueRepositoryIDs(rows))
+func (r *RepoDependencyProjectionRunner) retractRepo(ctx context.Context, rows []model.Row) (int, error) {
+	retractRows := buildRepoDependencyRetractRows(model.UniqueRepositoryIDs(rows))
 	if len(retractRows) == 0 {
 		return 0, nil
 	}
@@ -261,7 +261,7 @@ func (r *RepoDependencyProjectionRunner) retractRepo(ctx context.Context, rows [
 	return len(retractRows) * len(sources), nil
 }
 
-func (r *RepoDependencyProjectionRunner) writeActiveRows(ctx context.Context, rows []sharedintent.Row) (int, int, error) {
+func (r *RepoDependencyProjectionRunner) writeActiveRows(ctx context.Context, rows []model.Row) (int, int, error) {
 	groups := groupRepoDependencyUpsertRows(rows)
 	if len(groups) == 0 {
 		return 0, 0, nil

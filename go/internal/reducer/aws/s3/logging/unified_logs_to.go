@@ -11,11 +11,11 @@ import (
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/metric"
 )
@@ -37,7 +37,7 @@ type UnifiedLogsToWriter interface {
 
 type unifiedLogsToResult struct {
 	Rows        []map[string]any
-	Quarantined []factdecode.QuarantinedFact
+	Quarantined []decode.QuarantinedFact
 	Skipped     int
 }
 
@@ -81,7 +81,7 @@ func (h S3LogsToMaterializationHandler) handleUnifiedLogsTo(
 		quarantined: len(res.Quarantined),
 	}
 	if len(res.Quarantined) > 0 {
-		factdecode.RecordQuarantinedFacts(
+		decode.RecordQuarantinedFacts(
 			ctx, h.Instruments,
 			reducercontract.DomainS3LogsToMaterialization,
 			intent.ScopeID, intent.GenerationID, res.Quarantined,
@@ -122,9 +122,9 @@ func ExtractUnifiedLogsToEdgeRows(envelopes []facts.Envelope) (unifiedLogsToResu
 		}
 		switch env.FactKind {
 		case cloud.AWSResourceFactKind:
-			res, err := schemadecode.DecodeAWSResource(env)
+			res, err := schema.DecodeAWSResource(env)
 			if err != nil {
-				q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+				q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 				if fatal != nil {
 					return unifiedLogsToResult{}, fatal
 				}
@@ -161,7 +161,7 @@ type unifiedExtractionContext struct {
 	acc              map[unifiedEdgeKey]*unifiedEdgeAccumulator
 	disabledTrails   map[string]bool
 	activeTrailsByID map[string]parsedUnifiedResource
-	quarantined      []factdecode.QuarantinedFact
+	quarantined      []decode.QuarantinedFact
 	skipped          int
 }
 
@@ -199,7 +199,7 @@ func (c *unifiedExtractionContext) record(srcUID, dstUID, sourceType, targetServ
 }
 
 func (c *unifiedExtractionContext) quarantineOrFatal(env facts.Envelope, err error) error {
-	q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+	q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 	if fatal != nil {
 		return fatal
 	}
@@ -212,11 +212,11 @@ func (c *unifiedExtractionContext) quarantineOrFatal(env facts.Envelope, err err
 func (c *unifiedExtractionContext) processResources() error {
 	for _, item := range c.resources {
 		res := item.res
-		resID := payloadcore.FirstNonBlank(res.ResourceID, payloadcore.DerefString(res.ARN))
+		resID := payload.FirstNonBlank(res.ResourceID, payload.DerefString(res.ARN))
 		if resID == "" {
 			continue
 		}
-		srcUID := cloudjoin.CloudResourceUID(res.AccountID, res.Region, res.ResourceType, resID)
+		srcUID := join.CloudResourceUID(res.AccountID, res.Region, res.ResourceType, resID)
 		switch res.ResourceType {
 		case awsv1.ResourceTypeELBv2LoadBalancer:
 			if err := c.processELBv2(item, srcUID); err != nil {
@@ -296,7 +296,7 @@ func (c *unifiedExtractionContext) processVPCFlowLog(item parsedUnifiedResource)
 		c.skipped++
 		return nil
 	}
-	rawDest := payloadcore.FirstNonBlank(attr.LogDestination, attr.LogGroupName)
+	rawDest := payload.FirstNonBlank(attr.LogDestination, attr.LogGroupName)
 	if rawDest == "" {
 		return nil
 	}
@@ -315,16 +315,16 @@ func (c *unifiedExtractionContext) processCloudTrail(item parsedUnifiedResource,
 	if err != nil {
 		return c.quarantineOrFatal(item.env, err)
 	}
-	trailState := strings.ToLower(strings.TrimSpace(payloadcore.DerefString(res.State)))
+	trailState := strings.ToLower(strings.TrimSpace(payload.DerefString(res.State)))
 	if (attr.IsLogging != nil && !*attr.IsLogging) || trailState == "inactive" || trailState == "stopped" {
 		c.disabledTrails[resID] = true
-		if arn := payloadcore.DerefStringTrimmed(res.ARN); arn != "" {
+		if arn := payload.DerefStringTrimmed(res.ARN); arn != "" {
 			c.disabledTrails[arn] = true
 		}
 		return nil
 	}
 	c.activeTrailsByID[resID] = item
-	if arn := payloadcore.DerefStringTrimmed(res.ARN); arn != "" {
+	if arn := payload.DerefStringTrimmed(res.ARN); arn != "" {
 		c.activeTrailsByID[arn] = item
 	}
 	if strings.TrimSpace(attr.S3BucketName) != "" {
@@ -346,7 +346,7 @@ func (c *unifiedExtractionContext) processCloudTrail(item parsedUnifiedResource,
 
 func (c *unifiedExtractionContext) processCloudTrailRelationships() error {
 	for _, env := range c.relEnvs {
-		rel, err := schemadecode.DecodeAWSRelationship(env)
+		rel, err := schema.DecodeAWSRelationship(env)
 		if err != nil {
 			if fatal := c.quarantineOrFatal(env, err); fatal != nil {
 				return fatal
@@ -357,7 +357,7 @@ func (c *unifiedExtractionContext) processCloudTrailRelationships() error {
 			rel.RelationshipType != "cloudtrail_trail_logs_to_cloudwatch_logs" {
 			continue
 		}
-		srcKey := payloadcore.FirstNonBlank(payloadcore.DerefStringTrimmed(rel.SourceARN), strings.TrimSpace(rel.SourceResourceID))
+		srcKey := payload.FirstNonBlank(payload.DerefStringTrimmed(rel.SourceARN), strings.TrimSpace(rel.SourceResourceID))
 		if srcKey == "" || c.disabledTrails[srcKey] {
 			continue
 		}
@@ -366,9 +366,9 @@ func (c *unifiedExtractionContext) processCloudTrailRelationships() error {
 			c.skipped++
 			continue
 		}
-		trailResID := payloadcore.FirstNonBlank(trailItem.res.ResourceID, payloadcore.DerefString(trailItem.res.ARN))
-		srcUID := cloudjoin.CloudResourceUID(trailItem.res.AccountID, trailItem.res.Region, awsv1.ResourceTypeCloudTrailTrail, trailResID)
-		targetRef := payloadcore.FirstNonBlank(payloadcore.DerefStringTrimmed(rel.TargetARN), strings.TrimSpace(rel.TargetResourceID))
+		trailResID := payload.FirstNonBlank(trailItem.res.ResourceID, payload.DerefString(trailItem.res.ARN))
+		srcUID := join.CloudResourceUID(trailItem.res.AccountID, trailItem.res.Region, awsv1.ResourceTypeCloudTrailTrail, trailResID)
+		targetRef := payload.FirstNonBlank(payload.DerefStringTrimmed(rel.TargetARN), strings.TrimSpace(rel.TargetResourceID))
 		if rel.RelationshipType == "cloudtrail_trail_logs_to_s3_bucket" {
 			if dstUID, mode, resolved := c.idx.resolveS3Target(targetRef); resolved {
 				c.record(srcUID, dstUID, "cloudtrail", "aws_s3_bucket", mode, env.FactID)

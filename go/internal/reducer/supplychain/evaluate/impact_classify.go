@@ -10,15 +10,15 @@ import (
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/ssm/host"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/ssmhost"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/cpe"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/ssm"
 	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 type mavenCPEEntry struct {
@@ -51,11 +51,11 @@ func NewOwnedHostMavenWildcardMatcher(envelopes []facts.Envelope, ownScopeID str
 			continue
 		}
 		switch env.FactKind {
-		case factload.FactKindContentEntity:
+		case load.FactKindContentEntity:
 			hasContentEntity = true
 			ownedContentEnvs = append(ownedContentEnvs, env)
 		case cloud.SSMHostApplicationFactKind:
-			app, err := ssmhost.DecodeApplication(env)
+			app, err := host.DecodeApplication(env)
 			if err != nil || app.Name == nil {
 				continue
 			}
@@ -83,7 +83,7 @@ func NewOwnedHostMavenWildcardMatcher(envelopes []facts.Envelope, ownScopeID str
 }
 
 // MatchesProduct handles this operation in the evaluate package.
-func (m OwnedHostMavenWildcardMatcher) MatchesProduct(product supplychainmodel.AffectedProduct) bool {
+func (m OwnedHostMavenWildcardMatcher) MatchesProduct(product model.AffectedProduct) bool {
 	if len(m.mavenByKey) == 0 && len(m.ssmByKey) == 0 {
 		return false
 	}
@@ -167,7 +167,7 @@ func nonBlankFirst(values ...string) string {
 }
 
 // EolDedupeKey executes supply-chain reducer logic in the evaluate package.
-func EolDedupeKey(repoID, digest, subjectKind, subjectID, hostID string, risk supplychainmodel.EOLRisk) string {
+func EolDedupeKey(repoID, digest, subjectKind, subjectID, hostID string, risk model.EOLRisk) string {
 	return strings.Join([]string{
 		strings.TrimSpace(repoID),
 		strings.TrimSpace(digest),
@@ -226,7 +226,7 @@ func appendSupplyChainImpactIndexFindings(findings []scfinding.SupplyChainImpact
 		var admittedOrigin advisory.SupplyChainCVEGroup
 		if _, unreadable := index.unreadableCVEs[cveID]; !unreadable && !index.evidenceTruncated {
 			admissionActive = true
-			var admittedObs []supplychainmodel.ImpactCVE
+			var admittedObs []model.ImpactCVE
 			admitted, admittedObs = advisory.NewestCopyAdmittedProductScopes(native.Observations)
 			admittedOrigin = advisory.SupplyChainCVEGroup{CveID: reduced.CveID, Observations: admittedObs}
 			reduced.Observations = advisory.NewestCopyCVEByRecord(native.Observations)
@@ -279,10 +279,10 @@ func appendSupplyChainImpactIndexFindings(findings []scfinding.SupplyChainImpact
 }
 
 func classifyMavenCPEDependencyFindings(
-	cve supplychainmodel.ImpactCVE,
-	severityObservation supplychainmodel.ImpactCVE,
-	publish supplychainmodel.ImpactCVE,
-	product supplychainmodel.AffectedProduct,
+	cve model.ImpactCVE,
+	severityObservation model.ImpactCVE,
+	publish model.ImpactCVE,
+	product model.AffectedProduct,
 	parsedCPE cpe.CPE23,
 	cpeKey string,
 	index SupplyChainImpactIndex,
@@ -320,7 +320,7 @@ func classifyMavenCPEDependencyFindings(
 		finding.DirectDependency = entry.dep.DirectDependency
 		finding.RuntimeReachability = "manifest_dependency"
 		finding.CanonicalWrites = 1
-		finding.EvidencePath = append(finding.EvidencePath, factload.FactKindContentEntity)
+		finding.EvidencePath = append(finding.EvidencePath, load.FactKindContentEntity)
 		finding.EvidenceFactIDs = append(finding.EvidenceFactIDs, entry.dep.FactID)
 		finalizeSupplyChainImpactFinding(&finding, index, nil, aliasGroupMissingEvidence(finding.CVEID, index))
 		out = append(out, finding)
@@ -329,10 +329,10 @@ func classifyMavenCPEDependencyFindings(
 }
 
 func classifySSMHostCPEFindings(
-	cve supplychainmodel.ImpactCVE,
-	severityObservation supplychainmodel.ImpactCVE,
-	publish supplychainmodel.ImpactCVE,
-	product supplychainmodel.AffectedProduct,
+	cve model.ImpactCVE,
+	severityObservation model.ImpactCVE,
+	publish model.ImpactCVE,
+	product model.AffectedProduct,
 	parsedCPE cpe.CPE23,
 	cpeKey string,
 	index SupplyChainImpactIndex,
@@ -372,7 +372,7 @@ func classifySSMHostCPEFindings(
 
 // allUpstreamCopies reports whether every package reached this group only
 // through the OS advisory grouping pass.
-func allUpstreamCopies(pkgs []supplychainmodel.AffectedPackage) bool {
+func allUpstreamCopies(pkgs []model.AffectedPackage) bool {
 	for _, pkg := range pkgs {
 		if !pkg.UpstreamCopy {
 			return false
@@ -445,7 +445,7 @@ func appendHostAndMavenAssetCPEKeys(
 		if env.IsTombstone || env.FactKind != cloud.SSMHostApplicationFactKind {
 			continue
 		}
-		app, err := ssmhost.DecodeApplication(env)
+		app, err := host.DecodeApplication(env)
 		if err != nil || app.Name == nil {
 			continue
 		}

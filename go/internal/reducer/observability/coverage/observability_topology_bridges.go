@@ -9,8 +9,8 @@ import (
 
 	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/obscoverage/assets"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/observability/coverage/assets"
 )
 
 // addDatasourceEdge appends one QUERIES_DATASOURCE edge keyed on the exact
@@ -179,7 +179,7 @@ func runbookRepositoryURL(raw string) string {
 // alerting rules (recording rules are not alert rules), its datasource,
 // workload, namespace, and runbook-repository bridges.
 func extractTopologyRule(env facts.Envelope, acc *topologyNodeAccumulator, edges *[]map[string]any, tally *observabilityTopologyTally) error {
-	v, err := schemadecode.DecodeObservabilityObservedRule(env)
+	v, err := schema.DecodeObservabilityObservedRule(env)
 	if err != nil {
 		return err
 	}
@@ -245,7 +245,7 @@ func extractTopologyRule(env facts.Envelope, acc *topologyNodeAccumulator, edges
 // labels. Stream label values are structural identifiers only; no log body
 // exists on this fact kind.
 func extractTopologyLogSignal(env facts.Envelope, acc *topologyNodeAccumulator, edges *[]map[string]any, tally *observabilityTopologyTally) error {
-	v, err := schemadecode.DecodeObservabilityObservedLogSignal(env)
+	v, err := schema.DecodeObservabilityObservedLogSignal(env)
 	if err != nil {
 		return err
 	}
@@ -300,7 +300,7 @@ func tempoServiceNodeRow(env facts.Envelope, sourceInstanceID, namespace, servic
 // TempoService node for the exact OTEL service.name, plus TRACES_WORKLOAD
 // bridges keyed on the k8s deployment/namespace/cluster resource tags.
 func extractTopologyTraceSignal(env facts.Envelope, acc *topologyNodeAccumulator, edges *[]map[string]any, tally *observabilityTopologyTally) error {
-	v, err := schemadecode.DecodeObservabilityObservedTraceSignal(env)
+	v, err := schema.DecodeObservabilityObservedTraceSignal(env)
 	if err != nil {
 		return err
 	}
@@ -330,7 +330,7 @@ func extractTopologyTraceSignal(env facts.Envelope, acc *topologyNodeAccumulator
 // The fact is itself runtime evidence that both services were observed, so
 // endpoint nodes from it are observed truth, not fabrication.
 func extractTopologyServiceGraph(env facts.Envelope, acc *topologyNodeAccumulator, edges *[]map[string]any, tally *observabilityTopologyTally) error {
-	v, err := schemadecode.DecodeObservabilityServiceGraphEdge(env)
+	v, err := schema.DecodeObservabilityServiceGraphEdge(env)
 	if err != nil {
 		return err
 	}

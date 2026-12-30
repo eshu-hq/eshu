@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // SupplyChainImpactPriorityContribution explains one additive or subtractive
@@ -332,7 +332,7 @@ func deploymentPriorityValue(finding SupplyChainImpactFinding) string {
 	values = append(values, finding.WorkloadIDs...)
 	values = append(values, finding.ServiceIDs...)
 	values = append(values, finding.Environments...)
-	return strings.Join(payloadcore.UniqueSortedStrings(values), ",")
+	return strings.Join(payload.UniqueSortedStrings(values), ",")
 }
 
 func priorityContribution(
@@ -354,7 +354,7 @@ func supplyChainPriorityReasonCodes(contributions []SupplyChainImpactPriorityCon
 	for _, contribution := range contributions {
 		codes = append(codes, contribution.ReasonCode)
 	}
-	return payloadcore.UniqueSortedStrings(codes)
+	return payload.UniqueSortedStrings(codes)
 }
 
 func supplyChainPriorityReason(finding SupplyChainImpactFinding) string {

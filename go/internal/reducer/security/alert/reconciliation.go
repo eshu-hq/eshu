@@ -10,8 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // SecurityAlertReconciliationDecision is one reducer-owned comparison between
@@ -121,7 +121,7 @@ type ManifestConsumptionExtractor func(alerts []ProviderSecurityAlert, envelopes
 func BuildSecurityAlertReconciliationsWithQuarantine(
 	envelopes []facts.Envelope,
 	extractManifestConsumptions ManifestConsumptionExtractor,
-) ([]SecurityAlertReconciliationDecision, []factdecode.QuarantinedFact, error) {
+) ([]SecurityAlertReconciliationDecision, []decode.QuarantinedFact, error) {
 	alerts, quarantined, err := ExtractProviderSecurityAlertsWithQuarantine(envelopes)
 	if err != nil {
 		return nil, nil, err

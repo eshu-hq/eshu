@@ -11,7 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // Local copies of the reducer-root test helpers this family's tests used
@@ -50,8 +50,8 @@ func (f *stubFactLoader) ListFacts(_ context.Context, _, _ string) ([]facts.Enve
 // readyLookup returns a gpphase.ReadinessLookup that reports the same
 // (ready, found) pair for every key, so a test can force the readiness gate
 // open or closed without a real Postgres-backed lookup.
-func readyLookup(ready, found bool) gpphase.ReadinessLookup {
-	return func(_ gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+func readyLookup(ready, found bool) readiness.ReadinessLookup {
+	return func(_ readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 		return ready, found
 	}
 }

@@ -11,8 +11,8 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -25,7 +25,7 @@ func (r *RepoDependencyProjectionRunner) processAcceptanceUnit(
 	result worker.PartitionProcessResult,
 	cycleStart time.Time,
 	alreadyReportedTorn map[string]struct{},
-) (worker.PartitionProcessResult, []sharedintent.Row, int, error) {
+) (worker.PartitionProcessResult, []model.Row, int, error) {
 	return r.processAcceptanceUnitWithCache(
 		ctx, now, acceptanceUnitID, reader, result, cycleStart, alreadyReportedTorn, r.newCycleProbeCache(),
 	)
@@ -40,7 +40,7 @@ func (r *RepoDependencyProjectionRunner) processAcceptanceUnitWithCache(
 	cycleStart time.Time,
 	alreadyReportedTorn map[string]struct{},
 	probeCache *repoDependencyCycleProbeCache,
-) (worker.PartitionProcessResult, []sharedintent.Row, int, error) {
+) (worker.PartitionProcessResult, []model.Row, int, error) {
 	loadAllStart := time.Now()
 	rows, err := r.loadAllAcceptanceUnitIntents(ctx, reader, acceptanceUnitID)
 	result.LoadAllDurationSeconds = time.Since(loadAllStart).Seconds()
@@ -188,13 +188,13 @@ func (r *RepoDependencyProjectionRunner) drainUnitAbsentAcceptance(
 	ctx context.Context,
 	now time.Time,
 	reader RepoDependencyProjectionIntentReader,
-	rows []sharedintent.Row,
-	active []sharedintent.Row,
+	rows []model.Row,
+	active []model.Row,
 	staleIDs []string,
 	alreadyReportedTorn map[string]struct{},
 ) (drainedCount, tornCount int, err error) {
 	acceptanceTelemetry := worker.AcceptanceTelemetry{Instruments: r.Instruments, Logger: r.Logger}
-	unitAbsent := make(map[string]sharedintent.Row, len(rows))
+	unitAbsent := make(map[string]model.Row, len(rows))
 	for _, row := range worker.AbsentAcceptanceRows(rows, active, staleIDs) {
 		unitAbsent[row.IntentID] = row
 	}
@@ -210,7 +210,7 @@ func (r *RepoDependencyProjectionRunner) drainUnitAbsentAcceptance(
 
 func validateRepoDependencySourceRepositoryIdentity(
 	acceptanceUnitID string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 ) error {
 	expectedRepoID := strings.TrimSpace(acceptanceUnitID)
 	if expectedRepoID == "" {
@@ -332,7 +332,7 @@ func (r *RepoDependencyProjectionRunner) dropRetiredFenceRequests(
 // replay path, which fails the cycle closed, so it is not reported here.
 func (r *RepoDependencyProjectionRunner) recordInactiveAcceptedGenerationRows(
 	ctx context.Context,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	freshness *repoDependencyGenerationFreshness,
 ) {
 	type scopeGeneration struct{ scopeID, generationID string }
@@ -373,7 +373,7 @@ func (r *RepoDependencyProjectionRunner) recordInactiveAcceptedGenerationRows(
 // any other unscheduled active replay fails the cycle closed.
 func (r *RepoDependencyProjectionRunner) replayWorkloadMaterializationAfterWrite(
 	ctx context.Context,
-	active []sharedintent.Row,
+	active []model.Row,
 	freshness *repoDependencyGenerationFreshness,
 ) (int, time.Duration, *workloadMaterializationReplayRequest, error) {
 	replayStart := time.Now()

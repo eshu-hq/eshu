@@ -61,7 +61,7 @@ import (
 // code that builds followup payloads dynamically.
 
 const (
-	deploymentMappingExemptOutputStamp = "go/internal/reducer/platformfam/platform_materialization_writer.go"
+	deploymentMappingExemptOutputStamp = "go/internal/reducer/workload/platform/family/platform_materialization_writer.go"
 	deploymentMappingExemptPrefix      = "go/internal/testutil/repodepfixture/"
 )
 

@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 // crossplaneSatisfiedByFactLoader loads, on one consistent read, everything
@@ -54,16 +54,16 @@ func (h CrossplaneSatisfiedByMaterializationHandler) loadEdgeFacts(
 	if loader, ok := h.FactLoader.(crossplaneSatisfiedByFactLoader); ok {
 		envelopes, err := loader.ListActiveCrossplaneSatisfiedByFacts(ctx, intent.ScopeID)
 		if err != nil {
-			return nil, fmt.Errorf("load facts for crossplane satisfied-by materialization: %w", factload.ClassifyFactLoadError(err))
+			return nil, fmt.Errorf("load facts for crossplane satisfied-by materialization: %w", load.ClassifyFactLoadError(err))
 		}
 		return envelopes, nil
 	}
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
 		intent.GenerationID,
-		[]string{factload.FactKindContentEntity},
+		[]string{load.FactKindContentEntity},
 	)
 	if err != nil {
 		return nil, fmt.Errorf("load facts for crossplane satisfied-by materialization: %w", err)
@@ -85,7 +85,7 @@ func (h CrossplaneSatisfiedByMaterializationHandler) loadActiveXRDFacts(ctx cont
 	}
 	envelopes, err := loader.ListActiveCrossplaneXRDFacts(ctx)
 	if err != nil {
-		return nil, factload.ClassifyFactLoadError(err)
+		return nil, load.ClassifyFactLoadError(err)
 	}
 	return envelopes, nil
 }

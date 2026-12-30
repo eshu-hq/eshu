@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
 	scevaluate "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
@@ -38,14 +38,14 @@ func TestBuildSupplyChainImpactFindingsConnectsRuntimeEvidencePath(t *testing.T)
 			"registry.example/api@"+testutil.ImpactSubjectDigest,
 			testutil.RepositoryID,
 			testutil.ImpactEnv,
-			string(cicdrun.CICDRunCorrelationExact),
+			string(run.CICDRunCorrelationExact),
 		),
 		testutil.ServiceCatalogCorrelationImpactFact(
 			"catalog-1",
 			testutil.RepositoryID,
 			testutil.ImpactServiceID,
 			testutil.ImpactWorkloadID,
-			string(servicecatalog.ServiceCatalogCorrelationExact),
+			string(service.ServiceCatalogCorrelationExact),
 			"matches",
 			false,
 		),
@@ -62,7 +62,7 @@ func TestBuildSupplyChainImpactFindingsConnectsRuntimeEvidencePath(t *testing.T)
 	testutil.AssertContainsString(t, got.WorkloadIDs, testutil.ImpactWorkloadID)
 	testutil.AssertContainsString(t, got.ServiceIDs, testutil.ImpactServiceID)
 	testutil.AssertContainsString(t, got.Environments, testutil.ImpactEnv)
-	testutil.AssertContainsString(t, got.EvidencePath, cicdrun.CICDRunCorrelationFactKind)
+	testutil.AssertContainsString(t, got.EvidencePath, run.CICDRunCorrelationFactKind)
 	testutil.AssertContainsString(t, got.EvidencePath, reducercontract.ServiceCatalogCorrelationFactKind)
 	testutil.AssertNotContainsString(t, got.MissingEvidence, "deployment exposure evidence missing")
 	testutil.AssertNotContainsString(t, got.MissingEvidence, "workload evidence missing")
@@ -130,7 +130,7 @@ func TestBuildSupplyChainImpactFindingsReportsScopedUnresolvedServiceCatalogEvid
 		serviceCatalogCorrelationRepositoryScopeImpactFact(
 			"catalog-1",
 			testutil.RepositoryID,
-			string(servicecatalog.ServiceCatalogCorrelationUnresolved),
+			string(service.ServiceCatalogCorrelationUnresolved),
 			"missing",
 			true,
 		),
@@ -159,7 +159,7 @@ func TestBuildSupplyChainImpactFindingsConsumesRepositoryOnlyServiceCatalogEvide
 		serviceCatalogCorrelationRepositoryScopeImpactFact(
 			"catalog-1",
 			testutil.RepositoryID,
-			string(servicecatalog.ServiceCatalogCorrelationExact),
+			string(service.ServiceCatalogCorrelationExact),
 			"matches",
 			false,
 		),
@@ -226,7 +226,7 @@ func TestBuildSupplyChainImpactFindingsAttachesDeploymentAndWorkloadWithoutServi
 			"registry.example/api@"+testutil.ImpactSubjectDigest,
 			testutil.RepositoryID,
 			testutil.ImpactEnv,
-			string(cicdrun.CICDRunCorrelationExact),
+			string(run.CICDRunCorrelationExact),
 		),
 		testutil.WorkloadIdentityImpactFact("workload-1", testutil.RepositoryID, testutil.ImpactWorkloadID),
 	})
@@ -239,7 +239,7 @@ func TestBuildSupplyChainImpactFindingsAttachesDeploymentAndWorkloadWithoutServi
 	testutil.AssertContainsString(t, got.WorkloadIDs, testutil.ImpactWorkloadID)
 	testutil.AssertContainsString(t, got.Environments, testutil.ImpactEnv)
 	testutil.AssertContainsString(t, got.EvidencePath, reducercontract.WorkloadIdentityFactKind)
-	testutil.AssertContainsString(t, got.EvidencePath, cicdrun.CICDRunCorrelationFactKind)
+	testutil.AssertContainsString(t, got.EvidencePath, run.CICDRunCorrelationFactKind)
 	testutil.AssertNotContainsString(t, got.MissingEvidence, "deployment exposure evidence missing")
 	testutil.AssertNotContainsString(t, got.MissingEvidence, "workload evidence missing")
 	testutil.AssertNotContainsString(t, got.MissingEvidence, "service evidence missing")
@@ -316,7 +316,7 @@ func TestBuildSupplyChainImpactFindingsKeepsStaleServiceEvidenceMissing(t *testi
 			testutil.RepositoryID,
 			testutil.ImpactServiceID,
 			testutil.ImpactWorkloadID,
-			string(servicecatalog.ServiceCatalogCorrelationStale),
+			string(service.ServiceCatalogCorrelationStale),
 			"stale",
 			true,
 		),

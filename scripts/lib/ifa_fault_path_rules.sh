@@ -78,7 +78,7 @@ ifa_fault_path_classify_file() {
 	"" | /* | ../* | */../* | */..) printf 'FULL\n'; return 0 ;;
 	testdata/cassettes/sqlrelationships/* | go/tools/internal/ifa/testdata/sqlrelationships/* | \
 	go/tools/internal/ifa/sql_relationship_odu*.go | go/internal/reducer/sql_relationship_*.go | \
-	go/internal/reducer/sqlrelationship/* | go/internal/storage/cypher/edge/writer/sql*.go | \
+	go/internal/reducer/code/sql/relationship/* | go/internal/storage/cypher/edge/writer/sql*.go | \
 	scripts/lib/ifa_sql_delta_live.sh | scripts/lib/ifa_fault_injection_sql_cells.sh | \
 	scripts/lib/ifa_family_registry/rows/*_sql_relationships.sh | scripts/lib/ifa_family_registry_pins/sql_relationships.sh)
 		printf 'sql_relationships\n' ;;
@@ -125,7 +125,7 @@ ifa_fault_path_classify_file() {
 		printf 'repo_dependency\n' ;;
 	go/internal/reducer/repo_dependency_*.go)
 		printf 'repo_dependency workload_dependency\n' ;;
-	go/internal/reducer/crossrepo/*)
+	go/internal/reducer/workload/cross/repo/*)
 		printf 'deployable_unit_edges repo_dependency workload_dependency\n' ;;
 	testdata/cassettes/submodulepin/* | go/tools/internal/ifa/testdata/submodulepin/* | \
 	go/internal/reducer/submodule_pin*.go | \
@@ -135,7 +135,7 @@ ifa_fault_path_classify_file() {
 	scripts/lib/ifa_family_registry/rows/*_submodule_pin_edges.sh | scripts/lib/ifa_family_registry_pins/submodule_pin_edges.sh)
 		printf 'submodule_pin_edges\n' ;;
 	testdata/cassettes/inheritance/* | go/tools/internal/ifa/testdata/inheritance/* | \
-	go/internal/reducer/inheritance/* | go/internal/storage/cypher/canonical/inheritance/* | \
+	go/internal/reducer/code/inheritance/* | go/internal/storage/cypher/canonical/inheritance/* | \
 	go/internal/storage/cypher/canonical_inheritance_*.go | go/internal/storage/cypher/edge/writer/inheritance_*.go | \
 	scripts/lib/ifa_inheritance_live.sh | scripts/lib/ifa_fault_injection_inheritance_cells.sh | \
 	scripts/lib/ifa_family_registry/rows/*_inheritance_edges.sh | scripts/lib/ifa_family_registry_pins/inheritance_edges.sh)
@@ -170,32 +170,32 @@ ifa_fault_path_classify_file() {
 		printf 'kubernetes_namespace_environment\n' ;;
 	testdata/cassettes/iaminstanceprofilerole/* | go/tools/internal/ifa/testdata/iaminstanceprofilerole/* | \
 	go/tools/internal/ifa/iam_instance_profile_role_family_odu*.go | go/tools/internal/ifa/familyodu/iam_instance_profile_role_family_odu*.go | \
-	go/internal/reducer/iaminstprofile/* | go/internal/storage/cypher/cloud/aws/iam/instance_profile_role_edge_writer*.go | \
+	go/internal/reducer/aws/iam/instance/profile/* | go/internal/storage/cypher/cloud/aws/iam/instance_profile_role_edge_writer*.go | \
 	scripts/lib/ifa_fault_injection_iam_instance_profile_role_cells.sh | scripts/lib/test-ifa-fault-injection-iam-instance-profile-role-cases.sh | \
 	scripts/lib/ifa_family_registry/rows/*_iam_instance_profile_role.sh | scripts/lib/ifa_family_registry_pins/iam_instance_profile_role.sh)
 		printf 'iam_instance_profile_role\n' ;;
 	testdata/cassettes/iamcanassume/* | go/tools/internal/ifa/testdata/iamcanassume/* | \
-	go/tools/internal/ifa/familyodu/iam_can_assume_family_odu*.go | go/internal/reducer/iamcan/iam_can_assume*.go | \
+	go/tools/internal/ifa/familyodu/iam_can_assume_family_odu*.go | go/internal/reducer/aws/iam/permissions/iam_can_assume*.go | \
 	go/internal/storage/cypher/cloud/aws/iam/can_assume_edge_writer*.go | scripts/lib/ifa_fault_injection_iam_can_assume_cells.sh | \
 	scripts/lib/test-ifa-fault-injection-iam-can-assume-cases.sh | scripts/lib/ifa_family_registry/rows/*_iam_can_assume.sh | \
 	scripts/lib/ifa_family_registry_pins/iam_can_assume.sh)
 		printf 'iam_can_assume\n' ;;
 	testdata/cassettes/iamcanperform/* | go/tools/internal/ifa/testdata/iamcanperform/* | \
-	go/tools/internal/ifa/familyodu/iam_can_perform_family_odu*.go | go/internal/reducer/iamcan/iam_can_perform*.go | \
+	go/tools/internal/ifa/familyodu/iam_can_perform_family_odu*.go | go/internal/reducer/aws/iam/permissions/iam_can_perform*.go | \
 	go/internal/storage/cypher/cloud/aws/iam/can_perform_edge_writer*.go | scripts/lib/ifa_fault_injection_iam_can_perform_cells.sh | \
 	scripts/lib/test-ifa-fault-injection-iam-can-perform-cases.sh | scripts/lib/ifa_family_registry/rows/*_iam_can_perform.sh | \
 	scripts/lib/ifa_family_registry_pins/iam_can_perform.sh)
 		printf 'iam_can_perform\n' ;;
-	go/internal/reducer/iamcan/*)
+	go/internal/reducer/aws/iam/permissions/*)
 		printf 'iam_can_assume iam_can_perform\n' ;;
 	testdata/cassettes/ec2usesprofile/* | go/tools/internal/ifa/testdata/ec2usesprofile/* | \
-	go/tools/internal/ifa/familyodu/ec2_uses_profile_family_odu*.go | go/internal/reducer/ec2usesprofile/* | \
+	go/tools/internal/ifa/familyodu/ec2_uses_profile_family_odu*.go | go/internal/reducer/aws/ec2/profile/* | \
 	go/internal/reducer/ec2_profile_domains*.go | go/internal/storage/cypher/cloud/aws/ec2/uses_profile_edge_writer*.go | \
 	scripts/lib/ifa_fault_injection_ec2_uses_profile_cells.sh | scripts/lib/test-ifa-fault-injection-ec2-uses-profile-cases.sh | \
 	scripts/lib/ifa_family_registry/rows/*_ec2_uses_profile.sh | scripts/lib/ifa_family_registry_pins/ec2_uses_profile.sh)
 		printf 'ec2_uses_profile\n' ;;
 	testdata/cassettes/s3logsto/* | go/tools/internal/ifa/testdata/s3logsto/* | \
-	go/tools/internal/ifa/familyodu/s3_logs_to_family_odu*.go | go/internal/reducer/s3logsto/* | \
+	go/tools/internal/ifa/familyodu/s3_logs_to_family_odu*.go | go/internal/reducer/aws/s3/logging/* | \
 	go/internal/storage/cypher/cloud/aws/s3/logs_to_edge_writer*.go | scripts/lib/ifa_fault_injection_s3_logs_to_cells.sh | \
 	scripts/lib/test-ifa-fault-injection-s3-logs-to-cases.sh | scripts/lib/ifa_family_registry/rows/*_s3_logs_to.sh | \
 	scripts/lib/ifa_family_registry_pins/s3_logs_to.sh)
@@ -209,7 +209,7 @@ ifa_fault_path_classify_file() {
 	scripts/lib/ifa_family_registry/rows/*_cloud_resource.sh | scripts/lib/ifa_family_registry_pins/cloud_resource.sh)
 		printf 'cloud_resource\n' ;;
 	testdata/cassettes/iamescalation/* | go/tools/internal/ifa/testdata/iamescalation/* | \
-	go/tools/internal/ifa/familyodu/iam_escalation_family_odu*.go | go/internal/reducer/iamescalation/* | \
+	go/tools/internal/ifa/familyodu/iam_escalation_family_odu*.go | go/internal/reducer/aws/iam/escalation/* | \
 	go/internal/storage/cypher/cloud/aws/iam/escalation_edge_writer*.go | scripts/lib/ifa_fault_injection_iam_escalation_cells.sh | \
 	scripts/lib/test-ifa-fault-injection-iam-escalation-cases.sh | scripts/lib/ifa_family_registry/rows/*_iam_escalation.sh | \
 	scripts/lib/ifa_family_registry_pins/iam_escalation.sh)
@@ -239,7 +239,7 @@ ifa_fault_path_classify_file() {
 	scripts/lib/test-ifa-fault-injection-uses-service-account-cases.sh | scripts/lib/ifa_family_registry/rows/*_uses_service_account.sh | \
 	scripts/lib/ifa_family_registry_pins/uses_service_account.sh)
 		printf 'uses_service_account\n' ;;
-	go/internal/reducer/secretsiam/* | go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer*.go | go/internal/storage/cypher/cloud/aws/iam/secrets_graph_cypher*.go | \
+	go/internal/reducer/security/secret/access/* | go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer*.go | go/internal/storage/cypher/cloud/aws/iam/secrets_graph_cypher*.go | \
 	scripts/lib/ifa_vault_family_live.sh)
 		printf 'authenticates_vault_role uses_vault_policy grants_secret_read assumes_iam_role uses_service_account\n' ;;
 	testdata/cassettes/builtfrom/* | go/tools/internal/ifa/testdata/builtfrom/* | \
@@ -253,18 +253,18 @@ ifa_fault_path_classify_file() {
 	scripts/lib/test-ifa-fault-injection-derived-from-cases.sh | scripts/lib/ifa_family_registry/rows/*_derived_from.sh | \
 	scripts/lib/ifa_family_registry_pins/derived_from.sh)
 		printf 'derived_from\n' ;;
-	go/internal/reducer/containerimage/*)
+	go/internal/reducer/container/image/identity/*)
 		printf 'built_from derived_from\n' ;;
 	go/internal/storage/cypher/edge/writer/provenance/writer*.go)
 		printf 'built_from publishes\n' ;;
 	testdata/cassettes/cloudresourcecontainerimage/* | go/tools/internal/ifa/testdata/cloudresourcecontainerimage/* | \
-	go/tools/internal/ifa/familyodu/cloud_resource_container_image_family_odu*.go | go/internal/reducer/awscloud/aws_cloud_image_*.go | \
+	go/tools/internal/ifa/familyodu/cloud_resource_container_image_family_odu*.go | go/internal/reducer/aws/cloud/aws_cloud_image_*.go | \
 	go/internal/storage/cypher/cloud/aws/image/container_edge_writer*.go | scripts/lib/ifa_direct_family_live_cloud_resource_container_image.sh | \
 	scripts/lib/ifa_fault_injection_cloud_resource_container_image_cells.sh | scripts/lib/test-ifa-fault-injection-cloud-resource-container-image-cases.sh | \
 	scripts/lib/ifa_family_registry/rows/*_cloud_resource_container_image.sh | scripts/lib/ifa_family_registry_pins/cloud_resource_container_image.sh)
 		printf 'cloud_resource_container_image\n' ;;
 	testdata/cassettes/crossplanesatisfiedby/* | go/tools/internal/ifa/testdata/crossplanesatisfiedby/* | \
-	go/tools/internal/ifa/familyodu/crossplane_satisfied_by_family_odu*.go | go/internal/reducer/crossplane/* | \
+	go/tools/internal/ifa/familyodu/crossplane_satisfied_by_family_odu*.go | go/internal/reducer/kubernetes/crossplane/* | \
 	go/internal/storage/cypher/canonical/crossplane/* | scripts/lib/ifa_direct_family_live_crossplane_satisfied_by.sh | \
 	scripts/lib/ifa_fault_injection_crossplane_satisfied_by_cells.sh | scripts/lib/test-ifa-fault-injection-crossplane-satisfied-by-cases.sh | \
 	scripts/lib/ifa_family_registry/rows/*_crossplane_satisfied_by.sh | scripts/lib/ifa_family_registry_pins/crossplane_satisfied_by.sh)
@@ -284,7 +284,7 @@ ifa_fault_path_classify_file() {
 	go/internal/reducer/code/taint/*)
 		printf 'code_interproc_evidence code_taint_evidence\n' ;;
 	testdata/cassettes/obscoverage/* | go/tools/internal/ifa/testdata/obscoverage/* | \
-	go/tools/internal/ifa/familyodu/observability_coverage_family_odu*.go | go/internal/reducer/obscoverage/* | \
+	go/tools/internal/ifa/familyodu/observability_coverage_family_odu*.go | go/internal/reducer/observability/coverage/* | \
 	go/internal/storage/cypher/edge/writer/observability/coverage*.go | scripts/lib/ifa_direct_family_live_observability_coverage.sh | \
 	scripts/lib/ifa_fault_injection_observability_coverage_cells.sh | scripts/lib/test-ifa-fault-injection-observability-coverage-cases.sh | \
 	scripts/lib/ifa_family_registry/rows/*_observability_coverage.sh | scripts/lib/ifa_family_registry_pins/observability_coverage.sh)
@@ -308,11 +308,11 @@ ifa_fault_path_classify_file() {
 	scripts/lib/ifa_family_registry/rows/*_security_group_rule_endpoint.sh | scripts/lib/ifa_family_registry_pins/security_group_rule_endpoint.sh)
 		printf 'security_group_rule_endpoint\n' ;;
 	testdata/cassettes/securitygroup/* | go/tools/internal/ifa/testdata/securitygroup/* | \
-	go/tools/internal/ifa/familyodu/security_group_reachability_family_odu*.go | go/internal/reducer/secgroup/* | \
+	go/tools/internal/ifa/familyodu/security_group_reachability_family_odu*.go | go/internal/reducer/aws/security/group/* | \
 	go/internal/storage/cypher/cloud/aws/security/group/security_reachability_edge_writer*.go | scripts/lib/ifa_direct_family_live_security_group_reachability.sh)
 		printf 'security_group_sg_rule security_group_rule_endpoint\n' ;;
 	testdata/cassettes/s3grant/* | go/tools/internal/ifa/testdata/s3grant/* | \
-	go/tools/internal/ifa/familyodu/s3_external_principal_grant_family_odu*.go | go/internal/reducer/s3grant/* | \
+	go/tools/internal/ifa/familyodu/s3_external_principal_grant_family_odu*.go | go/internal/reducer/aws/s3/grant/* | \
 	go/internal/reducer/s3_external_principal_grant_*.go | go/internal/storage/cypher/cloud/aws/s3/external_principal_grant_writer*.go | \
 	scripts/lib/ifa_direct_family_live_s3_external_principal_grant.sh | scripts/lib/ifa_fault_injection_s3_external_principal_grant_cells.sh | \
 	scripts/lib/test-ifa-fault-injection-s3-external-principal-grant-cases.sh | scripts/lib/ifa_family_registry/rows/*_s3_external_principal_grant.sh | \
@@ -324,7 +324,7 @@ ifa_fault_path_classify_file() {
 	scripts/lib/ifa_family_registry_pins/semantic_entity_containment.sh)
 		printf 'semantic_entity_containment\n' ;;
 	testdata/cassettes/kubernetescorrelation/* | go/tools/internal/ifa/testdata/kubernetescorrelation/* | \
-	go/tools/internal/ifa/familyodu/kubernetes_correlation_family_odu*.go | go/internal/reducer/kubernetescorrelation/* | \
+	go/tools/internal/ifa/familyodu/kubernetes_correlation_family_odu*.go | go/internal/reducer/kubernetes/correlation/* | \
 	go/internal/storage/cypher/edge/writer/kubernetes/correlation/writer*.go | scripts/lib/ifa_fault_injection_kubernetes_correlation_cells.sh | \
 	scripts/lib/test-ifa-fault-injection-kubernetes-correlation-cases.sh | scripts/lib/ifa_family_registry/rows/*_kubernetes_correlation.sh | \
 	scripts/lib/ifa_family_registry_pins/kubernetes_correlation.sh)
@@ -336,13 +336,13 @@ ifa_fault_path_classify_file() {
 	scripts/lib/ifa_family_registry/rows/*_workload_cloud_relationship.sh | scripts/lib/ifa_family_registry_pins/workload_cloud_relationship.sh)
 		printf 'workload_cloud_relationship\n' ;;
 	testdata/cassettes/runtimedeclaration/* | go/tools/internal/ifa/testdata/runtimedeclaration/* | \
-	go/tools/internal/ifa/familyodu/runtime_declaration_family_odu*.go | go/internal/reducer/runtime/declaration/* | \
+	go/tools/internal/ifa/familyodu/runtime_declaration_family_odu*.go | go/internal/reducer/workload/runtime/declaration/* | \
 	go/internal/storage/cypher/edge/writer/runtime/declaration/writer*.go | scripts/lib/ifa_direct_family_live_runtime_declaration.sh | \
 	scripts/lib/ifa_fault_injection_runtime_declaration_cells.sh | scripts/lib/test-ifa-fault-injection-runtime-declaration-cases.sh | \
 	scripts/lib/ifa_family_registry/rows/*_runtime_declaration.sh | scripts/lib/ifa_family_registry_pins/runtime_declaration.sh)
 		printf 'runtime_declaration\n' ;;
 	testdata/cassettes/advisorygroup/* | go/tools/internal/ifa/testdata/advisorygroup/* | \
-	go/tools/internal/ifa/familyodu/advisory_group_family_odu*.go | go/internal/reducer/advisory/group/* | \
+	go/tools/internal/ifa/familyodu/advisory_group_family_odu*.go | go/internal/reducer/supplychain/advisory/group/* | \
 	go/internal/storage/cypher/edge/writer/advisory/group*.go | scripts/lib/ifa_advisory_group_live.sh | \
 	scripts/lib/ifa_fault_injection_advisory_group_cells.sh | scripts/lib/test-ifa-fault-injection-advisory-group-cases.sh | \
 	scripts/lib/ifa_family_registry/rows/*_advisory_group.sh | scripts/lib/ifa_family_registry_pins/advisory_group.sh)

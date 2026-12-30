@@ -9,14 +9,14 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -33,8 +33,8 @@ const submodulePinEvidenceSource = "reducer/submodule"
 // label, both PINS_SUBMODULE endpoints are existing Repository nodes, so no
 // new node label or uniqueness constraint is needed.
 type SubmodulePinEdgeMaterializationHandler struct {
-	FactLoader           factload.FactLoader
-	EdgeWriter           sharedintent.EdgeWriter
+	FactLoader           load.FactLoader
+	EdgeWriter           model.EdgeWriter
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
 	// Instruments records the eshu_dp_reducer_input_invalid_facts_total counter
 	// for a submodule.pin fact quarantined by the typed decode seam. A nil
@@ -75,7 +75,7 @@ func (h SubmodulePinEdgeMaterializationHandler) Handle(ctx context.Context, inte
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("extract submodule pin edge rows: %w", err)
 	}
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSubmodulePin, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSubmodulePin, intent.ScopeID, intent.GenerationID, quarantined)
 
 	repositoryIDs := submodulePinRepositoryIDs(rows, deltaScope)
 
@@ -119,7 +119,7 @@ func (h SubmodulePinEdgeMaterializationHandler) Handle(ctx context.Context, inte
 		Status:          reducercontract.ResultStatusSucceeded,
 		EvidenceSummary: fmt.Sprintf("materialized %d canonical submodule pin edges", len(writeRows)),
 		CanonicalWrites: len(writeRows),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 
@@ -154,7 +154,7 @@ func submodulePinRepositoryIDs(rows []map[string]any, deltaScope submodulePinDel
 		repositoryIDs = append(repositoryIDs, repositoryID)
 	}
 	for _, row := range rows {
-		add(payloadcore.AnyToString(row["parent_repo_id"]))
+		add(payload.AnyToString(row["parent_repo_id"]))
 	}
 	for _, repositoryID := range deltaScope.repositoryIDs {
 		add(repositoryID)
@@ -188,17 +188,17 @@ func submodulePinRepositoryIDs(rows []map[string]any, deltaScope submodulePinDel
 func ExtractSubmodulePinEdgeRowsWithQuarantine(
 	envelopes []facts.Envelope,
 	generationID string,
-) ([]map[string]any, []factdecode.QuarantinedFact, error) {
+) ([]map[string]any, []decode.QuarantinedFact, error) {
 	rows := make([]map[string]any, 0)
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	rowIndexByKey := make(map[string]int)
 	for _, env := range envelopes {
-		if env.FactKind != factload.FactKindSubmodulePin || env.IsTombstone {
+		if env.FactKind != load.FactKindSubmodulePin || env.IsTombstone {
 			continue
 		}
-		pin, err := schemadecode.DecodeSubmodulePin(env)
+		pin, err := schema.DecodeSubmodulePin(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -249,14 +249,14 @@ func ExtractSubmodulePinEdgeRowsWithQuarantine(
 	return rows, quarantined, nil
 }
 
-func buildSubmodulePinIntentRows(rows []map[string]any) []sharedintent.Row {
-	intents := make([]sharedintent.Row, 0, len(rows))
+func buildSubmodulePinIntentRows(rows []map[string]any) []model.Row {
+	intents := make([]model.Row, 0, len(rows))
 	for _, row := range rows {
-		intents = append(intents, sharedintent.Row{
+		intents = append(intents, model.Row{
 			ProjectionDomain: reducercontract.DomainSubmodulePinEdges,
-			PartitionKey:     payloadcore.AnyToString(row["parent_repo_id"]) + "->" + payloadcore.AnyToString(row["submodule_path"]),
-			RepositoryID:     payloadcore.AnyToString(row["parent_repo_id"]),
-			Payload:          payloadcore.CopyPayload(row),
+			PartitionKey:     payload.AnyToString(row["parent_repo_id"]) + "->" + payload.AnyToString(row["submodule_path"]),
+			RepositoryID:     payload.AnyToString(row["parent_repo_id"]),
+			Payload:          payload.CopyPayload(row),
 		})
 	}
 	return intents

@@ -19,6 +19,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -59,7 +60,7 @@ func TestReducerQueueFailParkActivationLockOrderLive(t *testing.T) {
 	)
 	seedWaitingScope(t, ctx, base, scopeID, "g0", "g1", clock)
 	addOwnGateItem(t, ctx, base, itemID, scopeID, "g1", reducer.DomainDeployableUnitCorrelation, clock)
-	cause := readinessMissError{class: reducer.DeployableUnitCorrelationResolutionNotReadyFailureClass}
+	cause := readinessMissError{class: correlation.DeployableUnitCorrelationResolutionNotReadyFailureClass}
 
 	// First park: W now exists, on the wait kind activation wakes.
 	seedQ := newFailParkQueue(SQLDB{DB: base}, "worker-1", &clock, reducer.DomainDeployableUnitCorrelation)
@@ -85,7 +86,7 @@ func TestReducerQueueFailParkActivationLockOrderLive(t *testing.T) {
 		t.Fatalf("re-Claim() = (%q, %v, %v), want %s", intent.IntentID, ok, err, itemID)
 	}
 	seedNarrowRetryRow(t, ctx, base, decoyID, scopeID, "g0", string(reducer.DomainWorkloadMaterialization),
-		reducer.WorkloadMaterializationResolutionNotReadyFailureClass, clock.Add(time.Hour))
+		correlation.WorkloadMaterializationResolutionNotReadyFailureClass, clock.Add(time.Hour))
 
 	activationConn := openReducerFairnessClaimerDB(t, ctx, targetDSN)
 	failPID, activationPID := backendPID(t, ctx, failConn), backendPID(t, ctx, activationConn)

@@ -12,17 +12,20 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
+
+	// deployableUnitEdgesFamily is the materialized-edge family key this guard
+	// asserts, mirroring codeownersOwnershipFamily's role for its own family: it
+	// names the fixture's identity contract as well as its edge-type registry,
+	// so MaterializedEdgeOduResolver.Resolve's dispatch and this file's own
+	// LoadExpectedEdges/MaterializedEdgeDomainEdgeTypes calls can never be
+	// pointed at different families by a typo in one of them.
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 )
 
-// deployableUnitEdgesFamily is the materialized-edge family key this guard
-// asserts, mirroring codeownersOwnershipFamily's role for its own family: it
-// names the fixture's identity contract as well as its edge-type registry,
-// so MaterializedEdgeOduResolver.Resolve's dispatch and this file's own
-// LoadExpectedEdges/MaterializedEdgeDomainEdgeTypes calls can never be
-// pointed at different families by a typo in one of them.
 const deployableUnitEdgesFamily = "deployable_unit_edges"
 
 // deployableUnitFamilyOduName, deployableUnitFamilyGenerationID,
@@ -113,10 +116,10 @@ func resolveDeployableUnitMaterializedEdges(odu ifa.Odu, expectedEdgesPath strin
 	// extraction step (ExtractWorkloadCandidates) is itself pure, so doing it
 	// here rather than inside the seam does not weaken this guard's claim to
 	// run the same code path production runs.
-	candidates, _ := reducer.ExtractWorkloadCandidates(odu.Facts)
+	candidates, _ := workload.ExtractWorkloadCandidates(odu.Facts)
 	// The selection report is production's zero-vs-mismatch signal; the
 	// guard only checks vacuity, so it is discarded here.
-	rows, evaluation, _, err := reducer.ExtractDeployableUnitCorrelationRows(intent, candidates, resolved, func() time.Time { return deployableUnitGuardClock })
+	rows, evaluation, _, err := correlation.ExtractDeployableUnitCorrelationRows(intent, candidates, resolved, func() time.Time { return deployableUnitGuardClock })
 	if err != nil {
 		return false, fmt.Sprintf("odù %q: ExtractDeployableUnitCorrelationRows: %v", odu.Name, err)
 	}
@@ -124,7 +127,7 @@ func resolveDeployableUnitMaterializedEdges(odu ifa.Odu, expectedEdgesPath strin
 		return false, fmt.Sprintf("odù %q: ExtractDeployableUnitCorrelationRows evaluated zero deployable-unit candidates from the odù's own workload signals", odu.Name)
 	}
 
-	admitted := reducer.AdmittedDeployableUnitRows(rows)
+	admitted := correlation.AdmittedDeployableUnitRows(rows)
 	if detail := deployableUnitAssertDropReasons(odu.Name, rows, admitted); detail != "" {
 		return false, detail
 	}
@@ -165,13 +168,13 @@ func resolveDeployableUnitMaterializedEdges(odu ifa.Odu, expectedEdgesPath strin
 // only rows that end up admitted cannot prove the filter exists: removing it
 // entirely would still pass an exact-set comparison over an Odù with no
 // candidate that SHOULD be dropped.
-func deployableUnitAssertDropReasons(oduName string, rows, admitted []sharedintent.Row) string {
+func deployableUnitAssertDropReasons(oduName string, rows, admitted []model.Row) string {
 	admittedRepoIDs := make(map[string]struct{}, len(admitted))
 	for _, row := range admitted {
 		admittedRepoIDs[row.RepositoryID] = struct{}{}
 	}
 
-	var rejectedRow, noDeployRow *sharedintent.Row
+	var rejectedRow, noDeployRow *model.Row
 	for i := range rows {
 		switch rows[i].RepositoryID {
 		case deployableUnitFamilyRejectedRepoID:
@@ -212,7 +215,7 @@ func deployableUnitAssertDropReasons(oduName string, rows, admitted []sharedinte
 // produce. See resolveDeployableUnitMaterializedEdges's call site for why:
 // the bare MERGE key means the ExpectedEdge triple alone cannot catch a
 // correct repo pair admitted for the wrong reason.
-func deployableUnitAssertAdmittedEdgeProperties(oduName string, admitted []sharedintent.Row) string {
+func deployableUnitAssertAdmittedEdgeProperties(oduName string, admitted []model.Row) string {
 	if len(admitted) != 1 {
 		return fmt.Sprintf("odù %q: expected exactly 1 admitted row to assert non-identity properties against, got %d", oduName, len(admitted))
 	}

@@ -14,7 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 	pgpd "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities"
 )
 
@@ -187,7 +187,7 @@ func TestProjectorIgnoresNonProjectedRoutingKinds(t *testing.T) {
 func TestQuarantineCountsByFamily(t *testing.T) {
 	t.Parallel()
 
-	quarantined := []factdecode.QuarantinedFact{
+	quarantined := []decode.QuarantinedFact{
 		{FactID: "a", FactKind: factsincident.IncidentRoutingObservedPagerDutyServiceFactKind},
 		{FactID: "b", FactKind: factsincident.IncidentRoutingCoverageWarningFactKind},
 		{FactID: "c", FactKind: factsincident.IncidentRecordFactKind},

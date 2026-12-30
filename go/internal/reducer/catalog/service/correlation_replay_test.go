@@ -11,7 +11,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // TestServiceCatalogCorrelationHandleIsIdempotentUnderReplay proves the typed
@@ -47,7 +47,7 @@ func TestServiceCatalogCorrelationHandleIsIdempotentUnderReplay(t *testing.T) {
 		repositoryFact("repo-shared-2", "shared-b", "git@github.com:acme/shared.git", false),
 	}
 
-	runOnce := func() ([]ServiceCatalogCorrelationDecision, []factdecode.QuarantinedFact) {
+	runOnce := func() ([]ServiceCatalogCorrelationDecision, []decode.QuarantinedFact) {
 		loader := &stubServiceCatalogCorrelationFactLoader{
 			scopeFacts:  append([]facts.Envelope(nil), envelopes...),
 			activeRepos: append([]facts.Envelope(nil), activeRepos...),

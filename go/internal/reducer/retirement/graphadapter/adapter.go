@@ -8,22 +8,23 @@ import (
 	"fmt"
 
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/inheritance"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/taint"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	"github.com/eshu-hq/eshu/go/internal/reducer/incident"
-	"github.com/eshu-hq/eshu/go/internal/reducer/inheritance"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	"github.com/eshu-hq/eshu/go/internal/reducer/manifestdep"
 	pkgcorrelation "github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/packages/manifest"
 	retirementrunner "github.com/eshu-hq/eshu/go/internal/reducer/retirement/runner"
-	"github.com/eshu-hq/eshu/go/internal/reducer/runtime/declaration"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/runtime/declaration"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	codeevidencewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/evidence"
@@ -31,14 +32,16 @@ import (
 	provenancewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/provenance"
 	runtimedeclwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/runtime/declaration"
 	cyphercypherretirement "github.com/eshu-hq/eshu/go/internal/storage/cypher/retirement"
+
+	// Evidence sources whose owning reducer handler keeps its constant
+	// unexported (code/owners/handler.go, submodule_pin_materialization.go,
+	// deployable_unit_correlation_edges.go, code_import_repo_edge.go). The
+	// retract must name the exact string the handler's WriteEdges stamped,
+	// or it silently retracts nothing; the handlers call EdgeWriter
+	// directly precisely so these sources stay theirs.
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 )
 
-// Evidence sources whose owning reducer handler keeps its constant
-// unexported (code/owners/handler.go, submodule_pin_materialization.go,
-// deployable_unit_correlation_edges.go, code_import_repo_edge.go). The
-// retract must name the exact string the handler's WriteEdges stamped,
-// or it silently retracts nothing; the handlers call EdgeWriter
-// directly precisely so these sources stay theirs.
 const (
 	retirementCodeownersEvidenceSource = "reducer/codeowners"
 	retirementSubmoduleEvidenceSource  = "reducer/submodule"
@@ -76,7 +79,7 @@ type Deps struct {
 	RuntimeDeclaration *runtimedeclwriter.RuntimeDeclarationWriter
 	IncidentRouting    *incidentwriter.IncidentRoutingEvidenceWriter
 	Provenance         *provenancewriter.ProvenanceEdgeWriter
-	Platform           *reducer.InfrastructurePlatformMaterializer
+	Platform           *cloud.InfrastructurePlatformMaterializer
 	SharedEvidence     string
 }
 
@@ -93,8 +96,8 @@ func New(deps Deps) Adapter {
 	return Adapter{deps: deps}
 }
 
-func retirementRepoRow(repoID string) sharedintent.Row {
-	return sharedintent.Row{RepositoryID: repoID, Payload: map[string]any{"repo_id": repoID}}
+func retirementRepoRow(repoID string) model.Row {
+	return model.Row{RepositoryID: repoID, Payload: map[string]any{"repo_id": repoID}}
 }
 
 // retirementRefreshRow is the whole-scope refresh row the narrowed
@@ -102,9 +105,9 @@ func retirementRepoRow(repoID string) sharedintent.Row {
 // shell_exec) require before RetractEdges binds a repository id
 // (retract_scope.go collectWholeScopeRefreshRepoIDs): without the
 // refresh intent_type the whole-repository DELETE is skipped by design.
-func retirementRefreshRow(repoID string) sharedintent.Row {
-	return sharedintent.Row{RepositoryID: repoID, Payload: map[string]any{
-		"repo_id": repoID, "intent_type": sharedintent.RepoRefreshIntentType,
+func retirementRefreshRow(repoID string) model.Row {
+	return model.Row{RepositoryID: repoID, Payload: map[string]any{
+		"repo_id": repoID, "intent_type": model.RepoRefreshIntentType,
 	}}
 }
 
@@ -115,7 +118,7 @@ func retirementRefreshRow(repoID string) sharedintent.Row {
 // special-cased, everything else the worker default); dedicated
 // handler domains carry their handler source (and shared fallback where
 // shared projection rows can also carry the domain).
-func (a Adapter) retirementDomainRetract(domain, repoID string, scopeIDs []string) ([]string, []sharedintent.Row, error) {
+func (a Adapter) retirementDomainRetract(domain, repoID string, scopeIDs []string) ([]string, []model.Row, error) {
 	shared := a.deps.SharedEvidence
 	switch domain {
 	case reducercontract.DomainRepoDependency:
@@ -124,43 +127,43 @@ func (a Adapter) retirementDomainRetract(domain, repoID string, scopeIDs []strin
 		// manifest-dependency edges, plus the shared-worker default
 		// fallback (repo_dependency_projection_replay.go).
 		return []string{
-				crossrepo.CrossRepoEvidenceSource,
+				repo.CrossRepoEvidenceSource,
 				retirementCodeImportEvidenceSource,
 				pkgcorrelation.PackageConsumptionEvidenceSource,
-				manifestdep.EvidenceSource,
+				manifest.EvidenceSource,
 				shared,
 			},
-			[]sharedintent.Row{retirementRepoRow(repoID)}, nil
+			[]model.Row{retirementRepoRow(repoID)}, nil
 	case reducercontract.DomainCodeCalls:
 		return []string{codecall.EvidenceSource, codecall.RepoRefreshEvidenceSource, codecall.PythonMetaclassEvidenceSource},
-			[]sharedintent.Row{retirementRepoRow(repoID)}, nil
+			[]model.Row{retirementRepoRow(repoID)}, nil
 	case reducercontract.DomainDocumentationEdges:
-		rows := make([]sharedintent.Row, 0, len(scopeIDs))
+		rows := make([]model.Row, 0, len(scopeIDs))
 		for _, scopeID := range scopeIDs {
-			rows = append(rows, sharedintent.Row{RepositoryID: repoID, ScopeID: scopeID})
+			rows = append(rows, model.Row{RepositoryID: repoID, ScopeID: scopeID})
 		}
 		// Production DocumentationEdgeMaterializationHandler writes
 		// DOCUMENTS and DOCUMENTS_REPO under reducer/documentation;
 		// keep shared alongside for any shared-worker rows.
-		return []string{reducer.DocumentationEvidenceSource(), shared}, rows, nil
+		return []string{dependency.DocumentationEvidenceSource(), shared}, rows, nil
 	case reducercontract.DomainInheritanceEdges:
-		return []string{inheritance.EvidenceSource}, []sharedintent.Row{retirementRefreshRow(repoID)}, nil
+		return []string{inheritance.EvidenceSource}, []model.Row{retirementRefreshRow(repoID)}, nil
 	case reducercontract.DomainRationaleEdges:
 		// The writer widens this source to the legacy
 		// finalization/workloads stamps itself
 		// (rationaleRetractEvidenceSources).
-		return []string{reducercontract.RationaleEvidenceSource}, []sharedintent.Row{retirementRefreshRow(repoID)}, nil
+		return []string{reducercontract.RationaleEvidenceSource}, []model.Row{retirementRefreshRow(repoID)}, nil
 	case reducercontract.DomainSQLRelationships, reducercontract.DomainShellExec:
-		return []string{shared}, []sharedintent.Row{retirementRefreshRow(repoID)}, nil
+		return []string{shared}, []model.Row{retirementRefreshRow(repoID)}, nil
 	case reducercontract.DomainDeployableUnitEdges:
-		return []string{retirementDeployableEvidenceSource}, []sharedintent.Row{retirementRepoRow(repoID)}, nil
+		return []string{retirementDeployableEvidenceSource}, []model.Row{retirementRepoRow(repoID)}, nil
 	case reducercontract.DomainCodeownersOwnershipEdges:
-		return []string{retirementCodeownersEvidenceSource, shared}, []sharedintent.Row{retirementRepoRow(repoID)}, nil
+		return []string{retirementCodeownersEvidenceSource, shared}, []model.Row{retirementRepoRow(repoID)}, nil
 	case reducercontract.DomainSubmodulePinEdges:
-		return []string{retirementSubmoduleEvidenceSource, shared}, []sharedintent.Row{retirementRepoRow(repoID)}, nil
+		return []string{retirementSubmoduleEvidenceSource, shared}, []model.Row{retirementRepoRow(repoID)}, nil
 	case reducercontract.DomainWorkloadDependency, reducercontract.DomainHandlesRoute,
 		reducercontract.DomainRunsIn, reducercontract.DomainInvokesCloudAction:
-		return []string{shared}, []sharedintent.Row{retirementRepoRow(repoID)}, nil
+		return []string{shared}, []model.Row{retirementRepoRow(repoID)}, nil
 	default:
 		return nil, nil, fmt.Errorf("repository retirement graph retract: no EdgeWriter retract wired for domain %q", domain)
 	}
@@ -222,7 +225,7 @@ func (a Adapter) RetractDedicated(ctx context.Context, step, repoID string, scop
 			return fmt.Errorf("repository retirement graph retract: provenance edge writer is not wired")
 		}
 		for _, scopeID := range scopeIDs {
-			for _, source := range []string{cicdrun.CICDWorkflowImageBuiltFromEvidenceSource, containerimage.ContainerImageBuiltFromProvenanceEvidenceSource} {
+			for _, source := range []string{run.CICDWorkflowImageBuiltFromEvidenceSource, identity.ContainerImageBuiltFromProvenanceEvidenceSource} {
 				if err = a.deps.Provenance.RetractBuiltFromEdges(ctx, scopeID, "", source); err != nil {
 					break
 				}

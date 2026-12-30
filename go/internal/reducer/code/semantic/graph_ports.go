@@ -7,7 +7,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // GraphProjectionPhaseRepair captures one exact readiness publication that
@@ -26,8 +26,8 @@ import (
 // gpphase.Phase here, since the retired root aliases lived in
 // compat_correlation.go until #6626.
 type GraphProjectionPhaseRepair struct {
-	Key           gpphase.PhaseKey
-	Phase         gpphase.Phase
+	Key           readiness.PhaseKey
+	Phase         readiness.Phase
 	CommittedAt   time.Time
 	EnqueuedAt    time.Time
 	NextAttemptAt time.Time
@@ -65,7 +65,7 @@ type GraphProjectionPhaseRepairQueue interface {
 // []gpphase.PhaseState, matching gpphase since the root alias retired
 // (#6626).
 func graphProjectionPhaseRepairsFromStates(
-	states []gpphase.PhaseState,
+	states []readiness.PhaseState,
 	lastError string,
 	enqueuedAt time.Time,
 ) []GraphProjectionPhaseRepair {

@@ -15,7 +15,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 type stubOrgImpactReadiness struct {
@@ -149,8 +149,8 @@ func TestHandlePublishesReadyDecisionsBeforeDeferringWaitingOrgAlerts(t *testing
 			makeOrgAlertEnvelope("alert-waiting", scopeID, genID, repoWaiting, "example-org/service-waiting", pkgWaiting, "waiting-lib", "CVE-2026-1003", "open", 3),
 		},
 		repositoryFacts: []facts.Envelope{
-			{FactID: "repo-1", FactKind: factload.FactKindRepository, Payload: map[string]any{"graph_id": canonicalReady, "repo_slug": "example-org/service-ready"}},
-			{FactID: "repo-2", FactKind: factload.FactKindRepository, Payload: map[string]any{"graph_id": canonicalWaiting, "repo_slug": "example-org/service-waiting"}},
+			{FactID: "repo-1", FactKind: load.FactKindRepository, Payload: map[string]any{"graph_id": canonicalReady, "repo_slug": "example-org/service-ready"}},
+			{FactID: "repo-2", FactKind: load.FactKindRepository, Payload: map[string]any{"graph_id": canonicalWaiting, "repo_slug": "example-org/service-waiting"}},
 		},
 		activeFacts: []facts.Envelope{
 			makeOrgConsumptionEnvelope("cons-ready", canonicalReady, "example-org/service-ready", pkgReady),

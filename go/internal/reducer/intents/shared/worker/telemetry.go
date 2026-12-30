@@ -10,7 +10,7 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -187,8 +187,8 @@ func (r *Runner) recordSelectionPrefetch(
 			telemetry.AttrDomain(domain),
 		),
 	)
-	r.recordPrefetchKind(ctx, domain, sharedintent.PrefetchKindAcceptance, result.PrefetchStats.Acceptance)
-	r.recordPrefetchKind(ctx, domain, sharedintent.PrefetchKindReadiness, result.PrefetchStats.Readiness)
+	r.recordPrefetchKind(ctx, domain, model.PrefetchKindAcceptance, result.PrefetchStats.Acceptance)
+	r.recordPrefetchKind(ctx, domain, model.PrefetchKindReadiness, result.PrefetchStats.Readiness)
 }
 
 // recordPrefetchKind records one prefetch kind's counters and duration
@@ -197,8 +197,8 @@ func (r *Runner) recordSelectionPrefetch(
 func (r *Runner) recordPrefetchKind(
 	ctx context.Context,
 	domain string,
-	kind sharedintent.PrefetchKind,
-	stats sharedintent.PrefetchKindStats,
+	kind model.PrefetchKind,
+	stats model.PrefetchKindStats,
 ) {
 	attrs := metric.WithAttributes(
 		telemetry.AttrDomain(domain),
@@ -223,11 +223,11 @@ func (r *Runner) recordPrefetchKind(
 
 // prefetchKindLabel maps a sharedintent prefetch kind onto the closed
 // kind label set of the prefetch instruments.
-func prefetchKindLabel(kind sharedintent.PrefetchKind) string {
+func prefetchKindLabel(kind model.PrefetchKind) string {
 	switch kind {
-	case sharedintent.PrefetchKindAcceptance:
+	case model.PrefetchKindAcceptance:
 		return telemetry.SharedProjectionPrefetchKindAcceptance
-	case sharedintent.PrefetchKindReadiness:
+	case model.PrefetchKindReadiness:
 		return telemetry.SharedProjectionPrefetchKindReadiness
 	default:
 		return string(kind)

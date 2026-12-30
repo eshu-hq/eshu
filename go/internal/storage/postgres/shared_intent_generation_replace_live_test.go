@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	crossrepo "github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 )

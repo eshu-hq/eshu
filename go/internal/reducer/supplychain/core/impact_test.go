@@ -12,7 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"

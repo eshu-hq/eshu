@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory/group"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
 

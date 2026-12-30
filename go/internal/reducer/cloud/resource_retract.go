@@ -8,7 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 // CloudResourceNodeRetracter aliases [reducercontract.CloudResourceNodeRetracter]
@@ -17,7 +17,7 @@ type CloudResourceNodeRetracter = reducercontract.CloudResourceNodeRetracter
 
 func retractDeadCloudResourceNodes(
 	ctx context.Context,
-	loader factload.FactLoader,
+	loader load.FactLoader,
 	priorGeneration reducercontract.PriorGenerationID,
 	retracter CloudResourceNodeRetracter,
 	scopeID string,
@@ -27,7 +27,7 @@ func retractDeadCloudResourceNodes(
 	currentUIDs map[string]struct{},
 	evidenceSource string,
 ) (int, error) {
-	return factload.RetractDeadCloudResourceNodes(
+	return load.RetractDeadCloudResourceNodes(
 		ctx,
 		loader,
 		priorGeneration,
@@ -43,7 +43,7 @@ func retractDeadCloudResourceNodes(
 
 // cloudRowUIDSet collects the non-blank row["uid"] values of extracted node rows.
 func cloudRowUIDSet(rows []map[string]any) map[string]struct{} {
-	return factload.CloudResourceRowUIDSet(rows)
+	return load.CloudResourceRowUIDSet(rows)
 }
 
 // CloudAdmissionNotReadyFailureClass forwards [reducercontract.CloudAdmissionNotReadyFailureClass].

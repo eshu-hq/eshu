@@ -11,7 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 func TestExtractSemanticEntityRowsFiltersAnnotationTypedefTypeAliasComponentAndFunctionFacts(t *testing.T) {
@@ -849,7 +849,7 @@ func TestSemanticEntityMaterializationPublishesSemanticNodesCommitted(t *testing
 	if got, want := len(publisher.calls[0]), 1; got != want {
 		t.Fatalf("published rows = %d, want %d", got, want)
 	}
-	if got, want := publisher.calls[0][0].Phase, gpphase.PhaseSemanticNodesCommitted; got != want {
+	if got, want := publisher.calls[0][0].Phase, readiness.PhaseSemanticNodesCommitted; got != want {
 		t.Fatalf("published phase = %q, want %q", got, want)
 	}
 	if got, want := publisher.calls[0][0].Key.SourceRunID, "run-1"; got != want {
@@ -1140,7 +1140,7 @@ func TestSemanticEntityMaterializationEnqueuesRepairWhenPublishFails(t *testing.
 	if got, want := len(repairQueue.calls[0]), 1; got != want {
 		t.Fatalf("repair rows = %d, want %d", got, want)
 	}
-	if got, want := repairQueue.calls[0][0].Phase, gpphase.PhaseSemanticNodesCommitted; got != want {
+	if got, want := repairQueue.calls[0][0].Phase, readiness.PhaseSemanticNodesCommitted; got != want {
 		t.Fatalf("repair phase = %q, want %q", got, want)
 	}
 }
@@ -1170,12 +1170,12 @@ func (w *recordingSemanticEntityWriter) WriteSemanticEntities(
 }
 
 type recordingSemanticEntityPhasePublisher struct {
-	calls [][]gpphase.PhaseState
+	calls [][]readiness.PhaseState
 	err   error
 }
 
-func (p *recordingSemanticEntityPhasePublisher) PublishGraphProjectionPhases(_ context.Context, rows []gpphase.PhaseState) error {
-	cloned := make([]gpphase.PhaseState, len(rows))
+func (p *recordingSemanticEntityPhasePublisher) PublishGraphProjectionPhases(_ context.Context, rows []readiness.PhaseState) error {
+	cloned := make([]readiness.PhaseState, len(rows))
 	copy(cloned, rows)
 	p.calls = append(p.calls, cloned)
 	return p.err

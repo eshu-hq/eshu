@@ -19,9 +19,9 @@ import (
 	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	factdecode "github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	supplychainmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 
 	ssmhostfacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/ssmhost"
 )

@@ -14,9 +14,9 @@ import (
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	awscloud "github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 

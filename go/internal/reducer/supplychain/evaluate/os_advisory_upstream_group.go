@@ -9,8 +9,8 @@ import (
 	"sort"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // OsUpstreamGrouped defines a supply-chain domain constant in the evaluate package.
@@ -143,8 +143,8 @@ func GroupOSAdvisoriesByUpstream(index *SupplyChainImpactIndex) {
 	type recordBucket struct{ advisoryID, joinKey string }
 	visited := make(map[recordBucket]struct{}, len(keysByAdvisory))
 	buckets := make([]recordBucket, 0, len(keysByAdvisory))
-	additions := map[string][]supplychainmodel.AffectedPackage{}
-	regrouped := make([]supplychainmodel.ImpactCVE, 0, len(index.Cves)+len(keysByAdvisory))
+	additions := map[string][]model.AffectedPackage{}
+	regrouped := make([]model.ImpactCVE, 0, len(index.Cves)+len(keysByAdvisory))
 	for _, cve := range index.Cves {
 		keys, grouped := keysByAdvisory[cve.AdvisoryID]
 		if !grouped {
@@ -183,7 +183,7 @@ func GroupOSAdvisoriesByUpstream(index *SupplyChainImpactIndex) {
 		if slices.Contains(keysByAdvisory[bucket.advisoryID], bucket.joinKey) {
 			continue
 		}
-		remaining := slices.DeleteFunc(index.AffectedPackages[bucket.joinKey], func(pkg supplychainmodel.AffectedPackage) bool {
+		remaining := slices.DeleteFunc(index.AffectedPackages[bucket.joinKey], func(pkg model.AffectedPackage) bool {
 			return pkg.AdvisoryID == bucket.advisoryID
 		})
 		if len(remaining) == 0 {
@@ -238,9 +238,9 @@ type advisoryRecordKey struct {
 // observation stays in the group, in AdvisorySources and as a source of severity.
 func LiveAdvisoryPackages(
 	cves advisory.SupplyChainCVEGroup,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 	index SupplyChainImpactIndex,
-) (advisory.SupplyChainCVEGroup, []supplychainmodel.AffectedPackage) {
+) (advisory.SupplyChainCVEGroup, []model.AffectedPackage) {
 	if !slices.ContainsFunc(cves.Observations, advisory.ImpactCVERetracted) {
 		return cves, pkgs
 	}
@@ -253,9 +253,9 @@ func LiveAdvisoryPackages(
 		}
 		retracted[key] = isRetracted
 	}
-	live := make([]supplychainmodel.AffectedPackage, 0, len(pkgs))
+	live := make([]model.AffectedPackage, 0, len(pkgs))
 	var retired []string
-	var retractedPkgs []supplychainmodel.AffectedPackage
+	var retractedPkgs []model.AffectedPackage
 	for _, pkg := range pkgs {
 		if retracted[advisoryRecordKey{class: version.ClassifyAdvisorySource(pkg.Source, pkg.AdvisoryID), id: pkg.AdvisoryID}] {
 			retired = append(retired, pkg.FactID)
@@ -280,17 +280,17 @@ func LiveAdvisoryPackages(
 // finding an owner. It holds only for an OS-class group, whose kept finding
 // recordsListingThePackage judges, so the retraction shows.
 func onlyRetractedRecordsAnchor(
-	live []supplychainmodel.AffectedPackage,
-	retracted []supplychainmodel.AffectedPackage,
+	live []model.AffectedPackage,
+	retracted []model.AffectedPackage,
 	index SupplyChainImpactIndex,
 ) bool {
 	if !advisory.OsPackageClassEcosystem(advisory.RepresentativeAffectedPackage(retracted).Ecosystem) {
 		return false
 	}
-	hasSBOMPath := func(pkg supplychainmodel.AffectedPackage) bool {
+	hasSBOMPath := func(pkg model.AffectedPackage) bool {
 		return len(supplyChainSBOMPaths(pkg, index)) > 0
 	}
-	if !slices.ContainsFunc(retracted, func(pkg supplychainmodel.AffectedPackage) bool {
+	if !slices.ContainsFunc(retracted, func(pkg model.AffectedPackage) bool {
 		return HasMatchingOSPackage(pkg, index) || hasSBOMPath(pkg)
 	}) {
 		return false
@@ -303,14 +303,14 @@ func onlyRetractedRecordsAnchor(
 	// retracted record's finding with the retraction shown (#10034, the
 	// live-record-with-consumer limit). The retracted side already counts
 	// only a joined row or an SBOM path; the live side must not count more.
-	return !slices.ContainsFunc(live, func(pkg supplychainmodel.AffectedPackage) bool {
+	return !slices.ContainsFunc(live, func(pkg model.AffectedPackage) bool {
 		return HasMatchingOSPackage(pkg, index) || hasSBOMPath(pkg)
 	})
 }
 
 // hasUpstreamCVEKey reports whether the record names a CVE in its upstream
 // list other than the group key it already has. It does not allocate.
-func hasUpstreamCVEKey(cve supplychainmodel.ImpactCVE) bool {
+func hasUpstreamCVEKey(cve model.ImpactCVE) bool {
 	for _, entry := range cve.Upstream {
 		if key, ok := advisory.UpstreamCVEKey(entry); ok && key != cve.CVEID {
 			return true
@@ -322,7 +322,7 @@ func hasUpstreamCVEKey(cve supplychainmodel.ImpactCVE) bool {
 // upstreamGroupKeys returns the sorted, de-duplicated group keys of a record
 // that names upstream CVEs: its own key when that is a CVE id, and every CVE
 // id in its upstream list.
-func upstreamGroupKeys(cve supplychainmodel.ImpactCVE) []string {
+func upstreamGroupKeys(cve model.ImpactCVE) []string {
 	keys := make([]string, 0, len(cve.Upstream)+1)
 	if _, ok := advisory.UpstreamCVEKey(cve.CVEID); ok {
 		keys = append(keys, cve.CVEID)

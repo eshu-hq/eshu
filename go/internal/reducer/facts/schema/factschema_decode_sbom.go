@@ -7,7 +7,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	sbomv1 "github.com/eshu-hq/eshu-sdk/factschema/sbom/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // DecodeSBOMDocument decodes one sbom.document envelope into the typed
@@ -21,7 +21,7 @@ import (
 func DecodeSBOMDocument(env facts.Envelope) (sbomv1.Document, error) {
 	document, err := factschema.DecodeSBOMDocument(FactschemaEnvelope(env))
 	if err != nil {
-		return sbomv1.Document{}, factdecode.NewFactDecodeError(factschema.FactKindSBOMDocument, err)
+		return sbomv1.Document{}, decode.NewFactDecodeError(factschema.FactKindSBOMDocument, err)
 	}
 	return document, nil
 }
@@ -37,7 +37,7 @@ func DecodeSBOMDocument(env facts.Envelope) (sbomv1.Document, error) {
 func DecodeSBOMComponent(env facts.Envelope) (sbomv1.Component, error) {
 	component, err := factschema.DecodeSBOMComponent(FactschemaEnvelope(env))
 	if err != nil {
-		return sbomv1.Component{}, factdecode.NewFactDecodeError(factschema.FactKindSBOMComponent, err)
+		return sbomv1.Component{}, decode.NewFactDecodeError(factschema.FactKindSBOMComponent, err)
 	}
 	return component, nil
 }
@@ -51,7 +51,7 @@ func DecodeSBOMComponent(env facts.Envelope) (sbomv1.Component, error) {
 func DecodeSBOMDependencyRelationship(env facts.Envelope) (sbomv1.DependencyRelationship, error) {
 	relationship, err := factschema.DecodeSBOMDependencyRelationship(FactschemaEnvelope(env))
 	if err != nil {
-		return sbomv1.DependencyRelationship{}, factdecode.NewFactDecodeError(factschema.FactKindSBOMDependencyRelationship, err)
+		return sbomv1.DependencyRelationship{}, decode.NewFactDecodeError(factschema.FactKindSBOMDependencyRelationship, err)
 	}
 	return relationship, nil
 }
@@ -65,7 +65,7 @@ func DecodeSBOMDependencyRelationship(env facts.Envelope) (sbomv1.DependencyRela
 func DecodeSBOMExternalReference(env facts.Envelope) (sbomv1.ExternalReference, error) {
 	reference, err := factschema.DecodeSBOMExternalReference(FactschemaEnvelope(env))
 	if err != nil {
-		return sbomv1.ExternalReference{}, factdecode.NewFactDecodeError(factschema.FactKindSBOMExternalReference, err)
+		return sbomv1.ExternalReference{}, decode.NewFactDecodeError(factschema.FactKindSBOMExternalReference, err)
 	}
 	return reference, nil
 }
@@ -79,7 +79,7 @@ func DecodeSBOMExternalReference(env facts.Envelope) (sbomv1.ExternalReference, 
 func DecodeSBOMWarning(env facts.Envelope) (sbomv1.Warning, error) {
 	warning, err := factschema.DecodeSBOMWarning(FactschemaEnvelope(env))
 	if err != nil {
-		return sbomv1.Warning{}, factdecode.NewFactDecodeError(factschema.FactKindSBOMWarning, err)
+		return sbomv1.Warning{}, decode.NewFactDecodeError(factschema.FactKindSBOMWarning, err)
 	}
 	return warning, nil
 }
@@ -92,7 +92,7 @@ func DecodeSBOMWarning(env facts.Envelope) (sbomv1.Warning, error) {
 func DecodeAttestationStatement(env facts.Envelope) (sbomv1.Statement, error) {
 	statement, err := factschema.DecodeAttestationStatement(FactschemaEnvelope(env))
 	if err != nil {
-		return sbomv1.Statement{}, factdecode.NewFactDecodeError(factschema.FactKindAttestationStatement, err)
+		return sbomv1.Statement{}, decode.NewFactDecodeError(factschema.FactKindAttestationStatement, err)
 	}
 	return statement, nil
 }
@@ -106,7 +106,7 @@ func DecodeAttestationStatement(env facts.Envelope) (sbomv1.Statement, error) {
 func DecodeAttestationSignatureVerification(env facts.Envelope) (sbomv1.SignatureVerification, error) {
 	verification, err := factschema.DecodeAttestationSignatureVerification(FactschemaEnvelope(env))
 	if err != nil {
-		return sbomv1.SignatureVerification{}, factdecode.NewFactDecodeError(factschema.FactKindAttestationSignatureVerification, err)
+		return sbomv1.SignatureVerification{}, decode.NewFactDecodeError(factschema.FactKindAttestationSignatureVerification, err)
 	}
 	return verification, nil
 }
@@ -119,7 +119,7 @@ func DecodeAttestationSignatureVerification(env facts.Envelope) (sbomv1.Signatur
 func DecodeAttestationSLSAProvenance(env facts.Envelope) (sbomv1.SLSAProvenance, error) {
 	provenance, err := factschema.DecodeAttestationSLSAProvenance(FactschemaEnvelope(env))
 	if err != nil {
-		return sbomv1.SLSAProvenance{}, factdecode.NewFactDecodeError(factschema.FactKindAttestationSLSAProvenance, err)
+		return sbomv1.SLSAProvenance{}, decode.NewFactDecodeError(factschema.FactKindAttestationSLSAProvenance, err)
 	}
 	return provenance, nil
 }

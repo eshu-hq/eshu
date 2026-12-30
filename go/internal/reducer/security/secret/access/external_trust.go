@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // secretsIAMExternalTrustRiskType is the privilege posture risk type for a role
@@ -47,13 +47,13 @@ func secretsIAMExternalTrustObservations(
 	for roleARN, envelopes := range trusts {
 		roleAccount := awsAccountFromARN(roleARN)
 		for _, envelope := range envelopes {
-			if payloadcore.PayloadString(envelope.Payload, "effect") != "Allow" {
+			if payload.PayloadString(envelope.Payload, "effect") != "Allow" {
 				continue
 			}
-			if !actionsAllowAssumeRole(payloadcore.PayloadStrings(envelope.Payload, "", "actions")) {
+			if !actionsAllowAssumeRole(payload.PayloadStrings(envelope.Payload, "", "actions")) {
 				continue
 			}
-			conditionKeys := payloadcore.PayloadStrings(envelope.Payload, "", "condition_keys")
+			conditionKeys := payload.PayloadStrings(envelope.Payload, "", "condition_keys")
 			if secretsIAMContainsLower(conditionKeys, "sts:externalid") {
 				continue
 			}
@@ -61,7 +61,7 @@ func secretsIAMExternalTrustObservations(
 				continue
 			}
 			external, wildcard := externalAssumePrincipals(
-				payloadcore.PayloadStrings(envelope.Payload, "", "assume_principals"),
+				payload.PayloadStrings(envelope.Payload, "", "assume_principals"),
 				roleAccount,
 			)
 			if !external {

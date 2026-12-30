@@ -30,24 +30,9 @@ var pipelineSleepBannedDirs = []string{
 // files under go/ (golang-engineering/SKILL.md). Adding a new compat_*.go fails
 // the test; deleting a listed file fails until its entry is removed here.
 var allowedCompatFiles = map[string]bool{
-	"go/internal/reducer/compat_alias_retirement_bucket3_test.go":    true,
-	"go/internal/reducer/compat_alias_retirement_bucket4_test.go":    true,
-	"go/internal/reducer/compat_alias_retirement_bucket5_test.go":    true,
-	"go/internal/reducer/compat_alias_retirement_bucket6_test.go":    true,
-	"go/internal/reducer/compat_alias_retirement_bucket7_test.go":    true,
-	"go/internal/reducer/compat_alias_retirement_bucket8_test.go":    true,
-	"go/internal/reducer/compat_alias_retirement_cloud_test.go":      true,
-	"go/internal/reducer/compat_alias_retirement_decode_test.go":     true,
-	"go/internal/reducer/compat_alias_retirement_factloader_test.go": true,
-	"go/internal/reducer/compat_alias_retirement_gpphase_test.go":    true,
-	"go/internal/reducer/compat_alias_retirement_phase_test.go":      true,
-	"go/internal/reducer/compat_alias_retirement_secretsiam_test.go": true,
-	"go/internal/reducer/compat_alias_retirement_tail1_test.go":      true,
-	"go/internal/reducer/compat_alias_retirement_tail2_test.go":      true,
-	"go/internal/reducer/compat_alias_retirement_valueflow_test.go":  true,
-	"go/internal/telemetry/compat_contract.go":                       true,
-	"go/internal/telemetry/compat_observability.go":                  true,
-	"go/internal/telemetry/compat_thirdparty.go":                     true,
+	"go/internal/telemetry/compat_contract.go":      true,
+	"go/internal/telemetry/compat_observability.go": true,
+	"go/internal/telemetry/compat_thirdparty.go":    true,
 }
 
 // stdlibShadowBannedNames lists Go standard-library package names that new

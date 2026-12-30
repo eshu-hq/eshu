@@ -15,7 +15,7 @@ import (
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
+	secretsiam "github.com/eshu-hq/eshu/go/internal/reducer/security/secret/access"
 )
 
 // TestSecretsIAMTrustChainExpansionQueriesSplitAndSelective pins the #12614

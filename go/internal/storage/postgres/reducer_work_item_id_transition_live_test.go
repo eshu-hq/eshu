@@ -18,6 +18,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
@@ -271,7 +272,7 @@ WHERE conflict_domain = $1 AND COALESCE(conflict_key, scope_id) = $2
 	replay := intentFor("entity-11215-replay")
 	seedRow(legacyReducerWorkItemID(replay), replay, "succeeded")
 	outcome, err := queue.ReplayWorkloadMaterializationOutcome(ctx, scopeID, generationID, replay.EntityKey)
-	if err != nil || outcome != reducer.WorkloadMaterializationReplayScheduled {
+	if err != nil || outcome != dependency.WorkloadMaterializationReplayScheduled {
 		t.Fatalf("replay outcome = (%q, %v), want (scheduled, nil)", outcome, err)
 	}
 	if got := statusOf(legacyReducerWorkItemID(replay)); got != "succeeded" {

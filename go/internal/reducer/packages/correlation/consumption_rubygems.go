@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 func joinRubyGemsLockfileManifestRanges(dependencies []PackageManifestDependency) {
@@ -43,7 +43,7 @@ func joinRubyGemsLockfileManifestRanges(dependencies []PackageManifestDependency
 			continue
 		}
 		dependency.DependencyRange = manifest.DependencyRange
-		dependency.DependencyScope = payloadcore.FirstNonBlank(dependency.DependencyScope, manifest.DependencyScope)
+		dependency.DependencyScope = payload.FirstNonBlank(dependency.DependencyScope, manifest.DependencyScope)
 		dependency.DevelopmentOnly = dependency.DevelopmentOnly || manifest.DevelopmentOnly
 		dependency.TestDependency = dependency.TestDependency || manifest.TestDependency
 	}

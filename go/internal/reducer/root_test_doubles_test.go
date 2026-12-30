@@ -7,8 +7,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"sort"
-	"sync"
 	"time"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
@@ -18,33 +16,35 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
-	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	awscloud "github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
+	reducercloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/registry"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
 func strPtr(v string) *string { return &v }
 
-func implementedDefaultDomainDefinitions(handlers DefaultHandlers) []DomainDefinition {
-	reg, err := NewDefaultRegistry(handlers)
+func implementedDefaultDomainDefinitions(handlers registry.DefaultHandlers) []registry.DomainDefinition {
+	reg, err := registry.NewDefaultRegistry(handlers)
 	if err != nil {
 		panic(fmt.Sprintf("NewDefaultRegistry: %v", err))
 	}
 	return reg.Definitions()
 }
 
-func appendSupplyChainCorrelationAdditiveDomains(base []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
-	reg, err := NewDefaultRegistry(handlers)
+func appendSupplyChainCorrelationAdditiveDomains(base []registry.DomainDefinition, handlers registry.DefaultHandlers) []registry.DomainDefinition {
+	reg, err := registry.NewDefaultRegistry(handlers)
 	if err != nil {
 		panic(fmt.Sprintf("NewDefaultRegistry: %v", err))
 	}
-	out := append([]DomainDefinition(nil), base...)
+	out := append([]registry.DomainDefinition(nil), base...)
 	for _, def := range reg.Definitions() {
 		switch def.Domain {
 		case DomainSupplyChainImpact, DomainSecurityAlertReconciliation, DomainSBOMAttestationAttachment, DomainKubernetesCorrelation, DomainObservabilityCoverageCorrelation:
@@ -52,21 +52,6 @@ func appendSupplyChainCorrelationAdditiveDomains(base []DomainDefinition, handle
 		}
 	}
 	return out
-}
-
-type deployableUnitCorrelationResolutionNotReadyError struct {
-	scopeID      string
-	generationID string
-}
-
-func (e deployableUnitCorrelationResolutionNotReadyError) Error() string {
-	return fmt.Sprintf("deployable unit correlation resolution not ready for scope %s generation %s", e.scopeID, e.generationID)
-}
-
-func (e deployableUnitCorrelationResolutionNotReadyError) Retryable() bool { return true }
-
-func (e deployableUnitCorrelationResolutionNotReadyError) FailureClass() string {
-	return DeployableUnitCorrelationResolutionNotReadyFailureClass
 }
 
 type recordingCloudResourceNodeWriter struct {
@@ -154,8 +139,8 @@ func (w *recordingCloudResourceEdgeWriter) RetractCloudResourceEdgesByUIDs(
 	return w.retractByUIDsErr
 }
 
-func readyLookup(ready, found bool) gpphase.ReadinessLookup {
-	return func(_ gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+func readyLookup(ready, found bool) readiness.ReadinessLookup {
+	return func(_ readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 		return ready, found
 	}
 }
@@ -240,7 +225,7 @@ func samplePodTemplatePayload(objectID, name string) map[string]any {
 }
 
 type stubWorkloadProjectionInputLoader struct {
-	candidates             []WorkloadCandidate
+	candidates             []workload.WorkloadCandidate
 	deploymentEnvironments map[string][]string
 	err                    error
 	calls                  int
@@ -249,7 +234,7 @@ type stubWorkloadProjectionInputLoader struct {
 func (f *stubWorkloadProjectionInputLoader) LoadWorkloadProjectionInputs(
 	_ context.Context,
 	_ reducercontract.Intent,
-) ([]WorkloadCandidate, map[string][]string, error) {
+) ([]workload.WorkloadCandidate, map[string][]string, error) {
 	f.calls++
 	if f.err != nil {
 		return nil, nil, f.err
@@ -260,9 +245,9 @@ func (f *stubWorkloadProjectionInputLoader) LoadWorkloadProjectionInputs(
 func (f *stubWorkloadProjectionInputLoader) LoadWorkloadProjectionScopeInputs(
 	ctx context.Context,
 	intent reducercontract.Intent,
-) (WorkloadProjectionInputs, error) {
+) (workload.WorkloadProjectionInputs, error) {
 	candidates, deploymentEnvironments, err := f.LoadWorkloadProjectionInputs(ctx, intent)
-	return WorkloadProjectionInputs{
+	return workload.WorkloadProjectionInputs{
 		Candidates:             candidates,
 		ScopeCandidates:        candidates,
 		DeploymentEnvironments: deploymentEnvironments,
@@ -270,7 +255,7 @@ func (f *stubWorkloadProjectionInputLoader) LoadWorkloadProjectionScopeInputs(
 }
 
 type stubInfrastructurePlatformLookup struct {
-	platforms map[string][]InfrastructurePlatformRow
+	platforms map[string][]reducercloud.InfrastructurePlatformRow
 	repoIDs   []string
 	err       error
 }
@@ -278,14 +263,14 @@ type stubInfrastructurePlatformLookup struct {
 func (f *stubInfrastructurePlatformLookup) ListProvisionedPlatforms(
 	_ context.Context,
 	repoIDs []string,
-) (map[string][]InfrastructurePlatformRow, error) {
+) (map[string][]reducercloud.InfrastructurePlatformRow, error) {
 	f.repoIDs = append([]string(nil), repoIDs...)
 	if f.err != nil {
 		return nil, f.err
 	}
-	result := make(map[string][]InfrastructurePlatformRow)
+	result := make(map[string][]reducercloud.InfrastructurePlatformRow)
 	for _, repoID := range repoIDs {
-		result[repoID] = append([]InfrastructurePlatformRow(nil), f.platforms[repoID]...)
+		result[repoID] = append([]reducercloud.InfrastructurePlatformRow(nil), f.platforms[repoID]...)
 	}
 	return result, nil
 }
@@ -369,15 +354,15 @@ func deployableUnitCorrelationEnvelopes(
 }
 
 type recordingWorkloadIdentityWriter struct {
-	requests []WorkloadIdentityWrite
-	result   WorkloadIdentityWriteResult
+	requests []workload.WorkloadIdentityWrite
+	result   workload.WorkloadIdentityWriteResult
 	err      error
 }
 
 func (w *recordingWorkloadIdentityWriter) WriteWorkloadIdentity(
 	_ context.Context,
-	request WorkloadIdentityWrite,
-) (WorkloadIdentityWriteResult, error) {
+	request workload.WorkloadIdentityWrite,
+) (workload.WorkloadIdentityWriteResult, error) {
 	w.requests = append(w.requests, request)
 	return w.result, w.err
 }
@@ -403,7 +388,7 @@ func (f *fakeWorkloadIdentityExecer) ExecContext(
 func documentationDeltaFacts() []facts.Envelope {
 	return []facts.Envelope{
 		{
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			Payload: map[string]any{
 				"repo_id":                      "repo-123",
 				"local_path":                   "/repo",
@@ -439,15 +424,15 @@ func documentationDeltaFacts() []facts.Envelope {
 
 type recordingDocumentationEdgeWriter struct {
 	retractDomain string
-	retractRows   []sharedintent.Row
+	retractRows   []model.Row
 	writeDomain   string
-	writeRows     []sharedintent.Row
+	writeRows     []model.Row
 }
 
 func (r *recordingDocumentationEdgeWriter) RetractEdges(
 	_ context.Context,
 	domain string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	_ string,
 ) error {
 	r.retractDomain = domain
@@ -458,18 +443,18 @@ func (r *recordingDocumentationEdgeWriter) RetractEdges(
 func (r *recordingDocumentationEdgeWriter) WriteEdges(
 	_ context.Context,
 	domain string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	_ string,
-) (sharedintent.WriteReport, error) {
+) (model.WriteReport, error) {
 	r.writeDomain = domain
 	r.writeRows = append(r.writeRows, rows...)
-	return sharedintent.WriteReport{}, nil
+	return model.WriteReport{}, nil
 }
 
 func rationaleDeltaEntityFacts() []facts.Envelope {
 	return []facts.Envelope{
 		{
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			ScopeID:  "scope-code",
 			Payload: map[string]any{
 				"repo_id":                      "repo-123",
@@ -481,7 +466,7 @@ func rationaleDeltaEntityFacts() []facts.Envelope {
 			},
 		},
 		{
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			ScopeID:  "scope-code",
 			Payload: map[string]any{
 				"repo_id":       "repo-123",
@@ -500,25 +485,25 @@ func rationaleDeltaEntityFacts() []facts.Envelope {
 }
 
 type recordingRationaleIntentWriter struct {
-	rows []sharedintent.Row
+	rows []model.Row
 }
 
-func (w *recordingRationaleIntentWriter) UpsertIntents(_ context.Context, rows []sharedintent.Row) error {
+func (w *recordingRationaleIntentWriter) UpsertIntents(_ context.Context, rows []model.Row) error {
 	w.rows = append(w.rows, rows...)
 	return nil
 }
 
 type recordingSubmodulePinEdgeWriter struct {
 	retractDomain string
-	retractRows   []sharedintent.Row
+	retractRows   []model.Row
 	writeDomain   string
-	writeRows     []sharedintent.Row
+	writeRows     []model.Row
 }
 
 func (r *recordingSubmodulePinEdgeWriter) RetractEdges(
 	_ context.Context,
 	domain string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	_ string,
 ) error {
 	r.retractDomain = domain
@@ -529,12 +514,12 @@ func (r *recordingSubmodulePinEdgeWriter) RetractEdges(
 func (r *recordingSubmodulePinEdgeWriter) WriteEdges(
 	_ context.Context,
 	domain string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	_ string,
-) (sharedintent.WriteReport, error) {
+) (model.WriteReport, error) {
 	r.writeDomain = domain
 	r.writeRows = append(r.writeRows, rows...)
-	return sharedintent.WriteReport{}, nil
+	return model.WriteReport{}, nil
 }
 
 func submodulePinEnvelope(parentRepoID, submodulePath string, resolvedRepoID, pinnedSHA *string) facts.Envelope {
@@ -548,104 +533,9 @@ func submodulePinEnvelope(parentRepoID, submodulePath string, resolvedRepoID, pi
 		panic(err)
 	}
 	return facts.Envelope{
-		FactKind: factload.FactKindSubmodulePin,
+		FactKind: load.FactKindSubmodulePin,
 		Payload:  payload,
 	}
-}
-
-type fakeRepoDependencyIntentStore struct {
-	mu                        sync.Mutex
-	pendingByDomain           []sharedintent.Row
-	pendingByAcceptanceUnit   map[string][]sharedintent.Row
-	marked                    []string
-	leaseGranted              bool
-	leaseClaims               int
-	leaseClaimHook            func(int)
-	domainLimitRequests       []int
-	acceptanceLimitRequests   []int
-	acceptanceUnitRequests    []string
-	acceptanceUnitResponder   func(acceptanceUnitID string, limit int) ([]sharedintent.Row, error)
-	domainIntentListError     error
-	acceptanceIntentListError error
-}
-
-func (f *fakeRepoDependencyIntentStore) ListPendingDomainIntents(_ context.Context, _ string, limit int) ([]sharedintent.Row, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	if f.domainIntentListError != nil {
-		return nil, f.domainIntentListError
-	}
-	f.domainLimitRequests = append(f.domainLimitRequests, limit)
-	return truncatePendingRows(f.pendingByDomain, limit), nil
-}
-
-func (f *fakeRepoDependencyIntentStore) ListAcceptanceUnitDomainIntents(_ context.Context, acceptanceUnitID, _ string, limit int) ([]sharedintent.Row, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	if f.acceptanceIntentListError != nil {
-		return nil, f.acceptanceIntentListError
-	}
-	f.acceptanceLimitRequests = append(f.acceptanceLimitRequests, limit)
-	f.acceptanceUnitRequests = append(f.acceptanceUnitRequests, acceptanceUnitID)
-	if f.acceptanceUnitResponder != nil {
-		return f.acceptanceUnitResponder(acceptanceUnitID, limit)
-	}
-	return truncateAcceptanceUnitRows(f.pendingByAcceptanceUnit[acceptanceUnitID], limit), nil
-}
-
-func (f *fakeRepoDependencyIntentStore) MarkIntentsCompleted(_ context.Context, intentIDs []string, _ time.Time) (int64, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	f.marked = append(f.marked, intentIDs...)
-	completedAt := time.Now().UTC()
-	markSet := make(map[string]struct{}, len(intentIDs))
-	for _, intentID := range intentIDs {
-		markSet[intentID] = struct{}{}
-	}
-	for i := range f.pendingByDomain {
-		if _, ok := markSet[f.pendingByDomain[i].IntentID]; ok {
-			f.pendingByDomain[i].CompletedAt = &completedAt
-		}
-	}
-	for key := range f.pendingByAcceptanceUnit {
-		for i := range f.pendingByAcceptanceUnit[key] {
-			if _, ok := markSet[f.pendingByAcceptanceUnit[key][i].IntentID]; ok {
-				f.pendingByAcceptanceUnit[key][i].CompletedAt = &completedAt
-			}
-		}
-	}
-	return int64(len(intentIDs)), nil
-}
-
-func (f *fakeRepoDependencyIntentStore) ClaimPartitionLease(_ context.Context, _ string, _, _ int, _ string, _ time.Duration) (bool, error) {
-	f.mu.Lock()
-	f.leaseClaims++
-	claims := f.leaseClaims
-	leaseGranted := f.leaseGranted
-	hook := f.leaseClaimHook
-	f.mu.Unlock()
-	if hook != nil {
-		hook(claims)
-	}
-	return leaseGranted, nil
-}
-
-func (f *fakeRepoDependencyIntentStore) ReleasePartitionLease(_ context.Context, _ string, _, _ int, _ string) error {
-	return nil
-}
-
-func (f *fakeRepoDependencyIntentStore) WithAcceptanceUnit(
-	ctx context.Context,
-	_ RepoDependencyAcceptanceUnitGateKey,
-	fn func(context.Context, RepoDependencyProjectionIntentReader) error,
-) (bool, error) {
-	if err := fn(ctx, f); err != nil {
-		return true, err
-	}
-	return true, nil
 }
 
 func platformInfraTerraformEnvelopes() []facts.Envelope {
@@ -731,46 +621,6 @@ func (fakeWorkloadIdentityResult) LastInsertId() (int64, error) { return 0, nil 
 
 func (fakeWorkloadIdentityResult) RowsAffected() (int64, error) { return 1, nil }
 
-func truncatePendingRows(rows []sharedintent.Row, limit int) []sharedintent.Row {
-	filtered := make([]sharedintent.Row, 0, len(rows))
-	for _, row := range rows {
-		if row.CompletedAt != nil {
-			continue
-		}
-		filtered = append(filtered, row)
-	}
-	sort.SliceStable(filtered, func(i, j int) bool {
-		if !filtered[i].CreatedAt.Equal(filtered[j].CreatedAt) {
-			return filtered[i].CreatedAt.Before(filtered[j].CreatedAt)
-		}
-		return filtered[i].IntentID < filtered[j].IntentID
-	})
-	if limit > 0 && len(filtered) > limit {
-		filtered = filtered[:limit]
-	}
-	return filtered
-}
-
-func truncateAcceptanceUnitRows(rows []sharedintent.Row, limit int) []sharedintent.Row {
-	return truncateRowsForLimit(rows, limit)
-}
-
-func readyRepoDependencyWorkloadPrefetch(
-	_ context.Context,
-	_ []gpphase.PhaseKey,
-	_ gpphase.Phase,
-) (gpphase.ReadinessLookup, error) {
-	return func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) {
-		return true, true
-	}, nil
-}
-
-func stubProducerLookup(state crossrepo.ProducerState, err error) crossrepo.ProducerLookup {
-	return func(context.Context, string, string) (crossrepo.ProducerState, error) {
-		return state, err
-	}
-}
-
 type recordingDeployableUnitEdgeWriter struct {
 	retractCalls []deployableUnitEdgeWriterCall
 	writeCalls   []deployableUnitEdgeWriterCall
@@ -779,7 +629,7 @@ type recordingDeployableUnitEdgeWriter struct {
 func (w *recordingDeployableUnitEdgeWriter) RetractEdges(
 	_ context.Context,
 	domain string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	evidenceSource string,
 ) error {
 	w.retractCalls = append(w.retractCalls, deployableUnitEdgeWriterCall{
@@ -793,15 +643,15 @@ func (w *recordingDeployableUnitEdgeWriter) RetractEdges(
 func (w *recordingDeployableUnitEdgeWriter) WriteEdges(
 	_ context.Context,
 	domain string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	evidenceSource string,
-) (sharedintent.WriteReport, error) {
+) (model.WriteReport, error) {
 	w.writeCalls = append(w.writeCalls, deployableUnitEdgeWriterCall{
 		domain:         domain,
 		rows:           rows,
 		evidenceSource: evidenceSource,
 	})
-	return sharedintent.WriteReport{}, nil
+	return model.WriteReport{}, nil
 }
 
 type stubSupplyChainImpactFactLoader struct{}
@@ -879,22 +729,8 @@ func (p *registrationFanOut) ClearReplayFlagIfStampSeen(context.Context, reducer
 	return false, nil
 }
 
-func truncateRowsForLimit(rows []sharedintent.Row, limit int) []sharedintent.Row {
-	filtered := append([]sharedintent.Row(nil), rows...)
-	sort.SliceStable(filtered, func(i, j int) bool {
-		if !filtered[i].CreatedAt.Equal(filtered[j].CreatedAt) {
-			return filtered[i].CreatedAt.Before(filtered[j].CreatedAt)
-		}
-		return filtered[i].IntentID < filtered[j].IntentID
-	})
-	if limit > 0 && len(filtered) > limit {
-		filtered = filtered[:limit]
-	}
-	return filtered
-}
-
 type deployableUnitEdgeWriterCall struct {
 	domain         string
-	rows           []sharedintent.Row
+	rows           []model.Row
 	evidenceSource string
 }

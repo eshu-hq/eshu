@@ -6,7 +6,7 @@ package correlation
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	securityalert "github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 )
 
 // A Maven alert that names its package only through the package ID must match

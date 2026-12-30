@@ -14,7 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
@@ -110,7 +110,7 @@ func TestWorkloadMaterializationDeploymentSourceDeferralIsBoundedByElapsedTime(t
 	t.Parallel()
 
 	now := time.Now().UTC()
-	pastBound := now.Add(-crossscope.ProducerReadinessMaxWait - time.Minute)
+	pastBound := now.Add(-scope.ProducerReadinessMaxWait - time.Minute)
 
 	t.Run("inside the bound stays non-counting", func(t *testing.T) {
 		t.Parallel()
@@ -127,7 +127,7 @@ func TestWorkloadMaterializationDeploymentSourceDeferralIsBoundedByElapsedTime(t
 		if class, ok := failureClassOf(err); ok {
 			t.Fatalf("failure class = %q past the bound, want none so the retry budget counts and dead-letters it", class)
 		}
-		for _, want := range []string{"deployment-source target", "elapsed", crossscope.ProducerReadinessMaxWait.String()} {
+		for _, want := range []string{"deployment-source target", "elapsed", scope.ProducerReadinessMaxWait.String()} {
 			if !strings.Contains(err.Error(), want) {
 				t.Fatalf("error %q missing %q: the operator must see the elapsed wait and the bound", err, want)
 			}

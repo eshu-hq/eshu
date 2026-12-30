@@ -12,8 +12,8 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // ExistingRepoDependencyEdge represents one existing DEPENDS_ON edge between repositories.
@@ -36,9 +36,9 @@ type ExistingWorkloadDependencyEdge struct {
 func BuildRepoDependencyIntentRows(
 	repoDependencyRows []map[string]any,
 	existingRows []ExistingRepoDependencyEdge,
-	contextByRepoID map[string]sharedintent.ProjectionContext,
+	contextByRepoID map[string]model.ProjectionContext,
 	createdAt time.Time,
-) []sharedintent.Row {
+) []model.Row {
 	// Normalize rows by adding partition_key
 	normalizedRows := make([]map[string]any, 0, len(repoDependencyRows))
 	for _, row := range repoDependencyRows {
@@ -92,9 +92,9 @@ func BuildRepoDependencyIntentRows(
 func BuildWorkloadDependencyIntentRows(
 	workloadDependencyRows []map[string]any,
 	existingRows []ExistingWorkloadDependencyEdge,
-	contextByRepoID map[string]sharedintent.ProjectionContext,
+	contextByRepoID map[string]model.ProjectionContext,
 	createdAt time.Time,
-) []sharedintent.Row {
+) []model.Row {
 	// Normalize rows by adding partition_key
 	normalizedRows := make([]map[string]any, 0, len(workloadDependencyRows))
 	for _, row := range workloadDependencyRows {
@@ -136,8 +136,8 @@ func BuildWorkloadDependencyIntentRows(
 // SharedDependencyProjectionMetrics returns completion-fencing metadata for
 // authoritative dependency cutover.
 func SharedDependencyProjectionMetrics(
-	intentRows []sharedintent.Row,
-	contextByRepoID map[string]sharedintent.ProjectionContext,
+	intentRows []model.Row,
+	contextByRepoID map[string]model.ProjectionContext,
 ) map[string]any {
 	// Collect touched repositories
 	touchedRepos := make(map[string]struct{})
@@ -197,12 +197,12 @@ func buildDependencyIntents(
 	projectionDomain string,
 	desiredRows []map[string]any,
 	existingPairs map[string]struct{},
-	contextByRepoID map[string]sharedintent.ProjectionContext,
+	contextByRepoID map[string]model.ProjectionContext,
 	desiredPairFields []string,
 	createdAt time.Time,
-) []sharedintent.Row {
+) []model.Row {
 	if len(contextByRepoID) == 0 {
-		return []sharedintent.Row{}
+		return []model.Row{}
 	}
 
 	// Build desired pairs set
@@ -216,7 +216,7 @@ func buildDependencyIntents(
 		desiredPairs[key] = struct{}{}
 	}
 
-	var rows []sharedintent.Row
+	var rows []model.Row
 
 	// Create upsert intents for desired rows
 	for _, row := range desiredRows {
@@ -234,7 +234,7 @@ func buildDependencyIntents(
 		}
 		payload["action"] = "upsert"
 
-		intent := sharedintent.Build(sharedintent.Input{
+		intent := model.Build(model.Input{
 			ProjectionDomain: projectionDomain,
 			PartitionKey:     partitionKey,
 			ScopeID:          context.ScopeID,
@@ -277,7 +277,7 @@ func buildDependencyIntents(
 
 		partitionKey := fields[len(fields)-1] // last field is always partition_key
 
-		intent := sharedintent.Build(sharedintent.Input{
+		intent := model.Build(model.Input{
 			ProjectionDomain: projectionDomain,
 			PartitionKey:     partitionKey,
 			ScopeID:          context.ScopeID,

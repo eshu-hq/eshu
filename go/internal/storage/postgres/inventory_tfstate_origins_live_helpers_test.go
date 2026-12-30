@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
+	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloud/inventory"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )

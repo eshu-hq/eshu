@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 type recordingTopologyWriter struct {
@@ -61,7 +61,7 @@ func TestCorrelationHandlerDeltaGenerationNeverRetractsStale(t *testing.T) {
 	t.Parallel()
 
 	deltaRepo := facts.Envelope{
-		FactID: "f-repo", FactKind: factload.FactKindRepository,
+		FactID: "f-repo", FactKind: load.FactKindRepository,
 		Payload: map[string]any{"delta_generation": true},
 	}
 	topology := &recordingTopologyWriter{}

@@ -17,7 +17,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	schemadecode "github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // Frozen pre-#11082 baseline of the ownership load, copied verbatim from the

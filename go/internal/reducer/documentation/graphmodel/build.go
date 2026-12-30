@@ -13,8 +13,8 @@ import (
 	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // TargetKindRepositoryRemoteURL is the target kind of a documentation
@@ -82,7 +82,7 @@ func BuildWrite(envelopes []facts.Envelope, scopeID, generationID string, delta 
 			generationFence, haveFence = fence, true
 		}
 		if env.FactKind == docs.LinkFactKind && !env.IsTombstone {
-			if link, err := schemadecode.DecodeDocumentationLink(env); err == nil {
+			if link, err := schema.DecodeDocumentationLink(env); err == nil {
 				docID := strings.TrimSpace(link.DocumentID)
 				if docID != "" {
 					if key := workItemKeyFromLink(link); key != "" {
@@ -98,7 +98,7 @@ func BuildWrite(envelopes []facts.Envelope, scopeID, generationID string, delta 
 		if env.FactKind != docs.DocumentFactKind {
 			continue
 		}
-		document, err := schemadecode.DecodeDocumentationDocument(env)
+		document, err := schema.DecodeDocumentationDocument(env)
 		if err != nil {
 			stats.UndecodableSkipped++
 			continue
@@ -186,17 +186,17 @@ func documentProperties(documentID, sourceURL string, d documentationv1.Document
 // the normalized https remote URL of its owner/repository pair. A link
 // outside a section and every other kind write nothing. A malformed link is
 // quarantined; an unsupported schema major is returned as a fatal error.
-func LinkEdgeRows(envelopes []facts.Envelope, scopeID string) ([]map[string]any, []factdecode.QuarantinedFact, error) {
+func LinkEdgeRows(envelopes []facts.Envelope, scopeID string) ([]map[string]any, []decode.QuarantinedFact, error) {
 	rows := make([]map[string]any, 0)
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	seen := map[string]struct{}{}
 	for _, env := range envelopes {
 		if env.FactKind != docs.LinkFactKind || env.IsTombstone {
 			continue
 		}
-		link, err := schemadecode.DecodeDocumentationLink(env)
+		link, err := schema.DecodeDocumentationLink(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}

@@ -14,7 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -140,8 +140,8 @@ func TestHandlerRefusesWhileInputsUndrained(t *testing.T) {
 		t.Fatalf("Handle() error = %v, want Retryable", err)
 	}
 	var classed interface{ FailureClass() string }
-	if !errors.As(err, &classed) || classed.FailureClass() != crossscope.ValueFlowInputsNotReadyFailureClass {
-		t.Fatalf("Handle() error = %v, want failure class %q", err, crossscope.ValueFlowInputsNotReadyFailureClass)
+	if !errors.As(err, &classed) || classed.FailureClass() != scope.ValueFlowInputsNotReadyFailureClass {
+		t.Fatalf("Handle() error = %v, want failure class %q", err, scope.ValueFlowInputsNotReadyFailureClass)
 	}
 	if len(fixpoint.calls) != 0 {
 		t.Fatalf("fixpoint runs = %d, want 0 (no load before the fence clears)", len(fixpoint.calls))
@@ -200,8 +200,8 @@ func TestHandlerFenceSpanCarriesOutcome(t *testing.T) {
 		wantErr     bool
 	}{
 		{name: "proceed", liveness: &fakeInputsLiveness{}, cycleStart: now.Add(-time.Minute), wantOutcome: "proceed"},
-		{name: "deferred", liveness: &fakeInputsLiveness{pending: []string{"a", "b"}}, cycleStart: now.Add(-time.Minute), wantOutcome: crossscope.ReadinessWaitDeferred, wantPending: 2, wantErr: true},
-		{name: "abandoned", liveness: &fakeInputsLiveness{pending: []string{"a"}}, cycleStart: now.Add(-31 * time.Minute), wantOutcome: crossscope.ReadinessWaitAbandoned, wantPending: 1},
+		{name: "deferred", liveness: &fakeInputsLiveness{pending: []string{"a", "b"}}, cycleStart: now.Add(-time.Minute), wantOutcome: scope.ReadinessWaitDeferred, wantPending: 2, wantErr: true},
+		{name: "abandoned", liveness: &fakeInputsLiveness{pending: []string{"a"}}, cycleStart: now.Add(-31 * time.Minute), wantOutcome: scope.ReadinessWaitAbandoned, wantPending: 1},
 		{name: "error", liveness: &fakeInputsLiveness{err: errors.New("fence read failed")}, cycleStart: now.Add(-time.Minute), wantOutcome: "error", wantErr: true},
 	}
 	for _, tc := range cases {

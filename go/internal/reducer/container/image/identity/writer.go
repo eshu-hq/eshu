@@ -16,8 +16,8 @@ import (
 	ociidentity "github.com/eshu-hq/eshu/go/internal/contract/oci/identity"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 )
 
 // ContainerImageIdentityFormatImageRef is the identity_format payload value
@@ -457,7 +457,7 @@ func containerImageIdentityPayload(
 		"repository_id":              decision.RepositoryID,
 		"source_revision":            strings.TrimSpace(decision.SourceRevision),
 		"source_revision_provenance": strings.TrimSpace(decision.SourceRevisionProvenance),
-		"source_repository_ids": payloadcore.UniqueSortedStrings(
+		"source_repository_ids": payload.UniqueSortedStrings(
 			decision.SourceRepositoryIDs,
 		),
 		// build_provenance_repository_ids persists the strong-evidence-only
@@ -468,16 +468,16 @@ func containerImageIdentityPayload(
 		// label-derived repository is not treated as ambiguous merely because a
 		// weaker scope anchor also names a different repository for the same
 		// image.
-		"build_provenance_repository_ids": payloadcore.UniqueSortedStrings(
+		"build_provenance_repository_ids": payload.UniqueSortedStrings(
 			decision.BuildProvenanceRepositoryIDs,
 		),
-		"workload_ids":      payloadcore.UniqueSortedStrings(decision.WorkloadIDs),
-		"service_ids":       payloadcore.UniqueSortedStrings(decision.ServiceIDs),
+		"workload_ids":      payload.UniqueSortedStrings(decision.WorkloadIDs),
+		"service_ids":       payload.UniqueSortedStrings(decision.ServiceIDs),
 		"outcome":           string(decision.Outcome),
 		"reason":            decision.Reason,
 		"canonical_id":      canonicalID,
 		"canonical_writes":  decision.CanonicalWrites,
-		"evidence_fact_ids": payloadcore.UniqueSortedStrings(decision.EvidenceFactIDs),
+		"evidence_fact_ids": payload.UniqueSortedStrings(decision.EvidenceFactIDs),
 		"identity_strength": decision.IdentityStrength,
 		"publication_kind":  reducercontract.ContainerImageIdentityFactKind,
 		"source_layers": []string{

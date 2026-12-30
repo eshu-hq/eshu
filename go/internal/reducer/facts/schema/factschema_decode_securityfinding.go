@@ -7,7 +7,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	securityfindingv1 "github.com/eshu-hq/eshu-sdk/factschema/securityfinding/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // DecodeCloudSecurityFinding decodes one cloud_security_finding envelope into
@@ -17,7 +17,7 @@ import (
 func DecodeCloudSecurityFinding(env facts.Envelope) (securityfindingv1.CloudSecurityFinding, error) {
 	finding, err := factschema.DecodeCloudSecurityFinding(FactschemaEnvelope(env))
 	if err != nil {
-		return securityfindingv1.CloudSecurityFinding{}, factdecode.NewFactDecodeError(factschema.FactKindCloudSecurityFinding, err)
+		return securityfindingv1.CloudSecurityFinding{}, decode.NewFactDecodeError(factschema.FactKindCloudSecurityFinding, err)
 	}
 	return finding, nil
 }
@@ -31,7 +31,7 @@ func DecodeCloudSecurityFinding(env facts.Envelope) (securityfindingv1.CloudSecu
 func DecodeCloudResourceVulnerabilityPosture(env facts.Envelope) (securityfindingv1.CloudResourceVulnerabilityPosture, error) {
 	posture, err := factschema.DecodeCloudResourceVulnerabilityPosture(FactschemaEnvelope(env))
 	if err != nil {
-		return securityfindingv1.CloudResourceVulnerabilityPosture{}, factdecode.NewFactDecodeError(factschema.FactKindCloudResourceVulnerabilityPosture, err)
+		return securityfindingv1.CloudResourceVulnerabilityPosture{}, decode.NewFactDecodeError(factschema.FactKindCloudResourceVulnerabilityPosture, err)
 	}
 	return posture, nil
 }
@@ -44,7 +44,7 @@ func DecodeCloudResourceVulnerabilityPosture(env facts.Envelope) (securityfindin
 func DecodeCloudTrustedAdvisorCheck(env facts.Envelope) (securityfindingv1.CloudTrustedAdvisorCheck, error) {
 	check, err := factschema.DecodeCloudTrustedAdvisorCheck(FactschemaEnvelope(env))
 	if err != nil {
-		return securityfindingv1.CloudTrustedAdvisorCheck{}, factdecode.NewFactDecodeError(factschema.FactKindCloudTrustedAdvisorCheck, err)
+		return securityfindingv1.CloudTrustedAdvisorCheck{}, decode.NewFactDecodeError(factschema.FactKindCloudTrustedAdvisorCheck, err)
 	}
 	return check, nil
 }
@@ -57,7 +57,7 @@ func DecodeCloudTrustedAdvisorCheck(env facts.Envelope) (securityfindingv1.Cloud
 func DecodeCloudTrustedAdvisorResource(env facts.Envelope) (securityfindingv1.CloudTrustedAdvisorResource, error) {
 	resource, err := factschema.DecodeCloudTrustedAdvisorResource(FactschemaEnvelope(env))
 	if err != nil {
-		return securityfindingv1.CloudTrustedAdvisorResource{}, factdecode.NewFactDecodeError(factschema.FactKindCloudTrustedAdvisorResource, err)
+		return securityfindingv1.CloudTrustedAdvisorResource{}, decode.NewFactDecodeError(factschema.FactKindCloudTrustedAdvisorResource, err)
 	}
 	return resource, nil
 }

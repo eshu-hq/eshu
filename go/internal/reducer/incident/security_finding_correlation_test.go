@@ -11,7 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	incidentfacts "github.com/eshu-hq/eshu/go/internal/facts/incident"
-	bridge "github.com/eshu-hq/eshu/go/internal/reducer/incidentfinding"
+	bridge "github.com/eshu-hq/eshu/go/internal/reducer/incident/finding"
 )
 
 // recordingFindingCorrelation captures the evidence the hook built.

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 )
 
 // TestAzureRelationshipMaterializationQuarantinesMissingResourceType is the
@@ -76,7 +76,7 @@ func TestAzureRelationshipMaterializationQuarantinesMissingResourceType(t *testi
 
 	// No row may reference a uid computed with an empty-string resource_type
 	// segment — the accuracy guarantee.
-	emptyTypeUID := cloudjoin.CloudResourceUID("sub-1", "eastus", "", "/subscriptions/sub-1/resourcegroups/rg/providers/microsoft.compute/virtualmachines/vm")
+	emptyTypeUID := join.CloudResourceUID("sub-1", "eastus", "", "/subscriptions/sub-1/resourcegroups/rg/providers/microsoft.compute/virtualmachines/vm")
 	for _, row := range rows {
 		if row["uid"] == emptyTypeUID {
 			t.Fatalf("written row references the empty-resource_type uid %q; a quarantined fact must never produce graph identity", emptyTypeUID)

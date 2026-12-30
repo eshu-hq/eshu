@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 func vaultPathPayload(accessSegment string) map[string]any {
@@ -115,12 +115,12 @@ func TestVaultCloudBridgePayloadCarriesBridgeFields(t *testing.T) {
 
 // recordingKeyspaceLookup records every keyspace and uid set it is asked for.
 type recordingKeyspaceLookup struct {
-	asked map[gpphase.Keyspace][]string
+	asked map[readiness.Keyspace][]string
 }
 
-func (l *recordingKeyspaceLookup) MissingUIDs(_ context.Context, keyspace gpphase.Keyspace, uids []string) ([]string, error) {
+func (l *recordingKeyspaceLookup) MissingUIDs(_ context.Context, keyspace readiness.Keyspace, uids []string) ([]string, error) {
 	if l.asked == nil {
-		l.asked = map[gpphase.Keyspace][]string{}
+		l.asked = map[readiness.Keyspace][]string{}
 	}
 	l.asked[keyspace] = append(l.asked[keyspace], uids...)
 	return nil, nil
@@ -139,7 +139,7 @@ func TestGraphProjectionWritesVaultCloudBridgeAndGatesItsCloudResource(t *testin
 	if _, err := h.Handle(context.Background(), graphProjectionIntent()); err != nil {
 		t.Fatalf("Handle() error = %v", err)
 	}
-	if got := lookup.asked[gpphase.KeyspaceCloudResourceUID]; len(got) != 1 || got[0] != "cr-uid-iam-role" {
+	if got := lookup.asked[readiness.KeyspaceCloudResourceUID]; len(got) != 1 || got[0] != "cr-uid-iam-role" {
 		t.Fatalf("CloudResource readiness asked for %v, want the bridge uid", got)
 	}
 	if len(writer.cloudAuthenticatesEdges) != 1 || len(writer.cloudAuthenticatesEdges[0]) != 1 {

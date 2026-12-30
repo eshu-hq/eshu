@@ -14,9 +14,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	supplychainmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // deb11u builds a Debian 11 curl version ending in the given suffix.

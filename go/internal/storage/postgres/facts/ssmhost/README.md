@@ -88,5 +88,5 @@ None; callers in the reducer and API layers own spans, metrics, and dead-letter 
 ## Related docs
 
 - Package godoc: `doc.go`
-- Reducer projection and freshness model: `go/internal/reducer/ssmhost/README.md`
+- Reducer projection and freshness model: `go/internal/reducer/aws/ssm/host/README.md`
 - SSM host stream assessment contract: `go/internal/facts/cloud/ssm_host_view.go`

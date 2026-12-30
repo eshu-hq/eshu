@@ -15,9 +15,9 @@ import (
 
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -41,8 +41,8 @@ const DefaultAcceptanceScanLimit = codecall.AcceptanceScanLimit
 // IntentReader reads code-call intents by domain and bounded
 // acceptance unit.
 type IntentReader interface {
-	ListPendingDomainIntents(ctx context.Context, domain string, limit int) ([]sharedintent.Row, error)
-	ListPendingAcceptanceUnitIntents(ctx context.Context, key sharedintent.AcceptanceKey, domain string, limit int) ([]sharedintent.Row, error)
+	ListPendingDomainIntents(ctx context.Context, domain string, limit int) ([]model.Row, error)
+	ListPendingAcceptanceUnitIntents(ctx context.Context, key model.AcceptanceKey, domain string, limit int) ([]model.Row, error)
 	// MarkIntentsCompleted marks intents completed and returns the rows
 	// matched, so the caller can log a batch whose rows vanished mid-cycle
 	// instead of reporting silent success (#7853).
@@ -54,11 +54,11 @@ type IntentReader interface {
 type PartitionIntentReader interface {
 	ListPendingAcceptanceUnitPartitionIntents(
 		ctx context.Context,
-		key sharedintent.AcceptanceKey,
+		key model.AcceptanceKey,
 		domain string,
 		partitionKey string,
 		limit int,
-	) ([]sharedintent.Row, error)
+	) ([]model.Row, error)
 }
 
 // HistoryLookup checks whether an acceptance unit has ever
@@ -66,13 +66,13 @@ type PartitionIntentReader interface {
 // first-projection no-op retractions; absence or errors keep the conservative
 // retract-before-write path.
 type HistoryLookup interface {
-	HasCompletedAcceptanceUnitDomainIntents(ctx context.Context, key sharedintent.AcceptanceKey, domain string) (bool, error)
+	HasCompletedAcceptanceUnitDomainIntents(ctx context.Context, key model.AcceptanceKey, domain string) (bool, error)
 }
 
 // CurrentRunHistoryLookup checks whether the selected source
 // run has already completed at least one code-call projection chunk.
 type CurrentRunHistoryLookup interface {
-	HasCompletedAcceptanceUnitSourceRunDomainIntents(ctx context.Context, key sharedintent.AcceptanceKey, domain string) (bool, error)
+	HasCompletedAcceptanceUnitSourceRunDomainIntents(ctx context.Context, key model.AcceptanceKey, domain string) (bool, error)
 }
 
 // CurrentRunPartitionHistoryLookup checks whether the
@@ -80,7 +80,7 @@ type CurrentRunHistoryLookup interface {
 type CurrentRunPartitionHistoryLookup interface {
 	HasCompletedAcceptanceUnitSourceRunPartitionDomainIntents(
 		ctx context.Context,
-		key sharedintent.AcceptanceKey,
+		key model.AcceptanceKey,
 		partitionKey string,
 		domain string,
 	) (bool, error)
@@ -91,7 +91,7 @@ type CurrentRunPartitionHistoryLookup interface {
 type CurrentRunRefreshHistoryLookup interface {
 	HasCompletedAcceptanceUnitSourceRunRefreshDomainIntents(
 		ctx context.Context,
-		key sharedintent.AcceptanceKey,
+		key model.AcceptanceKey,
 		filePaths []string,
 		domain string,
 	) (bool, error)
@@ -102,8 +102,8 @@ type CurrentRunRefreshHistoryLookup interface {
 type RefreshFenceLookup interface {
 	CodeCallProjectionRowBlockedByRepoFence(
 		ctx context.Context,
-		key sharedintent.AcceptanceKey,
-		row sharedintent.Row,
+		key model.AcceptanceKey,
+		row model.Row,
 		domain string,
 	) (bool, error)
 }
@@ -111,17 +111,17 @@ type RefreshFenceLookup interface {
 // Runner processes code-call shared intents one repo/run at a time.
 type Runner struct {
 	IntentReader IntentReader
-	LeaseManager sharedintent.PartitionLeaseManager
-	EdgeWriter   sharedintent.EdgeWriter
+	LeaseManager model.PartitionLeaseManager
+	EdgeWriter   model.EdgeWriter
 	// UnroutableWriter persists one durable dead-letter row per active
 	// intent when a shortfall park reaches its elapsed bound (#10947),
 	// BEFORE MarkIntentsCompleted. A nil sink keeps an expired park open
 	// instead of completing without the durable record (#5984).
 	UnroutableWriter    worker.UnroutableWriter
-	AcceptedGen         sharedintent.AcceptedGenerationLookup
-	AcceptedGenPrefetch sharedintent.AcceptedGenerationPrefetch
-	ReadinessLookup     gpphase.ReadinessLookup
-	ReadinessPrefetch   gpphase.ReadinessPrefetch
+	AcceptedGen         model.AcceptedGenerationLookup
+	AcceptedGenPrefetch model.AcceptedGenerationPrefetch
+	ReadinessLookup     readiness.ReadinessLookup
+	ReadinessPrefetch   readiness.ReadinessPrefetch
 	ReducerGraphDrain   ReducerGraphDrain
 	CanonicalQuiescence CanonicalCodeQuiescenceChecker
 	Config              RunnerConfig
@@ -333,7 +333,7 @@ func (r *Runner) processPartitionOnce(
 			LeaseClaimDurationSeconds: leaseClaimDuration,
 		}, err
 	}
-	if selection.Key == (sharedintent.AcceptanceKey{}) {
+	if selection.Key == (model.AcceptanceKey{}) {
 		result := worker.PartitionProcessResult{
 			LeaseAcquired:               true,
 			BlockedReadiness:            selection.BlockedReadiness,
@@ -377,7 +377,7 @@ func (r *Runner) processPartitionOnce(
 	// metric is recorded in the drain, exactly once. Torn rows the
 	// selection already reported ride the exclusion so each row WARNs and
 	// counts once per cycle (#8509).
-	unitAbsent := make(map[string]sharedintent.Row, len(rows))
+	unitAbsent := make(map[string]model.Row, len(rows))
 	for _, row := range worker.AbsentAcceptanceRows(rows, active, staleIDs) {
 		unitAbsent[row.IntentID] = row
 	}

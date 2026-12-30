@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	crossscope "github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 )
 
 // TestReadinessWaitStaleWriterCannotUnsettleLive is review P3-a. Both writers

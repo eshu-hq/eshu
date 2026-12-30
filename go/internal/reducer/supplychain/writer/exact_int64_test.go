@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
@@ -24,7 +24,7 @@ func TestStampPrebuiltFindingPayloadsPreservesExactInt64(t *testing.T) {
 		FirstSeenAt:   time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC),
 		PublishSource: "cassette",
 	}
-	rows := []factwrite.VersionedRow{
+	rows := []write.VersionedRow{
 		{FactID: "fact-exact", StableFactKey: "key-exact", Payload: `{"exact_metric":9007199254740993}`},
 		{FactID: "fact-empty", StableFactKey: "key-empty", Payload: `{}`},
 	}

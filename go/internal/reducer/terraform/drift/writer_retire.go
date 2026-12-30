@@ -7,7 +7,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 )
 
@@ -57,7 +57,7 @@ WHERE fact_kind = $1
 // drift finding fact under that same (scope_id, generation_id) is deleted.
 func retireTerraformConfigStateDriftFindings(
 	ctx context.Context,
-	db factwrite.Execer,
+	db write.Execer,
 	scopeID string,
 	generationID string,
 	keepFactIDs []string,

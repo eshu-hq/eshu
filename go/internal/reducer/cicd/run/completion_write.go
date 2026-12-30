@@ -11,7 +11,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"

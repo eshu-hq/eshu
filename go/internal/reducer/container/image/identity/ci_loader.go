@@ -10,10 +10,10 @@ import (
 
 	cicdrunv1 "github.com/eshu-hq/eshu-sdk/factschema/cicdrun/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	cicdrun "github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // scopeContainerImageContentEntityFactLoader loads scope-local git
@@ -28,7 +28,7 @@ func containerImageIdentityNonContentEntityFactKinds() []string {
 	all := containerImageIdentityFactKinds()
 	filtered := make([]string, 0, len(all))
 	for _, kind := range all {
-		if kind == factload.FactKindContentEntity {
+		if kind == load.FactKindContentEntity {
 			continue
 		}
 		filtered = append(filtered, kind)
@@ -46,9 +46,9 @@ func (h ContainerImageIdentityHandler) loadLocalContainerImageIdentityFacts(
 		if loader, ok := h.FactLoader.(scopeContainerImageContentEntityFactLoader); ok {
 			contentEntities, err := loader.ListScopeContainerImageContentEntityFacts(ctx, scopeID, generationID)
 			if err != nil {
-				return nil, "indexed_content_entities", factload.ClassifyFactLoadError(err)
+				return nil, "indexed_content_entities", load.ClassifyFactLoadError(err)
 			}
-			otherKinds, err := factload.LoadFactsForKinds(
+			otherKinds, err := load.LoadFactsForKinds(
 				ctx,
 				h.FactLoader,
 				scopeID,
@@ -61,7 +61,7 @@ func (h ContainerImageIdentityHandler) loadLocalContainerImageIdentityFacts(
 			return slices.Concat(contentEntities, otherKinds), "indexed_content_entities", nil
 		}
 	}
-	loaded, err := factload.LoadFactsForKinds(
+	loaded, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		scopeID,
@@ -147,13 +147,13 @@ func (h ContainerImageIdentityHandler) loadActiveContainerImageCIFacts(
 	if !ok {
 		return nil, nil
 	}
-	ownerRepositoryID := payloadcore.RepositoryIDFromReducerScope(scopeID)
+	ownerRepositoryID := payload.RepositoryIDFromReducerScope(scopeID)
 	if ownerRepositoryID == "" {
 		return nil, nil
 	}
 	envelopes, err := loader.ListActiveContainerImageCIFacts(ctx, ownerRepositoryID)
 	if err != nil {
-		return nil, factload.ClassifyFactLoadError(err)
+		return nil, load.ClassifyFactLoadError(err)
 	}
 	return filterContainerImageCIFactsForOwner(envelopes, ownerRepositoryID), nil
 }
@@ -202,7 +202,7 @@ func filterContainerImageCIFactsForOwner(
 		if envelope.FactKind != facts.CICDRunFactKind {
 			continue
 		}
-		run, err := schemadecode.DecodeCICDRun(envelope)
+		run, err := schema.DecodeCICDRun(envelope)
 		if err != nil {
 			continue
 		}
@@ -233,7 +233,7 @@ func filterContainerImageCIFactsForOwner(
 				kept = append(kept, envelope)
 			}
 		case facts.CICDArtifactFactKind:
-			artifact, err := schemadecode.DecodeCICDArtifact(envelope)
+			artifact, err := schema.DecodeCICDArtifact(envelope)
 			if err != nil {
 				continue
 			}

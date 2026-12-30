@@ -9,9 +9,9 @@ import "github.com/eshu-hq/eshu/go/internal/facts/contract"
 // consumption of observability fact kinds projected into
 // observability_assets_current (#12235). Build-time metadata only.
 var ObservabilityAssetsProjectBinding = contract.Bind(contract.Binding{
-	ID:         "assets/assets_project",
+	ID:         "assets/project",
 	FamilyID:   "observability",
-	ReducerDir: "go/internal/reducer/obscoverage/assets",
+	ReducerDir: "go/internal/reducer/observability/coverage/assets",
 	Symbol:     "Projector",
 	Kinds: []string{
 		"observability.active_alert",

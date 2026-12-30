@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 )
 
 const ecsBindingTestAccount = "111122223333"
@@ -240,7 +240,7 @@ func TestExtractWorkloadECSBindingMatrix(t *testing.T) {
 }
 
 func ecsBindingCloudUID(name string) string {
-	return cloudjoin.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_ecs_service", ecsBindingServiceARN("prod", name))
+	return join.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_ecs_service", ecsBindingServiceARN("prod", name))
 }
 
 func TestExtractWorkloadECSBindingTfstatePostgresLookup(t *testing.T) {
@@ -282,9 +282,9 @@ func TestExtractWorkloadECSBindingTfstatePostgresLookup(t *testing.T) {
 	rows, tally, _, err = ExtractWorkloadECSBindingRowsWithTfstate(
 		envelopesWithInScopeTfstate[:2],
 		ECSBindingCensusResult{Complete: false},
-		cloudjoin.ECSTfstateResult{
+		join.ECSTfstateResult{
 			Complete: true,
-			Claims: []cloudjoin.ECSTfstateClaim{{
+			Claims: []join.ECSTfstateClaim{{
 				Name:       "tf",
 				Cluster:    "arn:aws:ecs:us-east-1:111122223333:cluster/prod",
 				RepoID:     "repo-infra",
@@ -309,9 +309,9 @@ func TestExtractWorkloadECSBindingTfstatePostgresLookup(t *testing.T) {
 	ambigRows, ambigTally, _, err := ExtractWorkloadECSBindingRowsWithTfstate(
 		envelopesWithInScopeTfstate[:2],
 		ECSBindingCensusResult{Complete: false},
-		cloudjoin.ECSTfstateResult{
+		join.ECSTfstateResult{
 			Complete: true,
-			Claims: []cloudjoin.ECSTfstateClaim{
+			Claims: []join.ECSTfstateClaim{
 				{Name: "tf", Cluster: "prod", RepoID: "repo-a", Path: "a.tfstate", Address: "aws_ecs_service.tf"},
 				{Name: "tf", Cluster: "prod", RepoID: "repo-b", Path: "b.tfstate", Address: "aws_ecs_service.tf"},
 			},
@@ -332,9 +332,9 @@ func TestExtractWorkloadECSBindingTfstatePostgresLookup(t *testing.T) {
 	mismatchRows, _, _, err := ExtractWorkloadECSBindingRowsWithTfstate(
 		envelopesWithInScopeTfstate[:2],
 		ECSBindingCensusResult{Complete: false},
-		cloudjoin.ECSTfstateResult{
+		join.ECSTfstateResult{
 			Complete: true,
-			Claims: []cloudjoin.ECSTfstateClaim{{
+			Claims: []join.ECSTfstateClaim{{
 				Name:       "tf",
 				Cluster:    "prod",
 				ServiceARN: "arn:aws:ecs:us-east-1:999999999999:service/prod/tf",
@@ -405,7 +405,7 @@ func TestExtractWorkloadECSBindingNoServicesSkipsCensus(t *testing.T) {
 // collector, #13256) for an aws_ecs_service state snapshot and derives the
 // ECS tfstate claim from its terraform_state_resource fact, so the binding
 // proof still runs on the exact payload shape the parser emits.
-func ecsBindingRealTfstateClaimFixture(t *testing.T, repoID string) cloudjoin.ECSTfstateClaim {
+func ecsBindingRealTfstateClaimFixture(t *testing.T, repoID string) join.ECSTfstateClaim {
 	t.Helper()
 	raw, err := os.ReadFile("../testdata/ecs_binding_tfstate_cassette.json")
 	if err != nil {
@@ -435,7 +435,7 @@ func ecsBindingRealTfstateClaimFixture(t *testing.T, repoID string) cloudjoin.EC
 		if serviceARN == "" {
 			t.Fatalf("expected ARN in attributes.id, got attributes=%+v", attrs)
 		}
-		return cloudjoin.ECSTfstateClaim{
+		return join.ECSTfstateClaim{
 			ScopeID:    env.ScopeID,
 			Name:       anyToString(attrs["name"]),
 			Cluster:    anyToString(attrs["cluster"]),
@@ -445,7 +445,7 @@ func ecsBindingRealTfstateClaimFixture(t *testing.T, repoID string) cloudjoin.EC
 		}
 	}
 	t.Fatal("cassette tfstate produced no terraform_state_resource fact")
-	return cloudjoin.ECSTfstateClaim{}
+	return join.ECSTfstateClaim{}
 }
 
 func TestExtractWorkloadECSBindingRealTfstatePayloadAndCorroboration(t *testing.T) {
@@ -462,7 +462,7 @@ func TestExtractWorkloadECSBindingRealTfstatePayloadAndCorroboration(t *testing.
 		ECSBindingCensusResult{Complete: true, Declarations: []ECSBindingDeclaration{
 			ecsBindingDeclaration("repo-orders", "envs/prod/ecs/main.tf", "orders", `"orders"`, `"prod"`, nil),
 		}},
-		cloudjoin.ECSTfstateResult{Complete: true, Claims: []cloudjoin.ECSTfstateClaim{claim}},
+		join.ECSTfstateResult{Complete: true, Claims: []join.ECSTfstateClaim{claim}},
 		map[string][]string{"orders": {"prod"}},
 	)
 	if err != nil {
@@ -489,7 +489,7 @@ func TestExtractWorkloadECSBindingRealTfstatePayloadAndCorroboration(t *testing.
 	rows, tally, _, err := ExtractWorkloadECSBindingRowsWithTfstate(
 		[]facts.Envelope{svcNoEnvTag, taskCorr},
 		tgCensus,
-		cloudjoin.ECSTfstateResult{Complete: true, Claims: []cloudjoin.ECSTfstateClaim{claim}},
+		join.ECSTfstateResult{Complete: true, Claims: []join.ECSTfstateClaim{claim}},
 		nil,
 	)
 	if err != nil {
@@ -516,7 +516,7 @@ func TestExtractWorkloadECSBindingRealTfstatePayloadAndCorroboration(t *testing.
 	conflictRows, conflictTally, _, err := ExtractWorkloadECSBindingRowsWithTfstate(
 		[]facts.Envelope{svcProdTag, taskCorr},
 		tgCensus,
-		cloudjoin.ECSTfstateResult{Complete: true, Claims: []cloudjoin.ECSTfstateClaim{claim}},
+		join.ECSTfstateResult{Complete: true, Claims: []join.ECSTfstateClaim{claim}},
 		nil,
 	)
 	if err != nil {
@@ -533,7 +533,7 @@ func TestExtractWorkloadECSBindingRealTfstatePayloadAndCorroboration(t *testing.
 	ambigRows, ambigTally, _, err := ExtractWorkloadECSBindingRowsWithTfstate(
 		[]facts.Envelope{svcNoEnvTag, taskCorr},
 		tgCensus,
-		cloudjoin.ECSTfstateResult{Complete: true, Claims: []cloudjoin.ECSTfstateClaim{ambigClaim}},
+		join.ECSTfstateResult{Complete: true, Claims: []join.ECSTfstateClaim{ambigClaim}},
 		nil,
 	)
 	if err != nil {

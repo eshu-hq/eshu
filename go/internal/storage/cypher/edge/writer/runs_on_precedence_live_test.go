@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	crossrepo "github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
@@ -120,7 +120,7 @@ func TestBoltRunsOnWritersPreserveOneCoherentProvenanceTuple(t *testing.T) {
 		wantReason string
 		wantConf   float64
 	}{
-		{"workload_only", "w", reducer.EvidenceSourceWorkloads, nil, "Workload instance runs on inferred platform", 0.42},
+		{"workload_only", "w", workload.EvidenceSourceWorkloads, nil, "Workload instance runs on inferred platform", 0.42},
 		{"cross_repo_only", "x", crossrepo.CrossRepoEvidenceSource, "argocd", "Repository workload instance runs on inferred platform", 0.97},
 		{"workload_then_cross_repo", "wx", crossrepo.CrossRepoEvidenceSource, "argocd", "Repository workload instance runs on inferred platform", 0.97},
 		{"cross_repo_then_workload", "xw", crossrepo.CrossRepoEvidenceSource, "argocd", "Repository workload instance runs on inferred platform", 0.97},
@@ -132,11 +132,11 @@ func TestBoltRunsOnWritersPreserveOneCoherentProvenanceTuple(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			fixture := newRunsOnWriterFixture(t, runner, fmt.Sprintf("order-%d", index))
 
-			materializer := reducer.NewWorkloadMaterializer(executor)
+			materializer := workload.NewWorkloadMaterializer(executor)
 			workloadWrite := func() {
 				t.Helper()
-				_, err := materializer.Materialize(ctx, &reducer.ProjectionResult{
-					RuntimePlatformRows: []reducer.RuntimePlatformRow{{
+				_, err := materializer.Materialize(ctx, &workload.ProjectionResult{
+					RuntimePlatformRows: []workload.RuntimePlatformRow{{
 						Confidence:   0.42,
 						InstanceID:   fixture.instanceID,
 						PlatformID:   fixture.platformID,
@@ -208,7 +208,7 @@ func TestBoltRunsOnAtomicGroupRollsBackAfterFirstStatement(t *testing.T) {
 	if _, err := materializeRunsOn(ctx, runsOnBoltExecutor{runner: runner}, fixture); err != nil {
 		t.Fatalf("retry Materialize(): %v", err)
 	}
-	assertRunsOnCrossRepoOrWorkloadTuple(t, readRunsOnTuple(t, runner, fixture), reducer.EvidenceSourceWorkloads)
+	assertRunsOnCrossRepoOrWorkloadTuple(t, readRunsOnTuple(t, runner, fixture), workload.EvidenceSourceWorkloads)
 }
 
 func writeCrossRepoRunsOn(
@@ -281,9 +281,9 @@ func materializeRunsOn(
 	ctx context.Context,
 	executor runsOnBoltExecutor,
 	fixture runsOnWriterFixture,
-) (reducer.MaterializeResult, error) {
-	return reducer.NewWorkloadMaterializer(executor).Materialize(ctx, &reducer.ProjectionResult{
-		RuntimePlatformRows: []reducer.RuntimePlatformRow{{
+) (workload.MaterializeResult, error) {
+	return workload.NewWorkloadMaterializer(executor).Materialize(ctx, &workload.ProjectionResult{
+		RuntimePlatformRows: []workload.RuntimePlatformRow{{
 			Confidence:   0.42,
 			InstanceID:   fixture.instanceID,
 			PlatformID:   fixture.platformID,

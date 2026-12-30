@@ -10,16 +10,16 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 
 	"go.opentelemetry.io/otel/trace"
 
 	workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/affected"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/retract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -29,7 +29,7 @@ import (
 // runtime platforms). It loads facts from the content store, extracts workload
 // candidates, builds projection rows, and writes them to Neo4j.
 type WorkloadMaterializationHandler struct {
-	FactLoader     factload.FactLoader
+	FactLoader     load.FactLoader
 	ResolvedLoader workload.ResolvedRelationshipLoader
 	// ReopenFingerprintRecorder stores the narrowed read's input fingerprint
 	// on success, so the deferred-maintenance reopen can restart the item
@@ -40,7 +40,7 @@ type WorkloadMaterializationHandler struct {
 	InfrastructurePlatformLookup workload.InfrastructurePlatformLookup
 	Materializer                 *workload.WorkloadMaterializer
 	DependencyLookup             workload.WorkloadDependencyGraphLookup
-	WorkloadDependencyEdgeWriter sharedintent.EdgeWriter
+	WorkloadDependencyEdgeWriter model.EdgeWriter
 	// InstanceRetractionLookup resolves previously materialized WorkloadInstance
 	// ids that this generation's projection superseded (e.g. a pre-canonical
 	// environment alias key retired by the #5473 environment-alias contract), so
@@ -54,16 +54,16 @@ type WorkloadMaterializationHandler struct {
 	// stale ids and issues no DELETE in steady state. Nil runs the keep-list
 	// deletes unconditionally (correct, but a zero-row DELETE per run).
 	RepositoryEdgeReader retract.Reader
-	PhasePublisher       gpphase.PhasePublisher
+	PhasePublisher       readiness.PhasePublisher
 	// RepairQueue captures exact workload-materialization phase rows when graph
 	// writes have committed but phase publication fails.
-	RepairQueue gpphase.PhaseRepairQueue
+	RepairQueue readiness.PhaseRepairQueue
 	// EndpointPresenceWriter records property-keyed (repo_id, path) :Endpoint
 	// presence after the endpoint nodes commit so the handles_route projection
 	// gate can prove a specific endpoint exists (#2809). A nil writer (the
 	// default) makes presence publication a no-op, keeping the hot workload
 	// materialization path byte-identical.
-	EndpointPresenceWriter gpphase.EndpointPresenceWriter
+	EndpointPresenceWriter readiness.EndpointPresenceWriter
 	// AffectedGraph runs the value-flow refresh emit gate over the repos this
 	// projection materialized. Nil skips the gate and reports affected (fail
 	// open); production wires the graph query runner.
@@ -134,13 +134,13 @@ func (h WorkloadMaterializationHandler) Handle(
 		if _, err := h.retractStaleRepositoryEdges(ctx, intent, repositoryFacts, keep); err != nil {
 			return reducercontract.Result{}, fmt.Errorf("retract stale repository edges: %w", err)
 		}
-		if err := gpphase.PublishIntentGraphPhaseWithRepair(
+		if err := readiness.PublishIntentGraphPhaseWithRepair(
 			ctx,
 			h.PhasePublisher,
 			h.RepairQueue,
 			intent,
-			gpphase.KeyspaceServiceUID,
-			gpphase.PhaseWorkloadMaterialization,
+			readiness.KeyspaceServiceUID,
+			readiness.PhaseWorkloadMaterialization,
 			time.Now().UTC(),
 		); err != nil {
 			if repairErr := enqueueRepoReadinessPhaseRepairs(
@@ -345,13 +345,13 @@ func (h WorkloadMaterializationHandler) Handle(
 	}
 	totalWrites += int(repositoryEdgeRetract.DefinesDeleted + repositoryEdgeRetract.EndpointEdgesDeleted)
 	phaseStarted := time.Now()
-	if err := gpphase.PublishIntentGraphPhaseWithRepair(
+	if err := readiness.PublishIntentGraphPhaseWithRepair(
 		ctx,
 		h.PhasePublisher,
 		h.RepairQueue,
 		intent,
-		gpphase.KeyspaceServiceUID,
-		gpphase.PhaseWorkloadMaterialization,
+		readiness.KeyspaceServiceUID,
+		readiness.PhaseWorkloadMaterialization,
 		time.Now().UTC(),
 	); err != nil {
 		if repairErr := enqueueRepoReadinessPhaseRepairs(
@@ -435,9 +435,9 @@ func (h WorkloadMaterializationHandler) Handle(
 
 func publishRepoReadinessPhasesWithRepair(
 	ctx context.Context,
-	publisher gpphase.PhasePublisher,
-	repairQueue gpphase.PhaseRepairQueue,
-	presenceWriter gpphase.EndpointPresenceWriter,
+	publisher readiness.PhasePublisher,
+	repairQueue readiness.PhaseRepairQueue,
+	presenceWriter readiness.EndpointPresenceWriter,
 	scopeID, generationID string,
 	repoIDs []string,
 	observedAt time.Time,
@@ -452,7 +452,7 @@ func publishRepoReadinessPhasesWithRepair(
 	if len(states) == 0 {
 		return nil
 	}
-	if err := gpphase.PublishPhaseStatesWithRepair(ctx, publisher, repairQueue, states); err != nil {
+	if err := readiness.PublishPhaseStatesWithRepair(ctx, publisher, repairQueue, states); err != nil {
 		return fmt.Errorf("publish repo workload-materialization readiness phases: %w", err)
 	}
 	return nil

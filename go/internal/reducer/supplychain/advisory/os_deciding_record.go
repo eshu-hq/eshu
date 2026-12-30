@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // OsHoldingFact is one affected_package fact whose range holds the installed
@@ -37,7 +37,7 @@ type OsHoldingFact struct {
 func OsHoldingFacts(
 	observed string,
 	ecosystem string,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 	installedPackageManager string,
 ) []OsHoldingFact {
 	observed = strings.TrimSpace(observed)
@@ -68,9 +68,9 @@ func OsHoldingFacts(
 // row's version is undisputed by release evidence. See osHoldingFacts for the
 // two-live-records rule (#9914).
 func OsHoldingFactsForRow(
-	osPackage supplychainmodel.OSPackage,
-	pkg supplychainmodel.AffectedPackage,
-	pkgs []supplychainmodel.AffectedPackage,
+	osPackage model.OSPackage,
+	pkg model.AffectedPackage,
+	pkgs []model.AffectedPackage,
 	hasOSPackage, osVersionConflict bool,
 ) []OsHoldingFact {
 	if !hasOSPackage || osVersionConflict {
@@ -84,7 +84,7 @@ func OsHoldingFactsForRow(
 // exact-list check shares the verdict's own helper.
 func osFactHoldsInstalled(
 	observed string,
-	pkg []supplychainmodel.AffectedPackage,
+	pkg []model.AffectedPackage,
 	compare version.VersionCompareFunc,
 ) (bool, string) {
 	fact := pkg[0]
@@ -107,7 +107,7 @@ func osFactHoldsInstalled(
 // means no containing range names a fix.
 func osHoldingFix(
 	observed string,
-	fact supplychainmodel.AffectedPackage,
+	fact model.AffectedPackage,
 	compare version.VersionCompareFunc,
 ) string {
 	highest := ""
@@ -165,7 +165,7 @@ func rankOSHoldingFixes(holders []OsHoldingFact, fixes []string, compare version
 // can be proven to hold. The family derivation mirrors the verdict's: a blank or
 // "os" ecosystem reads the joined row's package manager first (#10034 item 2),
 // so the record the verdict holds is the record the comparator ranks.
-func osVerdictComparator(ecosystem string, pkgs []supplychainmodel.AffectedPackage, installedPackageManager string) version.VersionCompareFunc {
+func osVerdictComparator(ecosystem string, pkgs []model.AffectedPackage, installedPackageManager string) version.VersionCompareFunc {
 	raw := packageidentity.LowerASCII(strings.TrimSpace(ecosystem))
 	family := version.NormalizedSupplyChainVersionEcosystem(ecosystem)
 	if raw == "" || family == string(packageidentity.EcosystemOS) {

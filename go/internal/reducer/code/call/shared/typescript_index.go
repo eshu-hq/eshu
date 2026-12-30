@@ -6,7 +6,7 @@ package shared
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 type typeScriptIndexCandidates struct {
@@ -49,8 +49,8 @@ func addTypeScriptClassMethodCandidate(
 	if repositoryID == "" || entityID == "" || !codeCallTypeScriptEntity(item) {
 		return
 	}
-	className := strings.TrimSpace(payloadcore.AnyToString(item["class_context"]))
-	methodName := strings.TrimSpace(payloadcore.AnyToString(item["name"]))
+	className := strings.TrimSpace(payload.AnyToString(item["class_context"]))
+	methodName := strings.TrimSpace(payload.AnyToString(item["name"]))
 	if className == "" || methodName == "" {
 		return
 	}
@@ -74,7 +74,7 @@ func addTypeScriptInterfaceImplementer(
 	if repositoryID == "" || !codeCallTypeScriptEntity(item) {
 		return
 	}
-	className := strings.TrimSpace(payloadcore.AnyToString(item["name"]))
+	className := strings.TrimSpace(payload.AnyToString(item["name"]))
 	if className == "" {
 		return
 	}
@@ -105,7 +105,7 @@ func addTypeScriptInterfaceDeclaration(
 	if repositoryID == "" || !codeCallTypeScriptEntity(item) {
 		return
 	}
-	interfaceName := strings.TrimSpace(payloadcore.AnyToString(item["name"]))
+	interfaceName := strings.TrimSpace(payload.AnyToString(item["name"]))
 	if interfaceName == "" {
 		return
 	}
@@ -157,7 +157,7 @@ func uniqueTypeScriptInterfaceMethods(
 }
 
 func codeCallTypeScriptEntity(item map[string]any) bool {
-	switch strings.TrimSpace(payloadcore.AnyToString(item["lang"])) {
+	switch strings.TrimSpace(payload.AnyToString(item["lang"])) {
 	case "typescript", "tsx":
 		return true
 	default:

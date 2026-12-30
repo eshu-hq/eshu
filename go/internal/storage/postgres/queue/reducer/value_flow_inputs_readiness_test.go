@@ -10,7 +10,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	crossscope "github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 )
 
 // TestReducerQueueFailDefersValueFlowInputsReadinessPastAttemptBudget pins

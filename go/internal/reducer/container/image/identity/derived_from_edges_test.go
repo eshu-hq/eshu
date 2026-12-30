@@ -12,7 +12,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // TestContainerImageDerivedFromRows pins the #5460 attribution contract for
@@ -431,7 +431,7 @@ func TestContainerImageDerivedFromRowsStayEmptyForCIRunScope(t *testing.T) {
 	t.Parallel()
 
 	const ciScopeID = "ci_cd_run:github_actions:eshu-hq:supply-chain-demo"
-	owningRepositoryID := payloadcore.RepositoryIDFromReducerScope(ciScopeID)
+	owningRepositoryID := payload.RepositoryIDFromReducerScope(ciScopeID)
 	if owningRepositoryID != "" {
 		t.Fatalf("payloadcore.RepositoryIDFromReducerScope(%q) = %q, want empty: a CI-run scope owns no repository", ciScopeID, owningRepositoryID)
 	}

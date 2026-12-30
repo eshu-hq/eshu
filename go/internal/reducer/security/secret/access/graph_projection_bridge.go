@@ -5,7 +5,7 @@ package access
 
 import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // secretsIAMSkipMissingBridgeEndpoint counts an exact Vault cloud bridge row
@@ -19,36 +19,36 @@ const secretsIAMSkipMissingBridgeEndpoint = "missing_vault_cloud_bridge_endpoint
 // makes the edge a no-op. The role's GRANTS_SECRET_READ edges come from the
 // bridge's secret access path facts, like a chain's.
 func (b *secretsIAMGraphRowBuilder) addVaultCloudBridge(envelope facts.Envelope) {
-	if payloadcore.PayloadString(envelope.Payload, "state") != string(SecretsIAMTrustChainStateExact) {
+	if payload.PayloadString(envelope.Payload, "state") != string(SecretsIAMTrustChainStateExact) {
 		b.tally.SkippedByReason[secretsIAMSkipNonExactState]++
 		return
 	}
-	vaultRoleKey := payloadcore.PayloadString(envelope.Payload, "vault_role_join_key")
-	cloudResourceUID := payloadcore.PayloadString(envelope.Payload, "cloud_resource_uid")
+	vaultRoleKey := payload.PayloadString(envelope.Payload, "vault_role_join_key")
+	cloudResourceUID := payload.PayloadString(envelope.Payload, "cloud_resource_uid")
 	if vaultRoleKey == "" || cloudResourceUID == "" {
 		b.tally.SkippedByReason[secretsIAMSkipMissingBridgeEndpoint]++
 		return
 	}
-	scopeID := payloadcore.PayloadString(envelope.Payload, "scope_id")
-	generationID := payloadcore.PayloadString(envelope.Payload, "generation_id")
-	confidence := payloadcore.PayloadString(envelope.Payload, "confidence")
-	evidence := payloadcore.PayloadStrings(envelope.Payload, "", "evidence_fact_ids")
+	scopeID := payload.PayloadString(envelope.Payload, "scope_id")
+	generationID := payload.PayloadString(envelope.Payload, "generation_id")
+	confidence := payload.PayloadString(envelope.Payload, "confidence")
+	evidence := payload.PayloadStrings(envelope.Payload, "", "evidence_fact_ids")
 
 	b.putNode(b.vaultAuthRoles, secretsIAMLabelVaultAuthRole, map[string]any{
-		"uid": vaultRoleKey, "vault_mount_join_key": payloadcore.PayloadString(envelope.Payload, "vault_mount_join_key"),
+		"uid": vaultRoleKey, "vault_mount_join_key": payload.PayloadString(envelope.Payload, "vault_mount_join_key"),
 		"scope_id": scopeID, "generation_id": generationID,
 		"evidence_source": SecretsIAMGraphEvidenceSource, "confidence": confidence,
 	})
 	b.putEdge(b.cloudAuthenticates, secretsIAMRelAuthenticatesVaultRole, cloudResourceUID, vaultRoleKey, map[string]any{
 		"cloud_resource_uid": cloudResourceUID, "vault_auth_role_uid": vaultRoleKey,
-		"principal_kind": secretsIAMBridgePrincipalKind(payloadcore.PayloadString(envelope.Payload, "principal_kind")),
-		"auth_method":    secretsIAMBridgeAuthMethod(payloadcore.PayloadString(envelope.Payload, "auth_method")),
+		"principal_kind": secretsIAMBridgePrincipalKind(payload.PayloadString(envelope.Payload, "principal_kind")),
+		"auth_method":    secretsIAMBridgeAuthMethod(payload.PayloadString(envelope.Payload, "auth_method")),
 		"match_basis":    secretsIAMBridgeMatchExactBoundPrincipal,
 		"scope_id":       scopeID, "generation_id": generationID,
 		"evidence_source": SecretsIAMGraphEvidenceSource, "confidence": confidence,
 		"evidence_fact_ids": evidence,
 	})
-	for _, policyKey := range payloadcore.PayloadStrings(envelope.Payload, "", "vault_policy_join_keys") {
+	for _, policyKey := range payload.PayloadStrings(envelope.Payload, "", "vault_policy_join_keys") {
 		b.putNode(b.vaultPolicies, secretsIAMLabelVaultPolicy, map[string]any{
 			"uid": policyKey, "scope_id": scopeID, "generation_id": generationID,
 			"evidence_source": SecretsIAMGraphEvidenceSource, "confidence": confidence,

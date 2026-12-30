@@ -16,7 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 
 	"github.com/eshu-hq/eshu/go/internal/graph"
-	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
+	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory/group"
 	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 )
 

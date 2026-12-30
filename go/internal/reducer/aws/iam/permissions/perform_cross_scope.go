@@ -15,9 +15,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	crossscope "github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // Cross-scope target outcome labels for
@@ -168,7 +168,7 @@ func iamCanPerformCrossScopeRequests(scopeID string, localByARN map[string]strin
 		if env.FactKind != cloud.AWSIAMPermissionFactKind || env.IsTombstone {
 			continue
 		}
-		permission, err := schemadecode.DecodeAWSIAMPermission(env)
+		permission, err := schema.DecodeAWSIAMPermission(env)
 		if err != nil || !strings.EqualFold(permission.Effect, "Allow") ||
 			!iamCanPerformIdentityPolicySource(permission.PolicySource) {
 			continue
@@ -274,7 +274,7 @@ func decideCrossScopeTargets(targets []CrossScopeTarget, snapshot CrossScopeTarg
 			if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
 				continue
 			}
-			arn := payloadcore.AnyToString(env.Payload["arn"])
+			arn := payload.AnyToString(env.Payload["arn"])
 			byARN[arn] = append(byARN[arn], located{scopeID: scopeID, env: env})
 		}
 	}

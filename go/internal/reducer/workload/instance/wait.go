@@ -11,7 +11,7 @@ import (
 
 	workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
@@ -45,7 +45,7 @@ type Wait struct {
 	Lookup ExistenceLookup
 	// Ledger is the (scope, domain) readiness-wait ledger. Nil treats every
 	// evaluation as the first of its queue cycle (test wiring).
-	Ledger crossscope.ReadinessWaitLedger
+	Ledger scope.ReadinessWaitLedger
 	// MaxWait bounds the wait since the first defer. Zero means
 	// crossscope.ProducerReadinessMaxWait.
 	MaxWait time.Duration
@@ -55,7 +55,7 @@ type Wait struct {
 
 // Evaluation is one evaluation's wait answer.
 type Evaluation struct {
-	Decision crossscope.WaitDecision
+	Decision scope.WaitDecision
 	// Missing holds the anchors still without a WorkloadInstance, sorted.
 	Missing []Anchor
 	// Existing holds the anchors whose WorkloadInstance exists.
@@ -76,16 +76,16 @@ func (w Wait) EffectiveMaxWait() time.Duration {
 	if w.MaxWait > 0 {
 		return w.MaxWait
 	}
-	return crossscope.ProducerReadinessMaxWait
+	return scope.ProducerReadinessMaxWait
 }
 
 // Read returns the ledger row for the intent's scope. It reads nothing when
 // the lookup is nil, because no wait is possible then.
-func (w Wait) Read(ctx context.Context, intent reducercontract.Intent) (crossscope.ReadinessWait, bool, error) {
+func (w Wait) Read(ctx context.Context, intent reducercontract.Intent) (scope.ReadinessWait, bool, error) {
 	if w.Lookup == nil {
-		return crossscope.ReadinessWait{}, false, nil
+		return scope.ReadinessWait{}, false, nil
 	}
-	return crossscope.ReadWait(ctx, w.Ledger, intent.ScopeID, waitDomain, crossscope.ReadinessCycleAnchor(intent))
+	return scope.ReadWait(ctx, w.Ledger, intent.ScopeID, waitDomain, scope.ReadinessCycleAnchor(intent))
 }
 
 // Poll is the cheap poll path. When this generation's rows already committed
@@ -97,11 +97,11 @@ func (w Wait) Read(ctx context.Context, intent reducercontract.Intent) (crosssco
 func (w Wait) Poll(
 	ctx context.Context,
 	intent reducercontract.Intent,
-	existing crossscope.ReadinessWait,
+	existing scope.ReadinessWait,
 	found bool,
 ) (Evaluation, bool, error) {
 	if w.Lookup == nil || w.Ledger == nil ||
-		!crossscope.PollEligible(existing, found, intent.GenerationID, intent.CycleStartedAt) {
+		!scope.PollEligible(existing, found, intent.GenerationID, intent.CycleStartedAt) {
 		return Evaluation{}, false, nil
 	}
 	anchors := make([]Anchor, 0, len(existing.MissingKeys))
@@ -129,11 +129,11 @@ func (w Wait) Poll(
 		return Evaluation{}, true, err
 	}
 	keys := anchorKeys(checked.Missing)
-	if !crossscope.SameMissingSet(existing, keys) {
+	if !scope.SameMissingSet(existing, keys) {
 		return Evaluation{}, false, nil
 	}
 	eval := Evaluation{Missing: checked.Missing, Existing: checked.Existing}
-	eval.Decision = crossscope.DecideWait(w.input(intent, existing, true, keys))
+	eval.Decision = scope.DecideWait(w.input(intent, existing, true, keys))
 	if eval.Decision.Commit {
 		return Evaluation{}, false, nil
 	}
@@ -145,7 +145,7 @@ func (w Wait) Poll(
 func (w Wait) Evaluate(
 	ctx context.Context,
 	intent reducercontract.Intent,
-	existing crossscope.ReadinessWait,
+	existing scope.ReadinessWait,
 	found bool,
 	anchors []Anchor,
 ) (Evaluation, error) {
@@ -154,14 +154,14 @@ func (w Wait) Evaluate(
 		return Evaluation{}, err
 	}
 	eval := Evaluation{Missing: checked.Missing, Existing: checked.Existing}
-	eval.Decision = crossscope.DecideWait(w.input(intent, existing, found, anchorKeys(checked.Missing)))
+	eval.Decision = scope.DecideWait(w.input(intent, existing, found, anchorKeys(checked.Missing)))
 	return eval, nil
 }
 
 // Finish writes the ledger side of an evaluation. Call it only after the
 // commit the decision asked for succeeded.
 func (w Wait) Finish(ctx context.Context, intent reducercontract.Intent, eval Evaluation) error {
-	return crossscope.ApplyWaitDecision(ctx, w.Ledger, eval.Decision, intent.ScopeID, waitDomain)
+	return scope.ApplyWaitDecision(ctx, w.Ledger, eval.Decision, intent.ScopeID, waitDomain)
 }
 
 // LogWait writes the structured log line for an evaluation with a missing
@@ -181,9 +181,9 @@ func (w Wait) LogWait(ctx context.Context, intent reducercontract.Intent, eval E
 		slog.Duration("max_wait", w.EffectiveMaxWait()),
 	}
 	switch eval.Decision.Outcome {
-	case crossscope.ReadinessWaitDeferred:
+	case scope.ReadinessWaitDeferred:
 		slog.InfoContext(ctx, "workload cloud relationship waiting on workload instances", attrs...)
-	case crossscope.ReadinessWaitAbandoned:
+	case scope.ReadinessWaitAbandoned:
 		sample := make([]string, 0, missingAnchorLogSample)
 		for _, anchor := range eval.Missing {
 			if len(sample) == missingAnchorLogSample {
@@ -198,8 +198,8 @@ func (w Wait) LogWait(ctx context.Context, intent reducercontract.Intent, eval E
 	}
 }
 
-func (w Wait) input(intent reducercontract.Intent, existing crossscope.ReadinessWait, found bool, keys []string) crossscope.WaitInput {
-	return crossscope.WaitInput{
+func (w Wait) input(intent reducercontract.Intent, existing scope.ReadinessWait, found bool, keys []string) scope.WaitInput {
+	return scope.WaitInput{
 		Existing:       existing,
 		Found:          found,
 		ScopeID:        intent.ScopeID,

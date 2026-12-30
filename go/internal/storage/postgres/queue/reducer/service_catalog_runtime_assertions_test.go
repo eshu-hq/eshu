@@ -8,7 +8,7 @@ import (
 	"database/sql"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	servicecatalog "github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
 )
 
 // assertRuntimeFenceWrites checks every mock materialization call, not only the

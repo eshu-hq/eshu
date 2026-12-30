@@ -20,7 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -266,7 +266,7 @@ func gitImageRefFact(factID string, imageRefs ...string) facts.Envelope {
 		FactID:           factID,
 		ScopeID:          "repo:team-api",
 		GenerationID:     "generation-git",
-		FactKind:         factload.FactKindContentEntity,
+		FactKind:         load.FactKindContentEntity,
 		SchemaVersion:    "1.0.0",
 		CollectorKind:    "git",
 		SourceConfidence: facts.SourceConfidenceReported,

@@ -16,10 +16,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/engine"
 	correlationmodel "github.com/eshu-hq/eshu/go/internal/correlation/model"
-	"github.com/eshu-hq/eshu/go/internal/reducer/admissiondecision"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	admissiondecision "github.com/eshu-hq/eshu/go/internal/reducer/engine/admission/decision"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // DeployableUnitEdgeWriteUnverifiedFailureClass classifies a
@@ -52,7 +52,7 @@ type DeployableUnitEdgeVerifier = contractwrite.DeployableUnitEdgeVerifier
 // but records no fingerprint, so the next maintenance pass re-opens it.
 func (h DeployableUnitCorrelationHandler) verifyDeployableUnitEdges(
 	ctx context.Context,
-	rows []sharedintent.Row,
+	rows []model.Row,
 ) (bool, error) {
 	admitted := AdmittedDeployableUnitRows(rows)
 	if len(admitted) == 0 {
@@ -218,7 +218,7 @@ func deployableUnitAdmissionSourceHandles(
 		handles = append(handles, admissiondecision.AdmissionDecisionSourceHandle{
 			Kind:    atom.EvidenceType,
 			ID:      id,
-			ScopeID: payloadcore.FirstNonBlank(atom.ScopeID, scopeID),
+			ScopeID: payload.FirstNonBlank(atom.ScopeID, scopeID),
 		})
 	}
 	return handles

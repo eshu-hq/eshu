@@ -12,8 +12,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	supplychainmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
-	supplychainmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // TestParseAdvisoryInstant10741 pins the shared advisory timestamp reader:

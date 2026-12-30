@@ -10,8 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // Trigger-load paths reported on the pass completion log as trigger_load.
@@ -98,12 +98,12 @@ func (h SecurityAlertReconciliationHandler) loadTriggerEnvelopes(
 				partition.sortedRepositoryIDs(),
 			)
 			if err != nil {
-				return nil, triggerLoadPartitionIndexed, factload.ClassifyFactLoadError(err)
+				return nil, triggerLoadPartitionIndexed, load.ClassifyFactLoadError(err)
 			}
 			return filterEnvelopesForPartition(envelopes, partition), triggerLoadPartitionIndexed, nil
 		}
 	}
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
@@ -195,14 +195,14 @@ func extractActiveSecurityAlertRepositories(envelopes []facts.Envelope) []Securi
 func extractActiveSecurityAlertRepoRecords(envelopes []facts.Envelope) []securityAlertActiveRepo {
 	var repos []securityAlertActiveRepo
 	for _, envelope := range envelopes {
-		if envelope.FactKind != factload.FactKindRepository || envelope.IsTombstone {
+		if envelope.FactKind != load.FactKindRepository || envelope.IsTombstone {
 			continue
 		}
-		repoID := payloadcore.FirstNonBlank(
-			payloadcore.PayloadStr(envelope.Payload, "graph_id"),
-			payloadcore.PayloadStr(envelope.Payload, "repo_id"),
-			payloadcore.PayloadStr(envelope.Payload, "repository_id"),
-			payloadcore.RepositoryIDFromReducerScope(envelope.ScopeID),
+		repoID := payload.FirstNonBlank(
+			payload.PayloadStr(envelope.Payload, "graph_id"),
+			payload.PayloadStr(envelope.Payload, "repo_id"),
+			payload.PayloadStr(envelope.Payload, "repository_id"),
+			payload.RepositoryIDFromReducerScope(envelope.ScopeID),
 		)
 		if repoID == "" {
 			continue
@@ -210,7 +210,7 @@ func extractActiveSecurityAlertRepoRecords(envelopes []facts.Envelope) []securit
 		scopeID := strings.TrimSpace(envelope.ScopeID)
 		seenNames := make(map[string]struct{}, 4)
 		for _, field := range []string{"name", "repo_slug", "repo_name", "full_name"} {
-			candidate := strings.TrimSpace(payloadcore.PayloadStr(envelope.Payload, field))
+			candidate := strings.TrimSpace(payload.PayloadStr(envelope.Payload, field))
 			if candidate == "" {
 				continue
 			}
@@ -253,7 +253,7 @@ func securityAlertBatchScopedManifestTargets(
 	var matched []string
 	for _, alert := range alerts {
 		rawRepoID := strings.TrimSpace(alert.RepositoryID)
-		rawRepoName := payloadcore.FirstNonBlank(
+		rawRepoName := payload.FirstNonBlank(
 			alert.RepositoryName,
 			securityAlertRepositoryNameFromID(rawRepoID),
 		)
@@ -263,7 +263,7 @@ func securityAlertBatchScopedManifestTargets(
 		}
 		matched = append(matched, alertScopes...)
 	}
-	return payloadcore.UniqueSortedStrings(matched), true
+	return payload.UniqueSortedStrings(matched), true
 }
 
 // loadActiveSecurityAlertManifestDependencyFacts loads manifest/lockfile
@@ -294,7 +294,7 @@ func (h SecurityAlertReconciliationHandler) loadActiveSecurityAlertManifestDepen
 			if len(missing) > 0 {
 				fetched, err := repoLoader.ListActivePackageManifestDependencyFactsByScopes(ctx, missing)
 				if err != nil {
-					return nil, manifestLoadRepositoryScoped, factload.ClassifyFactLoadError(err)
+					return nil, manifestLoadRepositoryScoped, load.ClassifyFactLoadError(err)
 				}
 				if cache == nil {
 					return fetched, manifestLoadRepositoryScoped, nil
@@ -335,7 +335,7 @@ func (h SecurityAlertReconciliationHandler) loadActiveSecurityAlertManifestDepen
 	}
 	dependencies, err := loader.ListActivePackageManifestDependencyFacts(ctx, ecosystems, packageNames)
 	if err != nil {
-		return nil, manifestLoadPackageFleet, factload.ClassifyFactLoadError(err)
+		return nil, manifestLoadPackageFleet, load.ClassifyFactLoadError(err)
 	}
 	return dependencies, manifestLoadPackageFleet, nil
 }

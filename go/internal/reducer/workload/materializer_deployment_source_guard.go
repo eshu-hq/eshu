@@ -14,7 +14,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -215,7 +215,7 @@ func checkDeploymentSourceTargets(
 // crossscope.ProducerReadinessMaxWait, the constant every other elapsed-time
 // readiness bound in the reducer already shares (the cross-scope floor and
 // the #6785 waits), so an operator learns one number.
-const deploymentSourceTargetWaitMaxWait = crossscope.ProducerReadinessMaxWait
+const deploymentSourceTargetWaitMaxWait = scope.ProducerReadinessMaxWait
 
 // deploymentSourceTargetWaitExceededError fails a workload materialization
 // pass whose deployment-source target has stayed absent past
@@ -290,7 +290,7 @@ func BoundDeploymentSourceDeferral(
 // bound is elapsed time because a non-counting class freezes attempt_count,
 // so an attempt comparison could never fire.
 func targetDeferralExpired(intent reducercontract.Intent, now time.Time, maxWait time.Duration) (time.Duration, bool) {
-	anchor := crossscope.ReadinessCycleAnchor(intent)
+	anchor := scope.ReadinessCycleAnchor(intent)
 	if anchor.IsZero() {
 		return 0, false
 	}
@@ -303,7 +303,7 @@ func targetDeferralExpired(intent reducercontract.Intent, now time.Time, maxWait
 // began. It is crossscope.ProducerReadinessMaxWait, the constant every other
 // elapsed-time readiness bound in the reducer shares, so an operator learns
 // one number.
-const sharedEdgeTargetWaitMaxWait = crossscope.ProducerReadinessMaxWait
+const sharedEdgeTargetWaitMaxWait = scope.ProducerReadinessMaxWait
 
 // sharedEdgeTargetWaitExceededError fails a deployable_unit_correlation pass
 // whose edge target has stayed absent past sharedEdgeTargetWaitMaxWait.

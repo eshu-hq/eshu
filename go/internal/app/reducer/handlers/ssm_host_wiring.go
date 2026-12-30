@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/ssmhost"
+	ssmhost "github.com/eshu-hq/eshu/go/internal/reducer/aws/ssm/host"
 	ssmwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/ssm"
 )
 

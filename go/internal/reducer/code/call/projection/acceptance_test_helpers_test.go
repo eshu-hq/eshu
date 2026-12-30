@@ -4,8 +4,8 @@
 package projection
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // acceptedGenerationFixed and readinessLookupFixed are local copies of the
@@ -13,14 +13,14 @@ import (
 // files cannot share unexported symbols across a package boundary (issue
 // #6061).
 
-func acceptedGenerationFixed(generationID string, ok bool) sharedintent.AcceptedGenerationLookup {
-	return func(sharedintent.AcceptanceKey) (string, bool) {
+func acceptedGenerationFixed(generationID string, ok bool) model.AcceptedGenerationLookup {
+	return func(model.AcceptanceKey) (string, bool) {
 		return generationID, ok
 	}
 }
 
-func readinessLookupFixed(ready, ok bool) gpphase.ReadinessLookup {
-	return func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) {
+func readinessLookupFixed(ready, ok bool) readiness.ReadinessLookup {
+	return func(readiness.PhaseKey, readiness.Phase) (bool, bool) {
 		return ready, ok
 	}
 }

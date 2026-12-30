@@ -10,7 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
@@ -37,7 +37,7 @@ func projectObservabilityTopology(
 	writer ObservabilityTopologyWriter,
 	scopeID, generationID string,
 	envelopes []facts.Envelope,
-) (int, int, []factdecode.QuarantinedFact, error) {
+) (int, int, []decode.QuarantinedFact, error) {
 	nodes, edges, tally, quarantined, err := ExtractObservabilityTopologyRows(envelopes)
 	if err != nil {
 		return 0, 0, nil, fmt.Errorf("extract observability topology rows: %w", err)
@@ -72,7 +72,7 @@ func (h ObservabilityCoverageMaterializationHandler) projectTopology(
 	ctx context.Context,
 	intent reducercontract.Intent,
 	envelopes []facts.Envelope,
-	quarantined []factdecode.QuarantinedFact,
+	quarantined []decode.QuarantinedFact,
 ) (int, error) {
 	topologyWriter, ok := h.EdgeWriter.(ObservabilityTopologyWriter)
 	if !ok {
@@ -86,11 +86,11 @@ func (h ObservabilityCoverageMaterializationHandler) projectTopology(
 	for _, q := range quarantined {
 		recorded[q.FactID] = struct{}{}
 	}
-	var fresh []factdecode.QuarantinedFact
+	var fresh []decode.QuarantinedFact
 	for _, q := range topologyQuarantined {
 		if _, seen := recorded[q.FactID]; !seen {
 			fresh = append(fresh, q)
 		}
 	}
-	return factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainObservabilityCoverageMaterialization, intent.ScopeID, intent.GenerationID, fresh), nil
+	return decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainObservabilityCoverageMaterialization, intent.ScopeID, intent.GenerationID, fresh), nil
 }

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/registry"
 )
 
 func TestAssetDirtyTriggerConsumerConfigDefaultsAndOverrides(t *testing.T) {
@@ -126,13 +126,13 @@ func TestSupplyChainImpactStage2BConfigDefaultsTrueAndParsesOverrides(t *testing
 func TestWithSupplyChainImpactStage2BFlagsWiringDefaults(t *testing.T) {
 	t.Parallel()
 
-	handlers := WithSupplyChainImpactStage2BFlags(reducer.SupplyChainSecurityHandlers{}, func(string) string { return "" })
+	handlers := WithSupplyChainImpactStage2BFlags(registry.SupplyChainSecurityHandlers{}, func(string) string { return "" })
 	if !handlers.SupplyChainImpactAssetIndexBackfillEnabled ||
 		!handlers.SupplyChainImpactAssetOwnedEvaluationEnabled ||
 		!handlers.SupplyChainImpactVulnIntelCutoverEnabled {
 		t.Fatalf("wired handlers must default all Stage 2B flags on, got %+v", handlers)
 	}
-	handlers = WithSupplyChainImpactStage2BFlags(reducer.SupplyChainSecurityHandlers{}, func(string) string { return "false" })
+	handlers = WithSupplyChainImpactStage2BFlags(registry.SupplyChainSecurityHandlers{}, func(string) string { return "false" })
 	if handlers.SupplyChainImpactAssetIndexBackfillEnabled ||
 		handlers.SupplyChainImpactAssetOwnedEvaluationEnabled ||
 		handlers.SupplyChainImpactVulnIntelCutoverEnabled {

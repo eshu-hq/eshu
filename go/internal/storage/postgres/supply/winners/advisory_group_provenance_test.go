@@ -11,7 +11,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	reducerderivedv1 "github.com/eshu-hq/eshu-sdk/factschema/reducerderived/v1"
 
-	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
+	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory/group"
 )
 
 // TestAdvisoryGroupWinnersReadProvenanceMembers is the #10475 regression:

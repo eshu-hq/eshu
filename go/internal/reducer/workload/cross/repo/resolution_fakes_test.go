@@ -6,7 +6,7 @@ package repo
 import (
 	"context"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
@@ -72,7 +72,7 @@ func (f *fakeResolutionPersister) ActivateResolutionGeneration(_ context.Context
 }
 
 type recordingRepoDependencyIntentWriter struct {
-	rows [][]sharedintent.Row
+	rows [][]model.Row
 	// sink receives the replace's candidates and resolved rows, which the
 	// production writer persists inside its replace transaction (#12724).
 	sink resolutionSink
@@ -99,8 +99,8 @@ func persistReplaceResolution(ctx context.Context, sink resolutionSink, req Repo
 	return sink.UpsertResolved(ctx, req.GenerationID, req.Resolved)
 }
 
-func (r *recordingRepoDependencyIntentWriter) UpsertIntents(_ context.Context, rows []sharedintent.Row) error {
-	r.rows = append(r.rows, append([]sharedintent.Row(nil), rows...))
+func (r *recordingRepoDependencyIntentWriter) UpsertIntents(_ context.Context, rows []model.Row) error {
+	r.rows = append(r.rows, append([]model.Row(nil), rows...))
 	return nil
 }
 
@@ -178,7 +178,7 @@ func (r *recordingRepoDependencyIntentWriter) ReplaceRepoDependencyGenerationInt
 		return RepoDependencyGenerationReplaceResult{}, err
 	}
 	result := RepoDependencyGenerationReplaceResult{Resolved: resolved}
-	rows := append(append([]sharedintent.Row(nil), req.RetractRows...), req.Rows...)
+	rows := append(append([]model.Row(nil), req.RetractRows...), req.Rows...)
 	if len(rows) == 0 {
 		return result, nil
 	}

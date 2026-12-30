@@ -4,7 +4,7 @@
 package registry
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	"github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
 )
 
 // serviceCatalogIncidentEvidenceLoader returns the service-scoped incident
@@ -15,7 +15,7 @@ import (
 // and never blocks the ownership/deployment/runtime/dependencies/docs lineage.
 func serviceCatalogIncidentEvidenceLoader(
 	handlers DefaultHandlers,
-) servicecatalog.ServiceScopedIncidentEvidenceLoader {
+) service.ServiceScopedIncidentEvidenceLoader {
 	if handlers.ServiceMaterializationWriter == nil || handlers.ServiceIncidentEvidenceLoader == nil {
 		return nil
 	}

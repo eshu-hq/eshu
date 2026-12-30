@@ -21,8 +21,8 @@ that is claimed or running when the event arrives depends on the path:
 
 | ID | Event | Re-opens | Selects runs by | Code |
 |---|---|---|---|---|
-| E1 | A `ci_cd_run_correlation` run finishes | `supply_chain_impact` | Every impact run at its scope's active snapshot, in any scope. No filter on the producer's scope | `storage/postgres/scope/completion/fanout.go`<br>`reducer/crossscope/dependencies.go` |
-| E2 | A `container_image_identity` run finishes | `ci_cd_run_correlation` and `supply_chain_impact` | Same as E1. Announced unless the run reports an unchanged support set; announced when that signal is absent (`ShouldEmitIdentityCompletion`) | `reducer/containerimage/container_image_identity_publication.go`<br>`storage/postgres/queue/reducer/ack.go` |
+| E1 | A `ci_cd_run_correlation` run finishes | `supply_chain_impact` | Every impact run at its scope's active snapshot, in any scope. No filter on the producer's scope | `storage/postgres/scope/completion/fanout.go`<br>`reducer/engine/cross/scope/dependencies.go` |
+| E2 | A `container_image_identity` run finishes | `ci_cd_run_correlation` and `supply_chain_impact` | Same as E1. Announced unless the run reports an unchanged support set; announced when that signal is absent (`ShouldEmitIdentityCompletion`) | `reducer/container/image/identity/publication.go`<br>`storage/postgres/queue/reducer/ack.go` |
 | E3 | One of the five value-flow producers finishes | `code_value_flow_refresh` | The one shared run. Announced only when the producer's affected-repository gate passes | `storage/postgres/queue/reducer/value_flow_refresh_ack.go` |
 | E4 | A `workload_materialization` run finishes | `service_catalog_correlation` | Finished service-catalog runs whose committed decision names the repository. Every claimed or running service-catalog run at the active snapshot is flagged to replay | `storage/postgres/queue/reducer/service_catalog_runtime_retrigger.go` |
 | E5 | A snapshot becomes active and the producer-activation consumer settles it. Off unless `ESHU_PRODUCER_ACTIVATION_CONSUMER_ENABLED` is set | `container_image_identity`, `kubernetes_correlation_materialization`, `aws_cloud_runtime_drift` | Image keys (digests, repository and tag pairs) or resource ARNs shared with the new snapshot | `storage/postgres/ingestion_producer_activation.go`<br>`go/internal/app/reducer/maintenance/producer_activation_wiring.go` |
@@ -36,8 +36,8 @@ that is claimed or running when the event arrives depends on the path:
 | E13 | A `supply_chain_impact` write touched advisory groups | `advisory_group_projection` | The touched group ids | `reducer/supplychain/core/group_projection_enqueue.go` |
 | E14 | A parked wait's condition is met | The run that parked | The scope and snapshot, the producer that finished, or the winners watermark the wait named | `storage/postgres/queue/reducer/waiting.go` |
 | E15 | The `sbom_attestation_attachment` run for a scope snapshot finishes | The parked `supply_chain_impact` run of the same scope snapshot | The same scope and snapshot. This is a parked wait, not a completion announcement | `reducer/supplychain/core/attachment_wait.go`<br>`storage/postgres/queue/reducer/waiting.go` |
-| E16 | `workload_materialization` records a repository-readiness repair | The graph-projection phase repair queue | The repositories of the workload run | `reducer/correlation/workload_materialization_repo_phase.go`<br>`reducer/intents/phase/repair/runner.go` |
-| E17 | A repository-dependency acceptance cycle completes | `workload_materialization` for one repository | Scope, snapshot, entity key, repository, and fence | `reducer/codedep/repo_dependency_projection_acceptance_cycle.go`<br>`storage/postgres/queue/reducer/replay.go` |
+| E16 | `workload_materialization` records a repository-readiness repair | The graph-projection phase repair queue | The repositories of the workload run | `reducer/workload/correlation/workload_materialization_repo_phase.go`<br>`reducer/intents/phase/repair/runner.go` |
+| E17 | A repository-dependency acceptance cycle completes | `workload_materialization` for one repository | Scope, snapshot, entity key, repository, and fence | `reducer/code/dependency/repo_projection_acceptance_cycle.go`<br>`storage/postgres/queue/reducer/replay.go` |
 | E18 | A `secrets_iam_trust_chain` run finishes | `secrets_iam_graph_projection` | The same scope | `storage/postgres/secrets_iam_graph_projection_followup.go` |
 | E19 | A `state_snapshot:` scope's snapshot becomes active | `config_state_drift` | That state scope | `storage/postgres/queue/projector/config_state_drift_trigger_hook.go` |
 | E20 | The config-state-drift catch-up sweep, every 5 minutes | `config_state_drift` | Active state scopes that have no run | `projector/config_state_drift_catchup_sweeper.go` |
@@ -46,7 +46,7 @@ that is claimed or running when the event arrives depends on the path:
 
 ## The cross-scope dependency catalog
 
-`dependencyCatalog` in `reducer/crossscope/dependencies.go` is the single list of
+`dependencyCatalog` in `reducer/engine/cross/scope/dependencies.go` is the single list of
 producer and consumer pairs for the completion announcement (E1 to E3).
 
 | Consumer | Producers it depends on |
@@ -57,9 +57,9 @@ producer and consumer pairs for the completion announcement (E1 to E3).
 
 A consumer that starts while a producer's snapshot is still activating defers
 without spending an attempt, and proceeds on the current answer after 30 minutes
-(`ProducerReadinessMaxWait` in `reducer/crossscope/readiness_floor.go`). Only two
+(`ProducerReadinessMaxWait` in `reducer/engine/cross/scope/readiness_floor.go`). Only two
 producers have a collector kind mapped for that check: `container_image_identity`
-and `ci_cd_run_correlation` (`reducer/crossscope/producer_kinds.go`).
+and `ci_cd_run_correlation` (`reducer/engine/cross/scope/producer_kinds.go`).
 
 ## Maintenance re-open, per correlation
 

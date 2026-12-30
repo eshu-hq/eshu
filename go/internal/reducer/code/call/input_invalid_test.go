@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
@@ -225,7 +225,7 @@ func TestDecodeCodegraphTreatsAbsentSchemaVersionAsLatestMajor(t *testing.T) {
 			"parsed_file_data": map[string]any{"path": "/repo/app.go"},
 		},
 	}
-	file, err := schemadecode.DecodeCodegraphFile(validFile)
+	file, err := schema.DecodeCodegraphFile(validFile)
 	if err != nil {
 		t.Fatalf("decodeCodegraphFile(no SchemaVersion) error = %v, want nil (an absent version must decode as the latest major)", err)
 	}
@@ -239,7 +239,7 @@ func TestDecodeCodegraphTreatsAbsentSchemaVersionAsLatestMajor(t *testing.T) {
 		FactKind: "repository",
 		Payload:  map[string]any{"repo_id": "repo-noversion"},
 	}
-	repo, err := schemadecode.DecodeCodegraphRepository(validRepo)
+	repo, err := schema.DecodeCodegraphRepository(validRepo)
 	if err != nil {
 		t.Fatalf("decodeCodegraphRepository(no SchemaVersion) error = %v, want nil", err)
 	}
@@ -257,10 +257,10 @@ func TestDecodeCodegraphTreatsAbsentSchemaVersionAsLatestMajor(t *testing.T) {
 			"parsed_file_data": map[string]any{"path": "/repo/app.go"},
 		},
 	}
-	if _, err := schemadecode.DecodeCodegraphFile(missingRepoID); err == nil {
+	if _, err := schema.DecodeCodegraphFile(missingRepoID); err == nil {
 		t.Fatalf("decodeCodegraphFile(missing repo_id) error = nil, want an input_invalid *factDecodeError")
 	} else {
-		q, quarantinable, fatal := factdecode.PartitionDecodeFailures(missingRepoID, err)
+		q, quarantinable, fatal := decode.PartitionDecodeFailures(missingRepoID, err)
 		if !quarantinable {
 			t.Fatalf("partitionDecodeFailures classified the missing-repo_id decode error as fatal (%v), want a quarantinable input_invalid", fatal)
 		}

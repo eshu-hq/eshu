@@ -14,7 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	incidentreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/incident/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -155,7 +155,7 @@ func TestIncidentRoutingZeroRefreshDeltaStaysPartial(t *testing.T) {
 	t.Parallel()
 
 	loader := &countingRoutingLoader{raw: IncidentRoutingRawEvidence{Facts: []facts.Envelope{{
-		FactID: "repo-1", FactKind: factload.FactKindRepository, Payload: map[string]any{"delta_generation": true},
+		FactID: "repo-1", FactKind: load.FactKindRepository, Payload: map[string]any{"delta_generation": true},
 	}}}}
 	projector := &probingReadModelProjector{has: true}
 	handler := IncidentRoutingMaterializationHandler{Loader: loader, Writer: &topologyCapableWriter{}, ReadModelProjector: projector}

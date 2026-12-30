@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // TestSelectPartitionBatchKeepsBlockedRowWhileProducerIsInFlight covers the
@@ -28,7 +28,7 @@ func TestSelectPartitionBatchKeepsBlockedRowWhileProducerIsInFlight(t *testing.T
 	accepted := acceptedGenerationFixed("gen-old", true)
 	newReader := func(superseded map[string]struct{}) *supersededReader {
 		return &supersededReader{
-			stubSharedIntentReader: stubSharedIntentReader{pending: []sharedintent.Row{row}},
+			stubSharedIntentReader: stubSharedIntentReader{pending: []model.Row{row}},
 			superseded:             superseded,
 		}
 	}

@@ -13,8 +13,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	incidentfacts "github.com/eshu-hq/eshu/go/internal/facts/incident"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	incidentreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/incident/readmodel"
 )
 
@@ -95,7 +95,7 @@ func TestIncidentRoutingMaterializationHandlerDeltaGenerationNotComplete(t *test
 
 	repo := facts.Envelope{
 		FactID:        "f-repo-1",
-		FactKind:      factload.FactKindRepository,
+		FactKind:      load.FactKindRepository,
 		SchemaVersion: "1.0.0",
 		Payload:       map[string]any{"repo_id": "repo-1", "delta_generation": true},
 	}
@@ -136,7 +136,7 @@ func TestIncidentRoutingMaterializationHandlerCountsSharedQuarantineOnce(t *test
 		Payload:       map[string]any{"provider": "pagerduty"}, // missing provider_incident_id
 	}
 	proj := &recordingIncidentReadModelProjector{result: incidentreadmodel.Result{
-		Quarantined: []factdecode.QuarantinedFact{{
+		Quarantined: []decode.QuarantinedFact{{
 			FactID:         "f-bad-inc",
 			FactKind:       incidentfacts.IncidentRecordFactKind,
 			Field:          "provider_incident_id",

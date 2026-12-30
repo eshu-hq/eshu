@@ -9,9 +9,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 type containerImageRefEvidence struct {
@@ -119,10 +119,10 @@ func extractContainerImageRefsWithQuarantine(
 	envelopes []facts.Envelope,
 	slsaDigest map[string]slsaDigestAnchor,
 	ownerRepositoryID string,
-) ([]containerImageRefEvidence, map[string]ciRunDigestAnchor, []factdecode.QuarantinedFact, error) {
+) ([]containerImageRefEvidence, map[string]ciRunDigestAnchor, []decode.QuarantinedFact, error) {
 	byRef := make(map[string]containerImageRefEvidence)
 	ciRunDigest := make(map[string]ciRunDigestAnchor)
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, ref := range extractOCIConfigProvenanceRefs(envelopes) {
 		mergeContainerImageRef(byRef, ref)
 	}
@@ -139,11 +139,11 @@ func extractContainerImageRefsWithQuarantine(
 	quarantined = append(quarantined, runQuarantine...)
 	for _, envelope := range envelopes {
 		switch envelope.FactKind {
-		case factload.FactKindContentEntity:
+		case load.FactKindContentEntity:
 			for _, imageRef := range contentEntityContainerImages(envelope.Payload) {
 				addContainerImageRef(byRef, imageRef, "", containerImageAnchorsFromEnvelope(envelope), envelope.FactID)
 			}
-		case factload.FactKindFile:
+		case load.FactKindFile:
 			if baseRef, ok := dockerfileBaseImageFromFileFact(envelope.Payload); ok {
 				addContainerImageRef(byRef, baseRef, "", containerImageBaseAnchorsFromEnvelope(envelope), envelope.FactID)
 			}
@@ -156,12 +156,12 @@ func extractContainerImageRefsWithQuarantine(
 				quarantined = append(quarantined, q)
 			}
 		case cloud.AWSRelationshipFactKind:
-			if payloadcore.PayloadStr(envelope.Payload, "target_type") != "container_image" {
+			if payload.PayloadStr(envelope.Payload, "target_type") != "container_image" {
 				continue
 			}
 			addContainerImageRef(
 				byRef,
-				payloadcore.PayloadStr(envelope.Payload, "target_resource_id"),
+				payload.PayloadStr(envelope.Payload, "target_resource_id"),
 				mapStringValue(envelope.Payload, "attributes", "resolved_image_uri"),
 				containerImageAnchorsFromEnvelope(envelope),
 				envelope.FactID,
@@ -246,11 +246,11 @@ func addContainerImageRef(
 	if resolvedDigest := DigestFromImageRef(resolvedImageRef); resolvedDigest != "" {
 		ref.resolvedDigest = resolvedDigest
 	}
-	ref.sourceRepositoryIDs = payloadcore.UniqueSortedStrings(ref.sourceRepositoryIDs)
-	ref.buildProvenanceRepositoryIDs = payloadcore.UniqueSortedStrings(ref.buildProvenanceRepositoryIDs)
-	ref.baseImageForRepositoryIDs = payloadcore.UniqueSortedStrings(ref.baseImageForRepositoryIDs)
-	ref.workloadIDs = payloadcore.UniqueSortedStrings(ref.workloadIDs)
-	ref.serviceIDs = payloadcore.UniqueSortedStrings(ref.serviceIDs)
+	ref.sourceRepositoryIDs = payload.UniqueSortedStrings(ref.sourceRepositoryIDs)
+	ref.buildProvenanceRepositoryIDs = payload.UniqueSortedStrings(ref.buildProvenanceRepositoryIDs)
+	ref.baseImageForRepositoryIDs = payload.UniqueSortedStrings(ref.baseImageForRepositoryIDs)
+	ref.workloadIDs = payload.UniqueSortedStrings(ref.workloadIDs)
+	ref.serviceIDs = payload.UniqueSortedStrings(ref.serviceIDs)
 	byRef[parsed.Raw] = ref
 }
 
@@ -276,12 +276,12 @@ func mergeContainerImageRef(byRef map[string]containerImageRefEvidence, next con
 	ref.baseImageForRepositoryIDs = append(ref.baseImageForRepositoryIDs, next.baseImageForRepositoryIDs...)
 	ref.workloadIDs = append(ref.workloadIDs, next.workloadIDs...)
 	ref.serviceIDs = append(ref.serviceIDs, next.serviceIDs...)
-	ref.factIDs = payloadcore.UniqueSortedStrings(ref.factIDs)
-	ref.sourceRepositoryIDs = payloadcore.UniqueSortedStrings(ref.sourceRepositoryIDs)
-	ref.buildProvenanceRepositoryIDs = payloadcore.UniqueSortedStrings(ref.buildProvenanceRepositoryIDs)
-	ref.baseImageForRepositoryIDs = payloadcore.UniqueSortedStrings(ref.baseImageForRepositoryIDs)
-	ref.workloadIDs = payloadcore.UniqueSortedStrings(ref.workloadIDs)
-	ref.serviceIDs = payloadcore.UniqueSortedStrings(ref.serviceIDs)
+	ref.factIDs = payload.UniqueSortedStrings(ref.factIDs)
+	ref.sourceRepositoryIDs = payload.UniqueSortedStrings(ref.sourceRepositoryIDs)
+	ref.buildProvenanceRepositoryIDs = payload.UniqueSortedStrings(ref.buildProvenanceRepositoryIDs)
+	ref.baseImageForRepositoryIDs = payload.UniqueSortedStrings(ref.baseImageForRepositoryIDs)
+	ref.workloadIDs = payload.UniqueSortedStrings(ref.workloadIDs)
+	ref.serviceIDs = payload.UniqueSortedStrings(ref.serviceIDs)
 	byRef[next.imageRef] = ref
 }
 
@@ -321,10 +321,10 @@ func addContainerImageDigestRef(
 	ref.buildProvenanceRepositoryIDs = append(ref.buildProvenanceRepositoryIDs, anchors.buildProvenanceRepositoryIDs...)
 	ref.workloadIDs = append(ref.workloadIDs, anchors.workloadIDs...)
 	ref.serviceIDs = append(ref.serviceIDs, anchors.serviceIDs...)
-	ref.sourceRepositoryIDs = payloadcore.UniqueSortedStrings(ref.sourceRepositoryIDs)
-	ref.buildProvenanceRepositoryIDs = payloadcore.UniqueSortedStrings(ref.buildProvenanceRepositoryIDs)
-	ref.workloadIDs = payloadcore.UniqueSortedStrings(ref.workloadIDs)
-	ref.serviceIDs = payloadcore.UniqueSortedStrings(ref.serviceIDs)
+	ref.sourceRepositoryIDs = payload.UniqueSortedStrings(ref.sourceRepositoryIDs)
+	ref.buildProvenanceRepositoryIDs = payload.UniqueSortedStrings(ref.buildProvenanceRepositoryIDs)
+	ref.workloadIDs = payload.UniqueSortedStrings(ref.workloadIDs)
+	ref.serviceIDs = payload.UniqueSortedStrings(ref.serviceIDs)
 	byRef[refKey] = ref
 }
 
@@ -349,13 +349,13 @@ func recordCIRunDigestAnchor(
 	}
 	anchor := byDigest[digest]
 	if commitSHA != "" {
-		anchor.revisions = payloadcore.UniqueSortedStrings(append(anchor.revisions, commitSHA))
+		anchor.revisions = payload.UniqueSortedStrings(append(anchor.revisions, commitSHA))
 	}
 	if repositoryID != "" {
-		anchor.sourceRepositoryIDs = payloadcore.UniqueSortedStrings(append(anchor.sourceRepositoryIDs, repositoryID))
+		anchor.sourceRepositoryIDs = payload.UniqueSortedStrings(append(anchor.sourceRepositoryIDs, repositoryID))
 	}
 	if run.factID != "" {
-		anchor.factIDs = payloadcore.UniqueSortedStrings(append(anchor.factIDs, run.factID))
+		anchor.factIDs = payload.UniqueSortedStrings(append(anchor.factIDs, run.factID))
 	}
 	byDigest[digest] = anchor
 }
@@ -363,7 +363,7 @@ func recordCIRunDigestAnchor(
 func containerImageAnchorsFromEnvelope(envelope facts.Envelope) containerImageRefAnchors {
 	return containerImageRefAnchors{
 		sourceRepositoryIDs: containerImageSourceRepositoryIDs(envelope),
-		workloadIDs:         payloadcore.SupplyChainWorkloadIDsFromPayload(envelope.Payload),
+		workloadIDs:         payload.SupplyChainWorkloadIDsFromPayload(envelope.Payload),
 		serviceIDs:          containerImageServiceIDsFromPayload(envelope.Payload),
 	}
 }
@@ -371,17 +371,17 @@ func containerImageAnchorsFromEnvelope(envelope facts.Envelope) containerImageRe
 func containerImageSourceRepositoryIDs(envelope facts.Envelope) []string {
 	var out []string
 	out = append(out, []string{
-		payloadcore.PayloadStr(envelope.Payload, "source_repository_id"),
-		payloadcore.PayloadStr(envelope.Payload, "repo_id"),
-		payloadcore.RepositoryIDFromReducerScope(payloadcore.PayloadStr(envelope.Payload, "scope_id")),
-		payloadcore.RepositoryIDFromReducerScope(envelope.ScopeID),
+		payload.PayloadStr(envelope.Payload, "source_repository_id"),
+		payload.PayloadStr(envelope.Payload, "repo_id"),
+		payload.RepositoryIDFromReducerScope(payload.PayloadStr(envelope.Payload, "scope_id")),
+		payload.RepositoryIDFromReducerScope(envelope.ScopeID),
 	}...)
-	if repositoryID := payloadcore.PayloadStr(envelope.Payload, "repository_id"); repositoryID != "" &&
+	if repositoryID := payload.PayloadStr(envelope.Payload, "repository_id"); repositoryID != "" &&
 		!strings.HasPrefix(repositoryID, "oci-registry://") {
 		out = append(out, repositoryID)
 	}
-	for _, scopeID := range payloadcore.PayloadOrderedStrings(envelope.Payload, "related_scope_ids") {
-		out = append(out, payloadcore.RepositoryIDFromReducerScope(scopeID))
+	for _, scopeID := range payload.PayloadOrderedStrings(envelope.Payload, "related_scope_ids") {
+		out = append(out, payload.RepositoryIDFromReducerScope(scopeID))
 	}
-	return payloadcore.UniqueSortedStrings(out)
+	return payload.UniqueSortedStrings(out)
 }

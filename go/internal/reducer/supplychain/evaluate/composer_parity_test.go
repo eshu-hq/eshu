@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	scevaluate "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
@@ -251,7 +251,7 @@ func composerManifestContentEntityFact(
 	observedAt := time.Date(2026, 5, 31, 12, 0, 0, 0, time.UTC)
 	return facts.Envelope{
 		FactID:      factID,
-		FactKind:    factload.FactKindContentEntity,
+		FactKind:    load.FactKindContentEntity,
 		ObservedAt:  observedAt,
 		SourceRef:   facts.Ref{SourceSystem: "git"},
 		IsTombstone: false,

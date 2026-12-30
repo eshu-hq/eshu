@@ -11,21 +11,21 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/codedep"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/retract"
 )
 
 // workloadMaterializationRepoReadinessKey forwards to
 // [gpphase.WorkloadMaterializationRepoReadinessKey].
-func workloadMaterializationRepoReadinessKey(scopeID, repoID, generationID string) gpphase.PhaseKey {
-	return gpphase.WorkloadMaterializationRepoReadinessKey(scopeID, repoID, generationID)
+func workloadMaterializationRepoReadinessKey(scopeID, repoID, generationID string) readiness.PhaseKey {
+	return readiness.WorkloadMaterializationRepoReadinessKey(scopeID, repoID, generationID)
 }
 
 // repoReadinessPhaseStates builds one workload-materialization phase-state row
@@ -39,21 +39,21 @@ func repoReadinessPhaseStates(
 	scopeID, generationID string,
 	repoIDs []string,
 	observedAt time.Time,
-) []gpphase.PhaseState {
+) []readiness.PhaseState {
 	if observedAt.IsZero() {
 		observedAt = time.Now().UTC()
 	}
 	observedAt = observedAt.UTC()
 
-	states := make([]gpphase.PhaseState, 0, len(repoIDs))
+	states := make([]readiness.PhaseState, 0, len(repoIDs))
 	for _, repoID := range repoIDs {
 		key := workloadMaterializationRepoReadinessKey(scopeID, repoID, generationID)
 		if err := key.Validate(); err != nil {
 			continue
 		}
-		states = append(states, gpphase.PhaseState{
+		states = append(states, readiness.PhaseState{
 			Key:         key,
-			Phase:       gpphase.PhaseWorkloadMaterialization,
+			Phase:       readiness.PhaseWorkloadMaterialization,
 			CommittedAt: observedAt,
 			UpdatedAt:   observedAt,
 		})
@@ -65,9 +65,9 @@ func repoReadinessPhaseStates(
 // stale rows must be cleared before a repo's workload-materialization phase gate
 // is opened: the (repo_id, path) endpoint presence the handles_route gate reads,
 // and the repo→workload presence the runs_in gate reads.
-var repoReadinessPresenceKeyspaces = []gpphase.Keyspace{
-	gpphase.KeyspaceAPIEndpointRepoPath,
-	gpphase.KeyspaceRepoWorkloadPresence,
+var repoReadinessPresenceKeyspaces = []readiness.Keyspace{
+	readiness.KeyspaceAPIEndpointRepoPath,
+	readiness.KeyspaceRepoWorkloadPresence,
 }
 
 // publishRepoReadinessPhases publishes the repo-keyed workload-materialization
@@ -91,8 +91,8 @@ var repoReadinessPresenceKeyspaces = []gpphase.Keyspace{
 // presence writer (gate off) skips the retract.
 func publishRepoReadinessPhases(
 	ctx context.Context,
-	publisher gpphase.PhasePublisher,
-	presenceWriter gpphase.EndpointPresenceWriter,
+	publisher readiness.PhasePublisher,
+	presenceWriter readiness.EndpointPresenceWriter,
 	scopeID, generationID string,
 	repoIDs []string,
 	observedAt time.Time,
@@ -102,36 +102,36 @@ func publishRepoReadinessPhases(
 
 func publishRepoDependencyReadinessFenceWithRepair(
 	ctx context.Context,
-	publisher gpphase.PhasePublisher,
-	repairQueue gpphase.PhaseRepairQueue,
+	publisher readiness.PhasePublisher,
+	repairQueue readiness.PhaseRepairQueue,
 	intent reducercontract.Intent,
 	observedAt time.Time,
 ) error {
 	if publisher == nil {
 		return nil
 	}
-	fence, _ := intent.Payload[codedep.RepoDependencyReadinessFencePayloadKey].(string)
-	repoID, _ := intent.Payload[codedep.RepoDependencyReadinessRepoIDPayloadKey].(string)
+	fence, _ := intent.Payload[dependency.RepoDependencyReadinessFencePayloadKey].(string)
+	repoID, _ := intent.Payload[dependency.RepoDependencyReadinessRepoIDPayloadKey].(string)
 	fence = strings.TrimSpace(fence)
 	repoID = strings.TrimSpace(repoID)
 	if fence == "" || repoID == "" {
 		return nil
 	}
 	key := workloadMaterializationRepoReadinessKey(intent.ScopeID, repoID, intent.GenerationID)
-	key.SourceRunID = codedep.RepoDependencyReadinessFenceSourceRunID(fence)
+	key.SourceRunID = dependency.RepoDependencyReadinessFenceSourceRunID(fence)
 	if err := key.Validate(); err != nil {
 		return fmt.Errorf("build repo dependency workload readiness fence: %w", err)
 	}
 	if observedAt.IsZero() {
 		observedAt = time.Now().UTC()
 	}
-	state := gpphase.PhaseState{
+	state := readiness.PhaseState{
 		Key:         key,
-		Phase:       gpphase.PhaseWorkloadMaterialization,
+		Phase:       readiness.PhaseWorkloadMaterialization,
 		CommittedAt: observedAt.UTC(),
 		UpdatedAt:   observedAt.UTC(),
 	}
-	if err := gpphase.PublishPhaseStatesWithRepair(ctx, publisher, repairQueue, []gpphase.PhaseState{state}); err != nil {
+	if err := readiness.PublishPhaseStatesWithRepair(ctx, publisher, repairQueue, []readiness.PhaseState{state}); err != nil {
 		return fmt.Errorf("publish repo dependency workload readiness fence: %w", err)
 	}
 	return nil
@@ -139,8 +139,8 @@ func publishRepoDependencyReadinessFenceWithRepair(
 
 func enqueueRepoReadinessPhaseRepairs(
 	ctx context.Context,
-	repairQueue gpphase.PhaseRepairQueue,
-	presenceWriter gpphase.EndpointPresenceWriter,
+	repairQueue readiness.PhaseRepairQueue,
+	presenceWriter readiness.EndpointPresenceWriter,
 	scopeID, generationID string,
 	repoIDs []string,
 	observedAt time.Time,
@@ -160,7 +160,7 @@ func enqueueRepoReadinessPhaseRepairs(
 	if cause != nil {
 		reason = cause.Error()
 	}
-	repairs := gpphase.PhaseRepairsFromStates(states, reason, time.Now().UTC())
+	repairs := readiness.PhaseRepairsFromStates(states, reason, time.Now().UTC())
 	if err := repairQueue.Enqueue(ctx, repairs); err != nil {
 		return fmt.Errorf("enqueue repo workload-materialization readiness repairs: %w", err)
 	}
@@ -203,11 +203,11 @@ func projectionRepoReadinessRepoIDs(projection *workload.ProjectionResult) []str
 // the positive evidence of which repositories this generation fully covers
 // for the stale repository-edge retract (#7285). The read is kind-filtered
 // when the store implements FactKindLoader, as the Postgres FactStore does.
-func loadScopeRepositoryFacts(ctx context.Context, loader factload.FactLoader, scopeID, generationID string) ([]facts.Envelope, error) {
+func loadScopeRepositoryFacts(ctx context.Context, loader load.FactLoader, scopeID, generationID string) ([]facts.Envelope, error) {
 	if loader == nil {
 		return nil, nil
 	}
-	envelopes, err := factload.LoadFactsForKinds(ctx, loader, scopeID, generationID, []string{factload.FactKindRepository})
+	envelopes, err := load.LoadFactsForKinds(ctx, loader, scopeID, generationID, []string{load.FactKindRepository})
 	if err != nil {
 		return nil, fmt.Errorf("load repository facts for workload materialization: %w", err)
 	}
@@ -243,7 +243,7 @@ func (c *repoFactCapture) record(scopeID, generationID string, envelopes []facts
 	}
 	var repos []facts.Envelope
 	for _, env := range envelopes {
-		if env.FactKind == factload.FactKindRepository {
+		if env.FactKind == load.FactKindRepository {
 			repos = append(repos, env)
 		}
 	}
@@ -252,7 +252,7 @@ func (c *repoFactCapture) record(scopeID, generationID string, envelopes []facts
 }
 
 type capturingFactLoader struct {
-	base    factload.FactLoader
+	base    load.FactLoader
 	capture *repoFactCapture
 }
 
@@ -267,12 +267,12 @@ func (l capturingFactLoader) ListFacts(ctx context.Context, scopeID, generationI
 func (l capturingFactLoader) ListFactsByKind(ctx context.Context, scopeID, generationID string, factKinds []string) ([]facts.Envelope, error) {
 	var envelopes []facts.Envelope
 	var err error
-	if typed, ok := l.base.(factload.FactKindLoader); ok {
+	if typed, ok := l.base.(load.FactKindLoader); ok {
 		envelopes, err = typed.ListFactsByKind(ctx, scopeID, generationID, factKinds)
 	} else {
 		envelopes, err = l.base.ListFacts(ctx, scopeID, generationID)
 	}
-	if err == nil && slices.Contains(factKinds, factload.FactKindRepository) {
+	if err == nil && slices.Contains(factKinds, load.FactKindRepository) {
 		l.capture.record(scopeID, generationID, envelopes)
 	}
 	return envelopes, err
@@ -294,8 +294,8 @@ func (l capturingWorkloadCandidateLoader) ListScopeWorkloadCandidateFacts(ctx co
 // wrapRepoFactsCapture wraps base to capture scope-local repository facts
 // while preserving exact optional-interface satisfaction for probing and
 // SQL-projected fact reads.
-func wrapRepoFactsCapture(base factload.FactLoader, capture *repoFactCapture) factload.FactLoader {
-	prober, hasProbe := base.(factload.WorkloadCandidateProbe)
+func wrapRepoFactsCapture(base load.FactLoader, capture *repoFactCapture) load.FactLoader {
+	prober, hasProbe := base.(load.WorkloadCandidateProbe)
 	cand, hasCand := base.(workload.ScopeWorkloadCandidateFactLoader)
 	overlay, hasOverlay := base.(workload.ScopeOverlayEnvironmentFileFactLoader)
 	core := capturingFactLoader{base: base, capture: capture}
@@ -304,20 +304,20 @@ func wrapRepoFactsCapture(base factload.FactLoader, capture *repoFactCapture) fa
 	case hasProbe && hasCand && hasOverlay:
 		return struct {
 			capturingFactLoader
-			factload.WorkloadCandidateProbe
+			load.WorkloadCandidateProbe
 			capturingWorkloadCandidateLoader
 			workload.ScopeOverlayEnvironmentFileFactLoader
 		}{core, prober, c, overlay}
 	case hasProbe && hasCand:
 		return struct {
 			capturingFactLoader
-			factload.WorkloadCandidateProbe
+			load.WorkloadCandidateProbe
 			capturingWorkloadCandidateLoader
 		}{core, prober, c}
 	case hasProbe && hasOverlay:
 		return struct {
 			capturingFactLoader
-			factload.WorkloadCandidateProbe
+			load.WorkloadCandidateProbe
 			workload.ScopeOverlayEnvironmentFileFactLoader
 		}{core, prober, overlay}
 	case hasCand && hasOverlay:
@@ -329,7 +329,7 @@ func wrapRepoFactsCapture(base factload.FactLoader, capture *repoFactCapture) fa
 	case hasProbe:
 		return struct {
 			capturingFactLoader
-			factload.WorkloadCandidateProbe
+			load.WorkloadCandidateProbe
 		}{core, prober}
 	case hasCand:
 		return struct {
@@ -443,10 +443,10 @@ func repositoryGraphIDsFromEnvelopes(envelopes []facts.Envelope) []string {
 	seen := make(map[string]struct{})
 	repoIDs := make([]string, 0)
 	for _, env := range envelopes {
-		if env.FactKind != factload.FactKindRepository {
+		if env.FactKind != load.FactKindRepository {
 			continue
 		}
-		repoID := strings.TrimSpace(payloadcore.PayloadStr(env.Payload, "graph_id"))
+		repoID := strings.TrimSpace(payload.PayloadStr(env.Payload, "graph_id"))
 		if repoID == "" {
 			continue
 		}

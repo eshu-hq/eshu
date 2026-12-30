@@ -10,8 +10,8 @@ import (
 
 	crossplanepath "github.com/eshu-hq/eshu/go/internal/contract/crossplane/chain"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -23,7 +23,7 @@ func extractCrossplaneCompositionTargetKeys(envelopes []facts.Envelope) []Compos
 	seen := make(map[CompositionTargetKey]struct{})
 	var keys []CompositionTargetKey
 	for _, envelope := range envelopes {
-		if envelope.FactKind != factload.FactKindContentEntity || envelope.IsTombstone {
+		if envelope.FactKind != load.FactKindContentEntity || envelope.IsTombstone {
 			continue
 		}
 		if crossplaneContentEntityType(envelope.Payload) != crossplaneEntityTypeComposition {
@@ -66,12 +66,12 @@ func hasUnresolvedCompositionTargetKey(targetKeys []CompositionTargetKey, rows [
 	}
 	resolved := make(map[CompositionTargetKey]struct{}, len(targetKeys))
 	for _, row := range rows {
-		if payloadcore.AnyToString(row["rel_type"]) != crossplaneImplementsRelType {
+		if payload.AnyToString(row["rel_type"]) != crossplaneImplementsRelType {
 			continue
 		}
 		resolved[CompositionTargetKey{
-			CompositeGroup: payloadcore.AnyToString(row["claim_group"]),
-			CompositeKind:  payloadcore.AnyToString(row["claim_kind"]),
+			CompositeGroup: payload.AnyToString(row["claim_group"]),
+			CompositeKind:  payload.AnyToString(row["claim_kind"]),
 		}] = struct{}{}
 	}
 	for _, key := range targetKeys {
@@ -102,13 +102,13 @@ func (h CrossplaneSatisfiedByMaterializationHandler) updateConfirmedCompositionT
 	implementsByKey := make(map[CompositionTargetKey][]map[string]any, len(targetKeys))
 	implementsRows := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
-		if payloadcore.AnyToString(row["rel_type"]) != crossplaneImplementsRelType {
+		if payload.AnyToString(row["rel_type"]) != crossplaneImplementsRelType {
 			continue
 		}
 		implementsRows = append(implementsRows, row)
 		key := CompositionTargetKey{
-			CompositeGroup: payloadcore.AnyToString(row["claim_group"]),
-			CompositeKind:  payloadcore.AnyToString(row["claim_kind"]),
+			CompositeGroup: payload.AnyToString(row["claim_group"]),
+			CompositeKind:  payload.AnyToString(row["claim_kind"]),
 		}
 		implementsByKey[key] = append(implementsByKey[key], row)
 	}
@@ -153,7 +153,7 @@ func confirmedCompositionKeyXRDUID(resolvedRows []map[string]any, confirmedPairs
 	}
 	commonXRD := ""
 	for _, row := range resolvedRows {
-		xrdUID := payloadcore.AnyToString(row["xrd_uid"])
+		xrdUID := payload.AnyToString(row["xrd_uid"])
 		if xrdUID == "" {
 			return ""
 		}

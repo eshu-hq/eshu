@@ -19,10 +19,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -114,7 +114,7 @@ type EC2UsesProfileEdgeWriter interface {
 //
 // See issue #1146 PR-B.
 type EC2UsesProfileMaterializationHandler struct {
-	FactLoader factload.FactLoader
+	FactLoader load.FactLoader
 	EdgeWriter EC2UsesProfileEdgeWriter
 	// ReadinessLookup reports whether a canonical-nodes-committed phase has been
 	// published for a given phase key. The handler queries it once per endpoint
@@ -181,7 +181,7 @@ func (h EC2UsesProfileMaterializationHandler) Handle(
 	}
 
 	loadStart := time.Now()
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
@@ -207,7 +207,7 @@ func (h EC2UsesProfileMaterializationHandler) Handle(
 	// missing required identity field) is quarantined as a visible input_invalid
 	// dead-letter — counter + structured error log — while the batch's valid
 	// facts still project below.
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainEC2UsesProfileMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainEC2UsesProfileMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 	extractDuration := time.Since(extractStart)
 
 	skipRetract, err := h.shouldSkipRetract(ctx, intent)
@@ -272,7 +272,7 @@ func (h EC2UsesProfileMaterializationHandler) Handle(
 			inputInvalidCount,
 		),
 		CanonicalWrites: len(rows),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 
@@ -347,7 +347,7 @@ func (h EC2UsesProfileMaterializationHandler) recordEdgeCounter(
 	}
 	counts := make(map[string]int, len(rows))
 	for _, row := range rows {
-		counts[payloadcore.AnyToString(row["resolution_mode"])]++
+		counts[payload.AnyToString(row["resolution_mode"])]++
 	}
 	for mode, count := range counts {
 		h.Instruments.EC2UsesProfileEdges.Add(ctx, int64(count), metric.WithAttributes(
@@ -462,8 +462,8 @@ func logEC2UsesProfileMaterializationCompleted(
 		slog.Int("resource_fact_count", timing.resourceCount),
 		slog.Int("posture_fact_count", timing.postureCount),
 		slog.Int("edge_count", timing.edgeCount),
-		slog.String("resolved_by_mode", payloadcore.FormatTally(timing.resolvedByMode)),
-		slog.String("skipped_by_reason", payloadcore.FormatTally(timing.skippedByReason)),
+		slog.String("resolved_by_mode", payload.FormatTally(timing.resolvedByMode)),
+		slog.String("skipped_by_reason", payload.FormatTally(timing.skippedByReason)),
 		slog.Bool("skip_retract", timing.skipRetract),
 		slog.Float64("load_facts_duration_seconds", timing.loadDuration.Seconds()),
 		slog.Float64("resolve_duration_seconds", timing.extractDuration.Seconds()),

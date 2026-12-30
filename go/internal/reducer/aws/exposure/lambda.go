@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // LambdaTriggerKind identifies a supported Lambda internet exposure trigger.
@@ -214,29 +214,29 @@ func evaluateLambdaALB(trig LambdaTrigger) ExposureAssessment {
 }
 
 func extractLambdaFunctionURLMeta(rec indirectResource) (fnURL, authType string, hasURL bool) {
-	fnURL = strings.TrimSpace(payloadcore.PayloadString(rec.attrs, "function_url"))
-	authType = strings.TrimSpace(payloadcore.PayloadString(rec.attrs, "function_url_auth_type"))
+	fnURL = strings.TrimSpace(payload.PayloadString(rec.attrs, "function_url"))
+	authType = strings.TrimSpace(payload.PayloadString(rec.attrs, "function_url_auth_type"))
 	if authType == "" {
-		authType = strings.TrimSpace(payloadcore.PayloadString(rec.attrs, "auth_type"))
+		authType = strings.TrimSpace(payload.PayloadString(rec.attrs, "auth_type"))
 	}
-	if cfg := payloadcore.PayloadMap(rec.attrs, "function_url_config"); len(cfg) > 0 {
+	if cfg := payload.PayloadMap(rec.attrs, "function_url_config"); len(cfg) > 0 {
 		if fnURL == "" {
-			fnURL = strings.TrimSpace(payloadcore.PayloadString(cfg, "function_url"))
+			fnURL = strings.TrimSpace(payload.PayloadString(cfg, "function_url"))
 		}
 		if authType == "" {
-			authType = strings.TrimSpace(payloadcore.PayloadString(cfg, "auth_type"))
+			authType = strings.TrimSpace(payload.PayloadString(cfg, "auth_type"))
 		}
 	}
 	return fnURL, authType, fnURL != "" || authType != ""
 }
 
 func lambdaInVPC(rec indirectResource) bool {
-	if vpcCfg := payloadcore.PayloadMap(rec.attrs, "vpc_config"); len(vpcCfg) > 0 {
-		if strings.TrimSpace(payloadcore.PayloadString(vpcCfg, "vpc_id")) != "" {
+	if vpcCfg := payload.PayloadMap(rec.attrs, "vpc_config"); len(vpcCfg) > 0 {
+		if strings.TrimSpace(payload.PayloadString(vpcCfg, "vpc_id")) != "" {
 			return true
 		}
 	}
-	return strings.TrimSpace(payloadcore.PayloadString(rec.attrs, "vpc_id")) != ""
+	return strings.TrimSpace(payload.PayloadString(rec.attrs, "vpc_id")) != ""
 }
 
 func (t *indirectTopology) buildLambdaExposureAssessment(
@@ -375,10 +375,10 @@ func (t *indirectTopology) apiGatewayV2TargetsBackend(apiUID, backendUID string)
 }
 
 func extractAPIGWEndpointTypes(attrs map[string]any) []string {
-	if types := payloadcore.ToStringSlice(attrs["endpoint_types"]); len(types) > 0 {
+	if types := payload.ToStringSlice(attrs["endpoint_types"]); len(types) > 0 {
 		return types
 	}
-	if single := strings.TrimSpace(payloadcore.PayloadString(attrs, "endpoint_type")); single != "" {
+	if single := strings.TrimSpace(payload.PayloadString(attrs, "endpoint_type")); single != "" {
 		return []string{single}
 	}
 	return nil

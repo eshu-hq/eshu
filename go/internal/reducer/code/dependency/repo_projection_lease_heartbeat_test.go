@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // #12508 heartbeat path: a renewal in flight when the heartbeat is stopped for
@@ -90,17 +90,17 @@ func (*renewalFailingRepoDependencyLeaseManager) ReleasePartitionLease(
 type contextErrorRepoDependencyWriter struct{}
 
 func (contextErrorRepoDependencyWriter) RetractEdges(
-	ctx context.Context, _ string, _ []sharedintent.Row, _ string,
+	ctx context.Context, _ string, _ []model.Row, _ string,
 ) error {
 	<-ctx.Done()
 	return ctx.Err()
 }
 
 func (contextErrorRepoDependencyWriter) WriteEdges(
-	ctx context.Context, _ string, _ []sharedintent.Row, _ string,
-) (sharedintent.WriteReport, error) {
+	ctx context.Context, _ string, _ []model.Row, _ string,
+) (model.WriteReport, error) {
 	<-ctx.Done()
-	return sharedintent.WriteReport{}, ctx.Err()
+	return model.WriteReport{}, ctx.Err()
 }
 
 // A renewal that hits its own deadline is a lost heartbeat, not an exhausted
@@ -124,7 +124,7 @@ func TestRepoDependencyLeaseQuarantineReasonSeparatesHeartbeatFromCycleDeadline(
 		name       string
 		config     RepoDependencyProjectionRunnerConfig
 		renewalErr error
-		writer     sharedintent.EdgeWriter
+		writer     model.EdgeWriter
 		// blockSelection interrupts the selection scan instead of the write.
 		blockSelection bool
 		want           string

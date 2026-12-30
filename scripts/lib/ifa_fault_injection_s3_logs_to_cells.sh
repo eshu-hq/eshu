@@ -44,7 +44,7 @@
 # write: ACCESS EXCLUSIVE on fact_records blocks readers, and the claim/ack
 # path never touches that table, so the row stays claimed while the handler
 # is held. The handler struct embeds FactLoader
-# (go/internal/reducer/s3logsto/s3_logs_to_materialization.go:82) and Handle
+# (go/internal/reducer/aws/s3/logging/materialization.go:82) and Handle
 # refuses to run without it (:114) before passing it to
 # factload.LoadFactsForKinds (:145) -- the pre-write window the lock needs,
 # measured for codeowners at 14s of visibly-waiting backends and re-proven by

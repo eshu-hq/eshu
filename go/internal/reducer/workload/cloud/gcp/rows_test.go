@@ -8,7 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 )
 
 const (
@@ -33,7 +33,7 @@ func resource(id, name string, labels any) facts.Envelope {
 }
 
 func uid(name string) string {
-	return cloudjoin.CloudResourceUID("p1", "us-central1", assetType, name)
+	return join.CloudResourceUID("p1", "us-central1", assetType, name)
 }
 
 func TestExtractRowsPromotesExactWorkloadLabels(t *testing.T) {

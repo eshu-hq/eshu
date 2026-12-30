@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -29,7 +29,7 @@ func (fakeResult) LastInsertId() (int64, error) { return 0, nil }
 func (fakeResult) RowsAffected() (int64, error) { return 0, nil }
 
 type fakeFactRows struct {
-	facts []factwrite.VersionedRow
+	facts []write.VersionedRow
 	at    int
 }
 
@@ -66,7 +66,7 @@ func (r *fakeFactRows) Scan(dest ...any) error {
 }
 
 type fakeSyncQueryer struct {
-	facts   []factwrite.VersionedRow
+	facts   []write.VersionedRow
 	queries []string
 	execs   []string
 }
@@ -135,8 +135,8 @@ func (b *fakeSyncBeginner) Begin(context.Context) (db.Transaction, error) {
 	return b.tx, nil
 }
 
-func seededFinding(i int) factwrite.VersionedRow {
-	return factwrite.VersionedRow{
+func seededFinding(i int) write.VersionedRow {
+	return write.VersionedRow{
 		FactID: fmt.Sprintf("fact-%04d", i), ScopeID: "scope-a", GenerationID: "gen-a",
 		FactKind:      facts.ReducerSupplyChainImpactFindingFactKind,
 		StableFactKey: fmt.Sprintf("key-%04d", i), SourceConfidence: "exact",

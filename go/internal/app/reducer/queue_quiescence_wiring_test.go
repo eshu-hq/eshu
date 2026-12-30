@@ -25,8 +25,8 @@ import (
 	apptelemetry "github.com/eshu-hq/eshu/go/internal/app/reducer/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/projection"
-	"github.com/eshu-hq/eshu/go/internal/reducer/maintgate"
-	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
+	maintgate "github.com/eshu-hq/eshu/go/internal/reducer/maintenance/gate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/instance"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	runtimeprofile "github.com/eshu-hq/eshu/go/internal/runtime/profile"
 	searchembedruntime "github.com/eshu-hq/eshu/go/internal/search/engine"
@@ -426,17 +426,17 @@ func TestDrainWorkloadInstanceExistenceWiring(t *testing.T) {
 		{"ready_workload_id": "", "ready_environment": "prod"},
 	}}
 	lookup := handlers.WorkloadInstanceExistenceFor(reader)
-	graphLookup, ok := lookup.(workloadinstance.GraphExistenceLookup)
+	graphLookup, ok := lookup.(instance.GraphExistenceLookup)
 	if !ok {
 		t.Fatalf("handlers.WorkloadInstanceExistenceFor() type = %T, want workloadinstance.GraphExistenceLookup", lookup)
 	}
-	got, err := graphLookup.ExistingAnchors(context.Background(), []workloadinstance.Anchor{
+	got, err := graphLookup.ExistingAnchors(context.Background(), []instance.Anchor{
 		{WorkloadID: "w1", Environment: "prod"},
 	})
 	if err != nil {
 		t.Fatalf("ExistingAnchors() error = %v", err)
 	}
-	if _, ok := got[workloadinstance.Anchor{WorkloadID: "w1", Environment: "prod"}]; !ok || len(got) != 1 {
+	if _, ok := got[instance.Anchor{WorkloadID: "w1", Environment: "prod"}]; !ok || len(got) != 1 {
 		t.Fatalf("ExistingAnchors() = %v, want exactly the w1/prod anchor", got)
 	}
 }

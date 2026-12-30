@@ -13,9 +13,10 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/eshusearch"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+
+	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
+	eshusearch "github.com/eshu-hq/eshu/go/internal/reducer/search/documents"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	searchdocs "github.com/eshu-hq/eshu/go/internal/search/docs"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
@@ -89,8 +90,8 @@ func TestFactDomainFamilyWritersPersistExactFamilyLive(t *testing.T) {
 	assertStoredDomainFamily(t, ctx, db, "w3-drift", "reducer_derived", "writer 3")
 
 	// Writer 4: single-row reducer path through a real family writer.
-	workloadWriter := reducer.PostgresWorkloadIdentityWriter{DB: postgres.SQLDB{DB: db}}
-	if _, err := workloadWriter.WriteWorkloadIdentity(ctx, reducer.WorkloadIdentityWrite{
+	workloadWriter := workload.PostgresWorkloadIdentityWriter{DB: postgres.SQLDB{DB: db}}
+	if _, err := workloadWriter.WriteWorkloadIdentity(ctx, workload.WorkloadIdentityWrite{
 		IntentID: "w4-workload", ScopeID: "dfscope", GenerationID: "dfgen1",
 		SourceSystem: "df-proof", EntityKeys: []string{"df:entity"},
 	}); err != nil {

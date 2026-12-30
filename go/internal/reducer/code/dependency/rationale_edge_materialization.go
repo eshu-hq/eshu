@@ -14,10 +14,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
@@ -31,7 +31,7 @@ const rationaleEvidenceSource = reducercontract.RationaleEvidenceSource
 // projects them under file-scoped partition keys and the #2898 refresh fence owns
 // the single per-repo retract.
 type RationaleEdgeIntentWriter interface {
-	UpsertIntents(ctx context.Context, rows []sharedintent.Row) error
+	UpsertIntents(ctx context.Context, rows []model.Row) error
 }
 
 // RationaleEdgeMaterializationHandler projects EXPLAINS edges from intent-comment
@@ -42,7 +42,7 @@ type RationaleEdgeIntentWriter interface {
 // refresh intent per repository owning the retract and each edge fenced behind it
 // (#2869).
 type RationaleEdgeMaterializationHandler struct {
-	FactLoader   factload.FactLoader
+	FactLoader   load.FactLoader
 	IntentWriter RationaleEdgeIntentWriter
 }
 
@@ -76,7 +76,7 @@ func (h RationaleEdgeMaterializationHandler) Handle(ctx context.Context, intent 
 	deltaScope := buildRationaleDeltaScope(envelopes)
 	repoIDs, rows := ExtractRationaleEdgeRows(envelopes)
 	repoIDs = mergeRationaleRepositoryIDs(repoIDs, deltaScope.repositoryIDs)
-	contextByRepoID := schemadecode.BuildProjectionContexts(envelopes, intent.GenerationID)
+	contextByRepoID := schema.BuildProjectionContexts(envelopes, intent.GenerationID)
 	contextRepoIDs := make([]string, 0, len(contextByRepoID))
 	for repoID := range contextByRepoID {
 		contextRepoIDs = append(contextRepoIDs, repoID)
@@ -138,7 +138,7 @@ func ExtractRationaleEdgeRows(envelopes []facts.Envelope) ([]string, []map[strin
 	rows := make([]map[string]any, 0)
 	seen := make(map[string]struct{})
 	for _, env := range envelopes {
-		if env.FactKind != factload.FactKindContentEntity || env.IsTombstone {
+		if env.FactKind != load.FactKindContentEntity || env.IsTombstone {
 			continue
 		}
 		entityID := payloadcore.SemanticPayloadString(env.Payload, "entity_id")

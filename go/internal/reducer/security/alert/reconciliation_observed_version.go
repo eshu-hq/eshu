@@ -8,7 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 const (
@@ -24,12 +24,12 @@ func applySecurityAlertDependencyEvidence(
 	decision.DependencyEvidenceID = consumption.FactID
 	decision.DependencyEvidenceKind = securityAlertConsumptionEvidenceKind(consumption)
 	decision.DependencyRange = strings.TrimSpace(consumption.DependencyRange)
-	decision.RequestedRange = payloadcore.FirstNonBlank(
+	decision.RequestedRange = payload.FirstNonBlank(
 		strings.TrimSpace(consumption.RequestedRange),
 		decision.DependencyRange,
 	)
 	decision.ObservedVersion = securityAlertObservedVersion(alert, consumption)
-	decision.PackageMissingEvidence = payloadcore.UniqueSortedStrings(append(
+	decision.PackageMissingEvidence = payload.UniqueSortedStrings(append(
 		decision.PackageMissingEvidence,
 		securityAlertObservedVersionMissingEvidence(consumption, decision.ObservedVersion)...,
 	))
@@ -100,7 +100,7 @@ func securityAlertVersionTextLooksLikeRange(raw string) bool {
 		strings.Contains(lower, ".x") ||
 		strings.Contains(lower, "x.") ||
 		nonVersionDependencyPrefix(lower) ||
-		payloadcore.GradleVersionSelector(value)
+		payload.GradleVersionSelector(value)
 }
 
 // securityAlertConsumptionEvidenceKind declares locally rather than importing
@@ -156,7 +156,7 @@ func exactConsumptionDependencyVersion(ecosystem, resolutionState string, lockfi
 // [payloadcore.ExactManifestDependencyVersion] so the security-alert path and
 // package correlation share one exact-version rule (issue #8988).
 func exactManifestDependencyVersion(raw string) (string, bool) {
-	return payloadcore.ExactManifestDependencyVersion(raw)
+	return payload.ExactManifestDependencyVersion(raw)
 }
 
 func nonVersionDependencyPrefix(lower string) bool {

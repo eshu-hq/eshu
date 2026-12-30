@@ -16,24 +16,26 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/internal/scope"
-)
 
-// Real-queue proof for #6686: reducer work enqueued for a newer generation
-// that has not activated yet must not be acked `succeeded` without its handler
-// running.
-//
-// Everything on the queue side is production code against real PostgreSQL:
-// reducerqueue.ReducerQueue Enqueue/Claim (default claim mode)/Ack/Fail, Runtime.Execute
-// with the production NewGenerationFreshnessCheck, and projectorqueue.ProjectorQueue.Ack
-// activating the generation. The acknowledgement mirrors
-// Service.executeWithTelemetry: an Execute error goes to Fail, a result goes
-// to Ack. Test-only pieces are the scope/generation rows, the generation's
-// claimed projector row, and a handler stub that counts calls.
-//
-// The TestReducerContentionGate prefix puts this test in the contention gate's
-// -run filter (.github/workflows/reducer-contention-gate.yml), which runs it
-// against a real PostgreSQL service in CI.
+	// Real-queue proof for #6686: reducer work enqueued for a newer generation
+	// that has not activated yet must not be acked `succeeded` without its handler
+	// running.
+	//
+	// Everything on the queue side is production code against real PostgreSQL:
+	// reducerqueue.ReducerQueue Enqueue/Claim (default claim mode)/Ack/Fail, Runtime.Execute
+	// with the production NewGenerationFreshnessCheck, and projectorqueue.ProjectorQueue.Ack
+	// activating the generation. The acknowledgement mirrors
+	// Service.executeWithTelemetry: an Execute error goes to Fail, a result goes
+	// to Ack. Test-only pieces are the scope/generation rows, the generation's
+	// claimed projector row, and a handler stub that counts calls.
+	//
+	// The TestReducerContentionGate prefix puts this test in the contention gate's
+	// -run filter (.github/workflows/reducer-contention-gate.yml), which runs it
+	// against a real PostgreSQL service in CI.
+	reducerregistry "github.com/eshu-hq/eshu/go/internal/reducer/registry"
+)
 
 const (
 	preActivationProofScope      = "pre-activation-6686"
@@ -212,26 +214,26 @@ func TestReducerContentionGateOlderGenerationSupersessionStaysTerminal(t *testin
 // preActivationProofEnv bundles the production queue and runtime under test.
 type preActivationProofEnv struct {
 	queue   reducerqueue.ReducerQueue
-	runtime *reducer.Runtime
+	runtime *engine.Runtime
 	clock   *time.Time
 }
 
 func newPreActivationProofEnv(t *testing.T, db *sql.DB, calls *int) preActivationProofEnv {
 	t.Helper()
-	registry := reducer.NewRegistry()
-	if err := registry.Register(reducer.DomainDefinition{
+	registry := reducerregistry.NewRegistry()
+	if err := registry.Register(reducerregistry.DomainDefinition{
 		Domain:        reducer.DomainWorkloadMaterialization,
 		Summary:       "pre-activation proof handler",
-		Ownership:     reducer.OwnershipShape{CrossSource: true, CrossScope: true, CanonicalWrite: true},
+		Ownership:     reducerregistry.OwnershipShape{CrossSource: true, CrossScope: true, CanonicalWrite: true},
 		TruthContract: testReducerTruthContract("workload"),
-		Handler: reducer.HandlerFunc(func(_ context.Context, intent reducercontract.Intent) (reducercontract.Result, error) {
+		Handler: reducerregistry.HandlerFunc(func(_ context.Context, intent reducercontract.Intent) (reducercontract.Result, error) {
 			*calls++
 			return reducercontract.Result{IntentID: intent.IntentID, Domain: intent.Domain, Status: reducer.ResultStatusSucceeded}, nil
 		}),
 	}); err != nil {
 		t.Fatalf("Register() error = %v", err)
 	}
-	rt, err := reducer.NewRuntime(registry)
+	rt, err := engine.NewRuntime(registry)
 	if err != nil {
 		t.Fatalf("NewRuntime() error = %v", err)
 	}

@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
-	"github.com/eshu-hq/eshu/go/internal/reducer/codeintel"
+	codeintel "github.com/eshu-hq/eshu/go/internal/reducer/code/reachability"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 

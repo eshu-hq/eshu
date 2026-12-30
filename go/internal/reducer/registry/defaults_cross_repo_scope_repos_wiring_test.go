@@ -10,9 +10,9 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/platform/family"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
@@ -46,7 +46,7 @@ type stubCrossRepoIntentWriter struct{}
 
 func (stubCrossRepoIntentWriter) UpsertIntents(
 	context.Context,
-	[]sharedintent.Row,
+	[]model.Row,
 ) error {
 	return nil
 }
@@ -72,13 +72,13 @@ func TestDeploymentMappingRegistrationCarriesScopeRepos(t *testing.T) {
 		BackwardEvidenceMaxWait:    wantWait,
 	})
 
-	var resolver platformfam.CrossRepoRelationshipResolver
+	var resolver family.CrossRepoRelationshipResolver
 	found := false
 	for _, definition := range definitions {
 		if definition.Domain != reducercontract.DomainDeploymentMapping {
 			continue
 		}
-		typed, ok := definition.Handler.(platformfam.PlatformMaterializationHandler)
+		typed, ok := definition.Handler.(family.PlatformMaterializationHandler)
 		if !ok {
 			t.Fatalf("handler for %s = %T, want platformfam.PlatformMaterializationHandler", definition.Domain, definition.Handler)
 		}
@@ -91,14 +91,14 @@ func TestDeploymentMappingRegistrationCarriesScopeRepos(t *testing.T) {
 		t.Fatalf("no %s registration found", reducercontract.DomainDeploymentMapping)
 	}
 
-	concrete, ok := resolver.(*crossrepo.CrossRepoRelationshipHandler)
+	concrete, ok := resolver.(*repo.CrossRepoRelationshipHandler)
 	if !ok {
 		t.Fatalf("CrossRepoResolver = %T, want *crossrepo.CrossRepoRelationshipHandler", resolver)
 	}
 
 	// Prove it is the seam we passed, not some other non-nil reader, by
 	// identity and then by observing the call.
-	if concrete.ScopeRepos != crossrepo.ScopeRepositoryReader(repos) {
+	if concrete.ScopeRepos != repo.ScopeRepositoryReader(repos) {
 		t.Fatal("ScopeRepos is not the reader passed to DefaultHandlers: resolution would classify against a different scope set")
 	}
 	if concrete.BackwardEvidenceMaxWait != wantWait {
@@ -118,11 +118,11 @@ func TestDeploymentMappingRegistrationCarriesScopeRepos(t *testing.T) {
 // UpsertIntents; this double does not model same-generation pruning.
 func (w stubCrossRepoIntentWriter) ReplaceRepoDependencyGenerationIntents(
 	ctx context.Context,
-	req crossrepo.RepoDependencyGenerationReplace,
-) (crossrepo.RepoDependencyGenerationReplaceResult, error) {
-	rows := append(append([]sharedintent.Row(nil), req.RetractRows...), req.Rows...)
+	req repo.RepoDependencyGenerationReplace,
+) (repo.RepoDependencyGenerationReplaceResult, error) {
+	rows := append(append([]model.Row(nil), req.RetractRows...), req.Rows...)
 	if len(rows) == 0 {
-		return crossrepo.RepoDependencyGenerationReplaceResult{}, nil
+		return repo.RepoDependencyGenerationReplaceResult{}, nil
 	}
-	return crossrepo.RepoDependencyGenerationReplaceResult{}, w.UpsertIntents(ctx, rows)
+	return repo.RepoDependencyGenerationReplaceResult{}, w.UpsertIntents(ctx, rows)
 }

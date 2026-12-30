@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // kubernetesCorrelationEdgeBenchCorpus builds a realistic single-cluster
@@ -184,10 +184,10 @@ func BenchmarkExtractKubernetesCorrelationEdgeRowsOwnedPodRollup(b *testing.B) {
 	}
 	deployRows := 0
 	for _, row := range lastRows {
-		uid := payloadcore.AnyToString(row["workload_uid"])
+		uid := payload.AnyToString(row["workload_uid"])
 		if strings.Contains(uid, "/apps/v1/deployments/") {
 			deployRows++
-			if got := payloadcore.AnyToString(row["resolution_mode"]); got != joinModeOwnedPodCRIDigest {
+			if got := payload.AnyToString(row["resolution_mode"]); got != joinModeOwnedPodCRIDigest {
 				b.Fatalf("deployment row %q resolution_mode = %q, want %q", uid, got, joinModeOwnedPodCRIDigest)
 			}
 		}

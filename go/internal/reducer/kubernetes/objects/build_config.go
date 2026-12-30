@@ -10,13 +10,13 @@ import (
 	kuberneteslivev1 "github.com/eshu-hq/eshu-sdk/factschema/kuberneteslive/v1"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // buildConfigMap keeps data key names only; the collector never emits
 // values and none would be read here.
 func buildConfigMap(env facts.Envelope) (built, error) {
-	cm, err := schemadecode.DecodeKubernetesLiveConfigMapMetadata(env)
+	cm, err := schema.DecodeKubernetesLiveConfigMapMetadata(env)
 	if err != nil {
 		return built{}, err
 	}
@@ -35,7 +35,7 @@ func buildConfigMap(env facts.Envelope) (built, error) {
 // buildSecret keeps Secret metadata only. The decode seam already
 // quarantined any observation_source outside {inferred_ref, live_metadata}.
 func buildSecret(env facts.Envelope) (built, error) {
-	sec, err := schemadecode.DecodeKubernetesLiveSecretMetadata(env)
+	sec, err := schema.DecodeKubernetesLiveSecretMetadata(env)
 	if err != nil {
 		return built{}, err
 	}
@@ -54,7 +54,7 @@ func buildSecret(env facts.Envelope) (built, error) {
 }
 
 func buildExternalSecret(env facts.Envelope) (built, error) {
-	es, err := schemadecode.DecodeKubernetesLiveExternalSecret(env)
+	es, err := schema.DecodeKubernetesLiveExternalSecret(env)
 	if err != nil {
 		return built{}, err
 	}
@@ -92,7 +92,7 @@ func buildExternalSecret(env facts.Envelope) (built, error) {
 }
 
 func buildPVC(env facts.Envelope) (built, error) {
-	pvc, err := schemadecode.DecodeKubernetesLivePersistentVolumeClaim(env)
+	pvc, err := schema.DecodeKubernetesLivePersistentVolumeClaim(env)
 	if err != nil {
 		return built{}, err
 	}
@@ -112,7 +112,7 @@ func buildPVC(env facts.Envelope) (built, error) {
 }
 
 func buildPV(env facts.Envelope) (built, error) {
-	pv, err := schemadecode.DecodeKubernetesLivePersistentVolume(env)
+	pv, err := schema.DecodeKubernetesLivePersistentVolume(env)
 	if err != nil {
 		return built{}, err
 	}
@@ -237,7 +237,7 @@ func ExtractGitOpsExtras(app kuberneteslivev1.GitOpsApplication) GitOpsExtras {
 }
 
 func buildGitOpsApplication(env facts.Envelope) (built, error) {
-	app, err := schemadecode.DecodeKubernetesLiveGitOpsApplication(env)
+	app, err := schema.DecodeKubernetesLiveGitOpsApplication(env)
 	if err != nil {
 		return built{}, err
 	}

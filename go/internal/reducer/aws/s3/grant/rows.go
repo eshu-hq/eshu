@@ -11,10 +11,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 const (
@@ -71,13 +71,13 @@ func externalPrincipalUID(principalKind, principalValue string) string {
 func ExtractS3ExternalPrincipalGrantRows(
 	resourceEnvelopes []facts.Envelope,
 	grantEnvelopes []facts.Envelope,
-) ([]map[string]any, s3ExternalPrincipalGrantTally, []factdecode.QuarantinedFact, error) {
+) ([]map[string]any, s3ExternalPrincipalGrantTally, []decode.QuarantinedFact, error) {
 	tally := newS3ExternalPrincipalGrantTally()
 	if len(grantEnvelopes) == 0 {
 		return nil, tally, nil, nil
 	}
 
-	index, quarantined, err := cloudjoin.BuildS3BucketJoinIndex(resourceEnvelopes)
+	index, quarantined, err := join.BuildS3BucketJoinIndex(resourceEnvelopes)
 	if err != nil {
 		return nil, tally, nil, err
 	}
@@ -93,9 +93,9 @@ func ExtractS3ExternalPrincipalGrantRows(
 			continue
 		}
 
-		grant, err := schemadecode.DecodeS3ExternalPrincipalGrant(env)
+		grant, err := schema.DecodeS3ExternalPrincipalGrant(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, tally, quarantined, fatal
 			}
@@ -136,9 +136,9 @@ func ExtractS3ExternalPrincipalGrantRows(
 			"principal_uid":        principalUID,
 			"principal_kind":       principalKind,
 			"principal_value":      principalValue,
-			"principal_account_id": strings.TrimSpace(payloadcore.DerefString(grant.PrincipalAccountID)),
-			"principal_partition":  strings.TrimSpace(payloadcore.DerefString(grant.PrincipalPartition)),
-			"principal_service":    strings.TrimSpace(payloadcore.DerefString(grant.PrincipalService)),
+			"principal_account_id": strings.TrimSpace(payload.DerefString(grant.PrincipalAccountID)),
+			"principal_partition":  strings.TrimSpace(payload.DerefString(grant.PrincipalPartition)),
+			"principal_service":    strings.TrimSpace(payload.DerefString(grant.PrincipalService)),
 			"relationship_type":    s3ExternalPrincipalGrantRelationshipType,
 			"grant_outcome":        outcome,
 			"is_public":            grant.IsPublic,
@@ -152,8 +152,8 @@ func ExtractS3ExternalPrincipalGrantRows(
 		return nil, tally, quarantined, nil
 	}
 	sort.Slice(rows, func(a, b int) bool {
-		left := payloadcore.AnyToString(rows[a]["source_uid"]) + "->" + payloadcore.AnyToString(rows[a]["principal_uid"])
-		right := payloadcore.AnyToString(rows[b]["source_uid"]) + "->" + payloadcore.AnyToString(rows[b]["principal_uid"])
+		left := payload.AnyToString(rows[a]["source_uid"]) + "->" + payload.AnyToString(rows[a]["principal_uid"])
+		right := payload.AnyToString(rows[b]["source_uid"]) + "->" + payload.AnyToString(rows[b]["principal_uid"])
 		return left < right
 	})
 	return rows, tally, quarantined, nil
@@ -176,8 +176,8 @@ func s3ExternalPrincipalGrantKindIsGraphProjectable(kind string) bool {
 // bare name was not observed (the collector's NewS3ExternalPrincipalGrantEnvelope
 // requires bucket_arn OR bucket_name, so exactly one may be blank).
 func s3ExternalPrincipalGrantBucketName(grant awsv1.S3ExternalPrincipalGrant) string {
-	if name := strings.TrimSpace(payloadcore.DerefString(grant.BucketName)); name != "" {
+	if name := strings.TrimSpace(payload.DerefString(grant.BucketName)); name != "" {
 		return name
 	}
-	return cloudjoin.S3BucketNameFromARN(payloadcore.DerefString(grant.BucketARN))
+	return join.S3BucketNameFromARN(payload.DerefString(grant.BucketARN))
 }

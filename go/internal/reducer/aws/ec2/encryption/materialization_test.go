@@ -10,7 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 type recordingEC2BlockDeviceKMSPostureNodeWriter struct {
@@ -72,12 +72,12 @@ func ec2BlockDeviceKMSPostureIntent() reducercontract.Intent {
 // #6061): go test files cannot share unexported symbols across a package
 // boundary, so it is duplicated here rather than exported from the root for
 // test-only use.
-func ec2BlockDeviceKMSDualKeyLookup(readyKeys map[string]bool) gpphase.ReadinessLookup {
-	return func(key gpphase.PhaseKey, phase gpphase.Phase) (bool, bool) {
-		if phase != gpphase.PhaseCanonicalNodesCommitted {
+func ec2BlockDeviceKMSDualKeyLookup(readyKeys map[string]bool) readiness.ReadinessLookup {
+	return func(key readiness.PhaseKey, phase readiness.Phase) (bool, bool) {
+		if phase != readiness.PhaseCanonicalNodesCommitted {
 			return false, false
 		}
-		if key.Keyspace != gpphase.KeyspaceCloudResourceUID {
+		if key.Keyspace != readiness.KeyspaceCloudResourceUID {
 			return false, false
 		}
 		ready, found := readyKeys[key.AcceptanceUnitID]

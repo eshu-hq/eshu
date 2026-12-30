@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // cpeConsumptionReachabilityManifest is the handled reachability token for a
@@ -21,7 +21,7 @@ const cpeConsumptionReachabilityManifest = "package_manifest"
 // package identity and ecosystem-filtered reads cannot select it, while the
 // missing-evidence gate reports a false "package version evidence missing"
 // entry for a verified observed version.
-func applyCPEConsumptionIdentity(finding *scfinding.SupplyChainImpactFinding, consumption supplychainmodel.PackageConsumption) {
+func applyCPEConsumptionIdentity(finding *scfinding.SupplyChainImpactFinding, consumption model.PackageConsumption) {
 	if packageID := strings.TrimSpace(consumption.PackageID); packageID != "" {
 		finding.PackageID = packageID
 	}

@@ -10,62 +10,62 @@ import (
 	observabilityv1 "github.com/eshu-hq/eshu-sdk/factschema/observability/v1"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	pgobs "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets"
 )
 
 func buildAsset(env facts.Envelope) (pgobs.Asset, bool, error) {
 	switch env.FactKind {
 	case facts.ObservabilitySourceInstanceFactKind:
-		v, err := schemadecode.DecodeObservabilitySourceInstance(env)
+		v, err := schema.DecodeObservabilitySourceInstance(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
 		return buildSourceInstance(env, v), true, nil
 	case facts.ObservabilityObservedDashboardFactKind:
-		v, err := schemadecode.DecodeObservabilityObservedDashboard(env)
+		v, err := schema.DecodeObservabilityObservedDashboard(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
 		return buildObservedDashboard(env, v), true, nil
 	case facts.ObservabilityObservedRuleFactKind:
-		v, err := schemadecode.DecodeObservabilityObservedRule(env)
+		v, err := schema.DecodeObservabilityObservedRule(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
 		return buildObservedRule(env, v), true, nil
 	case facts.ObservabilityObservedTargetFactKind:
-		v, err := schemadecode.DecodeObservabilityObservedTarget(env)
+		v, err := schema.DecodeObservabilityObservedTarget(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
 		return buildObservedTarget(env, v), true, nil
 	case facts.ObservabilityObservedLogSignalFactKind:
-		v, err := schemadecode.DecodeObservabilityObservedLogSignal(env)
+		v, err := schema.DecodeObservabilityObservedLogSignal(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
 		return buildObservedLogSignal(env, v), true, nil
 	case facts.ObservabilityObservedTraceSignalFactKind:
-		v, err := schemadecode.DecodeObservabilityObservedTraceSignal(env)
+		v, err := schema.DecodeObservabilityObservedTraceSignal(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
 		return buildObservedTraceSignal(env, v), true, nil
 	case facts.ObservabilityContactPointFactKind:
-		v, err := schemadecode.DecodeObservabilityContactPoint(env)
+		v, err := schema.DecodeObservabilityContactPoint(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
 		return buildContactPoint(env, v), true, nil
 	case facts.ObservabilityActiveAlertFactKind:
-		v, err := schemadecode.DecodeObservabilityActiveAlert(env)
+		v, err := schema.DecodeObservabilityActiveAlert(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
 		return buildActiveAlert(env, v), true, nil
 	case facts.ObservabilityServiceGraphEdgeFactKind:
-		v, err := schemadecode.DecodeObservabilityServiceGraphEdge(env)
+		v, err := schema.DecodeObservabilityServiceGraphEdge(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}

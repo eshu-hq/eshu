@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // retractScope splits the repositories one generation covers by how their
@@ -34,17 +34,17 @@ func buildRetractScope(envelopes []facts.Envelope) retractScope {
 		deltaPaths: map[string][]string{},
 	}
 	for _, env := range envelopes {
-		if env.FactKind != factload.FactKindRepository || env.IsTombstone {
+		if env.FactKind != load.FactKindRepository || env.IsTombstone {
 			continue
 		}
-		repoID := payloadcore.SemanticPayloadString(env.Payload, "repo_id")
+		repoID := payload.SemanticPayloadString(env.Payload, "repo_id")
 		if repoID == "" {
-			repoID = payloadcore.SemanticPayloadString(env.Payload, "graph_id")
+			repoID = payload.SemanticPayloadString(env.Payload, "graph_id")
 		}
 		if repoID == "" {
 			continue
 		}
-		if !payloadcore.DeltaPayloadBool(env.Payload, "delta_generation") {
+		if !payload.DeltaPayloadBool(env.Payload, "delta_generation") {
 			scope.wholeRepos[repoID] = struct{}{}
 			continue
 		}
@@ -54,7 +54,7 @@ func buildRetractScope(envelopes []facts.Envelope) retractScope {
 			seen[existing] = struct{}{}
 		}
 		for _, key := range []string{"delta_relative_paths", "delta_deleted_relative_paths"} {
-			for _, relativePath := range payloadcore.SemanticPayloadStringSlice(env.Payload, key) {
+			for _, relativePath := range payload.SemanticPayloadStringSlice(env.Payload, key) {
 				relativePath = strings.TrimSpace(relativePath)
 				if relativePath == "" {
 					continue

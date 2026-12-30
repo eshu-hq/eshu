@@ -12,11 +12,11 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/handle"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -96,7 +96,7 @@ type activeServiceCatalogRepositoryFactLoader interface {
 // ServiceCatalogCorrelationHandler correlates catalog declarations against
 // active repository facts without letting catalog names create workloads.
 type ServiceCatalogCorrelationHandler struct {
-	FactLoader factload.FactLoader
+	FactLoader load.FactLoader
 	Writer     ServiceCatalogCorrelationWriter
 	// MaterializationWriter, when set, commits the additive per-service evidence
 	// generation lineage (#1943) after the correlation facts are written. It is
@@ -188,7 +188,7 @@ func (h ServiceCatalogCorrelationHandler) Handle(ctx context.Context, intent red
 		return reducercontract.Result{}, fmt.Errorf("service catalog correlation writer is required")
 	}
 
-	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, serviceCatalogCorrelationFactKinds())
+	envelopes, err := load.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, serviceCatalogCorrelationFactKinds())
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load service catalog correlation facts: %w", err)
 	}
@@ -207,7 +207,7 @@ func (h ServiceCatalogCorrelationHandler) Handle(ctx context.Context, intent red
 		// version-skewed truth with the offending fact silently omitted.
 		return reducercontract.Result{}, fmt.Errorf("decode service catalog correlation facts: %w", fatalErr)
 	}
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainServiceCatalogCorrelation, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainServiceCatalogCorrelation, intent.ScopeID, intent.GenerationID, quarantined)
 	decisions := serviceCatalogDecisionsFromIndex(index)
 	decisions, err = h.resolveWorkloadIDs(ctx, intent, decisions)
 	if err != nil {
@@ -249,7 +249,7 @@ func (h ServiceCatalogCorrelationHandler) Handle(ctx context.Context, intent red
 		Status:          reducercontract.ResultStatusSucceeded,
 		EvidenceSummary: serviceCatalogCorrelationSummary(len(decisions), counts, writeResult.FactsWritten, guardrails),
 		CanonicalWrites: writeResult.FactsWritten,
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 
@@ -405,7 +405,7 @@ func (h ServiceCatalogCorrelationHandler) loadActiveRepositoryFacts(ctx context.
 	}
 	envelopes, err := loader.ListActiveRepositoryFacts(telemetry.ContextWithRepositoryCatalogDomain(ctx, string(reducercontract.DomainServiceCatalogCorrelation)))
 	if err != nil {
-		return nil, factload.ClassifyFactLoadError(err)
+		return nil, load.ClassifyFactLoadError(err)
 	}
 	return envelopes, nil
 }

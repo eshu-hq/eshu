@@ -14,7 +14,7 @@ import (
 
 	workflowv1 "github.com/eshu-hq/eshu-sdk/workflowv1"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
@@ -136,8 +136,8 @@ func wirePhaseCountsToCounts(wire map[string]int) (map[PhasePublicationKey]int, 
 			return nil, fmt.Errorf("claim-plane phase count key %q is not keyspace/phase", key)
 		}
 		counts[PhasePublicationKey{
-			Keyspace:  gpphase.Keyspace(keyspace),
-			PhaseName: gpphase.Phase(phase),
+			Keyspace:  readiness.Keyspace(keyspace),
+			PhaseName: readiness.Phase(phase),
 		}] = count
 	}
 	return counts, nil
@@ -213,7 +213,7 @@ func wireRunStatusToReport(wire claimPlaneWireRunStatus) (RunStatusReport, error
 func wireCompletenessToState(wire claimPlaneWireCompleteness) CompletenessState {
 	return CompletenessState{
 		RunID: wire.RunID, CollectorKind: scope.CollectorKind(wire.CollectorKind),
-		Keyspace: gpphase.Keyspace(wire.Keyspace), PhaseName: wire.PhaseName,
+		Keyspace: readiness.Keyspace(wire.Keyspace), PhaseName: wire.PhaseName,
 		Required: wire.Required, Status: wire.Status, Detail: wire.Detail,
 		ObservedAt: wire.ObservedAt, UpdatedAt: wire.UpdatedAt,
 	}

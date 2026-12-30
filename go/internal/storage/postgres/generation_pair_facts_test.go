@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 func scannerAnalysisFactRow(factID, scopeID, generationID string, tombstone bool) []any {

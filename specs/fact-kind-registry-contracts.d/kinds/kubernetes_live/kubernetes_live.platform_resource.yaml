@@ -8,5 +8,5 @@ payload_schema_registered: true
 producers:
     - collector-kubernetes-live
 reducer_bindings:
-    - objects/objects_project
+    - objects/project
 declaration: go/internal/facts/cloud/kubernetes_live.go:218

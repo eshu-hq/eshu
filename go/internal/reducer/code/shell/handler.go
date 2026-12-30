@@ -15,12 +15,12 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/sql/relationship"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sqlrelationship"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
@@ -29,13 +29,13 @@ const evidenceSource = "reducer/shell-exec"
 // IntentWriter persists durable shared-projection intents for shell
 // execution edge materialization.
 type IntentWriter interface {
-	UpsertIntents(ctx context.Context, rows []sharedintent.Row) error
+	UpsertIntents(ctx context.Context, rows []model.Row) error
 }
 
 // Handler reduces parser command-call evidence into
 // durable shared-projection intents for Function-[:EXECUTES_SHELL]->ShellCommand.
 type Handler struct {
-	FactLoader   factload.FactLoader
+	FactLoader   load.FactLoader
 	IntentWriter IntentWriter
 }
 
@@ -70,10 +70,10 @@ func (h Handler) Handle(
 	// merge rather than duplicating them: both families derive the same
 	// per-repository delta_generation/delta_relative_paths shape from the same
 	// "repository" facts (issue #6061).
-	deltaScope := sqlrelationship.BuildDeltaScope(envelopes)
+	deltaScope := relationship.BuildDeltaScope(envelopes)
 	repositoryIDs, edgeRows := ExtractExecRows(envelopes)
-	repositoryIDs = sqlrelationship.MergeRepositoryIDs(repositoryIDs, deltaScope.RepositoryIDs)
-	contextByRepoID := schemadecode.BuildProjectionContexts(envelopes, intent.GenerationID)
+	repositoryIDs = relationship.MergeRepositoryIDs(repositoryIDs, deltaScope.RepositoryIDs)
+	contextByRepoID := schema.BuildProjectionContexts(envelopes, intent.GenerationID)
 	if len(repositoryIDs) == 0 || len(contextByRepoID) == 0 {
 		return reducercontract.Result{
 			IntentID:        intent.IntentID,
@@ -119,7 +119,7 @@ func (h Handler) Handle(
 
 // materializationFactKinds is the single source for the kind set
 // MaterializationFactKinds/LoadMaterializationFacts requests.
-var materializationFactKinds = []string{factload.FactKindRepository, factload.FactKindFile}
+var materializationFactKinds = []string{load.FactKindRepository, load.FactKindFile}
 
 // MaterializationFactKinds returns the fact kinds shell-exec materialization
 // requests, as a fresh copy so a caller cannot mutate the package's backing
@@ -135,11 +135,11 @@ func MaterializationFactKinds() []string {
 // needs for one scope generation.
 func LoadMaterializationFacts(
 	ctx context.Context,
-	loader factload.FactLoader,
+	loader load.FactLoader,
 	scopeID string,
 	generationID string,
 ) ([]facts.Envelope, error) {
-	return factload.LoadFactsForKinds(ctx, loader, scopeID, generationID, materializationFactKinds)
+	return load.LoadFactsForKinds(ctx, loader, scopeID, generationID, materializationFactKinds)
 }
 
 // ExtractExecRows builds canonical shell execution edge rows from file
@@ -164,8 +164,8 @@ func ExtractExecRows(envelopes []facts.Envelope) ([]string, []map[string]any) {
 	seenEdges := make(map[string]struct{})
 
 	for _, env := range envelopes {
-		if env.FactKind == factload.FactKindRepository {
-			repository, err := schemadecode.DecodeCodegraphRepository(env)
+		if env.FactKind == load.FactKindRepository {
+			repository, err := schema.DecodeCodegraphRepository(env)
 			if err != nil {
 				continue
 			}
@@ -174,10 +174,10 @@ func ExtractExecRows(envelopes []facts.Envelope) ([]string, []map[string]any) {
 			}
 			continue
 		}
-		if env.FactKind != factload.FactKindFile || env.IsTombstone {
+		if env.FactKind != load.FactKindFile || env.IsTombstone {
 			continue
 		}
-		file, err := schemadecode.DecodeCodegraphFile(env)
+		file, err := schema.DecodeCodegraphFile(env)
 		if err != nil {
 			continue
 		}
@@ -195,24 +195,24 @@ func ExtractExecRows(envelopes []facts.Envelope) ([]string, []map[string]any) {
 		// precedent in code/call/intents.go), so it is read
 		// raw here only to preserve behavior for callers (and fixtures) that
 		// carry the source path under the top-level "path" key.
-		sourcePath := payloadcore.SemanticPayloadString(env.Payload, "path")
+		sourcePath := payload.SemanticPayloadString(env.Payload, "path")
 		if sourcePath == "" {
-			sourcePath = payloadcore.SemanticPayloadString(parsedFileData, "path")
+			sourcePath = payload.SemanticPayloadString(parsedFileData, "path")
 		}
 		if repoID == "" || sourcePath == "" {
 			continue
 		}
 		repoSet[repoID] = struct{}{}
-		functionIDs := sqlrelationship.EmbeddedSQLFunctionIDsByNameLine(parsedFileData)
-		for _, command := range payloadcore.MapSlice(parsedFileData["embedded_shell_commands"]) {
-			functionName := payloadcore.AnyToString(command["function_name"])
+		functionIDs := relationship.EmbeddedSQLFunctionIDsByNameLine(parsedFileData)
+		for _, command := range payload.MapSlice(parsedFileData["embedded_shell_commands"]) {
+			functionName := payload.AnyToString(command["function_name"])
 			functionLine := shared.PayloadInt(command["function_line_number"])
 			lineNumber := shared.PayloadInt(command["line_number"])
-			api := payloadcore.AnyToString(command["api"])
+			api := payload.AnyToString(command["api"])
 			if functionName == "" || functionLine <= 0 || lineNumber <= 0 || api == "" {
 				continue
 			}
-			functionEntityID := functionIDs[sqlrelationship.EmbeddedSQLFunctionKey(functionName, functionLine)]
+			functionEntityID := functionIDs[relationship.EmbeddedSQLFunctionKey(functionName, functionLine)]
 			if functionEntityID == "" {
 				continue
 			}
@@ -231,7 +231,7 @@ func ExtractExecRows(envelopes []facts.Envelope) ([]string, []map[string]any) {
 				"repo_id":            repoID,
 				"relationship_type":  "EXECUTES_SHELL",
 				"api":                api,
-				"language":           payloadcore.AnyToString(command["language"]),
+				"language":           payload.AnyToString(command["language"]),
 				"line_number":        lineNumber,
 			})
 		}
@@ -243,10 +243,10 @@ func ExtractExecRows(envelopes []facts.Envelope) ([]string, []map[string]any) {
 	}
 	sort.Strings(repoIDs)
 	sort.Slice(rows, func(i, j int) bool {
-		left := payloadcore.AnyToString(rows[i]["repo_id"]) + ":" + payloadcore.AnyToString(rows[i]["source_path"]) + ":" +
-			payloadcore.AnyToString(rows[i]["source_entity_id"]) + ":" + payloadcore.AnyToString(rows[i]["target_entity_id"])
-		right := payloadcore.AnyToString(rows[j]["repo_id"]) + ":" + payloadcore.AnyToString(rows[j]["source_path"]) + ":" +
-			payloadcore.AnyToString(rows[j]["source_entity_id"]) + ":" + payloadcore.AnyToString(rows[j]["target_entity_id"])
+		left := payload.AnyToString(rows[i]["repo_id"]) + ":" + payload.AnyToString(rows[i]["source_path"]) + ":" +
+			payload.AnyToString(rows[i]["source_entity_id"]) + ":" + payload.AnyToString(rows[i]["target_entity_id"])
+		right := payload.AnyToString(rows[j]["repo_id"]) + ":" + payload.AnyToString(rows[j]["source_path"]) + ":" +
+			payload.AnyToString(rows[j]["source_entity_id"]) + ":" + payload.AnyToString(rows[j]["target_entity_id"])
 		return left < right
 	})
 	return repoIDs, rows
@@ -254,7 +254,7 @@ func ExtractExecRows(envelopes []facts.Envelope) ([]string, []map[string]any) {
 
 func shellCommandTargetID(repoID, sourcePath, functionEntityID string, lineNumber int, api string) string {
 	hash := sha256.New()
-	for _, part := range []string{repoID, sourcePath, functionEntityID, payloadcore.AnyToString(lineNumber), strings.TrimSpace(api)} {
+	for _, part := range []string{repoID, sourcePath, functionEntityID, payload.AnyToString(lineNumber), strings.TrimSpace(api)} {
 		hash.Write([]byte(part))
 		hash.Write([]byte{0})
 	}

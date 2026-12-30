@@ -14,7 +14,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -272,12 +272,12 @@ func (e *repoDependencyHeartbeatError) Unwrap() error {
 type repoDependencyDeadLetterCooldown struct {
 	until               time.Time
 	blockedGenerationID string
-	blockedKeys         []sharedintent.AcceptanceKey
+	blockedKeys         []model.AcceptanceKey
 }
 
 func (r *RepoDependencyProjectionRunner) isDeadLetterDeferred(
 	acceptanceUnitID string,
-	observedAcceptance map[sharedintent.AcceptanceKey]string,
+	observedAcceptance map[model.AcceptanceKey]string,
 	now time.Time,
 ) bool {
 	if len(r.deadLetterCooldowns) == 0 {
@@ -304,7 +304,7 @@ func (r *RepoDependencyProjectionRunner) isDeadLetterDeferred(
 func (r *RepoDependencyProjectionRunner) markDeadLetterDeferred(
 	acceptanceUnitID string,
 	blockedGenerationID string,
-	blockedKeys []sharedintent.AcceptanceKey,
+	blockedKeys []model.AcceptanceKey,
 	now time.Time,
 ) {
 	if r.deadLetterCooldowns == nil {
@@ -331,7 +331,7 @@ func (r *RepoDependencyProjectionRunner) deferDeadLetteredAcceptanceUnit(
 	acceptanceUnitID string,
 	request workloadMaterializationReplayRequest,
 	now time.Time,
-	rows []sharedintent.Row,
+	rows []model.Row,
 ) {
 	blockedKeys := repoDependencyBlockedAcceptanceKeys(rows, request)
 	r.markDeadLetterDeferred(acceptanceUnitID, strings.TrimSpace(request.generationID), blockedKeys, now)
@@ -366,7 +366,7 @@ func (r *RepoDependencyProjectionRunner) selectAcceptanceUnitWork(ctx context.Co
 // so #7670 retirement drain still proceeds.
 func (r *RepoDependencyProjectionRunner) findDeadLetteredWorkloadRequest(
 	ctx context.Context,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	probeCache *repoDependencyCycleProbeCache,
 ) (*workloadMaterializationReplayRequest, error) {
 	checker, ok := r.WorkloadMaterializationReplayer.(WorkloadMaterializationDeadLetterChecker)
@@ -423,7 +423,7 @@ func (r *RepoDependencyProjectionRunner) findDeadLetteredWorkloadRequest(
 	return nil, nil
 }
 
-func repoDependencyDeadLetterProbeRequests(rows []sharedintent.Row) []workloadMaterializationReplayRequest {
+func repoDependencyDeadLetterProbeRequests(rows []model.Row) []workloadMaterializationReplayRequest {
 	seen := make(map[string]struct{}, len(rows))
 	requests := make([]workloadMaterializationReplayRequest, 0, len(rows))
 	for _, row := range rows {
@@ -457,13 +457,13 @@ func repoDependencyDeadLetterProbeRequests(rows []sharedintent.Row) []workloadMa
 }
 
 func repoDependencyBlockedAcceptanceKeys(
-	rows []sharedintent.Row,
+	rows []model.Row,
 	request workloadMaterializationReplayRequest,
-) []sharedintent.AcceptanceKey {
+) []model.AcceptanceKey {
 	scopeID := strings.TrimSpace(request.scopeID)
 	generationID := strings.TrimSpace(request.generationID)
-	seen := make(map[sharedintent.AcceptanceKey]struct{})
-	keys := make([]sharedintent.AcceptanceKey, 0, 1)
+	seen := make(map[model.AcceptanceKey]struct{})
+	keys := make([]model.AcceptanceKey, 0, 1)
 	for _, row := range rows {
 		if strings.TrimSpace(row.ScopeID) != scopeID || strings.TrimSpace(row.GenerationID) != generationID {
 			continue
@@ -482,14 +482,14 @@ func repoDependencyBlockedAcceptanceKeys(
 }
 
 func recordObservedRepoDependencyAcceptance(
-	observedByUnit map[string]map[sharedintent.AcceptanceKey]string,
+	observedByUnit map[string]map[model.AcceptanceKey]string,
 	unitID string,
-	key sharedintent.AcceptanceKey,
+	key model.AcceptanceKey,
 	acceptedGeneration string,
 ) {
 	unitMap := observedByUnit[unitID]
 	if unitMap == nil {
-		unitMap = make(map[sharedintent.AcceptanceKey]string)
+		unitMap = make(map[model.AcceptanceKey]string)
 		observedByUnit[unitID] = unitMap
 	}
 	unitMap[key] = strings.TrimSpace(acceptedGeneration)

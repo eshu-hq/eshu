@@ -7,12 +7,12 @@ import (
 	"context"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // repoWorkloadPresenceKey forwards to [gpphase.RepoWorkloadPresenceKey].
 func repoWorkloadPresenceKey(repoID string) string {
-	return gpphase.RepoWorkloadPresenceKey(repoID)
+	return readiness.RepoWorkloadPresenceKey(repoID)
 }
 
 // PublishRepoWorkloadPresence records repo-keyed presence for the committed
@@ -29,7 +29,7 @@ func repoWorkloadPresenceKey(repoID string) string {
 // this is a no-op, so the hot workload commit path carries zero extra write.
 func PublishRepoWorkloadPresence(
 	ctx context.Context,
-	writer gpphase.EndpointPresenceWriter,
+	writer readiness.EndpointPresenceWriter,
 	scopeID string,
 	generationID string,
 	workloadRows []WorkloadRow,
@@ -38,7 +38,7 @@ func PublishRepoWorkloadPresence(
 	if writer == nil || len(workloadRows) == 0 {
 		return nil
 	}
-	rows := make([]gpphase.EndpointPresenceRow, 0, len(workloadRows))
+	rows := make([]readiness.EndpointPresenceRow, 0, len(workloadRows))
 	seen := make(map[string]struct{}, len(workloadRows))
 	repoIDs := make([]string, 0, len(workloadRows))
 	for _, workload := range workloadRows {
@@ -51,8 +51,8 @@ func PublishRepoWorkloadPresence(
 		}
 		seen[uid] = struct{}{}
 		repoIDs = append(repoIDs, uid) // repo-workload uid IS the repo_id
-		rows = append(rows, gpphase.EndpointPresenceRow{
-			Keyspace:         gpphase.KeyspaceRepoWorkloadPresence,
+		rows = append(rows, readiness.EndpointPresenceRow{
+			Keyspace:         readiness.KeyspaceRepoWorkloadPresence,
 			UID:              uid,
 			ScopeID:          scopeID,
 			RepoID:           uid,
@@ -73,7 +73,7 @@ func PublishRepoWorkloadPresence(
 	// resolve an edge against a Workload that no longer exists) and is left to the
 	// scope/generation-retention lifecycle.
 	return writer.RetractStaleRepoGenerations(
-		ctx, gpphase.KeyspaceRepoWorkloadPresence, scopeID, generationID, repoIDs,
+		ctx, readiness.KeyspaceRepoWorkloadPresence, scopeID, generationID, repoIDs,
 	)
 }
 

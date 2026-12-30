@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestCodeCallProjectionRunnerWaitsForReducerGraphDrainBeforeLease(t *testing.T) {
@@ -20,7 +20,7 @@ func TestCodeCallProjectionRunnerWaitsForReducerGraphDrainBeforeLease(t *testing
 		IntentReader:      reader,
 		LeaseManager:      reader,
 		EdgeWriter:        &recordingCodeCallProjectionEdgeWriter{},
-		AcceptedGen:       func(sharedintent.AcceptanceKey) (string, bool) { return "", false },
+		AcceptedGen:       func(model.AcceptanceKey) (string, bool) { return "", false },
 		ReducerGraphDrain: staticReducerGraphDrain{active: true},
 		Config:            RunnerConfig{BatchLimit: 10},
 	}
@@ -47,7 +47,7 @@ func TestCodeCallProjectionRunnerWaitsForCanonicalCodeQuiescence(t *testing.T) {
 		IntentReader:      reader,
 		LeaseManager:      reader,
 		EdgeWriter:        &recordingCodeCallProjectionEdgeWriter{},
-		AcceptedGen:       func(sharedintent.AcceptanceKey) (string, bool) { return "", false },
+		AcceptedGen:       func(model.AcceptanceKey) (string, bool) { return "", false },
 		ReducerGraphDrain: staticReducerGraphDrain{uncommittedCanonical: true},
 		Config:            RunnerConfig{BatchLimit: 10},
 	}
@@ -72,7 +72,7 @@ func TestCodeCallProjectionRunnerQuiescenceWithoutDrain(t *testing.T) {
 		IntentReader:        reader,
 		LeaseManager:        reader,
 		EdgeWriter:          &recordingCodeCallProjectionEdgeWriter{},
-		AcceptedGen:         func(sharedintent.AcceptanceKey) (string, bool) { return "", false },
+		AcceptedGen:         func(model.AcceptanceKey) (string, bool) { return "", false },
 		CanonicalQuiescence: staticReducerGraphDrain{uncommittedCanonical: true},
 		Config:              RunnerConfig{BatchLimit: 10},
 	}
@@ -97,7 +97,7 @@ func TestCodeCallProjectionRunnerQuiescenceCheckErrorFailsCycle(t *testing.T) {
 		IntentReader:      reader,
 		LeaseManager:      reader,
 		EdgeWriter:        &recordingCodeCallProjectionEdgeWriter{},
-		AcceptedGen:       func(sharedintent.AcceptanceKey) (string, bool) { return "", false },
+		AcceptedGen:       func(model.AcceptanceKey) (string, bool) { return "", false },
 		ReducerGraphDrain: staticReducerGraphDrain{uncommittedErr: errors.New("test quiescence check failure")},
 		Config:            RunnerConfig{BatchLimit: 10},
 	}

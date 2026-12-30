@@ -19,10 +19,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -118,12 +118,12 @@ type SecurityGroupEndpointNodeWriter interface {
 // never resolve against a generation whose endpoint nodes have not yet
 // committed.
 type SecurityGroupCidrMaterializationHandler struct {
-	FactLoader factload.FactLoader
+	FactLoader load.FactLoader
 	NodeWriter SecurityGroupEndpointNodeWriter
 	// PhasePublisher records the canonical-nodes-committed readiness phase that
 	// gates the network-reachability edge projection. A nil publisher is a no-op so
 	// the additive domain stays safe to register before the edge slice is wired.
-	PhasePublisher gpphase.PhasePublisher
+	PhasePublisher readiness.PhasePublisher
 	// Instruments records the endpoint-nodes-materialized counter. Nil-safe.
 	Instruments *telemetry.Instruments
 }
@@ -148,7 +148,7 @@ func (h SecurityGroupCidrMaterializationHandler) Handle(
 	}
 
 	loadStart := time.Now()
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
@@ -172,7 +172,7 @@ func (h SecurityGroupCidrMaterializationHandler) Handle(
 	// required identity field) is quarantined as a visible input_invalid
 	// dead-letter — counter + structured error log — while the batch's valid
 	// rules still materialize below.
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSecurityGroupCidrMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSecurityGroupCidrMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 	extractDuration := time.Since(extractStart)
 
 	writeStart := time.Now()
@@ -194,12 +194,12 @@ func (h SecurityGroupCidrMaterializationHandler) Handle(
 	// write would let edges resolve against nodes that never committed, and not
 	// publishing on an empty generation would block the edge slice forever.
 	phasePublishStart := time.Now()
-	if err := gpphase.PublishIntentGraphPhase(
+	if err := readiness.PublishIntentGraphPhase(
 		ctx,
 		h.PhasePublisher,
 		intent,
-		gpphase.KeyspaceSecurityGroupEndpointUID,
-		gpphase.PhaseCanonicalNodesCommitted,
+		readiness.KeyspaceSecurityGroupEndpointUID,
+		readiness.PhaseCanonicalNodesCommitted,
 		time.Now().UTC(),
 	); err != nil {
 		return reducercontract.Result{}, fmt.Errorf("publish canonical security group endpoint nodes phase: %w", err)
@@ -232,7 +232,7 @@ func (h SecurityGroupCidrMaterializationHandler) Handle(
 			inputInvalidCount,
 		),
 		CanonicalWrites: len(cidrRows) + len(prefixRows),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 
@@ -259,7 +259,7 @@ func (h SecurityGroupCidrMaterializationHandler) recordEndpointsMaterialized(ctx
 // scoped uid. Tombstoned rules, referenced-security-group and unknown sources,
 // and unparseable CIDRs are dropped rather than fabricating an endpoint node. The
 // returned rows are each sorted by uid for deterministic batch output.
-func ExtractSecurityGroupEndpointRows(envelopes []facts.Envelope) (cidrRows, prefixRows []map[string]any, quarantined []factdecode.QuarantinedFact, err error) {
+func ExtractSecurityGroupEndpointRows(envelopes []facts.Envelope) (cidrRows, prefixRows []map[string]any, quarantined []decode.QuarantinedFact, err error) {
 	if len(envelopes) == 0 {
 		return nil, nil, nil, nil
 	}
@@ -276,9 +276,9 @@ func ExtractSecurityGroupEndpointRows(envelopes []facts.Envelope) (cidrRows, pre
 		if env.IsTombstone {
 			continue
 		}
-		rule, decodeErr := schemadecode.DecodeAWSSecurityGroupRule(env)
+		rule, decodeErr := schema.DecodeAWSSecurityGroupRule(env)
 		if decodeErr != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, decodeErr)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, decodeErr)
 			if fatal != nil {
 				return nil, nil, nil, fatal
 			}

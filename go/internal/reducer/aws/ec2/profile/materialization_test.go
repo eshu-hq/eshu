@@ -10,7 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // recordingEC2UsesProfileEdgeWriter captures USES_PROFILE edge writes and retracts
@@ -71,12 +71,12 @@ func ec2UsesProfileIntent() reducercontract.Intent {
 // canonical-nodes-committed phase ready for the entity keys that are present in
 // the readyKeys set. It lets a test prove the dual-key gate stays closed unless
 // BOTH the aws_resource node phase AND the ec2_instance node phase are present.
-func ec2UsesProfileDualKeyLookup(readyKeys map[string]bool) gpphase.ReadinessLookup {
-	return func(key gpphase.PhaseKey, phase gpphase.Phase) (bool, bool) {
-		if phase != gpphase.PhaseCanonicalNodesCommitted {
+func ec2UsesProfileDualKeyLookup(readyKeys map[string]bool) readiness.ReadinessLookup {
+	return func(key readiness.PhaseKey, phase readiness.Phase) (bool, bool) {
+		if phase != readiness.PhaseCanonicalNodesCommitted {
 			return false, false
 		}
-		if key.Keyspace != gpphase.KeyspaceCloudResourceUID {
+		if key.Keyspace != readiness.KeyspaceCloudResourceUID {
 			return false, false
 		}
 		ready, found := readyKeys[key.AcceptanceUnitID]

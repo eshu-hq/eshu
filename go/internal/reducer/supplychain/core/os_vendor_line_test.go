@@ -15,9 +15,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	supplychainmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // TestOSAdvisoryPURLReleaseLine pins the line reader (#9945): the distro

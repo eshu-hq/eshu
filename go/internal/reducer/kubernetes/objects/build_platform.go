@@ -14,7 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 const (
@@ -97,7 +97,7 @@ var (
 )
 
 func platformInputInvalid(field string, err error) error {
-	return factdecode.NewFactDecodeError(
+	return decode.NewFactDecodeError(
 		cloud.KubernetesPlatformResourceFactKind,
 		&factschema.DecodeError{
 			FactKind:       cloud.KubernetesPlatformResourceFactKind,
@@ -119,7 +119,7 @@ func platformSchemaMajor(version string) string {
 // input_invalid for quarantine.
 func DecodePlatformResource(env facts.Envelope) (PlatformResource, error) {
 	if major := platformSchemaMajor(env.SchemaVersion); major != platformResourceSchemaMajor {
-		return PlatformResource{}, factdecode.NewFactDecodeError(
+		return PlatformResource{}, decode.NewFactDecodeError(
 			cloud.KubernetesPlatformResourceFactKind,
 			&factschema.DecodeError{
 				FactKind:       cloud.KubernetesPlatformResourceFactKind,

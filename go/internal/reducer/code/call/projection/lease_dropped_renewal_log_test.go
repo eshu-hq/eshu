@@ -16,8 +16,8 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -29,7 +29,7 @@ type lateRenewalIntentStore struct {
 	workDone       func()
 }
 
-func (s lateRenewalIntentStore) ListPendingDomainIntents(ctx context.Context, domain string, limit int) ([]sharedintent.Row, error) {
+func (s lateRenewalIntentStore) ListPendingDomainIntents(ctx context.Context, domain string, limit int) ([]model.Row, error) {
 	<-s.renewalStarted
 	defer s.workDone()
 	return s.fakeCodeCallIntentStore.ListPendingDomainIntents(ctx, domain, limit)

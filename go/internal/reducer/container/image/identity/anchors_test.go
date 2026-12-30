@@ -14,7 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
@@ -106,8 +106,8 @@ func TestContainerImageIdentityHandlerUsesIndexedScopeContentEntityLoaderForRepo
 	if got, want := len(loader.kindCalls), 1; got != want {
 		t.Fatalf("ListFactsByKind call count = %d, want %d", got, want)
 	}
-	if slices.Contains(loader.kindCalls[0], factload.FactKindContentEntity) {
-		t.Fatalf("ListFactsByKind must exclude %q when indexed loader is wired; got %v", factload.FactKindContentEntity, loader.kindCalls[0])
+	if slices.Contains(loader.kindCalls[0], load.FactKindContentEntity) {
+		t.Fatalf("ListFactsByKind must exclude %q when indexed loader is wired; got %v", load.FactKindContentEntity, loader.kindCalls[0])
 	}
 	if got, want := strings.Join(loader.kindCalls[0], ","), strings.Join(containerImageIdentityNonContentEntityFactKinds(), ","); got != want {
 		t.Fatalf("ListFactsByKind kinds = %q, want %q", got, want)

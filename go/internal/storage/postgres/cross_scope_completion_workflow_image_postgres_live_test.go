@@ -10,14 +10,14 @@ import (
 	"testing"
 	"time"
 
+	cicdrun "github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	completionstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 )
 
 type workflowImageForcedOrderLoader struct {
@@ -136,7 +136,7 @@ func TestWorkflowImageCompletionForcedOrderConvergesLive(t *testing.T) {
 
 	store := completionstore.NewCrossScopeCompletionStore(SQLDB{DB: db})
 	store.Now = func() time.Time { return time.Now().UTC().Add(3 * time.Second) }
-	runner := reducer.CrossScopeCompletionRunner{
+	runner := engine.CrossScopeCompletionRunner{
 		Queue:      store,
 		LeaseOwner: fanoutOwner,
 		LeaseTTL:   time.Minute,

@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 func sortSecretsIAMReadModels(models *SecretsIAMTrustChainReadModels) {
@@ -162,7 +162,7 @@ func serviceAccountFactIDs(accounts []secretsIAMServiceAccount) []string {
 	for _, account := range accounts {
 		out = append(out, account.env.FactID)
 	}
-	return payloadcore.UniqueSortedStrings(out)
+	return payload.UniqueSortedStrings(out)
 }
 
 func secretsIAMContainsString(values []string, target string) bool {

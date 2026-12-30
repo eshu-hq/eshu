@@ -10,10 +10,10 @@ import (
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 const (
@@ -83,13 +83,13 @@ func ExtractEC2InternetExposureRows(
 	postureEnvelopes []facts.Envelope,
 	relationshipEnvelopes []facts.Envelope,
 	ruleEnvelopes []facts.Envelope,
-) ([]map[string]any, ec2InternetExposureTally, []factdecode.QuarantinedFact, error) {
+) ([]map[string]any, ec2InternetExposureTally, []decode.QuarantinedFact, error) {
 	tally := newEC2InternetExposureTally()
 	if len(postureEnvelopes) == 0 {
 		return nil, tally, nil, nil
 	}
 
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	relationships, relationshipQuarantined, err := buildEC2InternetExposureRelationshipIndex(relationshipEnvelopes)
 	if err != nil {
 		return nil, tally, nil, err
@@ -159,16 +159,16 @@ type ec2InternetExposurePosture struct {
 	posture awsv1.EC2InstancePosture
 }
 
-func sortedEC2InternetExposurePostures(envelopes []facts.Envelope) ([]ec2InternetExposurePosture, []factdecode.QuarantinedFact, error) {
+func sortedEC2InternetExposurePostures(envelopes []facts.Envelope) ([]ec2InternetExposurePosture, []decode.QuarantinedFact, error) {
 	postures := make([]ec2InternetExposurePosture, 0, len(envelopes))
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		if env.FactKind != cloud.EC2InstancePostureFactKind {
 			continue
 		}
-		posture, err := schemadecode.DecodeEC2InstancePosture(env)
+		posture, err := schema.DecodeEC2InstancePosture(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -180,8 +180,8 @@ func sortedEC2InternetExposurePostures(envelopes []facts.Envelope) ([]ec2Interne
 		postures = append(postures, ec2InternetExposurePosture{env: env, posture: posture})
 	}
 	sort.SliceStable(postures, func(i, j int) bool {
-		left := payloadcore.DerefString(postures[i].posture.InstanceID)
-		right := payloadcore.DerefString(postures[j].posture.InstanceID)
+		left := payload.DerefString(postures[i].posture.InstanceID)
+		right := payload.DerefString(postures[j].posture.InstanceID)
 		if left != right {
 			return left < right
 		}
@@ -191,8 +191,8 @@ func sortedEC2InternetExposurePostures(envelopes []facts.Envelope) ([]ec2Interne
 }
 
 func ec2InternetExposureIdentity(posture awsv1.EC2InstancePosture) (uid, instanceID string, ok bool) {
-	instanceID = payloadcore.DerefString(posture.InstanceID)
-	arn := payloadcore.DerefString(posture.ARN)
+	instanceID = payload.DerefString(posture.InstanceID)
+	arn := payload.DerefString(posture.ARN)
 	resourceID := instanceID
 	if resourceID == "" {
 		resourceID = arn
@@ -200,11 +200,11 @@ func ec2InternetExposureIdentity(posture awsv1.EC2InstancePosture) (uid, instanc
 	if resourceID == "" {
 		return "", "", false
 	}
-	resourceType := payloadcore.DerefString(posture.ResourceType)
+	resourceType := payload.DerefString(posture.ResourceType)
 	if resourceType == "" {
 		resourceType = "aws_ec2_instance"
 	}
-	return cloudjoin.CloudResourceUID(posture.AccountID, posture.Region, resourceType, resourceID), resourceID, true
+	return join.CloudResourceUID(posture.AccountID, posture.Region, resourceType, resourceID), resourceID, true
 }
 
 func deriveEC2InternetExposureDecision(
@@ -309,19 +309,19 @@ type ec2InternetExposureRelationshipIndex struct {
 	sgsByENI       map[string]map[string]struct{}
 }
 
-func buildEC2InternetExposureRelationshipIndex(envelopes []facts.Envelope) (ec2InternetExposureRelationshipIndex, []factdecode.QuarantinedFact, error) {
+func buildEC2InternetExposureRelationshipIndex(envelopes []facts.Envelope) (ec2InternetExposureRelationshipIndex, []decode.QuarantinedFact, error) {
 	index := ec2InternetExposureRelationshipIndex{
 		enisByInstance: make(map[string]map[string]struct{}),
 		sgsByENI:       make(map[string]map[string]struct{}),
 	}
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		if env.FactKind != cloud.AWSRelationshipFactKind || env.IsTombstone {
 			continue
 		}
-		relationship, err := schemadecode.DecodeAWSRelationship(env)
+		relationship, err := schema.DecodeAWSRelationship(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return ec2InternetExposureRelationshipIndex{}, nil, fatal
 			}
@@ -332,7 +332,7 @@ func buildEC2InternetExposureRelationshipIndex(envelopes []facts.Envelope) (ec2I
 		}
 		sourceID := relationship.SourceResourceID
 		targetID := relationship.TargetResourceID
-		targetType := payloadcore.DerefString(relationship.TargetType)
+		targetType := payload.DerefString(relationship.TargetType)
 		if sourceID == "" || targetID == "" {
 			continue
 		}
@@ -367,20 +367,20 @@ type ec2InternetExposureRuleIndex struct {
 	observedIngressSGs       map[string]bool
 }
 
-func buildEC2InternetExposureRuleIndex(envelopes []facts.Envelope) (ec2InternetExposureRuleIndex, []factdecode.QuarantinedFact, error) {
+func buildEC2InternetExposureRuleIndex(envelopes []facts.Envelope) (ec2InternetExposureRuleIndex, []decode.QuarantinedFact, error) {
 	index := ec2InternetExposureRuleIndex{
 		internetIngressSGs:       make(map[string]bool),
 		internetIngressPortsBySG: make(map[string][]int),
 		observedIngressSGs:       make(map[string]bool),
 	}
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		if env.FactKind != cloud.AWSSecurityGroupRuleFactKind || env.IsTombstone {
 			continue
 		}
-		rule, err := schemadecode.DecodeAWSSecurityGroupRule(env)
+		rule, err := schema.DecodeAWSSecurityGroupRule(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return ec2InternetExposureRuleIndex{}, nil, fatal
 			}

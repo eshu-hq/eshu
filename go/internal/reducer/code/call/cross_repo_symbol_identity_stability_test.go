@@ -6,7 +6,7 @@ package call
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -29,12 +29,12 @@ type crossRepoIdentity struct {
 func crossRepoIdentityForCaller(t *testing.T, rows []map[string]any, callerEntityID string) crossRepoIdentity {
 	t.Helper()
 	for _, row := range rows {
-		if payloadcore.AnyToString(row["caller_entity_id"]) != callerEntityID {
+		if payload.AnyToString(row["caller_entity_id"]) != callerEntityID {
 			continue
 		}
-		method := payloadcore.AnyToString(row["resolution_method"])
+		method := payload.AnyToString(row["resolution_method"])
 		return crossRepoIdentity{
-			calleeEntityID:   payloadcore.AnyToString(row["callee_entity_id"]),
+			calleeEntityID:   payload.AnyToString(row["callee_entity_id"]),
 			resolutionMethod: method,
 			confidence:       codeprovenance.Confidence(codeprovenance.Method(method)),
 		}
@@ -52,16 +52,16 @@ func crossRepoIdentityForCaller(t *testing.T, rows []map[string]any, callerEntit
 func stampGeneration(envelopes []facts.Envelope, generationID string) []facts.Envelope {
 	for i := range envelopes {
 		envelopes[i].GenerationID = generationID
-		envelopes[i].FactID = "fact:" + generationID + ":" + payloadcore.AnyToString(envelopes[i].Payload["repo_id"])
+		envelopes[i].FactID = "fact:" + generationID + ":" + payload.AnyToString(envelopes[i].Payload["repo_id"])
 		envelopes[i].Payload["generation_id"] = generationID
 		fileData, ok := envelopes[i].Payload["parsed_file_data"].(map[string]any)
 		if !ok {
 			continue
 		}
 		fileData["generation_id"] = generationID
-		for _, fn := range payloadcore.MapSlice(fileData["functions"]) {
+		for _, fn := range payload.MapSlice(fileData["functions"]) {
 			fn["generation_id"] = generationID
-			fn["fact_id"] = "fact:" + generationID + ":" + payloadcore.AnyToString(fn["uid"])
+			fn["fact_id"] = "fact:" + generationID + ":" + payload.AnyToString(fn["uid"])
 		}
 	}
 	return envelopes

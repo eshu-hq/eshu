@@ -15,8 +15,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	kubernetescorrelation "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/correlation"
 	kubernetestopology "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/topology"
-	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
 )
 
 // kubernetesCorrelationReadinessQueueDB is a fake reducer-queue backend that

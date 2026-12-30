@@ -105,4 +105,4 @@ behavior and the positional-decode invariant it depends on.
 ## Related docs
 
 - `go/internal/reducer/facts/write/README.md` — the production batched-insert path this package's decoder mirrors
-- `go/internal/reducer/cicdrun/README.md` — the first caller of this package, and the root-side test doubles its move needed for fixtures this package could not cover
+- `go/internal/reducer/cicd/run/README.md` — the first caller of this package, and the root-side test doubles its move needed for fixtures this package could not cover

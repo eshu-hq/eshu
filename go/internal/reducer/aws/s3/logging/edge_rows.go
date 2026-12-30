@@ -10,10 +10,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // s3LogsToRelationshipType is the closed single-member relationship vocabulary
@@ -93,13 +93,13 @@ func (t s3LogsToEdgeTally) totalSkipped() int {
 func ExtractS3LogsToEdgeRows(
 	resourceEnvelopes []facts.Envelope,
 	postureEnvelopes []facts.Envelope,
-) ([]map[string]any, s3LogsToEdgeTally, []factdecode.QuarantinedFact, error) {
+) ([]map[string]any, s3LogsToEdgeTally, []decode.QuarantinedFact, error) {
 	tally := newS3LogsToEdgeTally()
 	if len(postureEnvelopes) == 0 {
 		return nil, tally, nil, nil
 	}
 
-	index, quarantined, err := cloudjoin.BuildS3BucketJoinIndex(resourceEnvelopes)
+	index, quarantined, err := join.BuildS3BucketJoinIndex(resourceEnvelopes)
 	if err != nil {
 		return nil, tally, nil, err
 	}
@@ -116,9 +116,9 @@ func ExtractS3LogsToEdgeRows(
 			continue
 		}
 
-		posture, err := schemadecode.DecodeS3BucketPosture(env)
+		posture, err := schema.DecodeS3BucketPosture(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, tally, nil, fatal
 			}
@@ -128,13 +128,13 @@ func ExtractS3LogsToEdgeRows(
 			continue
 		}
 
-		target := strings.TrimSpace(payloadcore.DerefString(posture.LoggingTargetBucket))
+		target := strings.TrimSpace(payload.DerefString(posture.LoggingTargetBucket))
 		if target == "" {
 			// Logging disabled — the normal no-edge state, not a skip-error.
 			continue
 		}
 
-		sourceName := cloudjoin.S3PostureBucketName(posture)
+		sourceName := join.S3PostureBucketName(posture)
 		sourceUID, sourceOK := index.Resolve(sourceName)
 		if !sourceOK {
 			// The bucket emitting the posture fact did not scan as a node, so the
@@ -171,8 +171,8 @@ func ExtractS3LogsToEdgeRows(
 	}
 
 	sort.Slice(rows, func(a, b int) bool {
-		left := payloadcore.AnyToString(rows[a]["source_uid"]) + "->" + payloadcore.AnyToString(rows[a]["target_uid"])
-		right := payloadcore.AnyToString(rows[b]["source_uid"]) + "->" + payloadcore.AnyToString(rows[b]["target_uid"])
+		left := payload.AnyToString(rows[a]["source_uid"]) + "->" + payload.AnyToString(rows[a]["target_uid"])
+		right := payload.AnyToString(rows[b]["source_uid"]) + "->" + payload.AnyToString(rows[b]["target_uid"])
 		return left < right
 	})
 	return rows, tally, quarantined, nil

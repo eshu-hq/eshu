@@ -10,8 +10,9 @@ import (
 	"time"
 
 	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 )
 
 // absentTargetProber reports every graph existence probe as a miss, the state
@@ -43,10 +44,10 @@ func (discardCypherExecutor) Execute(context.Context, contractwrite.Statement) e
 func TestReducerQueueFailDefersDeploymentSourceTargetMissPastAttemptBudget(t *testing.T) {
 	t.Parallel()
 
-	materializer := reducer.NewWorkloadMaterializer(discardCypherExecutor{})
+	materializer := workload.NewWorkloadMaterializer(discardCypherExecutor{})
 	materializer.DeploymentSourceProber = absentTargetProber{}
-	_, cause := materializer.Materialize(context.Background(), &reducer.ProjectionResult{
-		DeploymentSourceRows: []reducer.DeploymentSourceRow{{
+	_, cause := materializer.Materialize(context.Background(), &workload.ProjectionResult{
+		DeploymentSourceRows: []workload.DeploymentSourceRow{{
 			DeploymentRepoID: "deploy-repo-1",
 			Environment:      "production",
 			InstanceID:       "workload-instance:my-api:production",
@@ -94,7 +95,7 @@ func TestReducerQueueFailDefersDeploymentSourceTargetMissPastAttemptBudget(t *te
 			t.Fatalf("deferred retry query missing %q (the intent was dead-lettered past the retry budget):\n%s", want, query)
 		}
 	}
-	if got, want := database.queries[0].args[1], reducer.WorkloadMaterializationDeploymentSourceTargetNotReadyFailureClass; got != want {
+	if got, want := database.queries[0].args[1], workload.WorkloadMaterializationDeploymentSourceTargetNotReadyFailureClass; got != want {
 		t.Fatalf("failure class = %v, want %v", got, want)
 	}
 }

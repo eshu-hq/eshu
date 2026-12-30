@@ -8,7 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // SecretsIAMGraphEvidenceSource tags every reducer-owned Secrets/IAM graph node
@@ -165,19 +165,19 @@ func newSecretsIAMGraphRowBuilder() *secretsIAMGraphRowBuilder {
 }
 
 func (b *secretsIAMGraphRowBuilder) addIdentityTrustChain(envelope facts.Envelope) {
-	if payloadcore.PayloadString(envelope.Payload, "state") != string(SecretsIAMTrustChainStateExact) {
+	if payload.PayloadString(envelope.Payload, "state") != string(SecretsIAMTrustChainStateExact) {
 		b.tally.SkippedByReason[secretsIAMSkipNonExactState]++
 		return
 	}
-	saKey := payloadcore.PayloadString(envelope.Payload, "service_account_join_key")
+	saKey := payload.PayloadString(envelope.Payload, "service_account_join_key")
 	if saKey == "" {
 		b.tally.SkippedByReason[secretsIAMSkipMissingServiceAccount]++
 		return
 	}
-	scopeID := payloadcore.PayloadString(envelope.Payload, "scope_id")
-	generationID := payloadcore.PayloadString(envelope.Payload, "generation_id")
-	confidence := payloadcore.PayloadString(envelope.Payload, "confidence")
-	evidence := payloadcore.PayloadStrings(envelope.Payload, "", "evidence_fact_ids")
+	scopeID := payload.PayloadString(envelope.Payload, "scope_id")
+	generationID := payload.PayloadString(envelope.Payload, "generation_id")
+	confidence := payload.PayloadString(envelope.Payload, "confidence")
+	evidence := payload.PayloadStrings(envelope.Payload, "", "evidence_fact_ids")
 
 	b.putNode(b.serviceAccounts, secretsIAMLabelServiceAccount, map[string]any{
 		"uid": saKey, "scope_id": scopeID, "generation_id": generationID,
@@ -188,7 +188,7 @@ func (b *secretsIAMGraphRowBuilder) addIdentityTrustChain(envelope facts.Envelop
 	// Optional: the workload node may not be materialized; the row is emitted and
 	// the writer's MATCH skips a missing endpoint. A blank workload id is counted
 	// as a skip and the ServiceAccount subgraph still projects (ADR §5).
-	if workloadUID := payloadcore.PayloadString(envelope.Payload, "workload_object_id"); workloadUID != "" {
+	if workloadUID := payload.PayloadString(envelope.Payload, "workload_object_id"); workloadUID != "" {
 		b.putEdge(b.usesServiceAccount, secretsIAMRelUsesServiceAccount, workloadUID, saKey, map[string]any{
 			"workload_uid": workloadUID, "service_account_uid": saKey,
 			"scope_id": scopeID, "generation_id": generationID,
@@ -206,15 +206,15 @@ func (b *secretsIAMGraphRowBuilder) addIdentityTrustChain(envelope facts.Envelop
 	// resolvable, so the edge is counted and never fabricated (ADR §5.1). A blank
 	// cloud_resource_uid is endpoint-no-op-safe: the writer MATCH skips a missing
 	// node, so a stale uid cannot fabricate a CloudResource.
-	if cloudResourceUID := payloadcore.PayloadString(envelope.Payload, "iam_role_cloud_resource_uid"); cloudResourceUID != "" {
+	if cloudResourceUID := payload.PayloadString(envelope.Payload, "iam_role_cloud_resource_uid"); cloudResourceUID != "" {
 		b.putEdge(b.assumesIAMRole, secretsIAMRelAssumesIAMRole, saKey, cloudResourceUID, map[string]any{
 			"service_account_uid": saKey, "cloud_resource_uid": cloudResourceUID,
-			"assume_mode": secretsIAMAssumeMode(payloadcore.PayloadString(envelope.Payload, "iam_role_assume_mode")),
+			"assume_mode": secretsIAMAssumeMode(payload.PayloadString(envelope.Payload, "iam_role_assume_mode")),
 			"scope_id":    scopeID, "generation_id": generationID,
 			"evidence_source": SecretsIAMGraphEvidenceSource, "confidence": confidence,
 			"evidence_fact_ids": evidence,
 		})
-	} else if gcpUID := payloadcore.PayloadString(envelope.Payload, "gcp_service_account_cloud_resource_uid"); gcpUID != "" {
+	} else if gcpUID := payload.PayloadString(envelope.Payload, "gcp_service_account_cloud_resource_uid"); gcpUID != "" {
 		// GCP Workload Identity: the target is the GCP service account
 		// CloudResource; the collector derives its uid exactly as the GCP
 		// resource materialization does.
@@ -225,19 +225,19 @@ func (b *secretsIAMGraphRowBuilder) addIdentityTrustChain(envelope facts.Envelop
 			"evidence_source": SecretsIAMGraphEvidenceSource, "confidence": confidence,
 			"evidence_fact_ids": evidence,
 		})
-	} else if payloadcore.PayloadString(envelope.Payload, "iam_role_fingerprint") != "" ||
-		payloadcore.PayloadString(envelope.Payload, "gcp_service_account_fingerprint") != "" {
+	} else if payload.PayloadString(envelope.Payload, "iam_role_fingerprint") != "" ||
+		payload.PayloadString(envelope.Payload, "gcp_service_account_fingerprint") != "" {
 		b.tally.SkippedByReason[secretsIAMSkipIAMRoleUnresolved]++
 	}
 
-	vaultRoleKey := payloadcore.PayloadString(envelope.Payload, "vault_role_join_key")
+	vaultRoleKey := payload.PayloadString(envelope.Payload, "vault_role_join_key")
 	if vaultRoleKey == "" {
 		// No Vault hop in this chain; the ServiceAccount node still stands.
 		b.tally.SkippedByReason[secretsIAMSkipMissingVaultRole]++
 		return
 	}
 	b.putNode(b.vaultAuthRoles, secretsIAMLabelVaultAuthRole, map[string]any{
-		"uid": vaultRoleKey, "vault_mount_join_key": payloadcore.PayloadString(envelope.Payload, "vault_mount_join_key"),
+		"uid": vaultRoleKey, "vault_mount_join_key": payload.PayloadString(envelope.Payload, "vault_mount_join_key"),
 		"scope_id": scopeID, "generation_id": generationID,
 		"evidence_source": SecretsIAMGraphEvidenceSource, "confidence": confidence,
 	})
@@ -248,7 +248,7 @@ func (b *secretsIAMGraphRowBuilder) addIdentityTrustChain(envelope facts.Envelop
 		"evidence_fact_ids": evidence,
 	})
 
-	for _, policyKey := range payloadcore.PayloadStrings(envelope.Payload, "", "vault_policy_join_keys") {
+	for _, policyKey := range payload.PayloadStrings(envelope.Payload, "", "vault_policy_join_keys") {
 		b.putNode(b.vaultPolicies, secretsIAMLabelVaultPolicy, map[string]any{
 			"uid": policyKey, "scope_id": scopeID, "generation_id": generationID,
 			"evidence_source": SecretsIAMGraphEvidenceSource, "confidence": confidence,
@@ -263,17 +263,17 @@ func (b *secretsIAMGraphRowBuilder) addIdentityTrustChain(envelope facts.Envelop
 }
 
 func (b *secretsIAMGraphRowBuilder) addSecretAccessPath(envelope facts.Envelope) {
-	if payloadcore.PayloadString(envelope.Payload, "state") != string(SecretsIAMTrustChainStateExact) {
+	if payload.PayloadString(envelope.Payload, "state") != string(SecretsIAMTrustChainStateExact) {
 		b.tally.SkippedByReason[secretsIAMSkipNonExactState]++
 		return
 	}
-	if payloadcore.PayloadString(envelope.Payload, "access_segment") == secretsIAMVaultAccessMetadata {
+	if payload.PayloadString(envelope.Payload, "access_segment") == secretsIAMVaultAccessMetadata {
 		b.tally.SkippedByReason[secretsIAMSkipMetadataAccess]++
 		return
 	}
-	policyKey := payloadcore.PayloadString(envelope.Payload, "vault_policy_join_key")
-	mountKey := payloadcore.PayloadString(envelope.Payload, "vault_mount_join_key")
-	kvFingerprint := payloadcore.PayloadString(envelope.Payload, "kv_path_fingerprint")
+	policyKey := payload.PayloadString(envelope.Payload, "vault_policy_join_key")
+	mountKey := payload.PayloadString(envelope.Payload, "vault_mount_join_key")
+	kvFingerprint := payload.PayloadString(envelope.Payload, "kv_path_fingerprint")
 	// A blank mount join key would collapse the SecretMetadataPath uid to
 	// kv_path_fingerprint alone, colliding unrelated paths across mounts/clusters
 	// into one node. Treat it as missing secret-path identity: skip and count.
@@ -281,10 +281,10 @@ func (b *secretsIAMGraphRowBuilder) addSecretAccessPath(envelope facts.Envelope)
 		b.tally.SkippedByReason[secretsIAMSkipMissingSecretPath]++
 		return
 	}
-	scopeID := payloadcore.PayloadString(envelope.Payload, "scope_id")
-	generationID := payloadcore.PayloadString(envelope.Payload, "generation_id")
-	confidence := payloadcore.PayloadString(envelope.Payload, "confidence")
-	evidence := payloadcore.PayloadStrings(envelope.Payload, "", "evidence_fact_ids")
+	scopeID := payload.PayloadString(envelope.Payload, "scope_id")
+	generationID := payload.PayloadString(envelope.Payload, "generation_id")
+	confidence := payload.PayloadString(envelope.Payload, "confidence")
+	evidence := payload.PayloadStrings(envelope.Payload, "", "evidence_fact_ids")
 
 	pathUID := facts.StableID(secretsIAMLabelSecretMetadataPath, map[string]any{
 		"vault_mount_join_key": mountKey,
@@ -302,7 +302,7 @@ func (b *secretsIAMGraphRowBuilder) addSecretAccessPath(envelope facts.Envelope)
 	})
 	b.putEdge(b.grantsSecretRead, secretsIAMRelGrantsSecretRead, policyKey, pathUID, map[string]any{
 		"vault_policy_uid": policyKey, "secret_path_uid": pathUID,
-		"capabilities": payloadcore.PayloadStrings(envelope.Payload, "", "capabilities"),
+		"capabilities": payload.PayloadStrings(envelope.Payload, "", "capabilities"),
 		"scope_id":     scopeID, "generation_id": generationID,
 		"evidence_source": SecretsIAMGraphEvidenceSource, "confidence": confidence,
 		"evidence_fact_ids": evidence,

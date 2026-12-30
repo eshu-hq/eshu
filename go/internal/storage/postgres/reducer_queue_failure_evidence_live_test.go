@@ -14,8 +14,8 @@ import (
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
-	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory/group"
 )
 
 // failureEvidenceProofWinners is a stub advisory-group winners reader stuck

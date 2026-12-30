@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -42,9 +43,9 @@ func TestPlatformInfraMaterializationHandlerLocksInfrastructurePlatformIDs(t *te
 	}
 	graphExecutor := &recordingCypherExecutor{}
 	locker := &recordingPlatformGraphLocker{}
-	handler := PlatformInfraMaterializationHandler{
+	handler := cloud.PlatformInfraMaterializationHandler{
 		FactLoader:                 loader,
-		InfrastructureMaterializer: NewInfrastructurePlatformMaterializer(graphExecutor),
+		InfrastructureMaterializer: cloud.NewInfrastructurePlatformMaterializer(graphExecutor),
 		PlatformGraphLocker:        locker,
 	}
 

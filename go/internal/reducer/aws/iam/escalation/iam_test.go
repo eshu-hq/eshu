@@ -8,8 +8,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy"
 )
 
 // iamEscAccount and iamEscRegion are the fixed scope every fixture principal and
@@ -93,7 +93,7 @@ const (
 )
 
 func attackerNode() facts.Envelope {
-	return iamNodeEnvelope(iampolicy.ResourceTypeUser, attackerUserARN)
+	return iamNodeEnvelope(policy.ResourceTypeUser, attackerUserARN)
 }
 
 // edgeFor returns the single edge row for a (principal,target) pair, or nil.
@@ -107,7 +107,7 @@ func edgeFor(rows []map[string]any, principalUID, targetUID string) map[string]a
 }
 
 func uidOf(resourceType, arn string) string {
-	return cloudjoin.CloudResourceUID(iamEscAccount, iamEscRegion, resourceType, arn)
+	return join.CloudResourceUID(iamEscAccount, iamEscRegion, resourceType, arn)
 }
 
 // TestIAMEscalationSingleActionPrimitivesEmitEdge proves each single-action
@@ -123,19 +123,19 @@ func TestIAMEscalationSingleActionPrimitivesEmitEdge(t *testing.T) {
 		targetTyp string
 		primitive string
 	}{
-		{"create policy version", "iam:createpolicyversion", targetPolicyARN, iampolicy.ResourceTypePolicy, "iam_create_policy_version"},
-		{"set default policy version", "iam:setdefaultpolicyversion", targetPolicyARN, iampolicy.ResourceTypePolicy, "iam_set_default_policy_version"},
-		{"attach user policy", "iam:attachuserpolicy", victimUserARN, iampolicy.ResourceTypeUser, "iam_attach_user_policy"},
-		{"attach role policy", "iam:attachrolepolicy", targetRoleARN, iampolicy.ResourceTypeRole, "iam_attach_role_policy"},
-		{"attach group policy", "iam:attachgrouppolicy", targetGroupARN, iampolicy.ResourceTypeGroup, "iam_attach_group_policy"},
-		{"put user policy", "iam:putuserpolicy", victimUserARN, iampolicy.ResourceTypeUser, "iam_put_user_policy"},
-		{"put role policy", "iam:putrolepolicy", targetRoleARN, iampolicy.ResourceTypeRole, "iam_put_role_policy"},
-		{"put group policy", "iam:putgrouppolicy", targetGroupARN, iampolicy.ResourceTypeGroup, "iam_put_group_policy"},
-		{"update assume role policy", "iam:updateassumerolepolicy", targetRoleARN, iampolicy.ResourceTypeRole, "iam_update_assume_role_policy"},
-		{"create access key", "iam:createaccesskey", victimUserARN, iampolicy.ResourceTypeUser, "iam_create_access_key"},
-		{"create login profile", "iam:createloginprofile", victimUserARN, iampolicy.ResourceTypeUser, "iam_create_login_profile"},
-		{"update login profile", "iam:updateloginprofile", victimUserARN, iampolicy.ResourceTypeUser, "iam_update_login_profile"},
-		{"add user to group", "iam:addusertogroup", targetGroupARN, iampolicy.ResourceTypeGroup, "iam_add_user_to_group"},
+		{"create policy version", "iam:createpolicyversion", targetPolicyARN, policy.ResourceTypePolicy, "iam_create_policy_version"},
+		{"set default policy version", "iam:setdefaultpolicyversion", targetPolicyARN, policy.ResourceTypePolicy, "iam_set_default_policy_version"},
+		{"attach user policy", "iam:attachuserpolicy", victimUserARN, policy.ResourceTypeUser, "iam_attach_user_policy"},
+		{"attach role policy", "iam:attachrolepolicy", targetRoleARN, policy.ResourceTypeRole, "iam_attach_role_policy"},
+		{"attach group policy", "iam:attachgrouppolicy", targetGroupARN, policy.ResourceTypeGroup, "iam_attach_group_policy"},
+		{"put user policy", "iam:putuserpolicy", victimUserARN, policy.ResourceTypeUser, "iam_put_user_policy"},
+		{"put role policy", "iam:putrolepolicy", targetRoleARN, policy.ResourceTypeRole, "iam_put_role_policy"},
+		{"put group policy", "iam:putgrouppolicy", targetGroupARN, policy.ResourceTypeGroup, "iam_put_group_policy"},
+		{"update assume role policy", "iam:updateassumerolepolicy", targetRoleARN, policy.ResourceTypeRole, "iam_update_assume_role_policy"},
+		{"create access key", "iam:createaccesskey", victimUserARN, policy.ResourceTypeUser, "iam_create_access_key"},
+		{"create login profile", "iam:createloginprofile", victimUserARN, policy.ResourceTypeUser, "iam_create_login_profile"},
+		{"update login profile", "iam:updateloginprofile", victimUserARN, policy.ResourceTypeUser, "iam_update_login_profile"},
+		{"add user to group", "iam:addusertogroup", targetGroupARN, policy.ResourceTypeGroup, "iam_add_user_to_group"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -147,7 +147,7 @@ func TestIAMEscalationSingleActionPrimitivesEmitEdge(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ExtractIAMEscalationEdges() error = %v, want nil", err)
 			}
-			edge := edgeFor(result.Edges, uidOf(iampolicy.ResourceTypeUser, attackerUserARN), uidOf(tc.targetTyp, tc.target))
+			edge := edgeFor(result.Edges, uidOf(policy.ResourceTypeUser, attackerUserARN), uidOf(tc.targetTyp, tc.target))
 			if edge == nil {
 				t.Fatalf("expected one CAN_ESCALATE_TO edge for %s, got rows=%v skips=%d", tc.action, result.Edges, result.Tally.total())
 			}
@@ -165,7 +165,7 @@ func TestIAMEscalationSingleActionPrimitivesEmitEdge(t *testing.T) {
 func TestIAMEscalationMultiActionRequiresAllActions(t *testing.T) {
 	t.Parallel()
 
-	resources := []facts.Envelope{attackerNode(), iamNodeEnvelope(iampolicy.ResourceTypeRole, targetRoleARN)}
+	resources := []facts.Envelope{attackerNode(), iamNodeEnvelope(policy.ResourceTypeRole, targetRoleARN)}
 
 	// Only two of the three lambda actions: must NOT produce an edge.
 	partial := []facts.Envelope{
@@ -188,7 +188,7 @@ func TestIAMEscalationMultiActionRequiresAllActions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExtractIAMEscalationEdges() error = %v, want nil", err)
 	}
-	edge := edgeFor(result.Edges, uidOf(iampolicy.ResourceTypeUser, attackerUserARN), uidOf(iampolicy.ResourceTypeRole, targetRoleARN))
+	edge := edgeFor(result.Edges, uidOf(policy.ResourceTypeUser, attackerUserARN), uidOf(policy.ResourceTypeRole, targetRoleARN))
 	if edge == nil {
 		t.Fatalf("complete lambda primitive must arm; rows=%v", result.Edges)
 	}
@@ -202,7 +202,7 @@ func TestIAMEscalationMultiActionRequiresAllActions(t *testing.T) {
 func TestIAMEscalationWildcardResourceIsSkippedAmbiguous(t *testing.T) {
 	t.Parallel()
 
-	resources := []facts.Envelope{attackerNode(), iamNodeEnvelope(iampolicy.ResourceTypePolicy, targetPolicyARN)}
+	resources := []facts.Envelope{attackerNode(), iamNodeEnvelope(policy.ResourceTypePolicy, targetPolicyARN)}
 	perms := []facts.Envelope{escalationPermissionEnvelope(attackerUserARN, "Allow", []string{"iam:createpolicyversion"}, []string{"*"})}
 
 	result, err := ExtractIAMEscalationEdges(resources, perms)
@@ -226,8 +226,8 @@ func TestIAMEscalationManyMatchingTargetsIsAmbiguous(t *testing.T) {
 	policyB := "arn:aws:iam::111122223333:policy/team-b"
 	resources := []facts.Envelope{
 		attackerNode(),
-		iamNodeEnvelope(iampolicy.ResourceTypePolicy, policyA),
-		iamNodeEnvelope(iampolicy.ResourceTypePolicy, policyB),
+		iamNodeEnvelope(policy.ResourceTypePolicy, policyA),
+		iamNodeEnvelope(policy.ResourceTypePolicy, policyB),
 	}
 	perms := []facts.Envelope{escalationPermissionEnvelope(attackerUserARN, "Allow",
 		[]string{"iam:createpolicyversion"}, []string{"arn:aws:iam::111122223333:policy/team-*"})}
@@ -249,7 +249,7 @@ func TestIAMEscalationManyMatchingTargetsIsAmbiguous(t *testing.T) {
 func TestIAMEscalationSingleGlobMatchEmitsEdge(t *testing.T) {
 	t.Parallel()
 
-	resources := []facts.Envelope{attackerNode(), iamNodeEnvelope(iampolicy.ResourceTypePolicy, targetPolicyARN)}
+	resources := []facts.Envelope{attackerNode(), iamNodeEnvelope(policy.ResourceTypePolicy, targetPolicyARN)}
 	perms := []facts.Envelope{escalationPermissionEnvelope(attackerUserARN, "Allow",
 		[]string{"iam:createpolicyversion"}, []string{"arn:aws:iam::111122223333:policy/team-*"})}
 
@@ -257,7 +257,7 @@ func TestIAMEscalationSingleGlobMatchEmitsEdge(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExtractIAMEscalationEdges() error = %v, want nil", err)
 	}
-	if edge := edgeFor(result.Edges, uidOf(iampolicy.ResourceTypeUser, attackerUserARN), uidOf(iampolicy.ResourceTypePolicy, targetPolicyARN)); edge == nil {
+	if edge := edgeFor(result.Edges, uidOf(policy.ResourceTypeUser, attackerUserARN), uidOf(policy.ResourceTypePolicy, targetPolicyARN)); edge == nil {
 		t.Fatalf("single glob match must emit an edge; rows=%v tally=%+v", result.Edges, result.Tally)
 	}
 }
@@ -267,7 +267,7 @@ func TestIAMEscalationSingleGlobMatchEmitsEdge(t *testing.T) {
 func TestIAMEscalationDenyIsSkipped(t *testing.T) {
 	t.Parallel()
 
-	resources := []facts.Envelope{attackerNode(), iamNodeEnvelope(iampolicy.ResourceTypePolicy, targetPolicyARN)}
+	resources := []facts.Envelope{attackerNode(), iamNodeEnvelope(policy.ResourceTypePolicy, targetPolicyARN)}
 	perms := []facts.Envelope{
 		escalationPermissionEnvelope(attackerUserARN, "Allow", []string{"iam:createpolicyversion"}, []string{targetPolicyARN}),
 		escalationPermissionEnvelope(attackerUserARN, "Deny", []string{"iam:createpolicyversion"}, []string{"*"}),
@@ -289,7 +289,7 @@ func TestIAMEscalationDenyIsSkipped(t *testing.T) {
 func TestIAMEscalationConditionedStatementIsSkipped(t *testing.T) {
 	t.Parallel()
 
-	resources := []facts.Envelope{attackerNode(), iamNodeEnvelope(iampolicy.ResourceTypePolicy, targetPolicyARN)}
+	resources := []facts.Envelope{attackerNode(), iamNodeEnvelope(policy.ResourceTypePolicy, targetPolicyARN)}
 	perms := []facts.Envelope{escalationPermissionEnvelope(attackerUserARN, "Allow",
 		[]string{"iam:createpolicyversion"}, []string{targetPolicyARN}, withConditions())}
 
@@ -310,7 +310,7 @@ func TestIAMEscalationConditionedStatementIsSkipped(t *testing.T) {
 func TestIAMEscalationNotActionStatementIsSkipped(t *testing.T) {
 	t.Parallel()
 
-	resources := []facts.Envelope{attackerNode(), iamNodeEnvelope(iampolicy.ResourceTypePolicy, targetPolicyARN)}
+	resources := []facts.Envelope{attackerNode(), iamNodeEnvelope(policy.ResourceTypePolicy, targetPolicyARN)}
 	perms := []facts.Envelope{escalationPermissionEnvelope(attackerUserARN, "Allow",
 		[]string{"iam:createpolicyversion"}, []string{targetPolicyARN}, withNotActions("iam:deleteuser"))}
 

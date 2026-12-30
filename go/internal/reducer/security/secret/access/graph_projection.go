@@ -15,8 +15,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -91,7 +91,7 @@ type SecretsIAMGraphProjectionHandler struct {
 	// disables gating (the projection writes whatever resolves, leaving any
 	// not-yet-committed endpoint edge as a writer no-op). It is wired only when
 	// the secrets/IAM graph projection feature is enabled.
-	PresenceLookup gpphase.EndpointPresenceLookup
+	PresenceLookup readiness.EndpointPresenceLookup
 	Tracer         trace.Tracer
 	Instruments    *telemetry.Instruments
 }

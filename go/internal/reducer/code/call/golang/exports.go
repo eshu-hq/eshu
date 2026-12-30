@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // resolveGoCrossRepoExportCalleeEntityID resolves a Go package-qualified call to
@@ -23,13 +23,13 @@ func resolveGoCrossRepoExportCalleeEntityID(
 	if !index.HasGoExports() || repositoryID == "" {
 		return ""
 	}
-	fullName := strings.TrimSpace(payloadcore.AnyToString(call["full_name"]))
-	name := strings.TrimSpace(payloadcore.AnyToString(call["name"]))
+	fullName := strings.TrimSpace(payload.AnyToString(call["full_name"]))
+	name := strings.TrimSpace(payload.AnyToString(call["name"]))
 	qualifier, ok := goPackageQualifier(fullName, name)
 	if !ok || !shared.GoExportedName(name) {
 		return ""
 	}
-	for _, entry := range payloadcore.MapSlice(fileData["imports"]) {
+	for _, entry := range payload.MapSlice(fileData["imports"]) {
 		importSource := goImportSource(entry)
 		if importSource == "" || goImportLocalName(entry, importSource) != qualifier {
 			continue

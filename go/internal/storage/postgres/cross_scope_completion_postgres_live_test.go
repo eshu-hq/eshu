@@ -15,8 +15,9 @@ import (
 	completionstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	containerimage "github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 )
 
 func TestCrossScopeCompletionIdentityThenCICDConvergesLive(t *testing.T) {
@@ -98,7 +99,7 @@ WHERE work_item_id = $2
 
 	store := completionstore.NewCrossScopeCompletionStore(SQLDB{DB: db})
 	store.Now = func() time.Time { return time.Now().UTC().Add(3 * time.Second) }
-	runner := reducer.CrossScopeCompletionRunner{
+	runner := engine.CrossScopeCompletionRunner{
 		Queue:      store,
 		LeaseOwner: fanoutOwner,
 		LeaseTTL:   time.Minute,
@@ -532,7 +533,7 @@ WHERE scope_id IN ($1, $3)
 	writer := identitySuppressionLiveWriter(db)
 	store := completionstore.NewCrossScopeCompletionStore(SQLDB{DB: db})
 	store.Now = func() time.Time { return time.Now().UTC().Add(3 * time.Second) }
-	runner := reducer.CrossScopeCompletionRunner{
+	runner := engine.CrossScopeCompletionRunner{
 		Queue:      store,
 		LeaseOwner: fanoutOwner,
 		LeaseTTL:   time.Minute,
@@ -679,7 +680,7 @@ WHERE scope_id IN ($1, $3)
 	writer := identitySuppressionLiveWriter(db)
 	store := completionstore.NewCrossScopeCompletionStore(SQLDB{DB: db})
 	store.Now = func() time.Time { return time.Now().UTC().Add(3 * time.Second) }
-	runner := reducer.CrossScopeCompletionRunner{
+	runner := engine.CrossScopeCompletionRunner{
 		Queue:      store,
 		LeaseOwner: fanoutOwner,
 		LeaseTTL:   time.Minute,
@@ -872,7 +873,7 @@ FROM (VALUES
 
 	store := completionstore.NewCrossScopeCompletionStore(SQLDB{DB: db})
 	store.Now = func() time.Time { return now }
-	fanout := func(label string) reducer.CrossScopeCompletionResult {
+	fanout := func(label string) engine.CrossScopeCompletionResult {
 		t.Helper()
 		insertCrossScopeCompletionEvent(
 			t, ctx, db, reducer.DomainCICDRunCorrelation,

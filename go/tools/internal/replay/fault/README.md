@@ -14,7 +14,7 @@ This package has two halves:
   drives a validated `Script` through the **real** `reducer.Service` loop, no
   Docker/Postgres/graph backend, by decorating the two seams `service.go`
   already exposes (`WorkSource`/`BatchWorkSource` and `Executor`,
-  `go/internal/reducer/service.go:27-56`).
+  `go/internal/reducer/engine/service.go:27-56`).
 
 `restart-backend-between-phase-groups` needs a real graph backend to restart,
 so it cannot run hermetically; both `NewFaultingWorkSource` and
@@ -140,7 +140,7 @@ report, err := faultreplay.RunFault(ctx, faultreplay.Config{
 
 Each fault kind is modeled as a decoration of one of the two seams
 `reducer.Service` already exposes for this purpose
-(`go/internal/reducer/service.go:27-56`) — never a hook inside the service
+(`go/internal/reducer/engine/service.go:27-56`) — never a hook inside the service
 loop, a handler, or a collector:
 
 - **`kill-worker-after-claim`** (`FaultingWorkSource`): on the Nth global

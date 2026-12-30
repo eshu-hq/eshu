@@ -18,10 +18,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	pgownership "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/ownership"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -45,17 +45,17 @@ func DomainDefinition() reducercontract.DomainDefinition {
 				truth.LayerSourceDeclaration,
 			},
 		},
-		CrossScopeDependencies: crossscope.DependenciesForRegistration(reducercontract.DomainCloudResourceOwnershipCorrelation),
+		CrossScopeDependencies: scope.DependenciesForRegistration(reducercontract.DomainCloudResourceOwnershipCorrelation),
 	}
 }
 
 // Handler executes DomainCloudResourceOwnershipCorrelation intents.
 type Handler struct {
-	FactLoader      factload.FactLoader
+	FactLoader      load.FactLoader
 	EdgeWriter      EdgeWriter
 	WorkflowLookup  WorkflowImageLookup
 	EvidenceReader  GraphEvidenceReader
-	ReadinessLookup gpphase.ReadinessLookup
+	ReadinessLookup readiness.ReadinessLookup
 	// DeployTargetLookup loads workflow `aws lambda update-function-code`
 	// deploy targets for Tier 2b. Nil skips the tier (no deploy edges).
 	DeployTargetLookup WorkflowDeployTargetLookup
@@ -115,7 +115,7 @@ func (h Handler) Handle(
 	}
 
 	loadStart := h.now()
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
@@ -131,7 +131,7 @@ func (h Handler) Handle(
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(
+	inputInvalidCount := decode.RecordQuarantinedFacts(
 		ctx, h.Instruments, reducercontract.DomainCloudResourceOwnershipCorrelation,
 		intent.ScopeID, intent.GenerationID, quarantined,
 	)
@@ -207,7 +207,7 @@ func (h Handler) Handle(
 			inputInvalidCount,
 		),
 		CanonicalWrites: writeResult.Admitted,
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 
@@ -305,11 +305,11 @@ func (h Handler) sourceNodesReady(intent reducercontract.Intent) bool {
 	if h.ReadinessLookup == nil {
 		return true
 	}
-	key, ok := gpphase.KeyFromScope(intent.ScopeID, intent.GenerationID, intent.EntityKeys, gpphase.KeyspaceCloudResourceUID)
+	key, ok := readiness.KeyFromScope(intent.ScopeID, intent.GenerationID, intent.EntityKeys, readiness.KeyspaceCloudResourceUID)
 	if !ok {
 		return false
 	}
-	ready, found := h.ReadinessLookup(key, gpphase.PhaseCanonicalNodesCommitted)
+	ready, found := h.ReadinessLookup(key, readiness.PhaseCanonicalNodesCommitted)
 	return found && ready
 }
 

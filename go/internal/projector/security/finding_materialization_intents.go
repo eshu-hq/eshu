@@ -11,7 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	cloudjoin "github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 )
 

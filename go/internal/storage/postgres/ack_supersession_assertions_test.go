@@ -10,6 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 )
 
 // assertCommittedSupersededClaim checks the dropped claim identity and the
@@ -19,7 +20,7 @@ func assertCommittedSupersededClaim(t *testing.T, err error, stale, latest reduc
 	if !errors.Is(err, reducer.ErrExecutionClaimRejected) {
 		t.Fatalf("AckBatch error = %v, want canonical claim rejection", err)
 	}
-	var superseded *reducer.BatchAckSupersededError
+	var superseded *engine.BatchAckSupersededError
 	if !errors.As(err, &superseded) {
 		t.Fatalf("AckBatch error = %T, want BatchAckSupersededError", err)
 	}

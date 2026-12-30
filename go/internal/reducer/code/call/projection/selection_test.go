@@ -10,8 +10,8 @@ import (
 
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestCodeCallProjectionRunnerSelectsAcceptanceUnitUsingScopeAndUnit(t *testing.T) {
@@ -19,7 +19,7 @@ func TestCodeCallProjectionRunnerSelectsAcceptanceUnitUsingScopeAndUnit(t *testi
 
 	now := time.Date(2026, time.April, 17, 10, 0, 0, 0, time.UTC)
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{
+		pendingByDomain: []model.Row{
 			{
 				IntentID:         "scope-b",
 				ProjectionDomain: reducercontract.DomainCodeCalls,
@@ -46,7 +46,7 @@ func TestCodeCallProjectionRunnerSelectsAcceptanceUnitUsingScopeAndUnit(t *testi
 	}
 	runner := Runner{
 		IntentReader: reader,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			if key.ScopeID == "scope-a" && key.AcceptanceUnitID == "repo-a" && key.SourceRunID == "run-1" {
 				return "gen-a", true
 			}
@@ -75,7 +75,7 @@ func TestCodeCallProjectionRunnerSelectsAcceptanceUnitBeyondInitialBatchWindow(t
 
 	now := time.Date(2026, time.April, 17, 11, 0, 0, 0, time.UTC)
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{
+		pendingByDomain: []model.Row{
 			{
 				IntentID:         "stale-1",
 				ProjectionDomain: reducercontract.DomainCodeCalls,
@@ -113,7 +113,7 @@ func TestCodeCallProjectionRunnerSelectsAcceptanceUnitBeyondInitialBatchWindow(t
 	}
 	runner := Runner{
 		IntentReader: reader,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			if key.ScopeID == "scope-accepted" && key.AcceptanceUnitID == "repo-accepted" && key.SourceRunID == "run-accepted" {
 				return "gen-accepted", true
 			}
@@ -169,8 +169,8 @@ func TestCodeCallProjectionRunnerScansAcceptanceUnitForCoveringRefreshBeyondDoma
 		now.Add(time.Millisecond),
 	)
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{fileRow, refreshRow},
-		pendingByAcceptance: map[string][]sharedintent.Row{
+		pendingByDomain: []model.Row{fileRow, refreshRow},
+		pendingByAcceptance: map[string][]model.Row{
 			"scope-a|repo-a|run-1": {fileRow, refreshRow},
 		},
 	}
@@ -193,7 +193,7 @@ func TestCodeCallProjectionRunnerScansAcceptanceUnitForCoveringRefreshBeyondDoma
 	if err != nil {
 		t.Fatalf("selectAcceptanceUnitPartitionWorkWithStats() error = %v", err)
 	}
-	if result.Key != (sharedintent.AcceptanceKey{}) {
+	if result.Key != (model.AcceptanceKey{}) {
 		t.Fatalf("selection = %#v, want file partition blocked by covering refresh outside initial page", result)
 	}
 	if got, want := reader.domainLimitRequests[0], 1; got != want {
@@ -233,8 +233,8 @@ func TestCodeCallProjectionRunnerUsesBoundedRefreshFenceLookup(t *testing.T) {
 		now.Add(time.Millisecond),
 	)
 	base := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{fileRow},
-		pendingByAcceptance: map[string][]sharedintent.Row{
+		pendingByDomain: []model.Row{fileRow},
+		pendingByAcceptance: map[string][]model.Row{
 			"scope-a|repo-a|run-1": {fileRow, refreshRow},
 		},
 	}
@@ -261,7 +261,7 @@ func TestCodeCallProjectionRunnerUsesBoundedRefreshFenceLookup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("selectAcceptanceUnitPartitionWorkWithStats() error = %v", err)
 	}
-	if result.Key != (sharedintent.AcceptanceKey{}) {
+	if result.Key != (model.AcceptanceKey{}) {
 		t.Fatalf("selection = %#v, want file partition blocked by covering refresh", result)
 	}
 	if len(reader.checkedRows) == 0 {
@@ -282,7 +282,7 @@ func TestCodeCallProjectionRunnerSkipsAcceptanceUnitUntilCanonicalNodesCommitted
 
 	now := time.Date(2026, time.April, 17, 12, 0, 0, 0, time.UTC)
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{
+		pendingByDomain: []model.Row{
 			{
 				IntentID:         "accepted-1",
 				ProjectionDomain: reducercontract.DomainCodeCalls,
@@ -307,7 +307,7 @@ func TestCodeCallProjectionRunnerSkipsAcceptanceUnitUntilCanonicalNodesCommitted
 	if err != nil {
 		t.Fatalf("selectAcceptanceUnitWork() error = %v", err)
 	}
-	if key != (sharedintent.AcceptanceKey{}) {
+	if key != (model.AcceptanceKey{}) {
 		t.Fatalf("key = %#v, want zero value while canonical node readiness is missing", key)
 	}
 }
@@ -317,7 +317,7 @@ func TestCodeCallProjectionRunnerUsesCanonicalNodeReadiness(t *testing.T) {
 
 	now := time.Date(2026, time.April, 17, 12, 15, 0, 0, time.UTC)
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{
+		pendingByDomain: []model.Row{
 			{
 				IntentID:         "accepted-1",
 				ProjectionDomain: reducercontract.DomainCodeCalls,
@@ -334,8 +334,8 @@ func TestCodeCallProjectionRunnerUsesCanonicalNodeReadiness(t *testing.T) {
 	runner := Runner{
 		IntentReader: reader,
 		AcceptedGen:  acceptedGenerationFixed("gen-1", true),
-		ReadinessLookup: func(_ gpphase.PhaseKey, phase gpphase.Phase) (bool, bool) {
-			return phase == gpphase.PhaseCanonicalNodesCommitted, true
+		ReadinessLookup: func(_ readiness.PhaseKey, phase readiness.Phase) (bool, bool) {
+			return phase == readiness.PhaseCanonicalNodesCommitted, true
 		},
 		Config: RunnerConfig{BatchLimit: 10},
 	}
@@ -354,7 +354,7 @@ func TestCodeCallProjectionRunnerSelectsReadyAcceptanceUnitWhenEarlierUnitIsBloc
 
 	now := time.Date(2026, time.April, 17, 12, 30, 0, 0, time.UTC)
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{
+		pendingByDomain: []model.Row{
 			{
 				IntentID:         "blocked-1",
 				ProjectionDomain: reducercontract.DomainCodeCalls,
@@ -381,7 +381,7 @@ func TestCodeCallProjectionRunnerSelectsReadyAcceptanceUnitWhenEarlierUnitIsBloc
 	}
 	runner := Runner{
 		IntentReader: reader,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			switch key.AcceptanceUnitID {
 			case "repo-blocked":
 				return "gen-1", true
@@ -391,9 +391,9 @@ func TestCodeCallProjectionRunnerSelectsReadyAcceptanceUnitWhenEarlierUnitIsBloc
 				return "", false
 			}
 		},
-		ReadinessLookup: func(key gpphase.PhaseKey, phase gpphase.Phase) (bool, bool) {
-			if phase != gpphase.PhaseCanonicalNodesCommitted {
-				t.Fatalf("phase = %q, want %q", phase, gpphase.PhaseCanonicalNodesCommitted)
+		ReadinessLookup: func(key readiness.PhaseKey, phase readiness.Phase) (bool, bool) {
+			if phase != readiness.PhaseCanonicalNodesCommitted {
+				t.Fatalf("phase = %q, want %q", phase, readiness.PhaseCanonicalNodesCommitted)
 			}
 			if key.AcceptanceUnitID == "repo-ready" {
 				return true, true

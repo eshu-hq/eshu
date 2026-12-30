@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
 )
 
@@ -89,9 +89,9 @@ func sbomGraphInputs(
 		var id string
 		switch env.FactKind {
 		case chain.SBOMDocumentFactKind:
-			id = payloadcore.FirstNonBlank(payloadcore.PayloadString(env.Payload, "document_id"), env.FactID)
+			id = payload.FirstNonBlank(payload.PayloadString(env.Payload, "document_id"), env.FactID)
 		case chain.AttestationStatementFactKind:
-			id = payloadcore.FirstNonBlank(payloadcore.PayloadString(env.Payload, "statement_id"), env.FactID)
+			id = payload.FirstNonBlank(payload.PayloadString(env.Payload, "statement_id"), env.FactID)
 		default:
 			continue
 		}

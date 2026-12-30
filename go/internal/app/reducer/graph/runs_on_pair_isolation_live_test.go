@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
@@ -59,13 +59,13 @@ func TestRunsOnPairIsolationLive(t *testing.T) {
 			seedRunsOnPairFixture(t, ctx, runner, fixture)
 			assertRunsOnPairFixture(t, ctx, runner, fixture, "seeded")
 
-			materializer := reducer.NewWorkloadMaterializer(NewReducerCypherExecutor(runner, nil))
+			materializer := workload.NewWorkloadMaterializer(NewReducerCypherExecutor(runner, nil))
 			edgeWriter := edgewriter.NewEdgeWriter(NewReducerNeo4jExecutor(runner, nil), 2)
 			writeWorkloads := func() {
 				t.Helper()
-				rows := make([]reducer.RuntimePlatformRow, 0, 2)
+				rows := make([]workload.RuntimePlatformRow, 0, 2)
 				for index := range fixture.instances {
-					rows = append(rows, reducer.RuntimePlatformRow{
+					rows = append(rows, workload.RuntimePlatformRow{
 						Confidence:   0.42,
 						InstanceID:   fixture.instances[index],
 						PlatformID:   fixture.platforms[index],
@@ -74,15 +74,15 @@ func TestRunsOnPairIsolationLive(t *testing.T) {
 						RepoID:       fixture.repos[index],
 					})
 				}
-				if _, err := materializer.Materialize(ctx, &reducer.ProjectionResult{RuntimePlatformRows: rows}); err != nil {
+				if _, err := materializer.Materialize(ctx, &workload.ProjectionResult{RuntimePlatformRows: rows}); err != nil {
 					t.Fatalf("workload Materialize(): %v", err)
 				}
 			}
 			writeCrossRepo := func() {
 				t.Helper()
-				rows := make([]sharedintent.Row, 0, 2)
+				rows := make([]model.Row, 0, 2)
 				for index := range fixture.repos {
-					rows = append(rows, sharedintent.Row{
+					rows = append(rows, model.Row{
 						IntentID:     fixture.repos[index] + "-runs-on",
 						RepositoryID: fixture.repos[index],
 						Payload: map[string]any{
@@ -93,7 +93,7 @@ func TestRunsOnPairIsolationLive(t *testing.T) {
 						},
 					})
 				}
-				if _, err := edgeWriter.WriteEdges(ctx, reducercontract.DomainRepoDependency, rows, crossrepo.CrossRepoEvidenceSource); err != nil {
+				if _, err := edgeWriter.WriteEdges(ctx, reducercontract.DomainRepoDependency, rows, repo.CrossRepoEvidenceSource); err != nil {
 					t.Fatalf("cross-repo WriteEdges(): %v", err)
 				}
 			}
@@ -124,9 +124,9 @@ func TestRunsOnPairIsolationLive(t *testing.T) {
 			probe := &runsOnRollbackProbe{t: t, runner: runner, fixture: fixture}
 			switch tc.writer {
 			case "workload":
-				rows := make([]reducer.RuntimePlatformRow, 0, 2)
+				rows := make([]workload.RuntimePlatformRow, 0, 2)
 				for index := range fixture.instances {
-					rows = append(rows, reducer.RuntimePlatformRow{
+					rows = append(rows, workload.RuntimePlatformRow{
 						Confidence:   0.42,
 						InstanceID:   fixture.instances[index],
 						PlatformID:   fixture.platforms[index],
@@ -135,15 +135,15 @@ func TestRunsOnPairIsolationLive(t *testing.T) {
 						RepoID:       fixture.repos[index],
 					})
 				}
-				materializer := reducer.NewWorkloadMaterializer(NewReducerCypherExecutor(probe, nil))
-				if _, err := materializer.Materialize(ctx, &reducer.ProjectionResult{RuntimePlatformRows: rows}); err != nil {
+				materializer := workload.NewWorkloadMaterializer(NewReducerCypherExecutor(probe, nil))
+				if _, err := materializer.Materialize(ctx, &workload.ProjectionResult{RuntimePlatformRows: rows}); err != nil {
 					t.Fatalf("workload Materialize() after synthetic conflict: %v", err)
 				}
 				assertRunsOnPairFixture(t, ctx, runner, fixture, "workload")
 			case "cross_repo":
-				rows := make([]sharedintent.Row, 0, 2)
+				rows := make([]model.Row, 0, 2)
 				for index := range fixture.repos {
-					rows = append(rows, sharedintent.Row{
+					rows = append(rows, model.Row{
 						IntentID:     fixture.repos[index] + "-runs-on",
 						RepositoryID: fixture.repos[index],
 						Payload: map[string]any{
@@ -155,7 +155,7 @@ func TestRunsOnPairIsolationLive(t *testing.T) {
 					})
 				}
 				writer := edgewriter.NewEdgeWriter(NewReducerNeo4jExecutor(probe, nil), 2)
-				if _, err := writer.WriteEdges(ctx, reducercontract.DomainRepoDependency, rows, crossrepo.CrossRepoEvidenceSource); err != nil {
+				if _, err := writer.WriteEdges(ctx, reducercontract.DomainRepoDependency, rows, repo.CrossRepoEvidenceSource); err != nil {
 					t.Fatalf("cross-repo WriteEdges() after synthetic conflict: %v", err)
 				}
 				assertRunsOnPairFixture(t, ctx, runner, fixture, "cross_repo")
@@ -343,12 +343,12 @@ RETURN rel.identity_key AS identity_key, rel.confidence AS confidence,
 				}
 				if state == "workload" {
 					assertRunsOnPairTuple(t, rows, "canonical", 0.42,
-						"Workload instance runs on inferred platform", reducer.EvidenceSourceWorkloads, nil)
+						"Workload instance runs on inferred platform", workload.EvidenceSourceWorkloads, nil)
 					continue
 				}
 				assertRunsOnPairTuple(t, rows, "canonical", 0.97,
 					"Repository workload instance runs on inferred platform",
-					crossrepo.CrossRepoEvidenceSource, "argocd")
+					repo.CrossRepoEvidenceSource, "argocd")
 				continue
 			}
 			if source == 0 {

@@ -55,7 +55,7 @@ record's payload names a correlation (`projector/runtime/reducer_intent.go`).
 Runs are rows in `fact_work_items`.
 
 The cross-scope producer and consumer pairs are declared in one place,
-`dependencyCatalog` in `reducer/crossscope/dependencies.go`. The maintenance list
+`dependencyCatalog` in `reducer/engine/cross/scope/dependencies.go`. The maintenance list
 is `crossScopeCorrelationReopenDomains` in
 `storage/postgres/ingestion_reopen_correlation.go`. The full event list is in
 [Re-open events](re-open-events.md).
@@ -106,7 +106,7 @@ the [Shared projections](shared-projections.md) page.
 Update the affected page in the same PR when you change any of these:
 
 - a builder call in `projector/runtime/scope_generation_intents.go`;
-- `dependencyCatalog` in `reducer/crossscope/dependencies.go`;
+- `dependencyCatalog` in `reducer/engine/cross/scope/dependencies.go`;
 - `crossScopeCorrelationReopenDomains` or another re-open path;
 - the follow-up markers a git snapshot emits
   (`eshu-collector-git` (`collector/gitsatellite/contract.go`));

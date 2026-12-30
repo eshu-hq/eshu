@@ -8,7 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // SourceImageDigestJoinIndex resolves a live workload image's SourceDigest to

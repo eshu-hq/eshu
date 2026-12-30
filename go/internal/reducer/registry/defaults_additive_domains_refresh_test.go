@@ -8,14 +8,14 @@ import (
 	"testing"
 
 	reducercloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud"
-	reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
+	reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/permissions"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
 )
 
 // TestAdditiveDomainsRegisterValueFlowRefresh pins refresh registration: the
@@ -126,7 +126,7 @@ func TestAdditiveDomainsWireRefreshAffectedGraph(t *testing.T) {
 	if uses.AffectedGraph != probe {
 		t.Fatal("USES handler AffectedGraph not wired")
 	}
-	perform, ok := byDomain[reducercontract.DomainIAMCanPerformMaterialization].Handler.(iamcan.IAMCanPerformMaterializationHandler)
+	perform, ok := byDomain[reducercontract.DomainIAMCanPerformMaterialization].Handler.(permissions.IAMCanPerformMaterializationHandler)
 	if !ok {
 		t.Fatal("DomainIAMCanPerformMaterialization handler missing or wrong type")
 	}
@@ -198,7 +198,7 @@ func TestAdditiveDomainsWireRefreshGateTracer(t *testing.T) {
 	if uses.Tracer != tracer {
 		t.Error("USES handler Tracer not wired")
 	}
-	perform, ok := byDomain[reducercontract.DomainIAMCanPerformMaterialization].Handler.(iamcan.IAMCanPerformMaterializationHandler)
+	perform, ok := byDomain[reducercontract.DomainIAMCanPerformMaterialization].Handler.(permissions.IAMCanPerformMaterializationHandler)
 	if !ok {
 		t.Fatal("DomainIAMCanPerformMaterialization handler missing or wrong type")
 	}

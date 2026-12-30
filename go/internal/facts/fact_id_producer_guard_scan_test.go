@@ -317,13 +317,13 @@ func TestFactIDProducerGuardSeededReducerViolations(t *testing.T) {
 	}{
 		{
 			"FactID helper without the identity call",
-			"internal/reducer/servicecatalog/", "internal/reducer/servicecatalog/service_catalog_correlation_writer.go",
+			"internal/reducer/catalog/service/", "internal/reducer/catalog/service/correlation_writer.go",
 			"serviceCatalogCorrelationIdentity(write, decision),\n\t)\n}\n\nfunc serviceCatalogCorrelationStableFactKey",
 			"map[string]any{\"k\": decision},\n\t)\n}\n\nfunc serviceCatalogCorrelationStableFactKey",
 		},
 		{
 			"VersionedRow id without its scope_id key",
-			"internal/reducer/codedivergence/", "internal/reducer/codedivergence/writer.go",
+			"internal/reducer/code/divergence/", "internal/reducer/code/divergence/writer.go",
 			"\t\t\t\"scope_id\":      strings.TrimSpace(write.ScopeID),\n\t\t\t\"generation_id\": strings.TrimSpace(write.GenerationID),\n\t\t\t\"finding_id\":    findingID,",
 			"\t\t\t\"generation_id\": strings.TrimSpace(write.GenerationID),\n\t\t\t\"finding_id\":    findingID,",
 		},

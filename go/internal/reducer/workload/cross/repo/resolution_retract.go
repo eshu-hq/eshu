@@ -15,7 +15,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 
@@ -31,7 +31,7 @@ func buildResolvedEdgeRetractionIntentRows(
 	sourceRunID string,
 	generationID string,
 	createdAt time.Time,
-) []sharedintent.Row {
+) []model.Row {
 	sourceRepoIDs := retractionSourceRepoIDs(scopeID, evidenceFacts)
 	if len(sourceRepoIDs) == 0 {
 		return nil
@@ -46,7 +46,7 @@ func buildResolvedEdgeRetractionIntentRows(
 		resolvedSources[repoID] = struct{}{}
 	}
 
-	rows := make([]sharedintent.Row, 0, len(sourceRepoIDs))
+	rows := make([]model.Row, 0, len(sourceRepoIDs))
 	for _, repoID := range sourceRepoIDs {
 		if _, ok := resolvedSources[repoID]; ok {
 			continue
@@ -68,7 +68,7 @@ func buildResolvedEdgeRetractionIntentRow(
 	sourceRunID string,
 	generationID string,
 	createdAt time.Time,
-) sharedintent.Row {
+) model.Row {
 	payload := map[string]any{
 		"repo_id":         repoID,
 		"action":          "retract",
@@ -76,7 +76,7 @@ func buildResolvedEdgeRetractionIntentRow(
 		"generation_id":   generationID,
 	}
 
-	return sharedintent.Build(sharedintent.Input{
+	return model.Build(model.Input{
 		ProjectionDomain: reducercontract.DomainRepoDependency,
 		PartitionKey:     fmt.Sprintf("retract:repo:%s", repoID),
 		ScopeID:          scopeID,
@@ -130,7 +130,7 @@ func repoIDFromRelationshipScope(scopeID string) string {
 }
 
 // RepoDependencyGenerationReplace aliases the Layer 0 generation replace payload.
-type RepoDependencyGenerationReplace = crossrepocontract.RepoDependencyGenerationReplace[sharedintent.Row]
+type RepoDependencyGenerationReplace = crossrepocontract.RepoDependencyGenerationReplace[model.Row]
 
 // RepoDependencyReplaceClaim aliases the Layer 0 replace claim fence.
 type RepoDependencyReplaceClaim = crossrepocontract.RepoDependencyReplaceClaim
@@ -153,7 +153,7 @@ func (h *CrossRepoRelationshipHandler) replaceGenerationIntents(
 	ctx context.Context,
 	scopeID, generationID string,
 	claim *resolutionClaim,
-	retractRows, writeRows []sharedintent.Row,
+	retractRows, writeRows []model.Row,
 	resolved []relationships.ResolvedRelationship,
 	candidates []relationships.Candidate,
 ) (RepoDependencyGenerationReplaceResult, error) {
@@ -162,7 +162,7 @@ func (h *CrossRepoRelationshipHandler) replaceGenerationIntents(
 	req := RepoDependencyGenerationReplace{
 		ScopeID: scopeID, GenerationID: generationID, SourceRunID: sourceRunID,
 		Rows: writeRows, RetractRows: retractRows, Resolved: resolved, Candidates: candidates,
-		RetractRow: func(acceptanceUnitID string) sharedintent.Row {
+		RetractRow: func(acceptanceUnitID string) model.Row {
 			return buildResolvedEdgeRetractionIntentRow(acceptanceUnitID, scopeID, sourceRunID, generationID, createdAt)
 		},
 	}
@@ -217,7 +217,7 @@ func (h *CrossRepoRelationshipHandler) replaceGenerationIntents(
 // synthesizedRetractCount counts the reopened retract units the replace wrote
 // beyond the generation's own retract rows: units that lost a write row and
 // had their retract row built by RetractRow.
-func synthesizedRetractCount(retractRows []sharedintent.Row, reopened []string) int {
+func synthesizedRetractCount(retractRows []model.Row, reopened []string) int {
 	own := make(map[string]struct{}, len(retractRows))
 	for _, row := range retractRows {
 		own[row.AcceptanceUnitID] = struct{}{}

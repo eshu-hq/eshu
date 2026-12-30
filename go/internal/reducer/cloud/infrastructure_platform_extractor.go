@@ -6,10 +6,10 @@ package cloud
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
+	platformfam "github.com/eshu-hq/eshu/go/internal/reducer/workload/platform/family"
 )
 
 // terraformRepoSignals aggregates Terraform signal data per repository scope.

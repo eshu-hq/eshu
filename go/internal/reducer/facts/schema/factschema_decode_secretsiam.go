@@ -7,7 +7,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	secretsiamv1 "github.com/eshu-hq/eshu-sdk/factschema/secretsiam/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // DecodeVaultAuthRole decodes one vault_auth_role envelope into the typed
@@ -23,7 +23,7 @@ import (
 func DecodeVaultAuthRole(env facts.Envelope) (secretsiamv1.VaultAuthRole, error) {
 	role, err := factschema.DecodeVaultAuthRole(FactschemaEnvelope(env))
 	if err != nil {
-		return secretsiamv1.VaultAuthRole{}, factdecode.NewFactDecodeError(factschema.FactKindVaultAuthRole, err)
+		return secretsiamv1.VaultAuthRole{}, decode.NewFactDecodeError(factschema.FactKindVaultAuthRole, err)
 	}
 	return role, nil
 }
@@ -36,7 +36,7 @@ func DecodeVaultAuthRole(env facts.Envelope) (secretsiamv1.VaultAuthRole, error)
 func DecodeVaultACLPolicy(env facts.Envelope) (secretsiamv1.VaultACLPolicy, error) {
 	policy, err := factschema.DecodeVaultACLPolicy(FactschemaEnvelope(env))
 	if err != nil {
-		return secretsiamv1.VaultACLPolicy{}, factdecode.NewFactDecodeError(factschema.FactKindVaultACLPolicy, err)
+		return secretsiamv1.VaultACLPolicy{}, decode.NewFactDecodeError(factschema.FactKindVaultACLPolicy, err)
 	}
 	return policy, nil
 }
@@ -50,7 +50,7 @@ func DecodeVaultACLPolicy(env facts.Envelope) (secretsiamv1.VaultACLPolicy, erro
 func DecodeVaultKVMetadata(env facts.Envelope) (secretsiamv1.VaultKVMetadata, error) {
 	metadata, err := factschema.DecodeVaultKVMetadata(FactschemaEnvelope(env))
 	if err != nil {
-		return secretsiamv1.VaultKVMetadata{}, factdecode.NewFactDecodeError(factschema.FactKindVaultKVMetadata, err)
+		return secretsiamv1.VaultKVMetadata{}, decode.NewFactDecodeError(factschema.FactKindVaultKVMetadata, err)
 	}
 	return metadata, nil
 }
@@ -64,7 +64,7 @@ func DecodeVaultKVMetadata(env facts.Envelope) (secretsiamv1.VaultKVMetadata, er
 func DecodeKubernetesServiceAccount(env facts.Envelope) (secretsiamv1.KubernetesServiceAccount, error) {
 	account, err := factschema.DecodeKubernetesServiceAccount(FactschemaEnvelope(env))
 	if err != nil {
-		return secretsiamv1.KubernetesServiceAccount{}, factdecode.NewFactDecodeError(factschema.FactKindKubernetesServiceAccount, err)
+		return secretsiamv1.KubernetesServiceAccount{}, decode.NewFactDecodeError(factschema.FactKindKubernetesServiceAccount, err)
 	}
 	return account, nil
 }
@@ -78,7 +78,7 @@ func DecodeKubernetesServiceAccount(env facts.Envelope) (secretsiamv1.Kubernetes
 func DecodeKubernetesWorkloadIdentityUse(env facts.Envelope) (secretsiamv1.KubernetesWorkloadIdentityUse, error) {
 	use, err := factschema.DecodeKubernetesWorkloadIdentityUse(FactschemaEnvelope(env))
 	if err != nil {
-		return secretsiamv1.KubernetesWorkloadIdentityUse{}, factdecode.NewFactDecodeError(factschema.FactKindKubernetesWorkloadIdentityUse, err)
+		return secretsiamv1.KubernetesWorkloadIdentityUse{}, decode.NewFactDecodeError(factschema.FactKindKubernetesWorkloadIdentityUse, err)
 	}
 	return use, nil
 }
@@ -92,7 +92,7 @@ func DecodeKubernetesWorkloadIdentityUse(env facts.Envelope) (secretsiamv1.Kuber
 func DecodeEKSIRSAAnnotation(env facts.Envelope) (secretsiamv1.EKSIRSAAnnotation, error) {
 	annotation, err := factschema.DecodeEKSIRSAAnnotation(FactschemaEnvelope(env))
 	if err != nil {
-		return secretsiamv1.EKSIRSAAnnotation{}, factdecode.NewFactDecodeError(factschema.FactKindEKSIRSAAnnotation, err)
+		return secretsiamv1.EKSIRSAAnnotation{}, decode.NewFactDecodeError(factschema.FactKindEKSIRSAAnnotation, err)
 	}
 	return annotation, nil
 }
@@ -107,7 +107,7 @@ func DecodeEKSIRSAAnnotation(env facts.Envelope) (secretsiamv1.EKSIRSAAnnotation
 func DecodeEKSPodIdentityAssociation(env facts.Envelope) (secretsiamv1.EKSPodIdentityAssociation, error) {
 	association, err := factschema.DecodeEKSPodIdentityAssociation(FactschemaEnvelope(env))
 	if err != nil {
-		return secretsiamv1.EKSPodIdentityAssociation{}, factdecode.NewFactDecodeError(factschema.FactKindEKSPodIdentityAssociation, err)
+		return secretsiamv1.EKSPodIdentityAssociation{}, decode.NewFactDecodeError(factschema.FactKindEKSPodIdentityAssociation, err)
 	}
 	return association, nil
 }
@@ -127,7 +127,7 @@ func DecodeEKSPodIdentityAssociation(env facts.Envelope) (secretsiamv1.EKSPodIde
 func DecodeKubernetesGCPWorkloadIdentityBinding(env facts.Envelope) (secretsiamv1.KubernetesGCPWorkloadIdentityBinding, error) {
 	binding, err := factschema.DecodeKubernetesGCPWorkloadIdentityBinding(FactschemaEnvelope(env))
 	if err != nil {
-		return secretsiamv1.KubernetesGCPWorkloadIdentityBinding{}, factdecode.NewFactDecodeError(factschema.FactKindKubernetesGCPWorkloadIdentityBinding, err)
+		return secretsiamv1.KubernetesGCPWorkloadIdentityBinding{}, decode.NewFactDecodeError(factschema.FactKindKubernetesGCPWorkloadIdentityBinding, err)
 	}
 	return binding, nil
 }
@@ -142,7 +142,7 @@ func DecodeKubernetesGCPWorkloadIdentityBinding(env facts.Envelope) (secretsiamv
 func DecodeAWSIAMTrustPolicy(env facts.Envelope) (secretsiamv1.AWSIAMTrustPolicy, error) {
 	policy, err := factschema.DecodeAWSIAMTrustPolicy(FactschemaEnvelope(env))
 	if err != nil {
-		return secretsiamv1.AWSIAMTrustPolicy{}, factdecode.NewFactDecodeError(factschema.FactKindAWSIAMTrustPolicy, err)
+		return secretsiamv1.AWSIAMTrustPolicy{}, decode.NewFactDecodeError(factschema.FactKindAWSIAMTrustPolicy, err)
 	}
 	return policy, nil
 }
@@ -156,7 +156,7 @@ func DecodeAWSIAMTrustPolicy(env facts.Envelope) (secretsiamv1.AWSIAMTrustPolicy
 func DecodeAWSIAMPermissionPolicy(env facts.Envelope) (secretsiamv1.AWSIAMPermissionPolicy, error) {
 	policy, err := factschema.DecodeAWSIAMPermissionPolicy(FactschemaEnvelope(env))
 	if err != nil {
-		return secretsiamv1.AWSIAMPermissionPolicy{}, factdecode.NewFactDecodeError(factschema.FactKindAWSIAMPermissionPolicy, err)
+		return secretsiamv1.AWSIAMPermissionPolicy{}, decode.NewFactDecodeError(factschema.FactKindAWSIAMPermissionPolicy, err)
 	}
 	return policy, nil
 }
@@ -170,7 +170,7 @@ func DecodeAWSIAMPermissionPolicy(env facts.Envelope) (secretsiamv1.AWSIAMPermis
 func DecodeAWSIAMPolicyAttachment(env facts.Envelope) (secretsiamv1.AWSIAMPolicyAttachment, error) {
 	attachment, err := factschema.DecodeAWSIAMPolicyAttachment(FactschemaEnvelope(env))
 	if err != nil {
-		return secretsiamv1.AWSIAMPolicyAttachment{}, factdecode.NewFactDecodeError(factschema.FactKindAWSIAMPolicyAttachment, err)
+		return secretsiamv1.AWSIAMPolicyAttachment{}, decode.NewFactDecodeError(factschema.FactKindAWSIAMPolicyAttachment, err)
 	}
 	return attachment, nil
 }
@@ -184,7 +184,7 @@ func DecodeAWSIAMPolicyAttachment(env facts.Envelope) (secretsiamv1.AWSIAMPolicy
 func DecodeAWSIAMPermissionBoundary(env facts.Envelope) (secretsiamv1.AWSIAMPermissionBoundary, error) {
 	boundary, err := factschema.DecodeAWSIAMPermissionBoundary(FactschemaEnvelope(env))
 	if err != nil {
-		return secretsiamv1.AWSIAMPermissionBoundary{}, factdecode.NewFactDecodeError(factschema.FactKindAWSIAMPermissionBoundary, err)
+		return secretsiamv1.AWSIAMPermissionBoundary{}, decode.NewFactDecodeError(factschema.FactKindAWSIAMPermissionBoundary, err)
 	}
 	return boundary, nil
 }
@@ -198,7 +198,7 @@ func DecodeAWSIAMPermissionBoundary(env facts.Envelope) (secretsiamv1.AWSIAMPerm
 func DecodeGCPIAMPrincipal(env facts.Envelope) (secretsiamv1.GCPIAMPrincipal, error) {
 	principal, err := factschema.DecodeGCPIAMPrincipal(FactschemaEnvelope(env))
 	if err != nil {
-		return secretsiamv1.GCPIAMPrincipal{}, factdecode.NewFactDecodeError(factschema.FactKindGCPIAMPrincipal, err)
+		return secretsiamv1.GCPIAMPrincipal{}, decode.NewFactDecodeError(factschema.FactKindGCPIAMPrincipal, err)
 	}
 	return principal, nil
 }
@@ -212,7 +212,7 @@ func DecodeGCPIAMPrincipal(env facts.Envelope) (secretsiamv1.GCPIAMPrincipal, er
 func DecodeGCPIAMTrustPolicy(env facts.Envelope) (secretsiamv1.GCPIAMTrustPolicy, error) {
 	policy, err := factschema.DecodeGCPIAMTrustPolicy(FactschemaEnvelope(env))
 	if err != nil {
-		return secretsiamv1.GCPIAMTrustPolicy{}, factdecode.NewFactDecodeError(factschema.FactKindGCPIAMTrustPolicy, err)
+		return secretsiamv1.GCPIAMTrustPolicy{}, decode.NewFactDecodeError(factschema.FactKindGCPIAMTrustPolicy, err)
 	}
 	return policy, nil
 }
@@ -226,7 +226,7 @@ func DecodeGCPIAMTrustPolicy(env facts.Envelope) (secretsiamv1.GCPIAMTrustPolicy
 func DecodeGCPIAMPermissionPolicy(env facts.Envelope) (secretsiamv1.GCPIAMPermissionPolicy, error) {
 	policy, err := factschema.DecodeGCPIAMPermissionPolicy(FactschemaEnvelope(env))
 	if err != nil {
-		return secretsiamv1.GCPIAMPermissionPolicy{}, factdecode.NewFactDecodeError(factschema.FactKindGCPIAMPermissionPolicy, err)
+		return secretsiamv1.GCPIAMPermissionPolicy{}, decode.NewFactDecodeError(factschema.FactKindGCPIAMPermissionPolicy, err)
 	}
 	return policy, nil
 }
@@ -241,7 +241,7 @@ func DecodeGCPIAMPermissionPolicy(env facts.Envelope) (secretsiamv1.GCPIAMPermis
 func DecodeKubernetesServiceAccountTokenPosture(env facts.Envelope) (secretsiamv1.KubernetesServiceAccountTokenPosture, error) {
 	posture, err := factschema.DecodeKubernetesServiceAccountTokenPosture(FactschemaEnvelope(env))
 	if err != nil {
-		return secretsiamv1.KubernetesServiceAccountTokenPosture{}, factdecode.NewFactDecodeError(factschema.FactKindKubernetesServiceAccountTokenPosture, err)
+		return secretsiamv1.KubernetesServiceAccountTokenPosture{}, decode.NewFactDecodeError(factschema.FactKindKubernetesServiceAccountTokenPosture, err)
 	}
 	return posture, nil
 }

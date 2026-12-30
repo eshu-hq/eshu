@@ -8,5 +8,5 @@ payload_schema_registered: true
 producers:
     - reducer
 reducer_bindings:
-    - securityalert/securityalert_build_security_alert_reconciliations
+    - alert/securityalert_build_security_reconciliations
 declaration: go/internal/facts/reducer_derived.go:115

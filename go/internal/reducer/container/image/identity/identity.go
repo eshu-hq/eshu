@@ -16,9 +16,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -82,7 +82,7 @@ type ContainerIdentityEpochLoader interface {
 // ContainerImageIdentityHandler joins Git/runtime image references with active
 // OCI registry facts and publishes image-reference-keyed identity decisions.
 type ContainerImageIdentityHandler struct {
-	FactLoader  factload.FactLoader
+	FactLoader  load.FactLoader
 	Writer      ContainerImageIdentityWriter
 	Instruments *telemetry.Instruments
 	// EpochLoader probes the identity epoch for the reopen fingerprint
@@ -149,7 +149,7 @@ func (h ContainerImageIdentityHandler) Handle(ctx context.Context, intent reduce
 	// (#12993) and bare-digest SLSA-ref synthesis (#5810 P1 follow-up,
 	// addSLSADigestRefs) to the repository this intent actually owns -- empty
 	// for a non-repository scope.
-	ownerRepositoryID := payloadcore.RepositoryIDFromReducerScope(intent.ScopeID)
+	ownerRepositoryID := payload.RepositoryIDFromReducerScope(intent.ScopeID)
 	localEnvelopes, localLoadMode, err := h.loadLocalContainerImageIdentityFacts(
 		ctx,
 		intent.ScopeID,
@@ -261,12 +261,12 @@ func (h ContainerImageIdentityHandler) Handle(ctx context.Context, intent reduce
 
 	h.emitCounters(ctx, counts)
 	h.emitRetirementCounters(ctx, writeResult, retirement.HeldByReason)
-	quarantinedCount := factdecode.RecordQuarantinedFacts(
+	quarantinedCount := decode.RecordQuarantinedFacts(
 		ctx, h.Instruments, reducercontract.DomainContainerImageIdentity, intent.ScopeID, intent.GenerationID, quarantined,
 	)
 
 	subSignals := containerImageIdentityRetireSubSignals(retirement.HeldByReason)
-	for key, value := range factdecode.InputInvalidSubSignals(quarantinedCount) {
+	for key, value := range decode.InputInvalidSubSignals(quarantinedCount) {
 		subSignals[key] = value
 	}
 	// Always explicit, even zero: the identity ACK tells "unchanged support
@@ -349,7 +349,7 @@ func (h ContainerImageIdentityHandler) loadActiveContainerImageIdentityFacts(
 	}
 	envelopes, err := loader.ListActiveContainerImageIdentityFacts(ctx)
 	if err != nil {
-		return nil, factload.ClassifyFactLoadError(err)
+		return nil, load.ClassifyFactLoadError(err)
 	}
 	return envelopes, nil
 }
@@ -365,7 +365,7 @@ func (h ContainerImageIdentityHandler) loadActiveContainerImageIdentityWarnings(
 	}
 	envelopes, err := loader.ListActiveContainerImageIdentityWarnings(ctx)
 	if err != nil {
-		return nil, factload.ClassifyFactLoadError(err)
+		return nil, load.ClassifyFactLoadError(err)
 	}
 	return envelopes, nil
 }
@@ -379,7 +379,7 @@ func (h ContainerImageIdentityHandler) loadActiveContainerImageSLSAFacts(
 	}
 	envelopes, err := loader.ListActiveContainerImageSLSAFacts(ctx)
 	if err != nil {
-		return nil, factload.ClassifyFactLoadError(err)
+		return nil, load.ClassifyFactLoadError(err)
 	}
 	return envelopes, nil
 }
@@ -393,7 +393,7 @@ func (h ContainerImageIdentityHandler) loadActiveRepositoryFacts(
 	}
 	envelopes, err := loader.ListActiveRepositoryFacts(telemetry.ContextWithRepositoryCatalogDomain(ctx, string(reducercontract.DomainContainerImageIdentity)))
 	if err != nil {
-		return nil, factload.ClassifyFactLoadError(err)
+		return nil, load.ClassifyFactLoadError(err)
 	}
 	return envelopes, nil
 }
@@ -423,8 +423,8 @@ func (h ContainerImageIdentityHandler) emitCounters(
 
 func containerImageIdentityFactKinds() []string {
 	return []string{
-		factload.FactKindContentEntity,
-		factload.FactKindRepository,
+		load.FactKindContentEntity,
+		load.FactKindRepository,
 		facts.CICDWorkflowImageEvidenceFactKind,
 		facts.CICDRunFactKind,
 		facts.CICDArtifactFactKind,

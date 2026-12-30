@@ -11,7 +11,7 @@ import (
 
 	factloadcontract "github.com/eshu-hq/eshu/go/internal/contract/fact/load"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // Fact-kind names the scoped loader filters on. Values match
@@ -136,7 +136,7 @@ func LoadFactsForKindAndPayloadValue(
 ) ([]facts.Envelope, error) {
 	factKind = strings.TrimSpace(factKind)
 	payloadKey = strings.TrimSpace(payloadKey)
-	payloadValues = payloadcore.CleanFactFilterValues(payloadValues)
+	payloadValues = payload.CleanFactFilterValues(payloadValues)
 	if factKind == "" || payloadKey == "" || len(payloadValues) == 0 {
 		return nil, nil
 	}

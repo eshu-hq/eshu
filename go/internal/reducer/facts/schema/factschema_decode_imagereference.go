@@ -9,7 +9,7 @@ import (
 	azurev1 "github.com/eshu-hq/eshu-sdk/factschema/azure/v1"
 	gcpv1 "github.com/eshu-hq/eshu-sdk/factschema/gcp/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // This file holds the reducer-side decode wrappers for the cross-provider
@@ -44,7 +44,7 @@ import (
 func DecodeAWSImageReference(env facts.Envelope) (awsv1.ImageReference, error) {
 	reference, err := factschema.DecodeAWSImageReference(FactschemaEnvelope(env))
 	if err != nil {
-		return awsv1.ImageReference{}, factdecode.NewFactDecodeError(factschema.FactKindAWSImageReference, err)
+		return awsv1.ImageReference{}, decode.NewFactDecodeError(factschema.FactKindAWSImageReference, err)
 	}
 	return reference, nil
 }
@@ -59,7 +59,7 @@ func DecodeAWSImageReference(env facts.Envelope) (awsv1.ImageReference, error) {
 func DecodeAzureImageReference(env facts.Envelope) (azurev1.ImageReference, error) {
 	reference, err := factschema.DecodeAzureImageReference(FactschemaEnvelope(env))
 	if err != nil {
-		return azurev1.ImageReference{}, factdecode.NewFactDecodeError(factschema.FactKindAzureImageReference, err)
+		return azurev1.ImageReference{}, decode.NewFactDecodeError(factschema.FactKindAzureImageReference, err)
 	}
 	return reference, nil
 }
@@ -73,7 +73,7 @@ func DecodeAzureImageReference(env facts.Envelope) (azurev1.ImageReference, erro
 func DecodeGCPImageReference(env facts.Envelope) (gcpv1.ImageReference, error) {
 	reference, err := factschema.DecodeGCPImageReference(FactschemaEnvelope(env))
 	if err != nil {
-		return gcpv1.ImageReference{}, factdecode.NewFactDecodeError(factschema.FactKindGCPImageReference, err)
+		return gcpv1.ImageReference{}, decode.NewFactDecodeError(factschema.FactKindGCPImageReference, err)
 	}
 	return reference, nil
 }

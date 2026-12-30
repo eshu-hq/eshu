@@ -9,8 +9,8 @@ import (
 
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 func elbv2LogSourceType(lbType string) (string, bool) {
@@ -51,7 +51,7 @@ func buildSortedUnifiedRows(acc map[unifiedEdgeKey]*unifiedEdgeAccumulator) []ma
 	rows := make([]map[string]any, 0, len(keys))
 	for _, k := range keys {
 		entry := acc[k]
-		sourceTypes := payloadcore.SortedKeys(entry.sourceTypes)
+		sourceTypes := payload.SortedKeys(entry.sourceTypes)
 		if len(sourceTypes) == 0 {
 			continue
 		}
@@ -63,7 +63,7 @@ func buildSortedUnifiedRows(acc map[unifiedEdgeKey]*unifiedEdgeAccumulator) []ma
 			"log_source_types":    sourceTypes,
 			"target_service_type": entry.targetServiceType,
 			"resolution_mode":     entry.resolutionMode,
-			"source_fact_ids":     payloadcore.SortedKeys(entry.factIDs),
+			"source_fact_ids":     payload.SortedKeys(entry.factIDs),
 		})
 	}
 	return rows
@@ -209,13 +209,13 @@ func singleUID(set map[string]struct{}) (string, bool) {
 }
 
 func (i *unifiedLogIndex) addResource(_ string, res awsv1.Resource) {
-	resID := payloadcore.FirstNonBlank(res.ResourceID, payloadcore.DerefString(res.ARN))
+	resID := payload.FirstNonBlank(res.ResourceID, payload.DerefString(res.ARN))
 	if resID == "" {
 		return
 	}
-	uid := cloudjoin.CloudResourceUID(res.AccountID, res.Region, res.ResourceType, resID)
-	arn := strings.TrimSpace(payloadcore.DerefString(res.ARN))
-	name := strings.TrimSpace(payloadcore.DerefString(res.Name))
+	uid := join.CloudResourceUID(res.AccountID, res.Region, res.ResourceType, resID)
+	arn := strings.TrimSpace(payload.DerefString(res.ARN))
+	name := strings.TrimSpace(payload.DerefString(res.Name))
 
 	switch res.ResourceType {
 	case awsv1.ResourceTypeS3Bucket:

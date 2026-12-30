@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossplane"
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/crossplane"
 )
 
 type stubCrossplaneCompositionTargets struct{}

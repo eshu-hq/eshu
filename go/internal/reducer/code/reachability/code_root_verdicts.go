@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	rubycontroller "github.com/eshu-hq/eshu/go/internal/reducer/codeintel/ruby"
+	rubycontroller "github.com/eshu-hq/eshu/go/internal/reducer/code/reachability/ruby"
 )
 
 // BuildCodeRootVerdicts computes per-root-method Rails controller verdicts from

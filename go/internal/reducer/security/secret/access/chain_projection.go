@@ -5,7 +5,7 @@ package access
 
 import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // ProjectSecretsIAMGraphRows runs the full offline collector-fact chain the
@@ -27,7 +27,7 @@ func ProjectSecretsIAMGraphRows(
 	envelopes []facts.Envelope,
 	scopeID string,
 	generationID string,
-) (SecretsIAMGraphRows, []factdecode.QuarantinedFact, error) {
+) (SecretsIAMGraphRows, []decode.QuarantinedFact, error) {
 	models, quarantined, err := BuildSecretsIAMTrustChainReadModels(envelopes)
 	if err != nil {
 		return SecretsIAMGraphRows{}, quarantined, err

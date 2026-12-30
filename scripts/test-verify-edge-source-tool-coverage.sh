@@ -23,7 +23,7 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 verifier="${repo_root}/scripts/verify-edge-source-tool-coverage.sh"
 models_file="${repo_root}/go/internal/contract/relationship/models.go"
-classifier_file="${repo_root}/go/internal/reducer/crossrepo/cross_repo_evidence_type.go"
+classifier_file="${repo_root}/go/internal/reducer/workload/cross/repo/evidence_type.go"
 
 tmp_root="$(mktemp -d)"
 trap 'rm -rf "${tmp_root}"' EXIT
@@ -80,11 +80,11 @@ else
   record_fail "verifier references models.go / ESHU_SOURCE_TOOL_MODELS_FILE"
 fi
 
-# 1d: verifier references cross_repo_evidence_type.go (the classifier source).
-if rg -q 'cross_repo_evidence_type[.]go' "$verifier" 2>/dev/null || rg -q 'ESHU_SOURCE_TOOL_CLASSIFIER_FILE' "$verifier" 2>/dev/null; then
-  record_pass "verifier references cross_repo_evidence_type.go / ESHU_SOURCE_TOOL_CLASSIFIER_FILE"
+# 1d: verifier references evidence_type.go (the classifier source).
+if rg -q 'evidence_type[.]go' "$verifier" 2>/dev/null || rg -q 'ESHU_SOURCE_TOOL_CLASSIFIER_FILE' "$verifier" 2>/dev/null; then
+  record_pass "verifier references evidence_type.go / ESHU_SOURCE_TOOL_CLASSIFIER_FILE"
 else
-  record_fail "verifier references cross_repo_evidence_type.go / ESHU_SOURCE_TOOL_CLASSIFIER_FILE"
+  record_fail "verifier references evidence_type.go / ESHU_SOURCE_TOOL_CLASSIFIER_FILE"
 fi
 
 # 1e: verifier contains the key behavior keywords: EvidenceKind, source_tool,
@@ -139,7 +139,7 @@ else
 fi
 
 # The error output must contain a fix-hint pointing at the classifier file path.
-if rg -q 'cross_repo_evidence_type' "$err_file" 2>/dev/null; then
+if rg -q 'evidence_type' "$err_file" 2>/dev/null; then
   record_pass "error output contains fix-hint pointing at classifier file"
 else
   record_fail "error output contains fix-hint pointing at classifier file"

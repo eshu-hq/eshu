@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
+	reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 
 	workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"
 	"github.com/eshu-hq/eshu/go/internal/facts"

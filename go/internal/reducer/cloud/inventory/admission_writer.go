@@ -12,7 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 )
 
 // cloudInventoryAdmissionFactKind is the reducer-owned canonical CloudResource

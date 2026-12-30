@@ -11,7 +11,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema/fixturepack"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -179,7 +179,7 @@ func plantedSBOMFacts(cpes ...string) []facts.Envelope {
 			"digest":           plantedSubjectDigest,
 			"repository_id":    plantedRepositoryID,
 			"image_ref":        plantedImageRef,
-			"identity_format":  containerimage.ContainerImageIdentityFormatImageRef,
+			"identity_format":  identity.ContainerImageIdentityFormatImageRef,
 			"canonical_writes": 1,
 		}),
 	)

@@ -14,7 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
@@ -81,11 +81,11 @@ func TestCorrelatedWorkloadProjectionInputLoaderUsesProjectedLoaders(t *testing.
 	factLoader := &stubProjectedWorkloadLoader{
 		candidateFacts: []facts.Envelope{
 			{
-				FactKind: factload.FactKindRepository,
+				FactKind: load.FactKindRepository,
 				Payload:  map[string]any{"graph_id": "repo-app", "name": "billing-api"},
 			},
 			{
-				FactKind: factload.FactKindFile,
+				FactKind: load.FactKindFile,
 				Payload: map[string]any{
 					"repo_id":       "repo-app",
 					"relative_path": "deploy/app.yaml",
@@ -99,7 +99,7 @@ func TestCorrelatedWorkloadProjectionInputLoaderUsesProjectedLoaders(t *testing.
 		overlayFacts: map[string][]facts.Envelope{
 			"scope-deploy": {
 				{
-					FactKind: factload.FactKindFile,
+					FactKind: load.FactKindFile,
 					Payload: map[string]any{
 						"repo_id":       "repo-deploy",
 						"relative_path": "apps/billing/application.yaml",
@@ -159,11 +159,11 @@ func TestDeployableUnitCorrelationHandlerUsesProjectedLoader(t *testing.T) {
 	factLoader := &stubProjectedWorkloadLoader{
 		candidateFacts: []facts.Envelope{
 			{
-				FactKind: factload.FactKindRepository,
+				FactKind: load.FactKindRepository,
 				Payload:  map[string]any{"graph_id": "repo-app", "name": "billing-api"},
 			},
 			{
-				FactKind: factload.FactKindFile,
+				FactKind: load.FactKindFile,
 				Payload: map[string]any{
 					"repo_id":       "repo-app",
 					"relative_path": "deploy/app.yaml",
@@ -204,9 +204,9 @@ func TestProjectedWorkloadLoadersFallbackAndClassifyErrors(t *testing.T) {
 	fallback := &stubFallbackWorkloadLoader{
 		factsByScope: map[string][]facts.Envelope{
 			"scope-1": {
-				{FactKind: factload.FactKindRepository, Payload: map[string]any{"graph_id": "r1", "name": "svc"}},
-				{FactKind: factload.FactKindFile, Payload: map[string]any{"repo_id": "r1", "relative_path": "helm/values-prod.yaml"}},
-				{FactKind: factload.FactKindContentEntity, Payload: map[string]any{"entity_type": "Function"}},
+				{FactKind: load.FactKindRepository, Payload: map[string]any{"graph_id": "r1", "name": "svc"}},
+				{FactKind: load.FactKindFile, Payload: map[string]any{"repo_id": "r1", "relative_path": "helm/values-prod.yaml"}},
+				{FactKind: load.FactKindContentEntity, Payload: map[string]any{"entity_type": "Function"}},
 			},
 		},
 	}

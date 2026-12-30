@@ -16,7 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 	pgpd "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -47,7 +47,7 @@ type Result struct {
 	IncidentsBuilt   int
 	Complete         bool
 	BlockingWarnings int
-	Quarantined      []factdecode.QuarantinedFact
+	Quarantined      []decode.QuarantinedFact
 }
 
 // Projector decodes PagerDuty incident_routing.* and incident.* facts and
@@ -185,7 +185,7 @@ func isSupportedKind(kind string) bool {
 // facts bound for its own table: incident.record and incident.alert feed
 // incidents_current; every incident_routing.* kind (including the coverage
 // warning) feeds pagerduty_entities_current.
-func quarantineCountsByFamily(quarantined []factdecode.QuarantinedFact) (entities int64, incidents int64) {
+func quarantineCountsByFamily(quarantined []decode.QuarantinedFact) (entities int64, incidents int64) {
 	for _, q := range quarantined {
 		switch q.FactKind {
 		case factsincident.IncidentRecordFactKind, factsincident.IncidentAlertFactKind:

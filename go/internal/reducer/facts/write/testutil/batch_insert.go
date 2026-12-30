@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 )
 
 // BatchedFactRow is one row recovered from a [factwrite.BatchInsertQuery]
@@ -42,7 +42,7 @@ func DecodeBatchedFactCalls(t testing.TB, calls []ExecCall) []BatchedFactRow {
 	t.Helper()
 	var rows []BatchedFactRow
 	for callIndex, call := range calls {
-		if call.Query != factwrite.BatchInsertQuery {
+		if call.Query != write.BatchInsertQuery {
 			t.Fatalf("exec %d query = %q, want batched fact insert", callIndex, call.Query)
 		}
 		rows = append(rows, decodeBatchedFactCall(t, call)...)
@@ -108,7 +108,7 @@ func ExpectedBatchedExecCount(rowCount int) int {
 	if rowCount == 0 {
 		return 0
 	}
-	return (rowCount + factwrite.BatchSize - 1) / factwrite.BatchSize
+	return (rowCount + write.BatchSize - 1) / write.BatchSize
 }
 
 func stringArg(t testing.TB, arg any, name string) []string {

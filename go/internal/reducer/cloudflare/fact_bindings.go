@@ -9,7 +9,7 @@ import "github.com/eshu-hq/eshu/go/internal/facts/contract"
 // verified reducer consumption of all eight Cloudflare collector fact kinds.
 // Build-time metadata only (validated by cmd/fact-kind-registry).
 var CloudflareHandleBinding = contract.Bind(contract.Binding{
-	ID:         "cloudflare/cloudflare_handle",
+	ID:         "cloudflare/handle",
 	FamilyID:   "cloudflare",
 	ReducerDir: "go/internal/reducer/cloudflare",
 	Symbol:     "Handle",

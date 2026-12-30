@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/codedep"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -153,7 +153,7 @@ func TestDeployableUnitCorrelationHandleDefersWhileCanonicalReposRebuild(t *test
 	if !deferral.Retryable() {
 		t.Fatal("deferral Retryable() = false, want true so the queue re-runs after projector convergence")
 	}
-	if got, want := deferral.FailureClass(), codedep.DeployableUnitCorrelationCanonicalNodesNotReadyFailureClass; got != want {
+	if got, want := deferral.FailureClass(), dependency.DeployableUnitCorrelationCanonicalNodesNotReadyFailureClass; got != want {
 		t.Fatalf("deferral FailureClass() = %q, want %q", got, want)
 	}
 	if !strings.Contains(err.Error(), "repository:test-scope") || !strings.Contains(err.Error(), "generation-1") {

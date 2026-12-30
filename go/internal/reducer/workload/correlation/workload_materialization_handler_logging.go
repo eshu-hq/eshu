@@ -9,7 +9,7 @@ import (
 	"log/slog"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/retract"
 
@@ -109,7 +109,7 @@ func logWorkloadMaterializationCompleted(
 
 func retractStaleRepoReadinessPresence(
 	ctx context.Context,
-	presenceWriter gpphase.EndpointPresenceWriter,
+	presenceWriter readiness.EndpointPresenceWriter,
 	scopeID, generationID string,
 	repoIDs []string,
 ) error {

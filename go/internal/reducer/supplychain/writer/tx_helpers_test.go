@@ -11,8 +11,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
@@ -188,12 +188,12 @@ var _ writer.SupplyChainImpactSupportsMaintainer = fakeImpactTx{}
 // UpsertImpactSupportRows records the rows the writer hands to the supports
 // maintainer: a statement-log entry, and the rows in the batched versioned shape on
 // inserts.
-func (t fakeImpactTx) UpsertImpactSupportRows(ctx context.Context, rows []factwrite.VersionedRow) (writer.SupplyChainImpactSupportsWrite, error) {
+func (t fakeImpactTx) UpsertImpactSupportRows(ctx context.Context, rows []write.VersionedRow) (writer.SupplyChainImpactSupportsWrite, error) {
 	t.state.all = append(t.state.all, testutil.ExecCall{Query: fakeSupportsUpsertQuery})
 	if t.state.failOn != "" && fakeSupportsUpsertQuery == t.state.failOn {
 		return writer.SupplyChainImpactSupportsWrite{}, errFakeImpactStatement
 	}
-	if err := factwrite.BatchInsertVersionedFacts(ctx, t.inserts, rows); err != nil {
+	if err := write.BatchInsertVersionedFacts(ctx, t.inserts, rows); err != nil {
 		return writer.SupplyChainImpactSupportsWrite{}, err
 	}
 	return writer.SupplyChainImpactSupportsWrite{Inserted: int64(len(rows))}, nil

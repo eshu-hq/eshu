@@ -10,9 +10,9 @@ import (
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 type ec2BlockDeviceKMSVolume struct {
@@ -43,7 +43,7 @@ type ec2BlockDeviceKMSIndex struct {
 func buildEC2BlockDeviceKMSIndex(
 	resourceEnvelopes []facts.Envelope,
 	relationshipEnvelopes []facts.Envelope,
-) (ec2BlockDeviceKMSIndex, []factdecode.QuarantinedFact, error) {
+) (ec2BlockDeviceKMSIndex, []decode.QuarantinedFact, error) {
 	index := ec2BlockDeviceKMSIndex{
 		volumesByID:          make(map[string]ec2BlockDeviceKMSVolume, len(resourceEnvelopes)),
 		ambiguousVolumesByID: make(map[string]struct{}),
@@ -51,14 +51,14 @@ func buildEC2BlockDeviceKMSIndex(
 		kmsByVolume:          make(map[string]string, len(relationshipEnvelopes)),
 		ambiguousKMSByVolume: make(map[string]struct{}),
 	}
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range resourceEnvelopes {
 		if env.FactKind != cloud.AWSResourceFactKind {
 			continue
 		}
-		resource, err := schemadecode.DecodeAWSResource(env)
+		resource, err := schema.DecodeAWSResource(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return ec2BlockDeviceKMSIndex{}, nil, fatal
 			}
@@ -71,7 +71,7 @@ func buildEC2BlockDeviceKMSIndex(
 		case ec2BlockDeviceKMSResourceTypeVolume:
 			volume, ok, attrErr := ec2BlockDeviceKMSVolumeFromResource(resource)
 			if attrErr != nil {
-				quarantined = append(quarantined, factdecode.QuarantinedAttributeShapeFact(env, attrErr))
+				quarantined = append(quarantined, decode.QuarantinedAttributeShapeFact(env, attrErr))
 				continue
 			}
 			if ok {
@@ -80,7 +80,7 @@ func buildEC2BlockDeviceKMSIndex(
 		case ec2BlockDeviceKMSResourceTypeKey:
 			key, identities, ok, attrErr := ec2BlockDeviceKMSKeyFromResource(resource)
 			if attrErr != nil {
-				quarantined = append(quarantined, factdecode.QuarantinedAttributeShapeFact(env, attrErr))
+				quarantined = append(quarantined, decode.QuarantinedAttributeShapeFact(env, attrErr))
 				continue
 			}
 			if ok {
@@ -94,9 +94,9 @@ func buildEC2BlockDeviceKMSIndex(
 		if env.FactKind != cloud.AWSRelationshipFactKind {
 			continue
 		}
-		relationship, err := schemadecode.DecodeAWSRelationship(env)
+		relationship, err := schema.DecodeAWSRelationship(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return ec2BlockDeviceKMSIndex{}, nil, fatal
 			}
@@ -109,7 +109,7 @@ func buildEC2BlockDeviceKMSIndex(
 			continue
 		}
 		targetID := firstTrimmed(
-			payloadcore.DerefString(relationship.TargetARN),
+			payload.DerefString(relationship.TargetARN),
 			relationship.TargetResourceID,
 		)
 		if targetID == "" {
@@ -117,7 +117,7 @@ func buildEC2BlockDeviceKMSIndex(
 		}
 		for _, sourceID := range []string{
 			relationship.SourceResourceID,
-			payloadcore.DerefString(relationship.SourceARN),
+			payload.DerefString(relationship.SourceARN),
 		} {
 			index.indexKMSRelationship(sourceID, targetID)
 		}
@@ -126,7 +126,7 @@ func buildEC2BlockDeviceKMSIndex(
 }
 
 func (i *ec2BlockDeviceKMSIndex) indexVolume(volume ec2BlockDeviceKMSVolume) {
-	for _, identity := range payloadcore.UniqueSortedStrings([]string{volume.id, volume.arn}) {
+	for _, identity := range payload.UniqueSortedStrings([]string{volume.id, volume.arn}) {
 		if identity == "" {
 			continue
 		}
@@ -180,7 +180,7 @@ func (i *ec2BlockDeviceKMSIndex) indexKMSRelationship(sourceID, targetID string)
 }
 
 func ec2BlockDeviceKMSVolumeFromResource(resource awsv1.Resource) (ec2BlockDeviceKMSVolume, bool, error) {
-	arn := payloadcore.DerefString(resource.ARN)
+	arn := payload.DerefString(resource.ARN)
 	resourceID := firstTrimmed(resource.ResourceID, arn)
 	if resourceID == "" {
 		return ec2BlockDeviceKMSVolume{}, false, nil
@@ -206,7 +206,7 @@ func ec2BlockDeviceKMSVolumeFromResource(resource awsv1.Resource) (ec2BlockDevic
 }
 
 func ec2BlockDeviceKMSKeyFromResource(resource awsv1.Resource) (ec2BlockDeviceKMSKey, []string, bool, error) {
-	arn := payloadcore.DerefString(resource.ARN)
+	arn := payload.DerefString(resource.ARN)
 	resourceID := firstTrimmed(resource.ResourceID, arn)
 	if resourceID == "" {
 		return ec2BlockDeviceKMSKey{}, nil, false, nil
@@ -221,12 +221,12 @@ func ec2BlockDeviceKMSKeyFromResource(resource awsv1.Resource) (ec2BlockDeviceKM
 	}
 	identities := []string{resourceID, arn}
 	identities = append(identities, resource.CorrelationAnchors...)
-	return key, payloadcore.UniqueSortedStrings(identities), true, nil
+	return key, payload.UniqueSortedStrings(identities), true, nil
 }
 
 func ec2BlockDeviceKMSVolumeKeyID(volume ec2BlockDeviceKMSVolume, index ec2BlockDeviceKMSIndex) (string, string) {
 	keyIDs := make([]string, 0, 2)
-	for _, volumeIdentity := range payloadcore.UniqueSortedStrings([]string{volume.id, volume.arn}) {
+	for _, volumeIdentity := range payload.UniqueSortedStrings([]string{volume.id, volume.arn}) {
 		if _, ambiguous := index.ambiguousKMSByVolume[volumeIdentity]; ambiguous {
 			return "", ec2BlockDeviceKMSReasonAmbiguousKMSRelationship
 		}
@@ -234,7 +234,7 @@ func ec2BlockDeviceKMSVolumeKeyID(volume ec2BlockDeviceKMSVolume, index ec2Block
 			keyIDs = append(keyIDs, keyID)
 		}
 	}
-	keyIDs = payloadcore.UniqueSortedStrings(keyIDs)
+	keyIDs = payload.UniqueSortedStrings(keyIDs)
 	switch len(keyIDs) {
 	case 0:
 		return "", ec2BlockDeviceKMSReasonMissingKMSRelationship

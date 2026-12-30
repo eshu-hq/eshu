@@ -7,7 +7,7 @@ import (
 	"context"
 
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 )
 
 // neo4jWorkloadInstanceRetractionLookup reads existing WorkloadInstance nodes
@@ -28,7 +28,7 @@ func (l Neo4jWorkloadInstanceRetractionLookup) ListWorkloadInstances(
 	ctx context.Context,
 	repoIDs []string,
 	evidenceSource string,
-) ([]reducer.ExistingWorkloadInstance, error) {
+) ([]workload.ExistingWorkloadInstance, error) {
 	if l.Reader == nil || len(repoIDs) == 0 {
 		return nil, nil
 	}
@@ -56,14 +56,14 @@ func (l Neo4jWorkloadInstanceRetractionLookup) ListWorkloadInstances(
 		return nil, err
 	}
 
-	instances := make([]reducer.ExistingWorkloadInstance, 0, len(rows))
+	instances := make([]workload.ExistingWorkloadInstance, 0, len(rows))
 	for _, row := range rows {
 		repoID := readport.StringVal(row, "repo_id")
 		instanceID := readport.StringVal(row, "instance_id")
 		if repoID == "" || instanceID == "" {
 			continue
 		}
-		instances = append(instances, reducer.ExistingWorkloadInstance{
+		instances = append(instances, workload.ExistingWorkloadInstance{
 			RepoID:     repoID,
 			InstanceID: instanceID,
 		})

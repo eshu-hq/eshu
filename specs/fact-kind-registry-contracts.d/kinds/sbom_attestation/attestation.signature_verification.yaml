@@ -8,6 +8,6 @@ payload_schema_registered: true
 producers:
     - collector-sbom-attestation
 reducer_bindings:
-    - containerimage/containerimage_handle_sbom_attestation
-    - sbomattest/sbomattest_handle_sbom_attestation
+    - identity/containerimage_handle_sbom_attestation
+    - sbom/sbomattest_handle_attestation
 declaration: go/internal/facts/supply/chain/sbom_attestation.go:91

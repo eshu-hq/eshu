@@ -8,8 +8,8 @@ import (
 	"sort"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	pgsupply "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel"
 )
 
@@ -77,7 +77,7 @@ func (p *Projector) ProjectCICD(ctx context.Context, req CICDRequest) (Result, e
 		if env.FactKind != facts.CICDEnvironmentObservationFactKind || env.IsTombstone {
 			continue
 		}
-		obs, err := schemadecode.DecodeCICDEnvironmentObservation(env)
+		obs, err := schema.DecodeCICDEnvironmentObservation(env)
 		if err != nil {
 			if err := result.quarantine(pgsupply.TableCICDRuns, env, err); err != nil {
 				return Result{}, err
@@ -161,16 +161,16 @@ func scopeEnvelopes(envelopes []facts.Envelope, scopeID, kind string) []facts.En
 }
 
 func appendRun(write *pgsupply.CICDWrite, env facts.Envelope, environments map[string][]string) error {
-	run, err := schemadecode.DecodeCICDRun(env)
+	run, err := schema.DecodeCICDRun(env)
 	if err != nil {
 		return err
 	}
 	provider, runID := firstNonBlank(run.Provider), firstNonBlank(run.RunID)
 	if provider == "" {
-		return factdecode.BlankIdentityError(env.FactKind, "provider")
+		return decode.BlankIdentityError(env.FactKind, "provider")
 	}
 	if runID == "" {
-		return factdecode.BlankIdentityError(env.FactKind, "run_id")
+		return decode.BlankIdentityError(env.FactKind, "run_id")
 	}
 	attempt := defaultRunAttempt(run.RunAttempt)
 	if env.IsTombstone {
@@ -207,16 +207,16 @@ func appendRun(write *pgsupply.CICDWrite, env facts.Envelope, environments map[s
 }
 
 func appendDeployment(write *pgsupply.CICDWrite, env facts.Envelope) error {
-	event, err := schemadecode.DecodeCICDDeploymentEvent(env)
+	event, err := schema.DecodeCICDDeploymentEvent(env)
 	if err != nil {
 		return err
 	}
 	provider, deploymentID := firstNonBlank(event.Provider), firstNonBlank(event.DeploymentID)
 	if provider == "" {
-		return factdecode.BlankIdentityError(env.FactKind, "provider")
+		return decode.BlankIdentityError(env.FactKind, "provider")
 	}
 	if deploymentID == "" {
-		return factdecode.BlankIdentityError(env.FactKind, "deployment_id")
+		return decode.BlankIdentityError(env.FactKind, "deployment_id")
 	}
 	if env.IsTombstone {
 		write.DeploymentDeletions = append(write.DeploymentDeletions, pgsupply.CICDDeploymentDeletion{

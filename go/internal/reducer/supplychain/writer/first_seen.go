@@ -11,8 +11,7 @@ import (
 	"time"
 
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 

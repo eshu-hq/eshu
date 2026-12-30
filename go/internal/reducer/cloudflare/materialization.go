@@ -19,10 +19,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	pgcloudflare "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudflare"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -61,7 +61,7 @@ func MaterializationDomainDefinition() reducercontract.DomainDefinition {
 			CrossScope:     true,
 			CanonicalWrite: true,
 		},
-		CrossScopeDependencies: crossscope.DependenciesForRegistration(reducercontract.DomainCloudflareResourceMaterialization),
+		CrossScopeDependencies: scope.DependenciesForRegistration(reducercontract.DomainCloudflareResourceMaterialization),
 		TruthContract: truth.Contract{
 			CanonicalKind: "cloudflare_resource_materialization",
 			SourceLayers: []truth.Layer{
@@ -74,11 +74,11 @@ func MaterializationDomainDefinition() reducercontract.DomainDefinition {
 // Handler reduces DomainCloudflareResourceMaterialization intents into Neo4j
 // :CloudResource nodes and FRONTED_BY / ROUTES_TO origin edges.
 type Handler struct {
-	FactLoader           factload.FactLoader
+	FactLoader           load.FactLoader
 	OriginLookup         OriginCandidateLookup
 	NodeWriter           CloudResourceNodeWriter
 	GraphWriter          CloudflareGraphWriter
-	PhasePublisher       gpphase.PhasePublisher
+	PhasePublisher       readiness.PhasePublisher
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
 	NodeRetracter        reducercontract.CloudResourceNodeRetracter
 	PriorGeneration      reducercontract.PriorGenerationID
@@ -125,7 +125,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		defer span.End()
 	}
 
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, cloudflareFactKinds,
 	)
 	if err != nil {
@@ -136,7 +136,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(
+	inputInvalidCount := decode.RecordQuarantinedFacts(
 		ctx, h.Instruments, reducercontract.DomainCloudflareResourceMaterialization,
 		intent.ScopeID, intent.GenerationID, extracted.Quarantined,
 	)
@@ -171,7 +171,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		slog.Duration("duration", time.Since(totalStart)),
 	)
 
-	subSignals := factdecode.InputInvalidSubSignals(inputInvalidCount)
+	subSignals := decode.InputInvalidSubSignals(inputInvalidCount)
 	if retractedNodes > 0 {
 		if subSignals == nil {
 			subSignals = make(map[string]float64, 1)
@@ -235,7 +235,7 @@ func (h Handler) persistCloudflareGraph(
 	if err := h.NodeWriter.WriteCloudResourceNodes(ctx, extracted.NodeRows, cloudflareEvidenceSource); err != nil {
 		return 0, fmt.Errorf("write cloudflare cloud resource nodes: %w", err)
 	}
-	retractedNodes, err := factload.RetractDeadCloudResourceNodes(
+	retractedNodes, err := load.RetractDeadCloudResourceNodes(
 		ctx,
 		h.FactLoader,
 		h.PriorGeneration,
@@ -248,9 +248,9 @@ func (h Handler) persistCloudflareGraph(
 			if err != nil {
 				return nil, err
 			}
-			return factload.CloudResourceRowUIDSet(priorExtracted.NodeRows), nil
+			return load.CloudResourceRowUIDSet(priorExtracted.NodeRows), nil
 		},
-		factload.CloudResourceRowUIDSet(extracted.NodeRows),
+		load.CloudResourceRowUIDSet(extracted.NodeRows),
 		cloudflareEvidenceSource,
 	)
 	if err != nil {
@@ -282,8 +282,8 @@ func (h Handler) persistCloudflareGraph(
 	}
 
 	if h.PhasePublisher != nil {
-		if state, ok := gpphase.StateForIntentValue(intent, gpphase.KeyspaceCloudResourceUID, gpphase.PhaseCanonicalNodesCommitted, time.Now().UTC()); ok {
-			if err := h.PhasePublisher.PublishGraphProjectionPhases(ctx, []gpphase.PhaseState{state}); err != nil {
+		if state, ok := readiness.StateForIntentValue(intent, readiness.KeyspaceCloudResourceUID, readiness.PhaseCanonicalNodesCommitted, time.Now().UTC()); ok {
+			if err := h.PhasePublisher.PublishGraphProjectionPhases(ctx, []readiness.PhaseState{state}); err != nil {
 				return 0, fmt.Errorf("publish cloudflare canonical_nodes_committed phase: %w", err)
 			}
 		}

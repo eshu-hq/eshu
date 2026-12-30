@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write/testutil"
 )
 
 // recordingWriter is a goroutine-safe stubFindingWriter: concurrent Handle

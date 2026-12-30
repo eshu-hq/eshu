@@ -26,7 +26,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/envelope"
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	schemadecode "github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	"github.com/eshu-hq/eshu/go/internal/reducer/security/finding"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"

@@ -11,8 +11,8 @@ import (
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // PackageConsumptionOutcome names the reducer decision for a repository
@@ -266,7 +266,7 @@ func ExtractPackageManifestDependencies(envelopes []facts.Envelope) []PackageMan
 	repositories := packageSourceRepositoriesByID(extractPackageSourceRepositories(envelopes))
 	out := make([]PackageManifestDependency, 0)
 	for _, envelope := range envelopes {
-		if envelope.FactKind != factload.FactKindContentEntity || envelope.IsTombstone {
+		if envelope.FactKind != load.FactKindContentEntity || envelope.IsTombstone {
 			continue
 		}
 		if payloadcore.PayloadStr(envelope.Payload, "entity_type") != "Variable" {

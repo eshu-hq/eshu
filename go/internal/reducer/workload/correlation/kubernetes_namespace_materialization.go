@@ -11,17 +11,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	environment "github.com/eshu-hq/eshu/go/internal/env/model"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/objects"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -102,7 +102,7 @@ type KubernetesLiveObjectsProjector interface {
 // deterministic node rows keyed by the collector-emitted object_id, and
 // hands the bounded batch to the node writer.
 type KubernetesNamespaceMaterializationHandler struct {
-	FactLoader factload.FactLoader
+	FactLoader load.FactLoader
 	NodeWriter KubernetesNamespaceNodeWriter
 	// Instruments records the nodes-materialized counter. Nil-safe.
 	Instruments *telemetry.Instruments
@@ -137,7 +137,7 @@ func (h KubernetesNamespaceMaterializationHandler) Handle(
 		loadKinds = objects.FactKinds()
 	}
 	loadStart := time.Now()
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
@@ -154,7 +154,7 @@ func (h KubernetesNamespaceMaterializationHandler) Handle(
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainKubernetesNamespaceMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainKubernetesNamespaceMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 	reconcileComplete, _ := intent.Payload["reconcile_complete"].(bool)
 	clusterID := ""
 	if reconcileComplete {
@@ -241,7 +241,7 @@ func (h KubernetesNamespaceMaterializationHandler) Handle(
 			objectsStatus,
 		),
 		CanonicalWrites: len(rows),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 
@@ -258,12 +258,12 @@ func (h KubernetesNamespaceMaterializationHandler) Handle(
 // unbound namespace. Rows are deduplicated by object_id so duplicate facts
 // converge on a single node. The returned rows are sorted by uid for
 // deterministic batch output. Mirrors ExtractKubernetesWorkloadNodeRows.
-func ExtractKubernetesNamespaceNodeRows(envelopes []facts.Envelope) ([]map[string]any, int, []factdecode.QuarantinedFact, error) {
+func ExtractKubernetesNamespaceNodeRows(envelopes []facts.Envelope) ([]map[string]any, int, []decode.QuarantinedFact, error) {
 	if len(envelopes) == 0 {
 		return nil, 0, nil, nil
 	}
 
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	byUID := make(map[string]map[string]any, len(envelopes))
 	for _, env := range envelopes {
 		if env.FactKind != cloud.KubernetesNamespaceFactKind {
@@ -274,7 +274,7 @@ func ExtractKubernetesNamespaceNodeRows(envelopes []facts.Envelope) ([]map[strin
 		}
 		row, uid, ok, err := kubernetesNamespaceNodeRow(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, 0, nil, fatal
 			}
@@ -286,7 +286,7 @@ func ExtractKubernetesNamespaceNodeRows(envelopes []facts.Envelope) ([]map[strin
 		if !ok {
 			continue
 		}
-		if payloadcore.PreferMaxSourceOrderKey(byUID[uid], row) {
+		if payload.PreferMaxSourceOrderKey(byUID[uid], row) {
 			byUID[uid] = row
 		}
 	}
@@ -318,7 +318,7 @@ func ExtractKubernetesNamespaceNodeRows(envelopes []facts.Envelope) ([]map[strin
 // It returns ok=false (with a nil error) only for a decoded-but-empty
 // object_id.
 func kubernetesNamespaceNodeRow(env facts.Envelope) (map[string]any, string, bool, error) {
-	namespace, err := schemadecode.DecodeKubernetesLiveNamespace(env)
+	namespace, err := schema.DecodeKubernetesLiveNamespace(env)
 	if err != nil {
 		return nil, "", false, err
 	}
@@ -337,21 +337,21 @@ func kubernetesNamespaceNodeRow(env facts.Envelope) (map[string]any, string, boo
 	}
 
 	row := map[string]any{
-		"uid":                           objectID,
-		"cluster_id":                    payloadcore.DerefString(namespace.ClusterID),
-		"namespace":                     payloadcore.DerefString(namespace.Namespace),
-		"labels":                        flattenSelectorMap(namespace.Labels),
-		"correlation_anchors":           payloadcore.UniqueSortedStrings(namespace.CorrelationAnchors),
-		"environment":                   canonicalEnv,
-		"environment_state":             state,
-		"evidence_class":                evidenceClass,
-		"source_fact_id":                env.FactID,
-		"stable_fact_key":               env.StableFactKey,
-		"source_system":                 env.SourceRef.SourceSystem,
-		"source_record_id":              env.SourceRef.SourceRecordID,
-		"source_confidence":             string(env.SourceConfidence),
-		"collector_kind":                env.CollectorKind,
-		payloadcore.SourceOrderKeyField: payloadcore.SourceOrderKey(env),
+		"uid":                       objectID,
+		"cluster_id":                payload.DerefString(namespace.ClusterID),
+		"namespace":                 payload.DerefString(namespace.Namespace),
+		"labels":                    flattenSelectorMap(namespace.Labels),
+		"correlation_anchors":       payload.UniqueSortedStrings(namespace.CorrelationAnchors),
+		"environment":               canonicalEnv,
+		"environment_state":         state,
+		"evidence_class":            evidenceClass,
+		"source_fact_id":            env.FactID,
+		"stable_fact_key":           env.StableFactKey,
+		"source_system":             env.SourceRef.SourceSystem,
+		"source_record_id":          env.SourceRef.SourceRecordID,
+		"source_confidence":         string(env.SourceConfidence),
+		"collector_kind":            env.CollectorKind,
+		payload.SourceOrderKeyField: payload.SourceOrderKey(env),
 	}
 	return row, objectID, true, nil
 }
@@ -400,7 +400,7 @@ func (h KubernetesNamespaceMaterializationHandler) projectLiveObjects(
 	reconcileComplete bool,
 	envelopes []facts.Envelope,
 	namespaceRows []map[string]any,
-	alreadyRecorded []factdecode.QuarantinedFact,
+	alreadyRecorded []decode.QuarantinedFact,
 	inputInvalidCount *int,
 ) (string, error) {
 	clusterID, _ := intent.Payload["cluster_id"].(string)
@@ -427,13 +427,13 @@ func (h KubernetesNamespaceMaterializationHandler) projectLiveObjects(
 	for _, q := range alreadyRecorded {
 		recorded[q.FactID] = struct{}{}
 	}
-	objectQuarantined := make([]factdecode.QuarantinedFact, 0, len(projected.Quarantined))
+	objectQuarantined := make([]decode.QuarantinedFact, 0, len(projected.Quarantined))
 	for _, q := range projected.Quarantined {
 		if _, ok := recorded[q.FactID]; !ok {
 			objectQuarantined = append(objectQuarantined, q)
 		}
 	}
-	*inputInvalidCount += factdecode.RecordQuarantinedFacts(
+	*inputInvalidCount += decode.RecordQuarantinedFacts(
 		ctx, h.Instruments, reducercontract.DomainKubernetesNamespaceMaterialization, intent.ScopeID, intent.GenerationID, objectQuarantined,
 	)
 	return projected.PruneStatus, nil

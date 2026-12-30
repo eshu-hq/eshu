@@ -11,16 +11,17 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 )
 
 // handlesRouteIntentRow builds a minimal DomainHandlesRoute intent row carrying
 // the (repo_id, path) the property-keyed Endpoint presence gate keys on.
-func handlesRouteIntentRow(intentID, repoID, path string) sharedintent.Row {
+func handlesRouteIntentRow(intentID, repoID, path string) model.Row {
 	now := time.Date(2026, time.June, 17, 12, 0, 0, 0, time.UTC)
-	return sharedintent.Row{
+	return model.Row{
 		IntentID:         intentID,
 		ProjectionDomain: reducercontract.DomainHandlesRoute,
 		PartitionKey:     intentID,
@@ -41,7 +42,7 @@ func handlesRouteIntentRow(intentID, repoID, path string) sharedintent.Row {
 func TestAPIEndpointRepoPathPresenceKeyShape(t *testing.T) {
 	t.Parallel()
 
-	got := gpphase.APIEndpointRepoPathPresenceKey("repo-1", "/users/{id}")
+	got := readiness.APIEndpointRepoPathPresenceKey("repo-1", "/users/{id}")
 	if got == "" {
 		t.Fatal("presence key for a valid (repo_id, path) must not be empty")
 	}
@@ -55,26 +56,26 @@ func TestAPIEndpointRepoPathPresenceKeyShape(t *testing.T) {
 		t.Fatalf("presence key %q contains a NUL byte; Postgres text columns reject it (SQLSTATE 22021)", got)
 	}
 	// Deterministic: same (repo_id, path) → same key (publisher and gate must agree).
-	if again := gpphase.APIEndpointRepoPathPresenceKey("repo-1", "/users/{id}"); again != got {
+	if again := readiness.APIEndpointRepoPathPresenceKey("repo-1", "/users/{id}"); again != got {
 		t.Fatalf("presence key not deterministic: %q vs %q", got, again)
 	}
 	// Distinct: a different path (or repo) must not collide.
-	if gpphase.APIEndpointRepoPathPresenceKey("repo-1", "/users/{id}") == gpphase.APIEndpointRepoPathPresenceKey("repo-1", "/users") {
+	if readiness.APIEndpointRepoPathPresenceKey("repo-1", "/users/{id}") == readiness.APIEndpointRepoPathPresenceKey("repo-1", "/users") {
 		t.Fatal("distinct paths collided to the same presence key")
 	}
-	if gpphase.APIEndpointRepoPathPresenceKey("repo-1", "/x") == gpphase.APIEndpointRepoPathPresenceKey("repo-2", "/x") {
+	if readiness.APIEndpointRepoPathPresenceKey("repo-1", "/x") == readiness.APIEndpointRepoPathPresenceKey("repo-2", "/x") {
 		t.Fatal("distinct repos collided to the same presence key")
 	}
 	// The separator boundary must not be ambiguous: ("a","bc") and ("ab","c")
 	// must differ even though raw concatenation would not.
-	if gpphase.APIEndpointRepoPathPresenceKey("a", "/bc") == gpphase.APIEndpointRepoPathPresenceKey("ab", "/c") {
+	if readiness.APIEndpointRepoPathPresenceKey("a", "/bc") == readiness.APIEndpointRepoPathPresenceKey("ab", "/c") {
 		t.Fatal("separator-ambiguous (repo_id, path) pairs collided")
 	}
 	// Blank repo_id or path cannot key a presence row.
-	if k := gpphase.APIEndpointRepoPathPresenceKey("", "/x"); k != "" {
+	if k := readiness.APIEndpointRepoPathPresenceKey("", "/x"); k != "" {
 		t.Fatalf("blank repo_id key = %q, want empty", k)
 	}
-	if k := gpphase.APIEndpointRepoPathPresenceKey("repo-1", ""); k != "" {
+	if k := readiness.APIEndpointRepoPathPresenceKey("repo-1", ""); k != "" {
 		t.Fatalf("blank path key = %q, want empty", k)
 	}
 }
@@ -83,13 +84,13 @@ func TestPublishAPIEndpointRepoPathPresenceUpsertsRepoPathKeys(t *testing.T) {
 	t.Parallel()
 
 	writer := &recordingPresenceWriter{}
-	rows := []APIEndpointRow{
+	rows := []workload.APIEndpointRow{
 		{EndpointID: "e1", RepoID: "repo-1", Path: "/a"},
 		{EndpointID: "e2", RepoID: "repo-1", Path: "/b"},
 		{EndpointID: "e3", RepoID: "", Path: "/skip"},  // blank repo skipped
 		{EndpointID: "e4", RepoID: "repo-1", Path: ""}, // blank path skipped
 	}
-	if err := PublishAPIEndpointRepoPathPresence(
+	if err := workload.PublishAPIEndpointRepoPathPresence(
 		context.Background(), writer, "scope-1", "gen-1", rows, time.Unix(1700000000, 0).UTC(),
 	); err != nil {
 		t.Fatalf("publish error = %v", err)
@@ -102,8 +103,8 @@ func TestPublishAPIEndpointRepoPathPresenceUpsertsRepoPathKeys(t *testing.T) {
 		t.Fatalf("presence rows = %d, want 2 (blank repo/path skipped)", len(got))
 	}
 	for _, r := range got {
-		if r.Keyspace != gpphase.KeyspaceAPIEndpointRepoPath {
-			t.Fatalf("keyspace = %q, want %q", r.Keyspace, gpphase.KeyspaceAPIEndpointRepoPath)
+		if r.Keyspace != readiness.KeyspaceAPIEndpointRepoPath {
+			t.Fatalf("keyspace = %q, want %q", r.Keyspace, readiness.KeyspaceAPIEndpointRepoPath)
 		}
 		if r.ScopeID != "scope-1" || r.UID == "" {
 			t.Fatalf("malformed presence row: %+v", r)
@@ -118,7 +119,7 @@ func TestPublishAPIEndpointRepoPathPresenceUpsertsRepoPathKeys(t *testing.T) {
 	if len(writer.staleRetract) != 1 {
 		t.Fatalf("stale-retract calls = %d, want 1", len(writer.staleRetract))
 	}
-	if sr := writer.staleRetract[0]; sr.keyspace != gpphase.KeyspaceAPIEndpointRepoPath ||
+	if sr := writer.staleRetract[0]; sr.keyspace != readiness.KeyspaceAPIEndpointRepoPath ||
 		sr.scopeID != "scope-1" || sr.generationID != "gen-1" ||
 		len(sr.repoIDs) != 1 || sr.repoIDs[0] != "repo-1" {
 		t.Fatalf("stale-retract args = %+v, want api_endpoint_repo_path/scope-1/gen-1/[repo-1]", writer.staleRetract[0])
@@ -135,12 +136,12 @@ func TestPublishAPIEndpointRepoPathPresenceDeduplicatesRepoPath(t *testing.T) {
 	t.Parallel()
 
 	writer := &recordingPresenceWriter{}
-	rows := []APIEndpointRow{
+	rows := []workload.APIEndpointRow{
 		{EndpointID: "wl-1:/orders", RepoID: "repo-1", Path: "/orders"},
 		{EndpointID: "wl-2:/orders", RepoID: "repo-1", Path: "/orders"}, // same repo+path, different workload
 		{EndpointID: "wl-3:/health", RepoID: "repo-1", Path: "/health"},
 	}
-	if err := PublishAPIEndpointRepoPathPresence(
+	if err := workload.PublishAPIEndpointRepoPathPresence(
 		context.Background(), writer, "scope-1", "gen-1", rows, time.Unix(1700000000, 0).UTC(),
 	); err != nil {
 		t.Fatalf("publish error = %v", err)
@@ -161,8 +162,8 @@ func TestPublishAPIEndpointRepoPathPresenceDeduplicatesRepoPath(t *testing.T) {
 			t.Fatalf("uid %q appeared %d times in one upsert batch, want 1 (dedupe)", uid, count)
 		}
 	}
-	if seen[gpphase.APIEndpointRepoPathPresenceKey("repo-1", "/orders")] != 1 ||
-		seen[gpphase.APIEndpointRepoPathPresenceKey("repo-1", "/health")] != 1 {
+	if seen[readiness.APIEndpointRepoPathPresenceKey("repo-1", "/orders")] != 1 ||
+		seen[readiness.APIEndpointRepoPathPresenceKey("repo-1", "/health")] != 1 {
 		t.Fatalf("expected one /orders and one /health presence row, got %+v", seen)
 	}
 }
@@ -170,9 +171,9 @@ func TestPublishAPIEndpointRepoPathPresenceDeduplicatesRepoPath(t *testing.T) {
 func TestPublishAPIEndpointRepoPathPresenceNilWriterNoOp(t *testing.T) {
 	t.Parallel()
 
-	if err := PublishAPIEndpointRepoPathPresence(
+	if err := workload.PublishAPIEndpointRepoPathPresence(
 		context.Background(), nil, "scope-1", "gen-1",
-		[]APIEndpointRow{{EndpointID: "e1", RepoID: "repo-1", Path: "/a"}},
+		[]workload.APIEndpointRow{{EndpointID: "e1", RepoID: "repo-1", Path: "/a"}},
 		time.Now().UTC(),
 	); err != nil {
 		t.Fatalf("nil writer error = %v, want nil", err)
@@ -189,18 +190,18 @@ func TestPublishAPIEndpointRepoPathPresenceNilWriterNoOp(t *testing.T) {
 func TestFilterRowsByReadinessHandlesRouteTerminatesAbsentEndpoint(t *testing.T) {
 	t.Parallel()
 
-	rows := []sharedintent.Row{
+	rows := []model.Row{
 		handlesRouteIntentRow("present", "repo-1", "/present"),
 		handlesRouteIntentRow("absent", "repo-1", "/absent"),
 	}
 	// Phase gate is satisfied (workload materialization committed) for both.
-	phaseReady := func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) {
+	phaseReady := func(readiness.PhaseKey, readiness.Phase) (bool, bool) {
 		return true, true
 	}
 	// Presence has only the "/present" endpoint committed.
 	presence := &fakeRepoPathPresenceLookup{
 		present: map[string]struct{}{
-			gpphase.APIEndpointRepoPathPresenceKey("repo-1", "/present"): {},
+			readiness.APIEndpointRepoPathPresenceKey("repo-1", "/present"): {},
 		},
 	}
 
@@ -231,11 +232,11 @@ func TestFilterRowsByReadinessHandlesRouteTerminatesAbsentEndpoint(t *testing.T)
 func TestFilterRowsByReadinessHandlesRoutePhaseBlockedStaysDeferred(t *testing.T) {
 	t.Parallel()
 
-	rows := []sharedintent.Row{
+	rows := []model.Row{
 		handlesRouteIntentRow("waiting", "repo-1", "/waiting"),
 	}
 	// Phase gate not yet satisfied for any row.
-	phaseNotReady := func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) {
+	phaseNotReady := func(readiness.PhaseKey, readiness.Phase) (bool, bool) {
 		return false, true
 	}
 	presence := &fakeRepoPathPresenceLookup{present: map[string]struct{}{}}
@@ -265,16 +266,16 @@ func TestFilterRowsByReadinessHandlesRoutePhaseBlockedStaysDeferred(t *testing.T
 func TestFilterRowsByReadinessHandlesRouteProjectsWhenPresent(t *testing.T) {
 	t.Parallel()
 
-	rows := []sharedintent.Row{
+	rows := []model.Row{
 		handlesRouteIntentRow("a", "repo-1", "/a"),
 		handlesRouteIntentRow("b", "repo-1", "/b"),
 	}
-	phaseReady := func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) {
+	phaseReady := func(readiness.PhaseKey, readiness.Phase) (bool, bool) {
 		return true, true
 	}
 	presence := &fakeRepoPathPresenceLookup{present: map[string]struct{}{
-		gpphase.APIEndpointRepoPathPresenceKey("repo-1", "/a"): {},
-		gpphase.APIEndpointRepoPathPresenceKey("repo-1", "/b"): {},
+		readiness.APIEndpointRepoPathPresenceKey("repo-1", "/a"): {},
+		readiness.APIEndpointRepoPathPresenceKey("repo-1", "/b"): {},
 	}}
 
 	ready, blocked, terminal, err := worker.FilterRowsByReadiness(
@@ -300,11 +301,11 @@ func TestFilterRowsByReadinessHandlesRouteProjectsWhenPresent(t *testing.T) {
 func TestFilterRowsByReadinessHandlesRouteNilPresenceIsTodaysBehavior(t *testing.T) {
 	t.Parallel()
 
-	rows := []sharedintent.Row{
+	rows := []model.Row{
 		handlesRouteIntentRow("a", "repo-1", "/a"),
 		handlesRouteIntentRow("b", "repo-1", "/b"),
 	}
-	phaseReady := func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) {
+	phaseReady := func(readiness.PhaseKey, readiness.Phase) (bool, bool) {
 		return true, true
 	}
 
@@ -326,7 +327,7 @@ func TestFilterRowsByReadinessHandlesRouteNilPresenceIsTodaysBehavior(t *testing
 func TestFilterRowsByReadinessNonHandlesRouteIgnoresPresence(t *testing.T) {
 	t.Parallel()
 
-	rows := []sharedintent.Row{
+	rows := []model.Row{
 		{
 			IntentID:         "cc-1",
 			ProjectionDomain: reducercontract.DomainCodeCalls,
@@ -340,7 +341,7 @@ func TestFilterRowsByReadinessNonHandlesRouteIgnoresPresence(t *testing.T) {
 			CreatedAt:        time.Now().UTC(),
 		},
 	}
-	phaseReady := func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) {
+	phaseReady := func(readiness.PhaseKey, readiness.Phase) (bool, bool) {
 		return true, true
 	}
 	// Presence lookup reports EVERYTHING missing; if code_calls consulted it the
@@ -370,7 +371,7 @@ type fakeRepoPathPresenceLookup struct {
 }
 
 func (l *fakeRepoPathPresenceLookup) MissingUIDs(
-	_ context.Context, _ gpphase.Keyspace, uids []string,
+	_ context.Context, _ readiness.Keyspace, uids []string,
 ) ([]string, error) {
 	l.calls++
 	if l.err != nil {

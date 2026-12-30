@@ -16,12 +16,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/platform/family"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
@@ -128,7 +128,7 @@ func TestRepoDependencyIfaConcurrencyLive(t *testing.T) {
 
 func repoDependencyIfaArtifactIDs(
 	t *testing.T,
-	rows []sharedintent.Row,
+	rows []model.Row,
 ) []string {
 	t.Helper()
 	ids := make([]string, 0, len(rows))
@@ -151,7 +151,7 @@ func repoDependencyIfaArtifactIDs(
 	return ids
 }
 
-func repoDependencyIfaExpectedEdges(rows []sharedintent.Row) []string {
+func repoDependencyIfaExpectedEdges(rows []model.Row) []string {
 	edges := make([]string, 0, len(rows))
 	for _, row := range rows {
 		action := strings.TrimSpace(fmt.Sprint(row.Payload["action"]))
@@ -187,7 +187,7 @@ func mustRepoDependencyIfaOdu(t *testing.T) ifa.Odu {
 	return odu
 }
 
-func repoDependencyIfaRows(t *testing.T, odu ifa.Odu) []sharedintent.Row {
+func repoDependencyIfaRows(t *testing.T, odu ifa.Odu) []model.Row {
 	t.Helper()
 	evidenceBySource := make(map[string][]relationships.EvidenceFact)
 	for _, item := range ifa.DiscoveredEvidence(odu) {
@@ -199,7 +199,7 @@ func repoDependencyIfaRows(t *testing.T, odu ifa.Odu) []sharedintent.Row {
 		scopeID, generationID := repoDependencyIfaCoordinates(t, odu, source)
 		evidence := evidenceBySource[source]
 		evidence = append(evidence, evidence...)
-		handler := crossrepo.CrossRepoRelationshipHandler{
+		handler := repo.CrossRepoRelationshipHandler{
 			EvidenceLoader: repoDependencyIfaEvidenceLoader{evidence: evidence},
 			IntentWriter:   capture,
 		}
@@ -210,18 +210,18 @@ func repoDependencyIfaRows(t *testing.T, odu ifa.Odu) []sharedintent.Row {
 	if got, want := len(capture.rows), 8; got != want {
 		t.Fatalf("Odù repo-dependency intents=%d, want %d", got, want)
 	}
-	return append([]sharedintent.Row(nil), capture.rows...)
+	return append([]model.Row(nil), capture.rows...)
 }
 
 func repoDependencyIfaRetractRows(
 	t *testing.T,
 	odu ifa.Odu,
 	source string,
-) []sharedintent.Row {
+) []model.Row {
 	t.Helper()
 	scopeID, generationID := repoDependencyIfaCoordinates(t, odu, source)
 	capture := &repoDependencyIfaIntentCapture{}
-	handler := crossrepo.CrossRepoRelationshipHandler{
+	handler := repo.CrossRepoRelationshipHandler{
 		EvidenceLoader: repoDependencyIfaEvidenceLoader{},
 		IntentWriter:   capture,
 	}
@@ -231,7 +231,7 @@ func repoDependencyIfaRetractRows(
 	if got, want := len(capture.rows), 1; got != want {
 		t.Fatalf("retract intents=%d, want %d", got, want)
 	}
-	return append([]sharedintent.Row(nil), capture.rows...)
+	return append([]model.Row(nil), capture.rows...)
 }
 
 func repoDependencyIfaCoordinates(t *testing.T, odu ifa.Odu, source string) (string, string) {
@@ -259,18 +259,18 @@ func sortedRepoDependencyIfaSources(
 
 type repoDependencyIfaStore struct {
 	mu        sync.Mutex
-	rows      map[string]sharedintent.Row
+	rows      map[string]model.Row
 	completed map[string]struct{}
-	accepted  map[sharedintent.AcceptanceKey]string
+	accepted  map[model.AcceptanceKey]string
 	leases    map[string]string
 	onDrained func()
 }
 
-func newRepoDependencyIfaStore(rows []sharedintent.Row) *repoDependencyIfaStore {
+func newRepoDependencyIfaStore(rows []model.Row) *repoDependencyIfaStore {
 	store := &repoDependencyIfaStore{
-		rows:      make(map[string]sharedintent.Row, len(rows)),
+		rows:      make(map[string]model.Row, len(rows)),
 		completed: make(map[string]struct{}, len(rows)),
-		accepted:  make(map[sharedintent.AcceptanceKey]string, len(rows)),
+		accepted:  make(map[model.AcceptanceKey]string, len(rows)),
 		leases:    make(map[string]string),
 	}
 	store.upsert(rows)
@@ -278,7 +278,7 @@ func newRepoDependencyIfaStore(rows []sharedintent.Row) *repoDependencyIfaStore 
 	return store
 }
 
-func (s *repoDependencyIfaStore) upsert(rows []sharedintent.Row) {
+func (s *repoDependencyIfaStore) upsert(rows []model.Row) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, row := range rows {
@@ -286,7 +286,7 @@ func (s *repoDependencyIfaStore) upsert(rows []sharedintent.Row) {
 	}
 }
 
-func (s *repoDependencyIfaStore) accept(rows []sharedintent.Row) {
+func (s *repoDependencyIfaStore) accept(rows []model.Row) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, row := range rows {
@@ -298,7 +298,7 @@ func (s *repoDependencyIfaStore) accept(rows []sharedintent.Row) {
 }
 
 func (s *repoDependencyIfaStore) acceptedGeneration(
-	key sharedintent.AcceptanceKey,
+	key model.AcceptanceKey,
 ) (string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -310,10 +310,10 @@ func (s *repoDependencyIfaStore) ListPendingDomainIntents(
 	_ context.Context,
 	domain string,
 	limit int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	rows := make([]sharedintent.Row, 0, len(s.rows))
+	rows := make([]model.Row, 0, len(s.rows))
 	for _, row := range s.rows {
 		if row.ProjectionDomain != domain {
 			continue
@@ -331,10 +331,10 @@ func (s *repoDependencyIfaStore) ListAcceptanceUnitDomainIntents(
 	acceptanceUnitID string,
 	domain string,
 	limit int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	rows := make([]sharedintent.Row, 0, len(s.rows))
+	rows := make([]model.Row, 0, len(s.rows))
 	for _, row := range s.rows {
 		if row.ProjectionDomain == domain && row.AcceptanceUnitID == acceptanceUnitID {
 			rows = append(rows, row)
@@ -344,9 +344,9 @@ func (s *repoDependencyIfaStore) ListAcceptanceUnitDomainIntents(
 }
 
 func sortAndLimitRepoDependencyIfaRows(
-	rows []sharedintent.Row,
+	rows []model.Row,
 	limit int,
-) []sharedintent.Row {
+) []model.Row {
 	sort.Slice(rows, func(i, j int) bool {
 		if rows[i].CreatedAt.Equal(rows[j].CreatedAt) {
 			return rows[i].IntentID < rows[j].IntentID
@@ -414,8 +414,8 @@ func (s *repoDependencyIfaStore) ReleasePartitionLease(
 
 func (s *repoDependencyIfaStore) WithAcceptanceUnit(
 	ctx context.Context,
-	_ reducer.RepoDependencyAcceptanceUnitGateKey,
-	fn func(context.Context, reducer.RepoDependencyProjectionIntentReader) error,
+	_ dependency.RepoDependencyAcceptanceUnitGateKey,
+	fn func(context.Context, dependency.RepoDependencyProjectionIntentReader) error,
 ) (bool, error) {
 	if err := fn(ctx, s); err != nil {
 		return true, err
@@ -449,8 +449,8 @@ func runRepoDependencyIfaRunner(
 	parent context.Context,
 	t *testing.T,
 	store *repoDependencyIfaStore,
-	writer sharedintent.EdgeWriter,
-	replayer platformfam.WorkloadMaterializationReplayer,
+	writer model.EdgeWriter,
+	replayer family.WorkloadMaterializationReplayer,
 	workers int,
 ) {
 	t.Helper()
@@ -460,7 +460,7 @@ func runRepoDependencyIfaRunner(
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	store.setOnDrained(cancel)
-	runner := reducer.RepoDependencyProjectionRunner{
+	runner := dependency.RepoDependencyProjectionRunner{
 		IntentReader:                    store,
 		LeaseManager:                    store,
 		AcceptanceUnitGate:              store,
@@ -468,7 +468,7 @@ func runRepoDependencyIfaRunner(
 		WorkloadMaterializationReplayer: replayer,
 		WorkloadReadinessPrefetch:       repoDependencyIfaWorkloadReady,
 		AcceptedGen:                     store.acceptedGeneration,
-		Config: reducer.RepoDependencyProjectionRunnerConfig{
+		Config: dependency.RepoDependencyProjectionRunnerConfig{
 			Workers:               workers,
 			PollInterval:          time.Millisecond,
 			LeaseTTL:              32 * time.Second,
@@ -487,10 +487,10 @@ func runRepoDependencyIfaRunner(
 
 func repoDependencyIfaWorkloadReady(
 	_ context.Context,
-	_ []gpphase.PhaseKey,
-	_ gpphase.Phase,
-) (gpphase.ReadinessLookup, error) {
-	return func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) {
+	_ []readiness.PhaseKey,
+	_ readiness.Phase,
+) (readiness.ReadinessLookup, error) {
+	return func(readiness.PhaseKey, readiness.Phase) (bool, bool) {
 		return true, true
 	}, nil
 }

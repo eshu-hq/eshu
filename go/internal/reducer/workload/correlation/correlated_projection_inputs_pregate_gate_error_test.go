@@ -14,8 +14,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
@@ -41,9 +41,9 @@ func candidateFreeWorkflowLookalikeEnvelopes() []facts.Envelope {
 
 // deadLetteredProducer reports the scope's own deployment_mapping producer as
 // terminal for the intent's generation.
-func deadLetteredProducer(intent reducercontract.Intent) crossrepo.ProducerLookup {
-	return func(context.Context, string, string) (crossrepo.ProducerState, error) {
-		return crossrepo.ProducerState{
+func deadLetteredProducer(intent reducercontract.Intent) repo.ProducerLookup {
+	return func(context.Context, string, string) (repo.ProducerState, error) {
+		return repo.ProducerState{
 			ScopeActiveGenerationID: intent.GenerationID,
 			WorkItemID:              "producer-1",
 			Status:                  "dead_letter",
@@ -55,21 +55,21 @@ func deadLetteredProducer(intent reducercontract.Intent) crossrepo.ProducerLooku
 // missingProducer reports no producer row and no relationship generation, the
 // state a counted ProducerMissingError is derived from once the intent's cycle
 // anchor is older than crossscope.ProducerReadinessMaxWait.
-func missingProducer(intent reducercontract.Intent) crossrepo.ProducerLookup {
-	return func(context.Context, string, string) (crossrepo.ProducerState, error) {
-		return crossrepo.ProducerState{ScopeActiveGenerationID: intent.GenerationID}, nil
+func missingProducer(intent reducercontract.Intent) repo.ProducerLookup {
+	return func(context.Context, string, string) (repo.ProducerState, error) {
+		return repo.ProducerState{ScopeActiveGenerationID: intent.GenerationID}, nil
 	}
 }
 
 func agedPastProducerBound(intent reducercontract.Intent) reducercontract.Intent {
-	intent.EnqueuedAt = time.Now().UTC().Add(-(crossscope.ProducerReadinessMaxWait + 5*time.Minute))
+	intent.EnqueuedAt = time.Now().UTC().Add(-(scope.ProducerReadinessMaxWait + 5*time.Minute))
 	return intent
 }
 
 func loaderWithTerminalProducer(
 	stub *stubFactLoader,
 	probe bool,
-	producer crossrepo.ProducerLookup,
+	producer repo.ProducerLookup,
 ) CorrelatedWorkloadProjectionInputLoader {
 	stub.mayHoldCandidates = probe
 	return CorrelatedWorkloadProjectionInputLoader{
@@ -137,20 +137,20 @@ func TestPregateCandidateBearingTerminalProducerStillCounts(t *testing.T) {
 	cases := []struct {
 		name      string
 		intent    reducercontract.Intent
-		producer  func(reducercontract.Intent) crossrepo.ProducerLookup
+		producer  func(reducercontract.Intent) repo.ProducerLookup
 		wantClass string
 	}{
 		{
 			name:      "dead_lettered",
 			intent:    dockerfileLoaderIntent(),
 			producer:  deadLetteredProducer,
-			wantClass: crossrepo.WorkloadMaterializationProducerDeadLetteredFailureClass,
+			wantClass: repo.WorkloadMaterializationProducerDeadLetteredFailureClass,
 		},
 		{
 			name:      "missing_past_bound",
 			intent:    agedPastProducerBound(dockerfileLoaderIntent()),
 			producer:  missingProducer,
-			wantClass: crossrepo.WorkloadMaterializationProducerMissingFailureClass,
+			wantClass: repo.WorkloadMaterializationProducerMissingFailureClass,
 		},
 	}
 	for _, tc := range cases {
@@ -264,11 +264,11 @@ func TestPregateNonTerminalProducerStatesShedBeforeBulkLoad(t *testing.T) {
 	intent := dockerfileLoaderIntent()
 	cases := []struct {
 		name  string
-		state crossrepo.ProducerState
+		state repo.ProducerState
 	}{
 		{
 			name: "producer_pending",
-			state: crossrepo.ProducerState{
+			state: repo.ProducerState{
 				ScopeActiveGenerationID: intent.GenerationID,
 				WorkItemID:              "producer-1",
 				Status:                  "pending",
@@ -276,7 +276,7 @@ func TestPregateNonTerminalProducerStatesShedBeforeBulkLoad(t *testing.T) {
 		},
 		{
 			name: "producer_running",
-			state: crossrepo.ProducerState{
+			state: repo.ProducerState{
 				ScopeActiveGenerationID: intent.GenerationID,
 				WorkItemID:              "producer-1",
 				Status:                  "running",
@@ -284,17 +284,17 @@ func TestPregateNonTerminalProducerStatesShedBeforeBulkLoad(t *testing.T) {
 		},
 		{
 			name:  "producer_missing_inside_bound",
-			state: crossrepo.ProducerState{ScopeActiveGenerationID: intent.GenerationID},
+			state: repo.ProducerState{ScopeActiveGenerationID: intent.GenerationID},
 		},
 		{
 			name: "scope_moved_to_another_generation",
-			state: crossrepo.ProducerState{
+			state: repo.ProducerState{
 				ScopeActiveGenerationID: "gen-2",
 			},
 		},
 		{
 			name: "re_resolution_in_progress",
-			state: crossrepo.ProducerState{
+			state: repo.ProducerState{
 				ScopeActiveGenerationID:      intent.GenerationID,
 				RelationshipGenerationStatus: "retired",
 			},
@@ -309,7 +309,7 @@ func TestPregateNonTerminalProducerStatesShedBeforeBulkLoad(t *testing.T) {
 				FactLoader:             probeStubLoader{stubFactLoader: stub},
 				ResolvedLoader:         &stubResolvedRelationshipLoader{},
 				ResolutionActiveLookup: func(string) (bool, error) { return false, nil },
-				ResolutionProducerLookup: func(context.Context, string, string) (crossrepo.ProducerState, error) {
+				ResolutionProducerLookup: func(context.Context, string, string) (repo.ProducerState, error) {
 					return tc.state, nil
 				},
 			}

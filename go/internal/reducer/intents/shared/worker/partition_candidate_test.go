@@ -9,7 +9,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // stubPartitionCandidateReader implements IntentReader plus the indexed
@@ -17,16 +17,16 @@ import (
 // runner used so tests can prove the indexed predicate is preferred over the
 // in-memory domain scan.
 type stubPartitionCandidateReader struct {
-	hashed          []sharedintent.Row
-	unhashed        []sharedintent.Row
-	legacyResponder func(limit int) []sharedintent.Row
+	hashed          []model.Row
+	unhashed        []model.Row
+	legacyResponder func(limit int) []model.Row
 	completedIDs    []string
 	indexedCalls    int
 	legacyCalls     int
 	unhashedCalls   int
 }
 
-func (s *stubPartitionCandidateReader) ListPendingDomainIntents(_ context.Context, _ string, limit int) ([]sharedintent.Row, error) {
+func (s *stubPartitionCandidateReader) ListPendingDomainIntents(_ context.Context, _ string, limit int) ([]model.Row, error) {
 	s.legacyCalls++
 	if s.legacyResponder != nil {
 		return s.legacyResponder(limit), nil
@@ -38,24 +38,24 @@ func (s *stubPartitionCandidateReader) ListPendingDomainPartitionIntents(
 	_ context.Context,
 	_ string,
 	partitionID, partitionCount, limit int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	s.indexedCalls++
 	// Mimic the indexed Postgres predicate: only rows whose stable partition
 	// hash belongs to the leased partition are returned, bounded by limit.
-	matched := sharedintent.RowsForPartition(s.hashed, partitionID, partitionCount)
+	matched := model.RowsForPartition(s.hashed, partitionID, partitionCount)
 	if limit > 0 && len(matched) > limit {
 		matched = matched[:limit]
 	}
 	return matched, nil
 }
 
-func (s *stubPartitionCandidateReader) ListPendingDomainUnhashedIntents(_ context.Context, _ string, limit int) ([]sharedintent.Row, error) {
+func (s *stubPartitionCandidateReader) ListPendingDomainUnhashedIntents(_ context.Context, _ string, limit int) ([]model.Row, error) {
 	s.unhashedCalls++
 	rows := s.unhashed
 	if limit > 0 && len(rows) > limit {
 		rows = rows[:limit]
 	}
-	return append([]sharedintent.Row(nil), rows...), nil
+	return append([]model.Row(nil), rows...), nil
 }
 
 func (s *stubPartitionCandidateReader) MarkIntentsCompleted(_ context.Context, intentIDs []string, _ time.Time) (int64, error) {
@@ -70,7 +70,7 @@ func TestSelectPartitionBatchUsesIndexedPartitionCandidatesWhenReaderSupportsIt(
 	partitionCount := 2
 	target := 1
 	reader := &stubPartitionCandidateReader{
-		hashed: []sharedintent.Row{
+		hashed: []model.Row{
 			{
 				IntentID:         "target-1",
 				ProjectionDomain: reducercontract.DomainWorkloadDependency,
@@ -118,7 +118,7 @@ func TestSelectPartitionBatchDoesNotHitScanCapWithIndexedSelection(t *testing.T)
 	// which forces the in-memory scan to the cap and errors. The indexed path
 	// must never call it, so the buried target-partition row is found cheaply.
 	reader := &stubPartitionCandidateReader{
-		hashed: []sharedintent.Row{
+		hashed: []model.Row{
 			{
 				IntentID:         "buried-target",
 				ProjectionDomain: reducercontract.DomainWorkloadDependency,
@@ -131,10 +131,10 @@ func TestSelectPartitionBatchDoesNotHitScanCapWithIndexedSelection(t *testing.T)
 				CreatedAt:        t0,
 			},
 		},
-		legacyResponder: func(limit int) []sharedintent.Row {
-			rows := make([]sharedintent.Row, limit)
+		legacyResponder: func(limit int) []model.Row {
+			rows := make([]model.Row, limit)
 			for i := range rows {
-				rows[i] = sharedintent.Row{
+				rows[i] = model.Row{
 					IntentID:         "head",
 					ProjectionDomain: reducercontract.DomainWorkloadDependency,
 					PartitionKey:     partitionKeyForTestPartition(t, 0, partitionCount, "cap"),
@@ -173,7 +173,7 @@ func TestSelectPartitionBatchMergesUnhashedFallbackForIndexedReader(t *testing.T
 	partitionCount := 2
 	target := 1
 	reader := &stubPartitionCandidateReader{
-		hashed: []sharedintent.Row{
+		hashed: []model.Row{
 			{
 				IntentID:         "hashed-a",
 				ProjectionDomain: reducercontract.DomainWorkloadDependency,
@@ -186,7 +186,7 @@ func TestSelectPartitionBatchMergesUnhashedFallbackForIndexedReader(t *testing.T
 				CreatedAt:        t0.Add(time.Second),
 			},
 		},
-		unhashed: []sharedintent.Row{
+		unhashed: []model.Row{
 			{
 				IntentID:         "legacy-b",
 				ProjectionDomain: reducercontract.DomainWorkloadDependency,
@@ -235,7 +235,7 @@ func TestAppendUnhashedSharedCandidatesCountsRowsSurvivingTruncation(t *testing.
 	// limit, one of the two unhashed rows is dropped. The reported matched count
 	// must reflect only the unhashed row that survives, not the pre-truncation
 	// total, so the unhashed_fallback_rows signal does not overstate drain.
-	hashed := []sharedintent.Row{
+	hashed := []model.Row{
 		{
 			IntentID:     "hashed-a",
 			PartitionKey: partitionKeyForTestPartition(t, target, partitionCount, "hashed-a"),
@@ -243,7 +243,7 @@ func TestAppendUnhashedSharedCandidatesCountsRowsSurvivingTruncation(t *testing.
 		},
 	}
 	reader := &stubPartitionCandidateReader{
-		unhashed: []sharedintent.Row{
+		unhashed: []model.Row{
 			{
 				IntentID:     "legacy-b",
 				PartitionKey: partitionKeyForTestPartition(t, target, partitionCount, "legacy-b"),
@@ -284,7 +284,7 @@ func TestSharedPartitionCandidatesReportsAtLimitFromCandidateWindows(t *testing.
 	partitionCount := 2
 	target := 1
 	reader := &stubPartitionCandidateReader{
-		unhashed: []sharedintent.Row{
+		unhashed: []model.Row{
 			{IntentID: "u1", PartitionKey: partitionKeyForTestPartition(t, target, partitionCount, "u1"), CreatedAt: t0},
 			{IntentID: "u2", PartitionKey: partitionKeyForTestPartition(t, target, partitionCount, "u2"), CreatedAt: t0.Add(time.Second)},
 		},
@@ -337,7 +337,7 @@ func TestAppendUnhashedSharedCandidatesRefreshFirstAcrossMerge(t *testing.T) {
 	target := 1
 
 	// Three upsert edges with older timestamps go into the hashed lane.
-	hashed := []sharedintent.Row{
+	hashed := []model.Row{
 		{
 			IntentID:     "edge-1",
 			PartitionKey: partitionKeyForTestPartition(t, target, partitionCount, "edge-1"),
@@ -354,12 +354,12 @@ func TestAppendUnhashedSharedCandidatesRefreshFirstAcrossMerge(t *testing.T) {
 
 	// The refresh intent has a later timestamp and lives in the unhashed lane.
 	reader := &stubPartitionCandidateReader{
-		unhashed: []sharedintent.Row{
+		unhashed: []model.Row{
 			{
 				IntentID:     "refresh-later",
 				PartitionKey: partitionKeyForTestPartition(t, target, partitionCount, "refresh-later"),
 				CreatedAt:    refreshTime,
-				Payload:      map[string]any{"action": sharedintent.RepoRefreshAction, "intent_type": sharedintent.RepoRefreshIntentType},
+				Payload:      map[string]any{"action": model.RepoRefreshAction, "intent_type": model.RepoRefreshIntentType},
 			},
 		},
 	}
@@ -389,7 +389,7 @@ func TestSelectPartitionBatchKeepsLegacyScanWhenReaderUnsupported(t *testing.T) 
 	partitionCount := 2
 	target := 1
 	reader := &stubSharedIntentReader{
-		pending: []sharedintent.Row{
+		pending: []model.Row{
 			{
 				IntentID:         "legacy-target",
 				ProjectionDomain: reducercontract.DomainWorkloadDependency,

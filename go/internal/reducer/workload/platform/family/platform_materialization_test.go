@@ -11,7 +11,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 func TestPlatformMaterializationHandlerBuildsCanonicalWriteRequest(t *testing.T) {
@@ -168,10 +168,10 @@ func TestPlatformMaterializationHandlerPublishesDeploymentMappingPhase(t *testin
 	if got, want := len(publisher.calls), 1; got != want {
 		t.Fatalf("publisher call count = %d, want %d", got, want)
 	}
-	if got, want := publisher.calls[0][0].Key.Keyspace, gpphase.KeyspaceServiceUID; got != want {
+	if got, want := publisher.calls[0][0].Key.Keyspace, readiness.KeyspaceServiceUID; got != want {
 		t.Fatalf("published keyspace = %q, want %q", got, want)
 	}
-	if got, want := publisher.calls[0][0].Phase, gpphase.PhaseDeploymentMapping; got != want {
+	if got, want := publisher.calls[0][0].Phase, readiness.PhaseDeploymentMapping; got != want {
 		t.Fatalf("published phase = %q, want %q", got, want)
 	}
 }
@@ -556,15 +556,15 @@ func (r *recordingCrossRepoRelationshipResolver) ResolveClaimed(
 // recordingGraphProjectionPhasePublisher captures the readiness publications the
 // handler emits so a test can assert the keyspace and phase it published.
 type recordingGraphProjectionPhasePublisher struct {
-	calls [][]gpphase.PhaseState
+	calls [][]readiness.PhaseState
 	err   error
 }
 
 func (r *recordingGraphProjectionPhasePublisher) PublishGraphProjectionPhases(
 	_ context.Context,
-	rows []gpphase.PhaseState,
+	rows []readiness.PhaseState,
 ) error {
-	cloned := make([]gpphase.PhaseState, len(rows))
+	cloned := make([]readiness.PhaseState, len(rows))
 	copy(cloned, rows)
 	r.calls = append(r.calls, cloned)
 	return r.err

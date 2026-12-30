@@ -11,8 +11,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 func TestInheritanceMaterializationHandlerScopesDeltaRetractToFiles(t *testing.T) {
@@ -65,7 +65,7 @@ func TestInheritanceMaterializationHandlerDeletedOnlyDeltaRetractsWithoutWrites(
 	handler := MaterializationHandler{
 		FactLoader: &stubFactLoader{envelopes: []facts.Envelope{
 			{
-				FactKind: factload.FactKindRepository,
+				FactKind: load.FactKindRepository,
 				ScopeID:  "scope-code",
 				Payload: map[string]any{
 					"repo_id":                      "repo-123",
@@ -136,7 +136,7 @@ func TestBuildInheritanceRetractRowsKeepsMalformedDeltaScoped(t *testing.T) {
 func inheritanceDeltaEntityFacts() []facts.Envelope {
 	return []facts.Envelope{
 		{
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			ScopeID:  "scope-code",
 			Payload: map[string]any{
 				"repo_id":                      "repo-123",
@@ -149,7 +149,7 @@ func inheritanceDeltaEntityFacts() []facts.Envelope {
 			},
 		},
 		{
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			ScopeID:  "scope-code",
 			Payload: map[string]any{
 				"repo_id":     "repo-123",
@@ -160,7 +160,7 @@ func inheritanceDeltaEntityFacts() []facts.Envelope {
 			},
 		},
 		{
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			ScopeID:  "scope-code",
 			Payload: map[string]any{
 				"repo_id":     "repo-123",

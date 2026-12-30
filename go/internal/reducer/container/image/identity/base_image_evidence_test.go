@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 // dockerfileStagesFact builds the fact shape the Dockerfile parser actually
@@ -24,7 +24,7 @@ func dockerfileStagesFact(factID, repoID, relativePath string, stages ...map[str
 		FactID:           factID,
 		ScopeID:          "git-repository-scope:" + repoID,
 		GenerationID:     "generation-git",
-		FactKind:         factload.FactKindFile,
+		FactKind:         load.FactKindFile,
 		SchemaVersion:    "1.0.0",
 		CollectorKind:    "git",
 		SourceConfidence: facts.SourceConfidenceReported,

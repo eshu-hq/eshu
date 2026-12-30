@@ -6,7 +6,7 @@ package incident
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // extractRepositoryBridges appends OWNED_BY_REPO and SUPPORTS_WORKLOAD for
@@ -21,10 +21,10 @@ func extractRepositoryBridges(inputs []IncidentRoutingEvidenceInput, edges *[]ma
 			continue
 		}
 		for _, row := range rows {
-			if payloadcore.AnyToString(row["slot"]) != incidentRoutingSlotIntended {
+			if payload.AnyToString(row["slot"]) != incidentRoutingSlotIntended {
 				continue
 			}
-			repoID := strings.TrimSpace(payloadcore.AnyToString(row["repo_id"]))
+			repoID := strings.TrimSpace(payload.AnyToString(row["repo_id"]))
 			if repoID == "" {
 				continue
 			}

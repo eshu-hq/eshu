@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
@@ -243,7 +243,7 @@ func TestCrossScopeProducerDelta6702SumsDeltas(t *testing.T) {
 		{FactKind: reducercontract.ContainerImageIdentityFactKind},
 		{FactKind: reducercontract.ContainerImageIdentityFactKind},
 		{FactKind: reducercontract.ContainerImageIdentityFactKind},
-		{FactKind: cicdrun.CICDRunCorrelationFactKind},
+		{FactKind: run.CICDRunCorrelationFactKind},
 	}
 	if got := evidence.CrossScopeProducerDelta6702(before, envelopes); got != 3 {
 		t.Fatalf("crossScopeProducerDelta6702() = %d, want 3 (2 identity + 1 cicd)", got)

@@ -13,7 +13,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
@@ -36,7 +36,7 @@ func TestCrossRepoResolutionGatesUntilBackwardEvidenceCommitted(t *testing.T) {
 	handler := CrossRepoRelationshipHandler{
 		EvidenceLoader: evidenceLoader,
 		IntentWriter:   intentWriter,
-		ReadinessLookup: func(key gpphase.PhaseKey, phase gpphase.Phase) (bool, bool) {
+		ReadinessLookup: func(key readiness.PhaseKey, phase readiness.Phase) (bool, bool) {
 			if got, want := key.ScopeID, "scope-1"; got != want {
 				t.Fatalf("ScopeID = %q, want %q", got, want)
 			}
@@ -49,10 +49,10 @@ func TestCrossRepoResolutionGatesUntilBackwardEvidenceCommitted(t *testing.T) {
 			if got, want := key.GenerationID, "gen-1"; got != want {
 				t.Fatalf("GenerationID = %q, want %q", got, want)
 			}
-			if got, want := key.Keyspace, gpphase.KeyspaceCrossRepoEvidence; got != want {
+			if got, want := key.Keyspace, readiness.KeyspaceCrossRepoEvidence; got != want {
 				t.Fatalf("Keyspace = %q, want %q", got, want)
 			}
-			if got, want := phase, gpphase.PhaseBackwardEvidenceCommitted; got != want {
+			if got, want := phase, readiness.PhaseBackwardEvidenceCommitted; got != want {
 				t.Fatalf("phase = %q, want %q", got, want)
 			}
 			return false, false
@@ -116,7 +116,7 @@ func (p *recordingActivationPersister) ActivateResolutionGeneration(_ context.Co
 func TestCrossRepoResolutionUnblocksInapplicableActivationAndDownstreamCorrelation(t *testing.T) {
 	t.Parallel()
 
-	notReady := func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) { return false, false }
+	notReady := func(readiness.PhaseKey, readiness.Phase) (bool, bool) { return false, false }
 
 	t.Run("inapplicable_obligation_unblocks_resolution_and_downstream_own_gate", func(t *testing.T) {
 		t.Parallel()
@@ -229,7 +229,7 @@ func TestCrossRepoBackwardEvidenceReadinessBoundaries(t *testing.T) {
 		EvidenceLoader: &fakeEvidenceFactLoader{},
 		IntentWriter:   &recordingRepoDependencyIntentWriter{},
 		Persister:      &recordingActivationPersister{},
-		ReadinessPrefetch: func(context.Context, []gpphase.PhaseKey, gpphase.Phase) (gpphase.ReadinessLookup, error) {
+		ReadinessPrefetch: func(context.Context, []readiness.PhaseKey, readiness.Phase) (readiness.ReadinessLookup, error) {
 			return nil, prefetchErr
 		},
 	}
@@ -250,7 +250,7 @@ func TestCrossRepoBackwardEvidenceReadinessBoundaries(t *testing.T) {
 			EvidenceLoader: &fakeEvidenceFactLoader{},
 			IntentWriter:   &recordingRepoDependencyIntentWriter{},
 			Persister:      &recordingActivationPersister{},
-			ReadinessLookup: func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) {
+			ReadinessLookup: func(readiness.PhaseKey, readiness.Phase) (bool, bool) {
 				return tc.ready, tc.found
 			},
 		}
@@ -270,7 +270,7 @@ func TestCrossRepoBackwardEvidenceReadinessBoundaries(t *testing.T) {
 		EvidenceLoader: &fakeEvidenceFactLoader{},
 		IntentWriter:   &recordingRepoDependencyIntentWriter{},
 		Persister:      &recordingActivationPersister{},
-		ReadinessLookup: func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) {
+		ReadinessLookup: func(readiness.PhaseKey, readiness.Phase) (bool, bool) {
 			return true, true
 		},
 	}
@@ -295,7 +295,7 @@ func TestCrossRepoBackwardEvidenceReadinessBoundedWait(t *testing.T) {
 		EvidenceLoader:  &fakeEvidenceFactLoader{},
 		IntentWriter:    &recordingRepoDependencyIntentWriter{},
 		Persister:       &recordingActivationPersister{},
-		ReadinessLookup: func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) { return false, false },
+		ReadinessLookup: func(readiness.PhaseKey, readiness.Phase) (bool, bool) { return false, false },
 		Now:             func() time.Time { return now },
 	}
 

@@ -29,10 +29,10 @@ root `internal/projector` package validates scope-generation boundaries,
 constructs and owns the immutable fact lookup, preserves family order, and
 owns projection lifecycle, queue writes, retries, and telemetry. The
 reducer's `DomainCICDRunCorrelation` handler
-(`CICDRunCorrelationHandler`, `go/internal/reducer/cicdrun/ci_cd_run_correlation.go`)
+(`CICDRunCorrelationHandler`, `go/internal/reducer/cicd/run/correlation.go`)
 owns the full-snapshot correlation, the bounded run-less delta patch, the
 cross-scope read of `reducer_container_image_identity` rows
-(`go/internal/reducer/crossscope/dependencies.go`'s `dependencyCatalog`), and
+(`go/internal/reducer/engine/cross/scope/dependencies.go`'s `dependencyCatalog`), and
 the durable decision write (exact/derived/ambiguous/unresolved/rejected);
 none of that happens here.
 
@@ -70,7 +70,7 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
 - The trigger is narrower than the full set of fact kinds
   `CICDRunCorrelationHandler.Handle` loads for one intent
   (`cicdRunCorrelationFactKinds` in
-  `go/internal/reducer/cicdrun/ci_cd_run_correlation.go`: `ci.run`,
+  `go/internal/reducer/cicd/run/correlation.go`: `ci.run`,
   `ci.artifact`, `ci.workflow_image_evidence`, `ci.environment_observation`,
   `ci.deployment_event`, `ci.trigger_edge`, `ci.step`).
   `ci.workflow_image_evidence`, `ci.trigger_edge`, and `ci.step` stay

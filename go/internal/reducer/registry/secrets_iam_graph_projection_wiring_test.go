@@ -13,7 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/secret/access"
 )
 
 // secretsIAMWiringDomain reports whether the definition slice registers the
@@ -107,7 +107,7 @@ func TestAppendAdditiveDomainsWiresSecretsIAMGraphProjection(t *testing.T) {
 	if !ok {
 		t.Fatal("secrets_iam_graph_projection not registered when FactLoader and writer are wired")
 	}
-	handler, ok := def.Handler.(secretsiam.SecretsIAMGraphProjectionHandler)
+	handler, ok := def.Handler.(access.SecretsIAMGraphProjectionHandler)
 	if !ok {
 		t.Fatalf("handler type = %T, want SecretsIAMGraphProjectionHandler", def.Handler)
 	}
@@ -160,8 +160,8 @@ type secretsIAMWiringTrustChainLoader struct{}
 func (secretsIAMWiringTrustChainLoader) LoadSecretsIAMTrustChainEvidence(
 	context.Context,
 	reducercontract.Intent,
-) ([]facts.Envelope, secretsiam.SecretsIAMTrustChainLoadStats, error) {
-	return nil, secretsiam.SecretsIAMTrustChainLoadStats{}, nil
+) ([]facts.Envelope, access.SecretsIAMTrustChainLoadStats, error) {
+	return nil, access.SecretsIAMTrustChainLoadStats{}, nil
 }
 
 // secretsIAMWiringTrustChainWriter is a non-nil trust-chain writer. It
@@ -171,9 +171,9 @@ type secretsIAMWiringTrustChainWriter struct{}
 
 func (secretsIAMWiringTrustChainWriter) WriteSecretsIAMTrustChainReadModels(
 	context.Context,
-	secretsiam.SecretsIAMTrustChainWrite,
-) (secretsiam.SecretsIAMTrustChainWriteResult, error) {
-	return secretsiam.SecretsIAMTrustChainWriteResult{}, nil
+	access.SecretsIAMTrustChainWrite,
+) (access.SecretsIAMTrustChainWriteResult, error) {
+	return access.SecretsIAMTrustChainWriteResult{}, nil
 }
 
 // secretsIAMWiringFollowUpWriter is a non-nil graph-projection follow-up
@@ -215,7 +215,7 @@ func TestAppendAdditiveDomainsWiresTrustChainFollowUp(t *testing.T) {
 	if !ok {
 		t.Fatal("secrets_iam_trust_chain not registered when loader, writer, and follow-up are wired")
 	}
-	handler, ok := def.Handler.(secretsiam.SecretsIAMTrustChainHandler)
+	handler, ok := def.Handler.(access.SecretsIAMTrustChainHandler)
 	if !ok {
 		t.Fatalf("handler type = %T, want SecretsIAMTrustChainHandler", def.Handler)
 	}
@@ -236,7 +236,7 @@ func TestAppendAdditiveDomainsWiresTrustChainFollowUp(t *testing.T) {
 	if !ok {
 		t.Fatal("secrets_iam_trust_chain not registered when follow-up is unwired")
 	}
-	handler, ok = def.Handler.(secretsiam.SecretsIAMTrustChainHandler)
+	handler, ok = def.Handler.(access.SecretsIAMTrustChainHandler)
 	if !ok {
 		t.Fatalf("handler type = %T, want SecretsIAMTrustChainHandler", def.Handler)
 	}

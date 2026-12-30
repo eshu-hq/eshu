@@ -10,8 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/source"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
 
 func extractOCIConfigProvenanceRefs(envelopes []facts.Envelope) []containerImageRefEvidence {
@@ -33,8 +33,8 @@ func extractOCIConfigProvenanceRefs(envelopes []facts.Envelope) []containerImage
 		if !ok {
 			continue
 		}
-		digest := payloadcore.PayloadStr(envelope.Payload, "digest")
-		repositoryID := payloadcore.OCIRepositoryID(envelope.Payload)
+		digest := payload.PayloadStr(envelope.Payload, "digest")
+		repositoryID := payload.OCIRepositoryID(envelope.Payload)
 		imageRef := imageRefFromOCIRepositoryID(repositoryID, digest)
 		parsed, parsedOK := ParseContainerImageRef(imageRef)
 		if !parsedOK {
@@ -169,8 +169,8 @@ func extractOCIConfigBuildProvenanceRefs(envelopes []facts.Envelope) []container
 		if !ok {
 			continue
 		}
-		digest := payloadcore.PayloadStr(envelope.Payload, "digest")
-		imageRef := imageRefFromOCIRepositoryID(payloadcore.OCIRepositoryID(envelope.Payload), digest)
+		digest := payload.PayloadStr(envelope.Payload, "digest")
+		imageRef := imageRefFromOCIRepositoryID(payload.OCIRepositoryID(envelope.Payload), digest)
 		parsed, parsedOK := ParseContainerImageRef(imageRef)
 		if !parsedOK {
 			continue

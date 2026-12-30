@@ -7,7 +7,7 @@ import (
 	"fmt"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/secret/access"
 )
 
 // The uses_service_account family Odù (#6228, under the #6181
@@ -159,7 +159,7 @@ var usesServiceAccountFamilyChains = []usesServiceAccountFamilyChainFixture{
 func usesServiceAccountFamilyStableFactKey(serviceAccountJoinKey string) string {
 	return fmt.Sprintf(
 		"%s:%s",
-		secretsiam.SecretsIAMIdentityTrustChainFactKind, serviceAccountJoinKey,
+		access.SecretsIAMIdentityTrustChainFactKind, serviceAccountJoinKey,
 	)
 }
 
@@ -183,7 +183,7 @@ func UsesServiceAccountFamilyOdu() CatalogOdu {
 		factsForOdu = append(factsForOdu, facts.Envelope{
 			ScopeID:          usesServiceAccountFamilyScopeID,
 			GenerationID:     usesServiceAccountFamilyGenerationID,
-			FactKind:         secretsiam.SecretsIAMIdentityTrustChainFactKind,
+			FactKind:         access.SecretsIAMIdentityTrustChainFactKind,
 			StableFactKey:    usesServiceAccountFamilyStableFactKey(fixture.ServiceAccountJoinKey),
 			CollectorKind:    "reducer",
 			SourceConfidence: facts.SourceConfidenceInferred,

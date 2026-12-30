@@ -15,8 +15,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -139,7 +139,7 @@ type CrossplaneRedriveTargetLedgerWriter interface {
 // unforeseen uncommitted endpoint yields no edge this generation (self-healing
 // on a later retry) rather than a fabricated one.
 type CrossplaneSatisfiedByMaterializationHandler struct {
-	FactLoader  factload.FactLoader
+	FactLoader  load.FactLoader
 	EdgeWriter  CrossplaneSatisfiedByEdgeWriter
 	Tracer      trace.Tracer
 	Instruments *telemetry.Instruments
@@ -371,11 +371,11 @@ func (h CrossplaneSatisfiedByMaterializationHandler) recordRedriveLedger(
 	type identity struct{ group, kind string }
 	seen := make(map[identity]struct{}, len(rows))
 	for _, row := range rows {
-		if payloadcore.AnyToString(row["rel_type"]) != crossplaneSatisfiedByRelType {
+		if payload.AnyToString(row["rel_type"]) != crossplaneSatisfiedByRelType {
 			continue
 		}
-		group := payloadcore.AnyToString(row["claim_group"])
-		kind := payloadcore.AnyToString(row["claim_kind"])
+		group := payload.AnyToString(row["claim_group"])
+		kind := payload.AnyToString(row["claim_kind"])
 		if group == "" || kind == "" {
 			continue
 		}
@@ -409,7 +409,7 @@ func (h CrossplaneSatisfiedByMaterializationHandler) recordEdgeCounter(
 	}
 	counts := make(map[string]int, len(rows))
 	for _, row := range rows {
-		counts[payloadcore.AnyToString(row["resolution_mode"])]++
+		counts[payload.AnyToString(row["resolution_mode"])]++
 	}
 	for mode, count := range counts {
 		h.Instruments.CrossplaneSatisfiedByEdges.Add(ctx, int64(count), metric.WithAttributes(

@@ -16,8 +16,8 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
@@ -55,11 +55,11 @@ type failingDeployableUnitEdgeWriter struct {
 func (w *failingDeployableUnitEdgeWriter) WriteEdges(
 	ctx context.Context,
 	domain string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	evidenceSource string,
-) (sharedintent.WriteReport, error) {
+) (model.WriteReport, error) {
 	_, _ = w.recordingDeployableUnitEdgeWriter.WriteEdges(ctx, domain, rows, evidenceSource)
-	return sharedintent.WriteReport{}, w.writeErr
+	return model.WriteReport{}, w.writeErr
 }
 
 // handleDeployableUnitWithWriteErr runs the real handler over one admitted
@@ -128,7 +128,7 @@ func TestDeployableUnitCorrelationTargetDeferralIsBoundedByElapsedTime(t *testin
 	t.Parallel()
 
 	now := time.Now().UTC()
-	pastBound := now.Add(-crossscope.ProducerReadinessMaxWait - time.Minute)
+	pastBound := now.Add(-scope.ProducerReadinessMaxWait - time.Minute)
 	miss := sharedEdgeTargetMissStandIn{}
 
 	t.Run("inside the bound stays non-counting", func(t *testing.T) {
@@ -149,7 +149,7 @@ func TestDeployableUnitCorrelationTargetDeferralIsBoundedByElapsedTime(t *testin
 		if errors.As(err, &standIn) {
 			t.Fatal("bounded error unwraps to the classed miss; errors.As would leak the non-counting class")
 		}
-		for _, want := range []string{"target still absent", "elapsed", crossscope.ProducerReadinessMaxWait.String(), "repo-edge-api"} {
+		for _, want := range []string{"target still absent", "elapsed", scope.ProducerReadinessMaxWait.String(), "repo-edge-api"} {
 			if !strings.Contains(err.Error(), want) {
 				t.Fatalf("error %q missing %q: the operator must see the elapsed wait, the bound, and the miss detail", err, want)
 			}
@@ -196,7 +196,7 @@ func TestBoundSharedEdgeTargetDeferralLogsTheBoundTrip(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	now := time.Now().UTC()
 	intent := deployableUnitIntent("edge-api")
-	intent.CycleStartedAt = now.Add(-crossscope.ProducerReadinessMaxWait - time.Minute)
+	intent.CycleStartedAt = now.Add(-scope.ProducerReadinessMaxWait - time.Minute)
 
 	wrapped := fmt.Errorf("write deployable unit correlation edges: %w", sharedEdgeTargetMissStandIn{})
 	if got := workload.BoundSharedEdgeTargetDeferral(wrapped, intent, now, logger); got == wrapped {
@@ -241,7 +241,7 @@ func TestDeployableUnitCorrelationHandlerLogsBoundExpiryToItsLogger(t *testing.T
 
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	pastBound := time.Now().UTC().Add(-crossscope.ProducerReadinessMaxWait - time.Minute)
+	pastBound := time.Now().UTC().Add(-scope.ProducerReadinessMaxWait - time.Minute)
 
 	handleDeployableUnitWithLogger(t, sharedEdgeTargetMissStandIn{}, pastBound, pastBound, logger)
 

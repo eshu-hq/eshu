@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 func TestRepoDependencyProjectionRunnerValidationRequiresWorkloadReadinessDependencies(t *testing.T) {
@@ -79,10 +79,10 @@ func (legacyWorkloadMaterializationReplayer) ReplayWorkloadMaterialization(
 
 func readyRepoDependencyWorkloadPrefetch(
 	_ context.Context,
-	_ []gpphase.PhaseKey,
-	_ gpphase.Phase,
-) (gpphase.ReadinessLookup, error) {
-	return func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) {
+	_ []readiness.PhaseKey,
+	_ readiness.Phase,
+) (readiness.ReadinessLookup, error) {
+	return func(readiness.PhaseKey, readiness.Phase) (bool, bool) {
 		return true, true
 	}, nil
 }

@@ -12,10 +12,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
@@ -71,7 +71,7 @@ func SourceRunID(scopeID string) string {
 // (package.json, pom.xml, composer.json, pyproject.toml), resolves declared
 // dependencies against input.Owners, and emits deduplicated consumer-repo
 // DEPENDS_ON owner-repo upsert intents plus outcome counts.
-func BuildRepoDependencyIntents(input RepoDependencyInput) ([]sharedintent.Row, Counts) {
+func BuildRepoDependencyIntents(input RepoDependencyInput) ([]model.Row, Counts) {
 	var counts Counts
 	if len(input.FileEnvelopes) == 0 {
 		return nil, counts
@@ -88,10 +88,10 @@ func BuildRepoDependencyIntents(input RepoDependencyInput) ([]sharedintent.Row, 
 	order := make([]string, 0)
 
 	for _, envelope := range input.FileEnvelopes {
-		if envelope.FactKind != factload.FactKindFile || envelope.IsTombstone {
+		if envelope.FactKind != load.FactKindFile || envelope.IsTombstone {
 			continue
 		}
-		file, err := schemadecode.DecodeCodegraphFile(envelope)
+		file, err := schema.DecodeCodegraphFile(envelope)
 		if err != nil {
 			counts.SkippedMalformedFile++
 			continue
@@ -152,7 +152,7 @@ func BuildRepoDependencyIntents(input RepoDependencyInput) ([]sharedintent.Row, 
 	}
 
 	sort.Strings(order)
-	rows := make([]sharedintent.Row, 0, len(order))
+	rows := make([]model.Row, 0, len(order))
 	for _, edgeKey := range order {
 		acc := edges[edgeKey]
 		rows = append(rows, buildUpsertIntent(
@@ -173,17 +173,17 @@ func BuildRepoDependencyIntents(input RepoDependencyInput) ([]sharedintent.Row, 
 // and skipped malformed file envelopes. The shared repo-dependency lane uses it
 // to retract stale projection/manifest-dependencies edges when dependencies
 // are removed or when an owner disappears or becomes ambiguous.
-func BuildRepoEdgeRefreshIntents(input RepoDependencyInput) ([]sharedintent.Row, RefreshCounts) {
+func BuildRepoEdgeRefreshIntents(input RepoDependencyInput) ([]model.Row, RefreshCounts) {
 	var counts RefreshCounts
 	covered := make(map[string]struct{})
 	candidates := make(map[string]struct{})
 	candidateOrder := make([]string, 0)
 
 	for _, envelope := range input.FileEnvelopes {
-		if envelope.FactKind != factload.FactKindFile || envelope.IsTombstone {
+		if envelope.FactKind != load.FactKindFile || envelope.IsTombstone {
 			continue
 		}
-		file, err := schemadecode.DecodeCodegraphFile(envelope)
+		file, err := schema.DecodeCodegraphFile(envelope)
 		if err != nil {
 			counts.SkippedMalformedFile++
 			continue
@@ -218,7 +218,7 @@ func BuildRepoEdgeRefreshIntents(input RepoDependencyInput) ([]sharedintent.Row,
 	}
 
 	sort.Strings(candidateOrder)
-	rows := make([]sharedintent.Row, 0, len(candidateOrder))
+	rows := make([]model.Row, 0, len(candidateOrder))
 	for _, consumerRepoID := range candidateOrder {
 		if _, ok := covered[consumerRepoID]; ok {
 			continue
@@ -238,7 +238,7 @@ func buildUpsertIntent(
 	ownerRepoID string,
 	packageCount int,
 	evidenceKinds []string,
-) sharedintent.Row {
+) model.Row {
 	primaryKind := ""
 	if len(evidenceKinds) > 0 {
 		primaryKind = evidenceKinds[0]
@@ -265,7 +265,7 @@ func buildUpsertIntent(
 		"resolved_id":       "manifest-dependencies:" + consumerRepoID + "->" + ownerRepoID,
 	}
 
-	return sharedintent.Build(sharedintent.Input{
+	return model.Build(model.Input{
 		ProjectionDomain: reducercontract.DomainRepoDependency,
 		PartitionKey:     fmt.Sprintf("repo:%s->%s", consumerRepoID, ownerRepoID),
 		ScopeID:          input.ScopeID,
@@ -278,14 +278,14 @@ func buildUpsertIntent(
 	})
 }
 
-func buildRetractIntent(input RepoDependencyInput, consumerRepoID string) sharedintent.Row {
+func buildRetractIntent(input RepoDependencyInput, consumerRepoID string) model.Row {
 	payload := map[string]any{
 		"action":          "retract",
 		"repo_id":         consumerRepoID,
 		"evidence_source": EvidenceSource,
 		"generation_id":   input.GenerationID,
 	}
-	return sharedintent.Build(sharedintent.Input{
+	return model.Build(model.Input{
 		ProjectionDomain: reducercontract.DomainRepoDependency,
 		PartitionKey:     fmt.Sprintf("retract:repo:%s|%s", consumerRepoID, EvidenceSource),
 		ScopeID:          input.ScopeID,

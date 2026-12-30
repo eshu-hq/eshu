@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // ExposureTier is the closed canonical internet-exposure classification shared
@@ -194,7 +194,7 @@ func formatNodeRowExposureTiers(rows []map[string]any) string {
 			counts[tier]++
 		}
 	}
-	return payloadcore.FormatTally(counts)
+	return payload.FormatTally(counts)
 }
 
 func extractOpenPortsFromSGRule(rule awsv1.SecurityGroupRule) []int {

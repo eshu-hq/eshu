@@ -33,7 +33,8 @@ import (
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	cloudflarecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloudflare"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	crossscope "github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/registry"
 	cloudsecurityfinding "github.com/eshu-hq/eshu/go/internal/reducer/security/finding"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
@@ -46,11 +47,13 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+
+	// edgeAbsentGraphExecutor reports every Repository node present (so the
+	// pre-write target guard passes and the write runs) but no
+	// CORRELATES_DEPLOYABLE_UNIT edge: the write "succeeded" and wrote nothing.
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 )
 
-// edgeAbsentGraphExecutor reports every Repository node present (so the
-// pre-write target guard passes and the write runs) but no
-// CORRELATES_DEPLOYABLE_UNIT edge: the write "succeeded" and wrote nothing.
 type edgeAbsentGraphExecutor struct{}
 
 func (edgeAbsentGraphExecutor) Execute(context.Context, sourcecypher.Statement) error { return nil }
@@ -99,8 +102,8 @@ func TestBuildReducerServiceWiresDeployableUnitEdgeVerifier(t *testing.T) {
 		t.Fatalf("handler never read its resolved relationships (execErr=%v): the fixture did not reach the edge write", execErr)
 	}
 	var classed interface{ FailureClass() string }
-	if !errors.As(execErr, &classed) || classed.FailureClass() != reducer.DeployableUnitEdgeWriteUnverifiedFailureClass {
-		t.Fatalf("execution error = %v, want failure class %q from the wired edge verifier", execErr, reducer.DeployableUnitEdgeWriteUnverifiedFailureClass)
+	if !errors.As(execErr, &classed) || classed.FailureClass() != correlation.DeployableUnitEdgeWriteUnverifiedFailureClass {
+		t.Fatalf("execution error = %v, want failure class %q from the wired edge verifier", execErr, correlation.DeployableUnitEdgeWriteUnverifiedFailureClass)
 	}
 }
 
@@ -607,7 +610,7 @@ func (f *workloadProbeWiringDB) QueryContext(
 func TestBuildReducerServiceWiresWorkloadCandidateProbeSignals(t *testing.T) {
 	// Not parallel: the probe error log limiter is process-wide, so a repeated
 	// run (-count=2) would see its log suppressed without the reset below.
-	reducer.ResetWorkloadCandidateProbeErrorLogForTesting()
+	correlation.ResetWorkloadCandidateProbeErrorLogForTesting()
 
 	database := &workloadProbeWiringDB{}
 	reader := sdkmetric.NewManualReader()
@@ -730,7 +733,7 @@ func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *te
 		t.Fatal("apphandlers.TerraformStateCrossStackLookupFor() did not wire Instruments and Logger onto CrossStackStore")
 	}
 
-	reg, err := reducer.NewDefaultRegistry(reducer.DefaultHandlers{
+	reg, err := registry.NewDefaultRegistry(registry.DefaultHandlers{
 		FactLoader:                                 postgres.NewFactStore(nil),
 		AppliedAsEdgeWriter:                        writers.AppliedAsEdge,
 		TerraformStateCloudARNLookup:               stateLookup,

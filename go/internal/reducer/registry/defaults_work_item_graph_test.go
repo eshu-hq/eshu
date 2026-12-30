@@ -6,11 +6,11 @@ package registry
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/codedep"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 
 	docgraph "github.com/eshu-hq/eshu/go/internal/reducer/documentation/graphmodel"
 	"github.com/eshu-hq/eshu/go/internal/reducer/incident"
-	"github.com/eshu-hq/eshu/go/internal/reducer/incidentfinding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/incident/finding"
 	cloudsecurityfinding "github.com/eshu-hq/eshu/go/internal/reducer/security/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workitem"
 	workitemgraph "github.com/eshu-hq/eshu/go/internal/reducer/workitem/graphmodel"
@@ -72,7 +72,7 @@ func TestDefaultDomainsWireDocumentGraphProjector(t *testing.T) {
 		DocumentGraphProjector:  projector,
 	}
 	for _, def := range implementedDefaultDomainDefinitions(handlers) {
-		if h, ok := def.Handler.(codedep.DocumentationEdgeMaterializationHandler); ok {
+		if h, ok := def.Handler.(dependency.DocumentationEdgeMaterializationHandler); ok {
 			if h.DocumentGraph != projector {
 				t.Fatalf("documentation handler DocumentGraph = %#v, want the wired projector", h.DocumentGraph)
 			}
@@ -96,10 +96,10 @@ func TestDefaultDomainsWireIncidentFindingProjector(t *testing.T) {
 			IncidentRoutingEvidenceWriter: recordingIncidentRoutingEvidenceWriter{},
 		},
 	}
-	projector := &incidentfinding.Projector{}
+	projector := &finding.Projector{}
 	for _, tc := range []struct {
 		name      string
-		projector *incidentfinding.Projector
+		projector *finding.Projector
 	}{{"wired", projector}, {"nil", nil}} {
 		handlers := base
 		handlers.IncidentFindingProjector = tc.projector

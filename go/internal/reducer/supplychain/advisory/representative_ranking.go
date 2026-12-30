@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // representativeRanking is the order-independent ranking table for one
@@ -60,7 +60,7 @@ func representativeSourceRank(ranking representativeRanking, classifiedSource st
 // different vendors is the different-vendor limit tracked separately in
 // #10034. With no vendor anywhere, the group ranks under "os" when every fact
 // has OS shape, or under the language table otherwise.
-func representativeRankingForGroup(packages []supplychainmodel.AffectedPackage) representativeRanking {
+func representativeRankingForGroup(packages []model.AffectedPackage) representativeRanking {
 	first := packageidentity.LowerASCII(strings.TrimSpace(packages[0].Ecosystem))
 	agreed := true
 	for _, pkg := range packages[1:] {

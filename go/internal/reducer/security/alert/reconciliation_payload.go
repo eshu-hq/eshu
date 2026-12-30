@@ -14,8 +14,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -417,7 +417,7 @@ func dedupeSecurityAlertReconciliationEnvelopes(envelopes []facts.Envelope) []fa
 
 func securityAlertHasPackageSourceRepositoryFact(envelopes []facts.Envelope) bool {
 	for _, envelope := range envelopes {
-		if envelope.FactKind == factload.FactKindRepository {
+		if envelope.FactKind == load.FactKindRepository {
 			return true
 		}
 	}

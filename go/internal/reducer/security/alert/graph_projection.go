@@ -11,9 +11,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -37,7 +37,7 @@ func (h SecurityAlertReconciliationHandler) projectSupplyChainAlerts(
 	ctx context.Context,
 	intent reducercontract.Intent,
 	partition securityAlertPartitionSpec,
-) ([]factdecode.QuarantinedFact, error) {
+) ([]decode.QuarantinedFact, error) {
 	catalog := &alertRepositoryCatalog{}
 	quarantined, err := h.projectScanningAlerts(ctx, intent, partition, catalog)
 	if err != nil {
@@ -46,7 +46,7 @@ func (h SecurityAlertReconciliationHandler) projectSupplyChainAlerts(
 	if h.GraphProjector == nil || (partition.active && !partition.includeUnscopedAlerts) {
 		return quarantined, nil
 	}
-	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, graphmodel.SecurityAlertFactKinds())
+	envelopes, err := load.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, graphmodel.SecurityAlertFactKinds())
 	if err != nil {
 		return nil, fmt.Errorf("load security alert graph facts: %w", err)
 	}
@@ -92,7 +92,7 @@ func (h SecurityAlertReconciliationHandler) alertRepositoryResolver(
 	if !catalog.loaded {
 		repositories, err := loader.ListActiveRepositoryFacts(telemetry.ContextWithRepositoryCatalogDomain(ctx, string(reducercontract.DomainSecurityAlertReconciliation)))
 		if err != nil {
-			return nil, fmt.Errorf("load active repository facts for security alerts: %w", factload.ClassifyFactLoadError(err))
+			return nil, fmt.Errorf("load active repository facts for security alerts: %w", load.ClassifyFactLoadError(err))
 		}
 		catalog.loaded, catalog.repositories = true, repositories
 	}
@@ -109,7 +109,7 @@ func hasNonCanonicalAlertRepository(envelopes []facts.Envelope) bool {
 		if env.IsTombstone {
 			continue
 		}
-		if !canonicalRepositoryID(payloadcore.PayloadStr(env.Payload, "repository_id")) {
+		if !canonicalRepositoryID(payload.PayloadStr(env.Payload, "repository_id")) {
 			return true
 		}
 	}
@@ -255,7 +255,7 @@ func newSecurityAlertGraphRepoIndex(envelopes []facts.Envelope) securityAlertGra
 // decideRepositoryCandidates reports the outcome of one index key's
 // candidates; decided is false when the key names no repository.
 func decideRepositoryCandidates(candidates []string) (graphmodel.RepositoryResolution, bool) {
-	unique := payloadcore.UniqueSortedStrings(candidates)
+	unique := payload.UniqueSortedStrings(candidates)
 	switch len(unique) {
 	case 0:
 		return graphmodel.RepositoryResolution{}, false

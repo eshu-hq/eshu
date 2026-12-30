@@ -19,10 +19,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -70,7 +70,7 @@ type EC2BlockDeviceKMSPostureNodeWriter interface {
 // EBS/KMS CloudResource readiness before loading facts, so missing node
 // substrates retry instead of producing missed or fabricated posture truth.
 type EC2BlockDeviceKMSPostureMaterializationHandler struct {
-	FactLoader factload.FactLoader
+	FactLoader load.FactLoader
 	NodeWriter EC2BlockDeviceKMSPostureNodeWriter
 	// ReadinessLookup reports whether the EC2 instance node phase and EBS/KMS
 	// CloudResource node phase are committed. A nil lookup keeps tests light;
@@ -128,7 +128,7 @@ func (h EC2BlockDeviceKMSPostureMaterializationHandler) Handle(
 	}
 
 	loadStart := time.Now()
-	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, ec2BlockDeviceKMSPostureFactKinds())
+	envelopes, err := load.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, ec2BlockDeviceKMSPostureFactKinds())
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load facts for ec2 block-device KMS posture materialization: %w", err)
 	}
@@ -147,7 +147,7 @@ func (h EC2BlockDeviceKMSPostureMaterializationHandler) Handle(
 	// ec2_instance_posture fact (a missing required identity field) is
 	// quarantined as a visible input_invalid dead-letter — counter + structured
 	// error log — while the batch's valid facts still project below.
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainEC2BlockDeviceKMSPostureMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainEC2BlockDeviceKMSPostureMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 	extractDuration := time.Since(extractStart)
 
 	skipRetract, err := h.shouldSkipRetract(ctx, intent)
@@ -213,7 +213,7 @@ func (h EC2BlockDeviceKMSPostureMaterializationHandler) Handle(
 			inputInvalidCount,
 		),
 		CanonicalWrites: len(rows),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 
@@ -363,9 +363,9 @@ func logEC2BlockDeviceKMSPostureMaterializationCompleted(
 		slog.Int("relationship_fact_count", timing.relationshipCount),
 		slog.Int("posture_fact_count", timing.postureCount),
 		slog.Int("row_count", timing.rowCount),
-		slog.String("decisions", payloadcore.FormatTally(timing.decisions)),
-		slog.String("reasons", payloadcore.FormatTally(timing.reasons)),
-		slog.String("skipped_by_reason", payloadcore.FormatTally(timing.skippedByReason)),
+		slog.String("decisions", payload.FormatTally(timing.decisions)),
+		slog.String("reasons", payload.FormatTally(timing.reasons)),
+		slog.String("skipped_by_reason", payload.FormatTally(timing.skippedByReason)),
 		slog.Bool("skip_retract", timing.skipRetract),
 		slog.Float64("load_facts_duration_seconds", timing.loadDuration.Seconds()),
 		slog.Float64("derive_duration_seconds", timing.extractDuration.Seconds()),

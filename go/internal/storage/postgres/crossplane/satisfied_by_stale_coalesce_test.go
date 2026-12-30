@@ -13,8 +13,8 @@ import (
 
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -92,7 +92,7 @@ func coalesceSweep(ctx context.Context, t *testing.T, queue reducerqueue.Reducer
 // and the pairing that prunes each scope's stale siblings against their
 // carrier before the carrier executes (after it succeeds, a fenced
 // sibling would turn claimable again and re-run the materialization).
-func drainCoalesceQueue(ctx context.Context, t *testing.T, queue reducerqueue.ReducerQueue, rt *reducer.Runtime) {
+func drainCoalesceQueue(ctx context.Context, t *testing.T, queue reducerqueue.ReducerQueue, rt *engine.Runtime) {
 	t.Helper()
 	for range 8 {
 		coalesceSweep(ctx, t, queue)

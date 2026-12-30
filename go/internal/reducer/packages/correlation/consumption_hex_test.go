@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
 )
 
@@ -175,7 +175,7 @@ func mixContentEntityEnvelopeForRow(
 	}
 	return facts.Envelope{
 		FactID:        "mix-dep:" + repoID + ":" + dependencyName + ":" + relativePath,
-		FactKind:      factload.FactKindContentEntity,
+		FactKind:      load.FactKindContentEntity,
 		ObservedAt:    observedAt,
 		IsTombstone:   false,
 		SourceRef:     facts.Ref{SourceSystem: "git"},

@@ -11,11 +11,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 const (
@@ -53,16 +53,16 @@ type iamRoleJoinIndex struct {
 	byARN map[string]string
 }
 
-func buildIAMRoleJoinIndex(envelopes []facts.Envelope) (iamRoleJoinIndex, []factdecode.QuarantinedFact, error) {
+func buildIAMRoleJoinIndex(envelopes []facts.Envelope) (iamRoleJoinIndex, []decode.QuarantinedFact, error) {
 	index := iamRoleJoinIndex{byARN: make(map[string]string, len(envelopes))}
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
 			continue
 		}
-		resource, err := schemadecode.DecodeAWSResource(env)
+		resource, err := schema.DecodeAWSResource(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return iamRoleJoinIndex{}, nil, fatal
 			}
@@ -71,10 +71,10 @@ func buildIAMRoleJoinIndex(envelopes []facts.Envelope) (iamRoleJoinIndex, []fact
 			}
 			continue
 		}
-		if resource.ResourceType != iampolicy.ResourceTypeRole {
+		if resource.ResourceType != policy.ResourceTypeRole {
 			continue
 		}
-		arn := strings.TrimSpace(payloadcore.DerefString(resource.ARN))
+		arn := strings.TrimSpace(payload.DerefString(resource.ARN))
 		resourceID := resource.ResourceID
 		if resourceID == "" {
 			resourceID = arn
@@ -82,7 +82,7 @@ func buildIAMRoleJoinIndex(envelopes []facts.Envelope) (iamRoleJoinIndex, []fact
 		if resourceID == "" {
 			continue
 		}
-		uid := cloudjoin.CloudResourceUID(resource.AccountID, resource.Region, iampolicy.ResourceTypeRole, resourceID)
+		uid := join.CloudResourceUID(resource.AccountID, resource.Region, policy.ResourceTypeRole, resourceID)
 		if arn != "" {
 			if _, exists := index.byARN[arn]; !exists {
 				index.byARN[arn] = uid
@@ -110,7 +110,7 @@ func (i iamRoleJoinIndex) resolve(arn string) (string, bool) {
 // fabricated.
 func ExtractIAMInstanceProfileRoleEdgeRows(
 	envelopes []facts.Envelope,
-) ([]map[string]any, iamInstanceProfileRoleEdgeTally, []factdecode.QuarantinedFact, error) {
+) ([]map[string]any, iamInstanceProfileRoleEdgeTally, []decode.QuarantinedFact, error) {
 	tally := newIAMInstanceProfileRoleEdgeTally()
 	if len(envelopes) == 0 {
 		return nil, tally, nil, nil
@@ -132,9 +132,9 @@ func ExtractIAMInstanceProfileRoleEdgeRows(
 		if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
 			continue
 		}
-		resource, err := schemadecode.DecodeAWSResource(env)
+		resource, err := schema.DecodeAWSResource(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, tally, nil, fatal
 			}
@@ -160,7 +160,7 @@ func ExtractIAMInstanceProfileRoleEdgeRows(
 		// an ordinary target_unresolved skip.
 		instanceProfileAttrs, attrErr := awsv1.DecodeResourceIAMInstanceProfileAttributes(resource)
 		if attrErr != nil {
-			quarantined = append(quarantined, factdecode.QuarantinedAttributeShapeFact(env, attrErr))
+			quarantined = append(quarantined, decode.QuarantinedAttributeShapeFact(env, attrErr))
 			continue
 		}
 		roleARNs := instanceProfileAttrs.RoleARNs
@@ -201,15 +201,15 @@ func ExtractIAMInstanceProfileRoleEdgeRows(
 	}
 
 	sort.Slice(rows, func(a, b int) bool {
-		left := payloadcore.AnyToString(rows[a]["profile_uid"]) + "->" + payloadcore.AnyToString(rows[a]["role_uid"])
-		right := payloadcore.AnyToString(rows[b]["profile_uid"]) + "->" + payloadcore.AnyToString(rows[b]["role_uid"])
+		left := payload.AnyToString(rows[a]["profile_uid"]) + "->" + payload.AnyToString(rows[a]["role_uid"])
+		right := payload.AnyToString(rows[b]["profile_uid"]) + "->" + payload.AnyToString(rows[b]["role_uid"])
 		return left < right
 	})
 	return rows, tally, quarantined, nil
 }
 
 func iamInstanceProfileRoleProfileUID(resource awsv1.Resource) (string, bool) {
-	arn := payloadcore.DerefString(resource.ARN)
+	arn := payload.DerefString(resource.ARN)
 	resourceID := resource.ResourceID
 	if resourceID == "" {
 		resourceID = arn
@@ -217,5 +217,5 @@ func iamInstanceProfileRoleProfileUID(resource awsv1.Resource) (string, bool) {
 	if resourceID == "" {
 		return "", false
 	}
-	return cloudjoin.CloudResourceUID(resource.AccountID, resource.Region, iamInstanceProfileRoleResourceTypeInstanceProfile, resourceID), true
+	return join.CloudResourceUID(resource.AccountID, resource.Region, iamInstanceProfileRoleResourceTypeInstanceProfile, resourceID), true
 }

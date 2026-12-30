@@ -10,8 +10,8 @@ import (
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 func (t *indirectTopology) indexRelationships(envelopes []facts.Envelope) {
@@ -19,15 +19,15 @@ func (t *indirectTopology) indexRelationships(envelopes []facts.Envelope) {
 		if env.FactKind != cloud.AWSRelationshipFactKind || env.IsTombstone {
 			continue
 		}
-		rel, err := schemadecode.DecodeAWSRelationship(env)
+		rel, err := schema.DecodeAWSRelationship(env)
 		if err != nil {
 			continue
 		}
-		srcARN := payloadcore.DerefStringTrimmed(rel.SourceARN)
-		dstARN := payloadcore.DerefStringTrimmed(rel.TargetARN)
+		srcARN := payload.DerefStringTrimmed(rel.SourceARN)
+		dstARN := payload.DerefStringTrimmed(rel.TargetARN)
 		srcUID, srcOK := t.resolveEndpoint(srcARN, rel.SourceResourceID)
 		dstUID, dstOK := t.resolveEndpoint(dstARN, rel.TargetResourceID)
-		relAttrs := payloadcore.PayloadMap(rel.Attributes, "attributes")
+		relAttrs := payload.PayloadMap(rel.Attributes, "attributes")
 		if len(relAttrs) == 0 {
 			relAttrs = rel.Attributes
 		}
@@ -57,10 +57,10 @@ func (t *indirectTopology) indexRelationships(envelopes []facts.Envelope) {
 				healthState = decoded.HealthState
 			}
 			if healthState == "" {
-				healthState = payloadcore.PayloadString(relAttrs, "health_state")
+				healthState = payload.PayloadString(relAttrs, "health_state")
 			}
 			if healthState == "" {
-				healthState = payloadcore.PayloadString(relAttrs, "state")
+				healthState = payload.PayloadString(relAttrs, "state")
 			}
 			switch strings.ToLower(strings.TrimSpace(healthState)) {
 			case "unhealthy", "unused", "draining", "unavailable":
@@ -75,7 +75,7 @@ func (t *indirectTopology) indexRelationships(envelopes []facts.Envelope) {
 			if decErr == nil && decoded.TargetPort != nil {
 				targetPort = int(*decoded.TargetPort)
 			} else {
-				targetPort = payloadcore.PayloadInt(relAttrs, "port")
+				targetPort = payload.PayloadInt(relAttrs, "port")
 			}
 			t.tgDirectTargets[srcUID] = append(t.tgDirectTargets[srcUID], indirectBackendHop{
 				backendUID:  dstUID,
@@ -159,10 +159,10 @@ func (t *indirectTopology) indexListenerRouteToTG(factID, srcUID, tgUID string, 
 		})
 		return
 	}
-	routes := payloadcore.MapSlice(relAttrs["routes"])
+	routes := payload.MapSlice(relAttrs["routes"])
 	matchedRule := false
 	for _, r := range routes {
-		if ruleARN := strings.TrimSpace(payloadcore.PayloadString(r, "rule_arn")); ruleARN != "" {
+		if ruleARN := strings.TrimSpace(payload.PayloadString(r, "rule_arn")); ruleARN != "" {
 			if ruleUID, ok := t.resolveEndpoint(ruleARN, ruleARN); ok {
 				matchedRule = true
 				t.routesByListener[srcUID] = append(t.routesByListener[srcUID], indirectRouteHop{
@@ -209,7 +209,7 @@ func (t *indirectTopology) applyASGInstanceIDsFallback(asgUID string, rec indire
 		instanceIDs = decoded.InstanceIDs
 	}
 	if len(instanceIDs) == 0 {
-		instanceIDs = payloadcore.ToStringSlice(rec.attrs["instance_ids"])
+		instanceIDs = payload.ToStringSlice(rec.attrs["instance_ids"])
 	}
 	if len(instanceIDs) == 0 {
 		return

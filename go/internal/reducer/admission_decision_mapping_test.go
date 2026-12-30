@@ -10,10 +10,11 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/admissiondecision"
-	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
+	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloud/inventory"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	admissiondecision "github.com/eshu-hq/eshu/go/internal/reducer/engine/admission/decision"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
+	reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
@@ -98,7 +99,7 @@ func TestDeployableUnitCorrelationWritesSharedAdmissionDecision(t *testing.T) {
 	t.Parallel()
 
 	writer := &recordingAdmissionDecisionWriter{}
-	handler := DeployableUnitCorrelationHandler{
+	handler := reducercorr.DeployableUnitCorrelationHandler{
 		FactLoader: &stubDeployableUnitFactLoader{
 			envelopes: deployableUnitCorrelationEnvelopes(
 				"repo-edge-api",

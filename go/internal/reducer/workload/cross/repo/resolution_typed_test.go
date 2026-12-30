@@ -7,7 +7,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
@@ -100,7 +100,7 @@ func TestCrossRepoResolutionPreservesTypedRelationshipFamilies(t *testing.T) {
 		}
 	}
 
-	var runsOnRow sharedintent.Row
+	var runsOnRow model.Row
 	for _, row := range rows {
 		if stringValue(row.Payload["relationship_type"]) == string(relationships.RelRunsOn) {
 			runsOnRow = row

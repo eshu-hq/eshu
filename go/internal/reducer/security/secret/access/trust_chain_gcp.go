@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // GCP IAM grant posture risk types, the bounded classifications the GCP IAM
@@ -65,7 +65,7 @@ func secretsIAMGCPGrantObservations(index secretsIAMIndex) []SecretsIAMPrivilege
 					"privilege_posture_observation",
 					riskType,
 					fingerprint,
-					payloadcore.PayloadString(grant.Payload, "role"),
+					payload.PayloadString(grant.Payload, "role"),
 					grant.FactID,
 				),
 				RiskType:           riskType,
@@ -74,7 +74,7 @@ func secretsIAMGCPGrantObservations(index secretsIAMIndex) []SecretsIAMPrivilege
 				Confidence:         "exact",
 				SubjectFingerprint: fingerprint,
 				Reason:             gcpGrantReason(riskType),
-				EvidenceFactIDs:    payloadcore.UniqueSortedStrings([]string{principalFactID, grant.FactID}),
+				EvidenceFactIDs:    payload.UniqueSortedStrings([]string{principalFactID, grant.FactID}),
 			})
 		}
 	}
@@ -118,7 +118,7 @@ func secretsIAMGCPExactChainsForServiceAccount(
 		}
 		for _, trust := range trusts {
 			// deferred: gcp_iam lane, Wave 4d types vault/k8s only.
-			targetFingerprint := payloadcore.PayloadString(trust.Payload, "target_principal_fingerprint")
+			targetFingerprint := payload.PayloadString(trust.Payload, "target_principal_fingerprint")
 			principals := index.gcpPrincipals[targetFingerprint]
 			if len(principals) == 0 {
 				gaps = append(gaps, secretsIAMGap(
@@ -154,16 +154,16 @@ func exactGCPWorkloadIdentityTrusts(
 	}
 	var out []facts.Envelope
 	for _, trust := range trusts {
-		if payloadcore.PayloadString(trust.Payload, "target_service_account_email_digest") != emailDigest {
+		if payload.PayloadString(trust.Payload, "target_service_account_email_digest") != emailDigest {
 			continue
 		}
-		if payloadcore.PayloadString(trust.Payload, "gcp_workload_identity_subject_fingerprint") != subjectFingerprint {
+		if payload.PayloadString(trust.Payload, "gcp_workload_identity_subject_fingerprint") != subjectFingerprint {
 			continue
 		}
-		if payloadcore.PayloadString(trust.Payload, "impersonation_mode") != "workload_identity" {
+		if payload.PayloadString(trust.Payload, "impersonation_mode") != "workload_identity" {
 			continue
 		}
-		if payloadcore.PayloadString(trust.Payload, "role") != "roles/iam.workloadIdentityUser" {
+		if payload.PayloadString(trust.Payload, "role") != "roles/iam.workloadIdentityUser" {
 			continue
 		}
 		out = append(out, trust)
@@ -178,7 +178,7 @@ func secretsIAMGCPChain(
 	trust facts.Envelope,
 	principal facts.Envelope,
 ) SecretsIAMIdentityTrustChain {
-	targetFingerprint := payloadcore.PayloadString(trust.Payload, "target_principal_fingerprint")
+	targetFingerprint := payload.PayloadString(trust.Payload, "target_principal_fingerprint")
 	workloadObjectID := stringOrEmpty(workload.decoded.WorkloadObjectID)
 	evidence := []string{workload.env.FactID, binding.env.FactID, trust.FactID, principal.FactID}
 	return SecretsIAMIdentityTrustChain{
@@ -196,11 +196,11 @@ func secretsIAMGCPChain(
 		WorkloadObjectID:                  workloadObjectID,
 		WorkloadKind:                      stringOrEmpty(workload.decoded.WorkloadKind),
 		GCPServiceAccountFingerprint:      targetFingerprint,
-		GCPServiceAccountCloudResourceUID: payloadcore.PayloadString(trust.Payload, "target_service_account_cloud_resource_uid"),
-		GCPServiceAccountAssumeMode:       payloadcore.PayloadString(trust.Payload, "impersonation_mode"),
-		EvidenceFactIDs:                   payloadcore.UniqueSortedStrings(evidence),
-		SourceScopes:                      payloadcore.UniqueSortedStrings([]string{workload.env.ScopeID, binding.env.ScopeID, trust.ScopeID, principal.ScopeID}),
-		SourceGenerations:                 payloadcore.UniqueSortedStrings([]string{workload.env.GenerationID, binding.env.GenerationID, trust.GenerationID, principal.GenerationID}),
+		GCPServiceAccountCloudResourceUID: payload.PayloadString(trust.Payload, "target_service_account_cloud_resource_uid"),
+		GCPServiceAccountAssumeMode:       payload.PayloadString(trust.Payload, "impersonation_mode"),
+		EvidenceFactIDs:                   payload.UniqueSortedStrings(evidence),
+		SourceScopes:                      payload.UniqueSortedStrings([]string{workload.env.ScopeID, binding.env.ScopeID, trust.ScopeID, principal.ScopeID}),
+		SourceGenerations:                 payload.UniqueSortedStrings([]string{workload.env.GenerationID, binding.env.GenerationID, trust.GenerationID, principal.GenerationID}),
 	}
 }
 
@@ -210,14 +210,14 @@ func secretsIAMGCPSecretAccessPaths(
 ) []SecretsIAMSecretAccessPath {
 	var paths []SecretsIAMSecretAccessPath
 	for _, permission := range permissions {
-		if !payloadcore.PayloadBool(permission.Payload, "resource_is_secret") {
+		if !payload.PayloadBool(permission.Payload, "resource_is_secret") {
 			continue
 		}
 		capabilities := gcpSecretAccessCapabilities(permission)
 		if len(capabilities) == 0 {
 			continue
 		}
-		resource := payloadcore.PayloadString(permission.Payload, "resource_full_resource_name")
+		resource := payload.PayloadString(permission.Payload, "resource_full_resource_name")
 		resourceFingerprint := secretsIAMFingerprint("gcp_secret_resource", resource)
 		if resourceFingerprint == "" {
 			continue
@@ -230,7 +230,7 @@ func secretsIAMGCPSecretAccessPaths(
 				"gcp",
 				chain.ChainID,
 				resourceFingerprint,
-				payloadcore.PayloadString(permission.Payload, "role"),
+				payload.PayloadString(permission.Payload, "role"),
 			),
 			ChainID:                        chain.ChainID,
 			State:                          SecretsIAMTrustChainStateExact,
@@ -238,14 +238,14 @@ func secretsIAMGCPSecretAccessPaths(
 			CloudProvider:                  "gcp",
 			CloudSecretResourceFingerprint: resourceFingerprint,
 			Capabilities:                   capabilities,
-			EvidenceFactIDs:                payloadcore.UniqueSortedStrings(evidence),
+			EvidenceFactIDs:                payload.UniqueSortedStrings(evidence),
 		})
 	}
 	return paths
 }
 
 func gcpSecretAccessCapabilities(permission facts.Envelope) []string {
-	role := strings.TrimSpace(payloadcore.PayloadString(permission.Payload, "role"))
+	role := strings.TrimSpace(payload.PayloadString(permission.Payload, "role"))
 	switch role {
 	case "roles/owner", "roles/secretmanager.admin", "roles/secretmanager.secretAccessor":
 		return []string{"secretmanager.versions.access"}
@@ -258,10 +258,10 @@ func gcpSecretAccessCapabilities(permission facts.Envelope) []string {
 // risk type, preferring the secret-access classification when a broad role is
 // also granted directly on a secret resource.
 func gcpGrantRiskType(grant facts.Envelope) (string, bool) {
-	if payloadcore.PayloadBool(grant.Payload, "resource_is_secret") {
+	if payload.PayloadBool(grant.Payload, "resource_is_secret") {
 		return gcpRiskSecretAccessGrant, true
 	}
-	if payloadcore.PayloadBool(grant.Payload, "broad_role") {
+	if payload.PayloadBool(grant.Payload, "broad_role") {
 		return gcpRiskBroadRoleGrant, true
 	}
 	return "", false

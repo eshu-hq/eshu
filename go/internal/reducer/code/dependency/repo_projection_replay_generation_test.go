@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -147,7 +147,7 @@ func TestRepoDependencyInactiveAcceptedGenerationRowsAreCountedAndLogged(t *test
 
 	now := time.Date(2026, time.October, 7, 12, 0, 0, 0, time.UTC)
 	repoID := "repository:r_fixture01"
-	mk := func(id, generationID, target string) sharedintent.Row {
+	mk := func(id, generationID, target string) model.Row {
 		return repoDependencyIntentRow(
 			id, "scope-"+generationID, repoID, repoID, "run-"+generationID, generationID, now,
 			map[string]any{
@@ -156,14 +156,14 @@ func TestRepoDependencyInactiveAcceptedGenerationRowsAreCountedAndLogged(t *test
 			},
 		)
 	}
-	rows := []sharedintent.Row{
+	rows := []model.Row{
 		mk("r1", "gen-retired", "repository:r_t1"),
 		mk("r2", "gen-retired", "repository:r_t2"),
 		mk("a1", "gen-active", "repository:r_t3"),
 	}
 	reader := &fakeRepoDependencyIntentStore{
 		pendingByDomain:         rows,
-		pendingByAcceptanceUnit: map[string][]sharedintent.Row{repoID: rows},
+		pendingByAcceptanceUnit: map[string][]model.Row{repoID: rows},
 		leaseGranted:            true,
 	}
 	writer := &recordingCodeCallProjectionEdgeWriter{}
@@ -225,12 +225,12 @@ func runsOnRetiredGenerationFixture(
 			"repo_id":           repoID,
 			"platform_id":       "platform:kubernetes:none:cluster/prod:none:none",
 			"relationship_type": "RUNS_ON",
-			"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+			"evidence_source":   repo.CrossRepoEvidenceSource,
 		},
 	)
 	reader := &fakeRepoDependencyIntentStore{
-		pendingByDomain:         []sharedintent.Row{runsOn},
-		pendingByAcceptanceUnit: map[string][]sharedintent.Row{repoID: {runsOn}},
+		pendingByDomain:         []model.Row{runsOn},
+		pendingByAcceptanceUnit: map[string][]model.Row{repoID: {runsOn}},
 		leaseGranted:            true,
 	}
 	return reader, &recordingCodeCallProjectionEdgeWriter{}, now
@@ -257,8 +257,8 @@ func TestRepoDependencyRunsOnFencedReplaySkipsRetiredGeneration(t *testing.T) {
 		EdgeWriter:                      writer,
 		WorkloadMaterializationReplayer: replayer,
 		WorkloadReadinessPrefetch: func(
-			context.Context, []gpphase.PhaseKey, gpphase.Phase,
-		) (gpphase.ReadinessLookup, error) {
+			context.Context, []readiness.PhaseKey, readiness.Phase,
+		) (readiness.ReadinessLookup, error) {
 			t.Fatal("readiness prefetch ran for a retired generation, want no wait on it")
 			return nil, nil
 		},
@@ -313,9 +313,9 @@ func TestRepoDependencyRunsOnFencedReplayStillFailsClosedOnActiveGeneration(t *t
 		EdgeWriter:                      writer,
 		WorkloadMaterializationReplayer: replayer,
 		WorkloadReadinessPrefetch: func(
-			_ context.Context, keys []gpphase.PhaseKey, _ gpphase.Phase,
-		) (gpphase.ReadinessLookup, error) {
-			return func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) { return false, false }, nil
+			_ context.Context, keys []readiness.PhaseKey, _ readiness.Phase,
+		) (readiness.ReadinessLookup, error) {
+			return func(readiness.PhaseKey, readiness.Phase) (bool, bool) { return false, false }, nil
 		},
 		GenerationFreshness: freshness.check,
 		AcceptedGen:         acceptByRunSuffix,
@@ -357,9 +357,9 @@ func TestRepoDependencyRunsOnFencedReplaySkipsWhenSupersedeLandsBetweenCheckAndR
 		EdgeWriter:                      writer,
 		WorkloadMaterializationReplayer: replayer,
 		WorkloadReadinessPrefetch: func(
-			context.Context, []gpphase.PhaseKey, gpphase.Phase,
-		) (gpphase.ReadinessLookup, error) {
-			return func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) { return false, false }, nil
+			context.Context, []readiness.PhaseKey, readiness.Phase,
+		) (readiness.ReadinessLookup, error) {
+			return func(readiness.PhaseKey, readiness.Phase) (bool, bool) { return false, false }, nil
 		},
 		GenerationFreshness: freshness.check,
 		AcceptedGen:         acceptByRunSuffix,

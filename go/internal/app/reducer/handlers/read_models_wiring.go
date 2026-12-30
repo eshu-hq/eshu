@@ -9,9 +9,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	docgraph "github.com/eshu-hq/eshu/go/internal/reducer/documentation/graphmodel"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	incidentfinding "github.com/eshu-hq/eshu/go/internal/reducer/incidentfinding"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	incidentfinding "github.com/eshu-hq/eshu/go/internal/reducer/incident/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
 	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 	vaultinventory "github.com/eshu-hq/eshu/go/internal/reducer/vault/inventory"
@@ -55,7 +55,7 @@ func NewGCPIAMBindingReadModelWriter(database db.ExecQueryer) *pggcpiam.Store {
 // NewVaultInventoryProjector builds the #12262 vault_inventory_current
 // projector the secrets_iam_trust_chain handler runs after its own write.
 // It reads the generation's Vault facts through the reducer fact store.
-func NewVaultInventoryProjector(database db.ExecQueryer, facts factload.FactLoader, instruments *telemetry.Instruments) *vaultinventory.Projector {
+func NewVaultInventoryProjector(database db.ExecQueryer, facts load.FactLoader, instruments *telemetry.Instruments) *vaultinventory.Projector {
 	return vaultinventory.NewProjector(facts, pgvault.NewStore(database), instruments)
 }
 
@@ -102,7 +102,7 @@ type securityAlertReconciliationReadModelAdapter struct {
 
 func (a securityAlertReconciliationReadModelAdapter) UpsertSecurityAlertReconciliationRows(
 	ctx context.Context,
-	rows []securityalert.ReconciliationReadModelRow,
+	rows []alert.ReconciliationReadModelRow,
 ) error {
 	pgRows := make([]alertreconciliation.Row, len(rows))
 	for i, r := range rows {
@@ -143,7 +143,7 @@ func (a securityAlertReconciliationReadModelAdapter) PruneSupersededSecurityAler
 // securityAlertReconciliationReadModelFor wires the transactional
 // security_alert_reconciliations_current store into the reducer writer when
 // database exposes a transaction beginner (eshu-hq/eshu-api#937).
-func securityAlertReconciliationReadModelFor(database db.ExecQueryer) securityalert.ReconciliationReadModelWriter {
+func securityAlertReconciliationReadModelFor(database db.ExecQueryer) alert.ReconciliationReadModelWriter {
 	if database == nil {
 		return nil
 	}

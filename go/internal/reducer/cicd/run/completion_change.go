@@ -11,7 +11,7 @@ import (
 
 	cicdcontract "github.com/eshu-hq/eshu/go/internal/contract/cicd"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // The ci_cd completion change gate (#10972 PR-4). A ci_cd_run_correlation

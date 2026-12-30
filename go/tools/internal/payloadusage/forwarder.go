@@ -18,7 +18,7 @@ import (
 // (e.g. "DecodeAWSResource", the name it is exported under in a subpackage
 // such as schemadecode) back to the root-level compatibility name a package
 // root still exposes it under (e.g. "decodeAWSResource"). Issue #6061 moved
-// the reducer's per-fact-kind decoders into go/internal/reducer/schemadecode
+// the reducer's per-fact-kind decoders into go/internal/reducer/facts/schema
 // and left root-level forwarders — a var binding or a single-statement func
 // wrapper — so the reducer's own handler call sites keep their original
 // lowercase spelling. ParseDecodeSeams recognizes a seam under whatever name
@@ -195,7 +195,7 @@ type DecodeQualifiers map[string]struct{}
 // in this codebase passes: the two packages a real qualified decode call
 // site is measured to use as of #6372, across every scanned surface
 // (reducer, projector, query, loader, relationships, replay) —
-// "schemadecode" (go/internal/reducer/schemadecode, a family package calling
+// "schemadecode" (go/internal/reducer/facts/schema, a family package calling
 // its relocated seam directly per that package's "Adding a decoder"
 // guidance) and "factschema" (github.com/eshu-hq/eshu-sdk/factschema, the SDK-level decode a
 // non-reducer consumer such as go/internal/storage/postgres's secrets_iam
@@ -206,6 +206,7 @@ type DecodeQualifiers map[string]struct{}
 // it — the same silent-undercount failure mode this set exists to close on
 // the OTHER side (an unknown qualifier), not to reopen on this one.
 var KnownDecodeQualifiers = DecodeQualifiers{
+	"schema":       {},
 	"schemadecode": {},
 	"factschema":   {},
 	// "workitemdecode" (go/internal/query/decode/workitem, #6623) is the

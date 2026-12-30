@@ -8,8 +8,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	cicdrun "github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
+	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -73,7 +73,7 @@ func TestProvenanceEdgeCounterRecordsSubmittedRowsAfterSuccessfulWrites(t *testi
 	}
 
 	builtFromWriter := &recordingContainerImageProvenanceEdgeWriter{}
-	builtFromHandler := containerimage.ContainerImageIdentityHandler{
+	builtFromHandler := identity.ContainerImageIdentityHandler{
 		ProvenanceEdgeWriter: builtFromWriter,
 		Instruments:          instruments,
 	}
@@ -104,7 +104,7 @@ func TestProvenanceEdgeCounterRecordsSubmittedRowsAfterSuccessfulWrites(t *testi
 	}
 
 	derivedFromWriter := &recordingContainerImageDerivedFromEdgeWriter{}
-	derivedFromHandler := containerimage.ContainerImageIdentityHandler{
+	derivedFromHandler := identity.ContainerImageIdentityHandler{
 		DerivedFromEdgeWriter: derivedFromWriter,
 		Instruments:           instruments,
 	}
@@ -118,9 +118,9 @@ func TestProvenanceEdgeCounterRecordsSubmittedRowsAfterSuccessfulWrites(t *testi
 	for _, domain := range []string{
 		correlation.PackageOwnershipProvenanceEvidenceSource,
 		correlation.PackagePublicationProvenanceEvidenceSource,
-		containerimage.ContainerImageBuiltFromProvenanceEvidenceSource,
+		identity.ContainerImageBuiltFromProvenanceEvidenceSource,
 		cicdrun.CICDWorkflowImageBuiltFromEvidenceSource,
-		containerimage.ContainerImageDerivedFromProvenanceEvidenceSource,
+		identity.ContainerImageDerivedFromProvenanceEvidenceSource,
 	} {
 		if got, ok := provenanceEdgeCounterValue(metrics, domain, "submitted"); !ok || got != 1 {
 			t.Errorf("submitted counter for domain %q = (%d, %t), want (1, true)", domain, got, ok)
@@ -174,7 +174,7 @@ func TestProvenanceEdgeCounterSkipsUnacceptedRows(t *testing.T) {
 			wantError: true,
 			run: func(instruments *telemetry.Instruments) error {
 				writer := &recordingContainerImageProvenanceEdgeWriter{writeErr: errors.New("write failed")}
-				return (containerimage.ContainerImageIdentityHandler{ProvenanceEdgeWriter: writer, Instruments: instruments}).
+				return (identity.ContainerImageIdentityHandler{ProvenanceEdgeWriter: writer, Instruments: instruments}).
 					ProjectContainerImageBuiltFromRowsForTest(
 						context.Background(),
 						reducercontract.Intent{ScopeID: "scope-1", GenerationID: "generation-1"},
@@ -207,7 +207,7 @@ func TestProvenanceEdgeCounterSkipsUnacceptedRows(t *testing.T) {
 			wantError: true,
 			run: func(instruments *telemetry.Instruments) error {
 				writer := &recordingContainerImageDerivedFromEdgeWriter{writeErr: errors.New("write failed")}
-				return (containerimage.ContainerImageIdentityHandler{DerivedFromEdgeWriter: writer, Instruments: instruments}).
+				return (identity.ContainerImageIdentityHandler{DerivedFromEdgeWriter: writer, Instruments: instruments}).
 					ProjectContainerImageDerivedFromRowsForTest(
 						context.Background(),
 						reducercontract.Intent{ScopeID: "scope-1", GenerationID: "generation-1"},
@@ -220,7 +220,7 @@ func TestProvenanceEdgeCounterSkipsUnacceptedRows(t *testing.T) {
 			wantError: true,
 			run: func(instruments *telemetry.Instruments) error {
 				writer := &recordingContainerImageProvenanceEdgeWriter{retractErr: errors.New("retract failed")}
-				return (containerimage.ContainerImageIdentityHandler{ProvenanceEdgeWriter: writer, Instruments: instruments}).
+				return (identity.ContainerImageIdentityHandler{ProvenanceEdgeWriter: writer, Instruments: instruments}).
 					ProjectContainerImageBuiltFromRowsForTest(
 						context.Background(),
 						reducercontract.Intent{ScopeID: "scope-1", GenerationID: "generation-1"},
@@ -245,7 +245,7 @@ func TestProvenanceEdgeCounterSkipsUnacceptedRows(t *testing.T) {
 			name: "empty projection",
 			run: func(instruments *telemetry.Instruments) error {
 				writer := &recordingContainerImageProvenanceEdgeWriter{}
-				return (containerimage.ContainerImageIdentityHandler{ProvenanceEdgeWriter: writer, Instruments: instruments}).
+				return (identity.ContainerImageIdentityHandler{ProvenanceEdgeWriter: writer, Instruments: instruments}).
 					ProjectContainerImageBuiltFromRowsForTest(
 						context.Background(),
 						reducercontract.Intent{ScopeID: "scope-1", GenerationID: "generation-1"},
@@ -268,10 +268,10 @@ func TestProvenanceEdgeCounterSkipsUnacceptedRows(t *testing.T) {
 		{
 			name: "unwired projection",
 			run: func(instruments *telemetry.Instruments) error {
-				return (containerimage.ContainerImageIdentityHandler{Instruments: instruments}).ProjectContainerImageBuiltFromEdgesForTest(
+				return (identity.ContainerImageIdentityHandler{Instruments: instruments}).ProjectContainerImageBuiltFromEdgesForTest(
 					context.Background(),
 					reducercontract.Intent{ScopeID: "scope-1", GenerationID: "generation-1"},
-					[]containerimage.ContainerImageIdentityDecision{{
+					[]identity.ContainerImageIdentityDecision{{
 						Digest:                       "sha256:child",
 						BuildProvenanceRepositoryIDs: []string{"repository-1"},
 						Outcome:                      ContainerImageIdentityExactDigest,

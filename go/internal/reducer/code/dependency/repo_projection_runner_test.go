@@ -14,10 +14,10 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestRepoDependencyProjectionRunnerConfigDefaults(t *testing.T) {
@@ -112,12 +112,12 @@ func TestRepoDependencyProjectionRunnerProcessOnceRejectsMissingAcceptanceUnitGa
 			"repo_id":           repoID,
 			"target_repo_id":    "repository:r_target",
 			"relationship_type": "DEPENDS_ON",
-			"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+			"evidence_source":   repo.CrossRepoEvidenceSource,
 		},
 	)
 	reader := &fakeRepoDependencyIntentStore{
-		pendingByDomain:         []sharedintent.Row{row},
-		pendingByAcceptanceUnit: map[string][]sharedintent.Row{repoID: {row}},
+		pendingByDomain:         []model.Row{row},
+		pendingByAcceptanceUnit: map[string][]model.Row{repoID: {row}},
 		leaseGranted:            true,
 	}
 	writer := &recordingCodeCallProjectionEdgeWriter{}
@@ -155,7 +155,7 @@ func TestRepoDependencyProjectionRunnerRejectsMismatchedSourceRepositoryIdentity
 			"repo_id":           repoA,
 			"target_repo_id":    "repository:r_target",
 			"relationship_type": "DEPENDS_ON",
-			"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+			"evidence_source":   repo.CrossRepoEvidenceSource,
 		},
 	)
 
@@ -180,7 +180,7 @@ func TestRepoDependencyProjectionRunnerRejectsMismatchedSourceRepositoryIdentity
 			payload := map[string]any{
 				"target_repo_id":    "repository:r_target",
 				"relationship_type": "DEPENDS_ON",
-				"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+				"evidence_source":   repo.CrossRepoEvidenceSource,
 			}
 			if tt.payloadRepoID != nil {
 				payload["repo_id"] = tt.payloadRepoID
@@ -190,8 +190,8 @@ func TestRepoDependencyProjectionRunnerRejectsMismatchedSourceRepositoryIdentity
 				"run-new", "gen-new", now, payload,
 			)
 			reader := &fakeRepoDependencyIntentStore{
-				pendingByDomain: []sharedintent.Row{validPending},
-				pendingByAcceptanceUnit: map[string][]sharedintent.Row{
+				pendingByDomain: []model.Row{validPending},
+				pendingByAcceptanceUnit: map[string][]model.Row{
 					repoA: {malformed},
 				},
 				leaseGranted: true,
@@ -227,8 +227,8 @@ func TestRepoDependencyProjectionRunnerLoadAllAcceptanceUnitIntentsRejectsOversi
 	t.Parallel()
 
 	reader := &fakeRepoDependencyIntentStore{
-		acceptanceUnitResponder: func(_ string, limit int) ([]sharedintent.Row, error) {
-			rows := make([]sharedintent.Row, limit)
+		acceptanceUnitResponder: func(_ string, limit int) ([]model.Row, error) {
+			rows := make([]model.Row, limit)
 			for i := range rows {
 				rows[i] = repoDependencyIntentRow(
 					"intent", "scope-a", "repository:r_repo_a", "repository:r_repo_a", "run-1", "gen-1", time.Now().UTC(),
@@ -236,7 +236,7 @@ func TestRepoDependencyProjectionRunnerLoadAllAcceptanceUnitIntentsRejectsOversi
 						"repo_id":           "repository:r_repo_a",
 						"target_repo_id":    "repository:r_target",
 						"relationship_type": "DEPENDS_ON",
-						"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+						"evidence_source":   repo.CrossRepoEvidenceSource,
 					},
 				)
 			}
@@ -262,8 +262,8 @@ func TestRepoDependencyProjectionRunnerLoadAllAcceptanceUnitIntentsRejectsOversi
 
 type fakeRepoDependencyIntentStore struct {
 	mu                        sync.Mutex
-	pendingByDomain           []sharedintent.Row
-	pendingByAcceptanceUnit   map[string][]sharedintent.Row
+	pendingByDomain           []model.Row
+	pendingByAcceptanceUnit   map[string][]model.Row
 	marked                    []string
 	leaseGranted              bool
 	leaseClaims               int
@@ -271,12 +271,12 @@ type fakeRepoDependencyIntentStore struct {
 	domainLimitRequests       []int
 	acceptanceLimitRequests   []int
 	acceptanceUnitRequests    []string
-	acceptanceUnitResponder   func(acceptanceUnitID string, limit int) ([]sharedintent.Row, error)
+	acceptanceUnitResponder   func(acceptanceUnitID string, limit int) ([]model.Row, error)
 	domainIntentListError     error
 	acceptanceIntentListError error
 }
 
-func (f *fakeRepoDependencyIntentStore) ListPendingDomainIntents(_ context.Context, _ string, limit int) ([]sharedintent.Row, error) {
+func (f *fakeRepoDependencyIntentStore) ListPendingDomainIntents(_ context.Context, _ string, limit int) ([]model.Row, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -287,7 +287,7 @@ func (f *fakeRepoDependencyIntentStore) ListPendingDomainIntents(_ context.Conte
 	return truncatePendingRows(f.pendingByDomain, limit), nil
 }
 
-func (f *fakeRepoDependencyIntentStore) ListAcceptanceUnitDomainIntents(_ context.Context, acceptanceUnitID, _ string, limit int) ([]sharedintent.Row, error) {
+func (f *fakeRepoDependencyIntentStore) ListAcceptanceUnitDomainIntents(_ context.Context, acceptanceUnitID, _ string, limit int) ([]model.Row, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -361,8 +361,8 @@ func (f *fakeRepoDependencyIntentStore) claimCount() int {
 	return f.leaseClaims
 }
 
-func truncatePendingRows(rows []sharedintent.Row, limit int) []sharedintent.Row {
-	filtered := make([]sharedintent.Row, 0, len(rows))
+func truncatePendingRows(rows []model.Row, limit int) []model.Row {
+	filtered := make([]model.Row, 0, len(rows))
 	for _, row := range rows {
 		if row.CompletedAt != nil {
 			continue
@@ -381,8 +381,8 @@ func truncatePendingRows(rows []sharedintent.Row, limit int) []sharedintent.Row 
 	return filtered
 }
 
-func truncateRowsForLimit(rows []sharedintent.Row, limit int) []sharedintent.Row {
-	filtered := append([]sharedintent.Row(nil), rows...)
+func truncateRowsForLimit(rows []model.Row, limit int) []model.Row {
+	filtered := append([]model.Row(nil), rows...)
 	sort.SliceStable(filtered, func(i, j int) bool {
 		if !filtered[i].CreatedAt.Equal(filtered[j].CreatedAt) {
 			return filtered[i].CreatedAt.Before(filtered[j].CreatedAt)
@@ -395,7 +395,7 @@ func truncateRowsForLimit(rows []sharedintent.Row, limit int) []sharedintent.Row
 	return filtered
 }
 
-func truncateAcceptanceUnitRows(rows []sharedintent.Row, limit int) []sharedintent.Row {
+func truncateAcceptanceUnitRows(rows []model.Row, limit int) []model.Row {
 	return truncateRowsForLimit(rows, limit)
 }
 
@@ -408,8 +408,8 @@ func repoDependencyIntentRow(
 	generationID string,
 	createdAt time.Time,
 	payload map[string]any,
-) sharedintent.Row {
-	return sharedintent.Row{
+) model.Row {
+	return model.Row{
 		IntentID:         intentID,
 		ProjectionDomain: reducercontract.DomainRepoDependency,
 		PartitionKey:     intentID,
@@ -429,18 +429,18 @@ func TestRepoDependencyProjectionRunnerRunContinuesAfterCycleError(t *testing.T)
 	now := time.Date(2026, time.April, 19, 13, 0, 0, 0, time.UTC)
 	repoID := "repository:r_repo_a"
 	reader := &fakeRepoDependencyIntentStore{
-		pendingByDomain: []sharedintent.Row{
+		pendingByDomain: []model.Row{
 			repoDependencyIntentRow(
 				"active-1", "scope-a", repoID, repoID, "run-1", "gen-1", now,
 				map[string]any{
 					"repo_id":           repoID,
 					"target_repo_id":    "repository:r_target_1",
 					"relationship_type": "DEPENDS_ON",
-					"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+					"evidence_source":   repo.CrossRepoEvidenceSource,
 				},
 			),
 		},
-		pendingByAcceptanceUnit: map[string][]sharedintent.Row{
+		pendingByAcceptanceUnit: map[string][]model.Row{
 			repoID: {
 				repoDependencyIntentRow(
 					"active-1", "scope-a", repoID, repoID, "run-1", "gen-1", now,
@@ -448,7 +448,7 @@ func TestRepoDependencyProjectionRunnerRunContinuesAfterCycleError(t *testing.T)
 						"repo_id":           repoID,
 						"target_repo_id":    "repository:r_target_1",
 						"relationship_type": "DEPENDS_ON",
-						"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+						"evidence_source":   repo.CrossRepoEvidenceSource,
 					},
 				),
 			},
@@ -470,7 +470,7 @@ func TestRepoDependencyProjectionRunnerRunContinuesAfterCycleError(t *testing.T)
 		EdgeWriter:                      writer,
 		WorkloadMaterializationReplayer: &recordingWorkloadMaterializationReplayer{},
 		WorkloadReadinessPrefetch:       readyRepoDependencyWorkloadPrefetch,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			return "gen-1", key.AcceptanceUnitID == repoID
 		},
 		Config: RepoDependencyProjectionRunnerConfig{PollInterval: 10 * time.Millisecond},

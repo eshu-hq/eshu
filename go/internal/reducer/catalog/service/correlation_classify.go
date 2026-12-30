@@ -7,8 +7,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/source"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
 
 func classifyServiceCatalogEntity(
@@ -65,7 +65,7 @@ func classifyServiceCatalogEntity(
 			// The workload reference comes from the link: prefer its
 			// explicit repository, else the matched canonical repository
 			// the ladder may prove the name against.
-			decision.workloadRepositoryID = payloadcore.FirstNonBlank(
+			decision.workloadRepositoryID = payload.FirstNonBlank(
 				match.link.workloadRepositoryID,
 				match.link.repositoryID,
 				match.repository.repositoryID,
@@ -154,7 +154,7 @@ func serviceCatalogBaseDecision(
 		Tier:                 entity.tier,
 		ProvenanceOnly:       true,
 		DriftKind:            "repository",
-		EvidenceFactIDs:      payloadcore.CompactStringSlice(entity.factID, owner.factID),
+		EvidenceFactIDs:      payload.CompactStringSlice(entity.factID, owner.factID),
 	}
 }
 
@@ -312,7 +312,7 @@ func serviceCatalogMatchedRepositoryIDs(matches []serviceCatalogRepositoryMatch)
 	for _, match := range matches {
 		ids = append(ids, match.repository.repositoryID)
 	}
-	return payloadcore.UniqueSortedStrings(ids)
+	return payload.UniqueSortedStrings(ids)
 }
 
 func serviceCatalogRepositoryIDs(repositories []serviceCatalogRepositoryEvidence) []string {
@@ -320,5 +320,5 @@ func serviceCatalogRepositoryIDs(repositories []serviceCatalogRepositoryEvidence
 	for _, repository := range repositories {
 		ids = append(ids, repository.repositoryID)
 	}
-	return payloadcore.UniqueSortedStrings(ids)
+	return payload.UniqueSortedStrings(ids)
 }

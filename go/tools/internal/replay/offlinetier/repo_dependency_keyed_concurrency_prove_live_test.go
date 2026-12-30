@@ -30,7 +30,7 @@ import (
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
@@ -182,7 +182,7 @@ func runRepoDependencySourceCycle(
 	source string,
 ) error {
 	writer := edgewriter.NewEdgeWriter(exec, 0)
-	retractRows := []sharedintent.Row{{
+	retractRows := []model.Row{{
 		IntentID:     "retract-" + source,
 		RepositoryID: source,
 		Payload:      map[string]any{"repo_id": source},
@@ -206,8 +206,8 @@ func runRepoDependencySourceCycle(
 func repoDependencyConcurrencyRows(
 	fixture repoDependencyConcurrencyFixture,
 	source string,
-) []sharedintent.Row {
-	return []sharedintent.Row{
+) []model.Row {
+	return []model.Row{
 		{
 			IntentID:     "shared-" + source,
 			RepositoryID: source,
@@ -282,9 +282,9 @@ func seedRepoDependencyConcurrencyStaleEdges(
 	fixture repoDependencyConcurrencyFixture,
 ) {
 	t.Helper()
-	rows := make([]sharedintent.Row, 0, len(fixture.sources))
+	rows := make([]model.Row, 0, len(fixture.sources))
 	for _, source := range fixture.sources {
-		rows = append(rows, sharedintent.Row{
+		rows = append(rows, model.Row{
 			IntentID: "stale-" + source, RepositoryID: source,
 			Payload: map[string]any{
 				"repo_id": source, "target_repo_id": repoDependencyConcurrencyStale,

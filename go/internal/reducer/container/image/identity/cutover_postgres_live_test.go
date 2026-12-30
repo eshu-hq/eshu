@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 )
 
 func TestPostgresContainerImageIdentityLegacyWriterFailsClosedAboveReadCommitted(
@@ -39,10 +39,10 @@ func TestPostgresContainerImageIdentityLegacyWriterFailsClosedAboveReadCommitted
 	if err != nil {
 		t.Fatalf("begin repeatable-read legacy transaction: %v", err)
 	}
-	err = factwrite.BatchInsertFacts(
+	err = write.BatchInsertFacts(
 		ctx,
 		tx,
-		[]factwrite.Row{containerImageIdentityLegacyLiveRow(factID, 0, false)},
+		[]write.Row{containerImageIdentityLegacyLiveRow(factID, 0, false)},
 	)
 	if err == nil || !strings.Contains(
 		err.Error(),
@@ -160,7 +160,7 @@ ON CONFLICT (generation_id) DO NOTHING;
 	row.GenerationID = otherGeneration
 	done := make(chan error, 1)
 	go func() {
-		done <- factwrite.BatchInsertFacts(ctx, db, []factwrite.Row{row})
+		done <- write.BatchInsertFacts(ctx, db, []write.Row{row})
 	}()
 	select {
 	case err := <-done:

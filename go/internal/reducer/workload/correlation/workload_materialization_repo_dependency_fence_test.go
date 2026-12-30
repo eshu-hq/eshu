@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/codedep"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -64,8 +64,8 @@ func TestWorkloadMaterializationPublishesRepoDependencyFenceOnEverySuccessPath(t
 				Domain:       reducercontract.DomainWorkloadMaterialization,
 				EntityKeys:   []string{"repo:payments"},
 				Payload: map[string]any{
-					codedep.RepoDependencyReadinessFencePayloadKey:  "fence-123",
-					codedep.RepoDependencyReadinessRepoIDPayloadKey: "repo-payments",
+					dependency.RepoDependencyReadinessFencePayloadKey:  "fence-123",
+					dependency.RepoDependencyReadinessRepoIDPayloadKey: "repo-payments",
 				},
 				Status:      reducercontract.IntentStatusPending,
 				EnqueuedAt:  now,
@@ -75,10 +75,10 @@ func TestWorkloadMaterializationPublishesRepoDependencyFenceOnEverySuccessPath(t
 			if _, err := handler.Handle(context.Background(), intent); err != nil {
 				t.Fatalf("Handle() error = %v", err)
 			}
-			wantKey := gpphase.WorkloadMaterializationRepoReadinessKey(
+			wantKey := readiness.WorkloadMaterializationRepoReadinessKey(
 				"scope-payments", "repo-payments", "gen-1",
 			)
-			wantKey.SourceRunID = codedep.RepoDependencyReadinessFenceSourceRunID("fence-123")
+			wantKey.SourceRunID = dependency.RepoDependencyReadinessFenceSourceRunID("fence-123")
 			if !publishedReadinessKey(publisher, wantKey) {
 				t.Fatalf("token-scoped readiness row %+v not published; calls=%+v", wantKey, publisher.calls)
 			}

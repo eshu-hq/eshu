@@ -8,5 +8,5 @@ payload_schema_registered: true
 producers:
     - collector-aws-cloud
 reducer_bindings:
-    - dns/dns_handle_aws
+    - dns/handle_aws
 declaration: go/internal/facts/cloud/aws.go:153

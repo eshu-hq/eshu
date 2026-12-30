@@ -9,7 +9,7 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -19,11 +19,11 @@ import (
 // either type is assignable to the other with no conversion. It is declared
 // locally rather than imported from the reducer root because a family
 // subpackage never imports the reducer root (issue #6061).
-type Lookup = func(key sharedintent.AcceptanceKey) (string, bool)
+type Lookup = func(key model.AcceptanceKey) (string, bool)
 
 // Prefetch mirrors sharedintent.AcceptedGenerationPrefetch for the
 // same reason Lookup does above.
-type Prefetch = func(ctx context.Context, intents []sharedintent.Row) (Lookup, error)
+type Prefetch = func(ctx context.Context, intents []model.Row) (Lookup, error)
 
 // IncompleteScopeIDs best-effort resolves the scopes holding the corpus
 // fence for a deferral error. A nil lookup or a lookup error yields nil so
@@ -79,7 +79,7 @@ func GateOnActive(
 	if base == nil || isActive == nil {
 		return base
 	}
-	return func(key sharedintent.AcceptanceKey) (string, bool) {
+	return func(key model.AcceptanceKey) (string, bool) {
 		generationID, ok := base(key)
 		if !ok {
 			return "", false
@@ -168,7 +168,7 @@ func GatePrefetchOnActive(
 	if base == nil || isActive == nil {
 		return base
 	}
-	return func(ctx context.Context, intents []sharedintent.Row) (Lookup, error) {
+	return func(ctx context.Context, intents []model.Row) (Lookup, error) {
 		resolved, err := base(ctx, intents)
 		if err != nil {
 			return nil, err

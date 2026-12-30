@@ -9,8 +9,9 @@ import (
 
 	appgraph "github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/maintenance"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/projection"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/phase/repair"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
@@ -96,12 +97,12 @@ func repoDependencyGraphQuiescenceBudget(getenv func(string) string) time.Durati
 func loadRepoDependencyProjectionConfig(
 	getenv func(string) string,
 	graphBackend runtimecfg.GraphBackend,
-) reducer.RepoDependencyProjectionRunnerConfig {
+) dependency.RepoDependencyProjectionRunnerConfig {
 	if getenv == nil {
 		getenv = func(string) string { return "" }
 	}
 
-	return reducer.RepoDependencyProjectionRunnerConfig{
+	return dependency.RepoDependencyProjectionRunnerConfig{
 		LeaseOwner:            loadRepoDependencyProjectionLeaseOwner(getenv),
 		PollInterval:          maintenance.LoadDurationOrDefault(getenv, repoDependencyProjectionPollIntervalEnv, defaultRepoDependencyProjectionPollInterval),
 		LeaseTTL:              maintenance.LoadDurationOrDefault(getenv, repoDependencyProjectionLeaseTTLEnv, defaultRepoDependencyProjectionLeaseTTL),

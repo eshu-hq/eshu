@@ -6,13 +6,13 @@ package call
 import (
 	"fmt"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // codeCallRelationshipType maps parser call-like metadata to the canonical
 // relationship that truthfully describes the edge.
 func codeCallRelationshipType(edge map[string]any) string {
-	switch payloadcore.AnyToString(edge["call_kind"]) {
+	switch payload.AnyToString(edge["call_kind"]) {
 	case "go.function_value_reference":
 		return "REFERENCES"
 	case "go.composite_literal_type_reference":

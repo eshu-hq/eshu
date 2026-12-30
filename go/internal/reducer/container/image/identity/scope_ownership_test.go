@@ -12,7 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 func TestContainerImageIdentityHandlerUnrelatedGitScopeEmitsZeroForeignRows(t *testing.T) {
@@ -36,7 +36,7 @@ func TestContainerImageIdentityHandlerUnrelatedGitScopeEmitsZeroForeignRows(t *t
 			{
 				FactID:   "foreign-deploy-content",
 				ScopeID:  foreignDeployID,
-				FactKind: factload.FactKindContentEntity,
+				FactKind: load.FactKindContentEntity,
 				Payload: map[string]any{
 					"repository_id": foreignDeployID,
 					"entity_metadata": map[string]any{
@@ -77,7 +77,7 @@ func TestContainerImageIdentityHandlerUnrelatedGitScopeEmitsZeroForeignRows(t *t
 			{
 				FactID:   "foreign-unresolved-ref",
 				ScopeID:  foreignDeployID,
-				FactKind: factload.FactKindContentEntity,
+				FactKind: load.FactKindContentEntity,
 				Payload: map[string]any{
 					"repository_id": foreignDeployID,
 					"entity_metadata": map[string]any{
@@ -217,7 +217,7 @@ func TestContainerImageIdentityHandlerDeployingAndBuildingGitScopesRetainOwnedDe
 					{
 						FactID:   "deploy-content-entity",
 						ScopeID:  "git-repository-scope:" + deployRepoID,
-						FactKind: factload.FactKindContentEntity,
+						FactKind: load.FactKindContentEntity,
 						Payload: map[string]any{
 							"repository_id": deployRepoID,
 							"entity_metadata": map[string]any{
@@ -317,7 +317,7 @@ func TestContainerImageIdentityHandlerOCIRegistryScopePrefixAndBoundary(t *testi
 		{
 			FactID:   "deploy-own-ref",
 			ScopeID:  "repository:deploy",
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			Payload: map[string]any{
 				"repository_id": "repository:deploy",
 				"entity_metadata": map[string]any{

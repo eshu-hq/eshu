@@ -127,7 +127,7 @@ this package's files.
 
 ## Related docs
 
-- `go/internal/reducer/search-and-runtime-projections.md` — the `SearchVectorBuildRunner`
+- `go/internal/reducer/search/documents/projections.md` — the `SearchVectorBuildRunner`
   and `search_vector_ready` completion-signal sections, including the
   cross-package flow into `internal/query/semanticsearch`.
 - `docs/internal/observability/telemetry-coverage.md` — this package's

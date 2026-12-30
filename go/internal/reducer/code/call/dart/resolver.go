@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 )
@@ -105,7 +105,7 @@ func dartMatchedImportPaths(ctx shared.ResolveContext, candidatePaths []string) 
 func dartImportEntries(fileData map[string]any) []map[string]any {
 	var entries []map[string]any
 	for _, entry := range dartDirectiveEntries(fileData) {
-		switch strings.TrimSpace(payloadcore.AnyToString(entry["import_type"])) {
+		switch strings.TrimSpace(payload.AnyToString(entry["import_type"])) {
 		case "export", "reexport":
 			continue
 		}
@@ -116,8 +116,8 @@ func dartImportEntries(fileData map[string]any) []map[string]any {
 
 func dartDirectiveEntries(fileData map[string]any) []map[string]any {
 	var entries []map[string]any
-	for _, entry := range payloadcore.MapSlice(fileData["imports"]) {
-		lang := strings.TrimSpace(payloadcore.AnyToString(entry["lang"]))
+	for _, entry := range payload.MapSlice(fileData["imports"]) {
+		lang := strings.TrimSpace(payload.AnyToString(entry["lang"]))
 		if lang != "" && lang != "dart" {
 			continue
 		}
@@ -128,7 +128,7 @@ func dartDirectiveEntries(fileData map[string]any) []map[string]any {
 
 func dartImportEntrySources(entry map[string]any) []string {
 	sources := shared.ImportEntrySources(entry)
-	if source := strings.TrimSpace(payloadcore.AnyToString(entry["name"])); source != "" {
+	if source := strings.TrimSpace(payload.AnyToString(entry["name"])); source != "" {
 		for _, existing := range sources {
 			if existing == source {
 				return sources

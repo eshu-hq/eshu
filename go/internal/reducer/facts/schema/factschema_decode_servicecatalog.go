@@ -6,7 +6,7 @@ package schema
 import (
 	"errors"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	servicecatalogv1 "github.com/eshu-hq/eshu-sdk/factschema/servicecatalog/v1"
@@ -26,7 +26,7 @@ import (
 func DecodeServiceCatalogEntity(env facts.Envelope) (servicecatalogv1.Entity, error) {
 	entity, err := factschema.DecodeServiceCatalogEntity(FactschemaEnvelope(env))
 	if err != nil {
-		return servicecatalogv1.Entity{}, factdecode.NewFactDecodeError(factschema.FactKindServiceCatalogEntity, err)
+		return servicecatalogv1.Entity{}, decode.NewFactDecodeError(factschema.FactKindServiceCatalogEntity, err)
 	}
 	return entity, nil
 }
@@ -39,7 +39,7 @@ func DecodeServiceCatalogEntity(env facts.Envelope) (servicecatalogv1.Entity, er
 func DecodeServiceCatalogOwnership(env facts.Envelope) (servicecatalogv1.Ownership, error) {
 	ownership, err := factschema.DecodeServiceCatalogOwnership(FactschemaEnvelope(env))
 	if err != nil {
-		return servicecatalogv1.Ownership{}, factdecode.NewFactDecodeError(factschema.FactKindServiceCatalogOwnership, err)
+		return servicecatalogv1.Ownership{}, decode.NewFactDecodeError(factschema.FactKindServiceCatalogOwnership, err)
 	}
 	return ownership, nil
 }
@@ -57,7 +57,7 @@ func DecodeServiceCatalogOwnership(env facts.Envelope) (servicecatalogv1.Ownersh
 func DecodeServiceCatalogRepositoryLink(env facts.Envelope) (servicecatalogv1.RepositoryLink, error) {
 	link, err := factschema.DecodeServiceCatalogRepositoryLink(FactschemaEnvelope(env))
 	if err != nil {
-		return servicecatalogv1.RepositoryLink{}, factdecode.NewFactDecodeError(factschema.FactKindServiceCatalogRepositoryLink, err)
+		return servicecatalogv1.RepositoryLink{}, decode.NewFactDecodeError(factschema.FactKindServiceCatalogRepositoryLink, err)
 	}
 	return link, nil
 }
@@ -71,8 +71,8 @@ func DecodeServiceCatalogRepositoryLink(env facts.Envelope) (servicecatalogv1.Re
 // recordQuarantinedFacts, rather than being silently dropped. The field is
 // empty when the error is not attributable to a single field. This mirrors
 // CodegraphDecodeQuarantine (factschema_decode_codegraph.go).
-func ServiceCatalogDecodeQuarantine(env facts.Envelope, err error) factdecode.QuarantinedFact {
-	q := factdecode.QuarantinedFact{
+func ServiceCatalogDecodeQuarantine(env facts.Envelope, err error) decode.QuarantinedFact {
+	q := decode.QuarantinedFact{
 		FactID:         env.FactID,
 		FactKind:       env.FactKind,
 		Classification: factschema.ClassificationInputInvalid,

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 )
 
 // reducerFactBatchInsertConflictGuard is the FROZEN normalized tail of
@@ -96,7 +96,7 @@ func isASCIISQLWhitespace(r rune) bool {
 func TestReducerFactBatchInsertFreezesItsConflictGuard(t *testing.T) {
 	t.Parallel()
 
-	normalized := normalizeReducerSQL(factwrite.BatchInsertQuery)
+	normalized := normalizeReducerSQL(write.BatchInsertQuery)
 	if !strings.HasSuffix(normalized, reducerFactBatchInsertConflictGuard) {
 		t.Fatalf(
 			"the batched insert's ON CONFLICT clause changed.\n got: %s\nwant suffix: %s\n"+
@@ -124,12 +124,12 @@ func TestReducerSQLNormalizerKeepsNonASCIIWhitespace(t *testing.T) {
 
 	const noBreakSpace = "\u00a0"
 	injected := strings.Replace(
-		factwrite.BatchInsertQuery,
+		write.BatchInsertQuery,
 		"ON CONFLICT",
 		"ON"+noBreakSpace+"CONFLICT",
 		1,
 	)
-	if injected == factwrite.BatchInsertQuery {
+	if injected == write.BatchInsertQuery {
 		t.Fatalf("injection rewrote nothing; the probe no longer probes the shipped statement")
 	}
 

@@ -11,8 +11,8 @@ import (
 
 	sourcetool "github.com/eshu-hq/eshu/go/internal/contract/source/tool"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/manifestdep"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/packages/manifest"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
 )
@@ -28,7 +28,7 @@ func parseManifestFileEnvelope(t *testing.T, fixtureKey, repoID, relPath, body s
 		FactID:        "file:" + repoID + ":" + relPath,
 		ScopeID:       "git:" + repoID,
 		GenerationID:  "gen-1",
-		FactKind:      factload.FactKindFile,
+		FactKind:      load.FactKindFile,
 		StableFactKey: "file:" + repoID + ":" + relPath,
 		SchemaVersion: "1.0.0",
 		Payload: map[string]any{
@@ -40,9 +40,9 @@ func parseManifestFileEnvelope(t *testing.T, fixtureKey, repoID, relPath, body s
 	}
 }
 
-func ownerDeclarationsFromEnvelopes(t *testing.T, envelopes []facts.Envelope) []manifestdep.OwnerDeclaration {
+func ownerDeclarationsFromEnvelopes(t *testing.T, envelopes []facts.Envelope) []manifest.OwnerDeclaration {
 	t.Helper()
-	var decls []manifestdep.OwnerDeclaration
+	var decls []manifest.OwnerDeclaration
 	for _, env := range envelopes {
 		repoID, _ := env.Payload["repo_id"].(string)
 		relPath, _ := env.Payload["relative_path"].(string)
@@ -53,7 +53,7 @@ func ownerDeclarationsFromEnvelopes(t *testing.T, envelopes []facts.Envelope) []
 		}
 		eco, _ := pm["ecosystem"].(string)
 		name, _ := pm["name"].(string)
-		decls = append(decls, manifestdep.OwnerDeclaration{
+		decls = append(decls, manifest.OwnerDeclaration{
 			RepoID:       repoID,
 			Ecosystem:    eco,
 			PackageName:  name,
@@ -73,7 +73,7 @@ func TestBuildRepoDependencyIntentsPositiveAcrossAllFourEcosystems(t *testing.T)
 		parseManifestFileEnvelope(t, "owner_py_utils", "repo-py-utils", "pyproject.toml", "[project]\nname = \"Acme_Core.Utils\"\n"),
 		parseManifestFileEnvelope(t, "owner_py_poetry", "repo-py-poetry", "pyproject.toml", "[tool.poetry]\nname = \"Acme.Poetry_SDK\"\n"),
 	}
-	owners := manifestdep.BuildOwnerIndex(ownerDeclarationsFromEnvelopes(t, ownerEnvelopes))
+	owners := manifest.BuildOwnerIndex(ownerDeclarationsFromEnvelopes(t, ownerEnvelopes))
 
 	cases := []struct {
 		name         string
@@ -187,10 +187,10 @@ acme-poetry-sdk = "^0.5"
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			env := parseManifestFileEnvelope(t, tc.fixtureKey, tc.consumerRepo, tc.relPath, tc.body)
-			rows, counts := manifestdep.BuildRepoDependencyIntents(manifestdep.RepoDependencyInput{
+			rows, counts := manifest.BuildRepoDependencyIntents(manifest.RepoDependencyInput{
 				ScopeID:       "git:" + tc.consumerRepo,
 				GenerationID:  "gen-1",
-				SourceRunID:   manifestdep.SourceRunID("git:" + tc.consumerRepo),
+				SourceRunID:   manifest.SourceRunID("git:" + tc.consumerRepo),
 				CreatedAt:     now,
 				FileEnvelopes: []facts.Envelope{env},
 				Owners:        owners,
@@ -208,8 +208,8 @@ acme-poetry-sdk = "^0.5"
 			if got := p["relationship_type"]; got != "DEPENDS_ON" {
 				t.Errorf("relationship_type = %v, want DEPENDS_ON", got)
 			}
-			if got := p["evidence_source"]; got != manifestdep.EvidenceSource {
-				t.Errorf("evidence_source = %v, want %q", got, manifestdep.EvidenceSource)
+			if got := p["evidence_source"]; got != manifest.EvidenceSource {
+				t.Errorf("evidence_source = %v, want %q", got, manifest.EvidenceSource)
 			}
 			if got := p["source_tool"]; got != tc.wantTool {
 				t.Errorf("source_tool = %v, want %q", got, tc.wantTool)
@@ -230,7 +230,7 @@ acme-poetry-sdk = "^0.5"
 func TestBuildRepoDependencyIntentsNegativeAmbiguousSelfAndFixtures(t *testing.T) {
 	t.Parallel()
 
-	owners := manifestdep.BuildOwnerIndex([]manifestdep.OwnerDeclaration{
+	owners := manifest.BuildOwnerIndex([]manifest.OwnerDeclaration{
 		// Ambiguous: two distinct repos declare @acme/dup-lib.
 		{RepoID: "repo-dup-a", Ecosystem: "npm", PackageName: "@acme/dup-lib", RelativePath: "package.json"},
 		{RepoID: "repo-dup-b", Ecosystem: "npm", PackageName: "@acme/dup-lib", RelativePath: "package.json"},
@@ -255,10 +255,10 @@ func TestBuildRepoDependencyIntentsNegativeAmbiguousSelfAndFixtures(t *testing.T
     "lodash": "^4.17.21"
   }
 }`)
-	rows, counts := manifestdep.BuildRepoDependencyIntents(manifestdep.RepoDependencyInput{
+	rows, counts := manifest.BuildRepoDependencyIntents(manifest.RepoDependencyInput{
 		ScopeID:       "git:repo-self",
 		GenerationID:  "gen-1",
-		SourceRunID:   manifestdep.SourceRunID("git:repo-self"),
+		SourceRunID:   manifest.SourceRunID("git:repo-self"),
 		CreatedAt:     time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC),
 		FileEnvelopes: []facts.Envelope{consumerEnv},
 		Owners:        owners,
@@ -278,10 +278,10 @@ func TestBuildRepoDependencyIntentsNegativeAmbiguousSelfAndFixtures(t *testing.T
 
 	// Verify same-repo duplicate declaration stayed unique and resolves cleanly.
 	monoConsumer := parseManifestFileEnvelope(t, "mono_consumer", "repo-app", "package.json", `{"dependencies": {"@acme/mono-pkg": "^1.0.0"}}`)
-	monoRows, _ := manifestdep.BuildRepoDependencyIntents(manifestdep.RepoDependencyInput{
+	monoRows, _ := manifest.BuildRepoDependencyIntents(manifest.RepoDependencyInput{
 		ScopeID:       "git:repo-app",
 		GenerationID:  "gen-1",
-		SourceRunID:   manifestdep.SourceRunID("git:repo-app"),
+		SourceRunID:   manifest.SourceRunID("git:repo-app"),
 		CreatedAt:     time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC),
 		FileEnvelopes: []facts.Envelope{monoConsumer},
 		Owners:        owners,
@@ -295,38 +295,38 @@ func TestBuildRepoEdgeRefreshIntentsRetractsRemovedOrAmbiguousDependency(t *test
 	t.Parallel()
 
 	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
-	uniqueOwners := manifestdep.BuildOwnerIndex([]manifestdep.OwnerDeclaration{
+	uniqueOwners := manifest.BuildOwnerIndex([]manifest.OwnerDeclaration{
 		{RepoID: "repo-sdk", Ecosystem: "npm", PackageName: "@acme/shared-sdk", RelativePath: "package.json"},
 	})
 
 	// Generation 1: dependency present -> upsert emitted, no retract emitted.
 	gen1Env := parseManifestFileEnvelope(t, "refresh_gen1", "repo-app", "package.json", `{"dependencies": {"@acme/shared-sdk": "^1.0.0"}}`)
-	gen1Input := manifestdep.RepoDependencyInput{
+	gen1Input := manifest.RepoDependencyInput{
 		ScopeID:       "git:repo-app",
 		GenerationID:  "gen-1",
-		SourceRunID:   manifestdep.SourceRunID("git:repo-app"),
+		SourceRunID:   manifest.SourceRunID("git:repo-app"),
 		CreatedAt:     now,
 		FileEnvelopes: []facts.Envelope{gen1Env},
 		Owners:        uniqueOwners,
 	}
-	gen1Upserts, _ := manifestdep.BuildRepoDependencyIntents(gen1Input)
-	gen1Retracts, _ := manifestdep.BuildRepoEdgeRefreshIntents(gen1Input)
+	gen1Upserts, _ := manifest.BuildRepoDependencyIntents(gen1Input)
+	gen1Retracts, _ := manifest.BuildRepoEdgeRefreshIntents(gen1Input)
 	if len(gen1Upserts) != 1 || len(gen1Retracts) != 0 {
 		t.Fatalf("gen-1 upserts=%d retracts=%d, want 1 and 0", len(gen1Upserts), len(gen1Retracts))
 	}
 
 	// Generation 2: dependency removed -> 0 upserts, 1 retract with matching source-run identity.
 	gen2Env := parseManifestFileEnvelope(t, "refresh_gen2", "repo-app", "package.json", `{"dependencies": {"react": "^18.0.0"}}`)
-	gen2Input := manifestdep.RepoDependencyInput{
+	gen2Input := manifest.RepoDependencyInput{
 		ScopeID:       "git:repo-app",
 		GenerationID:  "gen-2",
-		SourceRunID:   manifestdep.SourceRunID("git:repo-app"),
+		SourceRunID:   manifest.SourceRunID("git:repo-app"),
 		CreatedAt:     now.Add(time.Minute),
 		FileEnvelopes: []facts.Envelope{gen2Env},
 		Owners:        uniqueOwners,
 	}
-	gen2Upserts, _ := manifestdep.BuildRepoDependencyIntents(gen2Input)
-	gen2Retracts, _ := manifestdep.BuildRepoEdgeRefreshIntents(gen2Input)
+	gen2Upserts, _ := manifest.BuildRepoDependencyIntents(gen2Input)
+	gen2Retracts, _ := manifest.BuildRepoEdgeRefreshIntents(gen2Input)
 	if len(gen2Upserts) != 0 || len(gen2Retracts) != 1 {
 		t.Fatalf("gen-2 upserts=%d retracts=%d, want 0 and 1", len(gen2Upserts), len(gen2Retracts))
 	}
@@ -334,23 +334,23 @@ func TestBuildRepoEdgeRefreshIntentsRetractsRemovedOrAmbiguousDependency(t *test
 	if got := retract.Payload["action"]; got != "retract" {
 		t.Errorf("retract action = %v, want retract", got)
 	}
-	if got := retract.Payload["evidence_source"]; got != manifestdep.EvidenceSource {
-		t.Errorf("retract evidence_source = %v, want %q", got, manifestdep.EvidenceSource)
+	if got := retract.Payload["evidence_source"]; got != manifest.EvidenceSource {
+		t.Errorf("retract evidence_source = %v, want %q", got, manifest.EvidenceSource)
 	}
 	if got := retract.SourceRunID; got != gen1Upserts[0].SourceRunID {
 		t.Errorf("retract SourceRunID = %q, want %q (must match upsert acceptance key)", got, gen1Upserts[0].SourceRunID)
 	}
 
 	// Generation 3: owner becomes ambiguous -> 0 upserts, 1 retract.
-	ambiguousOwners := manifestdep.BuildOwnerIndex([]manifestdep.OwnerDeclaration{
+	ambiguousOwners := manifest.BuildOwnerIndex([]manifest.OwnerDeclaration{
 		{RepoID: "repo-sdk-a", Ecosystem: "npm", PackageName: "@acme/shared-sdk", RelativePath: "package.json"},
 		{RepoID: "repo-sdk-b", Ecosystem: "npm", PackageName: "@acme/shared-sdk", RelativePath: "package.json"},
 	})
 	gen3Input := gen1Input
 	gen3Input.GenerationID = "gen-3"
 	gen3Input.Owners = ambiguousOwners
-	gen3Upserts, gen3Counts := manifestdep.BuildRepoDependencyIntents(gen3Input)
-	gen3Retracts, _ := manifestdep.BuildRepoEdgeRefreshIntents(gen3Input)
+	gen3Upserts, gen3Counts := manifest.BuildRepoDependencyIntents(gen3Input)
+	gen3Retracts, _ := manifest.BuildRepoEdgeRefreshIntents(gen3Input)
 	if len(gen3Upserts) != 0 || len(gen3Retracts) != 1 || gen3Counts.SkippedAmbiguous != 1 {
 		t.Fatalf("gen-3 upserts=%d retracts=%d ambiguous=%d, want 0, 1, 1", len(gen3Upserts), len(gen3Retracts), gen3Counts.SkippedAmbiguous)
 	}
@@ -363,7 +363,7 @@ func TestBuildRepoDependencyIntentsSkipsMavenDependencyManagement(t *testing.T) 
 		parseManifestFileEnvelope(t, "owner_maven_core_plain", "repo-maven-core", "pom.xml", `<project><groupId>com.acme</groupId><artifactId>core-lib</artifactId></project>`),
 		parseManifestFileEnvelope(t, "owner_maven_bom", "repo-maven-bom", "pom.xml", `<project><groupId>com.acme</groupId><artifactId>platform-bom</artifactId></project>`),
 	}
-	owners := manifestdep.BuildOwnerIndex(ownerDeclarationsFromEnvelopes(t, ownerEnvelopes))
+	owners := manifest.BuildOwnerIndex(ownerDeclarationsFromEnvelopes(t, ownerEnvelopes))
 	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
 
 	t.Run("dependencyManagement only emits zero edges and retracts", func(t *testing.T) {
@@ -388,22 +388,22 @@ func TestBuildRepoDependencyIntentsSkipsMavenDependencyManagement(t *testing.T) 
     </dependencies>
   </dependencyManagement>
 </project>`)
-		input := manifestdep.RepoDependencyInput{
+		input := manifest.RepoDependencyInput{
 			ScopeID:       "git:repo-parent-pom",
 			GenerationID:  "gen-1",
-			SourceRunID:   manifestdep.SourceRunID("git:repo-parent-pom"),
+			SourceRunID:   manifest.SourceRunID("git:repo-parent-pom"),
 			CreatedAt:     now,
 			FileEnvelopes: []facts.Envelope{bomEnv},
 			Owners:        owners,
 		}
-		rows, counts := manifestdep.BuildRepoDependencyIntents(input)
+		rows, counts := manifest.BuildRepoDependencyIntents(input)
 		if len(rows) != 0 {
 			t.Fatalf("got %d rows (%+v), want 0 (dependencyManagement pins must not emit DEPENDS_ON edges)", len(rows), rows)
 		}
 		if counts.Considered != 0 {
 			t.Errorf("Considered = %d, want 0", counts.Considered)
 		}
-		retracts, _ := manifestdep.BuildRepoEdgeRefreshIntents(input)
+		retracts, _ := manifest.BuildRepoEdgeRefreshIntents(input)
 		if len(retracts) != 1 {
 			t.Fatalf("retracts = %d (%+v), want 1", len(retracts), retracts)
 		}
@@ -433,15 +433,15 @@ func TestBuildRepoDependencyIntentsSkipsMavenDependencyManagement(t *testing.T) 
     </dependency>
   </dependencies>
 </project>`)
-		input := manifestdep.RepoDependencyInput{
+		input := manifest.RepoDependencyInput{
 			ScopeID:       "git:repo-java-service",
 			GenerationID:  "gen-1",
-			SourceRunID:   manifestdep.SourceRunID("git:repo-java-service"),
+			SourceRunID:   manifest.SourceRunID("git:repo-java-service"),
 			CreatedAt:     now,
 			FileEnvelopes: []facts.Envelope{serviceEnv},
 			Owners:        owners,
 		}
-		rows, counts := manifestdep.BuildRepoDependencyIntents(input)
+		rows, counts := manifest.BuildRepoDependencyIntents(input)
 		if len(rows) != 1 {
 			t.Fatalf("got %d rows (%+v), want 1; counts=%+v", len(rows), rows, counts)
 		}
@@ -451,7 +451,7 @@ func TestBuildRepoDependencyIntentsSkipsMavenDependencyManagement(t *testing.T) 
 		if counts.Considered != 1 || counts.Written != 1 {
 			t.Errorf("counts = %+v, want Considered=1 Written=1", counts)
 		}
-		retracts, _ := manifestdep.BuildRepoEdgeRefreshIntents(input)
+		retracts, _ := manifest.BuildRepoEdgeRefreshIntents(input)
 		if len(retracts) != 0 {
 			t.Fatalf("retracts = %d (%+v), want 0", len(retracts), retracts)
 		}
@@ -462,10 +462,10 @@ func TestBuildRepoEdgeRefreshIntentsCountsMalformedFileEnvelopes(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
-	input := manifestdep.RepoDependencyInput{
+	input := manifest.RepoDependencyInput{
 		ScopeID:      "git:repo-app",
 		GenerationID: "gen-1",
-		SourceRunID:  manifestdep.SourceRunID("git:repo-app"),
+		SourceRunID:  manifest.SourceRunID("git:repo-app"),
 		CreatedAt:    now,
 		FileEnvelopes: []facts.Envelope{
 			{
@@ -489,7 +489,7 @@ func TestBuildRepoEdgeRefreshIntentsCountsMalformedFileEnvelopes(t *testing.T) {
 		},
 	}
 
-	retracts, counts := manifestdep.BuildRepoEdgeRefreshIntents(input)
+	retracts, counts := manifest.BuildRepoEdgeRefreshIntents(input)
 	if len(retracts) != 0 {
 		t.Fatalf("retracts = %+v, want empty", retracts)
 	}

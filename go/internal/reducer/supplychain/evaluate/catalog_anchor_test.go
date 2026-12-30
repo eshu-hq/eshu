@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
 	scevaluate "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
@@ -26,7 +26,7 @@ func TestBuildSupplyChainImpactFindingsConsumesDeploymentOnlyExactServiceCatalog
 		serviceCatalogCorrelationRepositoryScopeImpactFact(
 			"catalog-1",
 			testutil.RepositoryID,
-			string(servicecatalog.ServiceCatalogCorrelationExact),
+			string(service.ServiceCatalogCorrelationExact),
 			"matches",
 			false,
 		),
@@ -63,7 +63,7 @@ func TestBuildSupplyChainImpactFindingsClearsCatalogAnchorMissingWhenOperational
 			testutil.RepositoryID,
 			"",
 			"",
-			string(servicecatalog.ServiceCatalogCorrelationExact),
+			string(service.ServiceCatalogCorrelationExact),
 			"matches",
 			false,
 		),

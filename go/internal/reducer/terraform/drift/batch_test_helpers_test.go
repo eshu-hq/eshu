@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 )
 
 // This file is a package-scoped copy of the fakeWorkloadIdentityExecer /
@@ -59,7 +59,7 @@ func expectedBatchedExecCount(rowCount int) int {
 	if rowCount == 0 {
 		return 0
 	}
-	return (rowCount + factwrite.BatchSize - 1) / factwrite.BatchSize
+	return (rowCount + write.BatchSize - 1) / write.BatchSize
 }
 
 // decodedBatchedVersionedFactRow is one row recovered from a
@@ -93,7 +93,7 @@ func decodeBatchedVersionedFactCalls(t *testing.T, calls []fakeWorkloadIdentityE
 	t.Helper()
 	var rows []decodedBatchedVersionedFactRow
 	for callIndex, call := range calls {
-		if call.query != factwrite.BatchInsertVersionedQuery {
+		if call.query != write.BatchInsertVersionedQuery {
 			t.Fatalf("exec %d query = %q, want batched versioned fact insert", callIndex, call.query)
 		}
 		rows = append(rows, decodeBatchedVersionedFactCall(t, call)...)

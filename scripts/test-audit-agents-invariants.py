@@ -256,8 +256,8 @@ def shared_cases(root: str, rev: str) -> None:
     """A shared-tier member needs its quote, and a closure that stays in the tier."""
     names = {d.removeprefix(shared.REDUCER + "/") for d in shared.directories()}
     check("the shared tier is the ruled set",
-          names == {"contract", "factload", "factdecode", "factwrite", "schemadecode", "crossscope",
-                    "payloadcore", "cloudjoin", "gpphase", "sharedintent", "admissiondecision"}, str(names))
+          names == {"contract", "facts/load", "facts/decode", "facts/write", "facts/schema", "engine/cross/scope",
+                    "facts/payload", "aws/endpoint/join", "intents/readiness", "intents/shared/model", "engine/admission/decision"}, str(names))
     [(_, target, _)] = classify.parse("internal/reducer/... !@shared", "go/internal/reducer/x")
     check("!@shared excludes every member",
           not any(classify.selected(d, target) for d in shared.directories())

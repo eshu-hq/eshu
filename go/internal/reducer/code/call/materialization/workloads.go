@@ -11,9 +11,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // RunsInEvidenceSource labels RUNS_IN edges so retraction and re-projection only
@@ -52,10 +52,10 @@ const runsInAmbiguousConfidence = 0.5
 func buildRunsInIntentRows(
 	envelopes []facts.Envelope,
 	index shared.EntityIndex,
-	contextByRepoID map[string]sharedintent.ProjectionContext,
+	contextByRepoID map[string]model.ProjectionContext,
 	createdAt time.Time,
 	evidenceSource string,
-) []sharedintent.Row {
+) []model.Row {
 	if len(envelopes) == 0 || len(contextByRepoID) == 0 {
 		return nil
 	}
@@ -63,12 +63,12 @@ func buildRunsInIntentRows(
 		evidenceSource = RunsInEvidenceSource
 	}
 
-	intents := make([]sharedintent.Row, 0)
+	intents := make([]model.Row, 0)
 	// seen dedupes by (functionID, repositoryID): a handler that serves several
 	// routes binds to its runtime exactly once.
 	seen := make(map[string]struct{})
 	for _, env := range envelopes {
-		if env.FactKind != factload.FactKindFile {
+		if env.FactKind != load.FactKindFile {
 			continue
 		}
 		repositoryID := payloadcore.PayloadStr(env.Payload, "repo_id")
@@ -113,7 +113,7 @@ func buildRunsInIntentRows(
 				"ambiguous":         true,
 			}
 
-			intents = append(intents, sharedintent.Build(sharedintent.Input{
+			intents = append(intents, model.Build(model.Input{
 				ProjectionDomain: reducercontract.DomainRunsIn,
 				PartitionKey:     functionID + "->" + repositoryID,
 				ScopeID:          context.ScopeID,

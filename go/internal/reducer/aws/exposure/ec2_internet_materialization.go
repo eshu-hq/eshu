@@ -18,10 +18,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -65,7 +65,7 @@ type EC2InternetExposureNodeWriter interface {
 // posture, AWS relationship, and security-group rule facts, and never treats
 // missing ENI/SG/reachability evidence as a safe false value.
 type EC2InternetExposureMaterializationHandler struct {
-	FactLoader factload.FactLoader
+	FactLoader load.FactLoader
 	NodeWriter EC2InternetExposureNodeWriter
 	// ReadinessLookup reports whether EC2 CloudResource nodes for this generation
 	// are committed. A nil lookup keeps tests light; production wires Postgres.
@@ -124,7 +124,7 @@ func (h EC2InternetExposureMaterializationHandler) Handle(
 	}
 
 	loadStart := time.Now()
-	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, ec2InternetExposureFactKinds())
+	envelopes, err := load.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, ec2InternetExposureFactKinds())
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load facts for ec2 internet exposure materialization: %w", err)
 	}
@@ -143,7 +143,7 @@ func (h EC2InternetExposureMaterializationHandler) Handle(
 	// ec2_instance_posture fact (a missing required identity field) is
 	// quarantined as a visible input_invalid dead-letter — counter + structured
 	// error log — while the batch's valid facts still project below.
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainEC2InternetExposureMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainEC2InternetExposureMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 	extractDuration := time.Since(extractStart)
 
 	skipRetract, err := h.shouldSkipRetract(ctx, intent)
@@ -215,7 +215,7 @@ func (h EC2InternetExposureMaterializationHandler) Handle(
 			inputInvalidCount,
 		),
 		CanonicalWrites: len(rows),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 
@@ -346,10 +346,10 @@ func logEC2InternetExposureMaterializationCompleted(
 		slog.Int("relationship_fact_count", timing.relationshipCount),
 		slog.Int("security_group_rule_fact_count", timing.ruleCount),
 		slog.Int("row_count", timing.rowCount),
-		slog.String("decisions", payloadcore.FormatTally(timing.decisions)),
-		slog.String("reasons", payloadcore.FormatTally(timing.reasons)),
-		slog.String("exposure_tiers", payloadcore.FormatTally(timing.exposureTiers)),
-		slog.String("skipped_by_reason", payloadcore.FormatTally(timing.skippedByReason)),
+		slog.String("decisions", payload.FormatTally(timing.decisions)),
+		slog.String("reasons", payload.FormatTally(timing.reasons)),
+		slog.String("exposure_tiers", payload.FormatTally(timing.exposureTiers)),
+		slog.String("skipped_by_reason", payload.FormatTally(timing.skippedByReason)),
 		slog.Bool("skip_retract", timing.skipRetract),
 		slog.Float64("load_facts_duration_seconds", timing.loadDuration.Seconds()),
 		slog.Float64("derive_duration_seconds", timing.extractDuration.Seconds()),

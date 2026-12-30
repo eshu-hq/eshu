@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	reducersecurityalert "github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	reducersecurityalert "github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"

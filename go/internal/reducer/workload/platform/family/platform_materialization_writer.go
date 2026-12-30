@@ -12,8 +12,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 )
 
 // PostgresPlatformMaterializationWriter persists one platform-materialization
@@ -83,8 +83,8 @@ func (w PostgresPlatformMaterializationWriter) WritePlatformMaterialization(
 }
 
 func platformMaterializationStableFactKey(write PlatformMaterializationWrite) string {
-	entityKeys := payloadcore.UniqueSortedStrings(write.EntityKeys)
-	relatedScopeIDs := payloadcore.UniqueSortedStrings(write.RelatedScopeIDs)
+	entityKeys := payload.UniqueSortedStrings(write.EntityKeys)
+	relatedScopeIDs := payload.UniqueSortedStrings(write.RelatedScopeIDs)
 	parts := []string{
 		"platform_materialization",
 		strings.TrimSpace(write.ScopeID),
@@ -97,8 +97,8 @@ func platformMaterializationStableFactKey(write PlatformMaterializationWrite) st
 }
 
 func canonicalPlatformMaterializationID(write PlatformMaterializationWrite) string {
-	entityKeys := payloadcore.UniqueSortedStrings(write.EntityKeys)
-	relatedScopeIDs := payloadcore.UniqueSortedStrings(write.RelatedScopeIDs)
+	entityKeys := payload.UniqueSortedStrings(write.EntityKeys)
+	relatedScopeIDs := payload.UniqueSortedStrings(write.RelatedScopeIDs)
 	parts := []string{
 		"platform_materialization",
 		strings.TrimSpace(write.ScopeID),
@@ -122,8 +122,8 @@ func platformMaterializationPayload(
 		"generation_id":     write.GenerationID,
 		"source_system":     write.SourceSystem,
 		"cause":             write.Cause,
-		"entity_keys":       payloadcore.UniqueSortedStrings(write.EntityKeys),
-		"related_scope_ids": payloadcore.UniqueSortedStrings(write.RelatedScopeIDs),
+		"entity_keys":       payload.UniqueSortedStrings(write.EntityKeys),
+		"related_scope_ids": payload.UniqueSortedStrings(write.RelatedScopeIDs),
 		"canonical_id":      canonicalID,
 	}
 }

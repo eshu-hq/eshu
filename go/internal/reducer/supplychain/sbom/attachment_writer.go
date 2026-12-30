@@ -13,8 +13,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 )
 
 // SBOMAttestationAttachmentFactKind aliases the fact kind this family writes
@@ -154,20 +154,20 @@ func sbomAttestationAttachmentPayload(
 		"slsa_provenance_config_source_uri":         decision.SLSAProvenanceConfigSourceURI,
 		"slsa_provenance_config_source_entry_point": decision.SLSAProvenanceConfigSourceEntryPoint,
 		"slsa_provenance_config_source_digest":      decision.SLSAProvenanceConfigSourceDigest,
-		"repository_ids":                            payloadcore.UniqueSortedStrings(decision.RepositoryIDs),
-		"workload_ids":                              payloadcore.UniqueSortedStrings(decision.WorkloadIDs),
-		"service_ids":                               payloadcore.UniqueSortedStrings(decision.ServiceIDs),
-		"warning_summaries":                         payloadcore.UniqueSortedStrings(decision.WarningSummaries),
+		"repository_ids":                            payload.UniqueSortedStrings(decision.RepositoryIDs),
+		"workload_ids":                              payload.UniqueSortedStrings(decision.WorkloadIDs),
+		"service_ids":                               payload.UniqueSortedStrings(decision.ServiceIDs),
+		"warning_summaries":                         payload.UniqueSortedStrings(decision.WarningSummaries),
 		"warning_summary_count":                     decision.WarningSummaryCount,
-		"evidence_fact_ids":                         payloadcore.UniqueSortedStrings(decision.EvidenceFactIDs),
+		"evidence_fact_ids":                         payload.UniqueSortedStrings(decision.EvidenceFactIDs),
 		"missing_evidence":                          sbomAttestationAttachmentStrings(decision.MissingEvidence),
-		"source_layer_kinds":                        payloadcore.UniqueSortedStrings(decision.SourceLayerKinds),
+		"source_layer_kinds":                        payload.UniqueSortedStrings(decision.SourceLayerKinds),
 		"source_layers":                             sbomAttestationAttachmentSourceLayers(decision),
 	}
 }
 
 func sbomAttestationAttachmentStrings(values []string) []string {
-	out := payloadcore.UniqueSortedStrings(values)
+	out := payload.UniqueSortedStrings(values)
 	if out == nil {
 		return []string{}
 	}
@@ -184,5 +184,5 @@ func sbomAttestationAttachmentSourceLayers(decision SBOMAttestationAttachmentDec
 	if decision.CanonicalWrites > 0 {
 		layers = append(layers, string(truth.LayerObservedResource))
 	}
-	return payloadcore.UniqueSortedStrings(layers)
+	return payload.UniqueSortedStrings(layers)
 }

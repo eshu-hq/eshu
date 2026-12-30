@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	rubycontroller "github.com/eshu-hq/eshu/go/internal/reducer/codeintel/ruby"
+	rubycontroller "github.com/eshu-hq/eshu/go/internal/reducer/code/reachability/ruby"
 )
 
 // routeLivenessOutcome is the #5494 result of evaluating one ancestry-confirmed

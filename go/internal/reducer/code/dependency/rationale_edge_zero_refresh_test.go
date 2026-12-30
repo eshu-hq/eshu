@@ -10,8 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestRationaleHandlerRefreshesValidFullRepositoryWithNoEdges(t *testing.T) {
@@ -21,7 +21,7 @@ func TestRationaleHandlerRefreshesValidFullRepositoryWithNoEdges(t *testing.T) {
 		FactLoader: &stubFactLoader{envelopes: []facts.Envelope{
 			rationaleRepositoryContextFact("run-full-zero"),
 			{
-				FactKind: factload.FactKindContentEntity,
+				FactKind: load.FactKindContentEntity,
 				Payload: map[string]any{
 					"repo_id":       "repo-123",
 					"entity_id":     "content-entity:plain",
@@ -52,7 +52,7 @@ func TestRationaleHandlerRefreshesValidFullRepositoryWithNoEdges(t *testing.T) {
 	// zero-edge refresh must retract it even though there are no replacement
 	// edge intents to write.
 	edges := newRationaleStateModelingEdgeWriter()
-	prior := []sharedintent.Row{{
+	prior := []model.Row{{
 		ProjectionDomain: reducercontract.DomainRationaleEdges,
 		RepositoryID:     "repo-123",
 		Payload: map[string]any{
@@ -131,7 +131,7 @@ func rationaleRepositoryContextFact(sourceRunID string) facts.Envelope {
 	if sourceRunID != "" {
 		payload["source_run_id"] = sourceRunID
 	}
-	return facts.Envelope{FactKind: factload.FactKindRepository, ScopeID: "scope-code", Payload: payload}
+	return facts.Envelope{FactKind: load.FactKindRepository, ScopeID: "scope-code", Payload: payload}
 }
 
 func rationaleMaterializationIntent() reducercontract.Intent {

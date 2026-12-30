@@ -11,9 +11,9 @@ import (
 	incidentcontract "github.com/eshu-hq/eshu/go/internal/contract/incident"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // IncidentRoutingRawEvidence is the raw, undecoded incident-routing evidence for
@@ -29,7 +29,7 @@ type IncidentRoutingRawEvidence = incidentcontract.IncidentRoutingRawEvidence[fa
 // pin it as their Symbol.
 func BuildIncidentRoutingEvidenceInputs(
 	raw IncidentRoutingRawEvidence,
-) ([]IncidentRoutingEvidenceInput, []factdecode.QuarantinedFact, error) {
+) ([]IncidentRoutingEvidenceInput, []decode.QuarantinedFact, error) {
 	return buildIncidentRoutingEvidenceInputs(raw)
 }
 
@@ -59,8 +59,8 @@ var DecodeIncidentRoutingDeclaredEvidence = incidentcontract.DecodeIncidentRouti
 // produced.
 func buildIncidentRoutingEvidenceInputs(
 	raw IncidentRoutingRawEvidence,
-) ([]IncidentRoutingEvidenceInput, []factdecode.QuarantinedFact, error) {
-	var quarantined []factdecode.QuarantinedFact
+) ([]IncidentRoutingEvidenceInput, []decode.QuarantinedFact, error) {
+	var quarantined []decode.QuarantinedFact
 
 	incidents := make([]IncidentRoutingIncident, 0)
 	applied := make([]IncidentRoutingAppliedEvidence, 0)
@@ -73,9 +73,9 @@ func buildIncidentRoutingEvidenceInputs(
 		}
 		switch env.FactKind {
 		case factsincident.IncidentRecordFactKind:
-			record, err := schemadecode.DecodeIncidentRecord(env)
+			record, err := schema.DecodeIncidentRecord(env)
 			if err != nil {
-				q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+				q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 				if fatal != nil {
 					return nil, nil, fatal
 				}
@@ -88,9 +88,9 @@ func buildIncidentRoutingEvidenceInputs(
 				incidents = append(incidents, incident)
 			}
 		case factsincident.IncidentRoutingAppliedPagerDutyResourceFactKind:
-			resource, err := schemadecode.DecodeIncidentRoutingAppliedPagerDutyResource(env)
+			resource, err := schema.DecodeIncidentRoutingAppliedPagerDutyResource(env)
 			if err != nil {
-				q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+				q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 				if fatal != nil {
 					return nil, nil, fatal
 				}
@@ -111,9 +111,9 @@ func buildIncidentRoutingEvidenceInputs(
 			}
 			applied = append(applied, incidentRoutingAppliedFromDecoded(env, resource))
 		case factsincident.IncidentRoutingObservedPagerDutyServiceFactKind:
-			service, err := schemadecode.DecodeIncidentRoutingObservedPagerDutyService(env)
+			service, err := schema.DecodeIncidentRoutingObservedPagerDutyService(env)
 			if err != nil {
-				q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+				q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 				if fatal != nil {
 					return nil, nil, fatal
 				}
@@ -124,9 +124,9 @@ func buildIncidentRoutingEvidenceInputs(
 			}
 			observed = append(observed, incidentRoutingObservedFromDecoded(env, service))
 		case factsincident.IncidentRoutingCoverageWarningFactKind:
-			warning, err := schemadecode.DecodeIncidentRoutingCoverageWarning(env)
+			warning, err := schema.DecodeIncidentRoutingCoverageWarning(env)
 			if err != nil {
-				q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+				q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 				if fatal != nil {
 					return nil, nil, fatal
 				}
@@ -168,24 +168,24 @@ func incidentRoutingIncidentFromDecoded(
 	env facts.Envelope,
 	record incidentv1.IncidentRecord,
 ) IncidentRoutingIncident {
-	serviceID := strings.TrimSpace(payloadcore.DerefString(record.ServiceID))
+	serviceID := strings.TrimSpace(payload.DerefString(record.ServiceID))
 	if serviceID == "" && record.Service != nil {
-		serviceID = strings.TrimSpace(payloadcore.DerefString(record.Service.ID))
+		serviceID = strings.TrimSpace(payload.DerefString(record.Service.ID))
 	}
 	var serviceName, serviceURL string
 	if record.Service != nil {
-		serviceName = strings.TrimSpace(payloadcore.DerefString(record.Service.Summary))
-		serviceURL = strings.TrimSpace(payloadcore.DerefString(record.Service.URL))
+		serviceName = strings.TrimSpace(payload.DerefString(record.Service.Summary))
+		serviceURL = strings.TrimSpace(payload.DerefString(record.Service.URL))
 	}
 	return IncidentRoutingIncident{
-		Provider:           payloadcore.FirstNonBlank(strings.TrimSpace(record.Provider), "pagerduty"),
+		Provider:           payload.FirstNonBlank(strings.TrimSpace(record.Provider), "pagerduty"),
 		ProviderIncidentID: strings.TrimSpace(record.ProviderIncidentID),
 		ScopeID:            env.ScopeID,
 		ServiceID:          serviceID,
 		ServiceName:        serviceName,
 		ServiceURL:         serviceURL,
 		EvidenceFactID:     env.FactID,
-		SourceURL:          payloadcore.FirstNonBlank(strings.TrimSpace(payloadcore.DerefString(record.SourceURL)), env.SourceRef.SourceURI),
+		SourceURL:          payload.FirstNonBlank(strings.TrimSpace(payload.DerefString(record.SourceURL)), env.SourceRef.SourceURI),
 		SourceConfidence:   env.SourceConfidence,
 		ObservedAt:         incidentRoutingFormatEnvelopeTime(env.ObservedAt),
 	}
@@ -205,9 +205,9 @@ func incidentRoutingAppliedFromDecoded(
 		SourceKind:                strings.TrimSpace(resource.SourceKind),
 		Outcome:                   strings.TrimSpace(resource.Outcome),
 		ResourceClass:             strings.TrimSpace(resource.ResourceClass),
-		ProviderObjectID:          strings.TrimSpace(payloadcore.DerefString(resource.ProviderObjectID)),
-		NameFingerprint:           strings.TrimSpace(payloadcore.DerefString(resource.NameFingerprint)),
-		EscalationPolicyReference: strings.TrimSpace(payloadcore.DerefString(resource.EscalationPolicyReference)),
+		ProviderObjectID:          strings.TrimSpace(payload.DerefString(resource.ProviderObjectID)),
+		NameFingerprint:           strings.TrimSpace(payload.DerefString(resource.NameFingerprint)),
+		EscalationPolicyReference: strings.TrimSpace(payload.DerefString(resource.EscalationPolicyReference)),
 		TerraformStateAddress:     strings.TrimSpace(resource.TerraformStateAddress),
 		ProviderAddress:           strings.TrimSpace(resource.ProviderAddress),
 		ModuleAddress:             strings.TrimSpace(resource.ModuleAddress),
@@ -234,16 +234,16 @@ func incidentRoutingObservedFromDecoded(
 		Outcome:                   strings.TrimSpace(service.Outcome),
 		ServiceID:                 strings.TrimSpace(service.ServiceID),
 		ProviderObjectID:          strings.TrimSpace(service.ProviderObjectID),
-		NameFingerprint:           strings.TrimSpace(payloadcore.DerefString(service.NameFingerprint)),
-		Status:                    strings.TrimSpace(payloadcore.DerefString(service.Status)),
-		EscalationPolicyReference: strings.TrimSpace(payloadcore.DerefString(service.EscalationPolicyReference)),
+		NameFingerprint:           strings.TrimSpace(payload.DerefString(service.NameFingerprint)),
+		Status:                    strings.TrimSpace(payload.DerefString(service.Status)),
+		EscalationPolicyReference: strings.TrimSpace(payload.DerefString(service.EscalationPolicyReference)),
 		DeclaredMatchState:        strings.TrimSpace(service.DeclaredMatchState),
-		DriftCandidateReason:      strings.TrimSpace(payloadcore.DerefString(service.DriftCandidateReason)),
+		DriftCandidateReason:      strings.TrimSpace(payload.DerefString(service.DriftCandidateReason)),
 		RedactionState:            strings.TrimSpace(service.RedactionState),
-		SourceURL:                 payloadcore.FirstNonBlank(strings.TrimSpace(payloadcore.DerefString(service.SourceURL)), env.SourceRef.SourceURI),
-		Disabled:                  payloadcore.DerefBool(service.Disabled),
-		Deleted:                   payloadcore.DerefBool(service.Deleted),
-		ManuallyCreated:           payloadcore.DerefBool(service.ManuallyCreated),
+		SourceURL:                 payload.FirstNonBlank(strings.TrimSpace(payload.DerefString(service.SourceURL)), env.SourceRef.SourceURI),
+		Disabled:                  payload.DerefBool(service.Disabled),
+		Deleted:                   payload.DerefBool(service.Deleted),
+		ManuallyCreated:           payload.DerefBool(service.ManuallyCreated),
 		ObservedAt:                incidentRoutingFormatEnvelopeTime(env.ObservedAt),
 	}
 }
@@ -260,8 +260,8 @@ func incidentRoutingWarningFromDecoded(
 		SourceClass:      strings.TrimSpace(warning.SourceClass),
 		SourceKind:       strings.TrimSpace(warning.SourceKind),
 		Reason:           strings.TrimSpace(warning.Reason),
-		ResourceClass:    strings.TrimSpace(payloadcore.DerefString(warning.ResourceClass)),
-		ProviderObjectID: strings.TrimSpace(payloadcore.DerefString(warning.ProviderObjectID)),
+		ResourceClass:    strings.TrimSpace(payload.DerefString(warning.ResourceClass)),
+		ProviderObjectID: strings.TrimSpace(payload.DerefString(warning.ProviderObjectID)),
 		ObservedAt:       incidentRoutingFormatEnvelopeTime(env.ObservedAt),
 	}
 }

@@ -17,7 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -478,7 +478,7 @@ func packageSourceRepositoryFact(
 	observedAt time.Time,
 ) facts.Envelope {
 	return facts.Envelope{
-		FactKind:      factload.FactKindRepository,
+		FactKind:      load.FactKindRepository,
 		ObservedAt:    observedAt,
 		IsTombstone:   tombstone,
 		StableFactKey: "repository:" + repositoryID,
@@ -524,7 +524,7 @@ func packageManifestDependencyFact(
 ) facts.Envelope {
 	return facts.Envelope{
 		FactID:        "manifest-dep:" + repositoryID + ":" + dependencyName,
-		FactKind:      factload.FactKindContentEntity,
+		FactKind:      load.FactKindContentEntity,
 		ObservedAt:    observedAt,
 		IsTombstone:   false,
 		SourceRef:     facts.Ref{SourceSystem: "git"},
@@ -563,7 +563,7 @@ func packageManifestDependencyFactWithMetadata(
 	}
 	return facts.Envelope{
 		FactID:        "manifest-dep:" + repositoryID + ":" + dependencyName,
-		FactKind:      factload.FactKindContentEntity,
+		FactKind:      load.FactKindContentEntity,
 		ObservedAt:    observedAt,
 		IsTombstone:   false,
 		SourceRef:     facts.Ref{SourceSystem: "git"},

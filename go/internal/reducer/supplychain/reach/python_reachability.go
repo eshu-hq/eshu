@@ -11,13 +11,13 @@ import (
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/source"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // PythonReachabilityParserImport defines a supply-chain domain constant in the reach package.
@@ -67,13 +67,13 @@ func PythonReachabilityRepositoryIDsByScope(
 
 	out := map[PythonReachabilityRepositoryScope][]string{}
 	for _, envelope := range envelopes {
-		if envelope.FactKind != factload.FactKindRepository || envelope.IsTombstone {
+		if envelope.FactKind != load.FactKindRepository || envelope.IsTombstone {
 			continue
 		}
-		repositoryID := payloadcore.FirstNonBlank(
-			payloadcore.PayloadStr(envelope.Payload, "graph_id"),
-			payloadcore.PayloadStr(envelope.Payload, "repo_id"),
-			payloadcore.PayloadStr(envelope.Payload, "repository_id"),
+		repositoryID := payload.FirstNonBlank(
+			payload.PayloadStr(envelope.Payload, "graph_id"),
+			payload.PayloadStr(envelope.Payload, "repo_id"),
+			payload.PayloadStr(envelope.Payload, "repository_id"),
 			source.RepositoryIDFromScope(envelope.ScopeID),
 		)
 		if _, ok := needed[repositoryID]; !ok {
@@ -89,7 +89,7 @@ func PythonReachabilityRepositoryIDsByScope(
 		out[repoScope] = append(out[repoScope], repositoryID)
 	}
 	for repoScope, ids := range out {
-		out[repoScope] = payloadcore.UniqueSortedStrings(ids)
+		out[repoScope] = payload.UniqueSortedStrings(ids)
 	}
 	return out
 }
@@ -121,10 +121,10 @@ func SupplyChainImpactHasPyPIEvidence(envelopes []facts.Envelope) bool {
 		case chain.VulnerabilityAffectedPackageFactKind,
 			chain.PackageRegistryPackageFactKind,
 			correlation.PackageConsumptionFactKind:
-			if version.NormalizedSupplyChainVersionEcosystem(payloadcore.PayloadStr(envelope.Payload, "ecosystem")) == "pypi" {
+			if version.NormalizedSupplyChainVersionEcosystem(payload.PayloadStr(envelope.Payload, "ecosystem")) == "pypi" {
 				return true
 			}
-			if strings.HasPrefix(packageidentity.LowerASCII(payloadcore.PayloadStr(envelope.Payload, "package_id")), "pkg:pypi/") {
+			if strings.HasPrefix(packageidentity.LowerASCII(payload.PayloadStr(envelope.Payload, "package_id")), "pkg:pypi/") {
 				return true
 			}
 		}
@@ -138,9 +138,9 @@ func AppendPythonReachabilityEvidence(
 	fileFactIDs []string,
 ) {
 	finding.EvidenceFactIDs = append(finding.EvidenceFactIDs, fileFactIDs...)
-	finding.EvidencePath = append(finding.EvidencePath, factload.FactKindFile)
-	finding.EvidenceFactIDs = payloadcore.UniqueSortedStrings(finding.EvidenceFactIDs)
-	finding.EvidencePath = payloadcore.UniqueSortedStrings(finding.EvidencePath)
+	finding.EvidencePath = append(finding.EvidencePath, load.FactKindFile)
+	finding.EvidenceFactIDs = payload.UniqueSortedStrings(finding.EvidenceFactIDs)
+	finding.EvidencePath = payload.UniqueSortedStrings(finding.EvidencePath)
 }
 
 // HasParserEvidence handles this operation in the reach package.
@@ -155,17 +155,17 @@ func (e PythonReachabilityRepositoryEvidence) HasParserEvidence() bool {
 
 // ImportFactIDs handles this operation in the reach package.
 func (e PythonReachabilityRepositoryEvidence) ImportFactIDs(identity string) []string {
-	return payloadcore.UniqueSortedStrings(e.importedModules[identity])
+	return payload.UniqueSortedStrings(e.importedModules[identity])
 }
 
 // CallFactIDs handles this operation in the reach package.
 func (e PythonReachabilityRepositoryEvidence) CallFactIDs(identity string) []string {
-	return payloadcore.UniqueSortedStrings(e.calledModules[identity])
+	return payload.UniqueSortedStrings(e.calledModules[identity])
 }
 
 // DecoratorFactIDs handles this operation in the reach package.
 func (e PythonReachabilityRepositoryEvidence) DecoratorFactIDs(identity string) []string {
-	return payloadcore.UniqueSortedStrings(e.decoratedModules[identity])
+	return payload.UniqueSortedStrings(e.decoratedModules[identity])
 }
 
 // ScipCallFactIDs handles this operation in the reach package.
@@ -176,7 +176,7 @@ func (e PythonReachabilityRepositoryEvidence) ScipCallFactIDs(identity string) [
 			factIDs = append(factIDs, symbolFactIDs...)
 		}
 	}
-	return payloadcore.UniqueSortedStrings(factIDs)
+	return payload.UniqueSortedStrings(factIDs)
 }
 
 // AmbiguousMissingEvidence handles this operation in the reach package.
@@ -188,11 +188,11 @@ func (e PythonReachabilityRepositoryEvidence) AmbiguousMissingEvidence(reason st
 	if e.pluginLoading {
 		missing = append(missing, "python plugin loading evidence ambiguous")
 	}
-	return payloadcore.UniqueSortedStrings(missing)
+	return payload.UniqueSortedStrings(missing)
 }
 
 // PythonPackageAPIIdentities executes supply-chain reducer logic in the reach package.
-func PythonPackageAPIIdentities(pkg supplychainmodel.AffectedPackage) []string {
+func PythonPackageAPIIdentities(pkg model.AffectedPackage) []string {
 	candidates := []string{
 		strings.TrimSpace(pkg.Name),
 		pythonPackageNameFromPURL(pkg.PURL),
@@ -206,7 +206,7 @@ func PythonPackageAPIIdentities(pkg supplychainmodel.AffectedPackage) []string {
 		}
 		identities = append(identities, identity)
 	}
-	return payloadcore.UniqueSortedStrings(identities)
+	return payload.UniqueSortedStrings(identities)
 }
 
 func pythonPackageNameFromPackageID(packageID string) string {
@@ -305,18 +305,18 @@ func collectPythonImportEvidence(
 	fileData map[string]any,
 ) map[string]string {
 	aliases := make(map[string]string)
-	for _, entry := range payloadcore.MapSlice(fileData["imports"]) {
-		if lang := strings.ToLower(strings.TrimSpace(payloadcore.PayloadStr(entry, "lang"))); lang != "" && lang != "python" {
+	for _, entry := range payload.MapSlice(fileData["imports"]) {
+		if lang := strings.ToLower(strings.TrimSpace(payload.PayloadStr(entry, "lang"))); lang != "" && lang != "python" {
 			continue
 		}
-		root := pythonImportRoot(payloadcore.FirstNonBlank(payloadcore.PayloadStr(entry, "source"), payloadcore.PayloadStr(entry, "name")))
+		root := pythonImportRoot(payload.FirstNonBlank(payload.PayloadStr(entry, "source"), payload.PayloadStr(entry, "name")))
 		if root == "" {
 			continue
 		}
 		evidence.importedModules[root] = append(evidence.importedModules[root], factID)
 		for _, alias := range []string{
-			payloadcore.PayloadStr(entry, "alias"),
-			payloadcore.PayloadStr(entry, "name"),
+			payload.PayloadStr(entry, "alias"),
+			payload.PayloadStr(entry, "name"),
 		} {
 			if aliasRoot := pythonImportRoot(alias); aliasRoot != "" {
 				aliases[aliasRoot] = root
@@ -332,11 +332,11 @@ func collectPythonCallEvidence(
 	fileData map[string]any,
 	aliases map[string]string,
 ) {
-	for _, call := range payloadcore.MapSlice(fileData["function_calls"]) {
-		if lang := strings.ToLower(strings.TrimSpace(payloadcore.PayloadStr(call, "lang"))); lang != "" && lang != "python" {
+	for _, call := range payload.MapSlice(fileData["function_calls"]) {
+		if lang := strings.ToLower(strings.TrimSpace(payload.PayloadStr(call, "lang"))); lang != "" && lang != "python" {
 			continue
 		}
-		fullName := payloadcore.FirstNonBlank(payloadcore.PayloadStr(call, "full_name"), payloadcore.PayloadStr(call, "name"))
+		fullName := payload.FirstNonBlank(payload.PayloadStr(call, "full_name"), payload.PayloadStr(call, "name"))
 		if pythonDynamicImportCall(fullName) {
 			evidence.dynamicImport = true
 		}
@@ -361,8 +361,8 @@ func collectPythonDecoratorEvidence(
 	aliases map[string]string,
 ) {
 	for _, bucket := range []string{"functions", "classes"} {
-		for _, entity := range payloadcore.MapSlice(fileData[bucket]) {
-			for _, decorator := range payloadcore.SemanticPayloadStringSlice(entity, "decorators") {
+		for _, entity := range payload.MapSlice(fileData[bucket]) {
+			for _, decorator := range payload.SemanticPayloadStringSlice(entity, "decorators") {
 				root := pythonImportRoot(decorator)
 				if root == "" {
 					continue

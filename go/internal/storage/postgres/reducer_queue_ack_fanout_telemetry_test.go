@@ -20,6 +20,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/attribute"
@@ -53,7 +54,7 @@ func TestReducerContentionGateAckFanoutTelemetryLive(t *testing.T) {
 	}
 	assertCrossScopeConsumerState(t, ctx, database, id, "succeeded", false)
 	event := insertCrossScopeCompletionEvent(t, ctx, database, reducer.DomainCICDRunCorrelation, "claimed", "telemetry-fanout", now.Add(time.Hour), 1, now.Add(-10*time.Second))
-	lease := reducer.CrossScopeCompletionLease{EventID: event, ProducerDomain: reducer.DomainCICDRunCorrelation, LeaseOwner: "telemetry-fanout", ClaimEpoch: 1, AttemptCount: 1}
+	lease := engine.CrossScopeCompletionLease{EventID: event, ProducerDomain: reducer.DomainCICDRunCorrelation, LeaseOwner: "telemetry-fanout", ClaimEpoch: 1, AttemptCount: 1}
 	observer := NewQueueObserverStore(SQLDB{DB: database})
 	observer.Now = func() time.Time { return now }
 	// A separate reader keeps gauge callbacks from adding database timings to the
@@ -91,7 +92,7 @@ func TestReducerContentionGateAckFanoutTelemetryErrors(t *testing.T) {
 		t.Fatalf("ACK error=%v", err)
 	}
 	store := completionstore.NewCrossScopeCompletionStore(observed)
-	lease := reducer.CrossScopeCompletionLease{EventID: 17, ProducerDomain: reducer.DomainCICDRunCorrelation, LeaseOwner: "telemetry-fanout", ClaimEpoch: 3, AttemptCount: 2}
+	lease := engine.CrossScopeCompletionLease{EventID: 17, ProducerDomain: reducer.DomainCICDRunCorrelation, LeaseOwner: "telemetry-fanout", ClaimEpoch: 3, AttemptCount: 2}
 	adapter := &ackFanoutTelemetryQueue{CrossScopeCompletionQueue: store, lease: lease}
 	record := runAckFanoutTelemetryRunner(t, adapter)
 	if record["msg"] != "cross-scope completion fanout failed" {
@@ -201,31 +202,31 @@ func assertAckFanoutTelemetry(t *testing.T, ctx context.Context, reader *sdkmetr
 // Claim supplies the seeded lease once. Fanout is the real store call; Retry is
 // captured to keep the controlled-error test independent of retry SQL emission.
 type ackFanoutTelemetryQueue struct {
-	reducer.CrossScopeCompletionQueue
-	lease      reducer.CrossScopeCompletionLease
+	engine.CrossScopeCompletionQueue
+	lease      engine.CrossScopeCompletionLease
 	claimed    bool
 	retryCause error
 }
 
-func (q *ackFanoutTelemetryQueue) Claim(context.Context, string, time.Duration) (reducer.CrossScopeCompletionLease, bool, error) {
+func (q *ackFanoutTelemetryQueue) Claim(context.Context, string, time.Duration) (engine.CrossScopeCompletionLease, bool, error) {
 	if q.claimed {
-		return reducer.CrossScopeCompletionLease{}, false, nil
+		return engine.CrossScopeCompletionLease{}, false, nil
 	}
 	q.claimed = true
 	return q.lease, true, nil
 }
 
-func (q *ackFanoutTelemetryQueue) Retry(_ context.Context, _ reducer.CrossScopeCompletionLease, cause error, _ time.Time) error {
+func (q *ackFanoutTelemetryQueue) Retry(_ context.Context, _ engine.CrossScopeCompletionLease, cause error, _ time.Time) error {
 	q.retryCause = cause
 	return nil
 }
 
-func runAckFanoutTelemetryRunner(t *testing.T, queue reducer.CrossScopeCompletionQueue) map[string]any {
+func runAckFanoutTelemetryRunner(t *testing.T, queue engine.CrossScopeCompletionQueue) map[string]any {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	var output bytes.Buffer
-	runner := reducer.CrossScopeCompletionRunner{
+	runner := engine.CrossScopeCompletionRunner{
 		Queue: queue, LeaseOwner: "telemetry-fanout", LeaseTTL: time.Hour,
 		Logger: slog.New(slog.NewJSONHandler(&output, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		Wait:   func(context.Context, time.Duration) error { cancel(); return context.Canceled },

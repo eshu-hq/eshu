@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa/graphdump"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa/materializededges"
 )
@@ -48,10 +48,10 @@ func TestMaterializedEdgeDomainPredicateResolvesCloudResource(t *testing.T) {
 		t.Fatal("a finite-set family resolved as predicate-scoped")
 	}
 	// Pairing is same-writer: the AWS prefix with the GCP stamp is foreign.
-	if predicate.Matches("AWS_USES_KMS_KEY", reducer.GCPRelationshipEvidenceSource(), []string{"CloudResource"}, []string{"CloudResource"}) {
+	if predicate.Matches("AWS_USES_KMS_KEY", cloud.GCPRelationshipEvidenceSource(), []string{"CloudResource"}, []string{"CloudResource"}) {
 		t.Error("predicate matched a cross-writer (prefix, evidence_source) pairing")
 	}
-	if !predicate.Matches("AWS_USES_KMS_KEY", reducer.AWSRelationshipEvidenceSource(), []string{"CloudResource"}, []string{"CloudResource"}) {
+	if !predicate.Matches("AWS_USES_KMS_KEY", cloud.AWSRelationshipEvidenceSource(), []string{"CloudResource"}, []string{"CloudResource"}) {
 		t.Error("predicate did not match its own writer's edge shape")
 	}
 }
@@ -68,11 +68,11 @@ func TestRunAssertEdgesCommandCloudResourcePredicate(t *testing.T) {
   "note": "test fixture",
   "edges": [
     {"relationship_type": "AWS_USES_KMS_KEY", "source_entity_id": "aws-src", "target_entity_id": "aws-dst",
-     "properties": {"evidence_source": "` + reducer.AWSRelationshipEvidenceSource() + `"}},
+     "properties": {"evidence_source": "` + cloud.AWSRelationshipEvidenceSource() + `"}},
     {"relationship_type": "GCP_INSTANCE_TO_DISK", "source_entity_id": "gcp-src", "target_entity_id": "gcp-dst",
-     "properties": {"evidence_source": "` + reducer.GCPRelationshipEvidenceSource() + `"}},
+     "properties": {"evidence_source": "` + cloud.GCPRelationshipEvidenceSource() + `"}},
     {"relationship_type": "AZURE_managed_by", "source_entity_id": "az-src", "target_entity_id": "az-dst",
-     "properties": {"evidence_source": "` + reducer.AzureRelationshipEvidenceSource() + `"}}
+     "properties": {"evidence_source": "` + cloud.AzureRelationshipEvidenceSource() + `"}}
   ]
 }`
 	expectedPath := filepath.Join(t.TempDir(), "expected.json")
@@ -81,20 +81,20 @@ func TestRunAssertEdgesCommandCloudResourcePredicate(t *testing.T) {
 	}
 
 	graph := fakeEdgeReader{edges: []graphdump.Edge{
-		cloudResourcePredicateEdge("AWS_USES_KMS_KEY", "aws-src", "aws-dst", reducer.AWSRelationshipEvidenceSource()),
-		cloudResourcePredicateEdge("GCP_INSTANCE_TO_DISK", "gcp-src", "gcp-dst", reducer.GCPRelationshipEvidenceSource()),
-		cloudResourcePredicateEdge("AZURE_managed_by", "az-src", "az-dst", reducer.AzureRelationshipEvidenceSource()),
+		cloudResourcePredicateEdge("AWS_USES_KMS_KEY", "aws-src", "aws-dst", cloud.AWSRelationshipEvidenceSource()),
+		cloudResourcePredicateEdge("GCP_INSTANCE_TO_DISK", "gcp-src", "gcp-dst", cloud.GCPRelationshipEvidenceSource()),
+		cloudResourcePredicateEdge("AZURE_managed_by", "az-src", "az-dst", cloud.AzureRelationshipEvidenceSource()),
 		// Near misses the predicate must ignore:
-		cloudResourcePredicateEdge("AWS_USES_KMS_KEY", "x1", "x2", reducer.GCPRelationshipEvidenceSource()), // cross pairing
-		cloudResourcePredicateEdge("AWS_COVERS_VPC", "x3", "x4", "reducer/aws-observability-coverage"),      // prefixed, foreign stamp
-		cloudResourcePredicateEdge("USES_KMS_KEY", "x5", "x6", reducer.AWSRelationshipEvidenceSource()),     // unprefixed
+		cloudResourcePredicateEdge("AWS_USES_KMS_KEY", "x1", "x2", cloud.GCPRelationshipEvidenceSource()), // cross pairing
+		cloudResourcePredicateEdge("AWS_COVERS_VPC", "x3", "x4", "reducer/aws-observability-coverage"),    // prefixed, foreign stamp
+		cloudResourcePredicateEdge("USES_KMS_KEY", "x5", "x6", cloud.AWSRelationshipEvidenceSource()),     // unprefixed
 		{ // right type and stamp, wrong target label
 			Type:       "AWS_USES_KMS_KEY",
 			FromLabels: []string{"CloudResource"},
 			ToLabels:   []string{"Workload"},
 			FromProps:  map[string]any{"uid": "x7"},
 			ToProps:    map[string]any{"uid": "x8"},
-			Props:      map[string]any{"evidence_source": reducer.AWSRelationshipEvidenceSource()},
+			Props:      map[string]any{"evidence_source": cloud.AWSRelationshipEvidenceSource()},
 		},
 		sqlEdge("CONTAINS", "r", "f"), // unrelated family noise
 	}}
@@ -117,7 +117,7 @@ func TestRunAssertEdgesCommandCloudResourcePredicate(t *testing.T) {
 	// A predicate-matching edge the fixture does not name is an extra: the
 	// open vocabulary must not make the gate blind to spurious verbs.
 	graph.edges = append(graph.edges,
-		cloudResourcePredicateEdge("AWS_BRAND_NEW_VERB", "aws-src", "aws-dst", reducer.AWSRelationshipEvidenceSource()))
+		cloudResourcePredicateEdge("AWS_BRAND_NEW_VERB", "aws-src", "aws-dst", cloud.AWSRelationshipEvidenceSource()))
 	err = runAssertEdgesCommand(context.Background(), []string{"-domain", "cloud_resource", "-expected", expectedPath}, &stdout, &stderr)
 	if err == nil || !strings.Contains(err.Error(), "AWS_BRAND_NEW_VERB") {
 		t.Fatalf("runAssertEdgesCommand(unexpected predicate edge) = %v, want an extra-edge failure naming the verb", err)
@@ -152,19 +152,19 @@ func cloudResourceScopedExpected() []materializededges.ExpectedEdge {
 	return []materializededges.ExpectedEdge{
 		{
 			RelationshipType: "AWS_USES_KMS_KEY", SourceEntityID: "aws-src", TargetEntityID: "aws-dst",
-			Properties: map[string]string{"evidence_source": reducer.AWSRelationshipEvidenceSource()},
+			Properties: map[string]string{"evidence_source": cloud.AWSRelationshipEvidenceSource()},
 		},
 		{
 			RelationshipType: "AWS_USES_SUBNET", SourceEntityID: "aws-src", TargetEntityID: "aws-net",
-			Properties: map[string]string{"evidence_source": reducer.AWSRelationshipEvidenceSource()},
+			Properties: map[string]string{"evidence_source": cloud.AWSRelationshipEvidenceSource()},
 		},
 		{
 			RelationshipType: "GCP_INSTANCE_TO_DISK", SourceEntityID: "gcp-src", TargetEntityID: "gcp-dst",
-			Properties: map[string]string{"evidence_source": reducer.GCPRelationshipEvidenceSource()},
+			Properties: map[string]string{"evidence_source": cloud.GCPRelationshipEvidenceSource()},
 		},
 		{
 			RelationshipType: "AZURE_managed_by", SourceEntityID: "az-src", TargetEntityID: "az-dst",
-			Properties: map[string]string{"evidence_source": reducer.AzureRelationshipEvidenceSource()},
+			Properties: map[string]string{"evidence_source": cloud.AzureRelationshipEvidenceSource()},
 		},
 	}
 }
@@ -174,11 +174,11 @@ func cloudResourceScopedExpected() []materializededges.ExpectedEdge {
 // stamp and :CloudResource endpoints as the fixture's own GCP edge.
 func cloudResourceScopedGraph() []graphdump.Edge {
 	return []graphdump.Edge{
-		cloudResourceScopedEdge("AWS_USES_KMS_KEY", "aws-src", "aws-dst", reducer.AWSRelationshipEvidenceSource(), cloudResourceTestAWSScope),
-		cloudResourceScopedEdge("AWS_USES_SUBNET", "aws-src", "aws-net", reducer.AWSRelationshipEvidenceSource(), cloudResourceTestAWSScope),
-		cloudResourceScopedEdge("GCP_INSTANCE_TO_DISK", "gcp-src", "gcp-dst", reducer.GCPRelationshipEvidenceSource(), cloudResourceTestGCPScope),
-		cloudResourceScopedEdge("AZURE_managed_by", "az-src", "az-dst", reducer.AzureRelationshipEvidenceSource(), cloudResourceTestAzureScope),
-		cloudResourceScopedEdge("GCP_synthetic_contained_in", "gcp-src", "gcp-dst", reducer.GCPRelationshipEvidenceSource(), cloudResourceTestOtherScope),
+		cloudResourceScopedEdge("AWS_USES_KMS_KEY", "aws-src", "aws-dst", cloud.AWSRelationshipEvidenceSource(), cloudResourceTestAWSScope),
+		cloudResourceScopedEdge("AWS_USES_SUBNET", "aws-src", "aws-net", cloud.AWSRelationshipEvidenceSource(), cloudResourceTestAWSScope),
+		cloudResourceScopedEdge("GCP_INSTANCE_TO_DISK", "gcp-src", "gcp-dst", cloud.GCPRelationshipEvidenceSource(), cloudResourceTestGCPScope),
+		cloudResourceScopedEdge("AZURE_managed_by", "az-src", "az-dst", cloud.AzureRelationshipEvidenceSource(), cloudResourceTestAzureScope),
+		cloudResourceScopedEdge("GCP_synthetic_contained_in", "gcp-src", "gcp-dst", cloud.GCPRelationshipEvidenceSource(), cloudResourceTestOtherScope),
 	}
 }
 
@@ -236,7 +236,7 @@ func TestAssertMaterializedEdgesScopedStillCatchesInScopeViolation(t *testing.T)
 	}
 
 	planted := append(append([]graphdump.Edge(nil), clean...),
-		cloudResourceScopedEdge("AWS_BRAND_NEW_VERB", "aws-src", "aws-dst", reducer.AWSRelationshipEvidenceSource(), cloudResourceTestAWSScope))
+		cloudResourceScopedEdge("AWS_BRAND_NEW_VERB", "aws-src", "aws-dst", cloud.AWSRelationshipEvidenceSource(), cloudResourceTestAWSScope))
 	err := assertMaterializedEdgesScoped(context.Background(), fakeEdgeReader{edges: planted},
 		"cloud_resource", nil, &predicate, nil, nil, expected, scopes)
 	if err == nil || !strings.Contains(err.Error(), "AWS_BRAND_NEW_VERB") {
@@ -253,13 +253,13 @@ func TestRunAssertEdgesCommandCloudResourceScopesFlag(t *testing.T) {
   "note": "test fixture",
   "edges": [
     {"relationship_type": "AWS_USES_KMS_KEY", "source_entity_id": "aws-src", "target_entity_id": "aws-dst",
-     "properties": {"evidence_source": "` + reducer.AWSRelationshipEvidenceSource() + `"}},
+     "properties": {"evidence_source": "` + cloud.AWSRelationshipEvidenceSource() + `"}},
     {"relationship_type": "AWS_USES_SUBNET", "source_entity_id": "aws-src", "target_entity_id": "aws-net",
-     "properties": {"evidence_source": "` + reducer.AWSRelationshipEvidenceSource() + `"}},
+     "properties": {"evidence_source": "` + cloud.AWSRelationshipEvidenceSource() + `"}},
     {"relationship_type": "GCP_INSTANCE_TO_DISK", "source_entity_id": "gcp-src", "target_entity_id": "gcp-dst",
-     "properties": {"evidence_source": "` + reducer.GCPRelationshipEvidenceSource() + `"}},
+     "properties": {"evidence_source": "` + cloud.GCPRelationshipEvidenceSource() + `"}},
     {"relationship_type": "AZURE_managed_by", "source_entity_id": "az-src", "target_entity_id": "az-dst",
-     "properties": {"evidence_source": "` + reducer.AzureRelationshipEvidenceSource() + `"}}
+     "properties": {"evidence_source": "` + cloud.AzureRelationshipEvidenceSource() + `"}}
   ]
 }`
 	expectedPath := filepath.Join(t.TempDir(), "expected.json")

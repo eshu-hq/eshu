@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/secret/access"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa/familyodu"
 )
 
@@ -191,17 +191,17 @@ func TestDirectAWSSharedCellLiveEdgeSets(t *testing.T) {
 		for _, env := range envs {
 			switch env.FactKind {
 			case "kubernetes_live.pod_template":
-				workloadEndpoints[payloadcore.PayloadString(env.Payload, "object_id")] = true
+				workloadEndpoints[payload.PayloadString(env.Payload, "object_id")] = true
 			case "aws_resource":
-				cloudEndpoints[payloadcore.CloudResourceUID(
-					payloadcore.PayloadString(env.Payload, "account_id"),
-					payloadcore.PayloadString(env.Payload, "region"),
-					payloadcore.PayloadString(env.Payload, "resource_type"),
-					payloadcore.PayloadString(env.Payload, "resource_id"),
+				cloudEndpoints[payload.CloudResourceUID(
+					payload.PayloadString(env.Payload, "account_id"),
+					payload.PayloadString(env.Payload, "region"),
+					payload.PayloadString(env.Payload, "resource_type"),
+					payload.PayloadString(env.Payload, "resource_id"),
 				)] = true
 			}
 		}
-		rows, quarantined, err := secretsiam.ProjectSecretsIAMGraphRows(envs, envs[0].ScopeID, envs[0].GenerationID)
+		rows, quarantined, err := access.ProjectSecretsIAMGraphRows(envs, envs[0].ScopeID, envs[0].GenerationID)
 		if err != nil || len(quarantined) != 0 {
 			t.Fatalf("project cassette %s: err=%v quarantined=%d", path, err, len(quarantined))
 		}

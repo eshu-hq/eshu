@@ -10,7 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 
-	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
+	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory/group"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 

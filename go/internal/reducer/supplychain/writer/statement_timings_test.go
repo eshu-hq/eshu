@@ -12,10 +12,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/winners"
 
+	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write/testutil"
 	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"

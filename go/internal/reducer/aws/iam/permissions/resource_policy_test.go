@@ -9,8 +9,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy"
 )
 
 func canPerformResourcePolicyEnvelope(
@@ -88,7 +88,7 @@ func TestIAMCanPerformResourcePolicyExactPrincipalEmitsEdge(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExtractIAMCanPerformEdges() error = %v, want nil", err)
 	}
-	edge := canPerformEdgeFor(result.Edges, uidOf(iampolicy.ResourceTypeUser, attackerUserARN), canPerformUID(iamCanPerformResourceTypeS3Bucket, canPerformBucketARN))
+	edge := canPerformEdgeFor(result.Edges, uidOf(policy.ResourceTypeUser, attackerUserARN), canPerformUID(iamCanPerformResourceTypeS3Bucket, canPerformBucketARN))
 	if edge == nil {
 		t.Fatalf("expected resource-policy CAN_PERFORM edge; rows=%v tally=%+v", result.Edges, result.Tally)
 	}
@@ -286,7 +286,7 @@ func TestIAMCanPerformResourcePolicyObjectPatternTargetsAttachedBucket(t *testin
 	if err != nil {
 		t.Fatalf("ExtractIAMCanPerformEdges() error = %v, want nil", err)
 	}
-	edge := canPerformEdgeFor(result.Edges, uidOf(iampolicy.ResourceTypeUser, attackerUserARN), canPerformUID(iamCanPerformResourceTypeS3Bucket, canPerformBucketARN))
+	edge := canPerformEdgeFor(result.Edges, uidOf(policy.ResourceTypeUser, attackerUserARN), canPerformUID(iamCanPerformResourceTypeS3Bucket, canPerformBucketARN))
 	if edge == nil {
 		t.Fatalf("object-prefix bucket policy must resolve to the attached bucket; rows=%v tally=%+v", result.Edges, result.Tally)
 	}
@@ -320,7 +320,7 @@ func TestIAMCanPerformResourcePolicyKMSWildcardResourceTargetsAttachedKey(t *tes
 	if err != nil {
 		t.Fatalf("ExtractIAMCanPerformEdges() error = %v, want nil", err)
 	}
-	edge := canPerformEdgeFor(result.Edges, uidOf(iampolicy.ResourceTypeUser, attackerUserARN), canPerformUID(iamCanPerformResourceTypeKMSKey, canPerformKMSKeyARN))
+	edge := canPerformEdgeFor(result.Edges, uidOf(policy.ResourceTypeUser, attackerUserARN), canPerformUID(iamCanPerformResourceTypeKMSKey, canPerformKMSKeyARN))
 	if edge == nil {
 		t.Fatalf("KMS wildcard resource must resolve to the attached key; rows=%v tally=%+v", result.Edges, result.Tally)
 	}
@@ -375,10 +375,10 @@ func TestIAMCanPerformResourcePolicyUsesProvidedCatalog(t *testing.T) {
 	catalog := map[string]Action{
 		action: {Action: action, ExpectedResourceType: iamCanPerformResourceTypeS3Bucket},
 	}
-	edges := make(map[iampolicy.EdgeKey]*iamCanPerformEdgeAccumulator)
+	edges := make(map[policy.EdgeKey]*iamCanPerformEdgeAccumulator)
 	var tally iamCanPerformTally
 
-	index, _, err := cloudjoin.BuildCloudResourceJoinIndex(resources)
+	index, _, err := join.BuildCloudResourceJoinIndex(resources)
 	if err != nil {
 		t.Fatalf("cloudjoin.BuildCloudResourceJoinIndex() error = %v, want nil", err)
 	}
@@ -401,7 +401,7 @@ func TestIAMCanPerformResourcePolicyUsesProvidedCatalog(t *testing.T) {
 	}
 	rows := buildIAMCanPerformEdgeRows(edges, make(map[string]int))
 
-	edge := canPerformEdgeFor(rows, uidOf(iampolicy.ResourceTypeUser, attackerUserARN), canPerformUID(iamCanPerformResourceTypeS3Bucket, canPerformBucketARN))
+	edge := canPerformEdgeFor(rows, uidOf(policy.ResourceTypeUser, attackerUserARN), canPerformUID(iamCanPerformResourceTypeS3Bucket, canPerformBucketARN))
 	if edge == nil {
 		t.Fatalf("custom catalog action should emit a resource-policy edge; rows=%v tally=%+v", rows, tally)
 	}
@@ -434,7 +434,7 @@ func TestIAMCanPerformIdentityAndResourcePolicySourcesMerge(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExtractIAMCanPerformEdges() error = %v, want nil", err)
 	}
-	edge := canPerformEdgeFor(result.Edges, uidOf(iampolicy.ResourceTypeUser, attackerUserARN), canPerformUID(iamCanPerformResourceTypeS3Bucket, canPerformBucketARN))
+	edge := canPerformEdgeFor(result.Edges, uidOf(policy.ResourceTypeUser, attackerUserARN), canPerformUID(iamCanPerformResourceTypeS3Bucket, canPerformBucketARN))
 	if edge == nil {
 		t.Fatalf("expected merged identity/resource-policy edge; rows=%v tally=%+v", result.Edges, result.Tally)
 	}

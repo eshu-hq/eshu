@@ -10,10 +10,10 @@ import (
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 const (
@@ -94,13 +94,13 @@ func ExtractEC2BlockDeviceKMSPostureRows(
 	resourceEnvelopes []facts.Envelope,
 	relationshipEnvelopes []facts.Envelope,
 	postureEnvelopes []facts.Envelope,
-) ([]map[string]any, ec2BlockDeviceKMSPostureTally, []factdecode.QuarantinedFact, error) {
+) ([]map[string]any, ec2BlockDeviceKMSPostureTally, []decode.QuarantinedFact, error) {
 	tally := newEC2BlockDeviceKMSPostureTally()
 	if len(postureEnvelopes) == 0 {
 		return nil, tally, nil, nil
 	}
 
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	index, indexQuarantined, err := buildEC2BlockDeviceKMSIndex(resourceEnvelopes, relationshipEnvelopes)
 	if err != nil {
 		return nil, tally, nil, err
@@ -219,7 +219,7 @@ func deriveEC2BlockDeviceKMSDecision(
 		decision.encryptedVolumeCount++
 		kmsKeys = append(kmsKeys, key.id)
 	}
-	decision.kmsKeyIDs = payloadcore.UniqueSortedStrings(kmsKeys)
+	decision.kmsKeyIDs = payload.UniqueSortedStrings(kmsKeys)
 	decision.kmsKeyCount = int64(len(decision.kmsKeyIDs))
 	decision.state, decision.reason = ec2BlockDeviceKMSAggregate(decision, reason)
 	return decision
@@ -245,7 +245,7 @@ func ec2BlockDeviceKMSAttachmentReason(posture awsv1.EC2InstancePosture, volume 
 	if len(volume.attachments) == 0 {
 		return ec2BlockDeviceKMSReasonVolumeDetached
 	}
-	instanceID := payloadcore.DerefString(posture.InstanceID)
+	instanceID := payload.DerefString(posture.InstanceID)
 	for _, attachment := range volume.attachments {
 		if attachment.instanceID != instanceID {
 			continue
@@ -267,9 +267,9 @@ func ec2BlockDeviceKMSVolumeIDs(posture awsv1.EC2InstancePosture) []string {
 	}
 	values := make([]string, 0, len(posture.BlockDevices))
 	for _, device := range posture.BlockDevices {
-		values = append(values, payloadcore.DerefString(device.VolumeID))
+		values = append(values, payload.DerefString(device.VolumeID))
 	}
-	return payloadcore.UniqueSortedStrings(values)
+	return payload.UniqueSortedStrings(values)
 }
 
 // ec2BlockDeviceKMSPostureItem pairs a decoded ec2_instance_posture struct with
@@ -280,16 +280,16 @@ type ec2BlockDeviceKMSPostureItem struct {
 	posture awsv1.EC2InstancePosture
 }
 
-func sortedEC2BlockDeviceKMSPostures(envelopes []facts.Envelope) ([]ec2BlockDeviceKMSPostureItem, []factdecode.QuarantinedFact, error) {
+func sortedEC2BlockDeviceKMSPostures(envelopes []facts.Envelope) ([]ec2BlockDeviceKMSPostureItem, []decode.QuarantinedFact, error) {
 	postures := make([]ec2BlockDeviceKMSPostureItem, 0, len(envelopes))
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		if env.FactKind != cloud.EC2InstancePostureFactKind {
 			continue
 		}
-		posture, err := schemadecode.DecodeEC2InstancePosture(env)
+		posture, err := schema.DecodeEC2InstancePosture(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -312,14 +312,14 @@ func sortedEC2BlockDeviceKMSPostures(envelopes []facts.Envelope) ([]ec2BlockDevi
 }
 
 func ec2BlockDeviceKMSSourceUID(posture awsv1.EC2InstancePosture) (string, bool) {
-	instanceID := payloadcore.DerefString(posture.InstanceID)
-	arn := payloadcore.DerefString(posture.ARN)
+	instanceID := payload.DerefString(posture.InstanceID)
+	arn := payload.DerefString(posture.ARN)
 	resourceID := firstTrimmed(instanceID, arn)
 	if resourceID == "" {
 		return "", false
 	}
-	resourceType := firstTrimmed(payloadcore.DerefString(posture.ResourceType), ec2BlockDeviceKMSResourceTypeInstance)
-	return cloudjoin.CloudResourceUID(posture.AccountID, posture.Region, resourceType, resourceID), true
+	resourceType := firstTrimmed(payload.DerefString(posture.ResourceType), ec2BlockDeviceKMSResourceTypeInstance)
+	return join.CloudResourceUID(posture.AccountID, posture.Region, resourceType, resourceID), true
 }
 
 func firstTrimmed(values ...string) string {

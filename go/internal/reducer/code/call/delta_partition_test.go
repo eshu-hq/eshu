@@ -9,14 +9,14 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestBuildCodeCallSharedIntentRowsCarriesDeltaPartitionForSourceFile(t *testing.T) {
 	t.Parallel()
 
 	createdAt := time.Date(2026, time.June, 14, 16, 0, 0, 0, time.UTC)
-	contextByRepoID := map[string]sharedintent.ProjectionContext{
+	contextByRepoID := map[string]model.ProjectionContext{
 		"repo-a": {
 			ScopeID:          "scope:git:repo-a",
 			AcceptanceUnitID: "repository:repo-a",
@@ -72,8 +72,8 @@ func TestBuildCodeCallSharedIntentRowsCarriesDeltaPartitionForSourceFile(t *test
 		t.Fatalf("len(intents) = %d, want %d", got, want)
 	}
 
-	var deltaIntents []sharedintent.Row
-	var fallbackIntent sharedintent.Row
+	var deltaIntents []model.Row
+	var fallbackIntent model.Row
 	for _, row := range intents {
 		switch row.Payload["caller_entity_id"] {
 		case "entity:caller":

@@ -12,9 +12,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
 
 // keyedPhaseLookup answers readiness from an in-memory set of exact phase keys,
@@ -22,10 +22,10 @@ import (
 // keyspace) match the production Postgres lookup performs — unlike the
 // always-ready stubs, it returns found only for keys actually published.
 type keyedPhaseLookup struct {
-	ready map[gpphase.PhaseKey]gpphase.Phase
+	ready map[readiness.PhaseKey]readiness.Phase
 }
 
-func (l keyedPhaseLookup) lookup(key gpphase.PhaseKey, phase gpphase.Phase) (bool, bool) {
+func (l keyedPhaseLookup) lookup(key readiness.PhaseKey, phase readiness.Phase) (bool, bool) {
 	got, ok := l.ready[key]
 	if !ok || got != phase {
 		return false, false
@@ -44,8 +44,8 @@ func TestWorkloadMaterializationRepoReadinessKeyRoundTrips(t *testing.T) {
 	repoID := "repository:r_858f75b9"
 	generationID := "460ece2548"
 
-	publisherKey := gpphase.WorkloadMaterializationRepoReadinessKey(scopeID, repoID, generationID)
-	consumerKey := gpphase.WorkloadMaterializationRepoReadinessKey(scopeID, repoID, generationID)
+	publisherKey := readiness.WorkloadMaterializationRepoReadinessKey(scopeID, repoID, generationID)
+	consumerKey := readiness.WorkloadMaterializationRepoReadinessKey(scopeID, repoID, generationID)
 
 	if publisherKey != consumerKey {
 		t.Fatalf("publisher key %+v != consumer key %+v", publisherKey, consumerKey)
@@ -59,8 +59,8 @@ func TestWorkloadMaterializationRepoReadinessKeyRoundTrips(t *testing.T) {
 	if publisherKey.GenerationID != generationID {
 		t.Fatalf("generation = %q, want %q", publisherKey.GenerationID, generationID)
 	}
-	if publisherKey.Keyspace != gpphase.KeyspaceServiceUID {
-		t.Fatalf("keyspace = %q, want %q", publisherKey.Keyspace, gpphase.KeyspaceServiceUID)
+	if publisherKey.Keyspace != readiness.KeyspaceServiceUID {
+		t.Fatalf("keyspace = %q, want %q", publisherKey.Keyspace, readiness.KeyspaceServiceUID)
 	}
 	if err := publisherKey.Validate(); err != nil {
 		t.Fatalf("readiness key invalid: %v", err)
@@ -82,7 +82,7 @@ func TestFilterRowsByReadinessHandlesRouteResolvesViaRepoKey(t *testing.T) {
 	generationID := "460ece2548"
 
 	now := time.Date(2026, time.June, 17, 12, 0, 0, 0, time.UTC)
-	row := sharedintent.Row{
+	row := model.Row{
 		IntentID:         "hr-1",
 		ProjectionDomain: reducercontract.DomainHandlesRoute,
 		PartitionKey:     "hr-1",
@@ -101,19 +101,19 @@ func TestFilterRowsByReadinessHandlesRouteResolvesViaRepoKey(t *testing.T) {
 	}
 
 	// Publish ONLY the repo-keyed phase row the workload handler now emits.
-	repoKey := gpphase.WorkloadMaterializationRepoReadinessKey(scopeID, repoID, generationID)
-	lookup := keyedPhaseLookup{ready: map[gpphase.PhaseKey]gpphase.Phase{
-		repoKey: gpphase.PhaseWorkloadMaterialization,
+	repoKey := readiness.WorkloadMaterializationRepoReadinessKey(scopeID, repoID, generationID)
+	lookup := keyedPhaseLookup{ready: map[readiness.PhaseKey]readiness.Phase{
+		repoKey: readiness.PhaseWorkloadMaterialization,
 	}}
 
 	// Presence has the endpoint committed so the second gate passes it through.
 	presence := &fakeRepoPathPresenceLookup{present: map[string]struct{}{
-		gpphase.APIEndpointRepoPathPresenceKey(repoID, "/users/{id}"): {},
+		readiness.APIEndpointRepoPathPresenceKey(repoID, "/users/{id}"): {},
 	}}
 
 	ready, blocked, terminal, err := worker.FilterRowsByReadiness(
 		context.Background(), reducercontract.DomainHandlesRoute,
-		[]sharedintent.Row{row}, lookup.lookup, nil, presence,
+		[]model.Row{row}, lookup.lookup, nil, presence,
 	)
 	if err != nil {
 		t.Fatalf("filterRowsByReadiness error = %v", err)
@@ -144,7 +144,7 @@ func TestFilterRowsByReadinessHandlesRouteOldStyleKeyStillMisses(t *testing.T) {
 	generationID := "460ece2548"
 
 	now := time.Date(2026, time.June, 17, 12, 0, 0, 0, time.UTC)
-	row := sharedintent.Row{
+	row := model.Row{
 		IntentID:         "hr-1",
 		ProjectionDomain: reducercontract.DomainHandlesRoute,
 		PartitionKey:     "hr-1",
@@ -162,21 +162,21 @@ func TestFilterRowsByReadinessHandlesRouteOldStyleKeyStillMisses(t *testing.T) {
 
 	// Old-style phase row: workload-intent acceptance unit form + srun=gen, which
 	// is NOT the repo-keyed row the consumer reconstructs.
-	oldStyleKey := gpphase.PhaseKey{
+	oldStyleKey := readiness.PhaseKey{
 		ScopeID:          scopeID,
 		AcceptanceUnitID: "repo:r_858f75b9",
 		SourceRunID:      generationID,
 		GenerationID:     generationID,
-		Keyspace:         gpphase.KeyspaceServiceUID,
+		Keyspace:         readiness.KeyspaceServiceUID,
 	}
-	lookup := keyedPhaseLookup{ready: map[gpphase.PhaseKey]gpphase.Phase{
-		oldStyleKey: gpphase.PhaseWorkloadMaterialization,
+	lookup := keyedPhaseLookup{ready: map[readiness.PhaseKey]readiness.Phase{
+		oldStyleKey: readiness.PhaseWorkloadMaterialization,
 	}}
 	presence := &fakeRepoPathPresenceLookup{present: map[string]struct{}{}}
 
 	ready, blocked, _, err := worker.FilterRowsByReadiness(
 		context.Background(), reducercontract.DomainHandlesRoute,
-		[]sharedintent.Row{row}, lookup.lookup, nil, presence,
+		[]model.Row{row}, lookup.lookup, nil, presence,
 	)
 	if err != nil {
 		t.Fatalf("filterRowsByReadiness error = %v", err)
@@ -200,7 +200,7 @@ func TestFilterRowsByReadinessCodeCallsKeyUnchanged(t *testing.T) {
 	repoID := "repository:r_858f75b9"
 	generationID := "gen-1"
 
-	row := sharedintent.Row{
+	row := model.Row{
 		IntentID:         "cc-1",
 		ProjectionDomain: reducercontract.DomainCodeCalls,
 		PartitionKey:     "cc-1",
@@ -213,17 +213,17 @@ func TestFilterRowsByReadinessCodeCallsKeyUnchanged(t *testing.T) {
 		CreatedAt:        time.Now().UTC(),
 	}
 
-	intentKey, ok := worker.GraphProjectionPhaseKeyForRow(row, generationID, gpphase.KeyspaceCodeEntitiesUID)
+	intentKey, ok := worker.GraphProjectionPhaseKeyForRow(row, generationID, readiness.KeyspaceCodeEntitiesUID)
 	if !ok {
 		t.Fatal("code_calls intent key not derivable")
 	}
-	lookup := keyedPhaseLookup{ready: map[gpphase.PhaseKey]gpphase.Phase{
-		intentKey: gpphase.PhaseCanonicalNodesCommitted,
+	lookup := keyedPhaseLookup{ready: map[readiness.PhaseKey]readiness.Phase{
+		intentKey: readiness.PhaseCanonicalNodesCommitted,
 	}}
 
 	ready, blocked, terminal, err := worker.FilterRowsByReadiness(
 		context.Background(), reducercontract.DomainCodeCalls,
-		[]sharedintent.Row{row}, lookup.lookup, nil, nil,
+		[]model.Row{row}, lookup.lookup, nil, nil,
 	)
 	if err != nil {
 		t.Fatalf("filterRowsByReadiness error = %v", err)
@@ -234,13 +234,13 @@ func TestFilterRowsByReadinessCodeCallsKeyUnchanged(t *testing.T) {
 
 	// The repo-keyed row must NOT resolve code_calls: its key derivation is
 	// unchanged, so a row keyed only by the new helper stays blocked.
-	repoKey := gpphase.WorkloadMaterializationRepoReadinessKey(scopeID, repoID, generationID)
-	repoOnly := keyedPhaseLookup{ready: map[gpphase.PhaseKey]gpphase.Phase{
-		repoKey: gpphase.PhaseCanonicalNodesCommitted,
+	repoKey := readiness.WorkloadMaterializationRepoReadinessKey(scopeID, repoID, generationID)
+	repoOnly := keyedPhaseLookup{ready: map[readiness.PhaseKey]readiness.Phase{
+		repoKey: readiness.PhaseCanonicalNodesCommitted,
 	}}
 	ready, blocked, _, err = worker.FilterRowsByReadiness(
 		context.Background(), reducercontract.DomainCodeCalls,
-		[]sharedintent.Row{row}, repoOnly.lookup, nil, nil,
+		[]model.Row{row}, repoOnly.lookup, nil, nil,
 	)
 	if err != nil {
 		t.Fatalf("filterRowsByReadiness error = %v", err)
@@ -311,7 +311,7 @@ func TestWorkloadMaterializationHandlerPublishesRepoKeyedPhaseOnCandidatePath(t 
 	}
 
 	// The consumer's readiness key for a handles_route row in this repo:
-	wantKey := gpphase.WorkloadMaterializationRepoReadinessKey("scope-payments", "repo-payments", "gen-1")
+	wantKey := readiness.WorkloadMaterializationRepoReadinessKey("scope-payments", "repo-payments", "gen-1")
 	if !publishedReadinessKey(publisher, wantKey) {
 		t.Fatalf("repo-keyed readiness row %+v not published; calls=%+v", wantKey, publisher.calls)
 	}
@@ -363,7 +363,7 @@ func TestWorkloadMaterializationHandlerPublishesRepoKeyedPhaseOnZeroCandidatePat
 		t.Fatalf("Handle() error = %v", err)
 	}
 
-	wantKey := gpphase.WorkloadMaterializationRepoReadinessKey("scope-routes", "repo-routes-only", "gen-1")
+	wantKey := readiness.WorkloadMaterializationRepoReadinessKey("scope-routes", "repo-routes-only", "gen-1")
 	if !publishedReadinessKey(publisher, wantKey) {
 		t.Fatalf("zero-candidate repo-keyed readiness row %+v not published; calls=%+v", wantKey, publisher.calls)
 	}
@@ -371,10 +371,10 @@ func TestWorkloadMaterializationHandlerPublishesRepoKeyedPhaseOnZeroCandidatePat
 
 // publishedReadinessKey reports whether any published phase row carries the exact
 // readiness key at the workload-materialization phase.
-func publishedReadinessKey(p *recordingGraphProjectionPhasePublisher, key gpphase.PhaseKey) bool {
+func publishedReadinessKey(p *recordingGraphProjectionPhasePublisher, key readiness.PhaseKey) bool {
 	for _, batch := range p.calls {
 		for _, row := range batch {
-			if row.Key == key && row.Phase == gpphase.PhaseWorkloadMaterialization {
+			if row.Key == key && row.Phase == readiness.PhaseWorkloadMaterialization {
 				return true
 			}
 		}
@@ -405,16 +405,16 @@ func TestPublishRepoReadinessPhasesRetractsStalePresenceBeforeOpeningGate(t *tes
 
 	// Stale presence retracted for BOTH symbol→runtime keyspaces, scoped to this
 	// generation and these repos.
-	byKeyspace := make(map[gpphase.Keyspace]staleRepoGenerationRetract)
+	byKeyspace := make(map[readiness.Keyspace]staleRepoGenerationRetract)
 	for _, r := range presence.staleRetract {
 		if r.scopeID != "scope-1" || r.generationID != "gen-1" {
 			t.Fatalf("stale-retract scope/gen = %s/%s, want scope-1/gen-1", r.scopeID, r.generationID)
 		}
 		byKeyspace[r.keyspace] = r
 	}
-	for _, ks := range []gpphase.Keyspace{
-		gpphase.KeyspaceAPIEndpointRepoPath,
-		gpphase.KeyspaceRepoWorkloadPresence,
+	for _, ks := range []readiness.Keyspace{
+		readiness.KeyspaceAPIEndpointRepoPath,
+		readiness.KeyspaceRepoWorkloadPresence,
 	} {
 		r, ok := byKeyspace[ks]
 		if !ok {
@@ -426,7 +426,7 @@ func TestPublishRepoReadinessPhasesRetractsStalePresenceBeforeOpeningGate(t *tes
 	}
 
 	// The readiness rows are still published (the gate still opens).
-	if !publishedReadinessKey(publisher, gpphase.WorkloadMaterializationRepoReadinessKey("scope-1", "repository:r_1", "gen-1")) {
+	if !publishedReadinessKey(publisher, readiness.WorkloadMaterializationRepoReadinessKey("scope-1", "repository:r_1", "gen-1")) {
 		t.Fatal("repo readiness phase row not published after retract")
 	}
 
@@ -438,7 +438,7 @@ func TestPublishRepoReadinessPhasesRetractsStalePresenceBeforeOpeningGate(t *tes
 	); err != nil {
 		t.Fatalf("nil-writer error = %v", err)
 	}
-	if !publishedReadinessKey(pub2, gpphase.WorkloadMaterializationRepoReadinessKey("scope-1", "repository:r_1", "gen-1")) {
+	if !publishedReadinessKey(pub2, readiness.WorkloadMaterializationRepoReadinessKey("scope-1", "repository:r_1", "gen-1")) {
 		t.Fatal("nil-writer path must still publish readiness rows")
 	}
 }

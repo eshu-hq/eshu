@@ -15,8 +15,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write/testutil"
 )
 
 // wireGen is one candidate generation for the writer wire tests.

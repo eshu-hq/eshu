@@ -9,17 +9,17 @@ import (
 	codegraphv1 "github.com/eshu-hq/eshu-sdk/factschema/codegraph/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // FactLoader loads fact envelopes for one scope generation. Alias for
 // [factload.FactLoader], mirroring the reducer root's own alias
 // (the factload stanza of compat_decode.go) so this family's handler keeps its existing
 // field spelling without importing the reducer root (issue #6061).
-type FactLoader = factload.FactLoader
+type FactLoader = load.FactLoader
 
 // Intent is one queued reducer unit of work. Alias for [reducercontract.Intent].
 type Intent = reducercontract.Intent
@@ -56,21 +56,21 @@ const DomainSQLRelationships = reducercontract.DomainSQLRelationships
 
 // SharedProjectionIntentRow is one durable shared-domain projection intent.
 // Alias for [sharedintent.Row].
-type SharedProjectionIntentRow = sharedintent.Row
+type SharedProjectionIntentRow = model.Row
 
 // SharedProjectionIntentInput holds the parameters for building one
 // deterministic shared projection intent row. Alias for [sharedintent.Input].
-type SharedProjectionIntentInput = sharedintent.Input
+type SharedProjectionIntentInput = model.Input
 
 // ProjectionContext carries the acceptance-unit identity a shared-projection
 // intent is emitted under. Alias for [sharedintent.ProjectionContext].
-type ProjectionContext = sharedintent.ProjectionContext
+type ProjectionContext = model.ProjectionContext
 
 // buildSharedProjectionIntent forwards to [sharedintent.Build]. It stays
 // unexported: its only callers are in this package, and this package's own
 // this package never exports a name with no cross-package consumer.
 func buildSharedProjectionIntent(input SharedProjectionIntentInput) SharedProjectionIntentRow {
-	return sharedintent.Build(input)
+	return model.Build(input)
 }
 
 // isRepoRefreshRow reports whether a row is a per-repo refresh intent. It
@@ -79,27 +79,27 @@ func buildSharedProjectionIntent(input SharedProjectionIntentInput) SharedProjec
 // raw map index plus AnyToString would skip the trim and the "<nil>" mapping,
 // so a padded intent_type would classify differently here than in production.
 func isRepoRefreshRow(row SharedProjectionIntentRow) bool {
-	return payloadcore.PayloadStr(row.Payload, "intent_type") == sharedintent.RepoRefreshIntentType
+	return payloadcore.PayloadStr(row.Payload, "intent_type") == model.RepoRefreshIntentType
 }
 
 // RepoRefreshIntentType, repoRefreshAction, and retractViaRefreshKey forward
 // to their [sharedintent] equivalents, mirroring the reducer root's own
 // shared_projection_worker_refresh_fence.go.
 const (
-	RepoRefreshIntentType = sharedintent.RepoRefreshIntentType
-	repoRefreshAction     = sharedintent.RepoRefreshAction
-	retractViaRefreshKey  = sharedintent.RetractViaRefreshKey
+	RepoRefreshIntentType = model.RepoRefreshIntentType
+	repoRefreshAction     = model.RepoRefreshAction
+	retractViaRefreshKey  = model.RetractViaRefreshKey
 )
 
 // repoWideRetractRefreshPartitionKey forwards to
 // [sharedintent.RepoWideRetractRefreshPartitionKey].
 func repoWideRetractRefreshPartitionKey(domain, repoID string) string {
-	return sharedintent.RepoWideRetractRefreshPartitionKey(domain, repoID)
+	return model.RepoWideRetractRefreshPartitionKey(domain, repoID)
 }
 
 // deltaScopeRepositorySet forwards to [sharedintent.DeltaScopeRepositorySet].
 func deltaScopeRepositorySet(repositoryIDs []string) map[string]struct{} {
-	return sharedintent.DeltaScopeRepositorySet(repositoryIDs)
+	return model.DeltaScopeRepositorySet(repositoryIDs)
 }
 
 // applyRepoRefreshDeltaScope forwards to
@@ -110,7 +110,7 @@ func applyRepoRefreshDeltaScope(
 	deltaRepositoryIDs map[string]struct{},
 	filePathsByRepoID map[string][]string,
 ) {
-	sharedintent.ApplyRepoRefreshDeltaScope(payload, repoID, deltaRepositoryIDs, filePathsByRepoID)
+	model.ApplyRepoRefreshDeltaScope(payload, repoID, deltaRepositoryIDs, filePathsByRepoID)
 }
 
 // semanticPayloadString forwards to [payloadcore.SemanticPayloadString].
@@ -169,18 +169,18 @@ func codeCallInt(values ...any) int {
 // Fact-kind names the scoped loader filters on. Forwarders to [factload],
 // mirroring the reducer root's own factload stanza of compat_decode.go.
 const (
-	factKindContentEntity = factload.FactKindContentEntity
-	factKindFile          = factload.FactKindFile
-	factKindRepository    = factload.FactKindRepository
+	factKindContentEntity = load.FactKindContentEntity
+	factKindFile          = load.FactKindFile
+	factKindRepository    = load.FactKindRepository
 )
 
 // factKindLoader is the optional kind-filtering extension a FactLoader may
 // implement. Alias for [factload.FactKindLoader].
-type factKindLoader = factload.FactKindLoader
+type factKindLoader = load.FactKindLoader
 
 // factPayloadValueLoader is the optional payload-value-filtering extension a
 // FactLoader may implement. Alias for [factload.FactPayloadValueLoader].
-type factPayloadValueLoader = factload.FactPayloadValueLoader
+type factPayloadValueLoader = load.FactPayloadValueLoader
 
 // loadFactsForKinds forwards to [factload.LoadFactsForKinds].
 func loadFactsForKinds(
@@ -190,7 +190,7 @@ func loadFactsForKinds(
 	generationID string,
 	factKinds []string,
 ) ([]facts.Envelope, error) {
-	return factload.LoadFactsForKinds(ctx, loader, scopeID, generationID, factKinds)
+	return load.LoadFactsForKinds(ctx, loader, scopeID, generationID, factKinds)
 }
 
 // loadFactsForKindAndPayloadValue forwards to
@@ -204,21 +204,21 @@ func loadFactsForKindAndPayloadValue(
 	payloadKey string,
 	payloadValues []string,
 ) ([]facts.Envelope, error) {
-	return factload.LoadFactsForKindAndPayloadValue(
+	return load.LoadFactsForKindAndPayloadValue(
 		ctx, loader, scopeID, generationID, factKind, payloadKey, payloadValues)
 }
 
 // classifyFactLoadError forwards to [factload.ClassifyFactLoadError].
 func classifyFactLoadError(err error) error {
-	return factload.ClassifyFactLoadError(err)
+	return load.ClassifyFactLoadError(err)
 }
 
 // decodeCodegraphRepository and decodeCodegraphFile forward to the
 // [schemadecode] typed decode seam, mirroring the reducer root's own
 // decode_seam stanza of compat_decode.go.
 var (
-	decodeCodegraphFile       = schemadecode.DecodeCodegraphFile
-	decodeCodegraphRepository = schemadecode.DecodeCodegraphRepository
+	decodeCodegraphFile       = schema.DecodeCodegraphFile
+	decodeCodegraphRepository = schema.DecodeCodegraphRepository
 )
 
 // codeCallDeltaRelativePathsFromRepository returns the deduplicated union of a

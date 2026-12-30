@@ -9,12 +9,12 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/permissions"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // invokesCloudActionRepoEnvelope anchors the projection context for a repo so
@@ -59,7 +59,7 @@ func invokesCloudActionFileEnvelope(
 	}
 }
 
-func buildInvokesCloudActionIntentsForTest(t *testing.T, envelopes []facts.Envelope) []sharedintent.Row {
+func buildInvokesCloudActionIntentsForTest(t *testing.T, envelopes []facts.Envelope) []model.Row {
 	t.Helper()
 	rows, _ := buildInvokesCloudActionIntentsWithCountForTest(t, envelopes)
 	return rows
@@ -67,10 +67,10 @@ func buildInvokesCloudActionIntentsForTest(t *testing.T, envelopes []facts.Envel
 
 // buildInvokesCloudActionIntentsWithCountForTest also returns how many
 // resolved SDK calls had no containing function in their own repository.
-func buildInvokesCloudActionIntentsWithCountForTest(t *testing.T, envelopes []facts.Envelope) ([]sharedintent.Row, int) {
+func buildInvokesCloudActionIntentsWithCountForTest(t *testing.T, envelopes []facts.Envelope) ([]model.Row, int) {
 	t.Helper()
 	generationID := "gen-1"
-	contextByRepoID := schemadecode.BuildProjectionContexts(envelopes, generationID)
+	contextByRepoID := schema.BuildProjectionContexts(envelopes, generationID)
 	index := shared.BuildEntityIndex(envelopes)
 	return buildInvokesCloudActionIntentRows(
 		envelopes,
@@ -112,22 +112,22 @@ func TestBuildInvokesCloudActionIntentRowsEmitsCatalogAction(t *testing.T) {
 	if intent.ProjectionDomain != reducercontract.DomainInvokesCloudAction {
 		t.Fatalf("projection domain = %q, want %q", intent.ProjectionDomain, reducercontract.DomainInvokesCloudAction)
 	}
-	if got, want := payloadcore.PayloadStr(intent.Payload, "function_id"), "content-entity:handler"; got != want {
+	if got, want := payload.PayloadStr(intent.Payload, "function_id"), "content-entity:handler"; got != want {
 		t.Fatalf("function_id = %q, want %q", got, want)
 	}
-	if got, want := payloadcore.PayloadStr(intent.Payload, "cloud_action"), "s3:putobject"; got != want {
+	if got, want := payload.PayloadStr(intent.Payload, "cloud_action"), "s3:putobject"; got != want {
 		t.Fatalf("cloud_action = %q, want %q", got, want)
 	}
-	if got := payloadcore.PayloadStr(intent.Payload, "action"); got != "" {
+	if got := payload.PayloadStr(intent.Payload, "action"); got != "" {
 		t.Fatalf("payload must not set \"action\" (collides with the upsert discriminator); got %q", got)
 	}
-	if got, want := payloadcore.PayloadStr(intent.Payload, "action_id"), "cloud-action:s3:putobject"; got != want {
+	if got, want := payload.PayloadStr(intent.Payload, "action_id"), "cloud-action:s3:putobject"; got != want {
 		t.Fatalf("action_id = %q, want %q", got, want)
 	}
-	if got, want := payloadcore.PayloadStr(intent.Payload, "repo_id"), "repo-1"; got != want {
+	if got, want := payload.PayloadStr(intent.Payload, "repo_id"), "repo-1"; got != want {
 		t.Fatalf("repo_id = %q, want %q", got, want)
 	}
-	method := payloadcore.PayloadStr(intent.Payload, "resolution_method")
+	method := payload.PayloadStr(intent.Payload, "resolution_method")
 	if !codeprovenance.Classified(method) {
 		t.Fatalf("resolution_method = %q, want a classified provenance method", method)
 	}
@@ -164,11 +164,11 @@ func TestInvokesCloudActionUpsertIntentSurvivesFilterUpsertRows(t *testing.T) {
 		t.Fatalf("expected exactly 1 INVOKES_CLOUD_ACTION intent, got %d", len(intents))
 	}
 
-	rows := []sharedintent.Row{{Payload: intents[0].Payload}}
-	kept := sharedintent.FilterUpsertRows(rows)
+	rows := []model.Row{{Payload: intents[0].Payload}}
+	kept := model.FilterUpsertRows(rows)
 	if len(kept) != 1 {
 		t.Fatalf("sharedintent.FilterUpsertRows dropped the invokes_cloud_action upsert intent (payload action=%q); the cloud action must not collide with the upsert discriminator",
-			payloadcore.PayloadStr(intents[0].Payload, "action"))
+			payload.PayloadStr(intents[0].Payload, "action"))
 	}
 }
 
@@ -271,7 +271,7 @@ func TestBuildInvokesCloudActionIntentRowsDeduplicatesSameFunctionAction(t *test
 func TestInvokesCloudActionMappingNeverProducesNonCatalogAction(t *testing.T) {
 	t.Parallel()
 
-	catalog := iamcan.CatalogByAction()
+	catalog := permissions.CatalogByAction()
 	for key, action := range cloudActionByServiceMethod {
 		if _, ok := catalog[action]; !ok {
 			t.Errorf("mapping %+v produces action %q which is not in the closed CAN_PERFORM catalog", key, action)

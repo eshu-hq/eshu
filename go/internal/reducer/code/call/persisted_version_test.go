@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
@@ -49,7 +49,7 @@ func TestDecodeCodegraphAcceptsPersistedVersionlessSchemaVersion(t *testing.T) {
 			"parsed_file_data": map[string]any{"path": "/repo/app.go"},
 		},
 	}
-	file, err := schemadecode.DecodeCodegraphFile(persistedFile)
+	file, err := schema.DecodeCodegraphFile(persistedFile)
 	if err != nil {
 		t.Fatalf("decodeCodegraphFile(SchemaVersion=0.0.0) error = %v, want nil; the persisted version-less sentinel a real loaded fact carries must decode as the latest major, not dead-letter (this is the corpus-gate P0)", err)
 	}
@@ -63,7 +63,7 @@ func TestDecodeCodegraphAcceptsPersistedVersionlessSchemaVersion(t *testing.T) {
 		SchemaVersion: "0.0.0",
 		Payload:       map[string]any{"repo_id": "repo-persisted"},
 	}
-	if repo, err := schemadecode.DecodeCodegraphRepository(persistedRepo); err != nil {
+	if repo, err := schema.DecodeCodegraphRepository(persistedRepo); err != nil {
 		t.Fatalf("decodeCodegraphRepository(SchemaVersion=0.0.0) error = %v, want nil", err)
 	} else if repo.RepoID != "repo-persisted" {
 		t.Fatalf("decodeCodegraphRepository RepoID = %q, want repo-persisted", repo.RepoID)

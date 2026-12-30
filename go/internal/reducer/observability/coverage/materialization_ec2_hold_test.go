@@ -16,7 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
@@ -42,7 +42,7 @@ func ec2InstancePostureFact(factID, instanceID string) facts.Envelope {
 // awsPhaseOnlyLookup reports the AWS CloudResource phase committed and the EC2
 // instance-node phase absent, the state a scope with no posture fact stays in
 // forever because nothing ever publishes that second phase.
-func awsPhaseOnlyLookup(key gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+func awsPhaseOnlyLookup(key readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 	if strings.Contains(string(key.AcceptanceUnitID), "ec2_instance_node_materialization:") {
 		return false, false
 	}
@@ -138,7 +138,7 @@ func TestObservabilityCoverageMaterializationLogsEC2HoldDecision(t *testing.T) {
 	cases := []struct {
 		name     string
 		envelope []facts.Envelope
-		lookup   gpphase.ReadinessLookup
+		lookup   readiness.ReadinessLookup
 		want     string
 	}{
 		{"no posture fact", ec2AlarmCoverageFixture(), awsPhaseOnlyLookup, ec2NodeHoldNotRequired},

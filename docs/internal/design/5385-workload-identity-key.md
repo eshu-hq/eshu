@@ -44,9 +44,9 @@ materialized last.**
 
 The reducer materializes one `Intent` per call — the handler's signature is
 `Handle(ctx, intent Intent)`
-(`go/internal/reducer/correlation/workload_materialization_handler.go:127`) — and that
+(`go/internal/reducer/workload/correlation/workload_materialization_handler.go:127`) — and that
 intent's candidates are loaded for a single `(scope_id, generation_id)` pair
-(`go/internal/reducer/correlation/correlated_workload_projection_input_loader.go:35-42`).
+(`go/internal/reducer/workload/correlation/correlated_workload_projection_input_loader.go:35-42`).
 The projection build itself happens once per `Handle` call, at
 `workload_materialization_handler.go:216`.
 
@@ -104,7 +104,7 @@ Read as an operator would:
 
 There is no retraction counterpart for the `Workload` node or its `DEFINES`
 edge. `WorkloadInstance` has one (`ReconcileWorkloadInstanceRetraction`, tested
-never to cross repo scope at `go/internal/reducer/workload/instance_retraction_test.go:91`); the
+never to cross repo scope at `go/internal/reducer/workload/existing_instance_retraction_test.go:91`); the
 workload itself does not.
 
 ### Mode two: same scope-generation, and the row is dropped rather than merged
@@ -126,7 +126,7 @@ writer — it feeds only `ReconcileWorkloadInstanceRetraction` and
 That path is safe here, and deliberately so: it carries an explicit
 positive-evidence guard, and a repository with a descriptor but zero instance
 rows this pass has its existing instances **left untouched** rather than treated
-as superseded (`go/internal/reducer/workload/instance_retraction.go:58-73`). Someone already thought
+as superseded (`go/internal/reducer/workload/existing_instance_retraction.go:58-73`). Someone already thought
 about this shape.
 
 Whether mode two leaves any graph trace at all depends on the environments.
@@ -732,7 +732,7 @@ cite two lines each), and an earlier revision's
 | go/internal/query/content_reader_repository_catalog.go (moved to eshu-api) | Prefix parse. |
 | go/internal/query/entity/service_workload_resolution.go | `HasPrefix(selector.ServiceName, "workload:")` gates whether an id-equality read fires at all — so it breaks twice over. |
 | go/internal/query/supply/chain/impact/path.go | Prefix parse. |
-| `go/internal/reducer/payloadcore/identity.go` | Prefix parse — `SupplyChainWorkloadIDsFromPayload`, called through `supplyChainWorkloadIDsFromPayload` in `go/internal/reducer/supplychain/evaluate/match.go`. |
+| `go/internal/reducer/facts/payload/identity.go` | Prefix parse — `SupplyChainWorkloadIDsFromPayload`, called through `supplyChainWorkloadIDsFromPayload` in `go/internal/reducer/supplychain/evaluate/match.go`. |
 | go/internal/query/supply/chain/impact/runtime_context_store.go | The **query-side half of that pair**: `strings.HasPrefix(workloadID, "workload:")`, whose comment says it mirrors the reducer's extraction. A re-key breaks both halves; an earlier revision listed only the reducer half. |
 | go/internal/query/impact/entity_map_resolver.go, `:135` | Both call `canonicalWorkloadIDCandidate(from)` (defined at impact/change_surface_resolvers.go:102) and append a prefix-constructed resolver when it differs from the input. |
 | `normalizeQualifiedIdentifier` (now go/internal/mcp/service/context/routes.go) | `normalizeQualifiedIdentifier` cuts at the **first** colon and returns the *tail*, so a three-part id becomes `<repo_id>:<name>` — a different break from a `HasPrefix` test. It **is** applied to workload selectors in production: the service-context selectors in go/internal/mcp/service/context/routes.go and the `serviceContextRoute` adapter in dispatch_service_selector.go, and go/internal/mcp/README.md describes it as stripping the `workload:` prefix. |
@@ -794,8 +794,8 @@ three are the most consequential findings in this document.
 
 | Derived key | Embeds | Consequence of a re-key |
 | --- | --- | --- |
-| `ServiceRuntimeEvidenceKey` — `runtime:<service_id>:<platform_kind>:<environment>:<workload_ref>` (`go/internal/reducer/servicecatalog/service_materialization_runtime.go`, shape in its own doc comment, built via `ServiceRuntimeEvidenceKeyFromIdentity`) | the WorkloadInstance id, as `WorkloadRef` (declared in the same file, set at `go/internal/reducer/registry/service_runtime_instance_lookup.go`) | **Changes a durable persisted Postgres key**, and nothing retires the old row — see migration item 7. |
-| `serviceRuntimeEvidenceIdentity` (`go/internal/reducer/servicecatalog/service_materialization_runtime.go`) | the same `WorkloadRef`, hashed into the payload | Flips every existing row to removed-plus-added rather than unchanged. |
+| `ServiceRuntimeEvidenceKey` — `runtime:<service_id>:<platform_kind>:<environment>:<workload_ref>` (`go/internal/reducer/catalog/service/materialization_runtime.go`, shape in its own doc comment, built via `ServiceRuntimeEvidenceKeyFromIdentity`) | the WorkloadInstance id, as `WorkloadRef` (declared in the same file, set at `go/internal/reducer/registry/service_runtime_instance_lookup.go`) | **Changes a durable persisted Postgres key**, and nothing retires the old row — see migration item 7. |
+| `serviceRuntimeEvidenceIdentity` (`go/internal/reducer/catalog/service/materialization_runtime.go`) | the same `WorkloadRef`, hashed into the payload | Flips every existing row to removed-plus-added rather than unchanged. |
 | The retract statement's anchor (`go/internal/reducer/workload/materializer_retract_instances.go:35-38`) | `instance_id` | Retract with the **old** ids before the new ones exist, or the statement matches nothing. Its own comment at `:21` records that instance ids are not repository-namespaced, and `:17-18` already carries a worked re-key example. |
 
 The reducer conflict-domain key at `go/internal/reducer/dependency_domain.go:101,116`
@@ -1262,7 +1262,7 @@ retracted and rebuilt rather than rewritten in place.
    place it appears — it is neither an edge write nor a parse site, so a sweep of
    the graph surfaces will not find it.
 
-   `ServiceRuntimeEvidenceKey` (`go/internal/reducer/servicecatalog/service_materialization_runtime.go`,
+   `ServiceRuntimeEvidenceKey` (`go/internal/reducer/catalog/service/materialization_runtime.go`,
    shape stated in its own doc comment) builds
    `runtime:<service_id>:<platform_kind>:<environment>:<workload_ref>` via
    `ServiceRuntimeEvidenceKeyFromIdentity`, and `WorkloadRef` is the
@@ -1336,8 +1336,8 @@ appears on **two** facts, both in the service-catalog schema and both consumed:
 
 | Fact | Field | Consumed at |
 | --- | --- | --- |
-| `service_catalog.repository_link` | `github.com/eshu-hq/eshu-sdk/factschema/servicecatalog/v1` (repository link, line 72) | `go/internal/reducer/servicecatalog/service_catalog_correlation_index.go` |
-| `service_catalog.entity` | `github.com/eshu-hq/eshu-sdk/factschema/servicecatalog/v1` (entity, line 60) | `go/internal/reducer/servicecatalog/service_catalog_correlation_index.go` |
+| `service_catalog.repository_link` | `github.com/eshu-hq/eshu-sdk/factschema/servicecatalog/v1` (repository link, line 72) | `go/internal/reducer/catalog/service/correlation_index.go` |
+| `service_catalog.entity` | `github.com/eshu-hq/eshu-sdk/factschema/servicecatalog/v1` (entity, line 60) | `go/internal/reducer/catalog/service/correlation_index.go` |
 
 Both carry the identical comment, "a provider-asserted Eshu workload id,
 mirroring ServiceID", and both reach the correlation index through

@@ -62,7 +62,7 @@
 # no two writers ever contend.
 #
 # The handler struct embeds FactLoader
-# (go/internal/reducer/secretsiam/secrets_iam_graph_projection.go:81) and
+# (go/internal/reducer/security/secret/access/graph_projection.go:81) and
 # Handle refuses to run without it (:101) before passing it to
 # factload.LoadFactsForKinds (:121): the projection stage reads fact_records
 # AFTER claiming, so the read models must be banked first or the projection

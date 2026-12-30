@@ -11,10 +11,10 @@ import (
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // ExtractEC2InstanceIdentityNodeRows projects aws_ec2_instance aws_resource
@@ -31,12 +31,12 @@ import (
 // property the EC2 instance posture node materialization already owns. This
 // is what makes the write safe to MERGE onto the same uid the posture path
 // created: the two writers' SET clauses touch no property in common.
-func ExtractEC2InstanceIdentityNodeRows(envelopes []facts.Envelope) ([]map[string]any, []factdecode.QuarantinedFact, error) {
+func ExtractEC2InstanceIdentityNodeRows(envelopes []facts.Envelope) ([]map[string]any, []decode.QuarantinedFact, error) {
 	if len(envelopes) == 0 {
 		return nil, nil, nil
 	}
 
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	byUID := make(map[string]map[string]any, len(envelopes))
 	for _, env := range envelopes {
 		if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
@@ -44,7 +44,7 @@ func ExtractEC2InstanceIdentityNodeRows(envelopes []facts.Envelope) ([]map[strin
 		}
 		row, uid, ok, err := ec2InstanceIdentityNodeRow(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -59,7 +59,7 @@ func ExtractEC2InstanceIdentityNodeRows(envelopes []facts.Envelope) ([]map[strin
 		// #5007 Stage 1 convention: the max-source_order_key contributor wins
 		// within a scope generation, matching every other CloudResource
 		// extractor's duplicate-uid resolution rule.
-		if payloadcore.PreferMaxSourceOrderKey(byUID[uid], row) {
+		if payload.PreferMaxSourceOrderKey(byUID[uid], row) {
 			byUID[uid] = row
 		}
 	}
@@ -86,7 +86,7 @@ func ExtractEC2InstanceIdentityNodeRows(envelopes []facts.Envelope) ([]map[strin
 // resource_type other than aws_ec2_instance (this extractor's scope) or for an
 // instance whose identity cannot form a stable uid.
 func ec2InstanceIdentityNodeRow(env facts.Envelope) (map[string]any, string, bool, error) {
-	resource, err := schemadecode.DecodeAWSResource(env)
+	resource, err := schema.DecodeAWSResource(env)
 	if err != nil {
 		return nil, "", false, err
 	}
@@ -100,7 +100,7 @@ func ec2InstanceIdentityNodeRow(env facts.Envelope) (map[string]any, string, boo
 
 	attrs, err := awsv1.DecodeResourceEC2InstanceAttributes(resource)
 	if err != nil {
-		return nil, "", false, factdecode.AttributeShapeAsFactDecodeError(env.FactKind, err)
+		return nil, "", false, decode.AttributeShapeAsFactDecodeError(env.FactKind, err)
 	}
 	// Skip an instance when none of the disjoint identity augment fields are
 	// observed: stamping empty strings onto the posture-owned CloudResource node
@@ -111,7 +111,7 @@ func ec2InstanceIdentityNodeRow(env facts.Envelope) (map[string]any, string, boo
 	amiID := strings.TrimSpace(attrs.AMIID)
 	displayName, launchTemplateID, asgName, extraErr := decodeEC2InstanceExtraIdentityAttributes(resource)
 	if extraErr != nil {
-		return nil, "", false, factdecode.AttributeShapeAsFactDecodeError(env.FactKind, extraErr)
+		return nil, "", false, decode.AttributeShapeAsFactDecodeError(env.FactKind, extraErr)
 	}
 	if amiID == "" && displayName == "" && launchTemplateID == "" && asgName == "" {
 		return nil, "", false, nil
@@ -123,13 +123,13 @@ func ec2InstanceIdentityNodeRow(env facts.Envelope) (map[string]any, string, boo
 	// Optional augment properties use nil when absent so Cypher SET leaves them
 	// absent/null rather than stamping empty strings.
 	row := map[string]any{
-		"uid":                           uid,
-		"ami_id":                        optionalStringOrNil(amiID),
-		"display_name":                  optionalStringOrNil(displayName),
-		"launch_template_id":            optionalStringOrNil(launchTemplateID),
-		"autoscaling_group_name":        optionalStringOrNil(asgName),
-		"source_fact_id":                env.FactID,
-		payloadcore.SourceOrderKeyField: payloadcore.SourceOrderKey(env),
+		"uid":                       uid,
+		"ami_id":                    optionalStringOrNil(amiID),
+		"display_name":              optionalStringOrNil(displayName),
+		"launch_template_id":        optionalStringOrNil(launchTemplateID),
+		"autoscaling_group_name":    optionalStringOrNil(asgName),
+		"source_fact_id":            env.FactID,
+		payload.SourceOrderKeyField: payload.SourceOrderKey(env),
 	}
 	return row, uid, true, nil
 }
@@ -200,10 +200,10 @@ func optionalStringOrNil(value string) any {
 func ec2InstanceIdentityUIDForResource(resource awsv1.Resource) (string, bool) {
 	resourceID := resource.ResourceID
 	if resourceID == "" {
-		resourceID = payloadcore.DerefString(resource.ARN)
+		resourceID = payload.DerefString(resource.ARN)
 	}
 	if resource.ResourceType == "" || resourceID == "" {
 		return "", false
 	}
-	return cloudjoin.CloudResourceUID(resource.AccountID, resource.Region, resource.ResourceType, resourceID), true
+	return join.CloudResourceUID(resource.AccountID, resource.Region, resource.ResourceType, resourceID), true
 }

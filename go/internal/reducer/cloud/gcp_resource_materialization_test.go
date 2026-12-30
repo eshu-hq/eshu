@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // gcpResourceEnvelope builds a gcp_cloud_resource fact envelope for tests from
@@ -126,7 +126,7 @@ func TestExtractGCPCloudResourceNodeRowsBuildsStableUID(t *testing.T) {
 		t.Fatalf("len(rows) = %d, want 1", len(rows))
 	}
 
-	wantUID := cloudjoin.CloudResourceUID("demo-proj", "us-central1-a", "compute.googleapis.com/Instance", fullName)
+	wantUID := join.CloudResourceUID("demo-proj", "us-central1-a", "compute.googleapis.com/Instance", fullName)
 	if got := payloadcore.AnyToString(rows[0]["uid"]); got != wantUID {
 		t.Fatalf("uid = %q, want %q", got, wantUID)
 	}
@@ -448,10 +448,10 @@ func TestGCPResourceMaterializationHandlePublishesCanonicalNodesCommittedPhase(t
 	if len(rows) != 1 {
 		t.Fatalf("published rows = %d, want 1", len(rows))
 	}
-	if got, want := rows[0].Key.Keyspace, gpphase.KeyspaceCloudResourceUID; got != want {
+	if got, want := rows[0].Key.Keyspace, readiness.KeyspaceCloudResourceUID; got != want {
 		t.Fatalf("keyspace = %q, want %q", got, want)
 	}
-	if got, want := rows[0].Phase, gpphase.PhaseCanonicalNodesCommitted; got != want {
+	if got, want := rows[0].Phase, readiness.PhaseCanonicalNodesCommitted; got != want {
 		t.Fatalf("phase = %q, want %q", got, want)
 	}
 	if got, want := rows[0].Key.AcceptanceUnitID, "gcp_resource_materialization:scope-1"; got != want {
@@ -495,7 +495,7 @@ func TestGCPResourceMaterializationHandlePublishesPhaseOnEmptyGeneration(t *test
 	if len(publisher.calls) != 1 {
 		t.Fatalf("publisher.calls = %d, want 1 (empty generation must still unblock the edge projection)", len(publisher.calls))
 	}
-	if got, want := publisher.calls[0][0].Phase, gpphase.PhaseCanonicalNodesCommitted; got != want {
+	if got, want := publisher.calls[0][0].Phase, readiness.PhaseCanonicalNodesCommitted; got != want {
 		t.Fatalf("phase = %q, want %q", got, want)
 	}
 }

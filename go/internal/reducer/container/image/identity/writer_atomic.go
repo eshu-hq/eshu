@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 )
 
 const containerImageIdentityCutoverFenceQuery = `

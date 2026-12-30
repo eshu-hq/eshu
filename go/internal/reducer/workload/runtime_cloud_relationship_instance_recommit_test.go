@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/instance"
 )
 
 // TestWorkloadCloudRelationshipFirstGenerationReCommitRetracts is review P3-2
@@ -20,8 +20,8 @@ import (
 func TestWorkloadCloudRelationshipFirstGenerationReCommitRetracts(t *testing.T) {
 	t.Parallel()
 	clock := time.Date(2026, time.September, 19, 9, 0, 0, 0, time.UTC)
-	ledger := &usesWaitLedger{rows: map[string]crossscope.ReadinessWait{}}
-	lookup := &fakeWorkloadInstanceExistence{existing: map[workloadinstance.Anchor]struct{}{prodAnchor: {}}}
+	ledger := &usesWaitLedger{rows: map[string]scope.ReadinessWait{}}
+	lookup := &fakeWorkloadInstanceExistence{existing: map[instance.Anchor]struct{}{prodAnchor: {}}}
 	first := &recordingWorkloadCloudRelationshipWriter{}
 	handler := instanceReadinessHandler(lookup, first)
 	handler.ReadinessWaits = ledger
@@ -37,7 +37,7 @@ func TestWorkloadCloudRelationshipFirstGenerationReCommitRetracts(t *testing.T) 
 	}
 
 	clock = clock.Add(time.Minute)
-	lookup.existing = map[workloadinstance.Anchor]struct{}{prodAnchor: {}, stageAnchor: {}}
+	lookup.existing = map[instance.Anchor]struct{}{prodAnchor: {}, stageAnchor: {}}
 	recommit := &recordingWorkloadCloudRelationshipWriter{}
 	handler.EdgeWriter = recommit
 	if _, err := handler.Handle(context.Background(), intent); err != nil {

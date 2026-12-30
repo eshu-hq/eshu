@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
@@ -18,7 +18,7 @@ func TestBuildCodeCallRefreshIntentsUseVersionedDeltaPartitionKey(t *testing.T) 
 	t.Parallel()
 
 	createdAt := time.Date(2026, time.June, 14, 10, 0, 0, 0, time.UTC)
-	contextByRepoID := map[string]sharedintent.ProjectionContext{
+	contextByRepoID := map[string]model.ProjectionContext{
 		"repo-a": {
 			ScopeID:          "scope-a",
 			AcceptanceUnitID: "repository:repo-a",
@@ -123,7 +123,7 @@ func TestBuildCodeCallDeltaFileScopesRejectsUnsafeAffectedPath(t *testing.T) {
 
 	got := buildCodeCallDeltaFileScopesByRepoID([]facts.Envelope{
 		{
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			Payload: map[string]any{
 				"repo_id":                      "repo-a",
 				"path":                         "/repo",

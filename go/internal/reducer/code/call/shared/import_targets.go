@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 type codeCallImportedTarget struct {
@@ -48,8 +48,8 @@ func codeCallImportedTargets(
 	importEntries []map[string]any,
 	call map[string]any,
 ) []codeCallImportedTarget {
-	callName := strings.TrimSpace(payloadcore.AnyToString(call["name"]))
-	callFullName := strings.TrimSpace(payloadcore.AnyToString(call["full_name"]))
+	callName := strings.TrimSpace(payload.AnyToString(call["name"]))
+	callFullName := strings.TrimSpace(payload.AnyToString(call["full_name"]))
 	if callName == "" {
 		return nil
 	}
@@ -77,10 +77,10 @@ func codeCallImportedTargets(
 	}
 
 	for _, entry := range importEntries {
-		entryName := strings.TrimSpace(payloadcore.AnyToString(entry["name"]))
-		entryAlias := strings.TrimSpace(payloadcore.AnyToString(entry["alias"]))
-		entrySource := strings.TrimSpace(payloadcore.AnyToString(entry["source"]))
-		entryType := strings.TrimSpace(payloadcore.AnyToString(entry["import_type"]))
+		entryName := strings.TrimSpace(payload.AnyToString(entry["name"]))
+		entryAlias := strings.TrimSpace(payload.AnyToString(entry["alias"]))
+		entrySource := strings.TrimSpace(payload.AnyToString(entry["source"]))
+		entryType := strings.TrimSpace(payload.AnyToString(entry["import_type"]))
 		if entrySource == "" {
 			continue
 		}
@@ -156,8 +156,8 @@ func ImportEntrySources(entry map[string]any) []string {
 		}
 		sources = append(sources, value)
 	}
-	appendSource(payloadcore.AnyToString(entry["resolved_source"]))
-	appendSource(payloadcore.AnyToString(entry["source"]))
+	appendSource(payload.AnyToString(entry["resolved_source"]))
+	appendSource(payload.AnyToString(entry["source"]))
 	return sources
 }
 

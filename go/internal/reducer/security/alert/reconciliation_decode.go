@@ -8,9 +8,9 @@ import (
 
 	securityalertv1 "github.com/eshu-hq/eshu-sdk/factschema/securityalert/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // ExtractProviderSecurityAlertsWithQuarantine decodes every
@@ -39,16 +39,16 @@ import (
 // for every fact that decodes.
 func ExtractProviderSecurityAlertsWithQuarantine(
 	envelopes []facts.Envelope,
-) ([]ProviderSecurityAlert, []factdecode.QuarantinedFact, error) {
+) ([]ProviderSecurityAlert, []decode.QuarantinedFact, error) {
 	alerts := make([]ProviderSecurityAlert, 0)
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, envelope := range envelopes {
 		if envelope.FactKind != facts.SecurityAlertRepositoryAlertFactKind {
 			continue
 		}
-		decoded, err := schemadecode.DecodeSecurityAlertRepositoryAlert(envelope)
+		decoded, err := schema.DecodeSecurityAlertRepositoryAlert(envelope)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(envelope, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -90,9 +90,9 @@ func ExtractProviderSecurityAlerts(envelopes []facts.Envelope) []ProviderSecurit
 		if envelope.FactKind != facts.SecurityAlertRepositoryAlertFactKind {
 			continue
 		}
-		decoded, err := schemadecode.DecodeSecurityAlertRepositoryAlert(envelope)
+		decoded, err := schema.DecodeSecurityAlertRepositoryAlert(envelope)
 		if err != nil {
-			if _, quarantinable, _ := factdecode.PartitionDecodeFailures(envelope, err); !quarantinable {
+			if _, quarantinable, _ := decode.PartitionDecodeFailures(envelope, err); !quarantinable {
 				// A non-input_invalid fatal error is not a malformed-required-field
 				// case; the Handle path fails the whole intent on it, so the lenient
 				// pre-filter simply excludes it (it cannot reconstruct a meaningful
@@ -119,31 +119,31 @@ func ExtractProviderSecurityAlerts(envelopes []facts.Envelope) []ProviderSecurit
 // It is never used on the durable reconciliation or impact-seeding path, which
 // quarantines the same fact through ExtractProviderSecurityAlertsWithQuarantine.
 func providerSecurityAlertFromRawPayload(envelope facts.Envelope) ProviderSecurityAlert {
-	providerRepositoryID := payloadcore.PayloadStr(envelope.Payload, "repository_id")
-	updatedAt := payloadcore.PayloadStr(envelope.Payload, "updated_at")
+	providerRepositoryID := payload.PayloadStr(envelope.Payload, "repository_id")
+	updatedAt := payload.PayloadStr(envelope.Payload, "updated_at")
 	return ProviderSecurityAlert{
 		SecurityAlertReconciliationDecision: SecurityAlertReconciliationDecision{
 			ProviderAlertFactID:       envelope.FactID,
 			ProviderAlertScopeID:      envelope.ScopeID,
 			ProviderAlertGenerationID: envelope.GenerationID,
-			Provider:                  payloadcore.PayloadStr(envelope.Payload, "provider"),
-			ProviderAlertID:           payloadcore.PayloadStr(envelope.Payload, "provider_alert_id"),
-			ProviderState:             strings.ToLower(payloadcore.PayloadStr(envelope.Payload, "provider_state")),
+			Provider:                  payload.PayloadStr(envelope.Payload, "provider"),
+			ProviderAlertID:           payload.PayloadStr(envelope.Payload, "provider_alert_id"),
+			ProviderState:             strings.ToLower(payload.PayloadStr(envelope.Payload, "provider_state")),
 			RepositoryID:              providerRepositoryID,
 			ProviderRepositoryID:      providerRepositoryID,
-			RepositoryName: payloadcore.FirstNonBlank(
-				payloadcore.PayloadStr(envelope.Payload, "repository_name"),
+			RepositoryName: payload.FirstNonBlank(
+				payload.PayloadStr(envelope.Payload, "repository_name"),
 				securityAlertRepositoryNameFromID(providerRepositoryID),
 			),
-			PackageID:       payloadcore.PayloadStr(envelope.Payload, "package_id"),
-			Ecosystem:       payloadcore.PayloadStr(envelope.Payload, "ecosystem"),
-			PackageName:     payloadcore.PayloadStr(envelope.Payload, "package_name"),
-			ManifestPath:    payloadcore.PayloadStr(envelope.Payload, "manifest_path"),
-			DependencyScope: payloadcore.PayloadStr(envelope.Payload, "dependency_scope"),
-			Relationship:    payloadcore.PayloadStr(envelope.Payload, "relationship"),
-			GHSAIDs:         payloadcore.PayloadStrings(envelope.Payload, "ghsa_id", "ghsa_ids"),
-			CVEIDs:          payloadcore.PayloadStrings(envelope.Payload, "cve_id", "cve_ids"),
-			EvidenceFactIDs: payloadcore.CompactStringSlice(envelope.FactID),
+			PackageID:       payload.PayloadStr(envelope.Payload, "package_id"),
+			Ecosystem:       payload.PayloadStr(envelope.Payload, "ecosystem"),
+			PackageName:     payload.PayloadStr(envelope.Payload, "package_name"),
+			ManifestPath:    payload.PayloadStr(envelope.Payload, "manifest_path"),
+			DependencyScope: payload.PayloadStr(envelope.Payload, "dependency_scope"),
+			Relationship:    payload.PayloadStr(envelope.Payload, "relationship"),
+			GHSAIDs:         payload.PayloadStrings(envelope.Payload, "ghsa_id", "ghsa_ids"),
+			CVEIDs:          payload.PayloadStrings(envelope.Payload, "cve_id", "cve_ids"),
+			EvidenceFactIDs: payload.CompactStringSlice(envelope.FactID),
 		},
 		updatedAtTime: parseSecurityAlertTime(updatedAt),
 	}
@@ -170,7 +170,7 @@ func providerSecurityAlertFromDecoded(
 			ProviderState:             strings.ToLower(securityAlertDerefTrim(decoded.ProviderState)),
 			RepositoryID:              providerRepositoryID,
 			ProviderRepositoryID:      providerRepositoryID,
-			RepositoryName: payloadcore.FirstNonBlank(
+			RepositoryName: payload.FirstNonBlank(
 				securityAlertDerefTrim(decoded.RepositoryName),
 				securityAlertRepositoryNameFromID(providerRepositoryID),
 			),
@@ -203,7 +203,7 @@ func providerSecurityAlertFromDecoded(
 			CollectionStateFilter:       securityAlertDerefTrim(decoded.CollectionStateFilter),
 			CollectionIncompleteReasons: securityAlertCleanStrings(decoded.CollectionIncompleteReasons),
 			CanonicalWrites:             0,
-			EvidenceFactIDs:             payloadcore.CompactStringSlice(envelope.FactID),
+			EvidenceFactIDs:             payload.CompactStringSlice(envelope.FactID),
 		},
 		updatedAtTime: parseSecurityAlertTime(updatedAt),
 	}
@@ -272,7 +272,7 @@ func securityAlertMergeIDs(scalar *string, slice []string) []string {
 			values = append(values, trimmed)
 		}
 	}
-	return payloadcore.UniqueSortedStrings(values)
+	return payload.UniqueSortedStrings(values)
 }
 
 // securityAlertCleanStrings trims and drops empty entries from a decoded string
@@ -286,7 +286,7 @@ func securityAlertCleanStrings(slice []string) []string {
 			values = append(values, trimmed)
 		}
 	}
-	return payloadcore.UniqueSortedStrings(values)
+	return payload.UniqueSortedStrings(values)
 }
 
 // normalizeSecurityAlertAnyMap reproduces securityAlertMap against a decoded

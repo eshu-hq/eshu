@@ -6,7 +6,7 @@ package shared
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // ResolveSameFileCalleeEntityID resolves a call to a same-file entity by
@@ -70,8 +70,8 @@ func ExactCandidateNames(call map[string]any, language string) []string {
 		names = append(names, trimmed)
 	}
 
-	name := payloadcore.AnyToString(call["name"])
-	fullName := payloadcore.AnyToString(call["full_name"])
+	name := payload.AnyToString(call["name"])
+	fullName := payload.AnyToString(call["full_name"])
 	if codeCallHasQualifiedFullName(fullName) {
 		appendName(fullName)
 		if codeCallJavaClassReferenceKind(call) {
@@ -117,7 +117,7 @@ func ExactCandidateNames(call map[string]any, language string) []string {
 	for _, classContext := range codeCallClassContexts(call) {
 		appendName(classContext + "." + name)
 	}
-	inferredType := strings.TrimSpace(payloadcore.AnyToString(call["inferred_obj_type"]))
+	inferredType := strings.TrimSpace(payload.AnyToString(call["inferred_obj_type"]))
 	if inferredType != "" && strings.TrimSpace(name) != "" {
 		appendName(inferredType + "." + name)
 		if language == "php" && strings.Contains(inferredType, "\\") {
@@ -142,7 +142,7 @@ func ExactCandidateNames(call map[string]any, language string) []string {
 }
 
 func codeCallJavaClassReferenceKind(call map[string]any) bool {
-	switch strings.TrimSpace(payloadcore.AnyToString(call["call_kind"])) {
+	switch strings.TrimSpace(payload.AnyToString(call["call_kind"])) {
 	case "java.reflection_class_reference", "java.service_loader_provider", "java.spring_autoconfiguration_class":
 		return true
 	default:
@@ -236,8 +236,8 @@ func BroadCandidateNames(call map[string]any, language string) []string {
 		names = append(names, trimmed)
 	}
 
-	name := payloadcore.AnyToString(call["name"])
-	fullName := payloadcore.AnyToString(call["full_name"])
+	name := payload.AnyToString(call["name"])
+	fullName := payload.AnyToString(call["full_name"])
 	appendName(name)
 	appendName(fullName)
 	appendName(TrailingName(fullName))
@@ -297,11 +297,11 @@ func codeCallFunctionIndexCandidateNames(item map[string]any, excludeBareName bo
 		names = append(names, trimmed)
 	}
 
-	name := payloadcore.AnyToString(item["name"])
+	name := payload.AnyToString(item["name"])
 	if !excludeBareName {
 		appendName(name)
 	}
-	fullName := payloadcore.AnyToString(item["full_name"])
+	fullName := payload.AnyToString(item["full_name"])
 	if !excludeBareName || strings.ContainsAny(strings.TrimSpace(fullName), ".:/\\") {
 		appendName(fullName)
 	}
@@ -343,8 +343,8 @@ func codeCallTypeCandidateNames(item map[string]any) []string {
 		names = append(names, trimmed)
 	}
 
-	appendName(payloadcore.AnyToString(item["name"]))
-	appendName(payloadcore.AnyToString(item["full_name"]))
+	appendName(payload.AnyToString(item["name"]))
+	appendName(payload.AnyToString(item["full_name"]))
 	appendName(codeCallContextName(item["context"]))
 	return names
 }
@@ -366,7 +366,7 @@ func codeCallClassContext(value any) string {
 		if len(typed) == 0 {
 			return ""
 		}
-		return strings.TrimSpace(payloadcore.AnyToString(typed[0]))
+		return strings.TrimSpace(payload.AnyToString(typed[0]))
 	default:
 		return ""
 	}
@@ -397,7 +397,7 @@ func codeCallClassContexts(item map[string]any) []string {
 		}
 	case []any:
 		for _, value := range typed {
-			appendContext(payloadcore.AnyToString(value))
+			appendContext(payload.AnyToString(value))
 		}
 	}
 	return contexts
@@ -411,14 +411,14 @@ func codeCallContextName(value any) string {
 		if len(typed) == 0 {
 			return ""
 		}
-		return strings.TrimSpace(payloadcore.AnyToString(typed[0]))
+		return strings.TrimSpace(payload.AnyToString(typed[0]))
 	default:
 		return ""
 	}
 }
 
 func codeCallContextType(item map[string]any) string {
-	if contextType := strings.TrimSpace(payloadcore.AnyToString(item["context_type"])); contextType != "" {
+	if contextType := strings.TrimSpace(payload.AnyToString(item["context_type"])); contextType != "" {
 		return contextType
 	}
 
@@ -426,5 +426,5 @@ func codeCallContextType(item map[string]any) string {
 	if !ok || len(contextTuple) < 2 {
 		return ""
 	}
-	return strings.TrimSpace(payloadcore.AnyToString(contextTuple[1]))
+	return strings.TrimSpace(payload.AnyToString(contextTuple[1]))
 }

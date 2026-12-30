@@ -10,8 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // symbolRuntimeFileEnvelope builds one file fact envelope carrying functions,
@@ -57,8 +57,8 @@ func symbolRuntimeFileEnvelope(
 }
 
 // filterByDomain returns only the rows for one ProjectionDomain.
-func filterByDomain(rows []sharedintent.Row, domain string) []sharedintent.Row {
-	out := make([]sharedintent.Row, 0, len(rows))
+func filterByDomain(rows []model.Row, domain string) []model.Row {
+	out := make([]model.Row, 0, len(rows))
 	for _, row := range rows {
 		if row.ProjectionDomain == domain {
 			out = append(out, row)
@@ -71,13 +71,13 @@ func filterByDomain(rows []sharedintent.Row, domain string) []sharedintent.Row {
 // repo-wide refresh intent (action: "refresh", intent_type: "repo_refresh"),
 // as opposed to a per-edge upsert row. A consumer that wants edges must
 // filter these out, mirroring the production filterUpsertRows gate.
-func symbolRuntimeIsRefreshRow(row sharedintent.Row) bool {
-	return payloadcore.PayloadStr(row.Payload, "action") == "refresh"
+func symbolRuntimeIsRefreshRow(row model.Row) bool {
+	return payload.PayloadStr(row.Payload, "action") == "refresh"
 }
 
 // filterEdgeRows keeps only the per-edge (non-refresh) rows for a domain.
-func filterEdgeRows(rows []sharedintent.Row) []sharedintent.Row {
-	out := make([]sharedintent.Row, 0, len(rows))
+func filterEdgeRows(rows []model.Row) []model.Row {
+	out := make([]model.Row, 0, len(rows))
 	for _, row := range rows {
 		if !symbolRuntimeIsRefreshRow(row) {
 			out = append(out, row)
@@ -124,31 +124,31 @@ func TestExtractSymbolRuntimeIntentRowsHandlesRouteHappyPath(t *testing.T) {
 	// Assert every payload field canonical/node/handles_route_edges.go's row-map
 	// builder reads: function_entity_id/repo_id/path feed the two MATCH
 	// clauses' identity, the rest are SET-only relationship properties.
-	if got, want := payloadcore.PayloadStr(row.Payload, "function_entity_id"), "content-entity:gw"; got != want {
+	if got, want := payload.PayloadStr(row.Payload, "function_entity_id"), "content-entity:gw"; got != want {
 		t.Fatalf("function_entity_id = %q, want %q", got, want)
 	}
-	if got, want := payloadcore.PayloadStr(row.Payload, "repo_id"), "repo-1"; got != want {
+	if got, want := payload.PayloadStr(row.Payload, "repo_id"), "repo-1"; got != want {
 		t.Fatalf("repo_id = %q, want %q", got, want)
 	}
-	if got, want := payloadcore.PayloadStr(row.Payload, "path"), "/widgets"; got != want {
+	if got, want := payload.PayloadStr(row.Payload, "path"), "/widgets"; got != want {
 		t.Fatalf("path = %q, want %q", got, want)
 	}
-	if got, want := payloadcore.PayloadStr(row.Payload, "http_method"), "GET"; got != want {
+	if got, want := payload.PayloadStr(row.Payload, "http_method"), "GET"; got != want {
 		t.Fatalf("http_method = %q, want %q", got, want)
 	}
-	if got, want := payloadcore.PayloadStr(row.Payload, "framework"), "net_http"; got != want {
+	if got, want := payload.PayloadStr(row.Payload, "framework"), "net_http"; got != want {
 		t.Fatalf("framework = %q, want %q", got, want)
 	}
-	if got, want := payloadcore.PayloadStr(row.Payload, "evidence_source"), HandlesRouteEvidenceSource; got != want {
+	if got, want := payload.PayloadStr(row.Payload, "evidence_source"), HandlesRouteEvidenceSource; got != want {
 		t.Fatalf("evidence_source = %q, want %q", got, want)
 	}
-	if payloadcore.PayloadStr(row.Payload, "resolution_method") == "" {
+	if payload.PayloadStr(row.Payload, "resolution_method") == "" {
 		t.Fatalf("resolution_method is empty, want a classified provenance method")
 	}
 	if _, ok := row.Payload["confidence"].(float64); !ok {
 		t.Fatalf("confidence missing or not a float64: %+v", row.Payload["confidence"])
 	}
-	if payloadcore.PayloadStr(row.Payload, "reason") == "" {
+	if payload.PayloadStr(row.Payload, "reason") == "" {
 		t.Fatalf("reason is empty")
 	}
 }
@@ -197,7 +197,7 @@ func TestExtractSymbolRuntimeIntentRowsHandlesRouteMethodDedupeSharedPartitionKe
 	methods := make(map[string]bool)
 	partitionKeys := make(map[string]struct{})
 	for _, row := range edgeRows {
-		methods[payloadcore.PayloadStr(row.Payload, "http_method")] = true
+		methods[payload.PayloadStr(row.Payload, "http_method")] = true
 		partitionKeys[row.PartitionKey] = struct{}{}
 	}
 	if !methods["GET"] || !methods["POST"] {
@@ -243,10 +243,10 @@ func TestExtractSymbolRuntimeIntentRowsRunsIn(t *testing.T) {
 	}
 
 	row := edgeRows[0]
-	if got, want := payloadcore.PayloadStr(row.Payload, "function_id"), "content-entity:gw"; got != want {
+	if got, want := payload.PayloadStr(row.Payload, "function_id"), "content-entity:gw"; got != want {
 		t.Fatalf("function_id = %q, want %q", got, want)
 	}
-	if got, want := payloadcore.PayloadStr(row.Payload, "repo_id"), "repo-1"; got != want {
+	if got, want := payload.PayloadStr(row.Payload, "repo_id"), "repo-1"; got != want {
 		t.Fatalf("repo_id = %q, want %q", got, want)
 	}
 	// The code stage never proves a repo defines exactly one Workload, so every
@@ -290,10 +290,10 @@ func TestExtractSymbolRuntimeIntentRowsInvokesCloudAction(t *testing.T) {
 	}
 
 	row := edgeRows[0]
-	if got, want := payloadcore.PayloadStr(row.Payload, "function_id"), "content-entity:handler"; got != want {
+	if got, want := payload.PayloadStr(row.Payload, "function_id"), "content-entity:handler"; got != want {
 		t.Fatalf("function_id = %q, want %q", got, want)
 	}
-	if got, want := payloadcore.PayloadStr(row.Payload, "repo_id"), "repo-1"; got != want {
+	if got, want := payload.PayloadStr(row.Payload, "repo_id"), "repo-1"; got != want {
 		t.Fatalf("repo_id = %q, want %q", got, want)
 	}
 	// REQUIRED: the resolved action lives under "cloud_action", NEVER "action".
@@ -301,16 +301,16 @@ func TestExtractSymbolRuntimeIntentRowsInvokesCloudAction(t *testing.T) {
 	// discriminator (shared_projection_readiness.go:245-258); if the cloud
 	// action string were stored under "action" every row would look like a
 	// non-"upsert" control row and silently drop every edge.
-	if got, want := payloadcore.PayloadStr(row.Payload, "cloud_action"), "s3:putobject"; got != want {
+	if got, want := payload.PayloadStr(row.Payload, "cloud_action"), "s3:putobject"; got != want {
 		t.Fatalf("cloud_action = %q, want %q", got, want)
 	}
 	if _, hasAction := row.Payload["action"]; hasAction {
 		t.Fatalf("payload MUST NOT carry an \"action\" key for a per-edge row, got %v", row.Payload["action"])
 	}
-	if got, want := payloadcore.PayloadStr(row.Payload, "action_id"), "cloud-action:s3:putobject"; got != want {
+	if got, want := payload.PayloadStr(row.Payload, "action_id"), "cloud-action:s3:putobject"; got != want {
 		t.Fatalf("action_id = %q, want %q", got, want)
 	}
-	if got, want := payloadcore.PayloadStr(row.Payload, "evidence_source"), invokesCloudActionEvidenceSource; got != want {
+	if got, want := payload.PayloadStr(row.Payload, "evidence_source"), invokesCloudActionEvidenceSource; got != want {
 		t.Fatalf("evidence_source = %q, want %q", got, want)
 	}
 }
@@ -354,14 +354,14 @@ func TestExtractSymbolRuntimeIntentRowsRepoWideRefreshPairing(t *testing.T) {
 		for _, row := range domainRows {
 			if symbolRuntimeIsRefreshRow(row) {
 				refreshCount++
-				if payloadcore.PayloadStr(row.Payload, "intent_type") != sharedintent.RepoRefreshIntentType {
+				if payload.PayloadStr(row.Payload, "intent_type") != model.RepoRefreshIntentType {
 					t.Fatalf("[%s] refresh row intent_type = %q, want %q",
-						domain, payloadcore.PayloadStr(row.Payload, "intent_type"), sharedintent.RepoRefreshIntentType)
+						domain, payload.PayloadStr(row.Payload, "intent_type"), model.RepoRefreshIntentType)
 				}
 				continue
 			}
 			edgeCount++
-			if !payloadcore.PayloadBool(row.Payload, "retract_via_refresh") {
+			if !payload.PayloadBool(row.Payload, "retract_via_refresh") {
 				t.Fatalf("[%s] per-edge row missing retract_via_refresh=true: %+v", domain, row.Payload)
 			}
 		}

@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // recordingCloudResourceNodeWriter captures the rows handed to the node writer
@@ -149,7 +149,7 @@ func TestExtractCloudResourceNodeRowsBuildsStableUID(t *testing.T) {
 		t.Fatalf("len(rows) = %d, want 1", len(rows))
 	}
 
-	wantUID := cloudjoin.CloudResourceUID("111122223333", "us-east-1", "aws_iam_role", "arn:aws:iam::111122223333:role/app")
+	wantUID := join.CloudResourceUID("111122223333", "us-east-1", "aws_iam_role", "arn:aws:iam::111122223333:role/app")
 	if got := payloadcore.AnyToString(rows[0]["uid"]); got != wantUID {
 		t.Fatalf("uid = %q, want %q", got, wantUID)
 	}
@@ -410,10 +410,10 @@ func TestAWSResourceMaterializationHandlePublishesCanonicalNodesCommittedPhase(t
 	if len(rows) != 1 {
 		t.Fatalf("published rows = %d, want 1", len(rows))
 	}
-	if got, want := rows[0].Key.Keyspace, gpphase.KeyspaceCloudResourceUID; got != want {
+	if got, want := rows[0].Key.Keyspace, readiness.KeyspaceCloudResourceUID; got != want {
 		t.Fatalf("keyspace = %q, want %q", got, want)
 	}
-	if got, want := rows[0].Phase, gpphase.PhaseCanonicalNodesCommitted; got != want {
+	if got, want := rows[0].Phase, readiness.PhaseCanonicalNodesCommitted; got != want {
 		t.Fatalf("phase = %q, want %q", got, want)
 	}
 	if got, want := rows[0].Key.ScopeID, "scope-1"; got != want {
@@ -474,8 +474,8 @@ func TestAWSResourceMaterializationPublishesPhaseOnPoisonedGeneration(t *testing
 	if len(publisher.calls) != 1 {
 		t.Fatalf("publisher.calls = %d, want 1; the readiness phase must publish on a poisoned generation to unblock downstream", len(publisher.calls))
 	}
-	if got := publisher.calls[0][0].Phase; got != gpphase.PhaseCanonicalNodesCommitted {
-		t.Fatalf("published phase = %q, want %q", got, gpphase.PhaseCanonicalNodesCommitted)
+	if got := publisher.calls[0][0].Phase; got != readiness.PhaseCanonicalNodesCommitted {
+		t.Fatalf("published phase = %q, want %q", got, readiness.PhaseCanonicalNodesCommitted)
 	}
 
 	// The valid fact still materialized exactly one node; the malformed one did not.
@@ -521,7 +521,7 @@ func TestAWSResourceMaterializationHandlePublishesPhaseOnEmptyGeneration(t *test
 	if len(publisher.calls) != 1 {
 		t.Fatalf("publisher.calls = %d, want 1 (empty generation must still unblock Stage B)", len(publisher.calls))
 	}
-	if got, want := publisher.calls[0][0].Phase, gpphase.PhaseCanonicalNodesCommitted; got != want {
+	if got, want := publisher.calls[0][0].Phase, readiness.PhaseCanonicalNodesCommitted; got != want {
 		t.Fatalf("phase = %q, want %q", got, want)
 	}
 }

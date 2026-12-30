@@ -11,7 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 )
 
@@ -230,7 +230,7 @@ func TestHandleBoundExceededProbeRunsFullPass(t *testing.T) {
 	handler := earlyDeferHandler(loader, projector, writer, ImpactProducerState{
 		Pending:                  1,
 		Total:                    1,
-		NewestInFlightWorkableAt: now.Add(-crossscope.ProducerReadinessMaxWait - time.Minute),
+		NewestInFlightWorkableAt: now.Add(-scope.ProducerReadinessMaxWait - time.Minute),
 	}, now)
 	intent := earlyDeferIntent(&reducercontract.FailureRecord{FailureClass: ImpactNotReadyFailureClass}, pendingImpactSecurityAlertReconciliationMaxAttempts)
 
@@ -318,7 +318,7 @@ func TestHandleExactWaitBoundBoundaryRunsFullPass(t *testing.T) {
 	handler := earlyDeferHandler(loader, projector, writer, ImpactProducerState{
 		Pending:                  1,
 		Total:                    1,
-		NewestInFlightWorkableAt: now.Add(-crossscope.ProducerReadinessMaxWait),
+		NewestInFlightWorkableAt: now.Add(-scope.ProducerReadinessMaxWait),
 	}, now)
 	intent := earlyDeferIntent(&reducercontract.FailureRecord{FailureClass: ImpactNotReadyFailureClass}, pendingImpactSecurityAlertReconciliationMaxAttempts)
 
@@ -339,7 +339,7 @@ func TestImpactProducerWaitBoundNotExceededWhenZeroInFlight(t *testing.T) {
 	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	settled := ImpactProducerState{
 		Total:                    1,
-		NewestInFlightWorkableAt: now.Add(-2 * crossscope.ProducerReadinessMaxWait),
+		NewestInFlightWorkableAt: now.Add(-2 * scope.ProducerReadinessMaxWait),
 	}
 	if impactProducerWaitBoundExceeded(settled, now) {
 		t.Fatal("impactProducerWaitBoundExceeded() = true for zero in-flight work, want false")

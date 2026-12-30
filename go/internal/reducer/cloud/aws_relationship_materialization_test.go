@@ -18,12 +18,12 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/contract/evidence"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/exposure"
+	toxiccombo "github.com/eshu-hq/eshu/go/internal/reducer/aws/risk/compound"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
-	toxiccombo "github.com/eshu-hq/eshu/go/internal/reducer/toxic/combo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
@@ -90,8 +90,8 @@ func (w *recordingCloudResourceEdgeWriter) RetractCloudResourceEdgesByUIDs(
 	return w.retractByUIDsErr
 }
 
-func readyLookup(ready, found bool) gpphase.ReadinessLookup {
-	return func(_ gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+func readyLookup(ready, found bool) readiness.ReadinessLookup {
+	return func(_ readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 		return ready, found
 	}
 }
@@ -470,15 +470,15 @@ func TestAWSRelationshipMaterializationMetricCarriesRelationshipTypeAndJoinMode(
 }
 
 type stubAWSSiblingTargetLoader struct {
-	snapshot cloudjoin.SiblingTargetSnapshot
+	snapshot join.SiblingTargetSnapshot
 	err      error
-	requests []cloudjoin.SiblingTargetRequest
+	requests []join.SiblingTargetRequest
 }
 
-func (s *stubAWSSiblingTargetLoader) LoadSiblingTargets(_ context.Context, req cloudjoin.SiblingTargetRequest) (cloudjoin.SiblingTargetSnapshot, error) {
+func (s *stubAWSSiblingTargetLoader) LoadSiblingTargets(_ context.Context, req join.SiblingTargetRequest) (join.SiblingTargetSnapshot, error) {
 	s.requests = append(s.requests, req)
 	if s.err != nil {
-		return cloudjoin.SiblingTargetSnapshot{}, s.err
+		return join.SiblingTargetSnapshot{}, s.err
 	}
 	return s.snapshot, nil
 }
@@ -488,7 +488,7 @@ type pollingAWSSiblingTargetLoader struct {
 	scopeCalls int
 }
 
-func (p *pollingAWSSiblingTargetLoader) ListSiblingScopes(_ context.Context, _, _, _ string) ([]cloudjoin.SiblingTargetScope, error) {
+func (p *pollingAWSSiblingTargetLoader) ListSiblingScopes(_ context.Context, _, _, _ string) ([]join.SiblingTargetScope, error) {
 	p.scopeCalls++
 	if p.err != nil {
 		return nil, p.err
@@ -554,8 +554,8 @@ func TestAWSRelationshipMaterializationHandlerCrossScopeTargets(t *testing.T) {
 		siblingTargetKMS := scopedRes(siblingKMS, "aws_kms_key", kmsARN, kmsARN, "shared-cfg")
 		siblingTargetSubnet := scopedRes(siblingEC2, "aws_ec2_subnet", "subnet-123", "")
 		loader := &stubAWSSiblingTargetLoader{
-			snapshot: cloudjoin.SiblingTargetSnapshot{
-				Scopes: []cloudjoin.SiblingTargetScope{
+			snapshot: join.SiblingTargetSnapshot{
+				Scopes: []join.SiblingTargetScope{
 					{ScopeID: siblingKMS, ActiveGenerationID: "gen-kms-1", GenerationActive: true, NodesCommitted: true},
 					{ScopeID: siblingEC2, ActiveGenerationID: "gen-ec2-1", GenerationActive: true, NodesCommitted: true},
 				},
@@ -603,8 +603,8 @@ func TestAWSRelationshipMaterializationHandlerCrossScopeTargets(t *testing.T) {
 		now := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
 		siblingTargetKMS := scopedRes(siblingKMS, "aws_kms_key", kmsARN, kmsARN)
 		loader := &stubAWSSiblingTargetLoader{
-			snapshot: cloudjoin.SiblingTargetSnapshot{
-				Scopes: []cloudjoin.SiblingTargetScope{
+			snapshot: join.SiblingTargetSnapshot{
+				Scopes: []join.SiblingTargetScope{
 					{ScopeID: siblingKMS, ActiveGenerationID: "gen-kms-1", GenerationActive: true, NodesCommitted: true},
 					{ScopeID: siblingEC2, ActiveGenerationID: "gen-ec2-1", GenerationActive: true, NodesCommitted: false, GenerationPending: true},
 				},
@@ -614,7 +614,7 @@ func TestAWSRelationshipMaterializationHandlerCrossScopeTargets(t *testing.T) {
 			},
 		}
 		writer := &recordingCloudResourceEdgeWriter{}
-		ledger := &usesWaitLedger{rows: map[string]crossscope.ReadinessWait{}}
+		ledger := &usesWaitLedger{rows: map[string]scope.ReadinessWait{}}
 		intent := reducercontract.Intent{
 			IntentID:       "intent-aws-rel-wait",
 			Domain:         reducercontract.DomainAWSRelationshipMaterialization,
@@ -653,8 +653,8 @@ func TestAWSRelationshipMaterializationHandlerCrossScopeTargets(t *testing.T) {
 		clock := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
 		siblingTargetKMS := scopedRes(siblingKMS, "aws_kms_key", kmsARN, kmsARN)
 		loader := &stubAWSSiblingTargetLoader{
-			snapshot: cloudjoin.SiblingTargetSnapshot{
-				Scopes: []cloudjoin.SiblingTargetScope{
+			snapshot: join.SiblingTargetSnapshot{
+				Scopes: []join.SiblingTargetScope{
 					{ScopeID: siblingKMS, ActiveGenerationID: "gen-kms-1", GenerationActive: true, NodesCommitted: true},
 					{ScopeID: siblingEC2, ActiveGenerationID: "gen-ec2-1", GenerationActive: true, NodesCommitted: false, GenerationPending: true},
 				},
@@ -663,7 +663,7 @@ func TestAWSRelationshipMaterializationHandlerCrossScopeTargets(t *testing.T) {
 				},
 			},
 		}
-		ledger := &usesWaitLedger{rows: map[string]crossscope.ReadinessWait{}}
+		ledger := &usesWaitLedger{rows: map[string]scope.ReadinessWait{}}
 		intent := reducercontract.Intent{
 			IntentID:       "intent-aws-rel-poll",
 			Domain:         reducercontract.DomainAWSRelationshipMaterialization,
@@ -724,8 +724,8 @@ func TestAWSRelationshipMaterializationHandlerCrossScopeTargets(t *testing.T) {
 		siblingTargetKMS := scopedRes(siblingKMS, "aws_kms_key", kmsARN, kmsARN)
 		loader := &pollingAWSSiblingTargetLoader{
 			stubAWSSiblingTargetLoader: &stubAWSSiblingTargetLoader{
-				snapshot: cloudjoin.SiblingTargetSnapshot{
-					Scopes: []cloudjoin.SiblingTargetScope{
+				snapshot: join.SiblingTargetSnapshot{
+					Scopes: []join.SiblingTargetScope{
 						{ScopeID: siblingKMS, ActiveGenerationID: "gen-kms-1", GenerationActive: true, NodesCommitted: true},
 						{ScopeID: siblingEC2, ActiveGenerationID: "gen-ec2-1", GenerationActive: true, NodesCommitted: false, GenerationPending: true},
 					},
@@ -733,7 +733,7 @@ func TestAWSRelationshipMaterializationHandlerCrossScopeTargets(t *testing.T) {
 				},
 			},
 		}
-		ledger := &usesWaitLedger{rows: map[string]crossscope.ReadinessWait{}}
+		ledger := &usesWaitLedger{rows: map[string]scope.ReadinessWait{}}
 		intent := reducercontract.Intent{
 			IntentID:       "intent-aws-rel-fast-poll",
 			Domain:         reducercontract.DomainAWSRelationshipMaterialization,
@@ -897,8 +897,8 @@ func TestAWSRelationshipMaterializationIndirectExposurePhase2AndEC2Readiness(t *
 		t.Parallel()
 		edgeWriter := &recordingCloudResourceEdgeWriter{}
 		indirectWriter := &recordingIndirectExposureWriter{}
-		lookup := func(key gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
-			if key.Keyspace == gpphase.KeyspaceCloudResourceUID && key.AcceptanceUnitID == "ec2_instance_node_materialization:scope-1" {
+		lookup := func(key readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
+			if key.Keyspace == readiness.KeyspaceCloudResourceUID && key.AcceptanceUnitID == "ec2_instance_node_materialization:scope-1" {
 				return false, false
 			}
 			return true, true
@@ -949,8 +949,8 @@ func TestAWSRelationshipMaterializationIndirectExposurePhase2AndEC2Readiness(t *
 			indirectWriter.writeNodeCalls != 1 || len(indirectWriter.writtenNodes) != 1 {
 			t.Fatalf("expected 1 indirect edge and 1 indirect node row, got edges=%+v nodes=%+v", indirectWriter.writtenEdges, indirectWriter.writtenNodes)
 		}
-		if indirectWriter.lastEvidence != internetexposure.IndirectExposureEvidenceSource {
-			t.Fatalf("Phase 2 evidence = %q, want %q", indirectWriter.lastEvidence, internetexposure.IndirectExposureEvidenceSource)
+		if indirectWriter.lastEvidence != exposure.IndirectExposureEvidenceSource {
+			t.Fatalf("Phase 2 evidence = %q, want %q", indirectWriter.lastEvidence, exposure.IndirectExposureEvidenceSource)
 		}
 	})
 
@@ -987,20 +987,20 @@ type globalAndCloudflareStubLoader struct {
 	cfWAFCalls  int
 }
 
-func (g *globalAndCloudflareStubLoader) LoadGlobalExposureTargets(_ context.Context, _, _ string) (cloudjoin.GlobalExposureTargetResult, error) {
+func (g *globalAndCloudflareStubLoader) LoadGlobalExposureTargets(_ context.Context, _, _ string) (join.GlobalExposureTargetResult, error) {
 	g.globalCalls++
 	if g.globalErr != nil {
-		return cloudjoin.GlobalExposureTargetResult{}, g.globalErr
+		return join.GlobalExposureTargetResult{}, g.globalErr
 	}
-	return cloudjoin.GlobalExposureTargetResult{Envelopes: g.globalEnvs}, nil
+	return join.GlobalExposureTargetResult{Envelopes: g.globalEnvs}, nil
 }
 
-func (g *globalAndCloudflareStubLoader) LoadCloudflareWAFRulesets(_ context.Context) (cloudjoin.CloudflareWAFRulesetResult, error) {
+func (g *globalAndCloudflareStubLoader) LoadCloudflareWAFRulesets(_ context.Context) (join.CloudflareWAFRulesetResult, error) {
 	g.cfWAFCalls++
 	if g.cfWAFErr != nil {
-		return cloudjoin.CloudflareWAFRulesetResult{}, g.cfWAFErr
+		return join.CloudflareWAFRulesetResult{}, g.cfWAFErr
 	}
-	return cloudjoin.CloudflareWAFRulesetResult{Envelopes: g.cfWAFEnvs}, nil
+	return join.CloudflareWAFRulesetResult{Envelopes: g.cfWAFEnvs}, nil
 }
 
 func TestAWSRelationshipMaterializationSplitSliceELBv2AndGhostTargetsDoNotDeadlock(t *testing.T) {
@@ -1048,8 +1048,8 @@ func TestAWSRelationshipMaterializationSplitSliceELBv2AndGhostTargetsDoNotDeadlo
 		scopedRel("elbv2_target_group_targets_instance", tgARN, tgARN, "i-sib01", "arn:aws:ec2:us-east-1:111122223333:instance/i-sib01", "aws_ec2_instance"),
 	}
 
-	neverLocalEC2Ready := func(key gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
-		if key.Keyspace == gpphase.KeyspaceCloudResourceUID && key.AcceptanceUnitID == "ec2_instance_node_materialization:"+elbv2Scope {
+	neverLocalEC2Ready := func(key readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
+		if key.Keyspace == readiness.KeyspaceCloudResourceUID && key.AcceptanceUnitID == "ec2_instance_node_materialization:"+elbv2Scope {
 			return false, false
 		}
 		return true, true
@@ -1064,8 +1064,8 @@ func TestAWSRelationshipMaterializationSplitSliceELBv2AndGhostTargetsDoNotDeadlo
 			FactLoader: &stubFactLoader{envelopes: elbv2Envs},
 			EdgeWriter: edgeWriter,
 			CrossScopeTargets: &stubAWSSiblingTargetLoader{
-				snapshot: cloudjoin.SiblingTargetSnapshot{
-					Scopes: []cloudjoin.SiblingTargetScope{{
+				snapshot: join.SiblingTargetSnapshot{
+					Scopes: []join.SiblingTargetScope{{
 						ScopeID: ec2Scope, ActiveGenerationID: "gen-ec2-1", GenerationActive: true, NodesCommitted: true,
 					}},
 					Resources: map[string][]facts.Envelope{ec2Scope: {siblingEC2}},
@@ -1200,8 +1200,8 @@ func TestAWSRelationshipMaterializationGlobalCloudFrontAndCloudflareWAF(t *testi
 	indirectWriter := &recordingIndirectExposureWriter{}
 	loader := &globalAndCloudflareStubLoader{
 		stubAWSSiblingTargetLoader: &stubAWSSiblingTargetLoader{
-			snapshot: cloudjoin.SiblingTargetSnapshot{
-				Scopes: []cloudjoin.SiblingTargetScope{{
+			snapshot: join.SiblingTargetSnapshot{
+				Scopes: []join.SiblingTargetScope{{
 					ScopeID: ec2Scope, ActiveGenerationID: "gen-ec2-1", GenerationActive: true, NodesCommitted: true,
 				}},
 				Resources: map[string][]facts.Envelope{ec2Scope: {siblingEC2}},
@@ -1227,7 +1227,7 @@ func TestAWSRelationshipMaterializationGlobalCloudFrontAndCloudflareWAF(t *testi
 		t.Fatalf("Handle() error = %v", err)
 	}
 
-	cfUID := cloudjoin.CloudResourceUID(acct, "aws-global", "aws_cloudfront_distribution", cfARN)
+	cfUID := join.CloudResourceUID(acct, "aws-global", "aws_cloudfront_distribution", cfARN)
 	var cfEdge map[string]any
 	for _, edge := range indirectWriter.writtenEdges {
 		if edge["entry_point_uid"] == cfUID {
@@ -1238,8 +1238,8 @@ func TestAWSRelationshipMaterializationGlobalCloudFrontAndCloudflareWAF(t *testi
 	if cfEdge == nil {
 		t.Fatalf("expected aws-global CloudFront EXPOSED_VIA edge across split scopes + ASG InstanceIDs fallback, got %+v", indirectWriter.writtenEdges)
 	}
-	if cfEdge["exposure_mode"] != internetexposure.ExposureModeCloudFrontOrigin ||
-		cfEdge["waf_posture"] != internetexposure.WAFPostureProtectedL7 ||
+	if cfEdge["exposure_mode"] != exposure.ExposureModeCloudFrontOrigin ||
+		cfEdge["waf_posture"] != exposure.WAFPostureProtectedL7 ||
 		cfEdge["origin_bypass_risk"] != false {
 		t.Fatalf("unexpected CloudFront + Cloudflare WAF edge posture: %+v", cfEdge)
 	}
@@ -1362,8 +1362,8 @@ func TestAWSRelationshipMaterializationDefersSkipPhase2CrossScopePostgresLoads(t
 	clock := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
 	loader := &globalAndCloudflareStubLoader{
 		stubAWSSiblingTargetLoader: &stubAWSSiblingTargetLoader{
-			snapshot: cloudjoin.SiblingTargetSnapshot{
-				Scopes: []cloudjoin.SiblingTargetScope{
+			snapshot: join.SiblingTargetSnapshot{
+				Scopes: []join.SiblingTargetScope{
 					{ScopeID: ec2Scope, ActiveGenerationID: "gen-ec2-1", GenerationActive: true, NodesCommitted: true},
 					{ScopeID: rdsScope, ActiveGenerationID: "gen-rds-1", GenerationActive: true, NodesCommitted: false, GenerationPending: true},
 				},
@@ -1373,7 +1373,7 @@ func TestAWSRelationshipMaterializationDefersSkipPhase2CrossScopePostgresLoads(t
 		globalEnvs: []facts.Envelope{globalCFDist},
 		cfWAFEnvs:  []facts.Envelope{cfWAF},
 	}
-	ledger := &usesWaitLedger{rows: map[string]crossscope.ReadinessWait{}}
+	ledger := &usesWaitLedger{rows: map[string]scope.ReadinessWait{}}
 	edgeWriter := &recordingCloudResourceEdgeWriter{}
 	indirectWriter := &recordingIndirectExposureWriter{}
 
@@ -1514,7 +1514,7 @@ func TestAWSRelationshipMaterializationSameGenRecommitShrinkRetractsBeforeWrite(
 	allEnvs := append([]facts.Envelope{alb, lis, tg, ec2Posture}, rels...)
 
 	now := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
-	ledger := &usesWaitLedger{rows: map[string]crossscope.ReadinessWait{
+	ledger := &usesWaitLedger{rows: map[string]scope.ReadinessWait{
 		"scope-1|" + string(reducercontract.DomainAWSRelationshipMaterialization): {
 			ScopeID:               "scope-1",
 			Domain:                reducercontract.DomainAWSRelationshipMaterialization,
@@ -1760,7 +1760,7 @@ func TestAWSRelationshipMaterializationHandlerPhase3ToxicCombination(t *testing.
 			"resource_id":   "i-toxic",
 		},
 	}
-	hostUID := cloudjoin.CloudResourceUID("111122223333", "us-east-1", "aws_ec2_instance", "i-toxic")
+	hostUID := join.CloudResourceUID("111122223333", "us-east-1", "aws_ec2_instance", "i-toxic")
 
 	t.Run("runs Phase 3 after Phase 2 and emits findings", func(t *testing.T) {
 		edgeWriter := &recordingCloudResourceEdgeWriter{}
@@ -1842,7 +1842,7 @@ func TestAWSRelationshipMaterializationHandlerPhase3ToxicCombination(t *testing.
 			env.ScopeID = elbv2Scope
 			return env
 		}
-		ec2SiblingUID := cloudjoin.CloudResourceUID(acct, region, "aws_ec2_instance", ec2ARN)
+		ec2SiblingUID := join.CloudResourceUID(acct, region, "aws_ec2_instance", ec2ARN)
 		localEnvs := []facts.Envelope{
 			res(elbv2Scope, "f-alb", "aws_elbv2_load_balancer", albARN, albARN, map[string]any{"scheme": "internet-facing", "type": "application"}),
 			res(elbv2Scope, "f-lis", "aws_elbv2_listener", lisARN, lisARN, map[string]any{"port": 80, "protocol": "HTTP"}),
@@ -1853,8 +1853,8 @@ func TestAWSRelationshipMaterializationHandlerPhase3ToxicCombination(t *testing.
 		}
 		siblingEC2 := res(ec2Scope, "f-ec2-sibling", "aws_ec2_instance", "i-ec2-owned", ec2ARN, nil)
 		siblingLoader := &stubAWSSiblingTargetLoader{
-			snapshot: cloudjoin.SiblingTargetSnapshot{
-				Scopes: []cloudjoin.SiblingTargetScope{{
+			snapshot: join.SiblingTargetSnapshot{
+				Scopes: []join.SiblingTargetScope{{
 					ScopeID: ec2Scope, ActiveGenerationID: "gen-ec2-1", GenerationActive: true, NodesCommitted: true,
 				}},
 				Resources: map[string][]facts.Envelope{ec2Scope: {siblingEC2}},

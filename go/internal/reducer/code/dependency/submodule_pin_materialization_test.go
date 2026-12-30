@@ -12,8 +12,8 @@ import (
 	submodulev1 "github.com/eshu-hq/eshu-sdk/factschema/submodule/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // recordingSubmodulePinEdgeWriter is a sharedintent.EdgeWriter fake that
@@ -21,15 +21,15 @@ import (
 // recordingCodeownersOwnershipEdgeWriter (codeowners_ownership_materialization_test.go).
 type recordingSubmodulePinEdgeWriter struct {
 	retractDomain string
-	retractRows   []sharedintent.Row
+	retractRows   []model.Row
 	writeDomain   string
-	writeRows     []sharedintent.Row
+	writeRows     []model.Row
 }
 
 func (r *recordingSubmodulePinEdgeWriter) RetractEdges(
 	_ context.Context,
 	domain string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	_ string,
 ) error {
 	r.retractDomain = domain
@@ -40,12 +40,12 @@ func (r *recordingSubmodulePinEdgeWriter) RetractEdges(
 func (r *recordingSubmodulePinEdgeWriter) WriteEdges(
 	_ context.Context,
 	domain string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	_ string,
-) (sharedintent.WriteReport, error) {
+) (model.WriteReport, error) {
 	r.writeDomain = domain
 	r.writeRows = append(r.writeRows, rows...)
-	return sharedintent.WriteReport{}, nil
+	return model.WriteReport{}, nil
 }
 
 func submodulePinEnvelope(parentRepoID, submodulePath string, resolvedRepoID, pinnedSHA *string) facts.Envelope {
@@ -59,7 +59,7 @@ func submodulePinEnvelope(parentRepoID, submodulePath string, resolvedRepoID, pi
 		panic(err)
 	}
 	return facts.Envelope{
-		FactKind: factload.FactKindSubmodulePin,
+		FactKind: load.FactKindSubmodulePin,
 		Payload:  payload,
 	}
 }
@@ -187,7 +187,7 @@ func TestSubmodulePinHandlerDeletedFileRetractsWithoutWrites(t *testing.T) {
 	handler := SubmodulePinEdgeMaterializationHandler{
 		FactLoader: &stubFactLoader{envelopes: []facts.Envelope{
 			{
-				FactKind: factload.FactKindRepository,
+				FactKind: load.FactKindRepository,
 				Payload: map[string]any{
 					"repo_id":                      "repo-parent",
 					"local_path":                   "/repo",
@@ -238,7 +238,7 @@ func TestSubmodulePinHandlerNonGitmodulesDeltaSkipsRetract(t *testing.T) {
 	handler := SubmodulePinEdgeMaterializationHandler{
 		FactLoader: &stubFactLoader{envelopes: []facts.Envelope{
 			{
-				FactKind: factload.FactKindRepository,
+				FactKind: load.FactKindRepository,
 				Payload: map[string]any{
 					"repo_id":              "repo-parent",
 					"local_path":           "/repo",
@@ -276,7 +276,7 @@ func TestSubmodulePinHandlerChangedGitmodulesForcesWholeRepoRetract(t *testing.T
 	handler := SubmodulePinEdgeMaterializationHandler{
 		FactLoader: &stubFactLoader{envelopes: []facts.Envelope{
 			{
-				FactKind: factload.FactKindRepository,
+				FactKind: load.FactKindRepository,
 				Payload: map[string]any{
 					"repo_id":              "repo-parent",
 					"local_path":           "/repo",
@@ -317,7 +317,7 @@ func TestExtractSubmodulePinEdgeRowsSkipsUnresolvedAndQuarantinesMissingRequired
 		submodulePinEnvelope("repo-parent", "vendor/lib-a", strPtr("repo-lib-a"), strPtr("abc123")),
 		submodulePinEnvelope("repo-parent", "vendor/unresolved", nil, nil),
 		{
-			FactKind: factload.FactKindSubmodulePin,
+			FactKind: load.FactKindSubmodulePin,
 			FactID:   "fact-bad-1",
 			Payload: map[string]any{
 				"submodule_path": "vendor/lib-c",

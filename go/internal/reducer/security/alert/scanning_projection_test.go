@@ -12,7 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 	pgsupply "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel"
 )
@@ -93,7 +93,7 @@ func TestSecurityAlertReconciliationProjectsScanningAlerts(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			projector := &recordingScanningAlertProjector{result: supplyreadmodel.Result{Quarantined: []factdecode.QuarantinedFact{
+			projector := &recordingScanningAlertProjector{result: supplyreadmodel.Result{Quarantined: []decode.QuarantinedFact{
 				{FactID: "secret-bad", FactKind: facts.SecurityAlertSecretScanningAlertFactKind, Classification: "input_invalid"},
 			}}}
 			handler := SecurityAlertReconciliationHandler{

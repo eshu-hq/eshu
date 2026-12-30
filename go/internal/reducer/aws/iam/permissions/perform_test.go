@@ -7,24 +7,24 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // iamPermissionStatementsForTest decodes aws_iam_permission envelopes into the
 // iampolicy.Statement values the grant builders now accept, exercising the
 // real decode seam so a test fixture that omits a required field fails loudly
 // rather than silently building a zero-value statement.
-func iamPermissionStatementsForTest(t *testing.T, envelopes ...facts.Envelope) []iampolicy.Statement {
+func iamPermissionStatementsForTest(t *testing.T, envelopes ...facts.Envelope) []policy.Statement {
 	t.Helper()
-	statements := make([]iampolicy.Statement, 0, len(envelopes))
+	statements := make([]policy.Statement, 0, len(envelopes))
 	for _, env := range envelopes {
-		permission, err := schemadecode.DecodeAWSIAMPermission(env)
+		permission, err := schema.DecodeAWSIAMPermission(env)
 		if err != nil {
 			t.Fatalf("schemadecode.DecodeAWSIAMPermission() error = %v, want nil", err)
 		}
-		statements = append(statements, iampolicy.Statement{FactID: env.FactID, Permission: permission})
+		statements = append(statements, policy.Statement{FactID: env.FactID, Permission: permission})
 	}
 	return statements
 }
@@ -50,7 +50,7 @@ func canPerformNode(resourceType, arn string) facts.Envelope {
 
 // canPerformUID returns the resource uid a non-IAM node fixture resolves to.
 func canPerformUID(resourceType, arn string) string {
-	return cloudjoin.CloudResourceUID(iamEscAccount, "us-east-1", resourceType, arn)
+	return join.CloudResourceUID(iamEscAccount, "us-east-1", resourceType, arn)
 }
 
 // canPerformEdgeFor returns the single CAN_PERFORM edge row for a
@@ -83,7 +83,7 @@ func TestIAMCanPerformPositiveExactARN(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExtractIAMCanPerformEdges() error = %v, want nil", err)
 	}
-	edge := canPerformEdgeFor(result.Edges, uidOf(iampolicy.ResourceTypeUser, attackerUserARN), canPerformUID(iamCanPerformResourceTypeS3Bucket, canPerformBucketARN))
+	edge := canPerformEdgeFor(result.Edges, uidOf(policy.ResourceTypeUser, attackerUserARN), canPerformUID(iamCanPerformResourceTypeS3Bucket, canPerformBucketARN))
 	if edge == nil {
 		t.Fatalf("expected one CAN_PERFORM edge; rows=%v tally=%+v", result.Edges, result.Tally)
 	}
@@ -122,7 +122,7 @@ func TestIAMCanPerformSingleGlobMatchEmitsEdge(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExtractIAMCanPerformEdges() error = %v, want nil", err)
 	}
-	edge := canPerformEdgeFor(result.Edges, uidOf(iampolicy.ResourceTypeUser, attackerUserARN), canPerformUID(iamCanPerformResourceTypeS3Bucket, canPerformBucketARN))
+	edge := canPerformEdgeFor(result.Edges, uidOf(policy.ResourceTypeUser, attackerUserARN), canPerformUID(iamCanPerformResourceTypeS3Bucket, canPerformBucketARN))
 	if edge == nil {
 		t.Fatalf("single glob match must emit an edge; rows=%v tally=%+v", result.Edges, result.Tally)
 	}
@@ -205,7 +205,7 @@ func TestIAMCanPerformUncataloguedActionIsSkipped(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExtractIAMCanPerformEdges() error = %v, want nil", err)
 	}
-	edge := canPerformEdgeFor(result.Edges, uidOf(iampolicy.ResourceTypeUser, attackerUserARN), canPerformUID(iamCanPerformResourceTypeS3Bucket, canPerformBucketARN))
+	edge := canPerformEdgeFor(result.Edges, uidOf(policy.ResourceTypeUser, attackerUserARN), canPerformUID(iamCanPerformResourceTypeS3Bucket, canPerformBucketARN))
 	if edge == nil {
 		t.Fatalf("the catalogued action must still resolve; rows=%v", result.Edges)
 	}

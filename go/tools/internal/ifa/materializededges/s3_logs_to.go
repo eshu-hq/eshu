@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/s3logsto"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/s3/logging"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -103,7 +103,7 @@ func resolveS3LogsToMaterializedEdges(odu ifa.Odu, expectedEdgesPath string) (bo
 			postures = append(postures, env)
 		}
 	}
-	rows, _, quarantined, err := s3logsto.ExtractS3LogsToEdgeRows(resources, postures)
+	rows, _, quarantined, err := logging.ExtractS3LogsToEdgeRows(resources, postures)
 	if err != nil {
 		return false, fmt.Sprintf("odù %q: ExtractS3LogsToEdgeRows failed: %v", odu.Name, err)
 	}

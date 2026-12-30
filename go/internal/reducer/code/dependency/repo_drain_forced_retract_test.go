@@ -11,7 +11,7 @@ import (
 
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // failOnceMarkRepoDependencyIntentStore fails the first MarkIntentsCompleted
@@ -49,8 +49,8 @@ func TestRepoDependencyPureDrainForcesRetract(t *testing.T) {
 	row := coveredRepoDependencyRow("covered-1", "gen-old", now)
 	reader := &coveredRepoDependencyIntentStore{
 		fakeRepoDependencyIntentStore: &fakeRepoDependencyIntentStore{
-			pendingByDomain:         []sharedintent.Row{row},
-			pendingByAcceptanceUnit: map[string][]sharedintent.Row{repoID: {row}},
+			pendingByDomain:         []model.Row{row},
+			pendingByAcceptanceUnit: map[string][]model.Row{repoID: {row}},
 			leaseGranted:            true,
 		},
 		covered: map[string]struct{}{"gen-old": {}},
@@ -97,8 +97,8 @@ func TestRepoDependencyPureStaleWithoutDrainSkipsRetract(t *testing.T) {
 	row := coveredRepoDependencyRow("stale-1", "gen-old", now)
 	// Plain fake: no drain port, so nothing is drainable.
 	reader := &fakeRepoDependencyIntentStore{
-		pendingByDomain:         []sharedintent.Row{row},
-		pendingByAcceptanceUnit: map[string][]sharedintent.Row{repoID: {row}},
+		pendingByDomain:         []model.Row{row},
+		pendingByAcceptanceUnit: map[string][]model.Row{repoID: {row}},
 		leaseGranted:            true,
 	}
 	writer := &recordingCodeCallProjectionEdgeWriter{}
@@ -137,8 +137,8 @@ func TestRepoDependencyDrainRetryAfterMarkFailureRetracts(t *testing.T) {
 	row := coveredRepoDependencyRow("covered-1", "gen-old", now)
 	inner := &coveredRepoDependencyIntentStore{
 		fakeRepoDependencyIntentStore: &fakeRepoDependencyIntentStore{
-			pendingByDomain:         []sharedintent.Row{row},
-			pendingByAcceptanceUnit: map[string][]sharedintent.Row{repoID: {row}},
+			pendingByDomain:         []model.Row{row},
+			pendingByAcceptanceUnit: map[string][]model.Row{repoID: {row}},
 			leaseGranted:            true,
 		},
 		covered: map[string]struct{}{"gen-old": {}},

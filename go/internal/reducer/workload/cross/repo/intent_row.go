@@ -9,8 +9,8 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
@@ -22,8 +22,8 @@ func buildResolvedEdgeIntentRows(
 	sourceRunID string,
 	generationID string,
 	createdAt time.Time,
-) ([]sharedintent.Row, map[string]int) {
-	rows := make([]sharedintent.Row, 0, len(resolved))
+) ([]model.Row, map[string]int) {
+	rows := make([]model.Row, 0, len(resolved))
 	routeCounts := make(map[string]int)
 
 	for _, r := range resolved {
@@ -54,9 +54,9 @@ func buildResolvedEdgeIntentRow(
 	sourceRunID string,
 	generationID string,
 	createdAt time.Time,
-) (sharedintent.Row, string, bool) {
+) (model.Row, string, bool) {
 	if r.SourceRepoID == "" {
-		return sharedintent.Row{}, "", false
+		return model.Row{}, "", false
 	}
 
 	payload := map[string]any{
@@ -109,28 +109,28 @@ func buildResolvedEdgeIntentRow(
 	switch r.RelationshipType {
 	case relationships.RelRunsOn:
 		if r.TargetEntityID == "" {
-			return sharedintent.Row{}, "", false
+			return model.Row{}, "", false
 		}
 		payload["platform_id"] = r.TargetEntityID
 		payload["relationship_type"] = string(r.RelationshipType)
 		partitionKey = fmt.Sprintf("runs_on:%s->%s", r.SourceRepoID, r.TargetEntityID)
 	case relationships.RelDeploysFrom, relationships.RelDiscoversConfigIn, relationships.RelProvisionsDependencyFor:
 		if r.TargetRepoID == "" {
-			return sharedintent.Row{}, "", false
+			return model.Row{}, "", false
 		}
 		payload["target_repo_id"] = r.TargetRepoID
 		payload["relationship_type"] = string(r.RelationshipType)
 		partitionKey = fmt.Sprintf("repo:%s->%s|%s", r.SourceRepoID, r.TargetRepoID, r.RelationshipType)
 	default:
 		if r.TargetRepoID == "" {
-			return sharedintent.Row{}, "", false
+			return model.Row{}, "", false
 		}
 		payload["target_repo_id"] = r.TargetRepoID
 		payload["relationship_type"] = string(r.RelationshipType)
 		partitionKey = fmt.Sprintf("repo:%s->%s|%s", r.SourceRepoID, r.TargetRepoID, r.RelationshipType)
 	}
 
-	return sharedintent.Build(sharedintent.Input{
+	return model.Build(model.Input{
 		ProjectionDomain: reducercontract.DomainRepoDependency,
 		PartitionKey:     partitionKey,
 		ScopeID:          scopeID,
@@ -164,6 +164,6 @@ func ExtractRepoDependencyIntentRows(
 	sourceRunID string,
 	generationID string,
 	createdAt time.Time,
-) ([]sharedintent.Row, map[string]int) {
+) ([]model.Row, map[string]int) {
 	return buildResolvedEdgeIntentRows(resolved, scopeID, sourceRunID, generationID, createdAt)
 }

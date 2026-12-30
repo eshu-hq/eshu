@@ -18,7 +18,7 @@ import (
 	secretsiamcontract "github.com/eshu-hq/eshu/go/internal/contract/secrets/iam"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -326,8 +326,8 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 	// The Vault inventory projector decodes the same vault_auth_role,
 	// vault_acl_policy, and vault_kv_metadata facts as the build above, so a
 	// malformed one is quarantined by both; dedupe by fact id and record once.
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSecretsIAMTrustChain,
-		intent.ScopeID, intent.GenerationID, factdecode.DedupeQuarantined(quarantined, vaultQuarantined))
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSecretsIAMTrustChain,
+		intent.ScopeID, intent.GenerationID, decode.DedupeQuarantined(quarantined, vaultQuarantined))
 	// The graph-projection intent exists only from here: the projection
 	// handler loads the read models this write just committed, and no other
 	// producer enqueues it. Enqueueing before the write would let the
@@ -378,7 +378,7 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 		Status:          reducercontract.ResultStatusSucceeded,
 		EvidenceSummary: secretsIAMTrustChainSummary(models, stats, writeResult.FactsWritten),
 		CanonicalWrites: writeResult.FactsWritten,
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 

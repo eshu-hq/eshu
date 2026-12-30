@@ -11,7 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
+	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloud/inventory"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 

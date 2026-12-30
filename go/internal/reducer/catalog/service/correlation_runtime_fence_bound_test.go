@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 )
 
 // Elapsed-bound proofs for the #7816 runtime fence (amendments A1 and A2).
@@ -95,7 +95,7 @@ func TestServiceCatalogHandlerRuntimeFenceBoundsOnProducerNotCatalogCycle(t *tes
 func TestServiceCatalogHandlerRuntimeFenceProceedsForWedgedProducer(t *testing.T) {
 	t.Parallel()
 
-	wedged := crossscope.ProducerReadinessMaxWait + time.Minute
+	wedged := scope.ProducerReadinessMaxWait + time.Minute
 	for name, state := range map[string]RuntimeProducerState{
 		"pending never claimed 31 min":           producerInFlight(RuntimeProducerState{Pending: 1, Total: 1}, wedged),
 		"retrying visible 31 min, never claimed": producerInFlight(RuntimeProducerState{Retrying: 1, Total: 1}, wedged),
@@ -114,7 +114,7 @@ func TestServiceCatalogHandlerRuntimeFenceProceedsForWedgedProducer(t *testing.T
 	}
 
 	inside := newRuntimeFenceHarness(map[string]RuntimeProducerState{
-		"repo-checkout": producerInFlight(RuntimeProducerState{Pending: 1, Total: 1}, crossscope.ProducerReadinessMaxWait-time.Second),
+		"repo-checkout": producerInFlight(RuntimeProducerState{Pending: 1, Total: 1}, scope.ProducerReadinessMaxWait-time.Second),
 	}, nil)
 	_, err := inside.handler.Handle(context.Background(), runtimeFenceIntent(45*time.Minute))
 	assertRuntimeDeferral(t, inside, err)
@@ -128,7 +128,7 @@ func TestServiceCatalogHandlerRuntimeFenceProceedsForWedgedProducer(t *testing.T
 func TestServiceCatalogHandlerRuntimeFenceMixedRepositoriesDefer(t *testing.T) {
 	t.Parallel()
 
-	wedged := producerInFlight(RuntimeProducerState{Pending: 1, Total: 1}, crossscope.ProducerReadinessMaxWait+time.Minute)
+	wedged := producerInFlight(RuntimeProducerState{Pending: 1, Total: 1}, scope.ProducerReadinessMaxWait+time.Minute)
 	young := producerInFlight(RuntimeProducerState{Claimed: 1, Total: 1}, time.Minute)
 
 	mixed := newRuntimeFenceHarness(map[string]RuntimeProducerState{"repo-a": wedged, "repo-checkout": young}, nil)

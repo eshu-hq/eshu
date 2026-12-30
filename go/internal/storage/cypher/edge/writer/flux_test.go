@@ -7,9 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
 
 func TestRepoEvidenceArtifactRowsPreserveQualifiedFluxIdentity(t *testing.T) {

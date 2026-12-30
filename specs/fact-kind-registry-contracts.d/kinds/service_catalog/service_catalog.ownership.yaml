@@ -8,5 +8,5 @@ payload_schema_registered: true
 producers:
     - git-service-catalog-core
 reducer_bindings:
-    - servicecatalog/servicecatalog_handle
+    - service/servicecatalog_handle
 declaration: go/internal/facts/service_catalog.go:101

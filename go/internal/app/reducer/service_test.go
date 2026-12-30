@@ -28,6 +28,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/projection"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retention"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	searchembedruntime "github.com/eshu-hq/eshu/go/internal/search/engine"
@@ -50,7 +51,7 @@ import (
 // unwrapTestExecutor peels one wrapper layer (an exported Inner field) from
 // an executor chain, or returns executor unchanged when it has none. Wiring
 // tests walk service.Executor down to the reducer runtime with it.
-func unwrapTestExecutor(executor reducer.Executor) reducer.Executor {
+func unwrapTestExecutor(executor engine.Executor) engine.Executor {
 	v := reflect.ValueOf(executor)
 	if v.Kind() == reflect.Pointer {
 		if v.IsNil() {
@@ -65,7 +66,7 @@ func unwrapTestExecutor(executor reducer.Executor) reducer.Executor {
 	if !field.IsValid() || !field.CanInterface() {
 		return executor
 	}
-	inner, ok := field.Interface().(reducer.Executor)
+	inner, ok := field.Interface().(engine.Executor)
 	if !ok {
 		return executor
 	}
@@ -1307,7 +1308,7 @@ func buildReducerService(
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 	identityCache *postgres.IdentityEpochCache,
-) (reducer.Service, error) {
+) (engine.Service, error) {
 	return buildReducerServiceWithLSNReader(
 		ctx, database, neo4jExec, cypherExec, intentStore,
 		neo4jReader, graphReader, getenv, tracer, instruments, logger, identityCache, nil, nil,

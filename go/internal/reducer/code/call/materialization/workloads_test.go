@@ -10,15 +10,15 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
-func buildRunsInIntentsForTest(t *testing.T, envelopes []facts.Envelope) []sharedintent.Row {
+func buildRunsInIntentsForTest(t *testing.T, envelopes []facts.Envelope) []model.Row {
 	t.Helper()
 	generationID := "gen-1"
-	contextByRepoID := schemadecode.BuildProjectionContexts(envelopes, generationID)
+	contextByRepoID := schema.BuildProjectionContexts(envelopes, generationID)
 	index := shared.BuildEntityIndex(envelopes)
 	return buildRunsInIntentRows(
 		envelopes,
@@ -58,10 +58,10 @@ func TestBuildRunsInIntentRowsBindsResolvedRouteHandler(t *testing.T) {
 	if intent.ProjectionDomain != reducercontract.DomainRunsIn {
 		t.Fatalf("projection domain = %q, want %q", intent.ProjectionDomain, reducercontract.DomainRunsIn)
 	}
-	if got, want := payloadcore.PayloadStr(intent.Payload, "function_id"), "content-entity:gw"; got != want {
+	if got, want := payload.PayloadStr(intent.Payload, "function_id"), "content-entity:gw"; got != want {
 		t.Fatalf("function_id = %q, want %q", got, want)
 	}
-	if got, want := payloadcore.PayloadStr(intent.Payload, "repo_id"), "repo-1"; got != want {
+	if got, want := payload.PayloadStr(intent.Payload, "repo_id"), "repo-1"; got != want {
 		t.Fatalf("repo_id = %q, want %q", got, want)
 	}
 	// The code-call materialization stage never proves a repo defines exactly one
@@ -115,10 +115,10 @@ func TestBuildRunsInIntentRowsEmitsPHPLaravelAtJoinedRouteMatches(t *testing.T) 
 			if len(intents) != 1 {
 				t.Fatalf("expected exactly 1 RUNS_IN intent, got %d", len(intents))
 			}
-			if got, want := payloadcore.PayloadStr(intents[0].Payload, "function_id"), "content-entity:user-index"; got != want {
+			if got, want := payload.PayloadStr(intents[0].Payload, "function_id"), "content-entity:user-index"; got != want {
 				t.Fatalf("function_id = %q, want %q", got, want)
 			}
-			if got, want := payloadcore.PayloadStr(intents[0].Payload, "resolution_method"), "repo_unique_name"; got != want {
+			if got, want := payload.PayloadStr(intents[0].Payload, "resolution_method"), "repo_unique_name"; got != want {
 				t.Fatalf("resolution_method = %q, want %q", got, want)
 			}
 		})
@@ -192,7 +192,7 @@ func TestBuildRunsInIntentRowsEmitsOnePerHandlerFunction(t *testing.T) {
 	if len(intents) != 1 {
 		t.Fatalf("expected exactly 1 RUNS_IN intent for a single handler Function, got %d", len(intents))
 	}
-	if got, want := payloadcore.PayloadStr(intents[0].Payload, "function_id"), "content-entity:gw"; got != want {
+	if got, want := payload.PayloadStr(intents[0].Payload, "function_id"), "content-entity:gw"; got != want {
 		t.Fatalf("function_id = %q, want %q", got, want)
 	}
 }

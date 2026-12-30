@@ -9,9 +9,9 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // DeltaScope is the per-repository delta retract scope one inheritance
@@ -35,30 +35,30 @@ type DeltaScope struct {
 
 func loadInheritanceMaterializationFacts(
 	ctx context.Context,
-	loader factload.FactLoader,
+	loader load.FactLoader,
 	scopeID string,
 	generationID string,
 ) ([]facts.Envelope, error) {
-	_, hasKindLoader := loader.(factload.FactKindLoader)
-	_, hasPayloadLoader := loader.(factload.FactPayloadValueLoader)
+	_, hasKindLoader := loader.(load.FactKindLoader)
+	_, hasPayloadLoader := loader.(load.FactPayloadValueLoader)
 	if !hasKindLoader && !hasPayloadLoader {
 		envelopes, err := loader.ListFacts(ctx, scopeID, generationID)
 		if err != nil {
-			return nil, factload.ClassifyFactLoadError(err)
+			return nil, load.ClassifyFactLoadError(err)
 		}
 		return envelopes, nil
 	}
 
-	repositoryFacts, err := factload.LoadFactsForKinds(ctx, loader, scopeID, generationID, []string{factload.FactKindRepository})
+	repositoryFacts, err := load.LoadFactsForKinds(ctx, loader, scopeID, generationID, []string{load.FactKindRepository})
 	if err != nil {
 		return nil, err
 	}
-	contentFacts, err := factload.LoadFactsForKindAndPayloadValue(
+	contentFacts, err := load.LoadFactsForKindAndPayloadValue(
 		ctx,
 		loader,
 		scopeID,
 		generationID,
-		factload.FactKindContentEntity,
+		load.FactKindContentEntity,
 		"entity_type",
 		inheritanceContentEntityTypes,
 	)
@@ -97,18 +97,18 @@ func inheritanceEnvelopeKey(envelope facts.Envelope) string {
 		return "stable:" + envelope.FactKind + ":" + envelope.StableFactKey
 	}
 	switch envelope.FactKind {
-	case factload.FactKindRepository:
+	case load.FactKindRepository:
 		repositoryID := payloadcore.SemanticPayloadString(envelope.Payload, "repo_id")
 		if repositoryID == "" {
 			repositoryID = payloadcore.SemanticPayloadString(envelope.Payload, "graph_id")
 		}
 		if repositoryID != "" {
-			return factload.FactKindRepository + ":" + repositoryID
+			return load.FactKindRepository + ":" + repositoryID
 		}
-	case factload.FactKindContentEntity:
+	case load.FactKindContentEntity:
 		entityID := payloadcore.SemanticPayloadString(envelope.Payload, "entity_id")
 		if entityID != "" {
-			return factload.FactKindContentEntity + ":" + entityID
+			return load.FactKindContentEntity + ":" + entityID
 		}
 	}
 	return ""
@@ -119,7 +119,7 @@ func BuildDeltaScope(envelopes []facts.Envelope) DeltaScope {
 	seenPathsByRepoID := make(map[string]map[string]struct{})
 	scope := DeltaScope{}
 	for _, env := range envelopes {
-		if env.FactKind != factload.FactKindRepository || !payloadcore.DeltaPayloadBool(env.Payload, "delta_generation") {
+		if env.FactKind != load.FactKindRepository || !payloadcore.DeltaPayloadBool(env.Payload, "delta_generation") {
 			continue
 		}
 		repositoryID := payloadcore.SemanticPayloadString(env.Payload, "repo_id")
@@ -211,7 +211,7 @@ func mergeInheritanceRepositoryIDs(repositoryIDs []string, extraRepositoryIDs []
 func BuildRetractRows(
 	repositoryIDs []string,
 	deltaScope DeltaScope,
-) []sharedintent.Row {
+) []model.Row {
 	if len(repositoryIDs) == 0 {
 		return nil
 	}
@@ -221,14 +221,14 @@ func BuildRetractRows(
 	return buildRepoRetractRows(repositoryIDs)
 }
 
-func buildRepoRetractRows(repositoryIDs []string) []sharedintent.Row {
-	rows := make([]sharedintent.Row, 0, len(repositoryIDs))
+func buildRepoRetractRows(repositoryIDs []string) []model.Row {
+	rows := make([]model.Row, 0, len(repositoryIDs))
 	for _, repositoryID := range repositoryIDs {
 		repositoryID = strings.TrimSpace(repositoryID)
 		if repositoryID == "" {
 			continue
 		}
-		rows = append(rows, sharedintent.Row{RepositoryID: repositoryID})
+		rows = append(rows, model.Row{RepositoryID: repositoryID})
 	}
 	return rows
 }
@@ -236,14 +236,14 @@ func buildRepoRetractRows(repositoryIDs []string) []sharedintent.Row {
 func buildDeltaRetractRows(
 	repositoryIDs []string,
 	filePathsByRepoID map[string][]string,
-) []sharedintent.Row {
-	rows := make([]sharedintent.Row, 0, len(repositoryIDs))
+) []model.Row {
+	rows := make([]model.Row, 0, len(repositoryIDs))
 	for _, repositoryID := range repositoryIDs {
 		repositoryID = strings.TrimSpace(repositoryID)
 		if repositoryID == "" {
 			continue
 		}
-		rows = append(rows, sharedintent.Row{
+		rows = append(rows, model.Row{
 			RepositoryID: repositoryID,
 			Payload: map[string]any{
 				"repo_id":          repositoryID,

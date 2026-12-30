@@ -10,7 +10,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/tfconfigstate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/terraform/drift"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 )
 
@@ -27,9 +27,9 @@ import (
 type stubDriftWriter struct{}
 
 func (stubDriftWriter) WriteTerraformConfigStateDriftFindings(
-	_ context.Context, _ tfconfigstate.TerraformConfigStateDriftWrite,
-) (tfconfigstate.TerraformConfigStateDriftWriteResult, error) {
-	return tfconfigstate.TerraformConfigStateDriftWriteResult{}, nil
+	_ context.Context, _ drift.TerraformConfigStateDriftWrite,
+) (drift.TerraformConfigStateDriftWriteResult, error) {
+	return drift.TerraformConfigStateDriftWriteResult{}, nil
 }
 
 func TestImplementedDefaultDomainDefinitionsIncludesConfigStateDriftWhenAdaptersPresent(t *testing.T) {
@@ -50,7 +50,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesConfigStateDriftWhenAdapters
 	for _, def := range definitions {
 		if def.Domain == reducercontract.DomainConfigStateDrift {
 			found = true
-			if _, ok := def.Handler.(tfconfigstate.TerraformConfigStateDriftHandler); !ok {
+			if _, ok := def.Handler.(drift.TerraformConfigStateDriftHandler); !ok {
 				t.Fatalf("config_state_drift handler type = %T, want TerraformConfigStateDriftHandler", def.Handler)
 			}
 		}

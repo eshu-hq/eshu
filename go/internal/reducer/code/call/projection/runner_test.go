@@ -13,8 +13,8 @@ import (
 
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -23,7 +23,7 @@ func TestCodeCallProjectionRunnerProcessesRepoAtomically(t *testing.T) {
 
 	now := time.Date(2026, time.April, 16, 12, 0, 0, 0, time.UTC)
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{
+		pendingByDomain: []model.Row{
 			{
 				IntentID:         "refresh-1",
 				ProjectionDomain: reducercontract.DomainCodeCalls,
@@ -84,7 +84,7 @@ func TestCodeCallProjectionRunnerProcessesRepoAtomically(t *testing.T) {
 				CreatedAt:        now.Add(-time.Second),
 			},
 		},
-		pendingByAcceptance: map[string][]sharedintent.Row{
+		pendingByAcceptance: map[string][]model.Row{
 			"scope-a|repo-a|run-1": {
 				{
 					IntentID:         "stale-1",
@@ -154,7 +154,7 @@ func TestCodeCallProjectionRunnerProcessesRepoAtomically(t *testing.T) {
 		IntentReader: reader,
 		LeaseManager: reader,
 		EdgeWriter:   writer,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			return "gen-1", key.ScopeID == "scope-a" && key.AcceptanceUnitID == "repo-a" && key.SourceRunID == "run-1"
 		},
 		Config: RunnerConfig{PollInterval: 10 * time.Millisecond},
@@ -198,7 +198,7 @@ func TestCodeCallProjectionRunnerProcessOnceReportsReadinessBlockedWait(t *testi
 
 	now := time.Date(2026, time.April, 28, 15, 0, 0, 0, time.UTC)
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{
+		pendingByDomain: []model.Row{
 			{
 				IntentID:         "blocked-1",
 				ProjectionDomain: reducercontract.DomainCodeCalls,
@@ -261,7 +261,7 @@ func TestCodeCallProjectionRunnerProcessOnceHeartbeatsLeaseDuringLongWrite(t *te
 	now := time.Date(2026, time.April, 23, 17, 0, 0, 0, time.UTC)
 	release := make(chan struct{})
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{
+		pendingByDomain: []model.Row{
 			{
 				IntentID:         "edge-1",
 				ProjectionDomain: reducercontract.DomainCodeCalls,
@@ -280,7 +280,7 @@ func TestCodeCallProjectionRunnerProcessOnceHeartbeatsLeaseDuringLongWrite(t *te
 				CreatedAt: now,
 			},
 		},
-		pendingByAcceptance: map[string][]sharedintent.Row{
+		pendingByAcceptance: map[string][]model.Row{
 			"scope-a|repo-a|run-1": {
 				{
 					IntentID:         "edge-1",
@@ -316,10 +316,10 @@ func TestCodeCallProjectionRunnerProcessOnceHeartbeatsLeaseDuringLongWrite(t *te
 		IntentReader: reader,
 		LeaseManager: reader,
 		EdgeWriter:   writer,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			return "gen-1", key.ScopeID == "scope-a" && key.AcceptanceUnitID == "repo-a" && key.SourceRunID == "run-1"
 		},
-		ReadinessLookup: func(_ gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+		ReadinessLookup: func(_ readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 			return true, true
 		},
 		Config: RunnerConfig{
@@ -351,7 +351,7 @@ func TestCodeCallProjectionRunnerRunContinuesAfterCycleError(t *testing.T) {
 
 	now := time.Date(2026, time.April, 17, 9, 0, 0, 0, time.UTC)
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{
+		pendingByDomain: []model.Row{
 			{
 				IntentID:         "edge-1",
 				ProjectionDomain: reducercontract.DomainCodeCalls,
@@ -370,7 +370,7 @@ func TestCodeCallProjectionRunnerRunContinuesAfterCycleError(t *testing.T) {
 				CreatedAt: now,
 			},
 		},
-		pendingByAcceptance: map[string][]sharedintent.Row{
+		pendingByAcceptance: map[string][]model.Row{
 			"scope-a|repo-a|run-1": {
 				{
 					IntentID:         "edge-1",
@@ -406,7 +406,7 @@ func TestCodeCallProjectionRunnerRunContinuesAfterCycleError(t *testing.T) {
 		IntentReader: reader,
 		LeaseManager: reader,
 		EdgeWriter:   writer,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			return "gen-1", key.ScopeID == "scope-a" && key.AcceptanceUnitID == "repo-a" && key.SourceRunID == "run-1"
 		},
 		Config: RunnerConfig{PollInterval: 10 * time.Millisecond},

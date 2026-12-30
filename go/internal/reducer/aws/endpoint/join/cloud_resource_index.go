@@ -6,9 +6,9 @@ package join
 import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // CloudResourceJoinIndex resolves an AWS relationship endpoint identity to the
@@ -78,22 +78,22 @@ func (i CloudResourceJoinIndex) ScopeInBounds(uid, intentScopeID string) bool {
 // resource_id falls back to the ARN the same way it did before typing; the
 // typed struct's ResourceID already carries the emitter's arn-or-resource_id
 // default, with ARN holding the raw value when present.
-func BuildCloudResourceJoinIndex(envelopes []facts.Envelope) (CloudResourceJoinIndex, []factdecode.QuarantinedFact, error) {
+func BuildCloudResourceJoinIndex(envelopes []facts.Envelope) (CloudResourceJoinIndex, []decode.QuarantinedFact, error) {
 	index := CloudResourceJoinIndex{
 		ByARN:        make(map[string]string, len(envelopes)),
 		ByUID:        make(map[string]string, len(envelopes)),
 		ByResourceID: make(map[string]string, len(envelopes)),
 		ByAnchor:     make(map[string]string, len(envelopes)),
 	}
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	scopeSeen := false
 	for _, env := range envelopes {
 		if env.FactKind != cloud.AWSResourceFactKind {
 			continue
 		}
-		resource, err := schemadecode.DecodeAWSResource(env)
+		resource, err := schema.DecodeAWSResource(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return CloudResourceJoinIndex{}, nil, fatal
 			}
@@ -142,7 +142,7 @@ func BuildCloudResourceJoinIndex(envelopes []facts.Envelope) (CloudResourceJoinI
 		// the old payloadStrings(env.Payload, "", "correlation_anchors") trimmed
 		// and dropped empty anchors, so an untrimmed or empty anchor never became
 		// a lookup key. The typed decode returns the anchors raw.
-		for _, anchor := range payloadcore.UniqueSortedStrings(resource.CorrelationAnchors) {
+		for _, anchor := range payload.UniqueSortedStrings(resource.CorrelationAnchors) {
 			// First writer wins for an anchor so a later collision cannot
 			// silently re-point a name to a different node. ARN and resource_id
 			// already cover the precise identities; anchors are the name-only
@@ -160,7 +160,7 @@ func BuildCloudResourceJoinIndex(envelopes []facts.Envelope) (CloudResourceJoinI
 // relationship edge projection (issue #805) can recompute the same uid from a
 // relationship fact's resolved target identity.
 func CloudResourceUID(accountID, region, resourceType, resourceID string) string {
-	return payloadcore.CloudResourceUID(accountID, region, resourceType, resourceID)
+	return payload.CloudResourceUID(accountID, region, resourceType, resourceID)
 }
 
 // ARNForUID reverses the uid index back to the ARN the scanned node was keyed

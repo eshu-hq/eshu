@@ -7,11 +7,10 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	crossrepo "github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 )
 
 // TestBoltRunsOnWritersReplaceDuplicateLegacyUnkeyedIdentities proves each
@@ -34,7 +33,7 @@ func TestBoltRunsOnWritersReplaceDuplicateLegacyUnkeyedIdentities(t *testing.T) 
 				_, err := materializeRunsOn(ctx, executor, fixture)
 				return err
 			},
-			wantSource: reducer.EvidenceSourceWorkloads,
+			wantSource: workload.EvidenceSourceWorkloads,
 		},
 		{
 			name: "cross_repo_writer",
@@ -83,7 +82,7 @@ SET rel1.evidence_source = $evidence_source,
 		Parameters: map[string]any{
 			"instance_id":     fixture.instanceID,
 			"platform_id":     fixture.platformID,
-			"evidence_source": reducer.EvidenceSourceWorkloads,
+			"evidence_source": workload.EvidenceSourceWorkloads,
 		},
 	})
 	if err != nil {

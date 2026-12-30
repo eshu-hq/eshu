@@ -7,11 +7,11 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 // The B-7 corpus shape these tests reproduce: one digest that a CI run reports
@@ -36,7 +36,7 @@ func ciDigestProvenanceEnvelopes() []facts.Envelope {
 	return []facts.Envelope{
 		{
 			FactID:   "content-entity-deploying-manifest",
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			Payload: map[string]any{
 				"repository_id": ciDigestProvenanceRunRepo,
 				"entity_metadata": map[string]any{
@@ -176,13 +176,13 @@ func TestCIRunDigestBuildProvenanceLetsCorrelationEscapeProvenanceOnly(t *testin
 	envelopes = append(envelopes, persisted[order[0]])
 	envelopes = append(envelopes, ciDigestProvenanceDeployOnlyIdentityFacts(t)...)
 
-	decisions := cicdrun.BuildCICDRunCorrelationDecisions(envelopes)
+	decisions := run.BuildCICDRunCorrelationDecisions(envelopes)
 	if len(decisions) != 1 {
 		t.Fatalf("decisions = %d, want 1: %#v", len(decisions), decisions)
 	}
 	decision := decisions[0]
-	if decision.Outcome != cicdrun.CICDRunCorrelationExact {
-		t.Fatalf("Outcome = %q (%s), want %q", decision.Outcome, decision.Reason, cicdrun.CICDRunCorrelationExact)
+	if decision.Outcome != run.CICDRunCorrelationExact {
+		t.Fatalf("Outcome = %q (%s), want %q", decision.Outcome, decision.Reason, run.CICDRunCorrelationExact)
 	}
 	if decision.ProvenanceOnly {
 		t.Fatalf("ProvenanceOnly = true (%s); matchingSupplyChainDeployments rejects a provenance-only deployment", decision.Reason)
@@ -214,7 +214,7 @@ func ciDigestProvenanceDeployOnlyIdentityFacts(t *testing.T) []facts.Envelope {
 		for _, decision := range BuildContainerImageIdentityDecisions([]facts.Envelope{
 			{
 				FactID:   "content-entity-" + scopeID,
-				FactKind: factload.FactKindContentEntity,
+				FactKind: load.FactKindContentEntity,
 				Payload: map[string]any{
 					"repository_id": ciDigestProvenanceRunRepo,
 					"entity_metadata": map[string]any{

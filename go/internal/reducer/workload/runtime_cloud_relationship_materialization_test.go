@@ -18,9 +18,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/instance"
 )
 
 type recordingWorkloadCloudRelationshipWriter struct {
@@ -417,22 +417,22 @@ func TestWorkloadCloudRelationshipMaterializationGatesOnReadiness(t *testing.T) 
 }
 
 type stubProvenanceWorkloadLookup struct {
-	results map[string][]workloadinstance.ProvenanceCandidateWorkload
+	results map[string][]instance.ProvenanceCandidateWorkload
 	err     error
-	targets []workloadinstance.ProvenanceTarget
+	targets []instance.ProvenanceTarget
 }
 
 func (s *stubProvenanceWorkloadLookup) LookupProvenanceWorkloads(
 	_ context.Context,
-	targets []workloadinstance.ProvenanceTarget,
-) (map[string][]workloadinstance.ProvenanceCandidateWorkload, error) {
-	s.targets = append([]workloadinstance.ProvenanceTarget(nil), targets...)
+	targets []instance.ProvenanceTarget,
+) (map[string][]instance.ProvenanceCandidateWorkload, error) {
+	s.targets = append([]instance.ProvenanceTarget(nil), targets...)
 	return s.results, s.err
 }
 
 type recordingProvenanceInstanceWriter struct {
 	writeCalls      int
-	writtenRows     []workloadinstance.ProvenanceInstanceRow
+	writtenRows     []instance.ProvenanceInstanceRow
 	writeScopeID    string
 	writeEvidence   string
 	retractCalls    int
@@ -443,7 +443,7 @@ type recordingProvenanceInstanceWriter struct {
 
 func (w *recordingProvenanceInstanceWriter) WriteWorkloadInstances(
 	_ context.Context,
-	rows []workloadinstance.ProvenanceInstanceRow,
+	rows []instance.ProvenanceInstanceRow,
 	scopeID, _, evidenceSource string,
 ) error {
 	w.writeCalls++
@@ -499,7 +499,7 @@ func (w orderedRelationshipWriter) RetractWorkloadCloudRelationshipEdges(
 
 type emptyWorkloadExistenceLookup struct{}
 
-func (emptyWorkloadExistenceLookup) ExistingAnchors(context.Context, []workloadinstance.Anchor) (map[workloadinstance.Anchor]struct{}, error) {
+func (emptyWorkloadExistenceLookup) ExistingAnchors(context.Context, []instance.Anchor) (map[instance.Anchor]struct{}, error) {
 	return nil, nil
 }
 
@@ -512,14 +512,14 @@ func TestWorkloadCloudProvenanceECSServiceWithSidecarMaterializesInstanceAndUses
 	edgeWriter := orderedRelationshipWriter{recordingWorkloadCloudRelationshipWriter: baseEdgeWriter, events: &events}
 	instWriter := &recordingProvenanceInstanceWriter{events: &events}
 	lookup := &stubProvenanceWorkloadLookup{
-		results: map[string][]workloadinstance.ProvenanceCandidateWorkload{
+		results: map[string][]instance.ProvenanceCandidateWorkload{
 			svcUID: {{
 				WorkloadID:     "workload:repo-app:api",
 				WorkloadName:   "api",
 				WorkloadKind:   "service",
 				Classification: "service",
 				RepoID:         "repo-app",
-				Source:         workloadinstance.ProvenanceSourceImageBuiltFrom,
+				Source:         instance.ProvenanceSourceImageBuiltFrom,
 			}},
 		},
 	}
@@ -581,8 +581,8 @@ func TestWorkloadCloudProvenanceECSServiceWithSidecarMaterializesInstanceAndUses
 	if instWriter.writtenRows[0].InstanceID != "workload-instance:repo-app:api:prod" {
 		t.Fatalf("instance id = %q, want workload-instance:repo-app:api:prod", instWriter.writtenRows[0].InstanceID)
 	}
-	if instWriter.writeEvidence != workloadinstance.ProvenanceEvidenceSource {
-		t.Fatalf("instance evidence = %q, want %q", instWriter.writeEvidence, workloadinstance.ProvenanceEvidenceSource)
+	if instWriter.writeEvidence != instance.ProvenanceEvidenceSource {
+		t.Fatalf("instance evidence = %q, want %q", instWriter.writeEvidence, instance.ProvenanceEvidenceSource)
 	}
 	if len(baseEdgeWriter.writtenRows) != 1 || anyToString(baseEdgeWriter.writtenRows[0]["cloud_resource_uid"]) != svcUID {
 		t.Fatalf("written USES rows = %+v, want 1 targeting %s", baseEdgeWriter.writtenRows, svcUID)
@@ -597,18 +597,18 @@ func TestWorkloadCloudProvenanceLambdaFunctionMaterializesAndUses(t *testing.T) 
 	t.Parallel()
 
 	fnARN := "arn:aws:lambda:us-east-1:" + ecsBindingTestAccount + ":function:worker"
-	fnUID := cloudjoin.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_lambda_function", fnARN)
+	fnUID := join.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_lambda_function", fnARN)
 	edgeWriter := &recordingWorkloadCloudRelationshipWriter{}
 	instWriter := &recordingProvenanceInstanceWriter{}
 	lookup := &stubProvenanceWorkloadLookup{
-		results: map[string][]workloadinstance.ProvenanceCandidateWorkload{
+		results: map[string][]instance.ProvenanceCandidateWorkload{
 			fnUID: {{
 				WorkloadID:     "workload:repo-fn:worker",
 				WorkloadName:   "worker",
 				WorkloadKind:   "service",
 				Classification: "service",
 				RepoID:         "repo-fn",
-				Source:         workloadinstance.ProvenanceSourceImageBuiltFrom,
+				Source:         instance.ProvenanceSourceImageBuiltFrom,
 			}},
 		},
 	}
@@ -645,11 +645,11 @@ func TestWorkloadCloudProvenanceAppliedStateExistingInstanceSkipsDuplicateNodeWr
 	t.Parallel()
 
 	fnARN := "arn:aws:lambda:us-east-1:" + ecsBindingTestAccount + ":function:zipfn"
-	fnUID := cloudjoin.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_lambda_function", fnARN)
+	fnUID := join.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_lambda_function", fnARN)
 	edgeWriter := &recordingWorkloadCloudRelationshipWriter{}
 	instWriter := &recordingProvenanceInstanceWriter{}
 	lookup := &stubProvenanceWorkloadLookup{
-		results: map[string][]workloadinstance.ProvenanceCandidateWorkload{
+		results: map[string][]instance.ProvenanceCandidateWorkload{
 			fnUID: {{
 				WorkloadID:           "workload:repo-fn:zipfn",
 				WorkloadName:         "zipfn",
@@ -658,7 +658,7 @@ func TestWorkloadCloudProvenanceAppliedStateExistingInstanceSkipsDuplicateNodeWr
 				RepoID:               "repo-fn",
 				ConfigEnvironment:    "prod",
 				ExistingEnvironments: []string{"prod"},
-				Source:               workloadinstance.ProvenanceSourceAppliedState,
+				Source:               instance.ProvenanceSourceAppliedState,
 			}},
 		},
 	}
@@ -697,19 +697,19 @@ func TestWorkloadCloudProvenanceFailsClosedOnUncorroboratedECSAndAmbiguity(t *te
 
 	uncorroboratedSvcUID := ecsBindingCloudUID("orphan")
 	ambiguousFnARN := "arn:aws:lambda:us-east-1:" + ecsBindingTestAccount + ":function:ambig"
-	ambiguousFnUID := cloudjoin.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_lambda_function", ambiguousFnARN)
+	ambiguousFnUID := join.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_lambda_function", ambiguousFnARN)
 	conflictFnARN := "arn:aws:lambda:us-east-1:" + ecsBindingTestAccount + ":function:conflict"
-	conflictFnUID := cloudjoin.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_lambda_function", conflictFnARN)
+	conflictFnUID := join.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_lambda_function", conflictFnARN)
 
 	edgeWriter := &recordingWorkloadCloudRelationshipWriter{}
 	instWriter := &recordingProvenanceInstanceWriter{}
 	lookup := &stubProvenanceWorkloadLookup{
-		results: map[string][]workloadinstance.ProvenanceCandidateWorkload{
+		results: map[string][]instance.ProvenanceCandidateWorkload{
 			uncorroboratedSvcUID: {{
 				WorkloadID:   "workload:repo-app:orphan",
 				WorkloadName: "orphan",
 				RepoID:       "repo-app",
-				Source:       workloadinstance.ProvenanceSourceAppliedState,
+				Source:       instance.ProvenanceSourceAppliedState,
 			}},
 			ambiguousFnUID: {
 				{WorkloadID: "workload:repo-a:fn", WorkloadName: "fn", RepoID: "repo-a"},
@@ -789,9 +789,9 @@ func TestWorkloadCloudProvenanceRetractsOnStaleOrDisappearedGeneration(t *testin
 	if _, err := handler.Handle(context.Background(), workloadCloudRelationshipIntent()); err != nil {
 		t.Fatalf("Handle() error = %v", err)
 	}
-	if instWriter.retractCalls != 1 || instWriter.retractEvidence != workloadinstance.ProvenanceEvidenceSource {
+	if instWriter.retractCalls != 1 || instWriter.retractEvidence != instance.ProvenanceEvidenceSource {
 		t.Fatalf("retractCalls=%d evidence=%q, want 1 and %q",
-			instWriter.retractCalls, instWriter.retractEvidence, workloadinstance.ProvenanceEvidenceSource)
+			instWriter.retractCalls, instWriter.retractEvidence, instance.ProvenanceEvidenceSource)
 	}
 	if !reflect.DeepEqual(events, []string{"retract_edges", "retract_instances"}) {
 		t.Fatalf("retract order = %v, want [retract_edges retract_instances]", events)
@@ -803,8 +803,8 @@ func TestWorkloadCloudProvenanceCrossSliceDeterminism(t *testing.T) {
 
 	fnA := "arn:aws:lambda:us-east-1:" + ecsBindingTestAccount + ":function:alpha"
 	fnB := "arn:aws:lambda:us-east-1:" + ecsBindingTestAccount + ":function:beta"
-	uidA := cloudjoin.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_lambda_function", fnA)
-	uidB := cloudjoin.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_lambda_function", fnB)
+	uidA := join.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_lambda_function", fnA)
+	uidB := join.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_lambda_function", fnB)
 
 	envA := workloadCloudAWSResourceEnvelope("fact-a", map[string]any{
 		"account_id": ecsBindingTestAccount, "region": "us-east-1",
@@ -817,13 +817,13 @@ func TestWorkloadCloudProvenanceCrossSliceDeterminism(t *testing.T) {
 		"environment": "staging",
 	})
 
-	runOrder := func(envs []facts.Envelope) ([]workloadinstance.ProvenanceInstanceRow, []map[string]any) {
+	runOrder := func(envs []facts.Envelope) ([]instance.ProvenanceInstanceRow, []map[string]any) {
 		edgeWriter := &recordingWorkloadCloudRelationshipWriter{}
 		instWriter := &recordingProvenanceInstanceWriter{}
 		lookup := &stubProvenanceWorkloadLookup{
-			results: map[string][]workloadinstance.ProvenanceCandidateWorkload{
-				uidA: {{WorkloadID: "workload:repo-a:alpha", WorkloadName: "alpha", RepoID: "repo-a", Source: workloadinstance.ProvenanceSourceImageBuiltFrom}},
-				uidB: {{WorkloadID: "workload:repo-b:beta", WorkloadName: "beta", RepoID: "repo-b", Source: workloadinstance.ProvenanceSourceAppliedState}},
+			results: map[string][]instance.ProvenanceCandidateWorkload{
+				uidA: {{WorkloadID: "workload:repo-a:alpha", WorkloadName: "alpha", RepoID: "repo-a", Source: instance.ProvenanceSourceImageBuiltFrom}},
+				uidB: {{WorkloadID: "workload:repo-b:beta", WorkloadName: "beta", RepoID: "repo-b", Source: instance.ProvenanceSourceAppliedState}},
 			},
 		}
 		handler := WorkloadCloudRelationshipMaterializationHandler{
@@ -1254,17 +1254,17 @@ func TestWorkloadCloudProvenanceEndToEndGen2MultiScopeGCAndWorkloadsOwnership(t 
 	sim.workloads[billingWorkload.id] = billingWorkload
 
 	svcUID := ecsBindingCloudUID("api")
-	taskUID := cloudjoin.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_ecs_task",
+	taskUID := join.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_ecs_task",
 		"arn:aws:ecs:us-east-1:"+ecsBindingTestAccount+":task/prod/task-api")
 	fnB := "arn:aws:lambda:us-east-1:" + ecsBindingTestAccount + ":function:api-worker"
-	fnBUID := cloudjoin.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_lambda_function", fnB)
+	fnBUID := join.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_lambda_function", fnB)
 	fnC := "arn:aws:lambda:us-east-1:" + ecsBindingTestAccount + ":function:job-runner"
-	fnCUID := cloudjoin.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_lambda_function", fnC)
+	fnCUID := join.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_lambda_function", fnC)
 	checkoutSvcUID := ecsBindingCloudUID("checkout")
-	checkoutTaskUID := cloudjoin.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_ecs_task",
+	checkoutTaskUID := join.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_ecs_task",
 		"arn:aws:ecs:us-east-1:"+ecsBindingTestAccount+":task/prod/task-checkout")
 	fnE := "arn:aws:lambda:us-east-1:" + ecsBindingTestAccount + ":function:billing-runner"
-	fnEUID := cloudjoin.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_lambda_function", fnE)
+	fnEUID := join.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_lambda_function", fnE)
 
 	for _, uid := range []string{svcUID, taskUID, fnBUID, fnCUID, checkoutSvcUID, checkoutTaskUID, fnEUID} {
 		sim.cloudResources[uid] = struct{}{}
@@ -1373,8 +1373,8 @@ func TestWorkloadCloudProvenanceEndToEndGen2MultiScopeGCAndWorkloadsOwnership(t 
 		},
 	}
 
-	instWriter := workloadinstance.CypherProvenanceInstanceWriter{Executor: sim, Graph: sim}
-	var _ workloadinstance.ProvenanceInstanceRetractCandidateLookup = instWriter
+	instWriter := instance.CypherProvenanceInstanceWriter{Executor: sim, Graph: sim}
+	var _ instance.ProvenanceInstanceRetractCandidateLookup = instWriter
 
 	var priorMu sync.Mutex
 	priorGens := map[string]bool{}
@@ -1382,13 +1382,13 @@ func TestWorkloadCloudProvenanceEndToEndGen2MultiScopeGCAndWorkloadsOwnership(t 
 		FactLoader:                loader,
 		EdgeWriter:                sim,
 		ReadinessLookup:           readyLookup(true, true),
-		WorkloadInstanceExistence: workloadinstance.GraphExistenceLookup{Graph: sim},
+		WorkloadInstanceExistence: instance.GraphExistenceLookup{Graph: sim},
 		PriorGenerationCheck: func(_ context.Context, scopeID, _ string) (bool, error) {
 			priorMu.Lock()
 			defer priorMu.Unlock()
 			return priorGens[scopeID], nil
 		},
-		ProvenanceWorkloads:      workloadinstance.GraphProvenanceWorkloadLookup{Graph: sim},
+		ProvenanceWorkloads:      instance.GraphProvenanceWorkloadLookup{Graph: sim},
 		ProvenanceInstanceWriter: instWriter,
 	}
 

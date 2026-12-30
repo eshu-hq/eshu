@@ -7,8 +7,8 @@ import (
 	"context"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // This package moved out of the flat internal/reducer root under issue #6061,
@@ -31,7 +31,7 @@ func (f *stubFactLoader) ListFacts(_ context.Context, _, _ string) ([]facts.Enve
 // rowUsesRefreshFence reports whether a per-edge row carries the marker that
 // lets the worker fence it behind its paired repo refresh intent.
 func rowUsesRefreshFence(row SharedProjectionIntentRow) bool {
-	return payloadcore.PayloadBool(row.Payload, sharedintent.RetractViaRefreshKey)
+	return payload.PayloadBool(row.Payload, model.RetractViaRefreshKey)
 }
 
 // recordingSQLRelationshipIntentWriter captures the durable shared-projection

@@ -10,10 +10,10 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // BuildCodeImportRepoEdgeRefreshIntents returns one retract-only intent per
@@ -42,14 +42,14 @@ import (
 // edge must be removed now (mirrors #3598 package-consumption retract logic).
 func BuildCodeImportRepoEdgeRefreshIntents(
 	input CodeImportRepoDependencyInput,
-) []sharedintent.Row {
+) []model.Row {
 	// covered tracks consumers that produced at least one distinct-owner upsert.
 	covered := make(map[string]struct{})
 	candidateOrder := make([]string, 0)
 	candidates := make(map[string]struct{})
 
 	for _, envelope := range input.FileEnvelopes {
-		if envelope.FactKind != factload.FactKindFile {
+		if envelope.FactKind != load.FactKindFile {
 			continue
 		}
 		file, ok := decodeCodegraphFileImportIdentity(envelope)
@@ -84,7 +84,7 @@ func BuildCodeImportRepoEdgeRefreshIntents(
 	}
 
 	sort.Strings(candidateOrder)
-	rows := make([]sharedintent.Row, 0, len(candidateOrder))
+	rows := make([]model.Row, 0, len(candidateOrder))
 	for _, consumerRepoID := range candidateOrder {
 		if _, ok := covered[consumerRepoID]; ok {
 			continue
@@ -105,14 +105,14 @@ func BuildCodeImportRepoEdgeRefreshIntents(
 func buildCodeImportRepoEdgeRefreshIntent(
 	input CodeImportRepoDependencyInput,
 	consumerRepoID string,
-) sharedintent.Row {
+) model.Row {
 	payload := map[string]any{
 		"action":          "retract",
 		"repo_id":         consumerRepoID,
 		"evidence_source": codeImportEvidenceSource,
 		"generation_id":   input.GenerationID,
 	}
-	return sharedintent.Build(sharedintent.Input{
+	return model.Build(model.Input{
 		ProjectionDomain: reducercontract.DomainRepoDependency,
 		PartitionKey:     fmt.Sprintf("retract:repo:%s|%s", consumerRepoID, codeImportEvidenceSource),
 		ScopeID:          input.ScopeID,

@@ -13,10 +13,9 @@ import (
 	"testing"
 	"time"
 
+	codeintel "github.com/eshu-hq/eshu/go/internal/reducer/code/reachability"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/codeintel"
 )
 
 func TestCodeReachabilitySchemaSQL(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -19,9 +19,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -58,9 +58,9 @@ func AzureRelationshipEvidenceSource() string { return azureRelationshipEvidence
 // gates on Azure CloudResource node readiness and resolves endpoints only
 // through exact normalized ARM resource ids from materialized resource facts.
 type AzureRelationshipMaterializationHandler struct {
-	FactLoader           factload.FactLoader
+	FactLoader           load.FactLoader
 	EdgeWriter           CloudResourceEdgeWriter
-	ReadinessLookup      gpphase.ReadinessLookup
+	ReadinessLookup      readiness.ReadinessLookup
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
 	// Ledger records and enumerates source CloudResource uids of projected
 	// Azure relationship edges so retraction can enumerate uids from the
@@ -110,7 +110,7 @@ func (h AzureRelationshipMaterializationHandler) Handle(ctx context.Context, int
 	}
 
 	loadStart := time.Now()
-	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, []string{
+	envelopes, err := load.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, []string{
 		cloud.AzureCloudResourceFactKind,
 		cloud.AzureCloudRelationshipFactKind,
 	})
@@ -133,7 +133,7 @@ func (h AzureRelationshipMaterializationHandler) Handle(ctx context.Context, int
 	// azure_cloud_relationship fact is quarantined as a visible input_invalid
 	// dead-letter — counter + structured error log — while every valid fact
 	// still materializes its edge below.
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainAzureRelationshipMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainAzureRelationshipMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 	extractDuration := time.Since(extractStart)
 
 	skipRetract, err := h.shouldSkipRetract(ctx, intent)
@@ -165,7 +165,7 @@ func (h AzureRelationshipMaterializationHandler) Handle(ctx context.Context, int
 	var writeDuration time.Duration
 	if len(rows) > 0 {
 		if h.Ledger != nil {
-			uids := payloadcore.SourceUIDsFromRowsByKey(rows, "source_uid")
+			uids := payload.SourceUIDsFromRowsByKey(rows, "source_uid")
 			if len(uids) > 0 {
 				if err := h.Ledger.RecordProjectedSources(
 					ctx, azureRelationshipEvidenceSource, intent.ScopeID, intent.GenerationID, uids, time.Now(),
@@ -207,7 +207,7 @@ func (h AzureRelationshipMaterializationHandler) Handle(ctx context.Context, int
 			tally.skippedCount(),
 		),
 		CanonicalWrites: len(rows),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 
@@ -215,11 +215,11 @@ func (h AzureRelationshipMaterializationHandler) canonicalNodesReady(intent redu
 	if h.ReadinessLookup == nil {
 		return true
 	}
-	state, ok := gpphase.StateForIntentValue(intent, gpphase.KeyspaceCloudResourceUID, gpphase.PhaseCanonicalNodesCommitted, time.Now().UTC())
+	state, ok := readiness.StateForIntentValue(intent, readiness.KeyspaceCloudResourceUID, readiness.PhaseCanonicalNodesCommitted, time.Now().UTC())
 	if !ok {
 		return false
 	}
-	ready, found := h.ReadinessLookup(state.Key, gpphase.PhaseCanonicalNodesCommitted)
+	ready, found := h.ReadinessLookup(state.Key, readiness.PhaseCanonicalNodesCommitted)
 	return found && ready
 }
 
@@ -300,9 +300,9 @@ func logAzureRelationshipMaterializationCompleted(ctx context.Context, timing az
 		slog.Int("edge_count", timing.edgeCount),
 		slog.Int("resolved_count", timing.tally.resolvedCount()),
 		slog.Int("skipped_count", timing.tally.skippedCount()),
-		slog.String("by_mode", payloadcore.FormatTally(timing.tally.byMode)),
-		slog.String("unresolved_target_by_type", payloadcore.FormatTally(timing.tally.unresolved)),
-		slog.String("unresolved_source_by_type", payloadcore.FormatTally(timing.tally.unresolvedSource)),
+		slog.String("by_mode", payload.FormatTally(timing.tally.byMode)),
+		slog.String("unresolved_target_by_type", payload.FormatTally(timing.tally.unresolved)),
+		slog.String("unresolved_source_by_type", payload.FormatTally(timing.tally.unresolvedSource)),
 		slog.Bool("skip_retract", timing.skipRetract),
 		slog.Float64("load_facts_duration_seconds", timing.loadDuration.Seconds()),
 		slog.Float64("extract_duration_seconds", timing.extractDuration.Seconds()),

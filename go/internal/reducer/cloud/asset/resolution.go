@@ -10,8 +10,8 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // CloudAssetResolutionWrite captures the bounded canonical reconciliation
@@ -45,7 +45,7 @@ type CloudAssetResolutionWriter interface {
 // bounded canonical write request.
 type CloudAssetResolutionHandler struct {
 	Writer         CloudAssetResolutionWriter
-	PhasePublisher gpphase.PhasePublisher
+	PhasePublisher readiness.PhasePublisher
 }
 
 // Handle executes the cloud asset resolution path.
@@ -72,12 +72,12 @@ func (h CloudAssetResolutionHandler) Handle(
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
-	if err := gpphase.PublishIntentGraphPhase(
+	if err := readiness.PublishIntentGraphPhase(
 		ctx,
 		h.PhasePublisher,
 		intent,
-		gpphase.KeyspaceCloudResourceUID,
-		gpphase.PhaseCanonicalNodesCommitted,
+		readiness.KeyspaceCloudResourceUID,
+		readiness.PhaseCanonicalNodesCommitted,
 		time.Now().UTC(),
 	); err != nil {
 		return reducercontract.Result{}, err
@@ -102,7 +102,7 @@ func (h CloudAssetResolutionHandler) Handle(
 }
 
 func cloudAssetResolutionWriteFromIntent(intent reducercontract.Intent) (CloudAssetResolutionWrite, error) {
-	entityKeys := payloadcore.UniqueSortedStrings(intent.EntityKeys)
+	entityKeys := payload.UniqueSortedStrings(intent.EntityKeys)
 	if len(entityKeys) == 0 {
 		return CloudAssetResolutionWrite{}, fmt.Errorf(
 			"cloud asset resolution intent %q must include at least one entity key",
@@ -110,7 +110,7 @@ func cloudAssetResolutionWriteFromIntent(intent reducercontract.Intent) (CloudAs
 		)
 	}
 
-	relatedScopeIDs := payloadcore.UniqueSortedStrings(append(intent.RelatedScopeIDs, intent.ScopeID))
+	relatedScopeIDs := payload.UniqueSortedStrings(append(intent.RelatedScopeIDs, intent.ScopeID))
 	if len(relatedScopeIDs) == 0 {
 		return CloudAssetResolutionWrite{}, fmt.Errorf(
 			"cloud asset resolution intent %q must include at least one related scope id",

@@ -8,10 +8,9 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/inheritance"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 )
 
 // familyRegistry returns a family's registered edge types regardless of which
@@ -145,7 +144,7 @@ func TestWorkloadDependencyConstraintPinsWriterOwnership(t *testing.T) {
 		t.Fatal("workload_dependency has no endpoint constraints")
 	}
 	dependsOn := constraints["DEPENDS_ON"]
-	if got, want := dependsOn.EvidenceSource, reducer.EvidenceSourceWorkloads; got != want {
+	if got, want := dependsOn.EvidenceSource, workload.EvidenceSourceWorkloads; got != want {
 		t.Fatalf("workload_dependency DEPENDS_ON evidence source = %q, want %q so the live exact-set assertion proves the same ownership boundary its retract uses", got, want)
 	}
 }

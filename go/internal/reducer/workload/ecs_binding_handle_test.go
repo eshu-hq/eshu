@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 )
 
 type stubECSBindingCensus struct {
@@ -228,12 +228,12 @@ func TestECSBindingRowCarriesNoGrantIdentity(t *testing.T) {
 }
 
 type stubECSTfstateLookup struct {
-	result cloudjoin.ECSTfstateResult
+	result join.ECSTfstateResult
 	err    error
 	calls  [][]string
 }
 
-func (s *stubECSTfstateLookup) ListECSTfstateClaims(_ context.Context, names []string) (cloudjoin.ECSTfstateResult, error) {
+func (s *stubECSTfstateLookup) ListECSTfstateClaims(_ context.Context, names []string) (join.ECSTfstateResult, error) {
 	copied := append([]string(nil), names...)
 	s.calls = append(s.calls, copied)
 	return s.result, s.err
@@ -245,9 +245,9 @@ func TestECSBindingHandleUsesPostgresTfstateLookup(t *testing.T) {
 	const digest = "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
 	writer := &recordingWorkloadCloudRelationshipWriter{}
 	tfstate := &stubECSTfstateLookup{
-		result: cloudjoin.ECSTfstateResult{
+		result: join.ECSTfstateResult{
 			Complete: true,
-			Claims: []cloudjoin.ECSTfstateClaim{{
+			Claims: []join.ECSTfstateClaim{{
 				Name:       "api",
 				Cluster:    "arn:aws:ecs:us-east-1:111122223333:cluster/prod",
 				RepoID:     "repo-infra",
@@ -292,7 +292,7 @@ func TestECSBindingHandleBlocksOnIncompleteTfstateLookup(t *testing.T) {
 	const digest = "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
 	writer := &recordingWorkloadCloudRelationshipWriter{}
 	tfstate := &stubECSTfstateLookup{
-		result: cloudjoin.ECSTfstateResult{Complete: false},
+		result: join.ECSTfstateResult{Complete: false},
 	}
 	handler := WorkloadCloudRelationshipMaterializationHandler{
 		FactLoader: &stubFactLoader{envelopes: []facts.Envelope{

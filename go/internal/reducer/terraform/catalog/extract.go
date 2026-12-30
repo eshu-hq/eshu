@@ -13,7 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	factenvelope "github.com/eshu-hq/eshu/go/internal/facts/envelope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 	terraformcatalog "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog"
 )
 
@@ -278,7 +278,7 @@ func extractStateBindingEnvelope(
 ) error {
 	binding, err := factschema.DecodeTerraformStateProviderBinding(factenvelope.FactSchemaFromInternal(env))
 	if err != nil {
-		return factdecode.NewFactDecodeError(factschema.FactKindTerraformStateProviderBinding, err)
+		return decode.NewFactDecodeError(factschema.FactKindTerraformStateProviderBinding, err)
 	}
 
 	rawSource := strings.TrimSpace(derefString(binding.ProviderSourceAddress))

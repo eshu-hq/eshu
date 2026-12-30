@@ -7,15 +7,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
 // deploymentMappingKey names a bridged phase whose owning reducer domain can
 // dead-letter terminally (#4459).
 var deploymentMappingKey = PhasePublicationKey{
-	Keyspace:  gpphase.KeyspaceServiceUID,
-	PhaseName: gpphase.PhaseDeploymentMapping,
+	Keyspace:  readiness.KeyspaceServiceUID,
+	PhaseName: readiness.PhaseDeploymentMapping,
 }
 
 // TestReconcileRunProgressTerminalItemWaitsForCollectionToEnd is the #10091

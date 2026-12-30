@@ -20,8 +20,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/maintenance"
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/projection"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -349,7 +350,7 @@ func TestNewRepoDependencyProjectionRunnerWiresGenerationFreshness(t *testing.T)
 	database := &replayFreshnessWiringDB{}
 	runner := newRepoDependencyProjectionRunner(
 		postgres.NewSharedIntentStore(database), database, nil, reducerqueue.ReducerQueue{},
-		nil, nil, nil, reducer.RepoDependencyProjectionRunnerConfig{}, nil, nil, nil,
+		nil, nil, nil, dependency.RepoDependencyProjectionRunnerConfig{}, nil, nil, nil,
 	)
 	if runner.GenerationFreshness == nil {
 		t.Fatal("RepoDependencyProjectionRunner.GenerationFreshness is nil, want the Postgres freshness check")

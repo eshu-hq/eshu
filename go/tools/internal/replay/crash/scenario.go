@@ -10,7 +10,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/tools/internal/replay/schedule"
 )
 
@@ -214,11 +215,11 @@ type phaseResult struct {
 // crash fired and the first execute or loop error.
 func (h *harness) drain(ctx context.Context, ctrl *crashController) (bool, error) {
 	exec := &graphExecutor{registry: h.registry, graph: h.graph, apply: h.apply, crash: ctrl}
-	var source reducer.WorkSource = h.store
+	var source engine.WorkSource = h.store
 	if ctrl != nil {
 		source = &crashingSource{inner: h.store, crash: ctrl}
 	}
-	svc := reducer.Service{
+	svc := engine.Service{
 		PollInterval: time.Millisecond,
 		WorkSource:   source,
 		Executor:     exec,

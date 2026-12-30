@@ -4,7 +4,7 @@
 package permissions
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy"
 )
 
 // buildIAMCanPerformGrant folds a principal's identity-policy statements into its
@@ -23,28 +23,28 @@ import (
 // It is a distinct function from buildIAMPrincipalGrant (the escalation builder)
 // because the two slices count into different tally types and against different
 // catalogs; the grant struct and its lookup helpers are shared.
-func buildIAMCanPerformGrant(statements []iampolicy.Statement, tally *iamCanPerformTally) iampolicy.PrincipalGrant {
-	grant := iampolicy.PrincipalGrant{
+func buildIAMCanPerformGrant(statements []policy.Statement, tally *iamCanPerformTally) policy.PrincipalGrant {
+	grant := policy.PrincipalGrant{
 		TrustedActions:     make(map[string]struct{}),
 		DenyActions:        make(map[string]struct{}),
-		StatementsByAction: make(map[string][]iampolicy.Statement),
+		StatementsByAction: make(map[string][]policy.Statement),
 	}
 	catalogActions := iamCanPerformCatalogActions()
 
 	for _, statement := range statements {
-		shape := iampolicy.Classify(statement)
+		shape := policy.Classify(statement)
 		if !iamCanPerformIdentityPolicySource(shape.PolicySource) {
 			continue
 		}
 		actions := shape.Actions
 
-		if shape.Effect == iampolicy.EffectDeny {
+		if shape.Effect == policy.EffectDeny {
 			for _, action := range actions {
 				grant.DenyActions[action] = struct{}{}
 			}
 			continue
 		}
-		if shape.Effect != iampolicy.EffectAllow {
+		if shape.Effect != policy.EffectAllow {
 			continue
 		}
 
@@ -53,7 +53,7 @@ func buildIAMCanPerformGrant(statements []iampolicy.Statement, tally *iamCanPerf
 			// the precise reason so the skip is visible rather than silent. Conditions
 			// win the label when both are present (a conditioned NotAction statement is
 			// reported skipped_conditioned) to match the escalation slice's precedence.
-			if iampolicy.StatementTouchesCatalog(actions, catalogActions) {
+			if policy.StatementTouchesCatalog(actions, catalogActions) {
 				if shape.HasConditions {
 					tally.recordSkip(iamCanPerformSkipConditioned)
 				} else {

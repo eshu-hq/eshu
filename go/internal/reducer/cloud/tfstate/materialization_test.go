@@ -18,8 +18,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -190,11 +190,11 @@ func expectedStateUID(scopeID, lineage, address string) string {
 	})
 }
 
-func readyLookupFor(intent reducercontract.Intent) gpphase.ReadinessLookup {
-	awsKey, _ := gpphase.KeyFromScope(intent.ScopeID, intent.GenerationID, intent.EntityKeys, gpphase.KeyspaceCloudResourceUID)
-	ec2Key, _ := gpphase.KeyFromScope(intent.ScopeID, intent.GenerationID, []string{"ec2_instance_node_materialization:" + intent.ScopeID}, gpphase.KeyspaceCloudResourceUID)
-	return func(k gpphase.PhaseKey, phase gpphase.Phase) (bool, bool) {
-		if phase != gpphase.PhaseCanonicalNodesCommitted {
+func readyLookupFor(intent reducercontract.Intent) readiness.ReadinessLookup {
+	awsKey, _ := readiness.KeyFromScope(intent.ScopeID, intent.GenerationID, intent.EntityKeys, readiness.KeyspaceCloudResourceUID)
+	ec2Key, _ := readiness.KeyFromScope(intent.ScopeID, intent.GenerationID, []string{"ec2_instance_node_materialization:" + intent.ScopeID}, readiness.KeyspaceCloudResourceUID)
+	return func(k readiness.PhaseKey, phase readiness.Phase) (bool, bool) {
+		if phase != readiness.PhaseCanonicalNodesCommitted {
 			return false, false
 		}
 		if k == awsKey || k == ec2Key {
@@ -280,8 +280,8 @@ func TestTerraformStateCloudMaterializationPositiveNegativeAmbiguousAndSkipped(t
 			t.Fatalf("expected 5 canonical APPLIED_AS row keys (no unused metadata keys), got %d: %#v", len(row), row)
 		}
 	}
-	wantS3UID := payloadcore.CloudResourceUID("111111111111", "us-east-1", "aws_s3_bucket", "app-bucket")
-	wantEC2UID := payloadcore.CloudResourceUID("111111111111", "us-east-1", "aws_ec2_instance", "i-abc123")
+	wantS3UID := payload.CloudResourceUID("111111111111", "us-east-1", "aws_s3_bucket", "app-bucket")
+	wantEC2UID := payload.CloudResourceUID("111111111111", "us-east-1", "aws_ec2_instance", "i-abc123")
 	if gotPairs[wantS3UID] != expectedStateUID("state_snapshot:s3:b1", "lin-1", "aws_s3_bucket.app") {
 		t.Fatalf("s3 source_uid = %q, want %q", gotPairs[wantS3UID], expectedStateUID("state_snapshot:s3:b1", "lin-1", "aws_s3_bucket.app"))
 	}
@@ -319,7 +319,7 @@ func TestTerraformStateCloudMaterializationReadinessMissIsRetryableNonCounting(t
 		FactLoader:      &stubFactLoader{},
 		StateARNLookup:  arnLookup,
 		EdgeWriter:      writer,
-		ReadinessLookup: func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) { return false, false },
+		ReadinessLookup: func(readiness.PhaseKey, readiness.Phase) (bool, bool) { return false, false },
 	}
 
 	_, err := handler.Handle(context.Background(), intent)
@@ -342,7 +342,7 @@ func TestTerraformStateCloudMaterializationReadinessMissIsRetryableNonCounting(t
 
 	// Verify EC2 posture facts also defer if aws_resource_materialization is ready
 	// while ec2_instance_node_materialization has not committed yet.
-	awsOnlyKey, _ := gpphase.KeyFromScope(intent.ScopeID, intent.GenerationID, intent.EntityKeys, gpphase.KeyspaceCloudResourceUID)
+	awsOnlyKey, _ := readiness.KeyFromScope(intent.ScopeID, intent.GenerationID, intent.EntityKeys, readiness.KeyspaceCloudResourceUID)
 	ec2DeferredHandler := Handler{
 		FactLoader: &stubFactLoader{
 			envelopes: []facts.Envelope{
@@ -351,8 +351,8 @@ func TestTerraformStateCloudMaterializationReadinessMissIsRetryableNonCounting(t
 		},
 		StateARNLookup: arnLookup,
 		EdgeWriter:     writer,
-		ReadinessLookup: func(k gpphase.PhaseKey, phase gpphase.Phase) (bool, bool) {
-			if phase == gpphase.PhaseCanonicalNodesCommitted && k == awsOnlyKey {
+		ReadinessLookup: func(k readiness.PhaseKey, phase readiness.Phase) (bool, bool) {
+			if phase == readiness.PhaseCanonicalNodesCommitted && k == awsOnlyKey {
 				return true, true
 			}
 			return false, false

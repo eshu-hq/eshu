@@ -6,7 +6,7 @@ package access
 import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // secretsIAMExactChains walks the pre-decoded secretsIAMIndex (built by
@@ -134,13 +134,13 @@ func exactIAMRoleTrust(roleEvidence secretsIAMIRSA, trusts []facts.Envelope) (fa
 
 func exactPodIdentityTrust(trusts []facts.Envelope) (facts.Envelope, bool) {
 	for _, trust := range trusts {
-		if payloadcore.PayloadString(trust.Payload, "effect") != "Allow" {
+		if payload.PayloadString(trust.Payload, "effect") != "Allow" {
 			continue
 		}
-		if !secretsIAMContainsLower(payloadcore.PayloadStrings(trust.Payload, "", "actions"), "sts:assumerole") {
+		if !secretsIAMContainsLower(payload.PayloadStrings(trust.Payload, "", "actions"), "sts:assumerole") {
 			continue
 		}
-		if secretsIAMContainsString(payloadcore.PayloadStrings(trust.Payload, "", "assume_principals"), "pods.eks.amazonaws.com") {
+		if secretsIAMContainsString(payload.PayloadStrings(trust.Payload, "", "assume_principals"), "pods.eks.amazonaws.com") {
 			return trust, true
 		}
 	}
@@ -153,16 +153,16 @@ func exactWebIdentityTrust(roleEvidence secretsIAMIRSA, trusts []facts.Envelope)
 		return facts.Envelope{}, false
 	}
 	for _, trust := range trusts {
-		if payloadcore.PayloadBool(trust.Payload, "web_identity_subject_wildcard") {
+		if payload.PayloadBool(trust.Payload, "web_identity_subject_wildcard") {
 			continue
 		}
-		if payloadcore.PayloadString(trust.Payload, "effect") != "Allow" {
+		if payload.PayloadString(trust.Payload, "effect") != "Allow" {
 			continue
 		}
-		if !secretsIAMContainsLower(payloadcore.PayloadStrings(trust.Payload, "", "actions"), "sts:assumerolewithwebidentity") {
+		if !secretsIAMContainsLower(payload.PayloadStrings(trust.Payload, "", "actions"), "sts:assumerolewithwebidentity") {
 			continue
 		}
-		if secretsIAMContainsString(payloadcore.PayloadStrings(trust.Payload, "", "web_identity_subject_fingerprints"), subject) {
+		if secretsIAMContainsString(payload.PayloadStrings(trust.Payload, "", "web_identity_subject_fingerprints"), subject) {
 			return trust, true
 		}
 	}
@@ -194,9 +194,9 @@ func secretsIAMChain(
 		VaultRoleJoinKey:        vaultRole.decoded.RoleJoinKey,
 		VaultMountJoinKey:       stringOrEmpty(vaultRole.decoded.MountJoinKey),
 		VaultPolicyJoinKeys:     policyKeys,
-		EvidenceFactIDs:         payloadcore.UniqueSortedStrings(evidence),
-		SourceScopes:            payloadcore.UniqueSortedStrings([]string{workload.env.ScopeID, roleEvidence.env.ScopeID, trust.ScopeID, vaultRole.env.ScopeID}),
-		SourceGenerations:       payloadcore.UniqueSortedStrings([]string{workload.env.GenerationID, roleEvidence.env.GenerationID, trust.GenerationID, vaultRole.env.GenerationID}),
+		EvidenceFactIDs:         payload.UniqueSortedStrings(evidence),
+		SourceScopes:            payload.UniqueSortedStrings([]string{workload.env.ScopeID, roleEvidence.env.ScopeID, trust.ScopeID, vaultRole.env.ScopeID}),
+		SourceGenerations:       payload.UniqueSortedStrings([]string{workload.env.GenerationID, roleEvidence.env.GenerationID, trust.GenerationID, vaultRole.env.GenerationID}),
 	}
 }
 
@@ -230,16 +230,16 @@ func secretsIAMDirectAWSChain(
 		IAMRoleFingerprint:      roleFingerprint,
 		IAMRoleCloudResourceUID: iamRoleCloudResourceUID,
 		IAMRoleAssumeMode:       secretsIAMRoleAssumeMode(roleEvidence.env.FactKind),
-		EvidenceFactIDs:         payloadcore.UniqueSortedStrings(evidence),
-		SourceScopes:            payloadcore.UniqueSortedStrings([]string{workload.env.ScopeID, roleEvidence.env.ScopeID, trust.ScopeID}),
-		SourceGenerations:       payloadcore.UniqueSortedStrings([]string{workload.env.GenerationID, roleEvidence.env.GenerationID, trust.GenerationID}),
+		EvidenceFactIDs:         payload.UniqueSortedStrings(evidence),
+		SourceScopes:            payload.UniqueSortedStrings([]string{workload.env.ScopeID, roleEvidence.env.ScopeID, trust.ScopeID}),
+		SourceGenerations:       payload.UniqueSortedStrings([]string{workload.env.GenerationID, roleEvidence.env.GenerationID, trust.GenerationID}),
 	}
 }
 
 func secretsIAMCoverageGaps(envelopes []facts.Envelope) []SecretsIAMPostureGap {
 	gaps := make([]SecretsIAMPostureGap, 0, len(envelopes))
 	for _, envelope := range envelopes {
-		state := secretsIAMStateFromSourceState(payloadcore.PayloadString(envelope.Payload, "source_state"))
+		state := secretsIAMStateFromSourceState(payload.PayloadString(envelope.Payload, "source_state"))
 		gapType := "partial_source_coverage"
 		if state == SecretsIAMTrustChainStateUnsupported {
 			gapType = "unsupported_policy_layer"
@@ -247,11 +247,11 @@ func secretsIAMCoverageGaps(envelopes []facts.Envelope) []SecretsIAMPostureGap {
 		gaps = append(gaps, secretsIAMGap(
 			gapType,
 			state,
-			payloadcore.PayloadString(envelope.Payload, "warning_kind"),
+			payload.PayloadString(envelope.Payload, "warning_kind"),
 			"",
 			[]string{envelope.FactID},
 			nil,
-			[]string{payloadcore.PayloadString(envelope.Payload, "resource_scope")},
+			[]string{payload.PayloadString(envelope.Payload, "resource_scope")},
 		))
 	}
 	return gaps

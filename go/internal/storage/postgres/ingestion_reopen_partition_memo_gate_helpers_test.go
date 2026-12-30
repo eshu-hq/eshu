@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	crossrepo "github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 )
 
 // seedSucceededReopenWorkItem inserts one succeeded reducer work item for the

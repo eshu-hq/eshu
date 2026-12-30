@@ -6,8 +6,8 @@ package sbom
 import (
 	sbomv1 "github.com/eshu-hq/eshu-sdk/factschema/sbom/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // indexAttestationSLSAProvenance decodes one attestation.slsa_provenance
@@ -22,13 +22,13 @@ import (
 func indexAttestationSLSAProvenance(
 	index sbomAttachmentIndex,
 	envelope facts.Envelope,
-) (factdecode.QuarantinedFact, bool, error) {
-	provenance, err := schemadecode.DecodeAttestationSLSAProvenance(envelope)
+) (decode.QuarantinedFact, bool, error) {
+	provenance, err := schema.DecodeAttestationSLSAProvenance(envelope)
 	if err != nil {
-		return factdecode.PartitionDecodeFailures(envelope, err)
+		return decode.PartitionDecodeFailures(envelope, err)
 	}
 	indexSLSAProvenanceEvidence(index, provenance, envelope.FactID)
-	return factdecode.QuarantinedFact{}, false, nil
+	return decode.QuarantinedFact{}, false, nil
 }
 
 // indexSLSAProvenanceEvidence records one decoded attestation.slsa_provenance

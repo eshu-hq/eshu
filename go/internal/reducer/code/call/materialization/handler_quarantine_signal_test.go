@@ -15,7 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
@@ -125,13 +125,13 @@ func TestLogCodeCallQuarantinedFilesBoundsAndFallsBack(t *testing.T) {
 			"repo_id": "repo-a",
 		}},
 	}
-	quarantined := []factdecode.QuarantinedFact{
+	quarantined := []decode.QuarantinedFact{
 		{FactID: "fact-known", FactKind: "file", Field: "parsed_file_data", Classification: "input_invalid"},
 		{FactID: "fact-noidentity", FactKind: "file", Field: "parsed_file_data", Classification: "input_invalid"},
 		{FactID: "fact-missing-envelope", FactKind: "file", Field: "parsed_file_data", Classification: "input_invalid"},
 	}
 	for i := 0; i < 40; i++ {
-		quarantined = append(quarantined, factdecode.QuarantinedFact{
+		quarantined = append(quarantined, decode.QuarantinedFact{
 			FactID: "fact-pad", FactKind: "file", Field: "parsed_file_data", Classification: "input_invalid",
 		})
 	}

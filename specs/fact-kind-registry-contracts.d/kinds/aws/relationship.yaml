@@ -8,13 +8,13 @@ payload_schema_registered: true
 producers:
     - collector-aws-cloud
 reducer_bindings:
-    - awscloud/awscloud_handle
+    - cloud/awscloud_handle
     - cloud/reducer_handle_aws
-    - cloudjoin/cloudjoin_build_cloud_resource_join_index
-    - containerimage/containerimage_handle_aws
-    - ec2blockkms/ec2blockkms_handle_aws
-    - internetexposure/internetexposure_handle_aws
-    - obscoverage/obscoverage_coverage_materialization_handler
-    - s3logsto/s3logsto_handle_aws
-    - secgroup/secgroup_handle
+    - coverage/obscoverage_materialization_handler
+    - encryption/ec2blockkms_handle_aws
+    - exposure/internetexposure_handle_aws
+    - group/secgroup_handle
+    - identity/containerimage_handle_aws
+    - join/cloudjoin_build_cloud_resource_index
+    - logging/s3logsto_handle_aws
 declaration: go/internal/facts/cloud/aws.go:156

@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
@@ -88,11 +88,11 @@ end
 
 func reducerTestAssignEntityUIDs(parsed map[string]any) {
 	for _, bucket := range []string{"functions", "classes", "modules"} {
-		for _, item := range payloadcore.MapSlice(parsed[bucket]) {
-			if payloadcore.AnyToString(item["uid"]) != "" {
+		for _, item := range payload.MapSlice(parsed[bucket]) {
+			if payload.AnyToString(item["uid"]) != "" {
 				continue
 			}
-			item["uid"] = "content-entity:" + bucket + ":" + payloadcore.AnyToString(item["name"])
+			item["uid"] = "content-entity:" + bucket + ":" + payload.AnyToString(item["name"])
 		}
 	}
 }
@@ -100,9 +100,9 @@ func reducerTestAssignEntityUIDs(parsed map[string]any) {
 func reducerTestEntityName(parsed map[string]any, entityID any) string {
 	id, _ := entityID.(string)
 	for _, bucket := range []string{"functions", "classes", "modules"} {
-		for _, item := range payloadcore.MapSlice(parsed[bucket]) {
+		for _, item := range payload.MapSlice(parsed[bucket]) {
 			if item["uid"] == id {
-				return payloadcore.AnyToString(item["name"])
+				return payload.AnyToString(item["name"])
 			}
 		}
 	}

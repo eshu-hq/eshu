@@ -11,7 +11,7 @@ import (
 
 	crossscopecontract "github.com/eshu-hq/eshu/go/internal/contract/cross/scope"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
@@ -179,7 +179,7 @@ func CheckProducerReadinessBeforeLoad(
 		// Postgres, in the same handler pass, over the same connection pool.
 		// ClassifyFactLoadError returns every other error unchanged, so nothing
 		// else about the classification moves.
-		return ProducerReadinessSignal{}, factload.ClassifyFactLoadError(err)
+		return ProducerReadinessSignal{}, load.ClassifyFactLoadError(err)
 	}
 	return ProducerReadinessSignal{
 		readyByProducer: readyByProducer,

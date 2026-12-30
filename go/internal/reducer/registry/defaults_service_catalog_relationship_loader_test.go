@@ -7,7 +7,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	"github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
@@ -41,9 +41,9 @@ func (fencedServiceCatalogRelationshipLoader) GetResolvedRelationshipsForReposWi
 type noopServiceMaterializationWriter struct{}
 
 func (noopServiceMaterializationWriter) WriteServiceMaterialization(
-	context.Context, servicecatalog.ServiceMaterializationWrite,
-) (servicecatalog.ServiceMaterializationWriteResult, error) {
-	return servicecatalog.ServiceMaterializationWriteResult{}, nil
+	context.Context, service.ServiceMaterializationWrite,
+) (service.ServiceMaterializationWriteResult, error) {
+	return service.ServiceMaterializationWriteResult{}, nil
 }
 
 // TestServiceCatalogDeploymentRelationshipLoaderRequiresTheFencedRead pins the
@@ -100,7 +100,7 @@ func TestServiceCatalogDeploymentRelationshipLoaderRequiresTheFencedRead(t *test
 			}
 			// The value the root wiring returns must satisfy the handler's
 			// field type, so the handler can never be wired unfenced.
-			var field servicecatalog.CorpusFencedResolvedRelationshipLoader = got
+			var field service.CorpusFencedResolvedRelationshipLoader = got
 			if field == nil {
 				t.Fatal("fenced loader lost when assigned to the handler field")
 			}

@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // recordingPresenceWriter captures Upsert/RetractScope/RetractStaleRepoGenerations
 // calls for assertions.
 type recordingPresenceWriter struct {
-	upserts      [][]gpphase.EndpointPresenceRow
+	upserts      [][]readiness.EndpointPresenceRow
 	retracts     [][]string
 	staleRetract []staleRepoGenerationRetract
 	err          error
@@ -22,13 +22,13 @@ type recordingPresenceWriter struct {
 
 // staleRepoGenerationRetract records one RetractStaleRepoGenerations call (#2842).
 type staleRepoGenerationRetract struct {
-	keyspace     gpphase.Keyspace
+	keyspace     readiness.Keyspace
 	scopeID      string
 	generationID string
 	repoIDs      []string
 }
 
-func (w *recordingPresenceWriter) Upsert(_ context.Context, rows []gpphase.EndpointPresenceRow) error {
+func (w *recordingPresenceWriter) Upsert(_ context.Context, rows []readiness.EndpointPresenceRow) error {
 	if w.err != nil {
 		return w.err
 	}
@@ -43,7 +43,7 @@ func (w *recordingPresenceWriter) RetractScope(_ context.Context, scopeIDs []str
 
 func (w *recordingPresenceWriter) RetractStaleRepoGenerations(
 	_ context.Context,
-	keyspace gpphase.Keyspace,
+	keyspace readiness.Keyspace,
 	scopeID, generationID string,
 	repoIDs []string,
 ) error {
@@ -64,8 +64,8 @@ func TestPublishEndpointPresenceNilWriterIsNoOp(t *testing.T) {
 
 	// The flag-off path: a nil writer must never touch presence, so the hot
 	// materializer paths carry zero extra work when the feature is disabled.
-	if err := gpphase.PublishEndpointPresence(context.Background(), nil,
-		gpphase.KeyspaceCloudResourceUID, "scope-1",
+	if err := readiness.PublishEndpointPresence(context.Background(), nil,
+		readiness.KeyspaceCloudResourceUID, "scope-1",
 		[]map[string]any{{"uid": "cr-1"}}, time.Unix(1700000000, 0).UTC()); err != nil {
 		t.Fatalf("nil writer error = %v, want nil", err)
 	}
@@ -76,8 +76,8 @@ func TestPublishEndpointPresenceUpsertsNodeUIDs(t *testing.T) {
 
 	writer := &recordingPresenceWriter{}
 	rows := []map[string]any{{"uid": "cr-1"}, {"uid": ""}, {"uid": "cr-2"}, {"other": "x"}}
-	if err := gpphase.PublishEndpointPresence(context.Background(), writer,
-		gpphase.KeyspaceCloudResourceUID, "scope-1", rows, time.Unix(1700000000, 0).UTC()); err != nil {
+	if err := readiness.PublishEndpointPresence(context.Background(), writer,
+		readiness.KeyspaceCloudResourceUID, "scope-1", rows, time.Unix(1700000000, 0).UTC()); err != nil {
 		t.Fatalf("Upsert error = %v", err)
 	}
 	if len(writer.upserts) != 1 {
@@ -88,7 +88,7 @@ func TestPublishEndpointPresenceUpsertsNodeUIDs(t *testing.T) {
 		t.Fatalf("presence rows = %d, want 2 (blank/uid-less rows skipped)", len(got))
 	}
 	for _, r := range got {
-		if r.Keyspace != gpphase.KeyspaceCloudResourceUID || r.ScopeID != "scope-1" || r.UID == "" {
+		if r.Keyspace != readiness.KeyspaceCloudResourceUID || r.ScopeID != "scope-1" || r.UID == "" {
 			t.Fatalf("malformed presence row: %+v", r)
 		}
 	}
@@ -98,8 +98,8 @@ func TestPublishEndpointPresenceEmptyRowsNoCall(t *testing.T) {
 	t.Parallel()
 
 	writer := &recordingPresenceWriter{}
-	if err := gpphase.PublishEndpointPresence(context.Background(), writer,
-		gpphase.KeyspaceKubernetesWorkloadUID, "scope-1", nil, time.Now().UTC()); err != nil {
+	if err := readiness.PublishEndpointPresence(context.Background(), writer,
+		readiness.KeyspaceKubernetesWorkloadUID, "scope-1", nil, time.Now().UTC()); err != nil {
 		t.Fatalf("empty rows error = %v", err)
 	}
 	if len(writer.upserts) != 0 {

@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // TestFilterContainerImageCIFactsForOwnerRunKeyIncludesFactScope is the
@@ -73,11 +73,11 @@ func TestFilterContainerImageCIFactsForOwnerRunKeyIncludesFactScope(t *testing.T
 		if envelope.FactKind != facts.CICDArtifactFactKind {
 			continue
 		}
-		artifact, err := schemadecode.DecodeCICDArtifact(envelope)
+		artifact, err := schema.DecodeCICDArtifact(envelope)
 		if err != nil {
 			t.Fatalf("schemadecode.DecodeCICDArtifact(%q) error = %v", envelope.FactID, err)
 		}
-		keptDigests[cicdrun.TrimmedCICDPtr(artifact.ArtifactDigest)] = true
+		keptDigests[run.TrimmedCICDPtr(artifact.ArtifactDigest)] = true
 	}
 	if !keptDigests[digestOwned] {
 		t.Fatalf("kept digests = %#v, want the owner's own artifact %q admitted", keptDigests, digestOwned)

@@ -10,7 +10,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	crossplanereducer "github.com/eshu-hq/eshu/go/internal/reducer/crossplane"
+	crossplanereducer "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/crossplane"
 )
 
 // staticSatisfactionFactLoader serves one fixed envelope set to the

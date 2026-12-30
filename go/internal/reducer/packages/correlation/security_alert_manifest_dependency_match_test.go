@@ -11,8 +11,8 @@ import (
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	securityalert "github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 )
 
 func SecurityAlertPackageNameMatchesDependency(
@@ -79,7 +79,7 @@ func TestExtractSecurityAlertManifestConsumptionsPreservesOrderAndRepoMatch13244
 		},
 		{
 			FactID:   "dep-widget-axios",
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			Payload: map[string]any{
 				"repo_id":         "repository:r_widget",
 				"relative_path":   "package-lock.json",
@@ -90,7 +90,7 @@ func TestExtractSecurityAlertManifestConsumptionsPreservesOrderAndRepoMatch13244
 		},
 		{
 			FactID:   "dep-direct-lodash",
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			Payload: map[string]any{
 				"repo_id":         "repository:r_direct",
 				"relative_path":   "package-lock.json",
@@ -101,7 +101,7 @@ func TestExtractSecurityAlertManifestConsumptionsPreservesOrderAndRepoMatch13244
 		},
 		{
 			FactID:   "dep-other-axios",
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			Payload: map[string]any{
 				"repo_id":         "repository:r_other",
 				"relative_path":   "package-lock.json",
@@ -186,7 +186,7 @@ func BenchmarkExtractSecurityAlertManifestConsumptions13244(b *testing.B) {
 			pkg := fmt.Sprintf("pkg-%03d", d%25)
 			envelopes = append(envelopes, facts.Envelope{
 				FactID:   fmt.Sprintf("dep-%03d-%03d", r, d),
-				FactKind: factload.FactKindContentEntity,
+				FactKind: load.FactKindContentEntity,
 				Payload: map[string]any{
 					"repo_id":         canonID,
 					"relative_path":   "package-lock.json",

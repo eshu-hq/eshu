@@ -17,15 +17,15 @@ import (
 	screach "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/ssm/host"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sbomattest"
-	"github.com/eshu-hq/eshu/go/internal/reducer/ssmhost"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/cpe"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/lifecycle"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/sbom"
 )
 
 // BuildSupplyChainImpactFindings classifies vulnerability source facts against
@@ -85,19 +85,19 @@ func countCPEConsumptionMatches(findings []scfinding.SupplyChainImpactFinding) i
 // path can report each malformed vulnerability.* fact as a visible input_invalid
 // dead-letter via factdecode.RecordQuarantinedFacts. A non-decode error is
 // returned so the caller fails the whole intent for durable triage.
-func BuildSupplyChainImpactFindingsWithQuarantine(envelopes []facts.Envelope, configs ...advisory.SupplyChainAliasGroupConfig) ([]scfinding.SupplyChainImpactFinding, []factdecode.QuarantinedFact, error) {
+func BuildSupplyChainImpactFindingsWithQuarantine(envelopes []facts.Envelope, configs ...advisory.SupplyChainAliasGroupConfig) ([]scfinding.SupplyChainImpactFinding, []decode.QuarantinedFact, error) {
 	findings, quarantined, _, err := BuildSupplyChainImpactFindingsAndExclusions(envelopes, configs...)
 	return findings, quarantined, err
 }
 
 // BuildSupplyChainImpactFindingsAndExclusions is the quarantine-aware builder plus
 // the pass counts in supplyChainImpactBuildStats (negated CPE matches, OS joins).
-func BuildSupplyChainImpactFindingsAndExclusions(envelopes []facts.Envelope, configs ...advisory.SupplyChainAliasGroupConfig) ([]scfinding.SupplyChainImpactFinding, []factdecode.QuarantinedFact, SupplyChainImpactBuildStats, error) {
+func BuildSupplyChainImpactFindingsAndExclusions(envelopes []facts.Envelope, configs ...advisory.SupplyChainAliasGroupConfig) ([]scfinding.SupplyChainImpactFinding, []decode.QuarantinedFact, SupplyChainImpactBuildStats, error) {
 	return BuildSupplyChainImpactFindingsAndExclusionsWithNow(envelopes, time.Time{}, configs...)
 }
 
 // BuildSupplyChainImpactFindingsAndExclusionsWithNow executes supply-chain reducer logic in the evaluate package.
-func BuildSupplyChainImpactFindingsAndExclusionsWithNow(envelopes []facts.Envelope, asOf time.Time, configs ...advisory.SupplyChainAliasGroupConfig) ([]scfinding.SupplyChainImpactFinding, []factdecode.QuarantinedFact, SupplyChainImpactBuildStats, error) {
+func BuildSupplyChainImpactFindingsAndExclusionsWithNow(envelopes []facts.Envelope, asOf time.Time, configs ...advisory.SupplyChainAliasGroupConfig) ([]scfinding.SupplyChainImpactFinding, []decode.QuarantinedFact, SupplyChainImpactBuildStats, error) {
 	index, quarantined, err := BuildSupplyChainImpactIndexWithQuarantineAt(envelopes, asOf, configs...)
 	if err != nil {
 		return nil, nil, SupplyChainImpactBuildStats{}, err
@@ -112,7 +112,7 @@ func BuildSupplyChainImpactFindingsAndExclusionsWithNow(envelopes []facts.Envelo
 	if err != nil {
 		return nil, nil, SupplyChainImpactBuildStats{}, err
 	}
-	var eolQuarantined []factdecode.QuarantinedFact
+	var eolQuarantined []decode.QuarantinedFact
 	findings, eolQuarantined, err = enrichAndAppendStandaloneEOLFindings(findings, index, asOf)
 	if err != nil {
 		return nil, nil, SupplyChainImpactBuildStats{}, err
@@ -182,7 +182,7 @@ func supplyChainImpactFindingHasOwnedAnchor(finding scfinding.SupplyChainImpactF
 	if strings.TrimSpace(finding.HostInstanceID) != "" {
 		return true
 	}
-	if sbomattest.IsHostSubjectKind(finding.SubjectKind) && strings.TrimSpace(finding.SubjectID) != "" {
+	if sbom.IsHostSubjectKind(finding.SubjectKind) && strings.TrimSpace(finding.SubjectID) != "" {
 		return true
 	}
 	// An os_package row anchors on a real scanned installation, and an SSM
@@ -202,17 +202,17 @@ func IsRejectedSBOMAttachmentStatus(status string) bool {
 	}
 }
 
-func isHostSBOMAttachment(attachment supplychainmodel.Attachment) bool {
+func isHostSBOMAttachment(attachment model.Attachment) bool {
 	if IsRejectedSBOMAttachmentStatus(attachment.Status) {
 		return false
 	}
 	return strings.TrimSpace(attachment.SubjectDigest) == "" &&
-		sbomattest.IsHostSubjectKind(attachment.SubjectKind) &&
+		sbom.IsHostSubjectKind(attachment.SubjectKind) &&
 		strings.TrimSpace(attachment.SubjectID) != ""
 }
 
-func hostSBOMReachability(attachment supplychainmodel.Attachment) string {
-	if strings.EqualFold(attachment.SubjectKind, sbomattest.SubjectKindAMI) {
+func hostSBOMReachability(attachment model.Attachment) string {
+	if strings.EqualFold(attachment.SubjectKind, sbom.SubjectKindAMI) {
 		return "ami_sbom"
 	}
 	return "host_sbom"
@@ -220,7 +220,7 @@ func hostSBOMReachability(attachment supplychainmodel.Attachment) string {
 
 func applySBOMAnchorBase(
 	finding *scfinding.SupplyChainImpactFinding,
-	attachment supplychainmodel.Attachment,
+	attachment model.Attachment,
 	image advisory.SupplyChainImageIdentity,
 	evidenceFactIDs ...string,
 ) bool {
@@ -240,7 +240,7 @@ func applySBOMAnchorBase(
 
 func applySBOMProductAnchor(
 	finding *scfinding.SupplyChainImpactFinding,
-	attachment supplychainmodel.Attachment,
+	attachment model.Attachment,
 	image advisory.SupplyChainImageIdentity,
 	evidenceFactIDs []string,
 ) {
@@ -266,7 +266,7 @@ func nonBlankStrings(items ...string) []string {
 // HostAndManifestWildcardProbes executes supply-chain reducer logic in the evaluate package.
 func HostAndManifestWildcardProbes(envelope facts.Envelope) []string {
 	if envelope.FactKind == cloud.SSMHostApplicationFactKind {
-		app, err := ssmhost.DecodeApplication(envelope)
+		app, err := host.DecodeApplication(envelope)
 		if err != nil || app.Name == nil {
 			return nil
 		}
@@ -283,7 +283,7 @@ func enrichAndAppendStandaloneEOLFindings(
 	findings []scfinding.SupplyChainImpactFinding,
 	index SupplyChainImpactIndex,
 	asOf time.Time,
-) ([]scfinding.SupplyChainImpactFinding, []factdecode.QuarantinedFact, error) {
+) ([]scfinding.SupplyChainImpactFinding, []decode.QuarantinedFact, error) {
 	if asOf.IsZero() {
 		asOf = time.Now().UTC()
 	}
@@ -349,11 +349,11 @@ func enrichAndAppendStandaloneEOLFindings(
 	for _, spec := range collectSSMEOLSpecs(index.ssmApps, asOf) {
 		addStandalone(spec)
 	}
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range index.runtimeDecls {
 		spec, ok, err := lifecycle.ResolveRuntimeDeclaration(env, asOf)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -371,7 +371,7 @@ func enrichAndAppendStandaloneEOLFindings(
 }
 
 func newStandaloneEOLSpec(
-	risk supplychainmodel.EOLRisk,
+	risk model.EOLRisk,
 	ecosystem, pkgID, pkgName, purl, observedVer, reach string,
 	evidencePath, evidenceFactIDs []string,
 ) lifecycle.StandaloneSpec {
@@ -421,7 +421,7 @@ func collectMavenEOLSpecs(manifestDeps []correlation.PackageManifestDependency, 
 		}
 		spec := newStandaloneEOLSpec(
 			risk, "maven", pkgID, dep.DependencyName, purl, ver, "manifest_dependency",
-			[]string{factload.FactKindContentEntity, "eol_catalog"}, []string{dep.FactID},
+			[]string{load.FactKindContentEntity, "eol_catalog"}, []string{dep.FactID},
 		)
 		spec.RequestedRange = strings.TrimSpace(dep.RequestedRange)
 		spec.RepositoryID = strings.TrimSpace(dep.RepositoryID)

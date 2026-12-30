@@ -13,16 +13,16 @@ import (
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	securityalert "github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core/cvss"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
 	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 type securityAlertConsumptionIndex struct {
@@ -109,7 +109,7 @@ func AppendSecurityAlertImpactFindings(
 	findings []scfinding.SupplyChainImpactFinding,
 	envelopes []facts.Envelope,
 	index SupplyChainImpactIndex,
-) ([]scfinding.SupplyChainImpactFinding, []factdecode.QuarantinedFact, error) {
+) ([]scfinding.SupplyChainImpactFinding, []decode.QuarantinedFact, error) {
 	alerts, quarantined, err := securityalert.ExtractProviderSecurityAlertsWithQuarantine(envelopes)
 	if err != nil {
 		return nil, nil, err
@@ -187,7 +187,7 @@ func securityAlertObservedVersion(ecosystem string, consumption securityalert.Se
 	if observed := strings.TrimSpace(consumption.ObservedVersion); observed != "" {
 		return observed
 	}
-	if manifestVersion, ok := scversion.ExactConsumptionDependencyVersion(ecosystem, supplychainmodel.PackageConsumption{
+	if manifestVersion, ok := scversion.ExactConsumptionDependencyVersion(ecosystem, model.PackageConsumption{
 		InstalledVersion:          consumption.InstalledVersion,
 		DependencyRange:           consumption.DependencyRange,
 		DependencyResolutionState: consumption.DependencyResolutionState,
@@ -246,7 +246,7 @@ func BuildSecurityAlertImpactFinding(
 	if securityAlertImpactAlreadyExists(alert, consumption.RepositoryID, observedVersion, existing, existingByKey) {
 		return scfinding.SupplyChainImpactFinding{}, false
 	}
-	requestedRange := payloadcore.FirstNonBlank(
+	requestedRange := payload.FirstNonBlank(
 		strings.TrimSpace(consumption.RequestedRange),
 		strings.TrimSpace(consumption.DependencyRange),
 	)
@@ -256,7 +256,7 @@ func BuildSecurityAlertImpactFinding(
 		observedVersion,
 		requestedRange,
 		alert.PatchedVersion,
-		[]supplychainmodel.AffectedPackage{pkg},
+		[]model.AffectedPackage{pkg},
 	)
 	alertVector := securityAlertCVSSVector(alert.CVSS)
 	alertLabel := strings.ToLower(strings.TrimSpace(alert.Severity))
@@ -282,7 +282,7 @@ func BuildSecurityAlertImpactFinding(
 		FixedVersionSource:  strings.TrimSpace(alert.Provider),
 		RangeSource:         strings.TrimSpace(alert.Provider),
 		RepositoryID:        consumption.RepositoryID,
-		DependencyScope:     payloadcore.FirstNonBlank(strings.TrimSpace(consumption.DependencyScope), strings.TrimSpace(alert.DependencyScope)),
+		DependencyScope:     payload.FirstNonBlank(strings.TrimSpace(consumption.DependencyScope), strings.TrimSpace(alert.DependencyScope)),
 		DependencyPath:      append([]string(nil), consumption.DependencyPath...),
 		DependencyDepth:     consumption.DependencyDepth,
 		DirectDependency:    cloneBoolPointer(consumption.DirectDependency),
@@ -334,8 +334,8 @@ func securityAlertCanSeedImpact(alert securityalert.ProviderSecurityAlert) bool 
 }
 
 // SupplyChainAffectedPackageFromSecurityAlert executes supply-chain reducer logic in the evaluate package.
-func SupplyChainAffectedPackageFromSecurityAlert(alert securityalert.ProviderSecurityAlert) supplychainmodel.AffectedPackage {
-	return supplychainmodel.AffectedPackage{
+func SupplyChainAffectedPackageFromSecurityAlert(alert securityalert.ProviderSecurityAlert) model.AffectedPackage {
+	return model.AffectedPackage{
 		FactID:           alert.ProviderAlertFactID,
 		CVEID:            securityAlertImpactCVEID(alert),
 		Source:           strings.TrimSpace(alert.Provider),
@@ -344,7 +344,7 @@ func SupplyChainAffectedPackageFromSecurityAlert(alert securityalert.ProviderSec
 		Ecosystem:        packageidentity.LowerASCII(strings.TrimSpace(alert.Ecosystem)),
 		Name:             alert.PackageName,
 		AffectedRangeRaw: normalizeSecurityAlertComparatorRange(alert.VulnerableRange),
-		FixedVersions:    payloadcore.CompactStringSlice(alert.PatchedVersion),
+		FixedVersions:    payload.CompactStringSlice(alert.PatchedVersion),
 	}
 }
 
@@ -377,11 +377,11 @@ func securityAlertImpactAlreadyExists(
 }
 
 func securityAlertImpactCVEID(alert securityalert.ProviderSecurityAlert) string {
-	return payloadcore.FirstNonBlank(firstSecurityAlertID(alert.CVEIDs), firstSecurityAlertID(alert.GHSAIDs))
+	return payload.FirstNonBlank(firstSecurityAlertID(alert.CVEIDs), firstSecurityAlertID(alert.GHSAIDs))
 }
 
 func securityAlertImpactAdvisoryID(alert securityalert.ProviderSecurityAlert) string {
-	return payloadcore.FirstNonBlank(firstSecurityAlertID(alert.GHSAIDs), firstSecurityAlertID(alert.CVEIDs), alert.ProviderAlertID)
+	return payload.FirstNonBlank(firstSecurityAlertID(alert.GHSAIDs), firstSecurityAlertID(alert.CVEIDs), alert.ProviderAlertID)
 }
 
 func firstSecurityAlertID(values []string) string {

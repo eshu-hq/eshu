@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // BlocksRepoFallback reports whether a JavaScript-family call bound to a bare
@@ -23,7 +23,7 @@ import (
 // call with no key, or with a key in an unexpected shape, never blocks: the
 // barrier fails open to the previous behavior.
 func BlocksRepoFallback(ctx shared.ResolveContext) bool {
-	packageName := nodePackageKeyPackage(payloadcore.AnyToString(ctx.Call["package_export_symbol"]))
+	packageName := nodePackageKeyPackage(payload.AnyToString(ctx.Call["package_export_symbol"]))
 	if packageName == "" {
 		return false
 	}

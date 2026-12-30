@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy"
 )
 
 const (
@@ -92,7 +92,7 @@ func TestIAMCanPerformPR4eActionsResolveExpectedResourceTypes(t *testing.T) {
 			}
 			edge := canPerformEdgeFor(
 				result.Edges,
-				uidOf(iampolicy.ResourceTypeUser, attackerUserARN),
+				uidOf(policy.ResourceTypeUser, attackerUserARN),
 				canPerformUID(tc.resourceType, tc.resourceARN),
 			)
 			if edge == nil {

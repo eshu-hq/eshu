@@ -6,7 +6,7 @@ package identity
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // dockerfileScratchBaseImage is Docker's reserved empty base. A scratch stage
@@ -87,14 +87,14 @@ func dockerfileRuntimeBaseImageRef(stages []map[string]any) (string, bool) {
 // at build time (a FROM whose image is "${BASE_IMAGE}" or whose tag is
 // "${VERSION}-slim" is stored verbatim).
 func dockerfileStageBaseRef(stage map[string]any) (string, bool) {
-	image := strings.TrimSpace(payloadcore.PayloadStr(stage, "base_image"))
+	image := strings.TrimSpace(payload.PayloadStr(stage, "base_image"))
 	if image == "" || strings.Contains(image, "$") {
 		return "", false
 	}
 	if strings.EqualFold(image, dockerfileScratchBaseImage) {
 		return "", false
 	}
-	if tag := strings.TrimSpace(payloadcore.PayloadStr(stage, "base_tag")); tag != "" {
+	if tag := strings.TrimSpace(payload.PayloadStr(stage, "base_tag")); tag != "" {
 		if strings.Contains(tag, "$") {
 			return "", false
 		}
@@ -106,7 +106,7 @@ func dockerfileStageBaseRef(stage map[string]any) (string, bool) {
 // dockerfileStageAlias returns a stage's AS alias, or an empty string when the
 // stage is unnamed.
 func dockerfileStageAlias(stage map[string]any) string {
-	return strings.TrimSpace(payloadcore.PayloadStr(stage, "alias"))
+	return strings.TrimSpace(payload.PayloadStr(stage, "alias"))
 }
 
 // dockerfileStageIndex returns a stage's zero-based position in its Dockerfile.

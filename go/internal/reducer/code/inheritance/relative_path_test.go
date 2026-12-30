@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // TestExtractInheritanceRowsPopulatesChildPathFromRelativePath is the #5996
@@ -27,7 +27,7 @@ func TestExtractInheritanceRowsPopulatesChildPathFromRelativePath(t *testing.T) 
 
 	envelopes := []facts.Envelope{
 		{
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			Payload: map[string]any{
 				"repo_id":       "repo-1",
 				"entity_id":     "content-entity:e_parent",
@@ -37,7 +37,7 @@ func TestExtractInheritanceRowsPopulatesChildPathFromRelativePath(t *testing.T) 
 			},
 		},
 		{
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			Payload: map[string]any{
 				"repo_id":       "repo-1",
 				"entity_id":     "content-entity:e_child",
@@ -72,7 +72,7 @@ func TestExtractInheritanceRowsMethodAliasChildPathFromRelativePath(t *testing.T
 
 	envelopes := []facts.Envelope{
 		{
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			Payload: map[string]any{
 				"repo_id":       "repo-1",
 				"entity_id":     "content-entity:e_logger_trait",
@@ -82,7 +82,7 @@ func TestExtractInheritanceRowsMethodAliasChildPathFromRelativePath(t *testing.T
 			},
 		},
 		{
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			Payload: map[string]any{
 				"repo_id":       "repo-1",
 				"entity_id":     "content-entity:e_logger_log",
@@ -95,7 +95,7 @@ func TestExtractInheritanceRowsMethodAliasChildPathFromRelativePath(t *testing.T
 			},
 		},
 		{
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			Payload: map[string]any{
 				"repo_id":       "repo-1",
 				"entity_id":     "content-entity:e_worker",
@@ -108,7 +108,7 @@ func TestExtractInheritanceRowsMethodAliasChildPathFromRelativePath(t *testing.T
 			},
 		},
 		{
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			Payload: map[string]any{
 				"repo_id":       "repo-1",
 				"entity_id":     "content-entity:e_worker_debug_log",
@@ -163,7 +163,7 @@ func TestInheritanceFilePartitionKeyChangesWithProductionChildPath(t *testing.T)
 
 	envelopes := []facts.Envelope{
 		{
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			ScopeID:  "scope-1",
 			Payload: map[string]any{
 				"repo_id":       "repo-1",
@@ -172,7 +172,7 @@ func TestInheritanceFilePartitionKeyChangesWithProductionChildPath(t *testing.T)
 			},
 		},
 		{
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			ScopeID:  "scope-1",
 			Payload: map[string]any{
 				"repo_id":       "repo-1",
@@ -183,7 +183,7 @@ func TestInheritanceFilePartitionKeyChangesWithProductionChildPath(t *testing.T)
 			},
 		},
 		{
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			ScopeID:  "scope-1",
 			Payload: map[string]any{
 				"repo_id":       "repo-1",
@@ -197,7 +197,7 @@ func TestInheritanceFilePartitionKeyChangesWithProductionChildPath(t *testing.T)
 			},
 		},
 		{
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			ScopeID:  "scope-1",
 			Payload: map[string]any{
 				"repo_id":       "repo-1",
@@ -217,17 +217,17 @@ func TestInheritanceFilePartitionKeyChangesWithProductionChildPath(t *testing.T)
 		t.Fatalf("len(rows) = %d, want 2", len(rows))
 	}
 	deltaScope := BuildDeltaScope(envelopes)
-	contextByRepoID := schemadecode.BuildProjectionContexts(envelopes, "gen-1")
+	contextByRepoID := schema.BuildProjectionContexts(envelopes, "gen-1")
 	now := time.Date(2026, time.June, 18, 21, 0, 0, 0, time.UTC)
 
 	intents := BuildSharedIntentRows(rows, deltaScope, repoIDs, contextByRepoID, now)
 
-	perEdge := make(map[string]sharedintent.Row)
+	perEdge := make(map[string]model.Row)
 	for _, intent := range intents {
 		if isRepoRefreshRow(intent) {
 			continue
 		}
-		perEdge[payloadcore.AnyToString(intent.Payload["child_entity_id"])] = intent
+		perEdge[payload.AnyToString(intent.Payload["child_entity_id"])] = intent
 	}
 	if len(perEdge) != 2 {
 		t.Fatalf("per-edge intents = %d, want 2", len(perEdge))
@@ -306,7 +306,7 @@ func TestInheritanceDeltaRetractTargetIgnoresContentEntityChildPath(t *testing.T
 	buildDeltaFilePaths := func(t *testing.T, childPathKeys ...string) []string {
 		t.Helper()
 		repository := facts.Envelope{
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			ScopeID:  "scope-1",
 			Payload: map[string]any{
 				"repo_id":              "repo-1",
@@ -331,7 +331,7 @@ func TestInheritanceDeltaRetractTargetIgnoresContentEntityChildPath(t *testing.T
 		envelopes := []facts.Envelope{
 			repository,
 			{
-				FactKind: factload.FactKindContentEntity,
+				FactKind: load.FactKindContentEntity,
 				ScopeID:  "scope-1",
 				Payload: map[string]any{
 					"repo_id":     "repo-1",
@@ -340,7 +340,7 @@ func TestInheritanceDeltaRetractTargetIgnoresContentEntityChildPath(t *testing.T
 					"entity_name": "ParentClass",
 				},
 			},
-			{FactKind: factload.FactKindContentEntity, ScopeID: "scope-1", Payload: childPayload},
+			{FactKind: load.FactKindContentEntity, ScopeID: "scope-1", Payload: childPayload},
 		}
 
 		deltaScope := BuildDeltaScope(envelopes)
@@ -349,7 +349,7 @@ func TestInheritanceDeltaRetractTargetIgnoresContentEntityChildPath(t *testing.T
 		}
 		refresh := BuildRefreshIntents(
 			deltaScope, []string{"repo-1"},
-			schemadecode.BuildProjectionContexts(envelopes, "gen-1"),
+			schema.BuildProjectionContexts(envelopes, "gen-1"),
 			time.Date(2026, time.June, 18, 22, 0, 0, 0, time.UTC),
 		)
 		if len(refresh) != 1 {

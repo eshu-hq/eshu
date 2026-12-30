@@ -7,14 +7,14 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	cloudflarev1 "github.com/eshu-hq/eshu-sdk/factschema/cloudflare/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // DecodeCloudflareZone decodes one cloudflare_zone envelope into cloudflarev1.Zone.
 func DecodeCloudflareZone(env facts.Envelope) (cloudflarev1.Zone, error) {
 	zone, err := factschema.DecodeCloudflareZone(FactschemaEnvelope(env))
 	if err != nil {
-		return cloudflarev1.Zone{}, factdecode.NewFactDecodeError(factschema.FactKindCloudflareZone, err)
+		return cloudflarev1.Zone{}, decode.NewFactDecodeError(factschema.FactKindCloudflareZone, err)
 	}
 	return zone, nil
 }
@@ -23,7 +23,7 @@ func DecodeCloudflareZone(env facts.Envelope) (cloudflarev1.Zone, error) {
 func DecodeCloudflareDNSRecord(env facts.Envelope) (cloudflarev1.DNSRecord, error) {
 	rec, err := factschema.DecodeCloudflareDNSRecord(FactschemaEnvelope(env))
 	if err != nil {
-		return cloudflarev1.DNSRecord{}, factdecode.NewFactDecodeError(factschema.FactKindCloudflareDNSRecord, err)
+		return cloudflarev1.DNSRecord{}, decode.NewFactDecodeError(factschema.FactKindCloudflareDNSRecord, err)
 	}
 	return rec, nil
 }
@@ -32,7 +32,7 @@ func DecodeCloudflareDNSRecord(env facts.Envelope) (cloudflarev1.DNSRecord, erro
 func DecodeCloudflareWAFRuleset(env facts.Envelope) (cloudflarev1.WAFRuleset, error) {
 	waf, err := factschema.DecodeCloudflareWAFRuleset(FactschemaEnvelope(env))
 	if err != nil {
-		return cloudflarev1.WAFRuleset{}, factdecode.NewFactDecodeError(factschema.FactKindCloudflareWAFRuleset, err)
+		return cloudflarev1.WAFRuleset{}, decode.NewFactDecodeError(factschema.FactKindCloudflareWAFRuleset, err)
 	}
 	return waf, nil
 }
@@ -41,7 +41,7 @@ func DecodeCloudflareWAFRuleset(env facts.Envelope) (cloudflarev1.WAFRuleset, er
 func DecodeCloudflareEdgeRule(env facts.Envelope) (cloudflarev1.EdgeRule, error) {
 	rule, err := factschema.DecodeCloudflareEdgeRule(FactschemaEnvelope(env))
 	if err != nil {
-		return cloudflarev1.EdgeRule{}, factdecode.NewFactDecodeError(factschema.FactKindCloudflareEdgeRule, err)
+		return cloudflarev1.EdgeRule{}, decode.NewFactDecodeError(factschema.FactKindCloudflareEdgeRule, err)
 	}
 	return rule, nil
 }
@@ -50,7 +50,7 @@ func DecodeCloudflareEdgeRule(env facts.Envelope) (cloudflarev1.EdgeRule, error)
 func DecodeCloudflareZeroTrustTunnel(env facts.Envelope) (cloudflarev1.ZeroTrustTunnel, error) {
 	tun, err := factschema.DecodeCloudflareZeroTrustTunnel(FactschemaEnvelope(env))
 	if err != nil {
-		return cloudflarev1.ZeroTrustTunnel{}, factdecode.NewFactDecodeError(factschema.FactKindCloudflareZeroTrustTunnel, err)
+		return cloudflarev1.ZeroTrustTunnel{}, decode.NewFactDecodeError(factschema.FactKindCloudflareZeroTrustTunnel, err)
 	}
 	return tun, nil
 }
@@ -59,7 +59,7 @@ func DecodeCloudflareZeroTrustTunnel(env facts.Envelope) (cloudflarev1.ZeroTrust
 func DecodeCloudflareAccessApp(env facts.Envelope) (cloudflarev1.AccessApp, error) {
 	app, err := factschema.DecodeCloudflareAccessApp(FactschemaEnvelope(env))
 	if err != nil {
-		return cloudflarev1.AccessApp{}, factdecode.NewFactDecodeError(factschema.FactKindCloudflareAccessApp, err)
+		return cloudflarev1.AccessApp{}, decode.NewFactDecodeError(factschema.FactKindCloudflareAccessApp, err)
 	}
 	return app, nil
 }
@@ -68,7 +68,7 @@ func DecodeCloudflareAccessApp(env facts.Envelope) (cloudflarev1.AccessApp, erro
 func DecodeCloudflareLogpushJob(env facts.Envelope) (cloudflarev1.LogpushJob, error) {
 	job, err := factschema.DecodeCloudflareLogpushJob(FactschemaEnvelope(env))
 	if err != nil {
-		return cloudflarev1.LogpushJob{}, factdecode.NewFactDecodeError(factschema.FactKindCloudflareLogpushJob, err)
+		return cloudflarev1.LogpushJob{}, decode.NewFactDecodeError(factschema.FactKindCloudflareLogpushJob, err)
 	}
 	return job, nil
 }
@@ -77,7 +77,7 @@ func DecodeCloudflareLogpushJob(env facts.Envelope) (cloudflarev1.LogpushJob, er
 func DecodeCloudflareCollectionWarning(env facts.Envelope) (cloudflarev1.CollectionWarning, error) {
 	warn, err := factschema.DecodeCloudflareCollectionWarning(FactschemaEnvelope(env))
 	if err != nil {
-		return cloudflarev1.CollectionWarning{}, factdecode.NewFactDecodeError(factschema.FactKindCloudflareCollectionWarning, err)
+		return cloudflarev1.CollectionWarning{}, decode.NewFactDecodeError(factschema.FactKindCloudflareCollectionWarning, err)
 	}
 	return warn, nil
 }

@@ -18,7 +18,7 @@
 
 # Hand-derived, and non-vacuous now a fault cell exists:
 # S3LogsToMaterializationHandler embeds `FactLoader factload.FactLoader`
-# (go/internal/reducer/s3logsto/s3_logs_to_materialization.go:82)
+# (go/internal/reducer/aws/s3/logging/materialization.go:82)
 # and Handle refuses to run without it (:114) before passing it to
 # factload.LoadFactsForKinds (:145). The handler reads fact_records AFTER
 # claiming its work item, so an ACCESS EXCLUSIVE lock on that table would hold
@@ -31,7 +31,7 @@ IFA_FAMILY_WAIT_STAGE[s3_logs_to]="handler"
 # from go/internal/storage/postgres/queue/reducer/readiness_sql.go's readiness
 # row naming the same domain (:241), and corroborated by the domain
 # definition (MaterializationDomainDefinition in
-# go/internal/reducer/s3logsto/s3_logs_to_materialization.go:34).
+# go/internal/reducer/aws/s3/logging/materialization.go:34).
 # Proven on a live stack by this row's own determinism drive, which leaves
 # exactly one `s3_logs_to_materialization | succeeded` row per cell.
 IFA_FAMILY_WAIT_KEY[s3_logs_to]="s3_logs_to_materialization"
@@ -74,6 +74,6 @@ IFA_FAMILY_RETRY_BASELINE_VAR[s3_logs_to]=""
 # instead.
 IFA_FAMILY_FAULT_SHARED_DRIVE[s3_logs_to]="0"
 
-IFA_FAMILY_HANDLER_GO_FILE[s3_logs_to]="go/internal/reducer/s3logsto/s3_logs_to_materialization.go"
+IFA_FAMILY_HANDLER_GO_FILE[s3_logs_to]="go/internal/reducer/aws/s3/logging/materialization.go"
 
 IFA_FAMILY_NAMES+=(s3_logs_to)

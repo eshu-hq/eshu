@@ -14,7 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
 )
 
@@ -123,7 +123,7 @@ func TestBuildDNSJoinIndexGCPAliasesAndErrorWrap(t *testing.T) {
 		if !reflect.DeepEqual(store.loaded, wantLoaded) {
 			t.Fatalf("loaded accounts = %#v, want %#v", store.loaded, wantLoaded)
 		}
-		wantUID := payloadcore.CloudResourceUID("_", "global", gcpAssetStorageBucket, bucketName)
+		wantUID := payload.CloudResourceUID("_", "global", gcpAssetStorageBucket, bucketName)
 		gotUID, ambig := joinIdx.resolveGCPTargetUID(joinIdx.gcpLookupProjectKeys(projectID, ""), "demo-bucket.", []string{gcpStorageCNAMEHost})
 		if gotUID != wantUID || ambig {
 			t.Fatalf("resolveGCPTargetUID() = (%q, %v), want (%q, false)", gotUID, ambig, wantUID)
@@ -207,7 +207,7 @@ func TestBuildGCPDNSItemValidationAndResolutionStats(t *testing.T) {
 
 		emptyIdx := newResourceJoinIndex()
 
-		appUID := payloadcore.CloudResourceUID(proj, "global", gcpAppEngineAsset, gcpAppEngineName)
+		appUID := payload.CloudResourceUID(proj, "global", gcpAppEngineAsset, gcpAppEngineName)
 		cases := []struct {
 			name               string
 			idx                *resourceJoinIndex

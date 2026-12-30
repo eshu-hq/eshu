@@ -12,9 +12,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestDocumentationMaterializationHandlerScopesDeltaRetractToDocuments(t *testing.T) {
@@ -75,7 +75,7 @@ func TestDocumentationMaterializationHandlerDeletedOnlyDeltaRetractsWithoutWrite
 	handler := DocumentationEdgeMaterializationHandler{
 		FactLoader: &stubFactLoader{envelopes: []facts.Envelope{
 			{
-				FactKind: factload.FactKindRepository,
+				FactKind: load.FactKindRepository,
 				Payload: map[string]any{
 					"repo_id":                      "repo-123",
 					"local_path":                   "/repo",
@@ -174,7 +174,7 @@ func TestBuildDocumentationDeltaScopeIgnoresExternalDocumentPathMetadata(t *test
 
 	scope := buildDocumentationDeltaScope([]facts.Envelope{
 		{
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			Payload: map[string]any{
 				"repo_id":          "repo-123",
 				"local_path":       "/repo",
@@ -298,7 +298,7 @@ func TestExtractDocumentationEdgeRowsEmitsWorkloadEdge(t *testing.T) {
 func documentationDeltaFacts() []facts.Envelope {
 	return []facts.Envelope{
 		{
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			Payload: map[string]any{
 				"repo_id":                      "repo-123",
 				"local_path":                   "/repo",
@@ -334,15 +334,15 @@ func documentationDeltaFacts() []facts.Envelope {
 
 type recordingDocumentationEdgeWriter struct {
 	retractDomain string
-	retractRows   []sharedintent.Row
+	retractRows   []model.Row
 	writeDomain   string
-	writeRows     []sharedintent.Row
+	writeRows     []model.Row
 }
 
 func (r *recordingDocumentationEdgeWriter) RetractEdges(
 	_ context.Context,
 	domain string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	_ string,
 ) error {
 	r.retractDomain = domain
@@ -353,12 +353,12 @@ func (r *recordingDocumentationEdgeWriter) RetractEdges(
 func (r *recordingDocumentationEdgeWriter) WriteEdges(
 	_ context.Context,
 	domain string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	_ string,
-) (sharedintent.WriteReport, error) {
+) (model.WriteReport, error) {
 	r.writeDomain = domain
 	r.writeRows = append(r.writeRows, rows...)
-	return sharedintent.WriteReport{}, nil
+	return model.WriteReport{}, nil
 }
 
 func TestDocumentationEvidenceSourceMatchesHandlerConstant(t *testing.T) {

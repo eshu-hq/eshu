@@ -10,9 +10,9 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/obscoverage/assets"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/observability/coverage/assets"
 )
 
 // Observability topology node labels (#12236). They mirror the writer
@@ -194,14 +194,14 @@ func topologyFirstNonBlank(values ...string) string {
 // quarantined per-fact, matching the sibling extractors.
 func ExtractObservabilityTopologyRows(
 	envelopes []facts.Envelope,
-) ([]map[string]any, []map[string]any, observabilityTopologyTally, []factdecode.QuarantinedFact, error) {
+) ([]map[string]any, []map[string]any, observabilityTopologyTally, []decode.QuarantinedFact, error) {
 	tally := newObservabilityTopologyTally()
 	acc := newTopologyNodeAccumulator()
 	var candidateEdges []map[string]any
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 
 	quarantine := func(env facts.Envelope, err error) error {
-		q, isQuarantined, fatal := factdecode.PartitionDecodeFailures(env, err)
+		q, isQuarantined, fatal := decode.PartitionDecodeFailures(env, err)
 		if fatal != nil {
 			return fatal
 		}
@@ -287,7 +287,7 @@ func ExtractObservabilityTopologyRows(
 // node (or a datasource node for the datasource variant), its datasource
 // edges, and its exact-label workload/namespace bridges.
 func extractTopologyDashboard(env facts.Envelope, acc *topologyNodeAccumulator, edges *[]map[string]any, tally *observabilityTopologyTally) error {
-	v, err := schemadecode.DecodeObservabilityObservedDashboard(env)
+	v, err := schema.DecodeObservabilityObservedDashboard(env)
 	if err != nil {
 		return err
 	}
@@ -351,7 +351,7 @@ func sourceNodeRow(env facts.Envelope, sourceInstanceID, providerUID, name, prov
 
 // extractTopologySourceInstance handles one source_instance fact.
 func extractTopologySourceInstance(env facts.Envelope, acc *topologyNodeAccumulator, tally *observabilityTopologyTally) error {
-	v, err := schemadecode.DecodeObservabilitySourceInstance(env)
+	v, err := schema.DecodeObservabilitySourceInstance(env)
 	if err != nil {
 		return err
 	}

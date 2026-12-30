@@ -12,7 +12,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -34,22 +34,22 @@ func (h IAMCanPerformMaterializationHandler) now() time.Time {
 func (h IAMCanPerformMaterializationHandler) readCrossScopeWait(
 	ctx context.Context,
 	intent reducercontract.Intent,
-) (crossscope.ReadinessWait, bool, error) {
+) (scope.ReadinessWait, bool, error) {
 	if h.CrossScopeTargets == nil {
-		return crossscope.ReadinessWait{}, false, nil
+		return scope.ReadinessWait{}, false, nil
 	}
-	return crossscope.ReadWait(ctx, h.ReadinessWaits, intent.ScopeID,
-		reducercontract.DomainIAMCanPerformMaterialization, crossscope.ReadinessCycleAnchor(intent))
+	return scope.ReadWait(ctx, h.ReadinessWaits, intent.ScopeID,
+		reducercontract.DomainIAMCanPerformMaterialization, scope.ReadinessCycleAnchor(intent))
 }
 
 // waitInput builds the DecideWait input for this evaluation.
 func (h IAMCanPerformMaterializationHandler) waitInput(
 	intent reducercontract.Intent,
-	existing crossscope.ReadinessWait,
+	existing scope.ReadinessWait,
 	found bool,
 	missing []string,
-) crossscope.WaitInput {
-	return crossscope.WaitInput{
+) scope.WaitInput {
+	return scope.WaitInput{
 		Existing:       existing,
 		Found:          found,
 		ScopeID:        intent.ScopeID,
@@ -70,7 +70,7 @@ func (h IAMCanPerformMaterializationHandler) waitInput(
 func (h IAMCanPerformMaterializationHandler) pollCrossScopeWait(
 	ctx context.Context,
 	intent reducercontract.Intent,
-	existing crossscope.ReadinessWait,
+	existing scope.ReadinessWait,
 ) (bool, error) {
 	request, ok := pollRequest(intent.ScopeID, existing.MissingKeys)
 	if !ok {
@@ -80,16 +80,16 @@ func (h IAMCanPerformMaterializationHandler) pollCrossScopeWait(
 	if err != nil {
 		return true, err
 	}
-	if !crossscope.SameMissingSet(existing, decided.missing) {
+	if !scope.SameMissingSet(existing, decided.missing) {
 		return false, nil
 	}
-	decision := crossscope.DecideWait(h.waitInput(intent, existing, true, decided.missing))
+	decision := scope.DecideWait(h.waitInput(intent, existing, true, decided.missing))
 	if decision.Commit {
 		// Unreachable for a poll-eligible row with an unchanged set; fall back
 		// rather than skip a commit the decision asked for.
 		return false, nil
 	}
-	if err := crossscope.ApplyWaitDecision(ctx, h.ReadinessWaits, decision, intent.ScopeID, reducercontract.DomainIAMCanPerformMaterialization); err != nil {
+	if err := scope.ApplyWaitDecision(ctx, h.ReadinessWaits, decision, intent.ScopeID, reducercontract.DomainIAMCanPerformMaterialization); err != nil {
 		return true, err
 	}
 	h.reportWait(ctx, intent, decision, decided.missing, false)
@@ -120,7 +120,7 @@ func pollRequest(scopeID string, arns []string) (CrossScopeTargetRequest, bool) 
 
 // settledOutcomes rewrites not-ready target outcomes as abandoned when a
 // commit writes them as unresolved because their wait settled.
-func settledOutcomes(outcomes map[string]int, decision crossscope.WaitDecision) map[string]int {
+func settledOutcomes(outcomes map[string]int, decision scope.WaitDecision) map[string]int {
 	if decision.Defer || decision.Outcome == "" {
 		return outcomes
 	}
@@ -135,7 +135,7 @@ func settledOutcomes(outcomes map[string]int, decision crossscope.WaitDecision) 
 func (h IAMCanPerformMaterializationHandler) reportWait(
 	ctx context.Context,
 	intent reducercontract.Intent,
-	decision crossscope.WaitDecision,
+	decision scope.WaitDecision,
 	missing []string,
 	committed bool,
 ) {
@@ -145,7 +145,7 @@ func (h IAMCanPerformMaterializationHandler) reportWait(
 	h.recordReadinessWait(ctx, decision.Outcome)
 	maxWait := h.ReadinessMaxWait
 	if maxWait <= 0 {
-		maxWait = crossscope.ProducerReadinessMaxWait
+		maxWait = scope.ProducerReadinessMaxWait
 	}
 	attrs := []any{
 		log.ScopeID(intent.ScopeID),
@@ -158,11 +158,11 @@ func (h IAMCanPerformMaterializationHandler) reportWait(
 		slog.Duration("max_wait", maxWait),
 	}
 	switch decision.Outcome {
-	case crossscope.ReadinessWaitDeferred:
+	case scope.ReadinessWaitDeferred:
 		slog.InfoContext(ctx, "iam can_perform waiting on cross-scope targets", attrs...)
-	case crossscope.ReadinessWaitAbandoned:
+	case scope.ReadinessWaitAbandoned:
 		slog.WarnContext(ctx, "iam can_perform cross-scope readiness bound expired; missing targets stay unresolved",
-			append(attrs, slog.Any("missing_target_sample", crossscope.MissingSample(missing, missingTargetLogSample)))...)
+			append(attrs, slog.Any("missing_target_sample", scope.MissingSample(missing, missingTargetLogSample)))...)
 	default:
 		slog.InfoContext(ctx, "iam can_perform committed with a settled missing target set", attrs...)
 	}

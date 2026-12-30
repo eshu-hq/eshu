@@ -4,15 +4,15 @@
 package reach
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // PackageNameFromPURL forwards to [payloadcore.PackageNameFromPURL].
 func PackageNameFromPURL(raw string) string {
-	return payloadcore.PackageNameFromPURL(raw)
+	return payload.PackageNameFromPURL(raw)
 }
 
 // PackageNameFromPackageID forwards to [payloadcore.PackageNameFromPackageID].
 func PackageNameFromPackageID(raw string) string {
-	return payloadcore.PackageNameFromPackageID(raw)
+	return payload.PackageNameFromPackageID(raw)
 }

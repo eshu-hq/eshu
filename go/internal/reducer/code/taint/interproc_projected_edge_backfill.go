@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // ProjectedEdgeRow is one enumerated TAINT_FLOWS_TO edge from the
@@ -110,10 +110,10 @@ RETURN s.uid AS source_function_uid,
 	}
 	var out []ProjectedEdgeRow
 	for _, row := range rows {
-		sourceUID := payloadcore.AnyToString(row["source_function_uid"])
-		scopeID := payloadcore.AnyToString(row["scope_id"])
-		genID := payloadcore.AnyToString(row["generation_id"])
-		evSrc := payloadcore.AnyToString(row["evidence_source"])
+		sourceUID := payload.AnyToString(row["source_function_uid"])
+		scopeID := payload.AnyToString(row["scope_id"])
+		genID := payload.AnyToString(row["generation_id"])
+		evSrc := payload.AnyToString(row["evidence_source"])
 		if sourceUID == "" || scopeID == "" || genID == "" || evSrc == "" {
 			continue
 		}

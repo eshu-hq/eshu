@@ -10,7 +10,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/javascript"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 )
@@ -22,12 +22,12 @@ func extractSCIPCodeCallRows(
 	fileData map[string]any,
 ) []map[string]any {
 	rows := make([]map[string]any, 0)
-	for _, edge := range payloadcore.MapSlice(fileData["function_calls_scip"]) {
+	for _, edge := range payload.MapSlice(fileData["function_calls_scip"]) {
 		callerID := shared.ResolveEntityID(entityIndex, repositoryID, edge["caller_file"], edge["caller_line"])
 		calleeID := shared.ResolveEntityID(entityIndex, repositoryID, edge["callee_file"], edge["callee_line"])
-		calleeFile := payloadcore.AnyToString(edge["callee_file"])
+		calleeFile := payload.AnyToString(edge["callee_file"])
 
-		explicitMethod := strings.TrimSpace(payloadcore.AnyToString(edge["resolution_method"]))
+		explicitMethod := strings.TrimSpace(payload.AnyToString(edge["resolution_method"]))
 		hasExplicitMethod := explicitMethod != "" && codeprovenance.Classified(explicitMethod)
 		resolutionMethod := codeprovenance.MethodSCIP
 		if hasExplicitMethod {
@@ -45,7 +45,7 @@ func extractSCIPCodeCallRows(
 		}
 
 		relationshipType := ""
-		if strings.EqualFold(strings.TrimSpace(payloadcore.AnyToString(edge["relationship_type"])), "REFERENCES") {
+		if strings.EqualFold(strings.TrimSpace(payload.AnyToString(edge["relationship_type"])), "REFERENCES") {
 			relationshipType = "REFERENCES"
 		}
 
@@ -107,7 +107,7 @@ func extractGenericCodeCallRows(
 	unresolvedCallers := 0
 	unresolvedCallees := 0
 	callerFilePath := shared.PreferredPath(rawPath, relativePath)
-	for _, edge := range payloadcore.MapSlice(fileData["function_calls"]) {
+	for _, edge := range payload.MapSlice(fileData["function_calls"]) {
 		callLine := shared.PayloadInt(edge["line_number"], edge["ref_line"])
 		if callLine <= 0 {
 			continue

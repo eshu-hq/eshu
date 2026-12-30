@@ -28,7 +28,7 @@
 # (go/internal/reducer/packages/correlation/source_handler.go:48)
 # and Handle refuses to run without it (:80) before passing it to its
 # fact load (:87). The loader is factload.LoadFactsForKinds
-# (go/internal/reducer/factload/loader.go:55-67), which pages over
+# (go/internal/reducer/facts/load/loader.go:55-67), which pages over
 # FROM fact_records
 # (go/internal/storage/postgres/facts_filtered.go:49,75,103,130), so an
 # ACCESS EXCLUSIVE lock on that table holds it genuinely in flight -- the

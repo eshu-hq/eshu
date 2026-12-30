@@ -15,7 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
@@ -352,7 +352,7 @@ func (h AWSCloudRuntimeDriftHandler) logStatePendingDefer(
 		slog.Int("admitted_candidates", len(admitted)),
 		slog.Duration("max_wait", awsCloudRuntimeDriftStatePendingMaxWait),
 		slog.Duration("elapsed_since_cycle_start", elapsed),
-		slog.String("outcome", crossscope.ReadinessWaitDeferred),
+		slog.String("outcome", scope.ReadinessWaitDeferred),
 	}
 	h.Logger.LogAttrs(ctx, slog.LevelInfo, "aws cloud runtime drift deferred for pending terraform state", attrs...)
 }

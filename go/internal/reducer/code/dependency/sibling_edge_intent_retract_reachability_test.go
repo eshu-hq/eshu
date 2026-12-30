@@ -8,15 +8,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/inheritance"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/shell"
-	"github.com/eshu-hq/eshu/go/internal/reducer/inheritance"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/sql/relationship"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sqlrelationship"
 )
 
 // wholeScopeRetractReachabilityCase describes one FENCED repo-wide-retract
@@ -26,7 +26,7 @@ type wholeScopeRetractReachabilityCase struct {
 	name      string
 	domain    string
 	edgeRow   func(repoID string) map[string]any
-	buildRows func(edges []map[string]any, repoIDs []string, ctxByRepo map[string]sharedintent.ProjectionContext, at time.Time) []sharedintent.Row
+	buildRows func(edges []map[string]any, repoIDs []string, ctxByRepo map[string]model.ProjectionContext, at time.Time) []model.Row
 }
 
 func wholeScopeRetractReachabilityCases() []wholeScopeRetractReachabilityCase {
@@ -41,7 +41,7 @@ func wholeScopeRetractReachabilityCases() []wholeScopeRetractReachabilityCase {
 					"relationship_type": "INHERITS",
 				}
 			},
-			buildRows: func(edges []map[string]any, repoIDs []string, ctxByRepo map[string]sharedintent.ProjectionContext, at time.Time) []sharedintent.Row {
+			buildRows: func(edges []map[string]any, repoIDs []string, ctxByRepo map[string]model.ProjectionContext, at time.Time) []model.Row {
 				return inheritance.BuildSharedIntentRows(edges, inheritance.DeltaScope{}, repoIDs, ctxByRepo, at)
 			},
 		},
@@ -55,8 +55,8 @@ func wholeScopeRetractReachabilityCases() []wholeScopeRetractReachabilityCase {
 					"relationship_type": "QUERIES_TABLE",
 				}
 			},
-			buildRows: func(edges []map[string]any, repoIDs []string, ctxByRepo map[string]sharedintent.ProjectionContext, at time.Time) []sharedintent.Row {
-				return sqlrelationship.BuildSharedIntentRows(edges, sqlrelationship.DeltaScope{}, repoIDs, ctxByRepo, at)
+			buildRows: func(edges []map[string]any, repoIDs []string, ctxByRepo map[string]model.ProjectionContext, at time.Time) []model.Row {
+				return relationship.BuildSharedIntentRows(edges, relationship.DeltaScope{}, repoIDs, ctxByRepo, at)
 			},
 		},
 		{
@@ -68,8 +68,8 @@ func wholeScopeRetractReachabilityCases() []wholeScopeRetractReachabilityCase {
 					"source_entity_id": "s:" + repoID, "target_entity_id": "shell-command:" + repoID,
 				}
 			},
-			buildRows: func(edges []map[string]any, repoIDs []string, ctxByRepo map[string]sharedintent.ProjectionContext, at time.Time) []sharedintent.Row {
-				return shell.BuildSharedIntentRows(edges, sqlrelationship.DeltaScope{}, repoIDs, ctxByRepo, at)
+			buildRows: func(edges []map[string]any, repoIDs []string, ctxByRepo map[string]model.ProjectionContext, at time.Time) []model.Row {
+				return shell.BuildSharedIntentRows(edges, relationship.DeltaScope{}, repoIDs, ctxByRepo, at)
 			},
 		},
 	}
@@ -118,7 +118,7 @@ func TestSiblingProductionIntentsNeverReachRetractAsUnmarkedRows(t *testing.T) {
 			t.Parallel()
 
 			const repoA, repoB = "repo-a", "repo-b"
-			ctxByRepo := map[string]sharedintent.ProjectionContext{
+			ctxByRepo := map[string]model.ProjectionContext{
 				repoA: {ScopeID: "scope-a", SourceRunID: "run-1", GenerationID: "gen-1"},
 				repoB: {ScopeID: "scope-b", SourceRunID: "run-1", GenerationID: "gen-1"},
 			}
@@ -153,10 +153,10 @@ func TestSiblingProductionIntentsNeverReachRetractAsUnmarkedRows(t *testing.T) {
 			// Negative half: nothing reaching the retract may lack the
 			// intent_type the narrowed dispatch now requires.
 			for _, row := range plan.RetractRows {
-				if payloadcore.PayloadStr(row.Payload, "intent_type") != sharedintent.RepoRefreshIntentType {
+				if payload.PayloadStr(row.Payload, "intent_type") != model.RepoRefreshIntentType {
 					t.Fatalf("intent %s reached retractRows without intent_type=%q (payload %#v); "+
 						"the %s whole-scope retract would bind it into a repo-wide DELETE",
-						row.IntentID, sharedintent.RepoRefreshIntentType, row.Payload, tc.domain)
+						row.IntentID, model.RepoRefreshIntentType, row.Payload, tc.domain)
 				}
 			}
 		})
@@ -177,19 +177,19 @@ func TestSiblingPerEdgeIntentsCarryRefreshFenceMarkerAfterRoundTrip(t *testing.T
 			rows := tc.buildRows(
 				[]map[string]any{tc.edgeRow(repoID)},
 				[]string{repoID},
-				map[string]sharedintent.ProjectionContext{repoID: {ScopeID: "scope-x", SourceRunID: "run-1", GenerationID: "gen-1"}},
+				map[string]model.ProjectionContext{repoID: {ScopeID: "scope-x", SourceRunID: "run-1", GenerationID: "gen-1"}},
 				time.Date(2026, time.August, 15, 0, 0, 0, 0, time.UTC),
 			)
 
 			perEdge := 0
 			for _, row := range roundTripPayloads(t, rows) {
-				if sharedintent.IsRepoRefreshRow(row) {
+				if model.IsRepoRefreshRow(row) {
 					continue
 				}
 				perEdge++
 				if !worker.RowUsesRefreshFence(row) {
 					t.Fatalf("per-edge intent %s lost its %s marker across the durable round trip (payload %#v)",
-						row.IntentID, sharedintent.RetractViaRefreshKey, row.Payload)
+						row.IntentID, model.RetractViaRefreshKey, row.Payload)
 				}
 			}
 			if perEdge != 1 {

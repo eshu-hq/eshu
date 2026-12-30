@@ -6,7 +6,7 @@ package cloud
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
@@ -52,7 +52,7 @@ func TestExtractCloudResourceNodeRowsExcludesEC2Instance(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("len(rows) = %d, want 1 (only the non-instance resource)", len(rows))
 	}
-	if got := payloadcore.AnyToString(rows[0]["resource_type"]); got != "aws_ec2_vpc" {
+	if got := payload.AnyToString(rows[0]["resource_type"]); got != "aws_ec2_vpc" {
 		t.Fatalf("resource_type = %q, want aws_ec2_vpc (the EC2 instance row must be excluded)", got)
 	}
 }

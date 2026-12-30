@@ -15,7 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/graph"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
@@ -81,8 +81,8 @@ func TestProvenanceReplayTombstoneCassetteDecisions(t *testing.T) {
 		got[0]["version_id"] != provenanceReplayVersionID {
 		t.Fatalf("generation 1 publication PUBLISHES rows = %#v, want one package-version row", got)
 	}
-	containerGen1 := containerimage.BuildContainerImageIdentityDecisions(gen1.facts)
-	builtFromRows, derivedFromRows, err := containerimage.ContainerImageEffectiveRowsForReplayTest(
+	containerGen1 := identity.BuildContainerImageIdentityDecisions(gen1.facts)
+	builtFromRows, derivedFromRows, err := identity.ContainerImageEffectiveRowsForReplayTest(
 		containerGen1, provenanceReplayBuildRepoID,
 	)
 	if err != nil {
@@ -105,8 +105,8 @@ func TestProvenanceReplayTombstoneCassetteDecisions(t *testing.T) {
 	if got := correlation.BuildPackagePublicationDecisions(gen2.facts); len(got) != 0 {
 		t.Fatalf("generation 2 publication decisions = %#v, want none", got)
 	}
-	containerGen2 := containerimage.BuildContainerImageIdentityDecisions(gen2.facts)
-	builtFromRows, derivedFromRows, err = containerimage.ContainerImageEffectiveRowsForReplayTest(
+	containerGen2 := identity.BuildContainerImageIdentityDecisions(gen2.facts)
+	builtFromRows, derivedFromRows, err = identity.ContainerImageEffectiveRowsForReplayTest(
 		containerGen2, provenanceReplayBuildRepoID,
 	)
 	if err != nil {
@@ -311,8 +311,8 @@ func projectProvenanceReplayGeneration(
 	); err != nil {
 		t.Fatalf("project %s package provenance: %v", generation.generation.GenerationID, err)
 	}
-	containerDecisions := containerimage.BuildContainerImageIdentityDecisions(generation.facts)
-	if err := containerimage.ProjectEffectiveContainerImageIdentityEdgesForReplayTest(
+	containerDecisions := identity.BuildContainerImageIdentityDecisions(generation.facts)
+	if err := identity.ProjectEffectiveContainerImageIdentityEdgesForReplayTest(
 		ctx, writer, writer, generation.scope.ScopeID, generation.generation.GenerationID, containerDecisions,
 	); err != nil {
 		t.Fatalf("project %s effective container provenance: %v", generation.generation.GenerationID, err)

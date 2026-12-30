@@ -9,17 +9,17 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	docgraph "github.com/eshu-hq/eshu/go/internal/reducer/documentation/graphmodel"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/handle"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -41,8 +41,8 @@ func DocumentationEvidenceSource() string {
 // (#12263). It owns identity-only DocumentationSection nodes; section
 // bodies stay in the Postgres content/fact store (design 430).
 type DocumentationEdgeMaterializationHandler struct {
-	FactLoader           factload.FactLoader
-	EdgeWriter           sharedintent.EdgeWriter
+	FactLoader           load.FactLoader
+	EdgeWriter           model.EdgeWriter
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
 	// Instruments records the eshu_dp_reducer_input_invalid_facts_total
 	// counter for a documentation_entity_mention fact quarantined by the
@@ -104,7 +104,7 @@ func (h DocumentationEdgeMaterializationHandler) Handle(ctx context.Context, int
 	}
 	rows = append(rows, linkRows...)
 	quarantined := append(append(deltaQuarantined, mentionQuarantined...), linkQuarantined...)
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainDocumentationMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainDocumentationMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 
 	skipRetract, err := h.shouldSkipDocumentationRetract(ctx, intent)
 	if err != nil {
@@ -154,7 +154,7 @@ func (h DocumentationEdgeMaterializationHandler) Handle(ctx context.Context, int
 		Status:          reducercontract.ResultStatusSucceeded,
 		EvidenceSummary: fmt.Sprintf("materialized %d canonical documentation edges", len(writeRows)),
 		CanonicalWrites: len(writeRows),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 
@@ -215,17 +215,17 @@ func ExtractDocumentationEdgeRows(envelopes []facts.Envelope, scopeID string) []
 // non-nil error returned here — so version skew fails the whole intent for
 // durable triage rather than being quarantined per-fact and silently skipped
 // (it can succeed once the reducer supports the major).
-func ExtractDocumentationEdgeRowsWithQuarantine(envelopes []facts.Envelope, scopeID string) ([]map[string]any, []factdecode.QuarantinedFact, error) {
+func ExtractDocumentationEdgeRowsWithQuarantine(envelopes []facts.Envelope, scopeID string) ([]map[string]any, []decode.QuarantinedFact, error) {
 	rows := make([]map[string]any, 0)
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	seen := make(map[string]struct{})
 	for _, env := range envelopes {
 		if env.FactKind != docs.EntityMentionFactKind || env.IsTombstone {
 			continue
 		}
-		mention, err := schemadecode.DecodeDocumentationEntityMention(env)
+		mention, err := schema.DecodeDocumentationEntityMention(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -305,14 +305,14 @@ func documentationSectionNodeUID(documentID string, sectionID string) string {
 	return docgraph.SectionUID(documentID, sectionID)
 }
 
-func buildDocumentationIntentRows(rows []map[string]any, scopeID string) []sharedintent.Row {
-	intents := make([]sharedintent.Row, 0, len(rows))
+func buildDocumentationIntentRows(rows []map[string]any, scopeID string) []model.Row {
+	intents := make([]model.Row, 0, len(rows))
 	for _, row := range rows {
-		intents = append(intents, sharedintent.Row{
+		intents = append(intents, model.Row{
 			ProjectionDomain: reducercontract.DomainDocumentationEdges,
-			PartitionKey:     payloadcore.AnyToString(row["section_uid"]) + "->" + payloadcore.AnyToString(row["target_entity_id"]),
+			PartitionKey:     payload.AnyToString(row["section_uid"]) + "->" + payload.AnyToString(row["target_entity_id"]),
 			RepositoryID:     scopeID,
-			Payload:          payloadcore.CopyPayload(row),
+			Payload:          payload.CopyPayload(row),
 		})
 	}
 	return intents

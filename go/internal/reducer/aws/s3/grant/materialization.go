@@ -17,10 +17,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -65,7 +65,7 @@ type S3ExternalPrincipalGrantWriter interface {
 // only aws_resource and s3_external_principal_grant facts, and never persists raw
 // policy material.
 type S3ExternalPrincipalGrantMaterializationHandler struct {
-	FactLoader           factload.FactLoader
+	FactLoader           load.FactLoader
 	GrantWriter          S3ExternalPrincipalGrantWriter
 	ReadinessLookup      gpphase.ReadinessLookup
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
@@ -117,7 +117,7 @@ func (h S3ExternalPrincipalGrantMaterializationHandler) Handle(
 	}
 
 	loadStart := time.Now()
-	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, s3ExternalPrincipalGrantFactKinds())
+	envelopes, err := load.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, s3ExternalPrincipalGrantFactKinds())
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load facts for s3 external-principal grant materialization: %w", err)
 	}
@@ -136,7 +136,7 @@ func (h S3ExternalPrincipalGrantMaterializationHandler) Handle(
 	// identity field) is quarantined as a visible input_invalid dead-letter —
 	// counter + structured error log — while the batch's valid grants still
 	// materialize below and the readiness phase still publishes.
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainS3ExternalPrincipalGrantMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainS3ExternalPrincipalGrantMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 	extractDuration := time.Since(extractStart)
 
 	skipRetract, err := h.shouldSkipRetract(ctx, intent)
@@ -188,7 +188,7 @@ func (h S3ExternalPrincipalGrantMaterializationHandler) Handle(
 			inputInvalidCount,
 		),
 		CanonicalWrites: len(rows),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 
@@ -288,8 +288,8 @@ func logS3ExternalPrincipalGrantMaterializationCompleted(
 		slog.Int("resource_fact_count", timing.resourceCount),
 		slog.Int("grant_fact_count", timing.grantCount),
 		slog.Int("edge_count", timing.rowCount),
-		slog.String("resolved_by_outcome", payloadcore.FormatTally(timing.resolvedByOutcome)),
-		slog.String("skipped_by_reason", payloadcore.FormatTally(timing.skippedByReason)),
+		slog.String("resolved_by_outcome", payload.FormatTally(timing.resolvedByOutcome)),
+		slog.String("skipped_by_reason", payload.FormatTally(timing.skippedByReason)),
 		slog.Bool("skip_retract", timing.skipRetract),
 		slog.Float64("load_facts_duration_seconds", timing.loadDuration.Seconds()),
 		slog.Float64("extract_duration_seconds", timing.extractDuration.Seconds()),

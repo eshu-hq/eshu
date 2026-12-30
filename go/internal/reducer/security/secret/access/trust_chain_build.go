@@ -10,9 +10,9 @@ import (
 	secretsiamv1 "github.com/eshu-hq/eshu-sdk/factschema/secretsiam/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // secretsIAMPrincipal pairs an aws_iam_principal envelope with its decoded typed
@@ -146,7 +146,7 @@ type secretsIAMIndex struct {
 // later, or a non-*factdecode.FactDecodeError) is FATAL and returned as the error: it fails
 // the whole work item so the durable queue triages it, rather than being
 // swallowed as a silent success.
-func BuildSecretsIAMTrustChainReadModels(envelopes []facts.Envelope) (SecretsIAMTrustChainReadModels, []factdecode.QuarantinedFact, error) {
+func BuildSecretsIAMTrustChainReadModels(envelopes []facts.Envelope) (SecretsIAMTrustChainReadModels, []decode.QuarantinedFact, error) {
 	index, quarantined, err := buildSecretsIAMIndex(envelopes)
 	if err != nil {
 		return SecretsIAMTrustChainReadModels{}, nil, err
@@ -193,8 +193,8 @@ func BuildSecretsIAMTrustChainReadModels(envelopes []facts.Envelope) (SecretsIAM
 // item so the durable queue triages it — swallowing it here would let a
 // malformed fact Ack as success, the "swallow failures" hole the redesign
 // exists to close.
-func quarantineOrFatal(envelope facts.Envelope, err error, quarantined *[]factdecode.QuarantinedFact) (fatal error, skip bool) {
-	q, ok, fatalErr := factdecode.PartitionDecodeFailures(envelope, err)
+func quarantineOrFatal(envelope facts.Envelope, err error, quarantined *[]decode.QuarantinedFact) (fatal error, skip bool) {
+	q, ok, fatalErr := decode.PartitionDecodeFailures(envelope, err)
 	if fatalErr != nil {
 		return fatalErr, false
 	}
@@ -208,7 +208,7 @@ func quarantineOrFatal(envelope facts.Envelope, err error, quarantined *[]factde
 // BuildSecretsIAMTrustChainReadModels consumes.
 var SecretsIAMTrustChainBuildFactKinds = factsidentity.SecretsIAMTrustChainBuildFactKinds
 
-func buildSecretsIAMIndex(envelopes []facts.Envelope) (secretsIAMIndex, []factdecode.QuarantinedFact, error) {
+func buildSecretsIAMIndex(envelopes []facts.Envelope) (secretsIAMIndex, []decode.QuarantinedFact, error) {
 	index := secretsIAMIndex{
 		serviceAccounts:  map[string][]secretsIAMServiceAccount{},
 		workloads:        map[string][]secretsIAMWorkload{},
@@ -225,7 +225,7 @@ func buildSecretsIAMIndex(envelopes []facts.Envelope) (secretsIAMIndex, []factde
 		gcpK8sBindings:   map[string][]secretsIAMGCPBinding{},
 		gcpPermissions:   map[string][]facts.Envelope{},
 	}
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, envelope := range envelopes {
 		if envelope.IsTombstone {
 			continue
@@ -245,22 +245,22 @@ func buildSecretsIAMIndex(envelopes []facts.Envelope) (secretsIAMIndex, []factde
 		case factsidentity.AWSIAMPrincipalFactKind:
 			fatal = indexAWSIAMPrincipal(&index, envelope, &quarantined)
 		case factsidentity.AWSIAMTrustPolicyFactKind:
-			addByKey(index.iamTrusts, payloadcore.PayloadString(envelope.Payload, "role_arn"), envelope)
+			addByKey(index.iamTrusts, payload.PayloadString(envelope.Payload, "role_arn"), envelope)
 		case factsidentity.VaultACLPolicyFactKind:
 			fatal = indexVaultACLPolicy(&index, envelope, &quarantined)
 		case factsidentity.VaultKVMetadataFactKind:
 			fatal = indexVaultKVMetadata(&index, envelope, &quarantined)
 		case factsidentity.GCPIAMPrincipalFactKind:
 			// deferred: gcp_iam lane, Wave 4d types vault/k8s only.
-			addByKey(index.gcpPrincipals, payloadcore.PayloadString(envelope.Payload, "principal_fingerprint"), envelope)
+			addByKey(index.gcpPrincipals, payload.PayloadString(envelope.Payload, "principal_fingerprint"), envelope)
 		case factsidentity.GCPIAMTrustPolicyFactKind:
 			// deferred: gcp_iam lane, Wave 4d types vault/k8s only.
-			addByKey(index.gcpTrusts, payloadcore.PayloadString(envelope.Payload, "target_service_account_email_digest"), envelope)
+			addByKey(index.gcpTrusts, payload.PayloadString(envelope.Payload, "target_service_account_email_digest"), envelope)
 		case factsidentity.KubernetesGCPWorkloadIdentityBindingFactKind:
 			fatal = indexKubernetesGCPWorkloadIdentityBinding(&index, envelope, &quarantined)
 		case factsidentity.GCPIAMPermissionPolicyFactKind:
 			// deferred: gcp_iam lane, Wave 4d types vault/k8s only.
-			addByKey(index.gcpPermissions, payloadcore.PayloadString(envelope.Payload, "principal_fingerprint"), envelope)
+			addByKey(index.gcpPermissions, payload.PayloadString(envelope.Payload, "principal_fingerprint"), envelope)
 		case factsidentity.SecretsIAMCoverageWarningFactKind:
 			index.coverage = append(index.coverage, envelope)
 		}
@@ -275,8 +275,8 @@ func buildSecretsIAMIndex(envelopes []facts.Envelope) (secretsIAMIndex, []factde
 // envelope, returning a non-nil error only when the decode failure is FATAL
 // (not classified input_invalid). A quarantinable failure is recorded onto
 // *quarantined and this returns nil so the caller's loop continues normally.
-func indexKubernetesServiceAccount(index *secretsIAMIndex, envelope facts.Envelope, quarantined *[]factdecode.QuarantinedFact) error {
-	decoded, err := schemadecode.DecodeKubernetesServiceAccount(envelope)
+func indexKubernetesServiceAccount(index *secretsIAMIndex, envelope facts.Envelope, quarantined *[]decode.QuarantinedFact) error {
+	decoded, err := schema.DecodeKubernetesServiceAccount(envelope)
 	if err != nil {
 		fatal, skip := quarantineOrFatal(envelope, err, quarantined)
 		if fatal != nil || skip {
@@ -289,8 +289,8 @@ func indexKubernetesServiceAccount(index *secretsIAMIndex, envelope facts.Envelo
 
 // indexKubernetesWorkloadIdentityUse mirrors indexKubernetesServiceAccount
 // for k8s_workload_identity_use envelopes.
-func indexKubernetesWorkloadIdentityUse(index *secretsIAMIndex, envelope facts.Envelope, quarantined *[]factdecode.QuarantinedFact) error {
-	decoded, err := schemadecode.DecodeKubernetesWorkloadIdentityUse(envelope)
+func indexKubernetesWorkloadIdentityUse(index *secretsIAMIndex, envelope facts.Envelope, quarantined *[]decode.QuarantinedFact) error {
+	decoded, err := schema.DecodeKubernetesWorkloadIdentityUse(envelope)
 	if err != nil {
 		fatal, skip := quarantineOrFatal(envelope, err, quarantined)
 		if fatal != nil || skip {
@@ -303,8 +303,8 @@ func indexKubernetesWorkloadIdentityUse(index *secretsIAMIndex, envelope facts.E
 
 // indexEKSIRSAAnnotation mirrors indexKubernetesServiceAccount for
 // eks_irsa_annotation envelopes.
-func indexEKSIRSAAnnotation(index *secretsIAMIndex, envelope facts.Envelope, quarantined *[]factdecode.QuarantinedFact) error {
-	decoded, err := schemadecode.DecodeEKSIRSAAnnotation(envelope)
+func indexEKSIRSAAnnotation(index *secretsIAMIndex, envelope facts.Envelope, quarantined *[]decode.QuarantinedFact) error {
+	decoded, err := schema.DecodeEKSIRSAAnnotation(envelope)
 	if err != nil {
 		fatal, skip := quarantineOrFatal(envelope, err, quarantined)
 		if fatal != nil || skip {
@@ -323,8 +323,8 @@ func indexEKSIRSAAnnotation(index *secretsIAMIndex, envelope facts.Envelope, qua
 // eks_pod_identity_association envelopes. EKS Pod Identity associations carry
 // no web-identity subject; exactPodIdentityTrust never reads
 // webIdentitySubjectFingerprint.
-func indexEKSPodIdentityAssociation(index *secretsIAMIndex, envelope facts.Envelope, quarantined *[]factdecode.QuarantinedFact) error {
-	decoded, err := schemadecode.DecodeEKSPodIdentityAssociation(envelope)
+func indexEKSPodIdentityAssociation(index *secretsIAMIndex, envelope facts.Envelope, quarantined *[]decode.QuarantinedFact) error {
+	decoded, err := schema.DecodeEKSPodIdentityAssociation(envelope)
 	if err != nil {
 		fatal, skip := quarantineOrFatal(envelope, err, quarantined)
 		if fatal != nil || skip {
@@ -343,8 +343,8 @@ func indexEKSPodIdentityAssociation(index *secretsIAMIndex, envelope facts.Envel
 // secretsIAMWildcardVaultAuthRoleObservations regardless of selector shape),
 // then additionally indexes it by each of its bound service-account join keys
 // unless its selector is a wildcard.
-func indexVaultAuthRole(index *secretsIAMIndex, envelope facts.Envelope, quarantined *[]factdecode.QuarantinedFact) error {
-	decoded, err := schemadecode.DecodeVaultAuthRole(envelope)
+func indexVaultAuthRole(index *secretsIAMIndex, envelope facts.Envelope, quarantined *[]decode.QuarantinedFact) error {
+	decoded, err := schema.DecodeVaultAuthRole(envelope)
 	if err != nil {
 		fatal, skip := quarantineOrFatal(envelope, err, quarantined)
 		if fatal != nil || skip {
@@ -372,10 +372,10 @@ func indexVaultAuthRole(index *secretsIAMIndex, envelope facts.Envelope, quarant
 // other decode call site in this file. Swallowing it here (the old
 // `continue`) would let a malformed principal Ack as success — the "swallow
 // failures" hole the redesign exists to close.
-func indexAWSIAMPrincipal(index *secretsIAMIndex, envelope facts.Envelope, quarantined *[]factdecode.QuarantinedFact) error {
-	principal, err := schemadecode.DecodeAWSIAMPrincipal(envelope)
+func indexAWSIAMPrincipal(index *secretsIAMIndex, envelope facts.Envelope, quarantined *[]decode.QuarantinedFact) error {
+	principal, err := schema.DecodeAWSIAMPrincipal(envelope)
 	if err != nil {
-		q, ok, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+		q, ok, fatal := decode.PartitionDecodeFailures(envelope, err)
 		if fatal != nil {
 			return fatal
 		}
@@ -384,7 +384,7 @@ func indexAWSIAMPrincipal(index *secretsIAMIndex, envelope facts.Envelope, quara
 		}
 		return nil
 	}
-	key := strings.TrimSpace(payloadcore.PayloadString(envelope.Payload, "principal_arn"))
+	key := strings.TrimSpace(payload.PayloadString(envelope.Payload, "principal_arn"))
 	if key == "" {
 		return nil
 	}
@@ -394,8 +394,8 @@ func indexAWSIAMPrincipal(index *secretsIAMIndex, envelope facts.Envelope, quara
 
 // indexVaultACLPolicy mirrors indexKubernetesServiceAccount for
 // vault_acl_policy envelopes.
-func indexVaultACLPolicy(index *secretsIAMIndex, envelope facts.Envelope, quarantined *[]factdecode.QuarantinedFact) error {
-	decoded, err := schemadecode.DecodeVaultACLPolicy(envelope)
+func indexVaultACLPolicy(index *secretsIAMIndex, envelope facts.Envelope, quarantined *[]decode.QuarantinedFact) error {
+	decoded, err := schema.DecodeVaultACLPolicy(envelope)
 	if err != nil {
 		fatal, skip := quarantineOrFatal(envelope, err, quarantined)
 		if fatal != nil || skip {
@@ -408,8 +408,8 @@ func indexVaultACLPolicy(index *secretsIAMIndex, envelope facts.Envelope, quaran
 
 // indexVaultKVMetadata mirrors indexKubernetesServiceAccount for
 // vault_kv_metadata envelopes.
-func indexVaultKVMetadata(index *secretsIAMIndex, envelope facts.Envelope, quarantined *[]factdecode.QuarantinedFact) error {
-	decoded, err := schemadecode.DecodeVaultKVMetadata(envelope)
+func indexVaultKVMetadata(index *secretsIAMIndex, envelope facts.Envelope, quarantined *[]decode.QuarantinedFact) error {
+	decoded, err := schema.DecodeVaultKVMetadata(envelope)
 	if err != nil {
 		fatal, skip := quarantineOrFatal(envelope, err, quarantined)
 		if fatal != nil || skip {
@@ -427,8 +427,8 @@ func indexVaultKVMetadata(index *secretsIAMIndex, envelope facts.Envelope, quara
 // envelopes. This K8S-lane kind decodes through the typed seam even though
 // its downstream join partner (gcp_iam_trust_policy) stays raw — deferred:
 // gcp_iam lane, Wave 4d types vault/k8s only.
-func indexKubernetesGCPWorkloadIdentityBinding(index *secretsIAMIndex, envelope facts.Envelope, quarantined *[]factdecode.QuarantinedFact) error {
-	decoded, err := schemadecode.DecodeKubernetesGCPWorkloadIdentityBinding(envelope)
+func indexKubernetesGCPWorkloadIdentityBinding(index *secretsIAMIndex, envelope facts.Envelope, quarantined *[]decode.QuarantinedFact) error {
+	decoded, err := schema.DecodeKubernetesGCPWorkloadIdentityBinding(envelope)
 	if err != nil {
 		fatal, skip := quarantineOrFatal(envelope, err, quarantined)
 		if fatal != nil || skip {

@@ -7,7 +7,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/handle"
@@ -61,7 +61,7 @@ func ResolveDocumentationWorkloadTargets(
 		if !isWorkloadDocumentationTarget(row) {
 			continue
 		}
-		items = append(items, handle.Item{Selector: payloadcore.AnyToString(row["target_entity_id"])})
+		items = append(items, handle.Item{Selector: payload.AnyToString(row["target_entity_id"])})
 	}
 	resolutions, err := resolver.ResolveAll(ctx, scopeID, generationID, items)
 	if err != nil {
@@ -73,7 +73,7 @@ func ResolveDocumentationWorkloadTargets(
 			kept = append(kept, row)
 			continue
 		}
-		item := handle.Item{Selector: payloadcore.AnyToString(row["target_entity_id"])}
+		item := handle.Item{Selector: payload.AnyToString(row["target_entity_id"])}
 		switch resolutions[item.Key()].Outcome {
 		case handle.OutcomeAmbiguous:
 			continue
@@ -88,5 +88,5 @@ func ResolveDocumentationWorkloadTargets(
 }
 
 func isWorkloadDocumentationTarget(row map[string]any) bool {
-	return strings.TrimSpace(payloadcore.AnyToString(row["target_kind"])) == "workload"
+	return strings.TrimSpace(payload.AnyToString(row["target_kind"])) == "workload"
 }

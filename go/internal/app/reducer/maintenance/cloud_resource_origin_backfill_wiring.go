@@ -10,7 +10,7 @@ import (
 	"sync"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
-	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/cloudowner"
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/cloud/origin"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	ownerstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/graph/owner"
 )
@@ -24,8 +24,8 @@ func CloudResourceOriginBackfillRunnerFor(
 	database db.ExecQueryer,
 	logger *slog.Logger,
 	gate ownerstore.MaintenanceGate,
-) *cloudowner.OriginBackfillRunner {
-	return &cloudowner.OriginBackfillRunner{
+) *origin.OriginBackfillRunner {
+	return &origin.OriginBackfillRunner{
 		Backfiller: postgresCloudResourceOriginBackfiller{database: database, logger: logger, gate: gate},
 		Logger:     logger,
 		Clock:      clock.System(),

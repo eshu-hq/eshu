@@ -8,8 +8,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // kubernetesRunsImageRelType is the canonical relationship type for the live
@@ -89,7 +89,7 @@ func (t kubernetesCorrelationEdgeTally) totalSkipped() int {
 // and write nothing — silent edge loss.
 func ExtractKubernetesCorrelationEdgeRows(
 	envelopes []facts.Envelope,
-) ([]map[string]any, kubernetesCorrelationEdgeTally, []factdecode.QuarantinedFact, error) {
+) ([]map[string]any, kubernetesCorrelationEdgeTally, []decode.QuarantinedFact, error) {
 	tally := newKubernetesCorrelationEdgeTally()
 	decisions, quarantined, err := buildKubernetesCorrelationDecisionsWithQuarantine(envelopes)
 	if err != nil {
@@ -135,7 +135,7 @@ func ExtractKubernetesCorrelationEdgeRows(
 		if existingIdx, dup := seenIndex[key]; dup {
 			// Direct digest outranks owned-Pod propagated CRI digest for the
 			// same (workload, source) edge regardless of image_ref sort order.
-			if resolutionMode == joinModeDigest && payloadcore.AnyToString(rows[existingIdx]["resolution_mode"]) == joinModeOwnedPodCRIDigest {
+			if resolutionMode == joinModeDigest && payload.AnyToString(rows[existingIdx]["resolution_mode"]) == joinModeOwnedPodCRIDigest {
 				tally.materialized[joinModeOwnedPodCRIDigest]--
 				if tally.materialized[joinModeOwnedPodCRIDigest] == 0 {
 					delete(tally.materialized, joinModeOwnedPodCRIDigest)
@@ -164,12 +164,12 @@ func ExtractKubernetesCorrelationEdgeRows(
 	}
 
 	sort.Slice(rows, func(a, b int) bool {
-		left := payloadcore.AnyToString(rows[a]["rel_type"]) + ":" +
-			payloadcore.AnyToString(rows[a]["workload_uid"]) + "->" +
-			payloadcore.AnyToString(rows[a]["source_uid"])
-		right := payloadcore.AnyToString(rows[b]["rel_type"]) + ":" +
-			payloadcore.AnyToString(rows[b]["workload_uid"]) + "->" +
-			payloadcore.AnyToString(rows[b]["source_uid"])
+		left := payload.AnyToString(rows[a]["rel_type"]) + ":" +
+			payload.AnyToString(rows[a]["workload_uid"]) + "->" +
+			payload.AnyToString(rows[a]["source_uid"])
+		right := payload.AnyToString(rows[b]["rel_type"]) + ":" +
+			payload.AnyToString(rows[b]["workload_uid"]) + "->" +
+			payload.AnyToString(rows[b]["source_uid"])
 		return left < right
 	})
 	return rows, tally, quarantined, nil

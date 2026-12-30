@@ -19,9 +19,9 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/accepted"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -62,7 +62,7 @@ func (l CorrelatedWorkloadProjectionInputLoader) deferUnlessReadyForBulkLoad(
 	ctx context.Context,
 	intent reducercontract.Intent,
 ) error {
-	prober, ok := l.FactLoader.(factload.WorkloadCandidateProbe)
+	prober, ok := l.FactLoader.(load.WorkloadCandidateProbe)
 	if !ok {
 		return nil
 	}
@@ -83,7 +83,7 @@ func (l CorrelatedWorkloadProjectionInputLoader) deferUnlessReadyForBulkLoad(
 			}
 		}
 		if !active {
-			gate := crossrepo.EvaluateOwnGate(ctx, l.ResolutionActiveLookup, l.ResolutionProducerLookup,
+			gate := repo.EvaluateOwnGate(ctx, l.ResolutionActiveLookup, l.ResolutionProducerLookup,
 				intent, true, time.Now().UTC())
 			if gate.Err != nil {
 				// A counting verdict (dead-lettered or long-missing producer)
@@ -263,7 +263,7 @@ func (l *probeErrorLogLimiter) admit(class string) (bool, int) {
 // own answer unchanged; the fail-open decision stays with the caller.
 func (l CorrelatedWorkloadProjectionInputLoader) observeCandidateProbe(
 	ctx context.Context,
-	prober factload.WorkloadCandidateProbe,
+	prober load.WorkloadCandidateProbe,
 	intent reducercontract.Intent,
 ) (bool, error) {
 	mayHold, err := prober.ScopeMayHoldWorkloadCandidates(ctx, intent.ScopeID, intent.GenerationID)

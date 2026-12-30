@@ -10,7 +10,7 @@ import "github.com/eshu-hq/eshu/go/internal/facts/contract"
 // host-application CPE matching, SSM inventory coherence, and host-SBOM
 // anchoring. Build-time metadata only.
 var AWSSSMHostBuildImpactFindingsBinding = contract.Bind(contract.Binding{
-	ID:         "evaluate/evaluate_build_supply_chain_impact_findings_aws_ssm_host",
+	ID:         "evaluate/build_supply_chain_impact_findings_aws_ssm_host",
 	FamilyID:   "aws_ssm_host",
 	ReducerDir: "go/internal/reducer/supplychain/evaluate",
 	Symbol:     "BuildSupplyChainImpactFindings",
@@ -22,7 +22,7 @@ var AWSSSMHostBuildImpactFindingsBinding = contract.Bind(contract.Binding{
 // reducer_package_consumption_correlation facts (issue #6629). Build-time
 // metadata only.
 var ReducerDerivedSupplyChainConsumptionFromEnvelopeBinding = contract.Bind(contract.Binding{
-	ID:         "evaluate/evaluate_supply_chain_consumption_from_envelope",
+	ID:         "evaluate/supply_chain_consumption_from_envelope",
 	FamilyID:   "reducer_derived",
 	ReducerDir: "go/internal/reducer/supplychain/evaluate",
 	Symbol:     "SupplyChainConsumptionFromEnvelope",

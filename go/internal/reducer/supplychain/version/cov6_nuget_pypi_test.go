@@ -6,7 +6,7 @@ package version
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 func TestCov6NuGetPrereleaseNumber(t *testing.T) {
@@ -87,25 +87,25 @@ func TestCov6NuGetBeforeLimitsDecision(t *testing.T) {
 	if ok, valid := nugetVersionBeforeLimitsDecision("1.0.0", nil); !valid || !ok {
 		t.Fatalf("no limits = (%v,%v), want (true,true)", ok, valid)
 	}
-	star := []supplychainmodel.AffectedRangeEvent{{Limit: "*"}}
+	star := []model.AffectedRangeEvent{{Limit: "*"}}
 	if ok, valid := nugetVersionBeforeLimitsDecision("9.9.9", star); !valid || !ok {
 		t.Fatalf("star limit = (%v,%v), want (true,true)", ok, valid)
 	}
-	below := []supplychainmodel.AffectedRangeEvent{{Limit: "2.0.0"}}
+	below := []model.AffectedRangeEvent{{Limit: "2.0.0"}}
 	if ok, valid := nugetVersionBeforeLimitsDecision("1.0.0", below); !valid || !ok {
 		t.Fatalf("below limit = (%v,%v), want (true,true)", ok, valid)
 	}
 	if ok, valid := nugetVersionBeforeLimitsDecision("3.0.0", below); !valid || ok {
 		t.Fatalf("above limit = (%v,%v), want (false,true)", ok, valid)
 	}
-	broken := []supplychainmodel.AffectedRangeEvent{{Limit: "!!!"}}
+	broken := []model.AffectedRangeEvent{{Limit: "!!!"}}
 	if ok, valid := nugetVersionBeforeLimitsDecision("1.0.0", broken); valid || ok {
 		t.Fatalf("broken limit = (%v,%v), want (false,false)", ok, valid)
 	}
 }
 
 func TestCov6NuGetSemverRangeContainsDecision(t *testing.T) {
-	window := supplychainmodel.AffectedRange{Kind: "SEMVER", Events: []supplychainmodel.AffectedRangeEvent{
+	window := model.AffectedRange{Kind: "SEMVER", Events: []model.AffectedRangeEvent{
 		{Introduced: "1.0.0"},
 		{Fixed: "2.0.0"},
 	}}
@@ -121,7 +121,7 @@ func TestCov6NuGetSemverRangeContainsDecision(t *testing.T) {
 	if affected, valid := nugetSemverRangeContainsDecision(window, "!!!"); valid || affected {
 		t.Fatalf("invalid observed = (%v,%v), want (false,false)", affected, valid)
 	}
-	capped := supplychainmodel.AffectedRange{Kind: "SEMVER", Events: []supplychainmodel.AffectedRangeEvent{
+	capped := model.AffectedRange{Kind: "SEMVER", Events: []model.AffectedRangeEvent{
 		{Introduced: "1.0.0"},
 		{LastAffected: "1.5.0"},
 	}}
@@ -131,7 +131,7 @@ func TestCov6NuGetSemverRangeContainsDecision(t *testing.T) {
 	if affected, valid := nugetSemverRangeContainsDecision(capped, "1.2.0"); !valid || !affected {
 		t.Fatalf("within last-affected = (%v,%v), want (true,true)", affected, valid)
 	}
-	beforeLimited := supplychainmodel.AffectedRange{Kind: "SEMVER", Events: []supplychainmodel.AffectedRangeEvent{
+	beforeLimited := model.AffectedRange{Kind: "SEMVER", Events: []model.AffectedRangeEvent{
 		{Limit: "1.0.0"},
 		{Introduced: "0.1.0"},
 	}}
@@ -237,25 +237,25 @@ func TestCov6PyPIBeforeLimitsDecision(t *testing.T) {
 	if ok, valid := pypiBeforeLimitsDecision("1.0", nil); !valid || !ok {
 		t.Fatalf("no limits = (%v,%v), want (true,true)", ok, valid)
 	}
-	star := []supplychainmodel.AffectedRangeEvent{{Limit: "*"}}
+	star := []model.AffectedRangeEvent{{Limit: "*"}}
 	if ok, valid := pypiBeforeLimitsDecision("9.0", star); !valid || !ok {
 		t.Fatalf("star limit = (%v,%v), want (true,true)", ok, valid)
 	}
-	below := []supplychainmodel.AffectedRangeEvent{{Limit: "2.0"}}
+	below := []model.AffectedRangeEvent{{Limit: "2.0"}}
 	if ok, valid := pypiBeforeLimitsDecision("1.0", below); !valid || !ok {
 		t.Fatalf("below limit = (%v,%v), want (true,true)", ok, valid)
 	}
 	if ok, valid := pypiBeforeLimitsDecision("3.0", below); !valid || ok {
 		t.Fatalf("above limit = (%v,%v), want (false,true)", ok, valid)
 	}
-	broken := []supplychainmodel.AffectedRangeEvent{{Limit: "!!!"}}
+	broken := []model.AffectedRangeEvent{{Limit: "!!!"}}
 	if ok, valid := pypiBeforeLimitsDecision("1.0", broken); valid || ok {
 		t.Fatalf("broken limit = (%v,%v), want (false,false)", ok, valid)
 	}
 }
 
 func TestCov6PyPIRangeContainsDecision(t *testing.T) {
-	window := supplychainmodel.AffectedRange{Kind: "ECOSYSTEM", Events: []supplychainmodel.AffectedRangeEvent{
+	window := model.AffectedRange{Kind: "ECOSYSTEM", Events: []model.AffectedRangeEvent{
 		{Introduced: "1.0"},
 		{Fixed: "2.0"},
 	}}
@@ -268,7 +268,7 @@ func TestCov6PyPIRangeContainsDecision(t *testing.T) {
 	if affected, valid := pypiRangeContainsDecision(window, "!!!"); valid || affected {
 		t.Fatalf("invalid observed = (%v,%v), want (false,false)", affected, valid)
 	}
-	capped := supplychainmodel.AffectedRange{Kind: "ECOSYSTEM", Events: []supplychainmodel.AffectedRangeEvent{
+	capped := model.AffectedRange{Kind: "ECOSYSTEM", Events: []model.AffectedRangeEvent{
 		{Introduced: "1.0"},
 		{LastAffected: "1.5"},
 	}}
@@ -281,22 +281,22 @@ func TestCov6PyPIRangeContainsDecision(t *testing.T) {
 }
 
 func TestCov6PyPIAffectedByPackage(t *testing.T) {
-	hit := supplychainmodel.AffectedPackage{AffectedVersions: []string{"", "1.0"}}
+	hit := model.AffectedPackage{AffectedVersions: []string{"", "1.0"}}
 	if affected, valid := pypiAffectedByPackage("1.0", hit); !valid || !affected {
 		t.Fatalf("exact hit = (%v,%v), want (true,true)", affected, valid)
 	}
-	broken := supplychainmodel.AffectedPackage{AffectedVersions: []string{"!!!"}}
+	broken := model.AffectedPackage{AffectedVersions: []string{"!!!"}}
 	if affected, valid := pypiAffectedByPackage("1.0", broken); valid || affected {
 		t.Fatalf("broken candidate = (%v,%v), want (false,false)", affected, valid)
 	}
-	skipped := supplychainmodel.AffectedPackage{AffectedRanges: []supplychainmodel.AffectedRange{
-		{Kind: "GIT", Events: []supplychainmodel.AffectedRangeEvent{{Introduced: "0"}}},
+	skipped := model.AffectedPackage{AffectedRanges: []model.AffectedRange{
+		{Kind: "GIT", Events: []model.AffectedRangeEvent{{Introduced: "0"}}},
 	}}
 	if affected, valid := pypiAffectedByPackage("1.0", skipped); !valid || affected {
 		t.Fatalf("skipped kind = (%v,%v), want (false,true)", affected, valid)
 	}
-	ranged := supplychainmodel.AffectedPackage{AffectedRanges: []supplychainmodel.AffectedRange{
-		{Kind: "ECOSYSTEM", Events: []supplychainmodel.AffectedRangeEvent{
+	ranged := model.AffectedPackage{AffectedRanges: []model.AffectedRange{
+		{Kind: "ECOSYSTEM", Events: []model.AffectedRangeEvent{
 			{Introduced: "1.0"},
 			{Fixed: "2.0"},
 		}},
@@ -304,7 +304,7 @@ func TestCov6PyPIAffectedByPackage(t *testing.T) {
 	if affected, valid := pypiAffectedByPackage("1.5", ranged); !valid || !affected {
 		t.Fatalf("ranged hit = (%v,%v), want (true,true)", affected, valid)
 	}
-	raw := supplychainmodel.AffectedPackage{AffectedRangeRaw: ">=1.0"}
+	raw := model.AffectedPackage{AffectedRangeRaw: ">=1.0"}
 	if affected, valid := pypiAffectedByPackage("2.0", raw); !valid || !affected {
 		t.Fatalf("raw hit = (%v,%v), want (true,true)", affected, valid)
 	}
@@ -323,7 +323,7 @@ func TestCov6VersionRangeGenericHelpers(t *testing.T) {
 	if ok, valid := VersionLessThan("1.0.0", "!!!", CompareOSVSemver); valid || ok {
 		t.Fatalf("versionLessThan invalid = (%v,%v), want (false,false)", ok, valid)
 	}
-	star := supplychainmodel.AffectedRange{Events: []supplychainmodel.AffectedRangeEvent{{Limit: "*"}}}
+	star := model.AffectedRange{Events: []model.AffectedRangeEvent{{Limit: "*"}}}
 	if affected, valid := VersionRangeContainsDecision(star, "1.2.3", CompareOSVSemver); !valid || affected {
 		t.Fatalf("limit-only range = (%v,%v), want (false,true)", affected, valid)
 	}

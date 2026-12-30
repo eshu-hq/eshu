@@ -9,7 +9,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	runtimedeclarationv1 "github.com/eshu-hq/eshu-sdk/factschema/runtimedeclaration/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/runtime/declaration"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/runtime/declaration"
 )
 
 // TestRuntimeDeclarationEntityIDNumericRenderingParity pins that the shared

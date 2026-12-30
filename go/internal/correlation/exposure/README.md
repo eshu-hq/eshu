@@ -28,7 +28,7 @@ cloud fact is the capability competitors structurally cannot build.
 The **cloud sink catalog** (`sink_catalog.go`): a closed set of `SinkKind` values,
 each recognized by a declared graph relationship + target node label (plus
 optional target-property predicates), modeled on
-`reducer/iamescalation/iam_escalation_catalog.go`.
+`reducer/aws/iam/escalation/catalog.go`.
 
 | SinkKind                    | Qualifying edge                                              | Severity | Graph-backed |
 | --------------------------- | ----------------------------------------------------------- | -------- | ------------ |
@@ -89,7 +89,7 @@ over-claiming:
 
 - `internet_exposed` — an internet-exposable source whose endpoint **provably**
   reaches `0.0.0.0/0`/`::/0` (the boolean the tracer derives from
-  `reducer/secgroup/security_group_reachability.go`).
+  `reducer/aws/security/group/reachability.go`).
 - `network_reachable` — internet-exposable but internet reachability unproven
   (may sit behind a private LB). Not over-claimed.
 - `internal` — not network-exposable (CLI, queue consumer).

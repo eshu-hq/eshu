@@ -8,6 +8,6 @@ payload_schema_registered: true
 producers:
     - collector-terraform-state
 reducer_bindings:
-    - incident/incident_build_routing_evidence_inputs_routing
-    - readmodel/readmodel_project_routing
+    - incident/build_routing_evidence_inputs_routing
+    - readmodel/project_routing
 declaration: go/internal/facts/incident/routing.go:96

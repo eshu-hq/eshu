@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 )
 
 func TestClaimBatchValidationRejectsEmptyQueue(t *testing.T) {
@@ -456,6 +457,6 @@ func TestReducerQueueImplementsBatchInterfaces(t *testing.T) {
 	q := NewReducerQueue(&fakeExecQueryer{}, "test", time.Minute)
 
 	// Compile-time check that ReducerQueue implements both batch interfaces.
-	var _ reducer.BatchWorkSource = q
-	var _ reducer.BatchWorkSink = q
+	var _ engine.BatchWorkSource = q
+	var _ engine.BatchWorkSink = q
 }

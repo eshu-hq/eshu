@@ -8,7 +8,7 @@ import (
 
 	environment "github.com/eshu-hq/eshu/go/internal/env/model"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // This file holds the per-run classification half of the CI/CD run correlation
@@ -29,7 +29,7 @@ func classifyCICDRunEvidence(ev *cicdRunEvidence, imageIndex map[string][]cicdIm
 	decision := CICDRunCorrelationDecision{
 		Provider:         trimmedCICDField(run.Provider),
 		RunID:            trimmedCICDField(run.RunID),
-		RunAttempt:       defaultCICDRunAttempt(payloadcore.DerefString(run.RunAttempt)),
+		RunAttempt:       defaultCICDRunAttempt(payload.DerefString(run.RunAttempt)),
 		RepositoryID:     TrimmedCICDPtr(run.RepositoryID),
 		CommitSHA:        TrimmedCICDPtr(run.CommitSHA),
 		Outcome:          CICDRunCorrelationDerived,

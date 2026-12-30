@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 )
 
 // Exercise single-lease delete (#11920) against a concurrently queued pending
@@ -52,10 +53,10 @@ func TestReducerContentionGateProducerAckCaptureHorizonLive(t *testing.T) {
 				worker := ackFanoutProbeConnection(t, ctx, db, "horizon-fanout")
 				store := completionstore.NewCrossScopeCompletionStore(worker)
 				store.Now = func() time.Time { return now }
-				lease := reducer.CrossScopeCompletionLease{EventID: claimed, ProducerDomain: domain, LeaseOwner: "horizon-fanout", ClaimEpoch: 1}
+				lease := engine.CrossScopeCompletionLease{EventID: claimed, ProducerDomain: domain, LeaseOwner: "horizon-fanout", ClaimEpoch: 1}
 				intents := []reducercontract.Intent{{IntentID: "horizon-producer", Domain: domain, ClaimEpoch: 1, ClaimedAt: &now}}
 				type outcome struct {
-					result reducer.CrossScopeCompletionResult
+					result engine.CrossScopeCompletionResult
 					err    error
 				}
 				fanoutDone := make(chan outcome, 1)

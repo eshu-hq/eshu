@@ -8,7 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // Envelope and uid fixtures live in iaminstprofile_test_helpers_test.go:
@@ -40,18 +40,18 @@ func TestExtractIAMInstanceProfileRoleEdgeRowsResolvesRoles(t *testing.T) {
 		iamRoleUID(acct, "breakglass"): {},
 	}
 	for _, row := range rows {
-		if got := payloadcore.AnyToString(row["profile_uid"]); got != wantProfileUID {
+		if got := payload.AnyToString(row["profile_uid"]); got != wantProfileUID {
 			t.Fatalf("profile_uid = %q, want %q", got, wantProfileUID)
 		}
-		roleUID := payloadcore.AnyToString(row["role_uid"])
+		roleUID := payload.AnyToString(row["role_uid"])
 		if _, ok := wantRoles[roleUID]; !ok {
 			t.Fatalf("unexpected role_uid %q", roleUID)
 		}
 		delete(wantRoles, roleUID)
-		if got := payloadcore.AnyToString(row["relationship_type"]); got != "HAS_ROLE" {
+		if got := payload.AnyToString(row["relationship_type"]); got != "HAS_ROLE" {
 			t.Fatalf("relationship_type = %q, want HAS_ROLE", got)
 		}
-		if got := payloadcore.AnyToString(row["resolution_mode"]); got != iamInstanceProfileRoleModeARN {
+		if got := payload.AnyToString(row["resolution_mode"]); got != iamInstanceProfileRoleModeARN {
 			t.Fatalf("resolution_mode = %q, want %q", got, iamInstanceProfileRoleModeARN)
 		}
 	}

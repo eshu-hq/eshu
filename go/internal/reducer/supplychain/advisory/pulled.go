@@ -8,11 +8,11 @@ import (
 	"time"
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core/cvss"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 func serializeAdvisorySources(values []finding.AdvisorySourceObservation) []map[string]any {
@@ -46,7 +46,7 @@ func serializeAdvisorySources(values []finding.AdvisorySourceObservation) []map[
 // lowest tier winning: a reported score, a score derived from its vector, a
 // recognized label, then nothing. It is the tiering of selectFallbackSeverity,
 // read through the same cvss.DeriveSeverity the finding uses.
-func observationSeverityTier(observation supplychainmodel.ImpactCVE) int {
+func observationSeverityTier(observation model.ImpactCVE) int {
 	// A retracted representative still names the finding, but it earns no tier
 	// of its own, so any live observation with a severity replaces it.
 	if advisoryRetractionCode(observation.Status, observation.WithdrawnAt) != "" {
@@ -117,7 +117,7 @@ func serializeAdvisoryRetraction(retraction *finding.AdvisoryRetraction) map[str
 }
 
 // ImpactCVERetracted reports whether one cve observation retracted its advisory.
-func ImpactCVERetracted(cve supplychainmodel.ImpactCVE) bool {
+func ImpactCVERetracted(cve model.ImpactCVE) bool {
 	return advisoryRetractionCode(cve.Status, cve.WithdrawnAt) != ""
 }
 
@@ -130,14 +130,14 @@ func ParsePublishInstant(raw string) (time.Time, bool) {
 	return finding.ParseAdvisoryInstant(raw)
 }
 
-func observationSourceRank(observation supplychainmodel.ImpactCVE) int {
+func observationSourceRank(observation model.ImpactCVE) int {
 	return AdvisorySourcePriority("", version.ClassifyAdvisorySource(observation.Source, observation.AdvisoryID))
 }
 
 // AffectedFactHasOSShape reports whether a fact describes an OS package: an OS
 // ecosystem or package manager name, a deb/apk/rpm purl or package id, or an
 // os:// package id. It reads no source, so an OSV fact counts too.
-func AffectedFactHasOSShape(pkg supplychainmodel.AffectedPackage) bool {
+func AffectedFactHasOSShape(pkg model.AffectedPackage) bool {
 	return version.NormalizedSupplyChainVersionEcosystem(pkg.Ecosystem) == string(packageidentity.EcosystemOS) ||
 		version.OsPackageFamilyFromPackageManager(pkg.Ecosystem) != "" ||
 		version.OsPackageFamilyFromPURL(pkg.PURL) != "" ||
@@ -161,7 +161,7 @@ func derefFloat64(value *float64) float64 {
 // pass examines, or "" for one it does not. A record is examined when its id
 // carries an OS vendor prefix or it carries an upstream list. The label comes
 // from the id prefix only so it stays inside the counter's bounded set.
-func OsAdvisoryUpstreamSource(cve supplychainmodel.ImpactCVE) string {
+func OsAdvisoryUpstreamSource(cve model.ImpactCVE) string {
 	id := cve.AdvisoryID
 	if id == "" {
 		id = cve.CVEID

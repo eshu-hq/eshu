@@ -15,7 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	codedivergence "github.com/eshu-hq/eshu/go/internal/reducer/codedivergence"
+	codedivergence "github.com/eshu-hq/eshu/go/internal/reducer/code/divergence"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	_ "github.com/jackc/pgx/v5/stdlib"

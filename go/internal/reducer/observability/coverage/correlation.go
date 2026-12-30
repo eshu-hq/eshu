@@ -11,12 +11,12 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/obscoverage/assets"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/observability/coverage/assets"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -134,7 +134,7 @@ type ObservabilityAssetsProjector interface {
 // rides this handler because its intent triggers on observability.* facts
 // and is not gated on the AWS canonical-nodes phase.
 type ObservabilityCoverageCorrelationHandler struct {
-	FactLoader      factload.FactLoader
+	FactLoader      load.FactLoader
 	Writer          ObservabilityCoverageCorrelationWriter
 	AssetsProjector ObservabilityAssetsProjector
 	// TopologyWriter, when non-nil, materializes the #12236 Neo4j
@@ -145,7 +145,7 @@ type ObservabilityCoverageCorrelationHandler struct {
 	// sibling AWS scopes sharing the same (account_id, region) so alarm
 	// dimension keys resolve across service slices (#12977). Nil keeps
 	// resolution within intent.ScopeID.
-	CrossScopeTargets cloudjoin.SiblingTargetLoader
+	CrossScopeTargets join.SiblingTargetLoader
 	Instruments       *telemetry.Instruments
 }
 
@@ -172,8 +172,8 @@ func (h ObservabilityCoverageCorrelationHandler) Handle(ctx context.Context, int
 	// The repository kind rides along only so a git delta generation (which
 	// carries declared observability facts for changed files only) is
 	// detectable below; the coverage builders ignore it.
-	loadKinds := append(observabilityCoverageCorrelationFactKinds(), factload.FactKindRepository)
-	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, loadKinds)
+	loadKinds := append(observabilityCoverageCorrelationFactKinds(), load.FactKindRepository)
+	envelopes, err := load.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, loadKinds)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load observability coverage correlation facts: %w", err)
 	}
@@ -205,12 +205,12 @@ func (h ObservabilityCoverageCorrelationHandler) Handle(ctx context.Context, int
 		}
 		return h.supersededResult(intent, "observability coverage: generation superseded at the fenced read-model write; no graph or coverage write"), nil
 	}
-	quarantined = factdecode.DedupeQuarantined(quarantined, projectionQuarantined)
+	quarantined = decode.DedupeQuarantined(quarantined, projectionQuarantined)
 	// Per-fact isolation: a malformed aws_resource/aws_relationship fact (a
 	// missing required identity field) is quarantined as a visible input_invalid
 	// dead-letter — counter + structured error log — while coverage still
 	// classifies from every valid fact.
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainObservabilityCoverageCorrelation, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainObservabilityCoverageCorrelation, intent.ScopeID, intent.GenerationID, quarantined)
 	counts := observabilityCoverageCounts(decisions)
 	writeResult, err := h.Writer.WriteObservabilityCoverageCorrelations(ctx, ObservabilityCoverageCorrelationWrite{
 		IntentID:     intent.IntentID,
@@ -236,7 +236,7 @@ func (h ObservabilityCoverageCorrelationHandler) Handle(ctx context.Context, int
 		Status:          reducercontract.ResultStatusSucceeded,
 		EvidenceSummary: observabilityCoverageSummary(len(decisions), counts, writeResult.FactsWritten),
 		CanonicalWrites: writeResult.FactsWritten,
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 
@@ -284,7 +284,7 @@ func (h ObservabilityCoverageCorrelationHandler) emitCounters(
 func BuildObservabilityCoverageDecisionsWithSiblings(
 	local []facts.Envelope,
 	siblings []facts.Envelope,
-) ([]ObservabilityCoverageCorrelationDecision, []factdecode.QuarantinedFact, error) {
+) ([]ObservabilityCoverageCorrelationDecision, []decode.QuarantinedFact, error) {
 	index, quarantined, err := buildObservabilityCoverageIndexWithSiblings(local, siblings)
 	if err != nil {
 		return nil, nil, err
@@ -307,7 +307,7 @@ func BuildObservabilityCoverageDecisionsWithSiblings(
 // snapshot.
 func observabilityDeltaGeneration(envelopes []facts.Envelope) bool {
 	for _, env := range envelopes {
-		if env.FactKind == factload.FactKindRepository && payloadcore.DeltaPayloadBool(env.Payload, "delta_generation") {
+		if env.FactKind == load.FactKindRepository && payload.DeltaPayloadBool(env.Payload, "delta_generation") {
 			return true
 		}
 	}

@@ -7,7 +7,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	securityalertv1 "github.com/eshu-hq/eshu-sdk/factschema/securityalert/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // DecodeSecurityAlertRepositoryAlert decodes one security_alert.repository_alert
@@ -27,7 +27,7 @@ import (
 func DecodeSecurityAlertRepositoryAlert(env facts.Envelope) (securityalertv1.RepositoryAlert, error) {
 	alert, err := factschema.DecodeSecurityAlertRepositoryAlert(FactschemaEnvelope(env))
 	if err != nil {
-		return securityalertv1.RepositoryAlert{}, factdecode.NewFactDecodeError(factschema.FactKindSecurityAlertRepositoryAlert, err)
+		return securityalertv1.RepositoryAlert{}, decode.NewFactDecodeError(factschema.FactKindSecurityAlertRepositoryAlert, err)
 	}
 	return alert, nil
 }
@@ -42,7 +42,7 @@ func DecodeSecurityAlertRepositoryAlert(env facts.Envelope) (securityalertv1.Rep
 func DecodeSecurityAlertCodeScanningAlert(env facts.Envelope) (securityalertv1.CodeScanningAlert, error) {
 	alert, err := factschema.DecodeSecurityAlertCodeScanningAlert(FactschemaEnvelope(env))
 	if err != nil {
-		return securityalertv1.CodeScanningAlert{}, factdecode.NewFactDecodeError(factschema.FactKindSecurityAlertCodeScanningAlert, err)
+		return securityalertv1.CodeScanningAlert{}, decode.NewFactDecodeError(factschema.FactKindSecurityAlertCodeScanningAlert, err)
 	}
 	return alert, nil
 }
@@ -55,7 +55,7 @@ func DecodeSecurityAlertCodeScanningAlert(env facts.Envelope) (securityalertv1.C
 func DecodeSecurityAlertSecretScanningAlert(env facts.Envelope) (securityalertv1.SecretScanningAlert, error) {
 	alert, err := factschema.DecodeSecurityAlertSecretScanningAlert(FactschemaEnvelope(env))
 	if err != nil {
-		return securityalertv1.SecretScanningAlert{}, factdecode.NewFactDecodeError(factschema.FactKindSecurityAlertSecretScanningAlert, err)
+		return securityalertv1.SecretScanningAlert{}, decode.NewFactDecodeError(factschema.FactKindSecurityAlertSecretScanningAlert, err)
 	}
 	return alert, nil
 }
@@ -68,7 +68,7 @@ func DecodeSecurityAlertSecretScanningAlert(env facts.Envelope) (securityalertv1
 func DecodeSecurityAlertScanningCoverage(env facts.Envelope) (securityalertv1.ScanningCoverage, error) {
 	coverage, err := factschema.DecodeSecurityAlertScanningCoverage(FactschemaEnvelope(env))
 	if err != nil {
-		return securityalertv1.ScanningCoverage{}, factdecode.NewFactDecodeError(factschema.FactKindSecurityAlertScanningCoverage, err)
+		return securityalertv1.ScanningCoverage{}, decode.NewFactDecodeError(factschema.FactKindSecurityAlertScanningCoverage, err)
 	}
 	return coverage, nil
 }

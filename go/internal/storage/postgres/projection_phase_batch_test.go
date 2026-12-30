@@ -10,10 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
 
 // TestGraphProjectionReadinessPrefetchSingleQueryPerRound is the #7724 1A

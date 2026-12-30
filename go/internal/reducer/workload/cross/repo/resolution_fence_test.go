@@ -11,7 +11,7 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
@@ -55,20 +55,20 @@ func (p *orderRecordingPersister) ActivateResolutionGeneration(_ context.Context
 type orderRecordingIntentWriter struct {
 	seq       *int
 	upsertAt  []int
-	rows      [][]sharedintent.Row
+	rows      [][]model.Row
 	failTimes int
 	failErr   error
 	calls     int
 }
 
-func (w *orderRecordingIntentWriter) UpsertIntents(_ context.Context, rows []sharedintent.Row) error {
+func (w *orderRecordingIntentWriter) UpsertIntents(_ context.Context, rows []model.Row) error {
 	w.calls++
 	if w.calls <= w.failTimes {
 		return w.failErr
 	}
 	*w.seq++
 	w.upsertAt = append(w.upsertAt, *w.seq)
-	w.rows = append(w.rows, append([]sharedintent.Row(nil), rows...))
+	w.rows = append(w.rows, append([]model.Row(nil), rows...))
 	return nil
 }
 
@@ -251,7 +251,7 @@ func (w *orderRecordingIntentWriter) ReplaceRepoDependencyGenerationIntents(
 	ctx context.Context,
 	req RepoDependencyGenerationReplace,
 ) (RepoDependencyGenerationReplaceResult, error) {
-	rows := append(append([]sharedintent.Row(nil), req.RetractRows...), req.Rows...)
+	rows := append(append([]model.Row(nil), req.RetractRows...), req.Rows...)
 	if len(rows) == 0 {
 		return RepoDependencyGenerationReplaceResult{}, nil
 	}

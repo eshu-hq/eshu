@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 )
 
 type fatalSentinel struct{ msg string }
@@ -73,7 +73,7 @@ func TestDecodeBatchedFactCallsValidAndWrongArgCount(t *testing.T) {
 		[]string{"code"},
 	}
 	rows := DecodeBatchedFactCalls(t, []ExecCall{{
-		Query: factwrite.BatchInsertQuery,
+		Query: write.BatchInsertQuery,
 		Args:  validArgs,
 	}})
 	if len(rows) != 1 || rows[0].DomainFamily != "code" {
@@ -84,7 +84,7 @@ func TestDecodeBatchedFactCallsValidAndWrongArgCount(t *testing.T) {
 		args := make([]any, argCount)
 		expectFatalContaining(t, "want 17", func(tb testing.TB) {
 			DecodeBatchedFactCalls(tb, []ExecCall{{
-				Query: factwrite.BatchInsertQuery,
+				Query: write.BatchInsertQuery,
 				Args:  args,
 			}})
 		})
@@ -116,7 +116,7 @@ func TestDecodeBatchedVersionedFactCallsValidAndWrongArgCount(t *testing.T) {
 		[]string{"code"},
 	}
 	rows := DecodeBatchedVersionedFactCalls(t, []ExecCall{{
-		Query: factwrite.BatchInsertVersionedQuery,
+		Query: write.BatchInsertVersionedQuery,
 		Args:  validArgs,
 	}})
 	if len(rows) != 1 || rows[0].DomainFamily != "code" {
@@ -127,7 +127,7 @@ func TestDecodeBatchedVersionedFactCallsValidAndWrongArgCount(t *testing.T) {
 		args := make([]any, argCount)
 		expectFatalContaining(t, "want 18", func(tb testing.TB) {
 			DecodeBatchedVersionedFactCalls(tb, []ExecCall{{
-				Query: factwrite.BatchInsertVersionedQuery,
+				Query: write.BatchInsertVersionedQuery,
 				Args:  args,
 			}})
 		})

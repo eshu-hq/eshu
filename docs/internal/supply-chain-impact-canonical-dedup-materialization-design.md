@@ -111,7 +111,7 @@ Reuse the shared-projection runner the reducer already runs:
 - `reducer.SharedProjectionRunner` (`intents/shared/worker/runner.go`): a dedicated,
   long-lived goroutine alongside the claim/execute/ack loop, polling
   shared-projection domains, partitioned, lease-coordinated.
-- `PartitionLeaseManager` (`sharedintent/ports.go`): heartbeat TTL lease;
+- `PartitionLeaseManager` (`intents/shared/model/ports.go`): heartbeat TTL lease;
   exactly one worker owns a partition at a time.
 - Winner upsert mirrors `canonicalReducerFactInsertQuery` style
   (`go/internal/reducer/workload/identity_writer.go`) — `ON CONFLICT … DO UPDATE`.

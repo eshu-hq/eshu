@@ -8,8 +8,8 @@ import (
 
 	codecallcontract "github.com/eshu-hq/eshu/go/internal/contract/code/call"
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 type codeCallProjectionPartitionKind int
@@ -37,37 +37,37 @@ func codeCallProjectionPartitionKindForKey(partitionKey string) codeCallProjecti
 	}
 }
 
-func codeCallProjectionRowRepository(row sharedintent.Row) string {
+func codeCallProjectionRowRepository(row model.Row) string {
 	if repositoryID := strings.TrimSpace(row.RepositoryID); repositoryID != "" {
 		return repositoryID
 	}
 	if row.Payload == nil {
 		return ""
 	}
-	return strings.TrimSpace(payloadcore.AnyToString(row.Payload["repo_id"]))
+	return strings.TrimSpace(payload.AnyToString(row.Payload["repo_id"]))
 }
 
-func codeCallProjectionRowKind(row sharedintent.Row) codeCallProjectionPartitionKind {
+func codeCallProjectionRowKind(row model.Row) codeCallProjectionPartitionKind {
 	return codeCallProjectionPartitionKindForKey(row.PartitionKey)
 }
 
-func codeCallProjectionIsFileScoped(row sharedintent.Row) bool {
+func codeCallProjectionIsFileScoped(row model.Row) bool {
 	return codeCallProjectionRowKind(row) == codeCallProjectionPartitionFile
 }
 
-func codeCallProjectionIsWholeScoped(row sharedintent.Row) bool {
+func codeCallProjectionIsWholeScoped(row model.Row) bool {
 	kind := codeCallProjectionRowKind(row)
 	return kind == codeCallProjectionPartitionWhole || kind == codeCallProjectionPartitionLegacy
 }
 
-func codeCallProjectionIsRepoRefresh(row sharedintent.Row) bool {
+func codeCallProjectionIsRepoRefresh(row model.Row) bool {
 	if row.Payload == nil {
 		return false
 	}
-	return strings.TrimSpace(payloadcore.AnyToString(row.Payload["intent_type"])) == "repo_refresh"
+	return strings.TrimSpace(payload.AnyToString(row.Payload["intent_type"])) == "repo_refresh"
 }
 
-func codeCallProjectionRefreshCoversRow(refresh sharedintent.Row, row sharedintent.Row) bool {
+func codeCallProjectionRefreshCoversRow(refresh model.Row, row model.Row) bool {
 	if !codeCallProjectionIsRepoRefresh(refresh) ||
 		!codeCallProjectionSameAcceptanceUnit(refresh, row) ||
 		codeCallProjectionRowRepository(refresh) != codeCallProjectionRowRepository(row) {
@@ -82,12 +82,12 @@ func codeCallProjectionRefreshCoversRow(refresh sharedintent.Row, row sharedinte
 	if refresh.PartitionKey == row.PartitionKey {
 		return true
 	}
-	rowFiles := payloadcore.SemanticPayloadStringSlice(row.Payload, "delta_file_paths")
+	rowFiles := payload.SemanticPayloadStringSlice(row.Payload, "delta_file_paths")
 	if len(rowFiles) == 0 {
 		return false
 	}
 	refreshFiles := make(map[string]struct{}, len(rowFiles))
-	for _, filePath := range payloadcore.SemanticPayloadStringSlice(refresh.Payload, "delta_file_paths") {
+	for _, filePath := range payload.SemanticPayloadStringSlice(refresh.Payload, "delta_file_paths") {
 		refreshFiles[filePath] = struct{}{}
 	}
 	if len(refreshFiles) == 0 {
@@ -102,15 +102,15 @@ func codeCallProjectionRefreshCoversRow(refresh sharedintent.Row, row sharedinte
 }
 
 func codeCallProjectionRowsForPartition(
-	rows []sharedintent.Row,
+	rows []model.Row,
 	partitionKey string,
-) []sharedintent.Row {
+) []model.Row {
 	kind := codeCallProjectionPartitionKindForKey(partitionKey)
 	if kind != codeCallProjectionPartitionFile {
 		return rows
 	}
 
-	filtered := make([]sharedintent.Row, 0, len(rows))
+	filtered := make([]model.Row, 0, len(rows))
 	for _, row := range rows {
 		if row.PartitionKey == partitionKey {
 			filtered = append(filtered, row)
@@ -119,8 +119,8 @@ func codeCallProjectionRowsForPartition(
 	return filtered
 }
 
-func codeCallProjectionPartitionMatches(row sharedintent.Row, partitionID, partitionCount int) bool {
-	rowPartitionID, err := sharedintent.PartitionForKey(row.PartitionKey, partitionCount)
+func codeCallProjectionPartitionMatches(row model.Row, partitionID, partitionCount int) bool {
+	rowPartitionID, err := model.PartitionForKey(row.PartitionKey, partitionCount)
 	if err != nil {
 		return false
 	}

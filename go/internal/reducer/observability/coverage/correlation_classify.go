@@ -6,7 +6,7 @@ package coverage
 import (
 	"sort"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // classifyObservabilityCoverage turns the bounded coverage index into one
@@ -87,7 +87,7 @@ func classifyCoverageRelationship(
 	index observabilityCoverageIndex,
 ) (ObservabilityCoverageCorrelationDecision, string) {
 	base := baseCoverageDecision(object)
-	base.EvidenceFactIDs = payloadcore.CompactStringSlice(object.factID, rel.factID)
+	base.EvidenceFactIDs = payload.CompactStringSlice(object.factID, rel.factID)
 
 	// X-Ray service coverage resolves by service name, not a CloudResource uid;
 	// it is real coverage but inferred, so it stays derived/provenance-only until
@@ -223,7 +223,7 @@ func baseCoverageDecision(object observabilityObject) ObservabilityCoverageCorre
 		SourceKinds:            []string{"aws"},
 		ResourceClass:          object.resourceType,
 		FreshnessState:         "current",
-		EvidenceFactIDs:        payloadcore.CompactStringSlice(object.factID),
+		EvidenceFactIDs:        payload.CompactStringSlice(object.factID),
 	}
 }
 

@@ -11,7 +11,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -45,7 +45,7 @@ func (r *orderedWakeRecorder) ActivateResolutionGeneration(_ context.Context, _,
 	return nil
 }
 
-func (r *orderedWakeRecorder) UpsertIntents(_ context.Context, _ []sharedintent.Row) error {
+func (r *orderedWakeRecorder) UpsertIntents(_ context.Context, _ []model.Row) error {
 	r.events = append(r.events, "upsert_intents")
 	return nil
 }
@@ -271,7 +271,7 @@ func (r *orderedWakeRecorder) ReplaceRepoDependencyGenerationIntents(
 		return RepoDependencyGenerationReplaceResult{}, err
 	}
 	result := RepoDependencyGenerationReplaceResult{Resolved: resolved}
-	rows := append(append([]sharedintent.Row(nil), req.RetractRows...), req.Rows...)
+	rows := append(append([]model.Row(nil), req.RetractRows...), req.Rows...)
 	if len(rows) == 0 {
 		return result, nil
 	}

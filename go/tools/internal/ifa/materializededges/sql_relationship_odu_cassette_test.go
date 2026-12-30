@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sqlrelationship"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/sql/relationship"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -29,8 +29,8 @@ func TestSQLFamilyCassetteMatchesGoOdu(t *testing.T) {
 	cassetteEnvelopes := loadCassetteEnvelopes(t, filepath.Join(repoRoot, "testdata", "cassettes", "sqlrelationships", "ifa-sql-family.json"))
 	oduEnvelopes := ifa.CatalogByName()[sqlFamilyOduName].Facts
 
-	_, cassetteRows, _ := sqlrelationship.ExtractSQLRelationshipRows(cassetteEnvelopes)
-	_, oduRows, _ := sqlrelationship.ExtractSQLRelationshipRows(oduEnvelopes)
+	_, cassetteRows, _ := relationship.ExtractSQLRelationshipRows(cassetteEnvelopes)
+	_, oduRows, _ := relationship.ExtractSQLRelationshipRows(oduEnvelopes)
 
 	cassetteSet := sqlRelationshipEdgeSet(sqlRelationshipRowsToExpectedEdges(cassetteRows))
 	oduSet := sqlRelationshipEdgeSet(sqlRelationshipRowsToExpectedEdges(oduRows))
@@ -58,8 +58,8 @@ func TestSQLFamilyDeltaCassetteMatchesGoOdu(t *testing.T) {
 	cassetteEnvelopes := loadCassetteEnvelopes(t, filepath.Join(repoRoot, "testdata", "cassettes", "sqlrelationships", "ifa-sql-family-delta.json"))
 	oduEnvelopes := ifa.CatalogByName()[sqlFamilyDeltaOduName].Facts
 
-	_, cassetteRows, _ := sqlrelationship.ExtractSQLRelationshipRows(cassetteEnvelopes)
-	_, oduRows, _ := sqlrelationship.ExtractSQLRelationshipRows(oduEnvelopes)
+	_, cassetteRows, _ := relationship.ExtractSQLRelationshipRows(cassetteEnvelopes)
+	_, oduRows, _ := relationship.ExtractSQLRelationshipRows(oduEnvelopes)
 
 	cassetteSet := sqlRelationshipEdgeSet(sqlRelationshipRowsToExpectedEdges(cassetteRows))
 	oduSet := sqlRelationshipEdgeSet(sqlRelationshipRowsToExpectedEdges(oduRows))

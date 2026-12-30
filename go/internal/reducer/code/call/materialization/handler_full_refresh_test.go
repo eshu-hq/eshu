@@ -12,9 +12,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestCodeCallMaterializationHandlerPartitionsFullRefreshByDurableFileOwnership(t *testing.T) {
@@ -24,7 +24,7 @@ func TestCodeCallMaterializationHandlerPartitionsFullRefreshByDurableFileOwnersh
 	loader := &stubFactLoader{
 		envelopes: []facts.Envelope{
 			{
-				FactKind: factload.FactKindRepository,
+				FactKind: load.FactKindRepository,
 				Payload: map[string]any{
 					"repo_id":       "repo-a",
 					"source_run_id": "run-a",
@@ -33,7 +33,7 @@ func TestCodeCallMaterializationHandlerPartitionsFullRefreshByDurableFileOwnersh
 				},
 			},
 			{
-				FactKind: factload.FactKindRepository,
+				FactKind: load.FactKindRepository,
 				Payload: map[string]any{
 					"repo_id":       "repo-b",
 					"source_run_id": "run-b",
@@ -41,7 +41,7 @@ func TestCodeCallMaterializationHandlerPartitionsFullRefreshByDurableFileOwnersh
 				},
 			},
 			{
-				FactKind: factload.FactKindFile,
+				FactKind: load.FactKindFile,
 				Payload: map[string]any{
 					"repo_id":       "repo-a",
 					"relative_path": "caller.py",
@@ -68,7 +68,7 @@ func TestCodeCallMaterializationHandlerPartitionsFullRefreshByDurableFileOwnersh
 				},
 			},
 			{
-				FactKind: factload.FactKindFile,
+				FactKind: load.FactKindFile,
 				Payload: map[string]any{
 					"repo_id":       "repo-a",
 					"relative_path": "callee.py",
@@ -85,7 +85,7 @@ func TestCodeCallMaterializationHandlerPartitionsFullRefreshByDurableFileOwnersh
 				},
 			},
 			{
-				FactKind: factload.FactKindFile,
+				FactKind: load.FactKindFile,
 				Payload: map[string]any{
 					"repo_id":       "repo-a",
 					"relative_path": "models.py",
@@ -130,10 +130,10 @@ func TestCodeCallMaterializationHandlerPartitionsFullRefreshByDurableFileOwnersh
 		t.Fatalf("result.Status = %q, want %q", result.Status, reducercontract.ResultStatusSucceeded)
 	}
 
-	var repoARefresh sharedintent.Row
-	var repoBRefresh sharedintent.Row
-	var codeCallRow sharedintent.Row
-	var metaclassRow sharedintent.Row
+	var repoARefresh model.Row
+	var repoBRefresh model.Row
+	var codeCallRow model.Row
+	var metaclassRow model.Row
 	for _, row := range writer.rows {
 		switch {
 		case row.RepositoryID == "repo-a" && row.Payload["intent_type"] == "repo_refresh":
@@ -161,7 +161,7 @@ func TestCodeCallMaterializationHandlerPartitionsFullRefreshByDurableFileOwnersh
 	}
 
 	wantRefreshPaths := []string{"/repo/callee.py", "/repo/caller.py", "/repo/models.py"}
-	if gotPaths := payloadcore.SemanticPayloadStringSlice(repoARefresh.Payload, "delta_file_paths"); !reflect.DeepEqual(gotPaths, wantRefreshPaths) {
+	if gotPaths := payload.SemanticPayloadStringSlice(repoARefresh.Payload, "delta_file_paths"); !reflect.DeepEqual(gotPaths, wantRefreshPaths) {
 		t.Fatalf("repo-a refresh delta_file_paths = %#v, want %#v", gotPaths, wantRefreshPaths)
 	}
 	if got, want := repoARefresh.PartitionKey, codecall.RefreshPartitionKeyForDelta("repo-a", []string{"callee.py", "caller.py", "models.py"}); got != want {
@@ -170,13 +170,13 @@ func TestCodeCallMaterializationHandlerPartitionsFullRefreshByDurableFileOwnersh
 	if got, want := codeCallRow.PartitionKey, codecall.RefreshPartitionKeyForDelta("repo-a", []string{"caller.py"}); got != want {
 		t.Fatalf("code-call PartitionKey = %q, want %q", got, want)
 	}
-	if gotPaths := payloadcore.SemanticPayloadStringSlice(codeCallRow.Payload, "delta_file_paths"); !reflect.DeepEqual(gotPaths, []string{"/repo/caller.py"}) {
+	if gotPaths := payload.SemanticPayloadStringSlice(codeCallRow.Payload, "delta_file_paths"); !reflect.DeepEqual(gotPaths, []string{"/repo/caller.py"}) {
 		t.Fatalf("code-call delta_file_paths = %#v, want [/repo/caller.py]", gotPaths)
 	}
 	if got, want := metaclassRow.PartitionKey, codecall.RefreshPartitionKeyForDelta("repo-a", []string{"models.py"}); got != want {
 		t.Fatalf("metaclass PartitionKey = %q, want %q", got, want)
 	}
-	if gotPaths := payloadcore.SemanticPayloadStringSlice(metaclassRow.Payload, "delta_file_paths"); !reflect.DeepEqual(gotPaths, []string{"/repo/models.py"}) {
+	if gotPaths := payload.SemanticPayloadStringSlice(metaclassRow.Payload, "delta_file_paths"); !reflect.DeepEqual(gotPaths, []string{"/repo/models.py"}) {
 		t.Fatalf("metaclass delta_file_paths = %#v, want [/repo/models.py]", gotPaths)
 	}
 	if got, want := repoBRefresh.PartitionKey, codecall.RefreshPartitionKey("repo-b"); got != want {

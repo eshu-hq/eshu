@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // Benchmark input: one delta repository ("repo-bench") with a fixed,
@@ -105,32 +105,32 @@ func preAliasGateSamePackageGoCalleeKeys(
 	}
 	var keys []string
 	for _, env := range envelopes {
-		if env.FactKind != factload.FactKindFile {
+		if env.FactKind != load.FactKindFile {
 			continue
 		}
-		if _, onDelta := deltaRepos[payloadcore.PayloadStr(env.Payload, "repo_id")]; !onDelta {
+		if _, onDelta := deltaRepos[payload.PayloadStr(env.Payload, "repo_id")]; !onDelta {
 			continue
 		}
 		fileData, ok := env.Payload["parsed_file_data"].(map[string]any)
 		if !ok {
 			continue
 		}
-		importPath := strings.TrimSpace(payloadcore.AnyToString(fileData["package_import_path"]))
+		importPath := strings.TrimSpace(payload.AnyToString(fileData["package_import_path"]))
 		if importPath == "" {
 			continue
 		}
-		if len(payloadcore.MapSlice(fileData["imports"])) > 0 {
+		if len(payload.MapSlice(fileData["imports"])) > 0 {
 			continue
 		}
-		for _, edge := range payloadcore.MapSlice(fileData["function_calls"]) {
+		for _, edge := range payload.MapSlice(fileData["function_calls"]) {
 			if len(codeCallEdgeSymbolKeys(edge)) > 0 {
 				continue
 			}
-			if strings.TrimSpace(payloadcore.AnyToString(edge["lang"])) != "go" {
+			if strings.TrimSpace(payload.AnyToString(edge["lang"])) != "go" {
 				continue
 			}
-			name := strings.TrimSpace(payloadcore.AnyToString(edge["full_name"]))
-			if name == "" || name != strings.TrimSpace(payloadcore.AnyToString(edge["name"])) {
+			name := strings.TrimSpace(payload.AnyToString(edge["full_name"]))
+			if name == "" || name != strings.TrimSpace(payload.AnyToString(edge["name"])) {
 				continue
 			}
 			if strings.ContainsAny(name, "./ \t\n") || strings.HasPrefix(name, "scip-") {

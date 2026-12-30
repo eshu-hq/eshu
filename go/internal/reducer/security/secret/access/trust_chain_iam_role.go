@@ -6,7 +6,7 @@ package access
 import (
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // iamRoleCloudResourceType is the CloudResource resource_type the AWS resource
@@ -49,7 +49,7 @@ func secretsIAMRoleCloudResourceUID(roleARN string, principals []secretsIAMPrinc
 		if principal.decoded.AccountID == "" || principal.decoded.Region == "" {
 			continue
 		}
-		return payloadcore.CloudResourceUID(principal.decoded.AccountID, principal.decoded.Region, iamRoleCloudResourceType, roleARN)
+		return payload.CloudResourceUID(principal.decoded.AccountID, principal.decoded.Region, iamRoleCloudResourceType, roleARN)
 	}
 	return ""
 }

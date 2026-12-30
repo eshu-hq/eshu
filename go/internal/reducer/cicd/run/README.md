@@ -198,7 +198,7 @@ identical.
 ## Related docs
 
 - `go/internal/reducer/README.md` — the root package and its subpackage inventory
-- `go/internal/reducer/crossscope/README.md` — the shared cross-scope readiness floor this package's `Handle` calls
+- `go/internal/reducer/engine/cross/scope/README.md` — the shared cross-scope readiness floor this package's `Handle` calls
 - — the residual-window disclosure for the batch-wide resolved-count gap above
 
 ## Completion change gate (PR-4)

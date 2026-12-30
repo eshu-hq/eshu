@@ -13,9 +13,9 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -69,7 +69,7 @@ func iamCanPerformIntent() reducercontract.Intent {
 // bucket, and one complete s3:GetObject grant — exactly one edge.
 func iamCanPerformFacts() []facts.Envelope {
 	return []facts.Envelope{
-		iamNodeEnvelope(iampolicy.ResourceTypeUser, attackerUserARN),
+		iamNodeEnvelope(policy.ResourceTypeUser, attackerUserARN),
 		canPerformNode(iamCanPerformResourceTypeS3Bucket, canPerformBucketARN),
 		escalationPermissionEnvelope(attackerUserARN, "Allow", []string{"s3:getobject"}, []string{canPerformBucketARN}),
 	}
@@ -77,7 +77,7 @@ func iamCanPerformFacts() []facts.Envelope {
 
 func iamCanPerformResourcePolicyFacts() []facts.Envelope {
 	return []facts.Envelope{
-		iamNodeEnvelope(iampolicy.ResourceTypeUser, attackerUserARN),
+		iamNodeEnvelope(policy.ResourceTypeUser, attackerUserARN),
 		canPerformNode(iamCanPerformResourceTypeS3Bucket, canPerformBucketARN),
 		canPerformResourcePolicyEnvelope(
 			canPerformBucketARN,
@@ -131,7 +131,7 @@ func TestIAMCanPerformHandlerGatesOnCloudResourceUID(t *testing.T) {
 	handler := IAMCanPerformMaterializationHandler{
 		FactLoader:      &stubFactLoader{envelopes: iamCanPerformFacts()},
 		Writer:          writer,
-		ReadinessLookup: readyExceptKeyspace(gpphase.KeyspaceCloudResourceUID),
+		ReadinessLookup: readyExceptKeyspace(readiness.KeyspaceCloudResourceUID),
 	}
 	_, err := handler.Handle(context.Background(), iamCanPerformIntent())
 	if err == nil {
@@ -287,7 +287,7 @@ func TestIAMCanPerformHandlerWildcardTargetIsGracefulNoEdge(t *testing.T) {
 	}
 
 	envs := []facts.Envelope{
-		iamNodeEnvelope(iampolicy.ResourceTypeUser, attackerUserARN),
+		iamNodeEnvelope(policy.ResourceTypeUser, attackerUserARN),
 		escalationPermissionEnvelope(attackerUserARN, "Allow", []string{"s3:getobject"}, []string{"*"}),
 	}
 	writer := &recordingIAMCanPerformWriter{}

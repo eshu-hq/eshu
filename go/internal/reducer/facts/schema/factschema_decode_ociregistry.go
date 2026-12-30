@@ -7,7 +7,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	ociregistryv1 "github.com/eshu-hq/eshu-sdk/factschema/ociregistry/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // This file holds the reducer-side decode wrappers for the oci_registry fact
@@ -70,7 +70,7 @@ func DecodeOCIImageTagObservationForIndex(env facts.Envelope) (ociregistryv1.Tag
 func DecodeOCIRegistryWarning(env facts.Envelope) (ociregistryv1.Warning, error) {
 	warning, err := factschema.DecodeOCIRegistryWarning(FactschemaEnvelope(env))
 	if err != nil {
-		return ociregistryv1.Warning{}, factdecode.NewFactDecodeError(factschema.FactKindOCIRegistryWarning, err)
+		return ociregistryv1.Warning{}, decode.NewFactDecodeError(factschema.FactKindOCIRegistryWarning, err)
 	}
 	return warning, nil
 }

@@ -10,7 +10,7 @@ import (
 
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
 	"go.opentelemetry.io/otel/metric"
@@ -90,7 +90,7 @@ type BatchClaimFunnelSampler interface {
 
 // BatchClaimFunnelSamplerFrom returns the queue as a funnel sampler when
 // ESHU_REDUCER_BATCH_CLAIM_FUNNEL_ENABLED is true, or nil when disabled.
-func BatchClaimFunnelSamplerFrom(source reducer.WorkSource) BatchClaimFunnelSampler {
+func BatchClaimFunnelSamplerFrom(source engine.WorkSource) BatchClaimFunnelSampler {
 	queue, ok := source.(reducerqueue.ReducerQueue)
 	if !ok || !queue.FunnelTelemetryEnabled {
 		return nil

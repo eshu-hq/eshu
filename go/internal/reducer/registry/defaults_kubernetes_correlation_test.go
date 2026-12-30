@@ -8,7 +8,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/correlation"
 )
 
 // TestImplementedDefaultDomainDefinitionsOmitsKubernetesCorrelationWithoutAdapters
@@ -44,7 +44,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesKubernetesCorrelationWhenAda
 	for _, def := range definitions {
 		if def.Domain == reducercontract.DomainKubernetesCorrelation {
 			found = true
-			handler, ok := def.Handler.(kubernetescorrelation.KubernetesCorrelationHandler)
+			handler, ok := def.Handler.(correlation.KubernetesCorrelationHandler)
 			if !ok {
 				t.Fatalf("kubernetes_correlation handler type = %T, want kubernetescorrelation.KubernetesCorrelationHandler", def.Handler)
 			}

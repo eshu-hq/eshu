@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	completionstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 )
 
@@ -43,7 +44,7 @@ func TestCrossScopeCompletionExpiredLeaseIsRootOfBoundedFanoutLive(t *testing.T)
 	if lease.EventID != expiredID || lease.ClaimEpoch != 8 {
 		t.Fatalf("takeover lease = %+v, want event=%d epoch=8", lease, expiredID)
 	}
-	stale := reducer.CrossScopeCompletionLease{
+	stale := engine.CrossScopeCompletionLease{
 		EventID:        expiredID,
 		ProducerDomain: reducer.DomainContainerImageIdentity,
 		LeaseOwner:     "expired-owner",

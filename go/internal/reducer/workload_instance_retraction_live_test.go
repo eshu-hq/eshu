@@ -13,6 +13,7 @@ import (
 
 	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
@@ -247,7 +248,7 @@ func TestBoltWorkloadInstanceRetractRespectsDeleteTimeOwnershipPredicate(t *test
 		{
 			"instance",
 			`MERGE (i:WorkloadInstance {id: $id}) SET i.repo_id = $repo_id, i.evidence_source = $evidence_source`,
-			map[string]any{"id": staleID, "repo_id": repoOwned, "evidence_source": EvidenceSourceWorkloads},
+			map[string]any{"id": staleID, "repo_id": repoOwned, "evidence_source": workload.EvidenceSourceWorkloads},
 		},
 	}
 	for _, seed := range nodeSeeds {
@@ -289,7 +290,7 @@ func TestBoltWorkloadInstanceRetractRespectsDeleteTimeOwnershipPredicate(t *test
 		`MATCH (:WorkloadInstance {id: $id})-[r]-() RETURN count(r) AS count`,
 		map[string]any{"id": staleID}, 3, "seeded instance edges")
 
-	materializer := NewWorkloadMaterializer(runner)
+	materializer := workload.NewWorkloadMaterializer(runner)
 
 	// --- Part 1: cross-owner race must NOT delete (CRITICAL 2) ---
 	//
@@ -304,7 +305,7 @@ func TestBoltWorkloadInstanceRetractRespectsDeleteTimeOwnershipPredicate(t *test
 	); err != nil {
 		t.Fatalf("simulate concurrent re-ownership: %v", err)
 	}
-	if err := materializer.RetractInstances(ctx, []string{staleID}, []string{repoOwned}, EvidenceSourceWorkloads); err != nil {
+	if err := materializer.RetractInstances(ctx, []string{staleID}, []string{repoOwned}, workload.EvidenceSourceWorkloads); err != nil {
 		t.Fatalf("RetractInstances (stale owner) error = %v", err)
 	}
 	assertReducerBoltCount(t, ctx, runner,
@@ -318,7 +319,7 @@ func TestBoltWorkloadInstanceRetractRespectsDeleteTimeOwnershipPredicate(t *test
 	//
 	// Proves the predicate is not a permanently-false no-op: it deletes when
 	// ownership genuinely matches, along with every edge type.
-	if err := materializer.RetractInstances(ctx, []string{staleID}, []string{repoOther}, EvidenceSourceWorkloads); err != nil {
+	if err := materializer.RetractInstances(ctx, []string{staleID}, []string{repoOther}, workload.EvidenceSourceWorkloads); err != nil {
 		t.Fatalf("RetractInstances (correct owner) error = %v", err)
 	}
 	assertReducerBoltCount(t, ctx, runner,

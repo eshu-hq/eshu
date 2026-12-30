@@ -11,8 +11,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // readyLookup builds a stubbed readiness lookup returning the same
@@ -20,8 +20,8 @@ import (
 // readyLookup test helper (aws_relationship_materialization_test.go): Go test
 // files cannot share unexported symbols across packages, and this family
 // moved out of the reducer root in issue #6061.
-func readyLookup(ready, found bool) gpphase.ReadinessLookup {
-	return func(_ gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+func readyLookup(ready, found bool) readiness.ReadinessLookup {
+	return func(_ readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 		return ready, found
 	}
 }
@@ -191,10 +191,10 @@ func TestKubernetesCorrelationMaterializationProjectsExactImageEdge(t *testing.T
 		t.Fatalf("CanonicalWrites = %d, want 1", result.CanonicalWrites)
 	}
 	row := writer.writtenRows[0]
-	if got := payloadcore.AnyToString(row["workload_uid"]); got != testCheckoutObjectID() {
+	if got := payload.AnyToString(row["workload_uid"]); got != testCheckoutObjectID() {
 		t.Fatalf("workload_uid = %q, want %q", got, testCheckoutObjectID())
 	}
-	if got := payloadcore.AnyToString(row["source_uid"]); got != testCheckoutDescriptorID() {
+	if got := payload.AnyToString(row["source_uid"]); got != testCheckoutDescriptorID() {
 		t.Fatalf("source_uid = %q, want %q", got, testCheckoutDescriptorID())
 	}
 }
@@ -329,7 +329,7 @@ func TestKubernetesCorrelationMaterializationReprojectionIsIdempotent(t *testing
 	if len(first.writtenRows) != 1 || len(second.writtenRows) != 1 {
 		t.Fatalf("reprojection rows: first=%d second=%d, want 1 and 1", len(first.writtenRows), len(second.writtenRows))
 	}
-	if payloadcore.AnyToString(first.writtenRows[0]["source_uid"]) != payloadcore.AnyToString(second.writtenRows[0]["source_uid"]) {
+	if payload.AnyToString(first.writtenRows[0]["source_uid"]) != payload.AnyToString(second.writtenRows[0]["source_uid"]) {
 		t.Fatal("reprojection produced a different edge source_uid; write is not deterministic")
 	}
 }

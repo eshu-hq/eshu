@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // TestSemanticEntityRepairQueueAdapterEnqueueTranslatesAllFields drives a
@@ -29,14 +29,14 @@ func TestSemanticEntityRepairQueueAdapterEnqueueTranslatesAllFields(t *testing.T
 	t.Parallel()
 
 	in := semantic.GraphProjectionPhaseRepair{
-		Key: gpphase.PhaseKey{
+		Key: readiness.PhaseKey{
 			ScopeID:          "scope-1",
 			AcceptanceUnitID: "unit-1",
 			SourceRunID:      "run-1",
 			GenerationID:     "gen-1",
-			Keyspace:         gpphase.KeyspaceCodeEntitiesUID,
+			Keyspace:         readiness.KeyspaceCodeEntitiesUID,
 		},
-		Phase:         gpphase.PhaseSemanticNodesCommitted,
+		Phase:         readiness.PhaseSemanticNodesCommitted,
 		CommittedAt:   time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
 		EnqueuedAt:    time.Date(2026, 1, 2, 3, 5, 0, 0, time.UTC),
 		NextAttemptAt: time.Date(2026, 1, 2, 3, 6, 0, 0, time.UTC),
@@ -57,7 +57,7 @@ func TestSemanticEntityRepairQueueAdapterEnqueueTranslatesAllFields(t *testing.T
 	}
 	got := rootQueue.calls[0][0]
 
-	want := gpphase.PhaseRepair{
+	want := readiness.PhaseRepair{
 		Key:           in.Key,
 		Phase:         in.Phase,
 		CommittedAt:   in.CommittedAt,
@@ -81,7 +81,7 @@ func TestSemanticEntityRepairQueueAdapterEnqueueTranslatesAllFields(t *testing.T
 func TestGraphProjectionPhaseRepairStructsStayFieldForFieldParity(t *testing.T) {
 	t.Parallel()
 
-	leafType := reflect.TypeOf(gpphase.PhaseRepair{})
+	leafType := reflect.TypeOf(readiness.PhaseRepair{})
 	semanticType := reflect.TypeOf(semantic.GraphProjectionPhaseRepair{})
 
 	if leafType.NumField() != semanticType.NumField() {

@@ -192,5 +192,5 @@ stall signals, distinct from backoff.
 ## Related docs
 
 - `go/internal/reducer/README.md` — the root package and its subpackage inventory
-- `go/internal/reducer/sharedintent/README.md` — the intent row shape and ports this package drains
-- `go/internal/reducer/gpphase/README.md` — the readiness phase/keyspace vocabulary and presence-key derivations
+- `go/internal/reducer/intents/shared/model/README.md` — the intent row shape and ports this package drains
+- `go/internal/reducer/intents/readiness/README.md` — the readiness phase/keyspace vocabulary and presence-key derivations

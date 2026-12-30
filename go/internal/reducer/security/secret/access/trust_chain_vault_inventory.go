@@ -7,7 +7,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // VaultInventoryProjector projects a scope generation's Vault structural
@@ -17,13 +17,13 @@ import (
 // records each malformed fact once. *inventory.Projector in
 // go/internal/reducer/vault/inventory implements it.
 type VaultInventoryProjector interface {
-	ProjectVaultInventory(ctx context.Context, scopeID, generationID string) ([]factdecode.QuarantinedFact, error)
+	ProjectVaultInventory(ctx context.Context, scopeID, generationID string) ([]decode.QuarantinedFact, error)
 }
 
 // projectVaultInventory runs the optional Vault inventory hook. A nil
 // projector is a no-op. An error fails the intent so the queue retries it;
 // the projection is idempotent under retry.
-func (h SecretsIAMTrustChainHandler) projectVaultInventory(ctx context.Context, scopeID, generationID string) ([]factdecode.QuarantinedFact, error) {
+func (h SecretsIAMTrustChainHandler) projectVaultInventory(ctx context.Context, scopeID, generationID string) ([]decode.QuarantinedFact, error) {
 	if h.VaultInventory == nil {
 		return nil, nil
 	}

@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // SeverityObservation returns the observation whose severity the product path
@@ -27,7 +27,7 @@ import (
 // finding's advisory id, dates, and key stay the representative's. With no
 // better-tiered observation the representative itself is returned, so a group
 // whose ranked row already carries the best severity is unchanged.
-func (g SupplyChainCVEGroup) SeverityObservation(representative supplychainmodel.ImpactCVE) supplychainmodel.ImpactCVE {
+func (g SupplyChainCVEGroup) SeverityObservation(representative model.ImpactCVE) model.ImpactCVE {
 	// Newest copy first, as baseSupplyChainImpactFinding does for the package
 	// path and the retraction read does for this group: a superseded live copy
 	// of a record whose newest copy is withdrawn or Rejected must not lend its
@@ -39,7 +39,7 @@ func (g SupplyChainCVEGroup) SeverityObservation(representative supplychainmodel
 	best := representative
 	bestTier := observationSeverityTier(representative)
 	bestRank := observationSourceRank(representative)
-	if !slices.ContainsFunc(observations, func(o supplychainmodel.ImpactCVE) bool {
+	if !slices.ContainsFunc(observations, func(o model.ImpactCVE) bool {
 		return o.FactID == representative.FactID
 	}) {
 		// The ranked representative is a superseded copy: it still names the
@@ -74,7 +74,7 @@ func (g SupplyChainCVEGroup) SeverityObservation(representative supplychainmodel
 // NativeObservations returns the group without its upstream copies. It returns
 // the group unchanged, without allocating, when it holds no copy.
 func (g SupplyChainCVEGroup) NativeObservations() SupplyChainCVEGroup {
-	isCopy := func(cve supplychainmodel.ImpactCVE) bool { return cve.UpstreamCopy }
+	isCopy := func(cve model.ImpactCVE) bool { return cve.UpstreamCopy }
 	if !slices.ContainsFunc(g.Observations, isCopy) {
 		return g
 	}
@@ -94,7 +94,7 @@ func (g SupplyChainCVEGroup) NativeObservations() SupplyChainCVEGroup {
 // the representative, so all-empty groups stay unparseable exactly as the
 // current behavior reads them. It never moves finding identity, severity,
 // fixed-version, or range selection: callers keep representative() for those.
-func (g SupplyChainCVEGroup) PublishObservation() supplychainmodel.ImpactCVE {
+func (g SupplyChainCVEGroup) PublishObservation() model.ImpactCVE {
 	best := -1
 	bestRank := 0
 	for i, observation := range g.Observations {
@@ -124,7 +124,7 @@ func (g SupplyChainCVEGroup) PublishObservation() supplychainmodel.ImpactCVE {
 // string, so whatever source emitted the admitted copy supplies the dates.
 // It reports false when no origin observation carries a parseable instant, so
 // the caller falls back to the group-wide publishObservation().
-func (g SupplyChainCVEGroup) PublishObservationForScope(scope AdvisoryCopyScope) (supplychainmodel.ImpactCVE, bool) {
+func (g SupplyChainCVEGroup) PublishObservationForScope(scope AdvisoryCopyScope) (model.ImpactCVE, bool) {
 	best := -1
 	bestRank := 0
 	for i, observation := range g.Observations {
@@ -145,7 +145,7 @@ func (g SupplyChainCVEGroup) PublishObservationForScope(scope AdvisoryCopyScope)
 		}
 	}
 	if best < 0 {
-		return supplychainmodel.ImpactCVE{}, false
+		return model.ImpactCVE{}, false
 	}
 	return g.Observations[best], true
 }

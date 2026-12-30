@@ -22,7 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
 	"github.com/eshu-hq/eshu/go/internal/correlation/rules"
-	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -293,7 +293,7 @@ func (r postgresFakeResult) RowsAffected() (int64, error) {
 // (operation="write", store="reducer") — the PRIMARY instrument this scenario
 // asserts, not a hand-counted call slice.
 func newInstrumentedAWSCloudRuntimeDriftWriter(t *testing.T) (
-	writer awscloud.PostgresAWSCloudRuntimeDriftWriter,
+	writer cloud.PostgresAWSCloudRuntimeDriftWriter,
 	exec *postgresExecCountingQueryer,
 	reader *sdkmetric.ManualReader,
 ) {
@@ -302,7 +302,7 @@ func newInstrumentedAWSCloudRuntimeDriftWriter(t *testing.T) (
 	inst, manualReader := newManualReaderInstruments(t)
 	exec = &postgresExecCountingQueryer{}
 	instrumentedDB := &postgres.InstrumentedDB{Inner: exec, Instruments: inst, StoreName: "reducer"}
-	writer = awscloud.PostgresAWSCloudRuntimeDriftWriter{
+	writer = cloud.PostgresAWSCloudRuntimeDriftWriter{
 		DB:  drift.AWSCloudRuntimeDriftAdmissionBeginner{Beginner: instrumentedDB},
 		Now: func() time.Time { return time.Date(2026, time.July, 12, 12, 0, 0, 0, time.UTC) },
 	}
@@ -350,7 +350,7 @@ func collectHistogramCount(rm metricdata.ResourceMetrics, name string) uint64 {
 // WriteAWSCloudRuntimeDriftFindings now runs THREE statements per call inside
 // one transaction (#5848): the insert-admission check, the batched versioned
 // upsert (reducerBatchInsertVersionedFacts,
-// go/internal/reducer/factwrite/batch_insert.go, issue #5317 — two
+// go/internal/reducer/facts/write/batch_insert.go, issue #5317 — two
 // admitted candidates still fit one chunk), and the generation-authoritative
 // retire. That raised this budget from 1 to 3; the companion N+1 negative
 // controls below still exceed the tightened budget because a duplicate
@@ -362,7 +362,7 @@ func TestCostBudget_AWSCloudRuntimeDrift(t *testing.T) {
 	budget := loadBudgetFrom(t, awsCloudRuntimeDriftBudgetRelPath)
 	writer, exec, reader := newInstrumentedAWSCloudRuntimeDriftWriter(t)
 
-	if _, err := writer.WriteAWSCloudRuntimeDriftFindings(context.Background(), awscloud.AWSCloudRuntimeDriftWrite{
+	if _, err := writer.WriteAWSCloudRuntimeDriftFindings(context.Background(), cloud.AWSCloudRuntimeDriftWrite{
 		IntentID:      "intent-aws-drift-cost",
 		ScopeID:       "aws:123456789012:us-east-1",
 		GenerationID:  "generation-aws-cost",
@@ -445,7 +445,7 @@ func TestCostBudget_AWSCloudRuntimeDrift_N1_ExceedsBudget(t *testing.T) {
 	writer, _, reader := newInstrumentedAWSCloudRuntimeDriftWriter(t)
 
 	for i := 0; i < 2; i++ {
-		if _, err := writer.WriteAWSCloudRuntimeDriftFindings(context.Background(), awscloud.AWSCloudRuntimeDriftWrite{
+		if _, err := writer.WriteAWSCloudRuntimeDriftFindings(context.Background(), cloud.AWSCloudRuntimeDriftWrite{
 			IntentID:      "intent-aws-drift-cost",
 			ScopeID:       "aws:123456789012:us-east-1",
 			GenerationID:  "generation-aws-cost",
@@ -504,7 +504,7 @@ func TestCostBudget_AWSCloudRuntimeDrift_WithinCallN1_ExceedsBudget(t *testing.T
 	writer, _, reader := newInstrumentedAWSCloudRuntimeDriftWriter(t)
 
 	for _, candidate := range candidates {
-		if _, err := writer.WriteAWSCloudRuntimeDriftFindings(context.Background(), awscloud.AWSCloudRuntimeDriftWrite{
+		if _, err := writer.WriteAWSCloudRuntimeDriftFindings(context.Background(), cloud.AWSCloudRuntimeDriftWrite{
 			IntentID:      "intent-aws-drift-cost",
 			ScopeID:       "aws:123456789012:us-east-1",
 			GenerationID:  "generation-aws-cost",

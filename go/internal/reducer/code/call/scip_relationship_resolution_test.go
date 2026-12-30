@@ -10,7 +10,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	canonicalnode "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 )
 
@@ -69,11 +69,11 @@ func TestSCIPCodeCallRowsHonorRelationshipTypeAndDedupParity(t *testing.T) {
 
 	seenRel := map[string]string{}
 	for _, row := range rows {
-		relType := payloadcore.AnyToString(row["relationship_type"])
+		relType := payload.AnyToString(row["relationship_type"])
 		if relType == "" {
 			relType = "CALLS"
 		}
-		seenRel[relType] = payloadcore.AnyToString(row["resolution_method"])
+		seenRel[relType] = payload.AnyToString(row["resolution_method"])
 	}
 	if got := seenRel["CALLS"]; got != codeprovenance.MethodSCIP {
 		t.Errorf("CALLS resolution_method = %q, want %q", got, codeprovenance.MethodSCIP)
@@ -188,25 +188,25 @@ func TestSCIPCodeCallRowsHonorExplicitValidResolutionMethodOverSymbolFallback(t 
 		byRefLine[shared.PayloadInt(row["ref_line"])] = row
 	}
 
-	if got := payloadcore.AnyToString(byRefLine[4]["resolution_method"]); got != codeprovenance.MethodCompilerTypeCheck {
+	if got := payload.AnyToString(byRefLine[4]["resolution_method"]); got != codeprovenance.MethodCompilerTypeCheck {
 		t.Errorf("line 4 resolution_method = %q, want %q", got, codeprovenance.MethodCompilerTypeCheck)
 	}
-	if got := payloadcore.AnyToString(byRefLine[6]["resolution_method"]); got != codeprovenance.MethodCompilerTypeCheck {
+	if got := payload.AnyToString(byRefLine[6]["resolution_method"]); got != codeprovenance.MethodCompilerTypeCheck {
 		t.Errorf("line 6 (symbol fallback) resolution_method = %q, want %q", got, codeprovenance.MethodCompilerTypeCheck)
 	}
-	if got := payloadcore.AnyToString(byRefLine[6]["relationship_type"]); got != "REFERENCES" {
+	if got := payload.AnyToString(byRefLine[6]["relationship_type"]); got != "REFERENCES" {
 		t.Errorf("line 6 relationship_type = %q, want REFERENCES", got)
 	}
-	if got := payloadcore.AnyToString(byRefLine[8]["resolution_method"]); got != codeprovenance.MethodSCIP {
+	if got := payload.AnyToString(byRefLine[8]["resolution_method"]); got != codeprovenance.MethodSCIP {
 		t.Errorf("line 8 (invalid method fallback) resolution_method = %q, want %q", got, codeprovenance.MethodSCIP)
 	}
-	if got := payloadcore.AnyToString(byRefLine[10]["resolution_method"]); got != codeprovenance.MethodSCIP {
+	if got := payload.AnyToString(byRefLine[10]["resolution_method"]); got != codeprovenance.MethodSCIP {
 		t.Errorf("line 10 (unspecified method fallback) resolution_method = %q, want %q", got, codeprovenance.MethodSCIP)
 	}
-	if got := payloadcore.AnyToString(byRefLine[12]["resolution_method"]); got != codeprovenance.MethodDeclared {
+	if got := payload.AnyToString(byRefLine[12]["resolution_method"]); got != codeprovenance.MethodDeclared {
 		t.Errorf("line 12 (explicit declared direct) resolution_method = %q, want %q", got, codeprovenance.MethodDeclared)
 	}
-	if got := payloadcore.AnyToString(byRefLine[14]["resolution_method"]); got != codeprovenance.MethodDeclared {
+	if got := payload.AnyToString(byRefLine[14]["resolution_method"]); got != codeprovenance.MethodDeclared {
 		t.Errorf("line 14 (explicit declared symbol fallback) resolution_method = %q, want %q", got, codeprovenance.MethodDeclared)
 	}
 }

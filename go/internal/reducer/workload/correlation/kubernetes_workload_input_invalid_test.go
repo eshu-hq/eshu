@@ -109,7 +109,7 @@ func TestKubernetesWorkloadMaterializationQuarantinesMissingObjectID(t *testing.
 // TestKubernetesWarningQuarantinesMissingReason (the kubernetes_live.
 // relationship and kubernetes_live.warning halves of this same contract)
 // moved to
-// internal/reducer/kubernetescorrelation/kubernetes_correlation_index_input_invalid_test.go
+// internal/reducer/kubernetes/correlation/index_input_invalid_test.go
 // (issue #6061): they exercise the kubernetes_correlation family's unexported
 // buildKubernetesCorrelationIndex, which is no longer reachable from this
 // package.

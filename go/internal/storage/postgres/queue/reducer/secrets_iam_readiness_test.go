@@ -10,7 +10,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
+	secretsiam "github.com/eshu-hq/eshu/go/internal/reducer/security/secret/access"
 )
 
 func TestReducerQueueFailDefersSecretsIAMEndpointReadinessPastAttemptBudget(t *testing.T) {

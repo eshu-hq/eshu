@@ -9,6 +9,7 @@ import (
 	graphowner "github.com/eshu-hq/eshu/go/internal/graph/owner"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	cloudownership "github.com/eshu-hq/eshu/go/internal/reducer/cloud/ownership"
+	"github.com/eshu-hq/eshu/go/internal/reducer/registry"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	pgcloudownership "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/ownership"
@@ -28,7 +29,7 @@ func TestCloudOwnershipDeployTargetWiringReachesHandler(t *testing.T) {
 		t.Fatal("NewCanonicalWritersWithGates().CloudResourceOwnership = nil, want non-nil")
 	}
 
-	reg, err := reducer.NewDefaultRegistry(reducer.DefaultHandlers{
+	reg, err := registry.NewDefaultRegistry(registry.DefaultHandlers{
 		FactLoader:                               postgres.NewFactStore(nil),
 		CloudResourceOwnershipEdgeWriter:         writers.CloudResourceOwnership,
 		CloudResourceOwnershipWorkflowLookup:     pgcloudownership.NewWorkflowImageStore(nil, 0),

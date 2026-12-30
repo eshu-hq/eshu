@@ -15,8 +15,8 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	crossrepocontract "github.com/eshu-hq/eshu/go/internal/contract/cross/repo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -93,7 +93,7 @@ type AssertionLoader interface {
 }
 
 // RepoDependencyIntentWriter aliases the Layer 0 repo-dependency intent writer port.
-type RepoDependencyIntentWriter = crossrepocontract.RepoDependencyIntentWriter[sharedintent.Row]
+type RepoDependencyIntentWriter = crossrepocontract.RepoDependencyIntentWriter[model.Row]
 
 // BackwardEvidenceInapplicableLookup reports whether the exact scope
 // generation's activation obligation has terminally retired as inapplicable
@@ -123,8 +123,8 @@ type CrossRepoRelationshipHandler struct {
 	// disables it; production wires the RelationshipStore.
 	CorrelationWake              DeployableUnitCorrelationWaker
 	IntentWriter                 RepoDependencyIntentWriter
-	ReadinessLookup              gpphase.ReadinessLookup
-	ReadinessPrefetch            gpphase.ReadinessPrefetch
+	ReadinessLookup              readiness.ReadinessLookup
+	ReadinessPrefetch            readiness.ReadinessPrefetch
 	BackwardEvidenceInapplicable BackwardEvidenceInapplicableLookup
 	ScopeRepos                   ScopeRepositoryReader
 	Tracer                       trace.Tracer
@@ -410,16 +410,16 @@ func normalizeReducerRepositoryID(value string) string {
 func crossRepoBackwardEvidenceReadinessKey(
 	scopeID string,
 	generationID string,
-) (gpphase.PhaseKey, bool) {
-	key := gpphase.PhaseKey{
+) (readiness.PhaseKey, bool) {
+	key := readiness.PhaseKey{
 		ScopeID:          strings.TrimSpace(scopeID),
 		AcceptanceUnitID: strings.TrimSpace(scopeID),
 		SourceRunID:      strings.TrimSpace(generationID),
 		GenerationID:     strings.TrimSpace(generationID),
-		Keyspace:         gpphase.KeyspaceCrossRepoEvidence,
+		Keyspace:         readiness.KeyspaceCrossRepoEvidence,
 	}
 	if err := key.Validate(); err != nil {
-		return gpphase.PhaseKey{}, false
+		return readiness.PhaseKey{}, false
 	}
 	return key, true
 }

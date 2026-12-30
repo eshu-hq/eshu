@@ -5,7 +5,7 @@ package finding
 
 import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core/cvss"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // SupplyChainImpactFinding is one reducer-owned vulnerability impact finding.
@@ -187,7 +187,7 @@ type SupplyChainImpactFinding struct {
 	SubjectID      string `json:",omitempty"`
 	HostInstanceID string `json:",omitempty"`
 	// EOLRisk records lifecycle end-of-life status evaluated from go/internal/env/eol.
-	EOLRisk *supplychainmodel.EOLRisk `json:",omitempty"`
+	EOLRisk *model.EOLRisk `json:",omitempty"`
 }
 
 // BakeSupplyChainCIDeclaredArtifactIdentity persists the declared artifact
@@ -204,9 +204,9 @@ type SupplyChainImpactFinding struct {
 // disagreement lets query-time version resolution report it.
 func BakeSupplyChainCIDeclaredArtifactIdentity(
 	finding *SupplyChainImpactFinding,
-	deployments []supplychainmodel.DeploymentContext,
+	deployments []model.DeploymentContext,
 ) {
-	var firstImageRefMatch supplychainmodel.DeploymentContext
+	var firstImageRefMatch model.DeploymentContext
 	hasImageRefMatch := false
 	for _, deployment := range deployments {
 		strongDigestMatch := finding.SubjectDigest != "" && deployment.ArtifactDigest != "" &&

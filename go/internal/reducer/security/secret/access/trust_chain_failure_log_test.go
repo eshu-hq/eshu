@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
@@ -30,7 +30,7 @@ type clockAdvancingVaultProjector struct {
 	err     error
 }
 
-func (p clockAdvancingVaultProjector) ProjectVaultInventory(context.Context, string, string) ([]factdecode.QuarantinedFact, error) {
+func (p clockAdvancingVaultProjector) ProjectVaultInventory(context.Context, string, string) ([]decode.QuarantinedFact, error) {
 	p.clock.Advance(p.advance)
 	return nil, p.err
 }

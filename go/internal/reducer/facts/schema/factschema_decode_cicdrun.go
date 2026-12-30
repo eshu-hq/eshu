@@ -7,7 +7,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	cicdrunv1 "github.com/eshu-hq/eshu-sdk/factschema/cicdrun/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // DecodeCICDRun decodes one ci.run envelope into the typed cicdrunv1.Run
@@ -21,7 +21,7 @@ import (
 func DecodeCICDRun(env facts.Envelope) (cicdrunv1.Run, error) {
 	run, err := factschema.DecodeCICDRun(FactschemaEnvelope(env))
 	if err != nil {
-		return cicdrunv1.Run{}, factdecode.NewFactDecodeError(factschema.FactKindCICDRun, err)
+		return cicdrunv1.Run{}, decode.NewFactDecodeError(factschema.FactKindCICDRun, err)
 	}
 	return run, nil
 }
@@ -34,7 +34,7 @@ func DecodeCICDRun(env facts.Envelope) (cicdrunv1.Run, error) {
 func DecodeCICDArtifact(env facts.Envelope) (cicdrunv1.Artifact, error) {
 	artifact, err := factschema.DecodeCICDArtifact(FactschemaEnvelope(env))
 	if err != nil {
-		return cicdrunv1.Artifact{}, factdecode.NewFactDecodeError(factschema.FactKindCICDArtifact, err)
+		return cicdrunv1.Artifact{}, decode.NewFactDecodeError(factschema.FactKindCICDArtifact, err)
 	}
 	return artifact, nil
 }
@@ -48,7 +48,7 @@ func DecodeCICDArtifact(env facts.Envelope) (cicdrunv1.Artifact, error) {
 func DecodeCICDEnvironmentObservation(env facts.Envelope) (cicdrunv1.EnvironmentObservation, error) {
 	observation, err := factschema.DecodeCICDEnvironmentObservation(FactschemaEnvelope(env))
 	if err != nil {
-		return cicdrunv1.EnvironmentObservation{}, factdecode.NewFactDecodeError(factschema.FactKindCICDEnvironmentObservation, err)
+		return cicdrunv1.EnvironmentObservation{}, decode.NewFactDecodeError(factschema.FactKindCICDEnvironmentObservation, err)
 	}
 	return observation, nil
 }
@@ -66,7 +66,7 @@ func DecodeCICDEnvironmentObservation(env facts.Envelope) (cicdrunv1.Environment
 func DecodeCICDDeploymentEvent(env facts.Envelope) (cicdrunv1.DeploymentEvent, error) {
 	event, err := factschema.DecodeCICDDeploymentEvent(FactschemaEnvelope(env))
 	if err != nil {
-		return cicdrunv1.DeploymentEvent{}, factdecode.NewFactDecodeError(factschema.FactKindCICDDeploymentEvent, err)
+		return cicdrunv1.DeploymentEvent{}, decode.NewFactDecodeError(factschema.FactKindCICDDeploymentEvent, err)
 	}
 	return event, nil
 }
@@ -79,7 +79,7 @@ func DecodeCICDDeploymentEvent(env facts.Envelope) (cicdrunv1.DeploymentEvent, e
 func DecodeCICDTriggerEdge(env facts.Envelope) (cicdrunv1.TriggerEdge, error) {
 	edge, err := factschema.DecodeCICDTriggerEdge(FactschemaEnvelope(env))
 	if err != nil {
-		return cicdrunv1.TriggerEdge{}, factdecode.NewFactDecodeError(factschema.FactKindCICDTriggerEdge, err)
+		return cicdrunv1.TriggerEdge{}, decode.NewFactDecodeError(factschema.FactKindCICDTriggerEdge, err)
 	}
 	return edge, nil
 }
@@ -92,7 +92,7 @@ func DecodeCICDTriggerEdge(env facts.Envelope) (cicdrunv1.TriggerEdge, error) {
 func DecodeCICDStep(env facts.Envelope) (cicdrunv1.Step, error) {
 	step, err := factschema.DecodeCICDStep(FactschemaEnvelope(env))
 	if err != nil {
-		return cicdrunv1.Step{}, factdecode.NewFactDecodeError(factschema.FactKindCICDStep, err)
+		return cicdrunv1.Step{}, decode.NewFactDecodeError(factschema.FactKindCICDStep, err)
 	}
 	return step, nil
 }
@@ -106,7 +106,7 @@ func DecodeCICDStep(env facts.Envelope) (cicdrunv1.Step, error) {
 func DecodeCICDWorkflowImageEvidence(env facts.Envelope) (cicdrunv1.WorkflowImageEvidence, error) {
 	evidence, err := factschema.DecodeCICDWorkflowImageEvidence(FactschemaEnvelope(env))
 	if err != nil {
-		return cicdrunv1.WorkflowImageEvidence{}, factdecode.NewFactDecodeError(factschema.FactKindCICDWorkflowImageEvidence, err)
+		return cicdrunv1.WorkflowImageEvidence{}, decode.NewFactDecodeError(factschema.FactKindCICDWorkflowImageEvidence, err)
 	}
 	return evidence, nil
 }

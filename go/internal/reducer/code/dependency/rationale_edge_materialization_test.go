@@ -14,10 +14,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
@@ -196,7 +196,7 @@ func TestRationaleHandlerSkipsWhenNoProjectionContext(t *testing.T) {
 	handler := RationaleEdgeMaterializationHandler{
 		FactLoader: &stubFactLoader{envelopes: []facts.Envelope{
 			{
-				FactKind: factload.FactKindContentEntity,
+				FactKind: load.FactKindContentEntity,
 				Payload: map[string]any{
 					"repo_id":       "repo-1",
 					"entity_id":     "content-entity:func",
@@ -258,7 +258,7 @@ func TestExtractRationaleEdgeRowsEmitsExplainsEdge(t *testing.T) {
 
 	envelopes := []facts.Envelope{
 		{
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			Payload: map[string]any{
 				"repo_id":       "repo-1",
 				"entity_id":     "content-entity:func",
@@ -304,7 +304,7 @@ func TestExtractRationaleEdgeRowsSkipsEntitiesWithoutRationale(t *testing.T) {
 
 	envelopes := []facts.Envelope{
 		{
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			Payload: map[string]any{
 				"repo_id":     "repo-1",
 				"entity_id":   "content-entity:plain",
@@ -328,7 +328,7 @@ func TestExtractRationaleEdgeRowsDeduplicatesIdenticalComment(t *testing.T) {
 
 	comment := map[string]any{"kind": "HACK", "text": "same"}
 	envelopes := []facts.Envelope{
-		{FactKind: factload.FactKindContentEntity, Payload: map[string]any{
+		{FactKind: load.FactKindContentEntity, Payload: map[string]any{
 			"repo_id": "repo-1", "entity_id": "e1", "entity_type": "Function",
 			"entity_metadata": map[string]any{"rationale_comments": []any{comment, comment}},
 		}},
@@ -358,7 +358,7 @@ func TestLoadRationaleMaterializationFactsUsesSingleLegacyFallback(t *testing.T)
 func rationaleDeltaEntityFacts() []facts.Envelope {
 	return []facts.Envelope{
 		{
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			ScopeID:  "scope-code",
 			Payload: map[string]any{
 				"repo_id":                      "repo-123",
@@ -370,7 +370,7 @@ func rationaleDeltaEntityFacts() []facts.Envelope {
 			},
 		},
 		{
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			ScopeID:  "scope-code",
 			Payload: map[string]any{
 				"repo_id":       "repo-123",
@@ -392,20 +392,20 @@ func rationaleDeltaEntityFacts() []facts.Envelope {
 // the promoted RationaleEdgeMaterializationHandler emits, so handler tests assert
 // on emitted intents instead of direct edge writes (#2869).
 type recordingRationaleIntentWriter struct {
-	rows []sharedintent.Row
+	rows []model.Row
 }
 
-func (w *recordingRationaleIntentWriter) UpsertIntents(_ context.Context, rows []sharedintent.Row) error {
+func (w *recordingRationaleIntentWriter) UpsertIntents(_ context.Context, rows []model.Row) error {
 	w.rows = append(w.rows, rows...)
 	return nil
 }
 
 // refreshRows returns the per-repo refresh intents (the rows that own the
 // retract) the writer captured.
-func (w *recordingRationaleIntentWriter) refreshRows() []sharedintent.Row {
-	var out []sharedintent.Row
+func (w *recordingRationaleIntentWriter) refreshRows() []model.Row {
+	var out []model.Row
 	for _, row := range w.rows {
-		if sharedintent.IsRepoRefreshRow(row) {
+		if model.IsRepoRefreshRow(row) {
 			out = append(out, row)
 		}
 	}
@@ -413,10 +413,10 @@ func (w *recordingRationaleIntentWriter) refreshRows() []sharedintent.Row {
 }
 
 // edgeRows returns the write-only per-edge intents the writer captured.
-func (w *recordingRationaleIntentWriter) edgeRows() []sharedintent.Row {
-	var out []sharedintent.Row
+func (w *recordingRationaleIntentWriter) edgeRows() []model.Row {
+	var out []model.Row
 	for _, row := range w.rows {
-		if !sharedintent.IsRepoRefreshRow(row) {
+		if !model.IsRepoRefreshRow(row) {
 			out = append(out, row)
 		}
 	}

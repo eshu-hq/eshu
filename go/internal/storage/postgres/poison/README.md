@@ -105,4 +105,4 @@ sweep outcome.
 
 ## Related docs
 
-- `go/internal/reducer/recovery-runners.md` (poison dead-letter section)
+- `go/internal/reducer/maintenance/recovery-runners.md` (poison dead-letter section)

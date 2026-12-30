@@ -27,6 +27,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	reducerworkload "github.com/eshu-hq/eshu/go/internal/reducer/workload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
@@ -51,17 +53,17 @@ func TestLiveWorkloadRegenerationSurvivesScopedIdentity(t *testing.T) {
 	workloadID := "workload:" + repoID + ":" + workload
 	instanceID := "workload-instance:" + repoID + ":" + workload + ":prod"
 
-	regenCandidates := func() []reducer.WorkloadCandidate {
-		return []reducer.WorkloadCandidate{{
+	regenCandidates := func() []reducerworkload.WorkloadCandidate {
+		return []reducerworkload.WorkloadCandidate{{
 			RepoID: repoID, RepoName: repo, WorkloadName: workload,
 			Classification: "service", Confidence: 0.95,
 			Namespaces:   []string{"prod"},
-			APIEndpoints: []reducer.APIEndpointSignal{{Path: "/v1/checkout", Methods: []string{"GET"}}},
+			APIEndpoints: []reducerworkload.APIEndpointSignal{{Path: "/v1/checkout", Methods: []string{"GET"}}},
 		}}
 	}
 	handleRegen := func(gen string, delta bool) {
 		t.Helper()
-		handler := reducer.WorkloadMaterializationHandler{
+		handler := correlation.WorkloadMaterializationHandler{
 			FactLoader:           liveRepoFactLoader{repoIDs: []string{repoID}, delta: delta},
 			InputLoader:          liveCandidateLoader{candidates: regenCandidates()},
 			Materializer:         live.materializer(),
@@ -142,7 +144,7 @@ func TestLiveWorkloadRegenerationSurvivesScopedIdentity(t *testing.T) {
 			MERGE (w:Workload {id: $stale_id})
 			SET w.name = 'checkout-old', w.repo_id = $repo_id
 			MERGE (r)-[:DEFINES {evidence_source: $evidence_source}]->(w)`,
-		Parameters: map[string]any{"repo_id": repoID, "stale_id": staleWorkloadID, "evidence_source": reducer.EvidenceSourceWorkloads},
+		Parameters: map[string]any{"repo_id": repoID, "stale_id": staleWorkloadID, "evidence_source": reducerworkload.EvidenceSourceWorkloads},
 	}); err != nil {
 		t.Fatalf("seed stale DEFINES: %v", err)
 	}

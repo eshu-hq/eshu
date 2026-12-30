@@ -14,8 +14,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 type fakeLoader struct{ envelopes []facts.Envelope }
@@ -176,10 +176,10 @@ func TestHandlerEdgeWriteFailureSkipsRetract(t *testing.T) {
 func TestHandlerWaitsForWorkloadNodes(t *testing.T) {
 	t.Parallel()
 	w := &recordingWriter{}
-	var asked gpphase.PhaseKey
+	var asked readiness.PhaseKey
 	h := Handler{
 		FactLoader: fakeLoader{clusterFacts(t)}, Writer: w,
-		ReadinessLookup: func(key gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+		ReadinessLookup: func(key readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 			asked = key
 			return false, false
 		},
@@ -192,11 +192,11 @@ func TestHandlerWaitsForWorkloadNodes(t *testing.T) {
 	if len(w.calls) != 0 {
 		t.Fatalf("calls = %v, want nothing written before workload nodes commit", w.calls)
 	}
-	if asked.Keyspace != gpphase.KeyspaceKubernetesWorkloadUID {
-		t.Fatalf("readiness keyspace = %q, want %q", asked.Keyspace, gpphase.KeyspaceKubernetesWorkloadUID)
+	if asked.Keyspace != readiness.KeyspaceKubernetesWorkloadUID {
+		t.Fatalf("readiness keyspace = %q, want %q", asked.Keyspace, readiness.KeyspaceKubernetesWorkloadUID)
 	}
 
-	h.ReadinessLookup = func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) { return true, true }
+	h.ReadinessLookup = func(readiness.PhaseKey, readiness.Phase) (bool, bool) { return true, true }
 	if _, err := h.Handle(t.Context(), topologyIntent(nil)); err != nil {
 		t.Fatalf("Handle() after readiness error = %v", err)
 	}
@@ -254,7 +254,7 @@ func TestHandlerAbsentRetractFailClosedDefaultAndErrorPath(t *testing.T) {
 		w := &absentRetractingWriter{}
 		h := Handler{Writer: w}
 		snap := Snapshot{
-			Quarantined: []factdecode.QuarantinedFact{{FactID: "f-unknown", FactKind: "kubernetes_live.unknown_future_kind"}},
+			Quarantined: []decode.QuarantinedFact{{FactID: "f-unknown", FactKind: "kubernetes_live.unknown_future_kind"}},
 		}
 		report, err := h.retractAbsentNodes(t.Context(), "hub-qa", snap)
 		if err != nil {

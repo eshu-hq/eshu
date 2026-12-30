@@ -11,9 +11,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // Coverage signal classes (issue #391). They map the AWS-native observability
@@ -115,19 +115,19 @@ type observabilityCoverageIndex struct {
 // seam, so a payload missing a required identity field dead-letters
 // (input_invalid); verb-specific and service-specific fields are read from the
 // decoded struct's Attributes pass-through, never the raw envelope payload.
-func buildObservabilityCoverageIndex(envelopes []facts.Envelope) (observabilityCoverageIndex, []factdecode.QuarantinedFact, error) {
+func buildObservabilityCoverageIndex(envelopes []facts.Envelope) (observabilityCoverageIndex, []decode.QuarantinedFact, error) {
 	index := observabilityCoverageIndex{
 		targets:      observabilityTargetIndex{byKey: make(map[string]map[string]targetResource)},
 		objectsByRef: make(map[string]observabilityObject),
 		relsBySource: make(map[string][]coverageRelationship),
 	}
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		switch env.FactKind {
 		case cloud.AWSResourceFactKind:
-			resource, err := schemadecode.DecodeAWSResource(env)
+			resource, err := schema.DecodeAWSResource(env)
 			if err != nil {
-				q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+				q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 				if fatal != nil {
 					return observabilityCoverageIndex{}, nil, fatal
 				}
@@ -138,9 +138,9 @@ func buildObservabilityCoverageIndex(envelopes []facts.Envelope) (observabilityC
 			}
 			index.ingestResource(resource, env.FactID, env.IsTombstone)
 		case cloud.AWSRelationshipFactKind:
-			relationship, err := schemadecode.DecodeAWSRelationship(env)
+			relationship, err := schema.DecodeAWSRelationship(env)
 			if err != nil {
-				q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+				q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 				if fatal != nil {
 					return observabilityCoverageIndex{}, nil, fatal
 				}
@@ -150,7 +150,7 @@ func buildObservabilityCoverageIndex(envelopes []facts.Envelope) (observabilityC
 				continue
 			}
 			if attrErr := index.ingestRelationship(relationship, env.FactID); attrErr != nil {
-				quarantined = append(quarantined, factdecode.QuarantinedAttributeShapeFact(env, attrErr))
+				quarantined = append(quarantined, decode.QuarantinedAttributeShapeFact(env, attrErr))
 			}
 		}
 	}
@@ -170,7 +170,7 @@ func buildObservabilityCoverageIndex(envelopes []facts.Envelope) (observabilityC
 func buildObservabilityCoverageIndexWithSiblings(
 	local []facts.Envelope,
 	siblings []facts.Envelope,
-) (observabilityCoverageIndex, []factdecode.QuarantinedFact, error) {
+) (observabilityCoverageIndex, []decode.QuarantinedFact, error) {
 	index, quarantined, err := buildObservabilityCoverageIndex(local)
 	if err != nil {
 		return observabilityCoverageIndex{}, nil, err
@@ -179,7 +179,7 @@ func buildObservabilityCoverageIndexWithSiblings(
 		if env.FactKind != cloud.AWSResourceFactKind {
 			continue
 		}
-		resource, err := schemadecode.DecodeAWSResource(env)
+		resource, err := schema.DecodeAWSResource(env)
 		if err != nil {
 			continue
 		}
@@ -211,17 +211,17 @@ func (index *observabilityCoverageIndex) ingestResource(resource awsv1.Resource,
 }
 
 func (index *observabilityCoverageIndex) ingestObservabilityObject(resource awsv1.Resource, factID, signal string) {
-	arn := payloadcore.DerefString(resource.ARN)
+	arn := payload.DerefString(resource.ARN)
 	resourceID := resource.ResourceID
-	ref := payloadcore.FirstNonBlank(arn, resourceID)
+	ref := payload.FirstNonBlank(arn, resourceID)
 	if ref == "" {
 		return
 	}
-	uid := payloadcore.CloudResourceUID(
+	uid := payload.CloudResourceUID(
 		resource.AccountID,
 		resource.Region,
 		resource.ResourceType,
-		payloadcore.FirstNonBlank(resourceID, arn),
+		payload.FirstNonBlank(resourceID, arn),
 	)
 	if _, exists := index.objectsByRef[ref]; !exists {
 		index.objectOrder = append(index.objectOrder, ref)
@@ -248,7 +248,7 @@ func (index *observabilityCoverageIndex) ingestSiblingTargetResource(resource aw
 }
 
 func (index *observabilityCoverageIndex) ingestTargetResourceWithOrigin(resource awsv1.Resource, tombstone, sibling bool) {
-	arn := payloadcore.DerefString(resource.ARN)
+	arn := payload.DerefString(resource.ARN)
 	resourceID := resource.ResourceID
 	if resourceID == "" {
 		resourceID = arn
@@ -256,7 +256,7 @@ func (index *observabilityCoverageIndex) ingestTargetResourceWithOrigin(resource
 	if resourceID == "" {
 		return
 	}
-	uid := payloadcore.CloudResourceUID(resource.AccountID, resource.Region, resource.ResourceType, resourceID)
+	uid := payload.CloudResourceUID(resource.AccountID, resource.Region, resource.ResourceType, resourceID)
 	for _, ident := range targetIdentityKeys(arn, resourceID, resource.CorrelationAnchors) {
 		index.targets.add(ident.key, targetResource{
 			uid:            uid,
@@ -353,7 +353,7 @@ func coverageResolutionRank(mode string) int {
 // silently indexing it with a missing dimension/service-name signal, which
 // would understate coverage rather than surface the bad fact.
 func (index *observabilityCoverageIndex) ingestRelationship(relationship awsv1.Relationship, factID string) error {
-	source := payloadcore.FirstNonBlank(payloadcore.DerefString(relationship.SourceARN), relationship.SourceResourceID)
+	source := payload.FirstNonBlank(payload.DerefString(relationship.SourceARN), relationship.SourceResourceID)
 	if source == "" {
 		return nil
 	}

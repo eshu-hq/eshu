@@ -37,7 +37,7 @@ const (
 // positive and N+1 scenarios: two COVERS edge rows sharing the SAME
 // coverage_signal ("alarm") but distinct (observability_uid, target_uid)
 // pairs, shaped EXACTLY like the current production row contract
-// (go/internal/reducer/obscoverage/observability_coverage_edge_rows.go
+// (go/internal/reducer/observability/coverage/edge_rows.go
 // ExtractObservabilityCoverageEdgeRowsWithSiblings: observability_uid,
 // target_uid, coverage_signal, resolution_mode). scope_id, generation_id, and
 // evidence_source are NOT fixture fields — WriteObservabilityCoverageEdges

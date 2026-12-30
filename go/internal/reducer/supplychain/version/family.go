@@ -8,7 +8,7 @@ import (
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // EvaluateSupplyChainVersionMatchForRow is evaluateSupplyChainVersionMatch
@@ -22,7 +22,7 @@ func EvaluateSupplyChainVersionMatchForRow(
 	observed string,
 	requestedRange string,
 	fixedVersion string,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 	installedPackageManager string,
 ) SupplyChainVersionMatchDecision {
 	observed = strings.TrimSpace(observed)
@@ -123,7 +123,7 @@ func EvaluateSupplyChainVersionMatchForRow(
 // (#10034 item 2). A fact with no purl of its own no longer borrows one from
 // a fact that cannot join, and the row answers the same however the facts
 // arrive.
-func OsPackageVersionFamilyForRow(installedPackageManager string, pkgs []supplychainmodel.AffectedPackage) string {
+func OsPackageVersionFamilyForRow(installedPackageManager string, pkgs []model.AffectedPackage) string {
 	if family := OsPackageFamilyFromPackageManager(installedPackageManager); family != "" {
 		return family
 	}
@@ -133,7 +133,7 @@ func OsPackageVersionFamilyForRow(installedPackageManager string, pkgs []supplyc
 // osPackageVersionFamily derives the version family from the group's OS
 // purls, which must agree: a group whose purls name several families names no
 // family, so the answer stays unsupported instead of depending on fact order.
-func osPackageVersionFamily(pkgs []supplychainmodel.AffectedPackage) string {
+func osPackageVersionFamily(pkgs []model.AffectedPackage) string {
 	family := ""
 	for _, pkg := range pkgs {
 		candidate := OsPackageFamilyFromPURL(pkg.PURL)

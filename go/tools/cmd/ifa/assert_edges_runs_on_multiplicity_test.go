@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	materialized "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/materialized"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa/graphdump"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa/materializededges"
@@ -71,14 +71,14 @@ func TestRunsOnDuplicateIsVisibleRegardlessOfEvidenceStamp(t *testing.T) {
 
 	cases := map[string]string{
 		"unstamped duplicate":        "",
-		"workload-stamped duplicate": reducer.EvidenceSourceWorkloads,
-		"resolver-stamped duplicate": crossrepo.CrossRepoEvidenceSource,
+		"workload-stamped duplicate": workload.EvidenceSourceWorkloads,
+		"resolver-stamped duplicate": repo.CrossRepoEvidenceSource,
 	}
 	for name, secondStamp := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			graph := []graphdump.Edge{
-				runsOnEdge("inst-a", "plat-a", crossrepo.CrossRepoEvidenceSource),
+				runsOnEdge("inst-a", "plat-a", repo.CrossRepoEvidenceSource),
 				runsOnEdge("inst-a", "plat-a", secondStamp),
 			}
 			err := assertRepoDependencyRunsOn(t, graph, expected)
@@ -100,8 +100,8 @@ func TestRunsOnDuplicateOfAnotherWritersEdgeFails(t *testing.T) {
 	t.Parallel()
 
 	graph := []graphdump.Edge{
-		runsOnEdge("inst-a", "plat-a", crossrepo.CrossRepoEvidenceSource),
-		runsOnEdge("inst-w", "plat-w", reducer.EvidenceSourceWorkloads),
+		runsOnEdge("inst-a", "plat-a", repo.CrossRepoEvidenceSource),
+		runsOnEdge("inst-w", "plat-w", workload.EvidenceSourceWorkloads),
 		runsOnEdge("inst-w", "plat-w", ""),
 	}
 	expected := []materializededges.ExpectedEdge{{
@@ -126,8 +126,8 @@ func TestRunsOnOneEdgePerPairStillPartitionsByWriter(t *testing.T) {
 	t.Parallel()
 
 	graph := []graphdump.Edge{
-		runsOnEdge("inst-a", "plat-a", crossrepo.CrossRepoEvidenceSource),
-		runsOnEdge("inst-w", "plat-w", reducer.EvidenceSourceWorkloads),
+		runsOnEdge("inst-a", "plat-a", repo.CrossRepoEvidenceSource),
+		runsOnEdge("inst-w", "plat-w", workload.EvidenceSourceWorkloads),
 	}
 	expected := []materializededges.ExpectedEdge{{
 		RelationshipType: "RUNS_ON",

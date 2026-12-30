@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
@@ -97,7 +97,7 @@ func (h SQLRelationshipMaterializationHandler) Handle(
 	deltaScope := BuildDeltaScope(envelopes)
 	repositoryIDs, edgeRows, rowStats := ExtractSQLRelationshipRows(envelopes)
 	repositoryIDs = MergeRepositoryIDs(repositoryIDs, deltaScope.RepositoryIDs)
-	contextByRepoID := schemadecode.BuildProjectionContexts(envelopes, intent.GenerationID)
+	contextByRepoID := schema.BuildProjectionContexts(envelopes, intent.GenerationID)
 	if len(repositoryIDs) == 0 || len(contextByRepoID) == 0 {
 		return Result{
 			IntentID:        intent.IntentID,

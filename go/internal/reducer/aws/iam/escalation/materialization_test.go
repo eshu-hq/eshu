@@ -13,9 +13,9 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -69,8 +69,8 @@ func iamEscalationIntent() reducercontract.Intent {
 // target, and one complete iam:CreatePolicyVersion grant — exactly one edge.
 func iamEscalationFacts() []facts.Envelope {
 	return []facts.Envelope{
-		iamNodeEnvelope(iampolicy.ResourceTypeUser, attackerUserARN),
-		iamNodeEnvelope(iampolicy.ResourceTypePolicy, targetPolicyARN),
+		iamNodeEnvelope(policy.ResourceTypeUser, attackerUserARN),
+		iamNodeEnvelope(policy.ResourceTypePolicy, targetPolicyARN),
 		escalationPermissionEnvelope(attackerUserARN, "Allow", []string{"iam:createpolicyversion"}, []string{targetPolicyARN}),
 	}
 }
@@ -117,7 +117,7 @@ func TestIAMEscalationHandlerGatesOnCloudResourceUID(t *testing.T) {
 	handler := IAMEscalationMaterializationHandler{
 		FactLoader:      &stubFactLoader{envelopes: iamEscalationFacts()},
 		Writer:          writer,
-		ReadinessLookup: readyExceptKeyspace(gpphase.KeyspaceCloudResourceUID),
+		ReadinessLookup: readyExceptKeyspace(readiness.KeyspaceCloudResourceUID),
 	}
 	_, err := handler.Handle(context.Background(), iamEscalationIntent())
 	if err == nil {
@@ -180,7 +180,7 @@ func TestIAMEscalationHandlerQuarantinesMalformedFact(t *testing.T) {
 	// valid principal/policy/grant still resolves exactly one edge.
 	malformed := awsResourceEnvelope(map[string]any{
 		"region":        iamEscRegion,
-		"resource_type": iampolicy.ResourceTypeUser,
+		"resource_type": policy.ResourceTypeUser,
 		"resource_id":   "arn:aws:iam::111122223333:user/poison",
 	})
 	envelopes := append([]facts.Envelope{malformed}, iamEscalationFacts()...)
@@ -283,7 +283,7 @@ func TestIAMEscalationHandlerWildcardTargetIsGracefulNoEdge(t *testing.T) {
 	}
 
 	envs := []facts.Envelope{
-		iamNodeEnvelope(iampolicy.ResourceTypeUser, attackerUserARN),
+		iamNodeEnvelope(policy.ResourceTypeUser, attackerUserARN),
 		escalationPermissionEnvelope(attackerUserARN, "Allow", []string{"iam:createpolicyversion"}, []string{"*"}),
 	}
 	writer := &recordingIAMEscalationWriter{}

@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	incidentv1 "github.com/eshu-hq/eshu-sdk/factschema/incident/v1"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	servicecatalog "github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
 )
 
 func TestServiceIncidentEvidenceLoaderMapsExactProviderServiceToCatalogService(t *testing.T) {

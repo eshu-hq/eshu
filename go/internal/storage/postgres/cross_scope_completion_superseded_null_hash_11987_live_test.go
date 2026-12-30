@@ -13,9 +13,10 @@ import (
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	cicdrun "github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
+	containerimage "github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	completionstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 )
 
@@ -140,7 +141,7 @@ FROM cross_scope_completion_events WHERE producer_domain = 'container_image_iden
 	}
 	store := completionstore.NewCrossScopeCompletionStore(SQLDB{DB: db})
 	store.Now = func() time.Time { return now.Add(time.Second) }
-	runner := reducer.CrossScopeCompletionRunner{Queue: store, LeaseOwner: fanoutOwner, Now: store.Now}
+	runner := engine.CrossScopeCompletionRunner{Queue: store, LeaseOwner: fanoutOwner, Now: store.Now}
 	processed, fanoutRes, err := runner.RunOnce(ctx)
 	if err != nil || !processed || fanoutRes.IntentsEnqueued != 1 {
 		t.Fatalf("mixed fanout = processed=%v res=%+v err=%v, want 1 wake", processed, fanoutRes, err)
@@ -310,7 +311,7 @@ UPDATE container_image_identity_scope_state SET last_semantic_hash = NULL WHERE 
 
 	store := completionstore.NewCrossScopeCompletionStore(SQLDB{DB: db})
 	store.Now = func() time.Time { return now.Add(5 * time.Second) }
-	runner := reducer.CrossScopeCompletionRunner{Queue: store, LeaseOwner: fanoutOwner, Now: store.Now}
+	runner := engine.CrossScopeCompletionRunner{Queue: store, LeaseOwner: fanoutOwner, Now: store.Now}
 	processed, fanoutRes, err := runner.RunOnce(ctx)
 	if err != nil || !processed || fanoutRes.IntentsEnqueued != 1 {
 		t.Fatalf("first non-empty fanout = processed=%v res=%+v err=%v, want 1 wake", processed, fanoutRes, err)

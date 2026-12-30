@@ -7,7 +7,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
@@ -159,7 +159,7 @@ type ExpiredStaleRunItem struct {
 type CompletenessState struct {
 	RunID         string
 	CollectorKind scope.CollectorKind
-	Keyspace      gpphase.Keyspace
+	Keyspace      readiness.Keyspace
 	PhaseName     string
 	Required      bool
 	Status        string

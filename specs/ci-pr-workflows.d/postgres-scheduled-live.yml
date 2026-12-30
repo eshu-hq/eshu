@@ -17,23 +17,23 @@ workflows:
   - go/internal/app/reducer/maintenance/package_manifest_backfill.go
   - go/internal/app/reducer/maintenance/package_manifest_backfill_cancel_live_test.go
   - go/internal/collector/extensionhost/awscarry/*.go
-  - go/internal/reducer/containerimage/*.go
-  - go/internal/reducer/containerimage/container_image_identity_cutover_cache_postgres_live_test.go
-  - go/internal/reducer/containerimage/container_image_identity_cutover_postgres_live_test.go
-  - go/internal/reducer/containerimage/container_image_identity_held_cutover_postgres_live_test.go
-  - go/internal/reducer/containerimage/container_image_identity_unmapped_config_postgres_live_test.go
-  - go/internal/reducer/containerimage/container_image_identity_writer_atomic_multichunk_postgres_live_test.go
-  - go/internal/reducer/containerimage/container_image_identity_writer_atomic_postgres_live_test.go
-  - go/internal/reducer/containerimage/container_image_identity_writer_deadlock_postgres_live_test.go
-  - go/internal/reducer/containerimage/container_image_identity_writer_postgres_live_test.go
-  - go/internal/reducer/crossrepo/*.go
-  - go/internal/reducer/factload/candidate_probe.go
-  - go/internal/reducer/factload/loader.go
+  - go/internal/reducer/container/image/identity/*.go
+  - go/internal/reducer/container/image/identity/cutover_cache_postgres_live_test.go
+  - go/internal/reducer/container/image/identity/cutover_postgres_live_test.go
+  - go/internal/reducer/container/image/identity/held_cutover_postgres_live_test.go
+  - go/internal/reducer/container/image/identity/unmapped_config_postgres_live_test.go
+  - go/internal/reducer/container/image/identity/writer_atomic_multichunk_postgres_live_test.go
+  - go/internal/reducer/container/image/identity/writer_atomic_postgres_live_test.go
+  - go/internal/reducer/container/image/identity/writer_deadlock_postgres_live_test.go
+  - go/internal/reducer/container/image/identity/writer_postgres_live_test.go
+  - go/internal/reducer/facts/load/candidate_probe.go
+  - go/internal/reducer/facts/load/loader.go
   - go/internal/reducer/maintenance/backstop/*.go
   - go/internal/reducer/retirement/graphadapter/*.go
   - go/internal/reducer/retirement/plan.go
   - go/internal/reducer/retirement/runner/*.go
   - go/internal/reducer/supplychain/core/scanner_analysis_load.go
+  - go/internal/reducer/workload/cross/repo/*.go
   - go/internal/runtime/freshness/aws/*.go
   - go/internal/runtime/schedule/*.go
   - go/internal/storage/postgres/*fixture*test.go

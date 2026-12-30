@@ -13,9 +13,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
 	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -113,7 +113,7 @@ type CICDRunCorrelationWriter interface {
 // CICDRunCorrelationHandler joins CI/CD run facts with reducer-owned artifact
 // identity evidence and publishes one durable decision per provider run.
 type CICDRunCorrelationHandler struct {
-	FactLoader  factload.FactLoader
+	FactLoader  load.FactLoader
 	Writer      CICDRunCorrelationWriter
 	Instruments *telemetry.Instruments
 	// ProvenanceEdgeWriter projects exact workflow-image correlations into
@@ -126,11 +126,11 @@ type CICDRunCorrelationHandler struct {
 	// answer" that no later event disturbs. When wired, an empty cross-scope
 	// join whose producer scopes have not activated defers instead. Optional:
 	// nil keeps the pre-#5709 behaviour.
-	ProducerReadiness crossscope.ProducerReadiness
+	ProducerReadiness scope.ProducerReadiness
 	// ReadinessWaits is the (scope, domain) readiness-wait ledger that
 	// anchors the producer-wait bound across superseding generations
 	// (#6814). Nil keeps the pre-ledger per-row bound.
-	ReadinessWaits crossscope.ReadinessWaitLedger
+	ReadinessWaits scope.ReadinessWaitLedger
 	// Logger records a cross-scope readiness deferral as its own structured
 	// line. Optional: nil silences it. Worth wiring -- the deferral's failure
 	// class freezes attempt_count, so the queue row alone cannot tell an
@@ -158,7 +158,7 @@ func (h CICDRunCorrelationHandler) Handle(ctx context.Context, intent reducercon
 		return reducercontract.Result{}, fmt.Errorf("ci/cd run correlation writer is required")
 	}
 
-	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, cicdRunCorrelationFactKinds())
+	envelopes, err := load.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, cicdRunCorrelationFactKinds())
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load ci/cd run correlation facts: %w", err)
 	}
@@ -203,7 +203,7 @@ func (h CICDRunCorrelationHandler) Handle(ctx context.Context, intent reducercon
 	// this pass asks nothing, which is not a producer readiness miss.
 	identityLoader := h.crossScopeIdentityLookup(digests, imageRefs)
 	readinessSampledAt := time.Now()
-	readinessSignal, err := crossscope.CheckProducerReadinessBeforeLoadWithLedger(
+	readinessSignal, err := scope.CheckProducerReadinessBeforeLoadWithLedger(
 		ctx, h.ReadinessWaits, h.ProducerReadiness, intent, readinessSampledAt,
 		identityLoader != nil,
 	)
@@ -216,8 +216,8 @@ func (h CICDRunCorrelationHandler) Handle(ctx context.Context, intent reducercon
 	}
 	// Returned unwrapped so the queue reads the non-counting failure class off
 	// it (#5709).
-	resolvedByProducer := crossscope.SingleProducerResolvedCounts(readinessSignal.ProducerDomains, len(active))
-	if err := crossscope.ApplyProducerReadinessPostLoad(
+	resolvedByProducer := scope.SingleProducerResolvedCounts(readinessSignal.ProducerDomains, len(active))
+	if err := scope.ApplyProducerReadinessPostLoad(
 		ctx, h.Logger, h.Instruments, h.ReadinessWaits, readinessSignal, resolvedByProducer, intent, readinessSampledAt,
 	); err != nil {
 		return reducercontract.Result{}, err
@@ -260,7 +260,7 @@ func (h CICDRunCorrelationHandler) Handle(ctx context.Context, intent reducercon
 		if err != nil {
 			return reducercontract.Result{}, fmt.Errorf("project ci/cd read models: %w", err)
 		}
-		quarantined = factdecode.DedupeQuarantined(quarantined, projected.Quarantined)
+		quarantined = decode.DedupeQuarantined(quarantined, projected.Quarantined)
 	}
 	if h.GraphProjector != nil {
 		if _, err := h.GraphProjector.ProjectCICD(ctx, graphmodel.CICDInput{
@@ -272,7 +272,7 @@ func (h CICDRunCorrelationHandler) Handle(ctx context.Context, intent reducercon
 	}
 	h.emitCounters(ctx, counts)
 	h.emitDeploymentEventSkips(ctx, deploymentEventsSkipped)
-	quarantinedCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainCICDRunCorrelation, intent.ScopeID, intent.GenerationID, quarantined)
+	quarantinedCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainCICDRunCorrelation, intent.ScopeID, intent.GenerationID, quarantined)
 
 	return reducercontract.Result{
 		IntentID:              intent.IntentID,
@@ -280,7 +280,7 @@ func (h CICDRunCorrelationHandler) Handle(ctx context.Context, intent reducercon
 		Status:                reducercontract.ResultStatusSucceeded,
 		EvidenceSummary:       cicdRunCorrelationSummary(evaluatedCount, preservedCount, counts, writeResult.CanonicalWrites),
 		CanonicalWrites:       writeResult.CanonicalWrites,
-		SubSignals:            h.completionSubSignals(ctx, writeResult, factdecode.InputInvalidSubSignals(quarantinedCount)),
+		SubSignals:            h.completionSubSignals(ctx, writeResult, decode.InputInvalidSubSignals(quarantinedCount)),
 		CrossScopeChangedKeys: writeResult.ChangedKeys,
 		SubDurations: map[string]float64{
 			"workflow_image_bridge_load": workflowBridgeLoadDuration.Seconds(),

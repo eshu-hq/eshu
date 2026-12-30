@@ -10,15 +10,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/engine"
 	correlationmodel "github.com/eshu-hq/eshu/go/internal/correlation/model"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/accepted"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -46,7 +46,7 @@ func loadResolvedRelationshipsForIntent(
 // CorrelatedWorkloadProjectionInputLoader reuses deployable-unit correlation
 // semantics as the authoritative gate for workload materialization inputs.
 type CorrelatedWorkloadProjectionInputLoader struct {
-	FactLoader     factload.FactLoader
+	FactLoader     load.FactLoader
 	ResolvedLoader workload.ResolvedRelationshipLoader
 	ScopeResolver  workload.DeploymentRepoScopeResolver
 	// ResolutionActiveLookup backs the resolution-readiness gate: the load
@@ -72,7 +72,7 @@ type CorrelatedWorkloadProjectionInputLoader struct {
 	// producer when the own gate is closed (#7597), so a dead-lettered
 	// producer counts instead of deferring forever. Nil keeps the plain
 	// deferral for test wiring; see crossrepo.EvaluateOwnGate.
-	ResolutionProducerLookup crossrepo.ProducerLookup
+	ResolutionProducerLookup repo.ProducerLookup
 	// Instruments and Logger make the candidate-precondition probe outcome
 	// observable (#9986): a counter per call and a rate-limited error log.
 	// Both are optional; a nil Logger falls back to slog.Default().
@@ -128,7 +128,7 @@ func (l CorrelatedWorkloadProjectionInputLoader) LoadWorkloadProjectionScopeInpu
 	// reopened (#6184). The own-scope check cannot see foreign scopes; the
 	// corpus-wide fence below covers them. A closed gate reads the own
 	// deployment_mapping producer (#7597): dead-lettered counts, never defers.
-	gate := crossrepo.EvaluateOwnGate(ctx, l.ResolutionActiveLookup, l.ResolutionProducerLookup,
+	gate := repo.EvaluateOwnGate(ctx, l.ResolutionActiveLookup, l.ResolutionProducerLookup,
 		intent, len(candidates) > 0, time.Now().UTC())
 	if gate.Err != nil {
 		return workload.WorkloadProjectionInputs{}, gate.Err
@@ -351,9 +351,9 @@ func loadWorkloadResolvedRelationships(
 func workloadCandidateRepoIDs(candidates []workload.WorkloadCandidate) []string {
 	repoIDs := make([]string, 0, len(candidates))
 	for _, candidate := range candidates {
-		repoIDs = payloadcore.AppendUniqueString(repoIDs, candidate.RepoID)
+		repoIDs = payload.AppendUniqueString(repoIDs, candidate.RepoID)
 	}
-	return payloadcore.UniqueSortedStrings(repoIDs)
+	return payload.UniqueSortedStrings(repoIDs)
 }
 
 func mergeResolvedRelationships(

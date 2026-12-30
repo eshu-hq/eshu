@@ -12,7 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	factdecode "github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // decodeCase describes one Decode* seam function: the envelope kind it

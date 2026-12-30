@@ -9,8 +9,8 @@ import (
 	"time"
 
 	cpubudget "github.com/eshu-hq/eshu/go/internal/contract/cpu"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/inheritance"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/inheritance"
 )
 
 // RunnerConfig holds configuration for the shared projection

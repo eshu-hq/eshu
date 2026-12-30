@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	gcpv1 "github.com/eshu-hq/eshu-sdk/factschema/gcp/v1"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
 )
 
@@ -43,12 +43,12 @@ func (idx *resourceJoinIndex) indexGCPTarget(resource gcpv1.Resource) {
 	if len(projectKeys) == 0 {
 		return
 	}
-	rawProject := strings.TrimSpace(payloadcore.DerefString(resource.ProjectID))
-	uid := payloadcore.CloudResourceUID(rawProject, strings.TrimSpace(payloadcore.DerefString(resource.Location)), resource.AssetType, fullName)
+	rawProject := strings.TrimSpace(payload.DerefString(resource.ProjectID))
+	uid := payload.CloudResourceUID(rawProject, strings.TrimSpace(payload.DerefString(resource.Location)), resource.AssetType, fullName)
 	switch resource.AssetType {
 	case gcpAssetAppEngineApplication:
-		attrs := payloadcore.PayloadMap(resource.Attributes, "attributes")
-		if host := normalizeHostOrEndpointHost(payloadcore.SemanticPayloadString(attrs, "default_hostname")); host != "" {
+		attrs := payload.PayloadMap(resource.Attributes, "attributes")
+		if host := normalizeHostOrEndpointHost(payload.SemanticPayloadString(attrs, "default_hostname")); host != "" {
 			for _, pk := range projectKeys {
 				addSetEntry(idx.gcpTargets, accountKey(pk, host), uid)
 			}
@@ -91,7 +91,7 @@ func (idx *resourceJoinIndex) gcpLookupProjectKeys(projectID, zoneUID string) []
 	for zk := range idx.gcpZoneProjectKeys[zoneUID] {
 		keys = append(keys, zk)
 	}
-	return payloadcore.UniqueSortedStrings(keys)
+	return payload.UniqueSortedStrings(keys)
 }
 
 // resolveGCPTargetUID resolves a plaintext record's hosts to one resource of
@@ -143,25 +143,25 @@ func gcpResourceProjectKeys(resource gcpv1.Resource) []string {
 			keys = append(keys, pk)
 		}
 	}
-	add(payloadcore.DerefString(resource.ProjectID))
+	add(payload.DerefString(resource.ProjectID))
 	add(gcpProjectIDFromFullName(resource.FullResourceName))
 
-	attrs := payloadcore.PayloadMap(resource.Attributes, "attributes")
+	attrs := payload.PayloadMap(resource.Attributes, "attributes")
 	for _, m := range []map[string]any{attrs, resource.Attributes} {
 		if len(m) == 0 {
 			continue
 		}
-		add(payloadcore.SemanticPayloadString(m, "project_id"))
+		add(payload.SemanticPayloadString(m, "project_id"))
 		add(gcpScalarString(m["project_number"]))
 		for _, field := range []string{"ancestors", "ancestry"} {
-			for _, item := range payloadcore.SemanticPayloadStringSlice(m, field) {
+			for _, item := range payload.SemanticPayloadStringSlice(m, field) {
 				if proj, ok := strings.CutPrefix(strings.TrimSpace(item), "projects/"); ok && !strings.Contains(proj, "/") {
 					add(proj)
 				}
 			}
 		}
 	}
-	return payloadcore.UniqueSortedStrings(keys)
+	return payload.UniqueSortedStrings(keys)
 }
 
 func gcpScalarString(raw any) string {

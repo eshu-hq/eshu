@@ -11,26 +11,26 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // stubCrossScopeTargetLoader is a recording cloudjoin.SiblingTargetLoader
 // double: it captures every request and replays one canned snapshot (or error).
 type stubCrossScopeTargetLoader struct {
-	snapshot cloudjoin.SiblingTargetSnapshot
+	snapshot join.SiblingTargetSnapshot
 	err      error
-	requests []cloudjoin.SiblingTargetRequest
+	requests []join.SiblingTargetRequest
 }
 
 func (s *stubCrossScopeTargetLoader) LoadSiblingTargets(
 	_ context.Context,
-	request cloudjoin.SiblingTargetRequest,
-) (cloudjoin.SiblingTargetSnapshot, error) {
+	request join.SiblingTargetRequest,
+) (join.SiblingTargetSnapshot, error) {
 	s.requests = append(s.requests, request)
 	if s.err != nil {
-		return cloudjoin.SiblingTargetSnapshot{}, s.err
+		return join.SiblingTargetSnapshot{}, s.err
 	}
 	return s.snapshot, nil
 }
@@ -69,11 +69,11 @@ func crossScopeLambdaEnvelope(factID string) facts.Envelope {
 }
 
 func crossScopeLambdaUID() string {
-	return payloadcore.CloudResourceUID(testCoverageAccount, testCoverageRegion, "aws_lambda_function", crossScopeFunctionName)
+	return payload.CloudResourceUID(testCoverageAccount, testCoverageRegion, "aws_lambda_function", crossScopeFunctionName)
 }
 
 func crossScopeAlarmUID() string {
-	return payloadcore.CloudResourceUID(testCoverageAccount, testCoverageRegion, "aws_cloudwatch_alarm", crossScopeAlarmARN)
+	return payload.CloudResourceUID(testCoverageAccount, testCoverageRegion, "aws_cloudwatch_alarm", crossScopeAlarmARN)
 }
 
 // TestCorrelationHandlerResolvesSiblingLambdaTarget proves the #12977 fix: an
@@ -85,8 +85,8 @@ func TestCorrelationHandlerResolvesSiblingLambdaTarget(t *testing.T) {
 	t.Parallel()
 
 	loader := &stubCrossScopeTargetLoader{
-		snapshot: cloudjoin.SiblingTargetSnapshot{
-			Scopes: []cloudjoin.SiblingTargetScope{{
+		snapshot: join.SiblingTargetSnapshot{
+			Scopes: []join.SiblingTargetScope{{
 				ScopeID:            crossScopeLambdaScope,
 				ActiveGenerationID: "gen-lambda",
 				GenerationActive:   true,
@@ -174,8 +174,8 @@ func TestCorrelationHandlerNeverCrossLinksForeignAccountRegion(t *testing.T) {
 func assertForeignSiblingProducesNoCoverage(t *testing.T, intentID, foreignScopeID string, foreign facts.Envelope) {
 	t.Helper()
 	loader := &stubCrossScopeTargetLoader{
-		snapshot: cloudjoin.SiblingTargetSnapshot{
-			Scopes: []cloudjoin.SiblingTargetScope{{
+		snapshot: join.SiblingTargetSnapshot{
+			Scopes: []join.SiblingTargetScope{{
 				ScopeID:            foreignScopeID,
 				ActiveGenerationID: "gen-foreign",
 				GenerationActive:   true,
@@ -229,7 +229,7 @@ func TestCorrelationHandlerSiblingAmbiguityStaysProvenanceOnly(t *testing.T) {
 
 	colliding := awsResourceFact("rds-colliding", "aws_rds_db_instance", crossScopeFunctionName, "arn:rds-colliding", "db-1", false)
 	loader := &stubCrossScopeTargetLoader{
-		snapshot: cloudjoin.SiblingTargetSnapshot{
+		snapshot: join.SiblingTargetSnapshot{
 			Resources: map[string][]facts.Envelope{
 				crossScopeLambdaScope: {crossScopeLambdaEnvelope("lambda-res"), colliding},
 			},
@@ -359,7 +359,7 @@ func TestMaterializationHandlerProjectsCrossScopeAlarmEdge(t *testing.T) {
 	t.Parallel()
 
 	loader := &stubCrossScopeTargetLoader{
-		snapshot: cloudjoin.SiblingTargetSnapshot{
+		snapshot: join.SiblingTargetSnapshot{
 			Resources: map[string][]facts.Envelope{
 				crossScopeLambdaScope: {crossScopeLambdaEnvelope("lambda-res")},
 			},
@@ -407,7 +407,7 @@ func TestMaterializationHandlerCrossScopeAmbiguityWritesNoEdge(t *testing.T) {
 
 	colliding := awsResourceFact("rds-colliding", "aws_rds_db_instance", crossScopeFunctionName, "arn:rds-colliding", "db-1", false)
 	loader := &stubCrossScopeTargetLoader{
-		snapshot: cloudjoin.SiblingTargetSnapshot{
+		snapshot: join.SiblingTargetSnapshot{
 			Resources: map[string][]facts.Envelope{
 				crossScopeLambdaScope: {crossScopeLambdaEnvelope("lambda-res"), colliding},
 			},
@@ -462,7 +462,7 @@ func TestCorrelationHandlerIgnoresSiblingObservabilityObjects(t *testing.T) {
 		false,
 	)
 	loader := &stubCrossScopeTargetLoader{
-		snapshot: cloudjoin.SiblingTargetSnapshot{
+		snapshot: join.SiblingTargetSnapshot{
 			Resources: map[string][]facts.Envelope{
 				crossScopeLambdaScope: {crossScopeLambdaEnvelope("lambda-res"), logGroup, xrayGroup},
 			},
@@ -508,7 +508,7 @@ func TestCorrelationHandlerEmitsNoGapForUncoveredSiblingTarget(t *testing.T) {
 		false,
 	)
 	loader := &stubCrossScopeTargetLoader{
-		snapshot: cloudjoin.SiblingTargetSnapshot{
+		snapshot: join.SiblingTargetSnapshot{
 			Resources: map[string][]facts.Envelope{
 				crossScopeLambdaScope: {crossScopeLambdaEnvelope("lambda-res"), unreferenced},
 			},
@@ -555,7 +555,7 @@ func TestCorrelationHandlerDropsUndecodableSiblingEnvelope(t *testing.T) {
 		},
 	}
 	loader := &stubCrossScopeTargetLoader{
-		snapshot: cloudjoin.SiblingTargetSnapshot{
+		snapshot: join.SiblingTargetSnapshot{
 			Resources: map[string][]facts.Envelope{
 				crossScopeLambdaScope: {crossScopeLambdaEnvelope("lambda-res"), broken},
 			},
@@ -630,7 +630,7 @@ func TestCorrelationHandlerResolvesProductionShapeLambdaViaCorrelationAnchor(t *
 	prod := awsResourceFact("lambda-prod-shape", "aws_lambda_function", functionARN, functionARN, crossScopeFunctionName, false)
 	prod.Payload["correlation_anchors"] = []string{crossScopeFunctionName}
 	loader := &stubCrossScopeTargetLoader{
-		snapshot: cloudjoin.SiblingTargetSnapshot{
+		snapshot: join.SiblingTargetSnapshot{
 			Resources: map[string][]facts.Envelope{
 				crossScopeLambdaScope: {prod},
 			},
@@ -651,7 +651,7 @@ func TestCorrelationHandlerResolvesProductionShapeLambdaViaCorrelationAnchor(t *
 	}); err != nil {
 		t.Fatalf("Handle() error = %v, want nil", err)
 	}
-	wantUID := payloadcore.CloudResourceUID(testCoverageAccount, testCoverageRegion, "aws_lambda_function", functionARN)
+	wantUID := payload.CloudResourceUID(testCoverageAccount, testCoverageRegion, "aws_lambda_function", functionARN)
 	decision := observabilityCoverageDecisions(writer.write.Decisions)["alarm|"+crossScopeAlarmARN+"|"+wantUID]
 	assertCoverageOutcome(t, decision, ObservabilityCoverageExact, "covered")
 	if decision.ResolutionMode != "correlation_anchor" {

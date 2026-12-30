@@ -10,7 +10,7 @@ import (
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 )
 
 func i32Ptr(v int32) *int32 { return &v }
@@ -304,7 +304,7 @@ func TestIndirectLambdaFunctionURLConfigVPCAndAmbiguousNodeRows(t *testing.T) {
 		}
 	}
 
-	assertRow(cloudjoin.CloudResourceUID(account, region, "aws_lambda_function", "arn:aws:lambda:us-east-1:123456789012:function:fn-nested"), IndirectExposureStateExposed, true, ExposureTierPublicViaLBReachable, []int{443})
-	assertRow(cloudjoin.CloudResourceUID(account, region, "aws_lambda_function", "arn:aws:lambda:us-east-1:123456789012:function:fn-vpc"), IndirectExposureStateNotExposed, false, ExposureTierPrivate, []int{})
-	assertRow(cloudjoin.CloudResourceUID(account, region, "aws_lambda_function", "arn:aws:lambda:us-east-1:123456789012:function:fn-ambig"), IndirectExposureStateUnknown, nil, "", []int{})
+	assertRow(join.CloudResourceUID(account, region, "aws_lambda_function", "arn:aws:lambda:us-east-1:123456789012:function:fn-nested"), IndirectExposureStateExposed, true, ExposureTierPublicViaLBReachable, []int{443})
+	assertRow(join.CloudResourceUID(account, region, "aws_lambda_function", "arn:aws:lambda:us-east-1:123456789012:function:fn-vpc"), IndirectExposureStateNotExposed, false, ExposureTierPrivate, []int{})
+	assertRow(join.CloudResourceUID(account, region, "aws_lambda_function", "arn:aws:lambda:us-east-1:123456789012:function:fn-ambig"), IndirectExposureStateUnknown, nil, "", []int{})
 }

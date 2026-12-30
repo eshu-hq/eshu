@@ -11,9 +11,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // Local copies of the reducer-root test helpers this family's tests used before
@@ -65,11 +65,11 @@ func iamNodeEnvelope(resourceType, arn string) facts.Envelope {
 }
 
 func attackerNode() facts.Envelope {
-	return iamNodeEnvelope(iampolicy.ResourceTypeUser, attackerUserARN)
+	return iamNodeEnvelope(policy.ResourceTypeUser, attackerUserARN)
 }
 
 func uidOf(resourceType, arn string) string {
-	return cloudjoin.CloudResourceUID(iamEscAccount, iamEscRegion, resourceType, arn)
+	return join.CloudResourceUID(iamEscAccount, iamEscRegion, resourceType, arn)
 }
 
 // escalationPermissionEnvelope builds one merged aws_iam_permission statement
@@ -141,16 +141,16 @@ func (f *stubFactLoader) ListFacts(_ context.Context, _, _ string) ([]facts.Enve
 	return f.envelopes, nil
 }
 
-func readyLookup(ready, found bool) gpphase.ReadinessLookup {
-	return func(_ gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+func readyLookup(ready, found bool) readiness.ReadinessLookup {
+	return func(_ readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 		return ready, found
 	}
 }
 
 // allKeyspacesReady reports the requested phase ready for every keyspace, so a
 // test can exercise the post-gate path.
-func allKeyspacesReady() gpphase.ReadinessLookup {
-	return func(_ gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+func allKeyspacesReady() readiness.ReadinessLookup {
+	return func(_ readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 		return true, true
 	}
 }
@@ -158,8 +158,8 @@ func allKeyspacesReady() gpphase.ReadinessLookup {
 // readyExceptKeyspace reports every keyspace ready except the named one, which
 // is reported not-found, so a test can prove the multi-keyspace gate blocks
 // until ALL of them commit.
-func readyExceptKeyspace(withheld gpphase.Keyspace) gpphase.ReadinessLookup {
-	return func(key gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+func readyExceptKeyspace(withheld readiness.Keyspace) readiness.ReadinessLookup {
+	return func(key readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 		if key.Keyspace == withheld {
 			return false, false
 		}

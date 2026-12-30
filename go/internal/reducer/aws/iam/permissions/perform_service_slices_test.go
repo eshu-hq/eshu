@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -71,7 +71,7 @@ func TestIAMCanPerformLocalTargetResolvesWithoutSelfDeferral(t *testing.T) {
 			if len(writer.edgeRows) != 1 || result.CanonicalWrites != 1 {
 				t.Fatalf("edges=%d writes=%d, want 1", len(writer.edgeRows), result.CanonicalWrites)
 			}
-			wantResource := cloudjoin.CloudResourceUID(crossScopeAccount, "us-east-1", iamCanPerformResourceTypeS3Bucket, crossScopeBucket)
+			wantResource := join.CloudResourceUID(crossScopeAccount, "us-east-1", iamCanPerformResourceTypeS3Bucket, crossScopeBucket)
 			if got := writer.edgeRows[0]["resource_uid"]; got != wantResource {
 				t.Fatalf("resource_uid = %v, want %v", got, wantResource)
 			}

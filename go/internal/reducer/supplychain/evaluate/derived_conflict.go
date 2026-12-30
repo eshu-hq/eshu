@@ -7,12 +7,12 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
 	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // SupplyChainVersionReasonAdvisoryFixedConflict defines a supply-chain domain constant in the evaluate package.
@@ -43,7 +43,7 @@ const supplyChainMissingBranchUnknown = "advisory branch applicability unknown"
 func MarkAuthorizedFixedVersionConflicts(
 	findings []scfinding.SupplyChainImpactFinding,
 	index SupplyChainImpactIndex,
-	osPackages []supplychainmodel.OSPackage,
+	osPackages []model.OSPackage,
 ) {
 	if len(findings) == 0 {
 		return
@@ -64,14 +64,14 @@ func MarkAuthorizedFixedVersionConflicts(
 			continue // A product finding has no package facts to compare.
 		}
 		hostLine := authorizedFindingHostLine(*finding, hostLineByRow)
-		var samePackage []supplychainmodel.AffectedPackage
+		var samePackage []model.AffectedPackage
 		for _, pkg := range index.AffectedPackages[finding.CVEID] {
 			if pkg.PackageID == finding.PackageID {
 				samePackage = append(samePackage, pkg)
 			}
 		}
 		_, live := LiveAdvisoryPackages(groups[finding.CVEID], samePackage, index)
-		var related []supplychainmodel.AffectedPackage
+		var related []model.AffectedPackage
 		for _, pkg := range live {
 			if sameAuthorizedAdvisoryPackage(pkg, pkg, *finding) {
 				related = append(related, pkg)
@@ -115,13 +115,13 @@ func MarkAuthorizedFixedVersionConflicts(
 		finding.FixedVersionSource = ""
 		finding.VulnerableRange = ""
 		finding.RangeSource = ""
-		finding.MissingEvidence = payloadcore.UniqueSortedStrings(append(finding.MissingEvidence, supplyChainMissingAdvisoryFixedConflict))
+		finding.MissingEvidence = payload.UniqueSortedStrings(append(finding.MissingEvidence, supplyChainMissingAdvisoryFixedConflict))
 		finding.Remediation = scversion.BuildSupplyChainImpactRemediation(*finding)
 		finding.Remediation.FirstPatchedVersion = ""
 		finding.Remediation.Confidence = scversion.SupplyChainRemediationConfidencePartial
 		finding.Remediation.Reason = scversion.SupplyChainRemediationReasonMultiplePatchedBranches
 		finding.Remediation.ManifestAllowsFix = scversion.SupplyChainRemediationManifestUnknown
-		finding.Remediation.MissingEvidence = payloadcore.UniqueSortedStrings(append(finding.Remediation.MissingEvidence, scversion.SupplyChainRemediationMissingFixedBranchAmbiguous))
+		finding.Remediation.MissingEvidence = payload.UniqueSortedStrings(append(finding.Remediation.MissingEvidence, scversion.SupplyChainRemediationMissingFixedBranchAmbiguous))
 		*finding = scfinding.WithSupplyChainImpactPriority(*finding)
 	}
 }
@@ -163,10 +163,10 @@ func authorizedFindingHostLine(finding scfinding.SupplyChainImpactFinding, hostL
 // behavior stands for it. When nothing qualifies, the caller leaves the finding
 // untouched, preserving the primary verdict, which already fails closed.
 func FilterAuthorizedBranchesToHostLine(
-	branches []supplychainmodel.AffectedPackage,
+	branches []model.AffectedPackage,
 	hostLine string,
-) []supplychainmodel.AffectedPackage {
-	var out []supplychainmodel.AffectedPackage
+) []model.AffectedPackage {
+	var out []model.AffectedPackage
 	hostVendor, _, _ := strings.Cut(hostLine, ":")
 	for _, branch := range branches {
 		switch {
@@ -194,22 +194,22 @@ func FilterAuthorizedBranchesToHostLine(
 	return out
 }
 
-func sameAuthorizedAdvisoryPackage(left, right supplychainmodel.AffectedPackage, finding scfinding.SupplyChainImpactFinding) bool {
+func sameAuthorizedAdvisoryPackage(left, right model.AffectedPackage, finding scfinding.SupplyChainImpactFinding) bool {
 	return left.CVEID == finding.CVEID && right.CVEID == finding.CVEID &&
 		left.AdvisoryID == finding.AdvisoryID && right.AdvisoryID == finding.AdvisoryID &&
 		left.PackageID == finding.PackageID && right.PackageID == finding.PackageID
 }
 
 func fixedVersionsEquivalent(first, second []string) bool {
-	left := payloadcore.UniqueSortedStrings(slices.Clone(first))
-	right := payloadcore.UniqueSortedStrings(slices.Clone(second))
+	left := payload.UniqueSortedStrings(slices.Clone(first))
+	right := payload.UniqueSortedStrings(slices.Clone(second))
 	return slices.Equal(left, right)
 }
 
 // provenDisjointAffectedRanges accepts only a simple, comparable pair of
 // explicit half-open ecosystem intervals. Any richer or malformed range is
 // uncertain, so the conflict remains visible.
-func provenDisjointAffectedRanges(first, second supplychainmodel.AffectedPackage) bool {
+func provenDisjointAffectedRanges(first, second model.AffectedPackage) bool {
 	if first.Ecosystem != second.Ecosystem || affectedVersionSetsOverlap(first.AffectedVersions, second.AffectedVersions) {
 		return false
 	}
@@ -253,7 +253,7 @@ func affectedVersionsWithinInterval(versions []string, start, end string, compar
 	return true
 }
 
-func simpleAffectedInterval(pkg supplychainmodel.AffectedPackage) (string, string, bool) {
+func simpleAffectedInterval(pkg model.AffectedPackage) (string, string, bool) {
 	if len(pkg.AffectedRanges) != 1 || len(pkg.AffectedRanges[0].Events) != 2 ||
 		!strings.EqualFold(pkg.AffectedRanges[0].Kind, "ECOSYSTEM") {
 		return "", "", false
@@ -297,10 +297,10 @@ func affectedVersionSetsOverlap(first, second []string) bool {
 // vendor branch contends only when its own line is the host's (#9945).
 func selectApplicableAuthorizedBranch(
 	finding *scfinding.SupplyChainImpactFinding,
-	packages []supplychainmodel.AffectedPackage,
+	packages []model.AffectedPackage,
 	hostLine string,
 ) {
-	branches := make([]supplychainmodel.AffectedPackage, 0)
+	branches := make([]model.AffectedPackage, 0)
 	for _, pkg := range packages {
 		if sameAuthorizedAdvisoryPackage(pkg, pkg, *finding) {
 			branches = append(branches, pkg)
@@ -326,7 +326,7 @@ func selectApplicableAuthorizedBranch(
 		markUnknownAuthorizedBranch(finding)
 		return
 	}
-	applicable := make([]supplychainmodel.AffectedPackage, 0, 1)
+	applicable := make([]model.AffectedPackage, 0, 1)
 	for _, branch := range branches {
 		start, end, ok := simpleAffectedInterval(branch)
 		if !ok || len(branch.FixedVersions) != 1 || branch.FixedVersions[0] != end {
@@ -352,11 +352,11 @@ func selectApplicableAuthorizedBranch(
 	finding.FixedVersionSource = scversion.ClassifyAffectedPackageAdvisorySource(selected)
 	finding.VulnerableRange = scversion.SupplyChainAffectedRangeSummary(selected)
 	finding.RangeSource = finding.FixedVersionSource
-	decision := scversion.EvaluateSupplyChainVersionMatch(finding.Ecosystem, finding.ObservedVersion, finding.RequestedRange, finding.FixedVersion, []supplychainmodel.AffectedPackage{selected})
+	decision := scversion.EvaluateSupplyChainVersionMatch(finding.Ecosystem, finding.ObservedVersion, finding.RequestedRange, finding.FixedVersion, []model.AffectedPackage{selected})
 	finding.Status = decision.Status
 	finding.Confidence = decision.Confidence
 	finding.MatchReason = decision.Reason
-	finding.MissingEvidence = payloadcore.UniqueSortedStrings(append(finding.MissingEvidence, decision.MissingEvidence...))
+	finding.MissingEvidence = payload.UniqueSortedStrings(append(finding.MissingEvidence, decision.MissingEvidence...))
 	if finding.Status == scfinding.SupplyChainImpactAffectedExact {
 		finding.RuntimeReachability = "image_os_package"
 	}
@@ -374,12 +374,12 @@ func markUnknownAuthorizedBranch(finding *scfinding.SupplyChainImpactFinding) {
 	finding.FixedVersionSource = ""
 	finding.VulnerableRange = ""
 	finding.RangeSource = ""
-	finding.MissingEvidence = payloadcore.UniqueSortedStrings(append(finding.MissingEvidence, supplyChainMissingBranchUnknown))
+	finding.MissingEvidence = payload.UniqueSortedStrings(append(finding.MissingEvidence, supplyChainMissingBranchUnknown))
 	finding.Remediation = scversion.BuildSupplyChainImpactRemediation(*finding)
 	finding.Remediation.FirstPatchedVersion = ""
 	finding.Remediation.Confidence = scversion.SupplyChainRemediationConfidencePartial
 	finding.Remediation.Reason = scversion.SupplyChainRemediationReasonMultiplePatchedBranches
 	finding.Remediation.ManifestAllowsFix = scversion.SupplyChainRemediationManifestUnknown
-	finding.Remediation.MissingEvidence = payloadcore.UniqueSortedStrings(append(finding.Remediation.MissingEvidence, scversion.SupplyChainRemediationMissingFixedBranchAmbiguous))
+	finding.Remediation.MissingEvidence = payload.UniqueSortedStrings(append(finding.Remediation.MissingEvidence, scversion.SupplyChainRemediationMissingFixedBranchAmbiguous))
 	*finding = scfinding.WithSupplyChainImpactPriority(*finding)
 }

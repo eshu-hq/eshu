@@ -6,8 +6,8 @@ package escalation
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy"
 )
 
 // resolveIAMEscalationTarget reads the target identity for an armed primitive
@@ -17,17 +17,17 @@ import (
 // PassRole family the target comes from the iam:passrole statement's resources;
 // otherwise from whichever single-action statement carried the primitive's action.
 func resolveIAMEscalationTarget(
-	index cloudjoin.CloudResourceJoinIndex,
-	grant iampolicy.PrincipalGrant,
+	index join.CloudResourceJoinIndex,
+	grant policy.PrincipalGrant,
 	primitive iamEscalationPrimitive,
-) (string, iampolicy.TargetStatus) {
+) (string, policy.TargetStatus) {
 	carrierAction := primitive.Actions[0]
 	if primitive.PassRoleAction != "" {
 		carrierAction = primitive.PassRoleAction
 	}
-	resources := iampolicy.CollectTrustedResources(grant.StatementsCovering(carrierAction))
+	resources := policy.CollectTrustedResources(grant.StatementsCovering(carrierAction))
 	if len(resources) == 0 {
-		return "", iampolicy.TargetUnresolved
+		return "", policy.TargetUnresolved
 	}
 
 	expectedType := iamResourceTypeForTarget(primitive.TargetKind)
@@ -43,17 +43,17 @@ func resolveIAMEscalationTarget(
 			// expected IAM type. Many matches are ambiguous; exactly one is a confident
 			// edge.
 			for arn, uid := range index.ByARN {
-				if iampolicy.ResourceTypeOfARN(arn) != expectedType {
+				if policy.ResourceTypeOfARN(arn) != expectedType {
 					continue
 				}
-				if iampolicy.GlobMatch(pattern, arn) {
+				if policy.GlobMatch(pattern, arn) {
 					matches[uid] = struct{}{}
 				}
 			}
 			continue
 		}
 		// Exact ARN: must be a scanned node of the expected IAM type.
-		if uid, ok := index.ByARN[pattern]; ok && iampolicy.ResourceTypeOfARN(pattern) == expectedType {
+		if uid, ok := index.ByARN[pattern]; ok && policy.ResourceTypeOfARN(pattern) == expectedType {
 			matches[uid] = struct{}{}
 		}
 	}
@@ -61,15 +61,15 @@ func resolveIAMEscalationTarget(
 	switch {
 	case len(matches) == 1:
 		for uid := range matches {
-			return uid, iampolicy.TargetResolved
+			return uid, policy.TargetResolved
 		}
 	case len(matches) > 1:
-		return "", iampolicy.TargetAmbiguous
+		return "", policy.TargetAmbiguous
 	case sawWildcard:
 		// A bare "*" (or only-glob with no scanned match) names no single node.
-		return "", iampolicy.TargetAmbiguous
+		return "", policy.TargetAmbiguous
 	}
-	return "", iampolicy.TargetUnresolved
+	return "", policy.TargetUnresolved
 }
 
 // iamResourceTypeForTarget maps a primitive target kind to the IAM CloudResource
@@ -78,12 +78,12 @@ func resolveIAMEscalationTarget(
 func iamResourceTypeForTarget(kind iamEscalationTargetKind) string {
 	switch kind {
 	case iamEscalationTargetPolicy:
-		return iampolicy.ResourceTypePolicy
+		return policy.ResourceTypePolicy
 	case iamEscalationTargetUser:
-		return iampolicy.ResourceTypeUser
+		return policy.ResourceTypeUser
 	case iamEscalationTargetGroup:
-		return iampolicy.ResourceTypeGroup
+		return policy.ResourceTypeGroup
 	default: // role and passed_role both resolve to an IAM role node.
-		return iampolicy.ResourceTypeRole
+		return policy.ResourceTypeRole
 	}
 }

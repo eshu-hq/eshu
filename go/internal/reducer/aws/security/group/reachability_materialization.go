@@ -17,10 +17,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -103,10 +103,10 @@ type SecurityGroupReachabilityWriter interface {
 // and logging. An edge may only resolve once the rule nodes, the CIDR/prefix
 // endpoint nodes, AND the SG CloudResource nodes have all committed for this
 // scope generation.
-var securityGroupReachabilityGateKeyspaces = []gpphase.Keyspace{
-	gpphase.KeyspaceSecurityGroupRuleUID,
-	gpphase.KeyspaceSecurityGroupEndpointUID,
-	gpphase.KeyspaceCloudResourceUID,
+var securityGroupReachabilityGateKeyspaces = []readiness.Keyspace{
+	readiness.KeyspaceSecurityGroupRuleUID,
+	readiness.KeyspaceSecurityGroupEndpointUID,
+	readiness.KeyspaceCloudResourceUID,
 }
 
 // SecurityGroupReachabilityMaterializationHandler reduces one reachability
@@ -118,7 +118,7 @@ var securityGroupReachabilityGateKeyspaces = []gpphase.Keyspace{
 // edges so each edge has a committed node to MATCH, and counts unresolved/unknown
 // rules instead of dropping them silently.
 type SecurityGroupReachabilityMaterializationHandler struct {
-	FactLoader factload.FactLoader
+	FactLoader load.FactLoader
 	Writer     SecurityGroupReachabilityWriter
 	// LateralWriter persists Phase 2 evaluated CAN_REACH_LATERALLY edges. Nil
 	// keeps Phase 1-only behavior intact.
@@ -127,7 +127,7 @@ type SecurityGroupReachabilityMaterializationHandler struct {
 	// published for the intent's scope generation on a given keyspace. A nil lookup
 	// keeps the gate open (test wiring); production wires the durable Postgres
 	// lookup.
-	ReadinessLookup gpphase.ReadinessLookup
+	ReadinessLookup readiness.ReadinessLookup
 	// PriorGenerationCheck reports whether the scope has a generation strictly older than the given generation. Nil
 	// keeps retract behavior conservative (always retract before write).
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
@@ -187,7 +187,7 @@ func (h SecurityGroupReachabilityMaterializationHandler) Handle(
 	}
 
 	loadStart := time.Now()
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
@@ -218,7 +218,7 @@ func (h SecurityGroupReachabilityMaterializationHandler) Handle(
 	// (a missing required identity field) is quarantined as a visible
 	// input_invalid dead-letter — counter + structured error log — while the
 	// batch's valid facts still project below.
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSecurityGroupReachabilityMaterialization, intent.ScopeID, intent.GenerationID, reach.Quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSecurityGroupReachabilityMaterialization, intent.ScopeID, intent.GenerationID, reach.Quarantined)
 	extractDuration := time.Since(extractStart)
 
 	skipRetract, err := h.shouldSkipRetract(ctx, intent)
@@ -279,7 +279,7 @@ func (h SecurityGroupReachabilityMaterializationHandler) Handle(
 			inputInvalidCount,
 		),
 		CanonicalWrites: canonicalWrites,
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 
@@ -339,8 +339,8 @@ func (h SecurityGroupReachabilityMaterializationHandler) writeReachability(
 	}
 	if h.Ledger != nil {
 		uids := append(
-			payloadcore.SourceUIDsFromRowsByKey(reach.SGRuleEdges, "sg_uid"),
-			payloadcore.SourceUIDsFromRowsByKey(reach.RuleEndpointEdges, "rule_uid")...,
+			payload.SourceUIDsFromRowsByKey(reach.SGRuleEdges, "sg_uid"),
+			payload.SourceUIDsFromRowsByKey(reach.RuleEndpointEdges, "rule_uid")...,
 		)
 		if len(uids) > 0 {
 			if err := h.Ledger.RecordProjectedSources(
@@ -368,17 +368,17 @@ func (h SecurityGroupReachabilityMaterializationHandler) writeReachability(
 // generation, or "" when all three are ready. A nil ReadinessLookup keeps the
 // gate open for test wiring. The phase key is derived the same way each node
 // materializer publishes it, so the lookup matches the published row.
-func (h SecurityGroupReachabilityMaterializationHandler) firstNotReadyKeyspace(intent reducercontract.Intent) gpphase.Keyspace {
+func (h SecurityGroupReachabilityMaterializationHandler) firstNotReadyKeyspace(intent reducercontract.Intent) readiness.Keyspace {
 	if h.ReadinessLookup == nil {
 		return ""
 	}
 	now := time.Now().UTC()
 	for _, keyspace := range securityGroupReachabilityGateKeyspaces {
-		state, ok := gpphase.StateForIntentValue(intent, keyspace, gpphase.PhaseCanonicalNodesCommitted, now)
+		state, ok := readiness.StateForIntentValue(intent, keyspace, readiness.PhaseCanonicalNodesCommitted, now)
 		if !ok {
 			return keyspace
 		}
-		ready, found := h.ReadinessLookup(state.Key, gpphase.PhaseCanonicalNodesCommitted)
+		ready, found := h.ReadinessLookup(state.Key, readiness.PhaseCanonicalNodesCommitted)
 		if !found || !ready {
 			return keyspace
 		}

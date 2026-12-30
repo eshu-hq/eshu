@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
 	scevaluate "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
@@ -127,14 +127,14 @@ func TestSupplyChainImpactPriorityModelScoresRequiredSignals(t *testing.T) {
 					"registry.example/api@"+testutil.ImpactSubjectDigest,
 					testutil.RepositoryID,
 					"prod",
-					string(cicdrun.CICDRunCorrelationExact),
+					string(run.CICDRunCorrelationExact),
 				),
 				testutil.ServiceCatalogCorrelationImpactFact(
 					"catalog-workload",
 					testutil.RepositoryID,
 					"service:api",
 					"workload:api",
-					string(servicecatalog.ServiceCatalogCorrelationExact),
+					string(service.ServiceCatalogCorrelationExact),
 					"matches",
 					false,
 				),

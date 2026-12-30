@@ -7,7 +7,7 @@ import (
 	"context"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 )
 
 // This file is a local copy of test fixtures and doubles the
@@ -89,7 +89,7 @@ func containerImageIdentityFact(factID, repositoryID, imageRef, digest string) f
 // as a zero-value stand-in and never inspect the returned result, so the
 // simpler CanonicalWrites-only result is equivalent for their purposes.
 type recordingContainerImageIdentityWriter struct {
-	write containerimage.ContainerImageIdentityWrite
+	write identity.ContainerImageIdentityWrite
 	calls int
 	err   error
 }
@@ -104,14 +104,14 @@ func (*recordingContainerImageIdentityWriter) ContainerImageIdentityActivationEp
 
 func (w *recordingContainerImageIdentityWriter) WriteContainerImageIdentityDecisions(
 	_ context.Context,
-	write containerimage.ContainerImageIdentityWrite,
-) (containerimage.ContainerImageIdentityWriteResult, error) {
+	write identity.ContainerImageIdentityWrite,
+) (identity.ContainerImageIdentityWriteResult, error) {
 	w.calls++
 	w.write = write
 	if w.err != nil {
-		return containerimage.ContainerImageIdentityWriteResult{}, w.err
+		return identity.ContainerImageIdentityWriteResult{}, w.err
 	}
-	return containerimage.ContainerImageIdentityWriteResult{
+	return identity.ContainerImageIdentityWriteResult{
 		CanonicalWrites: len(write.Decisions),
 	}, nil
 }

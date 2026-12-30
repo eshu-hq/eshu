@@ -12,7 +12,7 @@ import (
 	"time"
 
 	servicecatalogcontract "github.com/eshu-hq/eshu/go/internal/contract/service/catalog"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 )
 
 // ServiceMaterializationRow is the single-column cursor the supersede query

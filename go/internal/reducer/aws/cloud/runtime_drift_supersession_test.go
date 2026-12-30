@@ -12,7 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 )
 
 // errTestDriftProbe is the sick-backend sentinel for the nil-ledger terminal
@@ -25,27 +25,27 @@ var errTestDriftProbe = errors.New("state snapshot probe backend is down")
 // is proven against real Postgres by the wait store's live tests.
 type statePendingMemoryLedger struct {
 	mu      sync.Mutex
-	rows    map[string]crossscope.ReadinessWait
+	rows    map[string]scope.ReadinessWait
 	upserts int
 	clears  int
 }
 
 func newStatePendingMemoryLedger() *statePendingMemoryLedger {
-	return &statePendingMemoryLedger{rows: make(map[string]crossscope.ReadinessWait)}
+	return &statePendingMemoryLedger{rows: make(map[string]scope.ReadinessWait)}
 }
 
 func statePendingLedgerKey(scopeID string, domain reducercontract.Domain) string {
 	return scopeID + "|" + string(domain)
 }
 
-func (l *statePendingMemoryLedger) GetReadinessWait(_ context.Context, scopeID string, domain reducercontract.Domain) (crossscope.ReadinessWait, bool, error) {
+func (l *statePendingMemoryLedger) GetReadinessWait(_ context.Context, scopeID string, domain reducercontract.Domain) (scope.ReadinessWait, bool, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	row, ok := l.rows[statePendingLedgerKey(scopeID, domain)]
 	return row, ok, nil
 }
 
-func (l *statePendingMemoryLedger) UpsertReadinessWait(_ context.Context, wait crossscope.ReadinessWait) error {
+func (l *statePendingMemoryLedger) UpsertReadinessWait(_ context.Context, wait scope.ReadinessWait) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.upserts++
@@ -64,7 +64,7 @@ func (l *statePendingMemoryLedger) UpsertReadinessWait(_ context.Context, wait c
 	return nil
 }
 
-func (l *statePendingMemoryLedger) ClearReadinessWait(_ context.Context, wait crossscope.ReadinessWait) error {
+func (l *statePendingMemoryLedger) ClearReadinessWait(_ context.Context, wait scope.ReadinessWait) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.clears++
@@ -73,7 +73,7 @@ func (l *statePendingMemoryLedger) ClearReadinessWait(_ context.Context, wait cr
 	if !ok || existing.AnchorEpoch != wait.AnchorEpoch || existing.RowVersion != wait.RowVersion {
 		return nil
 	}
-	l.rows[key] = crossscope.ReadinessWait{
+	l.rows[key] = scope.ReadinessWait{
 		ScopeID: wait.ScopeID, Domain: wait.Domain,
 		FirstDeferredAt:         wait.ClearedAt,
 		AnchorEpoch:             existing.AnchorEpoch + 1,
@@ -92,7 +92,7 @@ const statePendingSupersessionScope = "aws:123456789012:us-east-1"
 // always-pending state checker, one orphaned candidate row, a fixed clock,
 // and the given ledger: every evaluation below goes through the real Handle,
 // so none of them can pass against a re-implementation.
-func driftSupersessionHandler(ledger crossscope.ReadinessWaitLedger, now *time.Time) (AWSCloudRuntimeDriftHandler, *stubAWSCloudRuntimeDriftFindingWriter) {
+func driftSupersessionHandler(ledger scope.ReadinessWaitLedger, now *time.Time) (AWSCloudRuntimeDriftHandler, *stubAWSCloudRuntimeDriftFindingWriter) {
 	loader := &stubAWSCloudRuntimeDriftEvidenceLoader{
 		rows: []cloudruntime.AddressedRow{awsCloudRuntimeDriftOrphanedEvidenceRow("arn:aws:lambda:us-east-1:123456789012:function:x")},
 	}

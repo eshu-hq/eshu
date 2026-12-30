@@ -11,8 +11,8 @@ import (
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // Artifact kinds of an attachment decision.
@@ -133,18 +133,18 @@ func BuildSBOMAttestationGraph(in SBOMInput) (Write, BuildStats) {
 // longer decodes still names its id from the raw payload.
 func documentIdentity(env facts.Envelope) (string, string, bool) {
 	if env.FactKind == chain.AttestationStatementFactKind {
-		if statement, err := schemadecode.DecodeAttestationStatement(env); err == nil {
-			return payloadcore.FirstNonBlank(statement.StatementID, env.FactID), LabelAttestation, true
+		if statement, err := schema.DecodeAttestationStatement(env); err == nil {
+			return payload.FirstNonBlank(statement.StatementID, env.FactID), LabelAttestation, true
 		}
-		if id := payloadcore.PayloadStr(env.Payload, "statement_id"); env.IsTombstone && id != "" {
+		if id := payload.PayloadStr(env.Payload, "statement_id"); env.IsTombstone && id != "" {
 			return id, LabelAttestation, true
 		}
 		return "", "", false
 	}
-	if document, err := schemadecode.DecodeSBOMDocument(env); err == nil {
-		return payloadcore.FirstNonBlank(document.DocumentID, env.FactID), LabelSBOMDocument, true
+	if document, err := schema.DecodeSBOMDocument(env); err == nil {
+		return payload.FirstNonBlank(document.DocumentID, env.FactID), LabelSBOMDocument, true
 	}
-	if id := payloadcore.PayloadStr(env.Payload, "document_id"); env.IsTombstone && id != "" {
+	if id := payload.PayloadStr(env.Payload, "document_id"); env.IsTombstone && id != "" {
 		return id, LabelSBOMDocument, true
 	}
 	return "", "", false
@@ -192,11 +192,11 @@ func ownComponents(in SBOMInput, stats *BuildStats) (map[string][]component, map
 		if env.IsTombstone {
 			continue
 		}
-		decoded, err := schemadecode.DecodeSBOMComponent(env)
+		decoded, err := schema.DecodeSBOMComponent(env)
 		documentID := strings.TrimSpace(decoded.DocumentID)
 		if err != nil || documentID == "" {
 			stats.UndecodableSkipped++
-			if doc := strings.TrimSpace(payloadcore.PayloadStr(env.Payload, "document_id")); doc != "" {
+			if doc := strings.TrimSpace(payload.PayloadStr(env.Payload, "document_id")); doc != "" {
 				incomplete[doc] = true
 			} else {
 				allIncomplete = true
@@ -232,7 +232,7 @@ func componentIdentity(decoded sbomv1.Component) (component, bool) {
 	}
 	return component{
 		packageID: packageID,
-		version:   payloadcore.FirstNonBlank(trimmed(decoded.Version), purlVersion(purl)),
+		version:   payload.FirstNonBlank(trimmed(decoded.Version), purlVersion(purl)),
 	}, true
 }
 

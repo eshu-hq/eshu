@@ -10,7 +10,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -52,10 +52,10 @@ type AbsentGenerationReader interface {
 // input order. It performs no I/O, so selections can call it on every widen
 // round and only pay for the generation probe on the round that returns.
 func AbsentAcceptanceRows(
-	all []sharedintent.Row,
-	active []sharedintent.Row,
+	all []model.Row,
+	active []model.Row,
 	staleIDs []string,
-) []sharedintent.Row {
+) []model.Row {
 	if len(all) == 0 {
 		return nil
 	}
@@ -66,7 +66,7 @@ func AbsentAcceptanceRows(
 	for _, id := range staleIDs {
 		seen[id] = struct{}{}
 	}
-	var absent []sharedintent.Row
+	var absent []model.Row
 	for _, row := range all {
 		if _, ok := seen[row.IntentID]; ok {
 			continue
@@ -91,8 +91,8 @@ func AbsentAcceptanceRows(
 func SplitAbsentAcceptanceRows(
 	ctx context.Context,
 	reader IntentReader,
-	absent []sharedintent.Row,
-) (drainable, kept []sharedintent.Row, err error) {
+	absent []model.Row,
+) (drainable, kept []model.Row, err error) {
 	if len(absent) == 0 {
 		return nil, nil, nil
 	}
@@ -126,7 +126,7 @@ func SplitAbsentAcceptanceRows(
 		return nil, absent, nil
 	}
 
-	kept = make([]sharedintent.Row, 0, len(absent))
+	kept = make([]model.Row, 0, len(absent))
 	for _, row := range absent {
 		if _, isGone := gone[row.GenerationID]; isGone {
 			drainable = append(drainable, row)
@@ -170,13 +170,13 @@ func DrainAbsentAcceptance(
 	runner string,
 	domain string,
 	reader IntentReader,
-	absent map[string]sharedintent.Row,
+	absent map[string]model.Row,
 	alreadyReported map[string]struct{},
 ) (drained []string, keptIDs []string, err error) {
 	if len(absent) == 0 {
 		return nil, nil, nil
 	}
-	rows := make([]sharedintent.Row, 0, len(absent))
+	rows := make([]model.Row, 0, len(absent))
 	for _, row := range absent {
 		rows = append(rows, row)
 	}
@@ -242,7 +242,7 @@ func LogAbsentAcceptanceTornWrites(
 	logger *slog.Logger,
 	runner string,
 	domain string,
-	kept []sharedintent.Row,
+	kept []model.Row,
 ) {
 	if len(kept) == 0 || logger == nil {
 		return

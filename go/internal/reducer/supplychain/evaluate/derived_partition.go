@@ -16,11 +16,11 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // AuthorizedScanImpactEvidence is one complete, loader-authorized target
@@ -54,7 +54,7 @@ func BuildAuthorizedScanImpactFindingsWithQuarantine(
 	targets []AuthorizedScanImpactEvidence,
 	joins map[OsAdvisoryJoinKey]int,
 	representatives map[OsRepresentativeOutcomeKey]int,
-) ([]scfinding.SupplyChainImpactFinding, []factdecode.QuarantinedFact, int, error) {
+) ([]scfinding.SupplyChainImpactFinding, []decode.QuarantinedFact, int, error) {
 	for _, finding := range legacyFindings {
 		if finding.ScanTargetID != "" || finding.ScanGenerationID != "" || len(finding.AuthorityDependencies) != 0 {
 			return nil, nil, 0, fmt.Errorf("derived finding passed as classified legacy input")
@@ -91,7 +91,7 @@ func BuildAuthorizedScanImpactFindingsWithQuarantine(
 		}
 	}
 	findings := slices.Clone(legacyFindings)
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	var dropped int
 	if len(targets) == 0 {
 		return findings, quarantined, dropped, nil
@@ -114,7 +114,7 @@ func BuildAuthorizedScanImpactFindingsWithQuarantine(
 		}
 		shared, exists := advisoryIndexes[cacheKey]
 		if !exists {
-			var advisoryQuarantined []factdecode.QuarantinedFact
+			var advisoryQuarantined []decode.QuarantinedFact
 			shared, advisoryQuarantined, err = BuildSupplyChainImpactIndexWithQuarantine(advisories)
 			if err != nil {
 				return nil, nil, 0, err
@@ -125,8 +125,8 @@ func BuildAuthorizedScanImpactFindingsWithQuarantine(
 			advisoryIndexes[cacheKey] = shared
 		}
 		index := shared
-		index.OsPackages = make(map[string][]supplychainmodel.OSPackage)
-		index.scannerAnalyses = make(map[string]supplychainmodel.ScannerAnalysis)
+		index.OsPackages = make(map[string][]model.OSPackage)
+		index.scannerAnalyses = make(map[string]model.ScannerAnalysis)
 		index.scannerAnalysisConflicts = nil
 		scanFacts := append(slices.Clone(target.OSPackages), target.Analyses...)
 		scanFacts, err = DeduplicateScanImpactEnvelopes(scanFacts)
@@ -153,7 +153,7 @@ func BuildAuthorizedScanImpactFindingsWithQuarantine(
 		targetClassified, targetDropped := appendSupplyChainImpactIndexFindings(nil, index)
 		dropped += targetDropped
 		targetFindings := CoalesceAndSortSupplyChainImpactFindings(targetClassified)
-		var targetOSRows []supplychainmodel.OSPackage
+		var targetOSRows []model.OSPackage
 		for _, rows := range index.OsPackages {
 			targetOSRows = append(targetOSRows, rows...)
 		}
@@ -198,7 +198,7 @@ func ValidateAuthorizedScanImpactEvidence(target AuthorizedScanImpactEvidence) e
 		if envelope.FactKind != facts.ScannerWorkerAnalysisFactKind || envelope.ScopeID != target.ScanTargetID || envelope.GenerationID != target.ScanGenerationID {
 			return fmt.Errorf("analysis outside scan target %q", target.ScanTargetID)
 		}
-		analysis, err := schemadecode.DecodeScannerWorkerAnalysis(envelope)
+		analysis, err := schema.DecodeScannerWorkerAnalysis(envelope)
 		if err != nil || analysis.AnalysisStatus != "completed" || analysis.CoverageStatus != "scanned" {
 			return fmt.Errorf("scan target %q has incomplete analysis coverage", target.ScanTargetID)
 		}
@@ -304,14 +304,14 @@ func AdvisoryMatchesTrustedSource(envelope facts.Envelope, dependency scfinding.
 		if sourceClass != "cisa_kev" {
 			return false
 		}
-		_, err := schemadecode.DecodeVulnerabilityKnownExploited(envelope)
+		_, err := schema.DecodeVulnerabilityKnownExploited(envelope)
 		return err == nil
 	case chain.VulnerabilityEPSSScoreFactKind:
 		// Kind-exact: only First EPSS emits this kind; see above.
 		if sourceClass != "first_epss" {
 			return false
 		}
-		_, err := schemadecode.DecodeVulnerabilityEPSSScore(envelope)
+		_, err := schema.DecodeVulnerabilityEPSSScore(envelope)
 		return err == nil
 	default:
 		if sourceClass == "cisa_kev" || sourceClass == "first_epss" {
@@ -333,18 +333,18 @@ func AdvisoryMatchesTrustedSource(envelope facts.Envelope, dependency scfinding.
 func advisorySourceClass(envelope facts.Envelope) (string, bool) {
 	switch envelope.FactKind {
 	case chain.VulnerabilityAffectedProductFactKind:
-		if _, err := schemadecode.DecodeVulnerabilityAffectedProduct(envelope); err != nil {
+		if _, err := schema.DecodeVulnerabilityAffectedProduct(envelope); err != nil {
 			return "", false
 		}
 		return "nvd", true
 	case chain.VulnerabilityCVEFactKind:
-		cve, err := schemadecode.DecodeVulnerabilityCVE(envelope)
+		cve, err := schema.DecodeVulnerabilityCVE(envelope)
 		if err != nil || cve.Source == nil {
 			return "", false
 		}
 		return *cve.Source, true
 	case chain.VulnerabilityAffectedPackageFactKind:
-		pkg, err := schemadecode.DecodeVulnerabilityAffectedPackage(envelope)
+		pkg, err := schema.DecodeVulnerabilityAffectedPackage(envelope)
 		if err != nil || pkg.Source == nil {
 			return "", false
 		}

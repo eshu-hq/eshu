@@ -18,7 +18,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -118,13 +118,13 @@ func admitCassetteFindings(ctx context.Context, beginner supplychaincore.SupplyC
 
 // cassetteFindingRows builds the versioned fact rows of the cassette's finding
 // facts for the origin scope and generation.
-func cassetteFindingRows(o enqueueAdvisoryGroupsOptions) ([]factwrite.VersionedRow, error) {
+func cassetteFindingRows(o enqueueAdvisoryGroupsOptions) ([]write.VersionedRow, error) {
 	file, err := cassette.LoadFile(o.cassettePath)
 	if err != nil {
 		return nil, fmt.Errorf("load cassette: %w", err)
 	}
 	now := time.Now().UTC()
-	rows := []factwrite.VersionedRow{}
+	rows := []write.VersionedRow{}
 	for _, scopeEntry := range file.Scopes {
 		if scopeEntry.ScopeID != o.scopeID || scopeEntry.GenerationID != o.generationID {
 			continue
@@ -142,7 +142,7 @@ func cassetteFindingRows(o enqueueAdvisoryGroupsOptions) ([]factwrite.VersionedR
 			if collectorKind == "" {
 				collectorKind = scopeEntry.CollectorKind
 			}
-			rows = append(rows, factwrite.VersionedRow{
+			rows = append(rows, write.VersionedRow{
 				FactID:           cassette.DeriveFactID(scopeEntry.ScopeID, scopeEntry.GenerationID, fact.StableFactKey),
 				ScopeID:          scopeEntry.ScopeID,
 				GenerationID:     scopeEntry.GenerationID,
@@ -176,7 +176,7 @@ func cassetteFindingRows(o enqueueAdvisoryGroupsOptions) ([]factwrite.VersionedR
 // scope dirty. A transaction without the supports maintainer is refused:
 // admitting facts that no support follows would leave the per-support table
 // behind the facts.
-func admitFindingRows(ctx context.Context, beginner supplychaincore.SupplyChainImpactBeginner, scopeID, generationID string, rows []factwrite.VersionedRow) error {
+func admitFindingRows(ctx context.Context, beginner supplychaincore.SupplyChainImpactBeginner, scopeID, generationID string, rows []write.VersionedRow) error {
 	tx, err := beginner.BeginSupplyChainImpactTx(ctx)
 	if err != nil {
 		return fmt.Errorf("begin finding admission transaction: %w", err)
@@ -193,7 +193,7 @@ func admitFindingRows(ctx context.Context, beginner supplychaincore.SupplyChainI
 	return nil
 }
 
-func admitFindingRowsInTx(ctx context.Context, tx supplychaincore.SupplyChainImpactTx, scopeID, generationID string, rows []factwrite.VersionedRow) error {
+func admitFindingRowsInTx(ctx context.Context, tx supplychaincore.SupplyChainImpactTx, scopeID, generationID string, rows []write.VersionedRow) error {
 	if _, ok := tx.(supplychaincore.SupplyChainImpactSupportsMaintainer); !ok {
 		return fmt.Errorf("finding admission transaction has no supports maintainer; admitted facts would have no supports")
 	}

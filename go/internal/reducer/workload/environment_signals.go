@@ -11,7 +11,7 @@ import (
 
 	environment "github.com/eshu-hq/eshu/go/internal/env/model"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
@@ -42,14 +42,14 @@ type ScopeOverlayEnvironmentFileFactLoader interface {
 // LoadWorkloadCandidateFacts loads the fact kinds needed to extract workload candidates.
 func LoadWorkloadCandidateFacts(
 	ctx context.Context,
-	loader factload.FactLoader,
+	loader load.FactLoader,
 	scopeID string,
 	generationID string,
 ) ([]facts.Envelope, error) {
 	if narrow, ok := loader.(ScopeWorkloadCandidateFactLoader); ok {
 		envelopes, err := narrow.ListScopeWorkloadCandidateFacts(ctx, scopeID, generationID)
 		if err != nil {
-			return nil, factload.ClassifyFactLoadError(err)
+			return nil, load.ClassifyFactLoadError(err)
 		}
 		slog.DebugContext(ctx, "loaded workload candidate facts",
 			log.ScopeID(scopeID), log.GenerationID(generationID),
@@ -57,12 +57,12 @@ func LoadWorkloadCandidateFacts(
 			slog.Int("envelope_count", len(envelopes)))
 		return envelopes, nil
 	}
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		loader,
 		scopeID,
 		generationID,
-		[]string{factload.FactKindRepository, factload.FactKindFile},
+		[]string{load.FactKindRepository, load.FactKindFile},
 	)
 	if err != nil {
 		return nil, err
@@ -77,14 +77,14 @@ func LoadWorkloadCandidateFacts(
 // LoadOverlayEnvironmentFileFacts loads file facts needed to extract overlay environments.
 func LoadOverlayEnvironmentFileFacts(
 	ctx context.Context,
-	loader factload.FactLoader,
+	loader load.FactLoader,
 	scopeID string,
 	generationID string,
 ) ([]facts.Envelope, error) {
 	if narrow, ok := loader.(ScopeOverlayEnvironmentFileFactLoader); ok {
 		envelopes, err := narrow.ListScopeOverlayEnvironmentFileFacts(ctx, scopeID, generationID)
 		if err != nil {
-			return nil, factload.ClassifyFactLoadError(err)
+			return nil, load.ClassifyFactLoadError(err)
 		}
 		slog.DebugContext(ctx, "loaded overlay environment file facts",
 			log.ScopeID(scopeID), log.GenerationID(generationID),
@@ -92,12 +92,12 @@ func LoadOverlayEnvironmentFileFacts(
 			slog.Int("envelope_count", len(envelopes)))
 		return envelopes, nil
 	}
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		loader,
 		scopeID,
 		generationID,
-		[]string{factload.FactKindFile},
+		[]string{load.FactKindFile},
 	)
 	if err != nil {
 		return nil, err

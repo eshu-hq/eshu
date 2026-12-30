@@ -9,12 +9,12 @@ import (
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 	"golang.org/x/mod/module"
 )
 
@@ -25,7 +25,7 @@ func Cpe23ProductKey(p version.ParsedCPE23) string {
 
 // OrderedStrings forwards to [payloadcore.OrderedStrings].
 func OrderedStrings(values []string) []string {
-	return payloadcore.OrderedStrings(values)
+	return payload.OrderedStrings(values)
 }
 
 // NormalizeManifestLookupKey converts the in-memory NUL-delimited
@@ -121,11 +121,11 @@ const CatalogAssetKeyKindPackageID = "package_id"
 type AssetCPEKey = contractsupply.AssetCPEKey
 
 // SupplyChainAffectedPackageNameCandidates executes supply-chain reducer logic in the evaluate package.
-func SupplyChainAffectedPackageNameCandidates(pkg supplychainmodel.AffectedPackage) []string {
+func SupplyChainAffectedPackageNameCandidates(pkg model.AffectedPackage) []string {
 	candidates := []string{pkg.Name}
 	candidates = append(candidates, reach.PackageNameFromPURL(pkg.PURL))
 	candidates = append(candidates, reach.PackageNameFromPackageID(pkg.PackageID))
-	return payloadcore.UniqueSortedStrings(candidates)
+	return payload.UniqueSortedStrings(candidates)
 }
 
 // CatalogAssetKeyKindPURLKey defines a supply-chain domain constant in the evaluate package.

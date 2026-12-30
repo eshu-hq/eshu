@@ -11,8 +11,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // TestJoinableRepresentativeChoiceIgnoresFactOrder pins the choice among several
@@ -22,8 +22,8 @@ import (
 func TestJoinableRepresentativeChoiceIgnoresFactOrder(t *testing.T) {
 	t.Parallel()
 	index := osPackageRowForTest(t)
-	fact := func(factID, source, ecosystem, advisoryID string) supplychainmodel.AffectedPackage {
-		return supplychainmodel.AffectedPackage{
+	fact := func(factID, source, ecosystem, advisoryID string) model.AffectedPackage {
+		return model.AffectedPackage{
 			FactID: factID, Source: source, Ecosystem: ecosystem, AdvisoryID: advisoryID,
 			PackageID: testutil.RepJoinPackageID, PURL: testutil.RepJoinPURL, Name: "curl",
 		}
@@ -32,16 +32,16 @@ func TestJoinableRepresentativeChoiceIgnoresFactOrder(t *testing.T) {
 	loser := fact("a-loser", "debian", "deb", "DSA-1")
 	for _, tc := range []struct {
 		name  string
-		facts []supplychainmodel.AffectedPackage
+		facts []model.AffectedPackage
 		want  string
 	}{
-		{"the row's vendor outranks OSV", []supplychainmodel.AffectedPackage{
+		{"the row's vendor outranks OSV", []model.AffectedPackage{
 			loser, fact("z-osv", "osv", "os", "OSV-1"), fact("b-ubuntu", "ubuntu", "deb", "USN-1"),
 		}, "b-ubuntu"},
-		{"source breaks a rank tie", []supplychainmodel.AffectedPackage{
+		{"source breaks a rank tie", []model.AffectedPackage{
 			loser, fact("b-ubuntu", "ubuntu", "deb", "USN-1"), fact("z-upper", "UBUNTU", "deb", "USN-2"),
 		}, "z-upper"},
-		{"fact id breaks a source tie", []supplychainmodel.AffectedPackage{
+		{"fact id breaks a source tie", []model.AffectedPackage{
 			loser, fact("c-ubuntu", "ubuntu", "deb", "USN-1"), fact("b-ubuntu", "ubuntu", "deb", "USN-2"),
 		}, "b-ubuntu"},
 	} {
@@ -89,7 +89,7 @@ func TestJoinableRepresentativeRanksUnderEveryRowVendor(t *testing.T) {
 		t.Run(tc.vendor, func(t *testing.T) {
 			t.Parallel()
 			row := tc.row.Envelope()
-			rows := []supplychainmodel.AffectedPackage{
+			rows := []model.AffectedPackage{
 				{FactID: "z-vendor", Source: tc.vendor, AdvisoryID: "VND-1", Ecosystem: "os", PackageID: tc.packageID, PURL: tc.packageID + tc.query, Name: "curl"},
 				{FactID: "a-osv", Source: "osv", AdvisoryID: "OSV-1", Ecosystem: "os", PackageID: tc.packageID, PURL: tc.packageID + tc.query, Name: "curl"},
 				{FactID: "b-nvd", Source: "nvd", AdvisoryID: "NVD-1", Ecosystem: "os", PackageID: tc.packageID, Name: "curl"},
@@ -120,13 +120,13 @@ func TestJoinableRepresentativeRanksUnderEveryRowVendor(t *testing.T) {
 // nothing.
 func TestRepresentativeHonorsTheJoinMark(t *testing.T) {
 	t.Parallel()
-	ranked := supplychainmodel.AffectedPackage{FactID: "ranked", Source: "debian", Ecosystem: "deb"}
-	joining := supplychainmodel.AffectedPackage{FactID: "joining", Source: "ubuntu", Ecosystem: "deb"}
-	if got := advisory.RepresentativeAffectedPackage([]supplychainmodel.AffectedPackage{ranked, joining}).FactID; got != "ranked" {
+	ranked := model.AffectedPackage{FactID: "ranked", Source: "debian", Ecosystem: "deb"}
+	joining := model.AffectedPackage{FactID: "joining", Source: "ubuntu", Ecosystem: "deb"}
+	if got := advisory.RepresentativeAffectedPackage([]model.AffectedPackage{ranked, joining}).FactID; got != "ranked" {
 		t.Fatalf("with no mark, representative = %q, want source order's ranked fact", got)
 	}
 	joining.JoinRepresentative = true
-	for _, order := range [][]supplychainmodel.AffectedPackage{{ranked, joining}, {joining, ranked}} {
+	for _, order := range [][]model.AffectedPackage{{ranked, joining}, {joining, ranked}} {
 		if got := advisory.RepresentativeAffectedPackage(order).FactID; got != "joining" {
 			t.Fatalf("representative = %q, want the marked fact", got)
 		}
@@ -139,12 +139,12 @@ func TestRepresentativeHonorsTheJoinMark(t *testing.T) {
 // under one table, so the ranking change moves nothing here (#9990).
 func TestLanguageGroupKeepsItsPickAcrossEcosystemSpellings(t *testing.T) {
 	t.Parallel()
-	fact := func(factID, source, ecosystem string) supplychainmodel.AffectedPackage {
-		return supplychainmodel.AffectedPackage{FactID: factID, Source: source, Ecosystem: ecosystem}
+	fact := func(factID, source, ecosystem string) model.AffectedPackage {
+		return model.AffectedPackage{FactID: factID, Source: source, Ecosystem: ecosystem}
 	}
 	for _, spellings := range [][2]string{{"gem", "rubygems"}, {"packagist", "composer"}, {"golang", "go"}, {"", "npm"}} {
 		ghsa, osv := fact("ghsa", "ghsa", spellings[0]), fact("osv", "osv", spellings[1])
-		for _, order := range [][]supplychainmodel.AffectedPackage{{ghsa, osv}, {osv, ghsa}} {
+		for _, order := range [][]model.AffectedPackage{{ghsa, osv}, {osv, ghsa}} {
 			if got := advisory.RepresentativeAffectedPackage(order).FactID; got != "ghsa" {
 				t.Errorf("%v: representative of %s,%s = %q, want the language table's ghsa", spellings, order[0].FactID, order[1].FactID, got)
 			}

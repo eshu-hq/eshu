@@ -7,8 +7,8 @@ import (
 	"context"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // This package moved out of the flat internal/reducer root under issue #6061,
@@ -33,20 +33,20 @@ func (f *stubFactLoader) ListFacts(_ context.Context, _, _ string) ([]facts.Enve
 // Handler emits, so handler tests assert on emitted
 // intents instead of direct edge writes (#2868).
 type stubIntentWriter struct {
-	rows []sharedintent.Row
+	rows []model.Row
 }
 
-func (w *stubIntentWriter) UpsertIntents(_ context.Context, rows []sharedintent.Row) error {
+func (w *stubIntentWriter) UpsertIntents(_ context.Context, rows []model.Row) error {
 	w.rows = append(w.rows, rows...)
 	return nil
 }
 
 // refreshRows returns the per-repo refresh intents (the rows that own the
 // retract) the writer captured.
-func (w *stubIntentWriter) refreshRows() []sharedintent.Row {
-	var out []sharedintent.Row
+func (w *stubIntentWriter) refreshRows() []model.Row {
+	var out []model.Row
 	for _, row := range w.rows {
-		if sharedintent.IsRepoRefreshRow(row) {
+		if model.IsRepoRefreshRow(row) {
 			out = append(out, row)
 		}
 	}
@@ -54,10 +54,10 @@ func (w *stubIntentWriter) refreshRows() []sharedintent.Row {
 }
 
 // edgeRows returns the write-only per-edge intents the writer captured.
-func (w *stubIntentWriter) edgeRows() []sharedintent.Row {
-	var out []sharedintent.Row
+func (w *stubIntentWriter) edgeRows() []model.Row {
+	var out []model.Row
 	for _, row := range w.rows {
-		if !sharedintent.IsRepoRefreshRow(row) {
+		if !model.IsRepoRefreshRow(row) {
 			out = append(out, row)
 		}
 	}
@@ -69,7 +69,7 @@ func (w *stubIntentWriter) edgeRows() []sharedintent.Row {
 // sql_relationship_root_test_helpers_test.go's sqlRelationshipRepositoryEnvelope(false, nil).
 func shellRepositoryEnvelope() facts.Envelope {
 	return facts.Envelope{
-		FactKind: factload.FactKindRepository,
+		FactKind: load.FactKindRepository,
 		ScopeID:  "scope-db",
 		Payload: map[string]any{
 			"repo_id":       "repo-123",

@@ -8,11 +8,11 @@ import (
 	"strings"
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core/cvss"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // AdvisorySourcePriority returns the rank for one logical advisory source in
@@ -274,7 +274,7 @@ func SelectAdvisoryProvenance(
 			selection.EvidenceFactIDs = append(selection.EvidenceFactIDs, observation.AffectedFactID)
 		}
 	}
-	selection.EvidenceFactIDs = payloadcore.UniqueSortedStrings(selection.EvidenceFactIDs)
+	selection.EvidenceFactIDs = payload.UniqueSortedStrings(selection.EvidenceFactIDs)
 	return selection
 }
 
@@ -372,13 +372,13 @@ func selectFallbackSeverity(selection *AdvisoryProvenanceSelection, sorted []Adv
 // ProductAdvisoryID names a non-OS product finding after its canonical CVE id
 // when CVE-keyed, keeping the record's own advisory id for OS advisories and
 // non-CVE records (#11103).
-func ProductAdvisoryID(cve supplychainmodel.ImpactCVE) string {
+func ProductAdvisoryID(cve model.ImpactCVE) string {
 	if !IsOSVendorAdvisorySource(scversion.ClassifyAdvisorySource(cve.Source, cve.AdvisoryID)) && OsAdvisoryUpstreamSource(cve) == "" {
 		if cveID, ok := UpstreamCVEKey(cve.CVEID); ok {
 			return cveID
 		}
 	}
-	return payloadcore.FirstNonBlank(cve.AdvisoryID, cve.CVEID)
+	return payload.FirstNonBlank(cve.AdvisoryID, cve.CVEID)
 }
 
 // ProvenanceFallbackAdvisory returns the non-canonical advisory source and id
@@ -397,6 +397,6 @@ func ProvenanceFallbackAdvisory(provenance AdvisoryProvenanceSelection, cves Sup
 	rep := cves.Representative()
 	return finding.AdvisorySourceObservation{
 		Source:     scversion.ClassifyAdvisorySource(rep.Source, rep.AdvisoryID),
-		AdvisoryID: payloadcore.FirstNonBlank(rep.AdvisoryID, rep.CVEID),
+		AdvisoryID: payload.FirstNonBlank(rep.AdvisoryID, rep.CVEID),
 	}
 }

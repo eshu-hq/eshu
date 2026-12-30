@@ -9,7 +9,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestCodeCallProjectionRunnerUsesBasePollIntervalWhileReadinessBlocked(t *testing.T) {
@@ -17,7 +17,7 @@ func TestCodeCallProjectionRunnerUsesBasePollIntervalWhileReadinessBlocked(t *te
 
 	now := time.Date(2026, time.April, 28, 17, 0, 0, 0, time.UTC)
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{
+		pendingByDomain: []model.Row{
 			{
 				IntentID:         "blocked-1",
 				ProjectionDomain: reducercontract.DomainCodeCalls,

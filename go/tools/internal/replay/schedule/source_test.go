@@ -7,8 +7,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/tools/internal/replay/schedule"
 )
 
@@ -100,6 +100,6 @@ func TestScheduledWorkSourceClaimBatchHonorsLimitAndOrder(t *testing.T) {
 func TestScheduledWorkSourceSatisfiesReducerInterfaces(t *testing.T) {
 	t.Parallel()
 
-	var _ reducer.WorkSource = (*schedulereplay.ScheduledWorkSource)(nil)
-	var _ reducer.BatchWorkSource = (*schedulereplay.ScheduledWorkSource)(nil)
+	var _ engine.WorkSource = (*schedulereplay.ScheduledWorkSource)(nil)
+	var _ engine.BatchWorkSource = (*schedulereplay.ScheduledWorkSource)(nil)
 }

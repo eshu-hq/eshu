@@ -10,8 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/obscoverage/assets"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/observability/coverage/assets"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -105,7 +105,7 @@ func (h ObservabilityCoverageCorrelationHandler) projectReadModelAndGraph(
 	ctx context.Context,
 	intent reducercontract.Intent,
 	envelopes []facts.Envelope,
-) (quarantined []factdecode.QuarantinedFact, superseded bool, err error) {
+) (quarantined []decode.QuarantinedFact, superseded bool, err error) {
 	if h.AssetsProjector != nil {
 		assetResult, projectErr := h.AssetsProjector.Project(ctx, obsassets.Request{
 			ScopeID:      intent.ScopeID,
@@ -125,7 +125,7 @@ func (h ObservabilityCoverageCorrelationHandler) projectReadModelAndGraph(
 		// The projector decodes the same envelopes the decision builders
 		// already decoded, so one malformed fact can arrive twice; count
 		// it once.
-		quarantined = factdecode.DedupeQuarantined(quarantined, assetResult.Quarantined)
+		quarantined = decode.DedupeQuarantined(quarantined, assetResult.Quarantined)
 	}
 	if h.TopologyWriter != nil {
 		if quarantined, err = h.projectTopology(ctx, intent, envelopes, quarantined); err != nil {
@@ -139,13 +139,13 @@ func (h ObservabilityCoverageCorrelationHandler) projectTopology(
 	ctx context.Context,
 	intent reducercontract.Intent,
 	envelopes []facts.Envelope,
-	quarantined []factdecode.QuarantinedFact,
-) ([]factdecode.QuarantinedFact, error) {
+	quarantined []decode.QuarantinedFact,
+) ([]decode.QuarantinedFact, error) {
 	_, _, topologyQuarantined, err := projectObservabilityTopology(ctx, h.TopologyWriter, intent.ScopeID, intent.GenerationID, envelopes)
 	if err != nil {
 		return nil, err
 	}
-	return factdecode.DedupeQuarantined(quarantined, topologyQuarantined), nil
+	return decode.DedupeQuarantined(quarantined, topologyQuarantined), nil
 }
 
 // supersededResult is the zero-write result for an intent whose generation

@@ -9,9 +9,9 @@ import (
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // s3BucketARNInfix marks the start of the bucket-name tail in an S3 bucket
@@ -45,16 +45,16 @@ type S3BucketJoinIndex struct {
 // BuildS3BucketJoinIndex builds the bounded in-memory index from the scope
 // generation's aws_resource fact envelopes, keeping only aws_s3_bucket
 // resources and keying each by its bucket name.
-func BuildS3BucketJoinIndex(envelopes []facts.Envelope) (S3BucketJoinIndex, []factdecode.QuarantinedFact, error) {
+func BuildS3BucketJoinIndex(envelopes []facts.Envelope) (S3BucketJoinIndex, []decode.QuarantinedFact, error) {
 	index := S3BucketJoinIndex{byName: make(map[string]string, len(envelopes))}
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		if env.FactKind != cloud.AWSResourceFactKind {
 			continue
 		}
-		resource, err := schemadecode.DecodeAWSResource(env)
+		resource, err := schema.DecodeAWSResource(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return S3BucketJoinIndex{}, nil, fatal
 			}
@@ -66,7 +66,7 @@ func BuildS3BucketJoinIndex(envelopes []facts.Envelope) (S3BucketJoinIndex, []fa
 		if resource.ResourceType != awsv1.ResourceTypeS3Bucket {
 			continue
 		}
-		arn := payloadcore.DerefString(resource.ARN)
+		arn := payload.DerefString(resource.ARN)
 		resourceID := resource.ResourceID
 		if resourceID == "" {
 			resourceID = arn
@@ -102,10 +102,10 @@ func (i S3BucketJoinIndex) Resolve(name string) (string, bool) {
 // canonical name lets the by-name index match a bare logging_target_bucket
 // value. It reads only the typed struct, never the raw envelope payload.
 func s3BucketName(resource awsv1.Resource) string {
-	if name := strings.TrimSpace(payloadcore.DerefString(resource.Name)); name != "" {
+	if name := strings.TrimSpace(payload.DerefString(resource.Name)); name != "" {
 		return name
 	}
-	if name := S3BucketNameFromARN(payloadcore.DerefString(resource.ARN)); name != "" {
+	if name := S3BucketNameFromARN(payload.DerefString(resource.ARN)); name != "" {
 		return name
 	}
 	if name := S3BucketNameFromARN(resource.ResourceID); name != "" {
@@ -115,7 +115,7 @@ func s3BucketName(resource awsv1.Resource) string {
 	// payloadStrings(env.Payload, "", "correlation_anchors") sorted the anchors,
 	// so when a bucket carries more than one s3:// anchor the first match is
 	// deterministic by sort order, not raw emit order.
-	for _, anchor := range payloadcore.UniqueSortedStrings(resource.CorrelationAnchors) {
+	for _, anchor := range payload.UniqueSortedStrings(resource.CorrelationAnchors) {
 		if strings.HasPrefix(anchor, "s3://") {
 			if name := strings.TrimSpace(strings.TrimPrefix(anchor, "s3://")); name != "" {
 				return name
@@ -145,8 +145,8 @@ func S3BucketNameFromARN(arn string) string {
 // construction (NewS3BucketPostureEnvelope requires bucket_arn or bucket_name),
 // which is why both are optional either-or fields on the struct.
 func S3PostureBucketName(posture awsv1.S3BucketPosture) string {
-	if name := strings.TrimSpace(payloadcore.DerefString(posture.BucketName)); name != "" {
+	if name := strings.TrimSpace(payload.DerefString(posture.BucketName)); name != "" {
 		return name
 	}
-	return S3BucketNameFromARN(payloadcore.DerefString(posture.BucketARN))
+	return S3BucketNameFromARN(payload.DerefString(posture.BucketARN))
 }

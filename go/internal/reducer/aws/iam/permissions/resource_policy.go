@@ -10,11 +10,11 @@ import (
 	iamv1 "github.com/eshu-hq/eshu-sdk/factschema/iam/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 type iamCanPerformResourcePolicyDenyKey struct {
@@ -49,27 +49,27 @@ func flattenResourcePolicyEnvelopeSets(sets [][]facts.Envelope) []facts.Envelope
 }
 
 func addIAMCanPerformResourcePolicyEdges(
-	index cloudjoin.CloudResourceJoinIndex,
+	index join.CloudResourceJoinIndex,
 	envelopes []facts.Envelope,
 	catalog map[string]Action,
-	edges map[iampolicy.EdgeKey]*iamCanPerformEdgeAccumulator,
+	edges map[policy.EdgeKey]*iamCanPerformEdgeAccumulator,
 	tally *iamCanPerformTally,
-) ([]factdecode.QuarantinedFact, error) {
+) ([]decode.QuarantinedFact, error) {
 	if len(envelopes) == 0 {
 		return nil, nil
 	}
 	catalogActions := iamCanPerformCatalogActionsFromCatalog(catalog)
 	denied := make(map[iamCanPerformResourcePolicyDenyKey]struct{})
 	allows := make([]iamCanPerformResourcePolicyAllow, 0)
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 
 	for _, env := range envelopes {
 		if env.FactKind != cloud.AWSResourcePolicyPermissionFactKind || env.IsTombstone {
 			continue
 		}
-		permission, err := schemadecode.DecodeAWSResourcePolicyPermission(env)
+		permission, err := schema.DecodeAWSResourcePolicyPermission(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, fatal
 			}
@@ -83,13 +83,13 @@ func addIAMCanPerformResourcePolicyEdges(
 		if effect != "Allow" && effect != "Deny" {
 			continue
 		}
-		if !iampolicy.StatementTouchesCatalog(actions, catalogActions) {
+		if !policy.StatementTouchesCatalog(actions, catalogActions) {
 			if effect == "Allow" {
 				countIAMCanPerformUncatalogued(actions, catalogActions, tally)
 			}
 			continue
 		}
-		hasConditions := payloadcore.DerefBool(permission.HasConditions)
+		hasConditions := payload.DerefBool(permission.HasConditions)
 		hasNotActions := len(permission.NotActions) > 0
 		hasNotResources := len(permission.NotResources) > 0
 		if hasConditions || hasNotActions || hasNotResources {
@@ -113,12 +113,12 @@ func addIAMCanPerformResourcePolicyEdges(
 			if resourceType != entry.ExpectedResourceType {
 				continue
 			}
-			if !iampolicy.AllowStatementTouches(actions, entry.Action) {
+			if !policy.AllowStatementTouches(actions, entry.Action) {
 				continue
 			}
 			resourceUID, mode, status := resolveIAMCanPerformResourcePolicyTarget(index, permission, entry)
 			switch status {
-			case iampolicy.TargetResolved:
+			case policy.TargetResolved:
 				for _, principalUID := range principalUIDs {
 					key := iamCanPerformResourcePolicyDenyKey{
 						principalUID: principalUID,
@@ -136,7 +136,7 @@ func addIAMCanPerformResourcePolicyEdges(
 						mode:         mode,
 					})
 				}
-			case iampolicy.TargetAmbiguous:
+			case policy.TargetAmbiguous:
 				tally.skippedAmbiguous++
 			default:
 				tally.skippedUnresolved++
@@ -180,11 +180,11 @@ func countIAMCanPerformUncatalogued(actions []string, catalogActions map[string]
 }
 
 func resolveIAMCanPerformResourcePolicyPrincipals(
-	index cloudjoin.CloudResourceJoinIndex,
+	index join.CloudResourceJoinIndex,
 	permission iamv1.ResourcePolicyPermission,
 	tally *iamCanPerformTally,
 ) []string {
-	if payloadcore.DerefBool(permission.IsPublic) {
+	if payload.DerefBool(permission.IsPublic) {
 		tally.skippedAmbiguous++
 		return nil
 	}
@@ -196,8 +196,8 @@ func resolveIAMCanPerformResourcePolicyPrincipals(
 	seen := make(map[string]struct{}, len(principalARNs))
 	out := make([]string, 0, len(principalARNs))
 	for _, arn := range principalARNs {
-		switch iampolicy.ResourceTypeOfARN(arn) {
-		case iampolicy.ResourceTypeRole, iampolicy.ResourceTypeUser:
+		switch policy.ResourceTypeOfARN(arn) {
+		case policy.ResourceTypeRole, policy.ResourceTypeUser:
 		default:
 			tally.skippedUnresolved++
 			continue
@@ -218,28 +218,28 @@ func resolveIAMCanPerformResourcePolicyPrincipals(
 }
 
 func resolveIAMCanPerformResourcePolicyTarget(
-	index cloudjoin.CloudResourceJoinIndex,
+	index join.CloudResourceJoinIndex,
 	permission iamv1.ResourcePolicyPermission,
 	entry Action,
-) (string, string, iampolicy.TargetStatus) {
+) (string, string, policy.TargetStatus) {
 	resourceARN := permission.ResourceARN
 	if resourceARN == "" {
-		return "", "", iampolicy.TargetUnresolved
+		return "", "", policy.TargetUnresolved
 	}
 	if permission.ResourceType != entry.ExpectedResourceType {
-		return "", "", iampolicy.TargetUnresolved
+		return "", "", policy.TargetUnresolved
 	}
 	if iamCanPerformResourceTypeOfARN(resourceARN) != entry.ExpectedResourceType {
-		return "", "", iampolicy.TargetUnresolved
+		return "", "", policy.TargetUnresolved
 	}
 	if !iamCanPerformResourcePolicyAppliesToAttachedResource(permission, resourceARN, entry.ExpectedResourceType) {
-		return "", "", iampolicy.TargetUnresolved
+		return "", "", policy.TargetUnresolved
 	}
 	uid, ok := index.ByARN[resourceARN]
 	if !ok {
-		return "", "", iampolicy.TargetUnresolved
+		return "", "", policy.TargetUnresolved
 	}
-	return uid, iamCanPerformResolutionExactARN, iampolicy.TargetResolved
+	return uid, iamCanPerformResolutionExactARN, policy.TargetResolved
 }
 
 func iamCanPerformResourcePolicyAppliesToAttachedResource(
@@ -259,7 +259,7 @@ func iamCanPerformResourcePolicyAppliesToAttachedResource(
 			return true
 		case strings.HasPrefix(pattern, resourceARN+"/"):
 			return true
-		case iampolicy.GlobMatch(pattern, resourceARN):
+		case policy.GlobMatch(pattern, resourceARN):
 			return true
 		}
 	}

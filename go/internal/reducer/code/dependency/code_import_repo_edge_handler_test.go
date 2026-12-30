@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -260,7 +260,7 @@ func TestCodeImportRepoEdgeHandlerSkipsUnresolvedImport(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("enqueued intents = %d, want 1 refresh/retract intent", len(rows))
 	}
-	if got := payloadcore.AnyToString(rows[0].Payload["action"]); got != "retract" {
+	if got := payload.AnyToString(rows[0].Payload["action"]); got != "retract" {
 		t.Errorf("action = %q, want retract", got)
 	}
 }
@@ -315,13 +315,13 @@ func TestCodeImportRepoEdgeHandlerEmitsRefreshIntentWhenOwnerlessFullSnapshot(t 
 		t.Fatalf("enqueued intents = %d, want 1 refresh/retract intent", len(rows))
 	}
 	row := rows[0]
-	if got := payloadcore.AnyToString(row.Payload["action"]); got != "retract" {
+	if got := payload.AnyToString(row.Payload["action"]); got != "retract" {
 		t.Errorf("action = %q, want retract", got)
 	}
-	if got := payloadcore.AnyToString(row.Payload["evidence_source"]); got != codeImportEvidenceSource {
+	if got := payload.AnyToString(row.Payload["evidence_source"]); got != codeImportEvidenceSource {
 		t.Errorf("evidence_source = %q, want %q", got, codeImportEvidenceSource)
 	}
-	if got := payloadcore.AnyToString(row.Payload["repo_id"]); got != "consumer-repo" {
+	if got := payload.AnyToString(row.Payload["repo_id"]); got != "consumer-repo" {
 		t.Errorf("repo_id = %q, want consumer-repo", got)
 	}
 }

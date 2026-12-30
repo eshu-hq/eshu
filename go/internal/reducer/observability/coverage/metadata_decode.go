@@ -5,7 +5,7 @@ package coverage
 
 import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // observabilityMetadataView is the flat, typed read view the coverage-metadata
@@ -109,103 +109,103 @@ func (v observabilityMetadataView) objectRefCandidates() []string {
 func decodeObservabilityMetadataView(env facts.Envelope) (observabilityMetadataView, error) {
 	switch env.FactKind {
 	case facts.ObservabilityDeclaredFolderFactKind:
-		s, err := schemadecode.DecodeObservabilityDeclaredFolder(env)
+		s, err := schema.DecodeObservabilityDeclaredFolder(env)
 		if err != nil {
 			return observabilityMetadataView{}, err
 		}
 		return viewFromDeclaredFolder(s), nil
 	case facts.ObservabilityDeclaredDashboardFactKind:
-		s, err := schemadecode.DecodeObservabilityDeclaredDashboard(env)
+		s, err := schema.DecodeObservabilityDeclaredDashboard(env)
 		if err != nil {
 			return observabilityMetadataView{}, err
 		}
 		return viewFromDeclaredDashboard(s), nil
 	case facts.ObservabilityDeclaredDatasourceFactKind:
-		s, err := schemadecode.DecodeObservabilityDeclaredDatasource(env)
+		s, err := schema.DecodeObservabilityDeclaredDatasource(env)
 		if err != nil {
 			return observabilityMetadataView{}, err
 		}
 		return viewFromDeclaredDatasource(s), nil
 	case facts.ObservabilityDeclaredAlertRuleFactKind:
-		s, err := schemadecode.DecodeObservabilityDeclaredAlertRule(env)
+		s, err := schema.DecodeObservabilityDeclaredAlertRule(env)
 		if err != nil {
 			return observabilityMetadataView{}, err
 		}
 		return viewFromDeclaredAlertRule(s), nil
 	case facts.ObservabilityDeclaredScrapeConfigFactKind:
-		s, err := schemadecode.DecodeObservabilityDeclaredScrapeConfig(env)
+		s, err := schema.DecodeObservabilityDeclaredScrapeConfig(env)
 		if err != nil {
 			return observabilityMetadataView{}, err
 		}
 		return viewFromDeclaredScrapeConfig(s), nil
 	case facts.ObservabilityDeclaredMetricRuleFactKind:
-		s, err := schemadecode.DecodeObservabilityDeclaredMetricRule(env)
+		s, err := schema.DecodeObservabilityDeclaredMetricRule(env)
 		if err != nil {
 			return observabilityMetadataView{}, err
 		}
 		return viewFromDeclaredMetricRule(s), nil
 	case facts.ObservabilityDeclaredMetricRouteFactKind:
-		s, err := schemadecode.DecodeObservabilityDeclaredMetricRoute(env)
+		s, err := schema.DecodeObservabilityDeclaredMetricRoute(env)
 		if err != nil {
 			return observabilityMetadataView{}, err
 		}
 		return viewFromDeclaredMetricRoute(s), nil
 	case facts.ObservabilityDeclaredLogRouteFactKind:
-		s, err := schemadecode.DecodeObservabilityDeclaredLogRoute(env)
+		s, err := schema.DecodeObservabilityDeclaredLogRoute(env)
 		if err != nil {
 			return observabilityMetadataView{}, err
 		}
 		return viewFromDeclaredLogRoute(s), nil
 	case facts.ObservabilityDeclaredTraceRouteFactKind:
-		s, err := schemadecode.DecodeObservabilityDeclaredTraceRoute(env)
+		s, err := schema.DecodeObservabilityDeclaredTraceRoute(env)
 		if err != nil {
 			return observabilityMetadataView{}, err
 		}
 		return viewFromDeclaredTraceRoute(s), nil
 	case facts.ObservabilityAppliedResourceFactKind:
-		s, err := schemadecode.DecodeObservabilityAppliedResource(env)
+		s, err := schema.DecodeObservabilityAppliedResource(env)
 		if err != nil {
 			return observabilityMetadataView{}, err
 		}
 		return viewFromAppliedResource(s), nil
 	case facts.ObservabilityAppliedSyncStateFactKind:
-		s, err := schemadecode.DecodeObservabilityAppliedSyncState(env)
+		s, err := schema.DecodeObservabilityAppliedSyncState(env)
 		if err != nil {
 			return observabilityMetadataView{}, err
 		}
 		return viewFromAppliedSyncState(s), nil
 	case facts.ObservabilityObservedDashboardFactKind:
-		s, err := schemadecode.DecodeObservabilityObservedDashboard(env)
+		s, err := schema.DecodeObservabilityObservedDashboard(env)
 		if err != nil {
 			return observabilityMetadataView{}, err
 		}
 		return viewFromObservedDashboard(s), nil
 	case facts.ObservabilityObservedTargetFactKind:
-		s, err := schemadecode.DecodeObservabilityObservedTarget(env)
+		s, err := schema.DecodeObservabilityObservedTarget(env)
 		if err != nil {
 			return observabilityMetadataView{}, err
 		}
 		return viewFromObservedTarget(s), nil
 	case facts.ObservabilityObservedRuleFactKind:
-		s, err := schemadecode.DecodeObservabilityObservedRule(env)
+		s, err := schema.DecodeObservabilityObservedRule(env)
 		if err != nil {
 			return observabilityMetadataView{}, err
 		}
 		return viewFromObservedRule(s), nil
 	case facts.ObservabilityObservedLogSignalFactKind:
-		s, err := schemadecode.DecodeObservabilityObservedLogSignal(env)
+		s, err := schema.DecodeObservabilityObservedLogSignal(env)
 		if err != nil {
 			return observabilityMetadataView{}, err
 		}
 		return viewFromObservedLogSignal(s), nil
 	case facts.ObservabilityObservedTraceSignalFactKind:
-		s, err := schemadecode.DecodeObservabilityObservedTraceSignal(env)
+		s, err := schema.DecodeObservabilityObservedTraceSignal(env)
 		if err != nil {
 			return observabilityMetadataView{}, err
 		}
 		return viewFromObservedTraceSignal(s), nil
 	case facts.ObservabilityCoverageWarningFactKind:
-		s, err := schemadecode.DecodeObservabilityCoverageWarning(env)
+		s, err := schema.DecodeObservabilityCoverageWarning(env)
 		if err != nil {
 			return observabilityMetadataView{}, err
 		}

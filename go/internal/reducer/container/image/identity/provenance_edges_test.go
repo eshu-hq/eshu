@@ -13,7 +13,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 func TestContainerImageBuiltFromRowsAdmitsExactDigestOnly(t *testing.T) {
@@ -359,7 +359,7 @@ func TestContainerImageBuiltFromRowsEmitNothingForDeployOnlyScope(t *testing.T) 
 	decisions := BuildContainerImageIdentityDecisions([]facts.Envelope{
 		{
 			FactID:   "content-entity-deploy-only",
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			Payload: map[string]any{
 				"repository_id": ciDigestProvenanceRunRepo,
 				"entity_metadata": map[string]any{

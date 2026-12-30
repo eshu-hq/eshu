@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // codeImportFileIdentity carries the decoded "file" fact fields the
@@ -36,7 +36,7 @@ type codeImportFileIdentity struct {
 // (matching the pre-Contract-System payloadcore.PayloadStr reads); language stays "" when
 // the parser did not detect one (File.Language is optional).
 func decodeCodegraphFileImportIdentity(envelope facts.Envelope) (codeImportFileIdentity, bool) {
-	file, err := schemadecode.DecodeCodegraphFile(envelope)
+	file, err := schema.DecodeCodegraphFile(envelope)
 	if err != nil {
 		return codeImportFileIdentity{}, false
 	}

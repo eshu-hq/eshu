@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 )
@@ -45,7 +45,7 @@ func resolveElixirAliasImportCallee(ctx shared.ResolveContext) (string, string, 
 }
 
 func elixirQualifiedCall(call map[string]any) (string, string, bool) {
-	fullName := strings.TrimSpace(payloadcore.AnyToString(call["full_name"]))
+	fullName := strings.TrimSpace(payload.AnyToString(call["full_name"]))
 	dot := strings.LastIndex(fullName, ".")
 	if dot <= 0 || dot >= len(fullName)-1 {
 		return "", "", false
@@ -60,15 +60,15 @@ func elixirAliasModuleName(fileData map[string]any, receiver string) string {
 	if receiver == "" {
 		return ""
 	}
-	for _, entry := range payloadcore.MapSlice(fileData["imports"]) {
-		if strings.TrimSpace(payloadcore.AnyToString(entry["import_type"])) != "alias" {
+	for _, entry := range payload.MapSlice(fileData["imports"]) {
+		if strings.TrimSpace(payload.AnyToString(entry["import_type"])) != "alias" {
 			continue
 		}
-		moduleName := strings.TrimSpace(payloadcore.AnyToString(entry["name"]))
+		moduleName := strings.TrimSpace(payload.AnyToString(entry["name"]))
 		if moduleName == "" {
 			continue
 		}
-		alias := strings.TrimSpace(payloadcore.AnyToString(entry["alias"]))
+		alias := strings.TrimSpace(payload.AnyToString(entry["alias"]))
 		if alias == "" {
 			alias = shared.TrailingName(moduleName)
 		}

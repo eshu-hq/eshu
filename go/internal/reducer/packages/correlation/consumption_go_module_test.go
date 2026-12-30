@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
 )
 
@@ -284,7 +284,7 @@ func goModContentEntityEnvelopeForRow(
 	}
 	return facts.Envelope{
 		FactID:        "manifest-dep:" + repoID + ":" + moduleName + ":" + relativePath,
-		FactKind:      factload.FactKindContentEntity,
+		FactKind:      load.FactKindContentEntity,
 		ObservedAt:    observedAt,
 		IsTombstone:   false,
 		SourceRef:     facts.Ref{SourceSystem: "git"},
@@ -327,7 +327,7 @@ func goSumContentEntityEnvelope(
 	kind, _ := row["checksum_kind"].(string)
 	return facts.Envelope{
 		FactID:        "go-sum:" + repoID + ":" + name + ":" + kind,
-		FactKind:      factload.FactKindContentEntity,
+		FactKind:      load.FactKindContentEntity,
 		ObservedAt:    observedAt,
 		IsTombstone:   false,
 		SourceRef:     facts.Ref{SourceSystem: "git"},

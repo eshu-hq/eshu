@@ -7,9 +7,9 @@ import (
 	"context"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 type activeCICDWorkflowImageFactLoader interface {
@@ -29,7 +29,7 @@ func cicdRunRepositoryIDs(envelopes []facts.Envelope) []string {
 		if envelope.FactKind != facts.CICDRunFactKind {
 			continue
 		}
-		run, err := schemadecode.DecodeCICDRun(envelope)
+		run, err := schema.DecodeCICDRun(envelope)
 		if err != nil {
 			continue
 		}
@@ -37,7 +37,7 @@ func cicdRunRepositoryIDs(envelopes []facts.Envelope) []string {
 			repositoryIDs = append(repositoryIDs, repositoryID)
 		}
 	}
-	return payloadcore.UniqueSortedStrings(repositoryIDs)
+	return payload.UniqueSortedStrings(repositoryIDs)
 }
 
 func (h CICDRunCorrelationHandler) loadActiveCICDWorkflowImageFacts(
@@ -53,7 +53,7 @@ func (h CICDRunCorrelationHandler) loadActiveCICDWorkflowImageFacts(
 	}
 	loaded, err := loader.ListActiveCICDWorkflowImageFacts(ctx, repositoryIDs)
 	if err != nil {
-		return nil, factload.ClassifyFactLoadError(err)
+		return nil, load.ClassifyFactLoadError(err)
 	}
 	return filterCICDWorkflowImageFactsForRepositories(loaded, repositoryIDs), nil
 }
@@ -115,7 +115,7 @@ func loadActiveCICDRunCorrelationFacts(
 	}
 	envelopes, err := loader.ListActiveCICDRunCorrelationFacts(ctx, digests, imageRefs)
 	if err != nil {
-		return nil, factload.ClassifyFactLoadError(err)
+		return nil, load.ClassifyFactLoadError(err)
 	}
 	return envelopes, nil
 }
@@ -142,7 +142,7 @@ func filterCICDWorkflowImageFactsForRepositories(
 		if _, duplicate := seenFactIDs[envelope.FactID]; duplicate {
 			continue
 		}
-		evidence, err := schemadecode.DecodeCICDWorkflowImageEvidence(envelope)
+		evidence, err := schema.DecodeCICDWorkflowImageEvidence(envelope)
 		if err == nil {
 			repositoryID := trimmedCICDField(evidence.RepositoryID)
 			if _, ok := requested[repositoryID]; !ok {

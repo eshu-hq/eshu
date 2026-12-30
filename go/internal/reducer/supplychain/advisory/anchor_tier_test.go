@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -150,7 +150,7 @@ func TestBestSupplyChainImageIdentitiesByDigestSkipsBlankAndFoldsDeterministical
 		digestTwo = "sha256:bbbb000000000000000000000000000000000000000000000000000000000002"
 		repoMajor = "repository:r_majority"
 		repoMinor = "repository:r_minority"
-		v2Format  = containerimage.ContainerImageIdentityFormatImageRef
+		v2Format  = identity.ContainerImageIdentityFormatImageRef
 	)
 
 	envelopes := []facts.Envelope{

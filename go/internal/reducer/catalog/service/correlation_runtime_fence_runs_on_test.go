@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 )
 
 // Fence proofs for the second RUNS_ON writer (#8169): the repo_dependency
@@ -50,7 +50,7 @@ func TestServiceCatalogHandlerRuntimeFenceDefersOnPendingRunsOnIntent(t *testing
 func TestServiceCatalogHandlerRuntimeFenceBoundsRunsOnIntentOnCreatedAt(t *testing.T) {
 	t.Parallel()
 
-	wedged := crossscope.ProducerReadinessMaxWait + time.Minute
+	wedged := scope.ProducerReadinessMaxWait + time.Minute
 	h := newRuntimeFenceHarness(map[string]RuntimeProducerState{"repo-checkout": runsOnPending(wedged)},
 		[]ServiceRuntimeInstance{runtimeFenceInstance})
 	if _, err := h.handler.Handle(context.Background(), runtimeFenceIntent(time.Minute)); err != nil {

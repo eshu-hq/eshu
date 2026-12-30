@@ -11,18 +11,18 @@ import (
 
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestCodeCallProjectionRunnerLoadAllAcceptanceUnitIntentsReturnsCappedChunk(t *testing.T) {
 	t.Parallel()
 
 	reader := &fakeCodeCallIntentStore{
-		acceptanceResponder: func(_ sharedintent.AcceptanceKey, limit int) ([]sharedintent.Row, error) {
-			rows := make([]sharedintent.Row, limit)
+		acceptanceResponder: func(_ model.AcceptanceKey, limit int) ([]model.Row, error) {
+			rows := make([]model.Row, limit)
 			for i := range rows {
-				rows[i] = sharedintent.Row{
+				rows[i] = model.Row{
 					IntentID:         "intent",
 					ProjectionDomain: reducercontract.DomainCodeCalls,
 					ScopeID:          "scope-a",
@@ -43,7 +43,7 @@ func TestCodeCallProjectionRunnerLoadAllAcceptanceUnitIntentsReturnsCappedChunk(
 		},
 	}
 
-	got, err := runner.loadAllAcceptanceUnitIntents(context.Background(), sharedintent.AcceptanceKey{
+	got, err := runner.loadAllAcceptanceUnitIntents(context.Background(), model.AcceptanceKey{
 		ScopeID:          "scope-a",
 		AcceptanceUnitID: "repo-a",
 		SourceRunID:      "run-1",
@@ -66,9 +66,9 @@ func TestCodeCallProjectionRunnerLoadAllAcceptanceUnitIntentsAllowsLargeConfigur
 	t.Parallel()
 
 	const rowCount = 10_001
-	rows := make([]sharedintent.Row, rowCount)
+	rows := make([]model.Row, rowCount)
 	for i := range rows {
-		rows[i] = sharedintent.Row{
+		rows[i] = model.Row{
 			IntentID:         "intent-" + strconv.Itoa(i),
 			ProjectionDomain: reducercontract.DomainCodeCalls,
 			ScopeID:          "scope-a",
@@ -80,7 +80,7 @@ func TestCodeCallProjectionRunnerLoadAllAcceptanceUnitIntentsAllowsLargeConfigur
 		}
 	}
 	reader := &fakeCodeCallIntentStore{
-		pendingByAcceptance: map[string][]sharedintent.Row{
+		pendingByAcceptance: map[string][]model.Row{
 			"scope-a|repo-a|run-1": rows,
 		},
 	}
@@ -92,7 +92,7 @@ func TestCodeCallProjectionRunnerLoadAllAcceptanceUnitIntentsAllowsLargeConfigur
 		},
 	}
 
-	got, err := runner.loadAllAcceptanceUnitIntents(context.Background(), sharedintent.AcceptanceKey{
+	got, err := runner.loadAllAcceptanceUnitIntents(context.Background(), model.AcceptanceKey{
 		ScopeID:          "scope-a",
 		AcceptanceUnitID: "repo-a",
 		SourceRunID:      "run-1",
@@ -112,12 +112,12 @@ func TestCodeCallProjectionRunnerLoadsSelectedPartitionDirectly(t *testing.T) {
 	t.Parallel()
 
 	const targetRows = 120
-	key := sharedintent.AcceptanceKey{
+	key := model.AcceptanceKey{
 		ScopeID:          "scope-a",
 		AcceptanceUnitID: "repo-a",
 		SourceRunID:      "run-1",
 	}
-	rows := make([]sharedintent.Row, 0, 320)
+	rows := make([]model.Row, 0, 320)
 	for i := 0; i < 200; i++ {
 		row := codeCallProjectionTestRow("other-"+strconv.Itoa(i), "gen-1", time.Date(2026, time.April, 27, 9, 0, 0, i, time.UTC))
 		row.PartitionKey = "code-calls:v1:files:repo-a:other"
@@ -129,7 +129,7 @@ func TestCodeCallProjectionRunnerLoadsSelectedPartitionDirectly(t *testing.T) {
 		rows = append(rows, row)
 	}
 	baseReader := &fakeCodeCallIntentStore{
-		pendingByAcceptance: map[string][]sharedintent.Row{"scope-a|repo-a|run-1": rows},
+		pendingByAcceptance: map[string][]model.Row{"scope-a|repo-a|run-1": rows},
 	}
 	reader := &partitionAwareCodeCallIntentStore{fakeCodeCallIntentStore: baseReader}
 	runner := Runner{
@@ -167,17 +167,17 @@ type partitionAwareCodeCallIntentStore struct {
 
 func (p *partitionAwareCodeCallIntentStore) ListPendingAcceptanceUnitPartitionIntents(
 	_ context.Context,
-	key sharedintent.AcceptanceKey,
+	key model.AcceptanceKey,
 	_ string,
 	partitionKey string,
 	limit int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
 	p.partitionLimitRequests = append(p.partitionLimitRequests, limit)
 	sourceRows := p.pendingByAcceptance[key.ScopeID+"|"+key.AcceptanceUnitID+"|"+key.SourceRunID]
-	rows := make([]sharedintent.Row, 0, len(sourceRows))
+	rows := make([]model.Row, 0, len(sourceRows))
 	for _, row := range sourceRows {
 		if row.CompletedAt != nil || row.PartitionKey != partitionKey {
 			continue
@@ -195,7 +195,7 @@ func TestCodeCallProjectionRunnerRetractRepoPreservesDeltaFileScope(t *testing.T
 
 	writer := &recordingCodeCallProjectionEdgeWriter{}
 	runner := Runner{EdgeWriter: writer}
-	rows := []sharedintent.Row{
+	rows := []model.Row{
 		{
 			RepositoryID: "repo-a",
 			Payload: map[string]any{
@@ -239,7 +239,7 @@ func TestCodeCallProjectionRunnerRetractRepoPreservesDeletedOnlyDeltaFileScope(t
 
 	writer := &recordingCodeCallProjectionEdgeWriter{}
 	runner := Runner{EdgeWriter: writer}
-	rows := []sharedintent.Row{
+	rows := []model.Row{
 		{
 			RepositoryID: "repo-a",
 			Payload: map[string]any{
@@ -272,7 +272,7 @@ func TestCodeCallProjectionRunnerRetractRepoPreservesDeletedOnlyDeltaFileScope(t
 func TestBuildCodeCallRetractRowsKeepsMalformedDeltaScoped(t *testing.T) {
 	t.Parallel()
 
-	rows := buildCodeCallRetractRows([]sharedintent.Row{
+	rows := buildCodeCallRetractRows([]model.Row{
 		{
 			RepositoryID: "repo-a",
 			Payload: map[string]any{
@@ -305,7 +305,7 @@ func TestBuildCodeCallRetractRowsKeepsMalformedDeltaScoped(t *testing.T) {
 func TestBuildCodeCallRetractRowsKeepsDeadLetterDeltaScoped(t *testing.T) {
 	t.Parallel()
 
-	rows := buildCodeCallRetractRows([]sharedintent.Row{
+	rows := buildCodeCallRetractRows([]model.Row{
 		{
 			RepositoryID: "repo-a",
 			Payload: map[string]any{

@@ -19,8 +19,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	servicecatalog "github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
+	securityalert "github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
 

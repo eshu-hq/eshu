@@ -9,8 +9,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	pgpd "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities"
 )
 
@@ -29,7 +29,7 @@ type accumulation struct {
 	// then replaces the stored triggering_alerts without them.
 	tombstonedAlerts  map[incidentKey]map[string]struct{}
 	incidentDeletions []pgpd.IncidentDeletion
-	quarantined       []factdecode.QuarantinedFact
+	quarantined       []decode.QuarantinedFact
 	blocking          int
 	maxToken          int64
 	hasToken          bool
@@ -45,7 +45,7 @@ func newAccumulation() *accumulation {
 }
 
 func (a *accumulation) recordQuarantine(env facts.Envelope, err error) error {
-	q, isQuarantined, fatal := factdecode.PartitionDecodeFailures(env, err)
+	q, isQuarantined, fatal := decode.PartitionDecodeFailures(env, err)
 	if fatal != nil {
 		return fatal
 	}
@@ -64,7 +64,7 @@ func (a *accumulation) quarantineBlankID(env facts.Envelope, id string, field st
 	if strings.TrimSpace(id) != "" {
 		return false, nil
 	}
-	return true, a.recordQuarantine(env, factdecode.BlankIdentityError(env.FactKind, field))
+	return true, a.recordQuarantine(env, decode.BlankIdentityError(env.FactKind, field))
 }
 
 // add folds one envelope into the accumulation. A returned error is a
@@ -76,7 +76,7 @@ func (a *accumulation) add(env facts.Envelope) error {
 	if env.ObservedAt.IsZero() {
 		// The store rejects a zero observed_at for the whole batch;
 		// quarantine the one fact instead of aborting the generation.
-		return a.recordQuarantine(env, factdecode.BlankIdentityError(env.FactKind, "observed_at"))
+		return a.recordQuarantine(env, decode.BlankIdentityError(env.FactKind, "observed_at"))
 	}
 	if !a.hasToken || env.FencingToken > a.maxToken {
 		a.maxToken = env.FencingToken
@@ -111,7 +111,7 @@ func (a *accumulation) add(env facts.Envelope) error {
 }
 
 func (a *accumulation) addCoverageWarning(env facts.Envelope) error {
-	w, err := schemadecode.DecodeIncidentRoutingCoverageWarning(env)
+	w, err := schema.DecodeIncidentRoutingCoverageWarning(env)
 	if err != nil {
 		return a.recordQuarantine(env, err)
 	}
@@ -133,7 +133,7 @@ func (a *accumulation) finishEntity(env facts.Envelope, entity pgpd.Entity, extr
 }
 
 func (a *accumulation) addObservedService(env facts.Envelope) error {
-	v, err := schemadecode.DecodeIncidentRoutingObservedPagerDutyService(env)
+	v, err := schema.DecodeIncidentRoutingObservedPagerDutyService(env)
 	if err != nil {
 		return a.recordQuarantine(env, err)
 	}
@@ -146,7 +146,7 @@ func (a *accumulation) addObservedService(env facts.Envelope) error {
 }
 
 func (a *accumulation) addObservedIntegration(env facts.Envelope) error {
-	v, err := schemadecode.DecodeIncidentRoutingObservedPagerDutyIntegration(env)
+	v, err := schema.DecodeIncidentRoutingObservedPagerDutyIntegration(env)
 	if err != nil {
 		return a.recordQuarantine(env, err)
 	}
@@ -159,7 +159,7 @@ func (a *accumulation) addObservedIntegration(env facts.Envelope) error {
 }
 
 func (a *accumulation) addObservedEscalationPolicy(env facts.Envelope) error {
-	v, err := schemadecode.DecodeIncidentRoutingObservedPagerDutyEscalationPolicy(env)
+	v, err := schema.DecodeIncidentRoutingObservedPagerDutyEscalationPolicy(env)
 	if err != nil {
 		return a.recordQuarantine(env, err)
 	}
@@ -172,7 +172,7 @@ func (a *accumulation) addObservedEscalationPolicy(env facts.Envelope) error {
 }
 
 func (a *accumulation) addObservedSchedule(env facts.Envelope) error {
-	v, err := schemadecode.DecodeIncidentRoutingObservedPagerDutySchedule(env)
+	v, err := schema.DecodeIncidentRoutingObservedPagerDutySchedule(env)
 	if err != nil {
 		return a.recordQuarantine(env, err)
 	}
@@ -185,7 +185,7 @@ func (a *accumulation) addObservedSchedule(env facts.Envelope) error {
 }
 
 func (a *accumulation) addObservedServiceDependency(env facts.Envelope) error {
-	v, err := schemadecode.DecodeIncidentRoutingObservedPagerDutyServiceDependency(env)
+	v, err := schema.DecodeIncidentRoutingObservedPagerDutyServiceDependency(env)
 	if err != nil {
 		return a.recordQuarantine(env, err)
 	}
@@ -198,20 +198,20 @@ func (a *accumulation) addObservedServiceDependency(env facts.Envelope) error {
 }
 
 func (a *accumulation) addAppliedResource(env facts.Envelope) error {
-	v, err := schemadecode.DecodeIncidentRoutingAppliedPagerDutyResource(env)
+	v, err := schema.DecodeIncidentRoutingAppliedPagerDutyResource(env)
 	if err != nil {
 		return a.recordQuarantine(env, err)
 	}
 	entity, ok := buildAppliedPagerDutyResource(env, v)
 	if !ok {
-		return a.recordQuarantine(env, factdecode.BlankIdentityError(env.FactKind, "provider_object_id"))
+		return a.recordQuarantine(env, decode.BlankIdentityError(env.FactKind, "provider_object_id"))
 	}
 	a.finishEntity(env, entity)
 	return nil
 }
 
 func (a *accumulation) addIncidentRecord(env facts.Envelope) error {
-	v, err := schemadecode.DecodeIncidentRecord(env)
+	v, err := schema.DecodeIncidentRecord(env)
 	if err != nil {
 		return a.recordQuarantine(env, err)
 	}
@@ -228,7 +228,7 @@ func (a *accumulation) addIncidentRecord(env facts.Envelope) error {
 }
 
 func (a *accumulation) addIncidentAlert(env facts.Envelope) error {
-	v, err := schemadecode.DecodeIncidentAlert(env)
+	v, err := schema.DecodeIncidentAlert(env)
 	if err != nil {
 		return a.recordQuarantine(env, err)
 	}

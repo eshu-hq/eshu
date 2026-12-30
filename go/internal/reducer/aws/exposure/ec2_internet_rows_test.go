@@ -8,7 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 )
 
 const (
@@ -90,7 +90,7 @@ func requireEC2InternetExposureRow(t *testing.T, rows []map[string]any, uid stri
 }
 
 func ec2ExposureUID(instanceID string) string {
-	return cloudjoin.CloudResourceUID(ec2ExposureAccount, ec2ExposureRegion, "aws_ec2_instance", instanceID)
+	return join.CloudResourceUID(ec2ExposureAccount, ec2ExposureRegion, "aws_ec2_instance", instanceID)
 }
 
 func TestExtractEC2InternetExposureRowsDerivesExposedFromPublicIPAndInternetReachableSG(t *testing.T) {

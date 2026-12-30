@@ -11,9 +11,9 @@ import (
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // ParsedImageRef holds normalized components of a container image reference.
@@ -185,18 +185,18 @@ func parsePrivateECRHost(host string) (accountID, region string, ok bool) {
 // ECR repositories (aws_ecr_repository) and Lambda functions
 // (aws_lambda_function / lambda.function), quarantining malformed resource
 // envelopes per-fact so one bad payload never stalls the scope.
-func ExtractTargetResources(envelopes []facts.Envelope) ([]TargetResource, []factdecode.QuarantinedFact, error) {
+func ExtractTargetResources(envelopes []facts.Envelope) ([]TargetResource, []decode.QuarantinedFact, error) {
 	var targets []TargetResource
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	seenUID := make(map[string]struct{})
 
 	for _, env := range envelopes {
 		if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
 			continue
 		}
-		res, err := schemadecode.DecodeAWSResource(env)
+		res, err := schema.DecodeAWSResource(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -223,7 +223,7 @@ func ExtractTargetResources(envelopes []facts.Envelope) ([]TargetResource, []fac
 			continue
 		}
 
-		uid := cloudjoin.CloudResourceUID(res.AccountID, res.Region, res.ResourceType, resourceID)
+		uid := join.CloudResourceUID(res.AccountID, res.Region, res.ResourceType, resourceID)
 		if _, dup := seenUID[uid]; dup {
 			continue
 		}
@@ -251,7 +251,7 @@ func ExtractTargetResources(envelopes []facts.Envelope) ([]TargetResource, []fac
 			populateECRTarget(&target, res)
 		case ResourceTypeLambdaFunction:
 			if err := populateLambdaTarget(&target, res); err != nil {
-				q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+				q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 				if fatal != nil {
 					return nil, nil, fatal
 				}

@@ -9,9 +9,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 type sbomAttachmentDocument struct {
@@ -169,7 +169,7 @@ type sbomAttachmentIndex struct {
 // one this function types; the reducer decode wrapper for
 // oci_registry.image_referrer lives in the projector package for its own
 // canonical extractor, not here.
-func buildSBOMAttachmentIndex(envelopes []facts.Envelope) (sbomAttachmentIndex, []factdecode.QuarantinedFact, error) {
+func buildSBOMAttachmentIndex(envelopes []facts.Envelope) (sbomAttachmentIndex, []decode.QuarantinedFact, error) {
 	index := sbomAttachmentIndex{
 		documents:          map[string]sbomAttachmentDocument{},
 		components:         map[string][]sbomAttachmentComponentEvidence{},
@@ -182,13 +182,13 @@ func buildSBOMAttachmentIndex(envelopes []facts.Envelope) (sbomAttachmentIndex, 
 		externalReferences: map[string][]sbomAttachmentExternalReferenceEvidence{},
 		slsaProvenance:     map[string]sbomAttachmentSLSAProvenanceEvidence{},
 	}
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, envelope := range envelopes {
 		switch envelope.FactKind {
 		case chain.SBOMDocumentFactKind:
 			doc, err := sbomDocumentFromEnvelope(envelope)
 			if err != nil {
-				q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+				q, isQuarantine, fatal := decode.PartitionDecodeFailures(envelope, err)
 				if fatal != nil {
 					return sbomAttachmentIndex{}, nil, fatal
 				}
@@ -203,7 +203,7 @@ func buildSBOMAttachmentIndex(envelopes []facts.Envelope) (sbomAttachmentIndex, 
 		case chain.AttestationStatementFactKind:
 			doc, err := attestationDocumentFromEnvelope(envelope)
 			if err != nil {
-				q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+				q, isQuarantine, fatal := decode.PartitionDecodeFailures(envelope, err)
 				if fatal != nil {
 					return sbomAttachmentIndex{}, nil, fatal
 				}
@@ -236,9 +236,9 @@ func buildSBOMAttachmentIndex(envelopes []facts.Envelope) (sbomAttachmentIndex, 
 		case cloud.SSMHostPlatformFactKind:
 			indexSBOMHostPlatformAnchor(index, envelope)
 		case chain.AttestationSignatureVerificationFactKind:
-			verification, err := schemadecode.DecodeAttestationSignatureVerification(envelope)
+			verification, err := schema.DecodeAttestationSignatureVerification(envelope)
 			if err != nil {
-				q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+				q, isQuarantine, fatal := decode.PartitionDecodeFailures(envelope, err)
 				if fatal != nil {
 					return sbomAttachmentIndex{}, nil, fatal
 				}
@@ -265,9 +265,9 @@ func buildSBOMAttachmentIndex(envelopes []facts.Envelope) (sbomAttachmentIndex, 
 				quarantined = append(quarantined, q)
 			}
 		case chain.SBOMWarningFactKind:
-			warning, err := schemadecode.DecodeSBOMWarning(envelope)
+			warning, err := schema.DecodeSBOMWarning(envelope)
 			if err != nil {
-				q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+				q, isQuarantine, fatal := decode.PartitionDecodeFailures(envelope, err)
 				if fatal != nil {
 					return sbomAttachmentIndex{}, nil, fatal
 				}
@@ -315,10 +315,10 @@ func buildSBOMAttachmentIndex(envelopes []facts.Envelope) (sbomAttachmentIndex, 
 func indexSBOMDependencyRelationship(
 	index sbomAttachmentIndex,
 	envelope facts.Envelope,
-) (factdecode.QuarantinedFact, bool, error) {
-	relationship, err := schemadecode.DecodeSBOMDependencyRelationship(envelope)
+) (decode.QuarantinedFact, bool, error) {
+	relationship, err := schema.DecodeSBOMDependencyRelationship(envelope)
 	if err != nil {
-		return factdecode.PartitionDecodeFailures(envelope, err)
+		return decode.PartitionDecodeFailures(envelope, err)
 	}
 	if relationship.DocumentID != "" {
 		index.dependencies[relationship.DocumentID] = append(index.dependencies[relationship.DocumentID], sbomAttachmentDependencyEvidence{
@@ -329,7 +329,7 @@ func indexSBOMDependencyRelationship(
 			relationshipOrigin: derefString(relationship.RelationshipOrigin),
 		})
 	}
-	return factdecode.QuarantinedFact{}, false, nil
+	return decode.QuarantinedFact{}, false, nil
 }
 
 // indexSBOMExternalReference mirrors indexSBOMDependencyRelationship for
@@ -337,10 +337,10 @@ func indexSBOMDependencyRelationship(
 func indexSBOMExternalReference(
 	index sbomAttachmentIndex,
 	envelope facts.Envelope,
-) (factdecode.QuarantinedFact, bool, error) {
-	reference, err := schemadecode.DecodeSBOMExternalReference(envelope)
+) (decode.QuarantinedFact, bool, error) {
+	reference, err := schema.DecodeSBOMExternalReference(envelope)
 	if err != nil {
-		return factdecode.PartitionDecodeFailures(envelope, err)
+		return decode.PartitionDecodeFailures(envelope, err)
 	}
 	if reference.DocumentID != "" {
 		index.externalReferences[reference.DocumentID] = append(index.externalReferences[reference.DocumentID], sbomAttachmentExternalReferenceEvidence{
@@ -351,7 +351,7 @@ func indexSBOMExternalReference(
 			referenceLocator: derefString(reference.ReferenceLocator),
 		})
 	}
-	return factdecode.QuarantinedFact{}, false, nil
+	return decode.QuarantinedFact{}, false, nil
 }
 
 // indexAttestationSLSAProvenance, indexSLSAProvenanceEvidence, and the
@@ -364,7 +364,7 @@ func indexSBOMExternalReference(
 // returning a classified decode error when the required document_id field is
 // absent.
 func sbomDocumentFromEnvelope(envelope facts.Envelope) (sbomAttachmentDocument, error) {
-	document, err := schemadecode.DecodeSBOMDocument(envelope)
+	document, err := schema.DecodeSBOMDocument(envelope)
 	if err != nil {
 		return sbomAttachmentDocument{}, err
 	}
@@ -396,7 +396,7 @@ func sbomDocumentFromEnvelope(envelope facts.Envelope) (sbomAttachmentDocument, 
 // sbomAttachmentDocument shape, returning a classified decode error when the
 // required statement_id field is absent.
 func attestationDocumentFromEnvelope(envelope facts.Envelope) (sbomAttachmentDocument, error) {
-	statement, err := schemadecode.DecodeAttestationStatement(envelope)
+	statement, err := schema.DecodeAttestationStatement(envelope)
 	if err != nil {
 		return sbomAttachmentDocument{}, err
 	}

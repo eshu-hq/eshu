@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 )
 
 func TestPostgresCloudAssetResolutionWriterPersistsCanonicalFact(t *testing.T) {
@@ -123,8 +123,8 @@ func TestPostgresCloudAssetResolutionWriterRefusesAFactIDAnotherScopeHolds(t *te
 	_, err := writer.WriteCloudAssetResolution(context.Background(), CloudAssetResolutionWrite{
 		IntentID: "intent-1", ScopeID: "scope-123", GenerationID: "generation-456", SourceSystem: "git",
 	})
-	var conflict *factwrite.OwnerConflictError
-	if !errors.As(err, &conflict) || conflict.Writer != factwrite.WriterSingle || conflict.Retryable() {
+	var conflict *write.OwnerConflictError
+	if !errors.As(err, &conflict) || conflict.Writer != write.WriterSingle || conflict.Retryable() {
 		t.Fatalf("WriteCloudAssetResolution() error = %v, want a non-retryable single-writer owner conflict", err)
 	}
 }

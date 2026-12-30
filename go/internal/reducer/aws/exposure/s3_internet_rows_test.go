@@ -8,7 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 )
 
 // Local copies of the s3logsto family's test envelope builders, duplicated
@@ -34,7 +34,7 @@ func s3BucketResourceEnvelope(account, region, name string) facts.Envelope {
 }
 
 func s3BucketUID(account, region, name string) string {
-	return cloudjoin.CloudResourceUID(account, region, "aws_s3_bucket", "arn:aws:s3:::"+name)
+	return join.CloudResourceUID(account, region, "aws_s3_bucket", "arn:aws:s3:::"+name)
 }
 
 func s3InternetExposurePostureEnvelope(factID, account, region, name string, payload map[string]any) facts.Envelope {

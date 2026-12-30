@@ -12,9 +12,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // deltaCalleeMovedRepoEnvelope builds the repository fact for the #10023
@@ -33,7 +33,7 @@ func deltaCalleeMovedRepoEnvelope(delta bool) facts.Envelope {
 		payload["delta_generation"] = true
 		payload["delta_relative_paths"] = []string{"bar.py", "baz.py"}
 	}
-	return facts.Envelope{FactKind: factload.FactKindRepository, Payload: payload}
+	return facts.Envelope{FactKind: load.FactKindRepository, Payload: payload}
 }
 
 // deltaCalleeMovedFileEnvelope builds one Python file fact with SCIP calls
@@ -51,7 +51,7 @@ func deltaCalleeMovedFileEnvelope(
 		fileData["function_calls_scip"] = calls
 	}
 	return facts.Envelope{
-		FactKind: factload.FactKindFile,
+		FactKind: load.FactKindFile,
 		Payload: map[string]any{
 			"repo_id":          "repo-a",
 			"relative_path":    relPath,
@@ -156,8 +156,8 @@ func deltaCalleeMovedIntent(now time.Time, generationID string) reducercontract.
 }
 
 // deltaCalleeMovedEdgeRows returns the CALLS edge rows among emitted rows.
-func deltaCalleeMovedEdgeRows(rows []sharedintent.Row) []sharedintent.Row {
-	var edges []sharedintent.Row
+func deltaCalleeMovedEdgeRows(rows []model.Row) []model.Row {
+	var edges []model.Row
 	for _, row := range rows {
 		if row.Payload["evidence_source"] == codecall.EvidenceSource {
 			edges = append(edges, row)
@@ -244,7 +244,7 @@ func TestCodeCallMaterializationHandlerDeltaCalleeMovedBoundsUnchangedCaller(t *
 	}
 
 	edges := deltaCalleeMovedEdgeRows(writer.rows)
-	gotEdges := make(map[string]sharedintent.Row, len(edges))
+	gotEdges := make(map[string]model.Row, len(edges))
 	for _, edge := range edges {
 		caller, _ := edge.Payload["caller_entity_id"].(string)
 		callee, _ := edge.Payload["callee_entity_id"].(string)

@@ -13,7 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -240,12 +240,12 @@ func TestOwnedPodCRIDigestPropagatesAcrossControllerChains(t *testing.T) {
 
 			rowByWorkload := map[string]map[string]any{}
 			for _, row := range rows {
-				rowByWorkload[payloadcore.AnyToString(row["workload_uid"])] = row
+				rowByWorkload[payload.AnyToString(row["workload_uid"])] = row
 			}
-			if got := payloadcore.AnyToString(rowByWorkload[controllerID]["resolution_mode"]); got != "owned_pod_cri_digest" {
+			if got := payload.AnyToString(rowByWorkload[controllerID]["resolution_mode"]); got != "owned_pod_cri_digest" {
 				t.Fatalf("controller row resolution_mode = %q, want owned_pod_cri_digest", got)
 			}
-			if got := payloadcore.AnyToString(rowByWorkload[podID]["resolution_mode"]); got != joinModeDigest {
+			if got := payload.AnyToString(rowByWorkload[podID]["resolution_mode"]); got != joinModeDigest {
 				t.Fatalf("pod row resolution_mode = %q, want %q", got, joinModeDigest)
 			}
 		})
@@ -335,7 +335,7 @@ func TestOwnedPodCRIDigestMaterializationIdempotencyAndTelemetry(t *testing.T) {
 	}
 	for i := range firstWriter.writtenRows {
 		for _, field := range []string{"workload_uid", "source_uid", "resolution_mode", "image_ref", "source_digest"} {
-			if payloadcore.AnyToString(firstWriter.writtenRows[i][field]) != payloadcore.AnyToString(secondWriter.writtenRows[i][field]) {
+			if payload.AnyToString(firstWriter.writtenRows[i][field]) != payload.AnyToString(secondWriter.writtenRows[i][field]) {
 				t.Fatalf("row %d field %q differed across runs: %v vs %v", i, field, firstWriter.writtenRows[i][field], secondWriter.writtenRows[i][field])
 			}
 		}

@@ -13,9 +13,9 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory"
-	"github.com/eshu-hq/eshu/go/internal/reducer/admissiondecision"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/admission/decision"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -173,7 +173,7 @@ type CloudInventoryAdmissionHandler struct {
 	Instruments *telemetry.Instruments
 	// AdmissionDecisionWriter, when set, persists explainable shared admission
 	// decisions after the canonical admission writer succeeds.
-	AdmissionDecisionWriter admissiondecision.AdmissionDecisionWriter
+	AdmissionDecisionWriter decision.AdmissionDecisionWriter
 	// AdmissionDecisionNow supplies timestamps for shared admission decisions.
 	AdmissionDecisionNow func() time.Time
 }
@@ -308,7 +308,7 @@ func admitCloudInventoryRecords(
 
 	resources := make([]AdmittedCloudResource, 0, len(byUID))
 	for uid, resource := range byUID {
-		resource.FactKinds = payloadcore.SortedKeys(factKinds[uid])
+		resource.FactKinds = payload.SortedKeys(factKinds[uid])
 		resources = append(resources, *resource)
 	}
 	sort.Slice(resources, func(i, j int) bool {

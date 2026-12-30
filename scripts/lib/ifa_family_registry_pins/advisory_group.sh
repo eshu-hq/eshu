@@ -7,7 +7,7 @@
 # HAND-TYPED, derived from the citations inline, never read back out
 # of the registry row.
 
-# The handler (go/internal/reducer/advisory/group/handler.go) reads its
+# The handler (go/internal/reducer/supplychain/advisory/group/handler.go) reads its
 # rows through Winners.QualifyingAdvisoryGroupWinners, whose production
 # implementation (go/internal/storage/postgres/supply/winners/advisory_group_reader.go)
 # LEFT JOINs fact_records on winner_fact_id. An ACCESS EXCLUSIVE lock

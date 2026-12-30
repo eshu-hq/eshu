@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // TestRepoDependencyProjectionRunnerReplaysFencedWhenCompletedRunsOnCreatedAtMoves
@@ -33,7 +33,7 @@ func TestRepoDependencyProjectionRunnerReplaysFencedWhenCompletedRunsOnCreatedAt
 		"repo_id":           repoID,
 		"platform_id":       "platform:kubernetes:none:cluster/prod:none:none",
 		"relationship_type": "RUNS_ON",
-		"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+		"evidence_source":   repo.CrossRepoEvidenceSource,
 	}
 	// Same intent_id, so the upsert conflicts on the row; only created_at moves.
 	runsOnAtOldEpoch := repoDependencyIntentRow(
@@ -48,15 +48,15 @@ func TestRepoDependencyProjectionRunnerReplaysFencedWhenCompletedRunsOnCreatedAt
 			"repo_id":           repoID,
 			"target_repo_id":    "repo-target",
 			"relationship_type": "DEPENDS_ON",
-			"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+			"evidence_source":   repo.CrossRepoEvidenceSource,
 		},
 	)
 
-	oldFences, err := repoDependencyFenceRequests([]sharedintent.Row{runsOnAtOldEpoch})
+	oldFences, err := repoDependencyFenceRequests([]model.Row{runsOnAtOldEpoch})
 	if err != nil || len(oldFences) != 1 {
 		t.Fatalf("old-epoch fence requests = (%d, %v), want (1, nil)", len(oldFences), err)
 	}
-	newFences, err := repoDependencyFenceRequests([]sharedintent.Row{runsOnAfterUpsert})
+	newFences, err := repoDependencyFenceRequests([]model.Row{runsOnAfterUpsert})
 	if err != nil || len(newFences) != 1 {
 		t.Fatalf("new-epoch fence requests = (%d, %v), want (1, nil)", len(newFences), err)
 	}
@@ -68,8 +68,8 @@ func TestRepoDependencyProjectionRunnerReplaysFencedWhenCompletedRunsOnCreatedAt
 	// Unit selection is pending-only: the completed RUNS_ON row is not pending,
 	// so only the sibling selects the unit; the unit read still returns both.
 	reader := &fakeRepoDependencyIntentStore{
-		pendingByDomain:         []sharedintent.Row{runsOnAfterUpsert, pendingSibling},
-		pendingByAcceptanceUnit: map[string][]sharedintent.Row{repoID: {runsOnAfterUpsert, pendingSibling}},
+		pendingByDomain:         []model.Row{runsOnAfterUpsert, pendingSibling},
+		pendingByAcceptanceUnit: map[string][]model.Row{repoID: {runsOnAfterUpsert, pendingSibling}},
 		leaseGranted:            true,
 	}
 	writer := &recordingCodeCallProjectionEdgeWriter{}
@@ -83,13 +83,13 @@ func TestRepoDependencyProjectionRunnerReplaysFencedWhenCompletedRunsOnCreatedAt
 		WorkloadMaterializationReplayer: replayer,
 		WorkloadReadinessPrefetch: func(
 			_ context.Context,
-			keys []gpphase.PhaseKey,
-			_ gpphase.Phase,
-		) (gpphase.ReadinessLookup, error) {
+			keys []readiness.PhaseKey,
+			_ readiness.Phase,
+		) (readiness.ReadinessLookup, error) {
 			if len(keys) != 1 || keys[0] != newFence.readinessKey {
 				t.Fatalf("readiness keys = %#v, want only the new-epoch key %#v", keys, newFence.readinessKey)
 			}
-			return func(key gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+			return func(key readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 				// Readiness published for the older epoch stays true and must not
 				// satisfy the new token.
 				if key == oldFence.readinessKey {
@@ -138,7 +138,7 @@ func TestRepoDependencyProjectionRunnerReplaysFencedWhenCompletedRunsOnCreatedAt
 	// post-write replay covers every row so a DEPENDS_ON-only change still
 	// re-materializes. A no-change cycle reproduces the stored fence on both
 	// and stays quiet instead of reopening unconditionally.
-	allRowsFences, err := repoDependencyFenceRequests([]sharedintent.Row{runsOnAfterUpsert, pendingSibling})
+	allRowsFences, err := repoDependencyFenceRequests([]model.Row{runsOnAfterUpsert, pendingSibling})
 	if err != nil || len(allRowsFences) != 1 {
 		t.Fatalf("all-rows fence requests = (%d, %v), want (1, nil)", len(allRowsFences), err)
 	}

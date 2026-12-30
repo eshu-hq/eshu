@@ -9,9 +9,9 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	"github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
 )
 
 func TestImplementedDefaultDomainDefinitionsOmitsCICDRunCorrelationWithoutAdapters(t *testing.T) {
@@ -40,7 +40,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesCICDRunCorrelationWhenAdapte
 	for _, def := range definitions {
 		if def.Domain == reducercontract.DomainCICDRunCorrelation {
 			found = true
-			handler, ok := def.Handler.(cicdrun.CICDRunCorrelationHandler)
+			handler, ok := def.Handler.(run.CICDRunCorrelationHandler)
 			if !ok {
 				t.Fatalf("ci_cd_run_correlation handler type = %T, want cicdrun.CICDRunCorrelationHandler", def.Handler)
 			}
@@ -84,7 +84,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesServiceCatalogCorrelationWhe
 	for _, def := range definitions {
 		if def.Domain == reducercontract.DomainServiceCatalogCorrelation {
 			found = true
-			handler, ok := def.Handler.(servicecatalog.ServiceCatalogCorrelationHandler)
+			handler, ok := def.Handler.(service.ServiceCatalogCorrelationHandler)
 			if !ok {
 				t.Fatalf("service_catalog_correlation handler type = %T, want ServiceCatalogCorrelationHandler", def.Handler)
 			}
@@ -107,7 +107,7 @@ func TestImplementedDefaultDomainDefinitionsWiresServiceIncidentEvidenceLoader(t
 	loader := &stubFactLoader{}
 	writer := &recordingServiceCatalogCorrelationWriter{}
 	incidentLoader := &fakeServiceScopedIncidentLoader{}
-	materialization := servicecatalog.PostgresServiceMaterializationWriter{DB: newFakeServiceMaterializationStore(), Now: time.Now}
+	materialization := service.PostgresServiceMaterializationWriter{DB: newFakeServiceMaterializationStore(), Now: time.Now}
 	definitions := implementedDefaultDomainDefinitions(DefaultHandlers{
 		FactLoader:                      loader,
 		ServiceCatalogCorrelationWriter: writer,
@@ -119,7 +119,7 @@ func TestImplementedDefaultDomainDefinitionsWiresServiceIncidentEvidenceLoader(t
 		if def.Domain != reducercontract.DomainServiceCatalogCorrelation {
 			continue
 		}
-		handler, ok := def.Handler.(servicecatalog.ServiceCatalogCorrelationHandler)
+		handler, ok := def.Handler.(service.ServiceCatalogCorrelationHandler)
 		if !ok {
 			t.Fatalf("service_catalog_correlation handler type = %T, want ServiceCatalogCorrelationHandler", def.Handler)
 		}

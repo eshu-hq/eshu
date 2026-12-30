@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // One generation can carry two facts for one object (a re-observation or a
@@ -87,7 +87,7 @@ func (b *builder) putNode(env facts.Envelope, label string, c common, extra map[
 }
 
 func (b *builder) addPV(env facts.Envelope) error {
-	pv, err := schemadecode.DecodeKubernetesLivePersistentVolume(env)
+	pv, err := schema.DecodeKubernetesLivePersistentVolume(env)
 	if err != nil {
 		return err
 	}

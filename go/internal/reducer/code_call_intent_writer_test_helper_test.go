@@ -6,7 +6,7 @@ package reducer
 import (
 	"context"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // recordingCodeCallIntentWriter is a local copy of the [materialization]
@@ -19,10 +19,10 @@ import (
 // python_metaclass_materialization_test.go). Go test files cannot share
 // unexported symbols across a package boundary (issue #6061).
 type recordingCodeCallIntentWriter struct {
-	rows []sharedintent.Row
+	rows []model.Row
 }
 
-func (r *recordingCodeCallIntentWriter) UpsertIntents(_ context.Context, rows []sharedintent.Row) error {
+func (r *recordingCodeCallIntentWriter) UpsertIntents(_ context.Context, rows []model.Row) error {
 	r.rows = append(r.rows, rows...)
 	return nil
 }

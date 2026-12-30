@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // validCodeownersOwnershipPayload is a well-formed codeowners.ownership
@@ -90,7 +90,7 @@ func TestDecodeCodeownersOwnershipMalformedPayload(t *testing.T) {
 		t.Fatalf("DecodeCodeownersOwnership() error = nil, want an error for a payload missing repo_id; got %+v", ownership)
 	}
 
-	var factDecodeErr *factdecode.FactDecodeError
+	var factDecodeErr *decode.FactDecodeError
 	if !errors.As(err, &factDecodeErr) {
 		t.Fatalf("DecodeCodeownersOwnership() error = %v (%T), want it to unwrap to *factdecode.FactDecodeError", err, err)
 	}

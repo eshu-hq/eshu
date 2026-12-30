@@ -10,8 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // TestEvaluateSupplyChainSuppressionMultiAnchorScopeDoesNotMatchUnverifiedCombination
@@ -193,7 +193,7 @@ func TestFinalizeSupplyChainImpactFindingPopulatesServiceWorkloadPairsForSuppres
 	}{
 		{
 			name: "matched pair from one service context suppresses",
-			index: SupplyChainImpactIndex{services: []supplychainmodel.ServiceContext{{
+			index: SupplyChainImpactIndex{services: []model.ServiceContext{{
 				FactID:       "service-context:matched",
 				RepositoryID: repository,
 				ServiceID:    serviceID,
@@ -206,12 +206,12 @@ func TestFinalizeSupplyChainImpactFindingPopulatesServiceWorkloadPairsForSuppres
 		{
 			name: "unrelated workload does not pair with service",
 			index: SupplyChainImpactIndex{
-				workloads: []supplychainmodel.WorkloadContext{{
+				workloads: []model.WorkloadContext{{
 					FactID:       "workload-context:unrelated",
 					RepositoryID: repository,
 					WorkloadID:   workloadID,
 				}},
-				services: []supplychainmodel.ServiceContext{{
+				services: []model.ServiceContext{{
 					FactID:       "service-context:without-workload",
 					RepositoryID: repository,
 					ServiceID:    serviceID,

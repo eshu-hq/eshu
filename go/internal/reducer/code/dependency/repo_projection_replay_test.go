@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -29,24 +29,24 @@ func TestRepoDependencyProjectionRunnerSkipsRetractWhenCompletedContributorsRema
 			"repo_id":           repoID,
 			"target_repo_id":    "repository:r_target_old",
 			"relationship_type": "DEPENDS_ON",
-			"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+			"evidence_source":   repo.CrossRepoEvidenceSource,
 		},
 	)
 	completedContributor.CompletedAt = &completedAt
 
 	reader := &fakeRepoDependencyIntentStore{
-		pendingByDomain: []sharedintent.Row{
+		pendingByDomain: []model.Row{
 			repoDependencyIntentRow(
 				"pending-1", "scope-new", repoID, repoID, "run-new", "gen-new", now,
 				map[string]any{
 					"repo_id":           repoID,
 					"target_repo_id":    "repository:r_target_new",
 					"relationship_type": "DEPLOYS_FROM",
-					"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+					"evidence_source":   repo.CrossRepoEvidenceSource,
 				},
 			),
 		},
-		pendingByAcceptanceUnit: map[string][]sharedintent.Row{
+		pendingByAcceptanceUnit: map[string][]model.Row{
 			repoID: {
 				completedContributor,
 				repoDependencyIntentRow(
@@ -55,7 +55,7 @@ func TestRepoDependencyProjectionRunnerSkipsRetractWhenCompletedContributorsRema
 						"repo_id":           repoID,
 						"target_repo_id":    "repository:r_target_new",
 						"relationship_type": "DEPLOYS_FROM",
-						"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+						"evidence_source":   repo.CrossRepoEvidenceSource,
 					},
 				),
 			},
@@ -68,7 +68,7 @@ func TestRepoDependencyProjectionRunnerSkipsRetractWhenCompletedContributorsRema
 		LeaseManager:       reader,
 		AcceptanceUnitGate: reader,
 		EdgeWriter:         writer,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			switch key.SourceRunID {
 			case "run-old":
 				return "gen-old", true
@@ -105,18 +105,18 @@ func TestRepoDependencyProjectionRunnerReplaysWorkloadMaterializationForActiveRe
 	now := time.Date(2026, time.April, 19, 13, 0, 0, 0, time.UTC)
 	repoID := "repository:r_repo_a"
 	reader := &fakeRepoDependencyIntentStore{
-		pendingByDomain: []sharedintent.Row{
+		pendingByDomain: []model.Row{
 			repoDependencyIntentRow(
 				"active-1", "scope-a", repoID, repoID, "run-1", "gen-1", now,
 				map[string]any{
 					"repo_id":           repoID,
 					"platform_id":       "platform:kubernetes:none:cluster/prod:none:none",
 					"relationship_type": "RUNS_ON",
-					"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+					"evidence_source":   repo.CrossRepoEvidenceSource,
 				},
 			),
 		},
-		pendingByAcceptanceUnit: map[string][]sharedintent.Row{
+		pendingByAcceptanceUnit: map[string][]model.Row{
 			repoID: {
 				repoDependencyIntentRow(
 					"active-1", "scope-a", repoID, repoID, "run-1", "gen-1", now,
@@ -124,7 +124,7 @@ func TestRepoDependencyProjectionRunnerReplaysWorkloadMaterializationForActiveRe
 						"repo_id":           repoID,
 						"platform_id":       "platform:kubernetes:none:cluster/prod:none:none",
 						"relationship_type": "RUNS_ON",
-						"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+						"evidence_source":   repo.CrossRepoEvidenceSource,
 					},
 				),
 				repoDependencyIntentRow(
@@ -133,7 +133,7 @@ func TestRepoDependencyProjectionRunnerReplaysWorkloadMaterializationForActiveRe
 						"repo_id":           repoID,
 						"platform_id":       "platform:kubernetes:none:cluster/prod:none:none",
 						"relationship_type": "RUNS_ON",
-						"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+						"evidence_source":   repo.CrossRepoEvidenceSource,
 					},
 				),
 				repoDependencyIntentRow(
@@ -158,7 +158,7 @@ func TestRepoDependencyProjectionRunnerReplaysWorkloadMaterializationForActiveRe
 		EdgeWriter:                      writer,
 		WorkloadMaterializationReplayer: replayer,
 		WorkloadReadinessPrefetch:       readyRepoDependencyWorkloadPrefetch,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			switch key.SourceRunID {
 			case "run-1", "run-2":
 				return "gen-1", true
@@ -215,12 +215,12 @@ func TestRepoDependencyProjectionRunnerReplaysFencedForNonRunsOnOnlyWrites(t *te
 			"repo_id":           repoID,
 			"target_repo_id":    "repository:r_target_1",
 			"relationship_type": "DEPENDS_ON",
-			"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+			"evidence_source":   repo.CrossRepoEvidenceSource,
 		},
 	)
 	reader := &fakeRepoDependencyIntentStore{
-		pendingByDomain:         []sharedintent.Row{dependsOn},
-		pendingByAcceptanceUnit: map[string][]sharedintent.Row{repoID: {dependsOn}},
+		pendingByDomain:         []model.Row{dependsOn},
+		pendingByAcceptanceUnit: map[string][]model.Row{repoID: {dependsOn}},
 		leaseGranted:            true,
 	}
 	writer := &recordingCodeCallProjectionEdgeWriter{}
@@ -232,7 +232,7 @@ func TestRepoDependencyProjectionRunnerReplaysFencedForNonRunsOnOnlyWrites(t *te
 		EdgeWriter:                      writer,
 		WorkloadMaterializationReplayer: replayer,
 		WorkloadReadinessPrefetch:       readyRepoDependencyWorkloadPrefetch,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			if key.SourceRunID == "run-1" {
 				return "gen-1", true
 			}
@@ -250,7 +250,7 @@ func TestRepoDependencyProjectionRunnerReplaysFencedForNonRunsOnOnlyWrites(t *te
 	if got, want := len(replayer.calls), 1; got != want {
 		t.Fatalf("replayer calls = %d, want %d: a DEPENDS_ON-only change must still re-materialize workload", got, want)
 	}
-	wantFences, err := repoDependencyFenceRequests([]sharedintent.Row{dependsOn})
+	wantFences, err := repoDependencyFenceRequests([]model.Row{dependsOn})
 	if err != nil || len(wantFences) != 1 {
 		t.Fatalf("fence requests = (%d, %v), want (1, nil)", len(wantFences), err)
 	}
@@ -269,7 +269,7 @@ func TestRepoDependencyProjectionRunnerReplaysFencedForNonRunsOnOnlyWrites(t *te
 func TestRepoDependencyReplayRequestsUseTargetForProvisionedDependencies(t *testing.T) {
 	t.Parallel()
 
-	rows := []sharedintent.Row{
+	rows := []model.Row{
 		{
 			IntentID:     "intent-1",
 			ScopeID:      "git-repository-scope:repository:r_service",
@@ -302,18 +302,18 @@ func TestRepoDependencyProjectionRunnerSkipsRetractForFirstProjection(t *testing
 	now := time.Date(2026, time.April, 29, 14, 0, 0, 0, time.UTC)
 	repoID := "repository:r_repo_a"
 	reader := &fakeRepoDependencyIntentStore{
-		pendingByDomain: []sharedintent.Row{
+		pendingByDomain: []model.Row{
 			repoDependencyIntentRow(
 				"active-1", "scope-a", repoID, repoID, "run-1", "gen-1", now,
 				map[string]any{
 					"repo_id":           repoID,
 					"target_repo_id":    "repository:r_target_1",
 					"relationship_type": "DEPENDS_ON",
-					"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+					"evidence_source":   repo.CrossRepoEvidenceSource,
 				},
 			),
 		},
-		pendingByAcceptanceUnit: map[string][]sharedintent.Row{
+		pendingByAcceptanceUnit: map[string][]model.Row{
 			repoID: {
 				repoDependencyIntentRow(
 					"active-1", "scope-a", repoID, repoID, "run-1", "gen-1", now,
@@ -321,7 +321,7 @@ func TestRepoDependencyProjectionRunnerSkipsRetractForFirstProjection(t *testing
 						"repo_id":           repoID,
 						"target_repo_id":    "repository:r_target_1",
 						"relationship_type": "DEPENDS_ON",
-						"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+						"evidence_source":   repo.CrossRepoEvidenceSource,
 					},
 				),
 			},
@@ -334,7 +334,7 @@ func TestRepoDependencyProjectionRunnerSkipsRetractForFirstProjection(t *testing
 		LeaseManager:       reader,
 		AcceptanceUnitGate: reader,
 		EdgeWriter:         writer,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			return "gen-1", key.AcceptanceUnitID == repoID
 		},
 		Config: RepoDependencyProjectionRunnerConfig{PollInterval: 10 * time.Millisecond},

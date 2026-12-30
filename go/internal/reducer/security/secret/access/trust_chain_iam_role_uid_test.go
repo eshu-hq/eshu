@@ -9,8 +9,8 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // iamRoleUIDChainEnvelopes builds an exact IRSA chain whose IAM principal fact
@@ -84,7 +84,7 @@ func TestBuildSecretsIAMTrustChainReadModelsResolvesIAMRoleCloudResourceUID(t *t
 		t.Fatalf("IdentityTrustChains len = %d, want %d", got, want)
 	}
 	chain := models.IdentityTrustChains[0]
-	wantUID := payloadcore.CloudResourceUID(accountID, region, "aws_iam_role", roleARN)
+	wantUID := payload.CloudResourceUID(accountID, region, "aws_iam_role", roleARN)
 	if chain.IAMRoleCloudResourceUID != wantUID {
 		t.Fatalf("chain.IAMRoleCloudResourceUID = %q, want %q", chain.IAMRoleCloudResourceUID, wantUID)
 	}
@@ -149,7 +149,7 @@ func TestBuildSecretsIAMTrustChainReadModelsResolvesPodIdentityAssumeMode(t *tes
 		t.Fatalf("IdentityTrustChains len = %d, want %d", got, want)
 	}
 	chain := models.IdentityTrustChains[0]
-	if chain.IAMRoleCloudResourceUID != payloadcore.CloudResourceUID(accountID, region, "aws_iam_role", roleARN) {
+	if chain.IAMRoleCloudResourceUID != payload.CloudResourceUID(accountID, region, "aws_iam_role", roleARN) {
 		t.Fatalf("pod-identity chain did not resolve the IAM-role uid: %q", chain.IAMRoleCloudResourceUID)
 	}
 	if chain.IAMRoleAssumeMode != secretsIAMAssumeModePodIdentity {
@@ -257,7 +257,7 @@ func TestBuildSecretsIAMTrustChainReadModelsIsolatesMalformedPrincipalFromValidC
 	}
 
 	// Exactly the valid chain projects; the malformed role forms none.
-	wantGoodUID := payloadcore.CloudResourceUID(accountID, region, "aws_iam_role", goodRoleARN)
+	wantGoodUID := payload.CloudResourceUID(accountID, region, "aws_iam_role", goodRoleARN)
 	goodFingerprint := secretsIAMFingerprint("iam_role", goodRoleARN)
 	badFingerprint := secretsIAMFingerprint("iam_role", badRoleARN)
 	var sawGood bool
@@ -330,19 +330,19 @@ func TestSecretsIAMPrincipalDecodeFatalStaysFatal(t *testing.T) {
 	principalEnv := facts.Envelope{FactID: "principal-bad", FactKind: factsidentity.AWSIAMPrincipalFactKind}
 	// A *factdecode.FactDecodeError classified as something OTHER than input_invalid — the
 	// class the secrets branch must treat as fatal, not quarantine.
-	fatalDecode := factdecode.NewFactDecodeError(factschema.FactKindAWSIAMPrincipal, &factschema.DecodeError{
+	fatalDecode := decode.NewFactDecodeError(factschema.FactKindAWSIAMPrincipal, &factschema.DecodeError{
 		FactKind:       factschema.FactKindAWSIAMPrincipal,
 		Classification: "schema_mismatch",
 	})
 
-	q, ok, fatal := factdecode.PartitionDecodeFailures(principalEnv, fatalDecode)
+	q, ok, fatal := decode.PartitionDecodeFailures(principalEnv, fatalDecode)
 	if ok {
 		t.Fatal("ok = true; a non-input_invalid principal decode error must NOT be quarantined by the secrets branch")
 	}
 	if fatal == nil {
 		t.Fatal("fatal = nil; a non-input_invalid principal decode error must stay fatal so the trust-chain work item fails")
 	}
-	if (q != factdecode.QuarantinedFact{}) {
+	if (q != decode.QuarantinedFact{}) {
 		t.Fatalf("factdecode.QuarantinedFact = %+v, want zero value for a fatal principal error", q)
 	}
 }

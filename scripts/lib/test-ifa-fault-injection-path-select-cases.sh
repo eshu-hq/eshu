@@ -72,9 +72,9 @@ run_ifa_fault_injection_path_select_cases() {
 	}
 
 	local core_csv="cell_baseline,cell_killworker,cell_expirelease,cell_failgraphwrite,cell_restartbackend,cell_duplicatedelivery,cell_deltaretract"
-	_check_single_family "go/internal/reducer/advisory/group/handler.go" \
+	_check_single_family "go/internal/reducer/supplychain/advisory/group/handler.go" \
 		"${core_csv},cell_baseline_advisory_group,cell_killworker_advisory_group,cell_failgraphwrite_advisory_group"
-	_check_single_family "go/internal/reducer/sqlrelationship/sql_relationship_materialization.go" \
+	_check_single_family "go/internal/reducer/code/sql/relationship/materialization.go" \
 		"${core_csv},cell_killworker_sql,cell_failgraphwrite_sql"
 	_check_single_family "testdata/cassettes/deployableunit/ifa-deployable-unit-family.json" \
 		"${core_csv},cell_baseline_deployable_unit,cell_killworker_deployable_unit,cell_failgraphwrite_deployable_unit"
@@ -88,7 +88,6 @@ run_ifa_fault_injection_path_select_cases() {
 	# Multi-family shared files select the union of every owning family + core.
 	_check_single_family "go/internal/reducer/code/call/materialization/handler.go" \
 		"${core_csv},cell_killworker_code_calls,cell_failgraphwrite_code_calls,cell_baseline_symbol_runtime,cell_failgraphwrite_handles_route,cell_failgraphwrite_runs_in,cell_failgraphwrite_invokes_cloud_action,cell_killworker_handles_route,cell_killworker_runs_in,cell_killworker_invokes_cloud_action"
-
 	# Relocated edge/writer leaf subpackages select their owning families (never misclassified or silently dropped).
 	_check_single_family "go/internal/storage/cypher/edge/writer/provenance/derived_from.go" \
 		"${core_csv},cell_baseline_derived_from,cell_killworker_derived_from,cell_failgraphwrite_derived_from"
@@ -110,7 +109,7 @@ run_ifa_fault_injection_path_select_cases() {
 		"${core_csv},cell_baseline_runtime_declaration,cell_killworker_runtime_declaration,cell_failgraphwrite_runtime_declaration"
 	_check_single_family "go/internal/storage/cypher/edge/writer/advisory/group.go" \
 		"${core_csv},cell_baseline_advisory_group,cell_killworker_advisory_group,cell_failgraphwrite_advisory_group"
-	_check_single_family "go/internal/reducer/secgroup/security_group_reachability_materialization.go" \
+	_check_single_family "go/internal/reducer/aws/security/group/reachability_materialization.go" \
 		"${core_csv},cell_baseline_security_group_sg_rule,cell_killworker_security_group_sg_rule,cell_failgraphwrite_security_group_sg_rule,cell_baseline_security_group_rule_endpoint,cell_killworker_security_group_rule_endpoint,cell_failgraphwrite_security_group_rule_endpoint"
 	_check_single_family "go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer.go" \
 		"${core_csv},cell_baseline_authenticates_vault_role,cell_killworker_authenticates_vault_role,cell_failgraphwrite_authenticates_vault_role,cell_baseline_uses_vault_policy,cell_kill_uses_vault_policy,cell_failgraphwrite_uses_vault_policy,cell_baseline_grants_secret_read,cell_kill_grants_secret_read,cell_failgraphwrite_grants_secret_read,cell_baseline_assumes_iam_role,cell_kill_assumes_iam_role,cell_failgraphwrite_assumes_iam_role,cell_baseline_uses_service_account,cell_kill_uses_service_account,cell_failgraphwrite_uses_service_account"
@@ -119,7 +118,7 @@ run_ifa_fault_injection_path_select_cases() {
 
 	# 2. Exact-cover partitioning + empty-shard skipping across all 15 shards.
 	local cf_ag="${scratch}/ag.txt"
-	printf 'go/internal/reducer/advisory/group/handler.go\n' >"${cf_ag}"
+	printf 'go/internal/reducer/supplychain/advisory/group/handler.go\n' >"${cf_ag}"
 	local k non_empty=0 empty=0 ag_shard_hits=0
 	local -a union_nonbase=()
 	for ((k = 1; k <= n; k++)); do
@@ -156,7 +155,7 @@ run_ifa_fault_injection_path_select_cases() {
 	# 3. Fail-safe FULL fallback on shared/core/unmapped/empty/unreadable inputs.
 	local p c
 	for p in \
-		"go/internal/reducer/service.go" \
+		"go/internal/reducer/engine/service.go" \
 		"scripts/lib/ifa_fault_shard.sh" \
 		"scripts/lib/ifa_fault_path_select.sh" \
 		"scripts/lib/ifa_fault_path_rules.sh" \
@@ -167,7 +166,7 @@ run_ifa_fault_injection_path_select_cases() {
 		[[ "${c}" == "${full_count}" ]] \
 			|| test_ifa_fault_path_select_fail "shared/core/unmapped path ${p} did not fail safe to full (${c} != ${full_count})"
 	done
-	printf 'go/internal/reducer/advisory/group/handler.go\ngo/internal/reducer/service.go\n' >"${scratch}/mixed.txt"
+	printf 'go/internal/reducer/supplychain/advisory/group/handler.go\ngo/internal/reducer/engine/service.go\n' >"${scratch}/mixed.txt"
 	c="$("${script}" --list-cells --event pull_request --changed-files-file "${scratch}/mixed.txt" | wc -l | tr -d '[:space:]')"
 	[[ "${c}" == "${full_count}" ]] || test_ifa_fault_path_select_fail "mixed family+core diff did not fail safe to full"
 	: >"${scratch}/empty.txt"
@@ -192,7 +191,7 @@ run_ifa_fault_injection_path_select_cases() {
 	) && test_ifa_fault_path_select_fail "seeded RED: mis-mapped advisory_group passed"
 	(
 		ifa_fault_path_classify_file() { printf 'advisory_group\n'; }
-		printf 'go/internal/reducer/service.go\n' >"${scratch}/core.txt"
+		printf 'go/internal/reducer/engine/service.go\n' >"${scratch}/core.txt"
 		ifa_fault_path_resolve_selection pull_request "${scratch}/core.txt"
 		[[ "${ifa_fault_path_select_mode}" == "full" ]]
 	) && test_ifa_fault_path_select_fail "seeded RED: broken core-file fallback passed"
@@ -202,11 +201,11 @@ run_ifa_fault_injection_path_select_cases() {
 	git init -q "${fake_repo}"
 	git -C "${fake_repo}" config user.name test
 	git -C "${fake_repo}" config user.email test@example.com
-	mkdir -p "${fake_repo}/go/internal/reducer/advisory/group"
-	printf 'base\n' >"${fake_repo}/go/internal/reducer/advisory/group/handler.go"
+	mkdir -p "${fake_repo}/go/internal/reducer/supplychain/advisory/group"
+	printf 'base\n' >"${fake_repo}/go/internal/reducer/supplychain/advisory/group/handler.go"
 	git -C "${fake_repo}" add . && git -C "${fake_repo}" commit -q -m base
 	git -C "${fake_repo}" checkout -q -b pr
-	printf 'changed\n' >"${fake_repo}/go/internal/reducer/advisory/group/handler.go"
+	printf 'changed\n' >"${fake_repo}/go/internal/reducer/supplychain/advisory/group/handler.go"
 	git -C "${fake_repo}" add . && git -C "${fake_repo}" commit -q -m pr-change
 	# Non-merge checkout must fail safe to full.
 	local res_nonmerge

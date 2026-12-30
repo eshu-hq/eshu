@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	dbpkg "github.com/eshu-hq/eshu/go/internal/storage/postgres/db"

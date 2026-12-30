@@ -18,9 +18,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	crossrepo "github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 )
 
 func openRepoDependencyDeadLetterLiveDB(t *testing.T) (*sql.DB, context.Context) {
@@ -75,14 +76,14 @@ func TestRepoDependencyDeadLetterQueueOutcomesAndExplainAgainstPostgres(t *testi
 	cases := []struct {
 		status       string
 		wantDead     bool
-		wantOutcome  reducer.WorkloadMaterializationReplayOutcome
+		wantOutcome  dependency.WorkloadMaterializationReplayOutcome
 		wantReplayed bool
 	}{
-		{status: "pending", wantDead: false, wantOutcome: reducer.WorkloadMaterializationReplayScheduled, wantReplayed: true},
-		{status: "succeeded", wantDead: false, wantOutcome: reducer.WorkloadMaterializationReplayScheduled, wantReplayed: true},
-		{status: "superseded", wantDead: false, wantOutcome: reducer.WorkloadMaterializationReplaySuperseded, wantReplayed: false},
-		{status: "failed", wantDead: false, wantOutcome: reducer.WorkloadMaterializationReplayNotScheduled, wantReplayed: false},
-		{status: "dead_letter", wantDead: true, wantOutcome: reducer.WorkloadMaterializationReplayDeadLettered, wantReplayed: false},
+		{status: "pending", wantDead: false, wantOutcome: dependency.WorkloadMaterializationReplayScheduled, wantReplayed: true},
+		{status: "succeeded", wantDead: false, wantOutcome: dependency.WorkloadMaterializationReplayScheduled, wantReplayed: true},
+		{status: "superseded", wantDead: false, wantOutcome: dependency.WorkloadMaterializationReplaySuperseded, wantReplayed: false},
+		{status: "failed", wantDead: false, wantOutcome: dependency.WorkloadMaterializationReplayNotScheduled, wantReplayed: false},
+		{status: "dead_letter", wantDead: true, wantOutcome: dependency.WorkloadMaterializationReplayDeadLettered, wantReplayed: false},
 	}
 
 	for _, tc := range cases {
@@ -449,9 +450,9 @@ func deadLetterLiveRunner(
 	writer sharedintent.EdgeWriter,
 	suffix string,
 	workers int,
-) *reducer.RepoDependencyProjectionRunner {
+) *dependency.RepoDependencyProjectionRunner {
 	store := NewSharedIntentStore(SQLDB{DB: database})
-	return &reducer.RepoDependencyProjectionRunner{
+	return &dependency.RepoDependencyProjectionRunner{
 		IntentReader:                    store,
 		LeaseManager:                    store,
 		AcceptanceUnitGate:              NewRepoDependencyAcceptanceUnitGate(SQLDB{DB: database}),
@@ -461,7 +462,7 @@ func deadLetterLiveRunner(
 		AcceptedGen:                     NewAcceptedGenerationLookup(SQLDB{DB: database}),
 		AcceptedGenPrefetch:             NewAcceptedGenerationPrefetch(SQLDB{DB: database}),
 		GenerationFreshness:             NewGenerationFreshnessCheck(SQLDB{DB: database}),
-		Config: reducer.RepoDependencyProjectionRunnerConfig{
+		Config: dependency.RepoDependencyProjectionRunnerConfig{
 			LeaseOwner:            "dl-live-runner-" + suffix,
 			PollInterval:          50 * time.Millisecond,
 			DeadLetterCooldown:    500 * time.Millisecond,

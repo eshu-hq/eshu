@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestRationaleSameFileEdgesKeepDistinctPartitionAndIntentIDs(t *testing.T) {
 	t.Parallel()
 	const repoID = "repo-rationale-identity"
-	contextByRepoID := map[string]sharedintent.ProjectionContext{
+	contextByRepoID := map[string]model.ProjectionContext{
 		repoID: {
 			ScopeID: "scope-rationale-identity", SourceRunID: "run-rationale-identity",
 			GenerationID: "gen-rationale-identity",
@@ -36,9 +36,9 @@ func TestRationaleSameFileEdgesKeepDistinctPartitionAndIntentIDs(t *testing.T) {
 		time.Date(2026, time.August, 15, 0, 0, 0, 0, time.UTC),
 	)
 
-	var edgeRows []sharedintent.Row
+	var edgeRows []model.Row
 	for _, row := range rows {
-		if !sharedintent.IsRepoRefreshRow(row) {
+		if !model.IsRepoRefreshRow(row) {
 			edgeRows = append(edgeRows, row)
 		}
 	}

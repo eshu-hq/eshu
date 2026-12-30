@@ -9,7 +9,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
@@ -20,7 +20,7 @@ type recordingDeployableUnitEdgeWriter struct {
 
 type deployableUnitEdgeWriterCall struct {
 	domain         string
-	rows           []sharedintent.Row
+	rows           []model.Row
 	evidenceSource string
 }
 
@@ -64,7 +64,7 @@ func (l *maintenanceReopenResolvedRelationshipLoader) GetResolvedRelationshipsFo
 func (w *recordingDeployableUnitEdgeWriter) RetractEdges(
 	_ context.Context,
 	domain string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	evidenceSource string,
 ) error {
 	w.retractCalls = append(w.retractCalls, deployableUnitEdgeWriterCall{
@@ -78,15 +78,15 @@ func (w *recordingDeployableUnitEdgeWriter) RetractEdges(
 func (w *recordingDeployableUnitEdgeWriter) WriteEdges(
 	_ context.Context,
 	domain string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	evidenceSource string,
-) (sharedintent.WriteReport, error) {
+) (model.WriteReport, error) {
 	w.writeCalls = append(w.writeCalls, deployableUnitEdgeWriterCall{
 		domain:         domain,
 		rows:           rows,
 		evidenceSource: evidenceSource,
 	})
-	return sharedintent.WriteReport{}, nil
+	return model.WriteReport{}, nil
 }
 
 func TestDeployableUnitCorrelationHandleWritesAdmittedResolvedDeploymentEdge(t *testing.T) {

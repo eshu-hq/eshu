@@ -12,9 +12,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // deltaMovedCallerIntent is the code_call_materialization work item a delta
@@ -48,7 +48,7 @@ func TestCodeCallMaterializationHandlerDeltaMovedCallerKeepsUnchangedCalleeEdge(
 	loader := &activeCodeCallSymbolFactLoader{
 		primary: []facts.Envelope{
 			{
-				FactKind: factload.FactKindRepository,
+				FactKind: load.FactKindRepository,
 				Payload: map[string]any{
 					"repo_id":              "repo-a",
 					"source_run_id":        "run-a",
@@ -61,7 +61,7 @@ func TestCodeCallMaterializationHandlerDeltaMovedCallerKeepsUnchangedCalleeEdge(
 				},
 			},
 			{
-				FactKind: factload.FactKindFile,
+				FactKind: load.FactKindFile,
 				Payload: map[string]any{
 					"repo_id":       "repo-a",
 					"relative_path": "moved.py",
@@ -90,7 +90,7 @@ func TestCodeCallMaterializationHandlerDeltaMovedCallerKeepsUnchangedCalleeEdge(
 		},
 		activeDefinitions: []facts.Envelope{
 			{
-				FactKind: factload.FactKindFile,
+				FactKind: load.FactKindFile,
 				Payload: map[string]any{
 					"repo_id":       "repo-a",
 					"relative_path": "callee.py",
@@ -122,7 +122,7 @@ func TestCodeCallMaterializationHandlerDeltaMovedCallerKeepsUnchangedCalleeEdge(
 		t.Fatalf("active symbol loader calls = %d, want %d", got, want)
 	}
 
-	var edgeRows, refreshRows []sharedintent.Row
+	var edgeRows, refreshRows []model.Row
 	for _, row := range writer.rows {
 		switch {
 		case row.Payload["intent_type"] == "repo_refresh" && row.ProjectionDomain == reducercontract.DomainCodeCalls:
@@ -167,7 +167,7 @@ func deltaRuntimeRepoEnvelope(delta bool) facts.Envelope {
 		payload["delta_generation"] = true
 		payload["delta_relative_paths"] = []string{"server.js", "main.go"}
 	}
-	return facts.Envelope{FactKind: factload.FactKindRepository, ScopeID: "scope-1", Payload: payload}
+	return facts.Envelope{FactKind: load.FactKindRepository, ScopeID: "scope-1", Payload: payload}
 }
 
 // deltaRuntimeEnvelopes carries one route file (handles_route and runs_in
@@ -212,7 +212,7 @@ func TestCodeCallMaterializationHandlerDeltaGatesRuntimeDomains(t *testing.T) {
 		reducercontract.DomainRunsIn,
 		reducercontract.DomainInvokesCloudAction,
 	}
-	run := func(t *testing.T, delta bool) []sharedintent.Row {
+	run := func(t *testing.T, delta bool) []model.Row {
 		t.Helper()
 		writer := &recordingCodeCallIntentWriter{}
 		handler := Handler{
@@ -263,7 +263,7 @@ func TestCodeCallMaterializationHandlerDeltaGatesRuntimeDomains(t *testing.T) {
 				if row.ProjectionDomain != domain {
 					continue
 				}
-				if sharedintent.IsRepoRefreshRow(row) {
+				if model.IsRepoRefreshRow(row) {
 					refreshes++
 				} else {
 					edges++

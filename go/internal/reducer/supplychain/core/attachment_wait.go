@@ -12,9 +12,9 @@ import (
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	crossscope "github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	securityalert "github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/metric"
 )

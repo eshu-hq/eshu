@@ -13,7 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 func TestWorkloadMaterializationHandlerEnqueuesRepairWhenIntentPhasePublishFails(t *testing.T) {
@@ -63,10 +63,10 @@ func TestWorkloadMaterializationHandlerEnqueuesRepairWhenIntentPhasePublishFails
 	if got, want := len(repairs), 2; got != want {
 		t.Fatalf("repair rows = %d, want %d", got, want)
 	}
-	wantState, ok := gpphase.StateForIntentValue(
+	wantState, ok := readiness.StateForIntentValue(
 		intent,
-		gpphase.KeyspaceServiceUID,
-		gpphase.PhaseWorkloadMaterialization,
+		readiness.KeyspaceServiceUID,
+		readiness.PhaseWorkloadMaterialization,
 		time.Time{},
 	)
 	if !ok {
@@ -75,7 +75,7 @@ func TestWorkloadMaterializationHandlerEnqueuesRepairWhenIntentPhasePublishFails
 	if !graphProjectionPhaseRepairKeysContain(repairs, wantState.Key) {
 		t.Fatalf("repair keys = %+v, want intent key %+v", graphProjectionPhaseRepairKeysForTest(repairs), wantState.Key)
 	}
-	wantRepoKey := gpphase.WorkloadMaterializationRepoReadinessKey("scope-routes", "repo-routes-only", "gen-1")
+	wantRepoKey := readiness.WorkloadMaterializationRepoReadinessKey("scope-routes", "repo-routes-only", "gen-1")
 	if !graphProjectionPhaseRepairKeysContain(repairs, wantRepoKey) {
 		t.Fatalf("repair keys = %+v, want repo readiness key %+v", graphProjectionPhaseRepairKeysForTest(repairs), wantRepoKey)
 	}
@@ -141,10 +141,10 @@ func TestWorkloadMaterializationHandlerEnqueuesRepoReadinessRepairWhenIntentPubl
 	if got, want := len(repairs), 2; got != want {
 		t.Fatalf("repair rows = %d, want %d", got, want)
 	}
-	wantIntentState, ok := gpphase.StateForIntentValue(
+	wantIntentState, ok := readiness.StateForIntentValue(
 		intent,
-		gpphase.KeyspaceServiceUID,
-		gpphase.PhaseWorkloadMaterialization,
+		readiness.KeyspaceServiceUID,
+		readiness.PhaseWorkloadMaterialization,
 		time.Time{},
 	)
 	if !ok {
@@ -153,7 +153,7 @@ func TestWorkloadMaterializationHandlerEnqueuesRepoReadinessRepairWhenIntentPubl
 	if !graphProjectionPhaseRepairKeysContain(repairs, wantIntentState.Key) {
 		t.Fatalf("repair keys = %+v, want intent key %+v", graphProjectionPhaseRepairKeysForTest(repairs), wantIntentState.Key)
 	}
-	wantRepoKey := gpphase.WorkloadMaterializationRepoReadinessKey("scope-payments", "repo-payments", "gen-1")
+	wantRepoKey := readiness.WorkloadMaterializationRepoReadinessKey("scope-payments", "repo-payments", "gen-1")
 	if !graphProjectionPhaseRepairKeysContain(repairs, wantRepoKey) {
 		t.Fatalf("repair keys = %+v, want repo readiness key %+v", graphProjectionPhaseRepairKeysForTest(repairs), wantRepoKey)
 	}
@@ -223,13 +223,13 @@ func TestWorkloadMaterializationHandlerEnqueuesRepairWhenRepoReadinessPublishFai
 	if got, want := len(repairQueue.calls[0]), 1; got != want {
 		t.Fatalf("repair rows = %d, want %d", got, want)
 	}
-	wantKey := gpphase.WorkloadMaterializationRepoReadinessKey("scope-payments", "repo-payments", "gen-1")
+	wantKey := readiness.WorkloadMaterializationRepoReadinessKey("scope-payments", "repo-payments", "gen-1")
 	gotRepair := repairQueue.calls[0][0]
 	if gotRepair.Key != wantKey {
 		t.Fatalf("repair key = %+v, want %+v", gotRepair.Key, wantKey)
 	}
-	if gotRepair.Phase != gpphase.PhaseWorkloadMaterialization {
-		t.Fatalf("repair phase = %q, want %q", gotRepair.Phase, gpphase.PhaseWorkloadMaterialization)
+	if gotRepair.Phase != readiness.PhaseWorkloadMaterialization {
+		t.Fatalf("repair phase = %q, want %q", gotRepair.Phase, readiness.PhaseWorkloadMaterialization)
 	}
 }
 
@@ -284,22 +284,22 @@ func TestWorkloadMaterializationHandlerEnqueuesRepairWhenZeroCandidateRepoReadin
 	if got, want := len(repairQueue.calls[0]), 1; got != want {
 		t.Fatalf("repair rows = %d, want %d", got, want)
 	}
-	wantKey := gpphase.WorkloadMaterializationRepoReadinessKey("scope-routes", "repo-routes-only", "gen-1")
+	wantKey := readiness.WorkloadMaterializationRepoReadinessKey("scope-routes", "repo-routes-only", "gen-1")
 	if got := repairQueue.calls[0][0].Key; got != wantKey {
 		t.Fatalf("repair key = %+v, want %+v", got, wantKey)
 	}
 }
 
 type sequenceGraphProjectionPhasePublisher struct {
-	calls  [][]gpphase.PhaseState
+	calls  [][]readiness.PhaseState
 	errors []error
 }
 
 func (p *sequenceGraphProjectionPhasePublisher) PublishGraphProjectionPhases(
 	_ context.Context,
-	rows []gpphase.PhaseState,
+	rows []readiness.PhaseState,
 ) error {
-	cloned := make([]gpphase.PhaseState, len(rows))
+	cloned := make([]readiness.PhaseState, len(rows))
 	copy(cloned, rows)
 	p.calls = append(p.calls, cloned)
 	idx := len(p.calls) - 1
@@ -309,25 +309,25 @@ func (p *sequenceGraphProjectionPhasePublisher) PublishGraphProjectionPhases(
 	return nil
 }
 
-func graphProjectionPhaseRepairsForTest(calls [][]gpphase.PhaseRepair) []gpphase.PhaseRepair {
-	var repairs []gpphase.PhaseRepair
+func graphProjectionPhaseRepairsForTest(calls [][]readiness.PhaseRepair) []readiness.PhaseRepair {
+	var repairs []readiness.PhaseRepair
 	for _, call := range calls {
 		repairs = append(repairs, call...)
 	}
 	return repairs
 }
 
-func graphProjectionPhaseRepairKeysContain(repairs []gpphase.PhaseRepair, key gpphase.PhaseKey) bool {
+func graphProjectionPhaseRepairKeysContain(repairs []readiness.PhaseRepair, key readiness.PhaseKey) bool {
 	for _, repair := range repairs {
-		if repair.Key == key && repair.Phase == gpphase.PhaseWorkloadMaterialization {
+		if repair.Key == key && repair.Phase == readiness.PhaseWorkloadMaterialization {
 			return true
 		}
 	}
 	return false
 }
 
-func graphProjectionPhaseRepairKeysForTest(repairs []gpphase.PhaseRepair) []gpphase.PhaseKey {
-	keys := make([]gpphase.PhaseKey, 0, len(repairs))
+func graphProjectionPhaseRepairKeysForTest(repairs []readiness.PhaseRepair) []readiness.PhaseKey {
+	keys := make([]readiness.PhaseKey, 0, len(repairs))
 	for _, repair := range repairs {
 		keys = append(keys, repair.Key)
 	}

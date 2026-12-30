@@ -8,13 +8,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // apiEndpointRepoPathPresenceKey forwards to
 // [gpphase.APIEndpointRepoPathPresenceKey].
 func apiEndpointRepoPathPresenceKey(repoID, path string) string {
-	return gpphase.APIEndpointRepoPathPresenceKey(repoID, path)
+	return readiness.APIEndpointRepoPathPresenceKey(repoID, path)
 }
 
 // PublishAPIEndpointRepoPathPresence records property-keyed (repo_id, path)
@@ -41,7 +41,7 @@ func apiEndpointRepoPathPresenceKey(repoID, path string) string {
 // already succeeded.
 func PublishAPIEndpointRepoPathPresence(
 	ctx context.Context,
-	writer gpphase.EndpointPresenceWriter,
+	writer readiness.EndpointPresenceWriter,
 	scopeID string,
 	generationID string,
 	endpointRows []APIEndpointRow,
@@ -50,7 +50,7 @@ func PublishAPIEndpointRepoPathPresence(
 	if writer == nil || len(endpointRows) == 0 {
 		return nil
 	}
-	rows := make([]gpphase.EndpointPresenceRow, 0, len(endpointRows))
+	rows := make([]readiness.EndpointPresenceRow, 0, len(endpointRows))
 	seen := make(map[string]struct{}, len(endpointRows))
 	repoIDs := make([]string, 0, len(endpointRows))
 	repoSeen := make(map[string]struct{}, len(endpointRows))
@@ -68,8 +68,8 @@ func PublishAPIEndpointRepoPathPresence(
 			continue
 		}
 		seen[uid] = struct{}{}
-		rows = append(rows, gpphase.EndpointPresenceRow{
-			Keyspace:         gpphase.KeyspaceAPIEndpointRepoPath,
+		rows = append(rows, readiness.EndpointPresenceRow{
+			Keyspace:         readiness.KeyspaceAPIEndpointRepoPath,
 			UID:              uid,
 			ScopeID:          scopeID,
 			RepoID:           repoID,
@@ -87,7 +87,7 @@ func PublishAPIEndpointRepoPathPresence(
 	// repos just materialized, so a removed or re-pathed route stops being reported
 	// present (#2842). Race-free: only OTHER generations' rows are deleted.
 	return writer.RetractStaleRepoGenerations(
-		ctx, gpphase.KeyspaceAPIEndpointRepoPath, scopeID, generationID, repoIDs,
+		ctx, readiness.KeyspaceAPIEndpointRepoPath, scopeID, generationID, repoIDs,
 	)
 }
 

@@ -9,9 +9,9 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // submodulePinGitmodulesRelativePath is the exact repo-relative ".gitmodules"
@@ -41,7 +41,7 @@ type submodulePinDeltaScope struct {
 // submodulePinMaterializationFactKinds is the single source for the kind set
 // loadSubmodulePinMaterializationFacts requests; the bench corpus guard in
 // factload_materialization_bench_test.go reads the same slice.
-var submodulePinMaterializationFactKinds = []string{factload.FactKindRepository, factload.FactKindSubmodulePin}
+var submodulePinMaterializationFactKinds = []string{load.FactKindRepository, load.FactKindSubmodulePin}
 
 // loadSubmodulePinMaterializationFacts loads the repository delta facts plus
 // every submodule.pin fact for the generation. submodule.pin is a
@@ -49,11 +49,11 @@ var submodulePinMaterializationFactKinds = []string{factload.FactKindRepository,
 // parsed_file_data join is needed.
 func loadSubmodulePinMaterializationFacts(
 	ctx context.Context,
-	loader factload.FactLoader,
+	loader load.FactLoader,
 	scopeID string,
 	generationID string,
 ) ([]facts.Envelope, error) {
-	return factload.LoadFactsForKinds(
+	return load.LoadFactsForKinds(
 		ctx,
 		loader,
 		scopeID,
@@ -70,7 +70,7 @@ func buildSubmodulePinDeltaScope(envelopes []facts.Envelope) submodulePinDeltaSc
 	seenRepoIDs := make(map[string]struct{})
 	scope := submodulePinDeltaScope{}
 	for _, env := range envelopes {
-		if env.FactKind != factload.FactKindRepository || !payloadcore.DeltaPayloadBool(env.Payload, "delta_generation") {
+		if env.FactKind != load.FactKindRepository || !payloadcore.DeltaPayloadBool(env.Payload, "delta_generation") {
 			continue
 		}
 		repositoryID := payloadcore.SemanticPayloadString(env.Payload, "repo_id")
@@ -124,14 +124,14 @@ func submodulePinDeltaTouchesGitmodules(payload map[string]any) bool {
 func buildSubmodulePinRetractRows(
 	repositoryIDs []string,
 	deltaScope submodulePinDeltaScope,
-) []sharedintent.Row {
+) []model.Row {
 	if len(repositoryIDs) == 0 {
 		return nil
 	}
 	if !deltaScope.hasDelta {
 		return buildSubmodulePinRepoRetractRows(repositoryIDs)
 	}
-	rows := make([]sharedintent.Row, 0, len(repositoryIDs))
+	rows := make([]model.Row, 0, len(repositoryIDs))
 	for _, repositoryID := range repositoryIDs {
 		repositoryID = strings.TrimSpace(repositoryID)
 		if repositoryID == "" {
@@ -140,19 +140,19 @@ func buildSubmodulePinRetractRows(
 		if _, touched := deltaScope.gitmodulesTouchedRepoIDs[repositoryID]; !touched {
 			continue
 		}
-		rows = append(rows, sharedintent.Row{RepositoryID: repositoryID})
+		rows = append(rows, model.Row{RepositoryID: repositoryID})
 	}
 	return rows
 }
 
-func buildSubmodulePinRepoRetractRows(repositoryIDs []string) []sharedintent.Row {
-	rows := make([]sharedintent.Row, 0, len(repositoryIDs))
+func buildSubmodulePinRepoRetractRows(repositoryIDs []string) []model.Row {
+	rows := make([]model.Row, 0, len(repositoryIDs))
 	for _, repositoryID := range repositoryIDs {
 		repositoryID = strings.TrimSpace(repositoryID)
 		if repositoryID == "" {
 			continue
 		}
-		rows = append(rows, sharedintent.Row{RepositoryID: repositoryID})
+		rows = append(rows, model.Row{RepositoryID: repositoryID})
 	}
 	return rows
 }

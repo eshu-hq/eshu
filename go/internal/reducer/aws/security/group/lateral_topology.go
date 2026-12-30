@@ -10,13 +10,13 @@ import (
 
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 func (t *lateralTopology) ingestRelationship(env facts.Envelope) error {
-	rel, err := schemadecode.DecodeAWSRelationship(env)
+	rel, err := schema.DecodeAWSRelationship(env)
 	if err != nil {
 		if q, f := t.recordQuarantine(env, err); q || f != nil {
 			return f
@@ -25,12 +25,12 @@ func (t *lateralTopology) ingestRelationship(env facts.Envelope) error {
 	}
 	src := strings.TrimSpace(rel.SourceResourceID)
 	dst := strings.TrimSpace(rel.TargetResourceID)
-	nested := payloadcore.PayloadMap(rel.Attributes, "attributes")
+	nested := payload.PayloadMap(rel.Attributes, "attributes")
 
 	switch rel.RelationshipType {
 	case "ec2_network_interface_attached_to_resource":
 		if src != "" {
-			if target := payloadcore.FirstNonBlank(dst, payloadcore.DerefStringTrimmed(rel.TargetARN)); target != "" {
+			if target := payload.FirstNonBlank(dst, payload.DerefStringTrimmed(rel.TargetARN)); target != "" {
 				t.eniToHost[src] = target
 			}
 			t.eniFactIDs[src] = append(t.eniFactIDs[src], env.FactID)
@@ -52,7 +52,7 @@ func (t *lateralTopology) ingestRelationship(env facts.Envelope) error {
 				}
 			} else {
 				t.sgsByID[src] = &lateralSGInfo{
-					uid:       cloudjoin.CloudResourceUID(rel.AccountID, rel.Region, awsv1.ResourceTypeEC2SecurityGroup, src),
+					uid:       join.CloudResourceUID(rel.AccountID, rel.Region, awsv1.ResourceTypeEC2SecurityGroup, src),
 					accountID: rel.AccountID,
 					region:    rel.Region,
 					groupID:   src,
@@ -62,30 +62,30 @@ func (t *lateralTopology) ingestRelationship(env facts.Envelope) error {
 			}
 		}
 	case "rds_db_instance_uses_security_group", "rds_db_cluster_uses_security_group":
-		if node := t.findNodeByAny(t.rdsByIDOrARN, src, payloadcore.DerefStringTrimmed(rel.SourceARN)); node != nil {
-			sgID := extractSGID(payloadcore.FirstNonBlank(payloadcore.PayloadString(nested, "security_group_id"), dst))
+		if node := t.findNodeByAny(t.rdsByIDOrARN, src, payload.DerefStringTrimmed(rel.SourceARN)); node != nil {
+			sgID := extractSGID(payload.FirstNonBlank(payload.PayloadString(nested, "security_group_id"), dst))
 			if sgID != "" {
 				node.sgIDs[sgID] = struct{}{}
 				node.factIDs = append(node.factIDs, env.FactID)
 			}
 		}
 	case "rds_db_instance_in_subnet_group", "rds_db_cluster_in_subnet_group":
-		if node := t.findNodeByAny(t.rdsByIDOrARN, src, payloadcore.DerefStringTrimmed(rel.SourceARN)); node != nil {
-			sbg := payloadcore.FirstNonBlank(payloadcore.PayloadString(nested, "db_subnet_group_name"), dst)
+		if node := t.findNodeByAny(t.rdsByIDOrARN, src, payload.DerefStringTrimmed(rel.SourceARN)); node != nil {
+			sbg := payload.FirstNonBlank(payload.PayloadString(nested, "db_subnet_group_name"), dst)
 			if node.subnetGroupName == "" && sbg != "" {
 				node.subnetGroupName = sbg
 			}
 		}
 	case "opensearch_domain_in_vpc":
-		if node := t.findNodeByAny(t.osByIDOrARN, src, payloadcore.DerefStringTrimmed(rel.SourceARN)); node != nil {
-			vpcID := payloadcore.FirstNonBlank(payloadcore.PayloadString(nested, "vpc_id"), dst)
+		if node := t.findNodeByAny(t.osByIDOrARN, src, payload.DerefStringTrimmed(rel.SourceARN)); node != nil {
+			vpcID := payload.FirstNonBlank(payload.PayloadString(nested, "vpc_id"), dst)
 			if node.vpcID == "" && vpcID != "" {
 				node.vpcID = vpcID
 			}
 		}
 	case "opensearch_domain_uses_security_group":
-		if node := t.findNodeByAny(t.osByIDOrARN, src, payloadcore.DerefStringTrimmed(rel.SourceARN)); node != nil {
-			sgID := extractSGID(payloadcore.FirstNonBlank(payloadcore.PayloadString(nested, "security_group_id"), dst))
+		if node := t.findNodeByAny(t.osByIDOrARN, src, payload.DerefStringTrimmed(rel.SourceARN)); node != nil {
+			sgID := extractSGID(payload.FirstNonBlank(payload.PayloadString(nested, "security_group_id"), dst))
 			if sgID != "" {
 				node.sgIDs[sgID] = struct{}{}
 				node.factIDs = append(node.factIDs, env.FactID)
@@ -96,7 +96,7 @@ func (t *lateralTopology) ingestRelationship(env facts.Envelope) error {
 			info, ok := t.peeringsByID[src]
 			if !ok {
 				info = &lateralPeeringInfo{
-					uid:       cloudjoin.CloudResourceUID(rel.AccountID, rel.Region, awsv1.ResourceTypeVPCPeeringConnection, src),
+					uid:       join.CloudResourceUID(rel.AccountID, rel.Region, awsv1.ResourceTypeVPCPeeringConnection, src),
 					peeringID: src,
 					vpcs:      map[string]struct{}{},
 				}
@@ -119,7 +119,7 @@ func (t *lateralTopology) ingestRelationship(env facts.Envelope) error {
 			}
 			att.factIDs = append(att.factIDs, env.FactID)
 			if t.tgwUIDsByID[dst] == "" {
-				t.tgwUIDsByID[dst] = cloudjoin.CloudResourceUID(rel.AccountID, rel.Region, awsv1.ResourceTypeEC2TransitGateway, dst)
+				t.tgwUIDsByID[dst] = join.CloudResourceUID(rel.AccountID, rel.Region, awsv1.ResourceTypeEC2TransitGateway, dst)
 			}
 		}
 	case "transit_gateway_attachment_to_vpc":
@@ -139,7 +139,7 @@ func (t *lateralTopology) ensureTGWAttachment(acct, region, attID string) *later
 		return existing
 	}
 	info := &lateralTGWAttachmentInfo{
-		uid:          cloudjoin.CloudResourceUID(acct, region, awsv1.ResourceTypeEC2TransitGatewayAttachment, attID),
+		uid:          join.CloudResourceUID(acct, region, awsv1.ResourceTypeEC2TransitGatewayAttachment, attID),
 		attachmentID: attID,
 	}
 	t.tgwAttachByID[attID] = info
@@ -162,7 +162,7 @@ func (t *lateralTopology) findNodeByAny(index map[string]string, keys ...string)
 
 func (t *lateralTopology) ingestRules(ruleEnvs []facts.Envelope) error {
 	for _, env := range ruleEnvs {
-		rule, err := schemadecode.DecodeAWSSecurityGroupRule(env)
+		rule, err := schema.DecodeAWSSecurityGroupRule(env)
 		if err != nil {
 			if q, f := t.recordQuarantine(env, err); q || f != nil {
 				return f
@@ -177,7 +177,7 @@ func (t *lateralTopology) ingestRules(ruleEnvs []facts.Envelope) error {
 			t.skipped++
 			continue
 		}
-		sgUID := cloudjoin.CloudResourceUID(rule.AccountID, rule.Region, awsv1.ResourceTypeEC2SecurityGroup, groupID)
+		sgUID := join.CloudResourceUID(rule.AccountID, rule.Region, awsv1.ResourceTypeEC2SecurityGroup, groupID)
 		if sgInfo, ok := t.sgsByID[groupID]; ok && sgInfo.uid != "" {
 			sgUID = sgInfo.uid
 		}
@@ -294,7 +294,7 @@ func (t *lateralTopology) buildCrossVPCPaths() map[string][]networkPathMatch {
 		if peering.state != "" && peering.state != "active" {
 			continue
 		}
-		vpcs := payloadcore.SortedKeys(peering.vpcs)
+		vpcs := payload.SortedKeys(peering.vpcs)
 		for i := 0; i < len(vpcs); i++ {
 			for j := i + 1; j < len(vpcs); j++ {
 				v1, v2 := vpcs[i], vpcs[j]
@@ -349,7 +349,7 @@ func (t *lateralTopology) vpcUIDOrSynthetic(vpcID, acct, region string) string {
 	if v, ok := t.vpcsByID[vpcID]; ok {
 		return v.uid
 	}
-	return cloudjoin.CloudResourceUID(acct, region, awsv1.ResourceTypeEC2VPC, vpcID)
+	return join.CloudResourceUID(acct, region, awsv1.ResourceTypeEC2VPC, vpcID)
 }
 
 func (t *lateralTopology) vpcCIDRs(vpcID string) []netip.Prefix {

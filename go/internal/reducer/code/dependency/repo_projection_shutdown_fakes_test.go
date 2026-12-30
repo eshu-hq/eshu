@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // Fakes for the repo-dependency shutdown and lease-heartbeat tests (#6747
@@ -26,7 +26,7 @@ type cancelingRepoDependencyIntentReader struct {
 
 func (r cancelingRepoDependencyIntentReader) ListPendingDomainIntents(
 	ctx context.Context, _ string, _ int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	r.cancel()
 	<-ctx.Done()
 	return nil, ctx.Err()
@@ -34,7 +34,7 @@ func (r cancelingRepoDependencyIntentReader) ListPendingDomainIntents(
 
 func (r cancelingRepoDependencyIntentReader) ListAcceptanceUnitDomainIntents(
 	ctx context.Context, acceptanceUnitID, domain string, limit int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	return r.inner.ListAcceptanceUnitDomainIntents(ctx, acceptanceUnitID, domain, limit)
 }
 
@@ -54,14 +54,14 @@ type cancelThenListRepoDependencyIntentReader struct {
 
 func (r cancelThenListRepoDependencyIntentReader) ListPendingDomainIntents(
 	ctx context.Context, domain string, limit int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	r.cancel()
 	return r.inner.ListPendingDomainIntents(ctx, domain, limit)
 }
 
 func (r cancelThenListRepoDependencyIntentReader) ListAcceptanceUnitDomainIntents(
 	ctx context.Context, acceptanceUnitID, domain string, limit int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	return r.inner.ListAcceptanceUnitDomainIntents(ctx, acceptanceUnitID, domain, limit)
 }
 

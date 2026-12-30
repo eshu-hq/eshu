@@ -9,7 +9,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/exposure"
 )
 
 // stubS3InternetExposureNodeWriter is a minimal root-side fake satisfying
@@ -64,7 +64,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesS3InternetExposureWhenWired(
 			continue
 		}
 		found = true
-		handler, ok := def.Handler.(internetexposure.S3InternetExposureMaterializationHandler)
+		handler, ok := def.Handler.(exposure.S3InternetExposureMaterializationHandler)
 		if !ok {
 			t.Fatalf("s3_internet_exposure_materialization handler type = %T, want internetexposure.S3InternetExposureMaterializationHandler", def.Handler)
 		}

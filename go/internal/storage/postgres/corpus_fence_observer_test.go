@@ -11,7 +11,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	servicecatalog "github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -77,8 +78,8 @@ func TestCorpusFenceGaugesQueryShape(t *testing.T) {
 		"active_fact_work_items AS (",
 		"stage = 'reducer'",
 		"status = 'retrying'",
-		reducer.WorkloadMaterializationResolutionNotReadyFailureClass,
-		reducer.DeployableUnitCorrelationResolutionNotReadyFailureClass,
+		correlation.WorkloadMaterializationResolutionNotReadyFailureClass,
+		correlation.DeployableUnitCorrelationResolutionNotReadyFailureClass,
 		servicecatalog.ServiceCatalogCorrelationResolutionNotReadyFailureClass,
 		string(reducer.DomainWorkloadMaterialization),
 		string(reducer.DomainDeployableUnitCorrelation),

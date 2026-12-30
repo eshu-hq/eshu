@@ -17,9 +17,10 @@ import (
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+
+	cloudjoin "github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
+	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 // awsCarryGoldenDir holds the collector relationship goldens the awscarry
@@ -143,7 +144,7 @@ func (p *awsCarryProof) relationshipInputs(generationID, service string) ([]map[
 		p.t.Fatalf("load %s: %v", generationID, err)
 	}
 	resources, relationships := cloudjoin.SplitAWSFactEnvelopes(envelopes)
-	rows, _, quarantined, err := reducer.ExtractAWSRelationshipEdgeRows(resources, relationships, awsCarryScopeID)
+	rows, _, quarantined, err := cloud.ExtractAWSRelationshipEdgeRows(resources, relationships, awsCarryScopeID)
 	if err != nil || len(quarantined) != 0 {
 		p.t.Fatalf("extract edges for %s: err %v quarantined %d", generationID, err, len(quarantined))
 	}

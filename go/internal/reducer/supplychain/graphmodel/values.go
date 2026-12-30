@@ -6,7 +6,7 @@ package graphmodel
 import (
 	"strings"
 
-	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
+	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory/group"
 )
 
 // ExactImageDigest reports whether digest is a full sha256 content digest,

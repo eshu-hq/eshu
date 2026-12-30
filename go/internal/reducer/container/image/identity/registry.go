@@ -11,8 +11,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 type containerImageRegistryIndex struct {
@@ -96,16 +96,16 @@ func classifyContainerImageRef(
 	sourceRevision, sourceRevisionProvenance := resolveContainerImageSourceRevision(ref)
 	decision := ContainerImageIdentityDecision{
 		ImageRef:                     ref.imageRef,
-		SourceRepositoryIDs:          payloadcore.UniqueSortedStrings(ref.sourceRepositoryIDs),
-		BuildProvenanceRepositoryIDs: payloadcore.UniqueSortedStrings(ref.buildProvenanceRepositoryIDs),
-		BaseImageForRepositoryIDs:    payloadcore.UniqueSortedStrings(ref.baseImageForRepositoryIDs),
+		SourceRepositoryIDs:          payload.UniqueSortedStrings(ref.sourceRepositoryIDs),
+		BuildProvenanceRepositoryIDs: payload.UniqueSortedStrings(ref.buildProvenanceRepositoryIDs),
+		BaseImageForRepositoryIDs:    payload.UniqueSortedStrings(ref.baseImageForRepositoryIDs),
 		SourceRevision:               sourceRevision,
 		SourceRevisionProvenance:     sourceRevisionProvenance,
-		WorkloadIDs:                  payloadcore.UniqueSortedStrings(ref.workloadIDs),
-		ServiceIDs:                   payloadcore.UniqueSortedStrings(ref.serviceIDs),
+		WorkloadIDs:                  payload.UniqueSortedStrings(ref.workloadIDs),
+		ServiceIDs:                   payload.UniqueSortedStrings(ref.serviceIDs),
 		Outcome:                      reducercontract.ContainerImageIdentityUnresolved,
 		Reason:                       "no registry digest observation matched the image reference",
-		EvidenceFactIDs:              payloadcore.UniqueSortedStrings(ref.factIDs),
+		EvidenceFactIDs:              payload.UniqueSortedStrings(ref.factIDs),
 	}
 	repositoryID := repositoryIDFromKey(ref.parsed.RepositoryKey)
 	if ref.parsed.Digest != "" {
@@ -118,7 +118,7 @@ func classifyContainerImageRef(
 					}
 					decision.Outcome = reducercontract.ContainerImageIdentityAmbiguousTag
 					decision.Reason = "artifact digest matched multiple registry repositories"
-					decision.EvidenceFactIDs = payloadcore.UniqueSortedStrings(decision.EvidenceFactIDs)
+					decision.EvidenceFactIDs = payload.UniqueSortedStrings(decision.EvidenceFactIDs)
 				}
 				return decision
 			}
@@ -130,7 +130,7 @@ func classifyContainerImageRef(
 			decision.Reason = "artifact digest matched one registry digest observation"
 			decision.CanonicalWrites = 1
 			decision.IdentityStrength = "artifact_digest_with_registry_observation"
-			decision.EvidenceFactIDs = payloadcore.UniqueSortedStrings(append(decision.EvidenceFactIDs, obs.factIDs...))
+			decision.EvidenceFactIDs = payload.UniqueSortedStrings(append(decision.EvidenceFactIDs, obs.factIDs...))
 			return decision
 		}
 		obs, ok := index.digests[containerImageDigestKey(repositoryID, ref.parsed.Digest)]
@@ -147,7 +147,7 @@ func classifyContainerImageRef(
 			decision.Reason = "OCI config source label matched one active repository remote and digest was observed in registry facts"
 			decision.IdentityStrength = "oci_config_source_label_with_digest"
 		}
-		decision.EvidenceFactIDs = payloadcore.UniqueSortedStrings(append(decision.EvidenceFactIDs, obs.factIDs...))
+		decision.EvidenceFactIDs = payload.UniqueSortedStrings(append(decision.EvidenceFactIDs, obs.factIDs...))
 		return decision
 	}
 
@@ -158,7 +158,7 @@ func classifyContainerImageRef(
 			decision.RepositoryID = tag.repositoryID
 			decision.Outcome = reducercontract.ContainerImageIdentityStaleTag
 			decision.Reason = "runtime resolved the tag to a digest registry facts report as previous"
-			decision.EvidenceFactIDs = payloadcore.UniqueSortedStrings(append(decision.EvidenceFactIDs, tag.factID))
+			decision.EvidenceFactIDs = payload.UniqueSortedStrings(append(decision.EvidenceFactIDs, tag.factID))
 			return decision
 		}
 	}
@@ -180,7 +180,7 @@ func classifyContainerImageRef(
 		decision.Reason = "tag resolved to one registry digest observation"
 		decision.CanonicalWrites = 1
 		decision.IdentityStrength = "tag_observation_with_digest"
-		decision.EvidenceFactIDs = payloadcore.UniqueSortedStrings(append(decision.EvidenceFactIDs, tag.factID))
+		decision.EvidenceFactIDs = payload.UniqueSortedStrings(append(decision.EvidenceFactIDs, tag.factID))
 		return decision
 	}
 	if len(distinctDigests) > 1 {
@@ -189,7 +189,7 @@ func classifyContainerImageRef(
 		}
 		decision.Outcome = reducercontract.ContainerImageIdentityAmbiguousTag
 		decision.Reason = "tag matched multiple registry digest observations"
-		decision.EvidenceFactIDs = payloadcore.UniqueSortedStrings(decision.EvidenceFactIDs)
+		decision.EvidenceFactIDs = payload.UniqueSortedStrings(decision.EvidenceFactIDs)
 	}
 	return decision
 }
@@ -213,13 +213,13 @@ func ociDigestObservation(envelope facts.Envelope) (containerImageDigestObservat
 	var digest string
 	switch envelope.FactKind {
 	case chain.OCIImageManifestFactKind:
-		manifest, ok := schemadecode.DecodeOCIImageManifestForIndex(envelope)
+		manifest, ok := schema.DecodeOCIImageManifestForIndex(envelope)
 		if !ok {
 			return containerImageDigestObservation{}, false
 		}
 		digest = manifest.Digest
 	case chain.OCIImageIndexFactKind:
-		index, ok := schemadecode.DecodeOCIImageIndexForIndex(envelope)
+		index, ok := schema.DecodeOCIImageIndexForIndex(envelope)
 		if !ok {
 			return containerImageDigestObservation{}, false
 		}
@@ -227,7 +227,7 @@ func ociDigestObservation(envelope facts.Envelope) (containerImageDigestObservat
 	default:
 		return containerImageDigestObservation{}, false
 	}
-	repositoryID := payloadcore.OCIRepositoryID(envelope.Payload)
+	repositoryID := payload.OCIRepositoryID(envelope.Payload)
 	if digest == "" || repositoryID == "" {
 		return containerImageDigestObservation{}, false
 	}
@@ -245,7 +245,7 @@ func ociDigestObservation(envelope facts.Envelope) (containerImageDigestObservat
 // helper. A decode failure or an empty digest/tag/repository identity yields
 // ok=false — the projector already dead-letters a malformed fact.
 func ociTagObservation(envelope facts.Envelope) (containerImageTagObservation, bool) {
-	observation, ok := schemadecode.DecodeOCIImageTagObservationForIndex(envelope)
+	observation, ok := schema.DecodeOCIImageTagObservationForIndex(envelope)
 	if !ok {
 		return containerImageTagObservation{}, false
 	}
@@ -255,16 +255,16 @@ func ociTagObservation(envelope facts.Envelope) (containerImageTagObservation, b
 	// field alone preserves the observed behavior.
 	digest := observation.ResolvedDigest
 	tag := observation.Tag
-	repositoryID := payloadcore.OCIRepositoryID(envelope.Payload)
+	repositoryID := payload.OCIRepositoryID(envelope.Payload)
 	if digest == "" || tag == "" || repositoryID == "" {
 		return containerImageTagObservation{}, false
 	}
 	return containerImageTagObservation{
 		tag:            tag,
 		digest:         digest,
-		previousDigest: payloadcore.DerefString(observation.PreviousDigest),
+		previousDigest: payload.DerefString(observation.PreviousDigest),
 		repositoryID:   repositoryID,
-		mutated:        payloadcore.DerefBool(observation.Mutated),
+		mutated:        payload.DerefBool(observation.Mutated),
 		factID:         envelope.FactID,
 	}, true
 }
@@ -336,15 +336,15 @@ func applyCIRunDigestRevision(
 		return
 	}
 	if len(anchor.sourceRepositoryIDs) > 0 {
-		decision.SourceRepositoryIDs = payloadcore.UniqueSortedStrings(
+		decision.SourceRepositoryIDs = payload.UniqueSortedStrings(
 			append(decision.SourceRepositoryIDs, anchor.sourceRepositoryIDs...),
 		)
-		decision.BuildProvenanceRepositoryIDs = payloadcore.UniqueSortedStrings(
+		decision.BuildProvenanceRepositoryIDs = payload.UniqueSortedStrings(
 			append(decision.BuildProvenanceRepositoryIDs, anchor.sourceRepositoryIDs...),
 		)
 	}
 	if len(anchor.factIDs) > 0 {
-		decision.EvidenceFactIDs = payloadcore.UniqueSortedStrings(
+		decision.EvidenceFactIDs = payload.UniqueSortedStrings(
 			append(decision.EvidenceFactIDs, anchor.factIDs...),
 		)
 	}
@@ -392,7 +392,7 @@ func applySLSADigestRevision(
 	decision.SourceRevision = commit
 	decision.SourceRevisionProvenance = containerImageSourceRevisionSLSAProvenanceCommit
 	if len(anchor.sourceRepositoryIDs) > 0 {
-		decision.SourceRepositoryIDs = payloadcore.UniqueSortedStrings(
+		decision.SourceRepositoryIDs = payload.UniqueSortedStrings(
 			append(decision.SourceRepositoryIDs, anchor.sourceRepositoryIDs...),
 		)
 		// A passed-signature SLSA attestation naming this repository as the
@@ -407,12 +407,12 @@ func applySLSADigestRevision(
 		// BuildProvenanceRepositoryIDs and lost its BUILT_FROM edge outright
 		// under the #5796 gate -- the same class of gap #5808 fixed for the
 		// CI-run tier.
-		decision.BuildProvenanceRepositoryIDs = payloadcore.UniqueSortedStrings(
+		decision.BuildProvenanceRepositoryIDs = payload.UniqueSortedStrings(
 			append(decision.BuildProvenanceRepositoryIDs, anchor.sourceRepositoryIDs...),
 		)
 	}
 	if len(anchor.factIDs) > 0 {
-		decision.EvidenceFactIDs = payloadcore.UniqueSortedStrings(
+		decision.EvidenceFactIDs = payload.UniqueSortedStrings(
 			append(decision.EvidenceFactIDs, anchor.factIDs...),
 		)
 	}

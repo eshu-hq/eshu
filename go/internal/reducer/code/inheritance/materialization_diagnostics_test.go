@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 // TestCountInheritanceFactInputs locks the rc-12 diagnostic counters: every
@@ -30,7 +30,7 @@ func TestCountInheritanceFactInputs(t *testing.T) {
 	}
 
 	envelopes := []facts.Envelope{
-		{FactKind: factload.FactKindRepository, Payload: map[string]any{"repo_id": "repo-1"}},
+		{FactKind: load.FactKindRepository, Payload: map[string]any{"repo_id": "repo-1"}},
 		classWithBase("Class", "ParentClass"),   // inheritable + declares parent -> counted
 		classWithBase("Interface", "BaseIface"), // inheritable + declares parent -> counted
 		{FactKind: "content_entity", Payload: map[string]any{ // parentless Class -> NOT counted

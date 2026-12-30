@@ -13,9 +13,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -78,12 +78,12 @@ type EC2InstanceNodeWriter interface {
 // own (distinct) entity key. PR-B gates its edge projection on this phase, so the
 // edge never resolves against a generation whose instance nodes have not committed.
 type EC2InstanceNodeMaterializationHandler struct {
-	FactLoader factload.FactLoader
+	FactLoader load.FactLoader
 	NodeWriter EC2InstanceNodeWriter
 	// PhasePublisher records the canonical-nodes-committed readiness phase that
 	// gates the USES_PROFILE edge projection. A nil publisher is a no-op so the
 	// additive domain stays safe to register before the edge slice is wired.
-	PhasePublisher gpphase.PhasePublisher
+	PhasePublisher readiness.PhasePublisher
 	// Instruments records the nodes-materialized and nodes-skipped counters.
 	// Nil-safe.
 	Instruments *telemetry.Instruments
@@ -116,7 +116,7 @@ func (h EC2InstanceNodeMaterializationHandler) Handle(
 	}
 
 	loadStart := time.Now()
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
@@ -140,7 +140,7 @@ func (h EC2InstanceNodeMaterializationHandler) Handle(
 	// required identity field) is quarantined as a visible input_invalid
 	// dead-letter — counter + structured error log — while the batch's valid
 	// facts still materialize below.
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainEC2InstanceNodeMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainEC2InstanceNodeMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 	extractDuration := time.Since(extractStart)
 
 	var writeDuration time.Duration
@@ -178,12 +178,12 @@ func (h EC2InstanceNodeMaterializationHandler) Handle(
 	// that never committed, and not publishing on an empty generation would block
 	// the edge slice forever.
 	phasePublishStart := time.Now()
-	if err := gpphase.PublishIntentGraphPhase(
+	if err := readiness.PublishIntentGraphPhase(
 		ctx,
 		h.PhasePublisher,
 		intent,
-		gpphase.KeyspaceCloudResourceUID,
-		gpphase.PhaseCanonicalNodesCommitted,
+		readiness.KeyspaceCloudResourceUID,
+		readiness.PhaseCanonicalNodesCommitted,
 		time.Now().UTC(),
 	); err != nil {
 		return reducercontract.Result{}, fmt.Errorf("publish canonical ec2 instance nodes phase: %w", err)
@@ -217,7 +217,7 @@ func (h EC2InstanceNodeMaterializationHandler) Handle(
 			inputInvalidCount,
 			retractedNodes,
 		),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 		CanonicalWrites: len(rows),
 	}, nil
 }

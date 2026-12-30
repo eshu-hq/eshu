@@ -12,10 +12,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // HandlesRouteEvidenceSource labels HANDLES_ROUTE edges so retraction and
@@ -38,10 +38,10 @@ const HandlesRouteEvidenceSource = "parser/framework-routes"
 func buildHandlesRouteIntentRows(
 	envelopes []facts.Envelope,
 	index shared.EntityIndex,
-	contextByRepoID map[string]sharedintent.ProjectionContext,
+	contextByRepoID map[string]model.ProjectionContext,
 	createdAt time.Time,
 	evidenceSource string,
-) []sharedintent.Row {
+) []model.Row {
 	if len(envelopes) == 0 || len(contextByRepoID) == 0 {
 		return nil
 	}
@@ -49,10 +49,10 @@ func buildHandlesRouteIntentRows(
 		evidenceSource = HandlesRouteEvidenceSource
 	}
 
-	intents := make([]sharedintent.Row, 0)
+	intents := make([]model.Row, 0)
 	seen := make(map[string]struct{})
 	for _, env := range envelopes {
-		if env.FactKind != factload.FactKindFile {
+		if env.FactKind != load.FactKindFile {
 			continue
 		}
 		repositoryID := payloadcore.PayloadStr(env.Payload, "repo_id")
@@ -101,7 +101,7 @@ func buildHandlesRouteIntentRows(
 				"reason":             codeprovenance.Reason(method),
 			}
 
-			intents = append(intents, sharedintent.Build(sharedintent.Input{
+			intents = append(intents, model.Build(model.Input{
 				ProjectionDomain: reducercontract.DomainHandlesRoute,
 				PartitionKey:     functionID + "->" + repositoryID + ":" + routePath,
 				ScopeID:          context.ScopeID,
@@ -138,9 +138,9 @@ func buildHandlesRouteIntentRows(
 // green because its fake row was disconnected from reducer behavior. Calling
 // this from the query test closes that seam without exporting the full
 // internal materialization surface.
-func BuildRouteIntentRowsForQueryProof(envelopes []facts.Envelope) []sharedintent.Row {
+func BuildRouteIntentRowsForQueryProof(envelopes []facts.Envelope) []model.Row {
 	generationID := "gen-handles-route-query-proof"
-	contextByRepoID := schemadecode.BuildProjectionContexts(envelopes, generationID)
+	contextByRepoID := schema.BuildProjectionContexts(envelopes, generationID)
 	index := shared.BuildEntityIndex(envelopes)
 	return buildHandlesRouteIntentRows(envelopes, index, contextByRepoID, time.Unix(0, 0).UTC(), HandlesRouteEvidenceSource)
 }

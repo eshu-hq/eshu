@@ -9,37 +9,40 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
+
+	// TestWorkloadMaterializationHandlerPublishesEndpointRepoPathPresence proves the
+	// workload handler publishes property-keyed (repo_id, path) Endpoint presence
+	// after the endpoint nodes commit, so the handles_route gate can see them
+	// (#2809). A nil presence writer is a no-op, leaving the hot workload path
+	// byte-identical.
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 )
 
-// TestWorkloadMaterializationHandlerPublishesEndpointRepoPathPresence proves the
-// workload handler publishes property-keyed (repo_id, path) Endpoint presence
-// after the endpoint nodes commit, so the handles_route gate can see them
-// (#2809). A nil presence writer is a no-op, leaving the hot workload path
-// byte-identical.
 func TestWorkloadMaterializationHandlerPublishesEndpointRepoPathPresence(t *testing.T) {
 	t.Parallel()
 
 	now := time.Now().UTC()
 	inputLoader := &stubWorkloadProjectionInputLoader{
-		candidates: []WorkloadCandidate{
+		candidates: []workload.WorkloadCandidate{
 			{
 				RepoID:         "repo-service-api",
 				RepoName:       "service-api",
 				Classification: "service",
 				Confidence:     0.96,
 				Provenance:     []string{"dockerfile_runtime"},
-				APIEndpoints: []APIEndpointSignal{
+				APIEndpoints: []workload.APIEndpointSignal{
 					{Path: "/widgets", Methods: []string{"get"}, SourceKinds: []string{"openapi"}},
 				},
 			},
 		},
 	}
 	presenceWriter := &recordingPresenceWriter{}
-	handler := WorkloadMaterializationHandler{
+	handler := correlation.WorkloadMaterializationHandler{
 		FactLoader:             &stubFactLoader{},
 		InputLoader:            inputLoader,
-		Materializer:           NewWorkloadMaterializer(&recordingCypherExecutor{}),
+		Materializer:           workload.NewWorkloadMaterializer(&recordingCypherExecutor{}),
 		EndpointPresenceWriter: presenceWriter,
 	}
 
@@ -63,11 +66,11 @@ func TestWorkloadMaterializationHandlerPublishesEndpointRepoPathPresence(t *test
 	if len(presenceWriter.upserts) == 0 {
 		t.Fatal("no endpoint repo/path presence upsert recorded")
 	}
-	wantUID := gpphase.APIEndpointRepoPathPresenceKey("repo-service-api", "/widgets")
+	wantUID := readiness.APIEndpointRepoPathPresenceKey("repo-service-api", "/widgets")
 	found := false
 	for _, batch := range presenceWriter.upserts {
 		for _, row := range batch {
-			if row.Keyspace == gpphase.KeyspaceAPIEndpointRepoPath && row.UID == wantUID {
+			if row.Keyspace == readiness.KeyspaceAPIEndpointRepoPath && row.UID == wantUID {
 				found = true
 				if row.ScopeID != "scope-service" {
 					t.Fatalf("presence scope = %q, want scope-service", row.ScopeID)
@@ -85,23 +88,23 @@ func TestWorkloadMaterializationHandlerNilPresenceWriterNoOp(t *testing.T) {
 
 	now := time.Now().UTC()
 	inputLoader := &stubWorkloadProjectionInputLoader{
-		candidates: []WorkloadCandidate{
+		candidates: []workload.WorkloadCandidate{
 			{
 				RepoID:         "repo-service-api",
 				RepoName:       "service-api",
 				Classification: "service",
 				Confidence:     0.96,
 				Provenance:     []string{"dockerfile_runtime"},
-				APIEndpoints: []APIEndpointSignal{
+				APIEndpoints: []workload.APIEndpointSignal{
 					{Path: "/widgets", Methods: []string{"get"}, SourceKinds: []string{"openapi"}},
 				},
 			},
 		},
 	}
-	handler := WorkloadMaterializationHandler{
+	handler := correlation.WorkloadMaterializationHandler{
 		FactLoader:   &stubFactLoader{},
 		InputLoader:  inputLoader,
-		Materializer: NewWorkloadMaterializer(&recordingCypherExecutor{}),
+		Materializer: workload.NewWorkloadMaterializer(&recordingCypherExecutor{}),
 		// EndpointPresenceWriter nil
 	}
 

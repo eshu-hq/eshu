@@ -363,7 +363,7 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 		}
 	}
 	for _, path := range []string{
-		"go/internal/reducer/awscloud/aws_evidence_cache.go",
+		"go/internal/reducer/aws/cloud/aws_evidence_cache.go",
 		"go/go.mod", "go/go.sum",
 		"go/internal/storage/postgres/migrations/001_ingestion_scopes.sql",
 		"go/internal/queryplan/testdata/statement-builders.yaml",

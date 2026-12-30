@@ -11,8 +11,8 @@ import (
 
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestCodeCallProjectionRunnerProcessesDistinctDeltaFilePartitionsSeparately(t *testing.T) {
@@ -45,12 +45,12 @@ func TestCodeCallProjectionRunnerProcessesDistinctDeltaFilePartitionsSeparately(
 	if !codeCallProjectionPartitionMatches(callerRow, callerPartitionID, partitionCount) {
 		t.Fatalf("caller row does not match partition %d/%d", callerPartitionID, partitionCount)
 	}
-	if codeCallProjectionRowBlockedByRepoFence(callerRow, []sharedintent.Row{callerRow, modelsRow}, 0) {
+	if codeCallProjectionRowBlockedByRepoFence(callerRow, []model.Row{callerRow, modelsRow}, 0) {
 		t.Fatal("caller row unexpectedly blocked by repo fence")
 	}
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{callerRow, modelsRow},
-		pendingByAcceptance: map[string][]sharedintent.Row{
+		pendingByDomain: []model.Row{callerRow, modelsRow},
+		pendingByAcceptance: map[string][]model.Row{
 			"scope-a|repo-a|run-1": {callerRow, modelsRow},
 		},
 		leaseGranted: true,
@@ -76,7 +76,7 @@ func TestCodeCallProjectionRunnerProcessesDistinctDeltaFilePartitionsSeparately(
 	if err != nil {
 		t.Fatalf("select caller partition error = %v", err)
 	}
-	if selection.Key == (sharedintent.AcceptanceKey{}) {
+	if selection.Key == (model.AcceptanceKey{}) {
 		t.Fatalf("selection = %#v, want caller partition key %q", selection, callerPartition)
 	}
 	if selection.PartitionKey != callerPartition {
@@ -123,8 +123,8 @@ func TestCodeCallProjectionRunnerWholeScopeBlocksFilePartitions(t *testing.T) {
 		now.Add(time.Millisecond),
 	)
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{wholeRow, fileRow},
-		pendingByAcceptance: map[string][]sharedintent.Row{
+		pendingByDomain: []model.Row{wholeRow, fileRow},
+		pendingByAcceptance: map[string][]model.Row{
 			"scope-a|repo-a|run-1": {wholeRow, fileRow},
 		},
 		leaseGranted: true,
@@ -180,8 +180,8 @@ func TestCodeCallProjectionRunnerFileRefreshBlocksCoveredFilePartitions(t *testi
 		now.Add(time.Millisecond),
 	)
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{fileRow, refreshRow},
-		pendingByAcceptance: map[string][]sharedintent.Row{
+		pendingByDomain: []model.Row{fileRow, refreshRow},
+		pendingByAcceptance: map[string][]model.Row{
 			"scope-a|repo-a|run-1": {fileRow, refreshRow},
 		},
 		leaseGranted: true,
@@ -227,8 +227,8 @@ func TestCodeCallProjectionRunnerFilePartitionsBlockLaterWholeScope(t *testing.T
 	)
 	wholeRow := codeCallProjectionWholeScopeRow("whole-refresh", "repo-a", now.Add(time.Millisecond))
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{fileRow, wholeRow},
-		pendingByAcceptance: map[string][]sharedintent.Row{
+		pendingByDomain: []model.Row{fileRow, wholeRow},
+		pendingByAcceptance: map[string][]model.Row{
 			"scope-a|repo-a|run-1": {fileRow, wholeRow},
 		},
 		leaseGranted: true,
@@ -274,8 +274,8 @@ func TestCodeCallProjectionRunnerLaterWholeRefreshDoesNotBlockEarlierFilePartiti
 	)
 	wholeRow := codeCallProjectionWholeScopeRow("whole-refresh", "repo-a", now.Add(time.Millisecond))
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{fileRow, wholeRow},
-		pendingByAcceptance: map[string][]sharedintent.Row{
+		pendingByDomain: []model.Row{fileRow, wholeRow},
+		pendingByAcceptance: map[string][]model.Row{
 			"scope-a|repo-a|run-1": {fileRow, wholeRow},
 		},
 		leaseGranted: true,
@@ -321,8 +321,8 @@ func TestCodeCallProjectionRunnerWholeScopeBlocksLaterWholeScope(t *testing.T) {
 		t.Fatalf("test legacy whole keys mapped to same partition %d; choose different keys", firstPartition)
 	}
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{firstWhole, secondWhole},
-		pendingByAcceptance: map[string][]sharedintent.Row{
+		pendingByDomain: []model.Row{firstWhole, secondWhole},
+		pendingByAcceptance: map[string][]model.Row{
 			"scope-a|repo-a|run-1": {firstWhole, secondWhole},
 		},
 		leaseGranted: true,
@@ -350,7 +350,7 @@ func TestCodeCallProjectionRunnerWholeScopeBlocksLaterWholeScope(t *testing.T) {
 func mustPartitionForKey(t *testing.T, partitionKey string, partitionCount int) int {
 	t.Helper()
 
-	partitionID, err := sharedintent.PartitionForKey(partitionKey, partitionCount)
+	partitionID, err := model.PartitionForKey(partitionKey, partitionCount)
 	if err != nil {
 		t.Fatalf("sharedintent.PartitionForKey(%q, %d) error = %v", partitionKey, partitionCount, err)
 	}
@@ -363,8 +363,8 @@ func codeCallProjectionDeltaPartitionRow(
 	repositoryID string,
 	deltaFilePath string,
 	createdAt time.Time,
-) sharedintent.Row {
-	return sharedintent.Row{
+) model.Row {
+	return model.Row{
 		IntentID:         intentID,
 		ProjectionDomain: reducercontract.DomainCodeCalls,
 		PartitionKey:     partitionKey,
@@ -385,8 +385,8 @@ func codeCallProjectionDeltaPartitionRow(
 	}
 }
 
-func codeCallProjectionWholeScopeRow(intentID string, repositoryID string, createdAt time.Time) sharedintent.Row {
-	return sharedintent.Row{
+func codeCallProjectionWholeScopeRow(intentID string, repositoryID string, createdAt time.Time) model.Row {
+	return model.Row{
 		IntentID:         intentID,
 		ProjectionDomain: reducercontract.DomainCodeCalls,
 		PartitionKey:     codecall.WholeScopePartitionKey(repositoryID),
@@ -411,8 +411,8 @@ func codeCallProjectionFileRefreshRow(
 	repositoryID string,
 	deltaFilePaths []string,
 	createdAt time.Time,
-) sharedintent.Row {
-	return sharedintent.Row{
+) model.Row {
+	return model.Row{
 		IntentID:         intentID,
 		ProjectionDomain: reducercontract.DomainCodeCalls,
 		PartitionKey:     partitionKey,
@@ -438,7 +438,7 @@ func codeCallProjectionLegacyWholeScopeRow(
 	partitionKey string,
 	repositoryID string,
 	createdAt time.Time,
-) sharedintent.Row {
+) model.Row {
 	row := codeCallProjectionWholeScopeRow(intentID, repositoryID, createdAt)
 	row.PartitionKey = partitionKey
 	return row
@@ -454,7 +454,7 @@ func assertCodeCallRetractPath(t *testing.T, calls []recordedProjectionCall, wan
 		if len(call.rows) != 1 {
 			t.Fatalf("retractCalls[%d].rows len = %d, want 1", i, len(call.rows))
 		}
-		got := payloadcore.SemanticPayloadStringSlice(call.rows[0].Payload, "delta_file_paths")
+		got := payload.SemanticPayloadStringSlice(call.rows[0].Payload, "delta_file_paths")
 		if !slices.Equal(got, []string{wantPath}) {
 			t.Fatalf("retractCalls[%d] delta_file_paths = %v, want [%s]", i, got, wantPath)
 		}

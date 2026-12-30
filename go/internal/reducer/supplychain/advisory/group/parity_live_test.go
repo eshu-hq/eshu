@@ -19,8 +19,8 @@ import (
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu/go/internal/graph"
-	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory/group"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	advisorywriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/advisory"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"

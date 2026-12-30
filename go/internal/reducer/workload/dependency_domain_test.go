@@ -12,12 +12,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestBuildRepoDependencyIntentRows_Empty(t *testing.T) {
 	createdAt := time.Date(2026, 4, 13, 12, 0, 0, 0, time.UTC)
-	contextByRepoID := map[string]sharedintent.ProjectionContext{
+	contextByRepoID := map[string]model.ProjectionContext{
 		"repo1": {SourceRunID: "run1", GenerationID: "gen1"},
 	}
 
@@ -33,7 +33,7 @@ func TestBuildRepoDependencyIntentRows_Empty(t *testing.T) {
 
 func TestBuildRepoDependencyIntentRows_AllUpserts(t *testing.T) {
 	createdAt := time.Date(2026, 4, 13, 12, 0, 0, 0, time.UTC)
-	contextByRepoID := map[string]sharedintent.ProjectionContext{
+	contextByRepoID := map[string]model.ProjectionContext{
 		"repo1": {SourceRunID: "run1", GenerationID: "gen1"},
 		"repo2": {SourceRunID: "run2", GenerationID: "gen1"},
 	}
@@ -69,7 +69,7 @@ func TestBuildRepoDependencyIntentRows_AllUpserts(t *testing.T) {
 
 func TestBuildRepoDependencyIntentRows_AllRetracts(t *testing.T) {
 	createdAt := time.Date(2026, 4, 13, 12, 0, 0, 0, time.UTC)
-	contextByRepoID := map[string]sharedintent.ProjectionContext{
+	contextByRepoID := map[string]model.ProjectionContext{
 		"repo1": {SourceRunID: "run1", GenerationID: "gen1"},
 	}
 
@@ -99,7 +99,7 @@ func TestBuildRepoDependencyIntentRows_AllRetracts(t *testing.T) {
 
 func TestBuildRepoDependencyIntentRows_MixedUpsertAndRetract(t *testing.T) {
 	createdAt := time.Date(2026, 4, 13, 12, 0, 0, 0, time.UTC)
-	contextByRepoID := map[string]sharedintent.ProjectionContext{
+	contextByRepoID := map[string]model.ProjectionContext{
 		"repo1": {SourceRunID: "run1", GenerationID: "gen1"},
 	}
 
@@ -139,7 +139,7 @@ func TestBuildRepoDependencyIntentRows_MixedUpsertAndRetract(t *testing.T) {
 
 func TestBuildRepoDependencyIntentRows_MissingContext(t *testing.T) {
 	createdAt := time.Date(2026, 4, 13, 12, 0, 0, 0, time.UTC)
-	contextByRepoID := map[string]sharedintent.ProjectionContext{
+	contextByRepoID := map[string]model.ProjectionContext{
 		"repo1": {SourceRunID: "run1", GenerationID: "gen1"},
 		// repo2 context missing
 	}
@@ -165,7 +165,7 @@ func TestBuildRepoDependencyIntentRows_PreservesTypedRelationshipsForSamePair(t 
 	t.Parallel()
 
 	createdAt := time.Date(2026, 4, 13, 12, 0, 0, 0, time.UTC)
-	contextByRepoID := map[string]sharedintent.ProjectionContext{
+	contextByRepoID := map[string]model.ProjectionContext{
 		"repo1": {SourceRunID: "run1", GenerationID: "gen1"},
 	}
 
@@ -205,7 +205,7 @@ func TestBuildRepoDependencyIntentRows_PreservesTypedRelationshipsForSamePair(t 
 
 func TestBuildWorkloadDependencyIntentRows_Empty(t *testing.T) {
 	createdAt := time.Date(2026, 4, 13, 12, 0, 0, 0, time.UTC)
-	contextByRepoID := map[string]sharedintent.ProjectionContext{
+	contextByRepoID := map[string]model.ProjectionContext{
 		"repo1": {SourceRunID: "run1", GenerationID: "gen1"},
 	}
 
@@ -221,7 +221,7 @@ func TestBuildWorkloadDependencyIntentRows_Empty(t *testing.T) {
 
 func TestBuildWorkloadDependencyIntentRows_AllUpserts(t *testing.T) {
 	createdAt := time.Date(2026, 4, 13, 12, 0, 0, 0, time.UTC)
-	contextByRepoID := map[string]sharedintent.ProjectionContext{
+	contextByRepoID := map[string]model.ProjectionContext{
 		"repo1": {SourceRunID: "run1", GenerationID: "gen1"},
 	}
 
@@ -262,7 +262,7 @@ func TestBuildWorkloadDependencyIntentRows_AllUpserts(t *testing.T) {
 
 func TestBuildWorkloadDependencyIntentRows_MixedUpsertAndRetract(t *testing.T) {
 	createdAt := time.Date(2026, 4, 13, 12, 0, 0, 0, time.UTC)
-	contextByRepoID := map[string]sharedintent.ProjectionContext{
+	contextByRepoID := map[string]model.ProjectionContext{
 		"repo1": {SourceRunID: "run1", GenerationID: "gen1"},
 	}
 
@@ -305,20 +305,20 @@ func TestBuildWorkloadDependencyIntentRows_MixedUpsertAndRetract(t *testing.T) {
 
 func TestSharedDependencyProjectionMetrics_Empty(t *testing.T) {
 	metrics := SharedDependencyProjectionMetrics(
-		[]sharedintent.Row{},
-		map[string]sharedintent.ProjectionContext{},
+		[]model.Row{},
+		map[string]model.ProjectionContext{},
 	)
 
 	assert.Empty(t, metrics)
 }
 
 func TestSharedDependencyProjectionMetrics_SingleGeneration(t *testing.T) {
-	contextByRepoID := map[string]sharedintent.ProjectionContext{
+	contextByRepoID := map[string]model.ProjectionContext{
 		"repo1": {SourceRunID: "run1", GenerationID: "gen1"},
 		"repo2": {SourceRunID: "run2", GenerationID: "gen1"},
 	}
 
-	intents := []sharedintent.Row{
+	intents := []model.Row{
 		{
 			RepositoryID:     "repo1",
 			ProjectionDomain: reducercontract.DomainRepoDependency,
@@ -338,12 +338,12 @@ func TestSharedDependencyProjectionMetrics_SingleGeneration(t *testing.T) {
 }
 
 func TestSharedDependencyProjectionMetrics_MultipleGenerations(t *testing.T) {
-	contextByRepoID := map[string]sharedintent.ProjectionContext{
+	contextByRepoID := map[string]model.ProjectionContext{
 		"repo1": {SourceRunID: "run1", GenerationID: "gen1"},
 		"repo2": {SourceRunID: "run2", GenerationID: "gen2"},
 	}
 
-	intents := []sharedintent.Row{
+	intents := []model.Row{
 		{
 			RepositoryID:     "repo1",
 			ProjectionDomain: reducercontract.DomainRepoDependency,
@@ -363,12 +363,12 @@ func TestSharedDependencyProjectionMetrics_MultipleGenerations(t *testing.T) {
 }
 
 func TestSharedDependencyProjectionMetrics_MissingContext(t *testing.T) {
-	contextByRepoID := map[string]sharedintent.ProjectionContext{
+	contextByRepoID := map[string]model.ProjectionContext{
 		"repo1": {SourceRunID: "run1", GenerationID: "gen1"},
 		// repo2 missing
 	}
 
-	intents := []sharedintent.Row{
+	intents := []model.Row{
 		{
 			RepositoryID:     "repo1",
 			ProjectionDomain: reducercontract.DomainRepoDependency,

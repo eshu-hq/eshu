@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // RepoDependencyEdge is one canonical repository DEPENDS_ON edge.
@@ -50,7 +50,7 @@ func ReconcileWorkloadDependencyEdges(
 	ctx context.Context,
 	descriptors []RepoDescriptor,
 	lookup WorkloadDependencyGraphLookup,
-) ([]WorkloadDependencyEdgeRow, []sharedintent.Row, error) {
+) ([]WorkloadDependencyEdgeRow, []model.Row, error) {
 	if len(descriptors) == 0 || lookup == nil {
 		return nil, nil, nil
 	}
@@ -182,17 +182,17 @@ func ReconcileWorkloadDependencyEdges(
 // rows into shared edge-writer payloads.
 func BuildWorkloadDependencyIntentRowsFromEdges(
 	rows []WorkloadDependencyEdgeRow,
-) []sharedintent.Row {
+) []model.Row {
 	if len(rows) == 0 {
 		return nil
 	}
 
-	result := make([]sharedintent.Row, 0, len(rows))
+	result := make([]model.Row, 0, len(rows))
 	for _, row := range rows {
 		if strings.TrimSpace(row.RepoID) == "" || strings.TrimSpace(row.WorkloadID) == "" || strings.TrimSpace(row.TargetWorkloadID) == "" {
 			continue
 		}
-		result = append(result, sharedintent.Row{
+		result = append(result, model.Row{
 			RepositoryID: row.RepoID,
 			Payload: map[string]any{
 				"repo_id":            row.RepoID,
@@ -205,14 +205,14 @@ func BuildWorkloadDependencyIntentRowsFromEdges(
 	return result
 }
 
-func buildWorkloadDependencyRetractRows(repoIDs []string) []sharedintent.Row {
-	rows := make([]sharedintent.Row, 0, len(repoIDs))
+func buildWorkloadDependencyRetractRows(repoIDs []string) []model.Row {
+	rows := make([]model.Row, 0, len(repoIDs))
 	for _, repoID := range repoIDs {
 		repoID = strings.TrimSpace(repoID)
 		if repoID == "" {
 			continue
 		}
-		rows = append(rows, sharedintent.Row{
+		rows = append(rows, model.Row{
 			RepositoryID: repoID,
 			Payload:      map[string]any{"repo_id": repoID},
 		})
@@ -224,7 +224,7 @@ func buildExistingWorkloadDependencyRetractRows(
 	ctx context.Context,
 	lookup WorkloadDependencyGraphLookup,
 	repoIDs []string,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	existingRows, err := lookup.ListWorkloadDependencyEdges(ctx, repoIDs, EvidenceSourceWorkloads)
 	if err != nil {
 		return nil, err

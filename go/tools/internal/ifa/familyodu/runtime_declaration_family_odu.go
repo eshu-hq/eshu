@@ -9,7 +9,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	runtimedeclarationv1 "github.com/eshu-hq/eshu-sdk/factschema/runtimedeclaration/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 const (
@@ -107,7 +107,7 @@ func RuntimeDeclarationFamilyOdu() CatalogOdu {
 	out = append(out, facts.Envelope{
 		ScopeID:          runtimeDeclarationFamilyScopeID,
 		GenerationID:     runtimeDeclarationFamilyGenerationID,
-		FactKind:         factload.FactKindRepository,
+		FactKind:         load.FactKindRepository,
 		StableFactKey:    "repository:" + runtimeDeclarationFamilyRepositoryID,
 		SchemaVersion:    runtimeDeclarationFamilySchemaVersion,
 		CollectorKind:    runtimeDeclarationFamilyCollectorKind,

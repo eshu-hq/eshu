@@ -8,11 +8,11 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // Skip / deferral reason labels for the escalation skipped counter. They are the
@@ -61,7 +61,7 @@ type IAMEscalationResult struct {
 	// Quarantined carries the facts skipped as input_invalid during decode (a
 	// missing required identity field), so the handler emits a visible per-fact
 	// dead-letter while the valid facts still project.
-	Quarantined []factdecode.QuarantinedFact
+	Quarantined []decode.QuarantinedFact
 }
 
 // ExtractIAMEscalationEdges resolves each IAM principal's privilege-escalation
@@ -86,7 +86,7 @@ func ExtractIAMEscalationEdges(
 		return result, nil
 	}
 
-	index, resourceQuarantined, err := cloudjoin.BuildCloudResourceJoinIndex(resourceEnvelopes)
+	index, resourceQuarantined, err := join.BuildCloudResourceJoinIndex(resourceEnvelopes)
 	if err != nil {
 		return IAMEscalationResult{}, err
 	}
@@ -99,7 +99,7 @@ func ExtractIAMEscalationEdges(
 
 	// edge identity -> merged primitive token set, so two primitives reaching the
 	// same target converge on one idempotent edge with a sorted primitives list.
-	primitivesByEdge := make(map[iampolicy.EdgeKey]map[string]struct{})
+	primitivesByEdge := make(map[policy.EdgeKey]map[string]struct{})
 
 	for _, principal := range principals {
 		grant := buildIAMPrincipalGrant(principal.Permissions, &result.Tally)
@@ -117,18 +117,18 @@ func ExtractIAMEscalationEdges(
 			}
 			targetUID, status := resolveIAMEscalationTarget(index, grant, primitive)
 			switch status {
-			case iampolicy.TargetResolved:
+			case policy.TargetResolved:
 				if targetUID == principal.PrincipalUID {
 					// A self-escalation (e.g. CreateAccessKey on self) carries no
 					// escalation truth; drop without counting it as a skip.
 					continue
 				}
-				key := iampolicy.EdgeKey{PrincipalUID: principal.PrincipalUID, TargetUID: targetUID}
+				key := policy.EdgeKey{PrincipalUID: principal.PrincipalUID, TargetUID: targetUID}
 				if primitivesByEdge[key] == nil {
 					primitivesByEdge[key] = make(map[string]struct{})
 				}
 				primitivesByEdge[key][primitive.Token] = struct{}{}
-			case iampolicy.TargetAmbiguous:
+			case policy.TargetAmbiguous:
 				result.Tally.skippedAmbiguous++
 			default:
 				result.Tally.skippedUnresolved++
@@ -146,20 +146,20 @@ func ExtractIAMEscalationEdges(
 // and counted skippedUnresolved (one count per principal). The returned slice is
 // sorted by principal uid for deterministic iteration.
 func groupIAMPermissionsByPrincipal(
-	index cloudjoin.CloudResourceJoinIndex,
+	index join.CloudResourceJoinIndex,
 	permissionEnvelopes []facts.Envelope,
 	tally *iamEscalationTally,
-) ([]iampolicy.PrincipalStatements, []factdecode.QuarantinedFact, error) {
-	byPrincipalARN := make(map[string][]iampolicy.Statement)
+) ([]policy.PrincipalStatements, []decode.QuarantinedFact, error) {
+	byPrincipalARN := make(map[string][]policy.Statement)
 	order := make([]string, 0)
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range permissionEnvelopes {
 		if env.FactKind != cloud.AWSIAMPermissionFactKind || env.IsTombstone {
 			continue
 		}
-		permission, err := schemadecode.DecodeAWSIAMPermission(env)
+		permission, err := schema.DecodeAWSIAMPermission(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -174,10 +174,10 @@ func groupIAMPermissionsByPrincipal(
 		if _, seen := byPrincipalARN[permission.PrincipalARN]; !seen {
 			order = append(order, permission.PrincipalARN)
 		}
-		byPrincipalARN[permission.PrincipalARN] = append(byPrincipalARN[permission.PrincipalARN], iampolicy.Statement{FactID: env.FactID, Permission: permission})
+		byPrincipalARN[permission.PrincipalARN] = append(byPrincipalARN[permission.PrincipalARN], policy.Statement{FactID: env.FactID, Permission: permission})
 	}
 
-	principals := make([]iampolicy.PrincipalStatements, 0, len(order))
+	principals := make([]policy.PrincipalStatements, 0, len(order))
 	for _, principalARN := range order {
 		uid, ok := index.ByARN[principalARN]
 		if !ok {
@@ -186,7 +186,7 @@ func groupIAMPermissionsByPrincipal(
 			tally.skippedUnresolved++
 			continue
 		}
-		principals = append(principals, iampolicy.PrincipalStatements{PrincipalUID: uid, Permissions: byPrincipalARN[principalARN]})
+		principals = append(principals, policy.PrincipalStatements{PrincipalUID: uid, Permissions: byPrincipalARN[principalARN]})
 	}
 	sort.Slice(principals, func(a, b int) bool {
 		return principals[a].PrincipalUID < principals[b].PrincipalUID
@@ -198,7 +198,7 @@ func groupIAMPermissionsByPrincipal(
 // byte-stable edge rows. Each row carries the merged sorted primitives list and a
 // primitive_count for cheap operator filtering. Rows are sorted by
 // (principal_uid, target_uid) so the batched write is deterministic.
-func buildIAMEscalationEdgeRows(primitivesByEdge map[iampolicy.EdgeKey]map[string]struct{}) []map[string]any {
+func buildIAMEscalationEdgeRows(primitivesByEdge map[policy.EdgeKey]map[string]struct{}) []map[string]any {
 	if len(primitivesByEdge) == 0 {
 		return nil
 	}
@@ -213,8 +213,8 @@ func buildIAMEscalationEdgeRows(primitivesByEdge map[iampolicy.EdgeKey]map[strin
 		})
 	}
 	sort.Slice(rows, func(a, b int) bool {
-		left := payloadcore.AnyToString(rows[a]["principal_uid"]) + "->" + payloadcore.AnyToString(rows[a]["target_uid"])
-		right := payloadcore.AnyToString(rows[b]["principal_uid"]) + "->" + payloadcore.AnyToString(rows[b]["target_uid"])
+		left := payload.AnyToString(rows[a]["principal_uid"]) + "->" + payload.AnyToString(rows[a]["target_uid"])
+		right := payload.AnyToString(rows[b]["principal_uid"]) + "->" + payload.AnyToString(rows[b]["target_uid"])
 		return left < right
 	})
 	return rows

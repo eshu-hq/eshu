@@ -52,7 +52,7 @@ flowchart LR
    - Deduplicate using `codeCallRowKey(repositoryID, callerID, calleeID, relationshipType, refLine)` so a `REFERENCES` edge and a `CALLS` edge on the same line never collide and parity matches `extractGenericCodeCallRows`.
    - Read optional `edge["resolution_method"]`: if present and `codeprovenance.Classified(method)` is true, preserve it (including `"compiler_type_check"` for `go/types` edges and historical `"declared"`) and let explicit classified `resolution_method` win over `ResolveSymbolCallee`'s `MethodSCIP` forcing; invalid, `unspecified`, or absent values default to `codeprovenance.MethodSCIP`.
    - Always set `row["relationship_type"] = relationshipType` when `"REFERENCES"` (or consistently `"CALLS"` / `"REFERENCES"`).
-2. **`go/internal/reducer/inheritance/implements.go` and `materialization.go`**:
+2. **`go/internal/reducer/code/inheritance/implements.go` and `materialization.go`**:
    - Read optional `implemented_interfaces_resolution_method` from `content_entity` metadata. When present and `codeprovenance.Classified(method)` is true (e.g., `"scip"`), stamp that method on emitted `IMPLEMENTS` rows; invalid, `unspecified`, or absent values preserve existing `codeprovenance.MethodDeclared`.
 3. **`go/internal/storage/cypher/canonical/node/metadata.go` (`EntityMetadataReservedProperties`)**:
    - Reserve all four new Postgres-only analysis metadata keys alongside existing `dead_code_root_kinds` and `exactness_blockers`:
@@ -98,7 +98,7 @@ Decoded in pure Go via `github.com/scip-code/scip/bindings/go/scip` and `google.
    - Emits `caller_symbol`, `caller_file`, `caller_line`, `callee_symbol`, `callee_file`, `callee_line`, `callee_name`, `ref_line`, PLUS `relationship_type` (`"CALLS"` when target is a Function/Method; `"REFERENCES"` for non-call symbol/type/function-value references) and `resolution_method: "scip"`.
 3. **Implements (`content_entity.entity_metadata["implemented_interfaces"]`)**:
    - Reads `Document.Symbols[*].Relationships` with `IsImplementation == true`, resolves target interface entity name, appends to `implemented_interfaces` on the implementing `Struct`/`Class`/`Enum`, and sets `implemented_interfaces_resolution_method: "scip"`.
-   - Accepted limitation: core `reducer/inheritance/materialization.go` resolves same-name interfaces within a repo deterministically by smallest `entity_id`, which is sound for keeping candidates alive but does not disambiguate colliding interface names across packages.
+   - Accepted limitation: core `reducer/code/inheritance/materialization.go` resolves same-name interfaces within a repo deterministically by smallest `entity_id`, which is sound for keeping candidates alive but does not disambiguate colliding interface names across packages.
 4. **File coverage stamping**: Every entity in a validated `.scip`-covered file receives `exact_resolution_covered: true` and `exact_resolution_source: "scip"` (or `"scip+go_types"` when also covered by `go/types`).
 
 #### Operator Telemetry (`eshu-collector-git/internal/telemetry`)

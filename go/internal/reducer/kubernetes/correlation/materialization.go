@@ -17,10 +17,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -97,7 +97,7 @@ type KubernetesCorrelationEdgeWriter interface {
 // See issue #388 PR3 and
 // #388.
 type KubernetesCorrelationMaterializationHandler struct {
-	FactLoader factload.FactLoader
+	FactLoader load.FactLoader
 	EdgeWriter KubernetesCorrelationEdgeWriter
 	// ReadinessLookup reports whether the canonical-nodes-committed phase has been
 	// published for the intent's scope generation. A nil lookup keeps the gate open
@@ -178,7 +178,7 @@ func (h KubernetesCorrelationMaterializationHandler) Handle(
 	// field) is quarantined as a visible input_invalid dead-letter — counter +
 	// structured error log — while every valid decision still projects its edge
 	// below, mirroring the node materialization path.
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainKubernetesCorrelationMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainKubernetesCorrelationMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 	extractDuration := time.Since(extractStart)
 
 	retract, err := reducercontract.DecideFirstGenerationRetract(ctx, h.PriorGenerationCheck, intent)
@@ -248,7 +248,7 @@ func (h KubernetesCorrelationMaterializationHandler) Handle(
 			inputInvalidCount,
 		),
 		CanonicalWrites: len(rows),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 
@@ -261,7 +261,7 @@ func (h KubernetesCorrelationMaterializationHandler) loadEdgeFacts(
 	ctx context.Context,
 	intent reducercontract.Intent,
 ) ([]facts.Envelope, *reducercontract.KubernetesCorrelationReopenEpoch, error) {
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
@@ -307,7 +307,7 @@ func (h KubernetesCorrelationMaterializationHandler) loadActiveSourceFacts(
 	if loader, ok := h.FactLoader.(kubernetesCorrelationOCISourceFactLoader); ok {
 		envelopes, epoch, err := loader.ListActiveKubernetesCorrelationOCISourceFacts(ctx)
 		if err != nil {
-			return nil, nil, factload.ClassifyFactLoadError(err)
+			return nil, nil, load.ClassifyFactLoadError(err)
 		}
 		return envelopes, &epoch, nil
 	}
@@ -317,7 +317,7 @@ func (h KubernetesCorrelationMaterializationHandler) loadActiveSourceFacts(
 	}
 	envelopes, err := loader.ListActiveContainerImageIdentityFacts(ctx)
 	if err != nil {
-		return nil, nil, factload.ClassifyFactLoadError(err)
+		return nil, nil, load.ClassifyFactLoadError(err)
 	}
 	return envelopes, nil, nil
 }
@@ -383,7 +383,7 @@ func (h KubernetesCorrelationMaterializationHandler) recordEdgeCounter(
 	}
 	counts := make(map[string]int, len(rows))
 	for _, row := range rows {
-		counts[payloadcore.AnyToString(row["resolution_mode"])]++
+		counts[payload.AnyToString(row["resolution_mode"])]++
 	}
 	for mode, count := range counts {
 		h.Instruments.KubernetesCorrelationEdges.Add(ctx, int64(count), metric.WithAttributes(

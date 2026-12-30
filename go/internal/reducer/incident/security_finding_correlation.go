@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	bridge "github.com/eshu-hq/eshu/go/internal/reducer/incidentfinding"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	bridge "github.com/eshu-hq/eshu/go/internal/reducer/incident/finding"
 )
 
 // FindingCorrelation re-resolves
@@ -62,7 +62,7 @@ func incidentFindingEvidence(scopeID, generationID string, rawFacts []facts.Enve
 		}
 		switch env.FactKind {
 		case factKindIncidentRecord:
-			v, err := schemadecode.DecodeIncidentRecord(env)
+			v, err := schema.DecodeIncidentRecord(env)
 			if err != nil || !strings.EqualFold(strings.TrimSpace(v.Provider), "pagerduty") {
 				continue
 			}
@@ -77,7 +77,7 @@ func incidentFindingEvidence(scopeID, generationID string, rawFacts []facts.Enve
 			}
 			hasRecord[id] = true
 		case factKindIncidentAlert:
-			v, err := schemadecode.DecodeIncidentAlert(env)
+			v, err := schema.DecodeIncidentAlert(env)
 			if err != nil || !strings.EqualFold(strings.TrimSpace(v.Provider), "pagerduty") {
 				continue
 			}

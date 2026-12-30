@@ -8,7 +8,7 @@ import (
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 type mavenCPERule struct {
@@ -156,7 +156,7 @@ func SplitMavenCoordinate(dep correlation.PackageManifestDependency) (groupID, a
 // anti-collision reverse-DNS rules.
 func MatchMavenDependency(
 	dep correlation.PackageManifestDependency,
-	product supplychainmodel.AffectedProduct,
+	product model.AffectedProduct,
 ) (Match, bool) {
 	if !product.Vulnerable || product.Negated() {
 		return Match{}, false
@@ -178,7 +178,7 @@ func MatchMavenDependencyParsed(
 	dep correlation.PackageManifestDependency,
 	groupID string,
 	artifactID string,
-	product supplychainmodel.AffectedProduct,
+	product model.AffectedProduct,
 	parsed CPE23,
 ) (Match, bool) {
 	if !product.Vulnerable || product.Negated() || groupID == "" || artifactID == "" {
@@ -306,7 +306,7 @@ func groupMatchesCPEVendor(groupID, cpeVendor string) bool {
 
 // CandidateMavenCoordinates returns candidate groupId:artifactId pairs to load
 // Maven-family manifest dependencies for affected CPE product records.
-func CandidateMavenCoordinates(products []supplychainmodel.AffectedProduct) []string {
+func CandidateMavenCoordinates(products []model.AffectedProduct) []string {
 	var out []string
 	for _, product := range products {
 		if !product.Vulnerable || product.Negated() {

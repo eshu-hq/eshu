@@ -20,10 +20,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/projection"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/platform/family"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -36,22 +36,22 @@ const (
 // RepoDependencyProjectionIntentReader reads repo-dependency intents by domain
 // and by source-repo-owned acceptance unit.
 // RepoDependencyProjectionIntentReader aliases the Layer 0 intent reader port.
-type RepoDependencyProjectionIntentReader = reducer.RepoDependencyProjectionIntentReader[sharedintent.Row]
+type RepoDependencyProjectionIntentReader = reducer.RepoDependencyProjectionIntentReader[model.Row]
 
 // RepoDependencyProjectionRunner processes repo-dependency shared intents one
 // source repository at a time so repo-wide retractions cannot race with
 // partition-sliced snapshots.
 type RepoDependencyProjectionRunner struct {
 	IntentReader                    RepoDependencyProjectionIntentReader
-	LeaseManager                    sharedintent.PartitionLeaseManager
+	LeaseManager                    model.PartitionLeaseManager
 	AcceptanceUnitGate              RepoDependencyAcceptanceUnitGate
-	EdgeWriter                      sharedintent.EdgeWriter
-	WorkloadMaterializationReplayer platformfam.WorkloadMaterializationReplayer
+	EdgeWriter                      model.EdgeWriter
+	WorkloadMaterializationReplayer family.WorkloadMaterializationReplayer
 	// WorkloadReadinessPrefetch reports whether RUNS_ON endpoint materialization
 	// committed before the repo-dependency acceptance unit may write its edges.
-	WorkloadReadinessPrefetch gpphase.ReadinessPrefetch
-	AcceptedGen               sharedintent.AcceptedGenerationLookup
-	AcceptedGenPrefetch       sharedintent.AcceptedGenerationPrefetch
+	WorkloadReadinessPrefetch readiness.ReadinessPrefetch
+	AcceptedGen               model.AcceptedGenerationLookup
+	AcceptedGenPrefetch       model.AcceptedGenerationPrefetch
 	// GenerationFreshness reports whether a replay request's generation is
 	// still its scope's active generation (#7670). A generation retired after
 	// its acceptance row was written has nothing left to replay, so the runner
@@ -266,7 +266,7 @@ func (r *RepoDependencyProjectionRunner) processOnce(ctx context.Context, now ti
 
 	var (
 		processed     worker.PartitionProcessResult
-		active        []sharedintent.Row
+		active        []model.Row
 		writtenGroups int
 	)
 	ran, gateErr := r.AcceptanceUnitGate.WithAcceptanceUnit(
@@ -326,7 +326,7 @@ func (r *RepoDependencyProjectionRunner) selectAcceptanceUnitWorkWithCache(
 	// across widen rounds, keyed by intent id. The #7853 drain below marks
 	// the generation-gone subset completed and deletes them from this map,
 	// so a rescan after a cap-continue never re-marks them.
-	absentRows := make(map[string]sharedintent.Row)
+	absentRows := make(map[string]model.Row)
 	absentDrained := 0
 	// reportedTorn accumulates the torn-write ids already WARNed and
 	// counted this selection, and tornIDs carries them to the exit paths
@@ -382,8 +382,8 @@ func (r *RepoDependencyProjectionRunner) selectAcceptanceUnitWorkWithCache(
 		}
 
 		acceptedByUnit := make(map[string]bool, len(pending))
-		acceptedRowsByUnit := make(map[string][]sharedintent.Row, len(pending))
-		observedAcceptanceByUnit := make(map[string]map[sharedintent.AcceptanceKey]string, len(pending))
+		acceptedRowsByUnit := make(map[string][]model.Row, len(pending))
+		observedAcceptanceByUnit := make(map[string]map[model.AcceptanceKey]string, len(pending))
 		order := make([]string, 0, len(pending))
 		for _, row := range pending {
 			unitID, ok := repoDependencyAcceptanceUnitID(row)

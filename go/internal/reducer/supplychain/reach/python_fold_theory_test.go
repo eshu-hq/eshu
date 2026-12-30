@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 func jsonUnmarshal(raw []byte, v any) error {
@@ -74,7 +74,7 @@ func pythonFoldTheoryCorpus(n int) []facts.Envelope {
 			delete(payload, "parsed_file_data")
 		}
 		out = append(out, facts.Envelope{
-			FactID: fmt.Sprintf("pyfile-%05d", i), FactKind: factload.FactKindFile,
+			FactID: fmt.Sprintf("pyfile-%05d", i), FactKind: load.FactKindFile,
 			ScopeID: "scope-py", GenerationID: "gen-1",
 			IsTombstone: i%25 == 24, Payload: payload,
 		})
@@ -129,7 +129,7 @@ func BenchmarkPythonFoldTheoryRetainedVsFolded(b *testing.B) {
 							b.Fatal(err)
 						}
 						envelope := facts.Envelope{
-							FactID: fmt.Sprintf("pyfile-%05d", n), FactKind: factload.FactKindFile,
+							FactID: fmt.Sprintf("pyfile-%05d", n), FactKind: load.FactKindFile,
 							ScopeID: "scope-py", GenerationID: "gen-1", Payload: payload,
 						}
 						if mode == "retained" {

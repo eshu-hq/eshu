@@ -13,7 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 )
 
 // refusedBaseReconciliationFixture builds one provider alert whose package
@@ -99,9 +99,9 @@ func TestSecurityAlertReconciliationHandlerRefusedBaseCommitsProviderOnly(t *tes
 		refusedBaseManifestPin("repo://github/acme/api", "delta-lib", "9.9.9"),
 	})
 	db := &fakeWorkloadIdentityExecer{}
-	handler := securityalert.SecurityAlertReconciliationHandler{
+	handler := alert.SecurityAlertReconciliationHandler{
 		FactLoader:                  loader,
-		Writer:                      securityalert.PostgresSecurityAlertReconciliationWriter{DB: db},
+		Writer:                      alert.PostgresSecurityAlertReconciliationWriter{DB: db},
 		ExtractManifestConsumptions: correlation.ExtractSecurityAlertManifestConsumptions,
 	}
 
@@ -157,7 +157,7 @@ func TestSecurityAlertReconciliationHandlerRefusedBaseCommitsProviderOnly(t *tes
 	// base hid it, so the committed status is provider_only, not matched.
 	// The healed-base control proves the same alert matches once the pin
 	// is visible again.
-	if got, want := payload["reconciliation_status"], string(securityalert.SecurityAlertReconciliationProviderOnly); got != want {
+	if got, want := payload["reconciliation_status"], string(alert.SecurityAlertReconciliationProviderOnly); got != want {
 		t.Fatalf("reconciliation_status = %v, want %q on a refused base (#10193 leave-as-is)", got, want)
 	}
 	if got, _ := payload["reason"].(string); !strings.Contains(got, "no matching owned dependency evidence") {
@@ -187,9 +187,9 @@ func TestSecurityAlertReconciliationHandlerHealedBaseRederivesMatched(t *testing
 		refusedBaseManifestPin("repo://github/acme/api", "base-only-lib", "1.0.0"),
 	})
 	db := &fakeWorkloadIdentityExecer{}
-	handler := securityalert.SecurityAlertReconciliationHandler{
+	handler := alert.SecurityAlertReconciliationHandler{
 		FactLoader:                  loader,
-		Writer:                      securityalert.PostgresSecurityAlertReconciliationWriter{DB: db},
+		Writer:                      alert.PostgresSecurityAlertReconciliationWriter{DB: db},
 		ExtractManifestConsumptions: correlation.ExtractSecurityAlertManifestConsumptions,
 	}
 
@@ -216,7 +216,7 @@ func TestSecurityAlertReconciliationHandlerHealedBaseRederivesMatched(t *testing
 	if err := json.Unmarshal(rows[0].Payload, &payload); err != nil {
 		t.Fatalf("decode row payload: %v", err)
 	}
-	if got, want := payload["reconciliation_status"], string(securityalert.SecurityAlertReconciliationMatched); got != want {
+	if got, want := payload["reconciliation_status"], string(alert.SecurityAlertReconciliationMatched); got != want {
 		t.Fatalf("reconciliation_status = %v, want %q after heal; reason=%v", got, want, payload["reason"])
 	}
 	if got, _ := payload["dependency_evidence_id"].(string); got == "" {
@@ -268,9 +268,9 @@ func TestSecurityAlertReconciliationUnmatchedCatalogRepoFallsBackToFleetRead(t *
 		}},
 	}
 	db := &fakeWorkloadIdentityExecer{}
-	handler := securityalert.SecurityAlertReconciliationHandler{
+	handler := alert.SecurityAlertReconciliationHandler{
 		FactLoader:                  loader,
-		Writer:                      securityalert.PostgresSecurityAlertReconciliationWriter{DB: db},
+		Writer:                      alert.PostgresSecurityAlertReconciliationWriter{DB: db},
 		ExtractManifestConsumptions: correlation.ExtractSecurityAlertManifestConsumptions,
 	}
 

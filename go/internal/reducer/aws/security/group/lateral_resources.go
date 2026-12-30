@@ -8,11 +8,11 @@ import (
 
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 func (t *lateralTopology) ingestSecurityGroup(env facts.Envelope, res awsv1.Resource, uid, resID string, nested map[string]any) {
-	vpcID := payloadcore.PayloadString(nested, "vpc_id")
+	vpcID := payload.PayloadString(nested, "vpc_id")
 	if existing, ok := t.sgsByID[resID]; ok {
 		if existing.vpcID == "" && vpcID != "" {
 			existing.vpcID = vpcID
@@ -54,7 +54,7 @@ func (t *lateralTopology) ingestOpenSearchDomain(env facts.Envelope, res awsv1.R
 		}
 	}
 	t.osByIDOrARN[resID] = uid
-	if arn := payloadcore.DerefStringTrimmed(res.ARN); arn != "" {
+	if arn := payload.DerefStringTrimmed(res.ARN); arn != "" {
 		t.osByIDOrARN[arn] = uid
 	}
 	return nil
@@ -70,20 +70,20 @@ func (t *lateralTopology) ingestVPCPeeringConnection(env facts.Envelope, res aws
 		}
 		t.peeringsByID[resID] = info
 	}
-	if state := strings.ToLower(strings.TrimSpace(payloadcore.DerefString(res.State))); info.state == "" && state != "" {
+	if state := strings.ToLower(strings.TrimSpace(payload.DerefString(res.State))); info.state == "" && state != "" {
 		info.state = state
 	}
 	if env.FactID != "" {
 		info.factIDs = append(info.factIDs, env.FactID)
 	}
 	for _, key := range []string{"requester_vpc_id", "accepter_vpc_id"} {
-		if v := payloadcore.PayloadString(nested, key); v != "" {
+		if v := payload.PayloadString(nested, key); v != "" {
 			info.vpcs[v] = struct{}{}
 		}
 	}
 	for _, side := range []string{"requester", "accepter"} {
-		if sideMap := payloadcore.PayloadMap(nested, side); sideMap != nil {
-			if v := payloadcore.PayloadString(sideMap, "vpc_id"); v != "" {
+		if sideMap := payload.PayloadMap(nested, side); sideMap != nil {
+			if v := payload.PayloadString(sideMap, "vpc_id"); v != "" {
 				info.vpcs[v] = struct{}{}
 			}
 		}
@@ -92,13 +92,13 @@ func (t *lateralTopology) ingestVPCPeeringConnection(env facts.Envelope, res aws
 
 func (t *lateralTopology) ingestTGWAttachment(env facts.Envelope, res awsv1.Resource, resID string, nested map[string]any) {
 	att := t.ensureTGWAttachment(res.AccountID, res.Region, resID)
-	if tgwID := payloadcore.PayloadString(nested, "transit_gateway_id"); att.tgwID == "" && tgwID != "" {
+	if tgwID := payload.PayloadString(nested, "transit_gateway_id"); att.tgwID == "" && tgwID != "" {
 		att.tgwID = tgwID
 	}
 	if vpcID := tgwAttachedVPC(nested); att.vpcID == "" && vpcID != "" {
 		att.vpcID = vpcID
 	}
-	if state := strings.ToLower(strings.TrimSpace(payloadcore.DerefString(res.State))); att.state == "" && state != "" {
+	if state := strings.ToLower(strings.TrimSpace(payload.DerefString(res.State))); att.state == "" && state != "" {
 		att.state = state
 	}
 	if env.FactID != "" {
@@ -107,18 +107,18 @@ func (t *lateralTopology) ingestTGWAttachment(env facts.Envelope, res awsv1.Reso
 }
 
 func (t *lateralTopology) ingestVPCEndpoint(env facts.Envelope, res awsv1.Resource, uid, resID string, nested map[string]any) {
-	state := strings.ToLower(strings.TrimSpace(payloadcore.DerefString(res.State)))
+	state := strings.ToLower(strings.TrimSpace(payload.DerefString(res.State)))
 	if state == "deleted" || state == "failed" || state == "rejected" {
 		return
 	}
-	vpcID := payloadcore.PayloadString(nested, "vpc_id")
+	vpcID := payload.PayloadString(nested, "vpc_id")
 	node := t.upsertNode(uid, res.AccountID, res.Region, res.ResourceType, resID, "unknown", vpcID, env.FactID)
 	node.isVPCE = true
-	node.vpceType = strings.TrimSpace(payloadcore.FirstNonBlank(
-		payloadcore.PayloadString(nested, "vpc_endpoint_type"),
-		payloadcore.PayloadString(nested, "endpoint_type"),
+	node.vpceType = strings.TrimSpace(payload.FirstNonBlank(
+		payload.PayloadString(nested, "vpc_endpoint_type"),
+		payload.PayloadString(nested, "endpoint_type"),
 	))
-	for _, sgRaw := range payloadcore.PayloadOrderedStrings(nested, "security_group_ids") {
+	for _, sgRaw := range payload.PayloadOrderedStrings(nested, "security_group_ids") {
 		if sgID := extractSGID(sgRaw); sgID != "" {
 			node.sgIDs[sgID] = struct{}{}
 		}
@@ -127,8 +127,8 @@ func (t *lateralTopology) ingestVPCEndpoint(env facts.Envelope, res awsv1.Resour
 }
 
 func tgwAttachedVPC(nested map[string]any) string {
-	if !strings.EqualFold(payloadcore.PayloadString(nested, "resource_type"), "vpc") {
+	if !strings.EqualFold(payload.PayloadString(nested, "resource_type"), "vpc") {
 		return ""
 	}
-	return payloadcore.PayloadString(nested, "resource_id")
+	return payload.PayloadString(nested, "resource_id")
 }

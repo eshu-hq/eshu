@@ -15,9 +15,10 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -40,7 +41,7 @@ func (r *recordingRetractProbe) WriteCloudResourceNodes(_ context.Context, _ []m
 
 type noopPhaseProbe struct{}
 
-func (noopPhaseProbe) PublishGraphProjectionPhases(_ context.Context, _ []gpphase.PhaseState) error {
+func (noopPhaseProbe) PublishGraphProjectionPhases(_ context.Context, _ []readiness.PhaseState) error {
 	return nil
 }
 
@@ -129,7 +130,7 @@ VALUES ($1, $2, $3, 'aws_resource', $4, '1.0.0',
 	}()
 
 	probe := &recordingRetractProbe{}
-	handler := reducer.AWSResourceMaterializationHandler{
+	handler := cloud.AWSResourceMaterializationHandler{
 		FactLoader:      postgres.NewFactStore(sqldb),
 		NodeWriter:      probe,
 		NodeRetracter:   probe,
@@ -151,7 +152,7 @@ VALUES ($1, $2, $3, 'aws_resource', $4, '1.0.0',
 		t.Fatalf("status = %q, want succeeded", result.Status)
 	}
 
-	wantLive := cloudjoin.CloudResourceUID("111122223333", "us-east-1", "aws_ec2_vpc", "vpc-live")
+	wantLive := join.CloudResourceUID("111122223333", "us-east-1", "aws_ec2_vpc", "vpc-live")
 	if probe.calls != 1 || len(probe.uids) != 1 || probe.uids[0] != wantLive {
 		t.Fatalf("retract candidates = %v (%d calls), want exactly [%q]: the pending gen8 uid must never reach the seam", probe.uids, probe.calls, wantLive)
 	}

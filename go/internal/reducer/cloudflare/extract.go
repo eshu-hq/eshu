@@ -10,9 +10,9 @@ import (
 	cloudflarev1 "github.com/eshu-hq/eshu-sdk/factschema/cloudflare/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 var cloudflareFactKinds = []string{
@@ -58,7 +58,7 @@ type cloudflareExtraction struct {
 	EdgeHeadersByZone         map[string]map[string]struct{}
 	EdgeHeadersByHost         map[string]map[string]struct{}
 	Warnings                  []collectionWarningRecord
-	Quarantined               []factdecode.QuarantinedFact
+	Quarantined               []decode.QuarantinedFact
 	ZonesProcessed            int
 	DNSRecordsProcessed       int
 	WAFRulesetsProcessed      int
@@ -116,7 +116,7 @@ func applyCloudflareEnvelope(
 ) error {
 	switch env.FactKind {
 	case cloud.CloudflareZoneFactKind:
-		zone, ok, err := decodeWithQuarantine(env, &out.Quarantined, schemadecode.DecodeCloudflareZone)
+		zone, ok, err := decodeWithQuarantine(env, &out.Quarantined, schema.DecodeCloudflareZone)
 		if err != nil {
 			return err
 		}
@@ -125,12 +125,12 @@ func applyCloudflareEnvelope(
 		}
 		out.ZonesProcessed++
 		row, uid := zoneNodeRow(env, zone)
-		if uid != "" && payloadcore.PreferMaxSourceOrderKey(nodeByUID[uid], row) {
+		if uid != "" && payload.PreferMaxSourceOrderKey(nodeByUID[uid], row) {
 			nodeByUID[uid] = row
 		}
 
 	case cloud.CloudflareDNSRecordFactKind:
-		rec, ok, err := decodeWithQuarantine(env, &out.Quarantined, schemadecode.DecodeCloudflareDNSRecord)
+		rec, ok, err := decodeWithQuarantine(env, &out.Quarantined, schema.DecodeCloudflareDNSRecord)
 		if err != nil {
 			return err
 		}
@@ -142,17 +142,17 @@ func applyCloudflareEnvelope(
 		if uid == "" {
 			return nil
 		}
-		if payloadcore.PreferMaxSourceOrderKey(nodeByUID[uid], row) {
+		if payload.PreferMaxSourceOrderKey(nodeByUID[uid], row) {
 			nodeByUID[uid] = row
 		}
-		orderKey := payloadcore.SourceOrderKey(env)
+		orderKey := payload.SourceOrderKey(env)
 		if prev, exists := dnsOrder[uid]; !exists || orderKey > prev {
 			dnsOrder[uid] = orderKey
 			dnsByUID[uid] = item
 		}
 
 	case cloud.CloudflareWAFRulesetFactKind:
-		waf, ok, err := decodeWithQuarantine(env, &out.Quarantined, schemadecode.DecodeCloudflareWAFRuleset)
+		waf, ok, err := decodeWithQuarantine(env, &out.Quarantined, schema.DecodeCloudflareWAFRuleset)
 		if err != nil {
 			return err
 		}
@@ -161,12 +161,12 @@ func applyCloudflareEnvelope(
 		}
 		out.WAFRulesetsProcessed++
 		row, uid := wafRulesetNodeRow(env, waf)
-		if uid != "" && payloadcore.PreferMaxSourceOrderKey(nodeByUID[uid], row) {
+		if uid != "" && payload.PreferMaxSourceOrderKey(nodeByUID[uid], row) {
 			nodeByUID[uid] = row
 		}
 
 	case cloud.CloudflareZeroTrustTunnelFactKind:
-		tun, ok, err := decodeWithQuarantine(env, &out.Quarantined, schemadecode.DecodeCloudflareZeroTrustTunnel)
+		tun, ok, err := decodeWithQuarantine(env, &out.Quarantined, schema.DecodeCloudflareZeroTrustTunnel)
 		if err != nil {
 			return err
 		}
@@ -175,12 +175,12 @@ func applyCloudflareEnvelope(
 		}
 		out.TunnelsProcessed++
 		row, uid := tunnelNodeRow(env, tun)
-		if uid != "" && payloadcore.PreferMaxSourceOrderKey(nodeByUID[uid], row) {
+		if uid != "" && payload.PreferMaxSourceOrderKey(nodeByUID[uid], row) {
 			nodeByUID[uid] = row
 		}
 
 	case cloud.CloudflareEdgeRuleFactKind:
-		rule, ok, err := decodeWithQuarantine(env, &out.Quarantined, schemadecode.DecodeCloudflareEdgeRule)
+		rule, ok, err := decodeWithQuarantine(env, &out.Quarantined, schema.DecodeCloudflareEdgeRule)
 		if err != nil {
 			return err
 		}
@@ -191,7 +191,7 @@ func applyCloudflareEnvelope(
 		recordEdgeRuleHeaders(out, rule)
 
 	case cloud.CloudflareAccessAppFactKind:
-		app, ok, err := decodeWithQuarantine(env, &out.Quarantined, schemadecode.DecodeCloudflareAccessApp)
+		app, ok, err := decodeWithQuarantine(env, &out.Quarantined, schema.DecodeCloudflareAccessApp)
 		if err != nil {
 			return err
 		}
@@ -200,12 +200,12 @@ func applyCloudflareEnvelope(
 		}
 		out.AccessAppsProcessed++
 		row, uid := accessAppNodeRow(env, app)
-		if uid != "" && payloadcore.PreferMaxSourceOrderKey(nodeByUID[uid], row) {
+		if uid != "" && payload.PreferMaxSourceOrderKey(nodeByUID[uid], row) {
 			nodeByUID[uid] = row
 		}
 
 	case cloud.CloudflareLogpushJobFactKind:
-		job, ok, err := decodeWithQuarantine(env, &out.Quarantined, schemadecode.DecodeCloudflareLogpushJob)
+		job, ok, err := decodeWithQuarantine(env, &out.Quarantined, schema.DecodeCloudflareLogpushJob)
 		if err != nil {
 			return err
 		}
@@ -214,12 +214,12 @@ func applyCloudflareEnvelope(
 		}
 		out.LogpushJobsProcessed++
 		row, uid := logpushJobNodeRow(env, job)
-		if uid != "" && payloadcore.PreferMaxSourceOrderKey(nodeByUID[uid], row) {
+		if uid != "" && payload.PreferMaxSourceOrderKey(nodeByUID[uid], row) {
 			nodeByUID[uid] = row
 		}
 
 	case cloud.CloudflareCollectionWarningFactKind:
-		warn, ok, err := decodeWithQuarantine(env, &out.Quarantined, schemadecode.DecodeCloudflareCollectionWarning)
+		warn, ok, err := decodeWithQuarantine(env, &out.Quarantined, schema.DecodeCloudflareCollectionWarning)
 		if err != nil {
 			return err
 		}
@@ -239,11 +239,11 @@ func applyCloudflareEnvelope(
 			AccountID:   strings.TrimSpace(warn.AccountID),
 			WarningKind: strings.TrimSpace(warn.WarningKind),
 			Outcome:     strings.TrimSpace(warn.Outcome),
-			ZoneID:      strings.TrimSpace(payloadcore.DerefString(warn.ZoneID)),
-			Endpoint:    strings.TrimSpace(payloadcore.DerefString(warn.Endpoint)),
+			ZoneID:      strings.TrimSpace(payload.DerefString(warn.ZoneID)),
+			Endpoint:    strings.TrimSpace(payload.DerefString(warn.Endpoint)),
 			HTTPStatus:  httpStatus,
-			Reason:      strings.TrimSpace(payloadcore.DerefString(warn.Reason)),
-			Retryable:   payloadcore.DerefBool(warn.Retryable),
+			Reason:      strings.TrimSpace(payload.DerefString(warn.Reason)),
+			Retryable:   payload.DerefBool(warn.Retryable),
 			HiddenCount: hiddenCount,
 		})
 	}
@@ -252,14 +252,14 @@ func applyCloudflareEnvelope(
 
 func decodeWithQuarantine[T any](
 	env facts.Envelope,
-	quarantined *[]factdecode.QuarantinedFact,
+	quarantined *[]decode.QuarantinedFact,
 	fn func(facts.Envelope) (T, error),
 ) (T, bool, error) {
 	val, err := fn(env)
 	if err == nil {
 		return val, true, nil
 	}
-	q, isQuarantined, fatal := factdecode.PartitionDecodeFailures(env, err)
+	q, isQuarantined, fatal := decode.PartitionDecodeFailures(env, err)
 	if fatal != nil {
 		var zero T
 		return zero, false, fatal
@@ -275,16 +275,16 @@ func recordEdgeRuleHeaders(out *cloudflareExtraction, rule cloudflarev1.EdgeRule
 	if !rule.Enabled {
 		return
 	}
-	phase := strings.ToLower(strings.TrimSpace(payloadcore.DerefString(rule.Phase)))
+	phase := strings.ToLower(strings.TrimSpace(payload.DerefString(rule.Phase)))
 	if phase != "http_request_late_transform" {
 		return
 	}
 	if len(rule.ModifiedHeaderNames) == 0 {
 		return
 	}
-	_ = payloadcore.DerefString(rule.OriginHostOverride)
+	_ = payload.DerefString(rule.OriginHostOverride)
 	_ = rule.OriginPortOverride
-	action := strings.ToLower(strings.TrimSpace(payloadcore.DerefString(rule.Action)))
+	action := strings.ToLower(strings.TrimSpace(payload.DerefString(rule.Action)))
 	switch action {
 	case "rewrite", "set", "add":
 	default:

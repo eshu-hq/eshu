@@ -19,8 +19,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
+	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloud/inventory"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -223,7 +224,7 @@ func TestDriftOverlayGenerationMismatchClassifiedRetryableByReducer(t *testing.T
 	source := &driftMismatchSingleSource{intent: &intent}
 	sink := &driftMismatchRecordingSink{}
 	var logs bytes.Buffer
-	service := reducer.Service{
+	service := engine.Service{
 		PollInterval: time.Millisecond,
 		WorkSource:   source,
 		Executor:     driftMismatchFuncExecutor(handler.Handle),

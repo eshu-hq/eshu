@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/admissiondecision"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/admission/decision"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/admission"
 )
 
@@ -18,10 +18,10 @@ func TestPostgresAdmissionDecisionMappingPreservesSharedPayload(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 6, 17, 3, 30, 0, 0, time.UTC)
-	got := postgresAdmissionDecision(admissiondecision.AdmissionDecision{
+	got := postgresAdmissionDecision(decision.AdmissionDecision{
 		DecisionID:       "admission:one",
 		Domain:           string(reducer.DomainDeployableUnitCorrelation),
-		State:            admissiondecision.AdmissionStateAdmitted,
+		State:            decision.AdmissionStateAdmitted,
 		DomainState:      "admitted",
 		ScopeID:          "repository:api",
 		GenerationID:     "generation-1",
@@ -32,18 +32,18 @@ func TestPostgresAdmissionDecisionMappingPreservesSharedPayload(t *testing.T) {
 		ConfidenceScore:  0.94,
 		ConfidenceBucket: "high",
 		ConfidenceBasis:  "argocd",
-		SourceHandles: []admissiondecision.AdmissionDecisionSourceHandle{{
+		SourceHandles: []decision.AdmissionDecisionSourceHandle{{
 			Kind:    "repository_identity",
 			ID:      "fact-one",
 			ScopeID: "repository:api",
 		}},
-		CanonicalWrite: admissiondecision.AdmissionCanonicalWrite{
+		CanonicalWrite: decision.AdmissionCanonicalWrite{
 			Eligible:   true,
 			Written:    true,
 			TargetKind: reducercontract.DomainDeployableUnitEdges,
 			TargetID:   "edge-one",
 		},
-		RecommendedAction: admissiondecision.AdmissionNextAction{Action: "none"},
+		RecommendedAction: decision.AdmissionNextAction{Action: "none"},
 		PayloadVersion:    "v1",
 		DecidedAt:         now,
 		UpdatedAt:         now,
@@ -65,7 +65,7 @@ func TestPostgresAdmissionDecisionWriterRequiresStore(t *testing.T) {
 
 	err := (postgresAdmissionDecisionWriter{}).WriteAdmissionDecisions(
 		context.Background(),
-		[]admissiondecision.AdmissionDecisionWrite{{}},
+		[]decision.AdmissionDecisionWrite{{}},
 	)
 	if err == nil {
 		t.Fatal("WriteAdmissionDecisions() error = nil, want missing store error")
@@ -76,7 +76,7 @@ func TestPostgresAdmissionEvidenceMappingPreservesDetails(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 6, 17, 3, 45, 0, 0, time.UTC)
-	got := postgresAdmissionEvidence([]admissiondecision.AdmissionDecisionEvidence{{
+	got := postgresAdmissionEvidence([]decision.AdmissionDecisionEvidence{{
 		EvidenceID:   "evidence-one",
 		DecisionID:   "admission:one",
 		SourceHandle: "fact-one",

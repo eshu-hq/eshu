@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
@@ -65,7 +66,7 @@ func (l *repoRetryLive) duLiveFacts(repo string, deployable bool) []facts.Envelo
 // handleDUIntent runs one deployable_unit_correlation intent for repo's scope
 // generation gen through the real handler and EdgeWriter.
 func (l *repoRetryLive) handleDUIntent(ctx context.Context, repo, gen string, deployable bool, key string) error {
-	handler := reducer.DeployableUnitCorrelationHandler{
+	handler := correlation.DeployableUnitCorrelationHandler{
 		FactLoader:     liveScopeFactLoader{envelopes: l.duLiveFacts(repo, deployable)},
 		ResolvedLoader: liveDUResolvedLoader{appRepoID: l.repoID(repo), deployRepoID: l.repoID(repo + "-deploy")},
 		EdgeWriter:     edgewriter.NewEdgeWriter(l.exec, 0),

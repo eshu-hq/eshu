@@ -14,7 +14,7 @@ import (
 	ociidentity "github.com/eshu-hq/eshu/go/internal/contract/oci/identity"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 type containerImageIdentitySupportSet struct {
@@ -87,7 +87,7 @@ func buildContainerImageIdentitySupportSet(
 		if imageRef == "" {
 			continue
 		}
-		heldBaseRepositories[imageRef] = payloadcore.UniqueSortedStrings(append(
+		heldBaseRepositories[imageRef] = payload.UniqueSortedStrings(append(
 			heldBaseRepositories[imageRef],
 			held.BaseImageForRepositoryIDs...,
 		))
@@ -193,7 +193,7 @@ func containerImageIdentitySupportDedupKey(row containerImageIdentitySupport) (s
 }
 
 func nonNilUniqueSortedStrings(values []string) []string {
-	out := payloadcore.UniqueSortedStrings(values)
+	out := payload.UniqueSortedStrings(values)
 	if len(out) == 0 {
 		return []string{}
 	}
@@ -380,16 +380,16 @@ func containerImageIdentitySupportFromDecision(
 		SourceRevisionProvenance:     strings.TrimSpace(decision.SourceRevisionProvenance),
 		Reason:                       strings.TrimSpace(decision.Reason),
 		CanonicalWrites:              decision.CanonicalWrites,
-		SourceRepositoryIDs:          payloadcore.UniqueSortedStrings(decision.SourceRepositoryIDs),
-		BuildProvenanceRepositoryIDs: payloadcore.UniqueSortedStrings(decision.BuildProvenanceRepositoryIDs),
-		BaseImageForRepositoryIDs:    payloadcore.UniqueSortedStrings(decision.BaseImageForRepositoryIDs),
-		WorkloadIDs:                  payloadcore.UniqueSortedStrings(decision.WorkloadIDs),
-		ServiceIDs:                   payloadcore.UniqueSortedStrings(decision.ServiceIDs),
+		SourceRepositoryIDs:          payload.UniqueSortedStrings(decision.SourceRepositoryIDs),
+		BuildProvenanceRepositoryIDs: payload.UniqueSortedStrings(decision.BuildProvenanceRepositoryIDs),
+		BaseImageForRepositoryIDs:    payload.UniqueSortedStrings(decision.BaseImageForRepositoryIDs),
+		WorkloadIDs:                  payload.UniqueSortedStrings(decision.WorkloadIDs),
+		ServiceIDs:                   payload.UniqueSortedStrings(decision.ServiceIDs),
 		SourceLayers: []string{
 			string(truth.LayerObservedResource),
 			string(truth.LayerSourceDeclaration),
 		},
-		EvidenceFactIDs: payloadcore.UniqueSortedStrings(decision.EvidenceFactIDs),
+		EvidenceFactIDs: payload.UniqueSortedStrings(decision.EvidenceFactIDs),
 		MissingEvidence: []string{},
 	}
 	return finalizeContainerImageIdentitySupport(row)
@@ -431,14 +431,14 @@ func finalizeContainerImageIdentitySupport(
 	row.SourceRevision = strings.TrimSpace(row.SourceRevision)
 	row.SourceRevisionProvenance = strings.TrimSpace(row.SourceRevisionProvenance)
 	row.Reason = strings.TrimSpace(row.Reason)
-	row.SourceRepositoryIDs = payloadcore.UniqueSortedStrings(row.SourceRepositoryIDs)
-	row.BuildProvenanceRepositoryIDs = payloadcore.UniqueSortedStrings(row.BuildProvenanceRepositoryIDs)
-	row.BaseImageForRepositoryIDs = payloadcore.UniqueSortedStrings(row.BaseImageForRepositoryIDs)
-	row.WorkloadIDs = payloadcore.UniqueSortedStrings(row.WorkloadIDs)
-	row.ServiceIDs = payloadcore.UniqueSortedStrings(row.ServiceIDs)
-	row.SourceLayers = payloadcore.UniqueSortedStrings(row.SourceLayers)
-	row.EvidenceFactIDs = payloadcore.UniqueSortedStrings(row.EvidenceFactIDs)
-	row.MissingEvidence = payloadcore.UniqueSortedStrings(row.MissingEvidence)
+	row.SourceRepositoryIDs = payload.UniqueSortedStrings(row.SourceRepositoryIDs)
+	row.BuildProvenanceRepositoryIDs = payload.UniqueSortedStrings(row.BuildProvenanceRepositoryIDs)
+	row.BaseImageForRepositoryIDs = payload.UniqueSortedStrings(row.BaseImageForRepositoryIDs)
+	row.WorkloadIDs = payload.UniqueSortedStrings(row.WorkloadIDs)
+	row.ServiceIDs = payload.UniqueSortedStrings(row.ServiceIDs)
+	row.SourceLayers = payload.UniqueSortedStrings(row.SourceLayers)
+	row.EvidenceFactIDs = payload.UniqueSortedStrings(row.EvidenceFactIDs)
+	row.MissingEvidence = payload.UniqueSortedStrings(row.MissingEvidence)
 	if row.Digest == "" {
 		return containerImageIdentitySupport{}, fmt.Errorf("container image identity support digest is required")
 	}

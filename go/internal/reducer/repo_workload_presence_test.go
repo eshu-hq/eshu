@@ -10,16 +10,19 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/materialization"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
+
+	// runsInIntentRow builds a minimal DomainRunsIn intent row carrying the repo_id
+	// the repo-workload presence gate keys on.
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 )
 
-// runsInIntentRow builds a minimal DomainRunsIn intent row carrying the repo_id
-// the repo-workload presence gate keys on.
-func runsInIntentRow(intentID, repoID string) sharedintent.Row {
+func runsInIntentRow(intentID, repoID string) model.Row {
 	now := time.Date(2026, time.June, 17, 12, 0, 0, 0, time.UTC)
-	return sharedintent.Row{
+	return model.Row{
 		IntentID:         intentID,
 		ProjectionDomain: reducercontract.DomainRunsIn,
 		PartitionKey:     intentID,
@@ -39,13 +42,13 @@ func runsInIntentRow(intentID, repoID string) sharedintent.Row {
 func TestRepoWorkloadPresenceKeyShape(t *testing.T) {
 	t.Parallel()
 
-	if got := gpphase.RepoWorkloadPresenceKey("repo-1"); got != "repo-1" {
+	if got := readiness.RepoWorkloadPresenceKey("repo-1"); got != "repo-1" {
 		t.Fatalf("presence key = %q, want repo-1", got)
 	}
-	if got := gpphase.RepoWorkloadPresenceKey("  repo-2  "); got != "repo-2" {
+	if got := readiness.RepoWorkloadPresenceKey("  repo-2  "); got != "repo-2" {
 		t.Fatalf("presence key = %q, want trimmed repo-2", got)
 	}
-	if got := gpphase.RepoWorkloadPresenceKey(""); got != "" {
+	if got := readiness.RepoWorkloadPresenceKey(""); got != "" {
 		t.Fatalf("blank repo key = %q, want empty", got)
 	}
 }
@@ -58,13 +61,13 @@ func TestPublishRepoWorkloadPresenceDeduplicatesByRepo(t *testing.T) {
 	t.Parallel()
 
 	writer := &recordingPresenceWriter{}
-	rows := []WorkloadRow{
+	rows := []workload.WorkloadRow{
 		{RepoID: "repo-1", WorkloadID: "wl-1"},
 		{RepoID: "repo-1", WorkloadID: "wl-2"}, // same repo, different workload
 		{RepoID: "repo-2", WorkloadID: "wl-3"},
 		{RepoID: "", WorkloadID: "wl-blank"}, // blank repo skipped
 	}
-	if err := PublishRepoWorkloadPresence(
+	if err := workload.PublishRepoWorkloadPresence(
 		context.Background(), writer, "scope-1", "gen-1", rows, time.Unix(1700000000, 0).UTC(),
 	); err != nil {
 		t.Fatalf("publish error = %v", err)
@@ -77,8 +80,8 @@ func TestPublishRepoWorkloadPresenceDeduplicatesByRepo(t *testing.T) {
 		t.Fatalf("presence rows = %d, want 2 (repo-1 collapsed, blank skipped)", len(got))
 	}
 	for _, r := range got {
-		if r.Keyspace != gpphase.KeyspaceRepoWorkloadPresence {
-			t.Fatalf("keyspace = %q, want %q", r.Keyspace, gpphase.KeyspaceRepoWorkloadPresence)
+		if r.Keyspace != readiness.KeyspaceRepoWorkloadPresence {
+			t.Fatalf("keyspace = %q, want %q", r.Keyspace, readiness.KeyspaceRepoWorkloadPresence)
 		}
 		if r.ScopeID != "scope-1" || r.UID == "" {
 			t.Fatalf("malformed presence row: %+v", r)
@@ -95,7 +98,7 @@ func TestPublishRepoWorkloadPresenceDeduplicatesByRepo(t *testing.T) {
 		t.Fatalf("stale-retract calls = %d, want 1", len(writer.staleRetract))
 	}
 	sr := writer.staleRetract[0]
-	if sr.keyspace != gpphase.KeyspaceRepoWorkloadPresence || sr.scopeID != "scope-1" || sr.generationID != "gen-1" {
+	if sr.keyspace != readiness.KeyspaceRepoWorkloadPresence || sr.scopeID != "scope-1" || sr.generationID != "gen-1" {
 		t.Fatalf("stale-retract args = %+v, want repo_workload/scope-1/gen-1", sr)
 	}
 	if len(sr.repoIDs) != 2 {
@@ -106,9 +109,9 @@ func TestPublishRepoWorkloadPresenceDeduplicatesByRepo(t *testing.T) {
 func TestPublishRepoWorkloadPresenceNilWriterNoOp(t *testing.T) {
 	t.Parallel()
 
-	if err := PublishRepoWorkloadPresence(
+	if err := workload.PublishRepoWorkloadPresence(
 		context.Background(), nil, "scope-1", "gen-1",
-		[]WorkloadRow{{RepoID: "repo-1", WorkloadID: "wl-1"}},
+		[]workload.WorkloadRow{{RepoID: "repo-1", WorkloadID: "wl-1"}},
 		time.Now().UTC(),
 	); err != nil {
 		t.Fatalf("nil writer error = %v, want nil", err)
@@ -121,15 +124,15 @@ func TestPublishRepoWorkloadPresenceNilWriterNoOp(t *testing.T) {
 func TestFilterRowsByReadinessRunsInTerminatesAbsentWorkload(t *testing.T) {
 	t.Parallel()
 
-	rows := []sharedintent.Row{
+	rows := []model.Row{
 		runsInIntentRow("present", "repo-with-workload"),
 		runsInIntentRow("absent", "repo-no-workload"),
 	}
-	phaseReady := func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) {
+	phaseReady := func(readiness.PhaseKey, readiness.Phase) (bool, bool) {
 		return true, true
 	}
 	presence := &fakeRepoPathPresenceLookup{present: map[string]struct{}{
-		gpphase.RepoWorkloadPresenceKey("repo-with-workload"): {},
+		readiness.RepoWorkloadPresenceKey("repo-with-workload"): {},
 	}}
 
 	ready, blocked, terminal, err := worker.FilterRowsByReadiness(
@@ -157,15 +160,15 @@ func TestFilterRowsByReadinessRunsInTerminatesAbsentWorkload(t *testing.T) {
 func TestFilterRowsByReadinessRunsInProjectsWhenWorkloadPresent(t *testing.T) {
 	t.Parallel()
 
-	rows := []sharedintent.Row{
+	rows := []model.Row{
 		runsInIntentRow("a", "repo-1"),
 		runsInIntentRow("b", "repo-1"),
 	}
-	phaseReady := func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) {
+	phaseReady := func(readiness.PhaseKey, readiness.Phase) (bool, bool) {
 		return true, true
 	}
 	presence := &fakeRepoPathPresenceLookup{present: map[string]struct{}{
-		gpphase.RepoWorkloadPresenceKey("repo-1"): {},
+		readiness.RepoWorkloadPresenceKey("repo-1"): {},
 	}}
 
 	ready, blocked, terminal, err := worker.FilterRowsByReadiness(
@@ -184,11 +187,11 @@ func TestFilterRowsByReadinessRunsInProjectsWhenWorkloadPresent(t *testing.T) {
 func TestFilterRowsByReadinessRunsInNilPresenceIsTodaysBehavior(t *testing.T) {
 	t.Parallel()
 
-	rows := []sharedintent.Row{
+	rows := []model.Row{
 		runsInIntentRow("a", "repo-1"),
 		runsInIntentRow("b", "repo-2"),
 	}
-	phaseReady := func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) {
+	phaseReady := func(readiness.PhaseKey, readiness.Phase) (bool, bool) {
 		return true, true
 	}
 
@@ -211,7 +214,7 @@ func TestProcessPartitionOnceRunsInDrainsAbsentWorkload(t *testing.T) {
 
 	now := time.Date(2026, time.June, 17, 14, 0, 0, 0, time.UTC)
 	reader := &stubSharedIntentReader{
-		pending: []sharedintent.Row{
+		pending: []model.Row{
 			runsInIntentRow("present", "repo-1"),
 			runsInIntentRow("absent", "repo-2"),
 		},
@@ -219,7 +222,7 @@ func TestProcessPartitionOnceRunsInDrainsAbsentWorkload(t *testing.T) {
 	lease := &stubLeaseManager{claimResult: true}
 	edges := &stubEdgeWriter{}
 	presence := &fakeRepoPathPresenceLookup{present: map[string]struct{}{
-		gpphase.RepoWorkloadPresenceKey("repo-1"): {},
+		readiness.RepoWorkloadPresenceKey("repo-1"): {},
 	}}
 
 	cfg := worker.PartitionProcessorConfig{
@@ -273,7 +276,7 @@ func TestWorkloadMaterializationHandlerPublishesRepoWorkloadPresence(t *testing.
 	t.Parallel()
 
 	inputLoader := &stubWorkloadProjectionInputLoader{
-		candidates: []WorkloadCandidate{
+		candidates: []workload.WorkloadCandidate{
 			{
 				RepoID:         "repo-service-api",
 				RepoName:       "service-api",
@@ -284,10 +287,10 @@ func TestWorkloadMaterializationHandlerPublishesRepoWorkloadPresence(t *testing.
 		},
 	}
 	presenceWriter := &recordingPresenceWriter{}
-	handler := WorkloadMaterializationHandler{
+	handler := correlation.WorkloadMaterializationHandler{
 		FactLoader:             &stubFactLoader{},
 		InputLoader:            inputLoader,
-		Materializer:           NewWorkloadMaterializer(&recordingCypherExecutor{}),
+		Materializer:           workload.NewWorkloadMaterializer(&recordingCypherExecutor{}),
 		EndpointPresenceWriter: presenceWriter,
 	}
 
@@ -309,11 +312,11 @@ func TestWorkloadMaterializationHandlerPublishesRepoWorkloadPresence(t *testing.
 	if _, err := handler.Handle(context.Background(), intent); err != nil {
 		t.Fatalf("Handle() error = %v", err)
 	}
-	wantUID := gpphase.RepoWorkloadPresenceKey("repo-service-api")
+	wantUID := readiness.RepoWorkloadPresenceKey("repo-service-api")
 	found := false
 	for _, batch := range presenceWriter.upserts {
 		for _, row := range batch {
-			if row.Keyspace == gpphase.KeyspaceRepoWorkloadPresence && row.UID == wantUID {
+			if row.Keyspace == readiness.KeyspaceRepoWorkloadPresence && row.UID == wantUID {
 				found = true
 				if row.ScopeID != "scope-service" {
 					t.Fatalf("presence scope = %q, want scope-service", row.ScopeID)

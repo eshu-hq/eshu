@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 )
 
 // TestDigestJoinCardinalityShim measures the percentage of live image refs
@@ -153,7 +153,7 @@ func TestDigestJoinCardinalityShim(t *testing.T) {
 		// BEFORE: only digest-pinned refs (parsed.Digest != "") with exact outcome.
 		// POST: all exact outcomes (digest-pinned + CRI-promoted).
 		isDigestPinned := false
-		if parsed, ok := containerimage.ParseContainerImageRef(f.imageRef); ok && parsed.Digest != "" {
+		if parsed, ok := identity.ParseContainerImageRef(f.imageRef); ok && parsed.Digest != "" {
 			isDigestPinned = true
 		}
 

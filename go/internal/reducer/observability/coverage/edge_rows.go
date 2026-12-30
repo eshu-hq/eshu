@@ -7,8 +7,8 @@ import (
 	"sort"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // observabilityCoverageEdgeTally is the bounded, honest accounting surface for
@@ -56,7 +56,7 @@ func newObservabilityCoverageEdgeTally() observabilityCoverageEdgeTally {
 func ExtractObservabilityCoverageEdgeRowsWithSiblings(
 	local []facts.Envelope,
 	siblings []facts.Envelope,
-) ([]map[string]any, observabilityCoverageEdgeTally, []factdecode.QuarantinedFact, error) {
+) ([]map[string]any, observabilityCoverageEdgeTally, []decode.QuarantinedFact, error) {
 	tally := newObservabilityCoverageEdgeTally()
 	decisions, quarantined, err := BuildObservabilityCoverageDecisionsWithSiblings(local, siblings)
 	if err != nil {
@@ -108,12 +108,12 @@ func ExtractObservabilityCoverageEdgeRowsWithSiblings(
 	}
 
 	sort.Slice(rows, func(a, b int) bool {
-		left := payloadcore.AnyToString(rows[a]["coverage_signal"]) + ":" +
-			payloadcore.AnyToString(rows[a]["observability_uid"]) + "->" +
-			payloadcore.AnyToString(rows[a]["target_uid"])
-		right := payloadcore.AnyToString(rows[b]["coverage_signal"]) + ":" +
-			payloadcore.AnyToString(rows[b]["observability_uid"]) + "->" +
-			payloadcore.AnyToString(rows[b]["target_uid"])
+		left := payload.AnyToString(rows[a]["coverage_signal"]) + ":" +
+			payload.AnyToString(rows[a]["observability_uid"]) + "->" +
+			payload.AnyToString(rows[a]["target_uid"])
+		right := payload.AnyToString(rows[b]["coverage_signal"]) + ":" +
+			payload.AnyToString(rows[b]["observability_uid"]) + "->" +
+			payload.AnyToString(rows[b]["target_uid"])
 		return left < right
 	})
 	return rows, tally, quarantined, nil

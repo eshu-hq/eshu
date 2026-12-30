@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	scevaluate "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
@@ -49,7 +49,7 @@ func TestBuildSupplyChainImpactFindingsBranch3DeclaredOnlyDoesNotPromoteRuntimeR
 		"",
 		testutil.RepositoryID,
 		testutil.ImpactEnv,
-		string(cicdrun.CICDRunCorrelationExact),
+		string(run.CICDRunCorrelationExact),
 		finding.SupplyChainEnvironmentEvidenceDeclared,
 	)
 	findings := scevaluate.BuildSupplyChainImpactFindings(testutil.Branch3TestFindingFacts("CVE-2026-5426", deployment))
@@ -69,7 +69,7 @@ func TestBuildSupplyChainImpactFindingsBranch3DeclaredOnlyDoesNotPromoteRuntimeR
 	}
 	// The evidence hop survives, so deployment_truth_tier stays
 	// provenance_ci_declared instead of silently falling to config_only.
-	testutil.AssertContainsString(t, got.EvidencePath, cicdrun.CICDRunCorrelationFactKind)
+	testutil.AssertContainsString(t, got.EvidencePath, run.CICDRunCorrelationFactKind)
 
 	// The reachability envelope is derived from RuntimeReachability
 	// (withSupplyChainReachability maps image_sbom/image_os_package/
@@ -111,7 +111,7 @@ func TestBuildSupplyChainImpactFindingsBranch3DeployEventPromotesRuntimeReachabi
 		"",
 		testutil.RepositoryID,
 		testutil.ImpactEnv,
-		string(cicdrun.CICDRunCorrelationExact),
+		string(run.CICDRunCorrelationExact),
 		finding.SupplyChainEnvironmentEvidenceDeployEvent,
 	)
 	findings := scevaluate.BuildSupplyChainImpactFindings(testutil.Branch3TestFindingFacts("CVE-2026-5427", deployment))
@@ -148,7 +148,7 @@ func TestBuildSupplyChainImpactFindingsBranch3DeployEventWithContradictingDigest
 		testutil.ImpactOtherImageRef,
 		testutil.RepositoryID,
 		testutil.ImpactEnv,
-		string(cicdrun.CICDRunCorrelationExact),
+		string(run.CICDRunCorrelationExact),
 		finding.SupplyChainEnvironmentEvidenceDeployEvent,
 	)
 	findings := scevaluate.BuildSupplyChainImpactFindings(testutil.Branch3TestFindingFacts("CVE-2026-5432", deployment))
@@ -161,7 +161,7 @@ func TestBuildSupplyChainImpactFindingsBranch3DeployEventWithContradictingDigest
 		)
 	}
 	testutil.AssertContainsString(t, got.Environments, testutil.ImpactEnv)
-	testutil.AssertContainsString(t, got.EvidencePath, cicdrun.CICDRunCorrelationFactKind)
+	testutil.AssertContainsString(t, got.EvidencePath, run.CICDRunCorrelationFactKind)
 }
 
 // Test 4 (regression guard): a digest-branch match must keep promoting
@@ -179,7 +179,7 @@ func TestBuildSupplyChainImpactFindingsDigestBranchPromotesRegardlessOfEnvironme
 		testutil.ImpactOtherImageRef,
 		testutil.RepositoryID,
 		testutil.ImpactEnv,
-		string(cicdrun.CICDRunCorrelationExact),
+		string(run.CICDRunCorrelationExact),
 		finding.SupplyChainEnvironmentEvidenceDeclared,
 	)
 	findings := scevaluate.BuildSupplyChainImpactFindings(testutil.Branch3TestFindingFacts("CVE-2026-5428", deployment))
@@ -207,7 +207,7 @@ func TestBuildSupplyChainImpactFindingsImageRefBranchPromotesRegardlessOfEnviron
 		imageRef,
 		testutil.RepositoryID,
 		testutil.ImpactEnv,
-		string(cicdrun.CICDRunCorrelationExact),
+		string(run.CICDRunCorrelationExact),
 		finding.SupplyChainEnvironmentEvidenceDeclared,
 	)
 	findings := scevaluate.BuildSupplyChainImpactFindings(testutil.Branch3TestFindingFacts("CVE-2026-5429", deployment))
@@ -239,7 +239,7 @@ func TestBuildSupplyChainImpactFindingsImageRefMatchWithContradictingDigestDoesN
 		imageRef,
 		testutil.RepositoryID,
 		testutil.ImpactEnv,
-		string(cicdrun.CICDRunCorrelationExact),
+		string(run.CICDRunCorrelationExact),
 		finding.SupplyChainEnvironmentEvidenceDeployEvent,
 	)
 	findings := scevaluate.BuildSupplyChainImpactFindings(testutil.Branch3TestFindingFacts("CVE-2026-5433", deployment))
@@ -251,7 +251,7 @@ func TestBuildSupplyChainImpactFindingsImageRefMatchWithContradictingDigestDoesN
 			got.RuntimeReachability,
 		)
 	}
-	testutil.AssertContainsString(t, got.EvidencePath, cicdrun.CICDRunCorrelationFactKind)
+	testutil.AssertContainsString(t, got.EvidencePath, run.CICDRunCorrelationFactKind)
 }
 
 // Test 12: when two matched deployments report the SAME environment with
@@ -270,13 +270,13 @@ func TestBuildSupplyChainImpactFindingsDeployEventWinsAcrossDeploymentsInEitherO
 	declared := func(id string) facts.Envelope {
 		return testutil.CICDRunCorrelationImpactFactWithEvidence(
 			id, "", "", testutil.RepositoryID, testutil.ImpactEnv,
-			string(cicdrun.CICDRunCorrelationExact), finding.SupplyChainEnvironmentEvidenceDeclared,
+			string(run.CICDRunCorrelationExact), finding.SupplyChainEnvironmentEvidenceDeclared,
 		)
 	}
 	deployEvent := func(id string) facts.Envelope {
 		return testutil.CICDRunCorrelationImpactFactWithEvidence(
 			id, "", "", testutil.RepositoryID, testutil.ImpactEnv,
-			string(cicdrun.CICDRunCorrelationExact), finding.SupplyChainEnvironmentEvidenceDeployEvent,
+			string(run.CICDRunCorrelationExact), finding.SupplyChainEnvironmentEvidenceDeployEvent,
 		)
 	}
 
@@ -337,7 +337,7 @@ func TestBuildSupplyChainImpactFindingsWithoutSubjectDigestDoesNotPromote(t *tes
 
 	deployment := testutil.CICDRunCorrelationImpactFactWithEvidence(
 		"deploy-1", "", "", testutil.RepositoryID, testutil.ImpactEnv,
-		string(cicdrun.CICDRunCorrelationExact), finding.SupplyChainEnvironmentEvidenceDeployEvent,
+		string(run.CICDRunCorrelationExact), finding.SupplyChainEnvironmentEvidenceDeployEvent,
 	)
 	base := testutil.Branch3TestFindingFacts("CVE-2026-5436", deployment)
 	// Drop the SBOM attachment and image identity, the two facts that give the
@@ -396,7 +396,7 @@ func TestBuildSupplyChainImpactFindingsDeclaredOnlyKeepsImageSBOMPriority(t *tes
 
 	deployment := testutil.CICDRunCorrelationImpactFactWithEvidence(
 		"deploy-1", "", "", testutil.RepositoryID, testutil.ImpactEnv,
-		string(cicdrun.CICDRunCorrelationExact), finding.SupplyChainEnvironmentEvidenceDeclared,
+		string(run.CICDRunCorrelationExact), finding.SupplyChainEnvironmentEvidenceDeclared,
 	)
 	findings := scevaluate.BuildSupplyChainImpactFindings(sbomOnlyFindingFacts("CVE-2026-5437", 4.0, deployment))
 	got := findingtest.SupplyChainImpactFindingsByCVE(findings)["CVE-2026-5437"]

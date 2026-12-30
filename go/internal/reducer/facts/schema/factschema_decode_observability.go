@@ -7,7 +7,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	observabilityv1 "github.com/eshu-hq/eshu-sdk/factschema/observability/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // This file is the reducer-side decode seam for the observability fact family
@@ -27,7 +27,7 @@ import (
 func DecodeObservabilityDeclaredFolder(env facts.Envelope) (observabilityv1.DeclaredFolder, error) {
 	value, err := factschema.DecodeObservabilityDeclaredFolder(FactschemaEnvelope(env))
 	if err != nil {
-		return observabilityv1.DeclaredFolder{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilityDeclaredFolder, err)
+		return observabilityv1.DeclaredFolder{}, decode.NewFactDecodeError(factschema.FactKindObservabilityDeclaredFolder, err)
 	}
 	return value, nil
 }
@@ -39,7 +39,7 @@ func DecodeObservabilityDeclaredFolder(env facts.Envelope) (observabilityv1.Decl
 func DecodeObservabilityDeclaredDashboard(env facts.Envelope) (observabilityv1.DeclaredDashboard, error) {
 	value, err := factschema.DecodeObservabilityDeclaredDashboard(FactschemaEnvelope(env))
 	if err != nil {
-		return observabilityv1.DeclaredDashboard{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilityDeclaredDashboard, err)
+		return observabilityv1.DeclaredDashboard{}, decode.NewFactDecodeError(factschema.FactKindObservabilityDeclaredDashboard, err)
 	}
 	return value, nil
 }
@@ -51,7 +51,7 @@ func DecodeObservabilityDeclaredDashboard(env facts.Envelope) (observabilityv1.D
 func DecodeObservabilityDeclaredDatasource(env facts.Envelope) (observabilityv1.DeclaredDatasource, error) {
 	value, err := factschema.DecodeObservabilityDeclaredDatasource(FactschemaEnvelope(env))
 	if err != nil {
-		return observabilityv1.DeclaredDatasource{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilityDeclaredDatasource, err)
+		return observabilityv1.DeclaredDatasource{}, decode.NewFactDecodeError(factschema.FactKindObservabilityDeclaredDatasource, err)
 	}
 	return value, nil
 }
@@ -63,7 +63,7 @@ func DecodeObservabilityDeclaredDatasource(env facts.Envelope) (observabilityv1.
 func DecodeObservabilityDeclaredAlertRule(env facts.Envelope) (observabilityv1.DeclaredAlertRule, error) {
 	value, err := factschema.DecodeObservabilityDeclaredAlertRule(FactschemaEnvelope(env))
 	if err != nil {
-		return observabilityv1.DeclaredAlertRule{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilityDeclaredAlertRule, err)
+		return observabilityv1.DeclaredAlertRule{}, decode.NewFactDecodeError(factschema.FactKindObservabilityDeclaredAlertRule, err)
 	}
 	return value, nil
 }
@@ -75,7 +75,7 @@ func DecodeObservabilityDeclaredAlertRule(env facts.Envelope) (observabilityv1.D
 func DecodeObservabilityDeclaredScrapeConfig(env facts.Envelope) (observabilityv1.DeclaredScrapeConfig, error) {
 	value, err := factschema.DecodeObservabilityDeclaredScrapeConfig(FactschemaEnvelope(env))
 	if err != nil {
-		return observabilityv1.DeclaredScrapeConfig{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilityDeclaredScrapeConfig, err)
+		return observabilityv1.DeclaredScrapeConfig{}, decode.NewFactDecodeError(factschema.FactKindObservabilityDeclaredScrapeConfig, err)
 	}
 	return value, nil
 }
@@ -87,7 +87,7 @@ func DecodeObservabilityDeclaredScrapeConfig(env facts.Envelope) (observabilityv
 func DecodeObservabilityDeclaredMetricRule(env facts.Envelope) (observabilityv1.DeclaredMetricRule, error) {
 	value, err := factschema.DecodeObservabilityDeclaredMetricRule(FactschemaEnvelope(env))
 	if err != nil {
-		return observabilityv1.DeclaredMetricRule{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilityDeclaredMetricRule, err)
+		return observabilityv1.DeclaredMetricRule{}, decode.NewFactDecodeError(factschema.FactKindObservabilityDeclaredMetricRule, err)
 	}
 	return value, nil
 }
@@ -99,7 +99,7 @@ func DecodeObservabilityDeclaredMetricRule(env facts.Envelope) (observabilityv1.
 func DecodeObservabilityDeclaredMetricRoute(env facts.Envelope) (observabilityv1.DeclaredMetricRoute, error) {
 	value, err := factschema.DecodeObservabilityDeclaredMetricRoute(FactschemaEnvelope(env))
 	if err != nil {
-		return observabilityv1.DeclaredMetricRoute{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilityDeclaredMetricRoute, err)
+		return observabilityv1.DeclaredMetricRoute{}, decode.NewFactDecodeError(factschema.FactKindObservabilityDeclaredMetricRoute, err)
 	}
 	return value, nil
 }
@@ -111,7 +111,7 @@ func DecodeObservabilityDeclaredMetricRoute(env facts.Envelope) (observabilityv1
 func DecodeObservabilityDeclaredLogRoute(env facts.Envelope) (observabilityv1.DeclaredLogRoute, error) {
 	value, err := factschema.DecodeObservabilityDeclaredLogRoute(FactschemaEnvelope(env))
 	if err != nil {
-		return observabilityv1.DeclaredLogRoute{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilityDeclaredLogRoute, err)
+		return observabilityv1.DeclaredLogRoute{}, decode.NewFactDecodeError(factschema.FactKindObservabilityDeclaredLogRoute, err)
 	}
 	return value, nil
 }
@@ -123,7 +123,7 @@ func DecodeObservabilityDeclaredLogRoute(env facts.Envelope) (observabilityv1.De
 func DecodeObservabilityDeclaredTraceRoute(env facts.Envelope) (observabilityv1.DeclaredTraceRoute, error) {
 	value, err := factschema.DecodeObservabilityDeclaredTraceRoute(FactschemaEnvelope(env))
 	if err != nil {
-		return observabilityv1.DeclaredTraceRoute{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilityDeclaredTraceRoute, err)
+		return observabilityv1.DeclaredTraceRoute{}, decode.NewFactDecodeError(factschema.FactKindObservabilityDeclaredTraceRoute, err)
 	}
 	return value, nil
 }
@@ -135,7 +135,7 @@ func DecodeObservabilityDeclaredTraceRoute(env facts.Envelope) (observabilityv1.
 func DecodeObservabilityAppliedResource(env facts.Envelope) (observabilityv1.AppliedResource, error) {
 	value, err := factschema.DecodeObservabilityAppliedResource(FactschemaEnvelope(env))
 	if err != nil {
-		return observabilityv1.AppliedResource{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilityAppliedResource, err)
+		return observabilityv1.AppliedResource{}, decode.NewFactDecodeError(factschema.FactKindObservabilityAppliedResource, err)
 	}
 	return value, nil
 }
@@ -147,7 +147,7 @@ func DecodeObservabilityAppliedResource(env facts.Envelope) (observabilityv1.App
 func DecodeObservabilityAppliedSyncState(env facts.Envelope) (observabilityv1.AppliedSyncState, error) {
 	value, err := factschema.DecodeObservabilityAppliedSyncState(FactschemaEnvelope(env))
 	if err != nil {
-		return observabilityv1.AppliedSyncState{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilityAppliedSyncState, err)
+		return observabilityv1.AppliedSyncState{}, decode.NewFactDecodeError(factschema.FactKindObservabilityAppliedSyncState, err)
 	}
 	return value, nil
 }
@@ -159,7 +159,7 @@ func DecodeObservabilityAppliedSyncState(env facts.Envelope) (observabilityv1.Ap
 func DecodeObservabilityObservedDashboard(env facts.Envelope) (observabilityv1.ObservedDashboard, error) {
 	value, err := factschema.DecodeObservabilityObservedDashboard(FactschemaEnvelope(env))
 	if err != nil {
-		return observabilityv1.ObservedDashboard{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilityObservedDashboard, err)
+		return observabilityv1.ObservedDashboard{}, decode.NewFactDecodeError(factschema.FactKindObservabilityObservedDashboard, err)
 	}
 	return value, nil
 }
@@ -171,7 +171,7 @@ func DecodeObservabilityObservedDashboard(env facts.Envelope) (observabilityv1.O
 func DecodeObservabilityObservedTarget(env facts.Envelope) (observabilityv1.ObservedTarget, error) {
 	value, err := factschema.DecodeObservabilityObservedTarget(FactschemaEnvelope(env))
 	if err != nil {
-		return observabilityv1.ObservedTarget{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilityObservedTarget, err)
+		return observabilityv1.ObservedTarget{}, decode.NewFactDecodeError(factschema.FactKindObservabilityObservedTarget, err)
 	}
 	return value, nil
 }
@@ -183,7 +183,7 @@ func DecodeObservabilityObservedTarget(env facts.Envelope) (observabilityv1.Obse
 func DecodeObservabilityObservedRule(env facts.Envelope) (observabilityv1.ObservedRule, error) {
 	value, err := factschema.DecodeObservabilityObservedRule(FactschemaEnvelope(env))
 	if err != nil {
-		return observabilityv1.ObservedRule{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilityObservedRule, err)
+		return observabilityv1.ObservedRule{}, decode.NewFactDecodeError(factschema.FactKindObservabilityObservedRule, err)
 	}
 	return value, nil
 }
@@ -195,7 +195,7 @@ func DecodeObservabilityObservedRule(env facts.Envelope) (observabilityv1.Observ
 func DecodeObservabilityObservedLogSignal(env facts.Envelope) (observabilityv1.ObservedLogSignal, error) {
 	value, err := factschema.DecodeObservabilityObservedLogSignal(FactschemaEnvelope(env))
 	if err != nil {
-		return observabilityv1.ObservedLogSignal{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilityObservedLogSignal, err)
+		return observabilityv1.ObservedLogSignal{}, decode.NewFactDecodeError(factschema.FactKindObservabilityObservedLogSignal, err)
 	}
 	return value, nil
 }
@@ -207,7 +207,7 @@ func DecodeObservabilityObservedLogSignal(env facts.Envelope) (observabilityv1.O
 func DecodeObservabilityObservedTraceSignal(env facts.Envelope) (observabilityv1.ObservedTraceSignal, error) {
 	value, err := factschema.DecodeObservabilityObservedTraceSignal(FactschemaEnvelope(env))
 	if err != nil {
-		return observabilityv1.ObservedTraceSignal{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilityObservedTraceSignal, err)
+		return observabilityv1.ObservedTraceSignal{}, decode.NewFactDecodeError(factschema.FactKindObservabilityObservedTraceSignal, err)
 	}
 	return value, nil
 }
@@ -219,7 +219,7 @@ func DecodeObservabilityObservedTraceSignal(env facts.Envelope) (observabilityv1
 func DecodeObservabilityCoverageWarning(env facts.Envelope) (observabilityv1.CoverageWarning, error) {
 	value, err := factschema.DecodeObservabilityCoverageWarning(FactschemaEnvelope(env))
 	if err != nil {
-		return observabilityv1.CoverageWarning{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilityCoverageWarning, err)
+		return observabilityv1.CoverageWarning{}, decode.NewFactDecodeError(factschema.FactKindObservabilityCoverageWarning, err)
 	}
 	return value, nil
 }
@@ -231,7 +231,7 @@ func DecodeObservabilityCoverageWarning(env facts.Envelope) (observabilityv1.Cov
 func DecodeObservabilitySourceInstance(env facts.Envelope) (observabilityv1.SourceInstance, error) {
 	value, err := factschema.DecodeObservabilitySourceInstance(FactschemaEnvelope(env))
 	if err != nil {
-		return observabilityv1.SourceInstance{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilitySourceInstance, err)
+		return observabilityv1.SourceInstance{}, decode.NewFactDecodeError(factschema.FactKindObservabilitySourceInstance, err)
 	}
 	return value, nil
 }
@@ -243,7 +243,7 @@ func DecodeObservabilitySourceInstance(env facts.Envelope) (observabilityv1.Sour
 func DecodeObservabilityContactPoint(env facts.Envelope) (observabilityv1.ContactPoint, error) {
 	value, err := factschema.DecodeObservabilityContactPoint(FactschemaEnvelope(env))
 	if err != nil {
-		return observabilityv1.ContactPoint{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilityContactPoint, err)
+		return observabilityv1.ContactPoint{}, decode.NewFactDecodeError(factschema.FactKindObservabilityContactPoint, err)
 	}
 	return value, nil
 }
@@ -255,7 +255,7 @@ func DecodeObservabilityContactPoint(env facts.Envelope) (observabilityv1.Contac
 func DecodeObservabilityActiveAlert(env facts.Envelope) (observabilityv1.ActiveAlert, error) {
 	value, err := factschema.DecodeObservabilityActiveAlert(FactschemaEnvelope(env))
 	if err != nil {
-		return observabilityv1.ActiveAlert{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilityActiveAlert, err)
+		return observabilityv1.ActiveAlert{}, decode.NewFactDecodeError(factschema.FactKindObservabilityActiveAlert, err)
 	}
 	return value, nil
 }
@@ -268,7 +268,7 @@ func DecodeObservabilityActiveAlert(env facts.Envelope) (observabilityv1.ActiveA
 func DecodeObservabilityServiceGraphEdge(env facts.Envelope) (observabilityv1.ServiceGraphEdge, error) {
 	value, err := factschema.DecodeObservabilityServiceGraphEdge(FactschemaEnvelope(env))
 	if err != nil {
-		return observabilityv1.ServiceGraphEdge{}, factdecode.NewFactDecodeError(factschema.FactKindObservabilityServiceGraphEdge, err)
+		return observabilityv1.ServiceGraphEdge{}, decode.NewFactDecodeError(factschema.FactKindObservabilityServiceGraphEdge, err)
 	}
 	return value, nil
 }

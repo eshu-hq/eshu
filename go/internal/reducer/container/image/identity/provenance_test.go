@@ -8,11 +8,11 @@ import (
 	"testing"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sbomattest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/sbom"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 func TestBuildContainerImageIdentityDecisionsUsesOCIConfigSourceLabel(t *testing.T) {
@@ -146,7 +146,7 @@ func TestSBOMAttachmentInheritsRepositoryAnchorFromLabelProvenImageIdentity(t *t
 		}),
 	})[0]
 
-	attachmentDecisions := sbomattest.BuildSBOMAttestationAttachmentDecisions([]facts.Envelope{
+	attachmentDecisions := sbom.BuildSBOMAttestationAttachmentDecisions([]facts.Envelope{
 		sbomDocumentFact("doc", "doc", testContainerDigest, "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "parsed", "verified"),
 		containerImageIdentityReducerFact("identity", testContainerDigest, imageDecision.SourceRepositoryIDs),
 	})
@@ -165,7 +165,7 @@ func repositoryRemoteFact(repositoryID string, remoteURL string) facts.Envelope 
 		FactID:           "repository:" + repositoryID,
 		ScopeID:          "git-repository-scope:" + repositoryID,
 		GenerationID:     "generation-git",
-		FactKind:         factload.FactKindRepository,
+		FactKind:         load.FactKindRepository,
 		CollectorKind:    "git",
 		SourceConfidence: facts.SourceConfidenceObserved,
 		Payload: map[string]any{
@@ -229,9 +229,9 @@ func sbomDocumentFact(
 }
 
 func sbomAttachmentDecisionsByDocument(
-	decisions []sbomattest.SBOMAttestationAttachmentDecision,
-) map[string]sbomattest.SBOMAttestationAttachmentDecision {
-	out := make(map[string]sbomattest.SBOMAttestationAttachmentDecision, len(decisions))
+	decisions []sbom.SBOMAttestationAttachmentDecision,
+) map[string]sbom.SBOMAttestationAttachmentDecision {
+	out := make(map[string]sbom.SBOMAttestationAttachmentDecision, len(decisions))
 	for _, decision := range decisions {
 		out[decision.DocumentID] = decision
 	}

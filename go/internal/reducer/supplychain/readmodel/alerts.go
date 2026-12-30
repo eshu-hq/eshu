@@ -12,8 +12,8 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
 	"github.com/eshu-hq/eshu/go/internal/scope/org/shard"
 	pgsupply "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel"
@@ -74,7 +74,7 @@ func (p *Projector) ProjectScanningAlerts(ctx context.Context, req ScanningAlert
 	coverage := newCoverageAggregator(req.WholeGeneration)
 	for _, env := range ownEnvelopes(req.Envelopes, req.ScopeID, req.GenerationID, ScanningAlertFactKinds()...) {
 		if env.FactKind == facts.SecurityAlertScanningCoverageFactKind {
-			cov, err := schemadecode.DecodeSecurityAlertScanningCoverage(env)
+			cov, err := schema.DecodeSecurityAlertScanningCoverage(env)
 			if err != nil {
 				if err := result.quarantine(pgsupply.TableSecurityScanningAlerts, env, err); err != nil {
 					return Result{}, err
@@ -111,10 +111,10 @@ func (p *Projector) ProjectScanningAlerts(ctx context.Context, req ScanningAlert
 			row, stamp, err = secretScanningRow(env)
 		}
 		if err == nil && row.AlertKey == "" {
-			err = factdecode.BlankIdentityError(env.FactKind, "provider_alert_id")
+			err = decode.BlankIdentityError(env.FactKind, "provider_alert_id")
 		}
 		if err == nil && row.RepositoryID == "" {
-			err = factdecode.BlankIdentityError(env.FactKind, "repository_id")
+			err = decode.BlankIdentityError(env.FactKind, "repository_id")
 		}
 		if err != nil {
 			if err := result.quarantine(pgsupply.TableSecurityScanningAlerts, env, err); err != nil {
@@ -212,7 +212,7 @@ func providerOf(env facts.Envelope, provider *string) string {
 }
 
 func codeScanningRow(env facts.Envelope) (pgsupply.ScanningAlert, coverageStamp, error) {
-	alert, err := schemadecode.DecodeSecurityAlertCodeScanningAlert(env)
+	alert, err := schema.DecodeSecurityAlertCodeScanningAlert(env)
 	if err != nil {
 		return pgsupply.ScanningAlert{}, coverageStamp{}, err
 	}
@@ -258,7 +258,7 @@ func codeScanningRow(env facts.Envelope) (pgsupply.ScanningAlert, coverageStamp,
 }
 
 func secretScanningRow(env facts.Envelope) (pgsupply.ScanningAlert, coverageStamp, error) {
-	alert, err := schemadecode.DecodeSecurityAlertSecretScanningAlert(env)
+	alert, err := schema.DecodeSecurityAlertSecretScanningAlert(env)
 	if err != nil {
 		return pgsupply.ScanningAlert{}, coverageStamp{}, err
 	}

@@ -8,7 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 func TestDecodeCloudflareValidPayloadsAndRequiredFields(t *testing.T) {
@@ -34,7 +34,7 @@ func TestDecodeCloudflareValidPayloadsAndRequiredFields(t *testing.T) {
 		}
 		badEnv := facts.Envelope{FactKind: cloud.CloudflareZoneFactKind, SchemaVersion: "1.0.0", Payload: map[string]any{}}
 		_, err = DecodeCloudflareZone(badEnv)
-		_, ok, fatal := factdecode.PartitionDecodeFailures(badEnv, err)
+		_, ok, fatal := decode.PartitionDecodeFailures(badEnv, err)
 		if fatal != nil || !ok {
 			t.Fatalf("expected input_invalid quarantine for empty zone payload, got ok=%v fatal=%v err=%v", ok, fatal, err)
 		}

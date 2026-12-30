@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // maxOwnedPodPropagationDepth bounds upward traversal over structural
@@ -129,13 +129,13 @@ func (index *kubernetesCorrelationIndex) propagateOwnedPodCRIDigests() {
 	for wi, byRef := range accum {
 		propagated := make(map[string]propagatedImageDigest, len(byRef))
 		for rawRef, entry := range byRef {
-			candidates := payloadcore.UniqueSortedStrings(entry.candidates)
+			candidates := payload.UniqueSortedStrings(entry.candidates)
 			propagated[rawRef] = propagatedImageDigest{
 				resolved: resolvedImageDigest{
 					candidates:      candidates,
 					distinctDigests: countDistinctDigestIdentities(candidates),
 				},
-				evidenceFactIDs: payloadcore.UniqueSortedStrings(entry.evidenceFactIDs),
+				evidenceFactIDs: payload.UniqueSortedStrings(entry.evidenceFactIDs),
 			}
 		}
 		index.workloads[wi].propagatedImageDigests = propagated

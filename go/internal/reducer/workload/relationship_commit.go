@@ -8,7 +8,7 @@ import (
 	"fmt"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/instance"
 )
 
 // commitEdges retracts this scope's USES edges and provenance-owned
@@ -19,7 +19,7 @@ func (h WorkloadCloudRelationshipMaterializationHandler) commitEdges(
 	ctx context.Context,
 	intent reducercontract.Intent,
 	rows []map[string]any,
-	provenanceInstances []workloadinstance.ProvenanceInstanceRow,
+	provenanceInstances []instance.ProvenanceInstanceRow,
 	recommit bool,
 ) error {
 	skipRetract := false
@@ -32,13 +32,13 @@ func (h WorkloadCloudRelationshipMaterializationHandler) commitEdges(
 	if !skipRetract {
 		var candidateInstanceIDs []string
 		if h.ProvenanceInstanceWriter != nil {
-			if finder, ok := h.ProvenanceInstanceWriter.(workloadinstance.ProvenanceInstanceRetractCandidateLookup); ok {
+			if finder, ok := h.ProvenanceInstanceWriter.(instance.ProvenanceInstanceRetractCandidateLookup); ok {
 				var findErr error
 				candidateInstanceIDs, findErr = finder.FindRetractCandidateInstanceIDs(
 					ctx,
 					[]string{intent.ScopeID},
 					workloadCloudRelationshipEvidenceSource,
-					workloadinstance.ProvenanceEvidenceSource,
+					instance.ProvenanceEvidenceSource,
 				)
 				if findErr != nil {
 					return fmt.Errorf("find provenance workload instances for retract: %w", findErr)
@@ -60,7 +60,7 @@ func (h WorkloadCloudRelationshipMaterializationHandler) commitEdges(
 				[]string{intent.ScopeID},
 				candidateInstanceIDs,
 				intent.GenerationID,
-				workloadinstance.ProvenanceEvidenceSource,
+				instance.ProvenanceEvidenceSource,
 			); err != nil {
 				return fmt.Errorf("retract provenance workload instances: %w", err)
 			}
@@ -72,7 +72,7 @@ func (h WorkloadCloudRelationshipMaterializationHandler) commitEdges(
 			provenanceInstances,
 			intent.ScopeID,
 			intent.GenerationID,
-			workloadinstance.ProvenanceEvidenceSource,
+			instance.ProvenanceEvidenceSource,
 		); err != nil {
 			return fmt.Errorf("write provenance workload instances: %w", err)
 		}
@@ -92,7 +92,7 @@ func (h WorkloadCloudRelationshipMaterializationHandler) commitEdges(
 	return nil
 }
 
-func subtractProvenanceInstanceIDs(candidates []string, keep []workloadinstance.ProvenanceInstanceRow) []string {
+func subtractProvenanceInstanceIDs(candidates []string, keep []instance.ProvenanceInstanceRow) []string {
 	if len(candidates) == 0 || len(keep) == 0 {
 		return candidates
 	}

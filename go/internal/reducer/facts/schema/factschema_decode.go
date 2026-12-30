@@ -10,7 +10,7 @@ import (
 	iamv1 "github.com/eshu-hq/eshu-sdk/factschema/iam/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factenvelope "github.com/eshu-hq/eshu/go/internal/facts/envelope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // DecodeAWSResource decodes one aws_resource envelope into the typed
@@ -25,7 +25,7 @@ import (
 func DecodeAWSResource(env facts.Envelope) (awsv1.Resource, error) {
 	resource, err := factschema.DecodeAWSResource(FactschemaEnvelope(env))
 	if err != nil {
-		return awsv1.Resource{}, factdecode.NewFactDecodeError(factschema.FactKindAWSResource, err)
+		return awsv1.Resource{}, decode.NewFactDecodeError(factschema.FactKindAWSResource, err)
 	}
 	return resource, nil
 }
@@ -45,7 +45,7 @@ func DecodeAWSResource(env facts.Envelope) (awsv1.Resource, error) {
 func DecodeAWSWarning(env facts.Envelope) (awsv1.Warning, error) {
 	warning, err := factschema.DecodeAWSWarning(FactschemaEnvelope(env))
 	if err != nil {
-		return awsv1.Warning{}, factdecode.NewFactDecodeError(factschema.FactKindAWSWarning, err)
+		return awsv1.Warning{}, decode.NewFactDecodeError(factschema.FactKindAWSWarning, err)
 	}
 	return warning, nil
 }
@@ -59,7 +59,7 @@ func DecodeAWSWarning(env facts.Envelope) (awsv1.Warning, error) {
 func DecodeAWSServiceAttempt(env facts.Envelope) (awsv1.ServiceAttempt, error) {
 	attempt, err := factschema.DecodeAWSServiceAttempt(FactschemaEnvelope(env))
 	if err != nil {
-		return awsv1.ServiceAttempt{}, factdecode.NewFactDecodeError(factschema.FactKindAWSServiceAttempt, err)
+		return awsv1.ServiceAttempt{}, decode.NewFactDecodeError(factschema.FactKindAWSServiceAttempt, err)
 	}
 	return attempt, nil
 }
@@ -73,7 +73,7 @@ func DecodeAWSServiceAttempt(env facts.Envelope) (awsv1.ServiceAttempt, error) {
 func DecodeAWSRelationship(env facts.Envelope) (awsv1.Relationship, error) {
 	relationship, err := factschema.DecodeAWSRelationship(FactschemaEnvelope(env))
 	if err != nil {
-		return awsv1.Relationship{}, factdecode.NewFactDecodeError(factschema.FactKindAWSRelationship, err)
+		return awsv1.Relationship{}, decode.NewFactDecodeError(factschema.FactKindAWSRelationship, err)
 	}
 	return relationship, nil
 }
@@ -86,7 +86,7 @@ func DecodeAWSRelationship(env facts.Envelope) (awsv1.Relationship, error) {
 func DecodeAWSSecurityGroupRule(env facts.Envelope) (awsv1.SecurityGroupRule, error) {
 	rule, err := factschema.DecodeAWSSecurityGroupRule(FactschemaEnvelope(env))
 	if err != nil {
-		return awsv1.SecurityGroupRule{}, factdecode.NewFactDecodeError(factschema.FactKindAWSSecurityGroupRule, err)
+		return awsv1.SecurityGroupRule{}, decode.NewFactDecodeError(factschema.FactKindAWSSecurityGroupRule, err)
 	}
 	return rule, nil
 }
@@ -99,7 +99,7 @@ func DecodeAWSSecurityGroupRule(env facts.Envelope) (awsv1.SecurityGroupRule, er
 func DecodeEC2InstancePosture(env facts.Envelope) (awsv1.EC2InstancePosture, error) {
 	posture, err := factschema.DecodeEC2InstancePosture(FactschemaEnvelope(env))
 	if err != nil {
-		return awsv1.EC2InstancePosture{}, factdecode.NewFactDecodeError(factschema.FactKindEC2InstancePosture, err)
+		return awsv1.EC2InstancePosture{}, decode.NewFactDecodeError(factschema.FactKindEC2InstancePosture, err)
 	}
 	return posture, nil
 }
@@ -112,7 +112,7 @@ func DecodeEC2InstancePosture(env facts.Envelope) (awsv1.EC2InstancePosture, err
 func DecodeS3BucketPosture(env facts.Envelope) (awsv1.S3BucketPosture, error) {
 	posture, err := factschema.DecodeS3BucketPosture(FactschemaEnvelope(env))
 	if err != nil {
-		return awsv1.S3BucketPosture{}, factdecode.NewFactDecodeError(factschema.FactKindS3BucketPosture, err)
+		return awsv1.S3BucketPosture{}, decode.NewFactDecodeError(factschema.FactKindS3BucketPosture, err)
 	}
 	return posture, nil
 }
@@ -132,7 +132,7 @@ func DecodeS3BucketPosture(env facts.Envelope) (awsv1.S3BucketPosture, error) {
 func DecodeRDSInstancePosture(env facts.Envelope) (awsv1.RDSInstancePosture, error) {
 	posture, err := factschema.DecodeRDSInstancePosture(FactschemaEnvelope(env))
 	if err != nil {
-		return awsv1.RDSInstancePosture{}, factdecode.NewFactDecodeError(factschema.FactKindRDSInstancePosture, err)
+		return awsv1.RDSInstancePosture{}, decode.NewFactDecodeError(factschema.FactKindRDSInstancePosture, err)
 	}
 	return posture, nil
 }
@@ -152,7 +152,7 @@ func DecodeRDSInstancePosture(env facts.Envelope) (awsv1.RDSInstancePosture, err
 func DecodeS3ExternalPrincipalGrant(env facts.Envelope) (awsv1.S3ExternalPrincipalGrant, error) {
 	grant, err := factschema.DecodeS3ExternalPrincipalGrant(FactschemaEnvelope(env))
 	if err != nil {
-		return awsv1.S3ExternalPrincipalGrant{}, factdecode.NewFactDecodeError(factschema.FactKindS3ExternalPrincipalGrant, err)
+		return awsv1.S3ExternalPrincipalGrant{}, decode.NewFactDecodeError(factschema.FactKindS3ExternalPrincipalGrant, err)
 	}
 	return grant, nil
 }
@@ -165,7 +165,7 @@ func DecodeS3ExternalPrincipalGrant(env facts.Envelope) (awsv1.S3ExternalPrincip
 func DecodeAWSIAMPermission(env facts.Envelope) (iamv1.Permission, error) {
 	permission, err := factschema.DecodeAWSIAMPermission(FactschemaEnvelope(env))
 	if err != nil {
-		return iamv1.Permission{}, factdecode.NewFactDecodeError(factschema.FactKindAWSIAMPermission, err)
+		return iamv1.Permission{}, decode.NewFactDecodeError(factschema.FactKindAWSIAMPermission, err)
 	}
 	return permission, nil
 }
@@ -178,7 +178,7 @@ func DecodeAWSIAMPermission(env facts.Envelope) (iamv1.Permission, error) {
 func DecodeAWSResourcePolicyPermission(env facts.Envelope) (iamv1.ResourcePolicyPermission, error) {
 	permission, err := factschema.DecodeAWSResourcePolicyPermission(FactschemaEnvelope(env))
 	if err != nil {
-		return iamv1.ResourcePolicyPermission{}, factdecode.NewFactDecodeError(factschema.FactKindAWSResourcePolicyPermission, err)
+		return iamv1.ResourcePolicyPermission{}, decode.NewFactDecodeError(factschema.FactKindAWSResourcePolicyPermission, err)
 	}
 	return permission, nil
 }
@@ -191,7 +191,7 @@ func DecodeAWSResourcePolicyPermission(env facts.Envelope) (iamv1.ResourcePolicy
 func DecodeAWSIAMPrincipal(env facts.Envelope) (iamv1.Principal, error) {
 	principal, err := factschema.DecodeAWSIAMPrincipal(FactschemaEnvelope(env))
 	if err != nil {
-		return iamv1.Principal{}, factdecode.NewFactDecodeError(factschema.FactKindAWSIAMPrincipal, err)
+		return iamv1.Principal{}, decode.NewFactDecodeError(factschema.FactKindAWSIAMPrincipal, err)
 	}
 	return principal, nil
 }
@@ -209,7 +209,7 @@ func DecodeAWSIAMPrincipal(env facts.Envelope) (iamv1.Principal, error) {
 func DecodeGCPCloudResource(env facts.Envelope) (gcpv1.Resource, error) {
 	resource, err := factschema.DecodeGCPCloudResource(FactschemaEnvelope(env))
 	if err != nil {
-		return gcpv1.Resource{}, factdecode.NewFactDecodeError(factschema.FactKindGCPCloudResource, err)
+		return gcpv1.Resource{}, decode.NewFactDecodeError(factschema.FactKindGCPCloudResource, err)
 	}
 	return resource, nil
 }
@@ -224,7 +224,7 @@ func DecodeGCPCloudResource(env facts.Envelope) (gcpv1.Resource, error) {
 func DecodeGCPCloudRelationship(env facts.Envelope) (gcpv1.Relationship, error) {
 	relationship, err := factschema.DecodeGCPCloudRelationship(FactschemaEnvelope(env))
 	if err != nil {
-		return gcpv1.Relationship{}, factdecode.NewFactDecodeError(factschema.FactKindGCPCloudRelationship, err)
+		return gcpv1.Relationship{}, decode.NewFactDecodeError(factschema.FactKindGCPCloudRelationship, err)
 	}
 	return relationship, nil
 }

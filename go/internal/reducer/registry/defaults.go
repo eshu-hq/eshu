@@ -7,60 +7,60 @@ import (
 	"time"
 
 	reducercloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/codedep"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 
-	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/materialization"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/shell"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	docgraph "github.com/eshu-hq/eshu/go/internal/reducer/documentation/graphmodel"
 	gcpiam "github.com/eshu-hq/eshu/go/internal/reducer/gcp/iam"
-	incidentfinding "github.com/eshu-hq/eshu/go/internal/reducer/incidentfinding"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	incidentfinding "github.com/eshu-hq/eshu/go/internal/reducer/incident/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/secret/access"
+	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory/group"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
 	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workitem"
 	workitemgraph "github.com/eshu-hq/eshu/go/internal/reducer/workitem/graphmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/admissiondecision"
-	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/encryption"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/instance"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/profile"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/exposure"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/escalation"
+	iaminstprofile "github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/instance/profile"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/permissions"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/rds/posture"
+	toxiccombo "github.com/eshu-hq/eshu/go/internal/reducer/aws/risk/compound"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/s3/grant"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/s3/logging"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/security/group"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/ssm/host"
+	"github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud/asset"
 	dnscloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/dns"
 	cloudownership "github.com/eshu-hq/eshu/go/internal/reducer/cloud/ownership"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudasset"
 	cloudflarecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloudflare"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/inheritance"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/sql/relationship"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/affected"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
-	"github.com/eshu-hq/eshu/go/internal/reducer/ec2blockkms"
-	"github.com/eshu-hq/eshu/go/internal/reducer/ec2instance"
-	"github.com/eshu-hq/eshu/go/internal/reducer/ec2usesprofile"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iamescalation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iaminstprofile"
-	"github.com/eshu-hq/eshu/go/internal/reducer/inheritance"
-	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
-	"github.com/eshu-hq/eshu/go/internal/reducer/obscoverage"
+	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/admission/decision"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/observability/coverage"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
-	"github.com/eshu-hq/eshu/go/internal/reducer/rdsposture"
-	"github.com/eshu-hq/eshu/go/internal/reducer/s3grant"
-	"github.com/eshu-hq/eshu/go/internal/reducer/s3logsto"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secgroup"
 	cloudsecurityfinding "github.com/eshu-hq/eshu/go/internal/reducer/security/finding"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sqlrelationship"
-	"github.com/eshu-hq/eshu/go/internal/reducer/ssmhost"
-	toxiccombo "github.com/eshu-hq/eshu/go/internal/reducer/toxic/combo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/platform/family"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/retract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -70,10 +70,10 @@ import (
 type DefaultHandlers struct {
 	DeployableUnitCorrelationHandler Handler
 	WorkloadIdentityWriter           workload.WorkloadIdentityWriter
-	CloudAssetResolutionWriter       cloudasset.CloudAssetResolutionWriter
-	PlatformMaterializationWriter    platformfam.PlatformMaterializationWriter
-	PlatformGraphLocker              platformfam.PlatformGraphLocker
-	WorkloadMaterializationReplayer  platformfam.WorkloadMaterializationReplayer
+	CloudAssetResolutionWriter       asset.CloudAssetResolutionWriter
+	PlatformMaterializationWriter    family.PlatformMaterializationWriter
+	PlatformGraphLocker              family.PlatformGraphLocker
+	WorkloadMaterializationReplayer  family.WorkloadMaterializationReplayer
 
 	// Cypher-backed adapters for canonical graph writes.
 	WorkloadMaterializer               *workload.WorkloadMaterializer
@@ -89,12 +89,12 @@ type DefaultHandlers struct {
 	RepositoryEdgeReader retract.Reader
 
 	// factload.FactLoader loads fact envelopes for workload and platform materialization.
-	FactLoader factload.FactLoader
+	FactLoader load.FactLoader
 
 	// AdmissionDecisionWriter persists shared explainability decisions for
 	// reducer domains that map local admission outcomes to the cross-domain
 	// admission_decisions read model. Nil keeps existing reducer behavior.
-	AdmissionDecisionWriter admissiondecision.AdmissionDecisionWriter
+	AdmissionDecisionWriter decision.AdmissionDecisionWriter
 	// AdmissionDecisionNow supplies timestamps for shared admission decisions.
 	AdmissionDecisionNow func() time.Time
 
@@ -114,7 +114,7 @@ type DefaultHandlers struct {
 	// SQLRelationshipMaterializationHandler emits file-scoped per-edge intents plus
 	// a per-repo refresh intent instead of writing canonical edges directly, so the
 	// partitioned runner and the #2898 refresh fence project them.
-	SQLRelationshipIntentWriter sqlrelationship.SQLRelationshipIntentWriter
+	SQLRelationshipIntentWriter relationship.SQLRelationshipIntentWriter
 
 	// ShellExecIntentWriter persists durable shared-intent rows for shell-exec
 	// edge materialization. The handler emits file-scoped per-edge intents plus a
@@ -127,49 +127,49 @@ type DefaultHandlers struct {
 	// codedep.RationaleEdgeMaterializationHandler emits file-scoped per-edge intents plus a
 	// per-repo refresh intent instead of writing canonical edges directly, so the
 	// partitioned runner and the #2898 refresh fence project them.
-	RationaleEdgeIntentWriter codedep.RationaleEdgeIntentWriter
+	RationaleEdgeIntentWriter dependency.RationaleEdgeIntentWriter
 
 	// GraphProjectionPhasePublisher persists durable graph-readiness publications
 	// for canonical and semantic node writers.
-	GraphProjectionPhasePublisher gpphase.PhasePublisher
-	GraphProjectionRepairQueue    gpphase.PhaseRepairQueue
-	ReadinessLookup               gpphase.ReadinessLookup
-	ReadinessPrefetch             gpphase.ReadinessPrefetch
-	BackwardEvidenceInapplicable  crossrepo.BackwardEvidenceInapplicableLookup
+	GraphProjectionPhasePublisher readiness.PhasePublisher
+	GraphProjectionRepairQueue    readiness.PhaseRepairQueue
+	ReadinessLookup               readiness.ReadinessLookup
+	ReadinessPrefetch             readiness.ReadinessPrefetch
+	BackwardEvidenceInapplicable  repo.BackwardEvidenceInapplicableLookup
 	BackwardEvidenceMaxWait       time.Duration
 
 	// CodeCallEdgeWriter is retained for compatibility with older reducer tests
 	// and wiring. Code-call materialization no longer uses it directly.
-	CodeCallEdgeWriter sharedintent.EdgeWriter
+	CodeCallEdgeWriter model.EdgeWriter
 
 	// SQLRelationshipEdgeWriter is retained for compatibility with older reducer
 	// tests and wiring. SQL relationship materialization no longer uses it directly:
 	// it rides the shared-projection intent path via SQLRelationshipIntentWriter
 	// (#2868).
-	SQLRelationshipEdgeWriter sharedintent.EdgeWriter
+	SQLRelationshipEdgeWriter model.EdgeWriter
 
 	// DocumentationEdgeWriter writes canonical DOCUMENTS edges from reducer-owned
 	// exact documentation entity mentions.
-	DocumentationEdgeWriter sharedintent.EdgeWriter
+	DocumentationEdgeWriter model.EdgeWriter
 
 	// CodeownersOwnershipEdgeWriter writes canonical DECLARES_CODEOWNER edges from
 	// directly-emitted codeowners.ownership facts (issue #5419 Phase 3).
-	CodeownersOwnershipEdgeWriter sharedintent.EdgeWriter
+	CodeownersOwnershipEdgeWriter model.EdgeWriter
 
 	// SubmodulePinEdgeWriter writes canonical PINS_SUBMODULE edges from
 	// directly-emitted submodule.pin facts (issue #5420 Phase 3).
-	SubmodulePinEdgeWriter sharedintent.EdgeWriter
+	SubmodulePinEdgeWriter model.EdgeWriter
 
 	// RationaleEdgeWriter is retained for compatibility with older reducer tests
 	// and wiring. Rationale materialization no longer uses it directly: it rides the
 	// shared-projection intent path via codedep.RationaleEdgeIntentWriter (#2869).
-	RationaleEdgeWriter sharedintent.EdgeWriter
+	RationaleEdgeWriter model.EdgeWriter
 
 	// Cross-repo relationship resolution adapters. All optional; nil disables
 	// cross-repo resolution during deployment_mapping reduction.
-	EvidenceFactLoader  crossrepo.EvidenceFactLoader
-	AssertionLoader     crossrepo.AssertionLoader
-	ResolutionPersister crossrepo.ResolutionPersister
+	EvidenceFactLoader  repo.EvidenceFactLoader
+	AssertionLoader     repo.AssertionLoader
+	ResolutionPersister repo.ResolutionPersister
 	// crossrepo.DeployableUnitCorrelationWaker is the #8294 completion-driven wake:
 	// every resolution pass wakes the gated correlation items (deployable
 	// unit plus workload and service catalog, #10877) whose recorded input
@@ -180,8 +180,8 @@ type DefaultHandlers struct {
 	// fingerprint-gated and replay-floored so retries converge. Nil
 	// disables the wake; items then wait for the next maintenance pass as
 	// before.
-	DeployableUnitCorrelationWaker crossrepo.DeployableUnitCorrelationWaker
-	ScopeRepos                     crossrepo.ScopeRepositoryReader
+	DeployableUnitCorrelationWaker repo.DeployableUnitCorrelationWaker
+	ScopeRepos                     repo.ScopeRepositoryReader
 	ResolvedRelationshipLoader     workload.ResolvedRelationshipLoader
 	// WorkloadMaterializationReopenFingerprintRecorder stores the narrowed
 	// read's input fingerprint on workload success (#10877). Nil records
@@ -191,7 +191,7 @@ type DefaultHandlers struct {
 	// read's input fingerprint on service catalog success (#10877). Nil
 	// records nothing; production wires the relationship store.
 	ServiceCatalogCorrelationReopenFingerprintRecorder reducercontract.ServiceCatalogCorrelationReopenFingerprintRecorder
-	RepoDependencyIntentWriter                         crossrepo.RepoDependencyIntentWriter
+	RepoDependencyIntentWriter                         repo.RepoDependencyIntentWriter
 
 	// workload.WorkloadSiblingLookup reads same-named Workload nodes for the #5385
 	// handle ladder (one workload_name index seek per handle, batched per
@@ -207,7 +207,7 @@ type DefaultHandlers struct {
 	// ECSBindingTfstateLookup lists bounded active-generation
 	// terraform_state_resource claims for aws_ecs_service. Nil disables the
 	// Postgres state-claim leg.
-	ECSBindingTfstateLookup cloudjoin.ECSTfstateLookup
+	ECSBindingTfstateLookup join.ECSTfstateLookup
 	// ECSBindingInstanceEnvironments lists materialized instance
 	// environments by workload name for the binding's single-instance
 	// environment leg. Nil disables that leg.
@@ -216,8 +216,8 @@ type DefaultHandlers struct {
 	// RepoDependencyEdgeWriter writes cross-repo dependency edges resolved
 	// from durable repo-dependency intents. Optional; nil disables the
 	// repo-dependency projection runner.
-	RepoDependencyEdgeWriter     sharedintent.EdgeWriter
-	WorkloadDependencyEdgeWriter sharedintent.EdgeWriter
+	RepoDependencyEdgeWriter     model.EdgeWriter
+	WorkloadDependencyEdgeWriter model.EdgeWriter
 
 	// GenerationCheck reports whether an intent's generation is still current.
 	// Nil disables the guard and lets all intents execute unconditionally.
@@ -273,12 +273,12 @@ type DefaultHandlers struct {
 	// GraphProjectionPhasePublisher so the later USES_PROFILE edge slice (#1146
 	// PR-B) can gate on it exactly like the AWS relationship edge gates on the
 	// CloudResource node phase (#805).
-	EC2InstanceNodeWriter ec2instance.EC2InstanceNodeWriter
+	EC2InstanceNodeWriter instance.EC2InstanceNodeWriter
 
 	// EC2InstanceNodeRetracter deletes predecessor-only EC2 instance uids
 	// under the globally-gated #6887 retract (graphowner.EC2InstanceRetracter
 	// in production). Nil skips the retract.
-	EC2InstanceNodeRetracter ec2instance.EC2InstanceNodeRetracter
+	EC2InstanceNodeRetracter instance.EC2InstanceNodeRetracter
 
 	// reducercloud.CloudResourceEdgeWriter projects aws_relationship facts into canonical
 	// AWS relationship edges between CloudResource nodes (issue #805 PR 2). It
@@ -295,7 +295,7 @@ type DefaultHandlers struct {
 	// CloudResource). Non-nil alongside factload.FactLoader registers
 	// reducercontract.DomainAWSCloudImageMaterialization; the handler gates on ReadinessLookup
 	// so edges never resolve against an uncommitted source.
-	CloudResourceContainerImageEdgeWriter awscloud.CloudResourceContainerImageEdgeWriter
+	CloudResourceContainerImageEdgeWriter cloud.CloudResourceContainerImageEdgeWriter
 
 	// CloudResourceOwnershipEdgeWriter, CloudResourceOwnershipWorkflowLookup,
 	// and CloudResourceOwnershipEvidenceReader wire
@@ -349,7 +349,7 @@ type DefaultHandlers struct {
 	// (#12549). It runs after the posture write, after the EC2 direct exposure
 	// commit, and after the Phase 2 indirect exposure commit. Nil leaves the
 	// posture read model unclassified ("").
-	CloudPostureExposureProjector internetexposure.PostureExposureProjector
+	CloudPostureExposureProjector exposure.PostureExposureProjector
 
 	// RefreshAffectedGraph runs the value-flow refresh emit gate (issue #6785)
 	// over each producer's committed keys. The four producer handlers consult
@@ -367,7 +367,7 @@ type DefaultHandlers struct {
 	// value skips the filter, matching ReadinessLookup/reducercontract.PriorGenerationCheck's
 	// nil-safe test-wiring convention; production wires the durable graph-backed
 	// lookup.
-	ContainerImageExistence containerimage.ContainerImageExistenceLookup
+	ContainerImageExistence identity.ContainerImageExistenceLookup
 
 	// GCPCloudResourceEdgeWriter projects gcp_cloud_relationship facts into
 	// canonical GCP relationship edges between CloudResource nodes (issue #2348).
@@ -399,7 +399,7 @@ type DefaultHandlers struct {
 	// would drop every coverage materialization intent before it reaches the
 	// graph. The handler also gates on ReadinessLookup so edges never resolve
 	// against uncommitted nodes.
-	ObservabilityCoverageEdgeWriter obscoverage.ObservabilityCoverageEdgeWriter
+	ObservabilityCoverageEdgeWriter coverage.ObservabilityCoverageEdgeWriter
 
 	// reducercontract.ProjectedSourceLedger records and enumerates the source uids of edges
 	// projected by the AWS, Azure, GCP relationship, observability-coverage,
@@ -419,7 +419,7 @@ type DefaultHandlers struct {
 	// CAN_ASSUME materialization intent before it reaches the graph. The handler
 	// also gates on ReadinessLookup so edges never resolve against uncommitted
 	// nodes.
-	IAMCanAssumeEdgeWriter iamcan.IAMCanAssumeEdgeWriter
+	IAMCanAssumeEdgeWriter permissions.IAMCanAssumeEdgeWriter
 
 	// S3LogsToEdgeWriter projects s3_bucket_posture logging_target_bucket fields
 	// into canonical LOGS_TO edges between S3 bucket CloudResource nodes (issue
@@ -428,12 +428,12 @@ type DefaultHandlers struct {
 	// LOGS_TO materialization intent before it reaches the graph. The handler
 	// also gates on ReadinessLookup so edges never resolve against uncommitted
 	// nodes.
-	S3LogsToEdgeWriter s3logsto.S3LogsToEdgeWriter
+	S3LogsToEdgeWriter logging.S3LogsToEdgeWriter
 
 	// UnifiedLogsToWriter persists Phase 2 metadata-only LOGS_TO edges across
 	// ELBv2, WAFv2, VPC Flow Logs, and CloudTrail (Cloudflare Logpush is
 	// deferred to #12303). Optional; nil keeps Phase 1-only behavior.
-	UnifiedLogsToWriter s3logsto.UnifiedLogsToWriter
+	UnifiedLogsToWriter logging.UnifiedLogsToWriter
 
 	// S3ExternalPrincipalGrantWriter projects metadata-only
 	// s3_external_principal_grant facts into canonical ExternalPrincipal nodes
@@ -443,7 +443,7 @@ type DefaultHandlers struct {
 	// drop every external-principal grant intent before it reaches graph truth.
 	// The handler also gates on ReadinessLookup so source S3 buckets resolve only
 	// after CloudResource nodes commit.
-	S3ExternalPrincipalGrantWriter s3grant.S3ExternalPrincipalGrantWriter
+	S3ExternalPrincipalGrantWriter grant.S3ExternalPrincipalGrantWriter
 
 	// RDSPostureNodeWriter projects rds_instance_posture facts onto existing RDS
 	// CloudResource nodes (issue #1233). It must be non-nil alongside factload.FactLoader
@@ -451,7 +451,7 @@ type DefaultHandlers struct {
 	// one would drop every RDS posture intent before it reaches graph truth. The
 	// handler also gates on ReadinessLookup so posture fields never write against
 	// uncommitted CloudResource nodes.
-	RDSPostureNodeWriter rdsposture.RDSPostureNodeWriter
+	RDSPostureNodeWriter posture.RDSPostureNodeWriter
 	// EC2InstanceIdentityNodeWriter projects the #5448 aws_ec2_instance
 	// aws_resource fact's ami_id onto the already-materialized EC2 instance
 	// CloudResource node (owned by reducercontract.DomainEC2InstanceNodeMaterialization). It
@@ -462,7 +462,7 @@ type DefaultHandlers struct {
 	// (not the generic aws_resource phase) so ami_id never writes against an
 	// uncommitted EC2 instance CloudResource node, and it never creates a
 	// node — a missing uid is always a no-op.
-	EC2InstanceIdentityNodeWriter ec2instance.EC2InstanceIdentityNodeWriter
+	EC2InstanceIdentityNodeWriter instance.EC2InstanceIdentityNodeWriter
 	// EC2UsesProfileEdgeWriter projects ec2_instance_posture instance_profile_arn
 	// into canonical USES_PROFILE edges between an EC2 instance CloudResource node
 	// and the IAM instance-profile CloudResource node it uses (issue #1146 PR-B). It
@@ -472,7 +472,7 @@ type DefaultHandlers struct {
 	// gates on a DUAL readiness lookup — both the EC2 instance node phase and the
 	// IAM instance-profile node phase — so edges never resolve against an endpoint
 	// that has not committed.
-	EC2UsesProfileEdgeWriter ec2usesprofile.EC2UsesProfileEdgeWriter
+	EC2UsesProfileEdgeWriter profile.EC2UsesProfileEdgeWriter
 
 	// IAMInstanceProfileRoleEdgeWriter projects IAM instance-profile role_arns
 	// into canonical HAS_ROLE edges between IAM instance-profile and role
@@ -492,7 +492,7 @@ type DefaultHandlers struct {
 	// gates on a DUAL readiness lookup — the EC2 instance node phase plus the
 	// EBS/KMS CloudResource node phase — so properties never write against
 	// uncommitted node truth.
-	EC2BlockDeviceKMSPostureNodeWriter ec2blockkms.EC2BlockDeviceKMSPostureNodeWriter
+	EC2BlockDeviceKMSPostureNodeWriter encryption.EC2BlockDeviceKMSPostureNodeWriter
 
 	// S3InternetExposureNodeWriter derives s3_bucket_posture internet exposure
 	// state and writes reducer-owned properties onto existing S3 CloudResource
@@ -501,7 +501,7 @@ type DefaultHandlers struct {
 	// one would drop every exposure materialization intent before it reaches the
 	// graph. The handler also gates on ReadinessLookup so node properties never
 	// resolve against uncommitted S3 nodes.
-	S3InternetExposureNodeWriter internetexposure.S3InternetExposureNodeWriter
+	S3InternetExposureNodeWriter exposure.S3InternetExposureNodeWriter
 
 	// EC2InternetExposureNodeWriter derives ec2_instance_posture internet
 	// exposure state and writes reducer-owned properties onto existing EC2
@@ -510,14 +510,14 @@ type DefaultHandlers struct {
 	// missing either one would drop every exposure materialization intent before
 	// it reaches the graph. The handler gates on ReadinessLookup so node
 	// properties never resolve against uncommitted EC2 nodes.
-	EC2InternetExposureNodeWriter internetexposure.EC2InternetExposureNodeWriter
+	EC2InternetExposureNodeWriter exposure.EC2InternetExposureNodeWriter
 
 	// IndirectExposureWriter projects Phase 2 indirect public exposure
 	// EXPOSED_VIA edges and disjoint indirect_exposure_* CloudResource node
 	// properties from ALB/NLB/CloudFront/API Gateway/WAF/ASG chains inside
 	// reducercontract.DomainAWSRelationshipMaterialization. Nil keeps Phase 2 disabled in
 	// unit tests; cmd/reducer wires the lock-gated Cypher writer.
-	IndirectExposureWriter internetexposure.IndirectExposureWriter
+	IndirectExposureWriter exposure.IndirectExposureWriter
 
 	// ToxicCombinationWriter evaluates and commits Phase 3
 	// :ToxicCombinationFinding nodes and :INVOLVES_RESOURCE edges inside
@@ -530,15 +530,15 @@ type DefaultHandlers struct {
 	// and valid SSMHostBounds for the registry to register
 	// reducercontract.DomainSSMHostInventoryMaterialization; missing any of the three would
 	// drop every SSM inventory intent before it reaches graph truth.
-	SSMHostGraphWriter ssmhost.HostGraphWriter
+	SSMHostGraphWriter host.HostGraphWriter
 	// SSMHostBounds carries the fail-closed freshness configuration for SSM
 	// host supersession (max capture age, cross-type skew, platform
 	// observation age). Zero bounds leave the domain unwired.
-	SSMHostBounds ssmhost.Bounds
+	SSMHostBounds host.Bounds
 
 	// ContainerImageIdentityWriter persists image-reference-keyed identity
 	// decisions for Git, OCI registry, and runtime image evidence.
-	ContainerImageIdentityWriter containerimage.ContainerImageIdentityWriter
+	ContainerImageIdentityWriter identity.ContainerImageIdentityWriter
 
 	// ContainerImageIdentityGenerationCheck disambiguates an activation-epoch miss (issue #6502):
 	// pending defers, superseded acks superseded, missing surfaces loudly. Nil keeps the legacy loud error.
@@ -546,7 +546,7 @@ type DefaultHandlers struct {
 	// ContainerImageIdentityEpochLoader probes the identity epoch for the
 	// reopen fingerprint record (#10878). Nil disables recording: the run
 	// still succeeds, and the next maintenance pass re-opens the item.
-	ContainerImageIdentityEpochLoader containerimage.ContainerIdentityEpochLoader
+	ContainerImageIdentityEpochLoader identity.ContainerIdentityEpochLoader
 	// ContainerImageIdentityReopenRecorder stores the probed epoch after the
 	// durable writes, fenced on the run's exact claim (#10878). Nil
 	// disables recording, with the same reopen-on-next-pass consequence.
@@ -562,17 +562,17 @@ type DefaultHandlers struct {
 	// identity decisions into canonical BUILT_FROM graph edges (issue #5457).
 	// Nil skips the projection; the container_image_identity domain still
 	// registers (Postgres decisions are unaffected).
-	ContainerImageProvenanceEdgeWriter containerimage.ContainerImageProvenanceEdgeWriter
+	ContainerImageProvenanceEdgeWriter identity.ContainerImageProvenanceEdgeWriter
 
 	// ContainerImageDerivedFromEdgeWriter projects Dockerfile base-image
 	// lineage into canonical DERIVED_FROM graph edges (issue #5460). Nil skips
 	// the projection; the container_image_identity domain still registers
 	// (Postgres decisions are unaffected).
-	ContainerImageDerivedFromEdgeWriter containerimage.ContainerImageDerivedFromEdgeWriter
+	ContainerImageDerivedFromEdgeWriter identity.ContainerImageDerivedFromEdgeWriter
 
 	// cicdrun.CICDRunCorrelationWriter persists provider run, artifact, and
 	// environment correlation decisions for CI/CD evidence.
-	CICDRunCorrelationWriter cicdrun.CICDRunCorrelationWriter
+	CICDRunCorrelationWriter run.CICDRunCorrelationWriter
 
 	// SupplyChainReadModelProjector, when non-nil, makes
 	// sbom_attestation_attachment, security_alert_reconciliation, and
@@ -594,7 +594,7 @@ type DefaultHandlers struct {
 	// VaultInventoryProjector, when non-nil, makes secrets_iam_trust_chain
 	// also project the generation's Vault structural facts into
 	// vault_inventory_current (#12262). Nil leaves that domain unchanged.
-	VaultInventoryProjector secretsiam.VaultInventoryProjector
+	VaultInventoryProjector access.VaultInventoryProjector
 
 	// SupplyChainGraphProjector, when non-nil, makes the same three domains
 	// also project their facts into the #12258 Neo4j supply-chain graph. Nil
@@ -625,27 +625,27 @@ type DefaultHandlers struct {
 
 	// ServiceCatalogCorrelationWriter persists service-catalog ownership and
 	// repository correlation decisions.
-	ServiceCatalogCorrelationWriter servicecatalog.ServiceCatalogCorrelationWriter
+	ServiceCatalogCorrelationWriter service.ServiceCatalogCorrelationWriter
 
 	// ServiceMaterializationWriter, when set, commits the additive per-service
 	// ownership generation lineage (#1943) alongside the correlation facts so the
 	// service-scope changed-since delta has a durable prior snapshot to diff. It
 	// is optional; when nil the existing service-catalog contract is unchanged.
-	ServiceMaterializationWriter servicecatalog.ServiceMaterializationWriter
+	ServiceMaterializationWriter service.ServiceMaterializationWriter
 
 	// ServiceRuntimeInstanceLoader (with ServiceMaterializationWriter) sources the
 	// runtime evidence family (#1986); nil leaves generations without runtime rows.
 	// It is wired only with ServiceRuntimeProducerReadiness, the #7816 fence on
 	// in-flight workload_materialization work (serviceCatalogRuntimeInstanceLoader).
-	ServiceRuntimeInstanceLoader    servicecatalog.RepositoryScopedRuntimeInstanceLoader
-	ServiceRuntimeProducerReadiness servicecatalog.RuntimeProducerReadiness
+	ServiceRuntimeInstanceLoader    service.RepositoryScopedRuntimeInstanceLoader
+	ServiceRuntimeProducerReadiness service.RuntimeProducerReadiness
 
 	// ServiceDocumentationEvidenceLoader, when set alongside
 	// ServiceMaterializationWriter, supplies the documentation facts that reference
 	// each correlated service so the docs evidence family (#1988) is snapshotted
 	// into each service generation. It is keyed by service id, not repository id.
 	// It is optional; when nil the generation simply carries no docs rows.
-	ServiceDocumentationEvidenceLoader servicecatalog.ServiceScopedDocumentationEvidenceLoader
+	ServiceDocumentationEvidenceLoader service.ServiceScopedDocumentationEvidenceLoader
 
 	// ServiceIncidentEvidenceLoader, when set alongside
 	// ServiceMaterializationWriter, supplies exact incident-routing evidence that
@@ -654,7 +654,7 @@ type DefaultHandlers struct {
 	// service id after the provider service id is resolved through durable reducer
 	// correlations. It is optional; when nil the generation simply carries no
 	// incident rows.
-	ServiceIncidentEvidenceLoader servicecatalog.ServiceScopedIncidentEvidenceLoader
+	ServiceIncidentEvidenceLoader service.ServiceScopedIncidentEvidenceLoader
 
 	// ServiceVulnerabilityAdvisoryLoader, when set alongside
 	// ServiceMaterializationWriter, supplies the supply-chain advisory findings on
@@ -663,16 +663,16 @@ type DefaultHandlers struct {
 	// id: a service is attributed an advisory only through a real
 	// reducer_supply_chain_impact_finding on its repository (#2127). It is optional;
 	// when nil the generation simply carries no vulnerabilities rows.
-	ServiceVulnerabilityAdvisoryLoader servicecatalog.ServiceVulnerabilityAdvisoryLoader
+	ServiceVulnerabilityAdvisoryLoader service.ServiceVulnerabilityAdvisoryLoader
 
 	// ObservabilityCoverageCorrelationWriter persists observability coverage
 	// correlation decisions (covered, gap, ambiguous, stale, rejected) for
 	// CloudWatch, CloudWatch Logs, and X-Ray facts.
-	ObservabilityCoverageCorrelationWriter obscoverage.ObservabilityCoverageCorrelationWriter
+	ObservabilityCoverageCorrelationWriter coverage.ObservabilityCoverageCorrelationWriter
 
 	// ObservabilityAssetsProjector projects committed observability.* facts
 	// into the indexed Postgres observability_assets_current read model (#12235).
-	ObservabilityAssetsProjector obscoverage.ObservabilityAssetsProjector
+	ObservabilityAssetsProjector coverage.ObservabilityAssetsProjector
 
 	// ObservabilityTopologyWriter materializes the #12236 Neo4j
 	// observability topology (dashboards, rules, streams, traced services,
@@ -681,7 +681,7 @@ type DefaultHandlers struct {
 	// observability-only scopes never pass the materialization domain's
 	// claim gate, so without this writer their facts would never reach the
 	// graph. Nil keeps the correlation handler graph-free.
-	ObservabilityTopologyWriter obscoverage.ObservabilityTopologyWriter
+	ObservabilityTopologyWriter coverage.ObservabilityTopologyWriter
 
 	// SecurityGroupEndpointNodeWriter materializes the CIDR and managed
 	// prefix-list source endpoints of aws_security_group_rule facts into canonical
@@ -693,26 +693,26 @@ type DefaultHandlers struct {
 	// GraphProjectionPhasePublisher so the later network-reachability edge slice
 	// (#1135 PR2b) can gate on it exactly like the AWS relationship edge gates on
 	// the CloudResource node phase (#805).
-	SecurityGroupEndpointNodeWriter secgroup.SecurityGroupEndpointNodeWriter
+	SecurityGroupEndpointNodeWriter group.SecurityGroupEndpointNodeWriter
 
 	// SecurityGroupRuleNodeWriter materializes aws_security_group_rule facts into
 	// canonical port-precise :SecurityGroupRule graph nodes and (via the handler)
 	// publishes the rule-uid canonical-nodes phase the edge slice gates on (issue
 	// #1135 PR2b, Option D). Required alongside factload.FactLoader to register
 	// reducercontract.DomainSecurityGroupRuleMaterialization.
-	SecurityGroupRuleNodeWriter secgroup.SecurityGroupRuleNodeWriter
+	SecurityGroupRuleNodeWriter group.SecurityGroupRuleNodeWriter
 
 	// SecurityGroupReachabilityWriter projects aws_security_group_rule facts into
 	// the Option D reachability edges (SecurityGroup -> rule ALLOWS_INGRESS/EGRESS,
 	// rule -[:TO]-> endpoint). Required alongside factload.FactLoader to register
 	// reducercontract.DomainSecurityGroupReachabilityMaterialization; the handler gates on the rule,
 	// endpoint, and SG node keyspaces via ReadinessLookup (#1135 PR2b).
-	SecurityGroupReachabilityWriter secgroup.SecurityGroupReachabilityWriter
+	SecurityGroupReachabilityWriter group.SecurityGroupReachabilityWriter
 
 	// VPCLateralReachabilityWriter persists Phase 2 evaluated CAN_REACH_LATERALLY
 	// edges across same-VPC, VPC peering, Transit Gateway, and VPC endpoint
 	// topologies. Optional; nil keeps Phase 1-only behavior.
-	VPCLateralReachabilityWriter secgroup.VPCLateralReachabilityWriter
+	VPCLateralReachabilityWriter group.VPCLateralReachabilityWriter
 
 	// IAMEscalationEdgeWriter projects merged aws_iam_permission facts into
 	// conservative IAM CAN_ESCALATE_TO privilege-escalation edges between IAM
@@ -721,7 +721,7 @@ type DefaultHandlers struct {
 	// reducercontract.DomainIAMEscalationMaterialization; missing either one would drop every
 	// escalation intent before it reached the graph. The handler also gates on
 	// ReadinessLookup so edges never resolve against uncommitted IAM nodes.
-	IAMEscalationEdgeWriter iamescalation.IAMEscalationEdgeWriter
+	IAMEscalationEdgeWriter escalation.IAMEscalationEdgeWriter
 
 	// IAMCanPerformEdgeWriter projects merged aws_iam_permission facts into
 	// conservative identity-policy-only IAM CAN_PERFORM effective-permission edges
@@ -731,14 +731,14 @@ type DefaultHandlers struct {
 	// reducercontract.DomainIAMCanPerformMaterialization; missing either one would drop every
 	// CAN_PERFORM intent before it reached the graph. The handler also gates on
 	// ReadinessLookup so edges never resolve against uncommitted nodes.
-	IAMCanPerformEdgeWriter iamcan.IAMCanPerformEdgeWriter
+	IAMCanPerformEdgeWriter permissions.IAMCanPerformEdgeWriter
 
 	// IAMBroadGrantWriter projects Phase 2 :IAMWildcardScope nodes and
 	// :CAN_PERFORM_BROAD edges inside reducercontract.DomainIAMCanPerformMaterialization
 	// (running inside decision.Commit so Phase 1 deferrals never drop broad
 	// grants). Nil keeps Phase 2 disabled in unit tests; cmd/reducer wires
 	// the Cypher writer.
-	IAMBroadGrantWriter iamcan.IAMBroadGrantWriter
+	IAMBroadGrantWriter permissions.IAMBroadGrantWriter
 
 	// PackageWriter persists package ownership candidates and
 	// manifest-backed consumption decisions for package-registry evidence.

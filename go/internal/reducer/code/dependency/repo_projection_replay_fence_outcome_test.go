@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -36,9 +36,9 @@ func TestRepoDependencyRunsOnFencedReplayCountsSupersededItemOnActiveGeneration(
 		EdgeWriter:                      writer,
 		WorkloadMaterializationReplayer: replayer,
 		WorkloadReadinessPrefetch: func(
-			_ context.Context, keys []gpphase.PhaseKey, _ gpphase.Phase,
-		) (gpphase.ReadinessLookup, error) {
-			return func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) { return false, false }, nil
+			_ context.Context, keys []readiness.PhaseKey, _ readiness.Phase,
+		) (readiness.ReadinessLookup, error) {
+			return func(readiness.PhaseKey, readiness.Phase) (bool, bool) { return false, false }, nil
 		},
 		GenerationFreshness: freshness.check,
 		AcceptedGen:         acceptByRunSuffix,
@@ -85,9 +85,9 @@ func TestRepoDependencyRunsOnFencedReplayCountsGenericNotScheduledAsUnscheduled(
 		EdgeWriter:                      writer,
 		WorkloadMaterializationReplayer: replayer,
 		WorkloadReadinessPrefetch: func(
-			_ context.Context, keys []gpphase.PhaseKey, _ gpphase.Phase,
-		) (gpphase.ReadinessLookup, error) {
-			return func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) { return false, false }, nil
+			_ context.Context, keys []readiness.PhaseKey, _ readiness.Phase,
+		) (readiness.ReadinessLookup, error) {
+			return func(readiness.PhaseKey, readiness.Phase) (bool, bool) { return false, false }, nil
 		},
 		GenerationFreshness: freshness.check,
 		AcceptedGen:         acceptByRunSuffix,
@@ -128,9 +128,9 @@ func TestRepoDependencyRunsOnFencedReplayOutcomeSkipsWhenSupersedeLandsBetweenCh
 		EdgeWriter:                      writer,
 		WorkloadMaterializationReplayer: replayer,
 		WorkloadReadinessPrefetch: func(
-			context.Context, []gpphase.PhaseKey, gpphase.Phase,
-		) (gpphase.ReadinessLookup, error) {
-			return func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) { return false, false }, nil
+			context.Context, []readiness.PhaseKey, readiness.Phase,
+		) (readiness.ReadinessLookup, error) {
+			return func(readiness.PhaseKey, readiness.Phase) (bool, bool) { return false, false }, nil
 		},
 		GenerationFreshness: freshness.check,
 		AcceptedGen:         acceptByRunSuffix,

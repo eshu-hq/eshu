@@ -8,7 +8,7 @@ import (
 	"unicode"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 )
@@ -27,7 +27,7 @@ func Resolvers() []shared.Resolver {
 }
 
 func resolveTypeScriptInterfaceCallee(ctx shared.ResolveContext) (string, string, codeprovenance.Method) {
-	interfaceName := typeScriptSimpleInterfaceName(payloadcore.AnyToString(ctx.Call["inferred_obj_type"]))
+	interfaceName := typeScriptSimpleInterfaceName(payload.AnyToString(ctx.Call["inferred_obj_type"]))
 	methodName := ctx.CallName()
 	if ctx.RepositoryID == "" || interfaceName == "" || methodName == "" {
 		return "", "", ""

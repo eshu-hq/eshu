@@ -8,5 +8,5 @@ payload_schema_registered: true
 producers:
     - collector-azure-cloud
 reducer_bindings:
-    - containerimage/containerimage_handle_azure
+    - identity/containerimage_handle_azure
 declaration: go/internal/facts/cloud/azure.go:116

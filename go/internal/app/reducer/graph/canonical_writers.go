@@ -12,11 +12,12 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	graphowner "github.com/eshu-hq/eshu/go/internal/graph/owner"
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
+	internetexposure "github.com/eshu-hq/eshu/go/internal/reducer/aws/exposure"
+	secgroup "github.com/eshu-hq/eshu/go/internal/reducer/aws/security/group"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/taint"
-	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
-	"github.com/eshu-hq/eshu/go/internal/reducer/obscoverage"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secgroup"
+	"github.com/eshu-hq/eshu/go/internal/reducer/observability/coverage"
 	cloudsecurityfinding "github.com/eshu-hq/eshu/go/internal/reducer/security/finding"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
@@ -299,15 +300,15 @@ func SeedProjectedSourceLedgers(database db.ExecQueryer, graphReader readport.Gr
 		return postgres.ProjectedSourceEdgeStore{}, fmt.Errorf("code taint evidence projected node backfill: %w", err)
 	}
 	projectedSourceEdgeStore := postgres.NewProjectedSourceEdgeStore(database)
-	projectedSourceEdgeBackfiller := reducer.ProjectedSourceEdgeBackfiller{
-		Reader:      reducer.ProjectedSourceEdgeBackfillReader{Graph: graphReader},
+	projectedSourceEdgeBackfiller := cloud.ProjectedSourceEdgeBackfiller{
+		Reader:      cloud.ProjectedSourceEdgeBackfillReader{Graph: graphReader},
 		Ledger:      projectedSourceEdgeStore,
 		StateMarker: backfillStateMarker,
 		EvidenceSources: []string{
-			reducer.AWSRelationshipEvidenceSource(),
-			reducer.AzureRelationshipEvidenceSource(),
-			reducer.GCPRelationshipEvidenceSource(),
-			obscoverage.ObservabilityCoverageEvidenceSource(),
+			cloud.AWSRelationshipEvidenceSource(),
+			cloud.AzureRelationshipEvidenceSource(),
+			cloud.GCPRelationshipEvidenceSource(),
+			coverage.ObservabilityCoverageEvidenceSource(),
 			secgroup.SecurityGroupReachabilityEvidenceSource(),
 		},
 	}

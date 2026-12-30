@@ -18,8 +18,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/platform/family"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
@@ -294,15 +294,15 @@ func TestWorkloadMaterializationHandlerPublishesPhaseWhenNoCandidates(t *testing
 	if got, want := len(publisher.calls), 2; got != want {
 		t.Fatalf("publisher call count = %d, want %d", got, want)
 	}
-	if got, want := publisher.calls[0][0].Key.Keyspace, gpphase.KeyspaceServiceUID; got != want {
+	if got, want := publisher.calls[0][0].Key.Keyspace, readiness.KeyspaceServiceUID; got != want {
 		t.Fatalf("published keyspace = %q, want %q", got, want)
 	}
-	if got, want := publisher.calls[0][0].Phase, gpphase.PhaseWorkloadMaterialization; got != want {
+	if got, want := publisher.calls[0][0].Phase, readiness.PhaseWorkloadMaterialization; got != want {
 		t.Fatalf("published phase = %q, want %q", got, want)
 	}
 	// The additive batch carries the deterministic per-repo readiness key the
 	// handles_route/runs_in consumer reconstructs.
-	repoKey := gpphase.WorkloadMaterializationRepoReadinessKey("scope-docs", "repo-docs", "gen-1")
+	repoKey := readiness.WorkloadMaterializationRepoReadinessKey("scope-docs", "repo-docs", "gen-1")
 	if !publishedReadinessKey(publisher, repoKey) {
 		t.Fatalf("repo-keyed readiness row %+v not published; calls=%+v", repoKey, publisher.calls)
 	}
@@ -839,7 +839,7 @@ func TestWorkloadMaterializationHandlerWritesProvisionedInfrastructureRuntimePla
 				RepoName:            "service-api",
 				ProvisioningRepoIDs: []string{"repo-infra"},
 				ProvisioningEvidenceKinds: map[string][]string{
-					"repo-infra": {platformfam.TerraformPlatformEvidenceKind("ecs", "cluster")},
+					"repo-infra": {family.TerraformPlatformEvidenceKind("ecs", "cluster")},
 				},
 				Classification: "service",
 				Confidence:     0.96,

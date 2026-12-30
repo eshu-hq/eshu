@@ -14,8 +14,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
+	crossscope "github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/instance"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -75,8 +75,8 @@ func requireInstancesNotReady(t *testing.T, err error) {
 		FailureClass() string
 	}
 	if err == nil || !errors.As(err, &classified) || !classified.Retryable() ||
-		classified.FailureClass() != workloadinstance.NotReadyFailureClass {
-		t.Fatalf("Handle() error = %v, want the retryable %s defer", err, workloadinstance.NotReadyFailureClass)
+		classified.FailureClass() != instance.NotReadyFailureClass {
+		t.Fatalf("Handle() error = %v, want the retryable %s defer", err, instance.NotReadyFailureClass)
 	}
 }
 
@@ -85,8 +85,8 @@ func requireInstancesNotReady(t *testing.T, err error) {
 // the ledger freezes keys the cheap poll can replay. Handle-form rows take
 // the full-evaluation fallback instead (see TestWaitPollFallsBackOnHandleFormAnchors).
 var (
-	scopedWaitProdAnchor  = workloadinstance.Anchor{WorkloadID: "workload:repository:r_app:app", Environment: "prod"}
-	scopedWaitStageAnchor = workloadinstance.Anchor{WorkloadID: "workload:repository:r_app:app", Environment: "stage"}
+	scopedWaitProdAnchor  = instance.Anchor{WorkloadID: "workload:repository:r_app:app", Environment: "prod"}
+	scopedWaitStageAnchor = instance.Anchor{WorkloadID: "workload:repository:r_app:app", Environment: "stage"}
 )
 
 func scopedWaitRoleEnvelope(factID, environment string) facts.Envelope {
@@ -106,7 +106,7 @@ func scopedWaitRoleEnvelope(factID, environment string) facts.Envelope {
 }
 
 func scopedWaitHandler(
-	lookup workloadinstance.ExistenceLookup,
+	lookup instance.ExistenceLookup,
 	writer *recordingWorkloadCloudRelationshipWriter,
 ) WorkloadCloudRelationshipMaterializationHandler {
 	return WorkloadCloudRelationshipMaterializationHandler{
@@ -129,7 +129,7 @@ func TestWorkloadCloudRelationshipCommitsBeforeWaitingOnInstances(t *testing.T) 
 	t.Parallel()
 	clock := time.Date(2026, time.September, 19, 9, 0, 0, 0, time.UTC)
 	ledger := &usesWaitLedger{rows: map[string]crossscope.ReadinessWait{}}
-	lookup := &fakeWorkloadInstanceExistence{existing: map[workloadinstance.Anchor]struct{}{scopedWaitProdAnchor: {}}}
+	lookup := &fakeWorkloadInstanceExistence{existing: map[instance.Anchor]struct{}{scopedWaitProdAnchor: {}}}
 	first := &recordingWorkloadCloudRelationshipWriter{}
 	handler := scopedWaitHandler(lookup, first)
 	handler.ReadinessWaits = ledger
@@ -159,7 +159,7 @@ func TestWorkloadCloudRelationshipCommitsBeforeWaitingOnInstances(t *testing.T) 
 	}
 
 	clock = clock.Add(30 * time.Second)
-	lookup.existing = map[workloadinstance.Anchor]struct{}{scopedWaitProdAnchor: {}, scopedWaitStageAnchor: {}}
+	lookup.existing = map[instance.Anchor]struct{}{scopedWaitProdAnchor: {}, scopedWaitStageAnchor: {}}
 	resolved := &recordingWorkloadCloudRelationshipWriter{}
 	handler.EdgeWriter = resolved
 	result, err = handler.Handle(context.Background(), intent)
@@ -191,7 +191,7 @@ func TestWorkloadCloudRelationshipInstanceWaitSettlesAcrossGenerations(t *testin
 	}
 	start := time.Date(2026, time.September, 19, 9, 0, 0, 0, time.UTC)
 	clock := start
-	lookup := &fakeWorkloadInstanceExistence{existing: map[workloadinstance.Anchor]struct{}{prodAnchor: {}}}
+	lookup := &fakeWorkloadInstanceExistence{existing: map[instance.Anchor]struct{}{prodAnchor: {}}}
 	handler := instanceReadinessHandler(lookup, &recordingWorkloadCloudRelationshipWriter{})
 	handler.ReadinessWaits = &usesWaitLedger{rows: map[string]crossscope.ReadinessWait{}}
 	handler.ReadinessMaxWait = 10 * time.Minute

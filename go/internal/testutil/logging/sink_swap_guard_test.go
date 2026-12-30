@@ -22,11 +22,11 @@ var allowedSinkSwaps = map[string]string{
 	// sink with io.Discard. go test runs benchmarks after every test has
 	// finished, so no capture can observe the swap, and io.Discard is safe
 	// for concurrent writes.
-	"internal/reducer/codedep/rationale_edge_materialization_bench_test.go#BenchmarkRationaleEdgeMaterializationHandlerRepoScale": "benchmark discards logs",
-	"internal/reducer/workload/deployment_sources_bench_test.go#BenchmarkLogDeploymentSourceGuardStatsDebugDisabled":              "benchmark discards logs",
-	"internal/reducer/workload/deployment_sources_bench_test.go#BenchmarkLogDeploymentSourceGuardStatsWrongTypeDominated":         "benchmark discards logs",
-	"internal/reducer/workload/deployment_sources_bench_test.go#BenchmarkLogDeploymentSourceGuardStatsDebugEnabled":               "benchmark discards logs",
-	"internal/storage/postgres/backfill/block_telemetry_bench_test.go#discardLog":                                                 "benchmark helper (*testing.B) discards logs",
+	"internal/reducer/code/dependency/rationale_edge_materialization_bench_test.go#BenchmarkRationaleEdgeMaterializationHandlerRepoScale": "benchmark discards logs",
+	"internal/reducer/workload/deployment_sources_bench_test.go#BenchmarkLogDeploymentSourceGuardStatsDebugDisabled":                      "benchmark discards logs",
+	"internal/reducer/workload/deployment_sources_bench_test.go#BenchmarkLogDeploymentSourceGuardStatsWrongTypeDominated":                 "benchmark discards logs",
+	"internal/reducer/workload/deployment_sources_bench_test.go#BenchmarkLogDeploymentSourceGuardStatsDebugEnabled":                       "benchmark discards logs",
+	"internal/storage/postgres/backfill/block_telemetry_bench_test.go#discardLog":                                                         "benchmark helper (*testing.B) discards logs",
 }
 
 // TestNoRawGlobalLogSinkSwapsInTests fails when a _test.go file under go/

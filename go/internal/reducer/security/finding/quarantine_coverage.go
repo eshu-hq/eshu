@@ -11,8 +11,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 )
 
@@ -28,7 +28,7 @@ import (
 func quarantinedInspector2Evidence(
 	scopeID string,
 	envelopes []facts.Envelope,
-	quarantined []factdecode.QuarantinedFact,
+	quarantined []decode.QuarantinedFact,
 ) bool {
 	anyEvidence, _ := quarantinedInspector2Signals(scopeID, envelopes, quarantined)
 	return anyEvidence
@@ -41,7 +41,7 @@ func quarantinedInspector2Evidence(
 func quarantinedInspector2PostureEvidence(
 	scopeID string,
 	envelopes []facts.Envelope,
-	quarantined []factdecode.QuarantinedFact,
+	quarantined []decode.QuarantinedFact,
 ) bool {
 	_, postureEvidence := quarantinedInspector2Signals(scopeID, envelopes, quarantined)
 	return postureEvidence
@@ -50,7 +50,7 @@ func quarantinedInspector2PostureEvidence(
 func quarantinedInspector2Signals(
 	scopeID string,
 	envelopes []facts.Envelope,
-	quarantined []factdecode.QuarantinedFact,
+	quarantined []decode.QuarantinedFact,
 ) (anyEvidence, postureEvidence bool) {
 	if len(quarantined) == 0 {
 		return false, false
@@ -59,7 +59,7 @@ func quarantinedInspector2Signals(
 	for _, q := range quarantined {
 		ids[q.FactID] = struct{}{}
 	}
-	scopeAcct, _, _, _ := cloudjoin.ParseAWSScopeID(scopeID)
+	scopeAcct, _, _, _ := join.ParseAWSScopeID(scopeID)
 	for _, env := range envelopes {
 		if _, ok := ids[env.FactID]; !ok {
 			continue

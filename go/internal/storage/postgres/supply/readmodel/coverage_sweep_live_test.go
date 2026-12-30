@@ -12,7 +12,7 @@ import (
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	projectorsecurity "github.com/eshu-hq/eshu/go/internal/projector/security"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	reducersecurityalert "github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	reducersecurityalert "github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 	reducerreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel"

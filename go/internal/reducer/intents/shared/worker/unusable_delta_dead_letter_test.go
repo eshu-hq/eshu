@@ -10,7 +10,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // refreshCompletionFence is a RefreshFenceLookup whose answers follow the
@@ -24,7 +24,7 @@ type refreshCompletionFence struct {
 
 func (f *refreshCompletionFence) HasCompletedAcceptanceUnitSourceRunGenerationPartitionDomainIntents(
 	_ context.Context,
-	_ sharedintent.AcceptanceKey,
+	_ model.AcceptanceKey,
 	_ string,
 	partitionKey string,
 	_ string,
@@ -45,12 +45,12 @@ func (f *refreshCompletionFence) HasCompletedAcceptanceUnitSourceRunGenerationPa
 
 // capturingUnroutableWriter records the dead-letter rows the worker persists.
 type capturingUnroutableWriter struct {
-	rows []sharedintent.UnroutableRow
+	rows []model.UnroutableRow
 }
 
 func (w *capturingUnroutableWriter) WriteUnroutableIntents(
 	_ context.Context,
-	rows []sharedintent.UnroutableRow,
+	rows []model.UnroutableRow,
 ) error {
 	w.rows = append(w.rows, rows...)
 	return nil
@@ -66,19 +66,19 @@ func (w *capturingUnroutableWriter) WriteUnroutableIntents(
 // and TestRowHasUnusableDeltaScope (predicate).
 type poisonFailingEdgeWriter struct {
 	fakeEdgeWriter
-	retractBatches [][]sharedintent.Row
+	retractBatches [][]model.Row
 }
 
 func (w *poisonFailingEdgeWriter) RetractEdges(
 	_ context.Context,
 	_ string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	_ string,
 ) error {
-	w.retractBatches = append(w.retractBatches, append([]sharedintent.Row(nil), rows...))
+	w.retractBatches = append(w.retractBatches, append([]model.Row(nil), rows...))
 	for _, row := range rows {
-		if sharedintent.RowHasUnusableDeltaScope(row) {
-			return sharedintent.NewUnusableDeltaScopeRowError(sharedintent.RowRepoID(row))
+		if model.RowHasUnusableDeltaScope(row) {
+			return model.NewUnusableDeltaScopeRowError(model.RowRepoID(row))
 		}
 	}
 	return nil
@@ -92,20 +92,20 @@ const (
 	deadLetterHealthyRepo = "repo-healthy"
 )
 
-func deadLetterRefreshRow(repoID string, usableDelta bool, createdAt time.Time) sharedintent.Row {
+func deadLetterRefreshRow(repoID string, usableDelta bool, createdAt time.Time) model.Row {
 	payload := map[string]any{
 		"action":      "refresh",
-		"intent_type": sharedintent.RepoRefreshIntentType,
+		"intent_type": model.RepoRefreshIntentType,
 		"repo_id":     repoID,
 	}
 	if usableDelta {
 		payload["delta_projection"] = true
 		payload["delta_file_paths"] = []string{"src/changed.py"}
 	}
-	return sharedintent.Row{
+	return model.Row{
 		IntentID:         "refresh-" + repoID,
 		ProjectionDomain: reducercontract.DomainRationaleEdges,
-		PartitionKey:     sharedintent.RepoWideRetractRefreshPartitionKey(reducercontract.DomainRationaleEdges, repoID),
+		PartitionKey:     model.RepoWideRetractRefreshPartitionKey(reducercontract.DomainRationaleEdges, repoID),
 		ScopeID:          deadLetterScopeID,
 		AcceptanceUnitID: repoID,
 		RepositoryID:     repoID,
@@ -116,8 +116,8 @@ func deadLetterRefreshRow(repoID string, usableDelta bool, createdAt time.Time) 
 	}
 }
 
-func deadLetterEdgeRow(intentID, repoID string, createdAt time.Time) sharedintent.Row {
-	return sharedintent.Row{
+func deadLetterEdgeRow(intentID, repoID string, createdAt time.Time) model.Row {
+	return model.Row{
 		IntentID:         intentID,
 		ProjectionDomain: reducercontract.DomainRationaleEdges,
 		PartitionKey:     "rationale:edge:" + intentID,
@@ -163,7 +163,7 @@ func TestSharedPartitionPoisonedRefreshDoesNotBlockPartition(t *testing.T) {
 	healthyRefresh := deadLetterRefreshRow(deadLetterHealthyRepo, false, createdAt.Add(time.Minute))
 	healthyEdge := deadLetterEdgeRow("edge-healthy-1", deadLetterHealthyRepo, createdAt.Add(3*time.Minute))
 
-	reader := &fakeSharedIntentReader{intents: []sharedintent.Row{
+	reader := &fakeSharedIntentReader{intents: []model.Row{
 		poisonRefresh, healthyRefresh, healthyEdge,
 	}}
 	fence := &refreshCompletionFence{
@@ -209,8 +209,8 @@ func TestSharedPartitionPoisonedRefreshDoesNotBlockPartition(t *testing.T) {
 	if deadLetter.IntentID != poisonRefresh.IntentID {
 		t.Fatalf("dead letter intent = %q, want the poisoned refresh %q", deadLetter.IntentID, poisonRefresh.IntentID)
 	}
-	if deadLetter.Reason != sharedintent.UnusableDeltaScopeReason {
-		t.Fatalf("dead letter reason = %q, want %q", deadLetter.Reason, sharedintent.UnusableDeltaScopeReason)
+	if deadLetter.Reason != model.UnusableDeltaScopeReason {
+		t.Fatalf("dead letter reason = %q, want %q", deadLetter.Reason, model.UnusableDeltaScopeReason)
 	}
 	if deadLetter.RepositoryID != deadLetterPoisonRepo {
 		t.Fatalf("dead letter repository = %q, want %q", deadLetter.RepositoryID, deadLetterPoisonRepo)
@@ -269,7 +269,7 @@ type transientFailingEdgeWriter struct {
 func (w *transientFailingEdgeWriter) RetractEdges(
 	_ context.Context,
 	_ string,
-	_ []sharedintent.Row,
+	_ []model.Row,
 	_ string,
 ) error {
 	return errors.New("connection refused")
@@ -286,7 +286,7 @@ func TestSharedPartitionRetriesUntypedRetractError(t *testing.T) {
 	createdAt := time.Date(2026, 8, 15, 12, 0, 0, 0, time.UTC)
 	refresh := deadLetterRefreshRow(deadLetterHealthyRepo, false, createdAt)
 	edge := deadLetterEdgeRow("edge-1", deadLetterHealthyRepo, createdAt.Add(time.Minute))
-	reader := &fakeSharedIntentReader{intents: []sharedintent.Row{refresh, edge}}
+	reader := &fakeSharedIntentReader{intents: []model.Row{refresh, edge}}
 	fence := &refreshCompletionFence{
 		reader: reader,
 		refreshIntentByPartitionKey: map[string]string{
@@ -314,7 +314,7 @@ func TestSharedPartitionRetriesUntypedRetractError(t *testing.T) {
 	if err == nil {
 		t.Fatalf("ProcessPartitionOnce() = nil, want the transient retract error to fail the cycle and retry")
 	}
-	if sharedintent.IsUnusableDeltaScopeError(err) {
+	if model.IsUnusableDeltaScopeError(err) {
 		t.Fatalf("ProcessPartitionOnce() error = %v, want it NOT to classify as an unusable delta scope", err)
 	}
 	if len(reader.marked) != 0 {
@@ -336,7 +336,7 @@ func TestSharedPartitionFailsCycleWithoutUnroutableSink(t *testing.T) {
 	poisonRefresh := deadLetterRefreshRow(deadLetterPoisonRepo, false, createdAt)
 	poisonRefresh.Payload["delta_projection"] = true
 	poisonRefresh.Payload["delta_file_paths"] = []string{}
-	reader := &fakeSharedIntentReader{intents: []sharedintent.Row{poisonRefresh}}
+	reader := &fakeSharedIntentReader{intents: []model.Row{poisonRefresh}}
 	edges := &poisonFailingEdgeWriter{}
 	cfg := PartitionProcessorConfig{
 		Domain:         reducercontract.DomainRationaleEdges,
@@ -384,12 +384,12 @@ func markedKeys(set map[string]bool) []string {
 // fails the durable record, so the cycle must fail closed before anything
 // completes.
 type failingUnroutableWriter struct {
-	rows []sharedintent.UnroutableRow
+	rows []model.UnroutableRow
 }
 
 func (w *failingUnroutableWriter) WriteUnroutableIntents(
 	_ context.Context,
-	rows []sharedintent.UnroutableRow,
+	rows []model.UnroutableRow,
 ) error {
 	w.rows = append(w.rows, rows...)
 	return errors.New("unroutable store unavailable")
@@ -409,7 +409,7 @@ func TestSharedPartitionFailsCycleWhenUnroutableSinkFails(t *testing.T) {
 	poisonRefresh.Payload["delta_projection"] = true
 	poisonRefresh.Payload["delta_file_paths"] = []string{}
 	healthyRefresh := deadLetterRefreshRow(deadLetterHealthyRepo, false, createdAt.Add(time.Minute))
-	reader := &fakeSharedIntentReader{intents: []sharedintent.Row{poisonRefresh, healthyRefresh}}
+	reader := &fakeSharedIntentReader{intents: []model.Row{poisonRefresh, healthyRefresh}}
 	edges := &poisonFailingEdgeWriter{}
 	unroutable := &failingUnroutableWriter{}
 	cfg := PartitionProcessorConfig{
@@ -448,17 +448,17 @@ func TestSharedPartitionFailsCycleWhenUnroutableSinkFails(t *testing.T) {
 // retry instead of completing anything as a dead letter.
 type lyingUnusableDeltaEdgeWriter struct {
 	fakeEdgeWriter
-	retractBatches [][]sharedintent.Row
+	retractBatches [][]model.Row
 }
 
 func (w *lyingUnusableDeltaEdgeWriter) RetractEdges(
 	_ context.Context,
 	_ string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	_ string,
 ) error {
-	w.retractBatches = append(w.retractBatches, append([]sharedintent.Row(nil), rows...))
-	return sharedintent.NewUnusableDeltaScopeRowError("repo-healthy")
+	w.retractBatches = append(w.retractBatches, append([]model.Row(nil), rows...))
+	return model.NewUnusableDeltaScopeRowError("repo-healthy")
 }
 
 // TestSharedPartitionRetriesTypedErrorWhenSplitExplainsNothing pins the
@@ -472,7 +472,7 @@ func TestSharedPartitionRetriesTypedErrorWhenSplitExplainsNothing(t *testing.T) 
 	createdAt := time.Date(2026, 8, 15, 12, 0, 0, 0, time.UTC)
 	refresh := deadLetterRefreshRow(deadLetterHealthyRepo, false, createdAt)
 	edge := deadLetterEdgeRow("edge-1", deadLetterHealthyRepo, createdAt.Add(time.Minute))
-	reader := &fakeSharedIntentReader{intents: []sharedintent.Row{refresh, edge}}
+	reader := &fakeSharedIntentReader{intents: []model.Row{refresh, edge}}
 	edges := &lyingUnusableDeltaEdgeWriter{}
 	unroutable := &capturingUnroutableWriter{}
 	cfg := PartitionProcessorConfig{

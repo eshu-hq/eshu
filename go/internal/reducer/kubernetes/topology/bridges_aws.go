@@ -11,8 +11,8 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	k8sstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes"
 )
 
@@ -172,7 +172,7 @@ func lookupLoadBalancers(ctx context.Context, lookup CrossScopeLookup, hosts []s
 // target fact is owned by the AWS domain, which quarantines it; it is simply
 // not a candidate here.
 func decodeAWSCandidate(env facts.Envelope) (awsCandidate, []string, bool) {
-	resource, err := schemadecode.DecodeAWSResource(env)
+	resource, err := schema.DecodeAWSResource(env)
 	if err != nil {
 		return awsCandidate{}, nil, false
 	}
@@ -185,7 +185,7 @@ func decodeAWSCandidate(env facts.Envelope) (awsCandidate, []string, bool) {
 		return awsCandidate{}, nil, false
 	}
 	c := awsCandidate{
-		uid:          payloadcore.CloudResourceUID(resource.AccountID, resource.Region, resource.ResourceType, resourceID),
+		uid:          payload.CloudResourceUID(resource.AccountID, resource.Region, resource.ResourceType, resourceID),
 		arn:          arn,
 		resourceType: resource.ResourceType,
 		accountID:    resource.AccountID,

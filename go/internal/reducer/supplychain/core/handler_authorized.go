@@ -20,8 +20,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	factdecode "github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 // AuthorizedStaticSupplyChainImpactLoad is the existing static expansion

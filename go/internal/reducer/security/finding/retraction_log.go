@@ -11,7 +11,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -177,7 +177,7 @@ func logDelegatedFindingsAdmitted(
 	intent reducercontract.Intent,
 	rows []secfinding.Row,
 ) {
-	scopeAcct, _, _, scopeIsAWS := cloudjoin.ParseAWSScopeID(intent.ScopeID)
+	scopeAcct, _, _, scopeIsAWS := join.ParseAWSScopeID(intent.ScopeID)
 	if !scopeIsAWS {
 		return
 	}

@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 )
@@ -67,9 +67,9 @@ func ResolveReceiverCallee(
 func receiverCandidateNames(call map[string]any, typeOverride string) []string {
 	receiverType := strings.TrimSpace(typeOverride)
 	if receiverType == "" {
-		receiverType = strings.TrimSpace(payloadcore.AnyToString(call["inferred_obj_type"]))
+		receiverType = strings.TrimSpace(payload.AnyToString(call["inferred_obj_type"]))
 	}
-	callName := strings.TrimSpace(payloadcore.AnyToString(call["name"]))
+	callName := strings.TrimSpace(payload.AnyToString(call["name"]))
 	if receiverType == "" || callName == "" {
 		return nil
 	}
@@ -150,12 +150,12 @@ func importedReceiverPaths(
 	ctx shared.ResolveContext,
 	config ReceiverConfig,
 ) ([]string, string, bool) {
-	receiverType := strings.TrimSpace(payloadcore.AnyToString(ctx.Call["inferred_obj_type"]))
+	receiverType := strings.TrimSpace(payload.AnyToString(ctx.Call["inferred_obj_type"]))
 	if receiverType == "" {
 		return nil, "", false
 	}
-	qualifiedReceiverType := strings.TrimSpace(payloadcore.AnyToString(ctx.Call["inferred_obj_qualified_type"]))
-	importEntries := payloadcore.MapSlice(ctx.FileData["imports"])
+	qualifiedReceiverType := strings.TrimSpace(payload.AnyToString(ctx.Call["inferred_obj_qualified_type"]))
+	importEntries := payload.MapSlice(ctx.FileData["imports"])
 	if len(importEntries) == 0 {
 		return nil, "", false
 	}
@@ -219,14 +219,14 @@ func importEntryDeclaredType(
 	if receiverType == "" {
 		return ""
 	}
-	if _, ok := config.ImportTypes[strings.TrimSpace(payloadcore.AnyToString(entry["import_type"]))]; !ok {
+	if _, ok := config.ImportTypes[strings.TrimSpace(payload.AnyToString(entry["import_type"]))]; !ok {
 		return ""
 	}
-	declaredFromName := shared.TrailingName(payloadcore.AnyToString(entry["name"]))
-	declaredFromSource := shared.TrailingName(payloadcore.AnyToString(entry["source"]))
+	declaredFromName := shared.TrailingName(payload.AnyToString(entry["name"]))
+	declaredFromSource := shared.TrailingName(payload.AnyToString(entry["source"]))
 	// The local name the receiver uses is the alias when present, otherwise the
 	// trailing name of the imported path.
-	if alias := strings.TrimSpace(payloadcore.AnyToString(entry["alias"])); alias == receiverType {
+	if alias := strings.TrimSpace(payload.AnyToString(entry["alias"])); alias == receiverType {
 		if declaredFromName != "" {
 			return declaredFromName
 		}
@@ -239,7 +239,7 @@ func importEntryDeclaredType(
 		return receiverType
 	}
 	// A wildcard `import pkg.*` brings the receiver type in under its own name.
-	if strings.HasSuffix(strings.TrimSpace(payloadcore.AnyToString(entry["source"])), ".*") {
+	if strings.HasSuffix(strings.TrimSpace(payload.AnyToString(entry["source"])), ".*") {
 		return receiverType
 	}
 	return ""

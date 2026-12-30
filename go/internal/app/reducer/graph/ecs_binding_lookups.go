@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 )
 
 // Neo4jECSBindingInstanceLookup lists materialized WorkloadInstance
@@ -69,4 +69,4 @@ func (l Neo4jECSBindingInstanceLookup) ListECSBindingInstanceEnvironments(
 	return out, nil
 }
 
-var _ reducer.ECSBindingInstanceLookup = Neo4jECSBindingInstanceLookup{}
+var _ workload.ECSBindingInstanceLookup = Neo4jECSBindingInstanceLookup{}

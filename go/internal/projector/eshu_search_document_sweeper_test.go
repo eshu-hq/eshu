@@ -9,8 +9,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/eshusearch"
+	eshusearch "github.com/eshu-hq/eshu/go/internal/reducer/search/documents"
 )
 
 type fakePendingLister struct {

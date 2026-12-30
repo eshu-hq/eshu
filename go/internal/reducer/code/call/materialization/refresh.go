@@ -11,9 +11,9 @@ import (
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // ExtractIntentRows builds every symbol->runtime shared-projection intent row
@@ -47,9 +47,9 @@ func ExtractIntentRows(
 	envelopes []facts.Envelope,
 	generationID string,
 	createdAt time.Time,
-) []sharedintent.Row {
+) []model.Row {
 	_, _, _, _, entityIndex, _ := codecall.ExtractAllRelationshipRowsWithIndex(envelopes)
-	contextByRepoID := schemadecode.BuildProjectionContexts(envelopes, generationID)
+	contextByRepoID := schema.BuildProjectionContexts(envelopes, generationID)
 	return BuildIntentRows(envelopes, entityIndex, contextByRepoID, createdAt)
 }
 
@@ -76,9 +76,9 @@ func runtimeDomainEnvelopes(
 	}
 	filtered := make([]facts.Envelope, 0, len(envelopes))
 	for _, envelope := range envelopes {
-		repositoryID := payloadcore.SemanticPayloadString(envelope.Payload, "repo_id")
+		repositoryID := payload.SemanticPayloadString(envelope.Payload, "repo_id")
 		if repositoryID == "" {
-			repositoryID = payloadcore.SemanticPayloadString(envelope.Payload, "graph_id")
+			repositoryID = payload.SemanticPayloadString(envelope.Payload, "graph_id")
 		}
 		if _, onDelta := deltaGenerationRepoIDs[repositoryID]; onDelta {
 			continue
@@ -98,9 +98,9 @@ func runtimeDomainEnvelopes(
 func BuildIntentRows(
 	envelopes []facts.Envelope,
 	entityIndex shared.EntityIndex,
-	contextByRepoID map[string]sharedintent.ProjectionContext,
+	contextByRepoID map[string]model.ProjectionContext,
 	createdAt time.Time,
-) []sharedintent.Row {
+) []model.Row {
 	rows, _ := buildIntentRowsCounted(envelopes, entityIndex, contextByRepoID, createdAt)
 	return rows
 }
@@ -112,21 +112,21 @@ func BuildIntentRows(
 func buildIntentRowsCounted(
 	envelopes []facts.Envelope,
 	entityIndex shared.EntityIndex,
-	contextByRepoID map[string]sharedintent.ProjectionContext,
+	contextByRepoID map[string]model.ProjectionContext,
 	createdAt time.Time,
-) ([]sharedintent.Row, int) {
-	handlesRouteRows := sharedintent.MarkRowsRetractViaRefresh(buildHandlesRouteIntentRows(
+) ([]model.Row, int) {
+	handlesRouteRows := model.MarkRowsRetractViaRefresh(buildHandlesRouteIntentRows(
 		envelopes, entityIndex, contextByRepoID, createdAt, HandlesRouteEvidenceSource,
 	))
-	runsInRows := sharedintent.MarkRowsRetractViaRefresh(buildRunsInIntentRows(
+	runsInRows := model.MarkRowsRetractViaRefresh(buildRunsInIntentRows(
 		envelopes, entityIndex, contextByRepoID, createdAt, RunsInEvidenceSource,
 	))
 	cloudActionRows, unresolvedCloudActionCallers := buildInvokesCloudActionIntentRows(
 		envelopes, entityIndex, contextByRepoID, createdAt, invokesCloudActionEvidenceSource,
 	)
-	invokesCloudActionRows := sharedintent.MarkRowsRetractViaRefresh(cloudActionRows)
+	invokesCloudActionRows := model.MarkRowsRetractViaRefresh(cloudActionRows)
 
-	rows := make([]sharedintent.Row, 0,
+	rows := make([]model.Row, 0,
 		len(handlesRouteRows)+len(runsInRows)+len(invokesCloudActionRows))
 	rows = append(rows, buildRepoWideRetractRefreshIntents(
 		reducercontract.DomainHandlesRoute, handlesRouteRows, contextByRepoID, createdAt, HandlesRouteEvidenceSource,
@@ -159,19 +159,19 @@ func buildIntentRowsCounted(
 // endpoint presence gate.
 func buildRepoWideRetractRefreshIntents(
 	domain string,
-	perEdgeRows []sharedintent.Row,
-	contextByRepoID map[string]sharedintent.ProjectionContext,
+	perEdgeRows []model.Row,
+	contextByRepoID map[string]model.ProjectionContext,
 	createdAt time.Time,
 	evidenceSource string,
-) []sharedintent.Row {
-	if !sharedintent.DomainHasRepoWideRetract(domain) || len(perEdgeRows) == 0 || len(contextByRepoID) == 0 {
+) []model.Row {
+	if !model.DomainHasRepoWideRetract(domain) || len(perEdgeRows) == 0 || len(contextByRepoID) == 0 {
 		return nil
 	}
 
 	seen := make(map[string]struct{})
 	repoIDs := make([]string, 0)
 	for _, row := range perEdgeRows {
-		repoID := sharedintent.RowRepoID(row)
+		repoID := model.RowRepoID(row)
 		if repoID == "" {
 			continue
 		}
@@ -183,15 +183,15 @@ func buildRepoWideRetractRefreshIntents(
 	}
 	sort.Strings(repoIDs)
 
-	intents := make([]sharedintent.Row, 0, len(repoIDs))
+	intents := make([]model.Row, 0, len(repoIDs))
 	for _, repoID := range repoIDs {
 		context, ok := contextByRepoID[repoID]
 		if !ok {
 			continue
 		}
-		intents = append(intents, sharedintent.Build(sharedintent.Input{
+		intents = append(intents, model.Build(model.Input{
 			ProjectionDomain: domain,
-			PartitionKey:     sharedintent.RepoWideRetractRefreshPartitionKey(domain, repoID),
+			PartitionKey:     model.RepoWideRetractRefreshPartitionKey(domain, repoID),
 			ScopeID:          context.ScopeID,
 			AcceptanceUnitID: context.ResolveAcceptanceUnitID(repoID),
 			RepositoryID:     repoID,
@@ -199,8 +199,8 @@ func buildRepoWideRetractRefreshIntents(
 			GenerationID:     context.GenerationID,
 			Payload: map[string]any{
 				"repo_id":         repoID,
-				"intent_type":     sharedintent.RepoRefreshIntentType,
-				"action":          sharedintent.RepoRefreshAction,
+				"intent_type":     model.RepoRefreshIntentType,
+				"action":          model.RepoRefreshAction,
 				"evidence_source": evidenceSource,
 			},
 			CreatedAt: createdAt,

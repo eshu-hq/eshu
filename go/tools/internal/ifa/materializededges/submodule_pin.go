@@ -10,7 +10,8 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -83,7 +84,7 @@ func resolveSubmodulePinMaterializedEdges(odu ifa.Odu, expectedEdgesPath string)
 	}
 
 	generationID := submodulePinFamilyGenerationIDFromFacts(odu.Facts)
-	rows, quarantined, err := reducer.ExtractSubmodulePinEdgeRowsWithQuarantine(odu.Facts, generationID)
+	rows, quarantined, err := dependency.ExtractSubmodulePinEdgeRowsWithQuarantine(odu.Facts, generationID)
 	if err != nil {
 		return false, fmt.Sprintf("odù %q: ExtractSubmodulePinEdgeRowsWithQuarantine failed: %v", odu.Name, err)
 	}

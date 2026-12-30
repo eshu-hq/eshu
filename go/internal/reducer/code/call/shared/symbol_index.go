@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -65,7 +65,7 @@ func uniqueCodeCallSymbolCandidates(
 func codeCallDefinitionSymbolKeys(item map[string]any) []codeCallSymbolKey {
 	keys := make([]codeCallSymbolKey, 0, 4)
 	appendKey := func(value any, method codeprovenance.Method) {
-		key := strings.TrimSpace(payloadcore.AnyToString(value))
+		key := strings.TrimSpace(payload.AnyToString(value))
 		if key == "" {
 			return
 		}
@@ -75,13 +75,13 @@ func codeCallDefinitionSymbolKeys(item map[string]any) []codeCallSymbolKey {
 	appendKey(item["scip_symbol"], codeprovenance.MethodSCIP)
 	appendKey(item["scip_symbol_key"], codeprovenance.MethodSCIP)
 	appendKey(item["scip_moniker"], codeprovenance.MethodSCIP)
-	if symbol := strings.TrimSpace(payloadcore.AnyToString(item["symbol"])); strings.HasPrefix(symbol, "scip-") {
+	if symbol := strings.TrimSpace(payload.AnyToString(item["symbol"])); strings.HasPrefix(symbol, "scip-") {
 		appendKey(symbol, codeprovenance.MethodSCIP)
 	}
 
 	appendKey(item["package_export_symbol"], codeprovenance.MethodImportBinding)
 	appendKey(item["export_symbol"], codeprovenance.MethodImportBinding)
-	if stableKey := strings.TrimSpace(payloadcore.AnyToString(item["stable_symbol_key"])); stableKey != "" {
+	if stableKey := strings.TrimSpace(payload.AnyToString(item["stable_symbol_key"])); stableKey != "" {
 		appendKey(stableKey, classifyCodeCallSymbolMethod(stableKey))
 	}
 	if derived := packageExportSymbolKey(item); derived != "" {
@@ -113,7 +113,7 @@ func ResolveSymbolCallee(
 func codeCallEdgeSymbolKeys(edge map[string]any) []codeCallSymbolKey {
 	keys := make([]codeCallSymbolKey, 0, 4)
 	appendKey := func(value any, method codeprovenance.Method) {
-		key := strings.TrimSpace(payloadcore.AnyToString(value))
+		key := strings.TrimSpace(payload.AnyToString(value))
 		if key == "" {
 			return
 		}
@@ -121,13 +121,13 @@ func codeCallEdgeSymbolKeys(edge map[string]any) []codeCallSymbolKey {
 	}
 
 	for _, field := range []string{"callee_symbol", "target_symbol"} {
-		if key := strings.TrimSpace(payloadcore.AnyToString(edge[field])); key != "" {
+		if key := strings.TrimSpace(payload.AnyToString(edge[field])); key != "" {
 			appendKey(key, classifyCodeCallSymbolMethod(key))
 		}
 	}
 	appendKey(edge["package_export_symbol"], codeprovenance.MethodImportBinding)
 	appendKey(edge["export_symbol"], codeprovenance.MethodImportBinding)
-	if stableKey := strings.TrimSpace(payloadcore.AnyToString(edge["stable_symbol_key"])); stableKey != "" {
+	if stableKey := strings.TrimSpace(payload.AnyToString(edge["stable_symbol_key"])); stableKey != "" {
 		appendKey(stableKey, classifyCodeCallSymbolMethod(stableKey))
 	}
 	if derived := packageExportSymbolKey(edge); derived != "" {
@@ -144,7 +144,7 @@ func codeCallEdgeSymbolKeys(edge map[string]any) []codeCallSymbolKey {
 func ReferencedSymbolKeys(envelopes []facts.Envelope) []string {
 	keys := make([]codeCallSymbolKey, 0)
 	for _, env := range envelopes {
-		if env.FactKind != factload.FactKindFile {
+		if env.FactKind != load.FactKindFile {
 			continue
 		}
 		fileData, ok := env.Payload["parsed_file_data"].(map[string]any)
@@ -152,7 +152,7 @@ func ReferencedSymbolKeys(envelopes []facts.Envelope) []string {
 			continue
 		}
 		for _, bucket := range []string{"function_calls_scip", "function_calls"} {
-			for _, edge := range payloadcore.MapSlice(fileData[bucket]) {
+			for _, edge := range payload.MapSlice(fileData[bucket]) {
 				keys = append(keys, codeCallEdgeSymbolKeys(edge)...)
 			}
 		}
@@ -166,10 +166,10 @@ func ReferencedSymbolKeys(envelopes []facts.Envelope) []string {
 }
 
 func packageExportSymbolKey(item map[string]any) string {
-	packageID := strings.TrimSpace(payloadcore.AnyToString(item["package_id"]))
-	exportName := strings.TrimSpace(payloadcore.AnyToString(item["export_name"]))
+	packageID := strings.TrimSpace(payload.AnyToString(item["package_id"]))
+	exportName := strings.TrimSpace(payload.AnyToString(item["export_name"]))
 	if exportName == "" {
-		exportName = strings.TrimSpace(payloadcore.AnyToString(item["exported_name"]))
+		exportName = strings.TrimSpace(payload.AnyToString(item["exported_name"]))
 	}
 	if packageID == "" || exportName == "" {
 		return ""
@@ -238,32 +238,32 @@ func SamePackageGoCalleeKeysForDeltaRepos(
 	}
 	var keys []string
 	for _, env := range envelopes {
-		if env.FactKind != factload.FactKindFile {
+		if env.FactKind != load.FactKindFile {
 			continue
 		}
-		if _, onDelta := deltaRepos[payloadcore.PayloadStr(env.Payload, "repo_id")]; !onDelta {
+		if _, onDelta := deltaRepos[payload.PayloadStr(env.Payload, "repo_id")]; !onDelta {
 			continue
 		}
 		fileData, ok := env.Payload["parsed_file_data"].(map[string]any)
 		if !ok {
 			continue
 		}
-		importPath := strings.TrimSpace(payloadcore.AnyToString(fileData["package_import_path"]))
+		importPath := strings.TrimSpace(payload.AnyToString(fileData["package_import_path"]))
 		if importPath == "" {
 			continue
 		}
 		if goFileHasImportAlias(fileData) {
 			continue
 		}
-		for _, edge := range payloadcore.MapSlice(fileData["function_calls"]) {
+		for _, edge := range payload.MapSlice(fileData["function_calls"]) {
 			if len(codeCallEdgeSymbolKeys(edge)) > 0 {
 				continue
 			}
-			if strings.TrimSpace(payloadcore.AnyToString(edge["lang"])) != "go" {
+			if strings.TrimSpace(payload.AnyToString(edge["lang"])) != "go" {
 				continue
 			}
-			name := strings.TrimSpace(payloadcore.AnyToString(edge["full_name"]))
-			if name == "" || name != strings.TrimSpace(payloadcore.AnyToString(edge["name"])) {
+			name := strings.TrimSpace(payload.AnyToString(edge["full_name"]))
+			if name == "" || name != strings.TrimSpace(payload.AnyToString(edge["name"])) {
 				continue
 			}
 			if strings.ContainsAny(name, "./ \t\n") || strings.HasPrefix(name, "scip-") {
@@ -286,8 +286,8 @@ func SamePackageGoCalleeKeysForDeltaRepos(
 // inject none, and skipping them too is the deliberate fail-safe, so only
 // files with plain imports (no alias key) derive keys.
 func goFileHasImportAlias(fileData map[string]any) bool {
-	for _, entry := range payloadcore.MapSlice(fileData["imports"]) {
-		if strings.TrimSpace(payloadcore.AnyToString(entry["alias"])) != "" {
+	for _, entry := range payload.MapSlice(fileData["imports"]) {
+		if strings.TrimSpace(payload.AnyToString(entry["alias"])) != "" {
 			return true
 		}
 	}

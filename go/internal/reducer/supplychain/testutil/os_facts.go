@@ -15,7 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
@@ -71,7 +71,7 @@ func AlpineCurl(release, version string) InstalledOSRow {
 }
 
 // BookwormRow is the canonical Debian 12 OS package row for advisory fixtures.
-var BookwormRow = supplychainmodel.OSPackage{Distro: "debian", DistroVersion: "12", VendorAdvisorySource: "debian"}
+var BookwormRow = model.OSPackage{Distro: "debian", DistroVersion: "12", VendorAdvisorySource: "debian"}
 
 // ConvertedOSVFixture loads one frozen OSV converter-output fixture by key.
 //
@@ -269,10 +269,10 @@ func NVDCVEFact(cveID string) facts.Envelope {
 }
 
 // OSIntroducedFixedRange builds an affected range bounded by an introduced and a fixed version.
-func OSIntroducedFixedRange(introduced, fixed string) supplychainmodel.AffectedRange {
-	return supplychainmodel.AffectedRange{
+func OSIntroducedFixedRange(introduced, fixed string) model.AffectedRange {
+	return model.AffectedRange{
 		Kind:   "ECOSYSTEM",
-		Events: []supplychainmodel.AffectedRangeEvent{{Introduced: introduced}, {Fixed: fixed}},
+		Events: []model.AffectedRangeEvent{{Introduced: introduced}, {Fixed: fixed}},
 	}
 }
 
@@ -348,7 +348,7 @@ func Orderings(envelopes []facts.Envelope) map[string][]facts.Envelope {
 }
 
 // PackageFactIDs returns the fact ids of the given affected packages, in order.
-func PackageFactIDs(pkgs []supplychainmodel.AffectedPackage) []string {
+func PackageFactIDs(pkgs []model.AffectedPackage) []string {
 	out := make([]string, 0, len(pkgs))
 	for _, pkg := range pkgs {
 		out = append(out, pkg.FactID)
@@ -418,12 +418,12 @@ func UpstreamEnvelopes(t *testing.T, nvd []string, keys ...string) []facts.Envel
 const VendorLineCVE = "CVE-2099-9945"
 
 // VendorLineFact builds an affected package on one vendor release line over the given versions.
-func VendorLineFact(source, purl string, versions ...string) supplychainmodel.AffectedPackage {
-	return supplychainmodel.AffectedPackage{
+func VendorLineFact(source, purl string, versions ...string) model.AffectedPackage {
+	return model.AffectedPackage{
 		CVEID: "CVE-2099-9945", Source: source, AdvisoryID: "VENDOR-9945-1",
 		PackageID: "os://debian/curl", Ecosystem: "os", Name: "curl", PURL: purl,
 		AffectedVersions: versions, FixedVersions: []string{"1:1.0-9"},
-		AffectedRanges: []supplychainmodel.AffectedRange{OSIntroducedFixedRange("0", "1:1.0-9")},
+		AffectedRanges: []model.AffectedRange{OSIntroducedFixedRange("0", "1:1.0-9")},
 	}
 }
 

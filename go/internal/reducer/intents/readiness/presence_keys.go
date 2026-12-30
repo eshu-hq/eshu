@@ -8,8 +8,8 @@ import (
 	"encoding/hex"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // apiEndpointRepoPathPresenceKeySeparator joins repo_id and path in the presence
@@ -53,12 +53,12 @@ func APIEndpointRepoPathPresenceKey(repoID, path string) string {
 // reducer root's handlesRouteEndpointPresenceKey, issue #6061). It returns an
 // empty string when either is missing, in which case the gate cannot prove
 // presence and defers the row.
-func HandlesRouteEndpointPresenceKey(row sharedintent.Row) string {
-	repoID := payloadcore.PayloadStr(row.Payload, "repo_id")
+func HandlesRouteEndpointPresenceKey(row model.Row) string {
+	repoID := payload.PayloadStr(row.Payload, "repo_id")
 	if repoID == "" {
 		repoID = strings.TrimSpace(row.RepositoryID)
 	}
-	path := payloadcore.PayloadStr(row.Payload, "path")
+	path := payload.PayloadStr(row.Payload, "path")
 	return APIEndpointRepoPathPresenceKey(repoID, path)
 }
 
@@ -79,8 +79,8 @@ func RepoWorkloadPresenceKey(repoID string) string {
 // from the reducer root's runsInRepoWorkloadPresenceKey, issue #6061). It
 // returns an empty string when neither is set, in which case the gate cannot
 // prove presence.
-func RunsInRepoWorkloadPresenceKey(row sharedintent.Row) string {
-	repoID := payloadcore.PayloadStr(row.Payload, "repo_id")
+func RunsInRepoWorkloadPresenceKey(row model.Row) string {
+	repoID := payload.PayloadStr(row.Payload, "repo_id")
 	if repoID == "" {
 		repoID = strings.TrimSpace(row.RepositoryID)
 	}

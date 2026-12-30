@@ -18,7 +18,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 )
@@ -93,7 +93,7 @@ func TestReducerSQLRelationshipRetractGraphTruth(t *testing.T) {
 			// paths alongside the same intent_type.
 			retractPayload: map[string]any{
 				"repo_id":          sqlRetractInRepoID,
-				"intent_type":      sharedintent.RepoRefreshIntentType,
+				"intent_type":      model.RepoRefreshIntentType,
 				"action":           "refresh",
 				"delta_projection": true,
 				"delta_file_paths": []string{sqlRetractInPath},
@@ -126,7 +126,7 @@ func TestReducerSQLRelationshipRetractGraphTruth(t *testing.T) {
 				assertSQLRetractFixtureCount(ctx, t, exec, fixture, 1, "idempotent duplicate write")
 			}
 
-			rows := []sharedintent.Row{{
+			rows := []model.Row{{
 				IntentID: "sql-retract", RepositoryID: sqlRetractInRepoID, Payload: tc.retractPayload,
 			}}
 			if err := writer.RetractEdges(ctx, reducercontract.DomainSQLRelationships, rows, sqlRetractEvidence); err != nil {
@@ -178,7 +178,7 @@ func seedSQLRetractNodes(ctx context.Context, t *testing.T, exec liveExecutor, f
 func writeSQLRetractFixtures(ctx context.Context, t *testing.T, writer *edgewriter.EdgeWriter, fixtures []sqlRetractFixture) {
 	t.Helper()
 	for _, fixture := range fixtures {
-		row := sharedintent.Row{
+		row := model.Row{
 			IntentID: fixture.name, RepositoryID: fixture.repoID,
 			Payload: map[string]any{
 				"relationship_type": fixture.relType,
@@ -186,7 +186,7 @@ func writeSQLRetractFixtures(ctx context.Context, t *testing.T, writer *edgewrit
 				"target_entity_id": fixture.targetUID, "target_entity_type": fixture.targetLabel,
 			},
 		}
-		if _, err := writer.WriteEdges(ctx, reducercontract.DomainSQLRelationships, []sharedintent.Row{row}, fixture.evidence); err != nil {
+		if _, err := writer.WriteEdges(ctx, reducercontract.DomainSQLRelationships, []model.Row{row}, fixture.evidence); err != nil {
 			t.Fatalf("write %s edge: %v", fixture.name, err)
 		}
 	}

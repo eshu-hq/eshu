@@ -19,8 +19,9 @@ import (
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	crossrepo "github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 )
 
@@ -86,7 +87,7 @@ func TestWaitingPhasePublishParkInterleaveLive(t *testing.T) {
 		{
 			name:   "coarse",
 			domain: reducer.DomainDeployableUnitCorrelation,
-			class:  reducer.DeployableUnitCorrelationCanonicalNodesNotReadyFailureClass,
+			class:  dependency.DeployableUnitCorrelationCanonicalNodesNotReadyFailureClass,
 		},
 		{
 			name:   "exact",
@@ -214,7 +215,7 @@ func runPhasePublishContentionRound(t *testing.T, ctx context.Context, prefix st
 	for i := range totalWaiters {
 		id := fmt.Sprintf("%s-waiter-%d", prefix, i)
 		domain := reducer.DomainDeployableUnitCorrelation
-		class := reducer.DeployableUnitCorrelationCanonicalNodesNotReadyFailureClass
+		class := dependency.DeployableUnitCorrelationCanonicalNodesNotReadyFailureClass
 		if i%2 == 1 {
 			domain = reducer.DomainDeploymentMapping
 			class = crossrepo.CrossRepoBackwardEvidenceNotReadyFailureClass

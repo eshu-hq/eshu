@@ -4,12 +4,12 @@
 package registry
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/obscoverage"
+	kubernetescorrelation "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/correlation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/observability/coverage"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sbomattest"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/sbom"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/handle"
 )
 
@@ -24,7 +24,7 @@ import (
 func appendSupplyChainCorrelationAdditiveDomains(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
 	if handlers.FactLoader != nil && handlers.ObservabilityCoverageCorrelationWriter != nil {
 		observability := observabilityCoverageCorrelationDomainDefinition()
-		observability.Handler = obscoverage.ObservabilityCoverageCorrelationHandler{
+		observability.Handler = coverage.ObservabilityCoverageCorrelationHandler{
 			FactLoader:      handlers.FactLoader,
 			Writer:          handlers.ObservabilityCoverageCorrelationWriter,
 			AssetsProjector: handlers.ObservabilityAssetsProjector,
@@ -53,7 +53,7 @@ func appendSupplyChainCorrelationAdditiveDomains(definitions []DomainDefinition,
 	}
 	if handlers.FactLoader != nil && handlers.SBOMAttestationAttachmentWriter != nil {
 		attachments := sbomAttestationAttachmentDomainDefinition()
-		handler := sbomattest.SBOMAttestationAttachmentHandler{
+		handler := sbom.SBOMAttestationAttachmentHandler{
 			FactLoader:  handlers.FactLoader,
 			Writer:      handlers.SBOMAttestationAttachmentWriter,
 			Instruments: handlers.Instruments,
@@ -116,8 +116,8 @@ func appendSupplyChainCorrelationAdditiveDomains(definitions []DomainDefinition,
 		definitions = append(definitions, impact)
 	}
 	if handlers.FactLoader != nil && handlers.SecurityAlertReconciliationWriter != nil {
-		securityAlerts := securityalert.SecurityAlertReconciliationDomainDefinition()
-		handler := securityalert.SecurityAlertReconciliationHandler{
+		securityAlerts := alert.SecurityAlertReconciliationDomainDefinition()
+		handler := alert.SecurityAlertReconciliationHandler{
 			FactLoader:                  handlers.FactLoader,
 			Writer:                      handlers.SecurityAlertReconciliationWriter,
 			Instruments:                 handlers.Instruments,

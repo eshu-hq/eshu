@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/platform/family"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
@@ -35,9 +35,9 @@ import (
 // shared-projection worker — a separate subsystem with no shared serialization —
 // would reintroduce that race.
 type PlatformInfraMaterializationHandler struct {
-	FactLoader                 factload.FactLoader
+	FactLoader                 load.FactLoader
 	InfrastructureMaterializer *InfrastructurePlatformMaterializer
-	PlatformGraphLocker        platformfam.PlatformGraphLocker
+	PlatformGraphLocker        family.PlatformGraphLocker
 }
 
 // Handle executes the platform infrastructure materialization path.
@@ -59,12 +59,12 @@ func (h PlatformInfraMaterializationHandler) Handle(ctx context.Context, intent 
 	totalStart := time.Now()
 
 	loadStart := time.Now()
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
 		intent.GenerationID,
-		[]string{factload.FactKindRepository, factload.FactKindFile, factload.FactKindParsedFile},
+		[]string{load.FactKindRepository, load.FactKindFile, load.FactKindParsedFile},
 	)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load facts for platform infra materialization: %w", err)
@@ -149,7 +149,7 @@ func infrastructurePlatformLockIDs(rows []InfrastructurePlatformRow) []string {
 			keys = append(keys, key)
 		}
 	}
-	return payloadcore.UniqueSortedStrings(keys)
+	return payload.UniqueSortedStrings(keys)
 }
 
 type platformInfraMaterializationTiming struct {

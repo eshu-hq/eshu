@@ -10,11 +10,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 type iamCanPerformBoundaryEvidence struct {
@@ -33,11 +33,11 @@ type iamCanPerformBoundaryDecision struct {
 }
 
 func groupIAMCanPerformBoundaryEvidence(
-	index cloudjoin.CloudResourceJoinIndex,
+	index join.CloudResourceJoinIndex,
 	envelopes []facts.Envelope,
-) (map[string]iamCanPerformBoundaryEvidence, []factdecode.QuarantinedFact, error) {
+) (map[string]iamCanPerformBoundaryEvidence, []decode.QuarantinedFact, error) {
 	byPrincipalUID := make(map[string]iamCanPerformBoundaryEvidence)
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		if env.IsTombstone {
 			continue
@@ -46,8 +46,8 @@ func groupIAMCanPerformBoundaryEvidence(
 		case factsidentity.AWSIAMPermissionBoundaryFactKind:
 			// aws_iam_permission_boundary is a secrets/IAM-family kind outside this
 			// issue's scope; it is read raw for its principal/boundary-policy ARNs.
-			principalARN := payloadcore.PayloadString(env.Payload, "principal_arn")
-			policyARN := payloadcore.PayloadString(env.Payload, "boundary_policy_arn")
+			principalARN := payload.PayloadString(env.Payload, "principal_arn")
+			policyARN := payload.PayloadString(env.Payload, "boundary_policy_arn")
 			principalUID, ok := index.ByARN[principalARN]
 			if !ok || policyARN == "" {
 				continue
@@ -55,9 +55,9 @@ func groupIAMCanPerformBoundaryEvidence(
 			evidence := ensureIAMCanPerformBoundaryEvidence(byPrincipalUID, principalUID)
 			evidence.policyARNs[policyARN] = struct{}{}
 		case cloud.AWSIAMPermissionFactKind:
-			permission, err := schemadecode.DecodeAWSIAMPermission(env)
+			permission, err := schema.DecodeAWSIAMPermission(env)
 			if err != nil {
-				q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+				q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 				if fatal != nil {
 					return nil, nil, fatal
 				}
@@ -69,7 +69,7 @@ func groupIAMCanPerformBoundaryEvidence(
 			if permission.PolicySource != iamCanPerformPolicySourcePermissionBoundary {
 				continue
 			}
-			policyARN := payloadcore.DerefString(permission.PolicyARN)
+			policyARN := payload.DerefString(permission.PolicyARN)
 			principalUID, ok := index.ByARN[permission.PrincipalARN]
 			if !ok || policyARN == "" {
 				continue
@@ -136,7 +136,7 @@ func evaluateIAMCanPerformBoundaryPolicy(
 		actions := permission.Actions
 		hasNotActions := len(permission.NotActions) > 0
 		hasNotResources := len(permission.NotResources) > 0
-		actionTouched := iampolicy.AllowStatementTouches(actions, action) || hasNotActions
+		actionTouched := policy.AllowStatementTouches(actions, action) || hasNotActions
 		if !actionTouched {
 			continue
 		}
@@ -151,7 +151,7 @@ func evaluateIAMCanPerformBoundaryPolicy(
 		if !iamCanPerformBoundaryCoversResource(permission.Resources, resourceARN, resourceType) {
 			continue
 		}
-		if payloadcore.DerefBool(permission.HasConditions) {
+		if payload.DerefBool(permission.HasConditions) {
 			if effect == "Deny" {
 				sawConditionedDeny = true
 			} else {
@@ -194,7 +194,7 @@ func iamCanPerformBoundaryCoversResource(patterns []string, resourceARN string, 
 			return true
 		case strings.HasPrefix(pattern, resourceARN+"/"):
 			return true
-		case iampolicy.GlobMatch(pattern, resourceARN):
+		case policy.GlobMatch(pattern, resourceARN):
 			return true
 		}
 	}

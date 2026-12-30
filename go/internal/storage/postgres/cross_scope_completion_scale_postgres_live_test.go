@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 )
 
 func TestCrossScopeCompletionProductionShapeConvergesLive(t *testing.T) {
@@ -48,7 +49,7 @@ WHERE domain = 'container_image_identity' AND status = 'claimed'
 	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, leaseOwner, time.Minute)
 	store := completionstore.NewCrossScopeCompletionStore(SQLDB{DB: db})
 	store.Now = func() time.Time { return time.Now().UTC().Add(3 * time.Second) }
-	runner := reducer.CrossScopeCompletionRunner{
+	runner := engine.CrossScopeCompletionRunner{
 		Queue:      store,
 		LeaseOwner: fanoutOwner,
 		LeaseTTL:   time.Minute,

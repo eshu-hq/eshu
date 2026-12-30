@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/scoperetire"
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retire"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
@@ -28,12 +28,12 @@ type livePGStoreAdapter struct {
 	store postgres.ScopeRetirementStore
 }
 
-func (a livePGStoreAdapter) ClaimNextPending(ctx context.Context, leaseOwner string, leaseTTL time.Duration) (*scoperetire.PendingRetirement, error) {
+func (a livePGStoreAdapter) ClaimNextPending(ctx context.Context, leaseOwner string, leaseTTL time.Duration) (*retire.PendingRetirement, error) {
 	rec, err := a.store.ClaimNextPending(ctx, leaseOwner, leaseTTL)
 	if err != nil || rec == nil {
 		return nil, err
 	}
-	return &scoperetire.PendingRetirement{
+	return &retire.PendingRetirement{
 		RetirementID:  rec.RetirementID,
 		ScopeID:       rec.ScopeID,
 		ScopeIDHash:   rec.ScopeIDHash,
@@ -46,15 +46,15 @@ func (a livePGStoreAdapter) RecordGraphRetracted(ctx context.Context, retirement
 	return a.store.RecordGraphRetracted(ctx, retirementID, leaseOwner, nodesDeleted, relsDeleted, cursor)
 }
 
-func (a livePGStoreAdapter) PurgeStandaloneScope(ctx context.Context, retirementID, leaseOwner string) (scoperetire.PurgeResult, error) {
+func (a livePGStoreAdapter) PurgeStandaloneScope(ctx context.Context, retirementID, leaseOwner string) (retire.PurgeResult, error) {
 	rec, err := a.store.PurgeStandaloneScope(ctx, retirementID, leaseOwner)
 	if err != nil {
 		if errors.Is(err, postgres.ErrScopeRetirementLiveWorkAdmitted) {
-			return scoperetire.PurgeResult{}, fmt.Errorf("%w: %w", scoperetire.ErrLiveWorkAdmitted, err)
+			return retire.PurgeResult{}, fmt.Errorf("%w: %w", retire.ErrLiveWorkAdmitted, err)
 		}
-		return scoperetire.PurgeResult{}, err
+		return retire.PurgeResult{}, err
 	}
-	return scoperetire.PurgeResult{RowsDeleted: rec.RowsDeleted}, nil
+	return retire.PurgeResult{RowsDeleted: rec.RowsDeleted}, nil
 }
 
 func (a livePGStoreAdapter) ScheduleRetry(ctx context.Context, retirementID, leaseOwner, errorClass string, backoff time.Duration) error {
@@ -64,10 +64,10 @@ func (a livePGStoreAdapter) ScheduleRetry(ctx context.Context, retirementID, lea
 type recordingGraphRetractor struct {
 	calledScopeIDs []string
 	calledBatches  []int
-	result         scoperetire.GraphResult
+	result         retire.GraphResult
 }
 
-func (r *recordingGraphRetractor) RetractScope(_ context.Context, scopeID string, batchSize int) (scoperetire.GraphResult, error) {
+func (r *recordingGraphRetractor) RetractScope(_ context.Context, scopeID string, batchSize int) (retire.GraphResult, error) {
 	r.calledScopeIDs = append(r.calledScopeIDs, scopeID)
 	r.calledBatches = append(r.calledBatches, batchSize)
 	return r.result, nil
@@ -147,17 +147,17 @@ func TestRunnerEndToEndPostgresLive(t *testing.T) {
 	}
 
 	retractor := &recordingGraphRetractor{
-		result: scoperetire.GraphResult{
+		result: retire.GraphResult{
 			RelationshipsDeleted: 1,
 			NodesDeleted:         2,
 			NodesDemoted:         1,
 			StepCursor:           "done",
 		},
 	}
-	runner := &scoperetire.Runner{
+	runner := &retire.Runner{
 		Store:          livePGStoreAdapter{store: pgStore},
 		GraphRetractor: retractor,
-		Config: scoperetire.Config{
+		Config: retire.Config{
 			LeaseOwner: "e2e-runner-pg-1",
 			BatchSize:  100,
 		},

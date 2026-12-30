@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 )
 
 // This opt-in diagnostic preserves the existing scale fixture and executes each
@@ -48,7 +49,7 @@ WHERE domain = 'container_image_identity' AND status = 'claimed'
 	queue := ReducerQueue{database: probe, LeaseOwner: owner, LeaseDuration: time.Minute}
 	store := completionstore.NewCrossScopeCompletionStore(probe)
 	store.Now = func() time.Time { return time.Now().UTC().Add(3 * time.Second) }
-	runner := reducer.CrossScopeCompletionRunner{
+	runner := engine.CrossScopeCompletionRunner{
 		Queue: store, LeaseOwner: "fanout-5740-scale", LeaseTTL: time.Minute,
 		BatchSize: 500, Now: store.Now,
 	}

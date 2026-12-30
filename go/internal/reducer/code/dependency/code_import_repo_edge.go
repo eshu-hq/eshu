@@ -12,11 +12,11 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/manifestdep"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/packages/manifest"
 )
 
 // codeImportEvidenceSource labels repo-to-repo DEPENDS_ON edges derived from
@@ -75,7 +75,7 @@ type CodeImportRepoDependencyInput struct {
 // code-import edges add value where no manifest declares the dependency.
 func BuildCodeImportRepoDependencyIntents(
 	input CodeImportRepoDependencyInput,
-) []sharedintent.Row {
+) []model.Row {
 	if input.Owners.empty() || len(input.FileEnvelopes) == 0 {
 		return nil
 	}
@@ -91,7 +91,7 @@ func BuildCodeImportRepoDependencyIntents(
 	order := make([]string, 0)
 
 	for _, envelope := range input.FileEnvelopes {
-		if envelope.FactKind != factload.FactKindFile {
+		if envelope.FactKind != load.FactKindFile {
 			continue
 		}
 		file, ok := decodeCodegraphFileImportIdentity(envelope)
@@ -139,7 +139,7 @@ func BuildCodeImportRepoDependencyIntents(
 	}
 
 	sort.Strings(order)
-	rows := make([]sharedintent.Row, 0, len(order))
+	rows := make([]model.Row, 0, len(order))
 	for _, edgeKey := range order {
 		acc := edges[edgeKey]
 		rows = append(rows, buildCodeImportRepoEdgeIntent(
@@ -242,7 +242,7 @@ func buildCodeImportRepoEdgeIntent(
 	ownerRepoID string,
 	packageCount int,
 	ecosystems []string,
-) sharedintent.Row {
+) model.Row {
 	partitionKey := fmt.Sprintf("repo:%s->%s", consumerRepoID, ownerRepoID)
 	rationale := fmt.Sprintf(
 		"Consumer repository imports %d external package(s) owned by target repository",
@@ -264,7 +264,7 @@ func buildCodeImportRepoEdgeIntent(
 		"resolved_id":       codeImportResolvedID(consumerRepoID, ownerRepoID),
 	}
 
-	return sharedintent.Build(sharedintent.Input{
+	return model.Build(model.Input{
 		ProjectionDomain: reducercontract.DomainRepoDependency,
 		PartitionKey:     partitionKey,
 		ScopeID:          input.ScopeID,
@@ -371,7 +371,7 @@ type codeImportEdgeCounts struct {
 func classifyCodeImportEdges(input CodeImportRepoDependencyInput) codeImportEdgeCounts {
 	var counts codeImportEdgeCounts
 	for _, envelope := range input.FileEnvelopes {
-		if envelope.FactKind != factload.FactKindFile {
+		if envelope.FactKind != load.FactKindFile {
 			continue
 		}
 		file, ok := decodeCodegraphFileImportIdentity(envelope)
@@ -463,7 +463,7 @@ func buildCodeImportOwnerIndex(
 // owner and a manifest owner — marks the key ambiguous and fails closed.
 func mergeManifestOwnersIntoCodeImportIndex(
 	base codeImportOwnerIndex,
-	manifestOwners manifestdep.OwnerIndex,
+	manifestOwners manifest.OwnerIndex,
 ) codeImportOwnerIndex {
 	if manifestOwners.Empty() {
 		return base

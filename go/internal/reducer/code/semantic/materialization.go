@@ -15,9 +15,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
@@ -43,7 +43,7 @@ type EntityWriter = contractsemantic.EntityWriter
 // into canonical graph writes. It loads parser facts, extracts canonical
 // semantic rows, and writes them through the Neo4j adapter.
 type Handler struct {
-	FactLoader           factload.FactLoader
+	FactLoader           load.FactLoader
 	Writer               EntityWriter
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
 	// GenerationCheck reports whether the intent's generation is still
@@ -51,7 +51,7 @@ type Handler struct {
 	// and before the identity-divergence failure. Nil keeps the legacy
 	// run-to-completion behavior.
 	GenerationCheck reducercontract.GenerationFreshnessCheck
-	PhasePublisher  gpphase.PhasePublisher
+	PhasePublisher  readiness.PhasePublisher
 	RepairQueue     GraphProjectionPhaseRepairQueue
 }
 
@@ -75,12 +75,12 @@ func (h Handler) Handle(
 
 	totalStart := time.Now()
 	loadStart := time.Now()
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
 		intent.GenerationID,
-		[]string{factload.FactKindRepository, factload.FactKindContentEntity},
+		[]string{load.FactKindRepository, load.FactKindContentEntity},
 	)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load facts for semantic entity materialization: %w", err)
@@ -292,10 +292,10 @@ func semanticTargetRepoID(intent reducercontract.Intent, envelopes []facts.Envel
 		if env.FactKind != "content_entity" {
 			continue
 		}
-		if payloadcore.SemanticPayloadString(env.Payload, "entity_id") != key {
+		if payload.SemanticPayloadString(env.Payload, "entity_id") != key {
 			continue
 		}
-		if repoID := payloadcore.SemanticPayloadString(env.Payload, "repo_id"); repoID != "" {
+		if repoID := payload.SemanticPayloadString(env.Payload, "repo_id"); repoID != "" {
 			return repoID
 		}
 	}
@@ -320,7 +320,7 @@ func semanticGraphPhaseStates(
 	generationID string,
 	envelopes []facts.Envelope,
 	repoIDs []string,
-) []gpphase.PhaseState {
+) []readiness.PhaseState {
 	repoSet := make(map[string]struct{}, len(repoIDs))
 	for _, repoID := range repoIDs {
 		if trimmed := strings.TrimSpace(repoID); trimmed != "" {
@@ -329,16 +329,16 @@ func semanticGraphPhaseStates(
 	}
 
 	seen := make(map[string]struct{}, len(repoSet))
-	states := make([]gpphase.PhaseState, 0, len(repoSet))
+	states := make([]readiness.PhaseState, 0, len(repoSet))
 	for _, env := range envelopes {
 		if env.FactKind != "repository" {
 			continue
 		}
-		repoID := payloadcore.SemanticPayloadString(env.Payload, "repo_id")
+		repoID := payload.SemanticPayloadString(env.Payload, "repo_id")
 		if _, ok := repoSet[repoID]; !ok {
 			continue
 		}
-		sourceRunID := payloadcore.SemanticPayloadString(env.Payload, "source_run_id")
+		sourceRunID := payload.SemanticPayloadString(env.Payload, "source_run_id")
 		if strings.TrimSpace(env.ScopeID) == "" || sourceRunID == "" || strings.TrimSpace(generationID) == "" {
 			continue
 		}
@@ -348,15 +348,15 @@ func semanticGraphPhaseStates(
 		}
 		seen[composite] = struct{}{}
 		publishedAt := time.Now().UTC()
-		states = append(states, gpphase.PhaseState{
-			Key: gpphase.PhaseKey{
+		states = append(states, readiness.PhaseState{
+			Key: readiness.PhaseKey{
 				ScopeID:          env.ScopeID,
 				AcceptanceUnitID: repoID,
 				SourceRunID:      sourceRunID,
 				GenerationID:     generationID,
-				Keyspace:         gpphase.KeyspaceCodeEntitiesUID,
+				Keyspace:         readiness.KeyspaceCodeEntitiesUID,
 			},
-			Phase:       gpphase.PhaseSemanticNodesCommitted,
+			Phase:       readiness.PhaseSemanticNodesCommitted,
 			CommittedAt: publishedAt,
 			UpdatedAt:   publishedAt,
 		})
@@ -390,8 +390,8 @@ func ExtractEntityRowsForRepo(envelopes []facts.Envelope, targetRepoID string) (
 			continue
 		}
 
-		repoID := payloadcore.SemanticPayloadString(env.Payload, "repo_id")
-		entityType := payloadcore.SemanticPayloadString(env.Payload, "entity_type")
+		repoID := payload.SemanticPayloadString(env.Payload, "repo_id")
+		entityType := payload.SemanticPayloadString(env.Payload, "entity_type")
 		if targetRepoID != "" && repoID != targetRepoID {
 			continue
 		}
@@ -399,8 +399,8 @@ func ExtractEntityRowsForRepo(envelopes []facts.Envelope, targetRepoID string) (
 			continue
 		}
 
-		entityID := payloadcore.SemanticPayloadString(env.Payload, "entity_id")
-		entityName := payloadcore.SemanticPayloadString(env.Payload, "entity_name")
+		entityID := payload.SemanticPayloadString(env.Payload, "entity_id")
+		entityName := payload.SemanticPayloadString(env.Payload, "entity_name")
 		filePath := strings.TrimSpace(env.SourceRef.SourceURI)
 		if entityID == "" || entityName == "" || filePath == "" {
 			continue
@@ -412,8 +412,8 @@ func ExtractEntityRowsForRepo(envelopes []facts.Envelope, targetRepoID string) (
 			EntityType:   entityType,
 			EntityName:   entityName,
 			FilePath:     filePath,
-			RelativePath: payloadcore.SemanticPayloadString(env.Payload, "relative_path"),
-			Language:     payloadcore.SemanticPayloadString(env.Payload, "language"),
+			RelativePath: payload.SemanticPayloadString(env.Payload, "relative_path"),
+			Language:     payload.SemanticPayloadString(env.Payload, "language"),
 			StartLine:    semanticPayloadInt(env.Payload, "start_line"),
 			EndLine:      semanticPayloadInt(env.Payload, "end_line"),
 			Metadata:     collectSemanticMetadata(env.Payload),

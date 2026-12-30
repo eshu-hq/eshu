@@ -3,12 +3,16 @@
 
 package reducer
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
+)
 
 func TestInferWorkloadClassificationMixedServiceAndCloudFormationPrefersService(t *testing.T) {
 	t.Parallel()
 
-	candidate := WorkloadCandidate{
+	candidate := workload.WorkloadCandidate{
 		RepoName:      "service-edge-api",
 		ResourceKinds: []string{"deployment", "service"},
 		Provenance: []string{
@@ -20,7 +24,7 @@ func TestInferWorkloadClassificationMixedServiceAndCloudFormationPrefersService(
 		},
 	}
 
-	if got := InferWorkloadClassification(candidate); got != "service" {
+	if got := workload.InferWorkloadClassification(candidate); got != "service" {
 		t.Fatalf("InferWorkloadClassification() = %q, want service for mixed-delivery service repo", got)
 	}
 }
@@ -28,7 +32,7 @@ func TestInferWorkloadClassificationMixedServiceAndCloudFormationPrefersService(
 func TestInferWorkloadClassificationCloudFormationWithControllerSignalsStaysInfrastructure(t *testing.T) {
 	t.Parallel()
 
-	candidate := WorkloadCandidate{
+	candidate := workload.WorkloadCandidate{
 		RepoName: "legacy-automation-stack",
 		Provenance: []string{
 			"cloudformation_template",
@@ -37,7 +41,7 @@ func TestInferWorkloadClassificationCloudFormationWithControllerSignalsStaysInfr
 		},
 	}
 
-	if got := InferWorkloadClassification(candidate); got != "infrastructure" {
+	if got := workload.InferWorkloadClassification(candidate); got != "infrastructure" {
 		t.Fatalf("InferWorkloadClassification() = %q, want infrastructure for CloudFormation/controller-only repo", got)
 	}
 }

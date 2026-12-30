@@ -12,11 +12,11 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
@@ -36,7 +36,7 @@ type ec2InstanceSkipTally map[string]int
 // cloud_resource_uid. It is the public extractor used by tests and callers that
 // do not need the skip tally; see ExtractEC2InstanceNodeRowsWithSkips for the
 // telemetry-bearing variant.
-func ExtractEC2InstanceNodeRows(envelopes []facts.Envelope) ([]map[string]any, []factdecode.QuarantinedFact, error) {
+func ExtractEC2InstanceNodeRows(envelopes []facts.Envelope) ([]map[string]any, []decode.QuarantinedFact, error) {
 	rows, _, quarantined, err := ExtractEC2InstanceNodeRowsWithSkips(envelopes)
 	return rows, quarantined, err
 }
@@ -48,14 +48,14 @@ func ExtractEC2InstanceNodeRows(envelopes []facts.Envelope) ([]map[string]any, [
 // and facts that carry neither an instance id nor an arn are skipped rather than
 // fabricating a phantom node. The returned rows are sorted by uid for a
 // byte-stable batch independent of input ordering.
-func ExtractEC2InstanceNodeRowsWithSkips(envelopes []facts.Envelope) ([]map[string]any, ec2InstanceSkipTally, []factdecode.QuarantinedFact, error) {
+func ExtractEC2InstanceNodeRowsWithSkips(envelopes []facts.Envelope) ([]map[string]any, ec2InstanceSkipTally, []decode.QuarantinedFact, error) {
 	skipped := ec2InstanceSkipTally{}
 	if len(envelopes) == 0 {
 		return nil, skipped, nil, nil
 	}
 
 	byUID := make(map[string]map[string]any, len(envelopes))
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		if env.FactKind != cloud.EC2InstancePostureFactKind {
 			continue
@@ -69,7 +69,7 @@ func ExtractEC2InstanceNodeRowsWithSkips(envelopes []facts.Envelope) ([]map[stri
 		}
 		row, uid, ok, err := ec2InstanceNodeRow(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, skipped, nil, fatal
 			}
@@ -86,7 +86,7 @@ func ExtractEC2InstanceNodeRowsWithSkips(envelopes []facts.Envelope) ([]map[stri
 		// observation, source_fact_id tie-break), not the last fact by slice
 		// order, so within-scope duplicate-uid resolution uses the identical
 		// rule the owner ledger applies across scopes.
-		if payloadcore.PreferMaxSourceOrderKey(byUID[uid], row) {
+		if payload.PreferMaxSourceOrderKey(byUID[uid], row) {
 			byUID[uid] = row
 		}
 	}
@@ -122,12 +122,12 @@ func ExtractEC2InstanceNodeRowsWithSkips(envelopes []facts.Envelope) ([]map[stri
 // topology field the posture fact does not carry — materializing absent data would
 // be fabrication.
 func ec2InstanceNodeRow(env facts.Envelope) (map[string]any, string, bool, error) {
-	posture, err := schemadecode.DecodeEC2InstancePosture(env)
+	posture, err := schema.DecodeEC2InstancePosture(env)
 	if err != nil {
 		return nil, "", false, err
 	}
-	instanceID := payloadcore.DerefString(posture.InstanceID)
-	arn := payloadcore.DerefString(posture.ARN)
+	instanceID := payload.DerefString(posture.InstanceID)
+	arn := payload.DerefString(posture.ARN)
 
 	resourceID := instanceID
 	if resourceID == "" {
@@ -137,12 +137,12 @@ func ec2InstanceNodeRow(env facts.Envelope) (map[string]any, string, bool, error
 		return nil, "", false, nil
 	}
 
-	resourceType := payloadcore.DerefString(posture.ResourceType)
+	resourceType := payload.DerefString(posture.ResourceType)
 	if resourceType == "" {
 		resourceType = "aws_ec2_instance"
 	}
 
-	uid := cloudjoin.CloudResourceUID(posture.AccountID, posture.Region, resourceType, resourceID)
+	uid := join.CloudResourceUID(posture.AccountID, posture.Region, resourceType, resourceID)
 	row := map[string]any{
 		"uid":           uid,
 		"arn":           arn,
@@ -151,43 +151,43 @@ func ec2InstanceNodeRow(env facts.Envelope) (map[string]any, string, bool, error
 		// The posture fact carries no Name tag; the instance id is the stable name
 		// and no tag value (which could carry secrets) is ever read.
 		"name":         resourceID,
-		"state":        payloadcore.DerefString(posture.State),
+		"state":        payload.DerefString(posture.State),
 		"account_id":   posture.AccountID,
 		"region":       strings.ToLower(strings.TrimSpace(posture.Region)),
-		"service_kind": payloadcore.DerefString(posture.ServiceKind),
+		"service_kind": payload.DerefString(posture.ServiceKind),
 		// UniqueSortedStrings preserves the pre-typing byte-identical output: the
 		// old payloadStrings(env.Payload, "", "correlation_anchors") trimmed,
 		// deduplicated, and sorted the anchors; the typed decode returns them raw.
-		"correlation_anchors": payloadcore.UniqueSortedStrings(posture.CorrelationAnchors),
+		"correlation_anchors": payload.UniqueSortedStrings(posture.CorrelationAnchors),
 
 		// Derived posture (nullable scalars/booleans preserved as nil when absent
 		// so an unreported field stays distinct from an observed false/zero). Each
 		// boolean is a plain scalar bool or nil — never a *bool pointer — so the
 		// graph backend stores a clean scalar property.
 		"imds_v2_required":            boolPtrToAny(posture.IMDSv2Required),
-		"imds_http_endpoint":          payloadcore.DerefString(posture.IMDSHTTPEndpoint),
+		"imds_http_endpoint":          payload.DerefString(posture.IMDSHTTPEndpoint),
 		"imds_http_put_hop_limit":     int32PtrToInt64Any(posture.IMDSHTTPPutHopLimit),
 		"user_data_present":           boolPtrToAny(posture.UserDataPresent),
 		"detailed_monitoring_enabled": boolPtrToAny(posture.DetailedMonitoringEnabled),
 		"ebs_optimized":               boolPtrToAny(posture.EBSOptimized),
 		"public_ip_associated":        boolPtrToAny(posture.PublicIPAssociated),
-		"instance_profile_arn":        payloadcore.DerefString(posture.InstanceProfileARN),
-		"tenancy":                     payloadcore.DerefString(posture.Tenancy),
+		"instance_profile_arn":        payload.DerefString(posture.InstanceProfileARN),
+		"tenancy":                     payload.DerefString(posture.Tenancy),
 		"nitro_enclave_enabled":       boolPtrToAny(posture.NitroEnclaveEnabled),
 
-		"source_fact_id":                env.FactID,
-		"stable_fact_key":               env.StableFactKey,
-		"source_system":                 env.SourceRef.SourceSystem,
-		"source_record_id":              env.SourceRef.SourceRecordID,
-		"source_confidence":             string(env.SourceConfidence),
-		"collector_kind":                env.CollectorKind,
-		"scope_id":                      strings.TrimSpace(env.ScopeID), // source collector scope the scoped grant admits by (#12427)
-		payloadcore.SourceOrderKeyField: payloadcore.SourceOrderKey(env),
+		"source_fact_id":            env.FactID,
+		"stable_fact_key":           env.StableFactKey,
+		"source_system":             env.SourceRef.SourceSystem,
+		"source_record_id":          env.SourceRef.SourceRecordID,
+		"source_confidence":         string(env.SourceConfidence),
+		"collector_kind":            env.CollectorKind,
+		"scope_id":                  strings.TrimSpace(env.ScopeID), // source collector scope the scoped grant admits by (#12427)
+		payload.SourceOrderKeyField: payload.SourceOrderKey(env),
 	}
 	// #12438 shape A': stamp the winning fact's scope/generation and verdicts.
-	payloadcore.StampOwnerLiveness(row, env)
+	payload.StampOwnerLiveness(row, env)
 	// #12976: persist strictly non-secret allowlisted attributes onto winning_row.
-	payloadcore.StampOwnerAttributesFromPayload(row, resourceType, env.Payload)
+	payload.StampOwnerAttributesFromPayload(row, resourceType, env.Payload)
 	return row, uid, true, nil
 }
 

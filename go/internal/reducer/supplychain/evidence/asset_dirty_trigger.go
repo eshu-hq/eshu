@@ -21,8 +21,8 @@ import (
 	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
@@ -290,7 +290,7 @@ func ExtractVulnCatalogKeys(envelopes []facts.Envelope) ([]VulnCatalogPackageKey
 			cpeKeys = append(cpeKeys, VulnCatalogCPEKey{
 				FactID:            env.FactID,
 				CVEID:             product.CVEID,
-				AdvisoryID:        payloadcore.PayloadStr(env.Payload, "advisory_id"),
+				AdvisoryID:        payload.PayloadStr(env.Payload, "advisory_id"),
 				CPEProductKey:     pKey,
 				Criteria:          strings.ToLower(strings.TrimSpace(product.Criteria)),
 				UnboundedWildcard: scversion.IsCPEWildcard(parsed.Version) && !scversion.AffectedProductHasVersionBounds(product),
@@ -303,7 +303,7 @@ func ExtractVulnCatalogKeys(envelopes []facts.Envelope) ([]VulnCatalogPackageKey
 	slices.SortFunc(cpeKeys, func(a, b VulnCatalogCPEKey) int {
 		return cmp.Or(cmp.Compare(a.FactID, b.FactID), cmp.Compare(a.CPEProductKey, b.CPEProductKey))
 	})
-	return pkgKeys, cpeKeys, payloadcore.UniqueSortedStrings(cveIDs)
+	return pkgKeys, cpeKeys, payload.UniqueSortedStrings(cveIDs)
 }
 
 // ExtractAssetKeys derives normalized asset_dependency_keys and asset_cpe_keys
@@ -335,8 +335,8 @@ func ExtractAssetKeys(envelopes []facts.Envelope) ([]AssetDependencyKey, []evalu
 		}
 		switch env.FactKind {
 		case correlation.PackageConsumptionFactKind, chain.VulnerabilityGoModuleEvidenceFactKind, chain.PackageRegistryPackageFactKind:
-			rawPkg := payloadcore.PayloadStr(env.Payload, "package_id")
-			rawPURL := payloadcore.PayloadStr(env.Payload, "purl")
+			rawPkg := payload.PayloadStr(env.Payload, "package_id")
+			rawPURL := payload.PayloadStr(env.Payload, "purl")
 			if canon := advisory.CanonicalSupplyChainAffectedPackageID(rawPkg, rawPURL); canon != "" {
 				addDep(evaluate.CatalogAssetKeyKindPackageID, "", canon)
 			}
@@ -374,10 +374,10 @@ func ExtractAssetKeys(envelopes []facts.Envelope) ([]AssetDependencyKey, []evalu
 				addDep(CatalogAssetKeyKindOSLookup, vendor, src)
 			}
 		case facts.SecurityAlertRepositoryAlertFactKind:
-			if evaluate.SecurityAlertIsClosedProviderState(payloadcore.PayloadStr(env.Payload, "provider_state")) {
+			if evaluate.SecurityAlertIsClosedProviderState(payload.PayloadStr(env.Payload, "provider_state")) {
 				continue
 			}
-			addDep(evaluate.CatalogAssetKeyKindPackageID, "", payloadcore.PayloadStr(env.Payload, "package_id"))
+			addDep(evaluate.CatalogAssetKeyKindPackageID, "", payload.PayloadStr(env.Payload, "package_id"))
 			if pkg, ok := SupplyChainImpactManifestDependencyPackage(env); ok {
 				eco := string(packageidentity.NormalizeEcosystem(packageidentity.Ecosystem(pkg.Ecosystem)))
 				for _, key := range evaluate.AffectedPackageConsumptionKeys(pkg) {
@@ -404,12 +404,12 @@ func extractEnvelopeCVEIDs(env facts.Envelope, out []string) []string {
 		out = appendUpstreamCVEKeys(out, env.Payload)
 		out = appendAliasIDs(out, env.Payload)
 	case chain.VulnerabilityEPSSScoreFactKind, chain.VulnerabilityKnownExploitedFactKind:
-		if id := payloadcore.FirstNonBlank(suppress.SupplyChainCVEID(env.Payload), payloadcore.PayloadStr(env.Payload, "cve")); id != "" {
+		if id := payload.FirstNonBlank(suppress.SupplyChainCVEID(env.Payload), payload.PayloadStr(env.Payload, "cve")); id != "" {
 			out = append(out, id)
 		}
 	case chain.VulnerabilitySuppressionFactKind:
-		if scopeMap := payloadcore.PayloadMap(env.Payload, "scope"); scopeMap != nil {
-			if id := payloadcore.PayloadStr(scopeMap, "cve_id"); id != "" {
+		if scopeMap := payload.PayloadMap(env.Payload, "scope"); scopeMap != nil {
+			if id := payload.PayloadStr(scopeMap, "cve_id"); id != "" {
 				out = append(out, id)
 			}
 		}
@@ -429,5 +429,5 @@ func ExtractVulnInvalidationCVEIDs(envelopes []facts.Envelope) []string {
 	for _, env := range envelopes {
 		cveIDs = extractEnvelopeCVEIDs(env, cveIDs)
 	}
-	return payloadcore.UniqueSortedStrings(cveIDs)
+	return payload.UniqueSortedStrings(cveIDs)
 }

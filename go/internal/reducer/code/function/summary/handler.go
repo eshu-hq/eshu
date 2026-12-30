@@ -18,7 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/affected"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -164,7 +164,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("decode code function summaries: %w", err)
 	}
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainCodeFunctionSummary, intent.ScopeID, intent.GenerationID, summaryQuarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainCodeFunctionSummary, intent.ScopeID, intent.GenerationID, summaryQuarantined)
 
 	current, err := h.Writer.LoadSnapshot(ctx)
 	if err != nil {
@@ -214,7 +214,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		if err != nil {
 			return reducercontract.Result{}, fmt.Errorf("decode code function sources: %w", err)
 		}
-		inputInvalidCount += factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainCodeFunctionSummary, intent.ScopeID, intent.GenerationID, sourceQuarantined)
+		inputInvalidCount += decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainCodeFunctionSummary, intent.ScopeID, intent.GenerationID, sourceQuarantined)
 		for _, repo := range codeFunctionSourceRepos(effects, sources, codeFunctionSummaryCompanionRepo(fullSnapshot, repo)) {
 			if err := h.SourceWriter.ReplaceSources(ctx, repo, codeFunctionSourcesForRepo(repo, sources), now); err != nil {
 				return reducercontract.Result{}, fmt.Errorf("persist code function sources for repo %q: %w", repo, err)
@@ -286,7 +286,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	// Summaries are fixpoint inputs by definition: this handler runs no
 	// graph gate read of its own (issue #6923), so the signal is always an
 	// explicit 1 rather than gated on an affected-repo count.
-	subSignals := affected.WithRefreshSignal(factdecode.InputInvalidSubSignals(inputInvalidCount), 1)
+	subSignals := affected.WithRefreshSignal(decode.InputInvalidSubSignals(inputInvalidCount), 1)
 
 	return reducercontract.Result{
 		IntentID: intent.IntentID,

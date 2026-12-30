@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 func TestExtractCodeCallRowsResolvesPythonModuleAndFromImports(t *testing.T) {
@@ -114,7 +114,7 @@ func TestExtractCodeCallRowsResolvesPythonModuleAndFromImports(t *testing.T) {
 	}
 	fileData := envelopes[1].Payload["parsed_file_data"].(map[string]any)
 	importTargets := shared.ImportedTargets(
-		payloadcore.MapSlice(fileData["imports"]),
+		payload.MapSlice(fileData["imports"]),
 		map[string]any{
 			"name":      "helper",
 			"full_name": "mb.helper",

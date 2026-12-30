@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 const
@@ -360,7 +360,7 @@ func aliasRecordDenied(record aliasGroupRecord, config advisory.SupplyChainAlias
 // deny-listed id itself: its CVE id or any of its aliases. The deny sweep
 // keeps recordless observations by default and consults this for the ones
 // it must still drop.
-func aliasObservationDenied(cve supplychainmodel.ImpactCVE, config advisory.SupplyChainAliasGroupConfig) bool {
+func aliasObservationDenied(cve model.ImpactCVE, config advisory.SupplyChainAliasGroupConfig) bool {
 	if cve.CVEID != "" {
 		if _, denied := config.Deny[cve.CVEID]; denied {
 			return true
@@ -377,7 +377,7 @@ func aliasObservationDenied(cve supplychainmodel.ImpactCVE, config advisory.Supp
 // aliasGroupRecords folds native observations into advisory records keyed by
 // AdvisoryID. Upstream copies contribute no alias edges, so one DSA can never
 // bridge the CVEs it covers into one component through its own copies.
-func aliasGroupRecords(cves []supplychainmodel.ImpactCVE, config advisory.SupplyChainAliasGroupConfig) []aliasGroupRecord {
+func aliasGroupRecords(cves []model.ImpactCVE, config advisory.SupplyChainAliasGroupConfig) []aliasGroupRecord {
 	// Index into records, not pointers: taking a new address per observation
 	// escapes to the heap on every record.
 	byAdvisory := make(map[string]int, len(cves))

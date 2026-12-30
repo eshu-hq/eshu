@@ -48,6 +48,16 @@ func ParseDomain(raw string) (reducercontract.Domain, error) {
 	return reducercontract.ParseDomain(raw)
 }
 
+// Re-exported AWS EC2/IAM/S3 domain identifiers from [reducercontract]; full
+// domain contracts live in aws/ec2/instance, aws/ec2/profile,
+// aws/iam/instance/profile, and aws/s3/grant.
+const (
+	DomainEC2InstanceIdentityMaterialization      = reducercontract.DomainEC2InstanceIdentityMaterialization
+	DomainEC2UsesProfileMaterialization           = reducercontract.DomainEC2UsesProfileMaterialization
+	DomainIAMInstanceProfileRoleMaterialization   = reducercontract.DomainIAMInstanceProfileRoleMaterialization
+	DomainS3ExternalPrincipalGrantMaterialization = reducercontract.DomainS3ExternalPrincipalGrantMaterialization
+)
+
 const (
 	// WorkerLaneVulnImpact is the canonical stateless worker lane for
 	// vulnerability-impact and advisory-group projection work (#11939).

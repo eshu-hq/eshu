@@ -14,8 +14,8 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -69,17 +69,17 @@ func Domains() []string {
 // main reducer claim/execute/ack loop.
 type Runner struct {
 	IntentReader        IntentReader
-	LeaseManager        sharedintent.PartitionLeaseManager
-	EdgeWriter          sharedintent.EdgeWriter
-	AcceptedGen         sharedintent.AcceptedGenerationLookup
-	AcceptedGenPrefetch sharedintent.AcceptedGenerationPrefetch
-	ReadinessLookup     gpphase.ReadinessLookup
-	ReadinessPrefetch   gpphase.ReadinessPrefetch
+	LeaseManager        model.PartitionLeaseManager
+	EdgeWriter          model.EdgeWriter
+	AcceptedGen         model.AcceptedGenerationLookup
+	AcceptedGenPrefetch model.AcceptedGenerationPrefetch
+	ReadinessLookup     readiness.ReadinessLookup
+	ReadinessPrefetch   readiness.ReadinessPrefetch
 	// EndpointPresenceLookup answers property-keyed (repo_id, path) :Endpoint
 	// presence for the DomainHandlesRoute readiness gate (#2809). A nil lookup
 	// disables the gate, leaving handles_route — and every other domain —
 	// byte-identical to its pre-#2809 behavior.
-	EndpointPresenceLookup gpphase.EndpointPresenceLookup
+	EndpointPresenceLookup readiness.EndpointPresenceLookup
 	// RefreshFenceLookup gates the repo-wide-retract domains (handles_route,
 	// runs_in, invokes_cloud_action) so each repo's single repo-wide retract runs
 	// once via its refresh intent and per-edge writes are held until it completes

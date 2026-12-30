@@ -10,7 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 )
 
 // This file stayed in the reducer root for the same reason as
@@ -61,10 +61,10 @@ func TestBuildSecurityAlertReconciliationsUsesScopedNpmLockfileEvidence(t *testi
 	}
 
 	decisions := securityAlertDecisionsByFactID(
-		securityalert.BuildSecurityAlertReconciliations(envelopes, correlation.ExtractSecurityAlertManifestConsumptions),
+		alert.BuildSecurityAlertReconciliations(envelopes, correlation.ExtractSecurityAlertManifestConsumptions),
 	)
 	decision := decisions["alert-scoped-lockfile"]
-	if got, want := decision.Status, securityalert.SecurityAlertReconciliationMatched; got != want {
+	if got, want := decision.Status, alert.SecurityAlertReconciliationMatched; got != want {
 		t.Fatalf("Status = %q, want %q; reason=%q", got, want, decision.Reason)
 	}
 	if got, want := decision.ObservedVersion, "2.4.1"; got != want {
@@ -82,7 +82,7 @@ func TestBuildSecurityAlertReconciliationsKeepsScopedNpmProviderOnlyWithoutOwned
 	t.Parallel()
 
 	repoID := "repo://github/acme/api"
-	decisions := securityAlertDecisionsByFactID(securityalert.BuildSecurityAlertReconciliations([]facts.Envelope{
+	decisions := securityAlertDecisionsByFactID(alert.BuildSecurityAlertReconciliations([]facts.Envelope{
 		securityAlertEnvelope("alert-scoped-provider-only", repoID, map[string]any{
 			"provider":              "github_dependabot",
 			"provider_alert_number": int64(23),
@@ -100,7 +100,7 @@ func TestBuildSecurityAlertReconciliationsKeepsScopedNpmProviderOnlyWithoutOwned
 	}, correlation.ExtractSecurityAlertManifestConsumptions))
 
 	decision := decisions["alert-scoped-provider-only"]
-	if got, want := decision.Status, securityalert.SecurityAlertReconciliationProviderOnly; got != want {
+	if got, want := decision.Status, alert.SecurityAlertReconciliationProviderOnly; got != want {
 		t.Fatalf("Status = %q, want fail-closed %q", got, want)
 	}
 	if got, want := decision.ReasonCode, "owned_dependency_missing"; got != want {

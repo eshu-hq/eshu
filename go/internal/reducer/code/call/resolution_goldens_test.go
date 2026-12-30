@@ -6,7 +6,7 @@ package call
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -93,8 +93,8 @@ func runCallResolutionGoldens(t *testing.T, goldens []callResolutionGolden) {
 
 			resolvedForbidden := func(target string) (string, bool) {
 				for _, row := range rows {
-					if payloadcore.AnyToString(row["callee_entity_id"]) == target {
-						return payloadcore.AnyToString(row["resolution_method"]), true
+					if payload.AnyToString(row["callee_entity_id"]) == target {
+						return payload.AnyToString(row["resolution_method"]), true
 					}
 				}
 				return "", false
@@ -134,8 +134,8 @@ func runCallResolutionGoldens(t *testing.T, goldens []callResolutionGolden) {
 
 			gotMethod, found := "", false
 			for _, row := range rows {
-				if payloadcore.AnyToString(row["callee_entity_id"]) == g.wantCallee {
-					gotMethod, found = payloadcore.AnyToString(row["resolution_method"]), true
+				if payload.AnyToString(row["callee_entity_id"]) == g.wantCallee {
+					gotMethod, found = payload.AnyToString(row["resolution_method"]), true
 					break
 				}
 			}

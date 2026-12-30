@@ -10,10 +10,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // EC2 instance-node hold outcomes, logged as ec2_node_hold on completion so an
@@ -71,7 +71,7 @@ func (h ObservabilityCoverageMaterializationHandler) scopeCarriesAWSObservabilit
 	ctx context.Context,
 	intent reducercontract.Intent,
 ) (bool, error) {
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx, h.FactLoader, intent.ScopeID, intent.GenerationID,
 		[]string{cloud.AWSResourceFactKind},
 	)
@@ -83,9 +83,9 @@ func (h ObservabilityCoverageMaterializationHandler) scopeCarriesAWSObservabilit
 		if envelope.FactKind != cloud.AWSResourceFactKind {
 			continue
 		}
-		resource, err := schemadecode.DecodeAWSResource(envelope)
+		resource, err := schema.DecodeAWSResource(envelope)
 		if err != nil {
-			if _, _, fatal := factdecode.PartitionDecodeFailures(envelope, err); fatal != nil {
+			if _, _, fatal := decode.PartitionDecodeFailures(envelope, err); fatal != nil {
 				return false, fatal
 			}
 			// Fail closed: a quarantined aws_resource payload may have been
@@ -122,11 +122,11 @@ func (h ObservabilityCoverageMaterializationHandler) canonicalNodesReady(
 	if !requiresAWS {
 		return true, ec2NodeHoldNotRequired, nil
 	}
-	key, ok := gpphase.KeyFromScope(intent.ScopeID, intent.GenerationID, intent.EntityKeys, gpphase.KeyspaceCloudResourceUID)
+	key, ok := readiness.KeyFromScope(intent.ScopeID, intent.GenerationID, intent.EntityKeys, readiness.KeyspaceCloudResourceUID)
 	if !ok {
 		return false, "", nil
 	}
-	ready, found := h.ReadinessLookup(key, gpphase.PhaseCanonicalNodesCommitted)
+	ready, found := h.ReadinessLookup(key, readiness.PhaseCanonicalNodesCommitted)
 	if !found || !ready {
 		return false, "", nil
 	}
@@ -140,11 +140,11 @@ func (h ObservabilityCoverageMaterializationHandler) canonicalNodesReady(
 	// deferral error is budget-safe (ObservabilityCoverageNodesNotReadyFailureClass
 	// is nonCounting), so an early claim retries instead of writing a partial
 	// edge set.
-	ec2Key, ok := gpphase.KeyFromScope(intent.ScopeID, intent.GenerationID, []string{"ec2_instance_node_materialization:" + intent.ScopeID}, gpphase.KeyspaceCloudResourceUID)
+	ec2Key, ok := readiness.KeyFromScope(intent.ScopeID, intent.GenerationID, []string{"ec2_instance_node_materialization:" + intent.ScopeID}, readiness.KeyspaceCloudResourceUID)
 	if !ok {
 		return false, "", nil
 	}
-	if ec2Ready, found := h.ReadinessLookup(ec2Key, gpphase.PhaseCanonicalNodesCommitted); found && ec2Ready {
+	if ec2Ready, found := h.ReadinessLookup(ec2Key, readiness.PhaseCanonicalNodesCommitted); found && ec2Ready {
 		return true, ec2NodeHoldSatisfied, nil
 	}
 	// The EC2 phase is published only for a scope generation that carries an
@@ -171,7 +171,7 @@ func (h ObservabilityCoverageMaterializationHandler) scopeCarriesEC2InstancePost
 	ctx context.Context,
 	intent reducercontract.Intent,
 ) (bool, error) {
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx, h.FactLoader, intent.ScopeID, intent.GenerationID,
 		[]string{cloud.EC2InstancePostureFactKind},
 	)

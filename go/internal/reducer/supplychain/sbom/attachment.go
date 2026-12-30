@@ -14,9 +14,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -170,7 +170,7 @@ type activeSBOMAttestationAttachmentFactLoader interface {
 // hosts through SSM host platform anchors loaded cross-scope by instance.
 
 type SBOMAttestationAttachmentHandler struct {
-	FactLoader  factload.FactLoader
+	FactLoader  load.FactLoader
 	Writer      SBOMAttestationAttachmentWriter
 	Instruments *telemetry.Instruments
 	// ComponentProjector, when set, also projects the generation's
@@ -195,7 +195,7 @@ func (h SBOMAttestationAttachmentHandler) Handle(ctx context.Context, intent red
 		return reducercontract.Result{}, fmt.Errorf("sbom attestation attachment writer is required")
 	}
 
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
@@ -249,7 +249,7 @@ func (h SBOMAttestationAttachmentHandler) Handle(ctx context.Context, intent red
 		if err != nil {
 			return reducercontract.Result{}, fmt.Errorf("project sbom component read model: %w", err)
 		}
-		quarantinedFacts = factdecode.DedupeQuarantined(quarantinedFacts, projected.Quarantined)
+		quarantinedFacts = decode.DedupeQuarantined(quarantinedFacts, projected.Quarantined)
 	}
 	if h.GraphProjector != nil {
 		for _, in := range sbomGraphInputs(intent.ScopeID, intent.GenerationID, ownFacts, envelopes, decisions) {
@@ -258,7 +258,7 @@ func (h SBOMAttestationAttachmentHandler) Handle(ctx context.Context, intent red
 			}
 		}
 	}
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSBOMAttestationAttachment, intent.ScopeID, intent.GenerationID, quarantinedFacts)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSBOMAttestationAttachment, intent.ScopeID, intent.GenerationID, quarantinedFacts)
 	h.emitCounters(ctx, counts)
 
 	return reducercontract.Result{
@@ -281,7 +281,7 @@ func (h SBOMAttestationAttachmentHandler) loadActiveSBOMAttestationAttachmentFac
 	}
 	envelopes, err := loader.ListActiveSBOMAttestationAttachmentFacts(ctx, digests)
 	if err != nil {
-		return nil, factload.ClassifyFactLoadError(err)
+		return nil, load.ClassifyFactLoadError(err)
 	}
 	return envelopes, nil
 }
@@ -305,9 +305,9 @@ func (h SBOMAttestationAttachmentHandler) loadActiveSBOMAttestationAttachmentFac
 		if err != nil {
 			return nil, err
 		}
-		requested = payloadcore.UniqueSortedStrings(append(requested, next...))
+		requested = payload.UniqueSortedStrings(append(requested, next...))
 		envelopes = appendUniqueFactEnvelopes(envelopes, active...)
-		next = payloadcore.MissingStrings(sbomAttachmentActiveKeys(envelopes), requested)
+		next = payload.MissingStrings(sbomAttachmentActiveKeys(envelopes), requested)
 	}
 	return envelopes, nil
 }
@@ -369,7 +369,7 @@ func BuildSBOMAttestationAttachmentDecisions(envelopes []facts.Envelope) []SBOMA
 // intent for durable triage rather than silently degrading.
 func buildSBOMAttestationAttachmentDecisionsWithQuarantine(
 	envelopes []facts.Envelope,
-) ([]SBOMAttestationAttachmentDecision, []factdecode.QuarantinedFact, error) {
+) ([]SBOMAttestationAttachmentDecision, []decode.QuarantinedFact, error) {
 	index, quarantined, err := buildSBOMAttachmentIndex(envelopes)
 	if err != nil {
 		return nil, nil, err
@@ -407,50 +407,50 @@ func sbomAttachmentActiveKeys(envelopes []facts.Envelope) []string {
 		case chain.SBOMDocumentFactKind:
 			keys = append(
 				keys,
-				payloadcore.PayloadString(envelope.Payload, "subject_digest"),
-				payloadcore.PayloadString(envelope.Payload, "subject_id"),
-				payloadcore.PayloadString(envelope.Payload, "document_digest"),
-				payloadcore.PayloadString(envelope.Payload, "document_id"),
+				payload.PayloadString(envelope.Payload, "subject_digest"),
+				payload.PayloadString(envelope.Payload, "subject_id"),
+				payload.PayloadString(envelope.Payload, "document_digest"),
+				payload.PayloadString(envelope.Payload, "document_id"),
 			)
 		case chain.SBOMComponentFactKind:
-			keys = append(keys, payloadcore.PayloadString(envelope.Payload, "document_id"))
+			keys = append(keys, payload.PayloadString(envelope.Payload, "document_id"))
 		case chain.SBOMDependencyRelationshipFactKind:
-			keys = append(keys, payloadcore.PayloadString(envelope.Payload, "document_id"))
+			keys = append(keys, payload.PayloadString(envelope.Payload, "document_id"))
 		case chain.SBOMExternalReferenceFactKind:
-			keys = append(keys, payloadcore.PayloadString(envelope.Payload, "document_id"))
+			keys = append(keys, payload.PayloadString(envelope.Payload, "document_id"))
 		case chain.AttestationStatementFactKind:
 			keys = append(keys, PayloadStrings(envelope.Payload, "subject_digest", "subject_digests")...)
 			keys = append(
 				keys,
-				payloadcore.PayloadString(envelope.Payload, "statement_digest"),
-				payloadcore.PayloadString(envelope.Payload, "payload_digest"),
-				payloadcore.PayloadString(envelope.Payload, "statement_id"),
+				payload.PayloadString(envelope.Payload, "statement_digest"),
+				payload.PayloadString(envelope.Payload, "payload_digest"),
+				payload.PayloadString(envelope.Payload, "statement_id"),
 			)
 		case chain.AttestationSignatureVerificationFactKind:
 			keys = append(
 				keys,
-				payloadcore.PayloadString(envelope.Payload, "statement_id"),
-				payloadcore.PayloadString(envelope.Payload, "document_id"),
+				payload.PayloadString(envelope.Payload, "statement_id"),
+				payload.PayloadString(envelope.Payload, "document_id"),
 			)
 		case chain.AttestationSLSAProvenanceFactKind:
-			keys = append(keys, payloadcore.PayloadString(envelope.Payload, "statement_id"))
+			keys = append(keys, payload.PayloadString(envelope.Payload, "statement_id"))
 		case chain.SBOMWarningFactKind:
 			keys = append(
 				keys,
-				payloadcore.PayloadString(envelope.Payload, "document_id"),
-				payloadcore.PayloadString(envelope.Payload, "statement_id"),
+				payload.PayloadString(envelope.Payload, "document_id"),
+				payload.PayloadString(envelope.Payload, "statement_id"),
 			)
 		case chain.OCIImageReferrerFactKind:
 			keys = append(
 				keys,
-				payloadcore.PayloadString(envelope.Payload, "subject_digest"),
-				payloadcore.PayloadString(envelope.Payload, "referrer_digest"),
+				payload.PayloadString(envelope.Payload, "subject_digest"),
+				payload.PayloadString(envelope.Payload, "referrer_digest"),
 			)
 		case reducercontract.ContainerImageIdentityFactKind:
-			keys = append(keys, payloadcore.PayloadString(envelope.Payload, "digest"))
+			keys = append(keys, payload.PayloadString(envelope.Payload, "digest"))
 		}
 	}
-	return payloadcore.UniqueSortedStrings(keys)
+	return payload.UniqueSortedStrings(keys)
 }
 
 func appendUniqueFactEnvelopes(envelopes []facts.Envelope, active ...facts.Envelope) []facts.Envelope {

@@ -7,13 +7,13 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 func TestExtractRationaleEdgeRowsTopLevelCommentsPrecedeNestedPoison(t *testing.T) {
 	t.Parallel()
 	const poisonText = "nested poison must lose to top-level comments"
-	envelope := facts.Envelope{FactKind: factload.FactKindContentEntity, Payload: map[string]any{
+	envelope := facts.Envelope{FactKind: load.FactKindContentEntity, Payload: map[string]any{
 		"repo_id": "repo-1", "entity_id": "content-entity:one", "relative_path": "src/one.py",
 		"rationale_comments": []any{map[string]any{"kind": "WHY", "text": "selected"}},
 		"entity_metadata": map[string]any{"rationale_comments": []any{
@@ -48,15 +48,15 @@ func TestExtractRationaleEdgeRowsRejectsMalformedEnvelopes(t *testing.T) {
 		envelope facts.Envelope
 	}{
 		{"wrong fact kind", facts.Envelope{FactKind: "file", Payload: validPayload()}},
-		{"tombstone", facts.Envelope{FactKind: factload.FactKindContentEntity, IsTombstone: true, Payload: validPayload()}},
-		{"missing repo", facts.Envelope{FactKind: factload.FactKindContentEntity, Payload: func() map[string]any { p := validPayload(); delete(p, "repo_id"); return p }()}},
-		{"blank entity", facts.Envelope{FactKind: factload.FactKindContentEntity, Payload: func() map[string]any { p := validPayload(); p["entity_id"] = " "; return p }()}},
-		{"blank kind", facts.Envelope{FactKind: factload.FactKindContentEntity, Payload: func() map[string]any {
+		{"tombstone", facts.Envelope{FactKind: load.FactKindContentEntity, IsTombstone: true, Payload: validPayload()}},
+		{"missing repo", facts.Envelope{FactKind: load.FactKindContentEntity, Payload: func() map[string]any { p := validPayload(); delete(p, "repo_id"); return p }()}},
+		{"blank entity", facts.Envelope{FactKind: load.FactKindContentEntity, Payload: func() map[string]any { p := validPayload(); p["entity_id"] = " "; return p }()}},
+		{"blank kind", facts.Envelope{FactKind: load.FactKindContentEntity, Payload: func() map[string]any {
 			p := validPayload()
 			p["entity_metadata"].(map[string]any)["rationale_comments"] = []any{map[string]any{"kind": " ", "text": "text"}}
 			return p
 		}()}},
-		{"blank text", facts.Envelope{FactKind: factload.FactKindContentEntity, Payload: func() map[string]any {
+		{"blank text", facts.Envelope{FactKind: load.FactKindContentEntity, Payload: func() map[string]any {
 			p := validPayload()
 			p["entity_metadata"].(map[string]any)["rationale_comments"] = []any{map[string]any{"kind": "WHY", "text": " "}}
 			return p
@@ -74,7 +74,7 @@ func TestExtractRationaleEdgeRowsRejectsMalformedEnvelopes(t *testing.T) {
 	}
 
 	poison := facts.Envelope{FactKind: "file", Payload: validPayload()}
-	poison.FactKind = factload.FactKindContentEntity
+	poison.FactKind = load.FactKindContentEntity
 	repos, rows := ExtractRationaleEdgeRows([]facts.Envelope{poison})
 	if len(repos) != 1 || len(rows) != 1 {
 		t.Fatalf("FactKind-only repair projected repos:%v rows:%#v, want one otherwise valid edge", repos, rows)

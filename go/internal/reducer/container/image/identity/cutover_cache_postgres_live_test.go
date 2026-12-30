@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 )
 
 func TestPostgresContainerImageIdentityMarkerInvalidatesOpenTransactionCache(
@@ -45,7 +45,7 @@ func TestPostgresContainerImageIdentityMarkerInvalidatesOpenTransactionCache(
 		scopeID,
 		generationID,
 	)
-	if err := factwrite.BatchInsertFacts(ctx, tx, []factwrite.Row{first}); err != nil {
+	if err := write.BatchInsertFacts(ctx, tx, []write.Row{first}); err != nil {
 		t.Fatalf("prime open cutover cache: %v", err)
 	}
 	if err := execContainerImageIdentityCutoverFence(
@@ -65,7 +65,7 @@ func TestPostgresContainerImageIdentityMarkerInvalidatesOpenTransactionCache(
 	)
 	assertContainerImageIdentityLegacyStatementRejected(
 		t,
-		factwrite.BatchInsertFacts(ctx, tx, []factwrite.Row{second}),
+		write.BatchInsertFacts(ctx, tx, []write.Row{second}),
 	)
 	if err := tx.Rollback(); err != nil {
 		t.Fatalf("roll back open-marker-open transaction: %v", err)
@@ -134,10 +134,10 @@ func TestPostgresContainerImageIdentityCutoverCacheFollowsTransactionBoundaries(
 		scopeID,
 		generationID,
 	)
-	if err := factwrite.BatchInsertFacts(
+	if err := write.BatchInsertFacts(
 		ctx,
 		conn,
-		[]factwrite.Row{afterRollback},
+		[]write.Row{afterRollback},
 	); err != nil {
 		t.Fatalf("legacy write after marker rollback: %v", err)
 	}
@@ -168,10 +168,10 @@ func TestPostgresContainerImageIdentityCutoverCacheFollowsTransactionBoundaries(
 		scopeID,
 		generationID,
 	)
-	if err := factwrite.BatchInsertFacts(
+	if err := write.BatchInsertFacts(
 		ctx,
 		savepointTx,
-		[]factwrite.Row{afterSavepoint},
+		[]write.Row{afterSavepoint},
 	); err != nil {
 		t.Fatalf("legacy write after marker savepoint rollback: %v", err)
 	}
@@ -220,7 +220,7 @@ func TestPostgresContainerImageIdentityCutoverCacheFollowsTransactionBoundaries(
 	)
 	assertContainerImageIdentityLegacyStatementRejected(
 		t,
-		factwrite.BatchInsertFacts(ctx, conflictTx, []factwrite.Row{afterCommit}),
+		write.BatchInsertFacts(ctx, conflictTx, []write.Row{afterCommit}),
 	)
 	if err := conflictTx.Rollback(); err != nil {
 		t.Fatalf("roll back rejected legacy-write transaction: %v", err)
@@ -260,7 +260,7 @@ func TestPostgresContainerImageIdentityCutoverCacheRechecksAlternatingKeys(
 		t.Fatalf("begin alternating-key transaction: %v", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	rows := []factwrite.Row{
+	rows := []write.Row{
 		containerImageIdentityCutoverCacheLegacyRow(
 			"reducer_container_image_identity:5854-cache-a:first",
 			scopeA,
@@ -278,7 +278,7 @@ func TestPostgresContainerImageIdentityCutoverCacheRechecksAlternatingKeys(
 		),
 	}
 	for index := range rows {
-		if err := factwrite.BatchInsertFacts(ctx, tx, rows[index:index+1]); err != nil {
+		if err := write.BatchInsertFacts(ctx, tx, rows[index:index+1]); err != nil {
 			t.Fatalf("alternating-key legacy write %d: %v", index, err)
 		}
 	}
@@ -326,7 +326,7 @@ func containerImageIdentityCutoverCacheLegacyRow(
 	factID string,
 	scopeID string,
 	generationID string,
-) factwrite.Row {
+) write.Row {
 	row := containerImageIdentityLegacyLiveRow(factID, 0, false)
 	row.ScopeID = scopeID
 	row.GenerationID = generationID

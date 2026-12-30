@@ -17,6 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/evidence"
 )
 
@@ -371,7 +372,7 @@ func TestReducerContentionGateMultiLaneScalingAndMaintenanceIsolationLive(t *tes
 			pools = append(pools, pool)
 			queue := reducerqueue.NewReducerQueue(SQLDB{DB: pool}, fmt.Sprintf("%s-replica-%d", lane.Name, replica), 30*time.Second)
 			queue.ClaimDomains = lane.Domains
-			svc := reducer.Service{
+			svc := engine.Service{
 				PollInterval:      15 * time.Millisecond,
 				WorkSource:        queue,
 				Executor:          multiLaneExecutor{laneName: lane.Name, record: recordExecution},
@@ -397,7 +398,7 @@ func TestReducerContentionGateMultiLaneScalingAndMaintenanceIsolationLive(t *tes
 	}
 	maintReady := make(chan struct{})
 	maintRebuilder := &multiLaneMaintenanceRebuilder{ready: maintReady}
-	maintSvc := reducer.Service{
+	maintSvc := engine.Service{
 		Workers:         0,
 		MaintenanceOnly: true,
 		WorkSource:      maintSpy,

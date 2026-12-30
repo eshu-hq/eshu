@@ -9,11 +9,11 @@ import (
 	sbomv1 "github.com/eshu-hq/eshu-sdk/factschema/sbom/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/source"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sbomattest"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/sbom"
 )
 
 // slsaDigestAnchor is the SLSA-provenance-derived provenance for one
@@ -63,17 +63,17 @@ type slsaDigestAnchor struct {
 // (container_image_identity_evidence.go, container_image_identity_typed_evidence.go).
 func extractSLSADigestAnchorsWithQuarantine(
 	envelopes []facts.Envelope,
-) (map[string]slsaDigestAnchor, []factdecode.QuarantinedFact, error) {
+) (map[string]slsaDigestAnchor, []decode.QuarantinedFact, error) {
 	statementSubjects := map[string]string{}
 	verificationStatusByStatement := map[string]string{}
 	verificationFactIDByStatement := map[string]string{}
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, envelope := range envelopes {
 		switch envelope.FactKind {
 		case chain.AttestationStatementFactKind:
-			statement, err := schemadecode.DecodeAttestationStatement(envelope)
+			statement, err := schema.DecodeAttestationStatement(envelope)
 			if err != nil {
-				q, ok, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+				q, ok, fatal := decode.PartitionDecodeFailures(envelope, err)
 				if fatal != nil {
 					return nil, nil, fatal
 				}
@@ -85,17 +85,17 @@ func extractSLSADigestAnchorsWithQuarantine(
 			if statement.StatementID == "" {
 				continue
 			}
-			digests := payloadcore.UniqueSortedStrings(append(
-				[]string{payloadcore.DerefString(statement.SubjectDigest)},
+			digests := payload.UniqueSortedStrings(append(
+				[]string{payload.DerefString(statement.SubjectDigest)},
 				statement.SubjectDigests...,
 			))
 			if len(digests) == 1 {
 				statementSubjects[statement.StatementID] = digests[0]
 			}
 		case chain.AttestationSignatureVerificationFactKind:
-			verification, err := schemadecode.DecodeAttestationSignatureVerification(envelope)
+			verification, err := schema.DecodeAttestationSignatureVerification(envelope)
 			if err != nil {
-				q, ok, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+				q, ok, fatal := decode.PartitionDecodeFailures(envelope, err)
 				if fatal != nil {
 					return nil, nil, fatal
 				}
@@ -107,9 +107,9 @@ func extractSLSADigestAnchorsWithQuarantine(
 			if verification.StatementID == "" {
 				continue
 			}
-			status := sbomattest.NormalizedVerificationStatus(payloadcore.FirstNonBlank(
-				payloadcore.DerefString(verification.VerificationResult),
-				payloadcore.DerefString(verification.VerificationStatus),
+			status := sbom.NormalizedVerificationStatus(payload.FirstNonBlank(
+				payload.DerefString(verification.VerificationResult),
+				payload.DerefString(verification.VerificationStatus),
 			))
 			verificationStatusByStatement[verification.StatementID] = status
 			verificationFactIDByStatement[verification.StatementID] = envelope.FactID
@@ -125,9 +125,9 @@ func extractSLSADigestAnchorsWithQuarantine(
 		if envelope.FactKind != chain.AttestationSLSAProvenanceFactKind {
 			continue
 		}
-		provenance, err := schemadecode.DecodeAttestationSLSAProvenance(envelope)
+		provenance, err := schema.DecodeAttestationSLSAProvenance(envelope)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(envelope, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -152,15 +152,15 @@ func extractSLSADigestAnchorsWithQuarantine(
 			continue
 		}
 		anchor := byDigest[imageDigest]
-		anchor.commits = payloadcore.UniqueSortedStrings(append(anchor.commits, commit))
-		anchor.factIDs = payloadcore.UniqueSortedStrings(append(
+		anchor.commits = payload.UniqueSortedStrings(append(anchor.commits, commit))
+		anchor.factIDs = payload.UniqueSortedStrings(append(
 			anchor.factIDs,
 			envelope.FactID,
 			verificationFactIDByStatement[provenance.StatementID],
 		))
 		if sourceURL != "" {
 			if match, ok := matchOCIConfigSourceRepository(sourceURL, repositories); ok {
-				anchor.sourceRepositoryIDs = payloadcore.UniqueSortedStrings(append(anchor.sourceRepositoryIDs, match.RepositoryID))
+				anchor.sourceRepositoryIDs = payload.UniqueSortedStrings(append(anchor.sourceRepositoryIDs, match.RepositoryID))
 			}
 		}
 		byDigest[imageDigest] = anchor
@@ -178,13 +178,13 @@ func extractSLSADigestAnchorsWithQuarantine(
 // source convention.
 func slsaProvenanceCommitAndSource(provenance sbomv1.SLSAProvenance) (commit string, sourceURL string) {
 	if provenance.ConfigSource != nil {
-		configSourceURL := payloadcore.DerefString(provenance.ConfigSource.URI)
+		configSourceURL := payload.DerefString(provenance.ConfigSource.URI)
 		if configSourceCommit := slsaGitCommitDigest(provenance.ConfigSource.Digest); configSourceCommit != "" {
 			return configSourceCommit, slsaConfigSourceRepositoryURL(configSourceURL)
 		}
 	}
 	for _, material := range provenance.Materials {
-		uri := payloadcore.DerefString(material.URI)
+		uri := payload.DerefString(material.URI)
 		if !strings.HasPrefix(uri, "git+") {
 			continue
 		}
@@ -200,7 +200,7 @@ func slsaProvenanceCommitAndSource(provenance sbomv1.SLSAProvenance) (commit str
 // widely-used git-source convention) or "gitCommit" (an alternate algorithm
 // name some SLSA producers use).
 func slsaGitCommitDigest(digest map[string]string) string {
-	return strings.ToLower(strings.TrimSpace(payloadcore.FirstNonBlank(digest["sha1"], digest["gitCommit"])))
+	return strings.ToLower(strings.TrimSpace(payload.FirstNonBlank(digest["sha1"], digest["gitCommit"])))
 }
 
 // slsaConfigSourceRepositoryURL strips a SLSA config source/material URI down

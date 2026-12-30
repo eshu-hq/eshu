@@ -7,7 +7,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	reducerderivedv1 "github.com/eshu-hq/eshu-sdk/factschema/reducerderived/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // DecodeReducerPackageOwnershipCorrelation decodes one persisted
@@ -18,7 +18,7 @@ func DecodeReducerPackageOwnershipCorrelation(
 	correlation, err := factschema.DecodeReducerPackageOwnershipCorrelation(FactschemaEnvelope(env))
 	if err != nil {
 		return reducerderivedv1.PackageOwnershipCorrelation{},
-			factdecode.NewFactDecodeError(factschema.FactKindReducerPackageOwnershipCorrelation, err)
+			decode.NewFactDecodeError(factschema.FactKindReducerPackageOwnershipCorrelation, err)
 	}
 	return correlation, nil
 }
@@ -31,7 +31,7 @@ func DecodeReducerPackageConsumptionCorrelation(
 	correlation, err := factschema.DecodeReducerPackageConsumptionCorrelation(FactschemaEnvelope(env))
 	if err != nil {
 		return reducerderivedv1.PackageConsumptionCorrelation{},
-			factdecode.NewFactDecodeError(factschema.FactKindReducerPackageConsumptionCorrelation, err)
+			decode.NewFactDecodeError(factschema.FactKindReducerPackageConsumptionCorrelation, err)
 	}
 	return correlation, nil
 }
@@ -44,7 +44,7 @@ func DecodeReducerPackagePublicationCorrelation(
 	correlation, err := factschema.DecodeReducerPackagePublicationCorrelation(FactschemaEnvelope(env))
 	if err != nil {
 		return reducerderivedv1.PackagePublicationCorrelation{},
-			factdecode.NewFactDecodeError(factschema.FactKindReducerPackagePublicationCorrelation, err)
+			decode.NewFactDecodeError(factschema.FactKindReducerPackagePublicationCorrelation, err)
 	}
 	return correlation, nil
 }

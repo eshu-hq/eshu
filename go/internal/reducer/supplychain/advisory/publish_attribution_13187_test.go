@@ -9,19 +9,19 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	scevaluate "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // publishObservationRow builds one group observation for the publish-metadata
 // selector proofs below (eshu-hq/eshu#13187). PublishedAt is the only date the
 // selector reads; SourceUpdatedAt rides the same observation so the tests can
 // prove the full triple comes from one row.
-func publishObservationRow(factID, source, advisoryID, publishedAt, modifiedAt, withdrawnAt string) supplychainmodel.ImpactCVE {
-	return supplychainmodel.ImpactCVE{
+func publishObservationRow(factID, source, advisoryID, publishedAt, modifiedAt, withdrawnAt string) model.ImpactCVE {
+	return model.ImpactCVE{
 		FactID:          factID,
 		CVEID:           "CVE-2026-13187",
 		Source:          source,
@@ -52,7 +52,7 @@ func TestPublishObservationSkipsHigherRankedEmptyPublishedAt(t *testing.T) {
 
 	group := advisory.SupplyChainCVEGroup{
 		CveID: "CVE-2026-13187",
-		Observations: []supplychainmodel.ImpactCVE{
+		Observations: []model.ImpactCVE{
 			publishObservationRow("pub-ghsa", "ghsa", publishAttributionGHSAID, "", publishAttributionGHSAMod, ""),
 			publishObservationRow("pub-nvd", "nvd", publishAttributionNVDID, publishAttributionNVDAt, publishAttributionNVDMod, ""),
 		},
@@ -78,7 +78,7 @@ func TestPublishObservationSkipsUnparseablePublishedAt(t *testing.T) {
 
 	group := advisory.SupplyChainCVEGroup{
 		CveID: "CVE-2026-13187",
-		Observations: []supplychainmodel.ImpactCVE{
+		Observations: []model.ImpactCVE{
 			publishObservationRow("pub-ghsa", "ghsa", publishAttributionGHSAID, "not-a-date", publishAttributionGHSAMod, ""),
 			publishObservationRow("pub-nvd", "nvd", publishAttributionNVDID, publishAttributionNVDAt, publishAttributionNVDMod, ""),
 		},
@@ -97,7 +97,7 @@ func TestPublishObservationSkipsWithdrawn(t *testing.T) {
 
 	group := advisory.SupplyChainCVEGroup{
 		CveID: "CVE-2026-13187",
-		Observations: []supplychainmodel.ImpactCVE{
+		Observations: []model.ImpactCVE{
 			publishObservationRow("pub-ghsa", "ghsa", publishAttributionGHSAID, publishAttributionGHSAAt, publishAttributionGHSAMod, "2026-11-21T00:00:00Z"),
 			publishObservationRow("pub-nvd", "nvd", publishAttributionNVDID, publishAttributionNVDAt, publishAttributionNVDMod, ""),
 		},
@@ -116,7 +116,7 @@ func TestPublishObservationFallsBackToRepresentative(t *testing.T) {
 
 	group := advisory.SupplyChainCVEGroup{
 		CveID: "CVE-2026-13187",
-		Observations: []supplychainmodel.ImpactCVE{
+		Observations: []model.ImpactCVE{
 			publishObservationRow("pub-ghsa", "ghsa", publishAttributionGHSAID, "", publishAttributionGHSAMod, ""),
 			publishObservationRow("pub-nvd", "nvd", publishAttributionNVDID, "bogus", publishAttributionNVDMod, ""),
 		},
@@ -139,8 +139,8 @@ func TestPublishObservationFactIDTiebreakIsDeterministic(t *testing.T) {
 
 	low := publishObservationRow("pub-a-nvd", "nvd", publishAttributionNVDID, publishAttributionNVDAt, publishAttributionNVDMod, "")
 	high := publishObservationRow("pub-b-nvd", "nvd", "CVE-2026-13187-b", publishAttributionNVDAt, publishAttributionNVDMod, "")
-	forward := advisory.SupplyChainCVEGroup{CveID: "CVE-2026-13187", Observations: []supplychainmodel.ImpactCVE{low, high}}
-	reverse := advisory.SupplyChainCVEGroup{CveID: "CVE-2026-13187", Observations: []supplychainmodel.ImpactCVE{high, low}}
+	forward := advisory.SupplyChainCVEGroup{CveID: "CVE-2026-13187", Observations: []model.ImpactCVE{low, high}}
+	reverse := advisory.SupplyChainCVEGroup{CveID: "CVE-2026-13187", Observations: []model.ImpactCVE{high, low}}
 	if got := forward.PublishObservation().FactID; got != "pub-a-nvd" {
 		t.Fatalf("forward publishObservation = %q, want pub-a-nvd (lowest FactID)", got)
 	}
@@ -161,7 +161,7 @@ func TestPublishObservationForScopePrefersOriginScope(t *testing.T) {
 	ghsa.ScopeID, ghsa.GenerationID = "scope:origin-a", "generation:scope:origin-a"
 	nvd := publishObservationRow("pub-nvd", "nvd", publishAttributionNVDID, publishAttributionNVDAt, publishAttributionNVDMod, "")
 	nvd.ScopeID, nvd.GenerationID = "scope:origin-b", "generation:scope:origin-b"
-	group := advisory.SupplyChainCVEGroup{CveID: "CVE-2026-13187", Observations: []supplychainmodel.ImpactCVE{ghsa, nvd}}
+	group := advisory.SupplyChainCVEGroup{CveID: "CVE-2026-13187", Observations: []model.ImpactCVE{ghsa, nvd}}
 
 	got, ok := group.PublishObservationForScope(advisory.AdvisoryCopyScope{Scope: "scope:origin-b", Generation: "generation:scope:origin-b"})
 	if !ok || got.FactID != "pub-nvd" {
@@ -354,7 +354,7 @@ func TestPublishObservationForScopeEdgeCases(t *testing.T) {
 
 	group := advisory.SupplyChainCVEGroup{
 		CveID:        "CVE-2026-13187",
-		Observations: []supplychainmodel.ImpactCVE{nvdEmpty, nvdWithdrawn, nvdValid},
+		Observations: []model.ImpactCVE{nvdEmpty, nvdWithdrawn, nvdValid},
 	}
 	if got, ok := group.PublishObservationForScope(advisory.AdvisoryCopyScope{Scope: "scope:edge-empty", Generation: "generation:scope:edge-empty"}); ok {
 		t.Fatalf("empty PublishedAt origin matched (%q, true), want false", got.FactID)
@@ -484,7 +484,7 @@ func TestCPEPathPublishTripleCoversNonSBOMConstructors(t *testing.T) {
 			FactID:       "ns-maven-dep",
 			ScopeID:      "repo-ns-maven",
 			GenerationID: "gen-repo-ns-maven",
-			FactKind:     factload.FactKindContentEntity,
+			FactKind:     load.FactKindContentEntity,
 			ObservedAt:   time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC),
 			Payload: map[string]any{
 				"repo_id":       "repo-ns-maven",
@@ -549,14 +549,14 @@ func TestPublishObservationForScopeRanksAndTiebreaksWithinSameScope(t *testing.T
 	nvdHigh.ScopeID, nvdHigh.GenerationID = origin.Scope, origin.Generation
 
 	// Higher-ranked GHSA beats lower-ranked NVD in both input orders even when NVD has a lower FactID.
-	for _, obs := range [][]supplychainmodel.ImpactCVE{{nvdLow, ghsa}, {ghsa, nvdLow}} {
+	for _, obs := range [][]model.ImpactCVE{{nvdLow, ghsa}, {ghsa, nvdLow}} {
 		got, ok := (advisory.SupplyChainCVEGroup{CveID: "CVE-2026-13187", Observations: obs}).PublishObservationForScope(origin)
 		if !ok || got.FactID != "pub-z-ghsa" {
 			t.Fatalf("same-scope rank order = (%q, %v), want (pub-z-ghsa, true)", got.FactID, ok)
 		}
 	}
 	// Equal-ranked observations break ties deterministically by lowest FactID in both input orders.
-	for _, obs := range [][]supplychainmodel.ImpactCVE{{nvdHigh, nvdLow}, {nvdLow, nvdHigh}} {
+	for _, obs := range [][]model.ImpactCVE{{nvdHigh, nvdLow}, {nvdLow, nvdHigh}} {
 		got, ok := (advisory.SupplyChainCVEGroup{CveID: "CVE-2026-13187", Observations: obs}).PublishObservationForScope(origin)
 		if !ok || got.FactID != "pub-a-nvd" {
 			t.Fatalf("same-scope tiebreak = (%q, %v), want (pub-a-nvd, true)", got.FactID, ok)

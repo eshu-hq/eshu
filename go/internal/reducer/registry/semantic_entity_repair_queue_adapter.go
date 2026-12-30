@@ -7,7 +7,7 @@ import (
 	"context"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // semanticEntityRepairQueueAdapter adapts gpphase.PhaseRepairQueue to
@@ -21,15 +21,15 @@ import (
 // code/semantic's interface directly even though every field matches. This
 // adapter is the narrow translation the two named types need.
 type semanticEntityRepairQueueAdapter struct {
-	queue gpphase.PhaseRepairQueue
+	queue readiness.PhaseRepairQueue
 }
 
 // Enqueue converts code/semantic's local repair rows to gpphase's shape and
 // forwards to the wrapped queue.
 func (a semanticEntityRepairQueueAdapter) Enqueue(ctx context.Context, repairs []semantic.GraphProjectionPhaseRepair) error {
-	converted := make([]gpphase.PhaseRepair, len(repairs))
+	converted := make([]readiness.PhaseRepair, len(repairs))
 	for i, row := range repairs {
-		converted[i] = gpphase.PhaseRepair{
+		converted[i] = readiness.PhaseRepair{
 			Key:           row.Key,
 			Phase:         row.Phase,
 			CommittedAt:   row.CommittedAt,

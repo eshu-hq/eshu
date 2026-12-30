@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy"
 )
 
 func TestReducerAWSResourceTypeConstantsMatchFactSchema(t *testing.T) {
@@ -17,10 +17,10 @@ func TestReducerAWSResourceTypeConstantsMatchFactSchema(t *testing.T) {
 		got  string
 		want string
 	}{
-		"iam_role":   {got: iampolicy.ResourceTypeRole, want: awsv1.ResourceTypeIAMRole},
-		"iam_user":   {got: iampolicy.ResourceTypeUser, want: awsv1.ResourceTypeIAMUser},
-		"iam_policy": {got: iampolicy.ResourceTypePolicy, want: awsv1.ResourceTypeIAMPolicy},
-		"iam_group":  {got: iampolicy.ResourceTypeGroup, want: awsv1.ResourceTypeIAMGroup},
+		"iam_role":   {got: policy.ResourceTypeRole, want: awsv1.ResourceTypeIAMRole},
+		"iam_user":   {got: policy.ResourceTypeUser, want: awsv1.ResourceTypeIAMUser},
+		"iam_policy": {got: policy.ResourceTypePolicy, want: awsv1.ResourceTypeIAMPolicy},
+		"iam_group":  {got: policy.ResourceTypeGroup, want: awsv1.ResourceTypeIAMGroup},
 	}
 	for name, tt := range tests {
 		name, tt := name, tt

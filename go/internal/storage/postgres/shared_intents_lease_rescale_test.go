@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
@@ -233,7 +233,7 @@ func TestRepoDependencyAcceptanceUnitGateOrdersLeaseTakeoverAgainstPostgres(t *t
 		t.Fatalf("claim owner A = %v, %v; want true, nil", claimed, err)
 	}
 
-	keyA := reducer.RepoDependencyAcceptanceUnitGateKey{
+	keyA := dependency.RepoDependencyAcceptanceUnitGateKey{
 		Domain: domain, AcceptanceUnitID: repoID,
 		PartitionID: 0, PartitionCount: 4, LeaseOwner: ownerA,
 	}
@@ -247,7 +247,7 @@ func TestRepoDependencyAcceptanceUnitGateOrdersLeaseTakeoverAgainstPostgres(t *t
 	}
 	resultA := make(chan gateResult, 1)
 	go func() {
-		ran, gateErr := gate.WithAcceptanceUnit(ctx, keyA, func(context.Context, reducer.RepoDependencyProjectionIntentReader) error {
+		ran, gateErr := gate.WithAcceptanceUnit(ctx, keyA, func(context.Context, dependency.RepoDependencyProjectionIntentReader) error {
 			close(enteredA)
 			<-releaseA
 			return nil
@@ -271,7 +271,7 @@ func TestRepoDependencyAcceptanceUnitGateOrdersLeaseTakeoverAgainstPostgres(t *t
 	enteredB := make(chan struct{})
 	resultB := make(chan gateResult, 1)
 	go func() {
-		ran, gateErr := gate.WithAcceptanceUnit(ctx, keyB, func(context.Context, reducer.RepoDependencyProjectionIntentReader) error {
+		ran, gateErr := gate.WithAcceptanceUnit(ctx, keyB, func(context.Context, dependency.RepoDependencyProjectionIntentReader) error {
 			close(enteredB)
 			return nil
 		})
@@ -295,7 +295,7 @@ func TestRepoDependencyAcceptanceUnitGateOrdersLeaseTakeoverAgainstPostgres(t *t
 		t.Fatalf("owner B gate result = %+v, want ran without error", result)
 	}
 
-	staleRan, err := gate.WithAcceptanceUnit(ctx, keyA, func(context.Context, reducer.RepoDependencyProjectionIntentReader) error {
+	staleRan, err := gate.WithAcceptanceUnit(ctx, keyA, func(context.Context, dependency.RepoDependencyProjectionIntentReader) error {
 		t.Fatal("expired owner A callback ran after owner B took the shard")
 		return nil
 	})
@@ -334,7 +334,7 @@ func TestRepoDependencyAcceptanceUnitGateConnectionLossCannotTransferActiveShard
 		t.Fatalf("claim owner A = %v, %v; want true, nil", claimed, err)
 	}
 
-	keyA := reducer.RepoDependencyAcceptanceUnitGateKey{
+	keyA := dependency.RepoDependencyAcceptanceUnitGateKey{
 		Domain: domain, AcceptanceUnitID: repoID,
 		PartitionID: 0, PartitionCount: 4, LeaseOwner: ownerA,
 	}
@@ -344,7 +344,7 @@ func TestRepoDependencyAcceptanceUnitGateConnectionLossCannotTransferActiveShard
 	go func() {
 		_, gateErr := gate.WithAcceptanceUnit(ctx, keyA, func(
 			callbackCtx context.Context,
-			reader reducer.RepoDependencyProjectionIntentReader,
+			reader dependency.RepoDependencyProjectionIntentReader,
 		) error {
 			if _, ok := reader.(*SharedIntentStore); !ok {
 				return fmt.Errorf("transaction reader type = %T, want *SharedIntentStore", reader)

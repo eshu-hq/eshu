@@ -6,8 +6,8 @@ package reducer
 import (
 	"context"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
@@ -29,11 +29,11 @@ func (f *fakeEvidenceFactLoader) ListEvidenceFacts(_ context.Context, _ string) 
 }
 
 type recordingRepoDependencyIntentWriter struct {
-	rows [][]sharedintent.Row
+	rows [][]model.Row
 }
 
-func (r *recordingRepoDependencyIntentWriter) UpsertIntents(_ context.Context, rows []sharedintent.Row) error {
-	r.rows = append(r.rows, append([]sharedintent.Row(nil), rows...))
+func (r *recordingRepoDependencyIntentWriter) UpsertIntents(_ context.Context, rows []model.Row) error {
+	r.rows = append(r.rows, append([]model.Row(nil), rows...))
 	return nil
 }
 
@@ -41,11 +41,11 @@ func (r *recordingRepoDependencyIntentWriter) UpsertIntents(_ context.Context, r
 // UpsertIntents; this double does not model same-generation pruning.
 func (r *recordingRepoDependencyIntentWriter) ReplaceRepoDependencyGenerationIntents(
 	ctx context.Context,
-	req crossrepo.RepoDependencyGenerationReplace,
-) (crossrepo.RepoDependencyGenerationReplaceResult, error) {
-	rows := append(append([]sharedintent.Row(nil), req.RetractRows...), req.Rows...)
+	req repo.RepoDependencyGenerationReplace,
+) (repo.RepoDependencyGenerationReplaceResult, error) {
+	rows := append(append([]model.Row(nil), req.RetractRows...), req.Rows...)
 	if len(rows) == 0 {
-		return crossrepo.RepoDependencyGenerationReplaceResult{}, nil
+		return repo.RepoDependencyGenerationReplaceResult{}, nil
 	}
-	return crossrepo.RepoDependencyGenerationReplaceResult{}, r.UpsertIntents(ctx, rows)
+	return repo.RepoDependencyGenerationReplaceResult{}, r.UpsertIntents(ctx, rows)
 }

@@ -14,9 +14,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -65,12 +65,12 @@ type SecurityGroupRuleNodeWriter interface {
 // phase (alongside the endpoint and SG node phases), so edges never resolve
 // against rule nodes that have not committed.
 type SecurityGroupRuleMaterializationHandler struct {
-	FactLoader factload.FactLoader
+	FactLoader load.FactLoader
 	NodeWriter SecurityGroupRuleNodeWriter
 	// PhasePublisher records the canonical-nodes-committed readiness phase that
 	// gates the reachability edge projection. A nil publisher is a no-op so the
 	// additive domain stays safe to register before the edge slice is wired.
-	PhasePublisher gpphase.PhasePublisher
+	PhasePublisher readiness.PhasePublisher
 	// Instruments records the rule-nodes-materialized counter. Nil-safe.
 	Instruments *telemetry.Instruments
 }
@@ -95,7 +95,7 @@ func (h SecurityGroupRuleMaterializationHandler) Handle(
 	}
 
 	loadStart := time.Now()
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
@@ -121,7 +121,7 @@ func (h SecurityGroupRuleMaterializationHandler) Handle(
 	// (a missing required identity field) is quarantined as a visible
 	// input_invalid dead-letter — counter + structured error log — while the
 	// batch's valid facts still project below.
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSecurityGroupRuleMaterialization, intent.ScopeID, intent.GenerationID, reach.Quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSecurityGroupRuleMaterialization, intent.ScopeID, intent.GenerationID, reach.Quarantined)
 	extractDuration := time.Since(extractStart)
 
 	writeStart := time.Now()
@@ -138,12 +138,12 @@ func (h SecurityGroupRuleMaterializationHandler) Handle(
 	// committed; not publishing on an empty generation would block the edge slice
 	// forever.
 	phasePublishStart := time.Now()
-	if err := gpphase.PublishIntentGraphPhase(
+	if err := readiness.PublishIntentGraphPhase(
 		ctx,
 		h.PhasePublisher,
 		intent,
-		gpphase.KeyspaceSecurityGroupRuleUID,
-		gpphase.PhaseCanonicalNodesCommitted,
+		readiness.KeyspaceSecurityGroupRuleUID,
+		readiness.PhaseCanonicalNodesCommitted,
 		time.Now().UTC(),
 	); err != nil {
 		return reducercontract.Result{}, fmt.Errorf("publish canonical security group rule nodes phase: %w", err)
@@ -180,7 +180,7 @@ func (h SecurityGroupRuleMaterializationHandler) Handle(
 			inputInvalidCount,
 		),
 		CanonicalWrites: len(reach.RuleNodes),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 

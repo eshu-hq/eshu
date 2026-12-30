@@ -10,9 +10,9 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/objects"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/source"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 	k8sstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes"
 )
 
@@ -173,7 +173,7 @@ func decodeCrossScopeArgoApps(envelopes []facts.Envelope, inSnapshotUIDs map[str
 		if env.IsTombstone {
 			continue
 		}
-		decoded, decErr := schemadecode.DecodeKubernetesLiveGitOpsApplication(env)
+		decoded, decErr := schema.DecodeKubernetesLiveGitOpsApplication(env)
 		if decErr != nil {
 			continue
 		}

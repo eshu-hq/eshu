@@ -15,8 +15,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -57,7 +57,7 @@ type activePackageManifestDependencyFactLoader interface {
 // SecurityAlertReconciliationHandler compares provider alerts with owned Eshu
 // evidence without publishing supply-chain impact truth.
 type SecurityAlertReconciliationHandler struct {
-	FactLoader  factload.FactLoader
+	FactLoader  load.FactLoader
 	Writer      SecurityAlertReconciliationWriter
 	Instruments *telemetry.Instruments
 	// ExtractManifestConsumptions supplies the manifest/lockfile half of
@@ -164,12 +164,12 @@ func (h SecurityAlertReconciliationHandler) Handle(ctx context.Context, intent r
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
-	quarantined = factdecode.DedupeQuarantined(quarantined, scanningQuarantined)
+	quarantined = decode.DedupeQuarantined(quarantined, scanningQuarantined)
 	// Per-fact isolation: a malformed security_alert.repository_alert fact (one
 	// missing its required repository_id identity anchor) is quarantined as a
 	// visible input_invalid dead-letter — counter + structured error log — while
 	// every valid sibling alert still produces its reconciliation decision.
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSecurityAlertReconciliation, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSecurityAlertReconciliation, intent.ScopeID, intent.GenerationID, quarantined)
 	impactWait, err := h.resolveImpactWait(ctx, intent, decisions, earlyImpactState)
 	if err != nil {
 		if !isSecurityAlertImpactWaitDeferral(err) {
@@ -265,7 +265,7 @@ func (h SecurityAlertReconciliationHandler) Handle(ctx context.Context, intent r
 			impactWait.summarySuffix(),
 		CanonicalWrites: writeResult.CanonicalWrites,
 		SubDurations:    passStats.subDurations(),
-		SubSignals:      passStats.subSignals(impactWait.subSignals(factdecode.InputInvalidSubSignals(inputInvalidCount))),
+		SubSignals:      passStats.subSignals(impactWait.subSignals(decode.InputInvalidSubSignals(inputInvalidCount))),
 	}, nil
 }
 
@@ -273,7 +273,7 @@ func (h SecurityAlertReconciliationHandler) evaluateEnvelopes(
 	ctx context.Context,
 	envelopes []facts.Envelope,
 	partitioned bool,
-) ([]SecurityAlertReconciliationDecision, []factdecode.QuarantinedFact, int, int, string, time.Duration, time.Duration, error) {
+) ([]SecurityAlertReconciliationDecision, []decode.QuarantinedFact, int, int, string, time.Duration, time.Duration, error) {
 	var (
 		loadDur      time.Duration
 		matchDur     time.Duration
@@ -323,7 +323,7 @@ func (h SecurityAlertReconciliationHandler) evaluateEnvelopes(
 
 	batches := splitTriggerEnvelopesIntoBatches(envelopes)
 	allDecisions := make([]SecurityAlertReconciliationDecision, 0, len(triggerAlerts))
-	var allQuarantined []factdecode.QuarantinedFact
+	var allQuarantined []decode.QuarantinedFact
 	manifestCache := make(map[string][]facts.Envelope)
 
 	for _, batchEnvelopes := range batches {
@@ -385,7 +385,7 @@ func (h SecurityAlertReconciliationHandler) loadActiveEvidence(
 	}
 	envelopes, err := loader.ListActiveSecurityAlertReconciliationFacts(ctx, filter)
 	if err != nil {
-		return nil, factload.ClassifyFactLoadError(err)
+		return nil, load.ClassifyFactLoadError(err)
 	}
 	return envelopes, nil
 }
@@ -409,7 +409,7 @@ func (h SecurityAlertReconciliationHandler) loadActiveSecurityAlertRepositoryFac
 	}
 	repositories, err := loader.ListActiveRepositoryFacts(telemetry.ContextWithRepositoryCatalogDomain(ctx, string(reducercontract.DomainSecurityAlertReconciliation)))
 	if err != nil {
-		return nil, factload.ClassifyFactLoadError(err)
+		return nil, load.ClassifyFactLoadError(err)
 	}
 	return repositories, nil
 }

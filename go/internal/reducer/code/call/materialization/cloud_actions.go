@@ -10,12 +10,12 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/permissions"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // invokesCloudActionEvidenceSource labels INVOKES_CLOUD_ACTION edges so the
@@ -96,7 +96,7 @@ var cloudActionByServiceMethod = map[cloudActionServiceMethod]string{
 func resolveCloudAction(
 	service string,
 	method string,
-	catalog map[string]iamcan.Action,
+	catalog map[string]permissions.Action,
 ) (string, bool) {
 	service = strings.TrimSpace(service)
 	method = strings.TrimSpace(method)
@@ -139,23 +139,23 @@ func resolveCloudAction(
 func buildInvokesCloudActionIntentRows(
 	envelopes []facts.Envelope,
 	index shared.EntityIndex,
-	contextByRepoID map[string]sharedintent.ProjectionContext,
+	contextByRepoID map[string]model.ProjectionContext,
 	createdAt time.Time,
 	evidenceSource string,
-) ([]sharedintent.Row, int) {
+) ([]model.Row, int) {
 	if len(envelopes) == 0 || len(contextByRepoID) == 0 {
 		return nil, 0
 	}
 	if evidenceSource == "" {
 		evidenceSource = invokesCloudActionEvidenceSource
 	}
-	catalog := iamcan.CatalogByAction()
+	catalog := permissions.CatalogByAction()
 
-	intents := make([]sharedintent.Row, 0)
+	intents := make([]model.Row, 0)
 	seen := make(map[string]struct{})
 	unresolvedCallers := 0
 	for _, env := range envelopes {
-		if env.FactKind != factload.FactKindFile {
+		if env.FactKind != load.FactKindFile {
 			continue
 		}
 		repositoryID := payloadcore.PayloadStr(env.Payload, "repo_id")
@@ -216,7 +216,7 @@ func buildInvokesCloudActionIntentRows(
 				"reason":            codeprovenance.Reason(codeprovenance.MethodImportBinding),
 			}
 
-			intents = append(intents, sharedintent.Build(sharedintent.Input{
+			intents = append(intents, model.Build(model.Input{
 				ProjectionDomain: reducercontract.DomainInvokesCloudAction,
 				PartitionKey:     functionID + "->" + action,
 				ScopeID:          context.ScopeID,

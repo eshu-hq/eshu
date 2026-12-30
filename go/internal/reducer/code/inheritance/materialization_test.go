@@ -11,7 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 func TestInheritanceMaterializationHandlerRejectsMismatchedDomain(t *testing.T) {
@@ -495,7 +495,7 @@ func TestExtractInheritanceRowsDuplicateParentNameIsOrderIndependent(t *testing.
 func inheritanceEntityFacts() []facts.Envelope {
 	return []facts.Envelope{
 		{
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			ScopeID:  "scope-1",
 			Payload: map[string]any{
 				"repo_id":       "repo-1",

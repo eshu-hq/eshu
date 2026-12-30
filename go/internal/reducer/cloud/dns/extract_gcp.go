@@ -11,8 +11,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
 )
 
@@ -23,8 +23,8 @@ func buildGCPDNSItem(intent reducercontract.Intent, env facts.Envelope, rec gcpv
 	if zoneFullName == "" || recordName == "" || recordType == "" {
 		return extractedDNSItem{}
 	}
-	projectID := strings.TrimSpace(payloadcore.FirstNonBlank(
-		payloadcore.DerefString(rec.ManagedZoneProjectID),
+	projectID := strings.TrimSpace(payload.FirstNonBlank(
+		payload.DerefString(rec.ManagedZoneProjectID),
 		gcpProjectIDFromFullName(zoneFullName),
 	))
 	uid := facts.StableID(dnsRecordLabel, map[string]any{
@@ -35,7 +35,7 @@ func buildGCPDNSItem(intent reducercontract.Intent, env facts.Envelope, rec gcpv
 		"record_type":            recordType,
 	})
 	zoneUID := idx.resolveGCPZoneUID(projectID, zoneFullName)
-	zoneName := payloadcore.FirstNonBlank(idx.gcpZoneNames[zoneUID], gcpManagedZoneNameFromFullName(zoneFullName))
+	zoneName := payload.FirstNonBlank(idx.gcpZoneNames[zoneUID], gcpManagedZoneNameFromFullName(zoneFullName))
 	// rc.25 producers add plaintext record_name and targets beside the
 	// required fingerprints (eshu-hq/eshu-sdk#111). The record UID above stays
 	// anchored on the fingerprint so an upgraded producer replaces its legacy
@@ -43,11 +43,11 @@ func buildGCPDNSItem(intent reducercontract.Intent, env facts.Envelope, rec gcpv
 	// records: a plaintext name with fingerprint-only targets (TXT-style free
 	// text) keeps IsFingerprinted=true, and plaintext targets beside a blank
 	// record_name stay fingerprints so a fingerprint-named row stays true.
-	plaintextName := strings.TrimSpace(payloadcore.DerefString(rec.RecordName))
-	displayName := payloadcore.FirstNonBlank(plaintextName, recordName)
-	targets := payloadcore.CleanFactFilterValues(rec.TargetFingerprints)
+	plaintextName := strings.TrimSpace(payload.DerefString(rec.RecordName))
+	displayName := payload.FirstNonBlank(plaintextName, recordName)
+	targets := payload.CleanFactFilterValues(rec.TargetFingerprints)
 	fingerprinted := true
-	if plaintextTargets := payloadcore.CleanFactFilterValues(rec.Targets); plaintextName != "" && len(plaintextTargets) > 0 {
+	if plaintextTargets := payload.CleanFactFilterValues(rec.Targets); plaintextName != "" && len(plaintextTargets) > 0 {
 		targets = clouddns.NormalizeUnfingerprintedTargets(recordType, plaintextTargets)
 		fingerprinted = false
 	}
@@ -69,7 +69,7 @@ func buildGCPDNSItem(intent reducercontract.Intent, env facts.Envelope, rec gcpv
 			TTL: rec.TTLSeconds, Targets: targets,
 			TargetCloudResourceUID: targetUID, ZoneCloudResourceUID: zoneUID, IsFingerprinted: fingerprinted,
 		},
-		orderKey:       payloadcore.SourceOrderKey(env),
+		orderKey:       payload.SourceOrderKey(env),
 		zoneUnresolved: zoneUID == "",
 		targetMissing:  targetUID == "" && !targetAmbig && len(candidates) > 0,
 		targetAmbig:    targetAmbig,
@@ -100,7 +100,7 @@ func expandGCPProviderAccountAliases(accounts []providerAccountKey, envelopes []
 		if env.FactKind != cloud.GCPCloudResourceFactKind {
 			continue
 		}
-		resource, err := schemadecode.DecodeGCPCloudResource(env)
+		resource, err := schema.DecodeGCPCloudResource(env)
 		if err != nil {
 			continue
 		}

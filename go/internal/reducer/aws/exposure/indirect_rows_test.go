@@ -15,7 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
@@ -129,11 +129,11 @@ func TestExtractIndirectExposurePositivePrivateEC2BehindInternetALBAndWAFVariant
 		}),
 	}
 
-	albUID := cloudjoin.CloudResourceUID(acct, region, "aws_elbv2_load_balancer", albARN)
-	lisUID := cloudjoin.CloudResourceUID(acct, region, "aws_elbv2_listener", lisARN)
-	ruleUID := cloudjoin.CloudResourceUID(acct, region, "aws_elbv2_rule", ruleAR)
-	tgUID := cloudjoin.CloudResourceUID(acct, region, "aws_elbv2_target_group", tgARN)
-	ec2UID := cloudjoin.CloudResourceUID(acct, region, "aws_ec2_instance", "i-priv1")
+	albUID := join.CloudResourceUID(acct, region, "aws_elbv2_load_balancer", albARN)
+	lisUID := join.CloudResourceUID(acct, region, "aws_elbv2_listener", lisARN)
+	ruleUID := join.CloudResourceUID(acct, region, "aws_elbv2_rule", ruleAR)
+	tgUID := join.CloudResourceUID(acct, region, "aws_elbv2_target_group", tgARN)
+	ec2UID := join.CloudResourceUID(acct, region, "aws_ec2_instance", "i-priv1")
 
 	t.Run("protected L7 WAF", func(t *testing.T) {
 		waf := indirectResourceEnvelope("f-waf", acct, region, "aws_wafv2_web_acl", wafARN, wafARN, map[string]any{
@@ -261,7 +261,7 @@ func TestExtractIndirectExposureViaASGAndCloudFrontOriginBypass(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExtractIndirectExposureRows error = %v", err)
 	}
-	cfUID := cloudjoin.CloudResourceUID(acct, "aws-global", "aws_cloudfront_distribution", cfARN)
+	cfUID := join.CloudResourceUID(acct, "aws-global", "aws_cloudfront_distribution", cfARN)
 	var cfEdge map[string]any
 	for _, edge := range got.EdgeRows {
 		if edge["entry_point_uid"] == cfUID {
@@ -488,7 +488,7 @@ func TestExtractIndirectExposureCloudFrontCustomOriginHeaderAndCloudflareWAF(t *
 	if err != nil {
 		t.Fatalf("ExtractIndirectExposureRows error = %v", err)
 	}
-	cfUID := cloudjoin.CloudResourceUID(acct, "aws-global", "aws_cloudfront_distribution", cfARN)
+	cfUID := join.CloudResourceUID(acct, "aws-global", "aws_cloudfront_distribution", cfARN)
 	var cfEdge map[string]any
 	for _, edge := range got.EdgeRows {
 		if edge["entry_point_uid"] == cfUID {
@@ -550,13 +550,13 @@ func TestExtractIndirectExposureTargetHealthFiltering(t *testing.T) {
 		gotBackends[edge["backend_uid"].(string)] = true
 	}
 	for _, wantID := range []string{"i-healthy", "i-initial", "i-empty"} {
-		uid := cloudjoin.CloudResourceUID(acct, region, "aws_ec2_instance", wantID)
+		uid := join.CloudResourceUID(acct, region, "aws_ec2_instance", wantID)
 		if !gotBackends[uid] {
 			t.Fatalf("expected admitted target %s in EXPOSED_VIA edges, got %+v", wantID, got.EdgeRows)
 		}
 	}
 	for _, skipID := range []string{"i-unhealthy", "i-unused", "i-draining", "i-unavail"} {
-		uid := cloudjoin.CloudResourceUID(acct, region, "aws_ec2_instance", skipID)
+		uid := join.CloudResourceUID(acct, region, "aws_ec2_instance", skipID)
 		if gotBackends[uid] {
 			t.Fatalf("excluded target %s must NOT be marked exposed, got %+v", skipID, got.EdgeRows)
 		}
@@ -665,11 +665,11 @@ func TestExtractIndirectExposureDeterministicNonInternetLBs(t *testing.T) {
 		indirectRelEnvelope("ri6", acct, region, "elbv2_target_group_targets_instance", tgInt2, tgInt2, "i-intboth", ec2ARN(acct, region, "i-intboth"), "aws_ec2_instance", nil),
 	}
 
-	unkUID1 := cloudjoin.CloudResourceUID(acct, region, "aws_elbv2_load_balancer", unkALB1)
-	unkUID2 := cloudjoin.CloudResourceUID(acct, region, "aws_elbv2_load_balancer", unkALB2)
+	unkUID1 := join.CloudResourceUID(acct, region, "aws_elbv2_load_balancer", unkALB1)
+	unkUID2 := join.CloudResourceUID(acct, region, "aws_elbv2_load_balancer", unkALB2)
 	smallestUnknownUID := min(unkUID1, unkUID2)
-	intBackendUID := cloudjoin.CloudResourceUID(acct, region, "aws_ec2_instance", "i-intboth")
-	unkBackendUID := cloudjoin.CloudResourceUID(acct, region, "aws_ec2_instance", "i-unkboth")
+	intBackendUID := join.CloudResourceUID(acct, region, "aws_ec2_instance", "i-intboth")
+	unkBackendUID := join.CloudResourceUID(acct, region, "aws_ec2_instance", "i-unkboth")
 
 	revResources := slices.Clone(resources)
 	slices.Reverse(revResources)
@@ -765,7 +765,7 @@ func TestExtractIndirectExposureFromMixedWiresCloudflareEnvelopes(t *testing.T) 
 	if err != nil {
 		t.Fatalf("ExtractIndirectExposureFromMixed() error = %v", err)
 	}
-	cfUID := cloudjoin.CloudResourceUID(acct, "aws-global", "aws_cloudfront_distribution", cfARN)
+	cfUID := join.CloudResourceUID(acct, "aws-global", "aws_cloudfront_distribution", cfARN)
 	for _, edge := range got.EdgeRows {
 		if edge["entry_point_uid"] == cfUID {
 			if edge["waf_posture"] != WAFPostureProtectedL7 || edge["origin_bypass_risk"] != false {
@@ -778,17 +778,17 @@ func TestExtractIndirectExposureFromMixedWiresCloudflareEnvelopes(t *testing.T) 
 }
 
 type stubCrossScopeExposureLoaders struct {
-	globalRes cloudjoin.GlobalExposureTargetResult
+	globalRes join.GlobalExposureTargetResult
 	globalErr error
-	cfRes     cloudjoin.CloudflareWAFRulesetResult
+	cfRes     join.CloudflareWAFRulesetResult
 	cfErr     error
 }
 
-func (s stubCrossScopeExposureLoaders) LoadGlobalExposureTargets(_ context.Context, _, _ string) (cloudjoin.GlobalExposureTargetResult, error) {
+func (s stubCrossScopeExposureLoaders) LoadGlobalExposureTargets(_ context.Context, _, _ string) (join.GlobalExposureTargetResult, error) {
 	return s.globalRes, s.globalErr
 }
 
-func (s stubCrossScopeExposureLoaders) LoadCloudflareWAFRulesets(_ context.Context) (cloudjoin.CloudflareWAFRulesetResult, error) {
+func (s stubCrossScopeExposureLoaders) LoadCloudflareWAFRulesets(_ context.Context) (join.CloudflareWAFRulesetResult, error) {
 	return s.cfRes, s.cfErr
 }
 
@@ -866,8 +866,8 @@ func TestExtractIndirectExposureCloudflareWAFTruncatedEmitsUnknown(t *testing.T)
 		t.Fatal("CloudflareWAFTruncated = false, want true")
 	}
 
-	cfUnmatchedUID := cloudjoin.CloudResourceUID(acct, "aws-global", "aws_cloudfront_distribution", cfUnmatch)
-	cfMatchedUID := cloudjoin.CloudResourceUID(acct, "aws-global", "aws_cloudfront_distribution", cfMatch)
+	cfUnmatchedUID := join.CloudResourceUID(acct, "aws-global", "aws_cloudfront_distribution", cfUnmatch)
+	cfMatchedUID := join.CloudResourceUID(acct, "aws-global", "aws_cloudfront_distribution", cfMatch)
 	byEntry := make(map[string]map[string]any, len(got.EdgeRows))
 	for _, edge := range got.EdgeRows {
 		if uid, ok := edge["entry_point_uid"].(string); ok {
@@ -893,13 +893,13 @@ func TestExtractIndirectExposureCloudflareWAFTruncatedEmitsUnknown(t *testing.T)
 		RelationshipEnvelopes: rels,
 		AllEnvelopes:          append([]facts.Envelope{ec2Posture}, resEnvs...),
 		GlobalExposureTargets: stubCrossScopeExposureLoaders{
-			globalRes: cloudjoin.GlobalExposureTargetResult{
+			globalRes: join.GlobalExposureTargetResult{
 				Envelopes: []facts.Envelope{cfUnmatched},
 				Truncated: true,
 			},
 		},
 		CloudflareWAF: stubCrossScopeExposureLoaders{
-			cfRes: cloudjoin.CloudflareWAFRulesetResult{
+			cfRes: join.CloudflareWAFRulesetResult{
 				Envelopes: []facts.Envelope{cfWAFMatched},
 				Truncated: true,
 			},
@@ -1094,7 +1094,7 @@ func TestIndexCloudflareEnvelopesManagedL7Classification(t *testing.T) {
 		indirectRelEnvelope("r3", acct, region, "elbv2_target_group_targets_instance", tgARN, tgARN, "i-cfwaf1", ec2ARN(acct, region, "i-cfwaf1"), "aws_ec2_instance", nil),
 	}
 
-	cfUID := cloudjoin.CloudResourceUID(acct, "aws-global", "aws_cloudfront_distribution", cfARN)
+	cfUID := join.CloudResourceUID(acct, "aws-global", "aws_cloudfront_distribution", cfARN)
 
 	cases := []struct {
 		name        string
@@ -1350,9 +1350,9 @@ func TestExtractIndirectExposureCrossSliceInternalALBNeverClobbersSiblingBackend
 		t.Fatalf("internal ALB must emit 0 EXPOSED_VIA edges, got %+v", got.EdgeRows)
 	}
 
-	sibLambdaUID := cloudjoin.CloudResourceUID(acct, region, "aws_lambda_function", sibLmbARN)
-	localEC2UID := cloudjoin.CloudResourceUID(acct, region, "aws_ec2_instance", locEC2ID)
-	localLambdaUID := cloudjoin.CloudResourceUID(acct, region, "aws_lambda_function", locLmbARN)
+	sibLambdaUID := join.CloudResourceUID(acct, region, "aws_lambda_function", sibLmbARN)
+	localEC2UID := join.CloudResourceUID(acct, region, "aws_ec2_instance", locEC2ID)
+	localLambdaUID := join.CloudResourceUID(acct, region, "aws_lambda_function", locLmbARN)
 	nodeByUID := make(map[string]map[string]any, len(got.NodeRows))
 	for _, row := range got.NodeRows {
 		nodeByUID[row["uid"].(string)] = row
@@ -1442,7 +1442,7 @@ func TestCloudFrontWAFPostureAliasOrderAndAWSWAFMerge(t *testing.T) {
 		},
 	}
 
-	cfUID := cloudjoin.CloudResourceUID(acct, "aws-global", "aws_cloudfront_distribution", cfARN)
+	cfUID := join.CloudResourceUID(acct, "aws-global", "aws_cloudfront_distribution", cfARN)
 	cases := []struct {
 		name      string
 		aliases   []any

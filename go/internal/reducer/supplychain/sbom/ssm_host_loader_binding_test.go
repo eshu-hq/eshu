@@ -4,7 +4,7 @@
 package sbom_test
 
 import (
-	sbomattest "github.com/eshu-hq/eshu/go/internal/reducer/sbomattest"
+	sbomattest "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/sbom"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 

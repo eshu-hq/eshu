@@ -18,9 +18,10 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	containerimage "github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
+	crossscope "github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 	completionstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -302,7 +303,7 @@ WHERE work_item_id='sci_inflight_match'`); err != nil {
 	}
 	store := completionstore.NewCrossScopeCompletionStore(SQLDB{DB: db})
 	store.Now = func() time.Time { return now.Add(time.Second) }
-	runner := reducer.CrossScopeCompletionRunner{Queue: store, LeaseOwner: fanoutOwner, Instruments: instruments, Now: store.Now}
+	runner := engine.CrossScopeCompletionRunner{Queue: store, LeaseOwner: fanoutOwner, Instruments: instruments, Now: store.Now}
 	processed, fanoutRes, err := runner.RunOnce(ctx)
 	if err != nil || !processed || fanoutRes.IntentsEnqueued != 5 {
 		t.Fatalf("RunOnce() = processed=%v res=%+v err=%v, want 5 wakes", processed, fanoutRes, err)

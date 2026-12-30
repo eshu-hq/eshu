@@ -8,12 +8,12 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/cpe"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 const
@@ -50,10 +50,10 @@ type CpeConsumptionImpactPath struct {
 	anchor          string
 	evidenceFactIDs []string
 	evidenceKinds   []string
-	consumption     supplychainmodel.PackageConsumption
+	consumption     model.PackageConsumption
 	// hostApps carries the matched SSM host application rows a host-anchor
 	// finding publishes identity from; empty on consumption anchors.
-	HostApps []supplychainmodel.HostApplication
+	HostApps []model.HostApplication
 }
 
 // appendConsumptionProductImpactFindings builds one finding per owned,
@@ -61,10 +61,10 @@ type CpeConsumptionImpactPath struct {
 // consumption or SSM host application row joins, so the caller falls through
 // to the unanchored weak_product finding.
 func appendConsumptionProductImpactFindings(
-	cve supplychainmodel.ImpactCVE,
-	severityObservation supplychainmodel.ImpactCVE,
-	publish supplychainmodel.ImpactCVE,
-	product supplychainmodel.AffectedProduct,
+	cve model.ImpactCVE,
+	severityObservation model.ImpactCVE,
+	publish model.ImpactCVE,
+	product model.AffectedProduct,
 	index SupplyChainImpactIndex,
 	imagePathMissing []string,
 ) ([]scfinding.SupplyChainImpactFinding, bool) {
@@ -114,7 +114,7 @@ func appendConsumptionProductImpactFindings(
 // a repository or host actually observed the dependency. Results are sorted
 // and deduped by (repository, version) so the join is deterministic.
 func matchingConsumptionProductImpactPaths(
-	product supplychainmodel.AffectedProduct,
+	product model.AffectedProduct,
 	index SupplyChainImpactIndex,
 ) []CpeConsumptionImpactPath {
 	criteria := strings.TrimSpace(product.Criteria)
@@ -145,11 +145,11 @@ func matchingConsumptionProductImpactPaths(
 		coherentKey = cpe.ProductKey(coherentCPE.Vendor, coherentCPE.Product)
 	}
 	seenRows := make(map[string]struct{})
-	tryMavenRow := func(row supplychainmodel.PackageConsumption) {
+	tryMavenRow := func(row model.PackageConsumption) {
 		if strings.TrimSpace(row.RepositoryID) == "" {
 			return
 		}
-		if row.EvidenceKind == factload.FactKindContentEntity && len(index.manifestDeps) > 0 {
+		if row.EvidenceKind == load.FactKindContentEntity && len(index.manifestDeps) > 0 {
 			return
 		}
 		if mavenCPEHandledRow(coherentKey, row, index) {
@@ -197,7 +197,7 @@ func matchingConsumptionProductImpactPaths(
 			evidenceFactIDs: []string{app.FactID},
 			evidenceKinds:   []string{cloud.SSMHostApplicationFactKind},
 			anchor:          "host_inventory",
-			HostApps:        []supplychainmodel.HostApplication{app},
+			HostApps:        []model.HostApplication{app},
 		})
 	}
 	if len(raw) == 0 {
@@ -244,10 +244,10 @@ func matchingConsumptionProductImpactPaths(
 // unrelated vendors and same-group unrelated artifacts — fails closed.
 func matchMavenConsumptionRow(
 	parsed version.ParsedCPE23,
-	product supplychainmodel.AffectedProduct,
-	row supplychainmodel.PackageConsumption,
+	product model.AffectedProduct,
+	row model.PackageConsumption,
 ) (string, string, bool) {
-	observed := payloadcore.FirstNonBlank(strings.TrimSpace(row.ObservedVersion), strings.TrimSpace(row.InstalledVersion))
+	observed := payload.FirstNonBlank(strings.TrimSpace(row.ObservedVersion), strings.TrimSpace(row.InstalledVersion))
 	if observed == "" {
 		return "", "", false
 	}
@@ -285,8 +285,8 @@ func matchMavenConsumptionRow(
 // install is owned evidence, the identity is not exact.
 func matchHostApplicationRow(
 	parsed version.ParsedCPE23,
-	product supplychainmodel.AffectedProduct,
-	app supplychainmodel.HostApplication,
+	product model.AffectedProduct,
+	app model.HostApplication,
 ) (string, bool) {
 	name := strings.TrimSpace(app.Name)
 	observed := strings.TrimSpace(app.Version)
@@ -318,7 +318,7 @@ func matchHostApplicationRow(
 // a wildcard CPE version must satisfy the advisory's version bounds, and an
 // unbounded wildcard (no bounds) fails closed: an identity match alone never
 // reports a finding.
-func cpeConsumptionVersionMatches(product supplychainmodel.AffectedProduct, observed string) bool {
+func cpeConsumptionVersionMatches(product model.AffectedProduct, observed string) bool {
 	if strings.TrimSpace(observed) == "" {
 		return false
 	}
@@ -415,7 +415,7 @@ func cpeDisplayNameTokens(name string) []string {
 	return tokens
 }
 
-func mavenCPEHandledRow(coherentKey string, row supplychainmodel.PackageConsumption, index SupplyChainImpactIndex) bool {
+func mavenCPEHandledRow(coherentKey string, row model.PackageConsumption, index SupplyChainImpactIndex) bool {
 	if coherentKey == "" || len(index.mavenCPE) == 0 {
 		return false
 	}

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // aliasDenyConfig builds a deny-only pass config for the tests below.
@@ -44,7 +44,7 @@ func TestAliasDenyKeepsEmptyAdvisoryIDObservations(t *testing.T) {
 
 	config := aliasDenyConfig(t, "GHSA-2026-denied", "CVE-2026-9003")
 	index := &SupplyChainImpactIndex{
-		Cves: []supplychainmodel.ImpactCVE{
+		Cves: []model.ImpactCVE{
 			{FactID: "denied-cve", CVEID: "CVE-2026-9001", AdvisoryID: "GHSA-2026-denied", Aliases: []string{"CVE-2026-9001"}},
 			{FactID: "bare-cve", CVEID: "CVE-2026-9002", AdvisoryID: ""},
 			{FactID: "bare-denied-cve", CVEID: "CVE-2026-9003", AdvisoryID: ""},
@@ -74,17 +74,17 @@ func TestAliasDenyDropsDeniedRecordProducts(t *testing.T) {
 
 	config := aliasDenyConfig(t, "GHSA-2026-denied")
 	index := &SupplyChainImpactIndex{
-		Cves: []supplychainmodel.ImpactCVE{
+		Cves: []model.ImpactCVE{
 			{FactID: "denied-cve", CVEID: "CVE-2026-9001", AdvisoryID: "GHSA-2026-denied", Aliases: []string{"CVE-2026-9001"}},
 			{FactID: "denied-cve-2", CVEID: "CVE-2026-9009", AdvisoryID: "GHSA-2026-denied", Aliases: []string{"CVE-2026-9009"}},
 			{FactID: "kept-cve", CVEID: "CVE-2026-9002", AdvisoryID: "GHSA-2026-kept", Aliases: []string{"GHSA-2026-kept"}},
 			{FactID: "kept-twin", CVEID: "CVE-2026-9001", AdvisoryID: "GHSA-2026-kept", Aliases: []string{"GHSA-2026-kept"}},
 		},
-		AffectedPackages: map[string][]supplychainmodel.AffectedPackage{
+		AffectedPackages: map[string][]model.AffectedPackage{
 			"CVE-2026-9009": {{FactID: "denied-pkg", CVEID: "CVE-2026-9009", AdvisoryID: "GHSA-2026-denied"}},
 			"CVE-2026-9002": {{FactID: "kept-pkg", CVEID: "CVE-2026-9002", AdvisoryID: "GHSA-2026-kept"}},
 		},
-		AffectedProducts: map[string][]supplychainmodel.AffectedProduct{
+		AffectedProducts: map[string][]model.AffectedProduct{
 			"CVE-2026-9009": {{FactID: "denied-product", CVEID: "CVE-2026-9009"}},
 			"CVE-2026-9001": {{FactID: "shared-product", CVEID: "CVE-2026-9001"}},
 			"CVE-2026-9002": {{FactID: "kept-product", CVEID: "CVE-2026-9002"}},
@@ -120,11 +120,11 @@ func TestAliasDenyDropsRecordNamingDeniedAlias(t *testing.T) {
 
 	config := aliasDenyConfig(t, "CVE-2026-9007")
 	index := &SupplyChainImpactIndex{
-		Cves: []supplychainmodel.ImpactCVE{
+		Cves: []model.ImpactCVE{
 			{FactID: "alias-cve", CVEID: "GHSA-2026-0007", AdvisoryID: "GHSA-2026-0007", Aliases: []string{"GHSA-2026-0007", "CVE-2026-9007"}},
 			{FactID: "peer-cve", CVEID: "CVE-2026-0008", AdvisoryID: "CVE-2026-0008", Aliases: []string{"CVE-2026-0008"}},
 		},
-		AffectedPackages: map[string][]supplychainmodel.AffectedPackage{
+		AffectedPackages: map[string][]model.AffectedPackage{
 			"GHSA-2026-0007": {{FactID: "alias-pkg", CVEID: "GHSA-2026-0007", AdvisoryID: "GHSA-2026-0007"}},
 			"CVE-2026-0008":  {{FactID: "peer-pkg", CVEID: "CVE-2026-0008", AdvisoryID: "CVE-2026-0008"}},
 		},
@@ -155,7 +155,7 @@ func TestAliasDenyHoldsOnCutLoadPass(t *testing.T) {
 	config := aliasDenyConfig(t, "GHSA-2026-denied", "CVE-2026-9007", "CVE-2026-9003")
 	config.Disabled = true
 	index := &SupplyChainImpactIndex{
-		Cves: []supplychainmodel.ImpactCVE{
+		Cves: []model.ImpactCVE{
 			{FactID: "denied-cve", CVEID: "CVE-2026-9001", AdvisoryID: "GHSA-2026-denied", Aliases: []string{"CVE-2026-9001"}},
 			{FactID: "alias-denied", CVEID: "GHSA-2026-0007", AdvisoryID: "GHSA-2026-0007", Aliases: []string{"GHSA-2026-0007", "CVE-2026-9007"}},
 			{FactID: "bare-denied", CVEID: "CVE-2026-9003", AdvisoryID: ""},
@@ -163,12 +163,12 @@ func TestAliasDenyHoldsOnCutLoadPass(t *testing.T) {
 			{FactID: "kept-cve", CVEID: "CVE-2026-0008", AdvisoryID: "CVE-2026-0008", Aliases: []string{"CVE-2026-0008"}},
 			{FactID: "upstream-copy", CVEID: "CVE-2026-9001", AdvisoryID: "DSA-1", UpstreamCopy: true},
 		},
-		AffectedPackages: map[string][]supplychainmodel.AffectedPackage{
+		AffectedPackages: map[string][]model.AffectedPackage{
 			"CVE-2026-9001":  {{FactID: "denied-pkg", CVEID: "CVE-2026-9001", AdvisoryID: "GHSA-2026-denied"}},
 			"GHSA-2026-0007": {{FactID: "alias-pkg", CVEID: "GHSA-2026-0007", AdvisoryID: "GHSA-2026-0007"}},
 			"CVE-2026-0008":  {{FactID: "kept-pkg", CVEID: "CVE-2026-0008", AdvisoryID: "CVE-2026-0008"}},
 		},
-		AffectedProducts: map[string][]supplychainmodel.AffectedProduct{
+		AffectedProducts: map[string][]model.AffectedProduct{
 			"GHSA-2026-0007": {{FactID: "alias-product", CVEID: "GHSA-2026-0007"}},
 			"CVE-2026-0008":  {{FactID: "kept-product", CVEID: "CVE-2026-0008"}},
 		},
@@ -216,7 +216,7 @@ func TestAliasCutLoadWithoutDenyKeepsIndexUntouched(t *testing.T) {
 
 	config := advisory.SupplyChainAliasGroupConfig{Disabled: true}
 	index := &SupplyChainImpactIndex{
-		Cves: []supplychainmodel.ImpactCVE{
+		Cves: []model.ImpactCVE{
 			{FactID: "a", CVEID: "CVE-2026-0001", AdvisoryID: "GHSA-A", Aliases: []string{"CVE-2026-0002"}},
 			{FactID: "b", CVEID: "CVE-2026-0002", AdvisoryID: "GHSA-B", Aliases: []string{"CVE-2026-0001"}},
 		},
@@ -241,7 +241,7 @@ func TestAliasDenyDropsRecordlessObservationWhenNoRecordExists(t *testing.T) {
 
 	config := aliasDenyConfig(t, "CVE-2026-9003")
 	index := &SupplyChainImpactIndex{
-		Cves: []supplychainmodel.ImpactCVE{
+		Cves: []model.ImpactCVE{
 			{FactID: "bare-denied", CVEID: "CVE-2026-9003"},
 			{FactID: "bare-kept", CVEID: "CVE-2026-9002"},
 		},

@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/phase/repair"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestGraphProjectionPhaseRepairerRunOnceRepublishesMissingReadiness(t *testing.T) {
@@ -19,14 +19,14 @@ func TestGraphProjectionPhaseRepairerRunOnceRepublishesMissingReadiness(t *testi
 
 	now := time.Date(2026, time.April, 17, 16, 0, 0, 0, time.UTC)
 	queue := &fakeGraphProjectionPhaseRepairQueue{
-		due: []gpphase.PhaseRepair{
+		due: []readiness.PhaseRepair{
 			newGraphProjectionPhaseRepairForTest(now),
 		},
 	}
 	publisher := &recordingGraphProjectionPhasePublisher{}
 	repairer := repair.Repairer{
 		Queue: queue,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			if key.ScopeID == "scope-a" && key.AcceptanceUnitID == "repo-a" && key.SourceRunID == "run-1" {
 				return "gen-1", true
 			}
@@ -59,18 +59,18 @@ func TestGraphProjectionPhaseRepairerRunOnceRepublishesWorkloadReadinessWithoutA
 	t.Parallel()
 
 	now := time.Date(2026, time.June, 18, 12, 0, 0, 0, time.UTC)
-	row := gpphase.PhaseRepair{
-		Key:           gpphase.WorkloadMaterializationRepoReadinessKey("scope-a", "repository:r_1", "gen-1"),
-		Phase:         gpphase.PhaseWorkloadMaterialization,
+	row := readiness.PhaseRepair{
+		Key:           readiness.WorkloadMaterializationRepoReadinessKey("scope-a", "repository:r_1", "gen-1"),
+		Phase:         readiness.PhaseWorkloadMaterialization,
 		CommittedAt:   now.Add(-time.Minute),
 		EnqueuedAt:    now.Add(-30 * time.Second),
 		NextAttemptAt: now,
 	}
-	queue := &fakeGraphProjectionPhaseRepairQueue{due: []gpphase.PhaseRepair{row}}
+	queue := &fakeGraphProjectionPhaseRepairQueue{due: []readiness.PhaseRepair{row}}
 	publisher := &recordingGraphProjectionPhasePublisher{}
 	repairer := repair.Repairer{
 		Queue: queue,
-		AcceptedGen: func(sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(model.AcceptanceKey) (string, bool) {
 			return "", false
 		},
 		StateLookup: graphProjectionPhaseLookupFixed(false, false, nil),
@@ -101,14 +101,14 @@ func TestGraphProjectionPhaseRepairerRunOnceSkipsStaleGeneration(t *testing.T) {
 
 	now := time.Date(2026, time.April, 17, 16, 0, 0, 0, time.UTC)
 	queue := &fakeGraphProjectionPhaseRepairQueue{
-		due: []gpphase.PhaseRepair{
+		due: []readiness.PhaseRepair{
 			newGraphProjectionPhaseRepairForTest(now),
 		},
 	}
 	publisher := &recordingGraphProjectionPhasePublisher{}
 	repairer := repair.Repairer{
 		Queue: queue,
-		AcceptedGen: func(sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(model.AcceptanceKey) (string, bool) {
 			return "gen-new", true
 		},
 		StateLookup: graphProjectionPhaseLookupFixed(false, false, nil),
@@ -136,7 +136,7 @@ func TestGraphProjectionPhaseRepairerRunOnceMarksFailedPublicationForRetry(t *te
 
 	now := time.Date(2026, time.April, 17, 16, 0, 0, 0, time.UTC)
 	queue := &fakeGraphProjectionPhaseRepairQueue{
-		due: []gpphase.PhaseRepair{
+		due: []readiness.PhaseRepair{
 			newGraphProjectionPhaseRepairForTest(now),
 		},
 	}
@@ -145,7 +145,7 @@ func TestGraphProjectionPhaseRepairerRunOnceMarksFailedPublicationForRetry(t *te
 	}
 	repairer := repair.Repairer{
 		Queue: queue,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			if key.ScopeID == "scope-a" && key.AcceptanceUnitID == "repo-a" && key.SourceRunID == "run-1" {
 				return "gen-1", true
 			}
@@ -174,16 +174,16 @@ func TestGraphProjectionPhaseRepairerRunOnceMarksFailedPublicationForRetry(t *te
 	}
 }
 
-func newGraphProjectionPhaseRepairForTest(now time.Time) gpphase.PhaseRepair {
-	return gpphase.PhaseRepair{
-		Key: gpphase.PhaseKey{
+func newGraphProjectionPhaseRepairForTest(now time.Time) readiness.PhaseRepair {
+	return readiness.PhaseRepair{
+		Key: readiness.PhaseKey{
 			ScopeID:          "scope-a",
 			AcceptanceUnitID: "repo-a",
 			SourceRunID:      "run-1",
 			GenerationID:     "gen-1",
-			Keyspace:         gpphase.KeyspaceCodeEntitiesUID,
+			Keyspace:         readiness.KeyspaceCodeEntitiesUID,
 		},
-		Phase:         gpphase.PhaseSemanticNodesCommitted,
+		Phase:         readiness.PhaseSemanticNodesCommitted,
 		CommittedAt:   now.Add(-time.Minute),
 		EnqueuedAt:    now.Add(-30 * time.Second),
 		NextAttemptAt: now,
@@ -191,33 +191,33 @@ func newGraphProjectionPhaseRepairForTest(now time.Time) gpphase.PhaseRepair {
 }
 
 type fakeGraphProjectionPhaseRepairQueue struct {
-	due     []gpphase.PhaseRepair
-	deleted []gpphase.PhaseRepair
+	due     []readiness.PhaseRepair
+	deleted []readiness.PhaseRepair
 	failed  []failedGraphProjectionRepair
 }
 
 type failedGraphProjectionRepair struct {
-	repair        gpphase.PhaseRepair
+	repair        readiness.PhaseRepair
 	nextAttemptAt time.Time
 	lastError     string
 }
 
-func (f *fakeGraphProjectionPhaseRepairQueue) Enqueue(context.Context, []gpphase.PhaseRepair) error {
+func (f *fakeGraphProjectionPhaseRepairQueue) Enqueue(context.Context, []readiness.PhaseRepair) error {
 	return nil
 }
 
-func (f *fakeGraphProjectionPhaseRepairQueue) ListDue(context.Context, time.Time, int) ([]gpphase.PhaseRepair, error) {
-	cloned := make([]gpphase.PhaseRepair, len(f.due))
+func (f *fakeGraphProjectionPhaseRepairQueue) ListDue(context.Context, time.Time, int) ([]readiness.PhaseRepair, error) {
+	cloned := make([]readiness.PhaseRepair, len(f.due))
 	copy(cloned, f.due)
 	return cloned, nil
 }
 
-func (f *fakeGraphProjectionPhaseRepairQueue) Delete(_ context.Context, repairs []gpphase.PhaseRepair) error {
+func (f *fakeGraphProjectionPhaseRepairQueue) Delete(_ context.Context, repairs []readiness.PhaseRepair) error {
 	f.deleted = append(f.deleted, repairs...)
 	return nil
 }
 
-func (f *fakeGraphProjectionPhaseRepairQueue) MarkFailed(_ context.Context, repair gpphase.PhaseRepair, nextAttemptAt time.Time, lastError string) error {
+func (f *fakeGraphProjectionPhaseRepairQueue) MarkFailed(_ context.Context, repair readiness.PhaseRepair, nextAttemptAt time.Time, lastError string) error {
 	f.failed = append(f.failed, failedGraphProjectionRepair{
 		repair:        repair,
 		nextAttemptAt: nextAttemptAt,
@@ -227,12 +227,12 @@ func (f *fakeGraphProjectionPhaseRepairQueue) MarkFailed(_ context.Context, repa
 }
 
 type recordingGraphProjectionPhasePublisher struct {
-	calls [][]gpphase.PhaseState
+	calls [][]readiness.PhaseState
 	err   error
 }
 
-func (r *recordingGraphProjectionPhasePublisher) PublishGraphProjectionPhases(_ context.Context, rows []gpphase.PhaseState) error {
-	cloned := make([]gpphase.PhaseState, len(rows))
+func (r *recordingGraphProjectionPhasePublisher) PublishGraphProjectionPhases(_ context.Context, rows []readiness.PhaseState) error {
+	cloned := make([]readiness.PhaseState, len(rows))
 	copy(cloned, rows)
 	r.calls = append(r.calls, cloned)
 	return r.err
@@ -244,7 +244,7 @@ type fakeGraphProjectionPhaseStateLookup struct {
 	err   error
 }
 
-func (f fakeGraphProjectionPhaseStateLookup) Lookup(_ context.Context, _ gpphase.PhaseKey, _ gpphase.Phase) (bool, bool, error) {
+func (f fakeGraphProjectionPhaseStateLookup) Lookup(_ context.Context, _ readiness.PhaseKey, _ readiness.Phase) (bool, bool, error) {
 	return f.ready, f.found, f.err
 }
 

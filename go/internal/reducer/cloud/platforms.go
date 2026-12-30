@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
+	platformfam "github.com/eshu-hq/eshu/go/internal/reducer/workload/platform/family"
 )
 
 // CanonicalPlatformInput holds the parameters for building a canonical

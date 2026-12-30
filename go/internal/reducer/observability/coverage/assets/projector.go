@@ -12,8 +12,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	pgobs "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -42,7 +42,7 @@ type Result struct {
 	Built            int
 	Complete         bool
 	BlockingWarnings int
-	Quarantined      []factdecode.QuarantinedFact
+	Quarantined      []decode.QuarantinedFact
 }
 
 // Projector decodes observability.* facts and writes observability_assets_current.
@@ -96,7 +96,7 @@ func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {
 	var (
 		assets      []pgobs.Asset
 		deletions   []pgobs.Deletion
-		quarantined []factdecode.QuarantinedFact
+		quarantined []decode.QuarantinedFact
 		blocking    int
 		maxToken    int64
 		hasToken    bool
@@ -115,9 +115,9 @@ func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {
 			minObserved = env.ObservedAt
 		}
 		if env.FactKind == facts.ObservabilityCoverageWarningFactKind {
-			warning, err := schemadecode.DecodeObservabilityCoverageWarning(env)
+			warning, err := schema.DecodeObservabilityCoverageWarning(env)
 			if err != nil {
-				q, isQuarantined, fatal := factdecode.PartitionDecodeFailures(env, err)
+				q, isQuarantined, fatal := decode.PartitionDecodeFailures(env, err)
 				if fatal != nil {
 					return Result{}, fatal
 				}
@@ -134,7 +134,7 @@ func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {
 		if env.IsTombstone {
 			asset, ok, err := buildAsset(env)
 			if err != nil {
-				q, isQuarantined, fatal := factdecode.PartitionDecodeFailures(env, err)
+				q, isQuarantined, fatal := decode.PartitionDecodeFailures(env, err)
 				if fatal != nil {
 					return Result{}, fatal
 				}
@@ -158,7 +158,7 @@ func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {
 		}
 		asset, ok, err := buildAsset(env)
 		if err != nil {
-			q, isQuarantined, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantined, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return Result{}, fatal
 			}
@@ -222,8 +222,8 @@ func blankAssetIdentityField(env facts.Envelope, asset pgobs.Asset) string {
 	}
 }
 
-func blankIdentityQuarantine(env facts.Envelope, field string) factdecode.QuarantinedFact {
-	q, _, _ := factdecode.PartitionDecodeFailures(env, factdecode.BlankIdentityError(env.FactKind, field))
+func blankIdentityQuarantine(env facts.Envelope, field string) decode.QuarantinedFact {
+	q, _, _ := decode.PartitionDecodeFailures(env, decode.BlankIdentityError(env.FactKind, field))
 	return q
 }
 

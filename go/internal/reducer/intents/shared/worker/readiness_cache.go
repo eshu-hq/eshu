@@ -7,16 +7,16 @@ import (
 	"context"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // roundReadinessCacheKey is one normalized (phase key, phase) pair. Fields
 // are trimmed at insert and at lookup so padded keys hit the same entry
 // as their trimmed form, matching the store prefetch closures.
 type roundReadinessCacheKey struct {
-	key   gpphase.PhaseKey
-	phase gpphase.Phase
+	key   readiness.PhaseKey
+	phase readiness.Phase
 }
 
 // roundReadinessAnswer is one cached readiness verdict.
@@ -46,13 +46,13 @@ type roundReadinessAnswer struct {
 // One cache serves one selection call from its single goroutine; it is not
 // safe for concurrent use.
 type roundReadinessCache struct {
-	inner  gpphase.ReadinessPrefetch
+	inner  readiness.ReadinessPrefetch
 	cached map[roundReadinessCacheKey]roundReadinessAnswer
 }
 
 // newRoundReadinessCache wraps inner with a cross-round answer cache. The
 // caller must only wrap a non-nil prefetch.
-func newRoundReadinessCache(inner gpphase.ReadinessPrefetch) *roundReadinessCache {
+func newRoundReadinessCache(inner readiness.ReadinessPrefetch) *roundReadinessCache {
 	return &roundReadinessCache{inner: inner, cached: make(map[roundReadinessCacheKey]roundReadinessAnswer)}
 }
 
@@ -63,11 +63,11 @@ func newRoundReadinessCache(inner gpphase.ReadinessPrefetch) *roundReadinessCach
 // the next round retries the keys.
 func (c *roundReadinessCache) prefetch(
 	ctx context.Context,
-	keys []gpphase.PhaseKey,
-	phase gpphase.Phase,
-) (gpphase.ReadinessLookup, error) {
-	normalizedPhase := gpphase.Phase(strings.TrimSpace(string(phase)))
-	var toQuery []gpphase.PhaseKey
+	keys []readiness.PhaseKey,
+	phase readiness.Phase,
+) (readiness.ReadinessLookup, error) {
+	normalizedPhase := readiness.Phase(strings.TrimSpace(string(phase)))
+	var toQuery []readiness.PhaseKey
 	queued := make(map[roundReadinessCacheKey]struct{}, len(keys))
 	hits := 0
 	for _, key := range keys {
@@ -104,11 +104,11 @@ func (c *roundReadinessCache) prefetch(
 		ready, found := innerLookup(normalized, phase)
 		c.cached[roundReadinessCacheKey{key: normalized, phase: normalizedPhase}] = roundReadinessAnswer{ready: ready, found: found}
 	}
-	sharedintent.RecordPrefetch(ctx, sharedintent.PrefetchKindReadiness, 0, 0, 0, hits, 0)
+	model.RecordPrefetch(ctx, model.PrefetchKindReadiness, 0, 0, 0, hits, 0)
 
-	return func(key gpphase.PhaseKey, phase gpphase.Phase) (bool, bool) {
+	return func(key readiness.PhaseKey, phase readiness.Phase) (bool, bool) {
 		normalized := normalizeReadinessCacheKey(key)
-		if answer, ok := c.cached[roundReadinessCacheKey{key: normalized, phase: gpphase.Phase(strings.TrimSpace(string(phase)))}]; ok {
+		if answer, ok := c.cached[roundReadinessCacheKey{key: normalized, phase: readiness.Phase(strings.TrimSpace(string(phase)))}]; ok {
 			return answer.ready, answer.found
 		}
 		return innerLookup(key, phase)
@@ -117,11 +117,11 @@ func (c *roundReadinessCache) prefetch(
 
 // normalizeReadinessCacheKey trims a phase key's fields for cache
 // comparison, mirroring the store prefetch closures.
-func normalizeReadinessCacheKey(key gpphase.PhaseKey) gpphase.PhaseKey {
+func normalizeReadinessCacheKey(key readiness.PhaseKey) readiness.PhaseKey {
 	key.ScopeID = strings.TrimSpace(key.ScopeID)
 	key.AcceptanceUnitID = strings.TrimSpace(key.AcceptanceUnitID)
 	key.SourceRunID = strings.TrimSpace(key.SourceRunID)
 	key.GenerationID = strings.TrimSpace(key.GenerationID)
-	key.Keyspace = gpphase.Keyspace(strings.TrimSpace(string(key.Keyspace)))
+	key.Keyspace = readiness.Keyspace(strings.TrimSpace(string(key.Keyspace)))
 	return key
 }

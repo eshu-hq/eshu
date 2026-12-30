@@ -12,7 +12,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 )
 
 // failureClassOf mirrors the queue's self-classification probe.
@@ -53,7 +53,7 @@ func TestEvaluateOwnGateProducerMatrix(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, time.October, 15, 12, 0, 0, 0, time.UTC)
 	fresh := now.Add(-time.Minute)
-	stale := now.Add(-crossscope.ProducerReadinessMaxWait - time.Minute)
+	stale := now.Add(-scope.ProducerReadinessMaxWait - time.Minute)
 	duc := reducercontract.DomainDeployableUnitCorrelation
 	wm := reducercontract.DomainWorkloadMaterialization
 	current := func(status, class string) ProducerState {

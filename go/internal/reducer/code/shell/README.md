@@ -86,5 +86,5 @@ wires, which is unchanged by this move.
 ## Related docs
 
 - `go/internal/reducer/README.md` — the root package and its subpackage inventory
-- `go/internal/reducer/sqlrelationship/README.md` — the delta-scope/repo-ID-merge sibling this package reuses
+- `go/internal/reducer/code/sql/relationship/README.md` — the delta-scope/repo-ID-merge sibling this package reuses
 - `go/internal/reducer/code/README.md` — the `code/` namespace parent

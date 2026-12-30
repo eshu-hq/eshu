@@ -4,10 +4,10 @@
 package registry
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
-	"github.com/eshu-hq/eshu/go/internal/reducer/multicloudruntimedrift"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud/drift"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud/inventory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/secret/access"
 )
 
 // appendSecretsAndDriftAdditiveDomains registers the secrets/IAM trust and
@@ -20,8 +20,8 @@ import (
 // not runtime-observable.
 func appendSecretsAndDriftAdditiveDomains(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
 	if handlers.SecretsIAMTrustChainEvidenceLoader != nil && handlers.SecretsIAMTrustChainWriter != nil {
-		secretsIAM := secretsiam.TrustChainDomainDefinition()
-		secretsIAM.Handler = secretsiam.SecretsIAMTrustChainHandler{
+		secretsIAM := access.TrustChainDomainDefinition()
+		secretsIAM.Handler = access.SecretsIAMTrustChainHandler{
 			EvidenceLoader:          handlers.SecretsIAMTrustChainEvidenceLoader,
 			Writer:                  handlers.SecretsIAMTrustChainWriter,
 			GraphProjectionFollowUp: handlers.SecretsIAMGraphProjectionFollowUp,
@@ -32,8 +32,8 @@ func appendSecretsAndDriftAdditiveDomains(definitions []DomainDefinition, handle
 		definitions = append(definitions, secretsIAM)
 	}
 	if handlers.FactLoader != nil && handlers.SecretsIAMGraphWriter != nil {
-		secretsIAMGraph := secretsiam.GraphProjectionDomainDefinition()
-		secretsIAMGraph.Handler = secretsiam.SecretsIAMGraphProjectionHandler{
+		secretsIAMGraph := access.GraphProjectionDomainDefinition()
+		secretsIAMGraph.Handler = access.SecretsIAMGraphProjectionHandler{
 			FactLoader:           handlers.FactLoader,
 			Writer:               handlers.SecretsIAMGraphWriter,
 			PriorGenerationCheck: handlers.PriorGenerationCheck,
@@ -53,7 +53,7 @@ func appendSecretsAndDriftAdditiveDomains(definitions []DomainDefinition, handle
 		handlers.AWSCloudRuntimeDriftWriter != nil &&
 		handlers.AWSCloudRuntimeDriftFencingTokenIssuer != nil {
 		awsRuntimeDrift := awsCloudRuntimeDriftDomainDefinition()
-		awsRuntimeDrift.Handler = awscloud.AWSCloudRuntimeDriftHandler{
+		awsRuntimeDrift.Handler = cloud.AWSCloudRuntimeDriftHandler{
 			EvidenceLoader:            handlers.AWSCloudRuntimeDriftEvidenceLoader,
 			Writer:                    handlers.AWSCloudRuntimeDriftWriter,
 			Instruments:               handlers.Instruments,
@@ -70,8 +70,8 @@ func appendSecretsAndDriftAdditiveDomains(definitions []DomainDefinition, handle
 	}
 	if handlers.MultiCloudRuntimeDriftEvidenceLoader != nil &&
 		handlers.MultiCloudRuntimeDriftWriter != nil {
-		multiCloudDrift := multicloudruntimedrift.MaterializationDomainDefinition()
-		multiCloudDrift.Handler = multicloudruntimedrift.MultiCloudRuntimeDriftHandler{
+		multiCloudDrift := drift.MaterializationDomainDefinition()
+		multiCloudDrift.Handler = drift.MultiCloudRuntimeDriftHandler{
 			EvidenceLoader: handlers.MultiCloudRuntimeDriftEvidenceLoader,
 			Writer:         handlers.MultiCloudRuntimeDriftWriter,
 			Instruments:    handlers.Instruments,
@@ -80,8 +80,8 @@ func appendSecretsAndDriftAdditiveDomains(definitions []DomainDefinition, handle
 		definitions = append(definitions, multiCloudDrift)
 	}
 	if handlers.CloudInventoryEvidenceLoader != nil && handlers.CloudInventoryAdmissionWriter != nil {
-		cloudInventory := cloudinventory.CloudInventoryAdmissionDomainDefinition()
-		cloudInventory.Handler = cloudinventory.CloudInventoryAdmissionHandler{
+		cloudInventory := inventory.CloudInventoryAdmissionDomainDefinition()
+		cloudInventory.Handler = inventory.CloudInventoryAdmissionHandler{
 			EvidenceLoader:               handlers.CloudInventoryEvidenceLoader,
 			Writer:                       handlers.CloudInventoryAdmissionWriter,
 			GenerationCheck:              handlers.CloudInventoryGenerationCheck,

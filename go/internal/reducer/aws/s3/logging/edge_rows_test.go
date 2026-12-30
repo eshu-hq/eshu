@@ -8,7 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 )
 
 // s3BucketResourceEnvelope builds an aws_resource fact envelope for one scanned
@@ -48,7 +48,7 @@ func s3PostureEnvelope(account, region, name, loggingTarget string) facts.Envelo
 }
 
 func s3BucketUID(account, region, name string) string {
-	return cloudjoin.CloudResourceUID(account, region, "aws_s3_bucket", "arn:aws:s3:::"+name)
+	return join.CloudResourceUID(account, region, "aws_s3_bucket", "arn:aws:s3:::"+name)
 }
 
 func TestExtractS3LogsToEdgeRowsResolvesScannedTarget(t *testing.T) {

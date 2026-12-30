@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture"
@@ -188,7 +188,7 @@ func computeBatchServiceCoverage(
 	hasQuarantined bool,
 	attempts serviceAttemptCoverage,
 ) batchServiceCoverage {
-	_, _, rawSlice, _ := cloudjoin.ParseAWSScopeID(scopeID)
+	_, _, rawSlice, _ := join.ParseAWSScopeID(scopeID)
 	serviceSlice := normalizeScopeServiceSlice(rawSlice)
 	factServices := make(map[string]struct{})
 	for _, svc := range collectSourceServices(decoded) {

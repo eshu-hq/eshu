@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 )
 
 // reducerFactBatchInsertVersionedConflictGuard is the FROZEN normalized tail of
@@ -55,7 +55,7 @@ const reducerFactBatchInsertVersionedConflictGuard = "ON CONFLICT (domain_family
 func TestReducerFactBatchInsertVersionedFreezesItsConflictGuard(t *testing.T) {
 	t.Parallel()
 
-	normalized := normalizeReducerSQL(factwrite.BatchInsertVersionedQuery)
+	normalized := normalizeReducerSQL(write.BatchInsertVersionedQuery)
 	if !strings.HasSuffix(normalized, reducerFactBatchInsertVersionedConflictGuard) {
 		t.Fatalf(
 			"the versioned batched insert's ON CONFLICT clause changed.\n got: %s\nwant suffix: %s\n"+

@@ -11,8 +11,8 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // PartitionKeyVersion namespaces every inheritance_edges partition
@@ -53,7 +53,7 @@ func inheritanceFilePartitionKey(repoID, childPath, edgeIdentity string) string 
 // (#2867/#2898). A whole-scope key hashes to exactly one partition, so the repo's
 // single retract is owned by one partition lease and cannot race itself.
 func WholeScopePartitionKey(repoID string) string {
-	return sharedintent.RepoWideRetractRefreshPartitionKey(reducercontract.DomainInheritanceEdges, repoID)
+	return model.RepoWideRetractRefreshPartitionKey(reducercontract.DomainInheritanceEdges, repoID)
 }
 
 // BuildSharedIntentRows promotes extracted inheritance edge rows to
@@ -77,14 +77,14 @@ func BuildSharedIntentRows(
 	edgeRows []map[string]any,
 	deltaScope DeltaScope,
 	repoIDs []string,
-	contextByRepoID map[string]sharedintent.ProjectionContext,
+	contextByRepoID map[string]model.ProjectionContext,
 	createdAt time.Time,
-) []sharedintent.Row {
+) []model.Row {
 	if len(repoIDs) == 0 {
 		return nil
 	}
 
-	intents := make([]sharedintent.Row, 0, len(repoIDs)+len(edgeRows))
+	intents := make([]model.Row, 0, len(repoIDs)+len(edgeRows))
 	intents = append(intents, BuildRefreshIntents(deltaScope, repoIDs, contextByRepoID, createdAt)...)
 
 	for _, row := range edgeRows {
@@ -97,9 +97,9 @@ func BuildSharedIntentRows(
 		edgeIdentity := inheritanceEdgeIdentityKey(row)
 		payload := payloadcore.CopyPayload(row)
 		payload["action"] = "upsert"
-		payload[sharedintent.RetractViaRefreshKey] = true
+		payload[model.RetractViaRefreshKey] = true
 
-		intents = append(intents, sharedintent.Build(sharedintent.Input{
+		intents = append(intents, model.Build(model.Input{
 			ProjectionDomain: reducercontract.DomainInheritanceEdges,
 			PartitionKey:     inheritanceFilePartitionKey(repoID, childPath, edgeIdentity),
 			IdentityKey:      edgeIdentity,
@@ -130,14 +130,14 @@ func BuildSharedIntentRows(
 func BuildRefreshIntents(
 	deltaScope DeltaScope,
 	repoIDs []string,
-	contextByRepoID map[string]sharedintent.ProjectionContext,
+	contextByRepoID map[string]model.ProjectionContext,
 	createdAt time.Time,
-) []sharedintent.Row {
+) []model.Row {
 	sorted := append([]string(nil), repoIDs...)
 	sort.Strings(sorted)
 
-	deltaRepositoryIDs := sharedintent.DeltaScopeRepositorySet(deltaScope.RepositoryIDs)
-	intents := make([]sharedintent.Row, 0, len(sorted))
+	deltaRepositoryIDs := model.DeltaScopeRepositorySet(deltaScope.RepositoryIDs)
+	intents := make([]model.Row, 0, len(sorted))
 	for _, repoID := range sorted {
 		context, ok := contextByRepoID[repoID]
 		if !ok {
@@ -145,16 +145,16 @@ func BuildRefreshIntents(
 		}
 		payload := map[string]any{
 			"repo_id":         repoID,
-			"intent_type":     sharedintent.RepoRefreshIntentType,
-			"action":          sharedintent.RepoRefreshAction,
+			"intent_type":     model.RepoRefreshIntentType,
+			"action":          model.RepoRefreshAction,
 			"evidence_source": EvidenceSource,
 		}
 		// Delta scoping is per repository and fails closed on an unusable
 		// delta; applyRepoRefreshDeltaScope (the shared-payload-delta stanza of compat_decode.go)
 		// carries the full rule and why the two obvious alternatives lose
 		// edges (#6216).
-		sharedintent.ApplyRepoRefreshDeltaScope(payload, repoID, deltaRepositoryIDs, deltaScope.FilePathsByRepoID)
-		intents = append(intents, sharedintent.Build(sharedintent.Input{
+		model.ApplyRepoRefreshDeltaScope(payload, repoID, deltaRepositoryIDs, deltaScope.FilePathsByRepoID)
+		intents = append(intents, model.Build(model.Input{
 			ProjectionDomain: reducercontract.DomainInheritanceEdges,
 			PartitionKey:     WholeScopePartitionKey(repoID),
 			ScopeID:          context.ScopeID,

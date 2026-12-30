@@ -37,7 +37,7 @@ var LockstepDocsPaths = []string{
 	"go/internal/facts/FACT_KIND_REGISTRIES.md",
 	"go/internal/projector/access/README.md",
 	"go/internal/reducer/README.md",
-	"go/internal/reducer/awscloud/README.md",
+	"go/internal/reducer/aws/cloud/README.md",
 	"go/internal/reducer/testdata/5998-rationale-relative-path.md",
 	"go/internal/runtime/README.md",
 	"go/internal/runtime/testdata/8894-component-extension-activations.md",

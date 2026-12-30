@@ -6,7 +6,7 @@ package projection
 import (
 	"context"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // PartitionCandidateReader reads pending code-call rows that
@@ -20,7 +20,7 @@ type PartitionCandidateReader interface {
 		partitionID int,
 		partitionCount int,
 		limit int,
-	) ([]sharedintent.Row, error)
+	) ([]model.Row, error)
 }
 
 // UnhashedCandidateReader reads pending legacy rows that were
@@ -30,5 +30,5 @@ type UnhashedCandidateReader interface {
 		ctx context.Context,
 		domain string,
 		limit int,
-	) ([]sharedintent.Row, error)
+	) ([]model.Row, error)
 }

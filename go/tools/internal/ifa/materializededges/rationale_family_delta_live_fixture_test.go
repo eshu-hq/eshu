@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	"github.com/eshu-hq/eshu/go/internal/projector/stage"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -75,7 +76,7 @@ func TestRationaleDeltaCassettePinsFourFactRefreshAndSurvivors(t *testing.T) {
 			intent.ScopeID, intent.GenerationID, ifa.RationaleFamilyScopeID, ifa.RationaleFamilyDeltaGenerationID)
 	}
 
-	_, rows := reducer.ExtractRationaleEdgeRows(envelopes)
+	_, rows := dependency.ExtractRationaleEdgeRows(envelopes)
 	if len(rows) != 0 {
 		t.Fatalf("rationale delta extracted edge rows = %d, want 0", len(rows))
 	}

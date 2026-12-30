@@ -17,8 +17,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	crossscope "github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 // loadSupplyChainImpactEvidence runs the scope-fact, repository, manifest-

@@ -17,12 +17,12 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -96,7 +96,7 @@ type ObservabilityCoverageEdgeWriter interface {
 // See issue #391 PR3 and
 // #391 §6.
 type ObservabilityCoverageMaterializationHandler struct {
-	FactLoader factload.FactLoader
+	FactLoader load.FactLoader
 	EdgeWriter ObservabilityCoverageEdgeWriter
 	// ReadinessLookup reports whether the canonical-nodes-committed phase has
 	// been published for the intent's scope generation. A nil lookup keeps the
@@ -115,7 +115,7 @@ type ObservabilityCoverageMaterializationHandler struct {
 	// sibling AWS scopes sharing the same (account_id, region) so alarm
 	// dimension keys resolve across service slices (#12977). Nil keeps
 	// resolution within intent.ScopeID.
-	CrossScopeTargets cloudjoin.SiblingTargetLoader
+	CrossScopeTargets join.SiblingTargetLoader
 	Tracer            trace.Tracer
 	Instruments       *telemetry.Instruments
 }
@@ -170,12 +170,12 @@ func (h ObservabilityCoverageMaterializationHandler) Handle(
 	// The repository kind rides along only so the #12236 topology path can
 	// detect a git delta generation before deciding whether stale
 	// retraction is safe; the COVERS classifier ignores it.
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
 		intent.GenerationID,
-		append(observabilityCoverageCorrelationFactKinds(), factload.FactKindRepository),
+		append(observabilityCoverageCorrelationFactKinds(), load.FactKindRepository),
 	)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load facts for observability coverage materialization: %w", err)
@@ -202,7 +202,7 @@ func (h ObservabilityCoverageMaterializationHandler) Handle(
 	// missing required identity field) is quarantined as a visible input_invalid
 	// dead-letter — counter + structured error log — while coverage still
 	// classifies from every valid fact.
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainObservabilityCoverageMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainObservabilityCoverageMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 	extractDuration := time.Since(extractStart)
 
 	skipRetract, err := h.shouldSkipRetract(ctx, intent)
@@ -239,7 +239,7 @@ func (h ObservabilityCoverageMaterializationHandler) Handle(
 	var writeDuration time.Duration
 	if len(rows) > 0 {
 		if h.Ledger != nil {
-			uids := payloadcore.SourceUIDsFromRowsByKey(rows, "observability_uid")
+			uids := payload.SourceUIDsFromRowsByKey(rows, "observability_uid")
 			if len(uids) > 0 {
 				if err := h.Ledger.RecordProjectedSources(
 					ctx, observabilityCoverageEvidenceSource, intent.ScopeID, intent.GenerationID, uids, time.Now(),
@@ -308,7 +308,7 @@ func (h ObservabilityCoverageMaterializationHandler) completeMaterialization(
 			inputInvalidCount,
 		),
 		CanonicalWrites: len(rows),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}
 }
 
@@ -346,7 +346,7 @@ func (h ObservabilityCoverageMaterializationHandler) recordEdgeCounter(
 	}
 	counts := make(map[signalMode]int, len(rows))
 	for _, row := range rows {
-		counts[signalMode{payloadcore.AnyToString(row["coverage_signal"]), payloadcore.AnyToString(row["resolution_mode"])}]++
+		counts[signalMode{payload.AnyToString(row["coverage_signal"]), payload.AnyToString(row["resolution_mode"])}]++
 	}
 	for key, count := range counts {
 		h.Instruments.ObservabilityCoverageEdges.Add(ctx, int64(count), metric.WithAttributes(

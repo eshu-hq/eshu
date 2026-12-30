@@ -19,18 +19,19 @@ import (
 
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
-)
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 
-// The #8283 verified-success probe against a real backend. The live-backend
-// CI job runs this file on NornicDB and on Neo4j (ESHU_NEO4J_URI,
-// ESHU_LIVE_GRAPH_BACKEND, ESHU_LIVE_GRAPH_DATABASE, auth disabled). Locally:
-//
-//	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:<port> ESHU_LIVE_GRAPH_BACKEND=neo4j \
-//	  go test -tags live_neo4j_answer_truth ./internal/storage/cypher/edge/writer \
-//	  -run '^TestLiveVerifyDeployableUnitEdges' -count=1 -v
+	// The #8283 verified-success probe against a real backend. The live-backend
+	// CI job runs this file on NornicDB and on Neo4j (ESHU_NEO4J_URI,
+	// ESHU_LIVE_GRAPH_BACKEND, ESHU_LIVE_GRAPH_DATABASE, auth disabled). Locally:
+	//
+	//	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:<port> ESHU_LIVE_GRAPH_BACKEND=neo4j \
+	//	  go test -tags live_neo4j_answer_truth ./internal/storage/cypher/edge/writer \
+	//	  -run '^TestLiveVerifyDeployableUnitEdges' -count=1 -v
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
+)
 
 func openLiveVerifyRunner(t *testing.T) *testkit.BoltRetractRunner {
 	t.Helper()
@@ -106,8 +107,8 @@ func TestLiveVerifyDeployableUnitEdgesSourcePresentTargetAbsent(t *testing.T) {
 	w := edgewriter.NewEdgeWriter(&testkit.BoltProbeExecutor{Runner: runner}, 0)
 	err := w.VerifyDeployableUnitEdges(context.Background(),
 		[]sharedintent.Row{liveDeployableUnitRow(source, target)}, deployableUnitTestEvidenceSource)
-	if got := verifyClassOf(err); got != reducer.SharedEdgeTargetNotReadyFailureClass {
-		t.Fatalf("verify with the target absent = %v (class %q), want %q", err, got, reducer.SharedEdgeTargetNotReadyFailureClass)
+	if got := verifyClassOf(err); got != workload.SharedEdgeTargetNotReadyFailureClass {
+		t.Fatalf("verify with the target absent = %v (class %q), want %q", err, got, workload.SharedEdgeTargetNotReadyFailureClass)
 	}
 	var sampled interface{ SampleTarget() (string, string) }
 	if !errors.As(err, &sampled) {
@@ -127,8 +128,8 @@ func TestLiveVerifyDeployableUnitEdgesBothPresentEdgeAbsent(t *testing.T) {
 	w := edgewriter.NewEdgeWriter(&testkit.BoltProbeExecutor{Runner: runner}, 0)
 	err := w.VerifyDeployableUnitEdges(context.Background(),
 		[]sharedintent.Row{liveDeployableUnitRow(source, target)}, deployableUnitTestEvidenceSource)
-	if got := verifyClassOf(err); got != reducer.DeployableUnitEdgeWriteUnverifiedFailureClass {
-		t.Fatalf("verify with both nodes and no edge = %v (class %q), want %q", err, got, reducer.DeployableUnitEdgeWriteUnverifiedFailureClass)
+	if got := verifyClassOf(err); got != correlation.DeployableUnitEdgeWriteUnverifiedFailureClass {
+		t.Fatalf("verify with both nodes and no edge = %v (class %q), want %q", err, got, correlation.DeployableUnitEdgeWriteUnverifiedFailureClass)
 	}
 }
 
@@ -150,7 +151,7 @@ func TestLiveVerifyDeployableUnitEdgesEdgePresent(t *testing.T) {
 		t.Fatalf("verify after a real write = %v, want nil", err)
 	}
 	err := w.VerifyDeployableUnitEdges(ctx, rows, "reducer/some-other-source")
-	if got := verifyClassOf(err); got != reducer.DeployableUnitEdgeWriteUnverifiedFailureClass {
-		t.Fatalf("verify under another evidence source = %v (class %q), want %q", err, got, reducer.DeployableUnitEdgeWriteUnverifiedFailureClass)
+	if got := verifyClassOf(err); got != correlation.DeployableUnitEdgeWriteUnverifiedFailureClass {
+		t.Fatalf("verify under another evidence source = %v (class %q), want %q", err, got, correlation.DeployableUnitEdgeWriteUnverifiedFailureClass)
 	}
 }

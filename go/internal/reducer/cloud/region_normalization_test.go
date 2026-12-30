@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 func TestRegionNormalizationAWS(t *testing.T) {
@@ -29,7 +29,7 @@ func TestRegionNormalizationAWS(t *testing.T) {
 		if err != nil || len(rows) != 1 {
 			t.Fatalf("aws region %q: rows=%v err=%v", in, rows, err)
 		}
-		if got := payloadcore.AnyToString(rows[0]["region"]); got != want {
+		if got := payload.AnyToString(rows[0]["region"]); got != want {
 			t.Fatalf("aws region %q = %q, want %q", in, got, want)
 		}
 	}
@@ -49,7 +49,7 @@ func TestRegionNormalizationGCP(t *testing.T) {
 		if err != nil || len(rows) != 1 {
 			t.Fatalf("gcp location %q: rows=%v err=%v", in, rows, err)
 		}
-		if got := payloadcore.AnyToString(rows[0]["region"]); got != want {
+		if got := payload.AnyToString(rows[0]["region"]); got != want {
 			t.Fatalf("gcp region %q = %q, want %q", in, got, want)
 		}
 	}
@@ -69,7 +69,7 @@ func TestRegionNormalizationAzure(t *testing.T) {
 		if err != nil || len(rows) != 1 {
 			t.Fatalf("azure location %q: rows=%v err=%v", in, rows, err)
 		}
-		if got := payloadcore.AnyToString(rows[0]["region"]); got != want {
+		if got := payload.AnyToString(rows[0]["region"]); got != want {
 			t.Fatalf("azure region %q = %q, want %q", in, got, want)
 		}
 	}

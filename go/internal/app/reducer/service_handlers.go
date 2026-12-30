@@ -15,18 +15,22 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/maintenance"
 	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud/asset"
 	cloudownership "github.com/eshu-hq/eshu/go/internal/reducer/cloud/ownership"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudasset"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/obscoverage"
-	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/obscoverage/assets"
+	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/observability/coverage"
+	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/observability/coverage/assets"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	"github.com/eshu-hq/eshu/go/internal/reducer/registry"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/secret/access"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
+	reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/platform/family"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/semantic/entity"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -46,14 +50,14 @@ type defaultHandlersInput struct {
 	graphReader                      readport.GraphQuery
 	edgeWriterForHandlers            *edgewriter.EdgeWriter
 	graphWriters                     appgraph.CanonicalWriters
-	secretsIAMGraphWriter            secretsiam.SecretsIAMGraphWriter
+	secretsIAMGraphWriter            access.SecretsIAMGraphWriter
 	presence                         appgraph.EndpointPresenceWirings
 	relationshipStore                *postgres.RelationshipStore
 	factStore                        *postgres.FactStore
 	graphProjectionStateStore        *postgres.GraphProjectionPhaseStateStore
 	graphProjectionRepairQueue       *postgres.GraphProjectionPhaseRepairQueueStore
-	graphProjectionReadinessLookup   gpphase.ReadinessLookup
-	graphProjectionReadinessPrefetch gpphase.ReadinessPrefetch
+	graphProjectionReadinessLookup   readiness.ReadinessLookup
+	graphProjectionReadinessPrefetch readiness.ReadinessPrefetch
 	projectedSourceEdgeStore         postgres.ProjectedSourceEdgeStore
 	semanticEntityWriter             *entity.SemanticEntityWriter
 	workQueue                        reducerqueue.ReducerQueue
@@ -64,13 +68,13 @@ type defaultHandlersInput struct {
 	logger                           *slog.Logger
 }
 
-func buildDefaultHandlers(in defaultHandlersInput) reducer.DefaultHandlers {
+func buildDefaultHandlers(in defaultHandlersInput) registry.DefaultHandlers {
 	h := buildCoreDefaultHandlers(in)
 	attachCloudAndServiceHandlers(&h, in)
 	return h
 }
 
-func buildCoreDefaultHandlers(in defaultHandlersInput) reducer.DefaultHandlers {
+func buildCoreDefaultHandlers(in defaultHandlersInput) registry.DefaultHandlers {
 	relationshipGenerationActive := postgres.NewRelationshipGenerationActiveLookup(in.relationshipStore)
 	resolutionsComplete := postgres.NewRelationshipGenerationsCompleteLookup(in.relationshipStore)
 	incompleteScopes := postgres.NewRelationshipGenerationsIncompleteScopesLookup(in.relationshipStore)
@@ -79,8 +83,8 @@ func buildCoreDefaultHandlers(in defaultHandlersInput) reducer.DefaultHandlers {
 	codeCallIntentWriter := postgres.NewCodeCallIntentWriterWithInstruments(in.database, in.instruments)
 	repoDependencyIntentWriter := postgres.NewSharedIntentAcceptanceWriterWithInstruments(in.database, in.instruments)
 
-	return reducer.DefaultHandlers{
-		DeployableUnitCorrelationHandler: reducer.DeployableUnitCorrelationHandler{
+	return registry.DefaultHandlers{
+		DeployableUnitCorrelationHandler: reducercorr.DeployableUnitCorrelationHandler{
 			FactLoader:                in.factStore,
 			ResolvedLoader:            in.relationshipStore,
 			PhasePublisher:            in.graphProjectionStateStore,
@@ -95,7 +99,7 @@ func buildCoreDefaultHandlers(in defaultHandlersInput) reducer.DefaultHandlers {
 			EdgeVerifier:              in.edgeWriterForHandlers,
 			Logger:                    in.logger,
 		},
-		WorkloadProjectionInputLoader: reducer.CorrelatedWorkloadProjectionInputLoader{
+		WorkloadProjectionInputLoader: reducercorr.CorrelatedWorkloadProjectionInputLoader{
 			FactLoader:                in.factStore,
 			ResolvedLoader:            in.relationshipStore,
 			ScopeResolver:             postgres.RepoScopeResolver{DB: in.database},
@@ -109,15 +113,15 @@ func buildCoreDefaultHandlers(in defaultHandlersInput) reducer.DefaultHandlers {
 		WorkloadDependencyLookup:                           appgraph.Neo4jWorkloadDependencyLookup{Reader: in.graphReader},
 		InstanceRetractionLookup:                           appgraph.Neo4jWorkloadInstanceRetractionLookup{Reader: in.graphReader},
 		RepositoryEdgeReader:                               in.graphReader,
-		WorkloadIdentityWriter:                             reducer.PostgresWorkloadIdentityWriter{DB: in.database},
-		CloudAssetResolutionWriter:                         cloudasset.PostgresCloudAssetResolutionWriter{DB: in.database},
-		PlatformMaterializationWriter:                      platformfam.PostgresPlatformMaterializationWriter{DB: in.database},
+		WorkloadIdentityWriter:                             workload.PostgresWorkloadIdentityWriter{DB: in.database},
+		CloudAssetResolutionWriter:                         asset.PostgresCloudAssetResolutionWriter{DB: in.database},
+		PlatformMaterializationWriter:                      family.PostgresPlatformMaterializationWriter{DB: in.database},
 		PlatformGraphLocker:                                handlers.PlatformGraphLockerForReducer(in.database),
 		WorkloadMaterializationReplayer:                    in.workQueue,
 		WorkloadMaterializer:                               appgraph.NewProbedWorkloadMaterializer(in.cypherExec, in.logger, in.instruments, appgraph.Neo4jWorkloadSiblingLookup{Reader: in.graphReader}),
 		WorkloadSiblingLookup:                              appgraph.Neo4jWorkloadSiblingLookup{Reader: in.graphReader},
-		InfrastructurePlatformMaterializer:                 reducer.NewInfrastructurePlatformMaterializer(in.cypherExec),
-		InfrastructurePlatformLookup:                       reducer.GraphInfrastructurePlatformLookup{Graph: in.graphReader},
+		InfrastructurePlatformMaterializer:                 cloud.NewInfrastructurePlatformMaterializer(in.cypherExec),
+		InfrastructurePlatformLookup:                       cloud.GraphInfrastructurePlatformLookup{Graph: in.graphReader},
 		RefreshAffectedGraph:                               in.graphReader,
 		FactLoader:                                         in.factStore,
 		CrossScopeHandlers:                                 handlers.BuildCrossScopeHandlers(in.database, in.graphReader, in.cypherExec, in.logger),
@@ -159,7 +163,7 @@ func buildCoreDefaultHandlers(in defaultHandlersInput) reducer.DefaultHandlers {
 	}
 }
 
-func attachCloudAndServiceHandlers(h *reducer.DefaultHandlers, in defaultHandlersInput) {
+func attachCloudAndServiceHandlers(h *registry.DefaultHandlers, in defaultHandlersInput) {
 	cloudInventoryHandlers, tfstateCloudARNLookup := handlers.BuildCloudInventoryHandlers(in.database, in.instruments, in.logger)
 	gw := in.graphWriters
 	h.CloudResourceNodeWriter = gw.CloudResourceNode
@@ -191,7 +195,7 @@ func attachCloudAndServiceHandlers(h *reducer.DefaultHandlers, in defaultHandler
 	h.CloudPostureTrustedAdvisorResourcesStore = pgcloudposture.NewTrustedAdvisorStore(in.database)
 	h.CloudPostureAccountMetadataStore = pgcloudposture.NewAccountMetadataStore(in.database)
 	h.CloudPostureExposureProjector = appgraph.CloudPostureExposureProjector(in.graphReader, in.database)
-	h.ContainerImageExistence = containerimage.GraphContainerImageExistenceLookup{Graph: in.graphReader}
+	h.ContainerImageExistence = identity.GraphContainerImageExistenceLookup{Graph: in.graphReader}
 	h.GCPCloudResourceEdgeWriter = gw.GCPCloudResourceEdge
 	h.AzureCloudResourceEdgeWriter = gw.AzureCloudResourceEdge
 	h.WorkloadCloudRelationshipEdgeWriter = gw.WorkloadCloudRelationshipEdge
@@ -239,14 +243,14 @@ func attachCloudAndServiceHandlers(h *reducer.DefaultHandlers, in defaultHandler
 	h.IncidentFindingProjector = handlers.NewIncidentFindingProjector(in.database, gw, in.graphReader, in.instruments)
 	h.DocumentGraphProjector = handlers.NewDocumentGraphProjector(gw, in.instruments)
 	h.AdvisoryGroupImpactWriter = gw.SupplyChain
-	h.ServiceCatalogCorrelationWriter = servicecatalog.PostgresServiceCatalogCorrelationWriter{DB: in.database}
+	h.ServiceCatalogCorrelationWriter = service.PostgresServiceCatalogCorrelationWriter{DB: in.database}
 	h.ServiceMaterializationWriter = handlers.ServiceMaterializationWriterFor(in.database)
 	h.ServiceDocumentationEvidenceLoader = handlers.ServiceDocumentationEvidenceLoaderFor(in.database)
 	h.ServiceIncidentEvidenceLoader = handlers.ServiceIncidentEvidenceLoaderFor(in.database)
-	h.ServiceRuntimeInstanceLoader = reducer.GraphServiceRuntimeInstanceLoader{Graph: in.graphReader}
+	h.ServiceRuntimeInstanceLoader = registry.GraphServiceRuntimeInstanceLoader{Graph: in.graphReader}
 	h.ServiceRuntimeProducerReadiness = producerreadiness.Store{DB: in.database}
 	h.ServiceVulnerabilityAdvisoryLoader = in.factStore
-	h.ObservabilityCoverageCorrelationWriter = obscoverage.PostgresObservabilityCoverageCorrelationWriter{DB: in.database}
+	h.ObservabilityCoverageCorrelationWriter = coverage.PostgresObservabilityCoverageCorrelationWriter{DB: in.database}
 	h.ObservabilityAssetsProjector = obsassets.NewProjector(pgobs.NewStore(in.database), in.instruments)
 	h.ObservabilityTopologyWriter = gw.ObservabilityCoverageEdge
 	h.PackageWriter = correlation.PostgresPackageWriter{DB: in.database}

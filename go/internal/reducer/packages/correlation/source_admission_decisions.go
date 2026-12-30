@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/admissiondecision"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	admissiondecision "github.com/eshu-hq/eshu/go/internal/reducer/engine/admission/decision"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 func (h PackageSourceHandler) writePackageSourceAdmissionDecisions(
@@ -85,7 +85,7 @@ func packageOwnershipAdmissionDecision(
 				"outcome":                  string(source.Outcome),
 				"reason":                   source.Reason,
 				"provenance_only":          source.ProvenanceOnly,
-				"candidate_repository_ids": payloadcore.UniqueSortedStrings(source.CandidateRepositoryIDs),
+				"candidate_repository_ids": payload.UniqueSortedStrings(source.CandidateRepositoryIDs),
 			},
 			now,
 		),
@@ -202,7 +202,7 @@ func packagePublicationAdmissionDecision(
 				"source_hint_version_id":   source.SourceHintVersionID,
 				"outcome":                  string(source.Outcome),
 				"reason":                   source.Reason,
-				"candidate_repository_ids": payloadcore.UniqueSortedStrings(source.CandidateRepositoryIDs),
+				"candidate_repository_ids": payload.UniqueSortedStrings(source.CandidateRepositoryIDs),
 			},
 			now,
 		),
@@ -230,7 +230,7 @@ func packageSourceAdmissionState(
 }
 
 func packageSourceFactHandles(factIDs []string, scopeID string) []admissiondecision.AdmissionDecisionSourceHandle {
-	ids := payloadcore.UniqueSortedStrings(factIDs)
+	ids := payload.UniqueSortedStrings(factIDs)
 	handles := make([]admissiondecision.AdmissionDecisionSourceHandle, 0, len(ids))
 	for _, id := range ids {
 		if strings.TrimSpace(id) == "" {
@@ -252,7 +252,7 @@ func packageSourceDecisionEvidence(
 	detail map[string]any,
 	now time.Time,
 ) []admissiondecision.AdmissionDecisionEvidence {
-	ids := payloadcore.UniqueSortedStrings(factIDs)
+	ids := payload.UniqueSortedStrings(factIDs)
 	if len(ids) == 0 {
 		return []admissiondecision.AdmissionDecisionEvidence{
 			admissiondecision.NewAdmissionDecisionEvidence(decision, decision.DecisionID, evidenceKind, detail, now),

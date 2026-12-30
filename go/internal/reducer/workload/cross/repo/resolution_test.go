@@ -11,7 +11,7 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
@@ -58,13 +58,13 @@ func TestCrossRepoResolutionUsesReadinessPrefetchWhenAvailable(t *testing.T) {
 	handler := CrossRepoRelationshipHandler{
 		EvidenceLoader: evidenceLoader,
 		IntentWriter:   intentWriter,
-		ReadinessLookup: func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) {
+		ReadinessLookup: func(readiness.PhaseKey, readiness.Phase) (bool, bool) {
 			t.Fatal("ReadinessLookup should be replaced by prefetched lookup")
 			return false, false
 		},
-		ReadinessPrefetch: func(_ context.Context, keys []gpphase.PhaseKey, phase gpphase.Phase) (gpphase.ReadinessLookup, error) {
+		ReadinessPrefetch: func(_ context.Context, keys []readiness.PhaseKey, phase readiness.Phase) (readiness.ReadinessLookup, error) {
 			prefetchCalls++
-			if got, want := phase, gpphase.PhaseBackwardEvidenceCommitted; got != want {
+			if got, want := phase, readiness.PhaseBackwardEvidenceCommitted; got != want {
 				t.Fatalf("phase = %q, want %q", got, want)
 			}
 			if len(keys) != 1 {
@@ -83,10 +83,10 @@ func TestCrossRepoResolutionUsesReadinessPrefetchWhenAvailable(t *testing.T) {
 			if got, want := key.GenerationID, "gen-1"; got != want {
 				t.Fatalf("GenerationID = %q, want %q", got, want)
 			}
-			if got, want := key.Keyspace, gpphase.KeyspaceCrossRepoEvidence; got != want {
+			if got, want := key.Keyspace, readiness.KeyspaceCrossRepoEvidence; got != want {
 				t.Fatalf("Keyspace = %q, want %q", got, want)
 			}
-			return func(lookupKey gpphase.PhaseKey, lookupPhase gpphase.Phase) (bool, bool) {
+			return func(lookupKey readiness.PhaseKey, lookupPhase readiness.Phase) (bool, bool) {
 				if lookupKey != key {
 					t.Fatalf("lookup key = %#v, want %#v", lookupKey, key)
 				}

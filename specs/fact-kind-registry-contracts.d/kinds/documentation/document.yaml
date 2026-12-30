@@ -10,5 +10,5 @@ producers:
     - collector-media-import
     - git-document-core
 reducer_bindings:
-    - codedep/reducer_handle_documentation
+    - dependency/reducer_handle_documentation
 declaration: go/internal/facts/docs/documentation.go:340

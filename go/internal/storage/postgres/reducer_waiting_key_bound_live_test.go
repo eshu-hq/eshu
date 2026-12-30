@@ -18,6 +18,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 )
 
 //eshu:readiness live-postgres-readiness
@@ -57,7 +59,7 @@ type wideWaitCause struct {
 func (wideWaitCause) Error() string   { return "wide verdict deferral" }
 func (wideWaitCause) Retryable() bool { return true }
 func (wideWaitCause) FailureClass() string {
-	return reducer.WorkloadMaterializationResolutionNotReadyFailureClass
+	return correlation.WorkloadMaterializationResolutionNotReadyFailureClass
 }
 func (e wideWaitCause) CorpusWaitRepoIDs() []string          { return e.repos }
 func (e wideWaitCause) CorpusWaitBlockingScopeIDs() []string { return e.blocking }
@@ -122,7 +124,7 @@ func TestFailParksAWideVerdictSetLive(t *testing.T) {
 			if err := db.QueryRowContext(ctx, `SELECT failure_class FROM fact_work_items WHERE work_item_id = 'wide-1'`).Scan(&class); err != nil {
 				t.Fatalf("read failure class: %v", err)
 			}
-			if class != reducer.WorkloadMaterializationResolutionNotReadyFailureClass {
+			if class != correlation.WorkloadMaterializationResolutionNotReadyFailureClass {
 				t.Fatalf("failure class = %q, want the non-counting readiness class", class)
 			}
 		})
@@ -172,7 +174,7 @@ func TestServiceSurvivesAWideVerdictDeferralLive(t *testing.T) {
 	clock := now
 	queue := newOwnGateQueue(db, &clock, reducer.DomainWorkloadMaterialization)
 	queue.Now = time.Now
-	service := reducer.Service{
+	service := engine.Service{
 		PollInterval: 5 * time.Millisecond, WorkSource: queue, WorkSink: queue,
 		Executor: wideThenNormalExecutor{
 			wideID: "svc-wide",
@@ -228,7 +230,7 @@ func TestOldShapeWideWaitRowStillWakesAndAuditsLive(t *testing.T) {
 	plant := func(itemID, scope string, blocking []string) {
 		seedNarrowWaitScope(t, ctx, db, scope, "gen-"+scope, "active", at)
 		seedNarrowRetryRow(t, ctx, db, itemID, scope, "gen-"+scope,
-			"workload_materialization", reducer.WorkloadMaterializationResolutionNotReadyFailureClass, at)
+			"workload_materialization", correlation.WorkloadMaterializationResolutionNotReadyFailureClass, at)
 		raw, err := json.Marshal(reducerqueue.WaitingKey{
 			ScopeID: scope, GenerationID: "gen-" + scope, BlockingScopeIDs: blocking, RepoIDs: realShapeScopeIDs(t, 5),
 		})
@@ -239,7 +241,7 @@ func TestOldShapeWideWaitRowStillWakesAndAuditsLive(t *testing.T) {
 INSERT INTO reducer_waiting_items (work_item_id, waits_for_kind, waits_for_key, scope_id, generation_id,
     domain, failure_class, first_deferred_at, updated_at)
 VALUES ($1, 'relationship_generation_active', $2::jsonb, $3, $4, 'workload_materialization', $5, $6, $6)`,
-			itemID, string(raw), scope, "gen-"+scope, reducer.WorkloadMaterializationResolutionNotReadyFailureClass, at); err != nil {
+			itemID, string(raw), scope, "gen-"+scope, correlation.WorkloadMaterializationResolutionNotReadyFailureClass, at); err != nil {
 			t.Fatalf("plant old-shape wait %s: %v", itemID, err)
 		}
 	}

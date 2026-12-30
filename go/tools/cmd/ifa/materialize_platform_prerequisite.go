@@ -16,7 +16,7 @@ import (
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 )
 
@@ -36,7 +36,7 @@ type platformPrerequisiteOptions struct {
 }
 
 type platformPrerequisiteMaterializer interface {
-	Materialize(context.Context, []reducer.InfrastructurePlatformRow) (reducer.InfrastructurePlatformResult, error)
+	Materialize(context.Context, []cloud.InfrastructurePlatformRow) (cloud.InfrastructurePlatformResult, error)
 }
 
 type platformPrerequisiteVerifier interface {
@@ -155,7 +155,7 @@ func runMaterializePlatformPrerequisiteCommand(
 	platformID, count, err := materializePlatformPrerequisite(
 		ctx,
 		options,
-		reducer.NewInfrastructurePlatformMaterializer(backend),
+		cloud.NewInfrastructurePlatformMaterializer(backend),
 		backend,
 	)
 	if err != nil {
@@ -173,7 +173,7 @@ func materializePlatformPrerequisite(
 	materializer platformPrerequisiteMaterializer,
 	verifier platformPrerequisiteVerifier,
 ) (string, int, error) {
-	platformID := reducer.CanonicalPlatformID(reducer.CanonicalPlatformInput{
+	platformID := cloud.CanonicalPlatformID(cloud.CanonicalPlatformInput{
 		Kind:        options.kind,
 		Provider:    options.provider,
 		Name:        options.name,
@@ -193,7 +193,7 @@ func materializePlatformPrerequisite(
 		return "", 0, fmt.Errorf("source Repository %q prerequisite count = %d, want 1", options.repoID, repositoryCount)
 	}
 
-	result, err := materializer.Materialize(ctx, []reducer.InfrastructurePlatformRow{{
+	result, err := materializer.Materialize(ctx, []cloud.InfrastructurePlatformRow{{
 		RepoID:              options.repoID,
 		PlatformID:          platformID,
 		PlatformName:        options.name,

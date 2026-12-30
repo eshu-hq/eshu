@@ -6,10 +6,10 @@ package version
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
-func goModuleAffectedByAnyPackage(observed string, pkgs []supplychainmodel.AffectedPackage) (bool, bool) {
+func goModuleAffectedByAnyPackage(observed string, pkgs []model.AffectedPackage) (bool, bool) {
 	malformed := false
 	for _, pkg := range pkgs {
 		if affected, valid := GoModuleAffectedByPackage(observed, pkg); affected {
@@ -22,7 +22,7 @@ func goModuleAffectedByAnyPackage(observed string, pkgs []supplychainmodel.Affec
 }
 
 // GoModuleAffectedByPackage executes supply-chain reducer logic in the version package.
-func GoModuleAffectedByPackage(observed string, pkg supplychainmodel.AffectedPackage) (bool, bool) {
+func GoModuleAffectedByPackage(observed string, pkg model.AffectedPackage) (bool, bool) {
 	valid := true
 	for _, candidate := range pkg.AffectedVersions {
 		candidate = strings.TrimSpace(candidate)
@@ -58,7 +58,7 @@ func GoModuleAffectedByPackage(observed string, pkg supplychainmodel.AffectedPac
 
 // GoModuleRangeContainsDecision executes supply-chain reducer logic in the version package.
 func GoModuleRangeContainsDecision(
-	affectedRange supplychainmodel.AffectedRange,
+	affectedRange model.AffectedRange,
 	observed string,
 ) (bool, bool) {
 	if ok, valid := versionBeforeLimitsDecision(observed, affectedRange.Events, CompareOSVSemver); !valid {

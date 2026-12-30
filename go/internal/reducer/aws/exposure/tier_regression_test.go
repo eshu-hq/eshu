@@ -9,7 +9,7 @@ import (
 
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 )
 
 func TestExtractOpenPortsFromSGRuleRejectsICMPAndAllowsTCPUDP(t *testing.T) {
@@ -166,17 +166,17 @@ func TestLambdaTriggerFailClosedAndRealCollectorShapes(t *testing.T) {
 		}
 
 		// Multi-listener EC2 & Lambda preserve ALL 3 listener ports [80, 443, 8443].
-		ec2UID := cloudjoin.CloudResourceUID(acct, region, "aws_ec2_instance", "i-multi")
+		ec2UID := join.CloudResourceUID(acct, region, "aws_ec2_instance", "i-multi")
 		if row := byUID[ec2UID]; row == nil || !reflect.DeepEqual(row["open_internet_ports"], []int{80, 443, 8443}) {
 			t.Fatalf("multi-listener EC2 row = %#v, want ports [80 443 8443]", row)
 		}
-		fnMultiUID := cloudjoin.CloudResourceUID(acct, region, "aws_lambda_function", fnMultiARN)
+		fnMultiUID := join.CloudResourceUID(acct, region, "aws_lambda_function", fnMultiARN)
 		if row := byUID[fnMultiUID]; row == nil || !reflect.DeepEqual(row["open_internet_ports"], []int{80, 443, 8443}) {
 			t.Fatalf("multi-listener Lambda row = %#v, want ports [80 443 8443]", row)
 		}
 
 		// Public Function URL + internal LB must emit exposed (never contradictory not_exposed + PUBLIC-VIA-LB+REACHABLE).
-		fnComboUID := cloudjoin.CloudResourceUID(acct, region, "aws_lambda_function", fnComboARN)
+		fnComboUID := join.CloudResourceUID(acct, region, "aws_lambda_function", fnComboARN)
 		if row := byUID[fnComboUID]; row == nil ||
 			row["indirectly_exposed"] != true ||
 			row["state"] != IndirectExposureStateExposed ||
@@ -186,7 +186,7 @@ func TestLambdaTriggerFailClosedAndRealCollectorShapes(t *testing.T) {
 		}
 
 		// Non-VPC private Lambda with no triggers is included as PRIVATE with waf_posture=unknown.
-		fnNonVPCUID := cloudjoin.CloudResourceUID(acct, region, "aws_lambda_function", fnNonVPCARN)
+		fnNonVPCUID := join.CloudResourceUID(acct, region, "aws_lambda_function", fnNonVPCARN)
 		if row := byUID[fnNonVPCUID]; row == nil ||
 			row["exposure_tier"] != string(ExposureTierPrivate) ||
 			row["waf_posture"] != WAFPostureUnknown {
@@ -194,7 +194,7 @@ func TestLambdaTriggerFailClosedAndRealCollectorShapes(t *testing.T) {
 		}
 
 		// REST API with disable_execute_api_endpoint=true yields PRIVATE tier, not_exposed, indirectly_exposed=false, and 0 EXPOSED_VIA edges.
-		fnRestDisUID := cloudjoin.CloudResourceUID(acct, region, "aws_lambda_function", fnRestDisARN)
+		fnRestDisUID := join.CloudResourceUID(acct, region, "aws_lambda_function", fnRestDisARN)
 		if row := byUID[fnRestDisUID]; row == nil ||
 			row["indirectly_exposed"] != false ||
 			row["state"] != IndirectExposureStateNotExposed ||
@@ -205,7 +205,7 @@ func TestLambdaTriggerFailClosedAndRealCollectorShapes(t *testing.T) {
 		}
 
 		// REST API with missing endpoint_types fails closed: state=unknown, indirectly_exposed=nil, exposure_tier=nil, and 0 EXPOSED_VIA edges.
-		fnRestMissingUID := cloudjoin.CloudResourceUID(acct, region, "aws_lambda_function", fnRestMissingARN)
+		fnRestMissingUID := join.CloudResourceUID(acct, region, "aws_lambda_function", fnRestMissingARN)
 		if row := byUID[fnRestMissingUID]; row == nil ||
 			row["indirectly_exposed"] != nil ||
 			row["state"] != IndirectExposureStateUnknown ||
@@ -216,7 +216,7 @@ func TestLambdaTriggerFailClosedAndRealCollectorShapes(t *testing.T) {
 		}
 
 		// Internal LB + ambiguous Function URL fails closed: state=unknown, indirectly_exposed=nil, exposure_tier=nil (never not_exposed).
-		fnIntAmbigUID := cloudjoin.CloudResourceUID(acct, region, "aws_lambda_function", fnIntAmbigURLARN)
+		fnIntAmbigUID := join.CloudResourceUID(acct, region, "aws_lambda_function", fnIntAmbigURLARN)
 		if row := byUID[fnIntAmbigUID]; row == nil ||
 			row["indirectly_exposed"] != nil ||
 			row["state"] != IndirectExposureStateUnknown ||
@@ -281,14 +281,14 @@ func TestAPIGatewayV2DisabledAndAmbiguousSuppressEdgesAndFailClosed(t *testing.T
 	for _, row := range got.NodeRows {
 		byUID[row["uid"].(string)] = row
 	}
-	fnDisUID := cloudjoin.CloudResourceUID(acct, region, "aws_lambda_function", fnDisARN)
+	fnDisUID := join.CloudResourceUID(acct, region, "aws_lambda_function", fnDisARN)
 	if row := byUID[fnDisUID]; row == nil ||
 		row["indirectly_exposed"] != false ||
 		row["state"] != IndirectExposureStateNotExposed ||
 		row["exposure_tier"] != string(ExposureTierPrivate) {
 		t.Fatalf("disabled HTTP v2 Lambda row = %#v, want indirectly_exposed=false state=%s tier=PRIVATE", row, IndirectExposureStateNotExposed)
 	}
-	fnUnkUID := cloudjoin.CloudResourceUID(acct, region, "aws_lambda_function", fnUnkARN)
+	fnUnkUID := join.CloudResourceUID(acct, region, "aws_lambda_function", fnUnkARN)
 	if row := byUID[fnUnkUID]; row == nil ||
 		row["indirectly_exposed"] != nil ||
 		row["state"] != IndirectExposureStateUnknown ||

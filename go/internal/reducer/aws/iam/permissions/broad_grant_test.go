@@ -15,7 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
@@ -153,8 +153,8 @@ func TestExtractIAMBroadGrantRowsPositiveAndNegativeCases(t *testing.T) {
 	}
 
 	byPrincipalService := map[string]map[string]any{}
-	exactUID := cloudjoin.CloudResourceUID(acct, "global", "aws_iam_role", roleExact)
-	deniedUID := cloudjoin.CloudResourceUID(acct, "global", "aws_iam_role", roleDeny)
+	exactUID := join.CloudResourceUID(acct, "global", "aws_iam_role", roleExact)
+	deniedUID := join.CloudResourceUID(acct, "global", "aws_iam_role", roleDeny)
 	for _, row := range rows {
 		if row["principal_uid"] == exactUID {
 			t.Fatalf("exact-ARN non-wildcard policy must emit 0 CAN_PERFORM_BROAD rows, got %+v", row)
@@ -166,7 +166,7 @@ func TestExtractIAMBroadGrantRowsPositiveAndNegativeCases(t *testing.T) {
 		byPrincipalService[key] = row
 	}
 
-	s3Key := cloudjoin.CloudResourceUID(acct, "global", "aws_iam_role", roleS3) + "|" + scopeKindServiceWildcard + "|s3"
+	s3Key := join.CloudResourceUID(acct, "global", "aws_iam_role", roleS3) + "|" + scopeKindServiceWildcard + "|s3"
 	s3Row, ok := byPrincipalService[s3Key]
 	if !ok {
 		t.Fatalf("missing s3:* broad grant row in %+v", byPrincipalService)
@@ -175,17 +175,17 @@ func TestExtractIAMBroadGrantRowsPositiveAndNegativeCases(t *testing.T) {
 		t.Fatalf("unexpected s3:* row: %+v", s3Row)
 	}
 
-	adminKey := cloudjoin.CloudResourceUID(acct, "global", "aws_iam_role", roleAdmin) + "|" + scopeKindAdminWildcard + "|*"
+	adminKey := join.CloudResourceUID(acct, "global", "aws_iam_role", roleAdmin) + "|" + scopeKindAdminWildcard + "|*"
 	if adminRow, ok := byPrincipalService[adminKey]; !ok || adminRow["wildcard_tier"] != wildcardTierFullAdmin {
 		t.Fatalf("unexpected *:* admin row: %+v", adminRow)
 	}
 
-	ssmKey := cloudjoin.CloudResourceUID(acct, "global", "aws_iam_role", roleSSM) + "|" + scopeKindResourceWildcard + "|ssm"
+	ssmKey := join.CloudResourceUID(acct, "global", "aws_iam_role", roleSSM) + "|" + scopeKindResourceWildcard + "|ssm"
 	if ssmRow, ok := byPrincipalService[ssmKey]; !ok || ssmRow["wildcard_tier"] != wildcardTierResourceWildcard || !slices.Contains(ssmRow["grant_sources"].([]string), "attached_managed") {
 		t.Fatalf("unexpected AmazonEC2RoleforSSM ssm:GetParameters row: %+v", ssmRow)
 	}
 
-	negKey := cloudjoin.CloudResourceUID(acct, "global", "aws_iam_role", roleNeg) + "|" + scopeKindNotAction + "|*"
+	negKey := join.CloudResourceUID(acct, "global", "aws_iam_role", roleNeg) + "|" + scopeKindNotAction + "|*"
 	if negRow, ok := byPrincipalService[negKey]; !ok || negRow["wildcard_tier"] != wildcardTierNegatedSelector {
 		t.Fatalf("unexpected NotAction row: %+v", negRow)
 	}
@@ -404,8 +404,8 @@ func TestExtractIAMBroadGrantEmptyResourcesAndDenyNotResources(t *testing.T) {
 		t.Fatalf("ExtractIAMBroadGrantRows error = %v", err)
 	}
 
-	emptyUID := cloudjoin.CloudResourceUID(acct, "global", "aws_iam_role", roleEmptyRes)
-	denyNRUID := cloudjoin.CloudResourceUID(acct, "global", "aws_iam_role", roleDenyNR)
+	emptyUID := join.CloudResourceUID(acct, "global", "aws_iam_role", roleEmptyRes)
+	denyNRUID := join.CloudResourceUID(acct, "global", "aws_iam_role", roleDenyNR)
 
 	var kept []string
 	for _, r := range rows {
@@ -597,19 +597,19 @@ func TestExtractIAMBroadGrantDenyNotResourcesAndNotActionsOverlap(t *testing.T) 
 		byPrincipal[uid] = append(byPrincipal[uid], r)
 	}
 
-	prodUID := cloudjoin.CloudResourceUID(acct, "global", "aws_iam_role", roleProdOverlap)
+	prodUID := join.CloudResourceUID(acct, "global", "aws_iam_role", roleProdOverlap)
 	if len(byPrincipal[prodUID]) != 1 {
 		t.Fatalf("Allow prod-* + Deny.NotResources prod-public/* rows = %d, want 1 (%+v)", len(byPrincipal[prodUID]), byPrincipal[prodUID])
 	}
-	actUID := cloudjoin.CloudResourceUID(acct, "global", "aws_iam_role", roleActOverlap)
+	actUID := join.CloudResourceUID(acct, "global", "aws_iam_role", roleActOverlap)
 	if len(byPrincipal[actUID]) != 1 {
 		t.Fatalf("Allow s3:Get* + Deny.NotActions s3:GetObject rows = %d, want 1 (%+v)", len(byPrincipal[actUID]), byPrincipal[actUID])
 	}
-	secUID := cloudjoin.CloudResourceUID(acct, "global", "aws_iam_role", roleSecretDeny)
+	secUID := join.CloudResourceUID(acct, "global", "aws_iam_role", roleSecretDeny)
 	if len(byPrincipal[secUID]) != 0 {
 		t.Fatalf("Allow secret-* + Deny.NotResources public/* must remain suppressed, got %+v", byPrincipal[secUID])
 	}
-	naUID := cloudjoin.CloudResourceUID(acct, "global", "aws_iam_role", roleNotActDeny)
+	naUID := join.CloudResourceUID(acct, "global", "aws_iam_role", roleNotActDeny)
 	if len(byPrincipal[naUID]) != 0 {
 		t.Fatalf("Allow s3:Put* + Deny.NotActions s3:GetObject must remain suppressed, got %+v", byPrincipal[naUID])
 	}

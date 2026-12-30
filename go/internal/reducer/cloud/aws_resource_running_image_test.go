@@ -6,11 +6,11 @@ package cloud
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 func TestExtractCloudResourceNodeRowsSurfacesECSRunningTaskImage(t *testing.T) {
@@ -272,7 +272,7 @@ func TestLambdaFunctionImageFieldsDigestShapeMatchesECS(t *testing.T) {
 // literal that could silently drift from the typed contract).
 func decodeTestAWSResourceForRunningImage(t *testing.T, payload map[string]any) awsv1.Resource {
 	t.Helper()
-	resource, err := schemadecode.DecodeAWSResource(awsResourceEnvelope(payload))
+	resource, err := schema.DecodeAWSResource(awsResourceEnvelope(payload))
 	if err != nil {
 		t.Fatalf("schemadecode.DecodeAWSResource() error = %v", err)
 	}

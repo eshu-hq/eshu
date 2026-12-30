@@ -13,8 +13,8 @@ import (
 	codeownersv1 "github.com/eshu-hq/eshu-sdk/factschema/codeowners/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // stubFactLoader is a minimal factload.FactLoader double, following the
@@ -34,15 +34,15 @@ func (f *stubFactLoader) ListFacts(_ context.Context, _, _ string) ([]facts.Enve
 // recordingDocumentationEdgeWriter (documentation_edge_materialization_test.go).
 type recordingCodeownersOwnershipEdgeWriter struct {
 	retractDomain string
-	retractRows   []sharedintent.Row
+	retractRows   []model.Row
 	writeDomain   string
-	writeRows     []sharedintent.Row
+	writeRows     []model.Row
 }
 
 func (r *recordingCodeownersOwnershipEdgeWriter) RetractEdges(
 	_ context.Context,
 	domain string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	_ string,
 ) error {
 	r.retractDomain = domain
@@ -53,12 +53,12 @@ func (r *recordingCodeownersOwnershipEdgeWriter) RetractEdges(
 func (r *recordingCodeownersOwnershipEdgeWriter) WriteEdges(
 	_ context.Context,
 	domain string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	_ string,
-) (sharedintent.WriteReport, error) {
+) (model.WriteReport, error) {
 	r.writeDomain = domain
 	r.writeRows = append(r.writeRows, rows...)
-	return sharedintent.WriteReport{}, nil
+	return model.WriteReport{}, nil
 }
 
 func codeownersOwnershipEnvelope(repoID, sourcePath, pattern string, owners []string, orderIndex int) facts.Envelope {
@@ -73,7 +73,7 @@ func codeownersOwnershipEnvelope(repoID, sourcePath, pattern string, owners []st
 		panic(err)
 	}
 	return facts.Envelope{
-		FactKind: factload.FactKindCodeownersOwnership,
+		FactKind: load.FactKindCodeownersOwnership,
 		Payload:  payload,
 	}
 }
@@ -179,7 +179,7 @@ func TestCodeownersOwnershipHandlerDeletedFileRetractsWithoutWrites(t *testing.T
 	handler := Handler{
 		FactLoader: &stubFactLoader{envelopes: []facts.Envelope{
 			{
-				FactKind: factload.FactKindRepository,
+				FactKind: load.FactKindRepository,
 				Payload: map[string]any{
 					"repo_id":                      "repo-1",
 					"local_path":                   "/repo",
@@ -236,7 +236,7 @@ func TestCodeownersOwnershipHandlerChangedCandidateForcesWholeRepoRetract(t *tes
 	handler := Handler{
 		FactLoader: &stubFactLoader{envelopes: []facts.Envelope{
 			{
-				FactKind: factload.FactKindRepository,
+				FactKind: load.FactKindRepository,
 				Payload: map[string]any{
 					"repo_id":              "repo-1",
 					"local_path":           "/repo",
@@ -283,7 +283,7 @@ func TestCodeownersOwnershipHandlerNonCandidateDeltaKeepsPathScopedRetract(t *te
 	handler := Handler{
 		FactLoader: &stubFactLoader{envelopes: []facts.Envelope{
 			{
-				FactKind: factload.FactKindRepository,
+				FactKind: load.FactKindRepository,
 				Payload: map[string]any{
 					"repo_id":              "repo-1",
 					"local_path":           "/repo",
@@ -400,7 +400,7 @@ func TestExtractCodeownersOwnershipEdgeRowsQuarantinesMissingRequiredField(t *te
 
 	envelopes := []facts.Envelope{
 		{
-			FactKind: factload.FactKindCodeownersOwnership,
+			FactKind: load.FactKindCodeownersOwnership,
 			FactID:   "fact-bad-1",
 			Payload: map[string]any{
 				"source_path": "CODEOWNERS",

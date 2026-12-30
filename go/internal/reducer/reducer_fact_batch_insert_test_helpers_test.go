@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 )
 
 // decodedBatchedFactRow is one row recovered from a factwrite.BatchInsertQuery
@@ -41,7 +41,7 @@ func decodeBatchedFactCalls(t *testing.T, calls []fakeWorkloadIdentityExecCall) 
 	t.Helper()
 	var rows []decodedBatchedFactRow
 	for callIndex, call := range calls {
-		if call.query != factwrite.BatchInsertQuery {
+		if call.query != write.BatchInsertQuery {
 			t.Fatalf("exec %d query = %q, want batched fact insert", callIndex, call.query)
 		}
 		rows = append(rows, decodeBatchedFactCall(t, call)...)
@@ -133,7 +133,7 @@ func decodeBatchedVersionedFactCalls(t *testing.T, calls []fakeWorkloadIdentityE
 	t.Helper()
 	var rows []decodedBatchedVersionedFactRow
 	for callIndex, call := range calls {
-		if call.query != factwrite.BatchInsertVersionedQuery {
+		if call.query != write.BatchInsertVersionedQuery {
 			t.Fatalf("exec %d query = %q, want batched versioned fact insert", callIndex, call.query)
 		}
 		rows = append(rows, decodeBatchedVersionedFactCall(t, call)...)

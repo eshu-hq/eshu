@@ -13,8 +13,8 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // recordingObservabilityCoverageEdgeWriter captures COVERS edge writes and
@@ -166,7 +166,7 @@ func TestObservabilityCoverageMaterializationDefersWhileEC2NodePhasePending(t *t
 	// posture fact is what enqueues the EC2 node domain, as in the live
 	// cassette; without it the phase never publishes and the hold must not
 	// apply (#9055, TestObservabilityCoverageMaterializationProceedsWithoutPostureFacts).
-	lookup := func(key gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+	lookup := func(key readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 		if strings.Contains(string(key.AcceptanceUnitID), "ec2_instance_node_materialization:") {
 			return false, false // EC2 node phase not yet published
 		}
@@ -257,9 +257,9 @@ func TestObservabilityCoverageMaterializationGapNotWritten(t *testing.T) {
 	if len(writer.writtenRows) != 1 {
 		t.Fatalf("written COVERS rows = %d, want 1 (only the covered EC2, never the gap)", len(writer.writtenRows))
 	}
-	rdsUID := payloadcore.CloudResourceUID(testCoverageAccount, testCoverageRegion, "aws_db_instance", "db-prod")
+	rdsUID := payload.CloudResourceUID(testCoverageAccount, testCoverageRegion, "aws_db_instance", "db-prod")
 	for _, row := range writer.writtenRows {
-		if payloadcore.AnyToString(row["target_uid"]) == rdsUID {
+		if payload.AnyToString(row["target_uid"]) == rdsUID {
 			t.Fatalf("gap target %q must not be materialized as a COVERS edge", rdsUID)
 		}
 	}

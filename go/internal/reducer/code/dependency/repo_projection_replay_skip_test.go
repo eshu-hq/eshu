@@ -18,8 +18,8 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/platform/family"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -104,7 +104,7 @@ func repoDependencyReplaySkipFixture(
 ) (*fakeRepoDependencyIntentStore, *recordingCodeCallProjectionEdgeWriter, time.Time) {
 	now := time.Date(2026, time.October, 7, 12, 0, 0, 0, time.UTC)
 	repoID := "repository:r_fixture01"
-	rows := make([]sharedintent.Row, 0, len(generations))
+	rows := make([]model.Row, 0, len(generations))
 	for i, generationID := range generations {
 		rows = append(rows, repoDependencyIntentRow(
 			"intent-"+generationID, "scope-"+generationID, repoID, repoID, "run-"+generationID, generationID,
@@ -119,7 +119,7 @@ func repoDependencyReplaySkipFixture(
 	}
 	reader := &fakeRepoDependencyIntentStore{
 		pendingByDomain:         rows,
-		pendingByAcceptanceUnit: map[string][]sharedintent.Row{repoID: rows},
+		pendingByAcceptanceUnit: map[string][]model.Row{repoID: rows},
 		leaseGranted:            true,
 	}
 	return reader, &recordingCodeCallProjectionEdgeWriter{}, now
@@ -128,7 +128,7 @@ func repoDependencyReplaySkipFixture(
 // acceptByRunSuffix accepts run-<gen> as generation <gen>, which is how a
 // code-import source run keeps pointing at a generation recover-generations
 // retired: the acceptance row is not rewritten.
-func acceptByRunSuffix(key sharedintent.AcceptanceKey) (string, bool) {
+func acceptByRunSuffix(key model.AcceptanceKey) (string, bool) {
 	return strings.TrimPrefix(key.SourceRunID, "run-"), true
 }
 
@@ -279,7 +279,7 @@ func TestRepoDependencyReplayStillFailsClosedOnActiveGeneration(t *testing.T) {
 
 	tests := []struct {
 		name     string
-		replayer platformfam.WorkloadMaterializationReplayer
+		replayer family.WorkloadMaterializationReplayer
 	}{
 		{name: "boolean replayer", replayer: &recordingWorkloadMaterializationReplayer{reject: true}},
 		{name: "outcome replayer", replayer: &outcomeFenceWorkloadReplayer{
@@ -418,18 +418,18 @@ func TestRepoDependencyReplayFreshnessEdgeCases(t *testing.T) {
 		// fences (#10972). The readiness pass and the post-write pass build
 		// the same fence request for the scope generation, so both passes
 		// share one generation-freshness lookup.
-		mkRow := func(id string) sharedintent.Row {
+		mkRow := func(id string) model.Row {
 			return repoDependencyIntentRow(id, "scope-a", repoID, repoID, "run-gen-a", "gen-a", now, map[string]any{
 				"repo_id": repoID, "platform_id": "platform:kubernetes:none:cluster/prod:none:none",
 				"relationship_type": "RUNS_ON", "evidence_source": worker.DefaultEvidenceSource,
 			})
 		}
-		rows := []sharedintent.Row{
+		rows := []model.Row{
 			mkRow("i1"), mkRow("i2"),
 		}
 		reader := &fakeRepoDependencyIntentStore{
 			pendingByDomain:         rows,
-			pendingByAcceptanceUnit: map[string][]sharedintent.Row{repoID: rows},
+			pendingByAcceptanceUnit: map[string][]model.Row{repoID: rows},
 			leaseGranted:            true,
 		}
 		replayer := &recordingWorkloadMaterializationReplayer{}

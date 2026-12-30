@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write/testutil"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	postgresdb "github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )

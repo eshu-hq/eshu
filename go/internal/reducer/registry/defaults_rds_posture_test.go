@@ -9,7 +9,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/rdsposture"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/rds/posture"
 )
 
 // stubRDSPostureNodeWriter is a minimal root-side fake satisfying
@@ -64,7 +64,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesRDSPostureWhenWired(t *testi
 			continue
 		}
 		found = true
-		handler, ok := def.Handler.(rdsposture.RDSPostureMaterializationHandler)
+		handler, ok := def.Handler.(posture.RDSPostureMaterializationHandler)
 		if !ok {
 			t.Fatalf("rds_posture_materialization handler type = %T, want rdsposture.RDSPostureMaterializationHandler", def.Handler)
 		}

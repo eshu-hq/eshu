@@ -10,8 +10,8 @@ import (
 	crossplanepath "github.com/eshu-hq/eshu/go/internal/contract/crossplane/chain"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // crossplaneSatisfiedByRelType and crossplaneImplementsRelType are the closed
@@ -183,7 +183,7 @@ func ExtractCrossplaneSatisfiedByEdgeRows(
 	xrdUIDsSeenByCompositeKey := make(map[crossplaneXRDJoinKey]map[string]struct{})
 
 	for _, envelope := range envelopes {
-		if envelope.FactKind != factload.FactKindContentEntity || envelope.IsTombstone {
+		if envelope.FactKind != load.FactKindContentEntity || envelope.IsTombstone {
 			continue
 		}
 		entityType := crossplaneContentEntityType(envelope.Payload)

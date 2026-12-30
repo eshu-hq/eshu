@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // TestOwnedPodCRIDigestConflictingPodsStaysAmbiguous proves that when two owned
@@ -55,7 +55,7 @@ func TestOwnedPodCRIDigestConflictingPodsStaysAmbiguous(t *testing.T) {
 		t.Fatalf("ExtractKubernetesCorrelationEdgeRows error = %v", err)
 	}
 	for _, row := range rows {
-		if payloadcore.AnyToString(row["workload_uid"]) == deployID {
+		if payload.AnyToString(row["workload_uid"]) == deployID {
 			t.Fatalf("unexpected RUNS_IMAGE edge materialized for conflicting controller: %+v", row)
 		}
 	}
@@ -156,7 +156,7 @@ func TestOwnedPodCRIDigestRestraints(t *testing.T) {
 				t.Fatalf("ExtractKubernetesCorrelationEdgeRows error = %v", err)
 			}
 			for _, row := range rows {
-				if payloadcore.AnyToString(row["workload_uid"]) == deployID {
+				if payload.AnyToString(row["workload_uid"]) == deployID {
 					t.Fatalf("unexpected RUNS_IMAGE edge materialized for controller: %+v", row)
 				}
 			}
@@ -244,9 +244,9 @@ func TestOwnedPodCRIDigestWebhookSidecarNotEmittedOnController(t *testing.T) {
 	}
 	deployEdges := 0
 	for _, row := range rows {
-		if payloadcore.AnyToString(row["workload_uid"]) == deployID {
+		if payload.AnyToString(row["workload_uid"]) == deployID {
 			deployEdges++
-			if got := payloadcore.AnyToString(row["source_uid"]); got != testCheckoutDescriptorID() {
+			if got := payload.AnyToString(row["source_uid"]); got != testCheckoutDescriptorID() {
 				t.Fatalf("Deployment edge source_uid = %q, want %q (never sidecar)", got, testCheckoutDescriptorID())
 			}
 		}
@@ -367,7 +367,7 @@ func TestOwnedPodCRIDigestUpgradeToDirectDigestOnSameWorkload(t *testing.T) {
 	var deployRows []map[string]any
 	var podRows []map[string]any
 	for _, row := range rows {
-		switch payloadcore.AnyToString(row["workload_uid"]) {
+		switch payload.AnyToString(row["workload_uid"]) {
 		case deployID:
 			deployRows = append(deployRows, row)
 		case podID:
@@ -377,13 +377,13 @@ func TestOwnedPodCRIDigestUpgradeToDirectDigestOnSameWorkload(t *testing.T) {
 	if len(deployRows) != 1 {
 		t.Fatalf("deploy RUNS_IMAGE rows = %d, want 1", len(deployRows))
 	}
-	if got := payloadcore.AnyToString(deployRows[0]["resolution_mode"]); got != joinModeDigest {
+	if got := payload.AnyToString(deployRows[0]["resolution_mode"]); got != joinModeDigest {
 		t.Fatalf("deploy row resolution_mode = %q, want %q", got, joinModeDigest)
 	}
-	if got := payloadcore.AnyToString(deployRows[0]["image_ref"]); got != digestRef {
+	if got := payload.AnyToString(deployRows[0]["image_ref"]); got != digestRef {
 		t.Fatalf("deploy row image_ref = %q, want %q", got, digestRef)
 	}
-	if got := payloadcore.AnyToString(deployRows[0]["source_uid"]); got != testCheckoutDescriptorID() {
+	if got := payload.AnyToString(deployRows[0]["source_uid"]); got != testCheckoutDescriptorID() {
 		t.Fatalf("deploy row source_uid = %q, want %q", got, testCheckoutDescriptorID())
 	}
 	if len(podRows) != 1 {
@@ -453,12 +453,12 @@ func TestOwnedPodCRIDigestPromotableCRIRefPrefersActiveOverTombstonedMirror(t *t
 		}
 		foundDeploy := false
 		for _, row := range rows {
-			if payloadcore.AnyToString(row["workload_uid"]) == deployID {
+			if payload.AnyToString(row["workload_uid"]) == deployID {
 				foundDeploy = true
-				if got := payloadcore.AnyToString(row["resolution_mode"]); got != joinModeOwnedPodCRIDigest {
+				if got := payload.AnyToString(row["resolution_mode"]); got != joinModeOwnedPodCRIDigest {
 					t.Fatalf("deploy row resolution_mode = %q, want %q", got, joinModeOwnedPodCRIDigest)
 				}
-				if got := payloadcore.AnyToString(row["source_uid"]); got != testCheckoutDescriptorID() {
+				if got := payload.AnyToString(row["source_uid"]); got != testCheckoutDescriptorID() {
 					t.Fatalf("deploy row source_uid = %q, want %q", got, testCheckoutDescriptorID())
 				}
 			}
@@ -564,10 +564,10 @@ func TestOwnedPodCRIDigestMaxPropagationDepthBound(t *testing.T) {
 
 	foundW8 := false
 	for _, row := range rows {
-		uid := payloadcore.AnyToString(row["workload_uid"])
+		uid := payload.AnyToString(row["workload_uid"])
 		if uid == w8ID {
 			foundW8 = true
-			if got := payloadcore.AnyToString(row["resolution_mode"]); got != joinModeOwnedPodCRIDigest {
+			if got := payload.AnyToString(row["resolution_mode"]); got != joinModeOwnedPodCRIDigest {
 				t.Fatalf("w8 row resolution_mode = %q, want %q", got, joinModeOwnedPodCRIDigest)
 			}
 		}

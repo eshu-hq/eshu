@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // TestDecodeServiceCatalogAcceptsPersistedVersionlessSchemaVersion is the S3
@@ -41,7 +41,7 @@ func TestDecodeServiceCatalogAcceptsPersistedVersionlessSchemaVersion(t *testing
 			"entity_ref": "component:default/checkout",
 		},
 	}
-	entity, err := schemadecode.DecodeServiceCatalogEntity(persistedEntity)
+	entity, err := schema.DecodeServiceCatalogEntity(persistedEntity)
 	if err != nil {
 		t.Fatalf("schemadecode.DecodeServiceCatalogEntity(SchemaVersion=0.0.0) error = %v, want nil; the persisted version-less sentinel must decode as the latest major, not dead-letter", err)
 	}
@@ -58,7 +58,7 @@ func TestDecodeServiceCatalogAcceptsPersistedVersionlessSchemaVersion(t *testing
 			"owner_ref":  "group:default/payments",
 		},
 	}
-	if ownership, err := schemadecode.DecodeServiceCatalogOwnership(persistedOwnership); err != nil {
+	if ownership, err := schema.DecodeServiceCatalogOwnership(persistedOwnership); err != nil {
 		t.Fatalf("schemadecode.DecodeServiceCatalogOwnership(SchemaVersion=0.0.0) error = %v, want nil", err)
 	} else if ownership.EntityRef != "component:default/checkout" {
 		t.Fatalf("schemadecode.DecodeServiceCatalogOwnership EntityRef = %q, want component:default/checkout", ownership.EntityRef)
@@ -74,7 +74,7 @@ func TestDecodeServiceCatalogAcceptsPersistedVersionlessSchemaVersion(t *testing
 			"normalized_url": "https://github.com/acme/checkout.git",
 		},
 	}
-	if link, err := schemadecode.DecodeServiceCatalogRepositoryLink(persistedLink); err != nil {
+	if link, err := schema.DecodeServiceCatalogRepositoryLink(persistedLink); err != nil {
 		t.Fatalf("schemadecode.DecodeServiceCatalogRepositoryLink(SchemaVersion=0.0.0) error = %v, want nil", err)
 	} else if link.EntityRef != "component:default/checkout" {
 		t.Fatalf("schemadecode.DecodeServiceCatalogRepositoryLink EntityRef = %q, want component:default/checkout", link.EntityRef)
@@ -99,7 +99,7 @@ func TestBuildServiceCatalogCorrelationIndexAcceptsPersistedVersionlessRepositor
 		),
 		{
 			FactID:        "repo-checkout",
-			FactKind:      factload.FactKindRepository,
+			FactKind:      load.FactKindRepository,
 			SchemaVersion: "0.0.0", // the persisted version-less sentinel a real loaded fact carries
 			Payload: map[string]any{
 				"repo_id": "repo-checkout",

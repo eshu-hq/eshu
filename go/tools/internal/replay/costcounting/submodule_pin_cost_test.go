@@ -13,7 +13,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 )
 
@@ -32,7 +32,7 @@ const submodulePinCostEvidenceSource = "reducer/submodule"
 // submodulePinEdgeFixtureRows is the deterministic input for both the
 // positive and N+1 scenarios: two PINS_SUBMODULE edge rows for one parent
 // repository, shaped exactly like buildSubmodulePinIntentRows
-// (go/internal/reducer/codedep/submodule_pin_materialization.go) builds them from
+// (go/internal/reducer/code/dependency/submodule_pin_materialization.go) builds them from
 // extracted (parent_repo_id, resolved_repo_id, submodule_path, pinned_sha)
 // rows, for the reducer_domain submodule_pin (specs/fact-kind-registry.v1.yaml
 // "submodule" family, DomainSubmodulePin intent / DomainSubmodulePinEdges
@@ -40,7 +40,7 @@ const submodulePinCostEvidenceSource = "reducer/submodule"
 // fixture's declared path at tests/fixtures/ecosystems/deployable-config/.gitmodules
 // (issue #5420 Phase 5, registered as a git gitlink by
 // scripts/verify-golden-corpus-gate.sh) instead of inventing an unrelated one.
-func submodulePinEdgeFixtureRows() []sharedintent.Row {
+func submodulePinEdgeFixtureRows() []model.Row {
 	rows := []map[string]any{
 		{
 			"parent_repo_id":   "repo-1",
@@ -57,9 +57,9 @@ func submodulePinEdgeFixtureRows() []sharedintent.Row {
 			"generation_id":    "gen-1",
 		},
 	}
-	intents := make([]sharedintent.Row, 0, len(rows))
+	intents := make([]model.Row, 0, len(rows))
 	for _, row := range rows {
-		intents = append(intents, sharedintent.Row{
+		intents = append(intents, model.Row{
 			ProjectionDomain: reducercontract.DomainSubmodulePinEdges,
 			PartitionKey: fmt.Sprintf(
 				"%s->%s", row["parent_repo_id"], row["submodule_path"],
@@ -74,7 +74,7 @@ func submodulePinEdgeFixtureRows() []sharedintent.Row {
 
 // newInstrumentedSubmodulePinEdgeWriter builds the production
 // edgewriter.EdgeWriter used by SubmodulePinEdgeMaterializationHandler
-// (go/internal/reducer/codedep/submodule_pin_materialization.go), wired over a
+// (go/internal/reducer/code/dependency/submodule_pin_materialization.go), wired over a
 // groupCountingExecutor that implements GroupExecutor so WriteEdges takes its
 // atomic-transaction path. EdgeWriter.Instruments is the same field
 // go/internal/app/reducer/graph/endpoint_presence_wiring.go newHandlerEdgeWriter sets from
@@ -208,7 +208,7 @@ func TestCostBudget_SubmodulePin_N1_ExceedsBudget(t *testing.T) {
 		if _, err := writer.WriteEdges(
 			context.Background(),
 			reducercontract.DomainSubmodulePinEdges,
-			[]sharedintent.Row{row},
+			[]model.Row{row},
 			submodulePinCostEvidenceSource,
 		); err != nil {
 			t.Fatalf("N+1 WriteEdges() error = %v", err)

@@ -7,7 +7,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	codeownersv1 "github.com/eshu-hq/eshu-sdk/factschema/codeowners/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // DecodeCodeownersOwnership decodes one codeowners.ownership envelope into the
@@ -22,7 +22,7 @@ import (
 func DecodeCodeownersOwnership(env facts.Envelope) (codeownersv1.Ownership, error) {
 	ownership, err := factschema.DecodeCodeownersOwnership(FactschemaEnvelope(env))
 	if err != nil {
-		return codeownersv1.Ownership{}, factdecode.NewFactDecodeError(factschema.FactKindCodeownersOwnership, err)
+		return codeownersv1.Ownership{}, decode.NewFactDecodeError(factschema.FactKindCodeownersOwnership, err)
 	}
 	return ownership, nil
 }

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestRepoDependencyProjectionRunnerProcessesRetractOnlyIntent(t *testing.T) {
@@ -29,13 +29,13 @@ func TestRepoDependencyProjectionRunnerProcessesRetractOnlyIntent(t *testing.T) 
 		map[string]any{
 			"repo_id":         repoID,
 			"action":          "retract",
-			"evidence_source": crossrepo.CrossRepoEvidenceSource,
+			"evidence_source": repo.CrossRepoEvidenceSource,
 			"generation_id":   "gen-removed-evidence",
 		},
 	)
 	reader := &fakeRepoDependencyIntentStore{
-		pendingByDomain: []sharedintent.Row{row},
-		pendingByAcceptanceUnit: map[string][]sharedintent.Row{
+		pendingByDomain: []model.Row{row},
+		pendingByAcceptanceUnit: map[string][]model.Row{
 			repoID: {row},
 		},
 		leaseGranted: true,
@@ -63,7 +63,7 @@ func TestRepoDependencyProjectionRunnerProcessesRetractOnlyIntent(t *testing.T) 
 	if len(writer.retractCalls) != 1 {
 		t.Fatalf("retract calls = %d, want 1", len(writer.retractCalls))
 	}
-	if got, want := writer.retractCalls[0].evidenceSource, crossrepo.CrossRepoEvidenceSource; got != want {
+	if got, want := writer.retractCalls[0].evidenceSource, repo.CrossRepoEvidenceSource; got != want {
 		t.Fatalf("retract evidence source = %q, want %q", got, want)
 	}
 	if got, want := writer.retractCalls[0].rows[0].RepositoryID, repoID; got != want {
@@ -95,7 +95,7 @@ func TestRepoDependencyProjectionRunnerRetractsThenRewritesSurvivingEvidence(t *
 			"repo_id":           repoID,
 			"target_repo_id":    "repository:r_removed",
 			"relationship_type": "DEPLOYS_FROM",
-			"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+			"evidence_source":   repo.CrossRepoEvidenceSource,
 		},
 	)
 	oldRemoved.CompletedAt = &oldCompletedAt
@@ -111,7 +111,7 @@ func TestRepoDependencyProjectionRunnerRetractsThenRewritesSurvivingEvidence(t *
 			"repo_id":           repoID,
 			"target_repo_id":    "repository:r_survivor",
 			"relationship_type": "DISCOVERS_CONFIG_IN",
-			"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+			"evidence_source":   repo.CrossRepoEvidenceSource,
 		},
 	)
 	oldSurvivor.CompletedAt = &oldCompletedAt
@@ -127,12 +127,12 @@ func TestRepoDependencyProjectionRunnerRetractsThenRewritesSurvivingEvidence(t *
 			"repo_id":           repoID,
 			"target_repo_id":    "repository:r_survivor",
 			"relationship_type": "DISCOVERS_CONFIG_IN",
-			"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+			"evidence_source":   repo.CrossRepoEvidenceSource,
 		},
 	)
 	reader := &fakeRepoDependencyIntentStore{
-		pendingByDomain: []sharedintent.Row{newSurvivor},
-		pendingByAcceptanceUnit: map[string][]sharedintent.Row{
+		pendingByDomain: []model.Row{newSurvivor},
+		pendingByAcceptanceUnit: map[string][]model.Row{
 			repoID: {oldRemoved, oldSurvivor, newSurvivor},
 		},
 		leaseGranted: true,

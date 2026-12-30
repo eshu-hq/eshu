@@ -410,7 +410,7 @@ test_ifa_family_registry_row_companion_test() {
   local dir="${tmp_root}/ifa-row-red" out="${tmp_root}/ifa-row-red.out"
   init_fixture_repo "${dir}"
   mkdir -p "${dir}/scripts/lib/ifa_family_registry/rows"
-  printf 'IFA_FAMILY_HANDLER_GO_FILE[rationale_edges]="go/internal/reducer/codedep/rationale_edge_materialization.go"\n' \
+  printf 'IFA_FAMILY_HANDLER_GO_FILE[rationale_edges]="go/internal/reducer/code/dependency/rationale_edge_materialization.go"\n' \
     >"${dir}/scripts/lib/ifa_family_registry/rows/04_rationale_edges.sh"
   commit_all "${dir}" "update ifa registry row without companion test"
   expect_fail "${dir}" "${out}" "ifa registry row without companion test" \
@@ -420,7 +420,7 @@ test_ifa_family_registry_row_companion_test() {
   dir="${tmp_root}/ifa-row-green" out="${tmp_root}/ifa-row-green.out"
   init_fixture_repo "${dir}"
   mkdir -p "${dir}/scripts/lib/ifa_family_registry/rows"
-  printf 'IFA_FAMILY_HANDLER_GO_FILE[rationale_edges]="go/internal/reducer/codedep/rationale_edge_materialization.go"\n' \
+  printf 'IFA_FAMILY_HANDLER_GO_FILE[rationale_edges]="go/internal/reducer/code/dependency/rationale_edge_materialization.go"\n' \
     >"${dir}/scripts/lib/ifa_family_registry/rows/04_rationale_edges.sh"
   printf '#!/usr/bin/env bash\n# verifies registry rows\n' \
     >"${dir}/scripts/lib/test-ifa-family-registry-derived-pins-cases.sh"

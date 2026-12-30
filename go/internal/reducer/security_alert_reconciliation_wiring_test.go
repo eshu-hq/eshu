@@ -10,7 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/reducer/registry"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 )
 
 // TestSecurityAlertReconciliationRegistrationCarriesTheManifestConsumptionSeam
@@ -85,20 +86,20 @@ func TestSecurityAlertReconciliationRegistrationCarriesTheManifestConsumptionSea
 	}
 	writer := &recordingSecurityAlertReconciliationWriter{}
 
-	definitions := appendSupplyChainCorrelationAdditiveDomains(nil, DefaultHandlers{
+	definitions := appendSupplyChainCorrelationAdditiveDomains(nil, registry.DefaultHandlers{
 		FactLoader: loader,
-		SupplyChainSecurityHandlers: SupplyChainSecurityHandlers{
+		SupplyChainSecurityHandlers: registry.SupplyChainSecurityHandlers{
 			SecurityAlertReconciliationWriter: writer,
 		},
 	})
 
-	var handler securityalert.SecurityAlertReconciliationHandler
+	var handler alert.SecurityAlertReconciliationHandler
 	found := false
 	for _, definition := range definitions {
 		if definition.Domain != DomainSecurityAlertReconciliation {
 			continue
 		}
-		typed, ok := definition.Handler.(securityalert.SecurityAlertReconciliationHandler)
+		typed, ok := definition.Handler.(alert.SecurityAlertReconciliationHandler)
 		if !ok {
 			t.Fatalf(
 				"handler for %s = %T, want securityalert.SecurityAlertReconciliationHandler",
@@ -140,7 +141,7 @@ func TestSecurityAlertReconciliationRegistrationCarriesTheManifestConsumptionSea
 		t.Fatalf("decisions = %d, want 1", len(writer.write.Decisions))
 	}
 	decision := writer.write.Decisions[0]
-	if got, want := decision.Status, securityalert.SecurityAlertReconciliationMatched; got != want {
+	if got, want := decision.Status, alert.SecurityAlertReconciliationMatched; got != want {
 		t.Fatalf(
 			"decision status = %q, want %q; reason=%q: the registration wired no "+
 				"manifest-consumption bridge, so the lockfile evidence was invisible",
@@ -163,9 +164,9 @@ func TestSecurityAlertReconciliationRegistrationCarriesTheImpactProducerReadines
 	t.Parallel()
 
 	readiness := &stubImpactProducerReadiness{}
-	definitions := appendSupplyChainCorrelationAdditiveDomains(nil, DefaultHandlers{
+	definitions := appendSupplyChainCorrelationAdditiveDomains(nil, registry.DefaultHandlers{
 		FactLoader: &recordingSecurityAlertReconciliationFactLoader{},
-		SupplyChainSecurityHandlers: SupplyChainSecurityHandlers{
+		SupplyChainSecurityHandlers: registry.SupplyChainSecurityHandlers{
 			SecurityAlertReconciliationWriter:    &recordingSecurityAlertReconciliationWriter{},
 			SecurityAlertImpactProducerReadiness: readiness,
 		},
@@ -174,11 +175,11 @@ func TestSecurityAlertReconciliationRegistrationCarriesTheImpactProducerReadines
 		if definition.Domain != DomainSecurityAlertReconciliation {
 			continue
 		}
-		handler, ok := definition.Handler.(securityalert.SecurityAlertReconciliationHandler)
+		handler, ok := definition.Handler.(alert.SecurityAlertReconciliationHandler)
 		if !ok {
 			t.Fatalf("handler for %s = %T, want securityalert.SecurityAlertReconciliationHandler", definition.Domain, definition.Handler)
 		}
-		if handler.ImpactProducerReadiness != securityalert.ImpactProducerReadiness(readiness) {
+		if handler.ImpactProducerReadiness != alert.ImpactProducerReadiness(readiness) {
 			t.Fatal("ImpactProducerReadiness is not the bundle's port: the #8827 impact fence would ship inert")
 		}
 		return

@@ -13,7 +13,7 @@ import (
 
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 )
 
 // TestServiceCatalogRuntimeReadinessCounterRecordsEveryOutcome pins the closed
@@ -30,7 +30,7 @@ func TestServiceCatalogRuntimeReadinessCounterRecordsEveryOutcome(t *testing.T) 
 		{outcome: RuntimeReadinessReady, states: map[string]RuntimeProducerState{"repo-checkout": {Total: 1}}, startedAgo: time.Minute},
 		{outcome: RuntimeReadinessNoProducer, states: nil, startedAgo: time.Minute},
 		{outcome: RuntimeReadinessDeferred, states: map[string]RuntimeProducerState{"repo-checkout": {Running: 1, Total: 1}}, startedAgo: time.Minute},
-		{outcome: RuntimeReadinessBoundExceeded, states: map[string]RuntimeProducerState{"repo-checkout": producerInFlight(RuntimeProducerState{Pending: 1, Total: 1}, crossscope.ProducerReadinessMaxWait+time.Minute)}, startedAgo: time.Minute},
+		{outcome: RuntimeReadinessBoundExceeded, states: map[string]RuntimeProducerState{"repo-checkout": producerInFlight(RuntimeProducerState{Pending: 1, Total: 1}, scope.ProducerReadinessMaxWait+time.Minute)}, startedAgo: time.Minute},
 	}
 	for _, tc := range cases {
 		t.Run(tc.outcome, func(t *testing.T) {
@@ -84,7 +84,7 @@ func TestServiceCatalogRuntimeFenceLogsDeferral(t *testing.T) {
 		"producer_pending":          float64(2),
 		"producer_claimed":          float64(1),
 		"producer_elapsed":          float64(2 * time.Minute),
-		"producer_max_wait":         float64(crossscope.ProducerReadinessMaxWait),
+		"producer_max_wait":         float64(scope.ProducerReadinessMaxWait),
 		"elapsed_since_cycle_start": float64(45 * time.Minute),
 	} {
 		if got := line[key]; got != want {

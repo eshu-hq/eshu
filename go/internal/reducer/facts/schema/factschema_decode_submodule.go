@@ -7,7 +7,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	submodulev1 "github.com/eshu-hq/eshu-sdk/factschema/submodule/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // DecodeSubmodulePin decodes one submodule.pin envelope into the typed
@@ -22,7 +22,7 @@ import (
 func DecodeSubmodulePin(env facts.Envelope) (submodulev1.Pin, error) {
 	pin, err := factschema.DecodeSubmodulePin(FactschemaEnvelope(env))
 	if err != nil {
-		return submodulev1.Pin{}, factdecode.NewFactDecodeError(factschema.FactKindSubmodulePin, err)
+		return submodulev1.Pin{}, decode.NewFactDecodeError(factschema.FactKindSubmodulePin, err)
 	}
 	return pin, nil
 }

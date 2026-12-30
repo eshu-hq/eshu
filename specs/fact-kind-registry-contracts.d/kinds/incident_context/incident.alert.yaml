@@ -8,5 +8,5 @@ payload_schema_registered: true
 producers:
     - collector-pagerduty
 reducer_bindings:
-    - readmodel/readmodel_project_context
+    - readmodel/project_context
 declaration: go/internal/facts/incident/context.go:77

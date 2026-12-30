@@ -10,8 +10,8 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
 
 // The shard wrapper must forward the #7853 probe: multi-worker runs wrap the
@@ -38,15 +38,15 @@ func (s *absentGenerationRepoDependencyStore) AbsentGenerationIDs(
 	return gone, nil
 }
 
-func repoDependencyAbsentAcceptanceLookup(key sharedintent.AcceptanceKey) (string, bool) {
+func repoDependencyAbsentAcceptanceLookup(key model.AcceptanceKey) (string, bool) {
 	if key.AcceptanceUnitID == "repository:r_healthy" {
 		return "gen-healthy", true
 	}
 	return "", false
 }
 
-func repoDependencyAbsentAcceptanceRows(now time.Time) []sharedintent.Row {
-	return []sharedintent.Row{
+func repoDependencyAbsentAcceptanceRows(now time.Time) []model.Row {
+	return []model.Row{
 		{
 			IntentID:         "orphan-1",
 			ProjectionDomain: reducercontract.DomainRepoDependency,
@@ -155,12 +155,12 @@ func TestRepoDependencySelectionDrainsAtCapAndRescans(t *testing.T) {
 	// healthy unit: pre-#7853 the selection errored at the cap and the
 	// healthy unit starved. Post-fix the cap drains and rescans past them.
 	now := time.Date(2026, time.October, 18, 12, 0, 0, 0, time.UTC)
-	rows := make([]sharedintent.Row, 0, maxRepoDependencyAcceptanceScanLimit+1)
+	rows := make([]model.Row, 0, maxRepoDependencyAcceptanceScanLimit+1)
 	gone := make(map[string]struct{}, maxRepoDependencyAcceptanceScanLimit)
 	for i := 0; i < maxRepoDependencyAcceptanceScanLimit; i++ {
 		gen := "gen-cap-orphan-gone"
 		gone[gen] = struct{}{}
-		rows = append(rows, sharedintent.Row{
+		rows = append(rows, model.Row{
 			IntentID:         "orphan-cap-" + string(rune('a'+(i%26))) + "-" + string(rune('a'+((i/26)%26))) + "-" + string(rune('a'+((i/676)%26))),
 			ProjectionDomain: reducercontract.DomainRepoDependency,
 			PartitionKey:     "partition-orphan",
@@ -172,7 +172,7 @@ func TestRepoDependencySelectionDrainsAtCapAndRescans(t *testing.T) {
 			CreatedAt:        now.Add(time.Duration(i) * time.Nanosecond),
 		})
 	}
-	rows = append(rows, sharedintent.Row{
+	rows = append(rows, model.Row{
 		IntentID:         "healthy-1",
 		ProjectionDomain: reducercontract.DomainRepoDependency,
 		PartitionKey:     "partition-healthy",

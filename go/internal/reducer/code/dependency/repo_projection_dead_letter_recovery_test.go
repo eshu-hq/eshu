@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -76,7 +76,7 @@ func TestRepoDependencyDeadLetterRecoveryByReplayAndNewerGeneration(t *testing.T
 			WorkloadMaterializationReplayer: replayer,
 			WorkloadReadinessPrefetch:       readyRepoDependencyWorkloadPrefetch,
 			GenerationFreshness:             freshness.check,
-			AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+			AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 				if key.AcceptanceUnitID == "repository:r_repo_a" {
 					return acceptedGenA, true
 				}
@@ -123,8 +123,8 @@ func TestRepoDependencyDeadLetterAllBlockedBackoffAndSelectionWiden(t *testing.T
 		rowA := repoDependencyIntentRow("intent-a", "scope-a", repoA, repoA, "run-gen-a", "gen-a", now, deadLetterRowPayload(repoA, "DEPENDS_ON"))
 		store := &deadLetterTestIntentStore{
 			fakeRepoDependencyIntentStore: &fakeRepoDependencyIntentStore{
-				pendingByDomain:         []sharedintent.Row{rowA},
-				pendingByAcceptanceUnit: map[string][]sharedintent.Row{repoA: {rowA}},
+				pendingByDomain:         []model.Row{rowA},
+				pendingByAcceptanceUnit: map[string][]model.Row{repoA: {rowA}},
 				leaseGranted:            true,
 			},
 		}
@@ -192,8 +192,8 @@ func TestRepoDependencyDeadLetterAllBlockedBackoffAndSelectionWiden(t *testing.T
 		rowB := repoDependencyIntentRow("intent-b", "scope-b", repoB, repoB, "run-gen-b", "gen-b", now.Add(3*time.Second), deadLetterRowPayload(repoB, "DEPENDS_ON"))
 		store := &deadLetterTestIntentStore{
 			fakeRepoDependencyIntentStore: &fakeRepoDependencyIntentStore{
-				pendingByDomain: []sharedintent.Row{rowA1, rowA2, rowA3, rowB},
-				pendingByAcceptanceUnit: map[string][]sharedintent.Row{
+				pendingByDomain: []model.Row{rowA1, rowA2, rowA3, rowB},
+				pendingByAcceptanceUnit: map[string][]model.Row{
 					repoA: {rowA1, rowA2, rowA3},
 					repoB: {rowB},
 				},
@@ -327,8 +327,8 @@ func TestRepoDependencyDeadLetterCooldownSurvivesTruncationAndSuccessorSplit(t *
 
 		store := &deadLetterTestIntentStore{
 			fakeRepoDependencyIntentStore: &fakeRepoDependencyIntentStore{
-				pendingByDomain: []sharedintent.Row{rowA1, rowA2, rowA3, rowADead, rowB},
-				pendingByAcceptanceUnit: map[string][]sharedintent.Row{
+				pendingByDomain: []model.Row{rowA1, rowA2, rowA3, rowADead, rowB},
+				pendingByAcceptanceUnit: map[string][]model.Row{
 					repoA: {rowA1, rowA2, rowA3, rowADead},
 					repoB: {rowB},
 				},
@@ -403,8 +403,8 @@ func TestRepoDependencyDeadLetterCooldownSurvivesTruncationAndSuccessorSplit(t *
 		store := &coveredSuccessorDeadLetterStore{
 			deadLetterTestIntentStore: &deadLetterTestIntentStore{
 				fakeRepoDependencyIntentStore: &fakeRepoDependencyIntentStore{
-					pendingByDomain: []sharedintent.Row{rowAOld, rowADead, rowB},
-					pendingByAcceptanceUnit: map[string][]sharedintent.Row{
+					pendingByDomain: []model.Row{rowAOld, rowADead, rowB},
+					pendingByAcceptanceUnit: map[string][]model.Row{
 						repoA: {rowAOld, rowADead},
 						repoB: {rowB},
 					},

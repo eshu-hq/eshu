@@ -14,7 +14,7 @@ import (
 
 	reducerderivedv1 "github.com/eshu-hq/eshu-sdk/factschema/reducerderived/v1"
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 )
 
 // fakeTerraformDriftFactStore is a faithful (not merely call-recording)
@@ -39,7 +39,7 @@ func (f *fakeTerraformDriftFactStore) ExecContext(
 	_ context.Context, query string, args ...any,
 ) (sql.Result, error) {
 	switch query {
-	case factwrite.BatchInsertVersionedQuery:
+	case write.BatchInsertVersionedQuery:
 		call := fakeWorkloadIdentityExecCall{query: query, args: args}
 		for _, row := range decodeBatchedVersionedFactCall(f.t, call) {
 			f.rows[row.FactID] = row

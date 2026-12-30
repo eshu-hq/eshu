@@ -13,8 +13,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -154,8 +154,8 @@ func cicdRunCorrelationPayload(write CICDRunCorrelationWrite, decision CICDRunCo
 		"canonical_writes":     decision.CanonicalWrites,
 		"canonical_target":     decision.CanonicalTarget,
 		"correlation_kind":     decision.CorrelationKind,
-		"evidence_fact_ids":    payloadcore.UniqueSortedStrings(decision.EvidenceFactIDs),
-		"source_layer_kinds":   payloadcore.UniqueSortedStrings(decision.SourceLayerKinds),
+		"evidence_fact_ids":    payload.UniqueSortedStrings(decision.EvidenceFactIDs),
+		"source_layer_kinds":   payload.UniqueSortedStrings(decision.SourceLayerKinds),
 		"source_layers":        cicdRunCorrelationSourceLayers(decision),
 	}
 }
@@ -165,5 +165,5 @@ func cicdRunCorrelationSourceLayers(decision CICDRunCorrelationDecision) []strin
 	if decision.CanonicalTarget != "" || decision.Outcome == CICDRunCorrelationExact {
 		layers = append(layers, string(truth.LayerObservedResource))
 	}
-	return payloadcore.UniqueSortedStrings(layers)
+	return payload.UniqueSortedStrings(layers)
 }

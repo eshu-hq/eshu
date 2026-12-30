@@ -10,7 +10,7 @@ import (
 
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // coveredCodeCallIntentStore opts the fake into the emitted-full-successor
@@ -34,8 +34,8 @@ func (f *coveredCodeCallIntentStore) CoveredByEmittedFullSuccessorIDs(
 	return covered, nil
 }
 
-func coveredCodeCallRow(intentID, genID string, now time.Time) sharedintent.Row {
-	return sharedintent.Row{
+func coveredCodeCallRow(intentID, genID string, now time.Time) model.Row {
+	return model.Row{
 		IntentID:         intentID,
 		ProjectionDomain: reducercontract.DomainCodeCalls,
 		PartitionKey:     "caller->callee",
@@ -67,8 +67,8 @@ func TestCodeCallProjectionRunnerDrainsCoveredGenerations(t *testing.T) {
 	row := coveredCodeCallRow("covered-1", "gen-old", now)
 	reader := &coveredCodeCallIntentStore{
 		fakeCodeCallIntentStore: &fakeCodeCallIntentStore{
-			pendingByDomain:     []sharedintent.Row{row},
-			pendingByAcceptance: map[string][]sharedintent.Row{"scope-a|repo-a|run-1": {row}},
+			pendingByDomain:     []model.Row{row},
+			pendingByAcceptance: map[string][]model.Row{"scope-a|repo-a|run-1": {row}},
 			leaseGranted:        true,
 		},
 		covered: map[string]struct{}{"gen-old": {}},
@@ -78,7 +78,7 @@ func TestCodeCallProjectionRunnerDrainsCoveredGenerations(t *testing.T) {
 		IntentReader: reader,
 		LeaseManager: reader.fakeCodeCallIntentStore,
 		EdgeWriter:   writer,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			return "gen-old", key.ScopeID == "scope-a" && key.AcceptanceUnitID == "repo-a" && key.SourceRunID == "run-1"
 		},
 		Config: RunnerConfig{PollInterval: 10 * time.Millisecond},
@@ -120,8 +120,8 @@ func TestCodeCallProjectionRunnerKeepsUncoveredGenerations(t *testing.T) {
 	row := coveredCodeCallRow("kept-1", "gen-1", now)
 	reader := &coveredCodeCallIntentStore{
 		fakeCodeCallIntentStore: &fakeCodeCallIntentStore{
-			pendingByDomain:     []sharedintent.Row{row},
-			pendingByAcceptance: map[string][]sharedintent.Row{"scope-a|repo-a|run-1": {row}},
+			pendingByDomain:     []model.Row{row},
+			pendingByAcceptance: map[string][]model.Row{"scope-a|repo-a|run-1": {row}},
 			leaseGranted:        true,
 		},
 		covered: map[string]struct{}{},
@@ -131,7 +131,7 @@ func TestCodeCallProjectionRunnerKeepsUncoveredGenerations(t *testing.T) {
 		IntentReader: reader,
 		LeaseManager: reader.fakeCodeCallIntentStore,
 		EdgeWriter:   writer,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			return "gen-1", key.ScopeID == "scope-a" && key.AcceptanceUnitID == "repo-a" && key.SourceRunID == "run-1"
 		},
 		Config: RunnerConfig{PollInterval: 10 * time.Millisecond},

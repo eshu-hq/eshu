@@ -26,7 +26,7 @@
 # Hand-derived, and non-vacuous now a fault cell exists:
 # SecurityGroupReachabilityMaterializationHandler embeds
 # `FactLoader factload.FactLoader`
-# (go/internal/reducer/secgroup/security_group_reachability_materialization.go:121)
+# (go/internal/reducer/aws/security/group/reachability_materialization.go:121)
 # and Handle refuses to run without it (:155-157) before passing it to
 # factload.LoadFactsForKinds (:187-193), which pages over FROM fact_records
 # (go/internal/storage/postgres/facts_filtered.go:49,75,103,130), so an
@@ -91,6 +91,6 @@ IFA_FAMILY_RETRY_BASELINE_VAR[security_group_sg_rule]=""
 # instead.
 IFA_FAMILY_FAULT_SHARED_DRIVE[security_group_sg_rule]="0"
 
-IFA_FAMILY_HANDLER_GO_FILE[security_group_sg_rule]="go/internal/reducer/secgroup/security_group_reachability_materialization.go"
+IFA_FAMILY_HANDLER_GO_FILE[security_group_sg_rule]="go/internal/reducer/aws/security/group/reachability_materialization.go"
 
 IFA_FAMILY_NAMES+=(security_group_sg_rule)

@@ -16,9 +16,9 @@ import (
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
@@ -92,7 +92,7 @@ type IndirectExposureResult struct {
 	TargetsEC2Instances     bool
 	CloudflareWAFTruncated  bool
 	GlobalExposureTruncated bool
-	Quarantined             []factdecode.QuarantinedFact
+	Quarantined             []decode.QuarantinedFact
 }
 
 // HasLiveEC2InstancePosture reports whether the batch contains at least one
@@ -102,7 +102,7 @@ func HasLiveEC2InstancePosture(envelopes []facts.Envelope) bool {
 		if env.FactKind != cloud.EC2InstancePostureFactKind || env.IsTombstone {
 			continue
 		}
-		if _, err := schemadecode.DecodeEC2InstancePosture(env); err == nil {
+		if _, err := schema.DecodeEC2InstancePosture(env); err == nil {
 			return true
 		}
 	}
@@ -175,8 +175,8 @@ type CrossScopeIndirectExposureInput struct {
 	SiblingResources      []facts.Envelope
 	RelationshipEnvelopes []facts.Envelope
 	AllEnvelopes          []facts.Envelope
-	GlobalExposureTargets cloudjoin.GlobalExposureTargetLoader
-	CloudflareWAF         cloudjoin.CloudflareWAFLoader
+	GlobalExposureTargets join.GlobalExposureTargetLoader
+	CloudflareWAF         join.CloudflareWAFLoader
 }
 
 // ExtractIndirectExposureWithCrossScope augments Phase 2 indirect exposure inputs
@@ -200,7 +200,7 @@ func ExtractIndirectExposureWithCrossScope(
 				log.ScopeID(input.ScopeID),
 				log.GenerationID(input.GenerationID),
 			)
-		} else if accountID, _, _, parsed := cloudjoin.ParseAWSScopeID(input.ScopeID); parsed {
+		} else if accountID, _, _, parsed := join.ParseAWSScopeID(input.ScopeID); parsed {
 			globalRes, err := input.GlobalExposureTargets.LoadGlobalExposureTargets(ctx, accountID, input.ScopeID)
 			if err != nil {
 				return IndirectExposureResult{}, fmt.Errorf("load global indirect exposure targets: %w", err)
@@ -299,7 +299,7 @@ func batchNeedsGlobalExposureTargets(resourceEnvelopes, siblingResources []facts
 			if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
 				continue
 			}
-			res, err := schemadecode.DecodeAWSResource(env)
+			res, err := schema.DecodeAWSResource(env)
 			if err != nil {
 				continue
 			}
@@ -331,7 +331,7 @@ func hasCloudFrontDistribution(resourceEnvelopes, siblingResources []facts.Envel
 			if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
 				continue
 			}
-			res, err := schemadecode.DecodeAWSResource(env)
+			res, err := schema.DecodeAWSResource(env)
 			if err != nil {
 				continue
 			}

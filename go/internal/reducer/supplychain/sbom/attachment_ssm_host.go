@@ -10,8 +10,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // ssmHostCrossScopeEnvelopesPerTargetPage bounds one per-target page of the
@@ -146,7 +146,7 @@ func (h SBOMAttestationAttachmentHandler) loadSSMHostTargetPlatformFacts(
 	for {
 		loaded, skipped, pageTruncated, err := loader.ListSSMHostFactEnvelopes(ctx, []string{target}, limit)
 		if err != nil {
-			return nil, 0, false, factload.ClassifyFactLoadError(err)
+			return nil, 0, false, load.ClassifyFactLoadError(err)
 		}
 		out := make([]facts.Envelope, 0, len(loaded))
 		for _, envelope := range loaded {
@@ -175,13 +175,13 @@ func admittedSSMHostEnvelope(envelope facts.Envelope) bool {
 	switch envelope.FactKind {
 	case cloud.SSMHostPlatformFactKind:
 	case cloud.SSMHostApplicationFactKind:
-		if major := ssmHostSchemaMajor(payloadcore.PayloadStr(envelope.Payload, "schema_version")); major != "1" {
+		if major := ssmHostSchemaMajor(payload.PayloadStr(envelope.Payload, "schema_version")); major != "1" {
 			return false
 		}
 	default:
 		return false
 	}
-	return strings.TrimSpace(payloadcore.PayloadStr(envelope.Payload, "instance_id")) != ""
+	return strings.TrimSpace(payload.PayloadStr(envelope.Payload, "instance_id")) != ""
 }
 
 // ssmHostSchemaMajor returns the major component of a dotted schema version,
@@ -205,16 +205,16 @@ func sbomAttachmentSSMHostTargets(envelopes []facts.Envelope) []string {
 		default:
 			continue
 		}
-		kind := normalizeSubjectKind(payloadcore.PayloadStr(envelope.Payload, "subject_kind"))
+		kind := normalizeSubjectKind(payload.PayloadStr(envelope.Payload, "subject_kind"))
 		if isHostSBOMSubjectKind(kind) {
-			if subject := strings.TrimSpace(payloadcore.PayloadStr(envelope.Payload, "subject_digest")); subject != "" && !isDigestToken(subject) {
+			if subject := strings.TrimSpace(payload.PayloadStr(envelope.Payload, "subject_digest")); subject != "" && !isDigestToken(subject) {
 				targets = append(targets, subject)
 			}
-			if subjectID := strings.TrimSpace(payloadcore.PayloadStr(envelope.Payload, "subject_id")); subjectID != "" && !isDigestToken(subjectID) {
+			if subjectID := strings.TrimSpace(payload.PayloadStr(envelope.Payload, "subject_id")); subjectID != "" && !isDigestToken(subjectID) {
 				targets = append(targets, canonicalHostSubjectID(kind, subjectID))
 			}
 		} else if kind == "" {
-			if inferredKind, canonicalID, ok := classifyHostSubjectRef(payloadcore.PayloadStr(envelope.Payload, "subject_id")); ok {
+			if inferredKind, canonicalID, ok := classifyHostSubjectRef(payload.PayloadStr(envelope.Payload, "subject_id")); ok {
 				if isHostSBOMSubjectKind(inferredKind) {
 					targets = append(targets, canonicalID)
 				}
@@ -224,11 +224,11 @@ func sbomAttachmentSSMHostTargets(envelopes []facts.Envelope) []string {
 		for _, ref := range refHosts {
 			targets = append(targets, canonicalHostSubjectID(ref.kind, ref.id))
 		}
-		for _, anchor := range payloadcore.PayloadStrings(envelope.Payload, "", "correlation_anchors") {
+		for _, anchor := range payload.PayloadStrings(envelope.Payload, "", "correlation_anchors") {
 			if _, canonicalID, ok := classifyHostSubjectRef(anchor); ok {
 				targets = append(targets, canonicalID)
 			}
 		}
 	}
-	return payloadcore.UniqueSortedStrings(targets)
+	return payload.UniqueSortedStrings(targets)
 }

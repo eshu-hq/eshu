@@ -11,9 +11,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // TargetResolutionStatus classifies one target endpoint lookup across an
@@ -146,7 +146,7 @@ type EndpointTargetIndexes struct {
 	AdmissibleTargets *RelationshipTargetIndex
 	ForeignTargets    *RelationshipTargetIndex
 	InIntentScopeUIDs map[string]bool
-	Quarantined       []factdecode.QuarantinedFact
+	Quarantined       []decode.QuarantinedFact
 }
 
 // BuildEndpointTargetIndexes partitions local and sibling aws_resource
@@ -226,16 +226,16 @@ func IndexTargetEnvelopes(
 	foreign *RelationshipTargetIndex,
 	inIntentScopeUIDs map[string]bool,
 	collectSource bool,
-) ([]factdecode.QuarantinedFact, error) {
-	var quarantined []factdecode.QuarantinedFact
+) ([]decode.QuarantinedFact, error) {
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
 			continue
 		}
-		resource, err := schemadecode.DecodeAWSResource(env)
+		resource, err := schema.DecodeAWSResource(env)
 		if err != nil {
 			if collectSource {
-				q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+				q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 				if fatal != nil {
 					return nil, fatal
 				}
@@ -245,7 +245,7 @@ func IndexTargetEnvelopes(
 			}
 			continue
 		}
-		arn := strings.TrimSpace(payloadcore.DerefString(resource.ARN))
+		arn := strings.TrimSpace(payload.DerefString(resource.ARN))
 		resourceID := strings.TrimSpace(resource.ResourceID)
 		if resourceID == "" {
 			resourceID = arn
@@ -254,7 +254,7 @@ func IndexTargetEnvelopes(
 			continue
 		}
 		uid := CloudResourceUID(resource.AccountID, resource.Region, resource.ResourceType, resourceID)
-		anchors := payloadcore.UniqueSortedStrings(resource.CorrelationAnchors)
+		anchors := payload.UniqueSortedStrings(resource.CorrelationAnchors)
 		if collectSource && (intentScopeID == "" || env.ScopeID == "" || env.ScopeID == intentScopeID) {
 			inIntentScopeUIDs[uid] = true
 		}
@@ -283,17 +283,17 @@ func CollectSiblingTargetKeys(
 		if env.FactKind != cloud.AWSRelationshipFactKind {
 			continue
 		}
-		relationship, err := schemadecode.DecodeAWSRelationship(env)
+		relationship, err := schema.DecodeAWSRelationship(env)
 		if err != nil || relationship.RelationshipType == "" {
 			continue
 		}
-		sourceARN := payloadcore.DerefString(relationship.SourceARN)
+		sourceARN := payload.DerefString(relationship.SourceARN)
 		sourceID := relationship.SourceResourceID
 		sourceUID, sourceOK := ResolveSource(localIndex, sourceARN, sourceID)
 		if !sourceOK || !localIndex.ScopeInBounds(sourceUID, intentScopeID) {
 			continue
 		}
-		if arn := strings.TrimSpace(payloadcore.DerefString(relationship.TargetARN)); arn != "" {
+		if arn := strings.TrimSpace(payload.DerefString(relationship.TargetARN)); arn != "" {
 			keySet[arn] = struct{}{}
 		}
 		if rid := strings.TrimSpace(relationship.TargetResourceID); rid != "" {
@@ -304,13 +304,13 @@ func CollectSiblingTargetKeys(
 		if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
 			continue
 		}
-		resource, err := schemadecode.DecodeAWSResource(env)
+		resource, err := schema.DecodeAWSResource(env)
 		if err != nil || resource.ResourceType != awsv1.ResourceTypeAutoScalingGroup {
 			continue
 		}
 		resourceID := strings.TrimSpace(resource.ResourceID)
 		if resourceID == "" {
-			resourceID = strings.TrimSpace(payloadcore.DerefString(resource.ARN))
+			resourceID = strings.TrimSpace(payload.DerefString(resource.ARN))
 		}
 		if resourceID == "" {
 			continue

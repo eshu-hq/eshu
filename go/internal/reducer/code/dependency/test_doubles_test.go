@@ -10,10 +10,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 )
 
 func payloadStr(payload map[string]any, key string) string {
@@ -25,14 +25,14 @@ func stringValue(v any) string {
 	return s
 }
 
-func acceptedGenerationFixed(generationID string, ok bool) sharedintent.AcceptedGenerationLookup {
-	return func(sharedintent.AcceptanceKey) (string, bool) {
+func acceptedGenerationFixed(generationID string, ok bool) model.AcceptedGenerationLookup {
+	return func(model.AcceptanceKey) (string, bool) {
 		return generationID, ok
 	}
 }
 
-func readinessLookupFixed(ready, ok bool) gpphase.ReadinessLookup {
-	return func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) {
+func readinessLookupFixed(ready, ok bool) readiness.ReadinessLookup {
+	return func(readiness.PhaseKey, readiness.Phase) (bool, bool) {
 		return ready, ok
 	}
 }
@@ -48,23 +48,23 @@ func (f *stubFactLoader) ListFacts(_ context.Context, _, _ string) ([]facts.Enve
 }
 
 type recordingRepoDependencyIntentWriter struct {
-	rows [][]sharedintent.Row
+	rows [][]model.Row
 }
 
-func (r *recordingRepoDependencyIntentWriter) UpsertIntents(_ context.Context, rows []sharedintent.Row) error {
-	r.rows = append(r.rows, append([]sharedintent.Row(nil), rows...))
+func (r *recordingRepoDependencyIntentWriter) UpsertIntents(_ context.Context, rows []model.Row) error {
+	r.rows = append(r.rows, append([]model.Row(nil), rows...))
 	return nil
 }
 
 func (r *recordingRepoDependencyIntentWriter) ReplaceRepoDependencyGenerationIntents(
 	ctx context.Context,
-	req crossrepo.RepoDependencyGenerationReplace,
-) (crossrepo.RepoDependencyGenerationReplaceResult, error) {
-	rows := append(append([]sharedintent.Row(nil), req.RetractRows...), req.Rows...)
+	req repo.RepoDependencyGenerationReplace,
+) (repo.RepoDependencyGenerationReplaceResult, error) {
+	rows := append(append([]model.Row(nil), req.RetractRows...), req.Rows...)
 	if len(rows) == 0 {
-		return crossrepo.RepoDependencyGenerationReplaceResult{}, nil
+		return repo.RepoDependencyGenerationReplaceResult{}, nil
 	}
-	return crossrepo.RepoDependencyGenerationReplaceResult{}, r.UpsertIntents(ctx, rows)
+	return repo.RepoDependencyGenerationReplaceResult{}, r.UpsertIntents(ctx, rows)
 }
 
 type recordingWorkloadMaterializationReplayer struct {
@@ -112,22 +112,22 @@ type recordingCodeCallProjectionEdgeWriter struct {
 }
 
 type recordedProjectionCall struct {
-	rows           []sharedintent.Row
+	rows           []model.Row
 	evidenceSource string
 }
 
-func (r *recordingCodeCallProjectionEdgeWriter) RetractEdges(_ context.Context, _ string, rows []sharedintent.Row, evidenceSource string) error {
+func (r *recordingCodeCallProjectionEdgeWriter) RetractEdges(_ context.Context, _ string, rows []model.Row, evidenceSource string) error {
 	r.retractCalls = append(r.retractCalls, recordedProjectionCall{
-		rows: append([]sharedintent.Row(nil), rows...), evidenceSource: evidenceSource,
+		rows: append([]model.Row(nil), rows...), evidenceSource: evidenceSource,
 	})
 	return nil
 }
 
-func (r *recordingCodeCallProjectionEdgeWriter) WriteEdges(_ context.Context, _ string, rows []sharedintent.Row, evidenceSource string) (sharedintent.WriteReport, error) {
+func (r *recordingCodeCallProjectionEdgeWriter) WriteEdges(_ context.Context, _ string, rows []model.Row, evidenceSource string) (model.WriteReport, error) {
 	r.writeCalls = append(r.writeCalls, recordedProjectionCall{
-		rows: append([]sharedintent.Row(nil), rows...), evidenceSource: evidenceSource,
+		rows: append([]model.Row(nil), rows...), evidenceSource: evidenceSource,
 	})
-	return sharedintent.WriteReport{}, nil
+	return model.WriteReport{}, nil
 }
 
 type flakyCodeCallProjectionEdgeWriter struct {
@@ -137,7 +137,7 @@ type flakyCodeCallProjectionEdgeWriter struct {
 	writeFailures   int
 }
 
-func (r *flakyCodeCallProjectionEdgeWriter) RetractEdges(ctx context.Context, domain string, rows []sharedintent.Row, evidenceSource string) error {
+func (r *flakyCodeCallProjectionEdgeWriter) RetractEdges(ctx context.Context, domain string, rows []model.Row, evidenceSource string) error {
 	if r.retractFailures > 0 {
 		r.retractFailures--
 		return r.err
@@ -145,10 +145,10 @@ func (r *flakyCodeCallProjectionEdgeWriter) RetractEdges(ctx context.Context, do
 	return r.recordingCodeCallProjectionEdgeWriter.RetractEdges(ctx, domain, rows, evidenceSource)
 }
 
-func (r *flakyCodeCallProjectionEdgeWriter) WriteEdges(ctx context.Context, domain string, rows []sharedintent.Row, evidenceSource string) (sharedintent.WriteReport, error) {
+func (r *flakyCodeCallProjectionEdgeWriter) WriteEdges(ctx context.Context, domain string, rows []model.Row, evidenceSource string) (model.WriteReport, error) {
 	if r.writeFailures > 0 {
 		r.writeFailures--
-		return sharedintent.WriteReport{}, r.err
+		return model.WriteReport{}, r.err
 	}
 	return r.recordingCodeCallProjectionEdgeWriter.WriteEdges(ctx, domain, rows, evidenceSource)
 }
@@ -158,11 +158,11 @@ type blockingCodeCallProjectionEdgeWriter struct {
 	release <-chan struct{}
 }
 
-func (r *blockingCodeCallProjectionEdgeWriter) WriteEdges(ctx context.Context, domain string, rows []sharedintent.Row, evidenceSource string) (sharedintent.WriteReport, error) {
+func (r *blockingCodeCallProjectionEdgeWriter) WriteEdges(ctx context.Context, domain string, rows []model.Row, evidenceSource string) (model.WriteReport, error) {
 	select {
 	case <-r.release:
 	case <-ctx.Done():
-		return sharedintent.WriteReport{}, ctx.Err()
+		return model.WriteReport{}, ctx.Err()
 	}
 	return r.recordingCodeCallProjectionEdgeWriter.WriteEdges(ctx, domain, rows, evidenceSource)
 }
@@ -182,14 +182,14 @@ func (s *stubLeaseManager) ReleasePartitionLease(_ context.Context, _ string, _,
 }
 
 type fenceTrackingIntentStore struct {
-	pending   []sharedintent.Row
-	byID      map[string]sharedintent.Row
+	pending   []model.Row
+	byID      map[string]model.Row
 	completed map[string]struct{}
 	fenceKeys map[string]struct{}
 }
 
-func newFenceTrackingIntentStore(intents []sharedintent.Row) *fenceTrackingIntentStore {
-	byID := make(map[string]sharedintent.Row, len(intents))
+func newFenceTrackingIntentStore(intents []model.Row) *fenceTrackingIntentStore {
+	byID := make(map[string]model.Row, len(intents))
 	for _, intent := range intents {
 		byID[intent.IntentID] = intent
 	}
@@ -201,8 +201,8 @@ func newFenceTrackingIntentStore(intents []sharedintent.Row) *fenceTrackingInten
 	}
 }
 
-func (s *fenceTrackingIntentStore) ListPendingDomainIntents(_ context.Context, domain string, limit int) ([]sharedintent.Row, error) {
-	out := make([]sharedintent.Row, 0, len(s.pending))
+func (s *fenceTrackingIntentStore) ListPendingDomainIntents(_ context.Context, domain string, limit int) ([]model.Row, error) {
+	out := make([]model.Row, 0, len(s.pending))
 	for _, intent := range s.pending {
 		if intent.ProjectionDomain != domain {
 			continue
@@ -231,14 +231,14 @@ func (s *fenceTrackingIntentStore) MarkIntentsCompleted(_ context.Context, inten
 }
 
 func (s *fenceTrackingIntentStore) HasCompletedAcceptanceUnitSourceRunPartitionDomainIntents(
-	_ context.Context, key sharedintent.AcceptanceKey, partitionKey, domain string,
+	_ context.Context, key model.AcceptanceKey, partitionKey, domain string,
 ) (bool, error) {
 	_, ok := s.fenceKeys[fenceTupleKey(key.ScopeID, key.AcceptanceUnitID, key.SourceRunID, partitionKey, domain)]
 	return ok, nil
 }
 
 func (s *fenceTrackingIntentStore) HasCompletedAcceptanceUnitSourceRunGenerationPartitionDomainIntents(
-	_ context.Context, key sharedintent.AcceptanceKey, generationID, partitionKey, domain string,
+	_ context.Context, key model.AcceptanceKey, generationID, partitionKey, domain string,
 ) (bool, error) {
 	for intentID, intent := range s.byID {
 		if intent.ScopeID != key.ScopeID ||

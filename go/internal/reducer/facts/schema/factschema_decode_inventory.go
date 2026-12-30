@@ -9,7 +9,7 @@ import (
 	secretsiamv1 "github.com/eshu-hq/eshu-sdk/factschema/secretsiam/v1"
 	workitemv1 "github.com/eshu-hq/eshu-sdk/factschema/workitem/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // DecodeVaultAuthMount decodes one vault_auth_mount envelope into the typed
@@ -21,7 +21,7 @@ import (
 func DecodeVaultAuthMount(env facts.Envelope) (secretsiamv1.VaultAuthMount, error) {
 	mount, err := factschema.DecodeVaultAuthMount(FactschemaEnvelope(env))
 	if err != nil {
-		return secretsiamv1.VaultAuthMount{}, factdecode.NewFactDecodeError(factschema.FactKindVaultAuthMount, err)
+		return secretsiamv1.VaultAuthMount{}, decode.NewFactDecodeError(factschema.FactKindVaultAuthMount, err)
 	}
 	return mount, nil
 }
@@ -33,7 +33,7 @@ func DecodeVaultAuthMount(env facts.Envelope) (secretsiamv1.VaultAuthMount, erro
 func DecodeVaultSecretEngineMount(env facts.Envelope) (secretsiamv1.VaultSecretEngineMount, error) {
 	mount, err := factschema.DecodeVaultSecretEngineMount(FactschemaEnvelope(env))
 	if err != nil {
-		return secretsiamv1.VaultSecretEngineMount{}, factdecode.NewFactDecodeError(factschema.FactKindVaultSecretEngineMount, err)
+		return secretsiamv1.VaultSecretEngineMount{}, decode.NewFactDecodeError(factschema.FactKindVaultSecretEngineMount, err)
 	}
 	return mount, nil
 }
@@ -44,7 +44,7 @@ func DecodeVaultSecretEngineMount(env facts.Envelope) (secretsiamv1.VaultSecretE
 func DecodeVaultIdentityEntity(env facts.Envelope) (secretsiamv1.VaultIdentityEntity, error) {
 	entity, err := factschema.DecodeVaultIdentityEntity(FactschemaEnvelope(env))
 	if err != nil {
-		return secretsiamv1.VaultIdentityEntity{}, factdecode.NewFactDecodeError(factschema.FactKindVaultIdentityEntity, err)
+		return secretsiamv1.VaultIdentityEntity{}, decode.NewFactDecodeError(factschema.FactKindVaultIdentityEntity, err)
 	}
 	return entity, nil
 }
@@ -56,7 +56,7 @@ func DecodeVaultIdentityEntity(env facts.Envelope) (secretsiamv1.VaultIdentityEn
 func DecodeVaultIdentityAlias(env facts.Envelope) (secretsiamv1.VaultIdentityAlias, error) {
 	alias, err := factschema.DecodeVaultIdentityAlias(FactschemaEnvelope(env))
 	if err != nil {
-		return secretsiamv1.VaultIdentityAlias{}, factdecode.NewFactDecodeError(factschema.FactKindVaultIdentityAlias, err)
+		return secretsiamv1.VaultIdentityAlias{}, decode.NewFactDecodeError(factschema.FactKindVaultIdentityAlias, err)
 	}
 	return alias, nil
 }
@@ -68,7 +68,7 @@ func DecodeVaultIdentityAlias(env facts.Envelope) (secretsiamv1.VaultIdentityAli
 func DecodeVaultIdentityGroup(env facts.Envelope) (secretsiamv1.VaultIdentityGroup, error) {
 	group, err := factschema.DecodeVaultIdentityGroup(FactschemaEnvelope(env))
 	if err != nil {
-		return secretsiamv1.VaultIdentityGroup{}, factdecode.NewFactDecodeError(factschema.FactKindVaultIdentityGroup, err)
+		return secretsiamv1.VaultIdentityGroup{}, decode.NewFactDecodeError(factschema.FactKindVaultIdentityGroup, err)
 	}
 	return group, nil
 }
@@ -84,7 +84,7 @@ func DecodeVaultIdentityGroup(env facts.Envelope) (secretsiamv1.VaultIdentityGro
 func DecodeGCPIAMPolicyObservation(env facts.Envelope) (gcpv1.IAMPolicyObservation, error) {
 	observation, err := factschema.DecodeGCPIAMPolicyObservation(FactschemaEnvelope(env))
 	if err != nil {
-		return gcpv1.IAMPolicyObservation{}, factdecode.NewFactDecodeError(factschema.FactKindGCPIAMPolicyObservation, err)
+		return gcpv1.IAMPolicyObservation{}, decode.NewFactDecodeError(factschema.FactKindGCPIAMPolicyObservation, err)
 	}
 	return observation, nil
 }
@@ -96,7 +96,7 @@ func DecodeGCPIAMPolicyObservation(env facts.Envelope) (gcpv1.IAMPolicyObservati
 func DecodeWorkItemRecord(env facts.Envelope) (workitemv1.WorkItemRecord, error) {
 	record, err := factschema.DecodeWorkItemRecord(FactschemaEnvelope(env))
 	if err != nil {
-		return workitemv1.WorkItemRecord{}, factdecode.NewFactDecodeError(factschema.FactKindWorkItemRecord, err)
+		return workitemv1.WorkItemRecord{}, decode.NewFactDecodeError(factschema.FactKindWorkItemRecord, err)
 	}
 	return record, nil
 }
@@ -107,7 +107,7 @@ func DecodeWorkItemRecord(env facts.Envelope) (workitemv1.WorkItemRecord, error)
 func DecodeWorkItemExternalLink(env facts.Envelope) (workitemv1.WorkItemExternalLink, error) {
 	link, err := factschema.DecodeWorkItemExternalLink(FactschemaEnvelope(env))
 	if err != nil {
-		return workitemv1.WorkItemExternalLink{}, factdecode.NewFactDecodeError(factschema.FactKindWorkItemExternalLink, err)
+		return workitemv1.WorkItemExternalLink{}, decode.NewFactDecodeError(factschema.FactKindWorkItemExternalLink, err)
 	}
 	return link, nil
 }

@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 var (
@@ -120,9 +120,9 @@ func javaScriptDynamicCallCandidates(call map[string]any, staticStrings map[stri
 		candidates = append(candidates, value)
 	}
 
-	fullName := payloadcore.AnyToString(call["full_name"])
+	fullName := payload.AnyToString(call["full_name"])
 	appendCandidate(fullName)
-	appendCandidate(payloadcore.AnyToString(call["name"]))
+	appendCandidate(payload.AnyToString(call["name"]))
 	for _, receiver := range shared.JavaScriptFunctionReceiverNames(fullName) {
 		appendCandidate(receiver)
 	}

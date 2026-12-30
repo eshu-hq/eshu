@@ -8,16 +8,16 @@ import (
 	"testing"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/eshusearch"
+	"github.com/eshu-hq/eshu/go/internal/reducer/search/documents"
 	searchdocs "github.com/eshu-hq/eshu/go/internal/search/docs"
 )
 
 type generationCheckPageLoader struct{}
 
 func (generationCheckPageLoader) StreamSearchDocumentSources(
-	_ context.Context, _, _ string, page func(eshusearch.SearchDocumentProjectionInput) error,
+	_ context.Context, _, _ string, page func(documents.SearchDocumentProjectionInput) error,
 ) error {
-	return page(eshusearch.SearchDocumentProjectionInput{ContentFiles: []searchdocs.ContentFile{
+	return page(documents.SearchDocumentProjectionInput{ContentFiles: []searchdocs.ContentFile{
 		{RepoID: "repo-1", RelativePath: "main.go", Content: "package main"},
 	}})
 }
@@ -25,8 +25,8 @@ func (generationCheckPageLoader) StreamSearchDocumentSources(
 type generationCheckWriter struct{}
 
 func (generationCheckWriter) BeginEshuSearchDocumentWrite(
-	context.Context, eshusearch.EshuSearchDocumentWriteBegin,
-) (eshusearch.SearchDocumentWriteSession, error) {
+	context.Context, documents.EshuSearchDocumentWriteBegin,
+) (documents.SearchDocumentWriteSession, error) {
 	return generationCheckSession{}, nil
 }
 
@@ -34,8 +34,8 @@ type generationCheckSession struct{}
 
 func (generationCheckSession) InsertPage(context.Context, []searchdocs.Document) error { return nil }
 
-func (generationCheckSession) Finalize(context.Context) (eshusearch.EshuSearchDocumentWriteResult, error) {
-	return eshusearch.EshuSearchDocumentWriteResult{}, nil
+func (generationCheckSession) Finalize(context.Context) (documents.EshuSearchDocumentWriteResult, error) {
+	return documents.EshuSearchDocumentWriteResult{}, nil
 }
 func (generationCheckSession) Cancel(context.Context) error { return nil }
 
@@ -58,11 +58,11 @@ func TestSearchDocumentDomainHandlerReceivesGenerationCheck(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewDefaultRegistry() error = %v", err)
 	}
-	definition, ok := registry.Definition(eshusearch.DomainEshuSearchDocument)
+	definition, ok := registry.Definition(documents.DomainEshuSearchDocument)
 	if !ok {
 		t.Fatal("eshu search document domain not registered")
 	}
-	intent := reducercontract.Intent{IntentID: "i", ScopeID: "scope-1", GenerationID: "gen-1", SourceSystem: "git", Domain: eshusearch.DomainEshuSearchDocument}
+	intent := reducercontract.Intent{IntentID: "i", ScopeID: "scope-1", GenerationID: "gen-1", SourceSystem: "git", Domain: documents.DomainEshuSearchDocument}
 	if _, err := definition.Handler.Handle(context.Background(), intent); err != nil {
 		t.Fatalf("Handle() error = %v", err)
 	}
@@ -77,7 +77,7 @@ func TestSearchDocumentDomainHandlerReceivesGenerationCheck(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewDefaultRegistry() without check error = %v", err)
 	}
-	definition, _ = unset.Definition(eshusearch.DomainEshuSearchDocument)
+	definition, _ = unset.Definition(documents.DomainEshuSearchDocument)
 	if _, err := definition.Handler.Handle(context.Background(), intent); err == nil {
 		t.Fatal("Handle() with no generation check succeeded, want a construction error")
 	}

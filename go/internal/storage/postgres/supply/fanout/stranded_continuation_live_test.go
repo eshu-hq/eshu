@@ -15,29 +15,32 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+
+	// strandedRuntime wires the convergence handler into a production-shaped
+	// reducer.Runtime: the real Postgres generation freshness check in front of
+	// the real handler, so a drain through it exercises the same
+	// claim -> GenerationCheck -> Handle -> Ack path the reducer service runs.
+	reducerregistry "github.com/eshu-hq/eshu/go/internal/reducer/registry"
 )
 
-// strandedRuntime wires the convergence handler into a production-shaped
-// reducer.Runtime: the real Postgres generation freshness check in front of
-// the real handler, so a drain through it exercises the same
-// claim -> GenerationCheck -> Handle -> Ack path the reducer service runs.
-func strandedRuntime(t *testing.T, c *convergence) *reducer.Runtime {
+func strandedRuntime(t *testing.T, c *convergence) *engine.Runtime {
 	t.Helper()
-	registry := reducer.NewRegistry()
-	if err := registry.Register(reducer.DomainDefinition{
+	registry := reducerregistry.NewRegistry()
+	if err := registry.Register(reducerregistry.DomainDefinition{
 		Domain:        reducercontract.DomainSupplyChainImpact,
 		Summary:       "stranded continuation proof",
-		Ownership:     reducer.OwnershipShape{CrossSource: true, CrossScope: true, CanonicalWrite: true},
+		Ownership:     reducerregistry.OwnershipShape{CrossSource: true, CrossScope: true, CanonicalWrite: true},
 		TruthContract: truth.Contract{CanonicalKind: "supply_chain_impact_finding", SourceLayers: []truth.Layer{truth.LayerSourceDeclaration}},
 		Handler:       c.handler,
 	}); err != nil {
 		t.Fatalf("register supply chain handler: %v", err)
 	}
-	rt, err := reducer.NewRuntime(registry)
+	rt, err := engine.NewRuntime(registry)
 	if err != nil {
 		t.Fatalf("new reducer runtime: %v", err)
 	}
@@ -48,7 +51,7 @@ func strandedRuntime(t *testing.T, c *convergence) *reducer.Runtime {
 // strandedDrain plays the reducer service loop (claim, Execute, ack or fail)
 // until the queue has nothing claimable. A superseded result is acked, the
 // way Service.ackReducerWork handles it.
-func strandedDrain(t *testing.T, c *convergence, rt *reducer.Runtime) {
+func strandedDrain(t *testing.T, c *convergence, rt *engine.Runtime) {
 	t.Helper()
 	for i := 0; i < 60; i++ {
 		intent, ok, err := c.queue.Claim(c.ctx)

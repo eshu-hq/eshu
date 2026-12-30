@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 )
 
 // A held first key must stop every writer before it owns any later key. The
@@ -79,10 +80,10 @@ func TestReducerContentionGateAckFanoutLockOrderLive(t *testing.T) {
 			if _, err := blocker.ExecContext(ctx, `SELECT work_item_id FROM fact_work_items WHERE work_item_id='order-a' FOR UPDATE`); err != nil {
 				t.Fatal(err)
 			}
-			var lease reducer.CrossScopeCompletionLease
+			var lease engine.CrossScopeCompletionLease
 			if variant.fanout {
 				event := insertCrossScopeCompletionEvent(t, ctx, db, reducer.DomainCICDRunCorrelation, "claimed", "order-fanout", now.Add(time.Hour), 1, now)
-				lease = reducer.CrossScopeCompletionLease{EventID: event, ProducerDomain: reducer.DomainCICDRunCorrelation, LeaseOwner: "order-fanout", ClaimEpoch: 1}
+				lease = engine.CrossScopeCompletionLease{EventID: event, ProducerDomain: reducer.DomainCICDRunCorrelation, LeaseOwner: "order-fanout", ClaimEpoch: 1}
 			}
 			done := make(chan error, 1)
 			go func() {
@@ -211,7 +212,7 @@ func TestReducerContentionGateAckBatchDeadlockRetryLive(t *testing.T) {
 			queue := ReducerQueue{database: pgshared.SQLDB{DB: db}, LeaseOwner: owner, LeaseDuration: time.Minute}
 			sink := &deadlockAckRecorder{ReducerQueue: queue}
 			executor := &deadlockAckBarrierExecutor{arrived: make(chan reducercontract.Intent, 2), release: make(chan struct{})}
-			service := reducer.Service{
+			service := engine.Service{
 				PollInterval: 10 * time.Millisecond, WorkSource: queue, Executor: executor,
 				WorkSink: sink, Workers: 2, BatchClaimSize: 2,
 			}

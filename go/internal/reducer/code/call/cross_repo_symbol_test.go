@@ -6,7 +6,7 @@ package call
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -61,7 +61,7 @@ func TestExtractCodeCallRowsResolvesCrossRepoSCIPEdgeBySymbol(t *testing.T) {
 		t.Fatalf("resolution_method = %q, want %q", got, codeprovenance.MethodSCIP)
 	}
 	row := codeCallRowForCallee(t, rows, "uid:lib:request")
-	if got, want := payloadcore.AnyToString(row["repo_id"]), "repo-app"; got != want {
+	if got, want := payload.AnyToString(row["repo_id"]), "repo-app"; got != want {
 		t.Fatalf("repo_id = %q, want %q", got, want)
 	}
 }
@@ -171,7 +171,7 @@ func TestExtractCodeCallRowsSkipsAmbiguousCrossRepoSymbol(t *testing.T) {
 func codeCallRowForCallee(t *testing.T, rows []map[string]any, calleeID string) map[string]any {
 	t.Helper()
 	for _, row := range rows {
-		if payloadcore.AnyToString(row["callee_entity_id"]) == calleeID {
+		if payload.AnyToString(row["callee_entity_id"]) == calleeID {
 			return row
 		}
 	}

@@ -10,16 +10,16 @@ import (
 	cicdrunv1 "github.com/eshu-hq/eshu-sdk/factschema/cicdrun/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // trimmedCICDField trims a required (non-pointer) ci_cd_run identity/anchor
 // field to preserve byte-parity with the pre-migration read path. The old
 // reducer read every ci.* payload key through payloadcore.PayloadString, which did
 // strings.TrimSpace(fmt.Sprint(value)) on every read
-// (go/internal/reducer/payloadcore/payload.go). The typed decode seam
+// (go/internal/reducer/facts/payload/payload.go). The typed decode seam
 // preserves the raw collector string, so the correlation key, the anchor
 // emptiness checks, and the `== "workflow_image_ref"`/`== "shell"` compares
 // must trim at the point of use to stay identical: a padded run_id must join
@@ -36,7 +36,7 @@ func trimmedCICDField(value string) string {
 // logic consumes (run_attempt, repository_id, commit_sha, environment,
 // artifact_digest, evidence_class, image_ref, deployment_hint_source).
 func TrimmedCICDPtr(value *string) string {
-	return strings.TrimSpace(payloadcore.DerefString(value))
+	return strings.TrimSpace(payload.DerefString(value))
 }
 
 // buildCICDRunCorrelationDecisionsWithQuarantine is the quarantine-aware core
@@ -57,17 +57,17 @@ func TrimmedCICDPtr(value *string) string {
 // deployment_unanchored warning keys on sha, not repository, so it cannot fire
 // for this condition, and validateTarget can only reject a PATH disagreement at
 // startup because the run's repository html_url is unknown until collection.
-func buildCICDRunCorrelationDecisionsWithQuarantine(envelopes []facts.Envelope) ([]CICDRunCorrelationDecision, []factdecode.QuarantinedFact, int, error) {
+func buildCICDRunCorrelationDecisionsWithQuarantine(envelopes []facts.Envelope) ([]CICDRunCorrelationDecision, []decode.QuarantinedFact, int, error) {
 	runs := map[string]*cicdRunEvidence{}
 	var workflowImages []*decodedCICDWorkflowImage
 	var deploymentEvents []*decodedCICDDeploymentEvent
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, envelope := range envelopes {
 		switch envelope.FactKind {
 		case facts.CICDRunFactKind:
-			run, err := schemadecode.DecodeCICDRun(envelope)
+			run, err := schema.DecodeCICDRun(envelope)
 			if err != nil {
-				q, ok, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+				q, ok, fatal := decode.PartitionDecodeFailures(envelope, err)
 				if !ok {
 					return nil, nil, 0, fatal
 				}
@@ -78,9 +78,9 @@ func buildCICDRunCorrelationDecisionsWithQuarantine(envelopes []facts.Envelope) 
 			ev.run = envelope
 			ev.runDecoded = run
 		case facts.CICDArtifactFactKind:
-			artifact, err := schemadecode.DecodeCICDArtifact(envelope)
+			artifact, err := schema.DecodeCICDArtifact(envelope)
 			if err != nil {
-				q, ok, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+				q, ok, fatal := decode.PartitionDecodeFailures(envelope, err)
 				if !ok {
 					return nil, nil, 0, fatal
 				}
@@ -91,9 +91,9 @@ func buildCICDRunCorrelationDecisionsWithQuarantine(envelopes []facts.Envelope) 
 			ev.artifacts = append(ev.artifacts, envelope)
 			ev.artifactsDecoded = append(ev.artifactsDecoded, artifact)
 		case facts.CICDEnvironmentObservationFactKind:
-			observation, err := schemadecode.DecodeCICDEnvironmentObservation(envelope)
+			observation, err := schema.DecodeCICDEnvironmentObservation(envelope)
 			if err != nil {
-				q, ok, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+				q, ok, fatal := decode.PartitionDecodeFailures(envelope, err)
 				if !ok {
 					return nil, nil, 0, fatal
 				}
@@ -112,9 +112,9 @@ func buildCICDRunCorrelationDecisionsWithQuarantine(envelopes []facts.Envelope) 
 			// whose commit sha matches after this loop, matching the
 			// ci.workflow_image_evidence pattern (repo-scoped evidence
 			// attached run-side, not decode-side).
-			event, err := schemadecode.DecodeCICDDeploymentEvent(envelope)
+			event, err := schema.DecodeCICDDeploymentEvent(envelope)
 			if err != nil {
-				q, ok, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+				q, ok, fatal := decode.PartitionDecodeFailures(envelope, err)
 				if !ok {
 					return nil, nil, 0, fatal
 				}
@@ -126,9 +126,9 @@ func buildCICDRunCorrelationDecisionsWithQuarantine(envelopes []facts.Envelope) 
 				evidence: event,
 			})
 		case facts.CICDTriggerEdgeFactKind:
-			edge, err := schemadecode.DecodeCICDTriggerEdge(envelope)
+			edge, err := schema.DecodeCICDTriggerEdge(envelope)
 			if err != nil {
-				q, ok, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+				q, ok, fatal := decode.PartitionDecodeFailures(envelope, err)
 				if !ok {
 					return nil, nil, 0, fatal
 				}
@@ -138,9 +138,9 @@ func buildCICDRunCorrelationDecisionsWithQuarantine(envelopes []facts.Envelope) 
 			ev := ensureCICDRunEvidence(runs, CICDRunKeyFromParts(edge.Provider, edge.RunID, edge.RunAttempt))
 			ev.triggers = append(ev.triggers, envelope)
 		case facts.CICDStepFactKind:
-			step, err := schemadecode.DecodeCICDStep(envelope)
+			step, err := schema.DecodeCICDStep(envelope)
 			if err != nil {
-				q, ok, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+				q, ok, fatal := decode.PartitionDecodeFailures(envelope, err)
 				if !ok {
 					return nil, nil, 0, fatal
 				}
@@ -159,9 +159,9 @@ func buildCICDRunCorrelationDecisionsWithQuarantine(envelopes []facts.Envelope) 
 			// of re-decoding the same envelope once per run in the repo (the
 			// O(runs x workflow_images) re-decode the copilot #4724 review
 			// flagged).
-			evidence, err := schemadecode.DecodeCICDWorkflowImageEvidence(envelope)
+			evidence, err := schema.DecodeCICDWorkflowImageEvidence(envelope)
 			if err != nil {
-				q, ok, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+				q, ok, fatal := decode.PartitionDecodeFailures(envelope, err)
 				if !ok {
 					return nil, nil, 0, fatal
 				}
@@ -205,7 +205,7 @@ func ciArtifactDigests(envelopes []facts.Envelope) []string {
 		if envelope.FactKind != facts.CICDArtifactFactKind {
 			continue
 		}
-		artifact, err := schemadecode.DecodeCICDArtifact(envelope)
+		artifact, err := schema.DecodeCICDArtifact(envelope)
 		if err != nil {
 			continue
 		}
@@ -213,7 +213,7 @@ func ciArtifactDigests(envelopes []facts.Envelope) []string {
 			digests = append(digests, digest)
 		}
 	}
-	return payloadcore.UniqueSortedStrings(digests)
+	return payload.UniqueSortedStrings(digests)
 }
 
 // ciWorkflowImageRefs collects the distinct image_ref values across every
@@ -227,7 +227,7 @@ func ciWorkflowImageRefs(envelopes []facts.Envelope) []string {
 		if envelope.FactKind != facts.CICDWorkflowImageEvidenceFactKind {
 			continue
 		}
-		evidence, err := schemadecode.DecodeCICDWorkflowImageEvidence(envelope)
+		evidence, err := schema.DecodeCICDWorkflowImageEvidence(envelope)
 		if err != nil {
 			continue
 		}
@@ -238,7 +238,7 @@ func ciWorkflowImageRefs(envelopes []facts.Envelope) []string {
 			refs = append(refs, ref)
 		}
 	}
-	return payloadcore.UniqueSortedStrings(refs)
+	return payload.UniqueSortedStrings(refs)
 }
 
 // decodedCICDWorkflowImage pairs a ci.workflow_image_evidence envelope with
@@ -313,17 +313,17 @@ func buildCICDImageIdentityIndex(envelopes []facts.Envelope) map[string][]cicdIm
 		if envelope.FactKind != reducercontract.ContainerImageIdentityFactKind {
 			continue
 		}
-		digest := payloadcore.PayloadString(envelope.Payload, "digest")
+		digest := payload.PayloadString(envelope.Payload, "digest")
 		if digest == "" {
 			continue
 		}
 		identity := cicdImageIdentity{
 			factID:          envelope.FactID,
 			evidenceFactIDs: []string{envelope.FactID},
-			buildProvenanceRepositoryIDs: payloadcore.PayloadOrderedStrings(
+			buildProvenanceRepositoryIDs: payload.PayloadOrderedStrings(
 				envelope.Payload, "build_provenance_repository_ids",
 			),
-			imageRef: payloadcore.PayloadString(envelope.Payload, "image_ref"),
+			imageRef: payload.PayloadString(envelope.Payload, "image_ref"),
 			digest:   digest,
 		}
 		if identity.imageRef == "" {
@@ -335,10 +335,10 @@ func buildCICDImageIdentityIndex(envelopes []facts.Envelope) map[string][]cicdIm
 		}
 		if position, ok := positions[digest][identity.imageRef]; ok {
 			existing := &index[digest][position]
-			existing.evidenceFactIDs = payloadcore.UniqueSortedStrings(append(
+			existing.evidenceFactIDs = payload.UniqueSortedStrings(append(
 				existing.evidenceFactIDs, envelope.FactID,
 			))
-			existing.buildProvenanceRepositoryIDs = payloadcore.UniqueSortedStrings(append(
+			existing.buildProvenanceRepositoryIDs = payload.UniqueSortedStrings(append(
 				existing.buildProvenanceRepositoryIDs,
 				identity.buildProvenanceRepositoryIDs...,
 			))
@@ -373,5 +373,5 @@ func cicdImageIdentityEvidenceFactIDs(identity cicdImageIdentity) []string {
 // (" run-1 ") must join under the clean "run-1" key rather than splitting a
 // run's evidence across a padded and a clean bucket.
 func CICDRunKeyFromParts(provider, runID string, runAttempt *string) string {
-	return trimmedCICDField(provider) + ":" + trimmedCICDField(runID) + ":" + defaultCICDRunAttempt(payloadcore.DerefString(runAttempt))
+	return trimmedCICDField(provider) + ":" + trimmedCICDField(runID) + ":" + defaultCICDRunAttempt(payload.DerefString(runAttempt))
 }

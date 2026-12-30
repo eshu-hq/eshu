@@ -18,10 +18,11 @@ per source/target pair, never a fabricated endpoint, never a dangling node).
 It does **not** own the `aws_resource`/`ec2_instance_posture` decoders
 (`schema`), the CloudResource uid derivation (`join`), quarantine
 (`decode`), the scoped fact read (`load`), or readiness phases
-(`readiness`). Registration stays in the reducer root
-(`defaults_additive_domains_cloud_posture.go`), the dual-domain shim stays in
-the root (`ec2_profile_domains.go`, shared with the IAM instance-profile-role
-slice), and the Cypher edge writer lives under `internal/storage/cypher`.
+(`readiness`). Registration lives in `internal/reducer/registry`
+(`defaults_additive_domains_cloud_posture.go`), the domain constant is folded
+into `internal/reducer/domain.go` (with the edge-only contract commentary in
+this package's `doc.go`), and the Cypher edge writer lives under
+`internal/storage/cypher`.
 
 ## Exported surface
 

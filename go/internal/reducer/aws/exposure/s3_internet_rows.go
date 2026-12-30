@@ -9,10 +9,10 @@ import (
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 const (
@@ -75,14 +75,14 @@ type s3InternetExposureDecision struct {
 func ExtractS3InternetExposureRows(
 	resourceEnvelopes []facts.Envelope,
 	postureEnvelopes []facts.Envelope,
-) ([]map[string]any, s3InternetExposureTally, []factdecode.QuarantinedFact, error) {
+) ([]map[string]any, s3InternetExposureTally, []decode.QuarantinedFact, error) {
 	tally := newS3InternetExposureTally()
 	if len(postureEnvelopes) == 0 {
 		return nil, tally, nil, nil
 	}
 
-	var quarantined []factdecode.QuarantinedFact
-	index, indexQuarantined, err := cloudjoin.BuildS3BucketJoinIndex(resourceEnvelopes)
+	var quarantined []decode.QuarantinedFact
+	index, indexQuarantined, err := join.BuildS3BucketJoinIndex(resourceEnvelopes)
 	if err != nil {
 		return nil, tally, nil, err
 	}
@@ -95,7 +95,7 @@ func ExtractS3InternetExposureRows(
 	seen := make(map[string]struct{}, len(postures))
 	rows := make([]map[string]any, 0, len(postures))
 	for _, item := range postures {
-		sourceUID, ok := index.Resolve(cloudjoin.S3PostureBucketName(item.posture))
+		sourceUID, ok := index.Resolve(join.S3PostureBucketName(item.posture))
 		if !ok {
 			tally.skipped[s3InternetExposureSkipSourceUnresolved]++
 			continue
@@ -125,7 +125,7 @@ func ExtractS3InternetExposureRows(
 		return nil, tally, quarantined, nil
 	}
 	sort.Slice(rows, func(i, j int) bool {
-		return payloadcore.AnyToString(rows[i]["uid"]) < payloadcore.AnyToString(rows[j]["uid"])
+		return payload.AnyToString(rows[i]["uid"]) < payload.AnyToString(rows[j]["uid"])
 	})
 	return rows, tally, quarantined, nil
 }
@@ -138,16 +138,16 @@ type s3InternetExposurePosture struct {
 	posture awsv1.S3BucketPosture
 }
 
-func sortedS3InternetExposurePostures(envelopes []facts.Envelope) ([]s3InternetExposurePosture, []factdecode.QuarantinedFact, error) {
+func sortedS3InternetExposurePostures(envelopes []facts.Envelope) ([]s3InternetExposurePosture, []decode.QuarantinedFact, error) {
 	postures := make([]s3InternetExposurePosture, 0, len(envelopes))
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		if env.FactKind != cloud.S3BucketPostureFactKind {
 			continue
 		}
-		posture, err := schemadecode.DecodeS3BucketPosture(env)
+		posture, err := schema.DecodeS3BucketPosture(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -159,8 +159,8 @@ func sortedS3InternetExposurePostures(envelopes []facts.Envelope) ([]s3InternetE
 		postures = append(postures, s3InternetExposurePosture{env: env, posture: posture})
 	}
 	sort.SliceStable(postures, func(i, j int) bool {
-		leftName := cloudjoin.S3PostureBucketName(postures[i].posture)
-		rightName := cloudjoin.S3PostureBucketName(postures[j].posture)
+		leftName := join.S3PostureBucketName(postures[i].posture)
+		rightName := join.S3PostureBucketName(postures[j].posture)
 		if leftName != rightName {
 			return leftName < rightName
 		}

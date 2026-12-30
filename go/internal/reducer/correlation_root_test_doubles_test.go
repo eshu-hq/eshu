@@ -8,7 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 // The builders below are the staying-root twins of the same-named fixtures
@@ -48,7 +48,7 @@ func packageSourceRepositoryFact(
 	observedAt time.Time,
 ) facts.Envelope {
 	return facts.Envelope{
-		FactKind:      factload.FactKindRepository,
+		FactKind:      load.FactKindRepository,
 		ObservedAt:    observedAt,
 		IsTombstone:   tombstone,
 		StableFactKey: "repository:" + repositoryID,
@@ -121,7 +121,7 @@ func packageManifestDependencyFact(
 ) facts.Envelope {
 	return facts.Envelope{
 		FactID:        "manifest-dep:" + repositoryID + ":" + dependencyName,
-		FactKind:      factload.FactKindContentEntity,
+		FactKind:      load.FactKindContentEntity,
 		ObservedAt:    observedAt,
 		IsTombstone:   false,
 		SourceRef:     facts.Ref{SourceSystem: "git"},
@@ -169,7 +169,7 @@ func packageManifestDependencyFactWithMetadata(
 	}
 	return facts.Envelope{
 		FactID:        "manifest-dep:" + repositoryID + ":" + dependencyName,
-		FactKind:      factload.FactKindContentEntity,
+		FactKind:      load.FactKindContentEntity,
 		ObservedAt:    observedAt,
 		IsTombstone:   false,
 		SourceRef:     facts.Ref{SourceSystem: "git"},

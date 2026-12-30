@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"sort"
 
-	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
-	"github.com/eshu-hq/eshu/go/internal/reducer/runtime/declaration"
+	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory/group"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/runtime/declaration"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"

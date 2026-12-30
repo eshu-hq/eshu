@@ -12,84 +12,84 @@ import (
 	observabilityv1 "github.com/eshu-hq/eshu-sdk/factschema/observability/v1"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	pgobs "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets"
 )
 
 func buildDeclaredOrAppliedAsset(env facts.Envelope) (pgobs.Asset, bool, error) {
 	switch env.FactKind {
 	case facts.ObservabilityDeclaredFolderFactKind:
-		v, err := schemadecode.DecodeObservabilityDeclaredFolder(env)
+		v, err := schema.DecodeObservabilityDeclaredFolder(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
 		uid := firstNonBlank(deref(v.FolderUID), deref(v.ProviderObjectUID), env.StableFactKey, env.FactID)
 		return simpleDeclaredAsset(env, "folder", v.SourceInstanceID, uid, firstNonBlank(deref(v.Provider), "grafana"), "declared", deref(v.ServiceRef), deref(v.ServiceHints)), true, nil
 	case facts.ObservabilityDeclaredDashboardFactKind:
-		v, err := schemadecode.DecodeObservabilityDeclaredDashboard(env)
+		v, err := schema.DecodeObservabilityDeclaredDashboard(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
 		uid := firstNonBlank(deref(v.DashboardUID), deref(v.ProviderObjectUID), env.StableFactKey, env.FactID)
 		return simpleDeclaredAsset(env, "dashboard", v.SourceInstanceID, uid, firstNonBlank(deref(v.Provider), "grafana"), "declared", deref(v.ServiceRef), deref(v.ServiceHints)), true, nil
 	case facts.ObservabilityDeclaredDatasourceFactKind:
-		v, err := schemadecode.DecodeObservabilityDeclaredDatasource(env)
+		v, err := schema.DecodeObservabilityDeclaredDatasource(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
 		uid := firstNonBlank(deref(v.DatasourceUID), deref(v.ProviderObjectUID), env.StableFactKey, env.FactID)
 		return simpleDeclaredAsset(env, "datasource", v.SourceInstanceID, uid, firstNonBlank(deref(v.Provider), "grafana"), "declared", deref(v.ServiceRef), deref(v.ServiceHints)), true, nil
 	case facts.ObservabilityDeclaredAlertRuleFactKind:
-		v, err := schemadecode.DecodeObservabilityDeclaredAlertRule(env)
+		v, err := schema.DecodeObservabilityDeclaredAlertRule(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
 		uid := firstNonBlank(deref(v.AlertRuleUID), deref(v.ProviderObjectUID), RuleFallbackUID("", "", deref(v.RuleGroup), firstNonBlank(deref(v.RuleName), deref(v.ResourceName))), env.StableFactKey, env.FactID)
 		return simpleDeclaredAsset(env, "alert_rule", v.SourceInstanceID, uid, firstNonBlank(deref(v.Provider), "grafana"), "declared", deref(v.ServiceRef), deref(v.ServiceHints)), true, nil
 	case facts.ObservabilityDeclaredMetricRuleFactKind:
-		v, err := schemadecode.DecodeObservabilityDeclaredMetricRule(env)
+		v, err := schema.DecodeObservabilityDeclaredMetricRule(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
 		uid := firstNonBlank(deref(v.AlertRuleUID), deref(v.ProviderObjectUID), RuleFallbackUID("", "", deref(v.RuleGroup), firstNonBlank(deref(v.RuleName), deref(v.ResourceName))), env.StableFactKey, env.FactID)
 		return simpleDeclaredAsset(env, "alert_rule", v.SourceInstanceID, uid, firstNonBlank(deref(v.Provider), deref(v.BackendKind), "prometheus"), "declared", deref(v.ServiceRef), deref(v.ServiceHints)), true, nil
 	case facts.ObservabilityDeclaredScrapeConfigFactKind:
-		v, err := schemadecode.DecodeObservabilityDeclaredScrapeConfig(env)
+		v, err := schema.DecodeObservabilityDeclaredScrapeConfig(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
 		uid := firstNonBlank(deref(v.ResourceName), deref(v.ProviderObjectUID), env.StableFactKey, env.FactID)
 		return simpleDeclaredAsset(env, "scrape_target", v.SourceInstanceID, uid, firstNonBlank(deref(v.Provider), deref(v.BackendKind), "prometheus"), "declared", deref(v.ServiceRef), deref(v.ServiceHints)), true, nil
 	case facts.ObservabilityDeclaredMetricRouteFactKind:
-		v, err := schemadecode.DecodeObservabilityDeclaredMetricRoute(env)
+		v, err := schema.DecodeObservabilityDeclaredMetricRoute(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
 		uid := firstNonBlank(deref(v.PipelineName), deref(v.ProviderObjectUID), env.StableFactKey, env.FactID)
 		return simpleDeclaredAsset(env, "declared_route", v.SourceInstanceID, uid, firstNonBlank(deref(v.Provider), deref(v.BackendKind), "prometheus"), "declared", deref(v.ServiceRef), deref(v.ServiceHints)), true, nil
 	case facts.ObservabilityDeclaredLogRouteFactKind:
-		v, err := schemadecode.DecodeObservabilityDeclaredLogRoute(env)
+		v, err := schema.DecodeObservabilityDeclaredLogRoute(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
 		uid := firstNonBlank(deref(v.PipelineName), deref(v.ProviderObjectUID), env.StableFactKey, env.FactID)
 		return simpleDeclaredAsset(env, "declared_route", v.SourceInstanceID, uid, firstNonBlank(deref(v.Provider), "loki"), "declared", deref(v.ServiceRef), deref(v.ServiceHints)), true, nil
 	case facts.ObservabilityDeclaredTraceRouteFactKind:
-		v, err := schemadecode.DecodeObservabilityDeclaredTraceRoute(env)
+		v, err := schema.DecodeObservabilityDeclaredTraceRoute(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
 		uid := firstNonBlank(deref(v.PipelineName), deref(v.ProviderObjectUID), env.StableFactKey, env.FactID)
 		return simpleDeclaredAsset(env, "declared_route", v.SourceInstanceID, uid, firstNonBlank(deref(v.Provider), "tempo"), "declared", deref(v.ServiceRef), deref(v.ServiceHints)), true, nil
 	case facts.ObservabilityAppliedResourceFactKind:
-		v, err := schemadecode.DecodeObservabilityAppliedResource(env)
+		v, err := schema.DecodeObservabilityAppliedResource(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
 		uid := firstNonBlank(deref(v.ResourceIdentity), deref(v.ResourceName), deref(v.ProviderObjectUID), env.StableFactKey, env.FactID)
 		return simpleDeclaredAsset(env, "applied_resource", v.SourceInstanceID, uid, firstNonBlank(deref(v.Provider), deref(v.SourceKind), "kubernetes"), "applied", deref(v.ServiceRef), deref(v.ServiceHints)), true, nil
 	case facts.ObservabilityAppliedSyncStateFactKind:
-		v, err := schemadecode.DecodeObservabilityAppliedSyncState(env)
+		v, err := schema.DecodeObservabilityAppliedSyncState(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}

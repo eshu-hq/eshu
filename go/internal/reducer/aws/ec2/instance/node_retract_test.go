@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -99,7 +99,7 @@ func TestEC2InstanceNodeMaterializationRetractsDeletedInstances(t *testing.T) {
 		t.Fatalf("candidates = %v, want exactly the deleted instance", retracter.candidates)
 	}
 	got := retracter.candidates[0]
-	wantUID := cloudjoin.CloudResourceUID("111122223333", "us-east-1", "aws_ec2_instance", "i-deleted")
+	wantUID := join.CloudResourceUID("111122223333", "us-east-1", "aws_ec2_instance", "i-deleted")
 	if got.UID != wantUID {
 		t.Fatalf("candidate UID = %q, want %q", got.UID, wantUID)
 	}
@@ -196,27 +196,27 @@ func TestEC2RawPostureRegionsByUIDKillsTombstoneAndResourceTypeBranches(t *testi
 
 	got := ec2RawPostureRegionsByUID([]facts.Envelope{liveEnv, tombstoneEnv, otherKindEnv, customEnv, defaultTypeEnv})
 
-	liveUID := cloudjoin.CloudResourceUID("111122223333", "US-EAST-1", "aws_ec2_instance", "i-live")
+	liveUID := join.CloudResourceUID("111122223333", "US-EAST-1", "aws_ec2_instance", "i-live")
 	if got[liveUID] != "US-EAST-1" {
 		t.Fatalf("got[%q] = %q, want %q", liveUID, got[liveUID], "US-EAST-1")
 	}
 
-	tombstoneUID := cloudjoin.CloudResourceUID("111122223333", "us-west-2", "aws_ec2_instance", "i-tombstone-only")
+	tombstoneUID := join.CloudResourceUID("111122223333", "us-west-2", "aws_ec2_instance", "i-tombstone-only")
 	if _, exists := got[tombstoneUID]; exists {
 		t.Fatalf("got[%q] = %q, want tombstone posture envelope excluded", tombstoneUID, got[tombstoneUID])
 	}
 
-	otherKindUID := cloudjoin.CloudResourceUID("111122223333", "US-WEST-1", "aws_ec2_instance", "i-other-kind")
+	otherKindUID := join.CloudResourceUID("111122223333", "US-WEST-1", "aws_ec2_instance", "i-other-kind")
 	if _, exists := got[otherKindUID]; exists {
 		t.Fatalf("got[%q] = %q, want non-posture fact kind excluded", otherKindUID, got[otherKindUID])
 	}
 
-	customUID := cloudjoin.CloudResourceUID("111122223333", "EU-WEST-1", "aws_ec2_custom", "i-custom")
+	customUID := join.CloudResourceUID("111122223333", "EU-WEST-1", "aws_ec2_custom", "i-custom")
 	if got[customUID] != "EU-WEST-1" {
 		t.Fatalf("got[%q] = %q, want %q (explicit resource_type must be preserved)", customUID, got[customUID], "EU-WEST-1")
 	}
 
-	defaultUID := cloudjoin.CloudResourceUID("111122223333", "AP-SOUTH-1", "aws_ec2_instance", "i-default-type")
+	defaultUID := join.CloudResourceUID("111122223333", "AP-SOUTH-1", "aws_ec2_instance", "i-default-type")
 	if got[defaultUID] != "AP-SOUTH-1" {
 		t.Fatalf("got[%q] = %q, want %q (empty resource_type must default to aws_ec2_instance)", defaultUID, got[defaultUID], "AP-SOUTH-1")
 	}

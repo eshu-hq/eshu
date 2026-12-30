@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
@@ -19,11 +19,11 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/manifestdep"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/packages/manifest"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -51,11 +51,11 @@ type scopeCodeImportFileFactLoader interface {
 // across indexed repositories so manifest dependencies and code imports resolve
 // without requiring an external package-registry collector (issue #12707).
 type ActiveInTreeManifestOwnerLoader interface {
-	ListActiveInTreeManifestOwners(ctx context.Context) ([]manifestdep.OwnerDeclaration, error)
+	ListActiveInTreeManifestOwners(ctx context.Context) ([]manifest.OwnerDeclaration, error)
 }
 
 // InTreeManifestOwnerLoader reports whether loader provides active in-tree manifest owner declarations.
-func InTreeManifestOwnerLoader(loader factload.FactLoader) ActiveInTreeManifestOwnerLoader {
+func InTreeManifestOwnerLoader(loader load.FactLoader) ActiveInTreeManifestOwnerLoader {
 	if loader == nil {
 		return nil
 	}
@@ -68,7 +68,7 @@ func InTreeManifestOwnerLoader(loader factload.FactLoader) ActiveInTreeManifestO
 // The default reducer binary wires the Postgres FactStore, which satisfies the
 // interface; test doubles and fact-only profiles that do not implement it leave
 // the code-import domain unregistered so no intent is silently dropped.
-func CodeImportOwnershipLoader(loader factload.FactLoader) (ActivePackageOwnershipFactLoader, bool) {
+func CodeImportOwnershipLoader(loader load.FactLoader) (ActivePackageOwnershipFactLoader, bool) {
 	if loader == nil {
 		return nil, false
 	}
@@ -90,10 +90,10 @@ func CodeImportOwnershipLoader(loader factload.FactLoader) (ActivePackageOwnersh
 // or the ownership loader is nil the handler is a no-op, so a deployment without
 // package-registry ingestion stays unaffected.
 type CodeImportRepoEdgeHandler struct {
-	FactLoader                 factload.FactLoader
+	FactLoader                 load.FactLoader
 	OwnershipLoader            ActivePackageOwnershipFactLoader
 	ManifestOwnerLoader        ActiveInTreeManifestOwnerLoader
-	RepoDependencyIntentWriter crossrepo.RepoDependencyIntentWriter
+	RepoDependencyIntentWriter repo.RepoDependencyIntentWriter
 	Instruments                *telemetry.Instruments
 	Tracer                     trace.Tracer
 	// Now overrides the wall clock for deterministic intent created_at in tests.
@@ -144,7 +144,7 @@ func (h CodeImportRepoEdgeHandler) Handle(ctx context.Context, intent reducercon
 	var (
 		ownershipEnvelopes []facts.Envelope
 		ownershipLoad      time.Duration
-		quarantined        []factdecode.QuarantinedFact
+		quarantined        []decode.QuarantinedFact
 		owners             codeImportOwnerIndex
 	)
 	if h.OwnershipLoader != nil {
@@ -163,8 +163,8 @@ func (h CodeImportRepoEdgeHandler) Handle(ctx context.Context, intent reducercon
 		var (
 			ownershipDecisions     []correlation.PackageSourceDecision
 			publicationDecisions   []correlation.PackagePublicationDecision
-			ownershipQuarantined   []factdecode.QuarantinedFact
-			publicationQuarantined []factdecode.QuarantinedFact
+			ownershipQuarantined   []decode.QuarantinedFact
+			publicationQuarantined []decode.QuarantinedFact
 		)
 		ownershipDecisions, ownershipQuarantined, err = decodePackageOwnershipCorrelationDecisions(ownershipEnvelopes)
 		if err != nil {
@@ -181,7 +181,7 @@ func (h CodeImportRepoEdgeHandler) Handle(ctx context.Context, intent reducercon
 			publicationDecisions,
 		)
 	}
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(
+	inputInvalidCount := decode.RecordQuarantinedFacts(
 		ctx,
 		h.Instruments,
 		reducercontract.DomainCodeImportRepoEdge,
@@ -191,29 +191,29 @@ func (h CodeImportRepoEdgeHandler) Handle(ctx context.Context, intent reducercon
 	)
 
 	var (
-		manifestOwners        manifestdep.OwnerIndex
-		manifestUpsertIntents []sharedintent.Row
-		manifestRefresh       []sharedintent.Row
-		manifestCounts        manifestdep.Counts
-		manifestRefreshCounts manifestdep.RefreshCounts
+		manifestOwners        manifest.OwnerIndex
+		manifestUpsertIntents []model.Row
+		manifestRefresh       []model.Row
+		manifestCounts        manifest.Counts
+		manifestRefreshCounts manifest.RefreshCounts
 	)
 	if h.ManifestOwnerLoader != nil {
 		manifestOwnerDecls, manifestErr := h.ManifestOwnerLoader.ListActiveInTreeManifestOwners(ctx)
 		if manifestErr != nil {
 			return reducercontract.Result{}, fmt.Errorf("load active in-tree manifest owners: %w", manifestErr)
 		}
-		manifestOwners = manifestdep.BuildOwnerIndex(manifestOwnerDecls)
+		manifestOwners = manifest.BuildOwnerIndex(manifestOwnerDecls)
 		owners = mergeManifestOwnersIntoCodeImportIndex(owners, manifestOwners)
-		manifestInput := manifestdep.RepoDependencyInput{
+		manifestInput := manifest.RepoDependencyInput{
 			ScopeID:       intent.ScopeID,
 			GenerationID:  intent.GenerationID,
-			SourceRunID:   manifestdep.SourceRunID(intent.ScopeID),
+			SourceRunID:   manifest.SourceRunID(intent.ScopeID),
 			CreatedAt:     h.now(),
 			FileEnvelopes: fileEnvelopes,
 			Owners:        manifestOwners,
 		}
-		manifestUpsertIntents, manifestCounts = manifestdep.BuildRepoDependencyIntents(manifestInput)
-		manifestRefresh, manifestRefreshCounts = manifestdep.BuildRepoEdgeRefreshIntents(manifestInput)
+		manifestUpsertIntents, manifestCounts = manifest.BuildRepoDependencyIntents(manifestInput)
+		manifestRefresh, manifestRefreshCounts = manifest.BuildRepoEdgeRefreshIntents(manifestInput)
 	}
 
 	edgeInput := CodeImportRepoDependencyInput{
@@ -258,16 +258,16 @@ func (h CodeImportRepoEdgeHandler) loadScopeFileFacts(
 	if loader, ok := h.FactLoader.(scopeCodeImportFileFactLoader); ok {
 		envelopes, err := loader.ListScopeCodeImportFileFacts(ctx, scopeID, generationID)
 		if err != nil {
-			return nil, "projected_file_payload", factload.ClassifyFactLoadError(err)
+			return nil, "projected_file_payload", load.ClassifyFactLoadError(err)
 		}
 		return envelopes, "projected_file_payload", nil
 	}
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		scopeID,
 		generationID,
-		[]string{factload.FactKindFile},
+		[]string{load.FactKindFile},
 	)
 	if err != nil {
 		return nil, "full_file_payload", err
@@ -299,8 +299,8 @@ func (h CodeImportRepoEdgeHandler) succeededResult(
 	intent reducercontract.Intent,
 	counts codeImportEdgeCounts,
 	written int,
-	manifestCounts manifestdep.Counts,
-	manifestRefreshCounts manifestdep.RefreshCounts,
+	manifestCounts manifest.Counts,
+	manifestRefreshCounts manifest.RefreshCounts,
 	inputInvalidCount int,
 ) reducercontract.Result {
 	return reducercontract.Result{
@@ -325,7 +325,7 @@ func (h CodeImportRepoEdgeHandler) succeededResult(
 			manifestCounts.SkippedMalformedFile,
 			manifestRefreshCounts.SkippedMalformedFile,
 		),
-		SubSignals: factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals: decode.InputInvalidSubSignals(inputInvalidCount),
 	}
 }
 
@@ -382,8 +382,8 @@ func (h CodeImportRepoEdgeHandler) logCompleted(
 	intent reducercontract.Intent,
 	counts codeImportEdgeCounts,
 	written int,
-	manifestCounts manifestdep.Counts,
-	manifestRefreshCounts manifestdep.RefreshCounts,
+	manifestCounts manifest.Counts,
+	manifestRefreshCounts manifest.RefreshCounts,
 	fileLoadMode string,
 	fileLoad time.Duration,
 	ownershipLoad time.Duration,

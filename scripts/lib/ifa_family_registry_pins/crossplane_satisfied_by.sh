@@ -7,7 +7,7 @@
 # HAND-TYPED, derived from the citations inline, never read back out of the
 # registry row.
 
-# go/internal/reducer/crossplane/satisfied_by_materialization.go declares
+# go/internal/reducer/kubernetes/crossplane/satisfied_by_materialization.go declares
 # `FactLoader factload.FactLoader` as a struct field at :144-148, Handle
 # rejects a nil one at :177-179, and loads facts through loadEdgeFacts at
 # :205. An ACCESS EXCLUSIVE lock on fact_records therefore blocks a read

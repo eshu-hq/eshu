@@ -9,10 +9,10 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 const (
@@ -27,12 +27,12 @@ const (
 )
 
 var (
-	k8sExact      = string(kubernetescorrelation.KubernetesCorrelationExact)
-	k8sDerived    = string(kubernetescorrelation.KubernetesCorrelationDerived)
-	k8sAmbiguous  = string(kubernetescorrelation.KubernetesCorrelationAmbiguous)
-	k8sStale      = string(kubernetescorrelation.KubernetesCorrelationStale)
-	k8sRejected   = string(kubernetescorrelation.KubernetesCorrelationRejected)
-	k8sUnresolved = string(kubernetescorrelation.KubernetesCorrelationUnresolved)
+	k8sExact      = string(correlation.KubernetesCorrelationExact)
+	k8sDerived    = string(correlation.KubernetesCorrelationDerived)
+	k8sAmbiguous  = string(correlation.KubernetesCorrelationAmbiguous)
+	k8sStale      = string(correlation.KubernetesCorrelationStale)
+	k8sRejected   = string(correlation.KubernetesCorrelationRejected)
+	k8sUnresolved = string(correlation.KubernetesCorrelationUnresolved)
 )
 
 // k8sRuntimeEnvelope builds one reducer_kubernetes_correlation image decision
@@ -48,7 +48,7 @@ func k8sRuntimeEnvelope(factID string, overrides map[string]any) facts.Envelope 
 	for key, value := range overrides {
 		payload[key] = value
 	}
-	return facts.Envelope{FactID: factID, FactKind: kubernetescorrelation.KubernetesCorrelationFactKind, Payload: payload}
+	return facts.Envelope{FactID: factID, FactKind: correlation.KubernetesCorrelationFactKind, Payload: payload}
 }
 
 func TestKubernetesRuntimeContextFromEnvelope(t *testing.T) {
@@ -300,7 +300,7 @@ func TestApplyKubernetesRuntimeProof(t *testing.T) {
 			if finding.RepositoryID != tc.repositoryID {
 				t.Fatalf("RepositoryID rewritten to %q, want %q", finding.RepositoryID, tc.repositoryID)
 			}
-			hasHop := slices.Contains(finding.EvidencePath, kubernetescorrelation.KubernetesCorrelationFactKind)
+			hasHop := slices.Contains(finding.EvidencePath, correlation.KubernetesCorrelationFactKind)
 			if hasHop != tc.wantProven {
 				t.Fatalf("EvidencePath = %v, want kubernetes correlation hop = %v", finding.EvidencePath, tc.wantProven)
 			}
@@ -314,7 +314,7 @@ func TestApplySupplyChainRuntimeContextKubernetesReachability(t *testing.T) {
 	exact := kubernetesRuntimeContext{FactID: "k8s-exact", SourceDigest: k8sRuntimeDigest, Outcome: k8sExact, JoinMode: k8sRuntimeJoinDigest}
 	derived := kubernetesRuntimeContext{FactID: "k8s-derived", SourceDigest: k8sRuntimeDigest, Outcome: k8sDerived, JoinMode: k8sRuntimeJoinTag}
 	images := map[string]advisory.SupplyChainImageIdentity{k8sRuntimeDigest: k8sRuntimeImage([]any{k8sRuntimeGitRepo}, nil)}
-	workloads := []supplychainmodel.WorkloadContext{{FactID: "workload-1", RepositoryID: k8sRuntimeGitRepo, WorkloadID: "workload:api"}}
+	workloads := []model.WorkloadContext{{FactID: "workload-1", RepositoryID: k8sRuntimeGitRepo, WorkloadID: "workload:api"}}
 
 	cases := []struct {
 		name          string
@@ -361,7 +361,7 @@ func BenchmarkApplySupplyChainRuntimeContext_KubernetesRuntime(b *testing.B) {
 	images := map[string]advisory.SupplyChainImageIdentity{
 		k8sRuntimeDigest: k8sRuntimeImage([]any{k8sRuntimeGitRepo}, nil),
 	}
-	workloads := []supplychainmodel.WorkloadContext{
+	workloads := []model.WorkloadContext{
 		{FactID: "workload-1", RepositoryID: k8sRuntimeGitRepo, WorkloadID: "workload:api"},
 	}
 	for _, decisions := range []int{0, 250} {
@@ -374,7 +374,7 @@ func BenchmarkApplySupplyChainRuntimeContext_KubernetesRuntime(b *testing.B) {
 			contexts = append(contexts, kubernetesRuntimeContext{
 				FactID:       fmt.Sprintf("k8s-%d", i),
 				SourceDigest: digest,
-				Outcome:      string(kubernetescorrelation.KubernetesCorrelationExact),
+				Outcome:      string(correlation.KubernetesCorrelationExact),
 				JoinMode:     k8sRuntimeJoinDigest,
 			})
 		}

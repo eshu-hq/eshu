@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 // accessorIndex builds an EntityIndex with one populated entry per lookup
@@ -273,7 +273,7 @@ func TestReferencedSymbolKeys(t *testing.T) {
 
 	envelopes := []facts.Envelope{
 		{
-			FactKind: factload.FactKindFile,
+			FactKind: load.FactKindFile,
 			Payload: map[string]any{
 				"parsed_file_data": map[string]any{
 					"function_calls_scip": []any{

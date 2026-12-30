@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -252,7 +252,7 @@ func TestExtractCodeCallRowsResolvesPythonClassAndInferredInstanceMethodCalls(
 		if got, want := row["caller_entity_id"], "content-entity:python-lambda-handler"; got != want {
 			t.Fatalf("caller_entity_id = %#v, want %#v; row=%#v", got, want, row)
 		}
-		callees[payloadcore.AnyToString(row["callee_entity_id"])] = true
+		callees[payload.AnyToString(row["callee_entity_id"])] = true
 	}
 	for _, want := range []string{
 		"content-entity:python-log-partition-from-event",
@@ -388,7 +388,7 @@ func TestExtractCodeCallRowsLeavesPythonAmbiguousInheritedClassMethodsUnresolved
 func assertCodeCallRow(t *testing.T, rows []map[string]any, callerID string, calleeID string) {
 	t.Helper()
 	for _, row := range rows {
-		if payloadcore.AnyToString(row["caller_entity_id"]) == callerID && payloadcore.AnyToString(row["callee_entity_id"]) == calleeID {
+		if payload.AnyToString(row["caller_entity_id"]) == callerID && payload.AnyToString(row["callee_entity_id"]) == calleeID {
 			return
 		}
 	}
@@ -398,7 +398,7 @@ func assertCodeCallRow(t *testing.T, rows []map[string]any, callerID string, cal
 func assertNoCodeCallRow(t *testing.T, rows []map[string]any, callerID string, calleeID string) {
 	t.Helper()
 	for _, row := range rows {
-		if payloadcore.AnyToString(row["caller_entity_id"]) == callerID && payloadcore.AnyToString(row["callee_entity_id"]) == calleeID {
+		if payload.AnyToString(row["caller_entity_id"]) == callerID && payload.AnyToString(row["callee_entity_id"]) == calleeID {
 			t.Fatalf("unexpected code-call row %s -> %s in %#v", callerID, calleeID, rows)
 		}
 	}

@@ -8,7 +8,7 @@ import (
 	"sort"
 
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 func (t *indirectTopology) collectNonInternetBackends() (internal map[string]string, unknownLB map[string]string) {
@@ -124,7 +124,7 @@ func (t *indirectTopology) buildNodeRow(
 			"reason":              t.exposedReason(uid, best.exposureMode),
 			"entry_point_uid":     best.entryPointUID,
 			"hop_count":           best.hopCount,
-			"via_uids":            payloadcore.NonNilStrings(best.viaUIDs),
+			"via_uids":            payload.NonNilStrings(best.viaUIDs),
 			"waf_posture":         best.wafPosture,
 			"origin_bypass_risk":  best.originBypassRisk,
 			"exposure_tier":       exposureTierValue(assessment.Tier),
@@ -228,7 +228,7 @@ func (t *indirectTopology) nodeSourceFactID(uid string, fallbackIDs []string) st
 	if res, ok := t.resourcesByUID[uid]; ok && res.factID != "" {
 		return res.factID
 	}
-	for _, id := range payloadcore.UniqueSortedStrings(fallbackIDs) {
+	for _, id := range payload.UniqueSortedStrings(fallbackIDs) {
 		if id != "" {
 			return id
 		}
@@ -301,7 +301,7 @@ func mergeFacts(a, b []string) []string {
 	merged := make([]string, 0, len(a)+len(b))
 	merged = append(merged, a...)
 	merged = append(merged, b...)
-	return payloadcore.UniqueSortedStrings(merged)
+	return payload.UniqueSortedStrings(merged)
 }
 
 func appendUnique(items []string, item string) []string {
@@ -314,7 +314,7 @@ func appendUnique(items []string, item string) []string {
 }
 
 func sortedUniqueStrings(items []string) []string {
-	return payloadcore.UniqueSortedStrings(items)
+	return payload.UniqueSortedStrings(items)
 }
 
 func sortedStringKeys[V any](m map[string]V) []string {

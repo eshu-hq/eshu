@@ -9,12 +9,12 @@ import (
 
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
-func perEdgeRowForRepo(domain, repoID, partitionKey string) sharedintent.Row {
-	return sharedintent.Row{
+func perEdgeRowForRepo(domain, repoID, partitionKey string) model.Row {
+	return model.Row{
 		ProjectionDomain: domain,
 		PartitionKey:     partitionKey,
 		ScopeID:          "scope-a",
@@ -35,12 +35,12 @@ func TestBuildRepoWideRetractRefreshIntentsPairsOnePerRepo(t *testing.T) {
 	t.Parallel()
 
 	createdAt := time.Date(2026, time.June, 18, 12, 0, 0, 0, time.UTC)
-	perEdge := []sharedintent.Row{
+	perEdge := []model.Row{
 		perEdgeRowForRepo(reducercontract.DomainHandlesRoute, "repo-a", "fn1->repo-a:/x"),
 		perEdgeRowForRepo(reducercontract.DomainHandlesRoute, "repo-a", "fn2->repo-a:/y"),
 		perEdgeRowForRepo(reducercontract.DomainHandlesRoute, "repo-b", "fn3->repo-b:/z"),
 	}
-	contextByRepoID := map[string]sharedintent.ProjectionContext{
+	contextByRepoID := map[string]model.ProjectionContext{
 		"repo-a": {ScopeID: "scope-a", SourceRunID: "run-1", GenerationID: "gen-1"},
 		"repo-b": {ScopeID: "scope-a", SourceRunID: "run-1", GenerationID: "gen-1"},
 	}
@@ -52,7 +52,7 @@ func TestBuildRepoWideRetractRefreshIntentsPairsOnePerRepo(t *testing.T) {
 	if len(refreshes) != 2 {
 		t.Fatalf("refresh intent count = %d, want 2 (one per repo)", len(refreshes))
 	}
-	byRepo := map[string]sharedintent.Row{}
+	byRepo := map[string]model.Row{}
 	for _, r := range refreshes {
 		byRepo[r.RepositoryID] = r
 	}
@@ -61,13 +61,13 @@ func TestBuildRepoWideRetractRefreshIntentsPairsOnePerRepo(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing refresh intent for %q", repoID)
 		}
-		if !sharedintent.IsRepoRefreshRow(r) {
+		if !model.IsRepoRefreshRow(r) {
 			t.Errorf("%q refresh intent not marked repo_refresh", repoID)
 		}
-		if got := payloadcore.PayloadStr(r.Payload, "action"); got != sharedintent.RepoRefreshAction {
-			t.Errorf("%q refresh action = %q, want %q", repoID, got, sharedintent.RepoRefreshAction)
+		if got := payload.PayloadStr(r.Payload, "action"); got != model.RepoRefreshAction {
+			t.Errorf("%q refresh action = %q, want %q", repoID, got, model.RepoRefreshAction)
 		}
-		if want := sharedintent.RepoWideRetractRefreshPartitionKey(reducercontract.DomainHandlesRoute, repoID); r.PartitionKey != want {
+		if want := model.RepoWideRetractRefreshPartitionKey(reducercontract.DomainHandlesRoute, repoID); r.PartitionKey != want {
 			t.Errorf("%q refresh partition key = %q, want %q", repoID, r.PartitionKey, want)
 		}
 		// The refresh intent must share the acceptance key the per-edge rows carry,
@@ -85,8 +85,8 @@ func TestBuildRepoWideRetractRefreshIntentsPairsOnePerRepo(t *testing.T) {
 func TestBuildRepoWideRetractRefreshIntentsSkipsNonRepoWideDomain(t *testing.T) {
 	t.Parallel()
 
-	perEdge := []sharedintent.Row{perEdgeRowForRepo(reducercontract.DomainCodeCalls, "repo-a", "pk")}
-	contextByRepoID := map[string]sharedintent.ProjectionContext{"repo-a": {ScopeID: "scope-a", SourceRunID: "run-1", GenerationID: "gen-1"}}
+	perEdge := []model.Row{perEdgeRowForRepo(reducercontract.DomainCodeCalls, "repo-a", "pk")}
+	contextByRepoID := map[string]model.ProjectionContext{"repo-a": {ScopeID: "scope-a", SourceRunID: "run-1", GenerationID: "gen-1"}}
 
 	if got := buildRepoWideRetractRefreshIntents(reducercontract.DomainCodeCalls, perEdge, contextByRepoID, time.Now(), codecall.EvidenceSource); got != nil {
 		t.Fatalf("expected no refresh intents for non-repo-wide domain, got %d", len(got))

@@ -9,5 +9,5 @@ producers:
     - collector-prometheus-mimir
     - collector-tempo
 reducer_bindings:
-    - assets/assets_project
+    - assets/project
 declaration: go/internal/facts/observability.go:178

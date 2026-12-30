@@ -25,7 +25,8 @@ import (
 	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 
 	eshugraph "github.com/eshu-hq/eshu/go/internal/graph"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
@@ -39,7 +40,7 @@ const (
 var x9Seed = []string{
 	`CREATE (:Repository {id: '` + x9RepoOwned + `'})`,
 	`CREATE (:Repository {id: '` + x9RepoOther + `'})`,
-	`CREATE (:WorkloadInstance {id: '` + x9InstanceID + `', repo_id: '` + x9RepoOwned + `', evidence_source: '` + reducer.EvidenceSourceWorkloads + `'})`,
+	`CREATE (:WorkloadInstance {id: '` + x9InstanceID + `', repo_id: '` + x9RepoOwned + `', evidence_source: '` + workload.EvidenceSourceWorkloads + `'})`,
 }
 
 const x9Cleanup = `MATCH (n) WHERE n.id STARTS WITH 'repository:6786-x9-' OR n.id STARTS WITH 'workload-instance:6786-x9' DETACH DELETE n`
@@ -88,20 +89,20 @@ func TestLiveWorkloadInstanceRetractionLookupAnswerTruth(t *testing.T) {
 		name           string
 		repoIDs        []string
 		evidenceSource string
-		wantInstances  []reducer.ExistingWorkloadInstance
+		wantInstances  []workload.ExistingWorkloadInstance
 	}{
 		{
 			name:           "owning repo and matching evidence source returns the instance",
 			repoIDs:        []string{x9RepoOwned},
-			evidenceSource: reducer.EvidenceSourceWorkloads,
-			wantInstances: []reducer.ExistingWorkloadInstance{
+			evidenceSource: workload.EvidenceSourceWorkloads,
+			wantInstances: []workload.ExistingWorkloadInstance{
 				{RepoID: x9RepoOwned, InstanceID: x9InstanceID},
 			},
 		},
 		{
 			name:           "unrelated repo returns nothing",
 			repoIDs:        []string{x9RepoOther},
-			evidenceSource: reducer.EvidenceSourceWorkloads,
+			evidenceSource: workload.EvidenceSourceWorkloads,
 			wantInstances:  nil,
 		},
 		{
@@ -113,8 +114,8 @@ func TestLiveWorkloadInstanceRetractionLookupAnswerTruth(t *testing.T) {
 		{
 			name:           "multiple repo ids still resolve the owning one (UNWIND with more than one value)",
 			repoIDs:        []string{x9RepoOther, x9RepoOwned},
-			evidenceSource: reducer.EvidenceSourceWorkloads,
-			wantInstances: []reducer.ExistingWorkloadInstance{
+			evidenceSource: workload.EvidenceSourceWorkloads,
+			wantInstances: []workload.ExistingWorkloadInstance{
 				{RepoID: x9RepoOwned, InstanceID: x9InstanceID},
 			},
 		},

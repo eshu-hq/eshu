@@ -15,7 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/envelope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -44,7 +44,7 @@ const postureService = "inspector2"
 // replace the posture set for it. An unparsed scope skips both checks, as it
 // does in the reducer.
 func DecidePostureCuts(scopeID string, own []facts.Envelope, failed []Slice) []Slice {
-	scopeAccount, _, rawSlice, _ := cloudjoin.ParseAWSScopeID(scopeID)
+	scopeAccount, _, rawSlice, _ := join.ParseAWSScopeID(scopeID)
 	scopeSlice := secfinding.DedicatedServiceSlice(rawSlice)
 	candidates := make(map[sliceKey]sliceFailure)
 	for _, envelope := range own {

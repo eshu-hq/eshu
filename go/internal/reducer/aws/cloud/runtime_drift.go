@@ -17,8 +17,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/correlation/rules"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -125,7 +125,7 @@ type AWSCloudRuntimeDriftHandler struct {
 	// anchors the state-pending defer's elapsed-time bound across
 	// superseding generations (#6814). Nil keeps the pre-ledger per-row
 	// bound: the claimed row's own repair-cycle anchor.
-	ReadinessWaits crossscope.ReadinessWaitLedger
+	ReadinessWaits scope.ReadinessWaitLedger
 	// FencingTokenIssuer supplies the database-issued, cross-worker-ordering
 	// fencing token (#5875 P1). Required, like EvidenceLoader and Writer: a
 	// nil issuer is a hard Handle() error, never a silent fallback to the

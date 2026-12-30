@@ -12,12 +12,12 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/metric"
 )
@@ -90,7 +90,7 @@ type lateralTGWAttachmentInfo struct {
 // whether any candidate edge connects to an EC2 instance CloudResource node.
 type VPCLateralReachabilityResult struct {
 	Rows            []map[string]any
-	Quarantined     []factdecode.QuarantinedFact
+	Quarantined     []decode.QuarantinedFact
 	HasEC2Endpoints bool
 	HasEC2Posture   bool
 	Skipped         int
@@ -121,7 +121,7 @@ func (h SecurityGroupReachabilityMaterializationHandler) handleLateralReachabili
 		quarantined: len(lateral.Quarantined),
 	}
 	if len(lateral.Quarantined) > 0 {
-		factdecode.RecordQuarantinedFacts(
+		decode.RecordQuarantinedFacts(
 			ctx, h.Instruments,
 			reducercontract.DomainSecurityGroupReachabilityMaterialization,
 			intent.ScopeID, intent.GenerationID, lateral.Quarantined,
@@ -131,7 +131,7 @@ func (h SecurityGroupReachabilityMaterializationHandler) handleLateralReachabili
 		return lateralReachabilityStats{}, securityGroupReachabilityNotReadyError{
 			scopeID:      intent.ScopeID,
 			generationID: intent.GenerationID,
-			keyspace:     gpphase.KeyspaceCloudResourceUID,
+			keyspace:     readiness.KeyspaceCloudResourceUID,
 		}
 	}
 	if !skipRetract {
@@ -160,16 +160,16 @@ func (h SecurityGroupReachabilityMaterializationHandler) ec2InstanceNodesReady(i
 	if h.ReadinessLookup == nil {
 		return true
 	}
-	key, ok := gpphase.KeyFromScope(
+	key, ok := readiness.KeyFromScope(
 		intent.ScopeID,
 		intent.GenerationID,
 		[]string{"ec2_instance_node_materialization:" + intent.ScopeID},
-		gpphase.KeyspaceCloudResourceUID,
+		readiness.KeyspaceCloudResourceUID,
 	)
 	if !ok {
 		return false
 	}
-	ready, found := h.ReadinessLookup(key, gpphase.PhaseCanonicalNodesCommitted)
+	ready, found := h.ReadinessLookup(key, readiness.PhaseCanonicalNodesCommitted)
 	return found && ready
 }
 
@@ -218,7 +218,7 @@ func ExtractVPCLateralReachabilityRows(envelopes []facts.Envelope) (VPCLateralRe
 
 type lateralTopology struct {
 	hasEC2Posture  bool
-	quarantined    []factdecode.QuarantinedFact
+	quarantined    []decode.QuarantinedFact
 	nodesByUID     map[string]*lateralNode
 	ec2ByIDOrARN   map[string]string
 	rdsByIDOrARN   map[string]string
@@ -262,7 +262,7 @@ func newLateralTopology() *lateralTopology {
 }
 
 func (t *lateralTopology) recordQuarantine(env facts.Envelope, err error) (bool, error) {
-	q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+	q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 	if fatal != nil {
 		return false, fatal
 	}
@@ -278,7 +278,7 @@ func (t *lateralTopology) ensureVPC(accountID, region, vpcID string) *lateralVPC
 		return existing
 	}
 	info := &lateralVPCInfo{
-		uid:   cloudjoin.CloudResourceUID(accountID, region, awsv1.ResourceTypeEC2VPC, vpcID),
+		uid:   join.CloudResourceUID(accountID, region, awsv1.ResourceTypeEC2VPC, vpcID),
 		vpcID: vpcID,
 	}
 	t.vpcsByID[vpcID] = info
@@ -312,82 +312,82 @@ func (t *lateralTopology) upsertNode(uid, acct, region, resType, resID, authPost
 }
 
 func (t *lateralTopology) ingestEC2Posture(env facts.Envelope) error {
-	posture, err := schemadecode.DecodeEC2InstancePosture(env)
+	posture, err := schema.DecodeEC2InstancePosture(env)
 	if err != nil {
 		if q, f := t.recordQuarantine(env, err); q || f != nil {
 			return f
 		}
 		return nil
 	}
-	instanceID := payloadcore.DerefStringTrimmed(posture.InstanceID)
+	instanceID := payload.DerefStringTrimmed(posture.InstanceID)
 	if instanceID == "" {
 		return nil
 	}
-	uid := cloudjoin.CloudResourceUID(posture.AccountID, posture.Region, awsv1.ResourceTypeEC2Instance, instanceID)
+	uid := join.CloudResourceUID(posture.AccountID, posture.Region, awsv1.ResourceTypeEC2Instance, instanceID)
 	t.upsertNode(uid, posture.AccountID, posture.Region, awsv1.ResourceTypeEC2Instance, instanceID, "unknown", "", env.FactID)
 	t.ec2ByIDOrARN[instanceID] = uid
-	if arn := payloadcore.DerefStringTrimmed(posture.ARN); arn != "" {
+	if arn := payload.DerefStringTrimmed(posture.ARN); arn != "" {
 		t.ec2ByIDOrARN[arn] = uid
 	}
 	return nil
 }
 
 func (t *lateralTopology) ingestResource(env facts.Envelope) error {
-	res, err := schemadecode.DecodeAWSResource(env)
+	res, err := schema.DecodeAWSResource(env)
 	if err != nil {
 		if q, f := t.recordQuarantine(env, err); q || f != nil {
 			return f
 		}
 		return nil
 	}
-	resID := payloadcore.FirstNonBlank(res.ResourceID, payloadcore.DerefString(res.ARN))
+	resID := payload.FirstNonBlank(res.ResourceID, payload.DerefString(res.ARN))
 	if resID == "" {
 		return nil
 	}
-	uid := cloudjoin.CloudResourceUID(res.AccountID, res.Region, res.ResourceType, resID)
-	nested := payloadcore.PayloadMap(res.Attributes, "attributes")
+	uid := join.CloudResourceUID(res.AccountID, res.Region, res.ResourceType, resID)
+	nested := payload.PayloadMap(res.Attributes, "attributes")
 
 	switch res.ResourceType {
 	case awsv1.ResourceTypeEC2VPC:
 		vpc := t.ensureVPC(res.AccountID, res.Region, resID)
 		vpc.factIDs = append(vpc.factIDs, env.FactID)
-		if p, ok := parseCIDRPrefix(payloadcore.PayloadString(nested, "cidr_block")); ok {
+		if p, ok := parseCIDRPrefix(payload.PayloadString(nested, "cidr_block")); ok {
 			vpc.cidrs = append(vpc.cidrs, p)
 		}
 	case awsv1.ResourceTypeEC2SecurityGroup:
 		t.ingestSecurityGroup(env, res, uid, resID, nested)
 	case awsv1.ResourceTypeEC2NetworkInterface:
-		if vpcID := payloadcore.PayloadString(nested, "vpc_id"); vpcID != "" {
+		if vpcID := payload.PayloadString(nested, "vpc_id"); vpcID != "" {
 			t.eniToVPC[resID] = vpcID
 		}
 		t.eniFactIDs[resID] = append(t.eniFactIDs[resID], env.FactID)
 	case awsv1.ResourceTypeEC2Instance:
-		t.upsertNode(uid, res.AccountID, res.Region, res.ResourceType, resID, "unknown", payloadcore.PayloadString(nested, "vpc_id"), env.FactID)
+		t.upsertNode(uid, res.AccountID, res.Region, res.ResourceType, resID, "unknown", payload.PayloadString(nested, "vpc_id"), env.FactID)
 		t.ec2ByIDOrARN[resID] = uid
-		if arn := payloadcore.DerefStringTrimmed(res.ARN); arn != "" {
+		if arn := payload.DerefStringTrimmed(res.ARN); arn != "" {
 			t.ec2ByIDOrARN[arn] = uid
 		}
 	case "aws_rds_db_subnet_group":
-		if vpcID := payloadcore.PayloadString(nested, "vpc_id"); vpcID != "" {
-			if name := payloadcore.FirstNonBlank(payloadcore.DerefString(res.Name), resID); name != "" {
+		if vpcID := payload.PayloadString(nested, "vpc_id"); vpcID != "" {
+			if name := payload.FirstNonBlank(payload.DerefString(res.Name), resID); name != "" {
 				t.subnetGroupVPC[name] = vpcID
 			}
 			t.subnetGroupVPC[resID] = vpcID
 		}
 	case awsv1.ResourceTypeRDSDBInstance, "aws_rds_db_cluster":
-		vpcID := payloadcore.PayloadString(nested, "vpc_id")
-		sbg := payloadcore.PayloadString(nested, "db_subnet_group_name")
+		vpcID := payload.PayloadString(nested, "vpc_id")
+		sbg := payload.PayloadString(nested, "db_subnet_group_name")
 		node := t.upsertNode(uid, res.AccountID, res.Region, res.ResourceType, resID, "unknown", vpcID, env.FactID)
 		if node.subnetGroupName == "" && sbg != "" {
 			node.subnetGroupName = sbg
 		}
-		for _, sgRaw := range payloadcore.PayloadOrderedStrings(nested, "vpc_security_group_ids") {
+		for _, sgRaw := range payload.PayloadOrderedStrings(nested, "vpc_security_group_ids") {
 			if sgID := extractSGID(sgRaw); sgID != "" {
 				node.sgIDs[sgID] = struct{}{}
 			}
 		}
 		t.rdsByIDOrARN[resID] = uid
-		if arn := payloadcore.DerefStringTrimmed(res.ARN); arn != "" {
+		if arn := payload.DerefStringTrimmed(res.ARN); arn != "" {
 			t.rdsByIDOrARN[arn] = uid
 		}
 	case awsv1.ResourceTypeOpenSearchDomain:

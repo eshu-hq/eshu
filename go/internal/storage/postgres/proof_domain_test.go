@@ -18,6 +18,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
+	reducerregistry "github.com/eshu-hq/eshu/go/internal/reducer/registry"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
@@ -162,17 +164,17 @@ func TestProofDomainWorkloadIdentityFlowsCollectorToReducerIntent(t *testing.T) 
 		t.Fatalf("projector service Run() error = %v, want nil", err)
 	}
 
-	reducerRegistry := reducer.NewRegistry()
-	if err := reducerRegistry.Register(reducer.DomainDefinition{
+	reducerRegistry := reducerregistry.NewRegistry()
+	if err := reducerRegistry.Register(reducerregistry.DomainDefinition{
 		Domain:  reducer.DomainWorkloadIdentity,
 		Summary: "resolve canonical workload identity across sources",
-		Ownership: reducer.OwnershipShape{
+		Ownership: reducerregistry.OwnershipShape{
 			CrossSource:    true,
 			CrossScope:     true,
 			CanonicalWrite: true,
 		},
 		TruthContract: testReducerTruthContract("workload_identity"),
-		Handler: reducer.HandlerFunc(func(context.Context, reducercontract.Intent) (reducercontract.Result, error) {
+		Handler: reducerregistry.HandlerFunc(func(context.Context, reducercontract.Intent) (reducercontract.Result, error) {
 			return reducercontract.Result{
 				Status:          reducer.ResultStatusSucceeded,
 				EvidenceSummary: "workload identity canonicalized",
@@ -184,11 +186,11 @@ func TestProofDomainWorkloadIdentityFlowsCollectorToReducerIntent(t *testing.T) 
 		t.Fatalf("Register() error = %v, want nil", err)
 	}
 	registerManifestMarkerStandIn(t, &reducerRegistry, now)
-	reducerRuntime, err := reducer.NewRuntime(reducerRegistry)
+	reducerRuntime, err := engine.NewRuntime(reducerRegistry)
 	if err != nil {
 		t.Fatalf("NewRuntime() error = %v, want nil", err)
 	}
-	reducerService := reducer.Service{
+	reducerService := engine.Service{
 		PollInterval: time.Millisecond,
 		WorkSource:   reducerQueue,
 		Executor:     reducerRuntime,
@@ -243,14 +245,14 @@ func TestProofDomainWorkloadIdentityFlowsCollectorToReducerIntent(t *testing.T) 
 // handler: a git generation also enqueues one #9874 manifest marker, and these
 // proofs only need the reducer to drain it. The marker's own behavior is
 // proven by the supply-chain manifest tests.
-func registerManifestMarkerStandIn(t *testing.T, registry *reducer.Registry, now time.Time) {
+func registerManifestMarkerStandIn(t *testing.T, registry *reducerregistry.Registry, now time.Time) {
 	t.Helper()
-	if err := registry.Register(reducer.DomainDefinition{
+	if err := registry.Register(reducerregistry.DomainDefinition{
 		Domain:        reducer.DomainSupplyChainImpact,
 		Summary:       "manifest marker stand-in",
-		Ownership:     reducer.OwnershipShape{CrossSource: true, CrossScope: true, CanonicalWrite: true},
+		Ownership:     reducerregistry.OwnershipShape{CrossSource: true, CrossScope: true, CanonicalWrite: true},
 		TruthContract: testReducerTruthContract("supply_chain_impact"),
-		Handler: reducer.HandlerFunc(func(context.Context, reducercontract.Intent) (reducercontract.Result, error) {
+		Handler: reducerregistry.HandlerFunc(func(context.Context, reducercontract.Intent) (reducercontract.Result, error) {
 			return reducercontract.Result{Status: reducer.ResultStatusSucceeded, EvidenceSummary: "marker", CompletedAt: now}, nil
 		}),
 	}); err != nil {

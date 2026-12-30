@@ -11,18 +11,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	azurev1 "github.com/eshu-hq/eshu-sdk/factschema/azure/v1"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -50,10 +50,10 @@ const azureResourceEvidenceSource = "reducer/azure-resources"
 // intent into canonical CloudResource node writes and publishes the
 // canonical-nodes readiness phase that Azure relationship projection gates on.
 type AzureResourceMaterializationHandler struct {
-	FactLoader     factload.FactLoader
+	FactLoader     load.FactLoader
 	NodeWriter     CloudResourceNodeWriter
-	PhasePublisher gpphase.PhasePublisher
-	PresenceWriter gpphase.EndpointPresenceWriter
+	PhasePublisher readiness.PhasePublisher
+	PresenceWriter readiness.EndpointPresenceWriter
 	// Instruments records the eshu_dp_reducer_input_invalid_facts_total counter
 	// for a per-fact quarantined azure_cloud_resource decode failure. A nil
 	// Instruments only skips the counter increment; the quarantine and
@@ -82,7 +82,7 @@ func (h AzureResourceMaterializationHandler) Handle(ctx context.Context, intent 
 	}
 
 	loadStart := time.Now()
-	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, []string{cloud.AzureCloudResourceFactKind})
+	envelopes, err := load.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, []string{cloud.AzureCloudResourceFactKind})
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load facts for azure resource materialization: %w", err)
 	}
@@ -102,7 +102,7 @@ func (h AzureResourceMaterializationHandler) Handle(ctx context.Context, intent 
 	// still materializes its node below and the canonical-nodes-committed phase
 	// still publishes, so one bad fact never stalls the scope generation's node
 	// substrate.
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainAzureResourceMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainAzureResourceMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 	extractDuration := time.Since(extractStart)
 
 	var writeDuration time.Duration
@@ -112,7 +112,7 @@ func (h AzureResourceMaterializationHandler) Handle(ctx context.Context, intent 
 			return reducercontract.Result{}, fmt.Errorf("write canonical azure cloud resource nodes: %w", err)
 		}
 		writeDuration = time.Since(writeStart)
-		if err := gpphase.PublishEndpointPresence(ctx, h.PresenceWriter, gpphase.KeyspaceCloudResourceUID, intent.ScopeID, rows, time.Now().UTC()); err != nil {
+		if err := readiness.PublishEndpointPresence(ctx, h.PresenceWriter, readiness.KeyspaceCloudResourceUID, intent.ScopeID, rows, time.Now().UTC()); err != nil {
 			return reducercontract.Result{}, fmt.Errorf("record azure cloud resource endpoint presence: %w", err)
 		}
 	}
@@ -145,7 +145,7 @@ func (h AzureResourceMaterializationHandler) Handle(ctx context.Context, intent 
 	retractDuration := time.Since(retractStart)
 
 	phasePublishStart := time.Now()
-	if err := gpphase.PublishIntentGraphPhase(ctx, h.PhasePublisher, intent, gpphase.KeyspaceCloudResourceUID, gpphase.PhaseCanonicalNodesCommitted, time.Now().UTC()); err != nil {
+	if err := readiness.PublishIntentGraphPhase(ctx, h.PhasePublisher, intent, readiness.KeyspaceCloudResourceUID, readiness.PhaseCanonicalNodesCommitted, time.Now().UTC()); err != nil {
 		return reducercontract.Result{}, fmt.Errorf("publish canonical azure cloud resource nodes phase: %w", err)
 	}
 	phasePublishDuration := time.Since(phasePublishStart)
@@ -169,7 +169,7 @@ func (h AzureResourceMaterializationHandler) Handle(ctx context.Context, intent 
 		Status:          reducercontract.ResultStatusSucceeded,
 		EvidenceSummary: fmt.Sprintf("materialized %d canonical cloud resource node(s) from %d azure resource fact(s); %d dead node(s) retracted", len(rows), len(envelopes), retractedNodes),
 		CanonicalWrites: len(rows),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 
@@ -182,12 +182,12 @@ func (h AzureResourceMaterializationHandler) Handle(ctx context.Context, intent 
 // under an empty-string identity segment. Any OTHER decode error (a transient
 // condition factdecode.PartitionDecodeFailures does not quarantine) is returned fatally
 // so the caller fails the whole intent.
-func ExtractAzureCloudResourceNodeRows(envelopes []facts.Envelope) ([]map[string]any, []factdecode.QuarantinedFact, error) {
+func ExtractAzureCloudResourceNodeRows(envelopes []facts.Envelope) ([]map[string]any, []decode.QuarantinedFact, error) {
 	if len(envelopes) == 0 {
 		return nil, nil, nil
 	}
 
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	byUID := make(map[string]map[string]any, len(envelopes))
 	for _, env := range envelopes {
 		if env.FactKind != cloud.AzureCloudResourceFactKind || env.IsTombstone {
@@ -195,7 +195,7 @@ func ExtractAzureCloudResourceNodeRows(envelopes []facts.Envelope) ([]map[string
 		}
 		row, uid, _, ok, err := azureCloudResourceNodeRow(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -211,7 +211,7 @@ func ExtractAzureCloudResourceNodeRows(envelopes []facts.Envelope) ([]map[string
 		// observation, source_fact_id tie-break), not the last fact by slice
 		// order, so within-scope duplicate-uid resolution uses the identical
 		// rule the owner ledger applies across scopes.
-		if payloadcore.PreferMaxSourceOrderKey(byUID[uid], row) {
+		if payload.PreferMaxSourceOrderKey(byUID[uid], row) {
 			byUID[uid] = row
 		}
 	}
@@ -241,7 +241,7 @@ func ExtractAzureCloudResourceNodeRows(envelopes []facts.Envelope) ([]map[string
 // discipline (~10% diagnostic band) would otherwise flag as an avoidable
 // regression on the relationship join-index build path.
 func azureCloudResourceNodeRow(env facts.Envelope) (row map[string]any, uid string, resourceID string, ok bool, err error) {
-	resource, err := schemadecode.DecodeAzureCloudResource(env)
+	resource, err := schema.DecodeAzureCloudResource(env)
 	if err != nil {
 		return nil, "", "", false, err
 	}
@@ -250,30 +250,30 @@ func azureCloudResourceNodeRow(env facts.Envelope) (row map[string]any, uid stri
 	if resourceID == "" || resource.ResourceType == "" {
 		return nil, "", "", false, nil
 	}
-	uid = cloudjoin.CloudResourceUID(resource.SubscriptionID, resource.Location, resource.ResourceType, resourceID)
+	uid = join.CloudResourceUID(resource.SubscriptionID, resource.Location, resource.ResourceType, resourceID)
 	row = map[string]any{
 		"uid":           uid,
 		"arn":           "",
 		"resource_id":   resourceID,
 		"resource_type": resource.ResourceType,
-		"name":          payloadcore.DerefString(resource.ResourceName),
+		"name":          payload.DerefString(resource.ResourceName),
 		"state":         "",
 		"account_id":    resource.SubscriptionID,
 		"region":        normalizeToken(resource.Location),
-		"service_kind":  payloadcore.DerefString(resource.ProviderNamespace),
+		"service_kind":  payload.DerefString(resource.ProviderNamespace),
 		// correlation_anchors is always empty for azure_cloud_resource: the
 		// Azure collector emitter never populates this key, so the typed
 		// struct carries no CorrelationAnchors field and this preserves the
 		// pre-typing byte-identical (always nil) output.
-		"correlation_anchors":           []string(nil),
-		"source_fact_id":                env.FactID,
-		"stable_fact_key":               env.StableFactKey,
-		"source_system":                 env.SourceRef.SourceSystem,
-		"source_record_id":              env.SourceRef.SourceRecordID,
-		"source_confidence":             string(env.SourceConfidence),
-		"collector_kind":                env.CollectorKind,
-		"scope_id":                      strings.TrimSpace(env.ScopeID), // source collector scope the scoped grant admits by (#12427)
-		payloadcore.SourceOrderKeyField: payloadcore.SourceOrderKey(env),
+		"correlation_anchors":       []string(nil),
+		"source_fact_id":            env.FactID,
+		"stable_fact_key":           env.StableFactKey,
+		"source_system":             env.SourceRef.SourceSystem,
+		"source_record_id":          env.SourceRef.SourceRecordID,
+		"source_confidence":         string(env.SourceConfidence),
+		"collector_kind":            env.CollectorKind,
+		"scope_id":                  strings.TrimSpace(env.ScopeID), // source collector scope the scoped grant admits by (#12427)
+		payload.SourceOrderKeyField: payload.SourceOrderKey(env),
 		// running_image_ref/running_image_digest (issue #5450): Azure
 		// resources are never a running-image source, but both keys must still
 		// be PRESENT (not omitted) so canonicalCloudResourceUpsertCypher's
@@ -294,8 +294,8 @@ func azureCloudResourceNodeRow(env facts.Envelope) (row map[string]any, uid stri
 	// no-anchor values, just present rather than absent.
 	applyCloudResourceServiceAnchorAbsentFields(row)
 	// #12438 shape A': stamp the winning fact's scope/generation and verdicts.
-	payloadcore.StampOwnerLiveness(row, env)
-	payloadcore.StampOwnerAttributes(row, resource.ResourceType, env.Payload["attributes"])
+	payload.StampOwnerLiveness(row, env)
+	payload.StampOwnerAttributes(row, resource.ResourceType, env.Payload["attributes"])
 	return row, uid, resourceID, true, nil
 }
 
@@ -304,7 +304,7 @@ func azureCloudResourceNodeRow(env facts.Envelope) (row map[string]any, uid stri
 // falling back to the required ARMResourceID otherwise. It mirrors the
 // pre-typing azureNormalizedResourceID payload-map helper.
 func azureNormalizedResourceIDForResource(resource azurev1.CloudResource) string {
-	if normalized := payloadcore.DerefString(resource.NormalizedResourceID); normalized != "" {
+	if normalized := payload.DerefString(resource.NormalizedResourceID); normalized != "" {
 		return normalized
 	}
 	return resource.ARMResourceID

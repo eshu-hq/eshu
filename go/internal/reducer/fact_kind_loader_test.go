@@ -12,12 +12,14 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/materialization"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/inheritance"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/sql/relationship"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/inheritance"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sqlrelationship"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 )
 
 func TestSQLRelationshipHandlerUsesKindFilteredFactLoader(t *testing.T) {
@@ -40,7 +42,7 @@ func TestSQLRelationshipHandlerUsesKindFilteredFactLoader(t *testing.T) {
 		},
 	}
 	writer := &recordingSQLRelationshipIntentWriter{}
-	handler := sqlrelationship.SQLRelationshipMaterializationHandler{
+	handler := relationship.SQLRelationshipMaterializationHandler{
 		FactLoader:   loader,
 		IntentWriter: writer,
 	}
@@ -168,7 +170,7 @@ func TestCorrelatedWorkloadProjectionInputLoaderUsesKindFilteredFactLoader(t *te
 			{FactKind: "content_entity"},
 		},
 	}
-	inputLoader := CorrelatedWorkloadProjectionInputLoader{FactLoader: loader}
+	inputLoader := correlation.CorrelatedWorkloadProjectionInputLoader{FactLoader: loader}
 
 	candidates, _, err := inputLoader.LoadWorkloadProjectionInputs(context.Background(), reducercontract.Intent{
 		IntentID:     "intent-workload-kind-filter",
@@ -227,9 +229,9 @@ func TestPlatformMaterializationHandlerUsesKindFilteredFactLoaderForInfrastructu
 			{FactKind: "content_entity"},
 		},
 	}
-	handler := PlatformInfraMaterializationHandler{
+	handler := cloud.PlatformInfraMaterializationHandler{
 		FactLoader:                 loader,
-		InfrastructureMaterializer: NewInfrastructurePlatformMaterializer(&recordingCypherExecutor{}),
+		InfrastructureMaterializer: cloud.NewInfrastructurePlatformMaterializer(&recordingCypherExecutor{}),
 	}
 
 	_, err := handler.Handle(context.Background(), reducercontract.Intent{
@@ -320,12 +322,12 @@ func TestLoadFactsForKindsMarksUnexpectedEOFRetryable(t *testing.T) {
 		byKindErr: fmt.Errorf("list facts by kind: %w", io.ErrUnexpectedEOF),
 	}
 
-	_, err := factload.LoadFactsForKinds(
+	_, err := load.LoadFactsForKinds(
 		context.Background(),
 		loader,
 		"scope-1",
 		"generation-1",
-		[]string{factload.FactKindRepository, factload.FactKindFile},
+		[]string{load.FactKindRepository, load.FactKindFile},
 	)
 	if err == nil {
 		t.Fatal("factload.LoadFactsForKinds() error = nil, want unexpected EOF")
@@ -358,7 +360,7 @@ func TestDeployableUnitCorrelationHandlerUsesKindFilteredFactLoader(t *testing.T
 			{FactKind: "content_entity"},
 		},
 	}
-	handler := DeployableUnitCorrelationHandler{FactLoader: loader}
+	handler := correlation.DeployableUnitCorrelationHandler{FactLoader: loader}
 
 	result, err := handler.Handle(context.Background(), reducercontract.Intent{
 		IntentID:     "intent-deployable-kind-filter",

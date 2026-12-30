@@ -18,8 +18,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudflare"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -476,7 +476,7 @@ type phasePublisherStub struct {
 	fn func()
 }
 
-func (p *phasePublisherStub) PublishGraphProjectionPhases(_ context.Context, rows []gpphase.PhaseState) error {
+func (p *phasePublisherStub) PublishGraphProjectionPhases(_ context.Context, rows []readiness.PhaseState) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if len(rows) > 0 && p.fn != nil {

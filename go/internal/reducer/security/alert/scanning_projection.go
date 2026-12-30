@@ -9,9 +9,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 )
 
@@ -38,7 +38,7 @@ func (h SecurityAlertReconciliationHandler) projectScanningAlerts(
 	intent reducercontract.Intent,
 	partition securityAlertPartitionSpec,
 	catalog *alertRepositoryCatalog,
-) ([]factdecode.QuarantinedFact, error) {
+) ([]decode.QuarantinedFact, error) {
 	if h.ScanningAlertProjector == nil || (partition.active && !partition.includeUnscopedAlerts) {
 		return nil, nil
 	}
@@ -48,7 +48,7 @@ func (h SecurityAlertReconciliationHandler) projectScanningAlerts(
 		}
 		return nil, nil
 	}
-	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, supplyreadmodel.ScanningAlertFactKinds())
+	envelopes, err := load.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, supplyreadmodel.ScanningAlertFactKinds())
 	if err != nil {
 		return nil, fmt.Errorf("load scanning alert facts: %w", err)
 	}
@@ -91,7 +91,7 @@ func hasNonCanonicalScanningRepository(envelopes []facts.Envelope) bool {
 		if env.FactKind == facts.SecurityAlertScanningCoverageFactKind {
 			continue
 		}
-		if !canonicalRepositoryID(payloadcore.PayloadStr(env.Payload, "repository_id")) {
+		if !canonicalRepositoryID(payload.PayloadStr(env.Payload, "repository_id")) {
 			return true
 		}
 	}

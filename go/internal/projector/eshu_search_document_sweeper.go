@@ -10,8 +10,7 @@ import (
 
 	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/eshusearch"
+	eshusearch "github.com/eshu-hq/eshu/go/internal/reducer/search/documents"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 

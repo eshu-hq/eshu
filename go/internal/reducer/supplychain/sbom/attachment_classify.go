@@ -8,7 +8,7 @@ import (
 
 	sbomv1 "github.com/eshu-hq/eshu-sdk/factschema/sbom/v1"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 func classifySBOMAttachmentDocument(
@@ -19,11 +19,11 @@ func classifySBOMAttachmentDocument(
 	policy := doc.verificationPolicy
 	evidence := []string{doc.factID}
 	if verifyFact, ok := index.verifications[doc.documentID]; ok {
-		verification = NormalizedVerificationStatus(payloadcore.FirstNonBlank(
+		verification = NormalizedVerificationStatus(payload.FirstNonBlank(
 			verifyFact.verificationResult,
 			verifyFact.verificationStatus,
 		))
-		policy = payloadcore.FirstNonBlank(verifyFact.verificationPolicy, policy)
+		policy = payload.FirstNonBlank(verifyFact.verificationPolicy, policy)
 		evidence = append(evidence, verifyFact.factID)
 	}
 	hasImageReferrer := false
@@ -50,7 +50,7 @@ func classifySBOMAttachmentDocument(
 		return classifySBOMHostAttachmentDocument(doc, index, verification, policy, evidence)
 	}
 	if doc.subjectDigest == "" && !doc.hasHostSubject() {
-		reason := payloadcore.FirstNonBlank(doc.invalidSubjectReason, "document parsed but has no artifact subject digest")
+		reason := payload.FirstNonBlank(doc.invalidSubjectReason, "document parsed but has no artifact subject digest")
 		return sbomAttachmentDecision(doc, SBOMAttachmentUnknownSubject, verification, policy, false, reason, evidence, index)
 	}
 	if doc.hasHostSubject() {
@@ -178,8 +178,8 @@ func sbomAttachmentDecision(
 		ServiceIDs:                           anchors.services,
 		WarningSummaries:                     warnings.summaries,
 		WarningSummaryCount:                  warnings.count,
-		EvidenceFactIDs:                      payloadcore.UniqueSortedStrings(append(evidence, anchors.evidenceFactIDs...)),
-		MissingEvidence:                      payloadcore.UniqueSortedStrings(append(missing, anchors.missingEvidence...)),
+		EvidenceFactIDs:                      payload.UniqueSortedStrings(append(evidence, anchors.evidenceFactIDs...)),
+		MissingEvidence:                      payload.UniqueSortedStrings(append(missing, anchors.missingEvidence...)),
 		SourceLayerKinds:                     sbomAttachmentSourceLayerKinds(hasImageReferrer, anchors.hasUsableAnchor()),
 	}
 }
@@ -316,10 +316,10 @@ func sbomAttachmentAnchorsForDocument(
 			out.workloads = append(out.workloads, image.workloads...)
 			out.services = append(out.services, image.services...)
 		}
-		out.repositories = payloadcore.UniqueSortedStrings(out.repositories)
-		out.workloads = payloadcore.UniqueSortedStrings(out.workloads)
-		out.services = payloadcore.UniqueSortedStrings(out.services)
-		out.evidenceFactIDs = payloadcore.UniqueSortedStrings(out.evidenceFactIDs)
+		out.repositories = payload.UniqueSortedStrings(out.repositories)
+		out.workloads = payload.UniqueSortedStrings(out.workloads)
+		out.services = payload.UniqueSortedStrings(out.services)
+		out.evidenceFactIDs = payload.UniqueSortedStrings(out.evidenceFactIDs)
 		if len(images) > 0 && usable == 0 {
 			out.missingEvidence = []string{"repository_to_image_evidence_missing"}
 		}
@@ -333,8 +333,8 @@ func sbomAttachmentAnchorsForDocument(
 			out.evidenceFactIDs = append(out.evidenceFactIDs, host.factID)
 			out.hosts = append(out.hosts, host.instanceID)
 		}
-		out.hosts = payloadcore.UniqueSortedStrings(out.hosts)
-		out.evidenceFactIDs = payloadcore.UniqueSortedStrings(out.evidenceFactIDs)
+		out.hosts = payload.UniqueSortedStrings(out.hosts)
+		out.evidenceFactIDs = payload.UniqueSortedStrings(out.evidenceFactIDs)
 	}
 	return out
 }
@@ -371,7 +371,7 @@ func warningSummaryRollup(warnings []sbomAttachmentWarningEvidence) warningSumma
 		count += warning.occurrenceCount
 	}
 	return warningSummarySet{
-		summaries: payloadcore.UniqueSortedStrings(out),
+		summaries: payload.UniqueSortedStrings(out),
 		count:     count,
 	}
 }

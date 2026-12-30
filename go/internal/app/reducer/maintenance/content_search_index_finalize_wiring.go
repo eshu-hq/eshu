@@ -11,12 +11,11 @@ import (
 	"strconv"
 	"time"
 
-	"go.opentelemetry.io/otel/trace"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/maintgate"
+	maintgate "github.com/eshu-hq/eshu/go/internal/reducer/maintenance/gate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/contentsearch"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // ContentSearchIndexFinalizeConfig is the reducer's content search index

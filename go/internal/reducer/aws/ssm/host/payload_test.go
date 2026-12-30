@@ -11,7 +11,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // ssmApplicationFixture is byte-identical to the #9556 fixture-pack valid
@@ -152,6 +152,6 @@ func decodeField(err error) string {
 // per-fact (true) or fail the whole intent (false) for the error, using the
 // production classifier itself.
 func isQuarantinable(err error) bool {
-	_, ok, fatal := factdecode.PartitionDecodeFailures(facts.Envelope{}, err)
+	_, ok, fatal := decode.PartitionDecodeFailures(facts.Envelope{}, err)
 	return ok && fatal == nil
 }

@@ -9,8 +9,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 // awsCloudRuntimeDriftStatePendingMissingKey is the ledger missing set for a
@@ -57,22 +57,22 @@ func (h AWSCloudRuntimeDriftHandler) applyStatePendingWaitPostLoad(
 	admitted []model.Candidate,
 	intent reducercontract.Intent,
 	now time.Time,
-) (crossscope.WaitDecision, error) {
+) (scope.WaitDecision, error) {
 	if signal.gateDisabled {
-		return crossscope.WaitDecision{}, nil
+		return scope.WaitDecision{}, nil
 	}
 	var missing []string
 	if shouldDeferForLoadedEvidence(signal, admitted) {
 		missing = []string{awsCloudRuntimeDriftStatePendingMissingKey}
 	}
-	existing, found, err := crossscope.ReadWait(ctx, h.ReadinessWaits, intent.ScopeID, intent.Domain, awsCloudRuntimeDriftCycleAnchor(intent))
+	existing, found, err := scope.ReadWait(ctx, h.ReadinessWaits, intent.ScopeID, intent.Domain, awsCloudRuntimeDriftCycleAnchor(intent))
 	if err != nil {
 		// A store that cannot answer is a real failure, classified like a
 		// readiness-probe error: retryable and counting, so it surfaces
 		// instead of deferring forever on a wait that was never recorded.
-		return crossscope.WaitDecision{}, factload.ClassifyFactLoadError(err)
+		return scope.WaitDecision{}, load.ClassifyFactLoadError(err)
 	}
-	decision := crossscope.DecideWait(crossscope.WaitInput{
+	decision := scope.DecideWait(scope.WaitInput{
 		Existing: existing, Found: found,
 		ScopeID: intent.ScopeID, Domain: intent.Domain,
 		GenerationID: intent.GenerationID, CycleStartedAt: intent.CycleStartedAt,
@@ -83,10 +83,10 @@ func (h AWSCloudRuntimeDriftHandler) applyStatePendingWaitPostLoad(
 	// a transient upsert/clear failure retries counting instead of dying
 	// silently or terminally failing the row on an unrecorded wait.
 	if len(missing) == 0 {
-		return decision, factload.ClassifyFactLoadError(crossscope.ApplyWaitDecision(ctx, h.ReadinessWaits, decision, intent.ScopeID, intent.Domain))
+		return decision, load.ClassifyFactLoadError(scope.ApplyWaitDecision(ctx, h.ReadinessWaits, decision, intent.ScopeID, intent.Domain))
 	}
-	if err := crossscope.ApplyWaitDecision(ctx, h.ReadinessWaits, decision, intent.ScopeID, intent.Domain); err != nil {
-		return decision, factload.ClassifyFactLoadError(err)
+	if err := scope.ApplyWaitDecision(ctx, h.ReadinessWaits, decision, intent.ScopeID, intent.Domain); err != nil {
+		return decision, load.ClassifyFactLoadError(err)
 	}
 	return decision, nil
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
 )
 
@@ -119,8 +120,8 @@ func TestWorkloadDependencyCassetteProductionAdmission(t *testing.T) {
 				t.Errorf("scope %q canonical file repo_id = %q, repository = %q", collected.Scope.ScopeID, file.RepoID, repoID)
 			}
 		}
-		scopeCandidates, scopeDeploymentEnvironments := reducer.ExtractWorkloadCandidates(envelopes)
-		scopeWorkloads := reducer.BuildProjectionRows(scopeCandidates, scopeDeploymentEnvironments)
+		scopeCandidates, scopeDeploymentEnvironments := workload.ExtractWorkloadCandidates(envelopes)
+		scopeWorkloads := workload.BuildProjectionRows(scopeCandidates, scopeDeploymentEnvironments)
 		_, wantWorkload := wantWorkloadRepos[repoID]
 		if wantWorkload {
 			if got, want := len(scopeWorkloads.RepoDescriptors), 1; got != want {
@@ -164,8 +165,8 @@ func TestWorkloadDependencyCassetteProductionAdmission(t *testing.T) {
 	assertSortedStringsEqual(t, "canonical repositories", gotRepoIDs, wantRepoIDs)
 	assertSortedStringsEqual(t, "canonical workload files", gotFileRepoIDs, wantWorkloadRepoIDs)
 
-	candidates, deploymentEnvironments := reducer.ExtractWorkloadCandidates(allEnvelopes)
-	projection := reducer.BuildProjectionRows(candidates, deploymentEnvironments)
+	candidates, deploymentEnvironments := workload.ExtractWorkloadCandidates(allEnvelopes)
+	projection := workload.BuildProjectionRows(candidates, deploymentEnvironments)
 	gotDescriptorRepoIDs := make([]string, 0, len(projection.RepoDescriptors))
 	for _, descriptor := range projection.RepoDescriptors {
 		gotDescriptorRepoIDs = append(gotDescriptorRepoIDs, descriptor.RepoID)

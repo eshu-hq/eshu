@@ -11,8 +11,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -65,7 +65,7 @@ func Definition() reducercontract.DomainDefinition {
 //     changed or deleted, because its facts cover only the changed pin files
 //     and a whole-repository retract would erase the unchanged ones.
 type Handler struct {
-	FactLoader           factload.FactLoader
+	FactLoader           load.FactLoader
 	Writer               Writer
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
 	// Instruments records eshu_dp_reducer_input_invalid_facts_total for a
@@ -73,7 +73,7 @@ type Handler struct {
 	Instruments *telemetry.Instruments
 }
 
-var materializationFactKinds = []string{factload.FactKindRepository, facts.RuntimeDeclarationVersionFactKind}
+var materializationFactKinds = []string{load.FactKindRepository, facts.RuntimeDeclarationVersionFactKind}
 
 // Handle executes one runtime_declaration_projection intent.
 func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (reducercontract.Result, error) {
@@ -87,7 +87,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		return reducercontract.Result{}, fmt.Errorf("runtime declaration writer is required")
 	}
 
-	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, materializationFactKinds)
+	envelopes, err := load.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, materializationFactKinds)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load facts for runtime declaration projection: %w", err)
 	}
@@ -96,7 +96,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("extract runtime declaration rows: %w", err)
 	}
-	inputInvalid := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainRuntimeDeclarationProjection, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalid := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainRuntimeDeclarationProjection, intent.ScopeID, intent.GenerationID, quarantined)
 	scope.addRowRepositories(rows)
 
 	skipRetract, err := h.shouldSkipRetract(ctx, intent)
@@ -140,7 +140,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		Status:          reducercontract.ResultStatusSucceeded,
 		EvidenceSummary: fmt.Sprintf("projected %d runtime declarations", len(rows)),
 		CanonicalWrites: len(rows),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalid),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalid),
 	}, nil
 }
 

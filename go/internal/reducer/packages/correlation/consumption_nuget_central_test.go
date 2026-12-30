@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 )
 
 // A Directory.Packages.props PackageVersion row (#8824) is a central version
@@ -48,9 +48,9 @@ func nugetCentralReferenceFact(path, section, name string, observedAt time.Time)
 	return envelope
 }
 
-func nugetCentralAlert() securityalert.ProviderSecurityAlert {
-	return securityalert.ProviderSecurityAlert{
-		SecurityAlertReconciliationDecision: securityalert.SecurityAlertReconciliationDecision{
+func nugetCentralAlert() alert.ProviderSecurityAlert {
+	return alert.ProviderSecurityAlert{
+		SecurityAlertReconciliationDecision: alert.SecurityAlertReconciliationDecision{
 			RepositoryID: nugetCentralRepoID,
 			PackageID:    "pkg:nuget/newtonsoft.json",
 			Ecosystem:    "nuget",
@@ -77,7 +77,7 @@ func TestNuGetCentralVersionPinIsNotPackageConsumption(t *testing.T) {
 		if got := BuildPackageConsumptionDecisions(envelopes); len(got) != 0 {
 			t.Fatalf("flag %#v: BuildPackageConsumptionDecisions = %#v, want no consumption for a central pin", flag, got)
 		}
-		alerts := []securityalert.ProviderSecurityAlert{nugetCentralAlert()}
+		alerts := []alert.ProviderSecurityAlert{nugetCentralAlert()}
 		if got := ExtractSecurityAlertManifestConsumptions(alerts, envelopes); len(got) != 0 {
 			t.Fatalf("flag %#v: ExtractSecurityAlertManifestConsumptions = %#v, want no alert evidence from a central pin", flag, got)
 		}
@@ -112,7 +112,7 @@ func TestNuGetCentralVersionPinKeepsReferenceConsumption(t *testing.T) {
 	}
 
 	consumptions := ExtractSecurityAlertManifestConsumptions(
-		[]securityalert.ProviderSecurityAlert{nugetCentralAlert()}, envelopes,
+		[]alert.ProviderSecurityAlert{nugetCentralAlert()}, envelopes,
 	)
 	if got, want := len(consumptions), 1; got != want {
 		t.Fatalf("len(alert consumptions) = %d, want %d: %#v", got, want, consumptions)

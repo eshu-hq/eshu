@@ -8,7 +8,7 @@ package tfstate_test
 // tfstate.ScopeLocatorHash agree byte-for-byte for the same backend +
 // locator. The drift resolver compares these two hashes byte-for-byte at
 // go/internal/storage/postgres/tfstate/backend_canonical.go vs the state-side
-// scope hash parsed at go/internal/reducer/tfconfigstate/terraform_config_state_drift.go.
+// scope hash parsed at go/internal/reducer/terraform/drift/terraform_config_state.go.
 //
 // Issue #203: hashStateLocator (scope side) and the original LocatorHash
 // (collector side) hashed the same backend+locator differently for empty

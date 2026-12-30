@@ -13,8 +13,8 @@ import (
 	ociregistryv1 "github.com/eshu-hq/eshu-sdk/factschema/ociregistry/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 const (
@@ -90,7 +90,7 @@ func planContainerImageIdentityRetirement(
 		if envelope.FactKind != chain.OCIRegistryWarningFactKind {
 			continue
 		}
-		warning, err := schemadecode.DecodeOCIRegistryWarning(envelope)
+		warning, err := schema.DecodeOCIRegistryWarning(envelope)
 		if err != nil {
 			return containerImageIdentityRetirementPlan{}, fmt.Errorf(
 				"decode active OCI registry retirement warning %q: %w",
@@ -118,12 +118,12 @@ func planContainerImageIdentityRetirement(
 		case containerImageIdentityWarningHoldConfigBlob:
 			repositoryID, err := containerImageIdentityRetirementWarningRepositoryID(
 				warningCode,
-				payloadcore.DerefString(warning.RepositoryID),
+				payload.DerefString(warning.RepositoryID),
 			)
 			if err != nil {
 				return containerImageIdentityRetirementPlan{}, err
 			}
-			configDigest := strings.TrimSpace(payloadcore.DerefString(warning.Digest))
+			configDigest := strings.TrimSpace(payload.DerefString(warning.Digest))
 			if !validContainerImageIdentityRetirementDigest(configDigest) {
 				return containerImageIdentityRetirementPlan{}, fmt.Errorf(
 					"active OCI registry retirement warning %q requires a valid digest",
@@ -144,7 +144,7 @@ func planContainerImageIdentityRetirement(
 		case containerImageIdentityWarningHoldTagList:
 			repositoryID, err := containerImageIdentityRetirementWarningRepositoryID(
 				warningCode,
-				payloadcore.DerefString(warning.RepositoryID),
+				payload.DerefString(warning.RepositoryID),
 			)
 			if err != nil {
 				return containerImageIdentityRetirementPlan{}, err
@@ -153,7 +153,7 @@ func planContainerImageIdentityRetirement(
 		case containerImageIdentityWarningHoldMissingManifest:
 			repositoryID, err := containerImageIdentityRetirementWarningRepositoryID(
 				warningCode,
-				payloadcore.DerefString(warning.RepositoryID),
+				payload.DerefString(warning.RepositoryID),
 			)
 			if err != nil {
 				return containerImageIdentityRetirementPlan{}, err
@@ -162,7 +162,7 @@ func planContainerImageIdentityRetirement(
 		case containerImageIdentityWarningHoldRepositoryList:
 			scopePrefix, err := containerImageIdentityRetirementWarningScopePrefix(
 				warningCode,
-				payloadcore.DerefString(warning.RepositoryID),
+				payload.DerefString(warning.RepositoryID),
 			)
 			if err != nil {
 				return containerImageIdentityRetirementPlan{}, err
@@ -347,13 +347,13 @@ func containerImageIdentityConfigManifestDigests(
 		if envelope.FactKind != chain.OCIImageManifestFactKind {
 			continue
 		}
-		manifest, ok := schemadecode.DecodeOCIImageManifestForIndex(envelope)
+		manifest, ok := schema.DecodeOCIImageManifestForIndex(envelope)
 		if !ok || manifest.Config == nil {
 			continue
 		}
 		repositoryID := strings.TrimSpace(manifest.RepositoryID)
 		manifestDigest := strings.TrimSpace(manifest.Digest)
-		configDigest := strings.TrimSpace(payloadcore.DerefString(manifest.Config.Digest))
+		configDigest := strings.TrimSpace(payload.DerefString(manifest.Config.Digest))
 		if repositoryID == "" ||
 			!validContainerImageIdentityRetirementDigest(manifestDigest) ||
 			configDigest == "" {

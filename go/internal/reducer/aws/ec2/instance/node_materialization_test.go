@@ -11,10 +11,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 func TestEC2InstanceNodeMaterializationRejectsMismatchedDomain(t *testing.T) {
@@ -108,7 +108,7 @@ func TestExtractEC2InstanceNodeRowsBuildsCanonicalUID(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("len(rows) = %d, want 1", len(rows))
 	}
-	want := cloudjoin.CloudResourceUID("111122223333", "us-east-1", "aws_ec2_instance", instanceID)
+	want := join.CloudResourceUID("111122223333", "us-east-1", "aws_ec2_instance", instanceID)
 	if got := payloadcore.AnyToString(rows[0]["uid"]); got != want {
 		t.Fatalf("uid = %q, want %q (the canonical EC2 instance CloudResource uid)", got, want)
 	}
@@ -217,7 +217,7 @@ func TestExtractEC2InstanceNodeRowsFallsBackToARNIdentity(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("len(rows) = %d, want 1", len(rows))
 	}
-	want := cloudjoin.CloudResourceUID("111122223333", "us-east-1", "aws_ec2_instance", arn)
+	want := join.CloudResourceUID("111122223333", "us-east-1", "aws_ec2_instance", arn)
 	if got := payloadcore.AnyToString(rows[0]["uid"]); got != want {
 		t.Fatalf("uid = %q, want %q (ARN-fallback identity)", got, want)
 	}
@@ -272,7 +272,7 @@ func TestExtractEC2InstanceNodeRowsSkipsTombstone(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("len(rows) = %d, want 1 (a terminated instance must not materialize)", len(rows))
 	}
-	want := cloudjoin.CloudResourceUID("111122223333", "us-east-1", "aws_ec2_instance", "i-0abc123")
+	want := join.CloudResourceUID("111122223333", "us-east-1", "aws_ec2_instance", "i-0abc123")
 	if got := payloadcore.AnyToString(rows[0]["uid"]); got != want {
 		t.Fatalf("uid = %q, want the live instance uid", got)
 	}
@@ -427,10 +427,10 @@ func TestEC2InstanceNodeMaterializationPublishesCloudResourcePhase(t *testing.T)
 		t.Fatalf("publisher.calls = %d, want 1 (PR-B gates on this readiness phase)", len(publisher.calls))
 	}
 	row := publisher.calls[0][0]
-	if got, want := row.Key.Keyspace, gpphase.KeyspaceCloudResourceUID; got != want {
+	if got, want := row.Key.Keyspace, readiness.KeyspaceCloudResourceUID; got != want {
 		t.Fatalf("keyspace = %q, want %q (EC2 instances are CloudResource nodes)", got, want)
 	}
-	if got, want := row.Phase, gpphase.PhaseCanonicalNodesCommitted; got != want {
+	if got, want := row.Phase, readiness.PhaseCanonicalNodesCommitted; got != want {
 		t.Fatalf("phase = %q, want %q", got, want)
 	}
 	if got, want := row.Key.AcceptanceUnitID, "ec2_instance_node_materialization:scope-1"; got != want {

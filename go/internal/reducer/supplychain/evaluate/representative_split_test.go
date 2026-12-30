@@ -11,8 +11,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // TestSplitDirectBlankGroupSplitsOnlyTheRuledGroups is the contract of the split in ruling
@@ -60,7 +60,7 @@ func TestSplitDirectBlankGroupSplitsOnlyTheRuledGroups(t *testing.T) {
 				t.Fatal(err)
 			}
 			before := fmt.Sprint(index.OsPackages)
-			versioned, versionless, split := evaluate.SplitDirectBlankGroupByRowVersion([]supplychainmodel.AffectedPackage{own, other}, own, index)
+			versioned, versionless, split := evaluate.SplitDirectBlankGroupByRowVersion([]model.AffectedPackage{own, other}, own, index)
 			if split != c.want {
 				t.Fatalf("split = %v, want %v", split, c.want)
 			}
@@ -105,9 +105,9 @@ func splitHostRow(row testutil.InstalledOSRow, factID string) facts.Envelope {
 }
 
 // splitPackages reads the affected packages of fact envelopes.
-func splitPackages(t *testing.T, input ...facts.Envelope) []supplychainmodel.AffectedPackage {
+func splitPackages(t *testing.T, input ...facts.Envelope) []model.AffectedPackage {
 	t.Helper()
-	var out []supplychainmodel.AffectedPackage
+	var out []model.AffectedPackage
 	for _, e := range input {
 		p, err := advisory.SupplyChainAffectedPackageFromEnvelope(e)
 		if err != nil {

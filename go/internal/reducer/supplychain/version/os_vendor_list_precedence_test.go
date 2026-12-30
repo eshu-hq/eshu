@@ -8,9 +8,9 @@ import (
 
 	scadvisory "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // osListFamilyCase carries one distro family's fixtures for the vendor
@@ -52,8 +52,8 @@ var osListFamilies = []osListFamilyCase{
 
 // osvFact builds an untagged OSV OS fact: its ranges are the union of every
 // release's, so it carries no release evidence.
-func (c osListFamilyCase) osvFact(ranges []supplychainmodel.AffectedRange, fixes ...string) supplychainmodel.AffectedPackage {
-	return supplychainmodel.AffectedPackage{
+func (c osListFamilyCase) osvFact(ranges []model.AffectedRange, fixes ...string) model.AffectedPackage {
+	return model.AffectedPackage{
 		CVEID: "CVE-2099-0929", Source: c.osvSource, AdvisoryID: "DEBIAN-CVE-2099-0929",
 		PackageID: "os://" + c.name + "/curl", Ecosystem: "os", Name: "curl",
 		PURL: c.purl, AffectedRanges: ranges, FixedVersions: fixes,
@@ -65,8 +65,8 @@ func (c osListFamilyCase) osvFact(ranges []supplychainmodel.AffectedRange, fixes
 // (#9945): ReleaseLine is set, so the fact carries release evidence and the
 // rules under test match on the exact version string alone. The line check
 // itself is tested in os_vendor_line_test.go and evaluate/os_vendor_line_join_test.go.
-func (c osListFamilyCase) vendorFact(advisory string, versions ...string) supplychainmodel.AffectedPackage {
-	return supplychainmodel.AffectedPackage{
+func (c osListFamilyCase) vendorFact(advisory string, versions ...string) model.AffectedPackage {
+	return model.AffectedPackage{
 		CVEID: "CVE-2099-0929", Source: c.vendorSource, AdvisoryID: advisory,
 		PackageID: "os://" + c.vendorSource + "/curl", Ecosystem: "os", Name: "curl",
 		PURL: c.purl, AffectedVersions: versions, ReleaseLine: c.hostLine,
@@ -75,9 +75,9 @@ func (c osListFamilyCase) vendorFact(advisory string, versions ...string) supply
 
 // bothOrders runs check with facts in the given order and in reverse, since a
 // join delivers advisory facts in no guaranteed order.
-func bothOrders(t *testing.T, facts []supplychainmodel.AffectedPackage, check func(t *testing.T, ordered []supplychainmodel.AffectedPackage)) {
+func bothOrders(t *testing.T, facts []model.AffectedPackage, check func(t *testing.T, ordered []model.AffectedPackage)) {
 	t.Helper()
-	reversed := make([]supplychainmodel.AffectedPackage, len(facts))
+	reversed := make([]model.AffectedPackage, len(facts))
 	for i, fact := range facts {
 		reversed[len(facts)-1-i] = fact
 	}
@@ -104,10 +104,10 @@ func TestUntaggedVendorVersionListBeatsOSVSingleFix(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			vendor := c.vendorFact("VENDOR-9929-1", c.host)
-			alone := version.EvaluateSupplyChainVersionMatch("os", c.host, "", "", []supplychainmodel.AffectedPackage{vendor})
+			alone := version.EvaluateSupplyChainVersionMatch("os", c.host, "", "", []model.AffectedPackage{vendor})
 			assertOSDecision(t, alone, finding.SupplyChainImpactAffectedExact, c.affected)
 			osv := c.osvFact(nil, c.fixBelow)
-			bothOrders(t, []supplychainmodel.AffectedPackage{osv, vendor}, func(t *testing.T, ordered []supplychainmodel.AffectedPackage) {
+			bothOrders(t, []model.AffectedPackage{osv, vendor}, func(t *testing.T, ordered []model.AffectedPackage) {
 				got := version.EvaluateSupplyChainVersionMatch("os", c.host, "", scadvisory.SingleFixedVersion(osv.FixedVersions), ordered)
 				assertOSDecision(t, got, finding.SupplyChainImpactAffectedExact, c.affected)
 			})
@@ -125,29 +125,29 @@ func TestVendorVersionListBeatsOSVRanges(t *testing.T) {
 		vendor := c.vendorFact("VENDOR-9929-2", c.host)
 		for _, tc := range []struct {
 			name string
-			osv  supplychainmodel.AffectedPackage
+			osv  model.AffectedPackage
 		}{
 			{
 				name: "several fixes at or below the host",
-				osv: c.osvFact([]supplychainmodel.AffectedRange{
+				osv: c.osvFact([]model.AffectedRange{
 					testutil.OSIntroducedFixedRange("0", c.fixBelow), testutil.OSIntroducedFixedRange("0", c.otherFixBelow),
 				}, c.fixBelow, c.otherFixBelow),
 			},
 			{
 				name: "a range contains the host",
-				osv: c.osvFact([]supplychainmodel.AffectedRange{
+				osv: c.osvFact([]model.AffectedRange{
 					testutil.OSIntroducedFixedRange("0", c.otherVersion),
 				}, c.otherVersion),
 			},
 			{
 				name: "one range contains the host and another fix sits below it",
-				osv: c.osvFact([]supplychainmodel.AffectedRange{
+				osv: c.osvFact([]model.AffectedRange{
 					testutil.OSIntroducedFixedRange("0", c.otherVersion), testutil.OSIntroducedFixedRange("0", c.otherFixBelow),
 				}, c.otherVersion, c.otherFixBelow),
 			},
 			{
 				name: "an unreadable OSV range",
-				osv: c.osvFact([]supplychainmodel.AffectedRange{
+				osv: c.osvFact([]model.AffectedRange{
 					testutil.OSIntroducedFixedRange("0", c.unreadable),
 				}, c.unreadable),
 			},
@@ -155,7 +155,7 @@ func TestVendorVersionListBeatsOSVRanges(t *testing.T) {
 		} {
 			t.Run(c.name+" "+tc.name, func(t *testing.T) {
 				t.Parallel()
-				bothOrders(t, []supplychainmodel.AffectedPackage{tc.osv, vendor}, func(t *testing.T, ordered []supplychainmodel.AffectedPackage) {
+				bothOrders(t, []model.AffectedPackage{tc.osv, vendor}, func(t *testing.T, ordered []model.AffectedPackage) {
 					got := version.EvaluateSupplyChainVersionMatch("os", c.host, "", "", ordered)
 					assertOSDecision(t, got, finding.SupplyChainImpactAffectedExact, c.affected)
 				})
@@ -176,42 +176,42 @@ func TestVendorVersionListEdgeCases(t *testing.T) {
 		fixed := scadvisory.SingleFixedVersion(osv.FixedVersions)
 		for _, tc := range []struct {
 			name       string
-			vendors    []supplychainmodel.AffectedPackage
+			vendors    []model.AffectedPackage
 			wantStatus finding.SupplyChainImpactStatus
 			wantReason string
 		}{
 			{
 				name:       "empty list keeps the single-fix shortcut",
-				vendors:    []supplychainmodel.AffectedPackage{c.vendorFact("V-1")},
+				vendors:    []model.AffectedPackage{c.vendorFact("V-1")},
 				wantStatus: finding.SupplyChainImpactNotAffectedKnownFixed, wantReason: c.knownFixed,
 			},
 			{
 				name:       "blank list entry keeps the single-fix shortcut",
-				vendors:    []supplychainmodel.AffectedPackage{c.vendorFact("V-1", "  ")},
+				vendors:    []model.AffectedPackage{c.vendorFact("V-1", "  ")},
 				wantStatus: finding.SupplyChainImpactNotAffectedKnownFixed, wantReason: c.knownFixed,
 			},
 			{
 				name:       "list naming a different version keeps the shortcut",
-				vendors:    []supplychainmodel.AffectedPackage{c.vendorFact("V-1", c.otherVersion)},
+				vendors:    []model.AffectedPackage{c.vendorFact("V-1", c.otherVersion)},
 				wantStatus: finding.SupplyChainImpactNotAffectedKnownFixed, wantReason: c.knownFixed,
 			},
 			{
 				name: "two vendor facts disagree: the one naming the host wins",
-				vendors: []supplychainmodel.AffectedPackage{
+				vendors: []model.AffectedPackage{
 					c.vendorFact("V-1", c.otherVersion), c.vendorFact("V-2", c.host),
 				},
 				wantStatus: finding.SupplyChainImpactAffectedExact, wantReason: c.affected,
 			},
 			{
 				name:       "the host named among other entries",
-				vendors:    []supplychainmodel.AffectedPackage{c.vendorFact("V-1", c.otherVersion, c.host)},
+				vendors:    []model.AffectedPackage{c.vendorFact("V-1", c.otherVersion, c.host)},
 				wantStatus: finding.SupplyChainImpactAffectedExact, wantReason: c.affected,
 			},
 		} {
 			t.Run(c.name+" "+tc.name, func(t *testing.T) {
 				t.Parallel()
-				facts := append([]supplychainmodel.AffectedPackage{osv}, tc.vendors...)
-				bothOrders(t, facts, func(t *testing.T, ordered []supplychainmodel.AffectedPackage) {
+				facts := append([]model.AffectedPackage{osv}, tc.vendors...)
+				bothOrders(t, facts, func(t *testing.T, ordered []model.AffectedPackage) {
 					got := version.EvaluateSupplyChainVersionMatch("os", c.host, "", fixed, ordered)
 					assertOSDecision(t, got, tc.wantStatus, tc.wantReason)
 				})
@@ -259,7 +259,7 @@ func TestVendorVersionListUnreadableEntries(t *testing.T) {
 			t.Run(c.name+" "+tc.name, func(t *testing.T) {
 				t.Parallel()
 				vendor := c.vendorFact("V-1", tc.versions...)
-				bothOrders(t, []supplychainmodel.AffectedPackage{osv, vendor}, func(t *testing.T, ordered []supplychainmodel.AffectedPackage) {
+				bothOrders(t, []model.AffectedPackage{osv, vendor}, func(t *testing.T, ordered []model.AffectedPackage) {
 					got := version.EvaluateSupplyChainVersionMatch("os", c.host, "", fixed, ordered)
 					assertOSDecision(t, got, tc.wantStatus, tc.wantReason)
 				})
@@ -290,7 +290,7 @@ func TestUntaggedOSVUnreadableEntryKeepsEarlierRule(t *testing.T) {
 				osv := c.osvFact(nil, c.fixBelow)
 				osv.AffectedVersions = tc.versions
 				fixed := scadvisory.SingleFixedVersion(osv.FixedVersions)
-				got := version.EvaluateSupplyChainVersionMatch("os", c.host, "", fixed, []supplychainmodel.AffectedPackage{osv})
+				got := version.EvaluateSupplyChainVersionMatch("os", c.host, "", fixed, []model.AffectedPackage{osv})
 				assertOSDecision(t, got, finding.SupplyChainImpactNotAffectedKnownFixed, c.knownFixed)
 			})
 		}
@@ -308,7 +308,7 @@ func BenchmarkOSVendorListPrecedence(b *testing.B) {
 		"1:1.0-4", "1:1.0-5", "1:1.1-1", "1:1.1-2", "1:1.2-1", "1:1.2-2", "1:1.3-1", "1:1.3-2",
 		"1:2.0-1", "1:2.0-2", "1:2.1-1", "1:2.1-2", "1:2.2-1", "1:2.2-2", "1:2.3-1", "1:2.3-2",
 	}...)
-	pkgs := []supplychainmodel.AffectedPackage{osv, c.vendorFact("V-1", versions...), c.vendorFact("V-2", versions...)}
+	pkgs := []model.AffectedPackage{osv, c.vendorFact("V-1", versions...), c.vendorFact("V-2", versions...)}
 	fixed := scadvisory.SingleFixedVersion(osv.FixedVersions)
 	b.ReportAllocs()
 	b.ResetTimer()

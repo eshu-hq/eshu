@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
 )
 
@@ -17,7 +17,7 @@ func slugRepositoryFact(id, name, slug string) facts.Envelope {
 		payload["repo_slug"] = slug
 	}
 	return facts.Envelope{
-		FactID: "repo-" + id, ScopeID: "git://" + id, GenerationID: "g", FactKind: factload.FactKindRepository,
+		FactID: "repo-" + id, ScopeID: "git://" + id, GenerationID: "g", FactKind: load.FactKindRepository,
 		Payload: payload,
 	}
 }

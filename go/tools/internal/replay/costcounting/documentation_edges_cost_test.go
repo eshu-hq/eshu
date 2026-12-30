@@ -12,7 +12,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 )
 
@@ -35,9 +35,9 @@ const documentationCostEvidenceSource = "reducer/documentation"
 // documentation_materialization (specs/fact-kind-registry.v1.yaml
 // "documentation" family, DomainDocumentationMaterialization intent /
 // DomainDocumentationEdges write route). Shaped exactly like
-// buildDocumentationIntentRows (go/internal/reducer/codedep/documentation_edge_materialization.go)
+// buildDocumentationIntentRows (go/internal/reducer/code/dependency/documentation_edge_materialization.go)
 // builds them from extracted mention rows.
-func documentationEdgeFixtureRows() []sharedintent.Row {
+func documentationEdgeFixtureRows() []model.Row {
 	entityPayload := map[string]any{
 		"section_uid":      "docsection:doc-1|sec-1",
 		"scope_id":         "scope-1",
@@ -56,7 +56,7 @@ func documentationEdgeFixtureRows() []sharedintent.Row {
 		"target_kind":      "workload",
 		"mention_kind":     "workload_name",
 	}
-	return []sharedintent.Row{
+	return []model.Row{
 		{
 			ProjectionDomain: reducercontract.DomainDocumentationEdges,
 			PartitionKey:     "docsection:doc-1|sec-1->uid:func:handler",
@@ -74,7 +74,7 @@ func documentationEdgeFixtureRows() []sharedintent.Row {
 
 // newInstrumentedDocumentationEdgeWriter builds the production edgewriter.EdgeWriter
 // used by DocumentationEdgeMaterializationHandler
-// (go/internal/reducer/codedep/documentation_edge_materialization.go), wired over a
+// (go/internal/reducer/code/dependency/documentation_edge_materialization.go), wired over a
 // groupCountingExecutor that implements GroupExecutor so WriteEdges takes its
 // atomic-transaction path. EdgeWriter.Instruments is the same field
 // go/internal/app/reducer/graph/endpoint_presence_wiring.go newHandlerEdgeWriter sets from the
@@ -204,7 +204,7 @@ func TestCostBudget_DocumentationMaterialization_N1_ExceedsBudget(t *testing.T) 
 		if _, err := writer.WriteEdges(
 			context.Background(),
 			reducercontract.DomainDocumentationEdges,
-			[]sharedintent.Row{row},
+			[]model.Row{row},
 			documentationCostEvidenceSource,
 		); err != nil {
 			t.Fatalf("N+1 WriteEdges() error = %v", err)

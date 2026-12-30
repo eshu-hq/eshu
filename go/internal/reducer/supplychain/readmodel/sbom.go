@@ -12,9 +12,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	pgsupply "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel"
 )
 
@@ -70,7 +70,7 @@ func (p *Projector) ProjectSBOMComponents(ctx context.Context, req SBOMRequest) 
 			// components. A tombstoned document is retracted: it is listed
 			// the same way with no live components, so the store prunes
 			// every stored component of it the tombstone's fence outranks.
-			doc, err := schemadecode.DecodeSBOMDocument(env)
+			doc, err := schema.DecodeSBOMDocument(env)
 			if err != nil {
 				// The attachment domain records this quarantine; without a
 				// decoded document nothing is replaced for it.
@@ -85,12 +85,12 @@ func (p *Projector) ProjectSBOMComponents(ctx context.Context, req SBOMRequest) 
 			}
 			continue
 		}
-		component, err := schemadecode.DecodeSBOMComponent(env)
+		component, err := schema.DecodeSBOMComponent(env)
 		if err != nil {
 			if err := result.quarantine(pgsupply.TableSBOMComponents, env, err); err != nil {
 				return Result{}, err
 			}
-			if doc := strings.TrimSpace(payloadcore.PayloadStr(env.Payload, "document_id")); doc != "" {
+			if doc := strings.TrimSpace(payload.PayloadStr(env.Payload, "document_id")); doc != "" {
 				blocked[doc] = true
 			} else {
 				blockAll = true
@@ -101,7 +101,7 @@ func (p *Projector) ProjectSBOMComponents(ctx context.Context, req SBOMRequest) 
 		if documentID == "" {
 			// The store rejects a blank key for the whole batch; quarantine
 			// only this fact.
-			if err := result.quarantine(pgsupply.TableSBOMComponents, env, factdecode.BlankIdentityError(env.FactKind, "document_id")); err != nil {
+			if err := result.quarantine(pgsupply.TableSBOMComponents, env, decode.BlankIdentityError(env.FactKind, "document_id")); err != nil {
 				return Result{}, err
 			}
 			blockAll = true

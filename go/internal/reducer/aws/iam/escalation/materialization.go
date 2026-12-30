@@ -18,9 +18,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -79,7 +79,7 @@ var iamEscalationGateKeyspaces = []gpphase.Keyspace{
 // per-edge graph round trip), writes the resolved edges, and counts skipped /
 // deferred primitives instead of dropping them silently.
 type IAMEscalationMaterializationHandler struct {
-	FactLoader factload.FactLoader
+	FactLoader load.FactLoader
 	Writer     IAMEscalationEdgeWriter
 	// ReadinessLookup reports whether a canonical-nodes-committed phase has been
 	// published for the intent's scope generation on a given keyspace. A nil lookup
@@ -137,7 +137,7 @@ func (h IAMEscalationMaterializationHandler) Handle(
 	}
 
 	loadStart := time.Now()
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
@@ -163,7 +163,7 @@ func (h IAMEscalationMaterializationHandler) Handle(
 	// missing required identity field) is quarantined as a visible input_invalid
 	// dead-letter — counter + structured error log — while every valid fact still
 	// resolves its escalation edge below.
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainIAMEscalationMaterialization, intent.ScopeID, intent.GenerationID, result.Quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainIAMEscalationMaterialization, intent.ScopeID, intent.GenerationID, result.Quarantined)
 	extractDuration := time.Since(extractStart)
 
 	skipRetract, err := h.shouldSkipRetract(ctx, intent)
@@ -219,7 +219,7 @@ func (h IAMEscalationMaterializationHandler) Handle(
 			inputInvalidCount,
 		),
 		CanonicalWrites: len(result.Edges),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 

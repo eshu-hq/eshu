@@ -8,7 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/incident"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	factdecode "github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 type obsIncidentDecodeCase struct {

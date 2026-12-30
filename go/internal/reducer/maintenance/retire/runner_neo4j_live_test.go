@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/scoperetire"
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retire"
 	cypherretirement "github.com/eshu-hq/eshu/go/internal/storage/cypher/retirement"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
@@ -54,12 +54,12 @@ type liveNeo4jRetractor struct {
 	runner *liveNeo4jRunner
 }
 
-func (r liveNeo4jRetractor) RetractScope(ctx context.Context, scopeID string, batchSize int) (scoperetire.GraphResult, error) {
+func (r liveNeo4jRetractor) RetractScope(ctx context.Context, scopeID string, batchSize int) (retire.GraphResult, error) {
 	res, err := cypherretirement.RetractStandaloneScope(ctx, r.runner, scopeID, batchSize)
 	if err != nil {
-		return scoperetire.GraphResult{}, err
+		return retire.GraphResult{}, err
 	}
-	return scoperetire.GraphResult{
+	return retire.GraphResult{
 		RelationshipsDeleted: res.RelationshipsDeleted,
 		NodesDeleted:         res.NodesDeleted,
 		NodesDemoted:         res.NodesDemoted,
@@ -68,7 +68,7 @@ func (r liveNeo4jRetractor) RetractScope(ctx context.Context, scopeID string, ba
 }
 
 type memoryRetirementStore struct {
-	pending        *scoperetire.PendingRetirement
+	pending        *retire.PendingRetirement
 	events         []string
 	nodesDeleted   int64
 	relsDeleted    int64
@@ -77,7 +77,7 @@ type memoryRetirementStore struct {
 	retryScheduled bool
 }
 
-func (s *memoryRetirementStore) ClaimNextPending(_ context.Context, _ string, _ time.Duration) (*scoperetire.PendingRetirement, error) {
+func (s *memoryRetirementStore) ClaimNextPending(_ context.Context, _ string, _ time.Duration) (*retire.PendingRetirement, error) {
 	s.events = append(s.events, "claim")
 	p := s.pending
 	s.pending = nil
@@ -92,10 +92,10 @@ func (s *memoryRetirementStore) RecordGraphRetracted(_ context.Context, _ string
 	return nil
 }
 
-func (s *memoryRetirementStore) PurgeStandaloneScope(_ context.Context, _ string, _ string) (scoperetire.PurgeResult, error) {
+func (s *memoryRetirementStore) PurgeStandaloneScope(_ context.Context, _ string, _ string) (retire.PurgeResult, error) {
 	s.events = append(s.events, "purge")
 	s.purged = true
-	return scoperetire.PurgeResult{RowsDeleted: map[string]int64{"ingestion_scopes": 1}}, nil
+	return retire.PurgeResult{RowsDeleted: map[string]int64{"ingestion_scopes": 1}}, nil
 }
 
 func (s *memoryRetirementStore) ScheduleRetry(_ context.Context, _ string, _ string, _ string, _ time.Duration) error {
@@ -198,7 +198,7 @@ CREATE (ap)-[:DEPENDS_ON {scope_id: $scopeB}]->(sp)
 
 	retID := "sr_e2e_neo_1"
 	store := &memoryRetirementStore{
-		pending: &scoperetire.PendingRetirement{
+		pending: &retire.PendingRetirement{
 			RetirementID:  retID,
 			ScopeID:       scopeA,
 			ScopeIDHash:   sha256Hex(scopeA),
@@ -206,10 +206,10 @@ CREATE (ap)-[:DEPENDS_ON {scope_id: $scopeB}]->(sp)
 			AttemptCount:  1,
 		},
 	}
-	runner := &scoperetire.Runner{
+	runner := &retire.Runner{
 		Store:          store,
 		GraphRetractor: liveNeo4jRetractor{runner: neoRunner},
-		Config: scoperetire.Config{
+		Config: retire.Config{
 			LeaseOwner: "e2e-runner-neo-1",
 			BatchSize:  100,
 		},

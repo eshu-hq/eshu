@@ -11,8 +11,8 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
 
 // rejectingFenceLookup fails the test if the refresh fence is consulted at all.
@@ -23,7 +23,7 @@ type rejectingFenceLookup struct{ t *testing.T }
 
 func (f rejectingFenceLookup) HasCompletedAcceptanceUnitSourceRunGenerationPartitionDomainIntents(
 	_ context.Context,
-	_ sharedintent.AcceptanceKey,
+	_ model.AcceptanceKey,
 	_ string,
 	_ string,
 	_ string,
@@ -38,9 +38,9 @@ func (f rejectingFenceLookup) HasCompletedAcceptanceUnitSourceRunGenerationParti
 // marker is only load-bearing if it survives that trip: a marker that decodes
 // to a shape rowUsesRefreshFence does not recognize would make an ordinary
 // per-edge row look "unmarked legacy" to planRepoWideRetractWork.
-func roundTripPayloads(t *testing.T, rows []sharedintent.Row) []sharedintent.Row {
+func roundTripPayloads(t *testing.T, rows []model.Row) []model.Row {
 	t.Helper()
-	out := make([]sharedintent.Row, len(rows))
+	out := make([]model.Row, len(rows))
 	copy(out, rows)
 	for i := range out {
 		if out[i].Payload == nil {
@@ -80,7 +80,7 @@ func TestRationaleProductionIntentsNeverReachRetractAsUnmarkedRows(t *testing.T)
 	t.Parallel()
 
 	const repoA, repoB = "repo-a", "repo-b"
-	contextByRepoID := map[string]sharedintent.ProjectionContext{
+	contextByRepoID := map[string]model.ProjectionContext{
 		repoA: {ScopeID: "scope-a", SourceRunID: "run-1", GenerationID: "gen-1"},
 		repoB: {ScopeID: "scope-b", SourceRunID: "run-1", GenerationID: "gen-1"},
 	}
@@ -120,10 +120,10 @@ func TestRationaleProductionIntentsNeverReachRetractAsUnmarkedRows(t *testing.T)
 	// Negative half: nothing reaching the retract may lack the intent_type that
 	// collectRepoIDs does not check for.
 	for _, row := range plan.RetractRows {
-		if payloadStr(row.Payload, "intent_type") != sharedintent.RepoRefreshIntentType {
+		if payloadStr(row.Payload, "intent_type") != model.RepoRefreshIntentType {
 			t.Fatalf("intent %s reached retractRows without intent_type=%q (payload %#v); "+
 				"collectRepoIDs binds it into a whole-repository EXPLAINS DELETE",
-				row.IntentID, sharedintent.RepoRefreshIntentType, row.Payload)
+				row.IntentID, model.RepoRefreshIntentType, row.Payload)
 		}
 	}
 }
@@ -141,19 +141,19 @@ func TestRationalePerEdgeIntentsCarryRefreshFenceMarkerAfterRoundTrip(t *testing
 		},
 		rationaleDeltaScope{},
 		[]string{repoID},
-		map[string]sharedintent.ProjectionContext{repoID: {ScopeID: "scope-x", SourceRunID: "run-1", GenerationID: "gen-1"}},
+		map[string]model.ProjectionContext{repoID: {ScopeID: "scope-x", SourceRunID: "run-1", GenerationID: "gen-1"}},
 		time.Date(2026, time.August, 15, 0, 0, 0, 0, time.UTC),
 	)
 
 	perEdge := 0
 	for _, row := range roundTripPayloads(t, rows) {
-		if sharedintent.IsRepoRefreshRow(row) {
+		if model.IsRepoRefreshRow(row) {
 			continue
 		}
 		perEdge++
 		if !worker.RowUsesRefreshFence(row) {
 			t.Fatalf("per-edge intent %s lost its %s marker across the durable round trip (payload %#v)",
-				row.IntentID, sharedintent.RetractViaRefreshKey, row.Payload)
+				row.IntentID, model.RetractViaRefreshKey, row.Payload)
 		}
 	}
 	if perEdge != 1 {

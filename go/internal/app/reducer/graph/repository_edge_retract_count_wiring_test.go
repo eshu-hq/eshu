@@ -8,7 +8,8 @@ import (
 	"testing"
 
 	graphbackpressure "github.com/eshu-hq/eshu/go/internal/graph/pressure"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/retract"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
@@ -57,7 +58,7 @@ func TestProductionWorkloadMaterializerCountsRepositoryEdgeRetracts(t *testing.T
 			// and the counts come from the session's write summaries.
 			result, err := retract.RepositoryEdges(ctx, NewProbedWorkloadMaterializer(cypherExec, nil, nil, nil).CypherExecutor(), nil, 500,
 				[]retract.KeepList{{RepoID: "repository:r_payments", WorkloadIDs: []string{"workload:api"}}},
-				reducer.EvidenceSourceWorkloads)
+				workload.EvidenceSourceWorkloads)
 			if err != nil {
 				t.Fatalf("RepositoryEdges() error = %v", err)
 			}

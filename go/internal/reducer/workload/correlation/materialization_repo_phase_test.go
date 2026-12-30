@@ -14,8 +14,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
@@ -42,7 +42,7 @@ func (l *countingProjectedFactLoader) ListFacts(_ context.Context, _, _ string) 
 
 func (l *countingProjectedFactLoader) ListFactsByKind(_ context.Context, _, _ string, kinds []string) ([]facts.Envelope, error) {
 	l.kindCalls = append(l.kindCalls, slices.Clone(kinds))
-	if slices.Equal(kinds, []string{factload.FactKindRepository}) && l.repoOnlyErr != nil {
+	if slices.Equal(kinds, []string{load.FactKindRepository}) && l.repoOnlyErr != nil {
 		return nil, l.repoOnlyErr
 	}
 	var out []facts.Envelope
@@ -58,7 +58,7 @@ func (l *countingProjectedFactLoader) ListScopeWorkloadCandidateFacts(_ context.
 	l.projectedCalls++
 	var out []facts.Envelope
 	for _, env := range l.envelopes {
-		if env.FactKind == factload.FactKindRepository || env.FactKind == factload.FactKindFile {
+		if env.FactKind == load.FactKindRepository || env.FactKind == load.FactKindFile {
 			out = append(out, env)
 		}
 	}
@@ -154,7 +154,7 @@ func TestWorkloadMaterializationReusesLoadedRepositoryFactsPositive(t *testing.T
 	envelopes := []facts.Envelope{
 		{
 			FactID:   "fact-repo-pay",
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			Payload: map[string]any{
 				"graph_id": "repo-payments",
 				"name":     "payments",
@@ -163,7 +163,7 @@ func TestWorkloadMaterializationReusesLoadedRepositoryFactsPositive(t *testing.T
 		},
 		{
 			FactID:   "fact-file-pay",
-			FactKind: factload.FactKindFile,
+			FactKind: load.FactKindFile,
 			Payload: map[string]any{
 				"repo_id": "repo-payments",
 				"parsed_file_data": map[string]any{
@@ -271,7 +271,7 @@ func TestWorkloadMaterializationReusesLoadedRepositoryFactsPositive(t *testing.T
 		if inputLoader.FactLoader != factLoader {
 			t.Fatal("pointer CorrelatedWorkloadProjectionInputLoader.FactLoader was mutated")
 		}
-		if len(factLoader.kindCalls) != 1 || !slices.Equal(factLoader.kindCalls[0], []string{factload.FactKindRepository, factload.FactKindFile}) {
+		if len(factLoader.kindCalls) != 1 || !slices.Equal(factLoader.kindCalls[0], []string{load.FactKindRepository, load.FactKindFile}) {
 			t.Fatalf("ListFactsByKind calls = %v, want single [repository file] call (0 redundant [repository] calls)", factLoader.kindCalls)
 		}
 	})
@@ -294,7 +294,7 @@ func TestWorkloadMaterializationReusesEmptyLoadedRepositoryFactsNegative(t *test
 			name: "file_only_scope_zero_repositories",
 			envelopes: []facts.Envelope{{
 				FactID:   "fact-orphan-file",
-				FactKind: factload.FactKindFile,
+				FactKind: load.FactKindFile,
 				Payload: map[string]any{
 					"repo_id":       "repo-missing",
 					"relative_path": "README.md",
@@ -371,7 +371,7 @@ func TestWorkloadMaterializationFallbackAndMultiRepoTruth(t *testing.T) {
 		factLoader := &countingProjectedFactLoader{
 			envelopes: []facts.Envelope{{
 				FactID:   "fact-repo-custom",
-				FactKind: factload.FactKindRepository,
+				FactKind: load.FactKindRepository,
 				Payload: map[string]any{
 					"graph_id": "repo-route-only",
 					"name":     "route-only",
@@ -404,10 +404,10 @@ func TestWorkloadMaterializationFallbackAndMultiRepoTruth(t *testing.T) {
 		if res.Status != reducercontract.ResultStatusSucceeded || res.CanonicalWrites != 0 {
 			t.Fatalf("Result = %+v, want succeeded 0 writes", res)
 		}
-		if len(factLoader.kindCalls) != 1 || !slices.Equal(factLoader.kindCalls[0], []string{factload.FactKindRepository}) {
+		if len(factLoader.kindCalls) != 1 || !slices.Equal(factLoader.kindCalls[0], []string{load.FactKindRepository}) {
 			t.Fatalf("fallback ListFactsByKind calls = %v, want [[repository]]", factLoader.kindCalls)
 		}
-		wantKey := gpphase.WorkloadMaterializationRepoReadinessKey("scope-route-only", "repo-route-only", "gen-1")
+		wantKey := readiness.WorkloadMaterializationRepoReadinessKey("scope-route-only", "repo-route-only", "gen-1")
 		if !publishedReadinessKey(publisher, wantKey) {
 			t.Fatalf("fallback path did not publish repo readiness key %+v", wantKey)
 		}
@@ -419,7 +419,7 @@ func TestWorkloadMaterializationFallbackAndMultiRepoTruth(t *testing.T) {
 			envelopes: []facts.Envelope{
 				{
 					FactID:   "repo-alpha",
-					FactKind: factload.FactKindRepository,
+					FactKind: load.FactKindRepository,
 					Payload: map[string]any{
 						"graph_id": "repo-alpha",
 						"name":     "alpha-api",
@@ -428,7 +428,7 @@ func TestWorkloadMaterializationFallbackAndMultiRepoTruth(t *testing.T) {
 				},
 				{
 					FactID:   "repo-beta",
-					FactKind: factload.FactKindRepository,
+					FactKind: load.FactKindRepository,
 					Payload: map[string]any{
 						"graph_id": "repo-beta",
 						"name":     "beta-docs",
@@ -437,7 +437,7 @@ func TestWorkloadMaterializationFallbackAndMultiRepoTruth(t *testing.T) {
 				},
 				{
 					FactID:   "repo-gamma-delta",
-					FactKind: factload.FactKindRepository,
+					FactKind: load.FactKindRepository,
 					Payload: map[string]any{
 						"graph_id":         "repo-gamma",
 						"name":             "gamma-delta",
@@ -447,7 +447,7 @@ func TestWorkloadMaterializationFallbackAndMultiRepoTruth(t *testing.T) {
 				},
 				{
 					FactID:   "file-alpha",
-					FactKind: factload.FactKindFile,
+					FactKind: load.FactKindFile,
 					Payload: map[string]any{
 						"repo_id": "repo-alpha",
 						"parsed_file_data": map[string]any{
@@ -462,7 +462,7 @@ func TestWorkloadMaterializationFallbackAndMultiRepoTruth(t *testing.T) {
 			overlayByScope: map[string][]facts.Envelope{
 				"scope-deploy-overlay": {{
 					FactID:   "file-deploy-overlay",
-					FactKind: factload.FactKindFile,
+					FactKind: load.FactKindFile,
 					Payload: map[string]any{
 						"repo_id":       "repo-deploy-ext",
 						"relative_path": "overlays/staging/app.yaml",
@@ -549,7 +549,7 @@ type failingPhasePublisher struct {
 	calls int
 }
 
-func (p *failingPhasePublisher) PublishGraphProjectionPhases(_ context.Context, _ []gpphase.PhaseState) error {
+func (p *failingPhasePublisher) PublishGraphProjectionPhases(_ context.Context, _ []readiness.PhaseState) error {
 	p.calls++
 	return p.err
 }
@@ -558,11 +558,11 @@ type failingPresenceWriter struct {
 	err error
 }
 
-func (w failingPresenceWriter) Upsert(context.Context, []gpphase.EndpointPresenceRow) error {
+func (w failingPresenceWriter) Upsert(context.Context, []readiness.EndpointPresenceRow) error {
 	return nil
 }
 func (w failingPresenceWriter) RetractScope(context.Context, []string) error { return nil }
-func (w failingPresenceWriter) RetractStaleRepoGenerations(context.Context, gpphase.Keyspace, string, string, []string) error {
+func (w failingPresenceWriter) RetractStaleRepoGenerations(context.Context, readiness.Keyspace, string, string, []string) error {
 	return w.err
 }
 
@@ -678,7 +678,7 @@ func TestWorkloadMaterializationRepoPhaseAndHandlerGuards(t *testing.T) {
 
 	t.Run("repoFactCapture_and_capturingFactLoader_guards", func(t *testing.T) {
 		t.Parallel()
-		repoEnv := []facts.Envelope{{FactID: "f1", FactKind: factload.FactKindRepository}}
+		repoEnv := []facts.Envelope{{FactID: "f1", FactKind: load.FactKindRepository}}
 
 		capScope := &repoFactCapture{scopeID: "s1", generationID: "g1"}
 		capScope.record("s-other", "g1", repoEnv)
@@ -693,13 +693,13 @@ func TestWorkloadMaterializationRepoPhaseAndHandlerGuards(t *testing.T) {
 		if _, err := clErr.ListFacts(ctx, "s1", "g1"); !errors.Is(err, errLoad) || capErr.loaded {
 			t.Fatalf("ListFacts error path: err=%v loaded=%v", err, capErr.loaded)
 		}
-		if _, err := clErr.ListFactsByKind(ctx, "s1", "g1", []string{factload.FactKindRepository}); !errors.Is(err, errLoad) || capErr.loaded {
+		if _, err := clErr.ListFactsByKind(ctx, "s1", "g1", []string{load.FactKindRepository}); !errors.Is(err, errLoad) || capErr.loaded {
 			t.Fatalf("ListFactsByKind error path: err=%v loaded=%v", err, capErr.loaded)
 		}
 
 		capOK := &repoFactCapture{scopeID: "s1", generationID: "g1"}
 		clOK := capturingFactLoader{base: errFactLoaderStub{envelopes: repoEnv}, capture: capOK}
-		if _, err := clOK.ListFactsByKind(ctx, "s1", "g1", []string{factload.FactKindFile}); err != nil || capOK.loaded {
+		if _, err := clOK.ListFactsByKind(ctx, "s1", "g1", []string{load.FactKindFile}); err != nil || capOK.loaded {
 			t.Fatalf("ListFactsByKind non-repo kind path: err=%v loaded=%v", err, capOK.loaded)
 		}
 		if _, err := clOK.ListFacts(ctx, "s1", "g1"); err != nil || !capOK.loaded {
@@ -713,7 +713,7 @@ func TestWorkloadMaterializationRepoPhaseAndHandlerGuards(t *testing.T) {
 		capture := &repoFactCapture{scopeID: "s1", generationID: "g1"}
 		cases := []struct {
 			name        string
-			loader      factload.FactLoader
+			loader      load.FactLoader
 			wantProbe   bool
 			wantCand    bool
 			wantOverlay bool
@@ -755,7 +755,7 @@ func TestWorkloadMaterializationRepoPhaseAndHandlerGuards(t *testing.T) {
 		}
 		for _, tc := range cases {
 			wrapped := wrapRepoFactsCapture(tc.loader, capture)
-			_, gotProbe := wrapped.(factload.WorkloadCandidateProbe)
+			_, gotProbe := wrapped.(load.WorkloadCandidateProbe)
 			_, gotCand := wrapped.(workload.ScopeWorkloadCandidateFactLoader)
 			_, gotOverlay := wrapped.(workload.ScopeOverlayEnvironmentFileFactLoader)
 			if gotProbe != tc.wantProbe || gotCand != tc.wantCand || gotOverlay != tc.wantOverlay {

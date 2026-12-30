@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 // crossplaneContentEntityEnvelope builds a minimal content_entity fact
@@ -17,7 +17,7 @@ import (
 func crossplaneContentEntityEnvelope(entityID, entityType string, metadata map[string]any) facts.Envelope {
 	return facts.Envelope{
 		FactID:   entityID,
-		FactKind: factload.FactKindContentEntity,
+		FactKind: load.FactKindContentEntity,
 		Payload: map[string]any{
 			"entity_id":       entityID,
 			"entity_type":     entityType,

@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -119,14 +119,14 @@ func deadLetterRowPayload(repoID, relType string) map[string]any {
 			"repo_id":           repoID,
 			"platform_id":       "platform:kubernetes:none:cluster/prod:none:none",
 			"relationship_type": "RUNS_ON",
-			"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+			"evidence_source":   repo.CrossRepoEvidenceSource,
 		}
 	}
 	return map[string]any{
 		"repo_id":           repoID,
 		"target_repo_id":    "repository:r_target",
 		"relationship_type": "DEPENDS_ON",
-		"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+		"evidence_source":   repo.CrossRepoEvidenceSource,
 	}
 }
 
@@ -141,8 +141,8 @@ func deadLetterTwoRepoFixture(
 	rowA := repoDependencyIntentRow("intent-a", "scope-a", repoA, repoA, "run-gen-a", "gen-a", now, deadLetterRowPayload(repoA, relType))
 	rowB := repoDependencyIntentRow("intent-b", "scope-b", repoB, repoB, "run-gen-b", "gen-b", now.Add(time.Second), deadLetterRowPayload(repoB, relType))
 	base := &fakeRepoDependencyIntentStore{
-		pendingByDomain: []sharedintent.Row{rowA, rowB},
-		pendingByAcceptanceUnit: map[string][]sharedintent.Row{
+		pendingByDomain: []model.Row{rowA, rowB},
+		pendingByAcceptanceUnit: map[string][]model.Row{
 			repoA: {rowA},
 			repoB: {rowB},
 		},
@@ -189,9 +189,9 @@ func TestRepoDependencyDeadLetterIsolationTwoReposPreAndPostWrite(t *testing.T) 
 						ReplayWorkloadMaterialization(context.Context, string, string, string) (bool, error)
 					}),
 					WorkloadReadinessPrefetch: func(
-						_ context.Context, _ []gpphase.PhaseKey, _ gpphase.Phase,
-					) (gpphase.ReadinessLookup, error) {
-						return func(key gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+						_ context.Context, _ []readiness.PhaseKey, _ readiness.Phase,
+					) (readiness.ReadinessLookup, error) {
+						return func(key readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 							return key.GenerationID == "gen-b", key.GenerationID == "gen-b"
 						}, nil
 					},
@@ -336,9 +336,9 @@ func TestRepoDependencyDeadLetterGenericNotScheduledStillQuarantines(t *testing.
 		EdgeWriter:                      writer,
 		WorkloadMaterializationReplayer: replayer,
 		WorkloadReadinessPrefetch: func(
-			_ context.Context, _ []gpphase.PhaseKey, _ gpphase.Phase,
-		) (gpphase.ReadinessLookup, error) {
-			return func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) { return false, false }, nil
+			_ context.Context, _ []readiness.PhaseKey, _ readiness.Phase,
+		) (readiness.ReadinessLookup, error) {
+			return func(readiness.PhaseKey, readiness.Phase) (bool, bool) { return false, false }, nil
 		},
 		GenerationFreshness: freshness.check,
 		AcceptedGen:         acceptByRunSuffix,

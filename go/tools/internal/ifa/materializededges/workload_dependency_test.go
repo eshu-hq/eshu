@@ -13,7 +13,8 @@ import (
 	"testing"
 
 	workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 	"github.com/eshu-hq/eshu/go/tools/internal/replaycoverage"
 )
@@ -22,12 +23,12 @@ func TestWorkloadDependencyFamilyGraphLookupMatchesProductionAnchoring(t *testin
 	t.Parallel()
 
 	lookup := workloadDependencyFamilyGraphLookup{
-		repoEdges: []reducer.RepoDependencyEdge{
+		repoEdges: []workload.RepoDependencyEdge{
 			{SourceRepoID: ifa.WorkloadDependencyFamilySourceRepoID, TargetRepoID: ifa.WorkloadDependencyFamilyTargetRepoID},
 			{SourceRepoID: ifa.WorkloadDependencyFamilyMultiSourceRepoID, TargetRepoID: ifa.WorkloadDependencyFamilyMultiTargetRepoID},
 			{SourceRepoID: ifa.WorkloadDependencyFamilyOrphanSourceRepoID, TargetRepoID: ifa.WorkloadDependencyFamilyOrphanTargetRepoID},
 		},
-		persistedWorkloads: []reducer.RepoWorkload{
+		persistedWorkloads: []workload.RepoWorkload{
 			{RepoID: ifa.WorkloadDependencyFamilyOrphanSourceRepoID, WorkloadID: ifa.WorkloadDependencyFamilyOrphanSourcePersistedWorkloadID},
 		},
 	}
@@ -191,26 +192,26 @@ func TestResolveWorkloadDependencyMaterializedEdgesRejectsOrphanPairInFixture(t 
 func TestWorkloadDependencyAssertSelectiveAdmissionCatchesMissingAndExtra(t *testing.T) {
 	t.Parallel()
 
-	positive := reducer.WorkloadDependencyEdgeRow{
+	positive := workload.WorkloadDependencyEdgeRow{
 		RepoID: ifa.WorkloadDependencyFamilySourceRepoID, WorkloadID: workloadid.NewWorkloadID(ifa.WorkloadDependencyFamilySourceRepoID, "workload-dependency-source").String(),
 		TargetRepoID: ifa.WorkloadDependencyFamilyTargetRepoID, TargetWorkloadID: workloadid.NewWorkloadID(ifa.WorkloadDependencyFamilyTargetRepoID, "workload-dependency-target").String(),
 	}
-	multiLeak := reducer.WorkloadDependencyEdgeRow{
+	multiLeak := workload.WorkloadDependencyEdgeRow{
 		RepoID: ifa.WorkloadDependencyFamilyMultiSourceRepoID, WorkloadID: workloadid.NewWorkloadID(ifa.WorkloadDependencyFamilyMultiSourceRepoID, "workload-dependency-multi-source").String(),
 		TargetRepoID: ifa.WorkloadDependencyFamilyMultiTargetRepoID, TargetWorkloadID: workloadid.NewWorkloadID(ifa.WorkloadDependencyFamilyMultiTargetRepoID, "workload-dependency-multi-target").String(),
 	}
-	orphanLeak := reducer.WorkloadDependencyEdgeRow{
+	orphanLeak := workload.WorkloadDependencyEdgeRow{
 		RepoID: ifa.WorkloadDependencyFamilyOrphanSourceRepoID, WorkloadID: ifa.WorkloadDependencyFamilyOrphanSourcePersistedWorkloadID,
 		TargetRepoID: ifa.WorkloadDependencyFamilyOrphanTargetRepoID, TargetWorkloadID: ifa.WorkloadDependencyFamilyOrphanTargetPersistedWorkloadID,
 	}
 
-	if detail := workloadDependencyAssertSelectiveAdmission("odu:test", []reducer.WorkloadDependencyEdgeRow{positive}); detail == "" {
+	if detail := workloadDependencyAssertSelectiveAdmission("odu:test", []workload.WorkloadDependencyEdgeRow{positive}); detail == "" {
 		t.Fatal("workloadDependencyAssertSelectiveAdmission(positive only) = empty, want missing second-pair failure")
 	}
-	if detail := workloadDependencyAssertSelectiveAdmission("odu:test", []reducer.WorkloadDependencyEdgeRow{positive, multiLeak}); detail != "" {
+	if detail := workloadDependencyAssertSelectiveAdmission("odu:test", []workload.WorkloadDependencyEdgeRow{positive, multiLeak}); detail != "" {
 		t.Fatalf("workloadDependencyAssertSelectiveAdmission(two production pairs) = %q, want empty", detail)
 	}
-	if detail := workloadDependencyAssertSelectiveAdmission("odu:test", []reducer.WorkloadDependencyEdgeRow{positive, multiLeak, orphanLeak}); detail == "" {
+	if detail := workloadDependencyAssertSelectiveAdmission("odu:test", []workload.WorkloadDependencyEdgeRow{positive, multiLeak, orphanLeak}); detail == "" {
 		t.Fatal("workloadDependencyAssertSelectiveAdmission(orphan leak) = \"\", want a non-empty failure detail")
 	}
 	if detail := workloadDependencyAssertSelectiveAdmission("odu:test", nil); detail == "" {

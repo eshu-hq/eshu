@@ -10,7 +10,7 @@ import "github.com/eshu-hq/eshu/go/internal/facts/contract"
 // (#12262). gcp_collection_warning is read for presence only: a generation
 // that carries one is partial and never prunes. Build-time metadata only.
 var GCPIAMBindingHandleBinding = contract.Bind(contract.Binding{
-	ID: "iam/iam_handle_gcp_bindings", FamilyID: "gcp",
+	ID: "iam/handle_gcp_bindings", FamilyID: "gcp",
 	ReducerDir: "go/internal/reducer/gcp/iam", Symbol: "Handle",
 	Kinds: []string{"gcp_collection_warning", "gcp_iam_policy_observation"},
 })

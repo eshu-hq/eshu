@@ -14,7 +14,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -193,8 +193,8 @@ func (h *CrossRepoRelationshipHandler) checkBackwardEvidenceReadiness(
 	if hasReadinessKey && h.ReadinessPrefetch != nil {
 		resolvedLookup, err := h.ReadinessPrefetch(
 			ctx,
-			[]gpphase.PhaseKey{readinessKey},
-			gpphase.PhaseBackwardEvidenceCommitted,
+			[]readiness.PhaseKey{readinessKey},
+			readiness.PhaseBackwardEvidenceCommitted,
 		)
 		if err != nil {
 			return fmt.Errorf("prefetch graph projection readiness: %w", err)
@@ -206,14 +206,14 @@ func (h *CrossRepoRelationshipHandler) checkBackwardEvidenceReadiness(
 			ctx, "cross-repo readiness lookup not configured; bypassing backward evidence gate",
 			log.ScopeID(scopeID),
 			log.GenerationID(generationID),
-			slog.String("keyspace", string(gpphase.KeyspaceCrossRepoEvidence)),
-			slog.String("phase", string(gpphase.PhaseBackwardEvidenceCommitted)),
+			slog.String("keyspace", string(readiness.KeyspaceCrossRepoEvidence)),
+			slog.String("phase", string(readiness.PhaseBackwardEvidenceCommitted)),
 		)
 	}
 	if !hasReadinessKey || readinessLookup == nil {
 		return nil
 	}
-	ready, found := readinessLookup(readinessKey, gpphase.PhaseBackwardEvidenceCommitted)
+	ready, found := readinessLookup(readinessKey, readiness.PhaseBackwardEvidenceCommitted)
 	if found && ready {
 		return nil
 	}

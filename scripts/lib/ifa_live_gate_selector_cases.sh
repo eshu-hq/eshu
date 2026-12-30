@@ -127,24 +127,24 @@ ifa_live_gate_common_seams=(
 	# the second is files the old literal list did name, kept so a glob
 	# narrowed to something that no longer reaches them fails here instead of
 	# quietly selecting nothing.
-	'go/internal/reducer/**|go/internal/reducer/admissiondecision/admission_decisions.go'
+	'go/internal/reducer/**|go/internal/reducer/engine/admission/decision/admission_decisions.go'
 	'go/internal/reducer/**|go/internal/reducer/workload/projection_helpers.go'
 	'go/internal/reducer/**|go/internal/reducer/workload/candidate_loader.go'
-	'go/internal/reducer/**|go/internal/reducer/gpphase/publish.go'
+	'go/internal/reducer/**|go/internal/reducer/intents/readiness/publish.go'
 	'go/internal/reducer/**|go/internal/reducer/intents/phase/repair/runner.go'
 	# The five files that split off sql_relationships, the one reducer family
 	# that had been pinned to two literal filenames. They decide which edges
 	# `ifa assert-edges -domain sql_relationships` sees. #6061 moved them into
 	# the sqlrelationship subpackage -- deeper, still under the same glob.
-	'go/internal/reducer/**|go/internal/reducer/sqlrelationship/sql_relationship_delta_scope.go'
-	'go/internal/reducer/**|go/internal/reducer/sqlrelationship/sql_relationship_intents.go'
-	'go/internal/reducer/**|go/internal/reducer/sqlrelationship/sql_relationship_metadata.go'
-	'go/internal/reducer/**|go/internal/reducer/sqlrelationship/sql_relationship_names.go'
-	'go/internal/reducer/**|go/internal/reducer/sqlrelationship/sql_relationship_table_targets.go'
+	'go/internal/reducer/**|go/internal/reducer/code/sql/relationship/delta_scope.go'
+	'go/internal/reducer/**|go/internal/reducer/code/sql/relationship/intents.go'
+	'go/internal/reducer/**|go/internal/reducer/code/sql/relationship/metadata.go'
+	'go/internal/reducer/**|go/internal/reducer/code/sql/relationship/names.go'
+	'go/internal/reducer/**|go/internal/reducer/code/sql/relationship/table_targets.go'
 	# Previously-listed literals, now covered by the glob.
 	'go/internal/reducer/**|go/internal/reducer/intent.go'
 	'go/internal/reducer/**|go/internal/reducer/contract/domain.go'
-	'go/internal/reducer/**|go/internal/reducer/schemadecode/factschema_decode_submodule.go'
+	'go/internal/reducer/**|go/internal/reducer/facts/schema/factschema_decode_submodule.go'
 	# go/internal/reducer/contract/ is a subpackage, and it arrived on main as
 	# its own literal trigger (#6222) while this branch was open. The glob
 	# subsumes it, so the literal is gone -- this seam is what proves the

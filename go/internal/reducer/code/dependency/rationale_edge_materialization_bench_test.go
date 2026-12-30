@@ -13,8 +13,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 const rationaleHandlerBenchmarkEntityCount = 5_000
@@ -94,7 +94,7 @@ func BenchmarkRationaleEdgeMaterializationHandlerRepoScale(b *testing.B) {
 func rationaleHandlerBenchmarkFacts(positiveEvery int) []facts.Envelope {
 	envelopes := make([]facts.Envelope, 0, rationaleHandlerBenchmarkEntityCount+1)
 	envelopes = append(envelopes, facts.Envelope{
-		FactKind: factload.FactKindRepository,
+		FactKind: load.FactKindRepository,
 		ScopeID:  "scope-rationale-benchmark",
 		Payload: map[string]any{
 			"repo_id": "repo-123", "local_path": "/repo",
@@ -117,7 +117,7 @@ func rationaleHandlerBenchmarkFacts(positiveEvery int) []facts.Envelope {
 				}},
 			}
 		}
-		envelopes = append(envelopes, facts.Envelope{FactKind: factload.FactKindContentEntity, Payload: payload})
+		envelopes = append(envelopes, facts.Envelope{FactKind: load.FactKindContentEntity, Payload: payload})
 	}
 	return envelopes
 }
@@ -136,7 +136,7 @@ type rationaleBenchmarkIntentWriter struct {
 	lastCount int
 }
 
-func (w *rationaleBenchmarkIntentWriter) UpsertIntents(_ context.Context, rows []sharedintent.Row) error {
+func (w *rationaleBenchmarkIntentWriter) UpsertIntents(_ context.Context, rows []model.Row) error {
 	w.lastCount = len(rows)
 	return nil
 }
@@ -158,8 +158,8 @@ func (l *rationaleBenchmarkFactLoader) ListFactsByKind(
 	factKinds []string,
 ) ([]facts.Envelope, error) {
 	l.listFactsByKindCalls++
-	if len(factKinds) != 2 || factKinds[0] != factload.FactKindRepository || factKinds[1] != factload.FactKindContentEntity {
-		return nil, fmt.Errorf("fact kinds = %q, want [%s %s]", factKinds, factload.FactKindRepository, factload.FactKindContentEntity)
+	if len(factKinds) != 2 || factKinds[0] != load.FactKindRepository || factKinds[1] != load.FactKindContentEntity {
+		return nil, fmt.Errorf("fact kinds = %q, want [%s %s]", factKinds, load.FactKindRepository, load.FactKindContentEntity)
 	}
 	return l.envelopes, nil
 }

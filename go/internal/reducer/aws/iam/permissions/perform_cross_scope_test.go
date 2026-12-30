@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 )
 
 // Production layout (#6785): the awscloud collector emits roles and
@@ -30,7 +30,7 @@ const (
 )
 
 func crossScopeRoleFact() facts.Envelope {
-	return resourceEnvelope(crossScopeAccount, "us-east-1", iampolicy.ResourceTypeRole, crossScopeRoleARN, crossScopeRoleARN)
+	return resourceEnvelope(crossScopeAccount, "us-east-1", policy.ResourceTypeRole, crossScopeRoleARN, crossScopeRoleARN)
 }
 
 func crossScopeBucketFact(arn string) facts.Envelope {
@@ -126,7 +126,7 @@ func TestIAMCanPerformResolvesTargetInSiblingServiceScope(t *testing.T) {
 			t.Fatalf("edge rows = %d, want 1", len(writer.edgeRows))
 		}
 		row := writer.edgeRows[0]
-		wantResource := cloudjoin.CloudResourceUID(crossScopeAccount, "us-east-1", iamCanPerformResourceTypeS3Bucket, crossScopeBucket)
+		wantResource := join.CloudResourceUID(crossScopeAccount, "us-east-1", iamCanPerformResourceTypeS3Bucket, crossScopeBucket)
 		if row["resource_uid"] != wantResource {
 			t.Fatalf("resource_uid = %v, want %v", row["resource_uid"], wantResource)
 		}
@@ -276,7 +276,7 @@ func TestIAMCanPerformCommitsPastCrossScopeReadinessBound(t *testing.T) {
 		Resources: map[string][]facts.Envelope{crossScopeS3Scope: {crossScopeBucketFact(crossScopeBucket)}},
 	}}
 	intent := crossScopeIntent()
-	intent.CycleStartedAt = time.Now().Add(-crossscope.ProducerReadinessMaxWait - time.Minute)
+	intent.CycleStartedAt = time.Now().Add(-scope.ProducerReadinessMaxWait - time.Minute)
 	result, err := crossScopeHandler(loader, writer).Handle(context.Background(), intent)
 	if err != nil {
 		t.Fatalf("Handle() error = %v, want commit past the bound", err)

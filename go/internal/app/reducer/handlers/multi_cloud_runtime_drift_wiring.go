@@ -10,7 +10,7 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/multicloudruntimedrift"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud/drift"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
@@ -40,7 +40,7 @@ func multiCloudRuntimeDriftWiring(
 	tracer trace.Tracer,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
-) (multicloudruntimedrift.MultiCloudRuntimeDriftEvidenceLoader, multicloudruntimedrift.MultiCloudRuntimeDriftFindingWriter, *slog.Logger) {
+) (drift.MultiCloudRuntimeDriftEvidenceLoader, drift.MultiCloudRuntimeDriftFindingWriter, *slog.Logger) {
 	// The anchor resolves through the overlay, so its config must come
 	// from the overlay too — otherwise a delta-active scope's base
 	// definitions read as unmanaged (#10006 P1-1).
@@ -58,6 +58,6 @@ func multiCloudRuntimeDriftWiring(
 		Logger:         logger,
 		Instruments:    instruments,
 	}
-	writer := multicloudruntimedrift.PostgresMultiCloudRuntimeDriftWriter{DB: database}
+	writer := drift.PostgresMultiCloudRuntimeDriftWriter{DB: database}
 	return loader, writer, logger
 }

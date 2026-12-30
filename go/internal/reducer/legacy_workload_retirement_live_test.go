@@ -25,14 +25,17 @@ import (
 	legacyworkload "github.com/eshu-hq/eshu/go/internal/graph/legacy/workload"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/legacy/retire"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+
+	// liveRetireWriter is the retirement write port over the live driver. Like the
+	// production retrying executor it retries a transient error (a deadlock with a
+	// concurrent materialization pass) and reports the node-delete counter of the
+	// committed attempt.
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 )
 
-// liveRetireWriter is the retirement write port over the live driver. Like the
-// production retrying executor it retries a transient error (a deadlock with a
-// concurrent materialization pass) and reports the node-delete counter of the
-// committed attempt.
 type liveRetireWriter struct{ exec provenanceReplayExecutor }
 
 func (w liveRetireWriter) ExecuteCypherCountingNodeDeletes(ctx context.Context, cypherText string, params map[string]any) (int64, error) {
@@ -90,14 +93,14 @@ func openLegacyRetireFixture(t *testing.T) *legacyRetireFixture {
 	f.legacyID = "workload:" + f.name
 	f.scopedID = "workload:" + f.repoID + ":" + f.name
 
-	candidates := func() []reducer.WorkloadCandidate {
-		return []reducer.WorkloadCandidate{{
+	candidates := func() []workload.WorkloadCandidate {
+		return []workload.WorkloadCandidate{{
 			RepoID: f.repoID, RepoName: "legacy", WorkloadName: f.name,
 			Classification: "service", Confidence: 0.95, Namespaces: []string{"prod"},
 		}}
 	}
 	f.handleGen = func(gen string) {
-		handler := reducer.WorkloadMaterializationHandler{
+		handler := correlation.WorkloadMaterializationHandler{
 			FactLoader:           liveRepoFactLoader{repoIDs: []string{f.repoID}},
 			InputLoader:          liveCandidateLoader{candidates: candidates()},
 			Materializer:         live.materializer(),
@@ -121,7 +124,7 @@ func openLegacyRetireFixture(t *testing.T) *legacyRetireFixture {
 			},
 			{
 				Cypher:     `MATCH (r:Repository {id: $repo_id}), (w:Workload {id: $id}) MERGE (r)-[:DEFINES {evidence_source: $src}]->(w)`,
-				Parameters: map[string]any{"id": f.legacyID, "repo_id": f.repoID, "src": reducer.EvidenceSourceWorkloads},
+				Parameters: map[string]any{"id": f.legacyID, "repo_id": f.repoID, "src": workload.EvidenceSourceWorkloads},
 			},
 		}
 		for _, stmt := range stmts {

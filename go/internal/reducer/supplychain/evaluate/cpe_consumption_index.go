@@ -4,7 +4,7 @@
 package evaluate
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // cpeConsumptionRowIndex is the per-pass materialization of the Maven
@@ -20,13 +20,13 @@ import (
 type cpeConsumptionRowIndex struct {
 	// mavenByArtifact keys Maven rows by normalized artifact token: the
 	// exact join probes one key.
-	mavenByArtifact map[string][]supplychainmodel.PackageConsumption
+	mavenByArtifact map[string][]model.PackageConsumption
 	// mavenByGroup keys Maven rows by normalized owning group: the
 	// curated-alias join probes the alias groups.
-	mavenByGroup map[string][]supplychainmodel.PackageConsumption
+	mavenByGroup map[string][]model.PackageConsumption
 	// hostByToken keys SSM host applications by normalized display-name
 	// token: the host join probes the CPE product token.
-	hostByToken map[string][]supplychainmodel.HostApplication
+	hostByToken map[string][]model.HostApplication
 }
 
 // buildCPEConsumptionRowIndex materializes the row index once per pass over
@@ -34,13 +34,13 @@ type cpeConsumptionRowIndex struct {
 // Maven coordinate does not parse, or whose normalized identity is empty,
 // never match and are left out exactly as the per-row matcher skipped them.
 func buildCPEConsumptionRowIndex(
-	consumption map[string][]supplychainmodel.PackageConsumption,
-	hostApps []supplychainmodel.HostApplication,
+	consumption map[string][]model.PackageConsumption,
+	hostApps []model.HostApplication,
 ) cpeConsumptionRowIndex {
 	index := cpeConsumptionRowIndex{
-		mavenByArtifact: map[string][]supplychainmodel.PackageConsumption{},
-		mavenByGroup:    map[string][]supplychainmodel.PackageConsumption{},
-		hostByToken:     map[string][]supplychainmodel.HostApplication{},
+		mavenByArtifact: map[string][]model.PackageConsumption{},
+		mavenByGroup:    map[string][]model.PackageConsumption{},
+		hostByToken:     map[string][]model.HostApplication{},
 	}
 	for _, rows := range consumption {
 		for _, row := range rows {
@@ -70,14 +70,14 @@ func buildCPEConsumptionRowIndex(
 
 // cpeMavenExactCandidates returns the Maven rows whose artifact names the
 // CPE product: the same rows the full scan's exact branch admitted.
-func (index cpeConsumptionRowIndex) cpeMavenExactCandidates(productNorm string) []supplychainmodel.PackageConsumption {
+func (index cpeConsumptionRowIndex) cpeMavenExactCandidates(productNorm string) []model.PackageConsumption {
 	return index.mavenByArtifact[productNorm]
 }
 
 // cpeMavenAliasCandidates returns the Maven rows in the curated alias
 // groups for a vendor/product pair: the same rows the full scan's alias
 // branch admitted.
-func (index cpeConsumptionRowIndex) cpeMavenAliasCandidates(vendorNorm, productNorm string) []supplychainmodel.PackageConsumption {
+func (index cpeConsumptionRowIndex) cpeMavenAliasCandidates(vendorNorm, productNorm string) []model.PackageConsumption {
 	aliasGroup, ok := cpeMavenAliasGroups[vendorNorm+"\x00"+productNorm]
 	if !ok {
 		return nil
@@ -88,6 +88,6 @@ func (index cpeConsumptionRowIndex) cpeMavenAliasCandidates(vendorNorm, productN
 // cpeHostCandidates returns the SSM host applications whose display name
 // carries the CPE product token: the same rows the full scan's host branch
 // admitted.
-func (index cpeConsumptionRowIndex) cpeHostCandidates(productNorm string) []supplychainmodel.HostApplication {
+func (index cpeConsumptionRowIndex) cpeHostCandidates(productNorm string) []model.HostApplication {
 	return index.hostByToken[productNorm]
 }

@@ -15,7 +15,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -27,7 +27,7 @@ type lateRenewalIntentReader struct {
 	workDone       func()
 }
 
-func (r lateRenewalIntentReader) ListPendingDomainIntents(ctx context.Context, domain string, limit int) ([]sharedintent.Row, error) {
+func (r lateRenewalIntentReader) ListPendingDomainIntents(ctx context.Context, domain string, limit int) ([]model.Row, error) {
 	<-r.renewalStarted
 	defer r.workDone()
 	return r.fakeSharedIntentReader.ListPendingDomainIntents(ctx, domain, limit)

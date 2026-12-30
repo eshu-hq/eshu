@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // OsHostReleaseLine maps an installed row's distro and distro_version to the
@@ -68,11 +68,11 @@ func OsHostReleaseLine(distro, distroVersion string) string {
 // The input slice is never modified: the index shares it
 // across installed rows.
 func SelectOSAdvisoryRelease(
-	pkgs []supplychainmodel.AffectedPackage,
-	installed supplychainmodel.OSPackage,
-) []supplychainmodel.AffectedPackage {
+	pkgs []model.AffectedPackage,
+	installed model.OSPackage,
+) []model.AffectedPackage {
 	var (
-		out      []supplychainmodel.AffectedPackage
+		out      []model.AffectedPackage
 		host     string
 		resolved bool
 	)
@@ -97,7 +97,7 @@ func SelectOSAdvisoryRelease(
 		if !resolved {
 			host, resolved = OsHostReleaseLine(installed.Distro, installed.DistroVersion), true
 		}
-		var selected supplychainmodel.AffectedPackage
+		var selected model.AffectedPackage
 		switch {
 		case nonHost:
 			selected = SelectOSVendorFactLine(pkg, "")
@@ -121,7 +121,7 @@ func SelectOSAdvisoryRelease(
 
 // OsAdvisoryFactSelectable reports whether release selection applies to pkg:
 // an OSV-sourced fact whose ECOSYSTEM ranges all name their release lines.
-func OsAdvisoryFactSelectable(pkg supplychainmodel.AffectedPackage) bool {
+func OsAdvisoryFactSelectable(pkg model.AffectedPackage) bool {
 	return OsAdvisoryRangesAllTagged(pkg) && ClassifyAdvisorySource(pkg.Source, pkg.AdvisoryID) == "osv"
 }
 
@@ -129,10 +129,10 @@ func OsAdvisoryFactSelectable(pkg supplychainmodel.AffectedPackage) bool {
 // keeps the host line's ranges, or is marked ReleaseUnlisted when none names
 // it.
 func SelectOSAdvisoryFactRelease(
-	pkg supplychainmodel.AffectedPackage,
+	pkg model.AffectedPackage,
 	host string,
-) supplychainmodel.AffectedPackage {
-	var ranges []supplychainmodel.AffectedRange
+) model.AffectedPackage {
+	var ranges []model.AffectedRange
 	for _, affectedRange := range pkg.AffectedRanges {
 		if slices.Contains(affectedRange.Releases, host) {
 			ranges = append(ranges, affectedRange)
@@ -159,7 +159,7 @@ func SelectOSAdvisoryFactRelease(
 
 // OsAdvisoryRangesAllTagged reports whether the fact has at least one
 // ECOSYSTEM range and every ECOSYSTEM range names a release line.
-func OsAdvisoryRangesAllTagged(pkg supplychainmodel.AffectedPackage) bool {
+func OsAdvisoryRangesAllTagged(pkg model.AffectedPackage) bool {
 	tagged := false
 	for _, affectedRange := range pkg.AffectedRanges {
 		if !strings.EqualFold(affectedRange.Kind, "ECOSYSTEM") {
@@ -174,7 +174,7 @@ func OsAdvisoryRangesAllTagged(pkg supplychainmodel.AffectedPackage) bool {
 }
 
 // RangeFixedVersions returns the distinct fixed events of ranges, sorted.
-func RangeFixedVersions(ranges []supplychainmodel.AffectedRange) []string {
+func RangeFixedVersions(ranges []model.AffectedRange) []string {
 	var out []string
 	for _, affectedRange := range ranges {
 		for _, event := range affectedRange.Events {
@@ -223,7 +223,7 @@ func OsAdvisoryFactIsHostVendorFact(factSource, rowVendorSource string) bool {
 
 // OsVendorFactLineStatus compares the release line a vendor fact's purl names
 // with host, the installed row's release line ("" when unknown).
-func OsVendorFactLineStatus(pkg supplychainmodel.AffectedPackage, host string) OsVendorLineStatus {
+func OsVendorFactLineStatus(pkg model.AffectedPackage, host string) OsVendorLineStatus {
 	if host == "" {
 		return osVendorLineUnknown
 	}
@@ -259,7 +259,7 @@ func OsVendorFactLineStatus(pkg supplychainmodel.AffectedPackage, host string) O
 // The verdict for an installed row depends only on the fact and that row,
 // never on the fact's position among its siblings. Digest-less fleet rows reach
 // it one (release line, installed version) group at a time (#9984).
-func SelectOSVendorFactLine(pkg supplychainmodel.AffectedPackage, host string) supplychainmodel.AffectedPackage {
+func SelectOSVendorFactLine(pkg model.AffectedPackage, host string) model.AffectedPackage {
 	switch OsVendorFactLineStatus(pkg, host) {
 	case OsVendorLineMatched:
 		pkg.ReleaseLine = host
@@ -279,7 +279,7 @@ func SelectOSVendorFactLine(pkg supplychainmodel.AffectedPackage, host string) s
 // with no installed row has none to compare, so this reads the source and the
 // OS shape of the fact instead (the ecosystem, a deb/apk/rpm purl in the purl
 // or the package id, or an os:// package id).
-func OsAdvisoryFactIsVendorSourced(pkg supplychainmodel.AffectedPackage) bool {
+func OsAdvisoryFactIsVendorSourced(pkg model.AffectedPackage) bool {
 	if ClassifyAdvisorySource(pkg.Source, pkg.AdvisoryID) == "osv" {
 		return false
 	}

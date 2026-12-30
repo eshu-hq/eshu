@@ -5,7 +5,7 @@ package finding
 
 import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // MissingImpactEvidence executes supply-chain reducer logic in the finding package.
@@ -46,7 +46,7 @@ func MissingImpactEvidence(finding SupplyChainImpactFinding) []string {
 			missing = append(missing, "service evidence missing")
 		}
 	}
-	return payloadcore.UniqueSortedStrings(missing)
+	return payload.UniqueSortedStrings(missing)
 }
 
 func hasSupplyChainServiceCatalogEvidence(finding SupplyChainImpactFinding) bool {

@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 type semanticDeltaProjectionScope struct {
@@ -37,7 +37,7 @@ func extractSemanticDeltaProjectionScope(
 	}
 
 	for _, env := range envelopes {
-		if env.FactKind != factload.FactKindRepository {
+		if env.FactKind != load.FactKindRepository {
 			continue
 		}
 		repoID := payloadcore.SemanticPayloadString(env.Payload, "repo_id")

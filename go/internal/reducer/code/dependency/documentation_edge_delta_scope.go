@@ -12,11 +12,11 @@ import (
 	documentationv1 "github.com/eshu-hq/eshu-sdk/factschema/documentation/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 type documentationDeltaScope struct {
@@ -29,7 +29,7 @@ type documentationDeltaScope struct {
 // loadDocumentationMaterializationFacts requests; the bench corpus guard in
 // factload_materialization_bench_test.go reads the same slice.
 var documentationMaterializationFactKinds = []string{
-	factload.FactKindRepository,
+	load.FactKindRepository,
 	docs.DocumentFactKind,
 	docs.EntityMentionFactKind,
 	docs.LinkFactKind,
@@ -37,11 +37,11 @@ var documentationMaterializationFactKinds = []string{
 
 func loadDocumentationMaterializationFacts(
 	ctx context.Context,
-	loader factload.FactLoader,
+	loader load.FactLoader,
 	scopeID string,
 	generationID string,
 ) ([]facts.Envelope, error) {
-	return factload.LoadFactsForKinds(
+	return load.LoadFactsForKinds(
 		ctx,
 		loader,
 		scopeID,
@@ -88,9 +88,9 @@ func buildDocumentationDeltaScope(envelopes []facts.Envelope, scopeID string) do
 func buildDocumentationDeltaScopeWithQuarantine(
 	envelopes []facts.Envelope,
 	scopeID string,
-) (documentationDeltaScope, []factdecode.QuarantinedFact, error) {
+) (documentationDeltaScope, []decode.QuarantinedFact, error) {
 	scope := documentationDeltaScope{}
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	changedPathsByRepoID := make(map[string]map[string]struct{})
 	deletedPathsByRepoID := make(map[string]map[string]struct{})
 	changedCandidateDocumentIDs := make(map[string]struct{})
@@ -110,7 +110,7 @@ func buildDocumentationDeltaScopeWithQuarantine(
 	}
 
 	for _, env := range envelopes {
-		if env.FactKind != factload.FactKindRepository || !payloadcore.DeltaPayloadBool(env.Payload, "delta_generation") {
+		if env.FactKind != load.FactKindRepository || !payloadcore.DeltaPayloadBool(env.Payload, "delta_generation") {
 			continue
 		}
 		repositoryID := payloadcore.SemanticPayloadString(env.Payload, "repo_id")
@@ -146,9 +146,9 @@ func buildDocumentationDeltaScopeWithQuarantine(
 		if env.FactKind != docs.DocumentFactKind || env.IsTombstone {
 			continue
 		}
-		document, err := schemadecode.DecodeDocumentationDocument(env)
+		document, err := schema.DecodeDocumentationDocument(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return documentationDeltaScope{}, nil, fatal
 			}
@@ -281,7 +281,7 @@ func documentationGitDocumentIDPrefix(repositoryID string) string {
 func buildDocumentationRetractRows(
 	scopeIDs []string,
 	deltaScope documentationDeltaScope,
-) []sharedintent.Row {
+) []model.Row {
 	if len(scopeIDs) == 0 {
 		return nil
 	}
@@ -299,14 +299,14 @@ func buildDocumentationRetractRows(
 // their DOCUMENTED_IN bridge on each full refresh. Retired-scope
 // DocumentationDocument and WorkItem nodes go through the retirement-only G5s
 // cascade (storage/cypher BuildRetirementScopeNodeRetractStatements).
-func buildDocumentationScopeRetractRows(scopeIDs []string) []sharedintent.Row {
-	rows := make([]sharedintent.Row, 0, len(scopeIDs))
+func buildDocumentationScopeRetractRows(scopeIDs []string) []model.Row {
+	rows := make([]model.Row, 0, len(scopeIDs))
 	for _, scopeID := range scopeIDs {
 		scopeID = strings.TrimSpace(scopeID)
 		if scopeID == "" {
 			continue
 		}
-		rows = append(rows, sharedintent.Row{
+		rows = append(rows, model.Row{
 			ScopeID:      scopeID,
 			RepositoryID: scopeID,
 			Payload:      map[string]any{"scope_id": scopeID},
@@ -319,14 +319,14 @@ func buildDocumentationDeltaRetractRows(
 	scopeIDs []string,
 	documentIDs []string,
 	sectionUIDs []string,
-) []sharedintent.Row {
-	rows := make([]sharedintent.Row, 0, len(scopeIDs))
+) []model.Row {
+	rows := make([]model.Row, 0, len(scopeIDs))
 	for _, scopeID := range scopeIDs {
 		scopeID = strings.TrimSpace(scopeID)
 		if scopeID == "" {
 			continue
 		}
-		rows = append(rows, sharedintent.Row{
+		rows = append(rows, model.Row{
 			ScopeID:      scopeID,
 			RepositoryID: scopeID,
 			Payload: map[string]any{

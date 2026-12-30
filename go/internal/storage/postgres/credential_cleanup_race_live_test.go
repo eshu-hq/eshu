@@ -109,7 +109,7 @@ VALUES ($1, $2, 'snapshot', $3, $3, 'pending')`, postGen, scopeID, f.w.Add(time.
 // path the way the reindex rebuild writes them: an index document, its term,
 // and its reducer fact, all carrying redacted context text. The row shapes
 // mimic the production projector writer PostgresEshuSearchDocumentWriter
-// (go/internal/reducer/eshusearch/eshu_search_document_writer.go); the
+// (go/internal/reducer/search/documents/writer.go); the
 // test's guard depends only on scope_generations.ingested_at plus the
 // active-generation flip, not on the writer's other columns. It returns the
 // first write error instead of failing the test so race goroutines can report

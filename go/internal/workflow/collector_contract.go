@@ -7,7 +7,7 @@ import (
 	"slices"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
@@ -15,42 +15,42 @@ import (
 // collector family.
 type CollectorContract struct {
 	CollectorKind      scope.CollectorKind
-	CanonicalKeyspaces []gpphase.Keyspace
+	CanonicalKeyspaces []readiness.Keyspace
 	RequiredPhases     []PhaseRequirement
 }
 
 var collectorContracts = map[scope.CollectorKind]CollectorContract{
 	scope.CollectorGit: {
 		CollectorKind: scope.CollectorGit,
-		CanonicalKeyspaces: []gpphase.Keyspace{
-			gpphase.KeyspaceCodeEntitiesUID,
-			gpphase.KeyspaceDeployableUnitUID,
-			gpphase.KeyspaceServiceUID,
+		CanonicalKeyspaces: []readiness.Keyspace{
+			readiness.KeyspaceCodeEntitiesUID,
+			readiness.KeyspaceDeployableUnitUID,
+			readiness.KeyspaceServiceUID,
 		},
 		RequiredPhases: []PhaseRequirement{
 			{
-				Keyspace:  gpphase.KeyspaceCodeEntitiesUID,
-				PhaseName: gpphase.PhaseCanonicalNodesCommitted,
+				Keyspace:  readiness.KeyspaceCodeEntitiesUID,
+				PhaseName: readiness.PhaseCanonicalNodesCommitted,
 				Required:  true,
 			},
 			{
-				Keyspace:  gpphase.KeyspaceCodeEntitiesUID,
-				PhaseName: gpphase.PhaseSemanticNodesCommitted,
+				Keyspace:  readiness.KeyspaceCodeEntitiesUID,
+				PhaseName: readiness.PhaseSemanticNodesCommitted,
 				Required:  true,
 			},
 			{
-				Keyspace:  gpphase.KeyspaceDeployableUnitUID,
-				PhaseName: gpphase.PhaseDeployableUnitCorrelation,
+				Keyspace:  readiness.KeyspaceDeployableUnitUID,
+				PhaseName: readiness.PhaseDeployableUnitCorrelation,
 				Required:  true,
 			},
 			{
-				Keyspace:  gpphase.KeyspaceServiceUID,
-				PhaseName: gpphase.PhaseCanonicalNodesCommitted,
+				Keyspace:  readiness.KeyspaceServiceUID,
+				PhaseName: readiness.PhaseCanonicalNodesCommitted,
 				Required:  true,
 			},
 			{
-				Keyspace:  gpphase.KeyspaceServiceUID,
-				PhaseName: gpphase.PhaseDeploymentMapping,
+				Keyspace:  readiness.KeyspaceServiceUID,
+				PhaseName: readiness.PhaseDeploymentMapping,
 				Required:  true,
 				// DomainDeploymentMapping is the sole reducer domain that
 				// publishes this phase (reducer/platformfam/platform_materialization.go),
@@ -60,8 +60,8 @@ var collectorContracts = map[scope.CollectorKind]CollectorContract{
 				DeadLetterDomain: reducer.DomainDeploymentMapping,
 			},
 			{
-				Keyspace:  gpphase.KeyspaceServiceUID,
-				PhaseName: gpphase.PhaseWorkloadMaterialization,
+				Keyspace:  readiness.KeyspaceServiceUID,
+				PhaseName: readiness.PhaseWorkloadMaterialization,
 				Required:  true,
 				// DomainWorkloadMaterialization is the sole reducer domain
 				// that publishes this phase
@@ -73,19 +73,19 @@ var collectorContracts = map[scope.CollectorKind]CollectorContract{
 	},
 	scope.CollectorTerraformState: {
 		CollectorKind: scope.CollectorTerraformState,
-		CanonicalKeyspaces: []gpphase.Keyspace{
-			gpphase.KeyspaceTerraformResourceUID,
-			gpphase.KeyspaceTerraformModuleUID,
+		CanonicalKeyspaces: []readiness.Keyspace{
+			readiness.KeyspaceTerraformResourceUID,
+			readiness.KeyspaceTerraformModuleUID,
 		},
 		RequiredPhases: []PhaseRequirement{
 			{
-				Keyspace:  gpphase.KeyspaceTerraformResourceUID,
-				PhaseName: gpphase.PhaseCanonicalNodesCommitted,
+				Keyspace:  readiness.KeyspaceTerraformResourceUID,
+				PhaseName: readiness.PhaseCanonicalNodesCommitted,
 				Required:  true,
 			},
 			{
-				Keyspace:  gpphase.KeyspaceTerraformModuleUID,
-				PhaseName: gpphase.PhaseCanonicalNodesCommitted,
+				Keyspace:  readiness.KeyspaceTerraformModuleUID,
+				PhaseName: readiness.PhaseCanonicalNodesCommitted,
 				Required:  true,
 			},
 		},
@@ -127,18 +127,18 @@ var collectorContracts = map[scope.CollectorKind]CollectorContract{
 	},
 	scope.CollectorWebhook: {
 		CollectorKind: scope.CollectorWebhook,
-		CanonicalKeyspaces: []gpphase.Keyspace{
-			gpphase.KeyspaceWebhookEventUID,
+		CanonicalKeyspaces: []readiness.Keyspace{
+			readiness.KeyspaceWebhookEventUID,
 		},
 		RequiredPhases: []PhaseRequirement{
 			{
-				Keyspace:  gpphase.KeyspaceWebhookEventUID,
-				PhaseName: gpphase.PhaseCanonicalNodesCommitted,
+				Keyspace:  readiness.KeyspaceWebhookEventUID,
+				PhaseName: readiness.PhaseCanonicalNodesCommitted,
 				Required:  true,
 			},
 			{
-				Keyspace:  gpphase.KeyspaceWebhookEventUID,
-				PhaseName: gpphase.PhaseCrossSourceAnchorReady,
+				Keyspace:  readiness.KeyspaceWebhookEventUID,
+				PhaseName: readiness.PhaseCrossSourceAnchorReady,
 				Required:  true,
 			},
 		},
@@ -214,7 +214,7 @@ func CollectorContractFor(kind scope.CollectorKind) (CollectorContract, bool) {
 
 // CanonicalKeyspacesForCollector returns the accepted canonical keyspaces for
 // one collector family.
-func CanonicalKeyspacesForCollector(kind scope.CollectorKind) []gpphase.Keyspace {
+func CanonicalKeyspacesForCollector(kind scope.CollectorKind) []readiness.Keyspace {
 	contract, ok := CollectorContractFor(kind)
 	if !ok {
 		return nil
@@ -239,8 +239,8 @@ func RequiredPhasesForCollector(kind scope.CollectorKind) []PhaseRequirement {
 // lane (#7133): only a scope whose collector is contracted to publish that
 // phase can ever release the gate, so no other scope may hold it.
 func CollectorKindsRequiringPhase(
-	keyspace gpphase.Keyspace,
-	phase gpphase.Phase,
+	keyspace readiness.Keyspace,
+	phase readiness.Phase,
 ) []scope.CollectorKind {
 	kinds := make([]scope.CollectorKind, 0, 1)
 	for kind, contract := range collectorContracts {

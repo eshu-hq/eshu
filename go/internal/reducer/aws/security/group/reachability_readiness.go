@@ -7,7 +7,7 @@ import (
 	"fmt"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // securityGroupReachabilityNotReadyError marks a readiness-gate miss as retryable

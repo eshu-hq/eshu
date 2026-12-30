@@ -11,7 +11,7 @@ import (
 
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -75,13 +75,13 @@ func TestCICDRunCorrelationRegistrationCarriesTheReadinessSeam(t *testing.T) {
 		},
 	})
 
-	var handler cicdrun.CICDRunCorrelationHandler
+	var handler run.CICDRunCorrelationHandler
 	found := false
 	for _, definition := range definitions {
 		if definition.Domain != reducercontract.DomainCICDRunCorrelation {
 			continue
 		}
-		typed, ok := definition.Handler.(cicdrun.CICDRunCorrelationHandler)
+		typed, ok := definition.Handler.(run.CICDRunCorrelationHandler)
 		if !ok {
 			t.Fatalf("handler for %s = %T, want cicdrun.CICDRunCorrelationHandler", definition.Domain, definition.Handler)
 		}

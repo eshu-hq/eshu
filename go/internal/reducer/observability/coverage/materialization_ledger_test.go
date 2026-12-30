@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // ec2Alarm2CoverageFixture builds a second, independent alarm/instance
@@ -48,7 +48,7 @@ func TestObservabilityCoverageMaterializationLedgerRecordsBeforeWrite(t *testing
 	if ledger.recordCalls != 1 {
 		t.Fatalf("record calls = %d, want 1", ledger.recordCalls)
 	}
-	alarmUID := payloadcore.CloudResourceUID(testCoverageAccount, testCoverageRegion, "aws_cloudwatch_alarm",
+	alarmUID := payload.CloudResourceUID(testCoverageAccount, testCoverageRegion, "aws_cloudwatch_alarm",
 		"arn:aws:cloudwatch:us-east-1:111122223333:alarm:cpu-high")
 	if len(ledger.recordedUIDs) != 1 || ledger.recordedUIDs[0] != alarmUID {
 		t.Fatalf("recorded uids = %v, want [%s] (the observability/alarm uid, not the target)", ledger.recordedUIDs, alarmUID)
@@ -157,9 +157,9 @@ func TestObservabilityCoverageMaterializationLedgerLeakSafetyAcrossGenerations(t
 		t.Fatalf("gen2 Handle returned error: %v", err)
 	}
 
-	alarm1UID := payloadcore.CloudResourceUID(testCoverageAccount, testCoverageRegion, "aws_cloudwatch_alarm",
+	alarm1UID := payload.CloudResourceUID(testCoverageAccount, testCoverageRegion, "aws_cloudwatch_alarm",
 		"arn:aws:cloudwatch:us-east-1:111122223333:alarm:cpu-high")
-	alarm2UID := payloadcore.CloudResourceUID(testCoverageAccount, testCoverageRegion, "aws_cloudwatch_alarm",
+	alarm2UID := payload.CloudResourceUID(testCoverageAccount, testCoverageRegion, "aws_cloudwatch_alarm",
 		"arn:aws:cloudwatch:us-east-1:111122223333:alarm:cpu-high-2")
 
 	if writer.retractByUIDsCalls != 1 {

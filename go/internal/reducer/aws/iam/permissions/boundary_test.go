@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy"
 )
 
 const canPerformBoundaryPolicyARN = "arn:aws:iam::111122223333:policy/developer-boundary"
@@ -59,7 +59,7 @@ func TestIAMCanPerformPermissionBoundaryAllowsIdentityGrant(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExtractIAMCanPerformEdges() error = %v, want nil", err)
 	}
-	edge := canPerformEdgeFor(result.Edges, uidOf(iampolicy.ResourceTypeUser, attackerUserARN), canPerformUID(iamCanPerformResourceTypeS3Bucket, canPerformBucketARN))
+	edge := canPerformEdgeFor(result.Edges, uidOf(policy.ResourceTypeUser, attackerUserARN), canPerformUID(iamCanPerformResourceTypeS3Bucket, canPerformBucketARN))
 	if edge == nil {
 		t.Fatalf("identity grant allowed by boundary must emit CAN_PERFORM edge; rows=%v tally=%+v", result.Edges, result.Tally)
 	}
@@ -273,7 +273,7 @@ func TestIAMCanPerformNoPermissionBoundaryKeepsIdentityScope(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExtractIAMCanPerformEdges() error = %v, want nil", err)
 	}
-	edge := canPerformEdgeFor(result.Edges, uidOf(iampolicy.ResourceTypeUser, attackerUserARN), canPerformUID(iamCanPerformResourceTypeS3Bucket, canPerformBucketARN))
+	edge := canPerformEdgeFor(result.Edges, uidOf(policy.ResourceTypeUser, attackerUserARN), canPerformUID(iamCanPerformResourceTypeS3Bucket, canPerformBucketARN))
 	if edge == nil {
 		t.Fatalf("identity grant without boundary should still emit edge; rows=%v tally=%+v", result.Edges, result.Tally)
 	}

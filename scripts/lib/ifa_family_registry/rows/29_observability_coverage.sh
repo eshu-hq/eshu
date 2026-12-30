@@ -31,7 +31,7 @@
 # AFTER claiming its work item, while that claim is already held -- the
 # blocker_kind this row's fault cell takes. The handler struct embeds
 # FactLoader
-# (go/internal/reducer/obscoverage/observability_coverage_materialization.go:97),
+# (go/internal/reducer/observability/coverage/materialization.go:97),
 # Handle refuses to run without it (:128), and Handle passes it to
 # factload.LoadFactsForKinds (:159), which reads FROM fact_records. Same
 # table and same reasoning as rows/19 (s3_logs_to); the readiness wait below
@@ -101,6 +101,6 @@ IFA_FAMILY_RETRY_BASELINE_VAR[observability_coverage]=""
 # instead.
 IFA_FAMILY_FAULT_SHARED_DRIVE[observability_coverage]="0"
 
-IFA_FAMILY_HANDLER_GO_FILE[observability_coverage]="go/internal/reducer/obscoverage/observability_coverage_materialization.go"
+IFA_FAMILY_HANDLER_GO_FILE[observability_coverage]="go/internal/reducer/observability/coverage/materialization.go"
 
 IFA_FAMILY_NAMES+=(observability_coverage)

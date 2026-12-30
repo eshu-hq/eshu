@@ -9,7 +9,8 @@ import (
 	"testing"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/eshusearch"
+	"github.com/eshu-hq/eshu/go/internal/reducer/registry"
+	"github.com/eshu-hq/eshu/go/internal/reducer/search/documents"
 )
 
 func TestReducerContractAliasesPreserveTypeIdentity(t *testing.T) {
@@ -24,10 +25,10 @@ func TestReducerContractAliasesPreserveTypeIdentity(t *testing.T) {
 		{name: "ResultStatus", root: ResultStatus(""), contract: reducercontract.ResultStatus("")},
 		{name: "FailureRecord", root: FailureRecord{}, contract: reducercontract.FailureRecord{}},
 		{name: "RetryableError", root: (*RetryableError)(nil), contract: (*reducercontract.RetryableError)(nil)},
-		{name: "OwnershipShape", root: OwnershipShape{}, contract: reducercontract.OwnershipShape{}},
-		{name: "DomainDefinition", root: DomainDefinition{}, contract: reducercontract.DomainDefinition{}},
-		{name: "Handler", root: (*Handler)(nil), contract: (*reducercontract.Handler)(nil)},
-		{name: "HandlerFunc", root: HandlerFunc(nil), contract: reducercontract.HandlerFunc(nil)},
+		{name: "OwnershipShape", root: registry.OwnershipShape{}, contract: reducercontract.OwnershipShape{}},
+		{name: "DomainDefinition", root: registry.DomainDefinition{}, contract: reducercontract.DomainDefinition{}},
+		{name: "Handler", root: (*registry.Handler)(nil), contract: (*reducercontract.Handler)(nil)},
+		{name: "HandlerFunc", root: registry.HandlerFunc(nil), contract: reducercontract.HandlerFunc(nil)},
 		{name: "ContainerImageIdentityOutcome", root: ContainerImageIdentityOutcome(""), contract: reducercontract.ContainerImageIdentityOutcome("")},
 	}
 
@@ -99,7 +100,7 @@ func TestRegistrableReducerDomainsCharacterization(t *testing.T) {
 		DomainEC2InstanceNodeMaterialization,
 		DomainEC2InternetExposureMaterialization,
 		DomainEC2UsesProfileMaterialization,
-		eshusearch.DomainEshuSearchDocument,
+		documents.DomainEshuSearchDocument,
 		DomainGCPIAMBindingReadModel,
 		DomainGCPRelationshipMaterialization,
 		DomainGCPResourceMaterialization,
@@ -182,7 +183,7 @@ func TestDefaultDomainDefinitionOrderCharacterization(t *testing.T) {
 		DomainAdvisoryGroupProjection,
 	}
 
-	definitions := DefaultDomainDefinitions()
+	definitions := registry.DefaultDomainDefinitions()
 	got := make([]reducercontract.Domain, 0, len(definitions))
 	for _, definition := range definitions {
 		got = append(got, definition.Domain)
@@ -234,7 +235,7 @@ func TestAllDomainsUnionCharacterization(t *testing.T) {
 		DomainEC2InstanceNodeMaterialization,
 		DomainEC2InternetExposureMaterialization,
 		DomainEC2UsesProfileMaterialization,
-		eshusearch.DomainEshuSearchDocument,
+		documents.DomainEshuSearchDocument,
 		DomainGCPIAMBindingReadModel,
 		DomainGCPRelationshipMaterialization,
 		DomainGCPResourceMaterialization,

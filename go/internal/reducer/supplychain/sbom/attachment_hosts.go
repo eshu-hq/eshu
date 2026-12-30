@@ -8,9 +8,9 @@ import (
 	"unicode"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // sbomAttachmentHostAnchor is one admitted aws_ssm_host_platform observation
@@ -29,7 +29,7 @@ type sbomAttachmentHostAnchor struct {
 func sbomAttachmentHostAnchorFromEnvelope(envelope facts.Envelope) sbomAttachmentHostAnchor {
 	return sbomAttachmentHostAnchor{
 		factID:     envelope.FactID,
-		instanceID: payloadcore.PayloadString(envelope.Payload, "instance_id"),
+		instanceID: payload.PayloadString(envelope.Payload, "instance_id"),
 	}
 }
 
@@ -57,10 +57,10 @@ func indexSBOMHostPlatformAnchor(index sbomAttachmentIndex, envelope facts.Envel
 func indexSBOMComponent(
 	index sbomAttachmentIndex,
 	envelope facts.Envelope,
-) (factdecode.QuarantinedFact, bool, error) {
-	component, err := schemadecode.DecodeSBOMComponent(envelope)
+) (decode.QuarantinedFact, bool, error) {
+	component, err := schema.DecodeSBOMComponent(envelope)
 	if err != nil {
-		return factdecode.PartitionDecodeFailures(envelope, err)
+		return decode.PartitionDecodeFailures(envelope, err)
 	}
 	if component.DocumentID != "" {
 		index.components[component.DocumentID] = append(index.components[component.DocumentID], sbomAttachmentComponentEvidence{
@@ -77,7 +77,7 @@ func indexSBOMComponent(
 			extractionReason: derefString(component.ExtractionReason),
 		})
 	}
-	return factdecode.QuarantinedFact{}, false, nil
+	return decode.QuarantinedFact{}, false, nil
 }
 
 // isHostSBOMSubjectKind reports whether a normalized subject kind resolves

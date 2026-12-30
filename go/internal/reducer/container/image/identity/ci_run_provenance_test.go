@@ -11,7 +11,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 // TestApplyCIRunDigestRevisionPopulatesBuildProvenanceRepositoryIDs is the
@@ -127,7 +127,7 @@ func TestContainerImageIdentityHandlerForeignCIRunStaysOutOfRepositoryScope(t *t
 		FactID:           "content-declares-5810ci-handler",
 		ScopeID:          deployRepoID,
 		GenerationID:     "generation-repo",
-		FactKind:         factload.FactKindContentEntity,
+		FactKind:         load.FactKindContentEntity,
 		SchemaVersion:    "1.0.0",
 		CollectorKind:    "git",
 		SourceConfidence: facts.SourceConfidenceReported,

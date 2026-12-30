@@ -7,8 +7,8 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // Drift kinds (issue #388). The drift_kind is a bounded, closed enum derived
@@ -61,7 +61,7 @@ func classifyWorkloadImages(
 	seen := make(map[string]struct{}, len(workload.imageRefs))
 	var decisions []KubernetesCorrelationDecision
 	for _, raw := range workload.imageRefs {
-		parsed, ok := containerimage.ParseContainerImageRef(raw)
+		parsed, ok := identity.ParseContainerImageRef(raw)
 		if !ok {
 			decisions = append(decisions, rejectedImageDecision(workload, raw, index, "live image reference could not be parsed into a repository"))
 			continue
@@ -80,7 +80,7 @@ func classifyWorkloadImages(
 // owned-Pod propagated CRI-resolved digest, then repository+tag precedence.
 func classifyImageRef(
 	workload kubernetesWorkload,
-	parsed containerimage.ParsedContainerImageRef,
+	parsed identity.ParsedContainerImageRef,
 	index kubernetesCorrelationIndex,
 ) KubernetesCorrelationDecision {
 	base := baseImageDecision(workload, parsed.Raw, index)
@@ -140,7 +140,7 @@ func promotableCRIRef(candidates []string, index kubernetesCorrelationIndex) str
 	}
 	firstTombstoned := ""
 	for _, candidate := range candidates {
-		parsed, ok := containerimage.ParseContainerImageRef(candidate)
+		parsed, ok := identity.ParseContainerImageRef(candidate)
 		if !ok || parsed.Digest == "" || parsed.RepositoryKey == "" {
 			continue
 		}
@@ -199,7 +199,7 @@ func classifyConflictingOwnedPodCRIDigests(
 func criCandidateDigests(candidates []string) []string {
 	out := make([]string, 0, len(candidates))
 	for _, candidate := range candidates {
-		if parsed, ok := containerimage.ParseContainerImageRef(candidate); ok && parsed.Digest != "" {
+		if parsed, ok := identity.ParseContainerImageRef(candidate); ok && parsed.Digest != "" {
 			out = append(out, parsed.Digest)
 			continue
 		}
@@ -227,7 +227,7 @@ func classifyImageByCRIDigestWithMode(
 	index kubernetesCorrelationIndex,
 	joinMode string,
 ) KubernetesCorrelationDecision {
-	parsed, ok := containerimage.ParseContainerImageRef(resolvedDigest)
+	parsed, ok := identity.ParseContainerImageRef(resolvedDigest)
 	if !ok || parsed.Digest == "" {
 		// The resolved digest could not be parsed (e.g. it lost its repository
 		// through normalization). Classify as unresolved — do NOT fall through
@@ -279,7 +279,7 @@ func classifyImageByCRIDigestWithMode(
 // source digest index (the strongest join).
 func classifyImageByDigest(
 	base KubernetesCorrelationDecision,
-	parsed containerimage.ParsedContainerImageRef,
+	parsed identity.ParsedContainerImageRef,
 	index kubernetesCorrelationIndex,
 ) KubernetesCorrelationDecision {
 	source, ok := index.resolveDigest(parsed.RepositoryKey, parsed.Digest)
@@ -312,7 +312,7 @@ func classifyImageByDigest(
 // ambiguous).
 func classifyImageByTag(
 	base KubernetesCorrelationDecision,
-	parsed containerimage.ParsedContainerImageRef,
+	parsed identity.ParsedContainerImageRef,
 	index kubernetesCorrelationIndex,
 ) KubernetesCorrelationDecision {
 	distinct := index.resolveTag(parsed.RepositoryKey, parsed.Tag)
@@ -370,7 +370,7 @@ func classifyIdentityEdge(
 		IdentityEdgeKey:  edge.fromObjectID + "->" + edge.toObjectID,
 		RelationshipType: edge.relationshipType,
 		Warnings:         index.warnings,
-		EvidenceFactIDs:  payloadcore.CompactStringSlice(edge.factID),
+		EvidenceFactIDs:  payload.CompactStringSlice(edge.factID),
 	}
 	switch edge.relationshipType {
 	case relKubernetesOwnerReference:
@@ -409,7 +409,7 @@ func baseImageDecision(
 		ImageRef:         imageRef,
 		ProvenanceOnly:   true,
 		Warnings:         index.warnings,
-		EvidenceFactIDs:  payloadcore.CompactStringSlice(workload.factID),
+		EvidenceFactIDs:  payload.CompactStringSlice(workload.factID),
 	}
 }
 
@@ -432,7 +432,7 @@ func rejectImage(base KubernetesCorrelationDecision, reason string) KubernetesCo
 }
 
 func appendEvidence(existing []string, more ...string) []string {
-	return payloadcore.UniqueSortedStrings(append(existing, more...))
+	return payload.UniqueSortedStrings(append(existing, more...))
 }
 
 func sortedSourceDigests(distinct map[string]kubernetesSourceTag) []string {

@@ -10,8 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/obscoverage/assets"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/observability/coverage/assets"
 )
 
 type recordingAssetsProjector struct {
@@ -88,7 +88,7 @@ func TestObservabilityCoverageCorrelationHandlerDeltaGenerationNotComplete(t *te
 
 	repo := facts.Envelope{
 		FactID:        "f-repo-1",
-		FactKind:      factload.FactKindRepository,
+		FactKind:      load.FactKindRepository,
 		SchemaVersion: "1.0.0",
 		Payload: map[string]any{
 			"repo_id":          "repo-1",

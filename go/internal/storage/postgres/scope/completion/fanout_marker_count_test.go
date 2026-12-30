@@ -15,6 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 )
@@ -58,8 +59,8 @@ func (s *fanoutStatementStub) ExecContext(context.Context, string, ...any) (sql.
 
 func committedFanoutRows() [][]any { return [][]any{{1, int64(4), 3, 1}} }
 
-func fanoutLease(producer reducercontract.Domain) reducer.CrossScopeCompletionLease {
-	return reducer.CrossScopeCompletionLease{EventID: 7, ProducerDomain: producer, LeaseOwner: "owner", ClaimEpoch: 1}
+func fanoutLease(producer reducercontract.Domain) engine.CrossScopeCompletionLease {
+	return engine.CrossScopeCompletionLease{EventID: 7, ProducerDomain: producer, LeaseOwner: "owner", ClaimEpoch: 1}
 }
 
 // TestFanoutCountsSkippedMarkersAfterTheFanoutCommits pins that the marker

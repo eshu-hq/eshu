@@ -85,7 +85,7 @@ satellite-recorded Ruby parser output (with SHA-256 source drift checks) into
 `BuildCodeRootVerdicts` rather than hand-built fixtures. No dependency on the
 reducer root or any other family subpackage.
 
-The reducer root (`internal/reducer/service.go`) imports this package to
+The reducer root (`internal/reducer/engine/service.go`) imports this package to
 declare the `CodeReachabilityProjectionRunner` field on `Service`, and
 `internal/storage/postgres/code/reachability` (`store.go`, `loader.go`)
 imports it to implement `CodeReachabilityInputLoader` and

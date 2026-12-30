@@ -10,5 +10,5 @@ producers:
     - reducer
 disposition: unconsumed
 no_reducer_reason: Reducer-internal durable resolution fact with no production query, MCP, or storage consumer today (documented exemption).
-no_reducer_evidence: go/internal/reducer/cloudasset/doc.go; docs/internal/design/4784-reducer-derived-fact-governance.md
+no_reducer_evidence: go/internal/reducer/cloud/asset/doc.go; docs/internal/design/4784-reducer-derived-fact-governance.md
 declaration: go/internal/facts/reducer_derived.go:140

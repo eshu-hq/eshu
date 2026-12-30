@@ -6,8 +6,8 @@ package permissions
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy"
 )
 
 // iamCanPerformResourceTypeOfARN classifies a non-IAM AWS resource ARN to the
@@ -76,13 +76,13 @@ func iamCanPerformResourceTypeOfARN(arn string) string {
 // the resolved uid, the resolution mode (exact_arn / single_glob), and the status.
 func resolveIAMCanPerformTarget(
 	targets iamCanPerformTargetIndex,
-	grant iampolicy.PrincipalGrant,
+	grant policy.PrincipalGrant,
 	entry Action,
-) (string, string, iampolicy.TargetStatus) {
+) (string, string, policy.TargetStatus) {
 	index := targets.local
-	resources := iampolicy.CollectTrustedResources(grant.StatementsCovering(entry.Action))
+	resources := policy.CollectTrustedResources(grant.StatementsCovering(entry.Action))
 	if len(resources) == 0 {
-		return "", "", iampolicy.TargetUnresolved
+		return "", "", policy.TargetUnresolved
 	}
 
 	exactMatches := make(map[string]struct{})
@@ -98,7 +98,7 @@ func resolveIAMCanPerformTarget(
 				if iamCanPerformResourceTypeOfARN(arn) != entry.ExpectedResourceType {
 					continue
 				}
-				if iampolicy.GlobMatch(pattern, arn) {
+				if policy.GlobMatch(pattern, arn) {
 					globMatches[uid] = struct{}{}
 				}
 			}
@@ -113,9 +113,9 @@ func resolveIAMCanPerformTarget(
 	// exact_arn. Only when there is no exact match do glob matches decide.
 	switch {
 	case len(exactMatches) == 1:
-		return singleUID(exactMatches), iamCanPerformResolutionExactARN, iampolicy.TargetResolved
+		return singleUID(exactMatches), iamCanPerformResolutionExactARN, policy.TargetResolved
 	case len(exactMatches) > 1:
-		return "", "", iampolicy.TargetAmbiguous
+		return "", "", policy.TargetAmbiguous
 	}
 
 	merged := make(map[string]struct{}, len(globMatches))
@@ -124,14 +124,14 @@ func resolveIAMCanPerformTarget(
 	}
 	switch {
 	case len(merged) == 1:
-		return singleUID(merged), iamCanPerformResolutionSingleGlob, iampolicy.TargetResolved
+		return singleUID(merged), iamCanPerformResolutionSingleGlob, policy.TargetResolved
 	case len(merged) > 1:
-		return "", "", iampolicy.TargetAmbiguous
+		return "", "", policy.TargetAmbiguous
 	case sawWildcard:
 		// A bare "*" (or only-glob with no scanned match) names no single node.
-		return "", "", iampolicy.TargetAmbiguous
+		return "", "", policy.TargetAmbiguous
 	}
-	return "", "", iampolicy.TargetUnresolved
+	return "", "", policy.TargetUnresolved
 }
 
 // iamCanPerformTargetIndex pairs the permission scope's own join index with
@@ -140,8 +140,8 @@ func resolveIAMCanPerformTarget(
 // view holds only exactly-named ARNs and a glob over it could report one match
 // where the account has several.
 type iamCanPerformTargetIndex struct {
-	local      cloudjoin.CloudResourceJoinIndex
-	crossScope cloudjoin.CloudResourceJoinIndex
+	local      join.CloudResourceJoinIndex
+	crossScope join.CloudResourceJoinIndex
 }
 
 // exactUID resolves an exact ARN, preferring the permission's own scope.

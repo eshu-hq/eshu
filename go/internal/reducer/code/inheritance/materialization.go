@@ -13,10 +13,10 @@ import (
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
@@ -49,7 +49,7 @@ var inheritanceContentEntityTypes = []string{
 // them under file-scoped partition keys and the #2898 refresh fence owns the
 // single per-repo retract.
 type IntentWriter interface {
-	UpsertIntents(ctx context.Context, rows []sharedintent.Row) error
+	UpsertIntents(ctx context.Context, rows []model.Row) error
 }
 
 // MaterializationHandler reduces one inheritance follow-up into
@@ -59,7 +59,7 @@ type IntentWriter interface {
 // each edge gets a write-only per-edge intent under a file-scoped partition key
 // fenced behind that refresh (#2867).
 type MaterializationHandler struct {
-	FactLoader   factload.FactLoader
+	FactLoader   load.FactLoader
 	IntentWriter IntentWriter
 }
 
@@ -111,7 +111,7 @@ func (h MaterializationHandler) Handle(
 	deltaScope := BuildDeltaScope(envelopes)
 	repoIDs, rows := ExtractRows(envelopes)
 	repoIDs = mergeInheritanceRepositoryIDs(repoIDs, deltaScope.RepositoryIDs)
-	contextByRepoID := schemadecode.BuildProjectionContexts(envelopes, intent.GenerationID)
+	contextByRepoID := schema.BuildProjectionContexts(envelopes, intent.GenerationID)
 
 	// Diagnostic inputs for the rc-12 (INHERITS) gate flake: an intermittent
 	// rc-12=0 on loaded CI must be root-caused from logs alone (it does not
@@ -250,13 +250,13 @@ func ExtractRows(envelopes []facts.Envelope) ([]string, []map[string]any) {
 			continue
 		}
 
-		entityType := payloadcore.SemanticPayloadString(env.Payload, "entity_type")
+		entityType := payload.SemanticPayloadString(env.Payload, "entity_type")
 		if _, ok := inheritableEntityTypes[entityType]; !ok {
 			continue
 		}
 
-		repoID := payloadcore.SemanticPayloadString(env.Payload, "repo_id")
-		childEntityID := payloadcore.SemanticPayloadString(env.Payload, "entity_id")
+		repoID := payload.SemanticPayloadString(env.Payload, "repo_id")
+		childEntityID := payload.SemanticPayloadString(env.Payload, "entity_id")
 		if repoID == "" || childEntityID == "" {
 			continue
 		}
@@ -280,7 +280,7 @@ func ExtractRows(envelopes []facts.Envelope) ([]string, []map[string]any) {
 			}
 			seenEdges[edgeKey] = struct{}{}
 
-			rows = append(rows, declaredInheritanceRow(childEntityID, entityType, payloadcore.SemanticPayloadString(env.Payload, inheritanceEntityPathKey), parent, repoID, "INHERITS"))
+			rows = append(rows, declaredInheritanceRow(childEntityID, entityType, payload.SemanticPayloadString(env.Payload, inheritanceEntityPathKey), parent, repoID, "INHERITS"))
 		}
 
 		if _, implementer := implementerEntityTypes[entityType]; implementer {
@@ -298,7 +298,7 @@ func ExtractRows(envelopes []facts.Envelope) ([]string, []map[string]any) {
 					continue
 				}
 				seenEdges[edgeKey] = struct{}{}
-				rows = append(rows, inheritanceRowWithMethod(childEntityID, entityType, payloadcore.SemanticPayloadString(env.Payload, inheritanceEntityPathKey), parent, repoID, "IMPLEMENTS", implementsMethod))
+				rows = append(rows, inheritanceRowWithMethod(childEntityID, entityType, payload.SemanticPayloadString(env.Payload, inheritanceEntityPathKey), parent, repoID, "IMPLEMENTS", implementsMethod))
 			}
 		}
 
@@ -319,7 +319,7 @@ func ExtractRows(envelopes []facts.Envelope) ([]string, []map[string]any) {
 				}
 				seenEdges[edgeKey] = struct{}{}
 
-				rows = append(rows, declaredInheritanceRow(childEntityID, entityType, payloadcore.SemanticPayloadString(env.Payload, inheritanceEntityPathKey), parent, repoID, "OVERRIDES"))
+				rows = append(rows, declaredInheritanceRow(childEntityID, entityType, payload.SemanticPayloadString(env.Payload, inheritanceEntityPathKey), parent, repoID, "OVERRIDES"))
 			}
 
 			for _, aliasedTrait := range inheritanceTraitAliasTargets(adaptation) {
@@ -334,7 +334,7 @@ func ExtractRows(envelopes []facts.Envelope) ([]string, []map[string]any) {
 				}
 				seenEdges[edgeKey] = struct{}{}
 
-				rows = append(rows, declaredInheritanceRow(childEntityID, entityType, payloadcore.SemanticPayloadString(env.Payload, inheritanceEntityPathKey), parent, repoID, "ALIASES"))
+				rows = append(rows, declaredInheritanceRow(childEntityID, entityType, payload.SemanticPayloadString(env.Payload, inheritanceEntityPathKey), parent, repoID, "ALIASES"))
 			}
 
 			aliasMapping, ok := inheritanceTraitAliasMapping(adaptation)
@@ -344,7 +344,7 @@ func ExtractRows(envelopes []facts.Envelope) ([]string, []map[string]any) {
 
 			childMethod, childOK := methodIndex[inheritanceMethodIndexKey{
 				repoID:       repoID,
-				classContext: payloadcore.SemanticPayloadString(env.Payload, "entity_name"),
+				classContext: payload.SemanticPayloadString(env.Payload, "entity_name"),
 				name:         aliasMapping.AliasMethodName,
 			}]
 			parentMethod, parentOK := methodIndex[inheritanceMethodIndexKey{
@@ -367,10 +367,10 @@ func ExtractRows(envelopes []facts.Envelope) ([]string, []map[string]any) {
 	}
 
 	sort.Slice(rows, func(i, j int) bool {
-		left := payloadcore.AnyToString(rows[i]["child_entity_id"]) + "->" + payloadcore.AnyToString(rows[i]["parent_entity_id"])
-		right := payloadcore.AnyToString(rows[j]["child_entity_id"]) + "->" + payloadcore.AnyToString(rows[j]["parent_entity_id"])
+		left := payload.AnyToString(rows[i]["child_entity_id"]) + "->" + payload.AnyToString(rows[i]["parent_entity_id"])
+		right := payload.AnyToString(rows[j]["child_entity_id"]) + "->" + payload.AnyToString(rows[j]["parent_entity_id"])
 		if left == right {
-			return payloadcore.AnyToString(rows[i]["repo_id"]) < payloadcore.AnyToString(rows[j]["repo_id"])
+			return payload.AnyToString(rows[i]["repo_id"]) < payload.AnyToString(rows[j]["repo_id"])
 		}
 		return left < right
 	})
@@ -428,13 +428,13 @@ func buildInheritanceEntityIndex(envelopes []facts.Envelope) map[inheritanceInde
 		if env.FactKind != "content_entity" {
 			continue
 		}
-		entityType := payloadcore.SemanticPayloadString(env.Payload, "entity_type")
+		entityType := payload.SemanticPayloadString(env.Payload, "entity_type")
 		if _, ok := inheritableEntityTypes[entityType]; !ok {
 			continue
 		}
-		repoID := payloadcore.SemanticPayloadString(env.Payload, "repo_id")
-		entityName := payloadcore.SemanticPayloadString(env.Payload, "entity_name")
-		entityID := payloadcore.SemanticPayloadString(env.Payload, "entity_id")
+		repoID := payload.SemanticPayloadString(env.Payload, "repo_id")
+		entityName := payload.SemanticPayloadString(env.Payload, "entity_name")
+		entityID := payload.SemanticPayloadString(env.Payload, "entity_id")
 		if repoID == "" || entityName == "" || entityID == "" {
 			continue
 		}
@@ -450,7 +450,7 @@ func buildInheritanceEntityIndex(envelopes []facts.Envelope) map[inheritanceInde
 			index[key] = inheritanceEntityRef{
 				id:         entityID,
 				entityType: entityType,
-				path:       payloadcore.SemanticPayloadString(env.Payload, inheritanceEntityPathKey),
+				path:       payload.SemanticPayloadString(env.Payload, inheritanceEntityPathKey),
 			}
 		}
 	}
@@ -463,13 +463,13 @@ func buildInheritanceMethodIndex(envelopes []facts.Envelope) map[inheritanceMeth
 		if env.FactKind != "content_entity" {
 			continue
 		}
-		if payloadcore.SemanticPayloadString(env.Payload, "entity_type") != "Function" {
+		if payload.SemanticPayloadString(env.Payload, "entity_type") != "Function" {
 			continue
 		}
-		repoID := payloadcore.SemanticPayloadString(env.Payload, "repo_id")
-		classContext := payloadcore.SemanticPayloadMetadataString(env.Payload, "class_context")
-		entityName := payloadcore.SemanticPayloadString(env.Payload, "entity_name")
-		entityID := payloadcore.SemanticPayloadString(env.Payload, "entity_id")
+		repoID := payload.SemanticPayloadString(env.Payload, "repo_id")
+		classContext := payload.SemanticPayloadMetadataString(env.Payload, "class_context")
+		entityName := payload.SemanticPayloadString(env.Payload, "entity_name")
+		entityID := payload.SemanticPayloadString(env.Payload, "entity_id")
 		if repoID == "" || classContext == "" || entityName == "" || entityID == "" {
 			continue
 		}
@@ -485,7 +485,7 @@ func buildInheritanceMethodIndex(envelopes []facts.Envelope) map[inheritanceMeth
 			index[key] = inheritanceEntityRef{
 				id:         entityID,
 				entityType: "Function",
-				path:       payloadcore.SemanticPayloadString(env.Payload, inheritanceEntityPathKey),
+				path:       payload.SemanticPayloadString(env.Payload, inheritanceEntityPathKey),
 			}
 		}
 	}

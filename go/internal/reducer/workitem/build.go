@@ -14,8 +14,8 @@ import (
 	workitemv1 "github.com/eshu-hq/eshu-sdk/factschema/workitem/v1"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workitem/graphmodel"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fenced"
 	pgworkitem "github.com/eshu-hq/eshu/go/internal/storage/postgres/workitem/readmodel"
@@ -27,7 +27,7 @@ var factKinds = []string{facts.WorkItemRecordFactKind, facts.WorkItemExternalLin
 // built is one scope generation's write plus the facts it quarantined.
 type built struct {
 	write       pgworkitem.Write
-	quarantined []factdecode.QuarantinedFact
+	quarantined []decode.QuarantinedFact
 	// orphanLinks counts external links whose work item record is not in the
 	// generation; they are not stored (the record's own generation already
 	// wrote its links).
@@ -59,7 +59,7 @@ func buildWrite(envelopes []facts.Envelope, scopeID, generationID string) (built
 		if err == nil {
 			continue
 		}
-		q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+		q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 		if fatal != nil {
 			return built{}, fatal
 		}
@@ -113,7 +113,7 @@ func wins(item, prior pgworkitem.WorkItem) bool {
 }
 
 func appendRecord(write *pgworkitem.Write, env facts.Envelope) error {
-	record, err := schemadecode.DecodeWorkItemRecord(env)
+	record, err := schema.DecodeWorkItemRecord(env)
 	if err != nil {
 		return err
 	}
@@ -121,11 +121,11 @@ func appendRecord(write *pgworkitem.Write, env facts.Envelope) error {
 	workItemKey := strings.TrimSpace(record.WorkItemKey)
 	switch {
 	case key.Provider == "":
-		return factdecode.BlankIdentityError(env.FactKind, "provider")
+		return decode.BlankIdentityError(env.FactKind, "provider")
 	case key.ProviderWorkItemID == "":
-		return factdecode.BlankIdentityError(env.FactKind, "provider_work_item_id")
+		return decode.BlankIdentityError(env.FactKind, "provider_work_item_id")
 	case workItemKey == "":
-		return factdecode.BlankIdentityError(env.FactKind, "work_item_key")
+		return decode.BlankIdentityError(env.FactKind, "work_item_key")
 	}
 	fence := fenced.Fence{GenerationID: env.GenerationID, Token: env.FencingToken, ObservedAt: env.ObservedAt}
 	if env.IsTombstone {
@@ -165,17 +165,17 @@ func appendRecord(write *pgworkitem.Write, env facts.Envelope) error {
 // (provider, work_item_key). A tombstoned link is dropped: the issue's
 // record re-projects its full link set from the same generation.
 func collectLink(links map[string][]pgworkitem.ExternalLink, env facts.Envelope) error {
-	link, err := schemadecode.DecodeWorkItemExternalLink(env)
+	link, err := schema.DecodeWorkItemExternalLink(env)
 	if err != nil {
 		return err
 	}
 	provider := strings.TrimSpace(link.Provider)
 	if provider == "" {
-		return factdecode.BlankIdentityError(env.FactKind, "provider")
+		return decode.BlankIdentityError(env.FactKind, "provider")
 	}
 	id, key := deref(link.ProviderWorkItemID), deref(link.WorkItemKey)
 	if id == "" && key == "" {
-		return factdecode.BlankIdentityError(env.FactKind, "provider_work_item_id")
+		return decode.BlankIdentityError(env.FactKind, "provider_work_item_id")
 	}
 	if env.IsTombstone {
 		return nil
@@ -304,7 +304,7 @@ func parseOptionalTime(kind, field string, value *string) (*time.Time, error) {
 	}
 	parsed, err := time.Parse(time.RFC3339Nano, raw)
 	if err != nil {
-		return nil, factdecode.NewFactDecodeError(kind, &factschema.DecodeError{
+		return nil, decode.NewFactDecodeError(kind, &factschema.DecodeError{
 			FactKind:       kind,
 			Classification: factschema.ClassificationInputInvalid,
 			Field:          field,

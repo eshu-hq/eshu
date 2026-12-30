@@ -9,9 +9,9 @@ import (
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
@@ -149,7 +149,7 @@ func (s *PackageExpansionBoundState) observe(envelopes []facts.Envelope) {
 				continue
 			}
 			cveID := suppress.SupplyChainCVEID(envelope.Payload)
-			advisoryID := payloadcore.PayloadStr(envelope.Payload, "advisory_id")
+			advisoryID := payload.PayloadStr(envelope.Payload, "advisory_id")
 			if !s.isSeeded(cveID, advisoryID) {
 				continue
 			}
@@ -219,11 +219,11 @@ func (s *PackageExpansionBoundState) split(filter SupplyChainImpactFactFilter, e
 	for _, envelope := range envelopes {
 		switch envelope.FactKind {
 		case chain.SBOMComponentFactKind:
-			if _, ownDoc := ownDocs[payloadcore.PayloadStr(envelope.Payload, "document_id")]; envelope.ScopeID != s.ownScopeID && !ownDoc {
+			if _, ownDoc := ownDocs[payload.PayloadStr(envelope.Payload, "document_id")]; envelope.ScopeID != s.ownScopeID && !ownDoc {
 				continue
 			}
-			addAnchor(ownedPkgIDs, payloadcore.PayloadStr(envelope.Payload, "package_id"))
-			addPURL(ownedPURLs, payloadcore.PayloadStr(envelope.Payload, "purl"))
+			addAnchor(ownedPkgIDs, payload.PayloadStr(envelope.Payload, "package_id"))
+			addPURL(ownedPURLs, payload.PayloadStr(envelope.Payload, "purl"))
 		case correlation.PackageConsumptionFactKind,
 			chain.VulnerabilityGoModuleEvidenceFactKind,
 			facts.SecurityAlertRepositoryAlertFactKind,
@@ -231,16 +231,16 @@ func (s *PackageExpansionBoundState) split(filter SupplyChainImpactFactFilter, e
 			if envelope.ScopeID != s.ownScopeID {
 				continue
 			}
-			addAnchor(ownedPkgIDs, payloadcore.PayloadStr(envelope.Payload, "package_id"))
+			addAnchor(ownedPkgIDs, payload.PayloadStr(envelope.Payload, "package_id"))
 		case chain.VulnerabilitySuppressionFactKind:
 			if envelope.ScopeID != s.ownScopeID {
 				continue
 			}
-			if scope := payloadcore.PayloadMap(envelope.Payload, "scope"); scope != nil {
-				addAnchor(ownedPkgIDs, payloadcore.PayloadStr(scope, "package_id"))
-				addPURL(ownedPURLs, payloadcore.PayloadStr(scope, "purl"))
+			if scope := payload.PayloadMap(envelope.Payload, "scope"); scope != nil {
+				addAnchor(ownedPkgIDs, payload.PayloadStr(scope, "package_id"))
+				addPURL(ownedPURLs, payload.PayloadStr(scope, "purl"))
 			}
-		case factload.FactKindContentEntity:
+		case load.FactKindContentEntity:
 			if envelope.ScopeID != s.ownScopeID {
 				continue
 			}
@@ -251,15 +251,15 @@ func (s *PackageExpansionBoundState) split(filter SupplyChainImpactFactFilter, e
 				}
 			}
 		case chain.VulnerabilityAffectedPackageFactKind:
-			purl := payloadcore.PayloadStr(envelope.Payload, "purl")
-			pkgID := advisory.CanonicalSupplyChainAffectedPackageID(payloadcore.PayloadStr(envelope.Payload, "package_id"), purl)
-			eco := payloadcore.PayloadStr(envelope.Payload, "ecosystem")
+			purl := payload.PayloadStr(envelope.Payload, "purl")
+			pkgID := advisory.CanonicalSupplyChainAffectedPackageID(payload.PayloadStr(envelope.Payload, "package_id"), purl)
+			eco := payload.PayloadStr(envelope.Payload, "ecosystem")
 			if envelope.ScopeID == s.ownScopeID && (advisory.OsPackageClassEcosystem(eco) || version.OsPackageFamilyFromPURL(purl) != "") {
 				addAnchor(ownedPkgIDs, pkgID)
 				addPURL(ownedPURLs, purl)
 				continue
 			}
-			if s.isSeeded(suppress.SupplyChainCVEID(envelope.Payload), payloadcore.PayloadStr(envelope.Payload, "advisory_id")) {
+			if s.isSeeded(suppress.SupplyChainCVEID(envelope.Payload), payload.PayloadStr(envelope.Payload, "advisory_id")) {
 				addAnchor(seedPkgIDs, pkgID)
 				addPURL(seedPURLs, purl)
 			}
@@ -311,10 +311,10 @@ func (s *PackageExpansionBoundState) split(filter SupplyChainImpactFactFilter, e
 
 	requestedSeedPkg := finding.UnionSortedStrings(requested.PackageIDs, requested.SeedPackageIDs)
 	requestedSeedPURL := finding.UnionSortedStrings(requested.PURLs, requested.SeedPURLs)
-	filter.PackageIDs = missingStringValues(payloadcore.UniqueSortedStrings(ownedPkg), requested.PackageIDs)
-	filter.SeedPackageIDs = missingStringValues(payloadcore.UniqueSortedStrings(seedPkg), requestedSeedPkg)
-	filter.PURLs = missingStringValues(payloadcore.UniqueSortedStrings(ownedPURL), requested.PURLs)
-	filter.SeedPURLs = missingStringValues(payloadcore.UniqueSortedStrings(seedPURL), requestedSeedPURL)
+	filter.PackageIDs = missingStringValues(payload.UniqueSortedStrings(ownedPkg), requested.PackageIDs)
+	filter.SeedPackageIDs = missingStringValues(payload.UniqueSortedStrings(seedPkg), requestedSeedPkg)
+	filter.PURLs = missingStringValues(payload.UniqueSortedStrings(ownedPURL), requested.PURLs)
+	filter.SeedPURLs = missingStringValues(payload.UniqueSortedStrings(seedPURL), requestedSeedPURL)
 	filter = s.dropForeignSeedPackageAlertAndSuppressionCVEs(filter, envelopes, ownedPkgIDs, ownedPURLs)
 
 	suppressed := len(suppressedPkg) + len(suppressedPURL)
@@ -371,29 +371,29 @@ func (s *PackageExpansionBoundState) dropForeignSeedPackageAlertAndSuppressionCV
 	for _, env := range envelopes {
 		switch env.FactKind {
 		case facts.SecurityAlertRepositoryAlertFactKind:
-			if env.ScopeID != s.ownScopeID && !hasOwnedAnchor(payloadcore.PayloadStr(env.Payload, "package_id"), "") {
+			if env.ScopeID != s.ownScopeID && !hasOwnedAnchor(payload.PayloadStr(env.Payload, "package_id"), "") {
 				continue
 			}
-			for _, id := range payloadcore.PayloadStrings(env.Payload, "cve_id", "cve_ids") {
+			for _, id := range payload.PayloadStrings(env.Payload, "cve_id", "cve_ids") {
 				allowCVE(id)
 			}
 		case chain.VulnerabilitySuppressionFactKind:
-			scope := payloadcore.PayloadMap(env.Payload, "scope")
+			scope := payload.PayloadMap(env.Payload, "scope")
 			if scope == nil {
 				continue
 			}
-			if env.ScopeID != s.ownScopeID && !hasOwnedAnchor(payloadcore.PayloadStr(scope, "package_id"), payloadcore.PayloadStr(scope, "purl")) {
+			if env.ScopeID != s.ownScopeID && !hasOwnedAnchor(payload.PayloadStr(scope, "package_id"), payload.PayloadStr(scope, "purl")) {
 				continue
 			}
-			allowCVE(payloadcore.PayloadStr(scope, "cve_id"))
-			allowAdv(payloadcore.PayloadStr(scope, "advisory_id"))
+			allowCVE(payload.PayloadStr(scope, "cve_id"))
+			allowAdv(payload.PayloadStr(scope, "advisory_id"))
 		case chain.VulnerabilityCVEFactKind, chain.VulnerabilityAffectedPackageFactKind, chain.VulnerabilityAffectedProductFactKind:
 			allowCVE(suppress.SupplyChainCVEID(env.Payload))
-			allowAdv(payloadcore.PayloadStr(env.Payload, "advisory_id"))
+			allowAdv(payload.PayloadStr(env.Payload, "advisory_id"))
 		case chain.VulnerabilityEPSSScoreFactKind, chain.VulnerabilityKnownExploitedFactKind:
 			allowCVE(suppress.SupplyChainCVEID(env.Payload))
 		case chain.VulnerabilityGoCallReachabilityFactKind:
-			allowCVE(payloadcore.PayloadStr(env.Payload, "osv_id"))
+			allowCVE(payload.PayloadStr(env.Payload, "osv_id"))
 		}
 	}
 	keep := func(values []string, allowed map[string]struct{}) []string {

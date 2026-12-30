@@ -7,7 +7,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/handle"
 )
@@ -62,7 +62,7 @@ func TestResolveDocumentationWorkloadTargetsLadder(t *testing.T) {
 	}
 	byTarget := map[string]string{}
 	for _, row := range kept {
-		byTarget[payloadcore.AnyToString(row["target_entity_id"])] = payloadcore.AnyToString(row["target_kind"])
+		byTarget[payload.AnyToString(row["target_entity_id"])] = payload.AnyToString(row["target_kind"])
 	}
 	if byTarget["workload:repository:r_alpha:checkout"] != "workload" {
 		t.Fatalf("kept targets = %v, want the full id edge kept", byTarget)
@@ -77,7 +77,7 @@ func TestResolveDocumentationWorkloadTargetsLadder(t *testing.T) {
 		t.Fatalf("kept targets = %v, want non-workload targets untouched", byTarget)
 	}
 	for _, row := range kept {
-		if payloadcore.AnyToString(row["target_entity_id"]) == "workload:checkout" {
+		if payload.AnyToString(row["target_entity_id"]) == "workload:checkout" {
 			t.Fatalf("kept rows contain the spanning handle: ambiguous must drop, never link")
 		}
 	}
@@ -91,7 +91,7 @@ func TestResolveDocumentationWorkloadTargetsNilResolverKeepsLegacy(t *testing.T)
 	if err != nil {
 		t.Fatalf("ResolveDocumentationWorkloadTargets() error = %v", err)
 	}
-	if len(kept) != 1 || payloadcore.AnyToString(kept[0]["target_entity_id"]) != "workload:checkout" {
+	if len(kept) != 1 || payload.AnyToString(kept[0]["target_entity_id"]) != "workload:checkout" {
 		t.Fatalf("kept = %v, want legacy pass-through when unwired", kept)
 	}
 }

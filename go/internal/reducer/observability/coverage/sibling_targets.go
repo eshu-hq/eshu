@@ -11,8 +11,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // loadCrossScopeTargetResources loads sibling-service aws_resource facts for
@@ -37,14 +37,14 @@ import (
 // coverage or flip exact decisions to gaps.
 func loadCrossScopeTargetResources(
 	ctx context.Context,
-	loader cloudjoin.SiblingTargetLoader,
+	loader join.SiblingTargetLoader,
 	intentScopeID string,
 	envelopes []facts.Envelope,
 ) ([]facts.Envelope, error) {
 	if loader == nil {
 		return nil, nil
 	}
-	accountID, region, _, ok := cloudjoin.ParseAWSScopeID(intentScopeID)
+	accountID, region, _, ok := join.ParseAWSScopeID(intentScopeID)
 	if !ok {
 		return nil, nil
 	}
@@ -52,7 +52,7 @@ func loadCrossScopeTargetResources(
 	if len(keys) == 0 {
 		return nil, nil
 	}
-	snapshot, err := loader.LoadSiblingTargets(ctx, cloudjoin.SiblingTargetRequest{
+	snapshot, err := loader.LoadSiblingTargets(ctx, join.SiblingTargetRequest{
 		AccountID:      accountID,
 		Region:         region,
 		ExcludeScopeID: intentScopeID,
@@ -76,7 +76,7 @@ func collectAlarmDimensionKeys(envelopes []facts.Envelope) []string {
 		if env.FactKind != cloud.AWSRelationshipFactKind {
 			continue
 		}
-		relationship, err := schemadecode.DecodeAWSRelationship(env)
+		relationship, err := schema.DecodeAWSRelationship(env)
 		if err != nil || relationship.RelationshipType != relAlarmObservesMetric {
 			continue
 		}
@@ -111,7 +111,7 @@ func collectAlarmDimensionKeys(envelopes []facts.Envelope) []string {
 // bypass the fence into a foreign scope's quarantine signal. Tombstoned
 // siblings pass through because the classifier treats tombstoned-only matches
 // as stale drift signal.
-func fenceSiblingTargetEnvelopes(snapshot cloudjoin.SiblingTargetSnapshot, accountID, region string) []facts.Envelope {
+func fenceSiblingTargetEnvelopes(snapshot join.SiblingTargetSnapshot, accountID, region string) []facts.Envelope {
 	if len(snapshot.Resources) == 0 {
 		return nil
 	}
@@ -126,7 +126,7 @@ func fenceSiblingTargetEnvelopes(snapshot cloudjoin.SiblingTargetSnapshot, accou
 			if env.FactKind != cloud.AWSResourceFactKind {
 				continue
 			}
-			resource, err := schemadecode.DecodeAWSResource(env)
+			resource, err := schema.DecodeAWSResource(env)
 			if err != nil {
 				continue
 			}

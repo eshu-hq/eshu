@@ -14,8 +14,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/obscoverage/assets"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/observability/coverage/assets"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -159,7 +159,7 @@ func TestObservabilityZeroRefreshDeltaRepositoryFactStaysPartial(t *testing.T) {
 	t.Parallel()
 
 	loader := &countingObsFactLoader{facts: []facts.Envelope{{
-		FactID: "repo-1", FactKind: factload.FactKindRepository,
+		FactID: "repo-1", FactKind: load.FactKindRepository,
 		Payload: map[string]any{"delta_generation": true},
 	}}}
 	projector := &probingAssetsProjector{has: true}

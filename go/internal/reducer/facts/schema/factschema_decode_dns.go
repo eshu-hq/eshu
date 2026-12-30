@@ -9,7 +9,7 @@ import (
 	azurev1 "github.com/eshu-hq/eshu-sdk/factschema/azure/v1"
 	gcpv1 "github.com/eshu-hq/eshu-sdk/factschema/gcp/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // DecodeAWSDNSRecord decodes one aws_dns_record envelope into awsv1.DNSRecord
@@ -18,7 +18,7 @@ import (
 func DecodeAWSDNSRecord(env facts.Envelope) (awsv1.DNSRecord, error) {
 	record, err := factschema.DecodeAWSDNSRecord(FactschemaEnvelope(env))
 	if err != nil {
-		return awsv1.DNSRecord{}, factdecode.NewFactDecodeError(factschema.FactKindAWSDNSRecord, err)
+		return awsv1.DNSRecord{}, decode.NewFactDecodeError(factschema.FactKindAWSDNSRecord, err)
 	}
 	return record, nil
 }
@@ -29,7 +29,7 @@ func DecodeAWSDNSRecord(env facts.Envelope) (awsv1.DNSRecord, error) {
 func DecodeGCPDNSRecord(env facts.Envelope) (gcpv1.DNSRecord, error) {
 	record, err := factschema.DecodeGCPDNSRecord(FactschemaEnvelope(env))
 	if err != nil {
-		return gcpv1.DNSRecord{}, factdecode.NewFactDecodeError(factschema.FactKindGCPDNSRecord, err)
+		return gcpv1.DNSRecord{}, decode.NewFactDecodeError(factschema.FactKindGCPDNSRecord, err)
 	}
 	return record, nil
 }
@@ -40,7 +40,7 @@ func DecodeGCPDNSRecord(env facts.Envelope) (gcpv1.DNSRecord, error) {
 func DecodeAzureDNSRecord(env facts.Envelope) (azurev1.DNSRecord, error) {
 	record, err := factschema.DecodeAzureDNSRecord(FactschemaEnvelope(env))
 	if err != nil {
-		return azurev1.DNSRecord{}, factdecode.NewFactDecodeError(factschema.FactKindAzureDNSRecord, err)
+		return azurev1.DNSRecord{}, decode.NewFactDecodeError(factschema.FactKindAzureDNSRecord, err)
 	}
 	return record, nil
 }

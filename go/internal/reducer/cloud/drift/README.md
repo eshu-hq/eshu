@@ -86,7 +86,7 @@ this move is a rename, not a new stage).
 ## Related docs
 
 - `go/internal/reducer/README.md`
-- `go/internal/reducer/multi-cloud-runtime-drift.md`
+- `go/internal/reducer/cloud/drift/multi-cloud-runtime.md`
 - `go/internal/reducer/facts/write/README.md`
 - `go/internal/reducer/facts/payload/README.md`
 - `docs/internal/observability/telemetry-coverage.md`

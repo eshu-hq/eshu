@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // ProjectedNodeRow is one enumerated CodeTaintEvidence node from the graph,
@@ -106,10 +106,10 @@ RETURN n.uid AS node_uid,
 	}
 	var out []ProjectedNodeRow
 	for _, row := range rows {
-		nodeUID := payloadcore.AnyToString(row["node_uid"])
-		scopeID := payloadcore.AnyToString(row["scope_id"])
-		genID := payloadcore.AnyToString(row["generation_id"])
-		evSrc := payloadcore.AnyToString(row["evidence_source"])
+		nodeUID := payload.AnyToString(row["node_uid"])
+		scopeID := payload.AnyToString(row["scope_id"])
+		genID := payload.AnyToString(row["generation_id"])
+		evSrc := payload.AnyToString(row["evidence_source"])
 		if nodeUID == "" || scopeID == "" || genID == "" || evSrc == "" {
 			continue
 		}

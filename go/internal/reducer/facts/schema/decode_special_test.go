@@ -11,8 +11,8 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	ociregistryv1 "github.com/eshu-hq/eshu-sdk/factschema/ociregistry/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	factdecode "github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // TestOCIRegistryWarningDecodeSeam covers the fail-closed OCI warning
@@ -210,7 +210,7 @@ func TestBuildProjectionContexts(t *testing.T) {
 		if !ok {
 			t.Fatalf("contexts = %v, want an entry for the repository", got)
 		}
-		want := sharedintent.ProjectionContext{
+		want := model.ProjectionContext{
 			ScopeID:          "scope-1",
 			AcceptanceUnitID: "github.com/example/repo",
 			SourceRunID:      "run-1",

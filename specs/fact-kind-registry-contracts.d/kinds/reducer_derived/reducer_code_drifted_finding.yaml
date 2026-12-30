@@ -8,5 +8,5 @@ payload_schema_registered: true
 producers:
     - reducer
 reducer_bindings:
-    - codedivergence/codedivergence_write_drifted_findings
+    - divergence/codedivergence_write_drifted_findings
 declaration: go/internal/facts/reducer_derived.go:110

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // addSLSADigestRefs ensures every verified SLSA provenance anchor (issue
@@ -95,10 +95,10 @@ func attachSLSADigestAnchorToExistingRefs(
 		if ref.parsed.Digest != digest {
 			continue
 		}
-		ref.buildProvenanceRepositoryIDs = payloadcore.UniqueSortedStrings(
+		ref.buildProvenanceRepositoryIDs = payload.UniqueSortedStrings(
 			append(ref.buildProvenanceRepositoryIDs, anchor.sourceRepositoryIDs...),
 		)
-		ref.factIDs = payloadcore.UniqueSortedStrings(append(ref.factIDs, anchor.factIDs...))
+		ref.factIDs = payload.UniqueSortedStrings(append(ref.factIDs, anchor.factIDs...))
 		byRef[key] = ref
 		found = true
 	}

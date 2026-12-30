@@ -14,9 +14,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	crossscope "github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -32,7 +32,7 @@ import (
 // pinned in go/internal/storage/postgres.
 
 type stubImpactProducerReadiness struct {
-	state securityalert.ImpactProducerState
+	state alert.ImpactProducerState
 	err   error
 	calls int
 }
@@ -41,7 +41,7 @@ func (s *stubImpactProducerReadiness) ImpactProducerState(
 	_ context.Context,
 	_ string,
 	_ string,
-) (securityalert.ImpactProducerState, error) {
+) (alert.ImpactProducerState, error) {
 	s.calls++
 	return s.state, s.err
 }
@@ -51,9 +51,9 @@ var impactFenceNow = time.Date(2026, 5, 25, 12, 0, 0, 0, time.UTC)
 // pendingImpactFenceHandler builds a handler whose alert has owned dependency
 // evidence and no impact finding, the exact shape that defers.
 func pendingImpactFenceHandler(
-	readiness securityalert.ImpactProducerReadiness,
+	readiness alert.ImpactProducerReadiness,
 	logs *bytes.Buffer,
-) (securityalert.SecurityAlertReconciliationHandler, *recordingSecurityAlertReconciliationWriter) {
+) (alert.SecurityAlertReconciliationHandler, *recordingSecurityAlertReconciliationWriter) {
 	repoID := "repo://github/acme/api"
 	packageID := "npm://registry.npmjs.org/pending-provider-lib"
 	loader := &recordingSecurityAlertReconciliationFactLoader{
@@ -85,7 +85,7 @@ func pendingImpactFenceHandler(
 		},
 	}
 	writer := &recordingSecurityAlertReconciliationWriter{}
-	handler := securityalert.SecurityAlertReconciliationHandler{
+	handler := alert.SecurityAlertReconciliationHandler{
 		FactLoader:                  loader,
 		Writer:                      writer,
 		ExtractManifestConsumptions: correlation.ExtractSecurityAlertManifestConsumptions,
@@ -128,7 +128,7 @@ func TestSecurityAlertReconciliationDefersWithoutSpendingAnAttemptWhileImpactInF
 	t.Parallel()
 
 	for _, attempt := range []int{1, 2, 3, 7} {
-		readiness := &stubImpactProducerReadiness{state: securityalert.ImpactProducerState{
+		readiness := &stubImpactProducerReadiness{state: alert.ImpactProducerState{
 			Pending: 1, Total: 1, NewestInFlightWorkableAt: impactFenceNow.Add(-2 * time.Minute),
 		}}
 		handler, writer := pendingImpactFenceHandler(readiness, nil)
@@ -137,7 +137,7 @@ func TestSecurityAlertReconciliationDefersWithoutSpendingAnAttemptWhileImpactInF
 		if err == nil {
 			t.Fatalf("attempt %d: Handle() error = nil, want the non-counting impact-in-flight deferral", attempt)
 		}
-		if got, want := impactFenceFailureClass(err), securityalert.ImpactNotReadyFailureClass; got != want {
+		if got, want := impactFenceFailureClass(err), alert.ImpactNotReadyFailureClass; got != want {
 			t.Fatalf("attempt %d: failure class = %q, want %q (a counting class spends the attempt budget)", attempt, got, want)
 		}
 		if retryable, ok := err.(interface{ Retryable() bool }); !ok || !retryable.Retryable() {
@@ -163,7 +163,7 @@ func TestSecurityAlertReconciliationFallsBackToTheCountingWaitPastTheProducerBou
 	t.Parallel()
 
 	stale := impactFenceNow.Add(-crossscope.ProducerReadinessMaxWait - time.Minute)
-	readiness := &stubImpactProducerReadiness{state: securityalert.ImpactProducerState{
+	readiness := &stubImpactProducerReadiness{state: alert.ImpactProducerState{
 		Retrying: 1, Total: 1, NewestInFlightWorkableAt: stale,
 	}}
 	handler, writer := pendingImpactFenceHandler(readiness, nil)
@@ -195,7 +195,7 @@ func TestSecurityAlertReconciliationFallsBackToTheCountingWaitPastTheProducerBou
 func TestSecurityAlertReconciliationGiveUpIsVisible(t *testing.T) {
 	t.Parallel()
 
-	readiness := &stubImpactProducerReadiness{state: securityalert.ImpactProducerState{Failed: 1, Total: 1}}
+	readiness := &stubImpactProducerReadiness{state: alert.ImpactProducerState{Failed: 1, Total: 1}}
 	var logs bytes.Buffer
 	handler, writer := pendingImpactFenceHandler(readiness, &logs)
 
@@ -243,7 +243,7 @@ func TestSecurityAlertReconciliationProbeErrorIsCountingAndNeverAWait(t *testing
 	if err == nil {
 		t.Fatal("Handle() error = nil, want the probe failure")
 	}
-	if got := impactFenceFailureClass(err); got == securityalert.ImpactNotReadyFailureClass {
+	if got := impactFenceFailureClass(err); got == alert.ImpactNotReadyFailureClass {
 		t.Fatalf("probe failure classified %q: a failed probe must never read as a non-counting wait", got)
 	}
 	if reducercontract.IsExpectedWait(err) {
@@ -297,12 +297,12 @@ func TestSecurityAlertReconciliationImpactWaitCounterRecordsEveryOutcome(t *test
 	cases := []struct {
 		outcome string
 		attempt int
-		state   securityalert.ImpactProducerState
+		state   alert.ImpactProducerState
 	}{
-		{securityalert.ImpactWaitDeferredInFlight, 1, securityalert.ImpactProducerState{Pending: 1, Total: 1}},
-		{securityalert.ImpactWaitGaveUpUnmatched, 3, securityalert.ImpactProducerState{Failed: 1, Total: 1}},
-		{securityalert.ImpactWaitProducerSettled, 3, securityalert.ImpactProducerState{Succeeded: 1, Total: 1}},
-		{securityalert.ImpactWaitGaveUpBoundExceeded, 3, securityalert.ImpactProducerState{Retrying: 1, Total: 1, NewestInFlightWorkableAt: stale}},
+		{alert.ImpactWaitDeferredInFlight, 1, alert.ImpactProducerState{Pending: 1, Total: 1}},
+		{alert.ImpactWaitGaveUpUnmatched, 3, alert.ImpactProducerState{Failed: 1, Total: 1}},
+		{alert.ImpactWaitProducerSettled, 3, alert.ImpactProducerState{Succeeded: 1, Total: 1}},
+		{alert.ImpactWaitGaveUpBoundExceeded, 3, alert.ImpactProducerState{Retrying: 1, Total: 1, NewestInFlightWorkableAt: stale}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.outcome, func(t *testing.T) {

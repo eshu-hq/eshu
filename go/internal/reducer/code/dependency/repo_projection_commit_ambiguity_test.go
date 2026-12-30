@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestRepoDependencyProjectionRunnerReplaysAmbiguousCommittedWriteExactly(t *testing.T) {
@@ -41,14 +41,14 @@ func TestRepoDependencyProjectionRunnerReplaysAmbiguousCommittedWriteExactly(t *
 			t.Parallel()
 
 			active := repoDependencyAmbiguousCommitIntent("active", repoID, newTarget, "run-new", "gen-new", now)
-			rows := []sharedintent.Row{active}
+			rows := []model.Row{active}
 			if tc.includeOld {
 				stale := repoDependencyAmbiguousCommitIntent("stale", repoID, oldTarget, "run-old", "gen-old", now.Add(-time.Second))
-				rows = append([]sharedintent.Row{stale}, rows...)
+				rows = append([]model.Row{stale}, rows...)
 			}
 			reader := &fakeRepoDependencyIntentStore{
-				pendingByDomain:         append([]sharedintent.Row(nil), rows...),
-				pendingByAcceptanceUnit: map[string][]sharedintent.Row{repoID: append([]sharedintent.Row(nil), rows...)},
+				pendingByDomain:         append([]model.Row(nil), rows...),
+				pendingByAcceptanceUnit: map[string][]model.Row{repoID: append([]model.Row(nil), rows...)},
 				leaseGranted:            true,
 			}
 			writer := newCommitAmbiguityRepoDependencyWriter(repoID, tc.initialEdge)
@@ -57,7 +57,7 @@ func TestRepoDependencyProjectionRunnerReplaysAmbiguousCommittedWriteExactly(t *
 				LeaseManager:       reader,
 				AcceptanceUnitGate: reader,
 				EdgeWriter:         writer,
-				AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+				AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 					if key.AcceptanceUnitID != repoID {
 						return "", false
 					}
@@ -97,14 +97,14 @@ func TestRepoDependencyProjectionRunnerReplaysAmbiguousCommittedWriteExactly(t *
 func repoDependencyAmbiguousCommitIntent(
 	intentID, repoID, targetID, sourceRunID, generationID string,
 	createdAt time.Time,
-) sharedintent.Row {
+) model.Row {
 	return repoDependencyIntentRow(
 		intentID, "scope-a", repoID, repoID, sourceRunID, generationID, createdAt,
 		map[string]any{
 			"repo_id":           repoID,
 			"target_repo_id":    targetID,
 			"relationship_type": "DEPENDS_ON",
-			"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+			"evidence_source":   repo.CrossRepoEvidenceSource,
 			"resolved_id":       "resolved-new",
 		},
 	)
@@ -130,7 +130,7 @@ func newCommitAmbiguityRepoDependencyWriter(repoID, initialTarget string) *commi
 }
 
 func (w *commitAmbiguityRepoDependencyWriter) RetractEdges(
-	_ context.Context, _ string, rows []sharedintent.Row, _ string,
+	_ context.Context, _ string, rows []model.Row, _ string,
 ) error {
 	w.retractAttempts++
 	for _, row := range rows {
@@ -150,8 +150,8 @@ func (w *commitAmbiguityRepoDependencyWriter) RetractEdges(
 }
 
 func (w *commitAmbiguityRepoDependencyWriter) WriteEdges(
-	_ context.Context, _ string, rows []sharedintent.Row, _ string,
-) (sharedintent.WriteReport, error) {
+	_ context.Context, _ string, rows []model.Row, _ string,
+) (model.WriteReport, error) {
 	w.writeAttempts++
 	for _, row := range rows {
 		repoID := repoDependencyPayloadString(row, "repo_id")
@@ -161,9 +161,9 @@ func (w *commitAmbiguityRepoDependencyWriter) WriteEdges(
 		w.artifacts[repoID+"|"+resolvedID] = struct{}{}
 	}
 	if w.writeAttempts == 1 {
-		return sharedintent.WriteReport{}, &neo4jdriver.ConnectivityError{Inner: errors.New("Connection lost during commit: EOF")}
+		return model.WriteReport{}, &neo4jdriver.ConnectivityError{Inner: errors.New("Connection lost during commit: EOF")}
 	}
-	return sharedintent.WriteReport{}, nil
+	return model.WriteReport{}, nil
 }
 
 func (w *commitAmbiguityRepoDependencyWriter) assertExactState(

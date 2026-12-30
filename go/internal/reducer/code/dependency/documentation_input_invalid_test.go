@@ -11,7 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 // TestExtractDocumentationEdgeRowsQuarantinesMissingDocumentID proves the
@@ -282,7 +282,7 @@ func TestBuildDocumentationDeltaScopeWithQuarantineQuarantinesMissingDocumentID(
 	// unrelated repo-delta-path candidate-id synthesis (changedCandidateDocumentIDs)
 	// would otherwise mask a decode-quarantine regression in this assertion.
 	repoDelta := facts.Envelope{
-		FactKind: factload.FactKindRepository,
+		FactKind: load.FactKindRepository,
 		Payload: map[string]any{
 			"repo_id":                      "repo-123",
 			"local_path":                   "/repo",

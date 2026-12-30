@@ -25,10 +25,10 @@
 
 # Hand-derived, and non-vacuous now a fault cell exists:
 # declaration.Handler embeds `FactLoader factload.FactLoader`
-# (go/internal/reducer/runtime/declaration/handler.go:68)
+# (go/internal/reducer/workload/runtime/declaration/handler.go:68)
 # and Handle refuses to run without it (:83-85) before passing it to its
 # fact load (:90). The loader is factload.LoadFactsForKinds
-# (go/internal/reducer/factload/loader.go:55-63),
+# (go/internal/reducer/facts/load/loader.go:55-63),
 # which lists through the postgres fact store's kind-filtered page queries
 # over FROM fact_records
 # (go/internal/storage/postgres/facts_filtered.go:49,75,118,145), so an
@@ -92,6 +92,6 @@ IFA_FAMILY_RETRY_BASELINE_VAR[runtime_declaration]=""
 # instead.
 IFA_FAMILY_FAULT_SHARED_DRIVE[runtime_declaration]="0"
 
-IFA_FAMILY_HANDLER_GO_FILE[runtime_declaration]="go/internal/reducer/runtime/declaration/handler.go"
+IFA_FAMILY_HANDLER_GO_FILE[runtime_declaration]="go/internal/reducer/workload/runtime/declaration/handler.go"
 
 IFA_FAMILY_NAMES+=(runtime_declaration)

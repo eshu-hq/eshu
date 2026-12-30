@@ -6,8 +6,8 @@ package version
 import (
 	"testing"
 
+	supplychainmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // eventRange builds one range from events written as "i:2.0.0", "f:2.5.0",

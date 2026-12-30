@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write/testutil"
 )
 
 // TestBuildPackageConsumptionDecisionsAdmitsComposerLockfileExactVersion
@@ -172,7 +172,7 @@ func composerLockManifestDependencyFact(
 ) facts.Envelope {
 	return facts.Envelope{
 		FactID:        "composer-lock-dep:" + repositoryID + ":" + factSuffix,
-		FactKind:      factload.FactKindContentEntity,
+		FactKind:      load.FactKindContentEntity,
 		ObservedAt:    observedAt,
 		IsTombstone:   false,
 		SourceRef:     facts.Ref{SourceSystem: "git"},

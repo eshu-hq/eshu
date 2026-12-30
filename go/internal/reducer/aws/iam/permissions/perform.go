@@ -9,11 +9,11 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // Skip reason labels for the CAN_PERFORM skipped counter. They are the bounded
@@ -84,7 +84,7 @@ type IAMCanPerformResult struct {
 	// Quarantined carries the facts skipped as input_invalid during decode (a
 	// missing required identity field), so the handler emits a visible per-fact
 	// dead-letter while the valid facts still project.
-	Quarantined []factdecode.QuarantinedFact
+	Quarantined []decode.QuarantinedFact
 }
 
 // iamCanPerformEdgeAccumulator collects, per (principal, resource) edge identity,
@@ -129,11 +129,11 @@ func buildIAMCanPerformLocalIndex(
 	resourceEnvelopes []facts.Envelope,
 	permissionEnvelopes []facts.Envelope,
 	resourcePolicyEnvelopes []facts.Envelope,
-) (cloudjoin.CloudResourceJoinIndex, []factdecode.QuarantinedFact, error) {
+) (join.CloudResourceJoinIndex, []decode.QuarantinedFact, error) {
 	if len(permissionEnvelopes) == 0 && len(resourcePolicyEnvelopes) == 0 {
-		return cloudjoin.CloudResourceJoinIndex{}, nil, nil
+		return join.CloudResourceJoinIndex{}, nil, nil
 	}
-	return cloudjoin.BuildCloudResourceJoinIndex(resourceEnvelopes)
+	return join.BuildCloudResourceJoinIndex(resourceEnvelopes)
 }
 
 // extractIAMCanPerformEdges is ExtractIAMCanPerformEdges plus the cross-scope
@@ -152,7 +152,7 @@ func extractIAMCanPerformEdges(
 	if len(permissionEnvelopes) == 0 && len(resourcePolicyEnvelopes) == 0 {
 		return IAMCanPerformResult{EdgesByMode: make(map[string]int)}, nil
 	}
-	index, resourceQuarantined, err := cloudjoin.BuildCloudResourceJoinIndex(resourceEnvelopes)
+	index, resourceQuarantined, err := join.BuildCloudResourceJoinIndex(resourceEnvelopes)
 	if err != nil {
 		return IAMCanPerformResult{EdgesByMode: make(map[string]int)}, err
 	}
@@ -163,8 +163,8 @@ func extractIAMCanPerformEdges(
 // CloudResourceJoinIndex so Handle decodes local aws_resource envelopes once
 // and shares index.ByARN with cross-scope local-ARN exclusion (#12027).
 func extractIAMCanPerformEdgesWithIndex(
-	index cloudjoin.CloudResourceJoinIndex,
-	resourceQuarantined []factdecode.QuarantinedFact,
+	index join.CloudResourceJoinIndex,
+	resourceQuarantined []decode.QuarantinedFact,
 	crossScopeResources []facts.Envelope,
 	permissionEnvelopes []facts.Envelope,
 	resourcePolicyEnvelopes []facts.Envelope,
@@ -176,7 +176,7 @@ func extractIAMCanPerformEdgesWithIndex(
 	result.Quarantined = append(result.Quarantined, resourceQuarantined...)
 	targets := iamCanPerformTargetIndex{local: index}
 	if len(crossScopeResources) > 0 {
-		foreign, _, err := cloudjoin.BuildCloudResourceJoinIndex(crossScopeResources)
+		foreign, _, err := join.BuildCloudResourceJoinIndex(crossScopeResources)
 		if err != nil {
 			return IAMCanPerformResult{EdgesByMode: make(map[string]int)}, err
 		}
@@ -196,7 +196,7 @@ func extractIAMCanPerformEdgesWithIndex(
 
 	// edge identity -> merged granted action set + strongest resolution mode, so
 	// several catalog actions to the same resource converge on one idempotent edge.
-	edges := make(map[iampolicy.EdgeKey]*iamCanPerformEdgeAccumulator)
+	edges := make(map[policy.EdgeKey]*iamCanPerformEdgeAccumulator)
 
 	for _, principal := range principals {
 		grant := buildIAMCanPerformGrant(principal.Permissions, &result.Tally)
@@ -216,7 +216,7 @@ func extractIAMCanPerformEdgesWithIndex(
 
 			resourceUID, mode, status := resolveIAMCanPerformTarget(targets, grant, entry)
 			switch status {
-			case iampolicy.TargetResolved:
+			case policy.TargetResolved:
 				if resourceUID == principal.PrincipalUID {
 					// A self-referential grant (principal ARN == resource ARN) carries no
 					// cross-node CAN_PERFORM truth; count it so the refusal is visible.
@@ -247,7 +247,7 @@ func extractIAMCanPerformEdgesWithIndex(
 					iamCanPerformGrantSourceIdentityPolicy,
 					boundaryDecision.evaluated,
 				)
-			case iampolicy.TargetAmbiguous:
+			case policy.TargetAmbiguous:
 				result.Tally.skippedAmbiguous++
 			default:
 				result.Tally.skippedUnresolved++
@@ -294,20 +294,20 @@ func iamCanPerformActionIsCatalogued(action string, catalogActions map[string]st
 // and counted skippedUnresolved (one count per principal). The returned slice is
 // sorted by principal uid for deterministic iteration.
 func groupIAMCanPerformByPrincipal(
-	index cloudjoin.CloudResourceJoinIndex,
+	index join.CloudResourceJoinIndex,
 	permissionEnvelopes []facts.Envelope,
 	tally *iamCanPerformTally,
-) ([]iampolicy.PrincipalStatements, []factdecode.QuarantinedFact, error) {
-	byPrincipalARN := make(map[string][]iampolicy.Statement)
+) ([]policy.PrincipalStatements, []decode.QuarantinedFact, error) {
+	byPrincipalARN := make(map[string][]policy.Statement)
 	order := make([]string, 0)
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range permissionEnvelopes {
 		if env.FactKind != cloud.AWSIAMPermissionFactKind || env.IsTombstone {
 			continue
 		}
-		permission, err := schemadecode.DecodeAWSIAMPermission(env)
+		permission, err := schema.DecodeAWSIAMPermission(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -325,10 +325,10 @@ func groupIAMCanPerformByPrincipal(
 		if _, seen := byPrincipalARN[permission.PrincipalARN]; !seen {
 			order = append(order, permission.PrincipalARN)
 		}
-		byPrincipalARN[permission.PrincipalARN] = append(byPrincipalARN[permission.PrincipalARN], iampolicy.Statement{FactID: env.FactID, Permission: permission})
+		byPrincipalARN[permission.PrincipalARN] = append(byPrincipalARN[permission.PrincipalARN], policy.Statement{FactID: env.FactID, Permission: permission})
 	}
 
-	principals := make([]iampolicy.PrincipalStatements, 0, len(order))
+	principals := make([]policy.PrincipalStatements, 0, len(order))
 	for _, principalARN := range order {
 		uid, ok := index.ByARN[principalARN]
 		if !ok {
@@ -337,7 +337,7 @@ func groupIAMCanPerformByPrincipal(
 			tally.skippedUnresolved++
 			continue
 		}
-		principals = append(principals, iampolicy.PrincipalStatements{PrincipalUID: uid, Permissions: byPrincipalARN[principalARN]})
+		principals = append(principals, policy.PrincipalStatements{PrincipalUID: uid, Permissions: byPrincipalARN[principalARN]})
 	}
 	sort.Slice(principals, func(a, b int) bool {
 		return principals[a].PrincipalUID < principals[b].PrincipalUID
@@ -346,7 +346,7 @@ func groupIAMCanPerformByPrincipal(
 }
 
 func addIAMCanPerformEdge(
-	edges map[iampolicy.EdgeKey]*iamCanPerformEdgeAccumulator,
+	edges map[policy.EdgeKey]*iamCanPerformEdgeAccumulator,
 	principalUID string,
 	resourceUID string,
 	action string,
@@ -354,7 +354,7 @@ func addIAMCanPerformEdge(
 	source string,
 	permissionBoundaryEvaluated bool,
 ) {
-	key := iampolicy.EdgeKey{PrincipalUID: principalUID, TargetUID: resourceUID}
+	key := policy.EdgeKey{PrincipalUID: principalUID, TargetUID: resourceUID}
 	acc := edges[key]
 	if acc == nil {
 		acc = &iamCanPerformEdgeAccumulator{
@@ -376,7 +376,7 @@ func addIAMCanPerformEdge(
 // deterministic; the edge resolution mode is tallied into modeCounts for the
 // edges counter.
 func buildIAMCanPerformEdgeRows(
-	edges map[iampolicy.EdgeKey]*iamCanPerformEdgeAccumulator,
+	edges map[policy.EdgeKey]*iamCanPerformEdgeAccumulator,
 	modeCounts map[string]int,
 ) []map[string]any {
 	if len(edges) == 0 {
@@ -397,8 +397,8 @@ func buildIAMCanPerformEdgeRows(
 		})
 	}
 	sort.Slice(rows, func(a, b int) bool {
-		left := payloadcore.AnyToString(rows[a]["principal_uid"]) + "->" + payloadcore.AnyToString(rows[a]["resource_uid"])
-		right := payloadcore.AnyToString(rows[b]["principal_uid"]) + "->" + payloadcore.AnyToString(rows[b]["resource_uid"])
+		left := payload.AnyToString(rows[a]["principal_uid"]) + "->" + payload.AnyToString(rows[a]["resource_uid"])
+		right := payload.AnyToString(rows[b]["principal_uid"]) + "->" + payload.AnyToString(rows[b]["resource_uid"])
 		return left < right
 	})
 	return rows

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 )
 
 // TestWorkloadInstanceRetractionLookupRendersDistinctUnwindVariable pins the
@@ -30,14 +30,14 @@ func TestWorkloadInstanceRetractionLookupRendersDistinctUnwindVariable(t *testin
 	}
 	lookup := Neo4jWorkloadInstanceRetractionLookup{Reader: reader}
 
-	instances, err := lookup.ListWorkloadInstances(context.Background(), []string{"repository:a"}, reducer.EvidenceSourceWorkloads)
+	instances, err := lookup.ListWorkloadInstances(context.Background(), []string{"repository:a"}, workload.EvidenceSourceWorkloads)
 	if err != nil {
 		t.Fatalf("ListWorkloadInstances() error = %v", err)
 	}
 	if got, want := len(instances), 1; got != want {
 		t.Fatalf("len(instances) = %d, want %d", got, want)
 	}
-	if got, want := instances[0], (reducer.ExistingWorkloadInstance{RepoID: "repository:a", InstanceID: "workload-instance:a:prod"}); got != want {
+	if got, want := instances[0], (workload.ExistingWorkloadInstance{RepoID: "repository:a", InstanceID: "workload-instance:a:prod"}); got != want {
 		t.Fatalf("instances[0] = %#v, want %#v", got, want)
 	}
 
@@ -72,14 +72,14 @@ func TestWorkloadInstanceRetractionLookupDropsRowsMissingRequiredFields(t *testi
 	}
 	lookup := Neo4jWorkloadInstanceRetractionLookup{Reader: reader}
 
-	instances, err := lookup.ListWorkloadInstances(context.Background(), []string{"repository:a", "repository:b"}, reducer.EvidenceSourceWorkloads)
+	instances, err := lookup.ListWorkloadInstances(context.Background(), []string{"repository:a", "repository:b"}, workload.EvidenceSourceWorkloads)
 	if err != nil {
 		t.Fatalf("ListWorkloadInstances() error = %v", err)
 	}
 	if got, want := len(instances), 1; got != want {
 		t.Fatalf("len(instances) = %d, want %d (rows missing repo_id or instance_id must be dropped)", got, want)
 	}
-	if got, want := instances[0], (reducer.ExistingWorkloadInstance{RepoID: "repository:b", InstanceID: "workload-instance:b:prod"}); got != want {
+	if got, want := instances[0], (workload.ExistingWorkloadInstance{RepoID: "repository:b", InstanceID: "workload-instance:b:prod"}); got != want {
 		t.Fatalf("instances[0] = %#v, want %#v", got, want)
 	}
 }
@@ -92,7 +92,7 @@ func TestWorkloadInstanceRetractionLookupNilReaderOrEmptyRepoIDs(t *testing.T) {
 
 	t.Run("nil reader", func(t *testing.T) {
 		lookup := Neo4jWorkloadInstanceRetractionLookup{}
-		instances, err := lookup.ListWorkloadInstances(context.Background(), []string{"repository:a"}, reducer.EvidenceSourceWorkloads)
+		instances, err := lookup.ListWorkloadInstances(context.Background(), []string{"repository:a"}, workload.EvidenceSourceWorkloads)
 		if err != nil || instances != nil {
 			t.Fatalf("ListWorkloadInstances() = (%#v, %v), want (nil, nil)", instances, err)
 		}
@@ -101,7 +101,7 @@ func TestWorkloadInstanceRetractionLookupNilReaderOrEmptyRepoIDs(t *testing.T) {
 	t.Run("empty repo ids", func(t *testing.T) {
 		reader := &recordingWorkloadDependencyGraphReader{}
 		lookup := Neo4jWorkloadInstanceRetractionLookup{Reader: reader}
-		instances, err := lookup.ListWorkloadInstances(context.Background(), nil, reducer.EvidenceSourceWorkloads)
+		instances, err := lookup.ListWorkloadInstances(context.Background(), nil, workload.EvidenceSourceWorkloads)
 		if err != nil || instances != nil {
 			t.Fatalf("ListWorkloadInstances() = (%#v, %v), want (nil, nil)", instances, err)
 		}

@@ -9,7 +9,7 @@ import "github.com/eshu-hq/eshu/go/internal/facts/contract"
 // consumption of kubernetes_live object and warning kinds (#12230).
 // Build-time metadata only.
 var KubernetesLiveProjectBinding = contract.Bind(contract.Binding{
-	ID:         "objects/objects_project",
+	ID:         "objects/project",
 	FamilyID:   "kubernetes_live",
 	ReducerDir: "go/internal/reducer/kubernetes/objects",
 	Symbol:     "Project",

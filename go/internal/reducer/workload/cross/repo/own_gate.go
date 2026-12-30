@@ -10,8 +10,8 @@ import (
 
 	crossrepocontract "github.com/eshu-hq/eshu/go/internal/contract/cross/repo"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 const (
@@ -114,7 +114,7 @@ func EvaluateOwnGate(
 	}
 	state, err := producerLookup(ctx, intent.ScopeID, intent.GenerationID)
 	if err != nil {
-		return OwnGateVerdict{Err: factload.ClassifyFactLoadError(fmt.Errorf(
+		return OwnGateVerdict{Err: load.ClassifyFactLoadError(fmt.Errorf(
 			"look up deployment_mapping producer for scope %s generation %s: %w",
 			intent.ScopeID, intent.GenerationID, err,
 		))}
@@ -158,8 +158,8 @@ func producerVerdict(intent reducercontract.Intent, state ProducerState, now tim
 // unknown, not infinite, so it keeps deferring (see
 // crossscope.ReadinessCycleAnchor).
 func missingProducerVerdict(intent reducercontract.Intent, class string, now time.Time) OwnGateVerdict {
-	anchor := crossscope.ReadinessCycleAnchor(intent)
-	if anchor.IsZero() || now.Sub(anchor) < crossscope.ProducerReadinessMaxWait {
+	anchor := scope.ReadinessCycleAnchor(intent)
+	if anchor.IsZero() || now.Sub(anchor) < scope.ProducerReadinessMaxWait {
 		return OwnGateVerdict{ProducerDetail: "no deployment_mapping work item or relationship generation exists for this generation yet"}
 	}
 	return OwnGateVerdict{Err: ProducerMissingError{failureClass: class, consumer: intent, elapsed: now.Sub(anchor)}}
@@ -217,7 +217,7 @@ func (e ProducerMissingError) Error() string {
 	return fmt.Sprintf(
 		"own relationship generation for scope %s generation %s still inactive and neither a deployment_mapping work item nor a relationship generation exists after %s (bound %s); counting this %s failure toward the retry budget",
 		e.consumer.ScopeID, e.consumer.GenerationID, e.elapsed.Round(time.Second),
-		crossscope.ProducerReadinessMaxWait, e.consumer.Domain,
+		scope.ProducerReadinessMaxWait, e.consumer.Domain,
 	)
 }
 

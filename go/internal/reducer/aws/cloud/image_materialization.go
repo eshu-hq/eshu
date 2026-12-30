@@ -16,13 +16,13 @@ import (
 	awsdrift "github.com/eshu-hq/eshu/go/internal/contract/aws/drift"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -98,12 +98,12 @@ type CloudResourceContainerImageEdgeWriter interface {
 // writer. Every non-materializing relationship fact is counted and logged,
 // never dropped silently.
 type AWSCloudImageMaterializationHandler struct {
-	FactLoader factload.FactLoader
+	FactLoader load.FactLoader
 	EdgeWriter CloudResourceContainerImageEdgeWriter
 	// ReadinessLookup reports whether the canonical-nodes-committed phase has
 	// been published for the intent's scope generation. A nil lookup keeps the
 	// gate open (test wiring); production wires the durable Postgres lookup.
-	ReadinessLookup gpphase.ReadinessLookup
+	ReadinessLookup readiness.ReadinessLookup
 	// PriorGenerationCheck reports whether the scope has a generation strictly older than the given generation.
 	// Nil keeps retract behavior conservative (always retract before write).
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
@@ -115,7 +115,7 @@ type AWSCloudImageMaterializationHandler struct {
 	// row/tally — otherwise those would over-report an edge the graph does not
 	// actually have (issue #5450 P1 follow-up). A nil lookup skips the filter
 	// (test wiring); production wires the durable graph-backed lookup.
-	ContainerImageExistence containerimage.ContainerImageExistenceLookup
+	ContainerImageExistence identity.ContainerImageExistenceLookup
 	Tracer                  trace.Tracer
 	Instruments             *telemetry.Instruments
 }
@@ -161,7 +161,7 @@ func (h AWSCloudImageMaterializationHandler) Handle(
 	}
 
 	loadStart := time.Now()
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
@@ -173,7 +173,7 @@ func (h AWSCloudImageMaterializationHandler) Handle(
 	}
 	loadDuration := time.Since(loadStart)
 
-	resourceEnvelopes, relationshipEnvelopes := cloudjoin.SplitAWSFactEnvelopes(envelopes)
+	resourceEnvelopes, relationshipEnvelopes := join.SplitAWSFactEnvelopes(envelopes)
 
 	extractStart := time.Now()
 	rows, tally, quarantined, err := ExtractAWSCloudImageEdgeRows(resourceEnvelopes, relationshipEnvelopes)
@@ -183,7 +183,7 @@ func (h AWSCloudImageMaterializationHandler) Handle(
 		// the durable queue triages it correctly.
 		return reducercontract.Result{}, err
 	}
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainAWSCloudImageMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainAWSCloudImageMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 	// ExtractAWSCloudImageEdgeRows counts a row "resolved" purely from
 	// ref-parseability -- it has no graph access and cannot know whether the
 	// two-MATCH-MERGE write below will actually find the target ContainerImage
@@ -255,7 +255,7 @@ func (h AWSCloudImageMaterializationHandler) Handle(
 			inputInvalidCount,
 		),
 		CanonicalWrites: len(rows),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 
@@ -307,11 +307,11 @@ func (h AWSCloudImageMaterializationHandler) sourceNodesReady(intent reducercont
 	if h.ReadinessLookup == nil {
 		return true
 	}
-	key, ok := gpphase.KeyFromScope(intent.ScopeID, intent.GenerationID, intent.EntityKeys, gpphase.KeyspaceCloudResourceUID)
+	key, ok := readiness.KeyFromScope(intent.ScopeID, intent.GenerationID, intent.EntityKeys, readiness.KeyspaceCloudResourceUID)
 	if !ok {
 		return false
 	}
-	ready, found := h.ReadinessLookup(key, gpphase.PhaseCanonicalNodesCommitted)
+	ready, found := h.ReadinessLookup(key, readiness.PhaseCanonicalNodesCommitted)
 	return found && ready
 }
 
@@ -431,5 +431,5 @@ func formatAWSCloudImageSkipTally(counts map[awsCloudImageEdgeSkipReason]int) st
 	for reason, count := range counts {
 		generic[string(reason)] = count
 	}
-	return payloadcore.FormatTally(generic)
+	return payload.FormatTally(generic)
 }

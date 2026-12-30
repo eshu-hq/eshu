@@ -15,10 +15,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/instance"
 )
 
 const (
@@ -30,10 +30,10 @@ const (
 )
 
 // workloadCloudRelationshipAnchors lists each row's (workload, environment).
-func workloadCloudRelationshipAnchors(rows []map[string]any) []workloadinstance.Anchor {
-	anchors := make([]workloadinstance.Anchor, 0, len(rows))
+func workloadCloudRelationshipAnchors(rows []map[string]any) []instance.Anchor {
+	anchors := make([]instance.Anchor, 0, len(rows))
 	for _, row := range rows {
-		anchors = append(anchors, workloadinstance.Anchor{WorkloadID: anyToString(row["workload_id"]), Environment: anyToString(row["environment"])})
+		anchors = append(anchors, instance.Anchor{WorkloadID: anyToString(row["workload_id"]), Environment: anyToString(row["environment"])})
 	}
 	return anchors
 }
@@ -41,7 +41,7 @@ func workloadCloudRelationshipAnchors(rows []map[string]any) []workloadinstance.
 // workloadCloudRelationshipReadyRows counts the rows whose WorkloadInstance
 // exists, which are the rows the writer's MATCH binds. With no lookup every
 // row counts.
-func workloadCloudRelationshipReadyRows(rows []map[string]any, eval workloadinstance.Evaluation) int {
+func workloadCloudRelationshipReadyRows(rows []map[string]any, eval instance.Evaluation) int {
 	if len(eval.Missing) == 0 {
 		return len(rows)
 	}
@@ -67,15 +67,15 @@ type provenanceResourceCandidate struct {
 }
 
 type provenanceReadyLookup struct {
-	base  workloadinstance.ExistenceLookup
-	ready map[workloadinstance.Anchor]struct{}
+	base  instance.ExistenceLookup
+	ready map[instance.Anchor]struct{}
 }
 
 func (l provenanceReadyLookup) ExistingAnchors(
 	ctx context.Context,
-	anchors []workloadinstance.Anchor,
-) (map[workloadinstance.Anchor]struct{}, error) {
-	out := make(map[workloadinstance.Anchor]struct{}, len(anchors))
+	anchors []instance.Anchor,
+) (map[instance.Anchor]struct{}, error) {
+	out := make(map[instance.Anchor]struct{}, len(anchors))
 	if l.base != nil {
 		baseExisting, err := l.base.ExistingAnchors(ctx, anchors)
 		if err != nil {
@@ -93,10 +93,10 @@ func (l provenanceReadyLookup) ExistingAnchors(
 	return out, nil
 }
 
-func provenanceInstanceAnchorSet(instances []workloadinstance.ProvenanceInstanceRow) map[workloadinstance.Anchor]struct{} {
-	set := make(map[workloadinstance.Anchor]struct{}, len(instances))
+func provenanceInstanceAnchorSet(instances []instance.ProvenanceInstanceRow) map[instance.Anchor]struct{} {
+	set := make(map[instance.Anchor]struct{}, len(instances))
 	for _, inst := range instances {
-		set[workloadinstance.Anchor{WorkloadID: inst.WorkloadID, Environment: inst.Environment}] = struct{}{}
+		set[instance.Anchor{WorkloadID: inst.WorkloadID, Environment: inst.Environment}] = struct{}{}
 	}
 	return set
 }
@@ -110,7 +110,7 @@ func (h WorkloadCloudRelationshipMaterializationHandler) appendProvenanceWorkloa
 	envelopes []facts.Envelope,
 	rows []map[string]any,
 	tally *workloadCloudRelationshipTally,
-) ([]map[string]any, []workloadinstance.ProvenanceInstanceRow, string, error) {
+) ([]map[string]any, []instance.ProvenanceInstanceRow, string, error) {
 	if h.ProvenanceWorkloads == nil || len(envelopes) == 0 {
 		return rows, nil, "", nil
 	}
@@ -133,9 +133,9 @@ func (h WorkloadCloudRelationshipMaterializationHandler) appendProvenanceWorkloa
 		return rows, nil, "", nil
 	}
 
-	targets := make([]workloadinstance.ProvenanceTarget, 0, len(candidates))
+	targets := make([]instance.ProvenanceTarget, 0, len(candidates))
 	for _, cand := range candidates {
-		targets = append(targets, workloadinstance.ProvenanceTarget{
+		targets = append(targets, instance.ProvenanceTarget{
 			CloudResourceUID: cand.cloudUID,
 			ImageAnchorUIDs:  cand.imageAnchorUIDs,
 		})
@@ -153,7 +153,7 @@ func (h WorkloadCloudRelationshipMaterializationHandler) appendProvenanceWorkloa
 		seenEdges[key] = struct{}{}
 	}
 
-	instancesByID := make(map[string]workloadinstance.ProvenanceInstanceRow)
+	instancesByID := make(map[string]instance.ProvenanceInstanceRow)
 	provenanceEdgesAdded := 0
 	for _, cand := range candidates {
 		cands := foundByUID[cand.cloudUID]
@@ -237,7 +237,7 @@ func (h WorkloadCloudRelationshipMaterializationHandler) appendProvenanceWorkloa
 		return anyToString(merged[i]["resolution_mode"]) < anyToString(merged[j]["resolution_mode"])
 	})
 
-	instanceRows := make([]workloadinstance.ProvenanceInstanceRow, 0, len(instancesByID))
+	instanceRows := make([]instance.ProvenanceInstanceRow, 0, len(instancesByID))
 	for _, row := range instancesByID {
 		instanceRows = append(instanceRows, row)
 	}
@@ -253,15 +253,15 @@ func (h WorkloadCloudRelationshipMaterializationHandler) appendProvenanceWorkloa
 }
 
 func addProvenanceInstanceRow(
-	byID map[string]workloadinstance.ProvenanceInstanceRow,
+	byID map[string]instance.ProvenanceInstanceRow,
 	instanceID string,
-	w workloadinstance.ProvenanceCandidateWorkload,
+	w instance.ProvenanceCandidateWorkload,
 	env string,
 ) {
 	if _, exists := byID[instanceID]; exists {
 		return
 	}
-	byID[instanceID] = workloadinstance.ProvenanceInstanceRow{
+	byID[instanceID] = instance.ProvenanceInstanceRow{
 		InstanceID:     instanceID,
 		WorkloadID:     w.WorkloadID,
 		WorkloadName:   w.WorkloadName,
@@ -273,7 +273,7 @@ func addProvenanceInstanceRow(
 	}
 }
 
-func shouldEmitProvenanceInstance(w workloadinstance.ProvenanceCandidateWorkload, env string) bool {
+func shouldEmitProvenanceInstance(w instance.ProvenanceCandidateWorkload, env string) bool {
 	if slices.Contains(w.ProvenanceEnvironments, env) {
 		return true
 	}
@@ -282,7 +282,7 @@ func shouldEmitProvenanceInstance(w workloadinstance.ProvenanceCandidateWorkload
 
 func resolveProvenanceEnvironment(
 	resourceEnvs map[string]struct{},
-	w workloadinstance.ProvenanceCandidateWorkload,
+	w instance.ProvenanceCandidateWorkload,
 ) (string, string, bool) {
 	merged := make(map[string]struct{}, len(resourceEnvs)+1)
 	for env := range resourceEnvs {
@@ -307,11 +307,11 @@ func resolveProvenanceEnvironment(
 	return "", workloadCloudSkipProvenanceEnvMissing, false
 }
 
-func provenanceBasisAndReason(source workloadinstance.ProvenanceSourceKind) (basis, reason string) {
+func provenanceBasisAndReason(source instance.ProvenanceSourceKind) (basis, reason string) {
 	switch source {
-	case workloadinstance.ProvenanceSourceImageAndApplied:
+	case instance.ProvenanceSourceImageAndApplied:
 		return "image_and_applied_state_workload", "runtime_image_and_iac_state"
-	case workloadinstance.ProvenanceSourceAppliedState:
+	case instance.ProvenanceSourceAppliedState:
 		return "terraform_applied_state_workload", "iac_applied_state_config"
 	default:
 		return "image_built_from_workload", "runtime_image_built_from"
@@ -329,7 +329,7 @@ func extractProvenanceCandidates(
 		if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
 			continue
 		}
-		resource, err := schemadecode.DecodeAWSResource(env)
+		resource, err := schema.DecodeAWSResource(env)
 		if err != nil {
 			continue
 		}
@@ -340,7 +340,7 @@ func extractProvenanceCandidates(
 		if accountID == "" || region == "" || resourceID == "" || resourceType == "" {
 			continue
 		}
-		cloudUID := cloudjoin.CloudResourceUID(accountID, region, resourceType, resourceID)
+		cloudUID := join.CloudResourceUID(accountID, region, resourceType, resourceID)
 		if _, owned := anchorOwned[cloudUID]; owned {
 			continue
 		}
@@ -352,10 +352,10 @@ func extractProvenanceCandidates(
 		switch strings.ToLower(resourceType) {
 		case "aws_ecs_service":
 			attrs := nestedResourceAttributes(resource.Attributes)
-			clusterARN := payloadcore.PayloadStr(attrs, "cluster_arn")
-			name := strings.TrimSpace(payloadcore.DerefString(resource.Name))
+			clusterARN := payload.PayloadStr(attrs, "cluster_arn")
+			name := strings.TrimSpace(payload.DerefString(resource.Name))
 			if name == "" {
-				name = ecsBindingShortServiceName(payloadcore.DerefString(resource.ARN))
+				name = ecsBindingShortServiceName(payload.DerefString(resource.ARN))
 			}
 			if clusterARN == "" || name == "" {
 				continue
@@ -402,7 +402,7 @@ func provenanceRunningTasksByService(envelopes []facts.Envelope) map[ecsBindingT
 		if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
 			continue
 		}
-		resource, err := schemadecode.DecodeAWSResource(env)
+		resource, err := schema.DecodeAWSResource(env)
 		if err != nil {
 			continue
 		}
@@ -411,12 +411,12 @@ func provenanceRunningTasksByService(envelopes []facts.Envelope) map[ecsBindingT
 		default:
 			continue
 		}
-		if !strings.EqualFold(strings.TrimSpace(payloadcore.DerefString(resource.State)), "RUNNING") {
+		if !strings.EqualFold(strings.TrimSpace(payload.DerefString(resource.State)), "RUNNING") {
 			continue
 		}
 		attrs := nestedResourceAttributes(resource.Attributes)
-		clusterARN := payloadcore.PayloadStr(attrs, "cluster_arn")
-		group := payloadcore.PayloadStr(attrs, "group")
+		clusterARN := payload.PayloadStr(attrs, "cluster_arn")
+		group := payload.PayloadStr(attrs, "group")
 		if clusterARN == "" || group == "" {
 			continue
 		}
@@ -434,7 +434,7 @@ func provenanceRunningTasksByService(envelopes []facts.Envelope) map[ecsBindingT
 		if !hasDigest {
 			continue
 		}
-		taskUID := cloudjoin.CloudResourceUID(
+		taskUID := join.CloudResourceUID(
 			strings.TrimSpace(resource.AccountID),
 			strings.TrimSpace(resource.Region),
 			strings.TrimSpace(resource.ResourceType),
@@ -469,7 +469,7 @@ func provenanceResourceEnvironments(resource awsv1.Resource) (map[string]struct{
 		}
 	}
 	if nested := nestedResourceAttributes(resource.Attributes); nested != nil {
-		if env := strings.TrimSpace(payloadcore.PayloadStr(nested, "environment")); env != "" {
+		if env := strings.TrimSpace(payload.PayloadStr(nested, "environment")); env != "" {
 			vals[env] = struct{}{}
 		}
 	}

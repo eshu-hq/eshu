@@ -15,8 +15,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	iamcan "github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/permissions"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/iamcantargets"
 )
 

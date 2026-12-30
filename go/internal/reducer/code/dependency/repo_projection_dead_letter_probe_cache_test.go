@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -25,8 +25,8 @@ func TestRepoDependencyDeadLetterHealthyUnitProbesOncePerCycle(t *testing.T) {
 			rowA := repoDependencyIntentRow("intent-a", "scope-a", repoA, repoA, "run-gen-a", "gen-a", now, deadLetterRowPayload(repoA, relType))
 			store := &deadLetterTestIntentStore{
 				fakeRepoDependencyIntentStore: &fakeRepoDependencyIntentStore{
-					pendingByDomain:         []sharedintent.Row{rowA},
-					pendingByAcceptanceUnit: map[string][]sharedintent.Row{repoA: {rowA}},
+					pendingByDomain:         []model.Row{rowA},
+					pendingByAcceptanceUnit: map[string][]model.Row{repoA: {rowA}},
 					leaseGranted:            true,
 				},
 			}
@@ -61,8 +61,8 @@ func TestRepoDependencyDeadLetterHealthyUnitProbesOncePerCycle(t *testing.T) {
 
 			// A later cycle for the same key gets a fresh per-cycle cache.
 			rowA2 := repoDependencyIntentRow("intent-a2", "scope-a", repoA, repoA, "run-gen-a", "gen-a", now.Add(time.Second), deadLetterRowPayload(repoA, relType))
-			store.pendingByDomain = []sharedintent.Row{rowA2}
-			store.pendingByAcceptanceUnit = map[string][]sharedintent.Row{repoA: {rowA2}}
+			store.pendingByDomain = []model.Row{rowA2}
+			store.pendingByAcceptanceUnit = map[string][]model.Row{repoA: {rowA2}}
 			if _, err := runner.processOnce(context.Background(), now.Add(time.Second)); err != nil {
 				t.Fatalf("cycle 2 processOnce() error = %v", err)
 			}
@@ -93,8 +93,8 @@ func TestRepoDependencyDeadLetterPreWriteProbesUnseenActiveRow(t *testing.T) {
 	// load reveals unseen rowADead.
 	store := &deadLetterTestIntentStore{
 		fakeRepoDependencyIntentStore: &fakeRepoDependencyIntentStore{
-			pendingByDomain: []sharedintent.Row{rowAHealthy, rowB},
-			pendingByAcceptanceUnit: map[string][]sharedintent.Row{
+			pendingByDomain: []model.Row{rowAHealthy, rowB},
+			pendingByAcceptanceUnit: map[string][]model.Row{
 				repoA: {rowAHealthy, rowADead},
 				repoB: {rowB},
 			},
@@ -183,7 +183,7 @@ func TestRepoDependencyDeadLetterSelectionWidenReusesCycleProbeCache(t *testing.
 			"repo_id":           sourceRepo,
 			"target_repo_id":    sharedTarget,
 			"relationship_type": "PROVISIONS_DEPENDENCY_FOR",
-			"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+			"evidence_source":   repo.CrossRepoEvidenceSource,
 		}
 	}
 	// Round 1 (limit=2) sees repoA (2 rows targeting sharedTarget, dead-lettered).
@@ -197,8 +197,8 @@ func TestRepoDependencyDeadLetterSelectionWidenReusesCycleProbeCache(t *testing.
 
 	store := &deadLetterTestIntentStore{
 		fakeRepoDependencyIntentStore: &fakeRepoDependencyIntentStore{
-			pendingByDomain: []sharedintent.Row{rowA1, rowA2, rowB, rowC},
-			pendingByAcceptanceUnit: map[string][]sharedintent.Row{
+			pendingByDomain: []model.Row{rowA1, rowA2, rowB, rowC},
+			pendingByAcceptanceUnit: map[string][]model.Row{
 				repoA: {rowA1, rowA2},
 				repoB: {rowB},
 				repoC: {rowC},

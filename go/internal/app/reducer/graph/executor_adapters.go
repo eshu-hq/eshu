@@ -10,7 +10,7 @@ import (
 
 	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/legacy/retire"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
@@ -166,10 +166,10 @@ func NewReducerCypherExecutor(session CypherRunner, instruments *telemetry.Instr
 // materializer writes through. The backpressure gate forwards the probe when
 // the wrapped chain supports it; a probe failure fails the pass closed with a
 // retryable, budget-counting error (#6759), never an unverified write.
-func NewProbedWorkloadMaterializer(exec contractwrite.Executor, logger *slog.Logger, instruments *telemetry.Instruments, siblingLookup reducer.WorkloadSiblingLookup) *reducer.WorkloadMaterializer {
-	m := reducer.NewWorkloadMaterializer(exec)
+func NewProbedWorkloadMaterializer(exec contractwrite.Executor, logger *slog.Logger, instruments *telemetry.Instruments, siblingLookup workload.WorkloadSiblingLookup) *workload.WorkloadMaterializer {
+	m := workload.NewWorkloadMaterializer(exec)
 	m.SiblingLookup = siblingLookup
-	if prober, ok := exec.(reducer.GraphExistenceProber); ok {
+	if prober, ok := exec.(workload.GraphExistenceProber); ok {
 		m.DeploymentSourceProber = prober
 		m.Logger = logger
 		m.Instruments = instruments

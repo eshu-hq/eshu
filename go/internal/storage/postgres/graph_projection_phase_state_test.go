@@ -13,9 +13,8 @@ import (
 
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 )
 
 func TestGraphProjectionPhaseStateStoreUpsertAndLookup(t *testing.T) {

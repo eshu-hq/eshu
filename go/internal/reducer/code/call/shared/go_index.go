@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
@@ -50,11 +50,11 @@ func buildGoCrossRepoExportIndex(envelopes []facts.Envelope) map[string]map[stri
 		if !ok {
 			continue
 		}
-		repositoryID := payloadcore.PayloadStr(env.Payload, "repo_id")
+		repositoryID := payload.PayloadStr(env.Payload, "repo_id")
 		if repositoryID == "" {
 			continue
 		}
-		preferredPath := PreferredPath(payloadcore.AnyToString(fileData["path"]), payloadcore.PayloadStr(env.Payload, "relative_path"))
+		preferredPath := PreferredPath(payload.AnyToString(fileData["path"]), payload.PayloadStr(env.Payload, "relative_path"))
 		if !goSourceFile(fileData, preferredPath) {
 			continue
 		}
@@ -80,7 +80,7 @@ func collectGoModuleRoots(envelopes []facts.Envelope) []goModuleRoot {
 		if !ok {
 			continue
 		}
-		repositoryID := payloadcore.PayloadStr(env.Payload, "repo_id")
+		repositoryID := payload.PayloadStr(env.Payload, "repo_id")
 		if repositoryID == "" {
 			continue
 		}
@@ -88,7 +88,7 @@ func collectGoModuleRoots(envelopes []facts.Envelope) []goModuleRoot {
 		if modulePath == "" {
 			continue
 		}
-		preferredPath := PreferredPath(payloadcore.AnyToString(fileData["path"]), payloadcore.PayloadStr(env.Payload, "relative_path"))
+		preferredPath := PreferredPath(payload.AnyToString(fileData["path"]), payload.PayloadStr(env.Payload, "relative_path"))
 		roots = append(roots, goModuleRoot{
 			repositoryID: repositoryID,
 			relativeDir:  DirectoryKey(preferredPath),
@@ -101,20 +101,20 @@ func collectGoModuleRoots(envelopes []facts.Envelope) []goModuleRoot {
 // goModuleDeclaredPath returns the declared module path of a parsed go.mod fact,
 // or empty when the fact is not a parsed Go module declaration.
 func goModuleDeclaredPath(fileData map[string]any) string {
-	if strings.TrimSpace(payloadcore.AnyToString(fileData["lang"])) != "gomod" {
+	if strings.TrimSpace(payload.AnyToString(fileData["lang"])) != "gomod" {
 		return ""
 	}
 	if modulePath := strings.TrimSpace(parsedFileDataGomodModulePath(fileData)); modulePath != "" {
 		return modulePath
 	}
-	for _, row := range payloadcore.MapSlice(fileData["variables"]) {
-		if strings.TrimSpace(payloadcore.AnyToString(row["config_kind"])) != "module_declaration" {
+	for _, row := range payload.MapSlice(fileData["variables"]) {
+		if strings.TrimSpace(payload.AnyToString(row["config_kind"])) != "module_declaration" {
 			continue
 		}
-		if value := strings.TrimSpace(payloadcore.AnyToString(row["value"])); value != "" {
+		if value := strings.TrimSpace(payload.AnyToString(row["value"])); value != "" {
 			return value
 		}
-		if name := strings.TrimSpace(payloadcore.AnyToString(row["name"])); name != "" {
+		if name := strings.TrimSpace(payload.AnyToString(row["name"])); name != "" {
 			return name
 		}
 	}
@@ -179,18 +179,18 @@ func recordGoExportedFunctions(
 	repositoryID string,
 	importPath string,
 ) {
-	for _, item := range payloadcore.MapSlice(fileData["functions"]) {
-		if strings.TrimSpace(payloadcore.AnyToString(item["class_context"])) != "" {
+	for _, item := range payload.MapSlice(fileData["functions"]) {
+		if strings.TrimSpace(payload.AnyToString(item["class_context"])) != "" {
 			continue
 		}
-		if strings.TrimSpace(payloadcore.AnyToString(item["receiver_type"])) != "" {
+		if strings.TrimSpace(payload.AnyToString(item["receiver_type"])) != "" {
 			continue
 		}
-		name := strings.TrimSpace(payloadcore.AnyToString(item["name"]))
+		name := strings.TrimSpace(payload.AnyToString(item["name"]))
 		if !GoExportedName(name) {
 			continue
 		}
-		entityID := strings.TrimSpace(payloadcore.AnyToString(item["uid"]))
+		entityID := strings.TrimSpace(payload.AnyToString(item["uid"]))
 		if entityID == "" {
 			continue
 		}
@@ -249,10 +249,10 @@ func GoExportedName(name string) bool {
 // goSourceFile reports whether a parsed file fact is Go source (not a go.mod
 // manifest), so only real package members feed the export index.
 func goSourceFile(fileData map[string]any, filePath string) bool {
-	if strings.TrimSpace(payloadcore.AnyToString(fileData["lang"])) == "go" {
+	if strings.TrimSpace(payload.AnyToString(fileData["lang"])) == "go" {
 		return true
 	}
-	if strings.TrimSpace(payloadcore.AnyToString(fileData["lang"])) != "" {
+	if strings.TrimSpace(payload.AnyToString(fileData["lang"])) != "" {
 		return false
 	}
 	return strings.HasSuffix(strings.ToLower(NormalizePath(filePath)), ".go")
@@ -276,9 +276,9 @@ func addGoMethodReturnTypeCandidate(
 	item map[string]any,
 ) {
 	repositoryID = strings.TrimSpace(repositoryID)
-	name := strings.TrimSpace(payloadcore.AnyToString(item["name"]))
-	receiverType := strings.TrimSpace(payloadcore.AnyToString(item["class_context"]))
-	returnType := strings.TrimSpace(payloadcore.AnyToString(item["return_type"]))
+	name := strings.TrimSpace(payload.AnyToString(item["name"]))
+	receiverType := strings.TrimSpace(payload.AnyToString(item["class_context"]))
+	returnType := strings.TrimSpace(payload.AnyToString(item["return_type"]))
 	if repositoryID == "" || name == "" || receiverType == "" || returnType == "" {
 		return
 	}

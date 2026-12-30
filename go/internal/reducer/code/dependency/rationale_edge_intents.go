@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // rationalePartitionKeyVersion namespaces every rationale_edges partition key so
@@ -59,7 +59,7 @@ func rationaleFilePartitionKey(repoID, targetPath, edgeIdentity string) string {
 // (#2869/#2898). A whole-scope key hashes to exactly one partition, so the repo's
 // single retract is owned by one partition lease and cannot race itself.
 func rationaleWholeScopePartitionKey(repoID string) string {
-	return sharedintent.RepoWideRetractRefreshPartitionKey(reducercontract.DomainRationaleEdges, repoID)
+	return model.RepoWideRetractRefreshPartitionKey(reducercontract.DomainRationaleEdges, repoID)
 }
 
 // buildRationaleSharedIntentRows promotes extracted rationale EXPLAINS edge rows
@@ -84,14 +84,14 @@ func buildRationaleSharedIntentRows(
 	edgeRows []map[string]any,
 	deltaScope rationaleDeltaScope,
 	repoIDs []string,
-	contextByRepoID map[string]sharedintent.ProjectionContext,
+	contextByRepoID map[string]model.ProjectionContext,
 	createdAt time.Time,
-) []sharedintent.Row {
+) []model.Row {
 	if len(repoIDs) == 0 {
 		return nil
 	}
 
-	intents := make([]sharedintent.Row, 0, len(repoIDs)+len(edgeRows))
+	intents := make([]model.Row, 0, len(repoIDs)+len(edgeRows))
 	intents = append(intents, buildRationaleRefreshIntents(deltaScope, repoIDs, contextByRepoID, createdAt)...)
 
 	for _, row := range edgeRows {
@@ -104,9 +104,9 @@ func buildRationaleSharedIntentRows(
 		edgeIdentity := rationaleEdgeIdentityKey(row)
 		payload := payloadcore.CopyPayload(row)
 		payload["action"] = "upsert"
-		payload[sharedintent.RetractViaRefreshKey] = true
+		payload[model.RetractViaRefreshKey] = true
 
-		intents = append(intents, sharedintent.Build(sharedintent.Input{
+		intents = append(intents, model.Build(model.Input{
 			ProjectionDomain: reducercontract.DomainRationaleEdges,
 			PartitionKey:     rationaleFilePartitionKey(repoID, targetPath, edgeIdentity),
 			IdentityKey:      edgeIdentity,
@@ -137,14 +137,14 @@ func buildRationaleSharedIntentRows(
 func buildRationaleRefreshIntents(
 	deltaScope rationaleDeltaScope,
 	repoIDs []string,
-	contextByRepoID map[string]sharedintent.ProjectionContext,
+	contextByRepoID map[string]model.ProjectionContext,
 	createdAt time.Time,
-) []sharedintent.Row {
+) []model.Row {
 	sorted := append([]string(nil), repoIDs...)
 	sort.Strings(sorted)
 
-	deltaRepositoryIDs := sharedintent.DeltaScopeRepositorySet(deltaScope.repositoryIDs)
-	intents := make([]sharedintent.Row, 0, len(sorted))
+	deltaRepositoryIDs := model.DeltaScopeRepositorySet(deltaScope.repositoryIDs)
+	intents := make([]model.Row, 0, len(sorted))
 	for _, repoID := range sorted {
 		context, ok := contextByRepoID[repoID]
 		if !ok {
@@ -152,15 +152,15 @@ func buildRationaleRefreshIntents(
 		}
 		payload := map[string]any{
 			"repo_id":         repoID,
-			"intent_type":     sharedintent.RepoRefreshIntentType,
-			"action":          sharedintent.RepoRefreshAction,
+			"intent_type":     model.RepoRefreshIntentType,
+			"action":          model.RepoRefreshAction,
 			"evidence_source": rationaleEvidenceSource,
 		}
 		// Delta scoping is per repository and fails closed on an unusable
 		// delta; sharedintent.ApplyRepoRefreshDeltaScope carries the full
 		// rule and why the two obvious alternatives lose edges (#6216).
-		sharedintent.ApplyRepoRefreshDeltaScope(payload, repoID, deltaRepositoryIDs, deltaScope.filePathsByRepoID)
-		intents = append(intents, sharedintent.Build(sharedintent.Input{
+		model.ApplyRepoRefreshDeltaScope(payload, repoID, deltaRepositoryIDs, deltaScope.filePathsByRepoID)
+		intents = append(intents, model.Build(model.Input{
 			ProjectionDomain: reducercontract.DomainRationaleEdges,
 			PartitionKey:     rationaleWholeScopePartitionKey(repoID),
 			ScopeID:          context.ScopeID,

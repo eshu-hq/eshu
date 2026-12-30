@@ -7,7 +7,7 @@
 # HAND-TYPED, derived from the citations inline, never read back out of the
 # registry row.
 
-# go/internal/reducer/awscloud/aws_cloud_image_materialization.go declares
+# go/internal/reducer/aws/cloud/image_materialization.go declares
 # `FactLoader factload.FactLoader` as a struct field at :100, Handle rejects
 # a nil one at :134-136, and passes it to factload.LoadFactsForKinds at
 # :163. An ACCESS EXCLUSIVE lock on fact_records therefore blocks a read

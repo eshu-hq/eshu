@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/maintgate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/gate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 )
@@ -431,24 +431,24 @@ func TestRunWiresArgoCDScopeIndexDedicatedLockPoolAndShutdownOrder(t *testing.T)
 func TestMaintenanceGatePausePollAndAcquireBehavior(t *testing.T) {
 	t.Parallel()
 
-	if got := maintGatePausePollInterval(maintgate.PauseReasonConcurrencyLimit, 2*time.Second, 5*time.Minute); got != 2*time.Second {
+	if got := maintGatePausePollInterval(gate.PauseReasonConcurrencyLimit, 2*time.Second, 5*time.Minute); got != 2*time.Second {
 		t.Fatalf("concurrency_limit poll = %v, want 2s", got)
 	}
-	if got := maintGatePausePollInterval(maintgate.PauseReasonIndexBuild, 2*time.Second, 5*time.Minute); got != time.Minute {
+	if got := maintGatePausePollInterval(gate.PauseReasonIndexBuild, 2*time.Second, 5*time.Minute); got != time.Minute {
 		t.Fatalf("index_build poll = %v, want 1m cap", got)
 	}
-	if got := maintGatePausePollInterval(maintgate.PauseReasonReplayLag, time.Second, 30*time.Second); got != 30*time.Second {
+	if got := maintGatePausePollInterval(gate.PauseReasonReplayLag, time.Second, 30*time.Second); got != 30*time.Second {
 		t.Fatalf("replay_lag poll = %v, want 30s idle", got)
 	}
 
 	// Paused gate sleeps and returns paused=true without holding a slot;
 	// nil DB gate fails closed without panicking.
 	nilDBGate := NewGeneralMaintenanceGate(nil, nil, nil)
-	if _, reason, err := nilDBGate.Acquire(context.Background(), "test_loop"); err == nil || reason != maintgate.PauseReasonProbeError {
+	if _, reason, err := nilDBGate.Acquire(context.Background(), "test_loop"); err == nil || reason != gate.PauseReasonProbeError {
 		t.Fatalf("NewGeneralMaintenanceGate(nil).Acquire = (reason=%q, err=%v), want probe_error", reason, err)
 	}
 
-	pausedGate := maintgate.New(maintgate.Config{
+	pausedGate := gate.New(gate.Config{
 		MaxConcurrent: 1,
 		Probe: func(context.Context) (postgres.StableKeyFillPauseState, error) {
 			return postgres.StableKeyFillPauseState{IndexBuilding: true}, nil
@@ -459,7 +459,7 @@ func TestMaintenanceGatePausePollAndAcquireBehavior(t *testing.T) {
 		t.Fatalf("paused acquireMaintenanceGate = (rel=%v, paused=%v, err=%v), want (false, true, nil)", rel != nil, paused, err)
 	}
 
-	healthyGate := maintgate.New(maintgate.Config{
+	healthyGate := gate.New(gate.Config{
 		MaxConcurrent: 1,
 		Probe: func(context.Context) (postgres.StableKeyFillPauseState, error) {
 			return postgres.StableKeyFillPauseState{}, nil

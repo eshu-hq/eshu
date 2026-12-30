@@ -7,13 +7,13 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/manifestdep"
+	"github.com/eshu-hq/eshu/go/internal/reducer/packages/manifest"
 )
 
 func TestOwnerIndexEmptyUniqueAndAmbiguousState(t *testing.T) {
 	t.Parallel()
 
-	empty := manifestdep.BuildOwnerIndex(nil)
+	empty := manifest.BuildOwnerIndex(nil)
 	if !empty.Empty() {
 		t.Error("BuildOwnerIndex(nil).Empty() = false, want true")
 	}
@@ -25,7 +25,7 @@ func TestOwnerIndexEmptyUniqueAndAmbiguousState(t *testing.T) {
 	}
 
 	// Unique-only index must report Empty() == false and AmbiguousKeys() == nil.
-	uniqueOnly := manifestdep.BuildOwnerIndex([]manifestdep.OwnerDeclaration{
+	uniqueOnly := manifest.BuildOwnerIndex([]manifest.OwnerDeclaration{
 		{RepoID: "repo-npm", Ecosystem: "npm", PackageName: "@acme/sdk", RelativePath: "package.json"},
 	})
 	if uniqueOnly.Empty() {
@@ -36,7 +36,7 @@ func TestOwnerIndexEmptyUniqueAndAmbiguousState(t *testing.T) {
 	}
 
 	// Ambiguous-only index must report Empty() == false and UniqueOwners() == nil.
-	ambiguousOnly := manifestdep.BuildOwnerIndex([]manifestdep.OwnerDeclaration{
+	ambiguousOnly := manifest.BuildOwnerIndex([]manifest.OwnerDeclaration{
 		{RepoID: "repo-a", Ecosystem: "npm", PackageName: "@acme/dup", RelativePath: "package.json"},
 		{RepoID: "repo-b", Ecosystem: "npm", PackageName: "@acme/dup", RelativePath: "package.json"},
 		{RepoID: "repo-c", Ecosystem: "npm", PackageName: "@acme/dup", RelativePath: "package.json"},
@@ -47,7 +47,7 @@ func TestOwnerIndexEmptyUniqueAndAmbiguousState(t *testing.T) {
 	if got := ambiguousOnly.UniqueOwners(); got != nil {
 		t.Errorf("ambiguousOnly.UniqueOwners() = %+v, want nil", got)
 	}
-	wantAmb := []manifestdep.OwnerKey{{Ecosystem: manifestdep.EcosystemNPM, PackageName: "@acme/dup"}}
+	wantAmb := []manifest.OwnerKey{{Ecosystem: manifest.EcosystemNPM, PackageName: "@acme/dup"}}
 	if got := ambiguousOnly.AmbiguousKeys(); !reflect.DeepEqual(got, wantAmb) {
 		t.Errorf("ambiguousOnly.AmbiguousKeys() = %+v, want %+v", got, wantAmb)
 	}
@@ -58,7 +58,7 @@ func TestOwnerIndexDeterministicOrderingAndFiltering(t *testing.T) {
 
 	// Intentionally order package names inversely to ecosystem names so any
 	// broken ecosystem-vs-name sort comparison swaps entries.
-	idx := manifestdep.BuildOwnerIndex([]manifestdep.OwnerDeclaration{
+	idx := manifest.BuildOwnerIndex([]manifest.OwnerDeclaration{
 		// Ignored invalid/excluded declarations.
 		{RepoID: "   ", Ecosystem: "npm", PackageName: "@acme/blank-repo", RelativePath: "package.json"},
 		{RepoID: "repo-excluded", Ecosystem: "npm", PackageName: "@acme/vendored", RelativePath: "node_modules/@acme/vendored/package.json"},
@@ -88,41 +88,41 @@ func TestOwnerIndexDeterministicOrderingAndFiltering(t *testing.T) {
 		t.Fatal("idx.Empty() = true, want false")
 	}
 
-	wantUnique := []manifestdep.OwnerEntry{
-		{Ecosystem: manifestdep.EcosystemComposer, PackageName: "acme/zeta-php", RepoID: "repo-composer"},
-		{Ecosystem: manifestdep.EcosystemMaven, PackageName: "com.acme:mid-lib", RepoID: "repo-maven"},
-		{Ecosystem: manifestdep.EcosystemNPM, PackageName: "alpha-pkg", RepoID: "repo-npm-a"},
-		{Ecosystem: manifestdep.EcosystemNPM, PackageName: "beta-pkg", RepoID: "repo-npm-b"},
-		{Ecosystem: manifestdep.EcosystemPyPI, PackageName: "alpha-py", RepoID: "repo-py"},
+	wantUnique := []manifest.OwnerEntry{
+		{Ecosystem: manifest.EcosystemComposer, PackageName: "acme/zeta-php", RepoID: "repo-composer"},
+		{Ecosystem: manifest.EcosystemMaven, PackageName: "com.acme:mid-lib", RepoID: "repo-maven"},
+		{Ecosystem: manifest.EcosystemNPM, PackageName: "alpha-pkg", RepoID: "repo-npm-a"},
+		{Ecosystem: manifest.EcosystemNPM, PackageName: "beta-pkg", RepoID: "repo-npm-b"},
+		{Ecosystem: manifest.EcosystemPyPI, PackageName: "alpha-py", RepoID: "repo-py"},
 	}
 	if got := idx.UniqueOwners(); !reflect.DeepEqual(got, wantUnique) {
 		t.Errorf("UniqueOwners() =\n  %+v\nwant\n  %+v", got, wantUnique)
 	}
 
-	wantAmbiguous := []manifestdep.OwnerKey{
-		{Ecosystem: manifestdep.EcosystemComposer, PackageName: "acme/z-dup"},
-		{Ecosystem: manifestdep.EcosystemNPM, PackageName: "dup-a"},
-		{Ecosystem: manifestdep.EcosystemNPM, PackageName: "dup-b"},
-		{Ecosystem: manifestdep.EcosystemPyPI, PackageName: "dup-alpha"},
+	wantAmbiguous := []manifest.OwnerKey{
+		{Ecosystem: manifest.EcosystemComposer, PackageName: "acme/z-dup"},
+		{Ecosystem: manifest.EcosystemNPM, PackageName: "dup-a"},
+		{Ecosystem: manifest.EcosystemNPM, PackageName: "dup-b"},
+		{Ecosystem: manifest.EcosystemPyPI, PackageName: "dup-alpha"},
 	}
 	if got := idx.AmbiguousKeys(); !reflect.DeepEqual(got, wantAmbiguous) {
 		t.Errorf("AmbiguousKeys() =\n  %+v\nwant\n  %+v", got, wantAmbiguous)
 	}
 
 	// Lookup checks across valid, ambiguous, missing, and invalid inputs.
-	if repo, status := idx.Lookup("npm", "ALPHA-PKG"); status != manifestdep.LookupResolved || repo != "repo-npm-a" {
+	if repo, status := idx.Lookup("npm", "ALPHA-PKG"); status != manifest.LookupResolved || repo != "repo-npm-a" {
 		t.Errorf("Lookup(npm, ALPHA-PKG) = (%q, %v), want (repo-npm-a, LookupResolved)", repo, status)
 	}
-	if repo, status := idx.Lookup("pip", "Dup.Alpha"); status != manifestdep.LookupAmbiguous || repo != "" {
+	if repo, status := idx.Lookup("pip", "Dup.Alpha"); status != manifest.LookupAmbiguous || repo != "" {
 		t.Errorf("Lookup(pip, Dup.Alpha) = (%q, %v), want (\"\", LookupAmbiguous)", repo, status)
 	}
-	if repo, status := idx.Lookup("npm", "nonexistent"); status != manifestdep.LookupNoOwner || repo != "" {
+	if repo, status := idx.Lookup("npm", "nonexistent"); status != manifest.LookupNoOwner || repo != "" {
 		t.Errorf("Lookup(npm, nonexistent) = (%q, %v), want (\"\", LookupNoOwner)", repo, status)
 	}
-	if repo, status := idx.Lookup("cargo", "serde"); status != manifestdep.LookupNoOwner || repo != "" {
+	if repo, status := idx.Lookup("cargo", "serde"); status != manifest.LookupNoOwner || repo != "" {
 		t.Errorf("Lookup(cargo, serde) = (%q, %v), want (\"\", LookupNoOwner)", repo, status)
 	}
-	if repo, status := idx.Lookup("maven", "invalid-no-colon"); status != manifestdep.LookupNoOwner || repo != "" {
+	if repo, status := idx.Lookup("maven", "invalid-no-colon"); status != manifest.LookupNoOwner || repo != "" {
 		t.Errorf("Lookup(maven, invalid) = (%q, %v), want (\"\", LookupNoOwner)", repo, status)
 	}
 }
@@ -134,18 +134,18 @@ func TestNormalizeEcosystem(t *testing.T) {
 		raw  string
 		want string
 	}{
-		{"npm", manifestdep.EcosystemNPM},
-		{" NPM ", manifestdep.EcosystemNPM},
-		{"maven", manifestdep.EcosystemMaven},
-		{"composer", manifestdep.EcosystemComposer},
-		{"pypi", manifestdep.EcosystemPyPI},
-		{"pip", manifestdep.EcosystemPyPI},
-		{"Python", manifestdep.EcosystemPyPI},
+		{"npm", manifest.EcosystemNPM},
+		{" NPM ", manifest.EcosystemNPM},
+		{"maven", manifest.EcosystemMaven},
+		{"composer", manifest.EcosystemComposer},
+		{"pypi", manifest.EcosystemPyPI},
+		{"pip", manifest.EcosystemPyPI},
+		{"Python", manifest.EcosystemPyPI},
 		{"cargo", ""},
 		{"", ""},
 	}
 	for _, tc := range cases {
-		if got := manifestdep.NormalizeEcosystem(tc.raw); got != tc.want {
+		if got := manifest.NormalizeEcosystem(tc.raw); got != tc.want {
 			t.Errorf("NormalizeEcosystem(%q) = %q, want %q", tc.raw, got, tc.want)
 		}
 	}
@@ -184,7 +184,7 @@ func TestNormalizePackageName(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, ok := manifestdep.NormalizePackageName(tc.ecosystem, tc.raw)
+			got, ok := manifest.NormalizePackageName(tc.ecosystem, tc.raw)
 			if ok != tc.wantOK || got != tc.want {
 				t.Errorf("NormalizePackageName(%q, %q) = (%q, %v), want (%q, %v)",
 					tc.ecosystem, tc.raw, got, ok, tc.want, tc.wantOK)
@@ -216,7 +216,7 @@ func TestIsExcludedManifestPath(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		if got := manifestdep.IsExcludedManifestPath(tc.path); got != tc.want {
+		if got := manifest.IsExcludedManifestPath(tc.path); got != tc.want {
 			t.Errorf("IsExcludedManifestPath(%q) = %v, want %v", tc.path, got, tc.want)
 		}
 	}

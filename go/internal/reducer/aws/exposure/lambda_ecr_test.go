@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 )
 
 func TestDeriveLambdaExposureCoversAllFiveTriggersNegativeAndAmbiguous(t *testing.T) {
@@ -183,8 +183,8 @@ func TestExtractIndirectExposureRowsDerivesLambdaTierAndNeverFabricatesECRCloudR
 	const region = "us-east-1"
 	const usedDigest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-	fnUID := cloudjoin.CloudResourceUID(account, region, "aws_lambda_function", "arn:aws:lambda:us-east-1:123456789012:function:public-fn")
-	fabricatedECRUID := cloudjoin.CloudResourceUID(account, region, "aws_ecr_image", usedDigest)
+	fnUID := join.CloudResourceUID(account, region, "aws_lambda_function", "arn:aws:lambda:us-east-1:123456789012:function:public-fn")
+	fabricatedECRUID := join.CloudResourceUID(account, region, "aws_ecr_image", usedDigest)
 
 	resEnvs := []facts.Envelope{
 		{

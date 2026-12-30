@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
@@ -52,11 +52,11 @@ func (l repoDependencyIfaEvidenceLoader) ListEvidenceFacts(
 }
 
 type repoDependencyIfaIntentCapture struct {
-	rows []sharedintent.Row
+	rows []model.Row
 }
 
 type repoDependencyOverlapWriter struct {
-	inner   sharedintent.EdgeWriter
+	inner   model.EdgeWriter
 	delay   time.Duration
 	mu      sync.Mutex
 	current int
@@ -66,7 +66,7 @@ type repoDependencyOverlapWriter struct {
 func (w *repoDependencyOverlapWriter) RetractEdges(
 	ctx context.Context,
 	domain string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	evidenceSource string,
 ) error {
 	return w.inner.RetractEdges(ctx, domain, rows, evidenceSource)
@@ -75,9 +75,9 @@ func (w *repoDependencyOverlapWriter) RetractEdges(
 func (w *repoDependencyOverlapWriter) WriteEdges(
 	ctx context.Context,
 	domain string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	evidenceSource string,
-) (sharedintent.WriteReport, error) {
+) (model.WriteReport, error) {
 	w.mu.Lock()
 	w.current++
 	if w.current > w.max {
@@ -94,7 +94,7 @@ func (w *repoDependencyOverlapWriter) WriteEdges(
 		defer timer.Stop()
 		select {
 		case <-ctx.Done():
-			return sharedintent.WriteReport{}, ctx.Err()
+			return model.WriteReport{}, ctx.Err()
 		case <-timer.C:
 		}
 	}
@@ -168,7 +168,7 @@ func (r *repoDependencyIfaReplayer) sharedTargetRequestCount() int {
 
 func (c *repoDependencyIfaIntentCapture) UpsertIntents(
 	_ context.Context,
-	rows []sharedintent.Row,
+	rows []model.Row,
 ) error {
 	c.rows = append(c.rows, rows...)
 	return nil
@@ -179,13 +179,13 @@ func (c *repoDependencyIfaIntentCapture) UpsertIntents(
 // pruning.
 func (c *repoDependencyIfaIntentCapture) ReplaceRepoDependencyGenerationIntents(
 	ctx context.Context,
-	req crossrepo.RepoDependencyGenerationReplace,
-) (crossrepo.RepoDependencyGenerationReplaceResult, error) {
-	rows := append(append([]sharedintent.Row(nil), req.RetractRows...), req.Rows...)
+	req repo.RepoDependencyGenerationReplace,
+) (repo.RepoDependencyGenerationReplaceResult, error) {
+	rows := append(append([]model.Row(nil), req.RetractRows...), req.Rows...)
 	if len(rows) == 0 {
-		return crossrepo.RepoDependencyGenerationReplaceResult{}, nil
+		return repo.RepoDependencyGenerationReplaceResult{}, nil
 	}
-	return crossrepo.RepoDependencyGenerationReplaceResult{}, c.UpsertIntents(ctx, rows)
+	return repo.RepoDependencyGenerationReplaceResult{}, c.UpsertIntents(ctx, rows)
 }
 
 // --- merged from repo_dependency_ifa_concurrency_graph_test.go ---

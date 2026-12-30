@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 func TestEvaluateSupplyChainSuppressionEnvironmentScopeKeepsMultiEnvironmentAggregateVisible(t *testing.T) {
@@ -26,14 +26,14 @@ func TestEvaluateSupplyChainSuppressionEnvironmentScopeKeepsMultiEnvironmentAggr
 		SubjectDigest: digest,
 	}
 	finalizeSupplyChainImpactFinding(&finding, SupplyChainImpactIndex{
-		deployments: []supplychainmodel.DeploymentContext{
+		deployments: []model.DeploymentContext{
 			{
 				FactID:              "deployment:stage",
 				ArtifactDigest:      digest,
 				RepositoryID:        finding.RepositoryID,
 				Environment:         "stage",
 				EnvironmentEvidence: scfinding.SupplyChainEnvironmentEvidenceDeployEvent,
-				Outcome:             string(cicdrun.CICDRunCorrelationExact),
+				Outcome:             string(run.CICDRunCorrelationExact),
 			},
 			{
 				FactID:              "deployment:prod",
@@ -41,7 +41,7 @@ func TestEvaluateSupplyChainSuppressionEnvironmentScopeKeepsMultiEnvironmentAggr
 				RepositoryID:        finding.RepositoryID,
 				Environment:         "prod",
 				EnvironmentEvidence: scfinding.SupplyChainEnvironmentEvidenceDeployEvent,
-				Outcome:             string(cicdrun.CICDRunCorrelationExact),
+				Outcome:             string(run.CICDRunCorrelationExact),
 			},
 		},
 	})

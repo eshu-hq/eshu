@@ -13,7 +13,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -69,11 +69,11 @@ func (p containerImageIdentityCompletedCutoverCostPath) ExecContainerImageIdenti
 // positive and N+1 scenarios: two canonical (CanonicalWrites=1) exact-digest
 // decisions for distinct image references in one scope. Both survive
 // containerImageIdentityCanonicalDecisions' CanonicalWrites>0 filter
-// (go/internal/reducer/containerimage/container_image_identity.go), so both become rows the
+// (go/internal/reducer/container/image/identity/identity.go), so both become rows the
 // batched writer persists.
-func containerImageIdentityFixtureDecisions() []containerimage.ContainerImageIdentityDecision {
-	row := func(id string) containerimage.ContainerImageIdentityDecision {
-		return containerimage.ContainerImageIdentityDecision{
+func containerImageIdentityFixtureDecisions() []identity.ContainerImageIdentityDecision {
+	row := func(id string) identity.ContainerImageIdentityDecision {
+		return identity.ContainerImageIdentityDecision{
 			ImageRef:         "registry.example.com/team/api:" + id,
 			Digest:           "sha256:" + id + "11111111111111111111111111111111111111111111111111111111111111",
 			RepositoryID:     "oci-registry://registry.example.com/team/api",
@@ -82,7 +82,7 @@ func containerImageIdentityFixtureDecisions() []containerimage.ContainerImageIde
 			IdentityStrength: "tag_observation_with_digest",
 		}
 	}
-	return []containerimage.ContainerImageIdentityDecision{row("aaaa"), row("bbbb")}
+	return []identity.ContainerImageIdentityDecision{row("aaaa"), row("bbbb")}
 }
 
 // newInstrumentedContainerImageIdentityWriter builds the PRODUCTION Postgres
@@ -95,7 +95,7 @@ func containerImageIdentityFixtureDecisions() []containerimage.ContainerImageIde
 // statement that publishes up to one 1000-row chunk. Two canonical rows
 // therefore fit in one statement and cost exactly one ExecContext round-trip.
 func newInstrumentedContainerImageIdentityWriter(t *testing.T) (
-	writer containerimage.PostgresContainerImageIdentityWriter,
+	writer identity.PostgresContainerImageIdentityWriter,
 	fake *countingExecQueryer,
 	reader *sdkmetric.ManualReader,
 ) {
@@ -104,7 +104,7 @@ func newInstrumentedContainerImageIdentityWriter(t *testing.T) (
 	fake = &countingExecQueryer{}
 	db, manualReader := newInstrumentedReducerDB(t, fake)
 	completedCutover := containerImageIdentityCompletedCutoverCostPath{db: db}
-	writer = containerimage.PostgresContainerImageIdentityWriter{
+	writer = identity.PostgresContainerImageIdentityWriter{
 		DB:                  db,
 		CutoverLookup:       completedCutover,
 		LegacyCleanupLookup: completedCutover,
@@ -136,7 +136,7 @@ func TestCostBudget_ContainerImageIdentity(t *testing.T) {
 	budget := loadBudgetFrom(t, containerImageIdentityBudgetRelPath)
 	writer, fake, reader := newInstrumentedContainerImageIdentityWriter(t)
 
-	result, err := writer.WriteContainerImageIdentityDecisions(context.Background(), containerimage.ContainerImageIdentityWrite{
+	result, err := writer.WriteContainerImageIdentityDecisions(context.Background(), identity.ContainerImageIdentityWrite{
 		IntentID:     containerImageIdentityCostIntentID,
 		ClaimEpoch:   1,
 		ScopeID:      "repo:team-api",
@@ -214,7 +214,7 @@ func TestCostBudget_ContainerImageIdentity_N1_ExceedsBudget(t *testing.T) {
 	writer, _, reader := newInstrumentedContainerImageIdentityWriter(t)
 
 	for _, decision := range decisions {
-		if _, err := writer.WriteContainerImageIdentityDecisions(context.Background(), containerimage.ContainerImageIdentityWrite{
+		if _, err := writer.WriteContainerImageIdentityDecisions(context.Background(), identity.ContainerImageIdentityWrite{
 			IntentID:     containerImageIdentityCostIntentID,
 			ClaimEpoch:   1,
 			ScopeID:      "repo:team-api",
@@ -222,7 +222,7 @@ func TestCostBudget_ContainerImageIdentity_N1_ExceedsBudget(t *testing.T) {
 			SourceSystem: "git",
 			EvidenceAsOf: time.Date(2026, time.July, 27, 10, 0, 0, 0, time.UTC),
 			Cause:        "reducer/container_image_identity",
-			Decisions:    []containerimage.ContainerImageIdentityDecision{decision},
+			Decisions:    []identity.ContainerImageIdentityDecision{decision},
 		}); err != nil {
 			t.Fatalf("N+1 WriteContainerImageIdentityDecisions() error = %v", err)
 		}

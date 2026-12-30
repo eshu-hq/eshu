@@ -8,5 +8,5 @@ payload_schema_registered: true
 producers:
     - collector-pagerduty
 reducer_bindings:
-    - readmodel/readmodel_project_routing
+    - readmodel/project_routing
 declaration: go/internal/facts/incident/routing.go:98

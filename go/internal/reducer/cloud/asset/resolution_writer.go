@@ -12,8 +12,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 )
 
 // PostgresCloudAssetResolutionWriter persists one cloud-asset reducer
@@ -74,7 +74,7 @@ func (w PostgresCloudAssetResolutionWriter) WriteCloudAssetResolution(
 	return CloudAssetResolutionWriteResult{
 		CanonicalID:      canonicalID,
 		CanonicalWrites:  1,
-		ReconciledScopes: len(payloadcore.UniqueSortedStrings(write.RelatedScopeIDs)),
+		ReconciledScopes: len(payload.UniqueSortedStrings(write.RelatedScopeIDs)),
 		EvidenceSummary: fmt.Sprintf(
 			"wrote cloud asset canonical fact %s",
 			canonicalID,
@@ -83,8 +83,8 @@ func (w PostgresCloudAssetResolutionWriter) WriteCloudAssetResolution(
 }
 
 func cloudAssetResolutionStableFactKey(write CloudAssetResolutionWrite) string {
-	entityKeys := payloadcore.UniqueSortedStrings(write.EntityKeys)
-	relatedScopeIDs := payloadcore.UniqueSortedStrings(write.RelatedScopeIDs)
+	entityKeys := payload.UniqueSortedStrings(write.EntityKeys)
+	relatedScopeIDs := payload.UniqueSortedStrings(write.RelatedScopeIDs)
 	parts := []string{
 		"cloud_asset_resolution",
 		strings.TrimSpace(write.ScopeID),
@@ -97,8 +97,8 @@ func cloudAssetResolutionStableFactKey(write CloudAssetResolutionWrite) string {
 }
 
 func canonicalCloudAssetResolutionID(write CloudAssetResolutionWrite) string {
-	entityKeys := payloadcore.UniqueSortedStrings(write.EntityKeys)
-	relatedScopeIDs := payloadcore.UniqueSortedStrings(write.RelatedScopeIDs)
+	entityKeys := payload.UniqueSortedStrings(write.EntityKeys)
+	relatedScopeIDs := payload.UniqueSortedStrings(write.RelatedScopeIDs)
 	parts := []string{
 		"cloud_asset",
 		strings.TrimSpace(write.ScopeID),
@@ -122,8 +122,8 @@ func cloudAssetResolutionPayload(
 		"generation_id":     write.GenerationID,
 		"source_system":     write.SourceSystem,
 		"cause":             write.Cause,
-		"entity_keys":       payloadcore.UniqueSortedStrings(write.EntityKeys),
-		"related_scope_ids": payloadcore.UniqueSortedStrings(write.RelatedScopeIDs),
+		"entity_keys":       payload.UniqueSortedStrings(write.EntityKeys),
+		"related_scope_ids": payload.UniqueSortedStrings(write.RelatedScopeIDs),
 		"canonical_id":      canonicalID,
 		"source_layers": []string{
 			"source_declaration",

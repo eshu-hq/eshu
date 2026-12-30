@@ -12,8 +12,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 const deltaUnkeyedGoImportPath = "github.com/acme/golden-delta-reader/app"
@@ -22,7 +22,7 @@ const deltaUnkeyedGoImportPath = "github.com/acme/golden-delta-reader/app"
 // whose changed Go files call same-package helpers in unchanged files.
 func deltaUnkeyedGoRepoEnvelope() facts.Envelope {
 	return facts.Envelope{
-		FactKind: factload.FactKindRepository,
+		FactKind: load.FactKindRepository,
 		Payload: map[string]any{
 			"repo_id":              "repo-delta",
 			"source_run_id":        "run-delta",
@@ -42,7 +42,7 @@ func deltaUnkeyedGoRepoEnvelope() facts.Envelope {
 // as tests/fixtures/golden_delta_union parses.
 func deltaUnkeyedGoFileEnvelope(relativePath string, functions []any, calls []any) facts.Envelope {
 	return facts.Envelope{
-		FactKind: factload.FactKindFile,
+		FactKind: load.FactKindFile,
 		Payload: map[string]any{
 			"repo_id":             "repo-delta",
 			"relative_path":       relativePath,
@@ -121,7 +121,7 @@ func (l *keyFilteringSymbolLoader) LoadActiveCodeCallSymbolDefinitionFacts(
 			continue
 		}
 		matched := false
-		for _, fn := range payloadcore.MapSlice(fileData["functions"]) {
+		for _, fn := range payload.MapSlice(fileData["functions"]) {
 			if symbol, _ := fn["scip_symbol"].(string); symbol != "" {
 				if _, ok := want[symbol]; ok {
 					matched = true
@@ -218,8 +218,8 @@ func TestCodeCallMaterializationHandlerDeltaUnkeyedSamePackageCalls(t *testing.T
 			continue
 		}
 		got = append(got,
-			payloadcore.AnyToString(row.Payload["caller_entity_id"])+"->"+
-				payloadcore.AnyToString(row.Payload["callee_entity_id"]))
+			payload.AnyToString(row.Payload["caller_entity_id"])+"->"+
+				payload.AnyToString(row.Payload["callee_entity_id"]))
 	}
 	sort.Strings(got)
 	want := []string{
@@ -235,7 +235,7 @@ func TestCodeCallMaterializationHandlerDeltaUnkeyedSamePackageCalls(t *testing.T
 	var refreshPaths []string
 	for _, row := range writer.rows {
 		if row.ProjectionDomain == reducercontract.DomainCodeCalls && row.Payload["intent_type"] == "repo_refresh" {
-			refreshPaths = append(refreshPaths, payloadcore.SemanticPayloadStringSlice(row.Payload, "delta_file_paths")...)
+			refreshPaths = append(refreshPaths, payload.SemanticPayloadStringSlice(row.Payload, "delta_file_paths")...)
 		}
 	}
 	sort.Strings(refreshPaths)
@@ -258,7 +258,7 @@ func TestCodeCallMaterializationHandlerDeltaImportBearingSamePackageCalls(t *tes
 	now := time.Date(2026, time.November, 7, 10, 0, 0, 0, time.UTC)
 	primary := []facts.Envelope{
 		{
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			Payload: map[string]any{
 				"repo_id":              "repo-delta",
 				"source_run_id":        "run-delta",
@@ -343,8 +343,8 @@ func TestCodeCallMaterializationHandlerDeltaImportBearingSamePackageCalls(t *tes
 			continue
 		}
 		got = append(got,
-			payloadcore.AnyToString(row.Payload["caller_entity_id"])+"->"+
-				payloadcore.AnyToString(row.Payload["callee_entity_id"]))
+			payload.AnyToString(row.Payload["caller_entity_id"])+"->"+
+				payload.AnyToString(row.Payload["callee_entity_id"]))
 	}
 	sort.Strings(got)
 	want := []string{

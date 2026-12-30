@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 )
 
 // Failing-first contract for eshu-hq/eshu#10972 Decision-3: the unstamped
@@ -375,7 +375,7 @@ func Test10972DigestReplayOutcomeScheduledByUpdate(t *testing.T) {
 	outcome, err := queue.ReplayWorkloadMaterializationForDigestOutcome(
 		context.Background(), "scope-1", "gen-1", "entity-1", "digest-1",
 	)
-	if err != nil || outcome != reducer.WorkloadMaterializationReplayScheduled {
+	if err != nil || outcome != dependency.WorkloadMaterializationReplayScheduled {
 		t.Fatalf("outcome = (%q, %v), want (scheduled, nil)", outcome, err)
 	}
 	if got := len(db.queries); got != 1 {
@@ -403,7 +403,7 @@ func Test10972DigestReplayOutcomeQuietStaysNotScheduled(t *testing.T) {
 	outcome, err := queue.ReplayWorkloadMaterializationForDigestOutcome(
 		context.Background(), "scope-1", "gen-1", "entity-1", "digest-same",
 	)
-	if err != nil || outcome != reducer.WorkloadMaterializationReplayNotScheduled {
+	if err != nil || outcome != dependency.WorkloadMaterializationReplayNotScheduled {
 		t.Fatalf("outcome = (%q, %v), want (not_scheduled, nil)", outcome, err)
 	}
 	if got := len(db.queries); got != 2 {

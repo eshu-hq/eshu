@@ -181,10 +181,10 @@ partitioned table to include the partition key:
     `fact_records(fact_id)` that would fail boot with `VerdictIncompatible`
     without coordinated rollout).
   - **`eshu/go`:** **5** production `fact_records` `ON CONFLICT (fact_id)`
-    writers (`reducer/eshusearch/eshu_search_document_writer_queries.go`,
-    `reducer/factwrite/batch_insert.go`,
-    `reducer/factwrite/batch_insert_versioned.go`,
-    `reducer/factwrite/single_insert.go`, `storage/postgres/facts_streaming.go` —
+    writers (`reducer/search/documents/writer_queries.go`,
+    `reducer/facts/write/batch_insert.go`,
+    `reducer/facts/write/batch_insert_versioned.go`,
+    `reducer/facts/write/single_insert.go`, `storage/postgres/facts_streaming.go` —
     excluding 2 sidecar-table writers on
     `relationship_reference_candidate_keys` and
     `supply_chain_impact_finding_supports`), plus **34** non-test `.go` files
@@ -344,7 +344,7 @@ partitioned parent (`relkind = 'p'`) in place. Live cutover follows the proven
 - Fact-kind taxonomy verified against
   `go/internal/facts/fact_kind_registry.generated.go` (180+ registered kinds)
   plus legacy core kinds referenced in `go/internal/facts/delta_union_file_path_test.go`
-  and `go/internal/reducer/eshusearch/eshu_search_document_domain.go`.
+  and `go/internal/reducer/search/documents/domain.go`.
 - Shadow-table bidirectional `EXCEPT ALL` cutover precedent verified in
   `go/internal/storage/postgres/migrations/001_baseline.sql`.
 - Residual inbound FK status checked via `rg "REFERENCES fact_records" go/internal/storage/postgres/`

@@ -15,7 +15,7 @@ import (
 	projfailure "github.com/eshu-hq/eshu/go/internal/projector/failure"
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -103,7 +103,7 @@ func failClosedOnUnusableDeltaScopes(
 	ctx context.Context,
 	instruments *telemetry.Instruments,
 	intent reducercontract.Intent,
-	contextByRepoID map[string]sharedintent.ProjectionContext,
+	contextByRepoID map[string]model.ProjectionContext,
 	scopes codecall.FileScopeBuildResult,
 ) error {
 	if len(scopes.UnusableDeltaScopes) == 0 {

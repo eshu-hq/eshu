@@ -14,15 +14,15 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/correlation/engine"
 	correlationmodel "github.com/eshu-hq/eshu/go/internal/correlation/model"
 	"github.com/eshu-hq/eshu/go/internal/correlation/rules"
-	"github.com/eshu-hq/eshu/go/internal/reducer/admissiondecision"
-	"github.com/eshu-hq/eshu/go/internal/reducer/codedep"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/admission/decision"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/accepted"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 )
 
 const deployableUnitCorrelationFallbackThreshold = 0.90
@@ -48,11 +48,11 @@ const deployableUnitCorrelationFallbackThreshold = 0.90
 // maintenance pass gap reconciliation deletes the fingerprint rows of
 // admitted anchors the graph left edgeless, so the same pass re-opens them.
 type DeployableUnitCorrelationHandler struct {
-	FactLoader              factload.FactLoader
+	FactLoader              load.FactLoader
 	ResolvedLoader          workload.ResolvedRelationshipLoader
-	PhasePublisher          gpphase.PhasePublisher
-	EdgeWriter              sharedintent.EdgeWriter
-	AdmissionDecisionWriter admissiondecision.AdmissionDecisionWriter
+	PhasePublisher          readiness.PhasePublisher
+	EdgeWriter              model.EdgeWriter
+	AdmissionDecisionWriter decision.AdmissionDecisionWriter
 	AdmissionDecisionNow    func() time.Time
 	// ResolutionActiveLookup backs the resolution-readiness gate
 	// (ownResolutionGenerationReady): the intent defers while its own
@@ -74,9 +74,9 @@ type DeployableUnitCorrelationHandler struct {
 	// ResolutionProducerLookup reads the own generation's deployment_mapping
 	// producer when the own gate is closed (#7597). Nil keeps the plain
 	// deferral for test wiring; see crossrepo.EvaluateOwnGate.
-	ResolutionProducerLookup crossrepo.ProducerLookup
+	ResolutionProducerLookup repo.ProducerLookup
 	// CanonicalQuiescence keeps graph writes behind repository projection.
-	CanonicalQuiescence codedep.CanonicalCodeQuiescenceChecker
+	CanonicalQuiescence dependency.CanonicalCodeQuiescenceChecker
 	// ReopenFingerprintRecorder stores the fenced read's input fingerprint
 	// on success, after every graph write, so the deferred-maintenance reopen
 	// leaves an unchanged item succeeded (#8283). Nil records nothing and
@@ -129,7 +129,7 @@ func (h DeployableUnitCorrelationHandler) Handle(
 	// Fail closed before the resolved-relationship read: both feeds are partial
 	// until resolutions complete corpus-wide, and success is never reopened.
 	// A dead-lettered own producer counts instead of deferring (#7597).
-	gate := crossrepo.EvaluateOwnGate(ctx, h.ResolutionActiveLookup, h.ResolutionProducerLookup,
+	gate := repo.EvaluateOwnGate(ctx, h.ResolutionActiveLookup, h.ResolutionProducerLookup,
 		intent, len(candidates) > 0, time.Now().UTC())
 	if gate.Err != nil {
 		return reducercontract.Result{}, gate.Err
@@ -139,7 +139,7 @@ func (h DeployableUnitCorrelationHandler) Handle(
 			scopeID: intent.ScopeID, generationID: intent.GenerationID, producerDetail: gate.ProducerDetail,
 		}
 	}
-	if err := codedep.DeployableUnitCanonicalReposReady(ctx, h.CanonicalQuiescence, intent, len(candidates) > 0); err != nil {
+	if err := dependency.DeployableUnitCanonicalReposReady(ctx, h.CanonicalQuiescence, intent, len(candidates) > 0); err != nil {
 		return reducercontract.Result{}, err
 	}
 	// The corpus fence and the foreign read share one statement snapshot when
@@ -177,12 +177,12 @@ func (h DeployableUnitCorrelationHandler) Handle(
 		); err != nil {
 			return reducercontract.Result{}, err
 		}
-		if err := gpphase.PublishIntentGraphPhase(
+		if err := readiness.PublishIntentGraphPhase(
 			ctx,
 			h.PhasePublisher,
 			intent,
-			gpphase.KeyspaceDeployableUnitUID,
-			gpphase.PhaseDeployableUnitCorrelation,
+			readiness.KeyspaceDeployableUnitUID,
+			readiness.PhaseDeployableUnitCorrelation,
 			time.Now().UTC(),
 		); err != nil {
 			return reducercontract.Result{}, err
@@ -217,12 +217,12 @@ func (h DeployableUnitCorrelationHandler) Handle(
 	if err := h.writeDeployableUnitAdmissionDecisions(ctx, intent, evaluation, canonicalWrites); err != nil {
 		return reducercontract.Result{}, err
 	}
-	if err := gpphase.PublishIntentGraphPhase(
+	if err := readiness.PublishIntentGraphPhase(
 		ctx,
 		h.PhasePublisher,
 		intent,
-		gpphase.KeyspaceDeployableUnitUID,
-		gpphase.PhaseDeployableUnitCorrelation,
+		readiness.KeyspaceDeployableUnitUID,
+		readiness.PhaseDeployableUnitCorrelation,
 		time.Now().UTC(),
 	); err != nil {
 		return reducercontract.Result{}, err

@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/codeintel"
+	codeintel "github.com/eshu-hq/eshu/go/internal/reducer/code/reachability"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	reachabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/reachability"
 )

@@ -8,7 +8,7 @@ import (
 
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // TestExtractAWSCloudImageEdgeRowsResolvesLambdaDigest is the positive case:
@@ -55,10 +55,10 @@ func TestExtractAWSCloudImageEdgeRowsResolvesLambdaDigest(t *testing.T) {
 	if !ok {
 		t.Fatalf("containerImageNodeUIDFromDigestRef() ok = false")
 	}
-	if got := payloadcore.AnyToString(row["target_uid"]); got != wantUID {
+	if got := payload.AnyToString(row["target_uid"]); got != wantUID {
 		t.Fatalf("target_uid = %q, want %q", got, wantUID)
 	}
-	if got := payloadcore.AnyToString(row["resolution_mode"]); got != awsCloudImageResolutionMode {
+	if got := payload.AnyToString(row["resolution_mode"]); got != awsCloudImageResolutionMode {
 		t.Fatalf("resolution_mode = %q, want %q", got, awsCloudImageResolutionMode)
 	}
 	if tally.resolved != 1 {
@@ -298,10 +298,10 @@ func TestExtractAWSCloudImageEdgeRowsResolvesECSTaskSingleDigest(t *testing.T) {
 	if !ok {
 		t.Fatal("containerImageNodeUIDFromDigestRef() ok = false")
 	}
-	if got := payloadcore.AnyToString(rows[0]["target_uid"]); got != wantUID {
+	if got := payload.AnyToString(rows[0]["target_uid"]); got != wantUID {
 		t.Fatalf("target_uid = %q, want %q", got, wantUID)
 	}
-	if got := payloadcore.AnyToString(rows[0]["relationship_type"]); got != "RUNS_IMAGE" {
+	if got := payload.AnyToString(rows[0]["relationship_type"]); got != "RUNS_IMAGE" {
 		t.Fatalf("relationship_type = %q, want RUNS_IMAGE", got)
 	}
 	if tally.resolved != 1 {
@@ -382,9 +382,9 @@ func TestExtractAWSCloudImageEdgeRowsResolvesECSTaskMultipleContainersWithSideca
 	}
 	gotTargets := map[string]string{}
 	for _, row := range rows {
-		relType := payloadcore.AnyToString(row["relationship_type"])
-		target := payloadcore.AnyToString(row["target_uid"])
-		gotTargets[relType+"|"+target] = payloadcore.AnyToString(row["source_uid"])
+		relType := payload.AnyToString(row["relationship_type"])
+		target := payload.AnyToString(row["target_uid"])
+		gotTargets[relType+"|"+target] = payload.AnyToString(row["source_uid"])
 	}
 	wantAppUID := "oci-descriptor://123456789012.dkr.ecr.us-east-1.amazonaws.com/api@sha256:aaaa"
 	wantSidecarUID := "oci-descriptor://registry.example.com:5000/sidecar/envoy@sha256:bbbb"

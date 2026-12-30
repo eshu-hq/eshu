@@ -14,7 +14,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sqlrelationship"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/sql/relationship"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
@@ -247,7 +247,7 @@ func resolveSQLRelationshipMaterializedEdges(odu ifa.Odu, expectedEdgesPath stri
 		return false, fmt.Sprintf("odù %q: expected-edge-set %s does not cover every registry edge type, missing: %v", odu.Name, expectedEdgesPath, missingTypes)
 	}
 
-	_, rows, _ := sqlrelationship.ExtractSQLRelationshipRows(odu.Facts)
+	_, rows, _ := relationship.ExtractSQLRelationshipRows(odu.Facts)
 	actual := sqlRelationshipRowsToExpectedEdges(rows)
 	if mismatch := compareSQLRelationshipExpectedSets(odu.Name, expected, actual); mismatch != "" {
 		return false, mismatch
@@ -274,8 +274,8 @@ func resolveSQLRelationshipDeltaMaterializedEdges(
 		return false, fmt.Sprintf("odù %q: delta-live expected-edge-set %s does not cover every registry edge type, missing: %v", delta.Name, expectedEdgesPath, missingTypes)
 	}
 
-	_, baselineRows, _ := sqlrelationship.ExtractSQLRelationshipRows(baseline.Facts)
-	_, deltaRows, _ := sqlrelationship.ExtractSQLRelationshipRows(delta.Facts)
+	_, baselineRows, _ := relationship.ExtractSQLRelationshipRows(baseline.Facts)
+	_, deltaRows, _ := relationship.ExtractSQLRelationshipRows(delta.Facts)
 	changedPaths := sqlRelationshipDeltaRelativePaths(delta)
 	if len(changedPaths) == 0 {
 		return false, fmt.Sprintf("odù %q: repository fact identifies no delta_relative_paths", delta.Name)

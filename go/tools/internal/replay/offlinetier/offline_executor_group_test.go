@@ -15,7 +15,7 @@ import (
 	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
@@ -522,7 +522,7 @@ func cleanupScope(ctx context.Context, t *testing.T, exec liveExecutor, repoID s
 func wholeScopeRefreshRetractPayload(repoID string) map[string]any {
 	return map[string]any{
 		"repo_id":     repoID,
-		"intent_type": sharedintent.RepoRefreshIntentType,
+		"intent_type": model.RepoRefreshIntentType,
 		"action":      "refresh",
 	}
 }

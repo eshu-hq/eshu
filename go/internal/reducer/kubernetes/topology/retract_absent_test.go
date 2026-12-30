@@ -12,7 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 	k8sstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes"
 )
 
@@ -346,15 +346,15 @@ func TestQuarantinedNodeLabelsMapsEveryFactKind(t *testing.T) {
 		{cloud.KubernetesPlatformResourceFactKind, crossplaneResourceLabel},
 	}
 	for _, tc := range cases {
-		blocked, blockAll := quarantinedNodeLabels([]factdecode.QuarantinedFact{{FactKind: tc.factKind}})
+		blocked, blockAll := quarantinedNodeLabels([]decode.QuarantinedFact{{FactKind: tc.factKind}})
 		if blockAll || !blocked[tc.wantLabel] || len(blocked) != 1 {
 			t.Fatalf("factKind %q: got blocked=%v blockAll=%v, want only %q", tc.factKind, blocked, blockAll, tc.wantLabel)
 		}
 	}
-	if _, blockAll := quarantinedNodeLabels([]factdecode.QuarantinedFact{{FactKind: cloud.KubernetesWarningFactKind}}); !blockAll {
+	if _, blockAll := quarantinedNodeLabels([]decode.QuarantinedFact{{FactKind: cloud.KubernetesWarningFactKind}}); !blockAll {
 		t.Fatal("warning quarantine must block all labels")
 	}
-	if _, blockAll := quarantinedNodeLabels([]factdecode.QuarantinedFact{{FactKind: "unknown.kind"}}); !blockAll {
+	if _, blockAll := quarantinedNodeLabels([]decode.QuarantinedFact{{FactKind: "unknown.kind"}}); !blockAll {
 		t.Fatal("unknown quarantine must block all labels")
 	}
 }

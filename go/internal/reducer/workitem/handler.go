@@ -15,8 +15,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workitem/graphmodel"
 	pgworkitem "github.com/eshu-hq/eshu/go/internal/storage/postgres/workitem/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -37,7 +37,7 @@ type GraphProjector interface {
 
 // Handler executes work_item_read_model intents.
 type Handler struct {
-	FactLoader factload.FactLoader
+	FactLoader load.FactLoader
 	Writer     Writer
 	// GraphProjector, when set, projects every committed, non-superseded
 	// write into the graph after the read-model upsert. Its error fails the
@@ -69,7 +69,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		return reducercontract.Result{}, errWriterRequired
 	}
 	start := h.now()
-	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, factKinds)
+	envelopes, err := load.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, factKinds)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load work item facts: %w", err)
 	}
@@ -77,7 +77,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
-	inputInvalid := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainWorkItemReadModel,
+	inputInvalid := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainWorkItemReadModel,
 		intent.ScopeID, intent.GenerationID, b.quarantined)
 	result, err := h.Writer.Upsert(ctx, b.write)
 	if err != nil {
@@ -96,7 +96,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		EvidenceSummary: fmt.Sprintf("work items built=%d deletions=%d upserted=%d stale_skipped=%d deleted=%d orphan_links=%d input_invalid=%d superseded=%t",
 			len(b.write.Items), len(b.write.Deletions), result.Upserted, result.StaleSkipped, result.Deleted, b.orphanLinks, inputInvalid, result.Superseded),
 		CanonicalWrites: int(result.Upserted + result.Deleted),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalid),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalid),
 	}, nil
 }
 

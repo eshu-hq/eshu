@@ -6,7 +6,7 @@ package writer
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // TestRepoEvidenceArtifactRowsFromIntentCarriesRefFields proves that

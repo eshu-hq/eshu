@@ -84,7 +84,7 @@ optional `Logger *slog.Logger` (structured WARN on fail-closed delta refusals)
 so `cmd/reducer` can wire delta reachability counters without adding a
 telemetry dependency here. The reducer's `CodeReachabilityProjectionRunner`
 (which this store's `InputLoader`/`RowWriter` methods feed) owns runtime
-observability for the projection cycle; see `go/internal/reducer/codeintel/README.md`.
+observability for the projection cycle; see `go/internal/reducer/code/reachability/README.md`.
 
 ## Loader contract
 
@@ -169,7 +169,7 @@ the same literals the gate admits) and off the watermark table; the
 `TestIntentCursorProbeSQLStaysIndexFriendly` guard pins the shape, and the
 live proof (`idle_probe_live_test.go`) pins the plan and the execution
 buffer ceiling at fixture scale. Pickup bounds live with the runner; see
-`go/internal/reducer/codeintel/README.md`.
+`go/internal/reducer/code/reachability/README.md`.
 
 ## Gotchas / invariants
 

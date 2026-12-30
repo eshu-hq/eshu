@@ -10,7 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
@@ -24,7 +25,7 @@ func TestSubmodulePinFamilyCassetteSurvivesProductionFactOrder(t *testing.T) {
 	t.Parallel()
 
 	envelopes := submodulePinCassetteFactsInProductionOrder(t)
-	rows, quarantined, err := reducer.ExtractSubmodulePinEdgeRowsWithQuarantine(
+	rows, quarantined, err := dependency.ExtractSubmodulePinEdgeRowsWithQuarantine(
 		envelopes,
 		"gen-ifa-submodule-pin-family-1",
 	)

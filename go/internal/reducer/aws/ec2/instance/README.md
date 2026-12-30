@@ -33,11 +33,12 @@ and the `EC2InstanceIdentityNodesNotReadyFailureClass` storage literal.
 It does **not** own the `aws_resource`/`ec2_instance_posture` decoders
 (`schema`), the CloudResource uid derivation (`join`),
 quarantine (`decode`), the scoped fact read (`load`), or readiness
-phases (`readiness`). Registration stays in the reducer root
+phases (`readiness`). Registration lives in `internal/reducer/registry`
 (`defaults_additive_domains_cloud_nodes.go`,
-`defaults_additive_domains_cloud_relationships.go`), the dual-domain
-commentary stays in the root (`ec2_identity_domains.go`, `intent.go`), and
-the Cypher node writers live under `internal/storage/cypher`.
+`defaults_additive_domains_cloud_relationships.go`), the domain constants live
+in `internal/reducer/domain.go` (with the dual-domain commentary in this
+package's `doc.go`), and the Cypher node writers live under
+`internal/storage/cypher`.
 
 ## Exported surface
 

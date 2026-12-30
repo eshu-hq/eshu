@@ -12,8 +12,8 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // supersededReader wraps the legacy stub reader with the optional
@@ -36,8 +36,8 @@ func (s *supersededReader) SupersededGenerationIDs(
 	return s.superseded, nil
 }
 
-func runsInRow(repoID, sourceRunID, generationID string, created time.Time) sharedintent.Row {
-	return sharedintent.Build(sharedintent.Input{
+func runsInRow(repoID, sourceRunID, generationID string, created time.Time) model.Row {
+	return model.Build(model.Input{
 		ProjectionDomain: reducercontract.DomainRunsIn,
 		PartitionKey:     "runs_in:" + repoID + ":" + sourceRunID,
 		ScopeID:          "scope-" + repoID,
@@ -52,7 +52,7 @@ func runsInRow(repoID, sourceRunID, generationID string, created time.Time) shar
 
 func selectRunsIn(
 	reader IntentReader,
-	accepted sharedintent.AcceptedGenerationLookup,
+	accepted model.AcceptedGenerationLookup,
 	ready bool,
 	found bool,
 ) (PartitionBatchResult, error) {
@@ -74,7 +74,7 @@ func TestSelectPartitionBatchDrainsSupersededGenerationIntent(t *testing.T) {
 	now := time.Date(2026, time.September, 25, 12, 0, 0, 0, time.UTC)
 	orphan := runsInRow("repo-a", "run-old", "gen-old", now)
 	reader := &supersededReader{
-		stubSharedIntentReader: stubSharedIntentReader{pending: []sharedintent.Row{orphan}},
+		stubSharedIntentReader: stubSharedIntentReader{pending: []model.Row{orphan}},
 		superseded:             map[string]struct{}{"gen-old": {}},
 	}
 
@@ -104,7 +104,7 @@ func TestSelectPartitionBatchKeepsActiveGenerationBlockedOnMissingPhase(t *testi
 	now := time.Date(2026, time.September, 25, 12, 0, 0, 0, time.UTC)
 	live := runsInRow("repo-b", "run-new", "gen-live", now)
 	reader := &supersededReader{
-		stubSharedIntentReader: stubSharedIntentReader{pending: []sharedintent.Row{live}},
+		stubSharedIntentReader: stubSharedIntentReader{pending: []model.Row{live}},
 		superseded:             map[string]struct{}{"gen-old": {}},
 	}
 
@@ -124,19 +124,19 @@ func TestSelectPartitionBatchKeepsActiveGenerationBlockedOnMissingPhase(t *testi
 // as published (ready) only for the listed generations, mirroring production
 // where a phase row is keyed by generation id and never appears for a
 // generation superseded before workload materialization ran.
-func readinessPublishedFor(generationIDs ...string) gpphase.ReadinessLookup {
+func readinessPublishedFor(generationIDs ...string) readiness.ReadinessLookup {
 	published := make(map[string]struct{}, len(generationIDs))
 	for _, id := range generationIDs {
 		published[id] = struct{}{}
 	}
-	return func(key gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+	return func(key readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 		_, ok := published[key.GenerationID]
 		return ok, ok
 	}
 }
 
-func acceptedByRun(generationsByRun map[string]string) sharedintent.AcceptedGenerationLookup {
-	return func(key sharedintent.AcceptanceKey) (string, bool) {
+func acceptedByRun(generationsByRun map[string]string) model.AcceptedGenerationLookup {
+	return func(key model.AcceptanceKey) (string, bool) {
 		generationID, ok := generationsByRun[key.SourceRunID]
 		return generationID, ok
 	}
@@ -153,7 +153,7 @@ func TestSelectPartitionBatchKeepsReadyRowOnSupersededGeneration(t *testing.T) {
 	now := time.Date(2026, time.September, 25, 12, 0, 0, 0, time.UTC)
 	ready := runsInRow("repo-f", "run-old", "gen-old", now)
 	reader := &supersededReader{
-		stubSharedIntentReader: stubSharedIntentReader{pending: []sharedintent.Row{ready}},
+		stubSharedIntentReader: stubSharedIntentReader{pending: []model.Row{ready}},
 		superseded:             map[string]struct{}{"gen-old": {}},
 	}
 
@@ -185,7 +185,7 @@ func TestSelectPartitionBatchDrainsOnlyBlockedRowsOfSupersededGeneration(t *test
 	successor := runsInRow("repo-i", "run-new-i", "gen-new", now)
 	reader := &supersededReader{
 		stubSharedIntentReader: stubSharedIntentReader{
-			pending: []sharedintent.Row{blockedOrphan, readyOnSuperseded, successor},
+			pending: []model.Row{blockedOrphan, readyOnSuperseded, successor},
 		},
 		superseded: map[string]struct{}{"gen-old-blocked": {}, "gen-old-ready": {}},
 	}
@@ -233,7 +233,7 @@ func TestSelectPartitionBatchKeepsPendingGenerationBlocked(t *testing.T) {
 	now := time.Date(2026, time.September, 25, 12, 0, 0, 0, time.UTC)
 	pending := runsInRow("repo-j", "run-pending", "gen-pending", now)
 	reader := &supersededReader{
-		stubSharedIntentReader: stubSharedIntentReader{pending: []sharedintent.Row{pending}},
+		stubSharedIntentReader: stubSharedIntentReader{pending: []model.Row{pending}},
 		superseded:             map[string]struct{}{},
 	}
 
@@ -257,7 +257,7 @@ func TestSelectPartitionBatchSupersededLookupSkippedWhenNothingBlocked(t *testin
 	now := time.Date(2026, time.September, 25, 12, 0, 0, 0, time.UTC)
 	reader := &supersededReader{
 		stubSharedIntentReader: stubSharedIntentReader{
-			pending: []sharedintent.Row{runsInRow("repo-k", "run-1", "gen-1", now)},
+			pending: []model.Row{runsInRow("repo-k", "run-1", "gen-1", now)},
 		},
 		superseded: map[string]struct{}{"gen-1": {}},
 	}
@@ -280,7 +280,7 @@ func TestSelectPartitionBatchReturnsWithoutWideningWhenSupersededRowsDrain(t *te
 
 	now := time.Date(2026, time.September, 25, 12, 0, 0, 0, time.UTC)
 	const batchLimit = 10
-	pending := make([]sharedintent.Row, 0, 3*batchLimit)
+	pending := make([]model.Row, 0, 3*batchLimit)
 	for i := 0; i < 3*batchLimit; i++ {
 		repo := fmt.Sprintf("repo-orphan-%02d", i)
 		pending = append(pending, runsInRow(repo, "run-old", "gen-old", now))
@@ -314,7 +314,7 @@ func TestSelectPartitionBatchWithoutSupersededReaderIsUnchanged(t *testing.T) {
 
 	now := time.Date(2026, time.September, 25, 12, 0, 0, 0, time.UTC)
 	orphan := runsInRow("repo-d", "run-old", "gen-old", now)
-	reader := &stubSharedIntentReader{pending: []sharedintent.Row{orphan}}
+	reader := &stubSharedIntentReader{pending: []model.Row{orphan}}
 
 	batch, err := selectRunsIn(reader, acceptedGenerationFixed("gen-old", true), false, false)
 	if err != nil {
@@ -334,7 +334,7 @@ func TestSelectPartitionBatchPropagatesSupersededLookupError(t *testing.T) {
 	boom := errors.New("postgres unavailable")
 	reader := &supersededReader{
 		stubSharedIntentReader: stubSharedIntentReader{
-			pending: []sharedintent.Row{runsInRow("repo-e", "run-old", "gen-old", now)},
+			pending: []model.Row{runsInRow("repo-e", "run-old", "gen-old", now)},
 		},
 		err: boom,
 	}

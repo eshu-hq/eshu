@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 )
 
@@ -271,7 +271,7 @@ func BuildSupplyChainImpactRemediation(finding scfinding.SupplyChainImpactFindin
 }
 
 func finalizeRemediation(remediation scfinding.SupplyChainImpactRemediation) scfinding.SupplyChainImpactRemediation {
-	remediation.MissingEvidence = payloadcore.UniqueSortedStrings(remediation.MissingEvidence)
+	remediation.MissingEvidence = payload.UniqueSortedStrings(remediation.MissingEvidence)
 	return remediation
 }
 

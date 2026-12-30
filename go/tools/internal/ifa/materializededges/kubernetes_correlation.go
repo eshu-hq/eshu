@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/correlation"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -99,7 +99,7 @@ func resolveKubernetesCorrelationMaterializedEdges(odu ifa.Odu, expectedEdgesPat
 	if len(odu.Facts) == 0 {
 		return false, fmt.Sprintf("odù %q: carries no facts", odu.Name)
 	}
-	rows, _, quarantined, err := kubernetescorrelation.ExtractKubernetesCorrelationEdgeRows(odu.Facts)
+	rows, _, quarantined, err := correlation.ExtractKubernetesCorrelationEdgeRows(odu.Facts)
 	if err != nil {
 		return false, fmt.Sprintf("odù %q: ExtractKubernetesCorrelationEdgeRows failed: %v", odu.Name, err)
 	}

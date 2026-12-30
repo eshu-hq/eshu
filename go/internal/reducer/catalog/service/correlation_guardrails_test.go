@@ -108,12 +108,12 @@ func TestServiceCatalogCorrelationRequiredAnchorKeysNameScopePrefix(t *testing.T
 	if !ok {
 		t.Fatal("runtime.Caller failed")
 	}
-	source, err := os.ReadFile(filepath.Join(filepath.Dir(callerFile), "service_catalog_correlation_guardrails.go"))
+	source, err := os.ReadFile(filepath.Join(filepath.Dir(callerFile), "correlation_guardrails.go"))
 	if err != nil {
 		t.Fatalf("ReadFile() error = %v", err)
 	}
 	if strings.Contains(string(source), `"git-repository-scope:`) {
-		t.Fatalf("service_catalog_correlation_guardrails.go spells the scope prefix literal; name serviceCatalogGitRepositoryScopePrefix instead")
+		t.Fatalf("correlation_guardrails.go spells the scope prefix literal; name serviceCatalogGitRepositoryScopePrefix instead")
 	}
 }
 

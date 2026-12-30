@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy"
 )
 
 // TestIAMCanPerformCrossServiceFixture proves the catalog resolves several services
@@ -44,7 +44,7 @@ func TestIAMCanPerformCrossServiceFixture(t *testing.T) {
 		{iamCanPerformResourceTypeSecret, canPerformSecretARN, "secretsmanager:getsecretvalue"},
 		{iamCanPerformResourceTypeDynamoDB, canPerformTableARN, "dynamodb:getitem"},
 	} {
-		edge := canPerformEdgeFor(result.Edges, uidOf(iampolicy.ResourceTypeUser, attackerUserARN), canPerformUID(tc.typ, tc.arn))
+		edge := canPerformEdgeFor(result.Edges, uidOf(policy.ResourceTypeUser, attackerUserARN), canPerformUID(tc.typ, tc.arn))
 		if edge == nil {
 			t.Fatalf("missing edge for %s", tc.action)
 		}

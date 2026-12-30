@@ -10,22 +10,22 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 )
 
 // ledgerStub is an in-memory crossscope.ReadinessWaitLedger.
 type ledgerStub struct {
-	rows    map[string]crossscope.ReadinessWait
+	rows    map[string]scope.ReadinessWait
 	upserts int
 	clears  int
 }
 
-func (l *ledgerStub) GetReadinessWait(_ context.Context, scopeID string, domain reducercontract.Domain) (crossscope.ReadinessWait, bool, error) {
+func (l *ledgerStub) GetReadinessWait(_ context.Context, scopeID string, domain reducercontract.Domain) (scope.ReadinessWait, bool, error) {
 	row, ok := l.rows[scopeID+"|"+string(domain)]
 	return row, ok, nil
 }
 
-func (l *ledgerStub) UpsertReadinessWait(_ context.Context, wait crossscope.ReadinessWait) error {
+func (l *ledgerStub) UpsertReadinessWait(_ context.Context, wait scope.ReadinessWait) error {
 	l.upserts++
 	key := wait.ScopeID + "|" + string(wait.Domain)
 	if existing, ok := l.rows[key]; ok {
@@ -46,7 +46,7 @@ func (l *ledgerStub) UpsertReadinessWait(_ context.Context, wait crossscope.Read
 	return nil
 }
 
-func (l *ledgerStub) ClearReadinessWait(_ context.Context, wait crossscope.ReadinessWait) error {
+func (l *ledgerStub) ClearReadinessWait(_ context.Context, wait scope.ReadinessWait) error {
 	l.clears++
 	key := wait.ScopeID + "|" + string(wait.Domain)
 	existing, ok := l.rows[key]
@@ -55,7 +55,7 @@ func (l *ledgerStub) ClearReadinessWait(_ context.Context, wait crossscope.Readi
 	if !ok || existing.AnchorEpoch != wait.AnchorEpoch || existing.RowVersion != wait.RowVersion {
 		return nil
 	}
-	l.rows[key] = crossscope.ReadinessWait{
+	l.rows[key] = scope.ReadinessWait{
 		ScopeID: wait.ScopeID, Domain: wait.Domain, FirstDeferredAt: wait.ClearedAt,
 		AnchorEpoch: existing.AnchorEpoch + 1, RowVersion: existing.RowVersion + 1,
 		CommittedGenerationID:   wait.CommittedGenerationID,
@@ -111,7 +111,7 @@ func TestWaitCommitsFirstThenPollsCheaply(t *testing.T) {
 	scopedStage := Anchor{WorkloadID: "workload:repository:r_alpha:checkout", Environment: "stage"}
 	clock := time.Date(2026, time.September, 19, 9, 0, 0, 0, time.UTC)
 	lookup := &countingLookup{existing: map[Anchor]struct{}{scopedProd: {}}}
-	ledger := &ledgerStub{rows: map[string]crossscope.ReadinessWait{}}
+	ledger := &ledgerStub{rows: map[string]scope.ReadinessWait{}}
 	wait := Wait{Lookup: lookup, Ledger: ledger, Now: func() time.Time { return clock }}
 	intent := waitTestIntent("gen-1", clock)
 
@@ -169,7 +169,7 @@ func TestWaitPollFallsBackOnHandleFormAnchors(t *testing.T) {
 	t.Parallel()
 	clock := time.Date(2026, time.September, 19, 9, 0, 0, 0, time.UTC)
 	lookup := &countingLookup{existing: map[Anchor]struct{}{}}
-	ledger := &ledgerStub{rows: map[string]crossscope.ReadinessWait{}}
+	ledger := &ledgerStub{rows: map[string]scope.ReadinessWait{}}
 	wait := Wait{Lookup: lookup, Ledger: ledger, Now: func() time.Time { return clock }}
 	intent := waitTestIntent("gen-1", clock)
 
@@ -199,7 +199,7 @@ func TestWaitSettlesAcrossSupersedingGeneration(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, time.September, 19, 9, 0, 0, 0, time.UTC)
 	clock := start
-	ledger := &ledgerStub{rows: map[string]crossscope.ReadinessWait{}}
+	ledger := &ledgerStub{rows: map[string]scope.ReadinessWait{}}
 	wait := Wait{
 		Lookup: &countingLookup{existing: map[Anchor]struct{}{prod: {}}}, Ledger: ledger,
 		MaxWait: 10 * time.Minute, Now: func() time.Time { return clock },
@@ -236,12 +236,12 @@ func TestWaitSettlesAcrossSupersedingGeneration(t *testing.T) {
 		t.Fatalf("gen-2 first claim = %+v, want commit then defer", eval.Decision)
 	}
 	clock = start.Add(10 * time.Minute)
-	if eval := run(gen2); eval.Decision.Commit || eval.Decision.Defer || eval.Decision.Outcome != crossscope.ReadinessWaitAbandoned {
+	if eval := run(gen2); eval.Decision.Commit || eval.Decision.Defer || eval.Decision.Outcome != scope.ReadinessWaitAbandoned {
 		t.Fatalf("gen-2 at anchor+MaxWait = %+v, want settle without re-commit", eval.Decision)
 	}
 	clock = start.Add(40 * time.Minute)
 	if eval := run(waitTestIntent("gen-3", clock)); !eval.Decision.Commit || eval.Decision.Defer ||
-		eval.Decision.Outcome != crossscope.ReadinessWaitSettledMissing {
+		eval.Decision.Outcome != scope.ReadinessWaitSettledMissing {
 		t.Fatalf("gen-3 = %+v, want commit as settled_missing", eval.Decision)
 	}
 }

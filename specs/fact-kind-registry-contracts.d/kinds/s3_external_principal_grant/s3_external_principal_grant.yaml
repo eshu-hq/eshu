@@ -8,5 +8,5 @@ payload_schema_registered: true
 producers:
     - collector-aws-cloud
 reducer_bindings:
-    - s3grant/s3grant_handle_s3_external_principal_grant
+    - grant/s3grant_handle_s3_external_principal
 declaration: go/internal/facts/cloud/s3_external_principal_grant.go:67

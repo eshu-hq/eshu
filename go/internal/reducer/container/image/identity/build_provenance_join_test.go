@@ -17,7 +17,7 @@ import (
 //
 // The consumer half of this contract -- the ci_cd_run_correlation family's own
 // decode of build_provenance_repository_ids -- lives in
-// internal/reducer/cicdrun/ci_cd_build_provenance_join_test.go (issue #6061):
+// internal/reducer/cicd/run/ci_cd_build_provenance_join_test.go (issue #6061):
 // that family cannot import this root package, so the two halves of the pin
 // live one on each side of the seam.
 func TestContainerImageIdentityPayloadPersistsBuildProvenanceRepositoryIDs(t *testing.T) {

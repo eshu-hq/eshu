@@ -9,7 +9,7 @@ import (
 
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // SecretsIAMVaultCloudBridge records a Vault AWS or GCP auth role that binds
@@ -146,9 +146,9 @@ func secretsIAMVaultCloudBridge(
 		PrincipalKind:       principalKind,
 		AuthMethod:          authMethod,
 		MatchBasis:          secretsIAMBridgeMatchExactBoundPrincipal,
-		EvidenceFactIDs:     payloadcore.UniqueSortedStrings(append([]string{role.env.FactID}, candidate.evidence...)),
-		SourceScopes:        payloadcore.UniqueSortedStrings(append([]string{role.env.ScopeID}, candidate.scopes...)),
-		SourceGenerations:   payloadcore.UniqueSortedStrings(append([]string{role.env.GenerationID}, candidate.gens...)),
+		EvidenceFactIDs:     payload.UniqueSortedStrings(append([]string{role.env.FactID}, candidate.evidence...)),
+		SourceScopes:        payload.UniqueSortedStrings(append([]string{role.env.ScopeID}, candidate.scopes...)),
+		SourceGenerations:   payload.UniqueSortedStrings(append([]string{role.env.GenerationID}, candidate.gens...)),
 	}
 }
 
@@ -190,11 +190,11 @@ func bridgeCandidates(principalKind, principal string, index secretsIAMIndex) []
 			if p.decoded.AccountID == "" || p.decoded.Region == "" {
 				continue
 			}
-			add(payloadcore.CloudResourceUID(p.decoded.AccountID, p.decoded.Region, resourceType, principal), p.env)
+			add(payload.CloudResourceUID(p.decoded.AccountID, p.decoded.Region, resourceType, principal), p.env)
 		}
 	case secretsIAMBridgePrincipalGCP:
 		for _, trust := range index.gcpTrusts[GCPServiceAccountEmailDigest(principal)] {
-			add(strings.TrimSpace(payloadcore.PayloadString(trust.Payload, "target_service_account_cloud_resource_uid")), trust)
+			add(strings.TrimSpace(payload.PayloadString(trust.Payload, "target_service_account_cloud_resource_uid")), trust)
 		}
 	}
 	uids := make([]string, 0, len(byUID))
@@ -210,7 +210,7 @@ func bridgeCandidates(principalKind, principal string, index secretsIAMIndex) []
 }
 
 func bridgeGap(role secretsIAMVaultRole, gapType string, state SecretsIAMTrustChainState, reason string, evidence []string) SecretsIAMPostureGap {
-	all := payloadcore.UniqueSortedStrings(append([]string{role.env.FactID}, evidence...))
+	all := payload.UniqueSortedStrings(append([]string{role.env.FactID}, evidence...))
 	return secretsIAMGap(gapType, state, reason, "", all, []string{"cloud_resource"}, nil)
 }
 

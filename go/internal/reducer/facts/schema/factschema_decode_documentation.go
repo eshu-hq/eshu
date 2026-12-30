@@ -7,7 +7,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	documentationv1 "github.com/eshu-hq/eshu-sdk/factschema/documentation/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // DecodeDocumentationDocument decodes one documentation_document envelope
@@ -22,7 +22,7 @@ import (
 func DecodeDocumentationDocument(env facts.Envelope) (documentationv1.Document, error) {
 	document, err := factschema.DecodeDocumentationDocument(FactschemaEnvelope(env))
 	if err != nil {
-		return documentationv1.Document{}, factdecode.NewFactDecodeError(factschema.FactKindDocumentationDocument, err)
+		return documentationv1.Document{}, decode.NewFactDecodeError(factschema.FactKindDocumentationDocument, err)
 	}
 	return document, nil
 }
@@ -40,7 +40,7 @@ func DecodeDocumentationDocument(env facts.Envelope) (documentationv1.Document, 
 func DecodeDocumentationEntityMention(env facts.Envelope) (documentationv1.EntityMention, error) {
 	mention, err := factschema.DecodeDocumentationEntityMention(FactschemaEnvelope(env))
 	if err != nil {
-		return documentationv1.EntityMention{}, factdecode.NewFactDecodeError(factschema.FactKindDocumentationEntityMention, err)
+		return documentationv1.EntityMention{}, decode.NewFactDecodeError(factschema.FactKindDocumentationEntityMention, err)
 	}
 	return mention, nil
 }
@@ -55,7 +55,7 @@ func DecodeDocumentationEntityMention(env facts.Envelope) (documentationv1.Entit
 func DecodeDocumentationLink(env facts.Envelope) (documentationv1.Link, error) {
 	link, err := factschema.DecodeDocumentationLink(FactschemaEnvelope(env))
 	if err != nil {
-		return documentationv1.Link{}, factdecode.NewFactDecodeError(factschema.FactKindDocumentationLink, err)
+		return documentationv1.Link{}, decode.NewFactDecodeError(factschema.FactKindDocumentationLink, err)
 	}
 	return link, nil
 }

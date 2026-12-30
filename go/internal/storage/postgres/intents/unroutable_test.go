@@ -10,9 +10,8 @@ import (
 	"testing"
 	"time"
 
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
 
 func unroutableRow(intentID string) sharedintent.UnroutableRow {

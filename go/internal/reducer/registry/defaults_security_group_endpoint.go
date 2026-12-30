@@ -4,7 +4,7 @@
 package registry
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/reducer/secgroup"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/security/group"
 )
 
 // appendSecurityGroupEndpointDomain registers the additive security-group
@@ -17,8 +17,8 @@ func appendSecurityGroupEndpointDomain(definitions []DomainDefinition, handlers 
 	if handlers.FactLoader == nil || handlers.SecurityGroupEndpointNodeWriter == nil {
 		return definitions
 	}
-	endpoints := secgroup.CidrMaterializationDomainDefinition()
-	endpoints.Handler = secgroup.SecurityGroupCidrMaterializationHandler{
+	endpoints := group.CidrMaterializationDomainDefinition()
+	endpoints.Handler = group.SecurityGroupCidrMaterializationHandler{
 		FactLoader:     handlers.FactLoader,
 		NodeWriter:     handlers.SecurityGroupEndpointNodeWriter,
 		PhasePublisher: handlers.GraphProjectionPhasePublisher,
@@ -37,8 +37,8 @@ func appendSecurityGroupEndpointDomain(definitions []DomainDefinition, handlers 
 // AWS resource->relationship node/edge split (#805).
 func appendSecurityGroupReachabilityDomains(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
 	if handlers.FactLoader != nil && handlers.SecurityGroupRuleNodeWriter != nil {
-		ruleNodes := secgroup.RuleMaterializationDomainDefinition()
-		ruleNodes.Handler = secgroup.SecurityGroupRuleMaterializationHandler{
+		ruleNodes := group.RuleMaterializationDomainDefinition()
+		ruleNodes.Handler = group.SecurityGroupRuleMaterializationHandler{
 			FactLoader:     handlers.FactLoader,
 			NodeWriter:     handlers.SecurityGroupRuleNodeWriter,
 			PhasePublisher: handlers.GraphProjectionPhasePublisher,
@@ -47,8 +47,8 @@ func appendSecurityGroupReachabilityDomains(definitions []DomainDefinition, hand
 		definitions = append(definitions, ruleNodes)
 	}
 	if handlers.FactLoader != nil && handlers.SecurityGroupReachabilityWriter != nil {
-		edges := secgroup.ReachabilityMaterializationDomainDefinition()
-		edges.Handler = secgroup.SecurityGroupReachabilityMaterializationHandler{
+		edges := group.ReachabilityMaterializationDomainDefinition()
+		edges.Handler = group.SecurityGroupReachabilityMaterializationHandler{
 			FactLoader:           handlers.FactLoader,
 			Writer:               handlers.SecurityGroupReachabilityWriter,
 			LateralWriter:        handlers.VPCLateralReachabilityWriter,

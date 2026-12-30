@@ -81,11 +81,11 @@ func TestCensusS4LedgerDispositions(t *testing.T) {
 // non-repository-scoped. The backfiller is generic: its evidence sources
 // come from the reducer wiring list, checked by AST in the same test.
 var projectedSourceEdgeWriters = map[string]reducercontract.Domain{
-	"internal/reducer/cloud/aws_relationship_join.go":                          reducercontract.DomainAWSRelationshipMaterialization,
-	"internal/reducer/cloud/azure_relationship_materialization.go":             reducercontract.DomainAzureRelationshipMaterialization,
-	"internal/reducer/cloud/gcp_relationship_materialization.go":               reducercontract.DomainGCPRelationshipMaterialization,
-	"internal/reducer/obscoverage/observability_coverage_materialization.go":   reducercontract.DomainObservabilityCoverageMaterialization,
-	"internal/reducer/secgroup/security_group_reachability_materialization.go": reducercontract.DomainSecurityGroupReachabilityMaterialization,
+	"internal/reducer/cloud/aws_relationship_join.go":                     reducercontract.DomainAWSRelationshipMaterialization,
+	"internal/reducer/cloud/azure_relationship_materialization.go":        reducercontract.DomainAzureRelationshipMaterialization,
+	"internal/reducer/cloud/gcp_relationship_materialization.go":          reducercontract.DomainGCPRelationshipMaterialization,
+	"internal/reducer/observability/coverage/materialization.go":          reducercontract.DomainObservabilityCoverageMaterialization,
+	"internal/reducer/aws/security/group/reachability_materialization.go": reducercontract.DomainSecurityGroupReachabilityMaterialization,
 }
 
 // projectedSourceEdgeInfraAllowlist holds the infrastructure files that
@@ -232,10 +232,10 @@ func TestProjectedSourceEdgeWritersStayNonRepositoryScoped(t *testing.T) {
 		t.Fatal("ProjectedSourceEdgeBackfiller literal missing EvidenceSources field")
 	}
 	wantSources := []string{
-		"obscoverage.ObservabilityCoverageEvidenceSource()",
-		"reducer.AWSRelationshipEvidenceSource()",
-		"reducer.AzureRelationshipEvidenceSource()",
-		"reducer.GCPRelationshipEvidenceSource()",
+		"cloud.AWSRelationshipEvidenceSource()",
+		"cloud.AzureRelationshipEvidenceSource()",
+		"cloud.GCPRelationshipEvidenceSource()",
+		"coverage.ObservabilityCoverageEvidenceSource()",
 		"secgroup.SecurityGroupReachabilityEvidenceSource()",
 	}
 	sort.Strings(gotSources)

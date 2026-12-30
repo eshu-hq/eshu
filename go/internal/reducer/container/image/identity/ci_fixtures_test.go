@@ -13,7 +13,7 @@ import (
 // family's decode path.
 //
 // They mirror the equivalent fixture builders in that family's own test suite
-// (go/internal/reducer/cicdrun/ci_cd_run_correlation_test.go): the two
+// (go/internal/reducer/cicd/run/correlation_test.go): the two
 // families cannot share one package-private helper across the root/cicdrun
 // seam (issue #6061), so each keeps its own copy of these trivial builders.
 func ciRunFact(runID, provider, repositoryID, commitSHA string) facts.Envelope {

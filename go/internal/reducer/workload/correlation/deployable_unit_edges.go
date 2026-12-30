@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation"
@@ -17,11 +17,11 @@ import (
 	correlationmodel "github.com/eshu-hq/eshu/go/internal/correlation/model"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
-	"github.com/eshu-hq/eshu/go/internal/reducer/admissiondecision"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/admission/decision"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/accepted"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
@@ -179,7 +179,7 @@ func ExtractDeployableUnitCorrelationRows(
 	candidates []workload.WorkloadCandidate,
 	resolved []relationships.ResolvedRelationship,
 	now func() time.Time,
-) ([]sharedintent.Row, engine.Evaluation, workload.CandidateSelectionReport, error) {
+) ([]model.Row, engine.Evaluation, workload.CandidateSelectionReport, error) {
 	entityKeys, err := deployableUnitCorrelationEntityKeys(intent)
 	if err != nil {
 		return nil, engine.Evaluation{}, workload.CandidateSelectionReport{}, err
@@ -199,7 +199,7 @@ func ExtractDeployableUnitCorrelationRows(
 
 func (h DeployableUnitCorrelationHandler) materializeDeployableUnitEdges(
 	ctx context.Context,
-	rows []sharedintent.Row,
+	rows []model.Row,
 ) (int, error) {
 	if h.EdgeWriter == nil || len(rows) == 0 {
 		return 0, nil
@@ -226,7 +226,7 @@ func (h DeployableUnitCorrelationHandler) materializeDeployableUnitEdges(
 
 func (h DeployableUnitCorrelationHandler) retractDeployableUnitEdges(
 	ctx context.Context,
-	rows []sharedintent.Row,
+	rows []model.Row,
 ) error {
 	if h.EdgeWriter == nil || len(rows) == 0 {
 		return nil
@@ -243,13 +243,13 @@ func (h DeployableUnitCorrelationHandler) retractDeployableUnitEdges(
 // materialized-edge vacuity guard (#5993) can apply the SAME admission filter
 // materializeDeployableUnitEdges uses, rather than a parallel
 // re-implementation that could silently drift from it.
-func AdmittedDeployableUnitRows(rows []sharedintent.Row) []sharedintent.Row {
-	admitted := make([]sharedintent.Row, 0, len(rows))
+func AdmittedDeployableUnitRows(rows []model.Row) []model.Row {
+	admitted := make([]model.Row, 0, len(rows))
 	for _, row := range rows {
-		if strings.TrimSpace(payloadcore.AnyToString(row.Payload["admission_state"])) != string(correlationmodel.CandidateStateAdmitted) {
+		if strings.TrimSpace(payload.AnyToString(row.Payload["admission_state"])) != string(correlationmodel.CandidateStateAdmitted) {
 			continue
 		}
-		if strings.TrimSpace(payloadcore.AnyToString(row.Payload["deployment_repo_id"])) == "" {
+		if strings.TrimSpace(payload.AnyToString(row.Payload["deployment_repo_id"])) == "" {
 			continue
 		}
 		admitted = append(admitted, row)
@@ -261,8 +261,8 @@ func deployableUnitCorrelationRows(
 	intent reducercontract.Intent,
 	evaluation engine.Evaluation,
 	now func() time.Time,
-) []sharedintent.Row {
-	rows := make([]sharedintent.Row, 0, len(evaluation.Results))
+) []model.Row {
+	rows := make([]model.Row, 0, len(evaluation.Results))
 	for _, result := range evaluation.Results {
 		candidate := result.Candidate
 		repoID := deployableUnitEvidenceValue(candidate, "repo_id")
@@ -290,15 +290,15 @@ func deployableUnitRetractRowsFromFacts(
 	intent reducercontract.Intent,
 	envelopes []facts.Envelope,
 	entityKeys map[string]struct{},
-) []sharedintent.Row {
-	var rows []sharedintent.Row
+) []model.Row {
+	var rows []model.Row
 	for _, envelope := range envelopes {
-		if envelope.FactKind != factload.FactKindRepository {
+		if envelope.FactKind != load.FactKindRepository {
 			continue
 		}
-		repoID := strings.TrimSpace(payloadcore.AnyToString(envelope.Payload["graph_id"]))
+		repoID := strings.TrimSpace(payload.AnyToString(envelope.Payload["graph_id"]))
 		if repoID == "" {
-			repoID = strings.TrimSpace(payloadcore.AnyToString(envelope.Payload["repo_id"]))
+			repoID = strings.TrimSpace(payload.AnyToString(envelope.Payload["repo_id"]))
 		}
 		if repoID == "" {
 			continue
@@ -306,7 +306,7 @@ func deployableUnitRetractRowsFromFacts(
 		if !deployableUnitIntentMatchesRepository(entityKeys, repoID) {
 			continue
 		}
-		rows = append(rows, sharedintent.Row{
+		rows = append(rows, model.Row{
 			IntentID:         intent.IntentID,
 			ProjectionDomain: reducercontract.DomainDeployableUnitEdges,
 			PartitionKey:     repoID,
@@ -350,10 +350,10 @@ func deployableUnitCorrelationRow(
 	repoID string,
 	deploymentRepoID string,
 	now func() time.Time,
-) sharedintent.Row {
+) model.Row {
 	unitKey := deployableUnitEvidenceValue(candidate, "deployable_unit_key")
 	acceptanceUnitID := deployableUnitAcceptanceUnitID(intent)
-	return sharedintent.Row{
+	return model.Row{
 		IntentID:         intent.IntentID,
 		ProjectionDomain: reducercontract.DomainDeployableUnitEdges,
 		PartitionKey:     repoID,
@@ -362,7 +362,7 @@ func deployableUnitCorrelationRow(
 		RepositoryID:     repoID,
 		SourceRunID:      intent.GenerationID,
 		GenerationID:     intent.GenerationID,
-		CreatedAt:        admissiondecision.AdmissionNow(now),
+		CreatedAt:        decision.AdmissionNow(now),
 		Payload: map[string]any{
 			"repo_id":             repoID,
 			"deployment_repo_id":  deploymentRepoID,
@@ -387,7 +387,7 @@ func deployableUnitCorrelationRow(
 }
 
 func deployableUnitAcceptanceUnitID(intent reducercontract.Intent) string {
-	entityKeys := payloadcore.UniqueSortedStrings(intent.EntityKeys)
+	entityKeys := payload.UniqueSortedStrings(intent.EntityKeys)
 	if len(entityKeys) > 0 {
 		return normalizedEntityKey(entityKeys[0])
 	}
@@ -409,7 +409,7 @@ func deployableUnitEvidenceValues(candidate correlationmodel.Candidate, key stri
 		if evidence.Key != key {
 			continue
 		}
-		values = payloadcore.AppendUniqueString(values, evidence.Value)
+		values = payload.AppendUniqueString(values, evidence.Value)
 	}
 	return values
 }
@@ -419,7 +419,7 @@ func deployableUnitEvidenceKinds(candidate correlationmodel.Candidate) []string 
 	for _, evidence := range candidate.Evidence {
 		kinds = append(kinds, evidence.EvidenceType)
 	}
-	return payloadcore.UniqueSortedStrings(kinds)
+	return payload.UniqueSortedStrings(kinds)
 }
 
 func deployableUnitRulePackName(candidate correlationmodel.Candidate) string {
@@ -465,7 +465,7 @@ func deployableUnitDecisionReason(candidate correlationmodel.Candidate) string {
 	if len(reasons) == 0 {
 		return "deployable unit correlation not admitted"
 	}
-	return "deployable unit correlation rejected: " + strings.Join(payloadcore.UniqueSortedStrings(reasons), ",")
+	return "deployable unit correlation rejected: " + strings.Join(payload.UniqueSortedStrings(reasons), ",")
 }
 
 func deployableUnitCorrelationSummary(evaluatedCandidates int, summary correlation.Summary) string {

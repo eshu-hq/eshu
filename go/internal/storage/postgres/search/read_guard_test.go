@@ -34,7 +34,7 @@ var searchIndexTablePattern = regexp.MustCompile(`\beshu_search_index_(terms|doc
 var searchIndexLifecycleOwners = []string{
 	// The reducer projection writer: inserts, retires and clears one
 	// generation's rows by (scope_id, generation_id).
-	"internal/reducer/eshusearch/",
+	"internal/reducer/search/documents/",
 	// The #7427 pre-delete: deletes superseded generations' rows.
 	"internal/storage/postgres/search/index/retention/",
 	// Generation retention: counts a pruned generation's rows.

@@ -6,7 +6,7 @@ package payload_test
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // A Maven package ID is maven://<registry>/<group>:<artifact>, and the
@@ -30,7 +30,7 @@ func TestPackageNameFromPackageIDDropsMavenRegistryPath(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			if got := payloadcore.PackageNameFromPackageID(test.in); got != test.want {
+			if got := payload.PackageNameFromPackageID(test.in); got != test.want {
 				t.Fatalf("PackageNameFromPackageID(%q) = %q, want %q", test.in, got, test.want)
 			}
 		})

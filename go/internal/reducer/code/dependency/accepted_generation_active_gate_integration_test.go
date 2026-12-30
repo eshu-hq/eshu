@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/accepted"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
 
 // TestRepoDependencyRunnerDefersGraphWriteUntilGenerationActive proves the
@@ -37,12 +37,12 @@ func TestRepoDependencyRunnerDefersGraphWriteUntilGenerationActive(t *testing.T)
 			"repo_id":           repoID,
 			"target_repo_id":    "repository:r_target_1",
 			"relationship_type": "DEPENDS_ON",
-			"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+			"evidence_source":   repo.CrossRepoEvidenceSource,
 		},
 	)
 	reader := &fakeRepoDependencyIntentStore{
-		pendingByDomain: []sharedintent.Row{intent},
-		pendingByAcceptanceUnit: map[string][]sharedintent.Row{
+		pendingByDomain: []model.Row{intent},
+		pendingByAcceptanceUnit: map[string][]model.Row{
 			repoID: {intent},
 		},
 		leaseGranted: true,

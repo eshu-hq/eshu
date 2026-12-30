@@ -17,9 +17,10 @@ import (
 	apptelemetry "github.com/eshu-hq/eshu/go/internal/app/reducer/telemetry"
 	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/maintgate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
+	maintgate "github.com/eshu-hq/eshu/go/internal/reducer/maintenance/gate"
 	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
@@ -59,7 +60,7 @@ func buildObservedReducerService(
 	meter metric.Meter,
 	logger *slog.Logger,
 	gate *maintgate.Gate,
-) (reducer.Service, *snapshot.Refresher, *snapshot.Refresher, *maintenance.WinnersStaleAccessDeferred, error) {
+) (engine.Service, *snapshot.Refresher, *snapshot.Refresher, *maintenance.WinnersStaleAccessDeferred, error) {
 	activeWorkers := new(atomic.Int64)
 	instrumentedDB := &postgres.InstrumentedDB{
 		Inner:       postgres.SQLDB{DB: db},
@@ -68,7 +69,7 @@ func buildObservedReducerService(
 		StoreName:   "reducer",
 	}
 	if err := requireAtomicParkDatabase(instrumentedDB); err != nil {
-		return reducer.Service{}, nil, nil, nil, err
+		return engine.Service{}, nil, nil, nil, err
 	}
 	instrumentedNeo4j := &sourcecypher.InstrumentedExecutor{
 		Inner:       neo4jExecutor,
@@ -82,7 +83,7 @@ func buildObservedReducerService(
 		postgres.WithHeartbeatInterval(reducerHeartbeatInterval),
 	)
 	if err != nil {
-		return reducer.Service{}, nil, nil, nil, fmt.Errorf("identity epoch cache: %w", err)
+		return engine.Service{}, nil, nil, nil, fmt.Errorf("identity epoch cache: %w", err)
 	}
 	lsnFencedEnabled := lsnFencedRoutingAdmitted(getenv)
 	var lsnSlot *lsnFencedReaderSlot
@@ -108,7 +109,7 @@ func buildObservedReducerService(
 		gate,
 	)
 	if err != nil {
-		return reducer.Service{}, nil, nil, nil, err
+		return engine.Service{}, nil, nil, nil, err
 	}
 	// LSN-fenced standby routing (#11938) opens a standby reader access only
 	// when routing admits it — and runs the open after the status server starts
@@ -116,7 +117,7 @@ func buildObservedReducerService(
 	// reports not-ready instead of exiting before the status server listens
 	// (#11306).
 	if err := maintenance.WinnersStaleAccessRoutingError(getenv); err != nil {
-		return reducer.Service{}, nil, nil, nil, err
+		return engine.Service{}, nil, nil, nil, err
 	}
 	staleGate := maintenance.NewWinnersStaleAccessDeferred(
 		lsnFencedEnabled,
@@ -133,19 +134,19 @@ func buildObservedReducerService(
 	)
 	maintenanceEnabled, err := maintenance.LoadReducerMaintenanceEnabled(getenv)
 	if err != nil {
-		return reducer.Service{}, nil, nil, nil, err
+		return engine.Service{}, nil, nil, nil, err
 	}
 	serviceRunner, err = handlers.WithStatusSummaryWriter(serviceRunner, maintenanceEnabled, getenv, instrumentedDB, tracer, instruments, logger)
 	if err != nil {
-		return reducer.Service{}, nil, nil, nil, err
+		return engine.Service{}, nil, nil, nil, err
 	}
 	graphRefresher, postgresRefresher, err := registerReducerObservableGauges(ctx, instruments, meter, db, activeWorkers, graphOrphanObserver(serviceRunner), graphReader, getenv, logger)
 	if err != nil {
-		return reducer.Service{}, nil, nil, nil, err
+		return engine.Service{}, nil, nil, nil, err
 	}
 	if err := apptelemetry.RegisterBatchClaimFunnelSampler(postgresRefresher, apptelemetry.BatchClaimFunnelSamplerFrom(serviceRunner.WorkSource)); err != nil {
 		apptelemetry.ClosePostgresGaugeResources(postgresRefresher)
-		return reducer.Service{}, nil, nil, nil, err
+		return engine.Service{}, nil, nil, nil, err
 	}
 	// Size the batch-claim occupancy tracker before the run copies the
 	// Service, so the gauge observer and the worker loop share one tracker
@@ -153,7 +154,7 @@ func buildObservedReducerService(
 	serviceRunner.InitBatchWorkerOccupancy()
 	if err := telemetry.RegisterReducerBatchWorkerOccupancyGauge(instruments, meter, serviceRunner); err != nil {
 		apptelemetry.ClosePostgresGaugeResources(postgresRefresher)
-		return reducer.Service{}, nil, nil, nil, fmt.Errorf("register batch worker occupancy gauge: %w", err)
+		return engine.Service{}, nil, nil, nil, fmt.Errorf("register batch worker occupancy gauge: %w", err)
 	}
 	// Export the configured per-domain handler bounds (0 = unbounded) so the
 	// hosted alert can compare live execution age against the bound that
@@ -161,7 +162,7 @@ func buildObservedReducerService(
 	// operator configuration fixed at startup.
 	if err := telemetry.RegisterReducerHandlerTimeoutGauge(instruments, meter, reducerHandlerTimeoutBounds{service: serviceRunner}); err != nil {
 		apptelemetry.ClosePostgresGaugeResources(postgresRefresher)
-		return reducer.Service{}, nil, nil, nil, fmt.Errorf("register handler timeout gauge: %w", err)
+		return engine.Service{}, nil, nil, nil, fmt.Errorf("register handler timeout gauge: %w", err)
 	}
 	serviceRunner.Executor = apptelemetry.NewActiveWorkerExecutor(serviceRunner.Executor, activeWorkers)
 	return serviceRunner, graphRefresher, postgresRefresher, staleGate, nil
@@ -172,7 +173,7 @@ func buildObservedReducerService(
 // the Service by value: the bounds are operator configuration fixed at
 // startup, so the gauge snapshots the same values the run enforces.
 type reducerHandlerTimeoutBounds struct {
-	service reducer.Service
+	service engine.Service
 }
 
 func (b reducerHandlerTimeoutBounds) HandlerTimeoutBounds(_ context.Context) (map[string]float64, error) {

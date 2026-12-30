@@ -9,8 +9,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fenced"
 	pgvault "github.com/eshu-hq/eshu/go/internal/storage/postgres/vault/readmodel"
 )
@@ -32,7 +32,7 @@ var factKinds = []string{
 // built is one scope generation's write plus the facts it quarantined.
 type built struct {
 	write       pgvault.Write
-	quarantined []factdecode.QuarantinedFact
+	quarantined []decode.QuarantinedFact
 	partial     bool
 }
 
@@ -58,7 +58,7 @@ func buildWrite(envelopes []facts.Envelope, scopeID, generationID string) (built
 		}
 		entry, ok, err := decodeEntry(env)
 		if err != nil {
-			q, quarantined, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, quarantined, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return built{}, fatal
 			}
@@ -140,13 +140,13 @@ func decodeEntry(env facts.Envelope) (pgvault.Entry, bool, error) {
 func requireKey(env facts.Envelope, field, value string) (string, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
-		return "", factdecode.BlankIdentityError(env.FactKind, field)
+		return "", decode.BlankIdentityError(env.FactKind, field)
 	}
 	return value, nil
 }
 
 func authMount(env facts.Envelope) (pgvault.Entry, error) {
-	m, err := schemadecode.DecodeVaultAuthMount(env)
+	m, err := schema.DecodeVaultAuthMount(env)
 	if err != nil {
 		return pgvault.Entry{}, err
 	}
@@ -163,7 +163,7 @@ func authMount(env facts.Envelope) (pgvault.Entry, error) {
 }
 
 func authRole(env facts.Envelope) (pgvault.Entry, error) {
-	r, err := schemadecode.DecodeVaultAuthRole(env)
+	r, err := schema.DecodeVaultAuthRole(env)
 	if err != nil {
 		return pgvault.Entry{}, err
 	}
@@ -192,7 +192,7 @@ func authRole(env facts.Envelope) (pgvault.Entry, error) {
 }
 
 func aclPolicy(env facts.Envelope) (pgvault.Entry, error) {
-	p, err := schemadecode.DecodeVaultACLPolicy(env)
+	p, err := schema.DecodeVaultACLPolicy(env)
 	if err != nil {
 		return pgvault.Entry{}, err
 	}
@@ -226,7 +226,7 @@ func aclPolicy(env facts.Envelope) (pgvault.Entry, error) {
 }
 
 func secretEngineMount(env facts.Envelope) (pgvault.Entry, error) {
-	m, err := schemadecode.DecodeVaultSecretEngineMount(env)
+	m, err := schema.DecodeVaultSecretEngineMount(env)
 	if err != nil {
 		return pgvault.Entry{}, err
 	}
@@ -247,7 +247,7 @@ func secretEngineMount(env facts.Envelope) (pgvault.Entry, error) {
 }
 
 func kvMetadata(env facts.Envelope) (pgvault.Entry, error) {
-	k, err := schemadecode.DecodeVaultKVMetadata(env)
+	k, err := schema.DecodeVaultKVMetadata(env)
 	if err != nil {
 		return pgvault.Entry{}, err
 	}
@@ -272,7 +272,7 @@ func kvMetadata(env facts.Envelope) (pgvault.Entry, error) {
 }
 
 func identityEntity(env facts.Envelope) (pgvault.Entry, error) {
-	e, err := schemadecode.DecodeVaultIdentityEntity(env)
+	e, err := schema.DecodeVaultIdentityEntity(env)
 	if err != nil {
 		return pgvault.Entry{}, err
 	}
@@ -292,7 +292,7 @@ func identityEntity(env facts.Envelope) (pgvault.Entry, error) {
 }
 
 func identityAlias(env facts.Envelope) (pgvault.Entry, error) {
-	a, err := schemadecode.DecodeVaultIdentityAlias(env)
+	a, err := schema.DecodeVaultIdentityAlias(env)
 	if err != nil {
 		return pgvault.Entry{}, err
 	}
@@ -309,7 +309,7 @@ func identityAlias(env facts.Envelope) (pgvault.Entry, error) {
 }
 
 func identityGroup(env facts.Envelope) (pgvault.Entry, error) {
-	g, err := schemadecode.DecodeVaultIdentityGroup(env)
+	g, err := schema.DecodeVaultIdentityGroup(env)
 	if err != nil {
 		return pgvault.Entry{}, err
 	}

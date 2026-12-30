@@ -11,7 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // Local copies of the reducer-root test helpers this family's tests used before
@@ -56,8 +56,8 @@ func (f *stubFactLoader) ListFacts(_ context.Context, _, _ string) ([]facts.Enve
 
 // allKeyspacesReady reports the requested phase ready for every keyspace, so a
 // test can exercise the post-gate path.
-func allKeyspacesReady() gpphase.ReadinessLookup {
-	return func(_ gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+func allKeyspacesReady() readiness.ReadinessLookup {
+	return func(_ readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 		return true, true
 	}
 }
@@ -65,8 +65,8 @@ func allKeyspacesReady() gpphase.ReadinessLookup {
 // readyExceptKeyspace reports every keyspace ready except the named one, which
 // is reported not-found, so a test can prove the multi-keyspace gate blocks
 // until ALL of them commit.
-func readyExceptKeyspace(withheld gpphase.Keyspace) gpphase.ReadinessLookup {
-	return func(key gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+func readyExceptKeyspace(withheld readiness.Keyspace) readiness.ReadinessLookup {
+	return func(key readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 		if key.Keyspace == withheld {
 			return false, false
 		}

@@ -7,10 +7,10 @@ import (
 	"sort"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
@@ -101,13 +101,13 @@ func buildServiceCatalogCorrelationIndex(envelopes []facts.Envelope) serviceCata
 // discarded by the caller.
 func buildServiceCatalogCorrelationIndexWithQuarantine(
 	envelopes []facts.Envelope,
-) (serviceCatalogCorrelationIndex, []factdecode.QuarantinedFact, error) {
+) (serviceCatalogCorrelationIndex, []decode.QuarantinedFact, error) {
 	index := serviceCatalogCorrelationIndex{
 		entities:  make(map[serviceCatalogEntityKey]serviceCatalogEntityEvidence),
 		ownership: make(map[serviceCatalogEntityKey]serviceCatalogOwnershipEvidence),
 		repoLinks: make(map[serviceCatalogEntityKey][]serviceCatalogRepositoryLinkEvidence),
 	}
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, envelope := range envelopes {
 		switch envelope.FactKind {
 		case facts.ServiceCatalogEntityFactKind:
@@ -170,7 +170,7 @@ func buildServiceCatalogCorrelationIndexWithQuarantine(
 				continue
 			}
 			index.repoLinks[link.key()] = append(index.repoLinks[link.key()], link)
-		case factload.FactKindRepository:
+		case load.FactKindRepository:
 			repository, err := serviceCatalogRepositoryFromFact(envelope)
 			if err != nil {
 				q, ok, fatal := serviceCatalogQuarantine(envelope, err)
@@ -217,11 +217,11 @@ func buildServiceCatalogCorrelationIndexWithQuarantine(
 // Because service_catalog IS registered and schema-version-admitted, an
 // unsupported major is a reachable class here (unlike the unregistered
 // codegraph file/repository kinds), so the fatal result must propagate.
-func serviceCatalogQuarantine(envelope facts.Envelope, err error) (factdecode.QuarantinedFact, bool, error) {
-	if q, ok, _ := factdecode.PartitionDecodeFailures(envelope, err); ok {
+func serviceCatalogQuarantine(envelope facts.Envelope, err error) (decode.QuarantinedFact, bool, error) {
+	if q, ok, _ := decode.PartitionDecodeFailures(envelope, err); ok {
 		return q, true, nil
 	}
-	return schemadecode.ServiceCatalogDecodeQuarantine(envelope, err), false, err
+	return schema.ServiceCatalogDecodeQuarantine(envelope, err), false, err
 }
 
 // serviceCatalogEntityFromFact decodes one service_catalog.entity envelope's
@@ -229,7 +229,7 @@ func serviceCatalogQuarantine(envelope facts.Envelope, err error) (factdecode.Qu
 // returns a classified decode error; the caller quarantines it rather than
 // indexing a blank-identity entity.
 func serviceCatalogEntityFromFact(envelope facts.Envelope) (serviceCatalogEntityEvidence, error) {
-	entity, err := schemadecode.DecodeServiceCatalogEntity(envelope)
+	entity, err := schema.DecodeServiceCatalogEntity(envelope)
 	if err != nil {
 		return serviceCatalogEntityEvidence{}, err
 	}
@@ -263,7 +263,7 @@ func (entity serviceCatalogEntityEvidence) key() serviceCatalogEntityKey {
 // conversion — and staying blank on both is a valid decoded fact carrying no
 // ownership claim, not a decode failure.
 func serviceCatalogOwnershipFromFact(envelope facts.Envelope) (serviceCatalogOwnershipEvidence, error) {
-	ownership, err := schemadecode.DecodeServiceCatalogOwnership(envelope)
+	ownership, err := schema.DecodeServiceCatalogOwnership(envelope)
 	if err != nil {
 		return serviceCatalogOwnershipEvidence{}, err
 	}
@@ -271,7 +271,7 @@ func serviceCatalogOwnershipFromFact(envelope facts.Envelope) (serviceCatalogOwn
 		factID:    envelope.FactID,
 		provider:  stringPtrValue(ownership.Provider),
 		entityRef: ownership.EntityRef,
-		ownerRef:  payloadcore.FirstNonBlank(stringPtrValue(ownership.OwnerRef), stringPtrValue(ownership.OwnerLegacy)),
+		ownerRef:  payload.FirstNonBlank(stringPtrValue(ownership.OwnerRef), stringPtrValue(ownership.OwnerLegacy)),
 	}, nil
 }
 
@@ -291,7 +291,7 @@ func (owner serviceCatalogOwnershipEvidence) key() serviceCatalogEntityKey {
 // logic — not this decode step — classifies that as
 // ServiceCatalogCorrelationRejected.
 func serviceCatalogRepositoryLinkFromFact(envelope facts.Envelope) (serviceCatalogRepositoryLinkEvidence, error) {
-	link, err := schemadecode.DecodeServiceCatalogRepositoryLink(envelope)
+	link, err := schema.DecodeServiceCatalogRepositoryLink(envelope)
 	if err != nil {
 		return serviceCatalogRepositoryLinkEvidence{}, err
 	}
@@ -299,11 +299,11 @@ func serviceCatalogRepositoryLinkFromFact(envelope facts.Envelope) (serviceCatal
 		factID:    envelope.FactID,
 		provider:  stringPtrValue(link.Provider),
 		entityRef: link.EntityRef,
-		repositoryID: payloadcore.FirstNonBlank(
+		repositoryID: payload.FirstNonBlank(
 			stringPtrValue(link.RepositoryID),
 			stringPtrValue(link.RepoID),
 		),
-		repositoryURL: payloadcore.FirstNonBlank(
+		repositoryURL: payload.FirstNonBlank(
 			stringPtrValue(link.NormalizedURL),
 			stringPtrValue(link.RepositoryURL),
 			stringPtrValue(link.RawURL),
@@ -330,13 +330,13 @@ func (link serviceCatalogRepositoryLinkEvidence) key() serviceCatalogEntityKey {
 // it via schemadecode.CodegraphDecodeQuarantine/factdecode.PartitionDecodeFailures, exactly like the
 // code-graph-core reducer's own "repository" reads.
 func serviceCatalogRepositoryFromFact(envelope facts.Envelope) (serviceCatalogRepositoryEvidence, error) {
-	repository, err := schemadecode.DecodeCodegraphRepository(envelope)
+	repository, err := schema.DecodeCodegraphRepository(envelope)
 	if err != nil {
 		return serviceCatalogRepositoryEvidence{}, err
 	}
 	return serviceCatalogRepositoryEvidence{
 		factID:       envelope.FactID,
-		repositoryID: payloadcore.FirstNonBlank(stringPtrValue(repository.GraphID), repository.RepoID),
+		repositoryID: payload.FirstNonBlank(stringPtrValue(repository.GraphID), repository.RepoID),
 		name:         stringPtrValue(repository.Name),
 		remoteURL:    stringPtrValue(repository.RemoteURL),
 		tombstone:    envelope.IsTombstone,

@@ -7,7 +7,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // crossplaneSatisfiedByEdgeExistsCypher confirms, per (claim_uid, xrd_uid)
@@ -40,7 +40,7 @@ MATCH (comp:CrossplaneComposition {uid: candidate.claim_uid})-[:IMPLEMENTS {scop
 RETURN candidate.claim_uid AS confirmed_claim_uid, candidate.xrd_uid AS confirmed_xrd_uid`
 
 func crossplaneEdgePairKey(row map[string]any) string {
-	return payloadcore.AnyToString(row["claim_uid"]) + "->" + payloadcore.AnyToString(row["xrd_uid"])
+	return payload.AnyToString(row["claim_uid"]) + "->" + payload.AnyToString(row["xrd_uid"])
 }
 
 // confirmWrittenCrossplaneSatisfiedByEdges filters rows down to the subset
@@ -110,7 +110,7 @@ func (h CrossplaneSatisfiedByMaterializationHandler) confirmWrittenCrossplaneEdg
 	matchingRows := make([]map[string]any, 0, len(rows))
 	candidates := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
-		if payloadcore.AnyToString(row["rel_type"]) != relType {
+		if payload.AnyToString(row["rel_type"]) != relType {
 			continue
 		}
 		matchingRows = append(matchingRows, row)
@@ -136,8 +136,8 @@ func (h CrossplaneSatisfiedByMaterializationHandler) confirmWrittenCrossplaneEdg
 
 	confirmedPairs := make(map[string]struct{}, len(confirmed))
 	for _, record := range confirmed {
-		claimUID := payloadcore.AnyToString(record["confirmed_claim_uid"])
-		xrdUID := payloadcore.AnyToString(record["confirmed_xrd_uid"])
+		claimUID := payload.AnyToString(record["confirmed_claim_uid"])
+		xrdUID := payload.AnyToString(record["confirmed_xrd_uid"])
 		if claimUID == "" || xrdUID == "" {
 			continue
 		}

@@ -9,7 +9,7 @@ import (
 	appgraph "github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
 
 	incidentreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/incident/readmodel"
-	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/obscoverage/assets"
+	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/observability/coverage/assets"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	pgobs "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets"

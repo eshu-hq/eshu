@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/obscoverage"
+	"github.com/eshu-hq/eshu/go/internal/reducer/observability/coverage"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -72,7 +72,7 @@ func resolveObservabilityCoverageMaterializedEdges(odu ifa.Odu, expectedEdgesPat
 	if len(odu.Facts) == 0 {
 		return false, fmt.Sprintf("odù %q: carries no facts", odu.Name)
 	}
-	rows, _, quarantined, err := obscoverage.ExtractObservabilityCoverageEdgeRowsWithSiblings(odu.Facts, nil)
+	rows, _, quarantined, err := coverage.ExtractObservabilityCoverageEdgeRowsWithSiblings(odu.Facts, nil)
 	if err != nil {
 		return false, fmt.Sprintf("odù %q: ExtractObservabilityCoverageEdgeRowsWithSiblings failed: %v", odu.Name, err)
 	}

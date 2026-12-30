@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // fakePresenceLookup reports either all queried uids missing or all present.
@@ -19,7 +19,7 @@ type fakePresenceLookup struct {
 	calls      int
 }
 
-func (l *fakePresenceLookup) MissingUIDs(_ context.Context, _ gpphase.Keyspace, uids []string) ([]string, error) {
+func (l *fakePresenceLookup) MissingUIDs(_ context.Context, _ readiness.Keyspace, uids []string) ([]string, error) {
 	l.calls++
 	if l.err != nil {
 		return nil, l.err
@@ -30,7 +30,7 @@ func (l *fakePresenceLookup) MissingUIDs(_ context.Context, _ gpphase.Keyspace, 
 	return nil, nil
 }
 
-func presenceProjectionHandler(loader fakeFactLoader, writer *recordingGraphWriter, lookup gpphase.EndpointPresenceLookup) SecretsIAMGraphProjectionHandler {
+func presenceProjectionHandler(loader fakeFactLoader, writer *recordingGraphWriter, lookup readiness.EndpointPresenceLookup) SecretsIAMGraphProjectionHandler {
 	return SecretsIAMGraphProjectionHandler{FactLoader: loader, Writer: writer, PresenceLookup: lookup}
 }
 

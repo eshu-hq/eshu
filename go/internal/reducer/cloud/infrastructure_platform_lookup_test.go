@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 func TestGraphInfrastructurePlatformLookupListsProvisionedPlatforms(t *testing.T) {
@@ -86,10 +86,10 @@ func (f *stubGraphQueryRunner) Run(
 	if f.err != nil {
 		return nil, f.err
 	}
-	repoID := payloadcore.AnyToString(params["repo_id"])
+	repoID := payload.AnyToString(params["repo_id"])
 	rows := make([]map[string]any, 0, len(f.rows))
 	for _, row := range f.rows {
-		if payloadcore.AnyToString(row["repo_id"]) == repoID {
+		if payload.AnyToString(row["repo_id"]) == repoID {
 			rows = append(rows, row)
 		}
 	}

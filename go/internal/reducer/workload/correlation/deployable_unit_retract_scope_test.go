@@ -11,12 +11,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
@@ -59,7 +59,7 @@ func newStatefulDeployableUnitGraph(seed ...string) *statefulDeployableUnitGraph
 }
 
 func (g *statefulDeployableUnitGraph) RetractEdges(
-	_ context.Context, domain string, rows []sharedintent.Row, evidenceSource string,
+	_ context.Context, domain string, rows []model.Row, evidenceSource string,
 ) error {
 	if domain != reducercontract.DomainDeployableUnitEdges || evidenceSource != deployableUnitCorrelationEvidenceSource {
 		return fmt.Errorf("unexpected retract %s/%s", domain, evidenceSource)
@@ -68,7 +68,7 @@ func (g *statefulDeployableUnitGraph) RetractEdges(
 	for _, row := range rows {
 		repoID := row.RepositoryID
 		if repoID == "" {
-			repoID = payloadcore.AnyToString(row.Payload["repo_id"])
+			repoID = payload.AnyToString(row.Payload["repo_id"])
 		}
 		for edge := range g.edges {
 			if strings.HasPrefix(edge, repoID+"->") {
@@ -80,17 +80,17 @@ func (g *statefulDeployableUnitGraph) RetractEdges(
 }
 
 func (g *statefulDeployableUnitGraph) WriteEdges(
-	_ context.Context, domain string, rows []sharedintent.Row, evidenceSource string,
-) (sharedintent.WriteReport, error) {
+	_ context.Context, domain string, rows []model.Row, evidenceSource string,
+) (model.WriteReport, error) {
 	if domain != reducercontract.DomainDeployableUnitEdges || evidenceSource != deployableUnitCorrelationEvidenceSource {
-		return sharedintent.WriteReport{}, fmt.Errorf("unexpected write %s/%s", domain, evidenceSource)
+		return model.WriteReport{}, fmt.Errorf("unexpected write %s/%s", domain, evidenceSource)
 	}
 	g.statements++
 	for _, row := range rows {
-		edge := payloadcore.AnyToString(row.Payload["repo_id"]) + "->" + payloadcore.AnyToString(row.Payload["deployment_repo_id"])
+		edge := payload.AnyToString(row.Payload["repo_id"]) + "->" + payload.AnyToString(row.Payload["deployment_repo_id"])
 		g.edges[edge] = struct{}{}
 	}
-	return sharedintent.WriteReport{}, nil
+	return model.WriteReport{}, nil
 }
 
 func (g *statefulDeployableUnitGraph) sortedEdges() []string {

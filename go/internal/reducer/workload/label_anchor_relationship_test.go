@@ -11,7 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -78,7 +78,7 @@ func TestWorkloadCloudRelationshipMaterializationProjectsGCPLabelAnchors(t *test
 		t.Fatalf("writes = %d rows = %v, want one GCP USES row", result.CanonicalWrites, writer.writtenRows)
 	}
 	row := writer.writtenRows[0]
-	wantUID := cloudjoin.CloudResourceUID("p1", "us-central1", "run.googleapis.com/Service",
+	wantUID := join.CloudResourceUID("p1", "us-central1", "run.googleapis.com/Service",
 		"//run.googleapis.com/projects/p1/locations/us-central1/services/checkout")
 	if row["cloud_resource_uid"] != wantUID || row["relationship_basis"] != "gcp_resource_label_anchor" || row["environment"] != "prod" {
 		t.Fatalf("row = %v", row)

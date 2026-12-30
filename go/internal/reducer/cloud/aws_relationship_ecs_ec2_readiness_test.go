@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 )
 
 func TestAWSRelationshipECSTaskRunsOnEC2SiblingReadiness(t *testing.T) {
@@ -72,13 +72,13 @@ func TestAWSRelationshipECSTaskRunsOnEC2SiblingReadiness(t *testing.T) {
 		t.Parallel()
 
 		writer := &recordingCloudResourceEdgeWriter{}
-		ledger := &usesWaitLedger{rows: map[string]crossscope.ReadinessWait{}}
+		ledger := &usesWaitLedger{rows: map[string]scope.ReadinessWait{}}
 		handler := AWSRelationshipMaterializationHandler{
 			FactLoader: &stubFactLoader{envelopes: []facts.Envelope{ecsTask, ecsRunsOnEC2}},
 			EdgeWriter: writer,
 			CrossScopeTargets: &stubAWSSiblingTargetLoader{
-				snapshot: cloudjoin.SiblingTargetSnapshot{
-					Scopes: []cloudjoin.SiblingTargetScope{
+				snapshot: join.SiblingTargetSnapshot{
+					Scopes: []join.SiblingTargetScope{
 						{
 							ScopeID:            ec2Scope,
 							ActiveGenerationID: "gen-ec2-1",
@@ -112,8 +112,8 @@ func TestAWSRelationshipECSTaskRunsOnEC2SiblingReadiness(t *testing.T) {
 			FactLoader: &stubFactLoader{envelopes: []facts.Envelope{ecsTask, ecsRunsOnEC2}},
 			EdgeWriter: writer,
 			CrossScopeTargets: &stubAWSSiblingTargetLoader{
-				snapshot: cloudjoin.SiblingTargetSnapshot{
-					Scopes: []cloudjoin.SiblingTargetScope{
+				snapshot: join.SiblingTargetSnapshot{
+					Scopes: []join.SiblingTargetScope{
 						{
 							ScopeID:            ec2Scope,
 							ActiveGenerationID: "gen-ec2-1",
@@ -141,10 +141,10 @@ func TestAWSRelationshipECSTaskRunsOnEC2SiblingReadiness(t *testing.T) {
 
 		clock := now
 		writer := &recordingCloudResourceEdgeWriter{}
-		ledger := &usesWaitLedger{rows: map[string]crossscope.ReadinessWait{}}
+		ledger := &usesWaitLedger{rows: map[string]scope.ReadinessWait{}}
 		loader := &stubAWSSiblingTargetLoader{
-			snapshot: cloudjoin.SiblingTargetSnapshot{
-				Scopes: []cloudjoin.SiblingTargetScope{
+			snapshot: join.SiblingTargetSnapshot{
+				Scopes: []join.SiblingTargetScope{
 					{
 						ScopeID:            ec2Scope,
 						ActiveGenerationID: "gen-ec2-1",
@@ -187,11 +187,11 @@ func TestAWSRelationshipECSTaskRunsOnEC2SiblingReadiness(t *testing.T) {
 
 		clock := now
 		writer := &recordingCloudResourceEdgeWriter{}
-		ledger := &usesWaitLedger{rows: map[string]crossscope.ReadinessWait{}}
+		ledger := &usesWaitLedger{rows: map[string]scope.ReadinessWait{}}
 		handler := AWSRelationshipMaterializationHandler{
 			FactLoader:        &stubFactLoader{envelopes: []facts.Envelope{ecsTask, ecsRunsOnEC2}},
 			EdgeWriter:        writer,
-			CrossScopeTargets: &stubAWSSiblingTargetLoader{snapshot: cloudjoin.SiblingTargetSnapshot{}},
+			CrossScopeTargets: &stubAWSSiblingTargetLoader{snapshot: join.SiblingTargetSnapshot{}},
 			ReadinessLookup: perUnitReadyLookup(map[string]bool{
 				"aws_resource_materialization:" + ecsScope: true,
 			}),
@@ -218,13 +218,13 @@ func TestAWSRelationshipECSTaskRunsOnEC2SiblingReadiness(t *testing.T) {
 		t.Parallel()
 
 		writer := &recordingCloudResourceEdgeWriter{}
-		ledger := &usesWaitLedger{rows: map[string]crossscope.ReadinessWait{}}
+		ledger := &usesWaitLedger{rows: map[string]scope.ReadinessWait{}}
 		handler := AWSRelationshipMaterializationHandler{
 			FactLoader: &stubFactLoader{envelopes: []facts.Envelope{ecsTask, ecsRunsOnEC2}},
 			EdgeWriter: writer,
 			CrossScopeTargets: &stubAWSSiblingTargetLoader{
-				snapshot: cloudjoin.SiblingTargetSnapshot{
-					Scopes: []cloudjoin.SiblingTargetScope{
+				snapshot: join.SiblingTargetSnapshot{
+					Scopes: []join.SiblingTargetScope{
 						{
 							ScopeID:            ec2Scope,
 							ActiveGenerationID: "gen-ec2-1",
@@ -286,8 +286,8 @@ func TestAWSRelationshipECSTaskRunsOnEC2SiblingReadiness(t *testing.T) {
 			FactLoader: &stubFactLoader{envelopes: []facts.Envelope{ecsTask, ecsCluster, taskInCluster}},
 			EdgeWriter: writer,
 			CrossScopeTargets: &stubAWSSiblingTargetLoader{
-				snapshot: cloudjoin.SiblingTargetSnapshot{
-					Scopes: []cloudjoin.SiblingTargetScope{
+				snapshot: join.SiblingTargetSnapshot{
+					Scopes: []join.SiblingTargetScope{
 						{ScopeID: ec2Scope, ActiveGenerationID: "gen-ec2-1", GenerationActive: false, NodesCommitted: false},
 					},
 				},
@@ -315,7 +315,7 @@ func TestAWSRelationshipECSTaskRunsOnEC2SiblingReadiness(t *testing.T) {
 		handler := AWSRelationshipMaterializationHandler{
 			FactLoader:        &stubFactLoader{envelopes: []facts.Envelope{ecsTask, localEC2, ecsRunsOnEC2}},
 			EdgeWriter:        writer,
-			CrossScopeTargets: &stubAWSSiblingTargetLoader{snapshot: cloudjoin.SiblingTargetSnapshot{}},
+			CrossScopeTargets: &stubAWSSiblingTargetLoader{snapshot: join.SiblingTargetSnapshot{}},
 			ReadinessLookup: perUnitReadyLookup(map[string]bool{
 				"aws_resource_materialization:" + ecsScope: true,
 			}),
@@ -339,8 +339,8 @@ func TestAWSRelationshipECSTaskRunsOnEC2SiblingReadiness(t *testing.T) {
 			FactLoader: &stubFactLoader{envelopes: []facts.Envelope{ecsTask, ecsRunsOnEC2}},
 			EdgeWriter: writer,
 			CrossScopeTargets: &stubAWSSiblingTargetLoader{
-				snapshot: cloudjoin.SiblingTargetSnapshot{
-					Scopes:    []cloudjoin.SiblingTargetScope{{ScopeID: ec2Scope, ActiveGenerationID: "gen-ec2-1", GenerationActive: true, NodesCommitted: true}},
+				snapshot: join.SiblingTargetSnapshot{
+					Scopes:    []join.SiblingTargetScope{{ScopeID: ec2Scope, ActiveGenerationID: "gen-ec2-1", GenerationActive: true, NodesCommitted: true}},
 					Resources: map[string][]facts.Envelope{ec2Scope: {ec2Inst}},
 				},
 			},
@@ -398,7 +398,7 @@ func TestAWSRelationshipEC2ReadinessHelpers(t *testing.T) {
 	}
 	h := AWSRelationshipMaterializationHandler{CrossScopeTargets: &stubAWSSiblingTargetLoader{}, ReadinessLookup: unreadyLookup}
 
-	if h.siblingEC2InstanceNodesReady(cloudjoin.SiblingTargetScope{ScopeID: ec2Scope, ActiveGenerationID: "g1"}) {
+	if h.siblingEC2InstanceNodesReady(join.SiblingTargetScope{ScopeID: ec2Scope, ActiveGenerationID: "g1"}) {
 		t.Fatal("siblingEC2InstanceNodesReady(found=true, ready=false) must be false")
 	}
 
@@ -424,8 +424,8 @@ func TestAWSRelationshipEC2ReadinessHelpers(t *testing.T) {
 	}
 
 	hInactive := AWSRelationshipMaterializationHandler{
-		CrossScopeTargets: &stubAWSSiblingTargetLoader{snapshot: cloudjoin.SiblingTargetSnapshot{
-			Scopes: []cloudjoin.SiblingTargetScope{{ScopeID: ec2Scope}, {ScopeID: kmsScope}},
+		CrossScopeTargets: &stubAWSSiblingTargetLoader{snapshot: join.SiblingTargetSnapshot{
+			Scopes: []join.SiblingTargetScope{{ScopeID: ec2Scope}, {ScopeID: kmsScope}},
 		}},
 		ReadinessLookup: unreadyLookup,
 	}
@@ -439,8 +439,8 @@ func TestAWSRelationshipEC2ReadinessHelpers(t *testing.T) {
 		t.Fatalf("local EC2 intent pending = (%v, %v), want empty", pending, err)
 	}
 	hUnslicedActive := AWSRelationshipMaterializationHandler{
-		CrossScopeTargets: &stubAWSSiblingTargetLoader{snapshot: cloudjoin.SiblingTargetSnapshot{
-			Scopes:    []cloudjoin.SiblingTargetScope{{ScopeID: unslicedScope, ActiveGenerationID: "g1", GenerationActive: true, NodesCommitted: true}},
+		CrossScopeTargets: &stubAWSSiblingTargetLoader{snapshot: join.SiblingTargetSnapshot{
+			Scopes:    []join.SiblingTargetScope{{ScopeID: unslicedScope, ActiveGenerationID: "g1", GenerationActive: true, NodesCommitted: true}},
 			Resources: map[string][]facts.Envelope{unslicedScope: {localEC2}},
 		}},
 		ReadinessLookup: unreadyLookup,
@@ -449,8 +449,8 @@ func TestAWSRelationshipEC2ReadinessHelpers(t *testing.T) {
 		t.Fatalf("active unready unsliced EC2 pending = (%v, %v), want [%s]", pending, err, unslicedScope)
 	}
 	hUnslicedInactive := AWSRelationshipMaterializationHandler{
-		CrossScopeTargets: &stubAWSSiblingTargetLoader{snapshot: cloudjoin.SiblingTargetSnapshot{
-			Scopes: []cloudjoin.SiblingTargetScope{{ScopeID: unslicedScope}, {ScopeID: kmsScope}},
+		CrossScopeTargets: &stubAWSSiblingTargetLoader{snapshot: join.SiblingTargetSnapshot{
+			Scopes: []join.SiblingTargetScope{{ScopeID: unslicedScope}, {ScopeID: kmsScope}},
 		}},
 		ReadinessLookup: unreadyLookup,
 	}
@@ -459,13 +459,13 @@ func TestAWSRelationshipEC2ReadinessHelpers(t *testing.T) {
 	}
 
 	if got := readyEC2.pendingSiblingScopesForPoll(
-		[]cloudjoin.SiblingTargetScope{{ScopeID: ec2Scope, ActiveGenerationID: "g1", GenerationActive: false, NodesCommitted: true}},
+		[]join.SiblingTargetScope{{ScopeID: ec2Scope, ActiveGenerationID: "g1", GenerationActive: false, NodesCommitted: true}},
 		[]string{ec2Scope},
 	); !slices.Equal(got, []string{ec2Scope}) {
 		t.Fatalf("inactive+NodesCommitted ec2 poll = %v, want [%s]", got, ec2Scope)
 	}
 	if got := h.pendingSiblingScopesForPoll(
-		[]cloudjoin.SiblingTargetScope{
+		[]join.SiblingTargetScope{
 			{ScopeID: ec2Scope, ActiveGenerationID: "g1", GenerationActive: true, NodesCommitted: true},
 			{ScopeID: kmsScope, ActiveGenerationID: "g1", GenerationActive: true, NodesCommitted: true},
 		}, nil,
@@ -473,7 +473,7 @@ func TestAWSRelationshipEC2ReadinessHelpers(t *testing.T) {
 		t.Fatalf("unready active ec2 + ready kms poll = %v, want [%s]", got, ec2Scope)
 	}
 	if got := readyEC2.pendingSiblingScopesForPoll(
-		[]cloudjoin.SiblingTargetScope{{ScopeID: ec2Scope, ActiveGenerationID: "g1", GenerationActive: true, NodesCommitted: true}},
+		[]join.SiblingTargetScope{{ScopeID: ec2Scope, ActiveGenerationID: "g1", GenerationActive: true, NodesCommitted: true}},
 		[]string{ec2Scope},
 	); len(got) != 0 {
 		t.Fatalf("ready ec2 poll = %v, want empty", got)

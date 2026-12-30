@@ -5,7 +5,7 @@ package reducer
 
 import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 // Fact fixtures for the B-6 (#3799) idempotency replay suite. Each builder
@@ -77,7 +77,7 @@ func shellExecReplayFacts() []facts.Envelope {
 	return []facts.Envelope{
 		sqlRelationshipRepositoryEnvelope(false, nil),
 		{
-			FactKind: factload.FactKindFile,
+			FactKind: load.FactKindFile,
 			ScopeID:  "scope-db",
 			Payload: map[string]any{
 				"repo_id":       "repo-123",

@@ -14,7 +14,7 @@ See `doc.go` for the package contract.
   and existing leaf reducer domain subpackages.
 - Never imports `go/internal/reducer`.
 - Runtime assembly (`NewDefaultRuntime`) stays in
-  `go/internal/reducer/runtime.go` to avoid an import cycle with `Runtime`.
+  `go/internal/reducer/engine/runtime.go` to avoid an import cycle with `Runtime`.
 
 ## Telemetry & Operations
 

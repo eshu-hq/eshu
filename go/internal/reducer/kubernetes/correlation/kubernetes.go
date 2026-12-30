@@ -12,8 +12,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -121,7 +121,7 @@ type kubernetesCorrelationSourceFactLoader interface {
 // later PR (PR3). See issue #388 and
 // #388.
 type KubernetesCorrelationHandler struct {
-	FactLoader  factload.FactLoader
+	FactLoader  load.FactLoader
 	Writer      KubernetesCorrelationWriter
 	Instruments *telemetry.Instruments
 }
@@ -142,7 +142,7 @@ func (h KubernetesCorrelationHandler) Handle(ctx context.Context, intent reducer
 		return reducercontract.Result{}, fmt.Errorf("kubernetes correlation writer is required")
 	}
 
-	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, kubernetesCorrelationFactKinds())
+	envelopes, err := load.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, kubernetesCorrelationFactKinds())
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load kubernetes correlation facts: %w", err)
 	}
@@ -164,7 +164,7 @@ func (h KubernetesCorrelationHandler) Handle(ctx context.Context, intent reducer
 	// dead-letter — counter + structured error log — while every valid fact
 	// still contributes its correlation decision below, so one bad fact never
 	// stalls the scope generation's correlation pass.
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainKubernetesCorrelation, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainKubernetesCorrelation, intent.ScopeID, intent.GenerationID, quarantined)
 	counts := kubernetesCorrelationCounts(decisions)
 	writeResult, err := h.Writer.WriteKubernetesCorrelations(ctx, KubernetesCorrelationWrite{
 		IntentID:     intent.IntentID,
@@ -185,7 +185,7 @@ func (h KubernetesCorrelationHandler) Handle(ctx context.Context, intent reducer
 		Status:          reducercontract.ResultStatusSucceeded,
 		EvidenceSummary: kubernetesCorrelationSummary(len(decisions), counts, writeResult.FactsWritten, inputInvalidCount),
 		CanonicalWrites: writeResult.FactsWritten,
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 
@@ -196,7 +196,7 @@ func (h KubernetesCorrelationHandler) loadActiveSourceFacts(ctx context.Context)
 	}
 	envelopes, err := loader.ListActiveContainerImageIdentityFacts(ctx)
 	if err != nil {
-		return nil, factload.ClassifyFactLoadError(err)
+		return nil, load.ClassifyFactLoadError(err)
 	}
 	return envelopes, nil
 }
@@ -255,7 +255,7 @@ func BuildKubernetesCorrelationDecisions(envelopes []facts.Envelope) []Kubernete
 // input_invalid dead-letter via recordQuarantinedFacts. A non-decode error (a
 // fatal condition partitionDecodeFailures did not quarantine) is returned so
 // the caller fails the whole intent for durable triage.
-func buildKubernetesCorrelationDecisionsWithQuarantine(envelopes []facts.Envelope) ([]KubernetesCorrelationDecision, []factdecode.QuarantinedFact, error) {
+func buildKubernetesCorrelationDecisionsWithQuarantine(envelopes []facts.Envelope) ([]KubernetesCorrelationDecision, []decode.QuarantinedFact, error) {
 	index, quarantined, err := buildKubernetesCorrelationIndex(envelopes)
 	if err != nil {
 		return nil, nil, err

@@ -7,7 +7,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	codedataflowv1 "github.com/eshu-hq/eshu-sdk/factschema/codedataflow/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // DecodeCodeDataflowScanned decodes one "code_dataflow_scanned" envelope into
@@ -18,7 +18,7 @@ import (
 func DecodeCodeDataflowScanned(env facts.Envelope) (codedataflowv1.DataflowScanned, error) {
 	scanned, err := factschema.DecodeCodeDataflowScanned(FactschemaEnvelope(env))
 	if err != nil {
-		return codedataflowv1.DataflowScanned{}, factdecode.NewFactDecodeError(factschema.FactKindCodeDataflowScanned, err)
+		return codedataflowv1.DataflowScanned{}, decode.NewFactDecodeError(factschema.FactKindCodeDataflowScanned, err)
 	}
 	return scanned, nil
 }
@@ -33,7 +33,7 @@ func DecodeCodeDataflowScanned(env facts.Envelope) (codedataflowv1.DataflowScann
 func DecodeCodeDataflowFunction(env facts.Envelope) (codedataflowv1.DataflowFunction, error) {
 	function, err := factschema.DecodeCodeDataflowFunction(FactschemaEnvelope(env))
 	if err != nil {
-		return codedataflowv1.DataflowFunction{}, factdecode.NewFactDecodeError(factschema.FactKindCodeDataflowFunction, err)
+		return codedataflowv1.DataflowFunction{}, decode.NewFactDecodeError(factschema.FactKindCodeDataflowFunction, err)
 	}
 	return function, nil
 }
@@ -53,7 +53,7 @@ func DecodeCodeDataflowFunction(env facts.Envelope) (codedataflowv1.DataflowFunc
 func DecodeCodeFunctionSummary(env facts.Envelope) (codedataflowv1.FunctionSummary, error) {
 	summary, err := factschema.DecodeCodeFunctionSummary(FactschemaEnvelope(env))
 	if err != nil {
-		return codedataflowv1.FunctionSummary{}, factdecode.NewFactDecodeError(factschema.FactKindCodeFunctionSummary, err)
+		return codedataflowv1.FunctionSummary{}, decode.NewFactDecodeError(factschema.FactKindCodeFunctionSummary, err)
 	}
 	return summary, nil
 }
@@ -70,7 +70,7 @@ func DecodeCodeFunctionSummary(env facts.Envelope) (codedataflowv1.FunctionSumma
 func DecodeCodeFunctionSource(env facts.Envelope) (codedataflowv1.FunctionSource, error) {
 	source, err := factschema.DecodeCodeFunctionSource(FactschemaEnvelope(env))
 	if err != nil {
-		return codedataflowv1.FunctionSource{}, factdecode.NewFactDecodeError(factschema.FactKindCodeFunctionSource, err)
+		return codedataflowv1.FunctionSource{}, decode.NewFactDecodeError(factschema.FactKindCodeFunctionSource, err)
 	}
 	return source, nil
 }
@@ -88,7 +88,7 @@ func DecodeCodeFunctionSource(env facts.Envelope) (codedataflowv1.FunctionSource
 func DecodeCodeTaintEvidence(env facts.Envelope) (codedataflowv1.TaintEvidence, error) {
 	evidence, err := factschema.DecodeCodeTaintEvidence(FactschemaEnvelope(env))
 	if err != nil {
-		return codedataflowv1.TaintEvidence{}, factdecode.NewFactDecodeError(factschema.FactKindCodeTaintEvidence, err)
+		return codedataflowv1.TaintEvidence{}, decode.NewFactDecodeError(factschema.FactKindCodeTaintEvidence, err)
 	}
 	return evidence, nil
 }
@@ -107,7 +107,7 @@ func DecodeCodeTaintEvidence(env facts.Envelope) (codedataflowv1.TaintEvidence, 
 func DecodeCodeInterprocEvidence(env facts.Envelope) (codedataflowv1.InterprocEvidence, error) {
 	evidence, err := factschema.DecodeCodeInterprocEvidence(FactschemaEnvelope(env))
 	if err != nil {
-		return codedataflowv1.InterprocEvidence{}, factdecode.NewFactDecodeError(factschema.FactKindCodeInterprocEvidence, err)
+		return codedataflowv1.InterprocEvidence{}, decode.NewFactDecodeError(factschema.FactKindCodeInterprocEvidence, err)
 	}
 	return evidence, nil
 }

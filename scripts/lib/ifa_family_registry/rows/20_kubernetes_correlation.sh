@@ -14,7 +14,7 @@
 # Hand-derived, and non-vacuous now a fault cell exists:
 # KubernetesCorrelationMaterializationHandler embeds `FactLoader
 # factload.FactLoader`
-# (go/internal/reducer/kubernetescorrelation/kubernetes_correlation_materialization.go:99)
+# (go/internal/reducer/kubernetes/correlation/materialization.go:99)
 # and Handle refuses to run without it (:124) before passing it to
 # factload.LoadFactsForKinds (:250). The handler reads fact_records AFTER
 # claiming its work item, so an ACCESS EXCLUSIVE lock on that table would hold
@@ -27,7 +27,7 @@ IFA_FAMILY_WAIT_STAGE[kubernetes_correlation]="handler"
 # from go/internal/storage/postgres/queue/reducer/readiness_sql.go's readiness
 # row naming the same domain (:248), and corroborated by the domain
 # definition (KubernetesCorrelationMaterializationDomainDefinition in
-# go/internal/reducer/kubernetescorrelation/kubernetes_correlation_materialization.go:35).
+# go/internal/reducer/kubernetes/correlation/materialization.go:35).
 # Proven on a live stack by this row's own determinism drive, which leaves
 # exactly one `kubernetes_correlation_materialization | succeeded` row per cell.
 IFA_FAMILY_WAIT_KEY[kubernetes_correlation]="kubernetes_correlation_materialization"
@@ -71,6 +71,6 @@ IFA_FAMILY_RETRY_BASELINE_VAR[kubernetes_correlation]=""
 # DRIVE_FN/CASSETTE_VAR instead.
 IFA_FAMILY_FAULT_SHARED_DRIVE[kubernetes_correlation]="0"
 
-IFA_FAMILY_HANDLER_GO_FILE[kubernetes_correlation]="go/internal/reducer/kubernetescorrelation/kubernetes_correlation_materialization.go"
+IFA_FAMILY_HANDLER_GO_FILE[kubernetes_correlation]="go/internal/reducer/kubernetes/correlation/materialization.go"
 
 IFA_FAMILY_NAMES+=(kubernetes_correlation)

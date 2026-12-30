@@ -6,8 +6,8 @@ package projection
 import (
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
 
 func TestCodeCallProjectionRunnerConfigDefaults(t *testing.T) {
@@ -72,15 +72,15 @@ func TestCodeCallProjectionRunnerValidation(t *testing.T) {
 	}{
 		{
 			name:   "missing intent reader",
-			runner: &Runner{LeaseManager: &fakeCodeCallIntentStore{leaseGranted: true}, EdgeWriter: &recordingCodeCallProjectionEdgeWriter{}, AcceptedGen: func(sharedintent.AcceptanceKey) (string, bool) { return "", false }},
+			runner: &Runner{LeaseManager: &fakeCodeCallIntentStore{leaseGranted: true}, EdgeWriter: &recordingCodeCallProjectionEdgeWriter{}, AcceptedGen: func(model.AcceptanceKey) (string, bool) { return "", false }},
 		},
 		{
 			name:   "missing lease manager",
-			runner: &Runner{IntentReader: &fakeCodeCallIntentStore{leaseGranted: true}, EdgeWriter: &recordingCodeCallProjectionEdgeWriter{}, AcceptedGen: func(sharedintent.AcceptanceKey) (string, bool) { return "", false }},
+			runner: &Runner{IntentReader: &fakeCodeCallIntentStore{leaseGranted: true}, EdgeWriter: &recordingCodeCallProjectionEdgeWriter{}, AcceptedGen: func(model.AcceptanceKey) (string, bool) { return "", false }},
 		},
 		{
 			name:   "missing edge writer",
-			runner: &Runner{IntentReader: &fakeCodeCallIntentStore{leaseGranted: true}, LeaseManager: &fakeCodeCallIntentStore{leaseGranted: true}, AcceptedGen: func(sharedintent.AcceptanceKey) (string, bool) { return "", false }},
+			runner: &Runner{IntentReader: &fakeCodeCallIntentStore{leaseGranted: true}, LeaseManager: &fakeCodeCallIntentStore{leaseGranted: true}, AcceptedGen: func(model.AcceptanceKey) (string, bool) { return "", false }},
 		},
 		{
 			name:   "missing accepted generation lookup",

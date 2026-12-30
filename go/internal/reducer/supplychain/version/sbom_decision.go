@@ -6,15 +6,15 @@ package version
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // SbomVersionEvidenceConflicts checks independent versions before an SBOM
 // attachment can contribute to a precise package-advisory decision.
 func SbomVersionEvidenceConflicts(
 	ecosystem string,
-	component supplychainmodel.SBOMComponent,
-	consumption supplychainmodel.PackageConsumption,
+	component model.SBOMComponent,
+	consumption model.PackageConsumption,
 ) bool {
 	if !EquivalentSupplyChainVersions(ecosystem, component.PayloadVersion, component.PURLVersion) {
 		return true
@@ -61,7 +61,7 @@ func EquivalentSupplyChainVersions(ecosystem, left, right string) bool {
 // borrowing an exact installed version supplied by an attached SBOM.
 func ConsumptionProvesObservedVersion(
 	ecosystem, observed string,
-	consumption supplychainmodel.PackageConsumption,
+	consumption model.PackageConsumption,
 ) bool {
 	consumed := strings.TrimSpace(consumption.ObservedVersion)
 	if consumed == "" {

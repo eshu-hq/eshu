@@ -14,7 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/objects"
 )
 
@@ -64,7 +64,7 @@ func TestKubernetesNamespaceMaterializationProjectsLiveObjectsWhenWired(t *testi
 		kubernetesNamespaceEnvelope(sampleNamespacePayload("ns-2", "scratch", nil)),
 	}
 	loader := &kindRecordingFactLoader{envelopes: envs}
-	projector := &recordingObjectsProjector{result: objects.Result{Quarantined: []factdecode.QuarantinedFact{
+	projector := &recordingObjectsProjector{result: objects.Result{Quarantined: []decode.QuarantinedFact{
 		{FactID: "svc-bad", FactKind: cloud.KubernetesServiceFactKind, Field: "object_id", Classification: "input_invalid"},
 	}}}
 	projector.result.PruneStatus = "applied"
@@ -99,7 +99,7 @@ func TestKubernetesNamespaceMaterializationProjectsLiveObjectsWhenWired(t *testi
 func TestKubernetesNamespaceMaterializationLiveObjectsQuarantineNotDoubleRecorded(t *testing.T) {
 	bad := kubernetesNamespaceEnvelope(map[string]any{"cluster_id": "prod-eks", "namespace": "x"})
 	bad.FactID = "ns-bad"
-	projector := &recordingObjectsProjector{result: objects.Result{Quarantined: []factdecode.QuarantinedFact{
+	projector := &recordingObjectsProjector{result: objects.Result{Quarantined: []decode.QuarantinedFact{
 		{FactID: "ns-bad", FactKind: cloud.KubernetesNamespaceFactKind, Field: "object_id", Classification: "input_invalid"},
 	}}}
 	handler := KubernetesNamespaceMaterializationHandler{

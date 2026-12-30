@@ -11,11 +11,11 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // EC2InstanceNodeRetracter deletes globally-dead EC2 instance node uids
@@ -41,7 +41,7 @@ type EC2InstanceNodeRetracter interface {
 // queue retries the whole intent.
 func retractDeadEC2InstanceNodes(
 	ctx context.Context,
-	loader factload.FactLoader,
+	loader load.FactLoader,
 	priorGeneration reducercontract.PriorGenerationID,
 	retracter EC2InstanceNodeRetracter,
 	scopeID string,
@@ -59,7 +59,7 @@ func retractDeadEC2InstanceNodes(
 	if !found {
 		return 0, nil
 	}
-	priorEnvelopes, err := factload.LoadFactsForKinds(
+	priorEnvelopes, err := load.LoadFactsForKinds(
 		ctx, loader, scopeID, prior, []string{cloud.EC2InstancePostureFactKind},
 	)
 	if err != nil {
@@ -109,33 +109,33 @@ func ec2RawPostureRegionsByUID(envelopes []facts.Envelope) map[string]string {
 		if env.FactKind != cloud.EC2InstancePostureFactKind || env.IsTombstone {
 			continue
 		}
-		posture, err := schemadecode.DecodeEC2InstancePosture(env)
+		posture, err := schema.DecodeEC2InstancePosture(env)
 		if err != nil {
 			continue
 		}
-		resourceID := payloadcore.DerefString(posture.InstanceID)
+		resourceID := payload.DerefString(posture.InstanceID)
 		if resourceID == "" {
-			resourceID = payloadcore.DerefString(posture.ARN)
+			resourceID = payload.DerefString(posture.ARN)
 		}
 		if resourceID == "" {
 			continue
 		}
-		resourceType := payloadcore.DerefString(posture.ResourceType)
+		resourceType := payload.DerefString(posture.ResourceType)
 		if resourceType == "" {
 			resourceType = "aws_ec2_instance"
 		}
-		uid := cloudjoin.CloudResourceUID(posture.AccountID, posture.Region, resourceType, resourceID)
+		uid := join.CloudResourceUID(posture.AccountID, posture.Region, resourceType, resourceID)
 		candidate := map[string]any{
-			"region":                        strings.TrimSpace(posture.Region),
-			payloadcore.SourceOrderKeyField: payloadcore.SourceOrderKey(env),
+			"region":                    strings.TrimSpace(posture.Region),
+			payload.SourceOrderKeyField: payload.SourceOrderKey(env),
 		}
-		if payloadcore.PreferMaxSourceOrderKey(winning[uid], candidate) {
+		if payload.PreferMaxSourceOrderKey(winning[uid], candidate) {
 			winning[uid] = candidate
 		}
 	}
 	out := make(map[string]string, len(winning))
 	for uid, row := range winning {
-		out[uid] = payloadcore.AnyToString(row["region"])
+		out[uid] = payload.AnyToString(row["region"])
 	}
 	return out
 }
@@ -149,14 +149,14 @@ func ec2RawPostureRegionsByUID(envelopes []facts.Envelope) map[string]string {
 func ec2PostureCandidateFromRow(uid string, row map[string]any, rawRegion string) reducercontract.EC2PostureCandidate {
 	region := rawRegion
 	if region == "" {
-		region = payloadcore.AnyToString(row["region"])
+		region = payload.AnyToString(row["region"])
 	}
 	return reducercontract.EC2PostureCandidate{
 		UID:          uid,
-		AccountID:    payloadcore.AnyToString(row["account_id"]),
+		AccountID:    payload.AnyToString(row["account_id"]),
 		Region:       region,
-		ResourceType: payloadcore.AnyToString(row["resource_type"]),
-		InstanceID:   payloadcore.AnyToString(row["resource_id"]),
-		ARN:          payloadcore.AnyToString(row["arn"]),
+		ResourceType: payload.AnyToString(row["resource_type"]),
+		InstanceID:   payload.AnyToString(row["resource_id"]),
+		ARN:          payload.AnyToString(row["arn"]),
 	}
 }

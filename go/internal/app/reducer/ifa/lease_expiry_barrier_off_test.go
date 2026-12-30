@@ -9,8 +9,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
@@ -39,7 +39,7 @@ func TestIfaLeaseExpiryBarrierOffNeverReadsEnv(t *testing.T) {
 		t.Fatalf("graph changed in untagged build: %T", got)
 	}
 	runtime := ifaLeaseOffReducerExecutor{}
-	if got := barrier.WrapReducer(runtime); got != reducer.Executor(runtime) {
+	if got := barrier.WrapReducer(runtime); got != engine.Executor(runtime) {
 		t.Fatalf("reducer changed in untagged build: %T", got)
 	}
 }

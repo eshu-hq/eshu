@@ -9,19 +9,19 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	factdecode "github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 	scadvisory "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	scevaluate "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	scevidence "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 	scfanout "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	supplychainmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	screach "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
 	scsuppress "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
 	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	scwinners "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/winners"
 	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 

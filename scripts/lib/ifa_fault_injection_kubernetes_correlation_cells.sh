@@ -45,7 +45,7 @@
 # write: ACCESS EXCLUSIVE on fact_records blocks readers, and the claim/ack
 # path never touches that table, so the row stays claimed while the handler
 # is held. The handler struct embeds FactLoader
-# (go/internal/reducer/kubernetescorrelation/kubernetes_correlation_materialization.go:99)
+# (go/internal/reducer/kubernetes/correlation/materialization.go:99)
 # and Handle refuses to run without it (:124) before passing it to the
 # extraction path (:250) -- the pre-write window the lock needs, measured for
 # codeowners at 14s of visibly-waiting backends and re-proven by this
@@ -128,7 +128,7 @@ ifa_kubernetes_correlation_release_fact_records_lock() {
 # canonical_nodes_committed/kubernetes_workload_uid phase), and that phase is
 # published by the kubernetes_workload_materialization reducer during Handle
 # -- which reads fact_records (FactLoader nil-guard then LoadFactsForKinds,
-# go/internal/reducer/correlation/kubernetes_workload_materialization.go).
+# go/internal/reducer/workload/correlation/kubernetes_workload_materialization.go).
 # Locking first therefore deadlocks the cell by design: the scoped reducer
 # idles against a still-pending row forever. So the cell runs a prereq-scoped
 # reducer first and this helper waits for exactly the acceptance unit the

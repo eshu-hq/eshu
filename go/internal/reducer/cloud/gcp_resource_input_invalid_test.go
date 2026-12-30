@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -93,7 +93,7 @@ func TestGCPResourceMaterializationQuarantinesMissingFullResourceName(t *testing
 
 	// No node may be written under a uid computed with an empty-string
 	// full_resource_name segment — the accuracy guarantee.
-	emptyIdentityUID := cloudjoin.CloudResourceUID("demo-proj", "us-central1-a", "compute.googleapis.com/Instance", "")
+	emptyIdentityUID := join.CloudResourceUID("demo-proj", "us-central1-a", "compute.googleapis.com/Instance", "")
 	for _, row := range writer.rows {
 		if row["uid"] == emptyIdentityUID {
 			t.Fatalf("written node references the empty-identity uid %q; a quarantined fact must never produce graph identity", emptyIdentityUID)

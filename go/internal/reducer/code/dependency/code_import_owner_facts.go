@@ -6,12 +6,12 @@ package dependency
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 )
 
 // The cross-scope fact kinds the code-import projection consumes
@@ -28,16 +28,16 @@ import (
 // kinds are ignored.
 func decodePackageOwnershipCorrelationDecisions(
 	envelopes []facts.Envelope,
-) ([]correlation.PackageSourceDecision, []factdecode.QuarantinedFact, error) {
+) ([]correlation.PackageSourceDecision, []decode.QuarantinedFact, error) {
 	decisions := make([]correlation.PackageSourceDecision, 0)
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, envelope := range envelopes {
 		if envelope.FactKind != correlation.PackageOwnershipFactKind || envelope.IsTombstone {
 			continue
 		}
-		ownership, err := schemadecode.DecodeReducerPackageOwnershipCorrelation(envelope)
+		ownership, err := schema.DecodeReducerPackageOwnershipCorrelation(envelope)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(envelope, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -47,8 +47,8 @@ func decodePackageOwnershipCorrelationDecisions(
 			}
 		}
 		packageID := strings.TrimSpace(ownership.PackageID)
-		repositoryID := strings.TrimSpace(payloadcore.DerefString(ownership.RepositoryID))
-		outcome := correlation.PackageSourceOutcome(strings.TrimSpace(payloadcore.DerefString(ownership.Outcome)))
+		repositoryID := strings.TrimSpace(payload.DerefString(ownership.RepositoryID))
+		outcome := correlation.PackageSourceOutcome(strings.TrimSpace(payload.DerefString(ownership.Outcome)))
 		if packageID == "" {
 			continue
 		}
@@ -67,16 +67,16 @@ func decodePackageOwnershipCorrelationDecisions(
 // participate in owner resolution. Non-publication fact kinds are ignored.
 func decodePackagePublicationCorrelationDecisions(
 	envelopes []facts.Envelope,
-) ([]correlation.PackagePublicationDecision, []factdecode.QuarantinedFact, error) {
+) ([]correlation.PackagePublicationDecision, []decode.QuarantinedFact, error) {
 	decisions := make([]correlation.PackagePublicationDecision, 0)
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, envelope := range envelopes {
 		if envelope.FactKind != correlation.PackagePublicationFactKind || envelope.IsTombstone {
 			continue
 		}
-		publication, err := schemadecode.DecodeReducerPackagePublicationCorrelation(envelope)
+		publication, err := schema.DecodeReducerPackagePublicationCorrelation(envelope)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(envelope, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -86,8 +86,8 @@ func decodePackagePublicationCorrelationDecisions(
 			}
 		}
 		packageID := strings.TrimSpace(publication.PackageID)
-		repositoryID := strings.TrimSpace(payloadcore.DerefString(publication.RepositoryID))
-		outcome := correlation.PackageSourceOutcome(strings.TrimSpace(payloadcore.DerefString(publication.Outcome)))
+		repositoryID := strings.TrimSpace(payload.DerefString(publication.RepositoryID))
+		outcome := correlation.PackageSourceOutcome(strings.TrimSpace(payload.DerefString(publication.Outcome)))
 		if packageID == "" {
 			continue
 		}

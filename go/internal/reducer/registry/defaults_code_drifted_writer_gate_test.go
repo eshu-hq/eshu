@@ -10,7 +10,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/codedivergence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/divergence"
 )
 
 // This file holds the reducercontract.DomainCodeDrifted durable-write registration gate
@@ -23,9 +23,9 @@ import (
 type stubDriftedFindingWriter struct{}
 
 func (stubDriftedFindingWriter) WriteDriftedFindings(
-	_ context.Context, _ codedivergence.DriftedWrite,
-) (codedivergence.DriftedWriteResult, error) {
-	return codedivergence.DriftedWriteResult{}, nil
+	_ context.Context, _ divergence.DriftedWrite,
+) (divergence.DriftedWriteResult, error) {
+	return divergence.DriftedWriteResult{}, nil
 }
 
 // stubDriftedCandidateLoader is a no-op codedivergence.CandidateLoader used
@@ -34,8 +34,8 @@ type stubDriftedCandidateLoader struct{}
 
 func (stubDriftedCandidateLoader) LoadCandidates(
 	_ context.Context, _ string,
-) (codedivergence.CandidatePage, error) {
-	return codedivergence.CandidatePage{}, nil
+) (divergence.CandidatePage, error) {
+	return divergence.CandidatePage{}, nil
 }
 
 func TestImplementedDefaultDomainDefinitionsIncludesCodeDriftedWhenAdaptersPresent(t *testing.T) {
@@ -53,7 +53,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesCodeDriftedWhenAdaptersPrese
 	for _, def := range definitions {
 		if def.Domain == reducercontract.DomainCodeDrifted {
 			found = true
-			if _, ok := def.Handler.(codedivergence.CodeDriftedHandler); !ok {
+			if _, ok := def.Handler.(divergence.CodeDriftedHandler); !ok {
 				t.Fatalf("code_drifted handler type = %T, want CodeDriftedHandler", def.Handler)
 			}
 		}

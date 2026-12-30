@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
@@ -76,7 +76,7 @@ func decodeMapAdversarialEnvelopes(t *testing.T, raw [][]byte, meta []typedFileT
 			t.Fatalf("UnmarshalPayload(adversarial %d) error = %v", i, err)
 		}
 		out = append(out, facts.Envelope{
-			FactID: meta[i].factID, FactKind: factload.FactKindFile, ScopeID: meta[i].scopeID,
+			FactID: meta[i].factID, FactKind: load.FactKindFile, ScopeID: meta[i].scopeID,
 			Payload: decoded, IsTombstone: meta[i].tombstone,
 		})
 	}

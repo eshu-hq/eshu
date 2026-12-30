@@ -10,7 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -128,8 +128,8 @@ func TestUnifiedLogsToMaterializationCoversAllLogSources(t *testing.T) {
 		t.Fatalf("writeCalls=%d evidence=%q", unifiedWriter.writeCalls, unifiedWriter.writeEvidence)
 	}
 
-	s3UID := cloudjoin.CloudResourceUID(acct, region, "aws_s3_bucket", s3LogsARN)
-	cwUID := cloudjoin.CloudResourceUID(acct, region, "aws_cloudwatch_logs_log_group", cwLogsARN)
+	s3UID := join.CloudResourceUID(acct, region, "aws_s3_bucket", s3LogsARN)
+	cwUID := join.CloudResourceUID(acct, region, "aws_cloudwatch_logs_log_group", cwLogsARN)
 
 	cases := []struct {
 		name              string
@@ -138,13 +138,13 @@ func TestUnifiedLogsToMaterializationCoversAllLogSources(t *testing.T) {
 		wantSourceType    string
 		wantTargetService string
 	}{
-		{"alb", cloudjoin.CloudResourceUID(acct, region, "aws_elbv2_load_balancer", albARN), s3UID, "alb_access_logs", "aws_s3_bucket"},
-		{"nlb", cloudjoin.CloudResourceUID(acct, region, "aws_elbv2_load_balancer", nlbARN), s3UID, "nlb_access_logs", "aws_s3_bucket"},
-		{"waf", cloudjoin.CloudResourceUID(acct, region, "aws_wafv2_web_acl", wafARN), cwUID, "waf_logs", "aws_cloudwatch_logs_log_group"},
-		{"vpc_flow_s3", cloudjoin.CloudResourceUID(acct, region, "aws_ec2_vpc", "vpc-1"), s3UID, "vpc_flow_logs", "aws_s3_bucket"},
-		{"vpc_flow_cw", cloudjoin.CloudResourceUID(acct, region, "aws_ec2_vpc", "vpc-1"), cwUID, "vpc_flow_logs", "aws_cloudwatch_logs_log_group"},
-		{"cloudtrail_s3", cloudjoin.CloudResourceUID(acct, region, "aws_cloudtrail_trail", trailARN), s3UID, "cloudtrail", "aws_s3_bucket"},
-		{"cloudtrail_cw", cloudjoin.CloudResourceUID(acct, region, "aws_cloudtrail_trail", trailARN), cwUID, "cloudtrail", "aws_cloudwatch_logs_log_group"},
+		{"alb", join.CloudResourceUID(acct, region, "aws_elbv2_load_balancer", albARN), s3UID, "alb_access_logs", "aws_s3_bucket"},
+		{"nlb", join.CloudResourceUID(acct, region, "aws_elbv2_load_balancer", nlbARN), s3UID, "nlb_access_logs", "aws_s3_bucket"},
+		{"waf", join.CloudResourceUID(acct, region, "aws_wafv2_web_acl", wafARN), cwUID, "waf_logs", "aws_cloudwatch_logs_log_group"},
+		{"vpc_flow_s3", join.CloudResourceUID(acct, region, "aws_ec2_vpc", "vpc-1"), s3UID, "vpc_flow_logs", "aws_s3_bucket"},
+		{"vpc_flow_cw", join.CloudResourceUID(acct, region, "aws_ec2_vpc", "vpc-1"), cwUID, "vpc_flow_logs", "aws_cloudwatch_logs_log_group"},
+		{"cloudtrail_s3", join.CloudResourceUID(acct, region, "aws_cloudtrail_trail", trailARN), s3UID, "cloudtrail", "aws_s3_bucket"},
+		{"cloudtrail_cw", join.CloudResourceUID(acct, region, "aws_cloudtrail_trail", trailARN), cwUID, "cloudtrail", "aws_cloudwatch_logs_log_group"},
 	}
 
 	for _, tc := range cases {
@@ -347,21 +347,21 @@ func TestUnifiedLogsToMaterializationNegativeAmbiguousAndRetract(t *testing.T) {
 				if err != nil {
 					t.Fatalf("ExtractUnifiedLogsToEdgeRows() error = %v", err)
 				}
-				s3UID := cloudjoin.CloudResourceUID(acct1, tc.region, "aws_s3_bucket", s3ARN)
-				cwUID := cloudjoin.CloudResourceUID(acct1, tc.region, "aws_cloudwatch_logs_log_group", cwARN)
-				albEdge, ok := findUnifiedEdge(res.Rows, cloudjoin.CloudResourceUID(acct1, tc.region, "aws_elbv2_load_balancer", albARN), s3UID)
+				s3UID := join.CloudResourceUID(acct1, tc.region, "aws_s3_bucket", s3ARN)
+				cwUID := join.CloudResourceUID(acct1, tc.region, "aws_cloudwatch_logs_log_group", cwARN)
+				albEdge, ok := findUnifiedEdge(res.Rows, join.CloudResourceUID(acct1, tc.region, "aws_elbv2_load_balancer", albARN), s3UID)
 				if !ok || albEdge["resolution_mode"] != "arn_exact" {
 					t.Fatalf("%s alb->s3 missing arn_exact edge: %#v (all=%#v)", tc.name, albEdge, res.Rows)
 				}
-				wafEdge, ok := findUnifiedEdge(res.Rows, cloudjoin.CloudResourceUID(acct1, tc.region, "aws_wafv2_web_acl", wafARN), cwUID)
+				wafEdge, ok := findUnifiedEdge(res.Rows, join.CloudResourceUID(acct1, tc.region, "aws_wafv2_web_acl", wafARN), cwUID)
 				if !ok || wafEdge["resolution_mode"] != "arn_exact" || wafEdge["target_service_type"] != "aws_cloudwatch_logs_log_group" {
 					t.Fatalf("%s waf->cw unexpected: %#v (all=%#v)", tc.name, wafEdge, res.Rows)
 				}
-				flS3, ok := findUnifiedEdge(res.Rows, cloudjoin.CloudResourceUID(acct1, tc.region, "aws_ec2_vpc", "vpc-p"), s3UID)
+				flS3, ok := findUnifiedEdge(res.Rows, join.CloudResourceUID(acct1, tc.region, "aws_ec2_vpc", "vpc-p"), s3UID)
 				if !ok || flS3["resolution_mode"] != "arn_exact" {
 					t.Fatalf("%s vpc_flow->s3 missing arn_exact edge: %#v", tc.name, flS3)
 				}
-				flCW, ok := findUnifiedEdge(res.Rows, cloudjoin.CloudResourceUID(acct1, tc.region, "aws_ec2_vpc", "vpc-p"), cwUID)
+				flCW, ok := findUnifiedEdge(res.Rows, join.CloudResourceUID(acct1, tc.region, "aws_ec2_vpc", "vpc-p"), cwUID)
 				if !ok || flCW["resolution_mode"] != "arn_exact" || flCW["target_service_type"] != "aws_cloudwatch_logs_log_group" {
 					t.Fatalf("%s vpc_flow->cw unexpected: %#v", tc.name, flCW)
 				}

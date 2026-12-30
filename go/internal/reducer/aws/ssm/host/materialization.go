@@ -12,8 +12,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -120,7 +120,7 @@ type HostGraphWriter interface {
 // supported deployment; scoping the uid would fork the collector, reducer,
 // and read dedup identity and needs its own design.
 type MaterializationHandler struct {
-	FactLoader  factload.FactLoader
+	FactLoader  load.FactLoader
 	GraphWriter HostGraphWriter
 	// Bounds carries the fail-closed freshness configuration. Zero bounds
 	// fail the intent closed rather than projecting under unbounded rules.
@@ -158,7 +158,7 @@ func (h MaterializationHandler) Handle(
 	}
 
 	loadStart := time.Now()
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
@@ -175,7 +175,7 @@ func (h MaterializationHandler) Handle(
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSSMHostInventoryMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSSMHostInventoryMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 	extractDuration := time.Since(extractStart)
 
 	assessStart := time.Now()
@@ -245,7 +245,7 @@ func (h MaterializationHandler) Handle(
 			retractedNodes,
 			inputInvalidCount,
 		),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 		CanonicalWrites: writtenNodes,
 	}, nil
 }

@@ -12,7 +12,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -245,7 +245,7 @@ func (h ContainerImageIdentityHandler) projectContainerImageDerivedFromEdges(
 	return h.projectContainerImageDerivedFromRows(
 		ctx,
 		intent,
-		containerImageDerivedFromRows(decisions, payloadcore.RepositoryIDFromReducerScope(intent.ScopeID)),
+		containerImageDerivedFromRows(decisions, payload.RepositoryIDFromReducerScope(intent.ScopeID)),
 	)
 }
 
@@ -260,7 +260,7 @@ func (h ContainerImageIdentityHandler) projectContainerImageDerivedFromSupportEd
 	return h.projectContainerImageDerivedFromRows(
 		ctx,
 		intent,
-		containerImageDerivedFromSupportRows(supports, payloadcore.RepositoryIDFromReducerScope(intent.ScopeID)),
+		containerImageDerivedFromSupportRows(supports, payload.RepositoryIDFromReducerScope(intent.ScopeID)),
 	)
 }
 

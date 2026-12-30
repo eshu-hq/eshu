@@ -13,8 +13,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // CollectionWarning is one decoded kubernetes_live.warning fact observed in
@@ -26,7 +26,7 @@ type CollectionWarning struct {
 }
 
 func (b *builder) addWarning(env facts.Envelope) error {
-	warning, err := schemadecode.DecodeKubernetesLiveWarning(env)
+	warning, err := schema.DecodeKubernetesLiveWarning(env)
 	if err != nil {
 		return err
 	}
@@ -240,7 +240,7 @@ func collectNodeUIDs(rows []map[string]any) []string {
 // quarantinedNodeLabels maps quarantined fact kinds to the topology node labels
 // they could hide. Warning facts and unrecognized fact kinds block all labels
 // (fail closed).
-func quarantinedNodeLabels(quarantined []factdecode.QuarantinedFact) (map[string]bool, bool) {
+func quarantinedNodeLabels(quarantined []decode.QuarantinedFact) (map[string]bool, bool) {
 	blocked := map[string]bool{}
 	for _, q := range quarantined {
 		switch q.FactKind {

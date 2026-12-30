@@ -7,12 +7,12 @@ import (
 	"database/sql"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 func TestPostgresContainerImageIdentityHandlerKeepsUnmappedConfigWarningRepository(t *testing.T) {
-	containerimage.RunUnmappedConfigWarningRepositoryProof(t, func(db *sql.DB) containerimage.ContainerImageIdentityActivationEpochLookup {
+	identity.RunUnmappedConfigWarningRepositoryProof(t, func(db *sql.DB) identity.ContainerImageIdentityActivationEpochLookup {
 		return postgres.NewContainerImageIdentityScopeStateStore(postgres.SQLDB{DB: db})
 	})
 }

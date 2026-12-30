@@ -6,13 +6,13 @@ package cloud
 import (
 	"sort"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	azurev1 "github.com/eshu-hq/eshu-sdk/factschema/azure/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 const (
@@ -49,16 +49,16 @@ type azureCloudResourceJoinIndex struct {
 // field is routed through factdecode.PartitionDecodeFailures into the returned
 // quarantine list rather than silently joining under an empty-string key; any
 // other decode error is returned fatally.
-func buildAzureCloudResourceJoinIndex(envelopes []facts.Envelope) (azureCloudResourceJoinIndex, []factdecode.QuarantinedFact, error) {
+func buildAzureCloudResourceJoinIndex(envelopes []facts.Envelope) (azureCloudResourceJoinIndex, []decode.QuarantinedFact, error) {
 	index := azureCloudResourceJoinIndex{byResourceID: make(map[string]string, len(envelopes))}
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		if env.FactKind != cloud.AzureCloudResourceFactKind || env.IsTombstone {
 			continue
 		}
 		_, uid, resourceID, ok, err := azureCloudResourceNodeRow(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return azureCloudResourceJoinIndex{}, nil, fatal
 			}
@@ -152,7 +152,7 @@ func azureRelationshipTypeSupported(value string) bool {
 func ExtractAzureRelationshipEdgeRows(
 	resourceEnvelopes []facts.Envelope,
 	relationshipEnvelopes []facts.Envelope,
-) ([]map[string]any, azureRelationshipEdgeTally, []factdecode.QuarantinedFact, error) {
+) ([]map[string]any, azureRelationshipEdgeTally, []decode.QuarantinedFact, error) {
 	tally := newAzureRelationshipEdgeTally()
 	if len(relationshipEnvelopes) == 0 {
 		return nil, tally, nil, nil
@@ -174,9 +174,9 @@ func ExtractAzureRelationshipEdgeRows(
 		if env.FactKind != cloud.AzureCloudRelationshipFactKind || env.IsTombstone {
 			continue
 		}
-		relationship, err := schemadecode.DecodeAzureCloudRelationship(env)
+		relationship, err := schema.DecodeAzureCloudRelationship(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, tally, nil, fatal
 			}
@@ -190,7 +190,7 @@ func ExtractAzureRelationshipEdgeRows(
 			tally.record(azureMetricRelationshipTypeEmpty, azureJoinModeEmptyType)
 			continue
 		}
-		targetType := payloadcore.DerefString(relationship.TargetResourceType)
+		targetType := payload.DerefString(relationship.TargetResourceType)
 		if targetType == "" {
 			targetType = "unknown"
 		}
@@ -202,7 +202,7 @@ func ExtractAzureRelationshipEdgeRows(
 			tally.record(relationshipType, azureJoinModeUnsupported)
 			continue
 		}
-		switch payloadcore.DerefString(relationship.SupportState) {
+		switch payload.DerefString(relationship.SupportState) {
 		case azureRelationshipSupportUnsupported:
 			tally.record(relationshipType, azureJoinModeUnsupported)
 			continue
@@ -251,8 +251,8 @@ func ExtractAzureRelationshipEdgeRows(
 		return nil, tally, quarantined, nil
 	}
 	sort.Slice(rows, func(a, b int) bool {
-		left := payloadcore.AnyToString(rows[a]["relationship_type"]) + ":" + payloadcore.AnyToString(rows[a]["source_uid"]) + "->" + payloadcore.AnyToString(rows[a]["target_uid"])
-		right := payloadcore.AnyToString(rows[b]["relationship_type"]) + ":" + payloadcore.AnyToString(rows[b]["source_uid"]) + "->" + payloadcore.AnyToString(rows[b]["target_uid"])
+		left := payload.AnyToString(rows[a]["relationship_type"]) + ":" + payload.AnyToString(rows[a]["source_uid"]) + "->" + payload.AnyToString(rows[a]["target_uid"])
+		right := payload.AnyToString(rows[b]["relationship_type"]) + ":" + payload.AnyToString(rows[b]["source_uid"]) + "->" + payload.AnyToString(rows[b]["target_uid"])
 		return left < right
 	})
 	return rows, tally, quarantined, nil
@@ -262,7 +262,7 @@ func ExtractAzureRelationshipEdgeRows(
 // relationship's source endpoint: SourceNormalizedResourceID when present,
 // falling back to the required SourceARMResourceID otherwise.
 func azureRelationshipSourceID(relationship azurev1.CloudRelationship) string {
-	if normalized := payloadcore.DerefString(relationship.SourceNormalizedResourceID); normalized != "" {
+	if normalized := payload.DerefString(relationship.SourceNormalizedResourceID); normalized != "" {
 		return normalized
 	}
 	return relationship.SourceARMResourceID
@@ -272,7 +272,7 @@ func azureRelationshipSourceID(relationship azurev1.CloudRelationship) string {
 // relationship's target endpoint: TargetNormalizedResourceID when present,
 // falling back to the required TargetARMResourceID otherwise.
 func azureRelationshipTargetID(relationship azurev1.CloudRelationship) string {
-	if normalized := payloadcore.DerefString(relationship.TargetNormalizedResourceID); normalized != "" {
+	if normalized := payload.DerefString(relationship.TargetNormalizedResourceID); normalized != "" {
 		return normalized
 	}
 	return relationship.TargetARMResourceID

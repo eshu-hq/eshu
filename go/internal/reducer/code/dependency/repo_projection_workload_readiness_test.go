@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestRepoDependencyProjectionRunnerDefersRunsOnUntilWorkloadReady(t *testing.T) {
@@ -27,7 +27,7 @@ func TestRepoDependencyProjectionRunnerDefersRunsOnUntilWorkloadReady(t *testing
 			"repo_id":           repoID,
 			"platform_id":       "platform:kubernetes:none:cluster/prod:none:none",
 			"relationship_type": "RUNS_ON",
-			"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+			"evidence_source":   repo.CrossRepoEvidenceSource,
 		},
 	)
 	sibling := repoDependencyIntentRow(
@@ -36,7 +36,7 @@ func TestRepoDependencyProjectionRunnerDefersRunsOnUntilWorkloadReady(t *testing
 			"repo_id":           repoID,
 			"target_repo_id":    "repo-target",
 			"relationship_type": "DEPENDS_ON",
-			"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+			"evidence_source":   repo.CrossRepoEvidenceSource,
 		},
 	)
 	retractOnly := repoDependencyIntentRow(
@@ -44,23 +44,23 @@ func TestRepoDependencyProjectionRunnerDefersRunsOnUntilWorkloadReady(t *testing
 		map[string]any{
 			"action":          "retract",
 			"repo_id":         repoID,
-			"evidence_source": crossrepo.CrossRepoEvidenceSource,
+			"evidence_source": repo.CrossRepoEvidenceSource,
 		},
 	)
 	reader := &fakeRepoDependencyIntentStore{
-		pendingByDomain:         []sharedintent.Row{runsOn},
-		pendingByAcceptanceUnit: map[string][]sharedintent.Row{repoID: {runsOn, sibling, retractOnly}},
+		pendingByDomain:         []model.Row{runsOn},
+		pendingByAcceptanceUnit: map[string][]model.Row{repoID: {runsOn, sibling, retractOnly}},
 		leaseGranted:            true,
 	}
 	writer := &recordingCodeCallProjectionEdgeWriter{}
 	replayer := &recordingWorkloadMaterializationReplayer{}
 	workloadReady := false
-	fenceRequests, err := repoDependencyFenceRequests([]sharedintent.Row{runsOn})
+	fenceRequests, err := repoDependencyFenceRequests([]model.Row{runsOn})
 	if err != nil || len(fenceRequests) != 1 {
 		t.Fatalf("build fence requests = (%d, %v), want (1, nil)", len(fenceRequests), err)
 	}
 	wantReadinessKey := fenceRequests[0].readinessKey
-	legacyReadinessKey := gpphase.WorkloadMaterializationRepoReadinessKey("scope-a", repoID, "gen-1")
+	legacyReadinessKey := readiness.WorkloadMaterializationRepoReadinessKey("scope-a", repoID, "gen-1")
 	runner := RepoDependencyProjectionRunner{
 		IntentReader:                    reader,
 		LeaseManager:                    reader,
@@ -69,23 +69,23 @@ func TestRepoDependencyProjectionRunnerDefersRunsOnUntilWorkloadReady(t *testing
 		WorkloadMaterializationReplayer: replayer,
 		WorkloadReadinessPrefetch: func(
 			_ context.Context,
-			keys []gpphase.PhaseKey,
-			phase gpphase.Phase,
-		) (gpphase.ReadinessLookup, error) {
-			if got, want := phase, gpphase.PhaseWorkloadMaterialization; got != want {
+			keys []readiness.PhaseKey,
+			phase readiness.Phase,
+		) (readiness.ReadinessLookup, error) {
+			if got, want := phase, readiness.PhaseWorkloadMaterialization; got != want {
 				t.Fatalf("readiness phase = %q, want %q", got, want)
 			}
-			if got, want := keys, []gpphase.PhaseKey{wantReadinessKey}; !reflect.DeepEqual(got, want) {
+			if got, want := keys, []readiness.PhaseKey{wantReadinessKey}; !reflect.DeepEqual(got, want) {
 				t.Fatalf("readiness keys = %#v, want %#v", got, want)
 			}
-			return func(key gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+			return func(key readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 				if key == legacyReadinessKey {
 					return true, true
 				}
 				return workloadReady && key == wantReadinessKey, key == wantReadinessKey
 			}, nil
 		},
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			return "gen-1", key.AcceptanceUnitID == repoID
 		},
 		Config: RepoDependencyProjectionRunnerConfig{PollInterval: 10 * time.Millisecond},
@@ -149,15 +149,15 @@ func TestRepoDependencyRunsOnFenceIsOrderIndependentAndInputSensitive(t *testing
 		map[string]any{"repo_id": "repo-a", "relationship_type": "RUNS_ON"},
 	)
 
-	ab, err := repoDependencyFenceRequests([]sharedintent.Row{rowA, rowB})
+	ab, err := repoDependencyFenceRequests([]model.Row{rowA, rowB})
 	if err != nil || len(ab) != 1 {
 		t.Fatalf("AB fence requests = (%d, %v), want (1, nil)", len(ab), err)
 	}
-	ba, err := repoDependencyFenceRequests([]sharedintent.Row{rowB, rowA})
+	ba, err := repoDependencyFenceRequests([]model.Row{rowB, rowA})
 	if err != nil || len(ba) != 1 {
 		t.Fatalf("BA fence requests = (%d, %v), want (1, nil)", len(ba), err)
 	}
-	a, err := repoDependencyFenceRequests([]sharedintent.Row{rowA})
+	a, err := repoDependencyFenceRequests([]model.Row{rowA})
 	if err != nil || len(a) != 1 {
 		t.Fatalf("A fence requests = (%d, %v), want (1, nil)", len(a), err)
 	}
@@ -172,7 +172,7 @@ func TestRepoDependencyRunsOnFenceIsOrderIndependentAndInputSensitive(t *testing
 	// comfortably above that boundary so the unit proof models a value that
 	// survives the real queue round trip.
 	rowANewer.CreatedAt = rowA.CreatedAt.Add(time.Second)
-	newer, err := repoDependencyFenceRequests([]sharedintent.Row{rowANewer})
+	newer, err := repoDependencyFenceRequests([]model.Row{rowANewer})
 	if err != nil || len(newer) != 1 {
 		t.Fatalf("newer fence requests = (%d, %v), want (1, nil)", len(newer), err)
 	}
@@ -192,12 +192,12 @@ func TestRepoDependencyProjectionRunnerRejectsUnschedulableRunsOnReplay(t *testi
 			"repo_id":           repoID,
 			"platform_id":       "platform:kubernetes:none:cluster/prod:none:none",
 			"relationship_type": "RUNS_ON",
-			"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+			"evidence_source":   repo.CrossRepoEvidenceSource,
 		},
 	)
 	reader := &fakeRepoDependencyIntentStore{
-		pendingByDomain:         []sharedintent.Row{runsOn},
-		pendingByAcceptanceUnit: map[string][]sharedintent.Row{repoID: {runsOn}},
+		pendingByDomain:         []model.Row{runsOn},
+		pendingByAcceptanceUnit: map[string][]model.Row{repoID: {runsOn}},
 		leaseGranted:            true,
 	}
 	writer := &recordingCodeCallProjectionEdgeWriter{}
@@ -209,10 +209,10 @@ func TestRepoDependencyProjectionRunnerRejectsUnschedulableRunsOnReplay(t *testi
 		WorkloadMaterializationReplayer: &recordingWorkloadMaterializationReplayer{reject: true},
 		WorkloadReadinessPrefetch: func(
 			context.Context,
-			[]gpphase.PhaseKey,
-			gpphase.Phase,
-		) (gpphase.ReadinessLookup, error) {
-			return func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) {
+			[]readiness.PhaseKey,
+			readiness.Phase,
+		) (readiness.ReadinessLookup, error) {
+			return func(readiness.PhaseKey, readiness.Phase) (bool, bool) {
 				return false, false
 			}, nil
 		},

@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy"
 )
 
 // TestIAMCanPerformDenyIsSkipped proves a Deny on a catalogued action removes the
@@ -207,7 +207,7 @@ func TestIAMCanPerformMultipleActionsMergeIntoOneEdge(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExtractIAMCanPerformEdges() error = %v, want nil", err)
 	}
-	edge := canPerformEdgeFor(result.Edges, uidOf(iampolicy.ResourceTypeUser, attackerUserARN), canPerformUID(iamCanPerformResourceTypeS3Bucket, canPerformBucketARN))
+	edge := canPerformEdgeFor(result.Edges, uidOf(policy.ResourceTypeUser, attackerUserARN), canPerformUID(iamCanPerformResourceTypeS3Bucket, canPerformBucketARN))
 	if edge == nil {
 		t.Fatalf("expected one merged edge; rows=%v", result.Edges)
 	}
@@ -242,7 +242,7 @@ func TestIAMCanPerformServiceWildcardCoversAction(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExtractIAMCanPerformEdges() error = %v, want nil", err)
 	}
-	edge := canPerformEdgeFor(result.Edges, uidOf(iampolicy.ResourceTypeUser, attackerUserARN), canPerformUID(iamCanPerformResourceTypeS3Bucket, canPerformBucketARN))
+	edge := canPerformEdgeFor(result.Edges, uidOf(policy.ResourceTypeUser, attackerUserARN), canPerformUID(iamCanPerformResourceTypeS3Bucket, canPerformBucketARN))
 	if edge == nil {
 		t.Fatalf("s3:* must arm catalogued s3: actions; rows=%v", result.Edges)
 	}

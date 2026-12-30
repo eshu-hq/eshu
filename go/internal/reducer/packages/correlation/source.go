@@ -9,8 +9,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/source"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
 
 // PackageSourceOutcome names the reducer decision for one package
@@ -84,15 +84,15 @@ func extractPackageSourceHints(envelopes []facts.Envelope) []packageSourceHint {
 		if envelope.FactKind != chain.PackageRegistrySourceHintFactKind {
 			continue
 		}
-		sourceURL := payloadcore.FirstNonBlank(
-			payloadcore.PayloadStr(envelope.Payload, "normalized_url"),
-			payloadcore.PayloadStr(envelope.Payload, "raw_url"),
+		sourceURL := payload.FirstNonBlank(
+			payload.PayloadStr(envelope.Payload, "normalized_url"),
+			payload.PayloadStr(envelope.Payload, "raw_url"),
 		)
 		hints = append(hints, packageSourceHint{
 			FactID:    envelope.FactID,
-			PackageID: payloadcore.PayloadStr(envelope.Payload, "package_id"),
-			VersionID: payloadcore.PayloadStr(envelope.Payload, "version_id"),
-			HintKind:  strings.ToLower(payloadcore.PayloadStr(envelope.Payload, "hint_kind")),
+			PackageID: payload.PayloadStr(envelope.Payload, "package_id"),
+			VersionID: payload.PayloadStr(envelope.Payload, "version_id"),
+			HintKind:  strings.ToLower(payload.PayloadStr(envelope.Payload, "hint_kind")),
 			SourceURL: sourceURL,
 		})
 	}
@@ -174,7 +174,7 @@ func exactPackageSourceURLMatch(left string, right string) bool {
 
 // compactStringSlice forwards to [payloadcore.CompactStringSlice].
 func compactStringSlice(values ...string) []string {
-	return payloadcore.CompactStringSlice(values...)
+	return payload.CompactStringSlice(values...)
 }
 
 // The remainder of this file is the transitional compatibility surface for

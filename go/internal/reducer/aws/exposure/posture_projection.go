@@ -12,7 +12,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -235,7 +235,7 @@ func projectPostureExposureForScope(ctx context.Context, projector PostureExposu
 	if projector == nil {
 		return nil
 	}
-	accountID, region, _, ok := cloudjoin.ParseAWSScopeID(scopeID)
+	accountID, region, _, ok := join.ParseAWSScopeID(scopeID)
 	if !ok {
 		return nil
 	}

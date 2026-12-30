@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -74,7 +74,7 @@ func resolveWorkloadCloudRelationshipMaterializedEdges(odu ifa.Odu, expectedEdge
 	if len(odu.Facts) == 0 {
 		return false, fmt.Sprintf("odù %q: carries no facts", odu.Name)
 	}
-	rows, _, quarantined, err := reducer.ExtractWorkloadCloudRelationshipRows(odu.Facts)
+	rows, _, quarantined, err := workload.ExtractWorkloadCloudRelationshipRows(odu.Facts)
 	if err != nil {
 		return false, fmt.Sprintf("odù %q: ExtractWorkloadCloudRelationshipRows failed: %v", odu.Name, err)
 	}

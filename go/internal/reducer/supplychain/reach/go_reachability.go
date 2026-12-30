@@ -10,8 +10,8 @@ import (
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // GoVulnerabilityReachability names one of the six Go-vulnerability
@@ -194,7 +194,7 @@ func ClassifyGoVulnerabilityReachability(envelopes []facts.Envelope) []GoVulnera
 // condition factdecode.PartitionDecodeFailures did not quarantine) is returned so the
 // caller fails the whole intent for durable triage. The classification logic
 // itself is unchanged from ClassifyGoVulnerabilityReachability.
-func ClassifyGoVulnerabilityReachabilityWithQuarantine(envelopes []facts.Envelope) ([]GoVulnerabilityFinding, []factdecode.QuarantinedFact, error) {
+func ClassifyGoVulnerabilityReachabilityWithQuarantine(envelopes []facts.Envelope) ([]GoVulnerabilityFinding, []decode.QuarantinedFact, error) {
 	modules, moduleQuarantined, err := extractGoModuleEvidenceRowsWithQuarantine(envelopes)
 	if err != nil {
 		return nil, nil, err
@@ -284,9 +284,9 @@ func ClassifyGoVulnerabilityReachabilityWithQuarantine(envelopes []facts.Envelop
 						case GoVulnReachabilityNotCalled, GoVulnReachabilityModuleOnly, GoVulnReachabilityUnknown:
 							finding.Reachability = GoVulnReachabilityAnalysisFailed
 							finding.Reason = "govulncheck scan did not finish, so Eshu cannot classify reachability"
-							finding.MissingEvidence = append(finding.MissingEvidence, payloadcore.UniqueSortedStrings(joined)...)
+							finding.MissingEvidence = append(finding.MissingEvidence, payload.UniqueSortedStrings(joined)...)
 							finding.MissingEvidence = append(finding.MissingEvidence, "govulncheck call-graph evidence missing")
-							finding.MissingEvidence = payloadcore.UniqueSortedStrings(finding.MissingEvidence)
+							finding.MissingEvidence = payload.UniqueSortedStrings(finding.MissingEvidence)
 							sort.Strings(finding.MissingEvidence)
 						default:
 							// Any other verdict keeps its fact state: only the
@@ -377,14 +377,14 @@ func classifyGoVulnerabilityForModuleAdvisory(
 			finding.MissingEvidence = append(finding.MissingEvidence, "import-graph evidence missing")
 		}
 		sort.Strings(finding.MissingEvidence)
-		finding.EvidenceFactIDs = payloadcore.UniqueSortedStrings(finding.EvidenceFactIDs)
+		finding.EvidenceFactIDs = payload.UniqueSortedStrings(finding.EvidenceFactIDs)
 		return finding
 	}
 	if finding.ModulePath != "" {
 		finding.Reachability = GoVulnReachabilityModuleOnly
 		finding.Reason = "vulnerable module declared in go.mod; no govulncheck evidence loaded"
 		finding.MissingEvidence = []string{"govulncheck call-graph evidence missing"}
-		finding.EvidenceFactIDs = payloadcore.UniqueSortedStrings(finding.EvidenceFactIDs)
+		finding.EvidenceFactIDs = payload.UniqueSortedStrings(finding.EvidenceFactIDs)
 		return finding
 	}
 	finding.Reachability = GoVulnReachabilityUnknown

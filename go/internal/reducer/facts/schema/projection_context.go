@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // BuildProjectionContexts decodes each "repository" fact's outer envelope
@@ -33,8 +33,8 @@ import (
 // whitespace-only repo_id must not become a non-canonical AcceptanceUnitID or
 // map key. The real collector never emits a whitespace repo id, so this is
 // behavior-equivalence, not new logic.
-func BuildProjectionContexts(envelopes []facts.Envelope, generationID string) map[string]sharedintent.ProjectionContext {
-	contextByRepoID := make(map[string]sharedintent.ProjectionContext)
+func BuildProjectionContexts(envelopes []facts.Envelope, generationID string) map[string]model.ProjectionContext {
+	contextByRepoID := make(map[string]model.ProjectionContext)
 	for _, env := range envelopes {
 		if env.FactKind != "repository" {
 			continue
@@ -57,7 +57,7 @@ func BuildProjectionContexts(envelopes []facts.Envelope, generationID string) ma
 			continue
 		}
 
-		contextByRepoID[repositoryID] = sharedintent.ProjectionContext{
+		contextByRepoID[repositoryID] = model.ProjectionContext{
 			ScopeID:          env.ScopeID,
 			AcceptanceUnitID: repositoryID,
 			SourceRunID:      sourceRunID,

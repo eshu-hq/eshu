@@ -75,6 +75,7 @@ func loadKindSymbols(repoRoot, factschemaModDir string, knownKinds map[string]bo
 		required bool
 	}{
 		{path: filepath.Join(repoRoot, "go", "internal", "facts")},
+		{path: filepath.Join(repoRoot, "go", "internal", "reducer", "facts", "schema")},
 		{path: filepath.Join(repoRoot, "go", "internal", "reducer", "schemadecode")},
 	}
 	if strings.TrimSpace(factschemaModDir) != "" {
@@ -297,7 +298,7 @@ func packageSymbols(dirAbs string) map[string]bool {
 // loadKindSymbols learns).
 func evidenceInDir(repoRoot, dirAbs string, symbols kindSymbols, knownKinds map[string]bool) map[string]sourcePos {
 	out := map[string]sourcePos{}
-	if filepath.Base(dirAbs) == "schemadecode" {
+	if filepath.Base(dirAbs) == "schemadecode" || strings.HasSuffix(filepath.ToSlash(dirAbs), "/internal/reducer/facts/schema") {
 		return out
 	}
 	entries, err := os.ReadDir(dirAbs)

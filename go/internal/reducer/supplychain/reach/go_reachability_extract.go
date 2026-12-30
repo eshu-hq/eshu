@@ -12,10 +12,10 @@ import (
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // GoModuleEvidenceRow defines a supply-chain domain type in the reach package.
@@ -67,7 +67,7 @@ type GoAffectedPackageRow struct {
 	cveID            string
 	OsvID            string
 	ModulePath       string
-	affectedRanges   []supplychainmodel.AffectedRange
+	affectedRanges   []model.AffectedRange
 	affectedVersions []string
 	fixedVersions    []string
 }
@@ -78,16 +78,16 @@ type GoAffectedPackageRow struct {
 // module_path) is routed through factdecode.PartitionDecodeFailures into the returned
 // quarantine list rather than silently excluded with no operator signal; any
 // OTHER decode error is returned fatally.
-func extractGoModuleEvidenceRowsWithQuarantine(envelopes []facts.Envelope) ([]GoModuleEvidenceRow, []factdecode.QuarantinedFact, error) {
+func extractGoModuleEvidenceRowsWithQuarantine(envelopes []facts.Envelope) ([]GoModuleEvidenceRow, []decode.QuarantinedFact, error) {
 	out := make([]GoModuleEvidenceRow, 0)
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, envelope := range envelopes {
 		if envelope.FactKind != chain.VulnerabilityGoModuleEvidenceFactKind || envelope.IsTombstone {
 			continue
 		}
-		evidence, err := schemadecode.DecodeVulnerabilityGoModuleEvidence(envelope)
+		evidence, err := schema.DecodeVulnerabilityGoModuleEvidence(envelope)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(envelope, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -101,10 +101,10 @@ func extractGoModuleEvidenceRowsWithQuarantine(envelopes []facts.Envelope) ([]Go
 			RepositoryID:       evidence.RepositoryID,
 			relativePath:       evidence.RelativePath,
 			ModulePath:         evidence.ModulePath,
-			requiredVersion:    payloadcore.DerefString(evidence.RequiredVersion),
-			replacementPath:    payloadcore.DerefString(evidence.ReplacementPath),
-			replacementVersion: payloadcore.DerefString(evidence.ReplacementVersion),
-			indirect:           payloadcore.DerefBool(evidence.Indirect),
+			requiredVersion:    payload.DerefString(evidence.RequiredVersion),
+			replacementPath:    payload.DerefString(evidence.ReplacementPath),
+			replacementVersion: payload.DerefString(evidence.ReplacementVersion),
+			indirect:           payload.DerefBool(evidence.Indirect),
 			lineNumber:         int(derefInt32(evidence.LineNumber)),
 		})
 	}
@@ -117,16 +117,16 @@ func extractGoModuleEvidenceRowsWithQuarantine(envelopes []facts.Envelope) ([]Go
 // through factdecode.PartitionDecodeFailures into the returned quarantine list rather
 // than silently excluded with no operator signal; any OTHER decode error is
 // returned fatally.
-func extractGovulncheckReachabilityRowsWithQuarantine(envelopes []facts.Envelope) ([]GoReachabilityRow, []factdecode.QuarantinedFact, error) {
+func extractGovulncheckReachabilityRowsWithQuarantine(envelopes []facts.Envelope) ([]GoReachabilityRow, []decode.QuarantinedFact, error) {
 	out := make([]GoReachabilityRow, 0)
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, envelope := range envelopes {
 		if envelope.FactKind != chain.VulnerabilityGoCallReachabilityFactKind || envelope.IsTombstone {
 			continue
 		}
-		finding, err := schemadecode.DecodeVulnerabilityGoCallReachability(envelope)
+		finding, err := schema.DecodeVulnerabilityGoCallReachability(envelope)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(envelope, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -139,14 +139,14 @@ func extractGovulncheckReachabilityRowsWithQuarantine(envelopes []facts.Envelope
 			factID:         envelope.FactID,
 			repositoryID:   finding.RepositoryID,
 			osvID:          finding.OSVID,
-			DeepestModule:  payloadcore.DerefString(finding.DeepestModule),
-			deepestPackage: payloadcore.DerefString(finding.DeepestPackage),
-			deepestSymbol:  payloadcore.DerefString(finding.DeepestSymbol),
-			level:          payloadcore.DerefString(finding.ReachabilityLevel),
+			DeepestModule:  payload.DerefString(finding.DeepestModule),
+			deepestPackage: payload.DerefString(finding.DeepestPackage),
+			deepestSymbol:  payload.DerefString(finding.DeepestSymbol),
+			level:          payload.DerefString(finding.ReachabilityLevel),
 			trace:          goVulnerabilityCallFramesFromTyped(finding.Trace),
-			scanLevel:      payloadcore.DerefString(finding.ScanLevel),
-			scanMode:       payloadcore.DerefString(finding.ScanMode),
-			scannerVersion: payloadcore.DerefString(finding.ScannerVersion),
+			scanLevel:      payload.DerefString(finding.ScanLevel),
+			scanMode:       payload.DerefString(finding.ScanMode),
+			scannerVersion: payload.DerefString(finding.ScannerVersion),
 			traceCount:     finding.TraceCount,
 		})
 	}
@@ -175,17 +175,17 @@ type GoReachabilityWarning struct {
 // identity field is routed through factdecode.PartitionDecodeFailures into
 // the returned quarantine list rather than silently excluded; any OTHER
 // decode error is returned fatally.
-func ExtractGoReachabilityWarningsWithQuarantine(envelopes []facts.Envelope) (map[string][]GoReachabilityWarning, []factdecode.QuarantinedFact, error) {
+func ExtractGoReachabilityWarningsWithQuarantine(envelopes []facts.Envelope) (map[string][]GoReachabilityWarning, []decode.QuarantinedFact, error) {
 	out := make(map[string][]GoReachabilityWarning)
 	seen := make(map[string]struct{})
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, envelope := range envelopes {
 		if envelope.FactKind != facts.ScannerWorkerWarningFactKind || envelope.IsTombstone {
 			continue
 		}
-		warning, err := schemadecode.DecodeScannerWorkerWarning(envelope)
+		warning, err := schema.DecodeScannerWorkerWarning(envelope)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(envelope, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -197,7 +197,7 @@ func ExtractGoReachabilityWarningsWithQuarantine(envelopes []facts.Envelope) (ma
 		if warning.Analyzer != goReachabilityWarningAnalyzer {
 			continue
 		}
-		repositoryID := strings.TrimSpace(payloadcore.DerefString(warning.RepositoryID))
+		repositoryID := strings.TrimSpace(payload.DerefString(warning.RepositoryID))
 		if repositoryID == "" {
 			continue
 		}
@@ -212,7 +212,7 @@ func ExtractGoReachabilityWarningsWithQuarantine(envelopes []facts.Envelope) (ma
 		// whitespace-only, otherwise byte-equal against the evidence rows
 		// (#11002). Trimming happens only in the blank check, never in the
 		// match.
-		relativePath := payloadcore.DerefString(warning.RelativePath)
+		relativePath := payload.DerefString(warning.RelativePath)
 		dedupKey := repositoryID + "\x00" + reason + "\x00" + relativePath
 		if _, ok := seen[dedupKey]; ok {
 			continue
@@ -254,12 +254,12 @@ func goVulnerabilityCallFramesFromTyped(frames []vulnerabilityv1.CallFrame) []Go
 	out := make([]GoVulnerabilityCallFrame, 0, len(frames))
 	for _, frame := range frames {
 		out = append(out, GoVulnerabilityCallFrame{
-			Module:   payloadcore.DerefString(frame.Module),
-			Version:  payloadcore.DerefString(frame.Version),
-			Package:  payloadcore.DerefString(frame.Package),
-			Function: payloadcore.DerefString(frame.Function),
-			Receiver: payloadcore.DerefString(frame.Receiver),
-			Position: payloadcore.DerefString(frame.Position),
+			Module:   payload.DerefString(frame.Module),
+			Version:  payload.DerefString(frame.Version),
+			Package:  payload.DerefString(frame.Package),
+			Function: payload.DerefString(frame.Function),
+			Receiver: payload.DerefString(frame.Receiver),
+			Position: payload.DerefString(frame.Position),
 		})
 	}
 	return out
@@ -288,21 +288,21 @@ func extractGoAffectedPackages(envelopes []facts.Envelope) []GoAffectedPackageRo
 		if envelope.FactKind != chain.VulnerabilityAffectedPackageFactKind || envelope.IsTombstone {
 			continue
 		}
-		pkg, err := schemadecode.DecodeVulnerabilityAffectedPackage(envelope)
+		pkg, err := schema.DecodeVulnerabilityAffectedPackage(envelope)
 		if err != nil {
 			continue
 		}
-		ecosystem := packageidentity.LowerASCII(payloadcore.DerefString(pkg.Ecosystem))
+		ecosystem := packageidentity.LowerASCII(payload.DerefString(pkg.Ecosystem))
 		if ecosystem != "go" && ecosystem != "go-module" && ecosystem != "golang" && ecosystem != "gomod" {
 			continue
 		}
-		modulePath := payloadcore.DerefString(pkg.PackageName)
-		osvID := payloadcore.FirstNonBlank(pkg.AdvisoryID, payloadcore.DerefString(pkg.CVEID))
+		modulePath := payload.DerefString(pkg.PackageName)
+		osvID := payload.FirstNonBlank(pkg.AdvisoryID, payload.DerefString(pkg.CVEID))
 		if modulePath == "" || osvID == "" {
 			continue
 		}
 		out = append(out, GoAffectedPackageRow{
-			cveID:            payloadcore.DerefString(pkg.CVEID),
+			cveID:            payload.DerefString(pkg.CVEID),
 			OsvID:            osvID,
 			ModulePath:       modulePath,
 			affectedRanges:   advisory.SupplyChainAffectedRangesFromTyped(pkg.AffectedRanges),

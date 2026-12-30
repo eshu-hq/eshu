@@ -12,8 +12,8 @@ import (
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	cloudflarev1 "github.com/eshu-hq/eshu-sdk/factschema/cloudflare/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 type wafACLPosture struct {
@@ -51,7 +51,7 @@ func (t *indirectTopology) addWAFv2WebACL(rec indirectResource) {
 		}
 	}
 	if !hasL7 {
-		if refs := payloadcore.MapSlice(rec.attrs["managed_rule_set_refs"]); len(refs) > 0 {
+		if refs := payload.MapSlice(rec.attrs["managed_rule_set_refs"]); len(refs) > 0 {
 			hasL7 = true
 		}
 	}
@@ -119,7 +119,7 @@ func (t *indirectTopology) indexCloudflareEnvelopes(envelopes []facts.Envelope) 
 		if env.FactKind != factschema.FactKindCloudflareWAFRuleset || env.IsTombstone {
 			continue
 		}
-		ruleset, err := factschema.DecodeCloudflareWAFRuleset(schemadecode.FactschemaEnvelope(env))
+		ruleset, err := factschema.DecodeCloudflareWAFRuleset(schema.FactschemaEnvelope(env))
 		if err != nil {
 			continue
 		}
@@ -130,7 +130,7 @@ func (t *indirectTopology) indexCloudflareEnvelopes(envelopes []facts.Envelope) 
 		if cloudflareWAFRulesetHasManagedL7Rules(ruleset) {
 			posture = WAFPostureProtectedL7
 		}
-		zoneKey := normalizeOriginHost(payloadcore.DerefString(ruleset.ZoneName))
+		zoneKey := normalizeOriginHost(payload.DerefString(ruleset.ZoneName))
 		if zoneKey != "" {
 			t.cloudflareWAF[zoneKey] = mergeWAFPosture(t.cloudflareWAF[zoneKey], posture)
 		}
@@ -190,19 +190,19 @@ func (t *indirectTopology) addCloudFront(rec indirectResource) {
 		}
 	}
 	var origins []cloudFrontOrigin
-	for _, item := range payloadcore.MapSlice(rec.attrs["origins"]) {
-		host := normalizeOriginHost(payloadcore.PayloadString(item, "domain_name"))
+	for _, item := range payload.MapSlice(rec.attrs["origins"]) {
+		host := normalizeOriginHost(payload.PayloadString(item, "domain_name"))
 		if host == "" {
 			continue
 		}
 		origins = append(origins, cloudFrontOrigin{
 			domainHost:        host,
-			customHeaderNames: payloadcore.ToStringSlice(item["custom_header_names"]),
-			originAccessCtrl:  strings.TrimSpace(payloadcore.PayloadString(item, "origin_access_control_id")),
+			customHeaderNames: payload.ToStringSlice(item["custom_header_names"]),
+			originAccessCtrl:  strings.TrimSpace(payload.PayloadString(item, "origin_access_control_id")),
 		})
 	}
 	var aliases []string
-	for _, alias := range payloadcore.ToStringSlice(rec.attrs["aliases"]) {
+	for _, alias := range payload.ToStringSlice(rec.attrs["aliases"]) {
 		if host := normalizeOriginHost(alias); host != "" {
 			aliases = append(aliases, host)
 		}
@@ -210,7 +210,7 @@ func (t *indirectTopology) addCloudFront(rec indirectResource) {
 	t.cfDistributions[rec.uid] = cloudFrontMeta{
 		res:      rec,
 		enabled:  enabled,
-		webACLID: strings.TrimSpace(payloadcore.PayloadString(rec.attrs, "web_acl_id")),
+		webACLID: strings.TrimSpace(payload.PayloadString(rec.attrs, "web_acl_id")),
 		origins:  origins,
 		aliases:  aliases,
 	}

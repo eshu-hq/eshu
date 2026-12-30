@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 )
 
 // awsRelationshipBenchCorpus builds a realistic single-region scan corpus:
@@ -79,7 +79,7 @@ func BenchmarkBuildCloudResourceJoinIndex(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		index, _, err := cloudjoin.BuildCloudResourceJoinIndex(resources)
+		index, _, err := join.BuildCloudResourceJoinIndex(resources)
 		if err != nil {
 			b.Fatalf("cloudjoin.BuildCloudResourceJoinIndex() error = %v, want nil", err)
 		}

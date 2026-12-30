@@ -10,8 +10,8 @@ import (
 
 	runtimedeclarationv1 "github.com/eshu-hq/eshu-sdk/factschema/runtimedeclaration/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // ExtractRows decodes every runtime_declaration.version envelope through the
@@ -28,16 +28,16 @@ import (
 // Nullable version parts stay nil in the row. The writer SETs them, so a nil
 // removes the property instead of storing 0, which would read as a real
 // version below every threshold.
-func ExtractRows(envelopes []facts.Envelope) ([]map[string]any, []factdecode.QuarantinedFact, error) {
+func ExtractRows(envelopes []facts.Envelope) ([]map[string]any, []decode.QuarantinedFact, error) {
 	byKey := make(map[string]map[string]any)
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		if env.FactKind != facts.RuntimeDeclarationVersionFactKind || env.IsTombstone {
 			continue
 		}
-		version, err := schemadecode.DecodeRuntimeDeclarationVersion(env)
+		version, err := schema.DecodeRuntimeDeclarationVersion(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}

@@ -10,7 +10,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // fakeFirstProjectionLookup is a test double for FirstProjectionLookup that
@@ -34,11 +34,11 @@ func (f *fakeFirstProjectionLookup) ScopeHasPriorGeneration(
 	return f.hasPrior[scopeID], nil
 }
 
-func firstProjectionRefreshRow(t *testing.T, repoID, scopeID, generationID string, created time.Time) sharedintent.Row {
+func firstProjectionRefreshRow(t *testing.T, repoID, scopeID, generationID string, created time.Time) model.Row {
 	t.Helper()
-	return sharedintent.Build(sharedintent.Input{
+	return model.Build(model.Input{
 		ProjectionDomain: reducercontract.DomainHandlesRoute,
-		PartitionKey:     sharedintent.RepoWideRetractRefreshPartitionKey(reducercontract.DomainHandlesRoute, repoID),
+		PartitionKey:     model.RepoWideRetractRefreshPartitionKey(reducercontract.DomainHandlesRoute, repoID),
 		ScopeID:          scopeID,
 		AcceptanceUnitID: repoID,
 		RepositoryID:     repoID,
@@ -46,8 +46,8 @@ func firstProjectionRefreshRow(t *testing.T, repoID, scopeID, generationID strin
 		GenerationID:     generationID,
 		Payload: map[string]any{
 			"repo_id":     repoID,
-			"intent_type": sharedintent.RepoRefreshIntentType,
-			"action":      sharedintent.RepoRefreshAction,
+			"intent_type": model.RepoRefreshIntentType,
+			"action":      model.RepoRefreshAction,
 		},
 		CreatedAt: created,
 	})
@@ -64,7 +64,7 @@ func TestPlanRepoWideRetractWorkReIngestStillRetracts(t *testing.T) {
 	row := firstProjectionRefreshRow(t, "repo-a", "scope-a", "gen-2", now)
 	lookup := &fakeFirstProjectionLookup{hasPrior: map[string]bool{"scope-a": true}}
 
-	plan, err := PlanRepoWideRetractWork(context.Background(), reducercontract.DomainHandlesRoute, []sharedintent.Row{row}, nil, lookup, nil)
+	plan, err := PlanRepoWideRetractWork(context.Background(), reducercontract.DomainHandlesRoute, []model.Row{row}, nil, lookup, nil)
 	if err != nil {
 		t.Fatalf("PlanRepoWideRetractWork: %v", err)
 	}
@@ -87,7 +87,7 @@ func TestPlanRepoWideRetractWorkSkipsFirstProjectionRetract(t *testing.T) {
 	row := firstProjectionRefreshRow(t, "repo-a", "scope-a", "gen-1", now)
 	lookup := &fakeFirstProjectionLookup{hasPrior: map[string]bool{"scope-a": false}}
 
-	plan, err := PlanRepoWideRetractWork(context.Background(), reducercontract.DomainHandlesRoute, []sharedintent.Row{row}, nil, lookup, nil)
+	plan, err := PlanRepoWideRetractWork(context.Background(), reducercontract.DomainHandlesRoute, []model.Row{row}, nil, lookup, nil)
 	if err != nil {
 		t.Fatalf("PlanRepoWideRetractWork: %v", err)
 	}
@@ -108,7 +108,7 @@ func TestPlanRepoWideRetractWorkNilFirstProjectionPreservesLegacyBehavior(t *tes
 	now := time.Date(2026, time.July, 5, 12, 0, 0, 0, time.UTC)
 	row := firstProjectionRefreshRow(t, "repo-a", "scope-a", "gen-1", now)
 
-	plan, err := PlanRepoWideRetractWork(context.Background(), reducercontract.DomainHandlesRoute, []sharedintent.Row{row}, nil, nil, nil)
+	plan, err := PlanRepoWideRetractWork(context.Background(), reducercontract.DomainHandlesRoute, []model.Row{row}, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("PlanRepoWideRetractWork: %v", err)
 	}
@@ -128,7 +128,7 @@ func TestPlanRepoWideRetractWorkMemoizesPerScope(t *testing.T) {
 	rowB := firstProjectionRefreshRow(t, "repo-b", "scope-a", "gen-1", now.Add(time.Second))
 	lookup := &fakeFirstProjectionLookup{hasPrior: map[string]bool{"scope-a": false}}
 
-	plan, err := PlanRepoWideRetractWork(context.Background(), reducercontract.DomainHandlesRoute, []sharedintent.Row{rowA, rowB}, nil, lookup, nil)
+	plan, err := PlanRepoWideRetractWork(context.Background(), reducercontract.DomainHandlesRoute, []model.Row{rowA, rowB}, nil, lookup, nil)
 	if err != nil {
 		t.Fatalf("PlanRepoWideRetractWork: %v", err)
 	}
@@ -154,7 +154,7 @@ func TestPlanRepoWideRetractWorkPropagatesProbeError(t *testing.T) {
 	wantErr := errors.New("db unavailable")
 	lookup := &fakeFirstProjectionLookup{err: wantErr}
 
-	_, err := PlanRepoWideRetractWork(context.Background(), reducercontract.DomainHandlesRoute, []sharedintent.Row{row}, nil, lookup, nil)
+	_, err := PlanRepoWideRetractWork(context.Background(), reducercontract.DomainHandlesRoute, []model.Row{row}, nil, lookup, nil)
 	if err == nil {
 		t.Fatal("PlanRepoWideRetractWork error = nil, want propagated probe error")
 	}

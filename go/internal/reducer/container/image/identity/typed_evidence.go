@@ -7,10 +7,10 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	cicdrun "github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // This file holds the typed-decode evidence extractors for the
@@ -26,13 +26,13 @@ import (
 // factdecode.PartitionDecodeFailures (returned to the caller for quarantine); an
 // EvidenceClass other than "workflow_image_ref" is a valid decode that simply
 // contributes no image reference, matching the pre-typing behavior.
-func addWorkflowImageEvidenceRef(byRef map[string]containerImageRefEvidence, envelope facts.Envelope) (factdecode.QuarantinedFact, bool, error) {
-	evidence, err := schemadecode.DecodeCICDWorkflowImageEvidence(envelope)
+func addWorkflowImageEvidenceRef(byRef map[string]containerImageRefEvidence, envelope facts.Envelope) (decode.QuarantinedFact, bool, error) {
+	evidence, err := schema.DecodeCICDWorkflowImageEvidence(envelope)
 	if err != nil {
-		return factdecode.PartitionDecodeFailures(envelope, err)
+		return decode.PartitionDecodeFailures(envelope, err)
 	}
 	if cicdrun.TrimmedCICDPtr(evidence.EvidenceClass) != "workflow_image_ref" {
-		return factdecode.QuarantinedFact{}, false, nil
+		return decode.QuarantinedFact{}, false, nil
 	}
 	addContainerImageRef(
 		byRef,
@@ -41,7 +41,7 @@ func addWorkflowImageEvidenceRef(byRef map[string]containerImageRefEvidence, env
 		containerImageAnchorsFromEnvelope(envelope),
 		envelope.FactID,
 	)
-	return factdecode.QuarantinedFact{}, false, nil
+	return decode.QuarantinedFact{}, false, nil
 }
 
 // containerImageCIRunAnchor is one ci.run's repository anchor, indexed by
@@ -65,16 +65,16 @@ type containerImageCIRunAnchor struct {
 // required provider/run_id join key is routed through factdecode.PartitionDecodeFailures
 // for quarantine rather than silently collapsing onto (or contributing
 // nothing under) an empty-string key.
-func containerImageCIRuns(envelopes []facts.Envelope) (map[string]containerImageCIRunAnchor, []factdecode.QuarantinedFact, error) {
+func containerImageCIRuns(envelopes []facts.Envelope) (map[string]containerImageCIRunAnchor, []decode.QuarantinedFact, error) {
 	out := make(map[string]containerImageCIRunAnchor)
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, envelope := range envelopes {
 		if envelope.FactKind != facts.CICDRunFactKind {
 			continue
 		}
-		run, err := schemadecode.DecodeCICDRun(envelope)
+		run, err := schema.DecodeCICDRun(envelope)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(envelope, err)
 			if !ok {
 				return nil, nil, fatal
 			}
@@ -113,23 +113,23 @@ func containerImageCIRuns(envelopes []facts.Envelope) (map[string]containerImage
 // field's key can still be present with an explicit empty-string value (a
 // valid decode decodeAndValidate does not reject), matching the pre-typing
 // defensive checks.
-func addAWSImageReference(byRef map[string]containerImageRefEvidence, envelope facts.Envelope) (factdecode.QuarantinedFact, bool, error) {
-	reference, err := schemadecode.DecodeAWSImageReference(envelope)
+func addAWSImageReference(byRef map[string]containerImageRefEvidence, envelope facts.Envelope) (decode.QuarantinedFact, bool, error) {
+	reference, err := schema.DecodeAWSImageReference(envelope)
 	if err != nil {
-		return factdecode.PartitionDecodeFailures(envelope, err)
+		return decode.PartitionDecodeFailures(envelope, err)
 	}
-	digest := payloadcore.FirstNonBlank(reference.ManifestDigest, reference.ImageDigest)
+	digest := payload.FirstNonBlank(reference.ManifestDigest, reference.ImageDigest)
 	if reference.RepositoryName == "" || digest == "" {
-		return factdecode.QuarantinedFact{}, false, nil
+		return decode.QuarantinedFact{}, false, nil
 	}
-	registryID := payloadcore.FirstNonBlank(payloadcore.DerefString(reference.RegistryID), reference.AccountID)
+	registryID := payload.FirstNonBlank(payload.DerefString(reference.RegistryID), reference.AccountID)
 	if registryID == "" {
-		return factdecode.QuarantinedFact{}, false, nil
+		return decode.QuarantinedFact{}, false, nil
 	}
 	registry := registryID + ".dkr.ecr." + reference.Region + ".amazonaws.com"
 	imageRef := registry + "/" + reference.RepositoryName + "@" + digest
 	addContainerImageRef(byRef, imageRef, imageRef, containerImageAnchorsFromEnvelope(envelope), envelope.FactID)
-	return factdecode.QuarantinedFact{}, false, nil
+	return decode.QuarantinedFact{}, false, nil
 }
 
 // addAzureImageReference decodes one azure_image_reference envelope through
@@ -138,24 +138,24 @@ func addAWSImageReference(byRef map[string]containerImageRefEvidence, envelope f
 // routed through factdecode.PartitionDecodeFailures for quarantine; ImageReference and
 // ImageDigest stay optional pointer reads because the collector emits
 // digest-only or reference-only evidence (see azure.NewImageReferenceEnvelope).
-func addAzureImageReference(byRef map[string]containerImageRefEvidence, envelope facts.Envelope) (factdecode.QuarantinedFact, bool, error) {
-	reference, err := schemadecode.DecodeAzureImageReference(envelope)
+func addAzureImageReference(byRef map[string]containerImageRefEvidence, envelope facts.Envelope) (decode.QuarantinedFact, bool, error) {
+	reference, err := schema.DecodeAzureImageReference(envelope)
 	if err != nil {
-		return factdecode.PartitionDecodeFailures(envelope, err)
+		return decode.PartitionDecodeFailures(envelope, err)
 	}
-	imageRef := payloadcore.DerefString(reference.ImageReference)
-	digest := payloadcore.DerefString(reference.ImageDigest)
+	imageRef := payload.DerefString(reference.ImageReference)
+	digest := payload.DerefString(reference.ImageDigest)
 	anchors := containerImageAnchorsFromEnvelope(envelope)
 	if digest != "" {
 		if digestImageRef := imageRefWithDigest(imageRef, digest); digestImageRef != "" {
 			addContainerImageRef(byRef, digestImageRef, digestImageRef, anchors, envelope.FactID)
-			return factdecode.QuarantinedFact{}, false, nil
+			return decode.QuarantinedFact{}, false, nil
 		}
 		addContainerImageDigestRef(byRef, digest, anchors, envelope.FactID)
-		return factdecode.QuarantinedFact{}, false, nil
+		return decode.QuarantinedFact{}, false, nil
 	}
 	addContainerImageRef(byRef, imageRef, "", anchors, envelope.FactID)
-	return factdecode.QuarantinedFact{}, false, nil
+	return decode.QuarantinedFact{}, false, nil
 }
 
 // addGCPImageReference decodes one gcp_image_reference envelope through the
@@ -163,24 +163,24 @@ func addAzureImageReference(byRef map[string]containerImageRefEvidence, envelope
 // tag_digest_confidence) is routed through factdecode.PartitionDecodeFailures for
 // quarantine; ImageReference and ImageDigest stay optional pointer reads for
 // the same digest-only/reference-only evidence reason as Azure above.
-func addGCPImageReference(byRef map[string]containerImageRefEvidence, envelope facts.Envelope) (factdecode.QuarantinedFact, bool, error) {
-	reference, err := schemadecode.DecodeGCPImageReference(envelope)
+func addGCPImageReference(byRef map[string]containerImageRefEvidence, envelope facts.Envelope) (decode.QuarantinedFact, bool, error) {
+	reference, err := schema.DecodeGCPImageReference(envelope)
 	if err != nil {
-		return factdecode.PartitionDecodeFailures(envelope, err)
+		return decode.PartitionDecodeFailures(envelope, err)
 	}
-	imageRef := payloadcore.DerefString(reference.ImageReference)
-	digest := payloadcore.DerefString(reference.ImageDigest)
+	imageRef := payload.DerefString(reference.ImageReference)
+	digest := payload.DerefString(reference.ImageDigest)
 	anchors := containerImageAnchorsFromEnvelope(envelope)
 	if digest != "" {
 		if digestImageRef := imageRefWithDigest(imageRef, digest); digestImageRef != "" {
 			addContainerImageRef(byRef, digestImageRef, digestImageRef, anchors, envelope.FactID)
-			return factdecode.QuarantinedFact{}, false, nil
+			return decode.QuarantinedFact{}, false, nil
 		}
 		addContainerImageDigestRef(byRef, digest, anchors, envelope.FactID)
-		return factdecode.QuarantinedFact{}, false, nil
+		return decode.QuarantinedFact{}, false, nil
 	}
 	addContainerImageRef(byRef, imageRef, "", anchors, envelope.FactID)
-	return factdecode.QuarantinedFact{}, false, nil
+	return decode.QuarantinedFact{}, false, nil
 }
 
 // addCICDArtifactImageReference decodes one ci.artifact envelope through the
@@ -195,17 +195,17 @@ func addCICDArtifactImageReference(
 	envelope facts.Envelope,
 	runs map[string]containerImageCIRunAnchor,
 	ciRunDigest map[string]ciRunDigestAnchor,
-) (factdecode.QuarantinedFact, bool, error) {
-	artifact, err := schemadecode.DecodeCICDArtifact(envelope)
+) (decode.QuarantinedFact, bool, error) {
+	artifact, err := schema.DecodeCICDArtifact(envelope)
 	if err != nil {
-		return factdecode.PartitionDecodeFailures(envelope, err)
+		return decode.PartitionDecodeFailures(envelope, err)
 	}
 	if cicdrun.TrimmedCICDPtr(artifact.ArtifactType) != "container_image" {
-		return factdecode.QuarantinedFact{}, false, nil
+		return decode.QuarantinedFact{}, false, nil
 	}
 	digest := cicdrun.TrimmedCICDPtr(artifact.ArtifactDigest)
 	if digest == "" {
-		return factdecode.QuarantinedFact{}, false, nil
+		return decode.QuarantinedFact{}, false, nil
 	}
 	anchors := containerImageAnchorsFromEnvelope(envelope)
 	evidenceFactIDs := []string{envelope.FactID}
@@ -228,5 +228,5 @@ func addCICDArtifactImageReference(
 	// digest, surviving a competing content_entity decision for the same image
 	// (#5423). A no-op for a run with no commit or repository anchor.
 	recordCIRunDigestAnchor(ciRunDigest, digest, run)
-	return factdecode.QuarantinedFact{}, false, nil
+	return decode.QuarantinedFact{}, false, nil
 }

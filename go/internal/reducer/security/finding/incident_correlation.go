@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	bridge "github.com/eshu-hq/eshu/go/internal/reducer/incidentfinding"
+	bridge "github.com/eshu-hq/eshu/go/internal/reducer/incident/finding"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 )
 

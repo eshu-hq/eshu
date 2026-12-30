@@ -20,10 +20,10 @@ import (
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/affected"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -89,7 +89,7 @@ var iamCanPerformGateKeyspaces = []gpphase.Keyspace{
 // and an evaluation_scope honesty label that distinguishes identity-policy,
 // boundary-evaluated identity-policy, resource-policy, and both-source grants.
 type IAMCanPerformMaterializationHandler struct {
-	FactLoader factload.FactLoader
+	FactLoader load.FactLoader
 	Writer     IAMCanPerformEdgeWriter
 	// ReadinessLookup reports whether a canonical-nodes-committed phase has been
 	// published for the intent's scope generation on a given keyspace. A nil lookup
@@ -109,7 +109,7 @@ type IAMCanPerformMaterializationHandler struct {
 	// partial commit so an unchanged poll writes nothing (#6785). Nil treats
 	// every evaluation as the first of its queue cycle, anchored at the claim's
 	// cycle start (test wiring); production wires the Postgres ledger.
-	ReadinessWaits   crossscope.ReadinessWaitLedger
+	ReadinessWaits   scope.ReadinessWaitLedger
 	BroadGrantWriter IAMBroadGrantWriter
 	// ReadinessMaxWait bounds the wait since the first defer. Zero means
 	// crossscope.ProducerReadinessMaxWait.
@@ -174,7 +174,7 @@ func (h IAMCanPerformMaterializationHandler) Handle(
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
-	if crossscope.PollEligible(existingWait, waitFound && h.ReadinessWaits != nil, intent.GenerationID, intent.CycleStartedAt) {
+	if scope.PollEligible(existingWait, waitFound && h.ReadinessWaits != nil, intent.GenerationID, intent.CycleStartedAt) {
 		handled, err := h.pollCrossScopeWait(ctx, intent, existingWait)
 		if handled {
 			if err != nil {
@@ -185,7 +185,7 @@ func (h IAMCanPerformMaterializationHandler) Handle(
 	}
 
 	loadStart := time.Now()
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
@@ -214,7 +214,7 @@ func (h IAMCanPerformMaterializationHandler) Handle(
 		return reducercontract.Result{}, err
 	}
 	// Quarantined malformed facts are recorded as input_invalid dead-letters while valid facts project.
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainIAMCanPerformMaterialization, intent.ScopeID, intent.GenerationID, result.Quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainIAMCanPerformMaterialization, intent.ScopeID, intent.GenerationID, result.Quarantined)
 
 	// The commit is the scope-wide retract plus rewrite, skipped only when the
 	// ledger shows this generation, queue cycle, and missing set already
@@ -225,7 +225,7 @@ func (h IAMCanPerformMaterializationHandler) Handle(
 		Skip: true, Reason: reducercontract.RetractReasonAlreadyCommitted,
 	}}
 	if decision.Commit {
-		recommit := crossscope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID) ||
+		recommit := scope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID) ||
 			strings.TrimSpace(intent.RequeueReason) != ""
 		if commit, err = h.commitEdges(ctx, intent, result.Edges, recommit); err != nil {
 			return reducercontract.Result{}, err
@@ -246,7 +246,7 @@ func (h IAMCanPerformMaterializationHandler) Handle(
 	}
 	// The ledger is written only after the graph commit: a crash between the
 	// two re-commits once, idempotently, and never skips a commit.
-	if err := crossscope.ApplyWaitDecision(ctx, h.ReadinessWaits, decision, intent.ScopeID, reducercontract.DomainIAMCanPerformMaterialization); err != nil {
+	if err := scope.ApplyWaitDecision(ctx, h.ReadinessWaits, decision, intent.ScopeID, reducercontract.DomainIAMCanPerformMaterialization); err != nil {
 		return reducercontract.Result{}, err
 	}
 	h.reportWait(ctx, intent, decision, crossScope.missing, decision.Commit)
@@ -289,7 +289,7 @@ func (h IAMCanPerformMaterializationHandler) Handle(
 			len(crossScope.missing),
 		),
 		CanonicalWrites: commit.writes,
-		SubSignals:      h.refreshResultSignals(ctx, intent, factdecode.InputInvalidSubSignals(inputInvalidCount), commit.writes, result.Edges),
+		SubSignals:      h.refreshResultSignals(ctx, intent, decode.InputInvalidSubSignals(inputInvalidCount), commit.writes, result.Edges),
 	}, nil
 }
 

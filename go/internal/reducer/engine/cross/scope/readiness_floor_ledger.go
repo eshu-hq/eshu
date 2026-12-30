@@ -10,7 +10,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 	"go.opentelemetry.io/otel/metric"
@@ -75,7 +75,7 @@ func ApplyProducerReadinessPostLoad(
 		// A store that cannot answer is a real failure, classified like a
 		// readiness-probe error: retryable and counting, so it surfaces
 		// instead of deferring forever on a wait that was never recorded.
-		return factload.ClassifyFactLoadError(err)
+		return load.ClassifyFactLoadError(err)
 	}
 	decision := DecideWait(WaitInput{
 		Existing: existing, Found: found,
@@ -88,20 +88,20 @@ func ApplyProducerReadinessPostLoad(
 	// a transient upsert/clear failure retries counting instead of dying
 	// silently or, worse, terminally failing the row on an unrecorded wait.
 	if len(unready) == 0 {
-		return factload.ClassifyFactLoadError(ApplyWaitDecision(ctx, ledger, decision, intent.ScopeID, intent.Domain))
+		return load.ClassifyFactLoadError(ApplyWaitDecision(ctx, ledger, decision, intent.ScopeID, intent.Domain))
 	}
 	if decision.Defer {
 		// Log only after the durable write: a failed upsert must not leave a
 		// "deferred" line for a row that actually died.
 		if err := ApplyWaitDecision(ctx, ledger, decision, intent.ScopeID, intent.Domain); err != nil {
-			return factload.ClassifyFactLoadError(err)
+			return load.ClassifyFactLoadError(err)
 		}
 		logProducerReadinessDefer(ctx, logger, intent, unready, decision.Elapsed)
 		recordProducerReadinessWait(ctx, instruments, intent.Domain, ReadinessWaitDeferred)
 		return NewProducerNotReadyError(intent.Domain, intent.ScopeID, intent.GenerationID, unready)
 	}
 	if err := ApplyWaitDecision(ctx, ledger, decision, intent.ScopeID, intent.Domain); err != nil {
-		return factload.ClassifyFactLoadError(err)
+		return load.ClassifyFactLoadError(err)
 	}
 	// Abandonment fires once per (scope, consumer, missing set): a later
 	// generation with the same settled set returns settled_missing, which

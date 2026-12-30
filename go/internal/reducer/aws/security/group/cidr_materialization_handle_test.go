@@ -11,7 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 func TestSecurityGroupCidrMaterializationHandleWritesNodes(t *testing.T) {
@@ -163,10 +163,10 @@ func TestSecurityGroupCidrMaterializationHandlePublishesCanonicalNodesCommittedP
 	if len(rows) != 1 {
 		t.Fatalf("published rows = %d, want 1", len(rows))
 	}
-	if got, want := rows[0].Key.Keyspace, gpphase.KeyspaceSecurityGroupEndpointUID; got != want {
+	if got, want := rows[0].Key.Keyspace, readiness.KeyspaceSecurityGroupEndpointUID; got != want {
 		t.Fatalf("keyspace = %q, want %q", got, want)
 	}
-	if got, want := rows[0].Phase, gpphase.PhaseCanonicalNodesCommitted; got != want {
+	if got, want := rows[0].Phase, readiness.PhaseCanonicalNodesCommitted; got != want {
 		t.Fatalf("phase = %q, want %q", got, want)
 	}
 }
@@ -201,7 +201,7 @@ func TestSecurityGroupCidrMaterializationHandlePublishesPhaseOnEmptyGeneration(t
 	if len(publisher.calls) != 1 {
 		t.Fatalf("publisher.calls = %d, want 1 (empty generation must still unblock the edge slice)", len(publisher.calls))
 	}
-	if got, want := publisher.calls[0][0].Key.Keyspace, gpphase.KeyspaceSecurityGroupEndpointUID; got != want {
+	if got, want := publisher.calls[0][0].Key.Keyspace, readiness.KeyspaceSecurityGroupEndpointUID; got != want {
 		t.Fatalf("keyspace = %q, want %q", got, want)
 	}
 }

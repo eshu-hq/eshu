@@ -13,14 +13,14 @@ import (
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/exposure"
+	toxiccombo "github.com/eshu-hq/eshu/go/internal/reducer/aws/risk/compound"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	toxiccombo "github.com/eshu-hq/eshu/go/internal/reducer/toxic/combo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // Join modes for the AWS relationship edge projection (issue #805). These are
@@ -58,8 +58,8 @@ const (
 // and the [awscloud] cloud-image edge projection resolve their source
 // endpoint through the identical index and logic, and a family package may
 // never import the reducer root.
-func resolveCloudResourceSource(i cloudjoin.CloudResourceJoinIndex, sourceARN, sourceResourceID string) (string, bool) {
-	return cloudjoin.ResolveSource(i, sourceARN, sourceResourceID)
+func resolveCloudResourceSource(i join.CloudResourceJoinIndex, sourceARN, sourceResourceID string) (string, bool) {
+	return join.ResolveSource(i, sourceARN, sourceResourceID)
 }
 
 // relTypeMode is the bounded composite key for the edge-projection counter
@@ -128,7 +128,7 @@ func ExtractAWSRelationshipEdgeRows(
 	resourceEnvelopes []facts.Envelope,
 	relationshipEnvelopes []facts.Envelope,
 	intentScopeID string,
-) ([]map[string]any, awsRelationshipEdgeTally, []factdecode.QuarantinedFact, error) {
+) ([]map[string]any, awsRelationshipEdgeTally, []decode.QuarantinedFact, error) {
 	return extractAWSRelationshipEdgeRowsWithSiblings(resourceEnvelopes, nil, relationshipEnvelopes, intentScopeID)
 }
 
@@ -137,13 +137,13 @@ func extractAWSRelationshipEdgeRowsWithSiblings(
 	siblingResourceEnvelopes []facts.Envelope,
 	relationshipEnvelopes []facts.Envelope,
 	intentScopeID string,
-) ([]map[string]any, awsRelationshipEdgeTally, []factdecode.QuarantinedFact, error) {
+) ([]map[string]any, awsRelationshipEdgeTally, []decode.QuarantinedFact, error) {
 	tally := newAWSRelationshipEdgeTally()
 	if len(relationshipEnvelopes) == 0 {
 		return nil, tally, nil, nil
 	}
 
-	idx, err := cloudjoin.BuildEndpointTargetIndexes(localResourceEnvelopes, siblingResourceEnvelopes, intentScopeID)
+	idx, err := join.BuildEndpointTargetIndexes(localResourceEnvelopes, siblingResourceEnvelopes, intentScopeID)
 	if err != nil {
 		return nil, tally, nil, err
 	}
@@ -166,9 +166,9 @@ func extractAWSRelationshipEdgeRowsWithSiblings(
 		if env.FactKind != cloud.AWSRelationshipFactKind {
 			continue
 		}
-		relationship, err := schemadecode.DecodeAWSRelationship(env)
+		relationship, err := schema.DecodeAWSRelationship(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, tally, nil, fatal
 			}
@@ -178,11 +178,11 @@ func extractAWSRelationshipEdgeRowsWithSiblings(
 			continue
 		}
 		relationshipType := relationship.RelationshipType
-		sourceARN := payloadcore.DerefString(relationship.SourceARN)
+		sourceARN := payload.DerefString(relationship.SourceARN)
 		sourceResourceID := relationship.SourceResourceID
-		targetARN := payloadcore.DerefString(relationship.TargetARN)
+		targetARN := payload.DerefString(relationship.TargetARN)
 		targetResourceID := relationship.TargetResourceID
-		targetType := payloadcore.DerefString(relationship.TargetType)
+		targetType := payload.DerefString(relationship.TargetType)
 		if targetType == "" {
 			targetType = "unknown"
 		}
@@ -205,8 +205,8 @@ func extractAWSRelationshipEdgeRowsWithSiblings(
 
 		targetUID, mode, targetStatus := admissibleTargets.ResolveTarget(targetARN, targetResourceID)
 		switch targetStatus {
-		case cloudjoin.TargetStatusResolved:
-		case cloudjoin.TargetStatusAmbiguous:
+		case join.TargetStatusResolved:
+		case join.TargetStatusAmbiguous:
 			tally.ambiguous[targetType]++
 			tally.unresolved[targetType]++
 			tally.byRelTypeMode[relTypeMode{relationshipType, joinModeUnresolved}]++
@@ -250,12 +250,12 @@ func extractAWSRelationshipEdgeRowsWithSiblings(
 	}
 
 	sort.Slice(rows, func(a, b int) bool {
-		left := payloadcore.AnyToString(rows[a]["relationship_type"]) + ":" +
-			payloadcore.AnyToString(rows[a]["source_uid"]) + "->" +
-			payloadcore.AnyToString(rows[a]["target_uid"])
-		right := payloadcore.AnyToString(rows[b]["relationship_type"]) + ":" +
-			payloadcore.AnyToString(rows[b]["source_uid"]) + "->" +
-			payloadcore.AnyToString(rows[b]["target_uid"])
+		left := payload.AnyToString(rows[a]["relationship_type"]) + ":" +
+			payload.AnyToString(rows[a]["source_uid"]) + "->" +
+			payload.AnyToString(rows[a]["target_uid"])
+		right := payload.AnyToString(rows[b]["relationship_type"]) + ":" +
+			payload.AnyToString(rows[b]["source_uid"]) + "->" +
+			payload.AnyToString(rows[b]["target_uid"])
 		return left < right
 	})
 	return rows, tally, quarantined, nil
@@ -283,13 +283,13 @@ func (h AWSRelationshipMaterializationHandler) extractIndirectExposurePhase2(
 	ctx context.Context,
 	intent reducercontract.Intent,
 	envelopes, resourceEnvelopes, siblingResources, relationshipEnvelopes []facts.Envelope,
-) (internetexposure.IndirectExposureResult, []factdecode.QuarantinedFact, error) {
+) (exposure.IndirectExposureResult, []decode.QuarantinedFact, error) {
 	if h.IndirectExposureWriter == nil {
-		return internetexposure.IndirectExposureResult{}, nil, nil
+		return exposure.IndirectExposureResult{}, nil, nil
 	}
-	indirectRes, err := internetexposure.ExtractIndirectExposureWithCrossScope(
+	indirectRes, err := exposure.ExtractIndirectExposureWithCrossScope(
 		ctx,
-		internetexposure.CrossScopeIndirectExposureInput{
+		exposure.CrossScopeIndirectExposureInput{
 			ScopeID:               intent.ScopeID,
 			GenerationID:          intent.GenerationID,
 			ResourceEnvelopes:     resourceEnvelopes,
@@ -301,11 +301,11 @@ func (h AWSRelationshipMaterializationHandler) extractIndirectExposurePhase2(
 		},
 	)
 	if err != nil {
-		return internetexposure.IndirectExposureResult{}, nil, err
+		return exposure.IndirectExposureResult{}, nil, err
 	}
-	hasLocalEC2 := scopeHasLiveEC2InstanceResource(resourceEnvelopes) || internetexposure.HasLiveEC2InstancePosture(envelopes)
+	hasLocalEC2 := scopeHasLiveEC2InstanceResource(resourceEnvelopes) || exposure.HasLiveEC2InstancePosture(envelopes)
 	if indirectRes.TargetsEC2Instances && hasLocalEC2 && !h.ec2InstanceNodesReady(intent) {
-		return internetexposure.IndirectExposureResult{}, nil, awsRelationshipEC2InstanceNodesNotReadyError{
+		return exposure.IndirectExposureResult{}, nil, awsRelationshipEC2InstanceNodesNotReadyError{
 			scopeID: intent.ScopeID, generationID: intent.GenerationID,
 		}
 	}
@@ -333,16 +333,16 @@ func collectAWSRelationshipEC2HostUIDs(
 		if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
 			continue
 		}
-		res, err := schemadecode.DecodeAWSResource(env)
+		res, err := schema.DecodeAWSResource(env)
 		if err != nil || strings.TrimSpace(res.ResourceType) != awsv1.ResourceTypeEC2Instance {
 			continue
 		}
 		id := strings.TrimSpace(res.ResourceID)
 		if id == "" {
-			id = strings.TrimSpace(payloadcore.DerefString(res.ARN))
+			id = strings.TrimSpace(payload.DerefString(res.ARN))
 		}
 		if id != "" {
-			add(cloudjoin.CloudResourceUID(res.AccountID, res.Region, awsv1.ResourceTypeEC2Instance, id))
+			add(join.CloudResourceUID(res.AccountID, res.Region, awsv1.ResourceTypeEC2Instance, id))
 		}
 	}
 	for _, env := range allEnvelopes {
@@ -352,22 +352,22 @@ func collectAWSRelationshipEC2HostUIDs(
 		if env.FactKind != cloud.EC2InstancePostureFactKind || env.IsTombstone {
 			continue
 		}
-		posture, err := schemadecode.DecodeEC2InstancePosture(env)
+		posture, err := schema.DecodeEC2InstancePosture(env)
 		if err != nil {
 			continue
 		}
-		id := strings.TrimSpace(payloadcore.DerefString(posture.InstanceID))
+		id := strings.TrimSpace(payload.DerefString(posture.InstanceID))
 		if id == "" {
-			id = strings.TrimSpace(payloadcore.DerefString(posture.ARN))
+			id = strings.TrimSpace(payload.DerefString(posture.ARN))
 		}
 		if id == "" {
 			continue
 		}
-		rt := strings.TrimSpace(payloadcore.DerefString(posture.ResourceType))
+		rt := strings.TrimSpace(payload.DerefString(posture.ResourceType))
 		if rt == "" {
 			rt = awsv1.ResourceTypeEC2Instance
 		}
-		add(cloudjoin.CloudResourceUID(posture.AccountID, posture.Region, rt, id))
+		add(join.CloudResourceUID(posture.AccountID, posture.Region, rt, id))
 	}
 	out := make([]string, 0, len(seen))
 	for uid := range seen {
@@ -380,7 +380,7 @@ func collectAWSRelationshipEC2HostUIDs(
 func (h AWSRelationshipMaterializationHandler) commitAndWaitAWSRelationships(
 	ctx context.Context,
 	intent reducercontract.Intent,
-	existingWait crossscope.ReadinessWait,
+	existingWait scope.ReadinessWait,
 	waitFound bool,
 	rows []map[string]any,
 	tally awsRelationshipEdgeTally,
@@ -398,10 +398,10 @@ func (h AWSRelationshipMaterializationHandler) commitAndWaitAWSRelationships(
 			return out, err
 		}
 		out.indirectExtractDur = time.Since(indirectStart)
-		out.indirectInputInvalid = factdecode.RecordQuarantinedFacts(
+		out.indirectInputInvalid = decode.RecordQuarantinedFacts(
 			ctx, h.Instruments, reducercontract.DomainAWSRelationshipMaterialization, intent.ScopeID, intent.GenerationID, indirectQuarantined,
 		)
-		sameGenRefresh := crossscope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID) ||
+		sameGenRefresh := scope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID) ||
 			intent.AttemptCount > 1 ||
 			strings.TrimSpace(intent.RequeueReason) != ""
 		if !sameGenRefresh {
@@ -413,11 +413,11 @@ func (h AWSRelationshipMaterializationHandler) commitAndWaitAWSRelationships(
 		if err != nil {
 			return out, err
 		}
-		if err = internetexposure.CommitIndirectExposure(ctx, h.IndirectExposureWriter, intent.ScopeID, intent.GenerationID, out.skipRetract, sameGenRefresh, indirectRes); err != nil {
+		if err = exposure.CommitIndirectExposure(ctx, h.IndirectExposureWriter, intent.ScopeID, intent.GenerationID, out.skipRetract, sameGenRefresh, indirectRes); err != nil {
 			return out, fmt.Errorf("commit indirect exposure: %w", err)
 		}
 		if h.ToxicCombinationWriter != nil {
-			hasLocalEC2 := scopeHasLiveEC2InstanceResource(phase2.resourceEnvelopes) || internetexposure.HasLiveEC2InstancePosture(phase2.envelopes)
+			hasLocalEC2 := scopeHasLiveEC2InstanceResource(phase2.resourceEnvelopes) || exposure.HasLiveEC2InstancePosture(phase2.envelopes)
 			if hasLocalEC2 && !h.ec2InstanceNodesReady(intent) {
 				return out, awsRelationshipEC2InstanceNodesNotReadyError{
 					scopeID: intent.ScopeID, generationID: intent.GenerationID,
@@ -472,7 +472,7 @@ func (h AWSRelationshipMaterializationHandler) retractAndWriteAWSRelationshipEdg
 	}
 	if len(rows) > 0 {
 		if h.Ledger != nil {
-			if uids := payloadcore.SourceUIDsFromRowsByKey(rows, "source_uid"); len(uids) > 0 {
+			if uids := payload.SourceUIDsFromRowsByKey(rows, "source_uid"); len(uids) > 0 {
 				if recErr := h.Ledger.RecordProjectedSources(
 					ctx, awsRelationshipEvidenceSource, intent.ScopeID, intent.GenerationID, uids, h.nowTime(),
 				); recErr != nil {

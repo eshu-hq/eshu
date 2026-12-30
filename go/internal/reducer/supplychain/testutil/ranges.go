@@ -6,7 +6,7 @@ package testutil
 import (
 	"slices"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	supplychainmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // SemverLine builds one SEMVER range with an introduced..fixed pair.

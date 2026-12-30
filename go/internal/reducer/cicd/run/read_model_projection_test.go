@@ -10,7 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 )
 
@@ -43,7 +43,7 @@ func TestCICDRunCorrelationHandlerProjectsReadModel(t *testing.T) {
 		Payload: map[string]any{"provider": "github_actions", "deployment_id": "1", "environment": "production"},
 	}
 	run := ciRunFact("run-1", "github_actions", "repo-api", "abc123")
-	projector := &recordingCICDReadModelProjector{result: supplyreadmodel.Result{Quarantined: []factdecode.QuarantinedFact{
+	projector := &recordingCICDReadModelProjector{result: supplyreadmodel.Result{Quarantined: []decode.QuarantinedFact{
 		{FactID: "malformed-deploy-event", FactKind: facts.CICDDeploymentEventFactKind, Field: "sha", Classification: "input_invalid"},
 	}}}
 	handler := CICDRunCorrelationHandler{

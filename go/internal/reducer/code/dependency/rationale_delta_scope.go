@@ -9,9 +9,9 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 type rationaleDeltaScope struct {
@@ -23,15 +23,15 @@ type rationaleDeltaScope struct {
 // rationaleMaterializationFactKinds is the single source for the kind set
 // loadRationaleMaterializationFacts requests; the bench corpus guard in
 // factload_materialization_bench_test.go reads the same slice.
-var rationaleMaterializationFactKinds = []string{factload.FactKindRepository, factload.FactKindContentEntity}
+var rationaleMaterializationFactKinds = []string{load.FactKindRepository, load.FactKindContentEntity}
 
 func loadRationaleMaterializationFacts(
 	ctx context.Context,
-	loader factload.FactLoader,
+	loader load.FactLoader,
 	scopeID string,
 	generationID string,
 ) ([]facts.Envelope, error) {
-	return factload.LoadFactsForKinds(
+	return load.LoadFactsForKinds(
 		ctx,
 		loader,
 		scopeID,
@@ -45,7 +45,7 @@ func buildRationaleDeltaScope(envelopes []facts.Envelope) rationaleDeltaScope {
 	seenPathsByRepoID := make(map[string]map[string]struct{})
 	scope := rationaleDeltaScope{}
 	for _, env := range envelopes {
-		if env.FactKind != factload.FactKindRepository || !payloadcore.DeltaPayloadBool(env.Payload, "delta_generation") {
+		if env.FactKind != load.FactKindRepository || !payloadcore.DeltaPayloadBool(env.Payload, "delta_generation") {
 			continue
 		}
 		repositoryID := payloadcore.SemanticPayloadString(env.Payload, "repo_id")
@@ -133,7 +133,7 @@ func mergeRationaleRepositoryIDs(repositoryIDs []string, extraRepositoryIDs []st
 func buildRationaleRetractRows(
 	repositoryIDs []string,
 	deltaScope rationaleDeltaScope,
-) []sharedintent.Row {
+) []model.Row {
 	if len(repositoryIDs) == 0 {
 		return nil
 	}
@@ -143,14 +143,14 @@ func buildRationaleRetractRows(
 	return buildRationaleRepoRetractRows(repositoryIDs)
 }
 
-func buildRationaleRepoRetractRows(repositoryIDs []string) []sharedintent.Row {
-	rows := make([]sharedintent.Row, 0, len(repositoryIDs))
+func buildRationaleRepoRetractRows(repositoryIDs []string) []model.Row {
+	rows := make([]model.Row, 0, len(repositoryIDs))
 	for _, repositoryID := range repositoryIDs {
 		repositoryID = strings.TrimSpace(repositoryID)
 		if repositoryID == "" {
 			continue
 		}
-		rows = append(rows, sharedintent.Row{
+		rows = append(rows, model.Row{
 			RepositoryID: repositoryID,
 			Payload:      map[string]any{"repo_id": repositoryID},
 		})
@@ -161,14 +161,14 @@ func buildRationaleRepoRetractRows(repositoryIDs []string) []sharedintent.Row {
 func buildRationaleDeltaRetractRows(
 	repositoryIDs []string,
 	filePathsByRepoID map[string][]string,
-) []sharedintent.Row {
-	rows := make([]sharedintent.Row, 0, len(repositoryIDs))
+) []model.Row {
+	rows := make([]model.Row, 0, len(repositoryIDs))
 	for _, repositoryID := range repositoryIDs {
 		repositoryID = strings.TrimSpace(repositoryID)
 		if repositoryID == "" {
 			continue
 		}
-		rows = append(rows, sharedintent.Row{
+		rows = append(rows, model.Row{
 			RepositoryID: repositoryID,
 			Payload: map[string]any{
 				"repo_id":          repositoryID,

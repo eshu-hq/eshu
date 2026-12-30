@@ -26,11 +26,12 @@ It does **not** own the `aws_resource` decoder (`schema`), the
 the CloudResource uid derivation (`join`), quarantine (`decode`),
 the scoped fact read (`load`), readiness phases (`readiness`), or the IAM
 role resource-type token (`reducer/aws/iam/policy`, a shared IAM-vocabulary leaf
-per the `permissions` precedent). Registration stays in the reducer root
-(`defaults_additive_domains_cloud_posture.go`), the domain alias stays in
-the root (`ec2_profile_domains.go`, shared with the `reducer/aws/ec2/profile` slice),
-the `DefaultHandlers.IAMInstanceProfileRoleEdgeWriter` field type lives in
-the root (`defaults.go`), and the Cypher edge writer lives under
+per the `permissions` precedent). Registration lives in
+`internal/reducer/registry` (`defaults_additive_domains_cloud_posture.go`),
+the domain constant is folded into `internal/reducer/domain.go` (with the
+edge-only contract commentary in this package's `doc.go`), the
+`DefaultHandlers.IAMInstanceProfileRoleEdgeWriter` field type lives in
+`internal/reducer/registry/defaults.go`, and the Cypher edge writer lives under
 `internal/storage/cypher`.
 
 ## Exported surface

@@ -10,7 +10,7 @@ import (
 	"time"
 
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // TestCodeCallProjectionRunnerFileAndWholeRefreshInterleaveDrains is the
@@ -45,7 +45,7 @@ func TestCodeCallProjectionRunnerFileAndWholeRefreshInterleaveDrains(t *testing.
 		t.Fatalf("file and whole keys mapped to same partition %d; choose different fixture paths", filePartitionID)
 	}
 
-	buildRows := func(wholeFirst bool) (wholeRefresh, fileRefresh, fileEdge sharedintent.Row) {
+	buildRows := func(wholeFirst bool) (wholeRefresh, fileRefresh, fileEdge model.Row) {
 		wholeAt, fileAt := now, now.Add(time.Millisecond)
 		if !wholeFirst {
 			wholeAt, fileAt = fileAt, wholeAt
@@ -69,13 +69,13 @@ func TestCodeCallProjectionRunnerFileAndWholeRefreshInterleaveDrains(t *testing.
 			t.Parallel()
 
 			wholeRefresh, fileRefresh, fileEdge := buildRows(wholeFirst)
-			rows := []sharedintent.Row{wholeRefresh, fileRefresh, fileEdge}
+			rows := []model.Row{wholeRefresh, fileRefresh, fileEdge}
 			if !wholeFirst {
-				rows = []sharedintent.Row{fileRefresh, fileEdge, wholeRefresh}
+				rows = []model.Row{fileRefresh, fileEdge, wholeRefresh}
 			}
 			reader := &fakeCodeCallIntentStore{
 				pendingByDomain: rows,
-				pendingByAcceptance: map[string][]sharedintent.Row{
+				pendingByAcceptance: map[string][]model.Row{
 					"scope-a|repo-a|run-1": rows,
 				},
 				leaseGranted: true,

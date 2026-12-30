@@ -6,7 +6,7 @@ package materializededges
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/secret/access"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -25,7 +25,7 @@ import (
 func TestAssumesIAMRoleDuplicateChainsConvergeOnOneEdge(t *testing.T) {
 	t.Parallel()
 	odu := ifa.AssumesIAMRoleFamilyOdu().Odu
-	models, quarantined, err := secretsiam.BuildSecretsIAMTrustChainReadModels(odu.Facts)
+	models, quarantined, err := access.BuildSecretsIAMTrustChainReadModels(odu.Facts)
 	if err != nil {
 		t.Fatalf("BuildSecretsIAMTrustChainReadModels: %v", err)
 	}
@@ -38,7 +38,7 @@ func TestAssumesIAMRoleDuplicateChainsConvergeOnOneEdge(t *testing.T) {
 		if chain.ServiceAccountJoinKey != "sha256:sa-assumes-app-a" {
 			continue
 		}
-		if chain.State != secretsiam.SecretsIAMTrustChainStateExact {
+		if chain.State != access.SecretsIAMTrustChainStateExact {
 			t.Fatalf("lane A chain via Vault role %q is %q, want exact", chain.VaultRoleJoinKey, chain.State)
 		}
 		chains++

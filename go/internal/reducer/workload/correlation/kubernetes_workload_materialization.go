@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"go.opentelemetry.io/otel/metric"
 
@@ -19,10 +19,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -82,18 +82,18 @@ type KubernetesWorkloadNodeWriter interface {
 // gates its projection on this phase, so edges never resolve against a
 // generation whose nodes have not yet committed.
 type KubernetesWorkloadMaterializationHandler struct {
-	FactLoader factload.FactLoader
+	FactLoader load.FactLoader
 	NodeWriter KubernetesWorkloadNodeWriter
 	// PhasePublisher records the canonical-nodes-committed readiness phase that
 	// gates the live-workload edge projection. A nil publisher is a no-op so the
 	// additive domain stays safe to register before the edge slice is wired.
-	PhasePublisher gpphase.PhasePublisher
+	PhasePublisher readiness.PhasePublisher
 	// PresenceWriter records uid-exact endpoint presence for committed
 	// KubernetesWorkload nodes so the cross-scope secrets/IAM projection gate can
 	// prove a specific node committed (issue #1380). It is nil unless the
 	// secrets/IAM graph projection feature is enabled, so the default hot path
 	// carries no extra write.
-	PresenceWriter gpphase.EndpointPresenceWriter
+	PresenceWriter readiness.EndpointPresenceWriter
 	// Instruments records the nodes-materialized counter. Nil-safe.
 	Instruments *telemetry.Instruments
 }
@@ -118,7 +118,7 @@ func (h KubernetesWorkloadMaterializationHandler) Handle(
 	}
 
 	loadStart := time.Now()
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
@@ -143,7 +143,7 @@ func (h KubernetesWorkloadMaterializationHandler) Handle(
 	// dead-letter — counter + structured error log — while every valid fact
 	// still materializes its node below, so one bad fact never stalls the
 	// scope generation's node substrate.
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainKubernetesWorkloadMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainKubernetesWorkloadMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 	extractDuration := time.Since(extractStart)
 
 	var writeDuration time.Duration
@@ -157,9 +157,9 @@ func (h KubernetesWorkloadMaterializationHandler) Handle(
 		// Record uid-exact presence for the committed KubernetesWorkload nodes so
 		// the cross-scope secrets/IAM projection gate can prove these endpoints
 		// exist. Flag-gated: a nil PresenceWriter (the default) makes this a no-op.
-		if err := gpphase.PublishEndpointPresence(
+		if err := readiness.PublishEndpointPresence(
 			ctx, h.PresenceWriter,
-			gpphase.KeyspaceKubernetesWorkloadUID, intent.ScopeID, rows, time.Now().UTC(),
+			readiness.KeyspaceKubernetesWorkloadUID, intent.ScopeID, rows, time.Now().UTC(),
 		); err != nil {
 			return reducercontract.Result{}, fmt.Errorf("record kubernetes workload endpoint presence: %w", err)
 		}
@@ -171,12 +171,12 @@ func (h KubernetesWorkloadMaterializationHandler) Handle(
 	// write would let edges resolve against nodes that never committed, and not
 	// publishing on an empty generation would block the edge slice forever.
 	phasePublishStart := time.Now()
-	if err := gpphase.PublishIntentGraphPhase(
+	if err := readiness.PublishIntentGraphPhase(
 		ctx,
 		h.PhasePublisher,
 		intent,
-		gpphase.KeyspaceKubernetesWorkloadUID,
-		gpphase.PhaseCanonicalNodesCommitted,
+		readiness.KeyspaceKubernetesWorkloadUID,
+		readiness.PhaseCanonicalNodesCommitted,
 		time.Now().UTC(),
 	); err != nil {
 		return reducercontract.Result{}, fmt.Errorf("publish canonical kubernetes workload nodes phase: %w", err)
@@ -206,7 +206,7 @@ func (h KubernetesWorkloadMaterializationHandler) Handle(
 			inputInvalidCount,
 		),
 		CanonicalWrites: len(rows),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 
@@ -236,12 +236,12 @@ func (h KubernetesWorkloadMaterializationHandler) recordNodesMaterialized(ctx co
 // running) are dropped rather than asserting a phantom node. The returned
 // rows are sorted by uid for deterministic batch output. Mirrors
 // ExtractGCPCloudResourceNodeRows (gcp_resource_materialization.go).
-func ExtractKubernetesWorkloadNodeRows(envelopes []facts.Envelope) ([]map[string]any, []factdecode.QuarantinedFact, error) {
+func ExtractKubernetesWorkloadNodeRows(envelopes []facts.Envelope) ([]map[string]any, []decode.QuarantinedFact, error) {
 	if len(envelopes) == 0 {
 		return nil, nil, nil
 	}
 
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	byUID := make(map[string]map[string]any, len(envelopes))
 	for _, env := range envelopes {
 		if env.FactKind != cloud.KubernetesPodTemplateFactKind {
@@ -254,7 +254,7 @@ func ExtractKubernetesWorkloadNodeRows(envelopes []facts.Envelope) ([]map[string
 		}
 		row, uid, ok, err := kubernetesWorkloadNodeRow(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -270,7 +270,7 @@ func ExtractKubernetesWorkloadNodeRows(envelopes []facts.Envelope) ([]map[string
 		// observation, source_fact_id tie-break), not the last fact by slice
 		// order, so within-scope duplicate-uid resolution uses the identical
 		// rule the owner ledger applies across scopes.
-		if payloadcore.PreferMaxSourceOrderKey(byUID[uid], row) {
+		if payload.PreferMaxSourceOrderKey(byUID[uid], row) {
 			byUID[uid] = row
 		}
 	}
@@ -301,7 +301,7 @@ func ExtractKubernetesWorkloadNodeRows(envelopes []facts.Envelope) ([]map[string
 // carried as the workload_uid property only, never the node identity (the
 // object_id already folds metadata.uid into its identity tuple).
 func kubernetesWorkloadNodeRow(env facts.Envelope) (map[string]any, string, bool, error) {
-	podTemplate, err := schemadecode.DecodeKubernetesLivePodTemplate(env)
+	podTemplate, err := schema.DecodeKubernetesLivePodTemplate(env)
 	if err != nil {
 		return nil, "", false, err
 	}
@@ -311,23 +311,23 @@ func kubernetesWorkloadNodeRow(env facts.Envelope) (map[string]any, string, bool
 		return nil, "", false, nil
 	}
 	row := map[string]any{
-		"uid":                           objectID,
-		"cluster_id":                    payloadcore.DerefString(podTemplate.ClusterID),
-		"namespace":                     payloadcore.DerefString(podTemplate.Namespace),
-		"name":                          payloadcore.DerefString(podTemplate.Name),
-		"workload_uid":                  payloadcore.DerefString(podTemplate.WorkloadUID),
-		"group_version_resource":        payloadcore.DerefString(podTemplate.GroupVersionResource),
-		"service_account":               payloadcore.DerefString(podTemplate.ServiceAccount),
-		"image_refs":                    payloadcore.UniqueSortedStrings(podTemplate.ImageRefs),
-		"selector":                      flattenSelectorMap(podTemplate.Selector),
-		"correlation_anchors":           payloadcore.UniqueSortedStrings(podTemplate.CorrelationAnchors),
-		"source_fact_id":                env.FactID,
-		"stable_fact_key":               env.StableFactKey,
-		"source_system":                 env.SourceRef.SourceSystem,
-		"source_record_id":              env.SourceRef.SourceRecordID,
-		"source_confidence":             string(env.SourceConfidence),
-		"collector_kind":                env.CollectorKind,
-		payloadcore.SourceOrderKeyField: payloadcore.SourceOrderKey(env),
+		"uid":                       objectID,
+		"cluster_id":                payload.DerefString(podTemplate.ClusterID),
+		"namespace":                 payload.DerefString(podTemplate.Namespace),
+		"name":                      payload.DerefString(podTemplate.Name),
+		"workload_uid":              payload.DerefString(podTemplate.WorkloadUID),
+		"group_version_resource":    payload.DerefString(podTemplate.GroupVersionResource),
+		"service_account":           payload.DerefString(podTemplate.ServiceAccount),
+		"image_refs":                payload.UniqueSortedStrings(podTemplate.ImageRefs),
+		"selector":                  flattenSelectorMap(podTemplate.Selector),
+		"correlation_anchors":       payload.UniqueSortedStrings(podTemplate.CorrelationAnchors),
+		"source_fact_id":            env.FactID,
+		"stable_fact_key":           env.StableFactKey,
+		"source_system":             env.SourceRef.SourceSystem,
+		"source_record_id":          env.SourceRef.SourceRecordID,
+		"source_confidence":         string(env.SourceConfidence),
+		"collector_kind":            env.CollectorKind,
+		payload.SourceOrderKeyField: payload.SourceOrderKey(env),
 	}
 	return row, objectID, true, nil
 }

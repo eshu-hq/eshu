@@ -11,13 +11,13 @@ import (
 
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 type fakeCodeCallIntentStore struct {
 	mu                  sync.Mutex
-	pendingByDomain     []sharedintent.Row
-	pendingByAcceptance map[string][]sharedintent.Row
+	pendingByDomain     []model.Row
+	pendingByAcceptance map[string][]model.Row
 	marked              []string
 	leaseGranted        bool
 	// shortfallStamps is the fake's durable first-shortfall anchor per
@@ -30,7 +30,7 @@ type fakeCodeCallIntentStore struct {
 	afterClaim              func(int)
 	domainLimitRequests     []int
 	acceptanceLimitRequests []int
-	acceptanceResponder     func(key sharedintent.AcceptanceKey, limit int) ([]sharedintent.Row, error)
+	acceptanceResponder     func(key model.AcceptanceKey, limit int) ([]model.Row, error)
 }
 
 type historyAwareCodeCallIntentStore struct {
@@ -65,7 +65,7 @@ func (s staticReducerGraphDrain) HasUncommittedCanonicalCodeScopes(context.Conte
 
 func (h *historyAwareCodeCallIntentStore) HasCompletedAcceptanceUnitDomainIntents(
 	context.Context,
-	sharedintent.AcceptanceKey,
+	model.AcceptanceKey,
 	string,
 ) (bool, error) {
 	if h.historyErr != nil {
@@ -76,7 +76,7 @@ func (h *historyAwareCodeCallIntentStore) HasCompletedAcceptanceUnitDomainIntent
 
 func (h *historyAwareCodeCallIntentStore) HasCompletedAcceptanceUnitSourceRunDomainIntents(
 	context.Context,
-	sharedintent.AcceptanceKey,
+	model.AcceptanceKey,
 	string,
 ) (bool, error) {
 	if h.historyErr != nil {
@@ -87,7 +87,7 @@ func (h *historyAwareCodeCallIntentStore) HasCompletedAcceptanceUnitSourceRunDom
 
 func (h *historyAwareCodeCallIntentStore) HasCompletedAcceptanceUnitSourceRunPartitionDomainIntents(
 	_ context.Context,
-	_ sharedintent.AcceptanceKey,
+	_ model.AcceptanceKey,
 	partitionKey string,
 	_ string,
 ) (bool, error) {
@@ -102,7 +102,7 @@ func (h *historyAwareCodeCallIntentStore) HasCompletedAcceptanceUnitSourceRunPar
 
 func (h *historyAwareCodeCallIntentStore) HasCompletedAcceptanceUnitSourceRunRefreshDomainIntents(
 	_ context.Context,
-	_ sharedintent.AcceptanceKey,
+	_ model.AcceptanceKey,
 	filePaths []string,
 	_ string,
 ) (bool, error) {
@@ -122,16 +122,16 @@ func (h *historyAwareCodeCallIntentStore) HasCompletedAcceptanceUnitSourceRunRef
 
 func (f *fenceAwareCodeCallIntentStore) CodeCallProjectionRowBlockedByRepoFence(
 	_ context.Context,
-	_ sharedintent.AcceptanceKey,
-	row sharedintent.Row,
+	_ model.AcceptanceKey,
+	row model.Row,
 	_ string,
 ) (bool, error) {
 	f.checkedRows = append(f.checkedRows, row.IntentID)
 	return f.blockedByFence, nil
 }
 
-func codeCallProjectionTestRow(intentID, generationID string, createdAt time.Time) sharedintent.Row {
-	return sharedintent.Row{
+func codeCallProjectionTestRow(intentID, generationID string, createdAt time.Time) model.Row {
+	return model.Row{
 		IntentID:         intentID,
 		ProjectionDomain: reducercontract.DomainCodeCalls,
 		PartitionKey:     "caller->callee",
@@ -150,12 +150,12 @@ func codeCallProjectionTestRow(intentID, generationID string, createdAt time.Tim
 	}
 }
 
-func (f *fakeCodeCallIntentStore) ListPendingDomainIntents(_ context.Context, _ string, limit int) ([]sharedintent.Row, error) {
+func (f *fakeCodeCallIntentStore) ListPendingDomainIntents(_ context.Context, _ string, limit int) ([]model.Row, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
 	f.domainLimitRequests = append(f.domainLimitRequests, limit)
-	rows := make([]sharedintent.Row, 0, len(f.pendingByDomain))
+	rows := make([]model.Row, 0, len(f.pendingByDomain))
 	for _, row := range f.pendingByDomain {
 		if row.CompletedAt != nil {
 			continue
@@ -174,7 +174,7 @@ func (f *fakeCodeCallIntentStore) ListPendingDomainIntents(_ context.Context, _ 
 	return rows, nil
 }
 
-func (f *fakeCodeCallIntentStore) ListPendingAcceptanceUnitIntents(_ context.Context, key sharedintent.AcceptanceKey, _ string, limit int) ([]sharedintent.Row, error) {
+func (f *fakeCodeCallIntentStore) ListPendingAcceptanceUnitIntents(_ context.Context, key model.AcceptanceKey, _ string, limit int) ([]model.Row, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -187,7 +187,7 @@ func (f *fakeCodeCallIntentStore) ListPendingAcceptanceUnitIntents(_ context.Con
 	if !ok && f.pendingByAcceptance == nil {
 		sourceRows = f.pendingByDomain
 	}
-	rows := make([]sharedintent.Row, 0, len(sourceRows))
+	rows := make([]model.Row, 0, len(sourceRows))
 	for _, row := range sourceRows {
 		if row.CompletedAt != nil {
 			continue
@@ -261,11 +261,11 @@ func (f *fakeCodeCallIntentStore) StampCodeCallShortfallOnce(_ context.Context, 
 // persists on shortfall-park expiry (#10947).
 type capturingCodeCallUnroutableWriter struct {
 	mu   sync.Mutex
-	rows []sharedintent.UnroutableRow
+	rows []model.UnroutableRow
 	err  error
 }
 
-func (w *capturingCodeCallUnroutableWriter) WriteUnroutableIntents(_ context.Context, rows []sharedintent.UnroutableRow) error {
+func (w *capturingCodeCallUnroutableWriter) WriteUnroutableIntents(_ context.Context, rows []model.UnroutableRow) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
@@ -303,27 +303,27 @@ type recordingCodeCallProjectionEdgeWriter struct {
 }
 
 type recordedProjectionCall struct {
-	rows           []sharedintent.Row
+	rows           []model.Row
 	evidenceSource string
 }
 
-func (r *recordingCodeCallProjectionEdgeWriter) RetractEdges(_ context.Context, _ string, rows []sharedintent.Row, evidenceSource string) error {
+func (r *recordingCodeCallProjectionEdgeWriter) RetractEdges(_ context.Context, _ string, rows []model.Row, evidenceSource string) error {
 	r.retractCalls = append(r.retractCalls, recordedProjectionCall{
-		rows:           append([]sharedintent.Row(nil), rows...),
+		rows:           append([]model.Row(nil), rows...),
 		evidenceSource: evidenceSource,
 	})
 	return nil
 }
 
-func (r *recordingCodeCallProjectionEdgeWriter) WriteEdges(_ context.Context, _ string, rows []sharedintent.Row, evidenceSource string) (sharedintent.WriteReport, error) {
+func (r *recordingCodeCallProjectionEdgeWriter) WriteEdges(_ context.Context, _ string, rows []model.Row, evidenceSource string) (model.WriteReport, error) {
 	r.writeCalls = append(r.writeCalls, recordedProjectionCall{
-		rows:           append([]sharedintent.Row(nil), rows...),
+		rows:           append([]model.Row(nil), rows...),
 		evidenceSource: evidenceSource,
 	})
 	// Mirror the production writer's happy path: every row the tests hand
 	// to the fake routes and matches, so the report carries full counts
 	// (#10938). Tests that need a shortfall script shortfallCodeCallWriter.
-	return sharedintent.WriteReport{SubmittedRows: len(rows), MatchedRows: len(rows)}, nil
+	return model.WriteReport{SubmittedRows: len(rows), MatchedRows: len(rows)}, nil
 }
 
 type flakyCodeCallProjectionEdgeWriter struct {
@@ -333,7 +333,7 @@ type flakyCodeCallProjectionEdgeWriter struct {
 	writeFailures   int
 }
 
-func (r *flakyCodeCallProjectionEdgeWriter) RetractEdges(ctx context.Context, domain string, rows []sharedintent.Row, evidenceSource string) error {
+func (r *flakyCodeCallProjectionEdgeWriter) RetractEdges(ctx context.Context, domain string, rows []model.Row, evidenceSource string) error {
 	if r.retractFailures > 0 {
 		r.retractFailures--
 		return r.err
@@ -341,10 +341,10 @@ func (r *flakyCodeCallProjectionEdgeWriter) RetractEdges(ctx context.Context, do
 	return r.recordingCodeCallProjectionEdgeWriter.RetractEdges(ctx, domain, rows, evidenceSource)
 }
 
-func (r *flakyCodeCallProjectionEdgeWriter) WriteEdges(ctx context.Context, domain string, rows []sharedintent.Row, evidenceSource string) (sharedintent.WriteReport, error) {
+func (r *flakyCodeCallProjectionEdgeWriter) WriteEdges(ctx context.Context, domain string, rows []model.Row, evidenceSource string) (model.WriteReport, error) {
 	if r.writeFailures > 0 {
 		r.writeFailures--
-		return sharedintent.WriteReport{}, r.err
+		return model.WriteReport{}, r.err
 	}
 	return r.recordingCodeCallProjectionEdgeWriter.WriteEdges(ctx, domain, rows, evidenceSource)
 }
@@ -354,11 +354,11 @@ type blockingCodeCallProjectionEdgeWriter struct {
 	release <-chan struct{}
 }
 
-func (r *blockingCodeCallProjectionEdgeWriter) WriteEdges(ctx context.Context, domain string, rows []sharedintent.Row, evidenceSource string) (sharedintent.WriteReport, error) {
+func (r *blockingCodeCallProjectionEdgeWriter) WriteEdges(ctx context.Context, domain string, rows []model.Row, evidenceSource string) (model.WriteReport, error) {
 	select {
 	case <-r.release:
 	case <-ctx.Done():
-		return sharedintent.WriteReport{}, ctx.Err()
+		return model.WriteReport{}, ctx.Err()
 	}
 	return r.recordingCodeCallProjectionEdgeWriter.WriteEdges(ctx, domain, rows, evidenceSource)
 }

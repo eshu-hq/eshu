@@ -12,19 +12,19 @@ import (
 
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
-func (r *Runner) loadAllAcceptanceUnitIntents(ctx context.Context, key sharedintent.AcceptanceKey) ([]sharedintent.Row, error) {
+func (r *Runner) loadAllAcceptanceUnitIntents(ctx context.Context, key model.AcceptanceKey) ([]model.Row, error) {
 	return r.loadAcceptanceUnitRows(ctx, key)
 }
 
 func (r *Runner) loadAcceptanceUnitPartitionIntents(
 	ctx context.Context,
-	key sharedintent.AcceptanceKey,
+	key model.AcceptanceKey,
 	partitionKey string,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	if reader, ok := r.IntentReader.(PartitionIntentReader); ok {
 		return r.loadAcceptanceUnitPartitionRows(ctx, reader, key, partitionKey)
 	}
@@ -38,9 +38,9 @@ func (r *Runner) loadAcceptanceUnitPartitionIntents(
 func (r *Runner) loadAcceptanceUnitPartitionRows(
 	ctx context.Context,
 	reader PartitionIntentReader,
-	key sharedintent.AcceptanceKey,
+	key model.AcceptanceKey,
 	partitionKey string,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	limit := r.Config.batchLimit()
 	acceptanceScanLimit := r.Config.acceptanceScanLimit()
 	if limit > acceptanceScanLimit {
@@ -67,8 +67,8 @@ func (r *Runner) loadAcceptanceUnitPartitionRows(
 
 func (r *Runner) loadAcceptanceUnitRows(
 	ctx context.Context,
-	key sharedintent.AcceptanceKey,
-) ([]sharedintent.Row, error) {
+	key model.AcceptanceKey,
+) ([]model.Row, error) {
 	limit := r.Config.batchLimit()
 	acceptanceScanLimit := r.Config.acceptanceScanLimit()
 	if limit > acceptanceScanLimit {
@@ -93,7 +93,7 @@ func (r *Runner) loadAcceptanceUnitRows(
 	}
 }
 
-func (r *Runner) retractRepo(ctx context.Context, rows []sharedintent.Row) error {
+func (r *Runner) retractRepo(ctx context.Context, rows []model.Row) error {
 	retractRows := buildCodeCallRetractRows(rows)
 	for _, evidenceSource := range codeCallEvidenceSources() {
 		if err := r.EdgeWriter.RetractEdges(ctx, reducercontract.DomainCodeCalls, retractRows, evidenceSource); err != nil {
@@ -105,9 +105,9 @@ func (r *Runner) retractRepo(ctx context.Context, rows []sharedintent.Row) error
 
 func (r *Runner) shouldSkipCodeCallRetract(
 	ctx context.Context,
-	key sharedintent.AcceptanceKey,
+	key model.AcceptanceKey,
 	partitionKey string,
-	active []sharedintent.Row,
+	active []model.Row,
 	staleIDs []string,
 ) (bool, error) {
 	if len(staleIDs) > 0 {
@@ -157,10 +157,10 @@ func (r *Runner) shouldSkipCodeCallRetract(
 	return !hasCompleted, nil
 }
 
-func (r *Runner) writeActiveRows(ctx context.Context, rows []sharedintent.Row) (sharedintent.WriteReport, int, error) {
+func (r *Runner) writeActiveRows(ctx context.Context, rows []model.Row) (model.WriteReport, int, error) {
 	groups := groupCodeCallUpsertRows(rows)
 	if len(groups) == 0 {
-		return sharedintent.WriteReport{}, 0, nil
+		return model.WriteReport{}, 0, nil
 	}
 
 	sources := make([]string, 0, len(groups))
@@ -169,7 +169,7 @@ func (r *Runner) writeActiveRows(ctx context.Context, rows []sharedintent.Row) (
 	}
 	sort.Strings(sources)
 
-	var total sharedintent.WriteReport
+	var total model.WriteReport
 	doneSources := 0
 	for _, source := range sources {
 		group := groups[source]
@@ -232,8 +232,8 @@ func codeCallEvidenceSources() []string {
 	return []string{codecall.EvidenceSource, codecall.PythonMetaclassEvidenceSource}
 }
 
-func buildCodeCallRetractRows(rows []sharedintent.Row) []sharedintent.Row {
-	repositoryIDs := sharedintent.UniqueRepositoryIDs(rows)
+func buildCodeCallRetractRows(rows []model.Row) []model.Row {
+	repositoryIDs := model.UniqueRepositoryIDs(rows)
 	if len(repositoryIDs) == 0 {
 		return nil
 	}
@@ -244,14 +244,14 @@ func buildCodeCallRetractRows(rows []sharedintent.Row) []sharedintent.Row {
 	return buildCodeCallRepoRetractRows(repositoryIDs)
 }
 
-func buildCodeCallRepoRetractRows(repositoryIDs []string) []sharedintent.Row {
-	rows := make([]sharedintent.Row, 0, len(repositoryIDs))
+func buildCodeCallRepoRetractRows(repositoryIDs []string) []model.Row {
+	rows := make([]model.Row, 0, len(repositoryIDs))
 	for _, repositoryID := range repositoryIDs {
 		repositoryID = strings.TrimSpace(repositoryID)
 		if repositoryID == "" {
 			continue
 		}
-		rows = append(rows, sharedintent.Row{
+		rows = append(rows, model.Row{
 			RepositoryID: repositoryID,
 			Payload:      map[string]any{"repo_id": repositoryID},
 		})
@@ -259,11 +259,11 @@ func buildCodeCallRepoRetractRows(repositoryIDs []string) []sharedintent.Row {
 	return rows
 }
 
-func codeCallProjectionFilePaths(rows []sharedintent.Row) []string {
+func codeCallProjectionFilePaths(rows []model.Row) []string {
 	seen := make(map[string]struct{})
 	filePaths := make([]string, 0, len(rows))
 	for _, row := range rows {
-		for _, filePath := range payloadcore.SemanticPayloadStringSlice(row.Payload, "delta_file_paths") {
+		for _, filePath := range payload.SemanticPayloadStringSlice(row.Payload, "delta_file_paths") {
 			if _, ok := seen[filePath]; ok {
 				continue
 			}
@@ -278,11 +278,11 @@ func codeCallProjectionFilePaths(rows []sharedintent.Row) []string {
 func buildCodeCallDeltaRetractRows(
 	repositoryIDs []string,
 	deltaFilePathsByRepoID map[string][]string,
-) []sharedintent.Row {
-	rows := make([]sharedintent.Row, 0, len(repositoryIDs))
+) []model.Row {
+	rows := make([]model.Row, 0, len(repositoryIDs))
 	for _, repositoryID := range repositoryIDs {
 		filePaths := deltaFilePathsByRepoID[repositoryID]
-		rows = append(rows, sharedintent.Row{
+		rows = append(rows, model.Row{
 			RepositoryID: repositoryID,
 			Payload: map[string]any{
 				"repo_id":          repositoryID,
@@ -295,7 +295,7 @@ func buildCodeCallDeltaRetractRows(
 	return rows
 }
 
-func codeCallDeltaFilePathsByRepoIDFromRows(rows []sharedintent.Row) (map[string][]string, bool) {
+func codeCallDeltaFilePathsByRepoIDFromRows(rows []model.Row) (map[string][]string, bool) {
 	seenByRepoID := make(map[string]map[string]struct{})
 	hasDeltaScope := false
 	for _, row := range rows {
@@ -304,7 +304,7 @@ func codeCallDeltaFilePathsByRepoIDFromRows(rows []sharedintent.Row) (map[string
 			continue
 		}
 		hasDeltaScope = true
-		for _, filePath := range payloadcore.SemanticPayloadStringSlice(row.Payload, "delta_file_paths") {
+		for _, filePath := range payload.SemanticPayloadStringSlice(row.Payload, "delta_file_paths") {
 			seen := seenByRepoID[repositoryID]
 			if seen == nil {
 				seen = make(map[string]struct{})
@@ -329,8 +329,8 @@ func codeCallDeltaFilePathsByRepoIDFromRows(rows []sharedintent.Row) (map[string
 	return pathsByRepoID, hasDeltaScope
 }
 
-func groupCodeCallUpsertRows(rows []sharedintent.Row) map[string][]sharedintent.Row {
-	groups := make(map[string][]sharedintent.Row)
+func groupCodeCallUpsertRows(rows []model.Row) map[string][]model.Row {
+	groups := make(map[string][]model.Row)
 	for _, row := range rows {
 		if !isCodeCallEdgeRow(row) {
 			continue
@@ -341,7 +341,7 @@ func groupCodeCallUpsertRows(rows []sharedintent.Row) map[string][]sharedintent.
 	return groups
 }
 
-func acceptedGenerationID(rows []sharedintent.Row) string {
+func acceptedGenerationID(rows []model.Row) string {
 	for _, row := range rows {
 		if generationID := strings.TrimSpace(row.GenerationID); generationID != "" {
 			return generationID
@@ -350,7 +350,7 @@ func acceptedGenerationID(rows []sharedintent.Row) string {
 	return ""
 }
 
-func isCodeCallEdgeRow(row sharedintent.Row) bool {
+func isCodeCallEdgeRow(row model.Row) bool {
 	if row.Payload == nil {
 		return false
 	}
@@ -363,7 +363,7 @@ func isCodeCallEdgeRow(row sharedintent.Row) bool {
 	return codeCallRowPayloadString(row, "caller_entity_id") != "" && codeCallRowPayloadString(row, "callee_entity_id") != ""
 }
 
-func codeCallRowEvidenceSource(row sharedintent.Row) string {
+func codeCallRowEvidenceSource(row model.Row) string {
 	if source := strings.TrimSpace(codeCallRowPayloadString(row, "evidence_source")); source != "" {
 		return source
 	}
@@ -373,7 +373,7 @@ func codeCallRowEvidenceSource(row sharedintent.Row) string {
 	return codecall.EvidenceSource
 }
 
-func codeCallRowPayloadString(row sharedintent.Row, key string) string {
+func codeCallRowPayloadString(row model.Row, key string) string {
 	if row.Payload == nil {
 		return ""
 	}

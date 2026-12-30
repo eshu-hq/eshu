@@ -17,7 +17,7 @@ import (
 
 	"go.opentelemetry.io/otel/metric/noop"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	statussummary "github.com/eshu-hq/eshu/go/internal/reducer/status/summary"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -219,7 +219,7 @@ func TestStatusSummaryWriterNeedsTransactions(t *testing.T) {
 // when enabled without touching the rest of the service, and turns a bad
 // interval into the startup error.
 func TestWithStatusSummaryWriterSetsOnlyTheWriter(t *testing.T) {
-	base := reducer.Service{PollInterval: 3 * time.Second, Workers: 7}
+	base := engine.Service{PollInterval: 3 * time.Second, Workers: 7}
 
 	off, err := WithStatusSummaryWriter(base, true, envMap(nil), refusingDatabase{t}, nil, nil, nil)
 	if err != nil || off.StatusSummaryWriter != nil {

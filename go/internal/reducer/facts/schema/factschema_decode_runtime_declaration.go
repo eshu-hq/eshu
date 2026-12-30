@@ -9,7 +9,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	runtimedeclarationv1 "github.com/eshu-hq/eshu-sdk/factschema/runtimedeclaration/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // DecodeRuntimeDeclarationVersion decodes one runtime_declaration.version
@@ -29,10 +29,10 @@ import (
 func DecodeRuntimeDeclarationVersion(env facts.Envelope) (runtimedeclarationv1.Version, error) {
 	version, err := factschema.DecodeRuntimeDeclarationVersion(FactschemaEnvelope(env))
 	if err != nil {
-		return runtimedeclarationv1.Version{}, factdecode.NewFactDecodeError(factschema.FactKindRuntimeDeclarationVersion, err)
+		return runtimedeclarationv1.Version{}, decode.NewFactDecodeError(factschema.FactKindRuntimeDeclarationVersion, err)
 	}
 	if field, negative := negativeVersionPart(version); negative {
-		return runtimedeclarationv1.Version{}, factdecode.NewFactDecodeError(
+		return runtimedeclarationv1.Version{}, decode.NewFactDecodeError(
 			factschema.FactKindRuntimeDeclarationVersion,
 			&factschema.DecodeError{
 				FactKind:       factschema.FactKindRuntimeDeclarationVersion,

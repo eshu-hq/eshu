@@ -3,7 +3,7 @@
 
 package escalation
 
-import "github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
+import "github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy"
 
 // iamPrimitiveArmStatus is the outcome of evaluating whether a principal holds a
 // primitive: armed, blocked by a Deny, or simply not granted.
@@ -29,7 +29,7 @@ const (
 // no package outside iampolicy can attach methods to it. The escalation
 // primitive vocabulary it reads is owned by this package
 // (iam_escalation_catalog.go), not by the reducer root.
-func grantArmStatus(g iampolicy.PrincipalGrant, primitive iamEscalationPrimitive) iamPrimitiveArmStatus {
+func grantArmStatus(g policy.PrincipalGrant, primitive iamEscalationPrimitive) iamPrimitiveArmStatus {
 	for _, action := range primitive.Actions {
 		if g.Denied(action) {
 			return iamPrimitiveDenied
@@ -50,32 +50,32 @@ func grantArmStatus(g iampolicy.PrincipalGrant, primitive iamEscalationPrimitive
 // catalog-relevant action are counted as the matching skip reason so an operator
 // sees why a primitive that "looks" granted did not arm; sts:AssumeRole anywhere
 // is counted as deferred.
-func buildIAMPrincipalGrant(statements []iampolicy.Statement, tally *iamEscalationTally) iampolicy.PrincipalGrant {
-	grant := iampolicy.PrincipalGrant{
+func buildIAMPrincipalGrant(statements []policy.Statement, tally *iamEscalationTally) policy.PrincipalGrant {
+	grant := policy.PrincipalGrant{
 		TrustedActions:     make(map[string]struct{}),
 		DenyActions:        make(map[string]struct{}),
-		StatementsByAction: make(map[string][]iampolicy.Statement),
+		StatementsByAction: make(map[string][]policy.Statement),
 	}
 	catalogActions := iamEscalationCatalogActions()
 	deferredCounted := false
 
 	for _, statement := range statements {
-		shape := iampolicy.Classify(statement)
+		shape := policy.Classify(statement)
 		actions := shape.Actions
 
-		if shape.Effect == iampolicy.EffectDeny {
+		if shape.Effect == policy.EffectDeny {
 			for _, action := range actions {
 				grant.DenyActions[action] = struct{}{}
 			}
 			continue
 		}
-		if shape.Effect != iampolicy.EffectAllow {
+		if shape.Effect != policy.EffectAllow {
 			continue
 		}
 
 		// sts:AssumeRole is recognized and deferred to the CAN_ASSUME edge. Count it
 		// once per principal regardless of how many statements carry it.
-		if !deferredCounted && iampolicy.AllowStatementTouches(actions, iamEscalationStsAssumeRoleAction) {
+		if !deferredCounted && policy.AllowStatementTouches(actions, iamEscalationStsAssumeRoleAction) {
 			tally.deferredCanAssume++
 			deferredCounted = true
 		}
@@ -84,7 +84,7 @@ func buildIAMPrincipalGrant(statements []iampolicy.Statement, tally *iamEscalati
 			// Cannot be conservatively trusted. If it carries a catalog action, count
 			// the precise reason so the skip is visible rather than silent. It does not
 			// contribute to trustedActions.
-			if iampolicy.StatementTouchesCatalog(actions, catalogActions) {
+			if policy.StatementTouchesCatalog(actions, catalogActions) {
 				if shape.HasConditions {
 					tally.skippedConditioned++
 				} else {

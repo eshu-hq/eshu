@@ -13,7 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sbomattest"
+	sbomattest "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/sbom"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/ssm"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/ssmhost"

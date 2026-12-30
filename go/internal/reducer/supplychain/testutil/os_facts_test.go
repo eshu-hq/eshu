@@ -6,7 +6,7 @@ package testutil
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 func TestOSFactBuilders(t *testing.T) {
@@ -67,7 +67,7 @@ func TestOSFactBuilders(t *testing.T) {
 		t.Fatalf("WithVendorLinePURL purl = %v", got)
 	}
 
-	ids := PackageFactIDs([]supplychainmodel.AffectedPackage{{}, {}})
+	ids := PackageFactIDs([]model.AffectedPackage{{}, {}})
 	if len(ids) != 2 {
 		t.Fatalf("PackageFactIDs = %v, want 2 entries", ids)
 	}

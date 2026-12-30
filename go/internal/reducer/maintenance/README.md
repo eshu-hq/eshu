@@ -75,6 +75,6 @@ parent-level instrument.
 ## Related docs
 
 - `go/internal/reducer/README.md`
-- `go/internal/reducer/recovery-runners.md`
-- `go/internal/reducer/sharedintent/README.md`
+- `go/internal/reducer/maintenance/recovery-runners.md`
+- `go/internal/reducer/intents/shared/model/README.md`
 - `docs/internal/observability/telemetry-coverage.md`

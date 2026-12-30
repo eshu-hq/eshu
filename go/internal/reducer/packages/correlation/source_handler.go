@@ -13,11 +13,11 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/admissiondecision"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	admissiondecision "github.com/eshu-hq/eshu/go/internal/reducer/engine/admission/decision"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -65,7 +65,7 @@ type ManifestDependencyRefusingLoader interface {
 // against active repository remotes and admits Git manifest consumption
 // correlations when registry identity and source declarations agree.
 type PackageSourceHandler struct {
-	FactLoader              factload.FactLoader
+	FactLoader              load.FactLoader
 	Writer                  PackageWriter
 	Instruments             *telemetry.Instruments
 	AdmissionDecisionWriter admissiondecision.AdmissionDecisionWriter
@@ -75,7 +75,7 @@ type PackageSourceHandler struct {
 	// joins. When nil the join is skipped so the package-registry deployment
 	// profile stays fact-only; the existing repo-dependency projection lane
 	// drains the intents into canonical DEPENDS_ON edges (issue #3579).
-	RepoDependencyIntentWriter crossrepo.RepoDependencyIntentWriter
+	RepoDependencyIntentWriter repo.RepoDependencyIntentWriter
 	// ProvenanceEdgeWriter projects exact/derived package-ownership and
 	// package-publication decisions into canonical Repository-[:PUBLISHES]->
 	// Package|PackageVersion graph edges (issue #5457). When nil the
@@ -104,7 +104,7 @@ func (h PackageSourceHandler) Handle(
 		return reducercontract.Result{}, fmt.Errorf("package correlation writer is required")
 	}
 
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
@@ -196,7 +196,7 @@ func (h PackageSourceHandler) projectConsumptionRepoDependencyEdges(
 	consumptionDecisions []PackageConsumptionDecision,
 	ownershipDecisions []PackageSourceDecision,
 	publicationDecisions []PackagePublicationDecision,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	if h.RepoDependencyIntentWriter == nil {
 		return nil, nil
 	}
@@ -222,7 +222,7 @@ func (h PackageSourceHandler) projectConsumptionRepoDependencyEdges(
 		h.emitRepoEdgeCounter(ctx, "skipped_no_owner", len(refreshIntents))
 	}
 
-	intents := make([]sharedintent.Row, 0, len(upsertIntents)+len(refreshIntents))
+	intents := make([]model.Row, 0, len(upsertIntents)+len(refreshIntents))
 	intents = append(intents, upsertIntents...)
 	intents = append(intents, refreshIntents...)
 	if len(intents) == 0 {
@@ -288,7 +288,7 @@ func (h PackageSourceHandler) loadActiveRepositoryFacts(ctx context.Context) ([]
 	}
 	repositories, err := loader.ListActiveRepositoryFacts(telemetry.ContextWithRepositoryCatalogDomain(ctx, string(reducercontract.DomainPackageSourceCorrelation)))
 	if err != nil {
-		return nil, factload.ClassifyFactLoadError(err)
+		return nil, load.ClassifyFactLoadError(err)
 	}
 	return repositories, nil
 }
@@ -318,10 +318,10 @@ func (h PackageSourceHandler) loadActivePackageManifestDependencyFacts(
 		filter.PackageNames,
 	)
 	if err != nil {
-		return nil, factload.ClassifyFactLoadError(err)
+		return nil, load.ClassifyFactLoadError(err)
 	}
 	if refused {
-		return nil, factload.ClassifyFactLoadError(fmt.Errorf(
+		return nil, load.ClassifyFactLoadError(fmt.Errorf(
 			"package source correlation manifest dependency base refused without an error",
 		))
 	}
@@ -357,7 +357,7 @@ func (h PackageSourceHandler) emitCounters(
 // its own repository load on the same check.
 func HasPackageSourceRepositoryFact(envelopes []facts.Envelope) bool {
 	for _, envelope := range envelopes {
-		if envelope.FactKind == factload.FactKindRepository {
+		if envelope.FactKind == load.FactKindRepository {
 			return true
 		}
 	}
@@ -401,7 +401,7 @@ func packageSourceFactKinds() []string {
 		chain.PackageRegistrySourceHintFactKind,
 		chain.PackageRegistryPackageFactKind,
 		chain.PackageRegistryPackageVersionFactKind,
-		factload.FactKindRepository,
+		load.FactKindRepository,
 	}
 }
 

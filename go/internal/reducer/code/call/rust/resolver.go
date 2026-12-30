@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 )
@@ -25,7 +25,7 @@ func Resolvers() []shared.Resolver {
 
 func resolveRustTraitBoundReceiverCallee(ctx shared.ResolveContext) (string, string, codeprovenance.Method) {
 	methodName := ctx.CallName()
-	receiverType := strings.TrimSpace(payloadcore.AnyToString(ctx.Call["inferred_obj_type"]))
+	receiverType := strings.TrimSpace(payload.AnyToString(ctx.Call["inferred_obj_type"]))
 	if methodName == "" || receiverType == "" || !rustReceiverMethodCall(ctx.Call) {
 		return "", "", ""
 	}
@@ -51,7 +51,7 @@ func resolveRustTraitBoundReceiverCallee(ctx shared.ResolveContext) (string, str
 }
 
 func rustReceiverMethodCall(call map[string]any) bool {
-	fullName := strings.TrimSpace(payloadcore.AnyToString(call["full_name"]))
+	fullName := strings.TrimSpace(payload.AnyToString(call["full_name"]))
 	dot := strings.LastIndex(fullName, ".")
 	return dot > 0 && dot < len(fullName)-1 && !strings.Contains(fullName[:dot], "::")
 }
@@ -65,7 +65,7 @@ func rustContainingFunctionItem(ctx shared.ResolveContext) map[string]any {
 		best      map[string]any
 		bestWidth int
 	)
-	for _, item := range payloadcore.MapSlice(ctx.FileData["functions"]) {
+	for _, item := range payload.MapSlice(ctx.FileData["functions"]) {
 		startLine := shared.PayloadInt(item["line_number"], item["start_line"])
 		endLine := shared.PayloadInt(item["end_line"])
 		if startLine <= 0 {
@@ -100,7 +100,7 @@ func rustTraitBoundsForType(function map[string]any, receiverType string) []stri
 		for _, bound := range strings.Split(bounds, "+") {
 			traitName := rustTraitBoundName(bound)
 			if traitName != "" {
-				out = payloadcore.AppendUniqueString(out, traitName)
+				out = payload.AppendUniqueString(out, traitName)
 			}
 		}
 	}

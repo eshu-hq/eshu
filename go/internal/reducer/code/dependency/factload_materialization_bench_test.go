@@ -12,7 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/owners"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/shell"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 // benchFactloadCorpusEnvelopes returns a synthetic generation covering every
@@ -24,14 +24,14 @@ import (
 func benchFactloadCorpusEnvelopes(n int) []facts.Envelope {
 	envelopes := make([]facts.Envelope, 0, 6*n+1)
 	envelopes = append(envelopes, facts.Envelope{
-		FactKind: factload.FactKindRepository,
+		FactKind: load.FactKindRepository,
 		FactID:   "fact-repo",
 		Payload:  map[string]any{"repo_id": "bench-repo"},
 	})
 	for i := 0; i < n; i++ {
 		envelopes = append(envelopes,
 			facts.Envelope{
-				FactKind: factload.FactKindCodeownersOwnership,
+				FactKind: load.FactKindCodeownersOwnership,
 				FactID:   fmt.Sprintf("fact-codeowners-%d", i),
 				Payload:  map[string]any{"repo_id": "bench-repo"},
 			},
@@ -57,17 +57,17 @@ func benchFactloadCorpusEnvelopes(n int) []facts.Envelope {
 				},
 			},
 			facts.Envelope{
-				FactKind: factload.FactKindContentEntity,
+				FactKind: load.FactKindContentEntity,
 				FactID:   fmt.Sprintf("fact-entity-%d", i),
 				Payload:  map[string]any{"repo_id": "bench-repo"},
 			},
 			facts.Envelope{
-				FactKind: factload.FactKindFile,
+				FactKind: load.FactKindFile,
 				FactID:   fmt.Sprintf("fact-file-%d", i),
 				Payload:  map[string]any{"repo_id": "bench-repo"},
 			},
 			facts.Envelope{
-				FactKind: factload.FactKindSubmodulePin,
+				FactKind: load.FactKindSubmodulePin,
 				FactID:   fmt.Sprintf("fact-submodule-%d", i),
 				Payload:  map[string]any{"repo_id": "bench-repo"},
 			},
@@ -120,7 +120,7 @@ func TestFactloadMaterializationWrappersReturnSeededEnvelopes(t *testing.T) {
 	loader := &stubFactLoader{envelopes: envelopes}
 	ctx := context.Background()
 
-	wrappers := map[string]func(context.Context, factload.FactLoader, string, string) ([]facts.Envelope, error){
+	wrappers := map[string]func(context.Context, load.FactLoader, string, string) ([]facts.Envelope, error){
 		"codeowners":    owners.LoadMaterializationFacts,
 		"documentation": loadDocumentationMaterializationFacts,
 		"rationale":     loadRationaleMaterializationFacts,
@@ -176,7 +176,7 @@ func BenchmarkFactloadWrapperFrameOverhead(b *testing.B) {
 		b.ReportAllocs()
 		b.ResetTimer()
 		for i := 0; i < b.N; i++ {
-			got, err := factload.LoadFactsForKinds(ctx, loader, "scope", "gen", owners.MaterializationFactKinds())
+			got, err := load.LoadFactsForKinds(ctx, loader, "scope", "gen", owners.MaterializationFactKinds())
 			if err != nil {
 				b.Fatalf("error = %v", err)
 			}

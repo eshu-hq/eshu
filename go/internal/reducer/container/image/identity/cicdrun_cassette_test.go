@@ -20,7 +20,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
 )
 
@@ -92,8 +92,8 @@ func TestSupplyChainDemoCICDCassetteProducesLambdaImageBuiltFromRow(t *testing.T
 
 	envelopes := activeLambdaImageGeneration(replaySupplyChainDemoCICDCassette(t))
 	envelopes = append(envelopes, replayCassette(t, "ociregistry", "supply-chain-demo.json")...)
-	decisions := containerimage.BuildContainerImageIdentityDecisions(envelopes)
-	rows := containerimage.ContainerImageBuiltFromRowsForReplayTest(decisions)
+	decisions := identity.BuildContainerImageIdentityDecisions(envelopes)
+	rows := identity.ContainerImageBuiltFromRowsForReplayTest(decisions)
 	want := map[string]any{"digest": lambdaImageDigest, "repository_id": lambdaImageRepository}
 	matches := 0
 	for _, row := range rows {

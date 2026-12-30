@@ -12,7 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 type recordingWorkloadDependencyEdgeWriter struct {
@@ -23,19 +23,19 @@ type recordingWorkloadDependencyEdgeWriter struct {
 type sharedEdgeWriteCall struct {
 	domain         string
 	evidenceSource string
-	rows           []sharedintent.Row
+	rows           []model.Row
 }
 
 func (r *recordingWorkloadDependencyEdgeWriter) RetractEdges(
 	_ context.Context,
 	domain string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	evidenceSource string,
 ) error {
 	r.retractCalls = append(r.retractCalls, sharedEdgeWriteCall{
 		domain:         domain,
 		evidenceSource: evidenceSource,
-		rows:           append([]sharedintent.Row(nil), rows...),
+		rows:           append([]model.Row(nil), rows...),
 	})
 	return nil
 }
@@ -43,15 +43,15 @@ func (r *recordingWorkloadDependencyEdgeWriter) RetractEdges(
 func (r *recordingWorkloadDependencyEdgeWriter) WriteEdges(
 	_ context.Context,
 	domain string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	evidenceSource string,
-) (sharedintent.WriteReport, error) {
+) (model.WriteReport, error) {
 	r.writeCalls = append(r.writeCalls, sharedEdgeWriteCall{
 		domain:         domain,
 		evidenceSource: evidenceSource,
-		rows:           append([]sharedintent.Row(nil), rows...),
+		rows:           append([]model.Row(nil), rows...),
 	})
-	return sharedintent.WriteReport{}, nil
+	return model.WriteReport{}, nil
 }
 
 func TestWorkloadMaterializationHandlerReconcilesWorkloadDependencies(t *testing.T) {

@@ -8,8 +8,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // iamPermissionEnvelope builds an aws_iam_permission fact envelope for the
@@ -74,10 +74,10 @@ func TestExtractIAMCanAssumeEdgeRowsResolvesRoleAndUser(t *testing.T) {
 		t.Fatalf("len(rows) = %d, want 2", len(rows))
 	}
 
-	roleUID := cloudjoin.CloudResourceUID(acct, "aws-global", "aws_iam_role", roleARN)
+	roleUID := join.CloudResourceUID(acct, "aws-global", "aws_iam_role", roleARN)
 	wantPrincipalUIDs := map[string]string{
-		cloudjoin.CloudResourceUID(acct, "aws-global", "aws_iam_role", assumingRoleARN): iamCanAssumePrincipalKindRole,
-		cloudjoin.CloudResourceUID(acct, "aws-global", "aws_iam_user", assumingUserARN): iamCanAssumePrincipalKindUser,
+		join.CloudResourceUID(acct, "aws-global", "aws_iam_role", assumingRoleARN): iamCanAssumePrincipalKindRole,
+		join.CloudResourceUID(acct, "aws-global", "aws_iam_user", assumingUserARN): iamCanAssumePrincipalKindUser,
 	}
 	for _, row := range rows {
 		if got := payloadcore.AnyToString(row["role_uid"]); got != roleUID {
@@ -220,7 +220,7 @@ func TestExtractIAMCanAssumeEdgeRowsSelfAssumeAndDuplicateDedupe(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("len(rows) = %d, want 1 (self-assume skipped, duplicates deduped)", len(rows))
 	}
-	wantPrincipal := cloudjoin.CloudResourceUID(acct, "aws-global", "aws_iam_role", assumingARN)
+	wantPrincipal := join.CloudResourceUID(acct, "aws-global", "aws_iam_role", assumingARN)
 	if got := payloadcore.AnyToString(rows[0]["principal_uid"]); got != wantPrincipal {
 		t.Fatalf("principal_uid = %q, want %q", got, wantPrincipal)
 	}
@@ -250,7 +250,7 @@ func TestExtractIAMCanAssumeEdgeRowsCrossAccountResolvesWhenScanned(t *testing.T
 	if len(rows) != 1 {
 		t.Fatalf("len(rows) = %d, want 1 cross-account edge", len(rows))
 	}
-	wantPrincipal := cloudjoin.CloudResourceUID(otherAcct, "aws-global", "aws_iam_role", crossAccountRole)
+	wantPrincipal := join.CloudResourceUID(otherAcct, "aws-global", "aws_iam_role", crossAccountRole)
 	if got := payloadcore.AnyToString(rows[0]["principal_uid"]); got != wantPrincipal {
 		t.Fatalf("principal_uid = %q, want %q", got, wantPrincipal)
 	}

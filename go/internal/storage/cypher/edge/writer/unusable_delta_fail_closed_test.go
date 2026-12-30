@@ -11,12 +11,13 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/inheritance"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/shell"
+	sqlrelationship "github.com/eshu-hq/eshu/go/internal/reducer/code/sql/relationship"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/inheritance"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sqlrelationship"
+	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
@@ -128,7 +129,7 @@ func unusableDeltaCases() []unusableDeltaCase {
 				writer *capturingIntentWriter,
 				intent reducercontract.Intent,
 			) error {
-				handler := reducer.RationaleEdgeMaterializationHandler{FactLoader: loader, IntentWriter: writer}
+				handler := dependency.RationaleEdgeMaterializationHandler{FactLoader: loader, IntentWriter: writer}
 				_, err := handler.Handle(ctx, intent)
 				return err
 			},

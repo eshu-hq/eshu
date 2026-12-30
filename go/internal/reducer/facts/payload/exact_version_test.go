@@ -6,7 +6,7 @@ package payload_test
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // A Gradle selector names no single version, so the reducer backstop must
@@ -23,7 +23,7 @@ func TestExactManifestDependencyVersionRejectsGradleSelectors(t *testing.T) {
 		"1.0!!", "[1.0,2.0)!!1.5",
 		"1.0@jar", "1.0@aar",
 	} {
-		if got, ok := payloadcore.ExactManifestDependencyVersion(raw); ok {
+		if got, ok := payload.ExactManifestDependencyVersion(raw); ok {
 			t.Errorf("ExactManifestDependencyVersion(%q) = %q, true; want rejected", raw, got)
 		}
 	}
@@ -38,7 +38,7 @@ func TestExactManifestDependencyVersionKeepsExactVersions(t *testing.T) {
 		"1.2.3", "1.2.3-SNAPSHOT", "1.2.3-rc1", "1.0.0.Final", "31.1-jre",
 		"1.0.0+build.1", "0.3.1+zstd.1.5.5", "1.0-latest", "latest-release", "v1.2.3",
 	} {
-		if got, ok := payloadcore.ExactManifestDependencyVersion(raw); !ok || got != raw {
+		if got, ok := payload.ExactManifestDependencyVersion(raw); !ok || got != raw {
 			t.Errorf("ExactManifestDependencyVersion(%q) = %q, %v; want %q, true", raw, got, ok, raw)
 		}
 	}

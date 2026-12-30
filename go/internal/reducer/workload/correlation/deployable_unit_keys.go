@@ -11,7 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 func deployableUnitKeyFromPath(repoName, relativePath string) string {
@@ -74,11 +74,11 @@ func deployableUnitKeys(candidate workload.WorkloadCandidate) []string {
 	for key := range keys {
 		values = append(values, key)
 	}
-	return payloadcore.UniqueSortedStrings(values)
+	return payload.UniqueSortedStrings(values)
 }
 
 func deployableUnitCorrelationEntityKeys(intent reducercontract.Intent) (map[string]struct{}, error) {
-	entityKeys := payloadcore.UniqueSortedStrings(intent.EntityKeys)
+	entityKeys := payload.UniqueSortedStrings(intent.EntityKeys)
 	if len(entityKeys) == 0 {
 		return nil, fmt.Errorf(
 			"deployable unit correlation intent %q must include at least one entity key",
@@ -124,5 +124,5 @@ func candidateIdentityKeys(candidate workload.WorkloadCandidate) []string {
 // moved to the shared tier with the platform family (#6061), which compares the
 // same entity keys when it picks a workload-replay anchor.
 func normalizedEntityKey(key string) string {
-	return payloadcore.NormalizedEntityKey(key)
+	return payload.NormalizedEntityKey(key)
 }

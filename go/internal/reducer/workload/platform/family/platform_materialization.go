@@ -11,8 +11,8 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
@@ -102,7 +102,7 @@ type PlatformMaterializationHandler struct {
 	Writer                          PlatformMaterializationWriter
 	CrossRepoResolver               CrossRepoRelationshipResolver
 	WorkloadMaterializationReplayer WorkloadMaterializationReplayer
-	PhasePublisher                  gpphase.PhasePublisher
+	PhasePublisher                  readiness.PhasePublisher
 }
 
 // platformMaterializationTiming records success-path stage timings for the
@@ -208,13 +208,13 @@ func (h PlatformMaterializationHandler) Handle(
 	if err := publishIntentPhase(
 		ctx,
 		h.PhasePublisher,
-		gpphase.IntentAnchor{
+		readiness.IntentAnchor{
 			ScopeID:      intent.ScopeID,
 			GenerationID: intent.GenerationID,
 			EntityKeys:   intent.EntityKeys,
 		},
-		gpphase.KeyspaceServiceUID,
-		gpphase.PhaseDeploymentMapping,
+		readiness.KeyspaceServiceUID,
+		readiness.PhaseDeploymentMapping,
 		time.Now().UTC(),
 	); err != nil {
 		return reducercontract.Result{}, err
@@ -317,7 +317,7 @@ func logPlatformMaterializationCompleted(
 }
 
 func platformMaterializationWriteFromIntent(intent reducercontract.Intent) (PlatformMaterializationWrite, error) {
-	entityKeys := payloadcore.UniqueSortedStrings(intent.EntityKeys)
+	entityKeys := payload.UniqueSortedStrings(intent.EntityKeys)
 	if len(entityKeys) == 0 {
 		return PlatformMaterializationWrite{}, fmt.Errorf(
 			"platform materialization intent %q must include at least one entity key",
@@ -325,7 +325,7 @@ func platformMaterializationWriteFromIntent(intent reducercontract.Intent) (Plat
 		)
 	}
 
-	relatedScopeIDs := payloadcore.UniqueSortedStrings(append(intent.RelatedScopeIDs, intent.ScopeID))
+	relatedScopeIDs := payload.UniqueSortedStrings(append(intent.RelatedScopeIDs, intent.ScopeID))
 	if len(relatedScopeIDs) == 0 {
 		return PlatformMaterializationWrite{}, fmt.Errorf(
 			"platform materialization intent %q must include at least one related scope id",
@@ -356,7 +356,7 @@ func workloadMaterializationReplayEntityKey(intent reducercontract.Intent) strin
 		if entityKey == "" || isNonRepositoryReplayKey(entityKey) {
 			continue
 		}
-		if alias := payloadcore.NormalizedEntityKey(entityKey); alias != "" {
+		if alias := payload.NormalizedEntityKey(entityKey); alias != "" {
 			return "repo:" + alias
 		}
 	}
@@ -364,7 +364,7 @@ func workloadMaterializationReplayEntityKey(intent reducercontract.Intent) strin
 }
 
 func workloadMaterializationReplayScopes(intent reducercontract.Intent) []string {
-	return payloadcore.UniqueSortedStrings(append(intent.RelatedScopeIDs, intent.ScopeID))
+	return payload.UniqueSortedStrings(append(intent.RelatedScopeIDs, intent.ScopeID))
 }
 
 func isNonRepositoryReplayKey(entityKey string) bool {
@@ -385,20 +385,20 @@ func isNonRepositoryReplayKey(entityKey string) bool {
 // [gpphase.StateForIntent]; the write belongs to whoever holds the publisher.
 func publishIntentPhase(
 	ctx context.Context,
-	publisher gpphase.PhasePublisher,
-	anchor gpphase.IntentAnchor,
-	keyspace gpphase.Keyspace,
-	phase gpphase.Phase,
+	publisher readiness.PhasePublisher,
+	anchor readiness.IntentAnchor,
+	keyspace readiness.Keyspace,
+	phase readiness.Phase,
 	observedAt time.Time,
 ) error {
 	if publisher == nil {
 		return nil
 	}
-	state, ok := gpphase.StateForIntent(anchor, keyspace, phase, observedAt)
+	state, ok := readiness.StateForIntent(anchor, keyspace, phase, observedAt)
 	if !ok {
 		return nil
 	}
-	if err := publisher.PublishGraphProjectionPhases(ctx, []gpphase.PhaseState{state}); err != nil {
+	if err := publisher.PublishGraphProjectionPhases(ctx, []readiness.PhaseState{state}); err != nil {
 		return fmt.Errorf("publish %s phase: %w", phase, err)
 	}
 	return nil

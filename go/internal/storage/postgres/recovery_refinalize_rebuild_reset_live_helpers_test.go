@@ -16,8 +16,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/accepted"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
 
 // Real-Postgres proofs for the #4594 disaster-recovery rebuild.
@@ -326,11 +327,11 @@ func refinalizeResetLaneRunner(
 	queue reducerqueue.ReducerQueue,
 	writer sharedintent.EdgeWriter,
 	suffix string,
-) *reducer.RepoDependencyProjectionRunner {
+) *dependency.RepoDependencyProjectionRunner {
 	const partitionCount = 1_000_000_000
 	partitionID := int(crc32.ChecksumIEEE([]byte(suffix)) % partitionCount)
 	store := NewSharedIntentStore(SQLDB{DB: database})
-	return &reducer.RepoDependencyProjectionRunner{
+	return &dependency.RepoDependencyProjectionRunner{
 		IntentReader:                    store,
 		LeaseManager:                    store,
 		AcceptanceUnitGate:              NewRepoDependencyAcceptanceUnitGate(SQLDB{DB: database}),
@@ -338,7 +339,7 @@ func refinalizeResetLaneRunner(
 		WorkloadMaterializationReplayer: queue,
 		WorkloadReadinessPrefetch:       NewGraphProjectionReadinessPrefetch(SQLDB{DB: database}),
 		AcceptedGen:                     refinalizeResetGatedAcceptedGen(database),
-		Config: reducer.RepoDependencyProjectionRunnerConfig{
+		Config: dependency.RepoDependencyProjectionRunnerConfig{
 			LeaseOwner:            "refinalize-reset-lane-" + suffix,
 			PollInterval:          time.Millisecond,
 			LeaseTTL:              35 * time.Second,

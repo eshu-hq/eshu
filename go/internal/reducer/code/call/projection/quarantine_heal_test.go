@@ -10,7 +10,7 @@ import (
 
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // statefulCodeCallProjectionEdgeWriter models the graph as an edge set so the
@@ -21,7 +21,7 @@ type statefulCodeCallProjectionEdgeWriter struct {
 	edges map[string]struct{}
 }
 
-func codeCallHealEdgeKey(row sharedintent.Row) string {
+func codeCallHealEdgeKey(row model.Row) string {
 	repo, _ := row.Payload["repo_id"].(string)
 	caller, _ := row.Payload["caller_entity_id"].(string)
 	callee, _ := row.Payload["callee_entity_id"].(string)
@@ -31,7 +31,7 @@ func codeCallHealEdgeKey(row sharedintent.Row) string {
 // codeCallHealRetractRepoID resolves the retracted repository the way the real
 // writer does: retract rows carry only RepositoryID plus a repo_id payload
 // (buildCodeCallRetractRows), so the retract is repo-scoped.
-func codeCallHealRetractRepoID(row sharedintent.Row) string {
+func codeCallHealRetractRepoID(row model.Row) string {
 	if row.RepositoryID != "" {
 		return row.RepositoryID
 	}
@@ -39,7 +39,7 @@ func codeCallHealRetractRepoID(row sharedintent.Row) string {
 	return repo
 }
 
-func (w *statefulCodeCallProjectionEdgeWriter) RetractEdges(_ context.Context, _ string, rows []sharedintent.Row, _ string) error {
+func (w *statefulCodeCallProjectionEdgeWriter) RetractEdges(_ context.Context, _ string, rows []model.Row, _ string) error {
 	if w.edges == nil {
 		w.edges = map[string]struct{}{}
 	}
@@ -54,14 +54,14 @@ func (w *statefulCodeCallProjectionEdgeWriter) RetractEdges(_ context.Context, _
 	return nil
 }
 
-func (w *statefulCodeCallProjectionEdgeWriter) WriteEdges(_ context.Context, _ string, rows []sharedintent.Row, _ string) (sharedintent.WriteReport, error) {
+func (w *statefulCodeCallProjectionEdgeWriter) WriteEdges(_ context.Context, _ string, rows []model.Row, _ string) (model.WriteReport, error) {
 	if w.edges == nil {
 		w.edges = map[string]struct{}{}
 	}
 	for _, row := range rows {
 		w.edges[codeCallHealEdgeKey(row)] = struct{}{}
 	}
-	return sharedintent.WriteReport{}, nil
+	return model.WriteReport{}, nil
 }
 
 func (w *statefulCodeCallProjectionEdgeWriter) has(scope, caller, callee string) bool {
@@ -69,8 +69,8 @@ func (w *statefulCodeCallProjectionEdgeWriter) has(scope, caller, callee string)
 	return ok
 }
 
-func quarantineHealCodeCallRow(intentID, genID, callee string, now time.Time) sharedintent.Row {
-	return sharedintent.Row{
+func quarantineHealCodeCallRow(intentID, genID, callee string, now time.Time) model.Row {
+	return model.Row{
 		IntentID:         intentID,
 		ProjectionDomain: reducercontract.DomainCodeCalls,
 		PartitionKey:     "caller->" + callee,
@@ -106,7 +106,7 @@ func TestCodeCallQuarantinedFileHealsOnNextValidGeneration(t *testing.T) {
 	writer := &statefulCodeCallProjectionEdgeWriter{}
 
 	// Cycle 1: G accepted and projected. Both files' edges land.
-	genG := map[string][]sharedintent.Row{"scope-a|repo-a|run-1": {
+	genG := map[string][]model.Row{"scope-a|repo-a|run-1": {
 		quarantineHealCodeCallRow("intent-g-1", "gen-g", "callee-file-1", now),
 		quarantineHealCodeCallRow("intent-g-2", "gen-g", "callee-file-2", now),
 	}}
@@ -131,7 +131,7 @@ func TestCodeCallQuarantinedFileHealsOnNextValidGeneration(t *testing.T) {
 
 	// Cycle 2: G's replayed rows drain under the emitted full successor. The
 	// F5 forced retract wipes the scope and nothing writes.
-	genGDrain := map[string][]sharedintent.Row{"scope-a|repo-a|run-1": {
+	genGDrain := map[string][]model.Row{"scope-a|repo-a|run-1": {
 		quarantineHealCodeCallRow("intent-g-3", "gen-g", "callee-file-1", now),
 		quarantineHealCodeCallRow("intent-g-4", "gen-g", "callee-file-2", now),
 	}}
@@ -166,7 +166,7 @@ func TestCodeCallQuarantinedFileHealsOnNextValidGeneration(t *testing.T) {
 
 	// Cycle 3: F accepted, but file 2's fact quarantined upstream, so F emits
 	// only file 1. The transient loss is visible: file 2 stays absent.
-	genF := map[string][]sharedintent.Row{"scope-a|repo-a|run-1": {
+	genF := map[string][]model.Row{"scope-a|repo-a|run-1": {
 		quarantineHealCodeCallRow("intent-f-1", "gen-f", "callee-file-1", now),
 	}}
 	readerF := &fakeCodeCallIntentStore{
@@ -193,7 +193,7 @@ func TestCodeCallQuarantinedFileHealsOnNextValidGeneration(t *testing.T) {
 
 	// Cycle 4: H accepted with both files valid. Its retract/write cycle
 	// restores file 2's edges: the loss heals on the next valid generation.
-	genH := map[string][]sharedintent.Row{"scope-a|repo-a|run-1": {
+	genH := map[string][]model.Row{"scope-a|repo-a|run-1": {
 		quarantineHealCodeCallRow("intent-h-1", "gen-h", "callee-file-1", now),
 		quarantineHealCodeCallRow("intent-h-2", "gen-h", "callee-file-2", now),
 	}}

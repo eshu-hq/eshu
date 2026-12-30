@@ -9,8 +9,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 const maxCICDRunCorrelationPatchDecisions = 1_000
@@ -74,7 +74,7 @@ func (h CICDRunCorrelationHandler) loadCICDRunCorrelationPatchFacts(
 		runAttempts,
 	)
 	if err != nil {
-		return nil, true, fmt.Errorf("load historical ci/cd run facts: %w", factload.ClassifyFactLoadError(err))
+		return nil, true, fmt.Errorf("load historical ci/cd run facts: %w", load.ClassifyFactLoadError(err))
 	}
 	historical, err = excludeSupersededCICDFacts(
 		historical,
@@ -122,7 +122,7 @@ func cicdArtifactPatchKeyFromEnvelope(envelope facts.Envelope) (cicdRunCorrelati
 	if envelope.FactKind != facts.CICDArtifactFactKind {
 		return cicdRunCorrelationPatchKey{}, false
 	}
-	artifact, err := schemadecode.DecodeCICDArtifact(envelope)
+	artifact, err := schema.DecodeCICDArtifact(envelope)
 	if err != nil {
 		return cicdRunCorrelationPatchKey{}, false
 	}

@@ -9,7 +9,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/permissions"
 )
 
 // recordingIAMCanAssumeEdgeWriter is a local no-op IAMCanAssumeEdgeWriter. This
@@ -67,7 +67,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesIAMCanAssumeMaterializationW
 			continue
 		}
 		found = true
-		handler, ok := def.Handler.(iamcan.IAMCanAssumeMaterializationHandler)
+		handler, ok := def.Handler.(permissions.IAMCanAssumeMaterializationHandler)
 		if !ok {
 			t.Fatalf("iam_can_assume_materialization handler type = %T, want IAMCanAssumeMaterializationHandler", def.Handler)
 		}

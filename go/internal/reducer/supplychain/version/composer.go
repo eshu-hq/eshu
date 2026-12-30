@@ -7,13 +7,13 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 func evaluateComposerSemverMatch(
 	observed string,
 	fixedVersion string,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 ) SupplyChainVersionMatchDecision {
 	if !validComposerVersion(observed) {
 		return malformedInstalledVersionDecision()
@@ -35,7 +35,7 @@ func evaluateComposerSemverMatch(
 	return PossiblyAffectedDecision(SupplyChainVersionReasonNoAffectedMatch, nil)
 }
 
-func composerAffectedByAnyPackage(observed string, pkgs []supplychainmodel.AffectedPackage) (bool, bool) {
+func composerAffectedByAnyPackage(observed string, pkgs []model.AffectedPackage) (bool, bool) {
 	malformed := false
 	for _, pkg := range pkgs {
 		if affected, valid := composerAffectedByPackage(observed, pkg); affected {
@@ -47,7 +47,7 @@ func composerAffectedByAnyPackage(observed string, pkgs []supplychainmodel.Affec
 	return false, malformed
 }
 
-func composerAffectedByPackage(observed string, pkg supplychainmodel.AffectedPackage) (bool, bool) {
+func composerAffectedByPackage(observed string, pkg model.AffectedPackage) (bool, bool) {
 	valid := true
 	for _, candidate := range pkg.AffectedVersions {
 		candidate = strings.TrimSpace(candidate)

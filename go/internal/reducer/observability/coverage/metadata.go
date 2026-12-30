@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 type observabilityMetadataEvidence struct {
@@ -37,13 +37,13 @@ type observabilityMetadataEvidence struct {
 // to the intent.
 func classifyObservabilityMetadataEvidence(
 	envelopes []facts.Envelope,
-) ([]ObservabilityCoverageCorrelationDecision, []factdecode.QuarantinedFact, error) {
+) ([]ObservabilityCoverageCorrelationDecision, []decode.QuarantinedFact, error) {
 	groups := make(map[string][]observabilityMetadataEvidence)
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, envelope := range envelopes {
 		evidence, ok, err := observabilityMetadataEvidenceFromEnvelope(envelope)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(envelope, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -95,20 +95,20 @@ func observabilityMetadataEvidenceFromEnvelope(
 		provider:       provider,
 		coverageSignal: signal,
 		objectRef:      objectRef,
-		targetService: payloadcore.FirstNonBlank(
+		targetService: payload.FirstNonBlank(
 			view.serviceHints,
 			view.serviceRef,
 		),
 		sourceClass:   normalizedObservabilitySourceClass(envelope.FactKind, view),
-		sourceKind:    payloadcore.FirstNonBlank(view.sourceKind, provider),
+		sourceKind:    payload.FirstNonBlank(view.sourceKind, provider),
 		sourceOutcome: normalizedObservabilitySourceOutcome(view),
-		resourceClass: payloadcore.FirstNonBlank(
+		resourceClass: payload.FirstNonBlank(
 			view.resourceClass,
 			view.observabilityResourceClass,
 			signal,
 		),
 		freshnessState: normalizedObservabilityFreshness(view),
-		reasonCode: payloadcore.FirstNonBlank(
+		reasonCode: payload.FirstNonBlank(
 			view.warningKind,
 			view.driftCandidateReason,
 			view.declaredMatchState,
@@ -141,19 +141,19 @@ func classifyObservabilityMetadataGroup(
 		sourceKinds = append(sourceKinds, item.sourceKind)
 		sourceOutcomes = append(sourceOutcomes, item.sourceOutcome)
 		evidenceFactIDs = append(evidenceFactIDs, item.factID)
-		targetService = payloadcore.FirstNonBlank(targetService, item.targetService)
-		resourceClass = payloadcore.FirstNonBlank(resourceClass, item.resourceClass)
+		targetService = payload.FirstNonBlank(targetService, item.targetService)
+		resourceClass = payload.FirstNonBlank(resourceClass, item.resourceClass)
 		freshness = worseObservabilityFreshness(freshness, item.freshnessState)
 		state = worseObservabilityOutcome(state, metadataOutcome(item))
 	}
 
-	decision.SourceClasses = payloadcore.UniqueSortedStrings(sourceClasses)
+	decision.SourceClasses = payload.UniqueSortedStrings(sourceClasses)
 	decision.SourceClass = collapsedObservabilityValue(decision.SourceClasses)
-	decision.SourceKinds = payloadcore.UniqueSortedStrings(sourceKinds)
+	decision.SourceKinds = payload.UniqueSortedStrings(sourceKinds)
 	decision.SourceKind = collapsedObservabilityValue(decision.SourceKinds)
-	decision.SourceOutcomes = payloadcore.UniqueSortedStrings(sourceOutcomes)
+	decision.SourceOutcomes = payload.UniqueSortedStrings(sourceOutcomes)
 	decision.SourceOutcome = collapsedObservabilityValue(decision.SourceOutcomes)
-	decision.EvidenceFactIDs = payloadcore.UniqueSortedStrings(evidenceFactIDs)
+	decision.EvidenceFactIDs = payload.UniqueSortedStrings(evidenceFactIDs)
 	decision.TargetServiceRef = targetService
 	decision.ResourceClass = resourceClass
 	decision.FreshnessState = freshness
@@ -283,14 +283,14 @@ func observabilityMetadataProvider(factKind string, view observabilityMetadataVi
 		facts.ObservabilityObservedTraceSignalFactKind:
 		return "tempo"
 	case facts.ObservabilityDeclaredMetricRouteFactKind:
-		return payloadcore.FirstNonBlank(view.backendKind, "prometheus")
+		return payload.FirstNonBlank(view.backendKind, "prometheus")
 	case facts.ObservabilityDeclaredScrapeConfigFactKind,
 		facts.ObservabilityDeclaredMetricRuleFactKind,
 		facts.ObservabilityObservedTargetFactKind,
 		facts.ObservabilityObservedRuleFactKind:
-		return payloadcore.FirstNonBlank(view.backendKind, view.sourceKind, "prometheus")
+		return payload.FirstNonBlank(view.backendKind, view.sourceKind, "prometheus")
 	default:
-		return payloadcore.FirstNonBlank(view.backendKind, view.sourceKind)
+		return payload.FirstNonBlank(view.backendKind, view.sourceKind)
 	}
 }
 
@@ -328,7 +328,7 @@ func observabilityMetadataCoverageSignal(factKind string, view observabilityMeta
 	case facts.ObservabilityAppliedResourceFactKind,
 		facts.ObservabilityAppliedSyncStateFactKind,
 		facts.ObservabilityCoverageWarningFactKind:
-		signal := observabilitySignalFromResourceClass(payloadcore.FirstNonBlank(
+		signal := observabilitySignalFromResourceClass(payload.FirstNonBlank(
 			view.observabilityResourceClass,
 			view.resourceClass,
 			view.resourceKind,
@@ -460,7 +460,7 @@ func observabilityFreshnessRank(value string) int {
 }
 
 func collapsedObservabilityValue(values []string) string {
-	values = payloadcore.UniqueSortedStrings(values)
+	values = payload.UniqueSortedStrings(values)
 	switch len(values) {
 	case 0:
 		return ""

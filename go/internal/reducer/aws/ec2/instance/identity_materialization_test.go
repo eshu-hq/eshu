@@ -10,7 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -260,7 +260,7 @@ func TestEC2InstanceIdentityMaterializationDoesNotDisturbPostureNode(t *testing.
 		t.Fatalf("expected one written row per domain, got posture=%d identity=%d",
 			len(postureWriter.rows), len(identityWriter.writtenRows))
 	}
-	wantUID := cloudjoin.CloudResourceUID(testEC2IdentityAccount, testEC2IdentityRegion, "aws_ec2_instance", instanceID)
+	wantUID := join.CloudResourceUID(testEC2IdentityAccount, testEC2IdentityRegion, "aws_ec2_instance", instanceID)
 	if got := postureWriter.rows[0]["uid"]; got != wantUID {
 		t.Fatalf("posture row uid = %v, want %v (both domains must target the SAME node)", got, wantUID)
 	}

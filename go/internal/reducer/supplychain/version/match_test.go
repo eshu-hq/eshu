@@ -10,9 +10,9 @@ import (
 	scevaluate "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 func TestBuildSupplyChainImpactFindingsExplainsNPMSemverRangeMatch(t *testing.T) {
@@ -219,12 +219,12 @@ func TestEvaluateNuGetSemverMatchAcceptsShortLockfileVersion(t *testing.T) {
 		"13.0",
 		"",
 		"",
-		[]supplychainmodel.AffectedPackage{
+		[]model.AffectedPackage{
 			{
-				AffectedRanges: []supplychainmodel.AffectedRange{
+				AffectedRanges: []model.AffectedRange{
 					{
 						Kind: "SEMVER",
-						Events: []supplychainmodel.AffectedRangeEvent{
+						Events: []model.AffectedRangeEvent{
 							{Introduced: "0"},
 							{Fixed: "13.0.1"},
 						},
@@ -250,12 +250,12 @@ func TestEvaluateNuGetSemverMatchAcceptsFourSegmentRevision(t *testing.T) {
 		"1.2.3.4",
 		"",
 		"",
-		[]supplychainmodel.AffectedPackage{
+		[]model.AffectedPackage{
 			{
-				AffectedRanges: []supplychainmodel.AffectedRange{
+				AffectedRanges: []model.AffectedRange{
 					{
 						Kind: "SEMVER",
-						Events: []supplychainmodel.AffectedRangeEvent{
+						Events: []model.AffectedRangeEvent{
 							{Introduced: "1.2.3.3"},
 							{Fixed: "1.2.3.5"},
 						},

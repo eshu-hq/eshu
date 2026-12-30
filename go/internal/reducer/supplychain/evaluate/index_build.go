@@ -11,20 +11,20 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
-	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
+	kubernetescorrelation "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/ssm"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // BuildSupplyChainImpactIndexWithQuarantine is the quarantine-aware index
@@ -46,22 +46,22 @@ import (
 // grouping config (supplyChainAliasGroupConfig): with none the grouping pass
 // runs enabled with empty operator lists; a truncated evidence load passes
 // the disabled config so a partial alias graph never group-keys a finding.
-func BuildSupplyChainImpactIndexWithQuarantine(envelopes []facts.Envelope, configs ...advisory.SupplyChainAliasGroupConfig) (SupplyChainImpactIndex, []factdecode.QuarantinedFact, error) {
+func BuildSupplyChainImpactIndexWithQuarantine(envelopes []facts.Envelope, configs ...advisory.SupplyChainAliasGroupConfig) (SupplyChainImpactIndex, []decode.QuarantinedFact, error) {
 	return BuildSupplyChainImpactIndexWithQuarantineAt(envelopes, time.Time{}, configs...)
 }
 
 // BuildSupplyChainImpactIndexWithQuarantineAt executes supply-chain reducer logic in the evaluate package.
-func BuildSupplyChainImpactIndexWithQuarantineAt(envelopes []facts.Envelope, asOf time.Time, configs ...advisory.SupplyChainAliasGroupConfig) (SupplyChainImpactIndex, []factdecode.QuarantinedFact, error) {
+func BuildSupplyChainImpactIndexWithQuarantineAt(envelopes []facts.Envelope, asOf time.Time, configs ...advisory.SupplyChainAliasGroupConfig) (SupplyChainImpactIndex, []decode.QuarantinedFact, error) {
 	index := SupplyChainImpactIndex{
-		AffectedPackages:        map[string][]supplychainmodel.AffectedPackage{},
-		AffectedProducts:        map[string][]supplychainmodel.AffectedProduct{},
-		Consumption:             map[string][]supplychainmodel.PackageConsumption{},
-		OsPackages:              map[string][]supplychainmodel.OSPackage{},
-		hosts:                   map[string][]supplychainmodel.HostInstance{},
-		attachments:             map[string]supplychainmodel.Attachment{},
+		AffectedPackages:        map[string][]model.AffectedPackage{},
+		AffectedProducts:        map[string][]model.AffectedProduct{},
+		Consumption:             map[string][]model.PackageConsumption{},
+		OsPackages:              map[string][]model.OSPackage{},
+		hosts:                   map[string][]model.HostInstance{},
+		attachments:             map[string]model.Attachment{},
 		Images:                  map[string]advisory.SupplyChainImageIdentity{},
-		RiskSignals:             map[string]supplychainmodel.RiskSignals{},
-		scannerAnalyses:         map[string]supplychainmodel.ScannerAnalysis{},
+		RiskSignals:             map[string]model.RiskSignals{},
+		scannerAnalyses:         map[string]model.ScannerAnalysis{},
 		jsTSPackageReachability: reach.BuildJSTSPackageReachabilityIndex(envelopes),
 		pythonReachability:      map[string]reach.PythonReachabilityRepositoryEvidence{},
 		jvmReachability:         reach.BuildJVMReachabilityIndex(envelopes),
@@ -73,7 +73,7 @@ func BuildSupplyChainImpactIndexWithQuarantineAt(envelopes []facts.Envelope, asO
 	// just the two rows being compared at this instant. See
 	// preferSupplyChainImageIdentityConsensus's doc for why.
 	imageConsensus := advisory.BuildSupplyChainImageIdentityConsensus(envelopes)
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, envelope := range envelopes {
 		q, isQuarantine, fatal := addSupplyChainImpactIndexEntry(&index, envelope, imageConsensus)
 		if fatal != nil {
@@ -157,12 +157,12 @@ func addSupplyChainImpactIndexEntry(
 	index *SupplyChainImpactIndex,
 	envelope facts.Envelope,
 	imageConsensus map[advisory.SupplyChainImageIdentityConsensusKey]int,
-) (factdecode.QuarantinedFact, bool, error) {
+) (decode.QuarantinedFact, bool, error) {
 	switch envelope.FactKind {
 	case chain.VulnerabilityCVEFactKind:
 		cve, err := advisory.SupplyChainCVEFromEnvelope(envelope)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(envelope, err)
 			if isQuarantine {
 				recordUnreadableSupplyChainCVE(index, envelope)
 			}
@@ -174,7 +174,7 @@ func addSupplyChainImpactIndexEntry(
 	case chain.VulnerabilityAffectedPackageFactKind:
 		pkg, err := advisory.SupplyChainAffectedPackageFromEnvelope(envelope)
 		if err != nil {
-			return factdecode.PartitionDecodeFailures(envelope, err)
+			return decode.PartitionDecodeFailures(envelope, err)
 		}
 		if pkg.CVEID != "" {
 			index.AffectedPackages[pkg.CVEID] = append(index.AffectedPackages[pkg.CVEID], pkg)
@@ -182,7 +182,7 @@ func addSupplyChainImpactIndexEntry(
 	case chain.VulnerabilityAffectedProductFactKind:
 		product, err := advisory.SupplyChainAffectedProductFromEnvelope(envelope)
 		if err != nil {
-			return factdecode.PartitionDecodeFailures(envelope, err)
+			return decode.PartitionDecodeFailures(envelope, err)
 		}
 		if product.CVEID != "" && product.Criteria != "" && product.Vulnerable {
 			// A match inside a negated NVD configuration or node inverts the
@@ -199,7 +199,7 @@ func addSupplyChainImpactIndexEntry(
 	case correlation.PackageConsumptionFactKind:
 		consumption, err := SupplyChainConsumptionFromEnvelope(envelope)
 		if err != nil {
-			return factdecode.PartitionDecodeFailures(envelope, err)
+			return decode.PartitionDecodeFailures(envelope, err)
 		}
 		if consumption.PackageID != "" {
 			index.Consumption[consumption.PackageID] = append(index.Consumption[consumption.PackageID], consumption)
@@ -207,7 +207,7 @@ func addSupplyChainImpactIndexEntry(
 	case chain.VulnerabilityOSPackageFactKind:
 		pkg, err := advisory.SupplyChainOSPackageFromEnvelope(envelope)
 		if err != nil {
-			return factdecode.PartitionDecodeFailures(envelope, err)
+			return decode.PartitionDecodeFailures(envelope, err)
 		}
 		if pkg.PackageID != "" && pkg.VendorAdvisorySource != "" && pkg.RepositoryClass == "vendor" {
 			index.OsPackages[pkg.PackageID] = append(index.OsPackages[pkg.PackageID], pkg)
@@ -223,13 +223,13 @@ func addSupplyChainImpactIndexEntry(
 	case facts.ScannerWorkerAnalysisFactKind:
 		analysis, err := advisory.SupplyChainScannerAnalysisFromEnvelope(envelope)
 		if err != nil {
-			return factdecode.PartitionDecodeFailures(envelope, err)
+			return decode.PartitionDecodeFailures(envelope, err)
 		}
 		recordSupplyChainScannerAnalysis(index, analysis)
 	case cloud.SSMHostApplicationFactKind:
 		app, err := supplyChainHostAppFromEnvelope(envelope)
 		if err != nil {
-			return factdecode.PartitionDecodeFailures(envelope, err)
+			return decode.PartitionDecodeFailures(envelope, err)
 		}
 		if app.InstanceID != "" {
 			index.hostApps = append(index.hostApps, app)
@@ -237,7 +237,7 @@ func addSupplyChainImpactIndexEntry(
 	case cloud.SSMHostPlatformFactKind:
 		host, err := supplyChainHostInstanceFromEnvelope(envelope)
 		if err != nil {
-			return factdecode.PartitionDecodeFailures(envelope, err)
+			return decode.PartitionDecodeFailures(envelope, err)
 		}
 		if host.InstanceID != "" {
 			index.hosts[host.InstanceID] = append(index.hosts[host.InstanceID], host)
@@ -245,7 +245,7 @@ func addSupplyChainImpactIndexEntry(
 	case chain.SBOMComponentFactKind:
 		component, err := SupplyChainSBOMComponentFromEnvelope(envelope)
 		if err != nil {
-			return factdecode.PartitionDecodeFailures(envelope, err)
+			return decode.PartitionDecodeFailures(envelope, err)
 		}
 		if component.PURL != "" || component.PackageID != "" || component.CPE != "" {
 			index.components = append(index.components, component)
@@ -261,7 +261,7 @@ func addSupplyChainImpactIndexEntry(
 			}
 			index.Images[image.Digest] = image
 		}
-	case cicdrun.CICDRunCorrelationFactKind:
+	case run.CICDRunCorrelationFactKind:
 		deployment := scfinding.SupplyChainDeploymentContextFromEnvelope(envelope)
 		if deployment.FactID != "" {
 			index.deployments = append(index.deployments, deployment)
@@ -285,9 +285,9 @@ func addSupplyChainImpactIndexEntry(
 	case chain.VulnerabilityEPSSScoreFactKind:
 		return indexVulnerabilityEPSSScore(index, envelope)
 	case chain.VulnerabilityKnownExploitedFactKind:
-		kev, err := schemadecode.DecodeVulnerabilityKnownExploited(envelope)
+		kev, err := schema.DecodeVulnerabilityKnownExploited(envelope)
 		if err != nil {
-			return factdecode.PartitionDecodeFailures(envelope, err)
+			return decode.PartitionDecodeFailures(envelope, err)
 		}
 		signals := index.RiskSignals[kev.CVEID]
 		signals.KEVFactID = envelope.FactID
@@ -298,7 +298,7 @@ func addSupplyChainImpactIndexEntry(
 			index.runtimeDecls = append(index.runtimeDecls, envelope)
 		}
 	}
-	return factdecode.QuarantinedFact{}, false, nil
+	return decode.QuarantinedFact{}, false, nil
 }
 
 // preferSupplyChainImageIdentity, supplyChainImageIdentityAnchorTier, and
@@ -309,7 +309,7 @@ func addSupplyChainImpactIndexEntry(
 // PreferEPSSObservation chooses one complete score observation independently
 // of input order. Dated rows outrank undated legacy rows; ties use observed
 // time, stable fact identity, then payload values for duplicate identities.
-func PreferEPSSObservation(candidate, current supplychainmodel.RiskSignals) bool {
+func PreferEPSSObservation(candidate, current model.RiskSignals) bool {
 	if !current.EPSSSelected {
 		return true
 	}
@@ -332,7 +332,7 @@ func PreferEPSSObservation(candidate, current supplychainmodel.RiskSignals) bool
 }
 
 // recordSupplyChainScannerAnalysis indexes a scan only when its digest is unambiguous.
-func recordSupplyChainScannerAnalysis(index *SupplyChainImpactIndex, analysis supplychainmodel.ScannerAnalysis) {
+func recordSupplyChainScannerAnalysis(index *SupplyChainImpactIndex, analysis model.ScannerAnalysis) {
 	// Only index an analysis that actually carries a real image digest — a
 	// blank digest (a legitimate not_scanned/unsupported analysis outcome)
 	// must never anchor an os_package's SubjectDigest, so it is simply not
@@ -342,7 +342,7 @@ func recordSupplyChainScannerAnalysis(index *SupplyChainImpactIndex, analysis su
 	// establish an image subject. Equivalent observations choose stable
 	// evidence by fact ID, independent of load order.
 	if analysis.ImageDigest != "" {
-		key := supplychainmodel.ScopeGenerationKey(analysis.ScopeID, analysis.GenerationID)
+		key := model.ScopeGenerationKey(analysis.ScopeID, analysis.GenerationID)
 		if !index.scannerAnalysisConflicts[key] {
 			existing, exists := index.scannerAnalyses[key]
 			switch {
@@ -362,7 +362,7 @@ func recordSupplyChainScannerAnalysis(index *SupplyChainImpactIndex, analysis su
 }
 
 // recordSupplyChainAttachment indexes a document only when its subject binding is unambiguous.
-func recordSupplyChainAttachment(index *SupplyChainImpactIndex, attachment supplychainmodel.Attachment) {
+func recordSupplyChainAttachment(index *SupplyChainImpactIndex, attachment model.Attachment) {
 	if attachment.DocumentID != "" && !index.attachmentConflicts[attachment.DocumentID] {
 		existing, exists := index.attachments[attachment.DocumentID]
 		switch {
@@ -386,25 +386,25 @@ func recordSupplyChainAttachment(index *SupplyChainImpactIndex, attachment suppl
 func indexVulnerabilityEPSSScore(
 	index *SupplyChainImpactIndex,
 	envelope facts.Envelope,
-) (factdecode.QuarantinedFact, bool, error) {
-	score, err := schemadecode.DecodeVulnerabilityEPSSScore(envelope)
+) (decode.QuarantinedFact, bool, error) {
+	score, err := schema.DecodeVulnerabilityEPSSScore(envelope)
 	if err != nil {
-		return factdecode.PartitionDecodeFailures(envelope, err)
+		return decode.PartitionDecodeFailures(envelope, err)
 	}
-	scoreDate := payloadcore.DerefString(score.ScoreDate)
+	scoreDate := payload.DerefString(score.ScoreDate)
 	if scoreDate != "" {
 		parsed, parseErr := time.Parse(time.DateOnly, scoreDate)
 		if parseErr != nil || parsed.Format(time.DateOnly) != scoreDate {
-			return factdecode.PartitionDecodeFailures(envelope, factdecode.NewFactDecodeError(envelope.FactKind, fmt.Errorf("invalid score_date: expected YYYY-MM-DD")))
+			return decode.PartitionDecodeFailures(envelope, decode.NewFactDecodeError(envelope.FactKind, fmt.Errorf("invalid score_date: expected YYYY-MM-DD")))
 		}
 	}
 	signals := index.RiskSignals[score.CVEID]
-	candidate := supplychainmodel.RiskSignals{
+	candidate := model.RiskSignals{
 		EPSSFactID:       envelope.FactID,
-		EPSSProbability:  payloadcore.DerefString(score.Probability),
-		EPSSPercentile:   payloadcore.DerefString(score.Percentile),
+		EPSSProbability:  payload.DerefString(score.Probability),
+		EPSSPercentile:   payload.DerefString(score.Percentile),
 		EPSSScoreDate:    scoreDate,
-		EPSSModelVersion: payloadcore.DerefString(score.ModelVersion),
+		EPSSModelVersion: payload.DerefString(score.ModelVersion),
 		EPSSObservedAt:   envelope.ObservedAt,
 		EPSSSelected:     true,
 	}
@@ -413,5 +413,5 @@ func indexVulnerabilityEPSSScore(
 		candidate.KnownExploited = signals.KnownExploited
 		index.RiskSignals[score.CVEID] = candidate
 	}
-	return factdecode.QuarantinedFact{}, false, nil
+	return decode.QuarantinedFact{}, false, nil
 }

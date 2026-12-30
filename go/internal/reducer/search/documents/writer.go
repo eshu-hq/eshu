@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 	searchdocs "github.com/eshu-hq/eshu/go/internal/search/docs"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/trace"
@@ -260,7 +260,7 @@ func (s *eshuSearchDocumentWriteSession) Finalize(ctx context.Context) (EshuSear
 	// projection state as ready. A false CAS result (stale/superseded) must
 	// NOT fail the write — a superseding generation legitimately owns the row.
 	if s.writer.ProjectionState != nil {
-		documentCount := int64(len(payloadcore.UniqueSortedStrings(s.keepDocIDs)))
+		documentCount := int64(len(payload.UniqueSortedStrings(s.keepDocIDs)))
 		ok, err := s.writer.ProjectionState.FinalizeReady(ctx, s.scopeID, s.generationID, s.projectionRevision, s.projectionFence, documentCount)
 		if err != nil {
 			return EshuSearchDocumentWriteResult{}, fmt.Errorf("finalize ready eshu search document projection state: %w", err)

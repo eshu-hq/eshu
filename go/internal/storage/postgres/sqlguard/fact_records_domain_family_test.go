@@ -90,9 +90,9 @@ var factRecordsCaseWhenPrefixPattern = regexp.MustCompile(`(?i)\bWHEN\s*\(*\s*$`
 // code. Burn-down target: #13121. Any new site, any count increase, or any
 // fixed site left listed fails TestNoNewUnprunedFactRecordsDomainFamilyReads.
 var factRecordsDomainFamilyAllowlist = map[string]int{
-	"go/internal/reducer/cicdrun/completion_write.go":                                 1,
-	"go/internal/reducer/containerimage/container_image_identity_support_writer.go":   1,
-	"go/internal/reducer/containerimage/container_image_identity_writer_atomic.go":    3,
+	"go/internal/reducer/cicd/run/completion_write.go":                                1,
+	"go/internal/reducer/container/image/identity/support_writer.go":                  1,
+	"go/internal/reducer/container/image/identity/writer_atomic.go":                   3,
 	"go/internal/storage/postgres/activation/backlog.go":                              1,
 	"go/internal/storage/postgres/activation/sql.go":                                  1,
 	"go/internal/storage/postgres/advisory/rollup/sql.go":                             2,

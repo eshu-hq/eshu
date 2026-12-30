@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // The #7601 cross-repository PHP join, driven end to end from real parser
@@ -79,10 +79,10 @@ func TestExtractRowsResolvesParsedPHPComposerImportAcrossRepositories(t *testing
 		if !ok {
 			t.Fatalf("no CALLS row run -> %s; rows from run = %#v", callee, fromRun)
 		}
-		if got := payloadcore.AnyToString(row["resolution_method"]); got != string(codeprovenance.MethodImportBinding) {
+		if got := payload.AnyToString(row["resolution_method"]); got != string(codeprovenance.MethodImportBinding) {
 			t.Errorf("%s resolution_method = %q, want %q", callee, got, codeprovenance.MethodImportBinding)
 		}
-		if got := payloadcore.AnyToString(row["repo_id"]); got != "repo-app" {
+		if got := payload.AnyToString(row["repo_id"]); got != "repo-app" {
 			t.Errorf("%s repo_id = %q, want repo-app", callee, got)
 		}
 	}

@@ -8,18 +8,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudasset"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
+	reducercloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud/asset"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud/drift"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud/inventory"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/multicloudruntimedrift"
-	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	reducerregistry "github.com/eshu-hq/eshu/go/internal/reducer/registry"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/platform/family"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
@@ -82,19 +87,19 @@ func TestNewDefaultRuntimeUsesDefaultDomainHandlers(t *testing.T) {
 	}
 	codeCallWriter := &recordingCodeCallIntentWriter{}
 
-	runtime, err := NewDefaultRuntime(DefaultHandlers{
+	runtime, err := engine.NewDefaultRuntime(reducerregistry.DefaultHandlers{
 		WorkloadIdentityWriter: &recordingWorkloadIdentityWriter{
-			result: WorkloadIdentityWriteResult{
+			result: workload.WorkloadIdentityWriteResult{
 				CanonicalWrites: 1,
 			},
 		},
 		CloudAssetResolutionWriter: &stubCloudAssetResolutionWriter{
-			result: cloudasset.CloudAssetResolutionWriteResult{
+			result: asset.CloudAssetResolutionWriteResult{
 				CanonicalWrites: 1,
 			},
 		},
 		PlatformMaterializationWriter: &recordingPlatformMaterializationWriter{
-			result: platformfam.PlatformMaterializationWriteResult{
+			result: family.PlatformMaterializationWriteResult{
 				CanonicalWrites: 1,
 			},
 		},
@@ -215,7 +220,7 @@ func TestNewDefaultRuntimeUsesDefaultDomainHandlers(t *testing.T) {
 func TestDefaultDomainDefinitionsMatchImplementedRuntimeCatalog(t *testing.T) {
 	t.Parallel()
 
-	got := DefaultDomainDefinitions()
+	got := reducerregistry.DefaultDomainDefinitions()
 	if len(got) != 16 {
 		t.Fatalf("len(DefaultDomainDefinitions()) = %d, want 16", len(got))
 	}
@@ -295,15 +300,15 @@ func TestDefaultHandlersWiresCrossRepoResolver(t *testing.T) {
 		},
 	}
 
-	runtime, err := NewDefaultRuntime(DefaultHandlers{
+	runtime, err := engine.NewDefaultRuntime(reducerregistry.DefaultHandlers{
 		WorkloadIdentityWriter: &recordingWorkloadIdentityWriter{
-			result: WorkloadIdentityWriteResult{CanonicalWrites: 1},
+			result: workload.WorkloadIdentityWriteResult{CanonicalWrites: 1},
 		},
 		CloudAssetResolutionWriter: &stubCloudAssetResolutionWriter{
-			result: cloudasset.CloudAssetResolutionWriteResult{CanonicalWrites: 1},
+			result: asset.CloudAssetResolutionWriteResult{CanonicalWrites: 1},
 		},
 		PlatformMaterializationWriter: &recordingPlatformMaterializationWriter{
-			result: platformfam.PlatformMaterializationWriteResult{CanonicalWrites: 1},
+			result: family.PlatformMaterializationWriteResult{CanonicalWrites: 1},
 		},
 		EvidenceFactLoader:         evidenceLoader,
 		RepoDependencyIntentWriter: intentWriter,
@@ -345,14 +350,14 @@ func TestDefaultHandlersWiresCrossRepoResolver(t *testing.T) {
 func TestNewDefaultRegistryWiresCrossRepoReadinessDependencies(t *testing.T) {
 	t.Parallel()
 
-	readinessLookup := func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) {
+	readinessLookup := func(readiness.PhaseKey, readiness.Phase) (bool, bool) {
 		return false, false
 	}
-	readinessPrefetch := func(_ context.Context, _ []gpphase.PhaseKey, _ gpphase.Phase) (gpphase.ReadinessLookup, error) {
+	readinessPrefetch := func(_ context.Context, _ []readiness.PhaseKey, _ readiness.Phase) (readiness.ReadinessLookup, error) {
 		return readinessLookup, nil
 	}
 
-	registry, err := NewDefaultRegistry(DefaultHandlers{
+	registry, err := reducerregistry.NewDefaultRegistry(reducerregistry.DefaultHandlers{
 		PlatformMaterializationWriter: &recordingPlatformMaterializationWriter{},
 		EvidenceFactLoader:            &fakeEvidenceFactLoader{},
 		RepoDependencyIntentWriter:    &recordingRepoDependencyIntentWriter{},
@@ -367,7 +372,7 @@ func TestNewDefaultRegistryWiresCrossRepoReadinessDependencies(t *testing.T) {
 	if !ok {
 		t.Fatal("deployment mapping definition missing")
 	}
-	handler, ok := def.Handler.(platformfam.PlatformMaterializationHandler)
+	handler, ok := def.Handler.(family.PlatformMaterializationHandler)
 	if !ok {
 		t.Fatalf("deployment mapping handler type = %T, want platformfam.PlatformMaterializationHandler", def.Handler)
 	}
@@ -377,7 +382,7 @@ func TestNewDefaultRegistryWiresCrossRepoReadinessDependencies(t *testing.T) {
 	// CrossRepoResolver is the interface seam the platform family declares
 	// (#6061); the reducer root is what wires the concrete handler into it, so
 	// this assertion has to name the concrete type to reach its fields.
-	resolver, ok := handler.CrossRepoResolver.(*crossrepo.CrossRepoRelationshipHandler)
+	resolver, ok := handler.CrossRepoResolver.(*repo.CrossRepoRelationshipHandler)
 	if !ok {
 		t.Fatalf("CrossRepoResolver type = %T, want *crossrepo.CrossRepoRelationshipHandler", handler.CrossRepoResolver)
 	}
@@ -397,12 +402,12 @@ func TestNewDefaultRegistryWiresCrossRepoReadinessDependencies(t *testing.T) {
 func TestImplementedDefaultDomainDefinitionsLeavesCrossRepoResolverNilWithoutAdapters(t *testing.T) {
 	t.Parallel()
 
-	definitions := implementedDefaultDomainDefinitions(DefaultHandlers{})
+	definitions := implementedDefaultDomainDefinitions(reducerregistry.DefaultHandlers{})
 	for _, def := range definitions {
 		if def.Domain != DomainDeploymentMapping {
 			continue
 		}
-		handler, ok := def.Handler.(platformfam.PlatformMaterializationHandler)
+		handler, ok := def.Handler.(family.PlatformMaterializationHandler)
 		if !ok {
 			t.Fatalf("deployment mapping handler type = %T, want platformfam.PlatformMaterializationHandler", def.Handler)
 		}
@@ -417,7 +422,7 @@ func TestImplementedDefaultDomainDefinitionsLeavesCrossRepoResolverNilWithoutAda
 func TestImplementedDefaultDomainDefinitionsOmitsConfigStateDriftWithoutAdapters(t *testing.T) {
 	t.Parallel()
 
-	definitions := implementedDefaultDomainDefinitions(DefaultHandlers{})
+	definitions := implementedDefaultDomainDefinitions(reducerregistry.DefaultHandlers{})
 	for _, def := range definitions {
 		if def.Domain == DomainConfigStateDrift {
 			t.Fatalf("config_state_drift registered without adapters; want omitted to avoid silent intent drops")
@@ -428,7 +433,7 @@ func TestImplementedDefaultDomainDefinitionsOmitsConfigStateDriftWithoutAdapters
 func TestImplementedDefaultDomainDefinitionsOmitsAWSCloudRuntimeDriftWithoutAdapters(t *testing.T) {
 	t.Parallel()
 
-	definitions := implementedDefaultDomainDefinitions(DefaultHandlers{})
+	definitions := implementedDefaultDomainDefinitions(reducerregistry.DefaultHandlers{})
 	for _, def := range definitions {
 		if def.Domain == DomainAWSCloudRuntimeDrift {
 			t.Fatalf("aws_cloud_runtime_drift registered without adapters; want omitted to avoid silent intent drops")
@@ -439,8 +444,8 @@ func TestImplementedDefaultDomainDefinitionsOmitsAWSCloudRuntimeDriftWithoutAdap
 func TestImplementedDefaultDomainDefinitionsIncludesAWSCloudRuntimeDriftWhenAdaptersPresent(t *testing.T) {
 	t.Parallel()
 
-	definitions := implementedDefaultDomainDefinitions(DefaultHandlers{
-		DriftHandlers: DriftHandlers{
+	definitions := implementedDefaultDomainDefinitions(reducerregistry.DefaultHandlers{
+		DriftHandlers: reducerregistry.DriftHandlers{
 			AWSCloudRuntimeDriftEvidenceLoader:     &stubAWSCloudRuntimeDriftEvidenceLoader{},
 			AWSCloudRuntimeDriftWriter:             &stubAWSCloudRuntimeDriftFindingWriter{},
 			AWSCloudRuntimeDriftFencingTokenIssuer: &stubAWSCloudRuntimeDriftFencingTokenIssuer{tokens: []int64{1}},
@@ -450,7 +455,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesAWSCloudRuntimeDriftWhenAdap
 	for _, def := range definitions {
 		if def.Domain == DomainAWSCloudRuntimeDrift {
 			found = true
-			if _, ok := def.Handler.(awscloud.AWSCloudRuntimeDriftHandler); !ok {
+			if _, ok := def.Handler.(cloud.AWSCloudRuntimeDriftHandler); !ok {
 				t.Fatalf("aws_cloud_runtime_drift handler type = %T, want awscloud.AWSCloudRuntimeDriftHandler", def.Handler)
 			}
 		}
@@ -463,7 +468,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesAWSCloudRuntimeDriftWhenAdap
 func TestImplementedDefaultDomainDefinitionsOmitsMultiCloudRuntimeDriftWithoutAdapters(t *testing.T) {
 	t.Parallel()
 
-	definitions := implementedDefaultDomainDefinitions(DefaultHandlers{})
+	definitions := implementedDefaultDomainDefinitions(reducerregistry.DefaultHandlers{})
 	for _, def := range definitions {
 		if def.Domain == DomainMultiCloudRuntimeDrift {
 			t.Fatalf("multi_cloud_runtime_drift registered without adapters; want omitted to avoid silent intent drops")
@@ -474,8 +479,8 @@ func TestImplementedDefaultDomainDefinitionsOmitsMultiCloudRuntimeDriftWithoutAd
 func TestImplementedDefaultDomainDefinitionsIncludesMultiCloudRuntimeDriftWhenAdaptersPresent(t *testing.T) {
 	t.Parallel()
 
-	definitions := implementedDefaultDomainDefinitions(DefaultHandlers{
-		DriftHandlers: DriftHandlers{
+	definitions := implementedDefaultDomainDefinitions(reducerregistry.DefaultHandlers{
+		DriftHandlers: reducerregistry.DriftHandlers{
 			MultiCloudRuntimeDriftEvidenceLoader: &stubMultiCloudRuntimeDriftEvidenceLoader{},
 			MultiCloudRuntimeDriftWriter:         &stubMultiCloudRuntimeDriftFindingWriter{},
 		},
@@ -484,7 +489,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesMultiCloudRuntimeDriftWhenAd
 	for _, def := range definitions {
 		if def.Domain == DomainMultiCloudRuntimeDrift {
 			found = true
-			if _, ok := def.Handler.(multicloudruntimedrift.MultiCloudRuntimeDriftHandler); !ok {
+			if _, ok := def.Handler.(drift.MultiCloudRuntimeDriftHandler); !ok {
 				t.Fatalf("multi_cloud_runtime_drift handler type = %T, want MultiCloudRuntimeDriftHandler", def.Handler)
 			}
 		}
@@ -497,7 +502,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesMultiCloudRuntimeDriftWhenAd
 func TestImplementedDefaultDomainDefinitionsOmitsCloudInventoryAdmissionWithoutAdapters(t *testing.T) {
 	t.Parallel()
 
-	definitions := implementedDefaultDomainDefinitions(DefaultHandlers{})
+	definitions := implementedDefaultDomainDefinitions(reducerregistry.DefaultHandlers{})
 	for _, def := range definitions {
 		if def.Domain == DomainCloudInventoryAdmission {
 			t.Fatalf("cloud_inventory_admission registered without adapters; want omitted to avoid silent intent drops")
@@ -508,8 +513,8 @@ func TestImplementedDefaultDomainDefinitionsOmitsCloudInventoryAdmissionWithoutA
 func TestImplementedDefaultDomainDefinitionsIncludesCloudInventoryAdmissionWhenAdaptersPresent(t *testing.T) {
 	t.Parallel()
 
-	definitions := implementedDefaultDomainDefinitions(DefaultHandlers{
-		CloudInventoryHandlers: CloudInventoryHandlers{
+	definitions := implementedDefaultDomainDefinitions(reducerregistry.DefaultHandlers{
+		CloudInventoryHandlers: reducerregistry.CloudInventoryHandlers{
 			CloudInventoryEvidenceLoader:  &stubCloudInventoryEvidenceLoader{},
 			CloudInventoryAdmissionWriter: &stubCloudInventoryAdmissionWriter{},
 		},
@@ -518,7 +523,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesCloudInventoryAdmissionWhenA
 	for _, def := range definitions {
 		if def.Domain == DomainCloudInventoryAdmission {
 			found = true
-			if _, ok := def.Handler.(cloudinventory.CloudInventoryAdmissionHandler); !ok {
+			if _, ok := def.Handler.(inventory.CloudInventoryAdmissionHandler); !ok {
 				t.Fatalf("cloud_inventory_admission handler type = %T, want cloudinventory.CloudInventoryAdmissionHandler", def.Handler)
 			}
 		}
@@ -531,7 +536,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesCloudInventoryAdmissionWhenA
 func TestImplementedDefaultDomainDefinitionsOmitsContainerImageIdentityWithoutAdapters(t *testing.T) {
 	t.Parallel()
 
-	definitions := implementedDefaultDomainDefinitions(DefaultHandlers{})
+	definitions := implementedDefaultDomainDefinitions(reducerregistry.DefaultHandlers{})
 	for _, def := range definitions {
 		if def.Domain == DomainContainerImageIdentity {
 			t.Fatalf("container_image_identity registered without adapters; want omitted to avoid silent intent drops")
@@ -543,7 +548,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesContainerImageIdentityWhenAd
 	t.Parallel()
 
 	loader := &stubFactLoader{}
-	definitions := implementedDefaultDomainDefinitions(DefaultHandlers{
+	definitions := implementedDefaultDomainDefinitions(reducerregistry.DefaultHandlers{
 		FactLoader:                   loader,
 		ContainerImageIdentityWriter: &recordingContainerImageIdentityWriter{},
 	})
@@ -551,7 +556,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesContainerImageIdentityWhenAd
 	for _, def := range definitions {
 		if def.Domain == DomainContainerImageIdentity {
 			found = true
-			handler, ok := def.Handler.(containerimage.ContainerImageIdentityHandler)
+			handler, ok := def.Handler.(identity.ContainerImageIdentityHandler)
 			if !ok {
 				t.Fatalf("container_image_identity handler type = %T, want containerimage.ContainerImageIdentityHandler", def.Handler)
 			}
@@ -570,7 +575,7 @@ func TestImplementedDefaultDomainDefinitionsOmitsAWSRelationshipMaterializationW
 
 	// FactLoader present but no edge writer: the relationship edge domain must
 	// stay unregistered so intents are not silently dropped.
-	definitions := implementedDefaultDomainDefinitions(DefaultHandlers{
+	definitions := implementedDefaultDomainDefinitions(reducerregistry.DefaultHandlers{
 		FactLoader: &stubFactLoader{},
 	})
 	for _, def := range definitions {
@@ -585,7 +590,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesAWSRelationshipMaterializati
 
 	loader := &stubFactLoader{}
 	writer := &recordingCloudResourceEdgeWriter{}
-	definitions := implementedDefaultDomainDefinitions(DefaultHandlers{
+	definitions := implementedDefaultDomainDefinitions(reducerregistry.DefaultHandlers{
 		FactLoader:              loader,
 		CloudResourceEdgeWriter: writer,
 		ReadinessLookup:         readyLookup(true, true),
@@ -594,7 +599,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesAWSRelationshipMaterializati
 	for _, def := range definitions {
 		if def.Domain == DomainAWSRelationshipMaterialization {
 			found = true
-			handler, ok := def.Handler.(AWSRelationshipMaterializationHandler)
+			handler, ok := def.Handler.(reducercloud.AWSRelationshipMaterializationHandler)
 			if !ok {
 				t.Fatalf("aws_relationship_materialization handler type = %T, want AWSRelationshipMaterializationHandler", def.Handler)
 			}
@@ -617,18 +622,18 @@ func TestImplementedDefaultDomainDefinitionsIncludesAWSRelationshipMaterializati
 func TestNewDefaultRegistryRegistersDeployableUnitCorrelationAdditively(t *testing.T) {
 	t.Parallel()
 
-	handler := HandlerFunc(func(context.Context, reducercontract.Intent) (reducercontract.Result, error) {
+	handler := reducerregistry.HandlerFunc(func(context.Context, reducercontract.Intent) (reducercontract.Result, error) {
 		return reducercontract.Result{Status: ResultStatusSucceeded}, nil
 	})
 
-	definitions := implementedDefaultDomainDefinitions(DefaultHandlers{
+	definitions := implementedDefaultDomainDefinitions(reducerregistry.DefaultHandlers{
 		DeployableUnitCorrelationHandler: handler,
 	})
-	if got := len(definitions); got != len(DefaultDomainDefinitions())+1 {
-		t.Fatalf("len(implementedDefaultDomainDefinitions()) = %d, want %d", got, len(DefaultDomainDefinitions())+1)
+	if got := len(definitions); got != len(reducerregistry.DefaultDomainDefinitions())+1 {
+		t.Fatalf("len(implementedDefaultDomainDefinitions()) = %d, want %d", got, len(reducerregistry.DefaultDomainDefinitions())+1)
 	}
 
-	registry, err := NewDefaultRegistry(DefaultHandlers{
+	registry, err := reducerregistry.NewDefaultRegistry(reducerregistry.DefaultHandlers{
 		WorkloadIdentityWriter:           &recordingWorkloadIdentityWriter{},
 		DeployableUnitCorrelationHandler: handler,
 	})
@@ -660,9 +665,9 @@ func TestNewDefaultRegistryWiresWorkloadProjectionInputLoader(t *testing.T) {
 	inputLoader := &stubWorkloadProjectionInputLoader{}
 	platformLookup := &stubInfrastructurePlatformLookup{}
 
-	registry, err := NewDefaultRegistry(DefaultHandlers{
+	registry, err := reducerregistry.NewDefaultRegistry(reducerregistry.DefaultHandlers{
 		FactLoader:                    &stubFactLoader{},
-		WorkloadMaterializer:          NewWorkloadMaterializer(&recordingCypherExecutor{}),
+		WorkloadMaterializer:          workload.NewWorkloadMaterializer(&recordingCypherExecutor{}),
 		WorkloadProjectionInputLoader: inputLoader,
 		InfrastructurePlatformLookup:  platformLookup,
 	})
@@ -674,7 +679,7 @@ func TestNewDefaultRegistryWiresWorkloadProjectionInputLoader(t *testing.T) {
 	if !ok {
 		t.Fatal("workload materialization definition missing")
 	}
-	handler, ok := def.Handler.(WorkloadMaterializationHandler)
+	handler, ok := def.Handler.(correlation.WorkloadMaterializationHandler)
 	if !ok {
 		t.Fatalf("handler type = %T, want WorkloadMaterializationHandler", def.Handler)
 	}
@@ -702,11 +707,11 @@ func TestNewDefaultRegistryWiresHandlesRoutePresenceWriterIndependently(t *testi
 	secretsIAMWriter := &recordingPresenceWriter{}
 	handlesRouteWriter := &recordingPresenceWriter{}
 
-	registry, err := NewDefaultRegistry(DefaultHandlers{
+	registry, err := reducerregistry.NewDefaultRegistry(reducerregistry.DefaultHandlers{
 		FactLoader:                    &stubFactLoader{},
-		WorkloadMaterializer:          NewWorkloadMaterializer(&recordingCypherExecutor{}),
+		WorkloadMaterializer:          workload.NewWorkloadMaterializer(&recordingCypherExecutor{}),
 		WorkloadProjectionInputLoader: &stubWorkloadProjectionInputLoader{},
-		SupplyChainSecurityHandlers: SupplyChainSecurityHandlers{
+		SupplyChainSecurityHandlers: reducerregistry.SupplyChainSecurityHandlers{
 			EndpointPresenceWriter:            secretsIAMWriter,
 			APIEndpointRepoPathPresenceWriter: handlesRouteWriter,
 		},
@@ -719,11 +724,11 @@ func TestNewDefaultRegistryWiresHandlesRoutePresenceWriterIndependently(t *testi
 	if !ok {
 		t.Fatal("workload materialization definition missing")
 	}
-	handler, ok := def.Handler.(WorkloadMaterializationHandler)
+	handler, ok := def.Handler.(correlation.WorkloadMaterializationHandler)
 	if !ok {
 		t.Fatalf("handler type = %T, want WorkloadMaterializationHandler", def.Handler)
 	}
-	if handler.EndpointPresenceWriter != gpphase.EndpointPresenceWriter(handlesRouteWriter) {
+	if handler.EndpointPresenceWriter != readiness.EndpointPresenceWriter(handlesRouteWriter) {
 		t.Fatalf("workload handler presence writer = %p, want the handles_route writer %p (not the secrets/IAM writer %p)",
 			handler.EndpointPresenceWriter, handlesRouteWriter, secretsIAMWriter)
 	}

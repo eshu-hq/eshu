@@ -10,8 +10,8 @@ import (
 	factsssm "github.com/eshu-hq/eshu/go/internal/contract/aws/ssmhost"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // ReportedWithRelationship is the closed single-member relationship
@@ -39,7 +39,7 @@ type PlatformObservation = factsssm.PlatformObservation
 
 // ExtractObservations decodes admitted SSM fact envelopes into typed
 // observations.
-func ExtractObservations(appEnvelopes, platformEnvelopes []facts.Envelope) ([]ApplicationObservation, []PlatformObservation, []factdecode.QuarantinedFact, error) {
+func ExtractObservations(appEnvelopes, platformEnvelopes []facts.Envelope) ([]ApplicationObservation, []PlatformObservation, []decode.QuarantinedFact, error) {
 	return factsssm.ExtractObservations(envelopeViews(appEnvelopes), envelopeViews(platformEnvelopes))
 }
 
@@ -187,25 +187,25 @@ func buildApplicationRows(apps []ApplicationObservation) []map[string]any {
 	byUID := make(map[string]map[string]any, len(apps))
 	for _, app := range apps {
 		row := map[string]any{
-			"uid":                           ApplicationStableKey(app.Application),
-			"partition":                     app.Partition,
-			"account_id":                    app.AccountID,
-			"region":                        app.Region,
-			"instance_id":                   app.InstanceID,
-			"resource_type":                 app.ResourceType,
-			"source_type":                   app.SourceType,
-			"schema_version":                app.SchemaVersion,
-			"capture_time":                  app.CaptureTime,
-			"name":                          nilString(app.Name),
-			"version":                       nilString(app.Version),
-			"release":                       nilString(app.Release),
-			"epoch":                         nilString(app.Epoch),
-			"package_id":                    nilString(app.PackageID),
-			"architecture":                  nilString(app.Architecture),
-			"source_fact_id":                app.FactID,
-			payloadcore.SourceOrderKeyField: app.SourceOrderKey,
+			"uid":                       ApplicationStableKey(app.Application),
+			"partition":                 app.Partition,
+			"account_id":                app.AccountID,
+			"region":                    app.Region,
+			"instance_id":               app.InstanceID,
+			"resource_type":             app.ResourceType,
+			"source_type":               app.SourceType,
+			"schema_version":            app.SchemaVersion,
+			"capture_time":              app.CaptureTime,
+			"name":                      nilString(app.Name),
+			"version":                   nilString(app.Version),
+			"release":                   nilString(app.Release),
+			"epoch":                     nilString(app.Epoch),
+			"package_id":                nilString(app.PackageID),
+			"architecture":              nilString(app.Architecture),
+			"source_fact_id":            app.FactID,
+			payload.SourceOrderKeyField: app.SourceOrderKey,
 		}
-		if payloadcore.PreferMaxSourceOrderKey(byUID[row["uid"].(string)], row) {
+		if payload.PreferMaxSourceOrderKey(byUID[row["uid"].(string)], row) {
 			byUID[row["uid"].(string)] = row
 		}
 	}
@@ -214,20 +214,20 @@ func buildApplicationRows(apps []ApplicationObservation) []map[string]any {
 
 func buildPlatformRow(winner PlatformObservation) map[string]any {
 	return map[string]any{
-		"uid":                           PlatformStableKey(winner.Platform),
-		"partition":                     winner.Partition,
-		"account_id":                    winner.AccountID,
-		"region":                        winner.Region,
-		"instance_id":                   winner.InstanceID,
-		"resource_type":                 winner.ResourceType,
-		"source_type":                   winner.SourceType,
-		"platform_type":                 nilString(winner.PlatformType),
-		"platform_name":                 nilString(winner.PlatformName),
-		"platform_version":              nilString(winner.PlatformVersion),
-		"capture_time":                  nilString(winner.CaptureTime),
-		"observation_time":              winner.ObservationTime,
-		"source_fact_id":                winner.FactID,
-		payloadcore.SourceOrderKeyField: winner.SourceOrderKey,
+		"uid":                       PlatformStableKey(winner.Platform),
+		"partition":                 winner.Partition,
+		"account_id":                winner.AccountID,
+		"region":                    winner.Region,
+		"instance_id":               winner.InstanceID,
+		"resource_type":             winner.ResourceType,
+		"source_type":               winner.SourceType,
+		"platform_type":             nilString(winner.PlatformType),
+		"platform_name":             nilString(winner.PlatformName),
+		"platform_version":          nilString(winner.PlatformVersion),
+		"capture_time":              nilString(winner.CaptureTime),
+		"observation_time":          winner.ObservationTime,
+		"source_fact_id":            winner.FactID,
+		payload.SourceOrderKeyField: winner.SourceOrderKey,
 	}
 }
 

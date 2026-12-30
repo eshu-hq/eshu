@@ -11,7 +11,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -93,7 +93,7 @@ func containerImageBuiltFromRows(decisions []ContainerImageIdentityDecision) []m
 		if digest == "" {
 			continue
 		}
-		for _, repositoryID := range payloadcore.UniqueSortedStrings(decision.BuildProvenanceRepositoryIDs) {
+		for _, repositoryID := range payload.UniqueSortedStrings(decision.BuildProvenanceRepositoryIDs) {
 			if repositoryID == "" {
 				continue
 			}

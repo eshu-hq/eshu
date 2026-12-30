@@ -9,7 +9,7 @@ import (
 
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 type foldSnapshotStub struct{}
@@ -19,7 +19,7 @@ func (foldSnapshotStub) Clone() contractsupply.FileFoldSnapshot { return foldSna
 func (foldSnapshotStub) ReplaceFrom(contractsupply.FileFoldSnapshot) {}
 
 func fileEnvelopeForFold(factID string) facts.Envelope {
-	return facts.Envelope{FactID: factID, FactKind: factload.FactKindFile}
+	return facts.Envelope{FactID: factID, FactKind: load.FactKindFile}
 }
 
 func TestReplaceFromGuards(t *testing.T) {

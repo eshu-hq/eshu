@@ -9,7 +9,7 @@ import (
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 )
 
 const (
@@ -37,7 +37,7 @@ func ec2InstanceIdentityEnvelope(instanceID, arn, amiID string) facts.Envelope {
 }
 
 func ec2InstanceIdentityUID(instanceID string) string {
-	return cloudjoin.CloudResourceUID(testEC2IdentityAccount, testEC2IdentityRegion, awsv1.ResourceTypeEC2Instance, instanceID)
+	return join.CloudResourceUID(testEC2IdentityAccount, testEC2IdentityRegion, awsv1.ResourceTypeEC2Instance, instanceID)
 }
 
 func TestExtractEC2InstanceIdentityNodeRowsProjectsAMIID(t *testing.T) {

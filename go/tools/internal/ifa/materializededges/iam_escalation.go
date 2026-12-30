@@ -10,7 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iamescalation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/escalation"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -98,7 +98,7 @@ func resolveIAMEscalationMaterializedEdges(odu ifa.Odu, expectedEdgesPath string
 			permissions = append(permissions, env)
 		}
 	}
-	result, err := iamescalation.ExtractIAMEscalationEdges(resources, permissions)
+	result, err := escalation.ExtractIAMEscalationEdges(resources, permissions)
 	if err != nil {
 		return false, fmt.Sprintf("odù %q: ExtractIAMEscalationEdges failed: %v", odu.Name, err)
 	}

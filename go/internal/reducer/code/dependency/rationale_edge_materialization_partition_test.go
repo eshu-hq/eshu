@@ -13,11 +13,11 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
 
 // rationaleStateModelingEdgeWriter models the canonical rationale EXPLAINS edge
@@ -55,7 +55,7 @@ func newRationaleStateModelingEdgeWriter(repoPaths ...map[string]string) *ration
 func (w *rationaleStateModelingEdgeWriter) RetractEdges(
 	_ context.Context,
 	_ string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	_ string,
 ) error {
 	deltaPaths, hasDelta := rationaleTestDeltaFilePaths(rows)
@@ -78,11 +78,11 @@ func (w *rationaleStateModelingEdgeWriter) RetractEdges(
 func (w *rationaleStateModelingEdgeWriter) WriteEdges(
 	_ context.Context,
 	_ string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	_ string,
-) (sharedintent.WriteReport, error) {
+) (model.WriteReport, error) {
 	for _, row := range rows {
-		repoID := sharedintent.RowRepoID(row)
+		repoID := model.RowRepoID(row)
 		if repoID == "" {
 			continue
 		}
@@ -97,7 +97,7 @@ func (w *rationaleStateModelingEdgeWriter) WriteEdges(
 		}
 		edges[rationaleTestEdgeKey(row.Payload)] = targetPath
 	}
-	return sharedintent.WriteReport{}, nil
+	return model.WriteReport{}, nil
 }
 
 func (w *rationaleStateModelingEdgeWriter) edgeKeys(repoID string) []string {
@@ -117,7 +117,7 @@ func rationaleTestEdgeKey(payload map[string]any) string {
 // rationaleTestDeltaFilePaths mirrors collectDeltaFilePaths: a delta retract is
 // active when any row carries delta_projection=true, and the file set is the
 // union of every such row's delta_file_paths.
-func rationaleTestDeltaFilePaths(rows []sharedintent.Row) (map[string]struct{}, bool) {
+func rationaleTestDeltaFilePaths(rows []model.Row) (map[string]struct{}, bool) {
 	paths := make(map[string]struct{})
 	hasDelta := false
 	for _, row := range rows {
@@ -136,11 +136,11 @@ func rationaleTestDeltaFilePaths(rows []sharedintent.Row) (map[string]struct{}, 
 	return paths, hasDelta
 }
 
-func rationaleTestRepoIDs(rows []sharedintent.Row) []string {
+func rationaleTestRepoIDs(rows []model.Row) []string {
 	seen := make(map[string]struct{}, len(rows))
 	var out []string
 	for _, row := range rows {
-		repoID := sharedintent.RowRepoID(row)
+		repoID := model.RowRepoID(row)
 		if repoID == "" {
 			continue
 		}
@@ -182,7 +182,7 @@ func rationaleConvergenceFixture(repoID, repoPath string, delta bool, changedRel
 	const scopeID = "scope-rationale"
 	entity := func(id, name, relPath, kind, text string) facts.Envelope {
 		return facts.Envelope{
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			ScopeID:  scopeID,
 			Payload: map[string]any{
 				"repo_id":       repoID,
@@ -210,7 +210,7 @@ func rationaleConvergenceFixture(repoID, repoPath string, delta bool, changedRel
 	}
 
 	repository := facts.Envelope{
-		FactKind: factload.FactKindRepository,
+		FactKind: load.FactKindRepository,
 		ScopeID:  scopeID,
 		Payload: map[string]any{
 			"repo_id":       repoID,
@@ -265,10 +265,10 @@ func seedPriorRationaleEdges(rows []map[string]any, repoPaths ...map[string]stri
 // sharedintent.Row per extracted edge carrying the full payload
 // (including target_path), matching what the legacy direct EdgeWriter.WriteEdges
 // received. It is the reference write set the promoted path must reproduce.
-func rationaleDirectWriteRows(rows []map[string]any) []sharedintent.Row {
-	intents := make([]sharedintent.Row, 0, len(rows))
+func rationaleDirectWriteRows(rows []map[string]any) []model.Row {
+	intents := make([]model.Row, 0, len(rows))
 	for _, row := range rows {
-		intents = append(intents, sharedintent.Row{
+		intents = append(intents, model.Row{
 			ProjectionDomain: reducercontract.DomainRationaleEdges,
 			RepositoryID:     payloadcore.AnyToString(row["repo_id"]),
 			Payload:          payloadcore.CopyPayload(row),
@@ -291,7 +291,7 @@ func TestRationalePartitionConvergesFullReprojection(t *testing.T) {
 	envelopes := rationaleConvergenceFixture(repoID, repoPath, false, nil)
 	repoIDs, rows := ExtractRationaleEdgeRows(envelopes)
 	deltaScope := buildRationaleDeltaScope(envelopes)
-	contextByRepoID := schemadecode.BuildProjectionContexts(envelopes, "gen-1")
+	contextByRepoID := schema.BuildProjectionContexts(envelopes, "gen-1")
 
 	// DIRECT path: seed prior edges, then retract + write.
 	direct := seedPriorRationaleEdges(rows, map[string]string{repoID: repoPath})
@@ -338,7 +338,7 @@ func TestRationalePartitionConvergesDelta(t *testing.T) {
 	envelopes := rationaleConvergenceFixture(repoID, repoPath, true, []string{"a.go", "b.go"})
 	repoIDs, rows := ExtractRationaleEdgeRows(envelopes)
 	deltaScope := buildRationaleDeltaScope(envelopes)
-	contextByRepoID := schemadecode.BuildProjectionContexts(envelopes, "gen-1")
+	contextByRepoID := schema.BuildProjectionContexts(envelopes, "gen-1")
 	if !deltaScope.hasDelta {
 		t.Fatal("fixture must produce a delta scope")
 	}
@@ -397,7 +397,7 @@ func TestRationalePartitionConvergesDelta(t *testing.T) {
 func drainRationaleInto(
 	t *testing.T,
 	edges *rationaleStateModelingEdgeWriter,
-	intents []sharedintent.Row,
+	intents []model.Row,
 	partitionCount int,
 	now time.Time,
 ) *rationaleStateModelingEdgeWriter {
@@ -438,13 +438,13 @@ func drainRationaleInto(
 // partition keys and the refresh intent carries the whole-scope key, the keyspace
 // invariant that lets edges spread across partitions while one refresh owns the
 // repo-wide retract.
-func assertRationaleIntentKeyShapes(t *testing.T, intents []sharedintent.Row) {
+func assertRationaleIntentKeyShapes(t *testing.T, intents []model.Row) {
 	t.Helper()
 
 	sawRefresh := false
 	sawPerEdge := false
 	for _, intent := range intents {
-		if sharedintent.IsRepoRefreshRow(intent) {
+		if model.IsRepoRefreshRow(intent) {
 			sawRefresh = true
 			if intent.PartitionKey != rationaleWholeScopePartitionKey(intent.RepositoryID) {
 				t.Fatalf("refresh intent partition key %q is not the whole-scope fence key", intent.PartitionKey)

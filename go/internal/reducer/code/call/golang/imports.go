@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // resolveGoPackageQualifiedCalleeEntityID uses parser import rows to keep
@@ -19,13 +19,13 @@ func resolveGoPackageQualifiedCalleeEntityID(
 	fileData map[string]any,
 	call map[string]any,
 ) string {
-	fullName := strings.TrimSpace(payloadcore.AnyToString(call["full_name"]))
-	name := strings.TrimSpace(payloadcore.AnyToString(call["name"]))
+	fullName := strings.TrimSpace(payload.AnyToString(call["full_name"]))
+	name := strings.TrimSpace(payload.AnyToString(call["name"]))
 	qualifier, ok := goPackageQualifier(fullName, name)
 	if repositoryID == "" || !ok {
 		return ""
 	}
-	for _, entry := range payloadcore.MapSlice(fileData["imports"]) {
+	for _, entry := range payload.MapSlice(fileData["imports"]) {
 		importSource := goImportSource(entry)
 		if importSource == "" || goImportLocalName(entry, importSource) != qualifier {
 			continue
@@ -47,13 +47,13 @@ func resolveGoMethodReturnChainCalleeEntityID(
 	repositoryID string,
 	call map[string]any,
 ) string {
-	fullName := strings.TrimSpace(payloadcore.AnyToString(call["full_name"]))
-	name := strings.TrimSpace(payloadcore.AnyToString(call["name"]))
+	fullName := strings.TrimSpace(payload.AnyToString(call["full_name"]))
+	name := strings.TrimSpace(payload.AnyToString(call["name"]))
 	if repositoryID == "" || fullName == "" || name == "" || !strings.Contains(fullName, "().") {
 		return ""
 	}
-	receiverType := strings.TrimSpace(payloadcore.AnyToString(call["chain_receiver_obj_type"]))
-	receiverMethod := strings.TrimSpace(payloadcore.AnyToString(call["chain_receiver_method"]))
+	receiverType := strings.TrimSpace(payload.AnyToString(call["chain_receiver_obj_type"]))
+	receiverMethod := strings.TrimSpace(payload.AnyToString(call["chain_receiver_method"]))
 	if receiverType == "" || receiverMethod == "" {
 		return ""
 	}
@@ -112,14 +112,14 @@ func goPackageQualifier(fullName string, terminalName string) (string, bool) {
 }
 
 func goImportSource(entry map[string]any) string {
-	if source := strings.TrimSpace(payloadcore.AnyToString(entry["source"])); source != "" {
+	if source := strings.TrimSpace(payload.AnyToString(entry["source"])); source != "" {
 		return source
 	}
-	return strings.TrimSpace(payloadcore.AnyToString(entry["name"]))
+	return strings.TrimSpace(payload.AnyToString(entry["name"]))
 }
 
 func goImportLocalName(entry map[string]any, importSource string) string {
-	if alias := strings.TrimSpace(payloadcore.AnyToString(entry["alias"])); alias != "" {
+	if alias := strings.TrimSpace(payload.AnyToString(entry["alias"])); alias != "" {
 		return alias
 	}
 	normalized := shared.NormalizePath(importSource)

@@ -10,7 +10,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
@@ -72,14 +72,14 @@ func (r *recordingReopenFingerprints) RecordDeployableUnitReopenFingerprint(
 // erroringFingerprintEdgeWriter fails every edge retract and write.
 type erroringFingerprintEdgeWriter struct{}
 
-func (erroringFingerprintEdgeWriter) RetractEdges(context.Context, string, []sharedintent.Row, string) error {
+func (erroringFingerprintEdgeWriter) RetractEdges(context.Context, string, []model.Row, string) error {
 	return errors.New("graph retract failed")
 }
 
 func (erroringFingerprintEdgeWriter) WriteEdges(
-	context.Context, string, []sharedintent.Row, string,
-) (sharedintent.WriteReport, error) {
-	return sharedintent.WriteReport{}, errors.New("graph write failed")
+	context.Context, string, []model.Row, string,
+) (model.WriteReport, error) {
+	return model.WriteReport{}, errors.New("graph write failed")
 }
 
 func claimedDeployableUnitIntent(claimedAt time.Time) reducercontract.Intent {

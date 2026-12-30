@@ -7,8 +7,8 @@ import (
 	"context"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // The SQL relationship family's production code moved to
@@ -21,7 +21,7 @@ import (
 // to internal/reducer/code/shell under the same issue and keep their own
 // local copy (code/shell/test_helpers_test.go). Keep these in step with the
 // family's own copies in
-// internal/reducer/sqlrelationship/sql_relationship_test_helpers_test.go
+// internal/reducer/code/sql/relationship/test_helpers_test.go
 // and sql_relationship_materialization_test.go.
 
 // recordingSQLRelationshipIntentWriter captures the durable shared-projection
@@ -30,10 +30,10 @@ import (
 // emits, so handler tests assert on emitted intents instead of direct edge
 // writes (#2868).
 type recordingSQLRelationshipIntentWriter struct {
-	rows []sharedintent.Row
+	rows []model.Row
 }
 
-func (w *recordingSQLRelationshipIntentWriter) UpsertIntents(_ context.Context, rows []sharedintent.Row) error {
+func (w *recordingSQLRelationshipIntentWriter) UpsertIntents(_ context.Context, rows []model.Row) error {
 	w.rows = append(w.rows, rows...)
 	return nil
 }
@@ -50,7 +50,7 @@ func sqlRelationshipRepositoryEnvelope(delta bool, changedRelPaths []string) fac
 		payload["delta_generation"] = true
 		payload["delta_relative_paths"] = changedRelPaths
 	}
-	return facts.Envelope{FactKind: factload.FactKindRepository, ScopeID: "scope-db", Payload: payload}
+	return facts.Envelope{FactKind: load.FactKindRepository, ScopeID: "scope-db", Payload: payload}
 }
 
 // sqlRelationshipContentEntity returns one content_entity envelope under the
@@ -67,7 +67,7 @@ func sqlRelationshipContentEntity(id, entityType, name, relPath string, metadata
 	if metadata != nil {
 		payload["entity_metadata"] = metadata
 	}
-	return facts.Envelope{FactKind: factload.FactKindContentEntity, ScopeID: "scope-db", Payload: payload}
+	return facts.Envelope{FactKind: load.FactKindContentEntity, ScopeID: "scope-db", Payload: payload}
 }
 
 // sqlRelationshipEntityFacts returns the shared repo-123 table/view fixture:

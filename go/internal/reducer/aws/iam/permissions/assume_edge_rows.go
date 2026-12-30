@@ -10,11 +10,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // IAM permission fact field constants. PR1 (#1134) emits these payload keys on
@@ -126,16 +126,16 @@ type iamPrincipalNode struct {
 // buildIAMRoleUserJoinIndex builds the bounded in-memory index from the scope
 // generation's aws_resource fact envelopes, keeping only IAM role and user
 // resources.
-func buildIAMRoleUserJoinIndex(envelopes []facts.Envelope) (iamRoleUserJoinIndex, []factdecode.QuarantinedFact, error) {
+func buildIAMRoleUserJoinIndex(envelopes []facts.Envelope) (iamRoleUserJoinIndex, []decode.QuarantinedFact, error) {
 	index := iamRoleUserJoinIndex{byARN: make(map[string]iamPrincipalNode, len(envelopes))}
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		if env.FactKind != cloud.AWSResourceFactKind {
 			continue
 		}
-		resource, err := schemadecode.DecodeAWSResource(env)
+		resource, err := schema.DecodeAWSResource(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return iamRoleUserJoinIndex{}, nil, fatal
 			}
@@ -148,7 +148,7 @@ func buildIAMRoleUserJoinIndex(envelopes []facts.Envelope) (iamRoleUserJoinIndex
 		if kind == "" {
 			continue
 		}
-		arn := payloadcore.DerefString(resource.ARN)
+		arn := payload.DerefString(resource.ARN)
 		resourceID := resource.ResourceID
 		if resourceID == "" {
 			resourceID = arn
@@ -156,7 +156,7 @@ func buildIAMRoleUserJoinIndex(envelopes []facts.Envelope) (iamRoleUserJoinIndex
 		if resourceID == "" {
 			continue
 		}
-		uid := cloudjoin.CloudResourceUID(resource.AccountID, resource.Region, resource.ResourceType, resourceID)
+		uid := join.CloudResourceUID(resource.AccountID, resource.Region, resource.ResourceType, resourceID)
 		node := iamPrincipalNode{uid: uid, kind: kind}
 		// First writer wins on collision so a later duplicate cannot re-point an
 		// ARN to a different node. The ARN is the precise identity here.
@@ -185,9 +185,9 @@ func (i iamRoleUserJoinIndex) resolve(arn string) (iamPrincipalNode, bool) {
 // bounded assuming-principal kind, or "" for a non-principal resource.
 func iamPrincipalKindForResourceType(resourceType string) string {
 	switch resourceType {
-	case iampolicy.ResourceTypeRole:
+	case policy.ResourceTypeRole:
 		return iamCanAssumePrincipalKindRole
-	case iampolicy.ResourceTypeUser:
+	case policy.ResourceTypeUser:
 		return iamCanAssumePrincipalKindUser
 	default:
 		return ""
@@ -213,7 +213,7 @@ func iamPrincipalKindForResourceType(resourceType string) string {
 func ExtractIAMCanAssumeEdgeRows(
 	resourceEnvelopes []facts.Envelope,
 	permissionEnvelopes []facts.Envelope,
-) ([]map[string]any, iamCanAssumeEdgeTally, []factdecode.QuarantinedFact, error) {
+) ([]map[string]any, iamCanAssumeEdgeTally, []decode.QuarantinedFact, error) {
 	tally := newIAMCanAssumeEdgeTally()
 	if len(permissionEnvelopes) == 0 {
 		return nil, tally, nil, nil
@@ -235,9 +235,9 @@ func ExtractIAMCanAssumeEdgeRows(
 		if env.FactKind != cloud.AWSIAMPermissionFactKind {
 			continue
 		}
-		permission, err := schemadecode.DecodeAWSIAMPermission(env)
+		permission, err := schema.DecodeAWSIAMPermission(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, tally, nil, fatal
 			}
@@ -295,8 +295,8 @@ func ExtractIAMCanAssumeEdgeRows(
 	}
 
 	sort.Slice(rows, func(a, b int) bool {
-		left := payloadcore.AnyToString(rows[a]["principal_uid"]) + "->" + payloadcore.AnyToString(rows[a]["role_uid"])
-		right := payloadcore.AnyToString(rows[b]["principal_uid"]) + "->" + payloadcore.AnyToString(rows[b]["role_uid"])
+		left := payload.AnyToString(rows[a]["principal_uid"]) + "->" + payload.AnyToString(rows[a]["role_uid"])
+		right := payload.AnyToString(rows[b]["principal_uid"]) + "->" + payload.AnyToString(rows[b]["role_uid"])
 		return left < right
 	})
 	return rows, tally, quarantined, nil

@@ -10,11 +10,11 @@ import (
 	iamv1 "github.com/eshu-hq/eshu-sdk/factschema/iam/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 type broadDenyRule struct {
@@ -50,26 +50,26 @@ func ExtractIAMBroadGrantRows(
 	scopeID string,
 	resourceEnvelopes []facts.Envelope,
 	permissionEnvelopes []facts.Envelope,
-) ([]map[string]any, []factdecode.QuarantinedFact, error) {
+) ([]map[string]any, []decode.QuarantinedFact, error) {
 	if len(permissionEnvelopes) == 0 {
 		return nil, nil, nil
 	}
-	index, quarantinedRes, err := cloudjoin.BuildCloudResourceJoinIndex(resourceEnvelopes)
+	index, quarantinedRes, err := join.BuildCloudResourceJoinIndex(resourceEnvelopes)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	byPrincipal := make(map[string][]iampolicy.Statement)
-	var quarantined []factdecode.QuarantinedFact
+	byPrincipal := make(map[string][]policy.Statement)
+	var quarantined []decode.QuarantinedFact
 	quarantined = append(quarantined, quarantinedRes...)
 
 	for _, env := range permissionEnvelopes {
 		if env.FactKind != cloud.AWSIAMPermissionFactKind || env.IsTombstone {
 			continue
 		}
-		permission, decErr := schemadecode.DecodeAWSIAMPermission(env)
+		permission, decErr := schema.DecodeAWSIAMPermission(env)
 		if decErr != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, decErr)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, decErr)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -85,7 +85,7 @@ func ExtractIAMBroadGrantRows(
 		if !ok {
 			continue
 		}
-		byPrincipal[principalUID] = append(byPrincipal[principalUID], iampolicy.Statement{
+		byPrincipal[principalUID] = append(byPrincipal[principalUID], policy.Statement{
 			FactID:     env.FactID,
 			Permission: permission,
 		})
@@ -102,7 +102,7 @@ func ExtractIAMBroadGrantRows(
 		stmts := byPrincipal[principalUID]
 		denies := collectBroadDenies(stmts)
 		for _, stmt := range stmts {
-			if !strings.EqualFold(strings.TrimSpace(stmt.Permission.Effect), iampolicy.EffectAllow) {
+			if !strings.EqualFold(strings.TrimSpace(stmt.Permission.Effect), policy.EffectAllow) {
 				continue
 			}
 			extractBroadEntriesFromAllow(principalUID, stmt, denies, accum)
@@ -159,14 +159,14 @@ func ExtractIAMBroadGrantRows(
 	return rows, quarantined, nil
 }
 
-func collectBroadDenies(stmts []iampolicy.Statement) []broadDenyRule {
+func collectBroadDenies(stmts []policy.Statement) []broadDenyRule {
 	var denies []broadDenyRule
 	for _, stmt := range stmts {
 		p := stmt.Permission
-		if !strings.EqualFold(strings.TrimSpace(p.Effect), iampolicy.EffectDeny) {
+		if !strings.EqualFold(strings.TrimSpace(p.Effect), policy.EffectDeny) {
 			continue
 		}
-		if payloadcore.DerefBool(p.HasConditions) || len(p.ConditionKeys) > 0 {
+		if payload.DerefBool(p.HasConditions) || len(p.ConditionKeys) > 0 {
 			continue
 		}
 		denies = append(denies, broadDenyRule{
@@ -182,15 +182,15 @@ func collectBroadDenies(stmts []iampolicy.Statement) []broadDenyRule {
 
 func extractBroadEntriesFromAllow(
 	principalUID string,
-	stmt iampolicy.Statement,
+	stmt policy.Statement,
 	denies []broadDenyRule,
 	accum map[broadGrantKey]*broadGrantAccum,
 ) {
 	p := stmt.Permission
 	accountID := strings.TrimSpace(p.AccountID)
-	conditioned := payloadcore.DerefBool(p.HasConditions) || len(p.ConditionKeys) > 0
+	conditioned := payload.DerefBool(p.HasConditions) || len(p.ConditionKeys) > 0
 	resources := normalizeBroadStrings(p.Resources, false)
-	if len(resources) == 0 && payloadcore.DerefBool(p.IsWildcardResource) {
+	if len(resources) == 0 && payload.DerefBool(p.IsWildcardResource) {
 		resources = []string{"*"}
 	}
 
@@ -218,7 +218,7 @@ func extractBroadEntriesFromAllow(
 	}
 
 	actions := normalizeBroadStrings(p.Actions, true)
-	if len(actions) == 0 && payloadcore.DerefBool(p.IsWildcardAction) {
+	if len(actions) == 0 && payload.DerefBool(p.IsWildcardAction) {
 		actions = []string{"*"}
 	}
 
@@ -302,14 +302,14 @@ func denyMatchesAction(deny broadDenyRule, action string) bool {
 		if da == "*" || da == "*:*" || da == action {
 			return true
 		}
-		if iampolicy.GlobMatch(da, action) {
+		if policy.GlobMatch(da, action) {
 			return true
 		}
 	}
 	if len(deny.notActions) > 0 && action != "*" && action != "*:*" {
 		excluded := false
 		for _, na := range deny.notActions {
-			if na == action || iampolicy.GlobMatch(na, action) || iampolicy.GlobMatch(action, na) {
+			if na == action || policy.GlobMatch(na, action) || policy.GlobMatch(action, na) {
 				excluded = true
 				break
 			}
@@ -323,14 +323,14 @@ func denyMatchesAction(deny broadDenyRule, action string) bool {
 
 func denyMatchesResource(deny broadDenyRule, resourcePattern string) bool {
 	for _, dr := range deny.resources {
-		if dr == "*" || dr == resourcePattern || iampolicy.GlobMatch(dr, resourcePattern) {
+		if dr == "*" || dr == resourcePattern || policy.GlobMatch(dr, resourcePattern) {
 			return true
 		}
 	}
 	if len(deny.notResources) > 0 && resourcePattern != "*" {
 		excluded := false
 		for _, nr := range deny.notResources {
-			if nr == "*" || nr == resourcePattern || iampolicy.GlobMatch(nr, resourcePattern) || iampolicy.GlobMatch(resourcePattern, nr) {
+			if nr == "*" || nr == resourcePattern || policy.GlobMatch(nr, resourcePattern) || policy.GlobMatch(resourcePattern, nr) {
 				excluded = true
 				break
 			}

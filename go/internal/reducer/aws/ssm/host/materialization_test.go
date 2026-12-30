@@ -13,7 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 type stubFactLoader struct {
@@ -254,4 +254,4 @@ func TestHandlerFailsLoaderErrors(t *testing.T) {
 	}
 }
 
-var _ factload.FactLoader = stubFactLoader{}
+var _ load.FactLoader = stubFactLoader{}

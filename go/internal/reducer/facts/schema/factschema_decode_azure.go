@@ -7,7 +7,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	azurev1 "github.com/eshu-hq/eshu-sdk/factschema/azure/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // DecodeAzureCloudResource decodes one azure_cloud_resource envelope into the
@@ -46,7 +46,7 @@ import (
 func DecodeAzureCloudResource(env facts.Envelope) (azurev1.CloudResource, error) {
 	resource, err := factschema.DecodeAzureCloudResource(FactschemaEnvelope(env))
 	if err != nil {
-		return azurev1.CloudResource{}, factdecode.NewFactDecodeError(factschema.FactKindAzureCloudResource, err)
+		return azurev1.CloudResource{}, decode.NewFactDecodeError(factschema.FactKindAzureCloudResource, err)
 	}
 	return resource, nil
 }
@@ -60,7 +60,7 @@ func DecodeAzureCloudResource(env facts.Envelope) (azurev1.CloudResource, error)
 func DecodeAzureCloudRelationship(env facts.Envelope) (azurev1.CloudRelationship, error) {
 	relationship, err := factschema.DecodeAzureCloudRelationship(FactschemaEnvelope(env))
 	if err != nil {
-		return azurev1.CloudRelationship{}, factdecode.NewFactDecodeError(factschema.FactKindAzureCloudRelationship, err)
+		return azurev1.CloudRelationship{}, decode.NewFactDecodeError(factschema.FactKindAzureCloudRelationship, err)
 	}
 	return relationship, nil
 }

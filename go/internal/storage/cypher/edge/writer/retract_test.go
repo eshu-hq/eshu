@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 )
 
 func TestEdgeWriterRetractEdgesWorkloadDependencyDispatch(t *testing.T) {
@@ -43,8 +43,8 @@ func TestEdgeWriterRetractEdgesWorkloadDependencyDispatch(t *testing.T) {
 			t.Fatalf("workload_dependency retract must preserve exact source-repo and writer ownership boundary %q:\n%s", want, executor.calls[0].Cypher)
 		}
 	}
-	if got := executor.calls[0].Parameters["evidence_source"]; got != reducer.EvidenceSourceWorkloads {
-		t.Fatalf("retract evidence_source = %#v, want %q", got, reducer.EvidenceSourceWorkloads)
+	if got := executor.calls[0].Parameters["evidence_source"]; got != workload.EvidenceSourceWorkloads {
+		t.Fatalf("retract evidence_source = %#v, want %q", got, workload.EvidenceSourceWorkloads)
 	}
 	if got := executor.calls[0].Parameters["repo_ids"]; !reflect.DeepEqual(got, []string{"repo-a"}) {
 		t.Fatalf("retract repo_ids = %#v, want exact source repository [repo-a]", got)

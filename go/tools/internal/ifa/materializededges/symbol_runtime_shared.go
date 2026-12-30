@@ -11,7 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/materialization"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // The three symbol->runtime families (handles_route #5995, runs_in #6000,
@@ -48,11 +48,11 @@ var symbolRuntimeGuardClock = time.Date(2026, 8, 21, 0, 0, 0, 0, time.UTC)
 // dropping both the other two domains' rows and this domain's own
 // repo-wide refresh row (payload["action"] == "refresh") -- mirroring the
 // production sharedintent.FilterUpsertRows gate
-// (go/internal/reducer/sharedintent/rows.go) a live
+// (go/internal/reducer/intents/shared/model/rows.go) a live
 // backend applies before ever reaching a write statement.
-func symbolRuntimeUpsertRows(envelopes []facts.Envelope, domain string) []sharedintent.Row {
+func symbolRuntimeUpsertRows(envelopes []facts.Envelope, domain string) []model.Row {
 	all := materialization.ExtractIntentRows(envelopes, symbolRuntimeGuardGenerationID, symbolRuntimeGuardClock)
-	out := make([]sharedintent.Row, 0, len(all))
+	out := make([]model.Row, 0, len(all))
 	for _, row := range all {
 		if row.ProjectionDomain != domain {
 			continue

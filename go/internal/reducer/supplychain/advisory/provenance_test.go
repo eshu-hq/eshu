@@ -13,8 +13,8 @@ import (
 	scevaluate "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // These tests prove that supply-chain impact admission preserves per-source
@@ -36,7 +36,7 @@ func TestSupplyChainCVEGroupRepresentativeUsesSourcePriority(t *testing.T) {
 
 	group := scadvisory.SupplyChainCVEGroup{
 		CveID: "CVE-2026-4242",
-		Observations: []supplychainmodel.ImpactCVE{
+		Observations: []model.ImpactCVE{
 			{
 				CVEID:       "CVE-2026-4242",
 				Source:      "osv",

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 	"github.com/eshu-hq/eshu/go/tools/internal/replaycoverage"
 )
@@ -108,17 +108,17 @@ func TestResolveDeployableUnitMaterializedEdgesRejectsWrongExpectedSet(t *testin
 func TestDeployableUnitAssertDropReasonsCatchesRejectedRowLeak(t *testing.T) {
 	t.Parallel()
 
-	rejectedRow := sharedintent.Row{
+	rejectedRow := model.Row{
 		RepositoryID: deployableUnitFamilyRejectedRepoID,
 		Payload:      map[string]any{"admission_state": "rejected"},
 	}
-	noDeployRow := sharedintent.Row{
+	noDeployRow := model.Row{
 		RepositoryID: deployableUnitFamilyAdmittedNoDeployRepoID,
 		Payload:      map[string]any{"admission_state": "admitted", "deployment_repo_id": ""},
 	}
-	rows := []sharedintent.Row{rejectedRow, noDeployRow}
+	rows := []model.Row{rejectedRow, noDeployRow}
 	// Simulate the bug: the rejected row leaked into "admitted".
-	admitted := []sharedintent.Row{rejectedRow}
+	admitted := []model.Row{rejectedRow}
 
 	if detail := deployableUnitAssertDropReasons("odu:test", rows, admitted); detail == "" {
 		t.Fatal("deployableUnitAssertDropReasons() = \"\", want a non-empty failure detail for a leaked rejected row")
@@ -143,7 +143,7 @@ func TestDeployableUnitAssertDropReasonsCatchesMissingNegativeRows(t *testing.T)
 func TestDeployableUnitAssertDropReasonsCatchesUnexpectedDeploymentRepoID(t *testing.T) {
 	t.Parallel()
 
-	rows := []sharedintent.Row{
+	rows := []model.Row{
 		{RepositoryID: deployableUnitFamilyRejectedRepoID, Payload: map[string]any{"admission_state": "rejected"}},
 		{
 			RepositoryID: deployableUnitFamilyAdmittedNoDeployRepoID,
@@ -164,7 +164,7 @@ func TestDeployableUnitAssertDropReasonsCatchesUnexpectedDeploymentRepoID(t *tes
 func TestDeployableUnitAssertAdmittedEdgePropertiesCatchesWrongRulePack(t *testing.T) {
 	t.Parallel()
 
-	admitted := []sharedintent.Row{
+	admitted := []model.Row{
 		{
 			Payload: map[string]any{
 				"admission_state":     "admitted",

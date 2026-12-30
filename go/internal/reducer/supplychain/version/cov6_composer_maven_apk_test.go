@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 func TestCov6ComposerWildcardContains(t *testing.T) {
@@ -104,22 +104,22 @@ func TestCov6ComposerCaretTildeUpperBounds(t *testing.T) {
 }
 
 func TestCov6ComposerAffectedByPackage(t *testing.T) {
-	hit := supplychainmodel.AffectedPackage{AffectedVersions: []string{"", "1.2.3"}}
+	hit := model.AffectedPackage{AffectedVersions: []string{"", "1.2.3"}}
 	if affected, valid := composerAffectedByPackage("1.2.3", hit); !valid || !affected {
 		t.Fatalf("exact hit = (%v,%v), want (true,true)", affected, valid)
 	}
-	broken := supplychainmodel.AffectedPackage{AffectedVersions: []string{"!!!"}}
+	broken := model.AffectedPackage{AffectedVersions: []string{"!!!"}}
 	if affected, valid := composerAffectedByPackage("1.2.3", broken); valid || affected {
 		t.Fatalf("broken candidate = (%v,%v), want (false,false)", affected, valid)
 	}
-	skipped := supplychainmodel.AffectedPackage{AffectedRanges: []supplychainmodel.AffectedRange{
-		{Kind: "ECOSYSTEM", Events: []supplychainmodel.AffectedRangeEvent{{Introduced: "1.0.0"}}},
+	skipped := model.AffectedPackage{AffectedRanges: []model.AffectedRange{
+		{Kind: "ECOSYSTEM", Events: []model.AffectedRangeEvent{{Introduced: "1.0.0"}}},
 	}}
 	if affected, valid := composerAffectedByPackage("1.2.3", skipped); !valid || affected {
 		t.Fatalf("skipped kind = (%v,%v), want (false,true)", affected, valid)
 	}
-	ranged := supplychainmodel.AffectedPackage{AffectedRanges: []supplychainmodel.AffectedRange{
-		{Kind: "SEMVER", Events: []supplychainmodel.AffectedRangeEvent{
+	ranged := model.AffectedPackage{AffectedRanges: []model.AffectedRange{
+		{Kind: "SEMVER", Events: []model.AffectedRangeEvent{
 			{Introduced: "1.0.0"},
 			{Fixed: "2.0.0"},
 		}},
@@ -127,11 +127,11 @@ func TestCov6ComposerAffectedByPackage(t *testing.T) {
 	if affected, valid := composerAffectedByPackage("1.5.0", ranged); !valid || !affected {
 		t.Fatalf("ranged hit = (%v,%v), want (true,true)", affected, valid)
 	}
-	raw := supplychainmodel.AffectedPackage{AffectedRangeRaw: "^1.0"}
+	raw := model.AffectedPackage{AffectedRangeRaw: "^1.0"}
 	if affected, valid := composerAffectedByPackage("1.5.0", raw); !valid || !affected {
 		t.Fatalf("raw hit = (%v,%v), want (true,true)", affected, valid)
 	}
-	rawBroken := supplychainmodel.AffectedPackage{AffectedRangeRaw: "as"}
+	rawBroken := model.AffectedPackage{AffectedRangeRaw: "as"}
 	if affected, valid := composerAffectedByPackage("1.5.0", rawBroken); valid || affected {
 		t.Fatalf("raw broken = (%v,%v), want (false,false)", affected, valid)
 	}
@@ -256,13 +256,13 @@ func TestCov6APKVersionEdges(t *testing.T) {
 func TestCov6RPMVersionMatchEdges(t *testing.T) {
 	// An exact-version list match is affected_exact only for a fact that
 	// carries a verified release line (#9945).
-	hit := supplychainmodel.AffectedPackage{AffectedVersions: []string{"1.0-1"}, ReleaseLine: "alma:8"}
-	decision := EvaluateRPMVersionMatch("1.0-1", "", []supplychainmodel.AffectedPackage{hit})
+	hit := model.AffectedPackage{AffectedVersions: []string{"1.0-1"}, ReleaseLine: "alma:8"}
+	decision := EvaluateRPMVersionMatch("1.0-1", "", []model.AffectedPackage{hit})
 	if decision.Status != finding.SupplyChainImpactAffectedExact {
 		t.Fatalf("rpm exact hit status = %q, want affected-exact", decision.Status)
 	}
-	broken := supplychainmodel.AffectedPackage{AffectedVersions: []string{""}}
-	decision = EvaluateRPMVersionMatch("1.0-1", "", []supplychainmodel.AffectedPackage{broken})
+	broken := model.AffectedPackage{AffectedVersions: []string{""}}
+	decision = EvaluateRPMVersionMatch("1.0-1", "", []model.AffectedPackage{broken})
 	if decision.Status != finding.SupplyChainImpactPossiblyAffected {
 		t.Fatalf("rpm broken candidate status = %q, want possibly-affected", decision.Status)
 	}

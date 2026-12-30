@@ -13,7 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 func cloudflareUID(accountID, resourceType, resourceID string) string {
@@ -33,28 +33,28 @@ func baseCloudflareNodeRow(
 	anchors []string,
 ) map[string]any {
 	row := map[string]any{
-		"uid":                           uid,
-		"arn":                           "",
-		"resource_id":                   strings.TrimSpace(resourceID),
-		"resource_type":                 resourceType,
-		"name":                          strings.TrimSpace(name),
-		"state":                         strings.TrimSpace(state),
-		"account_id":                    strings.TrimSpace(accountID),
-		"region":                        "global",
-		"service_kind":                  serviceKind,
-		"correlation_anchors":           payloadcore.UniqueSortedStrings(anchors),
-		"source_fact_id":                env.FactID,
-		"stable_fact_key":               env.StableFactKey,
-		"source_system":                 env.SourceRef.SourceSystem,
-		"source_record_id":              env.SourceRef.SourceRecordID,
-		"source_confidence":             string(env.SourceConfidence),
-		"collector_kind":                env.CollectorKind,
-		"scope_id":                      strings.TrimSpace(env.ScopeID), // source collector scope the scoped grant admits by (#12427)
-		payloadcore.SourceOrderKeyField: payloadcore.SourceOrderKey(env),
+		"uid":                       uid,
+		"arn":                       "",
+		"resource_id":               strings.TrimSpace(resourceID),
+		"resource_type":             resourceType,
+		"name":                      strings.TrimSpace(name),
+		"state":                     strings.TrimSpace(state),
+		"account_id":                strings.TrimSpace(accountID),
+		"region":                    "global",
+		"service_kind":              serviceKind,
+		"correlation_anchors":       payload.UniqueSortedStrings(anchors),
+		"source_fact_id":            env.FactID,
+		"stable_fact_key":           env.StableFactKey,
+		"source_system":             env.SourceRef.SourceSystem,
+		"source_record_id":          env.SourceRef.SourceRecordID,
+		"source_confidence":         string(env.SourceConfidence),
+		"collector_kind":            env.CollectorKind,
+		"scope_id":                  strings.TrimSpace(env.ScopeID), // source collector scope the scoped grant admits by (#12427)
+		payload.SourceOrderKeyField: payload.SourceOrderKey(env),
 	}
 	// #12438 shape A': stamp the winning fact's scope/generation and verdicts.
-	payloadcore.StampOwnerLiveness(row, env)
-	payloadcore.StampOwnerAttributesFromPayload(row, resourceType, env.Payload)
+	payload.StampOwnerLiveness(row, env)
+	payload.StampOwnerAttributesFromPayload(row, resourceType, env.Payload)
 	return row
 }
 
@@ -63,7 +63,7 @@ func zoneNodeRow(env facts.Envelope, zone cloudflarev1.Zone) (map[string]any, st
 		return nil, ""
 	}
 	uid := cloudflareUID(zone.AccountID, cloud.CloudflareZoneFactKind, zone.ZoneID)
-	name := payloadcore.FirstNonBlank(zone.ZoneName, zone.ZoneID)
+	name := payload.FirstNonBlank(zone.ZoneName, zone.ZoneID)
 	return baseCloudflareNodeRow(
 		env, uid, zone.AccountID, cloud.CloudflareZoneFactKind, zone.ZoneID, name, zone.Status, "dns", zone.CorrelationAnchors,
 	), uid
@@ -79,23 +79,23 @@ func dnsRecordNodeRow(env facts.Envelope, rec cloudflarev1.DNSRecord) (map[strin
 	if rec.Proxied {
 		state = "proxied"
 	}
-	name := payloadcore.FirstNonBlank(rec.RecordName, rec.NormalizedRecordName, resourceID)
-	target := normalizeHostname(payloadcore.FirstNonBlank(
-		payloadcore.DerefString(rec.NormalizedTarget),
-		payloadcore.DerefString(rec.Target),
+	name := payload.FirstNonBlank(rec.RecordName, rec.NormalizedRecordName, resourceID)
+	target := normalizeHostname(payload.FirstNonBlank(
+		payload.DerefString(rec.NormalizedTarget),
+		payload.DerefString(rec.Target),
 	))
 	item := dnsRecordInput{
 		UID:                  uid,
 		AccountID:            strings.TrimSpace(rec.AccountID),
 		ZoneID:               strings.TrimSpace(rec.ZoneID),
-		ZoneName:             normalizeHostname(payloadcore.DerefString(rec.ZoneName)),
+		ZoneName:             normalizeHostname(payload.DerefString(rec.ZoneName)),
 		RecordID:             strings.TrimSpace(rec.RecordID),
 		RecordName:           strings.TrimSpace(rec.RecordName),
 		NormalizedRecordName: normalizeHostname(rec.NormalizedRecordName),
 		RecordType:           strings.ToUpper(strings.TrimSpace(rec.RecordType)),
 		Proxied:              rec.Proxied,
 		NormalizedTarget:     target,
-		TargetRedacted:       payloadcore.DerefBool(rec.TargetRedacted),
+		TargetRedacted:       payload.DerefBool(rec.TargetRedacted),
 	}
 	return baseCloudflareNodeRow(
 		env, uid, rec.AccountID, cloud.CloudflareDNSRecordFactKind, resourceID, name, state, "dns", rec.CorrelationAnchors,
@@ -120,7 +120,7 @@ func wafRulesetNodeRow(env facts.Envelope, waf cloudflarev1.WAFRuleset) (map[str
 			state = "disabled"
 		}
 	}
-	name := payloadcore.FirstNonBlank(waf.Name, waf.RulesetID)
+	name := payload.FirstNonBlank(waf.Name, waf.RulesetID)
 	row := baseCloudflareNodeRow(
 		env, uid, waf.AccountID, cloud.CloudflareWAFRulesetFactKind, waf.RulesetID, name, state, "waf", waf.CorrelationAnchors,
 	)
@@ -128,9 +128,9 @@ func wafRulesetNodeRow(env facts.Envelope, waf cloudflarev1.WAFRuleset) (map[str
 	// their target zone and inspectable rules instead of opaque name/state.
 	// Absent values stay present-but-empty/nil so the property writer clears
 	// stale graph properties on superseding generations.
-	zoneID := strings.TrimSpace(payloadcore.DerefString(waf.ZoneID))
+	zoneID := strings.TrimSpace(payload.DerefString(waf.ZoneID))
 	row["zone_id"] = zoneID
-	row["zone_name"] = strings.TrimSpace(payloadcore.DerefString(waf.ZoneName))
+	row["zone_name"] = strings.TrimSpace(payload.DerefString(waf.ZoneName))
 	row["zone_uid"] = ""
 	if zoneID != "" {
 		row["zone_uid"] = cloudflareUID(waf.AccountID, cloud.CloudflareZoneFactKind, zoneID)
@@ -139,7 +139,7 @@ func wafRulesetNodeRow(env facts.Envelope, waf cloudflarev1.WAFRuleset) (map[str
 	row["ruleset_kind"] = strings.TrimSpace(waf.Kind)
 	row["rule_count"] = int32PtrValue(waf.RuleCount)
 	row["enabled_rule_count"] = int32PtrValue(waf.EnabledRuleCount)
-	row["managed_ruleset_refs"] = payloadcore.UniqueSortedStrings(waf.ManagedRulesetRefs)
+	row["managed_ruleset_refs"] = payload.UniqueSortedStrings(waf.ManagedRulesetRefs)
 	row["action_counts_json"] = marshalJSONOrEmpty(env, "action_counts_json", waf.ActionCounts)
 	summaries := waf.RuleSummaries
 	truncated := len(summaries) > MaxProjectedWAFRuleSummaries
@@ -192,7 +192,7 @@ func tunnelNodeRow(env facts.Envelope, tun cloudflarev1.ZeroTrustTunnel) (map[st
 		return nil, ""
 	}
 	uid := cloudflareUID(tun.AccountID, cloud.CloudflareZeroTrustTunnelFactKind, tun.TunnelID)
-	name := payloadcore.FirstNonBlank(tun.Name, tun.TunnelID)
+	name := payload.FirstNonBlank(tun.Name, tun.TunnelID)
 	return baseCloudflareNodeRow(
 		env, uid, tun.AccountID, cloud.CloudflareZeroTrustTunnelFactKind, tun.TunnelID, name, tun.Status, "zero_trust", tun.CorrelationAnchors,
 	), uid
@@ -203,10 +203,10 @@ func accessAppNodeRow(env facts.Envelope, app cloudflarev1.AccessApp) (map[strin
 		return nil, ""
 	}
 	uid := cloudflareUID(app.AccountID, cloud.CloudflareAccessAppFactKind, app.AppID)
-	domain := normalizeHostname(payloadcore.DerefString(app.Domain))
-	name := payloadcore.FirstNonBlank(app.Name, domain, app.AppID)
+	domain := normalizeHostname(payload.DerefString(app.Domain))
+	name := payload.FirstNonBlank(app.Name, domain, app.AppID)
 	appType := strings.TrimSpace(app.AppType)
-	state := payloadcore.FirstNonBlank(appType, "configured")
+	state := payload.FirstNonBlank(appType, "configured")
 
 	anchors := make([]string, 0, len(app.CorrelationAnchors)+len(app.SelfHostedDomains)+1)
 	anchors = append(anchors, app.CorrelationAnchors...)
@@ -225,7 +225,7 @@ func logpushJobNodeRow(env facts.Envelope, job cloudflarev1.LogpushJob) (map[str
 		return nil, ""
 	}
 	uid := cloudflareUID(job.AccountID, cloud.CloudflareLogpushJobFactKind, job.JobID)
-	name := payloadcore.FirstNonBlank(payloadcore.DerefString(job.Name), job.Dataset, job.JobID)
+	name := payload.FirstNonBlank(payload.DerefString(job.Name), job.Dataset, job.JobID)
 	state := "disabled"
 	if job.Enabled {
 		state = "enabled"

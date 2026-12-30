@@ -15,8 +15,8 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -176,7 +176,7 @@ func (h ServiceCatalogCorrelationHandler) checkServiceRuntimeReadiness(
 		// A torn connection is the retryable fact_load_transient class, which
 		// still counts against the retry budget; every other error is returned
 		// as is. Neither is ever converted into the non-counting class.
-		return fmt.Errorf("check service runtime producer readiness: %w", factload.ClassifyFactLoadError(err))
+		return fmt.Errorf("check service runtime producer readiness: %w", load.ClassifyFactLoadError(err))
 	}
 	inFlight, totals := runtimeReadinessInFlight(repoIDs, states)
 	if len(inFlight) == 0 {
@@ -225,7 +225,7 @@ func runtimeProducerBound(
 		if oldest.IsZero() || workable.Before(oldest) {
 			oldest = workable
 		}
-		if now.Sub(workable) < crossscope.ProducerReadinessMaxWait {
+		if now.Sub(workable) < scope.ProducerReadinessMaxWait {
 			allExceeded = false
 		}
 	}
@@ -324,7 +324,7 @@ func logRuntimeReadiness(
 		slog.Int("producer_running", totals.Running),
 		slog.Int("runs_on_intents_pending", totals.RunsOnIntentsPending),
 		slog.Any("producer_kind", runtimeProducerKinds(totals)),
-		slog.Duration("producer_max_wait", crossscope.ProducerReadinessMaxWait),
+		slog.Duration("producer_max_wait", scope.ProducerReadinessMaxWait),
 	}
 	if !oldestProducerWorkable.IsZero() {
 		attrs = append(attrs, slog.Duration("producer_elapsed", now.Sub(oldestProducerWorkable)))
@@ -332,7 +332,7 @@ func logRuntimeReadiness(
 	if !totals.NewestInFlightClaimUntil.IsZero() {
 		attrs = append(attrs, slog.Time("producer_newest_claim_until", totals.NewestInFlightClaimUntil))
 	}
-	if anchor := crossscope.ReadinessCycleAnchor(intent); !anchor.IsZero() {
+	if anchor := scope.ReadinessCycleAnchor(intent); !anchor.IsZero() {
 		attrs = append(attrs, slog.Duration("elapsed_since_cycle_start", now.Sub(anchor)))
 	}
 	logger.LogAttrs(ctx, level, message, attrs...)

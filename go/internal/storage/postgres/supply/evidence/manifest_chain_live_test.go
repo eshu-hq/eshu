@@ -16,6 +16,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
+	reducerregistry "github.com/eshu-hq/eshu/go/internal/reducer/registry"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -164,8 +166,8 @@ func TestManifestChainEndToEndRuntimeSkipLive(t *testing.T) {
 	}
 	manifestLiveSeedFact(t, ctx, db, holder, fanOutGen(holder, "g1"), manifestLiveAffected("ap-left-pad", "npm", "left-pad"))
 
-	registry := reducer.NewRegistry()
-	if err := registry.Register(reducer.DomainDefinition{
+	registry := reducerregistry.NewRegistry()
+	if err := registry.Register(reducerregistry.DomainDefinition{
 		Domain:  reducer.DomainSupplyChainImpact,
 		Summary: "manifest marker end-to-end proof",
 		Handler: supplychaincore.SupplyChainImpactHandler{
@@ -174,12 +176,12 @@ func TestManifestChainEndToEndRuntimeSkipLive(t *testing.T) {
 			Writer:             manifestLiveNoWrite{t: t},
 			FanOut:             fanOutLiveStore(db),
 		},
-		Ownership:     reducer.OwnershipShape{CrossSource: true, CrossScope: true, CanonicalWrite: true},
+		Ownership:     reducerregistry.OwnershipShape{CrossSource: true, CrossScope: true, CanonicalWrite: true},
 		TruthContract: manifestLiveTruthContract(),
 	}); err != nil {
 		t.Fatalf("Register() error = %v", err)
 	}
-	runtime, err := reducer.NewRuntime(registry)
+	runtime, err := engine.NewRuntime(registry)
 	if err != nil {
 		t.Fatalf("NewRuntime() error = %v", err)
 	}

@@ -10,7 +10,7 @@ import (
 
 	secretsiamcontract "github.com/eshu-hq/eshu/go/internal/contract/secrets/iam"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // SecretsIAMEndpointNotReadyFailureClass identifies a cross-scope endpoint
@@ -37,11 +37,11 @@ func (h SecretsIAMGraphProjectionHandler) checkEndpointReadiness(
 		rows.CloudAuthenticatesVaultRoleEdges...), "cloud_resource_uid")
 
 	for _, check := range []struct {
-		keyspace gpphase.Keyspace
+		keyspace readiness.Keyspace
 		uids     []string
 	}{
-		{gpphase.KeyspaceKubernetesWorkloadUID, workloadUIDs},
-		{gpphase.KeyspaceCloudResourceUID, cloudResourceUIDs},
+		{readiness.KeyspaceKubernetesWorkloadUID, workloadUIDs},
+		{readiness.KeyspaceCloudResourceUID, cloudResourceUIDs},
 	} {
 		if len(check.uids) == 0 {
 			continue

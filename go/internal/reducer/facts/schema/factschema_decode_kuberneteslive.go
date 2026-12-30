@@ -7,7 +7,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	kuberneteslivev1 "github.com/eshu-hq/eshu-sdk/factschema/kuberneteslive/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // DecodeKubernetesLivePodTemplate decodes one kubernetes_live.pod_template
@@ -30,7 +30,7 @@ import (
 func DecodeKubernetesLivePodTemplate(env facts.Envelope) (kuberneteslivev1.PodTemplate, error) {
 	podTemplate, err := factschema.DecodeKubernetesLivePodTemplate(FactschemaEnvelope(env))
 	if err != nil {
-		return kuberneteslivev1.PodTemplate{}, factdecode.NewFactDecodeError(factschema.FactKindKubernetesLivePodTemplate, err)
+		return kuberneteslivev1.PodTemplate{}, decode.NewFactDecodeError(factschema.FactKindKubernetesLivePodTemplate, err)
 	}
 	return podTemplate, nil
 }
@@ -44,7 +44,7 @@ func DecodeKubernetesLivePodTemplate(env facts.Envelope) (kuberneteslivev1.PodTe
 func DecodeKubernetesLiveRelationship(env facts.Envelope) (kuberneteslivev1.Relationship, error) {
 	relationship, err := factschema.DecodeKubernetesLiveRelationship(FactschemaEnvelope(env))
 	if err != nil {
-		return kuberneteslivev1.Relationship{}, factdecode.NewFactDecodeError(factschema.FactKindKubernetesLiveRelationship, err)
+		return kuberneteslivev1.Relationship{}, decode.NewFactDecodeError(factschema.FactKindKubernetesLiveRelationship, err)
 	}
 	return relationship, nil
 }
@@ -58,7 +58,7 @@ func DecodeKubernetesLiveRelationship(env facts.Envelope) (kuberneteslivev1.Rela
 func DecodeKubernetesLiveWarning(env facts.Envelope) (kuberneteslivev1.Warning, error) {
 	warning, err := factschema.DecodeKubernetesLiveWarning(FactschemaEnvelope(env))
 	if err != nil {
-		return kuberneteslivev1.Warning{}, factdecode.NewFactDecodeError(factschema.FactKindKubernetesLiveWarning, err)
+		return kuberneteslivev1.Warning{}, decode.NewFactDecodeError(factschema.FactKindKubernetesLiveWarning, err)
 	}
 	return warning, nil
 }
@@ -72,7 +72,7 @@ func DecodeKubernetesLiveWarning(env facts.Envelope) (kuberneteslivev1.Warning, 
 func DecodeKubernetesLiveNamespace(env facts.Envelope) (kuberneteslivev1.Namespace, error) {
 	namespace, err := factschema.DecodeKubernetesLiveNamespace(FactschemaEnvelope(env))
 	if err != nil {
-		return kuberneteslivev1.Namespace{}, factdecode.NewFactDecodeError(factschema.FactKindKubernetesLiveNamespace, err)
+		return kuberneteslivev1.Namespace{}, decode.NewFactDecodeError(factschema.FactKindKubernetesLiveNamespace, err)
 	}
 	return namespace, nil
 }

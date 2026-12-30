@@ -12,9 +12,9 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestRepoDependencyShardReaderContinuesPastForeignFullPage(t *testing.T) {
@@ -27,7 +27,7 @@ func TestRepoDependencyShardReaderContinuesPastForeignFullPage(t *testing.T) {
 	foreignUnit := repoDependencyUnitForShard(t, 0, shardCount)
 	targetUnit := repoDependencyUnitForShard(t, shardID, shardCount)
 	now := time.Date(2026, time.July, 14, 9, 0, 0, 0, time.UTC)
-	rows := make([]sharedintent.Row, 0, maxRepoDependencyAcceptanceScanLimit+1)
+	rows := make([]model.Row, 0, maxRepoDependencyAcceptanceScanLimit+1)
 	for i := range maxRepoDependencyAcceptanceScanLimit {
 		rows = append(rows, repoDependencyShardPagingRow(
 			fmt.Sprintf("foreign-%05d", i), foreignUnit, now.Add(time.Duration(i)*time.Nanosecond),
@@ -41,7 +41,7 @@ func TestRepoDependencyShardReaderContinuesPastForeignFullPage(t *testing.T) {
 	sharded := &repoDependencyShardReader{inner: inner, shardID: shardID, shardCount: shardCount}
 	runner := RepoDependencyProjectionRunner{
 		IntentReader: sharded,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			if key.AcceptanceUnitID == targetUnit {
 				return "generation-target", true
 			}
@@ -71,7 +71,7 @@ func TestRepoDependencyShardReaderFailsClosedWithoutContinuation(t *testing.T) {
 	)
 	foreignUnit := repoDependencyUnitForShard(t, 0, shardCount)
 	now := time.Date(2026, time.July, 14, 9, 0, 0, 0, time.UTC)
-	rows := make([]sharedintent.Row, 0, maxRepoDependencyAcceptanceScanLimit)
+	rows := make([]model.Row, 0, maxRepoDependencyAcceptanceScanLimit)
 	for i := range maxRepoDependencyAcceptanceScanLimit {
 		rows = append(rows, repoDependencyShardPagingRow(
 			fmt.Sprintf("foreign-%05d", i), foreignUnit, now.Add(time.Duration(i)*time.Nanosecond),
@@ -97,7 +97,7 @@ func TestRepoDependencyShardReaderRejectsNonAdvancingContinuation(t *testing.T) 
 	)
 	foreignUnit := repoDependencyUnitForShard(t, 0, shardCount)
 	now := time.Date(2026, time.July, 14, 9, 0, 0, 0, time.UTC)
-	rows := make([]sharedintent.Row, 0, maxRepoDependencyAcceptanceScanLimit)
+	rows := make([]model.Row, 0, maxRepoDependencyAcceptanceScanLimit)
 	for i := range maxRepoDependencyAcceptanceScanLimit {
 		rows = append(rows, repoDependencyShardPagingRow(
 			fmt.Sprintf("foreign-%05d", i), foreignUnit, now.Add(time.Duration(i)*time.Nanosecond),
@@ -127,7 +127,7 @@ func repoDependencyUnitForShard(t *testing.T, shardID, shardCount int) string {
 	return ""
 }
 
-func repoDependencyShardPagingRow(intentID, unitID string, createdAt time.Time) sharedintent.Row {
+func repoDependencyShardPagingRow(intentID, unitID string, createdAt time.Time) model.Row {
 	return repoDependencyIntentRow(
 		intentID,
 		"scope-"+unitID,
@@ -140,19 +140,19 @@ func repoDependencyShardPagingRow(intentID, unitID string, createdAt time.Time) 
 			"repo_id":           unitID,
 			"target_repo_id":    "repository:shared-target",
 			"relationship_type": "DEPENDS_ON",
-			"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+			"evidence_source":   repo.CrossRepoEvidenceSource,
 		},
 	)
 }
 
 type pagedRepoDependencyIntentReader struct {
-	rows              []sharedintent.Row
+	rows              []model.Row
 	continuationCalls int
 }
 
 func (r *pagedRepoDependencyIntentReader) ListPendingDomainIntents(
 	_ context.Context, _ string, limit int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	return truncateRowsForLimit(r.rows, limit), nil
 }
 
@@ -162,9 +162,9 @@ func (r *pagedRepoDependencyIntentReader) ListPendingDomainIntentsAfter(
 	afterCreatedAt time.Time,
 	afterIntentID string,
 	limit int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	r.continuationCalls++
-	rows := make([]sharedintent.Row, 0, limit)
+	rows := make([]model.Row, 0, limit)
 	for _, row := range r.rows {
 		if row.CreatedAt.Before(afterCreatedAt) ||
 			(row.CreatedAt.Equal(afterCreatedAt) && row.IntentID <= afterIntentID) {
@@ -180,7 +180,7 @@ func (r *pagedRepoDependencyIntentReader) ListPendingDomainIntentsAfter(
 
 func (r *pagedRepoDependencyIntentReader) ListAcceptanceUnitDomainIntents(
 	context.Context, string, string, int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	return nil, nil
 }
 
@@ -189,18 +189,18 @@ func (r *pagedRepoDependencyIntentReader) MarkIntentsCompleted(context.Context, 
 }
 
 type nonPagedRepoDependencyIntentReader struct {
-	rows []sharedintent.Row
+	rows []model.Row
 }
 
 func (r *nonPagedRepoDependencyIntentReader) ListPendingDomainIntents(
 	_ context.Context, _ string, limit int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	return truncateRowsForLimit(r.rows, limit), nil
 }
 
 func (r *nonPagedRepoDependencyIntentReader) ListAcceptanceUnitDomainIntents(
 	context.Context, string, string, int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	return nil, nil
 }
 
@@ -209,19 +209,19 @@ func (r *nonPagedRepoDependencyIntentReader) MarkIntentsCompleted(context.Contex
 }
 
 type nonAdvancingRepoDependencyIntentReader struct {
-	rows              []sharedintent.Row
+	rows              []model.Row
 	continuationCalls int
 }
 
 func (r *nonAdvancingRepoDependencyIntentReader) ListPendingDomainIntents(
 	_ context.Context, _ string, limit int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	return truncateRowsForLimit(r.rows, limit), nil
 }
 
 func (r *nonAdvancingRepoDependencyIntentReader) ListPendingDomainIntentsAfter(
 	context.Context, string, time.Time, string, int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	r.continuationCalls++
 	if r.continuationCalls > 1 {
 		return nil, fmt.Errorf("continuation loop sentinel")
@@ -231,7 +231,7 @@ func (r *nonAdvancingRepoDependencyIntentReader) ListPendingDomainIntentsAfter(
 
 func (r *nonAdvancingRepoDependencyIntentReader) ListAcceptanceUnitDomainIntents(
 	context.Context, string, string, int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	return nil, nil
 }
 

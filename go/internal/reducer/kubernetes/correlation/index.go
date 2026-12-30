@@ -12,10 +12,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	containerimage "github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // Kubernetes live relationship types the read model classifies (issue #388).
@@ -148,12 +148,12 @@ type kubernetesCorrelationIndex struct {
 // factdecode.PartitionDecodeFailures did not quarantine) is returned so the
 // caller fails the whole intent for durable triage. Mirrors
 // buildGCPCloudResourceJoinIndex (gcp_relationship_join.go).
-func buildKubernetesCorrelationIndex(envelopes []facts.Envelope) (kubernetesCorrelationIndex, []factdecode.QuarantinedFact, error) {
+func buildKubernetesCorrelationIndex(envelopes []facts.Envelope) (kubernetesCorrelationIndex, []decode.QuarantinedFact, error) {
 	index := kubernetesCorrelationIndex{
 		sourceDigests: make(map[string]kubernetesSourceDigest),
 		sourceTags:    make(map[string][]kubernetesSourceTag),
 	}
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		var err error
 		switch env.FactKind {
@@ -169,7 +169,7 @@ func buildKubernetesCorrelationIndex(envelopes []facts.Envelope) (kubernetesCorr
 			index.ingestSourceTag(env)
 		}
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return kubernetesCorrelationIndex{}, nil, fatal
 			}
@@ -190,7 +190,7 @@ func (index *kubernetesCorrelationIndex) ingestPodTemplate(env facts.Envelope) e
 	if env.IsTombstone {
 		return nil
 	}
-	podTemplate, err := schemadecode.DecodeKubernetesLivePodTemplate(env)
+	podTemplate, err := schema.DecodeKubernetesLivePodTemplate(env)
 	if err != nil {
 		return err
 	}
@@ -240,7 +240,7 @@ func (index *kubernetesCorrelationIndex) ingestRelationship(env facts.Envelope) 
 	if env.IsTombstone {
 		return nil
 	}
-	relationship, err := schemadecode.DecodeKubernetesLiveRelationship(env)
+	relationship, err := schema.DecodeKubernetesLiveRelationship(env)
 	if err != nil {
 		return err
 	}
@@ -260,7 +260,7 @@ func (index *kubernetesCorrelationIndex) ingestRelationship(env facts.Envelope) 
 }
 
 func (index *kubernetesCorrelationIndex) ingestWarning(env facts.Envelope) error {
-	warning, err := schemadecode.DecodeKubernetesLiveWarning(env)
+	warning, err := schema.DecodeKubernetesLiveWarning(env)
 	if err != nil {
 		return err
 	}
@@ -393,7 +393,7 @@ func kubernetesSourceTagKey(repositoryKey, tag string) string {
 // identity can be promoted from it. Every distinct digest is kept so
 // the classifier can record both candidates and decline to promote, rather than
 // asserting whichever container happened to be read first (#5517). See also
-// go/internal/reducer/search-and-runtime-projections.md
+// go/internal/reducer/search/documents/projections.md
 // §CRI-resolved digest promotion.
 func resolvedImageDigestsFromTemplate(
 	podTemplate kuberneteslivev1.PodTemplate,

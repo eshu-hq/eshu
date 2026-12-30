@@ -11,7 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
 	reducerincident "github.com/eshu-hq/eshu/go/internal/reducer/incident"
-	"github.com/eshu-hq/eshu/go/internal/reducer/obscoverage"
+	obscoverage "github.com/eshu-hq/eshu/go/internal/reducer/observability/coverage"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/incident"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/observability"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 // codeImportTestOwners returns a stable owner index for intent builder tests.
@@ -29,7 +29,7 @@ func makeCodeImportFileEnvelope(repoID, relPath, language string, importSources 
 		imports = append(imports, map[string]any{"source": src})
 	}
 	return facts.Envelope{
-		FactKind: factload.FactKindFile,
+		FactKind: load.FactKindFile,
 		Payload: map[string]any{
 			"repo_id":       repoID,
 			"relative_path": relPath,

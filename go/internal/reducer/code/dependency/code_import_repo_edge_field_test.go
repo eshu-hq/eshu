@@ -15,7 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 // makeCodeImportFileEnvelopeEntries builds a file-kind envelope whose
@@ -25,7 +25,7 @@ import (
 // no "source"; JS/TS/Python emit "name"=imported symbol and "source"=module.
 func makeCodeImportFileEnvelopeEntries(repoID, relPath, language string, entries []map[string]any) facts.Envelope {
 	return facts.Envelope{
-		FactKind: factload.FactKindFile,
+		FactKind: load.FactKindFile,
 		Payload: map[string]any{
 			"repo_id":       repoID,
 			"relative_path": relPath,

@@ -6,8 +6,8 @@ package crossplane_test
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossplane"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -22,7 +22,7 @@ var _ crossplane.SatisfiedBySnapshotLoaderForTest = (*postgres.FactStore)(nil)
 func TestProductionFactStoreOffersTheSnapshotRead(t *testing.T) {
 	t.Parallel()
 
-	var loader factload.FactLoader = postgres.NewFactStore(nil).WithInstruments(nil).WithLogger(nil)
+	var loader load.FactLoader = postgres.NewFactStore(nil).WithInstruments(nil).WithLogger(nil)
 	if _, ok := loader.(crossplane.SatisfiedBySnapshotLoaderForTest); !ok {
 		t.Fatalf("%T does not implement the snapshot read; the handler would fall back to the destructive generation-keyed read", loader)
 	}

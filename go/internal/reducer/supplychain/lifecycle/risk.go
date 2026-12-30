@@ -10,13 +10,13 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/env/eol"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/cpe"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // FindingMetadata captures additive supply-chain finding metadata persisted inside
 // the governed finding payload's provenance map without bumping external schemas.
 type FindingMetadata struct {
-	EOLRisk             *supplychainmodel.EOLRisk
+	EOLRisk             *model.EOLRisk
 	SubjectKind         string
 	SubjectID           string
 	HostInstanceID      string
@@ -24,11 +24,11 @@ type FindingMetadata struct {
 }
 
 // FromAnswer converts an eol.Answer into a supplychainmodel.EOLRisk when known.
-func FromAnswer(ans eol.Answer) (supplychainmodel.EOLRisk, bool) {
+func FromAnswer(ans eol.Answer) (model.EOLRisk, bool) {
 	if ans.Status == "" || ans.Status == eol.StatusUnknown {
-		return supplychainmodel.EOLRisk{}, false
+		return model.EOLRisk{}, false
 	}
-	return supplychainmodel.EOLRisk{
+	return model.EOLRisk{
 		Status:            ans.Status,
 		Cycle:             ans.Cycle,
 		EOLDate:           ans.EOLDate,
@@ -51,7 +51,7 @@ func ResolveArtifact(
 	purl string,
 	observedVersion string,
 	asOf time.Time,
-) (supplychainmodel.EOLRisk, bool) {
+) (model.EOLRisk, bool) {
 	if asOf.IsZero() {
 		asOf = time.Now().UTC()
 	}
@@ -91,18 +91,18 @@ func ResolveArtifact(
 	}
 
 	_ = ecosystem
-	return supplychainmodel.EOLRisk{}, false
+	return model.EOLRisk{}, false
 }
 
 // ResolveProductCriteria evaluates EOL risk from CPE 2.3 criteria and an
 // observed version when package/coordinate resolution did not already match.
-func ResolveProductCriteria(criteria, observedVersion string, asOf time.Time) (supplychainmodel.EOLRisk, bool) {
+func ResolveProductCriteria(criteria, observedVersion string, asOf time.Time) (model.EOLRisk, bool) {
 	if asOf.IsZero() {
 		asOf = time.Now().UTC()
 	}
 	spec, ok := cpe.ParseCPE23(criteria)
 	if !ok {
-		return supplychainmodel.EOLRisk{}, false
+		return model.EOLRisk{}, false
 	}
 	ver := cleanVersion(observedVersion)
 	if ver == "" && spec.Version != "" && spec.Version != "*" && spec.Version != "-" {
@@ -118,7 +118,7 @@ func ResolveProductCriteria(criteria, observedVersion string, asOf time.Time) (s
 			return risk, true
 		}
 	}
-	return supplychainmodel.EOLRisk{}, false
+	return model.EOLRisk{}, false
 }
 
 // AttachProvenanceMetadata populates non-empty EOL/host/confidence metadata onto

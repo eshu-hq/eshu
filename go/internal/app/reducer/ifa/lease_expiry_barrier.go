@@ -18,6 +18,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
@@ -76,7 +77,7 @@ func newIfaLeaseExpiryBarrier(getenv func(string) string) (*LeaseExpiryBarrier, 
 
 // WrapReducer attaches only an eligible claimed intent's immutable identity to
 // its handler context. The first successful graph operation decides the hold.
-func (b *LeaseExpiryBarrier) WrapReducer(inner reducer.Executor) reducer.Executor {
+func (b *LeaseExpiryBarrier) WrapReducer(inner engine.Executor) engine.Executor {
 	if b == nil {
 		return inner
 	}
@@ -84,7 +85,7 @@ func (b *LeaseExpiryBarrier) WrapReducer(inner reducer.Executor) reducer.Executo
 }
 
 type ifaLeaseExpiryReducerExecutor struct {
-	inner reducer.Executor
+	inner engine.Executor
 }
 
 func (e ifaLeaseExpiryReducerExecutor) Execute(ctx context.Context, intent reducercontract.Intent) (reducercontract.Result, error) {

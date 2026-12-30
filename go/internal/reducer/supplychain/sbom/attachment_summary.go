@@ -6,7 +6,7 @@ package sbom
 import (
 	"fmt"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 func sbomAttachmentStatuses() []SBOMAttachmentStatus {
@@ -67,7 +67,7 @@ func sbomAttestationAttachmentCanonicalWrites(
 // and ssm_host_targets_truncated=0 while a cut read surfaces as 1 instead of
 // failing its subjects closed as unknown_subject with no signal.
 func sbomAttachmentResultSubSignals(inputInvalidCount, hostSkipped int, hostTruncated bool) map[string]float64 {
-	subSignals := factdecode.InputInvalidSubSignals(inputInvalidCount)
+	subSignals := decode.InputInvalidSubSignals(inputInvalidCount)
 	if subSignals == nil {
 		subSignals = map[string]float64{}
 	}

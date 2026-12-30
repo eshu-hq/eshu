@@ -12,22 +12,22 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/instance"
 )
 
 // fakeWorkloadInstanceExistence reports the anchors in existing as
 // materialized and records every lookup.
 type fakeWorkloadInstanceExistence struct {
-	existing map[workloadinstance.Anchor]struct{}
+	existing map[instance.Anchor]struct{}
 	err      error
-	calls    [][]workloadinstance.Anchor
+	calls    [][]instance.Anchor
 }
 
 func (f *fakeWorkloadInstanceExistence) ExistingAnchors(
 	_ context.Context,
-	anchors []workloadinstance.Anchor,
-) (map[workloadinstance.Anchor]struct{}, error) {
+	anchors []instance.Anchor,
+) (map[instance.Anchor]struct{}, error) {
 	f.calls = append(f.calls, slices.Clone(anchors))
 	if f.err != nil {
 		return nil, f.err
@@ -52,7 +52,7 @@ func anchorRoleEnvelope(factID, environment string) facts.Envelope {
 }
 
 func instanceReadinessHandler(
-	lookup workloadinstance.ExistenceLookup,
+	lookup instance.ExistenceLookup,
 	writer *recordingWorkloadCloudRelationshipWriter,
 ) WorkloadCloudRelationshipMaterializationHandler {
 	return WorkloadCloudRelationshipMaterializationHandler{
@@ -73,8 +73,8 @@ func instanceReadinessIntent(cycleStartedAt time.Time) reducercontract.Intent {
 }
 
 var (
-	prodAnchor  = workloadinstance.Anchor{WorkloadID: "workload:app", Environment: "prod"}
-	stageAnchor = workloadinstance.Anchor{WorkloadID: "workload:app", Environment: "stage"}
+	prodAnchor  = instance.Anchor{WorkloadID: "workload:app", Environment: "prod"}
+	stageAnchor = instance.Anchor{WorkloadID: "workload:app", Environment: "stage"}
 )
 
 // TestWorkloadCloudRelationshipDefersUntilWorkloadInstanceExists is the #6785
@@ -88,7 +88,7 @@ func TestWorkloadCloudRelationshipDefersUntilWorkloadInstanceExists(t *testing.T
 	t.Run("instance missing commits then defers", func(t *testing.T) {
 		t.Parallel()
 		writer := &recordingWorkloadCloudRelationshipWriter{}
-		lookup := &fakeWorkloadInstanceExistence{existing: map[workloadinstance.Anchor]struct{}{prodAnchor: {}}}
+		lookup := &fakeWorkloadInstanceExistence{existing: map[instance.Anchor]struct{}{prodAnchor: {}}}
 		_, err := instanceReadinessHandler(lookup, writer).Handle(context.Background(), instanceReadinessIntent(time.Now()))
 		if err == nil {
 			t.Fatal("Handle() error = nil, want a readiness defer while the stage instance is missing")
@@ -100,8 +100,8 @@ func TestWorkloadCloudRelationshipDefersUntilWorkloadInstanceExists(t *testing.T
 		if !errors.As(err, &classified) || !classified.Retryable() {
 			t.Fatalf("error %v is not retryable", err)
 		}
-		if got := classified.FailureClass(); got != workloadinstance.NotReadyFailureClass {
-			t.Fatalf("failure class = %q, want %q", got, workloadinstance.NotReadyFailureClass)
+		if got := classified.FailureClass(); got != instance.NotReadyFailureClass {
+			t.Fatalf("failure class = %q, want %q", got, instance.NotReadyFailureClass)
 		}
 		// Commit first (#6785): every row is written before the defer; the
 		// stage row's MATCH binds nothing until its instance exists.
@@ -109,7 +109,7 @@ func TestWorkloadCloudRelationshipDefersUntilWorkloadInstanceExists(t *testing.T
 			t.Fatalf("defer: writes=%d rows=%d retracts=%d, want the commit (1/2/1) before the defer",
 				writer.writeCalls, len(writer.writtenRows), writer.retractCalls)
 		}
-		if len(lookup.calls) != 1 || !slices.Equal(lookup.calls[0], []workloadinstance.Anchor{prodAnchor, stageAnchor}) {
+		if len(lookup.calls) != 1 || !slices.Equal(lookup.calls[0], []instance.Anchor{prodAnchor, stageAnchor}) {
 			t.Fatalf("lookup calls = %v, want one call with the sorted distinct anchors", lookup.calls)
 		}
 	})
@@ -117,7 +117,7 @@ func TestWorkloadCloudRelationshipDefersUntilWorkloadInstanceExists(t *testing.T
 	t.Run("instances present writes the edges", func(t *testing.T) {
 		t.Parallel()
 		writer := &recordingWorkloadCloudRelationshipWriter{}
-		lookup := &fakeWorkloadInstanceExistence{existing: map[workloadinstance.Anchor]struct{}{prodAnchor: {}, stageAnchor: {}}}
+		lookup := &fakeWorkloadInstanceExistence{existing: map[instance.Anchor]struct{}{prodAnchor: {}, stageAnchor: {}}}
 		result, err := instanceReadinessHandler(lookup, writer).Handle(context.Background(), instanceReadinessIntent(time.Now()))
 		if err != nil {
 			t.Fatalf("Handle() error = %v", err)
@@ -136,8 +136,8 @@ func TestWorkloadCloudRelationshipDefersUntilWorkloadInstanceExists(t *testing.T
 func TestWorkloadCloudRelationshipCommitsWhenInstanceWaitIsExhausted(t *testing.T) {
 	t.Parallel()
 	writer := &recordingWorkloadCloudRelationshipWriter{}
-	lookup := &fakeWorkloadInstanceExistence{existing: map[workloadinstance.Anchor]struct{}{prodAnchor: {}}}
-	intent := instanceReadinessIntent(time.Now().Add(-crossscope.ProducerReadinessMaxWait - time.Minute))
+	lookup := &fakeWorkloadInstanceExistence{existing: map[instance.Anchor]struct{}{prodAnchor: {}}}
+	intent := instanceReadinessIntent(time.Now().Add(-scope.ProducerReadinessMaxWait - time.Minute))
 	result, err := instanceReadinessHandler(lookup, writer).Handle(context.Background(), intent)
 	if err != nil {
 		t.Fatalf("Handle() error = %v, want commit past the bound", err)
@@ -155,7 +155,7 @@ func TestWorkloadCloudRelationshipCommitsWhenInstanceWaitIsExhausted(t *testing.
 // deferring rather than reading as infinitely elapsed and committing at once.
 func TestWorkloadCloudRelationshipZeroCycleAnchorKeepsDeferring(t *testing.T) {
 	t.Parallel()
-	lookup := &fakeWorkloadInstanceExistence{existing: map[workloadinstance.Anchor]struct{}{}}
+	lookup := &fakeWorkloadInstanceExistence{existing: map[instance.Anchor]struct{}{}}
 	intent := instanceReadinessIntent(time.Time{})
 	intent.EnqueuedAt = time.Time{}
 	_, err := instanceReadinessHandler(lookup, &recordingWorkloadCloudRelationshipWriter{}).Handle(context.Background(), intent)
@@ -175,7 +175,7 @@ func TestWorkloadCloudRelationshipInstanceLookupErrorIsNotAReadinessMiss(t *test
 		t.Fatal("Handle() error = nil, want the lookup error")
 	}
 	var classified interface{ FailureClass() string }
-	if errors.As(err, &classified) && classified.FailureClass() == workloadinstance.NotReadyFailureClass {
+	if errors.As(err, &classified) && classified.FailureClass() == instance.NotReadyFailureClass {
 		t.Fatalf("lookup error classified as readiness miss: %v", err)
 	}
 }

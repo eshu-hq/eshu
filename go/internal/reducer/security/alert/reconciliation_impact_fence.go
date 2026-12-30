@@ -15,8 +15,8 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -188,7 +188,7 @@ func (h SecurityAlertReconciliationHandler) probeImpactProducer(
 		// as is. Neither is ever converted into the non-counting class: that
 		// would retry forever without surfacing.
 		return ImpactProducerState{}, fmt.Errorf(
-			"check supply chain impact producer readiness: %w", factload.ClassifyFactLoadError(err))
+			"check supply chain impact producer readiness: %w", load.ClassifyFactLoadError(err))
 	}
 	return state, nil
 }
@@ -208,7 +208,7 @@ func impactProducerWaitBoundExceeded(state ImpactProducerState, now time.Time) b
 	if anchor.IsZero() {
 		return false
 	}
-	return now.Sub(anchor) >= crossscope.ProducerReadinessMaxWait
+	return now.Sub(anchor) >= scope.ProducerReadinessMaxWait
 }
 
 // resolveImpactWait decides what a reconciliation with decisions waiting on
@@ -376,7 +376,7 @@ func (h SecurityAlertReconciliationHandler) logImpactWait(
 			slog.Int("impact_retrying", state.Retrying),
 			slog.Int("impact_claimed", state.Claimed),
 			slog.Int("impact_running", state.Running),
-			slog.Duration("producer_max_wait", crossscope.ProducerReadinessMaxWait),
+			slog.Duration("producer_max_wait", scope.ProducerReadinessMaxWait),
 		)
 		if !state.NewestInFlightWorkableAt.IsZero() {
 			attrs = append(attrs, slog.Duration("producer_elapsed", now.Sub(state.NewestInFlightWorkableAt)))

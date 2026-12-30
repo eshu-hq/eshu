@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
@@ -19,9 +19,9 @@ func CollectRepositoryIDs(envelopes []facts.Envelope) []string {
 	for _, env := range envelopes {
 		switch env.FactKind {
 		case "repository", "file":
-			repositoryID := payloadcore.PayloadStr(env.Payload, "repo_id")
+			repositoryID := payload.PayloadStr(env.Payload, "repo_id")
 			if repositoryID == "" {
-				repositoryID = payloadcore.PayloadStr(env.Payload, "graph_id")
+				repositoryID = payload.PayloadStr(env.Payload, "graph_id")
 			}
 			if repositoryID != "" {
 				repositorySet[repositoryID] = struct{}{}
@@ -47,9 +47,9 @@ func CollectRepositoryImports(
 		if env.FactKind != "repository" {
 			continue
 		}
-		repositoryID := payloadcore.PayloadStr(env.Payload, "repo_id")
+		repositoryID := payload.PayloadStr(env.Payload, "repo_id")
 		if repositoryID == "" {
-			repositoryID = payloadcore.PayloadStr(env.Payload, "graph_id")
+			repositoryID = payload.PayloadStr(env.Payload, "graph_id")
 		}
 		if repositoryID == "" {
 			continue
@@ -100,7 +100,7 @@ func codeCallNormalizeRepositoryImports(value any) map[string][]string {
 				}
 			case []any:
 				for _, rawPath := range paths {
-					appendPath(name, payloadcore.AnyToString(rawPath))
+					appendPath(name, payload.AnyToString(rawPath))
 				}
 			}
 		}
@@ -113,14 +113,14 @@ func codeCallNormalizeRepositoryImports(value any) map[string][]string {
 // with a qualified full_name should prefer its import binding before other
 // resolution strategies.
 func PrefersImportedQualifiedTarget(call map[string]any, language string) bool {
-	return JavaScriptFamily(language) && codeCallHasQualifiedFullName(payloadcore.AnyToString(call["full_name"]))
+	return JavaScriptFamily(language) && codeCallHasQualifiedFullName(payload.AnyToString(call["full_name"]))
 }
 
 // PrefersImportedTargetBeforeRepoFallback reports whether an unqualified
 // JavaScript-family or Python call should prefer its import binding before
 // the generic repo-unique-name fallback.
 func PrefersImportedTargetBeforeRepoFallback(call map[string]any, language string) bool {
-	if codeCallHasQualifiedFullName(payloadcore.AnyToString(call["full_name"])) {
+	if codeCallHasQualifiedFullName(payload.AnyToString(call["full_name"])) {
 		return false
 	}
 	return JavaScriptFamily(language) || language == "python"
@@ -141,7 +141,7 @@ func HasRepositoryImportedTargetBinding(
 		return false
 	}
 	language := CallLanguage(call, rawPath, relativePath)
-	for _, target := range codeCallImportedTargets(payloadcore.MapSlice(fileData["imports"]), call) {
+	for _, target := range codeCallImportedTargets(payload.MapSlice(fileData["imports"]), call) {
 		if codeCallMatchImportedPath(
 			rawPath,
 			relativePath,
@@ -229,7 +229,7 @@ func ResolveImportedCrossFileCallee(
 	fileData map[string]any,
 	call map[string]any,
 ) (string, string) {
-	importEntries := payloadcore.MapSlice(fileData["imports"])
+	importEntries := payload.MapSlice(fileData["imports"])
 	for _, target := range codeCallImportedTargets(importEntries, call) {
 		language := CallLanguage(call, rawPath, relativePath)
 		if len(repositoryImports) > 0 {

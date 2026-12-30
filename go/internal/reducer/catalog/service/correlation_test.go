@@ -12,7 +12,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 type stubServiceCatalogCorrelationFactLoader struct {
@@ -439,7 +439,7 @@ func serviceCatalogRepositoryLinkNameProviderFact(factID, provider, entityRef, r
 func repositoryFact(factID, name, remoteURL string, tombstone bool) facts.Envelope {
 	return facts.Envelope{
 		FactID:      factID,
-		FactKind:    factload.FactKindRepository,
+		FactKind:    load.FactKindRepository,
 		IsTombstone: tombstone,
 		Payload: map[string]any{
 			"repo_id":    factID,

@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -69,9 +69,9 @@ ORDER BY fact_id`, facts.ReducerSupplyChainImpactFindingFactKind)
 	if err != nil {
 		t.Fatalf("list seeded finding facts for supports sync: %v", err)
 	}
-	var seeded []factwrite.VersionedRow
+	var seeded []write.VersionedRow
 	for rows.Next() {
-		var row factwrite.VersionedRow
+		var row write.VersionedRow
 		if err := rows.Scan(&row.FactID, &row.ScopeID, &row.GenerationID, &row.FactKind, &row.StableFactKey,
 			&row.SchemaVersion, &row.CollectorKind, &row.SourceConfidence, &row.SourceSystem, &row.SourceFactKey,
 			&row.SourceURI, &row.SourceRecordID, &row.ObservedAt, &row.IngestedAt, &row.FencingToken, &row.Payload); err != nil {
@@ -101,7 +101,7 @@ WHERE f.fact_id = s.fact_id AND f.is_tombstone = TRUE`); err != nil {
 }
 
 // syncSupportsChunk upserts one chunk of supports in one writer transaction.
-func syncSupportsChunk(ctx context.Context, beginner storagepostgres.SupplyChainImpactBeginner, chunk []factwrite.VersionedRow) error {
+func syncSupportsChunk(ctx context.Context, beginner storagepostgres.SupplyChainImpactBeginner, chunk []write.VersionedRow) error {
 	tx, err := beginner.BeginSupplyChainImpactTx(ctx)
 	if err != nil {
 		return fmt.Errorf("begin supports sync transaction: %w", err)

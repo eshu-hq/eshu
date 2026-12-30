@@ -13,8 +13,8 @@ import (
 
 	ociidentity "github.com/eshu-hq/eshu/go/internal/contract/oci/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 )
 
 // ContainerImageIdentityActivationEpochLookup returns the active lifecycle
@@ -191,7 +191,7 @@ func (w PostgresContainerImageIdentitySupportWriter) loadHeldContainerImageIdent
 		strings.TrimSpace(write.ScopeID),
 		strings.TrimSpace(write.GenerationID),
 		write.ActivationEpoch,
-		payloadcore.UniqueSortedStrings(imageRefs),
+		payload.UniqueSortedStrings(imageRefs),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("load held container image identity supports: %w", err)

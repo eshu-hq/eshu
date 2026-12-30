@@ -14,7 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -88,8 +88,8 @@ func (w *recordingSecurityGroupReachabilityWriter) RetractSecurityGroupReachabil
 // for every keyspace, so a test can exercise the post-gate path. The
 // per-keyspace gating itself is covered by the not-ready tests below, which use a
 // lookup that withholds exactly one keyspace.
-func allKeyspacesReady() gpphase.ReadinessLookup {
-	return func(_ gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+func allKeyspacesReady() readiness.ReadinessLookup {
+	return func(_ readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 		return true, true
 	}
 }
@@ -97,8 +97,8 @@ func allKeyspacesReady() gpphase.ReadinessLookup {
 // readyExceptKeyspace reports every keyspace ready except the named one, which is
 // reported not-found, so a test can prove the triple gate blocks until ALL three
 // phases commit.
-func readyExceptKeyspace(withheld gpphase.Keyspace) gpphase.ReadinessLookup {
-	return func(key gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+func readyExceptKeyspace(withheld readiness.Keyspace) readiness.ReadinessLookup {
+	return func(key readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 		if key.Keyspace == withheld {
 			return false, false
 		}
@@ -157,10 +157,10 @@ func TestSecurityGroupReachabilityRequiresFactLoaderAndWriter(t *testing.T) {
 func TestSecurityGroupReachabilityTripleGate(t *testing.T) {
 	t.Parallel()
 
-	for _, withheld := range []gpphase.Keyspace{
-		gpphase.KeyspaceSecurityGroupRuleUID,
-		gpphase.KeyspaceSecurityGroupEndpointUID,
-		gpphase.KeyspaceCloudResourceUID,
+	for _, withheld := range []readiness.Keyspace{
+		readiness.KeyspaceSecurityGroupRuleUID,
+		readiness.KeyspaceSecurityGroupEndpointUID,
+		readiness.KeyspaceCloudResourceUID,
 	} {
 		withheld := withheld
 		t.Run(string(withheld), func(t *testing.T) {

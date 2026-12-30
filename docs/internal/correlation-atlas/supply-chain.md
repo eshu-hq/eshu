@@ -137,7 +137,7 @@ supply chain are left out of blanket replay.
 
 | Correlation | Starts when | Starts again when another source changes | Code |
 |---|---|---|---|
-| `advisory_group_projection` | Supply_chain_impact write touches advisory groups | Enqueue per touched group; winners_watermark wait | `reducer/supplychain/core/group_projection_enqueue.go`<br>`reducer/advisory/group/handler.go` |
+| `advisory_group_projection` | Supply_chain_impact write touches advisory groups | Enqueue per touched group; winners_watermark wait | `reducer/supplychain/core/group_projection_enqueue.go`<br>`reducer/supplychain/advisory/group/handler.go` |
 | `container_image_identity` | A new snapshot holding OCI, image-reference, CI artifact, content_entity, file, attestation kinds | Maintenance re-open after ingest when the fleet identity epoch changed. With the producer-activation consumer enabled, a new snapshot that shares image keys re-opens it (event E5). Its own finish re-opens `ci_cd_run_correlation` and `supply_chain_impact` | `projector/container/intents.go`<br>`storage/postgres/container_identity_reopen_gate.go` |
 | `package_source_correlation` | A new snapshot holding package_registry.source_hint or package_registry.package | None found | `projector/packages/reducer_intent.go` |
 | `sbom_attestation_attachment` | A new snapshot holding sbom.document, attestation.statement, oci_registry.image_referrer | None found for the attachment run itself. A parked `supply_chain_impact` run in the same scope and snapshot is woken when the attachment run finishes (event E15) | `projector/sbom/attachment_intents.go`<br>`reducer/supplychain/core/attachment_wait.go` |

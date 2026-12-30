@@ -12,7 +12,7 @@ import (
 
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 type evaluatedSGRule struct {
@@ -122,16 +122,16 @@ func (a *lateralEdgeAccumulator) row() map[string]any {
 		"source_uid":          a.sourceUID,
 		"target_uid":          a.targetUID,
 		"relationship_type":   string(edgetype.CanReachLaterally),
-		"protocols":           payloadcore.SortedKeys(a.protocols),
-		"port_ranges":         payloadcore.SortedKeys(a.portRanges),
+		"protocols":           payload.SortedKeys(a.protocols),
+		"port_ranges":         payload.SortedKeys(a.portRanges),
 		"reachability_scope":  a.reachabilityScope,
-		"via_sg_uids":         payloadcore.SortedKeys(a.sgUIDs),
-		"via_rule_uids":       payloadcore.SortedKeys(a.ruleUIDs),
-		"via_network_uids":    payloadcore.SortedKeys(a.networkUIDs),
+		"via_sg_uids":         payload.SortedKeys(a.sgUIDs),
+		"via_rule_uids":       payload.SortedKeys(a.ruleUIDs),
+		"via_network_uids":    payload.SortedKeys(a.networkUIDs),
 		"target_auth_posture": a.targetAuthPosture,
 		"resolution_mode":     a.resolutionMode,
 		"confidence_tier":     a.confidenceTier,
-		"source_fact_ids":     payloadcore.SortedKeys(a.factIDs),
+		"source_fact_ids":     payload.SortedKeys(a.factIDs),
 	}
 }
 

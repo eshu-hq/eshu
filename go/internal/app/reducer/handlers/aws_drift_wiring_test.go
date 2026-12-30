@@ -6,7 +6,7 @@ package handlers
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 )
@@ -15,8 +15,8 @@ func TestAWSDriftHandlerStoresWireOverSQLDB(t *testing.T) {
 	t.Parallel()
 
 	database := postgres.SQLDB{}
-	var _ awscloud.AWSCloudRuntimeDriftEvidenceLoader = drift.PostgresAWSCloudRuntimeDriftEvidenceLoader{DB: database}
-	var _ awscloud.AWSCloudRuntimeDriftReadinessChecker = drift.PostgresAWSCloudRuntimeDriftReadinessChecker{DB: database}
-	var _ awscloud.AWSCloudRuntimeDriftFencingTokenIssuer = drift.PostgresAWSCloudRuntimeDriftFencingTokenIssuer{DB: database}
+	var _ cloud.AWSCloudRuntimeDriftEvidenceLoader = drift.PostgresAWSCloudRuntimeDriftEvidenceLoader{DB: database}
+	var _ cloud.AWSCloudRuntimeDriftReadinessChecker = drift.PostgresAWSCloudRuntimeDriftReadinessChecker{DB: database}
+	var _ cloud.AWSCloudRuntimeDriftFencingTokenIssuer = drift.PostgresAWSCloudRuntimeDriftFencingTokenIssuer{DB: database}
 	_ = drift.AWSCloudRuntimeDriftAdmissionBeginner{Beginner: database}
 }

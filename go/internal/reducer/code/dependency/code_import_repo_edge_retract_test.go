@@ -10,15 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/manifestdep"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/packages/manifest"
 )
 
 // TestBuildCodeImportRepoEdgeRefreshIntentsEmitRetractForZeroOwners proves that
@@ -48,13 +48,13 @@ func TestBuildCodeImportRepoEdgeRefreshIntentsEmitRetractForZeroOwners(t *testin
 		t.Fatalf("BuildCodeImportRepoEdgeRefreshIntents() = %d rows, want 1", len(rows))
 	}
 	row := rows[0]
-	if got := payloadcore.AnyToString(row.Payload["action"]); got != "retract" {
+	if got := payload.AnyToString(row.Payload["action"]); got != "retract" {
 		t.Errorf("action = %q, want retract", got)
 	}
-	if got := payloadcore.AnyToString(row.Payload["evidence_source"]); got != codeImportEvidenceSource {
+	if got := payload.AnyToString(row.Payload["evidence_source"]); got != codeImportEvidenceSource {
 		t.Errorf("evidence_source = %q, want %q", got, codeImportEvidenceSource)
 	}
-	if got := payloadcore.AnyToString(row.Payload["repo_id"]); got != "consumer-repo" {
+	if got := payload.AnyToString(row.Payload["repo_id"]); got != "consumer-repo" {
 		t.Errorf("repo_id = %q, want consumer-repo", got)
 	}
 	if row.SourceRunID != input.SourceRunID {
@@ -117,7 +117,7 @@ func TestBuildCodeImportRepoEdgeRefreshIntentsSelfOnlyConsumerRetracted(t *testi
 	if len(rows) != 1 {
 		t.Fatalf("BuildCodeImportRepoEdgeRefreshIntents() = %d rows, want 1 (self-only retracted)", len(rows))
 	}
-	if got := payloadcore.AnyToString(rows[0].Payload["action"]); got != "retract" {
+	if got := payload.AnyToString(rows[0].Payload["action"]); got != "retract" {
 		t.Errorf("action = %q, want retract", got)
 	}
 }
@@ -154,7 +154,7 @@ func TestBuildCodeImportRepoEdgeRefreshIntentsIdempotent(t *testing.T) {
 
 type stubManifestOwnerLoader struct {
 	stubCodeImportFactLoader
-	manifestOwners []manifestdep.OwnerDeclaration
+	manifestOwners []manifest.OwnerDeclaration
 	ownershipErr   error
 	manifestErr    error
 }
@@ -170,7 +170,7 @@ func (s *stubManifestOwnerLoader) ListActivePackageOwnershipFacts(
 
 func (s *stubManifestOwnerLoader) ListActiveInTreeManifestOwners(
 	_ context.Context,
-) ([]manifestdep.OwnerDeclaration, error) {
+) ([]manifest.OwnerDeclaration, error) {
 	if s.manifestErr != nil {
 		return nil, s.manifestErr
 	}
@@ -182,7 +182,7 @@ func makeManifestFileEnvelope(repoID, relPath, lang, pkgMgr, depName string) fac
 		FactID:        "file:" + repoID + ":" + relPath,
 		ScopeID:       "git:" + repoID,
 		GenerationID:  "gen-1",
-		FactKind:      factload.FactKindFile,
+		FactKind:      load.FactKindFile,
 		StableFactKey: "file:" + repoID + ":" + relPath,
 		SchemaVersion: "1.0.0",
 		Payload: map[string]any{
@@ -216,7 +216,7 @@ func TestCodeImportRepoEdgeHandlerResolvesInTreeManifestWithoutRegistryOrImports
 			// Zero external package-registry ownership facts!
 			ownershipFacts: nil,
 		},
-		manifestOwners: []manifestdep.OwnerDeclaration{
+		manifestOwners: []manifest.OwnerDeclaration{
 			{RepoID: "repo-shared-sdk", Ecosystem: "npm", PackageName: "@acme/shared-sdk", RelativePath: "package.json"},
 			{RepoID: "repo-core-lib", Ecosystem: "maven", PackageName: "com.acme:core-lib", RelativePath: "pom.xml"},
 		},
@@ -246,18 +246,18 @@ func TestCodeImportRepoEdgeHandlerResolvesInTreeManifestWithoutRegistryOrImports
 		t.Fatalf("writer calls = %d, want 1", len(writer.rows))
 	}
 
-	var manifestUpserts []sharedintent.Row
+	var manifestUpserts []model.Row
 	for _, row := range writer.rows[0] {
-		if row.Payload["evidence_source"] == manifestdep.EvidenceSource && row.Payload["action"] == "upsert" {
+		if row.Payload["evidence_source"] == manifest.EvidenceSource && row.Payload["action"] == "upsert" {
 			manifestUpserts = append(manifestUpserts, row)
 		}
 	}
 	if len(manifestUpserts) != 2 {
 		t.Fatalf("manifest upserts = %d (%+v), want 2", len(manifestUpserts), manifestUpserts)
 	}
-	byTarget := map[string]sharedintent.Row{}
+	byTarget := map[string]model.Row{}
 	for _, row := range manifestUpserts {
-		byTarget[payloadcore.AnyToString(row.Payload["target_repo_id"])] = row
+		byTarget[payload.AnyToString(row.Payload["target_repo_id"])] = row
 	}
 	if got := byTarget["repo-shared-sdk"].Payload["source_tool"]; got != "npm" {
 		t.Errorf("repo-shared-sdk source_tool = %v, want npm", got)
@@ -277,7 +277,7 @@ func TestCodeImportRepoEdgeHandlerRetractsRemovedManifestDependency(t *testing.T
 				makeManifestFileEnvelope("repo-mobile-app", "package.json", "json", "npm", "react"),
 			},
 		},
-		manifestOwners: []manifestdep.OwnerDeclaration{
+		manifestOwners: []manifest.OwnerDeclaration{
 			{RepoID: "repo-shared-sdk", Ecosystem: "npm", PackageName: "@acme/shared-sdk", RelativePath: "package.json"},
 		},
 	}
@@ -299,12 +299,12 @@ func TestCodeImportRepoEdgeHandlerRetractsRemovedManifestDependency(t *testing.T
 	}
 	foundRetract := false
 	for _, row := range writer.rows[0] {
-		if row.Payload["evidence_source"] == manifestdep.EvidenceSource && row.Payload["action"] == "retract" {
+		if row.Payload["evidence_source"] == manifest.EvidenceSource && row.Payload["action"] == "retract" {
 			foundRetract = true
 		}
 	}
 	if !foundRetract {
-		t.Fatalf("expected retract intent for %q in %+v", manifestdep.EvidenceSource, writer.rows[0])
+		t.Fatalf("expected retract intent for %q in %+v", manifest.EvidenceSource, writer.rows[0])
 	}
 }
 
@@ -314,7 +314,7 @@ func TestMergeManifestOwnersIntoCodeImportIndexFailsClosedOnCollision(t *testing
 	base := newCodeImportOwnerIndexForTest(map[ecoName]string{
 		{"npm", "@acme/conflict"}: "repo-registry-owner",
 	})
-	manifestOwners := manifestdep.BuildOwnerIndex([]manifestdep.OwnerDeclaration{
+	manifestOwners := manifest.BuildOwnerIndex([]manifest.OwnerDeclaration{
 		{RepoID: "repo-manifest-owner", Ecosystem: "npm", PackageName: "@acme/conflict", RelativePath: "package.json"},
 		{RepoID: "repo-unique", Ecosystem: "npm", PackageName: "@acme/shared-sdk", RelativePath: "package.json"},
 		{RepoID: "repo-dup-1", Ecosystem: "npm", PackageName: "@acme/dup-lib", RelativePath: "package.json"},
@@ -342,7 +342,7 @@ func TestCodeImportRepoEdgeHandlerRunsWithManifestOwnerLoaderOnly(t *testing.T) 
 				makeManifestFileEnvelope("repo-mobile-app", "package.json", "json", "npm", "@acme/shared-sdk"),
 			},
 		},
-		manifestOwners: []manifestdep.OwnerDeclaration{
+		manifestOwners: []manifest.OwnerDeclaration{
 			{RepoID: "repo-shared-sdk", Ecosystem: "npm", PackageName: "@acme/shared-sdk", RelativePath: "package.json"},
 		},
 	}
@@ -489,7 +489,7 @@ func TestCodeImportRepoEdgeHandlerReportsMalformedManifestRefreshFiles(t *testin
 			fileFacts: []facts.Envelope{
 				{
 					FactID:        "file:malformed",
-					FactKind:      factload.FactKindFile,
+					FactKind:      load.FactKindFile,
 					ScopeID:       "git:repo-app",
 					GenerationID:  "gen-1",
 					ObservedAt:    observedAt,

@@ -19,7 +19,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
+	crossrepo "github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 )
 
 // The #7597 own-gate live proofs drive the real reducerqueue.ReducerQueue claim/Fail SQL
@@ -63,11 +64,11 @@ func ownGateConsumers(db *sql.DB) []ownGateConsumer {
 	store := NewRelationshipStore(SQLDB{DB: db})
 	active := NewRelationshipGenerationActiveLookup(store)
 	producer := NewResolutionProducerLookup(SQLDB{DB: db})
-	duc := reducer.DeployableUnitCorrelationHandler{
+	duc := correlation.DeployableUnitCorrelationHandler{
 		FactLoader: producerTerminalFactLoader{}, ResolvedLoader: store,
 		ResolutionActiveLookup: active, ResolutionProducerLookup: producer,
 	}
-	wm := reducer.CorrelatedWorkloadProjectionInputLoader{
+	wm := correlation.CorrelatedWorkloadProjectionInputLoader{
 		FactLoader: producerTerminalFactLoader{}, ResolvedLoader: store,
 		ResolutionActiveLookup: active, ResolutionProducerLookup: producer,
 	}
@@ -194,8 +195,8 @@ func TestOwnGateProducerRetryingConsumerKeepsDeferringLive(t *testing.T) {
 	}
 	ctx := context.Background()
 	wantClass := map[reducercontract.Domain]string{
-		reducer.DomainDeployableUnitCorrelation: reducer.DeployableUnitCorrelationResolutionNotReadyFailureClass,
-		reducer.DomainWorkloadMaterialization:   reducer.WorkloadMaterializationResolutionNotReadyFailureClass,
+		reducer.DomainDeployableUnitCorrelation: correlation.DeployableUnitCorrelationResolutionNotReadyFailureClass,
+		reducer.DomainWorkloadMaterialization:   correlation.WorkloadMaterializationResolutionNotReadyFailureClass,
 	}
 	for _, domain := range ownGateConsumerDomains {
 		t.Run(string(domain), func(t *testing.T) {

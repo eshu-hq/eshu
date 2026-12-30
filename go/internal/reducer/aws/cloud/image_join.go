@@ -12,10 +12,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // lambdaFunctionUsesImageRelationshipType and
@@ -138,13 +138,13 @@ func (t *awsCloudImageEdgeTally) totalSkipped() int {
 func ExtractAWSCloudImageEdgeRows(
 	resourceEnvelopes []facts.Envelope,
 	relationshipEnvelopes []facts.Envelope,
-) ([]map[string]any, awsCloudImageEdgeTally, []factdecode.QuarantinedFact, error) {
+) ([]map[string]any, awsCloudImageEdgeTally, []decode.QuarantinedFact, error) {
 	tally := newAWSCloudImageEdgeTally()
 	if len(resourceEnvelopes) == 0 && len(relationshipEnvelopes) == 0 {
 		return nil, tally, nil, nil
 	}
 
-	index, quarantined, err := cloudjoin.BuildCloudResourceJoinIndex(resourceEnvelopes)
+	index, quarantined, err := join.BuildCloudResourceJoinIndex(resourceEnvelopes)
 	if err != nil {
 		return nil, tally, nil, err
 	}
@@ -175,7 +175,7 @@ func ExtractAWSCloudImageEdgeRows(
 		if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
 			continue
 		}
-		resource, decodeErr := schemadecode.DecodeAWSResource(env)
+		resource, decodeErr := schema.DecodeAWSResource(env)
 		if decodeErr != nil {
 			// BuildCloudResourceJoinIndex already partitioned/quarantined top-level
 			// aws_resource decode failures on resourceEnvelopes.
@@ -184,14 +184,14 @@ func ExtractAWSCloudImageEdgeRows(
 		if !isECSRunningTaskResourceType(resource.ResourceType) {
 			continue
 		}
-		sourceUID, sourceOK := cloudjoin.ResolveSource(index, payloadcore.DerefString(resource.ARN), resource.ResourceID)
+		sourceUID, sourceOK := join.ResolveSource(index, payload.DerefString(resource.ARN), resource.ResourceID)
 		if !sourceOK {
 			tally.skipped[awsCloudImageSkipSourceUnresolved]++
 			continue
 		}
 		taskAttrs, attrErr := awsv1.DecodeResourceECSTaskAttributes(resource)
 		if attrErr != nil {
-			quarantined = append(quarantined, factdecode.QuarantinedAttributeShapeFact(env, attrErr))
+			quarantined = append(quarantined, decode.QuarantinedAttributeShapeFact(env, attrErr))
 			continue
 		}
 		for _, container := range taskAttrs.Containers {
@@ -208,9 +208,9 @@ func ExtractAWSCloudImageEdgeRows(
 		if env.FactKind != cloud.AWSRelationshipFactKind || env.IsTombstone {
 			continue
 		}
-		relationship, err := schemadecode.DecodeAWSRelationship(env)
+		relationship, err := schema.DecodeAWSRelationship(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, tally, nil, fatal
 			}
@@ -230,9 +230,9 @@ func ExtractAWSCloudImageEdgeRows(
 			continue
 		}
 
-		sourceARN := payloadcore.DerefString(relationship.SourceARN)
+		sourceARN := payload.DerefString(relationship.SourceARN)
 		sourceResourceID := relationship.SourceResourceID
-		sourceUID, sourceOK := cloudjoin.ResolveSource(index, sourceARN, sourceResourceID)
+		sourceUID, sourceOK := join.ResolveSource(index, sourceARN, sourceResourceID)
 		if !sourceOK {
 			tally.skipped[awsCloudImageSkipSourceUnresolved]++
 			continue
@@ -240,7 +240,7 @@ func ExtractAWSCloudImageEdgeRows(
 
 		imageAttrs, err := awsv1.DecodeRelationshipLambdaFunctionUsesImageAttributes(relationship)
 		if err != nil {
-			quarantined = append(quarantined, factdecode.QuarantinedAttributeShapeFact(env, err))
+			quarantined = append(quarantined, decode.QuarantinedAttributeShapeFact(env, err))
 			continue
 		}
 		if imageAttrs.ResolvedImageURI == "" {
@@ -262,8 +262,8 @@ func ExtractAWSCloudImageEdgeRows(
 	}
 
 	sort.Slice(rows, func(a, b int) bool {
-		left := payloadcore.AnyToString(rows[a]["source_uid"]) + "|" + payloadcore.AnyToString(rows[a]["relationship_type"]) + "->" + payloadcore.AnyToString(rows[a]["target_uid"])
-		right := payloadcore.AnyToString(rows[b]["source_uid"]) + "|" + payloadcore.AnyToString(rows[b]["relationship_type"]) + "->" + payloadcore.AnyToString(rows[b]["target_uid"])
+		left := payload.AnyToString(rows[a]["source_uid"]) + "|" + payload.AnyToString(rows[a]["relationship_type"]) + "->" + payload.AnyToString(rows[a]["target_uid"])
+		right := payload.AnyToString(rows[b]["source_uid"]) + "|" + payload.AnyToString(rows[b]["relationship_type"]) + "->" + payload.AnyToString(rows[b]["target_uid"])
 		return left < right
 	})
 	return rows, tally, quarantined, nil

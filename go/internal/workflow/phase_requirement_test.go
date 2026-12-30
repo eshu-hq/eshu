@@ -8,7 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // TestPhaseRequirementValidate guards the #4459 DeadLetterDomain validation
@@ -29,8 +29,8 @@ func TestPhaseRequirementValidate(t *testing.T) {
 		{
 			name: "blank DeadLetterDomain is valid (not bridged)",
 			requirement: PhaseRequirement{
-				Keyspace:  gpphase.KeyspaceCodeEntitiesUID,
-				PhaseName: gpphase.PhaseCanonicalNodesCommitted,
+				Keyspace:  readiness.KeyspaceCodeEntitiesUID,
+				PhaseName: readiness.PhaseCanonicalNodesCommitted,
 				Required:  true,
 			},
 			wantErr: false,
@@ -38,8 +38,8 @@ func TestPhaseRequirementValidate(t *testing.T) {
 		{
 			name: "known DeadLetterDomain is valid",
 			requirement: PhaseRequirement{
-				Keyspace:         gpphase.KeyspaceServiceUID,
-				PhaseName:        gpphase.PhaseDeploymentMapping,
+				Keyspace:         readiness.KeyspaceServiceUID,
+				PhaseName:        readiness.PhaseDeploymentMapping,
 				Required:         true,
 				DeadLetterDomain: reducer.DomainDeploymentMapping,
 			},
@@ -48,8 +48,8 @@ func TestPhaseRequirementValidate(t *testing.T) {
 		{
 			name: "unknown DeadLetterDomain is rejected",
 			requirement: PhaseRequirement{
-				Keyspace:         gpphase.KeyspaceServiceUID,
-				PhaseName:        gpphase.PhaseWorkloadMaterialization,
+				Keyspace:         readiness.KeyspaceServiceUID,
+				PhaseName:        readiness.PhaseWorkloadMaterialization,
 				Required:         true,
 				DeadLetterDomain: reducercontract.Domain("not_a_real_reducer_domain"),
 			},

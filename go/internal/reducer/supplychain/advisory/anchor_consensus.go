@@ -5,9 +5,9 @@ package advisory
 
 import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // SupplyChainImageIdentityConsensusKey identifies one (digest, tier,
@@ -131,7 +131,7 @@ func dedupeContainerImageIdentityByLogicalRow(envelopes []facts.Envelope) []Supp
 		row := SupplyChainImageIdentityFromEnvelope(envelope)
 		candidate := containerImageIdentityLogicalCandidate{
 			row:  row,
-			isV2: payloadcore.PayloadStr(envelope.Payload, "identity_format") == containerimage.ContainerImageIdentityFormatImageRef,
+			isV2: payload.PayloadStr(envelope.Payload, "identity_format") == identity.ContainerImageIdentityFormatImageRef,
 		}
 		key := containerImageIdentityLogicalKey{
 			scopeID:      envelope.ScopeID,

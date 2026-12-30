@@ -6,7 +6,7 @@ package schema
 import (
 	"errors"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	codegraphv1 "github.com/eshu-hq/eshu-sdk/factschema/codegraph/v1"
@@ -35,7 +35,7 @@ import (
 func DecodeCodegraphFile(env facts.Envelope) (codegraphv1.File, error) {
 	file, err := factschema.DecodeCodegraphFile(FactschemaEnvelope(env))
 	if err != nil {
-		return codegraphv1.File{}, factdecode.NewFactDecodeError(factschema.FactKindCodegraphFile, err)
+		return codegraphv1.File{}, decode.NewFactDecodeError(factschema.FactKindCodegraphFile, err)
 	}
 	return file, nil
 }
@@ -51,7 +51,7 @@ func DecodeCodegraphFile(env facts.Envelope) (codegraphv1.File, error) {
 func DecodeCodegraphRepository(env facts.Envelope) (codegraphv1.Repository, error) {
 	repository, err := factschema.DecodeCodegraphRepository(FactschemaEnvelope(env))
 	if err != nil {
-		return codegraphv1.Repository{}, factdecode.NewFactDecodeError(factschema.FactKindCodegraphRepository, err)
+		return codegraphv1.Repository{}, decode.NewFactDecodeError(factschema.FactKindCodegraphRepository, err)
 	}
 	return repository, nil
 }
@@ -66,8 +66,8 @@ func DecodeCodegraphRepository(env facts.Envelope) (codegraphv1.Repository, erro
 // silently dropped by the batch extractor (which has no error return to
 // propagate a fatal decode failure). The field is empty when the error is not
 // attributable to a single field.
-func CodegraphDecodeQuarantine(env facts.Envelope, err error) factdecode.QuarantinedFact {
-	q := factdecode.QuarantinedFact{
+func CodegraphDecodeQuarantine(env facts.Envelope, err error) decode.QuarantinedFact {
+	q := decode.QuarantinedFact{
 		FactID:         env.FactID,
 		FactKind:       env.FactKind,
 		Classification: factschema.ClassificationInputInvalid,

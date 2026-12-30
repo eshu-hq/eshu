@@ -16,8 +16,8 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
-	"github.com/eshu-hq/eshu/go/internal/reducer/admissiondecision"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/admission/decision"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 )
 
@@ -77,42 +77,42 @@ func rowsForCypher(t *testing.T, calls []fakeExecutorCall, fragment string) []ma
 }
 
 type recordingGraphProjectionPhasePublisher struct {
-	calls [][]gpphase.PhaseState
+	calls [][]readiness.PhaseState
 	err   error
 }
 
-func (r *recordingGraphProjectionPhasePublisher) PublishGraphProjectionPhases(_ context.Context, rows []gpphase.PhaseState) error {
-	cloned := make([]gpphase.PhaseState, len(rows))
+func (r *recordingGraphProjectionPhasePublisher) PublishGraphProjectionPhases(_ context.Context, rows []readiness.PhaseState) error {
+	cloned := make([]readiness.PhaseState, len(rows))
 	copy(cloned, rows)
 	r.calls = append(r.calls, cloned)
 	return r.err
 }
 
 type staleRepoGenerationRetract struct {
-	keyspace     gpphase.Keyspace
+	keyspace     readiness.Keyspace
 	scopeID      string
 	generationID string
 	repoIDs      []string
 }
 
 type recordingPresenceWriter struct {
-	upserts      [][]gpphase.EndpointPresenceRow
+	upserts      [][]readiness.EndpointPresenceRow
 	retracts     [][]string
 	staleRetract []staleRepoGenerationRetract
 	err          error
 }
 
-func (w *recordingPresenceWriter) Upsert(_ context.Context, rows []gpphase.EndpointPresenceRow) error {
+func (w *recordingPresenceWriter) Upsert(_ context.Context, rows []readiness.EndpointPresenceRow) error {
 	if w.err != nil {
 		return w.err
 	}
-	cp := make([]gpphase.EndpointPresenceRow, len(rows))
+	cp := make([]readiness.EndpointPresenceRow, len(rows))
 	copy(cp, rows)
 	w.upserts = append(w.upserts, cp)
 	return nil
 }
 
-func (w *recordingPresenceWriter) Retract(_ context.Context, _ gpphase.Keyspace, uids []string) error {
+func (w *recordingPresenceWriter) Retract(_ context.Context, _ readiness.Keyspace, uids []string) error {
 	if w.err != nil {
 		return w.err
 	}
@@ -127,7 +127,7 @@ func (w *recordingPresenceWriter) RetractScope(_ context.Context, _ []string) er
 }
 
 func (w *recordingPresenceWriter) RetractStaleRepoGenerations(
-	_ context.Context, keyspace gpphase.Keyspace, scopeID, generationID string, repoIDs []string,
+	_ context.Context, keyspace readiness.Keyspace, scopeID, generationID string, repoIDs []string,
 ) error {
 	if w.err != nil {
 		return w.err
@@ -146,7 +146,7 @@ type fakeRepoPathPresenceLookup struct {
 	calls   int
 }
 
-func (l *fakeRepoPathPresenceLookup) MissingUIDs(_ context.Context, _ gpphase.Keyspace, uids []string) ([]string, error) {
+func (l *fakeRepoPathPresenceLookup) MissingUIDs(_ context.Context, _ readiness.Keyspace, uids []string) ([]string, error) {
 	l.calls++
 	if l.err != nil {
 		return nil, l.err
@@ -165,36 +165,36 @@ type recordingAdmissionDecisionWriter struct {
 }
 
 type admissionDecisionWriterCall struct {
-	decisions []admissiondecision.AdmissionDecisionWrite
+	decisions []decision.AdmissionDecisionWrite
 }
 
-func (w *recordingAdmissionDecisionWriter) WriteAdmissionDecisions(_ context.Context, decisions []admissiondecision.AdmissionDecisionWrite) error {
+func (w *recordingAdmissionDecisionWriter) WriteAdmissionDecisions(_ context.Context, decisions []decision.AdmissionDecisionWrite) error {
 	w.calls = append(w.calls, admissionDecisionWriterCall{
-		decisions: append([]admissiondecision.AdmissionDecisionWrite(nil), decisions...),
+		decisions: append([]decision.AdmissionDecisionWrite(nil), decisions...),
 	})
 	return nil
 }
 
 type recordingSemanticEntityRepairQueue struct {
-	calls [][]gpphase.PhaseRepair
+	calls [][]readiness.PhaseRepair
 }
 
-func (q *recordingSemanticEntityRepairQueue) Enqueue(_ context.Context, repairs []gpphase.PhaseRepair) error {
-	cloned := make([]gpphase.PhaseRepair, len(repairs))
+func (q *recordingSemanticEntityRepairQueue) Enqueue(_ context.Context, repairs []readiness.PhaseRepair) error {
+	cloned := make([]readiness.PhaseRepair, len(repairs))
 	copy(cloned, repairs)
 	q.calls = append(q.calls, cloned)
 	return nil
 }
 
-func (q *recordingSemanticEntityRepairQueue) ListDue(context.Context, time.Time, int) ([]gpphase.PhaseRepair, error) {
+func (q *recordingSemanticEntityRepairQueue) ListDue(context.Context, time.Time, int) ([]readiness.PhaseRepair, error) {
 	return nil, nil
 }
 
-func (q *recordingSemanticEntityRepairQueue) Delete(context.Context, []gpphase.PhaseRepair) error {
+func (q *recordingSemanticEntityRepairQueue) Delete(context.Context, []readiness.PhaseRepair) error {
 	return nil
 }
 
-func (q *recordingSemanticEntityRepairQueue) MarkFailed(context.Context, gpphase.PhaseRepair, time.Time, string) error {
+func (q *recordingSemanticEntityRepairQueue) MarkFailed(context.Context, readiness.PhaseRepair, time.Time, string) error {
 	return nil
 }
 

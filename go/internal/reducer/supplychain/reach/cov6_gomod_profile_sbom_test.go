@@ -7,49 +7,49 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 func TestCov6GoModuleAffectedByPackage(t *testing.T) {
-	hit := supplychainmodel.AffectedPackage{AffectedVersions: []string{"", "1.2.3"}}
+	hit := model.AffectedPackage{AffectedVersions: []string{"", "1.2.3"}}
 	if affected, valid := version.GoModuleAffectedByPackage("1.2.3", hit); !valid || !affected {
 		t.Fatalf("exact hit = (%v,%v), want (true,true)", affected, valid)
 	}
-	broken := supplychainmodel.AffectedPackage{AffectedVersions: []string{"!!!"}}
+	broken := model.AffectedPackage{AffectedVersions: []string{"!!!"}}
 	if affected, valid := version.GoModuleAffectedByPackage("1.2.3", broken); valid || affected {
 		t.Fatalf("broken candidate = (%v,%v), want (false,false)", affected, valid)
 	}
-	skipped := supplychainmodel.AffectedPackage{AffectedRanges: []supplychainmodel.AffectedRange{
-		{Kind: "GIT", Events: []supplychainmodel.AffectedRangeEvent{{Introduced: "0.0.0"}}},
+	skipped := model.AffectedPackage{AffectedRanges: []model.AffectedRange{
+		{Kind: "GIT", Events: []model.AffectedRangeEvent{{Introduced: "0.0.0"}}},
 	}}
 	if affected, valid := version.GoModuleAffectedByPackage("1.2.3", skipped); !valid || affected {
 		t.Fatalf("skipped kind = (%v,%v), want (false,true)", affected, valid)
 	}
-	floored := supplychainmodel.AffectedPackage{AffectedRanges: []supplychainmodel.AffectedRange{
-		{Kind: "SEMVER", Events: []supplychainmodel.AffectedRangeEvent{{Introduced: "0.0.0"}}},
+	floored := model.AffectedPackage{AffectedRanges: []model.AffectedRange{
+		{Kind: "SEMVER", Events: []model.AffectedRangeEvent{{Introduced: "0.0.0"}}},
 	}}
 	if affected, valid := version.GoModuleAffectedByPackage("1.2.3", floored); !valid || !affected {
 		t.Fatalf("zero floor = (%v,%v), want (true,true)", affected, valid)
 	}
-	raw := supplychainmodel.AffectedPackage{AffectedRangeRaw: ">=1.0.0"}
+	raw := model.AffectedPackage{AffectedRangeRaw: ">=1.0.0"}
 	if affected, valid := version.GoModuleAffectedByPackage("1.5.0", raw); !valid || !affected {
 		t.Fatalf("raw hit = (%v,%v), want (true,true)", affected, valid)
 	}
-	rawBroken := supplychainmodel.AffectedPackage{AffectedRangeRaw: "||"}
+	rawBroken := model.AffectedPackage{AffectedRangeRaw: "||"}
 	if affected, valid := version.GoModuleAffectedByPackage("1.5.0", rawBroken); valid || affected {
 		t.Fatalf("raw broken = (%v,%v), want (false,false)", affected, valid)
 	}
 }
 
 func TestCov6GoModuleRangeContainsDecision(t *testing.T) {
-	floored := supplychainmodel.AffectedRange{Kind: "SEMVER", Events: []supplychainmodel.AffectedRangeEvent{
+	floored := model.AffectedRange{Kind: "SEMVER", Events: []model.AffectedRangeEvent{
 		{Introduced: "0.0.0"},
 	}}
 	if affected, valid := version.GoModuleRangeContainsDecision(floored, "1.2.3"); !valid || !affected {
 		t.Fatalf("zero floor = (%v,%v), want (true,true)", affected, valid)
 	}
-	window := supplychainmodel.AffectedRange{Kind: "SEMVER", Events: []supplychainmodel.AffectedRangeEvent{
+	window := model.AffectedRange{Kind: "SEMVER", Events: []model.AffectedRangeEvent{
 		{Introduced: "1.0.0"},
 		{Fixed: "2.0.0"},
 	}}
@@ -62,14 +62,14 @@ func TestCov6GoModuleRangeContainsDecision(t *testing.T) {
 	if affected, valid := version.GoModuleRangeContainsDecision(window, "!!!"); valid || affected {
 		t.Fatalf("invalid observed = (%v,%v), want (false,false)", affected, valid)
 	}
-	capped := supplychainmodel.AffectedRange{Kind: "SEMVER", Events: []supplychainmodel.AffectedRangeEvent{
+	capped := model.AffectedRange{Kind: "SEMVER", Events: []model.AffectedRangeEvent{
 		{Introduced: "1.0.0"},
 		{LastAffected: "1.5.0"},
 	}}
 	if affected, valid := version.GoModuleRangeContainsDecision(capped, "1.6.0"); !valid || affected {
 		t.Fatalf("past last-affected = (%v,%v), want (false,true)", affected, valid)
 	}
-	beforeLimited := supplychainmodel.AffectedRange{Kind: "SEMVER", Events: []supplychainmodel.AffectedRangeEvent{
+	beforeLimited := model.AffectedRange{Kind: "SEMVER", Events: []model.AffectedRangeEvent{
 		{Limit: "1.0.0"},
 		{Introduced: "0.0.0"},
 	}}
@@ -119,13 +119,13 @@ func TestCov6NuGetSemverMatchDecisions(t *testing.T) {
 	if decision.Reason != version.SupplyChainVersionReasonMalformedInstalled {
 		t.Fatalf("nuget invalid observed reason = %q, want malformed-installed", decision.Reason)
 	}
-	window := supplychainmodel.AffectedPackage{AffectedRanges: []supplychainmodel.AffectedRange{
-		{Kind: "SEMVER", Events: []supplychainmodel.AffectedRangeEvent{
+	window := model.AffectedPackage{AffectedRanges: []model.AffectedRange{
+		{Kind: "SEMVER", Events: []model.AffectedRangeEvent{
 			{Introduced: "1.0.0"},
 			{Fixed: "2.0.0"},
 		}},
 	}}
-	decision = version.EvaluateNuGetSemverMatch("1.5.0", "", []supplychainmodel.AffectedPackage{window})
+	decision = version.EvaluateNuGetSemverMatch("1.5.0", "", []model.AffectedPackage{window})
 	if decision.Status != finding.SupplyChainImpactAffectedExact {
 		t.Fatalf("nuget window hit status = %q, want affected-exact", decision.Status)
 	}
@@ -137,7 +137,7 @@ func TestCov6NuGetSemverMatchDecisions(t *testing.T) {
 	if decision.Status != finding.SupplyChainImpactNotAffectedKnownFixed {
 		t.Fatalf("nuget known-fixed status = %q, want known-fixed", decision.Status)
 	}
-	if affected, valid := version.NugetAffectedByPackage("1.0.0", supplychainmodel.AffectedPackage{
+	if affected, valid := version.NugetAffectedByPackage("1.0.0", model.AffectedPackage{
 		AffectedRangeRaw: ">=9.0.0",
 	}); !valid || affected {
 		t.Fatalf("nuget raw miss = (%v,%v), want (false,true)", affected, valid)
@@ -172,12 +172,12 @@ func TestCov6RubyGemsRequirementEdges(t *testing.T) {
 	if _, ok := version.RubyGemsPessimisticUpperBound("..."); ok {
 		t.Fatal("rubyGemsPessimisticUpperBound(dots) = true, want false")
 	}
-	hit := supplychainmodel.AffectedPackage{AffectedRangeRaw: ">=1.0"}
+	hit := model.AffectedPackage{AffectedRangeRaw: ">=1.0"}
 	if affected, valid := version.RubyGemsAffectedByPackage("2.0", hit); !valid || !affected {
 		t.Fatalf("rubygems raw hit = (%v,%v), want (true,true)", affected, valid)
 	}
-	skipped := supplychainmodel.AffectedPackage{AffectedRanges: []supplychainmodel.AffectedRange{
-		{Kind: "GIT", Events: []supplychainmodel.AffectedRangeEvent{{Introduced: "1.0"}}},
+	skipped := model.AffectedPackage{AffectedRanges: []model.AffectedRange{
+		{Kind: "GIT", Events: []model.AffectedRangeEvent{{Introduced: "1.0"}}},
 	}}
 	if affected, valid := version.RubyGemsAffectedByPackage("2.0", skipped); !valid || affected {
 		t.Fatalf("rubygems skipped kind = (%v,%v), want (false,true)", affected, valid)
@@ -198,7 +198,7 @@ func TestCov6ValidDetectionProfile(t *testing.T) {
 }
 
 func TestCov6ConsumptionProvesObservedVersion(t *testing.T) {
-	proven := supplychainmodel.PackageConsumption{ObservedVersion: "1.0"}
+	proven := model.PackageConsumption{ObservedVersion: "1.0"}
 	if !version.ConsumptionProvesObservedVersion("npm", "1.0.0", proven) {
 		t.Fatal("npm 1.0 vs 1.0.0 proves = false, want true")
 	}
@@ -206,7 +206,7 @@ func TestCov6ConsumptionProvesObservedVersion(t *testing.T) {
 		t.Fatal("npm 1.0 vs 2.0.0 proves = true, want false")
 	}
 	// Range-only manifests cannot borrow an SBOM exact version.
-	rangeOnly := supplychainmodel.PackageConsumption{DependencyRange: ">=1.0"}
+	rangeOnly := model.PackageConsumption{DependencyRange: ">=1.0"}
 	if version.ConsumptionProvesObservedVersion("npm", "1.5.0", rangeOnly) {
 		t.Fatal("range-only manifest proves = true, want false")
 	}
@@ -222,12 +222,12 @@ func TestCov6ConsumptionProvesObservedVersion(t *testing.T) {
 	if version.EquivalentSupplyChainVersions("pypi", "1.0", "!!!") {
 		t.Fatal("pypi 1.0 vs invalid equivalent = true, want false")
 	}
-	conflict := supplychainmodel.SBOMComponent{PayloadVersion: "1.0", PURLVersion: "2.0"}
-	if !version.SbomVersionEvidenceConflicts("npm", conflict, supplychainmodel.PackageConsumption{}) {
+	conflict := model.SBOMComponent{PayloadVersion: "1.0", PURLVersion: "2.0"}
+	if !version.SbomVersionEvidenceConflicts("npm", conflict, model.PackageConsumption{}) {
 		t.Fatal("conflicting SBOM evidence conflicts = false, want true")
 	}
-	calm := supplychainmodel.SBOMComponent{PayloadVersion: "1.0", PURLVersion: "1.0.0"}
-	if version.SbomVersionEvidenceConflicts("npm", calm, supplychainmodel.PackageConsumption{}) {
+	calm := model.SBOMComponent{PayloadVersion: "1.0", PURLVersion: "1.0.0"}
+	if version.SbomVersionEvidenceConflicts("npm", calm, model.PackageConsumption{}) {
 		t.Fatal("agreeing SBOM evidence conflicts = true, want false")
 	}
 }
@@ -339,14 +339,14 @@ func TestCov6EvaluateOSPackageVersionMatch(t *testing.T) {
 	if decision.Reason != version.SupplyChainVersionReasonMalformedInstalled {
 		t.Fatalf("apk invalid observed reason = %q, want malformed-installed", decision.Reason)
 	}
-	ranged := supplychainmodel.AffectedPackage{ReleaseLine: "alpine:3.18", AffectedRanges: []supplychainmodel.AffectedRange{
-		{Kind: "ECOSYSTEM", Events: []supplychainmodel.AffectedRangeEvent{
+	ranged := model.AffectedPackage{ReleaseLine: "alpine:3.18", AffectedRanges: []model.AffectedRange{
+		{Kind: "ECOSYSTEM", Events: []model.AffectedRangeEvent{
 			{Introduced: "1.0"},
 			{Fixed: "2.0"},
 		}},
 	}}
 	decision = version.EvaluateOSPackageVersionMatch(
-		"1.5", "", []supplychainmodel.AffectedPackage{ranged},
+		"1.5", "", []model.AffectedPackage{ranged},
 		"apk_exact_affected_version", "apk_exact_known_fixed",
 		"apk_affected_range", "apk_known_fixed",
 		version.CompareAPKVersion,

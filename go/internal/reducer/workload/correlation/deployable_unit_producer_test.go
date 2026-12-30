@@ -13,8 +13,8 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 )
 
 // The #7597 own-gate producer proofs for both consumers. Each runs the real
@@ -22,8 +22,8 @@ import (
 // deployment_mapping producer state.
 
 // stubProducerLookup returns one fixed producer state or error.
-func stubProducerLookup(state crossrepo.ProducerState, err error) crossrepo.ProducerLookup {
-	return func(context.Context, string, string) (crossrepo.ProducerState, error) {
+func stubProducerLookup(state repo.ProducerState, err error) repo.ProducerLookup {
+	return func(context.Context, string, string) (repo.ProducerState, error) {
 		return state, err
 	}
 }
@@ -34,20 +34,20 @@ type ownGateCase struct {
 	deadLetterCls  string
 	missingCls     string
 	isDeferral     func(error) bool
-	runWithProduce func(crossrepo.ProducerLookup, time.Time) error
+	runWithProduce func(repo.ProducerLookup, time.Time) error
 }
 
 func ownGateCases() []ownGateCase {
 	return []ownGateCase{
 		{
 			name:          "deployable_unit_correlation",
-			deadLetterCls: crossrepo.DeployableUnitCorrelationProducerDeadLetteredFailureClass,
-			missingCls:    crossrepo.DeployableUnitCorrelationProducerMissingFailureClass,
+			deadLetterCls: repo.DeployableUnitCorrelationProducerDeadLetteredFailureClass,
+			missingCls:    repo.DeployableUnitCorrelationProducerMissingFailureClass,
 			isDeferral: func(err error) bool {
 				var deferral deployableUnitCorrelationResolutionNotReadyError
 				return errors.As(err, &deferral)
 			},
-			runWithProduce: func(lookup crossrepo.ProducerLookup, cycleStart time.Time) error {
+			runWithProduce: func(lookup repo.ProducerLookup, cycleStart time.Time) error {
 				handler := DeployableUnitCorrelationHandler{
 					FactLoader:               &stubDeployableUnitFactLoader{envelopes: dockerfileCandidateEnvelopes()},
 					ResolvedLoader:           &stubDeployableUnitResolvedLoader{},
@@ -62,13 +62,13 @@ func ownGateCases() []ownGateCase {
 		},
 		{
 			name:          "workload_materialization",
-			deadLetterCls: crossrepo.WorkloadMaterializationProducerDeadLetteredFailureClass,
-			missingCls:    crossrepo.WorkloadMaterializationProducerMissingFailureClass,
+			deadLetterCls: repo.WorkloadMaterializationProducerDeadLetteredFailureClass,
+			missingCls:    repo.WorkloadMaterializationProducerMissingFailureClass,
 			isDeferral: func(err error) bool {
 				var deferral workloadMaterializationResolutionNotReadyError
 				return errors.As(err, &deferral)
 			},
-			runWithProduce: func(lookup crossrepo.ProducerLookup, cycleStart time.Time) error {
+			runWithProduce: func(lookup repo.ProducerLookup, cycleStart time.Time) error {
 				loader := CorrelatedWorkloadProjectionInputLoader{
 					FactLoader:               &stubFactLoader{envelopes: dockerfileLoaderEnvelopes()},
 					ResolvedLoader:           &stubResolvedRelationshipLoader{},
@@ -85,8 +85,8 @@ func ownGateCases() []ownGateCase {
 }
 
 // ownGateProducer is a producer state on the intent's own generation.
-func ownGateProducer(generationID, status, class string) crossrepo.ProducerState {
-	return crossrepo.ProducerState{
+func ownGateProducer(generationID, status, class string) repo.ProducerState {
+	return repo.ProducerState{
 		ScopeActiveGenerationID: generationID, WorkItemID: "dm-7597", Status: status, FailureClass: class,
 	}
 }
@@ -127,9 +127,9 @@ func TestOwnGateNonTerminalProducerKeepsTheDeferral(t *testing.T) {
 		if tc.name == "workload_materialization" {
 			gen = dockerfileLoaderIntent().GenerationID
 		}
-		stale := time.Now().Add(-crossscope.ProducerReadinessMaxWait - time.Hour)
-		for name, state := range map[string]crossrepo.ProducerState{
-			"retrying":                  ownGateProducer(gen, "retrying", crossrepo.CrossRepoBackwardEvidenceNotReadyFailureClass),
+		stale := time.Now().Add(-scope.ProducerReadinessMaxWait - time.Hour)
+		for name, state := range map[string]repo.ProducerState{
+			"retrying":                  ownGateProducer(gen, "retrying", repo.CrossRepoBackwardEvidenceNotReadyFailureClass),
 			"superseded":                ownGateProducer(gen, "superseded", ""),
 			"scope moved":               {ScopeActiveGenerationID: "generation-newer", WorkItemID: "dm-7597", Status: "dead_letter"},
 			"re-resolution in progress": {ScopeActiveGenerationID: gen, RelationshipGenerationStatus: "superseded"},
@@ -152,7 +152,7 @@ func TestOwnGateMissingProducerIsBoundedByElapsedTime(t *testing.T) {
 		if tc.name == "workload_materialization" {
 			gen = dockerfileLoaderIntent().GenerationID
 		}
-		missing := crossrepo.ProducerState{ScopeActiveGenerationID: gen}
+		missing := repo.ProducerState{ScopeActiveGenerationID: gen}
 		t.Run(tc.name+"/inside the bound", func(t *testing.T) {
 			t.Parallel()
 			err := tc.runWithProduce(stubProducerLookup(missing, nil), time.Now().Add(-time.Minute))
@@ -163,7 +163,7 @@ func TestOwnGateMissingProducerIsBoundedByElapsedTime(t *testing.T) {
 		t.Run(tc.name+"/past the bound", func(t *testing.T) {
 			t.Parallel()
 			err := tc.runWithProduce(stubProducerLookup(missing, nil),
-				time.Now().Add(-crossscope.ProducerReadinessMaxWait-time.Minute))
+				time.Now().Add(-scope.ProducerReadinessMaxWait-time.Minute))
 			if err == nil || tc.isDeferral(err) {
 				t.Fatalf("error = %v (%T), want a counting failure past the bound", err, err)
 			}
@@ -180,7 +180,7 @@ func TestOwnGateProducerLookupErrorIsClassifiedNotDeferred(t *testing.T) {
 	for _, tc := range ownGateCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			err := tc.runWithProduce(stubProducerLookup(crossrepo.ProducerState{}, io.ErrUnexpectedEOF), time.Now())
+			err := tc.runWithProduce(stubProducerLookup(repo.ProducerState{}, io.ErrUnexpectedEOF), time.Now())
 			if tc.isDeferral(err) {
 				t.Fatalf("lookup failure folded into the non-counting deferral: %v", err)
 			}

@@ -8,18 +8,18 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
-func readinessCacheTestKey(scope, unit, run, gen string) gpphase.PhaseKey {
-	return gpphase.PhaseKey{
+func readinessCacheTestKey(scope, unit, run, gen string) readiness.PhaseKey {
+	return readiness.PhaseKey{
 		ScopeID: scope, AcceptanceUnitID: unit, SourceRunID: run,
-		GenerationID: gen, Keyspace: gpphase.KeyspaceCodeEntitiesUID,
+		GenerationID: gen, Keyspace: readiness.KeyspaceCodeEntitiesUID,
 	}
 }
 
-const readinessCacheTestPhase = gpphase.PhaseCanonicalNodesCommitted
+const readinessCacheTestPhase = readiness.PhaseCanonicalNodesCommitted
 
 // TestRoundReadinessCacheServesSecondRoundFromCache proves the #7724 1B
 // cross-round cache: keys answered in round one are not re-queried in
@@ -27,10 +27,10 @@ const readinessCacheTestPhase = gpphase.PhaseCanonicalNodesCommitted
 func TestRoundReadinessCacheServesSecondRoundFromCache(t *testing.T) {
 	t.Parallel()
 
-	var innerCalls [][]gpphase.PhaseKey
-	inner := func(_ context.Context, keys []gpphase.PhaseKey, _ gpphase.Phase) (gpphase.ReadinessLookup, error) {
+	var innerCalls [][]readiness.PhaseKey
+	inner := func(_ context.Context, keys []readiness.PhaseKey, _ readiness.Phase) (readiness.ReadinessLookup, error) {
 		innerCalls = append(innerCalls, keys)
-		return func(key gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+		return func(key readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 			if key.ScopeID == "scope-a" {
 				return true, true
 			}
@@ -40,11 +40,11 @@ func TestRoundReadinessCacheServesSecondRoundFromCache(t *testing.T) {
 
 	cache := newRoundReadinessCache(inner)
 	ctx := context.Background()
-	round1, err := cache.prefetch(ctx, []gpphase.PhaseKey{readinessCacheTestKey("scope-a", "unit-a", "run-1", "gen-1")}, readinessCacheTestPhase)
+	round1, err := cache.prefetch(ctx, []readiness.PhaseKey{readinessCacheTestKey("scope-a", "unit-a", "run-1", "gen-1")}, readinessCacheTestPhase)
 	if err != nil {
 		t.Fatalf("round 1 prefetch() error = %v", err)
 	}
-	round2, err := cache.prefetch(ctx, []gpphase.PhaseKey{readinessCacheTestKey("scope-a", "unit-a", "run-1", "gen-1")}, readinessCacheTestPhase)
+	round2, err := cache.prefetch(ctx, []readiness.PhaseKey{readinessCacheTestKey("scope-a", "unit-a", "run-1", "gen-1")}, readinessCacheTestPhase)
 	if err != nil {
 		t.Fatalf("round 2 prefetch() error = %v", err)
 	}
@@ -70,10 +70,10 @@ func TestRoundReadinessCacheServesSecondRoundFromCache(t *testing.T) {
 func TestRoundReadinessCacheQueriesOnlyNewKeys(t *testing.T) {
 	t.Parallel()
 
-	var innerCalls [][]gpphase.PhaseKey
-	inner := func(_ context.Context, keys []gpphase.PhaseKey, _ gpphase.Phase) (gpphase.ReadinessLookup, error) {
+	var innerCalls [][]readiness.PhaseKey
+	inner := func(_ context.Context, keys []readiness.PhaseKey, _ readiness.Phase) (readiness.ReadinessLookup, error) {
 		innerCalls = append(innerCalls, keys)
-		return func(key gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+		return func(key readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 			return key.ScopeID == "scope-b", true
 		}, nil
 	}
@@ -82,10 +82,10 @@ func TestRoundReadinessCacheQueriesOnlyNewKeys(t *testing.T) {
 	ctx := context.Background()
 	keyA := readinessCacheTestKey("scope-a", "unit-a", "run-1", "gen-1")
 	keyB := readinessCacheTestKey("scope-b", "unit-b", "run-1", "gen-1")
-	if _, err := cache.prefetch(ctx, []gpphase.PhaseKey{keyA}, readinessCacheTestPhase); err != nil {
+	if _, err := cache.prefetch(ctx, []readiness.PhaseKey{keyA}, readinessCacheTestPhase); err != nil {
 		t.Fatalf("round 1 prefetch() error = %v", err)
 	}
-	round2, err := cache.prefetch(ctx, []gpphase.PhaseKey{keyA, keyB}, readinessCacheTestPhase)
+	round2, err := cache.prefetch(ctx, []readiness.PhaseKey{keyA, keyB}, readinessCacheTestPhase)
 	if err != nil {
 		t.Fatalf("round 2 prefetch() error = %v", err)
 	}
@@ -109,20 +109,20 @@ func TestRoundReadinessCacheQueriesOnlyNewKeys(t *testing.T) {
 func TestRoundReadinessCacheNormalizesKeys(t *testing.T) {
 	t.Parallel()
 
-	var innerCalls [][]gpphase.PhaseKey
-	inner := func(_ context.Context, keys []gpphase.PhaseKey, _ gpphase.Phase) (gpphase.ReadinessLookup, error) {
+	var innerCalls [][]readiness.PhaseKey
+	inner := func(_ context.Context, keys []readiness.PhaseKey, _ readiness.Phase) (readiness.ReadinessLookup, error) {
 		innerCalls = append(innerCalls, keys)
-		return func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) { return true, true }, nil
+		return func(readiness.PhaseKey, readiness.Phase) (bool, bool) { return true, true }, nil
 	}
 
 	cache := newRoundReadinessCache(inner)
 	ctx := context.Background()
 	trimmed := readinessCacheTestKey("scope-a", "unit-a", "run-1", "gen-1")
 	padded := readinessCacheTestKey("  scope-a ", "unit-a\t", "run-1", "gen-1")
-	if _, err := cache.prefetch(ctx, []gpphase.PhaseKey{trimmed}, readinessCacheTestPhase); err != nil {
+	if _, err := cache.prefetch(ctx, []readiness.PhaseKey{trimmed}, readinessCacheTestPhase); err != nil {
 		t.Fatalf("round 1 prefetch() error = %v", err)
 	}
-	round2, err := cache.prefetch(ctx, []gpphase.PhaseKey{padded}, readinessCacheTestPhase)
+	round2, err := cache.prefetch(ctx, []readiness.PhaseKey{padded}, readinessCacheTestPhase)
 	if err != nil {
 		t.Fatalf("round 2 prefetch() error = %v", err)
 	}
@@ -146,21 +146,21 @@ func TestRoundReadinessCacheErrorFailsWithoutPoisoning(t *testing.T) {
 	t.Parallel()
 
 	calls := 0
-	inner := func(_ context.Context, keys []gpphase.PhaseKey, _ gpphase.Phase) (gpphase.ReadinessLookup, error) {
+	inner := func(_ context.Context, keys []readiness.PhaseKey, _ readiness.Phase) (readiness.ReadinessLookup, error) {
 		calls++
 		if calls == 1 {
 			return nil, errors.New("boom")
 		}
-		return func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) { return true, true }, nil
+		return func(readiness.PhaseKey, readiness.Phase) (bool, bool) { return true, true }, nil
 	}
 
 	cache := newRoundReadinessCache(inner)
 	ctx := context.Background()
 	key := readinessCacheTestKey("scope-a", "unit-a", "run-1", "gen-1")
-	if _, err := cache.prefetch(ctx, []gpphase.PhaseKey{key}, readinessCacheTestPhase); err == nil {
+	if _, err := cache.prefetch(ctx, []readiness.PhaseKey{key}, readinessCacheTestPhase); err == nil {
 		t.Fatal("prefetch() error = nil on inner failure, want error")
 	}
-	round2, err := cache.prefetch(ctx, []gpphase.PhaseKey{key}, readinessCacheTestPhase)
+	round2, err := cache.prefetch(ctx, []readiness.PhaseKey{key}, readinessCacheTestPhase)
 	if err != nil {
 		t.Fatalf("round 2 prefetch() error = %v", err)
 	}
@@ -177,18 +177,18 @@ func TestRoundReadinessCacheErrorFailsWithoutPoisoning(t *testing.T) {
 func TestRoundReadinessCacheRecordsHits(t *testing.T) {
 	t.Parallel()
 
-	inner := func(_ context.Context, _ []gpphase.PhaseKey, _ gpphase.Phase) (gpphase.ReadinessLookup, error) {
-		return func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) { return false, true }, nil
+	inner := func(_ context.Context, _ []readiness.PhaseKey, _ readiness.Phase) (readiness.ReadinessLookup, error) {
+		return func(readiness.PhaseKey, readiness.Phase) (bool, bool) { return false, true }, nil
 	}
 
-	var stats sharedintent.PrefetchStats
-	ctx := sharedintent.ContextWithPrefetchStats(context.Background(), &stats)
+	var stats model.PrefetchStats
+	ctx := model.ContextWithPrefetchStats(context.Background(), &stats)
 	cache := newRoundReadinessCache(inner)
 	key := readinessCacheTestKey("scope-a", "unit-a", "run-1", "gen-1")
-	if _, err := cache.prefetch(ctx, []gpphase.PhaseKey{key}, readinessCacheTestPhase); err != nil {
+	if _, err := cache.prefetch(ctx, []readiness.PhaseKey{key}, readinessCacheTestPhase); err != nil {
 		t.Fatalf("round 1 prefetch() error = %v", err)
 	}
-	if _, err := cache.prefetch(ctx, []gpphase.PhaseKey{key}, readinessCacheTestPhase); err != nil {
+	if _, err := cache.prefetch(ctx, []readiness.PhaseKey{key}, readinessCacheTestPhase); err != nil {
 		t.Fatalf("round 2 prefetch() error = %v", err)
 	}
 

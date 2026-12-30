@@ -9,7 +9,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // absentGenerationCodeCallStore is a fakeCodeCallIntentStore that opts into
@@ -31,15 +31,15 @@ func (s *absentGenerationCodeCallStore) AbsentGenerationIDs(
 	return gone, nil
 }
 
-func codeCallAbsentAcceptanceLookup(key sharedintent.AcceptanceKey) (string, bool) {
+func codeCallAbsentAcceptanceLookup(key model.AcceptanceKey) (string, bool) {
 	if key.ScopeID == "scope-accepted" && key.AcceptanceUnitID == "repo-accepted" && key.SourceRunID == "run-accepted" {
 		return "gen-accepted", true
 	}
 	return "", false
 }
 
-func codeCallAbsentAcceptanceRows(now time.Time) []sharedintent.Row {
-	return []sharedintent.Row{
+func codeCallAbsentAcceptanceRows(now time.Time) []model.Row {
+	return []model.Row{
 		{
 			IntentID:         "orphan-1",
 			ProjectionDomain: reducercontract.DomainCodeCalls,
@@ -114,12 +114,12 @@ func TestCodeCallSelectionDrainsAtCapAndRescans(t *testing.T) {
 	// of 10: pre-#7853 the selection errored at the cap and the healthy
 	// unit starved. Post-fix the cap drains and rescans past the orphans.
 	now := time.Date(2026, time.October, 18, 12, 0, 0, 0, time.UTC)
-	rows := make([]sharedintent.Row, 0, 12)
+	rows := make([]model.Row, 0, 12)
 	gone := make(map[string]struct{}, 11)
 	for i := 0; i < 11; i++ {
 		gen := "gen-orphan-gone-" + string(rune('a'+i))
 		gone[gen] = struct{}{}
-		rows = append(rows, sharedintent.Row{
+		rows = append(rows, model.Row{
 			IntentID:         "orphan-cap-" + string(rune('a'+i)),
 			ProjectionDomain: reducercontract.DomainCodeCalls,
 			PartitionKey:     "caller->callee-orphan",
@@ -131,7 +131,7 @@ func TestCodeCallSelectionDrainsAtCapAndRescans(t *testing.T) {
 			CreatedAt:        now.Add(time.Duration(i) * time.Millisecond),
 		})
 	}
-	rows = append(rows, sharedintent.Row{
+	rows = append(rows, model.Row{
 		IntentID:         "accepted-1",
 		ProjectionDomain: reducercontract.DomainCodeCalls,
 		PartitionKey:     "caller->callee-accepted",

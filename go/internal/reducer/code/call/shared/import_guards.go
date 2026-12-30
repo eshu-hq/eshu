@@ -6,7 +6,7 @@ package shared
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // HasExplicitImportedTarget reports whether call has an explicit import
@@ -15,7 +15,7 @@ func HasExplicitImportedTarget(
 	fileData map[string]any,
 	call map[string]any,
 ) bool {
-	return len(codeCallImportedTargets(payloadcore.MapSlice(fileData["imports"]), call)) > 0
+	return len(codeCallImportedTargets(payload.MapSlice(fileData["imports"]), call)) > 0
 }
 
 func resolvePythonImportedRepositorySymbolTarget(

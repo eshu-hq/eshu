@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 const (
@@ -69,8 +69,8 @@ func ExtractIncidentRoutingEvidenceRows(
 		tally.materialized[incidentRoutingTruthExact]++
 	}
 	sort.Slice(rows, func(a, b int) bool {
-		left := payloadcore.AnyToString(rows[a]["slot"]) + ":" + payloadcore.AnyToString(rows[a]["uid"])
-		right := payloadcore.AnyToString(rows[b]["slot"]) + ":" + payloadcore.AnyToString(rows[b]["uid"])
+		left := payload.AnyToString(rows[a]["slot"]) + ":" + payload.AnyToString(rows[a]["uid"])
+		right := payload.AnyToString(rows[b]["slot"]) + ":" + payload.AnyToString(rows[b]["uid"])
 		return left < right
 	})
 	return rows, tally
@@ -120,7 +120,7 @@ func incidentRoutingDeclaredDecision(
 		slot:    incidentRoutingSlotIntended,
 		outcome: incidentRoutingTruthExact,
 		row: incidentRoutingBaseRow(input.Incident, incidentUID, incidentRoutingSlotIntended,
-			payloadcore.FirstNonBlank(item.SourceClass, "declared"), "content_entity.PagerDutyDeclaration", item.EntityID, map[string]any{
+			payload.FirstNonBlank(item.SourceClass, "declared"), "content_entity.PagerDutyDeclaration", item.EntityID, map[string]any{
 				"repo_id":            item.RepoID,
 				"relative_path":      item.RelativePath,
 				"declaration_kind":   item.DeclarationKind,
@@ -160,7 +160,7 @@ func incidentRoutingAppliedDecision(
 		slot:    incidentRoutingSlotApplied,
 		outcome: incidentRoutingTruthExact,
 		row: incidentRoutingBaseRow(input.Incident, incidentUID, incidentRoutingSlotApplied,
-			payloadcore.FirstNonBlank(item.SourceClass, "applied"), "incident_routing.applied_pagerduty_resource", item.FactID, map[string]any{
+			payload.FirstNonBlank(item.SourceClass, "applied"), "incident_routing.applied_pagerduty_resource", item.FactID, map[string]any{
 				"source_kind":             item.SourceKind,
 				"resource_class":          item.ResourceClass,
 				"provider_object_id":      item.ProviderObjectID,
@@ -200,9 +200,9 @@ func incidentRoutingObservedDecision(
 		slot:    incidentRoutingSlotLive,
 		outcome: incidentRoutingTruthExact,
 		row: incidentRoutingBaseRow(input.Incident, incidentUID, incidentRoutingSlotLive,
-			payloadcore.FirstNonBlank(item.SourceClass, "observed"), "incident_routing.observed_pagerduty_service", item.FactID, map[string]any{
+			payload.FirstNonBlank(item.SourceClass, "observed"), "incident_routing.observed_pagerduty_service", item.FactID, map[string]any{
 				"source_kind":            item.SourceKind,
-				"provider_object_id":     payloadcore.FirstNonBlank(item.ServiceID, item.ProviderObjectID),
+				"provider_object_id":     payload.FirstNonBlank(item.ServiceID, item.ProviderObjectID),
 				"status":                 item.Status,
 				"declared_match_state":   item.DeclaredMatchState,
 				"drift_candidate_reason": item.DriftCandidateReason,
@@ -226,7 +226,7 @@ func incidentRoutingBaseRow(
 		"slot":                 slot,
 		"source_class":         sourceClass,
 		"truth_label":          incidentRoutingTruthExact,
-		"provider":             payloadcore.FirstNonBlank(incident.Provider, "pagerduty"),
+		"provider":             payload.FirstNonBlank(incident.Provider, "pagerduty"),
 		"provider_incident_id": incident.ProviderIncidentID,
 		"service_id":           incident.ServiceID,
 		"service_url":          incident.ServiceURL,
@@ -362,7 +362,7 @@ func incidentRoutingIncidentUID(incident IncidentRoutingIncident) string {
 	return facts.StableID("IncidentRoutingEvidence", map[string]any{
 		"node_kind":            "incident",
 		"scope_id":             incident.ScopeID,
-		"provider":             payloadcore.FirstNonBlank(incident.Provider, "pagerduty"),
+		"provider":             payload.FirstNonBlank(incident.Provider, "pagerduty"),
 		"provider_incident_id": incident.ProviderIncidentID,
 	})
 }

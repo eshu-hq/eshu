@@ -25,7 +25,7 @@
 
 # Hand-derived, and non-vacuous now a fault cell exists:
 # AWSCloudImageMaterializationHandler embeds `FactLoader factload.FactLoader`
-# (go/internal/reducer/awscloud/aws_cloud_image_materialization.go:100)
+# (go/internal/reducer/aws/cloud/image_materialization.go:100)
 # and Handle refuses to run without it (:134-136) before loading its facts
 # through it at :163. The handler reads fact_records AFTER claiming its
 # work item, so an ACCESS EXCLUSIVE lock on that table holds it genuinely
@@ -78,6 +78,6 @@ IFA_FAMILY_RETRY_BASELINE_VAR[cloud_resource_container_image]=""
 # instead.
 IFA_FAMILY_FAULT_SHARED_DRIVE[cloud_resource_container_image]="0"
 
-IFA_FAMILY_HANDLER_GO_FILE[cloud_resource_container_image]="go/internal/reducer/awscloud/aws_cloud_image_materialization.go"
+IFA_FAMILY_HANDLER_GO_FILE[cloud_resource_container_image]="go/internal/reducer/aws/cloud/image_materialization.go"
 
 IFA_FAMILY_NAMES+=(cloud_resource_container_image)

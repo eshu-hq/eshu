@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // rpm joins the shared OS decision only when some fact carries a typed
@@ -23,18 +23,18 @@ const (
 	rpmUnreadable = "-"
 )
 
-func rpmOSVFact() supplychainmodel.AffectedPackage {
-	return supplychainmodel.AffectedPackage{
+func rpmOSVFact() model.AffectedPackage {
+	return model.AffectedPackage{
 		CVEID: "CVE-2099-0929", Source: "osv", AdvisoryID: "ALSA-2099-0929",
 		PackageID: "os://rpm/curl", Ecosystem: "os", Name: "curl",
 		PURL:           "pkg:rpm/alma/curl",
-		AffectedRanges: []supplychainmodel.AffectedRange{testutil.OSIntroducedFixedRange("0", rpmFixBelow)},
+		AffectedRanges: []model.AffectedRange{testutil.OSIntroducedFixedRange("0", rpmFixBelow)},
 		FixedVersions:  []string{rpmFixBelow},
 	}
 }
 
-func rpmVendorFact(versions ...string) supplychainmodel.AffectedPackage {
-	return supplychainmodel.AffectedPackage{
+func rpmVendorFact(versions ...string) model.AffectedPackage {
+	return model.AffectedPackage{
 		CVEID: "CVE-2099-0929", Source: "alma", AdvisoryID: "ALSA-2099-0929-V",
 		PackageID: "os://alma/curl", Ecosystem: "os", Name: "curl",
 		PURL: "pkg:rpm/alma/curl", AffectedVersions: versions,
@@ -51,10 +51,10 @@ func rpmVendorFact(versions ...string) supplychainmodel.AffectedPackage {
 // until an rpm producer and line reader are designed together.
 func TestRPMVendorFactIsUnverifiedUntilTheHostLineIsReadable(t *testing.T) {
 	t.Parallel()
-	row := supplychainmodel.OSPackage{Distro: "alma", DistroVersion: "8.9", VendorAdvisorySource: "alma"}
+	row := model.OSPackage{Distro: "alma", DistroVersion: "8.9", VendorAdvisorySource: "alma"}
 	vendor := rpmVendorFact(rpmHost)
 	vendor.ReleaseLine = ""
-	pkgs := version.SelectOSAdvisoryRelease([]supplychainmodel.AffectedPackage{rpmOSVFact(), vendor}, row)
+	pkgs := version.SelectOSAdvisoryRelease([]model.AffectedPackage{rpmOSVFact(), vendor}, row)
 	got := version.EvaluateSupplyChainVersionMatch("os", rpmHost, "", rpmFixBelow, pkgs)
 	// The vendor list names the host with no release evidence while the
 	// OSV range says it is fixed: the host stays possibly affected.
@@ -70,12 +70,12 @@ func TestRPMVendorFactIsUnverifiedUntilTheHostLineIsReadable(t *testing.T) {
 func TestVendorVersionListBeatsOSVRangesRPM(t *testing.T) {
 	t.Parallel()
 	osv := rpmOSVFact()
-	alone := version.EvaluateSupplyChainVersionMatch("os", rpmHost, "", rpmFixBelow, []supplychainmodel.AffectedPackage{osv})
+	alone := version.EvaluateSupplyChainVersionMatch("os", rpmHost, "", rpmFixBelow, []model.AffectedPackage{osv})
 	assertOSDecision(t, alone, finding.SupplyChainImpactNotAffectedKnownFixed, finding.SupplyChainVersionReasonRPMKnownFixed)
 
 	for _, tc := range []struct {
 		name   string
-		vendor supplychainmodel.AffectedPackage
+		vendor model.AffectedPackage
 		status finding.SupplyChainImpactStatus
 		reason string
 	}{
@@ -85,7 +85,7 @@ func TestVendorVersionListBeatsOSVRangesRPM(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			bothOrders(t, []supplychainmodel.AffectedPackage{osv, tc.vendor}, func(t *testing.T, ordered []supplychainmodel.AffectedPackage) {
+			bothOrders(t, []model.AffectedPackage{osv, tc.vendor}, func(t *testing.T, ordered []model.AffectedPackage) {
 				got := version.EvaluateSupplyChainVersionMatch("os", rpmHost, "", rpmFixBelow, ordered)
 				assertOSDecision(t, got, tc.status, tc.reason)
 			})
@@ -95,7 +95,7 @@ func TestVendorVersionListBeatsOSVRangesRPM(t *testing.T) {
 	t.Run("unreadable entry", func(t *testing.T) {
 		t.Parallel()
 		vendor := rpmVendorFact(rpmUnreadable)
-		bothOrders(t, []supplychainmodel.AffectedPackage{osv, vendor}, func(t *testing.T, ordered []supplychainmodel.AffectedPackage) {
+		bothOrders(t, []model.AffectedPackage{osv, vendor}, func(t *testing.T, ordered []model.AffectedPackage) {
 			got := version.EvaluateSupplyChainVersionMatch("os", rpmHost, "", rpmFixBelow, ordered)
 			assertOSDecision(t, got, finding.SupplyChainImpactPossiblyAffected, "malformed_advisory_range")
 		})

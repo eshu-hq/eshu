@@ -17,6 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -231,7 +232,7 @@ func TestRequeueReasonWritersStampReasonLive(t *testing.T) {
 
 		queue := newQueue()
 		outcome, err := queue.ReplayWorkloadMaterializationOutcome(ctx, "scope-cross", "gen-cross", "entity-cross")
-		if err != nil || outcome != reducer.WorkloadMaterializationReplayScheduled {
+		if err != nil || outcome != dependency.WorkloadMaterializationReplayScheduled {
 			t.Fatalf("ReplayWorkloadMaterializationOutcome() = (%q, %v), want (scheduled, nil)", outcome, err)
 		}
 		assertRequeueReason(t, database, ctx, crossID, strptr("cross_scope_replay"))
@@ -307,13 +308,13 @@ func TestRequeueReasonWritersStampReasonLive(t *testing.T) {
 		fenceC := seedFenced("entity-c", "claimed", "fence-c-old")
 
 		outcome, err := queue.ReplayWorkloadMaterializationForFenceOutcome(ctx, "scope-fence", "gen-fence", "entity-a", "repo:fence-matrix", "fence-a-new")
-		if err != nil || outcome != reducer.WorkloadMaterializationReplayScheduled {
+		if err != nil || outcome != dependency.WorkloadMaterializationReplayScheduled {
 			t.Fatalf("fence-a ReplayWorkloadMaterializationForFenceOutcome() = (%q, %v), want (scheduled, nil)", outcome, err)
 		}
 		assertRequeueReason(t, database, ctx, fenceA, strptr("cross_scope_replay"))
 
 		outcome, err = queue.ReplayWorkloadMaterializationForFenceOutcome(ctx, "scope-fence", "gen-fence", "entity-b", "repo:fence-matrix", "fence-b-same")
-		if err != nil || outcome != reducer.WorkloadMaterializationReplayScheduled {
+		if err != nil || outcome != dependency.WorkloadMaterializationReplayScheduled {
 			t.Fatalf("fence-b ReplayWorkloadMaterializationForFenceOutcome() = (%q, %v), want (scheduled, nil)", outcome, err)
 		}
 		// A matched no-op: the row stays succeeded with its prior reason.
@@ -327,7 +328,7 @@ func TestRequeueReasonWritersStampReasonLive(t *testing.T) {
 		assertRequeueReason(t, database, ctx, fenceB, nil)
 
 		outcome, err = queue.ReplayWorkloadMaterializationForFenceOutcome(ctx, "scope-fence", "gen-fence", "entity-c", "repo:fence-matrix", "fence-c-new")
-		if err != nil || outcome != reducer.WorkloadMaterializationReplayScheduled {
+		if err != nil || outcome != dependency.WorkloadMaterializationReplayScheduled {
 			t.Fatalf("fence-c ReplayWorkloadMaterializationForFenceOutcome() = (%q, %v), want (scheduled, nil)", outcome, err)
 		}
 		var fenceCFlag bool
@@ -386,13 +387,13 @@ func TestRequeueReasonWritersStampReasonLive(t *testing.T) {
 		digestE := seedDigested("scope-digest", "gen-digest", "entity-e", "pending", "digest-e-old")
 
 		outcome, err := queue.ReplayWorkloadMaterializationForDigestOutcome(ctx, "scope-digest", "gen-digest", "entity-a", "digest-a-new")
-		if err != nil || outcome != reducer.WorkloadMaterializationReplayScheduled {
+		if err != nil || outcome != dependency.WorkloadMaterializationReplayScheduled {
 			t.Fatalf("digest-a ReplayWorkloadMaterializationForDigestOutcome() = (%q, %v), want (scheduled, nil)", outcome, err)
 		}
 		assertRequeueReason(t, database, ctx, digestA, strptr("cross_scope_replay"))
 
 		outcome, err = queue.ReplayWorkloadMaterializationForDigestOutcome(ctx, "scope-digest", "gen-digest", "entity-b", "digest-b-same")
-		if err != nil || outcome != reducer.WorkloadMaterializationReplayNotScheduled {
+		if err != nil || outcome != dependency.WorkloadMaterializationReplayNotScheduled {
 			t.Fatalf("digest-b ReplayWorkloadMaterializationForDigestOutcome() = (%q, %v), want (not_scheduled, nil)", outcome, err)
 		}
 		var digestBStatus string
@@ -405,7 +406,7 @@ func TestRequeueReasonWritersStampReasonLive(t *testing.T) {
 		assertRequeueReason(t, database, ctx, digestB, nil)
 
 		outcome, err = queue.ReplayWorkloadMaterializationForDigestOutcome(ctx, "scope-digest", "gen-digest", "entity-c", "digest-c-new")
-		if err != nil || outcome != reducer.WorkloadMaterializationReplayScheduled {
+		if err != nil || outcome != dependency.WorkloadMaterializationReplayScheduled {
 			t.Fatalf("digest-c ReplayWorkloadMaterializationForDigestOutcome() = (%q, %v), want (scheduled, nil)", outcome, err)
 		}
 		var digestCFlag bool
@@ -418,7 +419,7 @@ func TestRequeueReasonWritersStampReasonLive(t *testing.T) {
 		assertRequeueReason(t, database, ctx, digestC, strptr("cross_scope_replay"))
 
 		outcome, err = queue.ReplayWorkloadMaterializationForDigestOutcome(ctx, "scope-digest-d", "gen-digest-d", "entity-d", "digest-d-same")
-		if err != nil || outcome != reducer.WorkloadMaterializationReplayScheduled {
+		if err != nil || outcome != dependency.WorkloadMaterializationReplayScheduled {
 			t.Fatalf("digest-d ReplayWorkloadMaterializationForDigestOutcome() = (%q, %v), want (scheduled, nil)", outcome, err)
 		}
 		// An already-flagged row sees no transition, so it keeps the reason
@@ -426,7 +427,7 @@ func TestRequeueReasonWritersStampReasonLive(t *testing.T) {
 		assertRequeueReason(t, database, ctx, digestD, strptr("retouch_new_evidence"))
 
 		outcome, err = queue.ReplayWorkloadMaterializationForDigestOutcome(ctx, "scope-digest", "gen-digest", "entity-e", "digest-e-new")
-		if err != nil || outcome != reducer.WorkloadMaterializationReplayScheduled {
+		if err != nil || outcome != dependency.WorkloadMaterializationReplayScheduled {
 			t.Fatalf("digest-e ReplayWorkloadMaterializationForDigestOutcome() = (%q, %v), want (scheduled, nil)", outcome, err)
 		}
 		var digestEStatus string

@@ -11,13 +11,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
 
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 type workloadMaterializationReplayRequest struct {
@@ -40,7 +40,7 @@ type workloadMaterializationFenceRequest struct {
 	workloadMaterializationReplayRequest
 	repoID       string
 	fence        string
-	readinessKey gpphase.PhaseKey
+	readinessKey readiness.PhaseKey
 }
 
 // WorkloadMaterializationFenceReplayer schedules a workload replay carrying a
@@ -83,7 +83,7 @@ func RepoDependencyReadinessFenceSourceRunID(fence string) string {
 // member change (a new intent, a re-upserted created_at) moves the fence and
 // reopens the row (#10972).
 func repoDependencyFenceRequests(
-	rows []sharedintent.Row,
+	rows []model.Row,
 ) ([]workloadMaterializationFenceRequest, error) {
 	type fenceGroup struct {
 		request     workloadMaterializationReplayRequest
@@ -128,7 +128,7 @@ func repoDependencyFenceRequests(
 		sort.Strings(group.fenceInputs)
 		digest := sha256.Sum256([]byte(strings.Join(group.fenceInputs, "\x00")))
 		fence := fmt.Sprintf("%x", digest[:])
-		key := gpphase.WorkloadMaterializationRepoReadinessKey(
+		key := readiness.WorkloadMaterializationRepoReadinessKey(
 			group.request.scopeID,
 			group.repoID,
 			group.request.generationID,
@@ -147,7 +147,7 @@ func repoDependencyFenceRequests(
 	return requests, nil
 }
 
-func repoDependencyAcceptanceUnitID(row sharedintent.Row) (string, bool) {
+func repoDependencyAcceptanceUnitID(row model.Row) (string, bool) {
 	if value := strings.TrimSpace(row.AcceptanceUnitID); value != "" {
 		return value, true
 	}
@@ -160,7 +160,7 @@ func repoDependencyAcceptanceUnitID(row sharedintent.Row) (string, bool) {
 	return "", false
 }
 
-func repoDependencyReplayEntityKey(row sharedintent.Row) string {
+func repoDependencyReplayEntityKey(row model.Row) string {
 	if strings.EqualFold(
 		strings.TrimSpace(repoDependencyPayloadString(row, "relationship_type")),
 		"PROVISIONS_DEPENDENCY_FOR",
@@ -193,20 +193,20 @@ func repoDependencyReplayRepoKey(repoID string) string {
 	if strings.HasPrefix(strings.ToLower(repoID), "repo:") {
 		return repoID
 	}
-	if alias := payloadcore.NormalizedEntityKey(repoID); alias != "" {
+	if alias := payload.NormalizedEntityKey(repoID); alias != "" {
 		return "repo:" + alias
 	}
 	return "repo:" + repoID
 }
 
-func buildRepoDependencyRetractRows(repositoryIDs []string) []sharedintent.Row {
-	rows := make([]sharedintent.Row, 0, len(repositoryIDs))
+func buildRepoDependencyRetractRows(repositoryIDs []string) []model.Row {
+	rows := make([]model.Row, 0, len(repositoryIDs))
 	for _, repositoryID := range repositoryIDs {
 		repositoryID = strings.TrimSpace(repositoryID)
 		if repositoryID == "" {
 			continue
 		}
-		rows = append(rows, sharedintent.Row{
+		rows = append(rows, model.Row{
 			RepositoryID: repositoryID,
 			Payload:      map[string]any{"repo_id": repositoryID},
 		})
@@ -214,8 +214,8 @@ func buildRepoDependencyRetractRows(repositoryIDs []string) []sharedintent.Row {
 	return rows
 }
 
-func groupRepoDependencyUpsertRows(rows []sharedintent.Row) map[string][]sharedintent.Row {
-	groups := make(map[string][]sharedintent.Row)
+func groupRepoDependencyUpsertRows(rows []model.Row) map[string][]model.Row {
+	groups := make(map[string][]model.Row)
 	for _, row := range rows {
 		if !isRepoDependencyUpsertRow(row) {
 			continue
@@ -226,7 +226,7 @@ func groupRepoDependencyUpsertRows(rows []sharedintent.Row) map[string][]sharedi
 	return groups
 }
 
-func isRepoDependencyUpsertRow(row sharedintent.Row) bool {
+func isRepoDependencyUpsertRow(row model.Row) bool {
 	if row.Payload == nil {
 		return false
 	}
@@ -248,7 +248,7 @@ func isRepoDependencyUpsertRow(row sharedintent.Row) bool {
 	return strings.TrimSpace(repoDependencyPayloadString(row, "target_repo_id")) != ""
 }
 
-func repoDependencyEvidenceSources(rows []sharedintent.Row) []string {
+func repoDependencyEvidenceSources(rows []model.Row) []string {
 	seen := make(map[string]struct{}, len(rows))
 	sources := make([]string, 0, len(rows))
 	for _, row := range rows {
@@ -263,14 +263,14 @@ func repoDependencyEvidenceSources(rows []sharedintent.Row) []string {
 	return sources
 }
 
-func repoDependencyRowEvidenceSource(row sharedintent.Row) string {
+func repoDependencyRowEvidenceSource(row model.Row) string {
 	if source := strings.TrimSpace(repoDependencyPayloadString(row, "evidence_source")); source != "" {
 		return source
 	}
 	return worker.DefaultEvidenceSource
 }
 
-func repoDependencyPayloadString(row sharedintent.Row, key string) string {
+func repoDependencyPayloadString(row model.Row, key string) string {
 	if row.Payload == nil {
 		return ""
 	}
@@ -285,7 +285,7 @@ func repoDependencyPayloadString(row sharedintent.Row, key string) string {
 	return strings.TrimSpace(str)
 }
 
-func uniqueGenerationIDs(rows []sharedintent.Row) []string {
+func uniqueGenerationIDs(rows []model.Row) []string {
 	seen := make(map[string]struct{}, len(rows))
 	ids := make([]string, 0, len(rows))
 	for _, row := range rows {
@@ -307,8 +307,8 @@ func uniqueGenerationIDs(rows []sharedintent.Row) []string {
 // requires a committed WorkloadInstance prerequisite. Only these rows gate
 // the pre-write readiness wait; the post-write replay fences every active
 // row, so a non-RUNS_ON-only change still re-materializes workload (#10972).
-func repoDependencyRunsOnRows(rows []sharedintent.Row) []sharedintent.Row {
-	runsOn := make([]sharedintent.Row, 0, len(rows))
+func repoDependencyRunsOnRows(rows []model.Row) []model.Row {
+	runsOn := make([]model.Row, 0, len(rows))
 	for _, row := range rows {
 		if strings.EqualFold(
 			strings.TrimSpace(repoDependencyPayloadString(row, "relationship_type")),
@@ -322,7 +322,7 @@ func repoDependencyRunsOnRows(rows []sharedintent.Row) []sharedintent.Row {
 
 func (r *RepoDependencyProjectionRunner) ensureRunsOnWorkloadReadiness(
 	ctx context.Context,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	freshness *repoDependencyGenerationFreshness,
 ) (bool, int, time.Duration, *workloadMaterializationReplayRequest, error) {
 	runsOn := repoDependencyRunsOnRows(rows)
@@ -348,14 +348,14 @@ func (r *RepoDependencyProjectionRunner) ensureRunsOnWorkloadReadiness(
 	if len(requests) == 0 {
 		return true, 0, 0, nil, nil
 	}
-	keys := make([]gpphase.PhaseKey, 0, len(requests))
+	keys := make([]readiness.PhaseKey, 0, len(requests))
 	for _, request := range requests {
 		keys = append(keys, request.readinessKey)
 	}
 	lookup, err := r.WorkloadReadinessPrefetch(
 		ctx,
 		keys,
-		gpphase.PhaseWorkloadMaterialization,
+		readiness.PhaseWorkloadMaterialization,
 	)
 	if err != nil {
 		return false, 0, 0, nil, fmt.Errorf("prefetch repo dependency RUNS_ON workload readiness: %w", err)
@@ -365,7 +365,7 @@ func (r *RepoDependencyProjectionRunner) ensureRunsOnWorkloadReadiness(
 	}
 	missing := make([]workloadMaterializationFenceRequest, 0, len(requests))
 	for _, request := range requests {
-		ready, found := lookup(request.readinessKey, gpphase.PhaseWorkloadMaterialization)
+		ready, found := lookup(request.readinessKey, readiness.PhaseWorkloadMaterialization)
 		if ready && found {
 			continue
 		}
@@ -393,8 +393,8 @@ func (r *RepoDependencyProjectionRunner) projectActiveAcceptanceRows(
 	ctx context.Context,
 	now time.Time,
 	acceptanceUnitID string,
-	rows []sharedintent.Row,
-	active []sharedintent.Row,
+	rows []model.Row,
+	active []model.Row,
 	staleIDs []string,
 	result worker.PartitionProcessResult,
 	cycleStart time.Time,

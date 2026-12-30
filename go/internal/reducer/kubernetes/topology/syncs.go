@@ -13,7 +13,7 @@ import (
 	environment "github.com/eshu-hq/eshu/go/internal/env/model"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 const (
@@ -137,7 +137,7 @@ func isExcludedGitOpsApplication(app kuberneteslivev1.GitOpsApplication) bool {
 // addNamespace records the alias-recognized environment a namespace label
 // binds. An unbound namespace records nothing, so no environment is invented.
 func (b *builder) addNamespace(env facts.Envelope) error {
-	ns, err := schemadecode.DecodeKubernetesLiveNamespace(env)
+	ns, err := schema.DecodeKubernetesLiveNamespace(env)
 	if err != nil {
 		return err
 	}

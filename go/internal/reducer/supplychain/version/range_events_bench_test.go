@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"testing"
 
+	supplychainmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // listedEventsVulnerable is the walk before #9865, kept here only as the

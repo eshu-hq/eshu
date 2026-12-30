@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	bridge "github.com/eshu-hq/eshu/go/internal/reducer/incidentfinding"
+	bridge "github.com/eshu-hq/eshu/go/internal/reducer/incident/finding"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 

@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // vaultRuleWinner is one policy's rule on a KV target's winning path: the
@@ -89,7 +89,7 @@ func secretsIAMVaultPaths(
 			KVPathFingerprint:  grant.metadata.decoded.KVPathFingerprint,
 			VaultMountJoinKey:  grant.metadata.decoded.MountJoinKey,
 			VaultPolicyJoinKey: grant.policyKey,
-			Capabilities:       payloadcore.UniqueSortedStrings(grant.winner.capabilities),
+			Capabilities:       payload.UniqueSortedStrings(grant.winner.capabilities),
 			MatchBasis:         grant.winner.basis,
 			AccessSegment:      grant.winner.segment,
 			EvidenceFactIDs:    secretsIAMPathEvidence(chain, vaultRole, grant.policy, grant.metadata),
@@ -214,14 +214,14 @@ func (t *vaultTargetWinner) contribute(policyKey string, policy secretsIAMVaultP
 	switch {
 	case len(t.contributors) == 0 || vaultRuleOutranks(candidate.path, t.path):
 		t.path = candidate.path
-		t.capabilities = payloadcore.UniqueSortedStrings(append([]string{}, candidate.capabilities...))
+		t.capabilities = payload.UniqueSortedStrings(append([]string{}, candidate.capabilities...))
 		t.contributors = []vaultPolicyWinner{{policyKey: policyKey, policy: policy, winner: candidate}}
 	case candidate.path == t.path:
-		t.capabilities = payloadcore.UniqueSortedStrings(append(append([]string{}, t.capabilities...), candidate.capabilities...))
+		t.capabilities = payload.UniqueSortedStrings(append(append([]string{}, t.capabilities...), candidate.capabilities...))
 		for i := range t.contributors {
 			c := &t.contributors[i]
 			if c.policyKey == policyKey && c.policy.env.FactID == policy.env.FactID {
-				c.winner.capabilities = payloadcore.UniqueSortedStrings(append(append([]string{}, c.winner.capabilities...), candidate.capabilities...))
+				c.winner.capabilities = payload.UniqueSortedStrings(append(append([]string{}, c.winner.capabilities...), candidate.capabilities...))
 				return
 			}
 		}
@@ -247,7 +247,7 @@ func vaultDenyEvidence(vaultRole secretsIAMVaultRole, contributors []vaultPolicy
 	for _, entry := range metadata {
 		evidence = append(evidence, entry.env.FactID)
 	}
-	return payloadcore.UniqueSortedStrings(evidence)
+	return payload.UniqueSortedStrings(evidence)
 }
 
 func sortedVaultTargetKeys[V any](set map[vaultTargetKey]V) []vaultTargetKey {
@@ -285,5 +285,5 @@ func secretsIAMPathEvidence(
 ) []string {
 	evidence := append([]string{}, chain.EvidenceFactIDs...)
 	evidence = append(evidence, vaultRole.env.FactID, policy.env.FactID, metadata.env.FactID)
-	return payloadcore.UniqueSortedStrings(evidence)
+	return payload.UniqueSortedStrings(evidence)
 }

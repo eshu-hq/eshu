@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -195,7 +195,7 @@ func TestExtractCodeCallRowsLeavesRustAssociatedTypeBoundsUnresolved(t *testing.
 func assertNoRustCodeCallRow(t *testing.T, rows []map[string]any, callerID string, calleeID string) {
 	t.Helper()
 	for _, row := range rows {
-		if payloadcore.AnyToString(row["caller_entity_id"]) == callerID && payloadcore.AnyToString(row["callee_entity_id"]) == calleeID {
+		if payload.AnyToString(row["caller_entity_id"]) == callerID && payload.AnyToString(row["callee_entity_id"]) == calleeID {
 			t.Fatalf("unexpected code-call row %s -> %s in %#v", callerID, calleeID, rows)
 		}
 	}

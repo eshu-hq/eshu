@@ -10,7 +10,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	factdecode "github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // kubernetesLiveObjectDecoders maps every issue #12230 kubernetes_live object

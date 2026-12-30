@@ -13,7 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 type recordingVPCLateralReachabilityWriter struct {
@@ -392,7 +392,7 @@ func TestVPCLateralReachabilityNegativeBlockedAndAmbiguousAndEC2Hold(t *testing.
 			lateralRuleEnv("f-reg", "sg-1", "egress", "-1", -1, -1, "cidr_ipv4", "0.0.0.0/0"),
 			lateralRuleEnv("f-rin", "sg-2", "ingress", "tcp", 5432, 5432, "cidr_ipv4", "0.0.0.0/0"),
 		}
-		ec2Held := func(key gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+		ec2Held := func(key readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 			if strings.HasPrefix(key.AcceptanceUnitID, "ec2_instance_node_materialization:") {
 				return false, false
 			}

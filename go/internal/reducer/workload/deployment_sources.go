@@ -7,7 +7,7 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -387,12 +387,12 @@ func argoDeploymentProvenance(details map[string]any) string {
 
 // toStringSlice forwards to [payloadcore.ToStringSlice].
 func toStringSlice(value any) []string {
-	return payloadcore.ToStringSlice(value)
+	return payload.ToStringSlice(value)
 }
 
 // appendUniqueString forwards to [payloadcore.AppendUniqueString].
 func appendUniqueString(values []string, value string) []string {
-	return payloadcore.AppendUniqueString(values, value)
+	return payload.AppendUniqueString(values, value)
 }
 
 func cloneStringSliceMap(values map[string][]string) map[string][]string {

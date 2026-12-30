@@ -11,9 +11,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // PagerDuty topology labels (#12236), mirroring the writer vocabulary in
@@ -98,13 +98,13 @@ func pagerdutyNodeUID(label, providerID string) string {
 func ExtractPagerDutyTopologyRows(
 	inputs []IncidentRoutingEvidenceInput,
 	rawFacts []facts.Envelope,
-) ([]map[string]any, []map[string]any, pagerdutyTopologyTally, []factdecode.QuarantinedFact, error) {
+) ([]map[string]any, []map[string]any, pagerdutyTopologyTally, []decode.QuarantinedFact, error) {
 	tally := pagerdutyTopologyTally{nodes: map[string]int{}, edges: map[string]int{}}
 	byUID := map[string]map[string]any{}
 	conflict := map[string]struct{}{}
 	multi := map[string]map[string]struct{}{}
 	var candidateEdges []map[string]any
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 
 	addNode := func(row map[string]any) bool {
 		uid, _ := row["uid"].(string)
@@ -153,7 +153,7 @@ func ExtractPagerDutyTopologyRows(
 		return true
 	}
 	quarantine := func(env facts.Envelope, err error) error {
-		q, isQuarantined, fatal := factdecode.PartitionDecodeFailures(env, err)
+		q, isQuarantined, fatal := decode.PartitionDecodeFailures(env, err)
 		if fatal != nil {
 			return fatal
 		}
@@ -218,7 +218,7 @@ func ExtractPagerDutyTopologyRows(
 			}
 		}
 		if edge["relationship_type"] == "SUPPORTS_WORKLOAD" {
-			ownedGroup := payloadcore.AnyToString(edge["source_uid"]) + "|OWNED_BY_REPO"
+			ownedGroup := payload.AnyToString(edge["source_uid"]) + "|OWNED_BY_REPO"
 			if _, bad := ambiguous[ownedGroup]; bad {
 				continue
 			}
@@ -251,7 +251,7 @@ func ExtractPagerDutyTopologyRows(
 
 // extractPagerDutyService handles one observed_pagerduty_service fact.
 func extractPagerDutyService(env facts.Envelope, addNode func(map[string]any) bool, edges *[]map[string]any, tally *pagerdutyTopologyTally) error {
-	v, err := schemadecode.DecodeIncidentRoutingObservedPagerDutyService(env)
+	v, err := schema.DecodeIncidentRoutingObservedPagerDutyService(env)
 	if err != nil {
 		return err
 	}
@@ -259,25 +259,25 @@ func extractPagerDutyService(env facts.Envelope, addNode func(map[string]any) bo
 		tally.skipped++
 		return nil
 	}
-	serviceID := payloadcore.FirstNonBlank(strings.TrimSpace(v.ServiceID), strings.TrimSpace(v.ProviderObjectID))
+	serviceID := payload.FirstNonBlank(strings.TrimSpace(v.ServiceID), strings.TrimSpace(v.ProviderObjectID))
 	if serviceID == "" {
 		tally.skipped++
 		return nil
 	}
-	name := payloadcore.FirstNonBlank(derefIncident(v.Name), serviceID)
+	name := payload.FirstNonBlank(derefIncident(v.Name), serviceID)
 	uid := pagerdutyNodeUID(topologyLabelPagerDutyService, serviceID)
 	if !addNode(map[string]any{
 		"label": topologyLabelPagerDutyService, "uid": uid,
-		"name": name, "provider": payloadcore.FirstNonBlank(v.Provider, "pagerduty"),
+		"name": name, "provider": payload.FirstNonBlank(v.Provider, "pagerduty"),
 		"provider_id": serviceID, "provider_uid": serviceID,
 		"status":         derefIncident(v.Status),
 		"service_type":   derefIncident(v.ServiceType),
-		"sanitized_url":  payloadcore.FirstNonBlank(derefIncident(v.SanitizedHTMLURL), derefIncident(v.SourceURL)),
+		"sanitized_url":  payload.FirstNonBlank(derefIncident(v.SanitizedHTMLURL), derefIncident(v.SourceURL)),
 		"source_fact_id": env.FactID,
 	}) {
 		return nil
 	}
-	if policyID := payloadcore.FirstNonBlank(derefIncident(v.EscalationPolicyID), derefIncident(v.EscalationPolicyReference)); policyID != "" {
+	if policyID := payload.FirstNonBlank(derefIncident(v.EscalationPolicyID), derefIncident(v.EscalationPolicyReference)); policyID != "" {
 		*edges = append(*edges, map[string]any{
 			"relationship_type": "ESCALATES_VIA",
 			"source_label":      topologyLabelPagerDutyService,
@@ -292,7 +292,7 @@ func extractPagerDutyService(env facts.Envelope, addNode func(map[string]any) bo
 
 // extractEscalationPolicy handles one observed_pagerduty_escalation_policy.
 func extractEscalationPolicy(env facts.Envelope, addNode func(map[string]any) bool, tally *pagerdutyTopologyTally) error {
-	v, err := schemadecode.DecodeIncidentRoutingObservedPagerDutyEscalationPolicy(env)
+	v, err := schema.DecodeIncidentRoutingObservedPagerDutyEscalationPolicy(env)
 	if err != nil {
 		return err
 	}
@@ -304,8 +304,8 @@ func extractEscalationPolicy(env facts.Envelope, addNode func(map[string]any) bo
 	addNode(map[string]any{
 		"label":       topologyLabelEscalationPolicy,
 		"uid":         pagerdutyNodeUID(topologyLabelEscalationPolicy, policyID),
-		"name":        payloadcore.FirstNonBlank(derefIncident(v.Name), policyID),
-		"provider":    payloadcore.FirstNonBlank(v.Provider, "pagerduty"),
+		"name":        payload.FirstNonBlank(derefIncident(v.Name), policyID),
+		"provider":    payload.FirstNonBlank(v.Provider, "pagerduty"),
 		"provider_id": policyID, "provider_uid": policyID,
 		"sanitized_url":  derefIncident(v.SanitizedHTMLURL),
 		"source_fact_id": env.FactID,
@@ -317,7 +317,7 @@ func extractEscalationPolicy(env facts.Envelope, addNode func(map[string]any) bo
 // the schedule identity and its escalation policy references are read; the
 // current on-call roster (names, emails) is never copied into a row.
 func extractOnCallSchedule(env facts.Envelope, addNode func(map[string]any) bool, edges *[]map[string]any, tally *pagerdutyTopologyTally) error {
-	v, err := schemadecode.DecodeIncidentRoutingObservedPagerDutySchedule(env)
+	v, err := schema.DecodeIncidentRoutingObservedPagerDutySchedule(env)
 	if err != nil {
 		return err
 	}
@@ -329,8 +329,8 @@ func extractOnCallSchedule(env facts.Envelope, addNode func(map[string]any) bool
 	uid := pagerdutyNodeUID(topologyLabelOnCallSchedule, scheduleID)
 	if !addNode(map[string]any{
 		"label": topologyLabelOnCallSchedule, "uid": uid,
-		"name":        payloadcore.FirstNonBlank(derefIncident(v.Name), scheduleID),
-		"provider":    payloadcore.FirstNonBlank(v.Provider, "pagerduty"),
+		"name":        payload.FirstNonBlank(derefIncident(v.Name), scheduleID),
+		"provider":    payload.FirstNonBlank(v.Provider, "pagerduty"),
 		"provider_id": scheduleID, "provider_uid": scheduleID,
 		"time_zone":      derefIncident(v.TimeZone),
 		"sanitized_url":  derefIncident(v.SanitizedHTMLURL),
@@ -357,7 +357,7 @@ func extractOnCallSchedule(env facts.Envelope, addNode func(map[string]any) bool
 
 // extractServiceDependency handles one observed service-dependency fact.
 func extractServiceDependency(env facts.Envelope, edges *[]map[string]any, tally *pagerdutyTopologyTally) error {
-	v, err := schemadecode.DecodeIncidentRoutingObservedPagerDutyServiceDependency(env)
+	v, err := schema.DecodeIncidentRoutingObservedPagerDutyServiceDependency(env)
 	if err != nil {
 		return err
 	}
@@ -384,7 +384,7 @@ func extractServiceDependency(env facts.Envelope, edges *[]map[string]any, tally
 // bridge. The incident record is itself the corroboration for PAGES_SERVICE:
 // the rule it names fired an incident on that exact service.
 func extractIncidentRecord(env facts.Envelope, addNode func(map[string]any) bool, edges *[]map[string]any, tally *pagerdutyTopologyTally) error {
-	v, err := schemadecode.DecodeIncidentRecord(env)
+	v, err := schema.DecodeIncidentRecord(env)
 	if err != nil {
 		return err
 	}
@@ -395,7 +395,7 @@ func extractIncidentRecord(env facts.Envelope, addNode func(map[string]any) bool
 	}
 	serviceID := derefIncident(v.ServiceID)
 	if v.Service != nil {
-		serviceID = payloadcore.FirstNonBlank(serviceID, derefIncident(v.Service.ID))
+		serviceID = payload.FirstNonBlank(serviceID, derefIncident(v.Service.ID))
 	}
 	uid := pagerdutyNodeUID(topologyLabelIncident, incidentID)
 	severity := derefIncident(v.Urgency)
@@ -404,15 +404,15 @@ func extractIncidentRecord(env facts.Envelope, addNode func(map[string]any) bool
 	}
 	if !addNode(map[string]any{
 		"label": topologyLabelIncident, "uid": uid,
-		"name":        payloadcore.FirstNonBlank(derefIncident(v.Title), incidentID),
+		"name":        payload.FirstNonBlank(derefIncident(v.Title), incidentID),
 		"title":       derefIncident(v.Title),
-		"provider":    payloadcore.FirstNonBlank(v.Provider, "pagerduty"),
+		"provider":    payload.FirstNonBlank(v.Provider, "pagerduty"),
 		"provider_id": incidentID, "provider_uid": incidentID,
 		"status":         derefIncident(v.Status),
 		"severity":       severity,
 		"urgency":        derefIncident(v.Urgency),
 		"service_id":     serviceID,
-		"sanitized_url":  payloadcore.FirstNonBlank(derefIncident(v.SanitizedHTMLURL), derefIncident(v.SourceURL)),
+		"sanitized_url":  payload.FirstNonBlank(derefIncident(v.SanitizedHTMLURL), derefIncident(v.SourceURL)),
 		"source_fact_id": env.FactID,
 	}) {
 		return nil

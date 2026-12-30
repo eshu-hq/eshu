@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -253,12 +253,12 @@ func validRepoDependencyQuarantineRunner(t *testing.T) RepoDependencyProjectionR
 			"repo_id":           repoID,
 			"target_repo_id":    "repository:quarantine-target",
 			"relationship_type": "DEPENDS_ON",
-			"evidence_source":   crossrepo.CrossRepoEvidenceSource,
+			"evidence_source":   repo.CrossRepoEvidenceSource,
 		},
 	)
 	store := &fakeRepoDependencyIntentStore{
-		pendingByDomain:         []sharedintent.Row{row},
-		pendingByAcceptanceUnit: map[string][]sharedintent.Row{repoID: {row}},
+		pendingByDomain:         []model.Row{row},
+		pendingByAcceptanceUnit: map[string][]model.Row{repoID: {row}},
 		leaseGranted:            true,
 	}
 	return RepoDependencyProjectionRunner{
@@ -317,17 +317,17 @@ type delayedSuccessRepoDependencyWriter struct {
 }
 
 func (w delayedSuccessRepoDependencyWriter) RetractEdges(
-	context.Context, string, []sharedintent.Row, string,
+	context.Context, string, []model.Row, string,
 ) error {
 	time.Sleep(w.delay)
 	return nil
 }
 
 func (w delayedSuccessRepoDependencyWriter) WriteEdges(
-	context.Context, string, []sharedintent.Row, string,
-) (sharedintent.WriteReport, error) {
+	context.Context, string, []model.Row, string,
+) (model.WriteReport, error) {
 	time.Sleep(w.delay)
-	return sharedintent.WriteReport{}, nil
+	return model.WriteReport{}, nil
 }
 
 // blockUntilContextDoneRepoDependencyWriter makes heartbeat loss, rather than
@@ -337,31 +337,31 @@ func (w delayedSuccessRepoDependencyWriter) WriteEdges(
 type blockUntilContextDoneRepoDependencyWriter struct{}
 
 func (blockUntilContextDoneRepoDependencyWriter) RetractEdges(
-	ctx context.Context, _ string, _ []sharedintent.Row, _ string,
+	ctx context.Context, _ string, _ []model.Row, _ string,
 ) error {
 	<-ctx.Done()
 	return nil
 }
 
 func (blockUntilContextDoneRepoDependencyWriter) WriteEdges(
-	ctx context.Context, _ string, _ []sharedintent.Row, _ string,
-) (sharedintent.WriteReport, error) {
+	ctx context.Context, _ string, _ []model.Row, _ string,
+) (model.WriteReport, error) {
 	<-ctx.Done()
-	return sharedintent.WriteReport{}, nil
+	return model.WriteReport{}, nil
 }
 
 type blockingRepoDependencyIntentReader struct{}
 
 func (blockingRepoDependencyIntentReader) ListPendingDomainIntents(
 	ctx context.Context, _ string, _ int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	<-ctx.Done()
 	return nil, ctx.Err()
 }
 
 func (blockingRepoDependencyIntentReader) ListAcceptanceUnitDomainIntents(
 	context.Context, string, string, int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	return nil, errors.New("unexpected acceptance-unit load")
 }
 
