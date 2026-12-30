@@ -20,7 +20,7 @@ locator resolution and durable correlation publication.
 
 ## Exported surface
 
-- `BuildReducerIntent` builds the `incident_repository_correlation` intent,
+- `BuildIncidentCorrelationReducerIntent` builds the `incident_repository_correlation` intent,
   anchored to the earliest matching candidate fact in original input order
   across PagerDuty `terraform_state_resource` facts (resource type `pagerduty_*`
   or PagerDuty provider) and `factsincident.IncidentRoutingFactKinds()`.
@@ -75,7 +75,7 @@ publication.
 
 ## Exported surface
 
-- `BuildReducerIntent` builds the
+- `BuildIncidentRoutingReducerIntent` builds the
   `incident_routing_materialization` intent, anchored to the earliest
   candidate fact in original input order across `incident.record` and every
   kind `factsincident.IncidentRoutingFactKinds()` returns, or falls back

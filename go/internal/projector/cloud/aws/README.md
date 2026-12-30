@@ -7,22 +7,25 @@ responsibility-first path.
 
 ## Ownership boundary
 
-This directory is a namespace, not a runtime layer. Leaf packages select
-trigger facts and return reducer-intent values. The parent
-`internal/projector` package continues to own lookup construction, ordered
+This package owns AWS cloud-runtime drift trigger selection (`BuildReducerIntent`)
+and groups AWS child packages (`iam/`, `resource/`) under a responsibility-first
+path. Leaf packages select trigger facts and return reducer-intent values. The
+parent `internal/projector` package continues to own lookup construction, ordered
 fan-out, projection lifecycle, queue writes, retries, and telemetry. Reducer
 packages continue to own graph materialization.
 
 ## Exported surface
 
-- `BuildAWSCloudRuntimeDriftReducerIntent` (this package) plus the `iam/`
+- `BuildReducerIntent` (this package) plus the `iam/` and `resource/`
   family builders. Import the package that owns the required intent family.
 
 See `doc.go` for the package contract.
 
 ## Dependencies
 
-None. The namespace package contains documentation only.
+Depends on `internal/facts/cloud`, `internal/projector/intent`, and
+`internal/reducer`. Must not import `internal/projector` or
+`internal/projector/runtime`.
 
 ## Telemetry
 

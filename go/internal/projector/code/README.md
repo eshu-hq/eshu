@@ -24,7 +24,7 @@ the move does not make it independently extractable.
 
 ## Contract
 
-- `BuildReducerIntent` prefers the earliest `code_function_summary` finding;
+- `BuildFunctionSummaryReducerIntent` prefers the earliest `code_function_summary` finding;
   the earliest `code_dataflow_scanned` marker is the fallback.
 - A finding always wins provenance regardless of cross-kind input order.
 - `repo_id` comes from the winning fact, then falls back to the marker when
@@ -74,7 +74,7 @@ independently extractable.
 
 ## Contract
 
-- `BuildReducerIntent` prefers `code_interproc_evidence`; the
+- `BuildInterprocEvidenceReducerIntent` prefers `code_interproc_evidence`; the
   `code_dataflow_scanned` marker is the fallback.
 - A finding always wins provenance regardless of cross-kind input order.
 - `code_function_summary` does not trigger this domain.
@@ -118,7 +118,7 @@ independently extractable.
 
 ## Contract
 
-- `BuildReducerIntent` prefers `code_taint_evidence`; the
+- `BuildTaintEvidenceReducerIntent` prefers `code_taint_evidence`; the
   `code_dataflow_scanned` marker is the fallback.
 - A finding always wins provenance regardless of cross-kind input order.
 - The entity key, reasons, fact ID, domain, and single-tier trimmed
