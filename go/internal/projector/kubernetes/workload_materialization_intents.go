@@ -66,7 +66,7 @@ func buildLiveObjectReducerIntent(
 		intent.SourceSystem = projectorintent.SourceSystem(envelope)
 		return intent, true
 	}
-	if !isCompleteClusterSnapshot(scopeValue, generation) {
+	if !isCompleteClusterSnapshot(scopeValue, generation, lookup) {
 		return projectorintent.ReducerIntent{}, false
 	}
 	intent.Reason = "complete kubernetes live snapshot observed"

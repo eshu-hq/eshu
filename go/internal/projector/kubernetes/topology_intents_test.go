@@ -166,3 +166,149 @@ func TestTopologyIntentNeverOutlivesWorkloadIntent(t *testing.T) {
 		})
 	}
 }
+
+func TestReconcileSnapshotPayloadDerivesClusterIDFromFacts(t *testing.T) {
+	t.Parallel()
+
+	const (
+		scopeID      = "kubernetes_live:deadbeef"
+		generationID = "component-generation:abc123"
+		digest       = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	)
+	satelliteScope := scope.IngestionScope{
+		ScopeID:       scopeID,
+		ScopeKind:     scope.KindCluster,
+		CollectorKind: scope.CollectorKubernetesLive,
+		Metadata: map[string]string{
+			"instance_id":  "k8s-live-cx-qa",
+			"component_id": "dev.eshu.collector.kubernetes-live",
+		},
+	}
+
+	t.Run("partial and complete satellite snapshots derive trimmed cluster_id across fact kinds", func(t *testing.T) {
+		t.Parallel()
+
+		factSet := []facts.Envelope{
+			{FactKind: cloud.KubernetesPodTemplateFactKind, FactID: "pod-nonstring", Payload: map[string]any{"cluster_id": 42}},
+			{FactKind: cloud.KubernetesPodTemplateFactKind, FactID: "pod-blank", Payload: map[string]any{"cluster_id": "   "}},
+			{FactKind: cloud.KubernetesPodTemplateFactKind, FactID: "pod-1", Payload: map[string]any{"cluster_id": " qa-cluster "}},
+			{FactKind: cloud.KubernetesGitOpsApplicationFactKind, FactID: "app-1", Payload: map[string]any{"cluster_id": "qa-cluster"}},
+		}
+		lookup := projectorintent.NewFactLookup(factSet)
+
+		partialGen := scope.ScopeGeneration{GenerationID: generationID, FreshnessHint: "partial:" + digest}
+		wantPartial := map[string]any{"cluster_id": "qa-cluster"}
+		topoPartial, ok := BuildTopologyMaterializationReducerIntent(satelliteScope, partialGen, lookup)
+		if !ok || !reflect.DeepEqual(topoPartial.Payload, wantPartial) {
+			t.Fatalf("partial topology = (%#v, %v), want payload %#v", topoPartial.Payload, ok, wantPartial)
+		}
+		nsPartial, ok := BuildNamespaceMaterializationReducerIntent(satelliteScope, partialGen, lookup)
+		if !ok || !reflect.DeepEqual(nsPartial.Payload, wantPartial) {
+			t.Fatalf("partial namespace = (%#v, %v), want payload %#v", nsPartial.Payload, ok, wantPartial)
+		}
+
+		completeGen := scope.ScopeGeneration{GenerationID: generationID, FreshnessHint: "complete:" + digest}
+		wantComplete := map[string]any{"cluster_id": "qa-cluster", "reconcile_complete": true}
+		topoComplete, ok := BuildTopologyMaterializationReducerIntent(satelliteScope, completeGen, lookup)
+		if !ok || !reflect.DeepEqual(topoComplete.Payload, wantComplete) {
+			t.Fatalf("complete topology = (%#v, %v), want payload %#v", topoComplete.Payload, ok, wantComplete)
+		}
+		nsComplete, ok := BuildNamespaceMaterializationReducerIntent(satelliteScope, completeGen, lookup)
+		if !ok || !reflect.DeepEqual(nsComplete.Payload, wantComplete) {
+			t.Fatalf("complete namespace = (%#v, %v), want payload %#v", nsComplete.Payload, ok, wantComplete)
+		}
+	})
+
+	t.Run("warning-only satellite snapshot triggers on complete and skips on partial", func(t *testing.T) {
+		t.Parallel()
+
+		lookup := projectorintent.NewFactLookup([]facts.Envelope{{
+			FactKind: cloud.KubernetesWarningFactKind,
+			FactID:   "warn-1",
+			Payload:  map[string]any{"cluster_id": "qa-cluster"},
+		}})
+		partialGen := scope.ScopeGeneration{GenerationID: generationID, FreshnessHint: "partial:" + digest}
+		if _, ok := BuildTopologyMaterializationReducerIntent(satelliteScope, partialGen, lookup); ok {
+			t.Fatal("partial warning-only topology intent should not build")
+		}
+		if _, ok := BuildWorkloadMaterializationReducerIntent(satelliteScope, partialGen, lookup); ok {
+			t.Fatal("partial warning-only workload intent should not build")
+		}
+		if _, ok := BuildNamespaceMaterializationReducerIntent(satelliteScope, partialGen, lookup); ok {
+			t.Fatal("partial warning-only namespace intent should not build")
+		}
+
+		completeGen := scope.ScopeGeneration{GenerationID: generationID, FreshnessHint: "complete:" + digest}
+		topo, topoOK := BuildTopologyMaterializationReducerIntent(satelliteScope, completeGen, lookup)
+		wl, wlOK := BuildWorkloadMaterializationReducerIntent(satelliteScope, completeGen, lookup)
+		ns, nsOK := BuildNamespaceMaterializationReducerIntent(satelliteScope, completeGen, lookup)
+		if !topoOK || !wlOK || !nsOK {
+			t.Fatalf("complete warning-only intents = (topo=%v, wl=%v, ns=%v), want all true", topoOK, wlOK, nsOK)
+		}
+		if topo.EntityKey != wl.EntityKey {
+			t.Fatalf("topology key %q != workload key %q", topo.EntityKey, wl.EntityKey)
+		}
+		want := map[string]any{"cluster_id": "qa-cluster", "reconcile_complete": true}
+		if !reflect.DeepEqual(topo.Payload, want) || !reflect.DeepEqual(ns.Payload, want) {
+			t.Fatalf("complete payloads = (%#v, %#v), want %#v", topo.Payload, ns.Payload, want)
+		}
+	})
+
+	t.Run("conflicting fact cluster_id fails closed within and across fact kinds", func(t *testing.T) {
+		t.Parallel()
+
+		sameKindConflict := projectorintent.NewFactLookup([]facts.Envelope{
+			{FactKind: cloud.KubernetesPodTemplateFactKind, FactID: "p1", Payload: map[string]any{"cluster_id": "cluster-a"}},
+			{FactKind: cloud.KubernetesPodTemplateFactKind, FactID: "p2", Payload: map[string]any{"cluster_id": "cluster-a"}},
+			{FactKind: cloud.KubernetesPodTemplateFactKind, FactID: "p3", Payload: map[string]any{"cluster_id": "cluster-b"}},
+		})
+		crossKindConflict := projectorintent.NewFactLookup([]facts.Envelope{
+			{FactKind: cloud.KubernetesPodTemplateFactKind, FactID: "p1", Payload: map[string]any{"cluster_id": "cluster-a"}},
+			{FactKind: cloud.KubernetesServiceFactKind, FactID: "s1", Payload: map[string]any{"cluster_id": "cluster-b"}},
+		})
+		completeGen := scope.ScopeGeneration{GenerationID: generationID, FreshnessHint: "complete:" + digest}
+		for name, lookup := range map[string]projectorintent.FactLookup{
+			"same_kind":  sameKindConflict,
+			"cross_kind": crossKindConflict,
+		} {
+			got, ok := BuildTopologyMaterializationReducerIntent(satelliteScope, completeGen, lookup)
+			if !ok || got.Payload != nil {
+				t.Fatalf("%s conflict: got (%#v, %v), want nil payload", name, got.Payload, ok)
+			}
+			ns, ok := BuildNamespaceMaterializationReducerIntent(satelliteScope, completeGen, lookup)
+			if !ok || ns.Payload != nil {
+				t.Fatalf("%s conflict namespace: got (%#v, %v), want nil payload", name, ns.Payload, ok)
+			}
+		}
+	})
+
+	t.Run("explicit metadata takes precedence and non-cluster scopes stay nil", func(t *testing.T) {
+		t.Parallel()
+
+		lookup := projectorintent.NewFactLookup([]facts.Envelope{
+			{FactKind: cloud.KubernetesPodTemplateFactKind, FactID: "p1", Payload: map[string]any{"cluster_id": "from-fact"}},
+		})
+		gen := scope.ScopeGeneration{GenerationID: generationID, FreshnessHint: "partial"}
+
+		withMeta := satelliteScope
+		withMeta.Metadata = map[string]string{"cluster_id": "from-meta"}
+		got, ok := BuildTopologyMaterializationReducerIntent(withMeta, gen, lookup)
+		if !ok || got.Payload["cluster_id"] != "from-meta" {
+			t.Fatalf("explicit metadata = (%#v, %v), want from-meta", got.Payload, ok)
+		}
+
+		nonCluster := satelliteScope
+		nonCluster.ScopeKind = scope.KindRepository
+		got, ok = BuildTopologyMaterializationReducerIntent(nonCluster, gen, lookup)
+		if !ok || got.Payload != nil {
+			t.Fatalf("non-cluster scope = (%#v, %v), want nil payload", got.Payload, ok)
+		}
+
+		otherCollector := satelliteScope
+		otherCollector.CollectorKind = scope.CollectorGit
+		got, ok = BuildTopologyMaterializationReducerIntent(otherCollector, gen, lookup)
+		if !ok || got.Payload != nil {
+			t.Fatalf("non-k8s-live collector = (%#v, %v), want nil payload", got.Payload, ok)
+		}
+	})
+}
