@@ -5,8 +5,9 @@ package main
 
 import (
 	"context"
-	cyphercyphertfstate "github.com/eshu-hq/eshu/go/internal/storage/cypher/tfstate"
 	"testing"
+
+	cyphercyphertfstate "github.com/eshu-hq/eshu/go/internal/storage/cypher/tfstate"
 )
 
 var (

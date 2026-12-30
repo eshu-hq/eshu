@@ -5,10 +5,11 @@ package crossplane
 
 import (
 	"context"
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 	"reflect"
 	"testing"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 
 	leaf "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/crossplane"
 )

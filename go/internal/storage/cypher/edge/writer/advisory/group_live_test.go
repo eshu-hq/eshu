@@ -8,11 +8,12 @@ package advisory
 import (
 	"context"
 	"fmt"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 

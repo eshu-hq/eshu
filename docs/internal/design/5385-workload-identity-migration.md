@@ -74,7 +74,7 @@ a writer.
 
 **Cascade on repository cleanup — scoped to retirement, never to
 regeneration.** `buildRepositoryCleanupStatements`
-(`go/internal/storage/cypher/canonical_node_writer_phases.go`) dispatches two
+(`go/internal/storage/cypher/canonical/writer/phases.go`) dispatches two
 templates on **every** generation of an existing repository that is neither
 `FirstGeneration` nor `DeltaProjection`:
 `canonicalNodeRepositoryIDCleanupCypher` (`MATCH (r:Repository {id: $repo_id})

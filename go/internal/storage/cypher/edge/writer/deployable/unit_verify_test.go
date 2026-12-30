@@ -7,11 +7,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
-	deployable "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/deployable"
 	"log/slog"
 	"strings"
 	"testing"
+
+	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	deployable "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/deployable"
 
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"

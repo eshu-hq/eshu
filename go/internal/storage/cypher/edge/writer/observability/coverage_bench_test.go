@@ -6,8 +6,9 @@ package observability
 import (
 	"context"
 	"fmt"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 )
 
 func benchObservabilityCoverageEdgeRows(n int) []map[string]any {

@@ -8,11 +8,12 @@ package declaration
 import (
 	"context"
 	"fmt"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	runtimedeclarationv1 "github.com/eshu-hq/eshu-sdk/factschema/runtimedeclaration/v1"

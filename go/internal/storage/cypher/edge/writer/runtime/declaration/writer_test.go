@@ -6,10 +6,11 @@ package declaration
 import (
 	"context"
 	"errors"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )

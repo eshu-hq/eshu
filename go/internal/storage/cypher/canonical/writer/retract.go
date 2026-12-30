@@ -6,9 +6,10 @@ package writer
 import (
 	"context"
 	"fmt"
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"sort"
 	"strings"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 

@@ -6,11 +6,12 @@ package retry
 import (
 	"context"
 	"errors"
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"go.opentelemetry.io/otel/sdk/metric"

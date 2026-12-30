@@ -72,7 +72,7 @@ IFA_FAMILY_ASSERT_FN[observability_coverage]="ifa_observability_coverage_assert"
 IFA_FAMILY_CASSETTE_VAR[observability_coverage]="observability_coverage_cassette"
 IFA_FAMILY_EXPECTED_VAR[observability_coverage]="observability_coverage_expected_edges"
 
-# go/internal/storage/cypher/edge/writer/observability_coverage.go:54, which
+# go/internal/storage/cypher/edge/writer/observability/coverage.go, which
 # reads `MERGE (obs)-[rel:%s]->(target)` in source. The anchor is
 # matched against EXECUTED statement text, so it carries the PREFIX form:
 # the writer fills %s per row from the closed 5-member coverage-signal

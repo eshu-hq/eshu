@@ -24,7 +24,7 @@ IFA_FAMILY_PIN_WAIT_STAGE="handler"
 # go/internal/reducer/contract/domain.go:55).
 IFA_FAMILY_PIN_WAIT_KEY="container_image_identity"
 
-# go/internal/storage/cypher/edge/writer/provenance.go:172 reads
+# go/internal/storage/cypher/edge/writer/provenance/writer.go reads
 # `MERGE (img)-[rel:BUILT_FROM {`. The anchor is matched against EXECUTED
 # statement text as a SUBSTRING, so it carries the filled prefix form: the
 # template MERGEs BUILT_FROM with the scope_id/evidence_source identity,

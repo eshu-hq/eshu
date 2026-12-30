@@ -7,10 +7,11 @@ package tfstate_test
 
 import (
 	"context"
-	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 	"log/slog"
 	"testing"
+
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 
 	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 	"github.com/eshu-hq/eshu/go/internal/facts"

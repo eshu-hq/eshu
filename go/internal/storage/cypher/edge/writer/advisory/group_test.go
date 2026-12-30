@@ -5,9 +5,10 @@ package advisory
 
 import (
 	"context"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 
 	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"

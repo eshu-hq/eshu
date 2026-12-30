@@ -6,14 +6,15 @@ package cypher_test
 import (
 	"bytes"
 	"context"
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
 	"testing"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 )
 
 // fullyCapableExecutor implements sourcecypher.Executor, sourcecypher.GroupExecutor, sourcecypher.ProbeExecutor,

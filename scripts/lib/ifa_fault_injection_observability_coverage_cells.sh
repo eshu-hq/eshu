@@ -45,7 +45,7 @@
 # under domain "observability_coverage_materialization", loads its facts via
 # factload.LoadFactsForKinds -> FROM fact_records, and writes the
 # AWS_COVERS_* edges DIRECTLY to the graph through its edge writer
-# (go/internal/storage/cypher/edge/writer/observability_coverage.go:54), then
+# (go/internal/storage/cypher/edge/writer/observability/coverage.go), then
 # acks. There is no shared_projection_intents row and no second-stage runner
 # lease -- the two blocker kinds the registry schema offers that this family
 # cannot use (see rows/28_observability_coverage.sh).
@@ -335,7 +335,7 @@ cell_killworker_observability_coverage() {
 # marker names that write, and requires the full five-edge set to converge
 # without dead letters. Anchor read off EXECUTED statement text, not source
 # text: the writer's template reads MERGE (obs)-[rel:%s]->(target)
-# (go/internal/storage/cypher/edge/writer/observability_coverage.go:54),
+# (go/internal/storage/cypher/edge/writer/observability/coverage.go),
 # filled per row from the closed 5-member coverage-signal vocabulary, so the
 # anchor MUST carry the PREFIX form MERGE (obs)-[rel:AWS_COVERS_ (one
 # statement per signal, sorted by type). Pinning a full `]->(target)`

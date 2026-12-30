@@ -4,13 +4,14 @@
 package main
 
 import (
-	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 // TestOpenIngesterCanonicalWriterSourceWiresTerraformStateResolvers is the

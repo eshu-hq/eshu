@@ -4,10 +4,11 @@
 package writer
 
 import (
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"regexp"
 	"strings"
 	"testing"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 )

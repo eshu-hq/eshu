@@ -7,9 +7,10 @@ package observability
 
 import (
 	"context"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 	"sync"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 )
 
 // TestLiveObservabilityTopologyAmbiguousBridgeAndSweep is the live-backend

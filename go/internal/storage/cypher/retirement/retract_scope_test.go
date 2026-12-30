@@ -4,10 +4,11 @@
 package retirement
 
 import (
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"slices"
 	"strings"
 	"testing"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 
 	docgraph "github.com/eshu-hq/eshu/go/internal/reducer/documentation/graphmodel"
 	workitemgraph "github.com/eshu-hq/eshu/go/internal/reducer/workitem/graphmodel"

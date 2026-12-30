@@ -5,10 +5,11 @@ package writer
 
 import (
 	"context"
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"reflect"
 	"testing"
 	"time"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 
 	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"

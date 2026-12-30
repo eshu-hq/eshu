@@ -7,9 +7,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"testing"
 	"time"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"

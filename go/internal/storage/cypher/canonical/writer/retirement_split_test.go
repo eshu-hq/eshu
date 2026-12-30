@@ -5,8 +5,9 @@ package writer
 
 import (
 	"context"
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"testing"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )

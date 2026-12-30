@@ -133,7 +133,7 @@ Edges are stamped with `scope_id`, `generation_id`, and `evidence_source`.
 Retraction uses retract-first per generation with a `scope + evidence_source`
 predicate, sequential autocommit dispatch (NornicDB DELETE-under-transaction
 bug — cite `dispatchRetract` in
-`go/internal/storage/cypher/edge/writer/kubernetes_correlation.go`). New entries go
+`go/internal/storage/cypher/edge/writer/kubernetes/correlation/writer.go`). New entries go
 in `retractable_edge_types.go` + `specs/replay-depth-requirements.v1.yaml`
 plus a replay delta scenario.
 

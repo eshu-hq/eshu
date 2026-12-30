@@ -5,11 +5,12 @@ package main
 
 import (
 	"context"
-	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"os"
 	"strings"
 	"testing"
+
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 // TestOpenIngesterCanonicalWriterWiresTerraformStateResolversLive drives the

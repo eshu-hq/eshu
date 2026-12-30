@@ -4,10 +4,11 @@
 package tfstate_test
 
 import (
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/tfstate"
 	"reflect"
 	"testing"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/tfstate"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	terraformstate "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/terraform"

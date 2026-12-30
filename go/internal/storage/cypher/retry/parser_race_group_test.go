@@ -7,13 +7,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"io"
 	"log/slog"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 

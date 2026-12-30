@@ -59,7 +59,7 @@ type FailureRecord struct {
 // lives in the contract package because every producer and consumer of the
 // class already imports it: the shared-edge writer's target-presence guard
 // (go/internal/storage/cypher/edge/writer/unroutable.go), the code-call
-// matched-count shortfall (go/internal/storage/cypher/edge/writer/code_call_matched.go),
+// matched-count shortfall (go/internal/storage/cypher/edge/writer/code/call/matched.go),
 // the queue readiness SQL
 // (go/internal/storage/postgres/queue/reducer/readiness_sql.go), and the
 // code-call projection shortfall bound

@@ -5,10 +5,11 @@ package call_test
 
 import (
 	"context"
-	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 	"strings"
 	"testing"
+
+	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"

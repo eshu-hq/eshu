@@ -236,7 +236,7 @@ cell_killworker_publishes() {
 # letters. Anchor read off EXECUTED statement text, not source text: the
 # writer's templates read
 # MERGE (repo)-[rel:PUBLISHES {
-# (go/internal/storage/cypher/edge/writer/provenance.go:140,154, Package
+# (go/internal/storage/cypher/edge/writer/provenance/writer.go, Package
 # and PackageVersion twins) with the scope_id/evidence_source identity map
 # on the MERGE itself, so the anchor carries the PREFIX form the pair
 # shares. A full `]->(target)` spelling would match no executed statement

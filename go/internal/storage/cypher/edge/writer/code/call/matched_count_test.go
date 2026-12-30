@@ -6,10 +6,11 @@ package call_test
 import (
 	"context"
 	"errors"
-	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
-	codecall "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/call"
 	"strings"
 	"testing"
+
+	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	codecall "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/call"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"

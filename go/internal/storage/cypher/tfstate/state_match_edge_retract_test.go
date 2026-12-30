@@ -4,11 +4,11 @@
 package tfstate_test
 
 import (
-	"context"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/tfstate"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/tfstate"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
@@ -323,23 +323,4 @@ func TestBuildTerraformStateStatementsRetractsEdgeBeforeMerge(t *testing.T) {
 	if retractIdx > mergeIdx {
 		t.Fatalf("MATCHES_STATE retract statement (index %d) ran AFTER the MERGE (index %d), want before", retractIdx, mergeIdx)
 	}
-}
-
-// fakeConfigMatchResolver reports zero ambiguous candidates for every query,
-// the minimal wiring needed so terraformStateMatchesConfigEdgeStatements
-// actually emits its MERGE statement in
-// TestBuildTerraformStateStatementsRetractsEdgeBeforeMerge (a nil resolver
-// leaves ConfigMatchAmbiguous false too, but exercising the resolver path
-// keeps this test honest about the wiring a real deployment uses).
-type fakeConfigMatchResolver struct{}
-
-func (fakeConfigMatchResolver) CountConfigMatchCandidates(
-	_ context.Context,
-	queries []tfstate.TerraformStateConfigMatchQuery,
-) (map[string]int, error) {
-	counts := make(map[string]int, len(queries))
-	for _, q := range queries {
-		counts[q.UID] = 1
-	}
-	return counts, nil
 }

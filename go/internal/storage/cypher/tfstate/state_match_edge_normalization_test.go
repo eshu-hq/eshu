@@ -5,9 +5,10 @@ package tfstate_test
 
 import (
 	"context"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/tfstate"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/tfstate"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	terraformstate "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/terraform"

@@ -36,7 +36,7 @@
 # factload (LoadFactsForKinds -> FROM
 # fact_records, own scope) and projects the RUNS_IMAGE edges DIRECTLY to the
 # graph through its cypher writer
-# (go/internal/storage/cypher/edge/writer/kubernetes_correlation.go:56), then
+# (go/internal/storage/cypher/edge/writer/kubernetes/correlation/writer.go), then
 # acks. There is no shared_projection_intents row and no second-stage runner
 # lease -- the two blocker kinds the registry schema offers that this family
 # cannot use (see rows/20_kubernetes_correlation.sh).
@@ -298,7 +298,7 @@ cell_killworker_kubernetes_correlation() {
 # marker names that write, and requires the full two-edge set to converge
 # without dead letters. Anchor read off EXECUTED statement text, not source
 # text: the writer's template reads MERGE (w)-[rel:RUNS_IMAGE]->(img)
-# (go/internal/storage/cypher/edge/writer/kubernetes_correlation.go:56), a
+# (go/internal/storage/cypher/edge/writer/kubernetes/correlation/writer.go), a
 # static token kept out of the MERGE property map, so the anchor carries the
 # literal. Pinning a `%s` form would match no executed statement and the
 # fault would never fire, giving a green cell that tested nothing. It is NOT

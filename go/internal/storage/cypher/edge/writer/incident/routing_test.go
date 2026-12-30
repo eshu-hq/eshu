@@ -6,9 +6,10 @@ package incident
 import (
 	"context"
 	"errors"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"

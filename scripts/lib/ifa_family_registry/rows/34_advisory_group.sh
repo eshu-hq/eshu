@@ -43,7 +43,7 @@ IFA_FAMILY_SHARED_CELL[advisory_group]=0
 IFA_FAMILY_CASSETTE_VAR[advisory_group]="advisory_group_cassette"
 IFA_FAMILY_EXPECTED_VAR[advisory_group]="advisory_group_expected_edges"
 
-# go/internal/storage/cypher/edge/writer/advisory_group.go, which reads
+# go/internal/storage/cypher/edge/writer/advisory/group.go, which reads
 # `MERGE (r)-[e:AFFECTED_BY {package_id: row.package_id}]->(g)`. The
 # anchor is matched against EXECUTED statement text, so it carries the
 # FULL form including the package_id identity map and the `->(g)`

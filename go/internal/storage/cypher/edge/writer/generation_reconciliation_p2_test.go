@@ -5,8 +5,9 @@ package writer
 
 import (
 	"context"
-	cyphercypherreconcile "github.com/eshu-hq/eshu/go/internal/storage/cypher/reconciliation"
 	"testing"
+
+	cyphercypherreconcile "github.com/eshu-hq/eshu/go/internal/storage/cypher/reconciliation"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"

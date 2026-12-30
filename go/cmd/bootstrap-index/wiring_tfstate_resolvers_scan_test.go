@@ -4,12 +4,13 @@
 package main
 
 import (
-	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 )
 
 // TestOpenBootstrapCanonicalWriterSourceWiresTerraformStateResolvers is the

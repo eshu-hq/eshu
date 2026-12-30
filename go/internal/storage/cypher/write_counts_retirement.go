@@ -107,29 +107,6 @@ func CollectRetiredRepositoryIDs(ctx context.Context, cypher string, result neo4
 // loss a failed observer call misses. Nil (the default) observes nothing.
 type RetiredRepositoryObserver func(ctx context.Context, repoIDs []string) error
 
-// unionRetiredRepositoryIDs returns the deduplicated retired Repository ids
-// across every collected retirement entry, in first-seen order. Entries
-// accumulate across driver retries, and a retry that matched nothing after
-// an earlier attempt committed still leaves that attempt's ids behind, so
-// the union — not the last entry — is the repair set.
-func unionRetiredRepositoryIDs(entries []WriteCountEntry) []string {
-	seen := make(map[string]struct{})
-	var out []string
-	for _, entry := range entries {
-		for _, id := range entry.RetiredIDs {
-			if id == "" {
-				continue
-			}
-			if _, ok := seen[id]; ok {
-				continue
-			}
-			seen[id] = struct{}{}
-			out = append(out, id)
-		}
-	}
-	return out
-}
-
 // ParseDroppedEdges converts one RETURN dropped driver value to the entry
 // payload: a list of {t, dir, src} maps. Malformed rows (not a map, or
 // missing the type or direction) are skipped: the statement only ever

@@ -5,8 +5,9 @@ package writer
 
 import (
 	"fmt"
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"sort"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 

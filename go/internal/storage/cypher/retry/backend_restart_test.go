@@ -6,10 +6,11 @@ package retry
 import (
 	"context"
 	"fmt"
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"

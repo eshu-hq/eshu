@@ -108,7 +108,7 @@ not readable JSON emits nothing.
   re-ingest of the same repository:
     - Function rows reach the graph (`node:Function`), and the existing
       generation-stamped canonical retract
-      (`go/internal/storage/cypher/canonical_node_writer_retract.go`) cleanly
+      (`go/internal/storage/cypher/canonical/writer/retract.go`) cleanly
       reaps the old counter-keyed nodes on the file's next reprocessing — no
       duplicates were observed.
     - A repository is only migrated on its **next actual content change** to

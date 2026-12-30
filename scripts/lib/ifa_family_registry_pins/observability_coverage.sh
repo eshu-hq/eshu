@@ -28,7 +28,7 @@ IFA_FAMILY_PIN_WAIT_STAGE="handler"
 # go/internal/reducer/contract/domain.go:111).
 IFA_FAMILY_PIN_WAIT_KEY="observability_coverage_materialization"
 
-# go/internal/storage/cypher/edge/writer/observability_coverage.go:54 reads
+# go/internal/storage/cypher/edge/writer/observability/coverage.go reads
 # `MERGE (obs)-[rel:%s]->(target)`. The anchor is matched against EXECUTED
 # statement text as a SUBSTRING, so it carries the PREFIX form: the writer
 # fills %s per row from the closed 5-member coverage-signal vocabulary, and

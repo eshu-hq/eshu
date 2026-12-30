@@ -8,11 +8,12 @@ package advisory
 import (
 	"context"
 	"fmt"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"

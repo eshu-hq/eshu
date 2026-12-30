@@ -6,8 +6,9 @@ package correlation
 import (
 	"context"
 	"fmt"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 )
 
 func benchKubernetesCorrelationEdgeRows(n int) []map[string]any {

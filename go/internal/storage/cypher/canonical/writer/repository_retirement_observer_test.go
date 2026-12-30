@@ -6,9 +6,10 @@ package writer
 import (
 	"context"
 	"errors"
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"reflect"
 	"testing"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
 // TestCanonicalNodeWriterNotifiesRetiredRepositoryObserver proves the #8316

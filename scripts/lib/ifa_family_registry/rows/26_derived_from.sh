@@ -59,7 +59,7 @@ IFA_FAMILY_ASSERT_FN[derived_from]="ifa_derived_from_assert"
 IFA_FAMILY_CASSETTE_VAR[derived_from]="derived_from_cassette"
 IFA_FAMILY_EXPECTED_VAR[derived_from]="derived_from_expected_edges"
 
-# go/internal/storage/cypher/edge/writer/derived_from.go, which reads
+# go/internal/storage/cypher/edge/writer/provenance/derived_from.go, which reads
 # `MERGE (img)-[rel:DERIVED_FROM {` in source. The anchor is
 # matched against EXECUTED statement text, so it carries the filled form:
 # canonicalProvenanceDerivedFromCypher MERGEs DERIVED_FROM with the

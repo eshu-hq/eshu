@@ -32,7 +32,7 @@ IFA_FAMILY_PIN_WAIT_STAGE="handler"
 # go/internal/reducer/contract/domain.go:54).
 IFA_FAMILY_PIN_WAIT_KEY="runtime_declaration_projection"
 
-# go/internal/storage/cypher/edge/writer/runtime_declaration.go reads
+# go/internal/storage/cypher/edge/writer/runtime/declaration/writer.go reads
 # `MERGE (repo)-[rel:DECLARES_RUNTIME]->(d)` with no property map on the
 # MERGE (the SETs follow it). The anchor is matched against EXECUTED
 # statement text as a SUBSTRING, so it carries the FULL form including the

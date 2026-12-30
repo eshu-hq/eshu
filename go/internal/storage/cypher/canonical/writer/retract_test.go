@@ -5,10 +5,11 @@ package writer
 
 import (
 	"context"
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"sort"
 	"strings"
 	"testing"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 

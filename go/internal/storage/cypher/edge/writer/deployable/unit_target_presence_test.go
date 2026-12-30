@@ -5,9 +5,10 @@ package deployable_test
 
 import (
 	"context"
-	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	"strings"
 	"testing"
+
+	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"

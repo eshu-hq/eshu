@@ -6,11 +6,12 @@ package provenance
 import (
 	"context"
 	"fmt"
-	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 	"sync"
 	"testing"
 	"time"
+
+	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 )
 
 const (

@@ -778,7 +778,7 @@ coverage:
   # writer and proves the stale edge is retracted; it is enrolled in the live
   # ledger (specs/live-tests.d/live-tests-04.yaml) and runs under the
   # live-backend-tests gate against real backends.
-  - {surface: retractable_edge:MATCHES_STATE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/tfstate_state_match_edge_retract_delta_live_test.go, proof_gate: live-backend-tests}
+  - {surface: retractable_edge:MATCHES_STATE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/tfstate/state_match_edge_retract_delta_live_test.go, proof_gate: live-backend-tests}
   # Workload/cloud usage edges (#4367 sibling, #5152): both
   # WorkloadCloudRelationshipWriter.RetractWorkloadCloudRelationshipEdges (USES)
   # and EC2UsesProfileEdgeWriter.RetractEC2UsesProfileEdges (USES_PROFILE)
@@ -813,7 +813,7 @@ coverage:
   # projects uniquely owning backend links without monorepo fan-out and
   # retracts stale edges on delta-cycle supersession or ownership loss while
   # preserving edges on transient resolver failure.
-  - {surface: retractable_edge:TRACKS_STATE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/tfstate_tracks_state_edge_retract_delta_live_test.go, proof_gate: live-backend-tests}
+  - {surface: retractable_edge:TRACKS_STATE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/tfstate/tracks_state_edge_retract_delta_live_test.go, proof_gate: live-backend-tests}
   # Cloud DNSRecord nodes + IN_ZONE / ROUTES_TO edges (#12224): proves node
   # creation, zone + exact-only target MATCH-MATCH-MERGE without fabricating
   # absent CloudResource endpoints, and generation-scoped delta retraction on

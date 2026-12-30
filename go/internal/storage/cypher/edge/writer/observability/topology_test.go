@@ -5,9 +5,10 @@ package observability
 
 import (
 	"context"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 
 	docgraph "github.com/eshu-hq/eshu/go/internal/reducer/documentation/graphmodel"
 	documentwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/document"

@@ -6,8 +6,9 @@ package writer
 import (
 	"context"
 	"fmt"
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"log/slog"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/canonical"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/package/registry"

@@ -6,10 +6,11 @@ package writer
 import (
 	"context"
 	"errors"
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/tfstate"
 	"strings"
 	"testing"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/tfstate"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 )

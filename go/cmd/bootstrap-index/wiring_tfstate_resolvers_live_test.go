@@ -5,10 +5,11 @@ package main
 
 import (
 	"context"
-	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 	"os"
 	"strings"
 	"testing"
+
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 )
 
 // TestOpenBootstrapCanonicalWriterWiresTerraformStateResolversLive drives the

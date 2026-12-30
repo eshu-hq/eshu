@@ -6,10 +6,11 @@ package tfstate_test
 import (
 	"context"
 	"fmt"
+	"testing"
+
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/tfstate"
-	"testing"
 )
 
 // terraformResourceBenchBatchSize matches sourcecypher.DefaultBatchSize (500) so these

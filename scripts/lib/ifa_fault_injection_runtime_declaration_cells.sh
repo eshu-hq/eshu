@@ -234,7 +234,7 @@ cell_killworker_runtime_declaration() {
 # letters. Anchor read off EXECUTED statement text, not source text: the
 # writer's template reads
 # MERGE (repo)-[rel:DECLARES_RUNTIME]->(d)
-# (go/internal/storage/cypher/edge/writer/runtime_declaration.go:55)
+# (go/internal/storage/cypher/edge/writer/runtime/declaration/writer.go)
 # with no vocabulary substitution and no property map on the MERGE (the
 # SETs follow it), so the anchor carries the FULL form that matches
 # executed text. A PREFIX form stopping before `->(d)` would also match the

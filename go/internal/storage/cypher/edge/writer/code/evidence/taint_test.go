@@ -5,9 +5,10 @@ package evidence
 
 import (
 	"context"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 )
 
 func codeTaintEvidenceRow() map[string]any {

@@ -24,10 +24,11 @@ package writer
 import (
 	"context"
 	"errors"
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 	"strings"
 	"testing"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 )

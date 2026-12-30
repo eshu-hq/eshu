@@ -28,7 +28,7 @@ IFA_FAMILY_PIN_WAIT_STAGE="handler"
 # go/internal/reducer/contract/domain.go:46).
 IFA_FAMILY_PIN_WAIT_KEY="code_taint_evidence"
 
-# go/internal/storage/cypher/edge/writer/code_taint_evidence.go reads
+# go/internal/storage/cypher/edge/writer/code/evidence/taint.go reads
 # `MERGE (f)-[rel:HAS_TAINT_EVIDENCE]->(ev)` with no property map on the
 # MERGE (the SETs follow it). The anchor is matched against EXECUTED
 # statement text as a SUBSTRING, so it carries the FULL form including the

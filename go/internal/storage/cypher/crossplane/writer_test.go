@@ -5,9 +5,10 @@ package crossplane
 
 import (
 	"context"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 )
 
 func crossplaneSatisfiedByEdgeRows(n int) []map[string]any {

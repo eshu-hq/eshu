@@ -28,7 +28,7 @@ IFA_FAMILY_PIN_WAIT_STAGE="handler"
 # go/internal/reducer/contract/domain.go:44).
 IFA_FAMILY_PIN_WAIT_KEY="code_interproc_evidence"
 
-# go/internal/storage/cypher/edge/writer/code_interproc_evidence.go reads
+# go/internal/storage/cypher/edge/writer/code/evidence/interproc.go reads
 # `MERGE (s)-[rel:TAINT_FLOWS_TO {evidence_uid: row.uid}]->(t)`. The anchor
 # is matched against EXECUTED statement text as a SUBSTRING, so it carries
 # the PREFIX form: the template's MERGE carries the property map, and the

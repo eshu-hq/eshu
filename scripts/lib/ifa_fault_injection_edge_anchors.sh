@@ -137,7 +137,7 @@ assumes_iam_role_edge_operation_match="MERGE (s)-[rel:SECRETS_IAM_ASSUMES_IAM_RO
 # fault cannot fire on a different write that merely names the same type.
 uses_service_account_edge_operation_match="MERGE (w)-[rel:SECRETS_IAM_USES_SERVICE_ACCOUNT]->(s)"
 # The BUILT_FROM MERGE anchor cell_failgraphwrite_built_from (#6228 slice C
-# live leaf) targets: go/internal/storage/cypher/edge/writer/provenance.go:172
+# live leaf) targets: go/internal/storage/cypher/edge/writer/provenance/writer.go
 # emits MERGE (img)-[rel:BUILT_FROM { with the scope_id/evidence_source
 # identity map, so the anchor carries the PREFIX form. A full `]->(repo)`
 # spelling would match no executed statement and the fault would never fire.
@@ -161,7 +161,7 @@ cloud_resource_container_image_edge_operation_match="MERGE (source)-[rel:AWS_lam
 crossplane_satisfied_by_edge_operation_match="MERGE (claim)-[rel:SATISFIED_BY]->(xrd)"
 # The DERIVED_FROM MERGE anchor cell_failgraphwrite_derived_from
 # (#6228 derived_from live leaf) targets:
-# go/internal/storage/cypher/edge/writer/derived_from.go emits
+# go/internal/storage/cypher/edge/writer/provenance/derived_from.go emits
 # MERGE (img)-[rel:DERIVED_FROM {scope_id, evidence_source}] with the
 # identity the writer stamps per run, so the anchor carries the PREFIX
 # form (the same rationale as the built_from pin). A full `]->(base)`
@@ -170,7 +170,7 @@ crossplane_satisfied_by_edge_operation_match="MERGE (claim)-[rel:SATISFIED_BY]->
 derived_from_edge_operation_match="MERGE (img)-[rel:DERIVED_FROM"
 # The AWS_COVERS_* MERGE anchor cell_failgraphwrite_observability_coverage
 # (#6228 observability_coverage live leaf) targets:
-# go/internal/storage/cypher/edge/writer/observability_coverage.go emits
+# go/internal/storage/cypher/edge/writer/observability/coverage.go emits
 # MERGE (obs)-[rel:AWS_COVERS_<signal>]->(target) with one statement per
 # signal from the closed 5-member coverage-signal vocabulary, so the anchor
 # carries the PREFIX form (the same rationale as the built_from pin). A
@@ -179,7 +179,7 @@ derived_from_edge_operation_match="MERGE (img)-[rel:DERIVED_FROM"
 observability_coverage_edge_operation_match="MERGE (obs)-[rel:AWS_COVERS_"
 # The PUBLISHES MERGE anchor cell_failgraphwrite_publishes (#6228
 # publishes live leaf) targets:
-# go/internal/storage/cypher/edge/writer/provenance.go:140,154 emits
+# go/internal/storage/cypher/edge/writer/provenance/writer.go emits
 # MERGE (repo)-[rel:PUBLISHES { with the scope_id/evidence_source
 # identity map, so the anchor carries the PREFIX form. A full `]->(target)`
 # spelling would match no executed statement and the fault would never fire.
@@ -211,7 +211,7 @@ security_group_rule_endpoint_edge_operation_match="MERGE (rule)-[rel:TO]->(targe
 s3_external_principal_grant_edge_operation_match="MERGE (source)-[rel:GRANTS_ACCESS_TO]->(principal)"
 # The TAINT_FLOWS_TO MERGE anchor cell_failgraphwrite_code_interproc_evidence
 # (#6228 code_interproc_evidence live leaf) targets:
-# go/internal/storage/cypher/edge/writer/code_interproc_evidence.go:29 emits
+# go/internal/storage/cypher/edge/writer/code/evidence/interproc.go emits
 # MERGE (s)-[rel:TAINT_FLOWS_TO {evidence_uid: row.uid}]->(t) with no
 # vocabulary substitution, so the anchor carries the PREFIX form that
 # matches executed statement text (the template's MERGE carries the property
@@ -221,7 +221,7 @@ s3_external_principal_grant_edge_operation_match="MERGE (source)-[rel:GRANTS_ACC
 code_interproc_evidence_edge_operation_match="MERGE (s)-[rel:TAINT_FLOWS_TO"
 # The HAS_TAINT_EVIDENCE MERGE anchor cell_failgraphwrite_code_taint_evidence
 # (#6228 code_taint_evidence live leaf) targets:
-# go/internal/storage/cypher/edge/writer/code_taint_evidence.go:47 emits
+# go/internal/storage/cypher/edge/writer/code/evidence/taint.go emits
 # MERGE (f)-[rel:HAS_TAINT_EVIDENCE]->(ev) with no vocabulary
 # substitution and no property map on the MERGE itself (the SETs follow
 # it), so the anchor carries the FULL form that matches executed statement
@@ -232,7 +232,7 @@ code_interproc_evidence_edge_operation_match="MERGE (s)-[rel:TAINT_FLOWS_TO"
 code_taint_evidence_edge_operation_match="MERGE (f)-[rel:HAS_TAINT_EVIDENCE]->(ev)"
 # The DECLARES_RUNTIME MERGE anchor cell_failgraphwrite_runtime_declaration
 # (#6228 runtime_declaration live leaf) targets:
-# go/internal/storage/cypher/edge/writer/runtime_declaration.go:55 emits
+# go/internal/storage/cypher/edge/writer/runtime/declaration/writer.go emits
 # MERGE (repo)-[rel:DECLARES_RUNTIME]->(d) with no vocabulary
 # substitution and no property map on the MERGE itself (the SETs follow
 # it), so the anchor carries the FULL form that matches executed statement
@@ -241,7 +241,7 @@ code_taint_evidence_edge_operation_match="MERGE (f)-[rel:HAS_TAINT_EVIDENCE]->(e
 # cell asserts.
 runtime_declaration_edge_operation_match="MERGE (repo)-[rel:DECLARES_RUNTIME]->(d)"
 # The AFFECTED_BY MERGE anchor cell_failgraphwrite_advisory_group (#10466)
-# targets: go/internal/storage/cypher/edge/writer/advisory_group.go emits
+# targets: go/internal/storage/cypher/edge/writer/advisory/group.go emits
 # MERGE (r)-[e:AFFECTED_BY {package_id: row.package_id}]->(g) with the
 # package_id identity map on the MERGE itself, so the anchor carries the
 # FULL form that matches executed statement text. A PREFIX form stopping
@@ -250,7 +250,7 @@ runtime_declaration_edge_operation_match="MERGE (repo)-[rel:DECLARES_RUNTIME]->(
 advisory_group_edge_operation_match="MERGE (r)-[e:AFFECTED_BY {package_id: row.package_id}]->(g)"
 # The HAS_*_ROUTING MERGE anchor cell_failgraphwrite_incident_routing_evidence
 # (#6228 incident_routing_evidence live leaf) targets:
-# go/internal/storage/cypher/edge/writer/incident_routing_evidence.go:73 emits
+# go/internal/storage/cypher/edge/writer/incident/routing.go emits
 # MERGE (incident)-[rel:%s]->(routing) with one statement per slot from the
 # closed 3-member routing-slot vocabulary, so the anchor carries the PREFIX
 # form (the same rationale as the built_from pin). A full `]->(routing)`
@@ -288,7 +288,7 @@ documentation_edge_operation_match="MERGE (section)-[rel:DOCUMENTS]->(target)"
 deployable_unit_edge_operation_match="MERGE (source_repo)-[rel:CORRELATES_DEPLOYABLE_UNIT]->(deployment_repo)"
 # The RUNS_IMAGE MERGE anchor cell_failgraphwrite_kubernetes_correlation
 # (#6228 fault trio) targets:
-# go/internal/storage/cypher/edge/writer/kubernetes_correlation.go:56 emits
+# go/internal/storage/cypher/edge/writer/kubernetes/correlation/writer.go emits
 # MERGE (w)-[rel:RUNS_IMAGE]->(img), a static token kept out of the MERGE
 # property map, so the anchor carries the literal. A `%s` form would match no
 # executed statement and the fault would never fire. It is NOT

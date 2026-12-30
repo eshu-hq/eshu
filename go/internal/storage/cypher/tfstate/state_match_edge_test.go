@@ -6,9 +6,10 @@ package tfstate_test
 import (
 	"context"
 	"errors"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/tfstate"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/tfstate"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 )

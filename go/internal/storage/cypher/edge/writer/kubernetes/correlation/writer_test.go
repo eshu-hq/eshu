@@ -5,9 +5,10 @@ package correlation
 
 import (
 	"context"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 )
 
 // kubernetesCorrelationEdgeRows mirrors the rows

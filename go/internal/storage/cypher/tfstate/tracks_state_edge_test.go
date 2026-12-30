@@ -7,14 +7,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/tfstate"
 	"io"
 	"log/slog"
 	"reflect"
 	"strings"
 	"testing"
+
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/tfstate"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/sdk/metric"

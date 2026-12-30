@@ -53,29 +53,6 @@ func (r *boltRetractTestRunner) runCypherGroup(ctx context.Context, stmt Stateme
 	return err
 }
 
-// runCypherSingle executes a single statement via session.Run (autocommit),
-// mirroring cmd/reducer neo4jSessionRunner.RunCypher. This is the path
-// that the reducer uses for single-statement Execute calls and is the path
-// dispatchRetract now routes through.
-func (r *boltRetractTestRunner) runCypherSingle(ctx context.Context, stmt Statement) error {
-	if r.driver == nil {
-		return fmt.Errorf("neo4j driver is required")
-	}
-
-	session := r.driver.NewSession(ctx, neo4jdriver.SessionConfig{
-		AccessMode:   neo4jdriver.AccessModeWrite,
-		DatabaseName: r.databaseName,
-	})
-	defer func() { _ = session.Close(ctx) }()
-
-	result, err := session.Run(ctx, stmt.Cypher, stmt.Parameters)
-	if err != nil {
-		return err
-	}
-	_, err = result.Consume(ctx)
-	return err
-}
-
 // runCypher runs a read query and returns the collected rows as []map[string]any.
 func (r *boltRetractTestRunner) runCypher(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
 	if r.driver == nil {
@@ -106,25 +83,6 @@ func (r *boltRetractTestRunner) runCypher(ctx context.Context, cypher string, pa
 		rows = append(rows, row)
 	}
 	return rows, nil
-}
-
-// boltTestExecutor adapts the test runner to cypher.Executor for the retract
-// writer dispatch path.
-type boltTestExecutor struct {
-	runner *boltRetractTestRunner
-}
-
-func (e *boltTestExecutor) Execute(ctx context.Context, stmt Statement) error {
-	return e.runner.runCypherSingle(ctx, stmt)
-}
-
-func (e *boltTestExecutor) ExecuteGroup(ctx context.Context, stmts []Statement) error {
-	for _, stmt := range stmts {
-		if err := e.runner.runCypherGroup(ctx, stmt); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // openBoltTestRunner connects to the bolt DSN from ESHU_CYPHER_BOLT_DSN and
@@ -175,22 +133,4 @@ func openBoltTestRunner(tb testing.TB) *boltRetractTestRunner {
 // for seed/setup operations.
 func boltWriteStatement(ctx context.Context, runner *boltRetractTestRunner, cypher string, params map[string]any) error {
 	return runner.runCypherGroup(ctx, Statement{Cypher: cypher, Parameters: params})
-}
-
-// boltCount runs a read query returning a single integer count.
-func boltCount(ctx context.Context, runner *boltRetractTestRunner, cypher string, params map[string]any) (int64, error) {
-	rows, err := runner.runCypher(ctx, cypher, params)
-	if err != nil {
-		return 0, err
-	}
-	if len(rows) == 0 {
-		return 0, nil
-	}
-	switch v := rows[0]["count"].(type) {
-	case int64:
-		return v, nil
-	case float64:
-		return int64(v), nil
-	}
-	return 0, fmt.Errorf("unexpected count type %T", rows[0]["count"])
 }

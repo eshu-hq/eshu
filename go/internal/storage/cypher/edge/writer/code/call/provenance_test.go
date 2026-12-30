@@ -4,9 +4,10 @@
 package call_test
 
 import (
-	codecall "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/call"
 	"strings"
 	"testing"
+
+	codecall "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/call"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 

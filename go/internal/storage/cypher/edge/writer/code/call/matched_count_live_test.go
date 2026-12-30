@@ -6,11 +6,12 @@ package call_test
 import (
 	"context"
 	"fmt"
-	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 

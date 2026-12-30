@@ -8,9 +8,10 @@ package advisory
 import (
 	"context"
 	"fmt"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 
 	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
 )

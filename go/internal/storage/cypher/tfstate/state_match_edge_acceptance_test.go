@@ -5,12 +5,13 @@ package tfstate_test
 
 import (
 	"context"
-	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
-	cyphertfstate "github.com/eshu-hq/eshu/go/internal/storage/cypher/tfstate"
 	"strings"
 	"testing"
 	"time"
+
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
+	cyphertfstate "github.com/eshu-hq/eshu/go/internal/storage/cypher/tfstate"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
 	"github.com/eshu-hq/eshu/go/internal/facts"

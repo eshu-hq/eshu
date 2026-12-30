@@ -6,8 +6,9 @@ package writer
 import (
 	"context"
 	"errors"
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"testing"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
@@ -60,6 +61,7 @@ func txLimitErr() error {
 type deadletterGroupExecutor struct{ err error }
 
 func (e deadletterGroupExecutor) Execute(context.Context, sourcecypher.Statement) error { return e.err }
+
 func (e deadletterGroupExecutor) ExecuteGroup(context.Context, []sourcecypher.Statement) error {
 	return e.err
 }
@@ -72,6 +74,7 @@ type deadletterPhaseGroupExecutor struct{ err error }
 func (e deadletterPhaseGroupExecutor) Execute(context.Context, sourcecypher.Statement) error {
 	return e.err
 }
+
 func (e deadletterPhaseGroupExecutor) ExecutePhaseGroup(context.Context, []sourcecypher.Statement) error {
 	return e.err
 }

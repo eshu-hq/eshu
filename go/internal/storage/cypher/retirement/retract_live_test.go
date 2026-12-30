@@ -6,13 +6,14 @@ package retirement
 import (
 	"context"
 	"fmt"
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	docgraph "github.com/eshu-hq/eshu/go/internal/reducer/documentation/graphmodel"

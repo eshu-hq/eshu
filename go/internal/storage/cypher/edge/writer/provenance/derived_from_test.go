@@ -5,9 +5,10 @@ package provenance
 
 import (
 	"context"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 )
 
 // TestProvenanceEdgeWriterWriteDerivedFromMatchesBothEndpointsByDigest pins the

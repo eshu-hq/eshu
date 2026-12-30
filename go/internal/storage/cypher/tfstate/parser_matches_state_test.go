@@ -6,13 +6,14 @@ package tfstate_test
 import (
 	"context"
 	"encoding/json"
-	cyphercw "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
-	cyphertfstate "github.com/eshu-hq/eshu/go/internal/storage/cypher/tfstate"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	cyphercw "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
+	cyphertfstate "github.com/eshu-hq/eshu/go/internal/storage/cypher/tfstate"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"

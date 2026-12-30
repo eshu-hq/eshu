@@ -5,9 +5,10 @@ package tfstate_test
 
 import (
 	"fmt"
+	"testing"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/tfstate"
-	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"

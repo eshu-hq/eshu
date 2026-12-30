@@ -13,7 +13,7 @@ advisory membership the reducer computes and the graph writer reconciles as
 
 **Does not own:** grouping logic and the projection handler (a sibling lane
 adds `handler.go` here later), the Cypher
-(`internal/storage/cypher/edge/writer/advisory_group.go`), the schema
+(`internal/storage/cypher/edge/writer/advisory/group.go`), the schema
 (`internal/graph`), or the read surface.
 
 ## Exported surface

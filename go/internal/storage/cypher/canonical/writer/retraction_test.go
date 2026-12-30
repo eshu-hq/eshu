@@ -5,11 +5,12 @@ package writer
 
 import (
 	"context"
+	"strings"
+	"testing"
+
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/tfstate"
-	"strings"
-	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 )
