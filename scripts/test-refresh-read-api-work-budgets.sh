@@ -430,4 +430,26 @@ unused_hold="$(run_ratcheted --baseline "${work}/baseline.txt" --hold-blks 'GET 
 	|| fail "an unused --hold-blks must still render"
 [[ "${unused_hold}" == "${prov_ord}" ]] || fail "an unused --hold-blks must not change the output"
 
+# Regression (#13632): multiline provenance + note + hold inputs must not pass
+# literal newlines via awk -v (rejected by POSIX/BSD awk with "newline in string").
+if rg -n -- '-v[[:space:]]+(prov|acc|hld)=' "${repo_root}/scripts/refresh-read-api-work-budgets.sh" >/dev/null; then
+	fail "refresh-read-api-work-budgets.sh must pass multiline prov/acc/hld via ENVIRON, not awk -v"
+fi
+multiline_path="${PATH}"
+if command -v gawk >/dev/null 2>&1; then
+	mkdir -p "${work}/posix-awk-bin"
+	printf '#!/bin/sh\nexec gawk --posix "$@"\n' >"${work}/posix-awk-bin/awk"
+	chmod +x "${work}/posix-awk-bin/awk"
+	multiline_path="${work}/posix-awk-bin:${PATH}"
+fi
+multiline_out="$(PATH="${multiline_path}" hold --hold-blks 'GET /a=#10880 route V' --note 'first provenance note' --note 'second provenance note' "${work}/hold.json" 2>"${work}/multiline.err")" \
+	|| fail "multiline provenance and hold inputs must succeed under POSIX/BSD awk: $(cat "${work}/multiline.err")"
+printf '%s\n' "${multiline_out}" | rg -q -- '^# report sha256: ' || fail "missing report sha256 line in multiline provenance output"
+printf '%s\n' "${multiline_out}" | rg -qxF -- '# note: first provenance note' || fail "missing first note in multiline provenance output"
+printf '%s\n' "${multiline_out}" | rg -qxF -- '# note: second provenance note' || fail "missing second note in multiline provenance output"
+printf '%s\n' "${multiline_out}" | rg -qxF -- "# held at the committed blks: GET /a=#10880 route V (committed 2403, formula 4815, measured max 1605)" \
+	|| fail "missing held header line in multiline provenance output"
+printf '%s\n' "${multiline_out}" | rg -qxF -- "GET /a	18	2403	8	GREEN-derived work guard; held at the committed blks: #10880 route V" \
+	|| fail "missing held row in multiline provenance output"
+
 printf 'test-refresh-read-api-work-budgets: PASS\n'
