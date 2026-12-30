@@ -10,9 +10,45 @@ import (
 
 	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/retract"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
+
+type probingMaterializerExecutor struct {
+	plainMaterializerExecutor
+	probed bool
+	exists bool
+}
+
+func (p *probingMaterializerExecutor) ProbeGraphExists(_ context.Context, _ string, _ map[string]any) (bool, error) {
+	p.probed = true
+	return p.exists, nil
+}
+
+// TestCypherExecutorGateForwardsGraphExistenceProber pins that the gated
+// executor preserves the workload.GraphExistenceProber seam when the inner
+// executor implements it and returns an error when it does not.
+func TestCypherExecutorGateForwardsGraphExistenceProber(t *testing.T) {
+	t.Parallel()
+
+	gate := cypher.NewBackpressureGate(2, nil)
+	inner := &probingMaterializerExecutor{exists: true}
+	prober, ok := WrapCypherExecutorWithGate(inner, gate).(workload.GraphExistenceProber)
+	if !ok {
+		t.Fatal("gated executor lost the workload.GraphExistenceProber capability")
+	}
+	exists, err := prober.ProbeGraphExists(context.Background(), "MATCH (n) RETURN count(n) > 0", nil)
+	if err != nil || !exists || !inner.probed {
+		t.Fatalf("probing inner: exists=%v err=%v probed=%v, want true, nil, true", exists, err, inner.probed)
+	}
+
+	plain := &plainMaterializerExecutor{}
+	prober = WrapCypherExecutorWithGate(plain, gate).(workload.GraphExistenceProber)
+	if _, err := prober.ProbeGraphExists(context.Background(), "MATCH (n) RETURN count(n) > 0", nil); err == nil {
+		t.Fatal("plain inner: got nil error, want unsupported target probes error")
+	}
+}
 
 type plainMaterializerExecutor struct{ calls int }
 

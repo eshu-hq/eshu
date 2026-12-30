@@ -8,5 +8,5 @@ payload_schema_registered: true
 producers:
     - collector-gcp-cloud
 reducer_bindings:
-    - iam/handle_gcp_bindings
+    - iam/iam_handle_gcp_bindings
 declaration: go/internal/facts/cloud/gcp.go:113

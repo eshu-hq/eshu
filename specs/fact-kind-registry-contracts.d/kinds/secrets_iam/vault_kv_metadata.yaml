@@ -9,5 +9,5 @@ producers:
     - secrets-iam-posture
 reducer_bindings:
     - access/secretsiam_build_secrets_i_a_m_trust_chain_read_models
-    - inventory/project_vault
+    - inventory/inventory_project_vault
 declaration: go/internal/facts/identity/iam.go:220

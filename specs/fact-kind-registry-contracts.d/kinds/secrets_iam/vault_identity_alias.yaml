@@ -8,5 +8,5 @@ payload_schema_registered: true
 producers:
     - secrets-iam-posture
 reducer_bindings:
-    - inventory/project_vault
+    - inventory/inventory_project_vault
 declaration: go/internal/facts/identity/iam.go:217

@@ -10,6 +10,43 @@
 import json, posixpath, subprocess
 
 
+def go_selector_rename_equiv(b1, b2, rem_l, add_l):
+    """Fail-closed single-pass bijection check for moved-package selector renames."""
+    if len(b1) != len(b2):
+        return False
+    ren_map, inv_map = {}, {}
+    for i, (t1, t2) in enumerate(zip(b1, b2)):
+        if t1 == t2:
+            continue
+        if (t1[0] != "ID" or t2[0] != "ID" or i + 1 >= len(b1) or b1[i + 1] != ("OP", ".")
+                or b2[i + 1] != ("OP", ".") or (i > 0 and b1[i - 1] == ("OP", "."))):
+            return False
+        o, n = t1[1], t2[1]
+        if o == n or o not in rem_l or n not in add_l or ren_map.get(o, n) != n or inv_map.get(n, o) != o:
+            return False
+        ren_map[o], inv_map[n] = n, o
+    left_rem = rem_l - set(ren_map)
+    left_add = add_l - set(inv_map)
+    unm_rem, unm_add = left_rem - left_add, left_add - left_rem
+    if len(unm_rem) == 1 and len(unm_add) == 1:
+        o, n = next(iter(unm_rem)), next(iter(unm_add))
+        ren_map[o], inv_map[n] = n, o
+    elif unm_rem or unm_add or not ren_map:
+        return False
+    new_only = set(inv_map) - set(ren_map)
+    for i, tok in enumerate(b1):
+        if tok[0] != "ID":
+            continue
+        is_field = i > 0 and b1[i - 1] == ("OP", ".")
+        is_sel = not is_field and i + 1 < len(b1) and b1[i + 1] == ("OP", ".")
+        if tok[1] in ren_map:
+            if (not is_field and not is_sel) or (is_sel and b2[i] != ("ID", ren_map[tok[1]])):
+                return False
+        elif tok[1] in new_only and not is_field:
+            return False
+    return True
+
+
 def _renamed_test_origins(repo_dir, merge_base, gated_set, git_env_fn):
     res = subprocess.run(
         ["git", "-C", repo_dir, "-c", "core.quotepath=false", "diff", "--name-status", "-M75%", "--diff-filter=R", merge_base, "HEAD"],
@@ -47,7 +84,8 @@ def grandfathered_live_tests(
     renamed = {r: o for r, o in preexisting.items() if o != r}
     if renamed:
         heads = batch_fn(repo_dir, [f"HEAD:{r}" for r in renamed])
-        preexisting = {r: o for r, o in preexisting.items() if r not in renamed or renamed_equiv_fn(base_blobs.get(f"{merge_base}:{o}"), heads.get(f"HEAD:{r}"))}
+        keep_renamed = renamed_equiv_fn(repo_dir, merge_base, renamed, base_blobs, heads)
+        preexisting = {r: o for r, o in preexisting.items() if r not in renamed or r in keep_renamed}
     ls_res = subprocess.run(
         ["git", "-C", repo_dir, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
          "ls-tree", "--name-only", merge_base, f"{inventory_dir}/", f"{live_tests_dir}/"],

@@ -8,5 +8,5 @@ payload_schema_registered: true
 producers:
     - collector-jira
 reducer_bindings:
-    - workitem/handle
+    - workitem/workitem_handle
 declaration: go/internal/facts/work_item.go:104

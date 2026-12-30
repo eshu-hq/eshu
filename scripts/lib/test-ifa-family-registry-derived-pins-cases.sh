@@ -420,5 +420,11 @@ run_ifa_family_registry_fixture_wiring_cases() {
 	rg -q 'go/internal/storage/cypher/edge/writer/kubernetes/correlation/writer\.go' "${repo_root}/scripts/lib/ifa_family_registry/rows/20_kubernetes_correlation.sh" \
 		|| fail "kubernetes_correlation row does not cite go/internal/storage/cypher/edge/writer/kubernetes/correlation/writer.go"
 
+	# Confirm no row or pin file cites vacated pre-domain-tree flat reducer paths.
+	local stale_hit
+	if stale_hit="$(rg -n 'go/internal/reducer/(awscloud|cloudasset|cloudinventory|cloudjoin|codedep|codedivergence|codeintel|containerimage|correlation|crossplane|crossrepo|crossscope|ec2blockkms|ec2instance|ec2usesprofile|eshusearch|factdecode|factload|factwrite|gpphase|iamcan|iamescalation|iaminstprofile|iampolicy|incidentfinding|inheritance|internetexposure|kubernetescorrelation|maintgate|manifestdep|multicloudruntimedrift|obscoverage|payloadcore|platformfam|rdsposture|s3grant|s3logsto|sbomattest|schemadecode|searchvector|secgroup|secretsiam|securityalert|servicecatalog|sharedintent|sqlrelationship|ssmhost|supplychainmodel|tags|tfconfigstate|workloadinstance|advisory/group|advisory/rollup)/' "${repo_root}/scripts/lib/ifa_family_registry/rows" "${ifa_family_registry_pins_dir}" 2>/dev/null | head -n 5)" && [[ -n "${stale_hit}" ]]; then
+		fail "fixture wiring: stale pre-reorg reducer path in rows/pins: ${stale_hit}"
+	fi
+
 	printf 'fixture wiring: %d family/ies confirmed CASSETTE_VAR/EXPECTED_VAR resolve to an existing on-disk fixture\n' "${checked}"
 }

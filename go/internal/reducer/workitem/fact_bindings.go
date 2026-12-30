@@ -9,7 +9,7 @@ import "github.com/eshu-hq/eshu/go/internal/facts/contract"
 // of Jira work item records and external links into work_items_current
 // (#12262). Build-time metadata only.
 var WorkItemHandleBinding = contract.Bind(contract.Binding{
-	ID: "workitem/handle", FamilyID: "work_item",
+	ID: "workitem/workitem_handle", FamilyID: "work_item",
 	ReducerDir: "go/internal/reducer/workitem", Symbol: "Handle",
 	Kinds: []string{"work_item.external_link", "work_item.record"},
 })

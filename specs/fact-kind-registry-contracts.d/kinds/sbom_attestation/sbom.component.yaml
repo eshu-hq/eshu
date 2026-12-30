@@ -10,6 +10,6 @@ producers:
     - scanner-worker
 reducer_bindings:
     - core/handle_sbom_attestation
-    - readmodel/project_sbom_components
+    - readmodel/readmodel_project_sbom_components
     - sbom/sbomattest_handle_attestation
 declaration: go/internal/facts/supply/chain/sbom_attestation.go:94

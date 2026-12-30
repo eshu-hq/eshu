@@ -9,7 +9,7 @@ import "github.com/eshu-hq/eshu/go/internal/facts/contract"
 // reducer consumption of the Code Scanning, Secret Scanning, and Scanning
 // Coverage kinds (#12257, #13065). Build-time metadata only.
 var SecurityAlertProjectScanningAlertsBinding = contract.Bind(contract.Binding{
-	ID: "readmodel/project_scanning_alerts", FamilyID: "security_alert",
+	ID: "readmodel/readmodel_project_scanning_alerts", FamilyID: "security_alert",
 	ReducerDir: "go/internal/reducer/supplychain/readmodel", Symbol: "ProjectScanningAlerts",
 	Kinds: []string{
 		"security_alert.code_scanning_alert",
@@ -22,7 +22,7 @@ var SecurityAlertProjectScanningAlertsBinding = contract.Bind(contract.Binding{
 // verified reducer consumption of SBOM document and component kinds
 // (#12257). Build-time metadata only.
 var SBOMAttestationProjectSBOMComponentsBinding = contract.Bind(contract.Binding{
-	ID: "readmodel/project_sbom_components", FamilyID: "sbom_attestation",
+	ID: "readmodel/readmodel_project_sbom_components", FamilyID: "sbom_attestation",
 	ReducerDir: "go/internal/reducer/supplychain/readmodel", Symbol: "ProjectSBOMComponents",
 	Kinds: []string{"sbom.component", "sbom.document"},
 })
@@ -31,7 +31,7 @@ var SBOMAttestationProjectSBOMComponentsBinding = contract.Bind(contract.Binding
 // consumption of CI run, deployment, and environment kinds (#12257).
 // Build-time metadata only.
 var CICDRunProjectCICDBinding = contract.Bind(contract.Binding{
-	ID: "readmodel/project_cicd", FamilyID: "ci_cd_run",
+	ID: "readmodel/readmodel_project_cicd", FamilyID: "ci_cd_run",
 	ReducerDir: "go/internal/reducer/supplychain/readmodel", Symbol: "ProjectCICD",
 	Kinds: []string{"ci.deployment_event", "ci.environment_observation", "ci.run"},
 })

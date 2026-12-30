@@ -251,6 +251,21 @@ func TestRunWithCrashRejectsVacuousCrashPoint(t *testing.T) {
 // that re-applies an already-projected item yields a second marker, so the
 // canonical snapshot reveals the duplicate projection. Each call returns a fresh
 // applier with its own per-item counter so independent runs do not share state.
+func TestRunToCompletionHandlesSingleItemThroughEngineService(t *testing.T) {
+	t.Parallel()
+
+	items := loadItems(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	snap, err := crashreplay.RunToCompletion(ctx, crashreplay.Config{Items: items[:1]})
+	if err != nil {
+		t.Fatalf("RunToCompletion(single item): %v", err)
+	}
+	if len(snap) == 0 {
+		t.Fatal("RunToCompletion(single item) returned empty snapshot")
+	}
+}
+
 func newCountingApplier() schedulereplay.Applier {
 	applied := map[string]int{}
 	return func(g *schedulereplay.Graph, item schedulereplay.WorkItem) {

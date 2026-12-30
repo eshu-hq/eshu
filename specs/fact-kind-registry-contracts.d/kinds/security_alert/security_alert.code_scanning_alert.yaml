@@ -8,5 +8,5 @@ payload_schema_registered: true
 producers:
     - collector-security-alerts
 reducer_bindings:
-    - readmodel/project_scanning_alerts
+    - readmodel/readmodel_project_scanning_alerts
 declaration: go/internal/facts/security_alert.go:85

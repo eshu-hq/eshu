@@ -8,5 +8,5 @@ payload_schema_registered: true
 producers:
     - git-document-core
 reducer_bindings:
-    - graphmodel/link_edge_rows
+    - graphmodel/graphmodel_link_edge_rows
 declaration: go/internal/facts/docs/documentation.go:344
