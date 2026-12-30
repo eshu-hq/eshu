@@ -8,7 +8,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
 )
 
 func (h SupplyChainImpactHandler) loadActivePackageManifestDependencyFacts(ctx context.Context, envelopes []facts.Envelope) ([]facts.Envelope, bool, error) {
@@ -25,12 +24,4 @@ func (h SupplyChainImpactHandler) loadGoReachabilityEvidenceFacts(ctx context.Co
 
 func (h SupplyChainImpactHandler) loadGoReachabilityEvidence(ctx context.Context, envelopes []facts.Envelope) (evidence.GoReachabilityEvidence, error) {
 	return h.evidenceLoader().LoadGoReachabilityEvidence(ctx, envelopes)
-}
-
-func (h SupplyChainImpactHandler) noteKeyRangeStatement(ctx context.Context, done fanout.HolderReadStatement, statements int, nonCVELookup, fallback bool) {
-	h.fanoutRunner().NoteKeyRangeStatement(ctx, done, statements, nonCVELookup, fallback)
-}
-
-func (h SupplyChainImpactHandler) readHolderScopesSplit(ctx context.Context, cause string, ownScopeID string, chunk []string) (map[string]struct{}, fanout.FanOutSplitStats, error) {
-	return h.fanoutRunner().ReadHolderScopesSplit(ctx, cause, ownScopeID, chunk)
 }

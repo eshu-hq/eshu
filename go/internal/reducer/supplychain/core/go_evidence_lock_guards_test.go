@@ -17,8 +17,31 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	sctestutil "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
+
+func narrowTestInstruments(t *testing.T) (*telemetry.Instruments, *sdkmetric.ManualReader) {
+	t.Helper()
+	reader := sdkmetric.NewManualReader()
+	inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return inst, reader
+}
+
+func goReachabilityRepositoryFact(repositoryID string) facts.Envelope {
+	return sctestutil.PackageConsumptionFactWithRange("fact:11327:"+repositoryID, goCrossScopeTestPackage, repositoryID, "v1.0.0")
+}
+
+func goEvidenceWrite(pairs ...GoEvidenceGeneration) SupplyChainImpactWrite {
+	write := retractTestWrite()
+	write.GoEvidence = pairs
+	return write
+}
 
 // pairsLoader is a loader with the pairs seam: it resolves two of the three go scopes
 // the filter names and returns evidence for both.

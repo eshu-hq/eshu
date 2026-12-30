@@ -18,6 +18,31 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
+const rescore9878CVE = "CVE-2026-9001"
+
+func rescore9878BaseEnvelopes(cvss float64, epssProb, epssPct, scoreDate string, withKEV bool) []facts.Envelope {
+	envelopes := []facts.Envelope{
+		testutil.VulnerabilityCVEFact("cve-9878", rescore9878CVE, cvss),
+		testutil.VulnerabilityAffectedPackageFact("affected-9878", rescore9878CVE, testutil.PackageID, "npm", "example", "1.2.3", "1.3.0"),
+		testutil.PackageConsumptionFactWithRange("consume-9878", testutil.PackageID, testutil.RepositoryID, "1.2.3"),
+		testutil.VulnerabilityEPSSFact("epss-9878", rescore9878CVE, epssProb, epssPct),
+	}
+	envelopes[3].Payload["score_date"] = scoreDate
+	if withKEV {
+		envelopes = append(envelopes, testutil.VulnerabilityKEVFact("kev-9878", rescore9878CVE))
+	}
+	return envelopes
+}
+
+func mustRescore9878Finding(t *testing.T, envelopes []facts.Envelope) SupplyChainImpactFinding {
+	t.Helper()
+	findings := BuildSupplyChainImpactFindings(envelopes)
+	if len(findings) != 1 {
+		t.Fatalf("len(findings) = %d, want 1: %#v", len(findings), findings)
+	}
+	return findings[0]
+}
+
 // TestEnrichmentChangeReportsChangedCVE9878 pins the trigger precondition:
 // a pass whose only difference from the scope's previous generation is an
 // enrichment change (lowered EPSS with a newer score_date, or a new KEV

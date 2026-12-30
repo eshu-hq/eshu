@@ -468,7 +468,6 @@ func TestMavenVersionCompareFollowsQualifierOrdering(t *testing.T) {
 	}
 }
 
-// vulnerabilityAffectedPackageMavenRangeFact, vulnerabilityAffectedPackageMalformedRangeFact,
-// vulnerabilityAffectedPackageRawRangeFact, assertContainsString, and
-// compareSign live in version_match_helpers_test.go
-// (split out to keep this file under the repo's 500-line cap).
+// Shared vulnerabilityAffectedPackage* and assertion helpers live in
+// supplychain/testutil/version_match.go (split out to keep this file
+// under the repo's 500-line cap).

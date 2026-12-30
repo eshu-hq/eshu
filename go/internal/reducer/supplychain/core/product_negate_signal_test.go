@@ -112,3 +112,29 @@ func TestBuildAuthorizedImpactFindingsKeepsNegatedExclusionCount(t *testing.T) {
 		})
 	}
 }
+
+func TestSupplyChainImpactHandlerReportsCPEConsumptionMatches(t *testing.T) {
+	t.Parallel()
+
+	scopeFacts := []facts.Envelope{
+		testutil.VulnerabilityCVEFact("cve-1", "CVE-2026-0951", 8.6),
+		testutil.VulnerabilityAffectedProductWithRangeFact(
+			"prod-1", "CVE-2026-0951",
+			"cpe:2.3:a:apache:tomcat:*:*:*:*:*:*:*:*",
+			"match-1", true,
+			"9.0.0", "", "9.0.80", "",
+		),
+		testutil.MavenConsumptionFact("consume-1", "pkg:maven/org.apache.tomcat/tomcat@9.0.80", "repo-legacy", "9.0.80"),
+	}
+
+	result := handleSupplyChainImpactForSignal(t, scopeFacts)
+
+	// The literal is the operator-facing contract; do not route it through the constant.
+	got, ok := result.SubSignals["cpe_consumption_matches"]
+	if !ok {
+		t.Fatal("SubSignals[\"cpe_consumption_matches\"] missing; an operator cannot tell a clean pass from an unreported one")
+	}
+	if got != 1 {
+		t.Fatalf("SubSignals[\"cpe_consumption_matches\"] = %v, want 1", got)
+	}
+}

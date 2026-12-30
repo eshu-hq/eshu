@@ -10,15 +10,18 @@
 // facade_types.go, and facade_funcs.go; forwards with no caller anywhere in
 // the tree are deleted rather than kept as dead shims (#13610).
 //
-// The sibling-scoped test suites that once exercised sibling behavior
-// through the facade now live with their owning siblings as black-box
-// (<sibling>_test) suites (#13628). Their shared, non-core-dependent
-// fixture builders live in supplychain/testutil (which must never import
-// this package or any sibling) and their shared finding-typed assertions
-// in supplychain/findingtest. What remains here is what belongs here:
-// tests of this package's own handler, evidence loading, and facade, the
-// core-interface doubles rooted in impact_test.go, and suites still
-// coupled to core through unexported or handler-orchestration paths.
+// All non-handler sibling-scoped test suites now live with their owning
+// siblings (advisory, evaluate, evidence, fanout, finding, reach, suppress,
+// version, winners, and writer) as black-box (<sibling>_test) suites. Their
+// shared, non-core-dependent fixture builders live in supplychain/testutil
+// (which must never import this package or any sibling) and their shared
+// finding-typed assertions in supplychain/findingtest. The tests remaining in
+// this package are strictly core-owned: SupplyChainImpactHandler integration
+// tests (multi-round evidence loading, attachment/readiness waits, scoped and
+// authorized passes, handler-level fan-out/writer/signal wiring), core-only
+// unexported unit tests and compile-time port bindings, facade parity tests
+// (facade_forwarding_parity_test.go, facade_test.go), proof-seam census tests,
+// and core-coupled test doubles rooted in impact_test.go and export_test.go.
 // Remaining tests use testutil and findingtest directly like the relocated
 // suites do.
 //
@@ -143,7 +146,7 @@
 // fact_records; observed stuck 87+ min on QA holding the single-flight
 // advisory lock with zero commits). After-measurement is hermetic:
 // TestWinnersMaintainerSkipsStartupFullWhenWatermarkExists plus the
-// winners_maintainer_test.go positive/negative/error triple, full
+// winners/maintainer_test.go positive/negative/error triple, full
 // supplychain/core suite green (0.834s), no new hot path (seed runs once
 // per restart, not per tick). Live QA proof (R advancing post-deploy) is
 // owned by the post-merge rollout, not this change.

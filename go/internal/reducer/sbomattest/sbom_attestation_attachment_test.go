@@ -490,11 +490,10 @@ func ociImageReferrerFact(
 	}
 }
 
-// assertContainsString is a local copy of the reducer root's generic
-// case-insensitive containment assertion (see
-// version_match_helpers_test.go there); it carries no
-// sbom_attestation-specific logic, so it is duplicated here rather than
-// exported cross-package for a single test-only helper.
+// assertContainsString is a local copy of the generic case-insensitive
+// containment assertion (cf. supplychain/testutil/version_match.go); it
+// carries no sbom_attestation-specific logic, so it is kept local rather
+// than adding a cross-package testutil import for a single helper.
 func assertContainsString(t *testing.T, values []string, want string) {
 	t.Helper()
 	for _, value := range values {
