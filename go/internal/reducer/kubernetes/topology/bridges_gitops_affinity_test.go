@@ -210,12 +210,19 @@ func TestGitOpsAffinityHelpers(t *testing.T) {
 			}
 		}
 		// Non-trailing deployment-tier cluster conflicts in server hostnames must reject
-		// even when "prod" is a short cluster ID in knownClusters.
+		// even when "prod" is a short cluster ID in knownClusters, including when
+		// the target cluster ID carries no recognized environment token.
 		for _, hostURL := range []string{"https://prod-api.eks.example.com", "https://api.prod.eks.example.com"} {
 			app := ArgoApplicationIdentity{Name: "payments", DestinationServer: hostURL}
 			if externalAppCompatibleWithCluster(app, "spoke-b-qa", nil, []string{"spoke-b-qa", "prod"}) {
 				t.Fatalf("deployment-tier host %q should be rejected for spoke-b-qa when prod is in knownClusters", hostURL)
 			}
+			if externalAppCompatibleWithCluster(app, "cluster-alpha", nil, []string{"cluster-alpha", "prod"}) {
+				t.Fatalf("deployment-tier host %q should be rejected for envless cluster-alpha when prod is in knownClusters", hostURL)
+			}
+		}
+		if externalAppCompatibleWithCluster(ArgoApplicationIdentity{Name: "payments-prod", DestinationServer: "https://22222.eks.example.com"}, "cluster-alpha", nil, []string{"cluster-alpha", "prod"}) {
+			t.Fatal("payments-prod should be rejected for envless cluster-alpha when prod is in knownClusters")
 		}
 	})
 
