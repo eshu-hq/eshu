@@ -21,7 +21,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/lib/golden-corpus-git.sh"
 
 # ESHU_MCP_REF and ESHU_API_REF pin the satellite releases whose serving
 # binaries the gates run after in-tree retirement (#9670, #11453, #13260).
-: "${ESHU_MCP_REF:=v0.3.0}"
+: "${ESHU_MCP_REF:=v0.3.1}"
 : "${ESHU_API_REF:=42782a9bdac252c42d288357aba4fdd6b58541cf}"
 
 # build_satellite_bin clones the satellite at ESHU_MCP_REF and builds
