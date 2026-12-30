@@ -227,8 +227,10 @@ if [[ "$#" -eq 0 ]]; then
 		esac
 	}
 	# Replace the first build step's push: line with the given line(s).
+	# Pass multiline YAML via ENVIRON rather than awk -v so POSIX/BSD awk
+	# does not reject physical newlines (#13638).
 	seed_push() {
-		awk -v repl="$1" '/^          push: / && !done { print repl; done = 1; next } { print }' \
+		ESHU_REPL="$1" awk '/^          push: / && !done { print ENVIRON["ESHU_REPL"]; done = 1; next } { print }' \
 			"$workflow" >"${scratch}/seed.yml"
 	}
 	fenced="          push: \${{ github.event_name != 'pull_request' }}"
@@ -250,8 +252,8 @@ if [[ "$#" -eq 0 ]]; then
 
 	# Push-capable steps added to a non-exempt job.
 	seed_step() {
-		awk -v step="$1" '/^  [A-Za-z][A-Za-z0-9_-]*:$/ { job = $0 } { print }
-			job == "  verify-reproducibility:" && /^    steps:$/ { print step }' \
+		ESHU_STEP="$1" awk '/^  [A-Za-z][A-Za-z0-9_-]*:$/ { job = $0 } { print }
+			job == "  verify-reproducibility:" && /^    steps:$/ { print ENVIRON["ESHU_STEP"] }' \
 			"$workflow" >"${scratch}/seed.yml"
 	}
 	step_guard='without the exact no-PR fence'
@@ -262,7 +264,7 @@ if [[ "$#" -eq 0 ]]; then
 		'docker buildx build --output type=registry .' \
 		$'|\n          "${CRANE_BIN}" copy a b' \
 		$'|\n          docker buildx build \\\n            --push .'; do
-		seed_step "      - run: ${cmd//\\/\\\\}"
+		seed_step "      - run: ${cmd}"
 		expect_violation "${scratch}/seed.yml" "${step_guard}" "unfenced run '${cmd}'"
 	done
 	for name in 'Install cosign' 'Sign Docker image' 'Log in to Container Registry'; do
