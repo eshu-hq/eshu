@@ -426,6 +426,7 @@ ifa_live_gate_common_seams=(
 	# the Odù stays in the determinism-only table (the fault cells drive the
 	# committed cassette JSON, never the Odù source).
 	'go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer.go|go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer.go'
+	'go/internal/storage/cypher/cloud/aws/iam/secrets_graph_cypher.go|go/internal/storage/cypher/cloud/aws/iam/secrets_graph_cypher.go'
 	'testdata/cassettes/authenticatesvaultrole/**|testdata/cassettes/authenticatesvaultrole/ifa-authenticates-vault-role-family.json'
 	'go/tools/internal/ifa/testdata/authenticatesvaultrole/**|go/tools/internal/ifa/testdata/authenticatesvaultrole/ifa-authenticates-vault-role-family-expected-edges.json'
 	'scripts/lib/ifa_fault_injection_authenticates_vault_role_cells.sh|scripts/lib/ifa_fault_injection_authenticates_vault_role_cells.sh'
