@@ -395,7 +395,8 @@ Guardrails:
 
 Relationship extractors that match candidates by repository alias resolve those
 aliases against a catalog derived from `repository` facts.
-`relationships.RepositoryCatalogEntry` (`relationships/catalog.go`) is the single
+`relationships.RepositoryCatalogEntry` (`go/internal/contract/relationship/catalog.go`,
+aliased by `go/internal/relationships/catalog_matcher.go`) is the single
 source of truth for that derivation: it turns a decoded repository fact payload
 into a `CatalogEntry` (RepoID plus its aliases). The Postgres streaming commit
 path and Ifá's offline derived catalog both call it, so a generation's
