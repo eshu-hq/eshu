@@ -71,7 +71,7 @@ gates:
     category: hygiene
     layer: hygiene
     purpose: "Fails when AGENTS.md or docs/internal/ Markdown cites a missing path or Go test; docs/internal/ uses a shrink-only ledger, root AGENTS.md allows zero."
-    tier: pre-commit
+    tier: pre-pr
     blocking: true
     triggers:
       # Tree mode resolves every citation against the whole tracked tree, so a

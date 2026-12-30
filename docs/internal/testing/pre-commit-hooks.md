@@ -51,7 +51,9 @@ build as the host binary, and a mismatched toolchain fails `plugin.Open`.
 | `no-ephemeral-docs` | commit | `verify-no-ephemeral-docs.sh` — blocks new ephemeral evidence, review, and plan files (including `go/**/evidence-*.md`) and newly added PR evidence markers in `go/**/*.md` |
 | `go-package-docs` | commit | `verify-package-docs.sh` (new packages need doc.go/README.md) |
 | `capability-surface-inventory` | commit | the `surface_stale` drift gate (run the generator after catalog/command changes) |
-| `review-attest-pre-push` | **push** | an agent push needs a matching review receipt; a human push passes with a logged line ([details below](#review-receipt-on-agent-pushes)). The first push-stage hook, so a later hook cannot dirty the tree before the check. |
+| `review-attest-pre-push` | **manual** (opt-in) | an agent push needs a matching review receipt; a human push passes with a logged line ([details below](#review-receipt-on-agent-pushes)). `pre-commit install --hook-type pre-push` does not install it; see [Opt-in manual hooks](#opt-in-manual-hooks). |
+| `naming-glue-gate` | **manual** (opt-in) | model-judged glued-compound directory names (`naming.md` rule 3). It calls the DeepSeek API, so it needs a key, and it fails open without one. CI does not re-run it. |
+| `agent-doc-refs` | **manual** (opt-in) | `verify-agent-hygiene.yml` — every path and Go test named in `AGENTS.md` and `docs/internal/` resolves (`scripts/verify-agent-doc-refs.py`). Also a `make pre-push` floor gate. |
 | `go-gosec` | **push** | the gosec security gate on the changed packages. Also in `make pre-push` as `gosec-changed` (#8326), so it runs twice per push (0.3-8 s for changed packages; a change to a trigger file such as `go/go.mod` scans the whole module, 40-85 s). Fails closed (#8335): a non-zero gosec exit (143 is SIGTERM), a missing, empty or unparsable result, zero files scanned, a scanned file count that differs from `go list`, or a package with Go errors fails the run. |
 | `go-telemetry-coverage` | **push** | the telemetry-coverage gate (a new metric or pipeline stage must be reflected in `docs/internal/observability/telemetry-coverage.md`, and the doc must not drift from `instruments.go`). Diffs the branch against origin/main. |
 | `docs-build-changed` | **push** | the docs build (`mkdocs build --strict` on changed docs/navigation/project-guidance files). Bounded by `ESHU_DOCS_BUILD_TIMEOUT_SECONDS` (default 600); fails closed past the bound (#7983). |
@@ -68,10 +70,11 @@ hooks use a plugin-stripped config copy.
 
 - The commit-stage gates are fast — do **not** `git commit --no-verify`. The
   slow gates (gosec, telemetry) run at **push**. A person may skip
-  local push hooks with `git push --no-verify`; an agent never does, because
-  `review-attest-pre-push` enforces its receipt there and only the owner can
-  grant a skip after seeing the hook's output. Either way CI re-checks every
-  gate and is the non-bypassable source of truth.
+  local push hooks with `git push --no-verify`; an agent never does, and it
+  never skips the receipt check described in [Review receipt on agent
+  pushes](#review-receipt-on-agent-pushes). Only the owner can grant a skip
+  after seeing the hook's output. Either way CI re-checks every gate and is the
+  non-bypassable source of truth.
 - Versions track CI automatically: the wrapper reads the `golangci-lint` and
   `gosec` pins from `.github/workflows/test.yml` and `security-scan.yml`.
 - The `no-private-identifiers` hooks scan added lines and commit messages only,
@@ -82,6 +85,32 @@ hooks use a plugin-stripped config copy.
   content prints as file and line, and a hit in a commit message as
   `commit-message line N`.
 - Implementation: `scripts/dev/precommit-go.sh` and `.pre-commit-config.yaml`.
+
+## Opt-in manual hooks
+
+Three hooks are for maintainers and agents, not for a contributor's first
+commit. `naming-glue-gate` needs a DeepSeek API key, `review-attest-pre-push`
+classifies agent pushes and reads a review receipt, and `agent-doc-refs`
+checks `AGENTS.md` and `docs/internal/` citations. They sit in the `manual`
+stage of `.pre-commit-config.yaml`, so `pre-commit install` and
+`pre-commit install --hook-type pre-push` never run them. A contributor needs
+no key and no receipt. Their CI gates and the `make pre-push` floor are
+unchanged.
+
+Run one on demand:
+
+```bash
+pre-commit run --hook-stage manual naming-glue-gate
+pre-commit run --hook-stage manual agent-doc-refs --all-files
+pre-commit run --hook-stage manual review-attest-pre-push \
+  --remote-name origin --remote-url <url> \
+  --local-branch refs/heads/<branch> --remote-branch refs/heads/<branch>
+```
+
+Name the hook id every time: a bare `--hook-stage manual` runs all three, and
+`review-attest-pre-push` fails without push refs. It reads the push refs from the `PRE_COMMIT_*` variables,
+so a manual run must pass the four flags above. To check every ref of a push,
+install `scripts/dev/pre-push-review-attest.sh` as a native git pre-push hook.
 
 ## Review receipt on agent pushes
 

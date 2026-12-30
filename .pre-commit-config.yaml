@@ -5,6 +5,27 @@
 #   pre-commit install --install-hooks
 #   pre-commit install --hook-type pre-push
 #
+# The default install runs contributor-safe hooks only: no API key, no agent
+# harness, no review receipt. Three maintainer/agent-only hooks sit in the
+# opt-in `manual` stage, so neither `pre-commit install` nor
+# `pre-commit install --hook-type pre-push` ever runs them:
+#
+#   naming-glue-gate         needs a DeepSeek API key (model-judged naming check)
+#   review-attest-pre-push   classifies agent pushes and checks a review receipt
+#   agent-doc-refs           verifies AGENTS.md / docs/internal citations
+#
+# Maintainers and agents run them on demand:
+#
+#   pre-commit run --hook-stage manual naming-glue-gate
+#   pre-commit run --hook-stage manual agent-doc-refs --all-files
+#   pre-commit run --hook-stage manual review-attest-pre-push \
+#     --remote-name ... (push refs; see the hook's own comment below)
+#
+# Always name the hook id: a bare `--hook-stage manual` runs all three, and
+# review-attest-pre-push refuses without push refs. `manual` hooks never run
+# during a commit or push on their own. Their CI gates and the `make pre-push`
+# floor are unchanged. See docs/internal/testing/pre-commit-hooks.md.
+#
 # The Go hooks bootstrap golangci-lint / gosec at the CI-pinned versions using
 # the local `go` toolchain on first run (cached under .git/eshu-precommit), so
 # they match CI exactly. See scripts/dev/precommit-go.sh.
@@ -71,12 +92,17 @@ repos:
         files: '^((AGENTS|CLAUDE)\.md|\.agent-kit-version|scripts/(ci/install-eshu-agent-kit\.sh|verify-agent-canon\.sh|test-verify-agent-hygiene\.sh))$'
         pass_filenames: false
 
+      # Opt-in (manual stage): a maintainer/agent check that AGENTS.md and
+      # docs/internal citations resolve. A contributor commit does not need it;
+      # CI (verify-agent-hygiene.yml) and `make pre-push` still enforce it.
+      # Run: pre-commit run --hook-stage manual agent-doc-refs
       - id: agent-doc-refs
         name: AGENTS.md citations resolve (paths and Go test names)
         entry: python3 scripts/verify-agent-doc-refs.py
         language: system
         always_run: true
         pass_filenames: false
+        stages: [manual]
 
       - id: require-named-branch
         name: commit on a named branch, not main or a detached HEAD
@@ -123,12 +149,17 @@ repos:
       # (an infrastructure problem, not a naming violation) and stays
       # pre-commit-only for now rather than also running (and re-billing) in
       # CI on every push of an already-locally-checked branch.
+      #
+      # Opt-in (manual stage): it calls the DeepSeek API, so a contributor
+      # without a key must not hit it on every commit. Maintainers run it with
+      # `pre-commit run --hook-stage manual naming-glue-gate`.
       - id: naming-glue-gate
         name: no glued-compound directory names (DeepSeek-judged, staged content)
         entry: scripts/verify-naming-glue-gate.sh --staged
         language: script
         always_run: true
         pass_filenames: false
+        stages: [manual]
 
       - id: no-ai-attribution-content
         name: no AI attribution (staged content)
@@ -282,6 +313,16 @@ repos:
       # pre-commit hands a pre-push hook only the first qualifying ref of a
       # push; that limit is documented in scripts/dev/pre-push-review-attest.sh
       # and docs/internal/testing/pre-commit-hooks.md.
+      #
+      # Opt-in (manual stage): only maintainers and agents work under the
+      # receipt regime, so a contributor's `git push` does not run it. The
+      # script reads the push refs from PRE_COMMIT_* variables, so a manual run
+      # must supply them:
+      #   pre-commit run --hook-stage manual review-attest-pre-push \
+      #     --remote-name origin --remote-url <url> \
+      #     --local-branch refs/heads/<branch> --remote-branch refs/heads/<branch>
+      # or install scripts/dev/pre-push-review-attest.sh as a native git
+      # pre-push hook, which checks every ref of a push.
       - id: review-attest-pre-push
         name: review receipt for agent pushes
         entry: scripts/dev/pre-push-review-attest.sh
@@ -290,7 +331,7 @@ repos:
         pass_filenames: false
         require_serial: true
         verbose: true
-        stages: [pre-push]
+        stages: [manual]
 
       # gosec is slow on Go 1.26 (per-package SSA); run it at push time, not on
       # every commit.
