@@ -230,6 +230,11 @@ open; the cap is already satisfied without them.
   dependency runs root → family and never the other way.
 - `internal/facts/encode` — `StableID` and the payload pointer/JSON-shape
   helpers shared with the nested families.
+- `internal/facts/envelope` (`package factenvelope`) — SDK/internal envelope
+  conversion adapter. Unlike the nested fact families above, `envelope/`
+  imports root `internal/facts` (the reverse direction, recorded under the
+  `cf9956f504` carve-out `from:@children,!self/envelope self` in
+  `specs/agents-invariant-audit/imports-2.tsv`) and root never imports it.
 
 Nothing else, except that the supply-impact snapshot declarations
 (`impact_snapshot.go`) also name `internal/contract/model/supply` (snapshot

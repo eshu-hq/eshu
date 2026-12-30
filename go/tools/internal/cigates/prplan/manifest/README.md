@@ -1,6 +1,6 @@
 # prplan/manifest
 
-Focused CI gate family split out of `go/tools/internal/cigates/`. The root
-`cigates` package composes these checks through `DriftCheck` and the
-registry selectors; this subpackage owns only its own family logic and does
-not import the parent package.
+PR-plan workflow manifest parsing and caller-stem validation split out of
+`go/tools/internal/cigates/`. Imported directly by `cigates` and
+`devcmd/ci-gates` for PR workflow plan validation; owns only manifest parsing
+and validation and does not import the parent `cigates` package.

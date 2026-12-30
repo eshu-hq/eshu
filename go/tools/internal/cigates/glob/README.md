@@ -1,6 +1,6 @@
 # glob
 
-Focused CI gate family split out of `go/tools/internal/cigates/`. The root
-`cigates` package composes these checks through `DriftCheck` and the
-registry selectors; this subpackage owns only its own family logic and does
-not import the parent package.
+Focused glob-matching utility split out of `go/tools/internal/cigates/`.
+Imported directly by `cigates`, `evidencecontinuity`, and `devcmd/ci-gates`
+for CI path-trigger matching; owns only glob matching logic and does not
+import the parent `cigates` package.
