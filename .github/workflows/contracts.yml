@@ -61,7 +61,7 @@ defaults:
 
 jobs:
   changes:
-    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'changes') }}
+    if: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'changes')) }}
     name: Detect contract changes
     timeout-minutes: 5
     runs-on: ubuntu-24.04
@@ -139,7 +139,7 @@ jobs:
               - 'specs/ci-pr-workflows.d/contracts.yml'
 
   factschema-test-mirror:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'factschema-test-mirror') && (needs.changes.outputs.factschema == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'factschema-diff'))) || (github.event_name == 'push' && needs.changes.outputs.factschema == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'factschema')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'factschema-test-mirror') && (needs.changes.outputs.factschema == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'factschema-diff'))) || (github.event_name == 'push' && needs.changes.outputs.factschema == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'factschema'))) }}
     name: Verify factschema-diff test mirror
     needs: [changes]
     timeout-minutes: 10
@@ -191,7 +191,7 @@ jobs:
           if-no-files-found: warn
 
   factschema-gate:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'factschema-gate') && (needs.changes.outputs.factschema == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'factschema-diff'))) || (github.event_name == 'push' && needs.changes.outputs.factschema == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'factschema')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && needs.factschema-test-mirror.result == 'success' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'factschema-gate') && (needs.changes.outputs.factschema == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'factschema-diff'))) || (github.event_name == 'push' && needs.changes.outputs.factschema == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'factschema'))) }}
     name: Verify factschema-diff gate
     needs: [changes, factschema-test-mirror]
     timeout-minutes: 10
@@ -236,7 +236,7 @@ jobs:
           if-no-files-found: warn
 
   product-claims:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'product-claims') && (needs.changes.outputs.product_claims == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'product-claim-ledger'))) || (github.event_name == 'push' && needs.changes.outputs.product_claims == 'true') || (github.event_name == 'schedule' && github.event.schedule == '23 9 * * 1') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'product-claims')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'product-claims') && (needs.changes.outputs.product_claims == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'product-claim-ledger'))) || (github.event_name == 'push' && needs.changes.outputs.product_claims == 'true') || (github.event_name == 'schedule' && github.event.schedule == '23 9 * * 1') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'product-claims'))) }}
     name: Verify product claim ledger
     needs: [changes]
     timeout-minutes: 15
@@ -301,7 +301,7 @@ jobs:
           if-no-files-found: warn
 
   scorecard-test:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scorecard-test') && (needs.changes.outputs.scorecard == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'scorecard-example-conformance'))) || (github.event_name == 'push' && needs.changes.outputs.scorecard == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scorecard')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scorecard-test') && (needs.changes.outputs.scorecard == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'scorecard-example-conformance'))) || (github.event_name == 'push' && needs.changes.outputs.scorecard == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scorecard'))) }}
     name: Scorecard example go test
     needs: [changes]
     timeout-minutes: 10
@@ -327,7 +327,7 @@ jobs:
         run: go test ./... -count=1
 
   scorecard-pagerduty-test:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scorecard-pagerduty-test') && (needs.changes.outputs.pagerduty == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'pagerduty-example-conformance'))) || (github.event_name == 'push' && needs.changes.outputs.pagerduty == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scorecard')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scorecard-pagerduty-test') && (needs.changes.outputs.pagerduty == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'pagerduty-example-conformance'))) || (github.event_name == 'push' && needs.changes.outputs.pagerduty == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scorecard'))) }}
     name: PagerDuty example go test
     needs: [changes]
     timeout-minutes: 10
@@ -353,7 +353,7 @@ jobs:
         run: go test ./... -count=1
 
   scorecard-template-collector-test:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scorecard-template-collector-test') && (needs.changes.outputs.template_collector == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'template-collector-conformance'))) || (github.event_name == 'push' && needs.changes.outputs.template_collector == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scorecard')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scorecard-template-collector-test') && (needs.changes.outputs.template_collector == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'template-collector-conformance'))) || (github.event_name == 'push' && needs.changes.outputs.template_collector == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scorecard'))) }}
     name: Template collector go test
     needs: [changes]
     timeout-minutes: 10

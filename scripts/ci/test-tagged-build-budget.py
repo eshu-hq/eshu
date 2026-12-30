@@ -84,8 +84,11 @@ class TaggedBuildBudgetTest(unittest.TestCase):
         crons = [entry.get("cron") for entry in wf["on"]["schedule"]]
         self.assertIn("15 7 * * *", crons)
         job = wf["jobs"]["tagged-builds"]
-        self.assertIn("15 7 * * *", job["if"])
-        self.assertIn("tagged-builds", job["if"])
+        self.assertEqual(
+            job["if"],
+            "${{ (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'tagged-builds')) || "
+            "github.event.schedule == '15 7 * * *' }}",
+        )
         self.assertIn("tagged-builds", wf["on"]["workflow_dispatch"]["inputs"]["task"]["options"])
 
     def test_restore_outcomes_preserve_or_discard_partial_cache(self) -> None:

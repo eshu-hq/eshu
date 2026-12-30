@@ -96,7 +96,7 @@ env:
 
 jobs:
   changes:
-    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'changes') }}
+    if: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'changes')) }}
     name: Detect Go quality changes
     timeout-minutes: 5
     runs-on: ubuntu-24.04
@@ -172,7 +172,7 @@ jobs:
               - 'specs/ci-pr-workflows.d/go-quality.yml'
 
   deadcode-self-test:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'deadcode-self-test') && (needs.changes.outputs.deadcode == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-deadcode-runner'))) || (github.event_name == 'push' && needs.changes.outputs.deadcode == 'true') || (github.event_name == 'schedule' && github.event.schedule == '15 6 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'deadcode')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'deadcode-self-test') && (needs.changes.outputs.deadcode == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-deadcode-runner'))) || (github.event_name == 'push' && needs.changes.outputs.deadcode == 'true') || (github.event_name == 'schedule' && github.event.schedule == '15 6 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'deadcode'))) }}
     name: Go deadcode runner self-test
     needs: [changes]
     timeout-minutes: 15
@@ -202,7 +202,7 @@ jobs:
         run: bash scripts/test-verify-go-deadcode.sh
 
   deadcode:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'deadcode') && (needs.changes.outputs.deadcode == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-deadcode'))) || (github.event_name == 'push' && needs.changes.outputs.deadcode == 'true') || (github.event_name == 'schedule' && github.event.schedule == '15 6 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'deadcode')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'deadcode') && (needs.changes.outputs.deadcode == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-deadcode'))) || (github.event_name == 'push' && needs.changes.outputs.deadcode == 'true') || (github.event_name == 'schedule' && github.event.schedule == '15 6 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'deadcode'))) }}
     name: Go deadcode
     needs: [changes]
     timeout-minutes: 30
@@ -238,7 +238,7 @@ jobs:
         run: exec bash scripts/verify-go-deadcode.sh
 
   fuzz-self-test:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'fuzz-self-test') && (needs.changes.outputs.fuzz == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-fuzz-runner'))) || (github.event_name == 'push' && needs.changes.outputs.fuzz == 'true') || (github.event_name == 'schedule' && github.event.schedule == '45 7 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'fuzz')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'fuzz-self-test') && (needs.changes.outputs.fuzz == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-fuzz-runner'))) || (github.event_name == 'push' && needs.changes.outputs.fuzz == 'true') || (github.event_name == 'schedule' && github.event.schedule == '45 7 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'fuzz'))) }}
     name: Go fuzz runner self-test
     needs: [changes]
     timeout-minutes: 15
@@ -271,7 +271,7 @@ jobs:
         run: bash scripts/test-verify-parser-fuzz-coverage.sh
 
   fuzz:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'fuzz') && (needs.changes.outputs.fuzz == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-fuzz'))) || (github.event_name == 'push' && needs.changes.outputs.fuzz == 'true') || (github.event_name == 'schedule' && github.event.schedule == '45 7 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'fuzz')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'fuzz') && (needs.changes.outputs.fuzz == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-fuzz'))) || (github.event_name == 'push' && needs.changes.outputs.fuzz == 'true') || (github.event_name == 'schedule' && github.event.schedule == '45 7 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'fuzz'))) }}
     name: Go fuzz
     needs: [changes]
     timeout-minutes: 75
@@ -354,7 +354,7 @@ jobs:
           retention-days: 30
 
   mutation-self-test:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'mutation-self-test') && (needs.changes.outputs.mutation == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-mutation-runner'))) || (github.event_name == 'push' && needs.changes.outputs.mutation == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'mutation')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'mutation-self-test') && (needs.changes.outputs.mutation == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-mutation-runner'))) || (github.event_name == 'push' && needs.changes.outputs.mutation == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'mutation'))) }}
     name: Go mutation runner self-test
     needs: [changes]
     timeout-minutes: 15
@@ -381,7 +381,7 @@ jobs:
         run: bash scripts/test-verify-go-mutation.sh
 
   mutation-shards:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'mutation-shards') && (needs.changes.outputs.mutation == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-mutation'))) || (github.event_name == 'push' && needs.changes.outputs.mutation == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'mutation')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'mutation-shards') && (needs.changes.outputs.mutation == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-mutation'))) || (github.event_name == 'push' && needs.changes.outputs.mutation == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'mutation'))) }}
     name: Go mutation shard (${{ matrix.shard }}/4)
     needs: [changes]
     strategy:
@@ -499,7 +499,7 @@ jobs:
         run: test "$SHARD_RESULT" = success
 
   race-graph-writes:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'race-graph-writes') && (needs.changes.outputs.race_graph_writes == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'race-graph-writes'))) || (github.event_name == 'push' && needs.changes.outputs.race_graph_writes == 'true') || (github.event_name == 'schedule' && github.event.schedule == '30 18 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'race-graph-writes')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'race-graph-writes') && (needs.changes.outputs.race_graph_writes == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'race-graph-writes'))) || (github.event_name == 'push' && needs.changes.outputs.race_graph_writes == 'true') || (github.event_name == 'schedule' && github.event.schedule == '30 18 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'race-graph-writes'))) }}
     name: Race graph writes
     needs: [changes]
     runs-on: ubuntu-24.04
