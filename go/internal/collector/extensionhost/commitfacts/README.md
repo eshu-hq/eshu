@@ -1,7 +1,7 @@
 # commitfacts
 
-Extension-host HTTP layer that commits claimed facts to the claim plane,
-extracted from `go/internal/collector/extensionhost` under #13636.
+Extension-host HTTP layer that commits claimed facts to the claim plane
+for `go/internal/collector/extensionhost`.
 
 ## What lives here
 

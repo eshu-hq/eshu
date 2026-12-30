@@ -4,7 +4,6 @@
 package commitfacts
 
 import (
-	"context"
 	"strconv"
 	"time"
 
@@ -164,32 +163,6 @@ func commitGrantedCoreKindResult(item workflow.WorkItem) sdkcollector.Result {
 		FactCount: 1,
 	}}
 	return result
-}
-
-// commitRecordingRunner mirrors the in-tree recordingRunner: it records the
-// requests it receives and replays one canned result.
-type commitRecordingRunner struct {
-	results []sdkcollector.Result
-	result  sdkcollector.Result
-	err     error
-}
-
-func (r *commitRecordingRunner) RunCollector(_ context.Context, request extensionhost.Request) (sdkcollector.Result, error) {
-	if r.err != nil {
-		return sdkcollector.Result{}, r.err
-	}
-	return r.result, nil
-}
-
-// commitRecordingStatusRecorder mirrors the in-tree recordingStatusRecorder.
-type commitRecordingStatusRecorder struct {
-	statuses []extensionhost.StatusRecord
-	err      error
-}
-
-func (r *commitRecordingStatusRecorder) RecordExtensionStatus(_ context.Context, status extensionhost.StatusRecord) error {
-	r.statuses = append(r.statuses, status)
-	return r.err
 }
 
 // commitTfstateClaim mirrors the in-tree tfstate claim derivation for one

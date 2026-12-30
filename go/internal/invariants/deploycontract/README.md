@@ -1,7 +1,7 @@
 # deploycontract
 
-Non-Go deploy contract tests, evicted from `go/internal/runtime` under
-#13636. The package has no production code: every test pins a file outside
+Non-Go deploy contract tests separated from `go/internal/runtime`.
+The package has no production code: every test pins a file outside
 the Go tree (Compose YAML, Helm charts, deploy checkout pins, workflow
 YAML, Dockerfiles, deployment docs) and fails closed on drift.
 

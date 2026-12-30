@@ -1,7 +1,7 @@
 # vulnconfig
 
-Vulnerability-intelligence policy and config surface, extracted from
-`go/internal/workflow` under #13636. Storage-neutral value contracts with
+Vulnerability-intelligence policy and config surface for
+`go/internal/workflow`. Storage-neutral value contracts with
 `Validate` methods; no planning, scheduling, or persistence lives here.
 
 ## What lives here

@@ -147,13 +147,19 @@ func validateDurableCollectorConfiguration(kind scope.CollectorKind, enabled boo
 		return ValidatePackageRegistryCollectorConfiguration(raw)
 	}
 	if kind == scope.CollectorVulnerabilityIntelligence {
-		return vulnconfig.ValidateVulnerabilityIntelligenceCollectorConfiguration(raw)
+		if err := vulnconfig.ValidateVulnerabilityIntelligenceCollectorConfiguration(raw); err != nil {
+			return fmt.Errorf("validate vulnerability intelligence collector configuration: %w", err)
+		}
+		return nil
 	}
 	if kind == scope.CollectorSBOMAttestation {
 		return ValidateSBOMAttestationCollectorConfiguration(raw)
 	}
 	if kind == scope.CollectorSecurityAlert {
-		return vulnconfig.ValidateSecurityAlertCollectorConfiguration(raw)
+		if err := vulnconfig.ValidateSecurityAlertCollectorConfiguration(raw); err != nil {
+			return fmt.Errorf("validate security alert collector configuration: %w", err)
+		}
+		return nil
 	}
 	if kind == scope.CollectorCICDRun {
 		return ValidateCICDRunCollectorConfiguration(raw)

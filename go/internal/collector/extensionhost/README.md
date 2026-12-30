@@ -436,7 +436,7 @@ check live in `storage/postgres/facts/carry`.
 
 ## Core commit handler
 
-The handler lives in `./commitfacts` (extracted under #13636).
+The handler lives in `./commitfacts`.
 `CommitHandler` serves the core side of `POST /workflow.v1/CommitClaimFacts`: admission first, then `collector.CommitClaimFacts` with a per-kind scope builder mirroring `mapping.go`; `{"ok":true}` only after COMMIT.
 
 `CommitRouter` (`NewCommitRouter`, mounted by `NewCommitClaimFactsRouterMux`) serves several instances on one listener. It runs the handler's envelope gates once, then sends each request to the handler for the instance named at `claim.instance_id` in the result echo. There is no default route: a missing instance id answers 400 and an unconfigured one 403, and neither probes an epoch nor commits. Both carry `workflowv1.CodeInvalid`, the only terminal-invalid code workflow.v1 defines. Construction refuses an empty table, a blank key, keys that collide after trimming, a nil handler, or a key that differs from the handler's bound instance. The table never changes after construction, so concurrent dispatch needs no locking and no request is serialized behind another. Operators see a routing refusal as the 400/403 workflow.v1 envelope on the commit listener, and the ingester logs the configured route count at startup (`runtime.commit_listener.routes_configured`).

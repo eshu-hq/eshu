@@ -1,7 +1,7 @@
 # claimplane
 
-HTTP claim-plane RPC clients for the workflow control plane, extracted from
-`go/internal/workflow` under #13636. The package owns transport only: leases,
+HTTP claim-plane RPC clients for the workflow control plane
+(`go/internal/workflow`). The package owns transport only: leases,
 fencing, and durable mutation stay in the control plane and storage.
 
 ## What lives here
