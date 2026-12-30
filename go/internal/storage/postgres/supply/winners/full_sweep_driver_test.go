@@ -193,11 +193,11 @@ func winnersDirtyLogWriterFiles(sources map[string]string) []string {
 // The capture functions write staging only since migration 310 (latest
 // definitions 310, 355, 383, and 384).
 var winnersDirtyLogLockedWriters = []string{
-	"full_sweep_marks.go",
-	"full_sweep_range.go",
-	"keyed_settle_sql.go",
-	"sharding.go",
-	"staging_collapse.go",
+	"supply/winners/full_sweep_marks.go",
+	"supply/winners/full_sweep_range.go",
+	"supply/winners/keyed_settle_sql.go",
+	"supply/winners/sharding.go",
+	"supply/winners/staging_collapse.go",
 }
 
 // TestWinnersDirtyLogWritersHoldTheResweepLock guards the one-snapshot
@@ -206,21 +206,35 @@ var winnersDirtyLogLockedWriters = []string{
 // be added here only after it is proven to run under the lock. The seeded
 // half shows the scan catches a planted writer.
 func TestWinnersDirtyLogWritersHoldTheResweepLock(t *testing.T) {
-	entries, err := os.ReadDir(".")
+	postgresRoot := filepath.Join("..", "..")
+	sources := map[string]string{}
+	err := filepath.WalkDir(postgresRoot, func(path string, e os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if e.IsDir() {
+			if e.Name() == "migrations" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		name := e.Name()
+		if filepath.Ext(name) != ".go" || strings.HasSuffix(name, "_test.go") {
+			return nil
+		}
+		raw, readErr := os.ReadFile(path)
+		if readErr != nil {
+			return readErr
+		}
+		rel, relErr := filepath.Rel(postgresRoot, path)
+		if relErr != nil {
+			return relErr
+		}
+		sources[filepath.ToSlash(rel)] = string(raw)
+		return nil
+	})
 	if err != nil {
 		t.Fatal(err)
-	}
-	sources := map[string]string{}
-	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() || filepath.Ext(name) != ".go" || strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		raw, err := os.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		sources[name] = string(raw)
 	}
 	if got := winnersDirtyLogWriterFiles(sources); strings.Join(got, ",") != strings.Join(winnersDirtyLogLockedWriters, ",") {
 		t.Fatalf("dirty-log writers = %v, want %v (prove a new writer holds the resweep lock first)", got, winnersDirtyLogLockedWriters)

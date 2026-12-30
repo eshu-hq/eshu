@@ -16,9 +16,13 @@
 //
 // All maintainer resweep paths run under transaction-scoped advisory locks
 // (global single-flight for full sweeps and legacy single-shard ticks; shared
-// global + per-shard advisory locks for sharded keyed ticks), stamp monotonic
-// watermarks and contract versions, and wake waiting reducer items both inside
-// the stamp transaction and via a detached bounded post-commit re-wake.
+// global + per-shard advisory locks for sharded keyed ticks) and stamp
+// monotonic watermarks and contract versions. [SupplyChainImpactWinnersStore.ResweepWinners]
+// and [SupplyChainImpactWinnersStore.ResweepWinnersKeyed] wake waiting reducer
+// items both inside the stamp transaction and via a detached bounded
+// post-commit re-wake, [SupplyChainImpactWinnersStore.ResweepWinnersKeyedShard]
+// gates both wakes on shouldWakeWinnersShard, and bounded full sweeps run only
+// the post-commit wake in a separate 2 s lock_timeout transaction.
 //
 // This package must not import the postgres root package or any upward layer
 // (reducer, projector, collector, coordinator, runtime, relationships,

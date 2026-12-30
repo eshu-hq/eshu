@@ -44,7 +44,7 @@ import (
 // The one-snapshot argument of the range drain needs every writer of the
 // dirty log to hold the resweep advisory lock. In source today: the staging
 // collapse (staging_collapse.go), the keyed settle
-// and its drains (supply_chain_impact_winners_keyed_settle*.go), the keyed
+// and its drains (keyed_settle*.go), the keyed
 // tick (keyed.go), the sweep's final scope drain
 // (full_sweep_marks.go) and the single-transaction
 // full (canonical_rebuild.go) all run after

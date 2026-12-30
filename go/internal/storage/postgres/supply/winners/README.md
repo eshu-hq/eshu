@@ -81,9 +81,12 @@ package (`reducer`, `projector`, `collector`, `coordinator`, `runtime`,
 ## Invariants
 
 - Every resweep path takes its advisory lock before reading the clock or
-  reconciling rows, stamps monotonic watermarks (`GREATEST`), and runs both an
-  in-transaction `WakeWinnersWatermark` and a detached bounded post-commit
-  re-wake (enforced by `TestWaitingWakeCensus`).
+  reconciling rows and stamps monotonic watermarks (`GREATEST`).
+  `ResweepWinners` and `ResweepWinnersKeyed` run both an in-transaction
+  `WakeWinnersWatermark` and a detached bounded post-commit re-wake,
+  `ResweepWinnersKeyedShard` gates both on `shouldWakeWinnersShard`, and
+  bounded full sweeps run only the post-commit wake in a separate 2 s
+  `lock_timeout` transaction (enforced by `TestWaitingWakeCensus`).
 - `ResweepWinners` is the sole caller of single-transaction `resweepFull`;
   all maintainer routes execute bounded full sweeps (`TestResweepFullHasOneCaller`).
 - Direct `INSERT INTO supply_chain_impact_winners_dirty_log` writes stay

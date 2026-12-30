@@ -124,8 +124,17 @@ func TestViewSupplyChainImpactTxCommitAndRollback(t *testing.T) {
 	innerRollback := &captureProbeTx{}
 	rolled := ViewSupplyChainImpactTx(innerRollback, inst, ctx, nil, 0, 0)
 	rolled.RecordRetractedImpactSupports(ctx, 9)
+	rolled.RecordStoredKeyMissing(ctx, 2)
+	rolled.RecordStoredKeyFallback(ctx, 3)
 	if err := rolled.Rollback(); err != nil {
 		t.Fatalf("Rollback() error = %v", err)
+	}
+	if rolled.pendingSupports != nil || rolled.pendingStoredKeyMissing != 0 || rolled.pendingStoredKeyFallback != 0 {
+		t.Fatalf("Rollback() left pending state: supports=%v missing=%d fallback=%d",
+			rolled.pendingSupports, rolled.pendingStoredKeyMissing, rolled.pendingStoredKeyFallback)
+	}
+	if err := rolled.Commit(); err != nil {
+		t.Fatalf("stub Commit() after Rollback() error = %v", err)
 	}
 	if got := supportsRowsByActionAndSource(t, reader); !reflect.DeepEqual(got, want) {
 		t.Fatalf("rolled back support rows changed counter to %v, want %v", got, want)

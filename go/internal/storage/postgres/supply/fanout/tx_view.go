@@ -86,5 +86,11 @@ func (t *supplyChainImpactTx) Commit() error {
 	return err
 }
 
-// Rollback rolls the transaction back.
-func (t *supplyChainImpactTx) Rollback() error { return t.tx.Rollback() }
+// Rollback clears pending support and stored-key counts and rolls the
+// transaction back.
+func (t *supplyChainImpactTx) Rollback() error {
+	t.pendingSupports = nil
+	t.pendingStoredKeyMissing = 0
+	t.pendingStoredKeyFallback = 0
+	return t.tx.Rollback()
+}
