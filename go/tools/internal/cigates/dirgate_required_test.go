@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplan/manifest"
 )
 
 // TestDirgateIsRequiredOnEveryPullRequest pins that the dirgate job is a
@@ -73,7 +74,7 @@ func TestDirgateStaysSelectedInCISmokeMode(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("ParsePRWorkflowDefinition(test.yml): ok=%v err=%v", ok, err)
 	}
-	defs := []cigates.PRWorkflowDefinition{testDef}
+	defs := []manifest.PRWorkflowDefinition{testDef}
 	for _, path := range []string{"docs/a.md", "go/internal/telemetry/x.go"} {
 		ids, err := cigates.SelectPRGateIDs(reg, defs, []string{path}, false, "smoke", map[string][]string{
 			"test.yml": {"dirgate"},
