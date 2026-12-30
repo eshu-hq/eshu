@@ -50,6 +50,83 @@ test_ifa_fault_upload_condition_mutations() {
 	fi
 }
 
+ifa_fault_extract_job_block() {
+	awk '
+		/^  fault-injection:([[:space:]]|$)/ { inside = 1; print; next }
+		inside && (/^  [A-Za-z0-9_-]+:([[:space:]]|$)/ || /^[^[:space:]#]/) { exit }
+		inside { print }
+	'
+}
+
+ifa_fault_check_diagnostic_teardown_order() {
+	local workflow="$1"
+	local job_block verify_line upload_line teardown_line
+	job_block="$(ifa_fault_extract_job_block <"${workflow}")"
+	[[ -n "${job_block}" ]] || return 1
+	verify_line="$(printf '%s\n' "${job_block}" | rg -n -- '^      - name: Verify fault-injection diagnostic completeness$' | head -1 | cut -d: -f1)" || true
+	upload_line="$(printf '%s\n' "${job_block}" | rg -n -- '^      - name: Upload fault-injection diagnostics$' | head -1 | cut -d: -f1)" || true
+	teardown_line="$(printf '%s\n' "${job_block}" | rg -n -- '^      - name: Tear down Docker services$' | head -1 | cut -d: -f1)" || true
+	[[ -n "${verify_line}" && -n "${upload_line}" && -n "${teardown_line}" ]] || return 1
+	[[ "${verify_line}" -lt "${upload_line}" && "${upload_line}" -lt "${teardown_line}" ]]
+}
+
+test_ifa_fault_teardown_order_mutation() (
+	local case_dir
+	case_dir="$(mktemp -d -t ifa-fault-teardown-order.XXXXXX)"
+	trap 'rm -rf "${case_dir}"' EXIT
+	cat >"${case_dir}/missing_fault_teardown.yml" <<'YAML'
+jobs:
+  fault-injection:
+    steps:
+      - name: Verify fault-injection diagnostic completeness
+      - name: Upload fault-injection diagnostics
+  ifa-scheduled: # daily proofs
+    steps:
+      - name: Tear down Docker services
+YAML
+	cat >"${case_dir}/good_with_later_job.yml" <<'YAML'
+jobs:
+  fault-injection:
+    steps:
+      - name: Verify fault-injection diagnostic completeness
+      - name: Upload fault-injection diagnostics
+      - name: Tear down Docker services
+  ifa-scheduled: # daily proofs
+    steps:
+      - name: Something else
+YAML
+	cat >"${case_dir}/commented_teardown.yml" <<'YAML'
+jobs:
+  fault-injection:
+    steps:
+      - name: Verify fault-injection diagnostic completeness
+      # - name: Upload fault-injection diagnostics
+      - name: Tear down Docker services
+      - name: Upload fault-injection diagnostics
+YAML
+	cat >"${case_dir}/top_level_key_after_fault.yml" <<'YAML'
+jobs:
+  fault-injection:
+    steps:
+      - name: Verify fault-injection diagnostic completeness
+      - name: Upload fault-injection diagnostics
+defaults:
+    steps:
+      - name: Tear down Docker services
+YAML
+	if ifa_fault_check_diagnostic_teardown_order "${case_dir}/missing_fault_teardown.yml"; then
+		fail "a later job's Tear down Docker services step cannot satisfy fault-injection's teardown contract"
+	fi
+	if ifa_fault_check_diagnostic_teardown_order "${case_dir}/commented_teardown.yml"; then
+		fail "a commented Upload step cannot satisfy fault-injection's teardown order contract"
+	fi
+	if ifa_fault_check_diagnostic_teardown_order "${case_dir}/top_level_key_after_fault.yml"; then
+		fail "a top-level YAML key after fault-injection cannot satisfy fault-injection's teardown contract"
+	fi
+	ifa_fault_check_diagnostic_teardown_order "${case_dir}/good_with_later_job.yml" \
+		|| fail "fault-injection teardown order check failed when followed by a commented sibling job"
+)
+
 test_ifa_fault_failure_artifact_contract() {
 	local workflow="${repo_root}/.github/workflows/ifa-proofs.yml"
 	local fragment="${repo_root}/specs/ci-pr-workflows.d/ifa-proofs.yml"
@@ -121,19 +198,9 @@ test_ifa_fault_failure_artifact_contract() {
 		|| fail "workflow does not fail closed when diagnostic collection is incomplete"
 	rg --fixed-strings --quiet -- 'run: bash scripts/ci/verify-ifa-fault-diagnostics-complete.sh' "${workflow}" \
 		|| fail "workflow does not call the diagnostic completeness helper"
-	local fault_job verify_line upload_line teardown_line
-	fault_job="$(awk '
-		/^  fault-injection:$/ { in_job = 1 }
-		in_job && /^  [a-z0-9_-]+:$/ && !/^  fault-injection:$/ { exit }
-		in_job { print }
-	' "${workflow}")"
-	verify_line="$(printf '%s\n' "${fault_job}" | rg -n --fixed-strings -- 'name: Verify fault-injection diagnostic completeness' | head -1 | cut -d: -f1)"
-	upload_line="$(printf '%s\n' "${fault_job}" | rg -n --fixed-strings -- 'name: Upload fault-injection diagnostics' | head -1 | cut -d: -f1)"
-	teardown_line="$(printf '%s\n' "${fault_job}" | rg -n --fixed-strings -- 'name: Tear down Docker services' | head -1 | cut -d: -f1)"
-	[[ -n "${verify_line}" && -n "${upload_line}" && -n "${teardown_line}" ]] \
-		|| fail "fault-injection job is missing diagnostic verify/upload/teardown steps"
-	[[ "${verify_line}" -lt "${upload_line}" && "${upload_line}" -lt "${teardown_line}" ]] \
+	ifa_fault_check_diagnostic_teardown_order "${workflow}" \
 		|| fail "diagnostic verify/upload/teardown ordering is unsafe"
+	test_ifa_fault_teardown_order_mutation
 
 	rg --fixed-strings --quiet -- 'ifa_fault_capture_failure_preserving_status "${status}"' "${cleanup_lib}" \
 		|| fail "cleanup does not use the executable exit-status-preservation seam"
@@ -183,4 +250,126 @@ test_ifa_fault_failure_artifact_contract() {
 		|| fail "planned PR does not route fault injection to the selected job"
 	rg --fixed-strings --quiet --glob 'gates-*.yaml' -- '"go/internal/storage/cypher/fault/executor/*.go"' "${repo_root}/specs/ci-gates.d" \
 		|| fail "CI registry does not trigger on every fault-executor module"
+}
+
+# test_ifa_fault_injection_go_mod_prewarm (#6162 follow-up): pre-warm the Go
+# module cache with the shared download-only retry helper between setup-go and
+# the first build/test step, so a dropped proxy stream surfaces here instead
+# of as a fault- or race-shaped red (#6075's failure mode; runs 34627429845,
+# 34007134864, 33551099795, 34370706054).
+ifa_fault_prewarm_step_has_retry() {
+	local workflow_text="$1" count step
+	count="$(printf '%s\n' "${workflow_text}" | rg -c -- '^      - name: Pre-warm Go modules$')" || true
+	[[ "${count}" == "1" ]] || return 1
+	step="$(printf '%s\n' "${workflow_text}" | awk '
+		/^      - name: Pre-warm Go modules$/ { inside = 1; step = ""; next }
+		inside && /^      - / { inside = 0 }
+		inside { step = step $0 "\n" }
+		END { printf "%s", step }
+	')"
+	printf '%s\n' "${step}" | rg --quiet --fixed-strings --line-regexp -- '        run: scripts/ci/go-mod-download-retry.sh'
+}
+
+ifa_fault_check_go_mod_prewarm_workflow() {
+	local workflow="$1"
+	local job_block setup_line prewarm_line unit_test_line shard_line
+	job_block="$(ifa_fault_extract_job_block <"${workflow}")"
+	[[ -n "${job_block}" ]] || return 1
+	setup_line="$(printf '%s\n' "${job_block}" | rg -n -- '^      - name: Set up Go$' | head -1 | cut -d: -f1)" || true
+	prewarm_line="$(printf '%s\n' "${job_block}" | rg -n -- '^      - name: Pre-warm Go modules$' | head -1 | cut -d: -f1)" || true
+	unit_test_line="$(printf '%s\n' "${job_block}" | rg -n -- '^      - name: Run tagged fault-classification unit tests$' | head -1 | cut -d: -f1)" || true
+	shard_line="$(printf '%s\n' "${job_block}" | rg -n -- '^      - name: Run Ifa fault-injection matrix shard' | head -1 | cut -d: -f1)" || true
+	[[ -n "${setup_line}" && -n "${prewarm_line}" && -n "${unit_test_line}" && -n "${shard_line}" ]] || return 1
+	[[ "${setup_line}" -lt "${prewarm_line}" && "${prewarm_line}" -lt "${unit_test_line}" && "${unit_test_line}" -lt "${shard_line}" ]] || return 1
+	ifa_fault_prewarm_step_has_retry "${job_block}"
+}
+
+test_ifa_fault_prewarm_step_mutation() (
+	local good bad bad_id_step earlier_good_fault_missing case_dir
+	good=$'      - name: Pre-warm Go modules\n        if: ${{ selected }}\n        run: scripts/ci/go-mod-download-retry.sh\n      - name: Run unit tests'
+	bad=$'      - name: Pre-warm Go modules\n        if: ${{ selected }}\n      - name: Later step\n        run: scripts/ci/go-mod-download-retry.sh'
+	bad_id_step=$'      - name: Pre-warm Go modules\n        if: ${{ selected }}\n      - id: next\n        run: scripts/ci/go-mod-download-retry.sh'
+	earlier_good_fault_missing=$'      - name: Pre-warm Go modules\n        run: scripts/ci/go-mod-download-retry.sh\n      - name: Run other job\n      - name: Pre-warm Go modules\n        if: ${{ selected }}\n      - name: Run fault unit tests'
+	ifa_fault_prewarm_step_has_retry "${good}" || fail "pre-warm step with queue condition was rejected"
+	if ifa_fault_prewarm_step_has_retry "${bad}"; then
+		fail "a later step cannot satisfy the pre-warm retry-helper contract"
+	fi
+	if ifa_fault_prewarm_step_has_retry "${bad_id_step}"; then
+		fail "a later non-name step cannot satisfy the pre-warm retry-helper contract"
+	fi
+	if ifa_fault_prewarm_step_has_retry "${earlier_good_fault_missing}"; then
+		fail "an earlier job's pre-warm cannot satisfy the fault job's pre-warm contract"
+	fi
+	case_dir="$(mktemp -d -t ifa-fault-prewarm-mut.XXXXXX)"
+	trap 'rm -rf "${case_dir}"' EXIT
+	cat >"${case_dir}/later_job_has_prewarm.yml" <<'YAML'
+jobs:
+  fault-injection:
+    steps:
+      - name: Set up Go
+      - name: Pre-warm Go modules
+        run: true
+      - name: Run tagged fault-classification unit tests
+      - name: Run Ifa fault-injection matrix shard (fresh stack per cell)
+  ifa-scheduled: # daily proofs
+    steps:
+      - name: Set up Go
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+YAML
+	cat >"${case_dir}/good_with_broken_later_job.yml" <<'YAML'
+jobs:
+  fault-injection:
+    steps:
+      - name: Set up Go
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+      - name: Run tagged fault-classification unit tests
+      - name: Run Ifa fault-injection matrix shard (fresh stack per cell)
+  ifa-scheduled: # daily proofs
+    steps:
+      - name: Set up Go
+      - name: Pre-warm Go modules
+        run: true
+YAML
+	cat >"${case_dir}/duplicate_prewarm_in_fault_job.yml" <<'YAML'
+jobs:
+  fault-injection:
+    steps:
+      - name: Set up Go
+      - name: Pre-warm Go modules
+        run: true
+      - name: Run tagged fault-classification unit tests
+      - name: Run Ifa fault-injection matrix shard (fresh stack per cell)
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+YAML
+	cat >"${case_dir}/commented_early_prewarm.yml" <<'YAML'
+jobs:
+  fault-injection:
+    steps:
+      - name: Set up Go
+      # - name: Pre-warm Go modules
+      - name: Run tagged fault-classification unit tests
+      - name: Run Ifa fault-injection matrix shard (fresh stack per cell)
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+YAML
+	if ifa_fault_check_go_mod_prewarm_workflow "${case_dir}/later_job_has_prewarm.yml"; then
+		fail "a later job's pre-warm cannot satisfy fault-injection's pre-warm contract"
+	fi
+	ifa_fault_check_go_mod_prewarm_workflow "${case_dir}/good_with_broken_later_job.yml" \
+		|| fail "a broken later job distorted fault-injection's valid pre-warm contract"
+	if ifa_fault_check_go_mod_prewarm_workflow "${case_dir}/duplicate_prewarm_in_fault_job.yml"; then
+		fail "a duplicate Pre-warm Go modules step after the shard cannot satisfy fault-injection's pre-warm contract"
+	fi
+	if ifa_fault_check_go_mod_prewarm_workflow "${case_dir}/commented_early_prewarm.yml"; then
+		fail "a commented Pre-warm Go modules line cannot satisfy fault-injection's pre-warm ordering contract"
+	fi
+)
+
+test_ifa_fault_injection_go_mod_prewarm() {
+	local workflow="${repo_root}/.github/workflows/ifa-proofs.yml"
+	ifa_fault_check_go_mod_prewarm_workflow "${workflow}" \
+		|| fail "fault-injection job does not pre-warm Go modules with the shared retry helper between setup-go and its first go build/test step"
 }
