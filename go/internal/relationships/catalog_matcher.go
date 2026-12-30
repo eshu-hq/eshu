@@ -8,7 +8,39 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+
+	relcontract "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 )
+
+// RepositoryCatalogEntry aliases the Layer 0 catalog entry builder.
+var RepositoryCatalogEntry = relcontract.RepositoryCatalogEntry
+
+// RepositoryCatalogPayloadKeys aliases the Layer 0 catalog payload keys list.
+var RepositoryCatalogPayloadKeys = relcontract.RepositoryCatalogPayloadKeys
+
+// MaxCatalogReferenceTokenBytes aliases the Layer 0 token byte limit.
+const MaxCatalogReferenceTokenBytes = relcontract.MaxCatalogReferenceTokenBytes
+
+// UnconditionalPayloadMarkers aliases the Layer 0 unconditional payload markers.
+var UnconditionalPayloadMarkers = relcontract.UnconditionalPayloadMarkers
+
+// CatalogRepoIDValues aliases the Layer 0 catalog repo-ID value extractor.
+var CatalogRepoIDValues = relcontract.CatalogRepoIDValues
+
+// CatalogReferenceKey aliases the Layer 0 catalog reference key normalizer.
+var CatalogReferenceKey = relcontract.CatalogReferenceKey
+
+// CatalogReferenceTokenStream aliases the Layer 0 reference token stream builder.
+var CatalogReferenceTokenStream = relcontract.CatalogReferenceTokenStream
+
+// CatalogReferenceTokensFromJSON aliases the Layer 0 JSON token extractor.
+var CatalogReferenceTokensFromJSON = relcontract.CatalogReferenceTokensFromJSON
+
+// CatalogPayloadAnchors aliases the Layer 0 payload anchor extractor.
+var CatalogPayloadAnchors = relcontract.CatalogPayloadAnchors
+
+// CatalogNonRepoIDPayloadAnchors aliases the Layer 0 non-repo-ID anchor extractor.
+var CatalogNonRepoIDPayloadAnchors = relcontract.CatalogNonRepoIDPayloadAnchors
 
 type catalogMatcher struct {
 	entries      []CatalogEntry

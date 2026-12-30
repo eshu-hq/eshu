@@ -10,6 +10,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfconfig"
+	tfremote "github.com/eshu-hq/eshu/go/internal/tfstate/remote"
 )
 
 // terraformPattern describes one regex-based Terraform evidence extractor.
@@ -478,3 +479,17 @@ func looksLikeRemoteModuleSource(source string) bool {
 	}
 	return isParentRelativeTerraformPath(lower)
 }
+
+// Terraform remote-state aliases delegating to tfstate/remote.
+type (
+	TerraformRemoteStateResolutionStats = tfremote.TerraformRemoteStateResolutionStats
+	TerraformRemoteStateRead            = tfremote.TerraformRemoteStateRead
+	TerraformRemoteStateIndex           = tfremote.TerraformRemoteStateIndex
+	TerraformRemoteStateResolution      = tfremote.TerraformRemoteStateResolution
+)
+
+// ExtractTerraformRemoteStateReads aliases tfstate/remote.ExtractTerraformRemoteStateReads.
+var ExtractTerraformRemoteStateReads = tfremote.ExtractTerraformRemoteStateReads
+
+// ResolveTerraformRemoteStateEvidence aliases tfstate/remote.ResolveTerraformRemoteStateEvidence.
+var ResolveTerraformRemoteStateEvidence = tfremote.ResolveTerraformRemoteStateEvidence

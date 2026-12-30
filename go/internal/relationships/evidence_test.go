@@ -5,9 +5,17 @@ package relationships
 
 import (
 	"slices"
+	"sort"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/eshu-hq/eshu-sdk/factschema"
+	gcpv1 "github.com/eshu-hq/eshu-sdk/factschema/gcp/v1"
+
+	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 )
 
 func TestDiscoverEvidenceEmptyInputs(t *testing.T) {
@@ -2074,4 +2082,1722 @@ func hasRelationshipType(evidence []EvidenceFact, want RelationshipType) bool {
 		}
 	}
 	return false
+}
+
+// TestDiscoverTerraformEvidenceCapturesByteOffset proves that the Terraform
+// evidence extractor records real byte-level citation (start_line, end_line,
+// byte_offset, byte_length, commit_sha) in the EvidenceFact.Details map when
+// the envelope carries that information.
+//
+// This is the TDD anchor for issue #3636. The test MUST FAIL before the
+// byte-citation capture implementation is added to discoverTerraformEvidence /
+// matchCatalog.
+func TestDiscoverTerraformEvidenceCapturesByteOffset(t *testing.T) {
+	t.Parallel()
+
+	// "app_repo" match starts at byte 0, the value "payments-service" starts
+	// after `app_repo = "` (12 bytes). The full match is the whole line.
+	content := `app_repo = "payments-service"`
+	envelopes := []facts.Envelope{
+		{
+			ScopeID: "repo-infra",
+			Payload: map[string]any{
+				"artifact_type": "terraform",
+				"relative_path": "main.tf",
+				"content":       content,
+				"commit_sha":    "abc123def456",
+			},
+		},
+	}
+	catalog := []CatalogEntry{
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+	}
+
+	evidence := DiscoverEvidence(envelopes, catalog)
+	if len(evidence) != 1 {
+		t.Fatalf("len = %d, want 1", len(evidence))
+	}
+	f := evidence[0]
+
+	// commit_sha must flow from envelope payload into Details.
+	if got, _ := f.Details["commit_sha"].(string); got != "abc123def456" {
+		t.Errorf("Details[commit_sha] = %q, want abc123def456", got)
+	}
+	// byte_offset must be non-zero or zero but present, and byte_length > 0.
+	byteOffset, hasOffset := f.Details["byte_offset"]
+	if !hasOffset {
+		t.Errorf("Details missing byte_offset")
+	}
+	byteLength, hasLength := f.Details["byte_length"]
+	if !hasLength {
+		t.Errorf("Details missing byte_length")
+	}
+	// The matched capture group "payments-service" is 16 bytes. The full
+	// pattern match `app_repo = "payments-service"` is 28 bytes. We expect
+	// byte_length to be the length of the full regex match.
+	if hasLength {
+		switch typed := byteLength.(type) {
+		case int:
+			if typed <= 0 {
+				t.Errorf("byte_length = %d, want > 0", typed)
+			}
+		case float64:
+			if typed <= 0 {
+				t.Errorf("byte_length = %v, want > 0", typed)
+			}
+		default:
+			t.Errorf("byte_length type = %T, want int or float64", byteLength)
+		}
+	}
+	if hasOffset {
+		switch byteOffset.(type) {
+		case int, float64:
+			// valid
+		default:
+			t.Errorf("byte_offset type = %T, want int or float64", byteOffset)
+		}
+	}
+
+	// start_line and end_line must be present and ≥ 1.
+	startLine, hasStart := f.Details["start_line"]
+	endLine, hasEnd := f.Details["end_line"]
+	if !hasStart {
+		t.Errorf("Details missing start_line")
+	}
+	if !hasEnd {
+		t.Errorf("Details missing end_line")
+	}
+	if hasStart {
+		switch typed := startLine.(type) {
+		case int:
+			if typed < 1 {
+				t.Errorf("start_line = %d, want >= 1", typed)
+			}
+		case float64:
+			if typed < 1 {
+				t.Errorf("start_line = %v, want >= 1", typed)
+			}
+		default:
+			t.Errorf("start_line type = %T, want int or float64", startLine)
+		}
+	}
+	if hasEnd {
+		switch typed := endLine.(type) {
+		case int:
+			if typed < 1 {
+				t.Errorf("end_line = %d, want >= 1", typed)
+			}
+		case float64:
+			if typed < 1 {
+				t.Errorf("end_line = %v, want >= 1", typed)
+			}
+		default:
+			t.Errorf("end_line type = %T, want int or float64", endLine)
+		}
+	}
+
+	// Canonical() must pass Validate() with the captured citation.
+	ev := f.Canonical()
+	if err := ev.Validate(); err != nil {
+		t.Fatalf("Canonical().Validate() error = %v, want nil", err)
+	}
+	if ev.Citation.CommitSHA != "abc123def456" {
+		t.Errorf("Canonical Citation.CommitSHA = %q, want abc123def456", ev.Citation.CommitSHA)
+	}
+	if ev.Citation.ByteLength <= 0 {
+		t.Errorf("Canonical Citation.ByteLength = %d, want > 0", ev.Citation.ByteLength)
+	}
+	if ev.Citation.StartLine < 1 {
+		t.Errorf("Canonical Citation.StartLine = %d, want >= 1", ev.Citation.StartLine)
+	}
+}
+
+// TestDiscoverTerraformEvidenceMultilineCapturesCorrectLine proves that when a
+// Terraform file has multiple lines, the extractor records the correct 1-based
+// line number for a match on a non-first line.
+func TestDiscoverTerraformEvidenceMultilineCapturesCorrectLine(t *testing.T) {
+	t.Parallel()
+
+	// The match is on line 3 (1-based).
+	content := "# infra config\nregion = \"us-east-1\"\napp_repo = \"payments-service\"\n"
+	envelopes := []facts.Envelope{
+		{
+			ScopeID: "repo-infra",
+			Payload: map[string]any{
+				"artifact_type": "terraform",
+				"relative_path": "env/prod/main.tf",
+				"content":       content,
+				"commit_sha":    "deadbeef",
+			},
+		},
+	}
+	catalog := []CatalogEntry{
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+	}
+
+	evidence := DiscoverEvidence(envelopes, catalog)
+	if len(evidence) != 1 {
+		t.Fatalf("len = %d, want 1", len(evidence))
+	}
+	f := evidence[0]
+
+	startLine, hasStart := f.Details["start_line"]
+	if !hasStart {
+		t.Fatalf("Details missing start_line")
+	}
+	var startLineInt int
+	switch typed := startLine.(type) {
+	case int:
+		startLineInt = typed
+	case float64:
+		startLineInt = int(typed)
+	default:
+		t.Fatalf("start_line type = %T", startLine)
+	}
+	if startLineInt != 3 {
+		t.Errorf("start_line = %d, want 3 (match is on third line)", startLineInt)
+	}
+	if got, _ := f.Details["commit_sha"].(string); got != "deadbeef" {
+		t.Errorf("commit_sha = %q, want deadbeef", got)
+	}
+}
+
+// TestDiscoverEvidenceNoCommitSHAInEnvelopeDegradesSafely proves that when the
+// envelope does not carry a commit_sha, the extractor does not fabricate one
+// — commit_sha is simply absent from Details (or empty) and the extracted
+// evidence still validates via Canonical().
+func TestDiscoverEvidenceNoCommitSHAInEnvelopeDegradesSafely(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		{
+			ScopeID: "repo-infra",
+			Payload: map[string]any{
+				"artifact_type": "terraform",
+				"relative_path": "main.tf",
+				"content":       `app_repo = "payments-service"`,
+				// No commit_sha in payload.
+			},
+		},
+	}
+	catalog := []CatalogEntry{
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+	}
+
+	evidence := DiscoverEvidence(envelopes, catalog)
+	if len(evidence) != 1 {
+		t.Fatalf("len = %d, want 1", len(evidence))
+	}
+	f := evidence[0]
+
+	// commit_sha must not be fabricated.
+	if got, _ := f.Details["commit_sha"].(string); got != "" {
+		t.Errorf("Details[commit_sha] = %q, want empty (no fabrication)", got)
+	}
+
+	// Canonical must still validate (file path locator is enough).
+	ev := f.Canonical()
+	if err := ev.Validate(); err != nil {
+		t.Fatalf("Canonical().Validate() error = %v, want nil (safe degradation)", err)
+	}
+}
+
+// TestDiscoverKustomizeDocumentEvidenceCapturesCommitSHA proves that
+// discoverKustomizeDocumentEvidence forwards commit_sha into Details for
+// resources, helmCharts, and images matches when the envelope carries a SHA.
+// This is item 2 of issue #3650: the matchCatalog calls inside
+// discoverKustomizeDocumentEvidence previously passed nil extra-details, losing
+// the commit_sha even when the envelope carried it.
+func TestDiscoverKustomizeDocumentEvidenceCapturesCommitSHA(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name     string
+		document map[string]any
+		kind     EvidenceKind
+	}{
+		{
+			name:     "resources",
+			document: map[string]any{"resources": []any{"payments-service"}},
+			kind:     EvidenceKindKustomizeResource,
+		},
+		{
+			name:     "helmCharts",
+			document: map[string]any{"helmCharts": []any{map[string]any{"name": "payments-service"}}},
+			kind:     EvidenceKindKustomizeHelmChart,
+		},
+		{
+			name:     "images",
+			document: map[string]any{"images": []any{map[string]any{"name": "payments-service"}}},
+			kind:     EvidenceKindKustomizeImage,
+		},
+	}
+
+	const wantSHA = "kustomize-commit-abc"
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			matcher := registryRoutingMatcher("payments-service", "repo-payments")
+			seen := make(map[evidenceKey]struct{})
+
+			evidence := discoverKustomizeDocumentEvidence(
+				"repo-infra", "overlays/kustomization.yaml", tc.document,
+				matcher, seen, wantSHA,
+			)
+
+			if len(evidence) == 0 {
+				t.Fatalf("no evidence emitted for %s", tc.name)
+			}
+			for _, f := range evidence {
+				got, _ := f.Details["commit_sha"].(string)
+				if got != wantSHA {
+					t.Errorf("Details[commit_sha] = %q, want %q (kind=%s)", got, wantSHA, tc.kind)
+				}
+			}
+		})
+	}
+}
+
+// TestDiscoverKustomizeDocumentEvidenceNoCommitSHADegradesSafely proves that
+// when the envelope has no commit_sha, discoverKustomizeDocumentEvidence does
+// not fabricate one — commit_sha is simply absent from Details.
+func TestDiscoverKustomizeDocumentEvidenceNoCommitSHADegradesSafely(t *testing.T) {
+	t.Parallel()
+
+	document := map[string]any{"resources": []any{"payments-service"}}
+	matcher := registryRoutingMatcher("payments-service", "repo-payments")
+	seen := make(map[evidenceKey]struct{})
+
+	evidence := discoverKustomizeDocumentEvidence(
+		"repo-infra", "overlays/kustomization.yaml", document,
+		matcher, seen, "", // no commit_sha
+	)
+
+	if len(evidence) == 0 {
+		t.Fatal("no evidence emitted")
+	}
+	for _, f := range evidence {
+		if got, _ := f.Details["commit_sha"].(string); got != "" {
+			t.Errorf("Details[commit_sha] = %q, want empty (no fabrication)", got)
+		}
+	}
+}
+
+// TestDiscoverJenkinsEvidenceCapturesCommitSHA proves the Jenkins extractor
+// forwards commit_sha from the envelope into Details (item 3 of #3650).
+func TestDiscoverJenkinsEvidenceCapturesCommitSHA(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		{
+			ScopeID: "repo-service",
+			Payload: map[string]any{
+				"relative_path": "Jenkinsfile",
+				"content":       "@Library('pipelines') _\n",
+				"commit_sha":    "jenkins-commit-abc",
+				"parsed_file_data": map[string]any{
+					"shared_libraries": []any{"pipelines"},
+				},
+			},
+		},
+	}
+	catalog := []CatalogEntry{
+		{RepoID: "repo-pipelines", Aliases: []string{"pipelines"}},
+	}
+
+	evidence := DiscoverEvidence(envelopes, catalog)
+	if len(evidence) == 0 {
+		t.Fatal("no Jenkins evidence emitted")
+	}
+	for _, f := range evidence {
+		if got, _ := f.Details["commit_sha"].(string); got != "jenkins-commit-abc" {
+			t.Errorf("Details[commit_sha] = %q, want jenkins-commit-abc", got)
+		}
+	}
+}
+
+// TestDiscoverJenkinsEvidenceNoCommitSHADegradesSafely proves the Jenkins
+// extractor does not fabricate a commit_sha when the envelope lacks one.
+func TestDiscoverJenkinsEvidenceNoCommitSHADegradesSafely(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		{
+			ScopeID: "repo-service",
+			Payload: map[string]any{
+				"relative_path": "Jenkinsfile",
+				"content":       "@Library('pipelines') _\n",
+				"parsed_file_data": map[string]any{
+					"shared_libraries": []any{"pipelines"},
+				},
+			},
+		},
+	}
+	catalog := []CatalogEntry{
+		{RepoID: "repo-pipelines", Aliases: []string{"pipelines"}},
+	}
+
+	evidence := DiscoverEvidence(envelopes, catalog)
+	if len(evidence) == 0 {
+		t.Fatal("no Jenkins evidence emitted")
+	}
+	for _, f := range evidence {
+		if got, _ := f.Details["commit_sha"].(string); got != "" {
+			t.Errorf("Details[commit_sha] = %q, want empty (no fabrication)", got)
+		}
+	}
+}
+
+// TestDiscoverDockerfileEvidenceCapturesCommitSHA proves the Dockerfile
+// extractor forwards commit_sha from the envelope into Details (item 3 of
+// #3650).
+func TestDiscoverDockerfileEvidenceCapturesCommitSHA(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		{
+			ScopeID: "repo-service",
+			Payload: map[string]any{
+				"artifact_type": "dockerfile",
+				"relative_path": "Dockerfile",
+				"content":       "FROM scratch\n",
+				"commit_sha":    "docker-commit-abc",
+				"parsed_file_data": map[string]any{
+					"dockerfile_labels": []any{
+						map[string]any{
+							"name":  "org.opencontainers.image.source",
+							"value": "https://github.com/acme/payments-service",
+						},
+					},
+				},
+			},
+		},
+	}
+	catalog := []CatalogEntry{
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+	}
+
+	evidence := DiscoverEvidence(envelopes, catalog)
+	if len(evidence) == 0 {
+		t.Fatal("no Dockerfile evidence emitted")
+	}
+	for _, f := range evidence {
+		if got, _ := f.Details["commit_sha"].(string); got != "docker-commit-abc" {
+			t.Errorf("Details[commit_sha] = %q, want docker-commit-abc", got)
+		}
+	}
+}
+
+// TestDiscoverDockerfileEvidenceNoCommitSHADegradesSafely proves the Dockerfile
+// extractor does not fabricate a commit_sha when the envelope lacks one.
+func TestDiscoverDockerfileEvidenceNoCommitSHADegradesSafely(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		{
+			ScopeID: "repo-service",
+			Payload: map[string]any{
+				"artifact_type": "dockerfile",
+				"relative_path": "Dockerfile",
+				"content":       "FROM scratch\n",
+				"parsed_file_data": map[string]any{
+					"dockerfile_labels": []any{
+						map[string]any{
+							"name":  "org.opencontainers.image.source",
+							"value": "https://github.com/acme/payments-service",
+						},
+					},
+				},
+			},
+		},
+	}
+	catalog := []CatalogEntry{
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+	}
+
+	evidence := DiscoverEvidence(envelopes, catalog)
+	if len(evidence) == 0 {
+		t.Fatal("no Dockerfile evidence emitted")
+	}
+	for _, f := range evidence {
+		if got, _ := f.Details["commit_sha"].(string); got != "" {
+			t.Errorf("Details[commit_sha] = %q, want empty (no fabrication)", got)
+		}
+	}
+}
+
+// TestDiscoverHelmEvidenceCapturesCommitSHA proves that Helm evidence discovery
+// also forwards the commit_sha from the envelope into Details, i.e., the fix is
+// not limited to the Terraform code path. It uses Chart.yaml because values
+// files without parsed structured data emit no evidence (issue #12640).
+func TestDiscoverHelmEvidenceCapturesCommitSHA(t *testing.T) {
+	t.Parallel()
+
+	content := "name: my-app\ndependencies:\n  - name: base\n    repository: payments-service\n"
+	envelopes := []facts.Envelope{
+		{
+			ScopeID: "repo-platform",
+			Payload: map[string]any{
+				"artifact_type": "helm",
+				"relative_path": "charts/web/Chart.yaml",
+				"content":       content,
+				"commit_sha":    "helm-commit-abc",
+			},
+		},
+	}
+	catalog := []CatalogEntry{
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+	}
+
+	evidence := DiscoverEvidence(envelopes, catalog)
+	if len(evidence) == 0 {
+		t.Fatal("Helm chart extractor did not match — check alias")
+	}
+	for _, f := range evidence {
+		if got, _ := f.Details["commit_sha"].(string); got != "helm-commit-abc" {
+			t.Errorf("Details[commit_sha] = %q, want helm-commit-abc", got)
+		}
+		ev := f.Canonical()
+		if err := ev.Validate(); err != nil {
+			t.Fatalf("Canonical().Validate() error = %v", err)
+		}
+	}
+}
+
+func TestDiscoverEvidenceSkipsTombstonedEnvelopesAndContentIndex(t *testing.T) {
+	t.Parallel()
+
+	catalog := []CatalogEntry{
+		{RepoID: "repo-control", Aliases: []string{"repo-control", "control-repo"}},
+		{RepoID: "repo-config", Aliases: []string{"repo-config", "config-repo"}},
+		{RepoID: "repo-app", Aliases: []string{"repo-app", "payments-api"}},
+	}
+
+	tombstonedTerraform := facts.Envelope{
+		FactID:       "fact-tf-tomb",
+		ScopeID:      "git-repository-scope:repo-control",
+		GenerationID: "gen-1",
+		FactKind:     "content",
+		ObservedAt:   time.Unix(1, 0).UTC(),
+		IsTombstone:  true,
+		Payload: map[string]any{
+			"repo_id":       "repo-control",
+			"artifact_type": "terraform",
+			"relative_path": "main.tf",
+			"content":       `module "app" { source = "github.com/acme/payments-api" }`,
+		},
+	}
+
+	if got := DiscoverEvidence([]facts.Envelope{tombstonedTerraform}, catalog); len(got) != 0 {
+		t.Fatalf("DiscoverEvidence(tombstoned terraform) returned %d facts, want 0: %+v", len(got), got)
+	}
+
+	liveAppSet := facts.Envelope{
+		FactID:       "fact-appset-live",
+		ScopeID:      "git-repository-scope:repo-control",
+		GenerationID: "gen-1",
+		FactKind:     "content",
+		ObservedAt:   time.Unix(2, 0).UTC(),
+		IsTombstone:  false,
+		Payload: map[string]any{
+			"repo_id":       "repo-control",
+			"artifact_type": "argocd",
+			"relative_path": "appsets/services.yaml",
+			"content": `apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: services
+spec:
+  generators:
+    - git:
+        repoURL: https://github.com/acme/config-repo.git
+        files:
+          - path: "apps/*/config.yaml"
+  template:
+    spec:
+      source:
+        repoURL: https://github.com/acme/{{ .service }}.git
+`,
+		},
+	}
+
+	tombstonedConfigFile := facts.Envelope{
+		FactID:       "fact-cfg-tomb",
+		ScopeID:      "git-repository-scope:repo-config",
+		GenerationID: "gen-1",
+		FactKind:     "content",
+		ObservedAt:   time.Unix(3, 0).UTC(),
+		IsTombstone:  true,
+		Payload: map[string]any{
+			"repo_id":       "repo-config",
+			"relative_path": "apps/payments/config.yaml",
+			"content":       "service: payments-api\n",
+		},
+	}
+
+	idx := buildEvidenceContentIndex([]facts.Envelope{tombstonedConfigFile})
+	if len(idx) != 0 {
+		t.Fatalf("buildEvidenceContentIndex(tombstone) indexed %d repos, want 0: %+v", len(idx), idx)
+	}
+
+	got := DiscoverEvidence([]facts.Envelope{liveAppSet, tombstonedConfigFile}, catalog)
+	for _, ev := range got {
+		if ev.TargetRepoID == "repo-app" {
+			t.Fatalf("DiscoverEvidence synthesized edge to repo-app from tombstoned config file: %+v", ev)
+		}
+	}
+}
+
+func TestResolveArgoCDGeneratorConfigReposSkipsTombstones(t *testing.T) {
+	t.Parallel()
+
+	catalog := []CatalogEntry{
+		{RepoID: "repo-control", Aliases: []string{"repo-control"}},
+		{RepoID: "repo-config", Aliases: []string{"repo-config", "config-repo"}},
+	}
+
+	tombstonedAppSet := facts.Envelope{
+		FactID:       "fact-appset-tomb",
+		ScopeID:      "git-repository-scope:repo-control",
+		GenerationID: "gen-1",
+		FactKind:     "content",
+		ObservedAt:   time.Unix(1, 0).UTC(),
+		IsTombstone:  true,
+		Payload: map[string]any{
+			"repo_id":       "repo-control",
+			"artifact_type": "argocd",
+			"relative_path": "appsets/services.yaml",
+			"content": `apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: services
+spec:
+  generators:
+    - git:
+        repoURL: https://github.com/acme/config-repo.git
+        files:
+          - path: "apps/*/config.yaml"
+`,
+		},
+	}
+
+	refs := ResolveArgoCDGeneratorConfigRepos([]facts.Envelope{tombstonedAppSet}, catalog)
+	if len(refs) != 0 {
+		t.Fatalf("ResolveArgoCDGeneratorConfigRepos(tombstone) = %+v, want empty", refs)
+	}
+}
+
+func TestDiscoverEvidenceSkipsTombstonedGCPCloudRelationship(t *testing.T) {
+	t.Parallel()
+
+	catalog := []CatalogEntry{
+		{RepoID: "repo-orders", Aliases: []string{"order-gateway"}},
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+	}
+	live := emitterGCPRelationshipEnvelope(t, cloud.GCPCloudRelationshipSchemaVersion, gcpv1.Relationship{
+		SourceFullResourceName: "//run.googleapis.com/projects/demo/locations/us-central1/services/order-gateway",
+		TargetFullResourceName: "//secretmanager.googleapis.com/projects/demo/secrets/payments-service",
+		RelationshipType:       "run_service_uses_secret",
+		SourceAssetType:        strptr("run.googleapis.com/Service"),
+		TargetAssetType:        strptr("secretmanager.googleapis.com/Secret"),
+		SupportState:           strptr("supported"),
+	})
+	if got := DiscoverEvidence([]facts.Envelope{live}, catalog); len(got) != 1 || got[0].EvidenceKind != EvidenceKindGCPCloudRelationship {
+		t.Fatalf("live gcp_cloud_relationship = %+v, want 1 gcp_cloud_relationship evidence", got)
+	}
+
+	tombstoned := live
+	tombstoned.IsTombstone = true
+	if got := DiscoverEvidence([]facts.Envelope{tombstoned}, catalog); len(got) != 0 {
+		t.Fatalf("DiscoverEvidence(tombstoned gcp_cloud_relationship) = %+v, want empty", got)
+	}
+	if got, _ := DiscoverEvidenceWithStats([]facts.Envelope{tombstoned}, catalog); len(got) != 0 {
+		t.Fatalf("DiscoverEvidenceWithStats(tombstoned gcp_cloud_relationship) = %+v, want empty", got)
+	}
+}
+
+func TestEvidenceFactToCanonicalCarriesConfidenceAndCitation(t *testing.T) {
+	t.Parallel()
+
+	fact := EvidenceFact{
+		EvidenceKind:     EvidenceKindHelmChart,
+		RelationshipType: RelDeploysFrom,
+		SourceRepoID:     "repo-platform",
+		TargetRepoID:     "repo-service",
+		Confidence:       0.8,
+		Rationale:        "Helm chart metadata references the target repository",
+		Details: map[string]any{
+			"path":          "charts/web/Chart.yaml",
+			"matched_value": "repo-service",
+			"start_line":    float64(4),
+			"end_line":      float64(4),
+			"content_hash":  "sha256:abc",
+			"commit_sha":    "deadbeef",
+		},
+	}
+
+	ev := fact.Canonical()
+	if err := ev.Validate(); err != nil {
+		t.Fatalf("Canonical().Validate() error = %v, want nil", err)
+	}
+	if ev.Kind != string(EvidenceKindHelmChart) {
+		t.Fatalf("Kind = %q, want %q", ev.Kind, EvidenceKindHelmChart)
+	}
+	if ev.Confidence != 0.8 {
+		t.Fatalf("Confidence = %v, want 0.8", ev.Confidence)
+	}
+	if ev.Citation.RepoID != "repo-platform" {
+		t.Fatalf("Citation.RepoID = %q, want repo-platform", ev.Citation.RepoID)
+	}
+	if ev.Citation.RelativePath != "charts/web/Chart.yaml" {
+		t.Fatalf("Citation.RelativePath = %q, want charts/web/Chart.yaml", ev.Citation.RelativePath)
+	}
+	if ev.Citation.StartLine != 4 || ev.Citation.EndLine != 4 {
+		t.Fatalf("Citation line range = %d-%d, want 4-4", ev.Citation.StartLine, ev.Citation.EndLine)
+	}
+	if ev.Citation.ContentHash != "sha256:abc" || ev.Citation.CommitSHA != "deadbeef" {
+		t.Fatalf("hash/commit = %q/%q, want sha256:abc/deadbeef", ev.Citation.ContentHash, ev.Citation.CommitSHA)
+	}
+	if ev.Provenance.Basis != truth.ProvenanceBasisSourceContent {
+		t.Fatalf("Provenance.Basis = %q, want source_content", ev.Provenance.Basis)
+	}
+	if ev.Provenance.Rationale != fact.Rationale {
+		t.Fatalf("Provenance.Rationale = %q, want %q", ev.Provenance.Rationale, fact.Rationale)
+	}
+}
+
+func TestEvidenceFactToCanonicalWithoutPathUsesEntityLocator(t *testing.T) {
+	t.Parallel()
+
+	fact := EvidenceFact{
+		EvidenceKind:   EvidenceKindGCPCloudRelationship,
+		SourceRepoID:   "repo-a",
+		TargetRepoID:   "repo-b",
+		SourceEntityID: "entity:resource:bucket",
+		Confidence:     0.6,
+		Rationale:      "GCP cloud relationship",
+	}
+
+	ev := fact.Canonical()
+	if err := ev.Validate(); err != nil {
+		t.Fatalf("Canonical().Validate() error = %v, want nil", err)
+	}
+	if ev.Citation.EntityID != "entity:resource:bucket" {
+		t.Fatalf("Citation.EntityID = %q, want entity:resource:bucket", ev.Citation.EntityID)
+	}
+}
+
+func TestEvidenceFactCanonicalClampsConfidence(t *testing.T) {
+	t.Parallel()
+
+	fact := EvidenceFact{
+		EvidenceKind: EvidenceKindTerraformAppRepo,
+		SourceRepoID: "repo-a",
+		Confidence:   1.7,
+		Details:      map[string]any{"path": "main.tf"},
+	}
+	ev := fact.Canonical()
+	if ev.Confidence != 1 {
+		t.Fatalf("Confidence = %v, want clamped to 1", ev.Confidence)
+	}
+	if err := ev.Validate(); err != nil {
+		t.Fatalf("Validate() error = %v, want nil", err)
+	}
+}
+
+// TestDiscoverArgoCDDocumentEvidenceCarriesSourceRevision is the #5441
+// second-P0 regression guard, found while proving rc-156 against the live
+// golden-corpus gate: a plain ArgoCD Application YAML manifest (the shape
+// tests/fixtures/ecosystems/helm_argocd_platform/application.yaml and
+// deployable-config/application.yaml both use, and the shape
+// discoverArgoCDDocumentEvidence -- NOT discoverStructuredArgoCDEvidence --
+// actually processes for a bare top-level Application object) declares
+// spec.source.targetRevision, and the resulting EvidenceKindArgoCDAppSource
+// fact must carry it as Details["source_revision"].
+//
+// Before this fix, discoverArgoCDDocumentEvidence's matchCatalog call passed
+// nil for extraDetails, so the fact's Details never had a "source_revision"
+// key at all -- the #5441 P0 fix (evidenceFactSourceRevision reading
+// fact.Details["source_revision"] in aggregateCandidate) was correct but had
+// no data to read for any evidence produced by this path, which is the
+// dominant production path for a bare ArgoCD Application manifest (the
+// separate discoverStructuredArgoCDEvidence path requires a parser to have
+// already populated parsedFileData["argocd_applications"], which a bare
+// top-level Application YAML file does not trigger in this corpus). The live
+// golden-corpus gate caught this: rc-156_edge_prop_source_revision failed
+// with "2/2 matching edges offending" even after the P0 fix landed, because
+// both corpus edges came through this document-level path.
+func TestDiscoverArgoCDDocumentEvidenceCarriesSourceRevision(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		{
+			ScopeID: "repo-gitops",
+			Payload: map[string]any{
+				"artifact_type": "argocd",
+				"relative_path": "apps/payments.yaml",
+				"content": `apiVersion: argoproj.io/v1alpha1
+kind: Application
+spec:
+  source:
+    repoURL: 'https://github.com/myorg/payments-service.git'
+    targetRevision: v1.4.0
+`,
+			},
+		},
+	}
+	catalog := []CatalogEntry{
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+	}
+
+	evidence := DiscoverEvidence(envelopes, catalog)
+
+	if len(evidence) != 1 {
+		t.Fatalf("len = %d, want 1", len(evidence))
+	}
+	if evidence[0].EvidenceKind != EvidenceKindArgoCDAppSource {
+		t.Fatalf("kind = %q, want %q", evidence[0].EvidenceKind, EvidenceKindArgoCDAppSource)
+	}
+	if got, want := stringValue(evidence[0].Details["source_revision"]), "v1.4.0"; got != want {
+		t.Fatalf("Details[source_revision] = %q, want %q; Details=%#v", got, want, evidence[0].Details)
+	}
+}
+
+// TestDiscoverArgoCDDocumentEvidenceOmitsSourceRevisionWhenAbsent is the
+// negative counterpart: an ArgoCD Application with no targetRevision must
+// not fabricate a non-empty source_revision.
+func TestDiscoverArgoCDDocumentEvidenceOmitsSourceRevisionWhenAbsent(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		{
+			ScopeID: "repo-gitops",
+			Payload: map[string]any{
+				"artifact_type": "argocd",
+				"relative_path": "apps/payments.yaml",
+				"content": `apiVersion: argoproj.io/v1alpha1
+kind: Application
+spec:
+  source:
+    repoURL: 'https://github.com/myorg/payments-service.git'
+`,
+			},
+		},
+	}
+	catalog := []CatalogEntry{
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+	}
+
+	evidence := DiscoverEvidence(envelopes, catalog)
+
+	if len(evidence) != 1 {
+		t.Fatalf("len = %d, want 1", len(evidence))
+	}
+	if got := stringValue(evidence[0].Details["source_revision"]); got != "" {
+		t.Fatalf("Details[source_revision] = %q, want empty when targetRevision is absent", got)
+	}
+}
+
+// TestDiscoverArgoCDDocumentEvidenceCarriesSourceRevisionFromMultiSource
+// covers the spec.sources[] (multi-source Application) shape at the
+// DiscoverEvidence layer only. Two things NOT to re-derive here (#5441
+// review round 10 -- two prior review passes missed this and re-raised the
+// gap; read this before concluding per-source isolation is untested):
+//
+//	(a) This fixture's second source (config-repo) is INTENTIONALLY not
+//	    catalog-matched, so only one edge is ever produced. It cannot prove
+//	    revisions stay isolated between sources -- it only proves one
+//	    matched source's own revision reaches Details.
+//	(b) Per-source isolation (revisions do not leak between sources) is
+//	    proven end to end -- DiscoverEvidence -> Resolve ->
+//	    buildResolvedEdgeIntentRows, two catalog-matched sources with
+//	    different revisions -- by
+//	    TestBuildResolvedEdgeIntentRowsPerSourceRevisionForMultiSourceApplication
+//	    in go/internal/reducer/crossrepo/cross_repo_intent_row_argocd_multisource_test.go.
+//	    Falsified there: hoisting the revision computation out of the
+//	    per-source loop makes that test fail with the exact leak Codex
+//	    reported; reverting restores a clean diff. That is the real guard.
+func TestDiscoverArgoCDDocumentEvidenceCarriesSourceRevisionFromMultiSource(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		{
+			ScopeID: "repo-gitops",
+			Payload: map[string]any{
+				"artifact_type": "argocd",
+				"relative_path": "apps/payments.yaml",
+				"content": `apiVersion: argoproj.io/v1alpha1
+kind: Application
+spec:
+  sources:
+    - repoURL: 'https://github.com/myorg/payments-service.git'
+      targetRevision: release-2.0
+    - repoURL: 'https://github.com/myorg/config-repo.git'
+      ref: values
+`,
+			},
+		},
+	}
+	catalog := []CatalogEntry{
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+	}
+
+	evidence := DiscoverEvidence(envelopes, catalog)
+
+	if len(evidence) != 1 {
+		t.Fatalf("len = %d, want 1", len(evidence))
+	}
+	if got, want := stringValue(evidence[0].Details["source_revision"]), "release-2.0"; got != want {
+		t.Fatalf("Details[source_revision] = %q, want %q", got, want)
+	}
+}
+
+// These tests are the issue #12696 regression suite. Issue #12640 removed the
+// raw `key: value` scalar scan for Helm values files; two more raw scans
+// remained in evidence.go and produced the same bogus DEPLOYS_FROM edges to
+// short-named repositories (`s3`, `install`, `report`, `provisioning`):
+//
+//   - discoverKustomizeEvidence ran the scalar scan over the WHOLE
+//     kustomization.yaml after already walking the parsed document, so inline
+//     IAM policy patches (`Action: s3:GetObject`) and annotation scalars
+//     (`job: install`) became KUSTOMIZE_RESOURCE_REFERENCE evidence.
+//   - discoverHelmEvidence ran it over the whole Chart.yaml, so free-text
+//     fields (description, keywords, maintainers, appVersion) became
+//     HELM_CHART_REFERENCE evidence.
+//
+// Evidence must come only from the fields that name a deployment source.
+
+// shortNamedCatalog is a catalog whose first four repositories are literally
+// named after words that appear as generic scalars in real manifests, plus the
+// real deployment targets the positive assertions expect.
+func shortNamedCatalog() []CatalogEntry {
+	return []CatalogEntry{
+		{RepoID: "repo-s3", Aliases: []string{"s3"}},
+		{RepoID: "repo-install", Aliases: []string{"install"}},
+		{RepoID: "repo-report", Aliases: []string{"report"}},
+		{RepoID: "repo-provisioning", Aliases: []string{"provisioning"}},
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+		{RepoID: "repo-billing", Aliases: []string{"billing-service"}},
+		{RepoID: "repo-orders", Aliases: []string{"orders-service"}},
+		{RepoID: "repo-checkout", Aliases: []string{"checkout-service"}},
+		{RepoID: "repo-inventory", Aliases: []string{"inventory-service"}},
+		{RepoID: "repo-shipping", Aliases: []string{"shipping-service"}},
+	}
+}
+
+var bogusShortRepos = map[string]bool{
+	"repo-s3": true, "repo-install": true, "repo-report": true, "repo-provisioning": true,
+}
+
+// evidencePairs renders evidence as sorted "KIND->target" strings so a test
+// can assert the exact emitted set.
+func evidencePairs(evidence []EvidenceFact) []string {
+	seen := map[string]struct{}{}
+	for _, item := range evidence {
+		seen[string(item.EvidenceKind)+"->"+item.TargetRepoID] = struct{}{}
+	}
+	pairs := make([]string, 0, len(seen))
+	for pair := range seen {
+		pairs = append(pairs, pair)
+	}
+	sort.Strings(pairs)
+	return pairs
+}
+
+func requireNoBogusShortRepoEvidence(t *testing.T, evidence []EvidenceFact) {
+	t.Helper()
+	for _, item := range evidence {
+		if bogusShortRepos[item.TargetRepoID] {
+			t.Errorf("generic scalar produced bogus %s evidence to %s (matched %v): %+v",
+				item.EvidenceKind, item.TargetRepoID, item.Details["matched_value"], item)
+		}
+	}
+}
+
+func requirePairs(t *testing.T, evidence []EvidenceFact, want ...string) {
+	t.Helper()
+	sort.Strings(want)
+	got := evidencePairs(evidence)
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("evidence pairs = %v, want %v", got, want)
+	}
+}
+
+const kustomizeInlinePolicyFixture = `apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../payments-service/base
+helmCharts:
+  - name: billing-chart
+    repo: https://charts.example.test/billing-service
+images:
+  - name: web-frontend
+    newName: registry.example.test/orders-service
+commonAnnotations:
+  job: install
+  stage: report
+  mode: provisioning
+patches:
+  - target:
+      kind: ServiceAccount
+    patch: |-
+      Effect: Allow
+      Action: s3:GetObject
+      Resource: "arn:aws:s3:::my-bucket"
+`
+
+var kustomizeInlinePolicyWant = []string{
+	"KUSTOMIZE_HELM_CHART_REFERENCE->repo-billing",
+	"KUSTOMIZE_IMAGE_REFERENCE->repo-orders",
+	"KUSTOMIZE_RESOURCE_REFERENCE->repo-payments",
+}
+
+// TestKustomizeInlinePolicyScalarsEmitNoEvidence proves inline patch and
+// annotation scalars in a kustomization.yaml no longer reach the catalog,
+// while resources, helmCharts, and images still do. The raw leg is the
+// content fact; the structured leg is content plus the real parser's
+// parsed_file_data, which is what the ingestion pipeline emits.
+func TestKustomizeInlinePolicyScalarsEmitNoEvidence(t *testing.T) {
+	t.Parallel()
+
+	t.Run("raw content only", func(t *testing.T) {
+		t.Parallel()
+		evidence := DiscoverEvidence([]facts.Envelope{{
+			ScopeID: "repo-overlay",
+			Payload: map[string]any{
+				"relative_path": "overlays/prod/kustomization.yaml",
+				"content":       kustomizeInlinePolicyFixture,
+			},
+		}}, shortNamedCatalog())
+		requireNoBogusShortRepoEvidence(t, evidence)
+		requirePairs(t, evidence, kustomizeInlinePolicyWant...)
+	})
+
+	t.Run("content plus real parsed_file_data", func(t *testing.T) {
+		t.Parallel()
+		parsed := parseFixtureForTest(t, "kustomization.yaml", kustomizeInlinePolicyFixture)
+		evidence := DiscoverEvidence([]facts.Envelope{{
+			ScopeID: "repo-overlay",
+			Payload: map[string]any{
+				"relative_path":    "overlays/prod/kustomization.yaml",
+				"content":          kustomizeInlinePolicyFixture,
+				"parsed_file_data": parsed,
+			},
+		}}, shortNamedCatalog())
+		requireNoBogusShortRepoEvidence(t, evidence)
+		requirePairs(t, evidence, kustomizeInlinePolicyWant...)
+	})
+}
+
+// TestKustomizeLocalManifestFilenamesDoNotMatchCatalog proves a same-repo
+// manifest filename in resources (`s3.yaml`, `./install.yaml`,
+// `overlays/report.yaml`, `s3/provisioning.yaml`, and internal `..` folds such
+// as `overlays/../s3.yaml`) cannot name another
+// repository. The catalog matcher strips a trailing `.yaml`, so before the
+// guard `s3.yaml` tokenized to the repo alias `s3`.
+//
+// The guard must not over-reach: a `..` path that escapes the repo (leading or
+// mid-path, after cleaning) and a remote ref whose first segment is a host
+// still reach the matcher. A local DIRECTORY base (`./base`, no manifest
+// suffix) no longer does: issue #12708 drops explicit `./` and `/` same-repo
+// refs before scoped matching, so repo-base is absent below.
+func TestKustomizeLocalManifestFilenamesDoNotMatchCatalog(t *testing.T) {
+	t.Parallel()
+
+	const source = `apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - s3.yaml
+  - ./install.yaml
+  - overlays/report.yaml
+  - s3/provisioning.yaml
+  - overlays/../s3.yaml
+  - ./overlays/../install.yaml
+  - ../payments-service/deployment.yaml
+  - overlays/../../orders-service/deployment.yaml
+  - github.com/acme/billing-service/deploy.yaml
+  - ./base
+`
+	catalog := append(shortNamedCatalog(), CatalogEntry{RepoID: "repo-base", Aliases: []string{"base"}})
+	want := []string{
+		"KUSTOMIZE_RESOURCE_REFERENCE->repo-billing",
+		"KUSTOMIZE_RESOURCE_REFERENCE->repo-orders",
+		"KUSTOMIZE_RESOURCE_REFERENCE->repo-payments",
+	}
+
+	t.Run("raw content only", func(t *testing.T) {
+		t.Parallel()
+		evidence := DiscoverEvidence([]facts.Envelope{{
+			ScopeID: "repo-overlay",
+			Payload: map[string]any{"relative_path": "kustomization.yaml", "content": source},
+		}}, catalog)
+		requireNoBogusShortRepoEvidence(t, evidence)
+		requirePairs(t, evidence, want...)
+	})
+
+	t.Run("structured parsed_file_data only", func(t *testing.T) {
+		t.Parallel()
+		parsed := parseFixtureForTest(t, "kustomization.yaml", source)
+		evidence := DiscoverEvidence([]facts.Envelope{{
+			ScopeID: "repo-overlay",
+			Payload: map[string]any{"relative_path": "kustomization.yaml", "parsed_file_data": parsed},
+		}}, catalog)
+		requireNoBogusShortRepoEvidence(t, evidence)
+		requirePairs(t, evidence, want...)
+	})
+}
+
+// TestKustomizeThirdPartyImagePathsDoNotMatchShortNames pins that third-party
+// registry paths (`bitnami/kubectl`, `kyverno/policy-reporter`) stay whole
+// tokens. `policy-reporter` is one hyphenated token, so it cannot match a
+// repository named `report`; only an exact `policy-reporter` repo would.
+func TestKustomizeThirdPartyImagePathsDoNotMatchShortNames(t *testing.T) {
+	t.Parallel()
+
+	const source = `apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+images:
+  - name: bitnami/kubectl
+    newName: registry.example.test/bitnami/kubectl
+  - name: ghcr.io/kyverno/policy-reporter
+    newName: registry.example.test/kyverno/policy-reporter
+`
+	evidence := DiscoverEvidence([]facts.Envelope{{
+		ScopeID: "repo-overlay",
+		Payload: map[string]any{"relative_path": "kustomization.yaml", "content": source},
+	}}, shortNamedCatalog())
+	if len(evidence) != 0 {
+		t.Fatalf("third-party image paths produced evidence: %v", evidencePairs(evidence))
+	}
+}
+
+const chartFreeTextFixture = `apiVersion: v2
+name: checkout-service
+description: "Install s3 report provisioning chart"
+type: application
+version: 1.0.0
+appVersion: "install"
+keywords:
+  - s3
+  - install
+  - report
+maintainers:
+  - name: provisioning
+    email: team@example.test
+annotations:
+  category: report
+home: https://github.com/acme/billing-service
+sources:
+  - https://github.com/acme/orders-service
+dependencies:
+  - name: inventory-service
+    version: 1.0.0
+    repository: file://../inventory-service
+  - name: base
+    version: 1.0.0
+    repository: "https://github.com/acme/shipping-service"
+`
+
+// TestChartYAMLFreeTextEmitsNoEvidence proves Chart.yaml free-text fields no
+// longer reach the catalog, while URL-shaped home and sources plus
+// dependency names and repositories still emit HELM_CHART_REFERENCE evidence.
+// The chart's own name (issue #12708) emits nothing: the fixture chart is
+// named checkout-service, so repo-checkout is deliberately absent below.
+func TestChartYAMLFreeTextEmitsNoEvidence(t *testing.T) {
+	t.Parallel()
+
+	evidence := DiscoverEvidence([]facts.Envelope{{
+		ScopeID: "repo-deploy",
+		Payload: map[string]any{
+			"artifact_type": "helm",
+			"relative_path": "charts/app/Chart.yaml",
+			"content":       chartFreeTextFixture,
+		},
+	}}, shortNamedCatalog())
+
+	requireNoBogusShortRepoEvidence(t, evidence)
+	requirePairs(t, evidence,
+		"HELM_CHART_REFERENCE->repo-billing",
+		"HELM_CHART_REFERENCE->repo-orders",
+		"HELM_CHART_REFERENCE->repo-inventory",
+		"HELM_CHART_REFERENCE->repo-shipping",
+	)
+	for _, item := range evidence {
+		if item.RelationshipType != RelDeploysFrom {
+			t.Errorf("RelationshipType = %q, want %q", item.RelationshipType, RelDeploysFrom)
+		}
+	}
+}
+
+// TestChartYAMLFreeTextWithRealParsedDataEmitsNoEvidence is the structured
+// leg: content plus the real parser's helm_charts bucket must not add a bogus
+// target either.
+func TestChartYAMLFreeTextWithRealParsedDataEmitsNoEvidence(t *testing.T) {
+	t.Parallel()
+
+	parsed := parseFixtureForTest(t, "Chart.yaml", chartFreeTextFixture)
+	evidence := DiscoverEvidence([]facts.Envelope{{
+		ScopeID: "repo-deploy",
+		Payload: map[string]any{
+			"artifact_type":    "helm",
+			"relative_path":    "charts/app/Chart.yaml",
+			"content":          chartFreeTextFixture,
+			"parsed_file_data": parsed,
+		},
+	}}, shortNamedCatalog())
+
+	requireNoBogusShortRepoEvidence(t, evidence)
+}
+
+// TestChartYAMLStructuredLegOnlyPreservesTruePositives isolates the
+// parsed_file_data-only structured leg (no raw content fallback) so a recall
+// regression in discoverStructuredHelmEvidence cannot be masked by the raw
+// leg, while still proving free-text fields emit zero bogus short-repo edges.
+func TestChartYAMLStructuredLegOnlyPreservesTruePositives(t *testing.T) {
+	t.Parallel()
+
+	parsed := parseFixtureForTest(t, "Chart.yaml", chartFreeTextFixture)
+	evidence := DiscoverEvidence([]facts.Envelope{{
+		ScopeID: "repo-deploy",
+		Payload: map[string]any{
+			"artifact_type":    "helm",
+			"relative_path":    "charts/app/Chart.yaml",
+			"parsed_file_data": parsed,
+		},
+	}}, shortNamedCatalog())
+
+	requireNoBogusShortRepoEvidence(t, evidence)
+	requirePairs(t, evidence,
+		"HELM_CHART_REFERENCE->repo-inventory",
+		"HELM_CHART_REFERENCE->repo-shipping",
+	)
+}
+
+func TestDiscoverDockerComposeEvidencePromotesBuildContextAndImageReferences(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		{
+			ScopeID: "repo-deploy",
+			Payload: map[string]any{
+				"artifact_type": "docker_compose",
+				"relative_path": "docker-compose.yaml",
+				"content": `services:
+  payments:
+    build:
+      context: ../payments-service
+    depends_on:
+      - checkout-service
+  checkout:
+    image: ghcr.io/myorg/checkout-service:latest
+`,
+			},
+		},
+	}
+	catalog := []CatalogEntry{
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+		{RepoID: "repo-checkout", Aliases: []string{"checkout-service"}},
+	}
+
+	evidence := DiscoverEvidence(envelopes, catalog)
+	if len(evidence) != 3 {
+		t.Fatalf("len = %d, want 3", len(evidence))
+	}
+
+	got := make(map[EvidenceKind]EvidenceFact, len(evidence))
+	for _, fact := range evidence {
+		got[fact.EvidenceKind] = fact
+	}
+
+	buildContext, ok := got[EvidenceKindDockerComposeBuildContext]
+	if !ok {
+		t.Fatal("missing docker compose build-context evidence")
+	}
+	if got, want := buildContext.TargetRepoID, "repo-payments"; got != want {
+		t.Fatalf("build context target = %q, want %q", got, want)
+	}
+	if got, want := buildContext.Details["build_context"], "../payments-service"; got != want {
+		t.Fatalf("build context details = %#v, want %#v", got, want)
+	}
+	if got, want := buildContext.RelationshipType, RelDeploysFrom; got != want {
+		t.Fatalf("build context relationship = %q, want %q", got, want)
+	}
+
+	imageRef, ok := got[EvidenceKindDockerComposeImage]
+	if !ok {
+		t.Fatal("missing docker compose image evidence")
+	}
+	if got, want := imageRef.TargetRepoID, "repo-checkout"; got != want {
+		t.Fatalf("image ref target = %q, want %q", got, want)
+	}
+	if got, want := imageRef.Details["image_ref"], "ghcr.io/myorg/checkout-service:latest"; got != want {
+		t.Fatalf("image ref details = %#v, want %#v", got, want)
+	}
+	if got, want := imageRef.RelationshipType, RelDeploysFrom; got != want {
+		t.Fatalf("image ref relationship = %q, want %q", got, want)
+	}
+
+	dependsOn, ok := got[EvidenceKindDockerComposeDependsOn]
+	if !ok {
+		t.Fatal("missing docker compose depends_on evidence")
+	}
+	if got, want := dependsOn.TargetRepoID, "repo-checkout"; got != want {
+		t.Fatalf("depends_on target = %q, want %q", got, want)
+	}
+	if got, want := dependsOn.RelationshipType, RelDependsOn; got != want {
+		t.Fatalf("depends_on relationship = %q, want %q", got, want)
+	}
+	if got, want := dependsOn.Details["depends_on_service"], "checkout-service"; got != want {
+		t.Fatalf("depends_on details = %#v, want %#v", got, want)
+	}
+}
+
+func TestDiscoverDockerComposeEvidenceSupportsBuildShorthandContext(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		{
+			ScopeID: "repo-deploy",
+			Payload: map[string]any{
+				"artifact_type": "docker_compose",
+				"relative_path": "docker-compose.yaml",
+				"content": `services:
+  api:
+    build: ../payments-service
+`,
+			},
+		},
+	}
+	catalog := []CatalogEntry{
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+	}
+
+	evidence := DiscoverEvidence(envelopes, catalog)
+	if len(evidence) != 1 {
+		t.Fatalf("len = %d, want 1", len(evidence))
+	}
+
+	buildContext := evidence[0]
+	if got, want := buildContext.EvidenceKind, EvidenceKindDockerComposeBuildContext; got != want {
+		t.Fatalf("kind = %q, want %q", got, want)
+	}
+	if got, want := buildContext.TargetRepoID, "repo-payments"; got != want {
+		t.Fatalf("target = %q, want %q", got, want)
+	}
+	if got, want := buildContext.Details["build_context"], "../payments-service"; got != want {
+		t.Fatalf("details = %#v, want %#v", got, want)
+	}
+}
+
+// emitterGCPRelationshipEnvelope builds a gcp_cloud_relationship envelope whose
+// payload is produced by the SAME contracts-module encoder the collector emitter
+// calls (factschema.EncodeGCPCloudRelationship in
+// gcpcloud.NewCloudRelationshipEnvelope), so the test feeds the real emitter
+// payload shape — the flat identity keys PLUS the collector's merged control-plane
+// Attributes (collector_instance_id, parent_scope_kind, project ids,
+// redaction_policy_version) — rather than a hand-built fixture. schemaVersion lets
+// a caller pin the envelope's schema version to exercise the typed decode seam's
+// major dispatch.
+func emitterGCPRelationshipEnvelope(t *testing.T, schemaVersion string, rel gcpv1.Relationship) facts.Envelope {
+	t.Helper()
+	payload, err := factschema.EncodeGCPCloudRelationship(rel)
+	if err != nil {
+		t.Fatalf("EncodeGCPCloudRelationship: %v", err)
+	}
+	return facts.Envelope{
+		FactKind:      cloud.GCPCloudRelationshipFactKind,
+		SchemaVersion: schemaVersion,
+		ScopeID:       "gcp:project:demo:relationship:global",
+		StableFactKey: "gcp-rel-emitter-1",
+		Payload:       payload,
+	}
+}
+
+func strptr(s string) *string { return &s }
+
+// TestDiscoverGCPCloudRelationshipEvidenceFromRealEmitterEnvelope feeds the real
+// collector-emitted payload shape (built through factschema.EncodeGCPCloudRelationship,
+// carrying the merged control-plane Attributes the collector adds) and asserts the
+// typed decode seam still extracts the correct source/target evidence and details.
+// It proves the W2d conversion reads through DecodeGCPCloudRelationship against the
+// genuine wire shape, not just the slim hand-built fixture the older tests used.
+func TestDiscoverGCPCloudRelationshipEvidenceFromRealEmitterEnvelope(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		emitterGCPRelationshipEnvelope(t, cloud.GCPCloudRelationshipSchemaVersion, gcpv1.Relationship{
+			SourceFullResourceName: "//run.googleapis.com/projects/demo/locations/us-central1/services/order-gateway",
+			TargetFullResourceName: "//secretmanager.googleapis.com/projects/demo/secrets/payments-service",
+			RelationshipType:       "run_service_uses_secret",
+			SourceAssetType:        strptr("run.googleapis.com/Service"),
+			TargetAssetType:        strptr("secretmanager.googleapis.com/Secret"),
+			SupportState:           strptr("supported"),
+			Attributes: map[string]any{
+				"collector_instance_id":    "collector-1",
+				"parent_scope_kind":        "project",
+				"source_project_id":        "demo",
+				"target_project_id":        "demo",
+				"redaction_policy_version": "1.0.0",
+			},
+		}),
+	}
+	catalog := []CatalogEntry{
+		{RepoID: "repo-orders", Aliases: []string{"order-gateway"}},
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+	}
+
+	evidence := DiscoverEvidence(envelopes, catalog)
+	if len(evidence) != 1 {
+		t.Fatalf("len = %d, want 1: %#v", len(evidence), evidence)
+	}
+	got := evidence[0]
+	if got.EvidenceKind != EvidenceKindGCPCloudRelationship {
+		t.Fatalf("kind = %q, want %q", got.EvidenceKind, EvidenceKindGCPCloudRelationship)
+	}
+	if got.SourceRepoID != "repo-orders" || got.TargetRepoID != "repo-payments" {
+		t.Fatalf("source/target = %q/%q, want repo-orders/repo-payments", got.SourceRepoID, got.TargetRepoID)
+	}
+	if got.Details["gcp_relationship_type"] != "run_service_uses_secret" {
+		t.Fatalf("gcp_relationship_type = %#v", got.Details["gcp_relationship_type"])
+	}
+	if got.Details["source_asset_type"] != "run.googleapis.com/Service" {
+		t.Fatalf("source_asset_type = %#v, want run.googleapis.com/Service", got.Details["source_asset_type"])
+	}
+	if got.Details["target_asset_type"] != "secretmanager.googleapis.com/Secret" {
+		t.Fatalf("target_asset_type = %#v, want secretmanager.googleapis.com/Secret", got.Details["target_asset_type"])
+	}
+}
+
+// TestDiscoverGCPCloudRelationshipEvidenceRejectsUnsupportedSchemaMajor is the
+// failing-first differentiator that proves the typed decode seam is exercised: a
+// well-formed emitter payload carrying an unsupported schema major ("2.0.0")
+// produces NO evidence, because DecodeGCPCloudRelationship rejects the major
+// through decodeLatestMajor rather than best-effort reading the payload keys. A
+// raw payloadString read ignores schema_version entirely and would emit evidence,
+// so this test fails against the pre-conversion raw reads and passes only once the
+// reads route through the contracts seam. The corpus carries only 1.0.0 gcp
+// relationship facts, so this rejection changes no golden truth; it only stops a
+// future unrecognized-major payload from being decoded as speculative evidence.
+func TestDiscoverGCPCloudRelationshipEvidenceRejectsUnsupportedSchemaMajor(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		emitterGCPRelationshipEnvelope(t, "2.0.0", gcpv1.Relationship{
+			SourceFullResourceName: "//run.googleapis.com/projects/demo/locations/us-central1/services/order-gateway",
+			TargetFullResourceName: "//secretmanager.googleapis.com/projects/demo/secrets/payments-service",
+			RelationshipType:       "run_service_uses_secret",
+			SupportState:           strptr("supported"),
+		}),
+	}
+	catalog := []CatalogEntry{
+		{RepoID: "repo-orders", Aliases: []string{"order-gateway"}},
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+	}
+
+	if evidence := DiscoverEvidence(envelopes, catalog); len(evidence) != 0 {
+		t.Fatalf("len = %d, want 0 for unsupported schema major: %#v", len(evidence), evidence)
+	}
+}
+
+func TestDiscoverGCPCloudRelationshipEvidenceFromCatalogAnchoredResourceReference(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		{
+			FactKind:      cloud.GCPCloudRelationshipFactKind,
+			ScopeID:       "gcp:project:demo:relationship:global",
+			StableFactKey: "gcp-rel-1",
+			SourceRef: facts.Ref{
+				SourceURI:      "gcp://projects/demo/relationships/run_service_uses_secret",
+				SourceRecordID: "run-service|secret",
+			},
+			Payload: map[string]any{
+				"source_full_resource_name": "//run.googleapis.com/projects/demo/locations/us-central1/services/order-gateway",
+				"source_asset_type":         "run.googleapis.com/Service",
+				"relationship_type":         "run_service_uses_secret",
+				"target_full_resource_name": "//secretmanager.googleapis.com/projects/demo/secrets/payments-service",
+				"target_asset_type":         "secretmanager.googleapis.com/Secret",
+				"support_state":             "supported",
+			},
+		},
+	}
+	catalog := []CatalogEntry{
+		{RepoID: "repo-orders", Aliases: []string{"order-gateway"}},
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+	}
+
+	evidence := DiscoverEvidence(envelopes, catalog)
+
+	if len(evidence) != 1 {
+		t.Fatalf("len = %d, want 1: %#v", len(evidence), evidence)
+	}
+	got := evidence[0]
+	if got.EvidenceKind != EvidenceKindGCPCloudRelationship {
+		t.Fatalf("kind = %q, want %q", got.EvidenceKind, EvidenceKindGCPCloudRelationship)
+	}
+	if got.RelationshipType != RelDependsOn {
+		t.Fatalf("relationship = %q, want %q", got.RelationshipType, RelDependsOn)
+	}
+	if got.SourceRepoID != "repo-orders" {
+		t.Fatalf("source = %q, want repo-orders", got.SourceRepoID)
+	}
+	if got.TargetRepoID != "repo-payments" {
+		t.Fatalf("target = %q, want repo-payments", got.TargetRepoID)
+	}
+	if got.Confidence < DefaultConfidenceThreshold {
+		t.Fatalf("confidence = %f, want at least %f", got.Confidence, DefaultConfidenceThreshold)
+	}
+	if got.Details["extractor"] != "gcp-cloud-relationship" {
+		t.Fatalf("extractor = %#v, want gcp-cloud-relationship", got.Details["extractor"])
+	}
+	if got.Details["gcp_relationship_type"] != "run_service_uses_secret" {
+		t.Fatalf("gcp_relationship_type = %#v", got.Details["gcp_relationship_type"])
+	}
+
+	_, resolved := Resolve(DedupeEvidenceFacts(evidence), nil, DefaultConfidenceThreshold)
+	if len(resolved) != 1 {
+		t.Fatalf("resolved len = %d, want 1: %#v", len(resolved), resolved)
+	}
+}
+
+func TestDiscoverGCPEvidenceRequiresSourceAndTargetCatalogMatches(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		{
+			FactKind: cloud.GCPCloudRelationshipFactKind,
+			ScopeID:  "gcp:project:demo:relationship:global",
+			Payload: map[string]any{
+				"source_full_resource_name": "//run.googleapis.com/projects/demo/locations/us-central1/services/unmatched-runtime",
+				"relationship_type":         "run_service_uses_secret",
+				"target_full_resource_name": "//secretmanager.googleapis.com/projects/demo/secrets/payments-service",
+				"support_state":             "supported",
+			},
+		},
+	}
+	catalog := []CatalogEntry{
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+	}
+
+	evidence := DiscoverEvidence(envelopes, catalog)
+	if len(evidence) != 0 {
+		t.Fatalf("len = %d, want 0 for one-sided GCP catalog match: %#v", len(evidence), evidence)
+	}
+}
+
+func TestDiscoverGCPCloudRelationshipSkipsAmbiguousOrSelfMatches(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		{
+			FactKind: cloud.GCPCloudRelationshipFactKind,
+			ScopeID:  "gcp:project:demo:relationship:global",
+			Payload: map[string]any{
+				"source_full_resource_name": "//run.googleapis.com/projects/demo/locations/us-central1/services/shared-api",
+				"relationship_type":         "run_service_uses_secret",
+				"target_full_resource_name": "//secretmanager.googleapis.com/projects/demo/secrets/payments-service",
+				"support_state":             "supported",
+			},
+		},
+		{
+			FactKind: cloud.GCPCloudRelationshipFactKind,
+			ScopeID:  "gcp:project:demo:relationship:global",
+			Payload: map[string]any{
+				"source_full_resource_name": "//run.googleapis.com/projects/demo/locations/us-central1/services/payments-service",
+				"relationship_type":         "run_service_uses_secret",
+				"target_full_resource_name": "//secretmanager.googleapis.com/projects/demo/secrets/payments-service",
+				"support_state":             "supported",
+			},
+		},
+	}
+	catalog := []CatalogEntry{
+		{RepoID: "repo-shared-a", Aliases: []string{"shared-api"}},
+		{RepoID: "repo-shared-b", Aliases: []string{"shared-api"}},
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+	}
+
+	evidence := DiscoverEvidence(envelopes, catalog)
+	if len(evidence) != 0 {
+		t.Fatalf("len = %d, want 0 for ambiguous or self GCP matches: %#v", len(evidence), evidence)
+	}
+}
+
+func TestDiscoverGCPNonResolverFactsDoNotEmitRelationshipEvidence(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		{
+			FactKind: cloud.GCPIAMPolicyObservationFactKind,
+			ScopeID:  "gcp:project:demo:iam:global",
+			Payload: map[string]any{
+				"repo_id":            "repo-infra",
+				"role":               "roles/secretmanager.secretAccessor",
+				"member_fingerprint": "payments-service",
+			},
+		},
+		{
+			FactKind: cloud.GCPDNSRecordFactKind,
+			ScopeID:  "gcp:project:demo:dns:global",
+			Payload: map[string]any{
+				"repo_id":                 "repo-infra",
+				"record_name_fingerprint": "payments-service",
+				"target_fingerprints":     []any{"payments-service"},
+			},
+		},
+		{
+			FactKind: cloud.GCPImageReferenceFactKind,
+			ScopeID:  "gcp:project:demo:image:global",
+			Payload: map[string]any{
+				"repo_id":               "repo-infra",
+				"image_reference":       "us-docker.pkg.dev/demo/prod/payments-service@sha256:0123456789abcdef",
+				"tag_digest_confidence": "digest",
+			},
+		},
+		{
+			FactKind: cloud.GCPCloudRelationshipFactKind,
+			ScopeID:  "gcp:project:demo:relationship:global",
+			Payload: map[string]any{
+				"source_full_resource_name": "//run.googleapis.com/projects/demo/locations/us-central1/services/order-gateway",
+				"relationship_type":         "premium_only",
+				"target_full_resource_name": "//secretmanager.googleapis.com/projects/demo/secrets/payments-service",
+				"support_state":             "unsupported",
+			},
+		},
+		{
+			FactKind: cloud.GCPCloudRelationshipFactKind,
+			ScopeID:  "gcp:project:demo:relationship:global",
+			Payload: map[string]any{
+				"source_full_resource_name": "//run.googleapis.com/projects/demo/locations/us-central1/services/order-gateway",
+				"relationship_type":         "run_service_uses_secret",
+				"target_full_resource_name": "//secretmanager.googleapis.com/projects/demo/secrets/payments-service",
+			},
+		},
+	}
+	catalog := []CatalogEntry{
+		{RepoID: "repo-orders", Aliases: []string{"order-gateway"}},
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+	}
+
+	evidence := DiscoverEvidence(envelopes, catalog)
+	if len(evidence) != 0 {
+		t.Fatalf("len = %d, want 0 for non-resolver GCP facts: %#v", len(evidence), evidence)
+	}
+}
+
+// TestHasSupportedGCPRelationshipFact pins the cheap O(envelopes) guard that lets
+// ResolveGCPRelationshipRepoLinks skip the O(catalog) matcher build. The guard
+// was dropped by the #3568 squash-merge while its only caller survived, breaking
+// the build; this direct, in-package test fails to compile if it is dropped
+// again, so a future squash cannot silently remove it.
+func TestHasSupportedGCPRelationshipFact(t *testing.T) {
+	t.Parallel()
+
+	supported := func() facts.Envelope {
+		return facts.Envelope{
+			FactKind: cloud.GCPCloudRelationshipFactKind,
+			Payload: map[string]any{
+				"source_full_resource_name": "//run.googleapis.com/projects/demo/locations/us-central1/services/order-gateway",
+				"relationship_type":         "run_service_uses_secret",
+				"target_full_resource_name": "//secretmanager.googleapis.com/projects/demo/secrets/payments-service",
+				"support_state":             "supported",
+			},
+		}
+	}
+
+	tombstone := supported()
+	tombstone.IsTombstone = true
+
+	unsupported := supported()
+	unsupported.Payload["support_state"] = "unsupported"
+
+	missingSupport := supported()
+	delete(missingSupport.Payload, "support_state")
+
+	missingSource := supported()
+	missingSource.Payload["source_full_resource_name"] = "   "
+
+	missingTarget := supported()
+	missingTarget.Payload["target_full_resource_name"] = ""
+
+	missingType := supported()
+	delete(missingType.Payload, "relationship_type")
+
+	wrongKind := supported()
+	wrongKind.FactKind = cloud.GCPIAMPolicyObservationFactKind
+
+	cases := []struct {
+		name      string
+		envelopes []facts.Envelope
+		want      bool
+	}{
+		{name: "empty", envelopes: nil, want: false},
+		{name: "supported", envelopes: []facts.Envelope{supported()}, want: true},
+		{name: "tombstone skipped", envelopes: []facts.Envelope{tombstone}, want: false},
+		{name: "unsupported skipped", envelopes: []facts.Envelope{unsupported}, want: false},
+		{name: "missing support state skipped", envelopes: []facts.Envelope{missingSupport}, want: false},
+		{name: "blank source skipped", envelopes: []facts.Envelope{missingSource}, want: false},
+		{name: "blank target skipped", envelopes: []facts.Envelope{missingTarget}, want: false},
+		{name: "missing relationship type skipped", envelopes: []facts.Envelope{missingType}, want: false},
+		{name: "non relationship kind skipped", envelopes: []facts.Envelope{wrongKind}, want: false},
+		{
+			name:      "supported after skipped facts",
+			envelopes: []facts.Envelope{tombstone, unsupported, supported()},
+			want:      true,
+		},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := hasSupportedGCPRelationshipFact(tc.envelopes); got != tc.want {
+				t.Fatalf("hasSupportedGCPRelationshipFact = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestResolveGCPRelationshipRepoLinksSourceThenTarget pins the source-match-then-
+// target-match repo resolution that ResolveGCPRelationshipRepoLinks emits once the
+// guard admits a supported fact. It guards both the positive link and the guard's
+// short-circuit: a non-GCP envelope set must resolve to no links and never build
+// a catalog match.
+func TestResolveGCPRelationshipRepoLinksSourceThenTarget(t *testing.T) {
+	t.Parallel()
+
+	catalog := []CatalogEntry{
+		{RepoID: "repo-orders", Aliases: []string{"order-gateway"}},
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+	}
+	supported := []facts.Envelope{
+		{
+			FactKind: cloud.GCPCloudRelationshipFactKind,
+			Payload: map[string]any{
+				"source_full_resource_name": "//run.googleapis.com/projects/demo/locations/us-central1/services/order-gateway",
+				"relationship_type":         "run_service_uses_secret",
+				"target_full_resource_name": "//secretmanager.googleapis.com/projects/demo/secrets/payments-service",
+				"support_state":             "supported",
+			},
+		},
+	}
+
+	links := ResolveGCPRelationshipRepoLinks(supported, catalog)
+	if len(links) != 1 {
+		t.Fatalf("links = %d, want 1: %#v", len(links), links)
+	}
+	if links[0].SourceRepoID != "repo-orders" {
+		t.Fatalf("source repo = %q, want repo-orders", links[0].SourceRepoID)
+	}
+	if links[0].TargetRepoID != "repo-payments" {
+		t.Fatalf("target repo = %q, want repo-payments", links[0].TargetRepoID)
+	}
+
+	noGCP := []facts.Envelope{
+		{
+			FactKind: cloud.GCPIAMPolicyObservationFactKind,
+			Payload:  map[string]any{"repo_id": "repo-infra"},
+		},
+	}
+	if links := ResolveGCPRelationshipRepoLinks(noGCP, catalog); len(links) != 0 {
+		t.Fatalf("links = %d, want 0 when no supported GCP fact present: %#v", len(links), links)
+	}
 }
