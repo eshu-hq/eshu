@@ -10,7 +10,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/crossplane"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/image"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/group"
 	awstoxic "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/toxic"
@@ -139,33 +138,10 @@ func deriveEvidenceNodeDetachTypes(t *testing.T, family string, entry materializ
 		// Single static MERGE type: read the relationship type straight out
 		// of the held write template.
 		return map[string]struct{}{mergeRelTypeFromWriteCypher(t, family, entry.IdentityCypher): {}}
-	case "assumes_iam_role":
-		// Single static MERGE type, same split shape as
-		// authenticates_vault_role: IdentityCypher holds the ServiceAccount
-		// NODE upsert (the one template that MERGEs the evidence label), so
-		// the edge type is read off the held edge upsert instead. Both are
-		// held production consts of the same writer, never copied literals.
-		return map[string]struct{}{mergeRelTypeFromWriteCypher(t, family, iam.SecretsIAMAssumesIAMRoleEdgeUpsertCypher): {}}
-	case "authenticates_vault_role":
-		// Single static MERGE type, but the writer splits node and edge
-		// templates: IdentityCypher holds the role NODE upsert (the one
-		// template that MERGEs the evidence label), so the edge type is read
-		// off the held edge upsert instead. Both are held production consts
-		// of the same writer, never copied literals.
-		return map[string]struct{}{mergeRelTypeFromWriteCypher(t, family, iam.SecretsIAMAuthenticatesVaultRoleEdgeUpsertCypher): {}}
-	case "uses_vault_policy":
-		// Single static MERGE type, same split shape as
-		// authenticates_vault_role: IdentityCypher holds the policy NODE
-		// upsert, so the edge type is read off the held edge upsert
-		// instead. Both are held production consts of the same writer,
-		// never copied literals.
-		return map[string]struct{}{mergeRelTypeFromWriteCypher(t, family, iam.SecretsIAMUsesVaultPolicyEdgeUpsertCypher): {}}
-	case "grants_secret_read":
-		// Single static MERGE type, same split shape as uses_vault_policy:
-		// IdentityCypher holds the secret-path NODE upsert, so the edge
-		// type is read off the held edge upsert instead. Both are held
-		// production consts of the same writer, never copied literals.
-		return map[string]struct{}{mergeRelTypeFromWriteCypher(t, family, iam.SecretsIAMGrantsSecretReadEdgeUpsertCypher): {}}
+	// The SECRETS_IAM_* families (assumes_iam_role, authenticates_vault_role,
+	// uses_vault_policy, grants_secret_read) need no arm here since #13587:
+	// they are relAlternation families whose held edge retracts name their
+	// types directly, so checkRelAlternationRetract pins them.
 	case "incident_routing_evidence":
 		// Parameterized MERGE type (%s): the write template names no type, so
 		// the slot-to-type map the write path screens each row against is the

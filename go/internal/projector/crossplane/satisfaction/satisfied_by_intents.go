@@ -4,7 +4,6 @@
 package satisfaction
 
 import (
-	crossplanepath "github.com/eshu-hq/eshu/go/internal/contract/crossplane/chain"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -24,9 +23,9 @@ var candidateFactKinds = []string{crossplaneSatisfiedByEntityFactKind}
 
 // BuildCrossplaneSatisfiedByMaterializationReducerIntent enqueues one
 // crossplane_satisfied_by_materialization reducer intent per scope
-// generation that observed at least one K8sResource or CrossplaneXRD
-// content-entity row — the only two entity_type values the domain's
-// extraction reads (issue #5347). A Crossplane Claim candidate is never
+// generation that observed at least one K8sResource, CrossplaneXRD, or
+// CrossplaneComposition content-entity row — the three entity_type values
+// the domain's extraction reads (issue #5347). A Crossplane Claim candidate is never
 // parser-labeled: it is an ordinary K8sResource row, so the trigger checks
 // entity_type directly (triggerFact) rather than firing on any
 // content_entity presence, which would enqueue a (cheap but unnecessary)
@@ -58,13 +57,20 @@ func BuildCrossplaneSatisfiedByMaterializationReducerIntent(
 
 // triggerFact reports whether envelope is a content_entity row whose
 // entity_kind (falling back to entity_type, mirroring
-// projector.buildContentEntityRecord's dual-path read) is K8sResource or
-// CrossplaneXRD — the two candidate types
+// projector.buildContentEntityRecord's dual-path read) is K8sResource,
+// CrossplaneXRD, or CrossplaneComposition — the three candidate types
 // crossplane.ExtractCrossplaneSatisfiedByEdgeRows classifies. These are the
 // canonical Neo4j label strings internal/content/shape/materialize.go's
 // materializeEntities stamps onto entity_type (PascalCase, matching the
 // label a content_entity fact ultimately projects to), not the lowercase
 // keys of root's entityTypeLabelMap.
+//
+// Excluded fixture/example/patch paths (crossplanepath.IsExcludedPath)
+// deliberately still trigger (#13587): a generation whose only candidates
+// sit under excluded paths must run the reducer so it retracts
+// prior-generation SATISFIED_BY edges. Suppressing the intent here would
+// orphan those edges forever. The extractor owns writing zero new edges
+// for excluded paths; this trigger only decides whether the reducer runs.
 func triggerFact(envelope facts.Envelope) bool {
 	entityType, ok := payloadString(envelope.Payload, "entity_kind")
 	if !ok || entityType == "" {
@@ -75,11 +81,7 @@ func triggerFact(envelope facts.Envelope) bool {
 	}
 	switch entityType {
 	case "K8sResource", "CrossplaneXRD", "CrossplaneComposition":
-		relPath, _ := payloadString(envelope.Payload, "relative_path")
-		if relPath == "" {
-			relPath, _ = payloadString(envelope.Payload, "path")
-		}
-		return !crossplanepath.IsExcludedPath(relPath)
+		return true
 	default:
 		return false
 	}

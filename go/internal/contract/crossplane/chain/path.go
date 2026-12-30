@@ -7,7 +7,9 @@ import "strings"
 
 var excludedDirSegments = map[string]struct{}{
 	"testdata":     {},
+	"test":         {},
 	"tests":        {},
+	"example":      {},
 	"examples":     {},
 	"__fixtures__": {},
 }
@@ -20,8 +22,11 @@ var excludedDirSegments = map[string]struct{}{
 // Backslashes are normalized to forward slashes, surrounding whitespace is
 // trimmed, and leading "./" or "/" prefixes are stripped. An empty path
 // returns false. Any directory segment (excluding the basename) whose
-// lowercase value equals "testdata", "tests", "examples", or "__fixtures__"
-// returns true, as does any basename ending with "-patch.yaml" or "-patch.yml".
+// lowercase value equals "testdata", "test", "tests", "example",
+// "examples", or "__fixtures__" returns true, as does any basename ending
+// with "-patch.yaml" or "-patch.yml". Matching is exact per segment, never
+// a substring, so "attestations/xrd.yaml" and
+// "api-node-ab-test-proxy/xrd.yaml" return false.
 func IsExcludedPath(relativePath string) bool {
 	normalized := strings.TrimSpace(strings.ReplaceAll(relativePath, `\`, "/"))
 	for {

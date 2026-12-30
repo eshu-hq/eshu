@@ -161,7 +161,12 @@ func TestBuildCrossplaneSatisfiedByMaterializationReducerIntentFromCrossplaneCom
 	}
 }
 
-func TestBuildCrossplaneSatisfiedByMaterializationReducerIntentSkipsExcludedPaths(t *testing.T) {
+// TestBuildCrossplaneSatisfiedByMaterializationReducerIntentTriggersOnExcludedPathsForRetract
+// pins Defect 5B (#13587): excluded-path candidates must still trigger the
+// intent so the reducer runs and retracts prior-generation SATISFIED_BY
+// edges. The reducer's extractor, not this trigger, owns writing zero new
+// edges for excluded paths.
+func TestBuildCrossplaneSatisfiedByMaterializationReducerIntentTriggersOnExcludedPathsForRetract(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
@@ -172,17 +177,27 @@ func TestBuildCrossplaneSatisfiedByMaterializationReducerIntentSkipsExcludedPath
 		{
 			name:    "excluded testdata K8sResource via relative_path",
 			payload: map[string]any{"entity_type": "K8sResource", "relative_path": "pkg/testdata/claim.yaml"},
-			wantOK:  false,
+			wantOK:  true,
 		},
 		{
 			name:    "excluded examples CrossplaneXRD via path fallback",
 			payload: map[string]any{"entity_type": "CrossplaneXRD", "path": "examples/xrd.yaml"},
-			wantOK:  false,
+			wantOK:  true,
 		},
 		{
 			name:    "excluded patch CrossplaneComposition",
 			payload: map[string]any{"entity_type": "CrossplaneComposition", "relative_path": "overlays/prod/rds-patch.yml"},
-			wantOK:  false,
+			wantOK:  true,
+		},
+		{
+			name:    "excluded singular example K8sResource",
+			payload: map[string]any{"entity_type": "K8sResource", "relative_path": "example/xr.yaml"},
+			wantOK:  true,
+		},
+		{
+			name:    "excluded singular test K8sResource",
+			payload: map[string]any{"entity_type": "K8sResource", "relative_path": "pkg/test/claim.yaml"},
+			wantOK:  true,
 		},
 		{
 			name:    "non-excluded attestations path triggers",

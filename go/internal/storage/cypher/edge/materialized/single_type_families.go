@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package materialized //nolint:filelength // 505 lines: the single-type materialized-edge family registry; one entry per family with its held production retract/identity templates, so splitting would scatter the registry the drift guards pin as one table.
+package materialized
 
 import (
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
@@ -330,92 +330,54 @@ var singleTypeMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 		RetractCypher:  s3.RetractS3ExternalPrincipalGrantEdgesCypher,
 		IdentityCypher: s3.CanonicalS3ExternalPrincipalGrantUpsertCypherFormat,
 	},
-	// uses_service_account follows the same static-token shape as
-	// iam_can_perform:
-	// CanonicalSecretsIAMUsesServiceAccountEdgeUpsertCypher bakes the static
-	// SECRETS_IAM_USES_SERVICE_ACCOUNT token directly into the MERGE, so it
-	// is still the only type this writer can emit. The template MERGEs on
-	// its two endpoint nodes alone (both MATCHed by uid, never merged), so
-	// IdentityProperties stays nil. The held retract is the stale-edge
-	// safety pass for rows whose START node is the retained
-	// KubernetesWorkload endpoint (normal rows leave with the ServiceAccount
-	// DETACH DELETE); it scopes per single scope_id rather than an IN-list,
-	// and the single-type drift guard pins the type alternation rather than
-	// the scope predicate shape, so the per-scope form holds.
+	// The five SECRETS_IAM_* families below follow the same static-token
+	// shape as iam_can_perform: each writer template bakes its static
+	// relationship token directly into the MERGE on its two endpoint nodes
+	// alone (both MATCHed by uid, never merged), so IdentityProperties
+	// stays nil. Since #13587 every one is a relAlternation family: several
+	// scopes share the same SecretsIAM* node uids, so the old
+	// evidenceNodeDetach retract (DETACH DELETE on the node) wiped other
+	// scopes' edges. RetractScope now deletes each scope's edges
+	// explicitly by scope_id + evidence_source before pruning orphaned
+	// nodes, and each held retract below is that explicit edge retract.
+	// The per-scope (not IN-list) predicate shape holds because the
+	// single-type drift guard pins the type alternation, not the scope
+	// predicate shape.
 	"uses_service_account": {
 		EdgeTypes:      map[string]string{"SECRETS_IAM_USES_SERVICE_ACCOUNT": "workload-to-service-account attachment (CanonicalSecretsIAMUsesServiceAccountEdgeUpsertCypher)"},
 		RetractCypher:  iam.RetractSecretsIAMUsesServiceAccountEdgeCypher,
 		IdentityCypher: iam.CanonicalSecretsIAMUsesServiceAccountEdgeUpsertCypher,
 	},
-	// assumes_iam_role is an evidenceNodeDetach family (#6228). Its edges
-	// hang off SecretsIAMServiceAccount nodes only the secrets graph writer
-	// MERGEs (pinned by the sole-creator census in
-	// go/internal/storage/cypher), so the retract reaps the ServiceAccount
-	// nodes with DETACH DELETE and the edges cascade. IdentityCypher holds
-	// the ServiceAccount NODE upsert, the one template that MERGEs the
-	// evidence label, so the drift guard can derive it; the edge type
-	// itself is derived from the held edge upsert the RetractKind arm
-	// reads, never from the literal declared here. The edge template
-	// MERGEs on its two endpoint nodes alone (both are MATCHed, never
-	// merged), so the identity scan yields nothing.
 	"assumes_iam_role": {
 		// #nosec G101 -- registry entry: the key is a graph relationship type and the description names a Cypher-template identifier, not a credential
 		EdgeTypes:      map[string]string{"SECRETS_IAM_ASSUMES_IAM_ROLE": "service-account to IAM-role CloudResource assumption (SecretsIAMAssumesIAMRoleEdgeUpsertCypher in cloud/aws/iam/secrets_graph_writer.go)"},
-		RetractKind:    retractKindEvidenceNodeDetach,
-		RetractCypher:  iam.SecretsIAMServiceAccountNodeRetractCypher,
-		IdentityCypher: iam.SecretsIAMServiceAccountNodeUpsertCypher,
+		RetractCypher:  iam.RetractSecretsIAMAssumesIAMRoleEdgeCypher,
+		IdentityCypher: iam.SecretsIAMAssumesIAMRoleEdgeUpsertCypher,
 	},
-	// authenticates_vault_role is an evidenceNodeDetach family (#6228 slice
-	// A). Its edges hang off SecretsIAMVaultAuthRole nodes only the secrets
-	// graph writer MERGEs (pinned by the sole-creator census in
-	// go/internal/storage/cypher), so the retract reaps the role nodes with
-	// DETACH DELETE and the edges cascade. IdentityCypher holds the role
-	// NODE upsert, the one template that MERGEs the evidence label, so the
-	// drift guard can derive it; the edge type itself is derived from the
-	// held edge upsert the RetractKind arm reads, never from the literal
-	// declared here. The edge template MERGEs on its two endpoint nodes
-	// alone (both are MATCHed, never merged), so the identity scan yields
-	// nothing.
+	// authenticates_vault_role holds both SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE
+	// anchors: the ServiceAccount-anchored primary and, as a variant, the
+	// CloudResource-anchored Vault cloud bridge retract (#12263). Both name
+	// the same relationship type, so each held variant satisfies the
+	// alternation guard on its own.
 	"authenticates_vault_role": {
-		EdgeTypes:      map[string]string{"SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE": "service-account to Vault-role authentication (SecretsIAMAuthenticatesVaultRoleEdgeUpsertCypher in cloud/aws/iam/secrets_graph_writer.go)"},
-		RetractKind:    retractKindEvidenceNodeDetach,
-		RetractCypher:  iam.SecretsIAMVaultAuthRoleNodeRetractCypher,
-		IdentityCypher: iam.SecretsIAMVaultAuthRoleNodeUpsertCypher,
+		EdgeTypes:     map[string]string{"SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE": "service-account to Vault-role authentication (SecretsIAMAuthenticatesVaultRoleEdgeUpsertCypher in cloud/aws/iam/secrets_graph_writer.go)"},
+		RetractCypher: iam.RetractSecretsIAMAuthenticatesVaultRoleEdgeCypher,
+		RetractVariants: []string{
+			iam.RetractSecretsIAMCloudAuthenticatesVaultRoleEdgeCypher,
+		},
+		IdentityCypher: iam.SecretsIAMAuthenticatesVaultRoleEdgeUpsertCypher,
 	},
-	// uses_vault_policy is an evidenceNodeDetach family (#6228 slice A).
-	// Its edges hang off SecretsIAMVaultPolicy nodes only the secrets
-	// graph writer MERGEs (pinned by the sole-creator census in
-	// go/internal/storage/cypher), so the retract reaps the policy nodes
-	// with DETACH DELETE and the edges cascade. IdentityCypher holds the
-	// policy NODE upsert, the one template that MERGEs the evidence
-	// label, so the drift guard can derive it; the edge type itself is
-	// derived from the held edge upsert the RetractKind arm reads, never
-	// from the literal declared here. The edge template MERGEs on its two
-	// endpoint nodes alone (both are MATCHed, never merged), so the
-	// identity scan yields nothing.
 	"uses_vault_policy": {
 		// #nosec G101 -- registry entry: the key is a graph relationship type and the description names a Cypher-template identifier, not a credential
 		EdgeTypes:      map[string]string{"SECRETS_IAM_USES_VAULT_POLICY": "Vault-role to Vault-policy use (SecretsIAMUsesVaultPolicyEdgeUpsertCypher in cloud/aws/iam/secrets_graph_writer.go)"},
-		RetractKind:    retractKindEvidenceNodeDetach,
-		RetractCypher:  iam.SecretsIAMVaultPolicyNodeRetractCypher,
-		IdentityCypher: iam.SecretsIAMVaultPolicyNodeUpsertCypher,
+		RetractCypher:  iam.RetractSecretsIAMUsesVaultPolicyEdgeCypher,
+		IdentityCypher: iam.SecretsIAMUsesVaultPolicyEdgeUpsertCypher,
 	},
-	// grants_secret_read is an evidenceNodeDetach family (#6228 remainder).
-	// Its edges hang off SecretsIAMSecretMetadataPath nodes only the secrets
-	// graph writer MERGEs (pinned by the sole-creator census in
-	// go/internal/storage/cypher), so the retract reaps the path nodes
-	// with DETACH DELETE and the edges cascade. IdentityCypher holds the
-	// path NODE upsert, the one template that MERGEs the evidence
-	// label, so the edge type itself is derived from the held edge upsert
-	// the RetractKind arm reads, never from the literal declared here. The
-	// edge template MERGEs on its two endpoint nodes alone (both are
-	// MATCHed, never merged), so the identity scan yields nothing.
 	"grants_secret_read": {
 		// #nosec G101 -- registry entry: the key is a graph relationship type and the description names a Cypher-template identifier, not a credential
 		EdgeTypes:      map[string]string{"SECRETS_IAM_GRANTS_SECRET_READ": "Vault-policy to secret-path grant (SecretsIAMGrantsSecretReadEdgeUpsertCypher in cloud/aws/iam/secrets_graph_writer.go)"},
-		RetractKind:    retractKindEvidenceNodeDetach,
-		RetractCypher:  iam.SecretsIAMSecretMetadataPathNodeRetractCypher,
-		IdentityCypher: iam.SecretsIAMSecretMetadataPathNodeUpsertCypher,
+		RetractCypher:  iam.RetractSecretsIAMGrantsSecretReadEdgeCypher,
+		IdentityCypher: iam.SecretsIAMGrantsSecretReadEdgeUpsertCypher,
 	},
 	// built_from is the first single-type family whose relationship MERGE
 	// keys on more than its two endpoint nodes: the template MERGEs

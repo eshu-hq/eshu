@@ -17,8 +17,8 @@ beyond the path rule itself; callers decide which entity kinds to skip.
 
 - `IsExcludedPath(relativePath string) bool` — reports whether a
   repository-relative path falls under an excluded directory segment
-  (`testdata`, `tests`, `examples`, `__fixtures__`) or ends with a Kustomize
-  patch suffix (`-patch.yaml`, `-patch.yml`).
+  (`testdata`, `test`, `tests`, `example`, `examples`, `__fixtures__`) or
+  ends with a Kustomize patch suffix (`-patch.yaml`, `-patch.yml`).
 
 See `doc.go` for the full godoc contract.
 
@@ -36,8 +36,10 @@ or entities.
 ## Gotchas / invariants
 
 - Directory matching is exact per path segment (case-insensitive) and excludes
-  the basename: `attestations/xrd.yaml` and `my-tests/xrd.yaml` return
-  `false`, while `pkg/testdata/xrd.yaml` and `Tests/claim.yaml` return `true`.
+  the basename: `attestations/xrd.yaml`, `my-tests/xrd.yaml`, and
+  `api-node-ab-test-proxy/xrd.yaml` return `false`, while
+  `pkg/testdata/xrd.yaml`, `pkg/test/claim.yaml`, `example/xr.yaml`, and
+  `Tests/claim.yaml` return `true`.
 - An empty or whitespace-only path returns `false`.
 - Keep this package free of `go/internal/*` imports.
 

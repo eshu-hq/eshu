@@ -10,8 +10,15 @@ writer (`secrets_graph_writer.go`) for vault-backed identity posture.
 edges for exact Vault cloud bridges (AWS IAM role or user, or GCP service
 account). It carries `principal_kind`, `auth_method`, and `match_basis` on the
 edge. The `CloudResource` and `VaultAuthRole` endpoints are both MATCH-only
-and uid-constrained, so a missing `CloudResource` is a no-op. The scoped
-`VaultAuthRole` retract removes these edges with the node.
+and uid-constrained, so a missing `CloudResource` is a no-op.
+
+`SecretsIAMGraphWriter.RetractScope` is cross-scope safe: node upserts
+track active owners in `n.scope_ids` alongside `n.scope_id`, and retract deletes
+only the retracting scope's `SECRETS_IAM_*` edges first, removes that scope from
+`n.scope_ids` (handing `n.scope_id` to a remaining owner when one exists), and
+deletes a `SecretsIAM*` node only when no owner remains and
+`NOT EXISTS { MATCH (n)-[]-() }`. Shared nodes and sibling-scope edges therefore
+survive retract in either order and are pruned cleanly once every owner retracts.
 
 ## Consumers
 

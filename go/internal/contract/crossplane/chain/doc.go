@@ -16,9 +16,10 @@
 //   - An empty path returns false (fail open on missing path metadata so
 //     callers without a path do not silently drop valid artifacts).
 //   - Any directory segment (excluding the final basename) whose lowercase
-//     value equals "testdata", "tests", "examples", or "__fixtures__" is
-//     excluded. Matching is exact per segment, never a substring (for example,
-//     "attestations/xrd.yaml" is not excluded).
+//     value equals "testdata", "test", "tests", "example", "examples", or
+//     "__fixtures__" is excluded. Matching is exact per segment, never a
+//     substring (for example, "attestations/xrd.yaml" and
+//     "api-node-ab-test-proxy/xrd.yaml" are not excluded).
 //   - Any basename whose lowercase value ends with "-patch.yaml" or
 //     "-patch.yml" is excluded.
 //

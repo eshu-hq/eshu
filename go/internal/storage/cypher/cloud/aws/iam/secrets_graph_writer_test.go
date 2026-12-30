@@ -45,31 +45,58 @@ func TestSecretsIAMGraphWriterNilExecutor(t *testing.T) {
 func TestSecretsIAMGraphWriterNodeCypherShape(t *testing.T) {
 	t.Parallel()
 
-	exec := &recordingExecutor{}
-	w := NewSecretsIAMGraphWriter(exec, 0)
-	if err := w.WriteServiceAccountNodes(context.Background(), saNodeRows()); err != nil {
-		t.Fatalf("WriteServiceAccountNodes error = %v", err)
+	cases := []struct {
+		name  string
+		label string
+		call  func(*SecretsIAMGraphWriter) error
+	}{
+		{"service_account", "SecretsIAMServiceAccount", func(w *SecretsIAMGraphWriter) error {
+			return w.WriteServiceAccountNodes(context.Background(), saNodeRows())
+		}},
+		{"vault_auth_role", "SecretsIAMVaultAuthRole", func(w *SecretsIAMGraphWriter) error {
+			return w.WriteVaultAuthRoleNodes(context.Background(), []map[string]any{{"uid": "sha256:vr", "vault_mount_join_key": "k", "scope_id": "scope-1"}})
+		}},
+		{"vault_policy", "SecretsIAMVaultPolicy", func(w *SecretsIAMGraphWriter) error {
+			return w.WriteVaultPolicyNodes(context.Background(), []map[string]any{{"uid": "sha256:pol", "scope_id": "scope-1"}})
+		}},
+		{"secret_metadata_path", "SecretsIAMSecretMetadataPath", func(w *SecretsIAMGraphWriter) error {
+			return w.WriteSecretMetadataPathNodes(context.Background(), []map[string]any{{"uid": "sha256:path", "vault_mount_join_key": "k", "kv_path_fingerprint": "fp", "scope_id": "scope-1"}})
+		}},
 	}
-	if len(exec.calls) != 1 {
-		t.Fatalf("statements = %d, want 1", len(exec.calls))
-	}
-	c := exec.calls[0].Cypher
-	for _, want := range []string{
-		"UNWIND $rows AS row",
-		"MERGE (n:SecretsIAMServiceAccount {uid: row.uid})",
-		"SET n.scope_id = row.scope_id",
-	} {
-		if !strings.Contains(c, want) {
-			t.Fatalf("node cypher missing %q:\n%s", want, c)
-		}
-	}
-	if exec.calls[0].Operation != sourcecypher.OperationCanonicalUpsert {
-		t.Fatalf("operation = %q, want canonical_upsert", exec.calls[0].Operation)
-	}
-	// MERGE identity must be uid-only — no mutable property in the MERGE clause.
-	mergeLine := c[strings.Index(c, "MERGE") : strings.Index(c, "MERGE")+len("MERGE (n:SecretsIAMServiceAccount {uid: row.uid})")]
-	if strings.Contains(mergeLine, "confidence") || strings.Contains(mergeLine, "scope_id") {
-		t.Fatalf("MERGE identity is not uid-only: %q", mergeLine)
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			exec := &recordingExecutor{}
+			if err := tc.call(NewSecretsIAMGraphWriter(exec, 0)); err != nil {
+				t.Fatalf("%s write error = %v", tc.name, err)
+			}
+			if len(exec.calls) != 1 {
+				t.Fatalf("%s statements = %d, want 1", tc.name, len(exec.calls))
+			}
+			c := exec.calls[0].Cypher
+			mergeTarget := "MERGE (n:" + tc.label + " {uid: row.uid})"
+			for _, want := range []string{
+				"UNWIND $rows AS row",
+				mergeTarget,
+				"n.scope_id = row.scope_id",
+				"n.scope_ids = CASE",
+				"WHEN n.scope_ids IS NULL THEN [row.scope_id]",
+				"WHEN NOT row.scope_id IN n.scope_ids THEN n.scope_ids + row.scope_id",
+			} {
+				if !strings.Contains(c, want) {
+					t.Fatalf("%s node cypher missing %q:\n%s", tc.name, want, c)
+				}
+			}
+			if exec.calls[0].Operation != sourcecypher.OperationCanonicalUpsert {
+				t.Fatalf("operation = %q, want canonical_upsert", exec.calls[0].Operation)
+			}
+			// MERGE identity must be uid-only — no mutable property in the MERGE clause.
+			mergeLine := c[strings.Index(c, "MERGE") : strings.Index(c, "MERGE")+len(mergeTarget)]
+			if strings.Contains(mergeLine, "confidence") || strings.Contains(mergeLine, "scope_id") {
+				t.Fatalf("MERGE identity is not uid-only: %q", mergeLine)
+			}
+		})
 	}
 }
 
@@ -141,13 +168,13 @@ func TestSecretsIAMGraphWriterRetractIsScoped(t *testing.T) {
 	if err := w.RetractScope(context.Background(), []string{"scope-1"}, secretsIAMGraphEvidence); err != nil {
 		t.Fatalf("RetractScope error = %v", err)
 	}
-	// Four node DETACH DELETEs + two retained-endpoint edge retracts (workload + cloud auth).
-	if len(exec.calls) != 6 {
-		t.Fatalf("retract statements = %d, want 6", len(exec.calls))
+	// Six scope-owned edge retracts + four orphan-guarded node prunes (#13587).
+	if len(exec.calls) != 10 {
+		t.Fatalf("retract statements = %d, want 10", len(exec.calls))
 	}
-	var sawEdge, sawNodeDetach int
-	firstEdgeRetract := -1
-	lastNodeDetach := -1
+	var sawEdge, sawNodeDelete int
+	lastEdgeRetract := -1
+	firstNodeDelete := -1
 	for i, stmt := range exec.calls {
 		if stmt.Operation != sourcecypher.OperationCanonicalRetract {
 			t.Fatalf("retract operation = %q", stmt.Operation)
@@ -165,24 +192,57 @@ func TestSecretsIAMGraphWriterRetractIsScoped(t *testing.T) {
 		}
 		if strings.Contains(stmt.Cypher, "DELETE rel") {
 			sawEdge++
-			if firstEdgeRetract == -1 {
-				firstEdgeRetract = i
-			}
+			lastEdgeRetract = i
 		}
-		if strings.Contains(stmt.Cypher, "DETACH DELETE n") {
-			sawNodeDetach++
-			lastNodeDetach = i
+		if strings.Contains(stmt.Cypher, "DELETE n") {
+			sawNodeDelete++
+			if firstNodeDelete == -1 {
+				firstNodeDelete = i
+			}
+			if strings.Contains(stmt.Cypher, "DETACH") {
+				t.Fatalf("node prune uses DETACH, which would wipe another scope's edges:\n%s", stmt.Cypher)
+			}
+			if !strings.Contains(stmt.Cypher, "NOT EXISTS { MATCH (n)-[]-() }") {
+				t.Fatalf("node prune missing orphan guard:\n%s", stmt.Cypher)
+			}
+			for _, want := range []string{
+				"$scope_id IN coalesce(n.scope_ids, [])",
+				"[x IN coalesce(n.scope_ids, [n.scope_id]) WHERE x <> $scope_id] AS remaining",
+				"SET n.scope_ids = remaining,",
+				"n.scope_id = CASE WHEN size(remaining) > 0 THEN remaining[0] ELSE n.scope_id END",
+				"WHERE size(remaining) = 0 AND NOT EXISTS { MATCH (n)-[]-() }",
+			} {
+				if !strings.Contains(stmt.Cypher, want) {
+					t.Fatalf("node prune missing ownership handoff %q:\n%s", want, stmt.Cypher)
+				}
+			}
 		}
 		// Retract must never touch the retained endpoint nodes.
 		if strings.Contains(stmt.Cypher, "DETACH DELETE w") || strings.Contains(stmt.Cypher, "DELETE (w:KubernetesWorkload)") || strings.Contains(stmt.Cypher, "DELETE (r:CloudResource)") {
 			t.Fatalf("retract deletes a retained endpoint node:\n%s", stmt.Cypher)
 		}
 	}
-	if sawEdge != 2 || sawNodeDetach != 4 {
-		t.Fatalf("retract shape: edge=%d nodeDetach=%d, want 2 and 4", sawEdge, sawNodeDetach)
+	if sawEdge != 6 || sawNodeDelete != 4 {
+		t.Fatalf("retract shape: edge=%d nodeDelete=%d, want 6 and 4", sawEdge, sawNodeDelete)
 	}
-	if firstEdgeRetract <= lastNodeDetach {
-		t.Fatalf("workload edge cleanup must run after node DETACH DELETEs: firstEdge=%d lastNode=%d", firstEdgeRetract, lastNodeDetach)
+	if lastEdgeRetract >= firstNodeDelete {
+		t.Fatalf("scope-owned edge retracts must run before orphan node prunes: lastEdge=%d firstNode=%d", lastEdgeRetract, firstNodeDelete)
+	}
+	// Every owned edge type gets an explicit scope-scoped retract.
+	joined := ""
+	for _, stmt := range exec.calls {
+		joined += stmt.Cypher + "\n"
+	}
+	for _, rel := range []string{
+		"SECRETS_IAM_USES_SERVICE_ACCOUNT",
+		"SECRETS_IAM_ASSUMES_IAM_ROLE",
+		"SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE",
+		"SECRETS_IAM_USES_VAULT_POLICY",
+		"SECRETS_IAM_GRANTS_SECRET_READ",
+	} {
+		if !strings.Contains(joined, "[rel:"+rel+"]") {
+			t.Fatalf("retract missing explicit edge retract for %s", rel)
+		}
 	}
 	if got, ok := exec.calls[0].Parameters["scope_id"].(string); !ok || got != "scope-1" {
 		t.Fatalf("retract scope_id param = %v", exec.calls[0].Parameters["scope_id"])
@@ -206,7 +266,7 @@ func TestSecretsIAMGraphWriterRetractUsesSequentialStatements(t *testing.T) {
 	if exec.groupCalls != 0 {
 		t.Fatalf("RetractScope used ExecuteGroup %d times, want 0", exec.groupCalls)
 	}
-	if got, want := len(exec.calls), 6; got != want {
+	if got, want := len(exec.calls), 10; got != want {
 		t.Fatalf("RetractScope Execute calls = %d, want %d", got, want)
 	}
 
@@ -242,6 +302,52 @@ func TestSecretsIAMGraphWriterRetractScopeDeletesCloudAuthEdgesExplicitly(t *tes
 	}
 	if !found {
 		t.Fatalf("RetractScope missing explicit CloudResource->VaultRole edge retract (leaves stale edges when VaultAuthRole.scope_id was overwritten by another scope)")
+	}
+}
+
+// TestSecretsIAMGraphWriterRetractScopeIsCrossScopeSafe pins the statement
+// shape behind the Defect 1 fix (#13587): retracting scope B deletes only
+// scope B's edges first, then prunes a SecretsIAM* node only when it is
+// stamped to scope B and has no remaining relationship. A shared
+// SecretsIAMServiceAccount that still carries scope A's
+// SECRETS_IAM_ASSUMES_IAM_ROLE or SECRETS_IAM_USES_SERVICE_ACCOUNT edge
+// therefore survives, because no statement DETACH DELETEs it and the prune's
+// orphan guard excludes connected nodes. Live multi-scope graph behavior is
+// proven in secrets_graph_multi_scope_live_test.go.
+func TestSecretsIAMGraphWriterRetractScopeIsCrossScopeSafe(t *testing.T) {
+	t.Parallel()
+
+	exec := &recordingExecutor{}
+	w := NewSecretsIAMGraphWriter(exec, 0)
+	if err := w.RetractScope(context.Background(), []string{"scope-b"}, secretsIAMGraphEvidence); err != nil {
+		t.Fatalf("RetractScope error = %v", err)
+	}
+	sawServiceAccountPrune := false
+	for _, stmt := range exec.calls {
+		if got := stmt.Parameters["scope_id"]; got != "scope-b" {
+			t.Fatalf("retract statement carries scope_id %v, want scope-b only:\n%s", got, stmt.Cypher)
+		}
+		if strings.Contains(stmt.Cypher, "DETACH DELETE") {
+			t.Fatalf("retract still DETACH DELETEs, which clobbers other scopes' edges on shared nodes:\n%s", stmt.Cypher)
+		}
+		if strings.Contains(stmt.Cypher, "MATCH (n:SecretsIAMServiceAccount)") {
+			sawServiceAccountPrune = true
+			for _, want := range []string{
+				"n.scope_id = $scope_id",
+				"$scope_id IN coalesce(n.scope_ids, [])",
+				"n.evidence_source = $evidence_source",
+				"SET n.scope_ids = remaining,",
+				"size(remaining) = 0 AND NOT EXISTS { MATCH (n)-[]-() }",
+				"DELETE n",
+			} {
+				if !strings.Contains(stmt.Cypher, want) {
+					t.Fatalf("service-account prune missing %q:\n%s", want, stmt.Cypher)
+				}
+			}
+		}
+	}
+	if !sawServiceAccountPrune {
+		t.Fatal("retract has no SecretsIAMServiceAccount orphan prune statement")
 	}
 }
 
