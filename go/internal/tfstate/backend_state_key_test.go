@@ -331,6 +331,20 @@ func TestApplyCollectorInstanceHints(t *testing.T) {
 			wantEnv:     "qa",
 		},
 		{
+			name:        "bucket env rejects account when collector_instance_id carries conflicting env tokens",
+			sourceKey:   "s3://acme-qa-terraform-state/app/terraform.tfstate",
+			instanceIDs: []string{"terraform-state-111122223333-dev-prod"},
+			wantAcct:    "",
+			wantEnv:     "qa",
+		},
+		{
+			name:        "explicit account_id rejects env when collector_instance_id carries conflicting account tokens",
+			vars:        map[string]string{"account_id": "111122223333"},
+			instanceIDs: []string{"terraform-state-111122223333-222233334444-qa"},
+			wantAcct:    "111122223333",
+			wantEnv:     "",
+		},
+		{
 			name:        "bucket env accepts account from matching-env collector_instance_id",
 			sourceKey:   "s3://acme-qa-terraform-state/app/terraform.tfstate",
 			instanceIDs: []string{"terraform-state-111122223333-qa"},
