@@ -10,6 +10,31 @@
 import json, posixpath, subprocess
 
 
+def vacated_go_pkg_dirs(repo_dir, rel_dirs, git_env_fn):
+    # Go packages are strictly single-directory: ls-tree without -r checks direct .go files.
+    if not rel_dirs:
+        return set()
+    res = subprocess.run(
+        ["git", "-C", repo_dir, "-c", "core.quotepath=false", "ls-tree", "--name-only", "HEAD", "--", *[f"{d}/" for d in sorted(rel_dirs)]],
+        capture_output=True, text=True, errors="replace", check=False, env=git_env_fn(),
+    )
+    if res.returncode != 0:
+        return set()
+    return set(rel_dirs) - {posixpath.dirname(p) for p in res.stdout.splitlines() if p.endswith(".go") and "/" in p}
+
+
+def touched_go_pkg_dirs(repo_dir, merge_base, rel_dirs, git_env_fn):
+    if not rel_dirs:
+        return set()
+    res = subprocess.run(
+        ["git", "-C", repo_dir, "-c", "core.quotepath=false", "diff", "--name-only", "--diff-filter=AMCR", merge_base, "HEAD", "--", *[f"{d}/" for d in sorted(rel_dirs)]],
+        capture_output=True, text=True, errors="replace", check=False, env=git_env_fn(),
+    )
+    if res.returncode != 0:
+        return set()
+    return {posixpath.dirname(p) for p in res.stdout.splitlines() if p.endswith(".go") and not p.endswith("_test.go") and "/" in p}
+
+
 def go_selector_rename_equiv(b1, b2, rem_l, add_l):
     """Fail-closed single-pass bijection check for moved-package selector renames."""
     if len(b1) != len(b2):
