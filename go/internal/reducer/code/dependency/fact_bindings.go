@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package dependency
+
+import "github.com/eshu-hq/eshu/go/internal/facts/contract"
+
+// CodeBuildCodeImportRepoDependencyIntentsBinding declares this package's verified reducer consumption of
+// code kinds (issue #6629). Build-time metadata only.
+var CodeBuildCodeImportRepoDependencyIntentsBinding = contract.Bind(contract.Binding{
+	ID: "codedep/reducer_build_code_import_repo_dependency_intents", FamilyID: "code",
+	ReducerDir: "go/internal/reducer/codedep", Symbol: "BuildCodeImportRepoDependencyIntents",
+	Kinds: []string{"file", "repository"},
+})
+
+// DocumentationHandleBinding declares this package's verified reducer consumption of
+// documentation kinds (issue #6629). Build-time metadata only.
+var DocumentationHandleBinding = contract.Bind(contract.Binding{
+	ID: "codedep/reducer_handle_documentation", FamilyID: "documentation",
+	ReducerDir: "go/internal/reducer/codedep", Symbol: "Handle",
+	Kinds: []string{"documentation_document", "documentation_entity_mention"},
+})
+
+// ReducerDerivedSharedProjectionRowRepoIDBinding declares this package's verified reducer consumption of
+// reducer_derived kinds (issue #6629). Build-time metadata only. The anchor
+// was the shared-projection row-repo helper; once that helper retired to
+// [sharedintent.RowRepoID] (#6626 tail bucket 2) the anchor moved to the
+// owner-index builder that consumes both decision sets.
+var ReducerDerivedSharedProjectionRowRepoIDBinding = contract.Bind(contract.Binding{
+	ID: "codedep/reducer_shared_projection_row_repo_i_d", FamilyID: "reducer_derived",
+	ReducerDir: "go/internal/reducer/codedep", Symbol: "buildCodeImportOwnerIndex",
+	Kinds: []string{"reducer_package_ownership_correlation", "reducer_package_publication_correlation"},
+})
+
+// SubmoduleHandleBinding declares this package's verified reducer consumption of
+// submodule kinds (issue #6629). Build-time metadata only.
+var SubmoduleHandleBinding = contract.Bind(contract.Binding{
+	ID: "codedep/reducer_handle_submodule", FamilyID: "submodule",
+	ReducerDir: "go/internal/reducer/codedep", Symbol: "Handle",
+	Kinds: []string{"submodule.pin"},
+})
