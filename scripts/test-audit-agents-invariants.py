@@ -335,10 +335,12 @@ def committed_cases() -> None:
     # go/internal/query/querycontract/provider/config (af5bea2446) retired with
     # #13261; go/internal/parser/cfg (e6241c04aa) and
     # go/internal/collector/repo/git/env (0b28ad7fa3) retired into
-    # eshu-sdk/parsercontract and eshu-collector-git with #13355; all remain
-    # recorded as gone with nonstd targets.
-    stdlib_only = {"5701d12ed2", "c78afe680d", "841f4e27a4"}
-    retired_stdlib_only = {"af5bea2446", "81404a8d08", "e6241c04aa", "0b28ad7fa3"}
+    # eshu-sdk/parsercontract and eshu-collector-git with #13355;
+    # go/internal/cli/procexec (5701d12ed2) was deleted as unused with #13602;
+    # all remain recorded as gone with nonstd targets.
+    stdlib_only = {"c78afe680d", "841f4e27a4"}
+    retired_stdlib_only = {"af5bea2446", "81404a8d08", "e6241c04aa", "0b28ad7fa3",
+                           "5701d12ed2"}
     enforced = {r[1] for r in found if r[0] == "import" and r[5].startswith("nonstd")
                 and r[8] in (classify.GOTEST, "compiler-cycle")}
     retired = {r[1] for r in found if r[0] == "import" and r[5].startswith("nonstd")

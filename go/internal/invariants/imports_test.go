@@ -34,9 +34,10 @@ const repoRoot = "../../.."
 // factschema-diff, ifa, mock-prometheus-mimir, payload-usage-manifest,
 // tagged-vet-cache, accuracygate, admissionaudit) at go/tools/... via
 // from: annotations, so their bans are enforced again instead of gone.
-// Lowered from 650 -> 600 in #13602 after the unused internal/cli/procexec
-// package was deleted and its bans transitioned to gone (649 remain).
-const minBans = 600
+// Lowered from 650 -> 649 in #13602 after the unused internal/cli/procexec
+// package was deleted and its 2 bans transitioned to gone (649 remain). The
+// floor sits at the exact remaining count so a silently dropped ban fails.
+const minBans = 649
 
 // matches reports whether the import name imported falls under pattern.
 func matches(imported, pattern string) bool {
