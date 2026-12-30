@@ -292,7 +292,7 @@ func verify13121ChunkPrunesPreserveNullDomainFamilyRows(t *testing.T, ctx contex
 	if err := db.QueryRowContext(ctx, generation.ChunkPruneFilesQuery,
 		[]string{"repo-1", "repo-1"}, []string{"chunk-obsolete.go", "main.go"},
 	).Scan(&refs, &files, &secrets); err != nil {
-		t.Fatalf("exec generation.ChunkPruneFilesQuery on nullable schema: %v", err)
+		t.Fatalf("exec generation.ChunkPruneFilesQuery on code-family schema: %v", err)
 	}
 	if refs != 1 || files != 1 || secrets != 1 {
 		t.Fatalf("chunk file prune deleted (refs=%d, files=%d, secrets=%d), want (1, 1, 1)", refs, files, secrets)
@@ -301,7 +301,7 @@ func verify13121ChunkPrunesPreserveNullDomainFamilyRows(t *testing.T, ctx contex
 	if err := db.QueryRowContext(ctx, generation.ChunkPruneEntitiesQuery,
 		[]string{"repo-1", "repo-1"}, []string{"ent-chunk-obsolete", "ent-active"},
 	).Scan(&entities); err != nil {
-		t.Fatalf("exec generation.ChunkPruneEntitiesQuery on nullable schema: %v", err)
+		t.Fatalf("exec generation.ChunkPruneEntitiesQuery on code-family schema: %v", err)
 	}
 	if entities != 1 {
 		t.Fatalf("chunk entity prune deleted %d entities, want 1", entities)
@@ -311,19 +311,19 @@ func verify13121ChunkPrunesPreserveNullDomainFamilyRows(t *testing.T, ctx contex
 	if err := db.QueryRowContext(ctx, statements.LiveContentFactFlagsQuery,
 		[]string{"gen:code:active"},
 	).Scan(&genID, &liveFiles, &liveEntities); err != nil {
-		t.Fatalf("exec statements.LiveContentFactFlagsQuery on nullable schema: %v", err)
+		t.Fatalf("exec statements.LiveContentFactFlagsQuery on code-family schema: %v", err)
 	}
 	if genID != "gen:code:active" || liveFiles != 1 || liveEntities != 1 {
-		t.Fatalf("LiveContentFactFlagsQuery on NULL-family active gen = (%q, %d, %d), want (gen:code:active, 1, 1)", genID, liveFiles, liveEntities)
+		t.Fatalf("LiveContentFactFlagsQuery on code-family active gen = (%q, %d, %d), want (gen:code:active, 1, 1)", genID, liveFiles, liveEntities)
 	}
 
 	for _, tc := range []struct {
 		name, query string
 		want        int
 	}{
-		{"surviving NULL-retained file", `SELECT count(*) FROM content_files WHERE repo_id = 'repo-1' AND relative_path = 'main.go'`, 1},
-		{"surviving NULL-retained ref", `SELECT count(*) FROM content_file_references WHERE repo_id = 'repo-1' AND relative_path = 'main.go'`, 1},
-		{"surviving NULL-retained entity", `SELECT count(*) FROM content_entities WHERE repo_id = 'repo-1' AND entity_id = 'ent-active'`, 1},
+		{"surviving code-family retained file", `SELECT count(*) FROM content_files WHERE repo_id = 'repo-1' AND relative_path = 'main.go'`, 1},
+		{"surviving code-family retained ref", `SELECT count(*) FROM content_file_references WHERE repo_id = 'repo-1' AND relative_path = 'main.go'`, 1},
+		{"surviving code-family retained entity", `SELECT count(*) FROM content_entities WHERE repo_id = 'repo-1' AND entity_id = 'ent-active'`, 1},
 		{"pruned obsolete file", `SELECT count(*) FROM content_files WHERE repo_id = 'repo-1' AND relative_path = 'chunk-obsolete.go'`, 0},
 		{"pruned obsolete entity", `SELECT count(*) FROM content_entities WHERE repo_id = 'repo-1' AND entity_id = 'ent-chunk-obsolete'`, 0},
 	} {

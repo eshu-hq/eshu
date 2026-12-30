@@ -57,10 +57,10 @@ definitions plus one committed deferred-variant body:
   search_path FROM CURRENT` lost the pre-squash `set_config` pinning
   to `pg_catalog, <current_schema()>, pg_temp`, so a caller's temporary
   table can no longer shadow the tables the SECURITY DEFINER triggers write.
-  Functions absent from `current_schema()` are skipped, so it applies in
-  `public` and in isolated test schemas.
+  Fails closed if `current_schema()` is NULL or a function is absent in
+  `public`; warns and skips absent functions in isolated test schemas.
 
-Regenerate all four with `scripts/generate-postgres-v1-baseline.sh`
+Regenerate the four baseline files (`001`, `001.deferred`, `002`, `003`) with `scripts/generate-postgres-v1-baseline.sh`
 (replays the pre-squash migrations from a git ref on the digest-pinned
 Postgres 18 image; byte-identical output). Do not hand-edit them.
 

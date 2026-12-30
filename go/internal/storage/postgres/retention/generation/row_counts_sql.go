@@ -13,9 +13,10 @@ package generation
 // Per table the per-generation counts therefore sum to the rows the content
 // prunes delete, and BatchRowLimit compares against that sum (#6809).
 //
-// The eighteen cascade-child arms (sixteen from #7396 plus #7751, the
-// #9376 fence arm, and the #10880 supports arm below; the retired #10879
-// lease arm was removed with fact_work_item_leases in #12918 PR 3) count the cascade children of scope_generations
+// The cascade-child arms (including the #7396/#7751 scope-generation children,
+// the #9376 fence arm, the #10880 supports arm, and the vuln_catalog_*_index
+// arms in row_counts_vuln_catalog.go; the retired #10879 lease arm was removed
+// with fact_work_item_leases in #12918 PR 3) count the cascade children of scope_generations
 // the final DELETE removes implicitly: without them BatchRowLimit and the
 // retention events under-count the prune. Each #7396 and #7751 arm joins its table through scope_generations on both
 // (scope_id, generation_id), the fact_records shape: a generation-only

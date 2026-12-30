@@ -25,6 +25,7 @@ func TestChunkDeleteFactsQueryMatchesPrimaryKeyPairs(t *testing.T) {
 	for _, want := range []string{
 		"DELETE FROM fact_records",
 		"(domain_family, fact_id) IN (",
+		"SELECT page.domain_family, page.fact_id",
 		"unnest($1::text[], $2::text[]) AS page(fact_id, domain_family)",
 	} {
 		if !strings.Contains(ChunkDeleteFactsQuery, want) {

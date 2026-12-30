@@ -35,12 +35,11 @@ var allEightFactRecordPartitions = []string{
 //     advisory/rollup (RecomputeKeysQuery and FullSweepStreamQuery, whose
 //     shared GHSANewestCopyCTE prunes to domain_family = 'supply_chain')
 //     returns active supply_chain advisory rows with KEV enrichment intact;
-//   - facts_filtered now prunes to real partitioned families (#13040), and
+//   - facts_filtered now prunes to real partitioned families (#13040),
 //     supply_chain_impact_winners_keyed reads supply_chain_impact_finding_supports
-//     exclusively (#12921, zero fact_records reads); the remaining unpruned
-//     core reader (generation_retention) continues to read rows whose
-//     domain_family IS NULL identically and never prunes content retained by
-//     such a row.
+//     exclusively (#12921, zero fact_records reads), and generation_retention
+//     prunes directly to domain_family = 'code' on the NOT NULL baseline
+//     without deleting content retained by active code-family rows.
 func TestFactRecordsCoreReaderPruningAndRetentionProbeLive(t *testing.T) {
 	assertAllEightFactRecordPartitionsMatchesCanonical(t)
 
@@ -218,7 +217,6 @@ func verifyCoreReadersPreserveNullDomainFamilyRows(t *testing.T, ctx context.Con
 			t.Fatalf("insert fact %s: %v", factID, err)
 		}
 	}
-	nullFamily := sql.NullString{}
 	codeFamily := sql.NullString{String: string(facts.DomainFamilyCode), Valid: true}
 
 	// Post-#13537 baseline enforces fact_records.domain_family NOT NULL and
@@ -241,7 +239,6 @@ func verifyCoreReadersPreserveNullDomainFamilyRows(t *testing.T, ctx context.Con
 	insertFact("fact:code:entity:active-null", "scope:code", "gen:code:active", "content_entity", codeFamily, `{"repo_id":"repo-1","entity_id":"ent-active"}`, 6)
 	insertFact("fact:code:file:active", "scope:code:partitioned", "gen:code:partitioned:active", "file", codeFamily, `{"repo_id":"repo-2","relative_path":"main.go"}`, 5)
 	insertFact("fact:code:entity:active", "scope:code:partitioned", "gen:code:partitioned:active", "content_entity", codeFamily, `{"repo_id":"repo-2","entity_id":"ent-active"}`, 6)
-	_ = nullFamily
 
 	for _, stmt := range []string{
 		`INSERT INTO content_file_references (repo_id, relative_path) VALUES ('repo-1', 'obsolete.go'), ('repo-1', 'obsolete-null.go'), ('repo-1', 'main.go')`,
@@ -303,7 +300,7 @@ func verifyCoreReadersPreserveNullDomainFamilyRows(t *testing.T, ctx context.Con
 		}
 		_ = rows.Close()
 		if !slices.Equal(surviving, []string{tc.wantSurviving}) {
-			t.Fatalf("%s surviving after pruning gen:code:old = %v, want [%s] (NULL domain_family retained row must not be deleted)", tc.name, surviving, tc.wantSurviving)
+			t.Fatalf("%s surviving after pruning gen:code:old = %v, want [%s] (active code-family retained row must not be deleted)", tc.name, surviving, tc.wantSurviving)
 		}
 	}
 

@@ -194,10 +194,9 @@ func TestSupplyChainImpactWinnersResweepRetentionDeleteChangesNoWinnerLive(t *te
 // cutover (#12920) the probe never reads fact_records.
 func TestSupplyChainImpactWinnersResweepKeyedProbePlanLive(t *testing.T) {
 	h := newKeyedHarness(t, "#9805 keyed plan proof")
-	// #10544 retirement parity: a fully bootstrapped database must carry the
-	// 291 keyed index and must not carry the retired triple-only
-	// package-lookup index, whose planner cost ties the 291 index at rows=1
-	// (see (#10544)). The
+	// #10544 / #12920 retirement parity: a fully bootstrapped database must carry
+	// the supports keyed probe index and must not carry either retired
+	// fact_records winners index (triple-only package-lookup or 291 keyed). The
 	// seeded-violation arm plants the retired index and requires the same
 	// census to see it, so an absence assertion that could not detect the
 	// index would fail here instead of passing vacuously.

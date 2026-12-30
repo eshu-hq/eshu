@@ -82,6 +82,9 @@ func TestHardenSearchPathCoversEveryFromCurrentFunction(t *testing.T) {
 		"SET search_path = pg_catalog, %I, pg_temp",
 		"to_regprocedure(format('%I.%s', v_schema, v_signature))",
 		"v_schema text := current_schema();",
+		"IF v_schema IS NULL THEN",
+		"IF v_schema = 'public' THEN",
+		"RAISE WARNING",
 	} {
 		if !strings.Contains(harden, needle) {
 			t.Fatalf("%s lost %q: the pin must be pg_catalog first, the applying schema, pg_temp last, and only for functions in current_schema()", hardenSearchPathFile, needle)
