@@ -27,7 +27,7 @@ A group whose qualifying winners set is empty does not exist.
 ## Write and retract shapes
 
 All four statements live in
-`go/internal/storage/cypher/edge/writer/advisory_group.go` and anchor on
+`go/internal/storage/cypher/edge/writer/advisory/group.go` and anchor on
 `AdvisoryGroup {id: $id}` (unique seek) or `Repository {id: ...}`.
 
 - Upsert: `UNWIND $rows` (500-row batches), `MATCH` the `Repository`,

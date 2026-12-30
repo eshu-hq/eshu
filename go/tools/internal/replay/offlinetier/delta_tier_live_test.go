@@ -17,7 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cyphercanonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 	"github.com/eshu-hq/eshu/go/tools/internal/replay/offlinetier"
 )
 
@@ -232,7 +232,7 @@ func TestDeltaTombstoneNegativeControlBrokenRetraction(t *testing.T) {
 
 // openDeltaLiveBackend opens the real Neo4j driver, applies the Neo4j schema,
 // and returns the liveExecutor and CanonicalNodeWriter.
-func openDeltaLiveBackend(ctx context.Context, t *testing.T) (liveExecutor, *cypher.CanonicalNodeWriter) {
+func openDeltaLiveBackend(ctx context.Context, t *testing.T) (liveExecutor, *cyphercanonicalwriter.CanonicalNodeWriter) {
 	t.Helper()
 
 	driver, cfg, err := runtimecfg.OpenNeo4jDriver(ctx, os.Getenv)
@@ -251,7 +251,7 @@ func openDeltaLiveBackend(ctx context.Context, t *testing.T) (liveExecutor, *cyp
 		t.Fatalf("ensure schema: %v", err)
 	}
 
-	writer := cypher.NewCanonicalNodeWriter(exec, 500, nil).
+	writer := cyphercanonicalwriter.NewCanonicalNodeWriter(exec, 500, nil).
 		WithEntityContainmentInEntityUpsert().
 		WithBatchedEntityContainmentInEntityUpsert()
 	return exec, writer

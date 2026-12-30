@@ -5,11 +5,13 @@ package resource
 
 import (
 	"context"
+	"errors"
 	"testing"
 
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	azureleaf "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/azure/relationship"
 	gcpleaf "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/gcp/relationship"
-	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	obswriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/observability"
 )
 
 // TestCloudResourceEdgeFamilyRetractByUIDsRoutesThroughAutocommitExecute
@@ -57,7 +59,7 @@ func TestCloudResourceEdgeFamilyRetractByUIDsRoutesThroughAutocommitExecute(t *t
 	t.Run("observability", func(t *testing.T) {
 		t.Parallel()
 		rec := &dispatchRouteRecorder{}
-		w := edgewriter.NewObservabilityCoverageEdgeWriter(rec, 0)
+		w := obswriter.NewObservabilityCoverageEdgeWriter(rec, 0)
 		if err := w.RetractObservabilityCoverageEdgesByUIDs(context.Background(), []string{"obs-1"}, []string{"scope-1"}, "reducer/observability-coverage"); err != nil {
 			t.Fatalf("RetractObservabilityCoverageEdgesByUIDs returned error: %v", err)
 		}
@@ -74,5 +76,25 @@ func assertAutocommitRoute(t *testing.T, rec *dispatchRouteRecorder) {
 	}
 	if len(rec.groupCyphers) != 0 {
 		t.Fatalf("ExecuteGroup calls = %d, want 0; DELETE must not use ExecuteGroup (NornicDB v1.1.9 tx.Run deletes 0 rows) — see #4893", len(rec.groupCyphers))
+	}
+}
+
+type failingRetractExecutor struct{ err error }
+
+func (f failingRetractExecutor) Execute(_ context.Context, _ sourcecypher.Statement) error {
+	return f.err
+}
+
+func TestCloudResourceEdgeWriterDispatchRetractGuards(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	boom := errors.New("retract failed")
+	w := NewCloudResourceEdgeWriter(failingRetractExecutor{err: boom}, 0)
+	if err := w.dispatchRetract(ctx, nil); err != nil {
+		t.Fatalf("dispatchRetract(nil) error = %v, want nil", err)
+	}
+	if err := w.dispatchRetract(ctx, []sourcecypher.Statement{{Cypher: "RETURN 1"}}); !errors.Is(err, boom) {
+		t.Fatalf("dispatchRetract() error = %v, want %v", err, boom)
 	}
 }

@@ -5,6 +5,9 @@ package materialized
 
 import (
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	cyphercodeevidencewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/evidence"
+	cypherk8scorrwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/kubernetes/correlation"
+	cypherprovenancewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/provenance"
 	k8snodewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
@@ -259,8 +262,8 @@ var singleTypeMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 	// kept honest here by reading the type off the template instead.
 	"kubernetes_correlation": {
 		EdgeTypes:      map[string]string{"RUNS_IMAGE": "Kubernetes-workload to digest-addressed OCI source image attachment (CanonicalKubernetesCorrelationEdgeUpsertCypherFormat)"},
-		RetractCypher:  edgewriter.RetractKubernetesCorrelationEdgesCypher,
-		IdentityCypher: edgewriter.CanonicalKubernetesCorrelationEdgeUpsertCypherFormat,
+		RetractCypher:  cypherk8scorrwriter.RetractKubernetesCorrelationEdgesCypher,
+		IdentityCypher: cypherk8scorrwriter.CanonicalKubernetesCorrelationEdgeUpsertCypherFormat,
 	},
 	// code_taint_evidence is the first evidenceNodeDetach family (#6228 split
 	// verdict, kind A). Its edges hang off private CodeTaintEvidence nodes no
@@ -270,15 +273,15 @@ var singleTypeMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 	// here so the resolver scopes assert-edges to it; the drift guard derives
 	// it from the held write template rather than trusting this literal.
 	"code_taint_evidence": {
-		EdgeTypes:     map[string]string{"HAS_TAINT_EVIDENCE": "taint finding edge (CodeTaintEvidenceWriter in edge/writer/code_taint_evidence.go)"},
+		EdgeTypes:     map[string]string{"HAS_TAINT_EVIDENCE": "taint finding edge (CodeTaintEvidenceWriter in edge/writer/code/evidence/taint.go)"},
 		RetractKind:   retractKindEvidenceNodeDetach,
-		RetractCypher: edgewriter.RetractCodeTaintEvidenceCypher,
+		RetractCypher: cyphercodeevidencewriter.RetractCodeTaintEvidenceCypher,
 		RetractVariants: []string{
-			edgewriter.RetractStaleCodeTaintEvidenceCypher,
-			edgewriter.RetractCodeTaintEvidenceByUIDsCypher,
-			edgewriter.RetractStaleCodeTaintEvidenceByUIDsCypher,
+			cyphercodeevidencewriter.RetractStaleCodeTaintEvidenceCypher,
+			cyphercodeevidencewriter.RetractCodeTaintEvidenceByUIDsCypher,
+			cyphercodeevidencewriter.RetractStaleCodeTaintEvidenceByUIDsCypher,
 		},
-		IdentityCypher: edgewriter.CodeTaintEvidenceUpsertCypher,
+		IdentityCypher: cyphercodeevidencewriter.CodeTaintEvidenceUpsertCypher,
 	},
 	// semantic_entity_containment shares its CONTAINS type with the canonical
 	// node writer, so it registers only since #8359 gave it a dedicated
@@ -391,8 +394,8 @@ var singleTypeMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 	// writer. The PUBLISHES twin below shares the shape.
 	"built_from": {
 		EdgeTypes:          map[string]string{"BUILT_FROM": "container image to builder repository (CanonicalProvenanceBuiltFromCypher)"},
-		RetractCypher:      edgewriter.RetractProvenanceBuiltFromEdgesCypher,
-		IdentityCypher:     edgewriter.CanonicalProvenanceBuiltFromCypher,
+		RetractCypher:      cypherprovenancewriter.RetractProvenanceBuiltFromEdgesCypher,
+		IdentityCypher:     cypherprovenancewriter.CanonicalProvenanceBuiltFromCypher,
 		IdentityProperties: []string{"evidence_source", "scope_id"},
 	},
 	// publishes shares built_from's property-keyed MERGE shape on both its
@@ -405,8 +408,8 @@ var singleTypeMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 	// instead of silently changing half the family's identity.
 	"publishes": {
 		EdgeTypes:          map[string]string{"PUBLISHES": "repository to owned package or published version (CanonicalProvenancePublishesPackageCypher, twin CanonicalProvenancePublishesPackageVersionCypher)"},
-		RetractCypher:      edgewriter.RetractProvenancePublishesEdgesCypher,
-		IdentityCypher:     edgewriter.CanonicalProvenancePublishesPackageCypher,
+		RetractCypher:      cypherprovenancewriter.RetractProvenancePublishesEdgesCypher,
+		IdentityCypher:     cypherprovenancewriter.CanonicalProvenancePublishesPackageCypher,
 		IdentityProperties: []string{"evidence_source", "scope_id"},
 	},
 	// derived_from shares built_from's property-keyed MERGE shape: the
@@ -416,8 +419,8 @@ var singleTypeMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 	// is a fixture pin, never identity.
 	"derived_from": {
 		EdgeTypes:          map[string]string{"DERIVED_FROM": "built container image to Dockerfile-declared base image (CanonicalProvenanceDerivedFromCypher)"},
-		RetractCypher:      edgewriter.RetractProvenanceDerivedFromEdgesCypher,
-		IdentityCypher:     edgewriter.CanonicalProvenanceDerivedFromCypher,
+		RetractCypher:      cypherprovenancewriter.RetractProvenanceDerivedFromEdgesCypher,
+		IdentityCypher:     cypherprovenancewriter.CanonicalProvenanceDerivedFromCypher,
 		IdentityProperties: []string{"evidence_source", "scope_id"},
 	},
 	// code_interproc_evidence follows the same static-token shape as
@@ -434,15 +437,15 @@ var singleTypeMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 	// template's MERGE, never derived from the port or family name.
 	"code_interproc_evidence": {
 		EdgeTypes:     map[string]string{"TAINT_FLOWS_TO": "cross-function value-flow finding edge (CodeInterprocEvidenceUpsertCypher)"},
-		RetractCypher: edgewriter.RetractCodeInterprocEvidenceCypher,
+		RetractCypher: cyphercodeevidencewriter.RetractCodeInterprocEvidenceCypher,
 		RetractVariants: []string{
-			edgewriter.RetractCodeInterprocEvidenceSourceCypher,
-			edgewriter.RetractStaleCodeInterprocEvidenceCypher,
-			edgewriter.RetractCodeInterprocEvidenceByUIDsCypher,
-			edgewriter.RetractCodeInterprocEvidenceSourceByUIDsCypher,
-			edgewriter.RetractStaleCodeInterprocEvidenceByUIDsCypher,
+			cyphercodeevidencewriter.RetractCodeInterprocEvidenceSourceCypher,
+			cyphercodeevidencewriter.RetractStaleCodeInterprocEvidenceCypher,
+			cyphercodeevidencewriter.RetractCodeInterprocEvidenceByUIDsCypher,
+			cyphercodeevidencewriter.RetractCodeInterprocEvidenceSourceByUIDsCypher,
+			cyphercodeevidencewriter.RetractStaleCodeInterprocEvidenceByUIDsCypher,
 		},
-		IdentityCypher:     edgewriter.CodeInterprocEvidenceUpsertCypher,
+		IdentityCypher:     cyphercodeevidencewriter.CodeInterprocEvidenceUpsertCypher,
 		IdentityProperties: []string{"evidence_uid"},
 	},
 	"indirect_exposure": {

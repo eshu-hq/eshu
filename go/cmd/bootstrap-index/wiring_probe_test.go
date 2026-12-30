@@ -10,6 +10,7 @@ import (
 
 	graphbackpressure "github.com/eshu-hq/eshu/go/internal/graph/pressure"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 )
 
 type probeCapableBootstrapExecutor struct {
@@ -55,7 +56,7 @@ func TestBootstrapCanonicalExecutorForwardsExecuteProbe(t *testing.T) {
 		t.Fatalf("bootstrapCanonicalExecutorForGraphBackend() error = %v", err)
 	}
 
-	writer := sourcecypher.NewCanonicalNodeWriter(composed, 0, nil)
+	writer := canonicalwriter.NewCanonicalNodeWriter(composed, 0, nil)
 	present, err := writer.HasLiveRepository(context.Background(), "repository:r_1")
 	if err != nil {
 		t.Fatalf("HasLiveRepository() error = %v, want nil", err)

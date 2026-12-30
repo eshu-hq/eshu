@@ -29,7 +29,7 @@ IFA_FAMILY_PIN_WAIT_STAGE="handler"
 # go/internal/reducer/contract/domain.go:114-115).
 IFA_FAMILY_PIN_WAIT_KEY="package_source_correlation"
 
-# go/internal/storage/cypher/edge/writer/provenance.go:140,154 reads
+# go/internal/storage/cypher/edge/writer/provenance/writer.go reads
 # `MERGE (repo)-[rel:PUBLISHES {` with the scope_id/evidence_source
 # identity map on the MERGE itself. The anchor is matched against EXECUTED
 # statement text as a SUBSTRING, so it carries the PREFIX form: the

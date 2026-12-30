@@ -185,7 +185,7 @@ cell_killworker_advisory_group() {
 # converge without dead letters. Anchor read off EXECUTED statement
 # text: AdvisoryGroupUpsertCypher reads
 # MERGE (r)-[e:AFFECTED_BY {package_id: row.package_id}]->(g)
-# (go/internal/storage/cypher/edge/writer/advisory_group.go), and the
+# (go/internal/storage/cypher/edge/writer/advisory/group.go), and the
 # anchor carries the FULL form -- a prefix stopping at the type would
 # also match the stale-edge retract's MATCH in the same file.
 cell_failgraphwrite_advisory_group() {

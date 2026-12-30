@@ -11,7 +11,10 @@ import (
 
 const malformedNeo4jConnectivityErrorMessage = "neo4j connectivity error is missing its underlying cause"
 
-var errMalformedNeo4jConnectivity = errors.New(malformedNeo4jConnectivityErrorMessage)
+// ErrMalformedNeo4jConnectivity is returned when a ConnectivityError carries no inner cause.
+var ErrMalformedNeo4jConnectivity = errors.New(malformedNeo4jConnectivityErrorMessage)
+
+var errMalformedNeo4jConnectivity = ErrMalformedNeo4jConnectivity
 
 // retryableNeo4jCodes lists Neo4j error codes that are safe to retry in
 // reducer materialization paths. Scoped narrowly to codes evidenced as
@@ -37,6 +40,10 @@ func (e *neo4jRetryableError) Error() string   { return e.inner.Error() }
 func (e *neo4jRetryableError) Unwrap() error   { return e.inner }
 func (e *neo4jRetryableError) Retryable() bool { return true }
 
+// Code returns the Neo4j error status code recorded when this retryable error
+// was classified.
+func (e *neo4jRetryableError) Code() string { return e.code }
+
 // FailureClass reports the durable graph-write-timeout failure class so a
 // transient driver-retry graph write (deadlock budget exhausted, connectivity
 // loss) is recorded on the retrying row under the same class as a bounded
@@ -45,26 +52,11 @@ func (e *neo4jRetryableError) Retryable() bool { return true }
 // from a reducer readiness backlog that also persists as a retrying row.
 func (e *neo4jRetryableError) FailureClass() string { return GraphWriteTimeoutFailureClass }
 
-// schemaFenceError marks a canonical write refused because the applied graph
-// schema no longer admits this writer (see
-// CanonicalNodeWriter.WithSchemaWriteFence).
-//
-// It is retryable rather than terminal on purpose. The refusal says this
-// process must not write, not that the work is bad: the queue should hold it
-// for a writer the schema does admit, which is the pod that replaces this one.
-// Dead-lettering instead would turn a rolling upgrade into a backlog an
-// operator has to redrive by hand.
-//
-// It carries no FailureClass. The graph-write-timeout class exists for
-// transient driver failures and feeds producer write-timeout backpressure;
-// a schema refusal is neither, and slowing producers would not clear it.
-type schemaFenceError struct {
-	inner error
+// NewNeo4jRetryableError wraps inner as a retryable graph-write error carrying
+// GraphWriteTimeoutFailureClass.
+func NewNeo4jRetryableError(inner error, code string) error {
+	return &neo4jRetryableError{inner: inner, code: code}
 }
-
-func (e *schemaFenceError) Error() string   { return e.inner.Error() }
-func (e *schemaFenceError) Unwrap() error   { return e.inner }
-func (e *schemaFenceError) Retryable() bool { return true }
 
 // WrapRetryableNeo4jError inspects err for graph-write failures that are safe
 // to retry from the durable reducer queue. It wraps known retryable Neo4j error
@@ -99,25 +91,25 @@ func WrapRetryableNeo4jError(err error) error {
 	return err
 }
 
-// hasTransactionTimeoutInUnknownOutcome detects typed timeouts inside
+// HasTransactionTimeoutInUnknownOutcome detects typed timeouts inside
 // driver wrappers that do not implement Unwrap. Their outer outcome remains
 // unknown, so the timeout cannot grant durable replay permission.
-func hasTransactionTimeoutInUnknownOutcome(err error) bool {
+func HasTransactionTimeoutInUnknownOutcome(err error) bool {
 	if err == nil {
 		return false
 	}
-	if isTransactionTimedOut(err) {
+	if IsTransactionTimedOut(err) {
 		return true
 	}
 	var connectivityErr *neo4jdriver.ConnectivityError
 	if errors.As(err, &connectivityErr) &&
-		hasTransactionTimeoutInUnknownOutcome(connectivityErr.Inner) {
+		HasTransactionTimeoutInUnknownOutcome(connectivityErr.Inner) {
 		return true
 	}
 	var transactionLimit *neo4jdriver.TransactionExecutionLimit
 	if errors.As(err, &transactionLimit) {
 		for _, attemptErr := range transactionLimit.Errors {
-			if hasTransactionTimeoutInUnknownOutcome(attemptErr) {
+			if HasTransactionTimeoutInUnknownOutcome(attemptErr) {
 				return true
 			}
 		}
@@ -125,9 +117,9 @@ func hasTransactionTimeoutInUnknownOutcome(err error) bool {
 	return false
 }
 
-// hasUnknownTransactionOutcome rejects an outer connection failure or driver
+// HasUnknownTransactionOutcome rejects an outer connection failure or driver
 // execution limit that cannot borrow a nested timeout's rollback guarantee.
-func hasUnknownTransactionOutcome(err error) bool {
+func HasUnknownTransactionOutcome(err error) bool {
 	var connectivityErr *neo4jdriver.ConnectivityError
 	if errors.As(err, &connectivityErr) {
 		return true
@@ -136,7 +128,13 @@ func hasUnknownTransactionOutcome(err error) bool {
 	return errors.As(err, &transactionLimit)
 }
 
-func isMalformedNeo4jConnectivityError(err error) bool {
+// IsMalformedNeo4jConnectivityError reports whether err is a ConnectivityError
+// with a nil Inner cause.
+func IsMalformedNeo4jConnectivityError(err error) bool {
 	var connectivityErr *neo4jdriver.ConnectivityError
 	return errors.As(err, &connectivityErr) && connectivityErr.Inner == nil
+}
+
+func isMalformedNeo4jConnectivityError(err error) bool {
+	return IsMalformedNeo4jConnectivityError(err)
 }

@@ -12,6 +12,7 @@ import (
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/inheritance"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
+	codecall "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/call"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	sharedintent "github.com/eshu-hq/eshu/go/internal/contract/intent"
@@ -223,7 +224,7 @@ func (w *EdgeWriter) WriteEdges(
 	// the write; that whole path lives in writeCodeCallBatch so WriteEdges
 	// keeps its shape for every other domain (#10938).
 	if domain == reducercontract.DomainCodeCalls {
-		return w.writeCodeCallBatch(ctx, evidenceSource, rows, routedRows, routeOrder, droppedRows, report)
+		return codecall.WriteBatch(ctx, w.codeCallBatchConfig(), evidenceSource, rows, routedRows, routeOrder, droppedRows, report)
 	}
 	writtenRows := 0
 	for _, cypher := range routeOrder {
@@ -440,7 +441,7 @@ func buildRowMap(
 		}, true
 
 	case reducercontract.DomainCodeCalls:
-		return buildCodeCallRowMap(row.Payload, evidenceSource)
+		return codecall.BuildRowMap(row.Payload, evidenceSource)
 
 	case reducercontract.DomainInheritanceEdges:
 		return buildInheritanceRowMap(row.Payload, evidenceSource)

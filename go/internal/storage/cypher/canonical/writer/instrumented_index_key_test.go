@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package writer
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/testkit"
+
+	"go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
+	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
+)
+
+// oversizedIndexValue is above both Neo4j limits measured for #7058 (8164
+// bytes for a single string key, 8151 for a (string, string, int) key).
+var oversizedIndexValue = strings.Repeat("v", 9000)
+
+func oversizedSkips(t *testing.T, reader *metric.ManualReader, label string) int64 {
+	t.Helper()
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	return metricCounterValue(t, rm, "eshu_dp_graph_oversized_index_keys_skipped_total", telemetry.MetricDimensionNodeLabel, label)
+}
+
+// statementsCarry reports whether any recorded statement parameter still
+// holds needle.
+func statementsCarry(t *testing.T, stmts []sourcecypher.Statement, needle string) bool {
+	t.Helper()
+	for _, stmt := range stmts {
+		encoded, err := json.Marshal(stmt.Parameters)
+		if err != nil {
+			t.Fatalf("marshal parameters: %v", err)
+		}
+		if strings.Contains(string(encoded), needle) {
+			return true
+		}
+	}
+	return false
+}
+
+func recordedStatements(r *testkit.RecordingGroupExecutor) []sourcecypher.Statement {
+	all := append([]sourcecypher.Statement(nil), r.ExecuteCalls...)
+	for _, group := range r.GroupCalls {
+		all = append(all, group...)
+	}
+	return all
+}
+
+// TestCanonicalNodeWriterSkipsOversizedTerraformStateAndKindKeys is the F2
+// regression: TerraformStateResource.address, TerraformModule (name, path)
+// and the kind slot of the K8sResource composite key ride the same atomic
+// canonical write but were outside the canonical guard.
+func TestCanonicalNodeWriterSkipsOversizedTerraformStateAndKindKeys(t *testing.T) {
+	instruments, reader := newIndexKeyTestInstruments(t)
+	recorder := &testkit.RecordingGroupExecutor{}
+	writer := NewCanonicalNodeWriter(&sourcecypher.InstrumentedExecutor{Inner: recorder, Instruments: instruments}, 500, instruments)
+
+	bigKind := strings.Repeat("k", 300) // name+path fit the canonical guard; kind pushes the 4-slot key over.
+	longPath := "/repo/" + strings.Repeat("p", 7800) + ".yaml"
+	err := writer.Write(context.Background(), canonical.CanonicalMaterialization{
+		ScopeID: "scope-1", GenerationID: "gen-1", RepoID: "repo-1", RepoPath: "/repo", FirstGeneration: true,
+		Repository: &canonical.RepositoryRow{RepoID: "repo-1", Name: "repo", Path: "/repo"},
+		Files: []canonical.FileRow{
+			{Path: longPath, RelativePath: "x.yaml", Name: "x.yaml", Language: "yaml", RepoID: "repo-1"},
+		},
+		Entities: []canonical.EntityRow{
+			{EntityID: "k8s-ok", Label: "K8sResource", EntityName: "svc-ok", FilePath: longPath, RepoID: "repo-1", Metadata: map[string]any{"kind": "Service"}},
+			{EntityID: "k8s-big", Label: "K8sResource", EntityName: "svc-big", FilePath: longPath, RepoID: "repo-1", Metadata: map[string]any{"kind": bigKind}},
+		},
+		TerraformStateResources: []canonical.TerraformStateResourceRow{
+			{UID: "tf-ok", Address: "aws_s3_bucket.logs", ResourceType: "aws_s3_bucket", Name: "logs", StatePath: "tfstate://s3/h"},
+			{UID: "tf-big", Address: oversizedIndexValue, ResourceType: "aws_s3_bucket", Name: "big", StatePath: "tfstate://s3/h"},
+		},
+		TerraformStateModules: []canonical.TerraformStateModuleRow{
+			{UID: "mod-ok", ModuleAddress: "module.app", StatePath: "tfstate://s3/h"},
+			{UID: "mod-big", ModuleAddress: oversizedIndexValue, StatePath: "tfstate://s3/h"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Write() error = %v, want nil", err)
+	}
+	stmts := recordedStatements(recorder)
+	// The skipped uids may still appear in MATCH ... WHERE r.uid IN $uids
+	// attribute-cleanup statements, which match nothing for a node that was
+	// never written; only the oversized values themselves must be gone.
+	for _, needle := range []string{oversizedIndexValue, bigKind} {
+		if statementsCarry(t, stmts, needle) {
+			t.Fatalf("statement parameters still carry %.20q", needle)
+		}
+	}
+	for _, needle := range []string{`"tf-ok"`, `"mod-ok"`, `"k8s-ok"`} {
+		if !statementsCarry(t, stmts, needle) {
+			t.Fatalf("normal row %s missing from the write", needle)
+		}
+	}
+	for label, want := range map[string]int64{"TerraformStateResource": 1, "TerraformModule": 1, "K8sResource": 1} {
+		if got := oversizedSkips(t, reader, label); got != want {
+			t.Errorf("skips{node_label=%s} = %d, want %d", label, got, want)
+		}
+	}
+}
+
+func TestInstrumentedExecutorSkipsScalarStatementAndGroupMember(t *testing.T) {
+	recorder := &testkit.RecordingGroupExecutor{}
+	exec := &sourcecypher.InstrumentedExecutor{Inner: recorder}
+	scalar := sourcecypher.Statement{
+		Operation:  sourcecypher.OperationCanonicalUpsert,
+		Cypher:     "MERGE (n:Function {uid: $entity_id})\nSET n += $props",
+		Parameters: map[string]any{"entity_id": "f", "props": map[string]any{"name": oversizedIndexValue, "path": "a.go"}},
+	}
+	if err := exec.Execute(context.Background(), scalar); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if len(recorder.ExecuteCalls) != 0 {
+		t.Fatalf("oversized scalar statement executed: %d calls", len(recorder.ExecuteCalls))
+	}
+
+	keep := sourcecypher.Statement{Cypher: "MERGE (n:Function {uid: $entity_id})\nSET n += $props", Parameters: map[string]any{"entity_id": "g", "props": map[string]any{"name": "ok"}}}
+	if err := exec.ExecuteGroup(context.Background(), []sourcecypher.Statement{scalar, keep}); err != nil {
+		t.Fatalf("ExecuteGroup() error = %v", err)
+	}
+	if len(recorder.GroupCalls) != 1 || len(recorder.GroupCalls[0]) != 1 || recorder.GroupCalls[0][0].Parameters["entity_id"] != "g" {
+		t.Fatalf("group calls = %+v, want only the in-bound statement", recorder.GroupCalls)
+	}
+}

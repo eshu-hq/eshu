@@ -18,6 +18,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
+	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -49,7 +51,7 @@ func canonicalExecutorForGraphBackend(
 	gate *sourcecypher.BackpressureGate,
 ) sourcecypher.Executor {
 	instrumented := &sourcecypher.InstrumentedExecutor{
-		Inner: &sourcecypher.RetryingExecutor{
+		Inner: &cypherretry.RetryingExecutor{
 			Inner:       rawExecutor,
 			MaxRetries:  3,
 			Instruments: instruments,
@@ -157,14 +159,14 @@ func openIngesterCanonicalWriter(
 // fence, and #8316 retired-repository observer to a fresh canonical writer.
 // Split out so openIngesterCanonicalWriter stays under the funlen limit.
 func decorateIngesterCanonicalWriter(
-	writer *sourcecypher.CanonicalNodeWriter,
+	writer *canonicalwriter.CanonicalNodeWriter,
 	tracer trace.Tracer,
 	driver neo4jdriver.DriverWithContext,
 	databaseName string,
 	schemaCheck func(context.Context) error,
 	database postgres.SQLDB,
 	instruments *telemetry.Instruments,
-) *sourcecypher.CanonicalNodeWriter {
+) *canonicalwriter.CanonicalNodeWriter {
 	return writer.WithTracer(tracer).WithTerraformStateOwnershipResolver(
 		// driftOverlay routes the backend-anchor read through the shared
 		// delta-overlay helper (#10006).

@@ -28,14 +28,14 @@
       ]
     },
     "go/tools/internal/replay/offlinetier/delta_tier_live_test.go": {
-      "sha256": "282ad1ad11beb7a8649b449fc3065161d07e5377cf31f20dad16d91d9eb460b1",
+      "sha256": "48f56c6991d3f07efd0cc45a03cb65985bda45ab130b3e3b6d793a941692b796",
       "tests": [
         "TestDeltaTombstoneGraphTruth",
         "TestDeltaTombstoneNegativeControlBrokenRetraction"
       ]
     },
     "go/tools/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go": {
-      "sha256": "13a8797c6c6ed82151b40fe52e4da9fc0b583b8bf73f73551c3737eb8fdeafc9",
+      "sha256": "837be70fc588a6543edfc9654ce34e02186628851227ba80e19c40dd140a3259",
       "tests": [
         "TestReducerCloudEdgeRetractGraphTruth"
       ]
@@ -47,7 +47,7 @@
       ]
     },
     "go/tools/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go": {
-      "sha256": "1cb79ae9ca1fb4e9a3ceb87e873f3bba15a45f687f4c9d2b0225258f66a46fe0",
+      "sha256": "7785da4697c8ec8cd33af1b2e11f90669412d8d8170796505ab35916db7ec1a1",
       "tests": [
         "TestReducerContentEdgeRetractGraphTruth",
         "TestCodeInterprocTaintEdgeRetractGraphTruth"

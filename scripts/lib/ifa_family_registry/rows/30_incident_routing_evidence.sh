@@ -70,7 +70,7 @@ IFA_FAMILY_ASSERT_FN[incident_routing_evidence]="ifa_incident_routing_evidence_a
 IFA_FAMILY_CASSETTE_VAR[incident_routing_evidence]="incident_routing_evidence_cassette"
 IFA_FAMILY_EXPECTED_VAR[incident_routing_evidence]="incident_routing_evidence_expected_edges"
 
-# go/internal/storage/cypher/edge/writer/incident_routing_evidence.go:73, which
+# go/internal/storage/cypher/edge/writer/incident/routing.go, which
 # reads `MERGE (incident)-[rel:%s]->(routing)` in source. The anchor is
 # matched against EXECUTED statement text, so it carries the PREFIX form:
 # the writer fills %s per row from the closed 3-member routing-slot

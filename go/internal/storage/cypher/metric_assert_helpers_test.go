@@ -97,6 +97,3 @@ func attributesMatch(attrs attribute.Set, want map[string]string) bool {
 	}
 	return true
 }
-
-// TestEdgeWriterArtifactPhaseLogsOneSummaryEntry pins the #6730 owner
-// finding: one claim with k artifact statements must emit ONE

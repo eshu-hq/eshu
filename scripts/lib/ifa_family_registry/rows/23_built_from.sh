@@ -51,7 +51,7 @@ IFA_FAMILY_ASSERT_FN[built_from]="ifa_built_from_assert"
 IFA_FAMILY_CASSETTE_VAR[built_from]="built_from_cassette"
 IFA_FAMILY_EXPECTED_VAR[built_from]="built_from_expected_edges"
 
-# go/internal/storage/cypher/edge/writer/provenance.go:172, which reads
+# go/internal/storage/cypher/edge/writer/provenance/writer.go, which reads
 # `MERGE (img)-[rel:BUILT_FROM {` in source. The anchor is
 # matched against EXECUTED statement text, so it carries the filled form:
 # canonicalProvenanceBuiltFromCypher MERGEs BUILT_FROM with the

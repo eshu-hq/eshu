@@ -12,7 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/retirement"
 	"github.com/eshu-hq/eshu/go/internal/scope"
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cypherretirement "github.com/eshu-hq/eshu/go/internal/storage/cypher/retirement"
 )
 
 func TestIsRepositoryScope(t *testing.T) {
@@ -106,7 +106,7 @@ func TestSupportedStandaloneCollectorKindsCoveredByGraphRetractLabels(t *testing
 	t.Parallel()
 
 	retractSet := make(map[string]struct{})
-	for _, label := range sourcecypher.ScopeRetirementRetractLabels() {
+	for _, label := range cypherretirement.ScopeRetirementRetractLabels() {
 		retractSet[label] = struct{}{}
 	}
 	kindLabels := supportedStandaloneCollectorKindLabels

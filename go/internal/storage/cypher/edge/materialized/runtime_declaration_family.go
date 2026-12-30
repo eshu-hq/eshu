@@ -10,7 +10,8 @@ import (
 	cloudownership "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/ownership"
 	cloudsecurityfinding "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/security/finding"
 	tfstateedge "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/tfstate"
-	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	cypheradvisorywriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/advisory"
+	cypherruntimedeclwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/runtime/declaration"
 )
 
 // init registers the runtime_declaration family (#8816) in
@@ -42,24 +43,24 @@ func init() {
 	// group id anchor is the scope.
 	singleTypeMaterializedEdgeFamilies["advisory_group"] = materializedEdgeFamily{
 		EdgeTypes: map[string]string{
-			"AFFECTED_BY": "repository-to-advisory-group edge (AdvisoryGroupWriter in edge/writer/advisory_group.go)",
+			"AFFECTED_BY": "repository-to-advisory-group edge (AdvisoryGroupWriter in edge/writer/advisory/group.go)",
 		},
-		RetractCypher: edgewriter.AdvisoryGroupStaleEdgeRetractCypher,
+		RetractCypher: cypheradvisorywriter.AdvisoryGroupStaleEdgeRetractCypher,
 		RetractVariants: []string{
-			edgewriter.AdvisoryGroupDeleteEdgelessCypher,
-			edgewriter.AdvisoryGroupEmptyRetractCypher,
+			cypheradvisorywriter.AdvisoryGroupDeleteEdgelessCypher,
+			cypheradvisorywriter.AdvisoryGroupEmptyRetractCypher,
 		},
-		IdentityCypher:     edgewriter.AdvisoryGroupEdgeMergeCypher,
+		IdentityCypher:     cypheradvisorywriter.AdvisoryGroupEdgeMergeCypher,
 		IdentityProperties: []string{"package_id"},
 	}
 
 	singleTypeMaterializedEdgeFamilies["runtime_declaration"] = materializedEdgeFamily{
 		EdgeTypes: map[string]string{
-			"DECLARES_RUNTIME": "repository-to-declaration edge (RuntimeDeclarationWriter in edge/writer/runtime_declaration.go)",
+			"DECLARES_RUNTIME": "repository-to-declaration edge (RuntimeDeclarationWriter in edge/writer/runtime/declaration/writer.go)",
 		},
-		RetractCypher:   edgewriter.RetractRuntimeDeclarationsCypher,
-		RetractVariants: []string{edgewriter.RetractRuntimeDeclarationsByPathCypher},
-		IdentityCypher:  edgewriter.RuntimeDeclarationUpsertCypher,
+		RetractCypher:   cypherruntimedeclwriter.RetractRuntimeDeclarationsCypher,
+		RetractVariants: []string{cypherruntimedeclwriter.RetractRuntimeDeclarationsByPathCypher},
+		IdentityCypher:  cypherruntimedeclwriter.RuntimeDeclarationUpsertCypher,
 	}
 
 	// tfstate_cloud (#12219) shares this init so no duplicate init symbol is

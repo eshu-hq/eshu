@@ -130,6 +130,26 @@ func BuildCanonicalRunsOnUpsert(p CanonicalRunsOnParams, evidenceSource string) 
 	}
 }
 
+// BuildBatchedStatements splits rows into fixed-size UNWIND batches for cypher.
+func BuildBatchedStatements(cypher string, rows []map[string]any, batchSize int) []Statement {
+	if len(rows) == 0 {
+		return nil
+	}
+	var stmts []Statement
+	for start := 0; start < len(rows); start += batchSize {
+		end := start + batchSize
+		if end > len(rows) {
+			end = len(rows)
+		}
+		stmts = append(stmts, Statement{
+			Operation:  OperationCanonicalUpsert,
+			Cypher:     cypher,
+			Parameters: map[string]any{"rows": rows[start:end]},
+		})
+	}
+	return stmts
+}
+
 // BuildEdgeRouteStatements removes pre-upgrade propertyless RUNS_ON identities
 // before issuing deterministic keyed MERGEs. Workload dependency upgrades use
 // the domain's existing retract-then-replay boundary; keeping migration work

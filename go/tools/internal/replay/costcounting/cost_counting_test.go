@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cyphercanonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/tools/internal/replay/offlinetier"
 )
@@ -57,7 +58,7 @@ func loadBudget(t *testing.T) costBudget {
 // most statement-verbose path and gives the strictest count signal.
 //
 // The counting executor records no side-effects beyond the counter. A
-// production cypher.CanonicalNodeWriter driven through this executor executes
+// production cyphercanonicalwriter.CanonicalNodeWriter driven through this executor executes
 // real phase logic (buildPhases, annotateCanonicalWritePhases, etc.) and
 // records real eshu_dp_* instrument values — the only thing that differs from
 // the live tier is that the graph backend is absent and no Cypher runs.
@@ -83,13 +84,13 @@ func (e *countingExecutor) count() int64 { return e.n.Load() }
 //     which registers eshu_dp_canonical_atomic_writes_total and every other
 //     eshu_dp_* counter against the real meter.
 //  3. A countingExecutor to record statement counts.
-//  4. cypher.NewCanonicalNodeWriter(executor, batchSize, instruments) — the
+//  4. cyphercanonicalwriter.NewCanonicalNodeWriter(executor, batchSize, instruments) — the
 //     production writer that will call instruments.CanonicalAtomicWrites.Add on
 //     every recordAtomicWrite event.
 //
 // The returned reader is used to collect instrument values after Write returns.
 func newInstrumentedWriter(t *testing.T) (
-	writer *cypher.CanonicalNodeWriter,
+	writer *cyphercanonicalwriter.CanonicalNodeWriter,
 	exec *countingExecutor,
 	reader *sdkmetric.ManualReader,
 ) {
@@ -105,7 +106,7 @@ func newInstrumentedWriter(t *testing.T) (
 	}
 
 	exec = &countingExecutor{}
-	writer = cypher.NewCanonicalNodeWriter(exec, 500, inst)
+	writer = cyphercanonicalwriter.NewCanonicalNodeWriter(exec, 500, inst)
 	return writer, exec, reader
 }
 
@@ -158,12 +159,12 @@ func loadCassetteMaterialization(t *testing.T) canonical.CanonicalMaterializatio
 
 // TestCostBudget_NestedDirectoryTree is the positive cost-counting gate for
 // the nested-directory-tree scenario. It drives the production
-// cypher.CanonicalNodeWriter over the committed cassette materialization using
+// cyphercanonicalwriter.CanonicalNodeWriter over the committed cassette materialization using
 // a real sdkmetric.ManualReader-backed telemetry.Instruments, then asserts
 // that each eshu_dp_* instrument value is within the committed budget.
 //
 // Instrument read: eshu_dp_canonical_atomic_writes_total. This counter is
-// incremented inside cypher.CanonicalNodeWriter.recordAtomicWrite — once per
+// incremented inside cyphercanonicalwriter.CanonicalNodeWriter.recordAtomicWrite — once per
 // non-empty canonical write phase PLUS once for the overall sequential write.
 // For the nested-directory cassette (1 repository + 3 directories,
 // FirstGeneration=true) the non-empty phases are repository, directories, and

@@ -445,7 +445,22 @@ packages:
   github.com/eshu-hq/eshu/go/internal/storage/cypher/phase/group: 93
   github.com/eshu-hq/eshu/go/internal/storage/cypher/semantic/entity: 88
   github.com/eshu-hq/eshu/go/internal/storage/cypher/sweep/orphan: 94
-  github.com/eshu-hq/eshu/go/internal/storage/cypher: 80
+  github.com/eshu-hq/eshu/go/internal/storage/cypher: 58
+  github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer: 91
+  github.com/eshu-hq/eshu/go/internal/storage/cypher/crossplane: 79
+  github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/advisory: 91
+  github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/call: 77
+  github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/evidence: 81
+  github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/deployable: 88
+  github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/incident: 77
+  github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/kubernetes/correlation: 88
+  github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/observability: 93
+  github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/provenance: 91
+  github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/runtime/declaration: 97
+  github.com/eshu-hq/eshu/go/internal/storage/cypher/reconciliation: 88
+  github.com/eshu-hq/eshu/go/internal/storage/cypher/retirement: 89
+  github.com/eshu-hq/eshu/go/internal/storage/cypher/retry: 79
+  github.com/eshu-hq/eshu/go/internal/storage/cypher/tfstate: 76
   github.com/eshu-hq/eshu/go/internal/storage/postgres/activation: 5
   github.com/eshu-hq/eshu/go/internal/storage/postgres/admission: 77
   github.com/eshu-hq/eshu/go/internal/storage/postgres/array: 95

@@ -88,6 +88,28 @@ run_ifa_fault_injection_path_select_cases() {
 	# Multi-family shared files select the union of every owning family + core.
 	_check_single_family "go/internal/reducer/code/call/materialization/handler.go" \
 		"${core_csv},cell_killworker_code_calls,cell_failgraphwrite_code_calls,cell_baseline_symbol_runtime,cell_failgraphwrite_handles_route,cell_failgraphwrite_runs_in,cell_failgraphwrite_invokes_cloud_action,cell_killworker_handles_route,cell_killworker_runs_in,cell_killworker_invokes_cloud_action"
+
+	# Relocated edge/writer leaf subpackages select their owning families (never misclassified or silently dropped).
+	_check_single_family "go/internal/storage/cypher/edge/writer/provenance/derived_from.go" \
+		"${core_csv},cell_baseline_derived_from,cell_killworker_derived_from,cell_failgraphwrite_derived_from"
+	_check_single_family "go/internal/storage/cypher/edge/writer/provenance/writer.go" \
+		"${core_csv},cell_baseline_built_from,cell_killworker_built_from,cell_failgraphwrite_built_from,cell_baseline_publishes,cell_killworker_publishes,cell_failgraphwrite_publishes"
+	_check_single_family "go/internal/storage/cypher/edge/writer/code/call/labels.go" \
+		"${core_csv},cell_killworker_code_calls,cell_failgraphwrite_code_calls"
+	_check_single_family "go/internal/storage/cypher/edge/writer/code/evidence/interproc.go" \
+		"${core_csv},cell_baseline_code_interproc_evidence,cell_killworker_code_interproc_evidence,cell_failgraphwrite_code_interproc_evidence"
+	_check_single_family "go/internal/storage/cypher/edge/writer/code/evidence/taint.go" \
+		"${core_csv},cell_baseline_code_taint_evidence,cell_killworker_code_taint_evidence,cell_failgraphwrite_code_taint_evidence"
+	_check_single_family "go/internal/storage/cypher/edge/writer/observability/coverage.go" \
+		"${core_csv},cell_baseline_observability_coverage,cell_killworker_observability_coverage,cell_failgraphwrite_observability_coverage"
+	_check_single_family "go/internal/storage/cypher/edge/writer/incident/routing.go" \
+		"${core_csv},cell_baseline_incident_routing_evidence,cell_killworker_incident_routing_evidence,cell_failgraphwrite_incident_routing_evidence"
+	_check_single_family "go/internal/storage/cypher/edge/writer/kubernetes/correlation/writer.go" \
+		"${core_csv},cell_baseline_kubernetes_correlation,cell_killworker_kubernetes_correlation,cell_failgraphwrite_kubernetes_correlation"
+	_check_single_family "go/internal/storage/cypher/edge/writer/runtime/declaration/writer.go" \
+		"${core_csv},cell_baseline_runtime_declaration,cell_killworker_runtime_declaration,cell_failgraphwrite_runtime_declaration"
+	_check_single_family "go/internal/storage/cypher/edge/writer/advisory/group.go" \
+		"${core_csv},cell_baseline_advisory_group,cell_killworker_advisory_group,cell_failgraphwrite_advisory_group"
 	_check_single_family "go/internal/reducer/secgroup/security_group_reachability_materialization.go" \
 		"${core_csv},cell_baseline_security_group_sg_rule,cell_killworker_security_group_sg_rule,cell_failgraphwrite_security_group_sg_rule,cell_baseline_security_group_rule_endpoint,cell_killworker_security_group_rule_endpoint,cell_failgraphwrite_security_group_rule_endpoint"
 	_check_single_family "go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer.go" \

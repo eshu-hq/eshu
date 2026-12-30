@@ -61,7 +61,7 @@ IFA_FAMILY_ASSERT_FN[code_taint_evidence]="ifa_code_taint_evidence_assert"
 IFA_FAMILY_CASSETTE_VAR[code_taint_evidence]="code_taint_evidence_cassette"
 IFA_FAMILY_EXPECTED_VAR[code_taint_evidence]="code_taint_evidence_expected_edges"
 
-# go/internal/storage/cypher/edge/writer/code_taint_evidence.go, which reads
+# go/internal/storage/cypher/edge/writer/code/evidence/taint.go, which reads
 # `MERGE (f)-[rel:HAS_TAINT_EVIDENCE]->(ev)`. The anchor is matched against
 # EXECUTED statement text, so it carries the FULL form: the template's
 # MERGE carries no property map (the SETs follow it), so the bare

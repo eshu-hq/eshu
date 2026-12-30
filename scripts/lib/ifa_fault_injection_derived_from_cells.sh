@@ -48,7 +48,7 @@
 # under domain "container_image_identity", loads its facts via
 # factload.LoadFactsForKinds -> FROM fact_records, and writes the
 # DERIVED_FROM edges DIRECTLY to the graph through its provenance writer
-# (go/internal/storage/cypher/edge/writer/derived_from.go), then
+# (go/internal/storage/cypher/edge/writer/provenance/derived_from.go), then
 # acks. There is no shared_projection_intents row and no second-stage runner
 # lease -- the two blocker kinds the registry schema offers that this family
 # cannot use (see rows/26_derived_from.sh).
@@ -214,7 +214,7 @@ cell_killworker_derived_from() {
 # marker names that write, and requires the full two-edge set to converge
 # without dead letters. Anchor read off EXECUTED statement text, not source
 # text: the writer's template reads MERGE (img)-[rel:DERIVED_FROM {
-# (go/internal/storage/cypher/edge/writer/derived_from.go), with the
+# (go/internal/storage/cypher/edge/writer/provenance/derived_from.go), with the
 # scope_id/evidence_source identity the writer stamps per run, so the
 # anchor carries the PREFIX form. A full `]->(base)` spelling would match
 # no executed statement and the fault would never fire, giving a green cell

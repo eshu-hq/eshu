@@ -13,6 +13,7 @@ import (
 	graphbackpressure "github.com/eshu-hq/eshu/go/internal/graph/pressure"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -48,7 +49,7 @@ func bootstrapCanonicalExecutorForGraphBackend(
 	gate *sourcecypher.BackpressureGate,
 ) (sourcecypher.Executor, error) {
 	instrumented := &sourcecypher.InstrumentedExecutor{
-		Inner: &sourcecypher.RetryingExecutor{
+		Inner: &cypherretry.RetryingExecutor{
 			Inner:       rawExecutor,
 			MaxRetries:  3,
 			Instruments: instruments,

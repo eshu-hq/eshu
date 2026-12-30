@@ -11,7 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	obswriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/observability"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 	"github.com/eshu-hq/eshu/go/tools/internal/replaycoverage"
 )
@@ -366,7 +366,7 @@ func TestGuardedDirectFamilyEdgeTypesAreCanonical(t *testing.T) {
 		t.Fatal("edgetype.All() is empty; this test would pass vacuously")
 	}
 	vocabularyDerived := map[string]map[string]struct{}{
-		observabilityCoverageFamily: edgeTypeSet(edgewriter.ObservabilityCoverageRelationshipTypes()),
+		observabilityCoverageFamily: edgeTypeSet(obswriter.ObservabilityCoverageRelationshipTypes()),
 	}
 	for _, entry := range guardedDirectMaterializedEdgeFamilies {
 		for _, edgeTypeName := range entry.EdgeTypes {

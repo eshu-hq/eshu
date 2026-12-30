@@ -7,12 +7,12 @@ import (
 	"context"
 	"testing"
 
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cyphercyphertfstate "github.com/eshu-hq/eshu/go/internal/storage/cypher/tfstate"
 )
 
 var (
-	_ sourcecypher.TerraformStateConfigMatchResolver         = ingesterTerraformStateConfigMatchResolver{}
-	_ sourcecypher.TerraformStateExternalModuleMatchResolver = ingesterTerraformStateConfigMatchResolver{}
+	_ cyphercyphertfstate.TerraformStateConfigMatchResolver         = ingesterTerraformStateConfigMatchResolver{}
+	_ cyphercyphertfstate.TerraformStateExternalModuleMatchResolver = ingesterTerraformStateConfigMatchResolver{}
 )
 
 // TestIngesterTerraformStateConfigMatchResolverEmptyQueriesDoNotDialDriver proves both resolver methods return
@@ -33,7 +33,7 @@ func TestIngesterTerraformStateConfigMatchResolverEmptyQueriesDoNotDialDriver(t 
 		t.Fatalf("CountConfigMatchCandidates(nil) = %v, want nil", counts)
 	}
 
-	counts, err = resolver.CountConfigMatchCandidates(ctx, []sourcecypher.TerraformStateConfigMatchQuery{})
+	counts, err = resolver.CountConfigMatchCandidates(ctx, []cyphercyphertfstate.TerraformStateConfigMatchQuery{})
 	if err != nil || counts != nil {
 		t.Fatalf("CountConfigMatchCandidates(empty) = (%v, %v), want (nil, nil)", counts, err)
 	}
@@ -46,7 +46,7 @@ func TestIngesterTerraformStateConfigMatchResolverEmptyQueriesDoNotDialDriver(t 
 		t.Fatalf("ResolveExternalModuleConfigMatches(nil) = %v, want nil", matches)
 	}
 
-	matches, err = resolver.ResolveExternalModuleConfigMatches(ctx, []sourcecypher.TerraformStateExternalModuleMatchQuery{})
+	matches, err = resolver.ResolveExternalModuleConfigMatches(ctx, []cyphercyphertfstate.TerraformStateExternalModuleMatchQuery{})
 	if err != nil || matches != nil {
 		t.Fatalf("ResolveExternalModuleConfigMatches(empty) = (%v, %v), want (nil, nil)", matches, err)
 	}

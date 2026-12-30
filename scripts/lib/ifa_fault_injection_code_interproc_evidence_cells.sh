@@ -234,7 +234,7 @@ cell_killworker_code_interproc_evidence() {
 # letters. Anchor read off EXECUTED statement text, not source text: the
 # writer's template reads
 # MERGE (s)-[rel:TAINT_FLOWS_TO {evidence_uid: row.uid}]->(t)
-# (go/internal/storage/cypher/edge/writer/code_interproc_evidence.go:29)
+# (go/internal/storage/cypher/edge/writer/code/evidence/interproc.go)
 # with no vocabulary substitution, so the anchor carries the PREFIX form
 # that matches executed text. A bare `]->(t)` spelling would match no
 # executed statement (the template's MERGE carries the property map) and a

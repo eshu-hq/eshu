@@ -234,10 +234,10 @@ each by tier; only Tier-1/Tier-2 carry a tool.
 | `INVOKES_CLOUD_ACTION` | `aws` | `canonical/node/invokes_cloud_action_edges.go:18` |
 | `HANDLES_ROUTE` | language/framework | `canonical/node/handles_route_edges.go:19` |
 | `RUNS_IN` | runtime (reducer workload binding) | `canonical/node/runs_in_edges.go:27` |
-| `RUNS_IMAGE` | `kubernetes` | `edge/writer/kubernetes_correlation.go:56` |
+| `RUNS_IMAGE` | `kubernetes` | `edge/writer/kubernetes/correlation/writer.go:56` |
 | `CORRELATES_DEPLOYABLE_UNIT` | hybrid ² | `canonical/node/deployable_unit_edges.go:6` |
-| `PUBLISHES` | `unknown` (explicit fallback until ecosystem evidence is wired; issues #5457 and #5827) | `storage/cypher/edge/writer/provenance.go` |
-| `BUILT_FROM` | `oci` for container-image identity; `github_actions` for exact workflow-image correlation (same-pair assertions are isolated by #5827) | `storage/cypher/edge/writer/provenance.go` |
+| `PUBLISHES` | `unknown` (explicit fallback until ecosystem evidence is wired; issues #5457 and #5827) | `storage/cypher/edge/writer/provenance/writer.go` |
+| `BUILT_FROM` | `oci` for container-image identity; `github_actions` for exact workflow-image correlation (same-pair assertions are isolated by #5827) | `storage/cypher/edge/writer/provenance/writer.go` |
 
 The cloud/IAM/security-group/secrets reducer edges (`CAN_PERFORM`,
 `CAN_ASSUME`, `CAN_ESCALATE_TO`, `USES_PROFILE`, `HAS_ROLE`, `GRANTS_ACCESS_TO`,

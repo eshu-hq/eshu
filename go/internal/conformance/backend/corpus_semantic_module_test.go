@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cyphercanonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 )
 
 // TestSemanticModuleCasesAreInTheCorpora keeps the cases from silently falling
@@ -72,6 +73,10 @@ func TestSemanticModuleAbsentFileReadWantsNoRows(t *testing.T) {
 	}
 	if len(imp.WantRows) != 1 || imp.WantRows[0]["uid"] != nil {
 		t.Fatalf("import WantRows = %#v, want exactly one uid-NULL row", imp.WantRows)
+	}
+	wantKey := cyphercanonicalwriter.CanonicalModuleImportKey(semanticModuleImportName, semanticModuleLanguage)
+	if gotKey, _ := imp.Parameters["import_key"].(string); gotKey != wantKey {
+		t.Fatalf("import_key = %q, want %q", gotKey, wantKey)
 	}
 }
 

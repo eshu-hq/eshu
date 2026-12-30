@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/legacy/retire"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -56,7 +57,7 @@ type cypherProber interface {
 
 // reducerNeo4jExecutor adapts a cypherRunner to the sourcecypher.Executor
 // interface used by EdgeWriter. retry is a PERSISTENT
-// *sourcecypher.RetryingExecutor constructed once at startup (see
+// *cypherretry.RetryingExecutor constructed once at startup (see
 // newReducerNeo4jExecutor / openReducerNeo4jAdapters) -- not rebuilt per
 // call the way the now-removed executeReducerCypherWithRetry did. This
 // hoist (#5048) is what lets go/cmd/reducer's ifafaultinjection-tagged
@@ -64,7 +65,7 @@ type cypherProber interface {
 // arming a fresh, per-call RetryingExecutor would have had nothing to reach.
 type reducerNeo4jExecutor struct {
 	session CypherRunner
-	retry   *sourcecypher.RetryingExecutor
+	retry   *cypherretry.RetryingExecutor
 }
 
 // reducerNeo4jExecutor carries the #10938 counted-write seam: without these
@@ -84,7 +85,7 @@ var _ sourcecypher.CountedWriteGroupExecutor = reducerNeo4jExecutor{}
 func NewReducerNeo4jExecutor(session CypherRunner, instruments *telemetry.Instruments) reducerNeo4jExecutor {
 	return reducerNeo4jExecutor{
 		session: session,
-		retry: &sourcecypher.RetryingExecutor{
+		retry: &cypherretry.RetryingExecutor{
 			Inner:       cypherRunnerStatementExecutor{runner: session},
 			Instruments: instruments,
 		},
@@ -143,17 +144,17 @@ func (e reducerNeo4jExecutor) ExecuteCountedWriteGroup(ctx context.Context, stmt
 
 // reducerCypherExecutor adapts a cypherRunner to the contractwrite.Executor
 // interface used by WorkloadMaterializer. retry is a PERSISTENT
-// *sourcecypher.RetryingExecutor constructed once at startup; see
+// *cypherretry.RetryingExecutor constructed once at startup; see
 // reducerNeo4jExecutor's doc for why persistence matters (#5048).
 type reducerCypherExecutor struct {
-	retry *sourcecypher.RetryingExecutor
+	retry *cypherretry.RetryingExecutor
 }
 
 // newReducerCypherExecutor builds a reducerCypherExecutor around session
 // with its own persistent RetryingExecutor. instruments may be nil.
 func NewReducerCypherExecutor(session CypherRunner, instruments *telemetry.Instruments) reducerCypherExecutor {
 	return reducerCypherExecutor{
-		retry: &sourcecypher.RetryingExecutor{
+		retry: &cypherretry.RetryingExecutor{
 			Inner:       cypherRunnerStatementExecutor{runner: session},
 			Instruments: instruments,
 		},

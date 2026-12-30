@@ -23,8 +23,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -59,7 +59,7 @@ func TestRepoDependencyIfaConcurrencyLive(t *testing.T) {
 
 		store := newRepoDependencyIfaStore(baseRows)
 		writer := &repoDependencyOverlapWriter{
-			inner: edgewriter.NewEdgeWriter(&cypher.RetryingExecutor{Inner: exec}, 0),
+			inner: edgewriter.NewEdgeWriter(&cypherretry.RetryingExecutor{Inner: exec}, 0),
 			delay: 15 * time.Millisecond,
 		}
 		replayer := &repoDependencyIfaReplayer{}

@@ -28,6 +28,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	phasegroup "github.com/eshu-hq/eshu/go/internal/storage/cypher/phase/group"
+	cyphercypherreconcile "github.com/eshu-hq/eshu/go/internal/storage/cypher/reconciliation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
 	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
@@ -333,7 +334,7 @@ func (e bootstrapNeo4jExecutor) ExecuteGroup(ctx context.Context, stmts []source
 	}()
 
 	rawCounts, err := session.ExecuteWrite(ctx, func(tx neo4jdriver.ManagedTransaction) (any, error) {
-		counts := make([]sourcecypher.StatementRetractionCounts, 0, len(stmts))
+		counts := make([]cyphercypherreconcile.StatementRetractionCounts, 0, len(stmts))
 		err := phasegroup.ExecuteProfiledStatementGroup(ctx, stmts, func(ctx context.Context, stmt sourcecypher.Statement) error {
 			result, runErr := tx.Run(ctx, stmt.Cypher, stmt.Parameters)
 			if runErr != nil {
@@ -356,8 +357,8 @@ func (e bootstrapNeo4jExecutor) ExecuteGroup(ctx context.Context, stmts []source
 	if err != nil {
 		return err
 	}
-	if counts, ok := rawCounts.([]sourcecypher.StatementRetractionCounts); ok {
-		sourcecypher.RecordReconciliationDriftRetractionCounts(ctx, e.Instruments, counts)
+	if counts, ok := rawCounts.([]cyphercypherreconcile.StatementRetractionCounts); ok {
+		cyphercypherreconcile.RecordReconciliationDriftRetractionCounts(ctx, e.Instruments, counts)
 	}
 	return nil
 }
@@ -382,7 +383,7 @@ func (e bootstrapNeo4jExecutor) Execute(ctx context.Context, statement sourcecyp
 	retirement := sourcecypher.CollectRetirementReport(ctx, statement.Cypher, result)
 	summary, err := result.Consume(ctx)
 	if err == nil {
-		sourcecypher.RecordReconciliationDriftRetractions(
+		cyphercypherreconcile.RecordReconciliationDriftRetractions(
 			ctx,
 			e.Instruments,
 			statement,
@@ -397,9 +398,9 @@ func (e bootstrapNeo4jExecutor) Execute(ctx context.Context, statement sourcecyp
 func bootstrapStatementRetractionCounts(
 	statement sourcecypher.Statement,
 	summary neo4jdriver.ResultSummary,
-) sourcecypher.StatementRetractionCounts {
+) cyphercypherreconcile.StatementRetractionCounts {
 	counters := summary.Counters()
-	return sourcecypher.StatementRetractionCounts{
+	return cyphercypherreconcile.StatementRetractionCounts{
 		Statement:            statement,
 		NodesDeleted:         int64(counters.NodesDeleted()),
 		RelationshipsDeleted: int64(counters.RelationshipsDeleted()),

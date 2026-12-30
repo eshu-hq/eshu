@@ -37,7 +37,7 @@ RETIRED_NORNIC_CONFORMANCE_PATHS = frozenset({
     "go/internal/storage/cypher/semantic_entity_full_repo_retract_live_test.go",
     "go/internal/storage/cypher/semantic_entity_live_test.go",
     "go/internal/storage/cypher/semantic_entity_variable_nornicdb_live_test.go",
-    "go/internal/storage/cypher/tfstate_canonical_writer_stale_attrs_live_test.go",
+    "go/internal/storage/cypher/tfstate/canonical_writer_stale_attrs_live_test.go",
 })
 
 

@@ -65,7 +65,7 @@ IFA_FAMILY_ASSERT_FN[publishes]="ifa_publishes_assert"
 IFA_FAMILY_CASSETTE_VAR[publishes]="publishes_cassette"
 IFA_FAMILY_EXPECTED_VAR[publishes]="publishes_expected_edges"
 
-# go/internal/storage/cypher/edge/writer/provenance.go:140,154, which read
+# go/internal/storage/cypher/edge/writer/provenance/writer.go, which read
 # `MERGE (repo)-[rel:PUBLISHES {` with the scope_id/evidence_source
 # identity map on the MERGE itself (Package and PackageVersion twins share
 # the prefix). The anchor is matched against EXECUTED statement text, so it

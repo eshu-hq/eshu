@@ -7,10 +7,9 @@ import (
 	"context"
 	"fmt"
 
-	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
-
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cyphercyphertfstate "github.com/eshu-hq/eshu/go/internal/storage/cypher/tfstate"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
+	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
 // ingesterTerraformStateConfigMatchCandidateCountCypher counts, per batch
@@ -28,7 +27,7 @@ MATCH (c:TerraformResource {repo_id: row.owning_repo_id, name: row.address})
 RETURN row.uid AS uid, count(c) AS candidate_count`
 
 // ingesterTerraformStateConfigMatchResolver adapts a read-only Bolt session
-// to sourcecypher.TerraformStateConfigMatchResolver (#5443 P1 re-review
+// to cyphercyphertfstate.TerraformStateConfigMatchResolver (#5443 P1 re-review
 // finding), so the ingester's canonical writer -- the binary that actually
 // runs the deployed StatefulSet -- can fail closed on an ambiguous
 // MATCHES_STATE candidate instead of silently fanning an edge out to every
@@ -43,14 +42,14 @@ type ingesterTerraformStateConfigMatchResolver struct {
 }
 
 // CountConfigMatchCandidates implements
-// sourcecypher.TerraformStateConfigMatchResolver. Runs the whole batch as
+// cyphercyphertfstate.TerraformStateConfigMatchResolver. Runs the whole batch as
 // one read-only Bolt statement
 // (see ingesterTerraformStateConfigMatchCandidateCountCypher); a query
 // failure returns the error unchanged so the caller fails closed for every
 // row in the batch rather than guess.
 func (r ingesterTerraformStateConfigMatchResolver) CountConfigMatchCandidates(
 	ctx context.Context,
-	queries []sourcecypher.TerraformStateConfigMatchQuery,
+	queries []cyphercyphertfstate.TerraformStateConfigMatchQuery,
 ) (map[string]int, error) {
 	if len(queries) == 0 {
 		return nil, nil
@@ -113,17 +112,17 @@ func ingesterTerraformStateConfigMatchCandidateCountAsInt(value any) (int, error
 }
 
 // ResolveExternalModuleConfigMatches implements
-// sourcecypher.TerraformStateExternalModuleMatchResolver using the shared
+// cyphercyphertfstate.TerraformStateExternalModuleMatchResolver using the shared
 // deduplicated two-step Bolt lookup: owning-repo :TerraformModule declarations
 // first, then cross-repo :TerraformResource candidates only for unique git or
 // cross-repo-local declarations.
 func (r ingesterTerraformStateConfigMatchResolver) ResolveExternalModuleConfigMatches(
 	ctx context.Context,
-	queries []sourcecypher.TerraformStateExternalModuleMatchQuery,
-) (map[string]sourcecypher.TerraformStateExternalModuleMatchResult, error) {
-	return sourcecypher.ResolveTerraformStateExternalModuleMatchesBolt(
+	queries []cyphercyphertfstate.TerraformStateExternalModuleMatchQuery,
+) (map[string]cyphercyphertfstate.TerraformStateExternalModuleMatchResult, error) {
+	return cyphercyphertfstate.ResolveTerraformStateExternalModuleMatchesBolt(
 		ctx, r.driver, r.databaseName, queries,
-		sourcecypher.ExternalModuleSourceMatcher{
+		cyphercyphertfstate.ExternalModuleSourceMatcher{
 			IsExternalSource: pgtfstate.IsExternalModuleSource,
 			ParseGitSource:   pgtfstate.ParseGitModuleSource,
 			NormalizeGitURL:  pgtfstate.NormalizeGitRepoURL,

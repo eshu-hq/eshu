@@ -1,9 +1,11 @@
 # storage/cypher
 
-`storage/cypher` owns backend-neutral Cypher write contracts, canonical writers,
-edge helpers, statement metadata, retry/timeout wrappers, and write instrumentation
-for Eshu's canonical graph, including fault-injection restart evidence.
-Every write path that touches the graph backend goes through this package.
+`storage/cypher` owns backend-neutral Cypher write contracts, statement
+builders, metadata, timeout/backpressure/instrumentation wrappers, and shared
+write-count helpers for Eshu's canonical graph. Domain writers and retry
+middleware live in focused leaf subpackages (`canonical/writer`, `tfstate`,
+`retry`, `reconciliation`, `retirement`, `crossplane`, `edge/writer/...`,
+`semantic/entity`, `sweep/orphan`, `kubernetes`, `cloud/...`, `testkit`).
 
 ## Where this fits in the pipeline
 
@@ -285,7 +287,7 @@ against these nodes exactly as the AWS relationship edge resolves against
   Directory) must exist before child nodes (File, Entity) because later phases
   use MATCH on these nodes. Identity cleanup phases run immediately before the
   corresponding MERGE phase, and `directories` are sorted by `Depth` ascending
-  (`canonical_node_writer_phases.go`).
+  (`canonical/writer/phases.go`).
 - OCI registry writes must keep `MERGE` anchored on concrete labels plus `uid`.
   Tags are mutable observations; do not use `tag` or `source_tag` as the
   manifest/index identity key. OCI labels participate in the stale-entity
@@ -363,7 +365,7 @@ against these nodes exactly as the AWS relationship edge resolves against
   delete commits and before the new id owns that path.
 - `RetryingExecutor` retries typed transient Neo4j driver errors (deadlocks,
   lock timeouts, connectivity loss) and the Neo4j parser interval race via
-  the `runWithRetry` loop in `retrying_executor.go`. Driver-level
+  the `runWithRetry` loop in `retry/executor.go`. Driver-level
   `session.ExecuteWrite` handles Neo.TransientError.* codes. For the two
   exact atomic RUNS_ON groups proven replay-safe by
   `isCanonicalRunsOnReplaySafeGroup`, a typed rollback-complete transaction

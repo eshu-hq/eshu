@@ -14,7 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cypherretirement "github.com/eshu-hq/eshu/go/internal/storage/cypher/retirement"
 )
 
 // The anchor proofs run with the writer_live_test.go command and fixture.
@@ -191,7 +191,7 @@ RETURN a.repository_id AS repo_id, a.provider_repository_id AS provider_repo`, m
 		t.Fatalf("FLAGS_REPOSITORY rows = %v", rows)
 	}
 
-	stmts, err := sourcecypher.BuildRetirementWorkloadRetractStatements(repoID)
+	stmts, err := cypherretirement.BuildRetirementWorkloadRetractStatements(repoID)
 	if err != nil {
 		t.Fatal(err)
 	}

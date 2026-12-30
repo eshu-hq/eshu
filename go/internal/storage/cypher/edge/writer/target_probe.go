@@ -49,6 +49,20 @@ type targetProbe struct {
 // Secondary targets are therefore joined in Go, one cheap indexed point
 // lookup each, mirroring the post-write verifier's single-pattern probes
 // (deployable_unit_verify.go). The unit tests pin the builder output.
+// BuildTargetPresenceProbes returns the single-pattern pre-write target
+// presence probe statements for domain and rows.
+func BuildTargetPresenceProbes(domain string, rows []map[string]any) ([]sourcecypher.Statement, bool) {
+	probes, ok := buildTargetPresenceProbes(domain, rows)
+	if !ok {
+		return nil, false
+	}
+	out := make([]sourcecypher.Statement, len(probes))
+	for i, p := range probes {
+		out[i] = p.Statement
+	}
+	return out, true
+}
+
 func buildTargetPresenceProbes(domain string, rows []map[string]any) ([]targetProbe, bool) {
 	if !targetMissProbeDomains[domain] {
 		return nil, false

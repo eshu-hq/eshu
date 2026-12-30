@@ -234,7 +234,7 @@ cell_killworker_code_taint_evidence() {
 # letters. Anchor read off EXECUTED statement text, not source text: the
 # writer's template reads
 # MERGE (f)-[rel:HAS_TAINT_EVIDENCE]->(ev)
-# (go/internal/storage/cypher/edge/writer/code_taint_evidence.go:47)
+# (go/internal/storage/cypher/edge/writer/code/evidence/taint.go)
 # with no vocabulary substitution and no property map on the MERGE (the
 # SETs follow it), so the anchor carries the FULL form that matches
 # executed text. A parameterized form would match the retract DELETEs

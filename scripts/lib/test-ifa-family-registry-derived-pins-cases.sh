@@ -416,5 +416,9 @@ run_ifa_family_registry_fixture_wiring_cases() {
 	rg -q 'go/internal/projector/container/' "${repo_root}/scripts/lib/ifa_family_registry/rows/23_built_from.sh" \
 		|| fail "built_from row does not point at collapsed go/internal/projector/container/"
 
+	# Confirm kubernetes_correlation row cites the relocated edge/writer leaf path.
+	rg -q 'go/internal/storage/cypher/edge/writer/kubernetes/correlation/writer\.go' "${repo_root}/scripts/lib/ifa_family_registry/rows/20_kubernetes_correlation.sh" \
+		|| fail "kubernetes_correlation row does not cite go/internal/storage/cypher/edge/writer/kubernetes/correlation/writer.go"
+
 	printf 'fixture wiring: %d family/ies confirmed CASSETTE_VAR/EXPECTED_VAR resolve to an existing on-disk fixture\n' "${checked}"
 }

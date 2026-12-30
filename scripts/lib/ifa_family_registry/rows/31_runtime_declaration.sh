@@ -65,7 +65,7 @@ IFA_FAMILY_ASSERT_FN[runtime_declaration]="ifa_runtime_declaration_assert"
 IFA_FAMILY_CASSETTE_VAR[runtime_declaration]="runtime_declaration_cassette"
 IFA_FAMILY_EXPECTED_VAR[runtime_declaration]="runtime_declaration_expected_edges"
 
-# go/internal/storage/cypher/edge/writer/runtime_declaration.go, which reads
+# go/internal/storage/cypher/edge/writer/runtime/declaration/writer.go, which reads
 # `MERGE (repo)-[rel:DECLARES_RUNTIME]->(d)`. The anchor is matched against
 # EXECUTED statement text, so it carries the FULL form: the template's
 # edge MERGE carries no property map (the SETs follow it), so the bare

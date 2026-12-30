@@ -29,10 +29,10 @@ func TestHeldRetractVariantsCoverEveryProductionDelete(t *testing.T) {
 	t.Parallel()
 
 	files := []string{
-		filepath.Join("..", "writer", "code_taint_evidence.go"),
-		filepath.Join("..", "writer", "code_interproc_evidence.go"),
-		filepath.Join("..", "writer", "incident_routing_evidence.go"),
-		filepath.Join("..", "writer", "observability_coverage.go"),
+		filepath.Join("..", "writer", "code", "evidence", "taint.go"),
+		filepath.Join("..", "writer", "code", "evidence", "interproc.go"),
+		filepath.Join("..", "writer", "incident", "routing.go"),
+		filepath.Join("..", "writer", "observability", "coverage.go"),
 		filepath.Join("..", "..", "cloud", "aws", "security", "group", "security_reachability_edge_writer.go"),
 		filepath.Join("..", "..", "cloud", "aws", "security", "group", "security_reachability_edge_writer_ledger.go"),
 	}

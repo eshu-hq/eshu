@@ -10,6 +10,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cyphercanonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 	phasegroup "github.com/eshu-hq/eshu/go/internal/storage/cypher/phase/group"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/semantic/entity"
 )
@@ -119,8 +120,8 @@ func SemanticModuleWriteCases(newWriter SemanticEntityWriterFactory) ([]WriteCas
 		return nil, err
 	}
 	canonicalImport := phasegroup.SanitizeStatements(sourcecypher.BuildBatchedStatements(
-		sourcecypher.CanonicalNodeModuleUpsertCypher,
-		sourcecypher.CanonicalModuleRows([]canonical.ModuleRow{{Name: semanticModuleImportName, Language: semanticModuleLanguage}}),
+		cyphercanonicalwriter.CanonicalNodeModuleUpsertCypher,
+		cyphercanonicalwriter.CanonicalModuleRows([]canonical.ModuleRow{{Name: semanticModuleImportName, Language: semanticModuleLanguage}}),
 		sourcecypher.DefaultBatchSize,
 	))
 
@@ -205,7 +206,7 @@ RETURN f.path AS file_path, m.uid AS uid, m.lang AS lang, m.evidence_source AS e
 			Cypher: `MATCH (m:Module {import_key: $import_key})
 RETURN m.uid AS uid, m.name AS name, m.lang AS lang, m.evidence_source AS evidence_source`,
 			Parameters: map[string]any{
-				"import_key": sourcecypher.CanonicalModuleImportKey(semanticModuleImportName, semanticModuleLanguage),
+				"import_key": cyphercanonicalwriter.CanonicalModuleImportKey(semanticModuleImportName, semanticModuleLanguage),
 			},
 			WantRows: []map[string]any{{
 				"uid":             nil,

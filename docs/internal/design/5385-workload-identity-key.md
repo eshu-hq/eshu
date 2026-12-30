@@ -279,10 +279,10 @@ reasons, either of which is sufficient:
     over `go/` and `sdk/` returns nothing, tests included. That is the search that
     matters, because multi-label `MERGE` — not `SET` — is how this codebase builds
     multi-label nodes, at ten production sites across `package_registry_*_writer.go`
-    and `oci_registry_canonical_writer.go`
+    and `canonical/writer/oci_registry.go`
     (`MERGE (p:Package:PackageRegistryPackage {uid: row.uid})` and siblings). No
     `SET` adds it either; the only label-adding `SET` in production Go is
-    `SET r:TerraformStateResource` (`tfstate_canonical_writer_retract.go:56`).
+    `SET r:TerraformStateResource` (`tfstate/retract.go:56`).
 
     One limit worth stating, since this document separates what it traced from
     what it ran elsewhere: that argument is about the production graph model,

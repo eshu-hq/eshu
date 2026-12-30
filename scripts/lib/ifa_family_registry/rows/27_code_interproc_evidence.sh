@@ -61,7 +61,7 @@ IFA_FAMILY_ASSERT_FN[code_interproc_evidence]="ifa_code_interproc_evidence_asser
 IFA_FAMILY_CASSETTE_VAR[code_interproc_evidence]="code_interproc_evidence_cassette"
 IFA_FAMILY_EXPECTED_VAR[code_interproc_evidence]="code_interproc_evidence_expected_edges"
 
-# go/internal/storage/cypher/edge/writer/code_interproc_evidence.go, which
+# go/internal/storage/cypher/edge/writer/code/evidence/interproc.go, which
 # reads `MERGE (s)-[rel:TAINT_FLOWS_TO {evidence_uid: row.uid}]->(t)`. The
 # anchor is matched against EXECUTED statement text, so it carries the PREFIX
 # form: the template's MERGE carries the property map, and the bare

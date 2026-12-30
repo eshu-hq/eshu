@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -70,9 +70,9 @@ func TestOpenIngesterCanonicalWriterWiresTerraformStateResolversLive(t *testing.
 		}
 	})
 
-	canonicalWriter, ok := writer.(*sourcecypher.CanonicalNodeWriter)
+	canonicalWriter, ok := writer.(*canonicalwriter.CanonicalNodeWriter)
 	if !ok {
-		t.Fatalf("openIngesterCanonicalWriter() writer type = %T, want *sourcecypher.CanonicalNodeWriter", writer)
+		t.Fatalf("openIngesterCanonicalWriter() writer type = %T, want *canonicalwriter.CanonicalNodeWriter", writer)
 	}
 
 	ownershipWired, configMatchWired := canonicalWriter.TerraformStateResolversConfigured()

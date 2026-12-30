@@ -134,7 +134,7 @@ is source, not prose:
 - `go/internal/storage/cypher/retryable_error.go` —
   `isNornicDBStoreClosingCommitFailure` and
   `isNornicDBStoreClosedStatementFailure`, two new retry classifications.
-- `go/internal/storage/cypher/retrying_executor.go` —
+- `go/internal/storage/cypher/retry/executor.go` —
   `isNornicDBRelationshipCreateMissingEndpoint`, folded into the existing
   relationship-snapshot guard.
 - `scripts/lib/ifa_fault_injection_common.sh` and

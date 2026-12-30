@@ -6,6 +6,7 @@ package cypher
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -399,4 +400,22 @@ func TestExecuteOnlyExecutorHidesGroupExecutor(t *testing.T) {
 	if got := int(inner.executeCalls.Load()); got != 1 {
 		t.Fatalf("inner Execute calls = %d, want 1", got)
 	}
+}
+
+type groupCapableExecutor struct {
+	executeCalls      atomic.Int32
+	executeGroupCalls atomic.Int32
+	groupStmts        []Statement
+	groupErr          error
+}
+
+func (g *groupCapableExecutor) Execute(_ context.Context, _ Statement) error {
+	g.executeCalls.Add(1)
+	return nil
+}
+
+func (g *groupCapableExecutor) ExecuteGroup(_ context.Context, stmts []Statement) error {
+	g.executeGroupCalls.Add(1)
+	g.groupStmts = stmts
+	return g.groupErr
 }

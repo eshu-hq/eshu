@@ -155,7 +155,7 @@ func TestBatchedRetractHelperCopiesStayIdentical(t *testing.T) {
 	dir := filepath.Dir(thisFile)
 
 	const twin = "buildBatchedRetractStatements"
-	root := renderBatchedRetractHelper(t, filepath.Join(dir, "canonical_node_writer_phases.go"), twin, twin)
+	root := renderBatchedRetractHelper(t, filepath.Join(dir, "canonical", "writer", "phases.go"), twin, twin)
 	leaf := renderBatchedRetractHelper(t, filepath.Join(dir, "kubernetes", "namespace.go"), "buildBatchedNamespaceRetractStatements", twin)
 	if root != leaf {
 		t.Errorf("kubernetes buildBatchedNamespaceRetractStatements drifts from root %s", twin)

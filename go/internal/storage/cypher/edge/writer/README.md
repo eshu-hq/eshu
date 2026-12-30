@@ -26,11 +26,11 @@ the package contract.
   retract and stale-edge sweep now name the vocabulary's target labels, so
   they never delete another writer's edge of the same type, such as an
   AlertRule `DOCUMENTED_IN` edge to a `DocumentationDocument`.
-- Two sub-packages own the Neo4j writes for the graph bridges, each with
-  its own README: `workitem/` (`WorkItem` nodes, `LINKED_TO_REPO`, `CHILD_OF`,
-  `BLOCKS`, `RELATES_TO`, and the Incident `TRACKED_BY` bridge) and
-  `document/` (`DocumentationDocument` nodes and the AlertRule `DOCUMENTED_IN`
-  bridge). `supplychain/` holds the writer.
+- Leaf subpackages own the standalone domain writers and helpers, each with
+  its own README: `workitem/`, `document/`, `supplychain/`, `incidentfinding/`,
+  `observability/`, `incident/`, `advisory/`, `provenance/`,
+  `runtime/declaration/`, `kubernetes/correlation/`, `code/evidence/`,
+  `code/call/`, and `deployable/`.
 - Inputs: reducer projection rows, `sourcecypher.Executor` (group-capable).
 - Outputs: Cypher `MERGE`/`MATCH+DELETE` batches against Neo4j.
 
@@ -58,14 +58,14 @@ the package contract.
   sample intent id is still the batch head's.
 - `eshu_dp_deployable_unit_edge_verify_total{outcome}` counts the
   post-write verdicts of admitted `CORRELATES_DEPLOYABLE_UNIT` edges
-  (`deployable_unit_verify.go`): `present`, `missing_target` (non-counting
+  (`deployable/verify.go`): `present`, `missing_target` (non-counting
   `shared_edge_target_not_ready`), `missing_edge` (counting
   `deployable_unit_edge_write_unverified`), `probe_error` (counting, no class).
   A miss logs a WARN with the verdict and sample ids.
 - Code-call writes verify matched-vs-submitted counts atomically with the
   write: every code-call template reports
-  `RETURN count(rel) AS matched` and `reconcileCodeCallMatchedCounts`
-  (`code_call_matched.go`) reconciles before the caller completes anything.
+  `RETURN count(rel) AS matched` and `ReconcileMatchedCounts`
+  (`code/call/matched.go`) reconciles before the caller completes anything.
   `eshu_dp_code_call_edge_submitted_rows_total` /
   `eshu_dp_code_call_edge_matched_rows_total` carry the verified counts
   (bounded `domain`); a shortfall on an enforced relationship parks the batch

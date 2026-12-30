@@ -6,6 +6,7 @@ package cypher
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -132,4 +133,30 @@ func TestInstrumentedExecutorExecuteProbeRecordsDuration(t *testing.T) {
 	assertFloat64HistogramCount(t, rm, "eshu_dp_neo4j_query_duration_seconds", map[string]string{
 		"operation": "probe",
 	}, 1)
+}
+
+type probeCapableExecutor struct {
+	executeCalls atomic.Int32
+	probeCalls   atomic.Int32
+	probeStmt    Statement
+	probeFound   bool
+	probeErr     error
+	failFor      int
+}
+
+func (p *probeCapableExecutor) Execute(_ context.Context, _ Statement) error {
+	p.executeCalls.Add(1)
+	return nil
+}
+
+func (p *probeCapableExecutor) ExecuteProbe(_ context.Context, stmt Statement) (bool, error) {
+	n := int(p.probeCalls.Add(1))
+	p.probeStmt = stmt
+	if p.failFor > 0 && n <= p.failFor {
+		return false, p.probeErr
+	}
+	if p.failFor == 0 && p.probeErr != nil {
+		return false, p.probeErr
+	}
+	return p.probeFound, nil
 }

@@ -16,7 +16,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/dns"
 	cloudsecurityfinding "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/security/finding"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloudflare"
-	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	cypherincidentwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/incident"
+	obswriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/observability"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes/topology"
 )
 
@@ -148,8 +149,8 @@ func deriveEvidenceNodeDetachTypes(t *testing.T, family string, entry materializ
 		// source, cross-checked against the slot vocabulary it is screened
 		// by — a slot the map forgot (or one the vocabulary rejects) turns
 		// the build red here rather than on a live gate.
-		slotTypes := edgewriter.IncidentRoutingEvidenceRelationshipTypes()
-		slots := edgewriter.IncidentRoutingEvidenceSlotVocabulary()
+		slotTypes := cypherincidentwriter.IncidentRoutingEvidenceRelationshipTypes()
+		slots := cypherincidentwriter.IncidentRoutingEvidenceSlotVocabulary()
 		var unmapped, unscreened []string
 		for slot := range slots {
 			if _, ok := slotTypes[slot]; !ok {
@@ -359,13 +360,13 @@ func TestMultiTypeDirectTableDerivationsMatchWriterVocabularies(t *testing.T) {
 		"crossplane_satisfied_by":        {},
 		"kubernetes_topology":            {},
 	}
-	for relType := range edgewriter.ObservabilityCoverageRelationshipTypes() {
+	for relType := range obswriter.ObservabilityCoverageRelationshipTypes() {
 		derived["observability_coverage"][relType] = struct{}{}
 	}
 	for relType := range group.SecurityGroupSGRuleRelationshipTypes() {
 		derived["security_group_sg_rule"][relType] = struct{}{}
 	}
-	for _, relType := range edgewriter.IncidentRoutingEvidenceRelationshipTypes() {
+	for _, relType := range cypherincidentwriter.IncidentRoutingEvidenceRelationshipTypes() {
 		derived["incident_routing_evidence"][relType] = struct{}{}
 	}
 	for relType := range image.CloudResourceContainerImageRelationshipTypes() {

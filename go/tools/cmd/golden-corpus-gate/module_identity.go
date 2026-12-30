@@ -8,9 +8,8 @@ import (
 	"fmt"
 	"strings"
 
+	cyphercanonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
-
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
 // moduleIdentitySource reads the two #8168 Module identity violations from the
@@ -61,7 +60,7 @@ const moduleIdentityDuplicateLimit = 20
 // ModuleIdentityViolations implements moduleIdentitySource over the gate's
 // Bolt driver with the shared storage/cypher statements.
 func (b *boltGraphCounter) ModuleIdentityViolations(ctx context.Context) ([]string, int64, error) {
-	dup, err := neo4j.ExecuteQuery(ctx, b.driver, sourcecypher.CanonicalModuleDuplicateKeysCypher, nil,
+	dup, err := neo4j.ExecuteQuery(ctx, b.driver, cyphercanonicalwriter.CanonicalModuleDuplicateKeysCypher, nil,
 		neo4j.EagerResultTransformer, neo4j.ExecuteQueryWithDatabase(b.db))
 	if err != nil {
 		return nil, 0, fmt.Errorf("execute Module duplicate-key query: %w", err)
@@ -75,7 +74,7 @@ func (b *boltGraphCounter) ModuleIdentityViolations(ctx context.Context) ([]stri
 		row := record.AsMap()
 		duplicates = append(duplicates, fmt.Sprintf("%v@%v x%v", row["name"], row["lang"], row["n"]))
 	}
-	unkeyedResult, err := neo4j.ExecuteQuery(ctx, b.driver, sourcecypher.CanonicalModuleUnkeyedCountCypher, nil,
+	unkeyedResult, err := neo4j.ExecuteQuery(ctx, b.driver, cyphercanonicalwriter.CanonicalModuleUnkeyedCountCypher, nil,
 		neo4j.EagerResultTransformer, neo4j.ExecuteQueryWithDatabase(b.db))
 	if err != nil {
 		return nil, 0, fmt.Errorf("execute unkeyed Module count: %w", err)

@@ -426,7 +426,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 | `retractable_edge:IN_ZONE` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/cloud/dns/writer_live_test.go` |
 | `retractable_edge:LOGS_TO` | delta_tombstone | go_test | replay-tier | `go/tools/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go` |
 | `retractable_edge:MANAGES` | delta_tombstone | go_test | replay-tier | `go/tools/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go` |
-| `retractable_edge:MATCHES_STATE` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/tfstate_state_match_edge_retract_delta_live_test.go` |
+| `retractable_edge:MATCHES_STATE` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/tfstate/state_match_edge_retract_delta_live_test.go` |
 | `retractable_edge:MATERIALIZES_SECRET` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/kubernetes/topology/writer_live_test.go` |
 | `retractable_edge:MIGRATES` | delta_tombstone | go_test | replay-tier | `go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go` |
 | `retractable_edge:MOUNTS_PVC` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/kubernetes/topology/writer_live_test.go` |
@@ -459,7 +459,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 | `retractable_edge:TAINT_FLOWS_TO` | delta_tombstone | go_test | replay-tier | `go/tools/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go` |
 | `retractable_edge:TARGETS_ENVIRONMENT` | delta_tombstone | go_test | replay-tier | `go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go` |
 | `retractable_edge:TO` | delta_tombstone | go_test | replay-tier | `go/tools/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go` |
-| `retractable_edge:TRACKS_STATE` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/tfstate_tracks_state_edge_retract_delta_live_test.go` |
+| `retractable_edge:TRACKS_STATE` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/tfstate/tracks_state_edge_retract_delta_live_test.go` |
 | `retractable_edge:TRIGGERS` | delta_tombstone | go_test | replay-tier | `go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go` |
 | `retractable_edge:USES` | delta_tombstone | go_test | replay-tier | `go/tools/internal/replay/offlinetier/delta_tier_reducer_workload_uses_edge_retract_live_test.go` |
 | `retractable_edge:USES_METACLASS` | delta_tombstone | go_test | replay-tier | `go/tools/internal/replay/offlinetier/delta_tier_reducer_metaclass_edge_retract_live_test.go` |

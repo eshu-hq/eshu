@@ -7,6 +7,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cyphercanonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -20,9 +21,9 @@ type ingesterCanonicalWriterConfig struct {
 // configureIngesterCanonicalWriter applies the Neo4j canonical writer shape:
 // row-scoped batched entity containment inside entity upserts.
 func configureIngesterCanonicalWriter(
-	writer *sourcecypher.CanonicalNodeWriter,
+	writer *cyphercanonicalwriter.CanonicalNodeWriter,
 	config ingesterCanonicalWriterConfig,
-) *sourcecypher.CanonicalNodeWriter {
+) *cyphercanonicalwriter.CanonicalNodeWriter {
 	if writer == nil {
 		return nil
 	}
@@ -43,10 +44,10 @@ func newIngesterCanonicalNodeWriter(
 	graphBackend runtimecfg.GraphBackend,
 	batchSize int,
 	instruments *telemetry.Instruments,
-) (*sourcecypher.CanonicalNodeWriter, error) {
+) (*cyphercanonicalwriter.CanonicalNodeWriter, error) {
 	searchKey, err := search.DialectForBackend(graph.SchemaBackend(graphBackend))
 	if err != nil {
 		return nil, err
 	}
-	return sourcecypher.NewCanonicalNodeWriterWithDialect(executor, batchSize, instruments, searchKey), nil
+	return cyphercanonicalwriter.NewCanonicalNodeWriterWithDialect(executor, batchSize, instruments, searchKey), nil
 }

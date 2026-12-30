@@ -37,6 +37,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/retract"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cyphercanonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -136,20 +137,20 @@ func (l *repoRetryLive) repoID(name string) string { return "repository:" + l.pr
 func (l *repoRetryLive) repoPath(name string) string { return l.pathPrefix() + "/" + name }
 
 // writerShapes returns the production Neo4j atomic GroupExecutor writer shape.
-func (l *repoRetryLive) writerShapes() map[string]*cypher.CanonicalNodeWriter {
+func (l *repoRetryLive) writerShapes() map[string]*cyphercanonicalwriter.CanonicalNodeWriter {
 	return l.instrumentedWriterShapes(nil)
 }
 
 // backendWriter returns the production Neo4j writer configuration unchanged.
-func (l *repoRetryLive) backendWriter(writer *cypher.CanonicalNodeWriter) *cypher.CanonicalNodeWriter {
+func (l *repoRetryLive) backendWriter(writer *cyphercanonicalwriter.CanonicalNodeWriter) *cyphercanonicalwriter.CanonicalNodeWriter {
 	return writer
 }
 
 // instrumentedWriterShapes is writerShapes with the writer's telemetry
 // instruments wired, so a test can read the writer's own counters (#7324).
-func (l *repoRetryLive) instrumentedWriterShapes(instruments *telemetry.Instruments) map[string]*cypher.CanonicalNodeWriter {
-	return map[string]*cypher.CanonicalNodeWriter{
-		"atomic_group": l.backendWriter(cypher.NewCanonicalNodeWriter(l.exec, 500, instruments)),
+func (l *repoRetryLive) instrumentedWriterShapes(instruments *telemetry.Instruments) map[string]*cyphercanonicalwriter.CanonicalNodeWriter {
+	return map[string]*cyphercanonicalwriter.CanonicalNodeWriter{
+		"atomic_group": l.backendWriter(cyphercanonicalwriter.NewCanonicalNodeWriter(l.exec, 500, instruments)),
 	}
 }
 
@@ -220,7 +221,7 @@ func (f repoFixture) depthZeroDirectories() int {
 	return len(seen)
 }
 
-func (l *repoRetryLive) write(ctx context.Context, t *testing.T, w *cypher.CanonicalNodeWriter, mat canonical.CanonicalMaterialization) {
+func (l *repoRetryLive) write(ctx context.Context, t *testing.T, w *cyphercanonicalwriter.CanonicalNodeWriter, mat canonical.CanonicalMaterialization) {
 	t.Helper()
 	if err := w.Write(ctx, mat); err != nil {
 		t.Fatalf("canonical write %s gen=%s first=%t: %v", mat.RepoID, mat.GenerationID, mat.FirstGeneration, err)

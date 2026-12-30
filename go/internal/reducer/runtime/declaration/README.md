@@ -36,7 +36,7 @@ exist yet). A retry always retracts.
 the domain registration (`Definition`).
 
 **Does not own:** fact emission (`internal/collector/repo/runtime/declaration`),
-the Cypher (`internal/storage/cypher/edge/writer/runtime_declaration.go`), the
+the Cypher (`internal/storage/cypher/edge/writer/runtime/declaration/writer.go`), the
 schema (`internal/graph`), or the read surface.
 
 ## Exported surface

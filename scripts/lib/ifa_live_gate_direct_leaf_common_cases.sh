@@ -19,7 +19,7 @@
 # determinism-only table (the fault cells drive the committed cassette JSON,
 # never the Odù source).
 ifa_live_gate_common_seams+=(
-	'go/internal/storage/cypher/edge/writer/provenance.go|go/internal/storage/cypher/edge/writer/provenance.go'
+	'go/internal/storage/cypher/edge/writer/provenance/writer.go|go/internal/storage/cypher/edge/writer/provenance/writer.go'
 	'testdata/cassettes/builtfrom/**|testdata/cassettes/builtfrom/ifa-built-from-family.json'
 	'go/tools/internal/ifa/testdata/builtfrom/**|go/tools/internal/ifa/testdata/builtfrom/ifa-built-from-family-expected-edges.json'
 	'scripts/lib/ifa_fault_injection_built_from_cells.sh|scripts/lib/ifa_fault_injection_built_from_cells.sh'
@@ -51,7 +51,7 @@ ifa_live_gate_common_seams+=(
 # siblings; the Odù stays in the determinism-only table (the fault cells
 # drive the committed cassette JSON, never the Odù source).
 ifa_live_gate_common_seams+=(
-	'go/internal/storage/cypher/edge/writer/derived_from.go|go/internal/storage/cypher/edge/writer/derived_from.go'
+	'go/internal/storage/cypher/edge/writer/provenance/derived_from.go|go/internal/storage/cypher/edge/writer/provenance/derived_from.go'
 	'testdata/cassettes/derivedfrom/**|testdata/cassettes/derivedfrom/ifa-derived-from-family.json'
 	'go/tools/internal/ifa/testdata/derivedfrom/**|go/tools/internal/ifa/testdata/derivedfrom/ifa-derived-from-family-expected-edges.json'
 	'scripts/lib/ifa_fault_injection_derived_from_cells.sh|scripts/lib/ifa_fault_injection_derived_from_cells.sh'
@@ -61,19 +61,19 @@ ifa_live_gate_common_seams+=(
 # siblings; the Odù stays in the determinism-only table (the fault cells
 # drive the committed cassette JSON, never the Odù source).
 ifa_live_gate_common_seams+=(
-	'go/internal/storage/cypher/edge/writer/observability_coverage.go|go/internal/storage/cypher/edge/writer/observability_coverage.go'
+	'go/internal/storage/cypher/edge/writer/observability/coverage.go|go/internal/storage/cypher/edge/writer/observability/coverage.go'
 	'testdata/cassettes/obscoverage/**|testdata/cassettes/obscoverage/ifa-observability-coverage-family.json'
 	'go/tools/internal/ifa/testdata/obscoverage/**|go/tools/internal/ifa/testdata/obscoverage/ifa-observability-coverage-family-expected-edges.json'
 	'scripts/lib/ifa_fault_injection_observability_coverage_cells.sh|scripts/lib/ifa_fault_injection_observability_coverage_cells.sh'
 )
 ifa_live_gate_common_seams+=(
-	'go/internal/storage/cypher/edge/writer/code_interproc_evidence.go|go/internal/storage/cypher/edge/writer/code_interproc_evidence.go'
+	'go/internal/storage/cypher/edge/writer/code/evidence/interproc.go|go/internal/storage/cypher/edge/writer/code/evidence/interproc.go'
 	'testdata/cassettes/codeinterproc/**|testdata/cassettes/codeinterproc/ifa-code-interproc-evidence-family.json'
 	'go/tools/internal/ifa/testdata/codeinterproc/**|go/tools/internal/ifa/testdata/codeinterproc/ifa-code-interproc-evidence-family-expected-edges.json'
 	'scripts/lib/ifa_fault_injection_code_interproc_evidence_cells.sh|scripts/lib/ifa_fault_injection_code_interproc_evidence_cells.sh'
 )
 ifa_live_gate_common_seams+=(
-	'go/internal/storage/cypher/edge/writer/code_taint_evidence.go|go/internal/storage/cypher/edge/writer/code_taint_evidence.go'
+	'go/internal/storage/cypher/edge/writer/code/evidence/taint.go|go/internal/storage/cypher/edge/writer/code/evidence/taint.go'
 	'testdata/cassettes/codetaint/**|testdata/cassettes/codetaint/ifa-code-taint-evidence-family.json'
 	'go/tools/internal/ifa/testdata/codetaint/**|go/tools/internal/ifa/testdata/codetaint/ifa-code-taint-evidence-family-expected-edges.json'
 	'scripts/lib/ifa_fault_injection_code_taint_evidence_cells.sh|scripts/lib/ifa_fault_injection_code_taint_evidence_cells.sh'
@@ -83,7 +83,7 @@ ifa_live_gate_common_seams+=(
 # beside the siblings; the Odù stays in the determinism-only table (the
 # fault cells drive the committed cassette JSON, never the Odù source).
 ifa_live_gate_common_seams+=(
-	'go/internal/storage/cypher/edge/writer/incident_routing_evidence.go|go/internal/storage/cypher/edge/writer/incident_routing_evidence.go'
+	'go/internal/storage/cypher/edge/writer/incident/routing.go|go/internal/storage/cypher/edge/writer/incident/routing.go'
 	'testdata/cassettes/incidentrouting/**|testdata/cassettes/incidentrouting/ifa-incident-routing-evidence-family.json'
 	'go/tools/internal/ifa/testdata/incidentroutingevidence/**|go/tools/internal/ifa/testdata/incidentroutingevidence/ifa-incident-routing-evidence-family-expected-edges.json'
 	'scripts/lib/ifa_fault_injection_incident_routing_evidence_cells.sh|scripts/lib/ifa_fault_injection_incident_routing_evidence_cells.sh'
@@ -102,7 +102,7 @@ ifa_live_gate_common_seams+=(
 # siblings; the Odù stays in the determinism-only table (the fault cells
 # drive the committed cassette JSON, never the Odù source).
 ifa_live_gate_common_seams+=(
-	'go/internal/storage/cypher/edge/writer/runtime_declaration.go|go/internal/storage/cypher/edge/writer/runtime_declaration.go'
+	'go/internal/storage/cypher/edge/writer/runtime/declaration/writer.go|go/internal/storage/cypher/edge/writer/runtime/declaration/writer.go'
 	'testdata/cassettes/runtimedeclaration/**|testdata/cassettes/runtimedeclaration/ifa-runtime-declaration-family.json'
 	'go/tools/internal/ifa/testdata/runtimedeclaration/**|go/tools/internal/ifa/testdata/runtimedeclaration/ifa-runtime-declaration-family-expected-edges.json'
 	'scripts/lib/ifa_fault_injection_runtime_declaration_cells.sh|scripts/lib/ifa_fault_injection_runtime_declaration_cells.sh'
@@ -112,7 +112,7 @@ ifa_live_gate_common_seams+=(
 # determinism-only table (the fault cells drive the committed cassette
 # JSON, never the Odù source).
 ifa_live_gate_common_seams+=(
-	'go/internal/storage/cypher/edge/writer/advisory_group.go|go/internal/storage/cypher/edge/writer/advisory_group.go'
+	'go/internal/storage/cypher/edge/writer/advisory/group.go|go/internal/storage/cypher/edge/writer/advisory/group.go'
 	'testdata/cassettes/advisorygroup/**|testdata/cassettes/advisorygroup/ifa-advisory-group-family.json'
 	'go/tools/internal/ifa/testdata/advisorygroup/**|go/tools/internal/ifa/testdata/advisorygroup/ifa-advisory-group-family-expected-edges.json'
 	'scripts/lib/ifa_fault_injection_advisory_group_cells.sh|scripts/lib/ifa_fault_injection_advisory_group_cells.sh'
@@ -145,7 +145,7 @@ ifa_live_gate_common_seams+=(
 # the determinism-only table (the fault cells drive the committed cassette
 # JSON, never the Odù source).
 ifa_live_gate_common_seams+=(
-	'go/internal/storage/cypher/edge/writer/kubernetes_correlation.go|go/internal/storage/cypher/edge/writer/kubernetes_correlation.go'
+	'go/internal/storage/cypher/edge/writer/kubernetes/correlation/writer.go|go/internal/storage/cypher/edge/writer/kubernetes/correlation/writer.go'
 	'testdata/cassettes/kubernetescorrelation/**|testdata/cassettes/kubernetescorrelation/ifa-kubernetes-correlation-family.json'
 	'go/tools/internal/ifa/testdata/kubernetescorrelation/**|go/tools/internal/ifa/testdata/kubernetescorrelation/ifa-kubernetes-correlation-family-expected-edges.json'
 	'scripts/lib/ifa_fault_injection_kubernetes_correlation_cells.sh|scripts/lib/ifa_fault_injection_kubernetes_correlation_cells.sh'

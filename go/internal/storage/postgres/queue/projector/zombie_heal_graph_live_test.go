@@ -25,6 +25,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 )
 
 // zombieHealBoltExecutor runs cypher Statements through one Bolt session per
@@ -138,7 +139,7 @@ func TestProjectorZombieHealRestoresCanonicalNodesLive(t *testing.T) {
 			t.Errorf("clean graph fixture: %v", err)
 		}
 	})
-	writer := cypher.NewCanonicalNodeWriter(bolt, 0, nil)
+	writer := canonicalwriter.NewCanonicalNodeWriter(bolt, 0, nil)
 	countFiles := func(generationID string) int64 {
 		t.Helper()
 		n, err := bolt.count(ctx, "File", repoID, generationID)

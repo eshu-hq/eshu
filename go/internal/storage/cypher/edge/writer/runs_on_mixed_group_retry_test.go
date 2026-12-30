@@ -13,6 +13,7 @@ import (
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
+	cyphercypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
@@ -56,7 +57,7 @@ func TestEdgeWriterMixedRepoDependencyRunsOnGroupReplaysWholeCommit(t *testing.T
 	t.Parallel()
 
 	inner := &mixedRunsOnRetryExecutor{}
-	writer := NewEdgeWriter(&sourcecypher.RetryingExecutor{
+	writer := NewEdgeWriter(&cyphercypherretry.RetryingExecutor{
 		Inner:      inner,
 		MaxRetries: 1,
 		BaseDelay:  time.Millisecond,
@@ -119,7 +120,7 @@ func TestEdgeWriterMixedRepoDependencyRunsOnGroupReplaysWholeCommit(t *testing.T
 		Code: "Neo.TransientError.Transaction.DeadlockDetected",
 		Msg:  "ForsetiClient[transactionId=1] can't acquire ExclusiveLock on NODE(1)",
 	}
-	if reason := sourcecypher.ClassifyRetryableGraphWriteGroupError(transientErr, group); reason == "" {
+	if reason := cyphercypherretry.ClassifyRetryableGraphWriteGroupError(transientErr, group); reason == "" {
 		t.Fatal("mixed RUNS_ON group transient deadlock was not classified retryable")
 	}
 	// The main group replays wholly without the evidence-artifact batch:

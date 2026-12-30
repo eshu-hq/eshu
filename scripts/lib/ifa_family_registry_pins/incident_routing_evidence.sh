@@ -28,7 +28,7 @@ IFA_FAMILY_PIN_WAIT_STAGE="handler"
 # go/internal/reducer/contract/domain.go:95).
 IFA_FAMILY_PIN_WAIT_KEY="incident_routing_materialization"
 
-# go/internal/storage/cypher/edge/writer/incident_routing_evidence.go:73 reads
+# go/internal/storage/cypher/edge/writer/incident/routing.go reads
 # `MERGE (incident)-[rel:%s]->(routing)`. The anchor is matched against
 # EXECUTED statement text as a SUBSTRING, so it carries the PREFIX form:
 # the writer fills %s per row from the closed 3-member routing-slot

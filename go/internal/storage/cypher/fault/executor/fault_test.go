@@ -17,6 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	faultscript "github.com/eshu-hq/eshu/go/internal/storage/cypher/fault/script"
+	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 )
 
 func intPtr(v int) *int       { return &v }
@@ -143,10 +144,10 @@ func TestFaultingExecutorQueueRetryLaneFiresOnceThenDelegates(t *testing.T) {
 		t.Fatal("call 2: expected the scripted fault to fire, got nil error")
 	}
 	// The queue-retry lane error must NOT be shaped transient: a real
-	// cypher.RetryingExecutor must surface it without a retry attempt,
+	// cypherretry.RetryingExecutor must surface it without a retry attempt,
 	// proving the parent package's transient classifier rejects it.
 	retryProbe := &faultRecordingExecutor{failNext: err}
-	retrying := &cypher.RetryingExecutor{Inner: retryProbe, MaxRetries: 3, BaseDelay: time.Millisecond}
+	retrying := &cypherretry.RetryingExecutor{Inner: retryProbe, MaxRetries: 3, BaseDelay: time.Millisecond}
 	if rerr := retrying.Execute(ctx, cypher.Statement{Cypher: "MERGE (b) RETURN b"}); rerr == nil {
 		t.Fatal("expected the queue-retry lane error to surface through RetryingExecutor")
 	}
@@ -183,7 +184,7 @@ func TestFaultingExecutorExecutorRetryLaneWithoutArmerFallsBackAboveTheSeam(t *t
 	t.Parallel()
 
 	base := &faultRecordingExecutor{}
-	retrying := &cypher.RetryingExecutor{Inner: base, MaxRetries: 3, BaseDelay: time.Millisecond}
+	retrying := &cypherretry.RetryingExecutor{Inner: base, MaxRetries: 3, BaseDelay: time.Millisecond}
 	script := onceThenSucceedScript(faultscript.LaneExecutorRetry, intPtr(1), nil)
 	fe := mustFaultingExecutor(t, retrying, script, "")
 
@@ -192,10 +193,10 @@ func TestFaultingExecutorExecutorRetryLaneWithoutArmerFallsBackAboveTheSeam(t *t
 		t.Fatal("expected the scripted fault to fire on the first call")
 	}
 	// The executor-retry lane error must be shaped transient: a real
-	// cypher.RetryingExecutor must retry it in place and recover, proving
+	// cypherretry.RetryingExecutor must retry it in place and recover, proving
 	// the parent package's transient classifier accepts the injected shape.
 	retryProbe := &faultRecordingExecutor{failNext: err}
-	retryProver := &cypher.RetryingExecutor{Inner: retryProbe, MaxRetries: 3, BaseDelay: time.Millisecond}
+	retryProver := &cypherretry.RetryingExecutor{Inner: retryProbe, MaxRetries: 3, BaseDelay: time.Millisecond}
 	if rerr := retryProver.Execute(context.Background(), cypher.Statement{Cypher: "MERGE (a) RETURN a"}); rerr != nil {
 		t.Fatalf("executor-retry lane error must be shaped transient (retried in place), got %v", rerr)
 	}

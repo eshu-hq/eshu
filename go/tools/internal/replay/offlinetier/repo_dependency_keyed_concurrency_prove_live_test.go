@@ -33,6 +33,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 )
 
 const (
@@ -83,7 +84,7 @@ func TestRepoDependencyKeyedConcurrencyProveTheory(t *testing.T) {
 		// complete MERGE-shaped write group. This is the same bounded retry
 		// mechanism intended for NornicDB commit-time UNIQUE races, not an
 		// outer test-only retry of the repository cycle.
-		retrying := &cypher.RetryingExecutor{Inner: exec}
+		retrying := &cypherretry.RetryingExecutor{Inner: exec}
 		started := time.Now()
 		if err := runRepoDependencyConcurrencyCycles(ctx, retrying, fixture, workers); err != nil {
 			t.Fatalf("workers=%d keyed cycles: %v", workers, err)

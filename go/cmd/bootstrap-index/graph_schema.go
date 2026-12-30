@@ -17,6 +17,7 @@ import (
 	graphschemacompat "github.com/eshu-hq/eshu/go/internal/graph/compat"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cyphercanonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
@@ -133,11 +134,11 @@ func refuseUnmigratedModules(ctx context.Context, reader graphRowReader) error {
 	if reader == nil {
 		return errors.New("bootstrap-index graph schema: no graph reader for the Module import_key check; refusing to write the schema marker")
 	}
-	rows, err := reader.Run(ctx, sourcecypher.CanonicalModuleImportKeyPendingCypher, nil)
+	rows, err := reader.Run(ctx, cyphercanonicalwriter.CanonicalModuleImportKeyPendingCypher, nil)
 	if err != nil {
 		return fmt.Errorf("bootstrap-index Module import_key check: %w", err)
 	}
-	unkeyed, adopted, err := sourcecypher.ParseCanonicalModuleImportKeyPending(rows)
+	unkeyed, adopted, err := cyphercanonicalwriter.ParseCanonicalModuleImportKeyPending(rows)
 	if err != nil {
 		return fmt.Errorf("bootstrap-index Module import_key check: %w; refusing to write the schema marker", err)
 	}

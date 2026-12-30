@@ -38,7 +38,7 @@ confirmation that gates the redrive ledger write.
 
 **Does not own:** the Cypher `MATCH-MATCH-MERGE` write itself
 (`cypher.CrossplaneSatisfiedByEdgeWriter`,
-`internal/storage/cypher/crossplane_satisfied_by_edge_writer.go`), the
+`internal/storage/cypher/crossplane/writer.go`), the
 durable redrive ledger and cross-scope redrive sweep
 (`internal/storage/postgres/crossplane/*.go`), or the
 projector-side intent trigger that enqueues this domain's intent
@@ -130,7 +130,7 @@ read with a retryable error instead. See
 ## Related docs
 
 - `go/internal/projector/crossplane/README.md` — the projector-side intent trigger this package's handler consumes
-- `go/internal/storage/cypher/crossplane_satisfied_by_edge_writer.go` — the concrete graph write this package's `CrossplaneSatisfiedByEdgeWriter` port wraps
+- `go/internal/storage/cypher/crossplane/writer.go` — the concrete graph write this package's `CrossplaneSatisfiedByEdgeWriter` port wraps
 - `go/internal/storage/postgres/README.md` — the cross-scope redrive ledger and sweep
 - `docs/internal/observability/telemetry-coverage.md` — the coverage rows for this domain
 - `docs/public/languages/crossplane.md` — the language-support entry for Crossplane Claims

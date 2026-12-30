@@ -10,7 +10,7 @@ import (
 
 	sourcetool "github.com/eshu-hq/eshu/go/internal/contract/source/tool"
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
-	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	provenancewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/provenance"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
 	"go.opentelemetry.io/otel/metric"
@@ -137,7 +137,7 @@ func registerProvenanceCoverageGauges(
 	graphReader readport.GraphQuery,
 	getenv func(string) string,
 ) error {
-	store := edgewriter.NewProvenanceCountStore(graphReader)
+	store := provenancewriter.NewProvenanceCountStore(graphReader)
 	store.GroupLimit = loadPositiveIntOrDefault(getenv, graphCountLimitEnv, defaultGraphCountLimit)
 	edges, err := refresher.Register(gaugeEdgesBySourceTool, store.EdgesBySourceTool)
 	if err != nil {

@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cyphercanonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 	ec2leaf "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/ec2"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 )
@@ -43,12 +44,14 @@ func infraSearchKeyWriterMat() canonical.CanonicalMaterialization {
 // infraSearchKeyCanonicalModes are the three entity-statement shapes the
 // canonical writer can take: the default, inline containment (NornicDB), and
 // inline containment batched across files.
-var infraSearchKeyCanonicalModes = map[string]func(*sourcecypher.CanonicalNodeWriter) *sourcecypher.CanonicalNodeWriter{
-	"default": func(w *sourcecypher.CanonicalNodeWriter) *sourcecypher.CanonicalNodeWriter { return w },
-	"inline": func(w *sourcecypher.CanonicalNodeWriter) *sourcecypher.CanonicalNodeWriter {
+var infraSearchKeyCanonicalModes = map[string]func(*cyphercanonicalwriter.CanonicalNodeWriter) *cyphercanonicalwriter.CanonicalNodeWriter{
+	"default": func(w *cyphercanonicalwriter.CanonicalNodeWriter) *cyphercanonicalwriter.CanonicalNodeWriter {
+		return w
+	},
+	"inline": func(w *cyphercanonicalwriter.CanonicalNodeWriter) *cyphercanonicalwriter.CanonicalNodeWriter {
 		return w.WithEntityContainmentInEntityUpsert()
 	},
-	"inline_batched": func(w *sourcecypher.CanonicalNodeWriter) *sourcecypher.CanonicalNodeWriter {
+	"inline_batched": func(w *cyphercanonicalwriter.CanonicalNodeWriter) *cyphercanonicalwriter.CanonicalNodeWriter {
 		return w.WithEntityContainmentInEntityUpsert().WithBatchedEntityContainmentInEntityUpsert()
 	},
 }
@@ -92,17 +95,17 @@ func TestCanonicalWriterAppendsInfraSearchKeyOnNeo4jOnly(t *testing.T) {
 	for name, mode := range infraSearchKeyCanonicalModes {
 		for _, tc := range []struct {
 			name   string
-			writer func(sourcecypher.Executor) *sourcecypher.CanonicalNodeWriter
+			writer func(sourcecypher.Executor) *cyphercanonicalwriter.CanonicalNodeWriter
 			keyed  bool
 		}{
-			{"default_constructor", func(e sourcecypher.Executor) *sourcecypher.CanonicalNodeWriter {
-				return sourcecypher.NewCanonicalNodeWriter(e, 500, nil)
+			{"default_constructor", func(e sourcecypher.Executor) *cyphercanonicalwriter.CanonicalNodeWriter {
+				return cyphercanonicalwriter.NewCanonicalNodeWriter(e, 500, nil)
 			}, true},
-			{"neo4j", func(e sourcecypher.Executor) *sourcecypher.CanonicalNodeWriter {
-				return sourcecypher.NewCanonicalNodeWriterWithDialect(e, 500, nil, search.On)
+			{"neo4j", func(e sourcecypher.Executor) *cyphercanonicalwriter.CanonicalNodeWriter {
+				return cyphercanonicalwriter.NewCanonicalNodeWriterWithDialect(e, 500, nil, search.On)
 			}, true},
-			{"nornicdb", func(e sourcecypher.Executor) *sourcecypher.CanonicalNodeWriter {
-				return sourcecypher.NewCanonicalNodeWriterWithDialect(e, 500, nil, search.Off)
+			{"nornicdb", func(e sourcecypher.Executor) *cyphercanonicalwriter.CanonicalNodeWriter {
+				return cyphercanonicalwriter.NewCanonicalNodeWriterWithDialect(e, 500, nil, search.Off)
 			}, false},
 		} {
 			exec := &recordingExecutor{}
@@ -172,7 +175,7 @@ func TestNornicDBWriterStatementsMatchMain(t *testing.T) {
 	got := map[string]string{}
 	for name, mode := range infraSearchKeyCanonicalModes {
 		exec := &recordingExecutor{}
-		if err := mode(sourcecypher.NewCanonicalNodeWriterWithDialect(exec, 500, nil, search.Off)).Write(context.Background(), infraSearchKeyWriterMat()); err != nil {
+		if err := mode(cyphercanonicalwriter.NewCanonicalNodeWriterWithDialect(exec, 500, nil, search.Off)).Write(context.Background(), infraSearchKeyWriterMat()); err != nil {
 			t.Fatalf("%s Write() error = %v", name, err)
 		}
 		infra, _ := infraSearchKeyUpserts(t, exec.calls)
@@ -252,7 +255,7 @@ func TestWithDialectConstructorsRejectInvalidDialect(t *testing.T) {
 	t.Parallel()
 
 	for name, build := range map[string]func(){
-		"canonical": func() { sourcecypher.NewCanonicalNodeWriterWithDialect(&recordingExecutor{}, 0, nil, 0) },
+		"canonical": func() { cyphercanonicalwriter.NewCanonicalNodeWriterWithDialect(&recordingExecutor{}, 0, nil, 0) },
 		"cloud":     func() { NewCloudResourceNodeWriterWithDialect(&recordingExecutor{}, 0, 0) },
 		"ec2":       func() { ec2leaf.NewEC2InstanceNodeWriterWithDialect(&recordingExecutor{}, 0, 0) },
 	} {

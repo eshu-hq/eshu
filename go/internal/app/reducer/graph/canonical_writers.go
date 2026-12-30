@@ -41,9 +41,16 @@ import (
 	cypherfinding "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/security/finding"
 	tfstatecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/tfstate"
 	cloudflarecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloudflare"
-	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	cyphercyphercrossplane "github.com/eshu-hq/eshu/go/internal/storage/cypher/crossplane"
+	cypheradvisorywriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/advisory"
+	cyphercodeevidencewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/evidence"
 	documentwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/document"
+	cypherincidentwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/incident"
 	incidentfindingwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/incidentfinding"
+	cypherk8scorrwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/kubernetes/correlation"
+	cypherobswriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/observability"
+	cypherprovenancewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/provenance"
+	cypherruntimedeclwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/runtime/declaration"
 	supplychainwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/supplychain"
 	workitemwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/workitem"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
@@ -84,20 +91,20 @@ type CanonicalWriters struct {
 	SecurityGroupEndpointNode       *group.SecurityGroupEndpointNodeWriter
 	SecurityGroupReachability       *group.SecurityGroupReachabilityWriter
 	VPCLateralReachability          *awslateral.VPCLateralReachabilityWriter
-	KubernetesCorrelationEdge       *edgewriter.KubernetesCorrelationEdgeWriter
-	CrossplaneSatisfiedByEdge       *sourcecypher.CrossplaneSatisfiedByEdgeWriter
+	KubernetesCorrelationEdge       *cypherk8scorrwriter.KubernetesCorrelationEdgeWriter
+	CrossplaneSatisfiedByEdge       *cyphercyphercrossplane.CrossplaneSatisfiedByEdgeWriter
 	IAMEscalationEdge               *iam.IAMEscalationEdgeWriter
 	IAMCanPerformEdge               *iam.IAMCanPerformEdgeWriter
-	ObservabilityCoverageEdge       *edgewriter.ObservabilityCoverageEdgeWriter
-	IncidentRoutingEvidence         *edgewriter.IncidentRoutingEvidenceWriter
-	CodeTaintEvidence               *edgewriter.CodeTaintEvidenceWriter
-	RuntimeDeclaration              *edgewriter.RuntimeDeclarationWriter
-	AdvisoryGroup                   *edgewriter.AdvisoryGroupWriter
+	ObservabilityCoverageEdge       *cypherobswriter.ObservabilityCoverageEdgeWriter
+	IncidentRoutingEvidence         *cypherincidentwriter.IncidentRoutingEvidenceWriter
+	CodeTaintEvidence               *cyphercodeevidencewriter.CodeTaintEvidenceWriter
+	RuntimeDeclaration              *cypherruntimedeclwriter.RuntimeDeclarationWriter
+	AdvisoryGroup                   *cypheradvisorywriter.AdvisoryGroupWriter
 	SupplyChain                     *supplychainwriter.Writer
 	WorkItemGraph                   *workitemwriter.Writer
 	IncidentFinding                 *incidentfindingwriter.Writer
 	DocumentGraph                   *documentwriter.Writer
-	CodeInterprocEvidence           *edgewriter.CodeInterprocEvidenceWriter
+	CodeInterprocEvidence           *cyphercodeevidencewriter.CodeInterprocEvidenceWriter
 	IAMCanAssumeEdge                *iam.IAMCanAssumeEdgeWriter
 	S3LogsToEdge                    *s3.S3LogsToEdgeWriter
 	UnifiedLogsTo                   *awslogs.UnifiedLogsToWriter
@@ -119,7 +126,7 @@ type CanonicalWriters struct {
 	// edges (issue #5457). One writer instance satisfies both the
 	// reducer.PackageProvenanceEdgeWriter and
 	// containerimage.ContainerImageProvenanceEdgeWriter interfaces.
-	ProvenanceEdge *edgewriter.ProvenanceEdgeWriter
+	ProvenanceEdge *cypherprovenancewriter.ProvenanceEdgeWriter
 	// EC2InstanceIdentityNode is wrapped in the SAME #5062 lock-only gate as
 	// the four writers above (#5448): it SETs the disjoint ami_id property on
 	// the same CloudResource nodes EC2InstanceNode's owner-ledger gate writes
@@ -209,20 +216,20 @@ func NewCanonicalWritersWithGates(exec sourcecypher.Executor, reader sourcecyphe
 		SecurityGroupEndpointNode:       group.NewSecurityGroupEndpointNodeWriter(exec, batchSize),
 		SecurityGroupReachability:       group.NewSecurityGroupReachabilityWriter(exec, batchSize),
 		VPCLateralReachability:          awslateral.NewVPCLateralReachabilityWriter(exec, batchSize),
-		KubernetesCorrelationEdge:       edgewriter.NewKubernetesCorrelationEdgeWriter(exec, batchSize),
-		CrossplaneSatisfiedByEdge:       sourcecypher.NewCrossplaneSatisfiedByEdgeWriter(exec, batchSize),
+		KubernetesCorrelationEdge:       cypherk8scorrwriter.NewKubernetesCorrelationEdgeWriter(exec, batchSize),
+		CrossplaneSatisfiedByEdge:       cyphercyphercrossplane.NewCrossplaneSatisfiedByEdgeWriter(exec, batchSize),
 		IAMEscalationEdge:               iam.NewIAMEscalationEdgeWriter(exec, batchSize),
 		IAMCanPerformEdge:               iam.NewIAMCanPerformEdgeWriter(exec, batchSize),
-		ObservabilityCoverageEdge:       edgewriter.NewObservabilityCoverageEdgeWriter(exec, batchSize),
-		IncidentRoutingEvidence:         edgewriter.NewIncidentRoutingEvidenceWriter(exec, batchSize),
-		CodeTaintEvidence:               edgewriter.NewCodeTaintEvidenceWriter(exec, batchSize),
-		RuntimeDeclaration:              edgewriter.NewRuntimeDeclarationWriter(exec, batchSize),
-		AdvisoryGroup:                   edgewriter.NewAdvisoryGroupWriter(exec, batchSize),
+		ObservabilityCoverageEdge:       cypherobswriter.NewObservabilityCoverageEdgeWriter(exec, batchSize),
+		IncidentRoutingEvidence:         cypherincidentwriter.NewIncidentRoutingEvidenceWriter(exec, batchSize),
+		CodeTaintEvidence:               cyphercodeevidencewriter.NewCodeTaintEvidenceWriter(exec, batchSize),
+		RuntimeDeclaration:              cypherruntimedeclwriter.NewRuntimeDeclarationWriter(exec, batchSize),
+		AdvisoryGroup:                   cypheradvisorywriter.NewAdvisoryGroupWriter(exec, batchSize),
 		SupplyChain:                     supplychainwriter.NewEvidenceGraphWriter(exec, batchSize),
 		WorkItemGraph:                   workitemwriter.NewWorkItemGraphWriter(exec, batchSize),
 		IncidentFinding:                 incidentfindingwriter.NewIncidentFindingGraphWriter(exec, batchSize),
 		DocumentGraph:                   documentwriter.NewDocumentGraphWriter(exec, batchSize),
-		CodeInterprocEvidence:           edgewriter.NewCodeInterprocEvidenceWriter(exec, batchSize),
+		CodeInterprocEvidence:           cyphercodeevidencewriter.NewCodeInterprocEvidenceWriter(exec, batchSize),
 		IAMCanAssumeEdge:                iam.NewIAMCanAssumeEdgeWriter(exec, batchSize),
 		S3LogsToEdge:                    s3.NewS3LogsToEdgeWriter(exec, batchSize),
 		UnifiedLogsTo:                   awslogs.NewUnifiedLogsToWriter(exec, batchSize),
@@ -241,7 +248,7 @@ func NewCanonicalWritersWithGates(exec sourcecypher.Executor, reader sourcecyphe
 		S3InternetExposureNode: graphowner.NewS3InternetExposureLockedWriter(
 			lockGate, rawS3InternetExposureNode.WriteS3InternetExposureNodes, rawS3InternetExposureNode.RetractS3InternetExposureNodes,
 		),
-		ProvenanceEdge: edgewriter.NewProvenanceEdgeWriter(exec, batchSize),
+		ProvenanceEdge: cypherprovenancewriter.NewProvenanceEdgeWriter(exec, batchSize),
 		EC2InstanceIdentityNode: graphowner.NewEC2InstanceIdentityLockedWriter(
 			lockGate, rawEC2InstanceIdentityNode.WriteEC2InstanceIdentityNodes, rawEC2InstanceIdentityNode.RetractEC2InstanceIdentityNodes,
 		),

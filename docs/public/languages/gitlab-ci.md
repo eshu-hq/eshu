@@ -40,14 +40,14 @@ preserves `.github/workflows`.
 | Job stage / when / image | `gitlab-job-attrs` | supported | `gitlab_jobs` | `job_stage, job_when, image` | `property:GitlabJob.job_stage` | `eshu-parser:yaml/gitlab_ci_test.go` | B-7 gate | `image` accepts bare-string and `{name:}` mapping forms. |
 | Job script size | `gitlab-job-script` | supported | `gitlab_jobs` | `script_line_count` | `property:GitlabJob.script_line_count` | `eshu-parser:yaml/gitlab_ci_test.go` | B-7 gate | Count across before/script/after; bodies are intentionally not captured. `extends:` is not resolved. |
 | Job needs / dependencies | `gitlab-job-needs` | supported | `gitlab_jobs` | `needs` | `property:GitlabJob.needs` | `eshu-parser:yaml/gitlab_ci_test.go` | B-7 gate | `needs:` (list-of-strings or list-of-`{job:}`-maps); falls back to `dependencies:` when `needs:` is absent. Drives the NEEDS edge (rc-28). |
-| DEFINES_JOB edge (pipeline → job) | `gitlab-defines-job-edge` | supported | `gitlab_pipelines` + `gitlab_jobs` | — | `relationship:DEFINES_JOB` | `go/internal/storage/cypher/canonical_gitlab_edges_test.go` | B-7 gate (`rc-27`) | `(GitlabPipeline)-[:DEFINES_JOB]->(GitlabJob)` for every job in the same file; resolved in Go, matched by uid. Distinct from the code-symbol `DEFINES` edge to avoid conflation. |
-| NEEDS edge (job → job) | `gitlab-needs-edge` | supported | `gitlab_jobs` | `needs` | `relationship:NEEDS` | `go/internal/storage/cypher/canonical_gitlab_edges_test.go` | B-7 gate (`rc-28`) | `(GitlabJob)-[:NEEDS]->(GitlabJob)` resolved within the same `.gitlab-ci.yml` by job name; self-loops and unresolved names are dropped. Distinct from the generic `DEPENDS_ON` so CI job ordering is never conflated with package/repo dependency. |
+| DEFINES_JOB edge (pipeline → job) | `gitlab-defines-job-edge` | supported | `gitlab_pipelines` + `gitlab_jobs` | — | `relationship:DEFINES_JOB` | `go/internal/storage/cypher/canonical/writer/gitlab_edges_test.go` | B-7 gate (`rc-27`) | `(GitlabPipeline)-[:DEFINES_JOB]->(GitlabJob)` for every job in the same file; resolved in Go, matched by uid. Distinct from the code-symbol `DEFINES` edge to avoid conflation. |
+| NEEDS edge (job → job) | `gitlab-needs-edge` | supported | `gitlab_jobs` | `needs` | `relationship:NEEDS` | `go/internal/storage/cypher/canonical/writer/gitlab_edges_test.go` | B-7 gate (`rc-28`) | `(GitlabJob)-[:NEEDS]->(GitlabJob)` resolved within the same `.gitlab-ci.yml` by job name; self-loops and unresolved names are dropped. Distinct from the generic `DEPENDS_ON` so CI job ordering is never conflated with package/repo dependency. |
 
 ## Graph edges
 
 The pipeline governance edges are projector structural edges resolved in Go and
 matched by canonical uid, written in the canonical structural-edge phase
-(`go/internal/storage/cypher/canonical_gitlab_edges.go`) alongside the Atlantis
+(`go/internal/storage/cypher/canonical/writer/gitlab_edges.go`) alongside the Atlantis
 edges. `GitlabPipeline`/`GitlabJob` are single-label canonical entity nodes, so
 the edges materialize in the main atomic write group (no deferred-edge group is
 needed — that pattern is only required for the multi-label package_registry

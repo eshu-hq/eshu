@@ -18,6 +18,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
@@ -170,7 +171,7 @@ func TestIngesterCanonicalWriterReportsPathConflictRetirement(t *testing.T) {
 		ingesterNeo4jExecutor{Driver: &summaryDriver{cleanupNodes: 1, cleanupRelationships: 5}, Instruments: instruments},
 		0, nil, instruments, nil,
 	)
-	err = sourcecypher.NewCanonicalNodeWriter(chain, 500, instruments).Write(context.Background(), canonical.CanonicalMaterialization{
+	err = canonicalwriter.NewCanonicalNodeWriter(chain, 500, instruments).Write(context.Background(), canonical.CanonicalMaterialization{
 		ScopeID: "scope-1", GenerationID: "gen-2", RepoID: "repository:r_new", RepoPath: "/repos/service",
 		Repository: &canonical.RepositoryRow{RepoID: "repository:r_new", Name: "service", Path: "/repos/service"},
 	})

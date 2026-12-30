@@ -25,7 +25,7 @@ IFA_FAMILY_PIN_WAIT_STAGE="handler"
 # go/internal/reducer/contract/domain.go).
 IFA_FAMILY_PIN_WAIT_KEY="advisory_group_projection"
 
-# go/internal/storage/cypher/edge/writer/advisory_group.go reads
+# go/internal/storage/cypher/edge/writer/advisory/group.go reads
 # `MERGE (r)-[e:AFFECTED_BY {package_id: row.package_id}]->(g)`. The
 # anchor is matched against EXECUTED statement text as a SUBSTRING, so
 # it carries the FULL form including the identity map and the `->(g)`

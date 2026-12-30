@@ -25,8 +25,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
@@ -63,7 +63,7 @@ func TestRepoDependencyIfaQuarantineLive(t *testing.T) {
 		cleanupRepoDependencyConcurrencyScope(cleanupCtx, t, exec, artifactIDs)
 		assertRepoDependencyIfaCleanup(cleanupCtx, t, exec, artifactIDs)
 	})
-	baseWriter := edgewriter.NewEdgeWriter(&cypher.RetryingExecutor{Inner: exec}, 0)
+	baseWriter := edgewriter.NewEdgeWriter(&cypherretry.RetryingExecutor{Inner: exec}, 0)
 	prepareRepoDependencyQuarantinePhase(ctx, t, sqlDB, store, exec, odu, artifactIDs, rows)
 	runRepoDependencyQuarantineUntil(ctx, t, store, gate, baseWriter, acceptedGeneration, "baseline", 1, func() bool {
 		return repoDependencyQuarantinePendingCount(ctx, t, sqlDB) == 0

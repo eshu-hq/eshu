@@ -29,6 +29,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 )
 
@@ -124,7 +125,7 @@ func TestLiveInfraSearchKeyBackfillScale(t *testing.T) {
 		for _, d := range []search.Dialect{search.On, search.Off} {
 			tag := fmt.Sprintf("%s-%d", d, rep)
 			start := time.Now()
-			if err := sourcecypher.NewCanonicalNodeWriterWithDialect(exec, 0, nil, d).Write(ctx, entityMat(tag)); err != nil {
+			if err := canonicalwriter.NewCanonicalNodeWriterWithDialect(exec, 0, nil, d).Write(ctx, entityMat(tag)); err != nil {
 				t.Fatalf("Write(%s) error = %v", tag, err)
 			}
 			t.Logf("write 5000 TerraformVariable rows dialect=%s rep=%d duration=%s", d, rep, time.Since(start))

@@ -5,37 +5,40 @@ package writer
 
 import (
 	"testing"
+
+	codeevidence "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/evidence"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/incident"
+	k8scorr "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/kubernetes/correlation"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/observability"
 )
 
-// TestDomainWritersLiveInEdgeWriterLeaf pins the #6694 home of the five
-// root domain edge/evidence writers: reducer constructs them from this leaf
-// (see go/cmd/reducer/canonical_graph_writers.go), so every constructor must
-// resolve here and every relationship vocabulary must stay non-empty.
+// TestDomainFamiliesLiveInEdgeWriterLeaf pins the domain edge/evidence
+// writer constructors and relationship vocabularies under edge/writer/**.
 func TestDomainFamiliesLiveInEdgeWriterLeaf(t *testing.T) {
 	t.Parallel()
 
-	if got := NewCodeInterprocEvidenceWriter(nil, 0); got == nil {
+	if got := codeevidence.NewCodeInterprocEvidenceWriter(nil, 0); got == nil {
 		t.Error("NewCodeInterprocEvidenceWriter returned nil")
 	}
-	if got := NewCodeTaintEvidenceWriter(nil, 0); got == nil {
+	if got := codeevidence.NewCodeTaintEvidenceWriter(nil, 0); got == nil {
 		t.Error("NewCodeTaintEvidenceWriter returned nil")
 	}
-	if got := NewIncidentRoutingEvidenceWriter(nil, 0); got == nil {
+	if got := incident.NewIncidentRoutingEvidenceWriter(nil, 0); got == nil {
 		t.Error("NewIncidentRoutingEvidenceWriter returned nil")
 	}
-	if got := NewKubernetesCorrelationEdgeWriter(nil, 0); got == nil {
+	if got := k8scorr.NewKubernetesCorrelationEdgeWriter(nil, 0); got == nil {
 		t.Error("NewKubernetesCorrelationEdgeWriter returned nil")
 	}
-	if got := NewObservabilityCoverageEdgeWriter(nil, 0); got == nil {
+	if got := observability.NewObservabilityCoverageEdgeWriter(nil, 0); got == nil {
 		t.Error("NewObservabilityCoverageEdgeWriter returned nil")
 	}
-	if got := IncidentRoutingEvidenceRelationshipTypes(); len(got) == 0 {
+	if got := incident.IncidentRoutingEvidenceRelationshipTypes(); len(got) == 0 {
 		t.Error("IncidentRoutingEvidenceRelationshipTypes is empty")
 	}
-	if got := IncidentRoutingEvidenceSlotVocabulary(); len(got) == 0 {
+	if got := incident.IncidentRoutingEvidenceSlotVocabulary(); len(got) == 0 {
 		t.Error("IncidentRoutingEvidenceSlotVocabulary is empty")
 	}
-	if got := ObservabilityCoverageRelationshipTypes(); len(got) == 0 {
+	if got := observability.ObservabilityCoverageRelationshipTypes(); len(got) == 0 {
 		t.Error("ObservabilityCoverageRelationshipTypes is empty")
 	}
 }

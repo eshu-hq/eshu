@@ -40,7 +40,7 @@
 # LoadIncidentRoutingRawEvidence -> ListFactsByKind FROM fact_records plus
 # its service-name-scoped content_entities declared read, and writes the
 # HAS_*_ROUTING edges DIRECTLY to the graph through its edge writer
-# (go/internal/storage/cypher/edge/writer/incident_routing_evidence.go:73),
+# (go/internal/storage/cypher/edge/writer/incident/routing.go),
 # then acks. There is no shared_projection_intents row and no second-stage
 # runner lease -- the two blocker kinds the registry schema offers that
 # this family cannot use (see rows/30_incident_routing_evidence.sh).
@@ -235,7 +235,7 @@ cell_killworker_incident_routing_evidence() {
 # marker names that write, and requires the full three-edge set to converge
 # without dead letters. Anchor read off EXECUTED statement text, not source
 # text: the writer's template reads MERGE (incident)-[rel:%s]->(routing)
-# (go/internal/storage/cypher/edge/writer/incident_routing_evidence.go:73),
+# (go/internal/storage/cypher/edge/writer/incident/routing.go),
 # filled per row from the closed 3-member routing-slot vocabulary, so the
 # anchor MUST carry the PREFIX form MERGE (incident)-[rel:HAS_ (one
 # statement per slot, sorted by type). Pinning a full `]->(routing)`

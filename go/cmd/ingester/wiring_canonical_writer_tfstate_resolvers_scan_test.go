@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -71,7 +71,7 @@ func TestOpenIngesterCanonicalWriterSourceWiresTerraformStateResolvers(t *testin
 func TestDecorateIngesterCanonicalWriterWiresTerraformStateResolvers(t *testing.T) {
 	t.Parallel()
 
-	base := sourcecypher.NewCanonicalNodeWriter(&infraSearchKeyRecorder{}, 500, nil)
+	base := canonicalwriter.NewCanonicalNodeWriter(&infraSearchKeyRecorder{}, 500, nil)
 	writer := decorateIngesterCanonicalWriter(base, nil, nil, "", nil, postgres.SQLDB{}, nil)
 
 	ownershipWired, configMatchWired := writer.TerraformStateResolversConfigured()
