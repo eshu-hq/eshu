@@ -195,6 +195,8 @@ const (
 	SecretsIAMServiceAccountNodeRetractCypher = `MATCH (n:SecretsIAMServiceAccount)
 WHERE n.evidence_source = $evidence_source
   AND (n.scope_id = $scope_id OR $scope_id IN coalesce(n.scope_ids, []))
+WITH collect(DISTINCT n) AS nodes
+UNWIND nodes AS n
 WITH n, [x IN coalesce(n.scope_ids, [n.scope_id]) WHERE x <> $scope_id] AS remaining
 SET n.scope_ids = remaining,
     n.scope_id = CASE WHEN size(remaining) > 0 THEN remaining[0] ELSE n.scope_id END
@@ -206,6 +208,8 @@ DELETE n`
 	SecretsIAMVaultAuthRoleNodeRetractCypher = `MATCH (n:SecretsIAMVaultAuthRole)
 WHERE n.evidence_source = $evidence_source
   AND (n.scope_id = $scope_id OR $scope_id IN coalesce(n.scope_ids, []))
+WITH collect(DISTINCT n) AS nodes
+UNWIND nodes AS n
 WITH n, [x IN coalesce(n.scope_ids, [n.scope_id]) WHERE x <> $scope_id] AS remaining
 SET n.scope_ids = remaining,
     n.scope_id = CASE WHEN size(remaining) > 0 THEN remaining[0] ELSE n.scope_id END
@@ -217,6 +221,8 @@ DELETE n`
 	SecretsIAMVaultPolicyNodeRetractCypher = `MATCH (n:SecretsIAMVaultPolicy)
 WHERE n.evidence_source = $evidence_source
   AND (n.scope_id = $scope_id OR $scope_id IN coalesce(n.scope_ids, []))
+WITH collect(DISTINCT n) AS nodes
+UNWIND nodes AS n
 WITH n, [x IN coalesce(n.scope_ids, [n.scope_id]) WHERE x <> $scope_id] AS remaining
 SET n.scope_ids = remaining,
     n.scope_id = CASE WHEN size(remaining) > 0 THEN remaining[0] ELSE n.scope_id END
@@ -228,6 +234,8 @@ DELETE n`
 	secretsIAMSecretMetadataPathNodeRetractCypher = `MATCH (n:SecretsIAMSecretMetadataPath)
 WHERE n.evidence_source = $evidence_source
   AND (n.scope_id = $scope_id OR $scope_id IN coalesce(n.scope_ids, []))
+WITH collect(DISTINCT n) AS nodes
+UNWIND nodes AS n
 WITH n, [x IN coalesce(n.scope_ids, [n.scope_id]) WHERE x <> $scope_id] AS remaining
 SET n.scope_ids = remaining,
     n.scope_id = CASE WHEN size(remaining) > 0 THEN remaining[0] ELSE n.scope_id END
