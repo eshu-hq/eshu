@@ -60,6 +60,7 @@ var factIDProducerAllowlist = map[string]string{
 	"tools/internal/latencygate/seed_winners.go::winnersFindingVersionedRows":                                                             "seed shaper: forwards the caller-supplied fixture fact id into the row id fields, mints nothing",
 	"internal/reducer/vault/inventory/build.go::decodeEntry":                                                                              "decode path: forwards the id of a Vault fact already read from fact_records onto its vault_inventory_current row as provenance, mints nothing",
 	"internal/projector/kubernetes/workload_materialization_intents.go::buildLiveObjectReducerIntent":                                     "projector intent builder: forwards the stored triggering live object fact's own id onto a ReducerIntent, mints nothing",
+	"internal/storage/postgres/security/alerts/reconciliation/store.go::normalizeRow":                                                     "read-model writer: trims the FactID already minted by the reducer reconciliation writer from scope and generation, mints nothing",
 }
 
 // factIDSite is one Envelope literal that sets FactID.
