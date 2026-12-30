@@ -126,7 +126,7 @@ func selectCorpusKeyCandidate(
 		req := cr.Request
 		chosen = &req
 	}
-	if len(seen) != 1 || chosen == nil {
+	if len(seen) != 1 {
 		return tfstatebackend.StateKeyRequest{}, nil, false
 	}
 	// Fail closed when context filtering dropped a conflicting peer and
