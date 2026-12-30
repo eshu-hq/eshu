@@ -55,8 +55,8 @@ internal/collector/extensionhost/remote/claim/wiring.go:137:19: unreachable func
 internal/collector/extensionhost/remote/claim/wiring.go:76:19: unreachable func: Cutover.ClaimNext
 internal/collector/extensionhost/remote/claim/wiring.go:90:19: unreachable func: Cutover.Heartbeat
 internal/collector/extensionhost/remote/claim/wiring.go:99:19: unreachable func: Cutover.Complete
-internal/collector/extensionhost/seed_bar1.go:37:6: unreachable func: SeedReadMeetsBar1
-internal/collector/extensionhost/seed_bar1.go:47:6: unreachable func: SeedReadFitsFloor
+internal/collector/extensionhost/seed_admission.go:37:6: unreachable func: SeedReadMeetsBar1
+internal/collector/extensionhost/seed_admission.go:47:6: unreachable func: SeedReadFitsFloor
 internal/collector/failure.go:112:6: unreachable func: registryFailureDetails
 internal/collector/failure.go:126:6: unreachable func: boundedRegistryValue
 internal/collector/failure.go:70:6: unreachable func: RegistryHTTPFailure

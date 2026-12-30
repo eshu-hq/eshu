@@ -44,6 +44,7 @@ claims:
 | `swift/` | Swift | `derived` |
 | `tsx/` | TSX | `derived` |
 | `typescript/` | TypeScript | `derived` |
+| `node-typescript/` | Node/TypeScript matrix | `derived` |
 
 ## Assertion Owners
 
@@ -51,26 +52,22 @@ claims:
 - API/query maturity and filtering: `eshu-api` dead-code read tests.
 - Backend query-shape readiness: the dead-code backend conformance corpus.
 
-## Sibling Tree: `tests/fixtures/dead-code/`
+## Node/TypeScript Matrix: `node-typescript/`
 
-`tests/fixtures/dead-code/node-typescript/` is a separate, single-purpose
+`tests/fixtures/deadcode/node-typescript/` is a single-purpose
 Node/TypeScript matrix fixture (a `package.json`, sources, and an
 `expected.json` case list covering package entrypoints, `bin` and `exports`
-surfaces, framework handlers, and dead/test-only helpers). It is not part of
-the per-language corpus above and is not a duplicate of
-`deadcode/typescript/` or `deadcode/javascript/`, which hold the smaller
+surfaces, framework handlers, and dead/test-only helpers). It lives under
+this `deadcode/` tree alongside the per-language corpus and is not a
+duplicate of `typescript/` or `javascript/`, which hold the smaller
 per-case corpus files.
 
-The matrix fixture stays at its hyphenated path for now: the retired
-in-tree matrix test that read it is pinned by historical entries in
-`go/tools/internal/cigates/lockstep_paths_test.go`
-(`node_typescript_matrix_test.go|expected.json` / `|path` ->
-`tests/fixtures/dead-code tree (code)`), the live matrix assertions run in
-`eshu-api`, and an embedded copy of the fixture ships in
-`go/internal/content/artifacts/testdata/guard/fixtures.jsonl`. Do not rename
-or merge either tree until the lockstep entries and the `eshu-api` matrix
-tests move in the same change; add new per-language cases to this
-`deadcode/` corpus, not to `dead-code/`.
+The live matrix assertions run in `eshu-api`. An embedded copy of the
+fixture also ships in
+`go/internal/content/artifacts/testdata/guard/fixtures.jsonl` as a frozen
+digest-pinned snapshot label; that snapshot is independent of this
+directory's path. Add new per-language cases to the per-language
+directories above; extend the matrix via `node-typescript/`.
 
 Exactness is language-scoped. Promoting one language requires fixture cases,
 parser/root evidence, query tests for unused/reachable/excluded/ambiguous

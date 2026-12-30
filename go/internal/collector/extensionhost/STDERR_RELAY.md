@@ -147,7 +147,7 @@ and the seed pair is read off the result log line.
 
 ## Bar1 seed-read pin
 
-`seed_bar1.go` holds the corrected Bar1 reading as pure predicates over the
+`seed_admission.go` holds the corrected Bar1 reading as pure predicates over the
 relayed `SeedFigures` (`SeedReadMeetsBar1` for decision 1, `SeedReadFitsFloor`
 for decision 3), pinned by `TestSeedReadMeetsBar1PinsCorrectedReading` and
 `TestSeedReadFitsFloorPinsDeadlineProof` with the QA canary pair (67,303 B)
