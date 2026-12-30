@@ -8,16 +8,19 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplan/manifest"
 )
 
-func loadAllCallableFragments(t *testing.T, root string) []PRWorkflowDefinition {
+func loadAllCallableFragments(t *testing.T, root string) []manifest.PRWorkflowDefinition {
 	t.Helper()
 	dir := filepath.Join(root, "specs", "ci-pr-workflows.d")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatalf("read %s: %v", dir, err)
 	}
-	var defs []PRWorkflowDefinition
+	var defs []manifest.PRWorkflowDefinition
 	for _, entry := range entries {
 		if entry.IsDir() || (!strings.HasSuffix(entry.Name(), ".yml") && !strings.HasSuffix(entry.Name(), ".yaml")) {
 			continue
@@ -26,7 +29,7 @@ func loadAllCallableFragments(t *testing.T, root string) []PRWorkflowDefinition 
 		if err != nil {
 			t.Fatalf("read %s: %v", entry.Name(), err)
 		}
-		parsed, err := ParsePRPlanFragment(raw)
+		parsed, err := manifest.ParsePRPlanFragment(raw)
 		if err != nil {
 			t.Fatalf("parse %s: %v", entry.Name(), err)
 		}
@@ -139,26 +142,26 @@ func TestTestOnlyPRsSkipGoSecurityAndUnrelatedMCPFilters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	secSteps, err := DornyFilterStepsResolved(root, secRaw)
+	secSteps, err := dorny.DornyFilterStepsResolved(root, secRaw)
 	if err != nil {
 		t.Fatalf("resolve security-scan.yml filters: %v", err)
 	}
-	goSec, ok := DornyFilterStepWithKey(secSteps, "go_security")
+	goSec, ok := dorny.DornyFilterStepWithKey(secSteps, "go_security")
 	if !ok || goSec.Every {
 		t.Fatal("security-scan.yml missing some-quantifier go_security filter")
 	}
-	secNonTest, ok := DornyFilterStepWithKey(secSteps, "non_test")
+	secNonTest, ok := dorny.DornyFilterStepWithKey(secSteps, "non_test")
 	if !ok || !secNonTest.Every {
 		t.Fatal("security-scan.yml missing every-quantifier non_test filter")
 	}
 	gosecSelected := func(paths []string) bool {
-		return DornySomeMatch(goSec.Filters["go_security"], paths) &&
-			DornyEveryMatch(secNonTest.Filters["non_test"], paths)
+		return dorny.DornySomeMatch(goSec.Filters["go_security"], paths) &&
+			dorny.DornyEveryMatch(secNonTest.Filters["non_test"], paths)
 	}
 	if gosecSelected([]string{"go/internal/query/supply/chain/impact/multi_support_parity_live_test.go"}) {
 		t.Error("security-scan go_gosec unexpectedly selected go/**/*_test.go-only PR")
 	}
-	if !DornySomeMatch(goSec.Filters["go_security"], []string{"go/internal/query/saml_verifier_go20266909_test.go"}) {
+	if !dorny.DornySomeMatch(goSec.Filters["go_security"], []string{"go/internal/query/saml_verifier_go20266909_test.go"}) {
 		t.Error("security-scan go_security must keep selecting govulncheck advisory regression _test.go")
 	}
 	if !gosecSelected([]string{"go/internal/query/supply/chain/impact/store.go"}) {
@@ -179,26 +182,26 @@ func TestTestOnlyPRsSkipGoSecurityAndUnrelatedMCPFilters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mcpSteps, err := DornyFilterStepsResolved(root, mcpRaw)
+	mcpSteps, err := dorny.DornyFilterStepsResolved(root, mcpRaw)
 	if err != nil {
 		t.Fatalf("resolve mcp-schema-drift.yml filters: %v", err)
 	}
-	goMCP, ok := DornyFilterStepWithKey(mcpSteps, "go_mcp")
+	goMCP, ok := dorny.DornyFilterStepWithKey(mcpSteps, "go_mcp")
 	if !ok || goMCP.Every {
 		t.Fatal("mcp-schema-drift.yml missing some-quantifier go_mcp filter")
 	}
-	mcpNonTest, ok := DornyFilterStepWithKey(mcpSteps, "non_test")
+	mcpNonTest, ok := dorny.DornyFilterStepWithKey(mcpSteps, "non_test")
 	if !ok || !mcpNonTest.Every {
 		t.Fatal("mcp-schema-drift.yml missing every-quantifier non_test filter")
 	}
-	mcpTree, ok := DornyFilterStepWithKey(mcpSteps, "mcp_tree")
+	mcpTree, ok := dorny.DornyFilterStepWithKey(mcpSteps, "mcp_tree")
 	if !ok || mcpTree.Every {
 		t.Fatal("mcp-schema-drift.yml missing some-quantifier mcp_tree filter")
 	}
 	mcpSelected := func(paths []string) bool {
-		return DornySomeMatch(goMCP.Filters["go_mcp"], paths) &&
-			(DornyEveryMatch(mcpNonTest.Filters["non_test"], paths) ||
-				DornySomeMatch(mcpTree.Filters["mcp_tree"], paths))
+		return dorny.DornySomeMatch(goMCP.Filters["go_mcp"], paths) &&
+			(dorny.DornyEveryMatch(mcpNonTest.Filters["non_test"], paths) ||
+				dorny.DornySomeMatch(mcpTree.Filters["mcp_tree"], paths))
 	}
 	if mcpSelected([]string{"go/internal/query/supply/chain/impact/multi_support_parity_live_test.go"}) {
 		t.Error("mcp-schema-drift go_mcp unexpectedly selected unrelated _test.go-only PR")

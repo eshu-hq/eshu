@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"path"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/glob"
 )
 
 // goPackageSubcommands are the `go` subcommands whose `./pkg` arguments name
@@ -286,7 +288,7 @@ func triggerCoversPackage(triggers []string, pkg goPackageDir) bool {
 	for _, t := range triggers {
 		all := true
 		for _, probe := range probes {
-			if !MatchGlob(t, probe) {
+			if !glob.Match(t, probe) {
 				all = false
 				break
 			}

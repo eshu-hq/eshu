@@ -8,10 +8,10 @@ import (
 	"sort"
 	"time"
 
+	factsssm "github.com/eshu-hq/eshu/go/internal/contract/aws/ssmhost"
 	factdecode "github.com/eshu-hq/eshu/go/internal/contract/fact/decode"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	factsssm "github.com/eshu-hq/eshu/go/internal/ssmhost"
 )
 
 const preferredPlatformSource = "ssm_inventory"
@@ -174,14 +174,14 @@ func PartitionEnvelopes(envelopes []facts.Envelope) ([]facts.Envelope, []facts.E
 }
 
 // HostTuplesFromEnvelopes decodes active SSM application/platform envelopes via
-// go/internal/reducer/ssmhost and returns sorted unique host tuples alongside
+// go/internal/contract/aws/ssmhost and returns sorted unique host tuples alongside
 // any quarantined malformed facts. Tombstones are skipped cleanly.
 func HostTuplesFromEnvelopes(envelopes []facts.Envelope) ([]cloud.SSMHostTuple, []factdecode.QuarantinedFact, error) {
 	appEnvs, platEnvs, err := PartitionEnvelopes(envelopes)
 	if err != nil {
 		return nil, nil, err
 	}
-	apps, platforms, quarantined, err := factsssm.ExtractObservations(appEnvs, platEnvs)
+	apps, platforms, quarantined, err := factsssm.ExtractObservations(envelopeViews(appEnvs), envelopeViews(platEnvs))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -202,7 +202,7 @@ func HostTuplesFromEnvelopes(envelopes []facts.Envelope) ([]cloud.SSMHostTuple, 
 	return normalizeHosts(hosts), quarantined, nil
 }
 
-// BuildInventoryIndex decodes envelopes through go/internal/reducer/ssmhost,
+// BuildInventoryIndex decodes envelopes through go/internal/contract/aws/ssmhost,
 // assesses each host's stream freshness/completeness/coherence under bounds and
 // now, and returns a deterministic InventoryIndex keyed by HostKey.
 func BuildInventoryIndex(
@@ -217,7 +217,7 @@ func BuildInventoryIndex(
 	if err != nil {
 		return InventoryIndex{}, err
 	}
-	apps, platforms, quarantined, err := factsssm.ExtractObservations(appEnvs, platEnvs)
+	apps, platforms, quarantined, err := factsssm.ExtractObservations(envelopeViews(appEnvs), envelopeViews(platEnvs))
 	if err != nil {
 		return InventoryIndex{}, err
 	}
@@ -245,6 +245,22 @@ func BuildInventoryIndex(
 		ByHostKey:   byKey,
 		Quarantined: quarantined,
 	}, nil
+}
+
+// envelopeViews converts durable fact envelopes into the narrow Layer-0 view
+// the contract extraction reads.
+func envelopeViews(envelopes []facts.Envelope) []factsssm.EnvelopeView {
+	views := make([]factsssm.EnvelopeView, 0, len(envelopes))
+	for _, env := range envelopes {
+		views = append(views, factsssm.EnvelopeView{
+			FactID:      env.FactID,
+			FactKind:    env.FactKind,
+			ObservedAt:  env.ObservedAt,
+			Payload:     env.Payload,
+			IsTombstone: env.IsTombstone,
+		})
+	}
+	return views
 }
 
 func sortEnvelopesDeterministically(envelopes []facts.Envelope) {

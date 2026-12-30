@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prewarm"
+
 	"gopkg.in/yaml.v3"
 )
 
@@ -94,7 +96,7 @@ func checkGoBuildCache(job readinessJob, saves bool) string {
 				saveCount++
 			}
 		}
-		if setupGoUsesRE.MatchString(step.Uses) && setupGoCachesModule(step.With) {
+		if prewarm.SetupGoUsesRE.MatchString(step.Uses) && prewarm.SetupGoCachesModule(step.With) {
 			return "setup-go must set cache: false in a persisted-GOCACHE lane: its own cache stores the build cache a second time (#9598)"
 		}
 		if restoreIndex < 0 && (strings.Contains(step.Run, "go ") ||
@@ -115,7 +117,7 @@ func checkGoBuildCache(job readinessJob, saves bool) string {
 	if restore.Name != goBuildRestoreStep {
 		return "build-cache restore must keep the step name " + goBuildRestoreStep + " (the log landmark for the cache outcome)"
 	}
-	if restoreIndex+1 >= len(job.Steps) || !setupGoUsesRE.MatchString(job.Steps[restoreIndex+1].Uses) {
+	if restoreIndex+1 >= len(job.Steps) || !prewarm.SetupGoUsesRE.MatchString(job.Steps[restoreIndex+1].Uses) {
 		return "setup-go must directly follow the build-cache restore (the restore's log group must hold only its own cache outcome)"
 	}
 	if !saves {
@@ -269,7 +271,7 @@ func checkSetupGoCacheDisabled(jobs map[string]readinessJob) string {
 	sort.Strings(keys)
 	for _, key := range keys {
 		for i, step := range jobs[key].Steps {
-			if setupGoUsesRE.MatchString(step.Uses) && setupGoCachesModule(step.With) {
+			if prewarm.SetupGoUsesRE.MatchString(step.Uses) && prewarm.SetupGoCachesModule(step.With) {
 				return fmt.Sprintf("test.yml job %q: setup-go step %d must set cache: false so its built-in cache does not store the build cache a second time (#9462)", key, i)
 			}
 		}
@@ -307,14 +309,14 @@ var setupGoCacheDisabledExcept = map[string]string{
 // added later without a lane entry. It reuses the pre-warm check's minimal
 // job shape: readinessJob's typed timeout-minutes cannot parse expression
 // timeouts such as static-contract-gates.yml's matrix timeout.
-func loadAllWorkflowJobs(t *testing.T) map[string]map[string]prewarmJob {
+func loadAllWorkflowJobs(t *testing.T) map[string]map[string]prewarm.Job {
 	t.Helper()
 	dir := filepath.Join("..", "..", "..", "..", ".github", "workflows")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	all := make(map[string]map[string]prewarmJob)
+	all := make(map[string]map[string]prewarm.Job)
 	for _, entry := range entries {
 		name := entry.Name()
 		if entry.IsDir() || (!strings.HasSuffix(name, ".yml") && !strings.HasSuffix(name, ".yaml")) {
@@ -324,7 +326,7 @@ func loadAllWorkflowJobs(t *testing.T) map[string]map[string]prewarmJob {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var parsed prewarmWorkflowFile
+		var parsed prewarm.WorkflowFile
 		if err := yaml.Unmarshal(raw, &parsed); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -340,7 +342,7 @@ func loadAllWorkflowJobs(t *testing.T) map[string]map[string]prewarmJob {
 // step in every workflow to set cache: false, except allowlisted files.
 // Sorted file and job order keeps the verdict deterministic; the first
 // violation wins.
-func checkSetupGoCacheDisabledAllWorkflows(all map[string]map[string]prewarmJob) string {
+func checkSetupGoCacheDisabledAllWorkflows(all map[string]map[string]prewarm.Job) string {
 	files := make([]string, 0, len(all))
 	for f := range all {
 		files = append(files, f)
@@ -358,7 +360,7 @@ func checkSetupGoCacheDisabledAllWorkflows(all map[string]map[string]prewarmJob)
 		sort.Strings(keys)
 		for _, key := range keys {
 			for i, step := range jobs[key].Steps {
-				if setupGoUsesRE.MatchString(step.Uses) && setupGoCachesModule(step.With) {
+				if prewarm.SetupGoUsesRE.MatchString(step.Uses) && prewarm.SetupGoCachesModule(step.With) {
 					return fmt.Sprintf("%s job %q: setup-go step %d must set cache: false so its built-in cache does not store a PR-scoped build-cache copy in the 10 GB store (#9648)", file, key, i)
 				}
 			}
@@ -382,7 +384,7 @@ func TestSetupGoCacheDisabledAllWorkflows(t *testing.T) {
 // workflow_call run into the 10 GB store), and the single save step must
 // run only on a main push that missed the exact key, mirroring the #9598
 // go-lane pattern.
-func checkStaticContractCacheWiring(jobs map[string]prewarmJob) string {
+func checkStaticContractCacheWiring(jobs map[string]prewarm.Job) string {
 	keys := make([]string, 0, len(jobs))
 	for k := range jobs {
 		keys = append(keys, k)
@@ -418,7 +420,7 @@ func TestStaticContractCacheWiring(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var parsed prewarmWorkflowFile
+	var parsed prewarm.WorkflowFile
 	if err := yaml.Unmarshal(raw, &parsed); err != nil {
 		t.Fatal(err)
 	}

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplan/manifest"
+
 	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
 )
 
@@ -147,7 +149,7 @@ func (r *prBaseProbeRunner) Run(_ context.Context, args ...string) ([]byte, erro
 func TestBuildPRPlanBaseReverifyErrors(t *testing.T) {
 	t.Parallel()
 
-	defs := []cigates.PRWorkflowDefinition{
+	defs := []manifest.PRWorkflowDefinition{
 		{File: "test.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core"}},
 	}
 	reg := &cigates.Registry{

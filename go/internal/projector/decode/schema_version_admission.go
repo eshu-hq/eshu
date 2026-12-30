@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
-	"github.com/eshu-hq/eshu/go/internal/factenvelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	factenvelope "github.com/eshu-hq/eshu/go/internal/facts/envelope"
 )
 
 const projectorPersistedVersionlessSchemaVersion = factenvelope.PersistedVersionlessSchemaVersion

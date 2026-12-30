@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	fsmanifest "github.com/eshu-hq/eshu/go/internal/discovery/manifest"
+	fsmanifest "github.com/eshu-hq/eshu/go/internal/collector/discovery/manifest"
 )
 
 func commitPendingManifests(t *testing.T, reposDir string, synced SyncSelection) {

@@ -178,3 +178,14 @@ func TestSSMSkewPairsWithinBound(t *testing.T) {
 		t.Fatalf("103s skew pairs within a 1m bound")
 	}
 }
+
+func TestAssessSSMHostEmptyStreamsAreAbsent(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 29, 22, 31, 19, 0, time.UTC)
+	if !AssessSSMHostApplicationStream(nil, now, time.Hour).Absent() {
+		t.Fatalf("AssessSSMHostApplicationStream(nil) Absent() = false, want true")
+	}
+	if !AssessSSMHostPlatformStream(nil, now, time.Hour, time.Hour).Absent() {
+		t.Fatalf("AssessSSMHostPlatformStream(nil) Absent() = false, want true")
+	}
+}

@@ -13,7 +13,7 @@ import (
 	"sort"
 	"strings"
 
-	fsmanifest "github.com/eshu-hq/eshu/go/internal/discovery/manifest"
+	fsmanifest "github.com/eshu-hq/eshu/go/internal/collector/discovery/manifest"
 )
 
 // Delta describes an incremental filesystem repository change set.

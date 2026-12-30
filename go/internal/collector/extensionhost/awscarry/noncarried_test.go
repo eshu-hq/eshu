@@ -10,9 +10,9 @@ import (
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 
-	"github.com/eshu-hq/eshu/go/internal/factenvelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	"github.com/eshu-hq/eshu/go/internal/facts/envelope"
 )
 
 func observeNonCarried(obs *NonCarriedFailureObserver, env facts.Envelope) {

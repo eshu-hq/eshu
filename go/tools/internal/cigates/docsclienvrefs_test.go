@@ -252,3 +252,12 @@ func TestCheckDocsCLIEnvRefsStepCommittedWorkflow(t *testing.T) {
 		t.Fatalf("committed workflow: got %d errors, want 0:\n%s", len(got), strings.Join(got, "\n"))
 	}
 }
+
+func mustLoadCommittedRegistryForPrewarmTest(t *testing.T, repoRoot string) *cigates.Registry {
+	t.Helper()
+	reg, err := cigates.Load(filepath.Join(repoRoot, "specs", "ci-gates.v1.yaml"))
+	if err != nil {
+		t.Fatalf("Load(specs/ci-gates.v1.yaml): %v", err)
+	}
+	return reg
+}

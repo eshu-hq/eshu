@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplan/manifest"
+
 	"gopkg.in/yaml.v3"
 
 	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
@@ -71,11 +74,11 @@ func TestDocumentedMarkdownRunsTheInvariants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	steps, err := cigates.DornyFilterStepsResolved("../../../..", raw)
+	steps, err := dorny.DornyFilterStepsResolved("../../../..", raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	lockstep, ok := cigates.DornyFilterStepWithKey(steps, "lockstep")
+	lockstep, ok := dorny.DornyFilterStepWithKey(steps, "lockstep")
 	if !ok {
 		t.Fatal("test.yml has no lockstep filter")
 	}
@@ -107,7 +110,7 @@ func TestDocumentedMarkdownRunsTheInvariants(t *testing.T) {
 		if !slices.Contains(ids, enforceGate) {
 			t.Errorf("%s alone does not select %s", path, enforceGate)
 		}
-		if !cigates.DornySomeMatch(lockstep.Filters["lockstep"], []string{path}) {
+		if !dorny.DornySomeMatch(lockstep.Filters["lockstep"], []string{path}) {
 			t.Errorf("%s alone does not match the test.yml lockstep filter", path)
 		}
 	}
@@ -130,9 +133,9 @@ func TestAgentsInvariantsLedgerGateInOtherPlanModes(t *testing.T) {
 			owned[gate.CI.Workflow] = append(owned[gate.CI.Workflow], job)
 		}
 	}
-	var defs []cigates.PRWorkflowDefinition
+	var defs []manifest.PRWorkflowDefinition
 	for file, names := range owned {
-		defs = append(defs, cigates.PRWorkflowDefinition{File: file, Jobs: names})
+		defs = append(defs, manifest.PRWorkflowDefinition{File: file, Jobs: names})
 	}
 	for _, tt := range []struct {
 		name, path, mode string

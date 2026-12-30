@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplan/manifest"
 )
 
 // calledWorkflowRun retains the raw PR field: only an explicit empty array permits
@@ -89,7 +89,7 @@ func referencedForkMergeSHA(repo string, pr int, raw json.RawMessage) (string, b
 		if !ok || pathSHA != entry.SHA {
 			return "", false
 		}
-		stem, ok := cigates.PRWorkflowStem(file)
+		stem, ok := manifest.PRWorkflowStem(file)
 		if !ok || seen[stem] || mergeSHA != "" && mergeSHA != entry.SHA {
 			return "", false
 		}

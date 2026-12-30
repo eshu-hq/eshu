@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/glob"
+
 	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
 )
 
@@ -96,7 +98,7 @@ func TestLicenseHeaderGateTriggersCoverEveryScannedGoFile(t *testing.T) {
 	for _, f := range trackedGoFiles(t, root) {
 		matched := false
 		for _, trig := range triggers {
-			if cigates.MatchGlob(trig, f) {
+			if glob.Match(trig, f) {
 				matched = true
 				break
 			}

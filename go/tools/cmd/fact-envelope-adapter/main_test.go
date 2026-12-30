@@ -41,7 +41,7 @@ func TestGeneratedAdapterArtifactIsCurrent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("renderAdapter() error = %v", err)
 	}
-	path, err := reporoot.Join("go", "internal", "factenvelope", "adapter_generated.go")
+	path, err := reporoot.Join("go", "internal", "facts", "envelope", "adapter_generated.go")
 	if err != nil {
 		t.Fatalf("reporoot.Join() error = %v", err)
 	}
@@ -50,6 +50,6 @@ func TestGeneratedAdapterArtifactIsCurrent(t *testing.T) {
 		t.Fatalf("read generated adapter: %v", err)
 	}
 	if !bytes.Equal(got, generated) {
-		t.Fatal("adapter_generated.go is stale; run go generate ./internal/factenvelope")
+		t.Fatal("adapter_generated.go is stale; run go generate ./internal/facts/envelope")
 	}
 }

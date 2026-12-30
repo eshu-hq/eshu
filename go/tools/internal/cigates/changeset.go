@@ -6,6 +6,9 @@ package cigates
 import (
 	"slices"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/glob"
 )
 
 // goLaneGateIDs are the registry gates that judge compiled Go sources without
@@ -71,7 +74,7 @@ func allShellChanged(paths []string) bool {
 		return false
 	}
 	for _, path := range paths {
-		if !IsShellScriptPath(path) || isLaneConfigPath(path) || slices.Contains(lockstepDocsPaths, path) {
+		if !IsShellScriptPath(path) || isLaneConfigPath(path) || slices.Contains(dorny.LockstepDocsPaths, path) {
 			return false
 		}
 	}
@@ -87,7 +90,7 @@ func allJSONConfigChanged(paths []string) bool {
 		return false
 	}
 	for _, path := range paths {
-		if !IsJSONConfigPath(path) || isLaneConfigPath(path) || slices.Contains(lockstepDocsPaths, path) {
+		if !IsJSONConfigPath(path) || isLaneConfigPath(path) || slices.Contains(dorny.LockstepDocsPaths, path) {
 			return false
 		}
 	}
@@ -105,7 +108,7 @@ func gateLiterallyTriggers(gate Gate, changed []string) bool {
 			continue
 		}
 		for _, path := range changed {
-			if MatchGlob(trigger, path) {
+			if glob.Match(trigger, path) {
 				return true
 			}
 		}

@@ -3,7 +3,7 @@
 
 package crossplane
 
-import planecontract "github.com/eshu-hq/eshu/go/internal/contract/cross/plane"
+import planecontract "github.com/eshu-hq/eshu/go/internal/contract/crossplane/targets"
 
 // CompositionTargetKey aliases the Layer 0 contract definition.
 type CompositionTargetKey = planecontract.CompositionTargetKey

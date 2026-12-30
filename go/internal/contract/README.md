@@ -18,6 +18,7 @@ leaf peers (`scope`, `graph/edgetype`).
 | `aws/carry` | AWS carry-forward evidence slices and non-carried fact-kind predicates |
 | `aws/drift` | AWS cloud runtime drift transaction and readiness failure classes |
 | `aws/iam` | AWS IAM CAN_PERFORM cross-scope target lookup DTOs and loader port |
+| `aws/ssmhost` | AWS SSM host inventory decoding, `EnvelopeView`, and stream-assessment helpers |
 | `build` | Build version metadata (`Version`, `AppVersion`) and CLI buildinfo formatting |
 | `cicd` | CI/CD completion-change gate constants, recorder port, and emit predicate |
 | `cloud/inventory` | Cloud inventory and evidence records with loader ports and attribute allowlists |
@@ -32,8 +33,8 @@ leaf peers (`scope`, `graph/edgetype`).
 | `code/value/cleanup` | Current-generation vocabulary for stale value-flow cleanup |
 | `collector` | Collector crawl state, admission disposition, and dead-letter DTOs |
 | `content` | Content projection result DTOs |
-| `cross/plane` | Crossplane composition target key and store port |
 | `crossplane/chain` | Crossplane composition chain path helpers |
+| `crossplane/targets` | Crossplane composition target key and store port |
 | `cross/repo` | Cross-repo dependency projection row and refresh DTOs |
 | `cross/scope` | Cross-scope readiness wait, dependency catalog, and completion DTOs |
 | `drift/cloud` | AWS cloud runtime drift classification, image extraction, and attribute allowlists |

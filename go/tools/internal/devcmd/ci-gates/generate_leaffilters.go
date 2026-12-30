@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
 )
 
 // --- generate-leaf-filters subcommand ---
@@ -28,7 +28,7 @@ func runGenerateLeafFilters(args []string) error {
 	if err != nil {
 		return err
 	}
-	wrote, err := cigates.WriteLeafFilters(root)
+	wrote, err := dorny.WriteLeafFilters(root)
 	if err != nil {
 		return err
 	}

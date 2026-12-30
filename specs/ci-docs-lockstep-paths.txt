@@ -1,7 +1,7 @@
 # Docs lockstep paths: markdown and JSON files whose content is an asserted
 # test input. A change to one of these files can break a Go unit test, so the
 # docs-only CI carve-out must treat them as code in every selection layer:
-# the Go docs set (go/tools/internal/cigates/docsset.go `lockstepDocsPaths`), the
+# the Go docs set (go/tools/internal/cigates/dorny/docsset.go `lockstepDocsPaths`), the
 # dorny `lockstep` filters (test.yml, security-scan.yml, mcp-schema-drift.yml),
 # and the PR plan fragments that would otherwise exclude them.
 #

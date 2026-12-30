@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	fsmanifest "github.com/eshu-hq/eshu/go/internal/discovery/manifest"
+	fsmanifest "github.com/eshu-hq/eshu/go/internal/collector/discovery/manifest"
 )
 
 func TestPreserveHiddenPathPureGoMatchesPolicy(t *testing.T) {

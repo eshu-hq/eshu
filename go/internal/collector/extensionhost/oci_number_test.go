@@ -15,7 +15,7 @@ import (
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 	factschema "github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu-sdk/factschema/fixturepack"
-	"github.com/eshu-hq/eshu/go/internal/factenvelope"
+	"github.com/eshu-hq/eshu/go/internal/facts/envelope"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )

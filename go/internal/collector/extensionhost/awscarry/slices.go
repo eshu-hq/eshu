@@ -10,9 +10,9 @@ import (
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 
 	carrycontract "github.com/eshu-hq/eshu/go/internal/contract/aws/carry"
-	"github.com/eshu-hq/eshu/go/internal/factenvelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	"github.com/eshu-hq/eshu/go/internal/facts/envelope"
 )
 
 // GlobalRegion is the region the AWS collector stamps on account-global rows.

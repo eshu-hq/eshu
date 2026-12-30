@@ -65,7 +65,7 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 		return options{}, fmt.Errorf("-repo-root is required")
 	}
 	if strings.TrimSpace(opts.out) == "" {
-		opts.out = filepath.Join(opts.repoRoot, "go", "internal", "factenvelope", "adapter_generated.go")
+		opts.out = filepath.Join(opts.repoRoot, "go", "internal", "facts", "envelope", "adapter_generated.go")
 	}
 	return opts, nil
 }
@@ -181,7 +181,7 @@ func verifyFile(path string, want []byte) error {
 		return fmt.Errorf("read generated adapter %s: %w", path, err)
 	}
 	if !bytes.Equal(got, want) {
-		return fmt.Errorf("generated adapter %s is stale; run go generate ./internal/factenvelope", path)
+		return fmt.Errorf("generated adapter %s is stale; run go generate ./internal/facts/envelope", path)
 	}
 	return nil
 }

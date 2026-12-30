@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
+	fsmanifest "github.com/eshu-hq/eshu/go/internal/collector/discovery/manifest"
 	"github.com/eshu-hq/eshu/go/internal/collector/gitsatellite"
-	fsmanifest "github.com/eshu-hq/eshu/go/internal/discovery/manifest"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 

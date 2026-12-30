@@ -23,7 +23,7 @@ const firstPartyImportPrefix = "github.com/eshu-hq/eshu/"
 // anchor category: the packages this validator is built from.
 //
 // The other two categories watch data the validator reads. Neither watches its
-// code, so a change to cigates.MatchGlob or cigates.DornyFiltersFile -- the
+// code, so a change to glob.Match or dorny.DornyFiltersFile -- the
 // functions that decide what gate_trigger_gap reports -- selected no trigger at
 // all, and the validator's own package is named by no `go test` proof ref, so
 // the package half never demanded it either. Dropping either from both trigger
@@ -38,7 +38,21 @@ func TestValidatorGateTriggerCoverage_CodeDependencyAnchorReported(t *testing.T)
 	}
 	for _, dep := range validatorCodeDeps {
 		t.Run(dep, func(t *testing.T) {
+			// A code dependency nested under another (a subpackage of an
+			// imported package) is also spanned by the ancestor's "/**"
+			// glob, so dropping only its own glob would leave it covered
+			// and prove nothing. Cover each ancestor with "/*.go" instead:
+			// that still spans the ancestor package's own source probes
+			// (files directly in its directory) without spanning the
+			// dropped subpackage.
 			covered := coveredExcept("go/internal/query/**", dep+"/**")
+			for i, globPattern := range covered {
+				for _, other := range validatorCodeDeps {
+					if other != dep && globPattern == other+"/**" && strings.HasPrefix(dep, other+"/") {
+						covered[i] = other + "/*.go"
+					}
+				}
+			}
 			root := writeGateTriggerFixture(t, covered, covered)
 
 			findings, err := validateGateTriggerCoverage(root, gateTriggerContract())

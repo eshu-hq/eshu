@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	reducercrossplane "github.com/eshu-hq/eshu/go/internal/contract/cross/plane"
+	reducercrossplane "github.com/eshu-hq/eshu/go/internal/contract/crossplane/targets"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )

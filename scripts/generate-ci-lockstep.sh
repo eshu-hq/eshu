@@ -13,7 +13,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 manifest="${repo_root}/specs/ci-docs-lockstep-paths.txt"
-output="${repo_root}/go/tools/internal/cigates/lockstep_manifest_generated.go"
+output="${repo_root}/go/tools/internal/cigates/dorny/manifest_generated.go"
 
 entries=()
 while IFS= read -r line || [ -n "$line" ]; do
@@ -45,14 +45,14 @@ fi
 	printf '// and re-run this script. TestLockstepPathsMatchManifest pins this\n'
 	printf '// copy to the manifest.\n'
 	printf '\n'
-	printf 'package cigates\n'
+	printf 'package dorny\n'
 	printf '\n'
-	printf '// lockstepDocsPaths are docs-set-shaped files whose content is an\n'
+	printf '// LockstepDocsPaths are docs-set-shaped files whose content is an\n'
 	printf '// asserted Go test input (family tables, exported surfaces, doc\n'
 	printf '// fences, runbooks, evidence JSON). Editing one can break a unit\n'
 	printf '// test, so they stay code in every selection layer. Generated from\n'
 	printf '// the canonical manifest; see the banner above.\n'
-	printf 'var lockstepDocsPaths = []string{\n'
+	printf 'var LockstepDocsPaths = []string{\n'
 	for entry in "${entries[@]}"; do
 		printf '\t"%s",\n' "$entry"
 	done

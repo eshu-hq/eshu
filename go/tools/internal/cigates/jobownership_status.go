@@ -6,6 +6,8 @@ package cigates
 import (
 	"regexp"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplan/manifest"
 )
 
 // statusFunctionRE matches the status check functions that always disable the
@@ -105,7 +107,7 @@ func (c *coverage) walk(key string) {
 	c.visited[key] = true
 	job := c.jobs[key]
 	override := overridesStatus(job.If)
-	for _, need := range jobNeeds(job.Needs) {
+	for _, need := range manifest.JobNeeds(job.Needs) {
 		dep, ok := c.jobs[need]
 		if !ok {
 			continue

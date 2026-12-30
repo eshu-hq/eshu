@@ -3,7 +3,7 @@
 
 package ssmhost
 
-import factsssm "github.com/eshu-hq/eshu/go/internal/ssmhost"
+import factsssm "github.com/eshu-hq/eshu/go/internal/contract/aws/ssmhost"
 
 // HostStreamAssessment holds the typed decoded observations and stream
 // freshness/coherence verdicts for one EC2 managed node without building

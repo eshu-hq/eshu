@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	contractcrossplanex "github.com/eshu-hq/eshu/go/internal/contract/cross/plane"
+	contractcrossplanex "github.com/eshu-hq/eshu/go/internal/contract/crossplane/targets"
 )
 
 var (

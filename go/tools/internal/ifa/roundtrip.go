@@ -7,7 +7,7 @@ import (
 	"fmt"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
-	"github.com/eshu-hq/eshu/go/internal/factenvelope"
+	"github.com/eshu-hq/eshu/go/internal/facts/envelope"
 	"github.com/eshu-hq/eshu/go/internal/replay"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa/familyodu"
 	"github.com/eshu-hq/eshu/go/tools/internal/synth/gcp"

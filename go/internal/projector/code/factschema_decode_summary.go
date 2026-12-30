@@ -8,8 +8,8 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	codedataflowv1 "github.com/eshu-hq/eshu-sdk/factschema/codedataflow/v1"
-	"github.com/eshu-hq/eshu/go/internal/factenvelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	factenvelope "github.com/eshu-hq/eshu/go/internal/facts/envelope"
 )
 
 // This file holds this family's decode wrappers for the code_function_summary

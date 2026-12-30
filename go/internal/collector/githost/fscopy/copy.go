@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	fsmanifest "github.com/eshu-hq/eshu/go/internal/discovery/manifest"
+	fsmanifest "github.com/eshu-hq/eshu/go/internal/collector/discovery/manifest"
 )
 
 // SyncConfig carries the filesystem-mode workspace paths and options for SyncRepositories.

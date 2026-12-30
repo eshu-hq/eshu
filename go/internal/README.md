@@ -21,7 +21,7 @@ in `go/internal/invariants/` enforce the boundaries:
 `TestContractPackagesStayDependencyNeutral` keeps Layer 0 dependency-neutral,
 `TestStorageHasNoUpwardImports` keeps Layer 1 at zero upward imports into
 Layer 2/3, and `TestInternalTopLevelDirCount` caps top-level directories under
-`go/internal/` at 35 (30 today).
+`go/internal/` at 35 (27 today).
 
 ```mermaid
 flowchart TB
@@ -37,7 +37,7 @@ flowchart TB
     relationships[relationships]
     workflow[workflow]
     runtime[runtime]
-    discovery[discovery]
+    discovery[collector/discovery]
     content[content]
     search[search]
     semantic[semantic]
@@ -55,10 +55,10 @@ flowchart TB
   end
   subgraph "Layer 0 — Dependency-Neutral Contracts & Leaf DTOs"
     contract[contract/*]
-    facts[facts + factenvelope]
+    facts[facts + facts/envelope]
     scope[scope]
     graph[graph]
-    leaf[ssmhost + tfstate]
+    leaf[contract/aws/ssmhost + tfstate]
   end
 
   app --> collector
@@ -79,21 +79,19 @@ flowchart TB
   cypher --> graph
 ```
 
-## Directory catalog (30 top-level roots)
+## Directory catalog (27 top-level roots)
 
 | Directory | Layer | Role |
 | --- | --- | --- |
 | `app/` | Layer 3 | Service lifecycle wiring, process runners, and host composition |
 | `cli/` | Layer 3 | Core admin, repair, component host, and local supervisor commands |
-| `collector/` | Layer 2 | Ingestion runtime, `gitsatellite/`, `github/`, `oci/`, and collector SDK host |
+| `collector/` | Layer 2 | Ingestion runtime, `gitsatellite/`, `github/`, `oci/`, collector SDK host, and `discovery/` source and target discovery helpers |
 | `conformance/` | Layer 2 | Extension conformance suites and `catalog/` (capability catalog and surface inventory) |
 | `content/` | Layer 2 | Content-store projection, dependency identity, and document shaping |
-| `contract/` | Layer 0 | Strict dependency-neutral domain contracts, ports, IDs, `build/`, `invariant/`, `pkg/identity/`, `vulnsource/`, `iac/reachability/`, `crossplane/chain/`, `code/divergence/suppress/` |
+| `contract/` | Layer 0 | Strict dependency-neutral domain contracts, ports, IDs, `build/`, `invariant/`, `pkg/identity/`, `vulnsource/`, `iac/reachability/`, `crossplane/chain/`, `code/divergence/suppress/`, `aws/ssmhost/` SSM host inventory decoding and stream assessment |
 | `correlation/` | Layer 2 | Correlation engine, rules, admission, `exposure/`, `extraction/`, and `reachability/` |
-| `discovery/` | Layer 2 | Source and target discovery helpers |
 | `env/` | Layer 2 | Environment and configuration loading |
-| `factenvelope/` | Layer 0 | Canonical fact-envelope encoding and schema adapters |
-| `facts/` | Layer 0 | Fact envelope types, domain fact models, and supply-impact snapshot DTOs |
+| `facts/` | Layer 0 | Fact envelope types, domain fact models, supply-impact snapshot DTOs, and `envelope/` canonical fact-envelope encoding and schema adapters (package `factenvelope`) |
 | `graph/` | Layer 0 | Graph edge types (`edgetype/`), schema vocabulary, and shared graph models |
 | `invariants/` | Gate | Repository-wide structural, layering, import-ban, and directory-cap tests |
 | `projector/` | Layer 2 | Fact-to-graph and content projection workers and builders |
@@ -106,7 +104,6 @@ flowchart TB
 | `search/` | Layer 2 | Search indexing and text-matching helpers |
 | `security/` | Layer 2 | Security helpers, `redact/`, and `cipher/` (secret encryption and detection) |
 | `semantic/` | Layer 2 | Semantic code-entity extraction and projection |
-| `ssmhost/` | Layer 0 | SSM host platform identity and attribute models |
 | `status/` | Layer 2 | Operational status reporting and queue diagnostics |
 | `storage/` | Layer 1 | Persistence adapters (`storage/postgres/`, `storage/cypher/`) with zero upward imports (`maxStorageUpwardImportPairs = 0`) |
 | `telemetry/` | Layer 2 | OpenTelemetry metrics, spans, structured logging, and invariant reporter |
@@ -168,7 +165,7 @@ Every Go package directory under `go/internal/` carries two files:
   including pipeline-position and internal-flow mermaid diagrams.
 
 Container directories without Go source (such as this directory, `contract/`,
-`discovery/`, `env/`, `search/`, `semantic/`, and `storage/`) keep
+`env/`, `search/`, `semantic/`, and `storage/`) keep
 `README.md` only.
 
 ## Dependencies

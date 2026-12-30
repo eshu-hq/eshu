@@ -10,6 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplan/manifest"
+
 	"gopkg.in/yaml.v3"
 )
 
@@ -145,25 +148,25 @@ func TestDornyFiltersFileErrorHandling(t *testing.T) {
 	t.Run("wraps yaml error on malformed filters file", func(t *testing.T) {
 		t.Parallel()
 		wfPath := setup(t, "code: not-a-list\n")
-		_, _, err := DornyFiltersFile(wfPath)
+		_, _, err := dorny.DornyFiltersFile(wfPath)
 		if err == nil {
-			t.Fatal("DornyFiltersFile() error = nil, want malformed YAML error")
+			t.Fatal("dorny.DornyFiltersFile() error = nil, want malformed YAML error")
 		}
 		var typeErr *yaml.TypeError
 		if !errors.As(err, &typeErr) {
-			t.Fatalf("DornyFiltersFile() error = %v, want wrapped *yaml.TypeError", err)
+			t.Fatalf("dorny.DornyFiltersFile() error = %v, want wrapped *yaml.TypeError", err)
 		}
 	})
 
 	t.Run("empty filters file has clean message without nil", func(t *testing.T) {
 		t.Parallel()
 		wfPath := setup(t, "{}\n")
-		_, _, err := DornyFiltersFile(wfPath)
+		_, _, err := dorny.DornyFiltersFile(wfPath)
 		if err == nil {
-			t.Fatal("DornyFiltersFile() error = nil, want empty filters error")
+			t.Fatal("dorny.DornyFiltersFile() error = nil, want empty filters error")
 		}
 		if strings.Contains(err.Error(), "%!w") || strings.Contains(err.Error(), "<nil>") {
-			t.Fatalf("DornyFiltersFile() error = %q, must not contain %%!w or <nil>", err.Error())
+			t.Fatalf("dorny.DornyFiltersFile() error = %q, must not contain %%!w or <nil>", err.Error())
 		}
 	})
 }
@@ -181,23 +184,23 @@ workflows:
 
 	t.Run("wraps yaml error on malformed trailing document", func(t *testing.T) {
 		t.Parallel()
-		_, err := ParsePRPlanFragment([]byte(base + "---\n[unterminated\n"))
+		_, err := manifest.ParsePRPlanFragment([]byte(base + "---\n[unterminated\n"))
 		if err == nil {
-			t.Fatal("ParsePRPlanFragment() error = nil, want trailing YAML error")
+			t.Fatal("manifest.ParsePRPlanFragment() error = nil, want trailing YAML error")
 		}
 		if errors.Unwrap(err) == nil {
-			t.Fatalf("ParsePRPlanFragment() error = %v, want wrapped YAML error", err)
+			t.Fatalf("manifest.ParsePRPlanFragment() error = %v, want wrapped YAML error", err)
 		}
 	})
 
 	t.Run("extra valid document has clean message without nil", func(t *testing.T) {
 		t.Parallel()
-		_, err := ParsePRPlanFragment([]byte(base + "---\nextra: true\n"))
+		_, err := manifest.ParsePRPlanFragment([]byte(base + "---\nextra: true\n"))
 		if err == nil {
-			t.Fatal("ParsePRPlanFragment() error = nil, want extra document error")
+			t.Fatal("manifest.ParsePRPlanFragment() error = nil, want extra document error")
 		}
 		if strings.Contains(err.Error(), "%!w") || strings.Contains(err.Error(), "<nil>") {
-			t.Fatalf("ParsePRPlanFragment() error = %q, must not contain %%!w or <nil>", err.Error())
+			t.Fatalf("manifest.ParsePRPlanFragment() error = %q, must not contain %%!w or <nil>", err.Error())
 		}
 	})
 }
@@ -221,25 +224,25 @@ func TestResolveDornyFiltersRefErrorHandling(t *testing.T) {
 	t.Run("wraps yaml error on malformed filters ref", func(t *testing.T) {
 		t.Parallel()
 		root := setup(t, "code: not-a-list\n")
-		_, err := resolveDornyFiltersRef(root, ".github/filters/paths.yml")
+		_, err := dorny.ResolveDornyFiltersRef(root, ".github/filters/paths.yml")
 		if err == nil {
-			t.Fatal("resolveDornyFiltersRef() error = nil, want malformed YAML error")
+			t.Fatal("dorny.ResolveDornyFiltersRef() error = nil, want malformed YAML error")
 		}
 		var typeErr *yaml.TypeError
 		if !errors.As(err, &typeErr) {
-			t.Fatalf("resolveDornyFiltersRef() error = %v, want wrapped *yaml.TypeError", err)
+			t.Fatalf("dorny.ResolveDornyFiltersRef() error = %v, want wrapped *yaml.TypeError", err)
 		}
 	})
 
 	t.Run("empty filters ref has clean message without nil", func(t *testing.T) {
 		t.Parallel()
 		root := setup(t, "{}\n")
-		_, err := resolveDornyFiltersRef(root, ".github/filters/paths.yml")
+		_, err := dorny.ResolveDornyFiltersRef(root, ".github/filters/paths.yml")
 		if err == nil {
-			t.Fatal("resolveDornyFiltersRef() error = nil, want empty filters error")
+			t.Fatal("dorny.ResolveDornyFiltersRef() error = nil, want empty filters error")
 		}
 		if strings.Contains(err.Error(), "%!w") || strings.Contains(err.Error(), "<nil>") {
-			t.Fatalf("resolveDornyFiltersRef() error = %q, must not contain %%!w or <nil>", err.Error())
+			t.Fatalf("dorny.ResolveDornyFiltersRef() error = %q, must not contain %%!w or <nil>", err.Error())
 		}
 	})
 }

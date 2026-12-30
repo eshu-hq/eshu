@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplan/manifest"
+
 	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
 )
 
@@ -100,7 +102,7 @@ func runPRPlan(args []string) error {
 	return json.NewEncoder(os.Stdout).Encode(plan)
 }
 
-func trustedPRWorkflowDefinitions(root string) ([]cigates.PRWorkflowDefinition, error) {
+func trustedPRWorkflowDefinitions(root string) ([]manifest.PRWorkflowDefinition, error) {
 	paths, err := filepath.Glob(filepath.Join(root, ".github", "workflows", "*.yml"))
 	if err != nil {
 		return nil, err
@@ -114,7 +116,7 @@ func trustedPRWorkflowDefinitions(root string) ([]cigates.PRWorkflowDefinition, 
 	if len(paths) == 0 {
 		return nil, fmt.Errorf("trusted checkout has no workflow definitions")
 	}
-	var defs []cigates.PRWorkflowDefinition
+	var defs []manifest.PRWorkflowDefinition
 	for _, path := range paths {
 		raw, err := os.ReadFile(path) // #nosec G304 -- only paths enumerated under the trusted checkout
 		if err != nil {
@@ -144,13 +146,13 @@ func trustedPRWorkflowDefinitions(root string) ([]cigates.PRWorkflowDefinition, 
 	for _, def := range defs {
 		files = append(files, def.File)
 	}
-	if err := cigates.ValidatePRWorkflowCallerStems(files); err != nil {
+	if err := manifest.ValidatePRWorkflowCallerStems(files); err != nil {
 		return nil, err
 	}
 	return defs, nil
 }
 
-func trustedCallablePRWorkflowDefinitions(root string, seen map[string]bool) ([]cigates.PRWorkflowDefinition, bool, error) {
+func trustedCallablePRWorkflowDefinitions(root string, seen map[string]bool) ([]manifest.PRWorkflowDefinition, bool, error) {
 	dir := filepath.Join(root, "specs", "ci-pr-workflows.d")
 	info, err := os.Stat(dir)
 	if os.IsNotExist(err) {
@@ -175,13 +177,13 @@ func trustedCallablePRWorkflowDefinitions(root string, seen map[string]bool) ([]
 	if len(paths) == 0 {
 		return nil, true, fmt.Errorf("PR plan fragment directory is empty")
 	}
-	var defs []cigates.PRWorkflowDefinition
+	var defs []manifest.PRWorkflowDefinition
 	for _, path := range paths {
 		raw, err := os.ReadFile(path) // #nosec G304 -- trusted fragment path from a confined glob
 		if err != nil {
 			return nil, true, err
 		}
-		rows, err := cigates.ParsePRPlanFragment(raw)
+		rows, err := manifest.ParsePRPlanFragment(raw)
 		if err != nil {
 			return nil, true, fmt.Errorf("fragment %s: %w", filepath.Base(path), err)
 		}
@@ -195,7 +197,7 @@ func trustedCallablePRWorkflowDefinitions(root string, seen map[string]bool) ([]
 			if err != nil {
 				return nil, true, fmt.Errorf("read callable %s: %w", row.File, err)
 			}
-			def, err := cigates.ValidateCallablePRWorkflow(row, workflowRaw)
+			def, err := manifest.ValidateCallablePRWorkflow(row, workflowRaw)
 			if err != nil {
 				return nil, true, err
 			}
@@ -205,7 +207,7 @@ func trustedCallablePRWorkflowDefinitions(root string, seen map[string]bool) ([]
 	return defs, true, nil
 }
 
-func buildPRPlan(ctx context.Context, runner ghRunner, reg *cigates.Registry, defs []cigates.PRWorkflowDefinition, repo string, pr int, headSHA string) (prPlan, error) {
+func buildPRPlan(ctx context.Context, runner ghRunner, reg *cigates.Registry, defs []manifest.PRWorkflowDefinition, repo string, pr int, headSHA string) (prPlan, error) {
 	target, bound := currentTestedInput(ctx)
 	if !bound {
 		return prPlan{}, fmt.Errorf("PR plan has no exact tested caller input")
@@ -302,7 +304,7 @@ func buildPRPlan(ctx context.Context, runner ghRunner, reg *cigates.Registry, de
 	return plan, nil
 }
 
-func smokeJobIDs(reg *cigates.Registry, defs []cigates.PRWorkflowDefinition, paths []string) (map[string][]string, error) {
+func smokeJobIDs(reg *cigates.Registry, defs []manifest.PRWorkflowDefinition, paths []string) (map[string][]string, error) {
 	required, err := reg.RequiredGates(paths)
 	if err != nil {
 		return nil, err
@@ -311,7 +313,7 @@ func smokeJobIDs(reg *cigates.Registry, defs []cigates.PRWorkflowDefinition, pat
 	for _, gate := range reg.Gates {
 		tiers[gate.ID] = gate.Tier
 	}
-	defByFile := make(map[string]cigates.PRWorkflowDefinition)
+	defByFile := make(map[string]manifest.PRWorkflowDefinition)
 	for _, def := range defs {
 		defByFile[def.File] = def
 	}

@@ -4,7 +4,7 @@
 
 `go/internal/collector/githost/fscopy` owns the pure-Go filesystem-mode sync
 helpers used by `go/internal/collector/githost`: per-repository stat-first
-incremental diffing (`internal/discovery/manifest`), FD-pinned incremental managed-copy
+incremental diffing (`internal/collector/discovery/manifest`), FD-pinned incremental managed-copy
 staging with dirty-marker crash recovery (`SyncRepositories`),
 clean-git fast-path deltas under the 32-hop chain cap and 50% cumulative valve,
 symlink-safe source opening, `.gitignore` and `.eshuignore` evaluation,

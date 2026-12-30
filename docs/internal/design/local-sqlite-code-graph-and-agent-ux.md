@@ -311,7 +311,7 @@ Tool-level `"store": "sqlite"` is reported in `data.store` (never in `truth.back
 1. **DEFER — IDE-specific native extensions**: VS Code, JetBrains, and editor-specific plugins beyond standard MCP stdio + git/Claude/Codex/Antigravity hooks — evaluated in [Evaluate IDE-Specific Native Extensions Beyond MCP Stdio and Git Hooks](ide-native-extensions-evaluation.md) (core tracking issues: `eshu#13403`, `eshu#13404`, `eshu#13405`).
 2. **DEFER — Cross-repo hosted API/MCP/SDK promotion**: Promoting request/response types into `sdk/go/apicontract` (`eshu-sdk#164`) and registering `detect_changes` / `get_repo_map` in `eshu-hq/eshu-mcp` (`eshu-mcp#159`) and `eshu-hq/eshu-api` (`eshu-api#914`).
 3. **IMPLEMENTED (Arbiter Fork B — Section 10) — Optional `//go:build cgo` tree-sitter extractor**: Direct `go-tree-sitter` AST extraction in `localgraph` without importing the retired in-tree parser.
-4. **IMPLEMENTED (Arbiter Fork D — Section 10) — `localsupervisor` decoupling**: Pure-stdlib `go/internal/discovery/repo` extraction decoupling `localsupervisor` from `internal/collector`.
+4. **IMPLEMENTED (Arbiter Fork D — Section 10) — `localsupervisor` decoupling**: Pure-stdlib `go/internal/collector/discovery/repo` extraction decoupling `localsupervisor` from `internal/collector`.
 
 ## 10. Fork 5 Implementation Follow-Ups (Arbiter Forks B & D)
 
@@ -323,7 +323,7 @@ Tool-level `"store": "sqlite"` is reported in `data.store` (never in `truth.back
 
 ### 10.2 Arbiter Fork D: `fsrepodiscovery` Decoupling for `localsupervisor`
 
-- Extracted the pure-stdlib filesystem repository root walker (`DiscoverRepositoryIDs`, `HasGitMarker`) into `go/internal/discovery/repo/` with zero internal or third-party dependencies.
+- Extracted the pure-stdlib filesystem repository root walker (`DiscoverRepositoryIDs`, `HasGitMarker`) into `go/internal/collector/discovery/repo/` with zero internal or third-party dependencies.
 - Both go/internal/cli/localsupervisor and `go/internal/collector/githost` (`DiscoverFilesystemRepositoryIDs`) now share `fsrepodiscovery`, removing `localsupervisor`'s dependency on `internal/collector`.
 - Pinned by go/internal/cli/localsupervisor/pure_go_boundary_test.go (`CGO_ENABLED=0 go list -deps` forbidding `internal/collector`, retired parser packages, `runtime/cgo`, and `tree-sitter`) and the `localsupervisor-no-collector` depguard rule in `go/.golangci.yml`.
 

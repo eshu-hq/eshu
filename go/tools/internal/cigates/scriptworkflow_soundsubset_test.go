@@ -10,7 +10,7 @@ import (
 
 // package cigates (not cigates_test) so this test can call the unexported
 // scriptWorkflowSoundSubset directly, the same internal-test-package pattern
-// required_workflow_test.go and trivyskipdirs_csv_test.go already use in this
+// required_workflow_test.go and skipdirs_csv_test.go already use in this
 // directory.
 
 // TestScriptWorkflowSoundSubsetCount pins scriptWorkflowSoundSubsetCount
@@ -29,7 +29,7 @@ func TestScriptWorkflowSoundSubsetCount(t *testing.T) {
 	t.Parallel()
 
 	// go/tools/internal/cigates -> internal -> go -> repo root, the same relative
-	// path trivyskipdirs_csv_test.go uses in this same directory to reach the
+	// path skipdirs_csv_test.go uses in this same directory to reach the
 	// committed specs/workflows tree without shelling out to git.
 	repoRoot := filepath.Clean(filepath.Join("..", "..", "..", ".."))
 

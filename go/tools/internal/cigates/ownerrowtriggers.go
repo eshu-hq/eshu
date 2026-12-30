@@ -9,6 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/glob"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplan/manifest"
+
 	"gopkg.in/yaml.v3"
 )
 
@@ -93,7 +96,7 @@ type pullRequestFilter struct {
 func readPullRequestFilter(repoRoot, workflow string) pullRequestFilter {
 	fragmentPath := filepath.Join(repoRoot, "specs", "ci-pr-workflows.d", filepath.Base(workflow))
 	if fragment, err := os.ReadFile(fragmentPath); err == nil { // #nosec G304 -- basename-confined workflow from the committed registry
-		if definitions, parseErr := ParsePRPlanFragment(fragment); parseErr == nil {
+		if definitions, parseErr := manifest.ParsePRPlanFragment(fragment); parseErr == nil {
 			for _, definition := range definitions {
 				if definition.File == filepath.Base(workflow) {
 					return pullRequestFilter{Paths: definition.Paths, Ignore: definition.PathsIgnore}
@@ -129,12 +132,12 @@ func matchingPathEntry(patterns []string, changed string) (string, bool) {
 	entry, matched := "", false
 	for _, pattern := range patterns {
 		if negated, ok := strings.CutPrefix(pattern, "!"); ok {
-			if MatchGlob(negated, changed) {
+			if glob.Match(negated, changed) {
 				entry, matched = "", false
 			}
 			continue
 		}
-		if MatchGlob(pattern, changed) {
+		if glob.Match(pattern, changed) {
 			entry, matched = pattern, true
 		}
 	}
