@@ -477,6 +477,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
 
     def test_retirement_store_pr_path_enrolled(self) -> None:
         self.assertIn("go/internal/storage/postgres/retirement/store/*.go", CONTRACT.PR_PATHS)
+        self.assert_enrolled_globs("go/internal/storage/postgres/supply/winners/*.go")
 
     def test_alert_reconciliation_readmodel_group_enrolled(self) -> None:
         self.assertIn("alert_reconciliation_readmodel", CONTRACT.READ_MODEL_PROOF_GROUPS)

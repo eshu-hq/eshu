@@ -103,7 +103,7 @@ VALUES ('scope', 'activation', $1, $1 || '/g1') RETURNING captured_at`, scopes[2
 	store.StagingCollapseMaxRows = 3
 	var steps []string
 	for len(steps) < 60 && !slices.Contains(steps, "finished") {
-		step, err := store.WinnersFullSweepStepForTest(h.ctx, 1000)
+		step, err := postgres.WinnersFullSweepStepForTest(h.ctx, store, 1000)
 		if err != nil {
 			t.Fatalf("sweep step %d: %v", len(steps), err)
 		}

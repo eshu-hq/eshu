@@ -38,7 +38,7 @@ func TestClaimFirstSeenZeroFallbackFastPath13212(t *testing.T) {
 	key := "supply_chain_impact:CVE-2026-13212:CVE-2026-13212:pkg"
 	now := time.Date(2026, time.December, 15, 12, 0, 0, 0, time.UTC)
 	fakeDB := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{{key, now, "ghsa"}}}}}
-	tx := supplyChainImpactTx{tx: firstSeenFakeTx{fakeExecQueryer: fakeDB}}
+	tx := newSupplyChainImpactTxForTest(firstSeenFakeTx{fakeExecQueryer: fakeDB}, nil)
 	stamps, err := tx.ClaimSupplyChainImpactFirstSeen(context.Background(), []supplychaincore.SupplyChainImpactFirstSeenClaim{
 		{StableKey: key, PublishSource: "ghsa"},
 	}, now)
@@ -91,7 +91,7 @@ func TestClaimFirstSeenFallbackInheritance13212(t *testing.T) {
 				{rows: tc.fallbacks},
 				{rows: [][]any{{canon, tc.wantAt, tc.wantSource}}},
 			}}
-			tx := supplyChainImpactTx{tx: firstSeenFakeTx{fakeExecQueryer: fakeDB}}
+			tx := newSupplyChainImpactTxForTest(firstSeenFakeTx{fakeExecQueryer: fakeDB}, nil)
 			stamps, err := tx.ClaimSupplyChainImpactFirstSeen(context.Background(), []supplychaincore.SupplyChainImpactFirstSeenClaim{
 				{StableKey: canon, PublishSource: "osv", OfferedAt: tc.offeredAt, FallbackKeys: []string{aliasWithCVE, aliasNoCVE}},
 			}, now)
@@ -134,7 +134,7 @@ func TestClaimFirstSeenFallbackTieAndHash13212(t *testing.T) {
 		{rows: [][]any{{keyB, early, "nvd"}, {keyA, early, "ghsa"}}},
 		{rows: [][]any{{canon, early, "ghsa"}}},
 	}}
-	tx := supplyChainImpactTx{tx: firstSeenFakeTx{fakeExecQueryer: fakeDB}}
+	tx := newSupplyChainImpactTxForTest(firstSeenFakeTx{fakeExecQueryer: fakeDB}, nil)
 	if _, err := tx.ClaimSupplyChainImpactFirstSeen(context.Background(), []supplychaincore.SupplyChainImpactFirstSeenClaim{
 		{StableKey: canon, PublishSource: "osv", FallbackKeys: []string{keyB, keyA}},
 	}, now); err != nil {
@@ -152,7 +152,7 @@ func TestClaimFirstSeenFallbackTieAndHash13212(t *testing.T) {
 		{rows: [][]any{{keyB, early, "nvd"}, {keyA, late, "ghsa"}}},
 		{rows: [][]any{{canon, early, "nvd"}}},
 	}}
-	txOrder := supplyChainImpactTx{tx: firstSeenFakeTx{fakeExecQueryer: fakeDBOrder}}
+	txOrder := newSupplyChainImpactTxForTest(firstSeenFakeTx{fakeExecQueryer: fakeDBOrder}, nil)
 	if _, err := txOrder.ClaimSupplyChainImpactFirstSeen(context.Background(), []supplychaincore.SupplyChainImpactFirstSeenClaim{
 		{StableKey: canon, PublishSource: "osv", FallbackKeys: []string{keyB, keyA}},
 	}, now); err != nil {
@@ -172,7 +172,7 @@ func TestClaimFirstSeenFallbackTieAndHash13212(t *testing.T) {
 		{rows: [][]any{{longStorage, early, "ghsa"}}},
 		{rows: [][]any{{canon, early, "ghsa"}}},
 	}}
-	tx2 := supplyChainImpactTx{tx: firstSeenFakeTx{fakeExecQueryer: fakeDB2}}
+	tx2 := newSupplyChainImpactTxForTest(firstSeenFakeTx{fakeExecQueryer: fakeDB2}, nil)
 	stamps, err := tx2.ClaimSupplyChainImpactFirstSeen(context.Background(), []supplychaincore.SupplyChainImpactFirstSeenClaim{
 		{StableKey: canon, PublishSource: "osv", FallbackKeys: []string{longFallback}},
 	}, now)
@@ -198,23 +198,23 @@ func TestClaimFirstSeenFallbackErrors13212(t *testing.T) {
 	}}
 
 	queryBoom := errors.New("fallback-query-boom")
-	txQuery := supplyChainImpactTx{tx: firstSeenFakeTx{fakeExecQueryer: &fakeExecQueryer{
+	txQuery := newSupplyChainImpactTxForTest(firstSeenFakeTx{fakeExecQueryer: &fakeExecQueryer{
 		queryResponses: []queueFakeRows{{err: queryBoom}},
-	}}}
+	}}, nil)
 	if _, err := txQuery.ClaimSupplyChainImpactFirstSeen(context.Background(), claim, now); !errors.Is(err, queryBoom) {
 		t.Fatalf("fallback query error = %v, want wrapped %v", err, queryBoom)
 	}
 
 	scanBoom := errors.New("fallback-scan-boom")
-	txScan := supplyChainImpactTx{tx: firstSeenOneShotTx{oneShotRowsQueryer: oneShotRowsQueryer{rows: &oneShotScanErrRows{scanErr: scanBoom}}}}
+	txScan := newSupplyChainImpactTxForTest(firstSeenOneShotTx{oneShotRowsQueryer: oneShotRowsQueryer{rows: &oneShotScanErrRows{scanErr: scanBoom}}}, nil)
 	if _, err := txScan.ClaimSupplyChainImpactFirstSeen(context.Background(), claim, now); !errors.Is(err, scanBoom) {
 		t.Fatalf("fallback scan error = %v, want wrapped %v", err, scanBoom)
 	}
 
 	rowBoom := errors.New("fallback-rows-boom")
-	txRows := supplyChainImpactTx{tx: firstSeenFakeTx{fakeExecQueryer: &fakeExecQueryer{
+	txRows := newSupplyChainImpactTxForTest(firstSeenFakeTx{fakeExecQueryer: &fakeExecQueryer{
 		queryResponses: []queueFakeRows{{rowErr: rowBoom}},
-	}}}
+	}}, nil)
 	if _, err := txRows.ClaimSupplyChainImpactFirstSeen(context.Background(), claim, now); !errors.Is(err, rowBoom) {
 		t.Fatalf("fallback rows.Err() = %v, want wrapped %v", err, rowBoom)
 	}

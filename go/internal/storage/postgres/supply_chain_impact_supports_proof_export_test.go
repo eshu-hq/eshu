@@ -202,12 +202,12 @@ func ProofUpsertSupports(
 
 // upsertSupports runs the maintainer's statement over a transaction.
 func upsertSupports(ctx context.Context, tx db.Transaction, factIDs []string) (supplychaincore.SupplyChainImpactSupportsWrite, error) {
-	return (&supplyChainImpactTx{tx: tx}).UpsertImpactSupports(ctx, factIDs)
+	return newSupplyChainImpactTxForTest(tx, nil).UpsertImpactSupports(ctx, factIDs)
 }
 
 // deleteRetractedSupports runs the maintainer's retraction delete over a transaction.
 func deleteRetractedSupports(ctx context.Context, tx db.Transaction, scopeID, generationID string) (int64, error) {
-	return (&supplyChainImpactTx{tx: tx}).DeleteRetractedImpactSupports(ctx, scopeID, generationID)
+	return newSupplyChainImpactTxForTest(tx, nil).DeleteRetractedImpactSupports(ctx, scopeID, generationID)
 }
 
 // ProofSupportRowsUpsertSQL returns the statement the impact writer runs

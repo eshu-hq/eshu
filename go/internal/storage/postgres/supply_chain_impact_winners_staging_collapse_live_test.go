@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
 // Live proofs for eshu-hq/eshu#10837 direction C (hot-key coalescing): the
@@ -182,10 +183,10 @@ func TestSupplyChainImpactWinnersStagingCollapseConservationLive(t *testing.T) {
 		return outcome
 	}
 	outcome := collapse(0)
-	if outcome.groups != 5 || outcome.rows != 15 {
+	if outcome.Groups != 5 || outcome.Rows != 15 {
 		t.Fatalf("collapse outcome = %+v, want {groups 5, rows 15}", outcome)
 	}
-	if outcome.split {
+	if outcome.Split {
 		t.Fatal("collapse of 15 staged rows split under the default budget")
 	}
 	// New keys set version to the staged count; captured_at is the staged
@@ -219,7 +220,7 @@ VALUES ('fact', 'fact_retract', $1, 'repo:collapse', 'digest:collapse', $2, $2)`
 		marks += 2
 	}
 	outcome = collapse(0)
-	if outcome.groups != 5 || outcome.rows != 10 {
+	if outcome.Groups != 5 || outcome.Rows != 10 {
 		t.Fatalf("second collapse outcome = %+v, want {groups 5, rows 10}", outcome)
 	}
 	version, captured, source = winnersCollapsedLogRow(t, ctx, database, pkgs[0], cve)
@@ -268,7 +269,7 @@ func TestSupplyChainImpactWinnersStagingCollapseDeletesExactlyOneRowLive(t *test
 	if err != nil {
 		t.Fatalf("collapse: %v", err)
 	}
-	if outcome.groups != 1 || outcome.rows != 1 {
+	if outcome.Groups != 1 || outcome.Rows != 1 {
 		t.Fatalf("control collapse outcome = %+v, want {groups 1, rows 1}", outcome)
 	}
 	requireStagingEmptyInTx(t, ctx, tx)
@@ -316,7 +317,7 @@ VALUES ('fact', 'fact_upsert', $1, 'repo:survive', 'digest:survive', $2, $2, 1)`
 	// The tick admits the window (snapshotting version 1) and stays open.
 	tick := begin()
 	defer func() { _ = tick.Rollback() }()
-	if _, err := admitWinnersDirtyWindow(ctx, tick, winnersDeadlockSettleBounds.dirtyRows); err != nil {
+	if _, err := admitWinnersDirtyWindow(ctx, tick, winnersDeadlockSettleBounds.DirtyRows); err != nil {
 		t.Fatalf("admit tick window: %v", err)
 	}
 
@@ -335,7 +336,7 @@ VALUES ('fact', 'fact_upsert', $1, 'repo:survive', 'digest:survive', $2, $2, 1)`
 	if err != nil {
 		t.Fatalf("collapse in tick: %v", err)
 	}
-	if outcome.groups != 1 || outcome.rows != 1 {
+	if outcome.Groups != 1 || outcome.Rows != 1 {
 		t.Fatalf("re-mark collapse outcome = %+v, want {groups 1, rows 1}", outcome)
 	}
 	for _, stmt := range []string{
@@ -354,8 +355,8 @@ VALUES ('fact', 'fact_upsert', $1, 'repo:survive', 'digest:survive', $2, $2, 1)`
 	if err != nil {
 		t.Fatalf("settle in tick: %v", err)
 	}
-	if tally.total() != 0 {
-		t.Fatalf("settle drained version sums = %d, want 0: the re-marked key must stay queued", tally.total())
+	if winners.CaptureTallyTotal(tally) != 0 {
+		t.Fatalf("settle drained version sums = %d, want 0: the re-marked key must stay queued", winners.CaptureTallyTotal(tally))
 	}
 	if skips.NotInChunk != 0 || skips.VersionMismatch != 1 {
 		t.Fatalf("settle skips = %+v, want {NotInChunk 0, VersionMismatch 1}: the re-marked key is chunked but version-moved", skips)
@@ -413,10 +414,10 @@ VALUES ('fact', 'fact_upsert', $1, 'repo:split', 'digest:split', $2, $2)`, pkg, 
 		return outcome
 	}
 	first := collapse(budget)
-	if !first.split {
+	if !first.Split {
 		t.Fatal("collapse of 300 staged rows at budget 100 did not report the wave split")
 	}
-	if first.groups != 1 || first.rows != budget {
+	if first.Groups != 1 || first.Rows != budget {
 		t.Fatalf("split collapse outcome = %+v, want {groups 1, rows 100}", first)
 	}
 	version, _, _ := winnersCollapsedLogRow(t, ctx, database, pkg, cve)
@@ -433,8 +434,8 @@ VALUES ('fact', 'fact_upsert', $1, 'repo:split', 'digest:split', $2, $2)`, pkg, 
 	if err != nil {
 		t.Fatalf("residual: %v", err)
 	}
-	if residual.count != staged-budget || !residual.oldest.Valid || residual.upperBound {
-		t.Fatalf("staging residual = (%d, valid=%v, upper=%v), want (200, valid, exact)", residual.count, residual.oldest.Valid, residual.upperBound)
+	if residual.Count != staged-budget || !residual.Oldest.Valid || residual.UpperBound {
+		t.Fatalf("staging residual = (%d, valid=%v, upper=%v), want (200, valid, exact)", residual.Count, residual.Oldest.Valid, residual.UpperBound)
 	}
 	remaining, horizon := stagingUnionRemaining(0, sql.NullTime{}, residual)
 	if remaining != staged-budget || !horizon.Valid {
@@ -444,15 +445,15 @@ VALUES ('fact', 'fact_upsert', $1, 'repo:split', 'digest:split', $2, $2)`, pkg, 
 	// The split is not a loss: the next budget-sized collapse drains the
 	// rest and the log version reaches the full staged count.
 	second := collapse(budget)
-	if !second.split {
+	if !second.Split {
 		t.Fatal("collapse of the 200-row remainder at budget 100 did not report the wave split")
 	}
 	third := collapse(budget)
-	if third.split {
+	if third.Split {
 		t.Fatal("collapse of the final 100 staged rows reported a split")
 	}
-	if third.rows != budget {
-		t.Fatalf("final collapse rows = %d, want %d", third.rows, budget)
+	if third.Rows != budget {
+		t.Fatalf("final collapse rows = %d, want %d", third.Rows, budget)
 	}
 	version, _, _ = winnersCollapsedLogRow(t, ctx, database, pkg, cve)
 	if version != staged {
@@ -561,7 +562,7 @@ func TestSupplyChainImpactWinnersStagingInterleaveDeadlockFreeLive(t *testing.T)
 				if err := tx.Commit(); err != nil {
 					t.Fatalf("writers=%d commit final drain: %v", writers, err)
 				}
-				if !outcome.split && outcome.rows == 0 {
+				if !outcome.Split && outcome.Rows == 0 {
 					return
 				}
 			}
@@ -677,7 +678,7 @@ func TestSupplyChainImpactWinnersStagingCollapseWorstPartitionCostLive(t *testin
 		t.Fatalf("commit worst-partition collapse: %v", err)
 	}
 	elapsed := time.Since(begin)
-	if outcome.groups != distinct || outcome.rows != distinct {
+	if outcome.Groups != distinct || outcome.Rows != distinct {
 		t.Fatalf("worst-partition collapse outcome = %+v, want {groups %d, rows %d}", outcome, distinct, distinct)
 	}
 	versions, depth := winnersLogVersionsOf(t, ctx, database)
@@ -695,7 +696,7 @@ func TestSupplyChainImpactWinnersStagingCollapseWorstPartitionCostLive(t *testin
 		t.Fatalf("staging dead tuples after collapse: %v", err)
 	}
 	t.Logf("worst_partition groups=%d rows=%d collapse=%s (%.6fs) heap_before=%d heap_after=%d dead_before=%d dead_after=%d",
-		outcome.groups, outcome.rows, elapsed, elapsed.Seconds(), sizeBefore, sizeAfter, deadBefore, deadAfter)
+		outcome.Groups, outcome.Rows, elapsed, elapsed.Seconds(), sizeBefore, sizeAfter, deadBefore, deadAfter)
 }
 
 // TestSupplyChainImpactWinnersStagingCollapseExplainPinsKeyOrderLive pins the

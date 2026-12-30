@@ -79,8 +79,8 @@ var ddlParityDynamicDDL = map[string]string{
 	// heads are fragments on purpose; the full table definitions live in the
 	// CREATE builds they derive from, and TestWinnersFullChunkInsertDerivationsRoundTrip
 	// pins the swap byte-for-byte.
-	"internal/storage/postgres/supply_chain_impact_winners_full_chunked.go|winnersFullChunkNarrowCreateHead|CREATE TEMP TABLE":      "head-swap derivation anchor for the chunked-full probe INSERTs",
-	"internal/storage/postgres/supply_chain_impact_winners_full_chunked.go|winnersFullChunkActiveFactsCreateHead|CREATE TEMP TABLE": "head-swap derivation anchor for the chunked-full active-facts INSERT",
+	"internal/storage/postgres/supply/winners/full_chunked.go|winnersFullChunkNarrowCreateHead|CREATE TEMP TABLE":      "head-swap derivation anchor for the chunked-full probe INSERTs",
+	"internal/storage/postgres/supply/winners/full_chunked.go|winnersFullChunkActiveFactsCreateHead|CREATE TEMP TABLE": "head-swap derivation anchor for the chunked-full active-facts INSERT",
 	// Wave 2A NF-01: GraphNodeOwnerSchemaSQL extracts the graph_node_owner
 	// CREATE TABLE (plus its PK guard block) from 001_baseline.sql at
 	// runtime, so the literal head is a search needle, not DDL the scanner

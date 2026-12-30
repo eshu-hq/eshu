@@ -71,7 +71,7 @@ prunes
 retirement purges
 (`go/internal/storage/postgres/retirement/store/purge_sql.go`: purge const block),
 winners rebuilds
-(`go/internal/storage/postgres/supply_chain_impact_winners_keyed_sql.go`: `consumeWinnersDirtyLogSQL`),
+(`go/internal/storage/postgres/supply/winners/keyed_sql.go`: `consumeWinnersDirtyLogSQL`),
 image
 identity, consumption keys, shared intents, schema and bootstrap locks,
 and the supply-chain impact transaction

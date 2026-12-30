@@ -11,8 +11,6 @@ import "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 
 var classifyGoEvidenceLockTimeout = evidence.ClassifyGoEvidenceLockTimeout
 
-var supplyChainImpactKeyPresenceFillExpr = evidence.SupplyChainImpactKeyPresenceFillExpr
-
 // NewAdvisoryGroupProjectionEnqueuer aliases the leaf declaration of the same name.
 var NewAdvisoryGroupProjectionEnqueuer = evidence.NewAdvisoryGroupProjectionEnqueuer
 

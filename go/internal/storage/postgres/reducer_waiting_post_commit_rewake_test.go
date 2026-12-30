@@ -15,6 +15,7 @@ import (
 	"time"
 
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -56,76 +57,6 @@ func (d *postCommitRewakeRecordingDB) QueryContext(ctx context.Context, query st
 		return nil, errors.New("injected wake error")
 	}
 	return &waitingWakeCountRows{reopened: reopened, cleared: reopened}, nil
-}
-
-// TestWinnersPostCommitWakeSurvivesCancelAndTimesOut pins the #11250 winners
-// post-commit re-wake contract: detached from caller cancel, bounded timeout,
-// zero-watermark no-op, and best-effort error metering.
-func TestWinnersPostCommitWakeSurvivesCancelAndTimesOut(t *testing.T) {
-	t.Parallel()
-	if WinnersPostCommitWakeTimeout <= 0 || WinnersPostCommitWakeTimeout >= reducerqueue.DefaultWaitingAuditInterval {
-		t.Fatalf("WinnersPostCommitWakeTimeout = %v, want (0, %v)", WinnersPostCommitWakeTimeout, reducerqueue.DefaultWaitingAuditInterval)
-	}
-
-	t.Run("survives canceled caller", func(t *testing.T) {
-		t.Parallel()
-		ctx, cancel := context.WithCancel(context.Background())
-		cancel()
-		fake := &postCommitRewakeRecordingDB{failOnIndex: -1, reopened: 2}
-		instruments, reader := newEnqueueInstruments(t)
-		store := NewSupplyChainImpactWinnersStore(fake).WithInstruments(instruments)
-		store.wakeWinnersWaitsAfterCommit(ctx, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
-		if len(fake.queries) != 1 || fake.queries[0] != reducerqueue.WakeWinnersWatermarkQuery {
-			t.Fatalf("queries = %q, want one reducerqueue.WakeWinnersWatermarkQuery", fake.queries)
-		}
-		if !fake.sawDeadline[0] || fake.sawCtxErr[0] != nil {
-			t.Fatalf("deadline=%v ctxErr=%v, want live bounded context", fake.sawDeadline[0], fake.sawCtxErr[0])
-		}
-		var rm metricdata.ResourceMetrics
-		if err := reader.Collect(context.Background(), &rm); err != nil {
-			t.Fatalf("collect metrics: %v", err)
-		}
-		assertCounterPresentWithLabels(t, rm, "eshu_dp_reducer_waiting_wake_total",
-			map[string]string{telemetry.MetricDimensionWaitingWakeSite: telemetry.WaitingWakeSiteWinnersPostCommit, "outcome": telemetry.WaitingWakeOutcomeReopened})
-	})
-
-	t.Run("zero watermark skips", func(t *testing.T) {
-		t.Parallel()
-		fake := &postCommitRewakeRecordingDB{failOnIndex: -1}
-		NewSupplyChainImpactWinnersStore(fake).wakeWinnersWaitsAfterCommit(context.Background(), time.Time{})
-		if len(fake.queries) != 0 {
-			t.Fatalf("queries = %d, want 0 for zero watermark", len(fake.queries))
-		}
-	})
-
-	t.Run("skip flag skips non-zero watermark", func(t *testing.T) {
-		t.Parallel()
-		fake := &postCommitRewakeRecordingDB{failOnIndex: -1}
-		store := NewSupplyChainImpactWinnersStore(fake)
-		store.skipWinnersPostCommitWake = true
-		store.wakeWinnersWaitsAfterCommit(context.Background(), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
-		if len(fake.queries) != 0 {
-			t.Fatalf("queries = %d, want 0 when skipWinnersPostCommitWake is set", len(fake.queries))
-		}
-	})
-
-	t.Run("timeout bounds and meters error", func(t *testing.T) {
-		t.Parallel()
-		fake := &postCommitRewakeRecordingDB{failOnIndex: -1, block: true}
-		instruments, reader := newEnqueueInstruments(t)
-		store := NewSupplyChainImpactWinnersStore(fake).WithInstruments(instruments)
-		start := time.Now()
-		store.wakeWinnersWaitsAfterCommitWithin(context.Background(), time.Now().UTC(), 40*time.Millisecond)
-		if time.Since(start) > 5*time.Second {
-			t.Fatalf("post-commit wake exceeded timeout bound")
-		}
-		var rm metricdata.ResourceMetrics
-		if err := reader.Collect(context.Background(), &rm); err != nil {
-			t.Fatalf("collect metrics: %v", err)
-		}
-		assertCounterPresentWithLabels(t, rm, "eshu_dp_reducer_waiting_wake_total",
-			map[string]string{telemetry.MetricDimensionWaitingWakeSite: telemetry.WaitingWakeSiteWinnersPostCommit, "outcome": telemetry.WaitingWakeOutcomeError})
-	})
 }
 
 // TestRelationshipActivationPostCommitWakeSurvivesCancelAndContinuesOnError
@@ -240,34 +171,6 @@ func TestPhaseWaitsPostCommitWakeRunsCoarseAndExactSurvivesCancel(t *testing.T) 
 	})
 }
 
-func TestShouldWakeWinnersShard(t *testing.T) {
-	t.Parallel()
-	t1 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
-	t2 := t1.Add(time.Minute)
-	cases := []struct {
-		name            string
-		shardID         int
-		prevGlobal      time.Time
-		globalWatermark time.Time
-		want            bool
-	}{
-		{name: "zero global never wakes shard 0", shardID: 0, prevGlobal: t1, globalWatermark: time.Time{}, want: false},
-		{name: "shard 0 wakes even when global unchanged", shardID: 0, prevGlobal: t1, globalWatermark: t1, want: true},
-		{name: "non-zero shard wakes on first global watermark", shardID: 3, prevGlobal: time.Time{}, globalWatermark: t1, want: true},
-		{name: "non-zero shard wakes when global advances", shardID: 3, prevGlobal: t1, globalWatermark: t2, want: true},
-		{name: "non-zero shard skips when global unchanged", shardID: 3, prevGlobal: t1, globalWatermark: t1, want: false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			if got := shouldWakeWinnersShard(tc.shardID, tc.prevGlobal, tc.globalWatermark); got != tc.want {
-				t.Fatalf("shouldWakeWinnersShard(%d, %v, %v) = %v, want %v",
-					tc.shardID, tc.prevGlobal, tc.globalWatermark, got, tc.want)
-			}
-		})
-	}
-}
-
 func TestWinnersFullSweepPostCommitWakeLogsWarnOnlyOnError(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -285,7 +188,7 @@ func TestWinnersFullSweepPostCommitWakeLogsWarnOnlyOnError(t *testing.T) {
 			logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn}))
 			instruments, reader := newEnqueueInstruments(t)
 			store := NewSupplyChainImpactWinnersStore(&requeueWakeFake{reopened: 1, commitErr: tc.commitErr}).WithInstruments(instruments).WithLogger(logger)
-			err := store.wakeWinnersFullSweepAfterCommit(context.Background(), time.Unix(1000, 0).UTC())
+			err := winners.WakeFullSweepAfterCommit(store, context.Background(), time.Unix(1000, 0).UTC())
 			if (err != nil) != tc.wantWarn {
 				t.Fatalf("err = %v, wantErr = %v", err, tc.wantWarn)
 			}

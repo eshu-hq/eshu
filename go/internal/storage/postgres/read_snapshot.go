@@ -44,13 +44,3 @@ var (
 	reducerClaimReadinessGateForGenerationSQL      = pgshared.ReducerClaimReadinessGateForGenerationSQL
 	reducerClaimReadinessAcceptanceUnitSQL         = pgshared.ReducerClaimReadinessAcceptanceUnitSQL
 )
-
-// The winners-wake contention classification and the context-bounded sleep
-// live in internal/pgshared (Waves 1A-0 and 1A-L3, #13538); root callers
-// keep the historical unexported names through these aliases.
-const (
-	defaultWinnersWakeLockTimeout = pgshared.DefaultWinnersWakeLockTimeout
-	winnersWakeLockTimeoutSQL     = pgshared.WinnersWakeLockTimeoutSQL
-)
-
-var classifyWinnersWakeError = pgshared.ClassifyWinnersWakeError

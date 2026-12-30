@@ -10,7 +10,7 @@
 # handler (go/internal/reducer/advisory/group/handler.go) loads no
 # facts of its own scope. It reads the canonical winners read model
 # through FactStore.QualifyingAdvisoryGroupWinners
-# (go/internal/storage/postgres/supply_chain_impact_advisory_group_winners.go),
+# (go/internal/storage/postgres/supply/winners/advisory_group_reader.go),
 # which LEFT JOINs fact_records on winner_fact_id for the purl and the
 # provenance members. An ACCESS EXCLUSIVE lock on fact_records
 # therefore holds the handler genuinely in flight in that read, after

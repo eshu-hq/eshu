@@ -449,7 +449,8 @@
 // lease-fenced CAS delete/release/backoff where dirty_version owns retries and
 // separates requeued bumps from lease_lost takeovers.
 //
-// SupplyChainImpactWinnersStore.ResweepWinnersUnlessCurrent runs the guarded
+// SupplyChainImpactWinnersStore.ResweepWinnersUnlessCurrent (supply/winners
+// leaf, aliased at root) runs the guarded
 // winners full as a bounded sweep (#11119): a start transaction, short batch
 // transactions over an identifier-edged cursor persisted in the
 // supply_chain_impact_winners_full_sweep row (migration 371), and one final

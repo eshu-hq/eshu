@@ -29,7 +29,7 @@ All must hold, else NO-GO:
    frozen. The authority is `contract_version` in
    `supply_chain_impact_winners_materialization`: it must equal the pinned
    binary's `SupplyChainImpactWinnersContractVersion` (defined in
-   `go/internal/storage/postgres/supply_chain_impact_winners_contract.go`;
+   `go/internal/storage/postgres/supply/winners/contract.go`;
    read it from the commit the QA image was built from, and do not copy a
    number into a booking). No winners full resweep may be in flight. The image
    pin stays frozen from the moment the full records the contract until the

@@ -166,7 +166,7 @@ func TestSupplyChainImpactWinnersFullSweepResumesAndRacesLive(t *testing.T) {
 	}
 	fullSweepDamage(t, h)
 	for i, want := range []string{"started", "batch", "batch"} {
-		got, err := h.store.WinnersFullSweepStepForTest(h.ctx, 1)
+		got, err := postgres.WinnersFullSweepStepForTest(h.ctx, h.store, 1)
 		if err != nil || got != want {
 			t.Fatalf("step %d = %q, %v; want %q", i, got, err, want)
 		}

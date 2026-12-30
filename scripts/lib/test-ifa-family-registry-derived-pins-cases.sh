@@ -406,5 +406,11 @@ run_ifa_family_registry_fixture_wiring_cases() {
 	[[ "${checked}" -ge 5 ]] \
 		|| fail "fixture wiring: checked only ${checked} family/ies; ifa_family_registry_names discovery has collapsed"
 
+	# Confirm advisory_group row and pin comments cite the live supply/winners reader path.
+	for advisory_meta in "${repo_root}/scripts/lib/ifa_family_registry/rows/34_advisory_group.sh" "${ifa_family_registry_pins_dir}/advisory_group.sh"; do
+		rg -q 'go/internal/storage/postgres/supply/winners/advisory_group_reader\.go' "${advisory_meta}" \
+			|| fail "advisory_group citation in ${advisory_meta} does not point at supply/winners/advisory_group_reader.go"
+	done
+
 	printf 'fixture wiring: %d family/ies confirmed CASSETTE_VAR/EXPECTED_VAR resolve to an existing on-disk fixture\n' "${checked}"
 }

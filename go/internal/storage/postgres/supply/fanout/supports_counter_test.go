@@ -101,3 +101,42 @@ func TestSupplyChainImpactTxCountsSupportRowsOnlyAfterCommit(t *testing.T) {
 		})
 	}
 }
+
+func TestViewSupplyChainImpactTxCommitAndRollback(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	inst, reader := supportsReaderMetrics(t)
+
+	innerCommit := &captureProbeTx{}
+	view := ViewSupplyChainImpactTx(innerCommit, inst, ctx, nil, 0, 0)
+	if view.TX() != innerCommit || view.Instruments() != inst {
+		t.Fatal("ViewSupplyChainImpactTx did not retain TX and Instruments")
+	}
+	view.RecordRetractedImpactSupports(ctx, 4)
+	if err := view.Commit(); err != nil {
+		t.Fatalf("Commit() error = %v", err)
+	}
+	want := map[string]int64{telemetry.SupplyChainImpactSupportsSourceWriter + "/" + telemetry.SupplyChainImpactSupportsActionDeleted: 4}
+	if got := supportsRowsByActionAndSource(t, reader); !reflect.DeepEqual(got, want) {
+		t.Fatalf("committed support rows = %v, want %v", got, want)
+	}
+
+	innerRollback := &captureProbeTx{}
+	rolled := ViewSupplyChainImpactTx(innerRollback, inst, ctx, nil, 0, 0)
+	rolled.RecordRetractedImpactSupports(ctx, 9)
+	rolled.RecordStoredKeyMissing(ctx, 2)
+	rolled.RecordStoredKeyFallback(ctx, 3)
+	if err := rolled.Rollback(); err != nil {
+		t.Fatalf("Rollback() error = %v", err)
+	}
+	if rolled.pendingSupports != nil || rolled.pendingStoredKeyMissing != 0 || rolled.pendingStoredKeyFallback != 0 {
+		t.Fatalf("Rollback() left pending state: supports=%v missing=%d fallback=%d",
+			rolled.pendingSupports, rolled.pendingStoredKeyMissing, rolled.pendingStoredKeyFallback)
+	}
+	if err := rolled.Commit(); err != nil {
+		t.Fatalf("stub Commit() after Rollback() error = %v", err)
+	}
+	if got := supportsRowsByActionAndSource(t, reader); !reflect.DeepEqual(got, want) {
+		t.Fatalf("rolled back support rows changed counter to %v, want %v", got, want)
+	}
+}

@@ -87,7 +87,7 @@ func TestSupplyChainImpactWinnersStagingLateSeqSurvivesRangedCollapseLive(t *tes
 	if err != nil {
 		t.Fatalf("fold: %v", err)
 	}
-	if outcome.rows != 3 || outcome.groups != 3 {
+	if outcome.Rows != 3 || outcome.Groups != 3 {
 		t.Fatalf("fold = %+v, want the 3 committed rows only (the below row sits under lo)", outcome)
 	}
 	workMem, err := scanWinnersStagingText(ctx, tick, readWinnersStagingWorkMemSQL, "read work_mem")
@@ -113,10 +113,10 @@ func TestSupplyChainImpactWinnersStagingLateSeqSurvivesRangedCollapseLive(t *tes
 	if err != nil {
 		t.Fatalf("residual: %v", err)
 	}
-	if residual.count != 3 || residual.upperBound || !residual.oldest.Valid {
+	if residual.Count != 3 || residual.UpperBound || !residual.Oldest.Valid {
 		t.Fatalf("residual = %+v, want 3 exact rows (below, inside, mid) with a minimum", residual)
 	}
-	candidate, err := horizonCandidate(residual.oldest)
+	candidate, err := horizonCandidate(residual.Oldest)
 	if err != nil {
 		t.Fatalf("horizon: %v", err)
 	}
@@ -152,7 +152,7 @@ func TestSupplyChainImpactWinnersStagingLateSeqSurvivesRangedCollapseLive(t *tes
 	if err := next.Commit(); err != nil {
 		t.Fatalf("commit next tick: %v", err)
 	}
-	if folded.rows != 3 || folded.split {
+	if folded.Rows != 3 || folded.Split {
 		t.Fatalf("next collapse = %+v, want the 3 late rows folded", folded)
 	}
 	versions, _ := winnersLogVersionsOf(t, ctx, database)
