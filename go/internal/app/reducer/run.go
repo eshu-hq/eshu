@@ -58,7 +58,7 @@ func Run(parent context.Context) error {
 		_ = providers.Shutdown(context.Background())
 	}()
 
-	logger := telemetry.NewLogger(bootstrap, "reducer", "reducer")
+	logger := newCanonicalLogger(bootstrap, nil)
 	tracer := providers.TracerProvider.Tracer(telemetry.DefaultSignalName)
 	meter := providers.MeterProvider.Meter(telemetry.DefaultSignalName)
 	instruments, err := telemetry.NewInstruments(meter)

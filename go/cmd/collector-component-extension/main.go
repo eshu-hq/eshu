@@ -7,6 +7,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -52,7 +53,7 @@ func main() {
 		fallback.Error("collector bootstrap failed", "event_name", "runtime.startup.failed", "error", err)
 		os.Exit(1)
 	}
-	logger := telemetry.NewLogger(bootstrap, serviceName, serviceName)
+	logger := newCanonicalLogger(bootstrap, nil)
 
 	opts, err := parseArgs(os.Args[1:])
 	if err != nil {
@@ -104,7 +105,7 @@ func run(parent context.Context, opts launchOptions) error {
 		_ = providers.Shutdown(context.Background())
 	}()
 
-	logger := telemetry.NewLogger(bootstrap, "collector-component-extension", "collector-component-extension")
+	logger := newCanonicalLogger(bootstrap, nil)
 	tracer := providers.TracerProvider.Tracer(telemetry.DefaultSignalName)
 	meter := providers.MeterProvider.Meter(telemetry.DefaultSignalName)
 	instruments, err := telemetry.NewInstruments(meter)
@@ -171,4 +172,18 @@ func run(parent context.Context, opts launchOptions) error {
 	defer stop()
 
 	return service.Run(ctx)
+}
+
+// newCanonicalLogger builds the canonical JSON logger and binds it as
+// slog.Default, so package-level slog calls and helpers that fall back
+// to slog.Default emit canonical records instead of Go's plain-text
+// handler output (#13579). A nil writer uses the canonical destination;
+// tests pass a capture buffer.
+func newCanonicalLogger(bootstrap telemetry.Bootstrap, writer io.Writer) *slog.Logger {
+	logger := telemetry.NewLogger(bootstrap, serviceName, serviceName)
+	if writer != nil {
+		logger = telemetry.NewLoggerWithWriter(bootstrap, serviceName, serviceName, writer)
+	}
+	slog.SetDefault(logger)
+	return logger
 }

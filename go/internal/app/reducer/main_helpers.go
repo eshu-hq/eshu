@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"io"
 	"log/slog"
 	"sync/atomic"
 	"time"
@@ -320,4 +321,18 @@ func newReducerFactStore(
 		store = postgres.NewFactStoreWithIdentityCache(database, identityCache)
 	}
 	return store.WithInstruments(instruments).WithLogger(logger)
+}
+
+// newCanonicalLogger builds the canonical JSON logger and binds it as
+// slog.Default, so package-level slog calls and helpers that fall back
+// to slog.Default emit canonical records instead of Go's plain-text
+// handler output (#13579). A nil writer uses the canonical destination;
+// tests pass a capture buffer.
+func newCanonicalLogger(bootstrap telemetry.Bootstrap, writer io.Writer) *slog.Logger {
+	logger := telemetry.NewLogger(bootstrap, "reducer", "reducer")
+	if writer != nil {
+		logger = telemetry.NewLoggerWithWriter(bootstrap, "reducer", "reducer", writer)
+	}
+	slog.SetDefault(logger)
+	return logger
 }
