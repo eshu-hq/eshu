@@ -32,7 +32,7 @@
 // (TestEveryReadinessFailureClassIsEnrolled in internal/storage/postgres,
 // which walks internal/reducer and its immediate subdirectories only) can
 // see it. code/value/refresh.Handler runs its own SQL fence
-// (storage/postgres.ValueFlowInputsLivenessStore) directly; it does not call
+// (storage/reducerqueue.ValueFlowInputsLivenessStore) directly; it does not call
 // CheckProducerReadinessBeforeLoad or go through the dependency catalog.
 //
 // This package imports internal/reducer/contract (the dependency-neutral

@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -103,12 +105,8 @@ func TestReducerQueueClaimWaitsForEC2BlockDeviceKMSPostureDualReadinessBehavior(
 				instanceNodeReady: tc.instanceNodeReady,
 				resourceNodeReady: tc.resourceNodeReady,
 			}
-			queue := ReducerQueue{
-				database:      database,
-				LeaseOwner:    "test-owner",
-				LeaseDuration: time.Minute,
-				Now:           func() time.Time { return now },
-			}
+			queue := reducerqueue.NewReducerQueue(database, "test-owner", time.Minute)
+			queue.Now = func() time.Time { return now }
 
 			intent, claimed, err := queue.Claim(context.Background())
 			if err != nil {

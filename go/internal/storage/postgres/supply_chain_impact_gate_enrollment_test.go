@@ -132,16 +132,21 @@ func proofsMissingFromFilters(t *testing.T, filters []string, proofs []string) [
 	return missing
 }
 
+// postgresContentionGateStepPattern matches every workflow step that runs the
+// root storage/postgres suite or the Wave 1A-L3 extracted queue suites
+// (queue/projector, queue/reducer) under the shared contention-gate DSN set.
+var postgresContentionGateStepPattern = regexp.MustCompile(`go test \./internal/storage/postgres/(?:queue/(?:projector|reducer)/)? -run`)
+
 // reducerContentionGateRunFilters returns the -run pattern of every step that
-// runs the Postgres suite: the main filter plus the stress step's filter.
+// runs the Postgres suite: the main filter, the queue leaf filters, plus the
+// stress step's filter.
 func reducerContentionGateRunFilters(t *testing.T, workflow string) []string {
 	t.Helper()
-	const marker = "go test ./internal/storage/postgres/ -run"
 	expression := regexp.MustCompile(`-run '([^']+)'`)
 	steps := regexp.MustCompile(`(?m)^      - name:`).Split(workflow, -1)
 	var filters []string
 	for _, step := range steps {
-		if !strings.Contains(step, marker) {
+		if !postgresContentionGateStepPattern.MatchString(step) {
 			continue
 		}
 		match := expression.FindStringSubmatch(step)

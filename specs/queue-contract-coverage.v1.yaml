@@ -41,9 +41,9 @@ rows:
     tag: ~
     reason: "Sixteen workers claim 512 single-generation scopes per round with zero double-grant, miss or deadlock (#7473 full guard, #7469 marked guard); enrolled in the live-postgres-readiness runner"
     proving_tests:
-      - file: go/internal/storage/postgres/projector_queue_claim_full_guard_contention_live_test.go
+      - file: go/internal/storage/postgres/queue/projector/claim_full_guard_contention_live_test.go
         tests: [TestProjectorClaimFullGuardContention]
-      - file: go/internal/storage/postgres/projector_queue_claim_marked_guard_contention_live_test.go
+      - file: go/internal/storage/postgres/queue/projector/claim_marked_guard_contention_live_test.go
         tests: [TestProjectorClaimMarkedGuardContention]
 
   - contract_ref: claim:evalplanqual-recheck
@@ -67,7 +67,7 @@ rows:
     tag: ~
     reason: "A stale claim heartbeat race resolves by expiry; the replacement claim completes while the stale heartbeat and ACK are rejected (#8009); enrolled in the live-postgres-readiness runner"
     proving_tests:
-      - file: go/internal/storage/postgres/reducer_queue_batch_ack_reclaim_live_test.go
+      - file: go/internal/storage/postgres/queue/reducer/batch_ack_reclaim_live_test.go
         tests: [TestReducerQueueExpiryInterleaveLive]
 
   - contract_ref: lease:fencing-monotonic
@@ -78,7 +78,7 @@ rows:
     tag: ~
     reason: "Write-started fence sync admits the fenced holder and a missing fence refuses the commit, so a stale holder can never fence past a newer one; a stale holder's Heartbeat, write marker, retry Fail, dead-letter Fail and Ack are refused after a reconcile re-open, a refinalize rerun, and on a sibling row of the same generation, because no writer lowers attempt_count and every fence names work_item_id (#11185); the marker fence proof is enrolled in the live-postgres-readiness runner, and the #11185 stale-holder, attempt-floor and re-open race proofs in the daily and PR-triggered postgres-scheduled claim group"
     proving_tests:
-      - file: go/internal/storage/postgres/projector_queue_claim_marker_fence_live_test.go
+      - file: go/internal/storage/postgres/queue/projector/claim_marker_fence_live_test.go
         tests: [TestMarkProjectionWriteStartedFenceSync, TestMarkProjectionWriteStartedMissingFenceRefuses]
       - file: go/internal/storage/postgres/projector_queue_stale_holder_fence_live_test.go
         tests: [TestProjectorStaleHolderRejectedAfterReprojectLive, TestProjectorStaleHolderRejectedAfterRefinalizeRerunLive, TestProjectorStaleHolderRejectedOnSiblingRowLive]
@@ -95,9 +95,9 @@ rows:
     tag: ~
     reason: "A superseded-only ACK is rejected and leaves the row claimed while the duplicate-claim batch acks the survivor (#8009, live-postgres-readiness); projector superseded generations roll back and keep owner and attempt fences (verified daily PostgreSQL liveness proof, postgres-scheduled)"
     proving_tests:
-      - file: go/internal/storage/postgres/reducer_queue_batch_ack_reclaim_live_test.go
+      - file: go/internal/storage/postgres/queue/reducer/batch_ack_reclaim_live_test.go
         tests: [TestReducerQueueAckBatchFencesSupersededClaimLive]
-      - file: go/internal/storage/postgres/projector_queue_ack_superseded_live_test.go
+      - file: go/internal/storage/postgres/queue/projector/ack_superseded_live_test.go
         tests: [TestProjectorAckRefusesSupersededGeneration, TestProjectorAckRefusesGenerationSupersededAfterClaim, TestProjectorAckSupersededMarkKeepsOwnerAndAttemptFences]
 
   - contract_ref: batch:rank-once-equivalence
@@ -108,7 +108,7 @@ rows:
     tag: ~
     reason: "The rank-once rewrite differential proves the pre/post-rewrite candidate set and order match on disposable Postgres; enrolled in the live-postgres-readiness runner"
     proving_tests:
-      - file: go/internal/storage/postgres/reducer_queue_batch_rank_once_diff_live_test.go
+      - file: go/internal/storage/postgres/queue/reducer/batch_rank_once_diff_live_test.go
         tests: [TestClaimBatchRankOnceRewriteMatchesPreRewriteCandidateSetAndOrder]
 
   - contract_ref: batch:fairness-order
@@ -119,9 +119,9 @@ rows:
     tag: ~
     reason: "ClaimBatch never starves newer domains behind older backlogs and never fills workers from one noisy source, proved on disposable Postgres; enrolled in the live-postgres-readiness runner"
     proving_tests:
-      - file: go/internal/storage/postgres/reducer_queue_domain_fairness_live_test.go
+      - file: go/internal/storage/postgres/queue/reducer/domain_fairness_live_test.go
         tests: [TestClaimBatchDoesNotStarveNewerDomainsBehindOlderBacklog, TestClaimBatchFairnessRankExcludesNonClaimableRows]
-      - file: go/internal/storage/postgres/projector_queue_source_fairness_live_test.go
+      - file: go/internal/storage/postgres/queue/projector/source_fairness_live_test.go
         tests: [TestProjectorQueueClaimOrdersBySourceFairness, TestProjectorQueueClaimDoesNotFillWorkersFromOneNoisySource, TestReducerQueueBatchClaimOrdersBySourceFairnessWithinDomain, TestReducerQueueBatchDoesNotStarveNewerSourceWithinDomain]
 
   - contract_ref: retry:non-counting-deferral
@@ -132,7 +132,7 @@ rows:
     tag: ~
     reason: "Admission-timeout Fail retries against the separate admission budget without consuming the projection attempt budget and dead-letters only when that budget is exhausted, proved on live Postgres: the exhaustion test pins admission retry on an exhausted projection budget and dead-letter with admission_timeout class on the Nth wait, the cycle test pins the admission counter +1 and refund-to-dead-letter at refunded exhaustion, the race test pins exactly-once admission increments, and the refinalize test pins the kept attempt_count with the replay baseline set to it and the admission counter reset to 0; verified daily and PR-triggered liveness proof in the postgres-scheduled runner"
     proving_tests:
-      - file: go/internal/storage/postgres/projector_queue_admission_budget_live_test.go
+      - file: go/internal/storage/postgres/queue/projector/admission_budget_live_test.go
         tests: [TestProjectorQueueAdmissionBudgetLiveCycle, TestProjectorQueueAdmissionBudgetExhaustionDeadLettersLive, TestProjectorQueueAdmissionFailAdmitsExactlyOnceUnderRace, TestProjectorQueueAdmissionRefinalizeCycleLive]
 
   - contract_ref: deadletter:replay-state
@@ -154,7 +154,7 @@ rows:
     tag: ~
     reason: "Concurrent claimers on a shared conflict key fence to one holder while disjoint keys proceed and the fenced sibling becomes claimable after ack; the 10879 lease mirror pins the one-per-group uniqueness the same way; enrolled in the live-postgres-readiness runner"
     proving_tests:
-      - file: go/internal/storage/postgres/reducer_queue_conflict_claim_proof_live_test.go
+      - file: go/internal/storage/postgres/queue/reducer/conflict_claim_proof_live_test.go
         tests: [TestReducerClaimFencesConcurrentClaimersOnSharedConflictKey, TestReducerClaimAllowsConcurrentClaimersOnDisjointConflictKeys, TestReducerClaimFencedSiblingBecomesClaimableAfterAck]
 
   - contract_ref: batch:fail-batch
@@ -165,7 +165,7 @@ rows:
     tag: ~
     reason: "A 64-intent FailBatch at the production batch cap (Workers*4 max 64), all-wide on 600-scope fences with 156-byte code-derived maxima work_item_ids plus one 5000-byte Unrepresentable blocking id, parks every representable item under the 2000-byte index-row budget with the queue rows retrying and returns nil with no 54000; the 4-intent fixture proved the mechanism, the scaled case proves the cap (#11354 row batch:fail-batch; remote shape probe unreachable from this host so parameters are code-derived from reducerWorkItemID and the realistic-id shape, remote Postgres version parity a follow-up); enrolled in the live-postgres-readiness runner"
     proving_tests:
-      - file: go/internal/storage/postgres/reducer_queue_batch_wide_fail_live_test.go
+      - file: go/internal/storage/postgres/queue/reducer/batch_wide_fail_live_test.go
         tests: [TestFailBatchWideBlockingSetParksCleanlyLive, TestFailBatchScaledAllWideParksCleanlyLive]
 
   - contract_ref: claim:duplicate-enqueue
@@ -176,7 +176,7 @@ rows:
     tag: ~
     reason: "Eight concurrent Enqueue calls for one scope generation collapse to exactly one pending row via ON CONFLICT (work_item_id) DO NOTHING with no error, and disjoint scope generations both land concurrently; enrolled in the live-postgres-readiness runner"
     proving_tests:
-      - file: go/internal/storage/postgres/projector_queue_duplicate_enqueue_proof_live_test.go
+      - file: go/internal/storage/postgres/queue/projector/duplicate_enqueue_proof_live_test.go
         tests: [TestProjectorEnqueueCollapsesConcurrentDuplicateWorkItems, TestProjectorEnqueueAdmitsDisjointGenerationsConcurrently]
 
 symbols:

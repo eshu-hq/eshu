@@ -23,6 +23,8 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	"github.com/eshu-hq/eshu/go/internal/testutil/impactdigest"
 )
 
@@ -110,7 +112,7 @@ func (f *impactFamily) seed() {
 		}
 	}
 
-	projectorQueue := postgres.NewProjectorQueue(postgres.SQLDB{DB: f.db}, "family-projector", time.Minute)
+	projectorQueue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: f.db}, "family-projector", time.Minute)
 	factStore := postgres.NewFactStore(postgres.SQLDB{DB: f.db})
 	reducerQueue := f.queue("family-seeder", time.Minute)
 	for {
@@ -146,8 +148,8 @@ func (f *impactFamily) seed() {
 // queue is a reducer queue over the family's database claiming only impact work. lease is the production field: the
 // fault cells pass a short REAL lease and rely on real elapsed time, never an injected clock (a fake clock would create a
 // lease state the owed marker's database-clock fence cannot have).
-func (f *impactFamily) queue(owner string, lease time.Duration) postgres.ReducerQueue {
-	q := postgres.NewReducerQueue(postgres.SQLDB{DB: f.db}, owner, lease)
+func (f *impactFamily) queue(owner string, lease time.Duration) reducerqueue.ReducerQueue {
+	q := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: f.db}, owner, lease)
 	q.RetryDelay, q.MaxAttempts = 200*time.Millisecond, 5
 	q.ClaimDomains = []reducercontract.Domain{reducercontract.DomainSupplyChainImpact}
 	return q
@@ -157,7 +159,7 @@ func (f *impactFamily) queue(owner string, lease time.Duration) postgres.Reducer
 // fan-out store carries the worker's own lease owner, which the owed marker's lease fence compares).
 type familyWorker struct {
 	family  *impactFamily
-	queue   postgres.ReducerQueue
+	queue   reducerqueue.ReducerQueue
 	handler supplychaincore.SupplyChainImpactHandler
 	fanOut  postgres.SupplyChainImpactFanOutStore
 }
@@ -394,7 +396,7 @@ func rowVersionsEqual(a, b map[string]map[string]string) []string {
 // attempt_count to 0
 // (go/internal/storage/postgres/supply/fanout/reopen.go) and each
 // claim increments it
-// (go/internal/storage/postgres/reducer_queue_readiness_sql.go), so a
+// (go/internal/storage/postgres/queue/reducer/readiness_sql.go), so a
 // legitimate reopen rerun claims stamped at attempt 1 of a new cycle, while a
 // reclaim or double claim of the same cycle claims at attempt 2 or later and
 // must fail even when it carries the cycle's stamp. A reclaim inherits the

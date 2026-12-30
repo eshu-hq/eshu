@@ -28,7 +28,7 @@
 IFA_FAMILY_BLOCKER_KIND[ec2_uses_profile]="table_lock:fact_records"
 IFA_FAMILY_WAIT_STAGE[ec2_uses_profile]="handler"
 # The fact_work_items.domain the projector fans this family out under, taken
-# from go/internal/storage/postgres/reducer_queue_readiness_sql.go's readiness
+# from go/internal/storage/postgres/queue/reducer/readiness_sql.go's readiness
 # rows naming the same domain (:252-253), and corroborated by the domain
 # definition (MaterializationDomainDefinition in
 # go/internal/reducer/ec2usesprofile/ec2_uses_profile_materialization.go:35).

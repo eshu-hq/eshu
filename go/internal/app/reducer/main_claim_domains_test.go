@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -43,9 +45,9 @@ func TestBuildReducerServiceWiresReducerClaimDomains(t *testing.T) {
 		t.Fatalf("buildReducerService() error = %v, want nil", err)
 	}
 
-	queue, ok := service.WorkSource.(postgres.ReducerQueue)
+	queue, ok := service.WorkSource.(reducerqueue.ReducerQueue)
 	if !ok {
-		t.Fatalf("work source type = %T, want postgres.ReducerQueue", service.WorkSource)
+		t.Fatalf("work source type = %T, want reducerqueue.ReducerQueue", service.WorkSource)
 	}
 	want := []reducercontract.Domain{
 		reducer.DomainSQLRelationshipMaterialization,

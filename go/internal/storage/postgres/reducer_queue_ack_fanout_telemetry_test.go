@@ -13,11 +13,13 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	completionstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/attribute"
@@ -44,7 +46,8 @@ func TestReducerContentionGateAckFanoutTelemetryLive(t *testing.T) {
 		t.Fatal(err)
 	}
 	observed, reader, spans := ackFanoutTelemetryDB(t, SQLDB{DB: database})
-	queue := ReducerQueue{database: observed, LeaseOwner: "telemetry-ack", LeaseDuration: time.Minute, Now: func() time.Time { return now }}
+	queue := reducerqueue.NewReducerQueue(observed, "telemetry-ack", time.Minute)
+	queue.Now = func() time.Time { return now }
 	if err := queue.AckBatch(ctx, []reducercontract.Intent{{IntentID: id, Domain: reducer.DomainSupplyChainImpact, ClaimedAt: &now}}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +85,7 @@ func TestReducerContentionGateAckFanoutTelemetryLive(t *testing.T) {
 func TestReducerContentionGateAckFanoutTelemetryErrors(t *testing.T) {
 	cause := &pgconn.PgError{Code: "40P01", Message: "controlled telemetry failure"}
 	observed, reader, spans := ackFanoutTelemetryDB(t, &instrumentedTestExecQueryer{execErr: cause, queryErr: cause})
-	queue := ReducerQueue{database: observed, LeaseOwner: "telemetry-ack", LeaseDuration: time.Minute}
+	queue := reducerqueue.NewReducerQueue(observed, "telemetry-ack", time.Minute)
 	err := queue.AckBatch(t.Context(), []reducercontract.Intent{{IntentID: "telemetry-error", Domain: reducer.DomainSupplyChainImpact}}, nil)
 	if !errors.Is(err, cause) {
 		t.Fatalf("ACK error=%v", err)

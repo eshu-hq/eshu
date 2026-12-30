@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
@@ -108,7 +110,7 @@ WHERE generation.generation_id = 'gen-old'`).Scan(&status, &activatedAt, &ingest
 	}
 	assertPublished("after re-commit")
 
-	queue := NewProjectorQueue(SQLDB{DB: database}, "proof-worker", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "proof-worker", time.Minute)
 	oldWork := projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: "scope-recommit"},
 		Generation:   scope.ScopeGeneration{GenerationID: "gen-old"},

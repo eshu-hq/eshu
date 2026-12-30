@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -108,7 +110,8 @@ ON CONFLICT (scope_id) DO UPDATE SET active_generation_id = EXCLUDED.active_gene
 		ClaimedExecer: ContainerImageIdentityClaimedExecer{DB: SQLDB{DB: db}},
 		Now:           func() time.Time { return now },
 	}
-	queue := ReducerQueue{database: SQLDB{DB: db}, LeaseOwner: owner, LeaseDuration: time.Minute, Now: func() time.Time { return now }}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+	queue.Now = func() time.Time { return now }
 	publish := func(epoch int64, ts time.Time, decision containerimage.ContainerImageIdentityDecision) containerimage.ContainerImageIdentityWriteResult {
 		t.Helper()
 		queue.Now = func() time.Time { return ts }
@@ -207,7 +210,8 @@ func TestCrossScopeCompletionOptionCTargetedFanoutLive(t *testing.T) {
 		owner       = "worker-11920-optc"
 		fanoutOwner = "fanout-11920-optc"
 	)
-	queue := ReducerQueue{database: SQLDB{DB: db}, LeaseOwner: owner, LeaseDuration: time.Minute, Now: func() time.Time { return now }}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+	queue.Now = func() time.Time { return now }
 	ackSCI := func(id, scopeID string, interest *reducercontract.CrossScopeInterest) {
 		t.Helper()
 		genID := "gen-" + id

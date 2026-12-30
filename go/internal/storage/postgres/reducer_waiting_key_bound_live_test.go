@@ -14,12 +14,14 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11256 wide verdict sets through the real queue: ReducerQueue.Fail parks one wait row for 600 blockers and for one blocker beside 600 read-set repositories, Service.Run keeps going past a wide deferral and stops cleanly on shutdown, and a wait row parked before the key bound still wakes and audits
+//eshu:readiness:reason #11256 wide verdict sets through the real queue: reducerqueue.ReducerQueue.Fail parks one wait row for 600 blockers and for one blocker beside 600 read-set repositories, Service.Run keeps going past a wide deferral and stops cleanly on shutdown, and a wait row parked before the key bound still wakes and audits
 //eshu:readiness:env ESHU_POSTGRES_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
 
 // realShapeScopeIDs returns n distinct sorted scope IDs of the shape the git
@@ -78,7 +80,7 @@ func claimAndFailWide(t *testing.T, ctx context.Context, db *sql.DB, itemID stri
 }
 
 // TestFailParksAWideVerdictSetLive reproduces the btree key limit through the
-// real ReducerQueue.Fail on the migrated schema (#11256). A narrowed
+// real reducerqueue.ReducerQueue.Fail on the migrated schema (#11256). A narrowed
 // deferral's wait key carries the verdict-time blocking set and read set.
 // The key is part of two btree indexes (the primary key and the wake index,
 // migration 316), so a set of a few hundred git scope IDs, or one blocker
@@ -227,7 +229,7 @@ func TestOldShapeWideWaitRowStillWakesAndAuditsLive(t *testing.T) {
 		seedNarrowWaitScope(t, ctx, db, scope, "gen-"+scope, "active", at)
 		seedNarrowRetryRow(t, ctx, db, itemID, scope, "gen-"+scope,
 			"workload_materialization", reducer.WorkloadMaterializationResolutionNotReadyFailureClass, at)
-		raw, err := json.Marshal(waitingKey{
+		raw, err := json.Marshal(reducerqueue.WaitingKey{
 			ScopeID: scope, GenerationID: "gen-" + scope, BlockingScopeIDs: blocking, RepoIDs: realShapeScopeIDs(t, 5),
 		})
 		if err != nil {
@@ -258,9 +260,9 @@ VALUES ($1, 'relationship_generation_active', $2::jsonb, $3, $4, 'workload_mater
 		}
 	}
 	plant("old-audit", "git-repository-scope:repository:r_oldaudit", ids[:3])
-	reopened, _, _, err := AuditWaitingItems(ctx, SQLDB{DB: db}, nil, time.Now().UTC(), DefaultWaitingAuditInterval, 100)
+	reopened, _, _, err := reducerqueue.AuditWaitingItems(ctx, SQLDB{DB: db}, nil, time.Now().UTC(), reducerqueue.DefaultWaitingAuditInterval, 100)
 	if err != nil {
-		t.Fatalf("AuditWaitingItems: %v", err)
+		t.Fatalf("reducerqueue.AuditWaitingItems: %v", err)
 	}
 	if reopened < 1 {
 		t.Fatalf("audit reopened = %d, want the old-shape satisfied wait reopened", reopened)

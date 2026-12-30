@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
@@ -93,7 +95,7 @@ func flaggedFailSeedItem(t *testing.T, ctx context.Context, db *sql.DB, scope, g
 // older pending row an earlier arm left behind. Earlier arms assert their
 // rows before later arms seed, so consuming their leftovers cannot move an
 // unasserted row.
-func claimProofItem(t *testing.T, ctx context.Context, queue ReducerQueue, id string) reducercontract.Intent {
+func claimProofItem(t *testing.T, ctx context.Context, queue reducerqueue.ReducerQueue, id string) reducercontract.Intent {
 	t.Helper()
 	for {
 		intent, claimed, err := queue.Claim(ctx)
@@ -119,8 +121,8 @@ func flaggedFailProofQueue(
 	domain reducercontract.Domain,
 	inst *telemetry.Instruments,
 	logs *bytes.Buffer,
-) ReducerQueue {
-	queue := NewReducerQueue(SQLDB{DB: db}, "flagged-fail-proof", time.Minute)
+) reducerqueue.ReducerQueue {
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "flagged-fail-proof", time.Minute)
 	queue.RetryDelay = time.Second
 	queue.MaxAttempts = 3
 	queue.ClaimDomains = []reducercontract.Domain{domain}

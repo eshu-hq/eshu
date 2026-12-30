@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
@@ -175,7 +177,7 @@ func (p *awsCarryProof) planAndCommit(generationID string, own []facts.Envelope)
 // activates the newest committed generation and supersedes the older one.
 func (p *awsCarryProof) project() {
 	p.t.Helper()
-	queue := NewProjectorQueue(SQLDB{DB: p.database}, "aws-carry-forward-proof", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: p.database}, "aws-carry-forward-proof", time.Minute)
 	for range 10 {
 		work, ok, err := queue.Claim(context.Background())
 		if err != nil {

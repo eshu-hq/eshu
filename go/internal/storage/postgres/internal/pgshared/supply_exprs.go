@@ -101,3 +101,19 @@ func ReducerNonCountingFailureClassPredicateSQL(alias string) string {
 	}
 	return "(" + strings.Join(predicates, " OR ") + ")"
 }
+
+// AdvisoryGroupProjectionCause is the reason stamped on every
+// advisory_group_projection work item a supply_chain_impact pass admits.
+// The claim path surfaces it as the intent's Cause, so a dead letter
+// names the winners touch that owed the projection. It is a constant on
+// purpose: the group id already rides the entity key, and a per-group
+// reason would make the durable cause an unbounded string family.
+const AdvisoryGroupProjectionCause = "supply_chain_impact_winners_touch"
+
+// SupplyChainImpactFactWriteStoppedFailureClass classifies a reducer write the
+// finding-fact reject trigger refused. It is enrolled in
+// nonCountingReducerRetryFailureClasses (queue/reducer/readiness_sql.go): the
+// refusal means this pod's image is older than the schema, which a rollout fixes,
+// and a counting class would dead-letter every impact intent such a pod claims
+// during the roll.
+const SupplyChainImpactFactWriteStoppedFailureClass = "supply_chain_impact_fact_write_stopped"

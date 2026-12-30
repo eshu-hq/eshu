@@ -10,9 +10,11 @@ import (
 	"log/slog"
 	"regexp"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/projector"
@@ -35,7 +37,7 @@ const (
 	// conflict clause deliberately leaves domain_family out of DO UPDATE SET
 	// (it is a pure function of fact_kind), so a cross-family kind change on
 	// an existing row fails closed on the 506 CHECK instead of moving leaves.
-	columnsPerFactRow = 18
+	columnsPerFactRow = pgshared.ColumnsPerFactRow
 )
 
 // factUpsertStats summarizes one streaming fact persistence pass without

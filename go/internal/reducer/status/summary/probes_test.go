@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
@@ -44,7 +46,7 @@ func startClaimLoop(ctx context.Context, t *testing.T, database *sql.DB) *claimL
 	loop := &claimLoop{cancel: cancel, since: time.Now()}
 	t.Cleanup(loop.stop)
 	for worker := 0; worker < 2; worker++ {
-		queue := postgres.NewReducerQueue(postgres.SQLDB{DB: database}, fmt.Sprintf("claim-worker-%d", worker), time.Minute)
+		queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: database}, fmt.Sprintf("claim-worker-%d", worker), time.Minute)
 		loop.wg.Add(1)
 		go func() {
 			defer loop.wg.Done()
@@ -76,7 +78,7 @@ var errNoWork = errors.New("no claimable work")
 
 // claimAndAck claims one row, Acks it with the same queue (the lease owner
 // must match), and re-opens it.
-func claimAndAck(ctx context.Context, database *sql.DB, queue postgres.ReducerQueue) error {
+func claimAndAck(ctx context.Context, database *sql.DB, queue reducerqueue.ReducerQueue) error {
 	intent, ok, err := queue.Claim(ctx)
 	if err != nil {
 		return fmt.Errorf("claim: %w", err)

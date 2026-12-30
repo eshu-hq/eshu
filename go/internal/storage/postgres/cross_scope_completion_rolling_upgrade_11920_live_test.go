@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -22,7 +24,8 @@ func TestCrossScopeCompletionRollingUpgradeFailOpen11920Live(t *testing.T) {
 		fanoutOwner = "fanout-11920-rolling"
 	)
 
-	queue := ReducerQueue{database: SQLDB{DB: db}, LeaseOwner: owner, LeaseDuration: time.Minute, Now: func() time.Time { return now }}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+	queue.Now = func() time.Time { return now }
 	store := completionstore.NewCrossScopeCompletionStore(SQLDB{DB: db})
 	store.Now = func() time.Time { return now }
 

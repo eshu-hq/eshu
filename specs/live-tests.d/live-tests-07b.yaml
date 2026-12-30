@@ -356,12 +356,12 @@ tests:
     class: verified_scheduled
     reason: "#11941 Wave 16A (PR3): postgres-scheduled claim group; proves migration 510 fact_work_items_nvd_baseline_live_idx bidirectional parity (incomplete/completed year, last_generation_id, empty generation_id, terminal statuses, literal %/_ in baseline_run_id) and EXPLAIN (ANALYZE, BUFFERS) Index Only Scan with <= 50 shared buffers over 6000 non-baseline active fact_work_items on live PostgreSQL"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/reducer_claim_stale_gate_11234_diff_live_test.go
+  - file: go/internal/storage/postgres/queue/reducer/claim_stale_gate_11234_diff_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#11234, #12872, #11941: postgres-scheduled claim group; proves bidirectional EXCEPT parity of stale_reducer_candidates, batch claim, single claim, and funnel between frozen pre-#11234 gate and shipped NOT EXISTS anti-join gate across 0 and 200 stale rows and all edge cases on live PostgreSQL"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/reducer_claim_stale_gate_11234_plan_live_test.go
+  - file: go/internal/storage/postgres/queue/reducer/claim_stale_gate_11234_plan_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#11234, #12872, #11941: postgres-scheduled claim group; proves shipped stale_gate_rows NOT EXISTS anti-join stays within bounded index-scan loops and zero thousands-of-rescans nested loops on QA-shape schema (fast and full bootstrap, hash/merge joins on and off) while frozen pre-#11234 gate still breaches the pin on live PostgreSQL"

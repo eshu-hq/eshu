@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -29,7 +31,7 @@ type producerContractFixture struct {
 	ctx      context.Context
 	base     time.Time
 	store    postgres.IngestionStore
-	queue    postgres.ProjectorQueue
+	queue    projectorqueue.ProjectorQueue
 	producer scope.IngestionScope
 }
 
@@ -41,7 +43,7 @@ func openProducerContractFixture(t *testing.T) *producerContractFixture {
 	base := time.Now().UTC().Add(-4 * time.Minute).Truncate(time.Second)
 	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.Now = func() time.Time { return base.Add(2 * time.Minute) }
-	queue := postgres.NewProjectorQueue(postgres.SQLDB{DB: database}, "producer-projector", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "producer-projector", time.Minute)
 	queue.Now = func() time.Time { return base.Add(3 * time.Minute) }
 	return &producerContractFixture{
 		database: database,
@@ -367,7 +369,7 @@ func seedProducerContractFixture(t *testing.T, database *sql.DB) {
 	base := time.Now().UTC().Add(-4 * time.Minute).Truncate(time.Second)
 	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.Now = func() time.Time { return base.Add(2 * time.Minute) }
-	queue := postgres.NewProjectorQueue(postgres.SQLDB{DB: database}, "producer-projector", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "producer-projector", time.Minute)
 	queue.Now = func() time.Time { return base.Add(3 * time.Minute) }
 	producer := scope.IngestionScope{
 		ScopeID:       "oci:producer",
@@ -549,7 +551,7 @@ func TestProducerActivationDriftReopenLive(t *testing.T) {
 	defer cancel()
 	base := time.Now().UTC().Add(-4 * time.Minute).Truncate(time.Second)
 	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
-	queue := postgres.NewProjectorQueue(postgres.SQLDB{DB: database}, "producer-projector", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "producer-projector", time.Minute)
 	producer := scope.IngestionScope{
 		ScopeID:       "tfstate:producer",
 		SourceSystem:  "terraform_state",

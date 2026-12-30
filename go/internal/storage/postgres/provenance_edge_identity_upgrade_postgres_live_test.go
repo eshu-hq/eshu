@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
@@ -185,13 +187,9 @@ WHERE work_item_id = $1
 		t.Fatalf("claim provenance upgrade for new reducer failure: %v", err)
 	}
 	failureClaimedAt, failureClaimEpoch := stampContainerImageIdentityAckClaim(t, ctx, db, identityID)
-	newFailureQueue := ReducerQueue{
-		database:      SQLDB{DB: db},
-		LeaseOwner:    "new-reducer-failure",
-		LeaseDuration: time.Minute,
-		MaxAttempts:   1,
-		Now:           func() time.Time { return now.Add(time.Minute) },
-	}
+	newFailureQueue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "new-reducer-failure", time.Minute)
+	newFailureQueue.MaxAttempts = 1
+	newFailureQueue.Now = func() time.Time { return now.Add(time.Minute) }
 	if err := newFailureQueue.Fail(ctx, reducercontract.Intent{
 		IntentID:     identityID,
 		Domain:       reducer.DomainContainerImageIdentity,
@@ -232,12 +230,8 @@ WHERE work_item_id = $1
 		t.Fatalf("claim provenance upgrade for new reducer ACK: %v", err)
 	}
 	successClaimedAt, successClaimEpoch := stampContainerImageIdentityAckClaim(t, ctx, db, packageID)
-	newSuccessQueue := ReducerQueue{
-		database:      SQLDB{DB: db},
-		LeaseOwner:    "new-reducer",
-		LeaseDuration: time.Minute,
-		Now:           func() time.Time { return now.Add(2 * time.Minute) },
-	}
+	newSuccessQueue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "new-reducer", time.Minute)
+	newSuccessQueue.Now = func() time.Time { return now.Add(2 * time.Minute) }
 	if err := newSuccessQueue.Ack(ctx, reducercontract.Intent{
 		IntentID:   packageID,
 		Domain:     reducer.DomainPackageSourceCorrelation,
@@ -323,12 +317,8 @@ WHERE work_item_id = $1
 	// Stamp the hand-claimed row the way a real queue claim would (#7691):
 	// the ack fence matches last_attempt_at and requires a live lease.
 	claimedAt, claimEpoch := stampContainerImageIdentityAckClaim(t, ctx, db, workItemID)
-	queue := ReducerQueue{
-		database:      SQLDB{DB: db},
-		LeaseOwner:    newOwner,
-		LeaseDuration: time.Minute,
-		Now:           func() time.Time { return now },
-	}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, newOwner, time.Minute)
+	queue.Now = func() time.Time { return now }
 	if err := queue.AckBatch(ctx, []reducercontract.Intent{{
 		IntentID:   workItemID,
 		Domain:     domain,

@@ -15,6 +15,9 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -38,7 +41,7 @@ func TestReducerLeaseTLATraceLive(t *testing.T) {
 	fixedNow := time.Now().UTC().Truncate(time.Microsecond).Add(5 * time.Second)
 	workItemID := seedClaimTokenDeploymentWork(t, ctx, database, scopeID, generationID, "tla-trace", fixedNow)
 
-	queue := NewReducerQueue(SQLDB{DB: database}, "tla-trace-worker", time.Minute)
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "tla-trace-worker", time.Minute)
 	queue.ClaimDomain = reducer.DomainDeploymentMapping
 	queue.Now = func() time.Time { return fixedNow }
 	rec := newTLATraceRecorder(t, "TraceReducerLease")
@@ -68,8 +71,8 @@ func TestReducerLeaseTLATraceLive(t *testing.T) {
 	}
 	emit("claim", "w2", workItemID, true)
 
-	if err := queue.Heartbeat(ctx, stale); !errors.Is(err, ErrReducerClaimRejected) {
-		t.Fatalf("stale heartbeat error = %v, want ErrReducerClaimRejected", err)
+	if err := queue.Heartbeat(ctx, stale); !errors.Is(err, reducerqueue.ErrReducerClaimRejected) {
+		t.Fatalf("stale heartbeat error = %v, want reducerqueue.ErrReducerClaimRejected", err)
 	}
 	emit("heartbeat", "w1", workItemID, false)
 
@@ -154,7 +157,7 @@ func TestProjectorGenerationTLATraceLive(t *testing.T) {
 	seedClaimMaintenanceScopes(t, database, scopeID)
 	seedTLATraceProjectorWork(t, ctx, database, scopeID, gen1, time.Hour)
 
-	queue := NewProjectorQueue(SQLDB{DB: database}, "tla-trace-worker", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "tla-trace-worker", time.Minute)
 	rec := newTLATraceRecorder(t, "TraceProjectorGeneration")
 	emit := func(action, worker, generationID string, accepted bool) {
 		t.Helper()
@@ -236,7 +239,7 @@ INSERT INTO fact_work_items (
     attempt_count, visible_at, payload, created_at, updated_at, last_attempt_at
 ) VALUES ($1, $2, $3, 'projector', 'source_local', 'pending', 0, $4,
           '{}'::jsonb, $4, $4, $4)`,
-		projectorWorkItemID(scopeID, generationID), scopeID, generationID, at); err != nil {
+		projectorqueue.ProjectorWorkItemID(scopeID, generationID), scopeID, generationID, at); err != nil {
 		t.Fatalf("insert projector work %s: %v", generationID, err)
 	}
 }
@@ -247,7 +250,7 @@ func readTLATraceProjectorState(t *testing.T, ctx context.Context, database *sql
 	t.Helper()
 	if err := database.QueryRowContext(ctx, `
 SELECT status, attempt_count FROM fact_work_items WHERE work_item_id = $1`,
-		projectorWorkItemID(scopeID, generationID)).Scan(&status, &attempt); err != nil {
+		projectorqueue.ProjectorWorkItemID(scopeID, generationID)).Scan(&status, &attempt); err != nil {
 		t.Fatalf("read projector work %s: %v", generationID, err)
 	}
 	if err := database.QueryRowContext(ctx, `

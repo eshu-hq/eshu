@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 )
 
@@ -42,7 +44,7 @@ func TestFailBoundsWideDetailsAndSupersedeFoldCopiesTheStoredString(t *testing.T
 	pfInsertWork(t, database, "new-"+scopeID, scopeID, newGeneration, "projector", pfNeverFailed())
 
 	original := strings.Repeat("wide-", 2000) // 10,000 bytes
-	queue := NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
 	if err := queue.Fail(context.Background(), pfWork(oldWorkID, scopeID, oldGeneration, 1), wideFailure{details: original}); err != nil {
 		t.Fatalf("Fail() error = %v", err)
 	}

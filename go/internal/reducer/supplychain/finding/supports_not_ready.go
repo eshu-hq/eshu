@@ -12,7 +12,7 @@ import (
 // completed at this binary's contract version, or the old-writer fence still
 // holds dirty scopes (#10880 PR-B2, arbiter-b2c decision 2). It is enrolled in
 // nonCountingReducerRetryFailureClasses
-// (go/internal/storage/postgres/reducer_queue_readiness_sql.go): the backfill
+// (go/internal/storage/postgres/queue/reducer/readiness_sql.go): the backfill
 // takes hours on a large install, and a counting class would dead-letter the
 // intent after about three minutes. It is deliberately not parked under a wait
 // kind (a not-a-wait row in WaitingDeferralMap): the park-time satisfied check

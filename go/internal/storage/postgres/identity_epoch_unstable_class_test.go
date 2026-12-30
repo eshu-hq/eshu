@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 )
 
@@ -22,7 +24,7 @@ func TestIdentityEpochUnstableFailureClassCountsClaimAttempts(t *testing.T) {
 	if got := IdentityEpochUnstableFailureClass; got != "identity_epoch_unstable" {
 		t.Fatalf("IdentityEpochUnstableFailureClass = %q, want identity_epoch_unstable", got)
 	}
-	if slices.Contains(nonCountingReducerRetryFailureClasses, IdentityEpochUnstableFailureClass) {
+	if slices.Contains(reducerqueue.NonCountingReducerRetryFailureClasses(), IdentityEpochUnstableFailureClass) {
 		t.Fatalf("%s is registered as a non-counting retry class; its retries would not consume claim attempts and would not be bounded", IdentityEpochUnstableFailureClass)
 	}
 	err := newIdentityLoadUnstableError(identityDiscardEpochMoved)

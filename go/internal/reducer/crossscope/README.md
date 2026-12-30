@@ -94,7 +94,7 @@ The floor's own deferral is bounded by elapsed time
 falling back to `intent.EnqueuedAt`, and it MUST NOT be rebuilt as an
 attempt-count comparison: `ProducerNotReadyFailureClass` is enrolled in
 `nonCountingReducerRetryFailureClasses`
-(`go/internal/storage/postgres/reducer_queue_readiness_sql.go`), which freezes
+(`go/internal/storage/postgres/queue/reducer/readiness_sql.go`), which freezes
 `fact_work_items.attempt_count` for exactly this class, so a count-based bound
 would read the same value forever and never fire. See the doc comments on
 `ProducerReadinessMaxWait` and `ReadinessCycleAnchor` for the two prior

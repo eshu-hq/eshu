@@ -131,7 +131,7 @@ anything `FactSliceSource` itself does:
   the row that was already there rather than adding new graph truth.
 - `fact_work_items` enqueue uses
   `ON CONFLICT (work_item_id) DO NOTHING`
-  (`go/internal/storage/postgres/projector_queue_sql.go`): replaying into the
+  (`go/internal/storage/postgres/queue/projector/sql.go`): replaying into the
   same DB will not re-enqueue reducer work for a generation the original run
   already enqueued.
 

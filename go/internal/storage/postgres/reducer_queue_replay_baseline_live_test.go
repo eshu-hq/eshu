@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 )
 
@@ -73,14 +75,10 @@ INSERT INTO fact_work_items (
 			status, attempts, baseline)
 	}
 
-	queue := ReducerQueue{
-		database:      SQLDB{DB: db},
-		LeaseOwner:    "replay-baseline-proof",
-		LeaseDuration: time.Minute,
-		RetryDelay:    time.Second,
-		MaxAttempts:   3,
-		Now:           func() time.Time { return time.Now().UTC() },
-	}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "replay-baseline-proof", time.Minute)
+	queue.RetryDelay = time.Second
+	queue.MaxAttempts = 3
+	queue.Now = func() time.Time { return time.Now().UTC() }
 	intents, err := queue.ClaimBatch(ctx, 1)
 	if err != nil {
 		t.Fatalf("ClaimBatch() error = %v, want nil", err)

@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -149,7 +151,7 @@ func (p *retriggerProof) handler(db *sql.DB) servicecatalog.ServiceCatalogCorrel
 	}
 }
 
-func (p *retriggerProof) queue(db *sql.DB, owner string, domain reducercontract.Domain) ReducerQueue {
+func (p *retriggerProof) queue(db *sql.DB, owner string, domain reducercontract.Domain) reducerqueue.ReducerQueue {
 	return runtimeFenceQueue(db, owner, domain, p.now)
 }
 

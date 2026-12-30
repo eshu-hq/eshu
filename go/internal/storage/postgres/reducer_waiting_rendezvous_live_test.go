@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 //eshu:readiness live-postgres-readiness
@@ -26,7 +28,7 @@ import (
 //
 // The test stands in for the second scope's in-flight activation with a held
 // exclusive lock on its key, parks through the production
-// planWaitingPark + retryWithAtomicPark, reads pg_locks for the parker while it waits, and
+// reducerqueue.PlanWaitingPark + retryWithAtomicPark, reads pg_locks for the parker while it waits, and
 // then runs the production activation of the first scope, which must finish
 // while the parker is still waiting.
 func TestParkWaitingOnOneScopeDoesNotStallAnotherScopesActivationLive(t *testing.T) {
@@ -47,8 +49,8 @@ func TestParkWaitingOnOneScopeDoesNotStallAnotherScopesActivationLive(t *testing
 		t.Fatalf("begin in-flight activation stand-in: %v", err)
 	}
 	defer func() { _ = hold.Rollback() }()
-	if _, err := hold.ExecContext(ctx, activationRendezvousLockSQL,
-		activationRendezvousKey("scope-holder-cv-2")); err != nil {
+	if _, err := hold.ExecContext(ctx, reducerqueue.ActivationRendezvousLockSQL,
+		reducerqueue.ActivationRendezvousKey("scope-holder-cv-2")); err != nil {
 		t.Fatalf("hold the second scope's activation lock: %v", err)
 	}
 
@@ -91,9 +93,9 @@ WHERE held.locktype = 'advisory' AND held.granted
 		}
 	case err := <-parked:
 		t.Fatalf("the park returned (err %v) before the first scope's activation did: the activation waited behind the parker", err)
-	case <-time.After(narrowedParkRendezvousTimeout / 2):
+	case <-time.After(reducerqueue.NarrowedParkRendezvousTimeout / 2):
 		t.Fatalf("the first scope's activation had not finished after %s while the parker waited on the second scope",
-			narrowedParkRendezvousTimeout/2)
+			reducerqueue.NarrowedParkRendezvousTimeout/2)
 	}
 
 	if err := hold.Rollback(); err != nil {
@@ -127,21 +129,21 @@ func TestParkWithManyBlockingScopesTakesBoundedLocksLive(t *testing.T) {
 		t.Fatalf("begin in-flight activation stand-in: %v", err)
 	}
 	defer func() { _ = hold.Rollback() }()
-	if _, err := hold.ExecContext(ctx, activationRendezvousLockSQL,
-		activationRendezvousKey(blocking[200])); err != nil {
+	if _, err := hold.ExecContext(ctx, reducerqueue.ActivationRendezvousLockSQL,
+		reducerqueue.ActivationRendezvousKey(blocking[200])); err != nil {
 		t.Fatalf("hold a middle scope's activation lock: %v", err)
 	}
 
 	// A key that names the whole set, as rows parked before the #11256 key
 	// bound do (new keys name at most 16 scopes).
-	wide, err := json.Marshal(waitingKey{ScopeID: "scope-waiter-big", GenerationID: "gen-waiter-big", BlockingScopeIDs: blocking})
+	wide, err := json.Marshal(reducerqueue.WaitingKey{ScopeID: "scope-waiter-big", GenerationID: "gen-waiter-big", BlockingScopeIDs: blocking})
 	if err != nil {
 		t.Fatalf("marshal wide key: %v", err)
 	}
 	parked := make(chan error, 1)
 	go func() {
-		parked <- awaitInFlightActivations(ctx, SQLDB{DB: database}, nil,
-			WaitingKindRelationshipGenerationActive, string(wide))
+		parked <- reducerqueue.AwaitInFlightActivations(ctx, SQLDB{DB: database}, nil,
+			reducerqueue.WaitingKindRelationshipGenerationActive, string(wide))
 	}()
 	if awaitBlockedBackends(t, ctx, database, 1, parked) {
 		t.Fatalf("the park returned without waiting on the in-flight activation of %s", blocking[200])
@@ -169,7 +171,7 @@ WHERE held.locktype = 'advisory' AND held.granted
 		if err != nil {
 			t.Fatalf("park with %d blocking scopes: %v", len(blocking), err)
 		}
-	case <-time.After(narrowedParkRendezvousTimeout + 5*time.Second):
+	case <-time.After(reducerqueue.NarrowedParkRendezvousTimeout + 5*time.Second):
 		t.Fatalf("the park did not return after the in-flight activation finished")
 	}
 }

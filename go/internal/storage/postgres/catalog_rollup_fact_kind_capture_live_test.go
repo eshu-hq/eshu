@@ -7,7 +7,7 @@ package postgres
 // capture fires on fact kind and existing rollup membership (not only
 // scope_kind = 'vulnerability_intelligence') across activation, rotation,
 // retirement, and deletion, with index-anchored EXPLAIN (ANALYZE, BUFFERS)
-// plans and concurrent ProjectorQueue.Ack throughput.
+// plans and concurrent projectorqueue.ProjectorQueue.Ack throughput.
 
 import (
 	"slices"
@@ -462,7 +462,7 @@ func TestAdvisoryCatalogRollupCapturePlanAndAckThroughputLive(t *testing.T) {
 		}
 	}
 
-	// 2. Concurrent ProjectorQueue.Ack throughput and latency under 8 concurrent workers
+	// 2. Concurrent projectorqueue.ProjectorQueue.Ack throughput and latency under 8 concurrent workers
 	// rotating all 200 repository scopes from gen-1 to gen-2 with zero added lock wait.
 	runAdvisoryCaptureConcurrentAckBench(t, ctx, db, now, 8, 200)
 

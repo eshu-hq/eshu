@@ -16,6 +16,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 // Cost proof for #7320 (P5). The fold makes every supersede sweep read and
@@ -130,11 +133,11 @@ type costStatement struct {
 func costStatements() []costStatement {
 	return []costStatement{
 		{
-			name: "projector_claim", text: claimProjectorWorkQuery, seed: costSeedProjector,
+			name: "projector_claim", text: projectorqueue.ClaimProjectorWorkQuery, seed: costSeedProjector,
 			args: func(now time.Time) []any { return []any{now, "cost", now.Add(time.Minute), ""} },
 		},
 		{
-			name: "reducer_sweep", text: supersedeStaleReducerGenerationsQuery, seed: costSeedReducer,
+			name: "reducer_sweep", text: reducerqueue.SupersedeStaleReducerGenerationsQuery, seed: costSeedReducer,
 			args: func(now time.Time) []any { return []any{now, nil, 100000, ""} },
 		},
 	}

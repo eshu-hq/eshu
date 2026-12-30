@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/statements"
@@ -48,19 +50,19 @@ func TestAdvisoryCoalescingSlotIdentity(t *testing.T) {
 	b := advisory10566Intent(synth, genesis, "GHSA-0001")
 	b.Payload["origin_scope_id"] = "scope:real-a"
 	b.Payload["origin_generation_id"] = "gen:real-a1"
-	if reducerWorkItemID(a) != reducerWorkItemID(b) {
-		t.Fatalf("synthetic-slot id diverges across origins: %q vs %q", reducerWorkItemID(a), reducerWorkItemID(b))
+	if reducerqueue.ReducerWorkItemID(a) != reducerqueue.ReducerWorkItemID(b) {
+		t.Fatalf("synthetic-slot id diverges across origins: %q vs %q", reducerqueue.ReducerWorkItemID(a), reducerqueue.ReducerWorkItemID(b))
 	}
-	if got := reducerWorkItemID(a); !strings.HasPrefix(got, "reducer_") || strings.ContainsAny(got, ":/") {
+	if got := reducerqueue.ReducerWorkItemID(a); !strings.HasPrefix(got, "reducer_") || strings.ContainsAny(got, ":/") {
 		t.Fatalf("slot id not sanitized: %q", got)
 	}
 	other := advisory10566Intent("scope:real-b", "gen:real-b1", "GHSA-0001")
-	if reducerWorkItemID(a) == reducerWorkItemID(other) {
-		t.Fatalf("origin-scoped id collides with the synthetic slot: %q", reducerWorkItemID(a))
+	if reducerqueue.ReducerWorkItemID(a) == reducerqueue.ReducerWorkItemID(other) {
+		t.Fatalf("origin-scoped id collides with the synthetic slot: %q", reducerqueue.ReducerWorkItemID(a))
 	}
 	peer := advisory10566Intent(synth, genesis, "GHSA-0002")
-	if reducerWorkItemID(a) == reducerWorkItemID(peer) {
-		t.Fatalf("disjoint groups collide on one slot: %q", reducerWorkItemID(a))
+	if reducerqueue.ReducerWorkItemID(a) == reducerqueue.ReducerWorkItemID(peer) {
+		t.Fatalf("disjoint groups collide on one slot: %q", reducerqueue.ReducerWorkItemID(a))
 	}
 }
 
@@ -92,19 +94,19 @@ func rowFilterStatusSet(t *testing.T, name, query string) map[string]bool {
 func TestAdvisoryCoalescingRetouchAdvancesEveryLiveTouch(t *testing.T) {
 	t.Parallel()
 
-	if !strings.Contains(retouchReducerWorkItemQuery, "reopened_at = $1,") {
+	if !strings.Contains(reducerqueue.RetouchReducerWorkItemQuery, "reopened_at = $1,") {
 		t.Fatalf("retouch no longer advances reopened_at unconditionally; the coalesced watermark bound stalls")
 	}
-	live := rowFilterStatusSet(t, "retouch", retouchReducerWorkItemQuery)
+	live := rowFilterStatusSet(t, "retouch", reducerqueue.RetouchReducerWorkItemQuery)
 	for _, s := range []string{"pending", "retrying", "succeeded", "failed", "dead_letter"} {
 		if !live[s] {
 			t.Fatalf("retouch dropped %q from its live set; a coalesced touch in that state stops advancing the bound", s)
 		}
 	}
-	if !strings.Contains(claimReducerWorkBatchQuery, "COALESCE(work.reopened_at, work.created_at) AS cycle_started_at") {
+	if !strings.Contains(reducerqueue.ClaimReducerWorkBatchQuery, "COALESCE(work.reopened_at, work.created_at) AS cycle_started_at") {
 		t.Fatalf("claim no longer derives the cycle start from reopened_at; retouches stop moving the watermark bound")
 	}
-	if !strings.Contains(enqueueReducerBatchSuffix, "ON CONFLICT (work_item_id) DO NOTHING") {
+	if !strings.Contains(reducerqueue.EnqueueReducerBatchSuffix, "ON CONFLICT (work_item_id) DO NOTHING") {
 		t.Fatalf("enqueue lost its DO NOTHING coalescing primitive")
 	}
 }

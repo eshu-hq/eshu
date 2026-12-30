@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 //eshu:readiness live-postgres-readiness
@@ -28,7 +30,7 @@ func TestNarrowedWaitCutKeyRacesActivationLive(t *testing.T) {
 	at := time.Now().UTC().Truncate(time.Microsecond)
 	holders := sequentialHolderIDs(80)
 	boundFleet(t, ctx, db, at, holders)
-	prefix, _, _ := boundWaitingScopeIDs(holders, narrowedWaitingBlockingBudgetBytes)
+	prefix, _, _ := reducerqueue.BoundWaitingScopeIDs(holders, reducerqueue.NarrowedWaitingBlockingBudgetBytes)
 	if len(prefix) == 0 || len(prefix) >= len(holders) {
 		t.Fatalf("prefix = %d of %d, want a cut", len(prefix), len(holders))
 	}

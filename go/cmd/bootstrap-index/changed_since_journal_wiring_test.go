@@ -7,7 +7,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 )
 
 // TestBuildBootstrapProjectorWiresChangedSinceJournal proves bootstrap-index
@@ -26,9 +26,9 @@ func TestBuildBootstrapProjectorWiresChangedSinceJournal(t *testing.T) {
 		if err != nil {
 			t.Fatalf("buildBootstrapProjector() = %v", err)
 		}
-		queue, ok := deps.workSink.(postgres.ProjectorQueue)
+		queue, ok := deps.workSink.(projectorqueue.ProjectorQueue)
 		if !ok {
-			t.Fatalf("workSink type = %T, want postgres.ProjectorQueue", deps.workSink)
+			t.Fatalf("workSink type = %T, want projectorqueue.ProjectorQueue", deps.workSink)
 		}
 		if queue.ChangedSinceJournalEnabled != want {
 			t.Fatalf("ESHU_CHANGED_SINCE_LINK_ENABLED=%q: ChangedSinceJournalEnabled = %v, want %v", value, queue.ChangedSinceJournalEnabled, want)

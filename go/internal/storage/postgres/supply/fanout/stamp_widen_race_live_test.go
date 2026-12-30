@@ -15,6 +15,7 @@ import (
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 // The #10972 stamp-widening concurrency proofs. A row-set differential alone
@@ -91,7 +92,7 @@ WHERE wait_event_type = 'Lock' AND query LIKE '%WITH target AS MATERIALIZED%' AN
 // TestReopenWidensAgainstARealClaimInBothOrdersLive is the EvalPlanQual proof
 // for the new WHERE and SET arms.
 //
-// Claim first: a real ReducerQueue.Claim runs inside an open transaction and
+// Claim first: a real reducerqueue.ReducerQueue.Claim runs inside an open transaction and
 // holds the row; the reopen blocks on the lock. When the claim commits, the
 // reopen rechecks the locked row, which is now claimed with the flag off, so it
 // flags it and merges the stamp the claim saw with its change.
@@ -109,7 +110,7 @@ func TestReopenWidensAgainstARealClaimInBothOrdersLive(t *testing.T) {
 		}
 		defer func() { _ = tx.Rollback() }()
 		queue := fanOutLiveQueue(db)
-		queue = postgres.NewReducerQueue(postgres.SQLTx{Tx: tx}, queue.LeaseOwner, queue.LeaseDuration)
+		queue = reducerqueue.NewReducerQueue(postgres.SQLTx{Tx: tx}, queue.LeaseOwner, queue.LeaseDuration)
 		queue.ClaimDomains = fanOutLiveQueue(db).ClaimDomains
 		intent, ok, err := queue.Claim(ctx)
 		if err != nil || !ok || intent.IntentID != id {

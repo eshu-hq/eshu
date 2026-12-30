@@ -10,6 +10,9 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -101,8 +104,8 @@ func projectorFailWork() projector.ScopeGenerationWork {
 	}
 }
 
-func newDeadLetterProjectorQueue(db *recordingExecQueryer, inst *telemetry.Instruments) ProjectorQueue {
-	queue := NewProjectorQueue(db, "projector-1", time.Minute)
+func newDeadLetterProjectorQueue(db *recordingExecQueryer, inst *telemetry.Instruments) projectorqueue.ProjectorQueue {
+	queue := projectorqueue.NewProjectorQueue(db, "projector-1", time.Minute)
 	queue.Instruments = inst
 	queue.MaxAttempts = 3
 	return queue
@@ -141,8 +144,8 @@ func TestProjectorFailRejectedClaimRecordsNoDeadLetter(t *testing.T) {
 	queue := newDeadLetterProjectorQueue(&recordingExecQueryer{result: rowsResult(0)}, inst)
 
 	err := queue.Fail(context.Background(), projectorFailWork(), errors.New("bad input"))
-	if !errors.Is(err, ErrProjectorClaimRejected) {
-		t.Fatalf("Fail() error = %v, want ErrProjectorClaimRejected", err)
+	if !errors.Is(err, projectorqueue.ErrProjectorClaimRejected) {
+		t.Fatalf("Fail() error = %v, want projectorqueue.ErrProjectorClaimRejected", err)
 	}
 	requirePoints(t, deadLetterPoints(t, reader), map[string]int64{})
 }
@@ -198,11 +201,10 @@ func TestReducerFailIntentRecordsDeadLetterWithQueueReducer(t *testing.T) {
 	t.Parallel()
 	inst, reader := newDeadLetterInstruments(t)
 	db := &fakeExecQueryer{}
-	queue := ReducerQueue{
-		database: db, LeaseOwner: "reducer-1", LeaseDuration: time.Minute,
-		MaxAttempts: 3, Now: func() time.Time { return time.Date(2026, 9, 29, 0, 0, 0, 0, time.UTC) },
-		Instruments: inst,
-	}
+	queue := reducerqueue.NewReducerQueue(db, "reducer-1", time.Minute)
+	queue.MaxAttempts = 3
+	queue.Now = func() time.Time { return time.Date(2026, 9, 29, 0, 0, 0, 0, time.UTC) }
+	queue.Instruments = inst
 
 	if err := queue.Fail(context.Background(), reducercontract.Intent{IntentID: "intent-1", AttemptCount: 1}, errors.New("bad input")); err != nil {
 		t.Fatalf("Fail() error = %v", err)
@@ -221,15 +223,14 @@ func TestReducerFailIntentRejectedClaimRecordsNoDeadLetter(t *testing.T) {
 	// rejects the dead letter instead of taking the shared matched=1
 	// fake default.
 	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{{int64(0)}}}}}
-	queue := ReducerQueue{
-		database: db, LeaseOwner: "reducer-1", LeaseDuration: time.Minute,
-		MaxAttempts: 3, Now: func() time.Time { return time.Date(2026, 9, 29, 0, 0, 0, 0, time.UTC) },
-		Instruments: inst,
-	}
+	queue := reducerqueue.NewReducerQueue(db, "reducer-1", time.Minute)
+	queue.MaxAttempts = 3
+	queue.Now = func() time.Time { return time.Date(2026, 9, 29, 0, 0, 0, 0, time.UTC) }
+	queue.Instruments = inst
 
 	err := queue.Fail(context.Background(), reducercontract.Intent{IntentID: "intent-1", AttemptCount: 1}, errors.New("bad input"))
-	if !errors.Is(err, ErrReducerClaimRejected) {
-		t.Fatalf("Fail() error = %v, want ErrReducerClaimRejected", err)
+	if !errors.Is(err, reducerqueue.ErrReducerClaimRejected) {
+		t.Fatalf("Fail() error = %v, want reducerqueue.ErrReducerClaimRejected", err)
 	}
 	requirePoints(t, deadLetterPoints(t, reader), map[string]int64{})
 }

@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -184,7 +186,7 @@ func TestConfigStateDriftRuntimeTriggerCarriesCallerToOverlayRead(t *testing.T) 
 		t.Fatalf("NewInstruments(): %v", err)
 	}
 	trigger := ConfigStateDriftRuntimeTrigger{
-		Queue:       ReducerQueue{database: fakeDB},
+		Queue:       reducerqueue.NewReducerQueue(fakeDB, "", 0),
 		DB:          fakeDB,
 		Instruments: inst,
 		Caller:      tfstate.TerraformBackendCallerIngester,

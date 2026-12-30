@@ -24,7 +24,7 @@ func runsOf(handled []string, scope string) int {
 // TestFanOutMidRunFlagIsNeverClearedByTheFlaggedPassLive pins the production
 // shape of the #9740 clear (#10972 reality audit, risk 7). An unrelated
 // findings pass (a fleet scope holding only CVE-2026-9500) is claimed through
-// ReducerQueue.Claim with no stamp, so its claim-time intent carries none. It
+// reducerqueue.ReducerQueue.Claim with no stamp, so its claim-time intent carries none. It
 // is parked after its evidence load while the source's fan-out flags it through
 // the in-flight arm (it was claimed before the source's load ended) and stamps
 // {CVE-2026-9695}. Its own derived CVEs are disjoint from that stamp, but the

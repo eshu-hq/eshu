@@ -8,8 +8,9 @@ import (
 	"errors"
 	"fmt"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
 	"go.opentelemetry.io/otel/metric"
@@ -82,15 +83,15 @@ const (
 )
 
 // BatchClaimFunnelSampler runs one read-only batch-claim funnel snapshot off
-// the hot ClaimBatch path (#12919). postgres.ReducerQueue satisfies it.
+// the hot ClaimBatch path (#12919). reducerqueue.ReducerQueue satisfies it.
 type BatchClaimFunnelSampler interface {
-	SampleClaimBatchFunnel(ctx context.Context) (postgres.ClaimBatchFunnelSample, error)
+	SampleClaimBatchFunnel(ctx context.Context) (reducerqueue.ClaimBatchFunnelSample, error)
 }
 
 // BatchClaimFunnelSamplerFrom returns the queue as a funnel sampler when
 // ESHU_REDUCER_BATCH_CLAIM_FUNNEL_ENABLED is true, or nil when disabled.
 func BatchClaimFunnelSamplerFrom(source reducer.WorkSource) BatchClaimFunnelSampler {
-	queue, ok := source.(postgres.ReducerQueue)
+	queue, ok := source.(reducerqueue.ReducerQueue)
 	if !ok || !queue.FunnelTelemetryEnabled {
 		return nil
 	}

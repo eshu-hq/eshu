@@ -17,6 +17,9 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -55,12 +58,11 @@ func TestContainerImageIdentityFirstGenerationServiceDispatchLive(t *testing.T) 
 			)
 			seedFirstGenerationServiceScopes(t, ctx, db, pendingScope, pendingGen, readyScope, readyGen, projOwner)
 			now := time.Now().UTC()
-			queue := ReducerQueue{
-				database: SQLDB{DB: db}, LeaseOwner: "reducer-7916-service-" + mode.name,
-				LeaseDuration: time.Minute, RetryDelay: time.Second, MaxAttempts: 2,
-				ClaimDomains: []reducercontract.Domain{reducer.DomainContainerImageIdentity},
-				Now:          func() time.Time { return now },
-			}
+			queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "reducer-7916-service-"+mode.name, time.Minute)
+			queue.RetryDelay = time.Second
+			queue.MaxAttempts = 2
+			queue.ClaimDomains = []reducercontract.Domain{reducer.DomainContainerImageIdentity}
+			queue.Now = func() time.Time { return now }
 			for _, row := range []struct{ scopeID, generationID string }{
 				{pendingScope, pendingGen}, {readyScope, readyGen},
 			} {
@@ -150,11 +152,11 @@ func TestContainerImageIdentityFirstGenerationServiceDispatchLive(t *testing.T) 
 				}
 				assertNoFirstGenerationReducerDeadLetters(t, ctx, db, pendingScope)
 			}
-			projectorQueue := NewProjectorQueue(SQLDB{DB: db}, projOwner, time.Minute)
+			projectorQueue := projectorqueue.NewProjectorQueue(SQLDB{DB: db}, projOwner, time.Minute)
 			if err := projectorQueue.Ack(ctx, projector.ScopeGenerationWork{
 				Scope:        scope.IngestionScope{ScopeID: pendingScope},
 				Generation:   scope.ScopeGeneration{GenerationID: pendingGen, ScopeID: pendingScope},
-				WorkItemID:   projectorWorkItemID(pendingScope, pendingGen),
+				WorkItemID:   projectorqueue.ProjectorWorkItemID(pendingScope, pendingGen),
 				AttemptCount: 1,
 			}, projectorruntime.Result{}); err != nil {
 				t.Fatalf("projector Ack: %v", err)
@@ -201,7 +203,7 @@ INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domai
   attempt_count, lease_owner, claim_until, payload, created_at, updated_at)
 VALUES ($1, $2, $3, 'projector', 'source_local', 'running', 1, $4,
   clock_timestamp() + INTERVAL '2 minutes', '{}'::jsonb, clock_timestamp(), clock_timestamp())
-`, projectorWorkItemID(pendingScope, pendingGen), pendingScope, pendingGen, projOwner); err != nil {
+`, projectorqueue.ProjectorWorkItemID(pendingScope, pendingGen), pendingScope, pendingGen, projOwner); err != nil {
 		t.Fatalf("seed pending projector work: %v", err)
 	}
 }
@@ -245,12 +247,11 @@ func TestContainerImageIdentityFirstGenerationSupersededWhileNullLive(t *testing
 	seedContainerImageIdentityAckScope(t, ctx, db, scopeID)
 	seedClaimMaintenanceWork(t, db, scopeID, olderGen, "pending", "pending", 2*time.Hour, nil)
 	now := time.Now().UTC()
-	queue := ReducerQueue{
-		database: SQLDB{DB: db}, LeaseOwner: "reducer-7916-superseded",
-		LeaseDuration: time.Minute, RetryDelay: time.Second, MaxAttempts: 2,
-		ClaimDomains: []reducercontract.Domain{reducer.DomainContainerImageIdentity},
-		Now:          func() time.Time { return now },
-	}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "reducer-7916-superseded", time.Minute)
+	queue.RetryDelay = time.Second
+	queue.MaxAttempts = 2
+	queue.ClaimDomains = []reducercontract.Domain{reducer.DomainContainerImageIdentity}
+	queue.Now = func() time.Time { return now }
 	if result, err := queue.Enqueue(ctx, []projectorruntime.ReducerIntent{{
 		ScopeID: scopeID, GenerationID: olderGen, Domain: reducer.DomainContainerImageIdentity,
 		EntityKey: "identity:7916-superseded", Reason: "older firstgen intent",
@@ -278,7 +279,7 @@ func TestContainerImageIdentityFirstGenerationSupersededWhileNullLive(t *testing
 		t.Fatalf("defer older reducer intent: %v", err)
 	}
 	seedClaimMaintenanceWork(t, db, scopeID, newerGen, "pending", "pending", time.Hour, nil)
-	projectorQueue := NewProjectorQueue(SQLDB{DB: db}, "projector-7916-superseded", time.Minute)
+	projectorQueue := projectorqueue.NewProjectorQueue(SQLDB{DB: db}, "projector-7916-superseded", time.Minute)
 	// #11015: freeze the projector clock on the test clock so the
 	// Claim-sweep wake's visible_at is ordered against the same clock the
 	// reducer claim observes, instead of relying on wall-clock skew staying

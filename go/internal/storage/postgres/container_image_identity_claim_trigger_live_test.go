@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
@@ -130,13 +132,9 @@ WHERE work_item_id = $1
 		t.Fatalf("reset unrelated claim epoch: %v", err)
 	}
 
-	queue := ReducerQueue{
-		database:      SQLDB{DB: db},
-		LeaseOwner:    owner,
-		LeaseDuration: time.Minute,
-		Now:           func() time.Time { return now },
-		ClaimDomain:   reducer.DomainOwnership,
-	}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+	queue.Now = func() time.Time { return now }
+	queue.ClaimDomain = reducer.DomainOwnership
 	intent, ok, err := queue.Claim(ctx)
 	if err != nil {
 		t.Fatalf("claim unrelated row: %v", err)
@@ -188,13 +186,9 @@ func TestContainerImageIdentityClaimEpochAdvancesOnceUnderCompetingClaimersLive(
 	)
 	insertContainerImageIdentityCutoverMarker(t, ctx, db, scopeID, generationID)
 
-	queue := ReducerQueue{
-		database:      SQLDB{DB: db},
-		LeaseOwner:    owner,
-		LeaseDuration: time.Minute,
-		Now:           func() time.Time { return now },
-		ClaimDomain:   reducer.DomainContainerImageIdentity,
-	}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+	queue.Now = func() time.Time { return now }
+	queue.ClaimDomain = reducer.DomainContainerImageIdentity
 	type claimResult struct {
 		intent reducercontract.Intent
 		ok     bool
@@ -250,7 +244,7 @@ func TestContainerImageIdentityCapableClaimQueriesLatchV2AndAdvanceEpochExplicit
 ) {
 	t.Parallel()
 	for name, query := range map[string]string{
-		"batch": claimReducerWorkBatchQuery,
+		"batch": reducerqueue.ClaimReducerWorkBatchQuery,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

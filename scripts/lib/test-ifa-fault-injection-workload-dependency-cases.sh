@@ -12,9 +12,9 @@ run_ifa_fault_injection_workload_dependency_cases() {
 	registry_row="${repo_root}/scripts/lib/ifa_family_registry/rows/08_workload_dependency.sh"
 	cassette="${repo_root}/testdata/cassettes/workloaddependency/ifa-workload-dependency-family.json"
 	work_items_schema="${repo_root}/go/internal/storage/postgres/migrations/001_baseline.sql"
-	queue_source="${repo_root}/go/internal/storage/postgres/reducer_queue.go"
+	queue_source="${repo_root}/go/internal/storage/postgres/queue/reducer/queue.go"
 	readiness_source="${repo_root}/go/internal/storage/postgres/internal/pgshared/readiness.go"
-	replay_source="${repo_root}/go/internal/storage/postgres/reducer_queue_replay.go"
+	replay_source="${repo_root}/go/internal/storage/postgres/queue/reducer/replay.go"
 	[[ -f "${live_lib}" ]] || fail "missing ${live_lib}"
 	[[ -f "${cells_lib}" ]] || fail "missing ${cells_lib}"
 	[[ -f "${registry_row}" ]] || fail "missing ${registry_row}"
@@ -88,9 +88,9 @@ run_ifa_fault_injection_workload_dependency_cases() {
 			|| fail "workload_dependency reopen is not fixture-scoped by ${fixture_filter}"
 	done
 	reopen_body="$(awk '/^ifa_workload_dependency_live_reopen_materialization\(\)/,/^}/' "${live_lib}")"
-	production_reopen_query="$(awk '/^func reopenSucceededReducerWork\(/,/^}/' "${replay_source}")"
+	production_reopen_query="$(awk '/^func ReopenSucceededReducerWork\(/,/^}/' "${replay_source}")"
 	printf '%s\n' "${production_reopen_query}" | rg --fixed-strings --quiet -- 'ReopenSucceededReducerSetClause(reason)' \
-		|| fail "reopenSucceededReducerWork no longer interpolates ReopenSucceededReducerSetClause(reason)"
+		|| fail "ReopenSucceededReducerWork no longer interpolates ReopenSucceededReducerSetClause(reason)"
 	shared_set_clause="$(awk '/^func ReopenSucceededReducerSetClause\(/{p=1; next} p && /^\}/{exit} p' "${replay_source}" | sed '1s/^[[:space:]]*return `//')"
 	[[ -n "${shared_set_clause}" ]] || fail "ReopenSucceededReducerSetClause func missing from ${replay_source}"
 	# The reopen func composes SET + the shared clause (#7807); mirror the composed text.

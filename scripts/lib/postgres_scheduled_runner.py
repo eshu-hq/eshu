@@ -10,7 +10,8 @@ import sys
 
 from postgres_scheduled_contract import (
     ADMIN_ENVS, DATABASES, DSNS, IMAGE, MIN_GROUP_COUNTS, PACKAGES, PR_PATHS,
-    READINESS_GROUPS, STORAGE_GROUPS,
+    GROUP_LABELS, QUEUE_GROUP_TIMEOUTS, READINESS_GROUPS,
+    STORAGE_GROUPS,
 )
 from postgres_scheduled_actions import (
     BULK_ACTION, READINESS_ACTION, STORAGE_ACTION, expand_action,
@@ -35,17 +36,6 @@ INVENTORY = Path(__file__).with_name("postgres_scheduled_inventory.json")
 WORKFLOW = Path(".github/workflows/postgres-scheduled-live.yml")
 FRAGMENT = Path("specs/ci-pr-workflows.d/postgres-scheduled-live.yml")
 TEST_PATTERN = re.compile(r"^func (Test\w+)\(", re.MULTILINE)
-GROUP_LABELS = {
-    "crossplane": "Crossplane",
-    "infra_inventory": "inventory",
-    "ack_family": "ACK",
-    "freshness_links_scale": "freshness scale",
-    "freshness_links_a": "freshness chunk A",
-    "freshness_links_b": "freshness chunk B",
-    "readiness_a": "readiness A",
-    "readiness_b": "readiness B",
-    "readiness_c": "readiness C",
-}
 GROUP_TIMEOUTS = {
     # About 2x the slowest -race run (462 s, #11185). The group runs first in
     # its leg, so a hang still hits this before the 40 min job cap.
@@ -76,6 +66,7 @@ GROUP_TIMEOUTS = {
     # it exceeds 300 s, or later before this group passes 360 s (60% of 600 s).
     "disposable_storage": "10m",
 }
+GROUP_TIMEOUTS.update(QUEUE_GROUP_TIMEOUTS)
 
 
 def expand_bulk_action(workflow: str, action: str) -> str:
@@ -196,6 +187,10 @@ def verify_inventory(root: Path, inventory: dict[str, dict[str, object]]) -> Non
                 "readiness_b": ("ESHU_POSTGRES_DSN", "ESHU_DEFERRED_PARTITION_PROOF_DSN"),
                 "readiness_c": ("ESHU_POSTGRES_DSN", "ESHU_DEFERRED_PARTITION_PROOF_DSN", "ESHU_RELATIONSHIP_FAMILY_INDEX_PROOF_DSN"),
             }
+            for _new, _donor in (("ack_family_reducer", "ack_family"), ("claim_projector", "claim"),
+                                 ("claim_reducer", "claim"), ("fanout_reducer", "fanout"),
+                                 ("readiness_a_queue", "readiness_a"), ("readiness_b_queue", "readiness_b")):
+                extras[_new] = extras[_donor]
             for name in extras.get(group, ()):
                 if step.count(f"{name}: {dsn}") != 1:
                     raise ValueError(f"secondary DSN differs for {group}")

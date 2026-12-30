@@ -10,6 +10,9 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -155,7 +158,7 @@ func driveDriftLegSettle(
 func reopenedDriftLegIDs(tx *fakeTx) []string {
 	var ids []string
 	for _, exec := range tx.execs {
-		if exec.query != reopenSucceededReducerWork(telemetry.RequeueReasonProducerActivationSettle) {
+		if exec.query != reducerqueue.ReopenSucceededReducerWork(telemetry.RequeueReasonProducerActivationSettle) {
 			continue
 		}
 		if len(exec.args) != 2 {
@@ -180,7 +183,7 @@ func TestProducerStateActivationOwesObligationHermetic(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	tx := &fakeTx{}
-	if err := oweProducerActivationObligation(ctx, tx, driftLegStateScope, driftLegStateGen); err != nil {
+	if err := projectorqueue.OweProducerActivationObligation(ctx, tx, driftLegStateScope, driftLegStateGen); err != nil {
 		t.Fatalf("owe producer activation obligation: %v", err)
 	}
 	if len(tx.execs) != 1 {
@@ -190,7 +193,7 @@ func TestProducerStateActivationOwesObligationHermetic(t *testing.T) {
 	if !strings.Contains(exec.query, "INSERT INTO producer_activation_obligations") {
 		t.Fatalf("owe query = %q, want the producer obligation insert", exec.query)
 	}
-	wantArgs := []any{driftLegStateScope, driftLegStateGen, projectorWorkItemID(driftLegStateScope, driftLegStateGen)}
+	wantArgs := []any{driftLegStateScope, driftLegStateGen, projectorqueue.ProjectorWorkItemID(driftLegStateScope, driftLegStateGen)}
 	if len(exec.args) != len(wantArgs) {
 		t.Fatalf("owe args = %v, want %v", exec.args, wantArgs)
 	}

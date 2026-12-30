@@ -41,44 +41,11 @@
       "TestProjectorAckJournalContention"
     ]
   },
-  "go/internal/storage/postgres/projector_queue_ack_journal_cost_live_test.go": {
-    "group": "claim",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestProjectorAckJournalCost",
-      "TestProjectorAckJournalCostCacheImbalance"
-    ]
-  },
-  "go/internal/storage/postgres/projector_queue_ack_journal_equivalence_live_test.go": {
-    "group": "claim",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestProjectorAckJournalEquivalence"
-    ]
-  },
   "go/internal/storage/postgres/projector_queue_ack_journal_fence_live_test.go": {
     "group": "claim",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
       "TestProjectorAckJournalLockFences"
-    ]
-  },
-  "go/internal/storage/postgres/projector_queue_ack_journal_inversion_live_test.go": {
-    "group": "claim",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestProjectorAckJournalGateHeldByPass",
-      "TestProjectorAckJournalInversion"
-    ]
-  },
-  "go/internal/storage/postgres/projector_queue_ack_journal_live_test.go": {
-    "group": "claim",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestProjectorAckJournalAtomicity",
-      "TestProjectorAckJournalClaimedWork",
-      "TestProjectorAckJournalOffWritesNothing",
-      "TestProjectorAckJournalPriorLive"
     ]
   },
   "go/internal/storage/postgres/projector_queue_ack_journal_sweeper_retention_live_test.go": {
@@ -88,49 +55,12 @@
       "TestSweeperActivationSurvivesRetentionPrune"
     ]
   },
-  "go/internal/storage/postgres/projector_queue_claim_deadlock_live_test.go": {
-    "group": "claim",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestProjectorClaimConcurrentLoadHasNoDeadlock"
-    ]
-  },
   "go/internal/storage/postgres/projector_queue_claim_fence_lifecycle_live_test.go": {
     "group": "claim",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
       "TestProjectorClaimFenceRowLifecycle",
       "TestProjectorClaimSkipsScopeWithoutFenceRow"
-    ]
-  },
-  "go/internal/storage/postgres/projector_queue_claim_generation_chain_live_test.go": {
-    "group": "claim",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestProjectorClaimDoesNotWaitOnGenerationUpdateChain"
-    ]
-  },
-  "go/internal/storage/postgres/projector_queue_claim_lock_skip_live_test.go": {
-    "group": "claim",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestProjectorClaimDoesNotWaitOnLockedMaintenanceRows",
-      "TestProjectorClaimLockRechecksRowsChangedAfterSnapshot"
-    ]
-  },
-  "go/internal/storage/postgres/projector_queue_claim_maintenance_live_test.go": {
-    "group": "claim",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestProjectorClaimMaintenanceSemantics"
-    ]
-  },
-  "go/internal/storage/postgres/projector_queue_claim_scope_chain_live_test.go": {
-    "group": "claim",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestProjectorClaimDoesNotWaitOnScopeUpdateChain",
-      "TestProjectorClaimFenceRowNeverMakesClaimersWait"
     ]
   },
   "go/internal/storage/postgres/projector_queue_claim_scope_fence_live_test.go": {
@@ -144,55 +74,11 @@
       "TestQueueObserverCountsProjectorScopesWithMultipleLiveLeases"
     ]
   },
-  "go/internal/storage/postgres/projector_queue_claim_sorted_lock_live_test.go": {
-    "group": "claim",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestProjectorClaimSortedLockStepMatchesWholePool",
-      "TestProjectorClaimSortedLockStepStopsAtFirstLockableRow"
-    ]
-  },
   "go/internal/storage/postgres/projector_queue_claim_source_filter_concurrency_live_test.go": {
     "group": "claim",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
       "TestProjectorClaimSourceFilterConcurrencyLive"
-    ]
-  },
-  "go/internal/storage/postgres/projector_queue_claim_source_filter_live_test.go": {
-    "group": "claim",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestProjectorClaimSourceFilterDifferentialLive",
-      "TestProjectorClaimSourceFilterPlanLive"
-    ]
-  },
-  "go/internal/storage/postgres/projector_queue_claim_supersedable_sweep_live_test.go": {
-    "group": "claim",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestProjectorQueueClaimSupersedableSweepDifferentialLive",
-      "TestProjectorQueueClaimSupersedableSweepPlanLive",
-      "TestProjectorQueueClaimSupersedableSweepShapeAndPrefixGuard"
-    ]
-  },
-  "go/internal/storage/postgres/projector_queue_claim_superseded_generation_live_test.go": {
-    "group": "claim",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestProjectorClaimStillClaimsLiveGenerations",
-      "TestProjectorClaimSupersededSweepDropsLeaseRenewedAfterSnapshot",
-      "TestProjectorClaimSweepsSupersededGenerationRow"
-    ]
-  },
-  "go/internal/storage/postgres/projector_queue_reclaim_evidence_live_test.go": {
-    "group": "claim",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestProjectorClaimReclaimDoesNotNestAnAlreadyReclaimedRow",
-      "TestProjectorClaimReclaimKeepsPriorFailureDuplicate",
-      "TestProjectorClaimReclaimKeepsPriorFailureSibling",
-      "TestProjectorClaimReclaimThenSupersedeKeepsTheRealCause"
     ]
   },
   "go/internal/storage/postgres/projector_queue_reopen_attempt_floor_live_test.go": {
@@ -219,20 +105,6 @@
       "TestProjectorStaleHolderRejectedAfterRefinalizeRerunLive",
       "TestProjectorStaleHolderRejectedAfterReprojectLive",
       "TestProjectorStaleHolderRejectedOnSiblingRowLive"
-    ]
-  },
-  "go/internal/storage/postgres/reducer_claim_stale_gate_11234_diff_live_test.go": {
-    "group": "claim",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestStaleGate11234DifferentialLive"
-    ]
-  },
-  "go/internal/storage/postgres/reducer_claim_stale_gate_11234_plan_live_test.go": {
-    "group": "claim",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestStaleGate11234NoPerScopeLoopLive"
     ]
   },
   "go/internal/storage/postgres/shared_projection_lease_batch_exec_mode_live_test.go": {

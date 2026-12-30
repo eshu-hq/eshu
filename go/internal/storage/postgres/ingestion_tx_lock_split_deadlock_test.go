@@ -30,7 +30,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
+	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
@@ -92,7 +92,7 @@ func TestIngestionCommitAndMaintenanceLockOrderingNeverDeadlocks(t *testing.T) {
 	// submits GenerationStatusPending — see git_source_processing.go):
 	// commitScopeGeneration never supersedes a scope's prior active generation
 	// itself, only the projector queue's activate/supersede queries do
-	// (activateProjectorGenerationQuery / supersedeProjectorActiveGenerationQuery
+	// (projectorqueue.ActivateProjectorGenerationQuery / supersedeProjectorActiveGenerationQuery
 	// in projector_queue_sql.go), and this test never runs the projector.
 	// Seeding (or committing below) as Active writes straight into
 	// ingestion_scopes.active_generation_id (activeGenerationID/

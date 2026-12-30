@@ -16,6 +16,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 )
 
 // TestProjectorClaimSweepSkipsGenerationLockedByMarkerTxn proves the #7469
@@ -51,7 +53,7 @@ func TestProjectorClaimSweepSkipsGenerationLockedByMarkerTxn(t *testing.T) {
 		t.Fatalf("hold gen-mg1 generation row: %v", err)
 	}
 
-	queue := NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
 	started := time.Now()
 	work, ok, err := queue.Claim(ctx)
 	elapsed := time.Since(started)
@@ -125,13 +127,13 @@ func TestProjectorClaimDropsHolderClaimedAfterSnapshot(t *testing.T) {
 	}
 	done := make(chan claimResult, 1)
 	go func() {
-		queue := NewProjectorQueue(SQLDB{DB: paused}, "worker-b", time.Minute)
+		queue := projectorqueue.NewProjectorQueue(SQLDB{DB: paused}, "worker-b", time.Minute)
 		work, ok, err := queue.Claim(context.Background())
 		done <- claimResult{work.Generation.GenerationID, ok, err}
 	}()
 	waitForPausedClaimer(t, dsn)
 
-	racer := NewProjectorQueue(SQLDB{DB: database}, "worker-a", time.Minute)
+	racer := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "worker-a", time.Minute)
 	work, ok, err := racer.Claim(context.Background())
 	if err != nil || !ok || work.Generation.GenerationID != "gen-s1" {
 		t.Fatalf("racing Claim() = (%q, %v, %v), want gen-s1", work.Generation.GenerationID, ok, err)
@@ -180,14 +182,14 @@ func TestProjectorClaimGuardAgreesWithFenceAcrossClocks(t *testing.T) {
 	}
 	done := make(chan claimResult, 1)
 	go func() {
-		queue := NewProjectorQueue(SQLDB{DB: paused}, "worker-b", time.Minute)
+		queue := projectorqueue.NewProjectorQueue(SQLDB{DB: paused}, "worker-b", time.Minute)
 		queue.Now = func() time.Time { return at }
 		work, ok, err := queue.Claim(context.Background())
 		done <- claimResult{work.Generation.GenerationID, ok, err}
 	}()
 	waitForPausedClaimer(t, dsn)
 
-	racer := NewProjectorQueue(SQLDB{DB: database}, "worker-a", time.Minute)
+	racer := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "worker-a", time.Minute)
 	racer.Now = func() time.Time { return at.Add(10 * time.Second) }
 	work, ok, err := racer.Claim(context.Background())
 	if err != nil || !ok || work.Generation.GenerationID != "gen-s1" {
@@ -286,8 +288,8 @@ WHERE g1.generation_id = 'gen-il1'
 // must stay retrying for the sweep to engage it, and on a retrying row the
 // shipped EXISTS could never pass. The lease fence is orthogonal and pinned by
 // the write-marker shape tests. The race runs this inside the shipped fence
-// protocol (lockProjectorMarkerFenceQuery, then this write, then
-// bumpProjectorMarkerFenceQuery), using the shipped consts verbatim so the
+// protocol (projectorqueue.LockProjectorMarkerFenceQuery, then this write, then
+// projectorqueue.BumpProjectorMarkerFenceQuery), using the shipped consts verbatim so the
 // modeled marker cannot drift from the real one.
 const markGuardSweepRaceMarker = `
 UPDATE scope_generations
@@ -312,7 +314,7 @@ func runMarkGuardSweepRaceMarker(ctx context.Context, t *testing.T, markerDB *sq
 		return err
 	}
 	var fence int64
-	if err := tx.QueryRowContext(ctx, lockProjectorMarkerFenceQuery, "scope-il").Scan(&fence); err != nil {
+	if err := tx.QueryRowContext(ctx, projectorqueue.LockProjectorMarkerFenceQuery, "scope-il").Scan(&fence); err != nil {
 		_ = tx.Rollback()
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
@@ -323,7 +325,7 @@ func runMarkGuardSweepRaceMarker(ctx context.Context, t *testing.T, markerDB *sq
 		_ = tx.Rollback()
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, bumpProjectorMarkerFenceQuery, "scope-il"); err != nil {
+	if _, err := tx.ExecContext(ctx, projectorqueue.BumpProjectorMarkerFenceQuery, "scope-il"); err != nil {
 		_ = tx.Rollback()
 		return err
 	}
@@ -362,7 +364,7 @@ func TestProjectorClaimMarkerSweepRace(t *testing.T) {
 	defer cancel()
 	markerDB := openSessionOnProofSchema(ctx, t, control, dsn)
 	sweepDB := openSessionOnProofSchema(ctx, t, control, dsn)
-	sweepQueue := NewProjectorQueue(SQLDB{DB: sweepDB}, "sweep-worker", time.Minute)
+	sweepQueue := projectorqueue.NewProjectorQueue(SQLDB{DB: sweepDB}, "sweep-worker", time.Minute)
 
 	deadlocksBefore := proofDatabaseDeadlocks(ctx, t, control)
 	finals := map[string]int{}

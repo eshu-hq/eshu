@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -22,7 +24,7 @@ import (
 // reducer_waiting_requeue_postcommit_test.go pin the deferral itself. These
 // tests pin that each production transaction owner actually opens the
 // deferral and flushes it only after a successful Commit: deleting the
-// DeferWakeRequeues call from the backfill seam, or the deferWakeRequeues and
+// DeferWakeRequeues call from the backfill seam, or the pgshared.DeferWakeRequeues and
 // flush pair from either winners path, turns one of them red.
 
 // requeueEngineDB is a Beginner whose transactions also answer the backfill
@@ -160,7 +162,7 @@ type winnersWakeTx struct {
 }
 
 func (t winnersWakeTx) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
-	if query == wakeWinnersWatermarkQuery {
+	if query == reducerqueue.WakeWinnersWatermarkQuery {
 		return t.wake(), nil
 	}
 	return t.Transaction.QueryContext(ctx, query, args...)

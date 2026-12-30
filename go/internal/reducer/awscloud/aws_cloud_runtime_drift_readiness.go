@@ -60,7 +60,7 @@ import (
 // scope is freshly, legitimately still pending for this repair cycle — the
 // exact no-grace-window regression the old AttemptCount=0 reset on reopen
 // (see ReopenSucceeded/ReplayDomain in
-// go/internal/storage/postgres/reducer_queue_replay.go) used to prevent,
+// go/internal/storage/postgres/queue/reducer/replay.go) used to prevent,
 // before its own freeze bug (the paragraph above) made it not actually work.
 //
 // Intent.CycleStartedAt closes that gap without reintroducing the freeze:
@@ -124,7 +124,7 @@ type AWSCloudRuntimeDriftReadinessChecker interface {
 // deferred because a Terraform state_snapshot scope has not finished
 // ingesting. The reducer queue treats it as a non-counting retry class
 // (nonCountingReducerRetryFailureClasses in
-// go/internal/storage/postgres/reducer_queue_readiness_sql.go) so the defer
+// go/internal/storage/postgres/queue/reducer/readiness_sql.go) so the defer
 // never erodes the retry budget while the intent waits for state to activate.
 const AWSCloudRuntimeDriftStatePendingFailureClass = awsdrift.AWSCloudRuntimeDriftStatePendingFailureClass
 

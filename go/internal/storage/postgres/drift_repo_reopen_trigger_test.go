@@ -13,6 +13,9 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -181,7 +184,7 @@ func (f *repoDriftFakeDB) ExecContext(_ context.Context, query string, args ...a
 		return rowsAffectedResult{rowsAffected: affected}, nil
 	case strings.Contains(query, "INSERT INTO fact_work_items"):
 		var affected int64
-		for offset := 0; offset+2 < len(args); offset += columnsPerReducerEnqueue {
+		for offset := 0; offset+2 < len(args); offset += reducerqueue.ColumnsPerReducerEnqueue {
 			id, _ := args[offset].(string)
 			scopeID, _ := args[offset+1].(string)
 			genID, _ := args[offset+2].(string)
@@ -405,9 +408,9 @@ func TestConfigStateDriftRepositoryTriggerFingerprintGateAndOwnership(t *testing
 	db.scopeKinds[inflightScope.ScopeID] = string(scope.KindStateSnapshot)
 	db.activeGen[inflightScope.ScopeID] = inflightGen
 
-	uniqueWI := reducerWorkItemID(runtime.ReducerIntent{ScopeID: uniqueScope.ScopeID, GenerationID: uniqueGen, Domain: reducer.DomainConfigStateDrift})
-	sharedWI := reducerWorkItemID(runtime.ReducerIntent{ScopeID: sharedScope.ScopeID, GenerationID: sharedGen, Domain: reducer.DomainConfigStateDrift})
-	inflightWI := reducerWorkItemID(runtime.ReducerIntent{ScopeID: inflightScope.ScopeID, GenerationID: inflightGen, Domain: reducer.DomainConfigStateDrift})
+	uniqueWI := reducerqueue.ReducerWorkItemID(runtime.ReducerIntent{ScopeID: uniqueScope.ScopeID, GenerationID: uniqueGen, Domain: reducer.DomainConfigStateDrift})
+	sharedWI := reducerqueue.ReducerWorkItemID(runtime.ReducerIntent{ScopeID: sharedScope.ScopeID, GenerationID: sharedGen, Domain: reducer.DomainConfigStateDrift})
+	inflightWI := reducerqueue.ReducerWorkItemID(runtime.ReducerIntent{ScopeID: inflightScope.ScopeID, GenerationID: inflightGen, Domain: reducer.DomainConfigStateDrift})
 
 	db.workItems[uniqueWI] = &repoDriftFakeWorkItem{workItemID: uniqueWI, scopeID: uniqueScope.ScopeID, generationID: uniqueGen, status: "succeeded"}
 	db.workItems[sharedWI] = &repoDriftFakeWorkItem{workItemID: sharedWI, scopeID: sharedScope.ScopeID, generationID: sharedGen, status: "succeeded"}
@@ -464,7 +467,7 @@ func TestConfigStateDriftRepositoryTriggerFingerprintGateAndOwnership(t *testing
 
 	inst, reader := newEnqueueInstruments(t)
 	trigger := ConfigStateDriftRuntimeTrigger{
-		Queue:       ReducerQueue{database: db},
+		Queue:       reducerqueue.NewReducerQueue(db, "", 0),
 		DB:          db,
 		Instruments: inst,
 	}
@@ -560,7 +563,7 @@ func TestConfigStateDriftRepositoryTriggerFingerprintGateAndOwnership(t *testing
 	if err := trigger.TriggerConfigStateDriftForRepository(context.Background(), repoAScope, "repo-a-gen-4"); err != nil {
 		t.Fatalf("TriggerConfigStateDriftForRepository(gen-4 backend change) error = %v", err)
 	}
-	addedWI := reducerWorkItemID(runtime.ReducerIntent{ScopeID: addedScope.ScopeID, GenerationID: addedGen, Domain: reducer.DomainConfigStateDrift})
+	addedWI := reducerqueue.ReducerWorkItemID(runtime.ReducerIntent{ScopeID: addedScope.ScopeID, GenerationID: addedGen, Domain: reducer.DomainConfigStateDrift})
 	if got, ok := db.workItems[addedWI]; !ok || got.status != "pending" {
 		t.Fatalf("missing config_state_drift item for new backend scope was not enqueued: %+v", db.workItems[addedWI])
 	}
@@ -615,12 +618,8 @@ func TestProjectorQueueAckDispatchesRepositoryTriggerWhenKindRepository(t *testi
 		repoArgs:                        &repoArgs,
 	}
 
-	queue := ProjectorQueue{
-		database:                fake,
-		LeaseOwner:              "test-owner",
-		LeaseDuration:           time.Minute,
-		ConfigStateDriftTrigger: fake,
-	}
+	queue := projectorqueue.NewProjectorQueue(fake, "test-owner", time.Minute)
+	queue.ConfigStateDriftTrigger = fake
 	work := projector.ScopeGenerationWork{
 		WorkItemID: "work-repo-1",
 		Scope: scope.IngestionScope{
@@ -642,7 +641,7 @@ func TestProjectorQueueAckDispatchesRepositoryTriggerWhenKindRepository(t *testi
 
 	// Bootstrap-index must still refuse repository trigger too.
 	repoArgs = nil
-	queue.LeaseOwner = BootstrapIndexProjectorLeaseOwner
+	queue.LeaseOwner = projectorqueue.BootstrapIndexProjectorLeaseOwner
 	if err := queue.Ack(context.Background(), work, runtime.Result{}); err != nil {
 		t.Fatalf("Ack(bootstrap) error = %v", err)
 	}
@@ -701,7 +700,7 @@ func TestConfigStateDriftRepositoryTriggerDeletionAndDeconflictionTransitions(t 
 	now := time.Date(2026, time.December, 6, 16, 0, 0, 0, time.UTC)
 	fakeDB := newRepoDriftFakeDB()
 	inst, reader := newEnqueueInstruments(t)
-	trigger := ConfigStateDriftRuntimeTrigger{Queue: ReducerQueue{database: fakeDB}, DB: fakeDB, Instruments: inst}
+	trigger := ConfigStateDriftRuntimeTrigger{Queue: reducerqueue.NewReducerQueue(fakeDB, "", 0), DB: fakeDB, Instruments: inst}
 
 	s1, _ := scope.NewTerraformStateSnapshotScope("", "s3", "s3://b1/a.tfstate", nil)
 	s2, _ := scope.NewTerraformStateSnapshotScope("", "s3", "s3://b2/b.tfstate", nil)
@@ -711,7 +710,7 @@ func TestConfigStateDriftRepositoryTriggerDeletionAndDeconflictionTransitions(t 
 	}{{s1.ScopeID, "sg-1"}, {s2.ScopeID, "sg-2"}, {sShared.ScopeID, "sg-shared"}} {
 		fakeDB.scopeKinds[s.id] = string(scope.KindStateSnapshot)
 		fakeDB.activeGen[s.id] = s.gen
-		wi := reducerWorkItemID(runtime.ReducerIntent{ScopeID: s.id, GenerationID: s.gen, Domain: reducer.DomainConfigStateDrift})
+		wi := reducerqueue.ReducerWorkItemID(runtime.ReducerIntent{ScopeID: s.id, GenerationID: s.gen, Domain: reducer.DomainConfigStateDrift})
 		fakeDB.workItems[wi] = &repoDriftFakeWorkItem{workItemID: wi, scopeID: s.id, generationID: s.gen, status: "succeeded"}
 	}
 
@@ -731,9 +730,9 @@ func TestConfigStateDriftRepositoryTriggerDeletionAndDeconflictionTransitions(t 
 	if err := trigger.TriggerConfigStateDriftForRepository(context.Background(), repoA, "a-gen-1"); err != nil {
 		t.Fatalf("Trigger(a-gen-1) error = %v", err)
 	}
-	wi1 := reducerWorkItemID(runtime.ReducerIntent{ScopeID: s1.ScopeID, GenerationID: "sg-1", Domain: reducer.DomainConfigStateDrift})
-	wi2 := reducerWorkItemID(runtime.ReducerIntent{ScopeID: s2.ScopeID, GenerationID: "sg-2", Domain: reducer.DomainConfigStateDrift})
-	wiShared := reducerWorkItemID(runtime.ReducerIntent{ScopeID: sShared.ScopeID, GenerationID: "sg-shared", Domain: reducer.DomainConfigStateDrift})
+	wi1 := reducerqueue.ReducerWorkItemID(runtime.ReducerIntent{ScopeID: s1.ScopeID, GenerationID: "sg-1", Domain: reducer.DomainConfigStateDrift})
+	wi2 := reducerqueue.ReducerWorkItemID(runtime.ReducerIntent{ScopeID: s2.ScopeID, GenerationID: "sg-2", Domain: reducer.DomainConfigStateDrift})
+	wiShared := reducerqueue.ReducerWorkItemID(runtime.ReducerIntent{ScopeID: sShared.ScopeID, GenerationID: "sg-shared", Domain: reducer.DomainConfigStateDrift})
 
 	// Transition 1: remove b2 while keeping b1; both b1 (still owned) and b2 (deleted -> now unowned) reopen.
 	fakeDB.workItems[wi1].status = "succeeded"
@@ -811,7 +810,7 @@ func TestConfigStateDriftRepositoryTriggerBatchesCanonicalScan(t *testing.T) {
 	now := time.Date(2026, time.December, 6, 16, 15, 0, 0, time.UTC)
 	fakeDB := newRepoDriftFakeDB()
 	inst, reader := newEnqueueInstruments(t)
-	trigger := ConfigStateDriftRuntimeTrigger{Queue: ReducerQueue{database: fakeDB}, DB: fakeDB, Instruments: inst}
+	trigger := ConfigStateDriftRuntimeTrigger{Queue: reducerqueue.NewReducerQueue(fakeDB, "", 0), DB: fakeDB, Instruments: inst}
 
 	repoScope := "repo:github.com/example/multi"
 	fakeDB.scopeKinds[repoScope] = string(scope.KindRepository)
@@ -827,7 +826,7 @@ func TestConfigStateDriftRepositoryTriggerBatchesCanonicalScan(t *testing.T) {
 		}
 		fakeDB.scopeKinds[s.ScopeID] = string(scope.KindStateSnapshot)
 		fakeDB.activeGen[s.ScopeID] = fmt.Sprintf("sg-%d", i)
-		wi := reducerWorkItemID(runtime.ReducerIntent{ScopeID: s.ScopeID, GenerationID: fakeDB.activeGen[s.ScopeID], Domain: reducer.DomainConfigStateDrift})
+		wi := reducerqueue.ReducerWorkItemID(runtime.ReducerIntent{ScopeID: s.ScopeID, GenerationID: fakeDB.activeGen[s.ScopeID], Domain: reducer.DomainConfigStateDrift})
 		fakeDB.workItems[wi] = &repoDriftFakeWorkItem{workItemID: wi, scopeID: s.ScopeID, generationID: fakeDB.activeGen[s.ScopeID], status: "succeeded"}
 		workIDs = append(workIDs, wi)
 		backendsJSON = append(backendsJSON, fmt.Sprintf(`{"backend_kind":"s3","bucket":"multi","bucket_is_literal":true,"key":%q,"key_is_literal":true,"region":"us-east-1","region_is_literal":true}`, key))
@@ -876,7 +875,7 @@ func TestConfigStateDriftRepositoryTriggerRowsAffectedChunkingAndContentionRetry
 		}
 		chunkDB.scopeKinds[s.ScopeID] = string(scope.KindStateSnapshot)
 		chunkDB.activeGen[s.ScopeID] = fmt.Sprintf("sg-%04d", i)
-		wi := reducerWorkItemID(runtime.ReducerIntent{ScopeID: s.ScopeID, GenerationID: chunkDB.activeGen[s.ScopeID], Domain: reducer.DomainConfigStateDrift})
+		wi := reducerqueue.ReducerWorkItemID(runtime.ReducerIntent{ScopeID: s.ScopeID, GenerationID: chunkDB.activeGen[s.ScopeID], Domain: reducer.DomainConfigStateDrift})
 		chunkDB.workItems[wi] = &repoDriftFakeWorkItem{workItemID: wi, scopeID: s.ScopeID, generationID: chunkDB.activeGen[s.ScopeID], status: "succeeded"}
 		backendsJSON = append(backendsJSON, fmt.Sprintf(`{"backend_kind":"s3","bucket":"scale","bucket_is_literal":true,"key":%q,"key_is_literal":true,"region":"us-east-1","region_is_literal":true}`, key))
 	}
@@ -885,7 +884,7 @@ func TestConfigStateDriftRepositoryTriggerRowsAffectedChunkingAndContentionRetry
 		contextJSON: fmt.Sprintf(`{"terraform_backends":[%s],"terraform_resources":[],"terraform_variables":[],"terraform_locals":[]}`, strings.Join(backendsJSON, ",")),
 	}}
 
-	trigger := ConfigStateDriftRuntimeTrigger{Queue: ReducerQueue{database: chunkDB}, DB: chunkDB}
+	trigger := ConfigStateDriftRuntimeTrigger{Queue: reducerqueue.NewReducerQueue(chunkDB, "", 0), DB: chunkDB}
 	if err := trigger.TriggerConfigStateDriftForRepository(context.Background(), repoScope, "gen-1"); err != nil {
 		t.Fatalf("Trigger(505 items) error = %v", err)
 	}
@@ -915,7 +914,7 @@ func TestConfigStateDriftRepositoryTriggerRowsAffectedChunkingAndContentionRetry
 	wantRowsErr := errors.New("rows affected driver failure")
 	errDB.flagRowsErr = wantRowsErr
 	inst, reader := newEnqueueInstruments(t)
-	errTrigger := ConfigStateDriftRuntimeTrigger{Queue: ReducerQueue{database: errDB}, DB: errDB, Instruments: inst}
+	errTrigger := ConfigStateDriftRuntimeTrigger{Queue: reducerqueue.NewReducerQueue(errDB, "", 0), DB: errDB, Instruments: inst}
 	if err := errTrigger.TriggerConfigStateDriftForRepository(context.Background(), repoScope, "gen-1"); !errors.Is(err, wantRowsErr) {
 		t.Fatalf("Trigger with flag RowsAffected err = %v, want %v", err, wantRowsErr)
 	}

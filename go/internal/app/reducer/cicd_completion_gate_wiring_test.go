@@ -6,11 +6,12 @@ package reducer
 import (
 	"testing"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/handlers"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 // TestCICDCompletionOwedMarkerFencesOnTheWorkQueueLeaseOwner guards the #10972
@@ -25,9 +26,9 @@ func TestCICDCompletionOwedMarkerFencesOnTheWorkQueueLeaseOwner(t *testing.T) {
 	if writer.Beginner == nil || writer.DB == nil {
 		t.Fatal("ci_cd writer is missing its beginner or database with a beginner database")
 	}
-	marker, ok := writer.CompletionOwed.(postgres.CICDCompletionOwedMarker)
+	marker, ok := writer.CompletionOwed.(reducerqueue.CICDCompletionOwedMarker)
 	if !ok {
-		t.Fatalf("CompletionOwed = %T, want postgres.CICDCompletionOwedMarker", writer.CompletionOwed)
+		t.Fatalf("CompletionOwed = %T, want reducerqueue.CICDCompletionOwedMarker", writer.CompletionOwed)
 	}
 	queue, err := configureReducerQueue(
 		nil, runtimecfg.RetryPolicyConfig{}, nil, func(string) string { return "" },

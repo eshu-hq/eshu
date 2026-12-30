@@ -20,14 +20,6 @@
       "TestStage2B1CutoverWorkAndExplainLive"
     ]
   },
-  "go/internal/storage/postgres/supply/chain/index/parity_live_test.go": {
-    "group": "supply_chain_index",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index",
-    "tests": [
-      "TestStage2B1ExceptAllParityLive",
-      "TestStage2B1NegativeAndLifecycleProofsLive"
-    ]
-  },
   "go/internal/storage/postgres/supply/chain/index/legacy_retract_live_test.go": {
     "group": "supply_chain_index",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index",
@@ -37,6 +29,14 @@
       "TestRetractLegacyVulnIntelKeyedTickConvergesLive",
       "TestRetractLegacyVulnIntelRefusesWhenNotReadyLive",
       "TestRetractLegacyVulnIntelSupportsBatchLive"
+    ]
+  },
+  "go/internal/storage/postgres/supply/chain/index/parity_live_test.go": {
+    "group": "supply_chain_index",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index",
+    "tests": [
+      "TestStage2B1ExceptAllParityLive",
+      "TestStage2B1NegativeAndLifecycleProofsLive"
     ]
   }
 }

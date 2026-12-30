@@ -106,7 +106,7 @@ func (c *convergence) claimHandleAck(scope string) reducercontract.Result {
 
 // TestRependCauseLabelsFollowTheRealQueueLive is the end-to-end proof of the
 // #11339 re-pend attribution (#10972 reality audit, risk 10): every pass runs
-// through ReducerQueue.Claim, the real handler and Ack, and the
+// through reducerqueue.ReducerQueue.Claim, the real handler and Ack, and the
 // eshu_dp_supply_chain_impact_pass_outcome_total point each pass writes must
 // carry the cause the queue really produced. The unit test
 // (repend_cause_test.go) builds intents by hand; this one takes them from the

@@ -11,6 +11,8 @@ import (
 	"sort"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"go.opentelemetry.io/otel/trace"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
@@ -341,7 +343,8 @@ func (s *RelationshipBackstopStore) reopenCorrelationDriftForPartitions(
 		}
 	}()
 
-	queue := ReducerQueue{database: tx, Now: s.now}
+	queue := reducerqueue.NewReducerQueue(tx, "", 0)
+	queue.Now = s.now
 	reopenedByDomain := make(map[string]int)
 	var totalTransitioned int64
 	for _, domain := range domains {

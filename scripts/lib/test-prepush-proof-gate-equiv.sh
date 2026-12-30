@@ -419,6 +419,29 @@ test_ifa_family_registry_row_companion_test() {
   assert_contains "prepush-proof-gate: PASS" "${out}"
 }
 
+test_ifa_family_registry_pin_companion_test() {
+  local dir="${tmp_root}/ifa-pin-red" out="${tmp_root}/ifa-pin-red.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/scripts/lib/ifa_family_registry_pins"
+  printf 'IFA_FAMILY_PIN_BLOCKER_KIND="table_lock:fact_records"\n' \
+    >"${dir}/scripts/lib/ifa_family_registry_pins/iam_can_assume.sh"
+  commit_all "${dir}" "update ifa registry pin without companion test"
+  expect_fail "${dir}" "${out}" "ifa registry pin without companion test" \
+    "[FAIL] focused-tests (requirement: focused-tests)" \
+    "scripts/lib/ifa_family_registry_pins/iam_can_assume.sh"
+
+  dir="${tmp_root}/ifa-pin-green" out="${tmp_root}/ifa-pin-green.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/scripts/lib/ifa_family_registry_pins"
+  printf 'IFA_FAMILY_PIN_BLOCKER_KIND="table_lock:fact_records"\n' \
+    >"${dir}/scripts/lib/ifa_family_registry_pins/iam_can_assume.sh"
+  printf '#!/usr/bin/env bash\n# verifies registry pins\n' \
+    >"${dir}/scripts/lib/test-ifa-family-registry-derived-pins-cases.sh"
+  commit_all "${dir}" "update ifa registry pin with derived-pins companion test"
+  run_gate "${dir}" "${out}"
+  assert_contains "prepush-proof-gate: PASS" "${out}"
+}
+
 run_equiv_test_suite() {
   test_equiv_root_js_config
   test_equiv_js_test_support_dir

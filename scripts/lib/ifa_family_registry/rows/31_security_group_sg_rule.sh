@@ -37,7 +37,7 @@
 # Triple readiness gate (unlike the s3 single-gate shape): the handler gates
 # on THREE canonical-nodes-committed phases before its fact load
 # (security_group_rule_uid, security_group_endpoint_uid, cloud_resource_uid --
-# go/internal/storage/postgres/reducer_queue_readiness_sql.go:283-285),
+# go/internal/storage/postgres/queue/reducer/readiness_sql.go:283-285),
 # published by the security_group_rule_materialization,
 # security_group_cidr_materialization, and aws_resource_materialization
 # reducers the projector fans out from this same cassette

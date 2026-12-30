@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -126,13 +128,13 @@ func TestReadinessWaitSurvivesSupersessionLive(t *testing.T) {
 	seedAWSCloudRuntimeDriftGeneration(t, ctx, sqlDB, genN, scopeID, "active", clock)
 	seedCloudNodesCommitted(t, ctx, sqlDB, scopeID, genN, clock)
 
-	queue := ReducerQueue{
-		database: SQLDB{DB: sqlDB}, LeaseOwner: "reducer-6785-supersession", LeaseDuration: time.Minute,
-		RetryDelay: 30 * time.Second, MaxAttempts: 3, Now: func() time.Time { return clock },
-		// Claim is queue-global; restricting the domain keeps rows other live
-		// tests leave on a shared database out of this proof.
-		ClaimDomain: reducer.DomainIAMCanPerformMaterialization,
-	}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: sqlDB}, "reducer-6785-supersession", time.Minute)
+	queue.RetryDelay = 30 * time.Second
+	queue.MaxAttempts = 3
+	queue.Now = func() time.Time { return clock }
+	// Claim is queue-global; restricting the domain keeps rows other live
+	// tests leave on a shared database out of this proof.
+	queue.ClaimDomain = reducer.DomainIAMCanPerformMaterialization
 	enqueue := func(generation string) {
 		t.Helper()
 		if _, err := queue.Enqueue(ctx, []runtime.ReducerIntent{{
@@ -238,7 +240,7 @@ func TestReadinessWaitSurvivesSupersessionLive(t *testing.T) {
 	// the park backstop on top of MaxWait: the row becomes claimable at
 	// fail-time + backstop (step 2 failed at +6m), and the handler settles it
 	// on that first handover because MaxWait from N's anchor already lapsed.
-	requireParkedWait(t, ctx, sqlDB, scopeID, genN1, WaitingKindTargetCommitted, 1)
+	requireParkedWait(t, ctx, sqlDB, scopeID, genN1, reducerqueue.WaitingKindTargetCommitted, 1)
 	clock = start.Add(17 * time.Minute)
 	if err := handle(claim(genN1)); err != nil {
 		t.Fatalf("gen N+1 past anchor+MaxWait error = %v, want the wait to settle", err)

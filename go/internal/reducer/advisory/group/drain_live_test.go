@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
@@ -86,7 +88,7 @@ func TestAdvisoryGroupQueueDrainLive(t *testing.T) {
 		t.Fatalf("seed repo: %v", err)
 	}
 
-	queue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, "advisory-drain-proof-"+suffix, time.Minute)
+	queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "advisory-drain-proof-"+suffix, time.Minute)
 	queue.ClaimDomains = []reducercontract.Domain{reducercontract.DomainAdvisoryGroupProjection}
 	enqueuer := postgres.NewAdvisoryGroupProjectionEnqueuer(queue)
 	origin := reducercontract.Intent{ScopeID: parityPrefix + "scope", GenerationID: parityPrefix + "gen"}

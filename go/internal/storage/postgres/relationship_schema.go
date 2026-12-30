@@ -173,39 +173,9 @@ WHERE generation_id = $1
 LIMIT 1
 `
 
-// incompleteScopeRelationshipGenerationsPredicate matches the active scopes
-// holding the corpus fence: a retired-or-pending current generation, or no
-// generation row with live deployment_mapping work that could still produce
-// one. Shared by the boolean completeness query and the holder-listing query
-// below so the two cannot drift apart (#6730).
-const incompleteScopeRelationshipGenerationsPredicate = `
-  s.status = 'active'
-    AND (
-      EXISTS (
-        SELECT 1
-        FROM relationship_generations AS rg
-        WHERE rg.scope = s.scope_id
-          AND rg.generation_id = s.active_generation_id
-          AND rg.status <> 'active'
-      )
-      OR (
-        NOT EXISTS (
-          SELECT 1
-          FROM relationship_generations AS rg
-          WHERE rg.scope = s.scope_id
-            AND rg.generation_id = s.active_generation_id
-        )
-        AND EXISTS (
-          SELECT 1
-          FROM fact_work_items AS w
-          WHERE w.stage = 'reducer'
-            AND w.domain = 'deployment_mapping'
-            AND w.scope_id = s.scope_id
-            AND w.status IN ('pending', 'claimed', 'running', 'retrying')
-        )
-      )
-    )
-`
+// incompleteScopeRelationshipGenerationsPredicate is the pgshared
+// completeness predicate under its historical root name (Wave 1A-L3, #13538).
+const incompleteScopeRelationshipGenerationsPredicate = pgshared.IncompleteScopeRelationshipGenerationsPredicate
 
 // activeScopeRelationshipGenerationsCompleteSQL reports whether every active
 // scope's current relationship generation is active. An active scope holds

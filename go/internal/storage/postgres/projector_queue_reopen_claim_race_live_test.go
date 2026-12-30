@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -93,7 +95,7 @@ func TestProjectorReprojectRacingClaimKeepsOneHolderLive(t *testing.T) {
 	if err := f.queue.Enqueue(ctx, scopeID, generationID); err != nil {
 		t.Fatalf("enqueue: %v", err)
 	}
-	workItemID := projectorWorkItemID(scopeID, generationID)
+	workItemID := projectorqueue.ProjectorWorkItemID(scopeID, generationID)
 	f.clock = time.Now().UTC().Add(time.Hour) // every re-open's visible_at has passed
 	holders := []projector.ScopeGenerationWork{f.claim("seed claim")}
 	if err := f.queue.Ack(ctx, holders[0], projectorruntime.Result{}); err != nil {

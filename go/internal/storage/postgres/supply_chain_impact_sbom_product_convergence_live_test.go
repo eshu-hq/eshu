@@ -4,7 +4,7 @@
 package postgres_test
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11743 disposable PostgreSQL 18 end-to-end and multi-worker -race contention proof for NVD-to-SBOM arrival-order convergence: exercises real PostgresSupplyChainImpactWriter affected_product diff, SupplyChainImpactHandler.Handle, ReducerQueue, FindSBOMProductHolderCandidates, unchanged rescan zero-fanout, retracted product finding retraction, and >256 SBOM-holder continuation preserving fanout_sbom_remaining sentinel stamps under concurrent workers; wall time is logged, not gated
+//eshu:readiness:reason #11743 disposable PostgreSQL 18 end-to-end and multi-worker -race contention proof for NVD-to-SBOM arrival-order convergence: exercises real PostgresSupplyChainImpactWriter affected_product diff, SupplyChainImpactHandler.Handle, reducerqueue.ReducerQueue, FindSBOMProductHolderCandidates, unchanged rescan zero-fanout, retracted product finding retraction, and >256 SBOM-holder continuation preserving fanout_sbom_remaining sentinel stamps under concurrent workers; wall time is logged, not gated
 //eshu:readiness:env ESHU_POSTGRES_TEST_DSN
 
 import (
@@ -22,7 +22,7 @@ import (
 
 // TestNVDToSBOMReverseArrivalEndToEndLive proves #11743 P0 + P1-2 end to end
 // through the real PostgresSupplyChainImpactWriter, SupplyChainImpactHandler,
-// SupplyChainImpactFanOutStore, and ReducerQueue on live PostgreSQL 18:
+// SupplyChainImpactFanOutStore, and reducerqueue.ReducerQueue on live PostgreSQL 18:
 //  1. SBOM scopes converge first (app-a in-range, app-b OOR, app-c unrelated).
 //  2. Unanchored NVD wildcard CVE arrives -> real writer diffs affected_product
 //     -> reopens ONLY app-a with ["*"] -> app-a produces the finding.

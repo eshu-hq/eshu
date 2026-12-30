@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
@@ -25,7 +27,7 @@ func BenchmarkTriggerConfigStateDriftForRepositoryUnchangedAndNonTF(b *testing.B
 		repoScope := "repo:github.com/example/docs"
 		db.scopeKinds[repoScope] = string(scope.KindRepository)
 		db.activeGen[repoScope] = "gen-1"
-		trigger := ConfigStateDriftRuntimeTrigger{Queue: ReducerQueue{database: db}, DB: db}
+		trigger := ConfigStateDriftRuntimeTrigger{Queue: reducerqueue.NewReducerQueue(db, "", 0), DB: db}
 		ctx := context.Background()
 
 		b.ReportAllocs()
@@ -48,7 +50,7 @@ func BenchmarkTriggerConfigStateDriftForRepositoryUnchangedAndNonTF(b *testing.B
 			repoID: "infra", relativePath: "main.tf", observedAt: now,
 			contextJSON: makeS3BackendFactJSON("tf-prod", "app.tfstate", true),
 		}}
-		trigger := ConfigStateDriftRuntimeTrigger{Queue: ReducerQueue{database: db}, DB: db}
+		trigger := ConfigStateDriftRuntimeTrigger{Queue: reducerqueue.NewReducerQueue(db, "", 0), DB: db}
 		ctx := context.Background()
 		if err := trigger.TriggerConfigStateDriftForRepository(ctx, repoScope, "gen-1"); err != nil {
 			b.Fatalf("warmup Trigger() error = %v", err)
@@ -94,7 +96,7 @@ func BenchmarkTriggerConfigStateDriftForRepositoryBatchedBackends(b *testing.B) 
 				repoID: "bench", relativePath: "main.tf", observedAt: now,
 				contextJSON: fmt.Sprintf(`{"terraform_backends":[%s],"terraform_resources":[],"terraform_variables":[],"terraform_locals":[]}`, strings.Join(backendsJSON, ",")),
 			}}
-			trigger := ConfigStateDriftRuntimeTrigger{Queue: ReducerQueue{database: db}, DB: db}
+			trigger := ConfigStateDriftRuntimeTrigger{Queue: reducerqueue.NewReducerQueue(db, "", 0), DB: db}
 			ctx := context.Background()
 
 			b.ReportAllocs()

@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 //eshu:readiness live-postgres-readiness
@@ -30,7 +32,7 @@ var (
 // TestRendezvousContendedLatencyLive measures the rendezvous under the
 // intended concurrency (#11256): A activators each loop a stand-in activation
 // (the production exclusive lock, 5 ms of held work, commit) over random
-// scopes, while P parkers loop the production awaitInFlightActivations over a
+// scopes, while P parkers loop the production reducerqueue.AwaitInFlightActivations over a
 // random blocking set of B scopes. The conflict domain is one scope's
 // activation, so the time an activator waits for its lock must stay near the
 // work it queues behind (the 5 ms of one same-scope peer), never near the
@@ -69,7 +71,7 @@ func TestRendezvousContendedLatencyLive(t *testing.T) {
 					return
 				}
 				began := time.Now()
-				if _, err := tx.ExecContext(ctx, activationRendezvousLockSQL, activationRendezvousKey(scope)); err != nil {
+				if _, err := tx.ExecContext(ctx, reducerqueue.ActivationRendezvousLockSQL, reducerqueue.ActivationRendezvousKey(scope)); err != nil {
 					_ = tx.Rollback()
 					t.Errorf("activation lock: %v", err)
 					return
@@ -98,7 +100,7 @@ func TestRendezvousContendedLatencyLive(t *testing.T) {
 					blocking = append(blocking, scopes[idx])
 				}
 				slices.Sort(blocking)
-				rawKey, err := json.Marshal(waitingKey{
+				rawKey, err := json.Marshal(reducerqueue.WaitingKey{
 					ScopeID: "scope-waiter-contended", GenerationID: "gen-waiter-contended", BlockingScopeIDs: blocking,
 				})
 				if err != nil {
@@ -107,9 +109,9 @@ func TestRendezvousContendedLatencyLive(t *testing.T) {
 				}
 				keyJSON := string(rawKey)
 				began := time.Now()
-				if err := awaitInFlightActivations(ctx, SQLDB{DB: database}, nil,
-					WaitingKindRelationshipGenerationActive, keyJSON); err != nil {
-					t.Errorf("awaitInFlightActivations: %v", err)
+				if err := reducerqueue.AwaitInFlightActivations(ctx, SQLDB{DB: database}, nil,
+					reducerqueue.WaitingKindRelationshipGenerationActive, keyJSON); err != nil {
+					t.Errorf("reducerqueue.AwaitInFlightActivations: %v", err)
 					return
 				}
 				took := time.Since(began)
@@ -132,9 +134,9 @@ func TestRendezvousContendedLatencyLive(t *testing.T) {
 	if activations == 0 || parks == 0 {
 		t.Fatalf("no work done: activations=%d parks=%d", activations, parks)
 	}
-	if worst := rendezvousQuantile(lockWaits, 1); worst > narrowedParkRendezvousTimeout/2 {
+	if worst := rendezvousQuantile(lockWaits, 1); worst > reducerqueue.NarrowedParkRendezvousTimeout/2 {
 		t.Fatalf("an activation waited %s for its lock, want under %s: a park is stalling an activation of a scope it is not waiting on",
-			worst, narrowedParkRendezvousTimeout/2)
+			worst, reducerqueue.NarrowedParkRendezvousTimeout/2)
 	}
 }
 

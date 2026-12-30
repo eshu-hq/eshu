@@ -6,6 +6,8 @@ package postgres
 import (
 	"strings"
 	"testing"
+
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 // sweepLockStepStart and sweepLockStepEnd bound the lock step of
@@ -68,7 +70,7 @@ func TestSupersedeSweepLocksStaleRowsInWorkItemOrder(t *testing.T) {
 		t.Errorf("sweep CTE still references fact_work_item_leases:\n%s", cte)
 	}
 	for name, query := range map[string]string{
-		"claimReducerWorkBatchQuery": claimReducerWorkBatchQuery,
+		"reducerqueue.ClaimReducerWorkBatchQuery": reducerqueue.ClaimReducerWorkBatchQuery,
 	} {
 		if strings.Contains(query, cte) {
 			t.Errorf("%s embeds the ordered supersede sweep again: #10863 keeps cleanup out of the claim", name)
@@ -88,7 +90,7 @@ func TestSupersedeSweepLocksStaleRowsInWorkItemOrder(t *testing.T) {
 		"(SELECT count(*) FROM superseded_stale_reducer_locked)",
 		`max(work_item_id COLLATE "C") FROM superseded_stale_reducer_locked`,
 	} {
-		if !strings.Contains(supersedeStaleReducerGenerationsQuery, want) {
+		if !strings.Contains(reducerqueue.SupersedeStaleReducerGenerationsQuery, want) {
 			t.Errorf("standalone sweep query lacks %q", want)
 		}
 	}

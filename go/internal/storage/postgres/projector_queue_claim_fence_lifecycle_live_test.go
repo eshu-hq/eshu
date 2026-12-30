@@ -8,6 +8,8 @@ import (
 	"database/sql"
 	"testing"
 	"time"
+
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 )
 
 // fenceRow reads one scope's fence value; ok is false when the row is missing.
@@ -65,7 +67,7 @@ INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_a
 VALUES ('gen-d', 'scope-d', 'push', now(), now(), 'pending')`); err != nil {
 		t.Fatalf("insert generation: %v", err)
 	}
-	queue := NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
 	if err := queue.Enqueue(context.Background(), "scope-d", "gen-d"); err != nil {
 		t.Fatalf("Enqueue() error = %v", err)
 	}
@@ -99,7 +101,7 @@ func TestProjectorClaimSkipsScopeWithoutFenceRow(t *testing.T) {
 		t.Fatalf("delete fence row: %v", err)
 	}
 
-	queue := NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
 	var claimed []string
 	for range 3 {
 		work, ok, err := queue.Claim(context.Background())

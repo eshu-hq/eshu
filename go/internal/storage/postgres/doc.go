@@ -19,7 +19,7 @@
 // stale-generation coalescing, terminal-failure supersession, live-generation
 // supersession, expired-lease priority, duplicate-lease reclaim, idempotency
 // keys, and partial-failure behavior documented on each helper; queue and
-// status writes are retry-safe by design and must stay that way. ReducerQueue
+// status writes are retry-safe by design and must stay that way. reducerqueue.ReducerQueue
 // lifecycle methods and helper methods are split across sibling files, but
 // share the same lease, retry, and scan contract. Parking deferrals in Fail commit the fact_work_items retry UPDATE and the reducer_waiting_items INSERT(s) (sorted by key) in one db.Beginner transaction (UPDATE first, so the failer locks fact_work_items before any wait row — the order lockAndWake uses, while every wake's reopen UPDATE only matches status='retrying' rows and so skips a still-claimed row without waiting; zero-row lease loss returns before any INSERT; SQLSTATE 54000 rolls back and retries without a wait row; multi-row producer parks are all-or-none; a 40P01 deadlock abort retries bounded under the shared claim bound with jitter — the whole park transaction, or only the re-check — counting eshu_dp_reducer_waiting_park_deadlock_retries_total{phase} per retry, with the retry outcome recorded once after the commit that sticks), then run the satisfaction re-check separately after commit (#12617). A tx-backed GraphProjectionPhaseStateStore defers its waiting_wake requeue counts until the transaction owner calls AfterCommit (NewTxGraphProjectionPhaseStateStore is the sanctioned constructor; NewGraphProjectionPhaseStateStore auto-defers when handed a db.Transaction, #12299). Every in-transaction reducer_waiting_items provider wake (projector Ack, winners keyed/sharded/full resweeps, relationship activation, and tx-backed coarse+exact phase publish) runs a detached, bounded, best-effort post-commit re-wake on the pool after Commit, enforced across all seven WaitingWakeKind values by TestWaitingWakeCensus (#11228, #11250). The waiting audit reconciles a wait row only after locking it SKIP LOCKED and re-reading the queue row in the same transaction, so it never waits and never deletes a re-parked wait (#12621). Reducer work item ids end with "_" plus 16 hex of SHA-256 over the length-framed raw (scope, generation, domain, entity key) tuple (#11215), so distinct tuples never coalesce onto one id; legacy unsuffixed rows drain by their stored id. ClaimBatch fences its bounded
 // locked set with a deterministic non-blocking per-conflict-key advisory lock
@@ -317,7 +317,7 @@
 // received_at order, records handed-off rows or failed rows with failed_at,
 // and preserves merged pull-request provenance without making repository or
 // graph freshness claims.
-// ReducerQueue readiness gates keep EC2 internet-exposure work waiting
+// reducerqueue.ReducerQueue readiness gates keep EC2 internet-exposure work waiting
 // for the EC2 instance CloudResource canonical-nodes phase before graph writes
 // are claimed.
 // StatusStore.ListGenerationLifecycle serves the bounded generation lifecycle
@@ -355,7 +355,7 @@
 // same reduction (a retried intent or a re-projected generation) converges on
 // one row per fact/field rather than duplicating it or erroring.
 //
-// ProjectorQueue.ChangedSinceJournalEnabled (#7127 PR-3b, off by default)
+// projectorqueue.ProjectorQueue.ChangedSinceJournalEnabled (#7127 PR-3b, off by default)
 // makes Ack journal the activation it commits into the changed-since ledger
 // (changed_since_activations, source 'ack') in the same transaction, gated by
 // the shared side of the journal pass's try-only advisory key
@@ -367,8 +367,8 @@
 // terraform_state_snapshot landing outside a bootstrap-index pass was never
 // drift-evaluated until the next bootstrap run, because bootstrap's Phase 3.5
 // sweep was the only producer of config_state_drift reducer intents. Wired
-// only on the ingester's ProjectorQueue (never bootstrap-index's — see
-// ProjectorQueue.ConfigStateDriftTrigger's doc comment), it enqueues one
+// only on the ingester's projectorqueue.ProjectorQueue (never bootstrap-index's — see
+// projectorqueue.ProjectorQueue.ConfigStateDriftTrigger's doc comment), it enqueues one
 // config_state_drift intent through the same ReducerIntentWriter contract
 // immediately after a state_snapshot:* scope generation activates via Ack,
 // using the identical (scope_id, generation_id, domain) shape the bootstrap
@@ -381,7 +381,7 @@
 // generation's own correlation.
 //
 // Repository Terraform config changes (#12217): ConfigStateDriftRuntimeTrigger also
-// implements ConfigStateDriftRepositoryTrigger. When an activated scope.KindRepository
+// implements projectorqueue.ConfigStateDriftRepositoryTrigger. When an activated scope.KindRepository
 // generation changes HCL TerraformBackend or TerraformResource facts (or removes a
 // declared backend or last .tf file) relative to config_state_drift_repo_reopen_fingerprints
 // (migration 434), it evaluates union(prior backend_targets, current backends) via one
@@ -411,7 +411,7 @@
 //
 // Operator repository retirement fences and purges derived scopes with it
 // (mapped by repo id), pre-fences Go evidence before nulling active_generation_id
-// (#11357; ProjectorQueue.Fail mirrors this for active non-spared Go scopes),
+// (#11357; projectorqueue.ProjectorQueue.Fail mirrors this for active non-spared Go scopes),
 // and refuses commits under an open tombstone (derived-scope-retirement.md).
 //
 // ReconcileCollectorInstances writes each collector instance's

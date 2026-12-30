@@ -16,9 +16,11 @@ import (
 	"testing"
 	"time"
 
+	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/claim/fence"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
 )
 
 // TestClaimPlaneFenceConcurrentWritersAckAndMaintenanceLive is T9: K writers
@@ -41,7 +43,7 @@ func TestClaimPlaneFenceConcurrentWritersAckAndMaintenanceLive(t *testing.T) {
 	for i := range writerStores {
 		writerStores[i] = live.store(openIngestionTxLockSplitProofClaimerDB(t, ctx, dsn, live.schema), &claimFenceFakePinner{}, nil)
 	}
-	queue := NewProjectorQueue(SQLDB{DB: openIngestionTxLockSplitProofClaimerDB(t, ctx, dsn, live.schema)}, "race-acker", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: openIngestionTxLockSplitProofClaimerDB(t, ctx, dsn, live.schema)}, "race-acker", time.Minute)
 	maintenance := SQLDB{DB: openIngestionTxLockSplitProofClaimerDB(t, ctx, dsn, live.schema)}
 
 	stopMaintenance := make(chan struct{})

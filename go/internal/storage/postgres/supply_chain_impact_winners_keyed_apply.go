@@ -10,6 +10,8 @@ import (
 	"log/slog"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -92,7 +94,7 @@ func (s SupplyChainImpactWinnersStore) wakeWinnersWaits(
 		fmt.Sprintf("%dms", defaultWinnersWakeLockTimeout.Milliseconds())); err != nil {
 		return classifyWinnersWakeError(fmt.Errorf("pin winners wake lock timeout: %w", err))
 	}
-	if _, err := wakeWinnersWatermark(ctx, tx, s.Instruments, WaitingWakeSiteInTx,
+	if _, err := reducerqueue.WakeWinnersWatermark(ctx, tx, s.Instruments, reducerqueue.WaitingWakeSiteInTx,
 		watermark.UTC(), time.Now().UTC()); err != nil {
 		return classifyWinnersWakeError(err)
 	}

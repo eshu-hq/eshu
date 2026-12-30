@@ -33,9 +33,9 @@ line number, so they survive edits.
 ## Writer-only (W) — never move
 
 Claims, leases, fences, and pins:
-`go/internal/storage/postgres/projector_queue_claim_sql.go` (scope-claim fence and `claimProjectorWorkQuery`),
-`go/internal/storage/postgres/projector_queue_claim_pool_sql.go` (`claimProjectorWorkPoolSQL`),
-`go/internal/storage/postgres/reducer_queue_batch_query.go` (`claimReducerWorkBatchQuery`),
+`go/internal/storage/postgres/queue/projector/claim_sql.go` (scope-claim fence and `claimProjectorWorkQuery`),
+`go/internal/storage/postgres/queue/projector/claim_pool_sql.go` (`claimProjectorWorkPoolSQL`),
+`go/internal/storage/postgres/queue/reducer/batch_query.go` (`claimReducerWorkBatchQuery`),
 `go/internal/storage/postgres/workflow/control/sql.go` (`heartbeatWorkflowClaimQuery`),
 `go/internal/storage/postgres/workflow/control/claim_pacing.go` (`CheckClaimPacing`),
 `go/internal/storage/postgres/workflow/control/scanner_heartbeat.go` (`scannerDerivedClaimAuthority`),
@@ -46,14 +46,14 @@ inside writer transactions or row locks; a lagging copy could approve a
 stale epoch.
 
 Ack, heartbeat, fail, and retry: projector ack with its delta-baseline
-fence read (`go/internal/storage/postgres/projector_queue_ack.go`: `Ack`,
-`go/internal/storage/postgres/projector_queue_delta_baseline.go`: `checkAckDeltaBaseline`),
+fence read (`go/internal/storage/postgres/queue/projector/ack.go`: `Ack`,
+`go/internal/storage/postgres/queue/projector/delta_baseline.go`: `checkAckDeltaBaseline`),
 reducer ack and replay
-(`go/internal/storage/postgres/reducer_queue_ack.go`: `ackReducerWorkQuery`), batch paths
-(`go/internal/storage/postgres/reducer_queue_batch.go`: `ClaimBatch`), redrive
+(`go/internal/storage/postgres/queue/reducer/ack.go`: `ackReducerWorkQuery`), batch paths
+(`go/internal/storage/postgres/queue/reducer/batch.go`: `ClaimBatch`), redrive
 and drift hooks
-(`go/internal/storage/postgres/projector_queue_ack.go`: `runCrossplaneRedriveHook`,
-`go/internal/storage/postgres/projector_queue_config_state_drift_trigger_hook.go`: `runConfigStateDriftTriggerHook`),
+(`go/internal/storage/postgres/queue/projector/ack.go`: `runCrossplaneRedriveHook`,
+`go/internal/storage/postgres/queue/projector/config_state_drift_trigger_hook.go`: `runConfigStateDriftTriggerHook`),
 dead-letter and replay handling
 (go/internal/query/admin/store/replay.go: `ReplayFailedWorkItems`,
 `go/internal/recovery/replay.go`: `ReplayStore`, `ReplayFailed`), and phase-repair queueing

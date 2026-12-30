@@ -14,7 +14,7 @@
 // fact-work-item CTE family and collector scope CTE the status store leaf
 // shares with the root observers (ActiveFactWorkItemsCTE,
 // ActiveFactWorkItemsPerRowCTE, ActiveCollectorScopesCTE,
-// RetentionHashID), and the relationship candidate/resolved write helpers
+// RetentionHashID), the relationship candidate/resolved write helpers
 // (RelationshipDigest,
 // RelationshipCandidateID, InsertCandidateSQL, InsertResolvedSQL,
 // UpsertRelationshipCandidates, UpsertResolvedRelationships), the
@@ -29,12 +29,33 @@
 // NewGenerationFreshnessCheck, SupplyChainImpactSupportsBackfill*,
 // SupplyChainImpactOwnerScopeIDExpr, SupplyChainImpactCanonicalKey*,
 // ScanSupplyChainImpactFact, ScanSizedSupplyChainImpactFact,
-// ReducerWorkItemID, ResolveDeltaUnionChain, ResolveDeltaBases), the
-// vulnerability advisory factschema decode seam in
-// factschema_decode_vulnerability_advisory.go
-// (DecodeVulnerabilityAdvisorySourceClass, AdvisorySourceClassMatches), and
-// the two registration seams wired by the postgres root package at init
-// (NewReducerBatchEnqueuer and NonCountingFailureClasses).
+// ReducerWorkItemID, ResolveDeltaUnionChain, ResolveDeltaBases,
+// AdvisoryGroupProjectionCause,
+// SupplyChainImpactFactWriteStoppedFailureClass), the vulnerability advisory
+// factschema decode seam in factschema_decode_vulnerability_advisory.go
+// (DecodeVulnerabilityAdvisorySourceClass, AdvisorySourceClassMatches), the
+// two registration seams wired by the postgres root package at init
+// (NewReducerBatchEnqueuer and NonCountingFailureClasses), the waiting-wake
+// requeue deferral (DeferredWakeRequeues, DeferWakeRequeues,
+// WithDeferredWakeRequeues, RecordWaitingWakeRequeue,
+// EmitWaitingWakeRequeue), the claim-conflict classification
+// (ClaimConflictClass), the *sql.DB / *sql.Tx queue adapters (SQLDB,
+// SQLTx), the projector work item id (ProjectorWorkItemID), the own-gate
+// wake surface (OwnGateCountingClasses, OwnGateConsumerDomainStrings,
+// SQLStringList, ActivationWakeSetClause, WakeProducerTerminalConsumersSQL,
+// RecordOwnGateWake, WakeOutcome), and the cross-cluster SQL fragments
+// single-sourced for the queue extraction: the stale-generation supersede
+// family (SupersedeInactiveReducer* fragments,
+// SupplyChainFanOutDebtSpareSQL), the active-generation and
+// relationship-completeness predicates (ActiveGenerationPredicate,
+// IncompleteScopeRelationshipGenerationsPredicate), the delta-sync baseline
+// read (DeltaSyncBaselineQuery), the reproject reopen CTE
+// (ReprojectReopenedCTE), the uncovered-writers read
+// (UncoveredProjectionWritersQuery), the changed-since classification
+// fragments (ChangedSinceClassificationCTEs and kin), the graph-projection
+// phase-state DDL (GraphProjectionPhaseStateSchemaSQL), the fact_records
+// insert width (ColumnsPerFactRow), and the EC2 acceptance-unit prefix
+// (EC2InstanceNodeAcceptanceUnitPrefix).
 //
 // The package is a leaf on purpose, hoisted out of the postgres root package
 // so domain clusters under internal/storage/postgres can share helpers
@@ -42,10 +63,11 @@
 // confines the package to the postgres subtree, so the hoist adds no public
 // API.
 //
-// Imports stay lower-layer only: the standard library, the db and deltachain
-// leaves, Layer 0 contracts, workflow/component contracts, fact/payload
-// helpers, telemetry, and pgx / pgconn driver types. This package never
-// imports the postgres root package, reducer, or projector code.
+// Imports stay lower-layer only: the standard library, the db, deltachain,
+// queue, and freshness/links leaves, Layer 0 contracts, workflow/component
+// contracts, fact/payload helpers, telemetry, and pgx / pgconn driver types.
+// This package never imports the postgres root package, reducer, or
+// projector code.
 //
 // Behavior is byte-identical to the root helpers it replaces. The snapshot
 // helpers preserve the fencing contract: multi-scope reads fence on the

@@ -10,11 +10,13 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
+	crossplanestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
 )
 
 type compositionRedriveSpyWriter struct {
@@ -138,7 +140,7 @@ func testCrossplaneCompositionRedriveBehaviorLive(t *testing.T) {
 	targetStore := crossplanestore.NewCrossplaneCompositionTargetStore(sqlDB)
 	ledgerStore := crossplanestore.NewCrossplaneRedriveTargetLedgerStore(sqlDB)
 	stateStore := crossplanestore.NewCrossplaneRedriveStateStore(sqlDB)
-	queue := postgres.NewReducerQueue(sqlDB, "comp-redrive-worker", 10*time.Minute)
+	queue := reducerqueue.NewReducerQueue(sqlDB, "comp-redrive-worker", 10*time.Minute)
 	queue.ClaimDomain = reducer.DomainCrossplaneSatisfiedByMaterialization
 
 	sweeper := crossplanestore.CrossplaneSatisfiedByRedriveSweeper{

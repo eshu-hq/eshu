@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #7597 own gate bounded by its deployment_mapping producer through the real ReducerQueue claim/Fail SQL and the production Postgres lookups: a dead-lettered producer dead-letters the deployable-unit and workload consumers within MaxAttempts in the counting producer-terminal class, a producer retrying on backward evidence keeps them non-counting with attempt_count frozen; isolated schema per subtest, about 6 s locally; enrolled in the live-postgres-readiness runner
+//eshu:readiness:reason #7597 own gate bounded by its deployment_mapping producer through the real reducerqueue.ReducerQueue claim/Fail SQL and the production Postgres lookups: a dead-lettered producer dead-letters the deployable-unit and workload consumers within MaxAttempts in the counting producer-terminal class, a producer retrying on backward evidence keeps them non-counting with attempt_count frozen; isolated schema per subtest, about 6 s locally; enrolled in the live-postgres-readiness runner
 //eshu:readiness:env ESHU_AWS_DRIFT_ARN_PROOF_DISPOSABLE ESHU_AWS_DRIFT_ARN_PROOF_DSN ESHU_DEFERRED_PARTITION_PROOF_DISPOSABLE ESHU_DEFERRED_PARTITION_PROOF_DSN ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
 
 import (
@@ -14,13 +14,15 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 )
 
-// The #7597 own-gate live proofs drive the real ReducerQueue claim/Fail SQL
+// The #7597 own-gate live proofs drive the real reducerqueue.ReducerQueue claim/Fail SQL
 // and the real own gate (deployable-unit handler and workload loader wired
 // with the production Postgres lookups) against one isolated schema. Gated on
 // ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN like the other queue
@@ -273,13 +275,18 @@ func addOwnGateItem(t *testing.T, ctx context.Context, db *sql.DB, id, scopeID, 
 	})
 }
 
-// newOwnGateQueue is a real ReducerQueue on db with a test clock.
-func newOwnGateQueue(db *sql.DB, clock *time.Time, domains ...reducercontract.Domain) ReducerQueue {
-	return ReducerQueue{
-		database: SQLDB{DB: db}, LeaseOwner: "own-gate-7597", LeaseDuration: 5 * time.Minute,
-		RetryDelay: 30 * time.Second, MaxRetryDelay: time.Hour, JitterFraction: 0.1, MaxAttempts: 3,
-		ClaimDomains: domains, Now: func() time.Time { return *clock },
-	}
+// newOwnGateQueue is a real reducerqueue.ReducerQueue on db with a test clock.
+func newOwnGateQueue(db *sql.DB, clock *time.Time, domains ...reducercontract.Domain) reducerqueue.ReducerQueue {
+	return func() reducerqueue.ReducerQueue {
+		queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "own-gate-7597", 5*time.Minute)
+		queue.RetryDelay = 30 * time.Second
+		queue.MaxRetryDelay = time.Hour
+		queue.JitterFraction = 0.1
+		queue.MaxAttempts = 3
+		queue.ClaimDomains = domains
+		queue.Now = func() time.Time { return *clock }
+		return queue
+	}()
 }
 
 // consumerFor rebinds a consumer's run function to db.

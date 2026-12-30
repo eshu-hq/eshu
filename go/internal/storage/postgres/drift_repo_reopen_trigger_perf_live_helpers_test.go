@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -47,7 +49,7 @@ func runConfigStateDriftRepoReopenScaledPerfLive(t *testing.T, ctx context.Conte
 	sqlDB := SQLDB{DB: database}
 	inst, reader := newEnqueueInstruments(t)
 	trigger := ConfigStateDriftRuntimeTrigger{
-		Queue:       ReducerQueue{database: sqlDB},
+		Queue:       reducerqueue.NewReducerQueue(sqlDB, "", 0),
 		DB:          sqlDB,
 		Instruments: inst,
 	}
@@ -280,7 +282,7 @@ func runConfigStateDriftRepoReopenScaledPerfLive(t *testing.T, ctx context.Conte
 	if strings.Contains(flagPlan, "Seq Scan on fact_work_items") {
 		t.Fatalf("flag-inflight plan regressed to Seq Scan on fact_work_items:\n%s", flagPlan)
 	}
-	reopenPlan := captureAndAssertExplainPlan(t, ctx, database, "reopen-succeeded-scaled", reopenSucceededReducerWorkBatch(telemetry.RequeueReasonCrossScopeReplay), now, array.StringArray(targetOwnedWorkIDs))
+	reopenPlan := captureAndAssertExplainPlan(t, ctx, database, "reopen-succeeded-scaled", reducerqueue.ReopenSucceededReducerWorkBatch(telemetry.RequeueReasonCrossScopeReplay), now, array.StringArray(targetOwnedWorkIDs))
 	if strings.Contains(reopenPlan, "Seq Scan on fact_work_items") {
 		t.Fatalf("reopen-succeeded plan regressed to Seq Scan on fact_work_items:\n%s", reopenPlan)
 	}

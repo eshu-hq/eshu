@@ -16,6 +16,9 @@ import (
 	"strings"
 	"testing"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 )
 
@@ -205,7 +208,7 @@ func TestActivationWriterGuardBitesOnAPlantedWriter(t *testing.T) {
 func TestActivationWakeSetClauseMatchesReplayReset(t *testing.T) {
 	t.Parallel()
 	normalize := func(s string) string { return strings.Join(strings.Fields(s), " ") }
-	template := replayFailedWorkItemsTemplate
+	template := projectorqueue.ReplayFailedWorkItemsTemplate
 	// The SET list runs from the UPDATE's SET to its WHERE; the locked CTE
 	// ahead of the UPDATE (#8205) has its own WHERE, so search after SET.
 	start := strings.Index(template, "SET ")
@@ -216,17 +219,17 @@ func TestActivationWakeSetClauseMatchesReplayReset(t *testing.T) {
 		}
 	}
 	if start < 0 || end < start {
-		t.Fatal("cannot find the SET list in replayFailedWorkItemsTemplate")
+		t.Fatal("cannot find the SET list in projectorqueue.ReplayFailedWorkItemsTemplate")
 	}
 	setList := template[start+len("SET ") : end]
 	if !strings.Contains(setList, queuestore.ReplayRetryAllowanceAssignments) {
-		t.Fatal("replayFailedWorkItemsTemplate lost queuestore.ReplayRetryAllowanceAssignments (#11182)")
+		t.Fatal("projectorqueue.ReplayFailedWorkItemsTemplate lost queuestore.ReplayRetryAllowanceAssignments (#11182)")
 	}
 	if !strings.Contains(activationWakeSetClause, queuestore.ReplayRetryAllowanceAssignments) {
 		t.Fatal("activation wake lost queuestore.ReplayRetryAllowanceAssignments (#11184)")
 	}
 	if !strings.Contains(setList, "last_requeue_reason") || !strings.Contains(setList, "'recovery_redrive'") {
-		t.Fatal("replayFailedWorkItemsTemplate lost the stage-gated recovery_redrive reason (#11615)")
+		t.Fatal("projectorqueue.ReplayFailedWorkItemsTemplate lost the stage-gated recovery_redrive reason (#11615)")
 	}
 	reasonLine := regexp.MustCompile(`(?s),?\s*last_requeue_reason = (CASE.*?END|'[^']*'),?`)
 	stripped := reasonLine.ReplaceAllString(setList, "")
@@ -254,10 +257,10 @@ var lockOrderPattern = regexp.MustCompile(`(?s)ORDER BY ([^\n]+)\n\s*(?:LIMIT [^
 func TestOwnGateLocksShareTheBatchAckOrder(t *testing.T) {
 	t.Parallel()
 	for name, query := range map[string]string{
-		"ackReducerWorkBatchQuery":            ackReducerWorkBatchQuery(),
-		"lockInflightOwnGateConsumersSQL":     lockInflightOwnGateConsumersSQL,
-		"wakeProducerTerminalConsumersSQL":    wakeProducerTerminalConsumersSQL,
-		"wakeProducerTerminalCrossScopeQuery": wakeProducerTerminalCrossScopeQuery,
+		"reducerqueue.AckReducerWorkBatchQuery":            reducerqueue.AckReducerWorkBatchQuery(),
+		"lockInflightOwnGateConsumersSQL":                  lockInflightOwnGateConsumersSQL,
+		"wakeProducerTerminalConsumersSQL":                 wakeProducerTerminalConsumersSQL,
+		"reducerqueue.WakeProducerTerminalCrossScopeQuery": reducerqueue.WakeProducerTerminalCrossScopeQuery,
 	} {
 		orders := lockOrderPattern.FindAllStringSubmatch(query, -1)
 		if len(orders) == 0 {

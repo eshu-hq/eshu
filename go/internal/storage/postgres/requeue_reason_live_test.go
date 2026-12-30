@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -117,14 +119,13 @@ func TestRequeueReasonWritersStampReasonLive(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	f := newReopenStampFixture(ctx, database, now)
 
-	newQueue := func() ReducerQueue {
-		return ReducerQueue{
-			database:      SQLDB{DB: database},
-			LeaseOwner:    "requeue-proof-owner",
-			LeaseDuration: time.Minute,
-			MaxAttempts:   3,
-			Now:           func() time.Time { return now },
-		}
+	newQueue := func() reducerqueue.ReducerQueue {
+		return func() reducerqueue.ReducerQueue {
+			queue := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "requeue-proof-owner", time.Minute)
+			queue.MaxAttempts = 3
+			queue.Now = func() time.Time { return now }
+			return queue
+		}()
 	}
 
 	t.Run("reopen succeeded per reason", func(t *testing.T) {
@@ -221,11 +222,11 @@ func TestRequeueReasonWritersStampReasonLive(t *testing.T) {
 
 	t.Run("cross-scope schedule and ack-trigger conversion", func(t *testing.T) {
 		seedRequeueScope(t, f, "scope-cross", "gen-cross", now)
-		// The stable work-item identity reducerWorkItemID derives from the
+		// The stable work-item identity reducerqueue.ReducerWorkItemID derives from the
 		// scope-generation-domain-entity tuple (#11215: readable form plus
 		// hash suffix); seeding the succeeded row under it makes the
 		// schedule UPDATE match instead of enqueueing.
-		crossID := reducerWorkItemID(runtime.ReducerIntent{ScopeID: "scope-cross", GenerationID: "gen-cross", Domain: reducer.DomainWorkloadMaterialization, EntityKey: "entity-cross"})
+		crossID := reducerqueue.ReducerWorkItemID(runtime.ReducerIntent{ScopeID: "scope-cross", GenerationID: "gen-cross", Domain: reducer.DomainWorkloadMaterialization, EntityKey: "entity-cross"})
 		f.row(t, reopenStampRow{id: crossID, scopeID: "scope-cross", generationID: "gen-cross", stage: "reducer", domain: string(reducer.DomainWorkloadMaterialization), status: "succeeded"})
 
 		queue := newQueue()
@@ -289,18 +290,14 @@ func TestRequeueReasonWritersStampReasonLive(t *testing.T) {
 		if err != nil {
 			t.Fatalf("NewInstruments() = %v, want nil", err)
 		}
-		queue := ReducerQueue{
-			database:      SQLDB{DB: database},
-			LeaseOwner:    "requeue-proof-owner",
-			LeaseDuration: time.Minute,
-			MaxAttempts:   3,
-			Now:           func() time.Time { return now },
-			Instruments:   instruments,
-		}
+		queue := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "requeue-proof-owner", time.Minute)
+		queue.MaxAttempts = 3
+		queue.Now = func() time.Time { return now }
+		queue.Instruments = instruments
 
 		seedRequeueScope(t, f, "scope-fence", "gen-fence", now)
 		seedFenced := func(entity, status, storedFence string) string {
-			id := reducerWorkItemID(runtime.ReducerIntent{ScopeID: "scope-fence", GenerationID: "gen-fence", Domain: reducer.DomainWorkloadMaterialization, EntityKey: entity})
+			id := reducerqueue.ReducerWorkItemID(runtime.ReducerIntent{ScopeID: "scope-fence", GenerationID: "gen-fence", Domain: reducer.DomainWorkloadMaterialization, EntityKey: entity})
 			f.row(t, reopenStampRow{id: id, scopeID: "scope-fence", generationID: "gen-fence", stage: "reducer", domain: string(reducer.DomainWorkloadMaterialization), status: status})
 			f.exec(t, `UPDATE fact_work_items SET payload = jsonb_set(payload, '{repo_dependency_readiness_fence}', to_jsonb($2::text), TRUE) WHERE work_item_id = $1`, id, storedFence)
 			return id
@@ -365,18 +362,14 @@ func TestRequeueReasonWritersStampReasonLive(t *testing.T) {
 		if err != nil {
 			t.Fatalf("NewInstruments() = %v, want nil", err)
 		}
-		queue := ReducerQueue{
-			database:      SQLDB{DB: database},
-			LeaseOwner:    "requeue-proof-owner",
-			LeaseDuration: time.Minute,
-			MaxAttempts:   3,
-			Now:           func() time.Time { return now },
-			Instruments:   instruments,
-		}
+		queue := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "requeue-proof-owner", time.Minute)
+		queue.MaxAttempts = 3
+		queue.Now = func() time.Time { return now }
+		queue.Instruments = instruments
 
 		seedRequeueScope(t, f, "scope-digest", "gen-digest", now)
 		seedDigested := func(scopeID, genID, entity, status, storedDigest string) string {
-			id := reducerWorkItemID(runtime.ReducerIntent{ScopeID: scopeID, GenerationID: genID, Domain: reducer.DomainWorkloadMaterialization, EntityKey: entity})
+			id := reducerqueue.ReducerWorkItemID(runtime.ReducerIntent{ScopeID: scopeID, GenerationID: genID, Domain: reducer.DomainWorkloadMaterialization, EntityKey: entity})
 			f.row(t, reopenStampRow{id: id, scopeID: scopeID, generationID: genID, stage: "reducer", domain: string(reducer.DomainWorkloadMaterialization), status: status})
 			f.exec(t, `UPDATE fact_work_items SET payload = jsonb_set(payload, '{deployment_evidence_digest}', to_jsonb($2::text), TRUE) WHERE work_item_id = $1`, id, storedDigest)
 			return id

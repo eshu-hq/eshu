@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -272,7 +274,7 @@ func startRepoDependencyQuarantineRunner(
 		LeaseManager:                    store,
 		AcceptanceUnitGate:              gate,
 		EdgeWriter:                      writer,
-		WorkloadMaterializationReplayer: postgres.NewReducerQueue(database.(db.ExecQueryer), owner+"-workload-replay", time.Minute),
+		WorkloadMaterializationReplayer: reducerqueue.NewReducerQueue(database.(db.ExecQueryer), owner+"-workload-replay", time.Minute),
 		WorkloadReadinessPrefetch:       repoDependencyIfaWorkloadReady,
 		AcceptedGen:                     acceptedGeneration,
 		Config: reducer.RepoDependencyProjectionRunnerConfig{

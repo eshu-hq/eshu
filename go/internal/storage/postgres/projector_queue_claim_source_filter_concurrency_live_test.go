@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 )
 
 func seedSourceFilterConcurrencyBacklog(t *testing.T, database *sql.DB, at time.Time) (eligibleScopes map[string]string, supersedableWorkIDs []string, staleDupWorkIDs []string, historicalSucceeded int) {
@@ -30,7 +32,7 @@ INSERT INTO scope_generations (
 		if claimUntil != nil {
 			owner = "prior-worker"
 		}
-		workID := projectorWorkItemID(scopeID, genID)
+		workID := projectorqueue.ProjectorWorkItemID(scopeID, genID)
 		if _, err := database.Exec(`
 INSERT INTO fact_work_items (
     work_item_id, scope_id, generation_id, stage, domain, status,
@@ -181,7 +183,7 @@ func TestProjectorClaimSourceFilterConcurrencyLive(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				q := NewProjectorQueue(SQLDB{DB: pool}, w.owner, time.Minute)
+				q := projectorqueue.NewProjectorQueue(SQLDB{DB: pool}, w.owner, time.Minute)
 				if w.source != "" {
 					q = q.WithClaimSourceSystem(w.source)
 				}
@@ -226,7 +228,7 @@ func TestProjectorClaimSourceFilterConcurrencyLive(t *testing.T) {
 		seenWork := map[string]string{}
 		seenScope := map[string]string{}
 		for _, rec := range claimed {
-			workID := projectorWorkItemID(rec.scopeID, rec.generationID)
+			workID := projectorqueue.ProjectorWorkItemID(rec.scopeID, rec.generationID)
 			if prev, dup := seenWork[workID]; dup {
 				t.Fatalf("double claim on work %s by %s and %s", workID, prev, rec.worker)
 			}
@@ -279,7 +281,7 @@ func TestProjectorClaimSourceFilterConcurrencyLive(t *testing.T) {
 				}
 				defer func() { _ = holder.Rollback() }()
 				if _, err := holder.Exec(`SELECT 1 FROM fact_work_items WHERE work_item_id = $1 FOR UPDATE`,
-					projectorWorkItemID("skip-git-1", "gen-g1")); err != nil {
+					projectorqueue.ProjectorWorkItemID("skip-git-1", "gen-g1")); err != nil {
 					t.Fatalf("lock gen-g1: %v", err)
 				}
 
@@ -292,7 +294,7 @@ func TestProjectorClaimSourceFilterConcurrencyLive(t *testing.T) {
 					t.Fatalf("set lock_timeout: %v", err)
 				}
 				var gotScope, gotSource, gotGen string
-				if err := claimer.QueryRow(claimProjectorWorkQuery, at, "skip-claimer", at.Add(time.Minute), sourceFilter).Scan(
+				if err := claimer.QueryRow(projectorqueue.ClaimProjectorWorkQuery, at, "skip-claimer", at.Add(time.Minute), sourceFilter).Scan(
 					&gotScope, &gotSource, new(string), new(string), new(string), new(bool), new(string), new(string),
 					&gotGen, new(int), new(int), new(int), new(int), new(time.Time), new(time.Time), new(string), new(string), new(string), new([]byte), new(string), // payload, work_item_id
 				); err != nil {
@@ -345,7 +347,7 @@ func TestProjectorClaimSourceFilterConcurrencyLive(t *testing.T) {
 		}
 		done := make(chan claimResult, 1)
 		go func() {
-			q := NewProjectorQueue(SQLDB{DB: paused}, "worker-b-git", time.Minute).WithClaimSourceSystem("git")
+			q := projectorqueue.NewProjectorQueue(SQLDB{DB: paused}, "worker-b-git", time.Minute).WithClaimSourceSystem("git")
 			q.Now = func() time.Time { return at }
 			work, ok, err := q.Claim(context.Background())
 			done <- claimResult{gen: work.Generation.GenerationID, source: work.Scope.SourceSystem, ok: ok, err: err}
@@ -353,7 +355,7 @@ func TestProjectorClaimSourceFilterConcurrencyLive(t *testing.T) {
 		waitForPausedClaimer(t, dsn)
 
 		// Worker A claims gen-s1 and commits while B is paused after taking its snapshot.
-		racer := NewProjectorQueue(SQLDB{DB: database}, "worker-a-git", time.Minute).WithClaimSourceSystem("git")
+		racer := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "worker-a-git", time.Minute).WithClaimSourceSystem("git")
 		racer.Now = func() time.Time { return at.Add(10 * time.Second) }
 		workA, okA, errA := racer.Claim(context.Background())
 		if errA != nil || !okA || workA.Generation.GenerationID != "gen-s1" {
@@ -370,7 +372,7 @@ func TestProjectorClaimSourceFilterConcurrencyLive(t *testing.T) {
 		if got := claimedLeaseCount(t, database, "epq-git-s"); got != 1 {
 			t.Fatalf("epq-git-s leases = %d, want 1", got)
 		}
-		assertWorkStatus(t, context.Background(), database, projectorWorkItemID("epq-aws-other", "gen-a1"), "pending")
+		assertWorkStatus(t, context.Background(), database, projectorqueue.ProjectorWorkItemID("epq-aws-other", "gen-a1"), "pending")
 	})
 
 	t.Run("evalplanqual_drops_same_row_claimed_after_snapshot", func(t *testing.T) {
@@ -396,7 +398,7 @@ func TestProjectorClaimSourceFilterConcurrencyLive(t *testing.T) {
 		}
 		done := make(chan claimResult, 1)
 		go func() {
-			q := NewProjectorQueue(SQLDB{DB: paused}, "worker-b", time.Minute).WithClaimSourceSystem("git")
+			q := projectorqueue.NewProjectorQueue(SQLDB{DB: paused}, "worker-b", time.Minute).WithClaimSourceSystem("git")
 			q.Now = func() time.Time { return at }
 			work, ok, err := q.Claim(context.Background())
 			done <- claimResult{gen: work.Generation.GenerationID, ok: ok, err: err}
@@ -407,7 +409,7 @@ func TestProjectorClaimSourceFilterConcurrencyLive(t *testing.T) {
 		if _, err := database.Exec(`
 UPDATE fact_work_items
 SET status = 'claimed', lease_owner = 'other-worker', claim_until = $2, updated_at = $1
-WHERE work_item_id = $3`, at, at.Add(time.Minute), projectorWorkItemID("epq-row-1", "gen-r1")); err != nil {
+WHERE work_item_id = $3`, at, at.Add(time.Minute), projectorqueue.ProjectorWorkItemID("epq-row-1", "gen-r1")); err != nil {
 			t.Fatalf("update gen-r1: %v", err)
 		}
 

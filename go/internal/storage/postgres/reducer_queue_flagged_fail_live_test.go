@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -207,12 +209,12 @@ func TestFlaggedFailEmptyClassReopensLive(t *testing.T) {
 	}
 	flagProofItem(t, ctx, db, id, flaggedFailStamp)
 
-	outcome, err := queryFailOutcome(ctx, SQLDB{DB: db}, "flagged empty-class proof", failReducerWorkQuery,
-		now, "", "empty", "empty", id, queue.LeaseOwner, claimedAtValue(intent), recovery.UnsafeReplayFailureClasses())
+	outcome, err := reducerqueue.QueryFailOutcome(ctx, SQLDB{DB: db}, "flagged empty-class proof", reducerqueue.FailReducerWorkQuery,
+		now, "", "empty", "empty", id, queue.LeaseOwner, reducerqueue.ClaimedAtValue(intent), recovery.UnsafeReplayFailureClasses())
 	if err != nil {
 		t.Fatalf("fail statement error = %v", err)
 	}
-	if outcome.matched != 1 || outcome.postStatus != "pending" || outcome.postFlag {
+	if outcome.Matched != 1 || outcome.PostStatus != "pending" || outcome.PostFlag {
 		t.Fatalf("outcome = %+v, want {1 pending false}", outcome)
 	}
 	row := readFlaggedFailRow(t, ctx, db, id)

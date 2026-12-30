@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	ociregistryv1 "github.com/eshu-hq/eshu-sdk/factschema/ociregistry/v1"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
@@ -314,8 +316,8 @@ WHERE scope_id = $3
 	}
 }
 
-func cloudReopenOrderingQueue(adapter SQLDB, leaseOwner string) ReducerQueue {
-	queue := NewReducerQueue(adapter, leaseOwner, time.Minute)
+func cloudReopenOrderingQueue(adapter SQLDB, leaseOwner string) reducerqueue.ReducerQueue {
+	queue := reducerqueue.NewReducerQueue(adapter, leaseOwner, time.Minute)
 	queue.ClaimDomain = reducer.DomainContainerImageIdentity
 	return queue
 }
@@ -323,7 +325,7 @@ func cloudReopenOrderingQueue(adapter SQLDB, leaseOwner string) ReducerQueue {
 func enqueueCloudReopenOrderingIntent(
 	t *testing.T,
 	ctx context.Context,
-	queue *ReducerQueue,
+	queue *reducerqueue.ReducerQueue,
 	fixture cloudReopenOrderingTestFixture,
 ) reducercontract.Intent {
 	t.Helper()
@@ -347,7 +349,7 @@ func enqueueCloudReopenOrderingIntent(
 func claimCloudReopenOrderingIntent(
 	t *testing.T,
 	ctx context.Context,
-	queue *ReducerQueue,
+	queue *reducerqueue.ReducerQueue,
 ) reducercontract.Intent {
 	t.Helper()
 	intent, claimed, err := queue.Claim(ctx)
@@ -363,7 +365,7 @@ func claimCloudReopenOrderingIntent(
 func handleAndAckCloudReopenOrderingIntent(
 	t *testing.T,
 	ctx context.Context,
-	queue *ReducerQueue,
+	queue *reducerqueue.ReducerQueue,
 	handler containerimage.ContainerImageIdentityHandler,
 	intent reducercontract.Intent,
 ) reducercontract.Result {

@@ -89,7 +89,7 @@ func runRelationshipFamilyLocalBinaryProof(t *testing.T) {
 	// Ordered: the queue ALTERs and the waiting set-aside build on the
 	// canonical fact_work_items definition. BackfillAllRelationshipEvidence
 	// publishes backward-evidence readiness, whose phase-commit wake runs
-	// reopenWaitingRowsQuery against reducer_waiting_items and the queue's
+	// reducerqueue.ReopenWaitingRowsQuery against reducer_waiting_items and the queue's
 	// wake columns (reopened_at, last_requeue_reason); the local schema
 	// must carry both or the wake fails with SQLSTATE 42P01/42703 (#12593).
 	// The memo gate probes argocd_manifest_scope_index and the fact load

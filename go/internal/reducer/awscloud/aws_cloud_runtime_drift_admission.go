@@ -101,7 +101,7 @@ WHERE aws_cloud_runtime_drift_write_admission.fencing_token <= EXCLUDED.fencing_
 // evidence-read watermark is older than one this (scope, generation) pair
 // already admitted. The reducer queue treats it as a non-counting retry class
 // (nonCountingReducerRetryFailureClasses in
-// go/internal/storage/postgres/reducer_queue_readiness_sql.go) so losing this
+// go/internal/storage/postgres/queue/reducer/readiness_sql.go) so losing this
 // normal race never erodes the retry budget or dead-letters the intent: a
 // retry re-reads evidence with a fresh watermark and, absent a still-fresher
 // concurrent pass, is admitted.

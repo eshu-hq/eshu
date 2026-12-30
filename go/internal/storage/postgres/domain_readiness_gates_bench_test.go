@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
@@ -75,16 +77,16 @@ func swapReadinessGatesToLegacy(query, prefix string) (string, error) {
 }
 
 // legacyClaimReducerWorkBatchQuery reconstructs the pre-#11941 batch-claim SQL
-// (graph_projection_phase_state predicate) from claimReducerWorkBatchQuery so
+// (graph_projection_phase_state predicate) from reducerqueue.ClaimReducerWorkBatchQuery so
 // BEFORE vs AFTER benchmarks run identical non-readiness SQL on the same DB.
 // Base carries the gate in LEFT JOIN form, so the swap drops the joins and
 // restores the legacy predicate as the readiness_ok expression.
 func legacyClaimReducerWorkBatchQuery() (string, error) {
-	q, err := swapReadinessGatesToLegacy(claimReducerWorkBatchQuery, "batch-claim")
+	q, err := swapReadinessGatesToLegacy(reducerqueue.ClaimReducerWorkBatchQuery, "batch-claim")
 	if err != nil {
 		return "", err
 	}
-	if q, err = replaceExactCount(q, reducerClaimBatchReadinessJoinsSQL()+"\n", "", 1, "batch-claim base readiness joins"); err != nil {
+	if q, err = replaceExactCount(q, reducerqueue.ReducerClaimBatchReadinessJoinsSQL()+"\n", "", 1, "batch-claim base readiness joins"); err != nil {
 		return "", err
 	}
 	return replaceExactCount(q,
@@ -109,7 +111,7 @@ func TestLegacyClaimQueriesSubstituteReadinessGatesCleanly(t *testing.T) {
 			t.Fatalf("%s missing legacy graph_projection_phase_state predicate", name)
 		}
 	}
-	for name, q := range map[string]string{"production_batch": claimReducerWorkBatchQuery} {
+	for name, q := range map[string]string{"production_batch": reducerqueue.ClaimReducerWorkBatchQuery} {
 		if !strings.Contains(q, "domain_readiness_gates") || !strings.Contains(q, "gate_class") {
 			t.Fatalf("%s missing domain_readiness_gates gate_class lookup", name)
 		}
@@ -198,7 +200,7 @@ func runReadinessGatedStateBenchmarks(
 		benchReadinessGatedClaimQuery(b, ctx, conn, legacyBatch, true, claimNow, wantBatch, stats)
 	})
 	b.Run("claim_batch_16/after", func(b *testing.B) {
-		benchReadinessGatedClaimQuery(b, ctx, conn, claimReducerWorkBatchQuery, true, claimNow, wantBatch, stats)
+		benchReadinessGatedClaimQuery(b, ctx, conn, reducerqueue.ClaimReducerWorkBatchQuery, true, claimNow, wantBatch, stats)
 	})
 }
 
@@ -231,7 +233,7 @@ func benchReadinessGatedClaimQuery(
 		}
 		claimedIDs = claimedIDs[:0]
 		for rows.Next() {
-			intent, err := scanReducerIntent(rows)
+			intent, err := reducerqueue.ScanReducerIntent(rows)
 			if err != nil {
 				_ = rows.Close()
 				b.Fatalf("scan claimed intent: %v", err)
@@ -310,7 +312,7 @@ func seedReadinessGatedBenchmarkWorkItems(ctx context.Context, database db.Execu
 	for s := 1; s <= readinessGatedBenchScopeCount; s++ {
 		scopeID := fmt.Sprintf("scope-bench-%d", s)
 		for dIdx, dom := range readinessGatedBenchDomains {
-			tuples = append(tuples, fmt.Sprintf("(%d, %d, '%s', '%s')", s, dIdx+1, dom, reducerPlatformGraphConflictKey(dom, scopeID)))
+			tuples = append(tuples, fmt.Sprintf("(%d, %d, '%s', '%s')", s, dIdx+1, dom, reducerqueue.ReducerPlatformGraphConflictKey(dom, scopeID)))
 		}
 	}
 	query := `
@@ -342,7 +344,7 @@ SELECT
     $3::timestamptz + make_interval(secs => (dk.scope_ordinal * 100 + u.unit_ordinal * 3 + dk.domain_ordinal)::double precision / 1000.0)
 FROM domain_keys AS dk
 CROSS JOIN units AS u`
-	if _, err := database.ExecContext(ctx, query, readinessGatedBenchUnitsPerScope, reducerConflictDomainPlatformGraph, now); err != nil {
+	if _, err := database.ExecContext(ctx, query, readinessGatedBenchUnitsPerScope, reducerqueue.ReducerConflictDomainPlatformGraph, now); err != nil {
 		return fmt.Errorf("insert readiness-gated work items: %w", err)
 	}
 	return nil

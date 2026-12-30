@@ -9,11 +9,12 @@ import (
 	"strings"
 	"testing"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/materialized"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 // cloudSinkChainRelationshipPattern extracts a Cypher relationship pattern's
@@ -178,7 +179,7 @@ func relationshipFamilyOwner(relType string) (string, bool) {
 // (go/internal/reducer/iamcan) and INSTANCE_OF by workload_materialization
 // (go/internal/reducer/workload/materializer.go,
 // workload_materialization_handler.go). Both already appear in
-// postgres.ValueFlowInputsFenceReducerDomains.
+// reducerqueue.ValueFlowInputsFenceReducerDomains.
 var cloudSinkChainRelationshipOwners = map[string]reducercontract.Domain{
 	"CAN_PERFORM": reducer.DomainIAMCanPerformMaterialization,
 	"INSTANCE_OF": reducer.DomainWorkloadMaterialization,
@@ -197,22 +198,22 @@ var familyToFencedDomain = map[string]reducercontract.Domain{
 }
 
 // TestValueFlowInputsFenceDomainsCoverCloudSinkChain guards the #6923 fence's
-// declared domain set (postgres.ValueFlowInputsFenceReducerDomains +
+// declared domain set (reducerqueue.ValueFlowInputsFenceReducerDomains +
 // ValueFlowInputsFenceSharedDomains) against drift from the two statements
 // it fences: every relationship type CloudSinkWorkloadRowsCypher and
 // CloudSinkTargetsByPairCypher traverse must resolve, through the
 // materialized-edge family registry or the hand-documented map above, to a
 // domain the fence declares. Seeded violation (run manually, not committed):
 // deleting reducercontract.DomainRunsIn from
-// postgres.ValueFlowInputsFenceSharedDomains turns this test RED.
+// reducerqueue.ValueFlowInputsFenceSharedDomains turns this test RED.
 func TestValueFlowInputsFenceDomainsCoverCloudSinkChain(t *testing.T) {
 	t.Parallel()
 
 	fenced := make(map[reducercontract.Domain]struct{})
-	for _, d := range postgres.ValueFlowInputsFenceReducerDomains {
+	for _, d := range reducerqueue.ValueFlowInputsFenceReducerDomains {
 		fenced[d] = struct{}{}
 	}
-	for _, d := range postgres.ValueFlowInputsFenceSharedDomains {
+	for _, d := range reducerqueue.ValueFlowInputsFenceSharedDomains {
 		fenced[d] = struct{}{}
 	}
 

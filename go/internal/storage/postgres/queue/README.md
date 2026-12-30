@@ -7,9 +7,8 @@ shared by the Postgres projector and reducer work queues. It is the
 `queue/` leaf of the storage/postgres split and, for now, holds only
 the pure helper files the split hoisted out of the parent package and the
 failure-class label bound (`failure_class_label.go`). The
-queue types themselves (`ProjectorQueue`, `ReducerQueue`) stay in the parent
-`postgres` package until their own later `queue/projector/` and
-`queue/reducer/` moves.
+queue types themselves (`ProjectorQueue`, `ReducerQueue`) live in the
+`queue/projector/` and `queue/reducer/` subpackages since Wave 1A-L3.
 
 ## Ownership boundary
 
@@ -21,9 +20,9 @@ fact_work_items re-drive upserts (`ReopenedAtUpsertValue`), and the
 replay retry-allowance SET fragment carried by the three operator replay paths,
 the poison-liveness sweep, and the activation wake
 re-enqueue (`activationWakeSetClause`)
-(`ReplayRetryAllowanceAssignments`). The parent
-`postgres` package owns the queue types
-that call these helpers, the claim/fail/ack SQL, and the lease fencing.
+(`ReplayRetryAllowanceAssignments`). The `queue/projector/` and
+`queue/reducer/` subpackages own the queue types that call these helpers,
+the claim/fail/ack SQL, and the lease fencing.
 `internal/projector/failure` owns the operator-facing triage classification
 this package's dead-letter path defers to.
 

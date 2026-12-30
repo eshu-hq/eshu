@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
@@ -89,21 +91,21 @@ func commitAndAckScopeGeneration(
 		t.Fatalf("CommitScopeGeneration(%s, %s): %v", scopeID, generationID, err)
 	}
 
-	queue := NewProjectorQueue(SQLDB{DB: db}, "proof-projector-1", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: db}, "proof-projector-1", time.Minute)
 	queue.Now = func() time.Time { return now }
 	work, ok, err := queue.Claim(ctx)
 	if err != nil {
-		t.Fatalf("ProjectorQueue.Claim(%s, %s): %v", scopeID, generationID, err)
+		t.Fatalf("projectorqueue.ProjectorQueue.Claim(%s, %s): %v", scopeID, generationID, err)
 	}
 	if !ok {
-		t.Fatalf("ProjectorQueue.Claim(%s, %s): no work claimed", scopeID, generationID)
+		t.Fatalf("projectorqueue.ProjectorQueue.Claim(%s, %s): no work claimed", scopeID, generationID)
 	}
 	if work.Scope.ScopeID != scopeID || work.Generation.GenerationID != generationID {
-		t.Fatalf("ProjectorQueue.Claim returned (%s, %s), want (%s, %s)",
+		t.Fatalf("projectorqueue.ProjectorQueue.Claim returned (%s, %s), want (%s, %s)",
 			work.Scope.ScopeID, work.Generation.GenerationID, scopeID, generationID)
 	}
 	if err := queue.Ack(ctx, work, runtime.Result{}); err != nil {
-		t.Fatalf("ProjectorQueue.Ack(%s, %s): %v", scopeID, generationID, err)
+		t.Fatalf("projectorqueue.ProjectorQueue.Ack(%s, %s): %v", scopeID, generationID, err)
 	}
 }
 
@@ -356,7 +358,7 @@ func runAdvisoryCaptureConcurrentAckBench(
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			q := NewProjectorQueue(SQLDB{DB: db}, workerID, time.Minute)
+			q := projectorqueue.NewProjectorQueue(SQLDB{DB: db}, workerID, time.Minute)
 			q.Now = func() time.Time { return now.Add(2 * time.Minute) }
 			for {
 				work, ok, err := q.Claim(ctx)

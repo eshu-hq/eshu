@@ -218,3 +218,13 @@ func TestAdvisoryGroupProjectionEnqueuerEmptyAndErrors(t *testing.T) {
 		t.Fatalf("reopen error = %v, want wrapped boom", err)
 	}
 }
+
+func TestEvidenceSharedConstantsMatchPgshared(t *testing.T) {
+	t.Parallel()
+	if AdvisoryGroupProjectionCause != pgshared.AdvisoryGroupProjectionCause {
+		t.Fatalf("AdvisoryGroupProjectionCause = %q, want %q", AdvisoryGroupProjectionCause, pgshared.AdvisoryGroupProjectionCause)
+	}
+	if SupplyChainImpactFactWriteStoppedFailureClass != pgshared.SupplyChainImpactFactWriteStoppedFailureClass {
+		t.Fatalf("SupplyChainImpactFactWriteStoppedFailureClass = %q, want %q", SupplyChainImpactFactWriteStoppedFailureClass, pgshared.SupplyChainImpactFactWriteStoppedFailureClass)
+	}
+}

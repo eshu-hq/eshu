@@ -7,6 +7,8 @@ import (
 	"context"
 	"log/slog"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"go.opentelemetry.io/otel/trace"
 
 	appgraph "github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
@@ -188,7 +190,7 @@ type maintenanceAttachInput struct {
 	database                         db.ExecQueryer
 	intentStore                      *postgres.SharedIntentStore
 	edgeWriter                       *edgewriter.EdgeWriter
-	workQueue                        postgres.ReducerQueue
+	workQueue                        reducerqueue.ReducerQueue
 	relationshipStore                *postgres.RelationshipStore
 	graphProjectionStateStore        *postgres.GraphProjectionPhaseStateStore
 	graphProjectionRepairQueue       *postgres.GraphProjectionPhaseRepairQueueStore

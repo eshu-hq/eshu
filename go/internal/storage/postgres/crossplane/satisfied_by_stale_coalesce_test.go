@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -24,7 +26,7 @@ import (
 // against the active snapshot, and the delta derives no intent of its own:
 // exactly the backlog a reducer lag leaves behind.
 func seedCoalesceScope(
-	ctx context.Context, t *testing.T, db *sql.DB, queue postgres.ReducerQueue,
+	ctx context.Context, t *testing.T, db *sql.DB, queue reducerqueue.ReducerQueue,
 	scopeID string, gens []string, group, kind string, now time.Time,
 ) {
 	t.Helper()
@@ -76,7 +78,7 @@ func coalesceExecutionsByScope(written []map[string]any) map[string]int {
 // read-only gate; this out-of-claim pass (the production
 // ReducerStaleGenerationSweeper's statement) is what terminalizes them,
 // so the coalesce proofs drive it explicitly in production order.
-func coalesceSweep(ctx context.Context, t *testing.T, queue postgres.ReducerQueue) int {
+func coalesceSweep(ctx context.Context, t *testing.T, queue reducerqueue.ReducerQueue) int {
 	t.Helper()
 	swept, err := queue.SupersedeStaleReducerGenerations(ctx, 1000)
 	if err != nil {
@@ -90,7 +92,7 @@ func coalesceSweep(ctx context.Context, t *testing.T, queue postgres.ReducerQueu
 // and the pairing that prunes each scope's stale siblings against their
 // carrier before the carrier executes (after it succeeds, a fenced
 // sibling would turn claimable again and re-run the materialization).
-func drainCoalesceQueue(ctx context.Context, t *testing.T, queue postgres.ReducerQueue, rt *reducer.Runtime) {
+func drainCoalesceQueue(ctx context.Context, t *testing.T, queue reducerqueue.ReducerQueue, rt *reducer.Runtime) {
 	t.Helper()
 	for range 8 {
 		coalesceSweep(ctx, t, queue)
@@ -132,7 +134,7 @@ func testCrossplaneStaleRowCoalesceLive(t *testing.T) {
 		now := time.Now().UTC()
 		const group, kind = "coalesce.example.org", "XCoalesceClaim"
 		seedCrossplaneRedriveXRD(ctx, t, db, "coal-xrd", "coal-xrd-gen", group, kind, now.Add(time.Minute))
-		queue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, "coalesce-proof", time.Minute)
+		queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "coalesce-proof", time.Minute)
 
 		seedCoalesceScope(ctx, t, db, queue, "coal-sole", []string{"coal-sole-g1"}, group, kind, now)
 		seedCoalesceScope(ctx, t, db, queue, "coal-deadletter", []string{"coal-deadletter-g1", "coal-deadletter-g2"}, group, kind, now)
@@ -209,7 +211,7 @@ func testCrossplaneStaleRowCoalesceLive(t *testing.T) {
 		now := time.Now().UTC()
 		const group, kind = "chain.example.org", "XChainClaim"
 		seedCrossplaneRedriveXRD(ctx, t, db, "chain-xrd", "chain-xrd-gen", group, kind, now.Add(time.Minute))
-		queue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, "coalesce-chain", time.Minute)
+		queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "coalesce-chain", time.Minute)
 		seedCoalesceScope(ctx, t, db, queue, "coal-chain",
 			[]string{"coal-chain-g1", "coal-chain-g2", "coal-chain-g3"}, group, kind, now)
 
@@ -252,7 +254,7 @@ func testCrossplaneStaleRowCoalesceLive(t *testing.T) {
 		now := time.Now().UTC()
 		const group, kind = "activecarrier.example.org", "XActiveCarrierClaim"
 		seedCrossplaneRedriveXRD(ctx, t, db, "activecarrier-xrd", "activecarrier-xrd-gen", group, kind, now.Add(time.Minute))
-		queue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, "coalesce-active-carrier", time.Minute)
+		queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "coalesce-active-carrier", time.Minute)
 		// The delta here is not quiet: it derived its own row, so the
 		// carrier sits on the active generation itself.
 		seedCoalesceScope(ctx, t, db, queue, "coal-activecarrier",
@@ -283,7 +285,7 @@ func testCrossplaneStaleRowCoalesceLive(t *testing.T) {
 		now := time.Now().UTC()
 		const group, kind = "inflight.example.org", "XInflightClaim"
 		seedCrossplaneRedriveXRD(ctx, t, db, "inflight-xrd", "inflight-xrd-gen", group, kind, now.Add(time.Minute))
-		queue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, "coalesce-inflight", time.Minute)
+		queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "coalesce-inflight", time.Minute)
 
 		// g1 claims and executes but has not ACKed when g2/g3 queue.
 		seedCoalesceScope(ctx, t, db, queue, "coal-inflight", []string{"coal-inflight-g1"}, group, kind, now)
@@ -329,7 +331,7 @@ func testCrossplaneStaleRowCoalesceLive(t *testing.T) {
 		now := time.Now().UTC()
 		const group, kind = "epq.example.org", "XEpqClaim"
 		seedCrossplaneRedriveXRD(ctx, t, db, "epq-xrd", "epq-xrd-gen", group, kind, now.Add(time.Minute))
-		queue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, "coalesce-epq-seed", time.Minute)
+		queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "coalesce-epq-seed", time.Minute)
 		seedCoalesceScope(ctx, t, db, queue, "coal-epq",
 			[]string{"coal-epq-g1", "coal-epq-g2"}, group, kind, now)
 
@@ -370,7 +372,7 @@ func testCrossplaneStaleRowCoalesceLive(t *testing.T) {
 		now := time.Now().UTC()
 		const group, kind = "backlog.example.org", "XBacklogClaim"
 		seedCrossplaneRedriveXRD(ctx, t, db, "backlog-xrd", "backlog-xrd-gen", group, kind, now.Add(time.Minute))
-		queue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, "coalesce-backlog", time.Minute)
+		queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "coalesce-backlog", time.Minute)
 
 		// S=3 scopes x G=3 queued generations = 9 rows. Without
 		// coalescing every row runs the full materialization (9
@@ -410,7 +412,7 @@ func testCrossplaneStaleRowCoalesceLive(t *testing.T) {
 		now := time.Now().UTC()
 		const group, kind = "coalerace.example.org", "XCoaleRaceClaim"
 		seedCrossplaneRedriveXRD(ctx, t, db, "coalerace-xrd", "coalerace-xrd-gen", group, kind, now.Add(time.Minute))
-		seedQueue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, "coalesce-race-seed", time.Minute)
+		seedQueue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "coalesce-race-seed", time.Minute)
 		seedCoalesceScope(ctx, t, db, seedQueue, "coal-race",
 			[]string{"coal-race-g1", "coal-race-g2", "coal-race-g3"}, group, kind, now)
 
@@ -425,9 +427,9 @@ func testCrossplaneStaleRowCoalesceLive(t *testing.T) {
 			t.Fatalf("sweep superseded %d rows, want the 2 stale siblings", swept)
 		}
 
-		queues := []postgres.ReducerQueue{
-			postgres.NewReducerQueue(postgres.SQLDB{DB: crossplaneRedriveProofConn(t, targetDSN)}, "coale-race-a", time.Minute),
-			postgres.NewReducerQueue(postgres.SQLDB{DB: crossplaneRedriveProofConn(t, targetDSN)}, "coale-race-b", time.Minute),
+		queues := []reducerqueue.ReducerQueue{
+			reducerqueue.NewReducerQueue(postgres.SQLDB{DB: crossplaneRedriveProofConn(t, targetDSN)}, "coale-race-a", time.Minute),
+			reducerqueue.NewReducerQueue(postgres.SQLDB{DB: crossplaneRedriveProofConn(t, targetDSN)}, "coale-race-b", time.Minute),
 		}
 		start := make(chan struct{})
 		var wg sync.WaitGroup
@@ -445,7 +447,7 @@ func testCrossplaneStaleRowCoalesceLive(t *testing.T) {
 		close(start)
 		wg.Wait()
 		winners := 0
-		var winner postgres.ReducerQueue
+		var winner reducerqueue.ReducerQueue
 		var winnerIntent reducercontract.Intent
 		for i := range queues {
 			if errs[i] != nil {

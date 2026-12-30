@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
@@ -197,7 +199,7 @@ SELECT count(*) FROM fact_work_items WHERE work_item_id LIKE 'conv-%' AND status
 					t.Fatalf("%s attempt_count = %d, want 1: the readiness wake must not burn the attempt budget", id, attempts)
 				}
 			}
-			reopened, _, _, err := AuditWaitingItems(ctx, SQLDB{DB: db}, nil, time.Now().UTC(), DefaultWaitingAuditInterval, 100)
+			reopened, _, _, err := reducerqueue.AuditWaitingItems(ctx, SQLDB{DB: db}, nil, time.Now().UTC(), reducerqueue.DefaultWaitingAuditInterval, 100)
 			if err != nil || reopened != 0 {
 				t.Fatalf("audit after convergence = reopened %d, err %v, want 0, nil", reopened, err)
 			}

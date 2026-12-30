@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -189,7 +191,7 @@ func (tx *phaseFakeTx) QueryContext(_ context.Context, query string, args ...any
 		return &phaseFakeRows{row: []any{tx.stored}}, nil
 	case stampWinnersWatermarkSQL:
 		return &phaseFakeRows{row: []any{int64(0)}}, nil
-	case wakeWinnersWatermarkQuery:
+	case reducerqueue.WakeWinnersWatermarkQuery:
 		// #10876: every committed keyed tick wakes the advisory waits its
 		// stamp covers in-transaction. No waits are parked in these
 		// fixtures, so the wake is a no-op (0, 0).

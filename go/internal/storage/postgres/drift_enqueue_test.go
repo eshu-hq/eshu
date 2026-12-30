@@ -170,7 +170,7 @@ func TestEnqueueConfigStateDriftIntentsNoOpWhenNoScopes(t *testing.T) {
 // by scanning INSERT args for "bootstrap-index", but the enqueue SQL writes
 // NULL constants for lease_owner / claim_until in the VALUES tuple
 // (see enqueueReducerBatchPrefix). A placeholder LeaseOwner on the
-// ReducerQueue struct would never reach the bind args, so the assertion was
+// reducerqueue.ReducerQueue struct would never reach the bind args, so the assertion was
 // tautological.
 //
 // The actual regression — that the drift enqueue path no longer needs a

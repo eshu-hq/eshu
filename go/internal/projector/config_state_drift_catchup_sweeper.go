@@ -54,7 +54,7 @@ type PendingRepoReopenDrainer = projectorcontract.PendingRepoReopenDrainer
 // config_state_drift reducer intent per active state_snapshot:* scope (issue
 // #5593 P1-1). It exists to bound the one convergence gap the Ack post-commit
 // runtime trigger (ProjectorQueue.ConfigStateDriftTrigger,
-// go/internal/storage/postgres/projector_queue_config_state_drift_trigger_hook.go)
+// go/internal/storage/postgres/queue/projector/config_state_drift_trigger_hook.go)
 // cannot close on its own: that trigger's Enqueue call is best-effort and
 // un-retried by design (see ConfigStateDriftRuntimeTrigger's doc comment in
 // go/internal/storage/postgres/drift_runtime_trigger.go for why), so a

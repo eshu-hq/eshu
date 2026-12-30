@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -115,7 +117,7 @@ func TestCompletionWakeEvalPlanQualDropsReopenedRowLive(t *testing.T) {
 	// per-row reopen statement) with a sentinel timestamp, then commits:
 	// the blocked wake must recheck and drop the now-pending row.
 	sentinel := w.at.Add(42 * time.Minute)
-	if _, err := holderTx.ExecContext(ctx, reopenSucceededReducerWork(telemetry.RequeueReasonMaintenanceReopen), sentinel, "duc-a"); err != nil {
+	if _, err := holderTx.ExecContext(ctx, reducerqueue.ReopenSucceededReducerWork(telemetry.RequeueReasonMaintenanceReopen), sentinel, "duc-a"); err != nil {
 		t.Fatalf("holder maintenance reopen: %v", err)
 	}
 	if err := holderTx.Commit(); err != nil {
@@ -191,7 +193,7 @@ func TestCompletionWakeConcurrentWithMaintenanceAndClaimLive(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		<-start
-		queue := NewReducerQueue(SQLDB{DB: maintDB}, "completion-wake-maintenance-proof", time.Minute)
+		queue := reducerqueue.NewReducerQueue(SQLDB{DB: maintDB}, "completion-wake-maintenance-proof", time.Minute)
 		for _, id := range itemIDs {
 			if _, err := queue.ReopenSucceeded(ctx, id, telemetry.RequeueReasonMaintenanceReopen); err != nil {
 				errs <- fmt.Errorf("maintenance reopen %s: %w", id, err)
@@ -201,7 +203,7 @@ func TestCompletionWakeConcurrentWithMaintenanceAndClaimLive(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		<-start
-		queue := NewReducerQueue(SQLDB{DB: claimDB}, "completion-wake-claim-proof", time.Minute)
+		queue := reducerqueue.NewReducerQueue(SQLDB{DB: claimDB}, "completion-wake-claim-proof", time.Minute)
 		for range 5 {
 			if _, _, err := queue.Claim(ctx); err != nil {
 				errs <- fmt.Errorf("claim: %w", err)

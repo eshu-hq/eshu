@@ -5,8 +5,8 @@ package handlers
 
 import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 // newCICDRunCorrelationWriter builds the ci_cd correlation writer with its
@@ -19,7 +19,7 @@ func NewCICDRunCorrelationWriter(database db.ExecQueryer) cicdrun.PostgresCICDRu
 	writer := cicdrun.PostgresCICDRunCorrelationWriter{DB: database}
 	if beginner := ReducerBeginner(database); beginner != nil {
 		writer.Beginner = beginner
-		writer.CompletionOwed = postgres.CICDCompletionOwedMarker{LeaseOwner: WorkQueueLeaseOwner}
+		writer.CompletionOwed = reducerqueue.CICDCompletionOwedMarker{LeaseOwner: WorkQueueLeaseOwner}
 	}
 	return writer
 }

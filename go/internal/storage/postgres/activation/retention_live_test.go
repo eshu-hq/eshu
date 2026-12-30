@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
@@ -29,7 +31,7 @@ func TestActivationObligationRetentionCascadeLive(t *testing.T) {
 		"retention-obligation", "retention-obligation-old", now.Add(-100*24*time.Hour))
 	for _, generationID := range []string{"retention-obligation-old", "retention-obligation-active"} {
 		if err := activation.Insert(ctx, postgres.SQLDB{DB: database}, "retention-obligation", generationID,
-			postgres.ProjectorWorkItemID("retention-obligation", generationID)); err != nil {
+			projectorqueue.ProjectorWorkItemID("retention-obligation", generationID)); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -18,7 +18,7 @@
 IFA_FAMILY_PIN_BLOCKER_KIND="table_lock:fact_records"
 IFA_FAMILY_PIN_WAIT_STAGE="handler"
 # The fact_work_items.domain the projector fans this family out under, taken
-# from go/internal/storage/postgres/reducer_queue_readiness_sql.go's readiness
+# from go/internal/storage/postgres/queue/reducer/readiness_sql.go's readiness
 # row naming `iam_escalation_materialization` (:239), and corroborated by
 # MaterializationDomainDefinition
 # (go/internal/reducer/iamescalation/iam_escalation_materialization.go:36).

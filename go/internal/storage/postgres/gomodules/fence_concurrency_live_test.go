@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
@@ -49,8 +51,8 @@ VALUES ('projector_' || $1 || '_' || $2, $1, $2, 'projector', 'source_local', 'c
 	}
 }
 
-func proofQueue(database *sql.DB) postgres.ProjectorQueue {
-	return postgres.NewProjectorQueue(postgres.SQLDB{DB: database}, fenceProofLeaseOwner, 5*time.Minute)
+func proofQueue(database *sql.DB) projectorqueue.ProjectorQueue {
+	return projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, fenceProofLeaseOwner, 5*time.Minute)
 }
 
 // assertEndsOnSuccessor is the one acceptable outcome of any interleaving.

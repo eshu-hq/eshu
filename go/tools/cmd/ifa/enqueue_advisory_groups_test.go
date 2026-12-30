@@ -29,6 +29,11 @@ func TestParseEnqueueAdvisoryGroupsFlags(t *testing.T) {
 	if len(ok.groups) != 2 || ok.groups[0] != "CVE-2026-10466" || ok.groups[1] != "GHSA-10466-aaaa-bbbb" {
 		t.Fatalf("groups = %v, want both -group values in order", ok.groups)
 	}
+	if ok.scopeID != "osv:eshu-fixture-advisory-findings" ||
+		ok.generationID != "gen-ifa-advisory-group-family-findings-1" ||
+		ok.sourceSystem != "osv" {
+		t.Fatalf("origin = (%q, %q, %q), want the flag values verbatim", ok.scopeID, ok.generationID, ok.sourceSystem)
+	}
 
 	cases := []struct {
 		name string
@@ -50,5 +55,48 @@ func TestParseEnqueueAdvisoryGroupsFlags(t *testing.T) {
 				t.Fatalf("err = %v, want substring %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// TestParseEnqueueAdvisoryGroupsFlagsTrimsOriginValues pins the trimming
+// of the origin flags: a hand-exported scope or cassette path carrying
+// surrounding whitespace must address the same origin as the trimmed
+// value, never a distinct whitespace-suffixed scope.
+func TestParseEnqueueAdvisoryGroupsFlagsTrimsOriginValues(t *testing.T) {
+	t.Parallel()
+
+	ok, err := parseEnqueueAdvisoryGroupsFlags([]string{
+		"-cassette", "  c.json ",
+		"-group", "CVE-1",
+		"-scope", "  osv:scope ",
+		"-generation", " gen-1\t",
+		"-source-system", " osv ",
+	}, io.Discard)
+	if err != nil {
+		t.Fatalf("padded flags: %v", err)
+	}
+	if ok.cassettePath != "c.json" || ok.scopeID != "osv:scope" ||
+		ok.generationID != "gen-1" || ok.sourceSystem != "osv" {
+		t.Fatalf("parsed = (%q, %q, %q, %q), want trimmed values",
+			ok.cassettePath, ok.scopeID, ok.generationID, ok.sourceSystem)
+	}
+}
+
+// TestAdvisoryGroupListFlagString pins the flag value's rendered form:
+// the collected groups in flag order, comma-joined with no padding.
+func TestAdvisoryGroupListFlagString(t *testing.T) {
+	t.Parallel()
+
+	var groups advisoryGroupListFlag
+	if got := groups.String(); got != "" {
+		t.Fatalf("empty String() = %q, want empty", got)
+	}
+	for _, group := range []string{"CVE-1", "GHSA-2"} {
+		if err := groups.Set(group); err != nil {
+			t.Fatalf("Set(%q): %v", group, err)
+		}
+	}
+	if got, want := groups.String(), "CVE-1,GHSA-2"; got != want {
+		t.Fatalf("String() = %q, want %q", got, want)
 	}
 }

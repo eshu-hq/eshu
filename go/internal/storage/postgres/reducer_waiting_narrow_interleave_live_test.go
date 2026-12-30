@@ -26,7 +26,7 @@ import (
 // runs with exactly that end state.
 //
 // The test runs the production ActivateResolutionGeneration and parks through
-// the production planWaitingPark + retryWithAtomicPark park, and stalls the activation after its
+// the production reducerqueue.PlanWaitingPark + retryWithAtomicPark park, and stalls the activation after its
 // wake snapshot without any product seam or sleep: a decoy wait row that also
 // names the holder is locked by the test, so the wake's FOR UPDATE blocks on it
 // after the statement snapshot is fixed. The test then waits until the parker

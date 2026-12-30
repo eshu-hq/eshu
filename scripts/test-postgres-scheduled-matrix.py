@@ -63,6 +63,7 @@ class ScheduledMatrixTest(unittest.TestCase):
         expanded = MODULE.expand_actions(workflow, ROOT)
         blocks = MODULE.job_blocks(expanded)
         MODULE.verify_root_storage_builds(blocks)
+        root_package = "github.com/eshu-hq/eshu/go/internal/storage/postgres"
         self.assertEqual(
             MODULE.root_storage_groups(blocks["scheduled-storage"]),
             sorted(
@@ -134,7 +135,8 @@ class ScheduledMatrixTest(unittest.TestCase):
         """
         self.assertEqual(
             MODULE.READINESS_GROUPS,
-            ("readiness_a", "readiness_b", "readiness_c"))
+            ("readiness_a", "readiness_b", "readiness_c",
+         "readiness_a_queue", "readiness_b_queue"))
         self.assertNotIn("readiness", MODULE.PACKAGES)
         self.assertNotIn("readiness", MODULE.GROUP_TIMEOUTS)
         for group in MODULE.READINESS_GROUPS:

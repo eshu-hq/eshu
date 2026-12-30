@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -36,7 +38,7 @@ func TestProducerActivationQuietAckLeavesConsumerUnreplayedLive(t *testing.T) {
 	base := time.Now().UTC().Add(-4 * time.Minute).Truncate(time.Second)
 	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.Now = func() time.Time { return base.Add(2 * time.Minute) }
-	queue := postgres.NewProjectorQueue(postgres.SQLDB{DB: database}, "producer-projector", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "producer-projector", time.Minute)
 	queue.Now = func() time.Time { return base.Add(3 * time.Minute) }
 
 	producerScope := scope.IngestionScope{

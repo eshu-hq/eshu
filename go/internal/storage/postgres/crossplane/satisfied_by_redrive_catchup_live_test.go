@@ -10,8 +10,10 @@ import (
 	"testing"
 	"time"
 
+	crossplanestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -68,7 +70,7 @@ func TestCrossplaneRedriveSweepMidFanOutFailureRecoveredByCatchUpLive(t *testing
 		seedCrossplaneRedriveClaimScope(ctx, t, database, targetScopeID, generationID, group, claimKind, 1, now.Add(time.Duration(i)*time.Second))
 	}
 
-	realReducerQueue := postgres.NewReducerQueue(postgres.SQLDB{DB: database}, "test-owner", time.Minute)
+	realReducerQueue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: database}, "test-owner", time.Minute)
 	failingReplayer := &crossplaneRedriveFailingReplayer{real: realReducerQueue, failAfter: 2}
 
 	shortLease := 300 * time.Millisecond
@@ -186,7 +188,7 @@ func TestCrossplaneRedriveSweepXRDLookupFailureRecoveredByCatchUpLive(t *testing
 	seedCrossplaneRedriveXRD(ctx, t, database, xrdScopeID, xrdGenerationID, group, claimKind, now)
 	seedCrossplaneRedriveClaimScope(ctx, t, database, targetScopeID, targetGenerationID, group, claimKind, 1, now)
 
-	realReducerQueue := postgres.NewReducerQueue(postgres.SQLDB{DB: database}, "test-owner", time.Minute)
+	realReducerQueue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: database}, "test-owner", time.Minute)
 
 	shortLease := 300 * time.Millisecond
 	// failAfter=1: the FIRST QueryContext call issued against s.DB is

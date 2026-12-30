@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
@@ -135,7 +137,8 @@ func (s IngestionStore) runMaintenanceReopenWave(
 	plan := planMaintenanceReopenWave(listed, toReopen, owed, len(inflight), now)
 	outcome := maintenanceReopenWaveOutcome{Plan: plan}
 
-	queue := ReducerQueue{database: s.database, Now: s.Now}
+	queue := reducerqueue.NewReducerQueue(s.database, "", 0)
+	queue.Now = s.Now
 	admittedIDs := make([]string, len(plan.Admitted))
 	for i, item := range plan.Admitted {
 		admittedIDs[i] = item.WorkItemID
@@ -262,7 +265,8 @@ func (s IngestionStore) applyRelationshipDomainReopen(
 ) (relationshipDomainReopenResult, error) {
 	var result relationshipDomainReopenResult
 	if skippedPartitions == nil {
-		queue := ReducerQueue{database: s.database, Now: s.Now}
+		queue := reducerqueue.NewReducerQueue(s.database, "", 0)
+		queue.Now = s.Now
 		ids := make([]string, len(gateResult.ToReopen))
 		for i, item := range gateResult.ToReopen {
 			ids[i] = item.WorkItemID

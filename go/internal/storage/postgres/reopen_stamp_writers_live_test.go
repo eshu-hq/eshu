@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/poison"
@@ -266,11 +268,11 @@ VALUES ($1, $2, 'snapshot', $3, $3, 'superseded', $3, '{}'::jsonb)`, refused, c.
 				id: id, scopeID: c.scopeID, generationID: active, stage: "projector",
 				domain: "source_local", status: c.status, claimUntil: c.claimUntil, reopenedAt: &earlier,
 			})
-			got, err := ProjectorQueue{database: SQLDB{DB: database}}.healZombieActiveGeneration(ctx, c.scopeID, refused, now)
+			got, err := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "", 0).HealZombieActiveGeneration(ctx, c.scopeID, refused, now)
 			if err != nil {
 				t.Fatalf("healZombieActiveGeneration(%s) error = %v\n%s", c.scopeID, err, f.testContext(t))
 			}
-			assertReopenHealOutcome(t, f, c.scopeID, id, got.outcome, zombieHealOutcomeHealed)
+			assertReopenHealOutcome(t, f, c.scopeID, id, got.Outcome, projectorqueue.ZombieHealOutcomeHealed)
 			if c.claimUntil != nil {
 				f.assertReopenKept(t, id, &earlier)
 				continue

@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retention"
@@ -28,9 +30,9 @@ import (
 // pass. The statement is bounded and SKIP LOCKED, so every replica runs
 // one without a lease.
 func StartReducerStaleGenerationSweeper(ctx context.Context, db *sql.DB, instruments *telemetry.Instruments, logger *slog.Logger) {
-	queue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, "reducer-stale-generation-sweeper", time.Minute)
+	queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "reducer-stale-generation-sweeper", time.Minute)
 	queue.Instruments = instruments
-	sweeper := postgres.ReducerStaleGenerationSweeper{Queue: queue, Logger: logger}
+	sweeper := reducerqueue.ReducerStaleGenerationSweeper{Queue: queue, Logger: logger}
 	go func() {
 		if err := sweeper.Run(ctx); err != nil && ctx.Err() == nil && logger != nil {
 			logger.Error("reducer stale-generation sweeper stopped", "error", err)

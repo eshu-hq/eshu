@@ -371,12 +371,12 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/reducer_queue_batch_claim_deadlock_12143_live_test.go
+  - file: go/internal/storage/postgres/queue/reducer/batch_claim_deadlock_12143_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/reducer_queue_batch_defer_stale_payload_live_test.go
+  - file: go/internal/storage/postgres/queue/reducer/batch_defer_stale_payload_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
@@ -460,27 +460,27 @@ tests:
     class: dedicated_ci
     reason: "linuxdynasty: reducer-contention verified 1/1 named Go test passes with -json -race (summed test elapsed 3.44s)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/projector_queue_ack_scope_wait_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/ack_scope_wait_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "linuxdynasty: reducer-contention verified 1/1 named Go test passes with -json -race (summed test elapsed 2.09s)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/projector_queue_ack_superseded_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/ack_superseded_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL liveness proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/projector_queue_attempt_fence_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/attempt_fence_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "linuxdynasty: reducer-contention verified 1/1 named Go test passes with -json -race (summed test elapsed 0.27s)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/projector_queue_attempt_reclaim_contention_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/attempt_reclaim_contention_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "linuxdynasty: reducer-contention verified 1/1 named Go test passes with -json -race (summed test elapsed 0.34s)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/projector_queue_claim_deadlock_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/claim_deadlock_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL claim proof"
@@ -490,17 +490,17 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL claim proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/projector_queue_claim_generation_chain_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/claim_generation_chain_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL claim proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/projector_queue_claim_lock_skip_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/claim_lock_skip_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL claim proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/projector_queue_claim_maintenance_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/claim_maintenance_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL claim proof"
@@ -515,7 +515,7 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL claim proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/projector_queue_claim_source_filter_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/claim_source_filter_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL claim proof"

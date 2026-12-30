@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 // TestReducerStaleSweepReachesPastSparedHeadLive pins the #10863 P2 fix:
@@ -41,7 +43,7 @@ func TestReducerStaleSweepReachesPastSparedHeadLive(t *testing.T) {
 		id := fmt.Sprintf("a-spared-crossplane-%02d", i)
 		insertReducerFairnessWorkItem(t, ctx, db, reducerFairnessWorkItem{
 			workItemID: id, scopeID: scopeID, generationID: "gen-old-" + scopeID,
-			domain: "crossplane_satisfied_by_materialization", conflictDomain: reducerConflictDomainScope,
+			domain: "crossplane_satisfied_by_materialization", conflictDomain: reducerqueue.ReducerConflictDomainScope,
 			conflictKey: id + "-key", updatedAt: now,
 		})
 	}
@@ -49,12 +51,12 @@ func TestReducerStaleSweepReachesPastSparedHeadLive(t *testing.T) {
 		id := fmt.Sprintf("z-plain-stale-%02d", i)
 		insertReducerFairnessWorkItem(t, ctx, db, reducerFairnessWorkItem{
 			workItemID: id, scopeID: scopeID, generationID: "gen-old-" + scopeID,
-			domain: "deployment_mapping", conflictDomain: reducerConflictDomainScope,
+			domain: "deployment_mapping", conflictDomain: reducerqueue.ReducerConflictDomainScope,
 			conflictKey: id + "-key", updatedAt: now,
 		})
 	}
 
-	sweeper := ReducerStaleGenerationSweeper{
+	sweeper := reducerqueue.ReducerStaleGenerationSweeper{
 		Queue:             staleGateQueue(db, "starve-owner", now.Add(2*time.Hour)),
 		BatchSize:         batchSize,
 		MaxPassesPerCycle: 10,

@@ -162,6 +162,14 @@ class EventProofTest(unittest.TestCase):
         contract = "      - name: Verify contention runner contract\n        run: |\n" + "".join(
             f"          {command}\n" for command in MODULE.CONTRACT_COMMANDS
         )
+        subpkg_specs = (
+            ("Run readiness wait ledger proofs", "readiness/wait", "wait", "TestWaitLive", "contention-readiness_wait"),
+            ("Run workflow control contention proofs", "workflow/control", "control", "TestControlLive", "contention-workflow_control"),
+            ("Run supply fan-out package proofs", "supply/fanout", "fanout", "TestFanoutPackageLive", "contention-supply_fanout"),
+            ("Run supply evidence package proofs", "supply/evidence", "evidence", "TestEvidencePackageLive", "contention-supply_evidence"),
+            ("Run projector queue contention proofs", "queue/projector", "projector", "TestProjectorQueueLive", "contention-queue_projector"),
+            ("Run reducer queue contention proofs", "queue/reducer", "reducer", "TestReducerQueueLive", "contention-queue_reducer"),
+        )
         workflow = (
             "name: fixture\n"
             "on: push\n"
@@ -172,10 +180,10 @@ class EventProofTest(unittest.TestCase):
                 "contention-gate",
                 contract
                 + proof_step("Run reducer contention gate", "./internal/storage/postgres/", "^(TestMainLive)$", "contention-storage_postgres")
-                + proof_step("Run readiness wait ledger proofs", "./internal/storage/postgres/readiness/wait/", "^(TestWaitLive)$", "contention-readiness_wait")
-                + proof_step("Run workflow control contention proofs", "./internal/storage/postgres/workflow/control/", "^(TestControlLive)$", "contention-workflow_control")
-                + proof_step("Run supply fan-out package proofs", "./internal/storage/postgres/supply/fanout/", "^(TestFanoutPackageLive)$", "contention-supply_fanout")
-                + proof_step("Run supply evidence package proofs", "./internal/storage/postgres/supply/evidence/", "^(TestEvidencePackageLive)$", "contention-supply_evidence"),
+                + "".join(
+                    proof_step(step_name, f"./internal/storage/postgres/{subpkg}/", f"^({test_name})$", events)
+                    for step_name, subpkg, _, test_name, events in subpkg_specs
+                ),
             )
             + job(
                 "contention-gate-storage-b",
@@ -210,24 +218,21 @@ class EventProofTest(unittest.TestCase):
                     "func TestThirdShardLive(t *testing.T) {}\n"
                     "func TestFourthShardLive(t *testing.T) {}\n"
                 ),
-                "go/internal/storage/postgres/readiness/wait/proof_live_test.go": (
-                    "package wait\nfunc TestWaitLive(t *testing.T) {}\n"
-                ),
             }
-            for relative, body in sources.items():
-                target = root / relative
-                target.parent.mkdir(parents=True)
-                target.write_text(body)
             inventory = {
                 "go/internal/storage/postgres/proof_live_test.go": {
                     "package": package,
                     "tests": ["TestFourthShardLive", "TestMainLive", "TestSecondHalfLive", "TestStressLive", "TestThirdShardLive"],
                 },
-                "go/internal/storage/postgres/readiness/wait/proof_live_test.go": {
-                    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/wait",
-                    "tests": ["TestWaitLive"],
-                },
             }
+            for _, subpkg, pkg_name, test_name, _ in subpkg_specs:
+                rel = f"go/internal/storage/postgres/{subpkg}/proof_live_test.go"
+                sources[rel] = f"package {pkg_name}\nfunc {test_name}(t *testing.T) {{}}\n"
+                inventory[rel] = {"package": f"{package}/{subpkg}", "tests": [test_name]}
+            for relative, body in sources.items():
+                target = root / relative
+                target.parent.mkdir(parents=True)
+                target.write_text(body)
             MODULE.verify_inventory(root, inventory)
             path.write_text(
                 path.read_text().replace("^(TestStressLive)$", "^(TestNothingLive)$")
@@ -311,15 +316,8 @@ class EventProofTest(unittest.TestCase):
         mutations: list[tuple[str, str]] = []
         for name in (*proof_steps, contract):
             header = f"      - name: {name}\n"
-            mutations.append(
-                (f"disabled {name}", change_step(name, header, header + "        if: ${{ false }}\n"))
-            )
-            mutations.append(
-                (
-                    f"continued {name}",
-                    change_step(name, header, header + "        continue-on-error: true\n"),
-                )
-            )
+            mutations.append((f"disabled {name}", change_step(name, header, header + "        if: ${{ false }}\n")))
+            mutations.append((f"continued {name}", change_step(name, header, header + "        continue-on-error: true\n")))
             for spelling in (
                 "continue-on-error : true",
                 "'continue-on-error': true",
@@ -328,20 +326,8 @@ class EventProofTest(unittest.TestCase):
                 "'if': ${{ false }}",
                 "shell : bash {0} || true",
             ):
-                mutations.append(
-                    (
-                        f"alternate {name} {spelling}",
-                        change_step(name, header, header + f"        {spelling}\n"),
-                    )
-                )
-            mutations.append(
-                (
-                    f"folded condition {name}",
-                    change_step(
-                        name, header, header + "        if : >-\n          ${{ false }}\n"
-                    ),
-                )
-            )
+                mutations.append((f"alternate {name} {spelling}", change_step(name, header, header + f"        {spelling}\n")))
+            mutations.append((f"folded condition {name}", change_step(name, header, header + "        if : >-\n          ${{ false }}\n")))
         job = "  contention-gate:\n"
         self.assertIn(job, original)
         mutations.extend(

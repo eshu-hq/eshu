@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -77,7 +79,7 @@ VALUES ($1, $2, 'manual', $3, $3, $4, $3)`, gen, scope, now, status); err != nil
 			t.Fatalf("begin: %v", err)
 		}
 		defer func() { _ = tx.Rollback() }()
-		return ValueFlowInputsLivenessStore{DB: SQLTx{Tx: tx}}.PendingValueFlowInputs(ctx)
+		return reducerqueue.ValueFlowInputsLivenessStore{DB: SQLTx{Tx: tx}}.PendingValueFlowInputs(ctx)
 	}
 
 	// Baseline: nothing seeded yet, fence must be clear.

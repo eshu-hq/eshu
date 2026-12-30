@@ -11,10 +11,12 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	completionstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 )
 
 func TestCrossScopeCompletionIdentityThenCICDConvergesLive(t *testing.T) {
@@ -78,12 +80,8 @@ WHERE work_item_id = $2
 		t.Fatalf("stamp identity producer claim: %v", err)
 	}
 
-	queue := ReducerQueue{
-		database:      SQLDB{DB: db},
-		LeaseOwner:    leaseOwner,
-		LeaseDuration: time.Minute,
-		Now:           func() time.Time { return now },
-	}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, leaseOwner, time.Minute)
+	queue.Now = func() time.Time { return now }
 	identity := reducercontract.Intent{
 		IntentID:   identityID,
 		Domain:     reducer.DomainContainerImageIdentity,
@@ -93,7 +91,7 @@ WHERE work_item_id = $2
 	if err := queue.Ack(ctx, identity, reducercontract.Result{}); err != nil {
 		t.Fatalf("ack identity producer: %v", err)
 	}
-	if err := queue.Ack(ctx, identity, reducercontract.Result{}); !errors.Is(err, ErrReducerClaimRejected) {
+	if err := queue.Ack(ctx, identity, reducercontract.Result{}); !errors.Is(err, reducerqueue.ErrReducerClaimRejected) {
 		t.Fatalf("duplicate identity ACK error = %v, want claim rejected", err)
 	}
 	assertCrossScopeCompletionEventCount(t, ctx, db, reducer.DomainContainerImageIdentity, 1)
@@ -442,7 +440,7 @@ func publishIdentitySuppressionLiveSet(
 func ackIdentitySuppressionLiveItem(
 	t *testing.T,
 	ctx context.Context,
-	queue ReducerQueue,
+	queue reducerqueue.ReducerQueue,
 	intent reducercontract.Intent,
 	changed bool,
 ) {
@@ -529,12 +527,8 @@ WHERE scope_id IN ($1, $3)
 		reducer.DomainSupplyChainImpact, now,
 	)
 
-	queue := ReducerQueue{
-		database:      SQLDB{DB: db},
-		LeaseOwner:    leaseOwner,
-		LeaseDuration: time.Minute,
-		Now:           func() time.Time { return now },
-	}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, leaseOwner, time.Minute)
+	queue.Now = func() time.Time { return now }
 	writer := identitySuppressionLiveWriter(db)
 	store := completionstore.NewCrossScopeCompletionStore(SQLDB{DB: db})
 	store.Now = func() time.Time { return time.Now().UTC().Add(3 * time.Second) }
@@ -680,12 +674,8 @@ WHERE scope_id IN ($1, $3)
 		reducer.DomainSupplyChainImpact, now,
 	)
 
-	queue := ReducerQueue{
-		database:      SQLDB{DB: db},
-		LeaseOwner:    leaseOwner,
-		LeaseDuration: time.Minute,
-		Now:           func() time.Time { return now },
-	}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, leaseOwner, time.Minute)
+	queue.Now = func() time.Time { return now }
 	writer := identitySuppressionLiveWriter(db)
 	store := completionstore.NewCrossScopeCompletionStore(SQLDB{DB: db})
 	store.Now = func() time.Time { return time.Now().UTC().Add(3 * time.Second) }

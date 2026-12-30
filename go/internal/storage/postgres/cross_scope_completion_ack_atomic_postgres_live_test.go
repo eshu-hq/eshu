@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
@@ -20,10 +22,8 @@ func TestReducerAckCoalescesPendingCompletionEventsPerDomainLive(t *testing.T) {
 	defer cancel()
 	now := time.Date(2026, time.August, 2, 12, 0, 0, 0, time.UTC)
 	const owner = "coalesced-ack-owner"
-	queue := ReducerQueue{
-		database: SQLDB{DB: db}, LeaseOwner: owner,
-		LeaseDuration: time.Minute, Now: func() time.Time { return now },
-	}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+	queue.Now = func() time.Time { return now }
 
 	for index := range 2 {
 		scopeID := fmt.Sprintf("repository:5740-coalesced-ack-%d", index)
@@ -97,10 +97,8 @@ FOR EACH ROW EXECUTE FUNCTION reject_completion_event()
 `); err != nil {
 		t.Fatalf("install completion-event rejection: %v", err)
 	}
-	queue := ReducerQueue{
-		database: SQLDB{DB: db}, LeaseOwner: owner,
-		LeaseDuration: time.Minute, Now: func() time.Time { return now },
-	}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+	queue.Now = func() time.Time { return now }
 	// #7691: stamp the synthetic claim so the ack reaches the event insert.
 	// Without the stamp the fence rejects first and this proof passes without
 	// ever exercising the rollback it names.

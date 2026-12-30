@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -18,7 +20,7 @@ import (
 // TestConfigStateDriftRuntimeTriggerEnqueuesOneIntentForActivatedGeneration
 // proves the runtime trigger (issue #5593) writes exactly the reducer intent
 // shape IngestionStore.EnqueueConfigStateDriftIntents already uses for its
-// bootstrap Phase 3.5 sweep, over the real ReducerQueue.Enqueue SQL path, and
+// bootstrap Phase 3.5 sweep, over the real reducerqueue.ReducerQueue.Enqueue SQL path, and
 // advances CorrelationDriftIntentsEnqueued with the new
 // ingester_runtime_trigger source label.
 func TestConfigStateDriftRuntimeTriggerEnqueuesOneIntentForActivatedGeneration(t *testing.T) {
@@ -27,7 +29,7 @@ func TestConfigStateDriftRuntimeTriggerEnqueuesOneIntentForActivatedGeneration(t
 	db := &fakeExecQueryer{}
 	inst, reader := newEnqueueInstruments(t)
 	trigger := ConfigStateDriftRuntimeTrigger{
-		Queue:       ReducerQueue{database: db},
+		Queue:       reducerqueue.NewReducerQueue(db, "", 0),
 		Instruments: inst,
 	}
 
@@ -99,7 +101,7 @@ func TestConfigStateDriftRuntimeTriggerCounterReflectsActualInsertionNotAttempt(
 	}
 	inst, reader := newEnqueueInstruments(t)
 	trigger := ConfigStateDriftRuntimeTrigger{
-		Queue:       ReducerQueue{database: db},
+		Queue:       reducerqueue.NewReducerQueue(db, "", 0),
 		Instruments: inst,
 	}
 
@@ -145,7 +147,7 @@ func TestConfigStateDriftRuntimeTriggerAndBootstrapProduceSameConflictKey(t *tes
 		SourceSystem: driftRuntimeTriggerSourceSystem,
 	}
 
-	if got, want := reducerWorkItemID(runtimeIntent), reducerWorkItemID(bootstrapIntent); got != want {
+	if got, want := reducerqueue.ReducerWorkItemID(runtimeIntent), reducerqueue.ReducerWorkItemID(bootstrapIntent); got != want {
 		t.Fatalf("runtime trigger work_item_id = %q, want %q (must match bootstrap's so the two producers dedupe against each other)", got, want)
 	}
 }
@@ -186,8 +188,8 @@ func TestConfigStateDriftRuntimeTriggerDistinctGenerationsProduceDistinctWorkIte
 		SourceSystem: driftRuntimeTriggerSourceSystem,
 	}
 
-	firstID := reducerWorkItemID(firstApply)
-	secondID := reducerWorkItemID(secondApply)
+	firstID := reducerqueue.ReducerWorkItemID(firstApply)
+	secondID := reducerqueue.ReducerWorkItemID(secondApply)
 	if firstID == secondID {
 		t.Fatalf("two intents for the same scope+domain but different GenerationID produced the SAME work_item_id (%q) -- a new terraform apply would be silently blocked by the prior generation's ON CONFLICT DO NOTHING row instead of getting its own evaluation", firstID)
 	}
@@ -197,7 +199,7 @@ func TestConfigStateDriftRuntimeTriggerDistinctGenerationsProduceDistinctWorkIte
 }
 
 // TestConfigStateDriftRuntimeTriggerWrapsEnqueueError proves a downstream
-// enqueue failure is surfaced to the caller (ProjectorQueue's hook is
+// enqueue failure is surfaced to the caller (projectorqueue.ProjectorQueue's hook is
 // responsible for swallowing it, not this type) rather than silently
 // dropped.
 func TestConfigStateDriftRuntimeTriggerWrapsEnqueueError(t *testing.T) {

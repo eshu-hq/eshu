@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -55,7 +57,7 @@ func runRealCatalogChurnOption2A(t *testing.T, stableRepo, runInitialPrepass boo
 	ctx, database := openActivationObligationProofDB(t, "activation_real_catalog")
 	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.SkipRelationshipBackfill = true
-	queue := postgres.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-real-catalog-projector", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-real-catalog-projector", time.Minute)
 	activate := func(scopeID, generationID, repoID string, later time.Duration) {
 		t.Helper()
 		fact := testfixtures.ActivationRepositoryFact("fact-"+generationID, scopeID, generationID, repoID,
@@ -235,7 +237,7 @@ func TestActivationObligationRealCollisionLoserIsInapplicableLive(t *testing.T) 
 	ctx, database := openActivationObligationProofDB(t, "activation_real_collision")
 	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.SkipRelationshipBackfill = true
-	queue := postgres.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-real-collision-projector", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-real-collision-projector", time.Minute)
 	for _, r := range []struct {
 		scope, generation string
 		later             time.Duration
@@ -306,7 +308,7 @@ func TestActivationObligationBlockedMaintenanceIsCancelledBeforeTheLeaseLive(t *
 	ctx, database := openActivationObligationProofDB(t, "activation_blocked_maintenance")
 	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.SkipRelationshipBackfill = true
-	queue := postgres.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-blocked-projector", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-blocked-projector", time.Minute)
 	commitActivationRepository(t, ctx, store, testfixtures.ActivationRepositoryFact("fact-blocked", "git:blocked", "gen-blocked",
 		"repo-blocked", "https://github.com/acme/blocked.git"), "repo-blocked")
 	work := claimActivationProjectorWork(t, ctx, queue, "git:blocked", "gen-blocked")

@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/poison"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -15,13 +18,13 @@ func TestContainerImageIdentityV3CapabilityLatchCoversQueueLifecycle(t *testing.
 	t.Parallel()
 
 	queries := map[string]string{
-		"batch claim": claimReducerWorkBatchQuery,
-		"ack":         ackContainerImageIdentityReducerWorkQuery,
-		"retry":       retryContainerImageIdentityReducerWorkQuery,
-		"fail":        failContainerImageIdentityReducerWorkQuery,
-		"reopen":      reopenSucceededReducerWork(telemetry.RequeueReasonMaintenanceReopen),
-		"replay":      replaySucceededReducerDomain(telemetry.RequeueReasonMaintenanceReopen),
-		"recovery":    replayFailedWorkItemsTemplate,
+		"batch claim": reducerqueue.ClaimReducerWorkBatchQuery,
+		"ack":         reducerqueue.AckContainerImageIdentityReducerWorkQuery,
+		"retry":       reducerqueue.RetryContainerImageIdentityReducerWorkQuery,
+		"fail":        reducerqueue.FailContainerImageIdentityReducerWorkQuery,
+		"reopen":      reducerqueue.ReopenSucceededReducerWork(telemetry.RequeueReasonMaintenanceReopen),
+		"replay":      reducerqueue.ReplaySucceededReducerDomain(telemetry.RequeueReasonMaintenanceReopen),
+		"recovery":    projectorqueue.ReplayFailedWorkItemsTemplate,
 		"poison":      poison.RecoverDeadLettersQuery,
 		"supersede":   supersedeInactiveReducerGenerationsCTE,
 	}
@@ -31,7 +34,7 @@ func TestContainerImageIdentityV3CapabilityLatchCoversQueueLifecycle(t *testing.
 		}
 	}
 	for name, query := range map[string]string{
-		"batch claim": claimReducerWorkBatchQuery,
+		"batch claim": reducerqueue.ClaimReducerWorkBatchQuery,
 	} {
 		if !strings.Contains(query, "container_image_identity_v3_required") {
 			t.Errorf("%s query does not advertise digest-v3 capability", name)

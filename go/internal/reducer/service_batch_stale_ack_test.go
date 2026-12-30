@@ -12,9 +12,10 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 type staleAckBatchSource struct {
@@ -58,7 +59,7 @@ func (s *staleAckBatchSink) AckBatch(
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.ackCalls++
-	return postgres.ErrReducerClaimRejected
+	return reducerqueue.ErrReducerClaimRejected
 }
 
 func (s *staleAckBatchSink) Fail(context.Context, reducercontract.Intent, error) error {
@@ -85,7 +86,7 @@ func (s *staleAckSingleSink) Ack(context.Context, reducercontract.Intent, reduce
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.ackCalls++
-	return postgres.ErrReducerClaimRejected
+	return reducerqueue.ErrReducerClaimRejected
 }
 
 func (s *staleAckSingleSink) Fail(context.Context, reducercontract.Intent, error) error {

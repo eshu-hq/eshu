@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	vulnerabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/vulnerability"
 )
 
@@ -306,10 +308,10 @@ func TestNVDBaselineUndrainedGenerationIndexPlanAndParityLive(t *testing.T) {
 		t.Fatalf("vacuum analyze: %v", err)
 	}
 
-	gateBody := cteBody(claimReducerWorkBatchQuery,
+	gateBody := cteBody(reducerqueue.ClaimReducerWorkBatchQuery,
 		"gate_waited_generations AS MATERIALIZED (", "),\nlocked_search_doc_reserved AS MATERIALIZED (")
 	if gateBody == "" {
-		t.Fatal("could not slice gate_waited_generations from claimReducerWorkBatchQuery")
+		t.Fatal("could not slice gate_waited_generations from reducerqueue.ClaimReducerWorkBatchQuery")
 	}
 	newGateSQL := "WITH " + gateBody + ") SELECT waited_generation_id FROM gate_waited_generations ORDER BY 1"
 	const staticPrefix = "AND strpos(work.scope_id, 'vuln-intel://nvd/_baseline/') = 1"

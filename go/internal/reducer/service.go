@@ -221,7 +221,7 @@ type Service struct {
 	// exempts from the retry budget (a readiness wait). Such a failure records
 	// status "deferred" and logs WARN "reducer execution deferred" instead of
 	// "failed"/ERROR. cmd/reducer wires
-	// postgres.IsNonCountingReducerRetryFailureClass; nil keeps every failure
+	// reducerqueue.IsNonCountingReducerRetryFailureClass; nil keeps every failure
 	// "failed". Injected so this package never restates the class list.
 	IsDeferredFailureClass func(failureClass string) bool
 

@@ -1,0 +1,58 @@
+{
+  "go/internal/storage/postgres/queue/projector/ack_superseded_live_test.go": {
+    "group": "liveness_projector",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector",
+    "tests": [
+      "TestProjectorAckRefusesGenerationSupersededAfterClaim",
+      "TestProjectorAckRefusesSupersededGeneration",
+      "TestProjectorAckSupersededMarkKeepsOwnerAndAttemptFences"
+    ]
+  },
+  "go/internal/storage/postgres/queue/projector/admission_budget_live_test.go": {
+    "group": "liveness_projector",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector",
+    "tests": [
+      "TestProjectorQueueAdmissionBudgetExhaustionDeadLettersLive",
+      "TestProjectorQueueAdmissionBudgetLiveCycle",
+      "TestProjectorQueueAdmissionFailAdmitsExactlyOnceUnderRace",
+      "TestProjectorQueueAdmissionMigration325AppliesLive",
+      "TestProjectorQueueAdmissionRefinalizeCycleLive"
+    ]
+  },
+  "go/internal/storage/postgres/queue/projector/delta_baseline_edge_live_test.go": {
+    "group": "liveness_projector",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector",
+    "tests": [
+      "TestPreflightUnderHeldScopeRowCatchesALockWait",
+      "TestProjectorDeltaBaselineAckLeaseLostBeforeMark",
+      "TestProjectorDeltaBaselineAckTargetAlreadySupersededPassesThrough",
+      "TestProjectorDeltaBaselineMarkFailureConverges",
+      "TestProjectorDeltaBaselinePreflightLive",
+      "TestProjectorDeltaBaselineReadAndMarkNeverWaitOnScopeRow"
+    ]
+  },
+  "go/internal/storage/postgres/queue/projector/delta_baseline_live_test.go": {
+    "group": "liveness_projector",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector",
+    "tests": [
+      "TestProjectorDeltaBaselineAckMatrix",
+      "TestProjectorDeltaBaselineAckRefusalFoldsPriorFailure",
+      "TestProjectorDeltaBaselineChain"
+    ]
+  },
+  "go/internal/storage/postgres/queue/projector/delta_baseline_race_live_test.go": {
+    "group": "liveness_projector",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector",
+    "tests": [
+      "TestProjectorAckFencesDeltaAgainstActivationWhileWaiting"
+    ]
+  },
+  "go/internal/storage/postgres/queue/projector/heartbeat_superseded_live_test.go": {
+    "group": "liveness_projector",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector",
+    "tests": [
+      "TestProjectorHeartbeatRefusesSupersededGeneration",
+      "TestProjectorHeartbeatRenewsLiveGeneration"
+    ]
+  }
+}

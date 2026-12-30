@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
@@ -426,7 +428,7 @@ LIMIT 10`
 		t.Fatalf("PK explain did not use domain_readiness_gates_pkey:\n%s", pkPlan)
 	}
 
-	// Verify transactional wake on ProjectorQueue.Enqueue commit vs rollback!
+	// Verify transactional wake on projectorqueue.ProjectorQueue.Enqueue commit vs rollback!
 	listener, err := wake.NewWorkWakeListener(wake.ListenerConfig{
 		DSN:      dsn,
 		Stage:    wake.StageProjector,
@@ -450,10 +452,11 @@ LIMIT 10`
 	if err != nil {
 		t.Fatalf("begin projector enqueue tx: %v", err)
 	}
-	pq := ProjectorQueue{database: txExecQueryer{tx: txCommit}, Now: func() time.Time { return now }}
+	pq := projectorqueue.NewProjectorQueue(txExecQueryer{tx: txCommit}, "", 0)
+	pq.Now = func() time.Time { return now }
 	if err := pq.Enqueue(ctx, "scope-conc", "gen-conc"); err != nil {
 		_ = txCommit.Rollback()
-		t.Fatalf("ProjectorQueue.Enqueue: %v", err)
+		t.Fatalf("projectorqueue.ProjectorQueue.Enqueue: %v", err)
 	}
 	if err := txCommit.Commit(); err != nil {
 		t.Fatalf("commit projector enqueue tx: %v", err)
@@ -461,7 +464,7 @@ LIMIT 10`
 	select {
 	case <-listener.Wake():
 	case <-time.After(2 * time.Second):
-		t.Fatal("ProjectorQueue.Enqueue commit did not wake WorkWakeListener")
+		t.Fatal("projectorqueue.ProjectorQueue.Enqueue commit did not wake WorkWakeListener")
 	}
 }
 

@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
@@ -92,7 +94,7 @@ func quietRepositoryFacts(scopeID, generationID, repoID, name, alias string, at 
 
 // claimAckQuiet claims the next projector work through queue, requires it to
 // be the wanted generation, and acknowledges it (the real projector Ack).
-func claimAckQuiet(t *testing.T, ctx context.Context, queue postgres.ProjectorQueue, scopeID, generationID string) {
+func claimAckQuiet(t *testing.T, ctx context.Context, queue projectorqueue.ProjectorQueue, scopeID, generationID string) {
 	t.Helper()
 	work, ok, err := queue.Claim(ctx)
 	if err != nil || !ok {
@@ -131,7 +133,7 @@ func runQuietGenerationActivation(t *testing.T, controlArm bool) {
 	base := time.Now().UTC().Add(-4 * time.Minute).Truncate(time.Second)
 	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.Now = func() time.Time { return base.Add(2 * time.Minute) }
-	queue := postgres.NewProjectorQueue(postgres.SQLDB{DB: database}, "quiet-projector", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "quiet-projector", time.Minute)
 	queue.Now = func() time.Time { return base.Add(3 * time.Minute) }
 
 	// The initial generations of both repositories are committed and
@@ -231,7 +233,7 @@ JOIN scope_generations ON scope_generations.scope_id = ingestion_scopes.scope_id
 JOIN fact_work_items ON fact_work_items.generation_id = scope_generations.generation_id
 WHERE ingestion_scopes.scope_id = $1 AND scope_generations.generation_id = $2
   AND fact_work_items.work_item_id = $3`, quietSourceScope, quietNewID,
-		postgres.ProjectorWorkItemID(quietSourceScope, quietNewID),
+		projectorqueue.ProjectorWorkItemID(quietSourceScope, quietNewID),
 	).Scan(&activeID, &generationStatus, &projectorStatus); err != nil {
 		t.Fatalf("read activation state: %v", err)
 	}

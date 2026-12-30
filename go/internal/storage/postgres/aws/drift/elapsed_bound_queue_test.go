@@ -11,14 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fixtures"
-
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fixtures"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 // awsCloudRuntimeDriftElapsedBoundQueueDB fakes just enough of the reducer
@@ -64,7 +63,7 @@ func (database *awsCloudRuntimeDriftElapsedBoundQueueDB) QueryContext(
 	// reducerClaimAttemptCountCaseSQL: only skip the increment when the row
 	// is ALREADY 'retrying' under a class this package's shared registry
 	// treats as non-counting -- the exact production predicate, not a stand-in.
-	nonCounting := database.status == "retrying" && postgres.IsNonCountingReducerRetryFailureClass(database.failureClass)
+	nonCounting := database.status == "retrying" && reducerqueue.IsNonCountingReducerRetryFailureClass(database.failureClass)
 	if !nonCounting {
 		database.attemptCount++
 	}
@@ -208,9 +207,9 @@ func TestAWSCloudRuntimeDriftHandlerConvergesAfterElapsedBoundOverRealQueueLive(
 	database := &awsCloudRuntimeDriftElapsedBoundQueueDB{status: "pending", enqueuedAt: start}
 	// NewReducerQueue takes the db.ExecQueryer interface the fake above
 	// implements: the unexported database field is only settable inside
-	// package postgres, so the external proof constructs instead of using a
+	// package reducer, so the external proof constructs instead of using a
 	// struct literal.
-	queue := postgres.NewReducerQueue(database, "reducer-1", time.Minute)
+	queue := reducerqueue.NewReducerQueue(database, "reducer-1", time.Minute)
 	queue.RetryDelay = 2 * time.Minute
 	queue.MaxAttempts = 3
 	queue.Now = clock

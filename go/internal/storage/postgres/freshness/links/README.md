@@ -161,7 +161,7 @@ without a lock, as before. `BacklogScopes`, `Stats` and
 ## Ack writer (PR-3b)
 
 With the switch on, `ProjectorQueue.Ack`
-(`go/internal/storage/postgres/projector_queue_ack.go`) writes the scope's
+(`go/internal/storage/postgres/queue/projector/ack.go`) writes the scope's
 activation row in its own transaction, so the link writer does not wait for
 the sweeper. Its supersede of the scope's active generation returns the
 superseded generation id: exactly one row is the prior, none or several give

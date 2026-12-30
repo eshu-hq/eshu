@@ -5,7 +5,7 @@ package postgres
 
 import "github.com/eshu-hq/eshu/go/internal/scope"
 
-// proofDeltaBaselineFenceRows answers deltaBaselineFenceQuery (#7319) from the
+// proofDeltaBaselineFenceRows answers projectorqueue.DeltaBaselineFenceQuery (#7319) from the
 // in-memory proof state: the target generation row and the scope's active
 // generation, with NULL baseline and active columns where the state has none.
 func proofDeltaBaselineFenceRows(state proofState, args []any) [][]any {
@@ -31,7 +31,7 @@ func proofDeltaBaselineFenceRows(state proofState, args []any) [][]any {
 	return [][]any{{string(target.Status), target.IsDelta, baseline, unionBase, activeID, activeCommit}}
 }
 
-// proofMarkProjectionWriteStartedRows answers markProjectionWriteStartedQuery
+// proofMarkProjectionWriteStartedRows answers projectorqueue.MarkProjectionWriteStartedQuery
 // (#7389) from the in-memory proof state: one row when the generation is
 // pending, active or failed and this attempt still owns its claimed or running
 // projector work item, none otherwise. The proof state keeps no write-start

@@ -101,12 +101,8 @@ func TestReducerSweepDoesNotSupersedeReadinessGatedPendingWorkBehindNewerGenerat
 	// scope's active generation, and gen-old is no longer scope.active_generation_id.
 	activateReducerSupersedeReadinessGeneration(t, ctx, db, scopeID, genOld, genNew, newIngested)
 
-	queue := ReducerQueue{
-		database:      SQLDB{DB: db},
-		LeaseOwner:    "supersede-readiness-test",
-		LeaseDuration: time.Minute,
-		Now:           func() time.Time { return newIngested.Add(time.Minute) },
-	}
+	queue := NewReducerQueue(SQLDB{DB: db}, "supersede-readiness-test", time.Minute)
+	queue.Now = func() time.Time { return newIngested.Add(time.Minute) }
 
 	// Run a claim. No row is claimable (readiness unmet, and the only
 	// candidate row belongs to the now-inactive generation). Since #10863
@@ -187,12 +183,8 @@ func TestReducerSweepSupersedesReadinessGatedWorkOnceReadinessIsSatisfied(t *tes
 
 	activateReducerSupersedeReadinessGeneration(t, ctx, db, scopeID, genOld, genNew, newIngested)
 
-	queue := ReducerQueue{
-		database:      SQLDB{DB: db},
-		LeaseOwner:    "supersede-readiness-ready-test",
-		LeaseDuration: time.Minute,
-		Now:           func() time.Time { return newIngested.Add(time.Minute) },
-	}
+	queue := NewReducerQueue(SQLDB{DB: db}, "supersede-readiness-ready-test", time.Minute)
+	queue.Now = func() time.Time { return newIngested.Add(time.Minute) }
 
 	if _, claimed, err := queue.Claim(ctx); err != nil {
 		t.Fatalf("Claim() error = %v", err)
@@ -256,12 +248,8 @@ func TestReducerSweepSupersedesNonReadinessGatedWorkBehindNewerGeneration(t *tes
 
 	activateReducerSupersedeReadinessGeneration(t, ctx, db, scopeID, genOld, genNew, newIngested)
 
-	queue := ReducerQueue{
-		database:      SQLDB{DB: db},
-		LeaseOwner:    "supersede-non-gated-test",
-		LeaseDuration: time.Minute,
-		Now:           func() time.Time { return newIngested.Add(time.Minute) },
-	}
+	queue := NewReducerQueue(SQLDB{DB: db}, "supersede-non-gated-test", time.Minute)
+	queue.Now = func() time.Time { return newIngested.Add(time.Minute) }
 
 	if _, claimed, err := queue.Claim(ctx); err != nil {
 		t.Fatalf("Claim() error = %v", err)
@@ -440,18 +428,4 @@ INSERT INTO fact_work_items (
 		item.workItemID, item.scopeID, item.generationID, item.domain, item.entityKey, item.updatedAt); err != nil {
 		t.Fatalf("insert supersede-readiness work item %q: %v", item.workItemID, err)
 	}
-}
-
-func readReducerSupersedeReadinessWorkItemStatus(
-	t *testing.T, ctx context.Context, db *sql.DB, workItemID string,
-) (status string, failureClass string) {
-	t.Helper()
-	row := db.QueryRowContext(ctx, `
-SELECT status, COALESCE(failure_class, '')
-FROM fact_work_items
-WHERE work_item_id = $1`, workItemID)
-	if err := row.Scan(&status, &failureClass); err != nil {
-		t.Fatalf("read work item %q status: %v", workItemID, err)
-	}
-	return status, failureClass
 }

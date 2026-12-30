@@ -122,7 +122,7 @@ ifa_s3_external_principal_grant_release_fact_records_lock() {
 # ifa_s3_external_principal_grant_wait_for_readiness banks this family's
 # claim readiness BEFORE the fact_records lock is taken. Unlike the sibling
 # derived_from direct family, this domain's claim is gated
-# (go/internal/storage/postgres/reducer_queue_readiness_sql.go:276:
+# (go/internal/storage/postgres/queue/reducer/readiness_sql.go:276:
 # s3_external_principal_grant_materialization requires the
 # canonical_nodes_committed/cloud_resource_uid phase), and that phase is
 # published by the aws_resource_materialization reducer during Handle --

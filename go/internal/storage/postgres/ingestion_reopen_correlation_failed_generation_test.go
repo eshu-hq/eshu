@@ -17,7 +17,7 @@ import (
 // is the regression proof for the perpetual-churn hole the replay floor left
 // open (PR #5850 review, P2).
 //
-// failProjectorWorkQuery (projector_queue_sql.go) sets the generation's status
+// projectorqueue.FailProjectorWorkQuery (projector_queue_sql.go) sets the generation's status
 // to 'failed' AND nulls the scope's active_generation_id in the same statement,
 // so a scope whose active generation failed reaches the correlation listing with
 // active_generation_id IS NULL and its LATEST generation terminally failed. The
@@ -64,7 +64,7 @@ func TestRunDeferredRelationshipMaintenanceExcludesFailedGenerationsFromCorrelat
 	seedSucceededReopenWorkItem(t, ctx, db, "work-failed-2", "git:scope-failed", "gen-failed-2", domain, base)
 
 	// A LATER generation failed while an OLDER one stayed active:
-	// failProjectorWorkQuery only nulls the pointer when the failed generation IS
+	// projectorqueue.FailProjectorWorkQuery only nulls the pointer when the failed generation IS
 	// the active one, so this scope keeps a usable active generation. The active
 	// generation's rows must still replay; the failed newer generation's must not.
 	seedScopeGeneration(t, ctx, db, "git:scope-mixed", "gen-mixed-active", base, true)
@@ -134,7 +134,7 @@ func TestRunDeferredRelationshipMaintenanceExcludesFailedGenerationsFromCorrelat
 	}
 }
 
-// failScopeGeneration reproduces failProjectorWorkQuery's terminal effect: the
+// failScopeGeneration reproduces projectorqueue.FailProjectorWorkQuery's terminal effect: the
 // generation's status becomes 'failed', and the scope's active_generation_id is
 // nulled only when it named that generation.
 func failScopeGeneration(t *testing.T, ctx context.Context, db *sql.DB, scopeID, generationID string) {

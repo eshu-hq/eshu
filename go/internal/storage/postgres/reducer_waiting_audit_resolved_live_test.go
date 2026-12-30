@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -34,7 +36,7 @@ func TestWaitingAuditResolvedCounterLive(t *testing.T) {
 	// Each wait has its own key: the audit counts a sibling on an
 	// already-woken key as reopened without re-reading its queue row.
 	plant := func(id, genID, status string) {
-		key := waitingScopeGenerationKey(scopeID, genID)
+		key := reducerqueue.WaitingScopeGenerationKey(scopeID, genID)
 		addOwnGateItem(t, ctx, base, id, scopeID, genID, reducer.DomainDeployableUnitCorrelation, clock)
 		if _, err := base.ExecContext(ctx, `
 INSERT INTO reducer_waiting_items (work_item_id, waits_for_kind, waits_for_key, scope_id, generation_id,
@@ -45,7 +47,7 @@ VALUES ($1, 'generation_active', $2::jsonb, $3, $4, $5, $6, $7, $7)`,
 		}
 		if _, err := base.ExecContext(ctx, `
 UPDATE fact_work_items SET status = $2, failure_class = $3, visible_at = $4 WHERE work_item_id = $1`,
-			id, status, class, clock.Add(WaitingBackstopDelay)); err != nil {
+			id, status, class, clock.Add(reducerqueue.WaitingBackstopDelay)); err != nil {
 			t.Fatalf("park queue row %s: %v", id, err)
 		}
 	}
@@ -58,10 +60,10 @@ UPDATE fact_work_items SET status = $2, failure_class = $3, visible_at = $4 WHER
 	plant("ar-backstop", "ar-g0", "running")
 
 	instruments, reader := newEnqueueInstruments(t)
-	reopened, reconciled, _, err := AuditWaitingItems(ctx, SQLDB{DB: base}, instruments,
-		clock, DefaultWaitingAuditInterval, 100)
+	reopened, reconciled, _, err := reducerqueue.AuditWaitingItems(ctx, SQLDB{DB: base}, instruments,
+		clock, reducerqueue.DefaultWaitingAuditInterval, 100)
 	if err != nil {
-		t.Fatalf("AuditWaitingItems() error = %v", err)
+		t.Fatalf("reducerqueue.AuditWaitingItems() error = %v", err)
 	}
 	if reopened != 1 || reconciled != 1 {
 		t.Fatalf("audit reopened=%d reconciled=%d, want 1 and 1", reopened, reconciled)
@@ -70,7 +72,7 @@ UPDATE fact_work_items SET status = $2, failure_class = $3, visible_at = $4 WHER
 	for _, outcome := range []string{telemetry.WaitingWakeOutcomeReopened, telemetry.WaitingAuditOutcomeReconciled} {
 		got := counterWithLabels(rm, fallbackResolvedMetric, map[string]string{
 			"failure_class": class, "outcome": outcome,
-			telemetry.MetricDimensionWaitingWakeSite: WaitingWakeSiteInTx,
+			telemetry.MetricDimensionWaitingWakeSite: reducerqueue.WaitingWakeSiteInTx,
 		})
 		if got != 1 {
 			t.Fatalf("fallback_resolved{failure_class=%s,wake_site=in_tx,outcome=%s} = %d, want 1", class, outcome, got)

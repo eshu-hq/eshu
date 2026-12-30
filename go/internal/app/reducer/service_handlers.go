@@ -6,6 +6,8 @@ package reducer
 import (
 	"log/slog"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"go.opentelemetry.io/otel/trace"
 
 	appgraph "github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
@@ -54,7 +56,7 @@ type defaultHandlersInput struct {
 	graphProjectionReadinessPrefetch gpphase.ReadinessPrefetch
 	projectedSourceEdgeStore         postgres.ProjectedSourceEdgeStore
 	semanticEntityWriter             *entity.SemanticEntityWriter
-	workQueue                        postgres.ReducerQueue
+	workQueue                        reducerqueue.ReducerQueue
 	delegatedAdminAccounts           map[string]struct{}
 	getenv                           func(string) string
 	tracer                           trace.Tracer

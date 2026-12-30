@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -69,13 +71,13 @@ func TestReducerQueueFailParkActivationLockOrderLive(t *testing.T) {
 		t.Fatalf("seed Fail() = %v", err)
 	}
 	if got := readWaitingRow(t, ctx, base, itemID); got.waitRows != 1 ||
-		got.waitKind.String != string(WaitingKindRelationshipGenerationActive) {
+		got.waitKind.String != string(reducerqueue.WaitingKindRelationshipGenerationActive) {
 		t.Fatalf("first park: waitRows=%d kind=%q, want 1 %q",
-			got.waitRows, got.waitKind.String, WaitingKindRelationshipGenerationActive)
+			got.waitRows, got.waitKind.String, reducerqueue.WaitingKindRelationshipGenerationActive)
 	}
 
 	// Re-claim at the backstop: X is claimed again while W still exists.
-	reparkClock := clock.Add(WaitingBackstopDelay + time.Minute)
+	reparkClock := clock.Add(reducerqueue.WaitingBackstopDelay + time.Minute)
 	failConn := openReducerFairnessClaimerDB(t, ctx, targetDSN)
 	failQ := newFailParkQueue(SQLDB{DB: failConn}, "repark-worker", &reparkClock, reducer.DomainDeployableUnitCorrelation)
 	intent, ok, err = failQ.Claim(ctx)
@@ -91,8 +93,8 @@ func TestReducerQueueFailParkActivationLockOrderLive(t *testing.T) {
 	store := NewRelationshipStore(pausingActivationDB{
 		SQLDB: SQLDB{DB: activationConn},
 		pauses: map[string]*statementPause{
-			wakeProducerTerminalConsumersSQL:     xLocked,
-			wakeNarrowedCorpusWaitsForScopeQuery: wakeRan,
+			wakeProducerTerminalConsumersSQL:                  xLocked,
+			reducerqueue.WakeNarrowedCorpusWaitsForScopeQuery: wakeRan,
 		},
 	})
 
@@ -260,7 +262,7 @@ func TestReducerQueueFailParkBackendKilledMidTransactionLive(t *testing.T) {
 	if err == nil {
 		t.Fatal("Fail() on a killed backend = nil, want the connection error")
 	}
-	if errors.Is(err, ErrReducerClaimRejected) {
+	if errors.Is(err, reducerqueue.ErrReducerClaimRejected) {
 		t.Fatalf("Fail() on a killed backend = %v, must not read as a lost claim", err)
 	}
 
@@ -319,7 +321,7 @@ func TestReducerQueueFailParkLatencyLive(t *testing.T) {
 		if i >= warmup {
 			samples = append(samples, time.Since(started))
 		}
-		clock = clock.Add(WaitingBackstopDelay + time.Minute)
+		clock = clock.Add(reducerqueue.WaitingBackstopDelay + time.Minute)
 	}
 	state := readWaitingRow(t, ctx, base, "wi-latency")
 	if state.status != "retrying" || state.waitRows != 1 {

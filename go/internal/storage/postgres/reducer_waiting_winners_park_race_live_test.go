@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -60,9 +62,9 @@ func (t *holdBeforeCommitTx) Commit() error {
 }
 
 func isWaitingWakeStatement(query string) bool {
-	return query == wakeWinnersWatermarkQuery ||
-		query == reopenWaitingRowsQuery ||
-		query == wakeNarrowedCorpusWaitsForScopeQuery
+	return query == reducerqueue.WakeWinnersWatermarkQuery ||
+		query == reducerqueue.ReopenWaitingRowsQuery ||
+		query == reducerqueue.WakeNarrowedCorpusWaitsForScopeQuery
 }
 
 // newCommitHold returns a hook for holdBeforeCommitDB plus channels to wait
@@ -387,7 +389,7 @@ func runWinnersParkContentionRound(t *testing.T, ctx context.Context, scopeID st
 	deadlocksBefore := databaseDeadlocks(t, ctx, base)
 	errs := &contentionErrors{}
 
-	parkQueues := make(map[string]ReducerQueue, len(waiters))
+	parkQueues := make(map[string]reducerqueue.ReducerQueue, len(waiters))
 	for _, intent := range waiters {
 		parkQueues[intent.IntentID] = newOwnGateQueue(pingedFairnessDB(t, ctx, targetDSN), &clock, reducercontract.DomainAdvisoryGroupProjection)
 	}
@@ -438,7 +440,7 @@ func runWinnersParkContentionRound(t *testing.T, ctx context.Context, scopeID st
 	stopAudit := make(chan struct{})
 	var audit sync.WaitGroup
 	ackContentionLoop(&audit, stopAudit, errs, "audit", func() error {
-		_, _, _, err := AuditWaitingItems(ctx, auditDB, nil, time.Now().UTC(), DefaultWaitingAuditInterval, 100)
+		_, _, _, err := reducerqueue.AuditWaitingItems(ctx, auditDB, nil, time.Now().UTC(), reducerqueue.DefaultWaitingAuditInterval, 100)
 		return err
 	})
 
@@ -496,7 +498,7 @@ func runWinnersParkContentionRound(t *testing.T, ctx context.Context, scopeID st
 			t.Errorf("waiter %s attempt_count = %d, want 1", intent.IntentID, got.attempts)
 		}
 	}
-	reopened, _, _, err := AuditWaitingItems(ctx, SQLDB{DB: base}, nil, time.Now().UTC(), DefaultWaitingAuditInterval, 100)
+	reopened, _, _, err := reducerqueue.AuditWaitingItems(ctx, SQLDB{DB: base}, nil, time.Now().UTC(), reducerqueue.DefaultWaitingAuditInterval, 100)
 	if err != nil {
 		t.Fatalf("final audit: %v", err)
 	}

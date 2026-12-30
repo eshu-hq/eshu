@@ -18,7 +18,7 @@ IFA_FAMILY_PIN_WAIT_STAGE="handler"
 # The fact_work_items.domain the projector fans this family out under, taken
 # from a live drain of the committed cassette (one row,
 # `iam_instance_profile_role_materialization | succeeded`) and corroborated by
-# go/internal/storage/postgres/reducer_queue_readiness_sql.go:151, whose
+# go/internal/storage/postgres/queue/reducer/readiness_sql.go:151, whose
 # readiness row names the same domain.
 IFA_FAMILY_PIN_WAIT_KEY="iam_instance_profile_role_materialization"
 

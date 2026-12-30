@@ -13,12 +13,14 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
+	crossplanestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -163,7 +165,7 @@ func testCrossplaneSatisfiedByRedriveClosesXRDLagWindowLive(t *testing.T) {
 	// Step 3: the cross-scope redrive sweep runs for the newly-active XRD
 	// generation, exactly as ProjectorQueue.Ack's post-commit hook would
 	// trigger it.
-	reducerQueue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, "test-owner", time.Minute)
+	reducerQueue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "test-owner", time.Minute)
 	sweeper := crossplanestore.CrossplaneSatisfiedByRedriveSweeper{
 		DB:       postgres.SQLQueryer{DB: db},
 		State:    crossplanestore.NewCrossplaneRedriveStateStore(postgres.SQLDB{DB: db}),
@@ -255,7 +257,7 @@ func testCrossplaneRedriveDuringRunningClaimReturnsAckToPendingLive(t *testing.T
 		claimKind         = "PostgreSQL"
 	)
 	seedCrossplaneRedriveClaimScope(ctx, t, db, claimScopeID, claimGenerationID, group, claimKind, 2, now)
-	queue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, "running-redrive-worker", time.Minute)
+	queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "running-redrive-worker", time.Minute)
 	queue.ClaimDomain = reducer.DomainCrossplaneSatisfiedByMaterialization
 	if scheduled, err := queue.ReplayCrossplaneSatisfiedByMaterialization(ctx, claimScopeID, claimGenerationID); err != nil || !scheduled {
 		t.Fatalf("enqueue initial Claim materialization: scheduled=%t error=%v", scheduled, err)
@@ -335,7 +337,7 @@ func testCrossplaneRedriveDuringClaimedClaimReturnsAckToPendingLive(t *testing.T
 		claimKind         = "PostgreSQL"
 	)
 	seedCrossplaneRedriveClaimScope(ctx, t, db, claimScopeID, claimGenerationID, group, claimKind, 2, now)
-	queue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, "claimed-redrive-worker", time.Minute)
+	queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "claimed-redrive-worker", time.Minute)
 	queue.ClaimDomain = reducer.DomainCrossplaneSatisfiedByMaterialization
 	if scheduled, err := queue.ReplayCrossplaneSatisfiedByMaterialization(ctx, claimScopeID, claimGenerationID); err != nil || !scheduled {
 		t.Fatalf("enqueue initial Claim materialization: scheduled=%t error=%v", scheduled, err)
@@ -405,7 +407,7 @@ func testCrossplaneRedriveDuplicateScheduleKeepsSingleItemLive(t *testing.T) {
 		generationID = "gen-claim-duplicate-schedule"
 	)
 	seedCrossplaneRedriveClaimScope(ctx, t, db, scopeID, generationID, "database.example.com", "PostgreSQL", 1, time.Now().UTC())
-	queue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, "duplicate-schedule-worker", time.Minute)
+	queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "duplicate-schedule-worker", time.Minute)
 	queue.ClaimDomain = reducer.DomainCrossplaneSatisfiedByMaterialization
 	for i := 0; i < 2; i++ {
 		if scheduled, err := queue.ReplayCrossplaneSatisfiedByMaterialization(ctx, scopeID, generationID); err != nil || !scheduled {
@@ -458,7 +460,7 @@ func testCrossplaneRedriveRetryClearsReplayDebtLive(t *testing.T) {
 		owner        = "retry-debt-worker"
 	)
 	seedCrossplaneRedriveClaimScope(ctx, t, db, scopeID, generationID, "database.example.com", "PostgreSQL", 1, time.Now().UTC())
-	queue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, owner, time.Minute)
+	queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, owner, time.Minute)
 	queue.ClaimDomain = reducer.DomainCrossplaneSatisfiedByMaterialization
 	if scheduled, err := queue.ReplayCrossplaneSatisfiedByMaterialization(ctx, scopeID, generationID); err != nil || !scheduled {
 		t.Fatalf("enqueue Claim materialization: scheduled=%t error=%v", scheduled, err)
@@ -596,7 +598,7 @@ func testCrossplaneRedriveConcurrentInsertWinnerKeepsReplayDebtLive(t *testing.T
 		generationID = "gen-claim-insert-winner"
 	)
 	seedCrossplaneRedriveClaimScope(ctx, t, db, scopeID, generationID, "database.example.com", "PostgreSQL", 1, time.Now().UTC())
-	winnerQueue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, "insert-winner", time.Minute)
+	winnerQueue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "insert-winner", time.Minute)
 	winnerQueue.ClaimDomain = reducer.DomainCrossplaneSatisfiedByMaterialization
 	var winnerClaim reducercontract.Intent
 	interleaver := &crossplaneReplayInsertWinner{SQLDB: postgres.SQLDB{DB: db}}
@@ -611,7 +613,7 @@ func testCrossplaneRedriveConcurrentInsertWinnerKeepsReplayDebtLive(t *testing.T
 		winnerClaim = claimed
 		return nil
 	}
-	replayQueue := postgres.NewReducerQueue(interleaver, "other-scheduler", time.Minute)
+	replayQueue := reducerqueue.NewReducerQueue(interleaver, "other-scheduler", time.Minute)
 	scheduled, err := replayQueue.ReplayCrossplaneSatisfiedByMaterialization(ctx, scopeID, generationID)
 	if err != nil || !scheduled {
 		t.Fatalf("replay after insert winner: scheduled=%t error=%v", scheduled, err)
@@ -647,7 +649,7 @@ func testCrossplaneReplayClaimedRowCostLive(t *testing.T) {
 		generationID = "gen-claim-replay-cost"
 	)
 	seedCrossplaneRedriveClaimScope(ctx, t, db, scopeID, generationID, "database.example.com", "PostgreSQL", 1, time.Now().UTC())
-	queue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, "replay-cost-worker", time.Minute)
+	queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "replay-cost-worker", time.Minute)
 	queue.ClaimDomain = reducer.DomainCrossplaneSatisfiedByMaterialization
 	if scheduled, err := queue.ReplayCrossplaneSatisfiedByMaterialization(ctx, scopeID, generationID); err != nil || !scheduled {
 		t.Fatalf("seed replay-cost row: scheduled=%t error=%v", scheduled, err)
@@ -724,7 +726,7 @@ func testCrossplaneRedriveTerminalTargetStaysClaimedForCatchUpLive(t *testing.T)
 		claimKind         = "PostgreSQL"
 	)
 	seedCrossplaneRedriveClaimScope(ctx, t, database, claimScopeID, claimGenerationID, group, claimKind, 1, now)
-	queue := postgres.NewReducerQueue(postgres.SQLDB{DB: database}, "terminal-redrive-worker", time.Minute)
+	queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: database}, "terminal-redrive-worker", time.Minute)
 	queue.ClaimDomain = reducer.DomainCrossplaneSatisfiedByMaterialization
 	if scheduled, err := queue.ReplayCrossplaneSatisfiedByMaterialization(ctx, claimScopeID, claimGenerationID); err != nil || !scheduled {
 		t.Fatalf("enqueue Claim materialization: scheduled=%t error=%v", scheduled, err)
@@ -830,7 +832,7 @@ func testCrossplaneRedriveStaleSweepReplayKeepsSingleSchedulingLive(t *testing.T
 		seedCrossplaneRedriveClaimScope(ctx, t, database, targetScopeID, targetScopeID+"-gen-001", group, claimKind, 1, now.Add(time.Duration(i)*time.Second))
 	}
 
-	realQueue := postgres.NewReducerQueue(postgres.SQLDB{DB: database}, "stale-sweep-worker", time.Minute)
+	realQueue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: database}, "stale-sweep-worker", time.Minute)
 	gate := &crossplaneRedriveGateReplayer{real: realQueue, blockAfter: 1, release: make(chan struct{})}
 	shortLease := 300 * time.Millisecond
 	staleSweeper := crossplanestore.CrossplaneSatisfiedByRedriveSweeper{

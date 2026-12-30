@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -39,7 +41,7 @@ func TestOwnGateWaitsThroughRefinalizeReResolutionLive(t *testing.T) {
 	clock := time.Now().UTC()
 	const scope, gen = "git-repository-scope:acme/app", "gen-1"
 	seedOwnGateScope(t, ctx, db, scope, gen, clock.Add(-3*time.Hour))
-	enqueue := NewReducerQueue(SQLDB{DB: db}, "refinalize-7597-seed", time.Minute)
+	enqueue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "refinalize-7597-seed", time.Minute)
 	intent := func(domain reducercontract.Domain, entity string) runtime.ReducerIntent {
 		return runtime.ReducerIntent{
 			ScopeID: scope, GenerationID: gen, Domain: domain, EntityKey: entity,
@@ -52,7 +54,7 @@ func TestOwnGateWaitsThroughRefinalizeReResolutionLive(t *testing.T) {
 	if _, err := enqueue.Enqueue(ctx, []runtime.ReducerIntent{dm, wm, duc}); err != nil {
 		t.Fatalf("seed reducer work: %v", err)
 	}
-	dmID, wmID, ducID := reducerWorkItemID(dm), reducerWorkItemID(wm), reducerWorkItemID(duc)
+	dmID, wmID, ducID := reducerqueue.ReducerWorkItemID(dm), reducerqueue.ReducerWorkItemID(wm), reducerqueue.ReducerWorkItemID(duc)
 	if _, err := db.ExecContext(ctx, `UPDATE fact_work_items SET created_at = $2, updated_at = $2 WHERE scope_id = $1`,
 		scope, clock.Add(-2*time.Hour)); err != nil {
 		t.Fatal(err)

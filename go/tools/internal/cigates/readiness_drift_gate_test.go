@@ -41,7 +41,7 @@ func TestReadinessDriftGateIsSelectedOnPullRequests(t *testing.T) {
 		return slices.Contains(planned[workflow], job), slices.Contains(ids, gate)
 	}
 	for _, path := range []string{
-		"go/internal/storage/postgres/reducer_queue_digest_replay_11619_live_test.go",
+		"go/internal/storage/postgres/queue/reducer/digest_replay_11619_live_test.go",
 		"go/internal/storage/postgres/readiness_helper_test.go",
 		"specs/live-tests.v1.yaml",
 		"specs/live-tests.d/live-tests-07.yaml",

@@ -10,6 +10,9 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -31,16 +34,16 @@ func TestReducerContentionGatePreActivationDeferralExits(t *testing.T) {
 		t.Skip("set ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN to run the contention gate")
 	}
 
-	// The projector dead-letters gen-2: failProjectorWorkQuery marks the
+	// The projector dead-letters gen-2: projectorqueue.FailProjectorWorkQuery marks the
 	// generation failed in the same statement, so the next attempt of the
 	// deferred intent is terminal supersession and the handler never runs.
 	t.Run("projector_dead_letter_ends_the_wait_superseded", func(t *testing.T) {
 		ctx := context.Background()
 		db, env, calls := setupPreActivationDeferral(t, ctx, dsn)
 
-		projectorQueue := NewProjectorQueue(SQLDB{DB: db}, preActivationProofLeaseOwner, time.Minute)
+		projectorQueue := projectorqueue.NewProjectorQueue(SQLDB{DB: db}, preActivationProofLeaseOwner, time.Minute)
 		if err := projectorQueue.Fail(ctx, preActivationProjectorWork("gen-2"), errors.New("projection failed permanently")); err != nil {
-			t.Fatalf("ProjectorQueue.Fail(gen-2) error = %v", err)
+			t.Fatalf("projectorqueue.ProjectorQueue.Fail(gen-2) error = %v", err)
 		}
 		if got := readPreActivationGenerationStatus(t, ctx, db, "gen-2"); got != "failed" {
 			t.Fatalf("gen-2 generation status = %q, want failed after the projector dead-letter", got)
@@ -65,9 +68,9 @@ func TestReducerContentionGatePreActivationDeferralExits(t *testing.T) {
 		db, env, calls := setupPreActivationDeferral(t, ctx, dsn)
 
 		seedPreActivationGeneration(t, ctx, db, "gen-3", time.Now().UTC().Add(-5*time.Minute))
-		projectorQueue := NewProjectorQueue(SQLDB{DB: db}, preActivationProofLeaseOwner, time.Minute)
+		projectorQueue := projectorqueue.NewProjectorQueue(SQLDB{DB: db}, preActivationProofLeaseOwner, time.Minute)
 		if err := projectorQueue.Ack(ctx, preActivationProjectorWork("gen-3"), runtime.Result{}); err != nil {
-			t.Fatalf("ProjectorQueue.Ack(gen-3) error = %v", err)
+			t.Fatalf("projectorqueue.ProjectorQueue.Ack(gen-3) error = %v", err)
 		}
 
 		env.advance(time.Minute)
@@ -98,7 +101,7 @@ func TestReducerContentionGatePreActivationDeferralExits(t *testing.T) {
 			if n := env.claimBatchExecuteSettle(t, ctx); n != 0 {
 				t.Fatalf("defer cycle %d: ClaimBatch() claimed %d, want it fenced out while parked", cycle, n)
 			}
-			requireParkedWait(t, ctx, db, preActivationProofScope, "gen-2", WaitingKindGenerationActive, 1)
+			requireParkedWait(t, ctx, db, preActivationProofScope, "gen-2", reducerqueue.WaitingKindGenerationActive, 1)
 			status, class, attempts := readPreActivationWorkItem(t, ctx, db, "gen-2")
 			if status != "retrying" || class != reducercontract.GenerationActivationNotReadyFailureClass || attempts != 1 || *calls != 0 {
 				t.Fatalf("defer cycle %d: status=%q class=%q attempt_count=%d calls=%d, want retrying/%s/1/0",
@@ -106,9 +109,9 @@ func TestReducerContentionGatePreActivationDeferralExits(t *testing.T) {
 			}
 		}
 
-		projectorQueue := NewProjectorQueue(SQLDB{DB: db}, preActivationProofLeaseOwner, time.Minute)
+		projectorQueue := projectorqueue.NewProjectorQueue(SQLDB{DB: db}, preActivationProofLeaseOwner, time.Minute)
 		if err := projectorQueue.Ack(ctx, preActivationProjectorWork("gen-2"), runtime.Result{}); err != nil {
-			t.Fatalf("ProjectorQueue.Ack(gen-2) error = %v", err)
+			t.Fatalf("projectorqueue.ProjectorQueue.Ack(gen-2) error = %v", err)
 		}
 		env.advance(time.Minute)
 		if n := env.claimBatchExecuteSettle(t, ctx); n != 1 {

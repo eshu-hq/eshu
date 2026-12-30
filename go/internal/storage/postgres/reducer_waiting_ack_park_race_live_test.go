@@ -13,6 +13,9 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -41,7 +44,7 @@ type ackParkRaceFixture struct {
 	scopeID   string
 	genID     string
 	waiterID  string
-	waiterQ   ReducerQueue
+	waiterQ   reducerqueue.ReducerQueue
 	waiter    reducercontract.Intent
 	// skipRewake runs the Ack without its post-commit re-wake, standing in
 	// for a crash between the commit and the re-wake.
@@ -80,19 +83,19 @@ func newAckParkRaceFixture(t *testing.T, ctx context.Context, scopeID string) *a
 // fixture's frozen clock and the longest permitted Ack lock timeout. It
 // reports through its return value, so it is safe off the test goroutine.
 func (f *ackParkRaceFixture) ack(ctx context.Context, ackDB *sql.DB, instruments *telemetry.Instruments) error {
-	queue := NewProjectorQueue(SQLDB{DB: ackDB}, ackParkRaceLeaseOwner, 10*time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: ackDB}, ackParkRaceLeaseOwner, 10*time.Minute)
 	queue.Instruments = instruments
 	at := f.clock
 	queue.Now = func() time.Time { return at }
-	queue.AckScopeLockTimeout = maxProjectorAckLockTimeout
-	queue.skipAckPostCommitWake = f.skipRewake
+	queue.AckScopeLockTimeout = projectorqueue.MaxProjectorAckLockTimeout
+	queue.SkipAckPostCommitWake = f.skipRewake
 	work := projector.ScopeGenerationWork{
 		Scope: scope.IngestionScope{
 			ScopeID:       f.scopeID,
 			CollectorKind: scope.CollectorKind(ackParkRaceCollectorKind),
 		},
 		Generation:   scope.ScopeGeneration{GenerationID: f.genID},
-		WorkItemID:   projectorWorkItemID(f.scopeID, f.genID),
+		WorkItemID:   projectorqueue.ProjectorWorkItemID(f.scopeID, f.genID),
 		AttemptCount: 1,
 	}
 	return queue.Ack(ctx, work, runtime.Result{})
@@ -118,7 +121,7 @@ func (f *ackParkRaceFixture) requireWoken(t *testing.T, ctx context.Context) {
 	got := readWaitingRow(t, ctx, f.base, f.waiterID)
 	if got.waitRows != 0 {
 		t.Fatalf("waiter %s still parked (wait rows = %d, visible_at = %v, backstop = %v): the Ack's wake was lost and only the audit or the backstop can reopen it (#11228)",
-			f.waiterID, got.waitRows, got.visibleAt.Time, f.clock.Add(WaitingBackstopDelay))
+			f.waiterID, got.waitRows, got.visibleAt.Time, f.clock.Add(reducerqueue.WaitingBackstopDelay))
 	}
 	if got.status != "retrying" || !got.visibleAt.Valid || got.visibleAt.Time.After(f.clock) {
 		t.Fatalf("waiter %s = status %q visible_at %v, want retrying and claimable at %v",
@@ -153,14 +156,14 @@ func holdAckAfterGenerationWake(t *testing.T, ctx context.Context, f *ackParkRac
 	// never scans the CTE, so its FOR UPDATE would take no lock.
 	if _, err := f.base.ExecContext(ctx, `
 UPDATE fact_work_items SET status = 'retrying', visible_at = $2 WHERE work_item_id = $1`,
-		holdID, f.clock.Add(WaitingBackstopDelay)); err != nil {
+		holdID, f.clock.Add(reducerqueue.WaitingBackstopDelay)); err != nil {
 		t.Fatalf("park hold row: %v", err)
 	}
 	if _, err := f.base.ExecContext(ctx, `
 INSERT INTO reducer_waiting_items (work_item_id, waits_for_kind, waits_for_key, scope_id, generation_id,
     domain, failure_class, first_deferred_at, updated_at)
 VALUES ($1, 'producer_domain_terminal', $2::jsonb, $3, $4, 'container_image_identity', 'hold', $5, $5)`,
-		holdID, waitingProducerDomainKey(string(reducer.DomainContainerImageIdentity)),
+		holdID, reducerqueue.WaitingProducerDomainKey(string(reducer.DomainContainerImageIdentity)),
 		f.scopeID, f.genID, f.clock); err != nil {
 		t.Fatalf("plant hold wait row: %v", err)
 	}
@@ -373,9 +376,9 @@ func TestWaitingAckCrashResidualAuditLive(t *testing.T) {
 		t.Fatalf("waiter wait rows after the re-wake-less Ack = %d, want 1 (the crash residual)", got.waitRows)
 	}
 	instruments, reader := newEnqueueInstruments(t)
-	reopened, _, _, err := AuditWaitingItems(ctx, SQLDB{DB: f.base}, instruments, f.clock, DefaultWaitingAuditInterval, 100)
+	reopened, _, _, err := reducerqueue.AuditWaitingItems(ctx, SQLDB{DB: f.base}, instruments, f.clock, reducerqueue.DefaultWaitingAuditInterval, 100)
 	if err != nil {
-		t.Fatalf("AuditWaitingItems() error = %v", err)
+		t.Fatalf("reducerqueue.AuditWaitingItems() error = %v", err)
 	}
 	if reopened != 1 {
 		t.Fatalf("audit reopened %d, want the one residual waiter", reopened)
@@ -383,7 +386,7 @@ func TestWaitingAckCrashResidualAuditLive(t *testing.T) {
 	f.requireWoken(t, ctx)
 	got := counterWithLabels(collectAckParkMetrics(t, reader), fallbackResolvedMetric, map[string]string{
 		"failure_class":                          reducercontract.GenerationActivationNotReadyFailureClass,
-		telemetry.MetricDimensionWaitingWakeSite: WaitingWakeSiteInTx,
+		telemetry.MetricDimensionWaitingWakeSite: reducerqueue.WaitingWakeSiteInTx,
 		"outcome":                                telemetry.WaitingWakeOutcomeReopened,
 	})
 	if got != 1 {

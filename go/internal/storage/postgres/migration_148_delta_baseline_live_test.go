@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
@@ -66,7 +68,7 @@ func TestMigration148AddColumnIsBoundedByTheRunner(t *testing.T) {
 	}()
 	waitForPendingAccessExclusive(ctx, t, database)
 
-	queue := NewProjectorQueue(SQLDB{DB: database}, "proof-worker", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "proof-worker", time.Minute)
 	queue.AckScopeLockTimeout = 300 * time.Millisecond
 	if err := queue.Ack(ctx, fenceWork("gen-f"), runtime.Result{}); !errors.Is(err, failure.ErrWorkAckDeferred) {
 		t.Fatalf("Ack while the ALTER waits = %v, want ErrWorkAckDeferred", err)

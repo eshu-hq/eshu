@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
 
@@ -25,8 +27,8 @@ func TestFanOutCoverRuleIsSharedByThePrefilterAndTheReopen(t *testing.T) {
 		{"reopen queued widen", reopenSupplyChainImpactHolderQuery(), fanOutQueuedRowCoversSQL("$5::jsonb", "$6::boolean")},
 		{"reopen flagged widen", reopenSupplyChainImpactHolderQuery(), fanOutStampCoversSQL(fanOutStampSQL, "$5::jsonb", "$6::boolean")},
 		{"reopen merge", reopenSupplyChainImpactHolderQuery(), fanOutMergedStampSQL("$3::jsonb", "$5::jsonb", "$6::boolean")},
-		{"claim attempt arithmetic", fanOutQueuedRowCoversSQL("$2", "$3"), reducerNonCountingFailureClassPredicateSQL("work")},
-		{"claim uses the same predicate", reducerClaimAttemptCountCaseSQL(), reducerNonCountingFailureClassPredicateSQL("work")},
+		{"claim attempt arithmetic", fanOutQueuedRowCoversSQL("$2", "$3"), reducerqueue.ReducerNonCountingFailureClassPredicateSQL("work")},
+		{"claim uses the same predicate", reducerqueue.ReducerClaimAttemptCountCaseSQL(), reducerqueue.ReducerNonCountingFailureClassPredicateSQL("work")},
 		{"merge cap from the Go constant", fanOutMergedStampSQL("$3", "$5", "$6"), "count(*) > " + strconv.Itoa(supplychaincore.FanOutOriginCVEIDCap) + " "},
 		{"merge byte order", fanOutMergedStampSQL("$3", "$5", "$6"), `ORDER BY merged.id COLLATE "C"`},
 		{"merge reads the locked row", fanOutMergedStampSQL("$3", "$5", "$6"), fanOutStampSQL},
@@ -42,7 +44,7 @@ func TestFanOutCoverRuleIsSharedByThePrefilterAndTheReopen(t *testing.T) {
 	}
 	// Seeded violation: a prefilter whose attempt arm drops the claim's
 	// non-counting predicate must fail the same containment check.
-	drifted := strings.Replace(findQueuedSupplyChainImpactHoldersQuery(), reducerNonCountingFailureClassPredicateSQL("work"), "(FALSE)", 1)
+	drifted := strings.Replace(findQueuedSupplyChainImpactHoldersQuery(), reducerqueue.ReducerNonCountingFailureClassPredicateSQL("work"), "(FALSE)", 1)
 	if drifted == findQueuedSupplyChainImpactHoldersQuery() ||
 		strings.Contains(drifted, "HAVING bool_and("+fanOutQueuedRowCoversSQL("$2::jsonb", "$3::boolean")+")") {
 		t.Error("a drifted attempt arm still passes the cover-rule check: the guard is inert")

@@ -17,7 +17,7 @@ import (
 // (scope_id, generation_id) present in fact_records is returned as a fully
 // hydrated projector.ScopeGenerationWork so concurrentreplay.FactSliceSource can
 // re-drain the corpus into a fresh graph DB. The rows are the exact 18-column
-// projection scanProjectorWork consumes, so the enumeration reuses that scanner.
+// projection projectorqueue.ScanProjectorWork consumes, so the enumeration reuses that scanner.
 func TestListScopeGenerationWorkEnumeratesCorpus(t *testing.T) {
 	t.Parallel()
 
@@ -93,7 +93,7 @@ func TestListScopeGenerationWorkNilDB(t *testing.T) {
 	}
 }
 
-// enumWorkRow builds the 18-column scanProjectorWork projection row for the
+// enumWorkRow builds the 18-column projectorqueue.ScanProjectorWork projection row for the
 // enumeration query (attempt_count is a literal 0 for a re-drain; no prior
 // generation exists for a single-generation B-12 fixture).
 func enumWorkRow(

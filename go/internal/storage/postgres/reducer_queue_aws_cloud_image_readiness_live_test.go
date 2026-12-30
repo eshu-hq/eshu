@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
@@ -83,13 +85,9 @@ INSERT INTO fact_work_items (
 		t.Fatalf("insert aws_cloud_image_materialization work item: %v", err)
 	}
 
-	queue := ReducerQueue{
-		database:      SQLDB{DB: database},
-		LeaseOwner:    "aws-cloud-image-gate-proof",
-		LeaseDuration: time.Minute,
-		ClaimDomains:  []reducercontract.Domain{reducer.DomainAWSCloudImageMaterialization},
-		Now:           func() time.Time { return now },
-	}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "aws-cloud-image-gate-proof", time.Minute)
+	queue.ClaimDomains = []reducercontract.Domain{reducer.DomainAWSCloudImageMaterialization}
+	queue.Now = func() time.Time { return now }
 	phaseStore := NewGraphProjectionPhaseStateStore(SQLDB{DB: database})
 
 	assertUnclaimed := func(stage string) {

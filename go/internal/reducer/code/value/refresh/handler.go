@@ -35,7 +35,7 @@ type FixpointProjector interface {
 // iam_can_perform_materialization, aws_resource_materialization, plus the
 // runs_in/invokes_cloud_action shared intents). An empty, nil-error result
 // means the chain has drained and the singleton may solve. It is satisfied
-// by postgres.ValueFlowInputsLivenessStore.
+// by reducerqueue.ValueFlowInputsLivenessStore.
 type InputsLiveness interface {
 	PendingValueFlowInputs(ctx context.Context) ([]string, error)
 }

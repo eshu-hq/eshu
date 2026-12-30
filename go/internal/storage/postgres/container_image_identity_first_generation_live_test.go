@@ -16,6 +16,9 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -74,17 +77,16 @@ INSERT INTO fact_work_items (
 ) VALUES ($1, $2, $3, 'projector', 'source_local', 'running',
           1, $4, clock_timestamp() + INTERVAL '2 minutes', '{}'::jsonb,
           clock_timestamp(), clock_timestamp())
-`, projectorWorkItemID(scopeID, generationID), scopeID, generationID, projectorOwner); err != nil {
+`, projectorqueue.ProjectorWorkItemID(scopeID, generationID), scopeID, generationID, projectorOwner); err != nil {
 		t.Fatalf("seed claimed projector work: %v", err)
 	}
 
 	now := time.Now().UTC()
-	queue := ReducerQueue{
-		database: SQLDB{DB: db}, LeaseOwner: owner,
-		LeaseDuration: time.Minute, RetryDelay: time.Second,
-		MaxAttempts: 3, ClaimDomains: []reducercontract.Domain{reducer.DomainContainerImageIdentity},
-		Now: func() time.Time { return now },
-	}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+	queue.RetryDelay = time.Second
+	queue.MaxAttempts = 3
+	queue.ClaimDomains = []reducercontract.Domain{reducer.DomainContainerImageIdentity}
+	queue.Now = func() time.Time { return now }
 	work := runtime.ReducerIntent{
 		ScopeID: scopeID, GenerationID: generationID,
 		Domain: reducer.DomainContainerImageIdentity, EntityKey: "identity:7916",
@@ -143,7 +145,7 @@ INSERT INTO fact_work_items (
 		// #11015: the deferral parks past the 10-minute backstop, so the
 		// parked phase advances past it; the provider wakes below do not
 		// need it.
-		now = now.Add(WaitingBackstopDelay + time.Minute)
+		now = now.Add(reducerqueue.WaitingBackstopDelay + time.Minute)
 		stale, claimed, err := queue.Claim(ctx)
 		if err != nil || !claimed || stale.IntentID != intent.IntentID || stale.AttemptCount != 1 {
 			t.Fatalf("claim before lease expiry = (%+v, %v, %v), want same intent at attempt 1", stale, claimed, err)
@@ -155,11 +157,11 @@ INSERT INTO fact_work_items (
 			t.Fatalf("claim after lease expiry = (%+v, %v, %v), want same intent at attempt %d with newer epoch than %d",
 				reclaimed, claimed, err, expectedAttempts, stale.ClaimEpoch)
 		}
-		if err := queue.Ack(ctx, stale, reducercontract.Result{}); !errors.Is(err, ErrReducerClaimRejected) {
-			t.Fatalf("stale Ack = %v, want ErrReducerClaimRejected", err)
+		if err := queue.Ack(ctx, stale, reducercontract.Result{}); !errors.Is(err, reducerqueue.ErrReducerClaimRejected) {
+			t.Fatalf("stale Ack = %v, want reducerqueue.ErrReducerClaimRejected", err)
 		}
-		if err := queue.Fail(ctx, stale, handleErr); !errors.Is(err, ErrReducerClaimRejected) {
-			t.Fatalf("stale Fail = %v, want ErrReducerClaimRejected", err)
+		if err := queue.Fail(ctx, stale, handleErr); !errors.Is(err, reducerqueue.ErrReducerClaimRejected) {
+			t.Fatalf("stale Fail = %v, want reducerqueue.ErrReducerClaimRejected", err)
 		}
 		if status, class, attempts := firstGenerationBarrierOutcome(t, ctx, db, intent.IntentID); status != "claimed" ||
 			class != reducercontract.GenerationActivationNotReadyFailureClass || attempts != expectedAttempts || *writeCalls != 0 {
@@ -185,7 +187,7 @@ INSERT INTO fact_work_items (
 	// #11015: each parked cycle advances past the 10-minute backstop so the
 	// next claim observes the still-deferred row.
 	for cycle := 0; cycle < 4; cycle++ {
-		now = now.Add(WaitingBackstopDelay + time.Minute)
+		now = now.Add(reducerqueue.WaitingBackstopDelay + time.Minute)
 		retry, retryClaimed, claimErr := queue.Claim(ctx)
 		if claimErr != nil || !retryClaimed || retry.IntentID != intent.IntentID {
 			t.Fatalf("pre-Ack retry %d claim = (%+v, %v, %v), want same intent", cycle, retry, retryClaimed, claimErr)
@@ -205,7 +207,7 @@ INSERT INTO fact_work_items (
 		logFirstGenerationBarrierSnapshot(t, ctx, db, scopeID, generationID, intent.IntentID, "repeated_deferral")
 	}
 
-	projectorQueue := NewProjectorQueue(SQLDB{DB: db}, projectorOwner, time.Minute)
+	projectorQueue := projectorqueue.NewProjectorQueue(SQLDB{DB: db}, projectorOwner, time.Minute)
 	// #11015: freeze the projector clock on the test clock so the activation
 	// wake's visible_at is ordered against the same clock the reducer claims
 	// observe, instead of relying on wall-clock skew staying under a minute.
@@ -213,10 +215,10 @@ INSERT INTO fact_work_items (
 	if err := projectorQueue.Ack(ctx, projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: scopeID},
 		Generation:   scope.ScopeGeneration{GenerationID: generationID, ScopeID: scopeID},
-		WorkItemID:   projectorWorkItemID(scopeID, generationID),
+		WorkItemID:   projectorqueue.ProjectorWorkItemID(scopeID, generationID),
 		AttemptCount: 1,
 	}, runtime.Result{}); err != nil {
-		t.Fatalf("ProjectorQueue.Ack(first generation): %v", err)
+		t.Fatalf("projectorqueue.ProjectorQueue.Ack(first generation): %v", err)
 	}
 	epoch, err := store.ContainerImageIdentityActivationEpoch(ctx, scopeID, generationID)
 	if err != nil || epoch <= 0 {
@@ -325,15 +327,15 @@ INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domai
 VALUES ($1, $2, $3, 'projector', 'source_local', 'running',
   1, 'projector-7916-failed-probe', clock_timestamp() + INTERVAL '2 minutes', '{}'::jsonb,
   clock_timestamp(), clock_timestamp())
-`, projectorWorkItemID(scopeID, generationID), scopeID, generationID); err != nil {
+`, projectorqueue.ProjectorWorkItemID(scopeID, generationID), scopeID, generationID); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	queue := ReducerQueue{
-		database: SQLDB{DB: db}, LeaseOwner: "reducer-7916-failed-probe",
-		LeaseDuration: time.Minute, RetryDelay: time.Second, MaxAttempts: 3,
-		ClaimDomains: []reducercontract.Domain{reducer.DomainContainerImageIdentity}, Now: func() time.Time { return now },
-	}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "reducer-7916-failed-probe", time.Minute)
+	queue.RetryDelay = time.Second
+	queue.MaxAttempts = 3
+	queue.ClaimDomains = []reducercontract.Domain{reducer.DomainContainerImageIdentity}
+	queue.Now = func() time.Time { return now }
 	work := runtime.ReducerIntent{
 		ScopeID: scopeID, GenerationID: generationID,
 		Domain: reducer.DomainContainerImageIdentity, EntityKey: "identity:7916-failed-probe",
@@ -361,7 +363,7 @@ VALUES ($1, $2, $3, 'projector', 'source_local', 'running',
 		t.Fatal(err)
 	}
 	logFirstGenerationBarrierSnapshot(t, ctx, db, scopeID, generationID, intent.IntentID, "before_projector_failure")
-	projectorQueue := NewProjectorQueue(SQLDB{DB: db}, "projector-7916-failed-probe", time.Minute)
+	projectorQueue := projectorqueue.NewProjectorQueue(SQLDB{DB: db}, "projector-7916-failed-probe", time.Minute)
 	// #11015: freeze the projector clock on the test clock so the terminal
 	// Fail wake's visible_at is ordered against the same clock the reducer
 	// claim observes, instead of relying on wall-clock skew staying under
@@ -371,7 +373,7 @@ VALUES ($1, $2, $3, 'projector', 'source_local', 'running',
 	if err := projectorQueue.Fail(ctx, projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: scopeID},
 		Generation:   scope.ScopeGeneration{GenerationID: generationID, ScopeID: scopeID},
-		WorkItemID:   projectorWorkItemID(scopeID, generationID),
+		WorkItemID:   projectorqueue.ProjectorWorkItemID(scopeID, generationID),
 		AttemptCount: 1,
 	}, errors.New("projection failed permanently")); err != nil {
 		t.Fatal(err)
@@ -405,7 +407,7 @@ VALUES ($1, $2, $3, 'projector', 'source_local', 'running',
 		t.Fatalf("claim after terminal Ack = (%v, %v), want no work", claimed, err)
 	}
 	var projectorStatus string
-	if err := db.QueryRowContext(ctx, `SELECT status FROM fact_work_items WHERE work_item_id = $1`, projectorWorkItemID(scopeID, generationID)).Scan(&projectorStatus); err != nil || projectorStatus != "dead_letter" {
+	if err := db.QueryRowContext(ctx, `SELECT status FROM fact_work_items WHERE work_item_id = $1`, projectorqueue.ProjectorWorkItemID(scopeID, generationID)).Scan(&projectorStatus); err != nil || projectorStatus != "dead_letter" {
 		t.Fatalf("projector work = (%s, %v), want preserved dead_letter", projectorStatus, err)
 	}
 }

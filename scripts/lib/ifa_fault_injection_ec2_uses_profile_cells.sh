@@ -125,7 +125,7 @@ ifa_ec2_uses_profile_release_fact_records_lock() {
 # ifa_ec2_uses_profile_wait_for_readiness banks this family's claim
 # readiness BEFORE the fact_records lock is taken. Unlike the sibling
 # kubernetes direct family, this domain's claim is gated
-# (go/internal/storage/postgres/reducer_queue_readiness_sql.go:
+# (go/internal/storage/postgres/queue/reducer/readiness_sql.go:
 # ec2_uses_profile_materialization requires TWO
 # canonical_nodes_committed/cloud_resource_uid phases, one per endpoint node
 # family), and those phases are published by the ec2_instance_node and

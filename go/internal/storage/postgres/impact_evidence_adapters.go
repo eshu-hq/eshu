@@ -7,35 +7,22 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"time"
 
-	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	factload "github.com/eshu-hq/eshu/go/internal/contract/fact/load"
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
-	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 func init() {
 	pgshared.NewReducerBatchEnqueuer = func(database db.ExecQueryer, leaseOwner string) pgshared.ReducerBatchEnqueuer {
-		return NewReducerQueue(database, leaseOwner, 0)
+		return reducerqueue.NewReducerQueue(database, leaseOwner, 0)
 	}
-	pgshared.NonCountingFailureClasses = NonCountingReducerRetryFailureClasses()
-}
-
-// EnqueueReducerBatch admits one batch of reducer intents through the
-// queue's batch insert. It is the exported seam the fanout leaf's holder
-// reopen reaches through pgshared.
-func (q ReducerQueue) EnqueueReducerBatch(
-	ctx context.Context,
-	batch []projectorcontract.ReducerIntent[reducercontract.Domain],
-	now time.Time,
-) (int64, error) {
-	return q.enqueueReducerBatch(ctx, batch, now)
+	pgshared.NonCountingFailureClasses = reducerqueue.NonCountingReducerRetryFailureClasses()
 }
 
 // ListScopedSupplyChainImpactFindingPackages loads the finding-row package

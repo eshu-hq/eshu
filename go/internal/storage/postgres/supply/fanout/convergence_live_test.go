@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 const (
@@ -37,7 +38,7 @@ type convergence struct {
 	t       *testing.T
 	ctx     context.Context
 	db      *sql.DB
-	queue   postgres.ReducerQueue
+	queue   reducerqueue.ReducerQueue
 	handler supplychaincore.SupplyChainImpactHandler
 	fanOut  supplychaincore.SupplyChainImpactFanOut
 	// handled records the scope of every Handle call, in order.

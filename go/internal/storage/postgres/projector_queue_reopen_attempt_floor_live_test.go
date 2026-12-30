@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -95,7 +97,7 @@ func TestReprojectReopenKeepsAttemptFenceLive(t *testing.T) {
 			if tc.claimLive != 0 {
 				until = time.Now().UTC().Add(tc.claimLive)
 			}
-			workItemID := projectorWorkItemID(scopeID, generationID)
+			workItemID := projectorqueue.ProjectorWorkItemID(scopeID, generationID)
 			f.seedWorkRow(workItemID, scopeID, generationID, tc.status, tc.seed, until)
 			if reason := variant.reopen(f, scopeID, generationID); reason != tc.reason {
 				t.Errorf("%s/%s: reason = %q, want %q", variant.name, tc.name, reason, tc.reason)
@@ -149,19 +151,19 @@ func TestReopenedProjectorRowGetsNewRowRetryBudgetLive(t *testing.T) {
 	reopeners := map[string]func(scopeID, generationID string) string{
 		"by_identity": func(scopeID, generationID string) string {
 			staleFenceReopenVariants[1].reopen(f, scopeID, generationID)
-			return projectorWorkItemID(scopeID, generationID)
+			return projectorqueue.ProjectorWorkItemID(scopeID, generationID)
 		},
 		"refinalize": func(scopeID, generationID string) string {
 			f.refinalize(scopeID, generationID)
 			return "refinalize_" + scopeID + "_" + generationID
 		},
 	}
-	firstFailureDelay := queuestore.ComputeRetryDelay(f.queue.retryDelay(), f.queue.retryMaxDelay(), 0, 1, nil)
+	firstFailureDelay := queuestore.ComputeRetryDelay(f.queue.RetryDelayForAttempt(), f.queue.EffectiveRetryMaxDelay(), 0, 1, nil)
 	for name, reopen := range reopeners {
 		scopeID := fmt.Sprintf("c-%s-%d", name, time.Now().UnixNano())
 		generationID := scopeID + "-g"
 		f.seedGeneration(scopeID, generationID, "active", "id1")
-		f.seedWorkRow(projectorWorkItemID(scopeID, generationID), scopeID, generationID, "succeeded",
+		f.seedWorkRow(projectorqueue.ProjectorWorkItemID(scopeID, generationID), scopeID, generationID, "succeeded",
 			reopenRowState{attempt: 5}, time.Time{})
 		if name == "refinalize" {
 			f.seedWorkRow("refinalize_"+scopeID+"_"+generationID, scopeID, generationID, "succeeded",

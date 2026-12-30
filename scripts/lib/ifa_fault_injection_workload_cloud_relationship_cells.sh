@@ -125,7 +125,7 @@ ifa_workload_cloud_relationship_release_fact_records_lock() {
 
 # ifa_workload_cloud_relationship_wait_for_readiness banks this family's claim
 # readiness BEFORE the fact_records lock is taken. This domain's claim is
-# gated (go/internal/storage/postgres/reducer_queue_readiness_sql.go:
+# gated (go/internal/storage/postgres/queue/reducer/readiness_sql.go:
 # workload_cloud_relationship_materialization requires the
 # canonical_nodes_committed/cloud_resource_uid phase), and that phase is
 # published by the aws_resource_materialization reducer during Handle --

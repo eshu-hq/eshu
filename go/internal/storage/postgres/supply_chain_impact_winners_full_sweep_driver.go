@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -461,12 +463,12 @@ func (s SupplyChainImpactWinnersStore) wakeWinnersFullSweepAfterCommit(ctx conte
 		return fmt.Errorf("scope bounded full winners sweep wake lock_timeout: %w", err)
 	}
 	wakeCtx, deferredRequeues := deferWakeRequeues(wakeBaseCtx) // #11624: count at commit.
-	if _, err := wakeWinnersWatermark(wakeCtx, tx, s.Instruments, telemetry.WaitingWakeSiteWinnersPostCommit, watermark, time.Now().UTC()); err != nil {
+	if _, err := reducerqueue.WakeWinnersWatermark(wakeCtx, tx, s.Instruments, telemetry.WaitingWakeSiteWinnersPostCommit, watermark, time.Now().UTC()); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit bounded full winners sweep wake: %w", err)
 	}
-	deferredRequeues.flush(wakeBaseCtx, s.Instruments)
+	deferredRequeues.Flush(wakeBaseCtx, s.Instruments)
 	return nil
 }

@@ -3,7 +3,7 @@
 
 // Live proof for issue #11941 Stage 1. Runs against disposable PostgreSQL named
 // by ESHU_POSTGRES_DSN inside an isolated schema: EXPLAIN (ANALYZE, BUFFERS) on
-// exact production claimReducerWorkBatchQuery over
+// exact production reducerqueue.ClaimReducerWorkBatchQuery over
 // populated ANALYZEd gated domains proving domain_readiness_gates_pkey index
 // scans with zero Seq Scan on domain_readiness_gates, plus multi-worker -race
 // contention, expired-lease reclaim, push-wake delivery, and re-ingestion
@@ -19,6 +19,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
@@ -66,7 +68,7 @@ func collectDRGRelationScans(node drgExplainPlanNode, relation string, out *[]dr
 }
 
 // TestDomainReadinessGatesProductionClaimExplainLive proves that the exact
-// production claim query (claimReducerWorkBatchQuery, which also serves the
+// production claim query (reducerqueue.ClaimReducerWorkBatchQuery, which also serves the
 // single-item Claim at limit 1 since #12918)
 // uses Index Scan on domain_readiness_gates_pkey with ZERO Seq Scan on
 // domain_readiness_gates when gated-domain rows are populated and ANALYZEd.
@@ -208,9 +210,9 @@ FROM generate_series(1, 40) AS g`, now); err != nil {
 
 	leaseUntil := now.Add(time.Minute)
 	var allDomains []string
-	assertExplainUsesPKNoSeqScan("ClaimBatch", claimReducerWorkBatchQuery,
+	assertExplainUsesPKNoSeqScan("ClaimBatch", reducerqueue.ClaimReducerWorkBatchQuery,
 		now, allDomains, "explain-owner", leaseUntil, 16)
-	assertExplainUsesPKNoSeqScan("Claim", claimReducerWorkBatchQuery,
+	assertExplainUsesPKNoSeqScan("Claim", reducerqueue.ClaimReducerWorkBatchQuery,
 		now, allDomains, "explain-owner", leaseUntil, 1)
 }
 
@@ -341,7 +343,8 @@ INSERT INTO fact_work_items (
 				workerErrs <- fmt.Errorf("begin enqueue tx: %w", err)
 				return
 			}
-			q := ReducerQueue{database: txExecQueryer{tx: tx}, Now: func() time.Time { return now }}
+			q := reducerqueue.NewReducerQueue(txExecQueryer{tx: tx}, "", 0)
+			q.Now = func() time.Time { return now }
 			if _, err := q.Enqueue(wake.WithTxCoalescer(ctx), waveIntents); err != nil {
 				_ = tx.Rollback()
 				workerErrs <- fmt.Errorf("enqueue wave %s: %w", genTag, err)
@@ -365,12 +368,8 @@ INSERT INTO fact_work_items (
 			consWG.Add(1)
 			go func(workerID int) {
 				defer consWG.Done()
-				q := ReducerQueue{
-					database:      SQLDB{DB: database},
-					LeaseOwner:    fmt.Sprintf("cw-worker-%d", workerID),
-					LeaseDuration: time.Minute,
-					Now:           func() time.Time { return now },
-				}
+				q := reducerqueue.NewReducerQueue(SQLDB{DB: database}, fmt.Sprintf("cw-worker-%d", workerID), time.Minute)
+				q.Now = func() time.Time { return now }
 				for {
 					if int(completedCount.Load()) >= wantTotal {
 						return

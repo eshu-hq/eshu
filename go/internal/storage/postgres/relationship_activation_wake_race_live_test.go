@@ -92,7 +92,7 @@ func TestActivationWaitsForAnInflightFinalFailLive(t *testing.T) {
 	// the schema cleanup would wait on.
 	t.Cleanup(func() { _ = tx.Rollback() })
 	failQueue := newOwnGateQueue(failConn, &clock, reducer.DomainDeployableUnitCorrelation)
-	failQueue.database = SQLTx{Tx: tx}
+	failQueue = failQueue.WithDatabase(SQLTx{Tx: tx})
 	if err := failQueue.Fail(ctx, f.consumer, producerDeadError(f.scope, f.gen)); err != nil {
 		t.Fatalf("final Fail inside the open transaction: %v", err)
 	}

@@ -12,21 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/maint/producer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
-
-// oweProducerActivationObligation records one producer-activation obligation
-// (#7635) for every activated generation, inside the Ack transaction, so a
-// quiet Ack still replays the consumers that wait on it. The settle decides
-// whether the generation carries producer evidence and retires the rest as
-// inapplicable. An earlier shape probed in Ack and owed only for producers,
-// but the probe plans in ~8.4 ms per Ack through the Go driver (F1) while
-// the insert costs ~0.1 ms, so probing on the Ack critical path would
-// multiply Ack server time and the scope-row hold; the background settle
-// absorbs the probe instead. The caller owns the transaction.
-func oweProducerActivationObligation(ctx context.Context, tx db.ExecQueryer, scopeID, generationID string) error {
-	return activation.InsertProducerActivation(ctx, tx, scopeID, generationID, projectorWorkItemID(scopeID, generationID))
-}
 
 // ProducerActivationRunnerStore adapts the activation Store plus the
 // ingestion store's dependency-index settle to

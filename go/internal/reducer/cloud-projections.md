@@ -93,7 +93,7 @@ sets of sibling domains today, so they are described separately:
 
 - The claim-time readiness CTE
   (`reducerClaimReadinessRequirementsSQL` in
-  `go/internal/storage/postgres/reducer_queue_readiness_sql.go`) holds a
+  `go/internal/storage/postgres/queue/reducer/readiness_sql.go`) holds a
   domain unclaimable until its upstream `canonical_nodes_committed` phase
   publishes. The sibling cloud-relationship domains
   (`aws_relationship_materialization`, `azure_relationship_materialization`,
@@ -137,7 +137,7 @@ resolve correctly (accuracy: edges must not resolve against absent nodes).
 The added CTE row is a query-plan no-op for every
 other domain. `reducerClaimReadinessGateSQL`'s `NOT EXISTS` subquery
 correlates on `readiness_req.domain = work.domain`
-(`go/internal/storage/postgres/reducer_queue_readiness_sql.go`), so a new row
+(`go/internal/storage/postgres/queue/reducer/readiness_sql.go`), so a new row
 for a domain a claim query is not evaluating never participates in that
 row's branch. Proven live: `EXPLAIN (ANALYZE, BUFFERS)` of the real
 `claimReducerWorkBatchQuery` text (extracted verbatim from the built package)

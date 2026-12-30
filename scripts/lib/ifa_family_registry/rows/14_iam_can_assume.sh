@@ -20,7 +20,7 @@
 IFA_FAMILY_BLOCKER_KIND[iam_can_assume]="table_lock:fact_records"
 IFA_FAMILY_WAIT_STAGE[iam_can_assume]="handler"
 # The fact_work_items.domain the projector fans this family out under, taken
-# from go/internal/storage/postgres/reducer_queue_readiness_sql.go's readiness
+# from go/internal/storage/postgres/queue/reducer/readiness_sql.go's readiness
 # row naming the same domain, and corroborated by the domain definition
 # (AssumeMaterializationDomainDefinition in
 # go/internal/reducer/iamcan/iam_can_assume_materialization.go:34). Proven on

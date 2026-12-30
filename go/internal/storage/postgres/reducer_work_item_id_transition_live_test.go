@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -34,7 +36,7 @@ func TestReducerWorkItemIDLegacyTransitionLive(t *testing.T) {
 	suffix := testSuffix(t)
 	scopeID, generationID, _ := refinalizeResetScope(t, ctx, db, suffix)
 
-	queue := NewReducerQueue(SQLDB{DB: db}, "workitem-11215-worker", time.Minute)
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "workitem-11215-worker", time.Minute)
 	queue.ClaimDomain = reducer.DomainWorkloadMaterialization
 
 	intentFor := func(entity string) runtime.ReducerIntent {
@@ -49,7 +51,7 @@ func TestReducerWorkItemIDLegacyTransitionLive(t *testing.T) {
 	}
 	seedRow := func(id string, intent runtime.ReducerIntent, status string) {
 		t.Helper()
-		conflictDomain, conflictKey := reducerConflictDomainKey(intent)
+		conflictDomain, conflictKey := reducerqueue.ReducerConflictDomainKey(intent)
 		if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, conflict_domain, conflict_key,
   status, attempt_count, payload, created_at, updated_at)
@@ -114,7 +116,7 @@ WHERE scope_id = $1 AND generation_id = $2 AND payload ->> 'entity_key' = $3 AND
 		t.Fatalf("pending twin rows = %d, want 2 (legacy + new id)", got)
 	}
 	claimAck(legacyReducerWorkItemID(twin))
-	claimAck(reducerWorkItemID(twin))
+	claimAck(reducerqueue.ReducerWorkItemID(twin))
 	if got := countForEntity(twin.EntityKey, "succeeded"); got != 2 {
 		t.Fatalf("succeeded twin rows = %d, want 2", got)
 	}
@@ -137,7 +139,7 @@ WHERE scope_id = $1 AND generation_id = $2 AND payload ->> 'entity_key' = $3 AND
 	concurrentTwin := intentFor("entity-11215-concurrent-twin")
 	concurrentTwinIDs := []string{
 		legacyReducerWorkItemID(concurrentTwin),
-		reducerWorkItemID(concurrentTwin),
+		reducerqueue.ReducerWorkItemID(concurrentTwin),
 	}
 	if concurrentTwinIDs[0] == concurrentTwinIDs[1] {
 		t.Fatalf("concurrent twin ids collide at %q, want legacy and new ids distinct", concurrentTwinIDs[0])
@@ -152,7 +154,7 @@ WHERE scope_id = $1 AND generation_id = $2 AND payload ->> 'entity_key' = $3 AND
 	// Premise: both stored rows carry the one conflict key the intent
 	// derives, so the live-lease fence — not the distinct ids — is what
 	// can keep the twins from overlapping.
-	wantConflictDomain, wantConflictKey := reducerConflictDomainKey(concurrentTwin)
+	wantConflictDomain, wantConflictKey := reducerqueue.ReducerConflictDomainKey(concurrentTwin)
 	for _, id := range concurrentTwinIDs {
 		var conflictDomain, conflictKey string
 		if err := db.QueryRowContext(ctx, `
@@ -179,13 +181,13 @@ WHERE conflict_domain = $1 AND COALESCE(conflict_key, scope_id) = $2
 	}
 	const twinClaimers = 8
 	postgresproof.RaisePoolForConcurrentClaimers(db, twinClaimers)
-	twinQueues := make([]ReducerQueue, twinClaimers)
+	twinQueues := make([]reducerqueue.ReducerQueue, twinClaimers)
 	for i := range twinQueues {
-		twinQueues[i] = NewReducerQueue(SQLDB{DB: db},
+		twinQueues[i] = reducerqueue.NewReducerQueue(SQLDB{DB: db},
 			fmt.Sprintf("workitem-11215-twin-claimer-%d", i), time.Minute)
 		twinQueues[i].ClaimDomain = reducer.DomainWorkloadMaterialization
 	}
-	burstClaim := func(burst int) (reducercontract.Intent, ReducerQueue) {
+	burstClaim := func(burst int) (reducercontract.Intent, reducerqueue.ReducerQueue) {
 		t.Helper()
 		type claimResult struct {
 			intent reducercontract.Intent
@@ -207,7 +209,7 @@ WHERE conflict_domain = $1 AND COALESCE(conflict_key, scope_id) = $2
 		close(start)
 		wg.Wait()
 		var winner reducercontract.Intent
-		var winnerQueue ReducerQueue
+		var winnerQueue reducerqueue.ReducerQueue
 		winners := 0
 		for i, result := range results {
 			if result.err != nil {
@@ -275,10 +277,10 @@ WHERE conflict_domain = $1 AND COALESCE(conflict_key, scope_id) = $2
 	if got := statusOf(legacyReducerWorkItemID(replay)); got != "succeeded" {
 		t.Fatalf("legacy replay row status = %q, want succeeded untouched", got)
 	}
-	if got := statusOf(reducerWorkItemID(replay)); got != "pending" {
+	if got := statusOf(reducerqueue.ReducerWorkItemID(replay)); got != "pending" {
 		t.Fatalf("fresh replay row status = %q, want pending", got)
 	}
-	claimAck(reducerWorkItemID(replay))
+	claimAck(reducerqueue.ReducerWorkItemID(replay))
 	if got := countForEntity(replay.EntityKey, "succeeded"); got != 2 {
 		t.Fatalf("succeeded replay rows = %d, want 2 (legacy + fresh)", got)
 	}
@@ -292,19 +294,19 @@ WHERE conflict_domain = $1 AND COALESCE(conflict_key, scope_id) = $2
 	colliding := intentFor("entity-11215-partial-colliding")
 	foreign := colliding
 	foreign.EntityKey = "entity-11215-partial-foreign"
-	seedRow(reducerWorkItemID(colliding), foreign, "pending")
+	seedRow(reducerqueue.ReducerWorkItemID(colliding), foreign, "pending")
 	_, err = queue.Enqueue(ctx, []runtime.ReducerIntent{fresh, colliding})
-	var collision *ReducerWorkItemCollisionError
+	var collision *reducerqueue.ReducerWorkItemCollisionError
 	if !errors.As(err, &collision) || collision.Count != 1 {
 		t.Fatalf("partial batch error = %v, want one typed collision", err)
 	}
-	if got := statusOf(reducerWorkItemID(fresh)); got != "pending" {
+	if got := statusOf(reducerqueue.ReducerWorkItemID(fresh)); got != "pending" {
 		t.Fatalf("surviving fresh row status = %q, want pending", got)
 	}
 	if got := countForEntity(fresh.EntityKey, "pending"); got != 1 {
 		t.Fatalf("fresh rows = %d, want exactly 1 surviving the refused batch", got)
 	}
-	if got := statusOf(reducerWorkItemID(colliding)); got != "pending" {
+	if got := statusOf(reducerqueue.ReducerWorkItemID(colliding)); got != "pending" {
 		t.Fatalf("seeded foreign row status = %q, want pending untouched", got)
 	}
 	var total int

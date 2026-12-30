@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
@@ -229,7 +231,7 @@ func runPhasePublishContentionRound(t *testing.T, ctx context.Context, prefix st
 	deadlocksBefore := databaseDeadlocks(t, ctx, base)
 	errs := &contentionErrors{}
 
-	parkQueues := make(map[string]ReducerQueue, len(specs))
+	parkQueues := make(map[string]reducerqueue.ReducerQueue, len(specs))
 	for _, spec := range specs {
 		parkQueues[spec.intent.IntentID] = newOwnGateQueue(pingedFairnessDB(t, ctx, targetDSN), &clock, spec.domain)
 	}
@@ -277,7 +279,7 @@ func runPhasePublishContentionRound(t *testing.T, ctx context.Context, prefix st
 	stopAudit := make(chan struct{})
 	var audit sync.WaitGroup
 	ackContentionLoop(&audit, stopAudit, errs, "audit", func() error {
-		_, _, _, err := AuditWaitingItems(ctx, auditDB, nil, time.Now().UTC(), DefaultWaitingAuditInterval, 100)
+		_, _, _, err := reducerqueue.AuditWaitingItems(ctx, auditDB, nil, time.Now().UTC(), reducerqueue.DefaultWaitingAuditInterval, 100)
 		return err
 	})
 
@@ -333,7 +335,7 @@ func runPhasePublishContentionRound(t *testing.T, ctx context.Context, prefix st
 			t.Errorf("waiter %s attempt_count = %d, want 1", spec.intent.IntentID, got.attempts)
 		}
 	}
-	reopened, _, _, err := AuditWaitingItems(ctx, SQLDB{DB: base}, nil, time.Now().UTC(), DefaultWaitingAuditInterval, 100)
+	reopened, _, _, err := reducerqueue.AuditWaitingItems(ctx, SQLDB{DB: base}, nil, time.Now().UTC(), reducerqueue.DefaultWaitingAuditInterval, 100)
 	if err != nil {
 		t.Fatalf("final audit: %v", err)
 	}

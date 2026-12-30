@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -31,7 +33,7 @@ func TestOrdinaryReducerEnqueueStillRefusesToResetSucceededWork(t *testing.T) {
 
 	workItemID := seedRefinalizeResetReducerWork(t, ctx, db, scopeID, activeGeneration, "guard-entity", "succeeded")
 
-	queue := NewReducerQueue(SQLDB{DB: db}, "refinalize-reset-test", time.Minute)
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "refinalize-reset-test", time.Minute)
 	result, err := queue.Enqueue(ctx, []runtime.ReducerIntent{{
 		ScopeID:      scopeID,
 		GenerationID: activeGeneration,

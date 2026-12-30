@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
@@ -79,33 +81,34 @@ func TestPostFenceRevivalGuardChainDerivedFromShippedSQL(t *testing.T) {
 	// Link 3: operator replay carries the superseded-generation fence, so a
 	// post-fence replay of the surviving failed row is a counted no-op.
 	replayPredicate := buildReplayPredicate(recovery.ReplayFilter{Stage: recovery.StageProjector}, 2)
-	if !strings.Contains(replayPredicate.clause, supersededProjectorGenerationFence) {
+	if !strings.Contains(replayPredicate.clause, projectorqueue.SupersededProjectorGenerationFence) {
 		t.Errorf("projector replay predicate lost the superseded-generation fence:\n%s", replayPredicate.clause)
 	}
-	if !strings.Contains(replaySkippedProjectorCTE, supersededProjectorGenerationFence) {
-		t.Errorf("projector replay skip count lost the superseded-generation fence:\n%s", replaySkippedProjectorCTE)
+	if !strings.Contains(projectorqueue.ReplaySkippedProjectorCTE, projectorqueue.SupersededProjectorGenerationFence) {
+		t.Errorf("projector replay skip count lost the superseded-generation fence:\n%s", projectorqueue.ReplaySkippedProjectorCTE)
 	}
 
 	// Link 4: the claim sweep's superseded-generation branch takes any
 	// pending/retrying/expired-claim row whose generation is superseded,
 	// whoever superseded it, and the candidate pool excludes every
 	// supersedable row, so a revived pending row is swept, never claimed.
+	claimQuery := projectorqueue.ClaimProjectorWorkQuery
 	for _, want := range []string{
 		"AND stale_generation.status = 'superseded'",
 		"AND stale.status IN ('pending', 'retrying', 'claimed', 'running')",
 		"FROM supersedable_projector_generations AS supersedable",
 	} {
-		if !strings.Contains(claimProjectorWorkQuery, want) {
+		if !strings.Contains(claimQuery, want) {
 			t.Errorf("claim statement lost the superseded-generation sweep arm %q", want)
 		}
 	}
 
 	// Link 5: the marker matches only live generations, so a superseded
 	// generation matches no row however the revival re-armed its work row.
-	if !strings.Contains(markProjectionWriteStartedQuery, "AND status IN ('pending', 'active', 'failed')") {
-		t.Errorf("write-start marker no longer gates on live generations:\n%s", markProjectionWriteStartedQuery)
+	if !strings.Contains(projectorqueue.MarkProjectionWriteStartedQuery, "AND status IN ('pending', 'active', 'failed')") {
+		t.Errorf("write-start marker no longer gates on live generations:\n%s", projectorqueue.MarkProjectionWriteStartedQuery)
 	}
-	if strings.Contains(markProjectionWriteStartedQuery, "superseded") {
+	if strings.Contains(projectorqueue.MarkProjectionWriteStartedQuery, "superseded") {
 		t.Error("write-start marker now matches superseded generations: revived rows could mark and write")
 	}
 
@@ -120,19 +123,19 @@ func TestPostFenceRevivalGuardChainDerivedFromShippedSQL(t *testing.T) {
 		{name: "revived_pending", workStatus: "pending"},
 		{name: "slipped_claimed", workStatus: "claimed"},
 	} {
-		err := writeMarkerRefusal("gen-revived",
+		err := projectorqueue.WriteMarkerRefusal("gen-revived",
 			markerNullString("superseded"), markerNullString(tc.workStatus), markerNullString(""))
-		var superseded projectorWorkSupersededError
+		var superseded projectorqueue.ProjectorWorkSupersededError
 		if !errors.As(err, &superseded) {
-			t.Errorf("%s: writeMarkerRefusal() = %v, want ErrWorkSuperseded", tc.name, err)
+			t.Errorf("%s: projectorqueue.WriteMarkerRefusal() = %v, want ErrWorkSuperseded", tc.name, err)
 			continue
 		}
-		if superseded.FailureClass() != projectorWriteMarkerGenerationRetiredClass {
+		if superseded.FailureClass() != projectorqueue.ProjectorWriteMarkerGenerationRetiredClass {
 			t.Errorf("%s: superseded class = %q, want %q", tc.name,
-				superseded.FailureClass(), projectorWriteMarkerGenerationRetiredClass)
+				superseded.FailureClass(), projectorqueue.ProjectorWriteMarkerGenerationRetiredClass)
 		}
 	}
-	if !errors.Is(writeMarkerRefusal("gen-revived",
+	if !errors.Is(projectorqueue.WriteMarkerRefusal("gen-revived",
 		markerNullString("superseded"), markerNullString("pending"), markerNullString("")),
 		failure.ErrWorkSuperseded) {
 		t.Error("revived pending row for a superseded generation does not report ErrWorkSuperseded")
@@ -189,7 +192,7 @@ func TestFencedSupersededRevivalDropsAtMarkerLive(t *testing.T) {
 
 	// Claim: the sweep supersedes the revived pending row of the superseded
 	// generation instead of claiming it.
-	sweepQueue := NewProjectorQueue(SQLDB{DB: database}, "worker-fr-sweep", time.Minute)
+	sweepQueue := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "worker-fr-sweep", time.Minute)
 	if _, ok, err := sweepQueue.Claim(ctx); err != nil {
 		t.Fatalf("Claim() = %v, want no claim", err)
 	} else if ok {
@@ -212,7 +215,7 @@ func TestFencedSupersededRevivalDropsAtMarkerLive(t *testing.T) {
 		WorkItemID:   workID,
 		AttemptCount: 2,
 	}
-	queue := NewProjectorQueue(SQLDB{DB: database}, "worker-fr", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "worker-fr", time.Minute)
 	if err := queue.MarkProjectionWriteStarted(ctx, work); !errors.Is(err, failure.ErrWorkSuperseded) {
 		t.Fatalf("MarkProjectionWriteStarted(revived fenced row) = %v, want ErrWorkSuperseded", err)
 	}

@@ -1,5 +1,5 @@
 tests:
-  - file: go/internal/storage/postgres/projector_queue_claim_scope_chain_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/claim_scope_chain_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL claim proof"
@@ -9,17 +9,17 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL claim proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/projector_queue_claim_sorted_lock_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/claim_sorted_lock_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL claim proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/projector_queue_claim_supersedable_sweep_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/claim_supersedable_sweep_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL claim proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/projector_queue_claim_superseded_generation_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/claim_superseded_generation_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL claim proof"
@@ -28,17 +28,17 @@ tests:
     tag: ~
     class: scheduled
     reason: "#7319 delta-baseline fence proof, untagged and gated by the ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN env Skip; unmeasured in CI — promote to blocking with timing evidence"
-  - file: go/internal/storage/postgres/projector_queue_delta_baseline_edge_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/delta_baseline_edge_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL liveness proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/projector_queue_delta_baseline_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/delta_baseline_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL liveness proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/projector_queue_delta_baseline_race_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/delta_baseline_race_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL liveness proof"
@@ -48,27 +48,27 @@ tests:
     class: dedicated_ci
     reason: "linuxdynasty: reducer-contention verified 2/2 named Go test passes with -json -race (summed test elapsed 1.36s)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/projector_queue_heartbeat_scope_lock_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/heartbeat_scope_lock_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "linuxdynasty: reducer-contention verified 1/1 named Go test passes with -json -race (summed test elapsed 0.09s)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/projector_queue_heartbeat_superseded_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/heartbeat_superseded_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL liveness proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/projector_queue_ingestion_lock_order_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/ingestion_lock_order_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "linuxdynasty: reducer-contention verified 1/1 named Go test passes with -json -race (summed test elapsed 0.18s)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/projector_queue_supersession_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/supersession_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "linuxdynasty: reducer-contention verified 1/1 named Go test passes with -json -race (summed test elapsed 0.31s)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/projector_queue_write_marker_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/write_marker_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "linuxdynasty: reducer-contention verified 2/2 named Go test passes with -json -race (summed test elapsed 0.90s)"
@@ -112,7 +112,7 @@ tests:
     class: verified_scheduled
     reason: "#7978 PostgreSQL proof that an unchanged reconcile stores no generation, fact, search, or content row and re-opens the active generation's projector work, with the scope-lock race and supersede fences; verified daily and PR-triggered liveness proof in the postgres-scheduled runner"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/projector_queue_admission_budget_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/admission_budget_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#10671 and #11185 PostgreSQL proof that an admission-timeout failure retries against the dedicated admission budget with attempt_count kept as a monotonic fence, increments the admission counter exactly once per admission Fail under a concurrent double-Fail race, dead-letters on budget exhaustion, and that a refinalize cycle keeps the attempt count; isolated schema per test; verified daily and PR-triggered liveness proof in the postgres-scheduled runner"
@@ -127,12 +127,12 @@ tests:
     class: verified_scheduled
     reason: "#7127 PR-3b contention: 16 Ack workers x 24 scopes x 10 rounds (480 Acks), uniform and mixed flag, with the journal loop, four link writers and retention running; 0 deadlocks, 0 commit-order violations from a deferred audit trigger, 0 duplicates, 0 orphans, link state on the active generation; disposable database from ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN (env Skip); about 30 s locally on a loaded host; verified daily and PR-triggered claim proof in the postgres-scheduled runner; wall time is logged, not gated"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/projector_queue_ack_journal_cost_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/ack_journal_cost_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#7127 PR-3b deterministic cost gate: one backend, journal off and on over 4 rounds of 200 Acks; statements per Ack equal, WAL records per Ack at most +6 and relation blocks at most +40 from pg_stat_get_backend_wal and pg_stat_get_backend_io (pg_stat_statements also gated when preloaded), with a seeded RED that writes three extra rows; disposable database from ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN (env Skip); PostgreSQL 18 required; about 10 s locally; verified daily and PR-triggered claim proof in the postgres-scheduled runner; wall ratio logged with mean and SD, never gated; planner state pinned by VACUUM ANALYZE with autovacuum off, counter snapshots settled after force-flush, block bound on the median paired round delta"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/projector_queue_ack_journal_equivalence_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/ack_journal_equivalence_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#7127 PR-3b equivalence: the G1 fixture's history activated by three flag-on Acks links to byte-equal deltas, links, bucket counts and key state as the same history journaled as backfill rows, and matches the classification oracle; disposable database from ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN (env Skip); about 2 s locally; verified daily and PR-triggered claim proof in the postgres-scheduled runner; wall time is logged, not gated"
@@ -142,12 +142,12 @@ tests:
     class: verified_scheduled
     reason: "#7127 PR-3b pg_locks fences: a flag-on Ack paused after its insert holds only the shared (7127, 0) key besides its row locks, and the link writer, a journal pass and retention return without waiting; link-writer locks held do not stop the Ack; with retention holding the scope row the Ack waits on the same transactionid lock with the journal on and off; disposable database from ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN (env Skip); about 2 s locally; verified daily and PR-triggered claim proof in the postgres-scheduled runner; wall time is logged, not gated"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/projector_queue_ack_journal_inversion_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/ack_journal_inversion_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#7127 PR-3b seeded RED/GREEN of the Ack journal gate: the ungated statement (derived from the shipped one) plants the activation_seq inversion through the backfill and the sweeper, the gated one does not; a journal pass holding its key makes the Ack write no row and not wait, and the next sweeper journals it; disposable database from ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN (env Skip); about 6 s locally on PostgreSQL 18.6; verified daily and PR-triggered claim proof in the postgres-scheduled runner; wall time is logged, not gated"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/projector_queue_ack_journal_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/ack_journal_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#7127 PR-3b Ack journal atomicity (success, planted abort after the insert, deferred commit failure, superseded target, re-ack), prior (superseded, first activation NULL, ambiguous NULL) and the flag-off Ack writing no ledger SQL, and (#11185) a row made by the real Enqueue and taken by the real Claim whose identity matches the harness fixture and whose Ack journals; one disposable database per test created from the ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN admin DSN (env Skip); Postgres only; about 3 s locally on PostgreSQL 18.6; verified daily and PR-triggered claim proof in the postgres-scheduled runner; wall time is logged, not gated"
@@ -192,12 +192,12 @@ tests:
     class: verified_scheduled
     reason: "#12593 postgres-scheduled fanout group (ESHU_CORRELATION_REOPEN_COST_PROOF_DSN on the group's fresh database, 15m group timeout): the bounded maintenance reopen reopens exactly one row per active scope per domain (900 scopes x 25 generations corpus) and the unbounded arm reopens strictly more; durations are logged, not gated; baseline 185.63 s locally without -race on PostgreSQL 18.7; verified daily and PR-triggered proof in the postgres-scheduled runner"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/reducer_queue_batch_claim_funnel_proof_test.go
+  - file: go/internal/storage/postgres/queue/reducer/batch_claim_funnel_proof_test.go
     tag: ~
     class: dedicated_ci
     reason: "#12593 reducer contention gate (ESHU_REDUCER_FAIRNESS_PROOF_DSN with ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE=1): the pre-claim funnel census reconciles the admitted batch plus closed-reason drops exactly to the hand-derived candidate count; baseline 8.98 s locally without -race on PostgreSQL 18.7; selected by exact name in scripts/lib/reducer_contention_shards.json and event-verified through scripts/lib/reducer_contention_inventory.json"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/reducer_queue_batch_fence_precompute_proof_test.go
+  - file: go/internal/storage/postgres/queue/reducer/batch_fence_precompute_proof_test.go
     tag: ~
     class: dedicated_ci
     reason: "#12593 reducer contention gate (ESHU_REDUCER_FAIRNESS_PROOF_DSN with ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE=1): eight concurrent ClaimBatch claimers on shared conflict keys never hold two live leases on one key or deliver an item twice, and the fence-precompute plan replays exactly; baselines 8.82 s and 16.18 s locally without -race on PostgreSQL 18.7; selected by exact name in scripts/lib/reducer_contention_shards.json and event-verified through scripts/lib/reducer_contention_inventory.json"

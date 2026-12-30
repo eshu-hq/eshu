@@ -106,7 +106,7 @@ it re-opens or enqueues `config_state_drift` for uniquely owned active
 `state_snapshot:*` scopes. The hook is scoped to runtime projector queues
 (`cmd/ingester` running `--role=project` or `--role=all`);
 `cmd/bootstrap-index/wiring.go` deliberately leaves it nil. See
-`go/internal/storage/postgres/projector_queue_config_state_drift_trigger_hook.go`
+`go/internal/storage/postgres/queue/projector/config_state_drift_trigger_hook.go`
 for the ordering rationale.
 
 When `ESHU_WEBHOOK_TRIGGER_HANDOFF_ENABLED` is true, the ingester wraps the

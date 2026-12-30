@@ -82,14 +82,10 @@ func TestAWSCloudRuntimeDriftReopenGetsFreshElapsedBoundWhileStatePendingLive(t 
 	seedAWSCloudRuntimeDriftGeneration(t, ctx, sqlDB, awsGenerationID, awsScopeID, "active", clock)
 	seedAWSResourceFactMinimal(t, ctx, sqlDB, awsScopeID, awsGenerationID, arn, "aws_lambda_function", clock)
 
-	queue := ReducerQueue{
-		database:      SQLDB{DB: sqlDB},
-		LeaseOwner:    "reducer-reopen-anchor",
-		LeaseDuration: time.Minute,
-		RetryDelay:    time.Minute,
-		MaxAttempts:   3,
-		Now:           func() time.Time { return clock },
-	}
+	queue := NewReducerQueue(SQLDB{DB: sqlDB}, "reducer-reopen-anchor", time.Minute)
+	queue.RetryDelay = time.Minute
+	queue.MaxAttempts = 3
+	queue.Now = func() time.Time { return clock }
 
 	intent := runtime.ReducerIntent{
 		ScopeID:      awsScopeID,

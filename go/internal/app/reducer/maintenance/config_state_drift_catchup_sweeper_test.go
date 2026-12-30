@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
 
@@ -56,6 +57,18 @@ func TestNewConfigStateDriftCatchUpSweeperWiresPendingRepoReopenDrainer(t *testi
 	}
 	if sweeper.Intents == nil {
 		t.Fatal("sweeper.Intents is nil, want the reducer intent queue")
+	}
+	// The intent writer is the queue leaf's reducer queue under the
+	// sweeper's own lease owner (Wave 1A-L3, #13538).
+	intents, ok := sweeper.Intents.(reducerqueue.ReducerQueue)
+	if !ok {
+		t.Fatalf("sweeper.Intents = %T, want reducerqueue.ReducerQueue", sweeper.Intents)
+	}
+	if intents.LeaseOwner != "reducer-config-state-drift-catchup-sweeper" {
+		t.Fatalf("intents.LeaseOwner = %q, want the catch-up sweeper owner", intents.LeaseOwner)
+	}
+	if intents.LeaseDuration != time.Minute {
+		t.Fatalf("intents.LeaseDuration = %v, want time.Minute", intents.LeaseDuration)
 	}
 	if sweeper.PendingRepoReopens == nil {
 		t.Fatal("sweeper.PendingRepoReopens is nil, want the pending reopen drainer")

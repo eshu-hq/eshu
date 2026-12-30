@@ -11,7 +11,7 @@
 # genuinely mid-write. This domain's claim is NOT readiness-gated
 # (container_image_identity carries no row in the reducer-claim readiness
 # requirements --
-# go/internal/storage/postgres/reducer_queue_readiness_sql.go names only
+# go/internal/storage/postgres/queue/reducer/readiness_sql.go names only
 # *_materialization domains), so the tagged reducer starts as soon as the
 # projector enqueues the row, with no prereq-scoped reducer and no readiness
 # wait. That is the k8s shape, not the s3 shape: s3's

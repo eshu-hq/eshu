@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	metricdata "go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -446,19 +448,19 @@ func TestCheckDriftConfigAnchorOnReturnsRetryableMismatchError(t *testing.T) {
 			}
 
 			wrapped := fmt.Errorf("load cloud inventory evidence: %w", loadErr)
-			if slices.Contains(nonCountingReducerRetryFailureClasses, drift.TerraformDriftOverlayGenerationMismatchFailureClass) {
+			if slices.Contains(reducerqueue.NonCountingReducerRetryFailureClasses(), drift.TerraformDriftOverlayGenerationMismatchFailureClass) {
 				t.Fatalf("%q must NOT be enrolled in nonCountingReducerRetryFailureClasses (retries must stay bounded)",
 					drift.TerraformDriftOverlayGenerationMismatchFailureClass)
 			}
-			q := ReducerQueue{MaxAttempts: 3}
+			q := reducerqueue.ReducerQueue{MaxAttempts: 3}
 			retryableAt := func(attempts int) bool {
-				return q.retryable(wrapped, drift.TerraformDriftOverlayGenerationMismatchFailureClass, reducercontract.Intent{AttemptCount: attempts})
+				return q.Retryable(wrapped, drift.TerraformDriftOverlayGenerationMismatchFailureClass, reducercontract.Intent{AttemptCount: attempts})
 			}
 			if !retryableAt(1) || !retryableAt(2) {
-				t.Fatalf("ReducerQueue.retryable() = false on attempts 1..2, want true")
+				t.Fatalf("reducerqueue.ReducerQueue.Retryable() = false on attempts 1..2, want true")
 			}
 			if retryableAt(3) {
-				t.Fatalf("ReducerQueue.retryable() = true at attempt 3 (maxAttempts=3), want false (bounded retry)")
+				t.Fatalf("reducerqueue.ReducerQueue.Retryable() = true at attempt 3 (maxAttempts=3), want false (bounded retry)")
 			}
 			retryClass, _, _ := queuestore.QueueFailureMetadata(wrapped, "reducer_failed")
 			if retryClass != drift.TerraformDriftOverlayGenerationMismatchFailureClass {

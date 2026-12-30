@@ -36,7 +36,7 @@ type GraphExistenceProber interface {
 //
 // Registered as a non-counting reducer retry class
 // (nonCountingReducerRetryFailureClasses in
-// go/internal/storage/postgres/reducer_queue_readiness_sql.go): the deploy
+// go/internal/storage/postgres/queue/reducer/readiness_sql.go): the deploy
 // Repository node is committed by another scope's repo_dependency write with
 // no happens-before against this pass, so the miss is a timing state. Counting
 // it toward MaxAttempts dead-lettered the intent whenever that lane ran slow,

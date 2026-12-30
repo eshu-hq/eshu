@@ -10,6 +10,9 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu/go/internal/projector"
@@ -80,7 +83,7 @@ func TestProjectorQueueFailTransientSQLState(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			db := &recordingExecQueryer{}
-			queue := NewProjectorQueue(db, "projector-1", 30*time.Second)
+			queue := projectorqueue.NewProjectorQueue(db, "projector-1", 30*time.Second)
 			queue.MaxAttempts = 3
 			work := projector.ScopeGenerationWork{
 				WorkItemID:   "work-under-test",
@@ -106,12 +109,8 @@ func TestReducerQueueFailTransientSQLState(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			db := &fakeExecQueryer{}
-			queue := ReducerQueue{
-				database:      db,
-				LeaseOwner:    "reducer-1",
-				LeaseDuration: time.Minute,
-				MaxAttempts:   3,
-			}
+			queue := reducerqueue.NewReducerQueue(db, "reducer-1", time.Minute)
+			queue.MaxAttempts = 3
 			intent := reducercontract.Intent{IntentID: "intent-1", AttemptCount: tc.attempt}
 			if err := queue.Fail(context.Background(), intent, tc.cause); err != nil {
 				t.Fatalf("Fail() error = %v, want nil", err)

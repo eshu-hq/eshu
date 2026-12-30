@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
@@ -222,7 +224,7 @@ var (
 	// table-reference checks inspect SQL DDL/DML (including $$ bodies) without
 	// matching prose or ACL inventory strings (e.g. migration 261).
 	sqlCommentsAndLiteralsPattern = regexp.MustCompile(`(?s)--[^\n]*|/\*.*?\*/|'(?:''|[^'])*'`)
-	// Tables read or written by ReducerQueue Claim/ClaimBatch/Ack/wake, plus
+	// Tables read or written by reducerqueue.ReducerQueue Claim/ClaimBatch/Ack/wake, plus
 	// the two the replay also depends on: ClaimBatch's gate CTE reads
 	// vulnerability_nvd_baseline_checkpoints (#11017), and the replay
 	// ANALYZEs graph_projection_phase_state.
@@ -436,11 +438,7 @@ min(created_at), max(created_at) FROM fact_work_items WHERE stage='reducer'`,
 		t.Fatalf("replay newest = %v, want fresh rows within 24h", newest)
 	}
 
-	queue := ReducerQueue{
-		database:      conn,
-		LeaseOwner:    "replay-10862",
-		LeaseDuration: time.Minute,
-	}
+	queue := reducerqueue.NewReducerQueue(conn, "replay-10862", time.Minute)
 	var latencies []float64
 	drained := 0
 	start := time.Now()

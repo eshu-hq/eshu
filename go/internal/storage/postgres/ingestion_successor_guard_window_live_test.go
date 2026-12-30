@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
@@ -195,7 +197,7 @@ func TestGuardRecheckResizesAfterAnAckInTheWindowLive(t *testing.T) {
 
 	_, logs := p.hookWindow(func() {
 		ctx := context.Background()
-		queue := NewProjectorQueue(SQLDB{DB: p.db}, "proof-worker", time.Minute)
+		queue := projectorqueue.NewProjectorQueue(SQLDB{DB: p.db}, "proof-worker", time.Minute)
 		work, ok, err := queue.Claim(ctx)
 		if err != nil || !ok {
 			t.Fatalf("claim in the window: ok=%v err=%v", ok, err)
@@ -306,7 +308,7 @@ func TestGuardRecheckScopeRowBlocksCommitAndAckLive(t *testing.T) {
 	p.commitGuardSizing(p.generation("gen-p", "hint-p", "sha-p", "interval_elapsed"), guardSizingFiles("f", 50), 50, nil, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	queue := NewProjectorQueue(SQLDB{DB: p.db}, "proof-worker", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: p.db}, "proof-worker", time.Minute)
 	work, ok, err := queue.Claim(ctx)
 	if err != nil || !ok || work.Generation.GenerationID != "gen-p" {
 		t.Fatalf("claim gen-p: ok=%v err=%v work=%s", ok, err, work.Generation.GenerationID)

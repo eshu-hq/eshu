@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -41,7 +43,7 @@ func (d *wakeScriptDB) ExecContext(_ context.Context, query string, _ ...any) (s
 }
 
 func (d *wakeScriptDB) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
-	if query == terminalGenerationActiveWaitKeysQuery {
+	if query == reducerqueue.TerminalGenerationActiveWaitKeysQuery {
 		// #11016: the terminal-wait probe finds no parked waits in these scripts.
 		return &recordingRows{}, nil
 	}
@@ -137,10 +139,10 @@ func TestFailSideWakeCountsEveryOutcome(t *testing.T) {
 	for _, script := range []*wakeScriptDB{
 		{wakeRows: 1}, {wakeRows: 0}, {wakeErr: errors.New("wake failed")},
 	} {
-		q := ReducerQueue{
-			database: script, LeaseOwner: "w", LeaseDuration: time.Minute, MaxAttempts: 3,
-			Instruments: instruments, Now: time.Now,
-		}
+		q := reducerqueue.NewReducerQueue(script, "w", time.Minute)
+		q.MaxAttempts = 3
+		q.Instruments = instruments
+		q.Now = time.Now
 		intent := reducercontract.Intent{IntentID: "c-1", ScopeID: "scope-1", GenerationID: "gen-1", AttemptCount: 3}
 		if err := q.Fail(context.Background(), intent, dead); err != nil {
 			t.Fatalf("Fail: %v (a wake failure must not fail the committed dead letter)", err)

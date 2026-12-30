@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -150,7 +151,7 @@ func r6PendingKindSource(t *testing.T, ctx context.Context, db *sql.DB, kind, so
 // r6Drain plays the reducer worker until the queue has nothing claimable and
 // returns the number of passes handled. A handler error is recorded as a
 // failed attempt, like the worker does.
-func r6Drain(t *testing.T, ctx context.Context, db *sql.DB, queue postgres.ReducerQueue, handler supplychaincore.SupplyChainImpactHandler) int {
+func r6Drain(t *testing.T, ctx context.Context, db *sql.DB, queue reducerqueue.ReducerQueue, handler supplychaincore.SupplyChainImpactHandler) int {
 	t.Helper()
 	handled := 0
 	for i := 0; i < 60; i++ {

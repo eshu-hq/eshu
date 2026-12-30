@@ -15,6 +15,9 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -82,8 +85,8 @@ func notYetActive(scope, gen string) error {
 	return reducercontract.GenerationNotYetActiveError{ScopeID: scope, GenerationID: gen}
 }
 
-// claimWaitingRow claims one row through a real ReducerQueue.
-func claimWaitingRow(t *testing.T, ctx context.Context, db *sql.DB, clock *time.Time, domains ...reducercontract.Domain) (ReducerQueue, reducercontract.Intent) {
+// claimWaitingRow claims one row through a real reducerqueue.ReducerQueue.
+func claimWaitingRow(t *testing.T, ctx context.Context, db *sql.DB, clock *time.Time, domains ...reducercontract.Domain) (reducerqueue.ReducerQueue, reducercontract.Intent) {
 	t.Helper()
 	queue := newOwnGateQueue(db, clock, domains...)
 	intent, ok, err := queue.Claim(ctx)
@@ -131,7 +134,7 @@ func TestWaitingSetAsideParksWithBackstopLive(t *testing.T) {
 	if state.waitRows != 1 {
 		t.Fatalf("wait rows = %d, want 1", state.waitRows)
 	}
-	if !state.waitKind.Valid || state.waitKind.String != string(WaitingKindGenerationActive) {
+	if !state.waitKind.Valid || state.waitKind.String != string(reducerqueue.WaitingKindGenerationActive) {
 		t.Fatalf("wait kind = %v, want generation_active", state.waitKind)
 	}
 
@@ -139,7 +142,7 @@ func TestWaitingSetAsideParksWithBackstopLive(t *testing.T) {
 	// Each cycle re-claims (visible_at is in the future, so force it past by
 	// moving the test clock) and fails again.
 	for i := 0; i < 4; i++ {
-		clock = clock.Add(WaitingBackstopDelay + time.Minute)
+		clock = clock.Add(reducerqueue.WaitingBackstopDelay + time.Minute)
 		_, intent := claimWaitingRow(t, ctx, base, &clock, reducer.DomainDeployableUnitCorrelation)
 		queue := newOwnGateQueue(base, &clock, reducer.DomainDeployableUnitCorrelation)
 		if err := queue.Fail(ctx, intent, notYetActive(scopeID, "g1")); err != nil {
@@ -171,7 +174,7 @@ func seedProjectorRunningErr(ctx context.Context, db *sql.DB, scopeID, generatio
         attempt_count, lease_owner, claim_until, visible_at, payload, created_at, updated_at)
         VALUES ($1, $2, $3, 'projector', 'source_local', 'running', 1, $4, now() + interval '10 minutes', now(), '{}'::jsonb, now(), now())
         ON CONFLICT (work_item_id) DO UPDATE SET status = 'running', lease_owner = EXCLUDED.lease_owner, attempt_count = 1`,
-		projectorWorkItemID(scopeID, generationID), scopeID, generationID, leaseOwner); err != nil {
+		projectorqueue.ProjectorWorkItemID(scopeID, generationID), scopeID, generationID, leaseOwner); err != nil {
 		return fmt.Errorf("seed projector running %s/%s: %w", scopeID, generationID, err)
 	}
 	return nil
@@ -184,7 +187,7 @@ func seedProjectorRunningErr(ctx context.Context, db *sql.DB, scopeID, generatio
 // failing the test, so provider goroutines can report through a channel.
 func activatePendingGenErr(ctx context.Context, db *sql.DB, scopeID, generationID string, clock *time.Time) error {
 	seedProjectorRunningErr(ctx, db, scopeID, generationID, "waiting-proof-projector")
-	queue := NewProjectorQueue(SQLDB{DB: db}, "waiting-proof-projector", 10*time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: db}, "waiting-proof-projector", 10*time.Minute)
 	if clock != nil {
 		at := *clock
 		queue.Now = func() time.Time { return at }
@@ -192,7 +195,7 @@ func activatePendingGenErr(ctx context.Context, db *sql.DB, scopeID, generationI
 	work := projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: scopeID},
 		Generation:   scope.ScopeGeneration{GenerationID: generationID},
-		WorkItemID:   projectorWorkItemID(scopeID, generationID),
+		WorkItemID:   projectorqueue.ProjectorWorkItemID(scopeID, generationID),
 		AttemptCount: 1,
 	}
 	if err := queue.Ack(ctx, work, runtime.Result{}); err != nil {
@@ -303,7 +306,7 @@ func TestWaitingAuditFindsMissedWakeLive(t *testing.T) {
 	activatePendingGen(t, ctx, base, scopeID, "g1", &clock)
 	now := clock
 	plantWait := func(id string, firstSeen time.Time) {
-		key := waitingScopeGenerationKey(scopeID, "g1")
+		key := reducerqueue.WaitingScopeGenerationKey(scopeID, "g1")
 		if _, err := base.ExecContext(ctx, `
 INSERT INTO reducer_waiting_items (work_item_id, waits_for_kind, waits_for_key, scope_id, generation_id,
     domain, failure_class, first_deferred_at, updated_at)
@@ -316,7 +319,7 @@ VALUES ($1, 'generation_active', $2::jsonb, $3, 'g1', $4, $5, $6, $6)`,
 		// future visible_at.
 		if _, err := base.ExecContext(ctx, `
 UPDATE fact_work_items SET status = 'retrying', failure_class = $2, visible_at = $3, updated_at = $3
-WHERE work_item_id = $1`, id, reducercontract.GenerationActivationNotReadyFailureClass, now.Add(WaitingBackstopDelay)); err != nil {
+WHERE work_item_id = $1`, id, reducercontract.GenerationActivationNotReadyFailureClass, now.Add(reducerqueue.WaitingBackstopDelay)); err != nil {
 			t.Fatalf("park queue row %s: %v", id, err)
 		}
 	}
@@ -327,7 +330,7 @@ WHERE work_item_id = $1`, id, reducercontract.GenerationActivationNotReadyFailur
 	plantWait("wait-audit-clean", now.Add(-time.Second))
 
 	interval := 5 * time.Second
-	reopened, reconciled, missed, err := AuditWaitingItems(ctx, SQLDB{DB: base}, nil, now, interval, 100)
+	reopened, reconciled, missed, err := reducerqueue.AuditWaitingItems(ctx, SQLDB{DB: base}, nil, now, interval, 100)
 	if err != nil {
 		t.Fatalf("audit: %v", err)
 	}
@@ -353,7 +356,7 @@ WHERE work_item_id = $1`, id, reducercontract.GenerationActivationNotReadyFailur
 	}
 
 	// The audit never double-starts: a second pass finds nothing to reopen.
-	reopened, _, _, err = AuditWaitingItems(ctx, SQLDB{DB: base}, nil, now, interval, 100)
+	reopened, _, _, err = reducerqueue.AuditWaitingItems(ctx, SQLDB{DB: base}, nil, now, interval, 100)
 	if err != nil {
 		t.Fatalf("second audit: %v", err)
 	}

@@ -15,18 +15,19 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	"github.com/eshu-hq/eshu/go/internal/scope"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // conflictThenWorkSource returns a wrapped ErrWorkClaimConflict for the first
 // conflicts Claim calls, then serves items, then reports an empty queue. It
-// mirrors postgres.ProjectorQueue.Claim after its bounded 40P01/40001 retries
+// mirrors projectorqueue.ProjectorQueue.Claim after its bounded 40P01/40001 retries
 // run out.
 type conflictThenWorkSource struct {
 	mu        sync.Mutex
@@ -209,9 +210,9 @@ func TestBuildBootstrapProjectorWiresQueueInstruments(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildBootstrapProjector() error = %v, want nil", err)
 	}
-	queue, ok := deps.workSource.(postgres.ProjectorQueue)
+	queue, ok := deps.workSource.(projectorqueue.ProjectorQueue)
 	if !ok {
-		t.Fatalf("workSource type = %T, want postgres.ProjectorQueue", deps.workSource)
+		t.Fatalf("workSource type = %T, want projectorqueue.ProjectorQueue", deps.workSource)
 	}
 	if queue.Instruments != instruments {
 		t.Fatal("ProjectorQueue.Instruments not wired: eshu_dp_queue_claim_conflict_retries_total would never be emitted by bootstrap-index")

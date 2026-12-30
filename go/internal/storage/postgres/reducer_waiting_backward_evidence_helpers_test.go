@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
@@ -71,7 +73,7 @@ UPDATE fact_work_items SET status = 'succeeded', updated_at = $2 WHERE work_item
 
 // claimGatedBackwardEvidence claims the deployment_mapping waiter and runs
 // the real handler gate, which must refuse with the backward-evidence error.
-func claimGatedBackwardEvidence(t *testing.T, ctx context.Context, db *sql.DB, clock *time.Time) (ReducerQueue, reducercontract.Intent, error) {
+func claimGatedBackwardEvidence(t *testing.T, ctx context.Context, db *sql.DB, clock *time.Time) (reducerqueue.ReducerQueue, reducercontract.Intent, error) {
 	t.Helper()
 	queue := newOwnGateQueue(db, clock, reducer.DomainDeploymentMapping)
 	intent, ok, err := queue.Claim(ctx)

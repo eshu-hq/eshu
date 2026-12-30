@@ -42,7 +42,7 @@ const SupplyChainImpactConflictDomainLockQuery = LockSupplyChainImpactConflictDo
 // evidence-read fencing token is older than one this (scope, generation) pair
 // already admitted (#7142). The reducer queue treats it as a non-counting
 // retry class (nonCountingReducerRetryFailureClasses in
-// go/internal/storage/postgres/reducer_queue_readiness_sql.go): losing this
+// go/internal/storage/postgres/queue/reducer/readiness_sql.go): losing this
 // race is not the item's fault, and a retry re-reads evidence with a fresher
 // token and, absent a still-fresher concurrent pass, is admitted.
 const SupplyChainImpactWriteSupersededFailureClass = "supply_chain_impact_write_superseded"

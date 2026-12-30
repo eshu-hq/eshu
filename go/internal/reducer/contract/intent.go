@@ -49,7 +49,7 @@ type FailureRecord = contractdomain.FailureRecord
 // (go/internal/storage/cypher/edge/writer/unroutable.go), the code-call
 // matched-count shortfall (go/internal/storage/cypher/edge/writer/code_call_matched.go),
 // the queue readiness SQL
-// (go/internal/storage/postgres/reducer_queue_readiness_sql.go), and the
+// (go/internal/storage/postgres/queue/reducer/readiness_sql.go), and the
 // code-call projection shortfall bound
 // (go/internal/reducer/code/call/projection/bound.go), which must never
 // import the reducer root. A single definition keeps the writer and the
@@ -58,7 +58,7 @@ type FailureRecord = contractdomain.FailureRecord
 //
 // Registered as a non-counting reducer retry class
 // (nonCountingReducerRetryFailureClasses in
-// go/internal/storage/postgres/reducer_queue_readiness_sql.go): the target
+// go/internal/storage/postgres/queue/reducer/readiness_sql.go): the target
 // node is committed by another scope's materialization with no happens-before
 // against the batch, so the miss is a timing state, not a payload defect.
 const SharedEdgeTargetNotReadyFailureClass = contractdomain.SharedEdgeTargetNotReadyFailureClass

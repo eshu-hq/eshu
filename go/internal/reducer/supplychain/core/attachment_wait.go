@@ -34,7 +34,7 @@ import (
 //
 // Registered as a non-counting reducer retry class
 // (nonCountingReducerRetryFailureClasses in
-// go/internal/storage/postgres/reducer_queue_readiness_sql.go) and parked as a
+// go/internal/storage/postgres/queue/reducer/readiness_sql.go) and parked as a
 // producer-terminal wait narrowed to sbom_attestation_attachment, so the
 // attachment's terminal Ack reopens the pass at once. The wait is bounded by
 // ELAPSED TIME (crossscope.ProducerReadinessMaxWait from the attachment row's

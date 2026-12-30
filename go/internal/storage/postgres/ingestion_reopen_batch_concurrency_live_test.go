@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -111,7 +113,8 @@ INSERT INTO fact_work_items (
 		seed("batch")
 
 		reopenAt := at.Add(time.Minute)
-		queue := ReducerQueue{database: SQLDB{DB: database}, Now: func() time.Time { return reopenAt }}
+		queue := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "", 0)
+		queue.Now = func() time.Time { return reopenAt }
 		suffixes := []string{"dm", "ci", "id", "pend", "dead", "proj"}
 		var singleTransitioned int64
 		for _, s := range suffixes {
@@ -160,7 +163,7 @@ INSERT INTO fact_work_items (
 		if err := tx1.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&tx1PID); err != nil {
 			t.Fatalf("tx1 pid: %v", err)
 		}
-		if _, err := tx1.ExecContext(ctx, reopenSucceededReducerWork(telemetry.RequeueReasonMaintenanceReopen), tx1At, itemA); err != nil {
+		if _, err := tx1.ExecContext(ctx, reducerqueue.ReopenSucceededReducerWork(telemetry.RequeueReasonMaintenanceReopen), tx1At, itemA); err != nil {
 			t.Fatalf("tx1 reopen %s: %v", itemA, err)
 		}
 
@@ -171,7 +174,8 @@ INSERT INTO fact_work_items (
 		}
 		tx2Done := make(chan batchRes, 1)
 		go func() {
-			q := ReducerQueue{database: SQLDB{DB: tx2DB}, Now: func() time.Time { return tx2At }}
+			q := reducerqueue.NewReducerQueue(SQLDB{DB: tx2DB}, "", 0)
+			q.Now = func() time.Time { return tx2At }
 			n, runErr := q.ReopenSucceededBatch(ctx, []string{itemB, itemA}, telemetry.RequeueReasonMaintenanceReopen)
 			tx2Done <- batchRes{n: n, err: runErr}
 		}()
@@ -200,7 +204,8 @@ INSERT INTO fact_work_items (
 		// then Tx1 also locks and updates itemD and commits. Proves L1 ascending lock order (0 40P01) + EPQ drops both (n=0).
 		const itemC, itemD = "gen-f2-02/deployment_mapping", "gen-f2-03/deployment_mapping"
 		runLockOrderBlockerLive(t, ctx, database, targetDSN, tx1At, itemC, itemD, "ReopenSucceededBatch reverse input", func(conn *sql.DB) error {
-			q := ReducerQueue{database: SQLDB{DB: conn}, Now: func() time.Time { return tx2At }}
+			q := reducerqueue.NewReducerQueue(SQLDB{DB: conn}, "", 0)
+			q.Now = func() time.Time { return tx2At }
 			n, runErr := q.ReopenSucceededBatch(ctx, []string{itemD, itemC}, telemetry.RequeueReasonMaintenanceReopen)
 			if runErr != nil {
 				return runErr
@@ -300,7 +305,8 @@ FROM generate_series(1, $2) AS i`,
 		if err != nil {
 			t.Fatalf("begin single bench tx: %v", err)
 		}
-		singleQ := ReducerQueue{database: SQLTx{Tx: txSingle}, Now: func() time.Time { return at.Add(time.Minute) }}
+		singleQ := reducerqueue.NewReducerQueue(SQLTx{Tx: txSingle}, "", 0)
+		singleQ.Now = func() time.Time { return at.Add(time.Minute) }
 		for _, id := range allIDs {
 			if _, err := singleQ.ReopenSucceeded(ctx, id, telemetry.RequeueReasonMaintenanceReopen); err != nil {
 				_ = txSingle.Rollback()
@@ -315,7 +321,8 @@ FROM generate_series(1, $2) AS i`,
 		if err != nil {
 			t.Fatalf("begin batch bench tx: %v", err)
 		}
-		batchQ := ReducerQueue{database: SQLTx{Tx: txBatch}, Now: func() time.Time { return at.Add(time.Minute) }}
+		batchQ := reducerqueue.NewReducerQueue(SQLTx{Tx: txBatch}, "", 0)
+		batchQ.Now = func() time.Time { return at.Add(time.Minute) }
 		totalBatch, batchErr := batchQ.ReopenSucceededBatch(ctx, allIDs, telemetry.RequeueReasonMaintenanceReopen)
 		batchElapsed := time.Since(batchStart)
 		_ = txBatch.Rollback()
@@ -344,7 +351,7 @@ FROM generate_series(1, $2) AS i`,
 				t.Fatalf("begin explain tx (%s): %v", mode, err)
 			}
 			_, _ = explainTx.ExecContext(ctx, "SET LOCAL plan_cache_mode = "+mode)
-			rows, err := explainTx.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+reopenSucceededReducerWorkBatch(telemetry.RequeueReasonMaintenanceReopen), at.Add(time.Minute), array.StringArray(ids500))
+			rows, err := explainTx.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+reducerqueue.ReopenSucceededReducerWorkBatch(telemetry.RequeueReasonMaintenanceReopen), at.Add(time.Minute), array.StringArray(ids500))
 			if err != nil {
 				_ = explainTx.Rollback()
 				t.Fatalf("EXPLAIN (%s): %v", mode, err)
@@ -362,7 +369,7 @@ FROM generate_series(1, $2) AS i`,
 			_ = rows.Close()
 			_ = explainTx.Rollback()
 			plan := strings.Join(lines, "\n")
-			t.Logf("AFTER reopenSucceededReducerWorkBatch EXPLAIN (ANALYZE, BUFFERS) [%s]:\n%s", mode, plan)
+			t.Logf("AFTER reducerqueue.ReopenSucceededReducerWorkBatch EXPLAIN (ANALYZE, BUFFERS) [%s]:\n%s", mode, plan)
 			if !strings.Contains(plan, "LockRows") || !strings.Contains(plan, `COLLATE "C"`) {
 				t.Fatalf("batch reopen plan (%s) missing LockRows / COLLATE \"C\" ordering:\n%s", mode, plan)
 			}

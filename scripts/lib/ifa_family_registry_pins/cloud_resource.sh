@@ -18,7 +18,7 @@
 IFA_FAMILY_PIN_BLOCKER_KIND="table_lock:fact_records"
 IFA_FAMILY_PIN_WAIT_STAGE="handler"
 # The fact_work_items.domain the targeted AWS handler runs under, read off
-# go/internal/storage/postgres/reducer_queue_readiness_sql.go (its
+# go/internal/storage/postgres/queue/reducer/readiness_sql.go (its
 # readiness row names aws_relationship_materialization against
 # canonical_nodes_committed/cloud_resource_uid) and corroborated by the
 # family's live baseline drain. The GCP/Azure handlers run under

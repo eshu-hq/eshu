@@ -10,6 +10,8 @@ import (
 	"log/slog"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/contract/maint/obligation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/targeted"
@@ -74,7 +76,7 @@ func (s IngestionStore) backfillStore() backfill.Store {
 			return store
 		},
 		WakePhaseWaitsAfterCommit: func(ctx context.Context, rows []phasecontract.PhaseState) {
-			WakePhaseWaitsAfterCommit(ctx, s.database, s.Instruments, rows)
+			reducerqueue.WakePhaseWaitsAfterCommit(ctx, s.database, s.Instruments, rows)
 		},
 	}
 }

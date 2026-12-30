@@ -63,7 +63,7 @@ None. Standard library only (`log/slog`, `sync/atomic`, `testing`, `fmt`).
 
 ## Call sites
 
-- `go/internal/storage/postgres/projector_queue_scan.go`
+- `go/internal/storage/postgres/queue/projector/scan.go`
   (`ProjectorQueue.claimOnce`, reached from `cmd/projector`, `cmd/ingester`,
   and `cmd/bootstrap-index`): `postgres.projector_claim_attempt_positive` —
   the claimed-row `attempt_count` positivity check: it detects a zero

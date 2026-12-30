@@ -9,6 +9,29 @@ GROUP_EXTRA_ENVS from here.
 from postgres_scheduled_contract import READ_MODEL_PROOF_ENVS, readiness_envs
 
 
+def _claim_extra_envs(database: str) -> tuple[tuple[str, str], ...]:
+    dsn = f"postgres://eshu:change-me@localhost:15432/{database}?sslmode=disable"
+    return (("ESHU_SHARED_PROJECTION_HEARTBEAT_PROOF_DSN", dsn),
+            ("ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DISPOSABLE", "'1'"),
+            ("ESHU_POSTGRES_DSN", dsn), ("ESHU_REDUCER_FAIRNESS_PROOF_DSN", dsn))
+
+
+def _fanout_extra_envs(database: str) -> tuple[tuple[str, str], ...]:
+    dsn = f"postgres://eshu:change-me@localhost:15432/{database}?sslmode=disable"
+    return (("ESHU_REDUCER_FAIRNESS_PROOF_DSN", dsn),
+            ("ESHU_CORRELATION_REOPEN_COST_PROOF_DSN", dsn))
+
+
+QUEUE_GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
+    "claim_projector": _claim_extra_envs("eshu_claim_projector_scheduled"),
+    "claim_reducer": _claim_extra_envs("eshu_claim_reducer_scheduled"),
+    "fanout_reducer": _fanout_extra_envs("eshu_fanout_reducer_scheduled"),
+    "readiness_a_queue": readiness_envs("eshu_readiness_a_queue_scheduled"),
+    "readiness_b_queue": readiness_envs("eshu_readiness_b_queue_scheduled"),
+    "ack_family_reducer": (("ESHU_POSTGRES_DSN", "postgres://eshu:change-me@localhost:15432/eshu_ack_reducer_scheduled?sslmode=disable"),),
+}
+
+
 GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
     "aws_cloud": (("ESHU_AWS_CLOUD_STORE_PROOF_DISPOSABLE", "'1'"),),
     "clouddns": (("ESHU_CLOUD_DNS_STORE_PROOF_DISPOSABLE", "'1'"),),
@@ -36,7 +59,7 @@ GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
     # #12593: the halves' env shape plus the family local proof's own DSN.
     "readiness_c": (*readiness_envs("ifa_relationship_family_proof"),
                     ("ESHU_RELATIONSHIP_FAMILY_INDEX_PROOF_DSN", "postgres://eshu:change-me@localhost:15432/ifa_relationship_family_proof?sslmode=disable")),
-    "ack_family": (("ESHU_POSTGRES_DSN", "postgres://eshu:change-me@localhost:15432/eshu_ack_scheduled?sslmode=disable"),),
+    "ack_family": (("ESHU_POSTGRES_DSN", "postgres://eshu:change-me@localhost:15432/eshu_ack_scheduled?sslmode=disable"),), **QUEUE_GROUP_EXTRA_ENVS,
     "freshness_links_a": (("ESHU_7127_W11_COST", '"1"'),),
     "freshness_links_scale": (
         ("ESHU_7127_W11_COST", '"1"'),

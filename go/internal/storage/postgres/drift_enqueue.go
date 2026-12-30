@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	rules "github.com/eshu-hq/eshu/go/internal/contract/drift/tf"
 	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
@@ -48,7 +50,7 @@ const driftIntentReason = "bootstrap_phase_3_5_drift_trigger"
 // driftIntentSourceSystem labels the producer of the intent for telemetry
 // purposes — distinguishes bootstrap-emitted drift intents from the runtime
 // delta-trigger (ConfigStateDriftRuntimeTrigger, issue #5593) that emits the
-// same domain from ProjectorQueue.Ack.
+// same domain from projectorqueue.ProjectorQueue.Ack.
 const driftIntentSourceSystem = "bootstrap_index"
 
 // EnqueueConfigStateDriftIntents implements the Phase 3.5 trigger required by
@@ -95,7 +97,7 @@ func (s IngestionStore) EnqueueConfigStateDriftIntents(
 	// uses. The reducer queue's enqueue SQL writes NULL for lease_owner and
 	// claim_until (see enqueueReducerBatchPrefix); LeaseOwner / LeaseDuration
 	// are the claim-side contract and validateEnqueue does not require them.
-	queue := ReducerQueue{database: s.database}
+	queue := reducerqueue.NewReducerQueue(s.database, "", 0)
 	if s.Now != nil {
 		queue.Now = s.Now
 	}

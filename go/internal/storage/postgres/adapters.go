@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
@@ -30,21 +31,18 @@ var concurrentIndexNamePattern = regexp.MustCompile(`(?is)\bCREATE\s+(?:UNIQUE\s
 
 // QueryContext implements Queryer against a sql.DB.
 func (database SQLDB) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
-	return database.DB.QueryContext(ctx, query, args...)
+	return pgshared.SQLDB{DB: database.DB}.QueryContext(ctx, query, args...)
 }
 
 // ExecContext implements Executor against a sql.DB.
 func (database SQLDB) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	return database.DB.ExecContext(ctx, query, args...)
+	return pgshared.SQLDB{DB: database.DB}.ExecContext(ctx, query, args...)
 }
 
 // Conn returns a single dedicated connection from the underlying pool for
 // callers that require session-scoped state such as Postgres advisory locks.
 func (database SQLDB) Conn(ctx context.Context) (*sql.Conn, error) {
-	if database.DB == nil {
-		return nil, fmt.Errorf("postgres SQLDB requires a database handle")
-	}
-	return database.DB.Conn(ctx)
+	return pgshared.SQLDB{DB: database.DB}.Conn(ctx)
 }
 
 // CopySearchIndexTerms bulk-loads refreshed Eshu search term rows through the
@@ -275,25 +273,12 @@ func quoteSQLIdentifier(identifier string) string {
 
 // Begin opens a transaction against the wrapped database.
 func (database SQLDB) Begin(ctx context.Context) (db.Transaction, error) {
-	tx, err := database.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return SQLTx{Tx: tx}, nil
+	return pgshared.SQLDB{DB: database.DB}.Begin(ctx)
 }
 
 // BeginReadOnlyRepeatableRead opens a read-only repeatable-read transaction.
 func (database SQLDB) BeginReadOnlyRepeatableRead(ctx context.Context) (db.Transaction, error) {
-	tx, err := database.DB.BeginTx(ctx, &sql.TxOptions{
-		Isolation: sql.LevelRepeatableRead,
-		ReadOnly:  true,
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	return SQLTx{Tx: tx}, nil
+	return pgshared.SQLDB{DB: database.DB}.BeginReadOnlyRepeatableRead(ctx)
 }
 
 // OpenBackfillPageConn opens a dedicated connection for one bounded backfill
@@ -344,29 +329,7 @@ func (c *backfillPageConn) Close() error {
 }
 
 // SQLTx adapts a *sql.Tx into the storage transaction surface.
-type SQLTx struct {
-	Tx *sql.Tx
-}
-
-// QueryContext implements Queryer against a sql.Tx.
-func (tx SQLTx) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
-	return tx.Tx.QueryContext(ctx, query, args...)
-}
-
-// ExecContext implements Executor against a sql.Tx.
-func (tx SQLTx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	return tx.Tx.ExecContext(ctx, query, args...)
-}
-
-// Commit commits the wrapped transaction.
-func (tx SQLTx) Commit() error {
-	return tx.Tx.Commit()
-}
-
-// Rollback rolls back the wrapped transaction.
-func (tx SQLTx) Rollback() error {
-	return tx.Tx.Rollback()
-}
+type SQLTx = pgshared.SQLTx
 
 // sqlReadStore keeps the concrete SQL handle private to the compatibility
 // adapter. Callers receive only the read methods in db.ReadStore.

@@ -46,6 +46,12 @@ PROOF_STEPS = {
         "Run storage contention shard 3 proofs",
         "Run storage contention shard 4 proofs",
     ),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector": (
+        "Run projector queue contention proofs",
+    ),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer": (
+        "Run reducer queue contention proofs",
+    ),
     "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/wait": (
         "Run readiness wait ledger proofs",
     ),
@@ -74,7 +80,7 @@ SUITE_SHARDS = {
 MAX_STEP_TIMEOUT_SECONDS = 1400
 CONTRACT_STEP = "Verify contention runner contract"
 GO_CAPTURE = re.compile(
-    r"^go test (\./internal/(?:storage/postgres/workflow/control|storage/postgres/supply/fanout|storage/postgres/supply/evidence|storage/postgres/readiness/wait|storage/postgres|query)/) "
+    r"^go test (\./internal/(?:storage/postgres/workflow/control|storage/postgres/supply/fanout|storage/postgres/supply/evidence|storage/postgres/readiness/wait|storage/postgres/queue/(?:projector|reducer)|storage/postgres|query)/) "
     r"-run '([^']+)' -json -race -count=1 -timeout ([0-9]+)s(?: -v)? "
     r'\| tee "(\$\{RUNNER_TEMP\}/contention-[\w-]+\.jsonl)"$'
 )

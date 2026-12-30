@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
@@ -526,7 +528,7 @@ func (f *fakeTx) QueryContext(_ context.Context, query string, args ...any) (db.
 		// identity with the production constants.
 		return &queueFakeRows{}, nil
 	}
-	if query == reopenWaitingRowsQuery || query == wakeNarrowedCorpusWaitsForScopeQuery {
+	if query == reducerqueue.ReopenWaitingRowsQuery || query == reducerqueue.WakeNarrowedCorpusWaitsForScopeQuery {
 		// The waiting wakes (coarse #10876, narrowed #10877): no parked
 		// waits in these fixtures, so both report a zero wake. Matched by
 		// identity with the production constants.

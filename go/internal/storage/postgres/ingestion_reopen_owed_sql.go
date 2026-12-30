@@ -48,7 +48,7 @@ ORDER BY owed_since ASC, scope_id ASC, generation_id ASC
 // be counted twice (still listed and also in flight). The wave drops these ids
 // from the listing before it plans. It is not
 // countInFlightReducerWorkByDomainQuery, whose NOT IN counts failed and
-// superseded rows forever. ReopenSucceededReducerSetClause stamps
+// superseded rows forever. reducerqueue.ReopenSucceededReducerSetClause stamps
 // last_requeue_reason = 'maintenance_reopen' and the claim path carries it,
 // so a reopened row stays listed here until it finishes; a retry or a waiting
 // wake restamps the reason, after which it no longer does. EXPLAIN (ANALYZE,

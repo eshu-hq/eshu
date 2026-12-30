@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -117,7 +119,7 @@ func (c *quietConsumer) assertSettledQuietGeneration(t *testing.T, ctx context.C
 			t.Fatalf("whole-corpus passes on the consumer's instruments = %d, want 0", got)
 		}
 	}
-	queue := postgres.NewReducerQueue(postgres.SQLDB{DB: database}, "quiet-reducer", time.Minute)
+	queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: database}, "quiet-reducer", time.Minute)
 	queue.ClaimDomains = []reducercontract.Domain{reducer.DomainDeploymentMapping}
 	queue.Now = activationDatabaseClock(t, ctx, database)
 	intent, ok, err := queue.Claim(ctx)

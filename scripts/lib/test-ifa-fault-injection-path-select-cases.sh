@@ -136,7 +136,7 @@ run_ifa_fault_injection_path_select_cases() {
 		"scripts/lib/ifa_fault_shard.sh" \
 		"scripts/lib/ifa_fault_path_select.sh" \
 		"scripts/lib/ifa_fault_path_rules.sh" \
-		"go/internal/storage/postgres/reducer_queue.go" \
+		"go/internal/storage/postgres/queue/reducer/queue.go" \
 		"some/brand_new/unmapped_file.go"; do
 		printf '%s\n' "${p}" >"${scratch}/full.txt"
 		c="$("${script}" --list-cells --event pull_request --changed-files-file "${scratch}/full.txt" | wc -l | tr -d '[:space:]')"

@@ -9,9 +9,11 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	completionstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 )
 
 // Exercise single-lease delete (#11920) against a concurrently queued pending
@@ -68,7 +70,8 @@ func TestReducerContentionGateProducerAckCaptureHorizonLive(t *testing.T) {
 						t.Fatal(err)
 					}
 					defer tx.Rollback()
-					queue := ReducerQueue{database: SQLTx{Tx: tx}, LeaseOwner: "horizon-ack", LeaseDuration: time.Minute, Now: func() time.Time { return now }}
+					queue := reducerqueue.NewReducerQueue(SQLTx{Tx: tx}, "horizon-ack", time.Minute)
+					queue.Now = func() time.Time { return now }
 					if err := queue.AckBatch(ctx, intents, nil); err != nil {
 						t.Fatal(err)
 					}
@@ -105,7 +108,8 @@ EXECUTE FUNCTION block_horizon_schedule()`, lockKey)); err != nil {
 					startFanout()
 					waitForCrossScopeAdvisoryWaiter(t, ctx, db, lockKey)
 					ack := ackFanoutProbeConnection(t, ctx, db, "horizon-ack")
-					queue := ReducerQueue{database: ack, LeaseOwner: "horizon-ack", LeaseDuration: time.Minute, Now: func() time.Time { return now }}
+					queue := reducerqueue.NewReducerQueue(ack, "horizon-ack", time.Minute)
+					queue.Now = func() time.Time { return now }
 					// Single-lease Fanout does not lock the pending sibling row,
 					// so producer ACK completes while Fanout is still blocked.
 					if err := queue.AckBatch(ctx, intents, nil); err != nil {

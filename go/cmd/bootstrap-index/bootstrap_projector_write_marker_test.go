@@ -15,9 +15,10 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 // scriptedBootstrapWriteMarker returns err from every call and counts them.
@@ -89,8 +90,8 @@ func TestBuildBootstrapProjectorWiresWriteMarker(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildBootstrapProjector() = %v", err)
 	}
-	if _, ok := deps.writeMarker.(postgres.ProjectorQueue); !ok {
-		t.Fatalf("writeMarker type = %T, want postgres.ProjectorQueue", deps.writeMarker)
+	if _, ok := deps.writeMarker.(projectorqueue.ProjectorQueue); !ok {
+		t.Fatalf("writeMarker type = %T, want projectorqueue.ProjectorQueue", deps.writeMarker)
 	}
 }
 

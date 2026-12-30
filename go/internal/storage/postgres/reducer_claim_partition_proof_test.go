@@ -13,6 +13,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 // Hermetic design proof for #11430.
@@ -243,7 +245,7 @@ func TestWatermarkAdvanceIsMonotonicUnderPartitionedWriters(t *testing.T) {
 func TestPartitionPredicateBelongsOnSnapshotSide(t *testing.T) {
 	t.Parallel()
 
-	uncommented := regexp.MustCompile(`(?m)--.*$`).ReplaceAllString(claimReducerWorkBatchQuery, "")
+	uncommented := regexp.MustCompile(`(?m)--.*$`).ReplaceAllString(reducerqueue.ClaimReducerWorkBatchQuery, "")
 	if got := strings.Count(uncommented, "FOR UPDATE"); got != 2 {
 		t.Fatalf("FOR UPDATE appears %d times in the batch claim query, want exactly 2 "+
 			"(one per locking arm; a lane predicate must not add or move one)", got)

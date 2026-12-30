@@ -1,0 +1,16 @@
+{
+  "go/internal/storage/postgres/queue/reducer/claim_stale_gate_11234_diff_live_test.go": {
+    "group": "claim_reducer",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
+    "tests": [
+      "TestStaleGate11234DifferentialLive"
+    ]
+  },
+  "go/internal/storage/postgres/queue/reducer/claim_stale_gate_11234_plan_live_test.go": {
+    "group": "claim_reducer",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
+    "tests": [
+      "TestStaleGate11234NoPerScopeLoopLive"
+    ]
+  }
+}

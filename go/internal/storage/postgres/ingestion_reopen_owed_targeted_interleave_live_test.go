@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -188,7 +190,7 @@ func TestTargetedReopenLocksInWholeWaveOrderLive(t *testing.T) {
 		{ScopeID: "git:f2-00", GenerationID: "gen-f2-00"},
 		{ScopeID: "git:f2-01", GenerationID: "gen-f2-01"},
 	}
-	reopenSQL := reopenSucceededReducerWork(telemetry.RequeueReasonMaintenanceReopen)
+	reopenSQL := reducerqueue.ReopenSucceededReducerWork(telemetry.RequeueReasonMaintenanceReopen)
 
 	blockerDB := openReducerFairnessClaimerDB(t, ctx, targetDSN)
 	blocker, err := blockerDB.BeginTx(ctx, nil)
@@ -267,7 +269,7 @@ func runLockOrderBlockerLive(
 	runContender func(*sql.DB) error,
 ) {
 	t.Helper()
-	reopenSQL := reopenSucceededReducerWork(telemetry.RequeueReasonMaintenanceReopen)
+	reopenSQL := reducerqueue.ReopenSucceededReducerWork(telemetry.RequeueReasonMaintenanceReopen)
 	blockerDB := openReducerFairnessClaimerDB(t, ctx, targetDSN)
 	blocker, err := blockerDB.BeginTx(ctx, nil)
 	if err != nil {

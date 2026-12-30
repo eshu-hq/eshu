@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 func TestProjectorQueueClaimIncludesExpiredLeaseReclaimPredicates(t *testing.T) {
@@ -44,12 +47,8 @@ func TestProjectorQueueClaimIncludesExpiredLeaseReclaimPredicates(t *testing.T) 
 		},
 	}
 
-	queue := ProjectorQueue{
-		database:      db,
-		LeaseOwner:    "projector-1",
-		LeaseDuration: 30 * time.Second,
-		Now:           func() time.Time { return now },
-	}
+	queue := projectorqueue.NewProjectorQueue(db, "projector-1", 30*time.Second)
+	queue.Now = func() time.Time { return now }
 
 	if _, ok, err := queue.Claim(context.Background()); err != nil {
 		t.Fatalf("Claim() error = %v, want nil", err)
@@ -149,7 +148,7 @@ func TestProjectorQueueClaimIncludesExpiredLeaseReclaimPredicates(t *testing.T) 
 func TestProjectorQueueClaimFencesTheScope(t *testing.T) {
 	t.Parallel()
 
-	query := claimProjectorWorkQuery
+	query := projectorqueue.ClaimProjectorWorkQuery
 	for _, want := range []string{
 		"candidate_pool AS MATERIALIZED (",
 		"JOIN projector_scope_claim_fences AS scoped_fence",
@@ -199,7 +198,7 @@ func TestProjectorQueueClaimFencesTheScope(t *testing.T) {
 func TestProjectorQueueClaimNeverLocksIngestionScopes(t *testing.T) {
 	t.Parallel()
 
-	query := claimProjectorWorkQuery
+	query := projectorqueue.ClaimProjectorWorkQuery
 	for _, forbidden := range []string{"projector_claim_fence", "ingestion_scopes AS claim_scope"} {
 		if strings.Contains(query, forbidden) {
 			t.Fatalf("claim query contains forbidden %q:\n%s", forbidden, query)
@@ -259,7 +258,7 @@ func TestProjectorQueueClaimScopesBySourceSystem(t *testing.T) {
 		},
 	}
 
-	queue := NewProjectorQueue(db, "bootstrap-index", time.Minute).
+	queue := projectorqueue.NewProjectorQueue(db, "bootstrap-index", time.Minute).
 		WithClaimSourceSystem("git")
 	queue.Now = func() time.Time { return now }
 
@@ -275,7 +274,7 @@ func TestProjectorQueueClaimScopesBySourceSystem(t *testing.T) {
 	if got, want := len(db.queries), 2; got != want {
 		t.Fatalf("query count = %d, want %d", got, want)
 	}
-	if got, want := db.queries[1].query, terminalGenerationActiveWaitKeysQuery; got != want {
+	if got, want := db.queries[1].query, reducerqueue.TerminalGenerationActiveWaitKeysQuery; got != want {
 		t.Fatalf("second query = %q, want the terminal generation wait probe", got)
 	}
 	query := db.queries[0].query
@@ -318,12 +317,8 @@ func TestReducerQueueClaimIncludesExpiredLeaseReclaimPredicates(t *testing.T) {
 		},
 	}
 
-	queue := ReducerQueue{
-		database:      db,
-		LeaseOwner:    "reducer-1",
-		LeaseDuration: time.Minute,
-		Now:           func() time.Time { return now },
-	}
+	queue := reducerqueue.NewReducerQueue(db, "reducer-1", time.Minute)
+	queue.Now = func() time.Time { return now }
 
 	if _, ok, err := queue.Claim(context.Background()); err != nil {
 		t.Fatalf("Claim() error = %v, want nil", err)
@@ -380,14 +375,14 @@ const claimSortedPoolBlock = `    FROM (
 var sortedPoolRead = regexp.MustCompile(`(?s)    FROM \(\n        SELECT \*\n        FROM candidate_pool\n.*?    \) AS pool\n`)
 
 // wholePoolClaimQuery derives the pre-sort-then-probe claim from the shipped
-// claimProjectorWorkQuery by replacing only the lock step's pool read. ok is
+// projectorqueue.ClaimProjectorWorkQuery by replacing only the lock step's pool read. ok is
 // false when the shipped query does not read the pool through exactly one
 // such subquery.
 func wholePoolClaimQuery() (string, bool) {
-	if len(sortedPoolRead.FindAllStringIndex(claimProjectorWorkQuery, -1)) != 1 {
+	if len(sortedPoolRead.FindAllStringIndex(projectorqueue.ClaimProjectorWorkQuery, -1)) != 1 {
 		return "", false
 	}
-	return sortedPoolRead.ReplaceAllString(claimProjectorWorkQuery, "    FROM candidate_pool AS pool\n"), true
+	return sortedPoolRead.ReplaceAllString(projectorqueue.ClaimProjectorWorkQuery, "    FROM candidate_pool AS pool\n"), true
 }
 
 // TestWholePoolClaimQueryDerivedFromShippedQuery is the hermetic guard for the
@@ -396,17 +391,17 @@ func wholePoolClaimQuery() (string, bool) {
 func TestWholePoolClaimQueryDerivedFromShippedQuery(t *testing.T) {
 	t.Parallel()
 
-	if strings.Count(claimProjectorWorkQuery, claimSortedPoolBlock) != 1 {
-		t.Fatalf("claimProjectorWorkQuery no longer reads the pool through claimSortedPoolBlock:\n%s", claimProjectorWorkQuery)
+	if strings.Count(projectorqueue.ClaimProjectorWorkQuery, claimSortedPoolBlock) != 1 {
+		t.Fatalf("projectorqueue.ClaimProjectorWorkQuery no longer reads the pool through claimSortedPoolBlock:\n%s", projectorqueue.ClaimProjectorWorkQuery)
 	}
 	whole, ok := wholePoolClaimQuery()
 	if !ok {
-		t.Fatal("cannot derive the whole-pool reference from claimProjectorWorkQuery; update the differential")
+		t.Fatal("cannot derive the whole-pool reference from projectorqueue.ClaimProjectorWorkQuery; update the differential")
 	}
-	if whole == claimProjectorWorkQuery {
+	if whole == projectorqueue.ClaimProjectorWorkQuery {
 		t.Fatal("derived whole-pool query equals the shipped query; the differential would compare a query with itself")
 	}
-	if got, want := len(claimProjectorWorkQuery)-len(whole), len(claimSortedPoolBlock)-len("    FROM candidate_pool AS pool\n"); got != want {
+	if got, want := len(projectorqueue.ClaimProjectorWorkQuery)-len(whole), len(claimSortedPoolBlock)-len("    FROM candidate_pool AS pool\n"); got != want {
 		t.Fatalf("derived query differs from the shipped one by %d bytes, want %d", got, want)
 	}
 	if !strings.Contains(whole, "    FROM candidate_pool AS pool\n    JOIN fact_work_items AS work") {

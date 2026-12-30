@@ -18,7 +18,7 @@ import (
 // The #10972 D4b proofs: the source pass reads the in-flight claims once when
 // its evidence load ends (set A) and again at fan-out (set B), and flags only
 // the claims in both. Every holder below is claimed through the real
-// ReducerQueue.Claim and every read goes through the real fan-out store.
+// reducerqueue.ReducerQueue.Claim and every read goes through the real fan-out store.
 
 // loadEndHookFanOut wraps the real fan-out port. It records the first load-end
 // read (set A) of each asking scope, runs afterLoadEnd once right after the

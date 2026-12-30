@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -25,13 +27,9 @@ import (
 // Nothing raises the error until the trigger exists, so classifying it changes no
 // behavior of a current path.
 
-// SupplyChainImpactFactWriteStoppedFailureClass classifies a reducer write the
-// finding-fact reject trigger refused. It is enrolled in
-// nonCountingReducerRetryFailureClasses (reducer_queue_readiness_sql.go): the
-// refusal means this pod's image is older than the schema, which a rollout fixes,
-// and a counting class would dead-letter every impact intent such a pod claims
-// during the roll.
-const SupplyChainImpactFactWriteStoppedFailureClass = "supply_chain_impact_fact_write_stopped"
+// SupplyChainImpactFactWriteStoppedFailureClass is the pgshared failure
+// class under its historical root name (Wave 1A-L3, #13538).
+const SupplyChainImpactFactWriteStoppedFailureClass = pgshared.SupplyChainImpactFactWriteStoppedFailureClass
 
 // SupplyChainImpactFactWriteRejectConstraint is the CONSTRAINT the reject
 // trigger names in its RAISE EXCEPTION. SQLSTATE 55000 alone is not enough:

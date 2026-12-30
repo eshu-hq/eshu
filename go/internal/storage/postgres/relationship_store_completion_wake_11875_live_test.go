@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -252,7 +254,7 @@ func TestCompletionWakeContentionBoundedNonCountingToStaleDeadLetterLive(t *test
 
 	t0 := time.Now().UTC().Truncate(time.Second)
 	queueClock := t0
-	queue := NewReducerQueue(SQLDB{DB: db}, "reducer-11875", time.Minute)
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "reducer-11875", time.Minute)
 	queue.ClaimDomain = reducercontract.DomainDeploymentMapping
 	queue.RetryDelay = 30 * time.Second
 	queue.MaxAttempts = 3

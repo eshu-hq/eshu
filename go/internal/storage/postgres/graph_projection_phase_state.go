@@ -12,6 +12,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 
@@ -30,21 +34,7 @@ const (
 	graphProjectionPhaseStateLookupChunkSize = 1000
 )
 
-const graphProjectionPhaseStateSchemaSQL = `
-CREATE TABLE IF NOT EXISTS graph_projection_phase_state (
-    scope_id TEXT NOT NULL REFERENCES ingestion_scopes(scope_id) ON DELETE CASCADE,
-    acceptance_unit_id TEXT NOT NULL,
-    source_run_id TEXT NOT NULL,
-    generation_id TEXT NOT NULL REFERENCES scope_generations(generation_id) ON DELETE CASCADE,
-    keyspace TEXT NOT NULL,
-    phase TEXT NOT NULL,
-    committed_at TIMESTAMPTZ NOT NULL,
-    updated_at TIMESTAMPTZ NOT NULL,
-    PRIMARY KEY (scope_id, acceptance_unit_id, source_run_id, generation_id, keyspace, phase)
-);
-CREATE INDEX IF NOT EXISTS graph_projection_phase_state_updated_idx
-    ON graph_projection_phase_state (updated_at DESC);
-`
+const graphProjectionPhaseStateSchemaSQL = pgshared.GraphProjectionPhaseStateSchemaSQL
 
 const upsertGraphProjectionPhaseStateBatchPrefix = `
 INSERT INTO graph_projection_phase_state (
@@ -116,7 +106,7 @@ func (s *GraphProjectionPhaseStateStore) DeferWakeRequeues() {
 // calls it after Commit succeeded; an owner that rolled back must not. It is
 // a no-op for a store that never deferred and when called twice.
 func (s *GraphProjectionPhaseStateStore) AfterCommit(ctx context.Context) {
-	s.deferred.flush(ctx, s.Instruments)
+	s.deferred.Flush(ctx, s.Instruments)
 }
 
 // NewGraphProjectionPhaseStateStore constructs a store backed by the provided
@@ -176,7 +166,7 @@ func (s *GraphProjectionPhaseStateStore) Upsert(ctx context.Context, rows []phas
 	seen := make(map[string]struct{}, len(rows))
 	now := time.Now().UTC()
 	for _, row := range rows {
-		key := waitingScopeGenerationKey(row.Key.ScopeID, row.Key.GenerationID)
+		key := reducerqueue.WaitingScopeGenerationKey(row.Key.ScopeID, row.Key.GenerationID)
 		if key == "" {
 			continue
 		}
@@ -184,8 +174,8 @@ func (s *GraphProjectionPhaseStateStore) Upsert(ctx context.Context, rows []phas
 			continue
 		}
 		seen[key] = struct{}{}
-		if _, _, err := wakeWaitingByKey(ctx, s.database, s.Instruments, WaitingWakeSiteInTx,
-			WaitingKindPhaseCommitted, key, now); err != nil {
+		if _, _, err := reducerqueue.WakeWaitingByKey(ctx, s.database, s.Instruments, reducerqueue.WaitingWakeSiteInTx,
+			reducerqueue.WaitingKindPhaseCommitted, key, now); err != nil {
 			return fmt.Errorf("wake phase-committed waits: %w", err)
 		}
 	}
@@ -195,7 +185,7 @@ func (s *GraphProjectionPhaseStateStore) Upsert(ctx context.Context, rows []phas
 	// send no extra statement. The caller re-wakes after its commit
 	// (WakeExactPhaseWaitsAfterCommit) for a waiter that parks inside the
 	// open window.
-	if err := wakeExactPhaseWaits(ctx, s.database, s.Instruments,
+	if err := reducerqueue.WakeExactPhaseWaits(ctx, s.database, s.Instruments,
 		telemetry.WaitingWakeSitePhaseExactInTx, rows, now); err != nil {
 		return err
 	}

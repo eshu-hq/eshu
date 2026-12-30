@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"strings"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/projector"
@@ -139,7 +141,7 @@ func (s IngestionStore) ListActiveStateSnapshotScopes(ctx context.Context, after
 // SKIP LOCKED keeps concurrent claims disjoint).
 type RepoReopenPendingDrainer struct {
 	Database db.ExecQueryer
-	Trigger  ConfigStateDriftRepositoryTrigger
+	Trigger  projectorqueue.ConfigStateDriftRepositoryTrigger
 	// Instruments records operator-facing retry telemetry. Nil is safe
 	// (no-op) so callers that do not wire it keep working.
 	Instruments *telemetry.Instruments

@@ -1,0 +1,20 @@
+{
+  "go/internal/storage/postgres/queue/reducer/ack_lock_order_postgres_live_test.go": {
+    "group": "ack_family_reducer",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
+    "tests": [
+      "TestReducerContentionGateAckBatchDeadlockRetryLive",
+      "TestReducerContentionGateAckFanoutLockOrderLive"
+    ]
+  },
+  "go/internal/storage/postgres/queue/reducer/value_flow_refresh_ack_live_test.go": {
+    "group": "ack_family_reducer",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
+    "tests": [
+      "TestValueFlowRefreshAckBatchEmitsOnlyForGatedItemsLive",
+      "TestValueFlowRefreshAckEmitsEventWhenGatePassesLive",
+      "TestValueFlowRefreshAckFailsOpenWithoutSignalLive",
+      "TestValueFlowRefreshAckSuppressesEventOnExplicitZeroLive"
+    ]
+  }
+}

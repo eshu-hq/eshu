@@ -7,7 +7,10 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"time"
+
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 
@@ -229,7 +232,7 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyed(
 	if err := s.timePhase(ctx, telemetry.SupplyChainImpactWinnersPhaseCommit, tx.Commit); err != nil {
 		return none, fmt.Errorf("commit supply chain impact winners keyed resweep: %w", err)
 	}
-	deferredRequeues.flush(ctx, s.Instruments)
+	deferredRequeues.Flush(ctx, s.Instruments)
 	s.wakeWinnersWaitsAfterCommit(ctx, result.Watermark)
 	return result, nil
 }
@@ -383,3 +386,47 @@ var (
 	_ contractsupply.SupplyChainImpactWinnersDirtyLogReader = SupplyChainImpactWinnersStore{}
 	_ contractsupply.SupplyChainImpactWinnersCapturer       = (*supplyChainImpactTx)(nil)
 )
+
+// WinnersPostCommitWakeTimeout bounds the detached post-commit re-wake after a
+// winners watermark transaction commits (#11250), matching
+// AckPostCommitWakeTimeout and PostCommitExactPhaseWakeTimeout.
+const WinnersPostCommitWakeTimeout = 5 * time.Second
+
+// wakeWinnersWaitsAfterCommit re-runs the winners-watermark wake on the pool
+// after a keyed, sharded, or full winners resweep transaction commits (#11250).
+// A waiter that parked between the in-tx wake and Commit had a re-check that
+// missed the uncommitted watermark and a wait row the in-tx wake could not see;
+// this detached, bounded, best-effort re-wake reopens it immediately. A failure
+// is logged at WARN and metered (outcome=error), never failing the already
+// committed resweep.
+func (s SupplyChainImpactWinnersStore) wakeWinnersWaitsAfterCommit(ctx context.Context, watermark time.Time) {
+	if s.skipWinnersPostCommitWake || watermark.IsZero() {
+		return
+	}
+	s.wakeWinnersWaitsAfterCommitWithin(ctx, watermark, WinnersPostCommitWakeTimeout)
+}
+
+// wakeWinnersWaitsAfterCommitWithin is wakeWinnersWaitsAfterCommit with an
+// explicit timeout bound for unit tests.
+func (s SupplyChainImpactWinnersStore) wakeWinnersWaitsAfterCommitWithin(
+	ctx context.Context,
+	watermark time.Time,
+	timeout time.Duration,
+) {
+	execDB, ok := s.DB.(db.ExecQueryer)
+	if !ok {
+		return
+	}
+	wakeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
+	defer cancel()
+	if _, err := reducerqueue.WakeWinnersWatermark(wakeCtx, execDB, s.Instruments, telemetry.WaitingWakeSiteWinnersPostCommit,
+		watermark.UTC(), time.Now().UTC()); err != nil {
+		slog.WarnContext(context.WithoutCancel(ctx),
+			"winners post-commit waiting wake failed; the audit and backstop still bound the miss",
+			slog.String("queue", "reducer"),
+			slog.String("op", "winners_post_commit_wake"),
+			slog.String("error", err.Error()),
+			slog.String(telemetry.LogKeyOutcome, telemetry.WaitingWakeOutcomeError),
+		)
+	}
+}

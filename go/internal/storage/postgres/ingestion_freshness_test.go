@@ -188,7 +188,7 @@ func TestIngestionStoreCommitScopeGenerationContinuesWhenActiveFingerprintDiffer
 	}
 	// The gated scope upsert (#7766) runs as a query, not an exec; #11942 adds
 	// the transactional argocd_manifest_scope_index upsert inside commit, and
-	// #11941 adds one coalesced pg_notify after ProjectorQueue.Enqueue.
+	// #11941 adds one coalesced pg_notify after projectorqueue.ProjectorQueue.Enqueue.
 	if got, want := len(db.tx.execs), 6; got != want {
 		t.Fatalf("exec count = %d, want %d", got, want)
 	}

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/handlers"
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/maintenance"
 
@@ -201,7 +203,7 @@ func TestCanonicalWorkerLanesParseAndWireWithoutMaintenance(t *testing.T) {
 			require.False(t, service.MaintenanceOnly)
 			require.Equal(t, 4, service.Workers)
 
-			queue, ok := service.WorkSource.(postgres.ReducerQueue)
+			queue, ok := service.WorkSource.(reducerqueue.ReducerQueue)
 			require.True(t, ok)
 			require.True(t, slices.Equal(queue.ClaimDomains, lane.Domains))
 

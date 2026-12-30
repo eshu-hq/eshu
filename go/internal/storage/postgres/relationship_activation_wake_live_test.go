@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -70,7 +72,7 @@ WHERE work_item_id = $1`, id, status, class, attempts); err != nil {
 func seedWakeFixture(t *testing.T, ctx context.Context, db *sql.DB, at time.Time) wakeFixture {
 	t.Helper()
 	f := wakeFixture{scope: "git-repository-scope:acme/app", gen: "gen-1", wmEntity: "repo:repo-edge-api"}
-	f.wmID = reducerWorkItemID(runtime.ReducerIntent{
+	f.wmID = reducerqueue.ReducerWorkItemID(runtime.ReducerIntent{
 		ScopeID: f.scope, GenerationID: f.gen, Domain: reducer.DomainWorkloadMaterialization, EntityKey: f.wmEntity,
 	})
 	seedOwnGateScope(t, ctx, db, f.scope, f.gen, at)

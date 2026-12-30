@@ -97,7 +97,7 @@ func (f StaleEvidenceLifecycleFencer) WithObserver(observer StaleEvidenceFenceOb
 	return f
 }
 
-// FenceStaleGoEvidenceForRepository implements postgres.GoStaleEvidenceFencer
+// FenceStaleGoEvidenceForRepository implements projectorqueue.GoStaleEvidenceFencer
 // for post-Ack repository activation hooks.
 func (f StaleEvidenceLifecycleFencer) FenceStaleGoEvidenceForRepository(
 	ctx context.Context,

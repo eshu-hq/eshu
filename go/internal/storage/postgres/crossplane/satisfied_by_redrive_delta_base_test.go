@@ -11,6 +11,9 @@ import (
 	"testing"
 	"time"
 
+	crossplanestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -18,7 +21,6 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -163,7 +165,7 @@ func newCrossplaneRedriveDeltaBaseHarness(t *testing.T) *crossplaneRedriveDeltaB
 		reader:  reader,
 		counter: &crossplaneRedriveStatementCounter{ExecQueryer: postgres.SQLDB{DB: database}},
 		replayer: &crossplaneRedriveRecordingReplayer{
-			next: postgres.NewReducerQueue(postgres.SQLDB{DB: database}, "delta-base-proof", time.Minute),
+			next: reducerqueue.NewReducerQueue(postgres.SQLDB{DB: database}, "delta-base-proof", time.Minute),
 		},
 	}
 	h.sweeper = crossplanestore.CrossplaneSatisfiedByRedriveSweeper{

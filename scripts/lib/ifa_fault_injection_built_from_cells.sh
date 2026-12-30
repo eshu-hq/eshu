@@ -4,7 +4,7 @@
 # mirroring scripts/lib/ifa_fault_injection_kubernetes_namespace_environment_cells.sh's
 # shape including the kill cell: this domain's claim is NOT readiness-gated
 # (container_image_identity carries no row in the reducer-claim readiness
-# requirements -- go/internal/storage/postgres/reducer_queue_readiness_sql.go
+# requirements -- go/internal/storage/postgres/queue/reducer/readiness_sql.go
 # names only *_materialization domains), so the kill cell takes the lock as
 # soon as the projector enqueues the row, with no prereq-scoped reducer and
 # no readiness wait. That is the k8s shape, not the s3 shape: s3's

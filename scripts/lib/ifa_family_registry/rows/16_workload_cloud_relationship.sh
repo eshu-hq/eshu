@@ -24,7 +24,7 @@
 IFA_FAMILY_BLOCKER_KIND[workload_cloud_relationship]="table_lock:fact_records"
 IFA_FAMILY_WAIT_STAGE[workload_cloud_relationship]="handler"
 # The fact_work_items.domain the projector fans this family out under, taken
-# from go/internal/storage/postgres/reducer_queue_readiness_sql.go's readiness
+# from go/internal/storage/postgres/queue/reducer/readiness_sql.go's readiness
 # row naming the same domain (:236), and corroborated by the domain definition
 # (DomainWorkloadCloudRelationshipMaterialization in
 # go/internal/reducer/contract/domain.go:155). Proven on

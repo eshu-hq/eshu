@@ -9,10 +9,13 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 )
 
-// replayLockStepEnd ends the lock step of replayFailedWorkItemsTemplate: the
+// replayLockStepEnd ends the lock step of projectorqueue.ReplayFailedWorkItemsTemplate: the
 // locked CTE closes and the UPDATE CTE opens.
 const replayLockStepEnd = "    FOR NO KEY UPDATE\n), replayed AS ("
 
@@ -20,11 +23,11 @@ const replayLockStepEnd = "    FOR NO KEY UPDATE\n), replayed AS ("
 // the shipped constant, so the shape tests never hand-copy the SQL.
 func shippedReplayLockStep(t *testing.T) string {
 	t.Helper()
-	end := strings.Index(replayFailedWorkItemsTemplate, replayLockStepEnd)
+	end := strings.Index(projectorqueue.ReplayFailedWorkItemsTemplate, replayLockStepEnd)
 	if end < 0 {
-		t.Fatalf("replayFailedWorkItemsTemplate has no lock step ending %q", replayLockStepEnd)
+		t.Fatalf("projectorqueue.ReplayFailedWorkItemsTemplate has no lock step ending %q", replayLockStepEnd)
 	}
-	return replayFailedWorkItemsTemplate[:end+len(replayLockStepEnd)]
+	return projectorqueue.ReplayFailedWorkItemsTemplate[:end+len(replayLockStepEnd)]
 }
 
 // TestReplayFailedWorkItemsLocksRowsInWorkItemOrder pins the #8205 shape of
@@ -45,9 +48,9 @@ func TestReplayFailedWorkItemsLocksRowsInWorkItemOrder(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			query, _ := buildReplayFailedWorkItemsQuery(filter, time.Unix(0, 0))
-			skipped := replaySkippedNoneCTE
+			skipped := projectorqueue.ReplaySkippedNoneCTE
 			if filter.Stage == recovery.StageProjector {
-				skipped = fmt.Sprintf(replaySkippedProjectorCTE, buildUnfencedReplayPredicate(filter, 2).clause)
+				skipped = fmt.Sprintf(projectorqueue.ReplaySkippedProjectorCTE, buildUnfencedReplayPredicate(filter, 2).clause)
 			}
 			wantPrefix := fmt.Sprintf(lockStep, buildReplayPredicate(filter, 2).clause, skipped)
 			if !strings.HasPrefix(query, wantPrefix) {
@@ -90,9 +93,9 @@ func TestReplayFailedWorkItemsSharesTheBatchAckLockOrder(t *testing.T) {
 	t.Parallel()
 	query, _ := buildReplayFailedWorkItemsQuery(recovery.ReplayFilter{Stage: recovery.StageReducer}, time.Unix(0, 0))
 	for name, sql := range map[string]string{
-		"replayFailedWorkItemsTemplate":    query,
-		"ackReducerWorkBatchQuery":         ackReducerWorkBatchQuery(),
-		"wakeProducerTerminalConsumersSQL": wakeProducerTerminalConsumersSQL,
+		"projectorqueue.ReplayFailedWorkItemsTemplate": query,
+		"reducerqueue.AckReducerWorkBatchQuery":        reducerqueue.AckReducerWorkBatchQuery(),
+		"wakeProducerTerminalConsumersSQL":             wakeProducerTerminalConsumersSQL,
 	} {
 		orders := lockOrderPattern.FindAllStringSubmatch(sql, -1)
 		if len(orders) == 0 {

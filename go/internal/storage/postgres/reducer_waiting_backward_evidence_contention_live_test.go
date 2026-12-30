@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
@@ -31,14 +33,19 @@ const (
 	contentionDeadline = 90 * time.Second
 )
 
-// contentionQueue is a real ReducerQueue on the host clock (no shared clock
+// contentionQueue is a real reducerqueue.ReducerQueue on the host clock (no shared clock
 // pointer, so the workers stay race-free).
-func contentionQueue(base *sql.DB, owner string, domains ...reducercontract.Domain) ReducerQueue {
-	return ReducerQueue{
-		database: SQLDB{DB: base}, LeaseOwner: owner, LeaseDuration: 5 * time.Minute,
-		RetryDelay: 30 * time.Second, MaxRetryDelay: time.Hour, JitterFraction: 0.1, MaxAttempts: 3,
-		ClaimDomains: domains, Now: func() time.Time { return time.Now().UTC() },
-	}
+func contentionQueue(base *sql.DB, owner string, domains ...reducercontract.Domain) reducerqueue.ReducerQueue {
+	return func() reducerqueue.ReducerQueue {
+		queue := reducerqueue.NewReducerQueue(SQLDB{DB: base}, owner, 5*time.Minute)
+		queue.RetryDelay = 30 * time.Second
+		queue.MaxRetryDelay = time.Hour
+		queue.JitterFraction = 0.1
+		queue.MaxAttempts = 3
+		queue.ClaimDomains = domains
+		queue.Now = func() time.Time { return time.Now().UTC() }
+		return queue
+	}()
 }
 
 // contentionParks and contentionAcks count gated Fails and passing Acks
@@ -163,8 +170,8 @@ INSERT INTO activation_obligations (generation_id, scope_id, work_item_id) VALUE
 	})
 	actor("audit", func() error {
 		for runCtx.Err() == nil && !allWaitersSucceeded(runCtx, base) {
-			if _, _, _, err := AuditWaitingItems(runCtx, SQLDB{DB: base}, nil, time.Now().UTC(),
-				DefaultWaitingAuditInterval, DefaultWaitingAuditBatchSize); err != nil {
+			if _, _, _, err := reducerqueue.AuditWaitingItems(runCtx, SQLDB{DB: base}, nil, time.Now().UTC(),
+				reducerqueue.DefaultWaitingAuditInterval, reducerqueue.DefaultWaitingAuditBatchSize); err != nil {
 				return err
 			}
 			time.Sleep(3 * time.Millisecond)
@@ -214,7 +221,7 @@ INSERT INTO activation_obligations (generation_id, scope_id, work_item_id) VALUE
 
 // runGatedWorker claims deployment_mapping rows, runs the real gate, and
 // Fails on the deferral or Acks on a pass, until every waiter succeeded.
-func runGatedWorker(ctx context.Context, base *sql.DB, queue ReducerQueue) error {
+func runGatedWorker(ctx context.Context, base *sql.DB, queue reducerqueue.ReducerQueue) error {
 	handler := backwardEvidenceHandler(base)
 	for ctx.Err() == nil {
 		if allWaitersSucceeded(ctx, base) {
@@ -265,7 +272,7 @@ WHERE domain = 'deployment_mapping' AND work_item_id LIKE 'be-c-dm-%' AND status
 func assertNoWaiterParkedWithPhase(t *testing.T, ctx context.Context, base *sql.DB, scopeID, genID string) {
 	t.Helper()
 	var phase bool
-	if err := base.QueryRowContext(ctx, exactPhaseWaitSatisfiedQuery, scopeID, genID,
+	if err := base.QueryRowContext(ctx, reducerqueue.ExactPhaseWaitSatisfiedQuery, scopeID, genID,
 		"cross_repo_evidence", "backward_evidence_committed", scopeID).Scan(&phase); err != nil || !phase {
 		t.Fatalf("phase present = %v (err %v), want true", phase, err)
 	}

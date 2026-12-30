@@ -8,17 +8,18 @@ import (
 	"strings"
 	"testing"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	kubernetestopology "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/topology"
-	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 // nonCountingClasses returns the reducer queue's non-counting retry set and
 // fails the test when it is empty, so no guard below can pass vacuously.
 func nonCountingClasses(t *testing.T) []string {
 	t.Helper()
-	classes := storagepostgres.NonCountingReducerRetryFailureClasses()
+	classes := reducerqueue.NonCountingReducerRetryFailureClasses()
 	if len(classes) == 0 {
-		t.Fatal("storagepostgres.NonCountingReducerRetryFailureClasses returned no classes; " +
+		t.Fatal("reducerqueue.NonCountingReducerRetryFailureClasses returned no classes; " +
 			"every guard over the set would pass vacuously")
 	}
 	return classes
@@ -62,7 +63,7 @@ func TestPreMaintenanceToleratedClassesAreNonCounting(t *testing.T) {
 	}
 	var counting, blankReason []string
 	for class, reason := range preMaintenanceToleratedFailureClasses {
-		if !storagepostgres.IsNonCountingReducerRetryFailureClass(class) {
+		if !reducerqueue.IsNonCountingReducerRetryFailureClass(class) {
 			counting = append(counting, class)
 		}
 		if strings.TrimSpace(reason) == "" {
@@ -131,7 +132,7 @@ func TestEveryNonCountingFailureClassHasPreMaintenanceDecision(t *testing.T) {
 		if strings.TrimSpace(reason) == "" {
 			blankReason = append(blankReason, class)
 		}
-		if !storagepostgres.IsNonCountingReducerRetryFailureClass(class) {
+		if !reducerqueue.IsNonCountingReducerRetryFailureClass(class) {
 			staleBlocking = append(staleBlocking, class)
 		}
 	}
@@ -178,7 +179,7 @@ func TestStage2B1CatalogIndexNotReadyIsToleratedPreMaintenance(t *testing.T) {
 	t.Parallel()
 
 	const class = "supply_chain_impact_catalog_asset_index_not_ready"
-	if !storagepostgres.IsNonCountingReducerRetryFailureClass(class) {
+	if !reducerqueue.IsNonCountingReducerRetryFailureClass(class) {
 		t.Fatalf("%q must be registered as non-counting", class)
 	}
 	if _, ok := preMaintenanceToleratedFailureClasses[class]; !ok {
@@ -190,7 +191,7 @@ func TestTerraformStateCloudNodesNotReadyIsToleratedPreMaintenance(t *testing.T)
 	t.Parallel()
 
 	const class = "terraform_state_cloud_nodes_not_ready"
-	if !storagepostgres.IsNonCountingReducerRetryFailureClass(class) {
+	if !reducerqueue.IsNonCountingReducerRetryFailureClass(class) {
 		t.Fatalf("%q must be registered as non-counting", class)
 	}
 	if _, ok := preMaintenanceToleratedFailureClasses[class]; !ok {
@@ -202,7 +203,7 @@ func TestAWSRelationshipTargetNotReadyIsToleratedPreMaintenance(t *testing.T) {
 	t.Parallel()
 
 	const class = "aws_relationship_target_not_ready"
-	if !storagepostgres.IsNonCountingReducerRetryFailureClass(class) {
+	if !reducerqueue.IsNonCountingReducerRetryFailureClass(class) {
 		t.Fatalf("%q must be registered as non-counting", class)
 	}
 	if _, ok := preMaintenanceToleratedFailureClasses[class]; !ok {
@@ -214,7 +215,7 @@ func TestDNSRecordNodesNotReadyIsToleratedPreMaintenance(t *testing.T) {
 	t.Parallel()
 
 	const class = "dns_record_nodes_not_ready"
-	if !storagepostgres.IsNonCountingReducerRetryFailureClass(class) {
+	if !reducerqueue.IsNonCountingReducerRetryFailureClass(class) {
 		t.Fatalf("%q must be registered as non-counting", class)
 	}
 	if _, ok := preMaintenanceToleratedFailureClasses[class]; !ok {
@@ -229,7 +230,7 @@ func TestKubernetesTopologyNodesNotReadyIsToleratedPreMaintenance(t *testing.T) 
 	t.Parallel()
 
 	class := kubernetestopology.NodesNotReadyFailureClass
-	if !storagepostgres.IsNonCountingReducerRetryFailureClass(class) {
+	if !reducerqueue.IsNonCountingReducerRetryFailureClass(class) {
 		t.Fatalf("%q must be registered as non-counting", class)
 	}
 	if _, ok := preMaintenanceToleratedFailureClasses[class]; !ok {

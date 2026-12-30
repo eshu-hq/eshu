@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
@@ -33,19 +35,19 @@ func ec2InstanceNodePhaseRow(scopeID, genID string) gpphase.PhaseState {
 
 func TestEC2InstanceNodesDeferralParksOnExactEC2Phase(t *testing.T) {
 	t.Parallel()
-	entry, ok := WaitingDeferralByClass()[reducer.AWSRelationshipEC2InstanceNodesNotReadyFailureClass]
+	entry, ok := reducerqueue.WaitingDeferralByClass()[reducer.AWSRelationshipEC2InstanceNodesNotReadyFailureClass]
 	if !ok {
 		t.Fatal("ec2 instance nodes class has no deferral row")
 	}
-	if entry.WaitsForKind != WaitingKindPhaseCommitted || entry.WakeSite != WaitingWakeSiteInTx {
+	if entry.WaitsForKind != reducerqueue.WaitingKindPhaseCommitted || entry.WakeSite != reducerqueue.WaitingWakeSiteInTx {
 		t.Fatalf("kind/site=%s/%s want phase_committed/in_tx", entry.WaitsForKind, entry.WakeSite)
 	}
 	if entry.Keyspace != gpphase.KeyspaceCloudResourceUID || entry.Phase != gpphase.PhaseCanonicalNodesCommitted {
 		t.Fatalf("keyspace/phase=%q/%q want cloud_resource_uid/canonical_nodes_committed", entry.Keyspace, entry.Phase)
 	}
-	key, ok := waitingKeyFor(reducercontract.Intent{ScopeID: "aws:1:us-east-1:ec2", GenerationID: "gen-1"}, entry)
+	key, ok := reducerqueue.WaitingKeyFor(reducercontract.Intent{ScopeID: "aws:1:us-east-1:ec2", GenerationID: "gen-1"}, entry)
 	if !ok {
-		t.Fatal("waitingKeyFor ok=false")
+		t.Fatal("reducerqueue.WaitingKeyFor ok=false")
 	}
 	var decoded map[string]string
 	if err := json.Unmarshal([]byte(key), &decoded); err != nil {
@@ -59,21 +61,21 @@ func TestEC2InstanceNodesDeferralParksOnExactEC2Phase(t *testing.T) {
 	if fmt.Sprint(decoded) != fmt.Sprint(want) {
 		t.Fatalf("park key=%v want %v", decoded, want)
 	}
-	if key == waitingScopeGenerationKey("aws:1:us-east-1:ec2", "gen-1") {
+	if key == reducerqueue.WaitingScopeGenerationKey("aws:1:us-east-1:ec2", "gen-1") {
 		t.Fatal("exact key equals coarse key")
 	}
-	keys := exactPhaseWakeKeys([]gpphase.PhaseState{ec2InstanceNodePhaseRow("aws:1:us-east-1:ec2", "gen-1")}, exactPhaseEnrollment())
-	if len(keys) != 1 || keys[0].keyJSON != key {
+	keys := reducerqueue.ExactPhaseWakeKeys([]gpphase.PhaseState{ec2InstanceNodePhaseRow("aws:1:us-east-1:ec2", "gen-1")}, reducerqueue.ExactPhaseEnrollment())
+	if len(keys) != 1 || keys[0].KeyJSON != key {
 		t.Fatalf("ec2 publish wake keys=%v want [%s]", keys, key)
 	}
 	awsRow := ec2InstanceNodePhaseRow("aws:1:us-east-1:ec2", "gen-1")
 	awsRow.Key.AcceptanceUnitID = "aws_resource_materialization:aws:1:us-east-1:ec2"
-	if keys := exactPhaseWakeKeys([]gpphase.PhaseState{awsRow}, exactPhaseEnrollment()); len(keys) != 0 {
+	if keys := reducerqueue.ExactPhaseWakeKeys([]gpphase.PhaseState{awsRow}, reducerqueue.ExactPhaseEnrollment()); len(keys) != 0 {
 		t.Fatalf("aws_resource publish wake keys=%v want none", keys)
 	}
 	ownRow := ec2InstanceNodePhaseRow("aws:1:us-east-1:ec2", "gen-1")
 	ownRow.Key.AcceptanceUnitID = "aws:1:us-east-1:ec2"
-	if keys := exactPhaseWakeKeys([]gpphase.PhaseState{ownRow}, exactPhaseEnrollment()); len(keys) != 0 {
+	if keys := reducerqueue.ExactPhaseWakeKeys([]gpphase.PhaseState{ownRow}, reducerqueue.ExactPhaseEnrollment()); len(keys) != 0 {
 		t.Fatalf("own-unit canonical publish wake keys=%v want none for ec2 wait", keys)
 	}
 }
@@ -81,17 +83,17 @@ func TestEC2InstanceNodesDeferralParksOnExactEC2Phase(t *testing.T) {
 func TestEC2ExactPhaseSatisfactionChecksEC2AcceptanceUnit(t *testing.T) {
 	t.Parallel()
 	capture := &statementCaptureDB{}
-	entry, _ := WaitingDeferralByClass()[reducer.AWSRelationshipEC2InstanceNodesNotReadyFailureClass]
-	key, ok := waitingKeyFor(reducercontract.Intent{ScopeID: "scope-e", GenerationID: "gen-e"}, entry)
+	entry, _ := reducerqueue.WaitingDeferralByClass()[reducer.AWSRelationshipEC2InstanceNodesNotReadyFailureClass]
+	key, ok := reducerqueue.WaitingKeyFor(reducercontract.Intent{ScopeID: "scope-e", GenerationID: "gen-e"}, entry)
 	if !ok {
 		t.Fatal("no key")
 	}
-	sat, err := waitingSatisfiedForIntent(context.Background(), capture,
+	sat, err := reducerqueue.WaitingSatisfiedForIntent(context.Background(), capture,
 		reducercontract.Intent{IntentID: "w1", ScopeID: "scope-e", GenerationID: "gen-e"}, entry, key, time.Now())
 	if err != nil || sat {
 		t.Fatalf("satisfied=%v err=%v", sat, err)
 	}
-	if len(capture.statements) != 1 || capture.statements[0].query != exactPhaseWaitSatisfiedQuery {
+	if len(capture.statements) != 1 || capture.statements[0].query != reducerqueue.ExactPhaseWaitSatisfiedQuery {
 		t.Fatalf("statements=%v want exact query only", capture.statements)
 	}
 	wantArgs := "[scope-e gen-e cloud_resource_uid canonical_nodes_committed ec2_instance_node_materialization:scope-e]"
@@ -102,30 +104,30 @@ func TestEC2ExactPhaseSatisfactionChecksEC2AcceptanceUnit(t *testing.T) {
 
 func TestSecretsIAMDeferralIsTargetCommittedAudit(t *testing.T) {
 	t.Parallel()
-	entry, ok := WaitingDeferralByClass()[secretsiam.SecretsIAMEndpointNotReadyFailureClass]
+	entry, ok := reducerqueue.WaitingDeferralByClass()[secretsiam.SecretsIAMEndpointNotReadyFailureClass]
 	if !ok {
 		t.Fatal("secrets_iam class has no deferral row")
 	}
-	if entry.WaitsForKind != WaitingKindTargetCommitted || entry.WakeSite != WaitingWakeSiteAudit {
+	if entry.WaitsForKind != reducerqueue.WaitingKindTargetCommitted || entry.WakeSite != reducerqueue.WaitingWakeSiteAudit {
 		t.Fatalf("kind/site=%s/%s want target_committed/audit", entry.WaitsForKind, entry.WakeSite)
 	}
 	if entry.Keyspace != "" || entry.Phase != "" {
 		t.Fatalf("secrets_iam must not be phase-exact: %q/%q", entry.Keyspace, entry.Phase)
 	}
-	for _, e := range waitingPhaseDeferrals() {
+	for _, e := range reducerqueue.WaitingPhaseDeferrals() {
 		if e.FailureClass == secretsiam.SecretsIAMEndpointNotReadyFailureClass {
-			t.Fatal("secrets_iam still in waitingPhaseDeferrals")
+			t.Fatal("secrets_iam still in reducerqueue.WaitingPhaseDeferrals")
 		}
 		if e.FailureClass == reducer.AWSRelationshipEC2InstanceNodesNotReadyFailureClass {
-			t.Fatal("ec2 class still coarse in waitingPhaseDeferrals")
+			t.Fatal("ec2 class still coarse in reducerqueue.WaitingPhaseDeferrals")
 		}
 	}
-	delay, next := auditWaitBackoff(reducercontract.Intent{}, secretsiam.SecretsIAMEndpointNotReadyFailureClass, 0, nil)
-	if delay != WaitingAuditInitialBackoff || next != 1 {
+	delay, next := reducerqueue.AuditWaitBackoff(reducercontract.Intent{}, secretsiam.SecretsIAMEndpointNotReadyFailureClass, 0, nil)
+	if delay != reducerqueue.WaitingAuditInitialBackoff || next != 1 {
 		t.Fatalf("audit backoff=%v/%d want 2s/1", delay, next)
 	}
-	key, ok := waitingKeyFor(reducercontract.Intent{ScopeID: "s", GenerationID: "g"}, entry)
-	if !ok || key != waitingScopeGenerationKey("s", "g") {
+	key, ok := reducerqueue.WaitingKeyFor(reducercontract.Intent{ScopeID: "s", GenerationID: "g"}, entry)
+	if !ok || key != reducerqueue.WaitingScopeGenerationKey("s", "g") {
 		t.Fatalf("secrets key=%q ok=%v want coarse scope/gen key", key, ok)
 	}
 }

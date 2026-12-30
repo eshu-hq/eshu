@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -56,7 +58,7 @@ func writeCICDDecision11966(
 	writer := cicdrun.PostgresCICDRunCorrelationWriter{
 		DB:             SQLDB{DB: db},
 		Beginner:       SQLDB{DB: db},
-		CompletionOwed: CICDCompletionOwedMarker{LeaseOwner: owner},
+		CompletionOwed: reducerqueue.CICDCompletionOwedMarker{LeaseOwner: owner},
 	}
 	written, err := writer.WriteCICDRunCorrelations(ctx, cicdrun.CICDRunCorrelationWrite{
 		IntentID:     intent.IntentID,
@@ -117,7 +119,8 @@ func TestCrossScopeCompletionCICDBoundedAndRecovery11966Live(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			ackOne := func(now time.Time, intent reducercontract.Intent, res reducercontract.Result) {
 				t.Helper()
-				q := ReducerQueue{database: SQLDB{DB: db}, LeaseOwner: owner, LeaseDuration: time.Minute, Now: func() time.Time { return now }}
+				q := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+				q.Now = func() time.Time { return now }
 				var err error
 				if batch {
 					err = q.AckBatch(ctx, []reducercontract.Intent{intent}, []reducercontract.Result{res})
@@ -152,7 +155,8 @@ func TestCrossScopeCompletionCICDBoundedAndRecovery11966Live(t *testing.T) {
 			}
 			// End-to-end bounded ci_cd_run_correlation -> supply_chain_impact fanout:
 			// only the matching consumer wakes; disjoint and non-relevant stay succeeded.
-			qSCI := ReducerQueue{database: SQLDB{DB: db}, LeaseOwner: owner, LeaseDuration: time.Minute, Now: func() time.Time { return t1 }}
+			qSCI := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+			qSCI.Now = func() time.Time { return t1 }
 			ackConsumer := func(id, scopeID string, interest *reducercontract.CrossScopeInterest) {
 				t.Helper()
 				g := "gen-" + id
@@ -340,7 +344,8 @@ FROM fact_work_items WHERE work_item_id = $1`, workE).Scan(&stE, &hasOwedE, &has
 	// one normal changed item + one prior-attempt owed item fails open to unbounded.
 	t.Run("mixed_batch", func(t *testing.T) {
 		t5 := base.Add(7 * time.Second)
-		q := ReducerQueue{database: SQLDB{DB: db}, LeaseOwner: owner, LeaseDuration: time.Minute, Now: func() time.Time { return t5 }}
+		q := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+		q.Now = func() time.Time { return t5 }
 
 		clearEvents()
 		seedActiveScopeGen11920(t, ctx, db, "repository:r_mix1", "gen_mix1", t5)
@@ -393,7 +398,8 @@ func TestCrossScopeCompletionUnboundedSkipsNonRelevant11966Live(t *testing.T) {
 		owner       = "worker-11966-unb"
 		fanoutOwner = "fanout-11966-unb"
 	)
-	queue := ReducerQueue{database: SQLDB{DB: db}, LeaseOwner: owner, LeaseDuration: time.Minute, Now: func() time.Time { return now }}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+	queue.Now = func() time.Time { return now }
 	ackSCI := func(id, scopeID string, interest *reducercontract.CrossScopeInterest) {
 		t.Helper()
 		genID := "gen-" + id

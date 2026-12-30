@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -213,7 +215,7 @@ func TestRefinalizeFailedScopeAllScopesEnqueuesNewestFailedGeneration(t *testing
 
 	// The re-projection must be able to finish: claim the recovered work and ack
 	// it exactly as the projector does on success.
-	queue := NewProjectorQueue(SQLDB{DB: database}, "refinalize-failed-scope-test", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "refinalize-failed-scope-test", time.Minute)
 	acked := false
 	for attempt := 0; attempt < 10 && !acked; attempt++ {
 		work, found, claimErr := queue.Claim(ctx)

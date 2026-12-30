@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 func TestQueueObserverStoreQueueDepths(t *testing.T) {
@@ -214,7 +216,7 @@ func TestQueueObserverStoreSourceQueriesRunOnPostgres(t *testing.T) {
 		scopeID:        "observer-aws-scope",
 		generationID:   "gen-fair",
 		domain:         "runtime_truth",
-		conflictDomain: reducerConflictDomainScope,
+		conflictDomain: reducerqueue.ReducerConflictDomainScope,
 		conflictKey:    "observer-reducer-aws",
 		sourceSystem:   "aws",
 		updatedAt:      now,

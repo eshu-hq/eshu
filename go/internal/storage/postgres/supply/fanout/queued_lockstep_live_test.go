@@ -14,7 +14,7 @@ import (
 // TestFindQueuedHolderScopesAgreesWithTheGoPassRuleAfterARealClaimLive is the
 // #10972 Go/SQL lockstep. Each single-row queued shape of the cover matrix is
 // read by the shipped prefilter with its stampOut, then claimed by a real
-// ReducerQueue.Claim, and the claimed intent goes through the Go pass rule
+// reducerqueue.ReducerQueue.Claim, and the claimed intent goes through the Go pass rule
 // (ScopedPassCVEIDs). A dropped row's pass must run full, or scoped on a
 // superset of a bounded stampOut; for an unbounded change only a full pass
 // covers. A kept row whose Go pass would have covered the change is allowed

@@ -3,6 +3,8 @@
 
 package postgres
 
+import projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 // WinnerSelectSQLForTest exposes the shipped winners select to the external
 // test package, so a guard can read the payload fields it depends on.
 var WinnerSelectSQLForTest = supplyChainImpactWinnerSelectSQL
@@ -97,7 +99,7 @@ var WinnersKeyedStreamBodySQLForTest = winnersKeyedStreamBodySQL
 // ActivationPointerMoveSQLForTest exposes the projector Ack statement that
 // moves a scope's active pointer and appends the old and new generation to the
 // winners dirty log, so a live proof runs the production capture site.
-var ActivationPointerMoveSQLForTest = updateProjectorScopeGenerationQuery
+var ActivationPointerMoveSQLForTest = projectorqueue.UpdateProjectorScopeGenerationQuery
 
 // FenceNullActivePointerSQLForTest exposes the retirement fence statement that
 // nulls the active pointers of retired partitions and captures their prior
@@ -110,7 +112,7 @@ var FenceNullActivePointerSQLForTest = `UPDATE ingestion_scopes AS s SET active_
 
 // FailProjectorWorkSQLForTest exposes the projector Fail statement that fails a
 // generation and nulls the pointer it held (the reconcile path).
-var FailProjectorWorkSQLForTest = failProjectorWorkQuery
+var FailProjectorWorkSQLForTest = projectorqueue.FailProjectorWorkQuery
 
 // UpsertIngestionScopeSQLForTest exposes the collector commit statement whose
 // conflict arm moves the active pointer when the incoming one is not NULL.

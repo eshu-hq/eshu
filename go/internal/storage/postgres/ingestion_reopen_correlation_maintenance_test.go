@@ -244,7 +244,7 @@ func TestListSucceededReducerWorkItemsByDomainQueryCarriesReplayFloor(t *testing
 // and still replaying the one generation whose re-decision a query can read.
 //
 // The third no-active shape — active_generation_id nulled by
-// failProjectorWorkQuery because the ACTIVE generation terminally failed — is
+// projectorqueue.FailProjectorWorkQuery because the ACTIVE generation terminally failed — is
 // NOT here, because its correct replay count is zero rather than one. It is
 // proven by
 // TestRunDeferredRelationshipMaintenanceExcludesFailedGenerationsFromCorrelationReplay.

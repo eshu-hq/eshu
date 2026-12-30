@@ -23,7 +23,7 @@ import (
 
 // staleLockOrderFixture turns the lock-order fixture's 18 target rows into
 // stale work: each target scope gets a newer active generation, so the
-// standalone supersede sweep (supersedeStaleReducerGenerationsQuery, the
+// standalone supersede sweep (reducerqueue.SupersedeStaleReducerGenerationsQuery, the
 // #10863 home of supersedeInactiveReducerGenerationsCTE) retires the rows
 // while replays try to reset them. The layout inverts every
 // unordered locker on main against the sweep, which scans

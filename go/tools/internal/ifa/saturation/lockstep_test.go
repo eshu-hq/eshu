@@ -6,8 +6,9 @@ package saturation_test
 import (
 	"testing"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 // TestGraphWriteTimeoutStaysCountingClass locks the saturation model to the
@@ -24,7 +25,7 @@ import (
 func TestGraphWriteTimeoutStaysCountingClass(t *testing.T) {
 	t.Parallel()
 
-	if postgres.IsNonCountingReducerRetryFailureClass(sourcecypher.GraphWriteTimeoutFailureClass) {
+	if reducerqueue.IsNonCountingReducerRetryFailureClass(sourcecypher.GraphWriteTimeoutFailureClass) {
 		t.Fatalf("production contract drift: %q is now a non-counting reducer retry class; "+
 			"the saturation Odù models it as counting (exhausts attempts -> dead-letter). "+
 			"Reconcile the model or the contract before trusting this regression.",
