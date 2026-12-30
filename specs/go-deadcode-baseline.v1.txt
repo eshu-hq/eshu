@@ -1643,7 +1643,7 @@ internal/storage/postgres/tenant/workspace_grants_query.go:11:6: unreachable fun
 internal/storage/postgres/terraform/catalog/reader_modules.go:148:18: unreachable func: Reader.ListActiveUsesModuleRelationships
 internal/storage/postgres/terraform/catalog/reader_modules.go:18:18: unreachable func: Reader.ListModules
 internal/storage/postgres/terraform/catalog/reader_modules.go:195:6: unreachable func: appendModuleBasePredicates
-internal/storage/postgres/terraform/catalog/reader_modules.go:208:18: unreachable func: Reader.listModulesUngrouped
+internal/storage/postgres/terraform/catalog/reader_modules.go:209:18: unreachable func: Reader.listModulesUngrouped
 internal/storage/postgres/terraform/catalog/reader_modules.go:46:18: unreachable func: Reader.CountExcludedModules
 internal/storage/postgres/terraform/catalog/reader_modules.go:96:18: unreachable func: Reader.ListModuleConsumerCounts
 internal/storage/postgres/terraform/catalog/reader_modules_grouped.go:15:18: unreachable func: Reader.listModulesGroupedBySource

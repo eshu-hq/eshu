@@ -283,14 +283,19 @@ func (s CrossStackStore) resolveBackendsAndModules(
 			}] = struct{}{}
 		}
 	}
-	if len(keysSet) == 0 {
-		return nil
-	}
-
-	keys := sortedLocatorKeys(keysSet)
-	resolutions, err := s.BackendResolver.ResolveConfigCommitsForBackends(ctx, keys)
-	if err != nil {
-		return fmt.Errorf("resolve cross-stack backend commits: %w", err)
+	// No locator keys at all (every read redacted and no parseable scope
+	// locator) must still reach HCL/state-key enrichment, which recovers
+	// reader anchors from live state scope context (#13585 Wave 1A).
+	resolutions := make(map[tfstatebackend.BackendLocatorKey]tfstatebackend.BackendCommitResolution, len(keysSet))
+	if len(keysSet) > 0 {
+		keys := sortedLocatorKeys(keysSet)
+		resolved, err := s.BackendResolver.ResolveConfigCommitsForBackends(ctx, keys)
+		if err != nil {
+			return fmt.Errorf("resolve cross-stack backend commits: %w", err)
+		}
+		if resolved != nil {
+			resolutions = resolved
+		}
 	}
 
 	applyRemoteStateBackendResolutions(resolutions, evidence.RemoteStateReads)

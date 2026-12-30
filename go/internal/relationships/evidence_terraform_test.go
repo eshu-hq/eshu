@@ -731,3 +731,180 @@ func TestNormalizeGitTerraformModuleMatchTarget(t *testing.T) {
 		})
 	}
 }
+
+// TestDiscoverTerraformParentRelativeBareTokenDirNeverMatchesCrossRepo is the
+// Wave 1A (#13585) regression for the false USES_MODULE -> s3 edges: a
+// parent-relative module source whose only catalog hit is a bare
+// directory-token in a non-final path segment must never resolve cross-repo,
+// even when that token names exactly one catalog repository. Both live shapes
+// (`../../s3/bucket/default` and `../../modules/<ver>/s3/bucket/default`) are
+// covered with a uniquely-named `s3` repo as the only catalog entry, plus a
+// >=4-char unique name (`s3bucket`) that clears the scoped length floor.
+func TestDiscoverTerraformParentRelativeBareTokenDirNeverMatchesCrossRepo(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name         string
+		artifactType string
+		relativePath string
+		catalog      []CatalogEntry
+		source       string
+		wantTargets  []string
+	}{
+		{
+			name:    "unique s3 repo, direct parent-relative shape",
+			catalog: []CatalogEntry{{RepoID: "repo-s3", Aliases: []string{"s3"}}},
+			source:  "../../s3/bucket/default",
+		},
+		{
+			name:    "unique s3 repo, versioned modules shape",
+			catalog: []CatalogEntry{{RepoID: "repo-s3", Aliases: []string{"s3"}}},
+			source:  "../../modules/v1.2.3/s3/bucket/default",
+		},
+		{
+			name:    "unique long name, direct parent-relative shape",
+			catalog: []CatalogEntry{{RepoID: "repo-s3bucket", Aliases: []string{"s3bucket"}}},
+			source:  "../../s3bucket/bucket/default",
+		},
+		{
+			name:    "unique long name, versioned modules shape",
+			catalog: []CatalogEntry{{RepoID: "repo-s3bucket", Aliases: []string{"s3bucket"}}},
+			source:  "../../modules/v1.2.3/s3bucket/bucket/default",
+		},
+		{
+			name:    "bare token as leading directory inside repo with module subpath",
+			catalog: []CatalogEntry{{RepoID: "repo-payment-api", Aliases: []string{"payment-api"}}},
+			source:  "../../payment-api/modules/vpc",
+		},
+		{
+			name:         "negative: sibling escape with bare token in middle segment",
+			artifactType: "terragrunt",
+			relativePath: "terragrunt.hcl",
+			catalog:      []CatalogEntry{{RepoID: "repo-s3bucket", Aliases: []string{"s3bucket"}}},
+			source:       "../modules/v1.2.3/s3bucket/bucket/default",
+		},
+		{
+			name:         "negative: multi-level escape above sibling parent",
+			relativePath: "main.tf",
+			catalog:      []CatalogEntry{{RepoID: "repo-s3bucket", Aliases: []string{"s3bucket"}}},
+			source:       "../../s3bucket/bucket/default",
+		},
+		{
+			name:         "positive: terragrunt root sibling-repo escape still matches",
+			artifactType: "terragrunt",
+			relativePath: "terragrunt.hcl",
+			catalog:      []CatalogEntry{{RepoID: "repo-payments", Aliases: []string{"payments-service"}}},
+			source:       "../payments-service/modules/app",
+			wantTargets:  []string{"repo-payments"},
+		},
+		{
+			name:         "positive: nested terragrunt exact sibling-repo escape still matches",
+			artifactType: "terragrunt",
+			relativePath: "envs/prod/terragrunt.hcl",
+			catalog:      []CatalogEntry{{RepoID: "repo-payments", Aliases: []string{"payments-service"}}},
+			source:       "../../../payments-service/modules/app",
+			wantTargets:  []string{"repo-payments"},
+		},
+		{
+			name:        "positive: bare token as final segment still matches",
+			catalog:     []CatalogEntry{{RepoID: "repo-payment-api", Aliases: []string{"payment-api"}}},
+			source:      "../../local-modules/payment-api",
+			wantTargets: []string{"repo-payment-api"},
+		},
+		{
+			name:        "positive: org-qualified parent-relative path still matches",
+			catalog:     []CatalogEntry{{RepoID: "repo-s3", Aliases: []string{"acme/s3", "s3"}}},
+			source:      "../../acme/s3/bucket",
+			wantTargets: []string{"repo-s3"},
+		},
+		{
+			name:        "positive: genuine remote git source to repo named s3 still matches",
+			catalog:     []CatalogEntry{{RepoID: "repo-s3", Aliases: []string{"acme/s3", "s3"}}},
+			source:      "git@github.com:acme/s3.git//bucket?ref=v1.0.0",
+			wantTargets: []string{"repo-s3"},
+		},
+	}
+
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			artifactType := tt.artifactType
+			if artifactType == "" {
+				artifactType = "terraform_hcl"
+			}
+			relPath := tt.relativePath
+			if relPath == "" {
+				relPath = "envs/prod/main.tf"
+			}
+			content := "module \"mod\" {\n  source = \"" + tt.source + "\"\n}\n"
+			if artifactType == "terragrunt" {
+				content = "terraform {\n  source = \"" + tt.source + "\"\n}\n"
+			}
+			envelopes := []facts.Envelope{{
+				ScopeID: "repo-caller",
+				Payload: map[string]any{
+					"artifact_type": artifactType,
+					"relative_path": relPath,
+					"content":       content,
+				},
+			}}
+			evidence := DiscoverEvidence(envelopes, tt.catalog)
+			var got []string
+			for _, ev := range evidence {
+				if ev.RelationshipType == RelUsesModule {
+					got = append(got, ev.TargetRepoID)
+				}
+			}
+			if len(got) != len(tt.wantTargets) {
+				t.Fatalf("source %q: USES_MODULE targets = %v, want %v (all evidence %+v)", tt.source, got, tt.wantTargets, evidence)
+			}
+			for i := range got {
+				if got[i] != tt.wantTargets[i] {
+					t.Fatalf("source %q: USES_MODULE targets = %v, want %v", tt.source, got, tt.wantTargets)
+				}
+			}
+		})
+	}
+}
+
+// TestParentRelativeFalseUsesModuleRetractsOnReResolution proves the dormant
+// false USES_MODULE edges clear when the scope is re-resolved: re-running
+// discovery over the same envelopes produces no evidence for the false shape,
+// so Resolve emits no resolved relationship into the next generation (the
+// active-generation swap is what retracts the stale edge), while a genuine
+// remote git module source in the same file still resolves.
+func TestParentRelativeFalseUsesModuleRetractsOnReResolution(t *testing.T) {
+	t.Parallel()
+
+	catalog := []CatalogEntry{
+		{RepoID: "repo-s3bucket", Aliases: []string{"s3bucket"}},
+		{RepoID: "repo-net", Aliases: []string{"acme/net-modules", "net-modules"}},
+	}
+	envelopes := []facts.Envelope{{
+		ScopeID: "repo-caller",
+		Payload: map[string]any{
+			"artifact_type": "terraform_hcl",
+			"relative_path": "envs/prod/main.tf",
+			"content": "module \"false\" {\n  source = \"../../modules/v1.2.3/s3bucket/bucket/default\"\n}\n" +
+				"module \"real\" {\n  source = \"git@github.com:acme/net-modules.git//vpc?ref=v2.0.0\"\n}\n",
+		},
+	}}
+
+	evidence := DiscoverEvidence(envelopes, catalog)
+	_, resolved := Resolve(evidence, nil, DefaultConfidenceThreshold)
+	for _, rel := range resolved {
+		if rel.RelationshipType == RelUsesModule && rel.TargetRepoID == "repo-s3bucket" {
+			t.Fatalf("re-resolution still emits false USES_MODULE -> repo-s3bucket: %+v", rel)
+		}
+	}
+	foundReal := false
+	for _, rel := range resolved {
+		if rel.RelationshipType == RelUsesModule && rel.TargetRepoID == "repo-net" {
+			foundReal = true
+		}
+	}
+	if !foundReal {
+		t.Fatalf("resolved = %+v, want the genuine git USES_MODULE -> repo-net to survive re-resolution", resolved)
+	}
+}

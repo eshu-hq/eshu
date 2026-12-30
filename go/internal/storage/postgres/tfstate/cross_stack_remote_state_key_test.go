@@ -783,3 +783,505 @@ func TestExactBucketFallbackPreservesTargetBucketOverConsumerContext(t *testing.
 		})
 	})
 }
+
+// backendRowWithKey is backendRow with a caller-chosen state key, for the
+// Wave 1A fixtures whose reader and owner keys differ.
+func backendRowWithKey(repo, bucket string, bucketLiteral bool, stateKey string) []any {
+	return []any{
+		repo,
+		"repository:" + repo,
+		"gen-" + repo,
+		time.Date(2026, time.December, 1, 9, 0, 0, 0, time.UTC),
+		"/repos/" + repo,
+		[]byte(`[{"backend_kind":"s3","bucket":"` + bucket + `","bucket_is_literal":` + boolJSON(bucketLiteral) +
+			`,"key":"` + stateKey + `","key_is_literal":true,"region":"us-east-1","region_is_literal":true,` +
+			`"path":"/repos/` + repo + `/backend.tf","line_number":3,"uid":"tb-` + repo + `"}]`),
+	}
+}
+
+// TestHCLRemoteStateUnanchoredScopeRecoversViaStateKey is the Wave 1A
+// (#13585) regression for Phase 2 reads stuck at one edge: a 100%-redacted
+// state read whose state scope has NO config-commit anchor at all (the scope
+// id is not a parseable state_snapshot locator, so no scopeKeys entry and no
+// resolution exist) must still reach HCL enrichment by recovering the reader
+// repo commit from the live state scope's own (bucket, key) through the
+// state-key owner rule, then disambiguate the multi-environment owner set by
+// the reader's live environment.
+func TestHCLRemoteStateUnanchoredScopeRecoversViaStateKey(t *testing.T) {
+	t.Parallel()
+
+	consumerBackend := backendRowWithKey("repo-app-qa", "${var.aws_profile}-terraform-state", false, "app/terraform.tfstate")
+	qaNetBackend := backendRow("repo-net-qa", "${var.aws_profile}-terraform-state", false)
+	prodNetBackend := backendRow("repo-net-prod", "${var.aws_profile}-terraform-state", false)
+	allBackends := [][]any{consumerBackend, qaNetBackend, prodNetBackend}
+	allVarInputs := [][]any{
+		{"repository:repo-app-qa", "gen-repo-app-qa", "repo-app-qa", "qa.tfvars", "aws_profile = \"acme-qa\"\n", []byte(`[]`)},
+		{"repository:repo-net-qa", "gen-repo-net-qa", "repo-net-qa", "qa.tfvars", "aws_profile = \"acme-qa\"\n", []byte(`[]`)},
+		{"repository:repo-net-prod", "gen-repo-net-prod", "repo-net-prod", "prod.tfvars", "aws_profile = \"acme-prod\"\n", []byte(`[]`)},
+	}
+
+	db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+		// 1. loadStateScopeContexts for the unanchored reader scope.
+		{rows: [][]any{{"state-scope-qa", "s3://acme-qa-terraform-state/app/terraform.tfstate", "qa", []byte(`{}`)}}},
+		// 2. ResolveStateKeyOwners (reader's own backend) canonical scan + var inputs.
+		{rows: allBackends},
+		{rows: allVarInputs},
+		// 3. HCL terraform_data_sources for the recovered repo-app-qa commit.
+		{rows: [][]any{{[]byte(interpolatedBucketDataSource)}}},
+		// 4. State-key fallback canonical scan + var inputs (scope context cached).
+		{rows: allBackends},
+		{rows: allVarInputs},
+	}}
+	store := CrossStackStore{
+		DB:              db,
+		DriftLoader:     PostgresDriftEvidenceLoader{DB: db},
+		BackendResolver: tfstatebackend.NewResolver(PostgresTerraformBackendQuery{DB: db}),
+	}
+	evidence := tfstatecloud.CrossStackEvidence{RemoteStateReads: []tfstatecloud.RemoteStateReadEvidence{{
+		StateScopeID: "state-scope-qa",
+		Address:      "data.terraform_remote_state.stack_a",
+	}}}
+
+	if err := store.enrichRemoteStateFromHCLAndStateKeys(
+		context.Background(),
+		map[string]tfstatebackend.BackendLocatorKey{},
+		map[tfstatebackend.BackendLocatorKey]tfstatebackend.BackendCommitResolution{},
+		nil,
+		&evidence,
+	); err != nil {
+		t.Fatalf("enrichRemoteStateFromHCLAndStateKeys() error = %v", err)
+	}
+	got := evidence.RemoteStateReads[0]
+	if got.Ambiguous || got.TargetBackendUID != "tb-repo-net-qa" {
+		t.Fatalf("unanchored redacted read = %#v, want TargetBackendUID=tb-repo-net-qa", got)
+	}
+}
+
+// TestHCLRemoteStateCorpusFallbackWhenReaderBackendUnowned covers the last
+// Phase 2 fallback (#13585 Wave 1A): the reader's own state key has no config
+// owner, so no commit anchor can be recovered, but the active-git-corpus
+// remote-state reader index holds exactly one read with this data name. The
+// read resolves through that corpus declaration, disambiguated to the QA
+// owner by the live state scope environment. A corpus with two distinct
+// same-name reads fails closed (unresolved, no target).
+func TestHCLRemoteStateCorpusFallbackWhenReaderBackendUnowned(t *testing.T) {
+	t.Parallel()
+
+	netBackends := [][]any{
+		backendRow("repo-net-qa", "${var.aws_profile}-terraform-state", false),
+		backendRow("repo-net-prod", "${var.aws_profile}-terraform-state", false),
+	}
+	netVarInputs := [][]any{
+		{"repository:repo-net-qa", "gen-repo-net-qa", "repo-net-qa", "qa.tfvars", "aws_profile = \"acme-qa\"\n", []byte(`[]`)},
+		{"repository:repo-net-prod", "gen-repo-net-prod", "repo-net-prod", "prod.tfvars", "aws_profile = \"acme-prod\"\n", []byte(`[]`)},
+	}
+	corpusRead := func(repo, gen, path string) []any {
+		return []any{
+			repo, "repository:" + repo, gen, path,
+			[]byte(`[{"data_type":"terraform_remote_state","data_name":"stack_a","backend":"s3",` +
+				`"remote_state_config":{"key":"stack-a/terraform.tfstate"},` +
+				`"remote_state_locator":{"bucket":"${var.aws_profile}-terraform-state","bucket_is_literal":false,"key":"stack-a/terraform.tfstate","key_is_literal":true}}]`),
+		}
+	}
+
+	t.Run("unique corpus read resolves to matching environment owner", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+			// 1. Recovery scope context (reader in QA).
+			{rows: [][]any{{"state-scope-qa", "s3://acme-qa-terraform-state/app/terraform.tfstate", "qa", []byte(`{}`)}}},
+			// 2. Recovery owner scan: nobody owns app/terraform.tfstate.
+			{rows: netBackends},
+			{rows: netVarInputs},
+			// 3. Active-git-corpus reader index scan.
+			{rows: [][]any{corpusRead("repo-consumer", "gen-consumer", "envs/qa/main.tf")}},
+			// 4. State-key fallback canonical scan + var inputs.
+			{rows: netBackends},
+			{rows: netVarInputs},
+		}}
+		store := CrossStackStore{
+			DB:              db,
+			DriftLoader:     PostgresDriftEvidenceLoader{DB: db},
+			BackendResolver: tfstatebackend.NewResolver(PostgresTerraformBackendQuery{DB: db}),
+		}
+		evidence := tfstatecloud.CrossStackEvidence{RemoteStateReads: []tfstatecloud.RemoteStateReadEvidence{{
+			StateScopeID: "state-scope-qa",
+			Address:      "data.terraform_remote_state.stack_a",
+		}}}
+		if err := store.enrichRemoteStateFromHCLAndStateKeys(
+			context.Background(),
+			map[string]tfstatebackend.BackendLocatorKey{},
+			map[tfstatebackend.BackendLocatorKey]tfstatebackend.BackendCommitResolution{},
+			nil,
+			&evidence,
+		); err != nil {
+			t.Fatalf("enrichRemoteStateFromHCLAndStateKeys() error = %v", err)
+		}
+		got := evidence.RemoteStateReads[0]
+		if got.Ambiguous || got.TargetBackendUID != "tb-repo-net-qa" {
+			t.Fatalf("corpus-fallback read = %#v, want TargetBackendUID=tb-repo-net-qa", got)
+		}
+	})
+
+	t.Run("two distinct corpus reads fail closed", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+			// 1. Recovery scope context: no live backend locator at all.
+			{rows: [][]any{{"state-scope-x", "", "", []byte(`{}`)}}},
+			// 2. Corpus scan: two different repos declare stack_a.
+			{rows: [][]any{
+				corpusRead("repo-consumer-a", "gen-a", "envs/qa/main.tf"),
+				corpusRead("repo-consumer-b", "gen-b", "envs/prod/main.tf"),
+			}},
+		}}
+		store := CrossStackStore{
+			DB:              db,
+			DriftLoader:     PostgresDriftEvidenceLoader{DB: db},
+			BackendResolver: tfstatebackend.NewResolver(PostgresTerraformBackendQuery{DB: db}),
+		}
+		evidence := tfstatecloud.CrossStackEvidence{RemoteStateReads: []tfstatecloud.RemoteStateReadEvidence{{
+			StateScopeID: "state-scope-x",
+			Address:      "data.terraform_remote_state.stack_a",
+		}}}
+		if err := store.enrichRemoteStateFromHCLAndStateKeys(
+			context.Background(),
+			map[string]tfstatebackend.BackendLocatorKey{},
+			map[tfstatebackend.BackendLocatorKey]tfstatebackend.BackendCommitResolution{},
+			nil,
+			&evidence,
+		); err != nil {
+			t.Fatalf("enrichRemoteStateFromHCLAndStateKeys() error = %v", err)
+		}
+		if got := evidence.RemoteStateReads[0]; got.TargetBackendUID != "" {
+			t.Fatalf("ambiguous corpus read = %#v, want no target (fail closed)", got)
+		}
+	})
+
+	t.Run("multi-env corpus reads disambiguate by live reader environment", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+			// 1. Recovery scope context (reader in QA, unowned app state key).
+			{rows: [][]any{{"state-scope-qa", "s3://acme-qa-terraform-state/app/terraform.tfstate", "qa", []byte(`{}`)}}},
+			// 2. Recovery owner scan: nobody owns app/terraform.tfstate.
+			{rows: netBackends},
+			{rows: netVarInputs},
+			// 3. Corpus scan: qa and prod declarations share data name stack_a.
+			{rows: [][]any{
+				corpusRead("repo-consumer-qa", "gen-qa", "envs/qa/main.tf"),
+				corpusRead("repo-consumer-prod", "gen-prod", "envs/prod/main.tf"),
+			}},
+			// 4. State-key fallback canonical scan + var inputs.
+			{rows: netBackends},
+			{rows: netVarInputs},
+		}}
+		store := CrossStackStore{
+			DB:              db,
+			DriftLoader:     PostgresDriftEvidenceLoader{DB: db},
+			BackendResolver: tfstatebackend.NewResolver(PostgresTerraformBackendQuery{DB: db}),
+		}
+		evidence := tfstatecloud.CrossStackEvidence{RemoteStateReads: []tfstatecloud.RemoteStateReadEvidence{{
+			StateScopeID: "state-scope-qa",
+			Address:      "data.terraform_remote_state.stack_a",
+		}}}
+		if err := store.enrichRemoteStateFromHCLAndStateKeys(
+			context.Background(),
+			map[string]tfstatebackend.BackendLocatorKey{},
+			map[tfstatebackend.BackendLocatorKey]tfstatebackend.BackendCommitResolution{},
+			nil,
+			&evidence,
+		); err != nil {
+			t.Fatalf("enrichRemoteStateFromHCLAndStateKeys() error = %v", err)
+		}
+		got := evidence.RemoteStateReads[0]
+		if got.Ambiguous || got.TargetBackendUID != "tb-repo-net-qa" {
+			t.Fatalf("env-disambiguated corpus read = %#v, want TargetBackendUID=tb-repo-net-qa", got)
+		}
+	})
+
+	t.Run("same-environment competing corpus reads fail closed", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+			// 1. Recovery scope context (reader in QA, no live locator).
+			{rows: [][]any{{"state-scope-qa", "", "qa", []byte(`{}`)}}},
+			// 2. Corpus scan: two distinct QA repos both declare stack_a.
+			{rows: [][]any{
+				corpusRead("repo-consumer-a", "gen-a", "envs/qa/main.tf"),
+				corpusRead("repo-consumer-b", "gen-b", "envs/qa/main.tf"),
+			}},
+		}}
+		store := CrossStackStore{
+			DB:              db,
+			DriftLoader:     PostgresDriftEvidenceLoader{DB: db},
+			BackendResolver: tfstatebackend.NewResolver(PostgresTerraformBackendQuery{DB: db}),
+		}
+		evidence := tfstatecloud.CrossStackEvidence{RemoteStateReads: []tfstatecloud.RemoteStateReadEvidence{{
+			StateScopeID: "state-scope-qa",
+			Address:      "data.terraform_remote_state.stack_a",
+		}}}
+		if err := store.enrichRemoteStateFromHCLAndStateKeys(
+			context.Background(),
+			map[string]tfstatebackend.BackendLocatorKey{},
+			map[tfstatebackend.BackendLocatorKey]tfstatebackend.BackendCommitResolution{},
+			nil,
+			&evidence,
+		); err != nil {
+			t.Fatalf("enrichRemoteStateFromHCLAndStateKeys() error = %v", err)
+		}
+		if got := evidence.RemoteStateReads[0]; got.TargetBackendUID != "" {
+			t.Fatalf("competing same-env corpus read = %#v, want no target (fail closed)", got)
+		}
+	})
+
+	t.Run("unknown-environment survivor fails closed after dropping conflicting env peer", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+			// 1. Recovery scope context (reader in QA, no live locator).
+			{rows: [][]any{{"state-scope-qa", "", "qa", []byte(`{}`)}}},
+			// 2. Corpus scan: prod peer conflicts with QA while shared peer has empty env.
+			{rows: [][]any{
+				corpusRead("repo-consumer-prod", "gen-prod", "envs/prod/main.tf"),
+				corpusRead("repo-consumer-shared", "gen-shared", "modules/shared/main.tf"),
+			}},
+		}}
+		store := CrossStackStore{
+			DB:              db,
+			DriftLoader:     PostgresDriftEvidenceLoader{DB: db},
+			BackendResolver: tfstatebackend.NewResolver(PostgresTerraformBackendQuery{DB: db}),
+		}
+		evidence := tfstatecloud.CrossStackEvidence{RemoteStateReads: []tfstatecloud.RemoteStateReadEvidence{{
+			StateScopeID: "state-scope-qa",
+			Address:      "data.terraform_remote_state.stack_a",
+		}}}
+		if err := store.enrichRemoteStateFromHCLAndStateKeys(
+			context.Background(),
+			map[string]tfstatebackend.BackendLocatorKey{},
+			map[tfstatebackend.BackendLocatorKey]tfstatebackend.BackendCommitResolution{},
+			nil,
+			&evidence,
+		); err != nil {
+			t.Fatalf("enrichRemoteStateFromHCLAndStateKeys() error = %v", err)
+		}
+		if got := evidence.RemoteStateReads[0]; got.TargetBackendUID != "" {
+			t.Fatalf("unknown-env corpus survivor = %#v, want no target (fail closed)", got)
+		}
+	})
+}
+
+// TestHCLRemoteStateForEachKeyTemplateResolvesFromInstanceKey covers
+// `for_each` remote-state reads (#13585 Wave 1A): an HCL key template of
+// exactly `env/${each.key}/terraform.tfstate` resolves from the state
+// address instance key (`["qa"]`), while a read with no instance key or an
+// unsupported interpolation stays unresolved instead of being dropped or
+// guessed.
+func TestHCLRemoteStateForEachKeyTemplateResolvesFromInstanceKey(t *testing.T) {
+	t.Parallel()
+
+	forEachHCL := `[{"name":"terraform_remote_state.stack_a","data_type":"terraform_remote_state","data_name":"stack_a","backend":"s3",` +
+		`"remote_state_config":{"bucket":"tfstate-a","key":"env/${each.key}/terraform.tfstate"},` +
+		`"remote_state_locator":{"bucket":"tfstate-a","bucket_is_literal":true,"key":"env/${each.key}/terraform.tfstate","key_is_literal":false},` +
+		`"path":"main.tf","line_number":10}]`
+
+	run := func(t *testing.T, address string, responses []queueFakeRows) tfstatecloud.RemoteStateReadEvidence {
+		t.Helper()
+		db := &fakeExecQueryer{queryResponses: responses}
+		store := CrossStackStore{
+			DB:              db,
+			DriftLoader:     PostgresDriftEvidenceLoader{DB: db},
+			BackendResolver: tfstatebackend.NewResolver(PostgresTerraformBackendQuery{DB: db}),
+		}
+		scopeKey := tfstatebackend.BackendLocatorKey{BackendKind: "s3", LocatorHash: "consumer-hash"}
+		resolutions := map[tfstatebackend.BackendLocatorKey]tfstatebackend.BackendCommitResolution{
+			scopeKey: {Anchor: tfstatebackend.CommitAnchor{RepoID: "repo-consumer", ScopeID: "repository:repo-consumer", CommitID: "gen-consumer"}},
+		}
+		evidence := tfstatecloud.CrossStackEvidence{RemoteStateReads: []tfstatecloud.RemoteStateReadEvidence{{
+			StateScopeID: "state-scope-consumer",
+			Address:      address,
+		}}}
+		if err := store.enrichRemoteStateFromHCLAndStateKeys(
+			context.Background(),
+			map[string]tfstatebackend.BackendLocatorKey{"state-scope-consumer": scopeKey},
+			resolutions,
+			nil,
+			&evidence,
+		); err != nil {
+			t.Fatalf("enrichRemoteStateFromHCLAndStateKeys(%q) error = %v", address, err)
+		}
+		return evidence.RemoteStateReads[0]
+	}
+
+	t.Run("each.key instance resolves exact owner", func(t *testing.T) {
+		t.Parallel()
+		got := run(t, `data.terraform_remote_state.stack_a["qa"]`, []queueFakeRows{
+			// 1. HCL terraform_data_sources.
+			{rows: [][]any{{[]byte(forEachHCL)}}},
+			// 2. Exact locator resolution for s3://tfstate-a/env/qa/terraform.tfstate.
+			{rows: [][]any{backendRowWithKey("repo-owner", "tfstate-a", true, "env/qa/terraform.tfstate")}},
+		})
+		if got.Ambiguous || got.TargetBackendUID != "tb-repo-owner" {
+			t.Fatalf("for_each read = %#v, want TargetBackendUID=tb-repo-owner", got)
+		}
+		if got.LocatorHash != expectedLocatorHash("tfstate-a", "env/qa/terraform.tfstate") {
+			t.Fatalf("for_each LocatorHash = %q, want exact env/qa locator hash", got.LocatorHash)
+		}
+	})
+
+	t.Run("count.index instance resolves numeric index and rejects string key", func(t *testing.T) {
+		t.Parallel()
+		countHCL := strings.ReplaceAll(forEachHCL, "${each.key}", "${count.index}")
+		got := run(t, `data.terraform_remote_state.stack_a[0]`, []queueFakeRows{
+			{rows: [][]any{{[]byte(countHCL)}}},
+			{rows: [][]any{backendRowWithKey("repo-owner", "tfstate-a", true, "env/0/terraform.tfstate")}},
+		})
+		if got.Ambiguous || got.TargetBackendUID != "tb-repo-owner" {
+			t.Fatalf("count.index read = %#v, want TargetBackendUID=tb-repo-owner", got)
+		}
+		if got.LocatorHash != expectedLocatorHash("tfstate-a", "env/0/terraform.tfstate") {
+			t.Fatalf("count.index LocatorHash = %q, want exact env/0 locator hash", got.LocatorHash)
+		}
+		rejected := run(t, `data.terraform_remote_state.stack_a["qa"]`, []queueFakeRows{
+			{rows: [][]any{{[]byte(countHCL)}}},
+		})
+		if rejected.TargetBackendUID != "" {
+			t.Fatalf("non-numeric count.index read = %#v, want unresolved", rejected)
+		}
+	})
+
+	t.Run("no instance key stays unresolved", func(t *testing.T) {
+		t.Parallel()
+		got := run(t, "data.terraform_remote_state.stack_a", []queueFakeRows{
+			{rows: [][]any{{[]byte(forEachHCL)}}},
+		})
+		if got.TargetBackendUID != "" || got.Ambiguous {
+			t.Fatalf("unkeyed for_each read = %#v, want unresolved with no target", got)
+		}
+		if got.BackendKind != "s3" {
+			t.Fatalf("unkeyed for_each read BackendKind = %q, want s3 retained from HCL for unresolved telemetry", got.BackendKind)
+		}
+	})
+
+	t.Run("unsupported interpolation stays unresolved", func(t *testing.T) {
+		t.Parallel()
+		varKeyHCL := strings.ReplaceAll(forEachHCL, "${each.key}", "${var.env}")
+		got := run(t, `data.terraform_remote_state.stack_a["qa"]`, []queueFakeRows{
+			{rows: [][]any{{[]byte(varKeyHCL)}}},
+		})
+		if got.TargetBackendUID != "" {
+			t.Fatalf("unsupported-template read = %#v, want no target", got)
+		}
+	})
+}
+
+// TestHCLRemoteStateSameRepoMultiEnvOwnersDisambiguate pins the reader
+// environment propagation for the one-repo shape (#13585 Wave 1A): a single
+// owning repository declares one interpolated-bucket backend whose dev/qa/prod
+// tfvars evaluate to per-environment buckets sharing one state key. Both
+// same-bucket (Tier 1) and cross-bucket same-environment (Tier 3) QA readers
+// resolve cleanly with the QA locator hash, while an uncontextualized reader
+// stays fail-closed (Ambiguous) and a non-matching environment stays unresolved.
+func TestHCLRemoteStateSameRepoMultiEnvOwnersDisambiguate(t *testing.T) {
+	t.Parallel()
+
+	owners := [][]any{
+		backendRow("repo-net", "${var.aws_profile}-terraform-state", false),
+	}
+	varInputs := [][]any{
+		{"repository:repo-net", "gen-repo-net", "repo-net", "envs/dev.tfvars", "aws_profile = \"acme-dev\"\n", []byte(`[]`)},
+		{"repository:repo-net", "gen-repo-net", "repo-net", "envs/qa.tfvars", "aws_profile = \"acme-qa\"\n", []byte(`[]`)},
+		{"repository:repo-net", "gen-repo-net", "repo-net", "envs/prod.tfvars", "aws_profile = \"acme-prod\"\n", []byte(`[]`)},
+	}
+
+	t.Run("matching reader bucket and environment resolves QA owner", func(t *testing.T) {
+		t.Parallel()
+		got := runRemoteStateKeyFixtureWithContext(
+			t,
+			interpolatedBucketDataSource,
+			[][]any{{"state-scope-consumer", "s3://acme-qa-terraform-state/app/terraform.tfstate", "qa", []byte(`{}`)}},
+			owners,
+			varInputs,
+		)
+		if got.Ambiguous || got.TargetBackendUID != "tb-repo-net" {
+			t.Fatalf("same-repo multi-env read = %#v, want TargetBackendUID=tb-repo-net", got)
+		}
+		if got.LocatorHash != expectedLocatorHash("acme-qa-terraform-state", "stack-a/terraform.tfstate") {
+			t.Fatalf("same-repo multi-env LocatorHash = %q, want QA exact locator hash", got.LocatorHash)
+		}
+	})
+
+	t.Run("different reader bucket disambiguates via reader environment", func(t *testing.T) {
+		t.Parallel()
+		got := runRemoteStateKeyFixtureWithContext(
+			t,
+			interpolatedBucketDataSource,
+			[][]any{{"state-scope-consumer", "s3://app-qa-state/app/terraform.tfstate", "qa", []byte(`{}`)}},
+			owners,
+			varInputs,
+		)
+		if got.Ambiguous || got.TargetBackendUID != "tb-repo-net" {
+			t.Fatalf("cross-bucket env read = %#v, want TargetBackendUID=tb-repo-net", got)
+		}
+		if got.LocatorHash != expectedLocatorHash("acme-qa-terraform-state", "stack-a/terraform.tfstate") {
+			t.Fatalf("cross-bucket env LocatorHash = %q, want QA exact locator hash", got.LocatorHash)
+		}
+	})
+
+	t.Run("uncontextualized reader stays ambiguous fail-closed", func(t *testing.T) {
+		t.Parallel()
+		got := runRemoteStateKeyFixtureWithContext(
+			t,
+			interpolatedBucketDataSource,
+			[][]any{{"state-scope-consumer", "", "", []byte(`{}`)}},
+			owners,
+			varInputs,
+		)
+		if !got.Ambiguous || got.TargetBackendUID != "" {
+			t.Fatalf("uncontextualized multi-env read = %#v, want Ambiguous=true with no target", got)
+		}
+	})
+
+	t.Run("non-matching environment stays fail-closed", func(t *testing.T) {
+		t.Parallel()
+		got := runRemoteStateKeyFixtureWithContext(
+			t,
+			interpolatedBucketDataSource,
+			[][]any{{"state-scope-consumer", "s3://app-staging-state/app/terraform.tfstate", "staging", []byte(`{}`)}},
+			owners,
+			varInputs,
+		)
+		if got.TargetBackendUID != "" || !got.Ambiguous {
+			t.Fatalf("non-matching env read = %#v, want Ambiguous=true with no target", got)
+		}
+	})
+}
+
+// TestParseRemoteStateReadsFullyRedactedRetainsRead pins that a state
+// snapshot resource whose backend/config attributes are 100% redacted
+// (unknown_provider_schema marker objects) still yields a remote-state read
+// evidence row — with no backend kind, locator, or unredacted coordinates —
+// so HCL enrichment can run on it instead of the read being dropped.
+func TestParseRemoteStateReadsFullyRedactedRetainsRead(t *testing.T) {
+	t.Parallel()
+
+	redacted := map[string]any{"marker": "redacted:hmac-sha256:ignored", "reason": "unknown_provider_schema", "source": "terraform_state"}
+	rows := []rawStateFactRow{{
+		ScopeID: "state-scope-qa",
+		Lineage: "lineage-qa",
+		Decoded: stateResourcePayloadJSON{
+			Mode:    "data",
+			Type:    "terraform_remote_state",
+			Address: "data.terraform_remote_state.stack_a",
+			Attributes: stateAttributesJSON{
+				Backend: redacted,
+				Config:  map[string]any{"bucket": redacted, "key": redacted},
+			},
+		},
+	}}
+	reads, coords := parseRemoteStateReadsWithCoords(rows)
+	if len(reads) != 1 {
+		t.Fatalf("reads = %#v, want 1 retained redacted read", reads)
+	}
+	if reads[0].BackendKind != "" || reads[0].LocatorHash != "" || len(coords) != 0 {
+		t.Fatalf("redacted read = %#v coords=%v, want no kind/locator/coords", reads[0], coords)
+	}
+	if reads[0].StateResourceUID == "" {
+		t.Fatalf("redacted read has no StateResourceUID: %#v", reads[0])
+	}
+}

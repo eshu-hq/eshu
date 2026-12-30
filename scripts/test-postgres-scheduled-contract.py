@@ -135,15 +135,9 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
 
     def test_tfstate_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["tfstate"],
-            "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate",
-        )
+        self.assertEqual(CONTRACT.PACKAGES["tfstate"], "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate")
         self.assertEqual(CONTRACT.DSNS["tfstate"], "ESHU_POSTGRES_DSN")
-        self.assertEqual(
-            CONTRACT.DATABASES["tfstate"],
-            "eshu_tfstate_scheduled",
-        )
+        self.assertEqual(CONTRACT.DATABASES["tfstate"], "eshu_tfstate_scheduled")
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["tfstate"], (2, 2))
         workflow_text = (ROOT / "specs" / "ci-pr-workflows.d" / "postgres-scheduled-live.yml").read_text(encoding="utf-8")
         for target in (
@@ -153,6 +147,8 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "go/internal/storage/postgres/tfstate/cross_stack_lookup_producer_test.go",
             "go/internal/storage/postgres/tfstate/cross_stack_lookup_sql.go",
             "go/internal/storage/postgres/tfstate/cross_stack_remote_state.go",
+            "go/internal/storage/postgres/tfstate/cross_stack_remote_state_context.go",
+            "go/internal/storage/postgres/tfstate/cross_stack_remote_state_fallback.go",
             "go/internal/storage/postgres/tfstate/drift_evidence.go",
             "go/internal/storage/postgres/tfstate/drift_evidence_sql.go",
         ):

@@ -178,11 +178,9 @@ func (s CrossStackStore) enrichRemoteStateFromHCLAndStateKeys(
 		pendingByCommit[ck] = append(pendingByCommit[ck], i)
 		consumerRepoByCommit[ck] = strings.TrimSpace(res.Anchor.RepoID)
 	}
+	anchored := anchoredReadIndexes(pendingByCommit)
 	if len(pendingByCommit) == 0 {
-		if len(keyFallback) == 0 {
-			return nil
-		}
-		return s.applyRemoteStateKeyFallback(ctx, keyFallback, scopeContexts, evidence.RemoteStateReads)
+		return s.applyKeyFallbackWithCorpus(ctx, anchored, scopeContexts, keyFallback, evidence.RemoteStateReads)
 	}
 
 	commits := make([]commitKey, 0, len(pendingByCommit))
@@ -228,6 +226,10 @@ func (s CrossStackStore) enrichRemoteStateFromHCLAndStateKeys(
 				continue
 			}
 			rr.BackendKind = cand.backendKind
+			cand, ok = s.resolveHCLKeyTemplate(ctx, cand, *rr)
+			if !ok {
+				continue
+			}
 			if cand.stateKey != "" {
 				keyFallback[idx] = tfstatebackend.StateKeyRequest{
 					Key:               tfstatebackend.BackendStateKey{BackendKind: cand.backendKind, StateKey: cand.stateKey},
@@ -259,22 +261,23 @@ func (s CrossStackStore) enrichRemoteStateFromHCLAndStateKeys(
 		}
 	}
 	applyRemoteStateBackendResolutions(resolutions, evidence.RemoteStateReads)
-	return s.applyRemoteStateKeyFallback(ctx, keyFallback, scopeContexts, evidence.RemoteStateReads)
+	return s.applyKeyFallbackWithCorpus(ctx, anchored, scopeContexts, keyFallback, evidence.RemoteStateReads)
 }
 
-// hclRemoteStateLocator is the HCL-side locator for one remote-state address.
-// locatorHash is set when bucket and key are both literal; stateKey (with
-// bucket/bucketExact) is set whenever the key is a literal, so the
-// unique-key fallback can run when the exact locator finds no owner.
+// hclRemoteStateLocator is the HCL-side locator for one remote-state address:
+// locatorHash set when bucket and key are both literal, stateKey (with
+// bucket/bucketExact) whenever the key is literal, stateKeyTemplate for an
+// each.key/count.index key resolved per instance at enrichment.
 type hclRemoteStateLocator struct {
-	backendKind   string
-	locatorHash   string
-	stateKey      string
-	bucket        string
-	bucketExact   bool
-	readerAccount string
-	readerEnv     string
-	ambiguous     bool
+	backendKind      string
+	locatorHash      string
+	stateKey         string
+	stateKeyTemplate string
+	bucket           string
+	bucketExact      bool
+	readerAccount    string
+	readerEnv        string
+	ambiguous        bool
 }
 
 // applyRemoteStateKeyFallback resolves reads the exact locator left without a
@@ -302,7 +305,7 @@ func (s CrossStackStore) applyRemoteStateKeyFallback(
 			continue
 		}
 		pending = append(pending, idx)
-		if !req.BucketExact && req.ReaderBucket == "" && strings.TrimSpace(rr.StateScopeID) != "" {
+		if !req.BucketExact && strings.TrimSpace(rr.StateScopeID) != "" {
 			if _, cached := scopeContexts[rr.StateScopeID]; !cached {
 				if _, seen := missingScopeSet[rr.StateScopeID]; !seen {
 					missingScopeSet[rr.StateScopeID] = struct{}{}
@@ -434,7 +437,14 @@ func (s CrossStackStore) loadHCLRemoteStateLocators(
 			cfg, _ := entry["remote_state_config"].(map[string]any)
 			locatorHash := remoteStateLocatorHash(backendKind, cfg)
 			stateKey, bucket, bucketExact := remoteStateKeyLocator(backendKind, entry)
-			if dataName == "" || backendKind == "" || (locatorHash == "" && stateKey == "") {
+			stateKeyTemplate := remoteStateKeyTemplate(backendKind, entry)
+			if stateKeyTemplate != "" {
+				locatorHash = "" // per-instance locator is computed at enrichment, never from the raw template
+				bucket, bucketExact = remoteStateBucketLocator(entry)
+			} else if strings.Contains(CoerceJSONString(cfg["bucket"]), "${") || strings.Contains(CoerceJSONString(cfg["key"]), "${") {
+				locatorHash = "" // an interpolated cfg bucket/key hashes the raw expression, not a state object
+			}
+			if dataName == "" || backendKind == "" || (locatorHash == "" && stateKey == "" && stateKeyTemplate == "") {
 				continue
 			}
 			filePath := strings.TrimSpace(CoerceJSONString(entry["path"]))
@@ -449,13 +459,14 @@ func (s CrossStackStore) loadHCLRemoteStateLocators(
 			}
 			readerAccount, readerEnv := coretfstate.ExtractScopeContext(bucket, "", filePath, cfgVars)
 			next := hclRemoteStateLocator{
-				backendKind:   backendKind,
-				locatorHash:   locatorHash,
-				stateKey:      stateKey,
-				bucket:        bucket,
-				bucketExact:   bucketExact,
-				readerAccount: readerAccount,
-				readerEnv:     readerEnv,
+				backendKind:      backendKind,
+				locatorHash:      locatorHash,
+				stateKey:         stateKey,
+				stateKeyTemplate: stateKeyTemplate,
+				bucket:           bucket,
+				bucketExact:      bucketExact,
+				readerAccount:    readerAccount,
+				readerEnv:        readerEnv,
 			}
 
 			dir := path.Dir(filePath)

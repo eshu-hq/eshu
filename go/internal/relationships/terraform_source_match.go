@@ -231,7 +231,7 @@ func matchTerraformModuleSource(
 	case isPrivateTerraformRegistryModuleSource(normalized):
 		matches = filterTerraformPrivateRegistryMatches(matcher.match(normalized, sourceRepoID), matcher)
 	default:
-		matches = filterTerraformLocalPathMatches(normalized, matcher.match(normalized, sourceRepoID), matcher)
+		matches = filterTerraformLocalPathMatches(normalized, filePath, matcher.match(normalized, sourceRepoID), matcher)
 	}
 
 	var evidence []EvidenceFact
@@ -352,7 +352,7 @@ func entryHasConflictingQualifiedAlias(entry CatalogEntry, repoToken string, url
 	return false
 }
 
-func filterTerraformLocalPathMatches(normalized string, matches []catalogMatch, matcher *catalogMatcher) []catalogMatch {
+func filterTerraformLocalPathMatches(normalized, filePath string, matches []catalogMatch, matcher *catalogMatcher) []catalogMatch {
 	if len(matches) == 0 {
 		return nil
 	}
@@ -369,10 +369,61 @@ func filterTerraformLocalPathMatches(normalized string, matches []catalogMatch, 
 			if aliasOwnerCount(matcher, aliasTokens) != 1 {
 				continue
 			}
+			if parentRelativeBareDirTokenMatch(normalized, filePath, aliasTokens[0]) {
+				continue
+			}
 		}
 		filtered = append(filtered, match)
 	}
 	return filtered
+}
+
+// parentRelativeBareDirTokenMatch reports whether a parent-relative (`../`)
+// local path matched only because a bare single-token alias names a non-final
+// directory segment that is not a genuine sibling-repository root (#13585 Wave
+// 1A).
+//
+// Two parent-relative shapes exist:
+//  1. Repo-internal (`envs/prod/main.tf` -> `../../s3/bucket/default` or
+//     `../../modules/v1.2.3/s3/bucket/default`): resolving normalized against
+//     filePath's directory stays inside the calling repository. Only the final
+//     segment (the module directory itself, e.g.
+//     `../../local-modules/payment-api`) may match a bare single-token alias;
+//     an intermediate directory segment is layout coincidence, not a
+//     cross-repo reference.
+//  2. Sibling-repo escape (`terragrunt.hcl` -> `../payments-service/modules/app`,
+//     or `envs/prod/terragrunt.hcl` -> `../../../payments-service/modules/app`):
+//     resolving normalized against filePath's directory climbs exactly one
+//     level above the calling repository root (`../<sibling>/...`). In that
+//     shape the first segment immediately after `../` names the sibling
+//     repository (in addition to the final segment); deeper intermediate
+//     segments (`../modules/v1.2.3/s3bucket/bucket/default`) or multi-level
+//     escapes (`../../...`) are rejected.
+func parentRelativeBareDirTokenMatch(normalized, filePath, token string) bool {
+	if !isParentRelativeTerraformPath(normalized) {
+		return false
+	}
+	segments := scopedPathSegments(normalized)
+	if len(segments) == 0 {
+		return false
+	}
+	if segments[len(segments)-1] == token {
+		return false
+	}
+	cleanedFile := strings.TrimLeft(strings.ReplaceAll(strings.TrimSpace(filePath), "\\", "/"), "/")
+	cleanedFile = path.Clean(cleanedFile)
+	dir := "."
+	if cleanedFile != "" && cleanedFile != "." && cleanedFile != ".." && !strings.HasPrefix(cleanedFile, "../") {
+		dir = path.Dir(cleanedFile)
+	}
+	resolved := path.Clean(path.Join(dir, normalized))
+	if strings.HasPrefix(resolved, "../") && !strings.HasPrefix(resolved, "../../") {
+		siblingSegments := scopedPathSegments(strings.TrimPrefix(resolved, "../"))
+		if len(siblingSegments) > 0 && siblingSegments[0] == token {
+			return false
+		}
+	}
+	return true
 }
 
 func hasTokenSuffix(haystack, suffix []string) bool {

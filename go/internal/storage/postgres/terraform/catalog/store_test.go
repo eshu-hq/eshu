@@ -364,3 +364,145 @@ func TestReaderGrantPredicateAppliedAcrossAllReadQueries(t *testing.T) {
 		}
 	}
 }
+
+// TestReaderModuleQueriesExcludeUnresolvedInterpolationSources is the Wave 1A
+// (#13585) regression for dormant `${feature.*}` catalog rows: every module
+// read must exclude rows whose normalized_source still carries an unresolved
+// `${` interpolation, while never filtering on the raw source (a clean
+// `?ref=${...}` row normalizes cleanly and must stay visible).
+func TestReaderModuleQueriesExcludeUnresolvedInterpolationSources(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	q := &recordingQueryer{}
+	reader := NewReader(q)
+
+	for _, gb := range []string{GroupByNone, GroupBySource, GroupBySourceVersion, GroupByRepo} {
+		if _, err := reader.ListModules(ctx, ModuleFilter{GroupBy: gb}); err != nil {
+			t.Fatalf("ListModules(group_by=%s): %v", gb, err)
+		}
+	}
+	if _, err := reader.CountExcludedModules(ctx, ModuleFilter{VersionBounds: []int{5}}); err != nil {
+		t.Fatalf("CountExcludedModules(): %v", err)
+	}
+	if _, err := reader.ListModuleConsumerCounts(ctx, []string{"github.com/acme/net-modules//vpc"}, ModuleFilter{}); err != nil {
+		t.Fatalf("ListModuleConsumerCounts(): %v", err)
+	}
+
+	if len(q.queries) != 6 {
+		t.Fatalf("query count = %d, want 6 module reads", len(q.queries))
+	}
+	for _, rq := range q.queries {
+		if !strings.Contains(rq.query, "d.normalized_source NOT LIKE '%${%'") {
+			t.Fatalf("query %s missing unresolved-interpolation exclusion on normalized_source:\n%s", rq.summary, rq.query)
+		}
+		if strings.Contains(rq.query, "d.source NOT LIKE") || strings.Contains(rq.query, "d.raw_version NOT LIKE") {
+			t.Fatalf("query %s filters on raw source/version instead of normalized_source only:\n%s", rq.summary, rq.query)
+		}
+	}
+}
+
+// TestWriterReplaceScopeGenerationRetractsStaleModuleRows proves a
+// re-projection retracts stale rows (e.g. dormant `${feature.*}` rows the
+// current extractor no longer emits): the slice DELETE runs inside the same
+// transaction and a re-run with no module rows inserts nothing back.
+func TestWriterReplaceScopeGenerationRetractsStaleModuleRows(t *testing.T) {
+	t.Parallel()
+
+	tx := &recordingTx{}
+	writer := NewWriter(&recordingBeginner{tx: tx})
+	if err := writer.ReplaceScopeGeneration(context.Background(), "git:repo-qa", "gen-2", nil, nil); err != nil {
+		t.Fatalf("ReplaceScopeGeneration() error = %v", err)
+	}
+	if !tx.committed || tx.rolledBack {
+		t.Fatalf("tx committed=%v rolledBack=%v, want committed=true rolledBack=false", tx.committed, tx.rolledBack)
+	}
+	if len(tx.execs) != 3 {
+		t.Fatalf("exec count = %d, want 3 (lock + 2 deletes, no inserts): %q", len(tx.execs), tx.execs)
+	}
+	if !strings.Contains(tx.execs[2], "DELETE FROM terraform_module_declarations WHERE scope_id = $1 AND generation_id = $2") {
+		t.Fatalf("exec[2] = %q, want module slice delete", tx.execs[2])
+	}
+	for _, exec := range tx.execs {
+		if strings.Contains(exec, "INSERT INTO terraform_module_declarations") {
+			t.Fatalf("re-projection with no modules must not reinsert stale rows: %q", exec)
+		}
+	}
+}
+
+type sliceRows struct {
+	rows [][]any
+	pos  int
+}
+
+func (r *sliceRows) Next() bool {
+	if r.pos >= len(r.rows) {
+		return false
+	}
+	r.pos++
+	return true
+}
+
+func (r *sliceRows) Scan(dest ...any) error {
+	row := r.rows[r.pos-1]
+	for i, d := range dest {
+		switch p := d.(type) {
+		case *string:
+			*p, _ = row[i].(string)
+		case *[]byte:
+			*p, _ = row[i].([]byte)
+		}
+	}
+	return nil
+}
+
+func (r *sliceRows) Err() error   { return nil }
+func (r *sliceRows) Close() error { return nil }
+
+type fixedRowsQueryer struct {
+	rows    [][]any
+	queries []string
+}
+
+func (q *fixedRowsQueryer) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+	q.queries = append(q.queries, query)
+	return &sliceRows{rows: q.rows}, nil
+}
+
+// TestListActiveUsesModuleRelationshipsReturnsAllSubdirSourceRefs is the
+// reader half of the Wave 1A (#13585) `//vpc` regression: an active
+// USES_MODULE edge whose evidence preview carries >=6 `//subdir` source refs
+// to the same module repo must come back whole, with the 6th+ subdir (`//vpc`)
+// present, so downstream resolved_repo_id enrichment can see it.
+func TestListActiveUsesModuleRelationshipsReturnsAllSubdirSourceRefs(t *testing.T) {
+	t.Parallel()
+
+	subdirs := []string{"account_config", "backup", "cloudtrail", "config", "detective_standalone", "guardduty", "kms", "vpc"}
+	var preview strings.Builder
+	preview.WriteString(`{"evidence_kinds":["TERRAFORM_MODULE_SOURCE"],"evidence_preview":[`)
+	for i, sub := range subdirs {
+		if i > 0 {
+			preview.WriteString(",")
+		}
+		preview.WriteString(`{"kind":"TERRAFORM_MODULE_SOURCE","confidence":0.98,"details":{"source_ref":"git@github.com:acme/net-modules.git//` + sub + `?ref=v1.0.0"}}`)
+	}
+	preview.WriteString(`]}`)
+
+	q := &fixedRowsQueryer{rows: [][]any{{"repo-consumer", "repo-net", []byte(preview.String())}}}
+	reader := NewReader(q)
+	edges, err := reader.ListActiveUsesModuleRelationships(context.Background(), []string{"repo-consumer"})
+	if err != nil {
+		t.Fatalf("ListActiveUsesModuleRelationships() error = %v", err)
+	}
+	if len(edges) != 1 || edges[0].SourceRepoID != "repo-consumer" || edges[0].TargetRepoID != "repo-net" {
+		t.Fatalf("edges = %+v, want one repo-consumer -> repo-net edge", edges)
+	}
+	for _, sub := range subdirs {
+		if !strings.Contains(string(edges[0].DetailsJSON), "//"+sub) {
+			t.Fatalf("DetailsJSON missing source_ref subdir //%s: %s", sub, edges[0].DetailsJSON)
+		}
+	}
+	if len(q.queries) != 1 || !strings.Contains(q.queries[0], "rg.status = 'active'") {
+		t.Fatalf("queries = %q, want one active-generation USES_MODULE query", q.queries)
+	}
+}

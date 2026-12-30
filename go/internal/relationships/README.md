@@ -82,7 +82,7 @@ must contain `/` (registry or org scoped); bare placeholders emit nothing.
 Explicit `./` and `/` Kustomize refs are dropped, while `../` and remote
 refs stay.
 
-Terraform module sources (`terraform_source_match.go`) drop same-repo `./` paths, reject unresolved `${...}`/`{{...}}`/bare `$IDENT` placeholders (`hasUnresolvedTerraformPlaceholder`), and strip `//subdir` plus `?ref=`/`#fragment` before qualified git suffix matching. A `../` single-token alias needs the scoped length floor, a non-generic token (`bucket`, `module`, `modules`, `local-modules`, `terraform` excluded), and exactly one catalog owner; qualified git and private-registry winners likewise fail closed unless the winning alias is uniquely owned, counted before self-exclusion so duplicate aliases never emit an edge.
+Terraform module sources (`terraform_source_match.go`) drop same-repo `./` paths, reject unresolved `${...}`/`{{...}}`/bare `$IDENT` placeholders (`hasUnresolvedTerraformPlaceholder`), and strip `//subdir` plus `?ref=`/`#fragment` before qualified git suffix matching. A `../` single-token alias needs the scoped length floor, a non-generic token (`bucket`, `module`, `modules`, `local-modules`, `terraform` excluded), and exactly one catalog owner; repo-internal `../` paths match a bare single-token alias only on the final segment (preventing intermediate directories such as `../../s3/bucket/default` or `../../modules/<ver>/s3/bucket/default` from matching), while an exact one-level sibling-repo escape (`../<sibling>/...` relative to the file's directory) also accepts the leading sibling segment. Qualified git and private-registry winners likewise fail closed unless the winning alias is uniquely owned, counted before self-exclusion so duplicate aliases never emit an edge.
 
 Crossplane package evidence (`crossplane_package_evidence.go`)
 runs before the artifact-type switch, because a package manifest can share a
@@ -147,6 +147,7 @@ Raw `.tf`/`.tofu`/`.tf.json`/`.tofu.json` content is read by `tfconfig`.
 explicit assertion overrides from `Assertion` values, filters by
 `confidenceThreshold` (default `DefaultConfidenceThreshold` = 0.75), and
 returns both the candidate list and the promoted `ResolvedRelationship` slice.
+Candidate `evidence_preview` keeps five content-ordered facts for most types, while `USES_MODULE` keeps up to 64 deterministically sorted distinct `source_ref` entries so downstream `resolved_repo_id` enrichment sees 6th+ `//subdir` sources.
 Inferred candidate confidence starts with the strongest evidence fact, then
 adds bounded corroboration from distinct facts in the same bucket. A single
 fact stays at its per-fact confidence; corroborating facts are combined with a

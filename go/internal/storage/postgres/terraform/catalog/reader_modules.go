@@ -110,7 +110,7 @@ func (r *Reader) ListModuleConsumerCounts(
 	}
 
 	var b sqlBuilder
-	b.addCond("d.normalized_source = ANY(" + b.addArg(array.StringArray(sources)) + "::text[])")
+	b.addCond("d.normalized_source = ANY(" + b.addArg(array.StringArray(sources)) + "::text[]) AND d.normalized_source NOT LIKE '%${%'")
 	b.appendGrantPredicate(filter.Scoped, filter.AllowedRepoIDs, filter.AllowedScopeIDs)
 
 	query := `SELECT d.normalized_source, COUNT(DISTINCT NULLIF(d.repo_id, '')) AS consumer_count
@@ -193,6 +193,7 @@ ORDER BY rr.source_repo_id ASC, rr.target_repo_id ASC, rr.resolved_id ASC`
 }
 
 func appendModuleBasePredicates(b *sqlBuilder, filter ModuleFilter) {
+	b.addCond("d.normalized_source NOT LIKE '%${%'")
 	if norm := strings.TrimSpace(filter.Source); norm != "" {
 		b.addCond("d.normalized_source = " + b.addArg(norm))
 	}
