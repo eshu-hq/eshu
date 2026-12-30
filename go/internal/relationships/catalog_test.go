@@ -236,6 +236,17 @@ func TestMatchesEntryRequiresAliasBoundary(t *testing.T) {
 	}
 }
 
+// matchesEntry checks if a candidate string matches any alias of a catalog entry.
+// Returns the matched alias or empty string.
+func matchesEntry(candidate string, entry CatalogEntry) string {
+	matcher := newCatalogMatcher([]CatalogEntry{entry})
+	matches := matcher.match(candidate, "")
+	if len(matches) == 0 {
+		return ""
+	}
+	return matches[0].alias
+}
+
 func TestMatchesEntryPreservesPrivateTerraformRegistryAlias(t *testing.T) {
 	t.Parallel()
 

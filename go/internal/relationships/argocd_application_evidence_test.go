@@ -104,12 +104,12 @@ func TestArgoCDDocumentParseFileEmitsNoEvidence(t *testing.T) {
 		t.Fatal("runtime.Caller(0) failed; cannot locate the package directory")
 	}
 	const name = "argocd_document_parse.go"
-	path := filepath.Join(filepath.Dir(thisFile), name)
+	parseSourceFile := filepath.Join(filepath.Dir(thisFile), name)
 
 	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, path, nil, 0)
+	file, err := parser.ParseFile(fset, parseSourceFile, nil, 0)
 	if err != nil {
-		t.Fatalf("parse %s: %v", path, err)
+		t.Fatalf("parse %s: %v", parseSourceFile, err)
 	}
 
 	// Local names that ARE evidence: `type parsedEvidence = []EvidenceFact` and
@@ -142,7 +142,7 @@ func TestArgoCDDocumentParseFileEmitsNoEvidence(t *testing.T) {
 			}
 			t.Errorf("%s: %s returns evidence; this file parses documents and %s owns emission. "+
 				"Putting emission here is how the original file ratcheted past the 500-line cap.",
-				path, fn.Name.Name, "argocd_evidence.go")
+				parseSourceFile, fn.Name.Name, "argocd_evidence.go")
 		}
 	}
 }

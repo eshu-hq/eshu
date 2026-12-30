@@ -301,17 +301,6 @@ func (matcher *catalogMatcher) remoteURLMatches(normalizedURL string) []CatalogE
 	return matches
 }
 
-// matchesEntry checks if a candidate string matches any alias of a catalog entry.
-// Returns the matched alias or empty string.
-func matchesEntry(candidate string, entry CatalogEntry) string {
-	matcher := newCatalogMatcher([]CatalogEntry{entry})
-	matches := matcher.match(candidate, "")
-	if len(matches) == 0 {
-		return ""
-	}
-	return matches[0].alias
-}
-
 // genericScopedAliasTokens are single tokens too generic to name a deployment
 // or module source on scoped matching legs, even as a full path segment. A
 // repository literally named with one of these words must be reached through a
