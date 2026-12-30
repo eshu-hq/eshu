@@ -151,6 +151,13 @@ commit gomod
 out="$(ESHU_FUZZ_ROOT="${repo}" ESHU_FUZZ_CHANGED_FROM=HEAD~1 bash "${runner}" --list)"
 [[ "${out}" == *" FuzzHolds" ]] || fail "a go.mod change did not select every target: ${out}"
 
+mkdir -p "${repo}/.github/workflows"
+printf 'name: Go Quality\n' >"${repo}/.github/workflows/go-quality.yml"
+git -C "${repo}" add .github/workflows/go-quality.yml
+commit workflow
+out="$(ESHU_FUZZ_ROOT="${repo}" ESHU_FUZZ_CHANGED_FROM=HEAD~1 bash "${runner}" --list)"
+[[ "${out}" == *" FuzzHolds" ]] || fail "a go-quality.yml change did not select every target: ${out}"
+
 status=0
 ESHU_FUZZ_ROOT="${repo}" ESHU_FUZZ_CHANGED_FROM=no-such-rev bash "${runner}" --list >"${work}/badrev.log" 2>&1 || status=$?
 [[ "${status}" -eq 1 ]] || fail "an unknown base revision exited ${status}, want 1"

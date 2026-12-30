@@ -68,7 +68,7 @@ class TaggedBuildBudgetTest(unittest.TestCase):
                 self.assertFalse(step.get("continue-on-error", False))
 
     def test_registry_declares_nightly_workflow(self) -> None:
-        """specs/ci-gates.d tracks maintenance-scheduled.yml as a scheduled workflow."""
+        """specs/ci-gates.d tracks maintenance-scheduled.yml and tagged-builds is cron-wired."""
         tracked = set()
         for fragment in (ROOT / "specs/ci-gates.d").glob("gates-*.yaml"):
             doc = json.loads(subprocess.check_output(
@@ -80,6 +80,13 @@ class TaggedBuildBudgetTest(unittest.TestCase):
                 if wf:
                     tracked.add(wf)
         self.assertIn("maintenance-scheduled.yml", tracked)
+        wf = load_workflow()
+        crons = [entry.get("cron") for entry in wf["on"]["schedule"]]
+        self.assertIn("15 7 * * *", crons)
+        job = wf["jobs"]["tagged-builds"]
+        self.assertIn("15 7 * * *", job["if"])
+        self.assertIn("tagged-builds", job["if"])
+        self.assertIn("tagged-builds", wf["on"]["workflow_dispatch"]["inputs"]["task"]["options"])
 
     def test_restore_outcomes_preserve_or_discard_partial_cache(self) -> None:
         """Execute the real diagnostic step on isolated partial-cache fixtures."""
