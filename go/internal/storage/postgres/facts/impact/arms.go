@@ -31,6 +31,12 @@ const (
 	groupRepository
 	// groupFile arms are gated to file and the JS/TS language filter.
 	groupFile
+	// groupKubernetesCorrelation arms are gated to
+	// reducer_kubernetes_correlation (#13543): source_digest and
+	// candidate_source_digests are identity keys only on that kind, so
+	// they must not become ungated arms every other kind (and the #5237
+	// file-kind gate premise) has to answer for.
+	groupKubernetesCorrelation
 )
 
 // arm is one disjunct of the retired predicate.
@@ -102,6 +108,19 @@ func retiredArms() []arm {
 		payloadArm(groupUngated, "artifact_digest", SubjectDigests),
 		payloadArm(groupUngated, "referrer_digest", SubjectDigests),
 		payloadArm(groupUngated, "resolved_digest", SubjectDigests),
+		// source_digest and candidate_source_digests joined after the
+		// retired statement (#13543): reducer_kubernetes_correlation names
+		// the running digest it decided on in source_digest, and an
+		// ambiguous decision stores source_digest="" with the candidate
+		// set in candidate_source_digests. The source_digest arm is served
+		// by the kubernetes_correlation_source_digest key probe; the
+		// candidate arm has no probe and rides the foreign-key guard, so
+		// ambiguous decisions load for missing-evidence reporting while
+		// evaluate keeps attribution fail-closed.
+		payloadArm(groupKubernetesCorrelation, "source_digest", SubjectDigests),
+		{group: groupKubernetesCorrelation, key: "candidate_source_digests", param: SubjectDigests, render: func(b *binder) string {
+			return "fact.payload->'candidate_source_digests' ?| " + b.list(SubjectDigests)
+		}},
 		payloadArm(groupUngated, "cpe", ProductCriteria),
 		payloadArm(groupUngated, "criteria", ProductCriteria),
 		payloadArm(groupUngated, "document_id", DocumentIDs),
@@ -168,6 +187,8 @@ func (a arm) applies(kind string) bool {
 		return false
 	case groupFile:
 		return kind == KindFile
+	case groupKubernetesCorrelation:
+		return kind == KindKubernetesCorrelation
 	default:
 		return false
 	}
@@ -256,6 +277,10 @@ func retiredDisjunction(b *binder) string {
 			flushRepository()
 			flushFile()
 			parts = append(parts, "(fact.fact_kind = '"+KindSuppression+"' AND "+rendered+")")
+		case candidate.group == groupKubernetesCorrelation:
+			flushRepository()
+			flushFile()
+			parts = append(parts, "(fact.fact_kind = '"+KindKubernetesCorrelation+"' AND "+rendered+")")
 		default:
 			flushRepository()
 			flushFile()

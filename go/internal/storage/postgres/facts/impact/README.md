@@ -12,7 +12,7 @@ This package generates the replacement from one table:
 
 | Piece | What it is |
 | --- | --- |
-| `Kinds()` | The 21 scanned kinds, each with a class and the census row that justified it. |
+| `Kinds()` | The 22 scanned kinds (the retired 21 plus `reducer_kubernetes_correlation`, #13543), each with a class and the census row that justified it. |
 | `Branches()` | One id-resolution statement per (kind group, key) or per bounded kind, with its anchor index, bind order, and the inputs that gate it. |
 | `NewIndexes()` | The 14 anchors the v1 baseline (`001_baseline.sql`) creates, one `CREATE INDEX` statement per anchor. |
 | `GuardPredicate()` | The foreign-key guard: growth and file rows that carry a key their branch does not probe. |
@@ -52,8 +52,17 @@ This package generates the replacement from one table:
 ## Classes
 
 - Growth (vulnerability catalog, registry, SBOM, OCI, CI/CD, consumption,
-  provider alerts): one key probe per contract-carried key. A key the
-  contract never carries is a guard cell.
+  provider alerts, Kubernetes correlation): one key probe per
+  contract-carried key. A key the contract never carries is a guard cell.
+  `reducer_kubernetes_correlation` probes `source_digest` on
+  `fact_records_kubernetes_correlation_image_lookup_idx` (#13543).
+  Ambiguous decisions store `source_digest=""` with the candidate set in
+  `candidate_source_digests`; that array arm is gated to the kind and has
+  no probe, so ambiguous rows load through the guard for
+  missing-evidence reporting while attribution stays fail-closed in the
+  evaluator. Serving them in production needs the guard index rebuilt
+  with the new kind's `WHEN` arm (a migrations change, tracked outside
+  this package).
   Every key probe on `cve_lookup_v2`, today `vulnerability_cve_id` and
   `vulnerability_upstream_cve_id`, binds at most `MaxCVEIDsPerStatement` (120)
   ids per statement. The upstream probe is a second probe on

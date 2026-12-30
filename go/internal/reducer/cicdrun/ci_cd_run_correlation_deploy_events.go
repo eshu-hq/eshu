@@ -4,6 +4,7 @@
 package cicdrun
 
 import (
+	"net/url"
 	"strings"
 
 	cicdrunv1 "github.com/eshu-hq/eshu-sdk/factschema/cicdrun/v1"
@@ -12,12 +13,14 @@ import (
 )
 
 // decodedCICDDeploymentEvent pairs a ci.deployment_event envelope with its
-// once-decoded typed value. A deployment event carries no run_id -- GitHub's
-// Deployments API has no run identity at all -- so, unlike the run-scoped
-// kinds in ci_cd_run_correlation_decode.go, this evidence cannot be bucketed
-// under a run during the decode pass. It is decoded once during the build
-// phase and fanned out to every run sharing its head sha by
-// attachDeploymentEventsToRuns, the same repo/commit-scoped attach pattern
+// once-decoded typed value. A deployment event carries no run_id field --
+// GitHub's Deployments API has no run identity of its own, though a
+// deployment_status log_url addresses the run that produced it -- so,
+// unlike the run-scoped kinds in ci_cd_run_correlation_decode.go, this
+// evidence cannot be bucketed under a run during the decode pass. It is
+// decoded once during the build phase and attached run-side by
+// attachDeploymentEventsToRuns (exact log_url link first, sha fan-out
+// second), the same repo/commit-scoped attach pattern
 // attachWorkflowImagesToRuns already established for
 // ci.workflow_image_evidence (#5424).
 type decodedCICDDeploymentEvent struct {
@@ -25,19 +28,77 @@ type decodedCICDDeploymentEvent struct {
 	evidence cicdrunv1.DeploymentEvent
 }
 
+// deploymentEventLogURLRunID extracts the provider run id a deployment
+// status event's log_url names. GitHub deployment_status log URLs address
+// the exact workflow run (and job) that produced the status:
+// https://github.com/<owner>/<repo>/actions/runs/<run_id>/job/<job_id>.
+// Only that one shape is read -- a numeric segment immediately after
+// /actions/runs/ -- so an unrelated or malformed URL yields "" and the
+// caller falls back to the sha join instead of guessing.
+func deploymentEventLogURLRunID(event *decodedCICDDeploymentEvent) string {
+	raw := TrimmedCICDPtr(event.evidence.LogURL)
+	if raw == "" {
+		return ""
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	segments := strings.Split(parsed.Path, "/")
+	for i := 0; i+2 < len(segments); i++ {
+		if segments[i] != "actions" || segments[i+1] != "runs" {
+			continue
+		}
+		runID := segments[i+2]
+		if runID == "" {
+			return ""
+		}
+		for _, r := range runID {
+			if r < '0' || r > '9' {
+				return ""
+			}
+		}
+		return runID
+	}
+	return ""
+}
+
+// deploymentEventRepositoryMismatch reports whether the repository gate
+// rejects pairing event with a run in runRepository: only when BOTH sides
+// name a repository and they disagree, so a producer that omits the
+// optional field keeps the sha-only behaviour rather than losing its
+// events. A commit sha is only unique within a repository, and the same
+// holds for a provider run id.
+func deploymentEventRepositoryMismatch(runRepository string, event *decodedCICDDeploymentEvent) bool {
+	eventRepository := TrimmedCICDPtr(event.evidence.RepositoryID)
+	return runRepository != "" && eventRepository != "" && runRepository != eventRepository
+}
+
 // attachDeploymentEventsToRuns joins each already-decoded ci.deployment_event
 // (decodedCICDDeploymentEvent, decoded once during the build phase and never
-// re-decoded here) to every run whose CommitSHA equals the event's SHA, both
-// trimmed to preserve the same byte-parity convention every other identity
-// comparison in this package follows (trimmedCICDField/TrimmedCICDPtr).
+// re-decoded here) to its workflow run.
 //
-// A deployment event has no run_id to join on -- the only link back to a
-// workflow run is sha -> the run's head_sha -- so an event fans out to EVERY
-// run sharing that head sha rather than picking one: multiple runs can share
-// a head commit (for example a re-run, or two providers observing the same
-// push), and each one independently earns the deployment evidence. A run
-// whose own decoded CommitSHA is empty (CommitSHA is optional on
-// cicdrunv1.Run) matches nothing, so an event that also carries an empty sha
+// The exact link wins first: a deployment_status log_url names the very
+// run that produced the status (deploymentEventLogURLRunID), so an event
+// whose log_url resolves to exactly one in-scope run attaches there and
+// nowhere else -- even when its sha matches a different run's head sha, and
+// even when its sha matches nothing (a deployment's sha is the deployed
+// commit, which routinely differs from the deploying run's head sha on
+// merge commits and re-deploys; joining on sha alone silently dropped
+// those events, #13512). The repository gate applies on this path too, and
+// a gated exact link fails closed rather than falling back to a sha attach
+// the provider link contradicts. A log_url that names no in-scope run, or
+// a run_id with several attempts in scope (the URL carries no attempt),
+// cannot resolve exactly and falls through to the sha join.
+//
+// The sha join fans an event out to EVERY run whose CommitSHA equals the
+// event's SHA, both trimmed to preserve the same byte-parity convention
+// every other identity comparison in this package follows
+// (trimmedCICDField/TrimmedCICDPtr): multiple runs can share a head commit
+// (for example a re-run, or two providers observing the same push), and
+// each one independently earns the deployment evidence. A run whose own
+// decoded CommitSHA is empty (CommitSHA is optional on cicdrunv1.Run)
+// matches nothing on this path, so an event that also carries an empty sha
 // can never join under a shared empty-string key.
 func attachDeploymentEventsToRuns(runs map[string]*cicdRunEvidence, events []*decodedCICDDeploymentEvent) int {
 	if len(events) == 0 {
@@ -51,15 +112,52 @@ func attachDeploymentEventsToRuns(runs map[string]*cicdRunEvidence, events []*de
 	// lost at all.
 	rejected := map[*decodedCICDDeploymentEvent]struct{}{}
 	attached := map[*decodedCICDDeploymentEvent]struct{}{}
+
+	// Resolve the exact log_url links before the sha fan-out. runsByRunID
+	// groups attempts under (provider, run_id): exactly one candidate is
+	// an exact link, zero means the named run is out of scope, and several
+	// means the attempt-blind URL is ambiguous -- the last two keep the
+	// sha behaviour.
+	runsByRunID := map[string][]*cicdRunEvidence{}
 	for _, ev := range runs {
-		runCommit := TrimmedCICDPtr(ev.runDecoded.CommitSHA)
-		if runCommit == "" {
+		key := trimmedCICDField(ev.runDecoded.Provider) + ":" + trimmedCICDField(ev.runDecoded.RunID)
+		runsByRunID[key] = append(runsByRunID[key], ev)
+	}
+	exact := map[*decodedCICDDeploymentEvent]*cicdRunEvidence{}
+	exactRejected := map[*decodedCICDDeploymentEvent]struct{}{}
+	for _, event := range events {
+		runID := deploymentEventLogURLRunID(event)
+		if runID == "" {
 			continue
 		}
+		candidates := runsByRunID[trimmedCICDField(event.evidence.Provider)+":"+runID]
+		if len(candidates) != 1 {
+			continue
+		}
+		if deploymentEventRepositoryMismatch(TrimmedCICDPtr(candidates[0].runDecoded.RepositoryID), event) {
+			exactRejected[event] = struct{}{}
+			rejected[event] = struct{}{}
+			continue
+		}
+		exact[event] = candidates[0]
+	}
+
+	for _, ev := range runs {
+		runCommit := TrimmedCICDPtr(ev.runDecoded.CommitSHA)
 		runRepository := TrimmedCICDPtr(ev.runDecoded.RepositoryID)
 		var matched []*decodedCICDDeploymentEvent
 		for _, event := range events {
-			if trimmedCICDField(event.evidence.SHA) != runCommit {
+			if target, ok := exact[event]; ok {
+				if target == ev {
+					attached[event] = struct{}{}
+					matched = append(matched, event)
+				}
+				continue
+			}
+			if _, gated := exactRejected[event]; gated {
+				continue
+			}
+			if runCommit == "" || trimmedCICDField(event.evidence.SHA) != runCommit {
 				continue
 			}
 			// A commit sha is only unique within a repository. One ci_cd_run
@@ -69,11 +167,8 @@ func attachDeploymentEventsToRuns(runs map[string]*cicdRunEvidence, events []*de
 			// means a scope that ever spans repositories would silently attach
 			// one repository's deployment to another's run on a shared commit.
 			// The sibling attachWorkflowImagesToRuns gates on repository first
-			// for the same reason. Only skip when BOTH sides name a repository
-			// and they disagree, so a producer that omits the optional field
-			// keeps the sha-only behaviour rather than losing its events.
-			eventRepository := TrimmedCICDPtr(event.evidence.RepositoryID)
-			if runRepository != "" && eventRepository != "" && runRepository != eventRepository {
+			// for the same reason (deploymentEventRepositoryMismatch).
+			if deploymentEventRepositoryMismatch(runRepository, event) {
 				rejected[event] = struct{}{}
 				continue
 			}

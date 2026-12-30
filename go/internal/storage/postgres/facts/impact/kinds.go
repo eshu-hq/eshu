@@ -27,6 +27,11 @@ const (
 	KindFile                   = "file"
 	KindEPSSScore              = "vulnerability.epss_score"
 	KindKnownExploited         = "vulnerability.known_exploited"
+	// KindKubernetesCorrelation joined the scanned set after the retired
+	// statement (#13543): exact Kubernetes runtime digest decisions the
+	// supply-chain evaluator promotes on. It appends after the retired
+	// kinds so their order is undisturbed.
+	KindKubernetesCorrelation = "reducer_kubernetes_correlation"
 )
 
 // Class is how a kind's rows are found (#8880 ruling Addendum A).
@@ -83,6 +88,7 @@ func Kinds() []KindInfo {
 		{KindFile, ClassFile, 131710, "one row per parsed repository file"},
 		{KindEPSSScore, ClassGrowth, 0, "one row per scored CVE"},
 		{KindKnownExploited, ClassGrowth, 1755, "the CISA KEV catalog"},
+		{KindKubernetesCorrelation, ClassGrowth, 190, "one row per Kubernetes workload image correlation decision; ops-qa census (2026-12, #13543) counted 190 exact digest rows"},
 	}
 }
 

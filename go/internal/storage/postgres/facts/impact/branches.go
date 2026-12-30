@@ -49,6 +49,13 @@ const BranchAffectedProductCriteria = "affected_product_criteria"
 // exclude.
 const BranchForeignKeyGuard = "foreign_key_guard"
 
+// BranchKubernetesCorrelationSourceDigest names the key probe that loads
+// reducer_kubernetes_correlation decisions by their decided source_digest
+// (#13543), backed by fact_records_kubernetes_correlation_image_lookup_idx.
+// Ambiguous decisions carry source_digest="" and load through the
+// candidate_source_digests guard cell instead.
+const BranchKubernetesCorrelationSourceDigest = "kubernetes_correlation_source_digest"
+
 // BranchSBOMComponentCPE names the key probe that loads sbom.component rows
 // over the criteria list. Under the #11087 provenance bound the loader binds
 // it to the union of component-origin and seed-CVE product-origin criteria,
@@ -270,6 +277,7 @@ func probeBranches() []Branch {
 		keyProbe("oci_tag_resolved_digest", IndexOCITagResolvedDigest, "resolved_digest", SubjectDigests, KindOCIImageTagObservation),
 		keyProbe("oci_referrer_subject_digest", IndexOCIReferrerSubject, "subject_digest", SubjectDigests, KindOCIImageReferrer),
 		keyProbe("oci_referrer_referrer_digest", IndexOCIReferrerDigest, "referrer_digest", SubjectDigests, KindOCIImageReferrer),
+		keyProbe(BranchKubernetesCorrelationSourceDigest, IndexKubernetesCorrelationImage, "source_digest", SubjectDigests, KindKubernetesCorrelation),
 		keyProbe("sbom_attachment_subject_digest", IndexAttachmentSubject, "subject_digest", SubjectDigests, KindSBOMAttachment),
 		keyProbe("sbom_attachment_document_id", IndexAttachmentDocument, "document_id", DocumentIDs, KindSBOMAttachment),
 		keyProbe("ci_cd_artifact_digest", IndexCICDArtifact, "artifact_digest", SubjectDigests, KindCICDRunCorrelation),

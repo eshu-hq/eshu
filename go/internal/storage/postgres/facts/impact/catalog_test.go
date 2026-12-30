@@ -289,8 +289,8 @@ func TestEveryRetiredCellIsServed(t *testing.T) {
 			}
 		}
 	}
-	if got := KindsInRetiredOrder(); len(got) != 21 {
-		t.Fatalf("scanned kinds = %d, want the retired 21", len(got))
+	if got := KindsInRetiredOrder(); len(got) != 22 {
+		t.Fatalf("scanned kinds = %d, want the retired 21 plus reducer_kubernetes_correlation (#13543)", len(got))
 	}
 }
 
