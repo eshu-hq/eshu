@@ -160,6 +160,32 @@ EOF
   fi
   assert_contains "[FAIL] removed-sql-refs (requirement: live-postgres)" "${out}"
   assert_contains "HEAD CTE definition scan: git cat-file --batch: simulated cat-file failure" "${out}"
+
+  # Fail-closed check for nonzero git diff batch exit in check_removed_sql_refs.
+  local diff_shim="${tmp_root}/git-diff-fail-shim" diff_out="${tmp_root}/red-cte-diff-fail.out"
+  mkdir -p "${diff_shim}"
+  cat >"${diff_shim}/git" <<EOF
+#!/usr/bin/env bash
+has_diff=0
+has_u1=0
+for arg in "\$@"; do
+  [[ "\${arg}" == "diff" ]] && has_diff=1
+  [[ "\${arg}" == "-U1" ]] && has_u1=1
+done
+if (( has_diff && has_u1 )); then
+  echo "simulated diff batch failure" >&2
+  exit 2
+fi
+exec "${real_git}" "\$@"
+EOF
+  chmod +x "${diff_shim}/git"
+  if PATH="${diff_shim}:${PATH}" run_gate "${dir}" "${diff_out}"; then
+    echo "test-prepush-proof-gate: expected git diff failure in check_removed_sql_refs to fail closed" >&2
+    sed -n '1,120p' "${diff_out}" >&2
+    exit 1
+  fi
+  assert_contains "[FAIL] removed-sql-refs (requirement: live-postgres)" "${diff_out}"
+  assert_contains "simulated diff batch failure" "${diff_out}"
 }
 
 # RED CTE-6: deleting a .go file containing CTE foo_rows while an untouched

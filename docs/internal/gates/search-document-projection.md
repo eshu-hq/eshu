@@ -89,12 +89,12 @@ operators can size projection gaps without reading raw payloads.
 The reducer projects curated documents into the shared Postgres fact store as a
 generation-scoped read model, separate from canonical graph writes:
 
-- `eshusearch.ProjectSearchDocuments` curates a bounded per-generation source set
+- `documents.ProjectSearchDocuments` curates a bounded per-generation source set
   (content entities, content files, runtime summaries) into the included
   documents plus a low-cardinality curation summary.
-- `eshusearch.EshuSearchDocumentHandler` runs that curation for one intent and
+- `documents.EshuSearchDocumentHandler` runs that curation for one intent and
   writes the authoritative document set for the scope and generation.
-- `eshusearch.PostgresEshuSearchDocumentWriter` upserts each document as a derived
+- `documents.PostgresEshuSearchDocumentWriter` upserts each document as a derived
   fact (`fact_kind = reducer_eshu_search_document`, `truth_scope.level = derived`)
   keyed by a deterministic `fact_id` over scope, generation, and document id, so
   retries of the same generation converge.

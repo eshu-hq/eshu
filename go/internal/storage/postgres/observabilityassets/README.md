@@ -79,4 +79,4 @@ from `WriteResult`.
 ## Related docs
 
 - [Postgres migrations](../migrations/README.md)
-- [Observability asset projector](../../../reducer/obscoverage/assets/README.md)
+- [Observability asset projector](../../../reducer/observability/coverage/assets/README.md)

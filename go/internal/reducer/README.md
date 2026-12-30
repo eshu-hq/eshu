@@ -306,7 +306,7 @@ values each counter carries.
 ## Gotchas / invariants
 
 - **This package's tests read shell files outside `go/`** —
-  `ifa_family_registry_test.go` resolves
+  `ifa_family_registry_*_test.go` resolves
   `scripts/lib/ifa_family_registry/rows/` through `runtime.Caller` and parses
   the committed shell rows, binding each family's declared `blocker_kind` and
   `wait_key` to the real handler's write shape. Renaming or moving that

@@ -456,7 +456,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesAWSCloudRuntimeDriftWhenAdap
 		if def.Domain == DomainAWSCloudRuntimeDrift {
 			found = true
 			if _, ok := def.Handler.(cloud.AWSCloudRuntimeDriftHandler); !ok {
-				t.Fatalf("aws_cloud_runtime_drift handler type = %T, want awscloud.AWSCloudRuntimeDriftHandler", def.Handler)
+				t.Fatalf("aws_cloud_runtime_drift handler type = %T, want cloud.AWSCloudRuntimeDriftHandler", def.Handler)
 			}
 		}
 	}

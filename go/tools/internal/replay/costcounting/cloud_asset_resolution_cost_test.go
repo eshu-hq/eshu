@@ -32,8 +32,8 @@ const cloudAssetResolutionCostIntentID = "intent-cloud-asset-resolution-cost"
 // over a postgres.InstrumentedDB (StoreName "reducer") wrapping a
 // countingExecQueryer. Unlike container_image_identity/ci_cd_run_correlation/
 // sbom_attestation_attachment (all batched via factwrite.BatchInsertFacts),
-// WriteCloudAssetResolution (go/internal/reducer/cloudasset/
-// cloud_asset_resolution_writer.go) persists exactly ONE canonical fact
+// WriteCloudAssetResolution (go/internal/reducer/cloud/asset/
+// resolution_writer.go) persists exactly ONE canonical fact
 // record per call via factwrite.SingleInsertQuery — there is no []Decision
 // slice to batch, the identity is the EntityKeys/RelatedScopeIDs the ONE
 // write already carries, so one production call for a cross-scope resolution
