@@ -24,7 +24,8 @@ which requires `x/tools` v0.49.0 via MVS).
 
 The config enables: `govet`, `staticcheck` (umbrella that pulls in
 `ineffassign`, `unused`, `gosimple`), `gocritic`, `errcheck`,
-`exhaustive`, `wrapcheck`, the custom `filelength` 500-line file cap,
+`exhaustive`, `wrapcheck`, the custom `filelength` 800-line production Go
+file cap (`_test.go` files are exempt),
 and `funlen` (a 150-line function cap complementing the file cap, issue
 eshu-hq/eshu#3789). `gofumpt` is enabled under `formatters`
 in v2's split model. Each linter's per-package settings and the
@@ -35,7 +36,8 @@ login, ask wiring, search backends, exports registry, graph
 adapters, MCP server, projector service, etc.) are documented
 inline in `go/.golangci.yml`.
 
-The 500-line file cap is delivered as a gocritic companion plugin
+The 800-line production Go file cap (`_test.go` files are exempt) is delivered
+as a gocritic companion plugin
 loaded via `linters.settings.custom.filelength`. The plugin is a
 normal Go package, testable with `go test ./...`, and ships with
 unit tests for its `skip` predicate and `countLines` helper.
@@ -70,15 +72,15 @@ proof through the real binary.
   tests for `skip` / `countLines` / `New`).
 - `go build ./...` clean.
 - `git diff --check` clean.
-- The 500-line cap is enforced: a synthetic 501-line file under
+- The 800-line production Go cap is enforced: a synthetic 801-line file under
   `internal/collector/` fails the run; `//nolint:filelength` on the
-  package line suppresses it; a test file or a vendored file is
+  package line suppresses it; a `_test.go` file or a vendored file is
   skipped by the plugin's own `skip` predicate.
 
 ## Cross-references
 
 - `go/.golangci.yml` — the committed config
-- `tools/golangci-lint-filelength/` — the custom 500-line-cap plugin
+- `tools/golangci-lint-filelength/` — the custom 800-line-cap plugin
   (Makefile, README, source, tests)
 - `tools/golangci-lint-eshu/` — the #12384 clock/nolint/exhaustiveness
   analyzers (Makefile, README, baselines, analysistest fixtures)

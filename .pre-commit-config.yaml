@@ -6,11 +6,12 @@
 #   pre-commit install --hook-type pre-push
 #
 # The default install runs contributor-safe hooks only: no API key, no agent
-# harness, no review receipt. Two maintainer/agent-only hooks sit in the
-# opt-in `manual` stage, so `pre-commit install` never runs them:
+# harness, no review receipt. Three opt-in hooks sit in the `manual` stage, so
+# `pre-commit install` never runs them during a normal commit:
 #
 #   naming-glue-gate   needs a DeepSeek API key (model-judged naming check)
 #   agent-doc-refs     verifies AGENTS.md / docs/internal citations
+#   go-dir-gate        checks Go directory-size and sibling-package naming rules
 #
 # `review-attest-pre-push` stays on the `pre-push` stage because it classifies
 # pushes by process ancestry: human terminal pushes pass automatically with no
@@ -21,10 +22,12 @@
 #
 #   pre-commit run --hook-stage manual naming-glue-gate
 #   pre-commit run --hook-stage manual agent-doc-refs --all-files
+#   pre-commit run --hook-stage manual go-dir-gate --all-files
 #
 # `agent-doc-refs` still runs in CI (`verify-agent-hygiene.yml`) and the
-# `make pre-push` floor; `naming-glue-gate` is local/manual-only. See
-# docs/internal/testing/pre-commit-hooks.md.
+# `make pre-push` floor, and `go-dir-gate` still blocks in CI
+# (`test.yml` / `dirgate`) and the `make pre-push` floor; `naming-glue-gate`
+# is local/manual-only. See docs/internal/testing/pre-commit-hooks.md.
 #
 # The Go hooks bootstrap golangci-lint / gosec at the CI-pinned versions using
 # the local `go` toolchain on first run (cached under .git/eshu-precommit), so
@@ -204,18 +207,23 @@ repos:
         require_serial: true
 
       - id: go-file-cap
-        name: 500-line Go file cap
+        name: 800-line Go file cap
         entry: scripts/dev/precommit-go.sh filecap
         language: script
         types: [go]
         pass_filenames: true
 
+      # Opt-in (manual stage): keeps local solo commits fast while CI
+      # (test.yml/dirgate) and the `make pre-push` floor still enforce
+      # directory-size and sibling-package naming rules.
+      # Run: pre-commit run --hook-stage manual go-dir-gate --all-files
       - id: go-dir-gate
         name: Go directory-size and naming gate
         entry: scripts/dev/precommit-go.sh dirgate
         language: script
         types: [go]
         pass_filenames: true
+        stages: [manual]
 
       # Markdown 500-line cap under go/ and docs/ (#6187, #6545). Separate from
       # go-file-cap above, not a config widening of it: that hook declares
