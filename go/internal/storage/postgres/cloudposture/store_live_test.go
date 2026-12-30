@@ -721,7 +721,9 @@ func TestCloudPostureStoresLiveIndexPlans(t *testing.T) {
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	day := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
 	scopeID := "aws:cloudposture:plan-seed"
+	scopeID2 := "aws:cloudposture:plan-seed-2"
 	seedCloudPostureScope(ctx, t, database, scopeID, "gen-1", "gen-1", now)
+	seedCloudPostureScope(ctx, t, database, scopeID2, "gen-2", "gen-2", now)
 
 	const totalRows = 2500
 	postures := make([]cloudposture.PostureRow, 0, totalRows)
@@ -828,10 +830,25 @@ func TestCloudPostureStoresLiveIndexPlans(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("seed ta resources: %v", err)
 	}
+	accts = append(accts, cloudposture.AccountMetadataRow{
+		Provider: "aws", AccountID: "100000000042",
+		Alias: "acme-posture-42-old", Environment: "NON-PROD",
+		OrgUnitID: "ou-posture-42", FencingToken: 2, ObservedAt: now.Add(-time.Hour),
+	})
 	if _, err := acctStore.ReplaceScopeGeneration(ctx, cloudposture.AccountMetadataGenerationWrite{
-		ScopeID: scopeID, GenerationID: "gen-1", Complete: true, FencingToken: 1, HasFencingToken: true, PruneWatermark: now, Rows: accts,
+		ScopeID: scopeID, GenerationID: "gen-1", Complete: true, FencingToken: 2, HasFencingToken: true, PruneWatermark: now, Rows: accts,
 	}); err != nil {
 		t.Fatalf("seed accounts: %v", err)
+	}
+	if _, err := acctStore.ReplaceScopeGeneration(ctx, cloudposture.AccountMetadataGenerationWrite{
+		ScopeID: scopeID2, GenerationID: "gen-2", Complete: true, FencingToken: 1, HasFencingToken: true, PruneWatermark: now,
+		Rows: []cloudposture.AccountMetadataRow{{
+			Provider: "aws", AccountID: "100000000042",
+			Alias: "acme-posture-42-new", Environment: "PROD",
+			OrgUnitID: "ou-posture-42", FencingToken: 1, ObservedAt: now,
+		}},
+	}); err != nil {
+		t.Fatalf("seed accounts scope 2: %v", err)
 	}
 
 	for _, tbl := range []string{
@@ -846,10 +863,12 @@ func TestCloudPostureStoresLiveIndexPlans(t *testing.T) {
 	}
 
 	planCases := []struct {
-		label      string
-		table      string
-		invoke     func() error
-		candidates []string
+		label          string
+		table          string
+		invoke         func() error
+		candidates     []string
+		extraIndexes   []string
+		extraNoSeqScan []string
 	}{
 		{
 			label: "posture_account_browse",
@@ -873,10 +892,59 @@ func TestCloudPostureStoresLiveIndexPlans(t *testing.T) {
 			label: "posture_account_rollup_env",
 			table: "cloud_vulnerability_posture_current",
 			invoke: func() error {
-				_, err := postureReader.Rollup(ctx, cloudposture.PostureFilter{AccountID: "100000000042"}, "env", 20)
-				return err
+				buckets, err := postureReader.Rollup(ctx, cloudposture.PostureFilter{AccountID: "100000000042"}, "env", 20)
+				if err != nil {
+					return err
+				}
+				if len(buckets) != 1 || buckets[0].Key != "PROD" || buckets[0].ResourceCount == 0 {
+					return fmt.Errorf("unexpected env rollup buckets = %+v, want single PROD bucket", buckets)
+				}
+				return nil
 			},
-			candidates: []string{"cloud_vulnerability_posture_current_account_browse_idx"},
+			candidates:     []string{"cloud_vulnerability_posture_current_account_browse_idx"},
+			extraIndexes:   []string{"cloud_account_metadata_current_account_idx"},
+			extraNoSeqScan: []string{"cloud_account_metadata_current"},
+		},
+		{
+			label: "posture_account_list_env",
+			table: "cloud_vulnerability_posture_current",
+			invoke: func() error {
+				rows, err := postureReader.List(ctx, cloudposture.PostureFilter{
+					AccountID:   "100000000042",
+					Environment: "PROD",
+					Limit:       20,
+				})
+				if err != nil {
+					return err
+				}
+				if len(rows) == 0 {
+					return fmt.Errorf("expected non-empty PROD rows for 100000000042")
+				}
+				return nil
+			},
+			candidates:     []string{"cloud_vulnerability_posture_current_account_browse_idx"},
+			extraIndexes:   []string{"cloud_account_metadata_current_account_idx"},
+			extraNoSeqScan: []string{"cloud_account_metadata_current"},
+		},
+		{
+			label: "posture_account_count_env",
+			table: "cloud_vulnerability_posture_current",
+			invoke: func() error {
+				n, err := postureReader.Count(ctx, cloudposture.PostureFilter{
+					AccountID:   "100000000042",
+					Environment: "PROD",
+				})
+				if err != nil {
+					return err
+				}
+				if n.TotalResources == 0 {
+					return fmt.Errorf("expected non-zero PROD count for 100000000042")
+				}
+				return nil
+			},
+			candidates:     []string{"cloud_vulnerability_posture_current_account_browse_idx"},
+			extraIndexes:   []string{"cloud_account_metadata_current_account_idx"},
+			extraNoSeqScan: []string{"cloud_account_metadata_current"},
 		},
 		{
 			label: "posture_account_list_extended",
@@ -885,7 +953,7 @@ func TestCloudPostureStoresLiveIndexPlans(t *testing.T) {
 				yes := true
 				_, err := postureReader.List(ctx, cloudposture.PostureFilter{
 					AccountID:        "100000000042",
-					Environment:      "UNKNOWN",
+					Environment:      "PROD",
 					EOLOnly:          true,
 					HasPublicExploit: &yes,
 					FixAvailable:     &yes,
@@ -893,7 +961,9 @@ func TestCloudPostureStoresLiveIndexPlans(t *testing.T) {
 				})
 				return err
 			},
-			candidates: []string{"cloud_vulnerability_posture_current_account_browse_idx"},
+			candidates:     []string{"cloud_vulnerability_posture_current_account_browse_idx"},
+			extraIndexes:   []string{"cloud_account_metadata_current_account_idx"},
+			extraNoSeqScan: []string{"cloud_account_metadata_current"},
 		},
 		{
 			label: "posture_image_digest",
@@ -1083,12 +1153,24 @@ func TestCloudPostureStoresLiveIndexPlans(t *testing.T) {
 		defPlan := explainCloudPostureJSON(ctx, t, database, tc.label+"[default]", capDB.lastQuery, capDB.lastArgs...)
 		assertCloudPostureUsesIndex(t, tc.label+"[default]", defPlan, tc.candidates...)
 		assertCloudPostureNoSeqScan(t, tc.label+"[default]", tc.table, defPlan)
+		for _, idx := range tc.extraIndexes {
+			assertCloudPostureUsesIndex(t, tc.label+"[default]", defPlan, idx)
+		}
+		for _, tbl := range tc.extraNoSeqScan {
+			assertCloudPostureNoSeqScan(t, tc.label+"[default]", tbl, defPlan)
+		}
 
 		// 2. Prepared generic plan (SET LOCAL plan_cache_mode = force_generic_plan)
 		stmtName := fmt.Sprintf("cp_plan_%d", i)
 		genPlan := explainCloudPostureGenericJSON(ctx, t, database, stmtName, tc.label+"[force_generic_plan]", capDB.lastQuery, capDB.lastArgs)
 		assertCloudPostureUsesIndex(t, tc.label+"[force_generic_plan]", genPlan, tc.candidates...)
 		assertCloudPostureNoSeqScan(t, tc.label+"[force_generic_plan]", tc.table, genPlan)
+		for _, idx := range tc.extraIndexes {
+			assertCloudPostureUsesIndex(t, tc.label+"[force_generic_plan]", genPlan, idx)
+		}
+		for _, tbl := range tc.extraNoSeqScan {
+			assertCloudPostureNoSeqScan(t, tc.label+"[force_generic_plan]", tbl, genPlan)
+		}
 	}
 }
 
