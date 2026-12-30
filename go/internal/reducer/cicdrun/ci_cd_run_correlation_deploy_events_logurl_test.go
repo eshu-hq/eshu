@@ -231,6 +231,12 @@ func TestDeploymentEventLogURLRunIDStrictParsing(t *testing.T) {
 		{name: "non-numeric job id", provider: "github_actions", logURL: "https://github.com/org/repo/actions/runs/123/job/abc"},
 		{name: "non-github provider", provider: "gitlab_ci", logURL: "https://github.com/org/repo/actions/runs/123/job/456"},
 		{name: "empty url", provider: "github_actions", logURL: ""},
+		{name: "dot owner segment", provider: "github_actions", logURL: "https://github.com/./repo/actions/runs/123"},
+		{name: "dot repo segment", provider: "github_actions", logURL: "https://github.com/org/../actions/runs/123"},
+		{name: "empty run id before job suffix", provider: "github_actions", logURL: "https://github.com/org/repo/actions/runs//job/456"},
+		{name: "empty job id suffix", provider: "github_actions", logURL: "https://github.com/org/repo/actions/runs/123/job//"},
+		{name: "explicit 443 port and trailing slash", provider: "github_actions", logURL: "https://github.com:443/org/repo/actions/runs/123/", want: "123"},
+		{name: "wrong port", provider: "github_actions", logURL: "https://github.com:8443/org/repo/actions/runs/123"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

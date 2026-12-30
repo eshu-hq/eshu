@@ -59,25 +59,32 @@ func deploymentEventLogURLRunID(event *decodedCICDDeploymentEvent) string {
 	if !strings.EqualFold(parsed.Hostname(), "github.com") {
 		return ""
 	}
-	if port := parsed.Port(); port != "" && port != "443" {
+	switch parsed.Port() {
+	case "", "443":
+	default:
 		return ""
 	}
-	segments := strings.Split(parsed.Path, "/")
-	// Drop one trailing slash; every other empty segment is rejected by
-	// the shape checks below.
-	if len(segments) > 1 && segments[len(segments)-1] == "" {
-		segments = segments[:len(segments)-1]
-	}
+	// Strip at most one trailing slash; every other empty segment is rejected
+	// by the fixed-length segment checks below.
+	path := strings.TrimSuffix(parsed.Path, "/")
+	segments := strings.Split(path, "/")
 	// ["", owner, repo, "actions", "runs", runID] plus an optional
 	// two-segment suffix.
-	if len(segments) != 6 && len(segments) != 8 {
+	switch len(segments) {
+	case 6, 8:
+	default:
 		return ""
 	}
-	if segments[0] != "" || segments[1] == "" || segments[2] == "" ||
-		segments[1] == "." || segments[1] == ".." || segments[2] == "." || segments[2] == ".." {
+	if segments[0] != "" {
 		return ""
 	}
-	if segments[3] != "actions" || segments[4] != "runs" {
+	if !isValidGitHubPathSegment(segments[1]) || !isValidGitHubPathSegment(segments[2]) {
+		return ""
+	}
+	if segments[3] != "actions" {
+		return ""
+	}
+	if segments[4] != "runs" {
 		return ""
 	}
 	if !isAllDigits(segments[5]) {
@@ -94,6 +101,15 @@ func deploymentEventLogURLRunID(event *decodedCICDDeploymentEvent) string {
 		}
 	}
 	return segments[5]
+}
+
+func isValidGitHubPathSegment(segment string) bool {
+	switch segment {
+	case "", ".", "..":
+		return false
+	default:
+		return true
+	}
 }
 
 // isAllDigits reports whether value is a non-empty all-digit string, the
