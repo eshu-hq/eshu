@@ -269,7 +269,7 @@ func isSubordinateClusterToken(matched, targetCluster, targetEnv string, hasTarg
 	if !environment.IsKnownToken(matched) {
 		return false
 	}
-	return !(deploymentEnvSuffixTokens[matched] && hasTargetEnv && environment.Canonical(matched) != targetEnv)
+	return !deploymentEnvSuffixTokens[matched] || !hasTargetEnv || environment.Canonical(matched) == targetEnv
 }
 
 func hasClusterSuffix(name, cluster string) bool {
