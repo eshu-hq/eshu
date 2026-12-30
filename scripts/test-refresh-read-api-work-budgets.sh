@@ -430,4 +430,11 @@ unused_hold="$(run_ratcheted --baseline "${work}/baseline.txt" --hold-blks 'GET 
 	|| fail "an unused --hold-blks must still render"
 [[ "${unused_hold}" == "${prov_ord}" ]] || fail "an unused --hold-blks must not change the output"
 
+# Regression (#13632): multiline provenance + note + hold inputs must not pass
+# literal newlines via awk -v (rejected by POSIX/BSD awk with "newline in string").
+multiline_out="$(hold --hold-blks 'GET /a=#10880 route V' --note 'first provenance note' --note 'second provenance note' "${work}/hold.json" 2>/dev/null)" \
+	|| fail "multiline provenance and hold inputs must succeed under POSIX/BSD awk"
+printf '%s\n' "${multiline_out}" | rg -qxF -- '# note: first provenance note' || fail "missing first note in multiline provenance output"
+printf '%s\n' "${multiline_out}" | rg -qxF -- '# note: second provenance note' || fail "missing second note in multiline provenance output"
+
 printf 'test-refresh-read-api-work-budgets: PASS\n'
