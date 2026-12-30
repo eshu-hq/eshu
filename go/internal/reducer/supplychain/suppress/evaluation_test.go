@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package core
+package suppress
 
 import (
 	"strings"
@@ -10,16 +10,17 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 func TestEvaluateSupplyChainSuppressionActiveByDefault(t *testing.T) {
 	t.Parallel()
 
-	finding := SupplyChainImpactFinding{
+	finding := scfinding.SupplyChainImpactFinding{
 		CVEID:        "CVE-2026-0001",
-		PackageID:    testImpactPackageID,
-		RepositoryID: testImpactRepositoryID,
+		PackageID:    testutil.PackageID,
+		RepositoryID: testutil.RepositoryID,
 	}
 
 	decision := EvaluateSupplyChainSuppression(finding, nil, time.Now())
@@ -34,30 +35,30 @@ func TestEvaluateSupplyChainSuppressionActiveByDefault(t *testing.T) {
 func TestEvaluateSupplyChainSuppressionAppliesNotAffectedWhenScopeMatches(t *testing.T) {
 	t.Parallel()
 
-	finding := SupplyChainImpactFinding{
+	finding := scfinding.SupplyChainImpactFinding{
 		CVEID:        "CVE-2026-0001",
-		PackageID:    testImpactPackageID,
-		RepositoryID: testImpactRepositoryID,
+		PackageID:    testutil.PackageID,
+		RepositoryID: testutil.RepositoryID,
 		EvidencePath: []string{"vulnerability.cve", "vulnerability.affected_package", "package.consumption"},
 	}
-	suppression := suppress.VulnerabilitySuppression{
+	suppression := VulnerabilitySuppression{
 		SuppressionID: "suppression-1",
 		Source:        chain.VulnerabilitySuppressionSourceVEX,
 		Justification: chain.VulnerabilitySuppressionJustificationNotAffected,
 		Author:        "vex:openvex/operator@example.com",
 		AuthoredAt:    time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC),
 		Reason:        "vulnerable function never called",
-		Scope: suppress.VulnerabilitySuppressionScope{
+		Scope: VulnerabilitySuppressionScope{
 			CVEID:        "CVE-2026-0001",
-			PackageID:    testImpactPackageID,
-			RepositoryID: testImpactRepositoryID,
+			PackageID:    testutil.PackageID,
+			RepositoryID: testutil.RepositoryID,
 		},
 		VEXDocumentID:  "https://example.com/vex/openvex.json",
 		VEXStatementID: "stmt-1",
 		EvidenceRef:    "vex:openvex/stmt-1",
 	}
 
-	decision := EvaluateSupplyChainSuppression(finding, []suppress.VulnerabilitySuppression{suppression}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
+	decision := EvaluateSupplyChainSuppression(finding, []VulnerabilitySuppression{suppression}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
 	if decision.State != SupplyChainSuppressionStateNotAffected {
 		t.Fatalf("State = %q, want %q", decision.State, SupplyChainSuppressionStateNotAffected)
 	}
@@ -78,25 +79,25 @@ func TestEvaluateSupplyChainSuppressionAppliesNotAffectedWhenScopeMatches(t *tes
 func TestEvaluateSupplyChainSuppressionAppliesAcceptedRisk(t *testing.T) {
 	t.Parallel()
 
-	finding := SupplyChainImpactFinding{
+	finding := scfinding.SupplyChainImpactFinding{
 		CVEID:        "CVE-2026-0010",
 		PackageID:    "pkg:npm/example",
 		RepositoryID: "repo://acme/api",
 	}
-	suppression := suppress.VulnerabilitySuppression{
+	suppression := VulnerabilitySuppression{
 		SuppressionID: "suppression-accepted",
 		Source:        chain.VulnerabilitySuppressionSourcePolicy,
 		Justification: chain.VulnerabilitySuppressionJustificationAcceptedRisk,
 		Author:        "eshu:policy/operator@acme.com",
 		AuthoredAt:    time.Date(2026, 5, 10, 0, 0, 0, 0, time.UTC),
 		Reason:        "compensating control deployed at gateway",
-		Scope: suppress.VulnerabilitySuppressionScope{
+		Scope: VulnerabilitySuppressionScope{
 			CVEID:        "CVE-2026-0010",
 			RepositoryID: "repo://acme/api",
 		},
 	}
 
-	decision := EvaluateSupplyChainSuppression(finding, []suppress.VulnerabilitySuppression{suppression}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
+	decision := EvaluateSupplyChainSuppression(finding, []VulnerabilitySuppression{suppression}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
 	if decision.State != SupplyChainSuppressionStateAcceptedRisk {
 		t.Fatalf("State = %q, want %q", decision.State, SupplyChainSuppressionStateAcceptedRisk)
 	}
@@ -105,23 +106,23 @@ func TestEvaluateSupplyChainSuppressionAppliesAcceptedRisk(t *testing.T) {
 func TestEvaluateSupplyChainSuppressionAppliesFalsePositive(t *testing.T) {
 	t.Parallel()
 
-	finding := SupplyChainImpactFinding{
+	finding := scfinding.SupplyChainImpactFinding{
 		CVEID:     "CVE-2026-0020",
 		PackageID: "pkg:pypi/example",
 	}
-	suppression := suppress.VulnerabilitySuppression{
+	suppression := VulnerabilitySuppression{
 		SuppressionID: "suppression-fp",
 		Source:        chain.VulnerabilitySuppressionSourcePolicy,
 		Justification: chain.VulnerabilitySuppressionJustificationFalsePositive,
 		Author:        "eshu:policy/operator@acme.com",
 		AuthoredAt:    time.Date(2026, 5, 5, 0, 0, 0, 0, time.UTC),
-		Scope: suppress.VulnerabilitySuppressionScope{
+		Scope: VulnerabilitySuppressionScope{
 			CVEID:     "CVE-2026-0020",
 			PackageID: "pkg:pypi/example",
 		},
 	}
 
-	decision := EvaluateSupplyChainSuppression(finding, []suppress.VulnerabilitySuppression{suppression}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
+	decision := EvaluateSupplyChainSuppression(finding, []VulnerabilitySuppression{suppression}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
 	if decision.State != SupplyChainSuppressionStateFalsePositive {
 		t.Fatalf("State = %q, want %q", decision.State, SupplyChainSuppressionStateFalsePositive)
 	}
@@ -130,12 +131,12 @@ func TestEvaluateSupplyChainSuppressionAppliesFalsePositive(t *testing.T) {
 func TestEvaluateSupplyChainSuppressionExpiredKeepsFindingVisible(t *testing.T) {
 	t.Parallel()
 
-	finding := SupplyChainImpactFinding{
+	finding := scfinding.SupplyChainImpactFinding{
 		CVEID:        "CVE-2026-0030",
 		PackageID:    "pkg:npm/example",
 		RepositoryID: "repo://acme/api",
 	}
-	suppression := suppress.VulnerabilitySuppression{
+	suppression := VulnerabilitySuppression{
 		SuppressionID:    "suppression-expired",
 		Source:           chain.VulnerabilitySuppressionSourcePolicy,
 		Justification:    chain.VulnerabilitySuppressionJustificationIgnored,
@@ -143,7 +144,7 @@ func TestEvaluateSupplyChainSuppressionExpiredKeepsFindingVisible(t *testing.T) 
 		ExpiresAt:        time.Date(2026, 5, 14, 0, 0, 0, 0, time.UTC),
 		ExpiresAtRaw:     "2026-05-14T00:00:00Z",
 		ExpiresAtPresent: true,
-		Scope: suppress.VulnerabilitySuppressionScope{
+		Scope: VulnerabilitySuppressionScope{
 			CVEID:        "CVE-2026-0030",
 			PackageID:    "pkg:npm/example",
 			RepositoryID: "repo://acme/api",
@@ -151,7 +152,7 @@ func TestEvaluateSupplyChainSuppressionExpiredKeepsFindingVisible(t *testing.T) 
 	}
 
 	now := time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC)
-	decision := EvaluateSupplyChainSuppression(finding, []suppress.VulnerabilitySuppression{suppression}, now)
+	decision := EvaluateSupplyChainSuppression(finding, []VulnerabilitySuppression{suppression}, now)
 	if decision.State != SupplyChainSuppressionStateExpired {
 		t.Fatalf("State = %q, want %q for expired suppression", decision.State, SupplyChainSuppressionStateExpired)
 	}
@@ -166,25 +167,25 @@ func TestEvaluateSupplyChainSuppressionExpiredKeepsFindingVisible(t *testing.T) 
 func TestEvaluateSupplyChainSuppressionProviderDismissedKeepsFindingVisible(t *testing.T) {
 	t.Parallel()
 
-	finding := SupplyChainImpactFinding{
+	finding := scfinding.SupplyChainImpactFinding{
 		CVEID:        "CVE-2026-0040",
 		PackageID:    "pkg:npm/example",
 		RepositoryID: "repo://acme/api",
 	}
-	suppression := suppress.VulnerabilitySuppression{
+	suppression := VulnerabilitySuppression{
 		SuppressionID: "suppression-provider",
 		Source:        chain.VulnerabilitySuppressionSourceProviderDismissal,
 		Justification: chain.VulnerabilitySuppressionJustificationProviderDismissed,
 		Author:        "github_dependabot:operator@acme.com",
 		AuthoredAt:    time.Date(2026, 5, 10, 0, 0, 0, 0, time.UTC),
-		Scope: suppress.VulnerabilitySuppressionScope{
+		Scope: VulnerabilitySuppressionScope{
 			CVEID:        "CVE-2026-0040",
 			RepositoryID: "repo://acme/api",
 		},
 		EvidenceRef: "security_alert.repository_alert:github-dependabot:42",
 	}
 
-	decision := EvaluateSupplyChainSuppression(finding, []suppress.VulnerabilitySuppression{suppression}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
+	decision := EvaluateSupplyChainSuppression(finding, []VulnerabilitySuppression{suppression}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
 	if decision.State != SupplyChainSuppressionStateProviderDismissed {
 		t.Fatalf("State = %q, want %q for provider dismissal evidence", decision.State, SupplyChainSuppressionStateProviderDismissed)
 	}
@@ -196,23 +197,23 @@ func TestEvaluateSupplyChainSuppressionProviderDismissedKeepsFindingVisible(t *t
 func TestEvaluateSupplyChainSuppressionScopeMismatchKeepsFindingVisible(t *testing.T) {
 	t.Parallel()
 
-	finding := SupplyChainImpactFinding{
+	finding := scfinding.SupplyChainImpactFinding{
 		CVEID:        "CVE-2026-0050",
 		PackageID:    "pkg:npm/example",
 		RepositoryID: "repo://acme/api",
 	}
-	mismatch := suppress.VulnerabilitySuppression{
+	mismatch := VulnerabilitySuppression{
 		SuppressionID: "suppression-mismatch",
 		Source:        chain.VulnerabilitySuppressionSourcePolicy,
 		Justification: chain.VulnerabilitySuppressionJustificationNotAffected,
 		AuthoredAt:    time.Date(2026, 5, 10, 0, 0, 0, 0, time.UTC),
-		Scope: suppress.VulnerabilitySuppressionScope{
+		Scope: VulnerabilitySuppressionScope{
 			CVEID:        "CVE-2026-0050",
 			RepositoryID: "repo://acme/worker", // different repository
 		},
 	}
 
-	decision := EvaluateSupplyChainSuppression(finding, []suppress.VulnerabilitySuppression{mismatch}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
+	decision := EvaluateSupplyChainSuppression(finding, []VulnerabilitySuppression{mismatch}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
 	if decision.State != SupplyChainSuppressionStateScopeMismatch {
 		t.Fatalf("State = %q, want %q when suppression scope does not match", decision.State, SupplyChainSuppressionStateScopeMismatch)
 	}
@@ -227,7 +228,7 @@ func TestEvaluateSupplyChainSuppressionScopeMismatchKeepsFindingVisible(t *testi
 func TestEvaluateSupplyChainSuppressionEvidencePathMismatchYieldsScopeMismatch(t *testing.T) {
 	t.Parallel()
 
-	finding := SupplyChainImpactFinding{
+	finding := scfinding.SupplyChainImpactFinding{
 		CVEID:        "CVE-2026-0060",
 		PackageID:    "pkg:npm/example",
 		RepositoryID: "repo://acme/api",
@@ -235,12 +236,12 @@ func TestEvaluateSupplyChainSuppressionEvidencePathMismatchYieldsScopeMismatch(t
 	}
 	// suppression demands an evidence path step (sbom.component) that
 	// is not in the finding's evidence path.
-	suppression := suppress.VulnerabilitySuppression{
+	suppression := VulnerabilitySuppression{
 		SuppressionID: "suppression-evidence",
 		Source:        chain.VulnerabilitySuppressionSourcePolicy,
 		Justification: chain.VulnerabilitySuppressionJustificationNotAffected,
 		AuthoredAt:    time.Date(2026, 5, 10, 0, 0, 0, 0, time.UTC),
-		Scope: suppress.VulnerabilitySuppressionScope{
+		Scope: VulnerabilitySuppressionScope{
 			CVEID:        "CVE-2026-0060",
 			PackageID:    "pkg:npm/example",
 			RepositoryID: "repo://acme/api",
@@ -248,7 +249,7 @@ func TestEvaluateSupplyChainSuppressionEvidencePathMismatchYieldsScopeMismatch(t
 		},
 	}
 
-	decision := EvaluateSupplyChainSuppression(finding, []suppress.VulnerabilitySuppression{suppression}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
+	decision := EvaluateSupplyChainSuppression(finding, []VulnerabilitySuppression{suppression}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
 	if decision.State != SupplyChainSuppressionStateScopeMismatch {
 		t.Fatalf("State = %q, want %q when evidence_path is not satisfied", decision.State, SupplyChainSuppressionStateScopeMismatch)
 	}
@@ -257,12 +258,12 @@ func TestEvaluateSupplyChainSuppressionEvidencePathMismatchYieldsScopeMismatch(t
 func TestEvaluateSupplyChainSuppressionPrefersActiveOperatorOverExpired(t *testing.T) {
 	t.Parallel()
 
-	finding := SupplyChainImpactFinding{
+	finding := scfinding.SupplyChainImpactFinding{
 		CVEID:        "CVE-2026-0070",
 		PackageID:    "pkg:npm/example",
 		RepositoryID: "repo://acme/api",
 	}
-	expired := suppress.VulnerabilitySuppression{
+	expired := VulnerabilitySuppression{
 		SuppressionID:    "suppression-expired",
 		Source:           chain.VulnerabilitySuppressionSourcePolicy,
 		Justification:    chain.VulnerabilitySuppressionJustificationIgnored,
@@ -270,25 +271,25 @@ func TestEvaluateSupplyChainSuppressionPrefersActiveOperatorOverExpired(t *testi
 		ExpiresAt:        time.Date(2026, 5, 10, 0, 0, 0, 0, time.UTC),
 		ExpiresAtRaw:     "2026-05-10T00:00:00Z",
 		ExpiresAtPresent: true,
-		Scope: suppress.VulnerabilitySuppressionScope{
+		Scope: VulnerabilitySuppressionScope{
 			CVEID:        "CVE-2026-0070",
 			PackageID:    "pkg:npm/example",
 			RepositoryID: "repo://acme/api",
 		},
 	}
-	active := suppress.VulnerabilitySuppression{
+	active := VulnerabilitySuppression{
 		SuppressionID: "suppression-active",
 		Source:        chain.VulnerabilitySuppressionSourceVEX,
 		Justification: chain.VulnerabilitySuppressionJustificationNotAffected,
 		AuthoredAt:    time.Date(2026, 5, 20, 0, 0, 0, 0, time.UTC),
-		Scope: suppress.VulnerabilitySuppressionScope{
+		Scope: VulnerabilitySuppressionScope{
 			CVEID:        "CVE-2026-0070",
 			PackageID:    "pkg:npm/example",
 			RepositoryID: "repo://acme/api",
 		},
 	}
 
-	decision := EvaluateSupplyChainSuppression(finding, []suppress.VulnerabilitySuppression{expired, active}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
+	decision := EvaluateSupplyChainSuppression(finding, []VulnerabilitySuppression{expired, active}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
 	if decision.State != SupplyChainSuppressionStateNotAffected {
 		t.Fatalf("State = %q, want %q (active operator suppression must win over expired)", decision.State, SupplyChainSuppressionStateNotAffected)
 	}
@@ -300,12 +301,12 @@ func TestEvaluateSupplyChainSuppressionPrefersActiveOperatorOverExpired(t *testi
 func TestEvaluateSupplyChainSuppressionEmptyScopeNeverHidesFindings(t *testing.T) {
 	t.Parallel()
 
-	finding := SupplyChainImpactFinding{
+	finding := scfinding.SupplyChainImpactFinding{
 		CVEID:        "CVE-2026-0080",
 		PackageID:    "pkg:npm/example",
 		RepositoryID: "repo://acme/api",
 	}
-	emptyScope := suppress.VulnerabilitySuppression{
+	emptyScope := VulnerabilitySuppression{
 		SuppressionID: "suppression-empty-scope",
 		Source:        chain.VulnerabilitySuppressionSourcePolicy,
 		Justification: chain.VulnerabilitySuppressionJustificationNotAffected,
@@ -315,7 +316,7 @@ func TestEvaluateSupplyChainSuppressionEmptyScopeNeverHidesFindings(t *testing.T
 		// this as a wildcard suppression.
 	}
 
-	decision := EvaluateSupplyChainSuppression(finding, []suppress.VulnerabilitySuppression{emptyScope}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
+	decision := EvaluateSupplyChainSuppression(finding, []VulnerabilitySuppression{emptyScope}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
 	if decision.State != SupplyChainSuppressionStateScopeMismatch {
 		t.Fatalf("State = %q, want %q so empty-scope suppression cannot accidentally hide every finding", decision.State, SupplyChainSuppressionStateScopeMismatch)
 	}
@@ -330,7 +331,7 @@ func TestEvaluateSupplyChainSuppressionEmptyScopeNeverHidesFindings(t *testing.T
 func TestEvaluateSupplyChainSuppressionInvalidExpiresAtNeverExtendsSuppression(t *testing.T) {
 	t.Parallel()
 
-	finding := SupplyChainImpactFinding{
+	finding := scfinding.SupplyChainImpactFinding{
 		CVEID:        "CVE-2026-0090",
 		PackageID:    "pkg:npm/example",
 		RepositoryID: "repo://acme/api",
@@ -338,7 +339,7 @@ func TestEvaluateSupplyChainSuppressionInvalidExpiresAtNeverExtendsSuppression(t
 	// Suppression that would otherwise apply, but ships an unparseable
 	// expires_at value. The reducer MUST NOT treat the bad timestamp as
 	// "no expiration" and let the suppression apply indefinitely.
-	suppression := suppress.VulnerabilitySuppression{
+	suppression := VulnerabilitySuppression{
 		SuppressionID:        "suppression-invalid-expiry",
 		Source:               chain.VulnerabilitySuppressionSourcePolicy,
 		Justification:        chain.VulnerabilitySuppressionJustificationIgnored,
@@ -346,14 +347,14 @@ func TestEvaluateSupplyChainSuppressionInvalidExpiresAtNeverExtendsSuppression(t
 		ExpiresAtRaw:         "2026-13-40T99:99:99Z",
 		ExpiresAtPresent:     true,
 		ExpiresAtParseFailed: true,
-		Scope: suppress.VulnerabilitySuppressionScope{
+		Scope: VulnerabilitySuppressionScope{
 			CVEID:        "CVE-2026-0090",
 			PackageID:    "pkg:npm/example",
 			RepositoryID: "repo://acme/api",
 		},
 	}
 
-	decision := EvaluateSupplyChainSuppression(finding, []suppress.VulnerabilitySuppression{suppression}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
+	decision := EvaluateSupplyChainSuppression(finding, []VulnerabilitySuppression{suppression}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
 	if decision.State != SupplyChainSuppressionStateExpired {
 		t.Fatalf("State = %q, want %q for invalid expires_at", decision.State, SupplyChainSuppressionStateExpired)
 	}
@@ -368,26 +369,26 @@ func TestEvaluateSupplyChainSuppressionInvalidExpiresAtNeverExtendsSuppression(t
 func TestEvaluateSupplyChainSuppressionScopeMismatchReasonIncludesAllAnchors(t *testing.T) {
 	t.Parallel()
 
-	finding := SupplyChainImpactFinding{
+	finding := scfinding.SupplyChainImpactFinding{
 		CVEID:        "CVE-2026-0100",
 		AdvisoryID:   "GHSA-aaaa-bbbb-cccc",
 		PackageID:    "pkg:npm/example",
 		PURL:         "pkg:npm/example@1.2.3",
 		RepositoryID: "repo://acme/api",
 	}
-	suppression := suppress.VulnerabilitySuppression{
+	suppression := VulnerabilitySuppression{
 		SuppressionID: "suppression-mismatch-all",
 		Source:        chain.VulnerabilitySuppressionSourcePolicy,
 		Justification: chain.VulnerabilitySuppressionJustificationNotAffected,
 		AuthoredAt:    time.Date(2026, 5, 10, 0, 0, 0, 0, time.UTC),
-		Scope: suppress.VulnerabilitySuppressionScope{
+		Scope: VulnerabilitySuppressionScope{
 			CVEID:      "CVE-2026-0100",
 			AdvisoryID: "GHSA-zzzz-yyyy-xxxx",   // mismatch
 			PURL:       "pkg:npm/example@9.9.9", // mismatch
 		},
 	}
 
-	decision := EvaluateSupplyChainSuppression(finding, []suppress.VulnerabilitySuppression{suppression}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
+	decision := EvaluateSupplyChainSuppression(finding, []VulnerabilitySuppression{suppression}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
 	if decision.State != SupplyChainSuppressionStateScopeMismatch {
 		t.Fatalf("State = %q, want %q", decision.State, SupplyChainSuppressionStateScopeMismatch)
 	}
@@ -403,7 +404,7 @@ func TestBuildVulnerabilitySuppressionsFromEnvelopesNormalizesPayload(t *testing
 	t.Parallel()
 
 	envelopes := []facts.Envelope{
-		vulnerabilitySuppressionFactEnvelope(
+		testutil.VulnerabilitySuppressionFactEnvelope(
 			"vuln-suppression:1",
 			chain.VulnerabilitySuppressionSourceVEX,
 			chain.VulnerabilitySuppressionJustificationNotAffected,
@@ -447,33 +448,5 @@ func TestBuildVulnerabilitySuppressionsFromEnvelopesNormalizesPayload(t *testing
 	}
 	if s.AuthoredAt.IsZero() {
 		t.Fatalf("AuthoredAt = zero, want parsed RFC3339 timestamp")
-	}
-}
-
-func vulnerabilitySuppressionFactEnvelope(
-	id string,
-	source string,
-	justification string,
-	author string,
-	authoredAt string,
-	expiresAt string,
-	scope map[string]any,
-) facts.Envelope {
-	payload := map[string]any{
-		"suppression_id": id,
-		"source":         source,
-		"justification":  justification,
-		"author":         author,
-		"authored_at":    authoredAt,
-		"scope":          scope,
-	}
-	if expiresAt != "" {
-		payload["expires_at"] = expiresAt
-	}
-	return facts.Envelope{
-		FactID:        id,
-		FactKind:      chain.VulnerabilitySuppressionFactKind,
-		SchemaVersion: chain.VulnerabilitySuppressionSchemaVersionV1,
-		Payload:       payload,
 	}
 }

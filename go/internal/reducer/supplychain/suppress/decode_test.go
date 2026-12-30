@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package core
+package suppress
 
 import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 func TestBuildVulnerabilitySuppressionsQuarantinesMissingIdentity(t *testing.T) {
 	t.Parallel()
 
-	valid := vulnerabilitySuppressionFactEnvelope(
+	valid := testutil.VulnerabilitySuppressionFactEnvelope(
 		"suppression-valid",
 		chain.VulnerabilitySuppressionSourcePolicy,
 		chain.VulnerabilitySuppressionJustificationAcceptedRisk,
@@ -46,7 +47,7 @@ func TestBuildVulnerabilitySuppressionsQuarantinesMissingIdentity(t *testing.T) 
 func TestBuildVulnerabilitySuppressionsQuarantinesInvalidSourceJustificationPair(t *testing.T) {
 	t.Parallel()
 
-	malformed := vulnerabilitySuppressionFactEnvelope(
+	malformed := testutil.VulnerabilitySuppressionFactEnvelope(
 		"suppression-malformed-pair",
 		chain.VulnerabilitySuppressionSourceProviderDismissal,
 		chain.VulnerabilitySuppressionJustificationAcceptedRisk,
@@ -76,7 +77,7 @@ func TestBuildVulnerabilitySuppressionsQuarantinesInvalidSourceJustificationPair
 func TestBuildVulnerabilitySuppressionsQuarantinesUnknownSourceAsSource(t *testing.T) {
 	t.Parallel()
 
-	malformed := vulnerabilitySuppressionFactEnvelope(
+	malformed := testutil.VulnerabilitySuppressionFactEnvelope(
 		"suppression-unknown-source",
 		"external_unknown",
 		chain.VulnerabilitySuppressionJustificationAcceptedRisk,
@@ -104,7 +105,7 @@ func TestBuildVulnerabilitySuppressionsQuarantinesUnknownSourceAsSource(t *testi
 func TestBuildVulnerabilitySuppressionsQuarantinesIgnoredWithoutExpiry(t *testing.T) {
 	t.Parallel()
 
-	malformed := vulnerabilitySuppressionFactEnvelope(
+	malformed := testutil.VulnerabilitySuppressionFactEnvelope(
 		"suppression-ignored-without-expiry",
 		chain.VulnerabilitySuppressionSourcePolicy,
 		chain.VulnerabilitySuppressionJustificationIgnored,
@@ -131,7 +132,7 @@ func TestBuildVulnerabilitySuppressionsQuarantinesIgnoredWithoutExpiry(t *testin
 func TestBuildVulnerabilitySuppressionsQuarantinesEvidencePathWithoutIdentityAnchor(t *testing.T) {
 	t.Parallel()
 
-	malformed := vulnerabilitySuppressionFactEnvelope(
+	malformed := testutil.VulnerabilitySuppressionFactEnvelope(
 		"suppression-evidence-path-only",
 		chain.VulnerabilitySuppressionSourcePolicy,
 		chain.VulnerabilitySuppressionJustificationAcceptedRisk,
@@ -168,7 +169,7 @@ func TestBuildVulnerabilitySuppressionsQuarantinesDeploymentContextWithoutIdenti
 			"service_id":  "service:example-api",
 		},
 	} {
-		malformed := vulnerabilitySuppressionFactEnvelope(
+		malformed := testutil.VulnerabilitySuppressionFactEnvelope(
 			"suppression-deployment-only",
 			chain.VulnerabilitySuppressionSourcePolicy,
 			chain.VulnerabilitySuppressionJustificationAcceptedRisk,

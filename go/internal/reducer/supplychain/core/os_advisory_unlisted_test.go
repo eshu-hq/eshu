@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	scadvisory "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
@@ -35,7 +36,7 @@ func taggedIntroducedRange(introduced, fixed string, releases ...string) supplyc
 }
 
 func osvDebianCurlFactWith(ranges ...supplychainmodel.AffectedRange) supplychainmodel.AffectedPackage {
-	fact := osvDebianCurlFact()
+	fact := testutil.OSVDebianCurlFact()
 	fact.AffectedVersions = nil
 	fact.AffectedRanges = ranges
 	fact.FixedVersions = scversion.RangeFixedVersions(ranges)
@@ -70,8 +71,8 @@ func TestUnlistedReleaseVerdict(t *testing.T) {
 	bullseye := supplychainmodel.OSPackage{Distro: "debian", DistroVersion: "11"}
 	curlRanges := func() []supplychainmodel.AffectedRange {
 		return []supplychainmodel.AffectedRange{
-			taggedRange("8.14.1-r3", "alpine:3.21"),
-			taggedRange("8.14.1-r4", "alpine:3.22"),
+			testutil.TaggedRange("8.14.1-r3", "alpine:3.21"),
+			testutil.TaggedRange("8.14.1-r4", "alpine:3.22"),
 		}
 	}
 
@@ -85,17 +86,17 @@ func TestUnlistedReleaseVerdict(t *testing.T) {
 	}{
 		{
 			name: "dpkg listed range contains the unlisted host version",
-			fact: osvDebianCurlFact(), row: bullseye, observed: "7.74.0-1.3+deb11u7",
+			fact: testutil.OSVDebianCurlFact(), row: bullseye, observed: "7.74.0-1.3+deb11u7",
 			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory,
 		},
 		{
 			name: "dpkg host above every listed fix is not known fixed",
-			fact: osvDebianCurlFact(), row: bullseye, observed: "9.0.0-1",
+			fact: testutil.OSVDebianCurlFact(), row: bullseye, observed: "9.0.0-1",
 			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory,
 		},
 		{
 			name: "dpkg host at a listed fix is not known fixed",
-			fact: osvDebianCurlFact(), row: bullseye, observed: "8.3.0-1",
+			fact: testutil.OSVDebianCurlFact(), row: bullseye, observed: "8.3.0-1",
 			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory,
 		},
 		{
@@ -105,7 +106,7 @@ func TestUnlistedReleaseVerdict(t *testing.T) {
 			// possibly affected under the not-in-advisory reason.
 			name: "dpkg a version list naming the host stays not in advisory",
 			fact: func() supplychainmodel.AffectedPackage {
-				fact := osvDebianCurlFact()
+				fact := testutil.OSVDebianCurlFact()
 				fact.AffectedVersions = []string{"9.0.0-1"}
 				return fact
 			}(),
@@ -115,7 +116,7 @@ func TestUnlistedReleaseVerdict(t *testing.T) {
 		{
 			name: "dpkg a listed fix above the host is not extrapolated",
 			fact: osvDebianCurlFactWith(
-				taggedRange("7.88.1-10+deb12u3", "debian:12"),
+				testutil.TaggedRange("7.88.1-10+deb12u3", "debian:12"),
 				taggedIntroducedRange("8.5.0-1", "9.0.0-1", "debian:13"),
 			),
 			row: bullseye, observed: "8.0.0-1",
@@ -149,8 +150,8 @@ func TestUnlistedReleaseVerdict(t *testing.T) {
 		{
 			name: "apk revision-zero fix on another line settles nothing",
 			fact: osvAlpineCurlFact(
-				taggedRange("8.14.1-r0", "alpine:3.21"),
-				taggedRange("8.14.1-r0", "alpine:3.22"),
+				testutil.TaggedRange("8.14.1-r0", "alpine:3.21"),
+				testutil.TaggedRange("8.14.1-r0", "alpine:3.22"),
 			),
 			row: alpine("3.23.0"), observed: "8.14.1-r2",
 			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory,
@@ -158,8 +159,8 @@ func TestUnlistedReleaseVerdict(t *testing.T) {
 		{
 			name: "apk backport fix among revision-zero fixes settles nothing",
 			fact: osvAlpineCurlFact(
-				taggedRange("8.14.1-r0", "alpine:3.21"),
-				taggedRange("8.14.1-r4", "alpine:3.22"),
+				testutil.TaggedRange("8.14.1-r0", "alpine:3.21"),
+				testutil.TaggedRange("8.14.1-r4", "alpine:3.22"),
 			),
 			row: alpine("3.23.0"), observed: "8.14.1-r5",
 			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory,
@@ -219,14 +220,14 @@ func TestUnlistedReleaseVendorVersionListWins(t *testing.T) {
 	}{
 		{
 			name:     "dpkg several fixes",
-			osv:      osvDebianCurlFact(),
+			osv:      testutil.OSVDebianCurlFact(),
 			vendor:   vendor("debian", "DSA-9999-1", "pkg:deb/debian/curl?distro=debian-11", "curl", "9.0.0-1"),
 			row:      bullseye,
 			observed: "9.0.0-1",
 		},
 		{
 			name:     "dpkg single fix",
-			osv:      osvDebianCurlFactWith(taggedRange("8.3.0-1", "debian:13")),
+			osv:      osvDebianCurlFactWith(testutil.TaggedRange("8.3.0-1", "debian:13")),
 			vendor:   vendor("debian", "DSA-9999-1", "pkg:deb/debian/curl?distro=debian-11", "curl", "9.0.0-1"),
 			row:      bullseye,
 			observed: "9.0.0-1",
@@ -234,8 +235,8 @@ func TestUnlistedReleaseVendorVersionListWins(t *testing.T) {
 		{
 			name: "apk several fixes",
 			osv: osvAlpineCurlFact(
-				taggedRange("8.14.1-r3", "alpine:3.21"),
-				taggedRange("8.14.1-r4", "alpine:3.22"),
+				testutil.TaggedRange("8.14.1-r3", "alpine:3.21"),
+				testutil.TaggedRange("8.14.1-r4", "alpine:3.22"),
 			),
 			vendor:   vendor("alpine", "ALPINE-SECDB-9999", "pkg:apk/alpine/curl?distro=alpine-3.23", "curl", "8.15.0-r0"),
 			row:      alpine,
@@ -243,7 +244,7 @@ func TestUnlistedReleaseVendorVersionListWins(t *testing.T) {
 		},
 		{
 			name:     "apk single fix",
-			osv:      osvAlpineCurlFact(taggedRange("8.14.1-r3", "alpine:3.21")),
+			osv:      osvAlpineCurlFact(testutil.TaggedRange("8.14.1-r3", "alpine:3.21")),
 			vendor:   vendor("alpine", "ALPINE-SECDB-9999", "pkg:apk/alpine/curl?distro=alpine-3.23", "curl", "8.15.0-r0"),
 			row:      alpine,
 			observed: "8.15.0-r0",
@@ -331,8 +332,8 @@ func TestRPMUnlistedReleaseStaysPossible(t *testing.T) {
 		PackageID: "os://alma/curl", Ecosystem: "os", Name: "curl",
 		PURL: "pkg:rpm/alma/curl",
 		AffectedRanges: []supplychainmodel.AffectedRange{
-			taggedRange("7.61.1-18.el8_4.2", "alma:8"),
-			taggedRange("7.61.1-22.el9_0.1", "alma:9"),
+			testutil.TaggedRange("7.61.1-18.el8_4.2", "alma:8"),
+			testutil.TaggedRange("7.61.1-22.el9_0.1", "alma:9"),
 		},
 		ReleaseUnlisted: true,
 	}

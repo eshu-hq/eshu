@@ -10,13 +10,19 @@
 // facade_types.go, and facade_funcs.go; forwards with no caller anywhere in
 // the tree are deleted rather than kept as dead shims (#13610).
 //
-// Most of this package's test files exercise sibling behavior through the
-// facade, but a go/types census shows 331 of 340 internal test files form one
-// shared-helper component rooted in impact_test.go and the other fixture files,
-// and _test.go helpers are not importable across packages, so the suite stays
-// here until the sanctioned follow-up lane extracts shared helpers into a
-// supplychain/testutil package in per-sibling slices (#13628). Tests of this
-// package's own handler and evidence loading belong here permanently.
+// Most of this package's remaining test files exercise sibling behavior
+// through the facade, but a go/types census shows they form one
+// shared-helper component rooted in impact_test.go and the other fixture
+// files, and _test.go helpers are not importable across packages, so that
+// component stays here. The sanctioned follow-up lane (#13628) extracts
+// shared, non-core-dependent fixture builders into supplychain/testutil
+// (which must never import this package) and relocates sibling-scoped
+// suites in per-sibling slices: the suppress and version slices have moved
+// to their owning packages, while suites that need two siblings whose
+// import graph would cycle (for example the OS release-line tests, which
+// need advisory.SingleFixedVersion) stay here and use testutil directly.
+// Tests of this package's own handler and evidence loading belong here
+// permanently.
 //
 // The family reads vulnerability-intelligence facts (CVE, affected package /
 // product, OS package, EPSS, KEV, suppression), package-registry and

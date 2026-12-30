@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
@@ -30,7 +31,7 @@ func TestReleaseEvidenceIsOnlyAVerifiedLine(t *testing.T) {
 		{"vendor fact that skipped selection", vendorLineFact("debian", purl, "1:1.0-3"), false},
 		{"blank-source fact", vendorLineFact("", purl, "1:1.0-3"), false},
 		{"nvd fact", vendorLineFact("nvd", purl, "1:1.0-3"), false},
-		{"untagged osv fact", osvDebianCurlFact(), false},
+		{"untagged osv fact", testutil.OSVDebianCurlFact(), false},
 	} {
 		if got := scversion.OsAffectedFactCarriesReleaseEvidence(tc.pkg); got != tc.want {
 			t.Errorf("%s: osAffectedFactCarriesReleaseEvidence = %v, want %v", tc.name, got, tc.want)
@@ -43,17 +44,6 @@ func TestReleaseEvidenceIsOnlyAVerifiedLine(t *testing.T) {
 func withVendorLinePURL(envelope facts.Envelope, purl string) facts.Envelope {
 	envelope.Payload["purl"] = purl
 	return envelope
-}
-
-// verifiedForOSHost marks every fact as verified against a host line, the
-// release evidence a join grants, for tests that exercise the range matcher
-// itself rather than the line check.
-func verifiedForOSHost(pkgs []supplychainmodel.AffectedPackage) []supplychainmodel.AffectedPackage {
-	out := slices.Clone(pkgs)
-	for i := range out {
-		out[i].ReleaseLine = "debian:12"
-	}
-	return out
 }
 
 // sbomOnlyVendorFinding builds the finding for a vendor fact that meets an SBOM

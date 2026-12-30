@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package core
+package version
 
 import (
 	"fmt"
@@ -9,7 +9,8 @@ import (
 	"slices"
 	"testing"
 
-	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -222,10 +223,10 @@ func TestNPMPerLineKnownFixedParity(t *testing.T) {
 		for _, r := range ranges {
 			models = append(models, r.model())
 		}
-		pkgs := affectedPackageWithRanges(models...)
+		pkgs := testutil.AffectedPackageWithRanges(models...)
 		if len(models) > 1 && rng.Intn(2) == 0 {
 			// A second entry for the same package, as a second advisory source.
-			pkgs = append(affectedPackageWithRanges(models[0]), affectedPackageWithRanges(models[1:]...)...)
+			pkgs = append(testutil.AffectedPackageWithRanges(models[0]), testutil.AffectedPackageWithRanges(models[1:]...)...)
 		}
 		readable := true
 		for _, r := range ranges {
@@ -241,16 +242,16 @@ func TestNPMPerLineKnownFixedParity(t *testing.T) {
 		for _, v := range pool {
 			rows++
 			observed := v.String()
-			before := scversion.EvaluateSemverFamilyMatch(observed, "", pkgs, false)
-			after := scversion.EvaluateSemverFamilyMatch(observed, "", pkgs, true)
+			before := EvaluateSemverFamilyMatch(observed, "", pkgs, false)
+			after := EvaluateSemverFamilyMatch(observed, "", pkgs, true)
 			flipped := before.Status != after.Status
 			if flipped {
 				flips++
-				if before.Status != SupplyChainImpactPossiblyAffected || after.Status != SupplyChainImpactNotAffectedKnownFixed {
+				if before.Status != finding.SupplyChainImpactPossiblyAffected || after.Status != finding.SupplyChainImpactNotAffectedKnownFixed {
 					t.Fatalf("advisory %d observed %s: %s -> %s, only possibly_affected -> known-fixed may move", advisory, observed, before.Status, after.Status)
 				}
 			}
-			if before.Status == SupplyChainImpactAffectedExact && after.Reason != before.Reason {
+			if before.Status == finding.SupplyChainImpactAffectedExact && after.Reason != before.Reason {
 				t.Fatalf("advisory %d observed %s: affected_exact reason moved %q -> %q", advisory, observed, before.Reason, after.Reason)
 			}
 			if flipped {
@@ -264,7 +265,7 @@ func TestNPMPerLineKnownFixedParity(t *testing.T) {
 				}
 			}
 			if readable {
-				want := before.Status == SupplyChainImpactPossiblyAffected && oracleKnownFixed(ranges, v)
+				want := before.Status == finding.SupplyChainImpactPossiblyAffected && oracleKnownFixed(ranges, v)
 				if want != flipped {
 					t.Fatalf("advisory %d observed %s: flip=%v, oracle says %v; ranges %+v", advisory, observed, flipped, want, ranges)
 				}

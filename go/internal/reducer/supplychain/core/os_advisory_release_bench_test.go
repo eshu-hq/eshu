@@ -6,6 +6,7 @@ package core
 import (
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
@@ -17,7 +18,7 @@ import (
 // untagged fact with a vendor-sourced installed row and the three outcomes of
 // the vendor line check (#9945).
 func BenchmarkSelectOSAdvisoryRelease(b *testing.B) {
-	untagged := osvDebianCurlFact()
+	untagged := testutil.OSVDebianCurlFact()
 	untagged.AffectedRanges = []supplychainmodel.AffectedRange{
 		{Kind: "ECOSYSTEM", Events: untagged.AffectedRanges[0].Events},
 		{Kind: "ECOSYSTEM", Events: untagged.AffectedRanges[1].Events},
@@ -27,10 +28,10 @@ func BenchmarkSelectOSAdvisoryRelease(b *testing.B) {
 		pkg  supplychainmodel.AffectedPackage
 		row  supplychainmodel.OSPackage
 	}{
-		{"listed", osvDebianCurlFact(), supplychainmodel.OSPackage{Distro: "debian", DistroVersion: "12"}},
-		{"unlisted", osvDebianCurlFact(), supplychainmodel.OSPackage{Distro: "debian", DistroVersion: "11"}},
+		{"listed", testutil.OSVDebianCurlFact(), supplychainmodel.OSPackage{Distro: "debian", DistroVersion: "12"}},
+		{"unlisted", testutil.OSVDebianCurlFact(), supplychainmodel.OSPackage{Distro: "debian", DistroVersion: "11"}},
 		{"untagged", untagged, supplychainmodel.OSPackage{Distro: "debian", DistroVersion: "12"}},
-		{"host-unknown", osvDebianCurlFact(), supplychainmodel.OSPackage{Distro: "debian"}},
+		{"host-unknown", testutil.OSVDebianCurlFact(), supplychainmodel.OSPackage{Distro: "debian"}},
 		// The vendor line check (#9945) adds one source compare and one source
 		// classification per fact that is neither tagged nor selectable, so an
 		// untagged OSV fact on a real row (which always has a vendor advisory

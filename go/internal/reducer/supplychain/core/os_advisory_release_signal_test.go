@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"go.opentelemetry.io/otel/attribute"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -24,11 +25,11 @@ func TestOSAdvisoryReleaseResult(t *testing.T) {
 	t.Parallel()
 
 	bookworm := supplychainmodel.OSPackage{Distro: "debian", DistroVersion: "12"}
-	untagged := osvDebianCurlFact()
+	untagged := testutil.OSVDebianCurlFact()
 	for i := range untagged.AffectedRanges {
 		untagged.AffectedRanges[i].Releases = nil
 	}
-	vendor := osvDebianCurlFact()
+	vendor := testutil.OSVDebianCurlFact()
 	vendor.Source, vendor.AdvisoryID = "debian", "DSA-0000-1"
 	for _, tc := range []struct {
 		name string
@@ -36,10 +37,10 @@ func TestOSAdvisoryReleaseResult(t *testing.T) {
 		row  supplychainmodel.OSPackage
 		want string
 	}{
-		{"host line listed", osvDebianCurlFact(), bookworm, evaluate.OsAdvisoryReleaseMatched},
-		{"host line unlisted", osvDebianCurlFact(), supplychainmodel.OSPackage{Distro: "debian", DistroVersion: "11"}, evaluate.OsAdvisoryReleaseUnlisted},
+		{"host line listed", testutil.OSVDebianCurlFact(), bookworm, evaluate.OsAdvisoryReleaseMatched},
+		{"host line unlisted", testutil.OSVDebianCurlFact(), supplychainmodel.OSPackage{Distro: "debian", DistroVersion: "11"}, evaluate.OsAdvisoryReleaseUnlisted},
 		{"untagged fact", untagged, bookworm, evaluate.OsAdvisoryReleaseUntagged},
-		{"host release unknown", osvDebianCurlFact(), supplychainmodel.OSPackage{Distro: "debian"}, evaluate.OsAdvisoryReleaseHostUnknown},
+		{"host release unknown", testutil.OSVDebianCurlFact(), supplychainmodel.OSPackage{Distro: "debian"}, evaluate.OsAdvisoryReleaseHostUnknown},
 		{"vendor-sourced fact", vendor, bookworm, evaluate.OsAdvisoryReleaseVendorSource},
 	} {
 		if got := evaluate.OsAdvisoryReleaseResult(tc.pkg, tc.row); got != tc.want {
