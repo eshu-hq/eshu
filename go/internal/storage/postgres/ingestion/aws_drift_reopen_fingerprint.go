@@ -16,8 +16,8 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 )
 
-// LoadAWSDriftARNSnapshot lives in aws/drift with the evidence loader type.
-// The reopen record path below calls it through the root compat alias.
+// LoadAWSDriftARNSnapshot lives in aws/drift; RecordAWSDriftReopenFingerprint
+// accepts the snapshot it returned directly.
 
 // RecordAWSDriftReopenFingerprint stores the ARN snapshot of an
 // aws_cloud_runtime_drift run that is about to succeed (#10878), fenced on

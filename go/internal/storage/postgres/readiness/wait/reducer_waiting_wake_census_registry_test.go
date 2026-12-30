@@ -198,7 +198,7 @@ func TestWaitingWakeCallerOwnedTxPhaseStoreAudit(t *testing.T) {
 		t.Fatalf("read ingestion/backfill_seam.go: %v", err)
 	}
 	if !strings.Contains(string(seamBody), "reducerqueue.WakePhaseWaitsAfterCommit(ctx, s.database, s.Instruments, rows)") {
-		t.Fatal("ingestion_backfill_seam.go must wire reducerqueue.WakePhaseWaitsAfterCommit to reducerqueue.WakePhaseWaitsAfterCommit (coarse + exact, #11250)")
+		t.Fatal("ingestion/backfill_seam.go must call reducerqueue.WakePhaseWaitsAfterCommit (coarse + exact, #11250)")
 	}
 	faninFile, err := parser.ParseFile(token.NewFileSet(), filepath.Join("..", "..", "backfill", "fanin.go"), nil, 0)
 	if err != nil {

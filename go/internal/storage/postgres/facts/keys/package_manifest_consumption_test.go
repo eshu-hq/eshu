@@ -148,13 +148,18 @@ func TestPackageManifestConsumptionKeyRowsFilteringAndNormalization(t *testing.T
 	rows := PackageManifestConsumptionKeyRows([]facts.Envelope{
 		valid, nonASCII, central, centralTop, unsupported, ambiguous, tombstone, wrongKind, wrongSource, missingName, wrongEntity,
 	})
-	if len(rows) < 2 {
-		t.Fatalf("rows len = %d, want at least 2 (valid + nonASCII)", len(rows))
+	if len(rows) != 3 {
+		t.Fatalf("rows len = %d, want 3 (2 from fact-valid + 1 from fact-nonascii): %+v", len(rows), rows)
 	}
+	factCounts := make(map[string]int, 2)
 	for _, r := range rows {
 		if r.FactID != "fact-valid" && r.FactID != "fact-nonascii" {
 			t.Fatalf("unexpected row included: %+v", r)
 		}
+		factCounts[r.FactID]++
+	}
+	if factCounts["fact-valid"] != 2 || factCounts["fact-nonascii"] != 1 {
+		t.Fatalf("row counts by FactID = %v, want fact-valid=2 fact-nonascii=1", factCounts)
 	}
 
 	if IsCentralVersionDeclaration(nil) || IsCentralVersionDeclaration(map[string]any{"other": "x"}) {
