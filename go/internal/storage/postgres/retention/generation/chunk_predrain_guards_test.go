@@ -300,3 +300,86 @@ func TestPredrainChunkBatchWrapsStepErrors(t *testing.T) {
 		}
 	})
 }
+
+// TestChunkPredrainFailedLockQueryStrengthAndDispatch pins #13568:
+// ChunkPredrainFailedLockQuery must lock scope_generations FOR UPDATE SKIP
+// LOCKED (blocking concurrent FK FOR KEY SHARE work inserts) while keeping
+// ingestion_scopes FOR NO KEY UPDATE SKIP LOCKED (unblocking sibling
+// generation fact inserts), and PredrainChunkBatch must dispatch the failed
+// variant for failed-class targets and the weakened variant for superseded
+// classes.
+func TestChunkPredrainFailedLockQueryStrengthAndDispatch(t *testing.T) {
+	t.Parallel()
+
+	for _, want := range []string{
+		generationRetentionChunkPredrainLockMarker,
+		"FOR UPDATE OF generation SKIP LOCKED",
+		"FOR NO KEY UPDATE OF scope SKIP LOCKED",
+	} {
+		if !strings.Contains(ChunkPredrainFailedLockQuery, want) {
+			t.Fatalf("ChunkPredrainFailedLockQuery missing %q:\n%s", want, ChunkPredrainFailedLockQuery)
+		}
+	}
+	if strings.Contains(ChunkPredrainFailedLockQuery, "FOR UPDATE OF generation, scope") {
+		t.Fatalf("ChunkPredrainFailedLockQuery must not lock ingestion_scopes FOR UPDATE:\n%s", ChunkPredrainFailedLockQuery)
+	}
+	if strings.Contains(ChunkPredrainLockQuery, "FOR UPDATE OF ") {
+		t.Fatalf("ChunkPredrainLockQuery must remain FOR NO KEY UPDATE for superseded generations:\n%s", ChunkPredrainLockQuery)
+	}
+
+	now := time.Date(2026, 6, 12, 10, 0, 0, 0, time.UTC)
+	policy := chunkPredrainPolicy()
+	store := NewGenerationRetentionStore(nil)
+	for _, tc := range []struct {
+		name           string
+		retentionClass string
+		wantQuery      string
+	}{
+		{
+			name:           "failed_class_uses_for_update_generation",
+			retentionClass: GenerationRetentionClassFailed,
+			wantQuery:      ChunkPredrainFailedLockQuery,
+		},
+		{
+			name:           "general_class_uses_no_key_update",
+			retentionClass: GenerationRetentionClassGeneral,
+			wantQuery:      ChunkPredrainLockQuery,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var seenLockQuery string
+			tx := &predrainBatchErrorTx{
+				queryHook: func(query string) (db.Rows, error) {
+					switch {
+					case strings.Contains(query, "pg_try_advisory_xact_lock"):
+						return &fake.Rows{Data: [][]any{{"gen-1"}}}, nil
+					case strings.Contains(query, generationRetentionChunkPredrainLockMarker):
+						seenLockQuery = query
+						return &fake.Rows{}, nil
+					default:
+						return &fake.Rows{}, nil
+					}
+				},
+			}
+			target := Candidate{
+				ScopeID:        "scope-a",
+				GenerationID:   "gen-1",
+				ScopeKind:      "repository",
+				SupersededAt:   now.Add(-12 * 24 * time.Hour),
+				ObservedAt:     now.Add(-13 * 24 * time.Hour),
+				RetentionClass: tc.retentionClass,
+			}
+			res, err := store.PredrainChunkBatch(context.Background(), predrainBatchErrorBeginner{tx: tx}, now, policy, target, 10)
+			if err != nil {
+				t.Fatalf("PredrainChunkBatch() error = %v", err)
+			}
+			if res.Stopped != ChunkPredrainStopRowBusy {
+				t.Fatalf("PredrainChunkBatch().Stopped = %q, want %q", res.Stopped, ChunkPredrainStopRowBusy)
+			}
+			if seenLockQuery != tc.wantQuery {
+				t.Fatalf("PredrainChunkBatch() sent unexpected lock query for class %q", tc.retentionClass)
+			}
+		})
+	}
+}

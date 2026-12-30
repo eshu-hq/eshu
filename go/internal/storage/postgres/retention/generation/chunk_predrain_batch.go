@@ -42,6 +42,25 @@ const generationRetentionChunkPredrainLockMarker = "-- retention: chunk predrain
 var ChunkPredrainLockQuery = generationRetentionChunkPredrainLockMarker + "\n" +
 	strings.ReplaceAll(statements.TargetedCandidateLock, "FOR UPDATE OF ", "FOR NO KEY UPDATE OF ")
 
+// ChunkPredrainFailedLockQuery is the failed-class variant of
+// ChunkPredrainLockQuery: it locks the target failed scope_generations row
+// FOR UPDATE SKIP LOCKED while keeping ingestion_scopes FOR NO KEY UPDATE
+// SKIP LOCKED (#13568). Holding FOR UPDATE on the target generation row
+// blocks concurrent FK FOR KEY SHARE inserts into fact_work_items (such as
+// refinalize EnqueueProjectorWork or ProjectorQueue.Enqueue) between
+// recheckChunkPredrainWork and fenceFailedGenerationForPredrain so a phantom
+// work row cannot be inserted and claimed before Batch 1 commits
+// status='superseded', while keeping ingestion_scopes FOR NO KEY UPDATE so
+// concurrent fact_records inserts on sibling generations of the same scope
+// never block.
+var ChunkPredrainFailedLockQuery = generationRetentionChunkPredrainLockMarker + "\n" +
+	strings.Replace(
+		statements.TargetedCandidateLock,
+		"FOR UPDATE OF generation, scope SKIP LOCKED",
+		"FOR UPDATE OF generation SKIP LOCKED\n    FOR NO KEY UPDATE OF scope SKIP LOCKED",
+		1,
+	)
+
 // generationRetentionChunkPredrainWorkLockQuery is statements.LockAndRecheckCandidateWork
 // weakened to FOR NO KEY UPDATE NOWAIT so a predrain batch locks
 // fact_work_items in work_item_id COLLATE "C" order without blocking and
@@ -51,6 +70,9 @@ var generationRetentionChunkPredrainWorkLockQuery = strings.Replace(
 	statements.LockAndRecheckCandidateWork, "\n    FOR UPDATE NOWAIT\n", "\n    FOR NO KEY UPDATE NOWAIT\n", 1)
 
 func init() {
+	if ChunkPredrainFailedLockQuery == generationRetentionChunkPredrainLockMarker+"\n"+statements.TargetedCandidateLock {
+		panic("ChunkPredrainFailedLockQuery: failed to split FOR UPDATE OF generation, scope SKIP LOCKED")
+	}
 	if generationRetentionChunkPredrainWorkLockQuery == statements.LockAndRecheckCandidateWork {
 		panic("generationRetentionChunkPredrainWorkLockQuery: failed to weaken FOR UPDATE NOWAIT to FOR NO KEY UPDATE NOWAIT")
 	}
@@ -204,10 +226,12 @@ func (s GenerationRetentionStore) PredrainChunkBatch(
 	if !locked[target.GenerationID] {
 		return finish(ChunkPredrainBatchResult{Stopped: ChunkPredrainStopBusy}), nil
 	}
-	if stop, err := s.lockChunkPredrainTarget(ctx, tx, now, policy, target); err != nil {
+	if resolvedClass, stop, err := s.lockChunkPredrainTarget(ctx, tx, now, policy, target); err != nil {
 		return ChunkPredrainBatchResult{}, err
 	} else if stop != "" {
 		return finish(ChunkPredrainBatchResult{Stopped: stop}), nil
+	} else if resolvedClass != "" {
+		target.RetentionClass = resolvedClass
 	}
 	page, err := queryChunkPage(ctx, tx, target, chunkRows)
 	if err != nil {

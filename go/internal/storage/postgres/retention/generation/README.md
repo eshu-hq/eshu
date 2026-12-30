@@ -22,7 +22,12 @@ deletes pruned generations with their facts and key sidecars.
   and hygiene schema tests). Change a statement only with its guard.
 - **Lock order:** the work-row lock runs immediately before the
   `scope_generations` delete in `work_item_id` order; see
-  `prune_lock_order_test.go`.
+  `prune_lock_order_test.go`. Failed-class chunk predrain batches lock
+  `scope_generations` `FOR UPDATE SKIP LOCKED` (while keeping
+  `ingestion_scopes` `FOR NO KEY UPDATE SKIP LOCKED`) via
+  `ChunkPredrainFailedLockQuery` so concurrent FK `FOR KEY SHARE` inserts into
+  `fact_work_items` cannot slip past the post-lock work recheck before Batch 1
+  commits `status = 'superseded'`.
 - **Fact-key indexes required:** the pass refuses the cycle unless the
   retention key indexes are valid; without them each probe scans
   `fact_records` once per candidate key.

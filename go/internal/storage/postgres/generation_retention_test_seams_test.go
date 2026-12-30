@@ -38,14 +38,15 @@ const (
 )
 
 var (
-	generationRetentionChunkPredrainReadQuery = generation.ChunkPredrainReadQuery
-	generationRetentionChunkPredrainLockQuery = generation.ChunkPredrainLockQuery
-	generationRetentionRowCountCacheQueries   = generation.RowCountCacheQueries
-	retentionHashID                           = generation.RetentionHashID
-	execRowsAffected                          = generation.ExecRowsAffected
-	awsRuntimeResourceRowFromPayload          = drift.AWSRuntimeResourceRowFromPayload
-	awsRuntimeStateRowFromPayload             = drift.AWSRuntimeStateRowFromPayload
-	buildAWSCloudRuntimeDriftFindingQuery     = drift.BuildAWSCloudRuntimeDriftFindingQuery
+	generationRetentionChunkPredrainReadQuery       = generation.ChunkPredrainReadQuery
+	generationRetentionChunkPredrainLockQuery       = generation.ChunkPredrainLockQuery
+	generationRetentionChunkPredrainFailedLockQuery = generation.ChunkPredrainFailedLockQuery
+	generationRetentionRowCountCacheQueries         = generation.RowCountCacheQueries
+	retentionHashID                                 = generation.RetentionHashID
+	execRowsAffected                                = generation.ExecRowsAffected
+	awsRuntimeResourceRowFromPayload                = drift.AWSRuntimeResourceRowFromPayload
+	awsRuntimeStateRowFromPayload                   = drift.AWSRuntimeStateRowFromPayload
+	buildAWSCloudRuntimeDriftFindingQuery           = drift.BuildAWSCloudRuntimeDriftFindingQuery
 )
 
 func chunkDrainPolicy() GenerationRetentionPolicy {
