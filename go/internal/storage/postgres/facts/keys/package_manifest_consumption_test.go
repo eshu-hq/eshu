@@ -4,16 +4,15 @@
 package factkeys
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"errors"
-	"log"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 type packageManifestConsumptionBatchErrExec struct {
@@ -185,10 +184,7 @@ func TestPackageManifestConsumptionKeyRowsFilteringAndNormalization(t *testing.T
 	if counts["npm"] != 1 {
 		t.Fatalf("non-ASCII counts = %v, want npm=1 (deduped by FactID)", counts)
 	}
-	var logBuf bytes.Buffer
-	origOut := log.Writer()
-	log.SetOutput(&logBuf)
-	defer log.SetOutput(origOut)
+	logBuf := logging.CaptureStandardLogger(t)
 	RecordPackageManifestNonASCIINames(context.Background(), nil, "s1", "g1", map[string]int64{"npm": 0, "pypi": 1})
 	if strings.Contains(logBuf.String(), `ecosystem="npm"`) || !strings.Contains(logBuf.String(), `ecosystem="pypi"`) {
 		t.Fatalf("RecordPackageManifestNonASCIINames logs = %q, want only pypi (>0)", logBuf.String())

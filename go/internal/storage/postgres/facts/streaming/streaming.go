@@ -181,7 +181,8 @@ func UpsertFactBatchClassified(
 // plain or RETURNING-aware statement shape from the same row encoding.
 func BuildUpsertFactBatchQuery(suffix string, batch []facts.Envelope) (string, []any, error) {
 	args := make([]any, 0, len(batch)*ColumnsPerFactRow)
-	var values strings.Builder
+	var query strings.Builder
+	query.WriteString(UpsertFactBatchPrefix)
 
 	for i, envelope := range batch {
 		if err := ValidateFactEnvelope(envelope); err != nil {
@@ -196,11 +197,11 @@ func BuildUpsertFactBatchQuery(suffix string, batch []facts.Envelope) (string, [
 		observedAt := envelope.ObservedAt.UTC()
 
 		if i > 0 {
-			values.WriteString(", ")
+			query.WriteString(", ")
 		}
 		offset := i * ColumnsPerFactRow
 		fmt.Fprintf(
-			&values,
+			&query,
 			"($%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d::jsonb, $%d)",
 			offset+1, offset+2, offset+3, offset+4, offset+5,
 			offset+6, offset+7, offset+8, offset+9, offset+10,
@@ -231,7 +232,8 @@ func BuildUpsertFactBatchQuery(suffix string, batch []facts.Envelope) (string, [
 		)
 	}
 
-	return UpsertFactBatchPrefix + values.String() + suffix, args, nil
+	query.WriteString(suffix)
+	return query.String(), args, nil
 }
 
 // UpsertFactBatchPrefix is the multi-row INSERT prefix for fact_records.
@@ -256,7 +258,8 @@ const UpsertFactBatchPrefix = `INSERT INTO fact_records (
 const (
 	FactOwnerGuardClauseScopeLeg      = "\n  AND fact_records.scope_id = EXCLUDED.scope_id"
 	FactOwnerGuardClauseGenerationLeg = "\n  AND fact_records.generation_id = EXCLUDED.generation_id"
-	FactOwnerGuardClause              = FactOwnerGuardClauseScopeLeg + FactOwnerGuardClauseGenerationLeg
+	FactOwnerGuardClause              = "\n  AND fact_records.scope_id = EXCLUDED.scope_id" +
+		"\n  AND fact_records.generation_id = EXCLUDED.generation_id"
 )
 
 // UpsertFactBatchSuffix is the conflict/fencing/unchanged-skip suffix for fact_records upserts.

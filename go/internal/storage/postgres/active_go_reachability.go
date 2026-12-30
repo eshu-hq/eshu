@@ -43,7 +43,7 @@ func goReachabilityScopeIDs(repositoryIDs []string) []string {
 		if !pgshared.CanonicalGoRepositoryIDPattern.MatchString(repositoryID) {
 			continue
 		}
-		scopeID := pgshared.GoReachabilityScopePrefix + repositoryID
+		scopeID := fmt.Sprintf("%s%s", pgshared.GoReachabilityScopePrefix, repositoryID)
 		if _, ok := seen[scopeID]; ok {
 			continue
 		}

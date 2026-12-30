@@ -8,11 +8,20 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 )
+
+type failingJSONMarshaler struct {
+	err error
+}
+
+func (f failingJSONMarshaler) MarshalJSON() ([]byte, error) {
+	return nil, f.err
+}
 
 func TestRelationshipReferenceCandidateKeyDerivationAndRefresh(t *testing.T) {
 	t.Parallel()
@@ -123,5 +132,43 @@ func TestRelationshipReferenceCandidateKeyDerivationAndRefresh(t *testing.T) {
 	insErr := errors.New("ins fail")
 	if err := RefreshRelationshipReferenceCandidateKeys(ctx, &fakeKeyExecQueryer{execErrors: map[int]error{1: insErr}}, batch[:1]); !errors.Is(err, insErr) {
 		t.Fatalf("insert error = %v, want wrapped %v", err, insErr)
+	}
+}
+
+func TestDeriveRelationshipReferenceCandidateKeyRowErrorsReturnFalseAndWrapCause(t *testing.T) {
+	t.Parallel()
+
+	marshalSentinel := errors.New("marshal boom")
+	badMarshal := facts.Envelope{
+		FactID:   "bad-marshal",
+		FactKind: "file",
+		Payload:  map[string]any{"broken": failingJSONMarshaler{err: marshalSentinel}},
+	}
+	row, ok, err := DeriveRelationshipReferenceCandidateKeyRow(badMarshal)
+	if ok {
+		t.Fatalf("DeriveRelationshipReferenceCandidateKeyRow(badMarshal) ok = true, want false (row=%+v)", row)
+	}
+	if !errors.Is(err, marshalSentinel) {
+		t.Fatalf("DeriveRelationshipReferenceCandidateKeyRow(badMarshal) error = %v, want wrapped %v", err, marshalSentinel)
+	}
+	if !strings.Contains(err.Error(), "marshal relationship reference payload") {
+		t.Fatalf("DeriveRelationshipReferenceCandidateKeyRow(badMarshal) error = %q, want marshal context", err.Error())
+	}
+
+	overflowToken := facts.Envelope{
+		FactID:   "bad-token",
+		FactKind: "file",
+		Payload:  map[string]any{"overflow": json.RawMessage("1e999")},
+	}
+	row, ok, err = DeriveRelationshipReferenceCandidateKeyRow(overflowToken)
+	if ok {
+		t.Fatalf("DeriveRelationshipReferenceCandidateKeyRow(overflowToken) ok = true, want false (row=%+v)", row)
+	}
+	var typeErr *json.UnmarshalTypeError
+	if !errors.As(err, &typeErr) {
+		t.Fatalf("DeriveRelationshipReferenceCandidateKeyRow(overflowToken) error = %v, want wrapped *json.UnmarshalTypeError", err)
+	}
+	if !strings.Contains(err.Error(), "extract relationship reference tokens") {
+		t.Fatalf("DeriveRelationshipReferenceCandidateKeyRow(overflowToken) error = %q, want token extraction context", err.Error())
 	}
 }

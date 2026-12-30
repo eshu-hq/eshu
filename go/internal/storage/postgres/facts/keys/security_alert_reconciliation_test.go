@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -116,5 +117,52 @@ func TestSecurityAlertReconciliationKeysAndConvergence(t *testing.T) {
 	}
 	if _, err := scanSingleBoolQuery(ctx, &fakeKeyExecQueryer{queryResponses: []db.Rows{&fakeBoolRows{rowsErr: qErr}}}, "SELECT 1"); !errors.Is(err, qErr) {
 		t.Fatalf("rows.Err = %v, want wrapped %v", err, qErr)
+	}
+}
+
+func TestInsertSecurityAlertReconciliationKeyBatchPlaceholdersAndArgs(t *testing.T) {
+	t.Parallel()
+
+	dbExec := &fakeKeyExecQueryer{}
+	rows := []SecurityAlertReconciliationKeyRow{
+		{
+			FactID:       "sa-1",
+			ScopeID:      "scope-1",
+			GenerationID: "gen-1",
+			KeyKind:      "cve",
+			KeyValue:     "CVE-2026-0001",
+		},
+		{
+			FactID:       "sa-2",
+			ScopeID:      "scope-2",
+			GenerationID: "gen-2",
+			KeyKind:      "advisory",
+			KeyValue:     "GHSA-2026-0002",
+		},
+	}
+
+	if err := insertSecurityAlertReconciliationKeyBatch(context.Background(), dbExec, rows); err != nil {
+		t.Fatalf("insertSecurityAlertReconciliationKeyBatch() error = %v, want nil", err)
+	}
+	if len(dbExec.calls) != 1 {
+		t.Fatalf("exec calls = %d, want 1", len(dbExec.calls))
+	}
+
+	wantValues := "VALUES ($1, $2, $3, $4, $5), ($6, $7, $8, $9, $10)"
+	if !strings.Contains(dbExec.calls[0].query, wantValues) {
+		t.Fatalf("query = %q, want substring %q", dbExec.calls[0].query, wantValues)
+	}
+
+	wantArgs := []any{
+		"sa-1", "scope-1", "gen-1", "cve", "CVE-2026-0001",
+		"sa-2", "scope-2", "gen-2", "advisory", "GHSA-2026-0002",
+	}
+	if len(dbExec.calls[0].args) != len(wantArgs) {
+		t.Fatalf("args len = %d, want %d", len(dbExec.calls[0].args), len(wantArgs))
+	}
+	for i, want := range wantArgs {
+		if dbExec.calls[0].args[i] != want {
+			t.Fatalf("args[%d] = %v, want %v", i, dbExec.calls[0].args[i], want)
+		}
 	}
 }

@@ -508,3 +508,30 @@ func TestUpsertFactsFailsClosedOnUnmappedFactKind(t *testing.T) {
 		t.Fatalf("fail-closed upsert executed SQL: execs=%d queries=%d, want 0/0", len(db.execs), len(db.queries))
 	}
 }
+
+func TestUpsertFactBatchWrapsExecError(t *testing.T) {
+	t.Parallel()
+
+	execErr := errors.New("fact batch exec failed")
+	db := &fakeExecQueryer{execErrors: []error{execErr}}
+	envelope := facts.Envelope{
+		FactID:        "fact-err-1",
+		ScopeID:       "scope-123",
+		GenerationID:  "generation-456",
+		FactKind:      "file",
+		StableFactKey: "file:a.go",
+		ObservedAt:    time.Date(2026, time.May, 9, 9, 0, 0, 0, time.UTC),
+		SourceRef: facts.Ref{
+			SourceSystem: "git",
+			FactKey:      "a.go",
+		},
+	}
+
+	err := upsertFacts(context.Background(), db, []facts.Envelope{envelope})
+	if !errors.Is(err, execErr) {
+		t.Fatalf("upsertFacts() error = %v, want wrapped %v", err, execErr)
+	}
+	if !strings.Contains(err.Error(), "upsert fact batch (1 facts)") {
+		t.Fatalf("upsertFacts() error = %q, want batch context", err.Error())
+	}
+}
