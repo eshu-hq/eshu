@@ -230,9 +230,9 @@ req_json="$(printf '%s\n' "${required}" | jq -R . | jq -sc 'map(select(length > 
 events="$(collect_events "${branch}" "${tip}" "${req_json}" <<<"${runs_json}")"
 
 # A red whose failed jobs are all advisory in the registry becomes "advisory".
-# For multi-cron workflows with >=2 schedule runs on tip and at least one red
-# schedule run, track the latest non-skipped job status per job name so a later
-# passing unrelated cron cannot clear an earlier blocking schedule failure.
+# For multi-cron workflows with >=2 schedule runs on tip and any non-ok run
+# (red, pending, or cancelled/unknown), track the latest non-skipped job status
+# per job name so a later passing unrelated cron cannot clear it.
 gates_json="$(blocking_gates)"
 while IFS= read -r mc_wf; do
 	[[ -n "${mc_wf}" ]] || continue
@@ -249,7 +249,7 @@ while IFS= read -r mc_wf; do
 	mc_ev="$(reconcile_schedule_jobs "${mc_wf}" "${gates_json}" <<<"${mc_items}")"
 	events="$(jq -c --arg wf "${mc_wf}" --argjson ev "${mc_ev}" \
 		'map(if .workflow == $wf and .event == "schedule" then $ev else . end)' <<<"${events}")"
-done < <(multi_cron_red_workflows "${branch}" "${tip}" "${req_json}" <<<"${runs_json}")
+done < <(multi_cron_non_ok_workflows "${branch}" "${tip}" "${req_json}" <<<"${runs_json}")
 classes='{}'
 while IFS=$'\t' read -r rid wf_file; do
 	[[ -n "${rid}" ]] || continue

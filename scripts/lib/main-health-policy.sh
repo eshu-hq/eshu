@@ -121,22 +121,24 @@ collect_events() {
 		      url: .html_url, verdict: classify}]'
 }
 
-# multi_cron_red_workflows <branch> <tip> <req-json> prints one workflow name per
-# line for required workflows that have >=2 schedule runs on tip and at least
-# one red schedule run (so a later unrelated cron cannot silently clear it).
-multi_cron_red_workflows() {
+# multi_cron_non_ok_workflows <branch> <tip> <req-json> prints one workflow name
+# per line for required workflows that have >=2 schedule runs on tip and at
+# least one run that is not cleanly ok (red, pending, or unknown/cancelled), so
+# a later unrelated passing cron cannot silently clear it.
+multi_cron_non_ok_workflows() {
 	jq -r --arg branch "$1" --arg tip "$2" --argjson req "$3" '
 		[.[] | select(.head_sha != null and .head_branch == $branch and .event == "schedule")] as $runs
 		| $req[] as $name
 		| [$runs[] | select(.name == $name)] as $wf
-		| select(($wf | length) >= 2 and any($wf[]; .conclusion as $c | .status == "completed" and (["failure","timed_out","startup_failure"] | index([$c])) != null))
+		| select(($wf | length) >= 2 and any($wf[]; .conclusion as $c | .status != "completed" or (["success","neutral","skipped"] | index([$c])) == null))
 		| $name'
 }
 
 # reconcile_schedule_jobs <workflow-name> <gates-json> reads an array of
 # {run:{id,file,url,status,conclusion,run_number,run_attempt}, jobs:[...]}
 # sorted oldest-to-newest on stdin and returns one {workflow,event,run_id,file,url,verdict}
-# object where each job keeps its latest non-skipped status across cron ticks.
+# object where each job keeps its latest non-skipped status across cron ticks
+# (precedence: blocking red > pending > unknown > advisory > ok).
 reconcile_schedule_jobs() {
 	jq -c --arg wf "$1" --argjson gates "$2" '
 		def is_red_concl: . as $c | ["failure","timed_out","startup_failure"] | index([$c]) != null;
@@ -164,21 +166,30 @@ reconcile_schedule_jobs() {
 			| if ($r.status == "completed" and ($r.conclusion | is_red_concl)
 			      and ([($js[]) | select(.conclusion | is_red_concl)] | length) == 0) then
 				.["__run_failure__:" + ($r.id | tostring)] = {status:"red", run_id:$r.id, file:$r.file, url:$r.url, synthetic:true}
+			  elif ($r.status != "completed"
+			      and ([($js[]) | select(.status != "completed" and .conclusion == null)] | length) == 0) then
+				.["__run_pending__:" + ($r.id | tostring)] = {status:"pending", run_id:$r.id, file:$r.file, url:$r.url, synthetic:true}
+			  elif ($r.status == "completed"
+			      and (($r.conclusion | is_red_concl) | not)
+			      and (($r.conclusion | is_ok_concl) | not)
+			      and $r.conclusion != "skipped"
+			      and ([($js[]) | select(.conclusion != "skipped" and ((.conclusion | is_red_concl) | not) and ((.conclusion | is_ok_concl) | not) and .conclusion != null)] | length) == 0) then
+				.["__run_unknown__:" + ($r.id | tostring)] = {status:"unknown", run_id:$r.id, file:$r.file, url:$r.url, synthetic:true}
 			  else . end
 		  )) as $by_job
 		| [$by_job | to_entries[] | select(.value.status == "red")] as $reds
-		| if ($reds | length) > 0 then
-			([$reds[] | select(.value.synthetic or job_blocking(.value.file; .key))] | last) as $blk
-			| if $blk != null then
-				{workflow:$wf, event:"schedule", run_id:$blk.value.run_id, file:$blk.value.file, url:$blk.value.url, verdict:"red", preclassified:"blocking"}
-			  else
-				($reds | last) as $adv
-				| {workflow:$wf, event:"schedule", run_id:$adv.value.run_id, file:$adv.value.file, url:$adv.value.url, verdict:"advisory", preclassified:"advisory"}
-			  end
-		  elif ($newest.status != "completed" or any($by_job[]; .status == "pending")) then
-			{workflow:$wf, event:"schedule", run_id:$newest.id, file:$newest.file, url:$newest.url, verdict:"pending", preclassified:""}
-		  elif any($by_job[]; .status == "unknown") then
-			{workflow:$wf, event:"schedule", run_id:$newest.id, file:$newest.file, url:$newest.url, verdict:"unknown", preclassified:""}
+		| ([$reds[] | select(.value.synthetic or job_blocking(.value.file; .key))] | last) as $blk
+		| ([$by_job | to_entries[] | select(.value.status == "pending")] | last) as $pend
+		| ([$by_job | to_entries[] | select(.value.status == "unknown")] | last) as $unk
+		| if $blk != null then
+			{workflow:$wf, event:"schedule", run_id:$blk.value.run_id, file:$blk.value.file, url:$blk.value.url, verdict:"red", preclassified:"blocking"}
+		  elif ($newest.status != "completed" or $pend != null) then
+			{workflow:$wf, event:"schedule", run_id:($pend.value.run_id // $newest.id), file:($pend.value.file // $newest.file), url:($pend.value.url // $newest.url), verdict:"pending", preclassified:""}
+		  elif $unk != null then
+			{workflow:$wf, event:"schedule", run_id:$unk.value.run_id, file:$unk.value.file, url:$unk.value.url, verdict:"unknown", preclassified:""}
+		  elif ($reds | length) > 0 then
+			($reds | last) as $adv
+			| {workflow:$wf, event:"schedule", run_id:$adv.value.run_id, file:$adv.value.file, url:$adv.value.url, verdict:"advisory", preclassified:"advisory"}
 		  else
 			{workflow:$wf, event:"schedule", run_id:$newest.id, file:$newest.file, url:$newest.url, verdict:"ok", preclassified:""}
 		  end'

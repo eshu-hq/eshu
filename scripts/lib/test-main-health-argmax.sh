@@ -62,9 +62,9 @@ check "argmax red: exactly one issue naming the failing workflow" \
 	"$([ "$(count_calls "${ISSUES_POST}")" -eq 1 ] && called 'Build Test.*go-core' && echo 0 || echo 1)"
 
 # Multi-cron schedule isolation (#13612): an unrelated passing cron on the same
-# workflow and tip SHA must not clear an earlier blocking scheduled job failure,
-# while a later passing run of that same job clears it and an advisory-only
-# failed job stays green.
+# workflow and tip SHA must not clear an earlier blocking/pending/cancelled
+# scheduled job, while a later passing run of that same job clears it and an
+# advisory-only failure never masks pending or unknown states.
 new_case multi-cron-keeps-blocking-red "${TIP}"
 set_runs "$(run 1 'Build Test' completed success)" \
 	"$(run 2 'Static Contract Gates' completed success)" \
@@ -73,20 +73,20 @@ set_runs "$(run 1 'Build Test' completed success)" \
 	"$(run 41 'Security Scan' completed success 11 1 schedule)"
 cat >"${case_dir}/jobs-40.json" <<'JSON'
 {"jobs":[
-  {"id":401,"name":"Race graph writes","status":"completed","conclusion":"failure","steps":[{"name":"Run race","conclusion":"failure"}]},
-  {"id":402,"name":"Go deadcode","status":"completed","conclusion":"skipped","steps":[]}
+  {"id":401,"name":"gosec (Go static analysis)","status":"completed","conclusion":"failure","steps":[{"name":"Run gosec","conclusion":"failure"}]},
+  {"id":402,"name":"Trivy image scan","status":"completed","conclusion":"skipped","steps":[]}
 ]}
 JSON
-printf '%s\n' '--- FAIL: TestRaceWrite' >"${case_dir}/log-401.txt"
+printf '%s\n' '--- FAIL: TestGosecRule' >"${case_dir}/log-401.txt"
 cat >"${case_dir}/jobs-41.json" <<'JSON'
 {"jobs":[
-  {"id":411,"name":"Race graph writes","status":"completed","conclusion":"skipped","steps":[]},
-  {"id":412,"name":"Go deadcode","status":"completed","conclusion":"success","steps":[]}
+  {"id":411,"name":"gosec (Go static analysis)","status":"completed","conclusion":"skipped","steps":[]},
+  {"id":412,"name":"Trivy image scan","status":"completed","conclusion":"success","steps":[]}
 ]}
 JSON
 run_watcher
-check "multi-cron: later passing unrelated cron does not clear earlier blocking schedule failure" "$(ok out_has 'state=red')"
-check "multi-cron: issue cites the failing scheduled job" "$(ok rg -qF 'Race graph writes' "${case_dir}/last-body.txt")"
+check "multi-cron: later passing unrelated cron does not clear earlier registered blocking failure" "$(ok out_has 'state=red')"
+check "multi-cron: issue cites the failing registered blocking job" "$(ok rg -qF 'gosec (Go static analysis)' "${case_dir}/last-body.txt")"
 
 new_case multi-cron-clears-same-job-pass "${TIP}"
 set_runs "$(run 1 'Build Test' completed success)" \
@@ -97,20 +97,20 @@ set_runs "$(run 1 'Build Test' completed success)" \
 	"$(run 52 'Security Scan' completed success 12 1 schedule)"
 cat >"${case_dir}/jobs-50.json" <<'JSON'
 {"jobs":[
-  {"id":501,"name":"Race graph writes","status":"completed","conclusion":"failure","steps":[]},
-  {"id":502,"name":"Go deadcode","status":"completed","conclusion":"skipped","steps":[]}
+  {"id":501,"name":"gosec (Go static analysis)","status":"completed","conclusion":"failure","steps":[]},
+  {"id":502,"name":"Trivy image scan","status":"completed","conclusion":"skipped","steps":[]}
 ]}
 JSON
 cat >"${case_dir}/jobs-51.json" <<'JSON'
 {"jobs":[
-  {"id":511,"name":"Race graph writes","status":"completed","conclusion":"skipped","steps":[]},
-  {"id":512,"name":"Go deadcode","status":"completed","conclusion":"success","steps":[]}
+  {"id":511,"name":"gosec (Go static analysis)","status":"completed","conclusion":"skipped","steps":[]},
+  {"id":512,"name":"Trivy image scan","status":"completed","conclusion":"success","steps":[]}
 ]}
 JSON
 cat >"${case_dir}/jobs-52.json" <<'JSON'
 {"jobs":[
-  {"id":521,"name":"Race graph writes","status":"completed","conclusion":"success","steps":[]},
-  {"id":522,"name":"Go deadcode","status":"completed","conclusion":"skipped","steps":[]}
+  {"id":521,"name":"gosec (Go static analysis)","status":"completed","conclusion":"success","steps":[]},
+  {"id":522,"name":"Trivy image scan","status":"completed","conclusion":"skipped","steps":[]}
 ]}
 JSON
 run_watcher
@@ -136,3 +136,66 @@ cat >"${case_dir}/jobs-61.json" <<'JSON'
 JSON
 run_watcher
 check "multi-cron: advisory-only earlier schedule failure stays green" "$(ok out_has 'state=green')"
+
+new_case multi-cron-advisory-then-pending "${TIP}"
+set_runs "$(run 1 'Build Test' completed success)" \
+	"$(run 2 'Static Contract Gates' completed success)" \
+	"$(run 3 'Frontend' completed success)" \
+	"$(run 70 'Security Scan' completed failure 10 1 schedule)" \
+	"$(run 71 'Security Scan' in_progress '' 11 1 schedule)"
+cat >"${case_dir}/jobs-70.json" <<'JSON'
+{"jobs":[
+  {"id":701,"name":"Trivy image scan","status":"completed","conclusion":"failure","steps":[]},
+  {"id":702,"name":"gosec (Go static analysis)","status":"completed","conclusion":"skipped","steps":[]}
+]}
+JSON
+cat >"${case_dir}/jobs-71.json" <<'JSON'
+{"jobs":[
+  {"id":711,"name":"Trivy image scan","status":"completed","conclusion":"skipped","steps":[]},
+  {"id":712,"name":"gosec (Go static analysis)","status":"in_progress","conclusion":null,"steps":[]}
+]}
+JSON
+run_watcher
+check "multi-cron: advisory failure followed by in-progress blocking job stays pending" "$(ok out_has 'state=pending')"
+
+new_case multi-cron-advisory-then-cancelled "${TIP}"
+set_runs "$(run 1 'Build Test' completed success)" \
+	"$(run 2 'Static Contract Gates' completed success)" \
+	"$(run 3 'Frontend' completed success)" \
+	"$(run 80 'Security Scan' completed failure 10 1 schedule)" \
+	"$(run 81 'Security Scan' completed cancelled 11 1 schedule)"
+cat >"${case_dir}/jobs-80.json" <<'JSON'
+{"jobs":[
+  {"id":801,"name":"Trivy image scan","status":"completed","conclusion":"failure","steps":[]},
+  {"id":802,"name":"gosec (Go static analysis)","status":"completed","conclusion":"skipped","steps":[]}
+]}
+JSON
+cat >"${case_dir}/jobs-81.json" <<'JSON'
+{"jobs":[
+  {"id":811,"name":"Trivy image scan","status":"completed","conclusion":"skipped","steps":[]},
+  {"id":812,"name":"gosec (Go static analysis)","status":"completed","conclusion":"cancelled","steps":[]}
+]}
+JSON
+run_watcher
+check "multi-cron: advisory failure followed by cancelled blocking job stays unknown" "$(ok out_has 'state=unknown')"
+
+new_case multi-cron-cancelled-then-passing "${TIP}"
+set_runs "$(run 1 'Build Test' completed success)" \
+	"$(run 2 'Static Contract Gates' completed success)" \
+	"$(run 3 'Frontend' completed success)" \
+	"$(run 90 'Security Scan' completed cancelled 10 1 schedule)" \
+	"$(run 91 'Security Scan' completed success 11 1 schedule)"
+cat >"${case_dir}/jobs-90.json" <<'JSON'
+{"jobs":[
+  {"id":901,"name":"gosec (Go static analysis)","status":"completed","conclusion":"cancelled","steps":[]},
+  {"id":902,"name":"Trivy image scan","status":"completed","conclusion":"skipped","steps":[]}
+]}
+JSON
+cat >"${case_dir}/jobs-91.json" <<'JSON'
+{"jobs":[
+  {"id":911,"name":"gosec (Go static analysis)","status":"completed","conclusion":"skipped","steps":[]},
+  {"id":912,"name":"Trivy image scan","status":"completed","conclusion":"success","steps":[]}
+]}
+JSON
+run_watcher
+check "multi-cron: cancelled cron followed by unrelated passing cron stays unknown" "$(ok out_has 'state=unknown')"
