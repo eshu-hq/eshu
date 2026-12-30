@@ -223,18 +223,18 @@ func TestTestOnlyPRsSkipGoSecurityAndUnrelatedMCPFilters(t *testing.T) {
 	// The payload-usage jobs ride the unfiltered contracts.yml caller, so
 	// their test-only routing is the changes job's payload output: positive
 	// payload paths AND (a non-test file OR the payload-usage tree itself).
-	payloadFilter, ok := DornyFilterStepWithKey(mcpSteps, "payload")
+	payloadFilter, ok := dorny.DornyFilterStepWithKey(mcpSteps, "payload")
 	if !ok || payloadFilter.Every {
 		t.Fatal("contracts.yml missing some-quantifier payload filter")
 	}
-	payloadTree, ok := DornyFilterStepWithKey(mcpSteps, "payload_tree")
+	payloadTree, ok := dorny.DornyFilterStepWithKey(mcpSteps, "payload_tree")
 	if !ok || payloadTree.Every {
 		t.Fatal("contracts.yml missing some-quantifier payload_tree filter")
 	}
 	payloadSelected := func(paths []string) bool {
-		return DornySomeMatch(payloadFilter.Filters["payload"], paths) &&
-			(DornyEveryMatch(mcpNonTest.Filters["non_test"], paths) ||
-				DornySomeMatch(payloadTree.Filters["payload_tree"], paths))
+		return dorny.DornySomeMatch(payloadFilter.Filters["payload"], paths) &&
+			(dorny.DornyEveryMatch(mcpNonTest.Filters["non_test"], paths) ||
+				dorny.DornySomeMatch(payloadTree.Filters["payload_tree"], paths))
 	}
 	if payloadSelected([]string{"go/internal/storage/postgres/supply_chain_impact_winners_keyed_export_test.go"}) {
 		t.Error("contracts payload output unexpectedly selected unrelated _test.go-only PR")
