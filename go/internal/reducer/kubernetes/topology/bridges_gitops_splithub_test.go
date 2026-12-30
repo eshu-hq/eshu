@@ -443,12 +443,16 @@ func TestHandlerRetractsExcludedApplicationSetsAndStaleAppsEvenWithUnrelatedQuar
 		if _, crossplaneRetracted := w.absentKeep[crossplaneResourceLabel]; crossplaneRetracted {
 			t.Fatalf("quarantined platform_resource must protect %s from absent retract", crossplaneResourceLabel)
 		}
+		if len(w.absentKeep) != len(nodeLabels)-1 {
+			t.Fatalf("swept labels = %d, want %d (all labels except %s)", len(w.absentKeep), len(nodeLabels)-1, crossplaneResourceLabel)
+		}
 		if gotKeep, ok := w.absentKeep[gitOpsApplicationLabel]; !ok || !slices.Equal(gotKeep, []string{"app-live"}) {
 			t.Fatalf("gitops absent retract = (%v, %v), want (true, [app-live])", ok, gotKeep)
 		}
 		if !strings.Contains(res.EvidenceSummary, "reconciliation=per_label") ||
+			!strings.Contains(res.EvidenceSummary, "absent_retract_labels=[KubernetesExternalSecret,KubernetesGatewayRoute,KubernetesGitOpsApplication,KubernetesIngress,KubernetesNode,KubernetesPVC,KubernetesSecret,KubernetesService]") ||
 			!strings.Contains(res.EvidenceSummary, "absent_retract_blocked_labels=[KubernetesCrossplaneResource]") {
-			t.Fatalf("EvidenceSummary = %q, want per_label reconciliation and blocked Crossplane label", res.EvidenceSummary)
+			t.Fatalf("EvidenceSummary = %q, want per_label reconciliation, 8 swept labels, and blocked Crossplane label", res.EvidenceSummary)
 		}
 	})
 

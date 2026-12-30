@@ -21,7 +21,7 @@ func TestKubernetesTopologyMaterializationLogicVersionBumpedForOwnership(t *test
 	t.Parallel()
 
 	// 3 (#13488): ownership derivation; 2 was cross-cluster syncs (#13458).
-	if KubernetesTopologyMaterializationLogicVersion != 3 {
-		t.Fatalf("KubernetesTopologyMaterializationLogicVersion = %d, want 3", KubernetesTopologyMaterializationLogicVersion)
+	if KubernetesTopologyMaterializationLogicVersion != 4 {
+		t.Fatalf("KubernetesTopologyMaterializationLogicVersion = %d, want 4", KubernetesTopologyMaterializationLogicVersion)
 	}
 }

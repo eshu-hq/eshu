@@ -307,6 +307,7 @@ func (h Handler) reconcileTopologyNodesAndEdges(
 			return "", absentNodeRetractReport{}, err
 		}
 		if !complete && len(absentReport.sweptLabels) > 0 {
+			// Postgres ownership stays observed-only until a zero-quarantine complete snapshot.
 			reconciliation = "per_label"
 		}
 	}
