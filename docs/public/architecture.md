@@ -219,6 +219,11 @@ diagram and one-line summary of every repository, and
 [Collector and reducer readiness](reference/collector-reducer-readiness.md) for
 which collector families are ready to enable.
 
+As the ecosystem grows beyond the current 40 product repositories, Eshu scales
+collectors, parsing, reducer extensibility, schema-driven writers, and
+repository governance along the five boundaries recorded in
+[ADR-007](decisions/index.md#adr-007-ecosystem-scaling-architecture).
+
 Telemetry bootstrap is shared, not per-binary. Services and short-lived
 collectors start OpenTelemetry through `github.com/eshu-hq/eshu-sdk/otel`
 (one of the 9 `eshu-sdk` modules): it wires the Prometheus registry, optional
@@ -323,6 +328,7 @@ lives in the `eshu-api` satellite.
 | Supported versions and format boundaries | [Supported Versions And Boundaries](reference/supported-versions-and-boundaries.md) |
 | Collector and reducer readiness | [Collector and reducer readiness](reference/collector-reducer-readiness.md) |
 | Fact and plugin contracts | [Fact schema versioning](reference/fact-schema-versioning.md) and [plugin trust](reference/plugin-trust-model.md) |
+| Ecosystem scaling boundaries | [ADR-007: Ecosystem Scaling Architecture](decisions/index.md#adr-007-ecosystem-scaling-architecture) |
 | Supply-chain impact paths | [Supply-Chain Traceability](supply-chain-traceability.md) |
 | Deployable-unit admission and correlation | [Deployable-Unit Correlation](reference/relationship-mapping-evidence.md#deployable-unit-correlation-contract) |
 | Extension package lifecycle | [Component Package Manager](reference/component-package-manager.md) |
