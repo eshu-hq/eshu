@@ -46,7 +46,7 @@ type DocumentationEdgeMaterializationHandler struct {
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
 	// Instruments records the eshu_dp_reducer_input_invalid_facts_total
 	// counter for a documentation_entity_mention fact quarantined by the
-	// typed decode seam (Contract System v1 Wave 4e). A nil Instruments is a
+	// typed decode seam (Contract System v1). A nil Instruments is a
 	// no-op: the counter is skipped but the quarantine still surfaces
 	// through Result.SubSignals and the structured error log.
 	Instruments    *telemetry.Instruments
@@ -199,7 +199,7 @@ func ExtractDocumentationEdgeRows(envelopes []facts.Envelope, scopeID string) []
 }
 
 // ExtractDocumentationEdgeRowsWithQuarantine is the typed-decode counterpart
-// of ExtractDocumentationEdgeRows (Contract System v1 Wave 4e): it decodes
+// of ExtractDocumentationEdgeRows (Contract System v1): it decodes
 // each documentation_entity_mention envelope through the sdk/go/factschema
 // seam (schemadecode.DecodeDocumentationEntityMention) instead of raw payloadcore.PayloadStr/
 // payloadcore.MapSlice map lookups. A mention fact missing its required document_id, section_id,

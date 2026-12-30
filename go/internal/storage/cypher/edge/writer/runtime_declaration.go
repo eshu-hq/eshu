@@ -19,7 +19,7 @@ const (
 // RuntimeDeclarationUpsertCypher upserts one declared runtime version as a
 // RuntimeDeclaration node owned by its Repository (issue #8816).
 //
-// The node MERGE keys on exactly the graph key the #8815 arbiter ruling fixed
+// The node MERGE keys on exactly the graph key fixed for #8815
 // for runtime_declaration.version: (repo_id, relative_path, line_number,
 // runtime, order_index). The runtime_declaration_identity composite uniqueness
 // constraint backs it, so on Neo4j the MERGE plans MergeUniqueNode. Every other

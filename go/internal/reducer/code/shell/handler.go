@@ -148,7 +148,7 @@ func LoadMaterializationFacts(
 //
 // "repository" and "file" fact identity (repo_id, parsed_file_data) is decoded
 // through the codegraph contracts seam (schemadecode.DecodeCodegraphRepository,
-// schemadecode.DecodeCodegraphFile, Contract System v1 Wave 4f S2, issue #4754)
+// schemadecode.DecodeCodegraphFile, Contract System v1, issue #4754)
 // rather than raw payloadcore.SemanticPayloadString/PayloadMap lookups. A fact
 // whose payload is missing a required identity field is skipped, matching this
 // function's pre-existing "skip and continue" shape for an absent/blank

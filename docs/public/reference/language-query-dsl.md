@@ -462,7 +462,7 @@ the four Cypher builders, and the language name/spelling registry -- lives in
 `internal/query/language`. The same package also carries
 `MountLanguageQuery` (`query_mount.go`), a single-route mount seam that
 registers only this route on a caller's mux from `LanguageQueryDeps` so a
-library consumer (the eshu-api extraction, eshu#9669) serves the unchanged
+library consumer (the eshu-api satellite) serves the unchanged
 handler without the rest of the query surface; it adds no DSL behavior — no
 profile defaulting, validation, or Cypher of its own. Root package `query` keeps every pre-move
 exported spelling (`LanguageQueryHandler`, `SupportedLanguages`,

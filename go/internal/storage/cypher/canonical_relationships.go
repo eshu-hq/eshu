@@ -31,7 +31,7 @@ type CanonicalRepoRelationshipParams struct {
 	// not carry a source revision (e.g. Terraform module edges).
 	//
 	// A third field, DestinationNamespace, was deliberately removed before
-	// merge (#5441 review round 2): it has no evidence producer on any of
+	// merge (#5441): it has no evidence producer on any of
 	// the five widened relationship types (see the Candidate doc comment in
 	// go/internal/relationships/models.go), so it would have shipped as a
 	// permanently-empty property with no producer.

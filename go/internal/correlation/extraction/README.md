@@ -57,7 +57,7 @@ the matching expectation in `catalog_test.go`.
 ## Surfaces
 
 The CLI command `eshu component extraction-readiness [family]`
-(`go/cmd/eshu/component_extraction_readiness.go`) renders the catalog or a single
+(the `component` command in `go/cmd/eshu-admin`) renders the catalog or a single
 family, with `--json` and `--verbose`.
 
 ## Tests
@@ -68,5 +68,5 @@ family, with `--json` and `--verbose`.
   and the honesty contract above.
 
 ```bash
-cd go && go test ./internal/correlation/extraction ./cmd/eshu -count=1
+cd go && go test ./internal/correlation/extraction ./cmd/eshu-admin -count=1
 ```

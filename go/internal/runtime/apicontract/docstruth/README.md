@@ -38,9 +38,9 @@ None.
 
 - `CommandsFromCobra` excludes hidden commands plus `help` and `completion` (and their subtrees) and sorts by joined command path.
 - `HTTPEndpointsFromOpenAPI` merges the embedded OpenAPI routes with mounted non-OpenAPI runtime routes, deduplicates by `(method, path)`, and sorts by `(path, method)`.
-- `specs/docs-truth-surface.v1.json` is kept in lockstep by `TestDocsTruthSurfaceMatchesCommittedSpec` in `go/cmd/eshu/docs_truth_surface_test.go` and regenerated via `bash scripts/generate-docs-truth-surface.sh`.
+- `specs/docs-truth-surface.v1.json` is kept in lockstep by `TestDocsTruthSurfaceMatchesCommittedSpec` in `go/cmd/eshu-admin/docs_truth_surface_test.go` and regenerated via `bash scripts/generate-docs-truth-surface.sh`.
 
 ## Related docs
 
 - `go/internal/runtime/apicontract/openapispec/README.md`
-- `go/cmd/eshu/README.md`
+- `go/cmd/eshu-admin/README.md`

@@ -35,10 +35,10 @@
 // the process's stdout or stderr -- ValidateEnv writes only to the io.Writer
 // its caller supplies. Its file access is confined to the .env file under Home.
 //
-// go/cmd/eshu is package main, so nothing can import it; every symbol that
+// go/cmd/eshu-admin is package main, so nothing can import it; every symbol that
 // reads a flag, reads real stdin, prints to the real stdout, or maps a result
-// to an exit code therefore stays in the cobra wrappers in config_cmd.go.
-// Those wrappers resolve process state -- the --strict and
-// --reference flags, cmd.OutOrStdout, os.Environ, the reset confirmation read
-// from stdin -- and pass it in here as plain values.
+// to an exit code therefore stays in the cobra wrappers in the calling
+// binary. Those wrappers resolve process state -- flags, cmd.OutOrStdout,
+// os.Environ, the reset confirmation read from stdin -- and pass it in here
+// as plain values.
 package config

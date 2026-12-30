@@ -23,7 +23,7 @@ flowchart TB
   F --> G["Collector instance config"]
 ```
 
-The CLI in `go/cmd/eshu` calls this package for `eshu component inspect`,
+The CLI in `go/cmd/eshu-admin` calls this package for `eshu component inspect`,
 `verify`, `install`, `list`, `enable`, `disable`, and `uninstall`.
 
 ## Internal flow

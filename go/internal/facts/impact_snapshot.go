@@ -87,7 +87,7 @@ type ManifestDependencyView struct {
 }
 
 // ManifestDependencyGeneration is what a marker pass reads about its own
-// generation and the activated chain behind it (arbiter ruling D2/D3).
+// generation and the activated chain behind it.
 type ManifestDependencyGeneration struct {
 	Activation contractsupply.ManifestGenerationActivation
 	// Current is the marker pass's own generation view.

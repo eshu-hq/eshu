@@ -4,10 +4,10 @@
 package admin
 
 // Client is the subset of the CLI's HTTP API client that this package calls.
-// go/cmd/eshu's *APIClient satisfies it.
+// go/cmd/eshu-admin's *APIClient satisfies it.
 //
 // The interface is declared here, at the point of use, rather than shared
-// from go/cmd/eshu: that package is `package main` and cannot be imported,
+// from go/cmd/eshu-admin: that package is `package main` and cannot be imported,
 // and its *APIClient resolves the service URL and API key from cobra flags,
 // the process environment, and the on-disk config file — process state this
 // package must not reach for. The wrapper resolves all of it and passes the

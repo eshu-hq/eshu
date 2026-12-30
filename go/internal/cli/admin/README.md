@@ -19,7 +19,7 @@ prefix, not because they share a mechanism:
 This package owns *what to ask for*. It does not own process wiring: reading
 cobra flags, building the `*APIClient`, opening Postgres, resolving the
 data-encryption keyring, printing, or mapping errors to exit codes. All of
-that stays in `go/cmd/eshu/admin.go`, because `go/cmd/eshu` is
+that stays in `go/cmd/eshu-admin/admin.go`, because `go/cmd/eshu-admin` is
 `package main` and nothing can import it.
 
 What that boundary means concretely, verified against the non-test source:
@@ -29,7 +29,7 @@ What that boundary means concretely, verified against the non-test source:
   `ESHU_AUTH_SECRET_ENC_KEY`, `ESHU_AUTH_BOOTSTRAP_MODE`, and
   `ESHU_ADMIN_USERNAME`/`PASSWORD` in operator-facing error strings, and
   `ESHU_POSTGRES_DSN` in comments only.
-  `go/cmd/eshu/admin.go` reads `ESHU_POSTGRES_DSN`
+  `go/cmd/eshu-admin/admin.go` reads `ESHU_POSTGRES_DSN`
   directly and hands `os.Getenv` to `secretcrypto.KeyringFromEnv`, which is
   what reaches the encryption-key variables. The same holds transitively for the call paths this
   package reaches — `query.IdentityHash`, `secretcrypto`'s `Seal`/`Open`/
@@ -45,21 +45,21 @@ What that boundary means concretely, verified against the non-test source:
 - **`Client` errors are returned verbatim.** They already read as operator
   guidance — `API error 404: <body>` for an HTTP status, or
   `request failed: Post "http://host/path": dial tcp …` for a transport
-  failure — and `cmd/eshu` prints them straight to stderr. Each carries a
+  failure — and `cmd/eshu-admin` prints them straight to stderr. Each carries a
   `//nolint:wrapcheck` rather than a wrap that would print the context twice.
   What makes them reportable is the `Client` interface, not a lost exemption:
   `wrapcheck` flags an error returned from an *interface* method, and the
   same call in `package main` went to the concrete same-package
   `(*APIClient).Post`, which it never flags. Measured — `wrapcheck` over the
   pre-extraction tree with every exemption removed reports 364 issues under
-  `go/cmd/eshu` and zero on any admin file, and putting `go/cmd/*` back into
+  `go/cmd/eshu-admin` and zero on any admin file, and putting `go/cmd/*` back into
   `ignore-package-globs` still leaves all nine here, since this package is
   not under `go/cmd/`.
 - **Network calls: none of its own.** HTTP requests go through the `Client`
   interface the caller supplies; Postgres statements go through the
   `pgstorage.ExecQueryer` the caller supplies. Base URL, API key, timeout,
   TLS, and proxy behavior (`HTTP_PROXY`/`HTTPS_PROXY`/`NO_PROXY`, honored by
-  `http.DefaultTransport`) are all properties of `cmd/eshu`'s `*APIClient`,
+  `http.DefaultTransport`) are all properties of `cmd/eshu-admin`'s `*APIClient`,
   decided there.
 - **Printing: none.** Functions return values and errors; the wrapper
   renders them.
@@ -127,7 +127,7 @@ Credential side:
 
 Shared:
 
-- `Client` — the two-method (`Get`, `Post`) view of `cmd/eshu`'s
+- `Client` — the two-method (`Get`, `Post`) view of `cmd/eshu-admin`'s
   `*APIClient`, declared here at the point of use so this package never
   depends on the CLI's process-level client type
 
@@ -153,7 +153,7 @@ See `doc.go` for the godoc-rendered contract.
   decision/actor/scope enums
 - `golang.org/x/crypto/bcrypt` — password hashing on reset
 
-Consumed by `go/cmd/eshu` only.
+Consumed by `go/cmd/eshu-admin` only.
 
 ## Telemetry
 
@@ -198,14 +198,14 @@ an audit failure never fails the credential operation.
   an error path.** The flag defaults to empty; `ResetInitialCredential` then
   opens the prior envelope to carry the username forward and only refuses
   when that also fails (already consumed, or sealed under a different key).
-- **A nil `ExecQueryer` silently disables the audit appender.** `cmd/eshu`
+- **A nil `ExecQueryer` silently disables the audit appender.** `cmd/eshu-admin`
   always passes an open `pgstorage.SQLDB`, so nothing reaches that branch
   today; it exists because every other governance-audit call site in this
   codebase degrades the same way rather than failing the primary operation.
 
 ## Related docs
 
-- `go/cmd/eshu/README.md` — the CLI binary and its subcommand groups
+- `go/cmd/eshu-admin/README.md` — the CLI binary and its subcommand groups
 - `docs/public/reference/http-api/status-admin.md` — the admin endpoints this
   package calls. All nine live there; `docs/public/reference/http-api.md`
   became a 175-line index with none of them when split the hub.

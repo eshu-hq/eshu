@@ -76,7 +76,7 @@ type Client struct {
 
 // VerifyReadiness executes `<binary> version --json` and fails closed unless
 // the satellite speaks collector-sdk/v1alpha4 and its content_policy_digest
-// matches contentpolicy.DefaultContentStorePathPatternDigest (Arbiter Fork 1.3).
+// matches contentpolicy.DefaultContentStorePathPatternDigest.
 func (c Client) VerifyReadiness(ctx context.Context) (VersionInfo, error) {
 	if ctx == nil {
 		ctx = context.Background()

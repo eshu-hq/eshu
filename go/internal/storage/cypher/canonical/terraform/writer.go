@@ -25,11 +25,11 @@ import (
 // pre-#5443 TerraformResource nodes carrying evidence_source =
 // 'projector/tfstate' and the retraction that clears genuinely stale ones.
 //
-// TerraformStateResourceUpsertCypher is unchanged from before #5441
-// review round 8's P1-a fix attempt: one unified UNWIND/MERGE/SET template
+// TerraformStateResourceUpsertCypher keeps the pre-#5441 shape:
+// one unified UNWIND/MERGE/SET template
 // for every resource type, ending in the additive `r += row.attrs` map-merge.
 //
-// #5441 review round 9, P0: an earlier version of this fix combined a
+// #5441: an earlier version of this fix combined a
 // REMOVE clause into this same MERGE...SET statement, per resource type, to
 // clear stale tf_attr_* properties before re-setting the current subset.
 // That shape does not execute as written on the graph backend executor.
@@ -107,9 +107,8 @@ SET r.id = row.uid,
 // This is the ONLY property-removal shape originally proven against the
 // formerly graph backend executor (v1.0.45, retired), verified directly
 // against that resolved module -- not a
-// fork checkout -- after review round 9's P0 fix cited a fork-HEAD-only file
-// that does not exist at the pinned version (#5441 review round 9 follow-up;
-// see (#5441) for the durable
+// fork checkout -- after an earlier fix cited a fork-HEAD-only file
+// that does not exist at the pinned version (#5441; see the durable
 // note on why the pinned module, not a local fork checkout, is the citation
 // source of truth going forward):
 //   - `pkg/cypher/ast_builder.go` parseRemove (v1.0.45 line 664) parses only
@@ -209,7 +208,7 @@ SET o.id = row.uid,
 //     batch to TerraformStateResource. Must run before every other phase so
 //     the phases below only ever see the current label.
 //  2. REMOVE-before-upsert (TerraformStateResourceAttributeRemoveParts,
-//     #5441 review round 9, P0, plus
+//     #5441, plus
 //     TerraformStateResourceStaleContentPropRemoveParts, #6843):
 //     ordering here is load-bearing, not cosmetic. The attribute REMOVE
 //     unconditionally clears each allowlisted type's FULL closed set of
@@ -318,8 +317,7 @@ func BuildTerraformStateStatements(mat canonical.CanonicalMaterialization, searc
 }
 
 // TerraformStateResourceAttributeRemoveParts builds one standalone
-// REMOVE-only statement per allowlisted-resource-type batch of UIDs (#5441
-// review round 9, P0). See ResourceAttributeRemoveCypherByType
+// REMOVE-only statement per allowlisted-resource-type batch of UIDs (#5441). See ResourceAttributeRemoveCypherByType
 // for why this must be a separate statement, never fused with the upsert.
 // Batched the same way as the upsert rows (batchSize UIDs per statement)
 // so a single materialization with many resources of one allowlisted type

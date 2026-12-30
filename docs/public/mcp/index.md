@@ -106,8 +106,8 @@ claude mcp add --transport http eshu http://localhost:8081/mcp \
 }
 ```
 
-> **Connecting a legacy HTTP+SSE-only client (or a local binary built at `ESHU_MCP_REF=v0.2.18`)?**
-> `eshu-mcp` `v0.3.0` keeps legacy HTTP+SSE (`GET /sse` + `POST /mcp/message`)
+> **Connecting a legacy HTTP+SSE-only client (or a local binary built before `v0.3.0`)?**
+> `eshu-mcp` `v0.3.1` keeps legacy HTTP+SSE (`GET /sse` + `POST /mcp/message`)
 > available alongside Streamable HTTP. Switch `--transport http` /
 > `"type": "http"` to `sse` and `/mcp` to `/sse` in Claude Code, Cursor, and
 > VS Code. For Antigravity (which does not support `/sse`), bridge it over

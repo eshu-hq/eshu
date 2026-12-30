@@ -26,8 +26,8 @@
 // envelopes for one scope generation, decode them through the typed
 // contracts seam (a malformed required field — function_uid, or
 // source_function_uid/sink_function_uid — dead-letters as an input_invalid
-// quarantine rather than being silently dropped, Contract System v1 Wave 4f
-// S2, issue #4754), retract the prior generation's rows unless this is the
+// quarantine rather than being silently dropped, Contract System v1,
+// issue #4754), retract the prior generation's rows unless this is the
 // scope's first generation, and write the newly projected rows. When a
 // [ProjectedNodeLedger] or [InterprocProjectedEdgeLedger]
 // is wired, retraction enumerates uids from the ledger and calls the

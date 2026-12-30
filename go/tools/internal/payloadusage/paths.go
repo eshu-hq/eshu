@@ -63,7 +63,7 @@ type Paths struct {
 	// CICDRunStructDir is github.com/eshu-hq/eshu-sdk/factschema/cicdrun/v1.
 	CICDRunStructDir string
 	// SecretsIAMStructDir is github.com/eshu-hq/eshu-sdk/factschema/secretsiam/v1 (Contract System
-	// v1 Wave 4d: the secrets_iam family's VAULT + K8S lanes only; the AWS IAM
+	// v1: the secrets_iam family's VAULT + K8S lanes only; the AWS IAM
 	// lane's structs live in IAMStructDir, and the GCP IAM lane is deferred).
 	SecretsIAMStructDir string
 	// WorkItemStructDir is github.com/eshu-hq/eshu-sdk/factschema/workitem/v1.
@@ -71,19 +71,19 @@ type Paths struct {
 	// SecurityAlertStructDir is github.com/eshu-hq/eshu-sdk/factschema/securityalert/v1.
 	SecurityAlertStructDir string
 	// ObservabilityStructDir is github.com/eshu-hq/eshu-sdk/factschema/observability/v1 (Contract
-	// System v1 Wave 4e).
+	// System v1).
 	ObservabilityStructDir string
 	// DocumentationStructDir is github.com/eshu-hq/eshu-sdk/factschema/documentation/v1.
 	DocumentationStructDir string
-	// CodegraphStructDir is github.com/eshu-hq/eshu-sdk/factschema/codegraph/v1 (Contract System v1
-	// Wave 4f S1: the code family's file/repository outer envelopes).
+	// CodegraphStructDir is github.com/eshu-hq/eshu-sdk/factschema/codegraph/v1 (Contract System v1:
+	// the code family's file/repository outer envelopes).
 	CodegraphStructDir string
 	// CodedataflowStructDir is github.com/eshu-hq/eshu-sdk/factschema/codedataflow/v1 (Contract
-	// System v1 Wave 4f S2: the git dataflow/taint/interproc/function-summary
+	// System v1: the git dataflow/taint/interproc/function-summary
 	// family).
 	CodedataflowStructDir string
 	// ServiceCatalogStructDir is github.com/eshu-hq/eshu-sdk/factschema/servicecatalog/v1 (Contract
-	// System v1 Wave 4f S3: the service_catalog family's already-registered
+	// System v1: the service_catalog family's already-registered
 	// entity/ownership/repository_link/operational_link kinds).
 	ServiceCatalogStructDir string
 	// ReducerDerivedStructDir is github.com/eshu-hq/eshu-sdk/factschema/reducerderived/v1 (reducer-owned

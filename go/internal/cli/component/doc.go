@@ -10,23 +10,22 @@
 // (FetchInventory, FetchDiagnostics, FinishAPI).
 //
 // The package reads no cobra flags, no environment variables, and no exit
-// codes: go/cmd/eshu resolves all of that and passes plain values in, which
+// codes: go/cmd/eshu-admin resolves all of that and passes plain values in, which
 // is what makes these bodies testable outside the binary. It does name five
 // flags, because it prints them: InstanceFlag, VersionFlag, InitIDFlag,
 // InitPublisherFlag, and InitFactKindFlag are the flags the Run functions
 // reject empty input with ("--<flag> is required"), so they are declared here
-// and go/cmd/eshu registers what this package declares rather than repeating
+// and go/cmd/eshu-admin registers what this package declares rather than repeating
 // the strings. Every function renders
 // its own success and failure output onto the writer it is given -- text by
 // default, the eshu.component.cli.v1 payload (CLIOutput) under --json -- and
 // returns the error the command should exit with. Mapping that error onto a
-// process exit code stays in go/cmd/eshu.
+// process exit code stays in go/cmd/eshu-admin.
 //
 // The API commands consume the canonical Eshu envelope through the
 // EnvelopeFetcher interface, declared here because the concrete HTTP client
 // lives in package main and cannot be imported. The envelope readers in
-// values.go are deliberate private copies of go/cmd/eshu's trace* helpers,
-// except boolValue, whose original left go/cmd/eshu with its last caller in
-// #6059; TestEnvelopeReaderParity in go/cmd/eshu compares each reader across
-// the copies that reader has, here and in the sibling cli families.
+// values.go were forked from the legacy trace* helpers during the
+// component extraction; the sibling read-only CLI packages moved to
+// eshu-hq/eshu-cli, leaving this package as the sole surviving in-tree copy.
 package component

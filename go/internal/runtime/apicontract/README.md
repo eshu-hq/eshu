@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Owns the pure HTTP/API wire envelope and metadata DTOs consumed by `cmd/eshu`,
+Owns the pure HTTP/API wire envelope and metadata DTOs consumed by `cmd/eshu-admin`,
 `cmd/golden-corpus-gate`, and `internal/cli/*`.
 
 ## Ownership boundary

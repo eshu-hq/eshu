@@ -137,7 +137,7 @@ type secretsIAMIndex struct {
 // already migrated in #4568), the VAULT lane (vault_auth_role,
 // vault_acl_policy, vault_kv_metadata), and the K8S lane
 // (k8s_service_account, k8s_workload_identity_use, eks_irsa_annotation,
-// eks_pod_identity_association, k8s_gcp_workload_identity_binding) — Wave 4d,
+// eks_pod_identity_association, k8s_gcp_workload_identity_binding) —
 // Contract System v1 #4566/#4582. The GCP IAM lane
 // (gcp_iam_principal/gcp_iam_trust_policy/gcp_iam_permission_policy) is
 // deferred and still reads raw payloadcore.PayloadString/payloadcore.PayloadBool.

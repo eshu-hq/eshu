@@ -67,13 +67,13 @@ leaf peers (`scope`, `graph/edgetype`).
 | `secrets/iam` | Secrets/IAM load stats, graph-projection follow-up writer, and readiness failure class |
 | `service/catalog` | Service catalog readiness classes, lineage transaction ports, and evidence records |
 | `actions/ref` | GitHub Actions workflow and action reference parsing and pinning checks |
-| `canonical` | Canonical graph materialization rows and index-key bounds for Wave 1B inversion |
+| `canonical` | Canonical graph materialization rows and index-key bounds for the inversion |
 | `clock` | Injectable `Clock` seam (`System`, `NowFunc`, `Simulated`) for deterministic replay |
 | `cpu` | Container-quota-aware `UsableCPUs` worker sizing |
 | `domain` | Reducer domain vocabulary and generation freshness checks |
 | `evidence` | Shared evidence-source tokens for graph writes |
 | `failure` | Shared failure classes and sentinels for graph writes |
-| `graph/write` | Cypher statement, executor, and write contracts for Wave 1B inversion |
+| `graph/write` | Cypher statement, executor, and write contracts for the inversion |
 | `intent` | Shared-intent rows, reports, and refresh/retract contracts |
 | `model/advisory` | Advisory group DTOs and writers |
 | `model/doc` | Documentation graph DTOs and writers |

@@ -238,7 +238,7 @@ type Candidate struct {
 	// candidate carries a value for that field.
 	//
 	// A third field, DestinationNamespace, was deliberately removed before
-	// merge (#5441 review round 2): its only evidence producer
+	// merge (#5441): its only evidence producer
 	// (yaml_iac_evidence.go's appendDestinationPlatformEvidence) attaches
 	// destination_namespace to a RelRunsOn fact targeting a Platform entity,
 	// never to a fact of one of the five widened relationship types, so it

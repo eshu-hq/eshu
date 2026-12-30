@@ -3,16 +3,16 @@
 ## Purpose
 
 `apierr` exists so a CLI command family can tell "the API said 404" from "the
-API said 503" after its logic moves out of `go/cmd/eshu`.
+API said 503" after its logic moves out of `go/cmd/eshu-admin`.
 
 The CLI's API client returns a concrete error type, `apiHTTPError`, that is
-unexported and defined in `go/cmd/eshu/client.go`. That directory is
+unexported and defined in `go/cmd/eshu-admin/client.go`. That directory is
 `package main`, so nothing in the repository can import it — not
 `internal/cli`, not a test in another package, not a future command family.
 Any code that classified a failure with `errors.As(err, &httpErr)` therefore
 stops compiling the moment it moves into `internal/cli`.
 
-This package is the seam. `go/cmd/eshu` keeps the concrete type and gives it an
+This package is the seam. `go/cmd/eshu-admin` keeps the concrete type and gives it an
 `HTTPStatusCode() int` method; `internal/cli` packages depend on the interface
 declared here.
 
@@ -42,7 +42,7 @@ See `doc.go` for the godoc contract.
 
 ## Why `HTTPStatusCode` and not `StatusCode`
 
-The concrete error in `go/cmd/eshu` already has a `StatusCode` field, and Go
+The concrete error in `go/cmd/eshu-admin` already has a `StatusCode` field, and Go
 does not allow a method and a field to share a name on one type. `HTTPStatusCode`
 also reads unambiguously at a call site in a package that has no other status
 codes in scope.
@@ -50,15 +50,14 @@ codes in scope.
 ## Dependencies
 
 - Standard library `errors` only.
-- Implemented by `go/cmd/eshu`'s `apiHTTPError`; `client.go` carries a
+- Implemented by `go/cmd/eshu-admin`'s `apiHTTPError`; `client.go` carries a
   compile-time assertion so a rename there fails the build rather than silently
   dropping every consumer's classification.
-- Consumed by seven error-classification sites: four still in `go/cmd/eshu`
-  (`trace.go`, `map.go`, `hosted_setup_verify.go`, `diagnostics_classify.go`)
-  and three in extracted families — `internal/cli/investigation`'s
-  `RefusalFromFetchError`, `internal/cli/change`'s `ErrorCodeFromTransport`,
-  and `internal/cli/freshness`'s `ErrorCodeFromTransport`. The remaining
-  `cmd/eshu` sites move here as their families are extracted. `client.go` imports this package too, for the
+- Consumed by the surviving in-tree classification site,
+  `traceErrorCodeFromTransport` in `go/cmd/eshu-admin/contract.go`, which
+  classifies a failed API call through `StatusCode`. The read-only CLI
+  families that once consumed it here moved to `eshu-hq/eshu-cli`.
+  `go/cmd/eshu-admin/client.go` imports this package too, for the
   compile-time assertion; it classifies nothing.
 
 ## Telemetry
@@ -81,5 +80,5 @@ instrument. The commands that call it own their own operator-facing output.
 
 ## Related docs
 
-- `go/cmd/eshu/client.go` — the concrete `apiHTTPError` and the compile-time
+- `go/cmd/eshu-admin/client.go` — the concrete `apiHTTPError` and the compile-time
   assertion binding it to `HTTPStatusError`

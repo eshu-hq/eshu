@@ -441,8 +441,7 @@ type CodeEvidenceHandlers struct {
 	AdvisoryGroupWriter advisorygroup.Writer
 
 	// CodeInterprocEvidenceLoader loads the raw code_interproc_evidence fact
-	// envelopes; the handler decodes + quarantines them (Contract System v1
-	// Wave 4f S2). Non-nil alongside the writer to register
+	// envelopes; the handler decodes + quarantines them (Contract System v1). Non-nil alongside the writer to register
 	// reducercontract.DomainCodeInterprocEvidence.
 	CodeInterprocEvidenceLoader taint.InterprocEvidenceFactLoader
 

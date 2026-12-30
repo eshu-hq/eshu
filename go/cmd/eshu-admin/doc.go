@@ -8,7 +8,7 @@
 // report CLI commands moved to the standalone eshu-hq/eshu-cli repository.
 // The local runtime surface (embedded SQLite code graph, embedded Postgres,
 // local-host supervisor, and the service launchers that drove them) was
-// removed in the Wave 2 pure-Go core excision; run `eshu-api`,
+// removed in the pure-Go core excision; run `eshu-api`,
 // `eshu-mcp-server`, and `eshu-bootstrap-index` directly instead.
 //
 // The binary registers the `--database` persistent flag, `--version`/`-v`,

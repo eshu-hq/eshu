@@ -220,7 +220,7 @@ PublishLatencyGHSAP95Ceiling = 7 * 24 * time.Hour
 // first_seen_at stamps across canonical CVE re-keys and excludes
 // not_affected_known_fixed findings as known-fixed across all cohorts;
 // re-ratify on the first sufficient post-#13212 QA cohort read, and promote
-// to Approved only under a separate arbiter ruling (#13186, #13212).
+// to Approved only under a separate approval decision (#13186, #13212).
 const PublishLatencyGHSAProvisionalNote = "provisional per-finding baseline (p50 <= 24h, p95 <= 7d) on the non-retroactive cohort excluding modified_at - published_at > 24h and not_affected_known_fixed findings (known-fixed), not a user-facing freshness promise; re-ratify on the first post-#13212 QA cohort read meeting the sufficiency floors (>= 100 samples, >= 10 distinct CVEs, >= 2 publish days); promotion to Approved requires a separate arbiter ruling on that read"
 
 // PublishLatencyBudget is one source's publish-to-finding latency budget: its

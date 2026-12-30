@@ -74,7 +74,7 @@ type InterprocEvidenceLoader interface {
 // envelopes for one scope generation. The materialization handler decodes them
 // through the typed contracts seam (ExtractInterprocEvidenceRowsWithQuarantine)
 // so a malformed fact dead-letters as an input_invalid quarantine rather than
-// being silently dropped by the loader (Contract System v1 Wave 4f S2, issue
+// being silently dropped by the loader (Contract System v1, issue
 // #4754). This is separate from InterprocEvidenceLoader because the
 // fixpoint projector's loader produces already-typed inputs from an in-memory
 // solve and has no envelopes to hand back.

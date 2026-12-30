@@ -52,7 +52,7 @@ Do not treat a green pod as proof that the graph is complete. Long-running runti
 
 If `/metrics` returns a bare `500` while `/healthz` and `/readyz` stay `200`, the OTEL side failed to gather (for example a series colliding with resource labels `service_name` or `service_namespace`, which Eshu drops before export). For any other failing series the scrape returns `200` with healthy series, logs `telemetry.metrics.gather_failed` (rate-limited to one identical line per five minutes per process), and increments `eshu_dp_metrics_gather_errors_total`. A scrape that gathers no series at all still returns `500`.
 
-During provenance-edge identity upgrades, pair `eshu_runtime_provenance_edge_identity_upgrade_applied` with `eshu_runtime_provenance_edge_identity_upgrade_required`. An applied value of `1` with a non-zero required count after reducer ACKs means migration 096 is fencing an older reducer binary; roll the reducer forward rather than disabling database triggers.
+During provenance-edge identity upgrades, pair `eshu_runtime_provenance_edge_identity_upgrade_applied` with `eshu_runtime_provenance_edge_identity_upgrade_required`. An applied value of `1` with a non-zero required count after reducer ACKs means the provenance-edge identity fence in the v1.0 baseline schema (the squashed migration baseline) is fencing an older reducer binary; roll the reducer forward rather than disabling database triggers.
 
 ## Runtime Signals
 

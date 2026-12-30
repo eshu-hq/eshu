@@ -112,16 +112,16 @@ jobs:
           docker rm -f "${git_sat_cid}" >/dev/null
           chmod 0755 "${BIN_DIR}/eshu-collector-git-satellite"
           # #11453/#13260/#13261: the in-tree API is gone. eshu-api builds from the
-          # pinned standalone satellite commit (CGO_CFLAGS sets -std=gnu17 at
-          # workflow env level).
-          ESHU_API_REF="${ESHU_API_REF:-43c8420496463f3c0f896f86cb04b671a64eedf9}"
+          # pinned standalone satellite commit (pure Go, so it builds with
+          # CGO_ENABLED=0 below and needs no CGO_CFLAGS).
+          ESHU_API_REF="${ESHU_API_REF:-42782a9bdac252c42d288357aba4fdd6b58541cf}"
           rm -rf "${RUNNER_TEMP}/eshu-api-src"
           git init -q "${RUNNER_TEMP}/eshu-api-src"
           git -C "${RUNNER_TEMP}/eshu-api-src" remote add origin https://github.com/eshu-hq/eshu-api.git
           git -C "${RUNNER_TEMP}/eshu-api-src" fetch --depth 1 origin "${ESHU_API_REF}"
           git -C "${RUNNER_TEMP}/eshu-api-src" checkout -q FETCH_HEAD
           echo "eshu-api ${ESHU_API_REF} resolved to $(git -C "${RUNNER_TEMP}/eshu-api-src" rev-parse HEAD)"
-          CGO_ENABLED=1 go -C "${RUNNER_TEMP}/eshu-api-src" build -trimpath -ldflags "-s -w" -o "${BIN_DIR}/eshu-api" ./cmd/eshu-api
+          CGO_ENABLED=0 go -C "${RUNNER_TEMP}/eshu-api-src" build -trimpath -ldflags "-s -w" -o "${BIN_DIR}/eshu-api" ./cmd/eshu-api
           CGO_ENABLED=0 go build -ldflags "${LDFLAGS}" -o "${BIN_DIR}/eshu-reducer" ./cmd/reducer
 
       - name: Start Docker-backed graph and Postgres

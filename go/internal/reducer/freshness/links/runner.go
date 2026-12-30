@@ -54,7 +54,7 @@ type Journal interface {
 	Stats(ctx context.Context) (store.LedgerStats, error)
 	OrphanScopes(ctx context.Context, limit int) ([]string, error)
 	DeleteOrphanScope(ctx context.Context, scopeID string) (bool, error)
-	// Orphans runs the orphan probe (arbiter ruling arb-7127-3d, C5).
+	// Orphans runs the orphan probe.
 	Orphans(ctx context.Context) (store.LedgerOrphans, error)
 }
 

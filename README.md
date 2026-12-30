@@ -55,7 +55,7 @@ accounts, and tools, then store immutable facts in Postgres. Background workers
 turn those facts into a linked Neo4j graph. `eshu-api` queries both stores
 directly so the Console, CLI, and MCP server always return the same answer.
 
-![Eshu architecture: your systems feed intake services, eshu-workflow, and 20 read-only collectors (19 optional + 1 experimental). They emit facts into Postgres. The ingester's embedded projector writes source-local canonical nodes and the reducer links cross-source evidence into the Neo4j context graph. eshu-api reads Postgres and Neo4j directly and serves the Console UI, eshu-mcp, and eshu-cli. eshu-deploy runs the stack with Docker Compose or Helm.](docs/public/assets/eshu-architecture.svg)
+![Eshu architecture: your systems feed intake services, eshu-workflow, and 23 read-only collectors (1 core Git + 21 optional + 1 experimental). They emit facts into Postgres. The ingester's embedded projector writes source-local canonical nodes and the reducer links cross-source evidence into the Neo4j context graph. eshu-api reads Postgres and Neo4j directly and serves the Console UI, eshu-mcp, and eshu-cli. eshu-deploy runs the stack with Docker Compose or Helm.](docs/public/assets/eshu-architecture.svg)
 
 **An answer you can check.** One MCP tool call returns the data plus a truth
 envelope: how sure Eshu is, how fresh the evidence is, and what was left out.
@@ -331,9 +331,9 @@ If you need locally compiled core binaries (the pure-Go data plane —
 `eshu-bootstrap-data-plane`, `eshu-collector-component-extension`,
 `eshu-derived-planner` — plus `eshu-admin` and `eshu-admin-status` on `PATH`)
 for host-side work against Compose stores or explicit embedded-backend
-validation work, you need Go 1.26.x (pinned in `go/go.mod`),
-a C compiler for CGO (Xcode Command Line Tools on macOS, `build-essential` on
-Debian or Ubuntu), and outbound GitHub access:
+validation work, you need Go 1.26.x (pinned in `go/go.mod`) and outbound
+GitHub access. The core binaries and the `eshu-api` and `eshu-mcp-server`
+satellites the installer builds are pure Go, so no C compiler is required:
 
 ```bash
 git clone https://github.com/eshu-hq/eshu.git && cd eshu

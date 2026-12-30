@@ -583,8 +583,8 @@ type Instruments struct {
 	// generation retention bounds (#7127 ruling 7.5).
 	ChangedSinceDeltasBytes metric.Int64Gauge
 	ChangedSinceDeltasRows  metric.Int64Gauge
-	// ChangedSinceLedgerOrphans is the orphan probe (#7127 PR-3e, arbiter
-	// ruling arb-7127-3d C5) by kind: link (a link naming a pruned
+	// ChangedSinceLedgerOrphans is the orphan probe (#7127) by kind:
+	// link (a link naming a pruned
 	// generation or prior), activation (an activation of a pruned
 	// generation) and bucket_group (bucket counts with no link). Sampled at
 	// most once a minute; zero except briefly for a deleted scope.
@@ -3227,7 +3227,7 @@ type Instruments struct {
 	ProducerActivationPruned        metric.Int64Counter
 	ProducerActivationFailures      metric.Int64Counter
 	// The auth bootstrap/secret-seal counters retired with the core-api
-	// auth lifecycle (Wave 2 seam 1); the eshu-api satellite registers and
+	// auth lifecycle; the eshu-api satellite registers and
 	// emits its own copies from its boot path.
 	// AuthSetupWizardTotal counts first-run setup wizard (#4965) outcomes by
 	// bounded step and result (claim/success, claim/denied, admin/success,
@@ -3950,16 +3950,6 @@ type Instruments struct {
 	AWSCarryForwardSlices metric.Int64Counter
 	AWSCarryForwardFacts  metric.Int64Counter
 	AWSCarryForwardAge    metric.Float64Histogram
-
-	// OCRRecognitions, OCRRecognitionDuration, OCRPeakRSS, OCRExtractions,
-	// and OCRRedactedRegions are the #9728 out-of-process OCR family the
-	// tesseract engine records. Labels are outcome (recognitions, duration)
-	// and status (extractions) only. Registered by registerOCRInstruments.
-	OCRRecognitions        metric.Int64Counter
-	OCRRecognitionDuration metric.Float64Histogram
-	OCRPeakRSS             metric.Int64Histogram
-	OCRExtractions         metric.Int64Counter
-	OCRRedactedRegions     metric.Int64Counter
 
 	// Pipeline overlap metric — how long collector and projector ran concurrently
 	PipelineOverlapDuration metric.Float64Histogram
@@ -7735,10 +7725,6 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	if err := registerComponentExtensionInstruments(meter, inst); err != nil {
 		return nil, err
 	}
-	if err := registerOCRInstruments(meter, inst); err != nil {
-		return nil, err
-	}
-
 	if err := registerReconcileParseSkipDecisions(meter, inst); err != nil {
 		return nil, err
 	}

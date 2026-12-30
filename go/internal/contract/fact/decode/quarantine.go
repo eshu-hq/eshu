@@ -53,7 +53,7 @@ type QuarantinedFactRecord struct {
 // decoded by both the AWS resource materialization domain and the
 // relationship/IAM/security-group join-path domains) MUST produce two
 // distinct durable rows, not one collapsed row, so a domain-filtered read
-// preserves per-domain quarantine truth (codex review on PR #5252).
+// preserves per-domain quarantine truth (#5252).
 //
 // A WriteQuarantinedFacts failure is NEVER allowed to fail the owning
 // intent: this is a best-effort, operator-facing read-surface write, not a

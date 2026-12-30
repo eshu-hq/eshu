@@ -18,7 +18,7 @@ loop from startup to one indexed repository and one useful answer.
 | Installer | Needs Go | What it installs | When to use it |
 | --- | --- | --- | --- |
 | Release installer (`scripts/install.sh`) | No | Standalone prebuilt [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (`v0.2.3+`, `~/.local/bin/eshu`, SHA256-verified) for Linux/macOS (`x86_64`, `arm64`) | All user CLI commands: querying Compose/hosted stacks, `eshu demo up`, `eshu docs verify`, `eshu first-run`, `eshu vuln-scan`, `eshu hosted-setup`, `eshu evidence`, `eshu mcp setup`. |
-| Checkout installer (`./scripts/install-local-binaries.sh`) | Yes (Go 1.26+, CGO) | Core `eshu-admin` plus `eshu-api`, `eshu-mcp-server`, `eshu-ingester`, `eshu-reducer`, `eshu-bootstrap-index`, and operator helpers | Host helpers against Compose stores (`eshu index`, `eshu admin`), local `vuln-scan` subprocess tests, or qualifying the unvalidated embedded owner. |
+| Checkout installer (`./scripts/install-local-binaries.sh`) | Yes (Go 1.26+; pure Go, no C compiler) | Core `eshu-admin` plus `eshu-api`, `eshu-mcp-server`, `eshu-ingester`, `eshu-reducer`, `eshu-bootstrap-index`, and operator helpers | Host helpers against Compose stores (`eshu index`, `eshu admin`), local `vuln-scan` subprocess tests, or qualifying the unvalidated embedded owner. |
 
 Install standalone `eshu-cli` without cloning or installing Go (downloads the
 platform binary plus `SHA256SUMS` from GitHub Releases and aborts on checksum

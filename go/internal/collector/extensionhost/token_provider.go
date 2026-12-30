@@ -24,7 +24,7 @@ import (
 // that combination fail-closed. Without a provider the key is never set and
 // the static config (including token_env) passes through untouched.
 //
-// Wire shape per arbiter ruling on #9182: an object {token, scope_id} under
+// Wire shape (#9182): an object {token, scope_id} under
 // the top-level config object, not a bare string, so optional fields can be
 // added later without a breaking change. The satellite must reject a missing
 // key, an empty token, or a scope_id mismatch terminal.
