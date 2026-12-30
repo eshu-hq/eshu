@@ -5,6 +5,9 @@ package maintenance
 
 import (
 	"context"
+	"database/sql"
+	"io"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -15,60 +18,108 @@ import (
 func TestLoadRelationshipBackstopConfig(t *testing.T) {
 	t.Parallel()
 
-	enabled, cfg, err := LoadRelationshipBackstopConfig(nil)
+	enabled, cfg, err := LoadRelationshipBackstopConfig(func(string) string { return "" })
 	if err != nil {
-		t.Fatalf("LoadRelationshipBackstopConfig(nil) error = %v", err)
+		t.Fatalf("default config err = %v", err)
 	}
-	if !enabled || cfg.ShardCount != backstop.DefaultShardCount || cfg.WindowLimit != backstop.DefaultWindowLimit || cfg.Workers != backstop.DefaultWorkers || cfg.PollInterval != backstop.DefaultPollInterval || cfg.LeaseTTL != backstop.DefaultLeaseTTL {
-		t.Fatalf("unexpected defaults: enabled=%v cfg=%+v", enabled, cfg)
+	if !enabled {
+		t.Fatal("default enabled = false, want true")
+	}
+	if cfg.ShardCount != backstop.DefaultShardCount ||
+		cfg.WindowLimit != backstop.DefaultWindowLimit ||
+		cfg.PollInterval != backstop.DefaultPollInterval ||
+		cfg.Workers != backstop.DefaultWorkers ||
+		cfg.LeaseTTL != backstop.DefaultLeaseTTL ||
+		cfg.Owner == "" {
+		t.Fatalf("default config = %+v", cfg)
 	}
 
-	disabled, _, err := LoadRelationshipBackstopConfig(func(key string) string {
-		if key == relationshipBackstopEnabledEnv {
+	override := map[string]string{
+		relationshipBackstopEnabledEnv:      "true",
+		relationshipBackstopShardCountEnv:   "8",
+		relationshipBackstopWindowLimitEnv:  "32",
+		relationshipBackstopPollIntervalEnv: "15s",
+		relationshipBackstopWorkersEnv:      "4",
+		relationshipBackstopLeaseTTLEnv:     "90s",
+	}
+	enabled, cfg, err = LoadRelationshipBackstopConfig(func(k string) string { return override[k] })
+	if err != nil {
+		t.Fatalf("overridden config err = %v", err)
+	}
+	if !enabled || cfg.ShardCount != 8 || cfg.WindowLimit != 32 || cfg.PollInterval != 15*time.Second || cfg.Workers != 4 || cfg.LeaseTTL != 90*time.Second {
+		t.Fatalf("overridden config = (enabled=%t, %+v)", enabled, cfg)
+	}
+
+	disabled, _, err := LoadRelationshipBackstopConfig(func(k string) string {
+		if k == relationshipBackstopEnabledEnv {
 			return "false"
 		}
 		return ""
 	})
-	if err != nil || disabled {
-		t.Fatalf("disabled config = (%v, %v), want (false, nil)", disabled, err)
+	if err != nil {
+		t.Fatalf("disabled config err = %v", err)
+	}
+	if disabled {
+		t.Fatal("disabled config returned enabled = true")
 	}
 
-	custom := map[string]string{
-		relationshipBackstopEnabledEnv:      "true",
-		relationshipBackstopShardCountEnv:   "4",
-		relationshipBackstopWindowLimitEnv:  "250",
-		relationshipBackstopWorkersEnv:      "3",
-		relationshipBackstopPollIntervalEnv: "5s",
-		relationshipBackstopLeaseTTLEnv:     "45s",
-	}
-	enabled, cfg, err = LoadRelationshipBackstopConfig(func(key string) string { return custom[key] })
-	if err != nil || !enabled {
-		t.Fatalf("custom config failed: enabled=%v err=%v", enabled, err)
-	}
-	if cfg.ShardCount != 4 || cfg.WindowLimit != 250 || cfg.Workers != 3 || cfg.PollInterval != 5*time.Second || cfg.LeaseTTL != 45*time.Second {
-		t.Fatalf("unexpected custom config: %+v", cfg)
-	}
-
-	for _, env := range []map[string]string{
-		{relationshipBackstopEnabledEnv: "not-a-bool"},
-		{relationshipBackstopShardCountEnv: "0"},
-		{relationshipBackstopWorkersEnv: "abc"},
-		{relationshipBackstopPollIntervalEnv: "-1s"},
-		{relationshipBackstopLeaseTTLEnv: "not-a-duration"},
+	for _, tc := range []struct {
+		key string
+		val string
+	}{
+		{relationshipBackstopEnabledEnv, "not-a-bool"},
+		{relationshipBackstopEnabledEnv, "yes"},
+		{relationshipBackstopShardCountEnv, "0"},
+		{relationshipBackstopShardCountEnv, "-1"},
+		{relationshipBackstopShardCountEnv, "bad"},
+		{relationshipBackstopWindowLimitEnv, "0"},
+		{relationshipBackstopWindowLimitEnv, "-2"},
+		{relationshipBackstopWindowLimitEnv, "bad"},
+		{relationshipBackstopPollIntervalEnv, "0s"},
+		{relationshipBackstopPollIntervalEnv, "-1s"},
+		{relationshipBackstopPollIntervalEnv, "bad"},
+		{relationshipBackstopWorkersEnv, "0"},
+		{relationshipBackstopWorkersEnv, "-3"},
+		{relationshipBackstopWorkersEnv, "bad"},
+		{relationshipBackstopLeaseTTLEnv, "0s"},
+		{relationshipBackstopLeaseTTLEnv, "-1s"},
+		{relationshipBackstopLeaseTTLEnv, "bad"},
 	} {
-		if _, _, err := LoadRelationshipBackstopConfig(func(key string) string { return env[key] }); err == nil {
-			t.Fatalf("expected error for invalid env %v, got nil", env)
-		} else if !strings.Contains(err.Error(), "ESHU_RELATIONSHIP_BACKSTOP_") {
-			t.Fatalf("error %q does not identify env variable", err)
-		}
+		t.Run(tc.key+"="+tc.val, func(t *testing.T) {
+			t.Parallel()
+			_, _, err := LoadRelationshipBackstopConfig(func(k string) string {
+				if k == tc.key {
+					return tc.val
+				}
+				return ""
+			})
+			if err == nil || !strings.Contains(err.Error(), tc.key) {
+				t.Fatalf("LoadRelationshipBackstopConfig(%s=%q) err = %v, want error naming %s", tc.key, tc.val, err, tc.key)
+			}
+		})
 	}
+	t.Run("nil_getenv_uses_defaults", func(t *testing.T) {
+		t.Parallel()
+		enabled, cfg, err := LoadRelationshipBackstopConfig(nil)
+		if err != nil {
+			t.Fatalf("LoadRelationshipBackstopConfig(nil) err = %v", err)
+		}
+		if !enabled || cfg.Owner == "" {
+			t.Fatalf("LoadRelationshipBackstopConfig(nil) = (enabled=%v, owner=%q), want enabled=true non-empty owner", enabled, cfg.Owner)
+		}
+	})
 }
 
-func TestStartRelationshipMaintenanceBackstopNoOpsWhenDisabledOrNilDB(t *testing.T) {
+func TestStartRelationshipMaintenanceBackstopLifecycle(t *testing.T) {
 	t.Parallel()
 
-	wait := StartRelationshipMaintenanceBackstop(context.Background(), false, backstop.Config{}, nil, nil, nil, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	wait := StartRelationshipMaintenanceBackstop(ctx, true, backstop.Config{Owner: "test"}, (*sql.DB)(nil), nil, logger, nil)
 	wait()
-	wait = StartRelationshipMaintenanceBackstop(context.Background(), true, backstop.Config{}, nil, nil, nil, nil)
-	wait()
+
+	disabledWait := StartRelationshipMaintenanceBackstop(context.Background(), false, backstop.Config{}, &sql.DB{}, nil, logger, nil)
+	disabledWait()
 }
