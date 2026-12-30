@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -455,19 +455,12 @@ func TestSupplyChainImpactHandlerWithFanOutOriginWiring(t *testing.T) {
 		}
 		port := &stubFanOut{holders: []string{"vuln-intel://osv/npm"}}
 		handler := fanOutHandler(port, &changeWriter{result: enrichmentOnlyWrite}, inst)
+		epssFact := testutil.VulnerabilityEPSSFact("epss-1", "CVE-2026-9001", "0.91", "0.99")
+		epssFact.ScopeID = "vuln-intel://nvd/cve"
+		epssFact.GenerationID = "generation-fanout"
+		epssFact.StableFactKey = "epss:CVE-2026-9001"
 		handler.FactLoader = &stubSupplyChainImpactFactLoader{
-			scopeFacts: []facts.Envelope{{
-				FactID:        "epss-1",
-				FactKind:      chain.VulnerabilityEPSSScoreFactKind,
-				ScopeID:       "vuln-intel://nvd/cve",
-				GenerationID:  "generation-fanout",
-				StableFactKey: "epss:CVE-2026-9001",
-				Payload: map[string]any{
-					"cve_id":     "CVE-2026-9001",
-					"epss_score": 0.91,
-					"percentile": 0.99,
-				},
-			}},
+			scopeFacts: []facts.Envelope{epssFact},
 		}
 		if _, err := handler.Handle(context.Background(), fanOutIntent(1, nil)); err != nil {
 			t.Fatalf("Handle() error = %v", err)
