@@ -75,7 +75,9 @@
 # not. The sibling must be a directory, not a same-named file, and it must
 # pre-exist the change: the base tree in git modes, the worktree in
 # --files mode (which has no base). A same-PR dir+file pair therefore
-# stays quiet here; the review "Naming surface" pass owns that shape.
+# stays quiet here, as does a sibling the change itself deleted (a
+# collapse move out of a removed directory); the review "Naming surface"
+# pass owns those shapes.
 # Dot-directories are not siblings (named by external tools, not by us),
 # and the conventional file names plus stem==leaf keep their exemptions.
 #
@@ -210,8 +212,13 @@ sib_hits=$'\n'
 # sib_fill <dir> <lowered dir>: record one sib_hits line per non-dot
 # subdirectory of <dir>. Git modes read the base tree, so only a sibling
 # that pre-exists the change counts; --files mode has no base tree and
-# reads the worktree instead. Basenames are lowercased with `-` folded to
-# `_`, matching the file-stem comparison. Marks the dir scanned either
+# reads the worktree instead. A base sibling the change itself deleted is
+# skipped: it is absent from the post-change tree (the staged index in
+# --staged mode, HEAD in range/default modes; empty on-disk leftovers do
+# not count), so it cannot receive the file and flagging it forces a
+# rename for a shape the new tree no longer has. Basenames are
+# lowercased with `-` folded to `_`, matching the file-stem comparison.
+# Marks the dir scanned either
 # way: a missing dir (or a failed listing) simply has no siblings.
 sib_fill() {
   local dir="$1" ldir="$2" out line rest type name lname e
@@ -227,6 +234,14 @@ sib_fill() {
       [ "$type" = "tree" ] || continue
       name="${line##*$'\t'}"
       case "$name" in .*) continue ;; esac
+      # A base sibling the change itself deleted cannot receive the file.
+      # The post-change tree is the staged index in --staged mode (HEAD
+      # still lists the deleted dir) and HEAD in range/default modes.
+      if [ "$mode" = "staged" ]; then
+        [ -z "$(git ls-files -- "$dir/$name/" 2>/dev/null)" ] && continue
+      elif [ "$(git cat-file -t "HEAD:$dir/$name" 2>/dev/null)" != "tree" ]; then
+        continue
+      fi
       lname="$(printf '%s' "$name" | LC_ALL=C tr 'A-Z' 'a-z')"
       lname="${lname//-/_}"
       sib_hits="${sib_hits}${ldir}"$'\t'"${lname}"$'\n'

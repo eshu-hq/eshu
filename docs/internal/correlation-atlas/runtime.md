@@ -80,7 +80,7 @@ than the 7-arm identity epoch (`#12231`).
 - A path that re-runs `supply_chain_impact` when `reducer_workload_identity` or
   `reducer_platform_materialization` rows change. Searched: `dependencyCatalog`,
   the maintenance re-open list, the supply-chain fan-out files, and
-  `projector/supply/chain/impact`.
+  `projector/supply`.
 - A producer for `incident_repository_correlation`. Its handler is registered
   (`reducer/incident/repository_correlation.go`), and nothing queues it. The
   PagerDuty and Jira collector repositories set no payload field that names it.

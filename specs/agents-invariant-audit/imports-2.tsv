@@ -284,7 +284,7 @@ f95dcb881a	ban	internal/projector
 0b334b0428	ban	internal/projector
 2b7fcfb18c	not-a-ban	duplicates the reducer's
 811a79dd39	ban	internal/projector
-afca268993	ban	internal/collector/...
+afca268993	ban	from:go/internal/projector/cloud/aws/iam internal/collector/...
 cb0ee93632	not-a-ban	It is deliberately NOT `aws_resource_materialization:<scope>` — this domain has no canonical-nodes readiness dependency on another AWS builder's phase publication, unlike the AWS cloud-image and workl
 72545f9fea	not-a-ban	- **This family shared two test fixtures with 18 other root test files before the extraction.** `intentForDomain` (14 dependents) and `awsResourceEnvelope` (4 dependents) both lived in the pre-extract
 dda9307ba7	ban	internal/projector
