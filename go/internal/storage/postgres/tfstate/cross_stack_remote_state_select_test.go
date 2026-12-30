@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -19,10 +20,10 @@ func TestAnchoredMultiEnvHCLRemoteStateResolution(t *testing.T) {
 	t.Parallel()
 
 	multiEnvDataSources := []byte(`[
-		{"data_type":"terraform_remote_state","data_name":"ab_test_proxy","backend":"s3","path":"/data/repos/acme/stack-platform/environments/tier-dev/resources.tf","remote_state_config":{"key":"stack-node/terraform.tfstate"},"remote_state_locator":{"bucket":"${var.env}-terraform-state","bucket_is_literal":false,"key":"stack-node/terraform.tfstate","key_is_literal":true}},
-		{"data_type":"terraform_remote_state","data_name":"ab_test_proxy","backend":"s3","path":"/data/repos/acme/stack-platform/environments/tier-qa/resources.tf","remote_state_config":{"key":"stack-node/terraform.tfstate"},"remote_state_locator":{"bucket":"${var.env}-terraform-state","bucket_is_literal":false,"key":"stack-node/terraform.tfstate","key_is_literal":true}},
-		{"data_type":"terraform_remote_state","data_name":"ab_test_proxy","backend":"s3","path":"/data/repos/acme/stack-platform/environments/tier-prod/resources.tf","remote_state_config":{"key":"stack-node/terraform.tfstate"},"remote_state_locator":{"bucket":"${var.env}-terraform-state","bucket_is_literal":false,"key":"stack-node/terraform.tfstate","key_is_literal":true}},
-		{"data_type":"terraform_remote_state","data_name":"ab_test_proxy","backend":"s3","path":"/data/repos/acme/stack-platform/shared/resources.tf","remote_state_config":{"key":"stack-node/terraform.tfstate"},"remote_state_locator":{"bucket":"${var.env}-terraform-state","bucket_is_literal":false,"key":"stack-node/terraform.tfstate","key_is_literal":true}}
+		{"data_type":"terraform_remote_state","data_name":"ab_test_proxy","backend":"s3","path":"/data/repos/acme/stack-platform/environments/tier-dev/resources.tf","remote_state_config":{"key":"stack-node-dev/terraform.tfstate"},"remote_state_locator":{"bucket":"${var.env}-terraform-state","bucket_is_literal":false,"key":"stack-node-dev/terraform.tfstate","key_is_literal":true}},
+		{"data_type":"terraform_remote_state","data_name":"ab_test_proxy","backend":"s3","path":"/data/repos/acme/stack-platform/environments/tier-qa/resources.tf","remote_state_config":{"key":"stack-node-qa/terraform.tfstate"},"remote_state_locator":{"bucket":"${var.env}-terraform-state","bucket_is_literal":false,"key":"stack-node-qa/terraform.tfstate","key_is_literal":true}},
+		{"data_type":"terraform_remote_state","data_name":"ab_test_proxy","backend":"s3","path":"/data/repos/acme/stack-platform/environments/tier-prod/resources.tf","remote_state_config":{"key":"stack-node-prod/terraform.tfstate"},"remote_state_locator":{"bucket":"${var.env}-terraform-state","bucket_is_literal":false,"key":"stack-node-prod/terraform.tfstate","key_is_literal":true}},
+		{"data_type":"terraform_remote_state","data_name":"ab_test_proxy","backend":"s3","path":"/data/repos/acme/stack-platform/shared/resources.tf","remote_state_config":{"key":"stack-node-shared/terraform.tfstate"},"remote_state_locator":{"bucket":"${var.env}-terraform-state","bucket_is_literal":false,"key":"stack-node-shared/terraform.tfstate","key_is_literal":true}}
 	]`)
 
 	t.Run("stack directory from BackendRelativePath disambiguates two live scopes anchored to the same commit", func(t *testing.T) {
@@ -45,18 +46,15 @@ func TestAnchoredMultiEnvHCLRemoteStateResolution(t *testing.T) {
 			}},
 		}
 		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
-			// 1. loadHCLRemoteStateLocators for scope-platform/gen-platform
 			{rows: [][]any{{multiEnvDataSources}}},
-			// 2. applyRemoteStateKeyFallback loadStateScopeContexts for qa & prod scopes
 			{rows: [][]any{
 				{"state_snapshot:s3:qa", "s3:qa", "terraform_state:terraform-state-tier-qa", []byte(`{"instance_id":"terraform-state-tier-qa"}`)},
 				{"state_snapshot:s3:prod", "s3:prod", "terraform_state:terraform-state-tier-prod", []byte(`{"instance_id":"terraform-state-tier-prod"}`)},
 			}},
-			// 3. ListTerraformBackendsByStateKeys for stack-node/terraform.tfstate
 			{rows: [][]any{
-				backendRowWithKey("repo-node-dev", "acme-dev-terraform-state", true, "stack-node/terraform.tfstate"),
-				backendRowWithKey("repo-node-qa", "acme-qa-terraform-state", true, "stack-node/terraform.tfstate"),
-				backendRowWithKey("repo-node-prod", "acme-prod-terraform-state", true, "stack-node/terraform.tfstate"),
+				backendRowWithKey("repo-node-dev", "acme-dev-terraform-state", true, "stack-node-dev/terraform.tfstate"),
+				backendRowWithKey("repo-node-qa", "acme-qa-terraform-state", true, "stack-node-qa/terraform.tfstate"),
+				backendRowWithKey("repo-node-prod", "acme-prod-terraform-state", true, "stack-node-prod/terraform.tfstate"),
 			}},
 		}}
 		var logBuf bytes.Buffer
@@ -73,16 +71,26 @@ func TestAnchoredMultiEnvHCLRemoteStateResolution(t *testing.T) {
 		if err := store.enrichRemoteStateFromHCLAndStateKeys(context.Background(), scopeKeys, resolutions, nil, &evidence); err != nil {
 			t.Fatalf("enrichRemoteStateFromHCLAndStateKeys() error = %v", err)
 		}
-		if !strings.Contains(logBuf.String(), "tfstate anchored hcl multi-candidate remote_state disambiguated") {
-			t.Fatalf("expected multi-candidate debug log, got %q", logBuf.String())
+		logs := logBuf.String()
+		for _, want := range []string{
+			`msg="tfstate anchored hcl multi-candidate remote_state evaluated"`,
+			`state_scope_id=state_snapshot:s3:qa`,
+			`address=data.terraform_remote_state.ab_test_proxy`,
+			`candidate_count=4`,
+			`anchor_dir=environments/tier-qa`,
+			`ambiguous=false`,
+		} {
+			if !strings.Contains(logs, want) {
+				t.Fatalf("debug log missing %q; got:\n%s", want, logs)
+			}
 		}
 		qaRead := evidence.RemoteStateReads[0]
 		prodRead := evidence.RemoteStateReads[1]
-		if qaRead.Ambiguous || qaRead.TargetBackendUID == "" || prodRead.Ambiguous || prodRead.TargetBackendUID == "" {
-			t.Fatalf("reads = %#v, want both qa and prod resolved without ambiguity", evidence.RemoteStateReads)
+		if qaRead.Ambiguous || qaRead.TargetBackendUID != "tb-repo-node-qa" {
+			t.Fatalf("qaRead = %#v, want TargetBackendUID=tb-repo-node-qa", qaRead)
 		}
-		if qaRead.TargetBackendUID == prodRead.TargetBackendUID {
-			t.Fatalf("qa and prod resolved to same TargetBackendUID %q, want distinct env backends", qaRead.TargetBackendUID)
+		if prodRead.Ambiguous || prodRead.TargetBackendUID != "tb-repo-node-prod" {
+			t.Fatalf("prodRead = %#v, want TargetBackendUID=tb-repo-node-prod", prodRead)
 		}
 	})
 
@@ -98,16 +106,11 @@ func TestAnchoredMultiEnvHCLRemoteStateResolution(t *testing.T) {
 			}},
 		}
 		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
-			// 1. loadHCLRemoteStateLocators
 			{rows: [][]any{{multiEnvDataSources}}},
-			// 2. ensureScopeContextsForMultiCandidateHCL loads state_snapshot:s3:qa (reused by applyRemoteStateKeyFallback)
+			{rows: [][]any{{"state_snapshot:s3:qa", "s3:qa", "", []byte(`{"instance_id":"terraform-state-tier-qa"}`)}}},
 			{rows: [][]any{
-				{"state_snapshot:s3:qa", "s3:qa", "", []byte(`{"instance_id":"terraform-state-tier-qa"}`)},
-			}},
-			// 3. ListTerraformBackendsByStateKeys
-			{rows: [][]any{
-				backendRowWithKey("repo-node", "acme-qa-terraform-state", true, "stack-node/terraform.tfstate"),
-				backendRowWithKey("repo-node", "acme-prod-terraform-state", true, "stack-node/terraform.tfstate"),
+				backendRowWithKey("repo-node-qa", "acme-qa-terraform-state", true, "stack-node-qa/terraform.tfstate"),
+				backendRowWithKey("repo-node-prod", "acme-prod-terraform-state", true, "stack-node-prod/terraform.tfstate"),
 			}},
 		}}
 		store := CrossStackStore{
@@ -121,8 +124,8 @@ func TestAnchoredMultiEnvHCLRemoteStateResolution(t *testing.T) {
 		if err := store.enrichRemoteStateFromHCLAndStateKeys(context.Background(), scopeKeys, resolutions, nil, &evidence); err != nil {
 			t.Fatalf("enrichRemoteStateFromHCLAndStateKeys() error = %v", err)
 		}
-		if evidence.RemoteStateReads[0].Ambiguous || evidence.RemoteStateReads[0].TargetBackendUID == "" {
-			t.Fatalf("qa read = %#v, want resolved via live scope context", evidence.RemoteStateReads[0])
+		if evidence.RemoteStateReads[0].Ambiguous || evidence.RemoteStateReads[0].TargetBackendUID != "tb-repo-node-qa" {
+			t.Fatalf("qa read = %#v, want TargetBackendUID=tb-repo-node-qa", evidence.RemoteStateReads[0])
 		}
 	})
 
@@ -179,7 +182,7 @@ func TestAnchoredMultiEnvHCLRemoteStateResolution(t *testing.T) {
 		}
 	})
 
-	t.Run("loadHCLRemoteStateLocators deduplicates identical entries and lookup rejects malformed address", func(t *testing.T) {
+	t.Run("loadHCLRemoteStateLocators deduplicates identical entries and single candidate emits no multi-candidate log", func(t *testing.T) {
 		t.Parallel()
 		dupEntry := `{"data_type":"terraform_remote_state","data_name":"dup","backend":"s3","path":"envs/qa/main.tf","remote_state_config":{"bucket":"b","key":"k"}}`
 		db := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{{[]byte("[" + dupEntry + "," + dupEntry + "]")}}}}}
@@ -193,8 +196,6 @@ func TestAnchoredMultiEnvHCLRemoteStateResolution(t *testing.T) {
 		if _, ok := lookupHCLRemoteStateLocators(locs, "data.terraform_remote_state.dup[unterminated"); ok {
 			t.Fatal("lookupHCLRemoteStateLocators() = ok for malformed address, want false")
 		}
-
-		// Single-candidate anchored enrichment must not emit the multi-candidate disambiguation log.
 		var logBuf bytes.Buffer
 		singleKey := tfstatebackend.BackendLocatorKey{BackendKind: "s3", LocatorHash: "hash-single"}
 		singleDB := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{{[]byte("[" + dupEntry + "]")}}}}}
@@ -217,7 +218,7 @@ func TestAnchoredMultiEnvHCLRemoteStateResolution(t *testing.T) {
 		); err != nil {
 			t.Fatalf("single-candidate enrichRemoteStateFromHCLAndStateKeys() error = %v", err)
 		}
-		if strings.Contains(logBuf.String(), "tfstate anchored hcl multi-candidate remote_state disambiguated") {
+		if strings.Contains(logBuf.String(), "tfstate anchored hcl multi-candidate remote_state evaluated") {
 			t.Fatalf("unexpected multi-candidate debug log for single candidate: %q", logBuf.String())
 		}
 	})
@@ -226,7 +227,7 @@ func TestAnchoredMultiEnvHCLRemoteStateResolution(t *testing.T) {
 func TestSelectHCLRemoteStateLocatorGuardsAndEdgeCases(t *testing.T) {
 	t.Parallel()
 
-	t.Run("cleanStackDir and stackDirMatchesAnchor edge cases", func(t *testing.T) {
+	t.Run("cleanStackDir and stackDirMatchesAnchor exact, root, and absolute suffix rules", func(t *testing.T) {
 		t.Parallel()
 		if got := cleanStackDir(""); got != "" {
 			t.Fatalf("cleanStackDir(\"\") = %q, want empty", got)
@@ -234,80 +235,104 @@ func TestSelectHCLRemoteStateLocatorGuardsAndEdgeCases(t *testing.T) {
 		if got := cleanStackDir("/"); got != "" {
 			t.Fatalf("cleanStackDir(\"/\") = %q, want empty", got)
 		}
-		if got := cleanStackDir("backend.tf"); got != "" {
-			t.Fatalf("cleanStackDir(backend.tf) = %q, want empty for root", got)
+		if got := cleanStackDir("backend.tf"); got != "." {
+			t.Fatalf("cleanStackDir(backend.tf) = %q, want .", got)
 		}
 		if got := cleanStackDir(`environments\tier-qa\backend.tf`); got != "environments/tier-qa" {
 			t.Fatalf("cleanStackDir(backslash) = %q, want environments/tier-qa", got)
 		}
-		if stackDirMatchesAnchor("", "") ||
-			stackDirMatchesAnchor("", "environments/qa") ||
-			stackDirMatchesAnchor("environments/qa", "") {
+		if stackDirMatchesAnchor("", "") || stackDirMatchesAnchor("", "environments/qa") || stackDirMatchesAnchor("environments/qa", "") {
 			t.Fatal("stackDirMatchesAnchor must reject empty dirs")
+		}
+		if !stackDirMatchesAnchor(".", ".") || stackDirMatchesAnchor("environments/qa", ".") || stackDirMatchesAnchor("/data/repos/acme", ".") {
+			t.Fatal("stackDirMatchesAnchor root matching mismatch")
 		}
 		if !stackDirMatchesAnchor("environments/qa", "environments/qa") ||
 			!stackDirMatchesAnchor("/data/repos/acme/environments/qa", "environments/qa") {
-			t.Fatal("stackDirMatchesAnchor must match exact and suffix dirs")
+			t.Fatal("stackDirMatchesAnchor must match exact and absolute-path suffix dirs")
+		}
+		if stackDirMatchesAnchor("nested/environments/qa", "environments/qa") {
+			t.Fatal("stackDirMatchesAnchor must reject suffix match on repo-relative nested paths")
 		}
 		if stackDirMatchesAnchor("/data/repos/acme/my-environments/qa", "environments/qa") {
 			t.Fatal("stackDirMatchesAnchor must require slash boundary")
 		}
 	})
 
-	t.Run("disagreement, empty survivors, unscoped survivor after filter, and account filter fail closed", func(t *testing.T) {
+	t.Run("unmatched anchorDir fail-closed and scope-context guards", func(t *testing.T) {
 		t.Parallel()
 
-		// Single candidate normalizes backendKind to lowercase.
 		single := selectHCLRemoteStateLocator([]hclRemoteStateLocator{{backendKind: "S3", stateKey: "k"}}, "", stateSnapshotScopeContext{})
 		if single.ambiguous || single.backendKind != "s3" {
 			t.Fatalf("single = %#v, want non-ambiguous lowercase s3", single)
 		}
 
-		// Unmatched stack-dir falls back to all candidates (and resolves when live scope context disambiguates).
 		qa := hclRemoteStateLocator{backendKind: "S3", stateKey: "k", readerEnv: "qa", stackDir: "/repo/envs/qa"}
 		prod := hclRemoteStateLocator{backendKind: "s3", stateKey: "k", readerEnv: "prod", stackDir: "/repo/envs/prod"}
-		if got := narrowHCLCandidatesByStackDir([]hclRemoteStateLocator{qa, prod}, "envs/staging"); len(got) != 2 {
-			t.Fatalf("unmatched anchorDir narrowed to %d, want fallback to all 2", len(got))
+		prod2 := hclRemoteStateLocator{backendKind: "s3", stateKey: "k", readerEnv: "prod", stackDir: "/repo/envs/prod-b"}
+		if got, matched := narrowHCLCandidatesByStackDir([]hclRemoteStateLocator{qa, prod}, ""); matched || len(got) != 2 {
+			t.Fatalf("empty anchorDir = (%d, %v), want (2, false)", len(got), matched)
 		}
-		if got := narrowHCLCandidatesByStackDir([]hclRemoteStateLocator{qa, prod}, "envs/qa"); len(got) != 1 || got[0].readerEnv != "qa" {
-			t.Fatalf("matched anchorDir = %#v, want single qa candidate", got)
+		if got, matched := narrowHCLCandidatesByStackDir([]hclRemoteStateLocator{qa, prod}, "envs/staging"); matched || len(got) != 2 {
+			t.Fatalf("unmatched anchorDir = (%d, %v), want (2, false)", len(got), matched)
 		}
-		if got := selectHCLRemoteStateLocator([]hclRemoteStateLocator{qa, prod}, "envs/staging", stateSnapshotScopeContext{}); !got.ambiguous {
-			t.Fatalf("unmatched anchorDir + empty ctx = %#v, want ambiguous", got)
+		if got, matched := narrowHCLCandidatesByStackDir([]hclRemoteStateLocator{qa, prod}, "envs/qa"); !matched || len(got) != 1 || got[0].readerEnv != "qa" {
+			t.Fatalf("matched anchorDir = (%#v, %v), want single qa candidate", got, matched)
 		}
-		// Empty scope env/account still admits multiple agreeing candidates without filtering them out.
+		// Unmatched anchorDir with two agreeing wrong-env candidates and empty scCtx must fail closed.
+		if got := selectHCLRemoteStateLocator([]hclRemoteStateLocator{prod, prod2}, "environments/tier-qa", stateSnapshotScopeContext{}); !got.ambiguous {
+			t.Fatalf("unmatched qa anchorDir + agreeing prod cands = %#v, want ambiguous", got)
+		}
+		// Unmatched envless anchorDir + agreeing scoped candidates + empty scCtx must fail closed.
+		if got := selectHCLRemoteStateLocator([]hclRemoteStateLocator{prod, prod2}, "stacks/alpha", stateSnapshotScopeContext{}); !got.ambiguous {
+			t.Fatalf("unmatched envless anchorDir + agreeing prod cands = %#v, want ambiguous", got)
+		}
+		// Live scCtx.environment takes precedence over an unmatched anchorDir env token.
+		if got := selectHCLRemoteStateLocator([]hclRemoteStateLocator{qa, prod}, "environments/tier-prod-other", stateSnapshotScopeContext{environment: "qa"}); got.ambiguous || got.readerEnv != "qa" {
+			t.Fatalf("live scCtx env over unmatched anchorDir = %#v, want qa", got)
+		}
+		// Unmatched anchorDir + agreeing unscoped shared-module candidates converges cleanly.
+		sharedA := hclRemoteStateLocator{backendKind: "s3", stateKey: "k", stackDir: "/repo/modules/shared-a"}
+		sharedB := hclRemoteStateLocator{backendKind: "S3", stateKey: "k", stackDir: "/repo/modules/shared-b"}
+		if got := selectHCLRemoteStateLocator([]hclRemoteStateLocator{sharedA, sharedB}, "environments/tier-qa", stateSnapshotScopeContext{}); got.ambiguous || got.backendKind != "s3" {
+			t.Fatalf("unmatched anchorDir + agreeing unscoped shared cands = %#v, want non-ambiguous s3", got)
+		}
+		// Empty anchorDir + agreeing candidates with empty scope env converges cleanly.
 		qaDup := hclRemoteStateLocator{backendKind: "s3", stateKey: "k", readerEnv: "QA", stackDir: "/repo/envs/qa"}
 		if got := selectHCLRemoteStateLocator([]hclRemoteStateLocator{qa, qaDup}, "", stateSnapshotScopeContext{}); got.ambiguous || got.backendKind != "s3" {
-			t.Fatalf("empty scope env with agreeing qa candidates = %#v, want non-ambiguous s3", got)
+			t.Fatalf("empty anchorDir + agreeing qa candidates = %#v, want non-ambiguous s3", got)
 		}
-		// Exact stack-dir match with 2 disagreeing targets in same stack fails closed.
+		// Intra-stack conflict fails closed; duplicate target converges in both orders.
 		qaOther := hclRemoteStateLocator{backendKind: "s3", stateKey: "k2", readerEnv: "qa", stackDir: "/repo/envs/qa"}
 		if got := selectHCLRemoteStateLocator([]hclRemoteStateLocator{qa, qaOther}, "envs/qa", stateSnapshotScopeContext{environment: "qa"}); !got.ambiguous {
 			t.Fatalf("intra-stack target conflict = %#v, want ambiguous", got)
 		}
-		// Duplicate target in same stack (differing only in BackendKind case) converges cleanly in both orders.
 		for _, order := range [][]hclRemoteStateLocator{{qa, qaDup}, {qaDup, qa}} {
-			got := selectHCLRemoteStateLocator(order, "envs/qa", stateSnapshotScopeContext{environment: "qa"})
-			if got.ambiguous || got.backendKind != "s3" {
+			if got := selectHCLRemoteStateLocator(order, "envs/qa", stateSnapshotScopeContext{environment: "qa"}); got.ambiguous || got.backendKind != "s3" {
 				t.Fatalf("duplicate target convergence = %#v, want non-ambiguous s3", got)
 			}
 		}
-		// Zero survivors after env filter fails closed.
+		// Zero survivors and filtered env + unscoped survivor fail closed.
 		if got := selectHCLRemoteStateLocator([]hclRemoteStateLocator{qa, prod}, "", stateSnapshotScopeContext{environment: "staging"}); !got.ambiguous {
 			t.Fatalf("zero survivors = %#v, want ambiguous", got)
 		}
-		// Filtered env peer with lone unscoped survivor fails closed.
-		unscoped := hclRemoteStateLocator{backendKind: "s3", stateKey: "k", readerEnv: "", stackDir: "/repo/common"}
+		unscoped := hclRemoteStateLocator{backendKind: "s3", stateKey: "k", stackDir: "/repo/common"}
 		if got := selectHCLRemoteStateLocator([]hclRemoteStateLocator{prod, unscoped}, "", stateSnapshotScopeContext{environment: "qa"}); !got.ambiguous {
 			t.Fatalf("filtered env + unscoped survivor = %#v, want ambiguous", got)
 		}
-		// Account filtering: selects matching account, admits agreeing accounts when scope account empty, blocks unscoped survivor after drop, blocks disagreement.
+		// Account filtering + unmatched account anchorDir rules.
 		acct1 := hclRemoteStateLocator{backendKind: "s3", stateKey: "k", readerAccount: "111111111111", stackDir: "/repo/a"}
 		acct1Dup := hclRemoteStateLocator{backendKind: "S3", stateKey: "k", readerAccount: "111111111111", stackDir: "/repo/a2"}
 		acct2 := hclRemoteStateLocator{backendKind: "s3", stateKey: "k", readerAccount: "222222222222", stackDir: "/repo/b"}
-		acctEmpty := hclRemoteStateLocator{backendKind: "s3", stateKey: "k", readerAccount: "", stackDir: "/repo/c"}
+		acctEmpty := hclRemoteStateLocator{backendKind: "s3", stateKey: "k", stackDir: "/repo/c"}
 		if got := selectHCLRemoteStateLocator([]hclRemoteStateLocator{acct1, acct1Dup}, "", stateSnapshotScopeContext{}); got.ambiguous || got.readerAccount != "111111111111" {
-			t.Fatalf("empty scope account with agreeing candidates = %#v, want non-ambiguous acct1", got)
+			t.Fatalf("empty scope account + agreeing candidates = %#v, want acct1", got)
+		}
+		if got := selectHCLRemoteStateLocator([]hclRemoteStateLocator{acct1, acct1Dup}, "stacks/alpha", stateSnapshotScopeContext{}); !got.ambiguous {
+			t.Fatalf("unmatched accountless anchorDir + agreeing account cands = %#v, want ambiguous", got)
+		}
+		if got := selectHCLRemoteStateLocator([]hclRemoteStateLocator{acct1, acct2}, "accounts/222222222222", stateSnapshotScopeContext{}); got.ambiguous || got.readerAccount != "222222222222" {
+			t.Fatalf("unmatched anchorDir with account token = %#v, want acct2", got)
 		}
 		if got := selectHCLRemoteStateLocator([]hclRemoteStateLocator{acct1, acct2}, "", stateSnapshotScopeContext{account: "222222222222"}); got.ambiguous || got.readerAccount != "222222222222" {
 			t.Fatalf("account match = %#v, want acct2", got)
@@ -316,7 +341,7 @@ func TestSelectHCLRemoteStateLocatorGuardsAndEdgeCases(t *testing.T) {
 			t.Fatalf("filtered acct + unscoped survivor = %#v, want ambiguous", got)
 		}
 		if got := selectHCLRemoteStateLocator([]hclRemoteStateLocator{acct1, acct2}, "", stateSnapshotScopeContext{}); !got.ambiguous {
-			t.Fatalf("empty scope account with disagreeing accounts = %#v, want ambiguous", got)
+			t.Fatalf("empty scope account + disagreeing accounts = %#v, want ambiguous", got)
 		}
 	})
 }
@@ -333,16 +358,48 @@ func BenchmarkSelectHCLRemoteStateLocator(b *testing.B) {
 			stateKey:      "stack-node/terraform.tfstate",
 			readerEnv:     env,
 			readerAccount: "111111111111",
-			stackDir:      "/data/repos/acme/stack/environments/" + env + "-" + string(rune('a'+i)),
+			stackDir:      fmt.Sprintf("/data/repos/acme/stack/environments/%s-%d", env, i),
 		})
 	}
 	scCtx := stateSnapshotScopeContext{environment: "qa", account: "111111111111"}
-	b.ReportAllocs()
-	b.ResetTimer()
-	for b.Loop() {
-		loc := selectHCLRemoteStateLocator(cands, "environments/qa-a", scCtx)
-		if loc.ambiguous {
-			b.Fatal("unexpected ambiguous locator")
+
+	b.Run("stack_dir_fast_path", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if loc := selectHCLRemoteStateLocator(cands, "environments/qa-0", scCtx); loc.ambiguous {
+				b.Fatal("unexpected ambiguous locator")
+			}
 		}
-	}
+	})
+
+	b.Run("multi_candidate_scope_context_filter", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if loc := selectHCLRemoteStateLocator(cands, "", scCtx); loc.ambiguous {
+				b.Fatal("unexpected ambiguous locator")
+			}
+		}
+	})
+
+	b.Run("load_hcl_dedup_256_stacks", func(b *testing.B) {
+		var buf bytes.Buffer
+		buf.WriteByte('[')
+		for i := range 256 {
+			if i > 0 {
+				buf.WriteByte(',')
+			}
+			fmt.Fprintf(&buf, `{"data_type":"terraform_remote_state","data_name":"shared","backend":"s3","path":"/data/repos/acme/monorepo/stacks/s-%03d/main.tf","remote_state_config":{"bucket":"acme-state","key":"k-%03d/terraform.tfstate"}}`, i, i)
+		}
+		buf.WriteByte(']')
+		raw := buf.Bytes()
+		b.ReportAllocs()
+		b.ResetTimer()
+		for b.Loop() {
+			db := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{{raw}}}}}
+			locs, err := (CrossStackStore{DB: db}).loadHCLRemoteStateLocators(context.Background(), "scope-1", "commit-1", nil)
+			if err != nil || len(locs["data.terraform_remote_state.shared"]) != 256 {
+				b.Fatalf("loadHCLRemoteStateLocators() err=%v len=%d", err, len(locs["data.terraform_remote_state.shared"]))
+			}
+		}
+	})
 }

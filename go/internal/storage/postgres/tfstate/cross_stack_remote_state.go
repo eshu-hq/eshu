@@ -233,7 +233,7 @@ func (s CrossStackStore) enrichRemoteStateFromHCLAndStateKeys(
 				s.logger().LogAttrs(
 					ctx,
 					slog.LevelDebug,
-					"tfstate anchored hcl multi-candidate remote_state disambiguated",
+					"tfstate anchored hcl multi-candidate remote_state evaluated",
 					slog.String("state_scope_id", rr.StateScopeID),
 					slog.String("address", rr.Address),
 					slog.Int("candidate_count", len(cands)),
@@ -320,6 +320,7 @@ func (s CrossStackStore) loadHCLRemoteStateLocators(
 	defer func() { _ = rows.Close() }()
 
 	out := make(map[string][]hclRemoteStateLocator)
+	seenByAddr := make(map[string]map[hclRemoteStateLocator]struct{})
 	for rows.Next() {
 		var raw []byte
 		if scanErr := rows.Scan(&raw); scanErr != nil {
@@ -384,14 +385,13 @@ func (s CrossStackStore) loadHCLRemoteStateLocators(
 				if prefix != "" {
 					addr = prefix + "." + addr
 				}
-				duplicate := false
-				for _, prev := range out[addr] {
-					if prev == next {
-						duplicate = true
-						break
-					}
+				seen := seenByAddr[addr]
+				if seen == nil {
+					seen = make(map[hclRemoteStateLocator]struct{}, 2)
+					seenByAddr[addr] = seen
 				}
-				if !duplicate {
+				if _, dup := seen[next]; !dup {
+					seen[next] = struct{}{}
 					out[addr] = append(out[addr], next)
 				}
 			}

@@ -451,6 +451,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/tfstate/cross_stack_remote_state.go",
     "go/internal/storage/postgres/tfstate/cross_stack_remote_state_context.go",
     "go/internal/storage/postgres/tfstate/cross_stack_remote_state_fallback.go",
+    "go/internal/storage/postgres/tfstate/cross_stack_remote_state_select.go",
     "go/internal/storage/postgres/tfstate/drift_evidence.go",
     "go/internal/storage/postgres/tfstate/drift_evidence_sql.go",
     "go/internal/storage/postgres/workflow/control/schema_sql.go",

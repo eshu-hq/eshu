@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/contract/cloud/tfstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 // hclRemoteStateLocator is the HCL-side locator for one remote-state address:
@@ -63,8 +64,7 @@ func cleanStackDir(filePath string) string {
 		return ""
 	}
 	dir := path.Clean(path.Dir(trimmed))
-	switch dir {
-	case "/", ".":
+	if dir == "/" {
 		return ""
 	}
 	return dir
@@ -74,12 +74,15 @@ func stackDirMatchesAnchor(candDir, anchorDir string) bool {
 	if anchorDir == "" {
 		return false
 	}
-	return candDir == anchorDir || strings.HasSuffix(candDir, "/"+anchorDir)
+	if candDir == anchorDir {
+		return true
+	}
+	return strings.HasPrefix(candDir, "/") && strings.HasSuffix(candDir, "/"+anchorDir)
 }
 
-func narrowHCLCandidatesByStackDir(cands []hclRemoteStateLocator, anchorDir string) []hclRemoteStateLocator {
+func narrowHCLCandidatesByStackDir(cands []hclRemoteStateLocator, anchorDir string) ([]hclRemoteStateLocator, bool) {
 	if anchorDir == "" {
-		return cands
+		return cands, false
 	}
 	var matched []hclRemoteStateLocator
 	for _, c := range cands {
@@ -88,9 +91,9 @@ func narrowHCLCandidatesByStackDir(cands []hclRemoteStateLocator, anchorDir stri
 		}
 	}
 	if len(matched) == 0 {
-		return cands
+		return cands, false
 	}
-	return matched
+	return matched, true
 }
 
 func (s CrossStackStore) ensureScopeContextsForMultiCandidateHCL(
@@ -108,7 +111,7 @@ func (s CrossStackStore) ensureScopeContextsForMultiCandidateHCL(
 		if !ok {
 			continue
 		}
-		if len(narrowHCLCandidatesByStackDir(cands, anchorDirByIdx[idx])) <= 1 {
+		if narrowed, _ := narrowHCLCandidatesByStackDir(cands, anchorDirByIdx[idx]); len(narrowed) <= 1 {
 			continue
 		}
 		sc := strings.TrimSpace(reads[idx].StateScopeID)
@@ -138,10 +141,16 @@ func (s CrossStackStore) ensureScopeContextsForMultiCandidateHCL(
 }
 
 // selectHCLRemoteStateLocator resolves one unique HCL locator for an anchored
-// remote-state address, narrowing first by exact anchor stack directory
-// (CommitAnchor.BackendRelativePath) and then by live state-snapshot scope
-// context (environment/account). Any disagreement or unresolved ambiguity
-// fails closed by returning hclRemoteStateLocator{ambiguous: true}.
+// remote-state address, narrowing first by anchor stack directory
+// (CommitAnchor.BackendRelativePath: exact repo-relative match, including repo
+// root ".", or slash-bounded suffix match against absolute ingester paths) and
+// then by live state-snapshot scope context (environment/account). When a
+// non-empty anchorDir matches no candidate stack directory, environment/account
+// hints extracted from anchorDir fill missing scope-context dimensions and any
+// candidate carrying an unverified environment/account fails closed so
+// unmatched anchors can only bind matching-context or unscoped shared-module
+// declarations. Any disagreement or unresolved ambiguity returns
+// hclRemoteStateLocator{ambiguous: true}.
 func selectHCLRemoteStateLocator(
 	cands []hclRemoteStateLocator,
 	anchorDir string,
@@ -152,24 +161,36 @@ func selectHCLRemoteStateLocator(
 		out.backendKind = strings.ToLower(strings.TrimSpace(out.backendKind))
 		return out
 	}
-	cands = narrowHCLCandidatesByStackDir(cands, anchorDir)
-	if len(cands) == 1 {
+	cands, matchedByDir := narrowHCLCandidatesByStackDir(cands, anchorDir)
+	if matchedByDir && len(cands) == 1 {
 		out := cands[0]
 		out.backendKind = strings.ToLower(strings.TrimSpace(out.backendKind))
 		return out
 	}
+	unmatchedAnchor := anchorDir != "" && !matchedByDir
 	scEnv := normalizeCorpusEnvironment(scCtx.environment)
+	scAcct := strings.TrimSpace(scCtx.account)
+	if unmatchedAnchor {
+		anchorAcct, anchorEnv := coretfstate.ExtractScopeContext("", "", anchorDir+"/backend.tf", nil)
+		if scEnv == "" {
+			scEnv = normalizeCorpusEnvironment(anchorEnv)
+		}
+		if scAcct == "" {
+			scAcct = strings.TrimSpace(anchorAcct)
+		}
+	}
 	filteredByEnv := false
 	filteredByAcct := false
 	seen := make(map[hclTargetKey]struct{}, 2)
 	var chosen hclRemoteStateLocator
 	for _, c := range cands {
 		candEnv := normalizeCorpusEnvironment(c.readerEnv)
-		if scEnv != "" && candEnv != "" && scEnv != candEnv {
+		if candEnv != "" && ((scEnv != "" && scEnv != candEnv) || (unmatchedAnchor && scEnv == "")) {
 			filteredByEnv = true
 			continue
 		}
-		if scCtx.account != "" && c.readerAccount != "" && !strings.EqualFold(scCtx.account, c.readerAccount) {
+		candAcct := strings.TrimSpace(c.readerAccount)
+		if candAcct != "" && ((scAcct != "" && !strings.EqualFold(scAcct, candAcct)) || (unmatchedAnchor && scAcct == "")) {
 			filteredByAcct = true
 			continue
 		}
