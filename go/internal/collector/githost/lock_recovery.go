@@ -329,7 +329,7 @@ func readSingleLinePointerFile(path string, info os.FileInfo) (string, bool) {
 		return "", false
 	}
 	data, err := os.ReadFile(path) // #nosec G304 -- path is a git pointer file verified via Lstat as a bounded regular file
-	if err != nil {
+	if err != nil || len(data) == 0 || len(data) > maxGitDirPointerBytes {
 		return "", false
 	}
 	val := strings.TrimSpace(string(data))

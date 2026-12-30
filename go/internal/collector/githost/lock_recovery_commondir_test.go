@@ -478,17 +478,23 @@ func TestRecoverStaleGitLockCommonDirAllowlistAndAbsolutePointer(t *testing.T) {
 		}
 	}
 
-	// Absolute commondir pointer resolves and allows recovery of allowlisted shared lock.
+	// Absolute commondir pointer resolves and allows recovery of allowlisted shared locks.
 	if err := os.WriteFile(filepath.Join(wtGitDir, "commondir"), []byte(commonDir+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	packedLock := filepath.Join(commonDir, "packed-refs.lock")
-	seedLockFile(t, packedLock, staleAge)
-	gitErr := fmt.Errorf("fatal: Unable to create '%s': File exists.", packedLock)
-	if !recoverStaleGitLock(context.Background(), wtDir, gitErr, nil, gitSyncLogEvent{}) {
-		t.Fatal("recoverStaleGitLock() = false for absolute commondir packed-refs.lock, want true")
-	}
-	if _, err := os.Lstat(packedLock); !os.IsNotExist(err) {
-		t.Fatalf("expected packed-refs.lock removed via absolute commondir, stat err = %v", err)
+	for _, name := range []string{"packed-refs.lock", "config.lock"} {
+		var buf bytes.Buffer
+		logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn}))
+		lockPath := filepath.Join(commonDir, name)
+		seedLockFile(t, lockPath, staleAge)
+		if !recoverStaleGitLock(context.Background(), wtDir, fmt.Errorf("fatal: Unable to create '%s': File exists.", lockPath), logger, gitSyncLogEvent{Operation: "fetch"}) {
+			t.Fatalf("recoverStaleGitLock() = false for %s, want true", name)
+		}
+		if _, err := os.Lstat(lockPath); !os.IsNotExist(err) {
+			t.Fatalf("expected %s removed, stat err = %v", name, err)
+		}
+		if !strings.Contains(buf.String(), "git stale lock removed") || !strings.Contains(buf.String(), "lock_path="+name) {
+			t.Fatalf("expected WARN log for %s, got %q", name, buf.String())
+		}
 	}
 }
