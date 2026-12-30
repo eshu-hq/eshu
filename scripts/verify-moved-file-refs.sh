@@ -180,15 +180,14 @@ exclusions=(
   ':(exclude)scripts/test-verify-moved-file-refs-md.sh'
   ':(exclude)scripts/lib/test-verify-moved-file-refs-harness.sh'
   ':(exclude)scripts/moved-file-refs-allowlist.txt'
-  ':(exclude)CHANGELOG.md'
-  ':(exclude)**/CHANGELOG.md'
-  ':(exclude)testdata/**'
-  ':(exclude)tests/fixtures/**'
-  ':(exclude)*/fixtures/**'
-  ':(exclude)**/fixtures/**'
-  ':(exclude)specs/agents-invariant-audit/**'
-  ':(exclude)go/internal/storage/postgres/migrations/*.sql'
-  ':(exclude)docs/internal/gates/proofofvalue-evidence/**'
+  ':(glob,exclude)CHANGELOG.md'
+  ':(glob,exclude)**/CHANGELOG.md'
+  ':(glob,exclude)testdata/**'
+  ':(glob,exclude)fixtures/**'
+  ':(glob,exclude)**/fixtures/**'
+  ':(glob,exclude)specs/agents-invariant-audit/**'
+  ':(glob,exclude)go/internal/storage/postgres/migrations/*.sql'
+  ':(glob,exclude)docs/internal/gates/proofofvalue-evidence/**'
 )
 
 # md_resolve_path joins a link target to its referring directory and

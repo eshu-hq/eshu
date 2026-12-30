@@ -54,7 +54,7 @@ All must hold, else NO-GO:
    rule is armed.
 4. Truth baselines can be captured immediately pre-sync. A baseline from an
    earlier cutover day is stale — sources keep moving. Capture fresh baselines
-   as the [truth checks page](collector-cutover-truth-checks.md#compare-against-a-baseline-captured-just-before-step-1)
+   as the [truth checks page](collector-cutover-truth-checks.md#compare-against-a-baseline-captured-just-before-the-change)
    describes.
 
 ## Fixed cutover checklist

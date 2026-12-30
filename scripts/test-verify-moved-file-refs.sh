@@ -217,6 +217,7 @@ rc=$?
 set -e
 check "allowlist.d fragment no longer exempts a historical reference" 1 "$rc"
 check_output "names the vacated path despite the fragment" "go/internal/reducer/widget.go" "$out"
+check_output "reports docs/design.md as an unexempted referrer" "  docs/design.md:" "$out"
 printf 'docs/design.md:go/internal/reducer/widget.go\n' \
   >"$repo/scripts/moved-file-refs-allowlist.txt"
 git -C "$repo" rm -q scripts/moved-file-refs-allowlist.d/go-internal-reducer.txt
@@ -444,14 +445,15 @@ rm -rf "$repo"
 #     exactly one live referrer per case and asserts the scan ran, so a
 #     pass cannot be vacuous. Case 1 above is the active-docs control.
 case_go_referrer 0 "CHANGELOG.md" "excluded: root CHANGELOG.md referrer passes"
-case_go_referrer 0 "sub/CHANGELOG.md" "excluded: nested CHANGELOG.md referrer passes"
+case_go_referrer 0 "a/b/CHANGELOG.md" "excluded: nested CHANGELOG.md referrer passes"
 case_go_referrer 0 "testdata/golden.json" "excluded: top-level testdata referrer passes"
 case_go_referrer 0 "tests/fixtures/sample.txt" "excluded: tests/fixtures referrer passes"
-case_go_referrer 0 "pkg/fixtures/sample.txt" "excluded: fixtures component referrer passes"
+case_go_referrer 0 "a/b/fixtures/sample.txt" "excluded: nested fixtures component referrer passes"
 case_go_referrer 0 "specs/agents-invariant-audit/ledger.tsv" "excluded: agents invariant audit referrer passes"
 case_go_referrer 0 "go/internal/storage/postgres/migrations/001_widget.sql" "excluded: applied migration referrer passes"
 case_go_referrer 0 "docs/internal/gates/proofofvalue-evidence/issue-1.json" "excluded: proof-of-value evidence referrer passes"
 case_go_referrer 1 "docs/guide.md" "in scope: active docs referrer still fails"
+case_go_referrer 1 "go/internal/storage/postgres/migrations/README.md" "in scope: non-sql migrations doc referrer still fails"
 case_go_referrer 1 "specs/go-deadcode-baseline.v1.txt" "in scope: deadcode baseline referrer still fails"
 case_go_referrer 1 "go/pkg/testdata/sample.txt" "in scope: nested go testdata referrer still fails"
 case_go_referrer 1 "docs/internal/design/note.md" "in scope: internal design referrer still fails"
