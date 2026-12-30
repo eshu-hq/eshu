@@ -393,8 +393,10 @@ func TestDriftCheck_PreCommitManualStageRequiresFloorAndBlockingCI(t *testing.T)
 	}
 
 	cases := map[string]func(*cigates.Gate){
+		"nil local":              func(g *cigates.Gate) { g.Local = nil },
 		"missing pre_push floor": func(g *cigates.Gate) { g.Local.PrePushFloor = false },
 		"non-blocking":           func(g *cigates.Gate) { g.Blocking = false },
+		"missing CI workflow":    func(g *cigates.Gate) { g.CI.Workflow = "" },
 		"missing CI job":         func(g *cigates.Gate) { g.CI.Job = "" },
 	}
 	for name, mutate := range cases {
@@ -403,8 +405,15 @@ func TestDriftCheck_PreCommitManualStageRequiresFloorAndBlockingCI(t *testing.T)
 		g.Local = &localCopy
 		mutate(&g)
 		errs := cigates.DriftCheck(root, minimalReg([]cigates.Gate{g}, nil, nil))
-		if len(errs) == 0 {
-			t.Errorf("%s: expected drift error for manual pre-commit hook, got none", name)
+		hasStageErr := false
+		for _, err := range errs {
+			if strings.Contains(err.Error(), "inconsistent with gate tier") {
+				hasStageErr = true
+				break
+			}
+		}
+		if !hasStageErr {
+			t.Errorf("%s: expected check-2 stage mismatch error (\"inconsistent with gate tier\"), got: %v", name, errs)
 		}
 	}
 }
