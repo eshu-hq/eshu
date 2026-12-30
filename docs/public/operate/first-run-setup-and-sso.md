@@ -31,7 +31,7 @@ The implementation is intentionally staged. Do not describe unshipped lanes as e
 
 Treat Eshu local identity as a real Eshu-owned identity provider, not a demo fallback. On a fresh database, `GET /api/v0/auth/setup-state` returns `needs_setup: true` and `claim_mode` (`generated_credential`, `setup_token`, or `sealed`):
 
-1. **Claim:** Use the one-time bootstrap credential (from the startup banner or `eshu initial-credential`), or a pre-shared `ESHU_SETUP_TOKEN` / `ESHU_SETUP_TOKEN_FILE` (>= 32 trimmed chars; file wins; fails closed if short/empty; must be forwarded into the API container). `ESHU_AUTH_BOOTSTRAP_MODE` controls seeding: default `generated` needs `ESHU_AUTH_SECRET_ENC_KEY`; `sso-only` and `disabled` skip local admin seeding; or seed via `ESHU_ADMIN_USERNAME`/`ESHU_ADMIN_PASSWORD`.
+1. **Claim:** Use the one-time bootstrap credential (from the startup banner or `eshu initial-credential` on the `eshu-admin` binary), or a pre-shared `ESHU_SETUP_TOKEN` / `ESHU_SETUP_TOKEN_FILE` (>= 32 trimmed chars; file wins; fails closed if short/empty; must be forwarded into the API container). `ESHU_AUTH_BOOTSTRAP_MODE` controls seeding: default `generated` needs `ESHU_AUTH_SECRET_ENC_KEY`; `sso-only` and `disabled` skip local admin seeding; or seed via `ESHU_ADMIN_USERNAME`/`ESHU_ADMIN_PASSWORD`.
 2. **Super-user:** Editable username + >= 12-char password.
 3. **Secure:** Generates 10 one-time recovery codes (consumes bootstrap credential; steps 1–3 now return `409` while `needs_setup` stays `true`; enroll TOTP).
 4. **Sign-in:** Choose Local users, GitHub OAuth, or Okta, then `POST /api/v0/auth/setup/complete` (owner session required).

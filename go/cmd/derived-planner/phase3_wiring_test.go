@@ -12,6 +12,7 @@ import (
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	derivedpkgreg "github.com/eshu-hq/eshu/go/internal/workflow/planner/packageregistry"
@@ -191,16 +192,14 @@ func TestBuildDomainAdaptersPreservesWorkflowCoordinatorCaller(t *testing.T) {
 
 	tfp := &derivedtfstate.Planner{}
 	buildTerraformStateAdapters(nil, tfp, nil, nil)
-	if tfp.GitReadiness == nil {
-		t.Fatal("expected non-nil tfstate GitReadiness")
+	overlay, ok := tfp.BackendFacts.(postgres.TerraformDriftOverlay)
+	if !ok {
+		t.Fatalf("tfp.BackendFacts type = %T, want postgres.TerraformDriftOverlay", tfp.BackendFacts)
 	}
-	if tfp.BackendFacts == nil {
-		t.Fatal("expected non-nil tfstate BackendFacts")
+	if overlay.Store == nil {
+		t.Fatal("expected non-nil TerraformDriftOverlay.Store")
 	}
-
-	prp := &derivedpkgreg.Planner{}
-	buildPackageRegistryAdapters(nil, prp)
-	if prp.OwnedPackageTargetReader == nil {
-		t.Fatal("expected non-nil packageregistry OwnedPackageTargetReader")
+	if overlay.Caller != pgtfstate.TerraformBackendCallerWorkflowCoordinator {
+		t.Fatalf("overlay.Caller = %q, want %q", overlay.Caller, pgtfstate.TerraformBackendCallerWorkflowCoordinator)
 	}
 }

@@ -25,8 +25,8 @@ import (
 )
 
 // Bootstrap admin credential retrieval and reset (epic #4962, issue #4963),
-// behind `eshu admin initial-credential` and
-// `eshu admin reset-initial-credential`.
+// behind `eshu-admin initial-credential` and
+// `eshu-admin reset-initial-credential`.
 //
 // Both operations go straight to Postgres rather than through the API.
 // Direct-DB access is the same trust boundary as the API process itself

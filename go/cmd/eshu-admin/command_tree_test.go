@@ -9,6 +9,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"sort"
 	"strings"
@@ -298,13 +299,13 @@ func TestFlattenedAdminCommandsResolveAtTopLevelAndUnderHiddenAlias(t *testing.T
 		t.Fatalf("discovered %d admin leaf paths, want at least 20: %v", len(paths), paths)
 	}
 
-	flagNames := func(cmd *cobra.Command) []string {
-		var names []string
+	flagSpecs := func(cmd *cobra.Command) []string {
+		var specs []string
 		cmd.Flags().VisitAll(func(f *pflag.Flag) {
-			names = append(names, f.Name)
+			specs = append(specs, f.Name+":"+f.Value.Type()+"="+f.DefValue)
 		})
-		sort.Strings(names)
-		return names
+		sort.Strings(specs)
+		return specs
 	}
 
 	for _, path := range paths {
@@ -327,8 +328,14 @@ func TestFlattenedAdminCommandsResolveAtTopLevelAndUnderHiddenAlias(t *testing.T
 			t.Fatalf("path %v handler presence mismatch: top=(RunE:%v,Run:%v) alias=(RunE:%v,Run:%v)",
 				path, top.RunE != nil, top.Run != nil, alias.RunE != nil, alias.Run != nil)
 		}
-		topFlags := flagNames(top)
-		aliasFlags := flagNames(alias)
+		if alias.RunE != nil && reflect.ValueOf(alias.RunE).Pointer() != reflect.ValueOf(top.RunE).Pointer() {
+			t.Fatalf("path %v RunE handler pointer mismatch between top-level and hidden alias", path)
+		}
+		if alias.Run != nil && reflect.ValueOf(alias.Run).Pointer() != reflect.ValueOf(top.Run).Pointer() {
+			t.Fatalf("path %v Run handler pointer mismatch between top-level and hidden alias", path)
+		}
+		topFlags := flagSpecs(top)
+		aliasFlags := flagSpecs(alias)
 		if strings.Join(topFlags, ",") != strings.Join(aliasFlags, ",") {
 			t.Fatalf("path %v flags mismatch: top=%v alias=%v", path, topFlags, aliasFlags)
 		}

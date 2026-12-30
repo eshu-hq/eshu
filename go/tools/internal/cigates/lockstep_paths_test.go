@@ -111,8 +111,6 @@ var allowedUnresolvedReads = map[string]string{
 	"go/tools/internal/ifa/materializededges/vault_shared_cell_live_edges_test.go|ifa-uses-service-account-family.json":                         "testdata/cassettes tree (code)",
 	"go/tools/internal/ifa/materializededges/vault_shared_cell_live_edges_test.go|ifa-uses-vault-policy-family.json":                            "testdata/cassettes tree (code)",
 	"go/internal/query/code_topic_entity_probe_test.go|path":                                                                                    "testdata/code_topic_sql goldens joined with a dynamic name (code)",
-	"go/internal/query/codequery/deadcode/node_typescript_matrix_test.go|expected.json":                                                         "tests/fixtures/deadcode/node-typescript tree (code)",
-	"go/internal/query/codequery/deadcode/node_typescript_matrix_test.go|path":                                                                  "tests/fixtures/deadcode/node-typescript tree (code)",
 	"go/internal/relationships/relationship_platform_fixture_test.go|path":                                                                      "tests/fixtures/relationship_platform via a spread join (code)",
 	"go/internal/runtime/compose_defaults_test.go|AGENTS.md":                                                                                    "repo-root read of AGENTS.md; the file is in the lockstep manifest",
 	"go/internal/storage/postgres/queue/reducer/cross_scope_readiness_gate_coverage_test.go|workflowPath":                                       "repo-root .github workflow read via a CWD-relative join from the queue/reducer package dir (code, never docs-set)",
