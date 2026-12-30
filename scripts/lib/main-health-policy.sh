@@ -55,11 +55,20 @@ workflow_run_files() {
 }
 
 # blocking_gates prints the registry's gates as a JSON array of
-# {workflow, job, checks, blocking}; a gate without `blocking: false` is
-# blocking.
+# {workflow, job, checks, prefixes, blocking}; a gate without `blocking: false`
+# is blocking. Dynamic matrix jobs whose YAML `name:` contains ` (${{` are
+# resolved from their job key to their static display prefix in `prefixes`.
 blocking_gates() {
+	local files=("${repo_root}"/.github/workflows/*.yml "${repo_root}"/.github/workflows/*.yaml)
+	local existing=() f pmap='{}'
+	for f in "${files[@]}"; do [[ -f "${f}" ]] && existing+=("${f}"); done
+	if [[ ${#existing[@]} -gt 0 ]]; then
+		pmap="$(yq -N -o=json -I=0 '(.jobs // {}) | to_entries | map(select((.value.name // "") | contains(" (${{")) | {"wf": filename, "key": .key, "prefix": (.value.name | split(" (${{")[0])})' "${existing[@]}" |
+			jq -sc '[.[][] | {((.wf | split("/") | last) + "/" + .key): .prefix}] | add // {}')"
+	fi
 	yq -o=json -I=0 '[.gates[]? | {"workflow": .ci.workflow, "job": .ci.job,
-		"checks": (.ci.check_names // []), "blocking": (.blocking != false)}]' "${registry_yml}"
+		"checks": (.ci.check_names // []), "blocking": (.blocking != false)}]' "${registry_yml}" |
+		jq -c --argjson pm "${pmap}" 'map(. as $g | . + {prefixes: (([$g.job] + ($g.checks // [])) | map(select(. != null) | $pm[($g.workflow // "") + "/" + .] // empty) | unique)})'
 }
 
 # ruleset_workflow_file prints the file name of the workflow that owns the

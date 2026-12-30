@@ -154,7 +154,7 @@ classify_run() {
 		| if ($failed | length) == 0 then "blocking"
 		  else [$failed[] | .name as $n
 		        | [$gates[] | select(.workflow == $f and .job != null) | .job as $j
-		           | select($j == $n or (.checks | index([$n])) != null or ($n | startswith($j + " (")))]
+		           | select($j == $n or (.checks | index([$n])) != null or ($n | startswith($j + " (")) or any(.prefixes[]?; . as $p | $n | startswith($p + " (")))]
 		        | if length == 0 then true else any(.blocking) end]
 		       | if any then "blocking" else "advisory" end end'
 }

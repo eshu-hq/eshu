@@ -16,7 +16,7 @@ INVENTORY = Path(__file__).with_name("ifa_scheduled_inventory.json")
 RUNNER = Path("scripts/run-ifa-scheduled-proofs.sh")
 WORKFLOW = Path(".github/workflows/ifa-proofs.yml")
 FRAGMENT = Path("specs/ci-pr-workflows.d/ifa-proofs.yml")
-WORKFLOW_SHA256 = "5dbd9cd65a9169605da848c5d4175b14c17c374bb725deb5f95761f98cbdef7e"
+WORKFLOW_SHA256 = "63bb453504b537fa3d1243b11ce5c770f7192780770b56c58c31d02184764ae1"
 RUNNER_SHA256 = "f4b193bad00283dccaeb061bc3d82226c060ae33cc438b69400a75625d3ed616"
 TEST_PATTERN = re.compile(r"^func (Test\w+)\(", re.MULTILINE)
 SOURCE_PATHS = frozenset((
@@ -110,7 +110,7 @@ def verify_workflow_structure(workflow: str) -> str:
     keys = canonical_keys(job, 4, JOB_KEYS)
     if (
         set(keys) != JOB_KEYS
-        or keys["if"] != "    if: ${{ github.event.schedule == '50 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'ifa-scheduled') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'ifa-scheduled-proofs'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled')) }}"
+        or keys["if"] != "    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event.schedule == '50 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'ifa-scheduled') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'ifa-scheduled-proofs'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled'))) }}"
         or keys["needs"] != "    needs: [changes]"
         or keys["runs-on"] != "    runs-on: ubuntu-24.04"
         or keys["timeout-minutes"] != "    timeout-minutes: 20"

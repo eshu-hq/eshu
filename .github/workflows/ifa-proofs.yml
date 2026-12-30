@@ -123,7 +123,7 @@ env:
   ESHU_ALPINE_IMAGE: ghcr.io/eshu-hq/ci-mirror-alpine@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
 jobs:
   changes:
-    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'changes') }}
+    if: ${{ github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'changes') }}
     name: Detect Ifa proof changes
     timeout-minutes: 5
     runs-on: ubuntu-24.04
@@ -658,7 +658,7 @@ jobs:
               - 'specs/ci-pr-workflows.d/ifa-proofs.yml'
 
   static-mirror:
-    if: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'static-mirror') && (needs.changes.outputs.determinism == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'ifa-static-mirror'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'determinism')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event_name == 'push' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'static-mirror') && (needs.changes.outputs.determinism == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'ifa-static-mirror'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'determinism'))) }}
     needs: [changes]
     name: static mirror
     runs-on: ubuntu-24.04
@@ -702,7 +702,7 @@ jobs:
       - name: Validate Ifá push-main paths stay a superset of PR spec paths
         run: python3 scripts/ci/test-ifa-push-paths-superset.py
   determinism-matrix:
-    if: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'determinism-matrix') && (needs.changes.outputs.determinism == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'ifa-determinism'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'determinism')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event_name == 'push' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'determinism-matrix') && (needs.changes.outputs.determinism == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'ifa-determinism'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'determinism'))) }}
     needs: [changes]
     name: determinism-matrix
     runs-on: ubuntu-24.04
@@ -757,7 +757,7 @@ jobs:
         if: ${{ always() }}
         run: bash scripts/ci/compose.sh -p "${DETERMINISM_COMPOSE_PROJECT}" -f eshu-deploy/compose/docker-compose.neo4j.yml -- down -v || true
   dead-letter-matrix:
-    if: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'dead-letter-matrix') && (needs.changes.outputs.determinism == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'ifa-dead-letter-matrix'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'determinism')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event_name == 'push' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'dead-letter-matrix') && (needs.changes.outputs.determinism == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'ifa-dead-letter-matrix'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'determinism'))) }}
     needs: [changes]
     name: dead-letter-matrix
     runs-on: ubuntu-24.04
@@ -811,7 +811,7 @@ jobs:
         if: ${{ always() }}
         run: bash scripts/ci/compose.sh -p "${DEADLETTER_MATRIX_COMPOSE_PROJECT}" -f eshu-deploy/compose/docker-compose.neo4j.yml -- down -v || true
   fault-injection:
-    if: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'fault-injection') && (needs.changes.outputs.determinism == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'ifa-fault-injection'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'determinism')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event_name == 'push' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'fault-injection') && (needs.changes.outputs.determinism == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'ifa-fault-injection'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'determinism'))) }}
     needs: [changes]
     name: fault-injection (shard ${{ matrix.shard }}/15)
     runs-on: ubuntu-24.04
@@ -908,7 +908,7 @@ jobs:
         if: ${{ always() && steps.shard_scope.outputs.run_shard == 'true' }}
         run: bash scripts/ci/compose.sh -p "${FAULT_COMPOSE_PROJECT}" -f eshu-deploy/compose/docker-compose.neo4j.yml -- down -v || true
   ifa-scheduled:
-    if: ${{ github.event.schedule == '50 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'ifa-scheduled') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'ifa-scheduled-proofs'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event.schedule == '50 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'ifa-scheduled') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'ifa-scheduled-proofs'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled'))) }}
     needs: [changes]
     # Owner order 2026-11-05: the Ifá proofs run on Neo4j, the supported graph
     # backend (docs/internal/design/7331-neo4j-primary-graph-backend-decision.md).

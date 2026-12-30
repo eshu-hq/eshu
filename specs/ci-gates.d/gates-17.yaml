@@ -137,6 +137,10 @@ gates:
     ci:
       workflow: live-postgres.yml
       job: "live-postgres-readiness (postgres18)"
+      check_names:
+        - "live-postgres-readiness (postgres18)"
+        - "live-postgres-readiness plan"
+        - "live-postgres-readiness-shards"
     requirements:
       - go
     ci_only_reason: "scheduled/manual only; moved off per-PR and per-push main runs to eliminate CI burn and broken-window advisory noise"
@@ -171,6 +175,16 @@ gates:
     ci:
       workflow: live-postgres.yml
       job: "scheduled-aggregate"
+      check_names:
+        - "scheduled-aggregate"
+        - "scheduled-setup"
+        - "scheduled-freshness-scale"
+        - "scheduled-freshness-a"
+        - "scheduled-freshness-b"
+        - "scheduled-ack"
+        - "scheduled-bulk"
+        - "scheduled-storage"
+        - "scheduled-readiness"
     requirements:
       - go
     ci_only_reason: "scheduled verification, not a PR or merge gate pending repeated cost evidence"
@@ -187,6 +201,9 @@ gates:
     ci:
       workflow: live-postgres.yml
       job: "readiness-calibration coverage"
+      check_names:
+        - "readiness-calibration coverage"
+        - "calibration-shards"
     requirements:
       - go
     ci_only_reason: "manual calibration evidence only; never a PR or main-push acceptance gate"

@@ -30,7 +30,6 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # is excluded on purpose: it owns the manual nornicdb branch.
 watched=(
 	.github/workflows/ifa-proofs.yml
-	.github/workflows/ifa-proofs.yml
 	scripts/verify-ifa-determinism.sh
 	scripts/verify-ifa-dead-letter-matrix.sh
 	scripts/verify-ifa-fault-injection.sh

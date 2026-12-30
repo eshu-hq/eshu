@@ -46,7 +46,7 @@ JOB_TIMEOUTS = {
     "scheduled-aggregate": "15",
 }
 AGGREGATE_NEEDS = (
-    "    needs: [changes, scheduled-setup, scheduled-freshness-scale, "
+    "    needs: [scheduled-setup, scheduled-freshness-scale, "
     "scheduled-freshness-a, scheduled-freshness-b, scheduled-ack, "
     "scheduled-bulk, scheduled-storage, scheduled-readiness]"
 )
@@ -228,9 +228,14 @@ def verify_canonical_workflow(workflow: str) -> None:
         raise ValueError("non-fail-closed workflow job header")
     for job, block in ((j, blocks[j]) for j in JOB_ORDER):
         keys = canonical_keys(block, 4, JOB_KEYS)
-        condition = ("    if: ${{ github.event.schedule == '35 4 * * *' || "
-                     f"(github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), '{job}') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || "
-                     "(github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled')) }}")
+        if job == "scheduled-aggregate":
+            condition = ("    if: ${{ github.event.schedule == '35 4 * * *' || "
+                         "(github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-aggregate')) || "
+                         "(github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled')) }}")
+        else:
+            condition = ("    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event.schedule == '35 4 * * *' || "
+                         f"(github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), '{job}') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || "
+                         "(github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled'))) }}")
         if keys.get("if") != condition:
             raise ValueError(f"conditional scheduled live job: {job}")
         if keys.get("runs-on") != "    runs-on: ubuntu-24.04":

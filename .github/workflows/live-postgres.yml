@@ -71,7 +71,7 @@ env:
   ESHU_LIVE_POSTGRES_IMAGE: ghcr.io/eshu-hq/ci-postgres-bookworm@sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c
 jobs:
   changes:
-    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'changes') }}
+    if: ${{ github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'changes') }}
     name: Detect live Postgres changes
     timeout-minutes: 5
     runs-on: ubuntu-24.04
@@ -550,7 +550,7 @@ jobs:
               - 'specs/live-tests.v1.yaml'
 
   live-postgres-migrations:
-    if: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'live-postgres-migrations') && (needs.changes.outputs.migrations == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'live-postgres-migrations'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'migrations')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event_name == 'push' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'live-postgres-migrations') && (needs.changes.outputs.migrations == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'live-postgres-migrations'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'migrations'))) }}
     needs: [changes]
     name: live-postgres-migrations (postgres18)
     runs-on: ubuntu-24.04
@@ -974,7 +974,7 @@ jobs:
       - name: Print suite summary
         run: python3 scripts/lib/live_postgres_readiness_results.py summary
   scheduled-setup:
-    if: ${{ github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-setup') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-setup') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled'))) }}
     needs: [changes]
     runs-on: ubuntu-24.04
     # Enrollment gate and manifest writer. No proof load: 15 min covers
@@ -1047,7 +1047,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   scheduled-freshness-scale:
-    if: ${{ github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-freshness-scale') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-freshness-scale') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled'))) }}
     needs: [changes]
     runs-on: ubuntu-24.04
     # Scale chunk: the 30m-deadline scale proofs plus the retention-timing
@@ -1146,7 +1146,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   scheduled-freshness-a:
-    if: ${{ github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-freshness-a') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-freshness-a') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled'))) }}
     needs: [changes]
     runs-on: ubuntu-24.04
     # Chunk A: 9 files / 33 tests, measured ~5.7m. 25 min covers a cold
@@ -1212,7 +1212,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   scheduled-freshness-b:
-    if: ${{ github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-freshness-b') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-freshness-b') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled'))) }}
     needs: [changes]
     runs-on: ubuntu-24.04
     # Chunk B: 9 files / 21 tests, measured ~4.3m. 25 min covers a cold
@@ -1277,7 +1277,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   scheduled-ack:
-    if: ${{ github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-ack') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-ack') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled'))) }}
     needs: [changes]
     runs-on: ubuntu-24.04
     # ACK and completion proofs stay whole. #9488 measured 17.0-26.2 min, about
@@ -1374,7 +1374,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   scheduled-bulk:
-    if: ${{ github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-bulk') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-bulk') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled'))) }}
     needs: [changes]
     runs-on: ubuntu-24.04
     # Bulk leg: every family outside ACK, freshness and the root storage leg,
@@ -1415,7 +1415,7 @@ jobs:
         with:
           postgres_container: ${{ job.services.postgres.id }}
   scheduled-storage:
-    if: ${{ github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-storage') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-storage') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled'))) }}
     needs: [changes]
     runs-on: ubuntu-24.04
     # Root storage leg (#9488): the five families testing ./internal/storage/postgres
@@ -1457,7 +1457,7 @@ jobs:
         with:
           postgres_container: ${{ job.services.postgres.id }}
   scheduled-readiness:
-    if: ${{ github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-readiness') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-readiness') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled'))) }}
     needs: [changes]
     runs-on: ubuntu-24.04
     # Readiness leg (#12599): three readiness groups (readiness_a and
@@ -1501,8 +1501,8 @@ jobs:
         with:
           postgres_container: ${{ job.services.postgres.id }}
   scheduled-aggregate:
-    if: ${{ github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-aggregate') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled')) }}
-    needs: [changes, scheduled-setup, scheduled-freshness-scale, scheduled-freshness-a, scheduled-freshness-b, scheduled-ack, scheduled-bulk, scheduled-storage, scheduled-readiness]
+    if: ${{ github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-aggregate')) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled')) }}
+    needs: [scheduled-setup, scheduled-freshness-scale, scheduled-freshness-a, scheduled-freshness-b, scheduled-ack, scheduled-bulk, scheduled-storage, scheduled-readiness]
     runs-on: ubuntu-24.04
     # Bundle assembly. No proof load and no database: 15 min covers checkout,
     # the artifact download, exact per-leg assembly, verification, and retention.

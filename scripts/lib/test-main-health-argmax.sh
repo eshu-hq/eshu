@@ -199,3 +199,34 @@ cat >"${case_dir}/jobs-91.json" <<'JSON'
 JSON
 run_watcher
 check "multi-cron: cancelled cron followed by unrelated passing cron stays unknown" "$(ok out_has 'state=unknown')"
+
+# Dynamic matrix job-key prefix resolution (#13612): a blocking:false gate
+# naming a matrix job key (whose YAML name has ` (${{`) claims every concrete
+# shard display name (`<prefix> (k/N)`) as advisory rather than blocking red.
+dyn_policy="${work}/dyn-matrix-policy"
+cp -R "${policy_root}" "${dyn_policy}"
+cat >>"${dyn_policy}/.github/workflows/security-scan.yml" <<'YAML'
+jobs:
+  dynamic-shards:
+    name: dynamic-scan (postgres18) shard (${{ matrix.shard }}/${{ matrix.total }})
+YAML
+cat >>"${dyn_policy}/specs/ci-gates.v1.yaml" <<'YAML'
+  - id: dynamic-shards-advisory
+    name: Dynamic matrix advisory fixture
+    category: exactness
+    tier: ci-heavy
+    blocking: false
+    triggers: [go/**]
+    ci: {workflow: security-scan.yml, job: "dynamic-scan aggregate", check_names: ["dynamic-scan aggregate", "dynamic-shards"]}
+    ci_only_reason: "fixture runs on CI"
+YAML
+new_case dyn-matrix-advisory "${TIP}"
+set_runs "$(run 1 'Build Test' completed success)" \
+	"$(run 2 'Static Contract Gates' completed success)" \
+	"$(run 3 'Frontend' completed success)" \
+	"$(run 70 'Security Scan' completed failure 10 1 schedule)"
+failing_job 70 701 'dynamic-scan (postgres18) shard (3/8)' '--- FAIL: TestShard'
+policy_root="${dyn_policy}" run_watcher
+policy_root="${work}/policy"
+check "dynamic matrix: advisory job-key prefix claims concrete shard as green (advisory)" "$(ok out_has 'state=green')"
+check "dynamic matrix: advisory shard opens no issue" "$(ok not_called "${ISSUES_POST}")"
