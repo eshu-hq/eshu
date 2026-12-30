@@ -41,3 +41,9 @@ git -C "$repo43" mv go/internal/projector/code/function/intents.go go/internal/p
 git -C "$repo43" add -A
 rc="$(run_gate --staged)"
 check "staged file moved up from a deleted sibling dir is GREEN" 0 "$rc"
+
+# 39. GREEN via default mode: uncommitted staged collapse -- default mode
+# scans both base...HEAD and --cached, so sib_fill must consult the staged
+# index rather than HEAD (which still lists the deleted dir).
+rc="$(ESHU_STUTTER_UPSTREAM=HEAD run_gate)"
+check "default mode staged file moved up from a deleted sibling dir is GREEN" 0 "$rc"

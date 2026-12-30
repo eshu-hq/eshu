@@ -75,8 +75,8 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
   sibling families in this series.
   `reducer.DomainMultiCloudRuntimeDrift` appears in both
   `fanOutParityExpectations` and `fanOutParityExpectedOrder` in
-  `../runtime/scope_generation_intents_fanout_parity_test.go`, and the shared fixture
-  in `../runtime/scope_generation_intents_fanout_test.go` carries both a
+  `../../runtime/scope_generation_intents_fanout_parity_test.go`, and the shared fixture
+  in `../../runtime/scope_generation_intents_fanout_test.go` carries both a
   `gcp_cloud_resource` fact (`gcp-resource-1`) and an `azure_cloud_resource`
   fact (`azure-resource-1`), so the parity fixture is a second safety net for
   this family's reason string, entity key, and source-system derivation, on
@@ -109,7 +109,7 @@ domain: `DomainMultiCloudRuntimeDrift` appears in both
 `fanOutParityExpectations` and `fanOutParityExpectedOrder`, and the shared
 fixture carries both a `gcp_cloud_resource` and an `azure_cloud_resource`
 fact. Verified by reading
-`../runtime/scope_generation_intents_fanout_parity_test.go` and
-`../runtime/scope_generation_intents_fanout_test.go` directly rather than assumed
+`../../runtime/scope_generation_intents_fanout_parity_test.go` and
+`../../runtime/scope_generation_intents_fanout_test.go` directly rather than assumed
 from a sibling family's finding.
 

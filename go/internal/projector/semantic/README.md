@@ -65,12 +65,12 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
 - **This builder runs per fact, not per scope generation.** Every sibling
   family under `internal/projector` returns at most one intent per
   generation from `appendScopeGenerationReducerIntents`. This one is called
-  from root's `buildProjection` per-fact loop (`../runtime.go`) and can
+  from root's `buildProjection` per-fact loop (`../runtime/projection.go`) and can
   return an intent for many facts in the same generation. They all share the
   `repo:<repo_id>` entity key, so root's deterministic sort and the
   reducer's per-key claim collapse them into one unit of work — but
   `result.Intents.Count` does NOT count each one: it is the enqueue
-    INSERT's `RowsAffected`, not `len(intents)` (`../runtime.go:59`).
+    INSERT's `RowsAffected`, not `len(intents)` (`../runtime/projection.go`).
     Accepted facts sharing a repository yield the same work-item ID, so
     `ON CONFLICT DO NOTHING` collapses them and the count is normally one.
 - `SourceSystem` is the raw `fact.SourceRef.SourceSystem`, **not** the
@@ -89,7 +89,7 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
   metadata both ways. `payloadMetadataBool` accepts only a real `bool`; a
   `"true"` string is not coerced, unlike root's `payloadBoolPtr`.
 - `semanticEntityFactKind` duplicates root's `FactKindParsedEntityObserved`
-  (`"content_entity"`, `../stage_facts.go`) as a literal rather than an
+  (`"content_entity"`, `../decode/fact_kind.go`) as a literal rather than an
   import, because root imports this package and the reverse direction would
   cycle.
 
@@ -105,8 +105,8 @@ verbatim apart from the package clause and the now-exported call. Root keeps
 the integration coverage that goes through the dispatcher:
 `TestRuntimeProjectEnqueuesSemanticEntityMaterializationForAnnotationTypedefTypeAliasComponentAndFunction`
 and `TestBuildReducerIntentQueuesJavaScriptCallableSemanticEntities` in
-`../runtime_test.go`, plus the mutation-safety and clone-vs-borrow
-equivalence tests in `../runtime_clone_removal_test.go`, which exercise this
+`../runtime/projection_test.go`, plus the mutation-safety and clone-vs-borrow
+equivalence tests in `../runtime/clone_removal_test.go`, which exercise this
 builder through `buildProjection`. The root fan-out parity fixture
 (`../runtime/scope_generation_intents_fanout_parity_test.go`) does NOT mention this
 domain and never did — it only covers `appendScopeGenerationReducerIntents`.

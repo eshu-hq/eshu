@@ -119,8 +119,8 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
   the reducer handler owns that, plus the cross-source join over
   vulnerability, package, SBOM, and OCI evidence, and the deployment/
   environment evidence read through `crossscope.dependencyCatalog`.
-- The root dispatcher tests that go through `buildProjection` stay at root in
-  `../supply_chain_impact_projection_test.go`.
+- The root dispatcher tests that go through `buildProjection` live in
+  `../runtime/supply_chain_impact_projection_test.go`.
 
 ## Verification
 

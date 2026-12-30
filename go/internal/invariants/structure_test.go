@@ -133,9 +133,10 @@ const (
 	retiredLocalMCPImportPrefix = "github.com/eshu-hq/eshu/go/internal/localmcp"
 
 	// Wave 0 lane 0C (#13610) deleted the doc-only namespace stubs it
-	// absorbed; only go/internal/projector/cloud remains namespaced.
+	// absorbed under go/internal/projector/, leaving go/internal/projector/cloud
+	// as the only remaining namespace package there (10 remain across go/).
 	minReducerSubdirs     = 28
-	minNamespacePackages  = 1
+	minNamespacePackages  = 10
 	minProjectorSinglePkg = 11
 )
 

@@ -326,6 +326,6 @@ coverage, and the golden-corpus gates selected by the changed paths.
 
 ## Related docs
 
-- [Projector architecture](../../../../README.md)
-- [Intent contract](../../../../intent/README.md)
+- [Projector architecture](../../../README.md)
+- [Intent contract](../../../intent/README.md)
 - IAM instance-profile role edge design

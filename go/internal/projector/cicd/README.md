@@ -96,8 +96,8 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
   OCI-manifest join — the reopen path in
   `go/cmd/bootstrap-index/bootstrap_pipeline.go` does not guarantee ordering
   between the two domains' reopened intents.
-- The root dispatcher tests that go through `buildProjection` stay at root in
-  `../ci_cd_run_correlation_projection_test.go`.
+- The root dispatcher tests that go through `buildProjection` live in
+  `../runtime/ci_cd_run_correlation_projection_test.go`.
 
 ## Verification
 

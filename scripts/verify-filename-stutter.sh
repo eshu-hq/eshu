@@ -214,7 +214,7 @@ sib_hits=$'\n'
 # that pre-exists the change counts; --files mode has no base tree and
 # reads the worktree instead. A base sibling the change itself deleted is
 # skipped: it is absent from the post-change tree (the staged index in
-# --staged mode, HEAD in range/default modes; empty on-disk leftovers do
+# --staged and default modes, HEAD in --range mode; empty on-disk leftovers do
 # not count), so it cannot receive the file and flagging it forces a
 # rename for a shape the new tree no longer has. Basenames are
 # lowercased with `-` folded to `_`, matching the file-stem comparison.
@@ -235,9 +235,9 @@ sib_fill() {
       name="${line##*$'\t'}"
       case "$name" in .*) continue ;; esac
       # A base sibling the change itself deleted cannot receive the file.
-      # The post-change tree is the staged index in --staged mode (HEAD
-      # still lists the deleted dir) and HEAD in range/default modes.
-      if [ "$mode" = "staged" ]; then
+      # The post-change tree is the staged index in --staged and default modes
+      # (in default mode HEAD still lists a staged collapse) and HEAD in range mode.
+      if [ "$mode" = "staged" ] || [ "$mode" = "default" ]; then
         [ -z "$(git ls-files -- "$dir/$name/" 2>/dev/null)" ] && continue
       elif [ "$(git cat-file -t "HEAD:$dir/$name" 2>/dev/null)" != "tree" ]; then
         continue
