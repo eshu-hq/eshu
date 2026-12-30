@@ -102,20 +102,29 @@ func checkReadinessSplit(workflow []byte) string {
 			return "missing scheduled workflow trigger " + trigger
 		}
 	}
-	if _, ok := parsed.On["pull_request"]; ok {
-		return "readiness workflow must not declare a direct pull_request trigger"
+	for _, forbidden := range []string{"pull_request", "merge_group"} {
+		if _, ok := parsed.On[forbidden]; ok {
+			return "readiness workflow must not declare a direct " + forbidden + " trigger"
+		}
 	}
 	// Consolidated in live-postgres.yml (#13612): the readiness jobs share the
-	// file with PR/push lanes, so each readiness job must gate itself to the
-	// 4-hourly schedule or an explicit readiness dispatch.
-	for _, jobID := range []string{"hermetic", "readiness-plan", readinessShardJob, readinessAggregateJob} {
+	// file with PR/push lanes, so each readiness job must pin exact schedule or
+	// explicit readiness dispatch gating without widening to push or PR events.
+	const (
+		wantReadinessIf          = "${{ github.event.schedule == '15 */4 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) }}"
+		wantReadinessAggregateIf = "${{ always() && (github.event.schedule == '15 */4 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness'))) }}"
+	)
+	for _, jobID := range []string{"hermetic", "readiness-plan", readinessShardJob} {
 		job, ok := parsed.Jobs[jobID]
 		if !ok {
 			return "missing readiness job " + jobID
 		}
-		if !strings.Contains(job.If, "github.event.schedule == '15 */4 * * *'") {
-			return "readiness job " + jobID + " must gate on the 4-hourly schedule"
+		if job.If != wantReadinessIf {
+			return "readiness job " + jobID + " must pin exact 4-hourly schedule or readiness dispatch if, got " + job.If
 		}
+	}
+	if _, ok := parsed.Jobs[readinessAggregateJob]; !ok {
+		return "missing readiness job " + readinessAggregateJob
 	}
 	hermetic, ok := parsed.Jobs["hermetic"]
 	if !ok || hermetic.Name != "live-postgres-readiness hermetic" {
@@ -138,7 +147,7 @@ func checkReadinessSplit(workflow []byte) string {
 		return "shards must wait for the plan without waiving failure"
 	}
 	if !slices.Equal(readinessNeedsList(aggregate), []string{"readiness-plan", readinessShardJob}) ||
-		(!strings.HasPrefix(aggregate.If, "${{ always() && (") || !strings.Contains(aggregate.If, "github.event.schedule == '15 */4 * * *'")) || aggregate.ContinueOnError != "" {
+		aggregate.If != wantReadinessAggregateIf || aggregate.ContinueOnError != "" {
 		return "aggregate must wait for the plan and every shard without waiving failure"
 	}
 	if shards.Strategy.FailFast == nil || *shards.Strategy.FailFast {
@@ -269,5 +278,21 @@ func TestReadinessWorkflowSplit(t *testing.T) {
 	}
 	if problem := checkReadinessSplit(workflow); problem != "" {
 		t.Fatal(problem)
+	}
+	clean := string(workflow)
+	for _, m := range []struct{ name, from, to, want string }{
+		{"merge_group trigger rejected", "on:\n  workflow_call:", "on:\n  merge_group:\n  workflow_call:", "merge_group"},
+		{"push widening on readiness job rejected", "    if: ${{ github.event.schedule == '15 */4 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) }}\n    name: live-postgres-readiness hermetic", "    if: ${{ github.event.schedule == '15 */4 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) || github.event_name == 'push' }}\n    name: live-postgres-readiness hermetic", "must pin exact 4-hourly schedule"},
+		{"push widening on aggregate rejected", "    if: ${{ always() && (github.event.schedule == '15 */4 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness'))) }}", "    if: ${{ always() && (github.event.schedule == '15 */4 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) || github.event_name == 'push') }}", "aggregate must wait"},
+	} {
+		t.Run(m.name, func(t *testing.T) {
+			if !strings.Contains(clean, m.from) {
+				t.Fatalf("mutation anchor %q not found", m.from)
+			}
+			problem := checkReadinessSplit([]byte(strings.Replace(clean, m.from, m.to, 1)))
+			if !strings.Contains(problem, m.want) {
+				t.Fatalf("want problem containing %q, got %q", m.want, problem)
+			}
+		})
 	}
 }

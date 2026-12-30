@@ -163,7 +163,7 @@ Nothing is listed in the script. The required workflows come from
 `env.MAIN_HEALTH_WORKFLOWS` in `.github/workflows/health-alarms.yml`, read by
 `required_workflows` in `scripts/lib/main-health-policy.sh`.
 (`on.workflow_run.workflows` lists only `Build Test` to trigger the sibling
-`dirgate-main-alarm` job; `watch` runs on the `*/15 * * * *` schedule and
+`alarm` job (`dirgate-main-alarm`); `watch` runs on the `*/15 * * * *` schedule and
 manual dispatch.) The mirror below fails when that list differs from the list
 the script judges
 (`scripts/ci/main-health.sh --print-required`), when a judged name is not a

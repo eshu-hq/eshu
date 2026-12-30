@@ -452,6 +452,7 @@ require "workflow safe for forks" "permissions:" "${workflow}"
 # parsed YAML by TestWorkflowDeployCheckoutsMatchPin in go/tools/internal/cigates.
 
 require "ci gate registry workflow ref" "id: code-coverage-report-run" "${repo_root}/specs/ci-gates.d/gates-17.yaml"
+require "ci gate registry workflow file" "workflow: maintenance-scheduled.yml" "${repo_root}/specs/ci-gates.d/gates-17.yaml"
 
 # Coverage ratchet (#10983, part of #9315): per-package no-regression floors
 # on the PR path, a rising whole-module floor in the scheduled report, and a

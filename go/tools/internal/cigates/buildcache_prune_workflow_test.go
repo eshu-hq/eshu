@@ -35,7 +35,7 @@ func checkBuildCachePruneWorkflow(raw []byte) string {
 		return err.Error()
 	}
 	for trigger := range wf.On {
-		if trigger == "pull_request" {
+		if trigger != "schedule" && trigger != "workflow_dispatch" && trigger != "push" {
 			return "the prune holds packages: write, so only schedule and workflow_dispatch may start it, found " + trigger
 		}
 	}
@@ -47,11 +47,9 @@ func checkBuildCachePruneWorkflow(raw []byte) string {
 		return "the workflow must hold the ghcr-buildcache-prune job"
 	}
 	// The consolidated workflow also starts on push (cache warmer), so the
-	// packages: write job itself must exclude every non-schedule,
-	// non-dispatch event.
-	if !strings.Contains(job.If, "github.event.schedule == '47 4 * * *'") ||
-		!strings.Contains(job.If, "github.event_name == 'workflow_dispatch'") ||
-		strings.Contains(job.If, "push") || strings.Contains(job.If, "pull_request") {
+	// packages: write job itself must pin exact schedule/dispatch gating.
+	const wantPruneIf = "${{ (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'ghcr-buildcache-prune')) || github.event.schedule == '47 4 * * *' }}"
+	if job.If != wantPruneIf {
 		return "the prune holds packages: write, so only schedule and workflow_dispatch may start it, found job if " + job.If
 	}
 	if job.Permissions["packages"] != "write" || job.Permissions["contents"] != "read" || len(job.Permissions) != 2 {
@@ -93,7 +91,9 @@ func TestBuildCachePruneWorkflowWiring(t *testing.T) {
 	}
 	mutations := []struct{ name, from, to, want string }{
 		{"pull_request trigger", "on:\n  push:", "on:\n  pull_request:\n  push:", "only schedule and workflow_dispatch"},
+		{"pull_request_target trigger", "on:\n  push:", "on:\n  pull_request_target:\n  push:", "only schedule and workflow_dispatch"},
 		{"push starts the prune", "github.event.schedule == '47 4 * * *'", "github.event_name == 'push'", "only schedule and workflow_dispatch"},
+		{"workflow_run widens job if", "github.event.schedule == '47 4 * * *'", "github.event.schedule == '47 4 * * *' || github.event_name == 'workflow_run'", "only schedule and workflow_dispatch"},
 		{"workflow-level token", "permissions: {}", "permissions:\n  packages: write", "workflow-level permissions"},
 		{"extra job permission", "      packages: write\n", "      packages: write\n      id-token: write\n", "exactly contents: read and packages: write"},
 		{"dry run unwired", "${{ inputs.dry_run && '1' || '0' }}", "0", "PRUNE_DRY_RUN"},
