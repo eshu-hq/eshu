@@ -29,6 +29,7 @@ var generationRetentionMigratedSchemaStatements = map[string]string{
 	"row_counts":                       generationRetentionRowCountsQuery,
 	"chunk_predrain_read":              generationRetentionChunkPredrainReadQuery,
 	"chunk_predrain_lock":              generationRetentionChunkPredrainLockQuery,
+	"chunk_predrain_failed_lock":       generationRetentionChunkPredrainFailedLockQuery,
 	"insert_event":                     insertGenerationRetentionEventQuery,
 	"delete_shared_projection_intents": deleteSharedProjectionIntentsForGenerationsQuery,
 	"delete_unroutable_intents":        deleteSharedProjectionUnroutableIntentsForGenerationsQuery,

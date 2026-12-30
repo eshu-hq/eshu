@@ -64,37 +64,38 @@ func queryChunkPage(
 }
 
 // lockChunkPredrainTarget re-checks target's eligibility, locks its
-// scope_generations and ingestion_scopes rows FOR NO KEY UPDATE SKIP LOCKED,
-// and immediately locks its fact_work_items rows FOR NO KEY UPDATE NOWAIT to
-// recheck protected work and the write-start marker (#12049). A non-empty
-// stop reason rolls back the batch without deleting any rows.
+// scope_generations and ingestion_scopes rows (FOR UPDATE on generation +
+// FOR NO KEY UPDATE on scope for failed-class targets so concurrent FK
+// inserts into fact_work_items cannot slip past recheckChunkPredrainWork
+// before fenceFailedGenerationForPredrain commits; FOR NO KEY UPDATE on both
+// for superseded classes), and immediately locks its fact_work_items rows
+// FOR NO KEY UPDATE NOWAIT to recheck protected work and the write-start
+// marker (#12049, #13568). A non-empty stop reason rolls back the batch
+// without deleting any rows.
 func (s GenerationRetentionStore) lockChunkPredrainTarget(
 	ctx context.Context,
 	tx db.Transaction,
 	now time.Time,
 	policy GenerationRetentionPolicy,
 	target Candidate,
-) (ChunkPredrainStopReason, error) {
-	rows, err := tx.QueryContext(ctx, ChunkPredrainLockQuery,
-		policy.TargetedLockArgs(now, []string{}, []string{target.ScopeID}, []string{target.GenerationID})...)
-	if err != nil {
-		return "", fmt.Errorf("generation retention: lock chunk predrain batch: %w", err)
+) (string, ChunkPredrainStopReason, error) {
+	lockQuery := ChunkPredrainLockQuery
+	if normalizeRetentionClass(target.RetentionClass) == GenerationRetentionClassFailed {
+		lockQuery = ChunkPredrainFailedLockQuery
 	}
-	members, err := ScanCandidates(rows)
-	if err != nil {
-		return "", fmt.Errorf("generation retention: lock chunk predrain batch: %w", err)
+	locked, stop, err := queryChunkPredrainLock(ctx, tx, lockQuery, now, policy, target)
+	if err != nil || stop != "" {
+		return "", stop, err
 	}
-	eligible := false
-	for _, member := range members {
-		switch {
-		case member.Uncovered || member.DeltaProtected:
-			return ChunkPredrainStopIneligible, nil
-		case member.GenerationID == target.GenerationID:
-			eligible = true
+	// Defensive upgrade: if a caller omitted RetentionClass on a failed-class
+	// generation, re-lock with ChunkPredrainFailedLockQuery so scope_generations
+	// always holds FOR UPDATE before recheckChunkPredrainWork runs.
+	if lockQuery != ChunkPredrainFailedLockQuery &&
+		normalizeRetentionClass(locked.RetentionClass) == GenerationRetentionClassFailed {
+		locked, stop, err = queryChunkPredrainLock(ctx, tx, ChunkPredrainFailedLockQuery, now, policy, target)
+		if err != nil || stop != "" {
+			return "", stop, err
 		}
-	}
-	if !eligible {
-		return ChunkPredrainStopRowBusy, nil
 	}
 	if s.BeforeChunkPredrainWorkRecheck != nil {
 		s.BeforeChunkPredrainWorkRecheck()
@@ -102,14 +103,48 @@ func (s GenerationRetentionStore) lockChunkPredrainTarget(
 	rejected, err := recheckChunkPredrainWork(ctx, tx, target)
 	if err != nil {
 		if coordination.IsLockNotAvailable(err) {
-			return ChunkPredrainStopRowBusy, nil
+			return "", ChunkPredrainStopRowBusy, nil
 		}
-		return "", err
+		return "", "", err
 	}
 	if rejected {
-		return ChunkPredrainStopIneligible, nil
+		return "", ChunkPredrainStopIneligible, nil
 	}
-	return "", nil
+	return locked.RetentionClass, "", nil
+}
+
+func queryChunkPredrainLock(
+	ctx context.Context,
+	tx db.Transaction,
+	lockQuery string,
+	now time.Time,
+	policy GenerationRetentionPolicy,
+	target Candidate,
+) (Candidate, ChunkPredrainStopReason, error) {
+	rows, err := tx.QueryContext(ctx, lockQuery,
+		policy.TargetedLockArgs(now, []string{}, []string{target.ScopeID}, []string{target.GenerationID})...)
+	if err != nil {
+		return Candidate{}, "", fmt.Errorf("generation retention: lock chunk predrain batch: %w", err)
+	}
+	members, err := ScanCandidates(rows)
+	if err != nil {
+		return Candidate{}, "", fmt.Errorf("generation retention: lock chunk predrain batch: %w", err)
+	}
+	var matched Candidate
+	eligible := false
+	for _, member := range members {
+		switch {
+		case member.Uncovered || member.DeltaProtected:
+			return Candidate{}, ChunkPredrainStopIneligible, nil
+		case member.GenerationID == target.GenerationID:
+			matched = member
+			eligible = true
+		}
+	}
+	if !eligible {
+		return Candidate{}, ChunkPredrainStopRowBusy, nil
+	}
+	return matched, "", nil
 }
 
 // recheckChunkPredrainWork locks target's fact_work_items rows FOR NO KEY

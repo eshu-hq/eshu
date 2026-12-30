@@ -761,6 +761,220 @@ INSERT INTO scope_generations (
 		assertPendingReplayRowCount(t, ctx, database, `SELECT count(*) FROM fact_records WHERE generation_id = $1`, genID, 2)
 		assertPendingReplayWorkStatus(t, ctx, database, workID, "pending")
 	})
+
+	t.Run("predrain_failed_blocks_concurrent_refinalize_insert_and_claim", func(t *testing.T) {
+		const (
+			scopeID      = "predrain-phantom-scope"
+			genID        = "predrain-phantom-g1"
+			siblingGen   = "predrain-phantom-sibling"
+			sourceSystem = "git-phantom"
+			workID       = "projector_predrain-phantom-scope_predrain-phantom-g1"
+			refinID      = "refinalize_predrain-phantom-scope_predrain-phantom-g1"
+		)
+		seedRetentionScopeRow(t, ctx, database, scopeID, "repository", sourceSystem, "git", scopeID+"-active")
+		execSQL(t, ctx, database,
+			`UPDATE scope_generations SET observed_at = $1, ingested_at = $1, activated_at = $1 WHERE generation_id = $2`,
+			old.Add(-24*time.Hour), scopeID+"-active")
+		seedFailedGenRow(t, ctx, database, scopeID, genID, old, nil)
+		execSQL(t, ctx, database, `
+INSERT INTO scope_generations (
+    generation_id, scope_id, trigger_kind, status, observed_at, ingested_at
+) VALUES ($1, $2, 'snapshot', 'pending', $3, $3)`,
+			siblingGen, scopeID, now)
+		seedFailedProjectorWorkRow(t, ctx, database, workID, scopeID, genID, "dead_letter", 2, old)
+		for i := 1; i <= 4; i++ {
+			execSQL(t, ctx, database, `
+INSERT INTO fact_records (
+    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
+) VALUES ($1, $2, $3, 'repository', $4, 'git', $5, $6, $6, FALSE, '{}'::jsonb, fact_domain_family('repository'))`,
+				fmt.Sprintf("%s-f%d", genID, i), scopeID, genID, fmt.Sprintf("repo-%s-%d", genID, i), fmt.Sprintf("src-%d", i), old.Add(time.Duration(i)*time.Second))
+		}
+
+		// While Batch 1 holds its failed-class predrain lock on genID (paused at
+		// BeforeChunkPredrainPage), launch a concurrent refinalize EnqueueProjectorWork
+		// + ProjectorQueue.Claim for genID AND verify a sibling-generation fact insert
+		// on the same scope still commits without blocking (ingestion_scopes remains
+		// FOR NO KEY UPDATE). With FOR UPDATE on the failed scope_generations row,
+		// EnqueueProjectorWork blocks on FK FOR KEY SHARE until Batch 1 commits
+		// status='superseded', so Claim then sweeps refinalize_ instead of claiming it.
+		var (
+			wg           sync.WaitGroup
+			enqueuedDone = make(chan struct{})
+			siblingErr   error
+			refinErr     error
+			claimErr     error
+			claimedWork  bool
+		)
+		sqlDB := SQLDB{DB: database}
+		store := NewGenerationRetentionStore(sqlDB)
+		store.Now = func() time.Time { return now }
+		store.BeforeChunkPredrainPage = func() {
+			_, siblingErr = database.ExecContext(ctx, `
+INSERT INTO fact_records (
+    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
+) VALUES ($1, $2, $3, 'repository', $4, 'git', 'src-sib', $5, $5, FALSE, '{}'::jsonb, fact_domain_family('repository'))`,
+				siblingGen+"-f1", scopeID, siblingGen, "repo-"+siblingGen, now)
+
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				defer close(enqueuedDone)
+				tx, err := sqlDB.Begin(ctx)
+				if err != nil {
+					refinErr = fmt.Errorf("begin refinalize: %w", err)
+					return
+				}
+				var gens reset.Generations
+				gens.Append(scopeID, genID)
+				if _, err := reset.EnqueueProjectorWork(ctx, resetQueryer{Transaction: tx}, gens, now); err != nil {
+					_ = tx.Rollback()
+					refinErr = fmt.Errorf("enqueue projector work: %w", err)
+					return
+				}
+				if err := tx.Commit(); err != nil {
+					refinErr = fmt.Errorf("commit refinalize: %w", err)
+					return
+				}
+				queue := NewProjectorQueue(sqlDB, "projector-phantom-test", time.Minute)
+				queue.ClaimSourceSystem = sourceSystem
+				queue.Now = func() time.Time { return now }
+				claimed, ok, err := queue.Claim(ctx)
+				if err != nil {
+					claimErr = fmt.Errorf("claim after refinalize: %w", err)
+					return
+				}
+				claimedWork = ok && claimed.Generation.GenerationID == genID
+			}()
+
+			deadline := time.Now().Add(15 * time.Second)
+			for {
+				select {
+				case <-enqueuedDone:
+					return
+				default:
+				}
+				var blocked int
+				if err := database.QueryRowContext(ctx, `
+SELECT count(*)
+FROM pg_stat_activity
+WHERE pid <> pg_backend_pid()
+  AND datname = current_database()
+  AND wait_event_type = 'Lock'
+  AND query LIKE '%refinalize_%'`).Scan(&blocked); err != nil {
+					t.Errorf("poll pg_stat_activity lock wait (refinalize_): %v", err)
+					return
+				}
+				if blocked > 0 {
+					return
+				}
+				if time.Now().After(deadline) {
+					t.Errorf("timed out waiting for refinalize_ lock wait or completion")
+					return
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+		}
+
+		policy := DefaultGenerationRetentionPolicy()
+		target := generation.Candidate{
+			ScopeID:        scopeID,
+			GenerationID:   genID,
+			ScopeKind:      "repository",
+			SupersededAt:   old,
+			ObservedAt:     old,
+			RetentionClass: GenerationRetentionClassFailed,
+		}
+		batchRes, err := store.PredrainChunkBatch(ctx, sqlDB, now, policy, target, 2)
+		wg.Wait()
+		if err != nil {
+			t.Fatalf("PredrainChunkBatch() error = %v", err)
+		}
+		if siblingErr != nil {
+			t.Fatalf("sibling generation fact insert blocked or failed: %v", siblingErr)
+		}
+		if refinErr != nil {
+			t.Fatalf("concurrent refinalize error = %v", refinErr)
+		}
+		if claimErr != nil {
+			t.Fatalf("claim after refinalize error = %v", claimErr)
+		}
+		if !batchRes.Committed || batchRes.Chunk.FactsDeleted != 2 {
+			t.Fatalf("PredrainChunkBatch() = %+v, want committed with 2 facts deleted", batchRes)
+		}
+		if claimedWork {
+			t.Fatalf("ProjectorQueue.Claim() claimed work on predrain-fenced superseded generation %s, want ok=false", genID)
+		}
+		assertPendingReplayRowCount(t, ctx, database,
+			`SELECT count(*) FROM fact_work_items WHERE generation_id = $1 AND status = 'claimed'`, genID, 0)
+		assertPendingReplayWorkStatus(t, ctx, database, workID, "superseded")
+		assertPendingReplayWorkStatus(t, ctx, database, refinID, "superseded")
+	})
+
+	t.Run("predrain_failed_skips_in_flight_refinalize_insert_without_blocking", func(t *testing.T) {
+		const (
+			scopeID = "predrain-inflight-refin-scope"
+			genID   = "predrain-inflight-refin-g1"
+			workID  = "projector_predrain-inflight-refin-scope_predrain-inflight-refin-g1"
+			refinID = "refinalize_predrain-inflight-refin-scope_predrain-inflight-refin-g1"
+		)
+		seedRetentionScopeRow(t, ctx, database, scopeID, "repository", "git", "git", scopeID+"-active")
+		seedFailedGenRow(t, ctx, database, scopeID, genID, old, nil)
+		seedFailedProjectorWorkRow(t, ctx, database, workID, scopeID, genID, "dead_letter", 2, old)
+		seedPendingReplayFactAndSearchRows(t, ctx, database, scopeID, genID)
+
+		// Session B begins an uncommitted refinalize EnqueueProjectorWork INSERT,
+		// holding FK FOR KEY SHARE on scope_generations(genID). Session A's
+		// failed-class PredrainChunkBatch takes FOR UPDATE OF generation SKIP LOCKED,
+		// so it must skip genID immediately (row_lock_busy) with 0 facts deleted
+		// instead of truncating and superseding genID under Session B's insert.
+		sqlDB := SQLDB{DB: database}
+		txB, err := sqlDB.Begin(ctx)
+		if err != nil {
+			t.Fatalf("session B begin: %v", err)
+		}
+		defer func() { _ = txB.Rollback() }()
+		var gens reset.Generations
+		gens.Append(scopeID, genID)
+		if _, err := reset.EnqueueProjectorWork(ctx, resetQueryer{Transaction: txB}, gens, now); err != nil {
+			t.Fatalf("session B EnqueueProjectorWork: %v", err)
+		}
+
+		store := NewGenerationRetentionStore(sqlDB)
+		store.Now = func() time.Time { return now }
+		policy := DefaultGenerationRetentionPolicy()
+		target := generation.Candidate{
+			ScopeID:        scopeID,
+			GenerationID:   genID,
+			ScopeKind:      "repository",
+			SupersededAt:   old,
+			ObservedAt:     old,
+			RetentionClass: GenerationRetentionClassFailed,
+		}
+		batchRes, err := store.PredrainChunkBatch(ctx, sqlDB, now, policy, target, 100)
+		if err != nil {
+			t.Fatalf("PredrainChunkBatch() error = %v", err)
+		}
+		if err := txB.Commit(); err != nil {
+			t.Fatalf("session B commit: %v", err)
+		}
+		if batchRes.Committed || batchRes.Chunk.FactsDeleted != 0 {
+			t.Fatalf("PredrainChunkBatch() = %+v, want uncommitted with 0 facts deleted", batchRes)
+		}
+		if batchRes.Stopped != generation.ChunkPredrainStopRowBusy {
+			t.Fatalf("PredrainChunkBatch().Stopped = %q, want %q", batchRes.Stopped, generation.ChunkPredrainStopRowBusy)
+		}
+		var genStatus string
+		if err := database.QueryRowContext(ctx, `SELECT status FROM scope_generations WHERE generation_id = $1`, genID).Scan(&genStatus); err != nil {
+			t.Fatalf("read %s status: %v", genID, err)
+		}
+		if genStatus != "failed" {
+			t.Fatalf("generation %s status = %q, want failed", genID, genStatus)
+		}
+		assertPendingReplayRowCount(t, ctx, database, `SELECT count(*) FROM fact_records WHERE generation_id = $1`, genID, 2)
+		assertPendingReplayWorkStatus(t, ctx, database, refinID, "pending")
+	})
 }
 
 // TestGenerationRetentionMultiWorkerContentionNoDeadlockLive proves on live
@@ -1268,6 +1482,8 @@ FROM generate_series(1, 200) AS n`)
 	relockPlan := explainTextLines(t, ctx, database, generationRetentionTargetedCandidateQuery, relockArgs...)
 	predrainPlan := explainTextLines(t, ctx, database, generationRetentionChunkPredrainLockQuery,
 		policy.TargetedLockArgs(now, []string{}, []string{"repo-20"}, []string{"repo-20-fail-old"})...)
+	predrainFailedPlan := explainTextLines(t, ctx, database, generationRetentionChunkPredrainFailedLockQuery,
+		policy.TargetedLockArgs(now, []string{}, []string{"repo-20"}, []string{"repo-20-fail-old"})...)
 	workRecheckPlan := explainTextLines(t, ctx, database, statements.LockAndRecheckCandidateWork,
 		[]string{"vuln-1-g1", "deact-1-g1", "repo-11-fail-old", "repo-20-fail-old"},
 		[]string{"vuln-1", "deact-1", "repo-11", "repo-20"})
@@ -1287,6 +1503,9 @@ FROM generate_series(1, 200) AS n`)
 	}
 	if !strings.Contains(predrainPlan, "LockRows") {
 		t.Fatalf("predrain lock plan missing LockRows:\n%s", predrainPlan)
+	}
+	if !strings.Contains(predrainFailedPlan, "LockRows") {
+		t.Fatalf("predrain failed lock plan missing LockRows:\n%s", predrainFailedPlan)
 	}
 	if !strings.Contains(workRecheckPlan, "LockRows") || !strings.Contains(workRecheckPlan, "fact_work_items_generation_idx") {
 		t.Fatalf("work recheck plan missing LockRows or fact_work_items_generation_idx:\n%s", workRecheckPlan)

@@ -26,8 +26,13 @@ import (
 // lock with pg_try_advisory_xact_lock(7427, hashtext(generation_id)) — the
 // same lock the search pre-delete batches and the prune's admission take —
 // lock_timeout below deadlock_timeout, re-checks eligibility and locks the
-// generation row FOR NO KEY UPDATE ... SKIP LOCKED in its own snapshot, and
-// locks the generation's fact_work_items rows FOR NO KEY UPDATE NOWAIT to
+// generation and scope rows in its own snapshot (`FOR NO KEY UPDATE OF
+// generation, scope SKIP LOCKED` for superseded classes, and `FOR UPDATE OF
+// generation SKIP LOCKED` plus `FOR NO KEY UPDATE OF scope SKIP LOCKED` for
+// failed-class targets so concurrent FK `FOR KEY SHARE` work-item inserts on
+// the target failed generation cannot bypass the work recheck while sibling
+// generations on the same scope stay unblocked), and locks the generation's
+// fact_work_items rows FOR NO KEY UPDATE NOWAIT to
 // recheck protected work (including pending rows on failed generations) and
 // write-start markers (#12049). A busy lock, a missed row lock, an ineligible
 // generation, or a lock wait that outlasts the batch's lock_timeout (SQLSTATE
