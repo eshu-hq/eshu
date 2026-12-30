@@ -462,8 +462,12 @@ func TestHandlerRetractsExcludedApplicationSetsAndStaleAppsEvenWithUnrelatedQuar
 		if _, gitopsRetracted := w.absentKeep[gitOpsApplicationLabel]; gitopsRetracted {
 			t.Fatalf("quarantined gitops_application must protect %s from absent retract", gitOpsApplicationLabel)
 		}
-		if !strings.Contains(res.EvidenceSummary, "absent_retract_blocked_labels=[KubernetesGitOpsApplication]") {
-			t.Fatalf("EvidenceSummary = %q, want blocked GitOps label", res.EvidenceSummary)
+		if len(w.absentKeep) != len(nodeLabels)-1 {
+			t.Fatalf("swept labels = %d, want %d (all labels except %s)", len(w.absentKeep), len(nodeLabels)-1, gitOpsApplicationLabel)
+		}
+		if !strings.Contains(res.EvidenceSummary, "reconciliation=per_label") ||
+			!strings.Contains(res.EvidenceSummary, "absent_retract_blocked_labels=[KubernetesGitOpsApplication]") {
+			t.Fatalf("EvidenceSummary = %q, want reconciliation=per_label and blocked GitOps label", res.EvidenceSummary)
 		}
 	})
 

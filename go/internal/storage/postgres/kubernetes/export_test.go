@@ -12,9 +12,10 @@ const (
 	PruneOwnershipCompleteSQL        = pruneOwnershipCompleteSQL
 	PruneOwnershipObservedSQL        = pruneOwnershipObservedSQL
 
-	ActiveAWSResourcesByTargetKeySQLForTest  = activeAWSResourcesByTargetKeySQL
-	ActiveAWSResourcesByARNSQLForTest        = activeAWSResourcesByARNSQL
-	ActiveDNSRecordsByNameOrAliasSQLForTest  = activeDNSRecordsByNameOrAliasSQL
-	ActiveAWSLoadBalancersByHostSQLForTest   = activeAWSLoadBalancersByHostSQL
-	ActiveGitOpsApplicationsByNameSQLForTest = activeGitOpsApplicationsByNameSQL
+	ActiveAWSResourcesByTargetKeySQLForTest               = activeAWSResourcesByTargetKeySQL
+	ActiveAWSResourcesByARNSQLForTest                     = activeAWSResourcesByARNSQL
+	ActiveDNSRecordsByNameOrAliasSQLForTest               = activeDNSRecordsByNameOrAliasSQL
+	ActiveAWSLoadBalancersByHostSQLForTest                = activeAWSLoadBalancersByHostSQL
+	ActiveGitOpsApplicationsByNameSQLForTest              = activeGitOpsApplicationsByNameSQL
+	ActiveGitOpsApplicationsByDestinationServerSQLForTest = activeGitOpsApplicationsByDestinationServerSQL
 )

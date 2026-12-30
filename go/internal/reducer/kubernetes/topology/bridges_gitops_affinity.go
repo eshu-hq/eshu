@@ -121,6 +121,22 @@ func extractClusterEnvironment(clusterID string) (string, bool) {
 	return matched, true
 }
 
+// deploymentEnvSuffixTokens limits trailing app-name/hostname environment
+// conflict detection to explicit deployment-tier tokens, avoiding false
+// rejections on generic service-name words such as "test", "preview", or
+// "sandbox".
+var deploymentEnvSuffixTokens = map[string]bool{
+	"dev":         true,
+	"development": true,
+	"qa":          true,
+	"stage":       true,
+	"staging":     true,
+	"prod":        true,
+	"production":  true,
+	"uat":         true,
+	"preprod":     true,
+}
+
 func trailingEnvToken(name string) (string, bool) {
 	parts := strings.FieldsFunc(strings.ToLower(strings.TrimSpace(name)), func(r rune) bool {
 		return strings.ContainsRune("-_", r)
@@ -129,7 +145,7 @@ func trailingEnvToken(name string) (string, bool) {
 		return "", false
 	}
 	last := parts[len(parts)-1]
-	if !environment.IsKnownToken(last) {
+	if !deploymentEnvSuffixTokens[last] {
 		return "", false
 	}
 	return environment.Canonical(last), true
@@ -187,28 +203,40 @@ func externalAppCompatibleWithCluster(
 	}
 
 	lowerName := strings.ToLower(strings.TrimSpace(app.Name))
-	if lowerName != "" && !hasClusterSuffix(lowerName, targetCluster) {
-		for _, other := range knownClusters {
-			if other != targetCluster && hasClusterSuffix(lowerName, other) {
+	if lowerName != "" {
+		matched := longestMatchingClusterSuffix(lowerName, knownClusters)
+		if matched != "" && matched != targetCluster && !isSubordinateClusterToken(matched, targetCluster) {
+			return false
+		}
+		if matched != targetCluster {
+			if appEnv, ok := trailingEnvToken(lowerName); ok && hasTargetEnv && appEnv != targetEnv {
 				return false
 			}
-		}
-		if appEnv, ok := trailingEnvToken(lowerName); ok && hasTargetEnv && appEnv != targetEnv {
-			return false
 		}
 	}
 
 	if parsed, err := url.Parse(app.DestinationServer); err == nil {
 		host := strings.ToLower(strings.TrimSpace(parsed.Hostname()))
-		if host != "" && !hostHasClusterToken(host, targetCluster) {
-			for _, other := range knownClusters {
-				if other != targetCluster && hostHasClusterToken(host, other) {
+		if host != "" {
+			matchedTarget := false
+			for _, label := range strings.Split(host, ".") {
+				matched := longestHostLabelCluster(label, knownClusters)
+				if matched == "" {
+					continue
+				}
+				if matched == targetCluster {
+					matchedTarget = true
+					continue
+				}
+				if !isSubordinateClusterToken(matched, targetCluster) {
 					return false
 				}
 			}
-			firstLabel, _, _ := strings.Cut(host, ".")
-			if hostEnv, ok := trailingEnvToken(firstLabel); ok && hasTargetEnv && hostEnv != targetEnv {
-				return false
+			if !matchedTarget {
+				firstLabel, _, _ := strings.Cut(host, ".")
+				if hostEnv, ok := trailingEnvToken(firstLabel); ok && hasTargetEnv && hostEnv != targetEnv {
+					return false
+				}
 			}
 		}
 	}
@@ -216,15 +244,28 @@ func externalAppCompatibleWithCluster(
 	return true
 }
 
-func hasClusterSuffix(name, cluster string) bool {
-	return name == cluster || strings.HasSuffix(name, "-"+cluster) || strings.HasSuffix(name, "_"+cluster)
-}
-
-func hostHasClusterToken(host, cluster string) bool {
-	for _, label := range strings.Split(host, ".") {
-		if hasClusterSuffix(label, cluster) || strings.HasPrefix(label, cluster+"-") {
-			return true
+func longestMatchingClusterSuffix(lowerName string, knownClusters []string) string {
+	for _, c := range knownClusters {
+		if hasClusterSuffix(lowerName, c) {
+			return c
 		}
 	}
-	return false
+	return ""
+}
+
+func longestHostLabelCluster(label string, knownClusters []string) string {
+	for _, c := range knownClusters {
+		if hasClusterSuffix(label, c) || strings.HasPrefix(label, c+"-") {
+			return c
+		}
+	}
+	return ""
+}
+
+func isSubordinateClusterToken(matched, targetCluster string) bool {
+	return hasClusterSuffix(targetCluster, matched) || environment.IsKnownToken(matched)
+}
+
+func hasClusterSuffix(name, cluster string) bool {
+	return name == cluster || strings.HasSuffix(name, "-"+cluster) || strings.HasSuffix(name, "_"+cluster)
 }

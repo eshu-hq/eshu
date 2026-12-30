@@ -38,6 +38,10 @@ type CrossScopeLookup interface {
 	// LookupGitOpsApplications returns active kubernetes_live.gitops_application
 	// facts across active Kubernetes scopes whose name equals one of names.
 	LookupGitOpsApplications(ctx context.Context, names []string) ([]facts.Envelope, error)
+	// LookupGitOpsApplicationsByDestinationServers returns active
+	// kubernetes_live.gitops_application facts carrying an explicit destination
+	// cluster identity for one of the normalized external destination_server URLs.
+	LookupGitOpsApplicationsByDestinationServers(ctx context.Context, servers []string) ([]facts.Envelope, error)
 	// ListActiveRepositoryFacts returns every active repository fact.
 	ListActiveRepositoryFacts(ctx context.Context) ([]facts.Envelope, error)
 	// LookupWorkloadInstances returns the WorkloadInstances reachable from
@@ -296,6 +300,7 @@ type CloudLookup interface {
 	LookupAWSLoadBalancers(ctx context.Context, hosts []string) ([]facts.Envelope, error)
 	LookupDNSRecords(ctx context.Context, names, aliasTargets, recordTypes []string) ([]k8sstore.DNSRecordCandidate, error)
 	LookupGitOpsApplications(ctx context.Context, names []string) ([]facts.Envelope, error)
+	LookupGitOpsApplicationsByDestinationServers(ctx context.Context, servers []string) ([]facts.Envelope, error)
 }
 
 // RepositoryLister lists active repository facts; the reducer Postgres

@@ -87,10 +87,11 @@ type absentNodeRetractReport struct {
 // Handler reduces one kubernetes_topology_materialization intent. It waits for
 // the generation's KubernetesWorkload nodes, loads the generation's
 // kubernetes_live facts, writes the topology nodes and then the edges, and
-// then retracts what the generation did not refresh. A complete snapshot
-// (payload reconcile_complete with cluster_id, and no quarantined fact)
-// retracts stale edges and nodes cluster-wide. Any other snapshot retracts
-// stale edges only from the sources it observed and never deletes a node.
+// then retracts what the generation did not refresh. A reconcile_complete
+// snapshot reconciles nodes against the desired uid set per non-quarantined
+// label (skipping quarantined labels fail-closed) and retracts stale edges
+// cluster-wide when zero facts were quarantined. Partial snapshots retract
+// stale edges only from observed sources and never delete a node.
 type Handler struct {
 	FactLoader factload.FactLoader
 	Writer     Writer

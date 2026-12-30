@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/objects"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/source"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
@@ -67,58 +68,26 @@ func resolveArgoSyncs(
 	if err != nil {
 		return nil, nil, lookupError("gitops applications", err)
 	}
-	type keyedCrossApp struct {
-		orderKey string
-		isArgo   bool
-		app      ArgoApplicationIdentity
-	}
-	crossSeen := map[string]keyedCrossApp{}
-	for _, env := range envelopes {
-		if env.IsTombstone {
-			continue
-		}
-		decoded, decErr := schemadecode.DecodeKubernetesLiveGitOpsApplication(env)
-		if decErr != nil {
-			continue
-		}
-		uid := strings.TrimSpace(decoded.ObjectID)
-		if uid == "" {
-			continue
-		}
-		if _, local := inSnapshotUIDs[uid]; local {
-			continue
-		}
-		key := orderKey(env)
-		if prior, ok := crossSeen[uid]; ok && prior.orderKey >= key {
-			continue
-		}
-		isConcreteArgo := !isExcludedGitOpsApplication(decoded) && isArgoApplicationGVR(deref(decoded.GroupVersionResource))
-		extras := objects.ExtractGitOpsExtras(decoded)
-		crossSeen[uid] = keyedCrossApp{
-			orderKey: key,
-			isArgo:   isConcreteArgo,
-			app: ArgoApplicationIdentity{
-				UID:                  uid,
-				ClusterID:            deref(decoded.ClusterID),
-				Namespace:            deref(decoded.Namespace),
-				Name:                 deref(decoded.Name),
-				DestinationServer:    extras.DestinationServer,
-				DestinationName:      extras.DestinationName,
-				DestinationClusterID: extras.DestinationClusterID,
-				SourceRepoURLs:       sortedUnique(extras.SourceRepoURLs),
-				Labels:               maps.Clone(decoded.Labels),
-			},
-		}
-	}
-	for _, uid := range slices.Sorted(maps.Keys(crossSeen)) {
-		if crossSeen[uid].isArgo {
-			candidates[uid] = crossSeen[uid].app
-		}
+	for uid, app := range decodeCrossScopeArgoApps(envelopes, inSnapshotUIDs) {
+		candidates[uid] = app
 	}
 
 	sortedUIDs := slices.Sorted(maps.Keys(candidates))
-	serverClusterMap := inferExternalServerClusters(candidates, sortedUIDs)
-	knownClusters := collectKnownClusterIDs(candidates, sortedUIDs, snapshot.Bridge.Workloads)
+	affinityApps := maps.Clone(candidates)
+	if externalServers := unresolvedExternalServers(candidates, sortedUIDs); len(externalServers) > 0 {
+		serverEnvelopes, srvErr := lookup.LookupGitOpsApplicationsByDestinationServers(ctx, externalServers)
+		if srvErr != nil {
+			return nil, nil, lookupError("gitops applications by destination server", srvErr)
+		}
+		for uid, app := range decodeCrossScopeArgoApps(serverEnvelopes, inSnapshotUIDs) {
+			if _, exists := affinityApps[uid]; !exists {
+				affinityApps[uid] = app
+			}
+		}
+	}
+	affinityUIDs := slices.Sorted(maps.Keys(affinityApps))
+	serverClusterMap := inferExternalServerClusters(affinityApps, affinityUIDs)
+	knownClusters := collectKnownClusterIDs(affinityApps, affinityUIDs, snapshot.Bridge.Workloads)
 
 	workloadApp := map[string]string{}
 	crossScopeApps := map[string]ArgoApplicationIdentity{}
@@ -144,7 +113,7 @@ func resolveArgoSyncs(
 			}
 			isExplicit := (app.DestinationClusterID != "" && app.DestinationClusterID == w.ClusterID) ||
 				(destNameCluster != "" && strings.EqualFold(destNameCluster, w.ClusterID)) ||
-				(app.DestinationServer == "" && app.DestinationClusterID == "" && app.DestinationName == "" && app.ClusterID == w.ClusterID)
+				(app.DestinationServer == "" && destNameCluster == "" && app.ClusterID == w.ClusterID)
 			if isExplicit {
 				explicit = append(explicit, app)
 				continue
@@ -191,6 +160,76 @@ func selectMatchedArgoApp(
 	default:
 		return ArgoApplicationIdentity{}, "", skipUnresolved
 	}
+}
+
+func decodeCrossScopeArgoApps(envelopes []facts.Envelope, inSnapshotUIDs map[string]struct{}) map[string]ArgoApplicationIdentity {
+	type keyedCrossApp struct {
+		orderKey string
+		isArgo   bool
+		app      ArgoApplicationIdentity
+	}
+	crossSeen := map[string]keyedCrossApp{}
+	for _, env := range envelopes {
+		if env.IsTombstone {
+			continue
+		}
+		decoded, decErr := schemadecode.DecodeKubernetesLiveGitOpsApplication(env)
+		if decErr != nil {
+			continue
+		}
+		uid := strings.TrimSpace(decoded.ObjectID)
+		if uid == "" {
+			continue
+		}
+		if _, local := inSnapshotUIDs[uid]; local {
+			continue
+		}
+		key := orderKey(env)
+		if prior, ok := crossSeen[uid]; ok && prior.orderKey >= key {
+			continue
+		}
+		isConcreteArgo := !isExcludedGitOpsApplication(decoded) && isArgoApplicationGVR(deref(decoded.GroupVersionResource))
+		extras := objects.ExtractGitOpsExtras(decoded)
+		crossSeen[uid] = keyedCrossApp{
+			orderKey: key,
+			isArgo:   isConcreteArgo,
+			app: ArgoApplicationIdentity{
+				UID:                  uid,
+				ClusterID:            deref(decoded.ClusterID),
+				Namespace:            deref(decoded.Namespace),
+				Name:                 deref(decoded.Name),
+				DestinationServer:    extras.DestinationServer,
+				DestinationName:      extras.DestinationName,
+				DestinationClusterID: extras.DestinationClusterID,
+				SourceRepoURLs:       sortedUnique(extras.SourceRepoURLs),
+				Labels:               maps.Clone(decoded.Labels),
+			},
+		}
+	}
+	out := map[string]ArgoApplicationIdentity{}
+	for _, uid := range slices.Sorted(maps.Keys(crossSeen)) {
+		if crossSeen[uid].isArgo {
+			out[uid] = crossSeen[uid].app
+		}
+	}
+	return out
+}
+
+func unresolvedExternalServers(candidates map[string]ArgoApplicationIdentity, sortedUIDs []string) []string {
+	var servers []string
+	for _, uid := range sortedUIDs {
+		app := candidates[uid]
+		if app.DestinationClusterID != "" || clusterIDFromDestinationName(app.DestinationName) != "" {
+			continue
+		}
+		if app.DestinationServer == "" || objects.IsInClusterDestinationServer(app.DestinationServer) {
+			continue
+		}
+		if norm := normalizeServerURL(app.DestinationServer); norm != "" {
+			servers = append(servers, norm)
+		}
+	}
+	return sortedUnique(servers)
 }
 
 func isTemplateRepoURL(raw string) bool {

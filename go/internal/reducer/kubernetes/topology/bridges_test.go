@@ -137,6 +137,31 @@ func (f *fakeLookup) LookupGitOpsApplications(_ context.Context, names []string)
 	return out, nil
 }
 
+func (f *fakeLookup) LookupGitOpsApplicationsByDestinationServers(_ context.Context, servers []string) ([]facts.Envelope, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	asked := map[string]struct{}{}
+	for _, srv := range servers {
+		if norm := normalizeServerURL(srv); norm != "" {
+			asked[norm] = struct{}{}
+		}
+	}
+	var out []facts.Envelope
+	for _, env := range f.gitopsApps {
+		srv := normalizeServerURL(rowString(env.Payload, "destination_server"))
+		if _, ok := asked[srv]; !ok {
+			continue
+		}
+		if strings.TrimSpace(rowString(env.Payload, "destination_cluster_id")) == "" &&
+			strings.TrimSpace(rowString(env.Payload, "destination_name")) == "" {
+			continue
+		}
+		out = append(out, env)
+	}
+	return out, nil
+}
+
 func (f *fakeLookup) ListActiveRepositoryFacts(context.Context) ([]facts.Envelope, error) {
 	f.repoReads++
 	return f.repos, f.err
