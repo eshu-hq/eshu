@@ -70,3 +70,12 @@ func TestExtractAndAssessHosts(t *testing.T) {
 		t.Fatalf("AssessHosts() = %+v, want 1 complete paired host", assessed)
 	}
 }
+
+func TestAssessApplicationStreamEmptyIsAbsent(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 4, 2, 12, 0, 0, 0, time.UTC)
+	verdict := AssessApplicationStream(nil, now, time.Hour)
+	if !verdict.Absent() {
+		t.Fatalf("AssessApplicationStream(nil) Absent() = false, want true")
+	}
+}

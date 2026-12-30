@@ -9,7 +9,7 @@ import (
 	gcpv1 "github.com/eshu-hq/eshu-sdk/factschema/gcp/v1"
 	iamv1 "github.com/eshu-hq/eshu-sdk/factschema/iam/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/facts/envelope"
+	factenvelope "github.com/eshu-hq/eshu/go/internal/facts/envelope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 )
 

@@ -122,3 +122,16 @@ func TestFactSchemaFromInternalNormalizesOnlyVersionlessSchemas(t *testing.T) {
 		})
 	}
 }
+
+func TestFactSchemaFromInternalEmptyPayloadRoundTrip(t *testing.T) {
+	t.Parallel()
+	env := facts.Envelope{
+		FactID:        "fact-empty",
+		FactKind:      "repository",
+		StableFactKey: "repo:empty",
+	}
+	got := FactSchemaFromInternal(env)
+	if got.FactKind != env.FactKind || got.StableFactKey != env.StableFactKey {
+		t.Fatalf("FactSchemaFromInternal() = %q/%q, want %q/%q", got.FactKind, got.StableFactKey, env.FactKind, env.StableFactKey)
+	}
+}

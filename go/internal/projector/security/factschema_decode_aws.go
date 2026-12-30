@@ -9,7 +9,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/facts/envelope"
+	factenvelope "github.com/eshu-hq/eshu/go/internal/facts/envelope"
 )
 
 // decodeSecurityFindingAWSWarning decodes one aws_warning envelope into the

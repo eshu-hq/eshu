@@ -9,7 +9,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	iamv1 "github.com/eshu-hq/eshu-sdk/factschema/iam/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/facts/envelope"
+	factenvelope "github.com/eshu-hq/eshu/go/internal/facts/envelope"
 )
 
 // This file holds this family's decode wrapper for the aws_iam_permission

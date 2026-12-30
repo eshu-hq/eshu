@@ -20,6 +20,9 @@ func TestLayer0DocContract(t *testing.T) {
 	if TargetKindRepositoryRemoteURL != "repository_remote_url" {
 		t.Fatalf("TargetKindRepositoryRemoteURL = %q, want %q", TargetKindRepositoryRemoteURL, "repository_remote_url")
 	}
+	if RelDocumentedIn != "DOCUMENTED_IN" || RelReferencesWorkItem != "REFERENCES_WORK_ITEM" {
+		t.Fatalf("unexpected doc relationship constants: %q / %q", RelDocumentedIn, RelReferencesWorkItem)
+	}
 	f := Fence{GenerationID: "g1"}
 	if f.After(f) {
 		t.Fatalf("fence must not be After itself")

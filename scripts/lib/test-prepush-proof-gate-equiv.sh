@@ -453,3 +453,14 @@ run_equiv_test_suite() {
   test_equiv_js_cases
   test_equiv_batched_sql_and_timing
 }
+
+test_lockstep_generated_path_points_to_dorny() {
+  rg -Fq 'LOCKSTEP_GENERATED_GO = "go/tools/internal/cigates/dorny/manifest_generated.go"' "${repo_root}/scripts/dev/prepush-proof-gate.py" || {
+    echo "FAIL: prepush-proof-gate.py LOCKSTEP_GENERATED_GO does not point to dorny/manifest_generated.go" >&2
+    exit 1
+  }
+  rg -Fq 'go/tools/internal/cigates/dorny/manifest_generated.go' "${repo_root}/scripts/generate-ci-lockstep.sh" || {
+    echo "FAIL: generate-ci-lockstep.sh output does not point to dorny/manifest_generated.go" >&2
+    exit 1
+  }
+}
