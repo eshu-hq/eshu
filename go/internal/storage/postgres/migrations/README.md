@@ -47,6 +47,11 @@ definitions plus one committed deferred-variant body:
 - `005_dns_records_current_provider_keyset_idx.sql` -- bare single-statement
   `CREATE INDEX CONCURRENTLY IF NOT EXISTS` adding the provider-leading
   covering keyset index on `dns_records_current`.
+- `006_security_alert_reconciliations_current_backfill.sql` -- idempotent
+  one-time `INSERT ... ON CONFLICT DO NOTHING` backfill copying active
+  `security_alert` reconciliation facts from `fact_records` into
+  `security_alert_reconciliations_current` so upgraded multi-partition active
+  generations keep every completed partition materialized.
 
 Regenerate all four with `scripts/generate-postgres-v1-baseline.sh`
 (replays the pre-squash migrations from a git ref on the digest-pinned
