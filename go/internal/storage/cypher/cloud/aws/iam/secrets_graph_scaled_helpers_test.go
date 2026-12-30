@@ -8,12 +8,56 @@ package iam_test
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
+
+func openSecretsIAMMultiScopeBoltExecutor(t *testing.T) liveSecretsIAMExecutor {
+	t.Helper()
+	dsn := firstNonEmptyEnv("ESHU_CYPHER_BOLT_DSN", "ESHU_NEO4J_URI", "NEO4J_URI")
+	if dsn == "" {
+		t.Fatalf("ESHU_CYPHER_BOLT_DSN/ESHU_NEO4J_URI/NEO4J_URI must be set when running -tags live_neo4j_answer_truth")
+	}
+	database := firstNonEmptyEnv("ESHU_CYPHER_BOLT_DATABASE", "ESHU_LIVE_GRAPH_DATABASE", "ESHU_NEO4J_DATABASE")
+	if database == "" {
+		database = "neo4j"
+	}
+	user := firstNonEmptyEnv("ESHU_NEO4J_USERNAME", "NEO4J_USERNAME")
+	pass := firstNonEmptyEnv("ESHU_NEO4J_PASSWORD", "NEO4J_PASSWORD")
+	auth := neo4jdriver.NoAuth()
+	if user != "" || pass != "" {
+		auth = neo4jdriver.BasicAuth(user, pass, "")
+	}
+
+	driver, err := neo4jdriver.NewDriverWithContext(dsn, auth)
+	if err != nil {
+		t.Fatalf("open bolt driver %q: %v", dsn, err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := driver.VerifyConnectivity(ctx); err != nil {
+		_ = driver.Close(ctx)
+		t.Fatalf("verify bolt connectivity %q: %v", dsn, err)
+	}
+	registerSecretsIAMLiveDriverClose(t, driver.Close)
+	exec := liveSecretsIAMExecutor{driver: driver, database: database}
+	ensureSecretsIAMLiveSchema(t, ctx, exec)
+	return exec
+}
+
+func firstNonEmptyEnv(keys ...string) string {
+	for _, key := range keys {
+		if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+			return v
+		}
+	}
+	return ""
+}
 
 type profilingSecretsIAMExecutor struct {
 	sess     neo4jdriver.SessionWithContext

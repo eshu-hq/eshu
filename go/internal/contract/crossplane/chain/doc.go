@@ -6,9 +6,10 @@
 //
 // IsExcludedPath reports whether a repository-relative file path identifies a
 // test fixture, example manifest, or Kustomize patch file that must not emit
-// CrossplaneXRD or CrossplaneComposition canonical/content entities, trigger
-// Crossplane satisfaction intents or redrive sweeps, or participate in
-// Crossplane SATISFIED_BY / IMPLEMENTS edge correlation.
+// CrossplaneXRD or CrossplaneComposition canonical/content entities, participate
+// in Crossplane redrive sweeps, or produce Crossplane SATISFIED_BY / IMPLEMENTS
+// edge correlation (satisfaction.triggerFact still triggers on excluded
+// K8sResource facts so stale SATISFIED_BY edges retract cleanly).
 //
 // Rules:
 //   - Backslashes are normalized to forward slashes, whitespace is trimmed,

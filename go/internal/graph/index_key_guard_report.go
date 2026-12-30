@@ -63,10 +63,11 @@ func ResetUnanalyzedWarningForTest(cypher string) {
 	}
 }
 
-// unanalyzedWrites lists the schema-indexed labels the statement writes that
-// the parse could not fully read.
-func unanalyzedWrites(cypher string, keywords []cypherKeyword, vars map[string]*indexWriteVar, order []string) []UnanalyzedIndexWrite {
+// unanalyzedWrites lists the schema-indexed node labels and relationship types
+// the statement writes that the parse could not fully read.
+func unanalyzedWrites(cypher string, keywords []cypherKeyword, vars map[string]*indexWriteVar, relVars map[string]bool, order []string) []UnanalyzedIndexWrite {
 	byLabel := SchemaIndexKeysByLabel()
+	byRelType := SchemaRelationshipIndexKeysByType()
 	var out []UnanalyzedIndexWrite
 	add := func(label, reason string) {
 		for _, u := range out {
@@ -78,10 +79,17 @@ func unanalyzedWrites(cypher string, keywords []cypherKeyword, vars map[string]*
 	}
 
 	writtenLabels := map[string]bool{}
+	writtenRelTypes := map[string]bool{}
 	for _, name := range order {
 		v := vars[name]
+		keyMap := byLabel
+		writtenSet := writtenLabels
+		if relVars[name] {
+			keyMap = byRelType
+			writtenSet = writtenRelTypes
+		}
 		for _, label := range v.labels {
-			keys, indexed := byLabel[label]
+			keys, indexed := keyMap[label]
 			if !indexed {
 				continue
 			}
@@ -92,7 +100,7 @@ func unanalyzedWrites(cypher string, keywords []cypherKeyword, vars map[string]*
 				add(label, UnanalyzedReasonUnresolvedValue)
 			}
 			if v.written {
-				writtenLabels[label] = true
+				writtenSet[label] = true
 			}
 		}
 	}
@@ -102,6 +110,13 @@ func unanalyzedWrites(cypher string, keywords []cypherKeyword, vars map[string]*
 	for _, label := range writeClauseLabels(cypher, keywords) {
 		if _, indexed := byLabel[label]; indexed && !writtenLabels[label] {
 			add(label, UnanalyzedReasonUnboundLabel)
+		}
+	}
+	// An indexed relationship type in MERGE/CREATE that no bound relationship
+	// variable carried was never read at all.
+	for _, relType := range writeClauseRelTypes(cypher, keywords) {
+		if _, indexed := byRelType[relType]; indexed && !writtenRelTypes[relType] {
+			add(relType, UnanalyzedReasonUnboundLabel)
 		}
 	}
 	return out
@@ -159,6 +174,53 @@ func writeClauseLabels(cypher string, keywords []cypherKeyword) []string {
 		}
 	}
 	return labels
+}
+
+// writeClauseRelTypes returns relationship type tokens named inside [...]
+// brackets of MERGE and CREATE clauses, with quoted strings and {...} maps
+// stripped so property maps cannot masquerade as relationship types.
+func writeClauseRelTypes(cypher string, keywords []cypherKeyword) []string {
+	var relTypes []string
+	for i, kw := range keywords {
+		if kw.word != "MERGE" && kw.word != "CREATE" {
+			continue
+		}
+		end := len(cypher)
+		if i+1 < len(keywords) {
+			end = keywords[i+1].pos
+		}
+		b := []byte(maskQuoted(cypher[kw.end:end]))
+		braceDepth := 0
+		bracketStart := -1
+		for idx, c := range b {
+			switch c {
+			case '{':
+				braceDepth++
+				b[idx] = ' '
+			case '}':
+				if braceDepth > 0 {
+					braceDepth--
+				}
+				b[idx] = ' '
+			case '[':
+				if braceDepth == 0 {
+					bracketStart = idx
+				}
+			case ']':
+				if braceDepth == 0 && bracketStart >= 0 {
+					for _, m := range cypherWriteLabel.FindAllStringSubmatch(string(b[bracketStart+1:idx]), -1) {
+						relTypes = append(relTypes, strings.Trim(m[1], "`"))
+					}
+					bracketStart = -1
+				}
+			default:
+				if braceDepth > 0 {
+					b[idx] = ' '
+				}
+			}
+		}
+	}
+	return relTypes
 }
 
 // stripNested blanks quoted strings and the contents of {...} and [...].

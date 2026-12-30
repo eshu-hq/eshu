@@ -350,7 +350,7 @@ var singleTypeMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 	},
 	"assumes_iam_role": {
 		// #nosec G101 -- registry entry: the key is a graph relationship type and the description names a Cypher-template identifier, not a credential
-		EdgeTypes:      map[string]string{"SECRETS_IAM_ASSUMES_IAM_ROLE": "service-account to IAM-role CloudResource assumption (SecretsIAMAssumesIAMRoleEdgeUpsertCypher in cloud/aws/iam/secrets_graph_writer.go)"},
+		EdgeTypes:      map[string]string{"SECRETS_IAM_ASSUMES_IAM_ROLE": "service-account to IAM-role CloudResource assumption (SecretsIAMAssumesIAMRoleEdgeUpsertCypher in cloud/aws/iam/secrets_graph_cypher.go)"},
 		RetractCypher:  iam.RetractSecretsIAMAssumesIAMRoleEdgeCypher,
 		IdentityCypher: iam.SecretsIAMAssumesIAMRoleEdgeUpsertCypher,
 	},
@@ -360,7 +360,7 @@ var singleTypeMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 	// the same relationship type, so each held variant satisfies the
 	// alternation guard on its own.
 	"authenticates_vault_role": {
-		EdgeTypes:     map[string]string{"SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE": "service-account to Vault-role authentication (SecretsIAMAuthenticatesVaultRoleEdgeUpsertCypher in cloud/aws/iam/secrets_graph_writer.go)"},
+		EdgeTypes:     map[string]string{"SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE": "service-account to Vault-role authentication (SecretsIAMAuthenticatesVaultRoleEdgeUpsertCypher in cloud/aws/iam/secrets_graph_cypher.go)"},
 		RetractCypher: iam.RetractSecretsIAMAuthenticatesVaultRoleEdgeCypher,
 		RetractVariants: []string{
 			iam.RetractSecretsIAMCloudAuthenticatesVaultRoleEdgeCypher,
@@ -369,13 +369,13 @@ var singleTypeMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 	},
 	"uses_vault_policy": {
 		// #nosec G101 -- registry entry: the key is a graph relationship type and the description names a Cypher-template identifier, not a credential
-		EdgeTypes:      map[string]string{"SECRETS_IAM_USES_VAULT_POLICY": "Vault-role to Vault-policy use (SecretsIAMUsesVaultPolicyEdgeUpsertCypher in cloud/aws/iam/secrets_graph_writer.go)"},
+		EdgeTypes:      map[string]string{"SECRETS_IAM_USES_VAULT_POLICY": "Vault-role to Vault-policy use (SecretsIAMUsesVaultPolicyEdgeUpsertCypher in cloud/aws/iam/secrets_graph_cypher.go)"},
 		RetractCypher:  iam.RetractSecretsIAMUsesVaultPolicyEdgeCypher,
 		IdentityCypher: iam.SecretsIAMUsesVaultPolicyEdgeUpsertCypher,
 	},
 	"grants_secret_read": {
 		// #nosec G101 -- registry entry: the key is a graph relationship type and the description names a Cypher-template identifier, not a credential
-		EdgeTypes:      map[string]string{"SECRETS_IAM_GRANTS_SECRET_READ": "Vault-policy to secret-path grant (SecretsIAMGrantsSecretReadEdgeUpsertCypher in cloud/aws/iam/secrets_graph_writer.go)"},
+		EdgeTypes:      map[string]string{"SECRETS_IAM_GRANTS_SECRET_READ": "Vault-policy to secret-path grant (SecretsIAMGrantsSecretReadEdgeUpsertCypher in cloud/aws/iam/secrets_graph_cypher.go)"},
 		RetractCypher:  iam.RetractSecretsIAMGrantsSecretReadEdgeCypher,
 		IdentityCypher: iam.SecretsIAMGrantsSecretReadEdgeUpsertCypher,
 	},

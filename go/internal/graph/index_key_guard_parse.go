@@ -116,7 +116,7 @@ var (
 		`\(\s*(\w*)\s*((?::\s*` + cypherLabelExpr + `(?:\s*[|&]\s*` + cypherLabelExpr + `)*\s*)+)?(\{)?`,
 	)
 	cypherRelPattern = regexp.MustCompile(
-		`\[\s*(\w*)\s*((?::\s*` + cypherLabelExpr + `\s*)+)(\{)?`,
+		`\[\s*(\w*)\s*((?::\s*` + cypherLabelExpr + `\s*)+)(?:(\{)|\])`,
 	)
 	cypherLabelName    = regexp.MustCompile(cypherLabelExpr)
 	cypherSetLabel     = regexp.MustCompile(`(?s)^(\w+)\s*((?::\s*` + cypherLabelExpr + `\s*)+)$`)
@@ -244,7 +244,7 @@ func analyzeIndexWrites(cypher string) *indexWritePlan {
 			plan.vars = append(plan.vars, v)
 		}
 	}
-	plan.unanalyzed = unanalyzedWrites(cypher, keywords, vars, order)
+	plan.unanalyzed = unanalyzedWrites(cypher, keywords, vars, relVars, order)
 	// The verdict claims the analyzer read every write, so any unanalyzed
 	// entry (an opaque SET item on a variable that no other SET wrote, an
 	// unbound label) rules it out.

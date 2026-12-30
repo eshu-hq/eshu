@@ -120,8 +120,9 @@ func (w *SecretsIAMGraphWriter) WriteGrantsSecretReadEdges(ctx context.Context, 
 //  1. Edge-anchored endpoint releases seek the SECRETS_IAM_* relationship
 //     scope_id indexes before edge deletion, acquiring n._scope_lock to remove
 //     the retracting scope from n.scope_ids and hand off or promote n.scope_id
-//     (covering secondary owners and scope-retirement-demoted nodes whose
-//     n.scope_id is NULL without any label scan).
+//     (covering edge-backed secondary owners and scope-retirement-demoted nodes
+//     whose n.scope_id is NULL without any label scan; an edgeless secondary
+//     owner converges once its own primary-owner retract runs after handoff).
 //  2. Edge retracts seek the same relationship scope_id indexes and delete
 //     only the retracting scope's relationships.
 //  3. Primary node retracts seek the secrets_iam_*_scope_id node indexes and

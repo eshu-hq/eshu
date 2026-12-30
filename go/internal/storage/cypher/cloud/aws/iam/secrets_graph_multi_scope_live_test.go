@@ -8,7 +8,6 @@ package iam_test
 import (
 	"context"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -20,48 +19,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
-
-func openSecretsIAMMultiScopeBoltExecutor(t *testing.T) liveSecretsIAMExecutor {
-	t.Helper()
-	dsn := firstNonEmptyEnv("ESHU_CYPHER_BOLT_DSN", "ESHU_NEO4J_URI", "NEO4J_URI")
-	if dsn == "" {
-		t.Fatalf("ESHU_CYPHER_BOLT_DSN/ESHU_NEO4J_URI/NEO4J_URI must be set when running -tags live_neo4j_answer_truth")
-	}
-	database := firstNonEmptyEnv("ESHU_CYPHER_BOLT_DATABASE", "ESHU_LIVE_GRAPH_DATABASE", "ESHU_NEO4J_DATABASE")
-	if database == "" {
-		database = "neo4j"
-	}
-	user := firstNonEmptyEnv("ESHU_NEO4J_USERNAME", "NEO4J_USERNAME")
-	pass := firstNonEmptyEnv("ESHU_NEO4J_PASSWORD", "NEO4J_PASSWORD")
-	auth := neo4jdriver.NoAuth()
-	if user != "" || pass != "" {
-		auth = neo4jdriver.BasicAuth(user, pass, "")
-	}
-
-	driver, err := neo4jdriver.NewDriverWithContext(dsn, auth)
-	if err != nil {
-		t.Fatalf("open bolt driver %q: %v", dsn, err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	if err := driver.VerifyConnectivity(ctx); err != nil {
-		_ = driver.Close(ctx)
-		t.Fatalf("verify bolt connectivity %q: %v", dsn, err)
-	}
-	registerSecretsIAMLiveDriverClose(t, driver.Close)
-	exec := liveSecretsIAMExecutor{driver: driver, database: database}
-	ensureSecretsIAMLiveSchema(t, ctx, exec)
-	return exec
-}
-
-func firstNonEmptyEnv(keys ...string) string {
-	for _, key := range keys {
-		if v := strings.TrimSpace(os.Getenv(key)); v != "" {
-			return v
-		}
-	}
-	return ""
-}
 
 // TestSecretsIAMGraphWriterLiveMultiScopeRetractIsCrossScopeSafe proves
 // multi-scope cross-scope-safe retraction across retract orders, pre-upgrade
@@ -76,12 +33,14 @@ func TestSecretsIAMGraphWriterLiveMultiScopeRetractIsCrossScopeSafe(t *testing.T
 		legacyFirstWriter   bool
 		legacyBothWriters   bool
 		demoteBeforeRetract bool
+		edgelessFirstOwner  bool
 	}{
 		{name: "retract_last_writer_first", firstRetractIsLast: true},
 		{name: "retract_first_writer_first", firstRetractIsLast: false},
 		{name: "legacy_node_without_scope_ids_retract_last_first", firstRetractIsLast: true, legacyFirstWriter: true},
 		{name: "both_legacy_nodes_without_scope_ids_retract_last_first", firstRetractIsLast: true, legacyBothWriters: true},
 		{name: "demoted_node_with_null_scope_id_prunes_cleanly", firstRetractIsLast: false, demoteBeforeRetract: true},
+		{name: "edgeless_secondary_owner_converges_after_handoff", firstRetractIsLast: false, edgelessFirstOwner: true},
 	}
 
 	for _, tc := range orders {
@@ -165,17 +124,30 @@ SET n.scope_id = $scope_id, n.generation_id = 'gen-1', n.evidence_source = $evid
 					}
 				}
 			}
-			if err := w.WriteUsesServiceAccountEdges(ctx, []map[string]any{
-				row(scopeA, "gen-1", map[string]any{"workload_uid": workloadA, "service_account_uid": saUID, "evidence_fact_ids": []string{"fa"}}),
-				row(scopeB, "gen-1", map[string]any{"workload_uid": workloadB, "service_account_uid": saUID, "evidence_fact_ids": []string{"fb"}}),
-			}); err != nil {
-				t.Fatalf("write uses-service-account edges: %v", err)
-			}
-			if err := w.WriteAssumesIAMRoleEdges(ctx, []map[string]any{
-				row(scopeA, "gen-1", map[string]any{"service_account_uid": saUID, "cloud_resource_uid": roleA, "assume_mode": "web_identity", "evidence_fact_ids": []string{"fa"}}),
-				row(scopeB, "gen-1", map[string]any{"service_account_uid": saUID, "cloud_resource_uid": roleB, "assume_mode": "web_identity", "evidence_fact_ids": []string{"fb"}}),
-			}); err != nil {
-				t.Fatalf("write assumes-iam-role edges: %v", err)
+			if !tc.edgelessFirstOwner {
+				if err := w.WriteUsesServiceAccountEdges(ctx, []map[string]any{
+					row(scopeA, "gen-1", map[string]any{"workload_uid": workloadA, "service_account_uid": saUID, "evidence_fact_ids": []string{"fa"}}),
+					row(scopeB, "gen-1", map[string]any{"workload_uid": workloadB, "service_account_uid": saUID, "evidence_fact_ids": []string{"fb"}}),
+				}); err != nil {
+					t.Fatalf("write uses-service-account edges: %v", err)
+				}
+				if err := w.WriteAssumesIAMRoleEdges(ctx, []map[string]any{
+					row(scopeA, "gen-1", map[string]any{"service_account_uid": saUID, "cloud_resource_uid": roleA, "assume_mode": "web_identity", "evidence_fact_ids": []string{"fa"}}),
+					row(scopeB, "gen-1", map[string]any{"service_account_uid": saUID, "cloud_resource_uid": roleB, "assume_mode": "web_identity", "evidence_fact_ids": []string{"fb"}}),
+				}); err != nil {
+					t.Fatalf("write assumes-iam-role edges: %v", err)
+				}
+			} else {
+				if err := w.WriteUsesServiceAccountEdges(ctx, []map[string]any{
+					row(scopeB, "gen-1", map[string]any{"workload_uid": workloadB, "service_account_uid": saUID, "evidence_fact_ids": []string{"fb"}}),
+				}); err != nil {
+					t.Fatalf("write scopeB uses-service-account edge: %v", err)
+				}
+				if err := w.WriteAssumesIAMRoleEdges(ctx, []map[string]any{
+					row(scopeB, "gen-1", map[string]any{"service_account_uid": saUID, "cloud_resource_uid": roleB, "assume_mode": "web_identity", "evidence_fact_ids": []string{"fb"}}),
+				}); err != nil {
+					t.Fatalf("write scopeB assumes-iam-role edge: %v", err)
+				}
 			}
 
 			count := func(query string, params map[string]any) int64 {
@@ -203,6 +175,29 @@ SET n.scope_id = $scope_id, n.generation_id = 'gen-1', n.evidence_source = $evid
 			}
 			if got := saCount(); got != 1 {
 				t.Fatalf("shared SA node count = %d, want 1", got)
+			}
+			if tc.edgelessFirstOwner {
+				assertScopeEdges("seeded", scopeA, 0)
+				assertScopeEdges("seeded", scopeB, 1)
+				// Scope A has no edges and is not primary (n.scope_id=scopeB), so
+				// RetractScope(A) leaves scopeB intact; RetractScope(B) removes B's
+				// edges and hands n.scope_id back to A; a subsequent RetractScope(A)
+				// then finds n via NodeIndexSeek({scope_id: A}) and prunes it cleanly.
+				if err := w.RetractScope(ctx, []string{scopeA}, evidence); err != nil {
+					t.Fatalf("retract edgeless scopeA: %v", err)
+				}
+				assertScopeEdges("after edgeless scopeA retract", scopeB, 1)
+				if err := w.RetractScope(ctx, []string{scopeB}, evidence); err != nil {
+					t.Fatalf("retract edge-backed scopeB: %v", err)
+				}
+				assertScopeEdges("after scopeB retract", scopeB, 0)
+				if err := w.RetractScope(ctx, []string{scopeA}, evidence); err != nil {
+					t.Fatalf("retract scopeA after handoff: %v", err)
+				}
+				if got := saCount(); got != 0 {
+					t.Fatalf("edgeless SA node survived post-handoff retract: %d, want 0", got)
+				}
+				return
 			}
 			assertScopeEdges("seeded", scopeA, 1)
 			assertScopeEdges("seeded", scopeB, 1)
@@ -413,7 +408,7 @@ func TestSecretsIAMGraphWriterLiveConcurrentRetractAndWriteContention(t *testing
 
 // TestSecretsIAMGraphWriterLiveScaledRetractProfile proves on a 50-scope
 // multi-label / 5-edge-type fixture with shared secondary-owner nodes that all
-// 18 production RetractScope statements execute via DirectedRelationshipIndexSeek
+// 19 production RetractScope statements execute via DirectedRelationshipIndexSeek
 // and NodeIndexSeek (zero NodeByLabelScan, zero RelationshipTypeScan), stay
 // strictly under the db-hit budget vs unindexed scans, preserve secondary-owner
 // nodes owned by sibling scopes, and prune sole-owner nodes cleanly (#13587).

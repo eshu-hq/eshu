@@ -202,6 +202,49 @@ func TestGuardIndexKeyWritesCoversEverySchemaKey(t *testing.T) {
 	}
 }
 
+func TestUnanalyzedIndexWritesReportsIndexedRelationshipShapes(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name   string
+		cypher string
+		want   UnanalyzedIndexWrite
+	}{
+		{
+			name:   "unparsed_write_in_rel_map",
+			cypher: "UNWIND $rows AS row\nMATCH (a {uid: row.a}), (b {uid: row.b})\nMERGE (a)-[rel:SECRETS_IAM_ASSUMES_IAM_ROLE {bad_entry}]->(b)",
+			want:   UnanalyzedIndexWrite{Label: "SECRETS_IAM_ASSUMES_IAM_ROLE", Reason: UnanalyzedReasonUnparsedWrite},
+		},
+		{
+			name:   "unresolved_value_on_indexed_rel_prop",
+			cypher: "UNWIND $rows AS row\nMATCH (a {uid: row.a}), (b {uid: row.b})\nMERGE (a)-[rel:SECRETS_IAM_ASSUMES_IAM_ROLE]->(b)\nSET rel.scope_id = unknown_var",
+			want:   UnanalyzedIndexWrite{Label: "SECRETS_IAM_ASSUMES_IAM_ROLE", Reason: UnanalyzedReasonUnresolvedValue},
+		},
+		{
+			name:   "unbound_rel_type_with_pipe_alternation",
+			cypher: "UNWIND $rows AS row\nMATCH (a {uid: row.a}), (b {uid: row.b})\nCREATE (a)-[rel:SECRETS_IAM_ASSUMES_IAM_ROLE|OTHER]->(b)",
+			want:   UnanalyzedIndexWrite{Label: "SECRETS_IAM_ASSUMES_IAM_ROLE", Reason: UnanalyzedReasonUnboundLabel},
+		},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			refs, _ := UnanalyzedIndexWrites(tc.cypher)
+			found := false
+			for _, ref := range refs {
+				if ref == tc.want {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatalf("UnanalyzedIndexWrites() = %+v, want %+v", refs, tc.want)
+			}
+		})
+	}
+}
+
 // BenchmarkGuardIndexKeyWrites measures the guard's per-statement cost on the
 // hot shapes: a 500-row semantic Function batch (explicit SET fields), the same
 // batch as []map[string]string rows, and a 500-row canonical entity batch

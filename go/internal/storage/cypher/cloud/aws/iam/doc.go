@@ -16,8 +16,11 @@
 // secrets_iam_*_scope_id node prunes (falling back to surviving same-evidence
 // incident edges for pre-upgrade dual-scope nodes lacking n.scope_ids) that
 // plain-DELETE a SecretsIAM* node only when no owner remains and
-// NOT EXISTS { MATCH (n)-[]-() }. Shared nodes survive retract in either order
-// and never leak once all owners retract.
+// NOT EXISTS { MATCH (n)-[]-() }. Shared nodes with edges from each owning
+// scope survive retract in either order and prune cleanly once all owners
+// retract; an edgeless secondary owner converges once its primary-owner retract
+// runs after handoff (secondary-owner discovery is edge-anchored to avoid
+// full-label scans).
 //
 // The parent cypher package owns the shared Executor, Statement, Operation,
 // and retry contracts; this leaf imports them as sourcecypher and the parent

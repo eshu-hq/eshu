@@ -3,7 +3,8 @@
 AWS IAM edge writers (`can_assume_edge_writer.go`,
 `can_perform_edge_writer.go`, `escalation_edge_writer.go`,
 `instance_profile_role_edge_writer.go`) and the secrets/IAM graph
-writer (`secrets_graph_writer.go`) for vault-backed identity posture.
+writer (`secrets_graph_writer.go` and `secrets_graph_cypher.go`) for
+vault-backed identity posture.
 
 `SecretsIAMGraphWriter.WriteCloudAuthenticatesVaultRoleEdges` upserts
 `CloudResource -[SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]-> VaultAuthRole`
@@ -22,9 +23,11 @@ secondary owners and scope-retirement-demoted nodes whose `n.scope_id` is NULL),
 (3) indexed primary `secrets_iam_*_scope_id` node prunes (deriving fallback
 owners from surviving same-evidence incident edges for pre-upgrade dual-scope
 nodes lacking `n.scope_ids`) that plain-`DELETE` a `SecretsIAM*` node only when
-no owner remains and `NOT EXISTS { MATCH (n)-[]-() }`. Shared nodes and
-sibling-scope edges therefore survive concurrent writes and retracts in either
-order and are pruned cleanly once every owner retracts.
+no owner remains and `NOT EXISTS { MATCH (n)-[]-() }`. Shared nodes with edges
+from each owning scope survive concurrent writes and retracts in either order
+and prune cleanly once every owner retracts; because secondary-owner discovery
+is edge-anchored (zero label scans), an edgeless secondary owner converges once
+its own primary-owner retract runs after handoff.
 
 ## Consumers
 

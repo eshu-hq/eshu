@@ -239,7 +239,7 @@ ifa_fault_path_classify_file() {
 	scripts/lib/test-ifa-fault-injection-uses-service-account-cases.sh | scripts/lib/ifa_family_registry/rows/*_uses_service_account.sh | \
 	scripts/lib/ifa_family_registry_pins/uses_service_account.sh)
 		printf 'uses_service_account\n' ;;
-	go/internal/reducer/secretsiam/* | go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer*.go | \
+	go/internal/reducer/secretsiam/* | go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer*.go | go/internal/storage/cypher/cloud/aws/iam/secrets_graph_cypher*.go | \
 	scripts/lib/ifa_vault_family_live.sh)
 		printf 'authenticates_vault_role uses_vault_policy grants_secret_read assumes_iam_role uses_service_account\n' ;;
 	testdata/cassettes/builtfrom/* | go/tools/internal/ifa/testdata/builtfrom/* | \

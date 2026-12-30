@@ -40,8 +40,8 @@
 // oversized source value skips one node instead of failing the atomic write it
 // rides in. A new index is covered without touching any writer. The guard reads
 // the write shapes Eshu writers emit; UnanalyzedIndexWrites reports any write
-// to an indexed label in a shape it cannot read, so an unrecognized shape is
-// loud rather than silently unguarded.
+// to an indexed node label or relationship type in a shape it cannot read, so
+// an unrecognized shape is loud rather than silently unguarded.
 //
 // Leaf symbols (cypher, entity) in this package alias
 // github.com/eshu-hq/eshu-sdk/runtimecontract/graph for core callers

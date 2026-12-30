@@ -16,8 +16,9 @@ var excludedDirSegments = map[string]struct{}{
 
 // IsExcludedPath reports whether relativePath identifies a Crossplane test
 // fixture, example manifest, or Kustomize patch file that must be excluded
-// from Crossplane entity emission, intent triggers, redrive sweeps, and
-// correlation edges.
+// from Crossplane entity emission, redrive sweeps, and correlation edges
+// (satisfaction.triggerFact still triggers on excluded K8sResource facts so
+// prior SATISFIED_BY edges retract).
 //
 // Backslashes are normalized to forward slashes, surrounding whitespace is
 // trimmed, and leading "./" or "/" prefixes are stripped. An empty path
