@@ -75,7 +75,8 @@ writes nodes, edges, and bridges, then retracts:
 | Snapshot | Retract |
 |---|---|
 | `reconcile_complete` with `cluster_id`, no quarantined fact | stale edges cluster-wide, plus per-label desired-uid absent-node retract when `AbsentNodeRetractor` is wired (superseding `RetractStaleKubernetesTopologyNodes` under the 1:1 `scope_id`/`cluster_id` assumption; otherwise `RetractStaleKubernetesTopologyNodes` runs) |
-| `reconcile_complete` with `cluster_id`, quarantined fact(s) | stale edges from observed sources only; per-label desired-uid absent-node retract runs only for labels whose fact kind had zero quarantined facts (reported as `reconciliation="per_label"` with `absent_retract_labels` and `absent_retract_blocked_labels` when any label is swept); Postgres ownership pruning stays observed-only (`Complete: false`) and reconciles eventually once a zero-quarantine complete snapshot runs |
+| `reconcile_complete` with `cluster_id`, quarantined fact(s) | stale edges from observed sources only; per-label desired-uid absent-node retract runs only for labels whose fact kind had zero quarantined facts (reported as `reconciliation="per_label"` with `absent_retract_labels` and `absent_retract_blocked_labels` when any label is swept; a quarantined `kubernetes_live.warning` or unrecognized kind blocks all 9 labels fail-closed); Postgres ownership pruning stays observed-only (`Complete: false`) and reconciles eventually once a zero-quarantine complete snapshot runs |
+| partial snapshot (`reconcile_complete` false) with `cluster_id` | stale edges from observed sources only and Postgres ownership stays observed-only (`Complete: false`); when `AbsentNodeRetractor` is wired, `KubernetesGitOpsApplication` absent nodes retract by desired uid set (`reconciliation="per_label"`, `absent_retract_labels=["KubernetesGitOpsApplication"]`) ONLY when at least one concrete `KubernetesGitOpsApplication` was built, zero GitOps/warning/unrecognized facts were quarantined, and every `kubernetes_live.warning` is safe (`reason == "invalid_owner_reference"` or `resource_scope` in `crossplane_composites`, `crossplane_managed_resources`); any unsafe warning or quarantine fails closed into `absent_retract_blocked_labels=["KubernetesGitOpsApplication"]` |
 | anything else | stale edges from observed sources only; nodes kept |
 
 Bridges retract by desired set: each observed source keeps exactly the
@@ -103,7 +104,7 @@ repository generation moved.
 | `BridgeDependencies` | what the bridges need; its zero value keeps topology intra-cluster |
 | `CrossScopeLookup` / `CrossScopeSources` | the cross-scope read port and its composition of `CloudLookup`, `RepositoryLister`, `WorkloadInstanceLookup` |
 | `ResolveBridges` / `Bridges` | the bridge resolver and its rows, observed sources, skips, and Crossplane AWS ARN outcomes |
-| `Build` / `Snapshot` | the pure fact-to-row builder and its result |
+| `Build` / `Snapshot` / `CollectionWarning` | the pure fact-to-row builder, its result, and decoded collection warnings |
 | `DomainDefinition` | the additive domain definition |
 | `FactKinds` | the `kubernetes_live` kinds the domain loads |
 | `EvidenceSource` | the ownership stamp on every node and edge |

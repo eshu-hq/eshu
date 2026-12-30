@@ -83,11 +83,18 @@
 // quarantined facts, superseding RetractStaleKubernetesTopologyNodes on
 // complete snapshots and covering same-generation reopens and isolated kind
 // quarantines (reporting reconciliation="per_label" when quarantined facts
-// protect a subset of labels). Any other snapshot retracts stale edges only
-// from the sources it observed and keeps every node. Retracts run after the
-// writes, so a failure never removes current truth. Bridges retract by desired
-// set per observed source, plus a cluster-wide prior-generation sweep on a
-// complete snapshot.
+// protect a subset of labels). On a partial cluster snapshot carrying
+// cluster_id (without reconcile_complete), AbsentNodeRetractor may retract
+// absent KubernetesGitOpsApplication nodes strictly when at least one concrete
+// application was built, zero GitOps or warning facts were quarantined, and
+// every kubernetes_live.warning fact in the generation is proven non-GitOps
+// (invalid_owner_reference or allowlisted Crossplane scopes), reporting
+// reconciliation="per_label" while keeping stale-edge retraction observed-only
+// and ownership pruning disabled. Any other partial snapshot retracts stale
+// edges only from the sources it observed and keeps every node. Retracts run
+// after the writes, so a failure never removes current truth. Bridges retract
+// by desired set per observed source, plus a cluster-wide prior-generation
+// sweep on a complete snapshot.
 //
 // The package never imports the graph backend. The [Writer] port is
 // implemented by storage/cypher/kubernetes/topology.GraphWriter, and

@@ -20,8 +20,10 @@ func TestDomainKubernetesTopologyMaterializationIsKnown(t *testing.T) {
 func TestKubernetesTopologyMaterializationLogicVersionBumpedForOwnership(t *testing.T) {
 	t.Parallel()
 
-	// 3 (#13488): ownership derivation; 2 was cross-cluster syncs (#13458).
-	if KubernetesTopologyMaterializationLogicVersion != 4 {
-		t.Fatalf("KubernetesTopologyMaterializationLogicVersion = %d, want 4", KubernetesTopologyMaterializationLogicVersion)
+	// 5 (#13622): warning-gated partial-snapshot GitOps absent-node retraction;
+	// 4 (#13586): split-hub affinity + ApplicationSet exclusion;
+	// 3 (#13488): ownership derivation; 2 (#13458): cross-cluster syncs.
+	if KubernetesTopologyMaterializationLogicVersion != 5 {
+		t.Fatalf("KubernetesTopologyMaterializationLogicVersion = %d, want 5", KubernetesTopologyMaterializationLogicVersion)
 	}
 }

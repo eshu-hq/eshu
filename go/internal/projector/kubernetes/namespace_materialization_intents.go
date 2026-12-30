@@ -34,7 +34,8 @@ func BuildNamespaceMaterializationReducerIntent(
 	envelope, hasNamespaceFact := lookup.FirstOfKind(cloud.KubernetesNamespaceFactKind)
 	objectEnvelope, hasObjectFact := firstObjectFact(lookup)
 	payload := reconcileSnapshotPayload(scopeValue, generation)
-	if !hasNamespaceFact && !hasObjectFact && payload == nil {
+	reconcileComplete, _ := payload["reconcile_complete"].(bool)
+	if !hasNamespaceFact && !hasObjectFact && !reconcileComplete {
 		return projectorintent.ReducerIntent{}, false
 	}
 

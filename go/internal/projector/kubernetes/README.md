@@ -56,8 +56,13 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
   an empty generation, so the topology intent can always claim, and a cluster
   that emptied still retracts its edges. `TestTopologyIntentNeverOutlivesWorkloadIntent`
   pins the pairing. The topology and namespace builders share
-  `reconcileSnapshotPayload`, so a cluster-wide retract needs the same
-  complete-snapshot rule in both.
+  `reconcileSnapshotPayload`: complete cluster snapshots carry `cluster_id` and
+  `reconcile_complete=true` (enabling empty-snapshot triggers and cluster-wide
+  retraction), while partial cluster snapshots carry only `cluster_id` (without
+  `reconcile_complete`, so empty partial snapshots never trigger and
+  cluster-wide edge retraction and ownership pruning stay gated on
+  `reconcile_complete=true`, while the topology handler can perform
+  warning-gated per-label absent-node retraction).
 - Namespace facts, or any other `kubernetes_live` object fact (not
   relationship or warning facts alone), trigger one scope-keyed intent: the
   reducer also projects every object into `kubernetes_live_objects_current`,
