@@ -32,7 +32,7 @@ command -v git >/dev/null 2>&1 || fail "git is required"
 out="$(python3 "${generator}" --check 2>&1)" || fail "clean tree --check failed: ${out}"
 [[ "${out}" == *"registration current"* ]] || fail "clean tree acknowledgement missing: ${out}"
 fragment_count=0
-for fragment in "${repo_root}"/specs/live-tests.d/live-tests-readiness*.generated.yaml; do
+for fragment in "${repo_root}"/specs/ci/live-tests.d/live-tests-readiness*.generated.yaml; do
   fragment_count=$((fragment_count + 1))
   lines="$(wc -l <"${fragment}")"
   (( lines < 500 )) || fail "${fragment##*/} exceeds the file cap: ${lines} lines"
@@ -81,20 +81,20 @@ scratch_check() { python3 "${generator}" --root "${scratch}" --check 2>&1; }
 
 # Missing, duplicate, and orphan fragments must fail before any runner can
 # silently lose a proof; regeneration removes only generator-owned orphans.
-part4="${scratch}/specs/live-tests.d/live-tests-readiness-part4.generated.yaml"
+part4="${scratch}/specs/ci/live-tests.d/live-tests-readiness-part4.generated.yaml"
 mv "${part4}" "${part4}.saved"
 out="$(scratch_check)" && fail "missing fragment passed --check"
 [[ "${out}" == *"part4"* ]] || fail "missing fragment not named: ${out}"
 mv "${part4}.saved" "${part4}"
 manifest="${scratch}/specs/live-tests.v1.yaml"
 cp "${manifest}" "${manifest}.saved"
-printf '%s\n' '  - live-tests.d/live-tests-readiness-part4.generated.yaml' >>"${manifest}"
+printf '%s\n' '  - ci/live-tests.d/live-tests-readiness-part4.generated.yaml' >>"${manifest}"
 out="$(REPO_ROOT="${scratch}" LEDGER_PATH="${manifest}" bash "${ledger_validator}" 2>&1)" &&
   fail "duplicate fragment reference passed ledger validation"
 [[ "${out}" == *"duplicate fragment reference"* ]] || fail "duplicate reference misclassified: ${out}"
 mv "${manifest}.saved" "${manifest}"
 # part9 is the first non-enrolled part (drive/9299 enrolls base + parts 2-8).
-orphan_part="${scratch}/specs/live-tests.d/live-tests-readiness-part9.generated.yaml"
+orphan_part="${scratch}/specs/ci/live-tests.d/live-tests-readiness-part9.generated.yaml"
 cp "${part4}" "${orphan_part}"
 out="$(scratch_check)" && fail "orphan generated fragment passed --check"
 [[ "${out}" == *"orphan"* && "${out}" == *"part9"* ]] || fail "orphan fragment not named: ${out}"
@@ -265,7 +265,7 @@ rm "${unreg_file}"
 
 # orphan-red: a generated row naming a missing file fails the chained
 # ledger validator, and --check flags the drift independently.
-gen_fragment="${scratch}/specs/live-tests.d/live-tests-readiness.generated.yaml"
+gen_fragment="${scratch}/specs/ci/live-tests.d/live-tests-readiness.generated.yaml"
 printf '%s\n' \
   '  - file: go/does/not-exist-orphan_live_test.go' \
   '    tag: ~' \

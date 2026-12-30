@@ -9,7 +9,7 @@ a `go/parser`-only scan (scanned packages are never compiled or
 executed), validates the contract guards, checks the derived registry
 covers every live fact kind exposed by `internal/facts` family helpers,
 then writes the compact `specs/fact-kind-registry.v1.yaml`, the
-`specs/fact-kind-registry-contracts.d/` family/kind/binding shards and
+`specs/generated/fact-kind-registry-contracts.d/` family/kind/binding shards and
 catalog pages, the Go registry, and the package Markdown catalogue
 from the same declarations.
 

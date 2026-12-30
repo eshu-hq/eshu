@@ -94,7 +94,7 @@ type pullRequestFilter struct {
 // workflow, or its direct pull_request filter. An unreadable or unfiltered
 // workflow has the zero filter.
 func readPullRequestFilter(repoRoot, workflow string) pullRequestFilter {
-	fragmentPath := filepath.Join(repoRoot, "specs", "ci-pr-workflows.d", filepath.Base(workflow))
+	fragmentPath := filepath.Join(repoRoot, "specs", "ci", "pr-workflows.d", filepath.Base(workflow))
 	if fragment, err := os.ReadFile(fragmentPath); err == nil { // #nosec G304 -- basename-confined workflow from the committed registry
 		if definitions, parseErr := manifest.ParsePRPlanFragment(fragment); parseErr == nil {
 			for _, definition := range definitions {

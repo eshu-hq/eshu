@@ -153,7 +153,7 @@ func trustedPRWorkflowDefinitions(root string) ([]manifest.PRWorkflowDefinition,
 }
 
 func trustedCallablePRWorkflowDefinitions(root string, seen map[string]bool) ([]manifest.PRWorkflowDefinition, bool, error) {
-	dir := filepath.Join(root, "specs", "ci-pr-workflows.d")
+	dir := filepath.Join(root, "specs", "ci", "pr-workflows.d")
 	info, err := os.Stat(dir)
 	if os.IsNotExist(err) {
 		return nil, false, nil

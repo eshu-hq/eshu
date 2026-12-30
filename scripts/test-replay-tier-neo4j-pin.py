@@ -93,16 +93,16 @@ def require_golden_wired(trigger_sets: dict[str, set[str]],
 def live_trigger_sets(root: Path) -> tuple[dict[str, set[str]], re.Pattern[str]]:
     """Read the live replay-tier trigger sets with the production parsers."""
     workflow = (root / ".github/workflows/replay.yml").read_text()
-    registry = (root / "specs/ci-gates.d/gates-15.yaml").read_text()
-    fragment = (root / "specs/ci-pr-workflows.d/replay.yml"
+    registry = (root / "specs/ci/gates.d/gates-15.yaml").read_text()
+    fragment = (root / "specs/ci/pr-workflows.d/replay.yml"
                 ).read_text()
     prepr = (root / "scripts/dev/pre-pr.sh").read_text()
     sets = {
         ".github/workflows/replay.yml tier filter paths":
             verify_workflow_liveness(workflow),
-        "specs/ci-gates.d/gates-15.yaml replay-tier triggers":
+        "specs/ci/gates.d/gates-15.yaml replay-tier triggers":
             replay_gate_triggers(registry),
-        "specs/ci-pr-workflows.d/replay.yml paths":
+        "specs/ci/pr-workflows.d/replay.yml paths":
             workflow_paths(fragment, "replay.yml"),
     }
     return sets, _prepr_selector(prepr)
@@ -226,8 +226,8 @@ class Neo4jPinLockstepTest(unittest.TestCase):
 
     def test_removed_trigger_wiring_fails(self) -> None:
         wf = (ROOT / ".github/workflows/replay.yml").read_text()
-        reg = (ROOT / "specs/ci-gates.d/gates-15.yaml").read_text()
-        frag = (ROOT / "specs/ci-pr-workflows.d/replay.yml").read_text()
+        reg = (ROOT / "specs/ci/gates.d/gates-15.yaml").read_text()
+        frag = (ROOT / "specs/ci/pr-workflows.d/replay.yml").read_text()
         prepr = (ROOT / "scripts/dev/pre-pr.sh").read_text()
         live_sets, live_sel = live_trigger_sets(ROOT)
         head, marker, tail = wf.partition("            tier:\n")

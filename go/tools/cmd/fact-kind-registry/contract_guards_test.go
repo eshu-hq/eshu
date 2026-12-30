@@ -322,12 +322,12 @@ func MaterializeOther(kind string) bool { return kind == "other_resource" }
 // exact case-sensitive "<family>_" / "<directory>_" prefix once.
 func TestShardPathMapping(t *testing.T) {
 	cases := []struct{ got, want string }{
-		{kindShardPath("aws", "aws_resource"), "specs/fact-kind-registry-contracts.d/kinds/aws/resource.yaml"},
-		{kindShardPath("terraform_state", "terraform_state_resource"), "specs/fact-kind-registry-contracts.d/kinds/terraform_state/resource.yaml"},
-		{kindShardPath("ci_cd_run", "ci.run"), "specs/fact-kind-registry-contracts.d/kinds/ci_cd_run/ci.run.yaml"},
-		{kindShardPath("aws", "aws_aws_thing"), "specs/fact-kind-registry-contracts.d/kinds/aws/aws_thing.yaml"},
-		{bindingShardPath("aws/aws_cloud_image_materialization"), "specs/fact-kind-registry-contracts.d/bindings/aws/cloud_image_materialization.yaml"},
-		{bindingShardPath("reducer/other_handler"), "specs/fact-kind-registry-contracts.d/bindings/reducer/other_handler.yaml"},
+		{kindShardPath("aws", "aws_resource"), "specs/generated/fact-kind-registry-contracts.d/kinds/aws/resource.yaml"},
+		{kindShardPath("terraform_state", "terraform_state_resource"), "specs/generated/fact-kind-registry-contracts.d/kinds/terraform_state/resource.yaml"},
+		{kindShardPath("ci_cd_run", "ci.run"), "specs/generated/fact-kind-registry-contracts.d/kinds/ci_cd_run/ci.run.yaml"},
+		{kindShardPath("aws", "aws_aws_thing"), "specs/generated/fact-kind-registry-contracts.d/kinds/aws/aws_thing.yaml"},
+		{bindingShardPath("aws/aws_cloud_image_materialization"), "specs/generated/fact-kind-registry-contracts.d/bindings/aws/cloud_image_materialization.yaml"},
+		{bindingShardPath("reducer/other_handler"), "specs/generated/fact-kind-registry-contracts.d/bindings/reducer/other_handler.yaml"},
 	}
 	for _, tc := range cases {
 		if tc.got != tc.want {
@@ -339,17 +339,17 @@ func TestShardPathMapping(t *testing.T) {
 // TestValidateOutputSetGuards proves path and size guards fail on
 // planted violations and pass on a clean set.
 func TestValidateOutputSetGuards(t *testing.T) {
-	clean := []outputFile{{rel: "specs/fact-kind-registry-contracts.d/families/aws.yaml", data: []byte("x\n")}}
+	clean := []outputFile{{rel: "specs/generated/fact-kind-registry-contracts.d/families/aws.yaml", data: []byte("x\n")}}
 	if err := validateOutputSet(clean); err != nil {
 		t.Fatalf("clean output set rejected: %v", err)
 	}
-	big := []outputFile{{rel: "specs/fact-kind-registry-contracts.d/families/big.yaml", data: []byte(strings.Repeat("x\n", 500))}}
+	big := []outputFile{{rel: "specs/generated/fact-kind-registry-contracts.d/families/big.yaml", data: []byte(strings.Repeat("x\n", 500))}}
 	if err := validateOutputSet(big); err == nil || !strings.Contains(err.Error(), "lines") {
 		t.Fatalf("500-line output error = %v, want line-limit rejection", err)
 	}
 	dup := []outputFile{
-		{rel: "specs/fact-kind-registry-contracts.d/kinds/aws/resource.yaml", data: []byte("x\n")},
-		{rel: "specs/fact-kind-registry-contracts.d/kinds/aws/resource.yaml", data: []byte("y\n")},
+		{rel: "specs/generated/fact-kind-registry-contracts.d/kinds/aws/resource.yaml", data: []byte("x\n")},
+		{rel: "specs/generated/fact-kind-registry-contracts.d/kinds/aws/resource.yaml", data: []byte("y\n")},
 	}
 	if err := validateOutputSet(dup); err == nil || !strings.Contains(err.Error(), "is produced by more than one declaration") {
 		t.Fatalf("duplicate destination error = %v, want single-output duplicate rejection", err)
@@ -357,18 +357,18 @@ func TestValidateOutputSetGuards(t *testing.T) {
 		if !strings.Contains(err.Error(), "rename one source ID") {
 			t.Fatalf("duplicate destination error = %v, want rename-one-source-ID action", err)
 		}
-		if n := strings.Count(err.Error(), "specs/fact-kind-registry-contracts.d/kinds/aws/resource.yaml"); n != 1 {
+		if n := strings.Count(err.Error(), "specs/generated/fact-kind-registry-contracts.d/kinds/aws/resource.yaml"); n != 1 {
 			t.Fatalf("duplicate destination error names the output %d times, want once: %v", n, err)
 		}
 	}
 	conflict := []outputFile{
-		{rel: "specs/fact-kind-registry-contracts.d/kinds/aws", data: []byte("x\n")},
-		{rel: "specs/fact-kind-registry-contracts.d/kinds/aws/resource.yaml", data: []byte("y\n")},
+		{rel: "specs/generated/fact-kind-registry-contracts.d/kinds/aws", data: []byte("x\n")},
+		{rel: "specs/generated/fact-kind-registry-contracts.d/kinds/aws/resource.yaml", data: []byte("y\n")},
 	}
 	if err := validateOutputSet(conflict); err == nil || !strings.Contains(err.Error(), "directory prefix") {
 		t.Fatalf("file/dir conflict error = %v", err)
 	}
-	unsafe := []outputFile{{rel: "specs/fact-kind-registry-contracts.d/kinds/../evil.yaml", data: []byte("x\n")}}
+	unsafe := []outputFile{{rel: "specs/generated/fact-kind-registry-contracts.d/kinds/../evil.yaml", data: []byte("x\n")}}
 	if err := validateOutputSet(unsafe); err == nil || !strings.Contains(err.Error(), "unsafe path component") {
 		t.Fatalf("unsafe component error = %v", err)
 	}

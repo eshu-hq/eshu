@@ -171,7 +171,7 @@ func TestCallableFragmentOnlyChangeSelectsOwnFullJobs(t *testing.T) {
 	}
 	fragmentCount := 0
 	for _, def := range defs {
-		path := filepath.ToSlash(filepath.Join("specs", "ci-pr-workflows.d", def.File))
+		path := filepath.ToSlash(filepath.Join("specs", "ci", "pr-workflows.d", def.File))
 		if _, err := os.Stat(filepath.Join(reporoot.MustRoot(), path)); os.IsNotExist(err) {
 			continue
 		} else if err != nil {
@@ -245,7 +245,7 @@ func TestValidatePRPlanRejectsMissingAndUnsupportedOutputs(t *testing.T) {
 func TestTrustedPRWorkflowDefinitionsIncludeCallableFragment(t *testing.T) {
 	root := t.TempDir()
 	workflowDir := filepath.Join(root, ".github", "workflows")
-	fragmentDir := filepath.Join(root, "specs", "ci-pr-workflows.d")
+	fragmentDir := filepath.Join(root, "specs", "ci", "pr-workflows.d")
 	if err := os.MkdirAll(workflowDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +275,7 @@ func TestTrustedPRWorkflowDefinitionsIncludeCallableFragment(t *testing.T) {
 func TestTrustedPRWorkflowDefinitionsRejectDuplicateCallerStem(t *testing.T) {
 	root := t.TempDir()
 	workflowDir := filepath.Join(root, ".github", "workflows")
-	fragmentDir := filepath.Join(root, "specs", "ci-pr-workflows.d")
+	fragmentDir := filepath.Join(root, "specs", "ci", "pr-workflows.d")
 	for _, dir := range []string{workflowDir, fragmentDir} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
@@ -303,7 +303,7 @@ func TestTrustedPRWorkflowDefinitionsRejectManifestDrift(t *testing.T) {
 	} {
 		root := t.TempDir()
 		workflowDir := filepath.Join(root, ".github", "workflows")
-		fragmentDir := filepath.Join(root, "specs", "ci-pr-workflows.d")
+		fragmentDir := filepath.Join(root, "specs", "ci", "pr-workflows.d")
 		if err := os.MkdirAll(workflowDir, 0o755); err != nil {
 			t.Fatal(err)
 		}

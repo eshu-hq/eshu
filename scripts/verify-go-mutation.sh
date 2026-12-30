@@ -61,7 +61,7 @@
 # ESHU_MUTATION_BASE (default: origin/main; merge-base vs HEAD, then
 # diffed against the worktree),
 # ESHU_MUTATION_BASELINE (default:
-# <root>/specs/go-mutation-baseline.v1.txt),
+# <root>/specs/baselines/go-mutation-baseline.v1.txt),
 # ESHU_MUTATION_FILES ("rel.go[:lo-hi],..." to skip git; bare path
 # means all lines),
 # ESHU_MUTATION_MAX (mutant cap, default 50),
@@ -78,7 +78,7 @@ repo_root="$(cd "${ESHU_MUTATION_REPO_ROOT:-${script_root}}" && pwd -P)"
 module_dir="${ESHU_MUTATION_MODULE_DIR:-${repo_root}/go}"
 tool_dir="${ESHU_MUTATION_TOOL_DIR:-${repo_root}/tools/go-mutate}"
 base="${ESHU_MUTATION_BASE:-origin/main}"
-baseline="${ESHU_MUTATION_BASELINE:-${repo_root}/specs/go-mutation-baseline.v1.txt}"
+baseline="${ESHU_MUTATION_BASELINE:-${repo_root}/specs/baselines/go-mutation-baseline.v1.txt}"
 max_mutants="${ESHU_MUTATION_MAX:-50}"
 test_timeout="${ESHU_MUTATION_TEST_TIMEOUT:-300s}"
 

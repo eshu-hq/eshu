@@ -271,10 +271,10 @@ fi
 # The registry must watch every input the canon gate reads. The shared
 # agent material is installed from the eshu-agent-kit, so the kit version
 # pin is what selects the gate. Agent scripts moved to the kit.
-if rg -Fq '.agent-kit-version' -g 'gates-*.yaml' "$repo_root/specs/ci-gates.d" \
-  && rg -Fq 'scripts/verify-agent-canon.sh' -g 'gates-*.yaml' "$repo_root/specs/ci-gates.d" \
-  && rg -Fq 'scripts/test-verify-agent-hygiene.sh' -g 'gates-*.yaml' "$repo_root/specs/ci-gates.d" \
-  && rg -Fq 'scripts/ci/install-eshu-agent-kit.sh' -g 'gates-*.yaml' "$repo_root/specs/ci-gates.d"; then
+if rg -Fq '.agent-kit-version' -g 'gates-*.yaml' "$repo_root/specs/ci/gates.d" \
+  && rg -Fq 'scripts/verify-agent-canon.sh' -g 'gates-*.yaml' "$repo_root/specs/ci/gates.d" \
+  && rg -Fq 'scripts/test-verify-agent-hygiene.sh' -g 'gates-*.yaml' "$repo_root/specs/ci/gates.d" \
+  && rg -Fq 'scripts/ci/install-eshu-agent-kit.sh' -g 'gates-*.yaml' "$repo_root/specs/ci/gates.d"; then
   ok "agent-canon registry watches all policy and verifier inputs"
 else
   no "agent-canon registry must watch all policy and verifier inputs"
@@ -282,7 +282,7 @@ fi
 
 # The agent scripts (router, spawn guard, Cursor adapter) moved to the
 # eshu-agent-kit: none may remain referenced by the registry or workflow.
-if ! rg -q 'goal-role-router|guard-codex-spawn|test-codex-spawn-guard|test-goal-role-router|cursor-hook|cursor_hook_family|test-cursor-hooks' -g 'gates-*.yaml' "$repo_root/specs/ci-gates.d" \
+if ! rg -q 'goal-role-router|guard-codex-spawn|test-codex-spawn-guard|test-goal-role-router|cursor-hook|cursor_hook_family|test-cursor-hooks' -g 'gates-*.yaml' "$repo_root/specs/ci/gates.d" \
   && ! rg -q 'test-codex-spawn-guard|test-goal-role-router|test-cursor-hooks' "$repo_root/.github/workflows/contracts.yml" \
   && ! rg -q 'goal-role-router|guard-codex-spawn|cursor-hook' "$repo_root/.pre-commit-config.yaml"; then
   ok "agent scripts moved to the kit leave no registry, workflow, or pre-commit reference"

@@ -85,7 +85,7 @@
 // scripts/verify-*.sh is executed by exactly one workflow declares a
 // different ci.workflow (#5748) — when scripts/lib/trivy-skip-dirs.sh, the
 // shared skip-dirs derivation helper, is not provably wired to read
-// specs/trivy-skip-dirs.txt, the single authoritative skip-dirs list, or
+// specs/baselines/trivy-skip-dirs.txt, the single authoritative skip-dirs list, or
 // scripts/dev/trivy-fs-local.sh and security-scan.yml's trivy-fs job are not
 // each provably wired to INVOKE that helper — or when a gate's own local
 // script, or a scripts/ file that script sources, is matched by none of that

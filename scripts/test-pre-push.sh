@@ -326,7 +326,7 @@ case_j_out="$(
 # for each such row; the seeded pass drops `security` and must name gosec-changed.
 floor_rows_outside_categories() {
 	local cats="$1" f
-	for f in "${repo_root}"/specs/ci-gates.d/*.yaml; do
+	for f in "${repo_root}"/specs/ci/gates.d/*.yaml; do
 		awk -v cats="${cats}" '
 			/^  - id: / { id = $3; cat = ""; blocking = "" }
 			/^    category: / { cat = $2 }

@@ -18,12 +18,12 @@ READINESS_INVENTORIES = (
     f"{INVENTORY_DIR}/readiness_a.json", f"{INVENTORY_DIR}/readiness_b.json",
 )
 CONTENTION_INVENTORY = "scripts/lib/reducer_contention_inventory.json"
-LIVE_TESTS_DIR = "specs/live-tests.d"
+LIVE_TESTS_DIR = "specs/ci/live-tests.d"
 CONTRACT_SPEC = "scripts/lib/postgres_scheduled_contract.py"
-PR_WORKFLOW_SPEC = "specs/ci-pr-workflows.d/live-postgres.yml"
+PR_WORKFLOW_SPEC = "specs/ci/pr-workflows.d/live-postgres.yml"
 POSTGRES_STORAGE_PREFIX = "go/internal/storage/postgres/"
 LOCKSTEP_GENERATED_GO = "go/tools/internal/cigates/dorny/manifest_generated.go"
-LOCKSTEP_MANIFEST_TXT = "specs/ci-docs-lockstep-paths.txt"
+LOCKSTEP_MANIFEST_TXT = "specs/baselines/ci-docs-lockstep-paths.txt"
 LOCKSTEP_GENERATOR_SH = "scripts/generate-ci-lockstep.sh"
 
 AGENTS_DOC = "AGENTS.md"

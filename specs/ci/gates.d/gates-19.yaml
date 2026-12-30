@@ -1,0 +1,198 @@
+version: v1
+gates:
+  # ─── FUZZ AND FORMAL MODELS (#12040) ─────────────────────────────────────
+
+  - id: go-fuzz-runner
+    name: Go fuzz runner self-test
+    category: hygiene
+    layer: hygiene
+    purpose: "Proves the fuzz runner discovers every Fuzz target dynamically, captures a crasher input, scopes PR runs to changed packages, and fails closed on an empty run."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "scripts/ci/run-go-fuzz.sh"
+      - "scripts/ci/test-run-go-fuzz.sh"
+      - "scripts/verify-parser-fuzz-coverage.sh"
+      - "scripts/test-verify-parser-fuzz-coverage.sh"
+      - "scripts/parser-fuzz-baseline.txt"
+      - "scripts/testdata/run-go-fuzz-ast-census.go"
+      - ".github/workflows/go-quality.yml"
+      - "specs/ci/pr-workflows.d/go-quality.yml"
+      # A new Fuzz target lands in a test file; the self-test's census must
+      # prove discovery finds it on the pull request that adds it.
+      - "go/**/*_test.go"
+    local:
+      command: "bash scripts/ci/test-run-go-fuzz.sh"
+      test_command: ""
+    ci:
+      workflow: go-quality.yml
+      job: "Go fuzz runner self-test"
+    requirements:
+      - go
+    ci_only_reason: ""
+
+  - id: go-fuzz
+    name: Go fuzz (changed targets on PRs, all targets nightly)
+    category: exactness
+    layer: secondary
+    purpose: "Fuzzes touched go/ targets 10s each, all 2m nightly. Hangs are reported only when one input runs past 10s before the budget ends: never in the 10s PR/push lane."
+    tier: ci-heavy
+    blocking: false
+    triggers:
+      - "go/**"
+      - "scripts/ci/run-go-fuzz.sh"
+      - "scripts/ci/go-mod-download-retry.sh"
+      - ".github/workflows/go-quality.yml"
+      - "specs/ci/pr-workflows.d/go-quality.yml"
+    ci:
+      workflow: go-quality.yml
+      job: "Go fuzz"
+    requirements:
+      - go
+      - network
+    ci_only_reason: "fuzzing is time-boxed and not repeatable run to run, so it reports rather than blocks; the blocking go-fuzz-runner row proves the runner itself, and `bash scripts/ci/run-go-fuzz.sh` runs it locally"
+    # A failing target uploads its log and crasher inputs as an artifact.
+
+  - id: formal-tlc
+    name: TLA+ queue and lease models (TLC)
+    category: exactness
+    layer: contract
+    purpose: "TLC-checks specs/formal for no-double-claim, fencing-monotonic, no-orphan-activation and no-lost-reopen; each spec needs its Mermaid stateDiagram-v2."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "specs/formal/**"
+      - "scripts/verify-formal-specs.sh"
+      - "scripts/lib/gate-fix-hint.sh"
+      - "scripts/lib/tla_trace_convert.py"
+      - "scripts/ci/install-tla-toolchain.sh"
+      - "go/internal/storage/postgres/queue/reducer/leases.go"
+      - "go/internal/storage/postgres/queue/reducer/ack.go"
+      - "go/internal/storage/postgres/queue/reducer/queue.go"
+      - "go/internal/storage/postgres/queue/reducer/replay.go"
+      - "go/internal/storage/postgres/queue/projector/sql.go"
+      - "go/internal/storage/postgres/queue/projector/ack.go"
+      - "go/internal/storage/postgres/queue/projector/queue.go"
+      - "go/internal/storage/postgres/queue/projector/scan.go"
+      - "go/internal/storage/postgres/queue/projector/claim_sql.go"
+      - "go/internal/storage/postgres/queue/projector/claim_pool_sql.go"
+      - "go/internal/storage/postgres/queue/projector/marker_fence_sql.go"
+      - "go/internal/storage/postgres/queue/projector/recovery_replay.go"
+      - "go/internal/storage/postgres/recovery.go"
+      - "go/internal/storage/postgres/generation_freshness_reproject.go"
+      - "go/internal/storage/postgres/retention/generation/sql.go"
+      - "go/internal/storage/postgres/rebuild/reset/refinalize.go"
+      - "go/internal/storage/postgres/retention/generation/store.go"
+      - "go/internal/storage/postgres/retention/generation/chunk_predrain_batch.go"
+      - "go/internal/storage/postgres/retention/generation/chunk_query.go"
+      - "go/internal/storage/postgres/retention/generation/relock.go"
+      - "go/internal/storage/postgres/search/index/retention/sql.go"
+      - "go/internal/storage/postgres/queue/replay_allowance.go"
+      - "go/internal/storage/postgres/queue/projector/admission_budget_sql.go"
+      - "go/internal/storage/postgres/queue/projector/delta_baseline.go"
+      - "go/internal/storage/postgres/poison/liveness_sql.go"
+      - "go/internal/storage/postgres/queue/projector/zombie_heal.go"
+      - "go/internal/storage/postgres/retention/statements/**"
+      - "go/internal/storage/postgres/migrations/001_baseline.sql"
+      - "go/internal/reducer/container/image/identity/support_writer.go"
+      - "go/internal/reducer/container/image/identity/writer_atomic.go"
+      - "go/internal/storage/postgres/activation/sql.go"
+      - "go/internal/storage/postgres/generation_freshness.go"
+      - "go/internal/storage/postgres/generation_liveness_sql.go"
+      - "go/internal/storage/postgres/gomodules/fence.go"
+      - "go/internal/storage/postgres/ingestion_queries.go"
+      - "go/internal/storage/postgres/internal/pgshared/**"
+      - "go/internal/storage/postgres/rebuild/reset/reset.go"
+      - "go/internal/storage/postgres/queue/reducer/claim_stale_gate_sql.go"
+      - "go/internal/storage/postgres/reducer_generation_filter_sql.go"
+      - "go/internal/storage/postgres/queue/reducer/batch.go"
+      - "go/internal/storage/postgres/queue/reducer/batch_claim_gates.go"
+      - "go/internal/storage/postgres/queue/reducer/batch_locked_arms.go"
+      - "go/internal/storage/postgres/queue/reducer/batch_query.go"
+      - "go/internal/storage/postgres/queue/reducer/completion_owed.go"
+      - "go/internal/storage/postgres/queue/reducer/digest_replay.go"
+      - "go/internal/storage/postgres/queue/reducer/readiness_sql.go"
+      - "go/internal/storage/postgres/queue/reducer/replay_schedule.go"
+      - "go/internal/storage/postgres/queue/reducer/retouch.go"
+      - "go/internal/storage/postgres/queue/reducer/narrow.go"
+      - "go/internal/storage/postgres/queue/reducer/producer_terminal.go"
+      - "go/internal/storage/postgres/queue/reducer/store.go"
+      - "go/internal/storage/postgres/queue/reducer/winners_wake.go"
+      - "go/internal/storage/postgres/relationship_store_completion_wake.go"
+      - "go/internal/storage/postgres/relationship_store_resolved.go"
+      - "go/internal/storage/postgres/retirement/store/fence_sql.go"
+      - "go/internal/storage/postgres/retirement/store/purge_sql.go"
+      - "go/internal/storage/postgres/schema_container_image_identity_cutover.go"
+      - "go/internal/storage/postgres/scope/completion/fanout.go"
+      - "go/internal/storage/postgres/queue/reducer/service_catalog_runtime_retrigger.go"
+      - "go/internal/storage/postgres/supply/fanout/fanout.go"
+      - "go/internal/storage/postgres/supply/fanout/clear.go"
+      - "go/internal/storage/postgres/supply/fanout/inflight.go"
+      - "go/internal/storage/postgres/supply/fanout/reopen.go"
+      - "go/internal/storage/postgres/supply/fanout/reopen_enqueue.go"
+      - "go/internal/storage/postgres/supply/evidence/manifest_stamp.go"
+      - "go/internal/storage/postgres/queue/reducer/value_flow_refresh_ack.go"
+      - "go/internal/storage/postgres/vulnerability/nvd_baseline_undrained_generations.go"
+      - "go/internal/storage/postgres/vulnerability_suppression_store.go"
+      - "go/internal/reducer/contract/cross_scope_targeting.go"
+      - "go/internal/storage/postgres/backfill/reopen_fingerprint_sql.go"
+      - "go/internal/storage/postgres/backfill/reopen_sql.go"
+      - "go/internal/storage/postgres/facts/keys/indexes.go"
+      - "go/internal/storage/postgres/freshness/links/journal_sql.go"
+      - "go/internal/storage/postgres/generation_projected_commit.go"
+      - "go/internal/storage/postgres/queue/reopen_stamp.go"
+      - "go/internal/storage/postgres/reducer_generation_sweep_sql.go"
+      - "go/internal/storage/postgres/relationship_schema.go"
+      - "go/internal/storage/postgres/repository_retirements_derived.go"
+      - "go/internal/storage/postgres/schema_container_image_identity_claim_epoch.go"
+      - "go/internal/storage/postgres/scope/completion/fanout_marker_count.go"
+      - "go/internal/storage/postgres/supply/fanout/reopen_merge.go"
+      - "go/internal/storage/postgres/supply/fanout/stamp_cover.go"
+      - "go/internal/storage/postgres/queue/reducer/claim_scan.go"
+      - "go/internal/storage/postgres/queue/reducer/batch_claim_funnel.go"
+      - "go/internal/storage/postgres/queue/reducer/helpers.go"
+      - "go/internal/storage/postgres/queue/reducer/narrow_bound.go"
+      - "go/internal/storage/postgres/queue/projector/admission_budget.go"
+      - "specs/queue-contract-coverage.v1.yaml"
+      - ".github/workflows/formal-tlc.yml"
+      - "specs/ci/pr-workflows.d/formal-tlc.yml"
+    local:
+      command: "bash scripts/verify-formal-specs.sh"
+      test_command: ""
+    ci:
+      workflow: formal-tlc.yml
+      job: "Formal TLC model check"
+    requirements:
+      - network
+    ci_only_reason: ""
+    # The pinned JRE and tla2tools.jar are downloaded and sha256-checked by
+    # scripts/ci/install-tla-toolchain.sh (cached under ESHU_TLA_TOOLS_DIR,
+    # default ~/.cache/eshu/tla-toolchain), hence `network`. A PR that
+    # changes a modeled transition updates the spec and its README diagram.
+
+  - id: formal-tlc-self-test
+    name: TLA+ gate seeded RED/GREEN mirror
+    category: exactness
+    layer: contract
+    purpose: "Clean models pass, each seeded mutant fails on its named property; bad xfail pins, weakened clean cfgs, parse errors, missing diagrams, and bad checksums fail."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "specs/formal/**"
+      - "scripts/verify-formal-specs.sh"
+      - "scripts/lib/gate-fix-hint.sh"
+      - "scripts/lib/tla_trace_convert.py"
+      - "scripts/test-tla-trace-convert.sh"
+      - "scripts/test-verify-formal-specs.sh"
+      - "scripts/ci/install-tla-toolchain.sh"
+      - ".github/workflows/formal-tlc.yml"
+      - "specs/ci/pr-workflows.d/formal-tlc.yml"
+    local:
+      command: "bash scripts/test-verify-formal-specs.sh"
+      test_command: ""
+    ci:
+      workflow: formal-tlc.yml
+      job: "Formal TLC gate self-test"
+    requirements:
+      - network
+    ci_only_reason: ""

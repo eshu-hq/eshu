@@ -15,8 +15,8 @@ from ifa_scheduled_manifest import NEO4J_DIGEST, POSTGRES_DIGEST
 INVENTORY = Path(__file__).with_name("ifa_scheduled_inventory.json")
 RUNNER = Path("scripts/run-ifa-scheduled-proofs.sh")
 WORKFLOW = Path(".github/workflows/ifa-proofs.yml")
-FRAGMENT = Path("specs/ci-pr-workflows.d/ifa-proofs.yml")
-WORKFLOW_SHA256 = "29e2ea2d5974761575938783a9bd5b6859f12a4dd58cb8c6bc689aca017e7ce5"
+FRAGMENT = Path("specs/ci/pr-workflows.d/ifa-proofs.yml")
+WORKFLOW_SHA256 = "05cae999dea052a9eb74311102876bd2d7c693ba6a2fb6b59ad24527002e5d2e"
 RUNNER_SHA256 = "f4b193bad00283dccaeb061bc3d82226c060ae33cc438b69400a75625d3ed616"
 TEST_PATTERN = re.compile(r"^func (Test\w+)\(", re.MULTILINE)
 SOURCE_PATHS = frozenset((
@@ -31,7 +31,7 @@ SOURCE_PATHS = frozenset((
 ))
 PR_EXTRA_PATHS = frozenset((
     ".github/workflows/ifa-proofs.yml",
-    "specs/ci-pr-workflows.d/ifa-proofs.yml",
+    "specs/ci/pr-workflows.d/ifa-proofs.yml",
     "go/go.mod",
     "go/go.sum",
     "scripts/ci/go-mod-download-retry.sh",
@@ -49,7 +49,7 @@ PR_EXTRA_PATHS = frozenset((
     "scripts/verify-live-tests-ledger.sh",
     "scripts/test-verify-live-tests-ledger.sh",
     "specs/live-tests.v1.yaml",
-    *(f"specs/live-tests.d/live-tests-0{number}.yaml" for number in range(1, 7)),
+    *(f"specs/ci/live-tests.d/live-tests-0{number}.yaml" for number in range(1, 7)),
     "go/tools/internal/replay/offlinetier/postgres_test.go",
     "go/tools/internal/replay/offlinetier/delta_tier_live_test.go",
     "go/tools/internal/replay/offlinetier/repo_dependency_proof_database_live_test.go",

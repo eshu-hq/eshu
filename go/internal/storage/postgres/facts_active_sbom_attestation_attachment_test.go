@@ -90,7 +90,7 @@ func TestListActiveSBOMAttestationAttachmentFactsQueryIsDigestBoundedAndPaged(t 
 }
 
 // TestListActiveSBOMAttestationAttachmentFactsCollectorKindsMatchRegistry reads
-// specs/fact-kind-registry-contracts.d/kinds/ for all nine fact kinds queried
+// specs/generated/fact-kind-registry-contracts.d/kinds/ for all nine fact kinds queried
 // by listActiveSBOMAttestationAttachmentFactsQuery and asserts that every
 // registered producer maps to a collector_kind allowed in eligible_scopes
 // (#12901). Adding a new producer for any of these kinds fails this test
@@ -98,7 +98,7 @@ func TestListActiveSBOMAttestationAttachmentFactsQueryIsDigestBoundedAndPaged(t 
 func TestListActiveSBOMAttestationAttachmentFactsCollectorKindsMatchRegistry(t *testing.T) {
 	t.Parallel()
 
-	shardRoot := reporoot.Join(t, "specs", "fact-kind-registry-contracts.d", "kinds")
+	shardRoot := reporoot.Join(t, "specs", "generated", "fact-kind-registry-contracts.d", "kinds")
 
 	type registryKindShard struct {
 		Kind      string   `yaml:"kind"`

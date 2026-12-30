@@ -108,7 +108,7 @@ func TestRequiredGates_ReplayTierIsBlockingAndWatchesReducerReplayProof(t *testi
 	if !found {
 		t.Fatal("replay-tier is the blocking Neo4j proof gate but no reducer replay proof selects it")
 	}
-	workflowPath := filepath.Join("..", "..", "..", "..", "specs", "ci-pr-workflows.d", "replay.yml")
+	workflowPath := filepath.Join("..", "..", "..", "..", "specs", "ci", "pr-workflows.d", "replay.yml")
 	workflow, readErr := os.ReadFile(workflowPath)
 	if readErr != nil {
 		t.Fatalf("ReadFile(%q): %v", workflowPath, readErr)

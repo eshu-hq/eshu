@@ -5,7 +5,7 @@
 # verify-go-deadcode.sh -- whole-program deadcode ratchet over go/cmd/... and
 # go/tools/internal/devcmd/... plus a scoped internal/testutil reachability pass
 # (#12383, #12627). Runs golang.org/x/tools/cmd/deadcode against the committed
-# baseline specs/go-deadcode-baseline.v1.txt and fails only on NEWLY
+# baseline specs/baselines/go-deadcode-baseline.v1.txt and fails only on NEWLY
 # unreachable functions, so audited debt cannot grow while old findings stay
 # grandfathered until pruned.
 #
@@ -32,7 +32,7 @@
 # is the repository root (default: this script's repository),
 # ESHU_DEADCODE_MODULE_DIR the Go module to analyze (default:
 # <root>/go), ESHU_DEADCODE_BASELINE the baseline file (default:
-# <root>/specs/go-deadcode-baseline.v1.txt), ESHU_DEADCODE_PKGS the
+# <root>/specs/baselines/go-deadcode-baseline.v1.txt), ESHU_DEADCODE_PKGS the
 # package list (default: ./cmd/... ./internal/devcmd/...), ESHU_DEADCODE_BIN
 # the binary, ESHU_DEADCODE_VERSION the pin for the fallback install,
 # ESHU_DEADCODE_MEMINFO the meminfo file (default /proc/meminfo),
@@ -94,7 +94,7 @@ script_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # directory differs from the recorded one, so every line reads as new.
 repo_root="$(cd "${ESHU_DEADCODE_REPO_ROOT:-${script_root}}" && pwd -P)"
 module_dir="${ESHU_DEADCODE_MODULE_DIR:-${repo_root}/go}"
-baseline="${ESHU_DEADCODE_BASELINE:-${repo_root}/specs/go-deadcode-baseline.v1.txt}"
+baseline="${ESHU_DEADCODE_BASELINE:-${repo_root}/specs/baselines/go-deadcode-baseline.v1.txt}"
 pkgs="${ESHU_DEADCODE_PKGS:-./cmd/... ./internal/devcmd/...}"
 # Default runs split by module (devcmd moved to go/tools); overrides stay single-module.
 default_scope=0; tools_pkgs="./cmd/... ./internal/devcmd/..."

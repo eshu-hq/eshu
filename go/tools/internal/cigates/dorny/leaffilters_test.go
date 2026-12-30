@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// TestDocsSetPatternsMatchDocsset pins specs/ci-docs-set-patterns.txt to the
+// TestDocsSetPatternsMatchDocsset pins specs/baselines/ci-docs-set-patterns.txt to the
 // Go docs set it generates: same patterns, same order. The generated leaf
 // filter negates exactly these, so a drift between the spec and docsset.go
 // would silently split CI and local selection.
@@ -22,7 +22,7 @@ func TestDocsSetPatternsMatchDocsset(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !slices.Equal(patterns, docsSetPatterns) {
-		t.Fatalf("specs/ci-docs-set-patterns.txt = %q, want docsset.go %q", patterns, docsSetPatterns)
+		t.Fatalf("specs/baselines/ci-docs-set-patterns.txt = %q, want docsset.go %q", patterns, docsSetPatterns)
 	}
 }
 
@@ -45,7 +45,7 @@ func TestGenerateLeafCodeFilter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := leafFilterHeader("specs/ci-docs-set-patterns.txt") +
+	want := leafFilterHeader("specs/baselines/ci-docs-set-patterns.txt") +
 		"code:\n" +
 		"  - '**'\n" +
 		"  - '!docs/**'\n" +
@@ -83,7 +83,7 @@ func TestGenerateLeafLockstepFilter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := leafFilterHeader("specs/ci-docs-lockstep-paths.txt") +
+	want := leafFilterHeader("specs/baselines/ci-docs-lockstep-paths.txt") +
 		"lockstep:\n" +
 		"  - 'AGENTS.md'\n" +
 		"  - 'docs/public/guide.md'\n"
@@ -114,8 +114,8 @@ func TestCheckLeafFilterFreshness(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("specs/ci-docs-set-patterns.txt", "docs/**\n**/*.md\n")
-	write("specs/ci-docs-lockstep-paths.txt", "AGENTS.md\n")
+	write("specs/baselines/ci-docs-set-patterns.txt", "docs/**\n**/*.md\n")
+	write("specs/baselines/ci-docs-lockstep-paths.txt", "AGENTS.md\n")
 	code, err := GenerateLeafCodeFilter([]string{"docs/**", "**/*.md"})
 	if err != nil {
 		t.Fatal(err)
@@ -149,10 +149,10 @@ func TestCheckLeafFilterFreshnessSkipsBareFixtures(t *testing.T) {
 		t.Fatalf("bare fixture rejected: %v", errs)
 	}
 	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, "specs"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "specs", "baselines"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "specs", "ci-docs-lockstep-paths.txt"), []byte("AGENTS.md\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "specs", "baselines", "ci-docs-lockstep-paths.txt"), []byte("AGENTS.md\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if errs := CheckLeafFilterFreshness(root); len(errs) == 0 {

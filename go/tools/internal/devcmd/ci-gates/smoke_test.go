@@ -249,7 +249,7 @@ func TestSmokeSubsetAllHeavyIsEmpty(t *testing.T) {
 
 func TestProbeSmoke_PRPlanManifestDeltaRefuses(t *testing.T) {
 	t.Parallel()
-	runner := &mappedGHRunner{routes: smokeRoutes(compareJSON("specs/ci-pr-workflows.d/frontend.yaml"))}
+	runner := &mappedGHRunner{routes: smokeRoutes(compareJSON("specs/ci/pr-workflows.d/frontend.yaml"))}
 	got, err := probeSmoke(context.Background(), runner, "eshu-hq/eshu", 42, reuseHeadSHA,
 		[]string{"go/tools/internal/devcmd/ci-gates/reuse.go"}, false,
 		[]string{"go-core-complete", "go-race-complete", "required-gates-complete"})

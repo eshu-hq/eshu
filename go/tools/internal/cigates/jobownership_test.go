@@ -22,7 +22,7 @@ func TestJobOwnershipCallableCarrierRequiresTrustedLeaf(t *testing.T) {
 		"  build:\n    runs-on: ubuntu-latest\n    steps: []\n")
 	fragment := "schema_version: 1\nworkflows:\n- file: build.yml\n  name: Build\n" +
 		"  synchronize: true\n  jobs: [build]\n"
-	fragmentPath := filepath.Join(root, "specs", "ci-pr-workflows.d", "build.yml")
+	fragmentPath := filepath.Join(root, "specs", "ci", "pr-workflows.d", "build.yml")
 	if err := os.MkdirAll(filepath.Dir(fragmentPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestJobOwnershipCallableCarrierRequiresTrustedLeaf(t *testing.T) {
 	if errs := ownershipErrors(t, root, reg); len(errs) != 0 {
 		t.Fatalf("trusted callable carrier should be covered: %v", errs)
 	}
-	altFragmentPath := filepath.Join(root, "specs", "ci-pr-workflows.d", "build.yaml")
+	altFragmentPath := filepath.Join(root, "specs", "ci", "pr-workflows.d", "build.yaml")
 	if err := os.Rename(fragmentPath, altFragmentPath); err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestJobOwnershipYAMLCallableLeaf(t *testing.T) {
 		"  call-build:\n    uses: ./.github/workflows/build.yaml\n")
 	writeWorkflow(t, root, "build.yaml", "name: Build\non: [workflow_call]\njobs:\n"+
 		"  build:\n    runs-on: ubuntu-latest\n    steps: []\n")
-	fragmentPath := filepath.Join(root, "specs", "ci-pr-workflows.d", "build.yml")
+	fragmentPath := filepath.Join(root, "specs", "ci", "pr-workflows.d", "build.yml")
 	if err := os.MkdirAll(filepath.Dir(fragmentPath), 0o755); err != nil {
 		t.Fatal(err)
 	}

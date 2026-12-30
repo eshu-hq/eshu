@@ -776,7 +776,7 @@ coverage:
   # skip is FirstGeneration), so it earns a real scenario row. The cited live
   # regression drives a DeltaProjection=true cycle through the production
   # writer and proves the stale edge is retracted; it is enrolled in the live
-  # ledger (specs/live-tests.d/live-tests-04.yaml) and runs under the
+  # ledger (specs/ci/live-tests.d/live-tests-04.yaml) and runs under the
   # live-backend-tests gate against real backends.
   - {surface: retractable_edge:MATCHES_STATE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/tfstate/state_match_edge_retract_delta_live_test.go, proof_gate: live-backend-tests}
   # Workload/cloud usage edges (#4367 sibling, #5152): both

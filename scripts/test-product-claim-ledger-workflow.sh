@@ -4,7 +4,7 @@ set -euo pipefail
 repo_root="$(git rev-parse --show-toplevel)"
 workflow="${repo_root}/.github/workflows/contracts.yml"
 caller="${repo_root}/.github/workflows/test.yml"
-fragment="${repo_root}/specs/ci-pr-workflows.d/contracts.yml"
+fragment="${repo_root}/specs/ci/pr-workflows.d/contracts.yml"
 
 failures=0
 

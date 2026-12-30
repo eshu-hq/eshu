@@ -358,11 +358,11 @@ else
 	bad "test.yml docs-helm-hygiene must NOT be code-gated (it is the docs build)"
 fi
 
-run_docs_planner_checks "${t}" "${wf}/build.yml" "${repo_root}/specs/ci-pr-workflows.d/build.yml" "${repo_root}/scripts/ci/assert-go-complete.sh"
+run_docs_planner_checks "${t}" "${wf}/build.yml" "${repo_root}/specs/ci/pr-workflows.d/build.yml" "${repo_root}/scripts/ci/assert-go-complete.sh"
 
-run_docs_set_checks "${t}" "${s}" "${m}" "${repo_root}/specs/ci-pr-workflows.d"
+run_docs_set_checks "${t}" "${s}" "${m}" "${repo_root}/specs/ci/pr-workflows.d"
 
-run_lockstep_checks "${t}" "${s}" "${m}" "${repo_root}/specs/ci-docs-lockstep-paths.txt"
+run_lockstep_checks "${t}" "${s}" "${m}" "${repo_root}/specs/baselines/ci-docs-lockstep-paths.txt"
 
 # --- #5818 regression guard 1: the `code` filter has ONE source. #5818
 # happened because the fix (excluding a nested markdown tree) only needed to

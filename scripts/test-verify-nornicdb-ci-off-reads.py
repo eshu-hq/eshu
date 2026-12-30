@@ -137,7 +137,7 @@ class UnreadableFileTest(ShapeTest):
     def test_unreadable_registry_fragment_fails_with_a_message(self) -> None:
         """RED: invalid UTF-8 in a registry fragment."""
         root = self.build(workflow(run_step("echo hi")))
-        (root / "specs/ci-gates.d/gates-01.yaml").write_bytes(b"version: \xff\n")
+        (root / "specs/ci/gates.d/gates-01.yaml").write_bytes(b"version: \xff\n")
         self.assert_cannot_read(root, "gates-01.yaml")
 
     def test_readable_files_pass(self) -> None:

@@ -129,7 +129,7 @@ YAML
 
 test_ifa_fault_failure_artifact_contract() {
 	local workflow="${repo_root}/.github/workflows/ifa-proofs.yml"
-	local fragment="${repo_root}/specs/ci-pr-workflows.d/ifa-proofs.yml"
+	local fragment="${repo_root}/specs/ci/pr-workflows.d/ifa-proofs.yml"
 	local caller="${repo_root}/.github/workflows/test.yml"
 	local needle shard_n
 	shard_n="$(rg --only-matching --replace '$1' '^readonly IFA_FAULT_SHARD_DEFAULT_N=([0-9]+)$' "${repo_root}/scripts/lib/ifa_fault_shard.sh")" \
@@ -227,7 +227,7 @@ test_ifa_fault_failure_artifact_contract() {
 		|| fail "failure diagnostics do not record unavailable backend source revision honestly"
 	# The accepted NornicDB image is the CI image ledger's runtime pin, so a
 	# ledger repin that skips the diagnostics profile fails here (#11706).
-	ledger_nornicdb_image="$(jq -er '[.runtime_allowlist[] | select(test("/nornicdb-amd64-cpu:"))] | if length == 1 then .[0] else error("expected exactly one NornicDB runtime pin") end' "${repo_root}/specs/ci-images.v1.json")" \
+	ledger_nornicdb_image="$(jq -er '[.runtime_allowlist[] | select(test("/nornicdb-amd64-cpu:"))] | if length == 1 then .[0] else error("expected exactly one NornicDB runtime pin") end' "${repo_root}/specs/ci/images.v1.json")" \
 		|| fail "the CI image ledger does not carry exactly one NornicDB runtime pin"
 	rg --fixed-strings --quiet -- "${ledger_nornicdb_image}" "${diagnostics_lib}" \
 		|| fail "failure diagnostics do not require the CI image ledger's immutable backend index"
@@ -248,7 +248,7 @@ test_ifa_fault_failure_artifact_contract() {
 	rg --quiet 'call-ifa-proofs:.*uses: ./\.github/workflows/ifa-proofs.yml' "${caller}" &&
 	rg --quiet "if: .*contains\(fromJSON\(inputs.plan_jobs || '\[\]'\), 'fault-injection'\)" "${workflow}" \
 		|| fail "planned PR does not route fault injection to the selected job"
-	rg --fixed-strings --quiet --glob 'gates-*.yaml' -- '"go/internal/storage/cypher/fault/executor/*.go"' "${repo_root}/specs/ci-gates.d" \
+	rg --fixed-strings --quiet --glob 'gates-*.yaml' -- '"go/internal/storage/cypher/fault/executor/*.go"' "${repo_root}/specs/ci/gates.d" \
 		|| fail "CI registry does not trigger on every fault-executor module"
 }
 

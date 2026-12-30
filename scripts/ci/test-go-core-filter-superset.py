@@ -45,9 +45,9 @@ def parse_yaml_scalar(raw: str) -> str:
 
 def load_go_core_triggers(root: Path) -> set[str]:
     manifest = (root / "specs/ci-gates.v1.yaml").read_text(encoding="utf-8")
-    fragments = re.findall(r"^  - (ci-gates\.d/[^\s#]+\.ya?ml)\b", manifest, re.M)
+    fragments = re.findall(r"^  - (ci/gates\.d/[^\s#]+\.ya?ml)\b", manifest, re.M)
     if not fragments:
-        raise ValueError("no ci-gates.d fragments found in specs/ci-gates.v1.yaml")
+        raise ValueError("no ci/gates.d fragments found in specs/ci-gates.v1.yaml")
     gate_count = 0
     triggers: set[str] = set()
     for rel in fragments:
@@ -81,7 +81,7 @@ def load_go_core_triggers(root: Path) -> set[str]:
             if gate_trigs == 0:
                 raise ValueError("go-core gate missing triggers")
     if gate_count == 0:
-        raise ValueError("no test.yml go-core gates found in specs/ci-gates.d")
+        raise ValueError("no test.yml go-core gates found in specs/ci/gates.d")
     return triggers
 
 
@@ -211,8 +211,8 @@ def run_self_tests(root: Path) -> None:
             dest = scratch / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_text((root / rel).read_text(encoding="utf-8"), encoding="utf-8")
-        for frag in (root / "specs/ci-gates.d").glob("gates-*.yaml"):
-            dest = scratch / "specs/ci-gates.d" / frag.name
+        for frag in (root / "specs/ci/gates.d").glob("gates-*.yaml"):
+            dest = scratch / "specs/ci/gates.d" / frag.name
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_text(frag.read_text(encoding="utf-8"), encoding="utf-8")
 
@@ -268,7 +268,7 @@ def run_self_tests(root: Path) -> None:
         wf.write_text(orig_wf, encoding="utf-8")
 
         # Seeded RED 6: quoted workflow + new trigger after blank line in gates-01.yaml must fail.
-        g1 = scratch / "specs/ci-gates.d/gates-01.yaml"
+        g1 = scratch / "specs/ci/gates.d/gates-01.yaml"
         orig_g1 = g1.read_text(encoding="utf-8")
         mut_g1 = orig_g1.replace("      workflow: test.yml\n", '      workflow: "test.yml"\n', 1).replace(
             '      - "go/**"\n',

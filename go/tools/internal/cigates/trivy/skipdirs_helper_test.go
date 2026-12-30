@@ -10,7 +10,7 @@ import (
 // This file covers the half of CheckSkipDirsParity that is new in
 // #5925 F2: scripts/lib/trivy-skip-dirs.sh -- the single shared skip-dirs
 // derivation both scripts/dev/trivy-fs-local.sh and security-scan.yml invoke
-// -- must itself reference specs/trivy-skip-dirs.txt exactly once. See
+// -- must itself reference specs/baselines/trivy-skip-dirs.txt exactly once. See
 // skipdirs_test.go for validHelperScriptBody, the happy-path fixture
 // every test here perturbs, and writeTrivyArtifacts.
 
@@ -63,10 +63,10 @@ func TestCheckSkipDirsParity_HelperReferencesSpecTwiceFailsLoudly(t *testing.T) 
 	body := "#!/usr/bin/env bash\n" +
 		"trivy_skip_dirs_csv() {\n" +
 		"\tlocal repo_root=\"$1\"\n" +
-		"\tsed $'s/\\r$//' <\"${repo_root}/specs/trivy-skip-dirs.txt\" | grep -v '^[[:space:]]*#' | " +
+		"\tsed $'s/\\r$//' <\"${repo_root}/specs/baselines/trivy-skip-dirs.txt\" | grep -v '^[[:space:]]*#' | " +
 		"grep -v '^[[:space:]]*$' | paste -sd, -\n" +
 		"}\n" +
-		"legacy_dirs=\"$(cat specs/trivy-skip-dirs.txt)\"\n"
+		"legacy_dirs=\"$(cat specs/baselines/trivy-skip-dirs.txt)\"\n"
 	writeTrivyArtifacts(t, root, validSpecsBody, body, validLocalScriptBody(), validWorkflowBody())
 
 	got := driftFor(root)
@@ -88,10 +88,10 @@ func TestCheckSkipDirsParity_CommentMentioningSpecPathInHelperDoesNotCountAsSeco
 
 	root := buildDriftRepo(t, minimalPreCommit("my-gate"), nil)
 	body := "#!/usr/bin/env bash\n" +
-		"# see specs/trivy-skip-dirs.txt for the authoritative list\n" +
+		"# see specs/baselines/trivy-skip-dirs.txt for the authoritative list\n" +
 		"trivy_skip_dirs_csv() {\n" +
 		"\tlocal repo_root=\"$1\"\n" +
-		"\tsed $'s/\\r$//' <\"${repo_root}/specs/trivy-skip-dirs.txt\" | grep -v '^[[:space:]]*#' | " +
+		"\tsed $'s/\\r$//' <\"${repo_root}/specs/baselines/trivy-skip-dirs.txt\" | grep -v '^[[:space:]]*#' | " +
 		"grep -v '^[[:space:]]*$' | paste -sd, -\n" +
 		"}\n"
 	writeTrivyArtifacts(t, root, validSpecsBody, body, validLocalScriptBody(), validWorkflowBody())

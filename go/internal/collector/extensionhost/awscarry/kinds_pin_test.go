@@ -28,11 +28,11 @@ type registryShard struct {
 }
 
 // awsRegistryKinds returns every kind the generated fact-kind registry shards
-// (specs/fact-kind-registry-contracts.d/kinds) list collector-aws-cloud as a
+// (specs/generated/fact-kind-registry-contracts.d/kinds) list collector-aws-cloud as a
 // producer of. It is the authoritative AWS and security-finding kind set.
 func awsRegistryKinds(t *testing.T) []string {
 	t.Helper()
-	shardRoot := reporoot.Join(t, "specs", "fact-kind-registry-contracts.d", "kinds")
+	shardRoot := reporoot.Join(t, "specs", "generated", "fact-kind-registry-contracts.d", "kinds")
 	var kinds []string
 	err := filepath.WalkDir(shardRoot, func(path string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {

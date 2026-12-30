@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Verify .github/workflows/ifa-proofs.yml on.push.paths is a superset
-of the determinism paths in specs/ci-pr-workflows.d/ifa-proofs.yml (the
+of the determinism paths in specs/ci/pr-workflows.d/ifa-proofs.yml (the
 scheduled lane enrollment is exempt), with seeded RED/GREEN
 checks for dropped globs, `!` negations, and narrowed extension globs."""
 
@@ -12,7 +12,7 @@ import sys
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 WORKFLOW_PATH = REPO_ROOT / ".github/workflows/ifa-proofs.yml"
-SPEC_PATH = REPO_ROOT / "specs/ci-pr-workflows.d/ifa-proofs.yml"
+SPEC_PATH = REPO_ROOT / "specs/ci/pr-workflows.d/ifa-proofs.yml"
 
 
 def extract_push_paths(workflow_text: str) -> list[str]:
@@ -40,7 +40,7 @@ def extract_spec_paths(spec_text: str) -> list[str]:
     before_jobs = spec_text.split("  jobs:", 1)[0]
     pm = re.search(r"^  paths:\s*\n((?:(?:  (?:- .*|#.*)|\s*)\n)*)", before_jobs, re.M)
     if not pm:
-        raise ValueError("missing paths list in specs/ci-pr-workflows.d/ifa-proofs.yml")
+        raise ValueError("missing paths list in specs/ci/pr-workflows.d/ifa-proofs.yml")
     paths: list[str] = []
     for raw in pm.group(1).splitlines():
         stripped = raw.strip()

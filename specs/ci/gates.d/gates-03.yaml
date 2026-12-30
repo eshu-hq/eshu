@@ -1,0 +1,390 @@
+version: v1
+gates:
+  - id: pre-enqueue-check
+    name: Pre-merge check test mirror
+    category: hygiene
+    layer: hygiene
+    purpose: "Self-tests the pre-merge check, which confirms the reviewed head, merge cleanliness, checks and review threads before a merge."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "go/tools/internal/devcmd/ci-gates/**"
+      - ".github/workflows/contracts.yml"
+      - "scripts/lib/ai-attribution-pattern.sh"
+      - "scripts/lib/private-identifier-pattern.sh"
+    local:
+      # ci-gates pre-enqueue-check only reads GitHub, but a real run needs a
+      # live PR and network, so the hermetic Go test suite IS the verification:
+      # injectable fakes serve per-case GitHub data and real local bare git
+      # repos verify merge-tree conflicts, drift, and commit closing refs
+      # (docs/internal/testing/pre-merge-check.md).
+      command: "cd go/tools && go test ./internal/devcmd/ci-gates/preenqueue/... -count=1"
+      test_command: "cd go/tools && go test ./internal/devcmd/ci-gates/preenqueue/... -count=1"
+    ci:
+      workflow: contracts.yml
+      job: "Verify ci-gate registry test mirror"
+    requirements:
+      - go
+    ci_only_reason: ""
+
+  - id: review-attest-pre-push
+    name: Review receipt for agent pushes (pre-push hook)
+    category: hygiene
+    layer: hygiene
+    purpose: "Refuses an agent push with no receipt, proven lane (tier S, row 4a, conflict fix, rebase) or owner-order token; passes human pushes; proved by a real git push."
+    tier: pre-push
+    blocking: true
+    triggers:
+      - "go/tools/internal/review/**"
+      - "go/tools/internal/devcmd/ci-gates/**"
+      - "scripts/dev/pre-push-review-attest.sh"
+      - "scripts/test-pre-push-review-attest.sh"
+      - "scripts/test-review-attest-fallback.sh"
+      - "scripts/lib/go-toolchain.sh"
+      - "scripts/lib/review-attest-fallback.sh"
+      - "specs/review-lanes.v1.yaml"
+    self_test_triggers:
+      - "go/tools/internal/review/**"
+      - "specs/review-lanes.v1.yaml"
+      - "scripts/dev/pre-push-review-attest.sh"
+      - "scripts/test-pre-push-review-attest.sh"
+      - "scripts/test-review-attest-fallback.sh"
+      - "scripts/lib/go-toolchain.sh"
+      - "scripts/lib/review-attest-fallback.sh"
+    local:
+      # The decision logic (ref rules, classification by process ancestry,
+      # receipt verify, push log, lanes, owner orders) is Go; its table tests
+      # inject the process table. The end-to-end script is the self-test: it
+      # runs a real git push from a linked worktree to a local bare remote with
+      # the adapter installed as the pre-push hook, in native and pre-commit
+      # modes, and again with no go on PATH (the shell fallback, whose walk it
+      # also checks with scripts/test-review-attest-fallback.sh against the same
+      # fixture table the Go test reads).
+      command: "cd go/tools && go test -race -count=1 ./internal/review/... && go test -count=1 -run 'ReviewAttest|RealCheckers|RealOwnerOrder' ./internal/devcmd/ci-gates/"
+      pre_push: floor
+      test_command: "bash scripts/test-pre-push-review-attest.sh"
+    ci:
+      workflow: contracts.yml
+      job: "Verify ci-gate registry test mirror"
+    requirements:
+      - go
+    ci_only_reason: ""
+    hook_id: review-attest-pre-push
+
+  # ─── EXACTNESS / CONTRACT ──────────────────────────────────────────────────
+
+  - id: edge-source-tool-coverage
+    name: Verify Edge Source-Tool Coverage
+    category: exactness
+    layer: contract
+    purpose: "Fails when a relationship-edge evidence kind has no covering collector or source tool."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "go/internal/relationships/**"
+      - "go/internal/collector/**"
+      - "go/internal/reducer/workload/cross/repo/evidence_type.go"
+      - "specs/surface-inventory.v1.yaml"
+      - "scripts/test-verify-edge-source-tool-coverage.sh"
+      - "scripts/verify-edge-source-tool-coverage.sh"
+    self_test_triggers:
+      - "scripts/test-verify-edge-source-tool-coverage.sh"
+      - "scripts/verify-edge-source-tool-coverage.sh"
+      - "go/internal/reducer/workload/cross/repo/evidence_type.go"
+    local:
+      command: "bash scripts/verify-edge-source-tool-coverage.sh"
+      test_command: "bash scripts/test-verify-edge-source-tool-coverage.sh"
+    ci:
+      workflow: static-contract-gates.yml
+      job: "Product Contract Gates"
+    # #6615 review: verify-edge-source-tool-coverage.sh auto-discovers
+    # EvidenceKind constants via rg and cross-references the classifier
+    # source directly; no go toolchain invocation in its command/test_command
+    # chain.
+    requirements: []
+    ci_only_reason: ""
+
+  - id: evidence-continuity
+    name: Verify Evidence Continuity
+    category: exactness
+    layer: contract
+    purpose: "Fails when the evidence-continuity spec references a Go package or test the code no longer has."
+    tier: pre-pr
+    blocking: true
+    # The triggers cover every package the spec's `go test` proof refs name,
+    # every file the validator reads -- the contract spec, the capability matrix
+    # and its fragments, the generated surface inventory, and this registry plus
+    # the workflow that carries the gate's path filter -- and every package the
+    # validator is built from: its own, plus internal/cigates, whose MatchGlob
+    # and DornyFilters decide what the trigger check below reports.
+    # Before #6131 the go/ triggers were disjoint from the referenced set, so
+    # renaming a referenced test never selected this gate and CI on unrelated
+    # PRs was the first place the stale ref failed. The validator now asserts
+    # this coverage itself (gate_trigger_gap in go/tools/internal/evidencecontinuity),
+    # so a spec edit that references an uncovered package fails this gate
+    # instead of creating a new blind spot.
+    triggers:
+      - ".github/workflows/static-contract-gates.yml"
+      - "specs/ci-gates.v1.yaml"
+      - "specs/ci/gates.d/**"
+      - "specs/evidence-continuity.v1.yaml"
+      - "specs/capability-matrix.v1.yaml"
+      - "specs/capability-matrix/**"
+      - "go/cmd/eshu-admin/**"
+      - "go/internal/conformance/catalog/**"
+      - "go/tools/internal/cigates/**"
+      - "go/tools/internal/cigates/dorny/**"
+      - "go/tools/internal/cigates/glob/**"
+      - "go/tools/internal/cigates/prewarm/**"
+      - "go/tools/internal/cigates/prplan/manifest/**"
+      - "go/tools/internal/cigates/trivy/**"
+      - "go/internal/cli/**"
+      - "go/internal/collector/**"
+      - "go/tools/internal/evidencecontinuity/**"
+      - "go/tools/internal/reporoot/**"
+      - "go/internal/facts/**"
+      - "go/internal/runtime/apicontract/**"
+      - "go/internal/relationships/**"
+      - "scripts/test-verify-evidence-continuity.sh"
+      - "scripts/verify-evidence-continuity.sh"
+    self_test_triggers:
+      - ".github/workflows/static-contract-gates.yml"
+      - "specs/ci-gates.v1.yaml"
+      - "specs/ci/gates.d/**"
+      - "go/tools/internal/cigates/**"
+      - "go/tools/internal/cigates/dorny/**"
+      - "go/tools/internal/cigates/glob/**"
+      - "go/tools/internal/cigates/prewarm/**"
+      - "go/tools/internal/cigates/prplan/manifest/**"
+      - "go/tools/internal/cigates/trivy/**"
+      - "go/tools/internal/evidencecontinuity/**"
+      - "go/tools/internal/reporoot/**"
+      - "scripts/test-verify-evidence-continuity.sh"
+      - "scripts/verify-evidence-continuity.sh"
+    local:
+      command: "bash scripts/verify-evidence-continuity.sh"
+      test_command: "bash scripts/test-verify-evidence-continuity.sh"
+      # #7111 F5: 1.2s/0.6s (first/second run) measured locally; #7053 reached
+      # CI with a stale proof ref this gate catches.
+      pre_push: floor
+    ci:
+      workflow: static-contract-gates.yml
+      job: "Product Contract Gates"
+    requirements:
+      - go
+    ci_only_reason: ""
+
+  - id: fact-kind-registry
+    name: Verify Fact-Kind Registry
+    category: exactness
+    layer: contract
+    purpose: "Fails when generated registry outputs drift from the typed fact-family contract declarations in Go code or a declaration guard fails."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "go/internal/facts/**"
+      - "go/internal/reducer/**"
+      - "go/tools/cmd/fact-kind-registry/**"
+      - "specs/fact-kind-registry.v1.yaml"
+      - "specs/generated/fact-kind-registry-contracts.d/**"
+      - "scripts/generate-fact-kind-registry.sh"
+      - "scripts/test-verify-fact-kind-registry.sh"
+      - "scripts/verify-fact-kind-registry.sh"
+      - "scripts/lib/gate-fix-hint.sh"
+    self_test_triggers:
+      - "go/tools/cmd/fact-kind-registry/**"
+      - "scripts/generate-fact-kind-registry.sh"
+      - "scripts/test-verify-fact-kind-registry.sh"
+      - "scripts/verify-fact-kind-registry.sh"
+    local:
+      command: "bash scripts/verify-fact-kind-registry.sh"
+      pre_push: floor
+      test_command: "bash scripts/test-verify-fact-kind-registry.sh"
+    ci:
+      workflow: static-contract-gates.yml
+      job: "Product Contract Gates"
+    requirements:
+      - go
+    ci_only_reason: ""
+
+  - id: contract-source-of-truth
+    name: Contract Source of Truth (generate + drift)
+    category: exactness
+    layer: contract
+    purpose: "Regenerates and diffs the collector fact contract to catch drift between the spec and generated code."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "go/internal/facts/**"
+      - "go/internal/collector/conformance/contract/**"
+      - "specs/fact-kind-registry.v1.yaml"
+      - "specs/collector_fact_contract.v1.yaml"
+      - "scripts/generate-contracttest.sh"
+      - "scripts/test-verify-contracttest.sh"
+      - "scripts/verify-contracttest.sh"
+      - "scripts/lib/gate-fix-hint.sh"
+    self_test_triggers:
+      - "go/internal/collector/conformance/contract/**"
+      - "scripts/generate-contracttest.sh"
+      - "scripts/test-verify-contracttest.sh"
+      - "scripts/verify-contracttest.sh"
+    local:
+      command: "bash scripts/verify-contracttest.sh"
+      pre_push: floor
+      test_command: "bash scripts/test-verify-contracttest.sh"
+    ci:
+      workflow: static-contract-gates.yml
+      job: "Product Contract Gates"
+    requirements:
+      - go
+    ci_only_reason: ""
+
+  - id: factschema-diff
+    name: Fact Schema Diff (breaking-change gate)
+    category: exactness
+    layer: contract
+    purpose: "Diffs generated JSON Schemas across go/go.mod pin upgrades and fails on a breaking field change without a version bump."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "go/go.mod"
+      - "go/go.sum"
+      - "go/tools/cmd/factschema-diff/**"
+      - "scripts/*verify-factschema-diff*.sh"
+      - "scripts/ci/go-mod-download-retry.sh"
+    self_test_triggers:
+      - "go/tools/cmd/factschema-diff/**"
+      - "scripts/*verify-factschema-diff*.sh"
+    local:
+      command: "bash scripts/verify-factschema-diff.sh"
+      pre_push: floor
+      test_command: "bash scripts/test-verify-factschema-diff.sh"
+    ci:
+      workflow: contracts.yml
+      job: "Verify factschema-diff gate"
+    requirements:
+      - go
+    ci_only_reason: ""
+
+  - id: payload-usage-manifest
+    name: Payload Usage Manifest (reverse contract gate)
+    category: exactness
+    layer: contract
+    purpose: "Fails when code reads a payload field that no checked-in JSON Schema declares."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "scripts/lib/ci-gates-resolved-fixtures.sh"
+      - "go/internal/reducer/**"
+      - "go/tools/cmd/payload-usage-manifest/payload_usage_manifest_test.go"
+      - "go/internal/projector/**"
+      - "go/internal/storage/postgres/**"
+      - "go/internal/relationships/**"
+      - "go/internal/replay/**"
+      - "go/go.mod"
+      - "go/go.sum"
+      - "go/tools/internal/payloadusage/**"
+      - "go/tools/cmd/payload-usage-manifest/**"
+      - "scripts/*verify-payload-usage-manifest*.sh"
+      - "scripts/ci/go-mod-download-retry.sh"
+    self_test_triggers:
+      - "scripts/lib/ci-gates-resolved-fixtures.sh"
+      - "go/tools/cmd/payload-usage-manifest/payload_usage_manifest_test.go"
+      - "go/tools/internal/payloadusage/**"
+      - "go/tools/cmd/payload-usage-manifest/**"
+      - "scripts/*verify-payload-usage-manifest*.sh"
+    local:
+      command: "bash scripts/verify-payload-usage-manifest.sh"
+      pre_push: floor
+      test_command: "bash scripts/test-verify-payload-usage-manifest.sh"
+    ci:
+      workflow: contracts.yml
+      job: "Verify payload-usage-manifest gate"
+    requirements:
+      - go
+    ci_only_reason: ""
+
+  - id: scorecard-example-conformance
+    name: Scorecard example go test
+    category: exactness
+    layer: contract
+    purpose: "Runs the external scorecard example's own test suite to prove it still conforms to the pinned SDK fixture pack."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "examples/collector-extensions/scorecard/**"
+      - "go/go.mod"
+      - "go/go.sum"
+      - "scripts/ci/go-mod-download-retry.sh"
+    local:
+      command: "cd examples/collector-extensions/scorecard && go test ./... -count=1"
+      test_command: ""
+    ci:
+      workflow: contracts.yml
+      job: "Scorecard example go test"
+    requirements:
+      - go
+    ci_only_reason: ""
+
+  - id: pagerduty-example-conformance
+    name: PagerDuty example go test
+    category: exactness
+    layer: contract
+    purpose: "Runs the external PagerDuty example's own test suite against the canonical eshu-sdk/collector module."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "examples/collector-extensions/pagerduty/**"
+      - "go/go.mod"
+      - "go/go.sum"
+      - "scripts/ci/go-mod-download-retry.sh"
+    local:
+      command: "cd examples/collector-extensions/pagerduty && go test ./... -count=1"
+      test_command: ""
+    ci:
+      workflow: contracts.yml
+      job: "PagerDuty example go test"
+    requirements:
+      - go
+    ci_only_reason: ""
+
+  - id: template-collector-conformance
+    name: Template collector go test
+    category: exactness
+    layer: contract
+    purpose: "Runs templates/collector's own test suite against the pinned canonical eshu-sdk modules."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "templates/collector/**"
+      - "go/go.mod"
+      - "go/go.sum"
+      - "scripts/ci/go-mod-download-retry.sh"
+    local:
+      command: "cd templates/collector && go test ./... -count=1"
+      test_command: ""
+    ci:
+      workflow: contracts.yml
+      job: "Template collector go test"
+    requirements:
+      - go
+    ci_only_reason: ""
+
+  - id: template-collector-caller
+    name: Collector template CI caller check
+    category: exactness
+    layer: contract
+    purpose: "Verifies templates/collector/.github/workflows/ci.yml remains a pinned thin caller of go-collector-ci.yml."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "templates/collector/**"
+      - "scripts/ci/test-template-collector-caller.sh"
+    local:
+      command: "bash scripts/ci/test-template-collector-caller.sh"
+      test_command: ""
+    ci:
+      workflow: static-contract-gates.yml
+      job: "Product Contract Gates"
+    requirements: []
+    ci_only_reason: ""

@@ -34,7 +34,7 @@ INPUTS = (
     "scripts/lib/live_tests_registry.py",
     "scripts/verify-live-tests-ledger.sh",
     "specs/live-tests.v1.yaml",
-    "specs/live-tests.d/**",
+    "specs/ci/live-tests.d/**",
 )
 
 

@@ -75,7 +75,7 @@ func TestRequiredPlannerGateWithResolverErrorHandling(t *testing.T) {
 		t.Helper()
 		root := t.TempDir()
 		workflowDir := filepath.Join(root, ".github", "workflows")
-		fragmentDir := filepath.Join(root, "specs", "ci-pr-workflows.d")
+		fragmentDir := filepath.Join(root, "specs", "ci", "pr-workflows.d")
 		for _, dir := range []string{workflowDir, fragmentDir} {
 			if err := os.MkdirAll(dir, 0o755); err != nil {
 				t.Fatal(err)

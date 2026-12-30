@@ -66,7 +66,7 @@ test_mirror_is_wired_into_ci() {
 	else
 		record_fail "ci-wiring: go-core does not invoke the composite apt mirror"
 	fi
-	assert_output_has "${repo_root}/specs/ci-gates.d" "scripts/test-ci-install-apt-packages.sh" \
+	assert_output_has "${repo_root}/specs/ci/gates.d" "scripts/test-ci-install-apt-packages.sh" \
 		"ci-wiring: ci-gates registry references this mirror" \
 		"ci-wiring: ci-gates registry does not reference the apt mirror"
 

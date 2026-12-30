@@ -70,7 +70,7 @@ their referenced content; exclude them from automatic untagged-version cleanup.
 For an upstream refresh, review a new source digest, then land it in two pull
 requests. The first updates the script, its test, the crane stub, and the
 table; publish and verify from the merged `main` commit. The second, opened
-only after the public check passes, updates `specs/ci-images.v1.json` and every
+only after the public check passes, updates `specs/ci/images.v1.json` and every
 consumer pin. Consumers also pin the server version
 (`scripts/lib/ifa_scheduled_manifest.py`,
 `scripts/lib/postgres_scheduled_manifest.py`) and the workflow hash in

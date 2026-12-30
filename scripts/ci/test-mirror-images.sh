@@ -8,7 +8,7 @@ mkdir "${work}/bin"
 cp "${root}/scripts/ci/fixtures/skopeo.sh" "${work}/bin/skopeo"
 chmod +x "${work}/bin/skopeo"
 export PATH="${work}/bin:${PATH}" MOCK_IMAGE_CALLS="${work}/calls"
-spec="${root}/specs/ci-images.v1.json"
+spec="${root}/specs/ci/images.v1.json"
 jq '{version, images:[.images[] | select(.id == "alpine")]}' "${spec}" > "${work}/valid.json"
 MOCK_DIGEST="$(jq -r '.images[0].digest' "${work}/valid.json")"
 export MOCK_DIGEST

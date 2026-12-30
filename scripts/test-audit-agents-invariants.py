@@ -393,10 +393,10 @@ def main() -> int:
     check("documented phrase must be on the cited line", code == 1 and "phrase" in out, out)
     write(root, "go/internal/store/README.md", "Intro.\nLabels stay bounded to service and region.\n")
 
-    write(root, "specs/ci-gates.d/gates-01.yaml", "gates:\n  - id: other\n")
+    write(root, "specs/ci/gates.d/gates-01.yaml", "gates:\n  - id: other\n")
     code, out = run(root, rev)
     check("gate reference must resolve", code == 1 and "unknown gate" in out, out)
-    write(root, "specs/ci-gates.d/gates-01.yaml", "gates:\n  - id: demo-gate\n")
+    write(root, "specs/ci/gates.d/gates-01.yaml", "gates:\n  - id: demo-gate\n")
 
     write(root, "go/internal/invariants/imports_test.go", "// gone\n")
     code, out = run(root, rev)

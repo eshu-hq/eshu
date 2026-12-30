@@ -362,7 +362,7 @@ sys.exit(0 if ok else 1)
 # now. The behavioral cases below exercise the installed hooks directly.
 rg -Fq 'scripts/test-issue-capture-hook.sh' "${repo_root}/.github/workflows/contracts.yml" &&
 	ok "contracts.yml runs this suite" || no "contracts.yml runs this suite"
-rg -Fq 'bash scripts/test-issue-capture-hook.sh' "${repo_root}/specs/ci-gates.d/gates-02.yaml" &&
+rg -Fq 'bash scripts/test-issue-capture-hook.sh' "${repo_root}/specs/ci/gates.d/gates-02.yaml" &&
 	ok "the agent-canon registry entry chains this suite" || no "the agent-canon registry entry chains this suite"
 
 # ── companion: Stop gate, DEFER, budget, refresher ──────────────────────────

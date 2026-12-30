@@ -1,0 +1,43 @@
+# Frozen synchronize applicability before central PR scheduling (#8847).
+# #12576: Read-only PR build and verification workflow partitioned from
+# write-scoped docker-publish.yml.
+schema_version: 1
+workflows:
+- file: docker-publish-pr.yml
+  name: Publish Image (PR)
+  synchronize: true
+  branches:
+  - main
+  paths:
+  - scripts/ci/build-reproducibility-image.sh
+  - specs/ci/images.v1.json
+  - Dockerfile
+  - .dockerignore
+  - .github/workflows/docker-publish.yml
+  - .github/workflows/docker-publish-pr.yml
+  - scripts/ci/select-docker-publish-lanes.sh
+  - scripts/verify-apk-floors.sh
+  - scripts/test-verify-apk-floors.sh
+  - scripts/fixtures/apk-floors/**
+  - scripts/verify-runtime-image-tools.sh
+  - scripts/test-verify-runtime-image-tools.sh
+  - scripts/lib/rootfs-resolve.sh
+  - scripts/verify-scanner-digest-pins.sh
+  - scripts/test-verify-scanner-digest-pins.sh
+  - scripts/check-scanner-freshness.sh
+  - scripts/test-check-scanner-freshness.sh
+  - scripts/ci/go-install-retry.sh
+  - go/go.mod
+  - go/go.sum
+  - go/internal/collector/scannercomponent/manifest.go
+  - go/internal/collector/scannercomponent/manifest_test.go
+  - go/internal/collector/scannercomponent/**
+  - go/internal/contract/build/**
+  - specs/ci/pr-workflows.d/docker-publish-pr.yml
+  jobs:
+  - build-image
+  - changes
+  - verify-apk-floors
+  - verify-reproducibility
+  - verify-scanner-digest-pins
+  job_names:

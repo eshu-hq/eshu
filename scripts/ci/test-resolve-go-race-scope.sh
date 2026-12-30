@@ -387,7 +387,7 @@ fi
 # (hermetic: never invokes the host `go` binary because test.yml's `changes` job
 # runs before setup-go).
 selector="${repo_root}/scripts/ci/select-go-race-shard.py"
-real_weights="${repo_root}/specs/go-race-shard-weights.tsv"
+real_weights="${repo_root}/specs/baselines/go-race-shard-weights.tsv"
 all_pkgs="${tmp}/all-pkgs.txt"
 {
 	awk -F '\t' '!/^[[:space:]]*#/ && NF==2 { print $1 }' "${real_weights}"
@@ -407,7 +407,7 @@ else
 	bad "select-go-race-shard.py partition mismatch across 12 shards"
 fi
 
-# Verify heaviest weighted package in specs/go-race-shard-weights.tsv is separated from second-heaviest.
+# Verify heaviest weighted package in specs/baselines/go-race-shard-weights.tsv is separated from second-heaviest.
 # Uses awk (not rg) so this test stays hermetic on ubuntu-24.04 runners where ripgrep is not installed.
 top_heavy="$(LC_ALL=C awk -F '\t' '!/^[[:space:]]*#/ && NF==2 { printf "%012.4f\t%s\n", $2, $1 }' "${real_weights}" | LC_ALL=C sort -t $'\t' -k1,1r -k2,2)"
 heaviest_pkg="$(printf '%s\n' "${top_heavy}" | sed -n '1p' | cut -f2)"

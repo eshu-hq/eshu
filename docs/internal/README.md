@@ -29,7 +29,7 @@ This directory holds maintainer-only documentation for Eshu.
 
 Every file in `docs/internal/design/` must belong to one of three categories:
 
-1. **Lockstep test-read specs** (`specs/ci-docs-lockstep-paths.txt`): asserted
+1. **Lockstep test-read specs** (`specs/baselines/ci-docs-lockstep-paths.txt`): asserted
    directly by Go unit tests.
 2. **Living cross-cutting ADRs & contracts** (cataloged below): durable
    architectural decisions or platform-wide invariants referenced across

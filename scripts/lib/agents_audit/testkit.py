@@ -95,7 +95,7 @@ def fixture() -> tuple[str, str]:
     rev = git(root, "rev-parse", "HEAD")
     write(root, "graph.json", json.dumps(GRAPH))
     write(root, TIER, json.dumps({"tree": "go/internal/store", "members": []}))
-    write(root, "specs/ci-gates.d/gates-01.yaml", "gates:\n  - id: demo-gate\n")
+    write(root, "specs/ci/gates.d/gates-01.yaml", "gates:\n  - id: demo-gate\n")
     write(root, "go/.golangci.yml", "linters:\n  settings:\n    depguard:\n      rules: {}\n")
     write(root, "go/internal/store/README.md", "Intro.\nLabels stay bounded to service and region.\n")
     write(root, "go/internal/invariants/imports_test.go", "func TestImportBans(t *testing.T) {}\n")

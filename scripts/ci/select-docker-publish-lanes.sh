@@ -89,14 +89,14 @@ while IFS= read -r path; do
       image=true
       ;;
     # The reproducibility build asserts the canonical mirror digests from
-    # specs/ci-images.v1.json and feeds them to the runtime image build, so a
+    # specs/ci/images.v1.json and feeds them to the runtime image build, so a
     # change to either file must run the image lane (build + reproducibility).
     # Without this the registry selects docker-image-reproducibility while
     # every publish job skips, and the aggregator fails closed.
     # The base-image spec change is worth a pins re-verification, so it
     # also runs the scannerpins lane; the reproducibility builder itself
     # stays image-only.
-    specs/ci-images.v1.json)
+    specs/ci/images.v1.json)
       image=true
       scannerpins=true
       ;;

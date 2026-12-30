@@ -188,7 +188,7 @@ def main() -> int:
     rc, out = run(stacked, "--base", strunk)
     check("RED: the same stacked branch fails against trunk, so the base matters",
           rc == 1 and "go/internal/gone/new.go" in out and "grew" in out, out)
-    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "specs", "ci-gates.d", "gates-17.yaml"),
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "specs", "ci", "gates.d", "gates-17.yaml"),
               encoding="utf-8") as fh:
         registry = fh.read()
     entry = registry.split("  - id: agent-doc-refs\n", 1)[1].split("\n  - id: ", 1)[0]
@@ -258,10 +258,10 @@ def main() -> int:
     internal_ledger = repo({**BASE, "docs/internal/foo.md": "See `go/internal/gone/old.go`.\n"})
     rc, out = run(internal_ledger, "--write-baseline")
     check("docs/internal baseline write succeeds", rc == 0, out)
-    with open(os.path.join(internal_ledger, "specs/agent-doc-refs-baseline.tsv"), "rb") as fh:
+    with open(os.path.join(internal_ledger, "specs/baselines/agent-doc-refs-baseline.tsv"), "rb") as fh:
         first_bytes = fh.read()
     rc2, out2 = run(internal_ledger, "--write-baseline")
-    with open(os.path.join(internal_ledger, "specs/agent-doc-refs-baseline.tsv"), "rb") as fh:
+    with open(os.path.join(internal_ledger, "specs/baselines/agent-doc-refs-baseline.tsv"), "rb") as fh:
         second_bytes = fh.read()
     check("GREEN: --write-baseline is byte-for-byte idempotent",
           rc2 == 0 and first_bytes == second_bytes and b"# scopes: agents-md,docs-internal\n" in first_bytes, out2)
@@ -288,7 +288,7 @@ def main() -> int:
     legacy = repo({
         **BASE,
         "docs/internal/old.md": "Pre-existing `go/internal/gone/preexisting.go` and `TestOldMissing`.\n",
-        "specs/agent-doc-refs-baseline.tsv": (
+        "specs/baselines/agent-doc-refs-baseline.tsv": (
             "# agents_file\tkind\ttoken -- derived by scripts/verify-agent-doc-refs.py --write-baseline; never hand-edit\n"),
     })
     commit(legacy)
@@ -315,8 +315,8 @@ def main() -> int:
     root_zero = repo({**BASE, "AGENTS.md": "Broken `scripts/verify-missing.sh`.\n"})
     rc, out = run(root_zero, "--write-baseline")
     check("RED: --write-baseline refuses to baseline root AGENTS.md", rc == 1 and "AGENTS.md" in out, out)
-    os.makedirs(os.path.join(root_zero, "specs"), exist_ok=True)
-    with open(os.path.join(root_zero, "specs/agent-doc-refs-baseline.tsv"), "w", encoding="utf-8") as fh:
+    os.makedirs(os.path.join(root_zero, "specs", "baselines"), exist_ok=True)
+    with open(os.path.join(root_zero, "specs/baselines/agent-doc-refs-baseline.tsv"), "w", encoding="utf-8") as fh:
         fh.write("# doc_file\tkind\ttoken\n# scopes: agents-md,docs-internal\nAGENTS.md\tpath\tscripts/verify-missing.sh\n")
     rc, out = run(root_zero)
     check("RED: root AGENTS.md row in baseline ledger is rejected even without --base",
@@ -324,7 +324,7 @@ def main() -> int:
 
     tampered = repo({
         **BASE,
-        "specs/agent-doc-refs-baseline.tsv": "# doc_file\tkind\ttoken\n# scopes: agents-md\n",
+        "specs/baselines/agent-doc-refs-baseline.tsv": "# doc_file\tkind\ttoken\n# scopes: agents-md\n",
     })
     rc, out = run(tampered)
     check("RED: a ledger with tampered or incomplete # scopes header fails",

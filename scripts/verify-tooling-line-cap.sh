@@ -3,7 +3,7 @@
 # scripts/ sibling of scripts/verify-markdown-line-cap.sh. See
 # scripts/lib/tooling-line-cap-core.sh for the shared implementation and the
 # ledger's exact pass/fail rule; scripts/test-verify-tooling-line-cap.sh is its
-# test mirror and seeded RED/GREEN proof; specs/ci-gates.d/gates-01.yaml's
+# test mirror and seeded RED/GREEN proof; specs/ci/gates.d/gates-01.yaml's
 # scripts-file-cap entry wires --all in as the local/CI command and --files in
 # as the pre-commit hook.
 #

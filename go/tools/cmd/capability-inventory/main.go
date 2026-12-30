@@ -30,7 +30,7 @@ const (
 	// defaultRemoteValidationBaseline is the remote-validation mode's default
 	// burn-down baseline path, relative to the process's working directory
 	// (go/cmd/capability-inventory), matching defaultSpecsDir's convention.
-	defaultRemoteValidationBaseline = "../../specs/remote-validation-baseline.txt"
+	defaultRemoteValidationBaseline = "../../specs/baselines/remote-validation-baseline.txt"
 )
 
 func main() {

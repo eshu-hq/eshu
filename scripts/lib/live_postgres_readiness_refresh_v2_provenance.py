@@ -115,7 +115,10 @@ def source_rows(root: Path, sha: str, plan: list[str],
     weights. A behavior change that cannot reproduce old rows fails closed.
     """
     import live_postgres_readiness_shards as shards
-    path = f"specs/live-postgres-readiness-weights.v{1 if count == V1_SHARD_COUNT else 2}.json"
+    ver = 1 if count == V1_SHARD_COUNT else 2
+    path = f"specs/generated/live-postgres-readiness-weights.v{ver}.json"
+    if subprocess.run(["git", "cat-file", "-e", f"{sha}:{path}"], cwd=root, capture_output=True, check=False).returncode != 0:
+        path = f"specs/live-postgres-readiness-weights.v{ver}.json"
     parsed = json.loads(_source_text(root, sha, path),
                         object_pairs_hook=weights._unique_object,
                         parse_constant=weights._reject_constant)
@@ -147,9 +150,13 @@ def source_shard_count(root: Path, sha: str) -> int:
     validates with every other schema check of that file (#9473).
     """
     _source_text(root, sha, WORKFLOW)
-    candidate = "specs/live-postgres-readiness-weights.v2.json"
+    candidate = "specs/generated/live-postgres-readiness-weights.v2.json"
     exists = subprocess.run(["git", "cat-file", "-e", f"{sha}:{candidate}"],
                             cwd=root, capture_output=True, check=False).returncode == 0
+    if not exists:
+        candidate = "specs/live-postgres-readiness-weights.v2.json"
+        exists = subprocess.run(["git", "cat-file", "-e", f"{sha}:{candidate}"],
+                                cwd=root, capture_output=True, check=False).returncode == 0
     if not exists:
         return 4
     parsed = json.loads(_source_text(root, sha, candidate),

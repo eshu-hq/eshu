@@ -41,11 +41,11 @@ func seedCapabilitySurfaceGate(t *testing.T, reg *Registry) Gate {
 }
 
 func TestParseGeneratorInputs_TrimsAndRejectsBlanks(t *testing.T) {
-	got, err := parseGeneratorInputs("registry", "gate", []string{"  go/**/*.go  ", "specs/ci-gates.d/**"})
+	got, err := parseGeneratorInputs("registry", "gate", []string{"  go/**/*.go  ", "specs/ci/gates.d/**"})
 	if err != nil {
 		t.Fatalf("parseGeneratorInputs = %v, want nil", err)
 	}
-	if len(got) != 2 || got[0] != "go/**/*.go" || got[1] != "specs/ci-gates.d/**" {
+	if len(got) != 2 || got[0] != "go/**/*.go" || got[1] != "specs/ci/gates.d/**" {
 		t.Fatalf("parseGeneratorInputs = %q, want trimmed entries", got)
 	}
 	if _, err := parseGeneratorInputs("registry", "gate", []string{"go/**/*.go", "  "}); err == nil {

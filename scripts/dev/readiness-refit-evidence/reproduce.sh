@@ -86,8 +86,10 @@ cd "$tree"
 mkdir -p "$out"
 evidence=(python3 -I -B "$here/refit_evidence.py")
 refresh=(python3 -I scripts/lib/live_postgres_readiness_weights_refresh.py)
-v2=specs/live-postgres-readiness-weights.v2.json
-v1=specs/live-postgres-readiness-weights.v1.json
+v2=specs/generated/live-postgres-readiness-weights.v2.json
+[[ -f "$v2" ]] || v2=specs/live-postgres-readiness-weights.v2.json
+v1=specs/generated/live-postgres-readiness-weights.v1.json
+[[ -f "$v1" ]] || v1=specs/live-postgres-readiness-weights.v1.json
 echo "evaluating $(git rev-parse --short HEAD) on runs in $runs"
 
 "${evidence[@]}" poolcheck "${pool_dirs[@]}" > "$out/poolcheck.txt"

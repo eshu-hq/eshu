@@ -19,7 +19,7 @@ import (
 
 // allowedOrphanedBuildTags is the shrink-only allowlist of pre-existing opt-in
 // measurement/audit build tags that intentionally are not wired into CI
-// workflows, Makefile, scripts/, or specs/live-tests.d/.
+// workflows, Makefile, scripts/, or specs/ci/live-tests.d/.
 var allowedOrphanedBuildTags = map[string]bool{
 	"ifamemaudit":             true, // go/tools/internal/ifa/graphdump/scale_memaudit_test.go (#5009)
 	"perf6785_wait":           true, // go/internal/storage/postgres/readiness_wait_cost*_perf_test.go (#6785)
@@ -87,7 +87,7 @@ func loadBuildTagCorpus(root string) ([][]byte, error) {
 		filepath.Join(root, ".github", "workflows"),
 		filepath.Join(root, "Makefile"),
 		filepath.Join(root, "scripts"),
-		filepath.Join(root, "specs", "live-tests.d"),
+		filepath.Join(root, "specs", "ci", "live-tests.d"),
 	}
 	for _, target := range targets {
 		info, err := os.Stat(target)
@@ -127,7 +127,7 @@ func loadBuildTagCorpus(root string) ([][]byte, error) {
 }
 
 // orphanedBuildTagProblems verifies every custom //go:build tag under <root>/go
-// appears in .github/workflows/, Makefile, scripts/, or specs/live-tests.d/
+// appears in .github/workflows/, Makefile, scripts/, or specs/ci/live-tests.d/
 // unless listed in allowed.
 func orphanedBuildTagProblems(root string, allowed map[string]bool) ([]string, error) {
 	goFiles, err := walkGoFiles(root)
@@ -179,7 +179,7 @@ func orphanedBuildTagProblems(root string, allowed map[string]bool) ([]string, e
 		if !wired {
 			seenOrphan[tag] = true
 			if !allowed[tag] {
-				found = append(found, fmt.Sprintf("orphaned //go:build tag %q (e.g. %s) is not referenced in .github/workflows/, Makefile, scripts/, or specs/live-tests.d/", tag, sample))
+				found = append(found, fmt.Sprintf("orphaned //go:build tag %q (e.g. %s) is not referenced in .github/workflows/, Makefile, scripts/, or specs/ci/live-tests.d/", tag, sample))
 			}
 		}
 	}

@@ -13,7 +13,7 @@ MOCK
 chmod +x "${work}/bin/docker"
 export PATH="${work}/bin:${PATH}" MOCK_BUILD_ARGS="${work}/args"
 for name in ESHU_XX_IMAGE ESHU_GO_IMAGE ESHU_ALPINE_IMAGE; do
-  value="$(jq -r --arg name "${name}" '.images[] | select(.env == $name) | .destination + "@" + .digest' "${root}/specs/ci-images.v1.json")"
+  value="$(jq -r --arg name "${name}" '.images[] | select(.env == $name) | .destination + "@" + .digest' "${root}/specs/ci/images.v1.json")"
   export "${name}=${value}"
 done
 bash "${root}/scripts/ci/build-reproducibility-image.sh" "${work}/out" 100

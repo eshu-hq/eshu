@@ -294,8 +294,8 @@ class ScheduledProofTest(unittest.TestCase):
     def test_static_mirror_selects_harness_changes(self) -> None:
         """PR changes must run the hermetic negative guards."""
         workflow = (ROOT / ".github/workflows/live-backend-tests.yml").read_text()
-        fragment = (ROOT / "specs/ci-pr-workflows.d/live-backend-tests.yml").read_text()
-        registry = (ROOT / "specs/ci-gates.d/gates-09.yaml").read_text()
+        fragment = (ROOT / "specs/ci/pr-workflows.d/live-backend-tests.yml").read_text()
+        registry = (ROOT / "specs/ci/gates.d/gates-09.yaml").read_text()
         mirror = registry.split("  - id: live-backend-static-mirror\n", 1)[1].split(
             "\n  - id:", 1
         )[0]
@@ -311,7 +311,7 @@ class ScheduledProofTest(unittest.TestCase):
             "scripts/run-ifa-scheduled-proofs.sh",
             ".github/workflows/ifa-proofs.yml",
             "specs/ci-gates.v1.yaml",
-            "specs/ci-gates.d/gates-09.yaml",
+            "specs/ci/gates.d/gates-09.yaml",
         ):
             with self.subTest(path=path):
                 self.assertIn(path, fragment)

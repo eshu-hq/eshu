@@ -80,17 +80,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - name: Run replay coverage gate (blocking)
         env:
-          RCOV_REPORT_OUT: specs/replay-coverage-report.json
+          RCOV_REPORT_OUT: specs/generated/replay-coverage-report.json
         run: bash scripts/verify-replay-coverage-gate.sh --blocking
       - name: Fail on committed replay artifact drift
         if: ${{ !cancelled() }}
-        run: git diff --exit-code -- specs/replay-coverage-report.json docs/public/reference/generated/replay-coverage.md
+        run: git diff --exit-code -- specs/generated/replay-coverage-report.json docs/public/reference/generated/replay-coverage.md
       - name: Upload coverage report
         if: ${{ always() }}
         uses: ./.github/actions/retry-upload-artifact
         with:
           name: replay-coverage-report
-          path: specs/replay-coverage-report.json
+          path: specs/generated/replay-coverage-report.json
           if-no-files-found: error
   replay-tier:
     if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'replay-tier') && (needs.changes.outputs.tier == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'replay-tier'))) || (github.event_name == 'push' && needs.changes.outputs.tier == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'tier')) }}

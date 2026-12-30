@@ -113,7 +113,7 @@ func trustedPRWorkflowDefsForTest(t *testing.T, root string) ([]manifest.PRWorkf
 			seen[def.File] = true
 		}
 	}
-	entries, err := os.ReadDir(filepath.Join(root, "specs", "ci-pr-workflows.d"))
+	entries, err := os.ReadDir(filepath.Join(root, "specs", "ci", "pr-workflows.d"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func trustedPRWorkflowDefsForTest(t *testing.T, root string) ([]manifest.PRWorkf
 		if entry.IsDir() {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(root, "specs", "ci-pr-workflows.d", entry.Name()))
+		raw, err := os.ReadFile(filepath.Join(root, "specs", "ci", "pr-workflows.d", entry.Name()))
 		if err != nil {
 			t.Fatal(err)
 		}

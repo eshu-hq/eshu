@@ -106,7 +106,7 @@ jobs:
               - 'scripts/ci/install-apt-packages.sh'
               - 'scripts/ci/go-mod-download-retry.sh'
               - '.github/workflows/contracts.yml'
-              - 'specs/ci-pr-workflows.d/contracts.yml'
+              - 'specs/ci/pr-workflows.d/contracts.yml'
             product_claims:
               - 'README.md'
               - 'docs/public/**'
@@ -123,28 +123,28 @@ jobs:
               - 'scripts/ci/go-mod-download-retry.sh'
               - 'scripts/test-product-claim-ledger-workflow.sh'
               - '.github/workflows/contracts.yml'
-              - 'specs/ci-pr-workflows.d/contracts.yml'
+              - 'specs/ci/pr-workflows.d/contracts.yml'
             scorecard:
               - 'examples/collector-extensions/scorecard/**'
               - 'go/go.mod'
               - 'go/go.sum'
               - 'scripts/ci/go-mod-download-retry.sh'
               - '.github/workflows/contracts.yml'
-              - 'specs/ci-pr-workflows.d/contracts.yml'
+              - 'specs/ci/pr-workflows.d/contracts.yml'
             pagerduty:
               - 'examples/collector-extensions/pagerduty/**'
               - 'go/go.mod'
               - 'go/go.sum'
               - 'scripts/ci/go-mod-download-retry.sh'
               - '.github/workflows/contracts.yml'
-              - 'specs/ci-pr-workflows.d/contracts.yml'
+              - 'specs/ci/pr-workflows.d/contracts.yml'
             template_collector:
               - 'templates/collector/**'
               - 'go/go.mod'
               - 'go/go.sum'
               - 'scripts/ci/go-mod-download-retry.sh'
               - '.github/workflows/contracts.yml'
-              - 'specs/ci-pr-workflows.d/contracts.yml'
+              - 'specs/ci/pr-workflows.d/contracts.yml'
             payload:
               - 'go/internal/reducer/**'
               - 'go/internal/projector/**'
@@ -163,7 +163,7 @@ jobs:
               - 'scripts/ci/install-apt-packages.sh'
               - 'scripts/ci/go-mod-download-retry.sh'
               - '.github/workflows/contracts.yml'
-              - 'specs/ci-pr-workflows.d/contracts.yml'
+              - 'specs/ci/pr-workflows.d/contracts.yml'
 
       # Shared leaf filters (#10980), carried over from the former MCP drift workflow:
       # `code` (every; negations subtract) and `lockstep` (some; all positives)

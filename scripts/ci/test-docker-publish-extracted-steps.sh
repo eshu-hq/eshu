@@ -166,12 +166,12 @@ for tool_script in scripts/verify-runtime-image-tools.sh scripts/test-verify-run
   rg -q '^apkfloors=false$' "${scratch}/output"
 done
 # The reproducibility build asserts the canonical mirror digests from
-# specs/ci-images.v1.json and feeds them to the runtime image build, so a
+# specs/ci/images.v1.json and feeds them to the runtime image build, so a
 # change to either file must select the image lane (whose
 # verify-reproducibility job consumes both). Otherwise the registry selects
 # docker-image-reproducibility while every publish job skips, and the
 # aggregator fails closed (#8397).
-for repro_file in specs/ci-images.v1.json scripts/ci/build-reproducibility-image.sh; do
+for repro_file in specs/ci/images.v1.json scripts/ci/build-reproducibility-image.sh; do
   repro_base="$(git -C "${repo}" rev-parse HEAD)"
   mkdir -p "${repo}/$(dirname "${repro_file}")"
   printf '# repro\n' > "${repo}/${repro_file}"
@@ -216,7 +216,7 @@ rg -q '^scannerpins=true$' "${scratch}/output"
 # the reproducibility builder stays image-only; otherwise the registry
 # selects scanner-digest-pins while every publish job skips and the
 # aggregator fails closed.
-for nongo_path in specs/ci-images.v1.json go/go.mod go/go.sum; do
+for nongo_path in specs/ci/images.v1.json go/go.mod go/go.sum; do
   nongo_base="$(git -C "${repo}" rev-parse HEAD)"
   mkdir -p "${repo}/$(dirname "${nongo_path}")"
   printf '# nongo\n' > "${repo}/${nongo_path}"

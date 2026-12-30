@@ -132,7 +132,7 @@ on:
       - "go/internal/storage/postgres/queue/projector/admission_budget.go"
       - "specs/queue-contract-coverage.v1.yaml"
       - ".github/workflows/formal-tlc.yml"
-      - "specs/ci-pr-workflows.d/formal-tlc.yml"
+      - "specs/ci/pr-workflows.d/formal-tlc.yml"
   workflow_dispatch:
 
 concurrency:

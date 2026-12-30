@@ -118,7 +118,7 @@ fi
 
 # --- (d) trigger coverage: every checked source surface wakes the gate ---
 workflow="${repo_root}/.github/workflows/contracts.yml"
-fragment="${repo_root}/specs/ci-pr-workflows.d/contracts.yml"
+fragment="${repo_root}/specs/ci/pr-workflows.d/contracts.yml"
 caller="${repo_root}/.github/workflows/test.yml"
 registry="${tmp_root}/ci-gates.flat.yaml"
 . "${repo_root}/scripts/lib/ci-gates-resolved-fixtures.sh"

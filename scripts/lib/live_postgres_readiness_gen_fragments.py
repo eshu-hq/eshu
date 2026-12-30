@@ -178,7 +178,7 @@ FRAGMENT_BOUNDARIES = (
     "go/internal/storage/postgres/repository_retirements_go_evidence_contention_live_test.go",
     "go/internal/storage/postgres/supply/winners/supply_chain_impact_landing_distinct_total_cost_live_test.go",
 )
-FRAGMENT_DIR = "specs/live-tests.d/"
+FRAGMENT_DIR = "specs/ci/live-tests.d/"
 MAX_FRAGMENT_LINES = 499
 
 

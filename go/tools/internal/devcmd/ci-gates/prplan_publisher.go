@@ -26,7 +26,7 @@ func requiredPlannerGateWithResolver(
 	root string,
 	resolve func(string, []cigates.RequiredGate) ([]resolvedRequiredGate, error),
 ) (resolvedRequiredGate, bool, error) {
-	dir := filepath.Join(root, "specs", "ci-pr-workflows.d")
+	dir := filepath.Join(root, "specs", "ci", "pr-workflows.d")
 	info, err := os.Stat(dir)
 	if os.IsNotExist(err) {
 		return resolvedRequiredGate{}, false, nil
@@ -65,7 +65,7 @@ func changedPRPlanDefinition(paths []string, truncated bool) bool {
 		return true
 	}
 	for _, path := range paths {
-		if strings.HasPrefix(path, "specs/ci-pr-workflows.d/") {
+		if strings.HasPrefix(path, "specs/ci/pr-workflows.d/") {
 			return true
 		}
 	}
@@ -78,7 +78,7 @@ func transferPRPathsSafe(paths []string, truncated bool) bool {
 	}
 	for _, path := range paths {
 		if strings.HasPrefix(path, ".github/") || strings.HasPrefix(path, "specs/ci-gates") ||
-			strings.HasPrefix(path, "specs/ci-pr-workflows.d/") || strings.HasPrefix(path, "scripts/") {
+			strings.HasPrefix(path, "specs/ci/pr-workflows.d/") || strings.HasPrefix(path, "scripts/") {
 			return false
 		}
 	}

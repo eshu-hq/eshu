@@ -31,27 +31,27 @@ required_status_checks:
     aggregates_blocking_gates: false
 
 gate_fragments:
-  - ci-gates.d/gates-01.yaml
-  - ci-gates.d/gates-02.yaml
-  - ci-gates.d/gates-03.yaml
-  - ci-gates.d/gates-04.yaml
-  - ci-gates.d/gates-05.yaml
-  - ci-gates.d/gates-06.yaml
-  - ci-gates.d/gates-07.yaml
-  - ci-gates.d/gates-08.yaml
-  - ci-gates.d/gates-09.yaml
-  - ci-gates.d/gates-10.yaml
-  - ci-gates.d/gates-11.yaml
-  - ci-gates.d/gates-12.yaml
-  - ci-gates.d/gates-13.yaml
-  - ci-gates.d/gates-14.yaml
-  - ci-gates.d/gates-16.yaml
-  - ci-gates.d/gates-15.yaml
-  - ci-gates.d/gates-17.yaml
-  - ci-gates.d/gates-18.yaml
-  - ci-gates.d/gates-19.yaml
-  - ci-gates.d/gates-20.yaml
-  - ci-gates.d/gates-21.yaml
+  - ci/gates.d/gates-01.yaml
+  - ci/gates.d/gates-02.yaml
+  - ci/gates.d/gates-03.yaml
+  - ci/gates.d/gates-04.yaml
+  - ci/gates.d/gates-05.yaml
+  - ci/gates.d/gates-06.yaml
+  - ci/gates.d/gates-07.yaml
+  - ci/gates.d/gates-08.yaml
+  - ci/gates.d/gates-09.yaml
+  - ci/gates.d/gates-10.yaml
+  - ci/gates.d/gates-11.yaml
+  - ci/gates.d/gates-12.yaml
+  - ci/gates.d/gates-13.yaml
+  - ci/gates.d/gates-14.yaml
+  - ci/gates.d/gates-16.yaml
+  - ci/gates.d/gates-15.yaml
+  - ci/gates.d/gates-17.yaml
+  - ci/gates.d/gates-18.yaml
+  - ci/gates.d/gates-19.yaml
+  - ci/gates.d/gates-20.yaml
+  - ci/gates.d/gates-21.yaml
 
 # Merge-group slim lane (#7859 P3): ordered set of blocking gate IDs for the
 # merge_group selector. The duplicate test.yml/merge-group-slim job and its six

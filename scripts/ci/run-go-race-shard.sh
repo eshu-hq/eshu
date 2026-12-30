@@ -78,7 +78,7 @@ fi
 
 shard_index="${SHARD_INDEX:?SHARD_INDEX is required in full mode}"
 shard_total="${SHARD_TOTAL:?SHARD_TOTAL is required in full mode}"
-weights_file="${GO_RACE_WEIGHTS_FILE:-${repo_root}/specs/go-race-shard-weights.tsv}"
+weights_file="${GO_RACE_WEIGHTS_FILE:-${repo_root}/specs/baselines/go-race-shard-weights.tsv}"
 
 run_shard() {
 	local label="$1"

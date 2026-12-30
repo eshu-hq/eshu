@@ -16,7 +16,7 @@ import (
 
 func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 	root := filepath.Join("..", "..", "..", "..")
-	fragment, err := os.ReadFile(filepath.Join(root, "specs/ci-pr-workflows.d/live-postgres.yml"))
+	fragment, err := os.ReadFile(filepath.Join(root, "specs/ci/pr-workflows.d/live-postgres.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 		".github/actions/postgres-scheduled-bulk/action.yml",
 		".github/actions/postgres-scheduled-readiness/action.yml",
 		".github/actions/postgres-scheduled-storage/action.yml",
-		"specs/ci-pr-workflows.d/live-postgres.yml",
+		"specs/ci/pr-workflows.d/live-postgres.yml",
 		// #7766: a production-only retirement mark change selects its live proof.
 		"go/internal/storage/postgres/retirement/store/records.go",
 		"go/internal/storage/postgres/retirement/store/fence_attempt.go",
@@ -271,7 +271,7 @@ func TestDocsOnlyAggregateIsPlannable(t *testing.T) {
 			seen[def.File] = true
 		}
 	}
-	entries, err := os.ReadDir(filepath.Join(root, "specs", "ci-pr-workflows.d"))
+	entries, err := os.ReadDir(filepath.Join(root, "specs", "ci", "pr-workflows.d"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +279,7 @@ func TestDocsOnlyAggregateIsPlannable(t *testing.T) {
 		if entry.IsDir() {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(root, "specs", "ci-pr-workflows.d", entry.Name()))
+		raw, err := os.ReadFile(filepath.Join(root, "specs", "ci", "pr-workflows.d", entry.Name()))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -449,7 +449,7 @@ func TestDocsOnlyPathsSkipHeavyFragments(t *testing.T) {
 	files := []string{"bench.yml", "build.yml", "e2e-tests.yml", "live-backend-tests.yml"}
 	var defs []manifest.PRWorkflowDefinition
 	for _, file := range files {
-		raw, err := os.ReadFile(filepath.Join(root, "specs/ci-pr-workflows.d", file))
+		raw, err := os.ReadFile(filepath.Join(root, "specs/ci/pr-workflows.d", file))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -482,15 +482,15 @@ func TestDocsOnlyPathsSkipHeavyFragments(t *testing.T) {
 			}
 		}
 	}
-	pinned := []string{"specs/ci-images.v1.json"}
+	pinned := []string{"specs/ci/images.v1.json"}
 	got, err := PlanPRWorkflows(defs, pinned, false, "main", "full", nil)
 	if err != nil || slices.Contains(got["e2e-tests.yml"], "test") == false {
 		t.Fatalf("an explicitly pinned image JSON must still select e2e: %#v, %v", got, err)
 	}
 	if _, ok := got["build.yml"]; ok {
-		t.Fatalf("build.yml compiles Go binaries without container images and must skip specs/ci-images.v1.json: %#v", got)
+		t.Fatalf("build.yml compiles Go binaries without container images and must skip specs/ci/images.v1.json: %#v", got)
 	}
-	weights := []string{"specs/live-postgres-readiness-weights.v2.json"}
+	weights := []string{"specs/generated/live-postgres-readiness-weights.v2.json"}
 	got, _ = PlanPRWorkflows(defs, weights, false, "main", "full", nil)
 	if _, ok := got["build.yml"]; ok {
 		t.Fatalf("readiness weights JSON must not select build.yml: %#v", got)

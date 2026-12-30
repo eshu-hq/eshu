@@ -76,7 +76,7 @@ func goCoreLinterProblem(workflowText, actionText string) string {
 func assertFactKindRegistryGate(t *testing.T, root string) {
 	t.Helper()
 	registry := readRepositoryFile(t, root, "specs/ci-gates.v1.yaml")
-	paths, err := filepath.Glob(filepath.Join(root, "specs", "ci-gates.d", "*.yaml"))
+	paths, err := filepath.Glob(filepath.Join(root, "specs", "ci", "gates.d", "*.yaml"))
 	if err != nil || len(paths) == 0 {
 		t.Fatalf("list ci-gates fragments: %v (found %d)", err, len(paths))
 	}
@@ -86,7 +86,7 @@ func assertFactKindRegistryGate(t *testing.T, root string) {
 		if err != nil {
 			t.Fatalf("read %s: %v", path, err)
 		}
-		fragments["ci-gates.d/"+filepath.Base(path)] = string(body)
+		fragments["ci/gates.d/"+filepath.Base(path)] = string(body)
 	}
 	if problem := factKindRegistryGateProblem(registry, fragments); problem != "" {
 		t.Fatal(problem)
@@ -208,7 +208,7 @@ func TestGoCoreLinterRejectsDisabledCaller(t *testing.T) {
 func TestFactKindRegistryGateRejectsWeakenedRegistration(t *testing.T) {
 	root := repositoryRoot(t)
 	registry := readRepositoryFile(t, root, "specs/ci-gates.v1.yaml")
-	const name = "ci-gates.d/gates-03.yaml"
+	const name = "ci/gates.d/gates-03.yaml"
 	original := readRepositoryFile(t, root, "specs/"+name)
 	start := strings.Index(original, "  - id: fact-kind-registry\n")
 	if start < 0 {

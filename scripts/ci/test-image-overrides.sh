@@ -18,7 +18,7 @@ fi
 # direct Compose workflows. A correct helper is insufficient if CI omits pins.
 for workflow in e2e-tests test golden-corpus-gate ifa-proofs live-backend-tests; do
   for variable in POSTGRES_IMAGE NEO4J_IMAGE ESHU_XX_IMAGE ESHU_GO_IMAGE ESHU_ALPINE_IMAGE; do
-    expected="$(jq -r --arg name "${variable}" '.images[] | select(.env == $name) | .destination + "@" + .digest' specs/ci-images.v1.json)"
+    expected="$(jq -r --arg name "${variable}" '.images[] | select(.env == $name) | .destination + "@" + .digest' specs/ci/images.v1.json)"
     actual="$(yq -r ".env.${variable} // \"\"" ".github/workflows/${workflow}.yml")"
     if [[ "${actual}" != "${expected}" ]]; then
       printf 'FAIL: %s does not pass canonical %s pin\n' "${workflow}" "${variable}" >&2
@@ -32,14 +32,14 @@ for workflow in e2e-tests test golden-corpus-gate ifa-proofs live-backend-tests;
 done
 for pair in 'live-postgres ESHU_LIVE_POSTGRES_IMAGE postgres ^(live-postgres-readiness|calibration)-' 'live-postgres POSTGRES_IMAGE postgres ^scheduled-' 'live-postgres NEO4J_IMAGE neo4j .' 'reducer-contention-gate POSTGRES_IMAGE postgres .'; do
   read -r workflow variable service job_re <<< "${pair}"
-  expected="$(jq -r --arg name "${variable}" '.images[] | select(.env == $name) | .destination + "@" + .digest' specs/ci-images.v1.json)"
+  expected="$(jq -r --arg name "${variable}" '.images[] | select(.env == $name) | .destination + "@" + .digest' specs/ci/images.v1.json)"
   services="$(yq -o=json '.jobs' ".github/workflows/${workflow}.yml" | jq --arg name "${service}" --arg re "${job_re}" '[to_entries[] | select(.key | test($re)) | .value.services[$name] // empty]')"
   if ! jq -e --arg expected "${expected}" 'length > 0 and all(.[]; .image == $expected and .credentials == null)' <<< "${services}" >/dev/null; then
     printf 'FAIL: %s %s service (%s) is not an anonymous canonical GHCR pull\n' "${workflow}" "${service}" "${job_re}" >&2
     failures=$((failures + 1))
   fi
 done
-expected="$(jq -r '.images[] | select(.env == "CI_BUILDKIT_IMAGE") | .destination + "@" + .digest' specs/ci-images.v1.json)"
+expected="$(jq -r '.images[] | select(.env == "CI_BUILDKIT_IMAGE") | .destination + "@" + .digest' specs/ci/images.v1.json)"
 if [[ "$(yq -r '.env.CI_BUILDKIT_IMAGE // ""' .github/workflows/docker-publish.yml)" != "${expected}" ]]; then
   echo 'FAIL: Docker publication has no canonical BuildKit mirror' >&2
   failures=$((failures + 1))
@@ -55,7 +55,7 @@ fi
 # PR build workflow mirrors the same canonical image pins and pins both
 # Buildx setups (main image, repro).
 for variable in CI_BUILDKIT_IMAGE ESHU_XX_IMAGE ESHU_GO_IMAGE ESHU_ALPINE_IMAGE; do
-  expected="$(jq -r --arg name "${variable}" '.images[] | select(.env == $name) | .destination + "@" + .digest' specs/ci-images.v1.json)"
+  expected="$(jq -r --arg name "${variable}" '.images[] | select(.env == $name) | .destination + "@" + .digest' specs/ci/images.v1.json)"
   actual="$(yq -r ".env.${variable} // \"\"" .github/workflows/docker-publish-pr.yml)"
   if [[ "${actual}" != "${expected}" ]]; then
     printf 'FAIL: docker-publish-pr does not pass canonical %s pin\n' "${variable}" >&2

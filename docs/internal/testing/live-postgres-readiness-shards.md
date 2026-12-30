@@ -1,7 +1,7 @@
 # Live PostgreSQL readiness shards
 
 The `live-postgres-readiness` workflow runs the enrolled PostgreSQL proofs in
-eight parallel jobs, cut from `specs/live-postgres-readiness-weights.v2.json`
+eight parallel jobs, cut from `specs/generated/live-postgres-readiness-weights.v2.json`
 (present since #9240). The four-job v1 cut is the fallback, used only when the
 v2 file is absent. Each job keeps the 30-minute cap (1800 s). This page
 explains the cut and calibration.
@@ -33,7 +33,7 @@ be the exact union of the plan. A report cut under different weights fails with 
 
 ## What the prediction counts
 
-`specs/live-postgres-readiness-weights.v1.json` holds the v1 fallback cost model,
+`specs/generated/live-postgres-readiness-weights.v1.json` holds the v1 fallback cost model,
 in tenths of a second so the cut is identical on every machine:
 
 | Field | Meaning |
@@ -168,7 +168,7 @@ The suite fails when:
   enrollment cannot trip it. If the live-plan bound trips, open a refit;
 - the change adds more than 40 planned tests, or more than 2 planned packages,
   with no measured weight in the active model, which is
-  `specs/live-postgres-readiness-weights.v2.json` while that file is present
+  `specs/generated/live-postgres-readiness-weights.v2.json` while that file is present
   (the drift error names the file). "Adds" means unweighted at the change's
   head and not at its base, so a pool main already carries never fails a PR
   (#10171; [base and signal](live-postgres-readiness-hermetic.md#the-weights-drift-step)).
@@ -273,7 +273,7 @@ five-leg cut saturated at about 1270 s predicted mean and shard 1 started
 hitting the 30-minute cap on `main` itself (see
 [When a shard is still too slow](#when-a-shard-is-still-too-slow)).
 
-`specs/live-postgres-readiness-weights.v2.json` is present, so the default
+`specs/generated/live-postgres-readiness-weights.v2.json` is present, so the default
 matrix is `1/8` through `8/8`. The plan job computes it
 from the same checkout used by the runner and aggregate. Without the v2 file
 the matrix falls back to `1/4` through `4/4`.
@@ -314,7 +314,7 @@ committing it. The v1 output retains its one-entry-per-line layout.
 Review the source run and job IDs, successful terminal states, complete rows,
 first-use/repeat identification, predicted row and job maxima, defaults, and
 exact ordered test coverage. Then add only the sorted
-`specs/live-postgres-readiness-weights.v2.json` file in a standalone PR. Its
+`specs/generated/live-postgres-readiness-weights.v2.json` file in a standalone PR. Its
 eight-way CI run is the first observed wall-time proof; diagnose a timeout or
 spread failure before merging. The eight-leg model uses one more SQL runner and may consume more aggregate
 runner seconds; the plan job also adds setup time. No speedup or fixed
@@ -323,11 +323,11 @@ wall-time result is promised.
 ## Refit the weights
 
 A refit is a standalone bot-or-owner PR that touches only the weights files.
-While `specs/live-postgres-readiness-weights.v2.json` is present, the budget
+While `specs/generated/live-postgres-readiness-weights.v2.json` is present, the budget
 and drift gates run on it, so a refit must regenerate it with the v2
 refresher (see [Move to six shards](#move-to-six-shards)); a v1-only refit
 cannot clear a tripped gate. Regenerating
-`specs/live-postgres-readiness-weights.v1.json` in the same PR keeps the
+`specs/generated/live-postgres-readiness-weights.v1.json` in the same PR keeps the
 fallback current; no gate checks the v1 file against the live plan while v2
 is present. A refit is built from green `main` shard logs — never from a
 feature branch, and never bundled with a feature change — so it cannot
@@ -423,7 +423,7 @@ directory, and run:
 ```bash
 gh api repos/eshu-hq/eshu/actions/jobs/<JOB_ID>/logs > <RUN_DIR>/shard<N>.log   # per shard job
 python3 scripts/lib/live_postgres_readiness_weights_refresh.py \
-  --out specs/live-postgres-readiness-weights.v1.json \
+  --out specs/generated/live-postgres-readiness-weights.v1.json \
   --fixed-job-seconds 82 \
   --sample <RUN_ID_1>=<RUN_DIR_1> --sample <RUN_ID_2>=<RUN_DIR_2>
 ```

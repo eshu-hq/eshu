@@ -27,12 +27,12 @@ cp "${repo_root}/scripts/lib/ci-gate-predicate-quantifier.sh" "${tmp}/scripts/li
 cp "${repo_root}/scripts/lib/ci-gate-leaf-filter-refs.sh" "${tmp}/scripts/lib/ci-gate-leaf-filter-refs.sh"
 cp "${repo_root}/scripts/lib/ci-gate-docs-planner-checks.sh" "${tmp}/scripts/lib/ci-gate-docs-planner-checks.sh"
 cp "${repo_root}/scripts/lib/ci-gates-resolved-fixtures.sh" "${tmp}/scripts/lib/ci-gates-resolved-fixtures.sh"
-mkdir -p "${tmp}/scripts/ci" "${tmp}/specs/ci-pr-workflows.d"
+mkdir -p "${tmp}/scripts/ci" "${tmp}/specs/ci/pr-workflows.d" "${tmp}/specs/baselines"
 cp "${repo_root}/scripts/ci/assert-go-complete.sh" "${tmp}/scripts/ci/assert-go-complete.sh"
 for frag in bench.yml build.yml e2e-tests.yml live-backend-tests.yml; do
-	cp "${repo_root}/specs/ci-pr-workflows.d/${frag}" "${tmp}/specs/ci-pr-workflows.d/${frag}"
+	cp "${repo_root}/specs/ci/pr-workflows.d/${frag}" "${tmp}/specs/ci/pr-workflows.d/${frag}"
 done
-cp "${repo_root}/specs/ci-docs-lockstep-paths.txt" "${tmp}/specs/ci-docs-lockstep-paths.txt"
+cp "${repo_root}/specs/baselines/ci-docs-lockstep-paths.txt" "${tmp}/specs/baselines/ci-docs-lockstep-paths.txt"
 mkdir -p "${tmp}/.github"
 cp "${repo_root}/.github/leaf-code-filter.yml" "${tmp}/.github/leaf-code-filter.yml"
 cp "${repo_root}/.github/leaf-lockstep-filter.yml" "${tmp}/.github/leaf-lockstep-filter.yml"
@@ -81,7 +81,7 @@ cp "${repo_root}/.github/leaf-code-filter.yml" "${tmp}/.github/leaf-code-filter.
 
 # --- #9200 planner proof, failing case: drop the nested-markdown exclusion from
 # the build fragment. ---
-python3 - "${tmp}/specs/ci-pr-workflows.d/build.yml" <<'PY'
+python3 - "${tmp}/specs/ci/pr-workflows.d/build.yml" <<'PY'
 import sys
 path = sys.argv[1]
 with open(path) as f:
@@ -101,11 +101,11 @@ else
 		printf '%s\n' "${out}" >&2
 	fi
 fi
-cp "${repo_root}/specs/ci-pr-workflows.d/build.yml" "${tmp}/specs/ci-pr-workflows.d/build.yml"
+cp "${repo_root}/specs/ci/pr-workflows.d/build.yml" "${tmp}/specs/ci/pr-workflows.d/build.yml"
 
 # --- #9200 fragment proof, failing case: drop the markdown exclusion from the
 # e2e fragment (representative of the five broad go/** fragments). ---
-python3 - "${tmp}/specs/ci-pr-workflows.d/e2e-tests.yml" <<'PY'
+python3 - "${tmp}/specs/ci/pr-workflows.d/e2e-tests.yml" <<'PY'
 import sys
 path = sys.argv[1]
 with open(path) as f:
@@ -125,13 +125,13 @@ else
 		printf '%s\n' "${out}" >&2
 	fi
 fi
-cp "${repo_root}/specs/ci-pr-workflows.d/e2e-tests.yml" "${tmp}/specs/ci-pr-workflows.d/e2e-tests.yml"
+cp "${repo_root}/specs/ci/pr-workflows.d/e2e-tests.yml" "${tmp}/specs/ci/pr-workflows.d/e2e-tests.yml"
 
 # --- last-match-wins order proof, failing case: a positive markdown path that
 # is NOT a lockstep manifest entry, appended after the exclusion, would
 # silently re-select markdown. Manifest entries after the exclusion are the
 # reviewed re-includes and must keep passing. ---
-python3 - "${tmp}/specs/ci-pr-workflows.d/e2e-tests.yml" <<'PY'
+python3 - "${tmp}/specs/ci/pr-workflows.d/e2e-tests.yml" <<'PY'
 import sys
 path = sys.argv[1]
 with open(path) as f:
@@ -151,7 +151,7 @@ else
 		printf '%s\n' "${out}" >&2
 	fi
 fi
-cp "${repo_root}/specs/ci-pr-workflows.d/e2e-tests.yml" "${tmp}/specs/ci-pr-workflows.d/e2e-tests.yml"
+cp "${repo_root}/specs/ci/pr-workflows.d/e2e-tests.yml" "${tmp}/specs/ci/pr-workflows.d/e2e-tests.yml"
 
 # --- guard 2 LIVE-shape proof for '**/*.md': give a code-gated gate (go-fmt,
 # ci.job "go-core") a literal nested-markdown trigger the live '!**/*.md'

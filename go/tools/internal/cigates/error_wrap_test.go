@@ -69,7 +69,7 @@ func TestLoadGateFragmentsTrailingDocumentErrors(t *testing.T) {
 	setup := func(t *testing.T, fragmentContent string) string {
 		t.Helper()
 		root := t.TempDir()
-		fragDir := filepath.Join(root, "ci-gates.d")
+		fragDir := filepath.Join(root, "ci", "gates.d")
 		if err := os.MkdirAll(fragDir, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -77,7 +77,7 @@ func TestLoadGateFragmentsTrailingDocumentErrors(t *testing.T) {
 			t.Fatal(err)
 		}
 		regPath := filepath.Join(root, "ci-gates.v1.yaml")
-		if err := os.WriteFile(regPath, []byte("version: v1\ngate_fragments:\n  - ci-gates.d/core.yaml\n"), 0o600); err != nil {
+		if err := os.WriteFile(regPath, []byte("version: v1\ngate_fragments:\n  - ci/gates.d/core.yaml\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		return regPath

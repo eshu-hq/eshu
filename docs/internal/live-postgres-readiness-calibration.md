@@ -9,7 +9,7 @@ limit, 608-second row limit (#9469; 675 seconds before), and 30-minute hosted
 job timeout stay in force.
 
 The fixed input is
-`specs/live-postgres-readiness-calibration.v1.json`. Its 38 runner rows cover
+`specs/generated/live-postgres-readiness-calibration.v1.json`. Its 38 runner rows cover
 1125 unique tests in canonical inventory order. The committed row identity SHA-256
 is `aa6102a72eced9500dbe00c9aed240138832b02541b811bb1cb19444f083a934`.
 There is no separate proposal file this round: the PR-reviewed manifest is the

@@ -88,7 +88,7 @@ class DeltaUnionScheduledTest(unittest.TestCase):
         """Direct Go imports must select the proof on scoped PR changes."""
         workflow = (ROOT / self.guard.WORKFLOW).read_text()
         paths = re.findall(r"(?m)^      - '([^']+)'$", workflow.partition("\njobs:\n")[0])
-        registry = (ROOT / "specs/ci-gates.d/gates-10.yaml").read_text()
+        registry = (ROOT / "specs/ci/gates.d/gates-10.yaml").read_text()
         gate = registry.split("  - id: delta-union-scheduled\n", 1)[1].split("\n  - id: ", 1)[0]
         triggers = re.findall(r'(?m)^      - "([^"]+)"$', gate)
         package_files = sorted((ROOT / "go/cmd/ingester").glob("*.go"))

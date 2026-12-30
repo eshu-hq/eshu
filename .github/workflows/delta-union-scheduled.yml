@@ -23,9 +23,9 @@ on:
       - 'scripts/lib/verify-live-tests-ledger.py'
       - 'scripts/verify-live-tests-ledger.sh'
       - 'specs/live-tests.v1.yaml'
-      - 'specs/live-tests.d/**'
+      - 'specs/ci/live-tests.d/**'
       - 'specs/ci-gates.v1.yaml'
-      - 'specs/ci-gates.d/**'
+      - 'specs/ci/gates.d/**'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

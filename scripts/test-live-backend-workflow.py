@@ -69,7 +69,7 @@ class FanInTest(unittest.TestCase):
 
     def test_local_registry_runs_the_same_runner_probes(self) -> None:
         """Registry-selected local proof includes every hosted runner probe."""
-        registry = (ROOT / "specs/ci-gates.d/gates-09.yaml").read_text()
+        registry = (ROOT / "specs/ci/gates.d/gates-09.yaml").read_text()
         gate = registry.split("  - id: live-backend-static-mirror", 1)[1].split("\n  - id:", 1)[0]
         command = re.search(r'      test_command: "([^"\n]+)"', gate)
         self.assertIsNotNone(command)
@@ -142,11 +142,11 @@ class FanInTest(unittest.TestCase):
         closure = readiness_drift_closure()
         self.assertIn("scripts/lib/live_postgres_readiness_gen_scan.py", closure)
         self.assertIn("scripts/lib/live_tests_registry.py", closure)
-        registry = (ROOT / "specs/ci-gates.d/gates-09.yaml").read_text()
+        registry = (ROOT / "specs/ci/gates.d/gates-09.yaml").read_text()
         gate = registry.split("  - id: live-backend-static-mirror", 1)[1].split("\n  - id:", 1)[0]
         block = gate.split("    triggers:\n", 1)[1].split("    local:\n", 1)[0]
         triggers = re.findall(r'(?m)^      - "([^"]+)"$', block)
-        inventory = (ROOT / "specs/ci-pr-workflows.d/live-backend-tests.yml").read_text()
+        inventory = (ROOT / "specs/ci/pr-workflows.d/live-backend-tests.yml").read_text()
         paths = re.findall(r"(?m)^  - (\S+)$", inventory.split("  paths:\n", 1)[1].split("\n  jobs:", 1)[0])
         for name, patterns in (("registry triggers", triggers), ("inventory paths", paths)):
             with self.subTest(source=name):
@@ -156,10 +156,10 @@ class FanInTest(unittest.TestCase):
 
     def gate_triggers_and_fragment_paths(self) -> dict[str, list[str]]:
         """Return the mirror gate triggers and the live-backend fragment paths."""
-        registry = (ROOT / "specs/ci-gates.d/gates-09.yaml").read_text()
+        registry = (ROOT / "specs/ci/gates.d/gates-09.yaml").read_text()
         gate = registry.split("  - id: live-backend-static-mirror", 1)[1].split("\n  - id:", 1)[0]
         block = gate.split("    triggers:\n", 1)[1].split("    local:\n", 1)[0]
-        inventory = (ROOT / "specs/ci-pr-workflows.d/live-backend-tests.yml").read_text()
+        inventory = (ROOT / "specs/ci/pr-workflows.d/live-backend-tests.yml").read_text()
         return {
             "registry triggers": re.findall(r'(?m)^      - "([^"]+)"$', block),
             "inventory paths": [p.strip("'\"") for p in re.findall(

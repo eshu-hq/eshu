@@ -147,7 +147,7 @@ class CommittedLedgerTest(unittest.TestCase):
     def test_committed_ledger_allowlists_only_the_pinned_nornicdb_image(self) -> None:
         """The runtime allowlist must carry exactly the reviewed NornicDB pin."""
         ledger = json.loads(
-            (SCRIPT.parents[2] / "specs/ci-images.v1.json").read_text(encoding="utf-8")
+            (SCRIPT.parents[2] / "specs/ci/images.v1.json").read_text(encoding="utf-8")
         )
         self.assertEqual(ledger["runtime_allowlist"], [NORNICDB_IMAGE])
 
@@ -169,7 +169,7 @@ class RealComposeParityTest(unittest.TestCase):
         self.assertEqual(rendered.returncode, 0, "Compose render failed")
         result = subprocess.run(
             ["python3", str(SCRIPT), "--root", str(root), "--ledger",
-             str(root / "specs/ci-images.v1.json")],
+             str(root / "specs/ci/images.v1.json")],
             cwd=root, env=environment, input=rendered.stdout,
             capture_output=True, text=True, check=False,
         )
@@ -179,7 +179,7 @@ class RealComposeParityTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("docker"), "Docker Compose unavailable")
     def test_effective_stack_parity(self) -> None:
         root = SCRIPT.parents[2]
-        ledger = root / "specs/ci-images.v1.json"
+        ledger = root / "specs/ci/images.v1.json"
         stacks = (
             ("docker-compose.yaml",),
             ("docker-compose.neo4j.yml",),

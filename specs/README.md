@@ -1,7 +1,17 @@
 # Specs
 
-`specs/` holds machine-readable contracts that are consumed by tests and
-documentation.
+`specs/` holds machine-readable contracts consumed by tests, CI gates, and
+documentation. Human-edited contracts live at the root; supporting artifacts
+are separated into three subdirectories:
+
+| Directory | Role |
+| --- | --- |
+| `specs/` (root) | Human-edited contract manifests (`*.v1.yaml`, `*.v1.json`) plus `capability-matrix/`, `formal/`, and `agents-invariant-audit/` |
+| `specs/baselines/` | Burn-down baselines, skip-lists, shard weights, and docs-set/lockstep manifests (`*.txt`, `*.tsv`) |
+| `specs/ci/` | CI gate fragments (`gates.d/`), PR workflow plans (`pr-workflows.d/`), live-test ledger shards (`live-tests.d/`), and CI image digests (`images.v1.json`) |
+| `specs/generated/` | Machine-generated contract shards (`fact-kind-registry-contracts.d/`), readiness calibration/weights, and replay coverage reports (see `specs/generated/README.md`) |
+
+## Human-Edited Contracts
 
 - `capability-matrix.v1.yaml` plus `capability-matrix/*.yaml` define
   user-facing capability behavior by runtime profile.
@@ -27,9 +37,9 @@ documentation.
   version, lifecycle owner, reducer domain, projection hook, admission hook,
   read surface, truth profile, and no-provider posture. It is generated from
   the typed fact-family contract declarations in Go source (issue #6629),
-  together with the `fact-kind-registry-contracts.d/` family/kind/binding
-  shards and catalog pages (producer, disposition, evidence, and
-  reducer-binding metadata), `go/internal/facts/fact_kind_registry.generated.go`,
+  together with the `specs/generated/fact-kind-registry-contracts.d/`
+  family/kind/binding shards and catalog pages (producer, disposition, evidence,
+  and reducer-binding metadata), `go/internal/facts/fact_kind_registry.generated.go`,
   and `go/internal/facts/FACT_KIND_REGISTRIES.md`. Do not edit any of these by
   hand; regenerate with `scripts/generate-fact-kind-registry.sh`. Enforced by
   `scripts/verify-fact-kind-registry.sh`.
@@ -39,7 +49,7 @@ documentation.
   retractable graph edge types (kept byte-equal to
   `cypher.RetractableEdgeTypes()`), and the reducer drain. The replay-coverage
   gate uses it — plus the fact-kind registry projections and the implemented
-  collectors — to require a depth scenario_type per applicable surface
+  collectors — to require a depth `scenario_type` per applicable surface
   (delta/fault/ordering/crash/cost) and list the missing pairs. Consumed by
   `go/tools/internal/replaycoverage` and
   `scripts/verify-replay-coverage-gate.sh`.
@@ -51,13 +61,9 @@ documentation.
   and docs prose that a single capability marker cannot prove. It binds source
   `product-claim` markers and whole-line quotes to capabilities, owner paths,
   generated surfaces, deterministic proof, catalog proof signals, semantic
-  posture, generated surface counts, and issue state. `contracts.yml`
+  posture, generated surface counts, and issue state. `.github/workflows/contracts.yml`
   checks it as part of the full `go/tools/cmd/capability-inventory -mode docs` scan
-  on every PR; `.github/workflows/contracts.yml` (`product-claims`) checks it (plus
-  live issue-state verification) through the narrower
-  `-mode product-claims`, which shares the same ledger-check code without
-  repeating the capability-state/collector-state marker scan the other
-  workflow already ran (#4073).
+  and through the narrower `-mode product-claims` live issue-state check (#4073).
 - `backend-conformance.v1.yaml` defines graph-backend capability classes for
   official adapters.
 - `scale-lab-corpus.v1.yaml` defines the representative scale-lab corpus,
@@ -85,16 +91,6 @@ documentation.
   `go/tools/internal/replaycoverage` machinery unchanged; only the `odu` scenario
   kind and `go/tools/internal/ifa`'s own resolver are new. Reconciled by
   `go/tools/internal/ifa.RunCoverage` and `go/tools/cmd/ifa`.
-- `trivy-skip-dirs.txt` is the single authoritative list of directories the
-  Trivy filesystem scan skips (one per line, `#` comments carry the
-  per-directory rationale). `scripts/lib/trivy-skip-dirs.sh` is the single
-  shared derivation that reads it and prints the comma-joined value Trivy's
-  `--skip-dirs` flag wants; `scripts/dev/trivy-fs-local.sh` and
-  `.github/workflows/security-scan.yml`'s `trivy-fs` job both source that
-  helper and call it rather than reading the specs file or re-deriving the
-  list themselves, so the two scans cannot drift apart the way two
-  separately-maintained derivation pipelines could (#5925). Enforced by
-  `go/tools/internal/cigates` (`checkTrivySkipDirsParity`).
 - `review-lanes.v1.yaml` is the one data source for the receipt-less review
   lanes of the pre-push hook (#12130): tier S size caps and file classes, the
   gate, hook and agent-rule path exclusions (including `.github/` and the
@@ -106,13 +102,7 @@ documentation.
 - `telemetry-registry.v1.json` is the machine-readable inventory of statically
   registered `eshu_dp_*` and `eshu_runtime_*` metric names extracted from
   non-test Go source across `go/`, `sdk/`, and `examples/` (schema version
-  `v1`). Static extraction scans string literals and same-package string
-  constants passed to OTEL constructors, Prometheus-direct `*Opts` structs, and
-  runtime gauge writers (excluding `testdata/`, `fixtures/`, `vendor/`, and
-  hidden directories); dynamically constructed or runtime-replayed satellite
-  metric names (such as `extensionhost.TelemetryReplayer` deltas) are outside
-  static extraction scope and documented in each satellite's
-  `docs/reference/telemetry.md`. Regenerate with
+  `v1`). Regenerate with
   `cd go/tools && go run ./internal/devcmd/ci-gates telemetry-registry --repo-root ../.. --write`;
   drift-checked by `telemetry-registry --check` and the `telemetry-coverage`
   gate.
@@ -123,6 +113,26 @@ documentation.
   `exceptions.tsv` pairs; never hand-edit it.
   `go/internal/invariants` enforces the ledger's import bans (gate
   `agents-invariants`).
+
+## Baselines, CI, and Generated Subdirectories
+
+- `specs/baselines/trivy-skip-dirs.txt` is the authoritative list of directories
+  the Trivy filesystem scan skips (`#` comments carry per-directory rationale).
+  `scripts/lib/trivy-skip-dirs.sh` reads it for both
+  `scripts/dev/trivy-fs-local.sh` and `.github/workflows/security-scan.yml`
+  (#5925), enforced by `go/tools/internal/cigates` (`checkTrivySkipDirsParity`).
+- `specs/baselines/` also holds burn-down baselines (`agent-doc-refs-baseline.tsv`,
+  `gate-fix-hint-baseline.txt`, `go-deadcode-baseline.v1.txt`,
+  `go-mutation-baseline.v1.txt`, `remote-validation-baseline.txt`,
+  `remote-validation-frozen.txt`), shard weights (`go-race-shard-weights.tsv`),
+  and docs-set/lockstep manifests (`ci-docs-set-patterns.txt`,
+  `ci-docs-lockstep-paths.txt`).
+- `specs/ci/` holds the CI gate registry fragments (`gates.d/`), PR workflow
+  planner specs (`pr-workflows.d/`), live-test ledger shards (`live-tests.d/`),
+  and pinned CI image digests (`images.v1.json`). The root `ci-gates.v1.yaml`
+  and `live-tests.v1.yaml` index those shards.
+- `specs/generated/` holds generated contract shards and reports; see
+  `specs/generated/README.md`.
 
 Treat edits here as contract changes. Update matching docs and verification in
 the same PR.

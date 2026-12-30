@@ -447,7 +447,7 @@ func TestRemoteValidationRealSpecsReturnActionableFindings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadMatrix(real specs): %v", err)
 	}
-	baselinePath := filepath.Join(specsDir, RemoteValidationBaselineFileName)
+	baselinePath := filepath.Join(specsDir, "baselines", RemoteValidationBaselineFileName)
 	baseline, err := LoadRemoteValidationBaseline(baselinePath)
 	if err != nil {
 		t.Fatalf("LoadRemoteValidationBaseline(real baseline): %v", err)

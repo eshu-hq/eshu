@@ -21,7 +21,7 @@ POLICY_KEYS = frozenset({
     "baseline_main", "steward", "tracking_issue", "count", "sha256",
 })
 ROW_KEYS = ("tag", "class", "reason", "runner", "backends")
-FRAGMENT_REF = re.compile(r"live-tests\.d/[A-Za-z0-9._-]+\.yaml\Z")
+FRAGMENT_REF = re.compile(r"ci/live-tests\.d/[A-Za-z0-9._-]+\.yaml\Z")
 ROOT_FIELD = re.compile(r"([a-z_]+):(?: (.*))?\Z")
 POLICY_FIELD = re.compile(r"  ([a-z0-9_]+): (.+)\Z")
 ROW_FIELD = re.compile(r"    ([a-z_]+): (.*)\Z")
@@ -188,7 +188,7 @@ def _fragment_rows(path: pathlib.Path) -> list[str]:
 def load_ledger_text(manifest: pathlib.Path) -> str:
     """Return validated flat ledger text from a flat or sharded manifest.
 
-    Fragment names are explicit, ordered, local children of live-tests.d.
+    Fragment names are explicit, ordered, local children of ci/live-tests.d.
     Existing flat fixture and custom-registry paths remain supported.
     """
     manifest = pathlib.Path(manifest)

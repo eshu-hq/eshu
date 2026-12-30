@@ -100,11 +100,11 @@ func TestRemoteValidationRealFrozenSetCoversBaseline(t *testing.T) {
 	t.Parallel()
 
 	specsDir := repoSpecsDir(t)
-	baseline, err := LoadRemoteValidationBaseline(filepath.Join(specsDir, RemoteValidationBaselineFileName))
+	baseline, err := LoadRemoteValidationBaseline(filepath.Join(specsDir, "baselines", RemoteValidationBaselineFileName))
 	if err != nil {
 		t.Fatalf("LoadRemoteValidationBaseline(real): %v", err)
 	}
-	frozen, err := LoadRemoteValidationFrozenSet(filepath.Join(specsDir, RemoteValidationFrozenFileName))
+	frozen, err := LoadRemoteValidationFrozenSet(filepath.Join(specsDir, "baselines", RemoteValidationFrozenFileName))
 	if err != nil {
 		t.Fatalf("LoadRemoteValidationFrozenSet(real): %v", err)
 	}

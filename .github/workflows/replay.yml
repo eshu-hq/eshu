@@ -83,7 +83,7 @@ jobs:
               - 'go/tools/internal/goldengate/**'
               - 'go/internal/storage/cypher/**'
               - 'specs/ci-gates.v1.yaml'
-              - 'specs/ci-gates.d/**'
+              - 'specs/ci/gates.d/**'
               - 'specs/capability-budget-proof.v1.yaml'
               - 'specs/capability-catalog.v1.yaml'
               - 'specs/replay-coverage-manifest.v1.yaml'
@@ -99,7 +99,7 @@ jobs:
               - 'specs/product-claims.v1.yaml'
               - 'testdata/golden/e2e-20repo-snapshot.json'
               - 'testdata/cassettes/**'
-              - 'specs/replay-coverage-report.json'
+              - 'specs/generated/replay-coverage-report.json'
               - 'docs/public/reference/generated/replay-coverage.md'
               - 'scripts/verify-replay-coverage-gate.sh'
               - 'scripts/test-verify-replay-coverage-gate.sh'
@@ -111,7 +111,7 @@ jobs:
               - 'scripts/ci/go-mod-download-retry.sh'
               - '.github/workflows/replay.yml'
               - '.github/workflows/golden-corpus-gate.yml'
-              - 'specs/ci-pr-workflows.d/replay.yml'
+              - 'specs/ci/pr-workflows.d/replay.yml'
             tier:
               - 'go/cmd/ingester/**'
               - 'go/internal/replay/**'
@@ -129,17 +129,17 @@ jobs:
               - 'scripts/test-replay-tier-*.py'
               - 'scripts/lib/verify-live-tests-ledger.py'
               - 'specs/live-tests.v1.yaml'
-              - 'specs/live-tests.d/**'
-              - 'specs/ci-gates.d/gates-15.yaml'
+              - 'specs/ci/live-tests.d/**'
+              - 'specs/ci/gates.d/gates-15.yaml'
               - 'scripts/lib/ci-gates-resolved-fixtures.sh'
               - 'scripts/dev/pre-pr.sh'
               - 'scripts/ci/install-apt-packages.sh'
               - 'scripts/ci/go-mod-download-retry.sh'
               - '.github/workflows/live-backend-tests.yml'
               - '.github/workflows/golden-corpus-gate.yml'
-              - 'specs/ci-gates.d/gates-09.yaml'
+              - 'specs/ci/gates.d/gates-09.yaml'
               - '.github/workflows/replay.yml'
-              - 'specs/ci-pr-workflows.d/replay.yml'
+              - 'specs/ci/pr-workflows.d/replay.yml'
 
   coverage-gate:
     if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'coverage-gate') && (needs.changes.outputs.coverage == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'replay-coverage-gate'))) || (github.event_name == 'push' && needs.changes.outputs.coverage == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'coverage')) }}
@@ -170,7 +170,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - name: Run replay coverage gate (blocking)
         env:
-          RCOV_REPORT_OUT: specs/replay-coverage-report.json
+          RCOV_REPORT_OUT: specs/generated/replay-coverage-report.json
         run: bash scripts/verify-replay-coverage-gate.sh --blocking
       # Drift guard: the blocking run rewrites both committed C-7 artifacts
       # in place, so any diff here means the committed bytes were stale.
@@ -180,7 +180,7 @@ jobs:
       # visible as a named CI failure even if that ordering ever changes.
       - name: Fail on committed replay artifact drift
         if: ${{ !cancelled() }}
-        run: git diff --exit-code -- specs/replay-coverage-report.json docs/public/reference/generated/replay-coverage.md
+        run: git diff --exit-code -- specs/generated/replay-coverage-report.json docs/public/reference/generated/replay-coverage.md
       # D2: retry wrapper hardens the upload against the transient
       # artifact-service HTML-response flake; see retry-upload-artifact.
       # The report is a terminal regression artifact with no in-repo
@@ -190,7 +190,7 @@ jobs:
         uses: ./.github/actions/retry-upload-artifact
         with:
           name: replay-coverage-report
-          path: specs/replay-coverage-report.json
+          path: specs/generated/replay-coverage-report.json
           if-no-files-found: error
   replay-tier:
     if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'replay-tier') && (needs.changes.outputs.tier == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'replay-tier'))) || (github.event_name == 'push' && needs.changes.outputs.tier == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'tier')) }}

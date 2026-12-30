@@ -29,7 +29,7 @@ inline code spans (fenced blocks are skipped) it checks two kinds of citation:
 - test: a span that is exactly a Go test, benchmark, fuzz, or example name. It
   resolves when some tracked ``*_test.go`` declares ``func <Name>(``.
 
-An optional burn-down ledger, ``specs/agent-doc-refs-baseline.tsv``, lists
+An optional burn-down ledger, ``specs/baselines/agent-doc-refs-baseline.tsv``, lists
 findings that predate the gate. Root ``AGENTS.md`` has zero ledger tolerance
 and may never appear in the ledger. A finding outside the ledger fails; a
 ledger row that no longer reproduces fails as STALE. ``--write-baseline``
@@ -60,7 +60,7 @@ FUNC_RE = re.compile(r"^func ((?:Test|Benchmark|Fuzz|Example)\w*)\(", re.M)
 SPAN_RE = re.compile(r"(?<!`)`([^`\n]+)`(?!`)")
 LINE_SUFFIX_RE = re.compile(r":\d+(-\d+)?$")
 IMPORT_PREFIX = "github.com/eshu-hq/eshu/"
-BASELINE_REL = "specs/agent-doc-refs-baseline.tsv"
+BASELINE_REL = "specs/baselines/agent-doc-refs-baseline.tsv"
 ROOT_AGENTS = "AGENTS.md"
 SCOPE_AGENTS = "agents-md"
 SCOPE_DOCS_INTERNAL = "docs-internal"

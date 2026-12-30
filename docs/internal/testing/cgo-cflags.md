@@ -149,7 +149,7 @@ flag.
 Remove it when `go/go.mod` pins a `go-sitter-forest/perl` release that builds
 under C23. Delete the `CGO_CFLAGS` lines from the workflows and Makefile,
 delete `scripts/lib/cgo-cflags.sh` and its source lines (and the library's
-trigger entries in `specs/ci-gates.d/` and `specs/ci-pr-workflows.d/`), retire the
+trigger entries in `specs/ci/gates.d/` and `specs/ci/pr-workflows.d/`), retire the
 `cgo-cflags-guard` gate, and prove a cold-cache build without the flag on a
 host with glibc 2.43 and GCC 15 (the 24.04 runners pass either way, so they
 prove nothing).

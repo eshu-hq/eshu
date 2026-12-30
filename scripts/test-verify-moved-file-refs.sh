@@ -457,10 +457,10 @@ case_go_referrer 1 "go/internal/storage/postgres/fixtures/fixtures.go" "in scope
 case_go_referrer 1 "scripts/ci/fixtures/skopeo.sh" "in scope: script stub under scripts/ci/fixtures still fails"
 case_go_referrer 1 "docs/guide.md" "in scope: active docs referrer still fails"
 case_go_referrer 1 "go/internal/storage/postgres/migrations/README.md" "in scope: non-sql migrations doc referrer still fails"
-case_go_referrer 1 "specs/go-deadcode-baseline.v1.txt" "in scope: deadcode baseline referrer still fails"
+case_go_referrer 1 "specs/baselines/go-deadcode-baseline.v1.txt" "in scope: deadcode baseline referrer still fails"
 case_go_referrer 1 "go/pkg/testdata/sample.txt" "in scope: nested go testdata referrer still fails"
 case_go_referrer 1 "docs/internal/design/note.md" "in scope: internal design referrer still fails"
-case_go_referrer 1 "specs/live-tests.d/case.txt" "in scope: live-tests.d referrer still fails"
+case_go_referrer 1 "specs/ci/live-tests.d/case.txt" "in scope: live-tests.d referrer still fails"
 
 # Markdown-path cases (11-11d) live in test-verify-moved-file-refs-md.sh.
 

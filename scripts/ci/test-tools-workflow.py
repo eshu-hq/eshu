@@ -10,7 +10,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/static-contract-gates.yml"
-LEDGER = ROOT / "specs/ci-images.v1.json"
+LEDGER = ROOT / "specs/ci/images.v1.json"
 RECIPE = ROOT / "scripts/ci/tools.Dockerfile"
 
 

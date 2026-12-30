@@ -33,7 +33,7 @@ func SelectQueueWorkflow(registries []*Registry, paths []string, truncated bool,
 		slices.Contains(paths, "specs/ci-gates.v1.yaml")
 	if !all {
 		for _, path := range paths {
-			if strings.HasPrefix(path, "specs/ci-gates.d/") {
+			if strings.HasPrefix(path, "specs/ci/gates.d/") {
 				all = true
 				break
 			}

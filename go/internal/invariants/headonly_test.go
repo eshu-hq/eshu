@@ -27,7 +27,7 @@ const (
 	// proofPackage opens real databases for tests; no binary may link it.
 	proofPackage = "go/internal/testutil/postgresproof"
 	// lockstepManifestPath lists the docs files whose edits still run Go tests.
-	lockstepManifestPath = "specs/ci-docs-lockstep-paths.txt"
+	lockstepManifestPath = "specs/baselines/ci-docs-lockstep-paths.txt"
 )
 
 // hit is one import: which package imports what, in production code ("prod"),

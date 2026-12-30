@@ -58,7 +58,7 @@ fi
 
 # Case 4: row count matches the registry's own gate count. This is the
 # cross-link between "the source of truth changed" and "the artifact kept up".
-gate_count="$(rg '^  - id: ' "${repo_root}/specs/ci-gates.d" "${registry}" --no-filename | wc -l | tr -d ' ')"
+gate_count="$(rg '^  - id: ' "${repo_root}/specs/ci/gates.d" "${registry}" --no-filename | wc -l | tr -d ' ')"
 row_count="$(rg -c '^\| `' "${expected_path}")"
 if [[ "${gate_count}" == "${row_count}" ]]; then
 	record_pass "table row count (${row_count}) matches the registry gate count"
@@ -257,12 +257,13 @@ fi
 # the generator read this fixture rather than the default registry.
 quoted_dir="${tmp_root}/quoted/specs"
 mkdir -p "${quoted_dir}"
-cp -R "${repo_root}/specs/ci-gates.d" "${quoted_dir}/ci-gates.d"
-awk '$0 == "  - ci-gates.d/gates-01.yaml" { print "  - \"ci-gates.d/gates-01.yaml\""; next } { print }' \
+mkdir -p "${quoted_dir}/ci"
+cp -R "${repo_root}/specs/ci/gates.d" "${quoted_dir}/ci/gates.d"
+awk '$0 == "  - ci/gates.d/gates-01.yaml" { print "  - \"ci/gates.d/gates-01.yaml\""; next } { print }' \
   "${registry}" >"${quoted_dir}/ci-gates.v1.yaml"
 awk 'BEGIN { changed = 0 } !changed && /^    name:/ { sub(/name: /, "name: Quoted Fixture "); changed = 1 } { print }' \
-  "${quoted_dir}/ci-gates.d/gates-01.yaml" >"${tmp_root}/first-shard.yaml"
-cp "${tmp_root}/first-shard.yaml" "${quoted_dir}/ci-gates.d/gates-01.yaml"
+  "${quoted_dir}/ci/gates.d/gates-01.yaml" >"${tmp_root}/first-shard.yaml"
+cp "${tmp_root}/first-shard.yaml" "${quoted_dir}/ci/gates.d/gates-01.yaml"
 source "${repo_root}/scripts/lib/ci-gates-resolved-fixtures.sh"
 quoted_flat="${tmp_root}/quoted-flat.yaml"
 if ci_gates_flat_view "${quoted_dir}/ci-gates.v1.yaml" "${quoted_flat}" "${repo_root}" \
@@ -285,7 +286,7 @@ for invalid in missing empty escape malformed; do
 	bad_root="${tmp_root}/${invalid}/specs/ci-gates.v1.yaml"
 	mkdir -p "$(dirname "${bad_root}")"
 	case "${invalid}" in
-		missing) printf 'version: v1\ngate_fragments: [ci-gates.d/missing.yaml]\n' >"${bad_root}" ;;
+		missing) printf 'version: v1\ngate_fragments: [ci/gates.d/missing.yaml]\n' >"${bad_root}" ;;
 		empty) printf 'version: v1\ngate_fragments: []\n' >"${bad_root}" ;;
 		escape) printf 'version: v1\ngate_fragments: [../outside.yaml]\n' >"${bad_root}" ;;
 		malformed) printf 'version: v1\ngate_fragments: [\n' >"${bad_root}" ;;
@@ -309,15 +310,15 @@ done
 # spelled `gate_fragments:` or a block-style list.
 for style in quoted-key inline-list; do
 	style_dir="${tmp_root}/${style}/specs"
-	mkdir -p "${style_dir}/ci-gates.d"
-	cp "${repo_root}/specs/ci-gates.d/gates-01.yaml" "${style_dir}/ci-gates.d/first.yaml"
+	mkdir -p "${style_dir}/ci/gates.d"
+	cp "${repo_root}/specs/ci/gates.d/gates-01.yaml" "${style_dir}/ci/gates.d/first.yaml"
 	if [[ "${style}" == quoted-key ]]; then
-		printf 'version: v1\n"gate_fragments": [ci-gates.d/first.yaml]\n' >"${style_dir}/ci-gates.v1.yaml"
+		printf 'version: v1\n"gate_fragments": [ci/gates.d/first.yaml]\n' >"${style_dir}/ci-gates.v1.yaml"
 	else
-		printf 'version: v1\ngate_fragments: [ci-gates.d/first.yaml]\n' >"${style_dir}/ci-gates.v1.yaml"
+		printf 'version: v1\ngate_fragments: [ci/gates.d/first.yaml]\n' >"${style_dir}/ci-gates.v1.yaml"
 	fi
 	if ci_gates_flat_view "${style_dir}/ci-gates.v1.yaml" "${tmp_root}/${style}-flat.yaml" "${repo_root}" \
-	  && [[ "$(rg -c '^  - id: ' "${tmp_root}/${style}-flat.yaml")" -eq "$(rg -c '^  - id: ' "${style_dir}/ci-gates.d/first.yaml")" ]]; then
+	  && [[ "$(rg -c '^  - id: ' "${tmp_root}/${style}-flat.yaml")" -eq "$(rg -c '^  - id: ' "${style_dir}/ci/gates.d/first.yaml")" ]]; then
 		record_pass "${style} retains the Go-validated gate model"
 	else
 		record_fail "${style} lost the Go-validated gate model"
@@ -339,11 +340,11 @@ fi
 # This shard is valid to Go Load but flow-formatted. A raw stitch cannot copy
 # its second line as a block list, so the normalized comparison must reject it.
 flow_dir="${tmp_root}/flow-shard/specs"
-mkdir -p "${flow_dir}/ci-gates.d"
-printf 'version: v1\ngate_fragments: [ci-gates.d/first.yaml]\n' >"${flow_dir}/ci-gates.v1.yaml"
+mkdir -p "${flow_dir}/ci/gates.d"
+printf 'version: v1\ngate_fragments: [ci/gates.d/first.yaml]\n' >"${flow_dir}/ci-gates.v1.yaml"
 printf '%s\n' 'version: v1' \
   'gates: [{id: openapi-surface, name: Verify OpenAPI Surface, category: exactness, tier: pre-pr, blocking: true, triggers: ["go/internal/query/openapi*.go"], local: {command: "bash scripts/verify-openapi.sh", test_command: "bash scripts/test-verify-openapi.sh"}, ci: {workflow: verify-openapi.yml, job: "Verify OpenAPI gate"}, requirements: [go], ci_only_reason: "", local_only_reason: ""}]' \
-  >"${flow_dir}/ci-gates.d/first.yaml"
+  >"${flow_dir}/ci/gates.d/first.yaml"
 if ci_gates_fragment_paths "${flow_dir}/ci-gates.v1.yaml" "${repo_root}" >/dev/null \
   && ! ci_gates_flat_view "${flow_dir}/ci-gates.v1.yaml" "${tmp_root}/flow-flat.yaml" "${repo_root}" >/dev/null 2>&1 \
   && [[ ! -e "${tmp_root}/flow-flat.yaml" ]]; then

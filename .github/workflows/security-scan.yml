@@ -58,7 +58,7 @@ jobs:
           predicate-quantifier: 'every'
           # Shared single-source filter (#10980): the `code` block lived
           # inline in three workflows and drifted (#5818). It is generated
-          # from specs/ci-docs-set-patterns.txt into
+          # from specs/baselines/ci-docs-set-patterns.txt into
           # .github/leaf-code-filter.yml; edit the specs, then regenerate.
           filters: .github/leaf-code-filter.yml
 
@@ -73,7 +73,7 @@ jobs:
           predicate-quantifier: 'some'
           # Shared single-source filter (#10980): the manifest-derived
           # `lockstep` list lived inline in three workflows. It is generated
-          # from specs/ci-docs-lockstep-paths.txt into
+          # from specs/baselines/ci-docs-lockstep-paths.txt into
           # .github/leaf-lockstep-filter.yml; edit the manifest, then regenerate.
           filters: .github/leaf-lockstep-filter.yml
 

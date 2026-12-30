@@ -14,11 +14,11 @@ def copy_route_sources(destination: Path) -> None:
     for name in (".github/workflows/replay.yml",
                  ".github/workflows/live-backend-tests.yml",
                  ".github/workflows/test.yml",
-                 "specs/ci-pr-workflows.d/replay.yml",
-                 "specs/ci-pr-workflows.d/live-backend-tests.yml",
-                 "specs/ci-gates.d/gates-15.yaml",
-                 "specs/ci-gates.d/gates-09.yaml", "scripts/dev/pre-pr.sh"):
+                 "specs/ci/pr-workflows.d/replay.yml",
+                 "specs/ci/pr-workflows.d/live-backend-tests.yml",
+                 "specs/ci/gates.d/gates-15.yaml",
+                 "specs/ci/gates.d/gates-09.yaml", "scripts/dev/pre-pr.sh"):
         target = destination / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / name, target)
-    shutil.copytree(ROOT / "specs/live-tests.d", destination / "specs/live-tests.d")
+    shutil.copytree(ROOT / "specs/ci/live-tests.d", destination / "specs/ci/live-tests.d")

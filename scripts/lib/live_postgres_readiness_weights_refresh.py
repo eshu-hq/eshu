@@ -16,7 +16,7 @@ seconds is averaged as one package price. V2 separates first use from repeats.
 
 Usage:
     live_postgres_readiness_weights_refresh.py \\
-        --out specs/live-postgres-readiness-weights.v1.json --fixed-job-seconds 82 \\
+        --out specs/generated/live-postgres-readiness-weights.v1.json --fixed-job-seconds 82 \\
         --sample 40049588589=DIR_A --sample 40047410741=DIR_B
 
 Each v1 DIR holds shard ``*.log`` files, and v1 keeps only tests in the

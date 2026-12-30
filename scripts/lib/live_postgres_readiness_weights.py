@@ -3,7 +3,7 @@
 
 The flat ``package|test`` plan is cut into contiguous shards by predicted
 seconds, not by test count. The prediction is a small model fitted on measured
-CI runs and committed as ``specs/live-postgres-readiness-weights.v1.json``:
+CI runs and committed as ``specs/generated/live-postgres-readiness-weights.v1.json``:
 
 * per-test elapsed seconds (a documented default for tests with no weight),
 * a per-package compile and link cost paid each time a package appears in a
@@ -39,6 +39,7 @@ if TYPE_CHECKING:
     from live_postgres_readiness_v2 import WeightsV2
 
 WEIGHTS_PATH = (Path(__file__).resolve().parents[2] / "specs"
+                 / "generated"
                  / "live-postgres-readiness-weights.v1.json")
 JOB_CAP_SECONDS = 1800  # timeout-minutes: 30 on the shard job
 BUDGET_PERCENT = 80
@@ -340,7 +341,7 @@ def budget_errors(runs: list[str], weights: Weights | WeightsV2) -> list[str]:
     jobs = shard_job_seconds(runs, weights, weighted_bounds(runs, weights))
     return [f"shard {index}/{SHARD_COUNT} predicted {seconds:.0f} s exceeds "
             f"{BUDGET_PERCENT}% of the {JOB_CAP_SECONDS} s cap ({BUDGET_SECONDS} s); "
-            "refresh specs/live-postgres-readiness-weights.v1.json or rebalance"
+            "refresh specs/generated/live-postgres-readiness-weights.v1.json or rebalance"
             for index, seconds in enumerate(jobs, start=1) if seconds > BUDGET_SECONDS]
 
 
@@ -385,7 +386,7 @@ def drift_errors(drift: Drift) -> list[str]:
         errors.append(f"{len(drift.defaulted_tests)} planned tests have no weight "
                       f"(limit {MAX_DEFAULTED_TESTS}): new tests run on "
                       f"default_test_seconds, so feature PRs must not edit "
-                      f"specs/live-postgres-readiness-weights.{version}.json; a standalone "
+                      f"specs/generated/live-postgres-readiness-weights.{version}.json; a standalone "
                       f"refit PR refreshes it "
                       f"(docs/internal/testing/"
                       f"live-postgres-readiness-shards.md)")
@@ -416,7 +417,7 @@ def delta_errors(head: Drift, base: Drift) -> list[str]:
         errors.append(f"{len(tests)} tests this change adds have no weight "
                       f"(limit {MAX_DEFAULTED_TESTS}), first {tests[:5]}: new tests run on "
                       f"default_test_seconds, so feature PRs must not edit "
-                      f"specs/live-postgres-readiness-weights.{version}.json; a standalone "
+                      f"specs/generated/live-postgres-readiness-weights.{version}.json; a standalone "
                       f"refit PR refreshes it "
                       f"(docs/internal/testing/"
                       f"live-postgres-readiness-shards.md)")

@@ -16,7 +16,7 @@ registry="${repo_root}/specs/ci-gates.v1.yaml"
 static_contract_workflow="${repo_root}/.github/workflows/static-contract-gates.yml"
 build_test_workflow="${repo_root}/.github/workflows/test.yml"
 e2e_workflow="${repo_root}/.github/workflows/e2e-tests.yml"
-e2e_inventory="${repo_root}/specs/ci-pr-workflows.d/e2e-tests.yml"
+e2e_inventory="${repo_root}/specs/ci/pr-workflows.d/e2e-tests.yml"
 registry_workflow="${repo_root}/.github/workflows/contracts.yml"
 # Existing row-shape assertions consume a validated, temporary flat view.
 registry_root="${registry}"

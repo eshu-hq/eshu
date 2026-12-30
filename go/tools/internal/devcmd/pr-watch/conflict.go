@@ -127,7 +127,7 @@ var recipeFiles = map[string]bool{
 	"CHANGELOG.md": true,
 	"go/internal/collector/repo/git/testdata/content_version_pin.json": true,
 	"go/internal/collector/repo/git/snapshot_freshness.go":             true,
-	"specs/live-postgres-readiness-weights.v1.json":                    true,
+	"specs/generated/live-postgres-readiness-weights.v1.json":          true,
 }
 
 // classifyConflict returns 4a when every conflicted file is a recipe file:
