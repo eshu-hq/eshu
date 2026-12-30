@@ -431,6 +431,8 @@ func TestRemoveKilledAttemptGitLocksLinkedWorktree(t *testing.T) {
 	seedLockFile(t, siblingLock, 1*time.Second)
 	mainIndexLock := filepath.Join(commonDir, "index.lock")
 	seedLockFile(t, mainIndexLock, 1*time.Second)
+	randomCommonLock := filepath.Join(commonDir, "random.lock")
+	seedLockFile(t, randomCommonLock, 1*time.Second)
 	outsideTarget := filepath.Join(root, "outside.lock")
 	seedLockFile(t, outsideTarget, 1*time.Second)
 	symlinkCommonLock := filepath.Join(commonDir, "symlink.lock")
@@ -447,9 +449,46 @@ func TestRemoveKilledAttemptGitLocksLinkedWorktree(t *testing.T) {
 			t.Fatalf("expected newly created lock %s to be removed, stat err = %v", p, err)
 		}
 	}
-	for _, preserved := range []string{olderCommonLock, siblingLock, mainIndexLock, outsideTarget, symlinkCommonLock} {
+	for _, preserved := range []string{olderCommonLock, siblingLock, mainIndexLock, randomCommonLock, outsideTarget, symlinkCommonLock} {
 		if _, err := os.Lstat(preserved); err != nil {
 			t.Fatalf("expected %s to be preserved, stat err = %v", preserved, err)
 		}
+	}
+}
+
+func TestRecoverStaleGitLockCommonDirAllowlistAndAbsolutePointer(t *testing.T) {
+	t.Parallel()
+	const staleAge = 10 * time.Minute
+
+	_, commonDir, wtGitDir, wtDir := setupSyntheticLinkedWorktree(t)
+	disallowed := []string{
+		filepath.Join(commonDir, "modules", "sub", "index.lock"),
+		filepath.Join(commonDir, "logs", "HEAD.lock"),
+		filepath.Join(commonDir, "objects", "pack", "tmp.lock"),
+		filepath.Join(commonDir, "random.lock"),
+	}
+	for _, lockPath := range disallowed {
+		seedLockFile(t, lockPath, staleAge)
+		gitErr := fmt.Errorf("fatal: Unable to create '%s': File exists.", lockPath)
+		if recoverStaleGitLock(context.Background(), wtDir, gitErr, nil, gitSyncLogEvent{}) {
+			t.Fatalf("recoverStaleGitLock() = true for non-allowlisted commondir lock %s, want false", lockPath)
+		}
+		if _, err := os.Lstat(lockPath); err != nil {
+			t.Fatalf("non-allowlisted lock %s was removed: %v", lockPath, err)
+		}
+	}
+
+	// Absolute commondir pointer resolves and allows recovery of allowlisted shared lock.
+	if err := os.WriteFile(filepath.Join(wtGitDir, "commondir"), []byte(commonDir+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	packedLock := filepath.Join(commonDir, "packed-refs.lock")
+	seedLockFile(t, packedLock, staleAge)
+	gitErr := fmt.Errorf("fatal: Unable to create '%s': File exists.", packedLock)
+	if !recoverStaleGitLock(context.Background(), wtDir, gitErr, nil, gitSyncLogEvent{}) {
+		t.Fatal("recoverStaleGitLock() = false for absolute commondir packed-refs.lock, want true")
+	}
+	if _, err := os.Lstat(packedLock); !os.IsNotExist(err) {
+		t.Fatalf("expected packed-refs.lock removed via absolute commondir, stat err = %v", err)
 	}
 }

@@ -34,11 +34,13 @@ import (
 //     files, oversized/multiline pointers, symlinked target directories, and
 //     escaping paths fail closed. When a linked worktree gitdir contains a
 //     commondir file, it is resolved relative to gitdir per
-//     gitrepository-layout(5) and accepted as a secondary containment root for
-//     shared locks (refs/**, packed-refs.lock, shallow.lock, etc.) only if
-//     gitdir lies strictly under <commondir>/worktrees/ with zero symlink hops.
-//     Secondary commondir validation rejects sibling worktrees/ subtrees and
-//     main-checkout per-worktree locks (index.lock, HEAD.lock, etc.).
+//     gitrepository-layout(5) and accepted as a secondary containment root
+//     only for allowlisted shared locks (packed-refs.lock, config.lock,
+//     shallow.lock, and refs/**/*.lock) when gitdir lies strictly under
+//     <commondir>/worktrees/ with zero symlink hops. Any other path under
+//     commondir (sibling worktrees/**, modules/**, logs/**, objects/**,
+//     arbitrary top-level locks, or main-checkout per-worktree locks) is
+//     rejected fail-closed.
 
 const (
 	staleGitLockMinAge = 5 * time.Minute
@@ -424,17 +426,18 @@ func validateLockInsideRoot(root, cleanCandidate string, sharedCommonDir bool) (
 
 func isAllowedCommonDirLockRel(rel string) bool {
 	parts := strings.Split(rel, string(filepath.Separator))
-	if len(parts) == 0 || parts[0] == "worktrees" {
+	if len(parts) == 0 {
 		return false
 	}
 	if len(parts) == 1 {
 		switch parts[0] {
-		case "index.lock", "HEAD.lock", "ORIG_HEAD.lock", "FETCH_HEAD.lock",
-			"MERGE_HEAD.lock", "CHERRY_PICK_HEAD.lock", "REVERT_HEAD.lock":
+		case "packed-refs.lock", "config.lock", "shallow.lock":
+			return true
+		default:
 			return false
 		}
 	}
-	return true
+	return parts[0] == "refs" && isGitLockFilename(parts[len(parts)-1])
 }
 
 func strictRelInsideDir(baseDir, targetPath string) (string, bool) {

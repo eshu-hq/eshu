@@ -45,9 +45,10 @@ run out-of-process inside `eshu-collector-git-satellite`, invoked over
   strict containment inside `.git/`; linked worktrees enforce dual containment
   inside the per-worktree `gitdir` (`index.lock`, `HEAD.lock`, `shallow.lock`,
   etc.) and the validated secondary `commondir` resolved relative to `gitdir`
-  per `gitrepository-layout(5)` for shared locks (`refs/**/*.lock`,
-  `packed-refs.lock`, `shallow.lock`, etc., excluding sibling `worktrees/**`
-  and main-checkout `index.lock`/`HEAD.lock`). Symlinked `.git`/`commondir`
+  per `gitrepository-layout(5)` strictly for allowlisted shared locks
+  (`packed-refs.lock`, `config.lock`, `shallow.lock`, and `refs/**/*.lock`),
+  rejecting sibling `worktrees/**`, `modules/**`, `logs/**`, `objects/**`,
+  arbitrary top-level locks, and main-checkout per-worktree locks. Symlinked `.git`/`commondir`
   pointer files, symlinked directories or lock files, and escaping paths fail
   closed. Killed fetch attempts sweep newly created `.lock` files across the
   validated root(s) before retrying while preserving older locks. Both paths

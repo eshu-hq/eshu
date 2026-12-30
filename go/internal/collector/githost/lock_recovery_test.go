@@ -460,4 +460,38 @@ func TestRecoverStaleGitLockRejectsUnsafePaths(t *testing.T) {
 			t.Fatalf("lock under symlinked .git was removed: %v", err)
 		}
 	})
+
+	t.Run("symlinked gitdir pointer target and malformed pointer files", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		realGit := filepath.Join(root, "real-git")
+		lockFile := filepath.Join(realGit, "shallow.lock")
+		seedLockFile(t, lockFile, staleAge)
+		symGit := filepath.Join(root, "sym-git")
+		if err := os.Symlink(realGit, symGit); err != nil {
+			t.Fatal(err)
+		}
+		cases := []string{
+			"gitdir: " + symGit + "\n",
+			"",
+			"gitdir: " + realGit + "\nextra-line\n",
+			"gitdir: " + realGit + "\x00\n",
+		}
+		for i, raw := range cases {
+			repoDir := filepath.Join(root, fmt.Sprintf("repo-%d", i))
+			if err := os.MkdirAll(repoDir, 0o750); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(repoDir, ".git"), []byte(raw), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			gitErr := fmt.Errorf("fatal: Unable to create '%s': File exists.", lockFile)
+			if recoverStaleGitLock(context.Background(), repoDir, gitErr, nil, gitSyncLogEvent{}) {
+				t.Fatalf("case %d: recoverStaleGitLock() = true, want false", i)
+			}
+		}
+		if _, err := os.Lstat(lockFile); err != nil {
+			t.Fatalf("lock under rejected pointer target was removed: %v", err)
+		}
+	})
 }
