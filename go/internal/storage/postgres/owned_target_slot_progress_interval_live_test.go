@@ -15,6 +15,7 @@ import (
 
 	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // progIntervalWindow is one reconcile window at a given scan interval: the
@@ -29,13 +30,13 @@ func (w progIntervalWindow) bucket() int64 {
 	return w.start.UnixNano() / int64(w.interval)
 }
 
-func (w progIntervalWindow) selector() workflow.OwnedTargetSlotSelector {
+func (w progIntervalWindow) selector() vulnconfig.OwnedTargetSlotSelector {
 	selector := progLiveSelector(0)
 	selector.WindowStartUnix = w.start.Unix()
 	return selector
 }
 
-func (w progIntervalWindow) advance(slots []int) workflow.OwnedTargetSlotAdvance {
+func (w progIntervalWindow) advance(slots []int) vulnconfig.OwnedTargetSlotAdvance {
 	advance := progLiveAdvanceFor(slots, 0)
 	advance.WindowStartUnix = w.start.Unix()
 	return advance
@@ -49,7 +50,7 @@ func progIntervalStep(
 	facts *FactStore,
 	control *workflowcontrol.WorkflowControlStore,
 	w progIntervalWindow,
-) (workflow.OwnedPackageDependencyTargetPage, workflow.SlotAdvanceResult) {
+) (workflow.OwnedPackageDependencyTargetPage, vulnconfig.SlotAdvanceResult) {
 	t.Helper()
 	page := readSlotLiveWindowFilter(ctx, t, facts, workflow.OwnedPackageDependencyTargetFilter{
 		RotationBucket: w.bucket(), SlotProgress: w.selector(),
@@ -99,7 +100,7 @@ func TestOwnedTargetSlotProgressSurvivesScanIntervalChangeLive(t *testing.T) {
 			w := progIntervalWindow{interval: time.Hour, start: next.Add(time.Duration(j) * time.Hour)}
 			page, result := progIntervalStep(ctx, t, facts, control, w)
 			wantGroup := (warmWindows + j) % groups
-			if page.Selection.Mode != workflow.SlotSelectionOldest ||
+			if page.Selection.Mode != vulnconfig.SlotSelectionOldest ||
 				!slices.Equal(page.Selection.PickedSlots, progLiveGroup(wantGroup, groups)) {
 				t.Fatalf("hour window %d: mode %q picked %v, want oldest group %d %v (rotation pinned)",
 					j, page.Selection.Mode, page.Selection.PickedSlots, wantGroup, progLiveGroup(wantGroup, groups))
@@ -138,7 +139,7 @@ func TestOwnedTargetSlotProgressSurvivesScanIntervalChangeLive(t *testing.T) {
 			t.Fatalf("warm=%v age=%v, want warm and %v (a doubled bucket index reads decades)",
 				page.Selection.Warm(), page.Selection.OldestSlotAge, want)
 		}
-		if page.Selection.Mode != workflow.SlotSelectionOldest || result.Moved != len(page.Selection.AdvanceSlots) {
+		if page.Selection.Mode != vulnconfig.SlotSelectionOldest || result.Moved != len(page.Selection.AdvanceSlots) {
 			t.Fatalf("mode %q moved %d of %d, want oldest and every slot moved",
 				page.Selection.Mode, result.Moved, len(page.Selection.AdvanceSlots))
 		}
@@ -148,6 +149,6 @@ func TestOwnedTargetSlotProgressSurvivesScanIntervalChangeLive(t *testing.T) {
 // progLiveGroup returns the virtual slots of the n-th group of a rotation of
 // groups windows: the slots a cold table hands out in window order.
 func progLiveGroup(n, groups int) []int {
-	per := workflow.OwnedPackageVirtualSlotCount / groups
+	per := vulnconfig.OwnedPackageVirtualSlotCount / groups
 	return progLiveSeq(n*per, (n+1)*per)
 }

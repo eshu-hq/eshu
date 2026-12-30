@@ -15,7 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/collector/claim/store"
 	remoteclaim "github.com/eshu-hq/eshu/go/internal/collector/extensionhost/remote/claim"
-	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
@@ -268,8 +268,8 @@ func TestBuildClaimedServiceRoutesEnabledFlow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildClaimedService(enabled) error = %v, want nil", err)
 	}
-	if _, ok := service.ControlStore.(*workflow.ClaimPlaneClient); !ok {
-		t.Fatalf("ControlStore = %T, want *workflow.ClaimPlaneClient", service.ControlStore)
+	if _, ok := service.ControlStore.(*claimplane.ClaimPlaneClient); !ok {
+		t.Fatalf("ControlStore = %T, want *claimplane.ClaimPlaneClient", service.ControlStore)
 	}
 	fenced, ok := service.Committer.(interface{ ClaimPlaneFenced() bool })
 	if !ok {

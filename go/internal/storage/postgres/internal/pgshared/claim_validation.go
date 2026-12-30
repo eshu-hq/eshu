@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 )
 
 // ValidateClaimSelector checks the claim selector preconditions shared by
@@ -49,7 +50,7 @@ func ValidateClaimMutation(mutation workflow.ClaimMutation) error {
 	if _, err := ValidateClaimMutationTenantBoundary(mutation); err != nil {
 		return err
 	}
-	if err := workflow.ValidateClaimFailureOperation(mutation.FailureOperation); err != nil {
+	if err := claimplane.ValidateClaimFailureOperation(mutation.FailureOperation); err != nil {
 		return err
 	}
 	return nil

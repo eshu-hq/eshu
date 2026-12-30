@@ -18,7 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/schedule"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/contract"
-	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 const (
@@ -38,8 +38,8 @@ const (
 // dependency inventory.
 type OwnedPackageNameLookup struct {
 	// Ecosystem is the owned derivation spelling from
-	// workflow.CanonicalOwnedPackageEcosystem, one of
-	// workflow.VulnerabilityOwnedDerivationEcosystems: Go is "go", Packagist is
+	// vulnconfig.CanonicalOwnedPackageEcosystem, one of
+	// vulnconfig.VulnerabilityOwnedDerivationEcosystems: Go is "go", Packagist is
 	// "composer", crates.io is "cargo". Reader aliases ("gradle", "gomod")
 	// resolve to their canonical ecosystem. Anything else is an error, because
 	// an empty answer would read as "nothing owned".
@@ -181,12 +181,12 @@ type ownedLookupSpelling struct {
 }
 
 func groupOwnedLookups(lookups []OwnedPackageNameLookup) (map[string][]ownedLookupSpelling, []string, error) {
-	owned := workflow.VulnerabilityOwnedDerivationEcosystems()
+	owned := vulnconfig.VulnerabilityOwnedDerivationEcosystems()
 	groups := make(map[string][]ownedLookupSpelling)
 	var order []string
 	seen := make(map[OwnedPackageNameLookup]struct{}, len(lookups))
 	for _, lookup := range lookups {
-		ecosystem := workflow.CanonicalOwnedPackageEcosystem(lookup.Ecosystem)
+		ecosystem := vulnconfig.CanonicalOwnedPackageEcosystem(lookup.Ecosystem)
 		name := strings.Trim(lookup.Name, " ")
 		if ecosystem == "" {
 			return nil, nil, fmt.Errorf("resolve owned package names: a lookup has no ecosystem")

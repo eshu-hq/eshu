@@ -28,6 +28,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 	derivedscanner "github.com/eshu-hq/eshu/go/internal/workflow/planner/scannerimage"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 const (
@@ -103,9 +104,9 @@ func TestScannerImageWorkflowV1CoreStoreLive(t *testing.T) {
 
 	// 0. Absent collector_instance scanner_authority_epochs must fail closed
 	// (no fabricated epoch-1 fallback), then SyncInstanceAuthorityEpochs enables them.
-	localReq := workflow.RunningImageDiscoveryRequest{
+	localReq := vulnconfig.RunningImageDiscoveryRequest{
 		ScannerCollectorInstanceID: scannerInst.InstanceID,
-		AuthorizationNamespace:     workflow.ScannerAuthorizationLocal,
+		AuthorizationNamespace:     vulnconfig.ScannerAuthorizationLocal,
 		DiscoveryPolicyRevision:    1,
 		LocalSourceScopeIDs:        []string{"kubernetes://prod"},
 		Limit:                      10,
@@ -118,7 +119,7 @@ func TestScannerImageWorkflowV1CoreStoreLive(t *testing.T) {
 	}
 	run0, items0, targets0, _, err := (derivedscanner.WorkPlanner{}).PlanDerivedImageWork(ctx, derivedscanner.DerivedImagePlanRequest{
 		Instance: scannerInst, ObservedAt: now, PlanKey: "derived-live-no-epoch",
-		AuthorizationNamespace: workflow.ScannerAuthorizationLocal, Candidates: page0.Candidates,
+		AuthorizationNamespace: vulnconfig.ScannerAuthorizationLocal, Candidates: page0.Candidates,
 	})
 	if err != nil {
 		t.Fatalf("PlanDerivedImageWork(no epoch): %v", err)
@@ -150,7 +151,7 @@ func TestScannerImageWorkflowV1CoreStoreLive(t *testing.T) {
 		Instance:               scannerInst,
 		ObservedAt:             now,
 		PlanKey:                "derived-live-r1-v1",
-		AuthorizationNamespace: workflow.ScannerAuthorizationLocal,
+		AuthorizationNamespace: vulnconfig.ScannerAuthorizationLocal,
 		Candidates:             page.Candidates,
 	})
 	if err != nil || len(items) != 1 || len(targets) != 1 {
@@ -197,7 +198,7 @@ func TestScannerImageWorkflowV1CoreStoreLive(t *testing.T) {
 	}
 	run2, items2, targets2, _, err := (derivedscanner.WorkPlanner{}).PlanDerivedImageWork(ctx, derivedscanner.DerivedImagePlanRequest{
 		Instance: scannerInst, ObservedAt: now.Add(2 * time.Minute), PlanKey: "derived-live-r1-v1",
-		AuthorizationNamespace: workflow.ScannerAuthorizationLocal, Candidates: page2.Candidates,
+		AuthorizationNamespace: vulnconfig.ScannerAuthorizationLocal, Candidates: page2.Candidates,
 	})
 	if err != nil {
 		t.Fatalf("PlanDerivedImageWork(second): %v", err)
@@ -210,9 +211,9 @@ func TestScannerImageWorkflowV1CoreStoreLive(t *testing.T) {
 	// 2. Hosted mode positive admission: active tenant_scope_grants admits work,
 	// advances cursor via CAS, and RecordAttemptStatus("completed") stamps completed_at.
 	mustSeedHostedTenantGrant(t, ctx, admin, now, "tenant-ok", "ws-ok", "kubernetes://prod", "workload", "policy-ok-1")
-	hostedOKReq := workflow.RunningImageDiscoveryRequest{
+	hostedOKReq := vulnconfig.RunningImageDiscoveryRequest{
 		ScannerCollectorInstanceID: scannerInst.InstanceID,
-		AuthorizationNamespace:     workflow.ScannerAuthorizationHosted,
+		AuthorizationNamespace:     vulnconfig.ScannerAuthorizationHosted,
 		TenantID:                   "tenant-ok",
 		WorkspaceID:                "ws-ok",
 		SubjectClass:               "workload",
@@ -228,7 +229,7 @@ func TestScannerImageWorkflowV1CoreStoreLive(t *testing.T) {
 	}
 	okRun, okItems, okTargets, _, err := (derivedscanner.WorkPlanner{}).PlanDerivedImageWork(ctx, derivedscanner.DerivedImagePlanRequest{
 		Instance: scannerInst, ObservedAt: now, PlanKey: "derived-hosted-ok-r1-v0",
-		AuthorizationNamespace: workflow.ScannerAuthorizationHosted,
+		AuthorizationNamespace: vulnconfig.ScannerAuthorizationHosted,
 		TenantID:               "tenant-ok", WorkspaceID: "ws-ok",
 		SubjectClass: "workload", PolicyRevisionHash: "policy-ok-1",
 		Candidates: okPage.Candidates,
@@ -255,9 +256,9 @@ func TestScannerImageWorkflowV1CoreStoreLive(t *testing.T) {
 	// 3. Hosted mode grant revocation: tombstoning tenant_scope_grants between discovery
 	// and admission fails closed via validate_scanner_source_admission_v2.
 	mustSeedHostedTenantGrant(t, ctx, admin, now, "tenant-live", "ws-live", "kubernetes://prod", "workload", "policy-live-1")
-	hostedReq := workflow.RunningImageDiscoveryRequest{
+	hostedReq := vulnconfig.RunningImageDiscoveryRequest{
 		ScannerCollectorInstanceID: scannerInst.InstanceID,
-		AuthorizationNamespace:     workflow.ScannerAuthorizationHosted,
+		AuthorizationNamespace:     vulnconfig.ScannerAuthorizationHosted,
 		TenantID:                   "tenant-live",
 		WorkspaceID:                "ws-live",
 		SubjectClass:               "workload",
@@ -273,7 +274,7 @@ func TestScannerImageWorkflowV1CoreStoreLive(t *testing.T) {
 	}
 	hRun, hItems, hTargets, _, err := (derivedscanner.WorkPlanner{}).PlanDerivedImageWork(ctx, derivedscanner.DerivedImagePlanRequest{
 		Instance: scannerInst, ObservedAt: now, PlanKey: "derived-hosted-r1-v0",
-		AuthorizationNamespace: workflow.ScannerAuthorizationHosted,
+		AuthorizationNamespace: vulnconfig.ScannerAuthorizationHosted,
 		TenantID:               "tenant-live", WorkspaceID: "ws-live",
 		SubjectClass: "workload", PolicyRevisionHash: "policy-live-1",
 		Candidates: hPage.Candidates,

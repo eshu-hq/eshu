@@ -414,7 +414,11 @@ func TestClaimedServicePacingGrantDeferralNilWhenUnconfigured(t *testing.T) {
 
 	now := time.Date(2026, time.April, 20, 22, 45, 0, 0, time.UTC)
 	claim := testWorkflowClaim("item-pacing-nil", now)
+	store := &pacingStubClaimStore{
+		decision: workflow.ClaimPacingDecision{Paced: true, RetryAfter: time.Second},
+	}
 	service := testClaimedService(now, claim, scope.CollectorGit, &stubClaimStore{}, &stubClaimedSource{}, &stubClaimedCommitter{})
+	service.ControlStore = store
 	selector := workflow.ClaimSelector{
 		CollectorKind:       scope.CollectorGit,
 		CollectorInstanceID: "inst-1",
@@ -423,5 +427,8 @@ func TestClaimedServicePacingGrantDeferralNilWhenUnconfigured(t *testing.T) {
 	}
 	if got := service.pacingGrantDeferral(context.Background(), selector); got != nil {
 		t.Fatalf("pacingGrantDeferral(unconfigured) = %+v, want nil", got)
+	}
+	if store.consultCalls != 0 {
+		t.Fatalf("consultCalls = %d, want 0 when ClaimPacing is nil", store.consultCalls)
 	}
 }

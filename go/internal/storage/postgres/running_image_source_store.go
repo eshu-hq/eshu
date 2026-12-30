@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // RunningImageSourceStore calls protected typed-source transactions with the
@@ -32,8 +32,8 @@ type RunningImageCollectionStart struct {
 	ProducerInstanceID string
 	SourceScopeID      string
 	FreshGenerationID  string
-	ProducerClass      workflow.RunningImageProducerClass
-	ObservationClass   workflow.RunningImageObservationClass
+	ProducerClass      vulnconfig.RunningImageProducerClass
+	ObservationClass   vulnconfig.RunningImageObservationClass
 	ObservedFrom       time.Time
 	ObservedThrough    time.Time
 	ConsistencyClass   string
@@ -53,7 +53,7 @@ type RunningImagePage struct {
 	StartTokenSHA256   string
 	NextTokenSHA256    string
 	Terminal           bool
-	Observations       []workflow.RunningImageObservation
+	Observations       []vulnconfig.RunningImageObservation
 	PolicyRevision     int64
 	DatabaseIdentity   string
 }
@@ -80,17 +80,17 @@ type RunningImagePublication struct {
 }
 
 type runningImageObservationPayload struct {
-	ObjectID              string                                `json:"object_id"`
-	SlotID                string                                `json:"slot_id"`
-	ProducerClass         workflow.RunningImageProducerClass    `json:"producer_class"`
-	ObservationClass      workflow.RunningImageObservationClass `json:"observation_class"`
-	ObservedRevision      string                                `json:"observed_revision"`
-	Registry              string                                `json:"registry"`
-	Repository            string                                `json:"repository"`
-	RuntimeImageReference string                                `json:"runtime_image_reference"`
-	RuntimeDigest         string                                `json:"runtime_digest"`
-	RuntimeDigestKind     workflow.RunningImageDigestKind       `json:"runtime_digest_kind"`
-	LastUpdateStatus      string                                `json:"last_update_status"`
+	ObjectID              string                                  `json:"object_id"`
+	SlotID                string                                  `json:"slot_id"`
+	ProducerClass         vulnconfig.RunningImageProducerClass    `json:"producer_class"`
+	ObservationClass      vulnconfig.RunningImageObservationClass `json:"observation_class"`
+	ObservedRevision      string                                  `json:"observed_revision"`
+	Registry              string                                  `json:"registry"`
+	Repository            string                                  `json:"repository"`
+	RuntimeImageReference string                                  `json:"runtime_image_reference"`
+	RuntimeDigest         string                                  `json:"runtime_digest"`
+	RuntimeDigestKind     vulnconfig.RunningImageDigestKind       `json:"runtime_digest_kind"`
+	LastUpdateStatus      string                                  `json:"last_update_status"`
 }
 
 // StartCollection obtains a DB-issued fence for a fresh generation. A new

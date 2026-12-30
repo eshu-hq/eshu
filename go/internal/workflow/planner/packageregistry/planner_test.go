@@ -236,3 +236,20 @@ func TestDerivationEcosystemsDefaultsAndAliases(t *testing.T) {
 		t.Fatalf("derivationEcosystems = %v, want exactly npm, pypi, and go", got)
 	}
 }
+
+func TestDeriveTargetsCanonicalizesOwnedEcosystemViaVulnconfig(t *testing.T) {
+	t.Parallel()
+	got, skipped := deriveTargets(
+		nil,
+		DerivationConfiguration{PackageLimit: 1, VersionLimit: 50},
+		map[string]struct{}{"pypi": {}},
+		10,
+		[]workflow.OwnedPackageDependencyTarget{
+			{Ecosystem: "PyPI", PackageName: "requests"},
+		},
+		workflow.OwnedPackageDependencyTargetWindow{},
+	)
+	if len(skipped) != 0 || len(got) != 1 || got[0].Ecosystem != "pypi" {
+		t.Fatalf("deriveTargets() = (%+v, skipped=%+v), want 1 canonical pypi target", got, skipped)
+	}
+}

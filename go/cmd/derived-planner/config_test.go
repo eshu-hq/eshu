@@ -20,7 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/gomodules"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
-	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 	derivedreach "github.com/eshu-hq/eshu/go/internal/workflow/planner/reachability"
 	derivedvuln "github.com/eshu-hq/eshu/go/internal/workflow/planner/vulnerability"
 	coordvuln "github.com/eshu-hq/eshu/go/internal/workflow/planner/vulnerabilityintel"
@@ -149,7 +149,7 @@ func TestBuildVulnerabilityAdaptersAndObserver(t *testing.T) {
 	if obs == nil {
 		t.Fatal("claimPlaneRequestObserver(valid) == nil")
 	}
-	obs(context.Background(), "ListRuns", workflow.ClaimPlaneOutcomeOK, 5*time.Millisecond)
+	obs(context.Background(), "ListRuns", claimplane.ClaimPlaneOutcomeOK, 5*time.Millisecond)
 }
 
 type adapterProbeRows struct {

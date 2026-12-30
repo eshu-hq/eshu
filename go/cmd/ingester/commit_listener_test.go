@@ -22,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
@@ -267,7 +268,7 @@ func TestCommitListenerCommitClaimFactsEndToEnd(t *testing.T) {
 	plane := commitListenerStubPlane(t, &heartbeats)
 	committer := &commitListenerStubCommitter{}
 	mux, err := newCommitListenerMux(
-		workflow.NewClaimPlaneClient(plane.URL, plane.Client()),
+		claimplane.NewClaimPlaneClient(plane.URL, plane.Client()),
 		committer,
 		commitListenerManifest(),
 		nil,
@@ -285,7 +286,7 @@ func TestCommitListenerCommitClaimFactsEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal result: %v", err)
 	}
-	client := workflow.NewClaimPlaneClient(listener.URL, listener.Client())
+	client := claimplane.NewClaimPlaneClient(listener.URL, listener.Client())
 	if err := client.CommitClaimFacts(
 		context.Background(),
 		commitListenerClaim(now),

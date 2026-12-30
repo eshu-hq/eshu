@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope/org/shard"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 	"github.com/eshu-hq/eshu/go/internal/workflow/planner/contract"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // PlanRequest carries one hosted provider security-alert planning request.
@@ -152,7 +153,7 @@ func validateSecurityAlertPlanRequest(request PlanRequest) error {
 }
 
 func parseSecurityAlertRuntimeTargets(raw string) ([]securityAlertTargetConfiguration, error) {
-	if err := workflow.ValidateSecurityAlertCollectorConfiguration(raw); err != nil {
+	if err := vulnconfig.ValidateSecurityAlertCollectorConfiguration(raw); err != nil {
 		return nil, err
 	}
 	var decoded securityAlertRuntimeConfiguration

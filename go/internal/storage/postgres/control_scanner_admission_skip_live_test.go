@@ -19,11 +19,12 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
-func readScannerProofCursor(t *testing.T, ctx context.Context, admin *sql.DB, instanceID string, policyRevision int64) workflow.RunningImageDiscoveryCursor {
+func readScannerProofCursor(t *testing.T, ctx context.Context, admin *sql.DB, instanceID string, policyRevision int64) vulnconfig.RunningImageDiscoveryCursor {
 	t.Helper()
-	var cursor workflow.RunningImageDiscoveryCursor
+	var cursor vulnconfig.RunningImageDiscoveryCursor
 	err := admin.QueryRowContext(ctx, `SELECT version, cycle_upper_observation_id,
 		after_observation_id, after_authorization_domain
 		FROM scanner_image_discovery_cursors
@@ -36,14 +37,14 @@ func readScannerProofCursor(t *testing.T, ctx context.Context, admin *sql.DB, in
 	switch {
 	case err == nil:
 	case errors.Is(err, sql.ErrNoRows):
-		cursor = workflow.RunningImageDiscoveryCursor{}
+		cursor = vulnconfig.RunningImageDiscoveryCursor{}
 	default:
 		t.Fatal(err)
 	}
 	return cursor
 }
 
-func assertScannerProofCursor(t *testing.T, ctx context.Context, admin *sql.DB, instanceID string, policyRevision int64, want workflow.RunningImageDiscoveryCursor) {
+func assertScannerProofCursor(t *testing.T, ctx context.Context, admin *sql.DB, instanceID string, policyRevision int64, want vulnconfig.RunningImageDiscoveryCursor) {
 	t.Helper()
 	if got := readScannerProofCursor(t, ctx, admin, instanceID, policyRevision); got != want {
 		t.Fatalf("persisted cursor = %+v, want %+v", got, want)
@@ -85,42 +86,42 @@ func TestScannerAdmissionSkipsBadBindingAndAdvancesCursorLive(t *testing.T) {
 	coordinatorStore := workflowcontrol.NewWorkflowControlStore(SQLDB{DB: principals.coordinator.db})
 	sourceStore := RunningImageSourceStore{DB: SQLDB{DB: principals.producer.db}}
 	observationIDs := mustStageScannerProofGeneration(t, ctx, database, sourceStore, now, "skipgen",
-		[]workflow.RunningImageObservation{
+		[]vulnconfig.RunningImageObservation{
 			{
-				ProducerClass:      workflow.RunningImageProducerKubernetesPod,
-				ObservationClass:   workflow.RunningImageClassRunningContainer,
+				ProducerClass:      vulnconfig.RunningImageProducerKubernetesPod,
+				ObservationClass:   vulnconfig.RunningImageClassRunningContainer,
 				ProducerInstanceID: "source-instance", SourceScopeID: "source-scope",
 				SourceGenerationID: "skipgen", ObjectID: "pod-a", SlotID: "regular:c-a",
 				Registry: "registry.example.invalid", Repository: "team/alpha",
 				RuntimeImageReference: "registry.example.invalid/team/alpha:release",
-				RuntimeDigest:         digestA, RuntimeDigestKind: workflow.RunningImageDigestManifest,
+				RuntimeDigest:         digestA, RuntimeDigestKind: vulnconfig.RunningImageDigestManifest,
 			},
 			{
-				ProducerClass:      workflow.RunningImageProducerKubernetesPod,
-				ObservationClass:   workflow.RunningImageClassRunningContainer,
+				ProducerClass:      vulnconfig.RunningImageProducerKubernetesPod,
+				ObservationClass:   vulnconfig.RunningImageClassRunningContainer,
 				ProducerInstanceID: "source-instance", SourceScopeID: "source-scope",
 				SourceGenerationID: "skipgen", ObjectID: "pod-b", SlotID: "regular:c-b",
 				Registry: "registry.example.invalid", Repository: "team/bravo",
 				RuntimeImageReference: "registry.example.invalid/team/bravo:release",
-				RuntimeDigest:         digestBad, RuntimeDigestKind: workflow.RunningImageDigestManifest,
+				RuntimeDigest:         digestBad, RuntimeDigestKind: vulnconfig.RunningImageDigestManifest,
 			},
 			{
-				ProducerClass:      workflow.RunningImageProducerKubernetesPod,
-				ObservationClass:   workflow.RunningImageClassRunningContainer,
+				ProducerClass:      vulnconfig.RunningImageProducerKubernetesPod,
+				ObservationClass:   vulnconfig.RunningImageClassRunningContainer,
 				ProducerInstanceID: "source-instance", SourceScopeID: "source-scope",
 				SourceGenerationID: "skipgen", ObjectID: "pod-c", SlotID: "regular:c-c",
 				Registry: "registry.example.invalid", Repository: "team/charlie",
 				RuntimeImageReference: "registry.example.invalid/team/charlie:release",
-				RuntimeDigest:         digestB, RuntimeDigestKind: workflow.RunningImageDigestManifest,
+				RuntimeDigest:         digestB, RuntimeDigestKind: vulnconfig.RunningImageDigestManifest,
 			},
 		})
 	request := scannerProofDiscoveryRequest("skip-scanner")
-	binding := func(observationID int64, digest, repository, reference string) workflow.ScannerImageSourceBinding {
-		return workflow.ScannerImageSourceBinding{
+	binding := func(observationID int64, digest, repository, reference string) vulnconfig.ScannerImageSourceBinding {
+		return vulnconfig.ScannerImageSourceBinding{
 			SourceObservationID: observationID, SourceCollectorInstanceID: "source-instance",
 			SourceScopeID: "source-scope", SourceGenerationID: "skipgen",
 			Registry: "registry.example.invalid", Repository: repository,
-			RuntimeDigest: digest, RuntimeDigestKind: workflow.ScannerRuntimeDigestManifest,
+			RuntimeDigest: digest, RuntimeDigestKind: vulnconfig.ScannerRuntimeDigestManifest,
 			RuntimeImageReference: reference,
 		}
 	}
@@ -128,20 +129,20 @@ func TestScannerAdmissionSkipsBadBindingAndAdvancesCursorLive(t *testing.T) {
 	forgedBad := binding(observationIDs[1], digestBad, "unrelated/service", "registry.example.invalid/unrelated/service:release")
 	canonicalBad := binding(observationIDs[1], digestBad, "team/bravo", "registry.example.invalid/team/bravo:release")
 	validB := binding(observationIDs[2], digestB, "team/charlie", "registry.example.invalid/team/charlie:release")
-	makeTarget := func(workID, digest string, sources []workflow.ScannerImageSourceBinding) workflow.ScannerImageTarget {
-		target := workflow.ScannerImageTarget{
-			WorkItemID: workID, AuthorizationNamespace: workflow.ScannerAuthorizationLocal,
+	makeTarget := func(workID, digest string, sources []vulnconfig.ScannerImageSourceBinding) vulnconfig.ScannerImageTarget {
+		target := vulnconfig.ScannerImageTarget{
+			WorkItemID: workID, AuthorizationNamespace: vulnconfig.ScannerAuthorizationLocal,
 			AuthorizationDomain: "domain-a", ManifestDigest: digest,
 			Sources: sources,
 		}
-		target.ScanTargetID = workflow.ScannerImageTargetScopeID(target)
+		target.ScanTargetID = vulnconfig.ScannerImageTargetScopeID(target)
 		return target
 	}
-	admit := func(name string, sourcesByDigest map[string][]workflow.ScannerImageSourceBinding) workflow.RunAdmission {
+	admit := func(name string, sourcesByDigest map[string][]vulnconfig.ScannerImageSourceBinding) workflow.RunAdmission {
 		t.Helper()
 		runID := "scanner:skip:" + name
 		var items []workflow.WorkItem
-		var targets []workflow.ScannerImageTarget
+		var targets []vulnconfig.ScannerImageTarget
 		for _, digest := range []string{digestA, digestBad, digestB} {
 			sources, ok := sourcesByDigest[digest]
 			if !ok {
@@ -164,7 +165,7 @@ func TestScannerAdmissionSkipsBadBindingAndAdvancesCursorLive(t *testing.T) {
 			RequestedCollector: string(scope.CollectorScannerWorker), CreatedAt: now, UpdatedAt: now,
 		}
 		expected := readScannerProofCursor(t, ctx, database, "skip-scanner", request.DiscoveryPolicyRevision)
-		next := workflow.RunningImageDiscoveryCursor{
+		next := vulnconfig.RunningImageDiscoveryCursor{
 			Version: expected.Version + 1, CycleUpperObservationID: int64(1) << 62,
 			AfterObservationID: observationIDs[2], AfterAuthorizationDomain: "domain-a",
 		}
@@ -176,7 +177,7 @@ func TestScannerAdmissionSkipsBadBindingAndAdvancesCursorLive(t *testing.T) {
 		assertScannerProofCursor(t, ctx, database, "skip-scanner", request.DiscoveryPolicyRevision, next)
 		return admission
 	}
-	durableRows := func(target workflow.ScannerImageTarget, workID, runID string) int {
+	durableRows := func(target vulnconfig.ScannerImageTarget, workID, runID string) int {
 		t.Helper()
 		var count int
 		if err := database.QueryRowContext(ctx, `SELECT
@@ -190,15 +191,15 @@ func TestScannerAdmissionSkipsBadBindingAndAdvancesCursorLive(t *testing.T) {
 		return count
 	}
 
-	badTarget := makeTarget("probe", digestBad, []workflow.ScannerImageSourceBinding{forgedBad})
-	aTarget := makeTarget("probe", digestA, []workflow.ScannerImageSourceBinding{validA})
-	bTarget := makeTarget("probe", digestB, []workflow.ScannerImageSourceBinding{validB})
+	badTarget := makeTarget("probe", digestBad, []vulnconfig.ScannerImageSourceBinding{forgedBad})
+	aTarget := makeTarget("probe", digestA, []vulnconfig.ScannerImageSourceBinding{validA})
+	bTarget := makeTarget("probe", digestB, []vulnconfig.ScannerImageSourceBinding{validB})
 	if aTarget.ScanTargetID >= badTarget.ScanTargetID || badTarget.ScanTargetID >= bTarget.ScanTargetID {
 		t.Fatalf("bad plan does not sort between good plans: %s %s %s",
 			aTarget.ScanTargetID, badTarget.ScanTargetID, bTarget.ScanTargetID)
 	}
 
-	admission := admit("cycle1", map[string][]workflow.ScannerImageSourceBinding{
+	admission := admit("cycle1", map[string][]vulnconfig.ScannerImageSourceBinding{
 		digestA: {validA}, digestBad: {forgedBad}, digestB: {validB},
 	})
 	if admission.InsertedWorkItems != 2 {
@@ -212,7 +213,7 @@ func TestScannerAdmissionSkipsBadBindingAndAdvancesCursorLive(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name   string
-		target workflow.ScannerImageTarget
+		target vulnconfig.ScannerImageTarget
 		digest string
 	}{
 		{"good-A", aTarget, digestA}, {"good-B", bTarget, digestB},
@@ -223,7 +224,7 @@ func TestScannerAdmissionSkipsBadBindingAndAdvancesCursorLive(t *testing.T) {
 		}
 	}
 
-	second := admit("cycle2", map[string][]workflow.ScannerImageSourceBinding{
+	second := admit("cycle2", map[string][]vulnconfig.ScannerImageSourceBinding{
 		digestBad: {forgedBad},
 	})
 	if second.InsertedWorkItems != 0 {
@@ -236,7 +237,7 @@ func TestScannerAdmissionSkipsBadBindingAndAdvancesCursorLive(t *testing.T) {
 		t.Fatalf("bad plan durable rows after all-skipped cycle = %d, want zero", got)
 	}
 
-	third := admit("cycle3", map[string][]workflow.ScannerImageSourceBinding{
+	third := admit("cycle3", map[string][]vulnconfig.ScannerImageSourceBinding{
 		digestBad: {canonicalBad},
 	})
 	if third.InsertedWorkItems != 1 {
@@ -254,7 +255,7 @@ func TestScannerAdmissionSkipsBadBindingAndAdvancesCursorLive(t *testing.T) {
 	}
 	runID := "scanner:skip:cycle4"
 	workID := runID + ":work"
-	target := makeTarget(workID, digestA, []workflow.ScannerImageSourceBinding{validA})
+	target := makeTarget(workID, digestA, []vulnconfig.ScannerImageSourceBinding{validA})
 	run := workflow.Run{
 		RunID: runID, TriggerKind: workflow.TriggerKindSchedule,
 		Status: workflow.RunStatusCollectionPending, RequestedScopeSet: "[]",
@@ -267,12 +268,12 @@ func TestScannerAdmissionSkipsBadBindingAndAdvancesCursorLive(t *testing.T) {
 		AcceptanceUnitID: target.ScanTargetID, SourceRunID: runID, GenerationID: runID,
 		Status: workflow.WorkItemStatusPending, CreatedAt: now, UpdatedAt: now,
 	}
-	next := workflow.RunningImageDiscoveryCursor{
+	next := vulnconfig.RunningImageDiscoveryCursor{
 		Version: before.Version + 1, CycleUpperObservationID: int64(1) << 62,
 		AfterObservationID: observationIDs[2], AfterAuthorizationDomain: "domain-a",
 	}
 	_, err := coordinatorStore.CreateScannerRunWithTargetsAndCursor(
-		ctx, run, []workflow.WorkItem{item}, []workflow.ScannerImageTarget{target},
+		ctx, run, []workflow.WorkItem{item}, []vulnconfig.ScannerImageTarget{target},
 		request, before, next)
 	if err == nil || errors.Is(err, workflowcontrol.ErrScannerTargetNotAuthorized) {
 		t.Fatalf("infrastructure proof error = %v, want a non-sentinel abort", err)

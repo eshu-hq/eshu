@@ -12,7 +12,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	pgscanner "github.com/eshu-hq/eshu/go/internal/storage/postgres/scannerimage"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 	derivedplanner "github.com/eshu-hq/eshu/go/internal/workflow/planner"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 type fakeClaimPlane struct {
@@ -29,14 +31,14 @@ func (f *fakeClaimPlane) ListCollectorInstances(_ context.Context) ([]workflow.C
 	return append([]workflow.CollectorInstance(nil), f.instances...), nil
 }
 
-func (f *fakeClaimPlane) ListRuns(_ context.Context, status workflow.RunStatus, _ int, _ string) (workflow.RunPage, error) {
+func (f *fakeClaimPlane) ListRuns(_ context.Context, status workflow.RunStatus, _ int, _ string) (claimplane.RunPage, error) {
 	var runs []workflow.Run
 	for _, r := range f.openRuns {
 		if r.Status == status {
 			runs = append(runs, r)
 		}
 	}
-	return workflow.RunPage{Runs: runs}, nil
+	return claimplane.RunPage{Runs: runs}, nil
 }
 
 func (f *fakeClaimPlane) CreateRun(_ context.Context, run workflow.Run) error {
@@ -75,11 +77,11 @@ func TestServiceReconcileOnceCompositeAndCrashReplay(t *testing.T) {
 	now := time.Date(2026, 12, 26, 1, 0, 0, 0, time.UTC)
 
 	store := &fakeDiscoveryStore{
-		page: workflow.RunningImageDiscoveryPage{
-			ExpectedCursor: workflow.RunningImageDiscoveryCursor{Version: 5},
-			NextCursor:     workflow.RunningImageDiscoveryCursor{Version: 6},
+		page: vulnconfig.RunningImageDiscoveryPage{
+			ExpectedCursor: vulnconfig.RunningImageDiscoveryCursor{Version: 5},
+			NextCursor:     vulnconfig.RunningImageDiscoveryCursor{Version: 6},
 			Exhausted:      true,
-			Candidates:     []workflow.RunningImageObservationCandidate{testCandidate()},
+			Candidates:     []vulnconfig.RunningImageObservationCandidate{testCandidate()},
 		},
 	}
 	imgPlanner := &Planner{
@@ -163,7 +165,7 @@ func TestServiceReconcileOnceCompositeAndCrashReplay(t *testing.T) {
 		{WorkItemID: cp.enqueuedItems[0].WorkItemID, RunID: ownRun.RunID, CreatedAt: now},
 	}
 	imgPlanner.RunStatus = &fakeRunStatusReader{
-		reports: map[string]workflow.RunStatusReport{
+		reports: map[string]claimplane.RunStatusReport{
 			ownRun.RunID: {
 				Run:      workflow.Run{RunID: ownRun.RunID, Status: workflow.RunStatusComplete},
 				Progress: []workflow.CollectorRunProgress{{CollectorKind: scope.CollectorScannerWorker, TotalWorkItems: 1, CompletedWorkItems: 1}},

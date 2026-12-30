@@ -23,6 +23,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
@@ -374,11 +375,11 @@ func (t sqlTx) Commit() error { return t.Tx.Commit() }
 
 func (t sqlTx) Rollback() error { return t.Tx.Rollback() }
 
-func progLiveAdvanceFor(slots []int, bucket int64) workflow.OwnedTargetSlotAdvance {
-	return workflow.OwnedTargetSlotAdvance{
+func progLiveAdvanceFor(slots []int, bucket int64) vulnconfig.OwnedTargetSlotAdvance {
+	return vulnconfig.OwnedTargetSlotAdvance{
 		CollectorKind:       scope.CollectorVulnerabilityIntelligence,
 		CollectorInstanceID: progLiveInstance,
-		DerivationKind:      workflow.SlotDerivationKindVulnerability,
+		DerivationKind:      vulnconfig.SlotDerivationKindVulnerability,
 		WindowStartUnix:     progLiveWindowStart(bucket),
 		PlannedAt:           time.Now(),
 		Slots:               slots,

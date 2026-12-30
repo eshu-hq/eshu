@@ -20,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/runtime/schedule"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 	"github.com/eshu-hq/eshu/go/internal/workflow/webhook"
 	"go.opentelemetry.io/otel/codes"
 )
@@ -171,8 +172,8 @@ func TestWorkflowSubmitterOpenRunPaginationAndCapFailClosed(t *testing.T) {
 	t.Run("cursor_loop_fails_closed", func(t *testing.T) {
 		t.Parallel()
 		plane := newFakeClaimPlane(awsCollectorInstance("aws-1", "123456789012", []string{"us-east-1"}, []string{"ec2"}))
-		plane.listRunsHook = func(_ workflow.RunStatus, _ int, _ string) (workflow.RunPage, error) {
-			return workflow.RunPage{NextCursor: "stuck-cursor"}, nil
+		plane.listRunsHook = func(_ workflow.RunStatus, _ int, _ string) (claimplane.RunPage, error) {
+			return claimplane.RunPage{NextCursor: "stuck-cursor"}, nil
 		}
 		submitter, err := NewWorkflowSubmitter(plane, WorkflowSubmitterConfig{MaxOpenRunPages: 5})
 		if err != nil {
@@ -981,13 +982,13 @@ func TestWorkflowSubmitterOpenRunLoadTimeoutBoundsMultiPageScan(t *testing.T) {
 	)
 	var pagesFetched int
 	var mu sync.Mutex
-	plane.listRunsHook = func(_ workflow.RunStatus, _ int, cursor string) (workflow.RunPage, error) {
+	plane.listRunsHook = func(_ workflow.RunStatus, _ int, cursor string) (claimplane.RunPage, error) {
 		time.Sleep(15 * time.Millisecond)
 		mu.Lock()
 		pagesFetched++
 		pageNum := pagesFetched
 		mu.Unlock()
-		return workflow.RunPage{
+		return claimplane.RunPage{
 			Runs:       []workflow.Run{{RunID: fmt.Sprintf("r-%d", pageNum), Status: workflow.RunStatusCollectionPending}},
 			NextCursor: fmt.Sprintf("cursor-%d", pageNum),
 		}, nil

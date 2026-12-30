@@ -62,7 +62,7 @@ func (s ClaimedService) recordWorkflowClaimWait(ctx context.Context, item workfl
 // recordClaimRunDuration records the wall time of one claimed-service
 // processing cycle (processClaimed) in seconds, labeled by collector_kind,
 // source_system, and a bounded outcome token. It must be called on every
-// return path — callers use a deferred wrapper (recordClaimRunDurationDeferred)
+// return path — processClaimed uses an inline deferred closure
 // so no cycle is silently dropped.
 //
 // Concurrency safety: metric.Float64Histogram.Record is safe for concurrent

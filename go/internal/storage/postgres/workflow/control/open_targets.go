@@ -15,6 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 const workflowTerminalRunQuery = `
@@ -61,31 +62,31 @@ func (s *WorkflowControlStore) createRunWithWorkItemsIfNoOpenTargets(
 	ctx context.Context,
 	run workflow.Run,
 	items []workflow.WorkItem,
-	advance *workflow.OwnedTargetSlotAdvance,
+	advance *vulnconfig.OwnedTargetSlotAdvance,
 	plans []workflow.NVDBaselinePlan,
-) (workflow.RunAdmission, workflow.SlotAdvanceResult, error) {
+) (workflow.RunAdmission, vulnconfig.SlotAdvanceResult, error) {
 	if s.database == nil {
-		return workflow.RunAdmission{}, workflow.SlotAdvanceResult{}, fmt.Errorf("workflow control store database is required")
+		return workflow.RunAdmission{}, vulnconfig.SlotAdvanceResult{}, fmt.Errorf("workflow control store database is required")
 	}
 	if s.beginner == nil {
-		return workflow.RunAdmission{}, workflow.SlotAdvanceResult{}, fmt.Errorf("workflow control store transaction support is required")
+		return workflow.RunAdmission{}, vulnconfig.SlotAdvanceResult{}, fmt.Errorf("workflow control store transaction support is required")
 	}
 	if err := run.Validate(); err != nil {
-		return workflow.RunAdmission{}, workflow.SlotAdvanceResult{}, fmt.Errorf("create guarded workflow run: %w", err)
+		return workflow.RunAdmission{}, vulnconfig.SlotAdvanceResult{}, fmt.Errorf("create guarded workflow run: %w", err)
 	}
 	for _, item := range items {
 		if err := item.Validate(); err != nil {
-			return workflow.RunAdmission{}, workflow.SlotAdvanceResult{}, fmt.Errorf("create guarded workflow run: %w", err)
+			return workflow.RunAdmission{}, vulnconfig.SlotAdvanceResult{}, fmt.Errorf("create guarded workflow run: %w", err)
 		}
 	}
 	if err := validateSlotAdvance(advance); err != nil {
-		return workflow.RunAdmission{}, workflow.SlotAdvanceResult{}, err
+		return workflow.RunAdmission{}, vulnconfig.SlotAdvanceResult{}, err
 	}
 	if err := validateSlotAdvanceMatchesItems(advance, items); err != nil {
-		return workflow.RunAdmission{}, workflow.SlotAdvanceResult{}, err
+		return workflow.RunAdmission{}, vulnconfig.SlotAdvanceResult{}, err
 	}
 	if err := validateBaselinePlans(plans, items); err != nil {
-		return workflow.RunAdmission{}, workflow.SlotAdvanceResult{}, err
+		return workflow.RunAdmission{}, vulnconfig.SlotAdvanceResult{}, err
 	}
 	if len(items) == 0 {
 		// No work item means no transaction on the plain path. A slot-progress
@@ -107,19 +108,19 @@ func (s *WorkflowControlStore) createRunWithWorkItemsIfNoOpenTargets(
 			break
 		}
 	}
-	return workflow.RunAdmission{}, workflow.SlotAdvanceResult{}, lastErr
+	return workflow.RunAdmission{}, vulnconfig.SlotAdvanceResult{}, lastErr
 }
 
 func (s *WorkflowControlStore) createRunWithWorkItemsIfNoOpenTargetsOnce(
 	ctx context.Context,
 	run workflow.Run,
 	items []workflow.WorkItem,
-	advance *workflow.OwnedTargetSlotAdvance,
+	advance *vulnconfig.OwnedTargetSlotAdvance,
 	plans []workflow.NVDBaselinePlan,
-) (workflow.RunAdmission, workflow.SlotAdvanceResult, error) {
+) (workflow.RunAdmission, vulnconfig.SlotAdvanceResult, error) {
 	tx, err := s.beginner.Begin(ctx)
 	if err != nil {
-		return workflow.RunAdmission{}, workflow.SlotAdvanceResult{}, fmt.Errorf("create guarded workflow run: begin transaction: %w", err)
+		return workflow.RunAdmission{}, vulnconfig.SlotAdvanceResult{}, fmt.Errorf("create guarded workflow run: begin transaction: %w", err)
 	}
 	rollback := tx.Rollback
 	defer func() { _ = rollback() }()
@@ -154,40 +155,40 @@ func (s *WorkflowControlStore) createRunWithWorkItemsIfNoOpenTargetsOnce(
 	// TestWorkflowControlStoreGuardedRunTakesPlanningLockBeforeReadingTargets,
 	// which fails if the lock is removed OR merely moved after the read.
 	if err := lockWorkflowOpenTargets(ctx, tx, items); err != nil {
-		return workflow.RunAdmission{}, workflow.SlotAdvanceResult{}, err
+		return workflow.RunAdmission{}, vulnconfig.SlotAdvanceResult{}, err
 	}
 	terminal, err := s.workflowRunIsTerminal(ctx, tx, run.RunID)
 	if err != nil {
-		return workflow.RunAdmission{}, workflow.SlotAdvanceResult{}, err
+		return workflow.RunAdmission{}, vulnconfig.SlotAdvanceResult{}, err
 	}
 	if terminal {
 		result, err := advanceOwnedTargetSlots(ctx, tx, advance)
 		if err != nil {
-			return workflow.RunAdmission{}, workflow.SlotAdvanceResult{}, err
+			return workflow.RunAdmission{}, vulnconfig.SlotAdvanceResult{}, err
 		}
 		if err := tx.Commit(); err != nil {
-			return workflow.RunAdmission{}, workflow.SlotAdvanceResult{}, fmt.Errorf("create guarded workflow run: commit terminal-run skip: %w", err)
+			return workflow.RunAdmission{}, vulnconfig.SlotAdvanceResult{}, fmt.Errorf("create guarded workflow run: commit terminal-run skip: %w", err)
 		}
 		rollback = func() error { return nil }
 		return workflow.RunAdmission{}, result, nil
 	}
 	eligible, err := s.workItemsWithoutOpenTargets(ctx, tx, run.RunID, items)
 	if err != nil {
-		return workflow.RunAdmission{}, workflow.SlotAdvanceResult{}, err
+		return workflow.RunAdmission{}, vulnconfig.SlotAdvanceResult{}, err
 	}
 	if len(eligible) == 0 {
 		result, err := advanceOwnedTargetSlots(ctx, tx, advance)
 		if err != nil {
-			return workflow.RunAdmission{}, workflow.SlotAdvanceResult{}, err
+			return workflow.RunAdmission{}, vulnconfig.SlotAdvanceResult{}, err
 		}
 		if err := tx.Commit(); err != nil {
-			return workflow.RunAdmission{}, workflow.SlotAdvanceResult{}, fmt.Errorf("create guarded workflow run: commit skipped transaction: %w", err)
+			return workflow.RunAdmission{}, vulnconfig.SlotAdvanceResult{}, fmt.Errorf("create guarded workflow run: commit skipped transaction: %w", err)
 		}
 		rollback = func() error { return nil }
 		return workflow.RunAdmission{}, result, nil
 	}
 	if err := s.createRunWithExecutor(ctx, tx, run); err != nil {
-		return workflow.RunAdmission{}, workflow.SlotAdvanceResult{}, err
+		return workflow.RunAdmission{}, vulnconfig.SlotAdvanceResult{}, err
 	}
 	// Count rows the database accepted alongside the targets the guard admitted.
 	// The INSERT ends in ON CONFLICT DO NOTHING and workflow_work_items carries
@@ -207,14 +208,14 @@ func (s *WorkflowControlStore) createRunWithWorkItemsIfNoOpenTargetsOnce(
 		}
 		batchScopes, err := s.enqueueWorkItemBatchScopesWithExecutor(ctx, tx, eligible[i:end])
 		if err != nil {
-			return workflow.RunAdmission{}, workflow.SlotAdvanceResult{}, err
+			return workflow.RunAdmission{}, vulnconfig.SlotAdvanceResult{}, err
 		}
 		admission.InsertedWorkItems += len(batchScopes)
 		admission.InsertedScopeIDs = append(admission.InsertedScopeIDs, batchScopes...)
 	}
 	result, err := advanceOwnedTargetSlots(ctx, tx, advance)
 	if err != nil {
-		return workflow.RunAdmission{}, workflow.SlotAdvanceResult{}, err
+		return workflow.RunAdmission{}, vulnconfig.SlotAdvanceResult{}, err
 	}
 	// The NVD baseline plan rows (#10828) come last, for the chunks the insert
 	// accepted only, under the advisory lock taken above and in the same
@@ -223,10 +224,10 @@ func (s *WorkflowControlStore) createRunWithWorkItemsIfNoOpenTargetsOnce(
 	// held for the shortest time before commit.
 	admission.BaselinePlansRecorded, err = recordBaselinePlansForInserted(ctx, tx, plans, admission.InsertedScopeIDs)
 	if err != nil {
-		return workflow.RunAdmission{}, workflow.SlotAdvanceResult{}, err
+		return workflow.RunAdmission{}, vulnconfig.SlotAdvanceResult{}, err
 	}
 	if err := tx.Commit(); err != nil {
-		return workflow.RunAdmission{}, workflow.SlotAdvanceResult{}, fmt.Errorf("create guarded workflow run: commit transaction: %w", err)
+		return workflow.RunAdmission{}, vulnconfig.SlotAdvanceResult{}, fmt.Errorf("create guarded workflow run: commit transaction: %w", err)
 	}
 	rollback = func() error { return nil }
 	// After the commit, never inside the advisory-locked transaction: an

@@ -16,7 +16,7 @@ import (
 const maxDerivedOSVTargetQueries = 100
 
 // derivedOSVVirtualSlotCount bounds the virtual slot ordinals of pinned slot
-// scopes. It duplicates workflow.OwnedPackageVirtualSlotCount (#9432) on
+// scopes. It duplicates vulnconfig.OwnedPackageVirtualSlotCount (#9432) on
 // purpose: importing workflow here would pull the reducer tree into this
 // dependency-light package. TestDerivedOSVVirtualSlotCountMatchesWorkflow pins
 // the two together, so a change on one side fails loudly instead of silently

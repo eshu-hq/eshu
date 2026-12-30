@@ -37,7 +37,7 @@ claimed, and the listener drains on `SIGTERM` under `ESHU_API_SHUTDOWN_TIMEOUT`
 Setting `ESHU_COMMIT_ROUTES_PATH` switches the lane to multi-instance mode:
 one strict JSON routes file (`instance_id`, `manifest_path`, optional
 `grants_path`, `source_system`, and `scope_kind` per entry) gives each
-collector instance its own commit handler behind `extensionhost.CommitRouter`.
+collector instance its own commit handler behind `commitfacts.CommitRouter`.
 The router dispatches on the result echo's `claim.instance_id` and fails
 closed on any instance the file does not name. This mode requires
 `ESHU_COMMIT_CLAIM_PLANE_URL` and refuses to start beside any legacy

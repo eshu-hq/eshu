@@ -17,6 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 type ownedPackagePlanMetrics struct {
@@ -389,7 +390,7 @@ func verifyOwnedPackage13121PartitionedPlansAndParity(t *testing.T, ctx context.
 		{
 			name:           "slot_progress",
 			query:          progressSQL,
-			args:           []any{mavenManagers, 500, int64(0), 500, int64(1024), "osv-13121", workflow.SlotDerivationKindVulnerability, int64(1700000000)},
+			args:           []any{mavenManagers, 500, int64(0), 500, int64(1024), "osv-13121", vulnconfig.SlotDerivationKindVulnerability, int64(1700000000)},
 			wantFoldedIdx:  true,
 			requireBefore8: true,
 		},
@@ -411,7 +412,7 @@ func verifyOwnedPackage13121PartitionedPlansAndParity(t *testing.T, ctx context.
 		{
 			name:           "delta_overlaid_slot_progress",
 			query:          overlaidProgressSQL,
-			args:           []any{mavenManagers, 500, int64(0), 500, int64(1024), "osv-13121", workflow.SlotDerivationKindVulnerability, int64(1700000000), []string{"op-code-001-old-000", "op-code-001-old-001"}},
+			args:           []any{mavenManagers, 500, int64(0), 500, int64(1024), "osv-13121", vulnconfig.SlotDerivationKindVulnerability, int64(1700000000), []string{"op-code-001-old-000", "op-code-001-old-001"}},
 			wantFoldedIdx:  true,
 			wantPKeyIdx:    true,
 			requireBefore8: true,
@@ -674,9 +675,9 @@ VALUES
 		VersionSpecific:             true,
 		ExpandPackageManagerAliases: true,
 		IncludeSBTOwnedTargets:      true,
-		SlotProgress: workflow.OwnedTargetSlotSelector{
+		SlotProgress: vulnconfig.OwnedTargetSlotSelector{
 			CollectorInstanceID: "osv-null-13121",
-			DerivationKind:      workflow.SlotDerivationKindVulnerability,
+			DerivationKind:      vulnconfig.SlotDerivationKindVulnerability,
 			WindowStartUnix:     1700000000,
 		},
 	})

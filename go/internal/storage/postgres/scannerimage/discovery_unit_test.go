@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 type fakeRows struct {
@@ -88,10 +88,10 @@ func (q *fakeQueryer) QueryContext(_ context.Context, query string, args ...any)
 	return q.resps[idx].rows, q.resps[idx].err
 }
 
-func validLocalReq() workflow.RunningImageDiscoveryRequest {
-	return workflow.RunningImageDiscoveryRequest{
+func validLocalReq() vulnconfig.RunningImageDiscoveryRequest {
+	return vulnconfig.RunningImageDiscoveryRequest{
 		ScannerCollectorInstanceID: "scanner-1",
-		AuthorizationNamespace:     workflow.ScannerAuthorizationLocal,
+		AuthorizationNamespace:     vulnconfig.ScannerAuthorizationLocal,
 		DiscoveryPolicyRevision:    1,
 		LocalSourceScopeIDs:        []string{"kubernetes://prod"},
 		Limit:                      1,
@@ -100,10 +100,10 @@ func validLocalReq() workflow.RunningImageDiscoveryRequest {
 	}
 }
 
-func validHostedReq() workflow.RunningImageDiscoveryRequest {
-	return workflow.RunningImageDiscoveryRequest{
+func validHostedReq() vulnconfig.RunningImageDiscoveryRequest {
+	return vulnconfig.RunningImageDiscoveryRequest{
 		ScannerCollectorInstanceID: "scanner-1",
-		AuthorizationNamespace:     workflow.ScannerAuthorizationHosted,
+		AuthorizationNamespace:     vulnconfig.ScannerAuthorizationHosted,
 		TenantID:                   "tenant-1",
 		WorkspaceID:                "ws-1",
 		SubjectClass:               "workload",
@@ -138,26 +138,26 @@ func TestValidateDiscoveryRequestAndBoundaryEdges(t *testing.T) {
 
 	mutateCases := []struct {
 		name string
-		fn   func(*workflow.RunningImageDiscoveryRequest)
-		base func() workflow.RunningImageDiscoveryRequest
+		fn   func(*vulnconfig.RunningImageDiscoveryRequest)
+		base func() vulnconfig.RunningImageDiscoveryRequest
 	}{
-		{"limit 0", func(r *workflow.RunningImageDiscoveryRequest) { r.Limit = 0 }, validLocalReq},
-		{"limit 257", func(r *workflow.RunningImageDiscoveryRequest) { r.Limit = 257 }, validLocalReq},
-		{"blank scanner", func(r *workflow.RunningImageDiscoveryRequest) { r.ScannerCollectorInstanceID = "" }, validLocalReq},
-		{"rev 0", func(r *workflow.RunningImageDiscoveryRequest) { r.DiscoveryPolicyRevision = 0 }, validLocalReq},
-		{"role rev 0", func(r *workflow.RunningImageDiscoveryRequest) { r.ExpectedRolePolicyRevision = 0 }, validLocalReq},
-		{"blank db id", func(r *workflow.RunningImageDiscoveryRequest) { r.ExpectedDatabaseIdentity = "" }, validLocalReq},
-		{"bad namespace", func(r *workflow.RunningImageDiscoveryRequest) { r.AuthorizationNamespace = "other" }, validLocalReq},
-		{"local tenant", func(r *workflow.RunningImageDiscoveryRequest) { r.TenantID = "t" }, validLocalReq},
-		{"local workspace", func(r *workflow.RunningImageDiscoveryRequest) { r.WorkspaceID = "w" }, validLocalReq},
-		{"local subject", func(r *workflow.RunningImageDiscoveryRequest) { r.SubjectClass = "s" }, validLocalReq},
-		{"local policy hash", func(r *workflow.RunningImageDiscoveryRequest) { r.PolicyRevisionHash = "h" }, validLocalReq},
-		{"local empty scopes", func(r *workflow.RunningImageDiscoveryRequest) { r.LocalSourceScopeIDs = nil }, validLocalReq},
-		{"hosted blank tenant", func(r *workflow.RunningImageDiscoveryRequest) { r.TenantID = "" }, validHostedReq},
-		{"hosted blank workspace", func(r *workflow.RunningImageDiscoveryRequest) { r.WorkspaceID = "" }, validHostedReq},
-		{"hosted blank subject", func(r *workflow.RunningImageDiscoveryRequest) { r.SubjectClass = "" }, validHostedReq},
-		{"hosted blank policy", func(r *workflow.RunningImageDiscoveryRequest) { r.PolicyRevisionHash = "" }, validHostedReq},
-		{"hosted local scopes", func(r *workflow.RunningImageDiscoveryRequest) { r.LocalSourceScopeIDs = []string{"s"} }, validHostedReq},
+		{"limit 0", func(r *vulnconfig.RunningImageDiscoveryRequest) { r.Limit = 0 }, validLocalReq},
+		{"limit 257", func(r *vulnconfig.RunningImageDiscoveryRequest) { r.Limit = 257 }, validLocalReq},
+		{"blank scanner", func(r *vulnconfig.RunningImageDiscoveryRequest) { r.ScannerCollectorInstanceID = "" }, validLocalReq},
+		{"rev 0", func(r *vulnconfig.RunningImageDiscoveryRequest) { r.DiscoveryPolicyRevision = 0 }, validLocalReq},
+		{"role rev 0", func(r *vulnconfig.RunningImageDiscoveryRequest) { r.ExpectedRolePolicyRevision = 0 }, validLocalReq},
+		{"blank db id", func(r *vulnconfig.RunningImageDiscoveryRequest) { r.ExpectedDatabaseIdentity = "" }, validLocalReq},
+		{"bad namespace", func(r *vulnconfig.RunningImageDiscoveryRequest) { r.AuthorizationNamespace = "other" }, validLocalReq},
+		{"local tenant", func(r *vulnconfig.RunningImageDiscoveryRequest) { r.TenantID = "t" }, validLocalReq},
+		{"local workspace", func(r *vulnconfig.RunningImageDiscoveryRequest) { r.WorkspaceID = "w" }, validLocalReq},
+		{"local subject", func(r *vulnconfig.RunningImageDiscoveryRequest) { r.SubjectClass = "s" }, validLocalReq},
+		{"local policy hash", func(r *vulnconfig.RunningImageDiscoveryRequest) { r.PolicyRevisionHash = "h" }, validLocalReq},
+		{"local empty scopes", func(r *vulnconfig.RunningImageDiscoveryRequest) { r.LocalSourceScopeIDs = nil }, validLocalReq},
+		{"hosted blank tenant", func(r *vulnconfig.RunningImageDiscoveryRequest) { r.TenantID = "" }, validHostedReq},
+		{"hosted blank workspace", func(r *vulnconfig.RunningImageDiscoveryRequest) { r.WorkspaceID = "" }, validHostedReq},
+		{"hosted blank subject", func(r *vulnconfig.RunningImageDiscoveryRequest) { r.SubjectClass = "" }, validHostedReq},
+		{"hosted blank policy", func(r *vulnconfig.RunningImageDiscoveryRequest) { r.PolicyRevisionHash = "" }, validHostedReq},
+		{"hosted local scopes", func(r *vulnconfig.RunningImageDiscoveryRequest) { r.LocalSourceScopeIDs = []string{"s"} }, validHostedReq},
 	}
 	for _, tc := range mutateCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -265,7 +265,7 @@ func TestListAuthorizedRunningImageObservationsPageErrors(t *testing.T) {
 		t.Fatal("nil database succeeded")
 	}
 	// Invalid request / authority fail before DB calls.
-	if _, err := NewStore(&fakeQueryer{}, nil).ListAuthorizedRunningImageObservationsPage(context.Background(), workflow.RunningImageDiscoveryRequest{}, auth); err == nil {
+	if _, err := NewStore(&fakeQueryer{}, nil).ListAuthorizedRunningImageObservationsPage(context.Background(), vulnconfig.RunningImageDiscoveryRequest{}, auth); err == nil {
 		t.Fatal("invalid request succeeded")
 	}
 	if _, err := NewStore(&fakeQueryer{}, nil).ListAuthorizedRunningImageObservationsPage(context.Background(), validLocalReq(), InstanceAuthority{}); err == nil {

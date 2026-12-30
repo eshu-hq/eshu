@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 const planLiveOSVScope = "vuln-intel://osv/npm/left-pad"
@@ -231,7 +232,7 @@ func TestWorkflowControlBaselinePlansLive(t *testing.T) {
 		if admission.EligibleTargets != 3 || admission.InsertedWorkItems != 3 || admission.BaselinePlansRecorded != 2 {
 			t.Fatalf("admission = %+v, want 3 eligible, 3 inserted, 2 plan rows recorded", admission)
 		}
-		if result != (workflow.SlotAdvanceResult{}) {
+		if result != (vulnconfig.SlotAdvanceResult{}) {
 			t.Fatalf("slot result = %+v, want none for a nil advance", result)
 		}
 		rows := planLiveRows(ctx, t, database)

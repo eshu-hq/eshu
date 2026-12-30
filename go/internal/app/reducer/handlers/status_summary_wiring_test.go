@@ -24,6 +24,7 @@ import (
 	snapshots "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
 	statestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/state"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 )
 
 // TestStatusSummaryWriterIsOffByDefault proves the writer is not built, so no
@@ -236,5 +237,18 @@ func TestWithStatusSummaryWriterSetsOnlyTheWriter(t *testing.T) {
 	if _, err := WithStatusSummaryWriter(base, true, envMap(map[string]string{statusSummaryWriterIntervalEnv: "1s"}),
 		refusingDatabase{t}, nil, nil, nil); err == nil {
 		t.Fatal("a 1s interval did not fail startup")
+	}
+}
+
+// TestStatusClaimPlaneClientTypeMatchesExtractedPackage pins the return type
+// of statusClaimPlaneClientFor to the extracted workflow/claimplane package.
+func TestStatusClaimPlaneClientTypeMatchesExtractedPackage(t *testing.T) {
+	var client *claimplane.ClaimPlaneClient
+	var err error
+	client, err = statusClaimPlaneClientFor(envMap(map[string]string{
+		workflowClaimPlaneURLEnv: "http://127.0.0.1:8089",
+	}), nil, nil)
+	if err != nil || client == nil {
+		t.Fatalf("statusClaimPlaneClientFor() = (%v, %v), want non-nil *claimplane.ClaimPlaneClient", client, err)
 	}
 }

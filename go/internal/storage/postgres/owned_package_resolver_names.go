@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
-	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // ownedNameLookupForms returns the keys to look up for one OSV package name,
@@ -30,7 +30,7 @@ func ownedNameLookupForms(ecosystem, name string) ([]string, bool) {
 		return nil, false
 	}
 	folded := packageidentity.LowerASCII(name)
-	switch workflow.CanonicalOwnedPackageEcosystem(ecosystem) {
+	switch vulnconfig.CanonicalOwnedPackageEcosystem(ecosystem) {
 	case "pypi":
 		return []string{packageidentity.NormalizePyPIName(folded)}, false
 	case "swift":

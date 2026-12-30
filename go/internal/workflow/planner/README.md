@@ -29,7 +29,7 @@ ADR-0001).
 ## Exported surface
 
 - `ClaimPlane`: minimal `workflow.v1` client contract satisfied by
-  `*workflow.ClaimPlaneClient` (`ListCollectorInstances`, `ListRuns`,
+  `*claimplane.ClaimPlaneClient` (`ListCollectorInstances`, `ListRuns`,
   `CreateRun`, `EnqueueWorkItemsAdmission`).
 - `OpenRunIndex`: bounded snapshot of non-terminal runs and their covered
   scopes across `collection_pending`, `collection_active`,
@@ -46,8 +46,8 @@ ADR-0001).
 ## Dependencies
 
 - `internal/scope` for `scope.CollectorKind`.
-- `internal/workflow` for `CollectorInstance`, `Run`, `RunStatus`, `WorkItem`,
-  `RunPage`, and `*workflow.ClaimPlaneClient`.
+- `internal/workflow` for `CollectorInstance`, `Run`, `RunStatus`, `WorkItem`.
+- `internal/workflow/claimplane` for `RunPage` and `*claimplane.ClaimPlaneClient`.
 - `internal/telemetry` for shared tracer and attribute helpers.
 
 ## Telemetry

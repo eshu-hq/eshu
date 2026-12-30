@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 func openIsolatedLiveDB(t *testing.T, prefix, skipMessage string) (*sql.DB, context.Context) {
@@ -158,9 +159,9 @@ func proveScannerSource(
 	ctx context.Context,
 	tx db.Queryer,
 	item workflow.WorkItem,
-	target workflow.ScannerImageTarget,
-	source workflow.ScannerImageSourceBinding,
-	request workflow.RunningImageDiscoveryRequest,
+	target vulnconfig.ScannerImageTarget,
+	source vulnconfig.ScannerImageSourceBinding,
+	request vulnconfig.RunningImageDiscoveryRequest,
 ) (struct{}, error) {
 	if source.SourceObservationID <= 0 || source.SourceFactID != "" ||
 		request.ScannerCollectorInstanceID != item.CollectorInstanceID ||
@@ -191,9 +192,9 @@ func proveScannerSource(
 	return struct{}{}, nil
 }
 
-func readScannerProofCursor(t *testing.T, ctx context.Context, admin *sql.DB, instanceID string, policyRevision int64) workflow.RunningImageDiscoveryCursor {
+func readScannerProofCursor(t *testing.T, ctx context.Context, admin *sql.DB, instanceID string, policyRevision int64) vulnconfig.RunningImageDiscoveryCursor {
 	t.Helper()
-	var cursor workflow.RunningImageDiscoveryCursor
+	var cursor vulnconfig.RunningImageDiscoveryCursor
 	err := admin.QueryRowContext(ctx, `SELECT version, cycle_upper_observation_id,
 		after_observation_id, after_authorization_domain
 		FROM scanner_image_discovery_cursors
@@ -206,7 +207,7 @@ func readScannerProofCursor(t *testing.T, ctx context.Context, admin *sql.DB, in
 	switch {
 	case err == nil:
 	case errors.Is(err, sql.ErrNoRows):
-		cursor = workflow.RunningImageDiscoveryCursor{}
+		cursor = vulnconfig.RunningImageDiscoveryCursor{}
 	default:
 		t.Fatal(err)
 	}

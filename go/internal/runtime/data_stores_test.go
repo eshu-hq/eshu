@@ -347,3 +347,31 @@ func (r *recordingPostgresPoolSetter) SetConnMaxLifetime(value time.Duration) {
 func (r *recordingPostgresPoolSetter) SetConnMaxIdleTime(value time.Duration) {
 	r.connMaxIdleTime = value
 }
+
+// TestRuntimePostgresPoolDefaultsPinned guards the deploy budget contract in
+// go/internal/invariants/deploycontract/compose_postgres_budget_test.go: that
+// package mirrors defaultPostgresMaxOpenConns and postgresDSNEnvKeys as
+// runtimeDefaultPostgresMaxOpenConns and runtimePostgresDSNEnvKeys because it
+// cannot import unexported identifiers. Changing either value here without
+// updating the mirror silently invalidates the compose max_connections
+// budget, so this test fails first and names the file to update.
+func TestRuntimePostgresPoolDefaultsPinned(t *testing.T) {
+	t.Parallel()
+
+	if got, want := defaultPostgresMaxOpenConns, 30; got != want {
+		t.Fatalf("defaultPostgresMaxOpenConns = %d, want %d: update runtimeDefaultPostgresMaxOpenConns in go/internal/invariants/deploycontract/compose_postgres_budget_test.go", got, want)
+	}
+	wantKeys := []string{
+		"ESHU_FACT_STORE_DSN",
+		"ESHU_CONTENT_STORE_DSN",
+		"ESHU_POSTGRES_DSN",
+	}
+	if len(postgresDSNEnvKeys) != len(wantKeys) {
+		t.Fatalf("postgresDSNEnvKeys = %q, want %q: update runtimePostgresDSNEnvKeys in go/internal/invariants/deploycontract/compose_postgres_budget_test.go", postgresDSNEnvKeys, wantKeys)
+	}
+	for i, want := range wantKeys {
+		if postgresDSNEnvKeys[i] != want {
+			t.Fatalf("postgresDSNEnvKeys = %q, want %q: update runtimePostgresDSNEnvKeys in go/internal/invariants/deploycontract/compose_postgres_budget_test.go", postgresDSNEnvKeys, wantKeys)
+		}
+	}
+}

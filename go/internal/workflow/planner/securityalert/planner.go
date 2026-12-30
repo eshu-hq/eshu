@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/workflow/component/activation"
 	derivedplanner "github.com/eshu-hq/eshu/go/internal/workflow/planner"
 	"github.com/eshu-hq/eshu/go/internal/workflow/planner/alert"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 const targetScopeOrg = "org"
@@ -40,7 +41,7 @@ func (p *Planner) CollectorKind() scope.CollectorKind {
 // security_alert instances is strictly instance-level so mixed org+repository
 // instances are never split across planners.
 func HasOrgTarget(raw string) (bool, error) {
-	if err := workflow.ValidateSecurityAlertCollectorConfiguration(raw); err != nil {
+	if err := vulnconfig.ValidateSecurityAlertCollectorConfiguration(raw); err != nil {
 		return false, fmt.Errorf("validate security alert configuration: %w", err)
 	}
 	var decoded struct {

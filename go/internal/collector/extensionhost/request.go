@@ -97,7 +97,7 @@ func (s *Source) buildRequestWithDeadline(ctx context.Context, item workflow.Wor
 			SourceSystem:  item.SourceSystem,
 			Scope: sdkcollector.Scope{
 				ID:   item.ScopeID,
-				Kind: string(effectiveExtensionScopeKind(s.scopeKind, item.CollectorKind, item.ScopeID)),
+				Kind: string(EffectiveExtensionScopeKind(s.scopeKind, item.CollectorKind, item.ScopeID)),
 			},
 			SourceRunID:  item.SourceRunID,
 			GenerationID: item.GenerationID,

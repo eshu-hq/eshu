@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 const maxOCIRegistryTagLimit = 100
@@ -38,7 +40,7 @@ type ociRegistryTargetConfiguration struct {
 // registry target list without resolving credentials or provider SDK state.
 func ValidateOCIRegistryCollectorConfiguration(raw string) error {
 	var decoded ociRegistryCollectorConfiguration
-	if err := json.Unmarshal([]byte(normalizeJSONDocument(raw)), &decoded); err != nil {
+	if err := json.Unmarshal([]byte(vulnconfig.NormalizeJSONDocument(raw)), &decoded); err != nil {
 		return fmt.Errorf("decode OCI registry collector configuration: %w", err)
 	}
 	if len(decoded.Targets) == 0 {

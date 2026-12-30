@@ -13,10 +13,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 func TestScannerSourceRejectsGenericFactWithoutCanonicalObservation(t *testing.T) {
-	source := workflow.ScannerImageSourceBinding{
+	source := vulnconfig.ScannerImageSourceBinding{
 		SourceFactID:              "legacy-running-image-fact",
 		SourceCollectorInstanceID: "source-instance",
 		SourceScopeID:             "source-scope",
@@ -24,13 +25,13 @@ func TestScannerSourceRejectsGenericFactWithoutCanonicalObservation(t *testing.T
 		Registry:                  "registry.example.invalid",
 		Repository:                "team/service",
 		RuntimeDigest:             "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		RuntimeDigestKind:         workflow.ScannerRuntimeDigestManifest,
+		RuntimeDigestKind:         vulnconfig.ScannerRuntimeDigestManifest,
 		RuntimeImageReference:     "registry.example.invalid/team/service:release",
 	}
 	_, err := proveScannerSource(context.Background(), nil,
 		workflow.WorkItem{CollectorInstanceID: "scanner-instance"},
-		workflow.ScannerImageTarget{}, source,
-		workflow.RunningImageDiscoveryRequest{})
+		vulnconfig.ScannerImageTarget{}, source,
+		vulnconfig.RunningImageDiscoveryRequest{})
 	if !errors.Is(err, control.ErrScannerTargetNotAuthorized) {
 		t.Fatalf("generic fact without typed observation error = %v, want unauthorized", err)
 	}

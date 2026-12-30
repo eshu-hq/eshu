@@ -27,6 +27,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 	derivedplanner "github.com/eshu-hq/eshu/go/internal/workflow/planner"
 	derivedvuln "github.com/eshu-hq/eshu/go/internal/workflow/planner/vulnerability"
 )
@@ -134,7 +135,7 @@ func TestDerivedPlannerVulnerabilityLivePostgresContract(t *testing.T) {
 		t.Fatalf("NewRegistry() error = %v", err)
 	}
 	service := derivedplanner.Service{
-		ClaimPlane: workflow.NewClaimPlaneClient(server.URL, server.Client()),
+		ClaimPlane: claimplane.NewClaimPlaneClient(server.URL, server.Client()),
 		Registry:   registry,
 	}
 

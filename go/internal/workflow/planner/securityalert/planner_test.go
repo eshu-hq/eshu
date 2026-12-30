@@ -166,3 +166,10 @@ func TestPlannerOwnsWholeMixedOrgInstanceAndComputesCrossInstanceUnion(t *testin
 		t.Fatalf("err = %v, want wrapped %v", err, boom)
 	}
 }
+
+func TestHasOrgTargetValidatesConfigViaVulnconfig(t *testing.T) {
+	t.Parallel()
+	if _, err := HasOrgTarget(`{"targets":[]}`); err == nil {
+		t.Fatal("HasOrgTarget(empty targets) = nil, want validation error from vulnconfig")
+	}
+}

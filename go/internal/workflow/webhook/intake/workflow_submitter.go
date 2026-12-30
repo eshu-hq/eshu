@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/runtime/schedule"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 	"github.com/eshu-hq/eshu/go/internal/workflow/webhook"
 )
 
@@ -49,11 +50,11 @@ const (
 
 // WorkflowClaimPlane is the minimal workflow.v1 surface the intake submitter
 // uses to discover active collector instances, check open runs, and admit
-// webhook-triggered runs and work items. *workflow.ClaimPlaneClient satisfies
+// webhook-triggered runs and work items. *claimplane.ClaimPlaneClient satisfies
 // it directly.
 type WorkflowClaimPlane interface {
 	ListCollectorInstances(ctx context.Context) ([]workflow.CollectorInstance, error)
-	ListRuns(ctx context.Context, status workflow.RunStatus, limit int, cursor string) (workflow.RunPage, error)
+	ListRuns(ctx context.Context, status workflow.RunStatus, limit int, cursor string) (claimplane.RunPage, error)
 	CreateRun(ctx context.Context, run workflow.Run) error
 	EnqueueWorkItems(ctx context.Context, items []workflow.WorkItem) error
 }

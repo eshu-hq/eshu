@@ -357,11 +357,13 @@ Prometheus output after the hand-rolled gauges at the same `/metrics` endpoint.
   bounded limit to request source-level replay.
 - Admin endpoints have no authentication. They must be bound to the admin port
   (default `0.0.0.0:9464`) and not exposed on the public API port.
-- `compose_defaults_test.go` enforces that `docker-compose.neo4j.yml` sets
-  `ESHU_GRAPH_BACKEND=neo4j` for all graph runtime services and that the
-  telemetry overlay is never mixed into a run without an explicit base file.
-- `compose_neo4j_image_test.go` keeps the Neo4j replay-tier, golden-corpus
-  gate, and Compose image digest pins in lockstep.
+- `go/internal/invariants/deploycontract/compose_defaults_test.go` enforces
+  that `docker-compose.neo4j.yml` sets `ESHU_GRAPH_BACKEND=neo4j` for all graph
+  runtime services and that the telemetry overlay is never mixed into a run
+  without an explicit base file.
+- `go/internal/invariants/deploycontract/compose_neo4j_image_test.go` keeps
+  the Neo4j replay-tier, golden-corpus gate, and Compose image digest pins in
+  lockstep.
 
 ## Extension points
 

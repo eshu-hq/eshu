@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 )
 
 // ClaimControlStore is the workflow claim surface needed by a claim-aware
@@ -243,7 +244,7 @@ func CommitterFencesClaimPlane(committer Committer) bool {
 // heartbeat; a committer that pins on the plane would have every core-held
 // claim refused as not_found.
 func validateClaimPlaneFence(controlStore ClaimControlStore, committer Committer) error {
-	_, planeStore := controlStore.(*workflow.ClaimPlaneClient)
+	_, planeStore := controlStore.(*claimplane.ClaimPlaneClient)
 	fenced := CommitterFencesClaimPlane(committer)
 	switch {
 	case planeStore && !fenced:

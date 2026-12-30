@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // TestCoreQueriesContainZeroWorkflowOrCollectorInstanceReferences pins the
@@ -77,20 +78,20 @@ func TestStoreFailClosedValidation(t *testing.T) {
 	t.Parallel()
 	var nilStore *Store
 	if _, err := nilStore.ListAuthorizedRunningImageObservationsPage(
-		context.Background(), workflow.RunningImageDiscoveryRequest{}, InstanceAuthority{},
+		context.Background(), vulnconfig.RunningImageDiscoveryRequest{}, InstanceAuthority{},
 	); err == nil {
 		t.Fatal("nil store discovery succeeded, want error")
 	}
 	if _, err := nilStore.PreparePage(
 		context.Background(), workflow.Run{}, nil, nil,
-		workflow.RunningImageDiscoveryRequest{}, InstanceAuthority{},
-		workflow.RunningImageDiscoveryCursor{}, workflow.RunningImageDiscoveryCursor{}, nil,
+		vulnconfig.RunningImageDiscoveryRequest{}, InstanceAuthority{},
+		vulnconfig.RunningImageDiscoveryCursor{}, vulnconfig.RunningImageDiscoveryCursor{}, nil,
 	); err == nil {
 		t.Fatal("nil store PreparePage succeeded, want error")
 	}
 	if err := nilStore.AdvanceCursor(
-		context.Background(), workflow.RunningImageDiscoveryRequest{},
-		workflow.RunningImageDiscoveryCursor{}, workflow.RunningImageDiscoveryCursor{},
+		context.Background(), vulnconfig.RunningImageDiscoveryRequest{},
+		vulnconfig.RunningImageDiscoveryCursor{}, vulnconfig.RunningImageDiscoveryCursor{},
 	); err == nil {
 		t.Fatal("nil store AdvanceCursor succeeded, want error")
 	}

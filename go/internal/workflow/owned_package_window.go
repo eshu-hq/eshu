@@ -3,7 +3,11 @@
 
 package workflow
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
+)
 
 // maxOwnedPackageTargetSlotCount bounds the slot count so the doubling loop in
 // [OwnedPackageTargetSlotCount] cannot overflow int64. No real inventory comes
@@ -75,7 +79,7 @@ type OwnedPackageDependencyTargetPage struct {
 	// Selection reports what a progress-ordered read chose and what admission
 	// must advance (#9776). The zero value means the read used the clock slot
 	// because progress selection was not enabled.
-	Selection OwnedTargetSlotSelection
+	Selection vulnconfig.OwnedTargetSlotSelection
 }
 
 // SelectedByEcosystem counts the page's targets per ecosystem. It returns the

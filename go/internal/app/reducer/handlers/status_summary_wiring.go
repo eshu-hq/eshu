@@ -23,7 +23,7 @@ import (
 	snapshots "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
 	statestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/state"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
-	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 )
 
 const (
@@ -44,7 +44,7 @@ func statusClaimPlaneClientFor(
 	getenv func(string) string,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
-) (*workflow.ClaimPlaneClient, error) {
+) (*claimplane.ClaimPlaneClient, error) {
 	raw := strings.TrimSpace(getenv(workflowClaimPlaneURLEnv))
 	if raw == "" {
 		return nil, nil
@@ -53,7 +53,7 @@ func statusClaimPlaneClientFor(
 	if err != nil {
 		return nil, fmt.Errorf("status summary writer: %w", err)
 	}
-	client := workflow.NewClaimPlaneClient(endpoint.String(), &http.Client{Timeout: claimstore.RequestTimeout})
+	client := claimplane.NewClaimPlaneClient(endpoint.String(), &http.Client{Timeout: claimstore.RequestTimeout})
 	client.Observe = claimstore.RequestObserver(instruments)
 	if logger != nil {
 		logger.Info("status summary writer workflow claim plane selected",

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 const componentInstanceConfigSchema = "eshu.component.instance.v1"
@@ -146,13 +147,19 @@ func validateDurableCollectorConfiguration(kind scope.CollectorKind, enabled boo
 		return ValidatePackageRegistryCollectorConfiguration(raw)
 	}
 	if kind == scope.CollectorVulnerabilityIntelligence {
-		return ValidateVulnerabilityIntelligenceCollectorConfiguration(raw)
+		if err := vulnconfig.ValidateVulnerabilityIntelligenceCollectorConfiguration(raw); err != nil {
+			return fmt.Errorf("validate vulnerability intelligence collector configuration: %w", err)
+		}
+		return nil
 	}
 	if kind == scope.CollectorSBOMAttestation {
 		return ValidateSBOMAttestationCollectorConfiguration(raw)
 	}
 	if kind == scope.CollectorSecurityAlert {
-		return ValidateSecurityAlertCollectorConfiguration(raw)
+		if err := vulnconfig.ValidateSecurityAlertCollectorConfiguration(raw); err != nil {
+			return fmt.Errorf("validate security alert collector configuration: %w", err)
+		}
+		return nil
 	}
 	if kind == scope.CollectorCICDRun {
 		return ValidateCICDRunCollectorConfiguration(raw)
@@ -176,7 +183,7 @@ func validateDurableCollectorConfiguration(kind scope.CollectorKind, enabled boo
 }
 
 func validateComponentActivationConfiguration(raw string) (bool, error) {
-	data := []byte(normalizeJSONDocument(raw))
+	data := []byte(vulnconfig.NormalizeJSONDocument(raw))
 	var envelope map[string]json.RawMessage
 	if err := json.Unmarshal(data, &envelope); err != nil {
 		return false, fmt.Errorf("decode collector configuration json object: %w", err)
@@ -250,23 +257,15 @@ func (d DesiredCollectorInstance) Materialize(observedAt time.Time) CollectorIns
 		Bootstrap:      d.Bootstrap,
 		ClaimsEnabled:  d.ClaimsEnabled,
 		DisplayName:    strings.TrimSpace(d.DisplayName),
-		Configuration:  normalizeJSONDocument(d.Configuration),
+		Configuration:  vulnconfig.NormalizeJSONDocument(d.Configuration),
 		LastObservedAt: now,
 		CreatedAt:      now,
 		UpdatedAt:      now,
 	}
 }
 
-func normalizeJSONDocument(raw string) string {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return "{}"
-	}
-	return trimmed
-}
-
 func validateJSONDocument(field, raw string) error {
-	normalized := normalizeJSONDocument(raw)
+	normalized := vulnconfig.NormalizeJSONDocument(raw)
 	if !json.Valid([]byte(normalized)) {
 		return fmt.Errorf("%s must be valid JSON", field)
 	}

@@ -10,7 +10,7 @@ import (
 	"fmt"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -69,16 +69,16 @@ FOR SHARE OF item,claim,target,binding,attempt
 // before the worker constructs network credentials or opens the registry.
 func (s *WorkflowControlStore) GetScannerImageTarget(
 	ctx context.Context, workItemID, claimID string, fencingToken int64, ownerID string,
-) (workflow.ScannerImageTarget, error) {
+) (vulnconfig.ScannerImageTarget, error) {
 	if s.beginner == nil {
-		return workflow.ScannerImageTarget{}, fmt.Errorf("scanner target lookup requires transactional store")
+		return vulnconfig.ScannerImageTarget{}, fmt.Errorf("scanner target lookup requires transactional store")
 	}
 	if workItemID == "" || claimID == "" || fencingToken <= 0 || ownerID == "" {
-		return workflow.ScannerImageTarget{}, fmt.Errorf("scanner target lookup requires active claim identity")
+		return vulnconfig.ScannerImageTarget{}, fmt.Errorf("scanner target lookup requires active claim identity")
 	}
 	tx, err := s.beginner.Begin(ctx)
 	if err != nil {
-		return workflow.ScannerImageTarget{}, fmt.Errorf("scanner target lookup begin: %w", err)
+		return vulnconfig.ScannerImageTarget{}, fmt.Errorf("scanner target lookup begin: %w", err)
 	}
 	committed := false
 	defer func() {
@@ -89,20 +89,20 @@ func (s *WorkflowControlStore) GetScannerImageTarget(
 	receipt, err := lockScannerAttemptAuthority(ctx, tx,
 		workItemID, claimID, fencingToken, ownerID)
 	if err != nil {
-		return workflow.ScannerImageTarget{}, err
+		return vulnconfig.ScannerImageTarget{}, err
 	}
 	rows, err := tx.QueryContext(ctx, scannerTargetForClaimQuery,
 		workItemID, claimID, fencingToken, ownerID)
 	if err != nil {
-		return workflow.ScannerImageTarget{}, fmt.Errorf("scanner target lookup: %w", err)
+		return vulnconfig.ScannerImageTarget{}, fmt.Errorf("scanner target lookup: %w", err)
 	}
 	if !rows.Next() {
 		_ = rows.Close()
-		return workflow.ScannerImageTarget{}, ErrScannerTargetNotAuthorized
+		return vulnconfig.ScannerImageTarget{}, ErrScannerTargetNotAuthorized
 	}
-	target := workflow.ScannerImageTarget{
+	target := vulnconfig.ScannerImageTarget{
 		WorkItemID: workItemID,
-		Sources:    make([]workflow.ScannerImageSourceBinding, 1),
+		Sources:    make([]vulnconfig.ScannerImageSourceBinding, 1),
 	}
 	source := &target.Sources[0]
 	var verification sql.NullString
@@ -119,23 +119,23 @@ func (s *WorkflowControlStore) GetScannerImageTarget(
 		&domainConfig, &bindingID, &generationID)
 	closeErr := rows.Close()
 	if err != nil {
-		return workflow.ScannerImageTarget{}, fmt.Errorf("scanner target lookup: %w", err)
+		return vulnconfig.ScannerImageTarget{}, fmt.Errorf("scanner target lookup: %w", err)
 	}
 	if closeErr != nil {
-		return workflow.ScannerImageTarget{}, fmt.Errorf("scanner target lookup close: %w", closeErr)
+		return vulnconfig.ScannerImageTarget{}, fmt.Errorf("scanner target lookup close: %w", closeErr)
 	}
 	source.ManifestVerificationID = verification.String
 	target.RegistryDomainConfig = append(target.RegistryDomainConfig, domainConfig...)
 	if scannerInstanceID == "" || bindingID != receipt.BindingID ||
 		target.ScanTargetID != receipt.ScanScopeID ||
 		generationID != receipt.ScanGenerationID {
-		return workflow.ScannerImageTarget{}, ErrScannerTargetNotAuthorized
+		return vulnconfig.ScannerImageTarget{}, ErrScannerTargetNotAuthorized
 	}
 	if err := target.Validate(); err != nil {
-		return workflow.ScannerImageTarget{}, ErrScannerTargetNotAuthorized
+		return vulnconfig.ScannerImageTarget{}, ErrScannerTargetNotAuthorized
 	}
 	if err := tx.Commit(); err != nil {
-		return workflow.ScannerImageTarget{}, fmt.Errorf("scanner target lookup commit: %w", err)
+		return vulnconfig.ScannerImageTarget{}, fmt.Errorf("scanner target lookup commit: %w", err)
 	}
 	committed = true
 	return target, nil

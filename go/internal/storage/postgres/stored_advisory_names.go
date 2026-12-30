@@ -87,7 +87,7 @@ WHERE generation.status = 'active'
 // Ecosystem is the lowercased packageidentity canonical ecosystem, not the
 // owned-package derivation spelling: Go is "gomod" here and "go" there. A
 // caller that compares with the derivation maps it with
-// workflow.CanonicalOwnedPackageEcosystem.
+// vulnconfig.CanonicalOwnedPackageEcosystem.
 //
 // PackageName is the packageidentity normalized name. For Maven and Swift it is
 // not the name a consumer manifest declares: both keep only the last part, the

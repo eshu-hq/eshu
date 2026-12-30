@@ -12,13 +12,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	pgdb "github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
-	"github.com/jackc/pgx/v5"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 func TestOwnedPackageBaseCandidatesQueryDerivesCleanly(t *testing.T) {
@@ -148,11 +149,11 @@ func TestListOwnedPackageDependencyTargetsFastPathSkipsOverlayStatements(t *test
 			wantQuery := listOwnedPackageDependencyTargetsQuery(false, true)
 			if slotProgress {
 				hash = int64(ownedPackageSlotKeyHashLow24("npm", "lodash", "4.17.21"))
-				row = ownedPackageProgressFakeRow("npm", "lodash", "4.17.21", "f-1", hash, 1, 1, 0, 1, workflow.SlotSelectionOldest, "0,1")
+				row = ownedPackageProgressFakeRow("npm", "lodash", "4.17.21", "f-1", hash, 1, 1, 0, 1, vulnconfig.SlotSelectionOldest, "0,1")
 				filter.VersionSpecific = true
-				filter.SlotProgress = workflow.OwnedTargetSlotSelector{
+				filter.SlotProgress = vulnconfig.OwnedTargetSlotSelector{
 					CollectorInstanceID: "osv-1",
-					DerivationKind:      workflow.SlotDerivationKindVulnerability,
+					DerivationKind:      vulnconfig.SlotDerivationKindVulnerability,
 					WindowStartUnix:     1000,
 				}
 				wantQuery = listOwnedPackageDependencySlotProgressQuery(true, true)
@@ -262,11 +263,11 @@ func TestListOwnedPackageDependencyTargetsDeltaOverlayBindsSurvivingBaseFactIDs(
 			wantParam := 5
 			if slotProgress {
 				hash = int64(ownedPackageSlotKeyHashLow24("npm", "express", "4.19.2"))
-				windowRow = ownedPackageProgressFakeRow("npm", "express", "4.19.2", "base-keep", hash, 1, 1, 0, 1, workflow.SlotSelectionOldest, "0,1")
+				windowRow = ownedPackageProgressFakeRow("npm", "express", "4.19.2", "base-keep", hash, 1, 1, 0, 1, vulnconfig.SlotSelectionOldest, "0,1")
 				filter.VersionSpecific = true
-				filter.SlotProgress = workflow.OwnedTargetSlotSelector{
+				filter.SlotProgress = vulnconfig.OwnedTargetSlotSelector{
 					CollectorInstanceID: "osv-1",
-					DerivationKind:      workflow.SlotDerivationKindVulnerability,
+					DerivationKind:      vulnconfig.SlotDerivationKindVulnerability,
 					WindowStartUnix:     1000,
 				}
 				wantParam = 9

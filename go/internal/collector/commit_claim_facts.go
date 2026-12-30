@@ -20,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/envelope"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 )
 
 // ErrCommitClaimFactsTooLarge reports a result document past the byte cap.
@@ -112,12 +113,12 @@ func CommitClaimFacts(
 	if strings.TrimSpace(req.IdempotencyKey) == "" {
 		return errors.New("commit claim facts: idempotency key is required")
 	}
-	if len(req.ResultJSON) > workflow.MaxCommitClaimFactsBytes {
+	if len(req.ResultJSON) > claimplane.MaxCommitClaimFactsBytes {
 		return fmt.Errorf(
 			"%w: result is %d bytes, over the %d-byte cap",
 			ErrCommitClaimFactsTooLarge,
 			len(req.ResultJSON),
-			workflow.MaxCommitClaimFactsBytes,
+			claimplane.MaxCommitClaimFactsBytes,
 		)
 	}
 	result, err := CheckCommitClaimCarrier(req)
@@ -162,7 +163,7 @@ func CommitClaimFacts(
 // CheckCommitClaimCarrier runs the lane's pure-bytes carrier check without
 // committing: strict-decode the result, then prove it belongs to the fenced
 // epoch and fits the single-call framing. The core commit handler
-// (extensionhost.CommitHandler) runs this before its own admission stack,
+// (commitfacts.CommitHandler) runs this before its own admission stack,
 // so the two paths share one decode-and-identity implementation instead of
 // a copy that can drift. A carrier failure here is terminal-invalid: retry
 // cannot change what the result belongs to.

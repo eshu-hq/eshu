@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 const (
@@ -46,7 +48,7 @@ type jiraTargetConfiguration struct {
 // targets without resolving credentials or contacting Jira.
 func ValidateJiraCollectorConfiguration(raw string) error {
 	var decoded jiraCollectorConfiguration
-	if err := json.Unmarshal([]byte(normalizeJSONDocument(raw)), &decoded); err != nil {
+	if err := json.Unmarshal([]byte(vulnconfig.NormalizeJSONDocument(raw)), &decoded); err != nil {
 		return fmt.Errorf("decode jira collector configuration: %w", err)
 	}
 	if len(decoded.Targets) == 0 {

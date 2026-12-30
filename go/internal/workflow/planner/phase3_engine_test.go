@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 )
 
 func TestOpenRunIndexAndFilterSupportTerraformCandidatesAndComponentActivations(t *testing.T) {
@@ -91,8 +92,8 @@ func (f *phase3FakeClaimPlane) ListCollectorInstances(context.Context) ([]workfl
 	return append([]workflow.CollectorInstance(nil), f.instances...), nil
 }
 
-func (f *phase3FakeClaimPlane) ListRuns(context.Context, workflow.RunStatus, int, string) (workflow.RunPage, error) {
-	return workflow.RunPage{}, nil
+func (f *phase3FakeClaimPlane) ListRuns(context.Context, workflow.RunStatus, int, string) (claimplane.RunPage, error) {
+	return claimplane.RunPage{}, nil
 }
 
 func (f *phase3FakeClaimPlane) CreateRun(_ context.Context, run workflow.Run) error {

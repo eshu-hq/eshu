@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 const defaultFairnessWeight = 1
@@ -144,7 +145,7 @@ type fairnessConfiguration struct {
 // fairnessWeightFromConfiguration returns the explicit family weight, treating
 // an omitted field as the default and an explicit non-positive value as invalid.
 func fairnessWeightFromConfiguration(raw string) (int, error) {
-	normalized := normalizeJSONDocument(raw)
+	normalized := vulnconfig.NormalizeJSONDocument(raw)
 	var cfg fairnessConfiguration
 	if err := json.Unmarshal([]byte(normalized), &cfg); err != nil {
 		return 0, fmt.Errorf("parse fairness configuration: %w", err)

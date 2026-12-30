@@ -75,3 +75,18 @@ func TestSourceFactIDIgnoresSourceConfidenceMetadata(t *testing.T) {
 		t.Fatalf("FactID changed with source confidence: %q != %q", reportedEnvelope.FactID, inferredEnvelope.FactID)
 	}
 }
+
+func TestCloneConfigSemantics(t *testing.T) {
+	if got := cloneConfig(nil); got != nil {
+		t.Fatalf("cloneConfig(nil) = %v, want nil", got)
+	}
+	if got := cloneConfig(map[string]any{}); got != nil {
+		t.Fatalf("cloneConfig(empty) = %v, want nil", got)
+	}
+	src := map[string]any{"k": "v"}
+	got := cloneConfig(src)
+	got["k"] = "mutated"
+	if src["k"] != "v" {
+		t.Fatalf("clone mutation leaked into source: %v", src)
+	}
+}

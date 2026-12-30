@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/schedule"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 type sourceProof struct {
@@ -45,7 +46,7 @@ type sourceProof struct {
 
 type admissionPlan struct {
 	item       workflow.WorkItem
-	target     workflow.ScannerImageTarget
+	target     vulnconfig.ScannerImageTarget
 	bindingID  string
 	proofs     map[int64]sourceProof
 	bindingIDs []string
@@ -54,7 +55,7 @@ type admissionPlan struct {
 func buildAdmissionPlans(
 	run workflow.Run,
 	items []workflow.WorkItem,
-	targets []workflow.ScannerImageTarget,
+	targets []vulnconfig.ScannerImageTarget,
 	scannerInstanceID string,
 ) (map[string]*admissionPlan, error) {
 	if len(items) != len(targets) {
@@ -88,7 +89,7 @@ func buildAdmissionPlans(
 			continue
 		}
 		cp := target
-		cp.Sources = append([]workflow.ScannerImageSourceBinding(nil), target.Sources...)
+		cp.Sources = append([]vulnconfig.ScannerImageSourceBinding(nil), target.Sources...)
 		plans[target.ScanTargetID] = &admissionPlan{item: item, target: cp}
 	}
 	return plans, nil
@@ -107,7 +108,7 @@ func sortedPlans(plans map[string]*admissionPlan) []*admissionPlan {
 
 func provePlanSources(
 	ctx context.Context, tx db.Queryer, ordered []*admissionPlan,
-	request workflow.RunningImageDiscoveryRequest, authority InstanceAuthority,
+	request vulnconfig.RunningImageDiscoveryRequest, authority InstanceAuthority,
 ) (map[*admissionPlan]bool, map[string]map[string]int, error) {
 	drop := make(map[*admissionPlan]bool)
 	skipped := make(map[string]map[string]int)
@@ -121,8 +122,8 @@ func provePlanSources(
 	for _, plan := range ordered {
 		plan.proofs = make(map[int64]sourceProof, len(plan.target.Sources))
 		plan.bindingIDs = nil
-		seen := make(map[int64]workflow.ScannerImageSourceBinding, len(plan.target.Sources))
-		sources := append([]workflow.ScannerImageSourceBinding(nil), plan.target.Sources...)
+		seen := make(map[int64]vulnconfig.ScannerImageSourceBinding, len(plan.target.Sources))
+		sources := append([]vulnconfig.ScannerImageSourceBinding(nil), plan.target.Sources...)
 		sort.Slice(sources, func(i, j int) bool { return sources[i].SourceObservationID < sources[j].SourceObservationID })
 		conflicted := false
 		for _, source := range sources {
@@ -143,7 +144,7 @@ func provePlanSources(
 			plan.target.Sources = nil
 			continue
 		}
-		proved := make([]workflow.ScannerImageSourceBinding, 0, len(sources))
+		proved := make([]vulnconfig.ScannerImageSourceBinding, 0, len(sources))
 		provedIDs := make(map[int64]bool, len(sources))
 		for _, source := range sources {
 			if provedIDs[source.SourceObservationID] {
@@ -172,9 +173,9 @@ func provePlanSources(
 
 func proveSourceV2(
 	ctx context.Context, tx db.Queryer,
-	item workflow.WorkItem, target workflow.ScannerImageTarget,
-	source workflow.ScannerImageSourceBinding,
-	request workflow.RunningImageDiscoveryRequest,
+	item workflow.WorkItem, target vulnconfig.ScannerImageTarget,
+	source vulnconfig.ScannerImageSourceBinding,
+	request vulnconfig.RunningImageDiscoveryRequest,
 	producers []string, registryDomainsJSON []byte,
 ) (sourceProof, error) {
 	if source.SourceObservationID <= 0 || source.SourceFactID != "" ||
@@ -241,7 +242,7 @@ func proveSourceV2(
 		proof.databaseIdentity != request.ExpectedDatabaseIdentity {
 		return sourceProof{}, ErrTargetNotAuthorized
 	}
-	if source.RuntimeDigestKind == workflow.ScannerRuntimeDigestConfig &&
+	if source.RuntimeDigestKind == vulnconfig.ScannerRuntimeDigestConfig &&
 		(proof.manifestVerificationEpoch <= 0 || source.ManifestVerificationID == "") {
 		return sourceProof{}, ErrTargetNotAuthorized
 	}
@@ -252,8 +253,8 @@ func proveSourceV2(
 // pinned authority epochs, role policy revision, and database identity ensures
 // any policy or grant rotation mints a distinct immutable binding row.
 func bindingID(
-	target workflow.ScannerImageTarget, item workflow.WorkItem,
-	source workflow.ScannerImageSourceBinding, proof sourceProof,
+	target vulnconfig.ScannerImageTarget, item workflow.WorkItem,
+	source vulnconfig.ScannerImageSourceBinding, proof sourceProof,
 ) string {
 	var key strings.Builder
 	for _, value := range [...]string{
@@ -280,7 +281,7 @@ func upsertTargetAndBindings(ctx context.Context, tx db.ExecQueryer, plan *admis
 	target := plan.target
 	accepted := 0
 	seen := make(map[int64]struct{}, len(target.Sources))
-	sources := append([]workflow.ScannerImageSourceBinding(nil), target.Sources...)
+	sources := append([]vulnconfig.ScannerImageSourceBinding(nil), target.Sources...)
 	sort.Slice(sources, func(i, j int) bool { return sources[i].SourceObservationID < sources[j].SourceObservationID })
 	for _, source := range sources {
 		if _, dup := seen[source.SourceObservationID]; dup {
@@ -303,7 +304,7 @@ func upsertTargetAndBindings(ctx context.Context, tx db.ExecQueryer, plan *admis
 		}
 		accepted++
 		var verificationID, verificationEpoch any
-		if source.RuntimeDigestKind == workflow.ScannerRuntimeDigestConfig {
+		if source.RuntimeDigestKind == vulnconfig.ScannerRuntimeDigestConfig {
 			verificationID = source.ManifestVerificationID
 			verificationEpoch = proof.manifestVerificationEpoch
 		}

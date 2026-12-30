@@ -365,7 +365,8 @@ func describeRejectedValue(value string) string {
 	return fmt.Sprintf("%d bytes, prefix %q", len(value), prefix)
 }
 
-func validateBoundedStatuses(result sdkcollector.Result) error {
+// ValidateBoundedStatuses rejects collector status entries whose failure_class is not a bounded identifier.
+func ValidateBoundedStatuses(result sdkcollector.Result) error {
 	for _, status := range result.Statuses {
 		failureClass := strings.TrimSpace(status.FailureClass)
 		if failureClass == "" {

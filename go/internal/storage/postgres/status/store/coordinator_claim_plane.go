@@ -28,11 +28,12 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/status/shared"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 )
 
 // CoordinatorStatusClient is the narrow claim-plane read the split-DB
 // status path needs: one CoordinatorStatusSnapshot call. The
-// workflow.ClaimPlaneClient satisfies it; tests substitute a script.
+// claimplane.ClaimPlaneClient satisfies it; tests substitute a script.
 type CoordinatorStatusClient interface {
 	CoordinatorStatusSnapshot(ctx context.Context, req workflowv1.CoordinatorStatusSnapshotRequest) (workflowv1.CoordinatorStatusSnapshot, error)
 }
@@ -455,7 +456,7 @@ func NewInstrumentedStatusStoreFromEnv(
 	if store.startupErr != nil {
 		return store
 	}
-	client, _, err := workflow.NewClaimPlaneClientFromEnv(getenv, statusClaimPlaneObserver(instruments))
+	client, _, err := claimplane.NewClaimPlaneClientFromEnv(getenv, statusClaimPlaneObserver(instruments))
 	if err != nil {
 		store.startupErr = fmt.Errorf("status store: %w", err)
 		return store
@@ -466,12 +467,12 @@ func NewInstrumentedStatusStoreFromEnv(
 	return store
 }
 
-func statusClaimPlaneObserver(instruments *telemetry.Instruments) workflow.ClaimPlaneObserver {
+func statusClaimPlaneObserver(instruments *telemetry.Instruments) claimplane.ClaimPlaneObserver {
 	if instruments == nil || instruments.WorkflowClaimPlaneRequests == nil ||
 		instruments.WorkflowClaimPlaneRequestDuration == nil {
 		return nil
 	}
-	return func(ctx context.Context, operation string, outcome workflow.ClaimPlaneOutcome, elapsed time.Duration) {
+	return func(ctx context.Context, operation string, outcome claimplane.ClaimPlaneOutcome, elapsed time.Duration) {
 		attrs := metric.WithAttributes(telemetry.AttrOperation(operation), telemetry.AttrOutcome(string(outcome)))
 		instruments.WorkflowClaimPlaneRequests.Add(ctx, 1, attrs)
 		instruments.WorkflowClaimPlaneRequestDuration.Record(ctx, elapsed.Seconds(), attrs)

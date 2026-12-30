@@ -8,7 +8,9 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/runtime/schedule"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // Two bindings for one observation that disagree on any pinned field
@@ -20,10 +22,10 @@ func TestProvePlanSourcesDropsConflictingDuplicate(t *testing.T) {
 	t.Parallel()
 
 	plan := &admissionPlan{
-		target: workflow.ScannerImageTarget{
+		target: vulnconfig.ScannerImageTarget{
 			ScanTargetID:        "scan-target-1",
 			AuthorizationDomain: "registry.example.test",
-			Sources: []workflow.ScannerImageSourceBinding{
+			Sources: []vulnconfig.ScannerImageSourceBinding{
 				{SourceObservationID: 7, Registry: "registry.example.test", Repository: "app/one"},
 				{SourceObservationID: 7, Registry: "registry.example.test", Repository: "app/two"},
 			},
@@ -31,7 +33,7 @@ func TestProvePlanSourcesDropsConflictingDuplicate(t *testing.T) {
 	}
 	drop, skipped, err := provePlanSources(
 		context.Background(), nil, []*admissionPlan{plan},
-		workflow.RunningImageDiscoveryRequest{}, InstanceAuthority{},
+		vulnconfig.RunningImageDiscoveryRequest{}, InstanceAuthority{},
 	)
 	if err != nil {
 		t.Fatalf("provePlanSources() error = %v, want nil (conflict is a skip, not a failure)", err)
@@ -54,9 +56,9 @@ func TestSortedPlansOrdersByScanTargetID(t *testing.T) {
 	t.Parallel()
 
 	plans := map[string]*admissionPlan{
-		"scan-target-c": {target: workflow.ScannerImageTarget{ScanTargetID: "scan-target-c"}},
-		"scan-target-a": {target: workflow.ScannerImageTarget{ScanTargetID: "scan-target-a"}},
-		"scan-target-b": {target: workflow.ScannerImageTarget{ScanTargetID: "scan-target-b"}},
+		"scan-target-c": {target: vulnconfig.ScannerImageTarget{ScanTargetID: "scan-target-c"}},
+		"scan-target-a": {target: vulnconfig.ScannerImageTarget{ScanTargetID: "scan-target-a"}},
+		"scan-target-b": {target: vulnconfig.ScannerImageTarget{ScanTargetID: "scan-target-b"}},
 	}
 	ordered := sortedPlans(plans)
 	if len(ordered) != 3 {
@@ -66,5 +68,78 @@ func TestSortedPlansOrdersByScanTargetID(t *testing.T) {
 		if ordered[i].target.ScanTargetID != want {
 			t.Fatalf("sortedPlans()[%d] = %q, want %q", i, ordered[i].target.ScanTargetID, want)
 		}
+	}
+}
+
+func TestUpsertTargetAndBindingsPassesVerificationOnlyForConfigDigest(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name       string
+		digestKind vulnconfig.ScannerRuntimeDigestKind
+		wantID     any
+		wantEpoch  any
+	}{
+		{
+			name:       "config digest binds manifest verification",
+			digestKind: vulnconfig.ScannerRuntimeDigestConfig,
+			wantID:     "verify-123",
+			wantEpoch:  int64(9),
+		},
+		{
+			name:       "manifest digest leaves verification nil",
+			digestKind: vulnconfig.ScannerRuntimeDigestManifest,
+			wantID:     nil,
+			wantEpoch:  nil,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			tx := &fake.ExecQueryer{}
+			plan := &admissionPlan{
+				item: workflow.WorkItem{CollectorInstanceID: "scanner-1"},
+				target: vulnconfig.ScannerImageTarget{
+					ScanTargetID:           "scan-target-1",
+					AuthorizationNamespace: vulnconfig.ScannerAuthorizationLocal,
+					AuthorizationDomain:    "registry.example.test",
+					ManifestDigest:         "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+					PolicyRevisionHash:     "policy-hash-1",
+					Sources: []vulnconfig.ScannerImageSourceBinding{
+						{
+							SourceObservationID:       7,
+							SourceCollectorInstanceID: "k8s-1",
+							SourceScopeID:             "kubernetes://prod",
+							SourceGenerationID:        "gen-1",
+							Registry:                  "registry.example.test",
+							Repository:                "team/app",
+							RuntimeDigest:             "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+							RuntimeDigestKind:         tc.digestKind,
+							RuntimeImageReference:     "registry.example.test/team/app:v1",
+							ManifestVerificationID:    "verify-123",
+						},
+					},
+				},
+				proofs: map[int64]sourceProof{
+					7: {
+						sourcePayloadHash:         "payload-hash",
+						domainConfigHash:          "domain-hash",
+						manifestVerificationEpoch: 9,
+					},
+				},
+			}
+			if err := upsertTargetAndBindings(context.Background(), tx, plan); err != nil {
+				t.Fatalf("upsertTargetAndBindings() error = %v, want nil", err)
+			}
+			if len(tx.Execs) != 2 {
+				t.Fatalf("len(tx.Execs) = %d, want 2 (target + binding)", len(tx.Execs))
+			}
+			args := tx.Execs[1].Args
+			gotID := args[len(args)-2]
+			gotEpoch := args[len(args)-1]
+			if gotID != tc.wantID || gotEpoch != tc.wantEpoch {
+				t.Fatalf("verification args = (%#v, %#v), want (%#v, %#v)", gotID, gotEpoch, tc.wantID, tc.wantEpoch)
+			}
+		})
 	}
 }

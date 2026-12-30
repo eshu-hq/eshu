@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // TestScannerDiscoveryPagePlanLive is the #9299 derivation-query
@@ -102,9 +102,9 @@ func TestScannerDiscoveryPagePlanLive(t *testing.T) {
 		 $5,'plan/repo','registry.example.invalid/plan/repo:untagged','','unknown','plan-payload'
 		FROM generate_series(1,50) AS g`, producerID, scopeID, generation, delivery, registry)
 
-	request := workflow.RunningImageDiscoveryRequest{
+	request := vulnconfig.RunningImageDiscoveryRequest{
 		ScannerCollectorInstanceID: scannerID,
-		AuthorizationNamespace:     workflow.ScannerAuthorizationLocal,
+		AuthorizationNamespace:     vulnconfig.ScannerAuthorizationLocal,
 		DiscoveryPolicyRevision:    1,
 		ExpectedRolePolicyRevision: 1,
 		ExpectedDatabaseIdentity:   dbIdentity,
@@ -290,9 +290,9 @@ func TestScannerDiscoveryExhaustedPageSkipSpanLive(t *testing.T) {
 		 $5,'plan/repo','registry.example.invalid/plan/repo:untagged','','unknown','exhausted-payload'
 		FROM generate_series(1,2) AS g`, producerID, scopeID, generation, delivery, registry)
 
-	request := workflow.RunningImageDiscoveryRequest{
+	request := vulnconfig.RunningImageDiscoveryRequest{
 		ScannerCollectorInstanceID: scannerID,
-		AuthorizationNamespace:     workflow.ScannerAuthorizationLocal,
+		AuthorizationNamespace:     vulnconfig.ScannerAuthorizationLocal,
 		DiscoveryPolicyRevision:    1,
 		ExpectedRolePolicyRevision: 1,
 		ExpectedDatabaseIdentity:   dbIdentity,

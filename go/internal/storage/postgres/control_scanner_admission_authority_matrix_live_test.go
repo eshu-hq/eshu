@@ -16,6 +16,7 @@ import (
 
 	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // TestScannerAdmissionAuthorityDenialMatrixLive proves the denial classes of
@@ -53,25 +54,25 @@ func TestScannerAdmissionAuthorityDenialMatrixLive(t *testing.T) {
 	mustGrantScannerProofPrivileges(t, database, ctx, principals.worker, "runtime-writer")
 	mustSeedScannerProofPolicy(t, database, ctx, principals)
 	sourceStore := RunningImageSourceStore{DB: SQLDB{DB: principals.producer.db}}
-	mkObservation := func(object, slot, repo, reference, observationDigest, generation string) workflow.RunningImageObservation {
-		return workflow.RunningImageObservation{
-			ProducerClass:      workflow.RunningImageProducerKubernetesPod,
-			ObservationClass:   workflow.RunningImageClassRunningContainer,
+	mkObservation := func(object, slot, repo, reference, observationDigest, generation string) vulnconfig.RunningImageObservation {
+		return vulnconfig.RunningImageObservation{
+			ProducerClass:      vulnconfig.RunningImageProducerKubernetesPod,
+			ObservationClass:   vulnconfig.RunningImageClassRunningContainer,
 			ProducerInstanceID: "source-instance", SourceScopeID: "source-scope",
 			SourceGenerationID: generation, ObjectID: object, SlotID: slot,
 			Registry: "registry.example.invalid", Repository: repo,
 			RuntimeImageReference: reference,
-			RuntimeDigest:         observationDigest, RuntimeDigestKind: workflow.RunningImageDigestManifest,
+			RuntimeDigest:         observationDigest, RuntimeDigestKind: vulnconfig.RunningImageDigestManifest,
 		}
 	}
 	mainIDs := mustStageScannerProofGeneration(t, ctx, database, sourceStore, now, "matrixgen",
-		[]workflow.RunningImageObservation{
+		[]vulnconfig.RunningImageObservation{
 			mkObservation("pod-a", "regular:c-a", "team/alpha", "registry.example.invalid/team/alpha:release", digest, "matrixgen"),
 		})
 	unpubFence, err := sourceStore.StartCollection(ctx, RunningImageCollectionStart{
 		ProducerInstanceID: "source-instance", SourceScopeID: "source-scope",
-		FreshGenerationID: "matrixunpub", ProducerClass: workflow.RunningImageProducerKubernetesPod,
-		ObservationClass: workflow.RunningImageClassRunningContainer,
+		FreshGenerationID: "matrixunpub", ProducerClass: vulnconfig.RunningImageProducerKubernetesPod,
+		ObservationClass: vulnconfig.RunningImageClassRunningContainer,
 		ObservedFrom:     now.Add(-time.Hour), ObservedThrough: now,
 		ConsistencyClass: "observed_interval", LeaseSeconds: 600,
 		PolicyRevision: scannerProofPolicyRevision, DatabaseIdentity: scannerProofDatabaseIdentity,
@@ -85,7 +86,7 @@ func TestScannerAdmissionAuthorityDenialMatrixLive(t *testing.T) {
 		DeliveryID: "delivery-matrixunpub", PageIndex: 0,
 		StartTokenSHA256: strings.Repeat("0", 64), NextTokenSHA256: strings.Repeat("1", 64),
 		Terminal: true,
-		Observations: []workflow.RunningImageObservation{
+		Observations: []vulnconfig.RunningImageObservation{
 			mkObservation("pod-u", "regular:c-u", "team/upu", "registry.example.invalid/team/upu:release", unpubDigest, "matrixunpub"),
 		},
 		PolicyRevision: scannerProofPolicyRevision, DatabaseIdentity: scannerProofDatabaseIdentity,
@@ -104,15 +105,15 @@ func TestScannerAdmissionAuthorityDenialMatrixLive(t *testing.T) {
 	}
 
 	item := workflow.WorkItem{CollectorInstanceID: "matrix-scanner"}
-	baseTarget := workflow.ScannerImageTarget{
-		AuthorizationNamespace: workflow.ScannerAuthorizationLocal,
+	baseTarget := vulnconfig.ScannerImageTarget{
+		AuthorizationNamespace: vulnconfig.ScannerAuthorizationLocal,
 		AuthorizationDomain:    "domain-a", ManifestDigest: digest,
 	}
-	baseSource := workflow.ScannerImageSourceBinding{
+	baseSource := vulnconfig.ScannerImageSourceBinding{
 		SourceObservationID: mainIDs[0], SourceCollectorInstanceID: "source-instance",
 		SourceScopeID: "source-scope", SourceGenerationID: "matrixgen",
 		Registry: "registry.example.invalid", Repository: "team/alpha",
-		RuntimeDigest: digest, RuntimeDigestKind: workflow.ScannerRuntimeDigestManifest,
+		RuntimeDigest: digest, RuntimeDigestKind: vulnconfig.ScannerRuntimeDigestManifest,
 		RuntimeImageReference: "registry.example.invalid/team/alpha:release",
 	}
 	baseRequest := scannerProofDiscoveryRequest("matrix-scanner")
@@ -120,7 +121,7 @@ func TestScannerAdmissionAuthorityDenialMatrixLive(t *testing.T) {
 	// proveInTx runs one proof inside its own transaction, then proves the
 	// transaction is still healthy with a follow-up statement and a commit.
 	// It returns the proof error, if any.
-	proveInTx := func(target workflow.ScannerImageTarget, source workflow.ScannerImageSourceBinding, request workflow.RunningImageDiscoveryRequest) error {
+	proveInTx := func(target vulnconfig.ScannerImageTarget, source vulnconfig.ScannerImageSourceBinding, request vulnconfig.RunningImageDiscoveryRequest) error {
 		t.Helper()
 		tx, err := SQLDB{DB: principals.coordinator.db}.Begin(ctx)
 		if err != nil {
@@ -167,7 +168,7 @@ func TestScannerAdmissionAuthorityDenialMatrixLive(t *testing.T) {
 	}
 	// denySkip asserts one argument-only authority-state denial: the proof
 	// surfaces the sentinel with a healthy transaction.
-	denySkip := func(name string, target workflow.ScannerImageTarget, source workflow.ScannerImageSourceBinding, request workflow.RunningImageDiscoveryRequest) {
+	denySkip := func(name string, target vulnconfig.ScannerImageTarget, source vulnconfig.ScannerImageSourceBinding, request vulnconfig.RunningImageDiscoveryRequest) {
 		t.Helper()
 		if err := proveInTx(target, source, request); !errors.Is(err, workflowcontrol.ErrScannerTargetNotAuthorized) {
 			t.Fatalf("%s: prove error = %v, want unauthorized skip", name, err)
@@ -176,7 +177,7 @@ func TestScannerAdmissionAuthorityDenialMatrixLive(t *testing.T) {
 	// denyMutate asserts one mutation-driven denial, runs the restore, then
 	// re-proves the SAME triple: a broken restore fails on its own case,
 	// never on a later one.
-	denyMutate := func(name string, target workflow.ScannerImageTarget, source workflow.ScannerImageSourceBinding, request workflow.RunningImageDiscoveryRequest, restore func()) {
+	denyMutate := func(name string, target vulnconfig.ScannerImageTarget, source vulnconfig.ScannerImageSourceBinding, request vulnconfig.RunningImageDiscoveryRequest, restore func()) {
 		t.Helper()
 		if err := proveInTx(target, source, request); !errors.Is(err, workflowcontrol.ErrScannerTargetNotAuthorized) {
 			t.Fatalf("%s: prove error = %v, want unauthorized skip", name, err)
@@ -295,14 +296,14 @@ func TestScannerAdmissionAuthorityDenialMatrixLive(t *testing.T) {
 			('workspace',(SELECT jsonb_build_array('matrix-tenant','matrix-workspace')::text),TRUE),
 			('scope_grant',(SELECT jsonb_build_array('matrix-tenant','matrix-workspace','source-scope','matrix-subject')::text),TRUE)
 		ON CONFLICT (authority_kind, authority_key) DO UPDATE SET active=TRUE`)
-	hostedTarget := workflow.ScannerImageTarget{
-		AuthorizationNamespace: workflow.ScannerAuthorizationHosted,
+	hostedTarget := vulnconfig.ScannerImageTarget{
+		AuthorizationNamespace: vulnconfig.ScannerAuthorizationHosted,
 		TenantID:               "matrix-tenant", WorkspaceID: "matrix-workspace",
 		SubjectClass: "matrix-subject", PolicyRevisionHash: "test-policy",
 		AuthorizationDomain: "domain-a", ManifestDigest: digest,
 	}
 	hostedRequest := baseRequest
-	hostedRequest.AuthorizationNamespace = workflow.ScannerAuthorizationHosted
+	hostedRequest.AuthorizationNamespace = vulnconfig.ScannerAuthorizationHosted
 	hostedRequest.TenantID = "matrix-tenant"
 	hostedRequest.WorkspaceID = "matrix-workspace"
 	hostedRequest.SubjectClass = "matrix-subject"
@@ -357,7 +358,7 @@ func TestScannerAdmissionAuthorityDenialMatrixLive(t *testing.T) {
 	// the invariant, never the sentinel. The item and request travel
 	// together so the Go-side cross-checks pass and the SQL invariant is
 	// the layer that refuses.
-	fatalCase := func(name, want string, proveItem workflow.WorkItem, target workflow.ScannerImageTarget, source workflow.ScannerImageSourceBinding, request workflow.RunningImageDiscoveryRequest) {
+	fatalCase := func(name, want string, proveItem workflow.WorkItem, target vulnconfig.ScannerImageTarget, source vulnconfig.ScannerImageSourceBinding, request vulnconfig.RunningImageDiscoveryRequest) {
 		t.Helper()
 		tx, err := SQLDB{DB: principals.coordinator.db}.Begin(ctx)
 		if err != nil {

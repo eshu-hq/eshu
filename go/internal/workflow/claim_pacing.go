@@ -236,3 +236,19 @@ func (e ClaimPacingDeferral) Error() string {
 func (e ClaimPacingDeferral) RetryAfterDelay() time.Duration {
 	return e.RetryAfter
 }
+
+// NewClaimPacingDeferral builds the grant-delay error a paced ClaimNext
+// returns. unknownSignal carries the wire value a boundary remap widened to
+// the protective default (#10377); it is empty on every non-remapped
+// deferral. The constructor exists so the claim-plane client subpackage,
+// which cannot set the unexported field from outside this package, builds
+// the same value the in-tree dispatcher returns.
+func NewClaimPacingDeferral(signal ClaimPacingSignal, domain string, retryAfter time.Duration, stuck bool, unknownSignal string) ClaimPacingDeferral {
+	return ClaimPacingDeferral{
+		Signal:        signal,
+		Domain:        domain,
+		RetryAfter:    retryAfter,
+		Stuck:         stuck,
+		unknownSignal: unknownSignal,
+	}
+}

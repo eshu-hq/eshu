@@ -6,6 +6,8 @@ package workflow
 import (
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // TestValidateSecurityAlertAuthModes pins the admission mirror of the runtime
@@ -90,7 +92,7 @@ func TestValidateSecurityAlertAuthModes(t *testing.T) {
 		tt := tt
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			err := ValidateSecurityAlertCollectorConfiguration(tt.raw)
+			err := vulnconfig.ValidateSecurityAlertCollectorConfiguration(tt.raw)
 			if tt.wantErr == "" {
 				if err != nil {
 					t.Fatalf("ValidateSecurityAlertCollectorConfiguration() error = %v, want nil", err)

@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 func TestScannerImageTargetHostedBoundaryAndGrantRevocationLive(t *testing.T) {
@@ -78,21 +79,21 @@ func TestScannerImageTargetHostedBoundaryAndGrantRevocationLive(t *testing.T) {
 	workerStore := control.NewWorkflowControlStore(postgres.SQLDB{DB: principals.worker.db})
 	sourceStore := postgres.RunningImageSourceStore{DB: postgres.SQLDB{DB: principals.producer.db}}
 	observationIDs := mustStageScannerProofGeneration(t, ctx, database, sourceStore, now, "hosted",
-		[]workflow.RunningImageObservation{
+		[]vulnconfig.RunningImageObservation{
 			{
-				ProducerClass:      workflow.RunningImageProducerKubernetesPod,
-				ObservationClass:   workflow.RunningImageClassRunningContainer,
+				ProducerClass:      vulnconfig.RunningImageProducerKubernetesPod,
+				ObservationClass:   vulnconfig.RunningImageClassRunningContainer,
 				ProducerInstanceID: "source-instance", SourceScopeID: "source-scope",
 				SourceGenerationID: "hosted", ObjectID: "pod-a", SlotID: "regular:c-a",
 				Registry: "registry.example.invalid", Repository: "team/service",
 				RuntimeImageReference: "registry.example.invalid/team/service:release",
-				RuntimeDigest:         digest, RuntimeDigestKind: workflow.RunningImageDigestManifest,
+				RuntimeDigest:         digest, RuntimeDigestKind: vulnconfig.RunningImageDigestManifest,
 			},
 		})
-	hostedRequest := func(instance, tenant, workspace, policy string) workflow.RunningImageDiscoveryRequest {
-		return workflow.RunningImageDiscoveryRequest{
+	hostedRequest := func(instance, tenant, workspace, policy string) vulnconfig.RunningImageDiscoveryRequest {
+		return vulnconfig.RunningImageDiscoveryRequest{
 			ScannerCollectorInstanceID: instance,
-			AuthorizationNamespace:     workflow.ScannerAuthorizationHosted,
+			AuthorizationNamespace:     vulnconfig.ScannerAuthorizationHosted,
 			TenantID:                   tenant, WorkspaceID: workspace,
 			SubjectClass: "collector", PolicyRevisionHash: policy,
 			DiscoveryPolicyRevision:    1,
@@ -101,23 +102,23 @@ func TestScannerImageTargetHostedBoundaryAndGrantRevocationLive(t *testing.T) {
 			Limit:                      256,
 		}
 	}
-	plan := func(suffix string) (workflow.Run, workflow.WorkItem, workflow.ScannerImageTarget) {
+	plan := func(suffix string) (workflow.Run, workflow.WorkItem, vulnconfig.ScannerImageTarget) {
 		tenantID, workspaceID, policy := "tenant-"+suffix, "workspace-"+suffix, "policy-"+suffix
 		runID := "scanner_worker:hosted:" + suffix
 		workID := runID + ":item"
-		target := workflow.ScannerImageTarget{
-			WorkItemID: workID, AuthorizationNamespace: workflow.ScannerAuthorizationHosted,
+		target := vulnconfig.ScannerImageTarget{
+			WorkItemID: workID, AuthorizationNamespace: vulnconfig.ScannerAuthorizationHosted,
 			TenantID: tenantID, WorkspaceID: workspaceID, SubjectClass: "collector", PolicyRevisionHash: policy,
 			AuthorizationDomain: "shared-domain", ManifestDigest: digest,
-			Sources: []workflow.ScannerImageSourceBinding{{
+			Sources: []vulnconfig.ScannerImageSourceBinding{{
 				SourceObservationID: observationIDs[0], SourceCollectorInstanceID: "source-instance",
 				SourceScopeID: "source-scope", SourceGenerationID: "hosted",
 				Registry: "registry.example.invalid", Repository: "team/service",
-				RuntimeDigest: digest, RuntimeDigestKind: workflow.ScannerRuntimeDigestManifest,
+				RuntimeDigest: digest, RuntimeDigestKind: vulnconfig.ScannerRuntimeDigestManifest,
 				RuntimeImageReference: "registry.example.invalid/team/service:release",
 			}},
 		}
-		target.ScanTargetID = workflow.ScannerImageTargetScopeID(target)
+		target.ScanTargetID = vulnconfig.ScannerImageTargetScopeID(target)
 		run := workflow.Run{
 			RunID: runID, TriggerKind: workflow.TriggerKindSchedule,
 			Status: workflow.RunStatusCollectionPending, RequestedScopeSet: "[]",
@@ -138,12 +139,12 @@ func TestScannerImageTargetHostedBoundaryAndGrantRevocationLive(t *testing.T) {
 	if targetA.ScanTargetID == targetB.ScanTargetID {
 		t.Fatal("two hosted tenants share one scan scope")
 	}
-	admit := func(suffix string, run workflow.Run, item workflow.WorkItem, target workflow.ScannerImageTarget) {
+	admit := func(suffix string, run workflow.Run, item workflow.WorkItem, target vulnconfig.ScannerImageTarget) {
 		t.Helper()
 		tenantID, workspaceID, policy := "tenant-"+suffix, "workspace-"+suffix, "policy-"+suffix
 		admission := mustAdmitScannerProofTargets(t, ctx, coordinatorStore, database,
 			"scanner-"+suffix, hostedRequest("scanner-"+suffix, tenantID, workspaceID, policy),
-			run, []workflow.WorkItem{item}, []workflow.ScannerImageTarget{target})
+			run, []workflow.WorkItem{item}, []vulnconfig.ScannerImageTarget{target})
 		if admission.InsertedWorkItems != 1 {
 			t.Fatalf("hosted admission = %+v; want one per tenant", admission)
 		}

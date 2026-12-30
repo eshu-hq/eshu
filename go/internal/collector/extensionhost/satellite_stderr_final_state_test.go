@@ -76,7 +76,7 @@ func TestRelayFollowsFinalResultStateAcrossPages(t *testing.T) {
 
 // TestHostVerdictAfterPagesNeverCarriesFigures proves a host verdict raised
 // after the pages are collected (here an unbounded status failure_class, which
-// validateBoundedStatuses rejects) never carries satellite figures, even
+// ValidateBoundedStatuses rejects) never carries satellite figures, even
 // though collectPages already held them.
 func TestHostVerdictAfterPagesNeverCarriesFigures(t *testing.T) {
 	t.Parallel()

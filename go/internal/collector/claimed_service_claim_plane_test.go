@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 )
 
 // fencedStubCommitter is a claimed committer that reports whether it fences
@@ -30,7 +31,7 @@ func (c *fencedStubCommitter) ClaimPlaneFenced() bool { return c.fenced }
 func TestClaimedServiceRefusesAMismatchedClaimPlaneFence(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, time.November, 2, 12, 0, 0, 0, time.UTC)
-	plane := workflow.NewClaimPlaneClient("http://eshu-workflow-claim-plane:8080", nil)
+	plane := claimplane.NewClaimPlaneClient("http://eshu-workflow-claim-plane:8080", nil)
 	for _, tc := range []struct {
 		name      string
 		plane     bool

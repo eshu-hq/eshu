@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 	"github.com/eshu-hq/eshu/go/internal/workflow/component/activation"
 	derivedplanner "github.com/eshu-hq/eshu/go/internal/workflow/planner"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 const defaultDiscoveryPageLimit = 256
@@ -106,23 +107,23 @@ type DiscoveryStore interface {
 	) (bool, error)
 	ListAuthorizedRunningImageObservationsPage(
 		ctx context.Context,
-		request workflow.RunningImageDiscoveryRequest,
+		request vulnconfig.RunningImageDiscoveryRequest,
 		authority pgscanner.InstanceAuthority,
-	) (workflow.RunningImageDiscoveryPage, error)
+	) (vulnconfig.RunningImageDiscoveryPage, error)
 	PreparePage(
 		ctx context.Context,
 		run workflow.Run,
 		items []workflow.WorkItem,
-		targets []workflow.ScannerImageTarget,
-		request workflow.RunningImageDiscoveryRequest,
+		targets []vulnconfig.ScannerImageTarget,
+		request vulnconfig.RunningImageDiscoveryRequest,
 		authority pgscanner.InstanceAuthority,
-		expected, next workflow.RunningImageDiscoveryCursor,
+		expected, next vulnconfig.RunningImageDiscoveryCursor,
 		isScopeOpen func(scanScopeID string) bool,
 	) (pgscanner.PreparePageResult, error)
 	AdvanceCursor(
 		ctx context.Context,
-		request workflow.RunningImageDiscoveryRequest,
-		expected, next workflow.RunningImageDiscoveryCursor,
+		request vulnconfig.RunningImageDiscoveryRequest,
+		expected, next vulnconfig.RunningImageDiscoveryCursor,
 	) error
 }
 
@@ -130,7 +131,7 @@ type DiscoveryStore interface {
 // workflow rows and scanner image targets.
 type ImageWorkPlanner interface {
 	PlanDerivedImageWork(ctx context.Context, request DerivedImagePlanRequest) (
-		workflow.Run, []workflow.WorkItem, []workflow.ScannerImageTarget,
+		workflow.Run, []workflow.WorkItem, []vulnconfig.ScannerImageTarget,
 		[]schedule.DerivedTargetSkipEvidence, error,
 	)
 }
@@ -298,16 +299,16 @@ func (p *Planner) Plan(ctx context.Context, input derivedplanner.PlanInput) ([]d
 	}}, nil
 }
 
-func (p *Planner) buildDiscoveryRequest(instanceID string) workflow.RunningImageDiscoveryRequest {
+func (p *Planner) buildDiscoveryRequest(instanceID string) vulnconfig.RunningImageDiscoveryRequest {
 	limit := p.Policy.PageLimit
 	if limit <= 0 || limit > defaultDiscoveryPageLimit {
 		limit = defaultDiscoveryPageLimit
 	}
-	ns := workflow.ScannerAuthorizationLocal
+	ns := vulnconfig.ScannerAuthorizationLocal
 	if p.Policy.Mode == ModeHosted {
-		ns = workflow.ScannerAuthorizationHosted
+		ns = vulnconfig.ScannerAuthorizationHosted
 	}
-	req := workflow.RunningImageDiscoveryRequest{
+	req := vulnconfig.RunningImageDiscoveryRequest{
 		ScannerCollectorInstanceID: instanceID,
 		AuthorizationNamespace:     ns,
 		DiscoveryPolicyRevision:    p.Policy.Revision,
@@ -315,7 +316,7 @@ func (p *Planner) buildDiscoveryRequest(instanceID string) workflow.RunningImage
 		ExpectedDatabaseIdentity:   strings.TrimSpace(p.Policy.DatabaseIdentity),
 		Limit:                      limit,
 	}
-	if ns == workflow.ScannerAuthorizationLocal {
+	if ns == vulnconfig.ScannerAuthorizationLocal {
 		req.LocalSourceScopeIDs = append([]string(nil), p.Policy.LocalSourceScopeIDs...)
 	} else {
 		req.TenantID = strings.TrimSpace(p.Policy.TenantID)
@@ -329,8 +330,8 @@ func (p *Planner) buildDiscoveryRequest(instanceID string) workflow.RunningImage
 func (p *Planner) logPage(
 	ctx context.Context,
 	instanceID string,
-	request workflow.RunningImageDiscoveryRequest,
-	page workflow.RunningImageDiscoveryPage,
+	request vulnconfig.RunningImageDiscoveryRequest,
+	page vulnconfig.RunningImageDiscoveryPage,
 	targets, eligible, inserted, skipEvidence int,
 	cursorAdvanced bool,
 ) {

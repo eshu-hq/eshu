@@ -27,7 +27,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
-	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 	derivedplanner "github.com/eshu-hq/eshu/go/internal/workflow/planner"
 	derivedext "github.com/eshu-hq/eshu/go/internal/workflow/planner/componentextension"
 	derivedpkgreg "github.com/eshu-hq/eshu/go/internal/workflow/planner/packageregistry"
@@ -146,7 +146,7 @@ func run(parent context.Context, args []string) error {
 		return fmt.Errorf("vulnerability derived planner metrics: %w", err)
 	}
 
-	claimPlane := workflow.NewClaimPlaneClient(cfg.ClaimPlaneURL, &http.Client{Timeout: defaultClaimPlaneHTTP})
+	claimPlane := claimplane.NewClaimPlaneClient(cfg.ClaimPlaneURL, &http.Client{Timeout: defaultClaimPlaneHTTP})
 	claimPlane.Observe = claimPlaneRequestObserver(instruments)
 
 	registry, tickReconcilers, err := buildPlannerRegistry(sqlDB, cfg, claimPlane, tracer, instruments, vulnMetrics, logger)
@@ -252,12 +252,12 @@ func buildPlannerRegistry(
 	return registry, []derivedplanner.TickReconciler{scannerImagePlanner}, nil
 }
 
-func claimPlaneRequestObserver(instruments *telemetry.Instruments) workflow.ClaimPlaneObserver {
+func claimPlaneRequestObserver(instruments *telemetry.Instruments) claimplane.ClaimPlaneObserver {
 	if instruments == nil || instruments.WorkflowClaimPlaneRequests == nil ||
 		instruments.WorkflowClaimPlaneRequestDuration == nil {
 		return nil
 	}
-	return func(ctx context.Context, operation string, outcome workflow.ClaimPlaneOutcome, elapsed time.Duration) {
+	return func(ctx context.Context, operation string, outcome claimplane.ClaimPlaneOutcome, elapsed time.Duration) {
 		attrs := metric.WithAttributes(telemetry.AttrOperation(operation), telemetry.AttrOutcome(string(outcome)))
 		instruments.WorkflowClaimPlaneRequests.Add(ctx, 1, attrs)
 		instruments.WorkflowClaimPlaneRequestDuration.Record(ctx, elapsed.Seconds(), attrs)

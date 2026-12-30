@@ -14,7 +14,7 @@ import (
 )
 
 // Pinner pins a claim held by the extracted claim plane for one fact commit.
-// *workflow.ClaimPlaneClient satisfies it. The plane must not reap the claim
+// *claimplane.ClaimPlaneClient satisfies it. The plane must not reap the claim
 // before commitDeadline; repeating a pin with identical arguments returns the
 // same commit id, so a retry after an ambiguous timeout is safe.
 type Pinner interface {
@@ -29,7 +29,7 @@ type Pinner interface {
 
 // CodeFunc returns the workflow.v1 envelope code of a Pinner error, or "" for
 // a transport or decode failure. Production passes
-// workflow.ClaimPlaneErrorCode.
+// claimplane.ClaimPlaneErrorCode.
 type CodeFunc func(error) string
 
 // Request is the claim identity one plane-path commit pins and fences on.

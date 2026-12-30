@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 const maxPagerDutyPageLimit = 100
@@ -50,7 +52,7 @@ type pagerDutyTargetConfiguration struct {
 // targets without resolving credentials or contacting PagerDuty.
 func ValidatePagerDutyCollectorConfiguration(raw string) error {
 	var decoded pagerDutyCollectorConfiguration
-	if err := json.Unmarshal([]byte(normalizeJSONDocument(raw)), &decoded); err != nil {
+	if err := json.Unmarshal([]byte(vulnconfig.NormalizeJSONDocument(raw)), &decoded); err != nil {
 		return fmt.Errorf("decode pagerduty collector configuration: %w", err)
 	}
 	if len(decoded.Targets) == 0 {

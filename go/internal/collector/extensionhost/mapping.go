@@ -42,7 +42,7 @@ func (s *Source) collectedGeneration(
 	if ingestedAt.Before(result.Generation.ObservedAt) {
 		ingestedAt = result.Generation.ObservedAt.UTC()
 	}
-	scopeKind := effectiveExtensionScopeKind(s.scopeKind, item.CollectorKind, item.ScopeID)
+	scopeKind := EffectiveExtensionScopeKind(s.scopeKind, item.CollectorKind, item.ScopeID)
 	scopeValue := scope.IngestionScope{
 		ScopeID:       item.ScopeID,
 		SourceSystem:  item.SourceSystem,
@@ -61,7 +61,7 @@ func (s *Source) collectedGeneration(
 		IngestedAt:   ingestedAt,
 		Status:       scope.GenerationStatusPending,
 		TriggerKind:  scope.TriggerKindSnapshot,
-		FreshnessHint: effectiveExtensionFreshnessHint(
+		FreshnessHint: EffectiveExtensionFreshnessHint(
 			result.Generation.FreshnessHint,
 			s.manifest.Metadata.ID,
 			s.manifest.Metadata.Version,
@@ -112,7 +112,8 @@ func partitionKey(item workflow.WorkItem) string {
 	return item.SourceSystem + ":" + item.ScopeID
 }
 
-func effectiveExtensionScopeKind(
+// EffectiveExtensionScopeKind returns the scope kind recorded for an extension run, promoting state snapshot IDs for terraform-state collectors.
+func EffectiveExtensionScopeKind(
 	defaultKind scope.ScopeKind,
 	collectorKind scope.CollectorKind,
 	scopeID string,
@@ -137,11 +138,12 @@ type snapshotFreshnessFact struct {
 	payload       []byte
 }
 
-func isGenericSnapshotFreshnessHint(rawHint string) bool {
+// IsGenericSnapshotFreshnessHint reports whether rawHint is the generic "snapshot" placeholder.
+func IsGenericSnapshotFreshnessHint(rawHint string) bool {
 	return strings.EqualFold(strings.TrimSpace(rawHint), string(scope.TriggerKindSnapshot))
 }
 
-// effectiveExtensionFreshnessHint resolves the FreshnessHint stamped on an
+// EffectiveExtensionFreshnessHint resolves the FreshnessHint stamped on an
 // extension-collected ScopeGeneration. Real source hints (empty string or an
 // explicit ETag, cursor, or revision) pass through trimmed verbatim. When an
 // extension emits the generic placeholder "snapshot" (case-insensitive), the
@@ -151,14 +153,14 @@ func isGenericSnapshotFreshnessHint(rawHint string) bool {
 // volatile generation IDs, timestamps, and fact IDs. Two identical consecutive
 // runs of the same component therefore still match as unchanged, while a fact
 // set change or component handoff yields a distinct hint and commits (#12159).
-func effectiveExtensionFreshnessHint(
+func EffectiveExtensionFreshnessHint(
 	rawHint string,
 	componentID string,
 	componentVersion string,
 	envelopes []facts.Envelope,
 ) string {
 	trimmed := strings.TrimSpace(rawHint)
-	if !isGenericSnapshotFreshnessHint(trimmed) {
+	if !IsGenericSnapshotFreshnessHint(trimmed) {
 		return trimmed
 	}
 
@@ -234,11 +236,11 @@ func writeHashBytes(hasher hash.Hash, value []byte) {
 	_, _ = hasher.Write(value)
 }
 
-// freshnessEnvelopesFromSDKFacts builds the deduplicated fact tuples that
-// effectiveExtensionFreshnessHint fingerprints without cloning payloads or
+// FreshnessEnvelopesFromSDKFacts builds the deduplicated fact tuples that
+// EffectiveExtensionFreshnessHint fingerprints without cloning payloads or
 // deriving FactIDs, mirroring envelopesForResult and mapCommitClaimEnvelopes
 // on (kind, stable_key) first-win deduplication.
-func freshnessEnvelopesFromSDKFacts(sdkFacts []sdkcollector.Fact) []facts.Envelope {
+func FreshnessEnvelopesFromSDKFacts(sdkFacts []sdkcollector.Fact) []facts.Envelope {
 	if len(sdkFacts) == 0 {
 		return nil
 	}

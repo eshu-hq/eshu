@@ -18,6 +18,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 )
 
 // fakeCoordinatorStatusClient serves one scripted snapshot (or error) and
@@ -384,15 +385,15 @@ func TestNewInstrumentedStatusStoreFromEnvBindsClaimPlane(t *testing.T) {
 	}
 
 	invalid := NewInstrumentedStatusStoreFromEnv(&fakeQueryer{}, nil, func(key string) string {
-		if key == workflow.EnvClaimPlaneURL {
+		if key == claimplane.EnvClaimPlaneURL {
 			return "https://user:secret@claim-plane.internal"
 		}
 		return ""
 	})
-	if err := invalid.StartupError(); err == nil || errors.Unwrap(err) == nil || !strings.Contains(err.Error(), workflow.EnvClaimPlaneURL) || strings.Contains(err.Error(), "secret") {
-		t.Fatalf("invalid url StartupError = %v, want wrapped error naming %s without credentials", err, workflow.EnvClaimPlaneURL)
+	if err := invalid.StartupError(); err == nil || errors.Unwrap(err) == nil || !strings.Contains(err.Error(), claimplane.EnvClaimPlaneURL) || strings.Contains(err.Error(), "secret") {
+		t.Fatalf("invalid url StartupError = %v, want wrapped error naming %s without credentials", err, claimplane.EnvClaimPlaneURL)
 	}
-	if _, err := invalid.ReadStatusSnapshot(context.Background(), claimPlaneAsOf); err == nil || !strings.Contains(err.Error(), workflow.EnvClaimPlaneURL) {
+	if _, err := invalid.ReadStatusSnapshot(context.Background(), claimPlaneAsOf); err == nil || !strings.Contains(err.Error(), claimplane.EnvClaimPlaneURL) {
 		t.Fatalf("invalid url ReadStatusSnapshot = %v, want fail-closed startup error", err)
 	}
 
@@ -408,7 +409,7 @@ func TestNewInstrumentedStatusStoreFromEnvBindsClaimPlane(t *testing.T) {
 		t.Fatalf("NewInstruments() error = %v", err)
 	}
 	valid := NewInstrumentedStatusStoreFromEnv(&fakeQueryer{}, instruments, func(key string) string {
-		if key == workflow.EnvClaimPlaneURL {
+		if key == claimplane.EnvClaimPlaneURL {
 			return server.URL
 		}
 		return ""

@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/runtime/schedule"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 func TestPlanDerivedImageWorkGroupsSourcesWithinBoundary(t *testing.T) {
@@ -24,11 +25,11 @@ func TestPlanDerivedImageWorkGroupsSourcesWithinBoundary(t *testing.T) {
 		Configuration:  `{"analyzer":"image_unpacking","derive_from_running_images":true}`,
 		LastObservedAt: now, CreatedAt: now, UpdatedAt: now,
 	}
-	first := workflow.RunningImageObservationCandidate{
+	first := vulnconfig.RunningImageObservationCandidate{
 		ObservationID: 1, ProducerInstanceID: "source-a", SourceScopeID: "kubernetes://cluster-a",
 		SourceGenerationID: "generation-a", Registry: "registry.example.invalid", Repository: "private/a",
 		RuntimeImageReference: "registry.example.invalid/private/a:one", RuntimeDigest: digest,
-		RuntimeDigestKind: workflow.RunningImageDigestManifest, ManifestDigest: digest,
+		RuntimeDigestKind: vulnconfig.RunningImageDigestManifest, ManifestDigest: digest,
 		AuthorizationDomain: "domain-a",
 	}
 	second := first
@@ -39,8 +40,8 @@ func TestPlanDerivedImageWorkGroupsSourcesWithinBoundary(t *testing.T) {
 	second.Repository = "private/b"
 	second.RuntimeImageReference = "registry.example.invalid/private/b:two"
 	run, items, targets, _, err := WorkPlanner{}.PlanDerivedImageWork(context.Background(), DerivedImagePlanRequest{
-		Instance: instance, ObservedAt: now, PlanKey: "derived-1", AuthorizationNamespace: workflow.ScannerAuthorizationLocal,
-		Candidates: []workflow.RunningImageObservationCandidate{first, second},
+		Instance: instance, ObservedAt: now, PlanKey: "derived-1", AuthorizationNamespace: vulnconfig.ScannerAuthorizationLocal,
+		Candidates: []vulnconfig.RunningImageObservationCandidate{first, second},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -69,23 +70,23 @@ func TestPlanDerivedImageWorkSkipsDigestlessCandidateWithReason(t *testing.T) {
 		Configuration:  `{"analyzer":"image_unpacking","derive_from_running_images":true}`,
 		LastObservedAt: now, CreatedAt: now, UpdatedAt: now,
 	}
-	valid := workflow.RunningImageObservationCandidate{
+	valid := vulnconfig.RunningImageObservationCandidate{
 		ObservationID: 1, ProducerInstanceID: "source-a", SourceScopeID: "kubernetes://cluster-a",
 		SourceGenerationID: "generation-a", Registry: "registry.example.invalid", Repository: "private/a",
 		RuntimeImageReference: "registry.example.invalid/private/a:one", RuntimeDigest: digest,
-		RuntimeDigestKind: workflow.RunningImageDigestManifest, ManifestDigest: digest,
+		RuntimeDigestKind: vulnconfig.RunningImageDigestManifest, ManifestDigest: digest,
 		AuthorizationDomain: "domain-a",
 	}
-	tagOnly := workflow.RunningImageObservationCandidate{
+	tagOnly := vulnconfig.RunningImageObservationCandidate{
 		ObservationID: 2, ProducerInstanceID: "source-a", SourceScopeID: "kubernetes://cluster-a",
 		SourceGenerationID: "generation-a", Registry: "registry.example.invalid", Repository: "private/b",
 		RuntimeImageReference: "registry.example.invalid/private/b:two",
-		RuntimeDigestKind:     workflow.RunningImageDigestUnknown,
+		RuntimeDigestKind:     vulnconfig.RunningImageDigestUnknown,
 		AuthorizationDomain:   "domain-a",
 	}
 	_, items, targets, skipped, err := WorkPlanner{}.PlanDerivedImageWork(context.Background(), DerivedImagePlanRequest{
-		Instance: instance, ObservedAt: now, PlanKey: "derived-skip-1", AuthorizationNamespace: workflow.ScannerAuthorizationLocal,
-		Candidates: []workflow.RunningImageObservationCandidate{valid, tagOnly},
+		Instance: instance, ObservedAt: now, PlanKey: "derived-skip-1", AuthorizationNamespace: vulnconfig.ScannerAuthorizationLocal,
+		Candidates: []vulnconfig.RunningImageObservationCandidate{valid, tagOnly},
 	})
 	if err != nil {
 		t.Fatalf("digestless candidate must skip, not fail the page: %v", err)
@@ -114,23 +115,23 @@ func TestPlanDerivedImageWorkStampsHostedTenantBoundary(t *testing.T) {
 		Configuration:  `{"analyzer":"image_unpacking","derive_from_running_images":true}`,
 		LastObservedAt: now, CreatedAt: now, UpdatedAt: now,
 	}
-	candidate := workflow.RunningImageObservationCandidate{
+	candidate := vulnconfig.RunningImageObservationCandidate{
 		ObservationID: 9, ProducerInstanceID: "k8s-prod", SourceScopeID: "kubernetes://prod",
 		SourceGenerationID: "gen-9", Registry: "registry.example.invalid", Repository: "org/app",
 		RuntimeImageReference: "registry.example.invalid/org/app@" + digest, RuntimeDigest: digest,
-		RuntimeDigestKind: workflow.RunningImageDigestManifest, ManifestDigest: digest,
+		RuntimeDigestKind: vulnconfig.RunningImageDigestManifest, ManifestDigest: digest,
 		AuthorizationDomain: "prod-ecr",
 	}
 	_, items, targets, _, err := WorkPlanner{}.PlanDerivedImageWork(context.Background(), DerivedImagePlanRequest{
 		Instance:               instance,
 		ObservedAt:             now,
 		PlanKey:                "derived-hosted-1",
-		AuthorizationNamespace: workflow.ScannerAuthorizationHosted,
+		AuthorizationNamespace: vulnconfig.ScannerAuthorizationHosted,
 		TenantID:               "tenant-1",
 		WorkspaceID:            "ws-1",
 		SubjectClass:           "workload",
 		PolicyRevisionHash:     "rev-hash-1",
-		Candidates:             []workflow.RunningImageObservationCandidate{candidate},
+		Candidates:             []vulnconfig.RunningImageObservationCandidate{candidate},
 	})
 	if err != nil {
 		t.Fatalf("PlanDerivedImageWork hosted: %v", err)

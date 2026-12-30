@@ -17,12 +17,13 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 func validLookupRequest() LookupTargetRequest {
 	digest := "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	scopeID := workflow.ScannerImageTargetScopeID(workflow.ScannerImageTarget{
-		AuthorizationNamespace: workflow.ScannerAuthorizationHosted,
+	scopeID := vulnconfig.ScannerImageTargetScopeID(vulnconfig.ScannerImageTarget{
+		AuthorizationNamespace: vulnconfig.ScannerAuthorizationHosted,
 		TenantID:               "tenant-1",
 		WorkspaceID:            "ws-1",
 		SubjectClass:           "workload",
@@ -55,7 +56,7 @@ func validLookupRow(req LookupTargetRequest) []any {
 		req.ClaimID,
 		req.FencingToken,
 		req.OwnerID,
-		string(workflow.ScannerAuthorizationHosted),
+		string(vulnconfig.ScannerAuthorizationHosted),
 		req.TenantID,
 		req.WorkspaceID,
 		req.SubjectClass,
@@ -69,7 +70,7 @@ func validLookupRow(req LookupTargetRequest) []any {
 		"registry.example.invalid",
 		"team/service",
 		digest,
-		string(workflow.ScannerRuntimeDigestManifest),
+		string(vulnconfig.ScannerRuntimeDigestManifest),
 		"registry.example.invalid/team/service@" + digest,
 		nil,
 		req.ScannerCollectorInstanceID,
@@ -309,12 +310,12 @@ func TestPreparePagePersistsScanGenerationIDAndPropagatesInsertError(t *testing.
 	t.Parallel()
 
 	digest := "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	target := workflow.ScannerImageTarget{
+	target := vulnconfig.ScannerImageTarget{
 		WorkItemID:             "wi-prep-1",
-		AuthorizationNamespace: workflow.ScannerAuthorizationLocal,
+		AuthorizationNamespace: vulnconfig.ScannerAuthorizationLocal,
 		AuthorizationDomain:    "prod-acr",
 		ManifestDigest:         digest,
-		Sources: []workflow.ScannerImageSourceBinding{{
+		Sources: []vulnconfig.ScannerImageSourceBinding{{
 			SourceObservationID:       101,
 			SourceCollectorInstanceID: "k8s-1",
 			SourceScopeID:             "kubernetes://prod",
@@ -322,11 +323,11 @@ func TestPreparePagePersistsScanGenerationIDAndPropagatesInsertError(t *testing.
 			Registry:                  "registry.example.invalid",
 			Repository:                "team/app",
 			RuntimeDigest:             digest,
-			RuntimeDigestKind:         workflow.ScannerRuntimeDigestManifest,
+			RuntimeDigestKind:         vulnconfig.ScannerRuntimeDigestManifest,
 			RuntimeImageReference:     "registry.example.invalid/team/app@" + digest,
 		}},
 	}
-	target.ScanTargetID = workflow.ScannerImageTargetScopeID(target)
+	target.ScanTargetID = vulnconfig.ScannerImageTargetScopeID(target)
 	now := time.Now().UTC()
 	item := workflow.WorkItem{
 		WorkItemID:          "wi-prep-1",
@@ -361,7 +362,7 @@ func TestPreparePagePersistsScanGenerationIDAndPropagatesInsertError(t *testing.
 			{rows: &fakeRows{data: [][]any{{true}}}}, // authorizeDiscovery
 			{rows: &fakeRows{data: [][]any{{ // proveSourceV2
 				"k8s-1", "kubernetes://prod", "src-gen-1", "registry.example.invalid", "team/app",
-				"registry.example.invalid/team/app@" + digest, digest, string(workflow.ScannerRuntimeDigestManifest),
+				"registry.example.invalid/team/app@" + digest, digest, string(vulnconfig.ScannerRuntimeDigestManifest),
 				"payload-hash", "domain-hash", []byte(`{}`), int64(10), int64(1), int64(2), int64(3),
 				int64(0), int64(0), int64(0), int64(4), req.ExpectedRolePolicyRevision,
 				req.ExpectedDatabaseIdentity, int64(0),
@@ -372,8 +373,8 @@ func TestPreparePagePersistsScanGenerationIDAndPropagatesInsertError(t *testing.
 
 	okTx := &fakePrepareTx{fakeQueryer: &fakeQueryer{resps: makeProofResps()}}
 	res, err := NewStore(okTx, fakeBeginner{tx: okTx}).PreparePage(
-		context.Background(), run, []workflow.WorkItem{item}, []workflow.ScannerImageTarget{target},
-		req, auth, workflow.RunningImageDiscoveryCursor{Version: 1}, workflow.RunningImageDiscoveryCursor{Version: 2}, nil,
+		context.Background(), run, []workflow.WorkItem{item}, []vulnconfig.ScannerImageTarget{target},
+		req, auth, vulnconfig.RunningImageDiscoveryCursor{Version: 1}, vulnconfig.RunningImageDiscoveryCursor{Version: 2}, nil,
 	)
 	if err != nil || len(res.EligibleItems) != 1 || !okTx.committed {
 		t.Fatalf("PreparePage(ok) = (%+v, %v, committed=%v)", res, err, okTx.committed)
@@ -388,8 +389,8 @@ func TestPreparePagePersistsScanGenerationIDAndPropagatesInsertError(t *testing.
 		execErrOnAttempt: insertBoom,
 	}
 	if _, err := NewStore(failTx, fakeBeginner{tx: failTx}).PreparePage(
-		context.Background(), run, []workflow.WorkItem{item}, []workflow.ScannerImageTarget{target},
-		req, auth, workflow.RunningImageDiscoveryCursor{Version: 1}, workflow.RunningImageDiscoveryCursor{Version: 2}, nil,
+		context.Background(), run, []workflow.WorkItem{item}, []vulnconfig.ScannerImageTarget{target},
+		req, auth, vulnconfig.RunningImageDiscoveryCursor{Version: 1}, vulnconfig.RunningImageDiscoveryCursor{Version: 2}, nil,
 	); !errors.Is(err, insertBoom) {
 		t.Fatalf("PreparePage(attempt insert error) = %v, want %v", err, insertBoom)
 	}
