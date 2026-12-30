@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# shellcheck shell=bash
+# shellcheck disable=SC2154 # GRAPH_QUERY_FILE and GRAPH_RELATIONSHIP_TYPES_FILE are set by the sourcing script.
 # Graph-state assertions for scripts/verify_relationship_platform_compose.sh.
 #
 # Sourced, never executed. Defines verify_graph_state, which asserts the

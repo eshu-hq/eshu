@@ -226,9 +226,11 @@ gates:
       - "**"
       - "scripts/verify-filename-stutter.sh"
       - "scripts/test-verify-filename-stutter.sh"
+      - "scripts/lib/test-verify-filename-stutter-dir-cases.sh"
     self_test_triggers:
       - "scripts/verify-filename-stutter.sh"
       - "scripts/test-verify-filename-stutter.sh"
+      - "scripts/lib/test-verify-filename-stutter-dir-cases.sh"
     local:
       # Default mode: merge-base range plus staged files. --staged alone
       # false-greens here because promotion runs on committed trees with a

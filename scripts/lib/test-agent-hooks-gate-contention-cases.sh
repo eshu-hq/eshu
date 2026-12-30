@@ -91,7 +91,7 @@ else
 fi
 
 # The BLOCKING-path cases against a fake running gate live in a companion file
-# (the mirror may not grow past its grandfathered size).
+# so the mirror stays under the 500-line scripts cap.
 # shellcheck source=scripts/lib/test-agent-hooks-gate-process-cases.sh
 . "$repo_root/scripts/lib/test-agent-hooks-gate-process-cases.sh"
 

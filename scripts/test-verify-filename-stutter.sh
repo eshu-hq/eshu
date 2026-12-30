@@ -462,7 +462,8 @@ esac
 # #7648 sibling-directory shape) live in a companion file: the mirror may
 # not grow past 500 lines.
 # shellcheck source=scripts/lib/test-verify-filename-stutter-dir-cases.sh
-. "${script_dir}/lib/test-verify-filename-stutter-dir-cases.sh"
+repo_root="$(cd "${script_dir}/.." && pwd)"
+. "${repo_root}/scripts/lib/test-verify-filename-stutter-dir-cases.sh"
 
 
 if [ "$failures" != "0" ]; then
