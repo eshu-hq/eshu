@@ -1,39 +1,40 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package core
+package suppress
 
 import (
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 func TestEvaluateSupplyChainSuppressionUnknownJustificationStaysVisible(t *testing.T) {
 	t.Parallel()
 
-	finding := SupplyChainImpactFinding{
+	finding := scfinding.SupplyChainImpactFinding{
 		CVEID:        "CVE-2026-0001",
-		PackageID:    testImpactPackageID,
-		RepositoryID: testImpactRepositoryID,
+		PackageID:    testutil.PackageID,
+		RepositoryID: testutil.RepositoryID,
 	}
-	suppression := suppress.VulnerabilitySuppression{
+	suppression := VulnerabilitySuppression{
 		SuppressionID: "suppression-unknown",
 		Source:        chain.VulnerabilitySuppressionSourcePolicy,
 		Justification: "external_unknown",
 		AuthoredAt:    time.Date(2026, 7, 27, 12, 0, 0, 0, time.UTC),
-		Scope: suppress.VulnerabilitySuppressionScope{
+		Scope: VulnerabilitySuppressionScope{
 			CVEID:        "CVE-2026-0001",
-			PackageID:    testImpactPackageID,
-			RepositoryID: testImpactRepositoryID,
+			PackageID:    testutil.PackageID,
+			RepositoryID: testutil.RepositoryID,
 		},
 	}
 
 	decision := EvaluateSupplyChainSuppression(
 		finding,
-		[]suppress.VulnerabilitySuppression{suppression},
+		[]VulnerabilitySuppression{suppression},
 		time.Date(2026, 7, 27, 13, 0, 0, 0, time.UTC),
 	)
 	if decision.State != SupplyChainSuppressionStateActive {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package core
+package version
 
 import (
 	"fmt"
@@ -9,11 +9,12 @@ import (
 	"sort"
 	"testing"
 
-	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
-// orderEvent is one generated range event on an integer version. kind is 'i'
+// orderEvent is one generated range event on an integer  kind is 'i'
 // (introduced), 'f' (fixed), or 'l' (last_affected). Version n renders as
 // "n/10.n%10.0", and introduced 0 renders as the OSV floor "0".
 type orderEvent struct {
@@ -22,7 +23,7 @@ type orderEvent struct {
 }
 
 // rangeContainsObserved reports whether the decision says some advisory range
-// contains the observed version. An npm-style family answers with
+// contains the observed  An npm-style family answers with
 // affected_exact. An OS family (debian, alpine) treats a fact's ranges as
 // per-release (#9848, ruling D): one range containing the version while
 // another range's fix is at or below it is os_release_ambiguous, and a fact
@@ -30,16 +31,16 @@ type orderEvent struct {
 // contains the version, so the order-sensitive containment answer is the same
 // one the oracle computes. possibly_affected with any other reason, such as
 // version_not_in_advisory_range, means no range contains it.
-func rangeContainsObserved(ecosystem string, got scversion.SupplyChainVersionMatchDecision) bool {
+func rangeContainsObserved(ecosystem string, got SupplyChainVersionMatchDecision) bool {
 	if string(got.Status) == "affected_exact" {
 		return true
 	}
 	if ecosystem != "debian" && ecosystem != "alpine" {
 		return false
 	}
-	return string(got.Status) == string(SupplyChainImpactPossiblyAffected) &&
-		(got.Reason == scversion.SupplyChainVersionReasonOSReleaseAmbiguous ||
-			got.Reason == scversion.SupplyChainVersionReasonOSReleaseUnverified)
+	return string(got.Status) == string(finding.SupplyChainImpactPossiblyAffected) &&
+		(got.Reason == SupplyChainVersionReasonOSReleaseAmbiguous ||
+			got.Reason == SupplyChainVersionReasonOSReleaseUnverified)
 }
 
 func (e orderEvent) text() string {
@@ -170,9 +171,9 @@ func TestRangeEventOrderParityAgainstOSVOracle(t *testing.T) {
 			for i, events := range ranges {
 				model[i] = eventRange(family.kind, orderEventsToModel(events)...)
 			}
-			pkgs := verifiedForOSHost(affectedPackageWithRanges(model...))
+			pkgs := testutil.VerifiedForOSHost(testutil.AffectedPackageWithRanges(model...))
 			for observed := 0; observed < 36; observed++ {
-				got := scversion.EvaluateSupplyChainVersionMatch(family.ecosystem, orderEvent{'f', observed}.text(), "", "", pkgs)
+				got := EvaluateSupplyChainVersionMatch(family.ecosystem, orderEvent{'f', observed}.text(), "", "", pkgs)
 				gotAffected := rangeContainsObserved(family.ecosystem, got)
 				stable, intro, term, listed := false, false, false, false
 				for _, events := range ranges {

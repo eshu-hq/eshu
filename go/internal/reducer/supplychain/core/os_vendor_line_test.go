@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
@@ -173,7 +174,7 @@ func TestSelectOSVendorFactLine(t *testing.T) {
 // evidence, even when its purl names the host's own line (#9945).
 func TestSelectOSVendorFactLineLeavesOtherFactsAlone(t *testing.T) {
 	const purl = "pkg:deb/debian/curl?distro=debian-11"
-	untaggedOSV := osvDebianCurlFact()
+	untaggedOSV := testutil.OSVDebianCurlFact()
 	untaggedOSV.AffectedRanges = []supplychainmodel.AffectedRange{{Kind: "ECOSYSTEM", Events: untaggedOSV.AffectedRanges[0].Events}}
 	osvOnly := []supplychainmodel.AffectedPackage{untaggedOSV}
 	got := version.SelectOSAdvisoryRelease(osvOnly, bookwormRow)
@@ -208,7 +209,7 @@ func TestSelectOSVendorFactLineLeavesOtherFactsAlone(t *testing.T) {
 func TestUnknownHostLineDoesNotRestoreTrustAfterATaggedFact(t *testing.T) {
 	t.Parallel()
 	unknownHost := supplychainmodel.OSPackage{Distro: "debian", DistroVersion: "testing", VendorAdvisorySource: "debian"}
-	tagged := osvDebianCurlFact()
+	tagged := testutil.OSVDebianCurlFact()
 	vendor := vendorLineFact("debian", "pkg:deb/debian/curl?distro=debian-12", "1:1.0-3")
 	for name, pkgs := range map[string][]supplychainmodel.AffectedPackage{
 		"tagged fact first": {tagged, vendor},
@@ -234,7 +235,7 @@ func TestSelectOSVendorFactLineIsOrderIndependent(t *testing.T) {
 		vendorLineFact("debian", "pkg:deb/debian/curl?distro=debian-12", "1:1.0-3"),
 		vendorLineFact("debian", "pkg:deb/debian/curl?distro=debian-11", "1:1.0-3"),
 		vendorLineFact("debian", "pkg:deb/debian/curl", "1:1.0-3"),
-		osvDebianCurlFact(),
+		testutil.OSVDebianCurlFact(),
 	}
 	for i := range mixed {
 		mixed[i].AdvisoryID = "ID-" + string(rune('A'+i))

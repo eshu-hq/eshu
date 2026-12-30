@@ -9,6 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
@@ -40,30 +41,6 @@ func TestOSHostReleaseLine(t *testing.T) {
 	}
 }
 
-func taggedRange(fixed string, releases ...string) supplychainmodel.AffectedRange {
-	return supplychainmodel.AffectedRange{
-		Kind:     "ECOSYSTEM",
-		Events:   []supplychainmodel.AffectedRangeEvent{{Introduced: "0"}, {Fixed: fixed}},
-		Releases: releases,
-	}
-}
-
-// osvDebianCurlFact is DEBIAN-CVE-2023-38039 as the converter emits it with
-// release tags: bookworm fixed at deb12u3, trixie and forky at 8.3.0-1.
-func osvDebianCurlFact() supplychainmodel.AffectedPackage {
-	return supplychainmodel.AffectedPackage{
-		CVEID: "DEBIAN-CVE-2023-38039", Source: "osv", AdvisoryID: "DEBIAN-CVE-2023-38039",
-		PackageID: "os://debian/curl", Ecosystem: "os", Name: "curl",
-		PURL:             "pkg:deb/debian/curl?arch=source&distro=bookworm",
-		AffectedVersions: []string{"7.88.1-10", "7.88.1-10+deb12u1"},
-		AffectedRanges: []supplychainmodel.AffectedRange{
-			taggedRange("7.88.1-10+deb12u3", "debian:12"),
-			taggedRange("8.3.0-1", "debian:13", "debian:14"),
-		},
-		FixedVersions: []string{"7.88.1-10+deb12u3", "8.3.0-1"},
-	}
-}
-
 // TestSelectOSAdvisoryRelease pins the narrowing step: a fact whose ranges are
 // all tagged keeps only the host line's ranges and fixes, a fact that names no
 // range for the host's line is marked unlisted and left whole, and a fact the
@@ -76,11 +53,11 @@ func TestSelectOSAdvisoryRelease(t *testing.T) {
 
 	t.Run("host line listed", func(t *testing.T) {
 		t.Parallel()
-		got := scversion.SelectOSAdvisoryRelease([]supplychainmodel.AffectedPackage{osvDebianCurlFact()}, bookworm)
+		got := scversion.SelectOSAdvisoryRelease([]supplychainmodel.AffectedPackage{testutil.OSVDebianCurlFact()}, bookworm)
 		if len(got) != 1 {
 			t.Fatalf("packages = %d, want 1", len(got))
 		}
-		want := osvDebianCurlFact()
+		want := testutil.OSVDebianCurlFact()
 		want.AffectedRanges = want.AffectedRanges[:1]
 		want.FixedVersions = []string{"7.88.1-10+deb12u3"}
 		want.AffectedVersions = nil
@@ -91,8 +68,8 @@ func TestSelectOSAdvisoryRelease(t *testing.T) {
 	})
 	t.Run("host line unlisted", func(t *testing.T) {
 		t.Parallel()
-		got := scversion.SelectOSAdvisoryRelease([]supplychainmodel.AffectedPackage{osvDebianCurlFact()}, bullseye)
-		want := osvDebianCurlFact()
+		got := scversion.SelectOSAdvisoryRelease([]supplychainmodel.AffectedPackage{testutil.OSVDebianCurlFact()}, bullseye)
+		want := testutil.OSVDebianCurlFact()
 		// The fact keeps every range for the weak read, but its fixed
 		// versions are blanked: every one names another line's fix (#9806,
 		// ruling Q2.9-Q2.11).
@@ -117,9 +94,9 @@ func TestSelectOSAdvisoryRelease(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			pkg := osvDebianCurlFact()
+			pkg := testutil.OSVDebianCurlFact()
 			tc.edit(&pkg)
-			want := osvDebianCurlFact()
+			want := testutil.OSVDebianCurlFact()
 			tc.edit(&want)
 			got := scversion.SelectOSAdvisoryRelease([]supplychainmodel.AffectedPackage{pkg}, tc.row)
 			if !reflect.DeepEqual(got[0], want) {
@@ -129,9 +106,9 @@ func TestSelectOSAdvisoryRelease(t *testing.T) {
 	}
 	t.Run("input not mutated", func(t *testing.T) {
 		t.Parallel()
-		in := []supplychainmodel.AffectedPackage{osvDebianCurlFact()}
+		in := []supplychainmodel.AffectedPackage{testutil.OSVDebianCurlFact()}
 		_ = scversion.SelectOSAdvisoryRelease(in, bookworm)
-		if !reflect.DeepEqual(in[0], osvDebianCurlFact()) {
+		if !reflect.DeepEqual(in[0], testutil.OSVDebianCurlFact()) {
 			t.Fatalf("input changed to %+v; the shared index slice must stay whole for other rows", in[0])
 		}
 	})
@@ -154,7 +131,7 @@ func TestOSVSelectedReleaseDecidesExactly(t *testing.T) {
 		{"7.88.1-10+deb12u3", SupplyChainImpactNotAffectedKnownFixed, finding.SupplyChainVersionReasonDPKGExactKnownFixed},
 		{"7.88.1-10+deb12u12", SupplyChainImpactNotAffectedKnownFixed, scversion.SupplyChainVersionReasonDPKGKnownFixed},
 	} {
-		pkgs := scversion.SelectOSAdvisoryRelease([]supplychainmodel.AffectedPackage{osvDebianCurlFact()}, bookworm)
+		pkgs := scversion.SelectOSAdvisoryRelease([]supplychainmodel.AffectedPackage{testutil.OSVDebianCurlFact()}, bookworm)
 		decision := scversion.EvaluateSupplyChainVersionMatch("os", tc.observed, "", advisory.SingleFixedVersion(pkgs[0].FixedVersions), pkgs)
 		if decision.Status != tc.wantStatus || decision.Reason != tc.wantReason {
 			t.Errorf("observed %s: decision = %s/%s, want %s/%s", tc.observed, decision.Status, decision.Reason, tc.wantStatus, tc.wantReason)

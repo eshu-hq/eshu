@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package core
+package version
 
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -122,8 +122,8 @@ func TestRangeEventsAreEvaluatedInVersionOrder(t *testing.T) {
 			for observed, want := range shape.verdicts {
 				t.Run(family.ecosystem+"/"+family.kind+"/"+shape.name+"/"+observed, func(t *testing.T) {
 					t.Parallel()
-					pkgs := affectedPackageWithRanges(eventRange(family.kind, shape.events...))
-					got := version.EvaluateSupplyChainVersionMatch(family.ecosystem, observed, "", "", verifiedForOSHost(pkgs))
+					pkgs := testutil.AffectedPackageWithRanges(eventRange(family.kind, shape.events...))
+					got := EvaluateSupplyChainVersionMatch(family.ecosystem, observed, "", "", testutil.VerifiedForOSHost(pkgs))
 					isAffected := string(got.Status) == affected
 					if isAffected != (want == affected) {
 						t.Fatalf("status=%q reason=%q, want %s (events %v)", got.Status, got.Reason, want, shape.events)
@@ -152,7 +152,7 @@ func TestRangeEventOrderKeepsListedOrderForSameVersionTies(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, valid := version.SemverRangeContainsDecision(eventRange("SEMVER", tc.events...), tc.observed)
+			got, valid := SemverRangeContainsDecision(eventRange("SEMVER", tc.events...), tc.observed)
 			if !valid || got != tc.want {
 				t.Fatalf("contains=%v valid=%v, want %v true", got, valid, tc.want)
 			}
@@ -170,7 +170,7 @@ func TestRangeEventOrderFailsClosedOnUncomparableEvents(t *testing.T) {
 		{"i:not-a-version", "f:2.5.0", "i:0", "f:1.5.0"},
 		{"i:2.0.0", "f:2.5.0", "i:0", "l:oops"},
 	} {
-		if got, valid := version.SemverRangeContainsDecision(eventRange("SEMVER", events...), "2.2.0"); valid || got {
+		if got, valid := SemverRangeContainsDecision(eventRange("SEMVER", events...), "2.2.0"); valid || got {
 			t.Fatalf("events %v: contains=%v valid=%v, want false false", events, got, valid)
 		}
 	}
@@ -187,8 +187,8 @@ func TestGoModuleFloorLiftsAPseudoVersionThroughTheMatcher(t *testing.T) {
 		{"i:0", "f:1.5.0"},
 		{"f:1.5.0", "i:0"},
 	} {
-		pkgs := affectedPackageWithRanges(eventRange("SEMVER", events...))
-		got := version.EvaluateSupplyChainVersionMatch("go", pseudo, "", "", pkgs)
+		pkgs := testutil.AffectedPackageWithRanges(eventRange("SEMVER", events...))
+		got := EvaluateSupplyChainVersionMatch("go", pseudo, "", "", pkgs)
 		if string(got.Status) != "affected_exact" {
 			t.Fatalf("events %v: status=%q reason=%q, want affected_exact", events, got.Status, got.Reason)
 		}

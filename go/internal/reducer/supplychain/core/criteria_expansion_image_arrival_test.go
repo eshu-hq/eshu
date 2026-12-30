@@ -31,6 +31,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 const sdScopeRepo = "scope:repo-m"
@@ -81,7 +82,7 @@ func (u sdUniverse) withoutAttachment() sdUniverse {
 // finding).
 func (u sdUniverse) withBatchSuppression() sdUniverse {
 	out := u.clone()
-	out[sdScopeB] = append(out[sdScopeB], sdScoped(sdScopeB, vulnerabilitySuppressionFactEnvelope(
+	out[sdScopeB] = append(out[sdScopeB], sdScoped(sdScopeB, testutil.VulnerabilitySuppressionFactEnvelope(
 		"supp-b", "vex", "not exploitable", "owner", "2026-05-01T00:00:00Z", "",
 		map[string]any{"cve_id": "CVE-2099-0001", "subject_digest": sdDigestM}))...)
 	return out

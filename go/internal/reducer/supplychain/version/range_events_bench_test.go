@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package core
+package version
 
 import (
 	"fmt"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -16,25 +16,25 @@ import (
 func listedEventsVulnerable(
 	events []supplychainmodel.AffectedRangeEvent,
 	observed string,
-	compare version.VersionCompareFunc,
+	compare VersionCompareFunc,
 ) (bool, bool) {
 	vulnerable := false
 	for _, event := range events {
 		switch {
 		case event.Introduced != "":
-			if ok, valid := version.VersionAtLeast(observed, event.Introduced, compare); !valid {
+			if ok, valid := VersionAtLeast(observed, event.Introduced, compare); !valid {
 				return false, false
 			} else if ok {
 				vulnerable = true
 			}
 		case event.Fixed != "":
-			if ok, valid := version.VersionAtLeast(observed, event.Fixed, compare); !valid {
+			if ok, valid := VersionAtLeast(observed, event.Fixed, compare); !valid {
 				return false, false
 			} else if ok {
 				vulnerable = false
 			}
 		case event.LastAffected != "":
-			if ok, valid := version.VersionGreaterThan(observed, event.LastAffected, compare); !valid {
+			if ok, valid := VersionGreaterThan(observed, event.LastAffected, compare); !valid {
 				return false, false
 			} else if ok {
 				vulnerable = false
@@ -53,14 +53,14 @@ func BenchmarkRangeEventContainment(b *testing.B) {
 	for _, scale := range []int{1, 5, 10} {
 		ranges := make([]supplychainmodel.AffectedRange, 0, 4*scale)
 		for line := 0; line < 4*scale; line++ {
-			ranges = append(ranges, semverLine(fmt.Sprintf("%d.0.0", line), fmt.Sprintf("%d.5.0", line)))
+			ranges = append(ranges, testutil.SemverLine(fmt.Sprintf("%d.0.0", line), fmt.Sprintf("%d.5.0", line)))
 		}
 		observed := fmt.Sprintf("%d.9.0", 4*scale)
 		b.Run(fmt.Sprintf("%dx/listed_before", scale), func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
 				for _, r := range ranges {
-					if _, ok := listedEventsVulnerable(r.Events, observed, version.CompareOSVSemver); !ok {
+					if _, ok := listedEventsVulnerable(r.Events, observed, CompareOSVSemver); !ok {
 						b.Fatal("malformed")
 					}
 				}
@@ -70,7 +70,7 @@ func BenchmarkRangeEventContainment(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
 				for _, r := range ranges {
-					if _, ok := version.SemverRangeContainsDecision(r, observed); !ok {
+					if _, ok := SemverRangeContainsDecision(r, observed); !ok {
 						b.Fatal("malformed")
 					}
 				}

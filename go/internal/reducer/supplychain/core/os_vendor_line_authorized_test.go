@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
@@ -30,7 +31,7 @@ func TestAuthorizedBranchFilterDropsForeignLineVendorFacts(t *testing.T) {
 	same := vendorLineFact("debian", dir+"debian-12", "1:1.0-3")
 	other := vendorLineFact("debian", dir+"debian-11", "1:1.0-3")
 	unknown := vendorLineFact("debian", "pkg:deb/debian/curl", "1:1.0-3")
-	osv := osvDebianCurlFact() // tagged for debian:12, 13 and 14
+	osv := testutil.OSVDebianCurlFact() // tagged for debian:12, 13 and 14
 
 	got := evaluate.FilterAuthorizedBranchesToHostLine([]supplychainmodel.AffectedPackage{same, other, unknown, osv}, "debian:12")
 	selected := same
@@ -52,7 +53,7 @@ func TestAuthorizedBranchFilterDropsForeignLineVendorFacts(t *testing.T) {
 func TestAuthorizedBranchFilterKeepsNonVendorBranchesWithAForeignLine(t *testing.T) {
 	t.Parallel()
 	const foreign = "pkg:deb/debian/curl?distro=debian-11"
-	untaggedOSV := osvDebianCurlFact()
+	untaggedOSV := testutil.OSVDebianCurlFact()
 	untaggedOSV.AffectedRanges = []supplychainmodel.AffectedRange{{Kind: "ECOSYSTEM", Events: untaggedOSV.AffectedRanges[0].Events}}
 	untaggedOSV.PURL = foreign
 	language := supplychainmodel.AffectedPackage{

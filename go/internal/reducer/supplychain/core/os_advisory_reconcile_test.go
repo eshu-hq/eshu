@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"go.opentelemetry.io/otel/attribute"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -34,8 +35,8 @@ func osvUbuntuCurlFocalJammyFact() supplychainmodel.AffectedPackage {
 		PackageID: "os://ubuntu/curl", Ecosystem: "os", Name: "curl",
 		PURL: "pkg:deb/ubuntu/curl?arch=source&distro=jammy",
 		AffectedRanges: []supplychainmodel.AffectedRange{
-			taggedRange("7.68.0-1ubuntu2.20", "ubuntu:20.04"),
-			taggedRange("7.81.0-1ubuntu1.15", "ubuntu:22.04"),
+			testutil.TaggedRange("7.68.0-1ubuntu2.20", "ubuntu:20.04"),
+			testutil.TaggedRange("7.81.0-1ubuntu1.15", "ubuntu:22.04"),
 		},
 		FixedVersions: []string{"7.68.0-1ubuntu2.20", "7.81.0-1ubuntu1.15"},
 	}
@@ -98,7 +99,7 @@ func TestReconcileESMPocketTagNeverMatchesBaseHost(t *testing.T) {
 		CVEID: "UBUNTU-CVE-2025-99992", Source: "osv", AdvisoryID: "UBUNTU-CVE-2025-99992",
 		PackageID: "os://ubuntu/curl", Ecosystem: "os", Name: "curl",
 		PURL:             "pkg:deb/ubuntu/curl?arch=source&distro=bionic",
-		AffectedRanges:   []supplychainmodel.AffectedRange{taggedRange("7.58.0-2ubuntu3.24+esm1", "ubuntu:pro:18.04")},
+		AffectedRanges:   []supplychainmodel.AffectedRange{testutil.TaggedRange("7.58.0-2ubuntu3.24+esm1", "ubuntu:pro:18.04")},
 		FixedVersions:    []string{"7.58.0-2ubuntu3.24+esm1"},
 		AffectedVersions: []string{"7.58.0-2ubuntu3.23"},
 	}
@@ -122,7 +123,7 @@ func TestReconcileESMPocketTagNeverMatchesBaseHost(t *testing.T) {
 func TestReconcileUnmatchedSingleFixNotKnownFixed(t *testing.T) {
 	t.Parallel()
 
-	fact := osvDebianCurlFactWith(taggedRange("7.88.1-10+deb12u3", "debian:12"))
+	fact := osvDebianCurlFactWith(testutil.TaggedRange("7.88.1-10+deb12u3", "debian:12"))
 	bullseye := supplychainmodel.OSPackage{Distro: "debian", DistroVersion: "11"}
 	selected, decision := classifyTaggedOSFact(fact, bullseye, "9.0.0-1")
 	if !selected.ReleaseUnlisted {
@@ -168,7 +169,7 @@ func TestReconcileF4TrixieNamesOwnFix(t *testing.T) {
 	t.Parallel()
 
 	trixie := supplychainmodel.OSPackage{Distro: "debian", DistroVersion: "13"}
-	selected, decision := classifyTaggedOSFact(osvDebianCurlFact(), trixie, "8.10.1-2")
+	selected, decision := classifyTaggedOSFact(testutil.OSVDebianCurlFact(), trixie, "8.10.1-2")
 	if selected.ReleaseLine != "debian:13" {
 		t.Fatalf("ReleaseLine = %q, want the host's own line", selected.ReleaseLine)
 	}
