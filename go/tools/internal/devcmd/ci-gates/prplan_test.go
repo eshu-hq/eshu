@@ -5,13 +5,14 @@ package main
 
 import (
 	"context"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplanmanifest"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplan/manifest"
 
 	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
 	"github.com/eshu-hq/eshu/go/tools/internal/reporoot"
@@ -23,7 +24,7 @@ func TestTrustedPRWorkflowDefinitionsKeepNonGateEventSemantics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	byFile := make(map[string]prplanmanifest.PRWorkflowDefinition)
+	byFile := make(map[string]manifest.PRWorkflowDefinition)
 	for _, def := range defs {
 		byFile[def.File] = def
 	}
@@ -93,7 +94,7 @@ func TestTrustedPRWorkflowDefinitionsKeepNonGateEventSemantics(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		fixtureByFile := make(map[string]prplanmanifest.PRWorkflowDefinition, len(fixtureDefs))
+		fixtureByFile := make(map[string]manifest.PRWorkflowDefinition, len(fixtureDefs))
 		for _, def := range fixtureDefs {
 			fixtureByFile[def.File] = def
 		}
@@ -200,7 +201,7 @@ func TestBuildPRPlanWorkflowDefinitionChangeForcesFull(t *testing.T) {
 		"--json baseRefName":  "main",
 		"/pulls/42/files":     `[[{"filename":".github/workflows/test.yml"}]]`,
 	}}
-	defs := []prplanmanifest.PRWorkflowDefinition{
+	defs := []manifest.PRWorkflowDefinition{
 		{File: "test.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core", "go-race-complete"}},
 		{File: "opened.yml", Name: "Opened", Synchronize: false, Jobs: []string{"invite"}},
 	}
@@ -327,7 +328,7 @@ func TestSmokeJobIDsKeepRequiredGoUmbrellas(t *testing.T) {
 		Gates:                []cigates.Gate{{ID: "fast", Blocking: true, Tier: cigates.TierPrePush, Triggers: []string{"go/**"}, CI: cigates.CI{Workflow: "test.yml", Job: "go-core"}}},
 		RequiredStatusChecks: []cigates.RequiredStatusCheck{{Context: "go-core-complete", Workflow: "test.yml", Job: "go-core-complete"}, {Context: "go-race-complete", Workflow: "test.yml", Job: "go-race-complete"}},
 	}
-	defs := []prplanmanifest.PRWorkflowDefinition{{File: "test.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core", "go-core-complete", "go-race-complete"}}}
+	defs := []manifest.PRWorkflowDefinition{{File: "test.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core", "go-core-complete", "go-race-complete"}}}
 	got, err := smokeJobIDs(reg, defs, []string{"go/x.go"})
 	if err != nil {
 		t.Fatal(err)
@@ -347,7 +348,7 @@ func TestBuildPRPlanRejectsMissingSelectedGateWorkflow(t *testing.T) {
 		"--json changedFiles": "1",
 		"/pulls/42/files":     `[[{"filename":".github/workflows/test.yml"}]]`,
 	}}
-	defs := []prplanmanifest.PRWorkflowDefinition{{File: "test.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core"}}}
+	defs := []manifest.PRWorkflowDefinition{{File: "test.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core"}}}
 	reg := &cigates.Registry{Gates: []cigates.Gate{{ID: "missing", Blocking: true, Triggers: []string{".github/**"}, CI: cigates.CI{Workflow: "missing.yml", Job: "verify"}}}}
 	if _, err := buildPRPlan(context.Background(), runner, reg, defs, "eshu-hq/eshu", 42, headSHAFixture); err == nil {
 		t.Fatal("selected blocking workflow absent from direct or fragment inventory")
@@ -360,7 +361,7 @@ func TestSmokeJobIDsRejectsAggregateOnlySelection(t *testing.T) {
 		Gates:                []cigates.Gate{{ID: "heavy", Blocking: true, Tier: cigates.TierCIHeavy, Triggers: []string{"go/**"}, CI: cigates.CI{Workflow: "test.yml", Job: "go-race"}}},
 		RequiredStatusChecks: []cigates.RequiredStatusCheck{{Context: "go-core-complete", Workflow: "test.yml", Job: "go-core-complete"}, {Context: "go-race-complete", Workflow: "test.yml", Job: "go-race-complete"}},
 	}
-	defs := []prplanmanifest.PRWorkflowDefinition{{File: "test.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-race", "go-core-complete", "go-race-complete"}}}
+	defs := []manifest.PRWorkflowDefinition{{File: "test.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-race", "go-core-complete", "go-race-complete"}}}
 	if _, err := smokeJobIDs(reg, defs, []string{"go/x.go"}); err == nil {
 		t.Fatal("aggregate-only smoke must fall back to full")
 	}

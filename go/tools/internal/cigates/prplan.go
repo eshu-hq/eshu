@@ -5,22 +5,21 @@ package cigates
 
 import (
 	"fmt"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/globmatch"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplanmanifest"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/glob"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplan/manifest"
+
 	"gopkg.in/yaml.v3"
 )
-
-// prplanmanifest.PRWorkflowDefinition is defined in prplanmanifest (moved).
 
 // PlanPRWorkflows selects local job IDs from trusted workflow definitions.
 // The caller must independently prove reuse or smoke before requesting those
 // modes. A full plan retains normal synchronize path filters and non-gate jobs.
-func PlanPRWorkflows(defs []prplanmanifest.PRWorkflowDefinition, paths []string, truncated bool, baseRef, mode string, fastJobs map[string][]string) (map[string][]string, error) {
+func PlanPRWorkflows(defs []manifest.PRWorkflowDefinition, paths []string, truncated bool, baseRef, mode string, fastJobs map[string][]string) (map[string][]string, error) {
 	if mode != "full" && mode != "reuse" && mode != "smoke" {
 		return nil, fmt.Errorf("unsupported PR plan mode %q", mode)
 	}
@@ -34,7 +33,7 @@ func PlanPRWorkflows(defs []prplanmanifest.PRWorkflowDefinition, paths []string,
 	for _, def := range defs {
 		files = append(files, def.File)
 	}
-	if err := prplanmanifest.ValidatePRWorkflowCallerStems(files); err != nil {
+	if err := manifest.ValidatePRWorkflowCallerStems(files); err != nil {
 		return nil, err
 	}
 	planned := make(map[string][]string)
@@ -88,7 +87,7 @@ func PlanPRWorkflows(defs []prplanmanifest.PRWorkflowDefinition, paths []string,
 	return planned, nil
 }
 
-func workflowPathsMatch(def prplanmanifest.PRWorkflowDefinition, paths []string, truncated bool) bool {
+func workflowPathsMatch(def manifest.PRWorkflowDefinition, paths []string, truncated bool) bool {
 	if truncated {
 		return true
 	}
@@ -100,10 +99,10 @@ func workflowPathsMatch(def prplanmanifest.PRWorkflowDefinition, paths []string,
 			selected := false
 			for _, pattern := range def.Paths {
 				if len(pattern) > 0 && pattern[0] == '!' {
-					if globmatch.Match(pattern[1:], path) {
+					if glob.Match(pattern[1:], path) {
 						selected = false
 					}
-				} else if globmatch.Match(pattern, path) {
+				} else if glob.Match(pattern, path) {
 					selected = true
 				}
 			}
@@ -114,7 +113,7 @@ func workflowPathsMatch(def prplanmanifest.PRWorkflowDefinition, paths []string,
 		}
 		ignored := false
 		for _, pattern := range def.PathsIgnore {
-			if globmatch.Match(pattern, path) {
+			if glob.Match(pattern, path) {
 				ignored = true
 			}
 		}
@@ -125,22 +124,22 @@ func workflowPathsMatch(def prplanmanifest.PRWorkflowDefinition, paths []string,
 	return false
 }
 
-func workflowBranchMatch(def prplanmanifest.PRWorkflowDefinition, baseRef string) bool {
+func workflowBranchMatch(def manifest.PRWorkflowDefinition, baseRef string) bool {
 	if len(def.Branches) > 0 {
 		selected := false
 		for _, pattern := range def.Branches {
 			if len(pattern) > 0 && pattern[0] == '!' {
-				if globmatch.Match(pattern[1:], baseRef) {
+				if glob.Match(pattern[1:], baseRef) {
 					selected = false
 				}
-			} else if globmatch.Match(pattern, baseRef) {
+			} else if glob.Match(pattern, baseRef) {
 				selected = true
 			}
 		}
 		return selected
 	}
 	for _, pattern := range def.BranchesIgnore {
-		if globmatch.Match(pattern, baseRef) {
+		if glob.Match(pattern, baseRef) {
 			return false
 		}
 	}
@@ -150,7 +149,7 @@ func workflowBranchMatch(def prplanmanifest.PRWorkflowDefinition, baseRef string
 // HasUnknownPRWorkflowDefinitions reports whether a trusted PR workflow lacks
 // a registry gate, required status, or explicit non-gate inventory owner.
 // Unknown definitions forbid verdict transfer; a full plan still includes them.
-func HasUnknownPRWorkflowDefinitions(reg *Registry, defs []prplanmanifest.PRWorkflowDefinition) bool {
+func HasUnknownPRWorkflowDefinitions(reg *Registry, defs []manifest.PRWorkflowDefinition) bool {
 	known := make(map[string]bool)
 	for _, gate := range reg.Gates {
 		if gate.CI.Workflow != "" {
@@ -176,9 +175,9 @@ func HasUnknownPRWorkflowDefinitions(reg *Registry, defs []prplanmanifest.PRWork
 // ParsePRWorkflowDefinition reads one trusted workflow's pull_request event,
 // ordered path filters, and local job IDs. Workflows without pull_request are
 // excluded; event types other than synchronize are retained but not planned.
-func ParsePRWorkflowDefinition(file string, raw []byte) (prplanmanifest.PRWorkflowDefinition, bool, error) {
+func ParsePRWorkflowDefinition(file string, raw []byte) (manifest.PRWorkflowDefinition, bool, error) {
 	if filepath.Base(file) != file || (!strings.HasSuffix(file, ".yml") && !strings.HasSuffix(file, ".yaml")) {
-		return prplanmanifest.PRWorkflowDefinition{}, false, fmt.Errorf("invalid workflow filename %q", file)
+		return manifest.PRWorkflowDefinition{}, false, fmt.Errorf("invalid workflow filename %q", file)
 	}
 	var wf struct {
 		Name string    `yaml:"name"`
@@ -189,16 +188,16 @@ func ParsePRWorkflowDefinition(file string, raw []byte) (prplanmanifest.PRWorkfl
 		} `yaml:"jobs"`
 	}
 	if err := yaml.Unmarshal(raw, &wf); err != nil {
-		return prplanmanifest.PRWorkflowDefinition{}, false, fmt.Errorf("parse %s: %w", file, err)
+		return manifest.PRWorkflowDefinition{}, false, fmt.Errorf("parse %s: %w", file, err)
 	}
 	if strings.TrimSpace(wf.Name) == "" {
-		return prplanmanifest.PRWorkflowDefinition{}, false, fmt.Errorf("workflow %s has no name", file)
+		return manifest.PRWorkflowDefinition{}, false, fmt.Errorf("workflow %s has no name", file)
 	}
 	pull, present, err := pullRequestNode(&wf.On)
 	if err != nil || !present {
-		return prplanmanifest.PRWorkflowDefinition{}, false, err
+		return manifest.PRWorkflowDefinition{}, false, err
 	}
-	def := prplanmanifest.PRWorkflowDefinition{File: file, Name: wf.Name, Synchronize: true, JobNames: make(map[string]string), JobNeeds: make(map[string][]string)}
+	def := manifest.PRWorkflowDefinition{File: file, Name: wf.Name, Synchronize: true, JobNames: make(map[string]string), JobNeeds: make(map[string][]string)}
 	if pull.Kind == yaml.MappingNode {
 		var event struct {
 			Types          []string `yaml:"types"`
@@ -208,13 +207,13 @@ func ParsePRWorkflowDefinition(file string, raw []byte) (prplanmanifest.PRWorkfl
 			PathsIgnore    []string `yaml:"paths-ignore"`
 		}
 		if err := pull.Decode(&event); err != nil {
-			return prplanmanifest.PRWorkflowDefinition{}, false, fmt.Errorf("parse pull_request in %s: %w", file, err)
+			return manifest.PRWorkflowDefinition{}, false, fmt.Errorf("parse pull_request in %s: %w", file, err)
 		}
 		if len(event.Branches) > 0 && len(event.BranchesIgnore) > 0 {
-			return prplanmanifest.PRWorkflowDefinition{}, false, fmt.Errorf("workflow %s declares branches and branches-ignore", file)
+			return manifest.PRWorkflowDefinition{}, false, fmt.Errorf("workflow %s declares branches and branches-ignore", file)
 		}
 		if len(event.Paths) > 0 && len(event.PathsIgnore) > 0 {
-			return prplanmanifest.PRWorkflowDefinition{}, false, fmt.Errorf("workflow %s declares paths and paths-ignore", file)
+			return manifest.PRWorkflowDefinition{}, false, fmt.Errorf("workflow %s declares paths and paths-ignore", file)
 		}
 		def.Paths, def.PathsIgnore = event.Paths, event.PathsIgnore
 		def.Branches, def.BranchesIgnore = event.Branches, event.BranchesIgnore
@@ -227,20 +226,20 @@ func ParsePRWorkflowDefinition(file string, raw []byte) (prplanmanifest.PRWorkfl
 			}
 		}
 	} else if pull.Kind != yaml.ScalarNode || pull.Tag != "!!null" {
-		return prplanmanifest.PRWorkflowDefinition{}, false, fmt.Errorf("unsupported pull_request shape in %s", file)
+		return manifest.PRWorkflowDefinition{}, false, fmt.Errorf("unsupported pull_request shape in %s", file)
 	}
 	for job, value := range wf.Jobs {
 		def.Jobs = append(def.Jobs, job)
 		def.JobNames[job] = value.Name
-		needs, err := prplanmanifest.ParsePRJobNeeds(&value.Needs)
+		needs, err := manifest.ParsePRJobNeeds(&value.Needs)
 		if err != nil {
-			return prplanmanifest.PRWorkflowDefinition{}, false, fmt.Errorf("workflow %s job %s needs: %w", file, job, err)
+			return manifest.PRWorkflowDefinition{}, false, fmt.Errorf("workflow %s job %s needs: %w", file, job, err)
 		}
 		def.JobNeeds[job] = needs
 	}
 	sort.Strings(def.Jobs)
 	if len(def.Jobs) == 0 {
-		return prplanmanifest.PRWorkflowDefinition{}, false, fmt.Errorf("workflow %s has no jobs", file)
+		return manifest.PRWorkflowDefinition{}, false, fmt.Errorf("workflow %s has no jobs", file)
 	}
 	return def, true, nil
 }
@@ -273,7 +272,7 @@ func pullRequestNode(on *yaml.Node) (*yaml.Node, bool, error) {
 // Jobs alone cannot distinguish matrix cells sharing one local job ID. Full
 // mode keeps every path-selected row of an applicable workflow; smoke keeps
 // only fast rows mapped to one selected local job; reuse keeps none.
-func SelectPRGateIDs(reg *Registry, defs []prplanmanifest.PRWorkflowDefinition, paths []string, truncated bool, mode string, jobs map[string][]string) ([]string, error) {
+func SelectPRGateIDs(reg *Registry, defs []manifest.PRWorkflowDefinition, paths []string, truncated bool, mode string, jobs map[string][]string) ([]string, error) {
 	ids := make([]string, 0)
 	if mode == "reuse" {
 		return ids, nil
@@ -281,7 +280,7 @@ func SelectPRGateIDs(reg *Registry, defs []prplanmanifest.PRWorkflowDefinition, 
 	if mode != "full" && mode != "smoke" {
 		return nil, fmt.Errorf("unsupported PR gate plan mode %q", mode)
 	}
-	defByFile := make(map[string]prplanmanifest.PRWorkflowDefinition, len(defs))
+	defByFile := make(map[string]manifest.PRWorkflowDefinition, len(defs))
 	for _, def := range defs {
 		defByFile[def.File] = def
 	}
@@ -323,7 +322,7 @@ func SelectPRGateIDs(reg *Registry, defs []prplanmanifest.PRWorkflowDefinition, 
 	return ids, nil
 }
 
-func closeSmokeJobNeeds(def prplanmanifest.PRWorkflowDefinition, selected []string) ([]string, error) {
+func closeSmokeJobNeeds(def manifest.PRWorkflowDefinition, selected []string) ([]string, error) {
 	included := make(map[string]bool)
 	visiting := make(map[string]bool)
 	visited := make(map[string]bool)

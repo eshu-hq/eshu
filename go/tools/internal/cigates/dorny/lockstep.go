@@ -5,11 +5,12 @@ package dorny
 
 import (
 	"fmt"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/globmatch"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/glob"
 
 	"gopkg.in/yaml.v3"
 )
@@ -166,9 +167,9 @@ func DornyEveryMatch(patterns, paths []string) bool {
 		selected := true
 		for _, pattern := range patterns {
 			if negated, ok := strings.CutPrefix(pattern, "!"); ok {
-				selected = selected && !globmatch.Match(negated, path)
+				selected = selected && !glob.Match(negated, path)
 			} else {
-				selected = selected && globmatch.Match(pattern, path)
+				selected = selected && glob.Match(pattern, path)
 			}
 		}
 		if selected {
@@ -188,12 +189,12 @@ func DornySomeMatch(patterns, paths []string) bool {
 		}
 		for _, pattern := range patterns {
 			if negated, ok := strings.CutPrefix(pattern, "!"); ok {
-				if !globmatch.Match(negated, path) {
+				if !glob.Match(negated, path) {
 					return true
 				}
 				continue
 			}
-			if globmatch.Match(pattern, path) {
+			if glob.Match(pattern, path) {
 				return true
 			}
 		}

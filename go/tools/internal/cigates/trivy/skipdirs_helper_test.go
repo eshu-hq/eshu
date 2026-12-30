@@ -11,7 +11,7 @@ import (
 // #5925 F2: scripts/lib/trivy-skip-dirs.sh -- the single shared skip-dirs
 // derivation both scripts/dev/trivy-fs-local.sh and security-scan.yml invoke
 // -- must itself reference specs/trivy-skip-dirs.txt exactly once. See
-// trivyskipdirs_test.go for validHelperScriptBody, the happy-path fixture
+// skipdirs_test.go for validHelperScriptBody, the happy-path fixture
 // every test here perturbs, and writeTrivyArtifacts.
 
 // TestCheckSkipDirsParity_HelperMissingFailsLoudly pins that a missing helper

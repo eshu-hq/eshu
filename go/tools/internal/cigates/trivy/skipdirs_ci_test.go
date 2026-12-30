@@ -17,7 +17,7 @@ import (
 // helper -- and call the function it defines, trivy_skip_dirs_csv, in its
 // run: block, over whole-line-comment-stripped content (checkSourcedAndCalled,
 // #5927 review) -- not merely mention the helper's path. See
-// trivyskipdirs_test.go for validWorkflowBody, the happy-path fixture every
+// skipdirs_test.go for validWorkflowBody, the happy-path fixture every
 // test here perturbs one field of.
 
 // TestCheckSkipDirsParity_CIWorkflowMissingFailsLoudly pins that a missing

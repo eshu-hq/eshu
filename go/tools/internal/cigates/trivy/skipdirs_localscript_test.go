@@ -12,9 +12,9 @@ import (
 // helper, scripts/lib/trivy-skip-dirs.sh, exactly once and call the function
 // it defines, trivy_skip_dirs_csv, exactly once -- not merely mention the
 // helper's path (checkScriptInvokesHelper / checkSourcedAndCalled, #5927
-// review). See trivyskipdirs_test.go for validLocalScriptBody, the
+// review). See skipdirs_test.go for validLocalScriptBody, the
 // happy-path fixture every test here perturbs, and writeTrivyArtifacts. This
-// file was split out of trivyskipdirs_test.go to keep that file under the
+// file was split out of skipdirs_test.go to keep that file under the
 // package's 500-line-per-file limit.
 //
 // #5927 review: checkFileReferencesPathOnce used to count MENTIONS of the

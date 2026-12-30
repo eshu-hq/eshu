@@ -13,7 +13,7 @@ import (
 // printf/cat still counted as "warms that module" -- silently reopening the
 // cache race the guard exists to catch. Cases (a)-(i) below are the
 // reviewer's own list. Shares buildPrewarmRepo/prewarmOrderingErrs with
-// prewarmordering_test.go -- same package, same directory.
+// ordering_test.go -- same package, same directory.
 
 // TestCheckSetupGoPrewarmOrdering_CommentedOut_Violation is case (a): a
 // commented-out pre-warm line followed by a real Go command. Text-match

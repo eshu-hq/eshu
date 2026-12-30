@@ -12,8 +12,8 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
-	"github.com/eshu-hq/eshu/go/internal/facts/envelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/envelope"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"

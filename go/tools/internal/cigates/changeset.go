@@ -4,10 +4,11 @@
 package cigates
 
 import (
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/globmatch"
 	"slices"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/glob"
 )
 
 // goLaneGateIDs are the registry gates that judge compiled Go sources without
@@ -107,7 +108,7 @@ func gateLiterallyTriggers(gate Gate, changed []string) bool {
 			continue
 		}
 		for _, path := range changed {
-			if globmatch.Match(trigger, path) {
+			if glob.Match(trigger, path) {
 				return true
 			}
 		}

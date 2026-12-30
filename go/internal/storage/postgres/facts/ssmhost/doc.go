@@ -15,7 +15,7 @@
 // no query rather than issuing an unconstrained scan.
 //
 // Decoding and stream freshness/coherence verdicts delegate strictly to
-// go/internal/reducer/ssmhost and go/internal/facts/cloud without direct
+// go/internal/contract/aws/ssmhost and go/internal/facts/cloud without direct
 // payload map inspection, keeping the consumer contract under the checked-in
 // payload-usage manifest and preserving the frozen 21-kind factimpact catalog.
 package ssmhost

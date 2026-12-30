@@ -5,12 +5,13 @@ package cigates
 
 import (
 	"fmt"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prewarm"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prewarm"
 
 	"gopkg.in/yaml.v3"
 )

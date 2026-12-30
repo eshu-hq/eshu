@@ -4,9 +4,9 @@
 package ssmhost
 
 import (
+	factsssm "github.com/eshu-hq/eshu/go/internal/contract/aws/ssmhost"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	factsssm "github.com/eshu-hq/eshu/go/internal/contract/aws/ssmhost"
 )
 
 const (
@@ -26,14 +26,29 @@ type Application = factsssm.Application
 // provenance.
 type Platform = factsssm.Platform
 
+// envelopeView converts a durable fact envelope into the narrow Layer-0
+// view the contract decoders read.
+func envelopeView(env facts.Envelope) factsssm.Envelope {
+	return factsssm.Envelope{
+		FactID:      env.FactID,
+		FactKind:    env.FactKind,
+		ObservedAt:  env.ObservedAt,
+		Payload:     env.Payload,
+		IsTombstone: env.IsTombstone,
+	}
+}
+
 // DecodeApplication decodes one aws_ssm_host_application envelope through
 // strict field reads.
 func DecodeApplication(env facts.Envelope) (Application, error) {
-	return factsssm.DecodeApplication(env)
+	return factsssm.DecodeApplication(envelopeView(env))
 }
 
-// DecodePlatform aliases the Layer 0 aws_ssm_host_platform strict decoder.
-var DecodePlatform = factsssm.DecodePlatform
+// DecodePlatform decodes one aws_ssm_host_platform envelope through strict
+// field reads.
+func DecodePlatform(env facts.Envelope) (Platform, error) {
+	return factsssm.DecodePlatform(envelopeView(env))
+}
 
 // ApplicationStableKey returns the stable key for one application observation.
 func ApplicationStableKey(app Application) string {

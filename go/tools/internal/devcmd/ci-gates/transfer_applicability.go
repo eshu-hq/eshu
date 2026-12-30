@@ -5,11 +5,11 @@ package main
 
 import (
 	"fmt"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
 	"os"
 	"path/filepath"
 	"slices"
 
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
 )
 
 // fullCodeApplicable reads the trusted caller's code filter. This exact

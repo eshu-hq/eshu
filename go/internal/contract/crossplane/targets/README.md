@@ -1,4 +1,4 @@
-# cross/plane
+# crossplane/targets
 
 Crossplane `CompositionTargetKey` and the `CompositionTargetStore` port. The reducer crossplane package aliases them; storage imports them here.
 ## Dependencies

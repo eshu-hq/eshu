@@ -10,9 +10,29 @@ import (
 	"time"
 
 	factdecode "github.com/eshu-hq/eshu/go/internal/contract/fact/decode"
-	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 )
+
+const (
+	// ApplicationFactKind identifies one allowlisted AWS:Application inventory
+	// row for one EC2 managed node in one dated capture.
+	ApplicationFactKind = "aws_ssm_host_application"
+
+	// PlatformFactKind identifies the platform observation for one EC2
+	// managed node.
+	PlatformFactKind = "aws_ssm_host_platform"
+)
+
+// Envelope is the narrow Layer-0 view of one admitted SSM host fact that the
+// decoders and extraction read: identity, kind, observation time, tombstone
+// flag, and payload. Callers convert their durable fact envelope into this
+// shape at the boundary so this package stays dependency-neutral.
+type Envelope struct {
+	FactID      string
+	FactKind    string
+	ObservedAt  time.Time
+	Payload     map[string]any
+	IsTombstone bool
+}
 
 // SkipTombstone is the completion-log skip reason for a tombstoned SSM fact.
 const SkipTombstone = "tombstone"
@@ -50,7 +70,7 @@ func (b Bounds) Validate() error {
 }
 
 // HostKey encodes one EC2 managed-node observation boundary for grouping.
-func HostKey(host cloud.SSMHostTuple) string {
+func HostKey(host HostTuple) string {
 	return strings.Join([]string{host.Partition, host.AccountID, host.Region, host.InstanceID}, "\x00")
 }
 
@@ -75,11 +95,11 @@ type PlatformObservation struct {
 // HostStreamAssessment holds the typed decoded observations and stream
 // freshness/coherence verdicts for one EC2 managed node.
 type HostStreamAssessment struct {
-	Host                      cloud.SSMHostTuple
+	Host                      HostTuple
 	Apps                      []ApplicationObservation
 	Platforms                 []PlatformObservation
-	AppVerdict                cloud.SSMHostStreamAssessment
-	PlatformVerdicts          map[string]cloud.SSMHostStreamAssessment
+	AppVerdict                StreamAssessment
+	PlatformVerdicts          map[string]StreamAssessment
 	ConflictedPlatformSources []string
 	PairedPlatformSources     map[string]bool
 	Skipped                   map[string]int
@@ -87,12 +107,12 @@ type HostStreamAssessment struct {
 
 // ExtractObservations decodes admitted SSM fact envelopes into typed
 // observations.
-func ExtractObservations(appEnvelopes, platformEnvelopes []facts.Envelope) ([]ApplicationObservation, []PlatformObservation, []factdecode.QuarantinedFact, error) {
+func ExtractObservations(appEnvelopes, platformEnvelopes []Envelope) ([]ApplicationObservation, []PlatformObservation, []factdecode.QuarantinedFact, error) {
 	var apps []ApplicationObservation
 	var platforms []PlatformObservation
 	var quarantined []factdecode.QuarantinedFact
 	for _, env := range appEnvelopes {
-		if env.FactKind != cloud.SSMHostApplicationFactKind {
+		if env.FactKind != ApplicationFactKind {
 			continue
 		}
 		app, err := DecodeApplication(env)
@@ -111,7 +131,7 @@ func ExtractObservations(appEnvelopes, platformEnvelopes []facts.Envelope) ([]Ap
 		})
 	}
 	for _, env := range platformEnvelopes {
-		if env.FactKind != cloud.SSMHostPlatformFactKind {
+		if env.FactKind != PlatformFactKind {
 			continue
 		}
 		platform, err := DecodePlatform(env)
@@ -165,11 +185,11 @@ func AssessHostsWithSkipped(
 	return out, skipped
 }
 
-func envelopeSourceOrderKey(env facts.Envelope) string {
+func envelopeSourceOrderKey(env Envelope) string {
 	return env.ObservedAt.UTC().Format(sourceOrderKeyTimestampLayout) + sourceOrderKeySeparator + env.FactID
 }
 
-func partitionFailure(quarantined []factdecode.QuarantinedFact, env facts.Envelope, err error) ([]factdecode.QuarantinedFact, error) {
+func partitionFailure(quarantined []factdecode.QuarantinedFact, env Envelope, err error) ([]factdecode.QuarantinedFact, error) {
 	quarantinedFact, ok, fatal := factdecode.PartitionFailure(env.FactID, env.FactKind, err)
 	if fatal != nil {
 		return nil, fmt.Errorf("partition ssm host decode failure: %w", fatal)
@@ -181,13 +201,13 @@ func partitionFailure(quarantined []factdecode.QuarantinedFact, env facts.Envelo
 }
 
 type hostWork struct {
-	host      cloud.SSMHostTuple
+	host      HostTuple
 	apps      []ApplicationObservation
 	platforms []PlatformObservation
 	skipped   map[string]int
 }
 
-func workFor(byHost map[string]*hostWork, host cloud.SSMHostTuple) *hostWork {
+func workFor(byHost map[string]*hostWork, host HostTuple) *hostWork {
 	key := HostKey(host)
 	work, ok := byHost[key]
 	if !ok {
@@ -238,11 +258,11 @@ func assessOneHost(
 		Host:                  work.host,
 		Apps:                  work.apps,
 		Platforms:             work.platforms,
-		PlatformVerdicts:      map[string]cloud.SSMHostStreamAssessment{},
+		PlatformVerdicts:      map[string]StreamAssessment{},
 		PairedPlatformSources: map[string]bool{},
 		Skipped:               work.skipped,
 	}
-	assessed.AppVerdict = cloud.AssessSSMHostApplicationStream(applicationViewRows(work.apps), now, bounds.MaxCaptureAge)
+	assessed.AppVerdict = AssessApplicationStream(applicationViewRows(work.apps), now, bounds.MaxCaptureAge)
 	platformBySource := groupPlatformsBySource(work.platforms)
 	sources := make([]string, 0, len(platformBySource))
 	for source := range platformBySource {
@@ -252,7 +272,7 @@ func assessOneHost(
 	for _, source := range sources {
 		if PlatformContentConflict(platformBySource[source]) {
 			assessed.ConflictedPlatformSources = append(assessed.ConflictedPlatformSources, source)
-			assessed.PlatformVerdicts[source] = cloud.SSMHostStreamAssessment{Reason: "conflicting platform observations stay unresolved"}
+			assessed.PlatformVerdicts[source] = StreamAssessment{Reason: "conflicting platform observations stay unresolved"}
 			continue
 		}
 		verdict := assessPlatformSource(platformBySource[source], now, bounds)
@@ -260,17 +280,17 @@ func assessOneHost(
 		if !verdict.Complete || !assessed.AppVerdict.Complete {
 			continue
 		}
-		if cloud.SSMSkewPairs(assessed.AppVerdict.CaptureTime, verdict.CaptureTime, bounds.MaxCrossTypeSkew) {
+		if SkewPairs(assessed.AppVerdict.CaptureTime, verdict.CaptureTime, bounds.MaxCrossTypeSkew) {
 			assessed.PairedPlatformSources[source] = true
 		}
 	}
 	return assessed, platformBySource, sources
 }
 
-func applicationViewRows(apps []ApplicationObservation) []cloud.SSMHostApplicationViewRow {
-	rows := make([]cloud.SSMHostApplicationViewRow, 0, len(apps))
+func applicationViewRows(apps []ApplicationObservation) []ApplicationViewRow {
+	rows := make([]ApplicationViewRow, 0, len(apps))
 	for _, app := range apps {
-		rows = append(rows, cloud.SSMHostApplicationViewRow{
+		rows = append(rows, ApplicationViewRow{
 			Host:        app.HostTuple(),
 			CaptureTime: app.CaptureTime,
 			RowHash:     CanonicalApplicationRowHash(app.Application),
@@ -301,15 +321,15 @@ func PlatformContentConflict(platforms []PlatformObservation) bool {
 	return false
 }
 
-func assessPlatformSource(platforms []PlatformObservation, now time.Time, bounds Bounds) cloud.SSMHostStreamAssessment {
-	rows := make([]cloud.SSMHostPlatformViewRow, 0, len(platforms))
+func assessPlatformSource(platforms []PlatformObservation, now time.Time, bounds Bounds) StreamAssessment {
+	rows := make([]PlatformViewRow, 0, len(platforms))
 	for _, platform := range platforms {
-		rows = append(rows, cloud.SSMHostPlatformViewRow{
+		rows = append(rows, PlatformViewRow{
 			Host:            platform.HostTuple(),
 			SourceType:      platform.SourceType,
 			CaptureTime:     deref(platform.CaptureTime),
 			ObservationTime: platform.ObservationTime,
 		})
 	}
-	return cloud.AssessSSMHostPlatformStream(rows, now, bounds.MaxCaptureAge, bounds.MaxPlatformObservationAge)
+	return AssessPlatformStream(rows, now, bounds.MaxCaptureAge, bounds.MaxPlatformObservationAge)
 }

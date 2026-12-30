@@ -6,10 +6,11 @@ package cigates
 import (
 	"bytes"
 	"fmt"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/globmatch"
 	"os"
 	"os/exec"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/glob"
 )
 
 // trackedPaths is the path universe a glob registry trigger is resolved
@@ -43,8 +44,8 @@ import (
 // So a trigger matching only a DIRECTORY is dead, not working, and the
 // distinction is not academic. MatchGlob is segment-wise:
 //
-//	globmatch.Match("go/internal/*", "go/tools/internal/cigates")         == true   // a directory
-//	globmatch.Match("go/internal/*", "go/tools/internal/cigates/globmatch/glob.go") == false  // what Select gets
+//	glob.Match("go/internal/*", "go/tools/internal/cigates")         == true   // a directory
+//	glob.Match("go/internal/*", "go/tools/internal/cigates/glob/match.go") == false  // what Select gets
 //
 // An earlier draft of this file derived every ancestor directory of every
 // tracked file into the universe, reasoning that a directory-shaped trigger is
@@ -264,9 +265,9 @@ func (t *trackedPaths) matchesAny(pattern string) bool {
 	}
 	// Decided once per pattern, not once per candidate: see
 	// matchSegmentsBounded for the 49ms -> 62ms this hoist is worth.
-	memoize := globmatch.DoubleStarSegments(patternSegments) > 1
+	memoize := glob.DoubleStarSegments(patternSegments) > 1
 	for _, path := range candidates {
-		if globmatch.MatchSegmentsBounded(patternSegments, path, memoize) {
+		if glob.MatchSegmentsBounded(patternSegments, path, memoize) {
 			return true
 		}
 	}
@@ -336,7 +337,7 @@ func (t *trackedPaths) directoryMatch(pattern string) string {
 		return ""
 	}
 	patternSegments := strings.Split(pattern, "/")
-	memoize := globmatch.DoubleStarSegments(patternSegments) > 1
+	memoize := glob.DoubleStarSegments(patternSegments) > 1
 	seen := make(map[string]struct{})
 	for _, path := range t.all {
 		for depth := len(path) - 1; depth > 0; depth-- {
@@ -345,7 +346,7 @@ func (t *trackedPaths) directoryMatch(pattern string) string {
 				break
 			}
 			seen[dir] = struct{}{}
-			if globmatch.MatchSegmentsBounded(patternSegments, path[:depth], memoize) {
+			if glob.MatchSegmentsBounded(patternSegments, path[:depth], memoize) {
 				return dir
 			}
 		}

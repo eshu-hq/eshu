@@ -4,12 +4,13 @@
 package cigates_test
 
 import (
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplanmanifest"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplan/manifest"
 
 	"gopkg.in/yaml.v3"
 
@@ -132,9 +133,9 @@ func TestAgentsInvariantsLedgerGateInOtherPlanModes(t *testing.T) {
 			owned[gate.CI.Workflow] = append(owned[gate.CI.Workflow], job)
 		}
 	}
-	var defs []prplanmanifest.PRWorkflowDefinition
+	var defs []manifest.PRWorkflowDefinition
 	for file, names := range owned {
-		defs = append(defs, prplanmanifest.PRWorkflowDefinition{File: file, Jobs: names})
+		defs = append(defs, manifest.PRWorkflowDefinition{File: file, Jobs: names})
 	}
 	for _, tt := range []struct {
 		name, path, mode string

@@ -4,11 +4,12 @@
 package cigates
 
 import (
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/globmatch"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/glob"
 )
 
 func TestRepositoryStaticContractWorkflowRunsSerialProductContracts(t *testing.T) {
@@ -90,8 +91,8 @@ func TestRepositoryStaticContractWorkflowRunsSerialProductContracts(t *testing.T
 		".github/workflows/static-contract-gates.yml",
 	} {
 		matched := false
-		for _, glob := range pushPaths {
-			if globmatch.Match(glob, sample) {
+		for _, pattern := range pushPaths {
+			if glob.Match(pattern, sample) {
 				matched = true
 				break
 			}

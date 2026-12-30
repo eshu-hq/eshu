@@ -16,8 +16,8 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 
-	"github.com/eshu-hq/eshu/go/internal/facts/envelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/envelope"
 )
 
 // collectorGolden is the shape of the AWS collector's warning goldens. The

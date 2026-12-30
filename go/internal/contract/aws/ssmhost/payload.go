@@ -11,8 +11,6 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	factdecode "github.com/eshu-hq/eshu/go/internal/contract/fact/decode"
-	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 )
 
 const (
@@ -63,9 +61,9 @@ type Platform struct {
 
 // DecodeApplication decodes one aws_ssm_host_application envelope through
 // strict field reads.
-func DecodeApplication(env facts.Envelope) (Application, error) {
+func DecodeApplication(env Envelope) (Application, error) {
 	payload := env.Payload
-	kind := cloud.SSMHostApplicationFactKind
+	kind := ApplicationFactKind
 	get := func(key string) (string, error) {
 		value, err := requiredField(payload, key)
 		if err != nil {
@@ -146,9 +144,9 @@ func DecodeApplication(env facts.Envelope) (Application, error) {
 
 // DecodePlatform decodes one aws_ssm_host_platform envelope through strict
 // field reads with the same quarantine contract as DecodeApplication.
-func DecodePlatform(env facts.Envelope) (Platform, error) {
+func DecodePlatform(env Envelope) (Platform, error) {
 	payload := env.Payload
-	kind := cloud.SSMHostPlatformFactKind
+	kind := PlatformFactKind
 	get := func(key string) (string, error) {
 		value, err := requiredField(payload, key)
 		if err != nil {
@@ -223,7 +221,7 @@ func DecodePlatform(env facts.Envelope) (Platform, error) {
 // ApplicationStableKey returns the stable key for one application observation.
 func ApplicationStableKey(app Application) string {
 	return strings.Join([]string{
-		cloud.SSMHostApplicationFactKind,
+		ApplicationFactKind,
 		app.Partition,
 		app.AccountID,
 		app.Region,
@@ -234,9 +232,9 @@ func ApplicationStableKey(app Application) string {
 }
 
 // PlatformUID returns the graph uid for one host and platform provenance.
-func PlatformUID(host cloud.SSMHostTuple, source string) string {
+func PlatformUID(host HostTuple, source string) string {
 	return strings.Join([]string{
-		cloud.SSMHostPlatformFactKind,
+		PlatformFactKind,
 		host.Partition,
 		host.AccountID,
 		host.Region,
@@ -248,7 +246,7 @@ func PlatformUID(host cloud.SSMHostTuple, source string) string {
 // PlatformStableKey returns the stable key for one platform observation.
 func PlatformStableKey(platform Platform) string {
 	return strings.Join([]string{
-		cloud.SSMHostPlatformFactKind,
+		PlatformFactKind,
 		platform.Partition,
 		platform.AccountID,
 		platform.Region,
@@ -286,8 +284,8 @@ func CanonicalApplicationRowHash(app Application) string {
 
 // HostTuple returns the EC2 managed-node observation boundary for one
 // application row.
-func (a Application) HostTuple() cloud.SSMHostTuple {
-	return cloud.SSMHostTuple{
+func (a Application) HostTuple() HostTuple {
+	return HostTuple{
 		Partition:  a.Partition,
 		AccountID:  a.AccountID,
 		Region:     a.Region,
@@ -297,8 +295,8 @@ func (a Application) HostTuple() cloud.SSMHostTuple {
 
 // HostTuple returns the EC2 managed-node observation boundary for one
 // platform observation.
-func (p Platform) HostTuple() cloud.SSMHostTuple {
-	return cloud.SSMHostTuple{
+func (p Platform) HostTuple() HostTuple {
+	return HostTuple{
 		Partition:  p.Partition,
 		AccountID:  p.AccountID,
 		Region:     p.Region,

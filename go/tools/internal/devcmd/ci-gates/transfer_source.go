@@ -7,9 +7,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplanmanifest"
 	"strconv"
 
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplan/manifest"
 )
 
 type attemptJob struct {
@@ -140,7 +140,7 @@ func proveFullCoverage(ctx context.Context, runner ghRunner, repo string, input 
 	for _, gate := range selected {
 		name := gate.Job
 		if gate.WorkflowFile != "test.yml" {
-			if _, ok := prplanmanifest.PRWorkflowStem(gate.WorkflowFile); !ok {
+			if _, ok := manifest.PRWorkflowStem(gate.WorkflowFile); !ok {
 				return false, nil
 			}
 			name = calledCheckName(gate.WorkflowFile, gate.Job)

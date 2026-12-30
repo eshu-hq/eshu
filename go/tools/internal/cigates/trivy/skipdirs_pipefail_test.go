@@ -7,7 +7,7 @@ import "testing"
 
 // TestTrivyPipefailRE_AcceptanceMatrix pins #5925/#5927 round-7 review F2
 // directly against the regex, not only through the full drift-check path
-// trivyskipdirs_localscript_test.go exercises. `set +o pipefail` DISABLES
+// skipdirs_localscript_test.go exercises. `set +o pipefail` DISABLES
 // pipefail (bash's `+o` turns an option OFF, `-o` turns it ON) but used to
 // read as establishing it, because the prior pattern required only the bare
 // word "pipefail" somewhere after "set" with no check on which sign
@@ -17,7 +17,7 @@ import "testing"
 // round-7 review found that round-7's own tightening -- the
 // `-[a-zA-Z]*o[a-zA-Z]*[ \t]+pipefail\b` tail -- is strong enough on its own
 // to survive removal of each OTHER guard this file's doc comment documents,
-// with nothing in this matrix or trivyskipdirs_localscript_test.go noticing.
+// with nothing in this matrix or skipdirs_localscript_test.go noticing.
 // The two cases tagged "round-8 mutation kill" close the same gap for two
 // more untested guards round-8 review found: the '\n' stop in the negated
 // class, and the mandatory whitespace immediately before the '-'-prefixed
@@ -31,8 +31,8 @@ import "testing"
 // pipefail). The one case tagged "round-10 mutation kill" closes the last
 // one an independent element-by-element sweep found: dropping the '(?m)'
 // flag makes production code fail closed on the real repo (proven directly
-// against trivyskipdirs_test.go/trivyskipdirs_ci_test.go/
-// trivyskipdirs_helper_test.go, which each read a real multi-line script or
+// against skipdirs_test.go/skipdirs_ci_test.go/
+// skipdirs_helper_test.go, which each read a real multi-line script or
 // workflow), but "pipefail_on_later_line" is the only row in this matrix
 // whose verdict CHANGES when '(?m)' is removed. The matrix has one other
 // multi-line row, "newline_before_flag_cluster", but it wants false and
@@ -51,12 +51,12 @@ import "testing"
 // expected, not a defect: it never gives an element ITS FIRST killer, only an
 // additional one alongside a pre-existing named row, the same shape round-7's
 // '#' and ';&|' fixes already have (each already reds both a matrix row and
-// an end-to-end fixture in trivyskipdirs_localscript_test.go). Every one of
+// an end-to-end fixture in skipdirs_localscript_test.go). Every one of
 // these fourteen cases is a regex mutant proven,
 // this session for the round-9 and round-10 additions and in the review
 // round that added them for the rest, to flip trivyPipefailRE's verdict on
 // its own named input when the named element is removed from
-// trivyskipdirs.go's `trivyPipefailRE`; each has a true sibling already in
+// skipdirs.go's `trivyPipefailRE`; each has a true sibling already in
 // this matrix (named in its own comment, or already present as its own row)
 // proving the same mutation does not touch the legitimate forms it must
 // still accept. Every element of the regex now has a killing row in this
@@ -64,7 +64,7 @@ import "testing"
 //
 // package cigates (not cigates_test) so this test can reference the
 // unexported trivyPipefailRE directly, the same internal-test-package
-// pattern trivyskipdirs_csv_test.go already uses in this directory.
+// pattern skipdirs_csv_test.go already uses in this directory.
 func TestTrivyPipefailRE_AcceptanceMatrix(t *testing.T) {
 	t.Parallel()
 

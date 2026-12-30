@@ -5,11 +5,12 @@ package cigates
 
 import (
 	"fmt"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplanmanifest"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplan/manifest"
 
 	"gopkg.in/yaml.v3"
 )
@@ -156,7 +157,7 @@ func callableCarrierOwned(repoRoot string, reg *Registry, workflow, key string, 
 		return false
 	}
 	file := strings.TrimPrefix(job.Uses, localWorkflowPrefix)
-	stem, ok := prplanmanifest.PRWorkflowStem(file)
+	stem, ok := manifest.PRWorkflowStem(file)
 	if !ok || key != "call-"+stem {
 		return false
 	}
@@ -193,7 +194,7 @@ func callableCarrierOwned(repoRoot string, reg *Registry, workflow, key string, 
 			if readErr != nil {
 				return false
 			}
-			defs, parseErr := prplanmanifest.ParsePRPlanFragment(fragment)
+			defs, parseErr := manifest.ParsePRPlanFragment(fragment)
 			if parseErr != nil {
 				return false
 			}
@@ -204,7 +205,7 @@ func callableCarrierOwned(repoRoot string, reg *Registry, workflow, key string, 
 				if matched {
 					return false // duplicate inventory identity
 				}
-				if _, validateErr := prplanmanifest.ValidateCallablePRWorkflow(def, raw); validateErr != nil {
+				if _, validateErr := manifest.ValidateCallablePRWorkflow(def, raw); validateErr != nil {
 					return false
 				}
 				matched = true

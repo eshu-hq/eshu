@@ -58,7 +58,7 @@ const (
 // Recognizing a command anywhere a shell could start one needs the same
 // command-separator tracking this package's design exists to avoid (see the
 // top of this file and the retired trivyOutputAssignmentPattern in
-// trivyskipdirs_ci.go); trivyPipefailRE below shares the identical
+// skipdirs_ci.go); trivyPipefailRE below shares the identical
 // limitation for the same reason.
 var trivySourceLineRE = regexp.MustCompile(
 	`(?m)^[ \t]*(?:source|\.)[ \t]+\S*` + regexp.QuoteMeta(trivySkipDirsHelperPath) + `\S*`,
@@ -301,7 +301,7 @@ func CheckSkipDirsParity(repoRoot string) []error {
 	return errs
 }
 
-// trivySkipDirsSpecEntries is defined in trivyskipdirs_specentries.go (split
+// trivySkipDirsSpecEntries is defined in specentries.go (split
 // out to keep this file under the package's 500-line-per-file limit).
 
 // checkFileReferencesPathOnce reports an error unless the file at path

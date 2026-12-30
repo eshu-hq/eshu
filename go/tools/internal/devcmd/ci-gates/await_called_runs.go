@@ -7,11 +7,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplanmanifest"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplan/manifest"
 )
 
 // calledJobsFullAttempts bounds full-page jobs-endpoint reads: one initial
@@ -213,11 +214,11 @@ func classifyCalledJobs(pages []calledJobPage, id int64, attempt int, branch, he
 func readPRChecksWithCalled(ctx context.Context, runner ghRunner, repo string, pr int, headSHA string, required []resolvedRequiredGate) ([]checkRollup, error) {
 	files := make([]string, 0, len(required))
 	for _, gate := range required {
-		if _, ok := prplanmanifest.PRWorkflowStem(gate.WorkflowFile); ok {
+		if _, ok := manifest.PRWorkflowStem(gate.WorkflowFile); ok {
 			files = append(files, gate.WorkflowFile)
 		}
 	}
-	if err := prplanmanifest.ValidatePRWorkflowCallerStems(files); err != nil {
+	if err := manifest.ValidatePRWorkflowCallerStems(files); err != nil {
 		return nil, err
 	}
 	rollup, err := readPRChecks(ctx, runner, repo, pr)

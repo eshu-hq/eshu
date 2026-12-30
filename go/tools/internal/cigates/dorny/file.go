@@ -98,6 +98,18 @@ func dornyFiltersFile(path string) (map[string][]string, bool, string, error) {
 	return nil, false, "", nil
 }
 
+// dornyFilters returns the parsed "key -> path glob list" map from the first
+// dorny/paths-filter step found in raw, or nil if no such step is present or
+// its filters block does not parse. A workflow with no such step (true for
+// most workflows) returns nil so callers skip it rather than false-erroring.
+//
+// Jobs are visited in sorted key order and steps in document order, so
+// "first" is deterministic even now that the code-gated workflows host a
+// second dorny step. Callers that need the lockstep step must select it by
+// filter key with DornyFilterStepWithKey, never by position: Go randomises
+// map iteration, so positional selection would silently vary run to run,
+// the same randomised-iteration hazard ifGatedFilterKeys reports as
+// ambiguous rather than guessing at (#6145 review).
 func dornyFilters(raw []byte) (map[string][]string, bool, string) {
 	steps := DornyFilterSteps(raw)
 	if len(steps) == 0 {
@@ -111,7 +123,22 @@ func FiltersFileWithJob(path string) (map[string][]string, bool, string, error) 
 	return dornyFiltersFile(path)
 }
 
-// DornyFilters returns the parsed filter map from the first paths-filter step.
+// DornyFilters returns the parsed "filter key -> path glob list" map from the
+// first dorny/paths-filter step in the raw workflow file bytes, taking the
+// jobs in sorted key order, plus whether that step sets
+// `predicate-quantifier: every`. The map is nil when no such step is present
+// or its filters block does not parse. The evidence-continuity
+// trigger-coverage self-check uses DornyFiltersFile to resolve file
+// references in workflows. Callers that need to distinguish "no dorny step"
+// from "empty filters" must treat nil as absent and fail loudly rather than
+// skip.
+//
+// The quantifier flag is part of the contract, not a detail: under dorny's
+// default ("some") a file is selected when ANY pattern matches, but under
+// `every` it is selected only when ALL patterns match. A coverage proof built
+// on the ANY reading is unsound for an `every` filter, so callers proving
+// coverage with single-glob matching must fail loudly when every is true
+// rather than report coverage they did not prove.
 func DornyFilters(raw []byte) (map[string][]string, bool) {
 	filters, every, _ := dornyFilters(raw)
 	return filters, every

@@ -8,10 +8,10 @@ import (
 	"testing"
 )
 
-// This file was split out of trivyskipdirs_test.go to keep that file under
+// This file was split out of skipdirs_test.go to keep that file under
 // the package's 500-line-per-file limit,
-// the same reason trivyskipdirs_localscript_test.go and
-// trivyskipdirs_ci_test.go were split out earlier.
+// the same reason skipdirs_localscript_test.go and
+// skipdirs_ci_test.go were split out earlier.
 
 // containsCatchAllClaim reports whether s -- normalized to lowercase with
 // hyphens and spaces removed -- contains "catchall". It closes a spelling-

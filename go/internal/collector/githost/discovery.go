@@ -9,8 +9,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/githost/gitlab"
 	fsrepodiscovery "github.com/eshu-hq/eshu/go/internal/collector/discovery/repo"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost/gitlab"
 )
 
 // GitHubRepositoryRecord is one GitHub discovery candidate for repository

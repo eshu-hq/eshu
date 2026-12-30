@@ -4,13 +4,14 @@
 package cigates_test
 
 import (
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
 )
 
 // gitInitAndTrack turns a hermetic fixture tree into a git work tree and
@@ -151,8 +152,8 @@ func TestValidate_GlobTriggerMatchingTrackedFilePasses(t *testing.T) {
 //
 // Select matches triggers against CHANGED paths, and every caller supplies
 // files: `git diff --name-only` names files, and GitHub's pull-files response
-// names files. So globmatch.Match("go/internal/*", "go/tools/internal/cigates") is true
-// while globmatch.Match("go/internal/*", "go/tools/internal/cigates/globmatch/glob.go") is false, and
+// names files. So glob.Match("go/internal/*", "go/tools/internal/cigates") is true
+// while glob.Match("go/internal/*", "go/tools/internal/cigates/glob/match.go") is false, and
 // only the second is a question Select ever asks. Deriving ancestor directories
 // into the universe let "go/cmd/collector-**" sit in the committed registry as
 // the golden-corpus gate's only claim on the collector binaries while selecting
@@ -164,7 +165,7 @@ func TestValidate_GlobTriggerMatchingTrackedFilePasses(t *testing.T) {
 func TestValidate_GlobTriggerMatchingOnlyADirectoryFails(t *testing.T) {
 	t.Parallel()
 	root := hermeticGlobRepo(t)
-	writeTracked(t, root, "go/tools/internal/cigates/globmatch/glob.go")
+	writeTracked(t, root, "go/tools/internal/cigates/glob/match.go")
 	// "go/tools/internal/*" is four segments; the tracked file is five, so the only
 	// possible match is the directory "go/tools/internal/cigates" — which Select is
 	// never handed.
@@ -216,8 +217,8 @@ func TestValidate_GlobTriggerGlueingDoubleStarToASegmentFails(t *testing.T) {
 // literal half. #6055 stat-checked a literal trigger and accepted a directory
 // because os.Stat does, which is the assumption the glob half was then built to
 // match. It is wrong for the same reason and in the same way: selection is
-// handed file paths, and globmatch.Match("go/tools/internal/cigates",
-// "go/tools/internal/cigates/globmatch/glob.go") is false, so a literal trigger naming a
+// handed file paths, and glob.Match("go/tools/internal/cigates",
+// "go/tools/internal/cigates/glob/match.go") is false, so a literal trigger naming a
 // directory can never select its gate either.
 //
 // No trigger in the committed registry has this shape today (measured: 0 of
@@ -228,7 +229,7 @@ func TestValidate_GlobTriggerGlueingDoubleStarToASegmentFails(t *testing.T) {
 func TestValidate_LiteralTriggerNamingADirectoryFails(t *testing.T) {
 	t.Parallel()
 	root := hermeticGlobRepo(t)
-	writeTracked(t, root, "go/tools/internal/cigates/globmatch/glob.go")
+	writeTracked(t, root, "go/tools/internal/cigates/glob/match.go")
 	reg := globGate("go/tools/internal/cigates")
 
 	errs := reg.Validate(root)
@@ -242,7 +243,7 @@ func TestValidate_LiteralTriggerNamingADirectoryFails(t *testing.T) {
 
 	// The file the directory contains is still a perfectly good literal
 	// trigger: this rejects directories, not the literal shape.
-	if errs := globGate("go/tools/internal/cigates/globmatch/glob.go").Validate(root); len(errs) != 0 {
+	if errs := globGate("go/tools/internal/cigates/glob/match.go").Validate(root); len(errs) != 0 {
 		t.Fatalf("Validate() errors = %v, want none for a literal trigger naming a tracked file", errs)
 	}
 }

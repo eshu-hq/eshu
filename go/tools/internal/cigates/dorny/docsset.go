@@ -4,12 +4,13 @@
 package dorny
 
 import (
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/globmatch"
 	"slices"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/glob"
 )
 
-//go:generate ../../../scripts/generate-ci-lockstep.sh
+//go:generate ../../../../../scripts/generate-ci-lockstep.sh
 
 // docsSetPatterns is the CI docs set: changed paths that cannot affect
 // compiled, tested, or scanned behavior. It mirrors the dorny/paths-filter
@@ -40,7 +41,7 @@ var docsSetPatterns = []string{
 }
 
 // LockstepDocsPaths, the docs-set-shaped files whose content is an asserted Go
-// test input, lives in lockstep_manifest_generated.go: it is generated from
+// test input, lives in manifest_generated.go: it is generated from
 // the canonical specs/ci-docs-lockstep-paths.txt by
 // scripts/generate-ci-lockstep.sh (see the //go:generate directive above),
 // never hand-edited. TestDocsTestInputsStayCode discovers new test inputs.
@@ -53,7 +54,7 @@ func IsDocsSetPath(path string) bool {
 		return false
 	}
 	for _, pattern := range docsSetPatterns {
-		if globmatch.Match(pattern, path) {
+		if glob.Match(pattern, path) {
 			return true
 		}
 	}
@@ -167,7 +168,7 @@ func DocsSetSkipsGate(workflow, job string, changed []string) bool {
 // match docs-set paths alone. Selection for non-docs paths is unchanged, so a
 // PR mixing docs with code still runs the full set.
 func TriggerMatchesChangedPath(trigger, path string) bool {
-	if !globmatch.Match(trigger, path) {
+	if !glob.Match(trigger, path) {
 		return false
 	}
 	if !IsDocsSetPath(path) {

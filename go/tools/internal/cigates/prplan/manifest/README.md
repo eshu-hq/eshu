@@ -1,4 +1,4 @@
-# prplanmanifest
+# prplan/manifest
 
 Focused CI gate family split out of `go/tools/internal/cigates/`. The root
 `cigates` package composes these checks through `DriftCheck` and the

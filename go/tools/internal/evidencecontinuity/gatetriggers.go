@@ -5,13 +5,14 @@ package evidencecontinuity
 
 import (
 	"fmt"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/globmatch"
 	"os"
 	"path"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/glob"
 
 	"gopkg.in/yaml.v3"
 
@@ -127,7 +128,7 @@ const validatorPackageDir = "go/tools/internal/evidencecontinuity"
 //
 // The two categories above watch what the validator reads; neither watches what
 // it is built from. validateGateTriggerCoverage calls cigates.Load,
-// globmatch.Match, and dorny.DornyFiltersFile, so a semantic change to
+// glob.Match, and dorny.DornyFiltersFile, so a semantic change to
 // MatchGlob or DornyFiltersFile changes what gate_trigger_gap reports -- yet before
 // #6131's follow-up neither trigger set named go/tools/internal/cigates, so a
 // cigates-only edit never selected this gate. The validator's own package is
@@ -147,6 +148,11 @@ var validatorCodeDeps = []string{
 	// contract_test.go resolves the checkout root through reporoot (#13507).
 	"go/tools/internal/reporoot",
 	"go/tools/internal/cigates",
+	"go/tools/internal/cigates/dorny",
+	"go/tools/internal/cigates/glob",
+	"go/tools/internal/cigates/prewarm",
+	"go/tools/internal/cigates/prplan/manifest",
+	"go/tools/internal/cigates/trivy",
 	// cigates derives the generated collector output set (#10139) from the
 	// entrypoints manifest and generator.
 	"go/internal/collector/entrypoints",
@@ -299,10 +305,10 @@ func packageSourceProbes(dir string) []string {
 // probe. One glob must span them all: two globs that each match a different
 // probe do not prove any single pattern covers the set.
 func oneGlobMatchesAll(globs, probes []string) bool {
-	for _, glob := range globs {
+	for _, pattern := range globs {
 		all := true
 		for _, probe := range probes {
-			if !globmatch.Match(glob, probe) {
+			if !glob.Match(pattern, probe) {
 				all = false
 				break
 			}

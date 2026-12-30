@@ -236,4 +236,7 @@ func TestGenerateDirectiveRepoRootStaysInsideTheWorktree(t *testing.T) {
 	if strings.Contains(string(data), "-repo-root ../../..") {
 		t.Fatalf("generate.go passes -repo-root ../../.., which escapes the worktree:\n%s", data)
 	}
+	if !strings.Contains(string(data), "cd ../../../tools") {
+		t.Fatalf("generate.go must cd ../../../tools (go/tools from go/internal/facts/envelope):\n%s", data)
+	}
 }

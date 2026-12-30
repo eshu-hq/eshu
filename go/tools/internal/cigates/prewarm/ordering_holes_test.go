@@ -11,7 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prewarm"
 )
 
-// Split from prewarmordering_test.go (500-line cap): this file holds the
+// Split from ordering_test.go (500-line cap): this file holds the
 // round-2 review's blocking-hole cases 1-3, plus the live committed-tree
 // GREEN check. Shares buildPrewarmRepo/prewarmOrderingErrs with that file --
 // same package, same directory.

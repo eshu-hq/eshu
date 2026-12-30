@@ -4,13 +4,14 @@
 package cigates
 
 import (
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
 )
 
 var (

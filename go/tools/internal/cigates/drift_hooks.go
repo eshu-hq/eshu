@@ -17,7 +17,7 @@ import (
 // drift.go, which was at the repository's 500-line cap, when check 11
 // (checkCIScriptTriggerCoverage, now in cijobcoverage.go) pushed it over -- the same
 // class of split this package already applies elsewhere (see
-// scripttrigger.go's own header on trivyskipdirs.go). DriftCheck's own doc
+// scripttrigger.go's own header on skipdirs.go). DriftCheck's own doc
 // comment in drift.go remains the single source of truth for what checks 1
 // and 2 assert; this file only holds their implementation.
 

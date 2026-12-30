@@ -51,7 +51,7 @@ func trivyFilterPipelineLine(t *testing.T, content, label string) string {
 
 // TestCheckSkipDirsParity_FixtureHelperFilterMatchesRealHelper pins
 // single-source review P3-4: validHelperScriptBody's doc comment (in
-// trivyskipdirs_test.go) claims it "uses the same filters the real committed
+// skipdirs_test.go) claims it "uses the same filters the real committed
 // helper does" (#5925 F6), but that fixture is only ever fed to a Go
 // reference-counting check -- never executed -- so nothing enforced the
 // claim. If scripts/lib/trivy-skip-dirs.sh's real filters ever changed (a

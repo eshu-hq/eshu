@@ -5,12 +5,13 @@ package cigates
 
 import (
 	"fmt"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplanmanifest"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplan/manifest"
 
 	"gopkg.in/yaml.v3"
 )
@@ -102,7 +103,7 @@ func singleProducer(jobs map[string]ownershipJob, name string) string {
 // namesAppendGateDisplay reports whether an append_gate call whose display
 // argument is name sits in the steps of job key or of a job it directly needs.
 func namesAppendGateDisplay(jobs map[string]ownershipJob, key, name string) bool {
-	sources := append([]string{key}, prplanmanifest.JobNeeds(jobs[key].Needs)...)
+	sources := append([]string{key}, manifest.JobNeeds(jobs[key].Needs)...)
 	for _, source := range sources {
 		for _, m := range appendGateDisplayRE.FindAllStringSubmatch(jobs[source].text, -1) {
 			if m[1] == name {

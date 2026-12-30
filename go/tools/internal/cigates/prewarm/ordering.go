@@ -46,10 +46,14 @@ type Step struct {
 	Shell           string            `yaml:"shell"`
 }
 
+// Job is the minimal shape this check reads from one workflow job: its steps,
+// in document order.
 type Job struct {
 	Steps []Step `yaml:"steps"`
 }
 
+// WorkflowFile is the minimal shape this check reads from a workflow file:
+// its jobs by job key.
 type WorkflowFile struct {
 	Jobs map[string]Job `yaml:"jobs"`
 }

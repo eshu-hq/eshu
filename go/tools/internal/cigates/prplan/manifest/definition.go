@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package prplanmanifest
+package manifest
 
 import (
 	"bytes"
@@ -194,6 +194,8 @@ func hasWorkflowEvent(on *yaml.Node, name string) bool {
 	return false
 }
 
+// ParsePRJobNeeds reads one job's `needs` value (scalar, sequence, or absent)
+// into the job keys it depends on, rejecting any other YAML shape.
 func ParsePRJobNeeds(node *yaml.Node) ([]string, error) {
 	switch node.Kind {
 	case 0:

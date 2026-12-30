@@ -35,7 +35,7 @@
 // source_service for the security-finding and vulnerability-posture kinds, or
 // a fixed service (trustedadvisor) for sole-loader-only kinds that carry no
 // payload service key. Each row is rebound to the new generation
-// through envelope.InternalFromSDKFact, so its fact_id follows the host
+// through factenvelope.InternalFromSDKFact, so its fact_id follows the host
 // formula. Payload, stable key, schema version, source reference,
 // observed_at, and tombstone flag stay byte-identical. A row whose (kind,
 // stable key) the claim already emitted is skipped. The host passes an Admit

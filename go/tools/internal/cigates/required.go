@@ -5,10 +5,11 @@ package cigates
 
 import (
 	"fmt"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
 )
 
 // RequiredGate is one deduplicated GitHub Actions job that must succeed for

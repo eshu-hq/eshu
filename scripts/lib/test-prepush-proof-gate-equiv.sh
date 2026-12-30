@@ -133,23 +133,23 @@ test_equiv_js_test_support_dir() {
 test_equiv_lockstep_manifest() {
   local dir="${tmp_root}/lockstep-alone" out="${tmp_root}/lockstep-alone.out"
   init_fixture_repo "${dir}"
-  mkdir -p "${dir}/go/tools/internal/cigates"
-  printf 'package cigates\nvar lockstepDocsPaths = []string{"a"}\n' >"${dir}/go/tools/internal/cigates/lockstep_manifest_generated.go"
+  mkdir -p "${dir}/go/tools/internal/cigates/dorny"
+  printf 'package dorny\nvar lockstepDocsPaths = []string{"a"}\n' >"${dir}/go/tools/internal/cigates/dorny/manifest_generated.go"
   commit_all "${dir}" "hand-edit lockstep generated go alone"
-  expect_fail "${dir}" "${out}" "lockstep_manifest_generated.go alone" "[FAIL] focused-tests" "lockstep_manifest_generated.go"
+  expect_fail "${dir}" "${out}" "manifest_generated.go alone" "[FAIL] focused-tests" "manifest_generated.go"
 
   dir="${tmp_root}/lockstep-paired" out="${tmp_root}/lockstep-paired.out"
   init_fixture_repo "${dir}"
-  mkdir -p "${dir}/go/tools/internal/cigates" "${dir}/specs"
-  printf 'package cigates\nvar lockstepDocsPaths = []string{"a"}\n' >"${dir}/go/tools/internal/cigates/lockstep_manifest_generated.go"
+  mkdir -p "${dir}/go/tools/internal/cigates/dorny" "${dir}/specs"
+  printf 'package dorny\nvar lockstepDocsPaths = []string{"a"}\n' >"${dir}/go/tools/internal/cigates/dorny/manifest_generated.go"
   printf 'a\n' >"${dir}/specs/ci-docs-lockstep-paths.txt"
   commit_all "${dir}" "paired lockstep manifest"
-  expect_pass "${dir}" "${out}" "paired lockstep_manifest_generated.go"
+  expect_pass "${dir}" "${out}" "paired manifest_generated.go"
 
   dir="${tmp_root}/lockstep-gen-untested" out="${tmp_root}/lockstep-gen-untested.out"
   init_fixture_repo "${dir}"
-  mkdir -p "${dir}/go/tools/internal/cigates" "${dir}/specs"
-  printf 'package cigates\nvar lockstepDocsPaths = []string{"a"}\n' >"${dir}/go/tools/internal/cigates/lockstep_manifest_generated.go"
+  mkdir -p "${dir}/go/tools/internal/cigates/dorny" "${dir}/specs"
+  printf 'package dorny\nvar lockstepDocsPaths = []string{"a"}\n' >"${dir}/go/tools/internal/cigates/dorny/manifest_generated.go"
   printf 'a\n' >"${dir}/specs/ci-docs-lockstep-paths.txt"
   printf '#!/usr/bin/env bash\nexit 0\n' >"${dir}/scripts/generate-ci-lockstep.sh"
   commit_all "${dir}" "untested generate-ci-lockstep.sh"
@@ -157,17 +157,17 @@ test_equiv_lockstep_manifest() {
 
   dir="${tmp_root}/lockstep-deleted-manifest" out="${tmp_root}/lockstep-deleted-manifest.out"
   init_fixture_repo "${dir}"
-  mkdir -p "${dir}/go/tools/internal/cigates" "${dir}/specs"
-  printf 'package cigates\nvar lockstepDocsPaths = []string{"a"}\n' >"${dir}/go/tools/internal/cigates/lockstep_manifest_generated.go"
+  mkdir -p "${dir}/go/tools/internal/cigates/dorny" "${dir}/specs"
+  printf 'package dorny\nvar lockstepDocsPaths = []string{"a"}\n' >"${dir}/go/tools/internal/cigates/dorny/manifest_generated.go"
   printf 'a\n' >"${dir}/specs/ci-docs-lockstep-paths.txt"
-  git_in "${dir}" add go/tools/internal/cigates/lockstep_manifest_generated.go specs/ci-docs-lockstep-paths.txt
+  git_in "${dir}" add go/tools/internal/cigates/dorny/manifest_generated.go specs/ci-docs-lockstep-paths.txt
   git_in "${dir}" commit -q -m "base lockstep"
   git_in "${dir}" update-ref refs/remotes/origin/main HEAD
   git_in "${dir}" rm -q specs/ci-docs-lockstep-paths.txt
-  printf 'package cigates\nvar lockstepDocsPaths = []string{"b"}\n' >"${dir}/go/tools/internal/cigates/lockstep_manifest_generated.go"
+  printf 'package dorny\nvar lockstepDocsPaths = []string{"b"}\n' >"${dir}/go/tools/internal/cigates/dorny/manifest_generated.go"
   commit_all "${dir}" "delete lockstep manifest while editing generated go"
   expect_fail "${dir}" "${out}" "deleted lockstep manifest does not exempt generated go" \
-    "[FAIL] focused-tests" "go/tools/internal/cigates/lockstep_manifest_generated.go"
+    "[FAIL] focused-tests" "go/tools/internal/cigates/dorny/manifest_generated.go"
 }
 
 test_equiv_go_cases() {

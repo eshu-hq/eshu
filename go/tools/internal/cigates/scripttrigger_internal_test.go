@@ -26,7 +26,7 @@ import (
 //
 // package cigates (not cigates_test) so this test can call the unexported
 // sourcedScripts directly, the same internal-test-package pattern
-// trivyskipdirs_pipefail_test.go already uses in this directory.
+// skipdirs_pipefail_test.go already uses in this directory.
 func TestSourcedScripts_PathEscapeRejected(t *testing.T) {
 	t.Parallel()
 

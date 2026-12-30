@@ -5,13 +5,14 @@ package cigates
 
 import (
 	"fmt"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/globmatch"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/glob"
 
 	"gopkg.in/yaml.v3"
 )
@@ -37,47 +38,6 @@ type pathFilterJob struct {
 
 type pathFilterWorkflowFile struct {
 	Jobs map[string]pathFilterJob `yaml:"jobs"`
-}
-
-// DornyFilters returns the parsed "filter key -> path glob list" map from the
-// first dorny/paths-filter step in the raw workflow file bytes, taking the jobs
-// in sorted key order, plus whether that step sets
-// `predicate-quantifier: every`. The map is nil when
-// no such step is present or its filters block does not parse. It is the
-// exported face of dornyFilters for inline filter data. The evidence-continuity
-// trigger-coverage self-check uses DornyFiltersFile to resolve file references
-// in workflows. Callers that need to distinguish "no dorny step" from "empty
-// filters" must treat nil as absent and fail loudly rather than skip.
-//
-// The quantifier flag is part of the contract, not a detail: under dorny's
-// default ("some") a file is selected when ANY pattern matches, but under
-// `every` it is selected only when ALL patterns match. A coverage proof built
-// on the ANY reading is unsound for an `every` filter, so callers proving
-// coverage with single-glob matching must fail loudly when every is true
-// rather than report coverage they did not prove.
-func DornyFilters(raw []byte) (filters map[string][]string, every bool) {
-	filters, every, _ = dornyFilters(raw)
-	return filters, every
-}
-
-// dornyFilters returns the parsed "key -> path glob list" map from the first
-// dorny/paths-filter step found in raw, or nil if no such step is present or
-// its filters block does not parse. A workflow with no such step (true for
-// most workflows) returns nil so callers skip it rather than false-erroring.
-//
-// Jobs are visited in sorted key order and steps in document order, so
-// "first" is deterministic even now that the code-gated workflows host a
-// second dorny step. Callers that need the lockstep step must select it by
-// filter key with DornyFilterStepWithKey, never by position: Go randomises
-// map iteration, so positional selection would silently vary run to run,
-// the same randomised-iteration hazard ifGatedFilterKeys reports as
-// ambiguous rather than guessing at (#6145 review).
-func dornyFilters(raw []byte) (map[string][]string, bool, string) {
-	steps := dorny.DornyFilterSteps(raw)
-	if len(steps) == 0 {
-		return nil, false, ""
-	}
-	return steps[0].Filters, steps[0].Every, steps[0].Job
 }
 
 // appendGateKeysByDisplay returns two maps parsed from every append_gate call
@@ -241,9 +201,9 @@ func ifGatedFilterKeys(raw []byte, filters map[string][]string, hostJob string) 
 // parity (#5546 review).
 func matchesDornyPattern(pattern, path string) bool {
 	if negated, ok := strings.CutPrefix(pattern, "!"); ok {
-		return !globmatch.Match(negated, path)
+		return !glob.Match(negated, path)
 	}
-	return globmatch.Match(pattern, path)
+	return glob.Match(pattern, path)
 }
 
 // matchesDornyFilter reports whether path is selected by a filter key's whole

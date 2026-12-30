@@ -6,9 +6,6 @@ package ssmhost
 import (
 	"testing"
 	"time"
-
-	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 )
 
 func TestExtractAndAssessHosts(t *testing.T) {
@@ -16,9 +13,9 @@ func TestExtractAndAssessHosts(t *testing.T) {
 
 	now := time.Date(2026, time.May, 1, 12, 0, 0, 0, time.UTC)
 	capture := now.Add(-10 * time.Minute).Format(time.RFC3339)
-	appEnv := facts.Envelope{
+	appEnv := Envelope{
 		FactID:     "app-1",
-		FactKind:   cloud.SSMHostApplicationFactKind,
+		FactKind:   ApplicationFactKind,
 		ObservedAt: now,
 		Payload: map[string]any{
 			"partition":      "aws",
@@ -33,9 +30,9 @@ func TestExtractAndAssessHosts(t *testing.T) {
 			"version":        "3.0.1",
 		},
 	}
-	platEnv := facts.Envelope{
+	platEnv := Envelope{
 		FactID:     "plat-1",
-		FactKind:   cloud.SSMHostPlatformFactKind,
+		FactKind:   PlatformFactKind,
 		ObservedAt: now,
 		Payload: map[string]any{
 			"partition":        "aws",
@@ -52,7 +49,7 @@ func TestExtractAndAssessHosts(t *testing.T) {
 		},
 	}
 
-	apps, platforms, quarantined, err := ExtractObservations([]facts.Envelope{appEnv}, []facts.Envelope{platEnv})
+	apps, platforms, quarantined, err := ExtractObservations([]Envelope{appEnv}, []Envelope{platEnv})
 	if err != nil {
 		t.Fatalf("ExtractObservations() error = %v", err)
 	}

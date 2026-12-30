@@ -19,9 +19,6 @@ var contractAllowedInternalPrefixes = []string{
 	"github.com/eshu-hq/eshu/go/internal/contract",
 	"github.com/eshu-hq/eshu/go/internal/scope",
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype",
-	// go/internal/facts is the Layer 0 durable fact model (see go/internal/README.md);
-	// contract/aws/ssmhost decodes those envelopes, so it may import it.
-	"github.com/eshu-hq/eshu/go/internal/facts",
 }
 
 func isAllowedContractImport(imp string) bool {

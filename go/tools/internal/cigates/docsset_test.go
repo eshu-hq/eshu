@@ -4,14 +4,15 @@
 package cigates
 
 import (
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/globmatch"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/glob"
 )
 
 func TestIsDocsSetPath(t *testing.T) {
@@ -290,7 +291,7 @@ func TestLockstepPathsMatchManifest(t *testing.T) {
 
 func TestTriggerMatchesChangedPathKeepsMixedPRsWhole(t *testing.T) {
 	t.Parallel()
-	if !globmatch.Match("go/**", "go/cmd/collector-git/README.md") {
+	if !glob.Match("go/**", "go/cmd/collector-git/README.md") {
 		t.Fatal("sanity: go/** must still glob-match the README at the matcher level")
 	}
 	gate := Gate{Triggers: []string{"go/**"}}

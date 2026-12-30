@@ -4,22 +4,23 @@
 package cigates
 
 import (
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplanmanifest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplan/manifest"
 )
 
-func loadAllCallableFragments(t *testing.T, root string) []prplanmanifest.PRWorkflowDefinition {
+func loadAllCallableFragments(t *testing.T, root string) []manifest.PRWorkflowDefinition {
 	t.Helper()
 	dir := filepath.Join(root, "specs", "ci-pr-workflows.d")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatalf("read %s: %v", dir, err)
 	}
-	var defs []prplanmanifest.PRWorkflowDefinition
+	var defs []manifest.PRWorkflowDefinition
 	for _, entry := range entries {
 		if entry.IsDir() || (!strings.HasSuffix(entry.Name(), ".yml") && !strings.HasSuffix(entry.Name(), ".yaml")) {
 			continue
@@ -28,7 +29,7 @@ func loadAllCallableFragments(t *testing.T, root string) []prplanmanifest.PRWork
 		if err != nil {
 			t.Fatalf("read %s: %v", entry.Name(), err)
 		}
-		parsed, err := prplanmanifest.ParsePRPlanFragment(raw)
+		parsed, err := manifest.ParsePRPlanFragment(raw)
 		if err != nil {
 			t.Fatalf("parse %s: %v", entry.Name(), err)
 		}

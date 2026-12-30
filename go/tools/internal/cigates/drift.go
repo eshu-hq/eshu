@@ -5,13 +5,14 @@ package cigates
 
 import (
 	"fmt"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prewarm"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/trivy"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prewarm"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/trivy"
 
 	"gopkg.in/yaml.v3"
 )

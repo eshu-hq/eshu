@@ -7,8 +7,8 @@ import (
 	"io"
 	"time"
 
-	extensionconformance "github.com/eshu-hq/eshu/go/internal/conformance/extension"
 	componentindex "github.com/eshu-hq/eshu/go/internal/collector/discovery/component"
+	extensionconformance "github.com/eshu-hq/eshu/go/internal/conformance/extension"
 	componentcore "github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 

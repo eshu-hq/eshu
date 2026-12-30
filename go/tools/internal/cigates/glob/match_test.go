@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package globmatch_test
+package glob_test
 
 import (
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/globmatch"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/glob"
 )
 
 func TestMatch(t *testing.T) {
@@ -72,7 +72,7 @@ func TestMatch(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := globmatch.Match(tc.pattern, tc.path)
+			got := glob.Match(tc.pattern, tc.path)
 			if got != tc.want {
 				t.Errorf("Match(%q, %q) = %v; want %v", tc.pattern, tc.path, got, tc.want)
 			}
@@ -132,7 +132,7 @@ func TestMatchGlob_NoMatchIsBoundedOnAdversarialPattern(t *testing.T) {
 			t.Parallel()
 			const budget = 2 * time.Second
 			done := make(chan bool, 1)
-			go func() { done <- globmatch.Match(tc.pattern, tc.path) }()
+			go func() { done <- glob.Match(tc.pattern, tc.path) }()
 			select {
 			case got := <-done:
 				if got {

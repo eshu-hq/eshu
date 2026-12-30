@@ -6,8 +6,9 @@ package main
 import (
 	"flag"
 	"fmt"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
 	"os"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
 )
 
 // --- generate-leaf-filters subcommand ---

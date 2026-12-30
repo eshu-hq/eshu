@@ -12,7 +12,7 @@ directories and leaves `factimpact.Kinds()` untouched.
 
 This package owns parameterized last-capture Postgres fact-envelope queries,
 cursor pagination over `fact_records`, repeatable-read snapshot coordination, and
-typed per-host inventory indexing over `go/internal/reducer/ssmhost`. It does
+typed per-host inventory indexing over `go/internal/contract/aws/ssmhost`. It does
 not write Cypher nodes or edges, mutate `fact_records`, classify CVEs/PURLs, or
 hard-code raw payload keys in Go reads outside SQL JSONB filter predicates.
 
@@ -32,8 +32,8 @@ See `doc.go` for the full godoc contract.
 - `go/internal/storage/postgres/db` — `Queryer`, `Rows`, `ReadOnlyRepeatableReadBeginner`, and `ReadSnapshotBeginner` interfaces
 - `go/internal/storage/postgres/array` and `filters` — Postgres `text[]` array values and input normalization
 - `go/internal/storage/postgres/facts/payload` — raw JSONB envelope payload unmarshaling (`payloadstore.UnmarshalFactPayload`)
-- `go/internal/reducer/ssmhost` and `go/internal/facts/cloud` — typed SSM application/platform decoding and stream freshness verdicts
-- `go/internal/facts` and `go/internal/reducer/factdecode` — canonical `Envelope` and `QuarantinedFact` types
+- `go/internal/contract/aws/ssmhost` and `go/internal/facts/cloud` — typed SSM application/platform decoding and stream freshness verdicts
+- `go/internal/facts` and `go/internal/contract/fact/decode` — canonical `Envelope` and `QuarantinedFact` types
 
 ## Last complete capture
 

@@ -5,12 +5,13 @@ package cigates
 
 import (
 	"errors"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplanmanifest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplan/manifest"
 
 	"gopkg.in/yaml.v3"
 )
@@ -183,23 +184,23 @@ workflows:
 
 	t.Run("wraps yaml error on malformed trailing document", func(t *testing.T) {
 		t.Parallel()
-		_, err := prplanmanifest.ParsePRPlanFragment([]byte(base + "---\n[unterminated\n"))
+		_, err := manifest.ParsePRPlanFragment([]byte(base + "---\n[unterminated\n"))
 		if err == nil {
-			t.Fatal("prplanmanifest.ParsePRPlanFragment() error = nil, want trailing YAML error")
+			t.Fatal("manifest.ParsePRPlanFragment() error = nil, want trailing YAML error")
 		}
 		if errors.Unwrap(err) == nil {
-			t.Fatalf("prplanmanifest.ParsePRPlanFragment() error = %v, want wrapped YAML error", err)
+			t.Fatalf("manifest.ParsePRPlanFragment() error = %v, want wrapped YAML error", err)
 		}
 	})
 
 	t.Run("extra valid document has clean message without nil", func(t *testing.T) {
 		t.Parallel()
-		_, err := prplanmanifest.ParsePRPlanFragment([]byte(base + "---\nextra: true\n"))
+		_, err := manifest.ParsePRPlanFragment([]byte(base + "---\nextra: true\n"))
 		if err == nil {
-			t.Fatal("prplanmanifest.ParsePRPlanFragment() error = nil, want extra document error")
+			t.Fatal("manifest.ParsePRPlanFragment() error = nil, want extra document error")
 		}
 		if strings.Contains(err.Error(), "%!w") || strings.Contains(err.Error(), "<nil>") {
-			t.Fatalf("prplanmanifest.ParsePRPlanFragment() error = %q, must not contain %%!w or <nil>", err.Error())
+			t.Fatalf("manifest.ParsePRPlanFragment() error = %q, must not contain %%!w or <nil>", err.Error())
 		}
 	})
 }

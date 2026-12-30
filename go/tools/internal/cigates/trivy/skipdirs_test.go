@@ -11,7 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/tools/internal/cigates/trivy"
 )
 
-// This file, trivyskipdirs_helper_test.go, and trivyskipdirs_ci_test.go cover
+// This file, skipdirs_helper_test.go, and skipdirs_ci_test.go cover
 // CheckSkipDirsParity's four assertions after #5925's redesign and
 // #5927's tightening: the specs file is well-formed, scripts/lib/trivy-skip-dirs.sh
 // (the shared derivation helper) references it exactly once,
@@ -19,7 +19,7 @@ import (
 // calls the function it defines (trivy_skip_dirs_csv) exactly once -- not
 // merely mentions the helper's path -- and the CI workflow's trivy-fs step is
 // wired to a step held to that same source-and-call proof. See
-// trivyskipdirs.go's package doc and README.md for the narrative, including
+// skipdirs.go's package doc and README.md for the narrative, including
 // the wiring-not-value-flow boundary this check deliberately stops at.
 
 // driftFor returns the first DriftCheck error mentioning trivy skip-dirs, or
@@ -132,8 +132,8 @@ func TestCheckSkipDirsParity_RealRepoMatches(t *testing.T) {
 
 // TestCheckSkipDirsParity_ValidQuadrupleClean pins the synthetic happy path:
 // four artifacts that satisfy every assertion must not drift. This is the
-// fixture every other test in this file, trivyskipdirs_helper_test.go, and
-// trivyskipdirs_ci_test.go perturbs one field of at a time.
+// fixture every other test in this file, skipdirs_helper_test.go, and
+// skipdirs_ci_test.go perturbs one field of at a time.
 func TestCheckSkipDirsParity_ValidQuadrupleClean(t *testing.T) {
 	t.Parallel()
 
@@ -376,7 +376,7 @@ func TestCheckSkipDirsParity_SpecsFileEmptyNormalizingEntryFailsLoudly(t *testin
 }
 
 // containsCatchAllClaim (used above) and its own pinning test,
-// TestContainsCatchAllClaim, live in trivyskipdirs_catchallclaim_test.go --
+// TestContainsCatchAllClaim, live in skipdirs_catchallclaim_test.go --
 // split out to keep this file under the package's 500-line-per-file limit.
 
 // TestCheckSkipDirsParity_SpecsFileTrailingCommentEntryFailsLoudly pins

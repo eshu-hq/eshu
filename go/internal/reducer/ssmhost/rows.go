@@ -7,11 +7,11 @@ import (
 	"sort"
 	"time"
 
+	factsssm "github.com/eshu-hq/eshu/go/internal/contract/aws/ssmhost"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	factsssm "github.com/eshu-hq/eshu/go/internal/contract/aws/ssmhost"
 )
 
 // ReportedWithRelationship is the closed single-member relationship
@@ -40,7 +40,15 @@ type PlatformObservation = factsssm.PlatformObservation
 // ExtractObservations decodes admitted SSM fact envelopes into typed
 // observations.
 func ExtractObservations(appEnvelopes, platformEnvelopes []facts.Envelope) ([]ApplicationObservation, []PlatformObservation, []factdecode.QuarantinedFact, error) {
-	return factsssm.ExtractObservations(appEnvelopes, platformEnvelopes)
+	return factsssm.ExtractObservations(envelopeViews(appEnvelopes), envelopeViews(platformEnvelopes))
+}
+
+func envelopeViews(envelopes []facts.Envelope) []factsssm.Envelope {
+	views := make([]factsssm.Envelope, 0, len(envelopes))
+	for _, env := range envelopes {
+		views = append(views, envelopeView(env))
+	}
+	return views
 }
 
 // CommittedHost is the projection the graph already holds for one host: the

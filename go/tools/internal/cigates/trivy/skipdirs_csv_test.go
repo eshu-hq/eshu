@@ -27,7 +27,7 @@ import (
 // required_workflow_test.go already uses in this directory.
 //
 // Shelling out to bash here does not revisit the "prove wiring, not value
-// flow" boundary trivyskipdirs.go's package doc and README.md draw for
+// flow" boundary skipdirs.go's package doc and README.md draw for
 // CheckSkipDirsParity itself: that boundary is about what the
 // PRODUCTION drift check (Select/Validate/DriftCheck, which must stay a
 // pure, hermetic, network/Docker/credential-free function) is allowed to

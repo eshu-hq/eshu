@@ -5,8 +5,9 @@ package cigates
 
 import (
 	"fmt"
+
 	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/globmatch"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/glob"
 )
 
 // Selection describes whether a gate was selected for the current run,
@@ -158,7 +159,7 @@ func (r *Registry) pathCovered(p string, want map[Category]struct{}, tier Tier) 
 			continue
 		}
 		for _, trig := range g.Triggers {
-			if globmatch.Match(trig, p) {
+			if glob.Match(trig, p) {
 				return true
 			}
 		}
@@ -274,7 +275,7 @@ func (g Gate) ShouldRunSelfTest(changed []string) bool {
 	}
 	for _, trigger := range g.SelfTestTriggers {
 		for _, path := range changed {
-			if globmatch.Match(trigger, path) {
+			if glob.Match(trigger, path) {
 				return true
 			}
 		}

@@ -7,4 +7,3 @@ f569b85994	go/tools/cmd/ifa	go/internal/collector	prod	later	3446e9f628d38b2fe4b
 f73e74a18a	go/internal/storage/postgres/iamcantargets	go/internal/facts/cloud	prod	birth	50e804f9482c8b2b24f863409974c46ce3ae7d11:go/internal/storage/postgres/iamcantargets/store.go	-
 018bdfb41e	go/internal/storage/postgres/readiness/wait	go/pkg/log	prod	later	8d1668154bf63b9b3b22aac430029deba964e844:go/internal/storage/postgres/readiness/wait/store.go	-
 983e304fb7	go/internal/testutil/postgresproof	go/internal/storage/postgres/infra/inventory	prod	birth	a1e5359e81ba4e3f8ced2421a9929a88c73bd42e:go/internal/testutil/postgresproof/database.go	-
-cf9956f504	go/internal/facts/envelope	go/internal/facts	prod	later	3a4ea455f7:go/internal/facts/envelope/adapter_generated.go	#13610
