@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/security/alerts/reconciliation"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
@@ -216,5 +217,98 @@ WHERE scope_id = $1 AND generation_id = 'gen-1' AND fact_id = 'fact:a1'`, scopeI
 	}
 	if got := countAlertRowsForScopeGen(ctx, t, sqlDB, scopeID, "gen-3"); got != 0 {
 		t.Fatalf("rows remaining after ON DELETE CASCADE = %d, want 0", got)
+	}
+
+	// 6. Prove migration 006 backfills pre-004 active security_alert facts
+	// idempotently without overwriting existing read-model rows or pulling in
+	// superseded, tombstoned, or non-security_alert rows.
+	backfillScope := "security-alert:github:org:backfill-live"
+	seedAlertScopeGenLive(ctx, t, sqlDB, backfillScope, "gen-old", "gen-old", now)
+	seedAlertScopeGenLive(ctx, t, sqlDB, backfillScope, "gen-cur", "gen-cur", now.Add(time.Minute))
+	if _, err := sqlDB.ExecContext(ctx, `
+INSERT INTO ingestion_scopes (
+    scope_id, scope_kind, source_system, source_key, collector_kind, partition_key,
+    observed_at, ingested_at, status, active_generation_id, payload
+) VALUES ('repo:non-alert', 'repository', 'git', 'repo:non-alert', 'git', 'repo:non-alert', $1, $1, 'active', 'gen-repo', '{}'::jsonb)`, now); err != nil {
+		t.Fatalf("seed non-alert scope: %v", err)
+	}
+	if _, err := sqlDB.ExecContext(ctx, `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, activated_at, status, payload)
+VALUES ('gen-repo', 'repo:non-alert', 'sync', $1, $1, $1, 'active', '{}'::jsonb)`, now); err != nil {
+		t.Fatalf("seed non-alert generation: %v", err)
+	}
+	insertFact := func(factID, sID, gID string, tombstone bool, payload string) {
+		t.Helper()
+		if _, err := sqlDB.ExecContext(ctx, `
+INSERT INTO fact_records (
+    fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+    source_fact_key, source_confidence, is_tombstone, observed_at, ingested_at,
+    payload, domain_family
+) VALUES (
+    $1, $2, $3, 'reducer_security_alert_reconciliation', $1, 'github_dependabot',
+    $1, 'inferred', $4, $5, $5, $6::jsonb, 'reducer_derived'
+)`, factID, sID, gID, tombstone, now, payload); err != nil {
+			t.Fatalf("seed fact %s: %v", factID, err)
+		}
+	}
+	// Pre-existing materialized row in gen-cur (must survive ON CONFLICT DO NOTHING).
+	if _, err := store.UpsertGenerationRows(ctx, []reconciliation.Row{
+		sampleAlertRow(backfillScope, "gen-cur", "fact:already", "1", now),
+	}); err != nil {
+		t.Fatalf("seed already-materialized row: %v", err)
+	}
+	insertFact("fact:already", backfillScope, "gen-cur", false, `{"provider":"github_dependabot","provider_alert_id":"1","provider_alert_number":1,"repository_id":"repo:acme/other","package_id":"npm:other","provider_state":"dismissed","reconciliation_status":"dismissed","cve_ids":["CVE-2099-0001"],"ghsa_ids":[]}`)
+	// Missing active fact that 006 must backfill with trimmed/unique-sorted arrays.
+	insertFact("fact:missing", backfillScope, "gen-cur", false, `{"provider":" github_dependabot ","provider_alert_id":"2","provider_alert_number":2,"provider_repository_id":"security-alert:github:acme/app","repository_id":" repo:acme/app ","package_id":"npm:lodash","provider_state":"open","reconciliation_status":"matched","source_freshness":"active","collection_coverage_state":"complete","cve_ids":[" CVE-2026-2 ","CVE-2026-1","CVE-2026-2",""],"ghsa_ids":["GHSA-2","GHSA-1","GHSA-2"]}`)
+	// Excluded rows: superseded generation, tombstone, and non-security_alert scope.
+	insertFact("fact:superseded", backfillScope, "gen-old", false, `{"provider":"github_dependabot","provider_alert_id":"3","reconciliation_status":"matched"}`)
+	insertFact("fact:tombstone", backfillScope, "gen-cur", true, `{"provider":"github_dependabot","provider_alert_id":"4","reconciliation_status":"matched"}`)
+	insertFact("fact:non-alert", "repo:non-alert", "gen-repo", false, `{"provider":"github_dependabot","provider_alert_id":"5","reconciliation_status":"matched"}`)
+
+	var backfillSQL string
+	for _, def := range migrations.BootstrapDefinitions() {
+		if strings.HasSuffix(def.Path, "006_security_alert_reconciliations_current_backfill.sql") {
+			backfillSQL = def.SQL
+			break
+		}
+	}
+	if backfillSQL == "" {
+		t.Fatal("006 backfill migration SQL not found")
+	}
+	// Run twice to prove ON CONFLICT DO NOTHING idempotency.
+	for attempt := 1; attempt <= 2; attempt++ {
+		if _, err := sqlDB.ExecContext(ctx, backfillSQL); err != nil {
+			t.Fatalf("execute 006 backfill attempt %d: %v", attempt, err)
+		}
+	}
+	if got := countAlertRowsForScopeGen(ctx, t, sqlDB, backfillScope, "gen-cur"); got != 2 {
+		t.Fatalf("backfilled gen-cur rows = %d, want 2 (already + missing, no tombstone)", got)
+	}
+	if got := countAlertRowsForScopeGen(ctx, t, sqlDB, backfillScope, "gen-old"); got != 0 {
+		t.Fatalf("backfilled superseded gen-old rows = %d, want 0", got)
+	}
+	if got := countAlertRowsForScopeGen(ctx, t, sqlDB, "repo:non-alert", "gen-repo"); got != 0 {
+		t.Fatalf("backfilled non-security_alert scope rows = %d, want 0", got)
+	}
+	var gotStatus, gotProvider, gotRepo string
+	var gotCVEsOK, gotGHSAsOK bool
+	if err := sqlDB.QueryRowContext(ctx, `
+SELECT reconciliation_status FROM security_alert_reconciliations_current
+WHERE scope_id = $1 AND generation_id = 'gen-cur' AND fact_id = 'fact:already'`, backfillScope).Scan(&gotStatus); err != nil {
+		t.Fatalf("read preserved row: %v", err)
+	}
+	if gotStatus != "matched" {
+		t.Fatalf("already-materialized row status = %q, want preserved \"matched\"", gotStatus)
+	}
+	if err := sqlDB.QueryRowContext(ctx, `
+SELECT provider, repository_id,
+       cve_ids = ARRAY['CVE-2026-1','CVE-2026-2']::text[],
+       ghsa_ids = ARRAY['GHSA-1','GHSA-2']::text[]
+FROM security_alert_reconciliations_current
+WHERE scope_id = $1 AND generation_id = 'gen-cur' AND fact_id = 'fact:missing'`, backfillScope).Scan(&gotProvider, &gotRepo, &gotCVEsOK, &gotGHSAsOK); err != nil {
+		t.Fatalf("read backfilled row: %v", err)
+	}
+	if gotProvider != "github_dependabot" || gotRepo != "repo:acme/app" || !gotCVEsOK || !gotGHSAsOK {
+		t.Fatalf("backfilled row = (provider=%q repo=%q cves=%v ghsas=%v), want trimmed + unique-sorted", gotProvider, gotRepo, gotCVEsOK, gotGHSAsOK)
 	}
 }

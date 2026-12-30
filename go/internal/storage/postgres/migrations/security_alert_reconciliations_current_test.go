@@ -108,3 +108,30 @@ func TestBaselineAlreadyCarriesGraphNodeOwnerCloudResourcePageIndex(t *testing.T
 		t.Fatal("001_baseline.sql missing graph_node_owner_cloud_resource_page_idx")
 	}
 }
+
+// TestSecurityAlertReconciliationsCurrentBackfillMigrationContract pins
+// migration 006 (#13618): idempotent active-only backfill of security_alert
+// reconciliation facts into security_alert_reconciliations_current using
+// ON CONFLICT DO NOTHING and trimmed/unique-sorted array normalization.
+func TestSecurityAlertReconciliationsCurrentBackfillMigrationContract(t *testing.T) {
+	t.Parallel()
+
+	sql := definitionSQLBySuffix(t, "006_security_alert_reconciliations_current_backfill.sql")
+	for _, want := range []string{
+		"INSERT INTO security_alert_reconciliations_current",
+		"FROM ingestion_scopes AS scope",
+		"JOIN scope_generations AS generation",
+		"JOIN fact_records AS fact",
+		"scope.active_generation_id IS NOT NULL",
+		"scope.scope_kind = 'security_alert'",
+		"generation.status = 'active'",
+		"fact.fact_kind = 'reducer_security_alert_reconciliation'",
+		"fact.is_tombstone = FALSE",
+		"fact.domain_family = 'reducer_derived'",
+		"ON CONFLICT (scope_id, generation_id, fact_id) DO NOTHING",
+	} {
+		if !containsSQLForTest(sql, want) {
+			t.Errorf("006 backfill migration missing %q", want)
+		}
+	}
+}
