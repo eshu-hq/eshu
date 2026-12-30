@@ -404,7 +404,7 @@ median-ratio gate failed at +152.6% on a loaded CI runner with no code
 change. Overlap and keyed-tick behavior hold live
 against disposable PostgreSQL 18.6: `TestRekeyTwoHolderScopesRekeySameComponentLive`
 1.32s at HEAD, both keyed-path convergence tests 0.10s each
-(`specs/live-tests.d/live-tests-07.yaml` reasons).
+(`specs/ci/live-tests.d/live-tests-07.yaml` reasons).
 
 L7 observability: the re-key signal is operator-visible
 by design — `TestEmitRekeyCountsOutcome` proves one

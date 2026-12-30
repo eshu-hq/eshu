@@ -23,7 +23,7 @@ printf 'trivy-fs: scanning working tree (vuln + secret + config, CRITICAL/HIGH).
 # than reporting noise CI suppresses.
 #
 # scripts/lib/trivy-skip-dirs.sh is the single shared derivation of the
-# skip-dirs list from specs/trivy-skip-dirs.txt; both this script and the CI
+# skip-dirs list from specs/baselines/trivy-skip-dirs.txt; both this script and the CI
 # workflow invoke it, so the two sides cannot drift apart the way two
 # separately-maintained derivation pipelines could. go/tools/internal/cigates
 # (checkTrivySkipDirsParity) asserts both sides are wired to it -- see

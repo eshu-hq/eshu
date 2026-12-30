@@ -27,16 +27,16 @@ export PATH="${test_dir}/bin:${PATH}" FAKE_DOCKER_COUNT="${test_dir}/renders" FA
 export ESHU_CI_IMAGES=1
 while IFS= read -r pin; do
     export "${pin?}"
-done < <(python3 -c 'import json; x=json.load(open("specs/ci-images.v1.json")); print("\n".join("{env}={destination}@{digest}".format(**r) for r in x["images"] if r["id"] in {"postgres-alpine", "neo4j-community", "xx", "golang", "alpine"}))')
+done < <(python3 -c 'import json; x=json.load(open("specs/ci/images.v1.json")); print("\n".join("{env}={destination}@{digest}".format(**r) for r in x["images"] if r["id"] in {"postgres-alpine", "neo4j-community", "xx", "golang", "alpine"}))')
 # shellcheck source=scripts/lib/ci-image-compose.sh
 source scripts/lib/ci-image-compose.sh
-mkdir -p "${test_dir}/helper/scripts/lib" "${test_dir}/helper/specs" "${test_dir}/external-stack"
+mkdir -p "${test_dir}/helper/scripts/lib" "${test_dir}/helper/specs/ci" "${test_dir}/external-stack"
 cp scripts/lib/ci-image-compose.sh "${test_dir}/helper/scripts/lib/ci-image-compose.sh"
 cp scripts/lib/ci_image_compose.py "${test_dir}/helper/scripts/lib/ci_image_compose.py"
-cp specs/ci-images.v1.json "${test_dir}/helper/specs/ci-images.v1.json"
+cp specs/ci/images.v1.json "${test_dir}/helper/specs/ci/images.v1.json"
 cp scripts/lib/ci_image_compose_signature.py "${test_dir}/helper/scripts/lib/ci_image_compose_signature.py"
 signature_before="$(bash -c 'source "$1"; eshu_ci_compose_signature "$2" -f docker-compose.yaml' _ "${test_dir}/helper/scripts/lib/ci-image-compose.sh" "${test_dir}/external-stack")"
-printf '\n' >>"${test_dir}/helper/specs/ci-images.v1.json"
+printf '\n' >>"${test_dir}/helper/specs/ci/images.v1.json"
 signature_after="$(bash -c 'source "$1"; eshu_ci_compose_signature "$2" -f docker-compose.yaml' _ "${test_dir}/helper/scripts/lib/ci-image-compose.sh" "${test_dir}/external-stack")"
 [[ "${signature_before}" != "${signature_after}" ]] || {
     echo "helper ledger changes must invalidate an external stack overlay" >&2

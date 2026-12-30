@@ -22,7 +22,7 @@ generate() { bash scripts/generate-fact-kind-registry.sh >/tmp/eshu-fact-kind-re
 verify_ok() { bash scripts/verify-fact-kind-registry.sh >/tmp/eshu-fact-kind-registry-verify.out; }
 
 # Always leave the tree regenerated, even on failure.
-trap 'bash scripts/generate-fact-kind-registry.sh >/dev/null 2>&1 || true; rm -f go/internal/facts/cloud/zz_duplicate_family_fixture.go specs/fact-kind-registry-contracts.d/families/zz-extra.yaml' EXIT
+trap 'bash scripts/generate-fact-kind-registry.sh >/dev/null 2>&1 || true; rm -f go/internal/facts/cloud/zz_duplicate_family_fixture.go specs/generated/fact-kind-registry-contracts.d/families/zz-extra.yaml' EXIT
 
 generate
 verify_ok
@@ -30,7 +30,7 @@ verify_ok
 gen_go="go/internal/facts/fact_kind_registry.generated.go"
 gen_doc="go/internal/facts/FACT_KIND_REGISTRIES.md"
 gen_yaml="specs/fact-kind-registry.v1.yaml"
-shard="specs/fact-kind-registry-contracts.d/kinds/aws/resource.yaml"
+shard="specs/generated/fact-kind-registry-contracts.d/kinds/aws/resource.yaml"
 for path in "$gen_go" "$gen_doc" "$gen_yaml" "$shard"; do
   if [ ! -f "$path" ]; then
     printf 'fact-kind-registry: expected generated file %s not found\n' "$path" >&2
@@ -70,12 +70,12 @@ fi
 # Repeated generation must be byte-identical.
 snapshot="$(mktemp -d)"
 cp "$gen_go" "$gen_doc" "$gen_yaml" "$snapshot/"
-cp -r specs/fact-kind-registry-contracts.d "$snapshot/contracts.d"
+cp -r specs/generated/fact-kind-registry-contracts.d "$snapshot/contracts.d"
 generate
 if ! cmp -s "$gen_go" "$snapshot/fact_kind_registry.generated.go" \
   || ! cmp -s "$gen_doc" "$snapshot/FACT_KIND_REGISTRIES.md" \
   || ! cmp -s "$gen_yaml" "$snapshot/fact-kind-registry.v1.yaml" \
-  || ! diff -r "$snapshot/contracts.d" specs/fact-kind-registry-contracts.d >/dev/null; then
+  || ! diff -r "$snapshot/contracts.d" specs/generated/fact-kind-registry-contracts.d >/dev/null; then
   printf 'generate-fact-kind-registry is not idempotent on a clean re-run\n' >&2
   exit 1
 fi
@@ -110,7 +110,7 @@ fi
 generate
 
 # An extra file in the shard tree must fail the verify script.
-printf 'stale: true\n' >specs/fact-kind-registry-contracts.d/families/zz-extra.yaml
+printf 'stale: true\n' >specs/generated/fact-kind-registry-contracts.d/families/zz-extra.yaml
 if bash scripts/verify-fact-kind-registry.sh >/tmp/eshu-fact-kind-registry-extra.out 2>/tmp/eshu-fact-kind-registry-extra.err; then
   printf 'expected extra shard check to fail\n' >&2
   exit 1

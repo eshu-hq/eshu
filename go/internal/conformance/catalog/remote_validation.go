@@ -43,7 +43,7 @@ var remoteValidationRefPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 // remoteValidationBaselineHeaderProse is the fixed prose block written at the
 // top of a regenerated baseline file by RenderRemoteValidationBaseline. The
 // dynamic FROZEN_MAX directive line and the slug legend are appended after it.
-const remoteValidationBaselineHeaderProse = `# specs/remote-validation-baseline.txt
+const remoteValidationBaselineHeaderProse = `# specs/baselines/remote-validation-baseline.txt
 #
 # FROZEN AUDITED DEBT — remote_validation deployed-evidence gate
 # (#5407, PR 2 of #5336).
@@ -58,7 +58,7 @@ const remoteValidationBaselineHeaderProse = `# specs/remote-validation-baseline.
 # the claims: a slug listed here is tracked, not verified.
 #
 # MEMBERSHIP IS BOUNDED BY THE FROZEN SET. Every slug below MUST also appear in
-# specs/remote-validation-frozen.txt (the immutable audited-at-introduction
+# specs/baselines/remote-validation-frozen.txt (the immutable audited-at-introduction
 # set); the gate enforces baseline ⊆ frozen and fails closed if the frozen file
 # is missing or malformed. This defeats the atomic swap the FROZEN_MAX ceiling
 # alone cannot catch — burning down one baselined ref while adding a NEW

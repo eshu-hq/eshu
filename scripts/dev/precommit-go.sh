@@ -383,7 +383,7 @@ case "${cmd}" in
 		;;
 	dirgate-all)
 		# Whole-tree gate. The ci-gates runner invokes this no-arg variant (see
-		# the go-dir-gate row in specs/ci-gates.d/gates-01.yaml). It compares
+		# the go-dir-gate row in specs/ci/gates.d/gates-01.yaml). It compares
 		# origin/main merged with HEAD against origin/main, and under GitHub
 		# Actions the merge ref against its first parent.
 		bash "${repo_root}/scripts/verify-dirgate.sh" --all

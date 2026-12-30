@@ -12,7 +12,7 @@ import (
 )
 
 // Paths of the four artifacts CheckSkipDirsParity wires together:
-// specs/trivy-skip-dirs.txt is the single authoritative skip-dirs list (one
+// specs/baselines/trivy-skip-dirs.txt is the single authoritative skip-dirs list (one
 // directory per line, '#' comments allowed); scripts/lib/trivy-skip-dirs.sh is
 // the single shared derivation that reads it and prints the comma-joined
 // list; the local wrapper and the CI workflow must each be provably wired to
@@ -23,7 +23,7 @@ import (
 // by a field within a shared job, so locating the right job by key is
 // sufficient to find the right step.
 const (
-	trivySkipDirsSpecPath   = "specs/trivy-skip-dirs.txt"
+	trivySkipDirsSpecPath   = "specs/baselines/trivy-skip-dirs.txt"
 	trivySkipDirsHelperPath = "scripts/lib/trivy-skip-dirs.sh"
 	trivyLocalScriptPath    = "scripts/dev/trivy-fs-local.sh"
 	trivyCIWorkflowPath     = ".github/workflows/security-scan.yml"
@@ -139,7 +139,7 @@ var trivyPipefailRE = regexp.MustCompile(`(?m)^[ \t]*set\b[^\n#;&|]*[ \t]-[a-zA-
 
 // CheckSkipDirsParity validates that scripts/lib/trivy-skip-dirs.sh,
 // scripts/dev/trivy-fs-local.sh, and .github/workflows/security-scan.yml's
-// trivy-fs job are all provably wired to specs/trivy-skip-dirs.txt, the
+// trivy-fs job are all provably wired to specs/baselines/trivy-skip-dirs.txt, the
 // single authoritative skip-dirs list -- the helper being the ONE place that
 // actually reads the specs file, and the other two being wired to the helper
 // rather than to the specs file directly.
@@ -157,7 +157,7 @@ var trivyPipefailRE = regexp.MustCompile(`(?m)^[ \t]*set\b[^\n#;&|]*[ \t]-[a-zA-
 // one fix.
 //
 // The redesign that followed removed the parsing problem instead of chasing
-// it further: specs/trivy-skip-dirs.txt became the single authoritative
+// it further: specs/baselines/trivy-skip-dirs.txt became the single authoritative
 // skip-dirs list, and the local script and CI workflow each had to prove they
 // read it. That first pass still left the local script and the CI workflow
 // each carrying their OWN copy of the `grep -v '^#' | grep -v '^$' | paste -sd,
@@ -312,7 +312,7 @@ func CheckSkipDirsParity(repoRoot string) []error {
 // and one inside a branch that never executes). It answers the one remaining
 // question in this package that is genuinely a plain path reference rather
 // than a shell invocation (#5925 F2): does scripts/lib/trivy-skip-dirs.sh
-// itself read specs/trivy-skip-dirs.txt as data (the specs path is opened as
+// itself read specs/baselines/trivy-skip-dirs.txt as data (the specs path is opened as
 // a file, not sourced and called). Whether scripts/dev/trivy-fs-local.sh and
 // the CI producer step actually INVOKE the helper -- rather than merely
 // mentioning its path -- is a different, stronger question, answered by

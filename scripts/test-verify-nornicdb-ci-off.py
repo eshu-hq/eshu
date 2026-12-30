@@ -73,9 +73,9 @@ class NornicOffGateTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
         (root / ".github/workflows").mkdir(parents=True)
-        (root / "specs/ci-gates.d").mkdir(parents=True)
+        (root / "specs/ci/gates.d").mkdir(parents=True)
         (root / ".github/workflows/wf.yml").write_text(workflow, encoding="utf-8")
-        (root / "specs/ci-gates.d/gates-01.yaml").write_text(registry, encoding="utf-8")
+        (root / "specs/ci/gates.d/gates-01.yaml").write_text(registry, encoding="utf-8")
         return root
 
     def run_gate(self, root: Path) -> subprocess.CompletedProcess[str]:
@@ -187,7 +187,7 @@ class NornicOffGateTest(unittest.TestCase):
         root = self.build_with_script(workflow, REPLAY_SCRIPT)
         registry = REGISTRY_OK.replace('job: "Offline replay vs NornicDB"',
                                        'job: "Offline replay tier"')
-        (root / "specs/ci-gates.d/gates-01.yaml").write_text(registry, encoding="utf-8")
+        (root / "specs/ci/gates.d/gates-01.yaml").write_text(registry, encoding="utf-8")
         self.assertEqual(self.run_gate(root).returncode, 0)
 
     def test_live_job_running_a_neo4j_script_passes(self) -> None:

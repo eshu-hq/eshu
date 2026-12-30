@@ -26,7 +26,7 @@ func TestIsShellScriptPath(t *testing.T) {
 		"scripts/",
 		"scripts/lib/go-toolchain.sh.bak",
 		"go/tools/internal/devcmd/ci-gates/main.go",
-		"specs/ci-images.v1.json",
+		"specs/ci/images.v1.json",
 		"README.md",
 	}
 	for _, path := range notShell {
@@ -39,7 +39,7 @@ func TestIsShellScriptPath(t *testing.T) {
 func TestIsJSONConfigPath(t *testing.T) {
 	t.Parallel()
 	config := []string{
-		"specs/ci-images.v1.json",
+		"specs/ci/images.v1.json",
 		"scripts/lib/ifa_scheduled_inventory.json",
 		"docker-compose.yaml",
 		".github/workflows/test.yml",
@@ -53,7 +53,7 @@ func TestIsJSONConfigPath(t *testing.T) {
 	notConfig := []string{
 		"",
 		"configs/",
-		"specs/ci-images.v1.json.bak",
+		"specs/ci/images.v1.json.bak",
 		"go/tools/internal/devcmd/ci-gates/main.go",
 		"scripts/dev/pre-push.sh",
 		"README.md",
@@ -76,7 +76,7 @@ func TestAllShellChanged(t *testing.T) {
 	if allShellChanged([]string{"scripts/dev/pre-push.sh", "go/tools/internal/devcmd/ci-gates/main.go"}) {
 		t.Error("allShellChanged(mixed shell+code) = true, want false")
 	}
-	if allShellChanged([]string{"specs/ci-images.v1.json"}) {
+	if allShellChanged([]string{"specs/ci/images.v1.json"}) {
 		t.Error("allShellChanged(json-only) = true, want false")
 	}
 }
@@ -86,10 +86,10 @@ func TestAllJSONConfigChanged(t *testing.T) {
 	if allJSONConfigChanged(nil) || allJSONConfigChanged([]string{}) {
 		t.Error("allJSONConfigChanged must fail closed on an empty path list")
 	}
-	if !allJSONConfigChanged([]string{"specs/ci-images.v1.json", "docker-compose.yaml"}) {
+	if !allJSONConfigChanged([]string{"specs/ci/images.v1.json", "docker-compose.yaml"}) {
 		t.Error("allJSONConfigChanged(json+yaml) = false, want true")
 	}
-	if allJSONConfigChanged([]string{"specs/ci-images.v1.json", "go/tools/internal/devcmd/ci-gates/main.go"}) {
+	if allJSONConfigChanged([]string{"specs/ci/images.v1.json", "go/tools/internal/devcmd/ci-gates/main.go"}) {
 		t.Error("allJSONConfigChanged(mixed config+code) = true, want false")
 	}
 	if allJSONConfigChanged([]string{"scripts/dev/pre-push.sh"}) {
@@ -176,7 +176,7 @@ func TestJSONOnlyKeepsProvenConsumerLanes(t *testing.T) {
 	t.Parallel()
 	// A specs JSON change selects only the gates whose triggers name it: the
 	// Go compile lanes stay out while consumer lanes keep matching.
-	changed := []string{"specs/ci-images.v1.json"}
+	changed := []string{"specs/ci/images.v1.json"}
 	if sel := selectGate(goLaneGate("go-build", "go-core", "go/**"), changed, TierPrePR); sel.Selected {
 		t.Errorf("json-only %v must not select go-build: %s", changed, sel.Reason)
 	}
@@ -184,7 +184,7 @@ func TestJSONOnlyKeepsProvenConsumerLanes(t *testing.T) {
 		ID:       "query-plan-regression",
 		Blocking: true,
 		Tier:     TierPrePR,
-		Triggers: []string{"specs/ci-images.v1.json", "go/internal/query/**"},
+		Triggers: []string{"specs/ci/images.v1.json", "go/internal/query/**"},
 		Local:    &Local{Command: "true"},
 		CI:       CI{Workflow: "test.yml", Job: "go-core"},
 	}

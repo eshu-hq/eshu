@@ -23,17 +23,17 @@ class ReplayTierLedgerPolicyTest(unittest.TestCase):
 
     def test_enrolled_fragment_stays_under_file_cap(self) -> None:
         """Keep the enrollment readable within the repository file limit."""
-        fragment = ROOT / "specs/live-tests.d" / FRAGMENT
+        fragment = ROOT / "specs/ci/live-tests.d" / FRAGMENT
         self.assertLess(len(fragment.read_text().splitlines()), 500)
 
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
-        (self.root / "live-tests.d").mkdir()
+        (self.root / "ci" / "live-tests.d").mkdir(parents=True)
         shutil.copy2(MANIFEST, self.root / MANIFEST.name)
-        for source in (ROOT / "specs/live-tests.d").glob("*.yaml"):
-            shutil.copy2(source, self.root / "live-tests.d" / source.name)
+        for source in (ROOT / "specs/ci/live-tests.d").glob("*.yaml"):
+            shutil.copy2(source, self.root / "ci" / "live-tests.d" / source.name)
 
     def validate(self) -> subprocess.CompletedProcess[str]:
         """Call the same file entrypoint as the ledger gate."""
@@ -45,7 +45,7 @@ class ReplayTierLedgerPolicyTest(unittest.TestCase):
     def test_enrollment_is_valid_and_single_demotion_fails(self) -> None:
         clean = self.validate()
         self.assertEqual(clean.returncode, 0, clean.stderr + clean.stdout)
-        fragment = self.root / "live-tests.d" / FRAGMENT
+        fragment = self.root / "ci" / "live-tests.d" / FRAGMENT
         text = fragment.read_text()
         text = text.replace(
             "    class: dedicated_ci\n"
@@ -62,7 +62,7 @@ class ReplayTierLedgerPolicyTest(unittest.TestCase):
         self.assertIn("replay-tier", changed.stderr + changed.stdout)
 
     def test_all_rows_demoted_with_repinned_digest_fails(self) -> None:
-        fragment = self.root / "live-tests.d" / FRAGMENT
+        fragment = self.root / "ci" / "live-tests.d" / FRAGMENT
         text = fragment.read_text()
         text = text.replace(
             "    class: dedicated_ci\n"
@@ -81,7 +81,7 @@ class ReplayTierLedgerPolicyTest(unittest.TestCase):
     def repin(self) -> None:
         """Recompute the legacy policy so only the replay closure can catch drift."""
         all_rows = "\n".join(path.read_text() for path in
-                             (self.root / "live-tests.d").glob("*.yaml"))
+                             (self.root / "ci" / "live-tests.d").glob("*.yaml"))
         paths = sorted(re.findall(
             r"^  - file: (\S+)\n    tag: .*\n    class: scheduled$", all_rows, re.M
         ))

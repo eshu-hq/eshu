@@ -38,8 +38,8 @@ def production_ledger_fixture(parent: Path) -> Path:
         source.extractall(checkout, filter="data")
     for name in ("scripts/verify-live-tests-ledger.sh", LEDGER_CHECKER_PATH,
                  "scripts/verify_backend_conformance_live.sh",
-                 "specs/live-tests.d/live-tests-04.yaml",
-                 "specs/live-tests.d/live-tests-04b.yaml",
+                 "specs/ci/live-tests.d/live-tests-04.yaml",
+                 "specs/ci/live-tests.d/live-tests-04b.yaml",
                  ".github/workflows/e2e-tests.yml",
                  RUNNER_PATH, INVENTORY_PATH,
                  "scripts/lib/replay_tier_enrollment.py",
@@ -67,14 +67,15 @@ def production_ledger_fixture(parent: Path) -> Path:
                  ".github/workflows/replay.yml",
                  ".github/workflows/test.yml",
                  ".github/workflows/live-postgres.yml",
-                 "specs/ci-pr-workflows.d/live-postgres.yml",
+                 "specs/ci/pr-workflows.d/live-postgres.yml",
                  ".github/workflows/ifa-proofs.yml",
-                 "specs/ci-pr-workflows.d/ifa-proofs.yml",
+                 "specs/ci/pr-workflows.d/ifa-proofs.yml",
                  ".github/workflows/live-backend-tests.yml",
-                 "specs/ci-pr-workflows.d/live-backend-tests.yml",
-                 "specs/ci-pr-workflows.d/replay.yml",
-                 "specs/ci-gates.d/gates-15.yaml",
-                 "specs/ci-gates.d/gates-09.yaml", "scripts/dev/pre-pr.sh"):
+                 "specs/ci/pr-workflows.d/live-backend-tests.yml",
+                 "specs/ci/pr-workflows.d/replay.yml",
+                 "specs/ci/gates.d/gates-15.yaml",
+                 "specs/ci/gates.d/gates-09.yaml", "scripts/dev/pre-pr.sh"):
+        (checkout / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / name, checkout / name)
     subprocess.run(("git", "init", "-q"), cwd=checkout,
                    check=True, capture_output=True)

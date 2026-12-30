@@ -29,7 +29,7 @@ func newLaneFixture(t *testing.T) laneFixture {
 	}
 	base := map[string]string{
 		SpecPath:                                   string(spec),
-		"specs/ci-gates.d/gates.yaml":              "triggers:\n  - scripts/named.sh\n  - go/pkg/gated.go\n",
+		"specs/ci/gates.d/gates.yaml":              "triggers:\n  - scripts/named.sh\n  - go/pkg/gated.go\n",
 		"scripts/named.sh":                         "echo named\n",
 		"scripts/plain.sh":                         "echo plain\n",
 		"go/pkg/pkg_test.go":                       "package pkg\n\nfunc TestA() {\n\tassert(1)\n\tassert(2)\n}\n",

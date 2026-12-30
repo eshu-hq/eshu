@@ -19,8 +19,8 @@ import (
 const (
 	leafCodeFilterFile     = ".github/leaf-code-filter.yml"
 	leafLockstepFilterFile = ".github/leaf-lockstep-filter.yml"
-	docsSetPatternsFile    = "specs/ci-docs-set-patterns.txt"
-	lockstepManifestFile   = "specs/ci-docs-lockstep-paths.txt"
+	docsSetPatternsFile    = "specs/baselines/ci-docs-set-patterns.txt"
+	lockstepManifestFile   = "specs/baselines/ci-docs-lockstep-paths.txt"
 )
 
 // leafFilterHeader names the specs source a generated leaf filter derives

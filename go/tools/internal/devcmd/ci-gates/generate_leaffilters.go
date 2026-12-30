@@ -15,7 +15,7 @@ import (
 
 // runGenerateLeafFilters regenerates the shared dorny leaf filters
 // (.github/leaf-code-filter.yml and .github/leaf-lockstep-filter.yml) from
-// specs/ci-docs-set-patterns.txt and specs/ci-docs-lockstep-paths.txt. The
+// specs/baselines/ci-docs-set-patterns.txt and specs/baselines/ci-docs-lockstep-paths.txt. The
 // drift check proves the committed files match; this command is how a specs
 // edit flows back into them.
 func runGenerateLeafFilters(args []string) error {

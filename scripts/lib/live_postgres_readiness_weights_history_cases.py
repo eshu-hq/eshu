@@ -32,7 +32,7 @@ FIVE = [[("a", "TestOne", 8)], [("a", "TestTwo", 8), ("b", "TestOne", 5), ("b", 
         [("b", "TestThree", 8), ("c", "TestOne", 5)], [("c", "TestTwo", 8)], [("d", "TestOne", 8)]]
 SIX = [[("a", "TestOne", 8)], [("a", "TestTwo", 8), ("b", "TestOne", 5)], [("b", "TestTwo", 8)],
        [("b", "TestThree", 8), ("c", "TestOne", 5)], [("c", "TestTwo", 8)], [("d", "TestOne", 8)]]
-WEIGHTS_V2 = "specs/live-postgres-readiness-weights.v2.json"
+WEIGHTS_V2 = "specs/generated/live-postgres-readiness-weights.v2.json"
 
 
 def _members(rows: list[list[tuple[str, str, int]]]) -> dict[int, list[frozenset[str]]]:

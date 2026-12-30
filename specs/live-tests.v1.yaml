@@ -138,25 +138,25 @@ non_dsn_proofs:
     reason: hermetic design proof for 11430 with pinned PostgreSQL md5 vectors, in-process election and watermark models, and a structural check on shipped SQL text; no database, no env read
 
 fragments:
-  - live-tests.d/live-tests-01.yaml
-  - live-tests.d/live-tests-02.yaml
-  - live-tests.d/live-tests-03.yaml
-  - live-tests.d/live-tests-03b.yaml
-  - live-tests.d/live-tests-04.yaml
-  - live-tests.d/live-tests-04b.yaml
-  - live-tests.d/live-tests-05.yaml
-  - live-tests.d/live-tests-06.yaml
-  - live-tests.d/live-tests-06b.yaml
-  - live-tests.d/live-tests-07.yaml
-  - live-tests.d/live-tests-07b.yaml
+  - ci/live-tests.d/live-tests-01.yaml
+  - ci/live-tests.d/live-tests-02.yaml
+  - ci/live-tests.d/live-tests-03.yaml
+  - ci/live-tests.d/live-tests-03b.yaml
+  - ci/live-tests.d/live-tests-04.yaml
+  - ci/live-tests.d/live-tests-04b.yaml
+  - ci/live-tests.d/live-tests-05.yaml
+  - ci/live-tests.d/live-tests-06.yaml
+  - ci/live-tests.d/live-tests-06b.yaml
+  - ci/live-tests.d/live-tests-07.yaml
+  - ci/live-tests.d/live-tests-07b.yaml
   # Readiness enrollment is derived; do not hand-edit this entry.
-  - live-tests.d/live-tests-readiness.generated.yaml
-  - live-tests.d/live-tests-readiness-part2.generated.yaml
-  - live-tests.d/live-tests-readiness-part3.generated.yaml
-  - live-tests.d/live-tests-readiness-part4.generated.yaml
-  - live-tests.d/live-tests-readiness-part4b.generated.yaml
-  - live-tests.d/live-tests-readiness-part5.generated.yaml
-  - live-tests.d/live-tests-readiness-part5b.generated.yaml
-  - live-tests.d/live-tests-readiness-part5c.generated.yaml
-  - live-tests.d/live-tests-readiness-part6.generated.yaml
-  - live-tests.d/live-tests-readiness-part7.generated.yaml
+  - ci/live-tests.d/live-tests-readiness.generated.yaml
+  - ci/live-tests.d/live-tests-readiness-part2.generated.yaml
+  - ci/live-tests.d/live-tests-readiness-part3.generated.yaml
+  - ci/live-tests.d/live-tests-readiness-part4.generated.yaml
+  - ci/live-tests.d/live-tests-readiness-part4b.generated.yaml
+  - ci/live-tests.d/live-tests-readiness-part5.generated.yaml
+  - ci/live-tests.d/live-tests-readiness-part5b.generated.yaml
+  - ci/live-tests.d/live-tests-readiness-part5c.generated.yaml
+  - ci/live-tests.d/live-tests-readiness-part6.generated.yaml
+  - ci/live-tests.d/live-tests-readiness-part7.generated.yaml

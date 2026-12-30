@@ -10,7 +10,7 @@ import sys
 from reducer_contention_events import canonical_keys, verify_events, without_cgo_env
 
 WORKFLOW = Path(".github/workflows/delta-union-scheduled.yml")
-WORKFLOW_SHA256 = "d069f82854cbaaba804c22f2d5375f43589cfcb928fdf52047e2d4f9300fe523"
+WORKFLOW_SHA256 = "0bacc851498dd43b1fc2caaa429bf3a81614b409779e0c2141e3895027f99057"
 SOURCE = Path("go/cmd/ingester/delta_union_live_test.go")
 PACKAGE = "github.com/eshu-hq/eshu/go/cmd/ingester"
 TESTS = (
@@ -28,8 +28,8 @@ PR_PATHS = (
     "scripts/test-delta-union-scheduled.py",
     "scripts/lib/reducer_contention_events.py",
     "scripts/lib/verify-live-tests-ledger.py", "scripts/verify-live-tests-ledger.sh",
-    "specs/live-tests.v1.yaml", "specs/live-tests.d/**",
-    "specs/ci-gates.v1.yaml", "specs/ci-gates.d/**",
+    "specs/live-tests.v1.yaml", "specs/ci/live-tests.d/**",
+    "specs/ci-gates.v1.yaml", "specs/ci/gates.d/**",
 )
 PG_IMAGE = "ghcr.io/eshu-hq/ci-postgres-bookworm@sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c"
 NEO4J_IMAGE = "ghcr.io/eshu-hq/ci-neo4j-community@sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f"

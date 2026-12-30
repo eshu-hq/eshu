@@ -24,7 +24,7 @@ import live_postgres_readiness_weights_delta as delta
 
 LIMIT = wt.MAX_DEFAULTED_TESTS
 RESULTS_SCRIPT = "scripts/lib/live_postgres_readiness_results.py"
-WEIGHTS_FILE = "specs/live-postgres-readiness-weights.v1.json"
+WEIGHTS_FILE = "specs/generated/live-postgres-readiness-weights.v1.json"
 
 
 def names(count: int, prefix: str = "TestPool",

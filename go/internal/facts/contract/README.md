@@ -15,7 +15,7 @@ consumes.
 The fact-kind-registry generator (`go/cmd/fact-kind-registry`)
 statically discovers these declarations and emits the compact
 `specs/fact-kind-registry.v1.yaml`, the
-`specs/fact-kind-registry-contracts.d/` shards, the generated Go
+`specs/generated/fact-kind-registry-contracts.d/` shards, the generated Go
 registry, and the Markdown catalog. Edit declarations, never generated
 outputs; regenerate with `bash scripts/generate-fact-kind-registry.sh`.
 

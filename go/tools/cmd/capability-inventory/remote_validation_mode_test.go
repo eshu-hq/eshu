@@ -431,7 +431,7 @@ func TestRemoteValidationModeRealSpecsReportsInvalidEvidence(t *testing.T) {
 		"-mode", "remote-validation",
 		"-specs", repoSpecsDir(t),
 		"-root", repoRootDir(t),
-		"-remote-validation-baseline", filepath.Join(repoSpecsDir(t), "remote-validation-baseline.txt"),
+		"-remote-validation-baseline", filepath.Join(repoSpecsDir(t), "baselines", "remote-validation-baseline.txt"),
 	}, &stdout, &stderr)
 	if err != nil && !strings.Contains(stdout.String(), "invalid remote_validation ref") {
 		t.Fatalf("remote-validation mode returned a non-actionable failure: %v\nstdout:\n%s", err, stdout.String())

@@ -41,7 +41,7 @@ func TestIsDocsSetPath(t *testing.T) {
 		"go/cmd/collector-git/main.go",
 		"go/internal/conformance/catalog/data/catalog.generated.json",
 		"sdk/go/collector/fixture.json",
-		"specs/ci-images.v1.json",
+		"specs/ci/images.v1.json",
 		"tests/fixtures/x.json",
 		"testdata/golden/x.json",
 		".github/workflows/test.yml",
@@ -83,12 +83,12 @@ func TestTriggerSelectsDocsPath(t *testing.T) {
 	notSelecting := []string{
 		"go/**",
 		"sdk/go/**",
-		"specs/live-tests.d/**",
+		"specs/ci/live-tests.d/**",
 		"testdata/golden/**",
 		"**/*.json",
 		"go/**/*.json",
 		"Dockerfile",
-		"specs/ci-images.v1.json",
+		"specs/ci/images.v1.json",
 		"go/internal/conformance/catalog/data/surface-inventory.generated.json",
 		"go/internal/query/main.go",
 	}
@@ -253,7 +253,7 @@ func TestLockstepFilterMatchesManifest(t *testing.T) {
 			t.Errorf("%s lockstep filter must use the `some` quantifier: `every` over all-positive entries selects nothing", file)
 		}
 		if !slices.Equal(step.Filters["lockstep"], manifest) {
-			t.Errorf("%s lockstep filter drifts from specs/ci-docs-lockstep-paths.txt", file)
+			t.Errorf("%s lockstep filter drifts from specs/baselines/ci-docs-lockstep-paths.txt", file)
 		}
 	}
 }
@@ -267,11 +267,11 @@ func keys(set map[string]struct{}) []string {
 }
 
 // TestLockstepPathsMatchManifest pins the Go denylist to the canonical
-// manifest: the only copy is specs/ci-docs-lockstep-paths.txt, everything
+// manifest: the only copy is specs/baselines/ci-docs-lockstep-paths.txt, everything
 // else derives from it.
 func TestLockstepPathsMatchManifest(t *testing.T) {
 	t.Parallel()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "specs", "ci-docs-lockstep-paths.txt"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "specs", "baselines", "ci-docs-lockstep-paths.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -347,12 +347,12 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 	for _, path := range []string{
 		"README.md", "docs/public/guide.md", "go/tools/internal/devcmd/ci-gates/README.md",
 		"docs/internal/testing/live-postgres-readiness-shards.md",
-		"specs/live-postgres-readiness-weights.v2.json",
-		"specs/live-postgres-readiness-weights.v1.json",
-		"specs/ci-images.v1.json", "specs/trivy-skip-dirs.txt",
+		"specs/generated/live-postgres-readiness-weights.v2.json",
+		"specs/generated/live-postgres-readiness-weights.v1.json",
+		"specs/ci/images.v1.json", "specs/baselines/trivy-skip-dirs.txt",
 		"scripts/ci/test-tools-workflow.py", "tool.py",
 		"scripts/verify-tagged-builds.sh", "run.sh",
-		"specs/ci-gates.d/gates-01.yaml", "config.yaml",
+		"specs/ci/gates.d/gates-01.yaml", "config.yaml",
 		".github/workflows/static-contract-gates.yml", "mkdocs.yml",
 		"scripts/lib/ifa_scheduled_inventory.json", "package.json",
 		"src/App.tsx", "apps/console/src/App.tsx",
@@ -371,9 +371,9 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 		"Dockerfile",
 		"testdata/golden/sample.json",
 		"tests/fixtures/dogfood/java_real_repo/App.java",
-		"specs/go-race-shard-weights.tsv",
-		"specs/remote-validation-baseline.txt",
-		"specs/remote-validation-frozen.txt",
+		"specs/baselines/go-race-shard-weights.tsv",
+		"specs/baselines/remote-validation-baseline.txt",
+		"specs/baselines/remote-validation-frozen.txt",
 		"examples/supply-chain-demo/sbom/app.cdx.json",
 		"specs/parser-backing-ledger.v1.yaml", ".github/workflows/test.yml",
 		"AGENTS.md", "go/cmd/README.md",
@@ -428,7 +428,7 @@ func TestNonGoWorkflowAndScriptPRsSkipGoSecurityMCPAndCoverage(t *testing.T) {
 		"scripts/lib/golden-corpus-cleanup.sh",
 		"scripts/lib/golden-corpus-failure-diagnostics.sh",
 		"scripts/test-stage-failure-diagnostics.sh",
-		"specs/ci-pr-workflows.d/golden-corpus-gate.yml",
+		"specs/ci/pr-workflows.d/golden-corpus-gate.yml",
 	}
 	goPR := []string{"go/internal/query/toolcatalog/dispatch.go"}
 
@@ -485,7 +485,7 @@ func TestNonGoWorkflowAndScriptPRsSkipGoSecurityMCPAndCoverage(t *testing.T) {
 	}
 	pr12134 := []string{
 		"docs/internal/testing/live-postgres-readiness-shards.md",
-		"specs/live-postgres-readiness-weights.v2.json",
+		"specs/generated/live-postgres-readiness-weights.v2.json",
 	}
 	plan12134, err := PlanPRWorkflows(defs, pr12134, false, "main", "full", nil)
 	if err != nil {
@@ -535,7 +535,7 @@ func TestNonGoWorkflowAndScriptPRsSkipGoSecurityMCPAndCoverage(t *testing.T) {
 			t.Errorf("build.yml push filter unexpectedly skipped %q", want)
 		}
 	}
-	for _, skip := range []string{"go/tools/internal/cigates/docsset_test.go", "go/README.md", "specs/live-postgres-readiness-weights.v2.json"} {
+	for _, skip := range []string{"go/tools/internal/cigates/docsset_test.go", "go/README.md", "specs/generated/live-postgres-readiness-weights.v2.json"} {
 		if matchesBuildPush(skip) {
 			t.Errorf("build.yml push filter unexpectedly selected %q", skip)
 		}

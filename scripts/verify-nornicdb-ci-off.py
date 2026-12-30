@@ -273,7 +273,7 @@ def job_matches(job_id: str, job: dict[str, object], wanted: str) -> bool:
 def registry_rows(root: Path) -> list[dict[str, object]]:
     """Read id, tier, blocking, and ci.{workflow,job} from the gate fragments."""
     rows: list[dict[str, object]] = []
-    for path in sorted((root / "specs/ci-gates.d").glob("gates-*.yaml")):
+    for path in sorted((root / "specs/ci/gates.d").glob("gates-*.yaml")):
         row: dict[str, object] | None = None
         in_ci = False
         for _, line in scan.numbered_active(scan.read_text(path)):

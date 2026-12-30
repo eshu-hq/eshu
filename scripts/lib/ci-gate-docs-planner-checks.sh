@@ -139,14 +139,14 @@ run_lockstep_checks() {
 }
 
 # run_docs_set_checks <test.yml> <security-scan.yml> <contracts.yml>
-# <specs/ci-pr-workflows.d dir> — the #9200 docs-set proof: every code filter
+# <specs/ci/pr-workflows.d dir> — the #9200 docs-set proof: every code filter
 # must negate nested markdown and the scoped JSON set (guard 1 above proves
 # the three copies match each other; this proves they carry the negations at
 # all), and every broad heavy-workflow fragment must exclude markdown.
 run_docs_set_checks() {
 	local t="$1" s="$2" m="$3" fragdir="$4"
 	local wf block ok_all line
-	local manifest="${fragdir}/../ci-docs-lockstep-paths.txt"
+	local manifest="${fragdir}/../../baselines/ci-docs-lockstep-paths.txt"
 	ok_all=1
 	for wf in "${t}" "${s}" "${m}"; do
 		block="$(code_filter_block "${wf}")"

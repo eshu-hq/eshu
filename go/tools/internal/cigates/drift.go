@@ -85,7 +85,7 @@ var matrixVariableRE = regexp.MustCompile(`\$\{\{\s*matrix\.([A-Za-z0-9_]+)\s*\}
 //  7. Trivy skip-dirs wiring: scripts/lib/trivy-skip-dirs.sh (the single
 //     shared skip-dirs derivation), scripts/dev/trivy-fs-local.sh, and
 //     security-scan.yml's trivy-fs job must all be provably wired to
-//     specs/trivy-skip-dirs.txt, the single authoritative skip-dirs list —
+//     specs/baselines/trivy-skip-dirs.txt, the single authoritative skip-dirs list —
 //     the helper reading it, and the other two invoking the helper rather
 //     than deriving or hard-coding their own value. This proves wiring, not
 //     value flow: see checkTrivySkipDirsParity for the four assertions this
@@ -179,8 +179,8 @@ var matrixVariableRE = regexp.MustCompile(`\$\{\{\s*matrix\.([A-Za-z0-9_]+)\s*\}
 //
 //  17. Generated leaf filter freshness (#10980): .github/leaf-code-filter.yml
 //     and .github/leaf-lockstep-filter.yml must equal the output of the
-//     generator over specs/ci-docs-set-patterns.txt and
-//     specs/ci-docs-lockstep-paths.txt. A hand edit to generated output, or a
+//     generator over specs/baselines/ci-docs-set-patterns.txt and
+//     specs/baselines/ci-docs-lockstep-paths.txt. A hand edit to generated output, or a
 //     specs edit without regenerating, forks CI selection from the single
 //     source. See checkLeafFilterFreshness (leaffilters.go).
 //

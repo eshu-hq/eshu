@@ -1,0 +1,61 @@
+version: v1
+gates:
+  # ─── GO DEADCODE RATCHET (#12383) ──────────────────────────────────────────
+
+  - id: go-deadcode-runner
+    name: Go deadcode runner self-test
+    category: hygiene
+    layer: hygiene
+    purpose: "Proves the deadcode ratchet flags new dead code, scopes internal/testutil to internal/** callers, fails closed without a baseline, and stops on signals."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "scripts/verify-go-deadcode.sh"
+      - "scripts/lib/deadcode-proc.sh"
+      - "scripts/lib/deadcode-testutil.sh"
+      - "scripts/test-verify-go-deadcode.sh"
+      - "scripts/lib/test-verify-go-deadcode-toolsmodule-cases.sh"
+      - "scripts/test-verify-go-deadcode-signals.sh"
+      - "scripts/test-verify-go-deadcode-testutil.sh"
+      - "specs/baselines/go-deadcode-baseline.v1.txt"
+      - "scripts/ci/go-install-retry.sh"
+      - "scripts/ci/install-apt-packages.sh"
+      - ".github/workflows/go-quality.yml"
+      - "specs/ci/pr-workflows.d/go-quality.yml"
+    local:
+      command: "bash scripts/test-verify-go-deadcode.sh"
+      test_command: ""
+    ci:
+      workflow: go-quality.yml
+      job: "Go deadcode runner self-test"
+    requirements:
+      - go
+    ci_only_reason: ""
+
+  - id: go-deadcode
+    name: Go deadcode (whole tree, ratcheted on PRs, full nightly)
+    category: exactness
+    layer: secondary
+    purpose: "Runs deadcode -test over go/cmd/... plus a scoped internal/testutil pass over transitive importers, failing only on findings missing from the baseline."
+    tier: ci-heavy
+    blocking: false
+    triggers:
+      - "go/**"
+      - "scripts/verify-go-deadcode.sh"
+      - "scripts/lib/deadcode-proc.sh"
+      - "scripts/lib/deadcode-testutil.sh"
+      - "scripts/test-verify-go-deadcode.sh"
+      - "scripts/test-verify-go-deadcode-signals.sh"
+      - "scripts/test-verify-go-deadcode-testutil.sh"
+      - "specs/baselines/go-deadcode-baseline.v1.txt"
+      - "scripts/ci/go-mod-download-retry.sh"
+      - "scripts/ci/go-install-retry.sh"
+      - ".github/workflows/go-quality.yml"
+      - "specs/ci/pr-workflows.d/go-quality.yml"
+    ci:
+      workflow: go-quality.yml
+      job: "Go deadcode"
+    requirements:
+      - go
+      - network
+    ci_only_reason: "reachability is a whole-tree property that needs a warm module cache and the pinned deadcode install; the blocking go-deadcode-runner row proves the verifier itself, and `bash scripts/verify-go-deadcode.sh` runs it locally"

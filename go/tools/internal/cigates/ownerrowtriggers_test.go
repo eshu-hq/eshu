@@ -17,7 +17,7 @@ func TestOwnerRowTriggerUsesCallablePRInventory(t *testing.T) {
 	root := buildDriftRepo(t, minimalPreCommit("a"), nil)
 	writeWorkflow(t, root, "callable.yml", "name: Callable\non: [workflow_call]\njobs:\n"+
 		"  owned-job:\n    runs-on: ubuntu-latest\n    steps: []\n")
-	fragmentDir := filepath.Join(root, "specs", "ci-pr-workflows.d")
+	fragmentDir := filepath.Join(root, "specs", "ci", "pr-workflows.d")
 	if err := os.MkdirAll(fragmentDir, 0o755); err != nil {
 		t.Fatal(err)
 	}

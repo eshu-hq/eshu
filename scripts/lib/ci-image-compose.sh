@@ -58,7 +58,7 @@ eshu_ci_compose_prepare() {
     stage="${directory}/overlay.partial.json"
     helper_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
     (umask 077; printf '%s' "${rendered}" | python3 "${helper_root}/scripts/lib/ci_image_compose.py" \
-        --root "${stack_root}" --ledger "${helper_root}/specs/ci-images.v1.json" > "${stage}") || {
+        --root "${stack_root}" --ledger "${helper_root}/specs/ci/images.v1.json" > "${stage}") || {
         rm -rf "${directory}"
         return 1
     }

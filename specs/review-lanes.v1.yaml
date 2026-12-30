@@ -43,7 +43,7 @@ tier_s:
 # gate definition counts too (see gate_roots).
 excluded_paths:
   prefixes:
-    - "specs/ci-gates.d/"
+    - "specs/ci/gates.d/"
     - ".github/"
     - ".claude/"
     - ".muse/"
@@ -75,7 +75,7 @@ excluded_paths:
   # definition, a workflow or a pre-commit hook entry names is a gate path.
   # Literal paths only; the hook does not expand trigger globs.
   gate_roots:
-    - "specs/ci-gates.d"
+    - "specs/ci/gates.d"
     - ".github/workflows"
     - ".pre-commit-config.yaml"
 

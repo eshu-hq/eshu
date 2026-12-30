@@ -2,7 +2,7 @@
 
 `Build Test` makes one trusted execution plan for each pull-request head. Its
 `pr-plan` job checks out the default branch and reads the gate registry and the
-frozen synchronize-workflow inventory in `specs/ci-pr-workflows.d/`. The plan
+frozen synchronize-workflow inventory in `specs/ci/pr-workflows.d/`. The plan
 names the applicable workflows, their local jobs, and selected registry gate
 IDs. Schema 2 binds the current run and attempt to an immutable tested merge;
 transfer modes also carry their direct full-backed source. The plan job fails

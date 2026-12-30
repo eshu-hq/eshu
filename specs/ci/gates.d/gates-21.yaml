@@ -1,0 +1,91 @@
+version: v1
+gates:
+  # ─── GO MUTATION RATCHET (#12386) ────────────────────────────────────────────
+
+  - id: go-mutation-runner
+    name: Go mutation runner self-test
+    category: hygiene
+    layer: hygiene
+    purpose: "Proves the mutation gate kills mutants, reports survivors, passes baselined debt, fails closed, and merges shards to the unsharded summary."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "scripts/verify-go-mutation.sh"
+      - "scripts/test-verify-go-mutation.sh"
+      - "scripts/lib/go-mutation-report.sh"
+      - "scripts/lib/test-verify-go-mutation-shard-cases.sh"
+      - "specs/baselines/go-mutation-baseline.v1.txt"
+      - "tools/go-mutate/**"
+      - "scripts/lib/gate-fix-hint.sh"
+      - ".github/workflows/go-quality.yml"
+      - "specs/ci/pr-workflows.d/go-quality.yml"
+    local:
+      command: "bash scripts/test-verify-go-mutation.sh"
+      test_command: ""
+    ci:
+      workflow: go-quality.yml
+      job: "Go mutation runner self-test"
+    requirements:
+      - go
+    ci_only_reason: ""
+
+  - id: go-mutation
+    name: Go mutation (diff-scoped, ratcheted)
+    category: exactness
+    layer: secondary
+    purpose: "Mutates changed reducer, projector, postgres, and auth query lines in four shards, streaming verdicts; fails on survivors missing from the baseline."
+    tier: ci-heavy
+    blocking: false
+    triggers:
+      - "go/**"
+      - "tools/go-mutate/**"
+      - "scripts/verify-go-mutation.sh"
+      - "scripts/test-verify-go-mutation.sh"
+      - "scripts/lib/go-mutation-report.sh"
+      - "scripts/lib/test-verify-go-mutation-shard-cases.sh"
+      - "specs/baselines/go-mutation-baseline.v1.txt"
+      - "scripts/ci/go-mod-download-retry.sh"
+      - "scripts/lib/gate-fix-hint.sh"
+      - ".github/actions/retry-upload-artifact/**"
+      - ".github/workflows/go-quality.yml"
+      - "specs/ci/pr-workflows.d/go-quality.yml"
+    ci:
+      workflow: go-quality.yml
+      job: "Go mutation"
+      check_names:
+        - "Go mutation"
+        - "Go mutation shard (1/4)"
+        - "Go mutation shard (2/4)"
+        - "Go mutation shard (3/4)"
+        - "Go mutation shard (4/4)"
+    requirements:
+      - go
+    ci_only_reason: "per-mutant go test time varies with the diff, so the run reports rather than blocks; the blocking go-mutation-runner row proves the verifier itself, and `bash scripts/verify-go-mutation.sh` runs it locally"
+
+  - id: non-dsn-proofs-runtime
+    name: Non-DSN proof tests run and pass
+    category: exactness
+    layer: truth
+    purpose: "Runs every unit-lane non_dsn_proofs entry of the live-test ledger with go test -json and fails on a skip or a missing pass event."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "go/**"
+      - "specs/live-tests.v1.yaml"
+      - "specs/ci/live-tests.d/**"
+      - "scripts/verify-non-dsn-proofs.sh"
+      - "scripts/test-non-dsn-proof-events.py"
+      - "scripts/lib/non_dsn_proof_events.py"
+      - "scripts/lib/gate-fix-hint.sh"
+      - "scripts/lib/live_tests_registry.py"
+      - "scripts/lib/live_tests_proof_dsn.py"
+      - ".github/actions/ci-go-core/action.yml"
+    local:
+      command: "bash scripts/verify-non-dsn-proofs.sh"
+      test_command: "python3 scripts/test-non-dsn-proof-events.py"
+    ci:
+      workflow: test.yml
+      job: "go-core"
+    requirements:
+      - go
+    ci_only_reason: ""

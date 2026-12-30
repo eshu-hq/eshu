@@ -228,8 +228,8 @@ more files select the `formal-tlc` gate than the models cover, by this rule:
 - the files already named by the spec headers, `retention/statements/**`, the
   queue contract and the gate's own files.
 
-The lists are in `specs/ci-gates.d/gates-19.yaml`,
-`specs/ci-pr-workflows.d/formal-tlc.yml` and
+The lists are in `specs/ci/gates.d/gates-19.yaml`,
+`specs/ci/pr-workflows.d/formal-tlc.yml` and
 `.github/workflows/formal-tlc.yml`. They are kept by hand: no check finds a
 new writer, fragment or migration that is missing from them, so the PR that
 adds one must add it. A change to a listed file needs a reviewer to decide whether a

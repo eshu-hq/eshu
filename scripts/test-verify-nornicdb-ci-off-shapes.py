@@ -67,9 +67,9 @@ class ShapeTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
         (root / ".github/workflows").mkdir(parents=True)
-        (root / "specs/ci-gates.d").mkdir(parents=True)
+        (root / "specs/ci/gates.d").mkdir(parents=True)
         (root / ".github/workflows" / name).write_text(wf, encoding="utf-8")
-        (root / "specs/ci-gates.d/gates-01.yaml").write_text(REGISTRY, encoding="utf-8")
+        (root / "specs/ci/gates.d/gates-01.yaml").write_text(REGISTRY, encoding="utf-8")
         for rel, text in (files or {}).items():
             path = root / rel
             path.parent.mkdir(parents=True, exist_ok=True)

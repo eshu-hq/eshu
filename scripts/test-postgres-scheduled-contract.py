@@ -139,7 +139,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertEqual(CONTRACT.DSNS["tfstate"], "ESHU_POSTGRES_DSN")
         self.assertEqual(CONTRACT.DATABASES["tfstate"], "eshu_tfstate_scheduled")
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["tfstate"], (2, 2))
-        workflow_text = (ROOT / "specs" / "ci-pr-workflows.d" / "live-postgres.yml").read_text(encoding="utf-8")
+        workflow_text = (ROOT / "specs" / "ci" / "pr-workflows.d" / "live-postgres.yml").read_text(encoding="utf-8")
         for target in (
             "go/internal/storage/postgres/tfstate/cross_stack_lookup.go",
             "go/internal/storage/postgres/tfstate/cross_stack_lookup_helpers.go",
@@ -267,7 +267,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertEqual(row["tests"], ["TestLeaderSessionCancelKeepsAdvisoryUnlockLive"])
         # A pull request that changes the lock session or its proof runs it.
         self.assertIn(source, CONTRACT.PR_PATHS)
-        spec = (ROOT / "specs/ci-pr-workflows.d/live-postgres.yml").read_text(encoding="utf-8")
+        spec = (ROOT / "specs/ci/pr-workflows.d/live-postgres.yml").read_text(encoding="utf-8")
         for target in (source, proof):
             self.assertIn(f"  - {target}\n", spec)
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
@@ -290,7 +290,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
         )
         self.assertIn(f'os.Getenv("{CONTRACT.DSNS[group]}")', (ROOT / proof).read_text(encoding="utf-8"))
         self.assertIn(source, CONTRACT.PR_PATHS)
-        spec = (ROOT / "specs/ci-pr-workflows.d/live-postgres.yml").read_text(encoding="utf-8")
+        spec = (ROOT / "specs/ci/pr-workflows.d/live-postgres.yml").read_text(encoding="utf-8")
         for target in (source, proof):
             self.assertIn(f"  - {target}\n", spec)
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
@@ -321,7 +321,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
         }
         fragment = ROOT / f"scripts/lib/postgres_scheduled_inventory.d/{group}.json"
         rows = json.loads(fragment.read_text(encoding="utf-8"))
-        spec = (ROOT / "specs/ci-pr-workflows.d/live-postgres.yml").read_text(encoding="utf-8")
+        spec = (ROOT / "specs/ci/pr-workflows.d/live-postgres.yml").read_text(encoding="utf-8")
         for source in sources:
             self.assertIn(source, CONTRACT.PR_PATHS)
         for proof, tests in proofs.items():
@@ -361,7 +361,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
         source = (ROOT / proof).read_text(encoding="utf-8")
         self.assertEqual(source.count(f'os.Getenv("{CONTRACT.DSNS[group]}")'), 2)
         self.assertNotIn("ESHU_SHARED_PROJECTION_CLAIM_EXPIRY_PROOF_DSN", source)
-        spec = (ROOT / "specs/ci-pr-workflows.d/live-postgres.yml").read_text(encoding="utf-8")
+        spec = (ROOT / "specs/ci/pr-workflows.d/live-postgres.yml").read_text(encoding="utf-8")
         self.assertIn(f"  - {proof}\n", spec)
 
     def test_issue_12593_proof_files_run_in_their_scheduled_groups(self) -> None:
@@ -381,7 +381,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
                     "TestProcessPartitionOnceReleasesLeaseRowAfterNormalCycleAgainstPostgres",
                 ]),
         }
-        spec = (ROOT / "specs/ci-pr-workflows.d/live-postgres.yml").read_text(encoding="utf-8")
+        spec = (ROOT / "specs/ci/pr-workflows.d/live-postgres.yml").read_text(encoding="utf-8")
         readiness_action = (ROOT / ".github/actions/postgres-scheduled-readiness/action.yml").read_text(encoding="utf-8")
         storage_action = (ROOT / ".github/actions/postgres-scheduled-storage/action.yml").read_text(encoding="utf-8")
         for proof, (group, tests) in expected.items():
@@ -455,7 +455,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
         row = json.loads((ROOT / "scripts/lib/postgres_scheduled_inventory.d/fanout.json").read_text(encoding="utf-8"))[proof]
         self.assertEqual(row["group"], "fanout")
         self.assertEqual(row["tests"], ["TestSecurityAlertReconciliationAndAdvisoryLoadersEqualFactReadsPRLive"])
-        spec = (ROOT / "specs/ci-pr-workflows.d/live-postgres.yml").read_text(encoding="utf-8")
+        spec = (ROOT / "specs/ci/pr-workflows.d/live-postgres.yml").read_text(encoding="utf-8")
         for target in ("go/internal/storage/postgres/facts/active/security_alert_reconciliation.go",
                        "go/internal/storage/postgres/python_reachability_fold.go",
                        "go/internal/storage/postgres/supply/fanout/supports_page.go", proof):
@@ -468,7 +468,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
             CONTRACT.PACKAGES["search"],
             "github.com/eshu-hq/eshu/go/internal/storage/postgres/search",
         )
-        spec = (ROOT / "specs/ci-pr-workflows.d/live-postgres.yml").read_text(encoding="utf-8")
+        spec = (ROOT / "specs/ci/pr-workflows.d/live-postgres.yml").read_text(encoding="utf-8")
         for target in (
             "go/internal/storage/postgres/search/bm25_partition_live_test.go",
             "go/internal/storage/postgres/search/partition_live_test.go",

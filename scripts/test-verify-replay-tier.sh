@@ -7,7 +7,7 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 script="${repo_root}/scripts/verify-replay-tier.sh"
 workflow="${repo_root}/.github/workflows/replay.yml"
-fragment="${repo_root}/specs/ci-pr-workflows.d/replay.yml"
+fragment="${repo_root}/specs/ci/pr-workflows.d/replay.yml"
 ci_gates="$(mktemp)"
 trap 'rm -f "${ci_gates}"' EXIT
 . "${repo_root}/scripts/lib/ci-gates-resolved-fixtures.sh"
@@ -216,7 +216,7 @@ has_prepr_selector_parity() {
 		'scripts/dev/pre-pr\.sh' \
 		'scripts/ci/install-apt-packages\.sh' \
 		'\.github/workflows/(replay|live-backend-tests|golden-corpus-gate)\.yml' \
-		'specs/ci-gates\.d/gates-(09|15)\.yaml'; do
+		'specs/ci/gates\.d/gates-(09|15)\.yaml'; do
 		rg --fixed-strings --quiet "${required_path}" <<<"${trigger}" || return 1
 	done
 }

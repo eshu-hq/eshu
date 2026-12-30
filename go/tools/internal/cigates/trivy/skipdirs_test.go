@@ -34,7 +34,7 @@ func driftFor(root string) string {
 	return ""
 }
 
-// validSpecsBody is a well-formed specs/trivy-skip-dirs.txt: a comment line
+// validSpecsBody is a well-formed specs/baselines/trivy-skip-dirs.txt: a comment line
 // (which must not count as an entry) plus two directory entries.
 const validSpecsBody = "# rationale\ntests/fixtures\nexamples\n"
 
@@ -47,10 +47,10 @@ const validSpecsBody = "# rationale\ntests/fixtures\nexamples\n"
 // as an entry, disagreeing with the Go side's HasPrefix(TrimSpace(line), "#")).
 func validHelperScriptBody() string {
 	return "#!/usr/bin/env bash\n" +
-		"# shared trivy skip-dirs derivation (see specs/trivy-skip-dirs.txt)\n" +
+		"# shared trivy skip-dirs derivation (see specs/baselines/trivy-skip-dirs.txt)\n" +
 		"trivy_skip_dirs_csv() {\n" +
 		"\tlocal repo_root=\"$1\"\n" +
-		"\tsed $'s/\\r$//' <\"${repo_root}/specs/trivy-skip-dirs.txt\" | grep -v '^[[:space:]]*#' | " +
+		"\tsed $'s/\\r$//' <\"${repo_root}/specs/baselines/trivy-skip-dirs.txt\" | grep -v '^[[:space:]]*#' | " +
 		"grep -v '^[[:space:]]*$' | paste -sd, -\n" +
 		"}\n"
 }
@@ -86,10 +86,10 @@ func validWorkflowBody() string {
 func writeTrivyArtifacts(t *testing.T, root, specsBody, helperBody, scriptBody, workflowBody string) {
 	t.Helper()
 	if specsBody != "" {
-		if err := os.MkdirAll(filepath.Join(root, "specs"), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(root, "specs", "baselines"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(root, "specs", "trivy-skip-dirs.txt"), []byte(specsBody), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(root, "specs", "baselines", "trivy-skip-dirs.txt"), []byte(specsBody), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -171,7 +171,7 @@ func TestCheckSkipDirsParity_SpecsFileMissingFailsLoudly(t *testing.T) {
 
 	got := driftFor(root)
 	if got == "" {
-		t.Fatal("expected an error when specs/trivy-skip-dirs.txt is missing")
+		t.Fatal("expected an error when specs/baselines/trivy-skip-dirs.txt is missing")
 	}
 	if !containsAll(got, "cannot read", "trivy-skip-dirs.txt") {
 		t.Errorf("error should say the specs file could not be read, got: %s", got)

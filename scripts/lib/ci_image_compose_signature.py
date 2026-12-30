@@ -21,7 +21,7 @@ def signature(helper_root: pathlib.Path, root: pathlib.Path,
     hasher.update(repr((str(root), arguments)).encode())
     files = set(root.glob("docker-compose*.yaml")) | set(root.glob("docker-compose*.yml"))
     files.update({
-        root / "Dockerfile", root / ".env", helper_root / "specs/ci-images.v1.json",
+        root / "Dockerfile", root / ".env", helper_root / "specs/ci/images.v1.json",
     })
     for index, argument in enumerate(arguments[:-1]):
         if argument in {"-f", "--file", "--env-file"}:

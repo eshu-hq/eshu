@@ -102,7 +102,7 @@ def _reference(root: str, row: Row, text: str, gates: set[str], depguard: dict) 
 
 def _gate_ids(root: str) -> set[str]:
     ids: set[str] = set()
-    for path in glob.glob(os.path.join(root, "specs/ci-gates.d/*.yaml")):
+    for path in glob.glob(os.path.join(root, "specs/ci/gates.d/*.yaml")):
         ids.update(re.findall(r"^  - id:\s*([\w-]+)\s*$", _read(path), re.M))
     return ids
 

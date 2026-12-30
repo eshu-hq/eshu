@@ -169,7 +169,7 @@ func TestFullCodeApplicabilityUsesTrustedFilter(t *testing.T) {
 		{path: "docs/public/reference/code-coverage-shield.json"},
 		{path: "apps/console/src/App.tsx", want: true},
 		{path: "go/tools/internal/devcmd/ci-gates/main.go", want: true},
-		{path: "specs/ci-images.v1.json", want: true},
+		{path: "specs/ci/images.v1.json", want: true},
 		{path: "go/internal/reducer/README.md", want: true},
 		{path: "go/cmd/README.md", want: true},
 		{path: "docs/public/reference/http-api.md", want: true},
@@ -202,7 +202,7 @@ func TestFullCodeApplicabilityPinsLockstepFilter(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(root, ".github/workflows"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.MkdirAll(filepath.Join(root, "specs"), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(root, "specs", "baselines"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		workflow := "jobs:\n  changes:\n    steps:\n      - uses: dorny/paths-filter@v3\n        with:\n          predicate-quantifier: every\n          filters: |\n" + codeFilter +
@@ -210,7 +210,7 @@ func TestFullCodeApplicabilityPinsLockstepFilter(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(root, ".github/workflows/test.yml"), []byte(workflow), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(root, "specs/ci-docs-lockstep-paths.txt"), []byte(manifest), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(root, "specs/baselines/ci-docs-lockstep-paths.txt"), []byte(manifest), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		return root
@@ -253,14 +253,14 @@ func TestFullCodeApplicabilityPinsLockstepFilter(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(root, ".github/workflows"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.MkdirAll(filepath.Join(root, "specs"), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(root, "specs", "baselines"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		workflow := "jobs:\n  changes:\n    steps:\n      - uses: dorny/paths-filter@v3\n        with:\n          predicate-quantifier: every\n          filters: |\n" + codeFilter
 		if err := os.WriteFile(filepath.Join(root, ".github/workflows/test.yml"), []byte(workflow), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(root, "specs/ci-docs-lockstep-paths.txt"), []byte("AGENTS.md\n"), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(root, "specs/baselines/ci-docs-lockstep-paths.txt"), []byte("AGENTS.md\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := fullCodeApplicable(root, []string{"AGENTS.md"}, false); err == nil {

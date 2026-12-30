@@ -24,10 +24,10 @@ cp "${repo_root}/scripts/lib/ci-gate-predicate-quantifier.sh" "${tmp}/scripts/li
 cp "${repo_root}/scripts/lib/ci-gate-leaf-filter-refs.sh" "${tmp}/scripts/lib/ci-gate-leaf-filter-refs.sh"
 cp "${repo_root}/scripts/lib/ci-gate-docs-planner-checks.sh" "${tmp}/scripts/lib/ci-gate-docs-planner-checks.sh"
 cp "${repo_root}/scripts/lib/ci-gates-resolved-fixtures.sh" "${tmp}/scripts/lib/ci-gates-resolved-fixtures.sh"
-mkdir -p "${tmp}/scripts/ci" "${tmp}/specs/ci-pr-workflows.d"
+mkdir -p "${tmp}/scripts/ci" "${tmp}/specs/ci/pr-workflows.d" "${tmp}/specs/baselines"
 cp "${repo_root}/scripts/ci/assert-go-complete.sh" "${tmp}/scripts/ci/assert-go-complete.sh"
-for frag in bench.yml build.yml e2e-tests.yml live-backend-tests.yml; do cp "${repo_root}/specs/ci-pr-workflows.d/${frag}" "${tmp}/specs/ci-pr-workflows.d/${frag}"; done
-cp "${repo_root}/specs/ci-docs-lockstep-paths.txt" "${tmp}/specs/ci-docs-lockstep-paths.txt"
+for frag in bench.yml build.yml e2e-tests.yml live-backend-tests.yml; do cp "${repo_root}/specs/ci/pr-workflows.d/${frag}" "${tmp}/specs/ci/pr-workflows.d/${frag}"; done
+cp "${repo_root}/specs/baselines/ci-docs-lockstep-paths.txt" "${tmp}/specs/baselines/ci-docs-lockstep-paths.txt"
 mkdir -p "${tmp}/.github"
 cp "${repo_root}/.github/leaf-code-filter.yml" "${tmp}/.github/leaf-code-filter.yml"
 cp "${repo_root}/.github/leaf-lockstep-filter.yml" "${tmp}/.github/leaf-lockstep-filter.yml"
@@ -54,10 +54,10 @@ if run_scratch >/dev/null 2>&1; then no 'disabled planned build caller must fail
 cp "${repo_root}/.github/workflows/test.yml" "${tmp}/.github/workflows/test.yml"
 
 # The trusted build fragment and the selected-full Go assertion are live inputs.
-docs_skip_mutate_drop_docs_filter "${tmp}/specs/ci-pr-workflows.d/build.yml"
+docs_skip_mutate_drop_docs_filter "${tmp}/specs/ci/pr-workflows.d/build.yml"
 if run_scratch >/dev/null 2>&1; then no 'missing trusted docs filter must fail'
 else ok 'missing trusted docs filter fails'; fi
-cp "${repo_root}/specs/ci-pr-workflows.d/build.yml" "${tmp}/specs/ci-pr-workflows.d/build.yml"
+cp "${repo_root}/specs/ci/pr-workflows.d/build.yml" "${tmp}/specs/ci/pr-workflows.d/build.yml"
 docs_skip_mutate_drop_lane_assertion "${tmp}/scripts/ci/assert-go-complete.sh"
 if run_scratch >/dev/null 2>&1; then no 'missing selected-full assertion must fail'
 else ok 'missing selected-full assertion fails'; fi

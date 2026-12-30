@@ -31,7 +31,7 @@ on:
       - "scripts/lib/test-verify-go-deadcode-toolsmodule-cases.sh"
       - "scripts/test-verify-go-deadcode-signals.sh"
       - "scripts/test-verify-go-deadcode-testutil.sh"
-      - "specs/go-deadcode-baseline.v1.txt"
+      - "specs/baselines/go-deadcode-baseline.v1.txt"
       - "scripts/ci/run-go-fuzz.sh"
       - "scripts/ci/test-run-go-fuzz.sh"
       - "scripts/verify-parser-fuzz-coverage.sh"
@@ -42,14 +42,14 @@ on:
       - "scripts/test-verify-go-mutation.sh"
       - "scripts/lib/go-mutation-report.sh"
       - "scripts/lib/test-verify-go-mutation-shard-cases.sh"
-      - "specs/go-mutation-baseline.v1.txt"
+      - "specs/baselines/go-mutation-baseline.v1.txt"
       - "scripts/lib/gate-fix-hint.sh"
       - "scripts/ci/go-mod-download-retry.sh"
       - "scripts/ci/go-install-retry.sh"
       - "scripts/ci/install-apt-packages.sh"
       - ".github/actions/retry-upload-artifact/**"
       - ".github/workflows/go-quality.yml"
-      - "specs/ci-pr-workflows.d/go-quality.yml"
+      - "specs/ci/pr-workflows.d/go-quality.yml"
   schedule:
     # Daily 06:15 UTC: Go deadcode ratchet
     - cron: "15 6 * * *"
@@ -128,12 +128,12 @@ jobs:
               - 'scripts/lib/test-verify-go-deadcode-toolsmodule-cases.sh'
               - 'scripts/test-verify-go-deadcode-signals.sh'
               - 'scripts/test-verify-go-deadcode-testutil.sh'
-              - 'specs/go-deadcode-baseline.v1.txt'
+              - 'specs/baselines/go-deadcode-baseline.v1.txt'
               - 'scripts/ci/go-mod-download-retry.sh'
               - 'scripts/ci/go-install-retry.sh'
               - 'scripts/ci/install-apt-packages.sh'
               - '.github/workflows/go-quality.yml'
-              - 'specs/ci-pr-workflows.d/go-quality.yml'
+              - 'specs/ci/pr-workflows.d/go-quality.yml'
             fuzz:
               - 'go/**'
               - 'scripts/ci/run-go-fuzz.sh'
@@ -144,7 +144,7 @@ jobs:
               - 'scripts/testdata/run-go-fuzz-ast-census.go'
               - 'scripts/ci/go-mod-download-retry.sh'
               - '.github/workflows/go-quality.yml'
-              - 'specs/ci-pr-workflows.d/go-quality.yml'
+              - 'specs/ci/pr-workflows.d/go-quality.yml'
             mutation:
               - 'go/**'
               - 'tools/go-mutate/**'
@@ -152,12 +152,12 @@ jobs:
               - 'scripts/test-verify-go-mutation.sh'
               - 'scripts/lib/go-mutation-report.sh'
               - 'scripts/lib/test-verify-go-mutation-shard-cases.sh'
-              - 'specs/go-mutation-baseline.v1.txt'
+              - 'specs/baselines/go-mutation-baseline.v1.txt'
               - 'scripts/ci/go-mod-download-retry.sh'
               - 'scripts/lib/gate-fix-hint.sh'
               - '.github/actions/retry-upload-artifact/**'
               - '.github/workflows/go-quality.yml'
-              - 'specs/ci-pr-workflows.d/go-quality.yml'
+              - 'specs/ci/pr-workflows.d/go-quality.yml'
             race_graph_writes:
               - 'go/cmd/ingester/**'
               - 'go/cmd/projector/**'
@@ -169,7 +169,7 @@ jobs:
               - 'go/internal/relationships/**'
               - 'scripts/ci/go-mod-download-retry.sh'
               - '.github/workflows/go-quality.yml'
-              - 'specs/ci-pr-workflows.d/go-quality.yml'
+              - 'specs/ci/pr-workflows.d/go-quality.yml'
 
   deadcode-self-test:
     if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'deadcode-self-test') && (needs.changes.outputs.deadcode == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-deadcode-runner'))) || (github.event_name == 'push' && needs.changes.outputs.deadcode == 'true') || (github.event_name == 'schedule' && github.event.schedule == '15 6 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'deadcode'))) }}

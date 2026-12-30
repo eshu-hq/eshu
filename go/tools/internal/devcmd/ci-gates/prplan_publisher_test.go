@@ -16,7 +16,7 @@ func TestTrustedFragmentsRejectMissingPlannerJob(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	workflowDir := filepath.Join(root, ".github", "workflows")
-	fragmentDir := filepath.Join(root, "specs", "ci-pr-workflows.d")
+	fragmentDir := filepath.Join(root, "specs", "ci", "pr-workflows.d")
 	for _, dir := range []string{workflowDir, fragmentDir} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
@@ -37,7 +37,7 @@ func TestTrustedFragmentsMakePlannerJobRequired(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	workflowDir := filepath.Join(root, ".github", "workflows")
-	fragmentDir := filepath.Join(root, "specs", "ci-pr-workflows.d")
+	fragmentDir := filepath.Join(root, "specs", "ci", "pr-workflows.d")
 	if err := os.MkdirAll(workflowDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestTrustedFragmentsMakePlannerJobRequired(t *testing.T) {
 
 func TestChangedPRPlanDefinitionRefusesDirectReuse(t *testing.T) {
 	t.Parallel()
-	if !changedPRPlanDefinition([]string{"specs/ci-pr-workflows.d/frontend.yml"}, false) {
+	if !changedPRPlanDefinition([]string{"specs/ci/pr-workflows.d/frontend.yml"}, false) {
 		t.Fatal("manifest edit allowed reuse")
 	}
 	if !changedPRPlanDefinition([]string{"go/a.go"}, true) {

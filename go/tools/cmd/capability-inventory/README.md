@@ -87,7 +87,7 @@ go run ./cmd/capability-inventory -mode graph-read-probe
 | `-budget-artifact` | empty | public capability budget proof artifact path (budget-proof mode) |
 | `-docs` | `../../docs/public` | path to the docs directory (docs and product-claims modes) |
 | `-root` | `../..` | path to the repository root (surface enumeration, remote-validation mode) |
-| `-remote-validation-baseline` | `../../specs/remote-validation-baseline.txt` | path to the remote_validation burn-down baseline (remote-validation mode) |
+| `-remote-validation-baseline` | `../../specs/baselines/remote-validation-baseline.txt` | path to the remote_validation burn-down baseline (remote-validation mode) |
 | `-update` | `false` | regenerate the remote-validation baseline instead of checking it (remote-validation mode) |
 | `-api-base-url` | `ESHU_API_BASE_URL` | branch-built API base URL (graph-read-probe mode; also the satellite surface inventory source for report, generate, and verify modes) |
 | `-mcp-url` | `ESHU_MCP_URL` | exact branch-built MCP HTTP endpoint URL (graph-read-probe mode) |
@@ -135,7 +135,7 @@ go run ./cmd/capability-inventory -mode graph-read-probe
   ceiling check (`RemoteValidationBaselineCeilingExceeded`), so it stays cheap
   enough to run on every matrix or baseline change. The ceiling fails the gate
   when the baseline entry count exceeds it, so the frozen debt set cannot grow.
-  `-update` regenerates `specs/remote-validation-baseline.txt` from the current
+  `-update` regenerates `specs/baselines/remote-validation-baseline.txt` from the current
   tree and ratchets FROZEN_MAX down to the new count; it never raises the
   ceiling and never requires a human to hand-edit the file.
 - `graph-read-probe` derives the complete API/MCP name set from the satellite

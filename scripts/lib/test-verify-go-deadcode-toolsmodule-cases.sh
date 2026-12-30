@@ -10,9 +10,9 @@
 # shellcheck disable=SC2154,SC2034
 
 two_root="${tmp_root}/twomod"
-mkdir -p "${two_root}/specs" "${two_root}/go/cmd/app" "${two_root}/go/internal/shared" \
+mkdir -p "${two_root}/specs/baselines" "${two_root}/go/cmd/app" "${two_root}/go/internal/shared" \
   "${two_root}/go/tools/cmd/tool" "${two_root}/go/tools/internal/devcmd/gate"
-: >"${two_root}/specs/go-deadcode-baseline.v1.txt"
+: >"${two_root}/specs/baselines/go-deadcode-baseline.v1.txt"
 printf 'module example.test/two\n\ngo 1.22\n' >"${two_root}/go/go.mod"
 printf 'module example.test/two/tools\n\ngo 1.22\n\nrequire example.test/two v0.0.0\n\nreplace example.test/two => ../\n' >"${two_root}/go/tools/go.mod"
 printf 'package shared\n\nfunc FromParent() {}\nfunc FromTools() {}\n' >"${two_root}/go/internal/shared/shared.go"

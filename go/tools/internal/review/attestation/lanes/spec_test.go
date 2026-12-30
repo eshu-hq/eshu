@@ -58,7 +58,7 @@ func TestLaneSpecPathClasses(t *testing.T) {
 		{"go/internal/x/testdata/in.txt", true, false, true},
 		{"go/internal/x/fixtures/in.txt", true, false, true},
 		{"go/internal/x/x.go", false, false, false},
-		{"specs/ci-gates.d/gates-01.yaml", true, true, false},
+		{"specs/ci/gates.d/gates-01.yaml", true, true, false},
 		{".github/workflows/test.yml", true, true, false},
 		{".claude/settings.json", true, true, false},
 		{".agents/skills/x/SKILL.md", true, true, false},
@@ -101,7 +101,7 @@ func TestParseLaneSpecRejectsBadSpecs(t *testing.T) {
 		},
 		"empty text": func(s string) string { return strings.Replace(s, `{text: "t.Skip"`, `{text: ""`, 1) },
 		"no gate roots": func(s string) string {
-			return strings.Replace(s, "  gate_roots:\n    - \"specs/ci-gates.d\"\n    - \".github/workflows\"\n    - \".pre-commit-config.yaml\"\n", "  gate_roots: []\n", 1)
+			return strings.Replace(s, "  gate_roots:\n    - \"specs/ci/gates.d\"\n    - \".github/workflows\"\n    - \".pre-commit-config.yaml\"\n", "  gate_roots: []\n", 1)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

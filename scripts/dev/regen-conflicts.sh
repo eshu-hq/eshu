@@ -4,7 +4,7 @@
 # regenerating them instead of hand-editing them.
 #
 # Reads the generated path-to-command map from the gate registry's
-# regenerate: fields (specs/ci-gates.v1.yaml plus its ci-gates.d fragments),
+# regenerate: fields (specs/ci-gates.v1.yaml plus its ci/gates.d fragments),
 # and for every conflicted path the map covers, runs the owning command and
 # stages the result. Conflicted paths the map does not cover are left alone
 # and reported; the exit is nonzero while any conflict remains.

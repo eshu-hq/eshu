@@ -22,9 +22,9 @@ ROUTED_PATHS = (
     "scripts/test-replay-tier-ledger-policy.py",
     "scripts/lib/verify-live-tests-ledger.py",
     "specs/live-tests.v1.yaml",
-    "specs/live-tests.d/**",
-    "specs/ci-gates.d/gates-15.yaml",
-    "specs/ci-gates.d/gates-09.yaml",
+    "specs/ci/live-tests.d/**",
+    "specs/ci/gates.d/gates-15.yaml",
+    "specs/ci/gates.d/gates-09.yaml",
     ".github/workflows/live-backend-tests.yml",
     ".github/workflows/golden-corpus-gate.yml",
 )
@@ -45,7 +45,7 @@ INDEPENDENT_SUBJECTS = (
 # control line, then validate the one variable paths/triggers sequence separately.
 
 
-# A fixed reviewed selector keeps the live-tests.d/ branch open for every
+# A fixed reviewed selector keeps the ci/live-tests.d/ branch open for every
 # current and future fragment, not merely the fragment used in one fixture.
 PREPR_SELECTOR = (
     r"^(go/cmd/(ingester|projector)/"
@@ -58,8 +58,8 @@ PREPR_SELECTOR = (
     r"|\.github/workflows/(replay|live-backend-tests|golden-corpus-gate)\.yml"
     r"|scripts/lib/(replay_tier_|verify-live-tests-ledger\.py)"
     r"|scripts/test-replay-tier-.*\.py"
-    r"|specs/live-tests(\.v1\.yaml|\.d/)"
-    r"|specs/ci-gates\.d/gates-(09|15)\.yaml)"
+    r"|specs/(live-tests\.v1\.yaml|ci/live-tests\.d/)"
+    r"|specs/ci/gates\.d/gates-(09|15)\.yaml)"
 )
 
 
@@ -359,11 +359,11 @@ def verify_independent_static_mirror(root: Path) -> None:
     _only_block(events, "workflow_call", 2, "independent workflow")
     if any(depth == 2 and content.startswith("pull_request:") for depth, content in events):
         raise ValueError("independent workflow still has direct PR scheduling")
-    fragment = (root / "specs/ci-pr-workflows.d/live-backend-tests.yml").read_text()
+    fragment = (root / "specs/ci/pr-workflows.d/live-backend-tests.yml").read_text()
     paths = workflow_paths(fragment, "live-backend-tests.yml")
     _require_caller(root, "live-backend-tests.yml")
     required = set(INDEPENDENT_SUBJECTS) | {
-        ".github/workflows/live-backend-tests.yml", "specs/ci-gates.d/gates-09.yaml"
+        ".github/workflows/live-backend-tests.yml", "specs/ci/gates.d/gates-09.yaml"
     }
     if not required <= paths:
         raise ValueError("independent workflow does not select replay proof sources")
@@ -391,7 +391,7 @@ def verify_independent_static_mirror(root: Path) -> None:
     ]:
         raise ValueError("independent workflow ledger step is inactive")
 
-    registry = (root / "specs/ci-gates.d/gates-09.yaml").read_text()
+    registry = (root / "specs/ci/gates.d/gates-09.yaml").read_text()
     registry_lines = _active_lines(registry, "independent registry")
     if [content for depth, content in registry_lines if depth == 0] != [
         "version: v1", "gates:"
@@ -431,9 +431,9 @@ def verify_routes(root: Path) -> None:
     verify_independent_static_mirror(root)
     workflow = (root / ".github/workflows/replay.yml").read_text()
     push_triggers = verify_workflow_liveness(workflow)
-    registry = (root / "specs/ci-gates.d/gates-15.yaml").read_text()
+    registry = (root / "specs/ci/gates.d/gates-15.yaml").read_text()
     prepr = (root / "scripts/dev/pre-pr.sh").read_text()
-    fragment = (root / "specs/ci-pr-workflows.d/replay.yml").read_text()
+    fragment = (root / "specs/ci/pr-workflows.d/replay.yml").read_text()
     workflow_triggers = workflow_paths(fragment, "replay.yml")
     _require_caller(root, "replay.yml")
     registry_triggers = replay_gate_triggers(registry)
@@ -445,13 +445,13 @@ def verify_routes(root: Path) -> None:
     for path in ROUTED_PATHS:
         if not any(fnmatchcase(path, trigger) for trigger in workflow_triggers):
             raise ValueError(f"workflow lacks replay metadata trigger: {path}")
-        if path == "specs/live-tests.d/**":
-            fragments = list((root / "specs/live-tests.d").glob("**/*.yaml"))
+        if path == "specs/ci/live-tests.d/**":
+            fragments = list((root / "specs/ci/live-tests.d").glob("**/*.yaml"))
             if not fragments:
                 raise ValueError("pre-pr has no live-test fragments to check")
             samples = {item.relative_to(root).as_posix() for item in fragments}
-            samples.update(("specs/live-tests.d/live-tests-99.yaml",
-                            "specs/live-tests.d/future/live-tests-99.yaml"))
+            samples.update(("specs/ci/live-tests.d/live-tests-99.yaml",
+                            "specs/ci/live-tests.d/future/live-tests-99.yaml"))
         else:
             samples = {path}
         for sample in samples:

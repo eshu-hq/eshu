@@ -16,7 +16,7 @@ import (
 
 // contractsDirName is the repo-relative directory holding the generated
 // fact-family contract shards and catalog pages.
-const contractsDirName = "specs/fact-kind-registry-contracts.d"
+const contractsDirName = "specs/generated/fact-kind-registry-contracts.d"
 
 // maxGeneratedLines is the exclusive line ceiling for every generated
 // output, matching the repository 500-line file cap: an output at or
@@ -81,7 +81,7 @@ const registryYAMLHeader = `# Generated fact-kind registry contract v1. DO NOT E
 # reducer implementations). Regenerate with
 # scripts/generate-fact-kind-registry.sh. Producer, disposition,
 # evidence, and reducer-binding metadata lives in the generated
-# shards under specs/fact-kind-registry-contracts.d/. This file keeps
+# shards under specs/generated/fact-kind-registry-contracts.d/. This file keeps
 # the legacy v1.1 family, kind, schema, admission, and reducer_dir
 # semantics for existing consumers.
 `

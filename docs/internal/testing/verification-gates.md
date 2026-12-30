@@ -309,7 +309,7 @@ closing-keyword rule.
 ## Moved-File Reference Guard
 
 `scripts/verify-moved-file-refs.sh` is run manually on branches that move or
-delete Go or Markdown files (it is not currently wired into `specs/ci-gates.d/`
+delete Go or Markdown files (it is not currently wired into `specs/ci/gates.d/`
 or CI workflows). It fails a branch that moves or deletes a Go file and leaves a
 reference pointing at the path it vacated (matching both the full `go/...` path
 and the `go/`-stripped suffix):

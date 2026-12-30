@@ -175,7 +175,7 @@ The fact-kind contract source of truth is the typed
 fact definitions, plus `contract.Bind` declarations beside
 reducer implementations. `go/cmd/fact-kind-registry` discovers them
 statically and emits `specs/fact-kind-registry.v1.yaml`, the
-`specs/fact-kind-registry-contracts.d/` shards and catalog pages,
+`specs/generated/fact-kind-registry-contracts.d/` shards and catalog pages,
 [`fact_kind_registry.generated.go`](fact_kind_registry.generated.go), and
 [`FACT_KIND_REGISTRIES.md`](FACT_KIND_REGISTRIES.md). Public operator-facing
 descriptions live in

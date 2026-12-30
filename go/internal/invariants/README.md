@@ -32,7 +32,7 @@ production code.
   `t.Cleanup`, shrink-only allowlists for `compat_*.go` files and
   stdlib-shadowing package names, and no newly orphaned `//go:build` tags
   unreferenced in `.github/workflows/`, `Makefile`, `scripts/`, or
-  `specs/live-tests.d/`.
+  `specs/ci/live-tests.d/`.
 
 - `TestTelemetryDocsParity` checks that every `eshu_dp_*` metric registered in
   `go/internal/telemetry/instruments*.go` is documented in both
@@ -48,7 +48,7 @@ hide a banned import.
   `gone` rule is still gone, each cited depguard rule still exists with the
   same exempt files, and no `main` package links
   `internal/testutil/postgresproof`. Every Markdown file a `documented:` row
-  cites must be in `specs/ci-docs-lockstep-paths.txt`, so a pull request that
+  cites must be in `specs/baselines/ci-docs-lockstep-paths.txt`, so a pull request that
   edits only that file still runs these tests.
 
 ## Exception pairs

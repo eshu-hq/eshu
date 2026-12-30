@@ -27,7 +27,7 @@ var queueWorkflowFiles = []string{
 }
 
 // Queue-path jobs carry no Docker Hub login step: every queue-path image
-// resolves to a GHCR digest in specs/ci-images.v1.json, so a login only
+// resolves to a GHCR digest in specs/ci/images.v1.json, so a login only
 // spends shared-runner pulls against the anonymous limit (#7886). This test
 // pins the invariant for all eight workflows that carried one (frontend.yml
 // left with the eshu-website/eshu-console extraction, and

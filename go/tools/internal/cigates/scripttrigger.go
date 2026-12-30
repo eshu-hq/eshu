@@ -72,9 +72,9 @@ var pythonImportRE = regexp.MustCompile(`(?m)^[ \t]*(?:from[ \t]+([A-Za-z_]\w*)[
 //     "-baseline ../scripts/heredoc-budget-baseline.txt" (#12612),
 //     capability-inventory runs
 //     "../scripts/lib/capability-stub-satellite.sh" (both in
-//     specs/ci-gates.d/gates-04.yaml), and authz-scoped-route-tests
+//     specs/ci/gates.d/gates-04.yaml), and authz-scoped-route-tests
 //     runs "../scripts/go-test-run-guard.sh"
-//     (specs/ci-gates.d/gates-14.yaml). Each lists those files as explicit
+//     (specs/ci/gates.d/gates-14.yaml). Each lists those files as explicit
 //     triggers, so nothing goes unselected today; a new "../scripts/" command
 //     needs the same explicit trigger, because nothing here derives it.
 //   - sourcedScripts (and therefore the transitive walk below) only resolves

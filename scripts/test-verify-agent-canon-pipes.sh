@@ -206,7 +206,7 @@ fi
 # entry is either scanned above or classified in canon_trigger_exceptions.
 # A future canon script added to the registry without classification fails
 # here until someone lists it, so coverage cannot silently rot.
-real_unclassified="$(unclassified_trigger_scripts "$repo_root/specs/ci-gates.d/gates-02.yaml")"
+real_unclassified="$(unclassified_trigger_scripts "$repo_root/specs/ci/gates.d/gates-02.yaml")"
 if [ -z "$real_unclassified" ]; then
   ok "every agent-canon trigger-path script is scanned or classified"
 else

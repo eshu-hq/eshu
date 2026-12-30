@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// trivySkipDirsSpecEntries reads specs/trivy-skip-dirs.txt and returns its
+// trivySkipDirsSpecEntries reads specs/baselines/trivy-skip-dirs.txt and returns its
 // directory entries: one per non-blank, non-comment line, in file order. A
 // comment is a line whose first non-whitespace character is '#' -- there is
 // no trailing-comment support, so an entry containing '#' anywhere else is

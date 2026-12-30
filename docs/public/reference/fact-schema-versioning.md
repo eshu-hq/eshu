@@ -32,7 +32,7 @@ eshu component schema-versions --check terraform_state_resource=2.0.0  # exits n
 Typed Go declarations are the build-time source of truth: declare families beside fact definitions with `contract.Declare(contract.Family{...})` (`go/internal/facts/contract`) and reducer consumers beside reducers with `contract.Bind(contract.Binding{...})`. Static `go/parser` scanning (`go/tools/cmd/fact-kind-registry`, `scripts/generate-fact-kind-registry.sh`) never compiles or runs package init and deterministically regenerates:
 
 - `specs/fact-kind-registry.v1.yaml` (v1.1 compact registry — do not edit by hand)
-- `specs/fact-kind-registry-contracts.d/{families,kinds,bindings}/...`
+- `specs/generated/fact-kind-registry-contracts.d/{families,kinds,bindings}/...`
 - `go/internal/facts/fact_kind_registry.generated.go` and `go/internal/facts/FACT_KIND_REGISTRIES.md`
 
 Additive v1.1 registry fields (family defaults + `*_overrides` per kind):

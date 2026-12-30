@@ -11,7 +11,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
-FRAGMENTS = ROOT / "specs" / "ci-pr-workflows.d"
+FRAGMENTS = ROOT / "specs" / "ci" / "pr-workflows.d"
 PLAN_FILTER = ROOT / "scripts" / "ci" / "pr-plan-v2.jq"
 POSTGRES_GROUP = "live-postgres-${{ github.event_name }}-${{ github.ref }}"
 PR_CANCEL = "${{ github.event_name == 'pull_request' }}"

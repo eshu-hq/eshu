@@ -35,15 +35,15 @@ class ReplayTierEnrollmentTest(unittest.TestCase):
     def test_registry_and_workflow_trigger_sets_match(self) -> None:
         """A required gate must start for every path that selects it."""
         workflow = workflow_paths(
-            (ROOT / "specs/ci-pr-workflows.d/replay.yml").read_text(),
+            (ROOT / "specs/ci/pr-workflows.d/replay.yml").read_text(),
             "replay.yml")
         registry = replay_gate_triggers(
-            (ROOT / "specs/ci-gates.d/gates-15.yaml").read_text())
+            (ROOT / "specs/ci/gates.d/gates-15.yaml").read_text())
         # Consolidated fragment (#13612) also enrolls the coverage lane:
         # every registry trigger must start the workflow, and the tier
         # filter set itself is pinned equal in verify_routes.
         self.assertTrue(registry <= workflow)
-        for path in ("specs/ci-gates.d/gates-10.yaml", ".github/workflows/frontend.yml"):
+        for path in ("specs/ci/gates.d/gates-10.yaml", ".github/workflows/frontend.yml"):
             self.assertFalse(any(fnmatchcase(path, trigger) for trigger in registry))
         for path in ("scripts/lib/replay_tier_future.py",
                      "scripts/test-replay-tier-future.py"):
@@ -51,10 +51,10 @@ class ReplayTierEnrollmentTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             fixture = Path(temporary)
             copy_route_sources(fixture)
-            path = fixture / "specs/ci-gates.d/gates-15.yaml"
+            path = fixture / "specs/ci/gates.d/gates-15.yaml"
             path.write_text(path.read_text().replace(
-                '      - "specs/ci-gates.d/gates-09.yaml"',
-                '      - "specs/ci-gates.d/**"', 1))
+                '      - "specs/ci/gates.d/gates-09.yaml"',
+                '      - "specs/ci/gates.d/**"', 1))
             with self.assertRaisesRegex(ValueError, "trigger sets differ"):
                 verify_routes(fixture)
 
@@ -113,25 +113,25 @@ class ReplayTierEnrollmentTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             fixture = Path(temporary)
             copy_route_sources(fixture)
-            workflow = fixture / "specs/ci-pr-workflows.d/replay.yml"
+            workflow = fixture / "specs/ci/pr-workflows.d/replay.yml"
             workflow.write_text(workflow.read_text().replace(
-                "  - specs/live-tests.d/**\n", "", 1
+                "  - specs/ci/live-tests.d/**\n", "", 1
             ))
             with self.assertRaisesRegex(ValueError, "workflow"):
                 verify_routes(fixture)
-            shutil.copy2(ROOT / "specs/ci-pr-workflows.d/replay.yml", workflow)
-            registry = fixture / "specs/ci-gates.d/gates-15.yaml"
+            shutil.copy2(ROOT / "specs/ci/pr-workflows.d/replay.yml", workflow)
+            registry = fixture / "specs/ci/gates.d/gates-15.yaml"
             registry.write_text(registry.read_text().replace(
-                '      - "specs/live-tests.d/**"\n', "", 1
+                '      - "specs/ci/live-tests.d/**"\n', "", 1
             ))
             with self.assertRaisesRegex(ValueError, "registry"):
                 verify_routes(fixture)
-            shutil.copy2(ROOT / "specs/ci-gates.d/gates-15.yaml", registry)
+            shutil.copy2(ROOT / "specs/ci/gates.d/gates-15.yaml", registry)
             prepr = fixture / "scripts/dev/pre-pr.sh"
             original = prepr.read_text()
             prefix, marker, suffix = original.partition("run_or_defer replay-tier ")
             self.assertTrue(marker)
-            route = "|specs/live-tests(\\.v1\\.yaml|\\.d/)"
+            route = "|specs/(live-tests\\.v1\\.yaml|ci/live-tests\\.d/)"
             self.assertIn(route, prefix)  # Keep the earlier golden-corpus route.
             self.assertIn(route, suffix.split("\n", 2)[1])
             prepr.write_text(prefix + marker + suffix.replace(route, "", 1))
@@ -141,18 +141,18 @@ class ReplayTierEnrollmentTest(unittest.TestCase):
 
     def test_metadata_routes_reject_inactive_and_overridden_paths(self) -> None:
         """Only the validated fragment and gate trigger list may route changes."""
-        fragment_source = (ROOT / "specs/ci-pr-workflows.d/replay.yml").read_text()
-        registry_source = (ROOT / "specs/ci-gates.d/gates-15.yaml").read_text()
-        fragment_path = "  - specs/live-tests.d/**\n"
-        registry_path = '      - "specs/live-tests.d/**"\n'
+        fragment_source = (ROOT / "specs/ci/pr-workflows.d/replay.yml").read_text()
+        registry_source = (ROOT / "specs/ci/gates.d/gates-15.yaml").read_text()
+        fragment_path = "  - specs/ci/live-tests.d/**\n"
+        registry_path = '      - "specs/ci/live-tests.d/**"\n'
         self.assertIn(fragment_path, fragment_source)
         self.assertIn(registry_path, registry_source)
         cases = {
             "fragment commented": ("fragment", fragment_source.replace(
-                fragment_path, "  # - specs/live-tests.d/**\n", 1)),
+                fragment_path, "  # - specs/ci/live-tests.d/**\n", 1)),
             "fragment wrong list": ("fragment", fragment_source.replace(
                 fragment_path, "", 1).replace("  jobs:\n",
-                "  paths_ignore:\n  - specs/live-tests.d/**\n  jobs:\n", 1)),
+                "  paths_ignore:\n  - specs/ci/live-tests.d/**\n  jobs:\n", 1)),
             "fragment duplicate paths": ("fragment", fragment_source.replace(
                 "  jobs:\n", "  paths:\n  - go/internal/replay/**\n  jobs:\n", 1)),
             "fragment duplicate workflow": ("fragment", fragment_source +
@@ -162,13 +162,13 @@ class ReplayTierEnrollmentTest(unittest.TestCase):
             "fragment wrong file": ("fragment", fragment_source.replace(
                 "- file: replay.yml", "- file: other.yml", 1)),
             "registry commented": ("registry", registry_source.replace(
-                registry_path, '      # - "specs/live-tests.d/**"\n', 1)),
+                registry_path, '      # - "specs/ci/live-tests.d/**"\n', 1)),
             "registry wrong list": ("registry", registry_source.replace(
                 registry_path, "", 1).replace("    requirements:\n      - go\n      - docker\n    ci_only_reason:",
-                '    requirements:\n      - go\n      - docker\n      - "specs/live-tests.d/**"\n    ci_only_reason:', 1)),
+                '    requirements:\n      - go\n      - docker\n      - "specs/ci/live-tests.d/**"\n    ci_only_reason:', 1)),
             "registry duplicate triggers": ("registry", registry_source.replace(
-                '      - "specs/ci-pr-workflows.d/replay.yml"\n    local:',
-                '      - "specs/ci-pr-workflows.d/replay.yml"\n'
+                '      - "specs/ci/pr-workflows.d/replay.yml"\n    local:',
+                '      - "specs/ci/pr-workflows.d/replay.yml"\n'
                 '    triggers:\n      - "go/internal/replay/**"\n    local:', 1)),
             "registry duplicate gate": ("registry", registry_source +
                 '\ngates:\n  - id: replay-tier\n    triggers:\n'
@@ -178,8 +178,8 @@ class ReplayTierEnrollmentTest(unittest.TestCase):
             fixture = Path(temporary)
             copy_route_sources(fixture)
             verify_routes(fixture)
-            fragment = fixture / "specs/ci-pr-workflows.d/replay.yml"
-            registry = fixture / "specs/ci-gates.d/gates-15.yaml"
+            fragment = fixture / "specs/ci/pr-workflows.d/replay.yml"
+            registry = fixture / "specs/ci/gates.d/gates-15.yaml"
             for case, (target, changed) in cases.items():
                 with self.subTest(case=case):
                     path = fragment if target == "fragment" else registry
@@ -208,7 +208,7 @@ class ReplayTierEnrollmentTest(unittest.TestCase):
         self.assertTrue(separator)
         selector, newline, remainder = suffix.partition("\n")
         self.assertTrue(newline)
-        target = r"|specs/live-tests(\.v1\.yaml|\.d/)"
+        target = r"|specs/(live-tests\.v1\.yaml|ci/live-tests\.d/)"
         self.assertIn(target, selector)
         decoy = "\t# " + separator.lstrip() + "\t# " + selector.lstrip() + "\n"
         changed = prefix + decoy + separator + selector.replace(target, "", 1)
@@ -278,7 +278,7 @@ class ReplayTierEnrollmentTest(unittest.TestCase):
                 "          go-version-file: go/go.mod\n"
                 "          go-version-file: other/go.mod\n", 1),
             "push path dropped": workflow_source.replace(
-                "      - 'specs/live-tests.d/**'\n", "", 1),
+                "      - 'specs/ci/live-tests.d/**'\n", "", 1),
         }
         with tempfile.TemporaryDirectory() as temporary:
             fixture = Path(temporary)
@@ -295,7 +295,7 @@ class ReplayTierEnrollmentTest(unittest.TestCase):
     def test_active_yaml_controls_and_all_fragment_routes(self) -> None:
         """Reject valid YAML overrides and selectors that only cover one fragment."""
         names = (".github/workflows/replay.yml",
-                 "specs/ci-gates.d/gates-15.yaml", "scripts/dev/pre-pr.sh")
+                 "specs/ci/gates.d/gates-15.yaml", "scripts/dev/pre-pr.sh")
         original = [(ROOT / name).read_text() for name in names]
         gate_step = "      - name: Run offline replay tier against real Neo4j\n"
         workflow_cases = (
@@ -306,10 +306,10 @@ class ReplayTierEnrollmentTest(unittest.TestCase):
             original[0] + "\njobs : {}\n",
         )
         registry_case = original[1].replace(
-            '      - "specs/ci-pr-workflows.d/replay.yml"\n    local:',
-            '      - "specs/ci-pr-workflows.d/replay.yml"\n'
+            '      - "specs/ci/pr-workflows.d/replay.yml"\n    local:',
+            '      - "specs/ci/pr-workflows.d/replay.yml"\n'
             '    triggers : []\n    local:', 1)
-        target = r"|specs/live-tests(\.v1\.yaml|\.d/)"
+        target = r"|specs/(live-tests\.v1\.yaml|ci/live-tests\.d/)"
         before, command, after = original[2].partition("run_or_defer replay-tier " + chr(92) + "\n")
         self.assertTrue(command)
         selector, newline, tail = after.partition("\n")
@@ -379,17 +379,17 @@ class ReplayTierEnrollmentTest(unittest.TestCase):
     def test_independent_ledger_route_and_step_stay_active(self) -> None:
         """A replay source edit must select the independent ledger check."""
         cases = (
-            ("specs/ci-pr-workflows.d/live-backend-tests.yml",
+            ("specs/ci/pr-workflows.d/live-backend-tests.yml",
              "  - scripts/lib/replay_tier_enrollment.py\n", ""),
-            ("specs/ci-gates.d/gates-09.yaml",
+            ("specs/ci/gates.d/gates-09.yaml",
              '      - "scripts/lib/replay_tier_enrollment.py"\n', ""),
-            ("specs/ci-pr-workflows.d/live-backend-tests.yml",
+            ("specs/ci/pr-workflows.d/live-backend-tests.yml",
              "  - scripts/lib/replay_tier_routes.py\n", ""),
-            ("specs/ci-gates.d/gates-09.yaml",
+            ("specs/ci/gates.d/gates-09.yaml",
              '      - "scripts/lib/replay_tier_routes.py"\n', ""),
-            ("specs/ci-pr-workflows.d/live-backend-tests.yml",
+            ("specs/ci/pr-workflows.d/live-backend-tests.yml",
              "  - scripts/test-replay-tier-source-integrity.py\n", ""),
-            ("specs/ci-gates.d/gates-09.yaml",
+            ("specs/ci/gates.d/gates-09.yaml",
              '      - "scripts/test-replay-tier-source-integrity.py"\n', ""),
             (".github/workflows/live-backend-tests.yml",
              "        run: bash scripts/verify-live-tests-ledger.sh",
@@ -400,19 +400,19 @@ class ReplayTierEnrollmentTest(unittest.TestCase):
              "        run: bash scripts/verify-live-tests-ledger.sh"),
             (".github/workflows/live-backend-tests.yml",
              "  static-mirror:\n", "  static-mirror:\n    if: false\n"),
-            ("specs/ci-gates.d/gates-09.yaml",
+            ("specs/ci/gates.d/gates-09.yaml",
              '      command: "bash scripts/verify-live-tests-ledger.sh"',
              '      command: "true"'),
-            ("specs/ci-gates.d/gates-09.yaml",
+            ("specs/ci/gates.d/gates-09.yaml",
              "    blocking: true", "    blocking: false"),
-            ("specs/ci-pr-workflows.d/replay.yml",
+            ("specs/ci/pr-workflows.d/replay.yml",
              "  - .github/workflows/live-backend-tests.yml\n", ""),
-            ("specs/ci-pr-workflows.d/replay.yml",
-             "  - specs/ci-gates.d/gates-09.yaml\n", ""),
-            ("specs/ci-gates.d/gates-15.yaml",
-             '      - "specs/ci-gates.d/gates-09.yaml"\n',
+            ("specs/ci/pr-workflows.d/replay.yml",
+             "  - specs/ci/gates.d/gates-09.yaml\n", ""),
+            ("specs/ci/gates.d/gates-15.yaml",
+             '      - "specs/ci/gates.d/gates-09.yaml"\n',
              ''),
-            ("specs/ci-gates.d/gates-15.yaml",
+            ("specs/ci/gates.d/gates-15.yaml",
              '      - ".github/workflows/replay.yml"\n',
              ''),
         )

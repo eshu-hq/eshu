@@ -125,7 +125,7 @@ and no Go toolchain.
 This check does not run in the readiness workflow. It runs on pull requests in
 the `static-mirror` job of `live-backend-tests.yml`, owned by the
 `live-backend-static-mirror` gate (#11816). Any change under `go/**`, the
-ledger (`specs/live-tests.v1.yaml`, `specs/live-tests.d/**`), the generator,
+ledger (`specs/live-tests.v1.yaml`, `specs/ci/live-tests.d/**`), the generator,
 its `scripts/lib` modules, the generated files or the drift script selects it.
 
 The same job runs the hermetic checkout wiring tests with

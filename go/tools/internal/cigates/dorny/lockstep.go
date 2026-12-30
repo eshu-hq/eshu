@@ -208,7 +208,7 @@ func DornySomeMatch(patterns, paths []string) bool {
 // The manifest is the single source of truth the dorny `lockstep` filters
 // and the Go docs set both follow.
 func LockstepManifestPaths(root string) ([]string, error) {
-	raw, err := os.ReadFile(filepath.Join(root, "specs", "ci-docs-lockstep-paths.txt")) // #nosec G304 -- caller supplies a repository checkout root.
+	raw, err := os.ReadFile(filepath.Join(root, "specs", "baselines", "ci-docs-lockstep-paths.txt")) // #nosec G304 -- caller supplies a repository checkout root.
 	if err != nil {
 		return nil, fmt.Errorf("read lockstep manifest: %w", err)
 	}

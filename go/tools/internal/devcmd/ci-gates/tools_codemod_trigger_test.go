@@ -116,7 +116,7 @@ func patternCovers(pattern, trigger string) bool {
 // go-core lane. Before the fix the go-fmt/go-lint/exported-doc-comments
 // triggers were exactly `go/**` and no registry row, workflow, or hook
 // referenced tools/codemod, so the module's formatting and lint rested on
-// manually-run commands (verified by rg across specs/ci-gates.d,
+// manually-run commands (verified by rg across specs/ci/gates.d,
 // .github/workflows, and scripts/dev at e12f0b5).
 //
 // Like TestLicenseHeaderGateTriggersCoverEveryScannedGoFile this asserts over

@@ -32,20 +32,20 @@ fi
 
 # Case 2: --print-map on a fixture registry yields the exact TSV map.
 fixture="${tmp_root}/fixture"
-mkdir -p "${fixture}/specs/ci-gates.d"
-printf '%s\n' 'version: v1' 'gate_fragments:' '  - ci-gates.d/a.yaml' '  - ci-gates.d/b.yaml' \
+mkdir -p "${fixture}/specs/ci/gates.d"
+printf '%s\n' 'version: v1' 'gate_fragments:' '  - ci/gates.d/a.yaml' '  - ci/gates.d/b.yaml' \
 	>"${fixture}/specs/ci-gates.v1.yaml"
 printf '%s\n' 'version: v1' 'gates:' \
 	'  - id: doc-gate' '    name: Doc' '    category: hygiene' '    tier: pre-pr' \
 	'    blocking: true' '    triggers:' '      - "gen/out.md"' '    regenerate:' \
 	'      "gen/out.md": "bash scripts/gen-out.sh"' \
-	>"${fixture}/specs/ci-gates.d/a.yaml"
+	>"${fixture}/specs/ci/gates.d/a.yaml"
 printf '%s\n' 'version: v1' 'gates:' \
 	'  - id: multi-gate' '    name: Multi' '    category: hygiene' '    tier: pre-pr' \
 	'    blocking: true' '    triggers:' '      - "gen/a/x.py"' '    regenerate:' \
 	'      "gen/a/x.py": "python3 scripts/gen-a.py"' \
 	'      "gen/b/*.py": "python3 scripts/gen-a.py"' \
-	>"${fixture}/specs/ci-gates.d/b.yaml"
+	>"${fixture}/specs/ci/gates.d/b.yaml"
 map_out="${tmp_root}/map.tsv"
 if REPO_ROOT="${fixture}" "${helper}" --print-map >"${map_out}" 2>/dev/null; then
 	printf 'gen/a/x.py\tpython3 scripts/gen-a.py\ngen/b/*.py\tpython3 scripts/gen-a.py\ngen/out.md\tbash scripts/gen-out.sh\n' \
@@ -67,8 +67,8 @@ if "${helper}" --print-map >"${real_map}" 2>/dev/null; then
 		'docs/public/reference/env-registry.md' \
 		'docs/public/reference/env-registry/*.md' \
 		'specs/live-tests.v1.yaml' \
-		'specs/live-tests.d/live-tests-readiness.generated.yaml' \
-		'specs/live-tests.d/live-tests-readiness-part*.generated.yaml' \
+		'specs/ci/live-tests.d/live-tests-readiness.generated.yaml' \
+		'specs/ci/live-tests.d/live-tests-readiness-part*.generated.yaml' \
 		'scripts/lib/live_postgres_readiness_inventory_generated.py' \
 		'scripts/lib/live_postgres_readiness_inventory_gen_*.py' \
 		'scripts/lib/live_postgres_readiness_inventory_helpers.py' \
@@ -106,15 +106,15 @@ fi
 # stages, an uncovered conflict is left alone and named, and the exit codes
 # tell the two states apart.
 stage="${tmp_root}/stage"
-mkdir -p "${stage}/specs/ci-gates.d" "${stage}/scripts" "${stage}/gen"
-printf '%s\n' 'version: v1' 'gate_fragments:' '  - ci-gates.d/a.yaml' \
+mkdir -p "${stage}/specs/ci/gates.d" "${stage}/scripts" "${stage}/gen"
+printf '%s\n' 'version: v1' 'gate_fragments:' '  - ci/gates.d/a.yaml' \
 	>"${stage}/specs/ci-gates.v1.yaml"
 printf '%s\n' 'version: v1' 'gates:' \
 	'  - id: doc-gate' '    name: Doc' '    category: hygiene' '    tier: pre-pr' \
 	'    blocking: true' '    triggers:' '      - "gen/out.md"' '    regenerate:' \
 	'      "gen/out.md": "bash scripts/gen-out.sh"' \
 	'      "gen/stubborn.md": "true"' \
-	>"${stage}/specs/ci-gates.d/a.yaml"
+	>"${stage}/specs/ci/gates.d/a.yaml"
 printf '%s\n' '#!/usr/bin/env bash' \
 	'printf "regen-base=%s run=%s\\n" "${ESHU_REGEN_BASE:?unset}" "$(cat scripts/runcount 2>/dev/null || echo 0)" > gen/out.md' \
 	'printf "%s\\n" "$(( $(cat scripts/runcount 2>/dev/null || echo 0) + 1 ))" > scripts/runcount' \
@@ -218,7 +218,7 @@ git -C "${stage}" merge --abort >/dev/null 2>&1 || true
 # Case 9: no regenerate value in the live registry needs a YAML escape. The
 # helper parses raw fragment text while Go's Load sees the decoded value, so
 # a backslash escape would run one command locally and validate another.
-escape_hits="$(awk '/^    regenerate:/{in_regen=1; next} /^    [a-z_]+:/{in_regen=0; next} in_regen && /\\/{print FILENAME ":" $0}' "${repo_root}"/specs/ci-gates.d/*.yaml || true)"
+escape_hits="$(awk '/^    regenerate:/{in_regen=1; next} /^    [a-z_]+:/{in_regen=0; next} in_regen && /\\/{print FILENAME ":" $0}' "${repo_root}"/specs/ci/gates.d/*.yaml || true)"
 if [[ -z "${escape_hits}" ]]; then
 	record_pass "no regenerate value needs a YAML escape"
 else

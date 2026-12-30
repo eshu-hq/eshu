@@ -41,7 +41,7 @@ init_fixture_repo() {
   if [[ ! -d "${dir}" ]]; then
   mkdir -p \
     "${dir}/scripts/dev" "${dir}/scripts/lib/postgres_scheduled_inventory.d" \
-    "${dir}/specs/ci-pr-workflows.d" "${dir}/go/internal/storage/postgres" \
+    "${dir}/specs/ci/pr-workflows.d" "${dir}/go/internal/storage/postgres" \
     "${dir}/go/internal/query" "${dir}/go/cmd/ingester" "${dir}/apps/console/src"
   cp "${gate_sh}" "${dir}/scripts/dev/prepush-proof-gate.sh"
   cp "${gate_py}" "${dir}/scripts/dev/prepush-proof-gate.py"
@@ -65,7 +65,7 @@ JSON
   "go/internal/storage/postgres/enrolled_b_live_test.go": {"group": "readiness_b", "tests": ["TestEnrolledBLive"]}
 }
 JSON
-  cat >"${dir}/specs/ci-pr-workflows.d/live-postgres.yml" <<'YAML'
+  cat >"${dir}/specs/ci/pr-workflows.d/live-postgres.yml" <<'YAML'
 schema_version: 1
 workflows:
 - file: live-postgres.yml
@@ -143,7 +143,7 @@ test_red_unenrolled_live_test() {
     "[FAIL] pr-live-enrollment (requirement: live-postgres)" \
     "go/internal/storage/postgres/new_unenrolled_live_test.go" \
     "scripts/lib/postgres_scheduled_inventory.d/readiness_a.json" \
-    "specs/ci-pr-workflows.d/live-postgres.yml"
+    "specs/ci/pr-workflows.d/live-postgres.yml"
 }
 
 # RED 2: live test gated on os.Getenv("ESHU_POSTGRES_TEST_DSN") fails enrollment.
@@ -177,7 +177,7 @@ test_red_inventory_only_missing_workflow() {
     >"${dir}/go/internal/storage/postgres/inv_only_live_test.go"
   commit_all "${dir}" "inventory enrolled only"
   expect_fail "${dir}" "${out}" "inventory-only live test" \
-    "not listed in specs/ci-pr-workflows.d/live-postgres.yml"
+    "not listed in specs/ci/pr-workflows.d/live-postgres.yml"
 }
 
 # RED 5 (kills M4): postgres *_live_test.go with NO DSN env text still requires enrollment.
@@ -344,22 +344,22 @@ GO
 test_green_live_postgres_readiness_enrolled_live_test() {
   local dir="${tmp_root}/green-readiness-runner-live" out="${tmp_root}/green-readiness-runner-live.out"
   init_fixture_repo "${dir}"
-  mkdir -p "${dir}/specs/live-tests.d" "${dir}/go/cmd/reducer"
-  cat >"${dir}/specs/live-tests.d/live-tests-readiness.generated.yaml" <<'YAML'
+  mkdir -p "${dir}/specs/ci/live-tests.d" "${dir}/go/cmd/reducer"
+  cat >"${dir}/specs/ci/live-tests.d/live-tests-readiness.generated.yaml" <<'YAML'
 tests:
   - file: go/cmd/reducer/base_shard_live_test.go
     tag: ~
     class: postgres_ci
     runner: live-postgres-readiness
 YAML
-  cat >"${dir}/specs/live-tests.d/live-tests-readiness-part2.generated.yaml" <<'YAML'
+  cat >"${dir}/specs/ci/live-tests.d/live-tests-readiness-part2.generated.yaml" <<'YAML'
 tests:
   - file: go/internal/storage/postgres/readiness_runner_live_test.go
     tag: ~
     class: postgres_ci
     runner: live-postgres-readiness
 YAML
-  git_in "${dir}" add specs/live-tests.d/live-tests-readiness.generated.yaml specs/live-tests.d/live-tests-readiness-part2.generated.yaml
+  git_in "${dir}" add specs/ci/live-tests.d/live-tests-readiness.generated.yaml specs/ci/live-tests.d/live-tests-readiness-part2.generated.yaml
   git_in "${dir}" commit -q -m "add readiness ledgers"
   git_in "${dir}" update-ref refs/remotes/origin/main HEAD
   cat >"${dir}/go/cmd/reducer/base_shard_live_test.go" <<'GO'
@@ -395,15 +395,15 @@ test_red_invalid_contention_inventory_json() {
 test_red_readiness_shard_wrong_runner_not_exempt() {
   local dir="${tmp_root}/red-wrong-runner" out="${tmp_root}/red-wrong-runner.out"
   init_fixture_repo "${dir}"
-  mkdir -p "${dir}/specs/live-tests.d"
-  cat >"${dir}/specs/live-tests.d/live-tests-readiness.generated.yaml" <<'YAML'
+  mkdir -p "${dir}/specs/ci/live-tests.d"
+  cat >"${dir}/specs/ci/live-tests.d/live-tests-readiness.generated.yaml" <<'YAML'
 tests:
   - file: go/internal/storage/postgres/wrong_runner_live_test.go
     tag: ~
     class: postgres_ci
     runner: manual-only
 YAML
-  git_in "${dir}" add specs/live-tests.d/live-tests-readiness.generated.yaml
+  git_in "${dir}" add specs/ci/live-tests.d/live-tests-readiness.generated.yaml
   git_in "${dir}" commit -q -m "add wrong runner readiness ledger"
   git_in "${dir}" update-ref refs/remotes/origin/main HEAD
   printf 'package postgres\nimport "testing"\nfunc TestWrongRunnerLive(t *testing.T) {}\n' \

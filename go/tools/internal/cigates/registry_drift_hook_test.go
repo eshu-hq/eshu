@@ -59,7 +59,7 @@ func registryDriftHookFiles(t *testing.T, root string) (string, *Gate) {
 
 // TestRegistryDriftHookCoversFragmentsAndScripts pins that the pre-commit
 // registry drift hook runs for every path that can introduce registry drift
-// (#9615): each registry fragment under specs/ci-gates.d/ (every gate row has
+// (#9615): each registry fragment under specs/ci/gates.d/ (every gate row has
 // lived there since the registry split), each scripts/ trigger of the
 // ci-gate-registry gate, and a newly added scripts/lib module, the shape #9604
 // missed when a gate command imported a module no trigger named. The hook's
@@ -75,7 +75,7 @@ func TestRegistryDriftHookCoversFragmentsAndScripts(t *testing.T) {
 		t.Fatalf("hook files: pattern %q does not compile: %v", files, err)
 	}
 
-	fragments, err := filepath.Glob(filepath.Join(root, "specs/ci-gates.d/*.yaml"))
+	fragments, err := filepath.Glob(filepath.Join(root, "specs/ci/gates.d/*.yaml"))
 	if err != nil || len(fragments) == 0 {
 		t.Fatalf("no registry fragments found (err %v)", err)
 	}

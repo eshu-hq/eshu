@@ -110,7 +110,7 @@ rm -f "${seed_dir}/fakebin/python3"
 export ESHU_LIVE_RUNNER_STUB_MARKER="${seed_dir}/partial-stack"
 ci_pins=()
 while IFS= read -r pin; do ci_pins+=("${pin}"); done < <(
-	python3 "${repo_root}/scripts/lib/ci_image_pins.py" "${repo_root}/specs/ci-images.v1.json")
+	python3 "${repo_root}/scripts/lib/ci_image_pins.py" "${repo_root}/specs/ci/images.v1.json")
 [[ "${#ci_pins[@]}" -eq 5 ]] || fail "expected five CI image pins in the ledger, found ${#ci_pins[@]}"
 for polarity in off on; do
 	rm -f "${ESHU_LIVE_RUNNER_STUB_MARKER}"

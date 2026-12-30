@@ -60,14 +60,14 @@ jobs:
         uses: dorny/paths-filter@v4
         with:
           predicate-quantifier: 'every'
-          # Shared single-source filter (#10980): generated from specs/ci-docs-set-patterns.txt.
+          # Shared single-source filter (#10980): generated from specs/baselines/ci-docs-set-patterns.txt.
           filters: .github/leaf-code-filter.yml
       - name: Filter lockstep test inputs
         id: lockstep
         uses: dorny/paths-filter@v4
         with:
           predicate-quantifier: 'some'
-          # Shared single-source filter (#10980): generated from specs/ci-docs-lockstep-paths.txt.
+          # Shared single-source filter (#10980): generated from specs/baselines/ci-docs-lockstep-paths.txt.
           filters: .github/leaf-lockstep-filter.yml
       - name: Filter Go core inputs
         id: go_core

@@ -23,9 +23,9 @@ class LiveBackendDocsCarveoutTest(unittest.TestCase):
     """Pin the reviewed markdown narrowing in the live-backend fragment."""
 
     def test_negation_narrows_scheduling_without_touching_enrollment(self) -> None:
-        fragment = (ROOT / "specs/ci-pr-workflows.d/live-backend-tests.yml").read_text()
+        fragment = (ROOT / "specs/ci/pr-workflows.d/live-backend-tests.yml").read_text()
         positives = workflow_paths(fragment, "live-backend-tests.yml")
-        self.assertIn("specs/live-tests.d/**", positives)
+        self.assertIn("specs/ci/live-tests.d/**", positives)
         self.assertIn("go/**", positives)
         self.assertNotIn("**/*.md", positives)
         self.assertEqual(
@@ -33,7 +33,7 @@ class LiveBackendDocsCarveoutTest(unittest.TestCase):
 
     def test_quoted_repo_wide_positive_is_a_positive(self) -> None:
         """A leading `*` must be quoted in YAML; the entry still counts as a positive (#12585)."""
-        fragment = (ROOT / "specs/ci-pr-workflows.d/live-backend-tests.yml").read_text()
+        fragment = (ROOT / "specs/ci/pr-workflows.d/live-backend-tests.yml").read_text()
         positives = workflow_paths(fragment, "live-backend-tests.yml")
         self.assertIn("**/*.go", positives)
         self.assertNotIn("'**/*.go'", positives)
@@ -41,7 +41,7 @@ class LiveBackendDocsCarveoutTest(unittest.TestCase):
 
     def test_unreviewed_quoted_positive_is_rejected(self) -> None:
         """Only the one reviewed quoted literal loads; any other is ambiguous (#12585)."""
-        fragment = (ROOT / "specs/ci-pr-workflows.d/live-backend-tests.yml").read_text()
+        fragment = (ROOT / "specs/ci/pr-workflows.d/live-backend-tests.yml").read_text()
         for quoted in ("'go/**'", "'foo/bar'", "'**/*_test.go'", "'**/*_proof_test.go'"):
             with self.subTest(quoted=quoted):
                 mutated = fragment.replace("  - go/**\n", f"  - {quoted}\n", 1) \
@@ -54,7 +54,7 @@ class LiveBackendDocsCarveoutTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             fixture = Path(temporary)
             copy_route_sources(fixture)
-            path = fixture / "specs/ci-pr-workflows.d/live-backend-tests.yml"
+            path = fixture / "specs/ci/pr-workflows.d/live-backend-tests.yml"
             mutated = path.read_text().replace(
                 "  - '!**/*.md'\n", "  - '!**/*.yaml'\n", 1)
             self.assertNotEqual(mutated, path.read_text())
@@ -68,14 +68,14 @@ class LiveBackendDocsCarveoutTest(unittest.TestCase):
         _reject_shadowed_carveout({"**/*.md"}, {"scripts/verify-replay-tier.sh"})
 
     def test_replay_tier_fragment_still_rejects_negations(self) -> None:
-        fragment = (ROOT / "specs/ci-pr-workflows.d/replay.yml").read_text()
+        fragment = (ROOT / "specs/ci/pr-workflows.d/replay.yml").read_text()
         mutated = fragment.replace("  jobs:\n", "  - '!**/*.md'\n  jobs:\n", 1)
         self.assertNotEqual(mutated, fragment)
         with self.assertRaisesRegex(ValueError, "ambiguous path sequence"):
             workflow_paths(mutated, "replay.yml")
 
     def test_replay_tier_fragment_rejects_quoted_positives(self) -> None:
-        fragment = (ROOT / "specs/ci-pr-workflows.d/replay.yml").read_text()
+        fragment = (ROOT / "specs/ci/pr-workflows.d/replay.yml").read_text()
         mutated = fragment.replace("  jobs:\n", "  - '**/*.go'\n  jobs:\n", 1)
         self.assertNotEqual(mutated, fragment)
         with self.assertRaisesRegex(ValueError, "ambiguous path sequence"):

@@ -363,7 +363,7 @@ func dsDefResolve(root, file, raw string, baseIndex map[string][]string, tracked
 // dsManifest reads the canonical lockstep manifest.
 func dsManifest(t *testing.T, root string) []string {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(root, "specs", "ci-docs-lockstep-paths.txt"))
+	raw, err := os.ReadFile(filepath.Join(root, "specs", "baselines", "ci-docs-lockstep-paths.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}

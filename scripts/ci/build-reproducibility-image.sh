@@ -7,7 +7,7 @@ set -euo pipefail
 }
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 for name in ESHU_XX_IMAGE ESHU_GO_IMAGE ESHU_ALPINE_IMAGE; do
-  expected="$(jq -r --arg name "${name}" '.images[] | select(.env == $name) | .destination + "@" + .digest' "${root}/specs/ci-images.v1.json")"
+  expected="$(jq -r --arg name "${name}" '.images[] | select(.env == $name) | .destination + "@" + .digest' "${root}/specs/ci/images.v1.json")"
   [[ "${!name:-}" == "${expected}" ]] || {
     printf 'Reproducibility build requires canonical %s mirror\n' "${name}" >&2
     exit 1

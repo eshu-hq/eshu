@@ -10,7 +10,7 @@
 // dispositions, and schema references with file:line diagnostics,
 // verifies the derived registry against the live internal/facts family
 // helpers, and emits the compact specs/fact-kind-registry.v1.yaml, the
-// specs/fact-kind-registry-contracts.d shards and catalog pages, and
+// specs/generated/fact-kind-registry-contracts.d shards and catalog pages, and
 // the generated Go and Markdown artifacts consumed by admission and
 // documentation drift gates.
 package main

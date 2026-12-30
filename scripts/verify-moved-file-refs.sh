@@ -175,10 +175,10 @@ fi
 # entries are the default referrer exclusions (#13612): dated or fixture
 # records that name the tree as it stood, where repointing would falsify the
 # record. Applied to every sweep (Go, Markdown full-path, Markdown basename).
-# Deliberately NOT excluded: specs/go-deadcode-baseline.v1.txt, nested
+# Deliberately NOT excluded: specs/baselines/go-deadcode-baseline.v1.txt, nested
 # go/**/testdata/**, active Go helper packages such as
 # go/internal/storage/postgres/fixtures/**, script stubs under
-# scripts/**/fixtures/**, docs/internal/design/**, specs/live-tests.d/**,
+# scripts/**/fixtures/**, docs/internal/design/**, specs/ci/live-tests.d/**,
 # and all active code, scripts, and docs.
 exclusions=(
   ':(exclude)scripts/verify-moved-file-refs.sh'

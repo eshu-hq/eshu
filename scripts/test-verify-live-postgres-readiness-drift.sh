@@ -19,7 +19,7 @@ commit() { git -C "$1" -c user.name=t -c user.email=t@example.invalid commit -q 
 # The stub generator writes every "path=body" line of scripts/plan.txt.
 new_repo() {
   local dir="$1"
-  mkdir -p "${dir}/scripts/lib" "${dir}/specs/live-tests.d" "${dir}/.github/workflows"
+  mkdir -p "${dir}/scripts/lib" "${dir}/specs/ci/live-tests.d" "${dir}/.github/workflows"
   cp "${drift}" "${dir}/scripts/verify-live-postgres-readiness-drift.sh"
   printf '%s\n' '#!/usr/bin/env python3' 'import pathlib' \
     'root = pathlib.Path(__file__).resolve().parents[1]' \
@@ -36,8 +36,8 @@ new_repo() {
     >"${dir}/scripts/lib/live_postgres_readiness_results.py"
   printf '%s\n' \
     'specs/live-tests.v1.yaml=ledger' \
-    'specs/live-tests.d/live-tests-readiness.generated.yaml=rows' \
-    'specs/live-tests.d/live-tests-readiness-part1.generated.yaml=part1' \
+    'specs/ci/live-tests.d/live-tests-readiness.generated.yaml=rows' \
+    'specs/ci/live-tests.d/live-tests-readiness-part1.generated.yaml=part1' \
     'scripts/lib/live_postgres_readiness_inventory_generated.py=inventory' \
     'scripts/lib/live_postgres_readiness_inventory_gen_cmd_a.py=a' \
     'scripts/lib/live_postgres_readiness_inventory_helpers.py=helpers' \
@@ -58,7 +58,7 @@ clean="${tmp_root}/clean"; new_repo "${clean}"
 run_drift "${clean}" "${clean}" || fail "clean fixture must pass: $(<"${tmp_root}/out")"
 
 tracked="${tmp_root}/tracked"; new_repo "${tracked}"
-printf '%s\n' 'specs/live-tests.d/live-tests-readiness.generated.yaml=changed' >>"${tracked}/scripts/plan.txt"
+printf '%s\n' 'specs/ci/live-tests.d/live-tests-readiness.generated.yaml=changed' >>"${tracked}/scripts/plan.txt"
 commit "${tracked}" -am 'stale committed output'
 if run_drift "${tracked}" "${tracked}"; then fail "stale committed generated output must fail"; fi
 

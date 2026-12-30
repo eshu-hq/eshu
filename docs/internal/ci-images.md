@@ -6,7 +6,7 @@ queue selection, backend selection, or release attestations.
 
 ## Image boundaries
 
-`specs/ci-images.v1.json` records the upstream source, approved GHCR destination,
+`specs/ci/images.v1.json` records the upstream source, approved GHCR destination,
 index digest, platforms, source records, and notice policy for each mirror.
 Its separate `tools` record pins the rebuilt CI tools index, recipe hash,
 platform manifests, and package inventory digests consumed by the static gate.
@@ -86,7 +86,7 @@ login and workflow image-host invariants:
 
 `scripts/ci/compose.sh` renders an overlay for the exact flag set of the call.
 The overlay builder (`scripts/lib/ci_image_compose.py`) reads
-`specs/ci-images.v1.json` from the tree under test and fails closed: a rendered
+`specs/ci/images.v1.json` from the tree under test and fails closed: a rendered
 service image that is Docker Hub and not a ledger runtime source, an image
 outside the allowlist, and a build that is not the canonical root Dockerfile all
 exit 1, and the wrapper exits 1 with them. A changed flag set, file, or pin

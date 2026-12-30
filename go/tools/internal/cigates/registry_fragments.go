@@ -71,11 +71,11 @@ func loadGateFragments(path string, parsed *registryFile) error {
 	if err != nil {
 		return fmt.Errorf("ci-gates registry %s: resolve root: %w", path, err)
 	}
-	allowed := filepath.Join(root, "ci-gates.d")
+	allowed := filepath.Join(root, "ci", "gates.d")
 	seen := make(map[string]bool, len(parsed.GateFragments))
 	for _, ref := range parsed.GateFragments {
 		clean := filepath.Clean(ref)
-		if ref == "" || strings.ContainsAny(ref, "\r\n") || filepath.IsAbs(ref) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) || clean != ref || !strings.HasPrefix(clean, "ci-gates.d"+string(filepath.Separator)) {
+		if ref == "" || strings.ContainsAny(ref, "\r\n") || filepath.IsAbs(ref) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) || clean != ref || !strings.HasPrefix(clean, filepath.Join("ci", "gates.d")+string(filepath.Separator)) {
 			return fmt.Errorf("ci-gates registry %s: invalid gate fragment %q", path, ref)
 		}
 		if seen[clean] {
@@ -88,7 +88,7 @@ func loadGateFragments(path string, parsed *registryFile) error {
 		}
 		rel, err := filepath.Rel(allowed, resolved)
 		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || rel == "." {
-			return fmt.Errorf("ci-gates registry %s: fragment %q escapes ci-gates.d", path, ref)
+			return fmt.Errorf("ci-gates registry %s: fragment %q escapes ci/gates.d", path, ref)
 		}
 		raw, err := os.ReadFile(resolved) // #nosec G304 -- resolved path is confined to the registry fragment subtree.
 		if err != nil {

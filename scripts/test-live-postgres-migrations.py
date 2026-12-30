@@ -30,7 +30,7 @@ class MigrationProofInventoryTest(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/live-postgres.yml").read_text(
             encoding="utf-8"
         )
-        registry = (ROOT / "specs/ci-gates.d/gates-09.yaml").read_text(
+        registry = (ROOT / "specs/ci/gates.d/gates-09.yaml").read_text(
             encoding="utf-8"
         )
         helper_paths = (
@@ -68,7 +68,7 @@ class MigrationProofInventoryTest(unittest.TestCase):
 
     def test_ci_heavy_migration_gate_does_not_claim_pre_push_floor(self) -> None:
         """A CI-only live gate must not promise a local pre-push run."""
-        registry = (ROOT / "specs/ci-gates.d/gates-09.yaml").read_text(
+        registry = (ROOT / "specs/ci/gates.d/gates-09.yaml").read_text(
             encoding="utf-8"
         )
         gate = re.search(
@@ -81,13 +81,13 @@ class MigrationProofInventoryTest(unittest.TestCase):
 
     def test_wrong_runner_and_tag_fail(self) -> None:
         source = (ROOT / "specs/live-tests.v1.yaml").read_text(encoding="utf-8")
-        fragment = ROOT / "specs/live-tests.d/live-tests-07.yaml"
+        fragment = ROOT / "specs/ci/live-tests.d/live-tests-07.yaml"
         body = fragment.read_text(encoding="utf-8")
         with tempfile.TemporaryDirectory() as temporary:
             directory = pathlib.Path(temporary)
-            (directory / "live-tests.d").mkdir()
-            for child in (ROOT / "specs/live-tests.d").glob("*.yaml"):
-                (directory / "live-tests.d" / child.name).write_bytes(child.read_bytes())
+            (directory / "ci" / "live-tests.d").mkdir(parents=True)
+            for child in (ROOT / "specs/ci/live-tests.d").glob("*.yaml"):
+                (directory / "ci" / "live-tests.d" / child.name).write_bytes(child.read_bytes())
             manifest = directory / "live-tests.v1.yaml"
             manifest.write_text(source, encoding="utf-8")
             self.assertEqual(verify_ledger(manifest, ROOT), 0)
@@ -103,26 +103,26 @@ class MigrationProofInventoryTest(unittest.TestCase):
             ):
                 changed = before + anchor + selected.replace(old, new, 1) + "  - file: " + after
                 self.assertNotEqual(changed, body)
-                (directory / "live-tests.d" / fragment.name).write_text(
+                (directory / "ci" / "live-tests.d" / fragment.name).write_text(
                     changed, encoding="utf-8"
                 )
                 self.assertNotEqual(verify_ledger(manifest, ROOT), 0)
-                (directory / "live-tests.d" / fragment.name).write_text(
+                (directory / "ci" / "live-tests.d" / fragment.name).write_text(
                     body, encoding="utf-8"
                 )
 
     def test_omitted_inventory_row_fails(self) -> None:
-        fragment = ROOT / "specs/live-tests.d/live-tests-07.yaml"
+        fragment = ROOT / "specs/ci/live-tests.d/live-tests-07.yaml"
         body = fragment.read_text(encoding="utf-8")
         anchor = "  - file: go/internal/storage/postgres/schema_7033_interrupt_rollback_live_test.go\n"
         before, remainder = body.split(anchor, 1)
         _, after = remainder.split("  - file: ", 1)
         with tempfile.TemporaryDirectory() as temporary:
             directory = pathlib.Path(temporary)
-            (directory / "live-tests.d").mkdir()
-            for child in (ROOT / "specs/live-tests.d").glob("*.yaml"):
-                (directory / "live-tests.d" / child.name).write_bytes(child.read_bytes())
-            (directory / "live-tests.d" / fragment.name).write_text(
+            (directory / "ci" / "live-tests.d").mkdir(parents=True)
+            for child in (ROOT / "specs/ci/live-tests.d").glob("*.yaml"):
+                (directory / "ci" / "live-tests.d" / child.name).write_bytes(child.read_bytes())
+            (directory / "ci" / "live-tests.d" / fragment.name).write_text(
                 before + "  - file: " + after, encoding="utf-8"
             )
             manifest = directory / "live-tests.v1.yaml"

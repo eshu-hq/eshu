@@ -47,7 +47,7 @@ on:
       - scripts/ci/go-install-retry.sh
       - testdata/benchmarks/**
       - .github/workflows/bench.yml
-      - specs/ci-pr-workflows.d/bench.yml
+      - specs/ci/pr-workflows.d/bench.yml
       - '!**/*.md'
 
 concurrency:

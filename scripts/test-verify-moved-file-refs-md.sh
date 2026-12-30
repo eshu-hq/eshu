@@ -168,10 +168,10 @@ case_md_referrer 0 "docs/internal/gates/proofofvalue-evidence/issue-1.json" "md 
 case_md_referrer 1 "go/internal/storage/postgres/fixtures/README.md" "md in scope: active postgres fixtures README still fails"
 case_md_referrer 1 "docs/guide.md" "md in scope: active docs referrer still fails"
 case_md_referrer 1 "go/internal/storage/postgres/migrations/README.md" "md in scope: non-sql migrations doc referrer still fails"
-case_md_referrer 1 "specs/go-deadcode-baseline.v1.txt" "md in scope: deadcode baseline referrer still fails"
+case_md_referrer 1 "specs/baselines/go-deadcode-baseline.v1.txt" "md in scope: deadcode baseline referrer still fails"
 case_md_referrer 1 "go/pkg/testdata/note.txt" "md in scope: nested go testdata referrer still fails"
 case_md_referrer 1 "docs/internal/design/note.md" "md in scope: internal design referrer still fails"
-case_md_referrer 1 "specs/live-tests.d/case.txt" "md in scope: live-tests.d referrer still fails"
+case_md_referrer 1 "specs/ci/live-tests.d/case.txt" "md in scope: live-tests.d referrer still fails"
 
 # 12b. BASENAME SWEEP exclusion: a same-directory .md link inside an
 #      excluded tree must not fire either, so vacate a file inside

@@ -74,9 +74,9 @@ class TaggedBuildBudgetTest(unittest.TestCase):
                 self.assertFalse(step.get("continue-on-error", False))
 
     def test_registry_declares_nightly_workflow(self) -> None:
-        """specs/ci-gates.d tracks maintenance-scheduled.yml and tagged-builds is cron-wired."""
+        """specs/ci/gates.d tracks maintenance-scheduled.yml and tagged-builds is cron-wired."""
         tracked = set()
-        for fragment in (ROOT / "specs/ci-gates.d").glob("gates-*.yaml"):
+        for fragment in (ROOT / "specs/ci/gates.d").glob("gates-*.yaml"):
             doc = json.loads(subprocess.check_output(
                 ["yq", "-o=json", ".", str(fragment)],
                 text=True,

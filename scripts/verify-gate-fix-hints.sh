@@ -8,7 +8,7 @@
 # lacks a `FIX:` hint (a literal `FIX:` line, or a `gate_fail_with_fix` /
 # `gate_print_fix` call from scripts/lib/gate-fix-hint.sh).
 #
-# The baseline (specs/gate-fix-hint-baseline.txt) grandfathers the legacy
+# The baseline (specs/baselines/gate-fix-hint-baseline.txt) grandfathers the legacy
 # gates that predate the helper. It holds plain basenames (no digests), so
 # parallel branches merge textually, and it may only shrink: a baseline entry
 # for a file that no longer exists, or that already carries a hint, fails
@@ -27,12 +27,12 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "${script_dir}/lib/gate-fix-hint.sh"
 
 repo_root="${ESHU_GATE_FIX_HINTS_REPO_ROOT:-$(cd "${script_dir}/.." && pwd)}"
-baseline="${ESHU_GATE_FIX_HINTS_BASELINE:-${repo_root}/specs/gate-fix-hint-baseline.txt}"
+baseline="${ESHU_GATE_FIX_HINTS_BASELINE:-${repo_root}/specs/baselines/gate-fix-hint-baseline.txt}"
 self_name="verify-gate-fix-hints.sh"
 
 if [ ! -f "$baseline" ]; then
   gate_fail_with_fix "baseline ${baseline} is missing" \
-    "git checkout origin/main -- specs/gate-fix-hint-baseline.txt"
+    "git checkout origin/main -- specs/baselines/gate-fix-hint-baseline.txt"
   exit 2
 fi
 if ! command -v python3 >/dev/null 2>&1; then
@@ -193,7 +193,7 @@ if [ "${#stale_entries[@]}" -gt 0 ]; then
     done
     printf '\nThe baseline may only shrink: delete each listed row.\n'
   } >&2
-  gate_print_fix "delete the STALE_BASELINE row(s) from specs/gate-fix-hint-baseline.txt"
+  gate_print_fix "delete the STALE_BASELINE row(s) from specs/baselines/gate-fix-hint-baseline.txt"
   status=1
 fi
 

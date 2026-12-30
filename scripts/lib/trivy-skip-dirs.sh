@@ -3,7 +3,7 @@
 # Copyright (c) 2025-2026 eshu-hq
 #
 # Shared Trivy filesystem-scan skip-dirs derivation (#5925 F2).
-# specs/trivy-skip-dirs.txt is the single authoritative skip-dirs list (one
+# specs/baselines/trivy-skip-dirs.txt is the single authoritative skip-dirs list (one
 # directory per line, per-directory rationale as '#' comments); this is the
 # ONE place that turns it into the comma-joined value Trivy's --skip-dirs
 # flag wants. scripts/dev/trivy-fs-local.sh and
@@ -18,7 +18,7 @@
 #   source scripts/lib/trivy-skip-dirs.sh
 #   skip_dirs="$(trivy_skip_dirs_csv "${repo_root}")"
 
-# trivy_skip_dirs_csv prints specs/trivy-skip-dirs.txt's directory entries --
+# trivy_skip_dirs_csv prints specs/baselines/trivy-skip-dirs.txt's directory entries --
 # one per non-blank, non-comment line -- comma-joined, in file order, to
 # stdout. $1 is the repository root (the directory containing specs/).
 #
@@ -33,7 +33,7 @@
 #                           the Go side keeps.
 #   grep -v '^[[:space:]]*#' a '#' after leading whitespace still starts a
 #                           WHOLE-LINE comment, which is what
-#                           specs/trivy-skip-dirs.txt's own header promises
+#                           specs/baselines/trivy-skip-dirs.txt's own header promises
 #                           and what the Go side's
 #                           HasPrefix(TrimSpace(line), "#") implements.
 #                           Anchoring at column 0 would emit an indented
@@ -53,6 +53,6 @@
 # trimming it away would hide an error instead of surfacing it.
 trivy_skip_dirs_csv() {
 	local repo_root="$1"
-	local specs_path="${repo_root}/specs/trivy-skip-dirs.txt"
+	local specs_path="${repo_root}/specs/baselines/trivy-skip-dirs.txt"
 	sed $'s/\r$//' <"${specs_path}" | grep -v '^[[:space:]]*#' | grep -v '^[[:space:]]*$' | paste -sd, -
 }

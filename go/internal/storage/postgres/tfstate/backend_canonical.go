@@ -363,7 +363,7 @@ func normalizeBackendLocatorKeySet(keys []tfstatebackend.BackendLocatorKey) (map
 
 // matchingBackendRowsFromCandidates filters discovery candidates for one
 // exact backend locator key and projects them into canonical backend rows.
-// Kept at line 327 to preserve the specs/go-deadcode-baseline.v1.txt line
+// Kept at line 327 to preserve the specs/baselines/go-deadcode-baseline.v1.txt line
 // anchor for this test-only helper.
 func matchingBackendRowsFromCandidates(
 	repoID string,

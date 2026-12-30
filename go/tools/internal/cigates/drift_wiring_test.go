@@ -32,7 +32,7 @@ func TestDriftCheckWiresSplitSubpackages(t *testing.T) {
 
 	writeFile(".pre-commit-config.yaml", "repos: []\n")
 	// Seed a trivy skip-dirs parity violation (specs present, helper/script/workflow absent).
-	writeFile("specs/trivy-skip-dirs.txt", "tests/fixtures\n")
+	writeFile("specs/baselines/trivy-skip-dirs.txt", "tests/fixtures\n")
 	// Seed a setup-go prewarm ordering violation (caches go/go.sum, runs go test with no prewarm).
 	writeFile(".github/workflows/fixture.yml", `name: fixture
 on: [push]
@@ -61,7 +61,7 @@ jobs:
 	for name, needle := range map[string]string{
 		"trivy.CheckSkipDirsParity":           "trivy",
 		"prewarm.CheckSetupGoPrewarmOrdering": "actions/setup-go step",
-		"dorny.CheckLeafFilterFreshness":      "specs/ci-docs-set-patterns.txt",
+		"dorny.CheckLeafFilterFreshness":      "specs/baselines/ci-docs-set-patterns.txt",
 	} {
 		if !strings.Contains(all, needle) {
 			t.Errorf("DriftCheck() missing %s finding (substring %q); got:\n%s", name, needle, all)

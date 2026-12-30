@@ -42,7 +42,7 @@ var docsSetPatterns = []string{
 
 // LockstepDocsPaths, the docs-set-shaped files whose content is an asserted Go
 // test input, lives in manifest_generated.go: it is generated from
-// the canonical specs/ci-docs-lockstep-paths.txt by
+// the canonical specs/baselines/ci-docs-lockstep-paths.txt by
 // scripts/generate-ci-lockstep.sh (see the //go:generate directive above),
 // never hand-edited. TestDocsTestInputsStayCode discovers new test inputs.
 

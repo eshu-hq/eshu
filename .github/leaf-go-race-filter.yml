@@ -3,7 +3,7 @@
 # pattern as .github/leaf-go-core-filter.yml) so non-Go JSON/YAML/Python/shell/
 # docs changes do not silently trigger all 12 race shards. Must cover
 # every registry gate with ci.job == "go-race-complete"; lockstep test inputs
-# (specs/ci-docs-lockstep-paths.txt) stay selected via changes.outputs.lockstep,
+# (specs/baselines/ci-docs-lockstep-paths.txt) stay selected via changes.outputs.lockstep,
 # and pure-markdown edits under go/** stay excluded by changes.outputs.code.
 go_race:
   - 'go/**'
@@ -19,9 +19,9 @@ go_race:
   - 'specs/query-budgets.v1.yaml'
   - 'specs/backend-conformance.v1.yaml'
   - 'specs/capability-matrix.v1.yaml'
-  - 'specs/remote-validation-baseline.txt'
-  - 'specs/remote-validation-frozen.txt'
-  - 'specs/go-race-shard-weights.tsv'
+  - 'specs/baselines/remote-validation-baseline.txt'
+  - 'specs/baselines/remote-validation-frozen.txt'
+  - 'specs/baselines/go-race-shard-weights.tsv'
   - 'scripts/ci/resolve-go-race-scope.sh'
   - 'scripts/ci/run-go-race-shard.sh'
   - 'scripts/ci/select-go-race-shard.py'

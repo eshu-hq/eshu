@@ -16,7 +16,7 @@ import (
 
 func loadAllCallableFragments(t *testing.T, root string) []manifest.PRWorkflowDefinition {
 	t.Helper()
-	dir := filepath.Join(root, "specs", "ci-pr-workflows.d")
+	dir := filepath.Join(root, "specs", "ci", "pr-workflows.d")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatalf("read %s: %v", dir, err)

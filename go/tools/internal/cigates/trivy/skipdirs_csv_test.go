@@ -104,14 +104,14 @@ func TestTrivySkipDirsCSV_CRLFWhitespaceFixtureMatchesGoParsing(t *testing.T) {
 
 	repoRoot := filepath.Clean(filepath.Join("..", "..", "..", "..", ".."))
 	fixtureRoot := t.TempDir()
-	specsDir := filepath.Join(fixtureRoot, "specs")
+	specsDir := filepath.Join(fixtureRoot, "specs", "baselines")
 	if err := os.MkdirAll(specsDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	// The indented comment is the shape that made the two parsers disagree
 	// before the helper's filter was widened to '^[[:space:]]*#': the Go side
 	// has always treated a '#' after leading whitespace as a comment (it
-	// checks HasPrefix on the TrimSpace'd line), and specs/trivy-skip-dirs.txt
+	// checks HasPrefix on the TrimSpace'd line), and specs/baselines/trivy-skip-dirs.txt
 	// promises exactly that, but a column-0-anchored grep emitted the line as
 	// an entry. Keeping it here pins the agreement rather than the Go half
 	// alone.

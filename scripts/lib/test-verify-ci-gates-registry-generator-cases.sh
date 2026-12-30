@@ -15,7 +15,7 @@
 # tree on the restored bytes, and a checksum pins the restore.
 check_ci_gate_generator_input_coverage() {
 	local fragment backup seeded_output status checksum_before checksum_after
-	fragment="${repo_root}/specs/ci-gates.d/gates-03.yaml"
+	fragment="${repo_root}/specs/ci/gates.d/gates-03.yaml"
 	backup=""
 	seeded_output=""
 	backup="$(mktemp)" || fail "could not create backup tempfile"
@@ -68,7 +68,7 @@ check_ci_gate_generator_input_coverage() {
 # restore.
 check_ci_gate_generator_input_coverage_capability_surface() {
 	local fragment backup seeded_output status checksum_before checksum_after
-	fragment="${repo_root}/specs/ci-gates.d/gates-04.yaml"
+	fragment="${repo_root}/specs/ci/gates.d/gates-04.yaml"
 	backup=""
 	seeded_output=""
 	backup="$(mktemp)" || fail "could not create backup tempfile"

@@ -182,7 +182,7 @@ func callableCarrierOwned(repoRoot string, reg *Registry, workflow, key string, 
 	if err != nil {
 		return false
 	}
-	fragmentDir := filepath.Join(repoRoot, "specs", "ci-pr-workflows.d")
+	fragmentDir := filepath.Join(repoRoot, "specs", "ci", "pr-workflows.d")
 	matched := false
 	for _, pattern := range []string{"*.yaml", "*.yml"} {
 		paths, globErr := filepath.Glob(filepath.Join(fragmentDir, pattern))

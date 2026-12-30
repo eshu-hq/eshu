@@ -7,7 +7,7 @@ ledger="$2"
 [[ "${mode}" == verify || "${mode}" == publish ]] || exit 64
 for tool in skopeo jq cmp; do command -v "${tool}" >/dev/null; done
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-spec="${root}/specs/ci-images.v1.json"
+spec="${root}/specs/ci/images.v1.json"
 work="$(mktemp -d)"
 trap 'rm -rf "${work}"' EXIT
 printf '{"auths":{}}\n' > "${work}/anonymous.json"
