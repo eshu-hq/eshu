@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
@@ -24,7 +26,7 @@ func StartSearchDocumentSweeper(ctx context.Context, db *sql.DB, logger *slog.Lo
 	execQ := postgres.SQLDB{DB: db}
 	sweeper := projector.SearchDocumentProjectionSweeper{
 		Pending: search.NewEshuSearchDocumentPendingStore(execQ),
-		Intents: postgres.NewReducerQueue(execQ, "reducer-search-document-sweeper", time.Minute),
+		Intents: reducerqueue.NewReducerQueue(execQ, "reducer-search-document-sweeper", time.Minute),
 		Logger:  logger,
 		Gate:    gate,
 	}

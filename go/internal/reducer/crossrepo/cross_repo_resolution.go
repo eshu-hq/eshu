@@ -37,7 +37,7 @@ const CrossRepoEvidenceSource = "resolver/cross-repo"
 //
 // Registered as a non-counting reducer retry class
 // (nonCountingReducerRetryFailureClasses in
-// go/internal/storage/postgres/reducer_queue_readiness_sql.go): the scope is
+// go/internal/storage/postgres/queue/reducer/readiness_sql.go): the scope is
 // waiting on upstream evidence, not failing on its own merits. Returning
 // success here instead would terminally strand the scope: the queue item
 // succeeds, nothing retries it, and downstream consumers (deployable-unit

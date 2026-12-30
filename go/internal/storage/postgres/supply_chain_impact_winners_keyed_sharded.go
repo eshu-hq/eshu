@@ -169,7 +169,7 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyedShard(
 	if err := s.timePhase(ctx, telemetry.SupplyChainImpactWinnersPhaseCommit, tx.Commit); err != nil {
 		return none, fmt.Errorf("commit supply chain impact winners shard %d resweep: %w", shardID, err)
 	}
-	deferredRequeues.flush(ctx, s.Instruments)
+	deferredRequeues.Flush(ctx, s.Instruments)
 	if shouldWake {
 		s.wakeWinnersWaitsAfterCommit(ctx, globalWatermark)
 	}

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -160,7 +162,8 @@ func (s IngestionStore) ReopenSucceededReducerWorkItems(
 	// counts. Every correlation domain reopens on deferred maintenance
 	// (#11615 decision 6).
 	var transitioned int64
-	queue := ReducerQueue{database: s.database, Now: s.Now}
+	queue := reducerqueue.NewReducerQueue(s.database, "", 0)
+	queue.Now = s.Now
 	for _, domain := range domains {
 		domain = strings.TrimSpace(domain)
 		if domain == "" {
@@ -196,7 +199,7 @@ func (s IngestionStore) ReopenSucceededReducerWorkItems(
 func (s IngestionStore) reopenCorrelationDomain(
 	ctx context.Context,
 	tracer trace.Tracer,
-	queue ReducerQueue,
+	queue reducerqueue.ReducerQueue,
 	instruments *telemetry.Instruments,
 	domain string,
 ) (transitioned int64, err error) {

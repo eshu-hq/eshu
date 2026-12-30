@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
@@ -172,11 +174,7 @@ func TestMemoHitPartitionWithNewInboundEvidenceReopensRelationshipItems(t *testi
 	// lease fence compares claim_until against the database's
 	// clock_timestamp(), so a fixed past Now would expire every claim
 	// before it is acked.
-	queue := ReducerQueue{
-		database:      SQLDB{DB: p.Whole},
-		LeaseOwner:    "memo-hit-reopen-drain",
-		LeaseDuration: time.Minute,
-	}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: p.Whole}, "memo-hit-reopen-drain", time.Minute)
 	for i := 0; i < 500; i++ {
 		intent, claimed, err := queue.Claim(p.Ctx)
 		if err != nil {

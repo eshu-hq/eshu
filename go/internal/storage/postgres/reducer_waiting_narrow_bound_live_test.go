@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -22,11 +24,11 @@ import (
 )
 
 // #11297 live proofs: a narrowed corpus wait for a large fence parks through
-// the real ReducerQueue.Fail and wakes through the real activation path, on
+// the real reducerqueue.ReducerQueue.Fail and wakes through the real activation path, on
 // the production bootstrap schema, on a disposable database.
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11297 bounded narrowed corpus wait key: a 600-scope fence parks through ReducerQueue.Fail under the btree row limit, the worst-case incompressible key fits, an unrepresentable key parks nothing, a prefix activation wakes and an outside-prefix one does not, adversarial-order and audit convergence re-park on fresh prefixes, and a repeated Fail keeps one row (the cut-key-versus-activation race belongs to #11256); disposable database per test, about 40 s locally
+//eshu:readiness:reason #11297 bounded narrowed corpus wait key: a 600-scope fence parks through reducerqueue.ReducerQueue.Fail under the btree row limit, the worst-case incompressible key fits, an unrepresentable key parks nothing, a prefix activation wakes and an outside-prefix one does not, adversarial-order and audit convergence re-park on fresh prefixes, and a repeated Fail keeps one row (the cut-key-versus-activation race belongs to #11256); disposable database per test, about 40 s locally
 //eshu:readiness:env ESHU_REDUCER_FAIRNESS_PROOF_DSN ESHU_POSTGRES_DSN
 
 const (
@@ -68,9 +70,9 @@ func randomHolderIDs(t *testing.T, n int) []string {
 	return out
 }
 
-// boundQueue is a real ReducerQueue with a movable clock.
+// boundQueue is a real reducerqueue.ReducerQueue with a movable clock.
 type boundQueue struct {
-	queue ReducerQueue
+	queue reducerqueue.ReducerQueue
 	clock *time.Time
 	id    string
 }
@@ -86,7 +88,7 @@ func newBoundQueue(t *testing.T, ctx context.Context, db *sql.DB, workItemID str
 // it with a narrowed deferral naming holders, through the real queue.
 func (b *boundQueue) failWith(t *testing.T, ctx context.Context, holders []string) {
 	t.Helper()
-	*b.clock = b.clock.Add(WaitingBackstopDelay + time.Minute)
+	*b.clock = b.clock.Add(reducerqueue.WaitingBackstopDelay + time.Minute)
 	intent, ok, err := b.queue.Claim(ctx)
 	if err != nil || !ok {
 		t.Fatalf("claim %s: ok=%v err=%v", b.id, ok, err)
@@ -97,7 +99,7 @@ func (b *boundQueue) failWith(t *testing.T, ctx context.Context, holders []strin
 }
 
 // waitKey reads the one parked wait's key for a queue row.
-func waitKey(t *testing.T, ctx context.Context, db *sql.DB, workItemID string) (waitingKey, int, int) {
+func waitKey(t *testing.T, ctx context.Context, db *sql.DB, workItemID string) (reducerqueue.WaitingKey, int, int) {
 	t.Helper()
 	var raw []byte
 	var size int
@@ -105,12 +107,12 @@ func waitKey(t *testing.T, ctx context.Context, db *sql.DB, workItemID string) (
 		`SELECT waits_for_key, octet_length(waits_for_key::text) FROM reducer_waiting_items WHERE work_item_id = $1`,
 		workItemID).Scan(&raw, &size)
 	if err == sql.ErrNoRows {
-		return waitingKey{}, 0, 0
+		return reducerqueue.WaitingKey{}, 0, 0
 	}
 	if err != nil {
 		t.Fatalf("read wait key %s: %v", workItemID, err)
 	}
-	var key waitingKey
+	var key reducerqueue.WaitingKey
 	if err := json.Unmarshal(raw, &key); err != nil {
 		t.Fatalf("decode wait key %s: %v", workItemID, err)
 	}
@@ -125,7 +127,7 @@ func activateHolder(t *testing.T, ctx context.Context, store *RelationshipStore,
 }
 
 // TestNarrowedWaitLargeFenceParksThroughFailLive: a 600-scope narrowed
-// deferral parked through ReducerQueue.Fail leaves one wait row under the
+// deferral parked through reducerqueue.ReducerQueue.Fail leaves one wait row under the
 // index-row cap, the queue row retrying on the 10-minute backstop, and a
 // repeated Fail with the same set keeps one row. RED before the bound: the
 // park INSERT fails with SQLSTATE 54000 and Fail returns the error.
@@ -145,8 +147,8 @@ func TestNarrowedWaitLargeFenceParksThroughFailLive(t *testing.T) {
 	if len(key.BlockingScopeIDs) == 0 || len(key.BlockingScopeIDs) >= len(holders) {
 		t.Fatalf("blocking prefix = %d ids for a %d-scope fence, want a non-empty cut", len(key.BlockingScopeIDs), len(holders))
 	}
-	if row := len("wait-bw-large") + len(WaitingKindRelationshipGenerationActive) + size; row > waitingIndexRowBudgetBytes {
-		t.Fatalf("index row = %d bytes, want <= %d", row, waitingIndexRowBudgetBytes)
+	if row := len("wait-bw-large") + len(reducerqueue.WaitingKindRelationshipGenerationActive) + size; row > reducerqueue.WaitingIndexRowBudgetBytes {
+		t.Fatalf("index row = %d bytes, want <= %d", row, reducerqueue.WaitingIndexRowBudgetBytes)
 	}
 	status, attempts, visibleAt := narrowQueueState(t, ctx, db, "wait-bw-large")
 	if status != "retrying" || attempts != 1 {
@@ -343,10 +345,10 @@ func TestNarrowedWaitAuditReopensClearedPrefixLive(t *testing.T) {
 			t.Fatalf("clear %s without an activation: %v", id, err)
 		}
 	}
-	reopened, _, _, err := AuditWaitingItems(ctx, SQLDB{DB: db}, nil,
-		time.Now().UTC().Add(DefaultWaitingAuditInterval+time.Minute), DefaultWaitingAuditInterval, 100)
+	reopened, _, _, err := reducerqueue.AuditWaitingItems(ctx, SQLDB{DB: db}, nil,
+		time.Now().UTC().Add(reducerqueue.DefaultWaitingAuditInterval+time.Minute), reducerqueue.DefaultWaitingAuditInterval, 100)
 	if err != nil || reopened != 1 {
-		t.Fatalf("AuditWaitingItems() = reopened %d, err %v, want 1, nil", reopened, err)
+		t.Fatalf("reducerqueue.AuditWaitingItems() = reopened %d, err %v, want 1, nil", reopened, err)
 	}
 	if _, _, waits := waitKey(t, ctx, db, "wait-bw-audit"); waits != 0 {
 		t.Fatalf("wait rows after the audit = %d, want 0", waits)

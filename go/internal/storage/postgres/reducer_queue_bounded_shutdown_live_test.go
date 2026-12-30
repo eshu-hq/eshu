@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -25,8 +27,8 @@ import (
 // an injected clock (advanced past each retry horizon, so no cycle sleeps),
 // deterministic backoff (no jitter), and a small max delay so the escalation
 // reaches its cap inside the proof.
-func boundedShutdownLiveQueue(db *sql.DB, clock *time.Time) ReducerQueue {
-	queue := NewReducerQueue(SQLDB{DB: db}, "bounded-shutdown-proof", time.Minute)
+func boundedShutdownLiveQueue(db *sql.DB, clock *time.Time) reducerqueue.ReducerQueue {
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "bounded-shutdown-proof", time.Minute)
 	queue.RetryDelay = 2 * time.Second
 	queue.MaxRetryDelay = time.Minute
 	queue.MaxAttempts = 3
@@ -45,7 +47,7 @@ func boundedShutdownSeedItem(t *testing.T, ctx context.Context, db *sql.DB, scop
 
 // boundedShutdownClaim claims the proof row, advancing the test when the row
 // is not yet due is a failure: the caller must move the clock first.
-func boundedShutdownClaim(t *testing.T, ctx context.Context, queue ReducerQueue, id string) reducercontract.Intent {
+func boundedShutdownClaim(t *testing.T, ctx context.Context, queue reducerqueue.ReducerQueue, id string) reducercontract.Intent {
 	t.Helper()
 	intent, claimed, err := queue.Claim(ctx)
 	if err != nil {

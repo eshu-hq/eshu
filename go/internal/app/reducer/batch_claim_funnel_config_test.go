@@ -13,11 +13,12 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	apptelemetry "github.com/eshu-hq/eshu/go/internal/app/reducer/telemetry"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
@@ -186,7 +187,7 @@ type notifyingFunnelSampler struct {
 	done  chan struct{}
 }
 
-func (n notifyingFunnelSampler) SampleClaimBatchFunnel(ctx context.Context) (postgres.ClaimBatchFunnelSample, error) {
+func (n notifyingFunnelSampler) SampleClaimBatchFunnel(ctx context.Context) (reducerqueue.ClaimBatchFunnelSample, error) {
 	sample, err := n.inner.SampleClaimBatchFunnel(ctx)
 	select {
 	case n.done <- struct{}{}:
@@ -199,8 +200,8 @@ type failingFunnelSampler struct {
 	err error
 }
 
-func (f failingFunnelSampler) SampleClaimBatchFunnel(context.Context) (postgres.ClaimBatchFunnelSample, error) {
-	return postgres.ClaimBatchFunnelSample{}, f.err
+func (f failingFunnelSampler) SampleClaimBatchFunnel(context.Context) (reducerqueue.ClaimBatchFunnelSample, error) {
+	return reducerqueue.ClaimBatchFunnelSample{}, f.err
 }
 
 type notifyingLogHandler struct {

@@ -222,6 +222,21 @@ run_ifa_family_registry_pins_cases() {
 			|| fail "family registry pins: ${pin_file} exists but '${stray_family}' has no entry in IFA_FAMILY_PINS_NAMES (scripts/lib/test-ifa-family-registry-derived-pins-cases.sh) -- add it to the list or delete the stray file"
 	done
 
+	# Storage citation guard: rows and pins cite queue SQL files under
+	# go/internal/storage/postgres/ as the derivation evidence for family
+	# domains and wait keys (for example the readiness row naming a
+	# domain). The storage split moves those files between packages, and
+	# a citation left pointing at a vacated queue file silently breaks
+	# the audit trail behind the pinned value, so every cited storage
+	# path must still exist.
+	local cited_storage_path
+	while IFS= read -r cited_storage_path; do
+		[[ -f "${repo_root}/${cited_storage_path}" ]] \
+			|| fail "family registry storage citation: ${cited_storage_path} is cited by a registry row or pin derivation but does not exist -- repoint the citation at the file's current home"
+	done < <(rg -o --no-filename 'go/internal/storage/postgres/[A-Za-z0-9_./-]+\.go' \
+		"${ifa_family_registry_pins_dir}"/*.sh \
+		"$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/ifa_family_registry/rows"/*.sh | sort -u)
+
 	# Direction 1: every family THIS module pins must be declared by the
 	# registry, with values matching the hand-derived expectation loaded from
 	# its own per-family file.

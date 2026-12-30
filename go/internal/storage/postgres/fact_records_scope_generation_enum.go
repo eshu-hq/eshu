@@ -7,13 +7,15 @@ import (
 	"context"
 	"fmt"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 )
 
 // listScopeGenerationWorkQuery enumerates the ACTIVE generation of every scope
 // that has facts in fact_records and hydrates each into the exact 18-column
-// projection scanProjectorWork consumes, so the B-12 determinism re-drain (issue
+// projection projectorqueue.ScanProjectorWork consumes, so the B-12 determinism re-drain (issue
 // #5008) reuses the same scanner the projector claim path uses.
 //
 // Active generation, not every generation with lingering facts (codex #5136 P2):
@@ -109,7 +111,7 @@ func (s FactStore) ListScopeGenerationWork(ctx context.Context) ([]projector.Sco
 
 	var works []projector.ScopeGenerationWork
 	for rows.Next() {
-		work, scanErr := scanProjectorWork(rows)
+		work, scanErr := projectorqueue.ScanProjectorWork(rows)
 		if scanErr != nil {
 			return nil, fmt.Errorf("list scope generation work: %w", scanErr)
 		}

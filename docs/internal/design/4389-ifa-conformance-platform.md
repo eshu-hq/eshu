@@ -142,9 +142,9 @@ Measured scale (all **exists**):
 - Work items are enqueued **in the same transaction** as facts —
   `ingestion.go:308-312` calls `queue.Enqueue()` inside the same
   `BeginTx/Commit` boundary that upserts facts (`ingestion.go:125-320`);
-  `ProjectorQueue.Enqueue()` at `go/internal/storage/postgres/projector_queue.go:53-83`;
+  `ProjectorQueue.Enqueue()` at `go/internal/storage/postgres/queue/projector/queue.go:53-83`;
   INSERT into `fact_work_items` at
-  `go/internal/storage/postgres/projector_queue_sql.go:6-30`.
+  `go/internal/storage/postgres/queue/projector/sql.go:6-30`.
 - The reducer is a **separate deployable** (`go/cmd/reducer/main.go`) sharing
   the main module — confirmed. This is why Ifá can drive the reducer as a
   library dependency without recompiling collectors.

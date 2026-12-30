@@ -10,12 +10,14 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	completionstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 )
 
 type workflowImageForcedOrderLoader struct {
@@ -113,12 +115,8 @@ func TestWorkflowImageCompletionForcedOrderConvergesLive(t *testing.T) {
 		reducer.DomainCICDRunCorrelation, now,
 	)
 
-	queue := ReducerQueue{
-		database:      SQLDB{DB: db},
-		LeaseOwner:    leaseOwner,
-		LeaseDuration: time.Minute,
-		Now:           func() time.Time { return now.Add(time.Minute) },
-	}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, leaseOwner, time.Minute)
+	queue.Now = func() time.Time { return now.Add(time.Minute) }
 	// #7691: stamp the synthetic claim the way a real claim would; the seed
 	// predates the ack attempt fence.
 	identityClaimedAt, identityEpoch := stampContainerImageIdentityAckClaim(t, ctx, db, identityID)
@@ -131,7 +129,7 @@ func TestWorkflowImageCompletionForcedOrderConvergesLive(t *testing.T) {
 	if err := queue.Ack(ctx, identityIntent, reducercontract.Result{}); err != nil {
 		t.Fatalf("ack workflow-triggered identity producer: %v", err)
 	}
-	if err := queue.Ack(ctx, identityIntent, reducercontract.Result{}); !errors.Is(err, ErrReducerClaimRejected) {
+	if err := queue.Ack(ctx, identityIntent, reducercontract.Result{}); !errors.Is(err, reducerqueue.ErrReducerClaimRejected) {
 		t.Fatalf("duplicate identity completion error = %v, want claim rejected", err)
 	}
 	assertCrossScopeCompletionEventCount(t, ctx, db, reducer.DomainContainerImageIdentity, 1)

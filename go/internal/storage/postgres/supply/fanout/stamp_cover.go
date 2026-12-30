@@ -68,7 +68,7 @@ func FanOutStampCoversSQL(stamp, cvesArg, boundedArg string) string {
 // pass covers the incoming change: it runs full because the item owes a
 // fan-out, because its claim attempt will exceed 1 (the claim's own
 // arithmetic: a retrying row in a non-counting class keeps its count, from
-// reducerNonCountingFailureClassPredicateSQL, the predicate the claim uses),
+// pgshared.ReducerNonCountingFailureClassPredicateSQL, the predicate the claim uses),
 // or because its stamp is unbounded; or its scoped pass already names every
 // id of the change. FALSE for every other status. Never NULL.
 func FanOutQueuedRowCoversSQL(cvesArg, boundedArg string) string {

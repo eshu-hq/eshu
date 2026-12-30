@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -301,7 +303,7 @@ type queryCase11941 struct {
 func queryCases11941(t *testing.T, now time.Time) []queryCase11941 {
 	t.Helper()
 	stamp := "'" + now.UTC().Format("2006-01-02 15:04:05.999999-07") + "'::timestamptz"
-	active := reducerClaimActiveReducerWorkCTE()
+	active := reducerqueue.ReducerClaimActiveReducerWorkCTE()
 	if !strings.Contains(active, "FROM fact_work_items") || !strings.Contains(active, "$2::text[]") {
 		t.Fatalf("shipped active_reducer_work CTE shape drifted:\n%s", active)
 	}
@@ -311,11 +313,11 @@ func queryCases11941(t *testing.T, now time.Time) []queryCase11941 {
 		return "WITH " + q + " SELECT count(*) FROM active_reducer_work"
 	}
 	activeParam := "WITH " + active + " SELECT count(*) FROM active_reducer_work"
-	fence := reducerClaimLiveFenceKeysCTE()
+	fence := reducerqueue.ReducerClaimLiveFenceKeysCTE()
 	if !strings.Contains(fence, "status IN ('claimed', 'running')") {
 		t.Fatalf("shipped live_fence_keys CTE shape drifted:\n%s", fence)
 	}
-	stale := reducerClaimStaleGateCTEs()
+	stale := reducerqueue.ReducerClaimStaleGateCTEs()
 	for _, needle := range []string{
 		"SELECT active_generation_id, scope_id",
 		"FROM ingestion_scopes",

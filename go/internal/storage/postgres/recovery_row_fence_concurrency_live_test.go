@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #12919 PostgreSQL 18 row-lock + per-scope advisory fence concurrency and scale proofs: 16 concurrent projector and reducer workers continue claiming unrelated scopes B..Q with zero 40P01 while scope A is fenced by either the retirement or refinalize fence and zero rows of scope A are claimed during the hold window; an expired-lease projector heartbeat on scope A blocks on the row lock and returns ErrProjectorClaimRejected after the retirement fence commits its supersede; per-scope advisory locks block concurrent ReducerQueue.Enqueue on target scope A (verified via pg_blocking_pids) for both retirement and refinalize while unrelated scope B enqueues and claims freely; rolling-upgrade raw-INSERT phantom rows (pending and live-leased) are caught before commit by both assertRetirementFenced (restart+converge) and AssertRetirementFenced (InflightReducersError even when retired > 0); EXPLAIN (ANALYZE, BUFFERS) verifies both lock-select queries at 20,000 non-terminal reducer rows and 5,000 generations over a 60,000-row table with Index Scan/Bitmap + LockRows; isolated schema per test; enrolled in live-postgres-readiness
+//eshu:readiness:reason #12919 PostgreSQL 18 row-lock + per-scope advisory fence concurrency and scale proofs: 16 concurrent projector and reducer workers continue claiming unrelated scopes B..Q with zero 40P01 while scope A is fenced by either the retirement or refinalize fence and zero rows of scope A are claimed during the hold window; an expired-lease projector heartbeat on scope A blocks on the row lock and returns projectorqueue.ErrProjectorClaimRejected after the retirement fence commits its supersede; per-scope advisory locks block concurrent reducerqueue.ReducerQueue.Enqueue on target scope A (verified via pg_blocking_pids) for both retirement and refinalize while unrelated scope B enqueues and claims freely; rolling-upgrade raw-INSERT phantom rows (pending and live-leased) are caught before commit by both assertRetirementFenced (restart+converge) and AssertRetirementFenced (InflightReducersError even when retired > 0); EXPLAIN (ANALYZE, BUFFERS) verifies both lock-select queries at 20,000 non-terminal reducer rows and 5,000 generations over a 60,000-row table with Index Scan/Bitmap + LockRows; isolated schema per test; enrolled in live-postgres-readiness
 //eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
 
 import (
@@ -17,6 +17,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -125,7 +128,7 @@ func TestRowFenceConcurrencyAllowsUnrelatedScopesAndFencesTargetLive(t *testing.
 				wg.Add(1)
 				go func(idx int) {
 					defer wg.Done()
-					q := NewReducerQueue(SQLDB{DB: database}, fmt.Sprintf("row-fence-red-%d", idx), time.Minute)
+					q := reducerqueue.NewReducerQueue(SQLDB{DB: database}, fmt.Sprintf("row-fence-red-%d", idx), time.Minute)
 					q.ClaimDomain = reducer.DomainCodeCallMaterialization
 					for holdCtx.Err() == nil {
 						if unrelatedReducerClaims.Load() >= 16 && unrelatedProjClaims.Load() >= 8 {
@@ -176,7 +179,7 @@ func TestRowFenceConcurrencyAllowsUnrelatedScopesAndFencesTargetLive(t *testing.
 				wg.Add(1)
 				go func(idx int) {
 					defer wg.Done()
-					q := NewProjectorQueue(SQLDB{DB: database}, fmt.Sprintf("row-fence-proj-%d", idx), time.Minute)
+					q := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, fmt.Sprintf("row-fence-proj-%d", idx), time.Minute)
 					for holdCtx.Err() == nil {
 						if unrelatedReducerClaims.Load() >= 16 && unrelatedProjClaims.Load() >= 8 {
 							return
@@ -233,7 +236,7 @@ func TestRowFenceConcurrencyAllowsUnrelatedScopesAndFencesTargetLive(t *testing.
 			}
 
 			// After releasing the fence, target scope A's reducer work becomes claimable.
-			postReducer := NewReducerQueue(SQLDB{DB: database}, "post-fence-red", time.Minute)
+			postReducer := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "post-fence-red", time.Minute)
 			postReducer.ClaimDomain = reducer.DomainCodeCallMaterialization
 			var claimedTargetAfter int
 			for i := 0; i < 64; i++ {
@@ -264,7 +267,7 @@ func TestRowFenceExpiredProjectorHeartbeatRejectsAfterSupersedeLive(t *testing.T
 	partition := "PARTITION:row-fence-hb"
 	scopeID, _ := seedRowFenceScope(t, ctx, database, "scope-hb-a", partition, 1)
 
-	projQueue := NewProjectorQueue(SQLDB{DB: database}, "hb-projector-worker", time.Minute)
+	projQueue := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "hb-projector-worker", time.Minute)
 	claimed, ok, err := projQueue.Claim(ctx)
 	if err != nil || !ok {
 		t.Fatalf("seed Claim() ok=%v err=%v, want claimed work item", ok, err)
@@ -334,7 +337,7 @@ func TestRowFenceExpiredProjectorHeartbeatRejectsAfterSupersedeLive(t *testing.T
 	if err := hbConn.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&hbPID); err != nil {
 		t.Fatalf("read heartbeat backend pid: %v", err)
 	}
-	hbQueue := NewProjectorQueue(claimFenceConn{Conn: hbConn}, "hb-projector-worker", time.Minute)
+	hbQueue := projectorqueue.NewProjectorQueue(claimFenceConn{Conn: hbConn}, "hb-projector-worker", time.Minute)
 	hbDone := make(chan error, 1)
 	go func() {
 		hbDone <- hbQueue.Heartbeat(ctx, claimed)
@@ -353,8 +356,8 @@ func TestRowFenceExpiredProjectorHeartbeatRejectsAfterSupersedeLive(t *testing.T
 	}
 	select {
 	case hbErr := <-hbDone:
-		if !errors.Is(hbErr, ErrProjectorClaimRejected) {
-			t.Fatalf("Heartbeat() after fence supersede error = %v, want %v", hbErr, ErrProjectorClaimRejected)
+		if !errors.Is(hbErr, projectorqueue.ErrProjectorClaimRejected) {
+			t.Fatalf("Heartbeat() after fence supersede error = %v, want %v", hbErr, projectorqueue.ErrProjectorClaimRejected)
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("Heartbeat did not return after fence commit")
@@ -717,7 +720,7 @@ func TestRowFenceRetirementAdvisoryBlocksTargetEnqueueAllowsUnrelatedLive(t *tes
 	}
 	enqueueADone := make(chan error, 1)
 	go func() {
-		rq := NewReducerQueue(claimFenceConn{Conn: enqueueAConn}, "adv-ret-enq-a", time.Minute)
+		rq := reducerqueue.NewReducerQueue(claimFenceConn{Conn: enqueueAConn}, "adv-ret-enq-a", time.Minute)
 		_, enqErr := rq.Enqueue(ctx, []runtime.ReducerIntent{{
 			ScopeID:      scopeA,
 			GenerationID: genA,
@@ -737,7 +740,7 @@ func TestRowFenceRetirementAdvisoryBlocksTargetEnqueueAllowsUnrelatedLive(t *tes
 		t.Fatalf("open unrelated enqueue connection: %v", err)
 	}
 	defer func() { _ = enqueueBConn.Close() }()
-	rqB := NewReducerQueue(claimFenceConn{Conn: enqueueBConn}, "adv-ret-enq-b", time.Minute)
+	rqB := reducerqueue.NewReducerQueue(claimFenceConn{Conn: enqueueBConn}, "adv-ret-enq-b", time.Minute)
 	resB, err := rqB.Enqueue(ctx, []runtime.ReducerIntent{{
 		ScopeID:      scopeB,
 		GenerationID: genB,
@@ -750,7 +753,7 @@ func TestRowFenceRetirementAdvisoryBlocksTargetEnqueueAllowsUnrelatedLive(t *tes
 	if err != nil || resB.Count != 1 {
 		t.Fatalf("unrelated scope B Enqueue() = (%+v, %v), want count=1 err=nil", resB, err)
 	}
-	claimQ := NewReducerQueue(SQLDB{DB: database}, "adv-ret-claimer", time.Minute)
+	claimQ := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "adv-ret-claimer", time.Minute)
 	claimQ.ClaimDomain = reducer.DomainCodeCallMaterialization
 	claimed, err := claimQ.ClaimBatch(ctx, 4)
 	if err != nil {
@@ -850,7 +853,7 @@ func TestRowFenceRefinalizeAdvisoryBlocksTargetEnqueueAllowsUnrelatedLive(t *tes
 	}
 	enqueueADone := make(chan error, 1)
 	go func() {
-		rq := NewReducerQueue(claimFenceConn{Conn: enqueueAConn}, "adv-refin-enq-a", time.Minute)
+		rq := reducerqueue.NewReducerQueue(claimFenceConn{Conn: enqueueAConn}, "adv-refin-enq-a", time.Minute)
 		_, enqErr := rq.Enqueue(ctx, []runtime.ReducerIntent{{
 			ScopeID:      scopeA,
 			GenerationID: genA,
@@ -870,7 +873,7 @@ func TestRowFenceRefinalizeAdvisoryBlocksTargetEnqueueAllowsUnrelatedLive(t *tes
 		t.Fatalf("open unrelated enqueue connection: %v", err)
 	}
 	defer func() { _ = enqueueBConn.Close() }()
-	rqB := NewReducerQueue(claimFenceConn{Conn: enqueueBConn}, "adv-refin-enq-b", time.Minute)
+	rqB := reducerqueue.NewReducerQueue(claimFenceConn{Conn: enqueueBConn}, "adv-refin-enq-b", time.Minute)
 	resB, err := rqB.Enqueue(ctx, []runtime.ReducerIntent{{
 		ScopeID:      scopeB,
 		GenerationID: genB,
@@ -883,7 +886,7 @@ func TestRowFenceRefinalizeAdvisoryBlocksTargetEnqueueAllowsUnrelatedLive(t *tes
 	if err != nil || resB.Count != 1 {
 		t.Fatalf("unrelated scope B Enqueue() = (%+v, %v), want count=1 err=nil", resB, err)
 	}
-	claimQ := NewReducerQueue(SQLDB{DB: database}, "adv-refin-claimer", time.Minute)
+	claimQ := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "adv-refin-claimer", time.Minute)
 	claimQ.ClaimDomain = reducer.DomainCodeCallMaterialization
 	claimed, err := claimQ.ClaimBatch(ctx, 4)
 	if err != nil {
@@ -948,7 +951,7 @@ func TestRowFenceRollingUpgradePhantomLiveLeaseCaughtByBothFencesLive(t *testing
 					injectErr = fmt.Errorf("raw phantom insert: %w", err)
 					return
 				}
-				claimer := NewReducerQueue(SQLDB{DB: database}, "ru-phantom-worker", time.Minute)
+				claimer := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "ru-phantom-worker", time.Minute)
 				claimer.ClaimDomain = reducer.DomainCodeCallMaterialization
 				intents, err := claimer.ClaimBatch(ctx, 1)
 				if err != nil {
@@ -1023,7 +1026,7 @@ func TestRowFenceRollingUpgradePhantomLiveLeaseCaughtByBothFencesLive(t *testing
 					injectErr = fmt.Errorf("raw phantom insert: %w", err)
 					return
 				}
-				claimer := NewReducerQueue(SQLDB{DB: database}, "ru-refin-phantom-worker", time.Minute)
+				claimer := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "ru-refin-phantom-worker", time.Minute)
 				claimer.ClaimDomain = reducer.DomainCodeCallMaterialization
 				intents, err := claimer.ClaimBatch(ctx, 1)
 				if err != nil {

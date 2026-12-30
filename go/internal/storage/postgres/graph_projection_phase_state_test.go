@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
@@ -163,7 +165,7 @@ func (database *graphProjectionPhaseStateTestDB) QueryContext(_ context.Context,
 			return &graphProjectionBoolRows{idx: -1}, nil
 		}
 		return &graphProjectionBoolRows{data: []bool{true}, idx: -1}, nil
-	case query == terminalGenerationActiveWaitKeysQuery:
+	case query == reducerqueue.TerminalGenerationActiveWaitKeysQuery:
 		// #11016: the terminal-wait probe lists parked generation_active
 		// waits; no waits are parked in these store tests.
 		return &recordingRows{}, nil

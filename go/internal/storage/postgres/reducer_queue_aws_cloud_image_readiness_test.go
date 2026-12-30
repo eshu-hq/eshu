@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -77,11 +79,11 @@ func TestReducerQueueBatchClaimQueryGatesAWSCloudImageOnCloudResourceReadiness(t
 	t.Parallel()
 
 	wantRow := "('aws_cloud_image_materialization', 'cloud_resource_uid', 'payload_entity_key')"
-	if !strings.Contains(claimReducerWorkBatchQuery, wantRow) {
-		t.Fatalf("batch claim query missing AWS cloud-image readiness requirement %s:\n%s", wantRow, claimReducerWorkBatchQuery)
+	if !strings.Contains(reducerqueue.ClaimReducerWorkBatchQuery, wantRow) {
+		t.Fatalf("batch claim query missing AWS cloud-image readiness requirement %s:\n%s", wantRow, reducerqueue.ClaimReducerWorkBatchQuery)
 	}
-	if !queryHasRankOnceRepresentativeReadinessGate(claimReducerWorkBatchQuery, "w", "readiness_req", "readiness_phase") {
-		t.Fatalf("batch claim query missing AWS cloud-image representative readiness lookup:\n%s", claimReducerWorkBatchQuery)
+	if !queryHasRankOnceRepresentativeReadinessGate(reducerqueue.ClaimReducerWorkBatchQuery, "w", "readiness_req", "readiness_phase") {
+		t.Fatalf("batch claim query missing AWS cloud-image representative readiness lookup:\n%s", reducerqueue.ClaimReducerWorkBatchQuery)
 	}
 }
 
@@ -106,12 +108,8 @@ func TestReducerQueueClaimWaitsForAWSCloudImageReadinessBehavior(t *testing.T) {
 		phaseReady: false,
 		status:     "pending",
 	}
-	queue := ReducerQueue{
-		database:      database,
-		LeaseOwner:    "test-owner",
-		LeaseDuration: time.Minute,
-		Now:           func() time.Time { return now },
-	}
+	queue := reducerqueue.NewReducerQueue(database, "test-owner", time.Minute)
+	queue.Now = func() time.Time { return now }
 
 	intent, claimed, err := queue.Claim(context.Background())
 	if err != nil {
@@ -157,14 +155,10 @@ func TestReducerQueueFailDefersAWSCloudImageReadinessPastAttemptBudget(t *testin
 
 	now := time.Date(2026, time.December, 1, 12, 5, 0, 0, time.UTC)
 	database := &fakeBeginnerExecQueryer{}
-	queue := ReducerQueue{
-		database:      database,
-		LeaseOwner:    "reducer-1",
-		LeaseDuration: time.Minute,
-		RetryDelay:    2 * time.Minute,
-		MaxAttempts:   3,
-		Now:           func() time.Time { return now },
-	}
+	queue := reducerqueue.NewReducerQueue(database, "reducer-1", time.Minute)
+	queue.RetryDelay = 2 * time.Minute
+	queue.MaxAttempts = 3
+	queue.Now = func() time.Time { return now }
 
 	intent := reducercontract.Intent{
 		IntentID:     "intent-aws-cloud-image-1",
@@ -186,7 +180,7 @@ func TestReducerQueueFailDefersAWSCloudImageReadinessPastAttemptBudget(t *testin
 		t.Fatalf("failure_class arg = %v, want %v", got, want)
 	}
 	for name, query := range map[string]string{
-		"batch": claimReducerWorkBatchQuery,
+		"batch": reducerqueue.ClaimReducerWorkBatchQuery,
 	} {
 		wantPred := "work.failure_class = '" + awscloud.AWSCloudImageNodesNotReadyFailureClass + "'"
 		if !strings.Contains(query, wantPred) {

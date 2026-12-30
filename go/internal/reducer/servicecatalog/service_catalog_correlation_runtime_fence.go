@@ -26,7 +26,7 @@ import (
 //
 // Registered as a non-counting reducer retry class
 // (nonCountingReducerRetryFailureClasses in
-// go/internal/storage/postgres/reducer_queue_readiness_sql.go): the intent
+// go/internal/storage/postgres/queue/reducer/readiness_sql.go): the intent
 // waits on upstream materialization, not on its own merits. Without the fence
 // the handler read zero WorkloadInstance rows before the producer's MERGE and
 // committed a service generation with an empty runtime family that nothing

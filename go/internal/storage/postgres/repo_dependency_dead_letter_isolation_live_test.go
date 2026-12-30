@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -49,16 +51,16 @@ func TestRepoDependencyDeadLetterQueueOutcomesAndExplainAgainstPostgres(t *testi
 	entityKey := "repo:dl-outcome-" + suffix
 	repoID := entityKey
 
-	queue := NewReducerQueue(SQLDB{DB: database}, "dl-outcome-proof-"+suffix, time.Minute)
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "dl-outcome-proof-"+suffix, time.Minute)
 	intent := runtime.ReducerIntent{
 		ScopeID:      scopeID,
 		GenerationID: generationID,
 		Domain:       reducer.DomainWorkloadMaterialization,
 		EntityKey:    entityKey,
-		Reason:       workloadMaterializationReplayReason,
+		Reason:       reducerqueue.WorkloadMaterializationReplayReason,
 		SourceSystem: "reducer",
 	}
-	workItemID := reducerWorkItemID(intent)
+	workItemID := reducerqueue.ReducerWorkItemID(intent)
 
 	// Missing row must return false without mutating fact_work_items.
 	dead, err := queue.IsWorkloadMaterializationDeadLettered(ctx, scopeID, generationID, entityKey)
@@ -164,13 +166,13 @@ func TestRepoDependencyDeadLetterQueueOutcomesAndExplainAgainstPostgres(t *testi
 		t.Fatalf("ANALYZE fact_work_items: %v", err)
 	}
 
-	plan := explainAnalyzeBuffers(t, ctx, database, workloadMaterializationDeadLetteredQuery, workItemID, scopeID, generationID)
-	t.Logf("EXPLAIN (ANALYZE, BUFFERS) workloadMaterializationDeadLetteredQuery (5001 rows):\n%s", plan)
+	plan := explainAnalyzeBuffers(t, ctx, database, reducerqueue.WorkloadMaterializationDeadLetteredQuery, workItemID, scopeID, generationID)
+	t.Logf("EXPLAIN (ANALYZE, BUFFERS) reducerqueue.WorkloadMaterializationDeadLetteredQuery (5001 rows):\n%s", plan)
 	if strings.Contains(plan, "Seq Scan") {
-		t.Fatalf("unexpected Seq Scan in workloadMaterializationDeadLetteredQuery plan:\n%s", plan)
+		t.Fatalf("unexpected Seq Scan in reducerqueue.WorkloadMaterializationDeadLetteredQuery plan:\n%s", plan)
 	}
 	if !strings.Contains(plan, "Index Scan") && !strings.Contains(plan, "Index Only Scan") {
-		t.Fatalf("expected Index Scan in workloadMaterializationDeadLetteredQuery plan:\n%s", plan)
+		t.Fatalf("expected Index Scan in reducerqueue.WorkloadMaterializationDeadLetteredQuery plan:\n%s", plan)
 	}
 
 	// Measure 100 PK-indexed healthy-row dead-letter probes against the 5,001-row table.
@@ -196,7 +198,7 @@ func TestRepoDependencyDeadLetterQueueOutcomesAndExplainAgainstPostgres(t *testi
 }
 
 type countingDeadLetterLiveQueue struct {
-	ReducerQueue
+	reducerqueue.ReducerQueue
 	mu         sync.Mutex
 	probeCount int
 	probeTotal time.Duration
@@ -252,11 +254,11 @@ func TestRepoDependencyDeadLetterHealthyPartitionProbeOverheadAgainstPostgres(t 
 		t.Fatalf("seed healthy repo_dependency intent: %v", err)
 	}
 
-	baseQueue := NewReducerQueue(SQLDB{DB: database}, "dl-healthy-"+suffix, time.Minute)
+	baseQueue := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "dl-healthy-"+suffix, time.Minute)
 	workloadIntent := runtime.ReducerIntent{
 		ScopeID: scopeID, GenerationID: genID,
 		Domain: reducer.DomainWorkloadMaterialization, EntityKey: repoID,
-		Reason: workloadMaterializationReplayReason, SourceSystem: "reducer",
+		Reason: reducerqueue.WorkloadMaterializationReplayReason, SourceSystem: "reducer",
 	}
 	if _, err := baseQueue.Enqueue(ctx, []runtime.ReducerIntent{workloadIntent}); err != nil {
 		t.Fatalf("enqueue healthy workload item: %v", err)
@@ -365,16 +367,16 @@ func TestRepoDependencyDeadLetterIsolationContentionAndRecoveryAgainstPostgres(t
 				t.Fatalf("seed repo_dependency intents: %v", err)
 			}
 
-			queue := NewReducerQueue(SQLDB{DB: database}, "dl-live-"+suffix, time.Minute)
+			queue := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "dl-live-"+suffix, time.Minute)
 			intentA := runtime.ReducerIntent{
 				ScopeID: scopeA, GenerationID: genA,
 				Domain: reducer.DomainWorkloadMaterialization, EntityKey: repoA,
-				Reason: workloadMaterializationReplayReason, SourceSystem: "reducer",
+				Reason: reducerqueue.WorkloadMaterializationReplayReason, SourceSystem: "reducer",
 			}
 			if _, err := queue.Enqueue(ctx, []runtime.ReducerIntent{intentA}); err != nil {
 				t.Fatalf("enqueue repo A workload item: %v", err)
 			}
-			workItemA := reducerWorkItemID(intentA)
+			workItemA := reducerqueue.ReducerWorkItemID(intentA)
 			if _, err := database.ExecContext(ctx, `UPDATE fact_work_items SET status = 'dead_letter' WHERE work_item_id = $1`, workItemA); err != nil {
 				t.Fatalf("mark repo A workload item dead_letter: %v", err)
 			}
@@ -443,7 +445,7 @@ func TestRepoDependencyDeadLetterIsolationContentionAndRecoveryAgainstPostgres(t
 
 func deadLetterLiveRunner(
 	database *sql.DB,
-	queue ReducerQueue,
+	queue reducerqueue.ReducerQueue,
 	writer sharedintent.EdgeWriter,
 	suffix string,
 	workers int,

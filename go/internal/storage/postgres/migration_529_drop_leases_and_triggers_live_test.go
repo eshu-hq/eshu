@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -279,15 +281,11 @@ INSERT INTO fact_work_items (
 
 	// Verify container_image_identity Claim -> Heartbeat -> Fail(retry) ->
 	// Claim -> Ack advances claim_epoch cleanly without the 088 trigger.
-	ciiQueue := ReducerQueue{
-		database:      SQLDB{DB: db},
-		LeaseOwner:    "worker-529-cii",
-		LeaseDuration: time.Minute,
-		RetryDelay:    0,
-		MaxAttempts:   3,
-		Now:           func() time.Time { return time.Now().UTC() },
-		ClaimDomain:   reducer.DomainContainerImageIdentity,
-	}
+	ciiQueue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "worker-529-cii", time.Minute)
+	ciiQueue.RetryDelay = 0
+	ciiQueue.MaxAttempts = 3
+	ciiQueue.Now = func() time.Time { return time.Now().UTC() }
+	ciiQueue.ClaimDomain = reducer.DomainContainerImageIdentity
 	ciiIntent, ok, err := ciiQueue.Claim(ctx)
 	if err != nil || !ok || ciiIntent.IntentID != ciiID || ciiIntent.ClaimEpoch != 1 {
 		t.Fatalf("first CII Claim = (%+v, %t, %v), want %s epoch 1", ciiIntent, ok, err, ciiID)
@@ -319,14 +317,10 @@ INSERT INTO fact_work_items (
 		wg.Add(1)
 		go func(workerID int) {
 			defer wg.Done()
-			q := ReducerQueue{
-				database:      SQLDB{DB: db},
-				LeaseOwner:    fmt.Sprintf("worker-529-%d", workerID),
-				LeaseDuration: time.Minute,
-				MaxAttempts:   3,
-				Now:           func() time.Time { return time.Now().UTC() },
-				ClaimDomain:   reducer.DomainOwnership,
-			}
+			q := reducerqueue.NewReducerQueue(SQLDB{DB: db}, fmt.Sprintf("worker-529-%d", workerID), time.Minute)
+			q.MaxAttempts = 3
+			q.Now = func() time.Time { return time.Now().UTC() }
+			q.ClaimDomain = reducer.DomainOwnership
 			for range 60 {
 				batch, err := q.ClaimBatch(ctx, 4)
 				if err != nil {
@@ -400,11 +394,12 @@ INSERT INTO fact_work_items (
 		t.Fatalf("seed stale work item: %v", err)
 	}
 
-	sweeper := ReducerStaleGenerationSweeper{
-		Queue: ReducerQueue{
-			database: SQLDB{DB: db},
-			Now:      func() time.Time { return now },
-		},
+	sweeper := reducerqueue.ReducerStaleGenerationSweeper{
+		Queue: func() reducerqueue.ReducerQueue {
+			queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "", 0)
+			queue.Now = func() time.Time { return now }
+			return queue
+		}(),
 		Now: func() time.Time { return now },
 	}
 	sweeper.SweepOnce(ctx)

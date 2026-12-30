@@ -12,15 +12,18 @@ import (
 	"testing"
 	"time"
 
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	vulnerabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/vulnerability"
+
 	"github.com/eshu-hq/eshu/go/internal/content"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	semanticstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/semantic"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/vulnerability"
 )
 
 type recordingCanonicalWriter struct {
@@ -188,13 +191,13 @@ func (database *proofDomainDB) ExecContext(_ context.Context, query string, args
 		}
 		return database.updateWorkItemStatusByID(args[4].(string), args[5].(string), "dead_letter")
 	case strings.Contains(query, "INSERT INTO fact_work_items") && strings.Contains(query, "'reducer'"):
-		// The enqueue is a multi-row INSERT of columnsPerReducerEnqueue
+		// The enqueue is a multi-row INSERT of reducerqueue.ColumnsPerReducerEnqueue
 		// arguments per intent; record every row, not only the first, so a
 		// generation that enqueues several domains (#9874 adds the manifest
 		// marker beside the others) keeps them all.
 		inserted := int64(0)
-		for offset := 0; offset+columnsPerReducerEnqueue <= len(args); offset += columnsPerReducerEnqueue {
-			row := args[offset : offset+columnsPerReducerEnqueue]
+		for offset := 0; offset+reducerqueue.ColumnsPerReducerEnqueue <= len(args); offset += reducerqueue.ColumnsPerReducerEnqueue {
+			row := args[offset : offset+reducerqueue.ColumnsPerReducerEnqueue]
 			workItemID := row[0].(string)
 			if _, exists := database.state.workItems[workItemID]; exists {
 				continue
@@ -241,12 +244,12 @@ func (database *proofDomainDB) QueryContext(_ context.Context, query string, arg
 	// on terminal generations. No waits are parked in the proof domain,
 	// so it answers zero keys; exact constant so an unknown statement
 	// still falls through to the error below.
-	case query == terminalGenerationActiveWaitKeysQuery:
+	case query == reducerqueue.TerminalGenerationActiveWaitKeysQuery:
 		return newProofRows(nil), nil
 	// #11215: the held-work-item probe after a short enqueue. The proof
 	// domain re-enqueues the same intents, never a different intent under one
 	// id, so no held row differs.
-	case query == heldWorkItemsQuery:
+	case query == reducerqueue.HeldWorkItemsQuery:
 		return newProofRows(nil), nil
 	// Exact query matches come before the substring matches below: the
 	// summary's grouped history CTE contains "GROUP BY status" and
@@ -260,7 +263,7 @@ func (database *proofDomainDB) QueryContext(_ context.Context, query string, arg
 			return nil, err
 		}
 		return newProofRows(rows), nil
-	case query == deltaBaselineFenceQuery:
+	case query == projectorqueue.DeltaBaselineFenceQuery:
 		return newProofRows(proofDeltaBaselineFenceRows(database.state, args)), nil
 	case query == unchangedGenerationCandidateQuery:
 		return proofUnchangedGenerationCandidateRows(database.state, args)

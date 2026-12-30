@@ -17,6 +17,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/security/alerts/unread"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -182,11 +184,11 @@ func shardLiveProject(t *testing.T, ctx context.Context, database *sql.DB) {
 	t.Helper()
 	runCtx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	queue := postgres.NewProjectorQueue(postgres.SQLDB{DB: database}, "projector-live", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "projector-live", time.Minute)
 	service := projector.Service{
 		WorkSource:         queue,
 		FactStore:          postgres.NewFactStore(postgres.SQLDB{DB: database}),
-		Runner:             runtime.Runtime{IntentWriter: postgres.NewReducerQueue(postgres.SQLDB{DB: database}, "reducer-live", time.Minute)},
+		Runner:             runtime.Runtime{IntentWriter: reducerqueue.NewReducerQueue(postgres.SQLDB{DB: database}, "reducer-live", time.Minute)},
 		WorkSink:           queue,
 		DeltaBaselineFence: queue,
 		WriteMarker:        queue,

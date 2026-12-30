@@ -11,6 +11,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 // Deterministic write-cost proof for #7320 (F1). Wall time on a shared host is
@@ -113,23 +116,23 @@ func walCases() []walCase {
 	}
 	return []walCase{
 		{
-			name: "projector_claim_sweep", text: claimProjectorWorkQuery, fold: priorFailureStaleSQL, seed: costSeedProjector,
+			name: "projector_claim_sweep", text: projectorqueue.ClaimProjectorWorkQuery, fold: priorFailureStaleSQL, seed: costSeedProjector,
 			calls: one(func(now time.Time) []any { return []any{now, "cost", now.Add(time.Minute), ""} }),
 		},
 		{
-			name: "reducer_sweep", text: supersedeStaleReducerGenerationsQuery, fold: priorFailureStaleSQL, seed: costSeedReducer,
+			name: "reducer_sweep", text: reducerqueue.SupersedeStaleReducerGenerationsQuery, fold: priorFailureStaleSQL, seed: costSeedReducer,
 			calls: one(func(now time.Time) []any { return []any{now, nil, 100000, ""} }),
 		},
 		{
-			name: "projector_ack_obsolete", text: supersedeProjectorObsoleteGenerationsQuery, fold: priorFailureStaleSQL,
+			name: "projector_ack_obsolete", text: projectorqueue.SupersedeProjectorObsoleteGenerationsQuery, fold: priorFailureStaleSQL,
 			seed: costSeedAckScope, calls: one(func(now time.Time) []any { return []any{now, "scope-1", "scope-1-cur"} }),
 		},
 		{
-			name: "projector_heartbeat", text: supersedeRunningProjectorWorkQuery, fold: priorFailureWorkSQL, capRows: 500,
+			name: "projector_heartbeat", text: projectorqueue.SupersedeRunningProjectorWorkQuery, fold: priorFailureWorkSQL, capRows: 500,
 			seed: func(t *testing.T, d *sql.DB, n, b int) { costSeedScopes(t, d, n, b, "pending", "pending") }, calls: perScope,
 		},
 		{
-			name: "projector_ack_refusal", text: markProjectorAckSupersededQuery, fold: priorFailureWorkSQL, capRows: 500,
+			name: "projector_ack_refusal", text: projectorqueue.MarkProjectorAckSupersededQuery, fold: priorFailureWorkSQL, capRows: 500,
 			seed: func(t *testing.T, d *sql.DB, n, b int) { costSeedScopes(t, d, n, b, "superseded", "active") }, calls: perScope,
 		},
 	}

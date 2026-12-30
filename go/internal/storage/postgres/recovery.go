@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
@@ -132,7 +134,7 @@ type replayPredicate struct {
 // manual-review (poison) row or a superseded-generation projector row.
 func buildReplayPredicate(filter recovery.ReplayFilter, startPlaceholder int) replayPredicate {
 	predicate := buildUnfencedReplayPredicate(filter, startPlaceholder)
-	predicate.clause += "\n      AND NOT " + supersededProjectorGenerationFence
+	predicate.clause += "\n      AND NOT " + projectorqueue.SupersededProjectorGenerationFence
 	return predicate
 }
 
@@ -182,15 +184,15 @@ func nonEmptyClasses(classes []string) []string {
 // Its single statement also counts skipped fenced rows, so reporting cannot fail
 // after the replay commits; non-projector stages return a constant zero.
 func buildReplayFailedWorkItemsQuery(filter recovery.ReplayFilter, now time.Time) (string, []any) {
-	template, args, start := replayFailedWorkItemsTemplate, []any{now.UTC()}, 2
+	template, args, start := projectorqueue.ReplayFailedWorkItemsTemplate, []any{now.UTC()}, 2
 	if filter.Limit > 0 {
-		template, args, start = replayFailedWorkItemsBoundedTemplate, []any{now.UTC(), filter.Limit}, 3
+		template, args, start = projectorqueue.ReplayFailedWorkItemsBoundedTemplate, []any{now.UTC(), filter.Limit}, 3
 	}
 
 	predicate := buildReplayPredicate(filter, start)
-	skipped := replaySkippedNoneCTE
+	skipped := projectorqueue.ReplaySkippedNoneCTE
 	if filter.Stage == recovery.StageProjector {
-		skipped = fmt.Sprintf(replaySkippedProjectorCTE, buildUnfencedReplayPredicate(filter, start).clause)
+		skipped = fmt.Sprintf(projectorqueue.ReplaySkippedProjectorCTE, buildUnfencedReplayPredicate(filter, start).clause)
 	}
 	return fmt.Sprintf(template, predicate.clause, skipped), append(args, predicate.args...)
 }
@@ -240,7 +242,7 @@ func (s RecoveryStore) ReplayFailedWorkItems(
 		return recovery.ReplayResult{}, fmt.Errorf("replay failed work items: %w", err)
 	}
 
-	recordSupersededGenerationFence(ctx, s.instruments, failure.ReplayGenerationSupersededClass, skipped)
+	projectorqueue.RecordSupersededGenerationFence(ctx, s.instruments, failure.ReplayGenerationSupersededClass, skipped)
 
 	// #11615: the replay UPDATE matched only dead_letter/failed rows of one
 	// stage, so every returned id transitioned. A reducer replay stamps

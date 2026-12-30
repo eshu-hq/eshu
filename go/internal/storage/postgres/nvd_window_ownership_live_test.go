@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
@@ -140,7 +142,7 @@ func (p *nvdWindowOwnershipProof) commitWindow(
 // activates the committed generations so the read fence sees them.
 func (p *nvdWindowOwnershipProof) project() {
 	p.t.Helper()
-	queue := NewProjectorQueue(SQLDB{DB: p.database}, "nvd-window-ownership-proof", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: p.database}, "nvd-window-ownership-proof", time.Minute)
 	for range 10 {
 		work, ok, err := queue.Claim(context.Background())
 		if err != nil {

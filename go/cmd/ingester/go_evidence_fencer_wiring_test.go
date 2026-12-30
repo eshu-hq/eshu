@@ -10,8 +10,9 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 func TestBuildIngesterProjectorServiceWiresGoEvidenceFencer(t *testing.T) {
@@ -20,7 +21,7 @@ func TestBuildIngesterProjectorServiceWiresGoEvidenceFencer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildIngesterProjectorService() error = %v", err)
 	}
-	queue, ok := svc.WorkSource.(postgres.ProjectorQueue)
+	queue, ok := svc.WorkSource.(projectorqueue.ProjectorQueue)
 	if !ok || queue.GoEvidenceFencer == nil || queue.GoStaleEvidenceFencer == nil {
 		t.Fatalf("WorkSource = %T (GoEvidenceFencer=%v, GoStaleEvidenceFencer=%v), want ProjectorQueue with both fencers wired",
 			svc.WorkSource, queue.GoEvidenceFencer, queue.GoStaleEvidenceFencer)

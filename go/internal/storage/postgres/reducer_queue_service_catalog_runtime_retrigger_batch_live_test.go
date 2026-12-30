@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -68,8 +70,8 @@ func TestReducerContentionGateServiceCatalogRetriggerBatchAckAndTelemetry(t *tes
 	}
 
 	got := retriggerCounter(t, reader)
-	want := map[string]int64{ServiceCatalogRetriggerReopened: 1, ServiceCatalogRetriggerNone: 1}
-	if len(got) != len(want) || got[ServiceCatalogRetriggerReopened] != 1 || got[ServiceCatalogRetriggerNone] != 1 {
+	want := map[string]int64{reducerqueue.ServiceCatalogRetriggerReopened: 1, reducerqueue.ServiceCatalogRetriggerNone: 1}
+	if len(got) != len(want) || got[reducerqueue.ServiceCatalogRetriggerReopened] != 1 || got[reducerqueue.ServiceCatalogRetriggerNone] != 1 {
 		t.Fatalf("eshu_dp_service_catalog_runtime_retrigger_total by outcome = %v, want %v", got, want)
 	}
 }

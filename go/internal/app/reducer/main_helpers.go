@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/handlers"
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/maintenance"
 	apptelemetry "github.com/eshu-hq/eshu/go/internal/app/reducer/telemetry"
@@ -61,8 +63,8 @@ func configureReducerQueue(
 	clk clock.Clock,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
-) (postgres.ReducerQueue, error) {
-	workQueue := postgres.NewReducerQueue(database, reducerWorkQueueLeaseOwner, reducerClaimLeaseDuration)
+) (reducerqueue.ReducerQueue, error) {
+	workQueue := reducerqueue.NewReducerQueue(database, reducerWorkQueueLeaseOwner, reducerClaimLeaseDuration)
 	workQueue.Now = clk.Now
 	workQueue.RetryDelay = retryCfg.RetryDelay
 	workQueue.MaxAttempts = retryCfg.MaxAttempts
@@ -71,7 +73,7 @@ func configureReducerQueue(
 	workQueue.Instruments = instruments
 	funnelEnabled, err := loadReducerBatchClaimFunnelEnabled(getenv)
 	if err != nil {
-		return postgres.ReducerQueue{}, err
+		return reducerqueue.ReducerQueue{}, err
 	}
 	workQueue.FunnelTelemetryEnabled = funnelEnabled
 	if logger != nil {
@@ -270,7 +272,7 @@ func newRepoDependencyProjectionRunner(
 	intentStore *postgres.SharedIntentStore,
 	database db.ExecQueryer,
 	edgeWriter *edgewriter.EdgeWriter,
-	workQueue postgres.ReducerQueue,
+	workQueue reducerqueue.ReducerQueue,
 	relationshipGenerationActive accepted.RelationshipGenerationActiveLookup,
 	acceptedGenerationPrefetch sharedintent.AcceptedGenerationPrefetch,
 	workloadReadinessPrefetch gpphase.ReadinessPrefetch,

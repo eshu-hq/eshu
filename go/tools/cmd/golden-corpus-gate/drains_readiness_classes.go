@@ -4,7 +4,7 @@
 package main
 
 import (
-	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 // The gate answers two different questions about a retrying work item, and
@@ -184,7 +184,7 @@ var preMaintenanceToleratedFailureClasses = map[string]string{
 // item's own merits. It reads the set storage/postgres owns, so the label
 // cannot drift from the reducer.
 func readinessDeferred(failureClass string) bool {
-	return storagepostgres.IsNonCountingReducerRetryFailureClass(failureClass)
+	return reducerqueue.IsNonCountingReducerRetryFailureClass(failureClass)
 }
 
 // residualCounts is the residual split by what each row is doing.

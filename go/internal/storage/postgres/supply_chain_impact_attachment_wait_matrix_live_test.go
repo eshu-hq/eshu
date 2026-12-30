@@ -13,12 +13,12 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 // The #11105 replay and retry matrix on the real queue (arbiter ruling item
 // 4). Every case uses the attachWait harness: real fact store, real impact
-// writer, real readiness store, real ReducerQueue claim/fail/ack SQL.
+// writer, real readiness store, real reducerqueue.ReducerQueue claim/fail/ack SQL.
 
 // seedAttachWaitScope registers one image scope generation with every fact
 // except the attachment, so a finding appears only once the attachment fact
@@ -64,7 +64,7 @@ func TestReducerContentionGateSupplyChainImpactAttachmentDeadLetterProceedsLive(
 	}
 	w.claim(w.impactQ, "impact claim before the backstop", false)
 
-	w.clock = parkedAt.Add(postgres.WaitingBackstopDelay + time.Second)
+	w.clock = parkedAt.Add(reducerqueue.WaitingBackstopDelay + time.Second)
 	intent := w.claim(w.impactQ, "impact claim after the backstop", true)
 	if intent.AttemptCount != 1 {
 		t.Fatalf("AttemptCount = %d, want 1", intent.AttemptCount)
@@ -131,8 +131,8 @@ func TestReducerContentionGateSupplyChainImpactAttachmentDuplicateAckIsANoopLive
 	if err := w.attachQ.Ack(w.ctx, attach, reducercontract.Result{}); err != nil {
 		t.Fatalf("attachment Ack(): %v", err)
 	}
-	if err := w.attachQ.Ack(w.ctx, attach, reducercontract.Result{}); !errors.Is(err, postgres.ErrReducerClaimRejected) {
-		t.Fatalf("duplicate attachment Ack() = %v, want ErrReducerClaimRejected", err)
+	if err := w.attachQ.Ack(w.ctx, attach, reducercontract.Result{}); !errors.Is(err, reducerqueue.ErrReducerClaimRejected) {
+		t.Fatalf("duplicate attachment Ack() = %v, want reducerqueue.ErrReducerClaimRejected", err)
 	}
 	reopened := w.claim(w.impactQ, "impact claim after the Acks", true)
 	w.claim(w.impactQ, "second impact claim", false)
@@ -182,7 +182,7 @@ WHERE work_item_id = $1`, "attach-fz", w.clock.Add(2*time.Minute), w.clock); err
 	for cycle := 1; cycle <= 5; cycle++ {
 		backOff(cycle)
 		w.deferFirstImpactPass("deferral cycle", "impact-fz")
-		w.clock = w.clock.Add(postgres.WaitingBackstopDelay + time.Second)
+		w.clock = w.clock.Add(reducerqueue.WaitingBackstopDelay + time.Second)
 	}
 	if got := w.attachedFindings(scope); got != 0 {
 		t.Fatalf("attached findings = %d, want 0 while deferring", got)

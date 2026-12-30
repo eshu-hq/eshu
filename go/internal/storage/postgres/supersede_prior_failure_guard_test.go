@@ -72,16 +72,28 @@ func foldOnFailureDetails(setList, constant string) bool {
 	return true
 }
 
-// priorFailureConstFor names the fragment constant that matches the alias a
-// supersede statement gives its row, or "" for an alias with none.
-func priorFailureConstFor(alias string) string {
+// priorFailureConstsFor names the fragment constants that match the alias a
+// supersede statement gives its row (the exported pgshared form and root
+// postgres's package-private alias), or nil for an alias with none.
+func priorFailureConstsFor(alias string) []string {
 	switch alias {
 	case "stale":
-		return "priorFailureStaleSQL"
+		return []string{"PriorFailureStaleSQL", "priorFailureStaleSQL"}
 	case "work":
-		return "priorFailureWorkSQL"
+		return []string{"PriorFailureWorkSQL", "priorFailureWorkSQL"}
 	}
-	return ""
+	return nil
+}
+
+// foldOnFailureDetailsAny reports whether any constant in constants is folded
+// into the failure_details assignment of setList.
+func foldOnFailureDetailsAny(setList string, constants []string) bool {
+	for _, constant := range constants {
+		if foldOnFailureDetails(setList, constant) {
+			return true
+		}
+	}
+	return false
 }
 
 // supersedeWriterViolations parses one Go source file and returns a message for
@@ -117,14 +129,14 @@ func supersedeWriterViolations(t *testing.T, filename, src string) (violations [
 			if loc[2] >= 0 {
 				alias = text[loc[2]:loc[3]]
 			}
-			want := priorFailureConstFor(alias)
-			qualified := ""
-			if want != "" {
-				qualified = "pgshared." + strings.ToUpper(want[:1]) + want[1:]
-			}
-			if want == "" || (!foldOnFailureDetails(setList, want) && !foldOnFailureDetails(setList, qualified)) {
+			want := priorFailureConstsFor(alias)
+			if len(want) == 0 || !foldOnFailureDetailsAny(setList, want) {
+				wantLabel := ""
+				if len(want) > 0 {
+					wantLabel = want[0]
+				}
 				violations = append(violations, fmt.Sprintf("%s: a fact_work_items UPDATE aliased %q", filename, alias)+
-					" sets status = 'superseded' without "+want+" in its failure_details assignment (#7320)")
+					" sets status = 'superseded' without "+wantLabel+" in its failure_details assignment (#7320)")
 			}
 		}
 	}
@@ -180,20 +192,20 @@ func TestSupersedeWriterGuardSeededViolation(t *testing.T) {
 	if v, n := supersedeWriterViolations(t, "planted.go", planted); n != 1 || len(v) != 1 {
 		t.Fatalf("planted writer: violations=%v writers=%d, want 1 violation over 1 writer", v, n)
 	}
-	folded := strings.Replace(planted, "jsonb_build_object('k', 1)\n", "jsonb_build_object('k', 1) || ` + priorFailureWorkSQL + `\n", 1)
+	folded := strings.Replace(planted, "jsonb_build_object('k', 1)\n", "jsonb_build_object('k', 1) || ` + pgshared.PriorFailureWorkSQL + `\n", 1)
 	if v, n := supersedeWriterViolations(t, "folded.go", folded); n != 1 || len(v) != 0 {
 		t.Fatalf("folded writer: violations=%v writers=%d, want none over 1 writer", v, n)
 	}
-	wrongAlias := strings.Replace(folded, "priorFailureWorkSQL", "priorFailureStaleSQL", 1)
+	wrongAlias := strings.Replace(folded, "PriorFailureWorkSQL", "PriorFailureStaleSQL", 1)
 	if v, n := supersedeWriterViolations(t, "wrong.go", wrongAlias); n != 1 || len(v) != 1 {
 		t.Fatalf("writer embedding the other alias's fragment: violations=%v writers=%d, want 1 violation", v, n)
 	}
 	// The constant's name in a comment is not a fold: SQL line comment, SQL
 	// block comment and Go line comment must each still be reported.
 	for name, comment := range map[string]string{
-		"sql line comment":  "jsonb_build_object('k', 1) -- priorFailureWorkSQL\n",
-		"sql block comment": "jsonb_build_object('k', 1) /* priorFailureWorkSQL */\n",
-		"go line comment":   "jsonb_build_object('k', 1)` +\n// priorFailureWorkSQL\n`\n",
+		"sql line comment":  "jsonb_build_object('k', 1) -- PriorFailureWorkSQL\n",
+		"sql block comment": "jsonb_build_object('k', 1) /* PriorFailureWorkSQL */\n",
+		"go line comment":   "jsonb_build_object('k', 1)` +\n// PriorFailureWorkSQL\n`\n",
 	} {
 		commented := strings.Replace(planted, "jsonb_build_object('k', 1)\n", comment, 1)
 		if v, n := supersedeWriterViolations(t, "commented.go", commented); n != 1 || len(v) != 1 {
@@ -203,9 +215,9 @@ func TestSupersedeWriterGuardSeededViolation(t *testing.T) {
 	// The constant must be part of the failure_details assignment: on another
 	// column, or in an assignment of its own after it, it folds nothing.
 	for name, body := range map[string]string{
-		"other column":        "SET status = 'superseded',\n    failure_details = jsonb_build_object('k', 1),\n    updated_at = now() || ` + priorFailureWorkSQL + `\n",
-		"separate assignment": "SET status = 'superseded',\n    failure_details = jsonb_build_object('k', 1),\n    failure_message = ` + priorFailureWorkSQL + `\n",
-		"before the details":  "SET status = 'superseded', failure_message = ` + priorFailureWorkSQL + `,\n    failure_details = jsonb_build_object('k', 1)\n",
+		"other column":        "SET status = 'superseded',\n    failure_details = jsonb_build_object('k', 1),\n    updated_at = now() || ` + pgshared.PriorFailureWorkSQL + `\n",
+		"separate assignment": "SET status = 'superseded',\n    failure_details = jsonb_build_object('k', 1),\n    failure_message = ` + pgshared.PriorFailureWorkSQL + `\n",
+		"before the details":  "SET status = 'superseded', failure_message = ` + pgshared.PriorFailureWorkSQL + `,\n    failure_details = jsonb_build_object('k', 1)\n",
 	} {
 		misplaced := "package p\n\nconst q = `\nUPDATE fact_work_items AS work\n" + body + "WHERE work.status = 'pending'\n`\n"
 		if v, n := supersedeWriterViolations(t, "misplaced.go", misplaced); n != 1 || len(v) != 1 {
@@ -218,11 +230,15 @@ func TestSupersedeWriterGuardSeededViolation(t *testing.T) {
 	}
 
 	// The projector's three writers: Ack refusal mark in
-	// projector_queue_sql.go, Ack's obsolete supersede in
-	// projector_queue_marker_fence_sql.go (#7187 moved it beside the fence
+	// queue/projector/sql.go, Ack's obsolete supersede in
+	// queue/projector/marker_fence_sql.go (#7187 moved it beside the fence
 	// row it locks first), and the heartbeat supersede, which #7389 moved
-	// next to supersedeRunningWork in projector_queue_scan.go.
-	for file, want := range map[string]int{"projector_queue_sql.go": 1, "projector_queue_scan.go": 1, "projector_queue_marker_fence_sql.go": 1} {
+	// next to supersedeRunningWork in queue/projector/scan.go.
+	for file, want := range map[string]int{
+		filepath.Join("queue", "projector", "sql.go"):              1,
+		filepath.Join("queue", "projector", "scan.go"):             1,
+		filepath.Join("queue", "projector", "marker_fence_sql.go"): 1,
+	} {
 		real, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)
@@ -230,11 +246,11 @@ func TestSupersedeWriterGuardSeededViolation(t *testing.T) {
 		if v, n := supersedeWriterViolations(t, file, string(real)); n != want || len(v) != 0 {
 			t.Fatalf("real %s: violations=%v writers=%d, want %d folded writers", file, v, n, want)
 		}
-		stripped := strings.NewReplacer("priorFailureStaleSQL", "somethingElse", "priorFailureWorkSQL", "somethingElse").Replace(string(real))
+		stripped := strings.NewReplacer("PriorFailureStaleSQL", "somethingElse", "PriorFailureWorkSQL", "somethingElse").Replace(string(real))
 		if v, n := supersedeWriterViolations(t, file, stripped); n != want || len(v) != want {
 			t.Fatalf("stripped %s: violations=%v writers=%d, want all %d reported", file, v, n, want)
 		}
-		swapped := strings.NewReplacer("priorFailureStaleSQL", "priorFailureWorkSQL", "priorFailureWorkSQL", "priorFailureStaleSQL").Replace(string(real))
+		swapped := strings.NewReplacer("PriorFailureStaleSQL", "PriorFailureWorkSQL", "PriorFailureWorkSQL", "PriorFailureStaleSQL").Replace(string(real))
 		if v, n := supersedeWriterViolations(t, file, swapped); n != want || len(v) != want {
 			t.Fatalf("alias-swapped %s: violations=%v writers=%d, want all %d reported", file, v, n, want)
 		}

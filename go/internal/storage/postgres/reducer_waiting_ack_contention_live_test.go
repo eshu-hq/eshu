@@ -17,6 +17,9 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -105,7 +108,7 @@ func runAckParkContentionRound(t *testing.T, ctx context.Context, scopeID string
 	// Every pool the round uses is opened and pinged before the hold, so
 	// connection setup under a loaded host cannot spend the blocked Ack's
 	// lock_timeout inside the window.
-	parkQueues := make(map[string]ReducerQueue, len(waiters))
+	parkQueues := make(map[string]reducerqueue.ReducerQueue, len(waiters))
 	for _, intent := range waiters {
 		parkQueues[intent.IntentID] = newOwnGateQueue(pingedFairnessDB(t, ctx, f.targetDSN), &f.clock, domain)
 	}
@@ -138,7 +141,7 @@ func runAckParkContentionRound(t *testing.T, ctx context.Context, scopeID string
 		}
 		return err
 	})
-	projectorQ := NewProjectorQueue(SQLDB{DB: projectorDB},
+	projectorQ := projectorqueue.NewProjectorQueue(SQLDB{DB: projectorDB},
 		"ack-contend-projector", 10*time.Minute)
 	frozen := f.clock
 	projectorQ.Now = func() time.Time { return frozen }
@@ -149,7 +152,7 @@ func runAckParkContentionRound(t *testing.T, ctx context.Context, scopeID string
 	stopAudit := make(chan struct{})
 	var audit sync.WaitGroup
 	ackContentionLoop(&audit, stopAudit, errs, "audit", func() error {
-		_, _, _, err := AuditWaitingItems(ctx, auditDB, nil, frozen, DefaultWaitingAuditInterval, 100)
+		_, _, _, err := reducerqueue.AuditWaitingItems(ctx, auditDB, nil, frozen, reducerqueue.DefaultWaitingAuditInterval, 100)
 		return err
 	})
 
@@ -158,16 +161,16 @@ func runAckParkContentionRound(t *testing.T, ctx context.Context, scopeID string
 	// deadlock.
 	duplicateDone := make(chan error, 1)
 	go func() {
-		duplicate := NewProjectorQueue(SQLDB{DB: duplicateDB},
+		duplicate := projectorqueue.NewProjectorQueue(SQLDB{DB: duplicateDB},
 			"ack-contend-stale-owner", 10*time.Minute)
 		duplicate.Now = func() time.Time { return frozen }
-		duplicate.AckScopeLockTimeout = maxProjectorAckLockTimeout
+		duplicate.AckScopeLockTimeout = projectorqueue.MaxProjectorAckLockTimeout
 		duplicateDone <- duplicate.Ack(ctx, projector.ScopeGenerationWork{
 			Scope: scope.IngestionScope{
 				ScopeID: scopeID, CollectorKind: scope.CollectorKind(ackParkRaceCollectorKind),
 			},
 			Generation:   scope.ScopeGeneration{GenerationID: f.genID},
-			WorkItemID:   projectorWorkItemID(scopeID, f.genID),
+			WorkItemID:   projectorqueue.ProjectorWorkItemID(scopeID, f.genID),
 			AttemptCount: 1,
 		}, runtime.Result{})
 	}()
@@ -247,7 +250,7 @@ func runAckParkContentionRound(t *testing.T, ctx context.Context, scopeID string
 			t.Errorf("waiter %s attempt_count = %d, want 1 (the wait never counts)", intent.IntentID, got.attempts)
 		}
 	}
-	reopened, _, _, err := AuditWaitingItems(ctx, SQLDB{DB: f.base}, nil, f.clock, DefaultWaitingAuditInterval, 100)
+	reopened, _, _, err := reducerqueue.AuditWaitingItems(ctx, SQLDB{DB: f.base}, nil, f.clock, reducerqueue.DefaultWaitingAuditInterval, 100)
 	if err != nil {
 		t.Fatalf("final audit: %v", err)
 	}

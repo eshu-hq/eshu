@@ -20,7 +20,7 @@ import (
 //
 // Registered as a non-counting reducer retry class
 // (nonCountingReducerRetryFailureClasses in
-// go/internal/storage/postgres/reducer_queue_readiness_sql.go): the intent is
+// go/internal/storage/postgres/queue/reducer/readiness_sql.go): the intent is
 // waiting on upstream resolution, not failing on its own merits. Without this
 // gate the handler committed a service materialization generation from the
 // partial set, superseding the prior generation and reporting spurious removed

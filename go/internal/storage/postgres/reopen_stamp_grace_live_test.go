@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #9320 PostgreSQL 18.6 readiness-grace proof: a dead-letter replay of an aws_cloud_runtime_drift reducer item anchors CycleStartedAt on the replay so the handler defers while the state scope is pending, and the deferral retry keeps that anchor so the handler commits the degraded verdict once the 30-minute bound passes; real ReducerQueue, RecoveryStore, and handler; about 1-2 s locally in an isolated schema
+//eshu:readiness:reason #9320 PostgreSQL 18.6 readiness-grace proof: a dead-letter replay of an aws_cloud_runtime_drift reducer item anchors CycleStartedAt on the replay so the handler defers while the state scope is pending, and the deferral retry keeps that anchor so the handler commits the degraded verdict once the 30-minute bound passes; real reducerqueue.ReducerQueue, RecoveryStore, and handler; about 1-2 s locally in an isolated schema
 //eshu:readiness:env ESHU_POSTGRES_DSN
 
 import (
@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
@@ -37,7 +39,7 @@ import (
 //     the next claim keeps the replay anchor and Handle commits the degraded
 //     verdict rather than waiting forever.
 //
-// It drives the real ReducerQueue, RecoveryStore replay, and
+// It drives the real reducerqueue.ReducerQueue, RecoveryStore replay, and
 // AWSCloudRuntimeDriftHandler against real Postgres, the shape of the
 // ReopenSucceeded proof
 // (TestAWSCloudRuntimeDriftReopenGetsFreshElapsedBoundWhileStatePendingLive).
@@ -57,15 +59,11 @@ func TestDeadLetterReplayGetsBoundedFreshReadinessGraceLive(t *testing.T) {
 	seedAWSCloudRuntimeDriftGeneration(t, ctx, sqlDB, awsGenerationID, awsScopeID, "active", clock)
 	seedAWSResourceFactMinimal(t, ctx, sqlDB, awsScopeID, awsGenerationID, arn, "aws_lambda_function", clock)
 
-	queue := ReducerQueue{
-		database:      SQLDB{DB: sqlDB},
-		LeaseOwner:    "reducer-replay-grace",
-		LeaseDuration: time.Minute,
-		RetryDelay:    time.Minute,
-		MaxRetryDelay: time.Minute,
-		MaxAttempts:   5,
-		Now:           func() time.Time { return clock },
-	}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: sqlDB}, "reducer-replay-grace", time.Minute)
+	queue.RetryDelay = time.Minute
+	queue.MaxRetryDelay = time.Minute
+	queue.MaxAttempts = 5
+	queue.Now = func() time.Time { return clock }
 	intent := runtime.ReducerIntent{
 		ScopeID:      awsScopeID,
 		GenerationID: awsGenerationID,
@@ -88,7 +86,7 @@ func TestDeadLetterReplayGetsBoundedFreshReadinessGraceLive(t *testing.T) {
 	}
 	var status string
 	if err := sqlDB.QueryRowContext(ctx, `SELECT status FROM fact_work_items WHERE work_item_id = $1`,
-		reducerWorkItemID(intent)).Scan(&status); err != nil || status != "dead_letter" {
+		reducerqueue.ReducerWorkItemID(intent)).Scan(&status); err != nil || status != "dead_letter" {
 		t.Fatalf("status after Fail = %q (%v), want dead_letter", status, err)
 	}
 

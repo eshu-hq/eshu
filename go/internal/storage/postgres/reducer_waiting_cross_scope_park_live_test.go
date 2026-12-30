@@ -14,6 +14,9 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -115,7 +118,7 @@ func activateProducerGenWithKind(t *testing.T, ctx context.Context, db *sql.DB, 
 	if err := seedProjectorRunningErr(ctx, db, scopeID, genID, "cross-scope-11000"); err != nil {
 		t.Fatalf("seed projector running %s/%s: %v", scopeID, genID, err)
 	}
-	queue := NewProjectorQueue(SQLDB{DB: db}, "cross-scope-11000", 10*time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: db}, "cross-scope-11000", 10*time.Minute)
 	if clock != nil {
 		at := *clock
 		queue.Now = func() time.Time { return at }
@@ -123,7 +126,7 @@ func activateProducerGenWithKind(t *testing.T, ctx context.Context, db *sql.DB, 
 	work := projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: scopeID, CollectorKind: kind},
 		Generation:   scope.ScopeGeneration{GenerationID: genID},
-		WorkItemID:   projectorWorkItemID(scopeID, genID),
+		WorkItemID:   projectorqueue.ProjectorWorkItemID(scopeID, genID),
 		AttemptCount: 1,
 	}
 	if err := queue.Ack(ctx, work, runtime.Result{}); err != nil {
@@ -151,7 +154,7 @@ func TestCrossScopeProducerWaitParksDomainOnlyLive(t *testing.T) {
 	if state.status != "retrying" || state.attempts != 1 || state.waitRows != 1 {
 		t.Fatalf("parked state = %+v, want retrying/attempt 1/1 wait row", state)
 	}
-	if !state.waitKind.Valid || state.waitKind.String != string(WaitingKindProducerTerminal) {
+	if !state.waitKind.Valid || state.waitKind.String != string(reducerqueue.WaitingKindProducerTerminal) {
 		t.Fatalf("wait kind = %v, want producer_domain_terminal", state.waitKind)
 	}
 	keys := crossScopeWaitKeys(t, ctx, base, "wait-11000-park")
@@ -263,7 +266,7 @@ func TestCrossScopeProducerAuditSatisfiesQuiescentWaitLive(t *testing.T) {
 	parkCrossScopeConsumer(t, ctx, base, &clock, reducer.DomainCICDRunCorrelation, reducer.DomainContainerImageIdentity)
 
 	// The kind is registered but not quiescent: the audit must not fire.
-	reopened, _, _, err := AuditWaitingItems(ctx, SQLDB{DB: base}, nil, clock, DefaultWaitingAuditInterval, 100)
+	reopened, _, _, err := reducerqueue.AuditWaitingItems(ctx, SQLDB{DB: base}, nil, clock, reducerqueue.DefaultWaitingAuditInterval, 100)
 	if err != nil {
 		t.Fatalf("audit while busy: %v", err)
 	}
@@ -278,7 +281,7 @@ func TestCrossScopeProducerAuditSatisfiesQuiescentWaitLive(t *testing.T) {
 	if _, err := base.ExecContext(ctx, `DELETE FROM fact_work_items WHERE stage = 'projector' AND scope_id = $1`, producerScope); err != nil {
 		t.Fatalf("drain projector work: %v", err)
 	}
-	reopened, _, missed, err := AuditWaitingItems(ctx, SQLDB{DB: base}, nil, clock, DefaultWaitingAuditInterval, 100)
+	reopened, _, missed, err := reducerqueue.AuditWaitingItems(ctx, SQLDB{DB: base}, nil, clock, reducerqueue.DefaultWaitingAuditInterval, 100)
 	if err != nil {
 		t.Fatalf("audit while quiescent: %v", err)
 	}
@@ -310,7 +313,7 @@ func TestCrossScopeProducerWaitForCauseThreadsDomainsLive(t *testing.T) {
 	addOwnGateItem(t, ctx, base, "wait-union-direct", consumerScope, "g1", reducer.DomainCICDRunCorrelation, clock)
 	queue, intent := claimWaitingRow(t, ctx, base, &clock, reducer.DomainCICDRunCorrelation)
 
-	if _, ok := WaitingDeferralByClass()[crossscope.ProducerNotReadyFailureClass]; !ok {
+	if _, ok := reducerqueue.WaitingDeferralByClass()[crossscope.ProducerNotReadyFailureClass]; !ok {
 		t.Fatal("no deferral entry for the cross-scope producer class")
 	}
 	cause := crossScopeProducerNotReady(reducer.DomainCICDRunCorrelation,

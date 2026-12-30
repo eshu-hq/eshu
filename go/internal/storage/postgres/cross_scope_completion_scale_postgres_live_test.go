@@ -11,9 +11,11 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	completionstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 )
 
 func TestCrossScopeCompletionProductionShapeConvergesLive(t *testing.T) {
@@ -43,11 +45,7 @@ WHERE domain = 'container_image_identity' AND status = 'claimed'
 `, identityClaimedAt); err != nil {
 		t.Fatalf("stamp scale identity claims: %v", err)
 	}
-	queue := ReducerQueue{
-		database:      SQLDB{DB: db},
-		LeaseOwner:    leaseOwner,
-		LeaseDuration: time.Minute,
-	}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, leaseOwner, time.Minute)
 	store := completionstore.NewCrossScopeCompletionStore(SQLDB{DB: db})
 	store.Now = func() time.Time { return time.Now().UTC().Add(3 * time.Second) }
 	runner := reducer.CrossScopeCompletionRunner{
@@ -286,7 +284,7 @@ func ackCrossScopeCompletionScaleDomain(
 	t *testing.T,
 	ctx context.Context,
 	db *sql.DB,
-	queue ReducerQueue,
+	queue reducerqueue.ReducerQueue,
 	domain reducercontract.Domain,
 	itemCount int,
 	batchCount int,

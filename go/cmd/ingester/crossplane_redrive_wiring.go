@@ -6,6 +6,8 @@ package main
 import (
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	crossplanestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -30,7 +32,7 @@ func buildIngesterCrossplaneRedriveSweeper(
 	return crossplanestore.CrossplaneSatisfiedByRedriveSweeper{
 		DB:       database,
 		State:    crossplanestore.NewCrossplaneRedriveStateStore(database),
-		Replayer: postgres.NewReducerQueue(database, "ingester", time.Minute),
+		Replayer: reducerqueue.NewReducerQueue(database, "ingester", time.Minute),
 		// The delta-base leg (#10094): a claim living only in the base of a
 		// delta-active scope is invisible to the active leg.
 		DeltaBase:   postgres.NewFactStore(database),

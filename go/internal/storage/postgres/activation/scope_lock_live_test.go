@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/obligation"
@@ -138,7 +140,7 @@ func TestActivationObligationIngestionCommitRacesFinalizeLive(t *testing.T) {
 			}
 			return nil
 		}}
-		pq := postgres.NewProjectorQueue(gatedSQLDB{SQLDB: postgres.SQLDB{DB: database}, beginner: gate}, "7584-scope-ack", time.Minute)
+		pq := projectorqueue.NewProjectorQueue(gatedSQLDB{SQLDB: postgres.SQLDB{DB: database}, beginner: gate}, "7584-scope-ack", time.Minute)
 		next := claimActivationProjectorWork(t, ctx, pq, "git:tgt", "tgt-3")
 		acked := make(chan error, 1)
 		go func() { acked <- pq.Ack(ctx, next, projectorruntime.Result{}) }()

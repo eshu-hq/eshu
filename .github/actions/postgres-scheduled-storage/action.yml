@@ -135,6 +135,108 @@ runs:
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
+    - name: Create fresh claim projector queue database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_claim_projector_scheduled'
+    - name: Run claim projector queue proofs
+      working-directory: go
+      env:
+        ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_claim_projector_scheduled?sslmode=disable
+        ESHU_SHARED_PROJECTION_HEARTBEAT_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_claim_projector_scheduled?sslmode=disable
+        ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DISPOSABLE: '1'
+        ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_claim_projector_scheduled?sslmode=disable
+        ESHU_REDUCER_FAIRNESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_claim_projector_scheduled?sslmode=disable
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group claim_projector)"
+        go test -json -race -count=1 -timeout=15m ./internal/storage/postgres/queue/projector -run "${selector}" | tee "${RUNNER_TEMP}/claim_projector.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/claim_projector.jsonl" --group claim_projector
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+    - name: Create fresh claim reducer queue database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_claim_reducer_scheduled'
+    - name: Run claim reducer queue proofs
+      working-directory: go
+      env:
+        ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_claim_reducer_scheduled?sslmode=disable
+        ESHU_SHARED_PROJECTION_HEARTBEAT_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_claim_reducer_scheduled?sslmode=disable
+        ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DISPOSABLE: '1'
+        ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_claim_reducer_scheduled?sslmode=disable
+        ESHU_REDUCER_FAIRNESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_claim_reducer_scheduled?sslmode=disable
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group claim_reducer)"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres/queue/reducer -run "${selector}" | tee "${RUNNER_TEMP}/claim_reducer.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/claim_reducer.jsonl" --group claim_reducer
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+    - name: Create fresh liveness projector queue database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_liveness_projector_scheduled'
+    - name: Run liveness projector queue proofs
+      working-directory: go
+      env:
+        ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_liveness_projector_scheduled?sslmode=disable
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group liveness_projector)"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres/queue/projector -run "${selector}" | tee "${RUNNER_TEMP}/liveness_projector.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/liveness_projector.jsonl" --group liveness_projector
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+    - name: Create fresh fanout reducer queue database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_fanout_reducer_scheduled'
+    - name: Run fanout reducer queue proofs
+      working-directory: go
+      env:
+        ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_fanout_reducer_scheduled?sslmode=disable
+        ESHU_REDUCER_FAIRNESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_fanout_reducer_scheduled?sslmode=disable
+        ESHU_CORRELATION_REOPEN_COST_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_fanout_reducer_scheduled?sslmode=disable
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group fanout_reducer)"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres/queue/reducer -run "${selector}" | tee "${RUNNER_TEMP}/fanout_reducer.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/fanout_reducer.jsonl" --group fanout_reducer
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
     - name: Upload storage proof streams
       if: always()
       uses: actions/upload-artifact@v7
@@ -146,5 +248,9 @@ runs:
           ${{ runner.temp }}/liveness.jsonl
           ${{ runner.temp }}/fanout.jsonl
           ${{ runner.temp }}/search.jsonl
+          ${{ runner.temp }}/claim_projector.jsonl
+          ${{ runner.temp }}/claim_reducer.jsonl
+          ${{ runner.temp }}/liveness_projector.jsonl
+          ${{ runner.temp }}/fanout_reducer.jsonl
         if-no-files-found: error
         retention-days: 14

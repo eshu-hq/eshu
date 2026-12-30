@@ -125,7 +125,7 @@ ifa_s3_logs_to_release_fact_records_lock() {
 # ifa_s3_logs_to_wait_for_readiness banks this family's claim
 # readiness BEFORE the fact_records lock is taken. Unlike the sibling
 # kubernetes direct family, this domain's claim is gated
-# (go/internal/storage/postgres/reducer_queue_readiness_sql.go:
+# (go/internal/storage/postgres/queue/reducer/readiness_sql.go:
 # s3_logs_to_materialization requires the
 # canonical_nodes_committed/cloud_resource_uid phase), and that phase is
 # published by the aws_resource_materialization reducer during Handle --

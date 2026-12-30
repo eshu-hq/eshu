@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -87,7 +89,7 @@ func TestProjectorStrandedRetryRecovery(t *testing.T) {
 	}
 
 	// GREEN side: an ungated projector-owner claim (distinct lease owner) drains it.
-	queue := NewProjectorQueue(SQLDB{DB: db}, "projector", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: db}, "projector", time.Minute)
 	work, ok, err := queue.Claim(ctx)
 	if err != nil {
 		t.Fatalf("projector Claim: %v", err)
@@ -133,7 +135,7 @@ func TestProjectorStrandedRetryRecoveryLeaveLiveLease(t *testing.T) {
 	provisionLivenessSchema(t, db, liveLeaseProjectorSeedSQL)
 	ctx := context.Background()
 
-	queue := NewProjectorQueue(SQLDB{DB: db}, "projector", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: db}, "projector", time.Minute)
 	_, ok, err := queue.Claim(ctx)
 	if err != nil {
 		t.Fatalf("projector Claim: %v", err)

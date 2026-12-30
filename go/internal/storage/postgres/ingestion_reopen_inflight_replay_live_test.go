@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #12724 disposable PostgreSQL 18 proof that a maintenance reopen which clears an owed deployment_mapping partition hands its in-flight (running) item one replay: the targeted and the whole reopen each clear the owed row and set cross_scope_replay_required, and the worker's production ReducerQueue.Ack of succeeded is converted to pending (cross_scope_replay) by the migration 093/365 trigger; an ACK that commits while the reopen waits on the item's row lock ends pending too, because the flag runs before the succeeded listing; disposable database from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; enrolled in the live-postgres-readiness runner
+//eshu:readiness:reason #12724 disposable PostgreSQL 18 proof that a maintenance reopen which clears an owed deployment_mapping partition hands its in-flight (running) item one replay: the targeted and the whole reopen each clear the owed row and set cross_scope_replay_required, and the worker's production reducerqueue.ReducerQueue.Ack of succeeded is converted to pending (cross_scope_replay) by the migration 093/365 trigger; an ACK that commits while the reopen waits on the item's row lock ends pending too, because the flag runs before the succeeded listing; disposable database from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; enrolled in the live-postgres-readiness runner
 //eshu:readiness:env ESHU_POSTGRES_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
 
 import (
@@ -13,6 +13,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -54,7 +56,7 @@ func inFlightReplayIntent(claimedAt time.Time) reducercontract.Intent {
 // ackInFlightReplay ACKs the item succeeded through the production reducer
 // queue on queryer (the database, or a held transaction).
 func ackInFlightReplay(ctx context.Context, queryer db.ExecQueryer, claimedAt time.Time) error {
-	queue := NewReducerQueue(queryer, fingerprintGateLeaseOwner, time.Hour)
+	queue := reducerqueue.NewReducerQueue(queryer, fingerprintGateLeaseOwner, time.Hour)
 	return queue.Ack(ctx, inFlightReplayIntent(claimedAt), reducercontract.Result{
 		IntentID: inFlightReplayItem,
 		Domain:   reducer.DomainDeploymentMapping,

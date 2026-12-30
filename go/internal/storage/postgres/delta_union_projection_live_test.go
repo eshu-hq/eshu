@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #8779 disposable PostgreSQL proof that a git delta generation projects over its #7797 union base through the production projector service (ProjectorQueue claim, union FactStore load, runtime Project, content writer, reducer queue, Ack activation) without base facts tripping the fact boundary check or re-firing base-only reducer follow-ups under either generation; isolated bootstrapped schema per test; wall time is logged, not gated
+//eshu:readiness:reason #8779 disposable PostgreSQL proof that a git delta generation projects over its #7797 union base through the production projector service (projectorqueue.ProjectorQueue claim, union FactStore load, runtime Project, content writer, reducer queue, Ack activation) without base facts tripping the fact boundary check or re-firing base-only reducer follow-ups under either generation; isolated bootstrapped schema per test; wall time is logged, not gated
 //eshu:readiness:env ESHU_AWS_DRIFT_ARN_PROOF_DISPOSABLE ESHU_AWS_DRIFT_ARN_PROOF_DSN ESHU_DEFERRED_PARTITION_PROOF_DISPOSABLE ESHU_DEFERRED_PARTITION_PROOF_DSN ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
 
 // Live proof for #8779 (ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN, a disposable
@@ -28,6 +28,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -214,13 +217,13 @@ func deltaProjFullOnlyFollowups(repoPath, repoID, scopeID, generationID string, 
 }
 
 // project drains the projector queue through the production Service: the
-// ProjectorQueue claims, fences, marks, and acks; the union FactStore loads;
+// projectorqueue.ProjectorQueue claims, fences, marks, and acks; the union FactStore loads;
 // the runtime projects onto the recording canonical writer, the production
 // content writer, and the production reducer queue.
 func (h *deltaProjHarness) project() {
 	h.t.Helper()
 	database := SQLDB{DB: h.proof.db}
-	queue := NewProjectorQueue(database, "proof-8779-projector", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(database, "proof-8779-projector", time.Minute)
 	service := projector.Service{
 		PollInterval: time.Millisecond,
 		WorkSource:   queue,
@@ -228,7 +231,7 @@ func (h *deltaProjHarness) project() {
 		Runner: runtime.Runtime{
 			CanonicalWriter: h.canonical,
 			ContentWriter:   NewContentWriter(database),
-			IntentWriter:    NewReducerQueue(database, "proof-8779-reducer", time.Minute),
+			IntentWriter:    reducerqueue.NewReducerQueue(database, "proof-8779-reducer", time.Minute),
 		},
 		WorkSink:           queue,
 		Heartbeater:        queue,

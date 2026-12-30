@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -107,7 +109,7 @@ VALUES ($1, $2, 'snapshot', $3, $3, $3, 'active', '{}'::jsonb)`, stateGenID, sta
 		Reason:       "seed",
 		SourceSystem: "test",
 	}
-	return stateScope.ScopeID, reducerWorkItemID(intent)
+	return stateScope.ScopeID, reducerqueue.ReducerWorkItemID(intent)
 }
 
 func readWorkItemStateLive(t *testing.T, ctx context.Context, database *sql.DB, workItemID string) (status string, flagged bool, reason sql.NullString) {
@@ -206,7 +208,7 @@ VALUES ($1, 'cascade-old', 'fp-1', '[{"scope_id":"s1","backend_kind":"s3","locat
 	sqlDB := SQLDB{DB: database}
 	inst, reader := newEnqueueInstruments(t)
 	trigger := ConfigStateDriftRuntimeTrigger{
-		Queue:       ReducerQueue{database: sqlDB},
+		Queue:       reducerqueue.NewReducerQueue(sqlDB, "", 0),
 		DB:          sqlDB,
 		Instruments: inst,
 	}
@@ -257,17 +259,13 @@ VALUES ('f-delta-repo', $1, 'repo-delta-1', 'repository', fact_domain_family('re
 	}
 
 	// 3. Test migration 365 enforce_cross_scope_required_replay trigger + ReopenSucceededBatch.
-	workerQueue := ReducerQueue{
-		database:      sqlDB,
-		ClaimDomain:   reducer.DomainConfigStateDrift,
-		LeaseOwner:    "live-drift-worker",
-		LeaseDuration: time.Minute,
-	}
+	workerQueue := reducerqueue.NewReducerQueue(sqlDB, "live-drift-worker", time.Minute)
+	workerQueue.ClaimDomain = reducer.DomainConfigStateDrift
 	claimedIntent, ok, err := workerQueue.Claim(ctx)
 	if err != nil || !ok {
 		t.Fatalf("Claim() = (%v, %v), want claimed", ok, err)
 	}
-	claimedWorkID := reducerWorkItemID(runtime.ReducerIntent{
+	claimedWorkID := reducerqueue.ReducerWorkItemID(runtime.ReducerIntent{
 		ScopeID: claimedIntent.ScopeID, GenerationID: claimedIntent.GenerationID, Domain: reducer.DomainConfigStateDrift,
 	})
 	// Mark another item succeeded directly to test ReopenSucceededBatch alongside claimed item.
@@ -308,7 +306,7 @@ VALUES ('f-delta-repo', $1, 'repo-delta-1', 'repository', fact_domain_family('re
 
 	// 4. Capture EXPLAIN (ANALYZE, BUFFERS) plans on trigger hot queries.
 	logLiveExplainPlan(t, ctx, database, "flag-inflight", flagConfigStateDriftInFlightReplayQuery, now, array.StringArray(workIDs))
-	logLiveExplainPlan(t, ctx, database, "reopen-succeeded", reopenSucceededReducerWorkBatch(telemetry.RequeueReasonCrossScopeReplay), now, array.StringArray(workIDs))
+	logLiveExplainPlan(t, ctx, database, "reopen-succeeded", reducerqueue.ReopenSucceededReducerWorkBatch(telemetry.RequeueReasonCrossScopeReplay), now, array.StringArray(workIDs))
 	logLiveExplainPlan(t, ctx, database, "repo-config-active", tfstate.ActiveRepoTerraformConfigForOverlayQuery, repoScope)
 	logLiveExplainPlan(t, ctx, database, "canonical-backend-active", tfstate.ActiveTerraformBackendCanonicalQuery)
 
@@ -346,7 +344,7 @@ func TestConfigStateDriftRepoReopenTriggerDeletionsAndDeconflictionLive(t *testi
 	ctx, database, _ := openRepoReopenLiveTestDB(t)
 	sqlDB := SQLDB{DB: database}
 	inst, reader := newEnqueueInstruments(t)
-	trigger := ConfigStateDriftRuntimeTrigger{Queue: ReducerQueue{database: sqlDB}, DB: sqlDB, Instruments: inst}
+	trigger := ConfigStateDriftRuntimeTrigger{Queue: reducerqueue.NewReducerQueue(sqlDB, "", 0), DB: sqlDB, Instruments: inst}
 
 	_, w1 := seedLiveStateScope(t, ctx, database, "f3-b1", "one.tfstate", "sg-f3-1")
 	_, w2 := seedLiveStateScope(t, ctx, database, "f3-b2", "two.tfstate", "sg-f3-2")
@@ -455,15 +453,11 @@ func TestConfigStateDriftRepoReopenTriggerConcurrentAckContentionLive(t *testing
 	}})
 
 	trigger := ConfigStateDriftRuntimeTrigger{
-		Queue: ReducerQueue{database: SQLDB{DB: triggerConn}},
+		Queue: reducerqueue.NewReducerQueue(SQLDB{DB: triggerConn}, "", 0),
 		DB:    SQLDB{DB: triggerConn},
 	}
-	workerQueue := ReducerQueue{
-		database:      SQLDB{DB: workerConn},
-		ClaimDomain:   reducer.DomainConfigStateDrift,
-		LeaseOwner:    "race-worker",
-		LeaseDuration: time.Minute,
-	}
+	workerQueue := reducerqueue.NewReducerQueue(SQLDB{DB: workerConn}, "race-worker", time.Minute)
+	workerQueue.ClaimDomain = reducer.DomainConfigStateDrift
 
 	if err := trigger.TriggerConfigStateDriftForRepository(ctx, repoScope, "race-gen-0"); err != nil {
 		t.Fatalf("warmup Trigger error = %v", err)

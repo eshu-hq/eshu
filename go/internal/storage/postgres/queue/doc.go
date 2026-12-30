@@ -4,9 +4,8 @@
 // Package queuestore holds the failure-classification and retry-backoff
 // helpers shared by the Postgres projector and reducer work queues. It is
 // the `queue/` leaf of the storage/postgres split (#6693); the queue types
-// themselves (ProjectorQueue, ReducerQueue) stay in the parent postgres
-// package until their own later #6693 moves (queue/projector/,
-// queue/reducer/).
+// themselves (ProjectorQueue, ReducerQueue) live in the queue/projector
+// and queue/reducer subpackages since Wave 1A-L3.
 //
 // QueueFailureMetadata and DeadLetterTriageMetadata reconcile a failure
 // cause into the durable failure_class, message, and details values written
@@ -66,6 +65,6 @@
 // telemetry import while every writer shares one CASE discipline.
 //
 // Every function here is pure: none read rows, write rows, or hold locks.
-// This package must not import the parent postgres package or
-// storage/postgres/poison; both import it.
+// This package must not import the parent postgres package, the queue
+// subpackages, or storage/postgres/poison; all import it.
 package queuestore

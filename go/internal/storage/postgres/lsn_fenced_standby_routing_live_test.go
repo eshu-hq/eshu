@@ -25,6 +25,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	dbpkg "github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 )
 
 func TestLSNFencedGenerationActivationPopulatesCommittedLSNLive(t *testing.T) {
@@ -60,7 +61,7 @@ func TestLSNFencedGenerationActivationPopulatesCommittedLSNLive(t *testing.T) {
 				t.Fatalf("seed work item: %v", err)
 			}
 
-			queue := postgres.NewProjectorQueue(postgres.SQLDB{DB: f.primaryDB}, "owner-11938", time.Minute)
+			queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: f.primaryDB}, "owner-11938", time.Minute)
 			queue.ChangedSinceJournalEnabled = tc.journal
 			if err := queue.Ack(f.ctx, projector.ScopeGenerationWork{
 				Scope:        scope.IngestionScope{ScopeID: tc.scopeID},
@@ -68,7 +69,7 @@ func TestLSNFencedGenerationActivationPopulatesCommittedLSNLive(t *testing.T) {
 				WorkItemID:   tc.workID,
 				AttemptCount: 1,
 			}, projectorruntime.Result{}); err != nil {
-				t.Fatalf("ProjectorQueue.Ack: %v", err)
+				t.Fatalf("projectorqueue.ProjectorQueue.Ack: %v", err)
 			}
 
 			var committedLSN sql.NullString

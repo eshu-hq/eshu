@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 )
 
@@ -14,12 +16,12 @@ func TestReducerQueueBatchClaimQueryGatesS3InternetExposureOnCloudResourceReadin
 	t.Parallel()
 
 	if !queryHasBoundedReadinessRequirement(
-		claimReducerWorkBatchQuery,
+		reducerqueue.ClaimReducerWorkBatchQuery,
 		string(reducer.DomainS3InternetExposureMaterialization),
 		"cloud_resource_uid",
 		"canonical_nodes_committed",
 	) {
-		t.Fatalf("batch claim query missing S3 internet-exposure readiness requirement:\n%s", claimReducerWorkBatchQuery)
+		t.Fatalf("batch claim query missing S3 internet-exposure readiness requirement:\n%s", reducerqueue.ClaimReducerWorkBatchQuery)
 	}
 }
 

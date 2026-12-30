@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -124,7 +126,8 @@ func timeUnboundedCorrelationReopen(
 	domains []string,
 ) (time.Duration, int) {
 	t.Helper()
-	queue := ReducerQueue{database: SQLDB{DB: db}, Now: store.Now}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "", 0)
+	queue.Now = store.Now
 	start := time.Now()
 	reopened := 0
 	for _, domain := range domains {

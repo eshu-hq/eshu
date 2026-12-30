@@ -14,41 +14,41 @@ import (
 )
 
 // waitingWakeCensusRegistry is the complete #11228/#11250 census of every
-// waiting-wake call site across all seven WaitingWakeKind values. Every in-tx
+// waiting-wake call site across all seven reducerqueue.WaitingWakeKind values. Every in-tx
 // provider site re-wakes after its commit; every other site states why the
 // park/provider window cannot occur there. A new site, or a site moved onto an
 // open transaction, fails TestWaitingWakeCensus.
 var waitingWakeCensusRegistry = map[string]wakeCensusEntry{
 	// --- generation_active & producer_domain_terminal (#11228) ---
-	"projector_queue_ack.go:Ack": {class: wakeCensusInTxRewoken, rewake: "wakeAckWaitsAfterCommit"},
-	"reducer_waiting_generation_wake.go:wakeAckWaitsAfterCommitWithin": {
+	"queue/projector/ack.go:Ack": {class: wakeCensusInTxRewoken, rewake: "wakeAckWaitsAfterCommit"},
+	"queue/projector/generation_wake.go:wakeAckWaitsAfterCommitWithin": {
 		class:  wakeCensusPostCommit,
 		reason: "the Ack's post-commit re-wake itself: it runs on q.database after tx.Commit returned nil",
 	},
-	"projector_queue.go:Fail": {
+	"queue/projector/queue.go:Fail": {
 		class: wakeCensusPostCommit,
-		reason: "the terminal Fail marks the generation failed inside failProjectorWorkQuery, one autocommit " +
+		reason: "the terminal Fail marks the generation failed inside projectorqueue.FailProjectorWorkQuery, one autocommit " +
 			"statement on q.database; the wake starts after that statement returned, so a park re-check that " +
 			"starts later sees the failed generation and a wait row committed earlier is visible to the wake",
 	},
-	"projector_queue_scan.go:claimOnce": {
+	"queue/projector/scan.go:claimOnce": {
 		class: wakeCensusPostCommit,
-		reason: "the claim sweep supersedes generations inside claimProjectorWorkQuery, one autocommit statement " +
+		reason: "the claim sweep supersedes generations inside projectorqueue.ClaimProjectorWorkQuery, one autocommit statement " +
 			"on q.database; the claimed probe starts after rows.Close, and the empty probe after rows.Next " +
 			"returned false, which in pgx v5 closes the result through ReadyForQuery, sent only after the " +
 			"server committed the implicit transaction",
 	},
-	"projector_queue_scan.go:supersedeRunningWork": {
+	"queue/projector/scan.go:SupersedeRunningWork": {
 		class: wakeCensusPostCommit,
-		reason: "the heartbeat supersede turns the generation terminal inside supersedeRunningProjectorWorkQuery, " +
+		reason: "the heartbeat supersede turns the generation terminal inside projectorqueue.SupersedeRunningProjectorWorkQuery, " +
 			"one autocommit statement on q.database; the wake starts after rows.Close completed it",
 	},
-	"reducer_queue.go:Ack": {
+	"queue/reducer/queue.go:Ack": {
 		class: wakeCensusPostCommit,
 		reason: "the reducer Ack is one autocommit statement on q.database; the producer-terminal wake starts " +
 			"after it returned",
 	},
-	"reducer_queue_batch.go:AckBatch": {
+	"queue/reducer/batch.go:AckBatch": {
 		class: wakeCensusPostCommit,
 		reason: "the batch Ack statements are autocommit on q.database; the producer-terminal wake starts after " +
 			"the last one returned",
@@ -67,7 +67,7 @@ var waitingWakeCensusRegistry = map[string]wakeCensusEntry{
 		class:  wakeCensusInTxRewoken,
 		rewake: "wakeWinnersWaitsAfterCommit",
 	},
-	"reducer_waiting_winners_wake.go:wakeWinnersWaitsAfterCommitWithin": {
+	"supply_chain_impact_winners_keyed.go:wakeWinnersWaitsAfterCommitWithin": {
 		class:  wakeCensusPostCommit,
 		reason: "the winners post-commit re-wake itself: runs on s.DB pool after tx.Commit returned nil",
 	},
@@ -82,7 +82,7 @@ var waitingWakeCensusRegistry = map[string]wakeCensusEntry{
 		class:  wakeCensusInTxRewoken,
 		rewake: "wakeRelationshipActivationWaitsAfterCommit",
 	},
-	"reducer_waiting_narrow.go:wakeRelationshipActivationWaitsAfterCommitWithin": {
+	"relationship_store_resolved.go:wakeRelationshipActivationWaitsAfterCommitWithin": {
 		class:  wakeCensusPostCommit,
 		reason: "the relationship-activation post-commit re-wake itself: runs on s.database pool after tx.Commit returned nil",
 	},
@@ -92,48 +92,49 @@ var waitingWakeCensusRegistry = map[string]wakeCensusEntry{
 		class: wakeCensusCallerOwnedTx,
 		reason: "runs on s.database: pool-backed callers commit upsertGraphProjectionPhaseStateBatch before the " +
 			"wake statements run; the sole tx-backed caller (ingestion_backfill_seam.go -> backfill/fanin.go) " +
-			"re-wakes both coarse and exact waits via WakePhaseWaitsAfterCommit after tx.Commit " +
+			"re-wakes both coarse and exact waits via reducerqueue.WakePhaseWaitsAfterCommit after tx.Commit " +
 			"(enforced by TestWaitingWakeCallerOwnedTxPhaseStoreAudit)",
 	},
-	"reducer_waiting_phase_exact.go:wakeExactPhaseWaitsAfterCommitWithin": {
+	"queue/reducer/phase_exact.go:wakeExactPhaseWaitsAfterCommitWithin": {
 		class:  wakeCensusPostCommit,
 		reason: "the exact-phase post-commit re-wake itself: runs on the pool after tx.Commit returned nil",
 	},
-	"reducer_waiting_phase_exact.go:wakeCoarsePhaseWaitsAfterCommitWithin": {
+	"queue/reducer/phase_exact.go:wakeCoarsePhaseWaitsAfterCommitWithin": {
 		class:  wakeCensusPostCommit,
 		reason: "the coarse phase post-commit re-wake itself: runs on the pool after tx.Commit returned nil",
 	},
 
 	// --- Forwarders (each is in waitingWakeHelpers, so every caller is censused above) ---
-	"reducer_waiting_store.go:wakeGenerationActiveWaits":                             {class: wakeCensusForwarder},
-	"reducer_waiting_generation_wake.go:wakeTerminalGenerationActiveWaits":           {class: wakeCensusForwarder},
-	"reducer_waiting_generation_wake.go:wakeTerminalGenerationActiveWaitsBestEffort": {class: wakeCensusForwarder},
-	"reducer_waiting_generation_wake.go:wakeGenerationActiveWaitsBestEffort":         {class: wakeCensusForwarder},
-	"reducer_waiting_generation_wake.go:wakeAckActivationWaits":                      {class: wakeCensusForwarder},
-	"reducer_waiting_producer_terminal.go:wakeProducerTerminalAfterAck":              {class: wakeCensusForwarder},
-	"reducer_waiting_producer_terminal.go:wakeProducerTerminalAfterAckWithPlan":      {class: wakeCensusForwarder},
-	"supply_chain_impact_winners_keyed_apply.go:wakeWinnersWaits":                    {class: wakeCensusForwarder},
-	"relationship_store_resolved.go:lockAndWake":                                     {class: wakeCensusForwarder},
-	"reducer_waiting_phase_exact.go:wakeExactPhaseWaits":                             {class: wakeCensusForwarder},
+	"queue/reducer/store.go:WakeGenerationActiveWaits":                             {class: wakeCensusForwarder},
+	"queue/reducer/generation_wake.go:WakeTerminalGenerationActiveWaits":           {class: wakeCensusForwarder},
+	"queue/reducer/generation_wake.go:WakeTerminalGenerationActiveWaitsBestEffort": {class: wakeCensusForwarder},
+	"queue/reducer/generation_wake.go:WakeGenerationActiveWaitsBestEffort":         {class: wakeCensusForwarder},
+	"queue/reducer/generation_wake.go:WakeAckActivationWaits":                      {class: wakeCensusForwarder},
+	"queue/reducer/producer_terminal.go:WakeProducerTerminalAfterAck":              {class: wakeCensusForwarder},
+	"queue/reducer/producer_terminal.go:wakeProducerTerminalAfterAckWithPlan":      {class: wakeCensusForwarder},
+	"supply_chain_impact_winners_keyed_apply.go:wakeWinnersWaits":                  {class: wakeCensusForwarder},
+	"relationship_store_resolved.go:lockAndWake":                                   {class: wakeCensusForwarder},
+	"queue/reducer/phase_exact.go:WakeExactPhaseWaits":                             {class: wakeCensusForwarder},
 
 	// --- Non-provider sites (parker re-check & slow audit) ---
-	"reducer_waiting_narrow.go:recheckParkedWaitingKey": {
+	"queue/reducer/narrow.go:RecheckParkedWaitingKey": {
 		class: wakeCensusParker,
 		reason: "the parker reopens its own key on the pool after the park transaction committed and its " +
 			"post-commit re-check saw the provider: the re-check is the parker's read half, not a provider wake",
 	},
-	"reducer_waiting_audit.go:AuditWaitingItems": {
+	"queue/reducer/audit.go:AuditWaitingItems": {
 		class:  wakeCensusAudit,
 		reason: "the slow audit reads committed provider state on the pool and is itself the fallback",
 	},
 }
 
 // TestWaitingWakeCensus fails when any waiting-wake site (across all seven
-// WaitingWakeKind values) is added, moved onto an open transaction, or loses
+// reducerqueue.WaitingWakeKind values) is added, moved onto an open transaction, or loses
 // its post-commit re-wake without a registered reason (#11228, #11250).
 func TestWaitingWakeCensus(t *testing.T) {
 	t.Parallel()
-	for _, violation := range auditWakeCensus(wakeCensusParseSources(t, "."), waitingWakeCensusRegistry) {
+	files := wakeCensusParseSources(t, ".", filepath.Join("queue", "projector"), filepath.Join("queue", "reducer"))
+	for _, violation := range auditWakeCensus(files, waitingWakeCensusRegistry) {
 		t.Error(violation)
 	}
 }
@@ -142,10 +143,10 @@ func TestWaitingWakeCensus(t *testing.T) {
 // contract for GraphProjectionPhaseStateStore (#11250):
 //  1. ingestion_backfill_seam.go is the sole non-test caller of
 //     NewTxGraphProjectionPhaseStateStore across go/;
-//  2. ingestion_backfill_seam.go wires WakePhaseWaitsAfterCommit to
-//     WakePhaseWaitsAfterCommit (covering both coarse and exact phase waits);
+//  2. ingestion_backfill_seam.go wires reducerqueue.WakePhaseWaitsAfterCommit to
+//     reducerqueue.WakePhaseWaitsAfterCommit (covering both coarse and exact phase waits);
 //  3. backfill/fanin.go:publishDeferredBackfillPartition invokes
-//     WakePhaseWaitsAfterCommit after tx.Commit().
+//     reducerqueue.WakePhaseWaitsAfterCommit after tx.Commit().
 func TestWaitingWakeCallerOwnedTxPhaseStoreAudit(t *testing.T) {
 	t.Parallel()
 	goRoot := filepath.Join("..", "..", "..")
@@ -187,8 +188,8 @@ func TestWaitingWakeCallerOwnedTxPhaseStoreAudit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read ingestion_backfill_seam.go: %v", err)
 	}
-	if !strings.Contains(string(seamBody), "WakePhaseWaitsAfterCommit(ctx, s.database, s.Instruments, rows)") {
-		t.Fatal("ingestion_backfill_seam.go must wire WakePhaseWaitsAfterCommit to WakePhaseWaitsAfterCommit (coarse + exact, #11250)")
+	if !strings.Contains(string(seamBody), "reducerqueue.WakePhaseWaitsAfterCommit(ctx, s.database, s.Instruments, rows)") {
+		t.Fatal("ingestion_backfill_seam.go must wire reducerqueue.WakePhaseWaitsAfterCommit to reducerqueue.WakePhaseWaitsAfterCommit (coarse + exact, #11250)")
 	}
 	faninFile, err := parser.ParseFile(token.NewFileSet(), "backfill/fanin.go", nil, 0)
 	if err != nil {
@@ -216,23 +217,23 @@ func TestWaitingWakeCallerOwnedTxPhaseStoreAudit(t *testing.T) {
 // post_commit_helper caller (#11228, #11250).
 const wakeCensusSeededSource = `package postgres
 
-func (q ProjectorQueue) SeededActivate(ctx context.Context) error {
+func (q projectorqueue.ProjectorQueue) SeededActivate(ctx context.Context) error {
 	tx, err := q.beginner.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	if err := wakeGenerationActiveWaits(ctx, tx, nil, "in_tx", "scope", "gen", now); err != nil {
+	if err := reducerqueue.WakeGenerationActiveWaits(ctx, tx, nil, "in_tx", "scope", "gen", now); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-func (q ProjectorQueue) SeededRewoken(ctx context.Context) error {
+func (q projectorqueue.ProjectorQueue) SeededRewoken(ctx context.Context) error {
 	tx, err := q.beginner.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	if err := wakeGenerationActiveWaits(ctx, tx, nil, "in_tx", "scope", "gen", now); err != nil {
+	if err := reducerqueue.WakeGenerationActiveWaits(ctx, tx, nil, "in_tx", "scope", "gen", now); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -242,17 +243,17 @@ func (q ProjectorQueue) SeededRewoken(ctx context.Context) error {
 	return nil
 }
 
-func (q ProjectorQueue) SeededPoolBeforeCommit(ctx context.Context) error {
+func (q projectorqueue.ProjectorQueue) SeededPoolBeforeCommit(ctx context.Context) error {
 	tx, err := q.beginner.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	wakeGenerationActiveWaitsBestEffort(ctx, q.database, nil, "op", "scope", "gen", now)
+	reducerqueue.WakeGenerationActiveWaitsBestEffort(ctx, q.database, nil, "op", "scope", "gen", now)
 	return tx.Commit()
 }
 
-func (q ProjectorQueue) SeededPhase(ctx context.Context, tx db.Transaction) error {
-	_, _, err := wakeWaitingByKey(ctx, tx, nil, "in_tx", WaitingKindPhaseCommitted, "{}", now)
+func (q projectorqueue.ProjectorQueue) SeededPhase(ctx context.Context, tx db.Transaction) error {
+	_, _, err := reducerqueue.WakeWaitingByKey(ctx, tx, nil, "in_tx", reducerqueue.WaitingKindPhaseCommitted, "{}", now)
 	return err
 }
 
@@ -261,7 +262,7 @@ func (s *RelationshipStore) SeededRelationship(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := wakeNarrowedCorpusWaitsForScope(ctx, tx, nil, "in_tx", "scope", now); err != nil {
+	if err := reducerqueue.WakeNarrowedCorpusWaitsForScope(ctx, tx, nil, "in_tx", "scope", now); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -272,7 +273,7 @@ func (s SupplyChainImpactWinnersStore) SeededWinners(ctx context.Context) error 
 	if err != nil {
 		return err
 	}
-	if _, err := wakeWinnersWatermark(ctx, tx, nil, "in_tx", now, now); err != nil {
+	if _, err := reducerqueue.WakeWinnersWatermark(ctx, tx, nil, "in_tx", now, now); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -283,7 +284,7 @@ func (s SupplyChainImpactWinnersStore) SeededHelper(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	_, _ = wakeWinnersWatermark(ctx, tx, nil, "in_tx", now, now)
+	_, _ = reducerqueue.WakeWinnersWatermark(ctx, tx, nil, "in_tx", now, now)
 	return tx.Commit()
 }
 
@@ -340,9 +341,9 @@ func TestWaitingWakeCensusFlagsSeededSites(t *testing.T) {
 				"seeded.go:SeededHelper":           {class: wakeCensusPostCommitHelper, reason: "fixture"},
 			},
 			want: []string{
-				"seeded.go:SeededActivate: wakeGenerationActiveWaits wakes on open transaction tx",
+				"seeded.go:SeededActivate: WakeGenerationActiveWaits wakes on open transaction tx",
 				"seeded.go:SeededHelper: post_commit_helper called before Commit by seeded.go:SeededBadHelperCaller",
-				"seeded.go:SeededPhase: wakeWaitingByKey wakes on open transaction tx",
+				"seeded.go:SeededPhase: WakeWaitingByKey wakes on open transaction tx",
 				"seeded.go:SeededPoolBeforeCommit: registered post_commit but",
 				"seeded.go:SeededRelationship: in-tx wake without a call to wakeRelationshipMissing",
 				"seeded.go:SeededRewoken: in-tx wake without a call to seededMissing",

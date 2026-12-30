@@ -54,7 +54,7 @@ const GoEvidenceCauseLockTimeout = "lock_timeout"
 // longer names its go scope's active generation, or because the shared lock timed out
 // behind a fence. It is
 // enrolled in nonCountingReducerRetryFailureClasses
-// (go/internal/storage/postgres/reducer_queue_readiness_sql.go): another actor's
+// (go/internal/storage/postgres/queue/reducer/readiness_sql.go): another actor's
 // legitimate change caused it, and the retry reloads the evidence, so a counting
 // class would spend attempts on a loop the pass cannot cause.
 const SupplyChainImpactGoEvidenceChangedFailureClass = "supply_chain_impact_go_evidence_changed"

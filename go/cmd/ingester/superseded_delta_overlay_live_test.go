@@ -38,6 +38,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -206,7 +208,7 @@ func TestDeltaRefusedAtAckLeavesOverlayLive(t *testing.T) {
 	svc, rawWriter := h.buildService(ctx)
 	svc.HeartbeatInterval = time.Hour
 	genC := overlayGen{id: "gen-7389-c", commit: overlayCommitC, files: overlayTreeA}
-	queueC := postgres.NewProjectorQueue(h.pgDB, "worker-c", time.Minute)
+	queueC := projectorqueue.NewProjectorQueue(h.pgDB, "worker-c", time.Minute)
 
 	rt := svc.Runner.(runtime.Runtime)
 	rtC := rt // production runtime with the unwrapped writer, for worker-c

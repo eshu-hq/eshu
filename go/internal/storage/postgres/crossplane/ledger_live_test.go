@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossplane"
@@ -49,7 +51,7 @@ func TestCrossplaneRedriveDeadLetteredTargetIsNotPermanentlySuppressedLive(t *te
 
 	seedCrossplaneRedriveClaimScope(ctx, t, db, targetScopeID, targetGenID, group, claimKind, 1, now)
 
-	reducerQueue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, "test-owner", time.Minute)
+	reducerQueue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "test-owner", time.Minute)
 	sweeper := crossplanestore.CrossplaneSatisfiedByRedriveSweeper{
 		DB:       postgres.SQLQueryer{DB: db},
 		State:    crossplanestore.NewCrossplaneRedriveStateStore(postgres.SQLDB{DB: db}),
@@ -168,7 +170,7 @@ func TestCrossplaneRedriveSuccessfulMaterializationWritesLedgerThenSkipsLive(t *
 
 	// A later XRD generation with the SAME identity must now skip the
 	// already-satisfied target.
-	reducerQueue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, "test-owner", time.Minute)
+	reducerQueue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "test-owner", time.Minute)
 	sweeper := crossplanestore.CrossplaneSatisfiedByRedriveSweeper{
 		DB:       postgres.SQLQueryer{DB: db},
 		State:    crossplanestore.NewCrossplaneRedriveStateStore(postgres.SQLDB{DB: db}),
@@ -251,7 +253,7 @@ func TestCrossplaneRedriveUnconfirmedEdgeNotLedgeredAndReenqueuedLive(t *testing
 
 	// A later XRD generation with the SAME identity must RE-enqueue the
 	// target, not skip it as already-satisfied.
-	reducerQueue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, "test-owner", time.Minute)
+	reducerQueue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "test-owner", time.Minute)
 	sweeper := crossplanestore.CrossplaneSatisfiedByRedriveSweeper{
 		DB:       postgres.SQLQueryer{DB: db},
 		State:    crossplanestore.NewCrossplaneRedriveStateStore(postgres.SQLDB{DB: db}),

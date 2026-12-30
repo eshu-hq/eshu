@@ -11,6 +11,8 @@ import (
 	"log/slog"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
@@ -435,7 +437,8 @@ func (s IngestionStore) commitScopeGeneration(
 		}
 		s.logCommitStage(ctx, scopeValue, generation, "write_generation_state", stageStart)
 	}
-	queue := ProjectorQueue{database: tx, Now: s.now}
+	queue := projectorqueue.NewProjectorQueue(tx, "", 0)
+	queue.Now = s.now
 	stageStart = time.Now()
 	if err := queue.Enqueue(ctx, scopeValue.ScopeID, generation.GenerationID); err != nil {
 		return err

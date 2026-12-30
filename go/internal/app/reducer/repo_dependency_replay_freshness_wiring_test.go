@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -60,7 +62,7 @@ func TestNewRepoDependencyProjectionRunnerWiresGenerationFreshness(t *testing.T)
 
 	database := &replayFreshnessWiringDB{}
 	runner := newRepoDependencyProjectionRunner(
-		postgres.NewSharedIntentStore(database), database, nil, postgres.ReducerQueue{},
+		postgres.NewSharedIntentStore(database), database, nil, reducerqueue.ReducerQueue{},
 		nil, nil, nil, reducer.RepoDependencyProjectionRunnerConfig{}, nil, nil, nil,
 	)
 	if runner.GenerationFreshness == nil {

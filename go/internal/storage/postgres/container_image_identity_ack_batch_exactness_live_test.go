@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
@@ -66,12 +68,8 @@ func TestContainerImageIdentityAckBatchAttemptExactnessLive(t *testing.T) {
 				}
 			}
 
-			queue := ReducerQueue{
-				database:      SQLDB{DB: db},
-				LeaseOwner:    owner,
-				LeaseDuration: time.Minute,
-				Now:           func() time.Time { return now },
-			}
+			queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+			queue.Now = func() time.Time { return now }
 			if err := queue.AckBatch(ctx, intents, nil); err != nil {
 				t.Fatalf("AckBatch(%d) error = %v", batchSize, err)
 			}
@@ -184,12 +182,8 @@ func TestContainerImageIdentityAckBatchAttemptExactnessLive(t *testing.T) {
 		unrelatedClaimedAt, _ := stampContainerImageIdentityAckClaim(t, ctx, db, unrelatedID)
 		wrongAttemptClaimedAt, wrongAttemptEpoch := stampContainerImageIdentityAckClaim(t, ctx, db, wrongAttemptID)
 
-		queue := ReducerQueue{
-			database:      SQLDB{DB: db},
-			LeaseOwner:    owner,
-			LeaseDuration: time.Minute,
-			Now:           func() time.Time { return now },
-		}
+		queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+		queue.Now = func() time.Time { return now }
 		intents := []reducercontract.Intent{
 			{
 				IntentID: unrelatedID, Domain: reducer.DomainOwnership,
@@ -227,7 +221,7 @@ func TestContainerImageIdentityAckBatchAttemptExactnessLive(t *testing.T) {
 		// #7691: the batch reports its non-matching members (wrong owner,
 		// stage, status, and the missing row) as a claim rejection; exactness
 		// means only the matching rows below commit.
-		if err := queue.AckBatch(ctx, intents, nil); !errors.Is(err, ErrReducerClaimRejected) {
+		if err := queue.AckBatch(ctx, intents, nil); !errors.Is(err, reducerqueue.ErrReducerClaimRejected) {
 			t.Fatalf("mixed AckBatch() error = %v, want non-matching-member rejection", err)
 		}
 
@@ -286,15 +280,13 @@ WHERE work_item_id = $1
 		// stale epoch. Without the stamp the fence rejects first and the
 		// proof passes without testing epoch staleness at all.
 		staleClaimedAt, _ := stampContainerImageIdentityAckClaim(t, ctx, db, workItemID)
-		queue := ReducerQueue{
-			database: SQLDB{DB: db}, LeaseOwner: leaseOwner,
-			LeaseDuration: time.Minute, Now: func() time.Time { return now },
-		}
+		queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, leaseOwner, time.Minute)
+		queue.Now = func() time.Time { return now }
 		err := queue.AckBatch(ctx, []reducercontract.Intent{{
 			IntentID: workItemID, Domain: reducer.DomainContainerImageIdentity,
 			AttemptCount: 1, ClaimEpoch: 1, ClaimedAt: &staleClaimedAt,
 		}}, nil)
-		if !errors.Is(err, ErrReducerClaimRejected) {
+		if !errors.Is(err, reducerqueue.ErrReducerClaimRejected) {
 			t.Fatalf("all-stale target AckBatch error = %v, want claim rejection", err)
 		}
 		assertContainerImageIdentityAckWorkItemState(
@@ -351,10 +343,8 @@ WHERE work_item_id = $1
 		// alone while the unrelated row acks.
 		targetClaimedAt, _ := stampContainerImageIdentityAckClaim(t, ctx, db, targetID)
 		otherClaimedAt, _ := stampContainerImageIdentityAckClaim(t, ctx, db, otherID)
-		queue := ReducerQueue{
-			database: SQLDB{DB: db}, LeaseOwner: leaseOwner,
-			LeaseDuration: time.Minute, Now: func() time.Time { return now },
-		}
+		queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, leaseOwner, time.Minute)
+		queue.Now = func() time.Time { return now }
 		err := queue.AckBatch(ctx, []reducercontract.Intent{
 			{
 				IntentID: targetID, Domain: reducer.DomainContainerImageIdentity,
@@ -365,7 +355,7 @@ WHERE work_item_id = $1
 				AttemptCount: 1, ClaimedAt: &otherClaimedAt,
 			},
 		}, nil)
-		if !errors.Is(err, ErrReducerClaimRejected) {
+		if !errors.Is(err, reducerqueue.ErrReducerClaimRejected) {
 			t.Fatalf("stale-target mixed AckBatch error = %v, want claim rejection", err)
 		}
 		assertContainerImageIdentityAckWorkItemState(
@@ -418,10 +408,8 @@ WHERE work_item_id = $1
 		// rejection; partial success means the valid row commits anyway.
 		validClaimedAt, validEpoch := stampContainerImageIdentityAckClaim(t, ctx, db, validID)
 		staleClaimedAt, _ := stampContainerImageIdentityAckClaim(t, ctx, db, staleID)
-		queue := ReducerQueue{
-			database: SQLDB{DB: db}, LeaseOwner: leaseOwner,
-			LeaseDuration: time.Minute, Now: func() time.Time { return now },
-		}
+		queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, leaseOwner, time.Minute)
+		queue.Now = func() time.Time { return now }
 		if err := queue.AckBatch(ctx, []reducercontract.Intent{
 			{
 				IntentID: validID, Domain: reducer.DomainContainerImageIdentity,
@@ -431,7 +419,7 @@ WHERE work_item_id = $1
 				IntentID: staleID, Domain: reducer.DomainContainerImageIdentity,
 				AttemptCount: 1, ClaimEpoch: 1, ClaimedAt: &staleClaimedAt,
 			},
-		}, nil); !errors.Is(err, ErrReducerClaimRejected) {
+		}, nil); !errors.Is(err, reducerqueue.ErrReducerClaimRejected) {
 			t.Fatalf("partial target AckBatch error = %v, want stale-row rejection with valid pair committed", err)
 		}
 		assertContainerImageIdentityAckWorkItemState(
@@ -463,10 +451,8 @@ WHERE work_item_id = $1
 		// database only ever saw the live stamp.
 		latestClaimedAt, latestEpoch := stampContainerImageIdentityAckClaim(t, ctx, db, workItemID)
 		staleClaimedAt := latestClaimedAt.Add(-time.Second)
-		queue := ReducerQueue{
-			database: SQLDB{DB: db}, LeaseOwner: leaseOwner,
-			LeaseDuration: time.Minute, Now: func() time.Time { return now },
-		}
+		queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, leaseOwner, time.Minute)
+		queue.Now = func() time.Time { return now }
 		stale := reducercontract.Intent{
 			IntentID: workItemID, Domain: reducer.DomainContainerImageIdentity,
 			AttemptCount: 1, ClaimEpoch: 1, ClaimedAt: &staleClaimedAt,

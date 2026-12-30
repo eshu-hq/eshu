@@ -31,7 +31,7 @@ import (
 //     generation is live. Its rows must still reopen — this is the shape the
 //     replay exists for, not superseded history.
 //   - scope-c failed: the latest generation failed and the scope pointer was
-//     nulled (the shape failProjectorWorkQuery writes). Its rows must stay
+//     nulled (the shape projectorqueue.FailProjectorWorkQuery writes). Its rows must stay
 //     'succeeded': nothing the failed generation re-decides is ever read.
 //
 // On current main the stale and failed rows reopen (RED); with the floor they
@@ -55,7 +55,7 @@ func TestRelationshipReopenSkipsSupersededGenerations(t *testing.T) {
 	seedSupersedingActiveGeneration(t, ctx, db, "git:scope-a", "gen-new", base.Add(time.Hour))
 
 	// scope-c failed: the latest generation failed and the scope pointer is
-	// NULL, the shape failProjectorWorkQuery writes.
+	// NULL, the shape projectorqueue.FailProjectorWorkQuery writes.
 	if _, err := db.ExecContext(ctx,
 		`INSERT INTO scope_generations (generation_id, scope_id, ingested_at, status)
 		 VALUES ('gen-c-failed', 'git:scope-c', $1, 'failed')`,

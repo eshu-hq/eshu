@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/jackc/pgx/v5/pgconn"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -32,35 +34,35 @@ func TestReducerQueueProductionSQLHasNoLeaseMirrorReferences(t *testing.T) {
 		ClaimEpoch: 1,
 		ClaimedAt:  &now,
 	}}
-	ackIdentityBatchSQL, _ := ackContainerImageIdentityReducerWorkBatchQuery(now, "owner", sampleIntents, []string{"wi-sample-1"})
-	ackCICDBatchSQL, _ := ackCICDRunCorrelationReducerWorkBatchQuery(now, "owner", sampleIntents, []string{"wi-sample-1"})
-	ackAWSBatchSQL, _ := ackAWSResourceMaterializationReducerWorkBatchQuery(now, "owner", []string{"wi-sample-1"}, []time.Time{now}, []string{"wi-sample-1"}, true)
-	ackValueFlowBatchSQL, _ := ackValueFlowRefreshProducerReducerWorkBatchQuery(now, "owner", "workload_materialization", []string{"wi-sample-1"}, []time.Time{now}, []string{"wi-sample-1"})
+	ackIdentityBatchSQL, _ := reducerqueue.AckContainerImageIdentityReducerWorkBatchQuery(now, "owner", sampleIntents, []string{"wi-sample-1"})
+	ackCICDBatchSQL, _ := reducerqueue.AckCICDRunCorrelationReducerWorkBatchQuery(now, "owner", sampleIntents, []string{"wi-sample-1"})
+	ackAWSBatchSQL, _ := reducerqueue.AckAWSResourceMaterializationReducerWorkBatchQuery(now, "owner", []string{"wi-sample-1"}, []time.Time{now}, []string{"wi-sample-1"}, true)
+	ackValueFlowBatchSQL, _ := reducerqueue.AckValueFlowRefreshProducerReducerWorkBatchQuery(now, "owner", "workload_materialization", []string{"wi-sample-1"}, []time.Time{now}, []string{"wi-sample-1"})
 
 	statements := map[string]string{
-		"claimReducerWorkBatchQuery":                         claimReducerWorkBatchQuery,
-		"heartbeatReducerWorkQuery":                          heartbeatReducerWorkQuery,
-		"ackReducerWorkQuery":                                ackReducerWorkQuery,
-		"ackContainerImageIdentityReducerWorkQuery":          ackContainerImageIdentityReducerWorkQuery,
-		"ackContainerImageIdentityReducerWorkBatchQuery":     ackIdentityBatchSQL,
-		"ackCICDRunCorrelationReducerWorkQuery":              ackCICDRunCorrelationReducerWorkQuery,
-		"ackCICDRunCorrelationReducerWorkBatchQuery":         ackCICDBatchSQL,
-		"ackReducerWorkBatchQuery":                           ackReducerWorkBatchQuery(),
-		"ackAWSResourceMaterializationReducerWorkQuery":      ackAWSResourceMaterializationReducerWorkQuery,
-		"ackAWSResourceMaterializationReducerWorkBatchQuery": ackAWSBatchSQL,
-		"ackValueFlowRefreshProducerReducerWorkQuery":        ackValueFlowRefreshProducerReducerWorkQuery,
-		"ackValueFlowRefreshProducerReducerWorkBatchQuery":   ackValueFlowBatchSQL,
-		"ackWorkloadMaterializationReducerWorkQuery":         ackWorkloadMaterializationReducerWorkQuery,
-		"ackWorkloadMaterializationReducerWorkBatchQuery":    ackWorkloadMaterializationReducerWorkBatchQuery,
-		"ackSupplyChainImpactReducerWorkQuery":               ackSupplyChainImpactReducerWorkQuery,
-		"ackSupplyChainImpactReducerWorkBatchQuery":          ackSupplyChainImpactReducerWorkBatchQuery,
-		"failReducerWorkQuery":                               failReducerWorkQuery,
-		"failContainerImageIdentityReducerWorkQuery":         failContainerImageIdentityReducerWorkQuery,
-		"retryReducerWorkQuery":                              retryReducerWorkQuery,
-		"retryContainerImageIdentityReducerWorkQuery":        retryContainerImageIdentityReducerWorkQuery,
-		"supersedeInactiveReducerGenerationsCTE":             supersedeInactiveReducerGenerationsCTE,
-		"supersedeStaleReducerGenerationsQuery":              supersedeStaleReducerGenerationsQuery,
-		"fenceMarkReducerRowsQuery":                          fenceMarkReducerRowsQuery,
+		"reducerqueue.ClaimReducerWorkBatchQuery":                         reducerqueue.ClaimReducerWorkBatchQuery,
+		"reducerqueue.HeartbeatReducerWorkQuery":                          reducerqueue.HeartbeatReducerWorkQuery,
+		"reducerqueue.AckReducerWorkQuery":                                reducerqueue.AckReducerWorkQuery,
+		"reducerqueue.AckContainerImageIdentityReducerWorkQuery":          reducerqueue.AckContainerImageIdentityReducerWorkQuery,
+		"reducerqueue.AckContainerImageIdentityReducerWorkBatchQuery":     ackIdentityBatchSQL,
+		"reducerqueue.AckCICDRunCorrelationReducerWorkQuery":              reducerqueue.AckCICDRunCorrelationReducerWorkQuery,
+		"reducerqueue.AckCICDRunCorrelationReducerWorkBatchQuery":         ackCICDBatchSQL,
+		"reducerqueue.AckReducerWorkBatchQuery":                           reducerqueue.AckReducerWorkBatchQuery(),
+		"reducerqueue.AckAWSResourceMaterializationReducerWorkQuery":      reducerqueue.AckAWSResourceMaterializationReducerWorkQuery,
+		"reducerqueue.AckAWSResourceMaterializationReducerWorkBatchQuery": ackAWSBatchSQL,
+		"reducerqueue.AckValueFlowRefreshProducerReducerWorkQuery":        reducerqueue.AckValueFlowRefreshProducerReducerWorkQuery,
+		"reducerqueue.AckValueFlowRefreshProducerReducerWorkBatchQuery":   ackValueFlowBatchSQL,
+		"reducerqueue.AckWorkloadMaterializationReducerWorkQuery":         reducerqueue.AckWorkloadMaterializationReducerWorkQuery,
+		"reducerqueue.AckWorkloadMaterializationReducerWorkBatchQuery":    reducerqueue.AckWorkloadMaterializationReducerWorkBatchQuery,
+		"reducerqueue.AckSupplyChainImpactReducerWorkQuery":               reducerqueue.AckSupplyChainImpactReducerWorkQuery,
+		"reducerqueue.AckSupplyChainImpactReducerWorkBatchQuery":          reducerqueue.AckSupplyChainImpactReducerWorkBatchQuery,
+		"reducerqueue.FailReducerWorkQuery":                               reducerqueue.FailReducerWorkQuery,
+		"reducerqueue.FailContainerImageIdentityReducerWorkQuery":         reducerqueue.FailContainerImageIdentityReducerWorkQuery,
+		"reducerqueue.RetryReducerWorkQuery":                              reducerqueue.RetryReducerWorkQuery,
+		"reducerqueue.RetryContainerImageIdentityReducerWorkQuery":        reducerqueue.RetryContainerImageIdentityReducerWorkQuery,
+		"supersedeInactiveReducerGenerationsCTE":                          supersedeInactiveReducerGenerationsCTE,
+		"reducerqueue.SupersedeStaleReducerGenerationsQuery":              reducerqueue.SupersedeStaleReducerGenerationsQuery,
+		"fenceMarkReducerRowsQuery":                                       fenceMarkReducerRowsQuery,
 	}
 
 	for name, sqlText := range statements {
@@ -85,7 +87,7 @@ func TestReducerLiveLeaseConflictClassificationMainOnly(t *testing.T) {
 	}{
 		{
 			name:           "main live lease index",
-			err:            &pgconn.PgError{Code: "23505", ConstraintName: reducerLiveLeaseUniqueConstraint},
+			err:            &pgconn.PgError{Code: "23505", ConstraintName: reducerqueue.ReducerLiveLeaseUniqueConstraint},
 			wantConflict:   true,
 			wantConstraint: telemetry.LiveLeaseConflictConstraintMain,
 		},
@@ -103,7 +105,7 @@ func TestReducerLiveLeaseConflictClassificationMainOnly(t *testing.T) {
 		},
 		{
 			name:           "non-23505 sqlstate rejected",
-			err:            &pgconn.PgError{Code: "23503", ConstraintName: reducerLiveLeaseUniqueConstraint},
+			err:            &pgconn.PgError{Code: "23503", ConstraintName: reducerqueue.ReducerLiveLeaseUniqueConstraint},
 			wantConflict:   false,
 			wantConstraint: "",
 		},
@@ -118,12 +120,12 @@ func TestReducerLiveLeaseConflictClassificationMainOnly(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := isReducerLiveLeaseConflict(tc.err); got != tc.wantConflict {
-				t.Fatalf("isReducerLiveLeaseConflict() = %v, want %v", got, tc.wantConflict)
+			if got := reducerqueue.IsReducerLiveLeaseConflict(tc.err); got != tc.wantConflict {
+				t.Fatalf("reducerqueue.IsReducerLiveLeaseConflict() = %v, want %v", got, tc.wantConflict)
 			}
-			gotConstraint, gotOK := reducerLiveLeaseConflictConstraint(tc.err)
+			gotConstraint, gotOK := reducerqueue.ReducerLiveLeaseConflictConstraint(tc.err)
 			if gotOK != tc.wantConflict || gotConstraint != tc.wantConstraint {
-				t.Fatalf("reducerLiveLeaseConflictConstraint() = (%q, %v), want (%q, %v)",
+				t.Fatalf("reducerqueue.ReducerLiveLeaseConflictConstraint() = (%q, %v), want (%q, %v)",
 					gotConstraint, gotOK, tc.wantConstraint, tc.wantConflict)
 			}
 		})

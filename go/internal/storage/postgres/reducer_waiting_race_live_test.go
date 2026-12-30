@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
@@ -184,7 +186,7 @@ func TestWaitingConcurrentClaimAndWakeLive(t *testing.T) {
 // path: providers stay down while the clock advances past the backstop three
 // times, so every waiter re-runs on each horizon and every re-run is wasted.
 // AFTER commits the providers once: every waiter succeeds on its next run
-// with zero re-parks. It also pins the per-reason WaitingCounts aggregates
+// with zero re-parks. It also pins the per-reason reducerqueue.WaitingCounts aggregates
 // (criterion 7) on a real waiting set.
 func TestWaitingDeferShareImprovementLive(t *testing.T) {
 	ctx := context.Background()
@@ -221,7 +223,7 @@ func TestWaitingDeferShareImprovementLive(t *testing.T) {
 	}
 
 	// The per-reason aggregates name the waiting set while it is parked.
-	counts, err := WaitingCounts(ctx, SQLDB{DB: base})
+	counts, err := reducerqueue.WaitingCounts(ctx, SQLDB{DB: base})
 	if err != nil {
 		t.Fatalf("waiting counts: %v", err)
 	}
@@ -235,7 +237,7 @@ func TestWaitingDeferShareImprovementLive(t *testing.T) {
 	// re-run ends parked again: all wasted.
 	wasted := 0
 	for cycle := 0; cycle < 3; cycle++ {
-		clock = clock.Add(WaitingBackstopDelay + time.Minute)
+		clock = clock.Add(reducerqueue.WaitingBackstopDelay + time.Minute)
 		wasted += parkAll()
 	}
 	if wasted != 3*waiters {
@@ -275,7 +277,7 @@ func TestWaitingDeferShareImprovementLive(t *testing.T) {
 	t.Logf("#10876 defer share on %d %s waiters: before=%d wasted re-runs over 3 timer horizons (every re-run parked again); after=%d runs, %d successes, %d re-parks, attempt_count frozen at 1",
 		waiters, reducercontract.GenerationActivationNotReadyFailureClass, wasted, after, after, reparks)
 
-	counts, err = WaitingCounts(ctx, SQLDB{DB: base})
+	counts, err = reducerqueue.WaitingCounts(ctx, SQLDB{DB: base})
 	if err != nil {
 		t.Fatalf("waiting counts after drain: %v", err)
 	}

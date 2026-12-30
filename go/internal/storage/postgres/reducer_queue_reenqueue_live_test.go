@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 	"time"
 
@@ -33,11 +34,7 @@ func TestReducerQueueReprojectionReEnqueueAdmitsNothingLive(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 
-	queue := ReducerQueue{
-		database:      SQLDB{DB: db},
-		LeaseOwner:    "reducer-7285-live",
-		LeaseDuration: time.Minute,
-	}
+	queue := NewReducerQueue(SQLDB{DB: db}, "reducer-7285-live", time.Minute)
 	const scopeID = "repository:7285-reenqueue"
 	const generationID = "generation:7285-reenqueue"
 	seedReducerAckReclaimScope(t, ctx, db, scopeID)
@@ -78,7 +75,7 @@ func TestReducerQueueReprojectionReEnqueueAdmitsNothingLive(t *testing.T) {
 	if err := queue.AckBatch(ctx, claimed, results); err != nil {
 		t.Fatalf("AckBatch() error = %v", err)
 	}
-	before := readReEnqueueRows(ctx, t, queue, intents)
+	before := readReEnqueueRows(ctx, t, db, intents)
 
 	// The re-projection: the same generation's projector runs again and
 	// re-enqueues the same intents.
@@ -89,7 +86,7 @@ func TestReducerQueueReprojectionReEnqueueAdmitsNothingLive(t *testing.T) {
 	if second.Count != 0 {
 		t.Fatalf("re-projection Enqueue().Count = %d, want 0: succeeded reducer rows must not be re-admitted", second.Count)
 	}
-	after := readReEnqueueRows(ctx, t, queue, intents)
+	after := readReEnqueueRows(ctx, t, db, intents)
 	for id, row := range after {
 		if row != before[id] || row.status != "succeeded" || row.attempts != 1 {
 			t.Fatalf("row %s after re-enqueue = %+v, want unchanged succeeded row %+v", id, row, before[id])
@@ -107,7 +104,7 @@ type reEnqueueRow struct {
 func readReEnqueueRows(
 	ctx context.Context,
 	t *testing.T,
-	queue ReducerQueue,
+	database *sql.DB,
 	intents []runtime.ReducerIntent,
 ) map[string]reEnqueueRow {
 	t.Helper()
@@ -115,7 +112,7 @@ func readReEnqueueRows(
 	for _, intent := range intents {
 		id := reducerWorkItemID(intent)
 		var row reEnqueueRow
-		if err := queue.database.(SQLDB).DB.QueryRowContext(ctx, `
+		if err := database.QueryRowContext(ctx, `
 SELECT status, attempt_count, updated_at FROM fact_work_items WHERE work_item_id = $1
 `, id).Scan(&row.status, &row.attempts, &row.updatedAt); err != nil {
 			t.Fatalf("read reducer row %s: %v", id, err)

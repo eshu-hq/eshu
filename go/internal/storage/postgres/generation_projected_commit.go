@@ -12,63 +12,20 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 )
 
-// deltaSyncBaselineQuery reads what a git delta sync diffs from (#8780), in
-// one statement and so one snapshot, always as exactly one row:
-//
-//   - active_*: the scope's active generation, the one whose content the
-//     graph holds. Its commit is the #7319 fence commit a delta records as
-//     delta_baseline_commit_sha. Projector Ack supersedes the previous active
-//     generation and activates the new one in one transaction, so a reader
-//     sees exactly one of them. A generation superseded while still pending
-//     never activated (#7317), so it is never the active row. When no
-//     generation is active the columns are empty and the caller takes the
-//     full-snapshot path. Served by the partial unique index
-//     scope_generations_active_scope_idx as a single-row lookup.
-//   - newest_full_commit_sha: the newest activated full generation's commit,
-//     the union base the delta's changed set is diffed from. It uses the
-//     projected_full rule of fullReconcileStateQuery. Generation retention's
-//     delta_base CTE keeps the same row for a delta-active scope (#7802)
-//     provided no activated full carries a status outside
-//     (active,completed,superseded); a mismatch refuses fail-closed
-//     to a forced full.
-//     An ordered LIMIT 1 read on scope_generations_scope_latest_lookup_idx.
-const deltaSyncBaselineQuery = `
-SELECT COALESCE(active.source_commit_sha, ''),
-       COALESCE(active.is_delta, false),
-       COALESCE(projected.source_commit_sha, '')
-FROM (SELECT 1) AS one
-LEFT JOIN LATERAL (
-    SELECT source_commit_sha, is_delta
-    FROM scope_generations
-    WHERE scope_id = $1
-      AND ` + activeGenerationPredicate + `
-    LIMIT 1
-) AS active ON true
-LEFT JOIN LATERAL (
-    SELECT projected.source_commit_sha
-    FROM scope_generations AS projected
-    WHERE projected.scope_id = $1
-      AND projected.is_delta = false
-      AND projected.activated_at IS NOT NULL
-      AND projected.status IN ('active', 'completed', 'superseded')
-    ORDER BY projected.ingested_at DESC, projected.generation_id DESC
-    LIMIT 1
-) AS projected ON true
-`
+// deltaSyncBaselineQuery is the pgshared definition under its historical root name (Wave 1A-L3, #13538).
+const deltaSyncBaselineQuery = pgshared.DeltaSyncBaselineQuery
 
-// activeGenerationPredicate selects a scope's active generation. The delta
-// sync baseline read above and the projector's delta-baseline fence
-// (deltaBaselineFenceQuery, #7319) share it, so the commit a delta is diffed
-// from and the commit the fence compares it with come from the same rule. The
-// destructive-successor guard's active read (#8750) uses it too.
-const activeGenerationPredicate = `status = 'active'
-  AND activated_at IS NOT NULL`
+// activeGenerationPredicate is the pgshared active-generation predicate
+// under its historical root name (Wave 1A-L3, #13538).
+const activeGenerationPredicate = pgshared.ActiveGenerationPredicate
 
 // successorGuardActiveGenerationQuery reads the scope's active generation id
 // for the destructive-successor guard (#8750 review F1): the generation whose
@@ -418,54 +375,7 @@ func (s IngestionStore) FullReconcileState(ctx context.Context, scopeID string) 
 	return state, nil
 }
 
-// uncoveredProjectionWritersQuery finds the generations of one scope that
-// started writing the canonical graph and never activated (#7389): superseded
-// or failed rows with projection_write_started_at set and activated_at NULL,
-// whose write started after the write start of the newest activated full
-// generation. That full generation rewrote the whole tree after the overlay
-// landed, so it covers every earlier writer. The comparison is the exact write
-// start on both sides, never ingested_at or activated_at. A newest activated
-// full with no write start (written before migration 149), or no activated
-// full at all, compares as -infinity, so every uncovered writer is returned
-// and the scope fails closed to a full snapshot. Pending generations are not
-// returned: they can still activate.
-//
-// No index: the rows are one scope's generations, read through the existing
-// scope indexes; p99 0.587 ms on a 1,500-generation scope, and the failure
-// class lookup runs only for returned rows
-// (#7389).
-const uncoveredProjectionWritersQuery = `
-WITH last_full AS (
-    SELECT projection_write_started_at AS pws
-    FROM scope_generations
-    WHERE scope_id = $1
-      AND is_delta = false
-      AND activated_at IS NOT NULL
-    ORDER BY ingested_at DESC, generation_id DESC
-    LIMIT 1
-)
-SELECT generation.generation_id,
-       generation.status,
-       generation.projection_write_started_at,
-       COALESCE(work.failure_class, '')
-FROM scope_generations AS generation
-LEFT JOIN LATERAL (
-    SELECT failure_class
-    FROM fact_work_items
-    WHERE stage = 'projector'
-      AND scope_id = generation.scope_id
-      AND generation_id = generation.generation_id
-    ORDER BY updated_at DESC
-    LIMIT 1
-) AS work ON true
-WHERE generation.scope_id = $1
-  AND generation.projection_write_started_at IS NOT NULL
-  AND generation.activated_at IS NULL
-  AND generation.status IN ('superseded', 'failed')
-  AND generation.projection_write_started_at >
-      COALESCE((SELECT pws FROM last_full), '-infinity'::timestamptz)
-ORDER BY generation.projection_write_started_at, generation.generation_id
-`
+const uncoveredProjectionWritersQuery = pgshared.UncoveredProjectionWritersQuery
 
 // UncoveredProjectionWriters returns scopeID's generations that wrote the
 // canonical graph, never activated, and are not covered by a later activated

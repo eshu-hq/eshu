@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -31,7 +33,7 @@ func TestReducerExactClaimFenceRejectsSameOwnerStaleAttempt(t *testing.T) {
 	fixedNow := time.Now().UTC().Truncate(time.Microsecond).Add(5 * time.Second)
 	workItemID := seedClaimTokenDeploymentWork(t, ctx, database, scopeID, generationID, "same-owner", fixedNow)
 
-	queue := NewReducerQueue(SQLDB{DB: database}, "same-owner-worker", time.Minute)
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "same-owner-worker", time.Minute)
 	queue.ClaimDomain = reducer.DomainDeploymentMapping
 	queue.Now = func() time.Time { return fixedNow }
 	stale := claimTokenClaimOne(t, ctx, queue)
@@ -57,16 +59,16 @@ func TestReducerExactClaimFenceRejectsSameOwnerStaleAttempt(t *testing.T) {
 		}
 	}
 
-	assertRejectedWithoutClaimMutation("stale Heartbeat", ErrReducerClaimRejected, func() error {
+	assertRejectedWithoutClaimMutation("stale Heartbeat", reducerqueue.ErrReducerClaimRejected, func() error {
 		return queue.Heartbeat(ctx, stale)
 	})
-	assertRejectedWithoutClaimMutation("stale Ack", ErrReducerClaimRejected, func() error {
+	assertRejectedWithoutClaimMutation("stale Ack", reducerqueue.ErrReducerClaimRejected, func() error {
 		return queue.Ack(ctx, stale, reducercontract.Result{})
 	})
-	assertRejectedWithoutClaimMutation("stale retry Fail", ErrReducerClaimRejected, func() error {
+	assertRejectedWithoutClaimMutation("stale retry Fail", reducerqueue.ErrReducerClaimRejected, func() error {
 		return queue.Fail(ctx, stale, claimTokenRetryableError{})
 	})
-	assertRejectedWithoutClaimMutation("stale dead-letter Fail", ErrReducerClaimRejected, func() error {
+	assertRejectedWithoutClaimMutation("stale dead-letter Fail", reducerqueue.ErrReducerClaimRejected, func() error {
 		return queue.Fail(ctx, stale, errors.New("permanent reducer failure"))
 	})
 
@@ -102,7 +104,7 @@ func TestReducerExactClaimFenceAckBatchRejectsPartialStaleSet(t *testing.T) {
 	idA := seedClaimTokenDeploymentWork(t, ctx, database, scopeA, generationA, "batch-current", fixedNow)
 	idB := seedClaimTokenDeploymentWork(t, ctx, database, scopeB, generationB, "batch-takeover", fixedNow)
 
-	queue := NewReducerQueue(SQLDB{DB: database}, "batch-same-owner", time.Minute)
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "batch-same-owner", time.Minute)
 	queue.ClaimDomain = reducer.DomainDeploymentMapping
 	queue.Now = func() time.Time { return fixedNow }
 	first := claimTokenClaimMany(t, ctx, queue, 2)
@@ -118,8 +120,8 @@ func TestReducerExactClaimFenceAckBatchRejectsPartialStaleSet(t *testing.T) {
 		[]reducercontract.Intent{firstByID[idA], firstByID[idB]},
 		[]reducercontract.Result{{}, {}},
 	)
-	if !errors.Is(err, ErrReducerClaimRejected) {
-		t.Fatalf("AckBatch(partial stale set) error = %v, want %v", err, ErrReducerClaimRejected)
+	if !errors.Is(err, reducerqueue.ErrReducerClaimRejected) {
+		t.Fatalf("AckBatch(partial stale set) error = %v, want %v", err, reducerqueue.ErrReducerClaimRejected)
 	}
 	if got := readClaimTokenWorkState(t, ctx, database, idA).status; got != "succeeded" {
 		t.Fatalf("current batch row status = %q, want succeeded", got)
@@ -139,7 +141,7 @@ func TestRecoveryClaimFenceRecoveryWinsAgainstActivation(t *testing.T) {
 	suffix := testSuffix(t)
 	scopeID, generationID, _ := refinalizeResetScope(t, ctx, database, suffix)
 	workItemID := seedClaimTokenDeploymentWork(t, ctx, database, scopeID, generationID, "recovery-wins", time.Now().UTC())
-	queue := NewReducerQueue(SQLDB{DB: database}, "recovery-wins-worker", time.Minute)
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "recovery-wins-worker", time.Minute)
 	queue.ClaimDomain = reducer.DomainDeploymentMapping
 	claim := claimTokenClaimOne(t, ctx, queue)
 	expireClaimTokenLease(t, ctx, database, workItemID)
@@ -198,7 +200,7 @@ func TestRecoveryClaimFenceActivationWinsBeforeRecovery(t *testing.T) {
 	suffix := testSuffix(t)
 	scopeID, generationID, _ := refinalizeResetScope(t, ctx, database, suffix)
 	workItemID := seedClaimTokenDeploymentWork(t, ctx, database, scopeID, generationID, "activation-wins", time.Now().UTC())
-	queue := NewReducerQueue(SQLDB{DB: database}, "activation-wins-worker", time.Minute)
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "activation-wins-worker", time.Minute)
 	queue.ClaimDomain = reducer.DomainDeploymentMapping
 	claim := claimTokenClaimOne(t, ctx, queue)
 	seedActiveRelationshipGeneration(t, ctx, database, generationID, scopeID)
@@ -273,7 +275,7 @@ func seedClaimTokenDeploymentWork(
 	now time.Time,
 ) string {
 	t.Helper()
-	queue := NewReducerQueue(SQLDB{DB: database}, "claim-token-seed", time.Minute)
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "claim-token-seed", time.Minute)
 	queue.Now = func() time.Time { return now }
 	intent := runtime.ReducerIntent{
 		ScopeID:      scopeID,
@@ -287,10 +289,10 @@ func seedClaimTokenDeploymentWork(
 	if _, err := queue.Enqueue(ctx, []runtime.ReducerIntent{intent}); err != nil {
 		t.Fatalf("seed deployment work: %v", err)
 	}
-	return reducerWorkItemID(intent)
+	return reducerqueue.ReducerWorkItemID(intent)
 }
 
-func claimTokenClaimOne(t *testing.T, ctx context.Context, queue ReducerQueue) reducercontract.Intent {
+func claimTokenClaimOne(t *testing.T, ctx context.Context, queue reducerqueue.ReducerQueue) reducercontract.Intent {
 	t.Helper()
 	intents := claimTokenClaimMany(t, ctx, queue, 1)
 	if len(intents) != 1 {
@@ -299,7 +301,7 @@ func claimTokenClaimOne(t *testing.T, ctx context.Context, queue ReducerQueue) r
 	return intents[0]
 }
 
-func claimTokenClaimMany(t *testing.T, ctx context.Context, queue ReducerQueue, limit int) []reducercontract.Intent {
+func claimTokenClaimMany(t *testing.T, ctx context.Context, queue reducerqueue.ReducerQueue, limit int) []reducercontract.Intent {
 	t.Helper()
 	intents, err := queue.ClaimBatch(ctx, limit)
 	if err != nil {

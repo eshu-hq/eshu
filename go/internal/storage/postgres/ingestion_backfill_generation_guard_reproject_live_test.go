@@ -6,7 +6,7 @@ package postgres
 // Live proof for #7978 on a disposable PostgreSQL database
 // (ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN). Each test bootstraps the full
 // production schema into its own schema, commits generations through the
-// production IngestionStore, and drives the production ProjectorQueue claim
+// production IngestionStore, and drives the production projectorqueue.ProjectorQueue claim
 // and Ack. Row counts are read from the real tables, so an extra write cannot
 // hide behind a fake.
 
@@ -19,6 +19,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
@@ -136,7 +138,7 @@ func (p *reprojectProof) commit(generation scope.ScopeGeneration) time.Duration 
 func (p *reprojectProof) project() []string {
 	p.t.Helper()
 	ctx := context.Background()
-	queue := NewProjectorQueue(SQLDB{DB: p.db}, "proof-worker", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: p.db}, "proof-worker", time.Minute)
 	var projected []string
 	for range 10 {
 		work, ok, err := queue.Claim(ctx)

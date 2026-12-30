@@ -1,17 +1,4 @@
 {
-  "go/internal/storage/postgres/kubernetes/store_live_test.go": {
-    "group": "kubernetes_objects",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes",
-    "tests": [
-      "TestKubernetesObjectsStoreLiveConcurrentSameClusterWriters",
-      "TestKubernetesObjectsStoreLiveIndexPlans",
-      "TestKubernetesObjectsStoreLiveLateRetryCannotUndoNewerGeneration",
-      "TestKubernetesObjectsStoreLivePartialNeverPrunesCompletePrunes",
-      "TestKubernetesObjectsStoreLiveRoundTripAndFencing",
-      "TestKubernetesObjectsStoreLiveScopeDeleteCascades",
-      "TestKubernetesObjectsStoreLiveTombstonesHonorFencing"
-    ]
-  },
   "go/internal/storage/postgres/kubernetes/cross_scope_live_test.go": {
     "group": "kubernetes_objects",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes",
@@ -26,6 +13,19 @@
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes",
     "tests": [
       "TestKubernetesOwnershipStoreLive"
+    ]
+  },
+  "go/internal/storage/postgres/kubernetes/store_live_test.go": {
+    "group": "kubernetes_objects",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes",
+    "tests": [
+      "TestKubernetesObjectsStoreLiveConcurrentSameClusterWriters",
+      "TestKubernetesObjectsStoreLiveIndexPlans",
+      "TestKubernetesObjectsStoreLiveLateRetryCannotUndoNewerGeneration",
+      "TestKubernetesObjectsStoreLivePartialNeverPrunesCompletePrunes",
+      "TestKubernetesObjectsStoreLiveRoundTripAndFencing",
+      "TestKubernetesObjectsStoreLiveScopeDeleteCascades",
+      "TestKubernetesObjectsStoreLiveTombstonesHonorFencing"
     ]
   }
 }

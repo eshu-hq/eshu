@@ -415,6 +415,36 @@ jobs:
           path: ${{ runner.temp }}/ack_family.jsonl
           if-no-files-found: error
           retention-days: 14
+      - name: Create fresh ACK reducer queue database
+        run: docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_ack_reducer_scheduled'
+      - name: Run ACK reducer queue proofs
+        working-directory: go
+        env:
+          ESHU_POSTGRES_TEST_DSN: postgres://eshu:change-me@localhost:15432/eshu_ack_reducer_scheduled?sslmode=disable
+          ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_ack_reducer_scheduled?sslmode=disable
+        run: |
+          set -euo pipefail
+          test -z "${GOFLAGS:-}"
+          test -z "${GOWORK:-}"
+          effective_config="$(go env GOFLAGS GOWORK)"
+          test -z "$effective_config"
+          proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+          test -z "$proof_status"
+          selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group ack_family_reducer)"
+          go test -json -race -count=1 -timeout=10m ./internal/storage/postgres/queue/reducer -run "${selector}" | tee "${RUNNER_TEMP}/ack_family_reducer.jsonl"
+          python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/ack_family_reducer.jsonl" --group ack_family_reducer
+          effective_config="$(go env GOFLAGS GOWORK)"
+          test -z "$effective_config"
+          proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+          test -z "$proof_status"
+      - name: Upload ACK reducer queue proof stream
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: scheduled-proof-streams-ack-reducer-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ack_family_reducer.jsonl
+          if-no-files-found: error
+          retention-days: 14
   scheduled-bulk:
     if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-bulk') }}
     runs-on: ubuntu-24.04
@@ -615,5 +645,12 @@ jobs:
             ${{ runner.temp }}/proof-bundle/workitem_readmodel.jsonl
             ${{ runner.temp }}/proof-bundle/alert_reconciliation_readmodel.jsonl
             ${{ runner.temp }}/proof-bundle/reducer_lock_session.jsonl
+            ${{ runner.temp }}/proof-bundle/claim_projector.jsonl
+            ${{ runner.temp }}/proof-bundle/claim_reducer.jsonl
+            ${{ runner.temp }}/proof-bundle/liveness_projector.jsonl
+            ${{ runner.temp }}/proof-bundle/fanout_reducer.jsonl
+            ${{ runner.temp }}/proof-bundle/ack_family_reducer.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_a_queue.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_b_queue.jsonl
           if-no-files-found: error
           retention-days: 14

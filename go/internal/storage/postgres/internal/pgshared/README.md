@@ -22,7 +22,9 @@ registration seams wired by the postgres root package at `init` so leaf
 subpackages can share supply, queue, and read-snapshot behavior without
 importing root. It owns no store, no queue implementation, and no schema.
 Cluster-local helpers stay with their cluster; a helper belongs here only
-when two or more clusters (or root and a leaf) call it.
+when two or more clusters (or root and a leaf) call it. The deferred
+wake-requeue counter and cross-cluster queue SQL fragments moved here with
+the queue lane in Wave 1A-L3.
 
 ## Exported surface
 
@@ -62,17 +64,19 @@ when two or more clusters (or root and a leaf) call it.
 - `GoReachabilityScopePrefix`, `QueryTerminalMatchCount`, `ScanSingleCount`,
   `PriorFailureStaleSQL`, `PriorFailureWorkSQL`, `StampRetirementReadmitted` —
   terminal match count, supersede failure-evidence folding, and retirement
-  readmission helpers shared by `retirement/store`, `content`, and root.
+  readmission helpers shared by `retirement/store`, `content`, `queue/reducer`,
+  and root.
 - `ValidateClaimSelector`, `ValidateClaimMutation`,
   `ValidateClaimMutationTenantBoundary`, `ValidateCompleteClaimMutation`,
   `CollectorInstanceProjection*`, `CanonicalCollectorConfigurationsQuery`,
   `CanonicalizeCollectorConfigurations`, `ReducerClaimReadiness*`,
   `ClaimableReadySQL`, `ParkedWaitProbeSQL`, `SourceClaimableSignalQuery`,
   `SourceBackpressureLatchQuery`, `ReadSourceBackpressureLatches`,
-  `BuildSourceClaimableSignalQuery`, `BoundedSourceSignalQuery`,
-  `UnpreparedSignalArgs` — workflow claim validation, collector-instance
-  projection, reducer claim readiness CTE/gate SQL, and source backpressure
-  pacing helpers shared by `workflow/control` and root.
+  `SourceLatchState`, `EngagedFor`, `BuildSourceClaimableSignalQuery`,
+  `BoundedSourceSignalQuery`, `UnpreparedSignalArgs` — workflow claim
+  validation, collector-instance projection, reducer claim readiness CTE/gate
+  SQL, and source backpressure pacing helpers shared by `workflow/control`,
+  `queue/reducer`, and root.
 - `FanOutHandles`, `FanOutReadTimeout`, `SetFanOutReadTimeoutQuery`,
   `ScopeIDReader`, `BeginBoundedFanOutRead`, `ClassifyFanOutReadError`,
   `ClaimedAtValue`, `UniqueNonEmptyStrings`,
@@ -88,15 +92,18 @@ when two or more clusters (or root and a leaf) call it.
   `SupplyChainImpactPriorityScoreExpr`,
   `SupplyChainImpactHasPayloadFindingIDExpr`,
   `SupplyChainImpactSuppressionStateExpr`,
-  `SupplyChainImpactKnownExploitedFillExpr` — deterministic SQL expressions
-  and supports-backfill marker statements shared by root and the supply
-  leaves.
+  `SupplyChainImpactKnownExploitedFillExpr`,
+  `AdvisoryGroupProjectionCause`,
+  `SupplyChainImpactFactWriteStoppedFailureClass` — deterministic SQL
+  expressions, constants, and supports-backfill marker statements shared by
+  root, `queue/reducer`, and the supply leaves.
 - `ScanSupplyChainImpactFact`, `ScanSizedSupplyChainImpactFact`,
   `ReducerWorkItemID`, `DeltaBaseRequest`, `DeltaBaseResolution`,
   `ResolveDeltaUnionChain`, `ResolveDeltaChainForTarget`,
   `ResolveDeltaBaseAtCommit`, `ResolveDeltaBases` — shared fact scanning,
   deterministic reducer work-item id derivation, and delta-union lineage/base
-  resolution delegated from root and called directly by the supply leaves.
+  resolution delegated from root and called directly by the supply and queue
+  leaves.
 - `factschema_decode_vulnerability_advisory.go`
   (`DecodeVulnerabilityAdvisorySourceClass`, `AdvisorySourceClassMatches`) —
   the vulnerability advisory source-class decode seam kept in a
@@ -105,11 +112,34 @@ when two or more clusters (or root and a leaf) call it.
 - Registration seams wired by the postgres root package at `init`:
   - `NewReducerBatchEnqueuer` (with `ReducerBatchEnqueuer` and
     `EnqueueReducerBatch`) — lets the `supply/fanout` leaf admit reducer
-    reopen batches through root's `ReducerQueue` without importing root.
+    reopen batches through `queue/reducer`'s `ReducerQueue` without importing
+    root.
   - `NonCountingFailureClasses` (read by
     `ReducerNonCountingFailureClassPredicateSQL`) — lets the supply leaves
     render the SQL predicate for failure classes exempt from the reducer
-    retry budget without duplicating root's retry-policy list.
+    retry budget without duplicating `queue/reducer`'s retry-policy list.
+- `DeferredWakeRequeues`, `DeferWakeRequeues`, `WithDeferredWakeRequeues`,
+  `RecordWaitingWakeRequeue`, `EmitWaitingWakeRequeue` — the waiting-wake
+  requeue counter deferral queue-side wakes record into and root-side
+  transaction owners flush after commit.
+- `ClaimConflictClass` — the deadlock/serialization classification both
+  claim loops share.
+- `SQLDB`, `SQLTx` — the `*sql.DB` / `*sql.Tx` adapters over the `db`
+  contracts the queue packages and their tests drive; byte-identical core
+  methods to the root adapter (which keeps the schema-bootstrap,
+  locked-write-batch, and search-COPY methods).
+- `ProjectorWorkItemID` — the projector work item id the Ack passes to
+  activation.Insert; activation's catch-up query builds it in SQL too.
+- `OwnGateCountingClasses`, `OwnGateConsumerDomainStrings`, `SQLStringList`,
+  `ActivationWakeSetClause`, `WakeProducerTerminalConsumersSQL`,
+  `RecordOwnGateWake`, `WakeOutcome` — the own-gate wake surface.
+- Cross-cluster queue SQL fragments: `SupersedeInactiveReducer*` fragments,
+  `SupplyChainFanOutDebtSpareSQL`, `ActiveGenerationPredicate`,
+  `IncompleteScopeRelationshipGenerationsPredicate`,
+  `DeltaSyncBaselineQuery`, `ReprojectReopenedCTE`,
+  `UncoveredProjectionWritersQuery`, `ChangedSinceClassificationCTEs`
+  and kin, `GraphProjectionPhaseStateSchemaSQL`, `ColumnsPerFactRow`, and
+  `EC2InstanceNodeAcceptanceUnitPrefix`.
 
 ## Dependencies
 
@@ -124,11 +154,12 @@ The standard library, `github.com/eshu-hq/eshu-sdk/factschema`,
 `internal/contract/relationship`, `internal/contract/schedule`,
 `internal/contract/cross/repo` (Layer 0 contracts),
 `internal/workflow`, `internal/workflow/component`,
+`internal/storage/postgres/queue`, `internal/storage/postgres/freshness/links`,
 `github.com/jackc/pgx/v5`, and
-`github.com/jackc/pgx/v5/pgconn` (the driver error type the wake and
-fan-out read classifiers match SQLSTATEs on). Never the postgres root
-package, `internal/reducer`, or `internal/projector`: this package must
-stay below every cluster that imports it.
+`github.com/jackc/pgx/v5/pgconn` (the driver error type the wake,
+claim-conflict, and fan-out read classifiers match SQLSTATEs on). Never the
+postgres root package, `internal/reducer`, or `internal/projector`: this
+package must stay below every cluster that imports it.
 
 ## Telemetry
 

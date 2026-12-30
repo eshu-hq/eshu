@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
@@ -52,7 +54,7 @@ func TestActivationObligationInapplicableWithoutRepositoryFactLive(t *testing.T)
 		}})); err != nil {
 		t.Fatalf("cloud CommitScopeGeneration: %v", err)
 	}
-	queue := postgres.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-cloud-projector", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-cloud-projector", time.Minute)
 	work := claimActivationProjectorWork(t, ctx, queue, cloud.ScopeID, "gen-cloud")
 	if err := queue.Ack(ctx, work, projectorruntime.Result{}); err != nil {
 		t.Fatal(err)
@@ -103,7 +105,7 @@ func TestActivationObligationCatalogChangedIsHeldLive(t *testing.T) {
 	store.SkipRelationshipBackfill = true
 	fact := testfixtures.ActivationRepositoryFact("fact-owed", "git:catalog-owed", "gen-owed", "repo-owed", "https://github.com/acme/owed.git")
 	commitActivationRepository(t, ctx, store, fact, "repo-owed")
-	queue := postgres.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-catalog-projector", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-catalog-projector", time.Minute)
 	work := claimActivationProjectorWork(t, ctx, queue, "git:catalog-owed", "gen-owed")
 	if err := queue.Ack(ctx, work, projectorruntime.Result{}); err != nil {
 		t.Fatal(err)
@@ -147,7 +149,7 @@ func TestActivationObligationNullActivePointerIsObsoleteLive(t *testing.T) {
 		recovery.RefinalizeFilter{ScopeIDs: []string{f.scope}}, time.Now().UTC()); err != nil {
 		t.Fatalf("refinalize: %v", err)
 	}
-	pq := postgres.NewProjectorQueue(postgres.SQLDB{DB: f.db}, "7584-nullptr-projector", time.Minute)
+	pq := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: f.db}, "7584-nullptr-projector", time.Minute)
 	redrive := claimActivationProjectorWork(t, f.ctx, pq, f.scope, f.gen)
 	wake := f.notReady(t, f.scope, f.gen, "wake")
 	f.maintenance(t)
@@ -286,7 +288,7 @@ func TestActivationObligationRetireInapplicableIsFencedLive(t *testing.T) {
 		"repo-consumer-target", "https://github.com/acme/payments-deploy.git")
 	newer.ObservedAt = newer.ObservedAt.Add(3 * time.Hour)
 	commitActivationRepository(t, f.ctx, f.store, newer, "repo-consumer-target")
-	pq := postgres.NewProjectorQueue(postgres.SQLDB{DB: f.db}, "7584-consumer-projector", time.Minute)
+	pq := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: f.db}, "7584-consumer-projector", time.Minute)
 	if err := pq.Ack(f.ctx, claimActivationProjectorWork(t, f.ctx, pq, f.scope, newer.GenerationID),
 		projectorruntime.Result{}); err != nil {
 		t.Fatal(err)

@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -93,7 +95,7 @@ func TestReducerClaimedExpiredCountsLive(t *testing.T) {
 			scopeID:        "scope-claimed-expired",
 			generationID:   "gen-fair",
 			domain:         string(reducercontract.DomainSupplyChainImpact),
-			conflictDomain: reducerConflictDomainScope,
+			conflictDomain: reducerqueue.ReducerConflictDomainScope,
 			conflictKey:    id + "-key",
 			updatedAt:      now,
 		})
@@ -116,7 +118,7 @@ WHERE work_item_id = $1`, id, claimUntil); err != nil {
 		scopeID:        "scope-claimed-expired",
 		generationID:   "gen-fair",
 		domain:         string(reducercontract.DomainSupplyChainImpact),
-		conflictDomain: reducerConflictDomainScope,
+		conflictDomain: reducerqueue.ReducerConflictDomainScope,
 		conflictKey:    "metric-pending-key",
 		updatedAt:      now,
 	})

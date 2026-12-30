@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
@@ -156,7 +158,7 @@ func seedRefinalizeResetReducerWork(
 ) string {
 	t.Helper()
 
-	queue := NewReducerQueue(SQLDB{DB: db}, "refinalize-reset-test", time.Minute)
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "refinalize-reset-test", time.Minute)
 	intent := runtime.ReducerIntent{
 		ScopeID:      scopeID,
 		GenerationID: generationID,
@@ -170,7 +172,7 @@ func seedRefinalizeResetReducerWork(
 		t.Fatalf("seed reducer work item %s: %v", entityKey, err)
 	}
 
-	workItemID := reducerWorkItemID(intent)
+	workItemID := reducerqueue.ReducerWorkItemID(intent)
 	if status != "pending" {
 		if _, err := db.ExecContext(
 			ctx,
@@ -321,7 +323,7 @@ func refinalizeResetGatedAcceptedGen(database *sql.DB) sharedintent.AcceptedGene
 // caller's recorder; everything else is production.
 func refinalizeResetLaneRunner(
 	database *sql.DB,
-	queue ReducerQueue,
+	queue reducerqueue.ReducerQueue,
 	writer sharedintent.EdgeWriter,
 	suffix string,
 ) *reducer.RepoDependencyProjectionRunner {

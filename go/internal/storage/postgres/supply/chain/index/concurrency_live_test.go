@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
@@ -822,12 +824,12 @@ func TestStage2B1CutoverReadinessAndStarvationGuardsLive(t *testing.T) {
 	if _, err := database.ExecContext(ctx, `UPDATE fact_work_items SET status = 'running', lease_owner = 'bounce-worker', claim_until = NOW() + INTERVAL '5 minutes', cross_scope_replay_required = TRUE WHERE work_item_id = 'wi-guard-a'`); err != nil {
 		t.Fatal(err)
 	}
-	queue := postgres.NewReducerQueue(sqldb, "guard-worker", 30*time.Second)
+	queue := reducerqueue.NewReducerQueue(sqldb, "guard-worker", 30*time.Second)
 	var claimedBounce reducercontract.Intent
 	if err := database.QueryRowContext(ctx, `SELECT last_attempt_at FROM fact_work_items WHERE work_item_id = 'wi-guard-a'`).Scan(&claimedBounce.ClaimedAt); err != nil {
 		t.Fatal(err)
 	}
-	bounceQueue := postgres.NewReducerQueue(sqldb, "bounce-worker", 30*time.Second)
+	bounceQueue := reducerqueue.NewReducerQueue(sqldb, "bounce-worker", 30*time.Second)
 	claimedBounce.IntentID = "wi-guard-a"
 	claimedBounce.ScopeID = repoA
 	claimedBounce.GenerationID = repoAGen
@@ -1514,7 +1516,7 @@ INSERT INTO fact_work_items (
 	}
 
 	// Claim & evaluate wi-phase-repo through real ReducerQueue + SupplyChainImpactHandler (AssetOwned=true, Cutover=false).
-	queue := postgres.NewReducerQueue(sqldb, "stage2b1-test", 30*time.Second)
+	queue := reducerqueue.NewReducerQueue(sqldb, "stage2b1-test", 30*time.Second)
 	claimed, ok, err := queue.Claim(ctx)
 	if err != nil || !ok || claimed.IntentID != "wi-phase-repo" {
 		t.Fatalf("Claim = (%+v, %v, %v), want wi-phase-repo", claimed, ok, err)

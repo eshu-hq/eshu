@@ -14,9 +14,12 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -130,7 +133,7 @@ func (tx *proofDomainTx) ExecContext(ctx context.Context, query string, args ...
 		return proofResult{}, nil
 	case strings.Contains(query, "set_config('lock_timeout'"):
 		return proofResult{}, nil
-	case query == bumpProjectorMarkerFenceQuery:
+	case query == projectorqueue.BumpProjectorMarkerFenceQuery:
 		// #7819: the proof domain models no claim fence and no concurrent
 		// claimer, so the marker's fence bump is a no-op.
 		return proofResult{}, nil
@@ -190,21 +193,21 @@ func (tx *proofDomainTx) QueryContext(_ context.Context, query string, args ...a
 	// waits on terminal generations. No waits are parked in the proof
 	// domain, so it answers zero keys; exact constant so a genuinely
 	// unknown statement still falls through to the error below.
-	case query == terminalGenerationActiveWaitKeysQuery:
+	case query == reducerqueue.TerminalGenerationActiveWaitKeysQuery:
 		return newProofRows(nil), nil
 	case query == setGenerationFetchTimeoutQuery:
 		// #11432 per-page statement timeout: the loader closes the returned
 		// row without scanning.
 		return newProofRows(nil), nil
-	case query == deltaBaselineFenceQuery:
+	case query == projectorqueue.DeltaBaselineFenceQuery:
 		return newProofRows(proofDeltaBaselineFenceRows(tx.state, args)), nil
 	case query == unchangedGenerationCandidateQuery:
 		// The guard's in-tx recheck (#8750 window) reads the transaction's
 		// own view, which holds the same committed state as the base.
 		return proofUnchangedGenerationCandidateRows(tx.state, args)
-	case query == markProjectionWriteStartedQuery:
+	case query == projectorqueue.MarkProjectionWriteStartedQuery:
 		return newProofRows(proofMarkProjectionWriteStartedRows(tx.state, args)), nil
-	case query == lockProjectorMarkerFenceQuery:
+	case query == projectorqueue.LockProjectorMarkerFenceQuery:
 		// #7819: the proof domain models no claim fence and no concurrent
 		// claimer, so the marker's fence lock always finds its row.
 		return newProofRows([][]any{{int64(0)}}), nil

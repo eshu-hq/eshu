@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -96,9 +98,9 @@ func TestReducerWorkItemIDIsInjective(t *testing.T) {
 				tc.a.Domain == tc.b.Domain && tc.a.EntityKey == tc.b.EntityKey {
 				t.Fatalf("test bug: the two intents are identical")
 			}
-			idA, idB := reducerWorkItemID(tc.a), reducerWorkItemID(tc.b)
+			idA, idB := reducerqueue.ReducerWorkItemID(tc.a), reducerqueue.ReducerWorkItemID(tc.b)
 			if idA == idB {
-				t.Fatalf("reducerWorkItemID collides: both %q for %+v vs %+v", idA, tc.a, tc.b)
+				t.Fatalf("reducerqueue.ReducerWorkItemID collides: both %q for %+v vs %+v", idA, tc.a, tc.b)
 			}
 		})
 	}
@@ -133,9 +135,9 @@ func TestReducerWorkItemIDIsInjective(t *testing.T) {
 	for _, tc := range framing {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			idA, idB := reducerWorkItemID(tc.a), reducerWorkItemID(tc.b)
+			idA, idB := reducerqueue.ReducerWorkItemID(tc.a), reducerqueue.ReducerWorkItemID(tc.b)
 			if idA == idB {
-				t.Fatalf("reducerWorkItemID collides on length-framing pin: both %q for %+v vs %+v", idA, tc.a, tc.b)
+				t.Fatalf("reducerqueue.ReducerWorkItemID collides on length-framing pin: both %q for %+v vs %+v", idA, tc.a, tc.b)
 			}
 		})
 	}
@@ -154,7 +156,7 @@ func TestReducerWorkItemIDKeepsReadablePrefixWithHashSuffix(t *testing.T) {
 		Domain:       reducer.DomainWorkloadMaterialization,
 		EntityKey:    "workload_materialization:git-repository-scope:grp/sub_proj",
 	}
-	id := reducerWorkItemID(intent)
+	id := reducerqueue.ReducerWorkItemID(intent)
 	prefix := legacyReducerWorkItemID(intent) + "_"
 	if !strings.HasPrefix(id, prefix) {
 		t.Fatalf("id = %q, want readable prefix %q", id, prefix)
@@ -172,7 +174,7 @@ func TestReducerWorkItemIDKeepsReadablePrefixWithHashSuffix(t *testing.T) {
 		t.Fatalf("id contains unsanitized chars: %q", id)
 	}
 	// Determinism: the same raw tuple always derives the same id.
-	if again := reducerWorkItemID(intent); again != id {
+	if again := reducerqueue.ReducerWorkItemID(intent); again != id {
 		t.Fatalf("id not deterministic: %q vs %q", id, again)
 	}
 }
@@ -188,6 +190,6 @@ func BenchmarkReducerWorkItemID(b *testing.B) {
 	}
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
-		_ = reducerWorkItemID(intent)
+		_ = reducerqueue.ReducerWorkItemID(intent)
 	}
 }

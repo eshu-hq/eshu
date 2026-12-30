@@ -10,6 +10,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 // pfTextCase is one stored failure_details value the fold must reproduce.
@@ -50,7 +53,7 @@ func TestSupersedeFoldsPriorFailureTextFidelity(t *testing.T) {
 		pfInsertWork(t, database, "old-"+scopeID, scopeID, scopeID+"-gen-old", "projector", seed)
 		pfInsertWork(t, database, "new-"+scopeID, scopeID, scopeID+"-gen-new", "projector", pfNeverFailed())
 	}
-	queue := NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
 	if _, ok, err := queue.Claim(context.Background()); err != nil || !ok {
 		t.Fatalf("Claim() ok=%v err=%v, want the claim to succeed over every stored text", ok, err)
 	}
@@ -93,7 +96,7 @@ func TestSupersedeIsTerminalForPriorFailure(t *testing.T) {
 		pfSeedScope(t, database, scopeID, "failed", "pending")
 		pfInsertWork(t, database, "old-"+scopeID, scopeID, scopeID+"-gen-old", "projector", pfDeadLetter())
 		pfInsertWork(t, database, "new-"+scopeID, scopeID, scopeID+"-gen-new", "projector", pfNeverFailed())
-		queue := NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
+		queue := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
 		if _, ok, err := queue.Claim(ctx); err != nil || !ok {
 			t.Fatalf("first Claim() ok=%v err=%v", ok, err)
 		}
@@ -116,16 +119,16 @@ claim_until = now() + interval '1 minute' WHERE work_item_id = $1`, "old-"+scope
 		}{
 			{"claim_sweep", func() error { _, _, err := queue.Claim(ctx); return err }},
 			{"ack_obsolete", func() error {
-				_, err := database.ExecContext(ctx, supersedeProjectorObsoleteGenerationsQuery, now, scopeID, scopeID+"-gen-new")
+				_, err := database.ExecContext(ctx, projectorqueue.SupersedeProjectorObsoleteGenerationsQuery, now, scopeID, scopeID+"-gen-new")
 				return err
 			}},
 			{"heartbeat_supersede", func() error {
-				_, err := database.ExecContext(ctx, supersedeRunningProjectorWorkQuery,
+				_, err := database.ExecContext(ctx, projectorqueue.SupersedeRunningProjectorWorkQuery,
 					now, scopeID, scopeID+"-gen-old", "claimer", 3, "old-"+scopeID)
 				return err
 			}},
 			{"ack_refusal", func() error {
-				_, err := database.ExecContext(ctx, markProjectorAckSupersededQuery,
+				_, err := database.ExecContext(ctx, projectorqueue.MarkProjectorAckSupersededQuery,
 					now, scopeID, scopeID+"-gen-old", "claimer", 3, "old-"+scopeID)
 				return err
 			}},
@@ -144,7 +147,7 @@ claim_until = now() + interval '1 minute' WHERE work_item_id = $1`, "old-"+scope
 		scopeID := "pf-term-red"
 		pfSeedScope(t, database, scopeID, "superseded", "active")
 		pfInsertWork(t, database, "old-"+scopeID, scopeID, scopeID+"-gen-old", "reducer", pfDeadLetter())
-		queue := NewReducerQueue(SQLDB{DB: database}, "reducer-claimer", time.Minute)
+		queue := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "reducer-claimer", time.Minute)
 		if _, _, err := queue.Claim(ctx); err != nil {
 			t.Fatalf("first Claim() error = %v", err)
 		}
@@ -220,7 +223,7 @@ WHERE work_item_id = $1`, "old-"+scopeID, committed.status, *committed.class, *c
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		_, errB = database.ExecContext(ctx, supersedeProjectorObsoleteGenerationsQuery,
+		_, errB = database.ExecContext(ctx, projectorqueue.SupersedeProjectorObsoleteGenerationsQuery,
 			time.Now().UTC(), scopeID, scopeID+"-gen-new")
 	}()
 	deadline := time.Now().Add(20 * time.Second)

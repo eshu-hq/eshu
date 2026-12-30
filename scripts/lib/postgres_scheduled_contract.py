@@ -44,16 +44,28 @@ PACKAGES = {
     "workitem_readmodel": "github.com/eshu-hq/eshu/go/internal/storage/postgres/workitem/readmodel",
     "alert_reconciliation_readmodel": "github.com/eshu-hq/eshu/go/internal/storage/postgres/security/alerts/reconciliation",
     "reducer_lock_session": "github.com/eshu-hq/eshu/go/internal/app/reducer/maintenance",
+    # Wave 1A-L3 (#13538): the projector/reducer queue packages own the live
+    # proofs that moved out of the root storage package with them.
+    "claim_projector": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector",
+    "claim_reducer": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
+    "liveness_projector": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector",
+    "fanout_reducer": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
+    "ack_family_reducer": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
+    "readiness_a_queue": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
+    "readiness_b_queue": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
 }
 
 # #9488: the families that test ./internal/storage/postgres itself, outside
 # ACK. The first one pays that package's -race test build (11.2 to 20.9 min
 # measured) and the rest reuse it, so they share the scheduled-storage leg.
-STORAGE_GROUPS = ("claim", "liveness", "fanout", "search", "disposable_storage")
+STORAGE_GROUPS = ("claim", "claim_projector", "claim_reducer", "liveness",
+                  "liveness_projector", "fanout", "fanout_reducer", "search",
+                  "disposable_storage")
 
 # #12599/#12593: readiness_a/readiness_b (~340s halves, 12m each) + readiness_c
 # (ifa_relationship_family_proof); retained-data mode stays manual.
-READINESS_GROUPS = ("readiness_a", "readiness_b", "readiness_c")
+READINESS_GROUPS = ("readiness_a", "readiness_b", "readiness_c",
+                    "readiness_a_queue", "readiness_b_queue")
 
 
 def readiness_envs(database: str) -> tuple[tuple[str, str], ...]:
@@ -71,6 +83,13 @@ DSNS = {
     "crossplane": "ESHU_CROSSPLANE_REDRIVE_PROOF_DSN",
     "infra_inventory": "ESHU_POSTGRES_DSN",
     "ack_family": "ESHU_POSTGRES_TEST_DSN",
+    "claim_projector": "ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN",
+    "claim_reducer": "ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN",
+    "liveness_projector": "ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN",
+    "fanout_reducer": "ESHU_POSTGRES_DSN",
+    "ack_family_reducer": "ESHU_POSTGRES_TEST_DSN",
+    "readiness_a_queue": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
+    "readiness_b_queue": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
     "claim": "ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN",
     "liveness": "ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN",
     "fanout": "ESHU_POSTGRES_DSN",
@@ -123,6 +142,13 @@ DATABASES = {
     "crossplane": "eshu_crossplane_scheduled",
     "infra_inventory": "eshu_inventory_scheduled",
     "ack_family": "eshu_ack_scheduled",
+    "claim_projector": "eshu_claim_projector_scheduled",
+    "claim_reducer": "eshu_claim_reducer_scheduled",
+    "liveness_projector": "eshu_liveness_projector_scheduled",
+    "fanout_reducer": "eshu_fanout_reducer_scheduled",
+    "ack_family_reducer": "eshu_ack_reducer_scheduled",
+    "readiness_a_queue": "eshu_readiness_a_queue_scheduled",
+    "readiness_b_queue": "eshu_readiness_b_queue_scheduled",
     "claim": "eshu_claim_scheduled",
     "liveness": "eshu_liveness_scheduled",
     "fanout": "eshu_fanout_scheduled",
@@ -182,6 +208,33 @@ IMAGE = (
 # Monotonic non-shrinkage floors: adding new proofs passes with zero churn;
 # consistently deleting a reviewed proof from both Go source and its JSON
 # fragment fails closed in verify_inventory.
+# Wave 1A-L3 queue-package groups: labels, timeouts, extra envs, and workflow
+# step names for the seven groups the queue extraction enrolled. They live
+# here because postgres_scheduled_runner.py and postgres_scheduled_workflow.py
+# both sit at the tooling line cap.
+GROUP_LABELS = {
+    "crossplane": "Crossplane", "infra_inventory": "inventory", "ack_family": "ACK",
+    "freshness_links_scale": "freshness scale", "freshness_links_a": "freshness chunk A",
+    "freshness_links_b": "freshness chunk B", "readiness_a": "readiness A",
+    "readiness_b": "readiness B", "readiness_c": "readiness C",
+    "ack_family_reducer": "ACK reducer queue", "claim_projector": "claim projector queue",
+    "claim_reducer": "claim reducer queue", "fanout_reducer": "fanout reducer queue",
+    "liveness_projector": "liveness projector queue",
+    "readiness_a_queue": "readiness A queue", "readiness_b_queue": "readiness B queue",
+}
+QUEUE_GROUP_TIMEOUTS = {"claim_projector": "15m", "ack_family_reducer": "10m",
+                        "readiness_a_queue": "12m", "readiness_b_queue": "12m"}
+QUEUE_ACK_STEPS = ("Create fresh ACK reducer queue database",
+                   "Run ACK reducer queue proofs", "Upload ACK reducer queue proof stream")
+QUEUE_STORAGE_STEPS = (
+    "Create fresh claim projector queue database", "Run claim projector queue proofs",
+    "Create fresh claim reducer queue database", "Run claim reducer queue proofs",
+    "Create fresh liveness projector queue database", "Run liveness projector queue proofs",
+    "Create fresh fanout reducer queue database", "Run fanout reducer queue proofs")
+QUEUE_READINESS_STEPS = (
+    "Create fresh readiness A queue database", "Run readiness A queue proofs",
+    "Create fresh readiness B queue database", "Run readiness B queue proofs")
+
 MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "completion": (1, 1),
     "reachability": (1, 6),
@@ -190,9 +243,16 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "infra_inventory": (17, 30),
     "disposable_gate": (1, 1),
     "disposable_storage": (5, 8),
-    "ack_family": (18, 42),  # Wave 2A: pre-529 mixed-version proofs retired with the squashed triggers
+    "ack_family": (17, 36),  # Wave 2A retired pre-529 triggers; Wave 1A-L3 moved 2 files / 6 tests to ack_family_reducer
+    "ack_family_reducer": (2, 6),
+    "claim_projector": (14, 30),
+    "claim_reducer": (2, 2),
+    "liveness_projector": (6, 20),
+    "fanout_reducer": (2, 2),
+    "readiness_a_queue": (2, 3),
+    "readiness_b_queue": (2, 7),
     "claim": (13, 36),
-    "liveness": (7, 18),
+    "liveness": (5, 19),
     "fanout": (3, 3),
     "search": (5, 8),
     "readiness_a": (5, 8),
@@ -274,6 +334,9 @@ PR_PATHS = {
     "go/internal/storage/postgres/generation_retention*.go",
     "go/internal/storage/postgres/retention/generation/*.go",
     "go/internal/storage/postgres/projector_queue*.go",
+    "go/internal/storage/postgres/queue/projector/*.go",
+    "go/internal/storage/postgres/queue/reducer/*.go",
+    "go/internal/storage/postgres/internal/pgshared/*.go",
     "go/internal/reducer/containerimage/*.go",
     "go/internal/reducer/crossrepo/*.go",
     "go/internal/reducer/factload/candidate_probe.go",
@@ -320,7 +383,7 @@ PR_PATHS = {
     # above; its separate line cost the spec fragment one capped line.
     "go/internal/storage/postgres/queue_observer_test.go",
     "go/internal/storage/postgres/reducer_queue_cross_scope_readiness_gate_coverage_test.go",
-    "go/internal/storage/postgres/reducer_queue_domain_fairness_live_test.go",
+    "go/internal/storage/postgres/queue/reducer/domain_fairness_live_test.go",
     "go/internal/storage/postgres/reducer_queue_supersede_readiness_live_test.go",
     # #12593: helper files of the proof files enrolled through the inventory
     # fragments (QA-shape bench harness, relationship-family Odù helpers,
@@ -330,7 +393,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/ingestion_backfill_span_attributes_test.go",
     "go/internal/storage/postgres/ingestion_reopen_partition_memo_gate_integration_test.go",
     "go/internal/storage/postgres/reducer_queue_claim_bench_live_test.go",
-    "go/internal/storage/postgres/reducer_queue_minimal_claim_schema_test.go",
+    "go/internal/storage/postgres/queue/reducer/minimal_claim_schema_test.go",
     "go/internal/storage/postgres/relationship_family_binary_proof_helpers_test.go",
     "go/internal/storage/postgres/relationship_family_binary_proof_inputs_test.go",
     "go/internal/storage/postgres/relationship_family_binary_proof_manifest_test.go",

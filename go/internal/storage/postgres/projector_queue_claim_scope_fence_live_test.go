@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu/go/internal/projector"
@@ -44,7 +46,7 @@ INSERT INTO fact_work_items (
     work_item_id, scope_id, generation_id, stage, domain, status,
     attempt_count, visible_at, payload, created_at, updated_at
 ) VALUES ($1, $2, $3, 'projector', 'source_local', $4, $5, $6, '{}'::jsonb, $7, $7)
-`, projectorWorkItemID(work.scopeID, work.generationID), work.scopeID, work.generationID,
+`, projectorqueue.ProjectorWorkItemID(work.scopeID, work.generationID), work.scopeID, work.generationID,
 		work.workStatus, work.attempts, work.visibleAt, work.updatedAt); err != nil {
 		t.Fatalf("insert work %s: %v", work.generationID, err)
 	}
@@ -94,14 +96,14 @@ func TestProjectorClaimScopeFenceExcludesCrossSnapshotClaim(t *testing.T) {
 	}
 	done := make(chan claimResult, 1)
 	go func() {
-		queue := NewProjectorQueue(SQLDB{DB: paused}, "worker-b", time.Minute)
+		queue := projectorqueue.NewProjectorQueue(SQLDB{DB: paused}, "worker-b", time.Minute)
 		queue.Now = func() time.Time { return at }
 		work, ok, err := queue.Claim(context.Background())
 		done <- claimResult{generation: work.Generation.GenerationID, ok: ok, err: err}
 	}()
 	waitForPausedClaimer(t, dsn)
 
-	racer := NewProjectorQueue(SQLDB{DB: database}, "worker-a", time.Minute)
+	racer := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "worker-a", time.Minute)
 	racer.Now = func() time.Time { return at.Add(10 * time.Second) }
 	work, ok, err := racer.Claim(context.Background())
 	if err != nil || !ok || work.Generation.GenerationID != "gen-s1" {
@@ -171,7 +173,7 @@ func TestProjectorClaimSkipsBusyScopeWithoutWaiting(t *testing.T) {
 		t.Fatalf("hold fence row: %v", err)
 	}
 
-	queue := NewProjectorQueue(SQLDB{DB: openBoundedLockPool(t, database, dsn)}, "claimer", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: openBoundedLockPool(t, database, dsn)}, "claimer", time.Minute)
 	work, ok := claimWithinBound(t, queue, "scope-s fence row held")
 	if !ok || work.Generation.GenerationID != "gen-o" {
 		t.Fatalf("Claim() = (%q, %v), want gen-o while scope-s's fence row is held", work.Generation.GenerationID, ok)
@@ -210,7 +212,7 @@ func TestProjectorClaimIgnoresIngestionHoldingScopeRow(t *testing.T) {
 		t.Fatalf("hold scope row: %v", err)
 	}
 
-	queue := NewProjectorQueue(SQLDB{DB: openBoundedLockPool(t, database, dsn)}, "claimer", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: openBoundedLockPool(t, database, dsn)}, "claimer", time.Minute)
 	work, ok := claimWithinBound(t, queue, "scope-s ingestion row held")
 	if !ok || work.Generation.GenerationID != "gen-s" {
 		t.Fatalf("Claim() = (%q, %v), want gen-s while ingestion holds the scope row", work.Generation.GenerationID, ok)
@@ -251,7 +253,7 @@ func openBoundedLockPool(t *testing.T, database *sql.DB, dsn string) *sql.DB {
 
 // claimWithinBound claims once and fails the test on an error or a claim that
 // took longer than 2 s, which means it waited on a lock.
-func claimWithinBound(t *testing.T, queue ProjectorQueue, held string) (projector.ScopeGenerationWork, bool) {
+func claimWithinBound(t *testing.T, queue projectorqueue.ProjectorQueue, held string) (projector.ScopeGenerationWork, bool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -289,7 +291,7 @@ func TestProjectorClaimLeavesFenceUnlockedWhenWorkRowBusy(t *testing.T) {
 	}
 	defer func() { _ = holder.Rollback() }()
 	if _, err := holder.Exec(`SELECT 1 FROM fact_work_items WHERE work_item_id = $1 FOR UPDATE`,
-		projectorWorkItemID("scope-s", "gen-s")); err != nil {
+		projectorqueue.ProjectorWorkItemID("scope-s", "gen-s")); err != nil {
 		t.Fatalf("hold gen-s work row: %v", err)
 	}
 
@@ -299,7 +301,7 @@ func TestProjectorClaimLeavesFenceUnlockedWhenWorkRowBusy(t *testing.T) {
 	}
 	defer func() { _ = claimer.Rollback() }()
 	var claimedGeneration string
-	if err := claimer.QueryRow(claimProjectorWorkQuery, at, "claimer", at.Add(time.Minute), "").Scan(
+	if err := claimer.QueryRow(projectorqueue.ClaimProjectorWorkQuery, at, "claimer", at.Add(time.Minute), "").Scan(
 		new(string), new(string), new(string), new(string), new(string), new(bool), new(string), new(string),
 		&claimedGeneration, new(int), new(int), new(int), new(int), new(time.Time), new(time.Time), new(string), new(string), new(string), new([]byte), new(string), // payload, work_item_id
 	); err != nil {

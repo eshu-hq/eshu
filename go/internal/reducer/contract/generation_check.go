@@ -51,7 +51,7 @@ var ErrGenerationNotYetActive = contractdomain.ErrGenerationNotYetActive
 // GenerationActivationNotReadyFailureClass is the durable failure_class a
 // not-yet-active generation deferral self-classifies with. It carries the
 // *_not_ready suffix so TestEveryReadinessFailureClassIsEnrolled
-// (go/internal/storage/postgres/reducer_queue_readiness_enrollment_test.go)
+// (go/internal/storage/postgres/queue/reducer/readiness_enrollment_test.go)
 // requires its enrollment in nonCountingReducerRetryFailureClasses: waiting on
 // the projector's Ack is not a failure on the intent's own merits, so it must
 // never erode the retry budget or dead-letter. Retries in this class are

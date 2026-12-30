@@ -6,6 +6,8 @@ package postgres
 import (
 	"strings"
 	"testing"
+
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 )
 
 // TestSupersedeProjectorObsoleteGenerationsLocksWorkInWorkItemOrder pins the
@@ -17,7 +19,7 @@ import (
 // generation guard.
 func TestSupersedeProjectorObsoleteGenerationsLocksWorkInWorkItemOrder(t *testing.T) {
 	t.Parallel()
-	query := supersedeProjectorObsoleteGenerationsQuery
+	query := projectorqueue.SupersedeProjectorObsoleteGenerationsQuery
 	generations := strings.Index(query, "locked_obsolete_stale_generations AS (")
 	start := strings.Index(query, "locked_obsolete_work AS (")
 	update := strings.Index(query, "superseded_work AS (")

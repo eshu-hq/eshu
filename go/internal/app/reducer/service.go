@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"go.opentelemetry.io/otel/trace"
 
@@ -320,7 +322,7 @@ func loadRuntimeClaimSettings(
 type baseServiceInput struct {
 	database                db.ExecQueryer
 	intentStore             *postgres.SharedIntentStore
-	workQueue               postgres.ReducerQueue
+	workQueue               reducerqueue.ReducerQueue
 	serviceExecutor         reducer.Executor
 	edgeWriter              *edgewriter.EdgeWriter
 	retryCfg                runtimecfg.RetryPolicyConfig
@@ -372,7 +374,7 @@ func buildBaseReducerService(in baseServiceInput) (reducer.Service, error) {
 		SupplyChainImpactWinnersMaintainer: winnersMaintainer,
 		AdvisoryCatalogRollupMaintainer:    maintenance.AdvisoryCatalogRollupMaintainerFor(in.database, in.intentStore, in.getenv, in.tracer, in.instruments, in.logger),
 		QuarantineWriter:                   postgres.NewReducerInputInvalidFactStore(in.database),
-		IsDeferredFailureClass:             postgres.IsNonCountingReducerRetryFailureClass,
+		IsDeferredFailureClass:             reducerqueue.IsNonCountingReducerRetryFailureClass,
 		RetryMaxAttempts:                   in.retryCfg.MaxAttempts,
 		Workers:                            in.workers,
 		MaintenanceOnly:                    in.workers == 0,

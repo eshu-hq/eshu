@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -311,14 +313,14 @@ func (s SupplyChainImpactWinnersStore) resweepFull(
 	// is narrow (advisory only) and the maintainer commits on a 30-second
 	// cadence, inside the measured coarse-wake budget.
 	wakeCtx, deferredRequeues := deferWakeRequeues(ctx) // #11624: count at commit.
-	if _, err := wakeWinnersWatermark(wakeCtx, tx, s.Instruments, WaitingWakeSiteInTx,
+	if _, err := reducerqueue.WakeWinnersWatermark(wakeCtx, tx, s.Instruments, reducerqueue.WaitingWakeSiteInTx,
 		result.Watermark, time.Now().UTC()); err != nil {
 		return none, fmt.Errorf("wake winners waiting items: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return none, fmt.Errorf("commit supply chain impact winners resweep: %w", err)
 	}
-	deferredRequeues.flush(ctx, s.Instruments)
+	deferredRequeues.Flush(ctx, s.Instruments)
 	s.wakeWinnersWaitsAfterCommit(ctx, result.Watermark)
 	return result, nil
 }

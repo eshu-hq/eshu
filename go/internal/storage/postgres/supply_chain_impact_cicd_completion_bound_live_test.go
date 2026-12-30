@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -23,9 +25,9 @@ const cicdBoundFindings = 30
 // completion re-pends (#10972 reality audit, risk 2; the arbiter's PR-4,
 // change-gated ci_cd emission). Thirty supply_chain_impact findings items in
 // thirty scopes are settled. A ci_cd_run_correlation pass that wrote nothing
-// (CanonicalWrites 0, changed verdict 0) acknowledges through the real ReducerQueue.Ack, whose
+// (CanonicalWrites 0, changed verdict 0) acknowledges through the real reducerqueue.ReducerQueue.Ack, whose
 // statement emits the completion event (reducer_queue_ack.go
-// ackCICDRunCorrelationReducerWorkQuery), and the real completion store claims
+// reducerqueue.AckCICDRunCorrelationReducerWorkQuery), and the real completion store claims
 // and fans that event out. A ci_cd success that changed nothing gives the
 // findings passes no new input, so no findings item may re-pend.
 //
@@ -68,7 +70,7 @@ VALUES ($1, $2, $3, 'reducer', 'ci_cd_run_correlation', 'claimed', 'intent', $1,
 		cicdItem, cicdScope, cicdGen, owner, now.Add(time.Minute), claimedAt, stale); err != nil {
 		t.Fatal(err)
 	}
-	queue := NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
 	intent := reducercontract.Intent{
 		IntentID: cicdItem, ScopeID: cicdScope, GenerationID: cicdGen,
 		Domain: reducer.DomainCICDRunCorrelation, AttemptCount: 1, ClaimedAt: &claimedAt,

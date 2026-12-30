@@ -46,8 +46,8 @@ gates:
       - "go/tools/internal/ifa/throughput/**"
       - "go/internal/storage/cypher/backpressure_executor.go"
       - "go/internal/storage/cypher/timeout_executor.go"
-      - "go/internal/storage/postgres/reducer_queue_helpers.go"
-      - "go/internal/storage/postgres/reducer_queue_readiness_sql.go"
+      - "go/internal/storage/postgres/queue/reducer/helpers.go"
+      - "go/internal/storage/postgres/queue/reducer/readiness_sql.go"
       - "go/internal/reducer/contract/intent.go"
       - "go/internal/reducer/intent.go"
     local:

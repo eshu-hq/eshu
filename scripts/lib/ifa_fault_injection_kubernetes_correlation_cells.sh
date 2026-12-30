@@ -123,7 +123,7 @@ ifa_kubernetes_correlation_release_fact_records_lock() {
 
 # ifa_kubernetes_correlation_wait_for_readiness banks this family's claim
 # readiness BEFORE the fact_records lock is taken. This domain's claim is
-# gated (go/internal/storage/postgres/reducer_queue_readiness_sql.go:
+# gated (go/internal/storage/postgres/queue/reducer/readiness_sql.go:
 # kubernetes_correlation_materialization requires the
 # canonical_nodes_committed/kubernetes_workload_uid phase), and that phase is
 # published by the kubernetes_workload_materialization reducer during Handle

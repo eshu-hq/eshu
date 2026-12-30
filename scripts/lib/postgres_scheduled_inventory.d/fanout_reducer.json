@@ -1,0 +1,16 @@
+{
+  "go/internal/storage/postgres/queue/reducer/ack_eligible_epq_postgres_live_test.go": {
+    "group": "fanout_reducer",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
+    "tests": [
+      "TestReducerContentionGateAckEligibleEPQLive"
+    ]
+  },
+  "go/internal/storage/postgres/queue/reducer/ack_fk_compatibility_postgres_live_test.go": {
+    "group": "fanout_reducer",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
+    "tests": [
+      "TestReducerContentionGateAckFanoutAuditFKCompatibilityLive"
+    ]
+  }
+}

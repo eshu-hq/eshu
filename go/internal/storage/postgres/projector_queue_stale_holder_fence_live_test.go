@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -42,7 +44,7 @@ type staleFenceFixture struct {
 	t     *testing.T
 	db    *sql.DB
 	clock time.Time
-	queue ProjectorQueue
+	queue projectorqueue.ProjectorQueue
 	store IngestionStore
 }
 
@@ -52,7 +54,7 @@ func newStaleFenceFixture(t *testing.T) *staleFenceFixture {
 	t.Helper()
 	database := openClaimDeadlockProofDB(t, claimMaintenanceProofDSN(t), 6)
 	f := &staleFenceFixture{t: t, db: database, clock: time.Now().UTC(), store: NewIngestionStore(SQLDB{DB: database})}
-	f.queue = NewProjectorQueue(SQLDB{DB: database}, "projector", time.Minute)
+	f.queue = projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "projector", time.Minute)
 	f.queue.Now = func() time.Time { return f.clock }
 	f.queue.MaxAttempts = 3
 	return f
@@ -208,7 +210,7 @@ func reprojectScenario(variant reopenVariant) staleFenceScenario {
 			f.t.Fatalf("%s re-open reason = %q, want %q", variant.name, reason, telemetry.RefreshSkipReasonReconcileReprojected)
 		}
 		f.clock = time.Now().UTC().Add(3 * time.Minute) // past the re-open's visible_at
-		return w1, f.claim("w3"), projectorWorkItemID(scopeID, generationID)
+		return w1, f.claim("w3"), projectorqueue.ProjectorWorkItemID(scopeID, generationID)
 	}
 }
 
@@ -257,7 +259,7 @@ func (f *staleFenceFixture) currentHolderRow(workItemID string) (status string, 
 
 // runStaleFenceCells runs every stale operation against scenario, one fresh
 // scope per operation. The stale write must be rejected with
-// ErrProjectorClaimRejected and leave the current holder's row claimed at its
+// projectorqueue.ErrProjectorClaimRejected and leave the current holder's row claimed at its
 // attempt; the current holder's Heartbeat and Ack must then succeed.
 func runStaleFenceCells(t *testing.T, f *staleFenceFixture, name string, scenario staleFenceScenario) {
 	t.Helper()
@@ -265,8 +267,8 @@ func runStaleFenceCells(t *testing.T, f *staleFenceFixture, name string, scenari
 	for _, op := range staleFenceOps {
 		scopeID := fmt.Sprintf("f1-%s-%s-%d", name, op.name, time.Now().UnixNano())
 		stale, current, currentRow := scenario(f, scopeID)
-		if err := op.run(f, stale); !errors.Is(err, ErrProjectorClaimRejected) {
-			t.Errorf("%s/%s: stale holder (attempt %d) error = %v, want ErrProjectorClaimRejected",
+		if err := op.run(f, stale); !errors.Is(err, projectorqueue.ErrProjectorClaimRejected) {
+			t.Errorf("%s/%s: stale holder (attempt %d) error = %v, want projectorqueue.ErrProjectorClaimRejected",
 				name, op.name, stale.AttemptCount, err)
 		}
 		status, attempt, owner := f.currentHolderRow(currentRow)

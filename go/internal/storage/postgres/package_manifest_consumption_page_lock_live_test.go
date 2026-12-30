@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -47,7 +49,7 @@ func TestPackageManifestConsumptionScopeRebuildReleasesScopeBetweenPagesLive(t *
 	if err := insertReducerStyleFact(ctx, database, "reducer-style-fact", time.Second); err != nil {
 		t.Errorf("reducer-style fact insert for the scope while the rebuild is mid-scope: %v (want it to complete; the backfill must not block FOR KEY SHARE)", err)
 	}
-	if err := updateScopeRowLikeIngester(ctx, database, 200*time.Millisecond); !isPostgresLockNotAvailable(err) {
+	if err := updateScopeRowLikeIngester(ctx, database, 200*time.Millisecond); !projectorqueue.IsPostgresLockNotAvailable(err) {
 		t.Errorf("ingester-style scope-row update while a page is in flight = %v, want SQLSTATE 55P03 (the page must still exclude the sidecar writer)", err)
 	}
 
@@ -80,7 +82,7 @@ func TestPackageManifestConsumptionScopeRebuildLockTimeoutLeavesScopeUnreadyLive
 	}
 
 	err = runBackfillWithin(t, ctx, database, 15*time.Second, func() { _ = holder.Rollback() })
-	if !isPostgresLockNotAvailable(err) {
+	if !projectorqueue.IsPostgresLockNotAvailable(err) {
 		t.Fatalf("BackfillPackageManifestConsumptionKeys() behind a held scope row = %v, want SQLSTATE 55P03", err)
 	}
 	assertPackageManifestConsumptionBackfillCursor(t, ctx, database, "")
@@ -114,7 +116,7 @@ func TestPackageManifestConsumptionScopeRebuildResumesAfterPageFailureAndCancelL
 	// before it stay committed and the scope stays unready.
 	failing := holdPackageManifestConsumptionPageKey(t, ctx, database, 5*packageManifestConsumptionKeyBackfillBatchSize+11)
 	err := runBackfillWithin(t, ctx, database, 20*time.Second, func() { _ = failing.Rollback() })
-	if !isPostgresLockNotAvailable(err) {
+	if !projectorqueue.IsPostgresLockNotAvailable(err) {
 		t.Fatalf("BackfillPackageManifestConsumptionKeys() with page 6 blocked = %v, want SQLSTATE 55P03", err)
 	}
 	if got, want := countPackageManifestConsumptionKeys(t, ctx, database), 5*packageManifestConsumptionKeyBackfillBatchSize; got != want {

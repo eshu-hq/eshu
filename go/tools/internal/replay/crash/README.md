@@ -77,7 +77,7 @@ the snapshot is byte-stable. The real concurrent `SKIP LOCKED` claim path under
 genuine Postgres contention — lease expiry on the real wall clock, the attempt
 counter at the database — is intentionally **not** modeled here. That is the
 irreducible remainder owned by R-15's real-Postgres contention gate
-(`go/internal/storage/postgres/reducer_queue_contention_gate_test.go`, design doc
+(`go/internal/storage/postgres/queue/reducer/contention_gate_test.go`, design doc
 `4102` §10.1). This package does not claim to subsume it.
 
 ## Verifying a change

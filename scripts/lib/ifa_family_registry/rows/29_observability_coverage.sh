@@ -45,7 +45,7 @@ IFA_FAMILY_WAIT_STAGE[observability_coverage]="handler"
 # (DomainObservabilityCoverageMaterialization in
 # go/internal/reducer/contract/domain.go:111). The claim gate for this
 # domain is readiness-gated on canonical_nodes_committed/cloud_resource_uid
-# (go/internal/storage/postgres/reducer_queue_readiness_sql.go), published
+# (go/internal/storage/postgres/queue/reducer/readiness_sql.go), published
 # by the aws_resource_materialization reducer during Handle -- which reads
 # fact_records. The alarm edge additionally resolves against the EC2 node,
 # which commits under its OWN phase from ec2_instance_posture facts (an

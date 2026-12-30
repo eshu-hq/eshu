@@ -73,8 +73,6 @@ const SupplyChainImpactStableKeyFillMarker = evidence.SupplyChainImpactStableKey
 // SupplyChainImpactOwnerScopeFillV2Marker aliases the leaf declaration of the same name.
 const SupplyChainImpactOwnerScopeFillV2Marker = evidence.SupplyChainImpactOwnerScopeFillV2Marker
 
-const advisoryGroupProjectionCause = evidence.AdvisoryGroupProjectionCause
-
 var authorizedImpactAllowedKinds = evidence.AuthorizedImpactAllowedKinds
 
 var authorizedImpactExpectedKinds = evidence.AuthorizedImpactExpectedKinds

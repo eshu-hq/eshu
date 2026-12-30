@@ -11,12 +11,13 @@ import (
 	"sync/atomic"
 	"testing"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/scope"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 // passBootstrapBaselineFence passes every generation as a full one.
@@ -155,7 +156,7 @@ func TestBuildBootstrapProjectorWiresDeltaBaselineFence(t *testing.T) {
 	if deps.baselineFence == nil {
 		t.Fatal("baselineFence = nil, want the projector queue")
 	}
-	if _, ok := deps.baselineFence.(postgres.ProjectorQueue); !ok {
-		t.Fatalf("baselineFence type = %T, want postgres.ProjectorQueue", deps.baselineFence)
+	if _, ok := deps.baselineFence.(projectorqueue.ProjectorQueue); !ok {
+		t.Fatalf("baselineFence type = %T, want projectorqueue.ProjectorQueue", deps.baselineFence)
 	}
 }

@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
@@ -61,8 +63,8 @@ func (d *postCommitRewakeRecordingDB) QueryContext(ctx context.Context, query st
 // zero-watermark no-op, and best-effort error metering.
 func TestWinnersPostCommitWakeSurvivesCancelAndTimesOut(t *testing.T) {
 	t.Parallel()
-	if WinnersPostCommitWakeTimeout <= 0 || WinnersPostCommitWakeTimeout >= DefaultWaitingAuditInterval {
-		t.Fatalf("WinnersPostCommitWakeTimeout = %v, want (0, %v)", WinnersPostCommitWakeTimeout, DefaultWaitingAuditInterval)
+	if WinnersPostCommitWakeTimeout <= 0 || WinnersPostCommitWakeTimeout >= reducerqueue.DefaultWaitingAuditInterval {
+		t.Fatalf("WinnersPostCommitWakeTimeout = %v, want (0, %v)", WinnersPostCommitWakeTimeout, reducerqueue.DefaultWaitingAuditInterval)
 	}
 
 	t.Run("survives canceled caller", func(t *testing.T) {
@@ -73,8 +75,8 @@ func TestWinnersPostCommitWakeSurvivesCancelAndTimesOut(t *testing.T) {
 		instruments, reader := newEnqueueInstruments(t)
 		store := NewSupplyChainImpactWinnersStore(fake).WithInstruments(instruments)
 		store.wakeWinnersWaitsAfterCommit(ctx, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
-		if len(fake.queries) != 1 || fake.queries[0] != wakeWinnersWatermarkQuery {
-			t.Fatalf("queries = %q, want one wakeWinnersWatermarkQuery", fake.queries)
+		if len(fake.queries) != 1 || fake.queries[0] != reducerqueue.WakeWinnersWatermarkQuery {
+			t.Fatalf("queries = %q, want one reducerqueue.WakeWinnersWatermarkQuery", fake.queries)
 		}
 		if !fake.sawDeadline[0] || fake.sawCtxErr[0] != nil {
 			t.Fatalf("deadline=%v ctxErr=%v, want live bounded context", fake.sawDeadline[0], fake.sawCtxErr[0])
@@ -132,9 +134,9 @@ func TestWinnersPostCommitWakeSurvivesCancelAndTimesOut(t *testing.T) {
 // even if coarse errors, and bounds timeout.
 func TestRelationshipActivationPostCommitWakeSurvivesCancelAndContinuesOnError(t *testing.T) {
 	t.Parallel()
-	if RelationshipActivationPostCommitWakeTimeout <= 0 || RelationshipActivationPostCommitWakeTimeout >= DefaultWaitingAuditInterval {
+	if RelationshipActivationPostCommitWakeTimeout <= 0 || RelationshipActivationPostCommitWakeTimeout >= reducerqueue.DefaultWaitingAuditInterval {
 		t.Fatalf("RelationshipActivationPostCommitWakeTimeout = %v, want (0, %v)",
-			RelationshipActivationPostCommitWakeTimeout, DefaultWaitingAuditInterval)
+			RelationshipActivationPostCommitWakeTimeout, reducerqueue.DefaultWaitingAuditInterval)
 	}
 
 	t.Run("survives cancel and runs both wakes", func(t *testing.T) {
@@ -145,8 +147,8 @@ func TestRelationshipActivationPostCommitWakeSurvivesCancelAndContinuesOnError(t
 		store := NewRelationshipStore(fake)
 		store.wakeRelationshipActivationWaitsAfterCommit(ctx, "scope-1", "gen-1")
 		if len(fake.queries) != 2 ||
-			fake.queries[0] != reopenWaitingRowsQuery ||
-			fake.queries[1] != wakeNarrowedCorpusWaitsForScopeQuery {
+			fake.queries[0] != reducerqueue.ReopenWaitingRowsQuery ||
+			fake.queries[1] != reducerqueue.WakeNarrowedCorpusWaitsForScopeQuery {
 			t.Fatalf("queries = %d (%q), want coarse then narrowed", len(fake.queries), fake.queries)
 		}
 		for i := range fake.queries {
@@ -189,7 +191,7 @@ func TestPhaseWaitsPostCommitWakeRunsCoarseAndExactSurvivesCancel(t *testing.T) 
 		cancel()
 		fake := &postCommitRewakeRecordingDB{failOnIndex: -1, reopened: 1}
 		instruments, reader := newEnqueueInstruments(t)
-		WakePhaseWaitsAfterCommit(ctx, fake, instruments, enrolledBackwardEvidenceRow())
+		reducerqueue.WakePhaseWaitsAfterCommit(ctx, fake, instruments, enrolledBackwardEvidenceRow())
 		if len(fake.queries) != 2 {
 			t.Fatalf("queries = %d, want 2 (coarse + exact)", len(fake.queries))
 		}
@@ -212,7 +214,7 @@ func TestPhaseWaitsPostCommitWakeRunsCoarseAndExactSurvivesCancel(t *testing.T) 
 		t.Parallel()
 		fake := &postCommitRewakeRecordingDB{failOnIndex: 0, reopened: 1}
 		instruments, reader := newEnqueueInstruments(t)
-		WakePhaseWaitsAfterCommit(context.Background(), fake, instruments, enrolledBackwardEvidenceRow())
+		reducerqueue.WakePhaseWaitsAfterCommit(context.Background(), fake, instruments, enrolledBackwardEvidenceRow())
 		if len(fake.queries) != 2 {
 			t.Fatalf("queries = %d, want 2 (exact must still run after coarse error)", len(fake.queries))
 		}
@@ -231,7 +233,7 @@ func TestPhaseWaitsPostCommitWakeRunsCoarseAndExactSurvivesCancel(t *testing.T) 
 			ownGenerationPhaseRow("scope-1", "gen-1", gpphase.KeyspaceCodeEntitiesUID, gpphase.PhaseCanonicalNodesCommitted),
 			ownGenerationPhaseRow("scope-1", "gen-1", gpphase.KeyspaceCodeEntitiesUID, gpphase.PhaseCanonicalNodesCommitted),
 		}
-		WakePhaseWaitsAfterCommit(context.Background(), fake, nil, rows)
+		reducerqueue.WakePhaseWaitsAfterCommit(context.Background(), fake, nil, rows)
 		if len(fake.queries) != 1 {
 			t.Fatalf("queries = %d, want 1 (deduped coarse wake)", len(fake.queries))
 		}

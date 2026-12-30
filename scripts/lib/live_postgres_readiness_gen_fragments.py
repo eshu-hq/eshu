@@ -14,6 +14,7 @@ FRAGMENT_NAMES = (
     "live-tests-readiness-part4b.generated.yaml",
     "live-tests-readiness-part5.generated.yaml",
     "live-tests-readiness-part5b.generated.yaml",
+    "live-tests-readiness-part5c.generated.yaml",
     "live-tests-readiness-part6.generated.yaml",
     "live-tests-readiness-part7.generated.yaml",
 )
@@ -159,6 +160,9 @@ FRAGMENT_NAMES = (
 # eshu_search_document_delta_live_test.go push part4 to 502 lines, so the
 # fourth cut moves two entries earlier into part5 (part4 492 lines, part5 312
 # lines); eight fragments pinned.
+# Split for Wave 1A-L3 queue extraction: the moved queue live proofs sort
+# into the part5b range (112 rows, 562 lines), so a cut at the
+# active-indexes proof starts part5c; nine fragments pinned.
 # Moved for #8780 incremental indexing v2 (rebase onto post-#13386 main):
 # delta_chain_v2_live_test.go plus ingestion_unchanged_state_live_test.go push
 # part4 to 502 lines, so the fourth cut moves two entries earlier into part5
@@ -170,6 +174,7 @@ FRAGMENT_BOUNDARIES = (
     "go/internal/storage/postgres/generation_prior_check_live_test.go",
     "go/internal/storage/postgres/ingestion_unchanged_state_live_test.go",
     "go/internal/storage/postgres/pruned_generation_lock_order_live_test.go",
+    "go/internal/storage/postgres/reducer_queue_active_indexes_11941_live_test.go",
     "go/internal/storage/postgres/repository_retirements_go_evidence_contention_live_test.go",
     "go/internal/storage/postgres/supply_chain_impact_cve_chunks_live_test.go",
 )

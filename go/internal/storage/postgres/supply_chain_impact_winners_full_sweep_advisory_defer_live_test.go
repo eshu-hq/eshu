@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
@@ -164,15 +166,11 @@ INSERT INTO supply_chain_impact_winners_full_sweep
     (singleton, full_id, target_contract_version, s_start, supports_ready, batches_done, started_at, updated_at)
 VALUES (1, 1, 9, $1, TRUE, 1, $1, $2)`, firstDeferral.Add(-5*time.Minute), firstDeferral.Add(-time.Minute))
 
-	queue := ReducerQueue{
-		database:      SQLDB{DB: db},
-		LeaseOwner:    "sweep-defer-12030-reducer",
-		LeaseDuration: time.Minute,
-		RetryDelay:    time.Millisecond,
-		MaxAttempts:   3,
-		ClaimDomains:  []reducercontract.Domain{reducercontract.DomainAdvisoryGroupProjection},
-		Now:           func() time.Time { return queueClock },
-	}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "sweep-defer-12030-reducer", time.Minute)
+	queue.RetryDelay = time.Millisecond
+	queue.MaxAttempts = 3
+	queue.ClaimDomains = []reducercontract.Domain{reducercontract.DomainAdvisoryGroupProjection}
+	queue.Now = func() time.Time { return queueClock }
 	if _, err := queue.Enqueue(ctx, []runtime.ReducerIntent{{
 		ScopeID:      scopeID,
 		GenerationID: generationID,

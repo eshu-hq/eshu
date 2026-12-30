@@ -13,6 +13,9 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 )
@@ -71,7 +74,7 @@ func TestSupersedeFoldsPriorFailureClaimSweep(t *testing.T) {
 		pfInsertWork(t, database, "old-"+scopeID, scopeID, scopeID+"-gen-old", "projector", tc.seed)
 		pfInsertWork(t, database, "new-"+scopeID, scopeID, scopeID+"-gen-new", "projector", pfNeverFailed())
 	}
-	queue := NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
 	if _, ok, err := queue.Claim(context.Background()); err != nil || !ok {
 		t.Fatalf("Claim() ok=%v err=%v, want one newer-generation row claimed", ok, err)
 	}
@@ -115,7 +118,7 @@ func TestSupersedeFoldsPriorFailureClaimSupersededGeneration(t *testing.T) {
 		seedSupersededClaimScope(t, database, scopeID, row)
 		pfApplySeed(t, database, id, tc.seed)
 	}
-	queue := NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
 	if _, ok, err := queue.Claim(context.Background()); err != nil || ok {
 		t.Fatalf("Claim() ok=%v err=%v, want no claim of a retired generation", ok, err)
 	}
@@ -130,12 +133,12 @@ func TestSupersedeFoldsPriorFailureClaimSupersededGeneration(t *testing.T) {
 	}
 }
 
-// TestSupersedeFoldsPriorFailureAck covers site 2: ProjectorQueue.Ack of a
+// TestSupersedeFoldsPriorFailureAck covers site 2: projectorqueue.ProjectorQueue.Ack of a
 // newer generation supersedes older terminal-or-pending work.
 func TestSupersedeFoldsPriorFailureAck(t *testing.T) {
 	dsn := claimMaintenanceProofDSN(t)
 	database := openClaimDeadlockProofDB(t, dsn, 2)
-	queue := NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
 	for i, tc := range pfPresenceCases() {
 		scopeID := "pf-ack-" + tc.name
 		genStatus := "failed"
@@ -164,7 +167,7 @@ func TestSupersedeFoldsPriorFailureAck(t *testing.T) {
 func TestSupersedeFoldsPriorFailureHeartbeat(t *testing.T) {
 	dsn := claimMaintenanceProofDSN(t)
 	database := openClaimDeadlockProofDB(t, dsn, 2)
-	queue := NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
 	for _, tc := range []struct {
 		name                string
 		oldStatus, newState string
@@ -183,7 +186,7 @@ func TestSupersedeFoldsPriorFailureHeartbeat(t *testing.T) {
 		},
 		{
 			"own_generation_superseded_carrying_retry", "superseded", "active", pfWithLease(pfRetrying(), "running", "claimer", time.Minute), true,
-			projectorHeartbeatGenerationSupersededClass, "running projector work stopped: generation already superseded", "superseded",
+			projectorqueue.ProjectorHeartbeatGenerationSupersededClass, "running projector work stopped: generation already superseded", "superseded",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -208,7 +211,7 @@ func TestSupersedeFoldsPriorFailureHeartbeat(t *testing.T) {
 func TestSupersedeFoldsPriorFailureAckRefusal(t *testing.T) {
 	dsn := claimMaintenanceProofDSN(t)
 	database := openClaimDeadlockProofDB(t, dsn, 2)
-	queue := NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
 	for _, tc := range []pfCase{
 		{"claimed_carrying_retry", pfWithLease(pfRetrying(), "claimed", "claimer", time.Minute), true},
 		{"claimed_never_failed", pfWithLease(pfNeverFailed(), "claimed", "claimer", time.Minute), false},
@@ -222,7 +225,7 @@ func TestSupersedeFoldsPriorFailureAckRefusal(t *testing.T) {
 				t.Fatalf("Ack() error = %v, want ErrWorkSuperseded", err)
 			}
 			pfAssertSuperseded(t, pfRead(t, database, "old-"+scopeID),
-				tc.want(projectorAckGenerationSupersededClass, "projector ack refused: generation already superseded", map[string]any{
+				tc.want(projectorqueue.ProjectorAckGenerationSupersededClass, "projector ack refused: generation already superseded", map[string]any{
 					"scope_id": scopeID, "work_item_id": "old-" + scopeID, "generation_id": scopeID + "-gen-old",
 				}), tc.seed)
 		})
@@ -231,7 +234,7 @@ func TestSupersedeFoldsPriorFailureAckRefusal(t *testing.T) {
 
 // TestSupersedeFoldsPriorFailureReducerClaim covers site 5: the reducer
 // inactive-generation sweep. Since #10863 the sweep runs standalone; both
-// ReducerQueue.Claim and ClaimBatch first fence the stale rows at hand-out
+// reducerqueue.ReducerQueue.Claim and ClaimBatch first fence the stale rows at hand-out
 // (writing nothing), then one sweep pass folds and terminalizes them.
 func TestSupersedeFoldsPriorFailureReducerClaim(t *testing.T) {
 	dsn := claimMaintenanceProofDSN(t)
@@ -244,7 +247,7 @@ func TestSupersedeFoldsPriorFailureReducerClaim(t *testing.T) {
 				pfSeedScope(t, database, scopeID, "superseded", "active")
 				pfInsertWork(t, database, "old-"+scopeID, scopeID, scopeID+"-gen-old", "reducer", tc.seed)
 			}
-			queue := NewReducerQueue(SQLDB{DB: database}, "reducer-claimer", time.Minute)
+			queue := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "reducer-claimer", time.Minute)
 			var err error
 			if mode == "claim" {
 				_, _, err = queue.Claim(context.Background())

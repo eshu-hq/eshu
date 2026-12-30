@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
@@ -294,7 +296,7 @@ func runEnqueueAdvisoryGroupsCommand(ctx context.Context, args []string, stdout,
 	}
 	_, _ = fmt.Fprintf(stdout, "winners rebuild before enqueue: inserted=%d updated=%d deleted=%d unchanged=%d\n", inserted, updated, deleted, unchanged)
 
-	queue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, "ifa-enqueue-advisory-groups", time.Minute)
+	queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "ifa-enqueue-advisory-groups", time.Minute)
 	enqueuer := postgres.NewAdvisoryGroupProjectionEnqueuer(queue)
 	origin := reducercontract.Intent{
 		ScopeID:      o.scopeID,

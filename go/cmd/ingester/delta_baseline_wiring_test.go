@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"testing"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -25,8 +27,8 @@ func TestBuildIngesterProjectorServiceWiresDeltaBaselineFence(t *testing.T) {
 	if service.DeltaBaselineFence == nil {
 		t.Fatal("DeltaBaselineFence = nil, want the projector queue")
 	}
-	if _, ok := service.DeltaBaselineFence.(postgres.ProjectorQueue); !ok {
-		t.Fatalf("DeltaBaselineFence type = %T, want postgres.ProjectorQueue", service.DeltaBaselineFence)
+	if _, ok := service.DeltaBaselineFence.(projectorqueue.ProjectorQueue); !ok {
+		t.Fatalf("DeltaBaselineFence type = %T, want projectorqueue.ProjectorQueue", service.DeltaBaselineFence)
 	}
 }
 
@@ -39,8 +41,8 @@ func TestBuildIngesterProjectorServiceWiresWriteMarker(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildIngesterProjectorService() = %v", err)
 	}
-	if _, ok := service.WriteMarker.(postgres.ProjectorQueue); !ok {
-		t.Fatalf("WriteMarker type = %T, want postgres.ProjectorQueue", service.WriteMarker)
+	if _, ok := service.WriteMarker.(projectorqueue.ProjectorQueue); !ok {
+		t.Fatalf("WriteMarker type = %T, want projectorqueue.ProjectorQueue", service.WriteMarker)
 	}
 }
 
@@ -94,9 +96,9 @@ func TestBuildIngesterProjectorServiceWiresConfigStateDriftTrigger(t *testing.T)
 	if err != nil {
 		t.Fatalf("buildIngesterProjectorService() = %v", err)
 	}
-	pq, ok := service.WorkSource.(postgres.ProjectorQueue)
+	pq, ok := service.WorkSource.(projectorqueue.ProjectorQueue)
 	if !ok {
-		t.Fatalf("WorkSource type = %T, want postgres.ProjectorQueue", service.WorkSource)
+		t.Fatalf("WorkSource type = %T, want projectorqueue.ProjectorQueue", service.WorkSource)
 	}
 	trigger, ok := pq.ConfigStateDriftTrigger.(postgres.ConfigStateDriftRuntimeTrigger)
 	if !ok {

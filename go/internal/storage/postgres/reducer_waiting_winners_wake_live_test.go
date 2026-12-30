@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
@@ -98,12 +100,12 @@ func winnersSatisfactionForClaimed(
 	t *testing.T, ctx context.Context, db *sql.DB, intent reducercontract.Intent,
 ) bool {
 	t.Helper()
-	entry := WaitingDeferralByClass()[advisorygroup.WinnersWatermarkNotReadyFailureClass]
-	keyJSON, ok := waitingKeyFor(intent, entry)
+	entry := reducerqueue.WaitingDeferralByClass()[advisorygroup.WinnersWatermarkNotReadyFailureClass]
+	keyJSON, ok := reducerqueue.WaitingKeyFor(intent, entry)
 	if !ok {
 		t.Fatalf("no wait key for claimed intent %+v", intent)
 	}
-	satisfied, err := waitingSatisfiedForIntent(ctx, SQLDB{DB: db}, intent, entry, keyJSON, time.Now().UTC())
+	satisfied, err := reducerqueue.WaitingSatisfiedForIntent(ctx, SQLDB{DB: db}, intent, entry, keyJSON, time.Now().UTC())
 	if err != nil {
 		t.Fatalf("satisfaction recheck: %v", err)
 	}
@@ -204,8 +206,8 @@ func TestWinnersAuditReopenedWaitConvergesOnNextTickLive(t *testing.T) {
 	seedWinnersWatermark(t, ctx, base, covering)
 
 	// The 5-minute audit pass: the provider committed, so it reopens.
-	reopened, reconciled, missed, err := AuditWaitingItems(
-		ctx, SQLDB{DB: base}, nil, time.Now().UTC(), DefaultWaitingAuditInterval, 100)
+	reopened, reconciled, missed, err := reducerqueue.AuditWaitingItems(
+		ctx, SQLDB{DB: base}, nil, time.Now().UTC(), reducerqueue.DefaultWaitingAuditInterval, 100)
 	if err != nil {
 		t.Fatalf("audit: %v", err)
 	}

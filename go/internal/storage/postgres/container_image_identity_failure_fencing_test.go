@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
@@ -19,12 +21,8 @@ func TestReducerQueueFailContainerImageIdentityBindsTerminalAttempt(t *testing.T
 
 	now := time.Date(2026, time.July, 30, 19, 0, 0, 0, time.UTC)
 	db := &fakeExecQueryer{}
-	queue := ReducerQueue{
-		database:      db,
-		LeaseOwner:    "reducer",
-		LeaseDuration: time.Minute,
-		Now:           func() time.Time { return now },
-	}
+	queue := reducerqueue.NewReducerQueue(db, "reducer", time.Minute)
+	queue.Now = func() time.Time { return now }
 	intent := reducercontract.Intent{
 		IntentID:     "container-image-identity-fail-terminal",
 		Domain:       reducer.DomainContainerImageIdentity,
@@ -63,15 +61,11 @@ func TestReducerQueueFailContainerImageIdentityBindsRetryAttempt(t *testing.T) {
 
 	now := time.Date(2026, time.July, 30, 19, 1, 0, 0, time.UTC)
 	db := &fakeExecQueryer{}
-	queue := ReducerQueue{
-		database:       db,
-		LeaseOwner:     "reducer",
-		LeaseDuration:  time.Minute,
-		RetryDelay:     time.Second,
-		MaxAttempts:    3,
-		JitterFraction: 0,
-		Now:            func() time.Time { return now },
-	}
+	queue := reducerqueue.NewReducerQueue(db, "reducer", time.Minute)
+	queue.RetryDelay = time.Second
+	queue.MaxAttempts = 3
+	queue.JitterFraction = 0
+	queue.Now = func() time.Time { return now }
 	intent := reducercontract.Intent{
 		IntentID:     "container-image-identity-fail-retry",
 		Domain:       reducer.DomainContainerImageIdentity,
@@ -110,7 +104,7 @@ func TestReducerQueueFailContainerImageIdentityBindsRetryAttempt(t *testing.T) {
 func TestContainerImageIdentityClaimQueriesDispatchEpochTrigger(t *testing.T) {
 	t.Parallel()
 
-	for _, query := range []string{claimReducerWorkBatchQuery} {
+	for _, query := range []string{reducerqueue.ClaimReducerWorkBatchQuery} {
 		for _, want := range []string{
 			"SET status = 'claimed'",
 			"WHEN work.domain = 'container_image_identity'",

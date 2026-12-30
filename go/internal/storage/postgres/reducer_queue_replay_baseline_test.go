@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -49,14 +51,10 @@ func TestReducerQueueFailRetriesFirstCountingFailureAfterReplay(t *testing.T) {
 
 	now := time.Date(2026, time.December, 1, 12, 0, 0, 0, time.UTC)
 	db := &fakeExecQueryer{}
-	queue := ReducerQueue{
-		database:      db,
-		LeaseOwner:    "reducer-1",
-		LeaseDuration: time.Minute,
-		RetryDelay:    2 * time.Minute,
-		MaxAttempts:   3,
-		Now:           func() time.Time { return now },
-	}
+	queue := reducerqueue.NewReducerQueue(db, "reducer-1", time.Minute)
+	queue.RetryDelay = 2 * time.Minute
+	queue.MaxAttempts = 3
+	queue.Now = func() time.Time { return now }
 
 	if err := queue.Fail(context.Background(), replayBaselineIntent(), replayBaselineCountingError{}); err != nil {
 		t.Fatalf("Fail() error = %v, want nil", err)
@@ -79,14 +77,10 @@ func TestReducerQueueFailReplayBackoffMatchesNewRow(t *testing.T) {
 	nextAttempt := func(intent reducercontract.Intent) time.Time {
 		t.Helper()
 		db := &fakeExecQueryer{}
-		queue := ReducerQueue{
-			database:      db,
-			LeaseOwner:    "reducer-1",
-			LeaseDuration: time.Minute,
-			RetryDelay:    2 * time.Minute,
-			MaxAttempts:   10,
-			Now:           func() time.Time { return now },
-		}
+		queue := reducerqueue.NewReducerQueue(db, "reducer-1", time.Minute)
+		queue.RetryDelay = 2 * time.Minute
+		queue.MaxAttempts = 10
+		queue.Now = func() time.Time { return now }
 		if err := queue.Fail(context.Background(), intent, replayBaselineCountingError{}); err != nil {
 			t.Fatalf("Fail() error = %v, want nil", err)
 		}
@@ -122,9 +116,9 @@ func TestReducerQueueFailReplayBackoffMatchesNewRow(t *testing.T) {
 func TestReducerQueueRetryBaselineDifferential(t *testing.T) {
 	t.Parallel()
 
-	queue := ReducerQueue{MaxAttempts: 3}
+	queue := reducerqueue.ReducerQueue{MaxAttempts: 3}
 	decide := func(attempts, baseline int) bool {
-		return queue.retryable(replayBaselineCountingError{}, "", reducercontract.Intent{
+		return queue.Retryable(replayBaselineCountingError{}, "", reducercontract.Intent{
 			AttemptCount:          attempts,
 			ReplayAttemptBaseline: baseline,
 		})
@@ -178,9 +172,9 @@ func TestScanReducerIntentReadsReplayBaseline(t *testing.T) {
 	if !rows.Next() {
 		t.Fatal("staged row: want Next true")
 	}
-	intent, err := scanReducerIntent(rows)
+	intent, err := reducerqueue.ScanReducerIntent(rows)
 	if err != nil {
-		t.Fatalf("scanReducerIntent: %v", err)
+		t.Fatalf("reducerqueue.ScanReducerIntent: %v", err)
 	}
 	if intent.AttemptCount != 4 {
 		t.Fatalf("intent.AttemptCount = %d, want 4", intent.AttemptCount)
@@ -196,7 +190,7 @@ func TestScanReducerIntentReadsReplayBaseline(t *testing.T) {
 func TestClaimBatchQuerySelectsReplayBaseline(t *testing.T) {
 	t.Parallel()
 
-	if !strings.Contains(claimReducerWorkBatchQuery, "work.replay_attempt_baseline") {
+	if !strings.Contains(reducerqueue.ClaimReducerWorkBatchQuery, "work.replay_attempt_baseline") {
 		t.Fatalf("batch claim query must select work.replay_attempt_baseline")
 	}
 }
@@ -209,7 +203,7 @@ var attemptResetZeroPattern = regexp.MustCompile(`(?is)(?:\bSET\s+|,\s*|\A\s*)at
 
 // factWorkItemsOrSetListPattern scopes the baseline-reset guard to statements
 // touching fact_work_items or bare SET-list fragments (like
-// ReopenSucceededReducerSetClause).
+// reducerqueue.ReopenSucceededReducerSetClause).
 var factWorkItemsOrSetListPattern = regexp.MustCompile(`(?i)(\bfact_work_items\b|^\s*status\s*=\s*'pending'\s*,)`)
 
 // nonFactWorkItemsAttemptTables names non-fact_work_items tables whose own
@@ -324,13 +318,13 @@ func TestEveryReducerAttemptResetAlsoResetsReplayBaseline(t *testing.T) {
 	}
 
 	resets := map[string]string{
-		"ReopenSucceededReducerSetClause":                  ReopenSucceededReducerSetClause(telemetry.RequeueReasonMaintenanceReopen),
-		"scheduleCrossScopeMaterializationReplayQuery":     scheduleCrossScopeMaterializationReplayQuery,
-		"scheduleWorkloadMaterializationDigestReplayQuery": scheduleWorkloadMaterializationDigestReplayQuery,
-		"retouchReducerWorkItemQuery":                      retouchReducerWorkItemQuery,
-		"scheduleWorkloadMaterializationFencedReplayQuery": scheduleWorkloadMaterializationFencedReplayQuery,
-		"reopenSupplyChainImpactHolderQuery()":             reopenSupplyChainImpactHolderQuery(),
-		"serviceCatalogRuntimeRetriggerCTEs":               serviceCatalogRuntimeRetriggerCTEs,
+		"reducerqueue.ReopenSucceededReducerSetClause":                  reducerqueue.ReopenSucceededReducerSetClause(telemetry.RequeueReasonMaintenanceReopen),
+		"reducerqueue.ScheduleCrossScopeMaterializationReplayQuery":     reducerqueue.ScheduleCrossScopeMaterializationReplayQuery,
+		"reducerqueue.ScheduleWorkloadMaterializationDigestReplayQuery": reducerqueue.ScheduleWorkloadMaterializationDigestReplayQuery,
+		"reducerqueue.RetouchReducerWorkItemQuery":                      reducerqueue.RetouchReducerWorkItemQuery,
+		"reducerqueue.ScheduleWorkloadMaterializationFencedReplayQuery": reducerqueue.ScheduleWorkloadMaterializationFencedReplayQuery,
+		"reopenSupplyChainImpactHolderQuery()":                          reopenSupplyChainImpactHolderQuery(),
+		"reducerqueue.ServiceCatalogRuntimeRetriggerCTEs":               reducerqueue.ServiceCatalogRuntimeRetriggerCTEs,
 	}
 	for name, statement := range resets {
 		if !strings.Contains(statement, "attempt_count") {

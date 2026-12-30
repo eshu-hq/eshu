@@ -131,7 +131,7 @@ func (l CorrelatedWorkloadProjectionInputLoader) deferUnlessReadyForBulkLoad(
 //
 // Registered as a non-counting reducer retry class
 // (nonCountingReducerRetryFailureClasses in
-// go/internal/storage/postgres/reducer_queue_readiness_sql.go): the load is
+// go/internal/storage/postgres/queue/reducer/readiness_sql.go): the load is
 // waiting on upstream resolution, not failing on its own merits. Without this
 // gate the loader merges the generation-pinned own-scope read with an empty
 // by-repos read while the generation is retired-or-pending and workload

@@ -157,7 +157,7 @@ func (s Service) recordReducerResult(ctx context.Context, intent reducercontract
 const executionStatusDeferred = "deferred"
 
 // defaultRetryMaxAttempts mirrors the queue's attempt budget when
-// Service.RetryMaxAttempts is unset (postgres.ReducerQueue.maxAttempts).
+// Service.RetryMaxAttempts is unset (reducerqueue.ReducerQueue.maxAttempts).
 const defaultRetryMaxAttempts = 3
 
 // isDeferredFailure reports whether a failed execution is a wait the queue

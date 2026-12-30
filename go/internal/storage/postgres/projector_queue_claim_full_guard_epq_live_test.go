@@ -12,6 +12,8 @@ import (
 	"database/sql"
 	"testing"
 	"time"
+
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 )
 
 // fullGuardRaceScope seeds the #7473 cross-snapshot race: scope-s holds the
@@ -57,13 +59,13 @@ func TestProjectorClaimDropsFullHolderClaimedAfterSnapshot(t *testing.T) {
 	}
 	done := make(chan claimResult, 1)
 	go func() {
-		queue := NewProjectorQueue(SQLDB{DB: paused}, "worker-b", time.Minute)
+		queue := projectorqueue.NewProjectorQueue(SQLDB{DB: paused}, "worker-b", time.Minute)
 		work, ok, err := queue.Claim(context.Background())
 		done <- claimResult{work.Generation.GenerationID, ok, err}
 	}()
 	waitForPausedClaimer(t, dsn)
 
-	racer := NewProjectorQueue(SQLDB{DB: database}, "worker-a", time.Minute)
+	racer := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "worker-a", time.Minute)
 	work, ok, err := racer.Claim(context.Background())
 	if err != nil || !ok || work.Generation.GenerationID != "gen-s1" {
 		t.Fatalf("racing Claim() = (%q, %v, %v), want gen-s1", work.Generation.GenerationID, ok, err)
@@ -112,14 +114,14 @@ func TestProjectorClaimFullGuardAgreesWithFenceAcrossClocks(t *testing.T) {
 	}
 	done := make(chan claimResult, 1)
 	go func() {
-		queue := NewProjectorQueue(SQLDB{DB: paused}, "worker-b", time.Minute)
+		queue := projectorqueue.NewProjectorQueue(SQLDB{DB: paused}, "worker-b", time.Minute)
 		queue.Now = func() time.Time { return at }
 		work, ok, err := queue.Claim(context.Background())
 		done <- claimResult{work.Generation.GenerationID, ok, err}
 	}()
 	waitForPausedClaimer(t, dsn)
 
-	racer := NewProjectorQueue(SQLDB{DB: database}, "worker-a", time.Minute)
+	racer := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "worker-a", time.Minute)
 	racer.Now = func() time.Time { return at.Add(10 * time.Second) }
 	work, ok, err := racer.Claim(context.Background())
 	if err != nil || !ok || work.Generation.GenerationID != "gen-s1" {

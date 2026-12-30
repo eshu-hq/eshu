@@ -36,7 +36,7 @@ import (
 // and wait-row INSERTs in one db.Beginner transaction, and failIntent can only
 // discover a non-Beginner database at the first deferral; this check moves
 // that discovery to service construction. It lives on the reducer service's
-// startup path, not in postgres.NewReducerQueue, because the enqueue-only
+// startup path, not in reducerqueue.NewReducerQueue, because the enqueue-only
 // constructors in cmd/ifa, cmd/projector, cmd/bootstrap-index, and the waiting
 // auditor share NewReducerQueue and never park.
 func requireAtomicParkDatabase(database pgdb.ExecQueryer) error {

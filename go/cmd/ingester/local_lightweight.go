@@ -10,10 +10,11 @@ import (
 	"strings"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	reduceradmission "github.com/eshu-hq/eshu/go/internal/reducer/admission"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -69,7 +70,7 @@ func ingesterAdmissionIntentWriter(
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) (runtime.ReducerIntentWriter, error) {
-	inner := reducerIntentWriterForProfile(getenv, postgres.NewReducerQueue(database, "ingester", time.Minute))
+	inner := reducerIntentWriterForProfile(getenv, reducerqueue.NewReducerQueue(database, "ingester", time.Minute))
 	if ingesterLocalLightweight(getenv) {
 		return inner, nil
 	}

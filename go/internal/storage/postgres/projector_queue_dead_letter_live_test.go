@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -29,7 +31,7 @@ type deadLetterOutcome struct {
 func (p *reprojectProof) failNextProjectorWork(generation string) {
 	p.t.Helper()
 	ctx := context.Background()
-	queue := NewProjectorQueue(SQLDB{DB: p.db}, "dead-letter-proof", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: p.db}, "dead-letter-proof", time.Minute)
 	work, ok, err := queue.Claim(ctx)
 	if err != nil || !ok || work.Generation.GenerationID != generation {
 		p.t.Fatalf("claim = %q ok=%v err=%v, want %s", work.Generation.GenerationID, ok, err, generation)
@@ -93,7 +95,7 @@ func TestProjectorDeadLetterGuardCellsLive(t *testing.T) {
 		p.project()
 		p.commit(p.generation("gen-r", "hint-a", "sha-a", "interval_elapsed"))
 		ctx := context.Background()
-		queue := NewProjectorQueue(SQLDB{DB: p.db}, "dead-letter-proof", time.Minute)
+		queue := projectorqueue.NewProjectorQueue(SQLDB{DB: p.db}, "dead-letter-proof", time.Minute)
 		work, ok, err := queue.Claim(ctx)
 		if err != nil || !ok || work.Generation.GenerationID != "gen-a" {
 			t.Fatalf("claim = %q ok=%v err=%v, want gen-a", work.Generation.GenerationID, ok, err)
@@ -220,7 +222,7 @@ WHERE work_item_id LIKE 'refinalize\_%' AND generation_id = 'gen-a' AND status =
 type siblingHolders struct {
 	t                  *testing.T
 	p                  *reprojectProof
-	queue              ProjectorQueue
+	queue              projectorqueue.ProjectorQueue
 	canonical, sibling string
 }
 
@@ -244,8 +246,8 @@ WHERE stage = 'projector' AND generation_id = 'gen-a' AND status = 'pending'`)
 		t.Fatalf("seed two owned rows = %d (%v), want the canonical and the refinalize_ row", n, err)
 	}
 	return &siblingHolders{
-		t: t, p: p, queue: NewProjectorQueue(SQLDB{DB: p.db}, "dead-letter-proof", time.Minute),
-		canonical: projectorWorkItemID(p.scope.ScopeID, "gen-a"),
+		t: t, p: p, queue: projectorqueue.NewProjectorQueue(SQLDB{DB: p.db}, "dead-letter-proof", time.Minute),
+		canonical: projectorqueue.ProjectorWorkItemID(p.scope.ScopeID, "gen-a"),
 		sibling:   "refinalize_" + p.scope.ScopeID + "_gen-a",
 	}
 }

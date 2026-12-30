@@ -26,9 +26,11 @@ LEG_FILES = {
     "freshness-a": ("freshness_links_a.jsonl",),
     "freshness-b": ("freshness_links_b.jsonl",),
     "ack": ("ack_family.jsonl",),
+    "ack-reducer": ("ack_family_reducer.jsonl",),
     "bulk": tuple(f"{group}.jsonl" for group in MODULE.PACKAGES
                   if group not in {"freshness_links_scale", "freshness_links_a",
                                    "freshness_links_b", "ack_family",
+                                   "ack_family_reducer",
                                    *MODULE.STORAGE_GROUPS,
                                    *MODULE.READINESS_GROUPS}),
     "storage": tuple(f"{group}.jsonl" for group in MODULE.PACKAGES
@@ -265,6 +267,27 @@ class ScheduledRerunTest(unittest.TestCase):
                 os.environ["GITHUB_RUN_ATTEMPT"] = "0"
                 with self.assertRaisesRegex(ValueError, "run attempt"):
                     MODULE.verify_hosted_environment(manifest)
+
+    def test_artifact_legs_and_bulk_groups_match_workflow_uploads(self) -> None:
+        import postgres_scheduled_artifacts as artifacts
+        workflow = MODULE.expand_actions(
+            (ROOT / MODULE.WORKFLOW).read_text(encoding="utf-8"), ROOT)
+        uploaded_legs = set(re.findall(
+            r"name:\s*scheduled-proof-streams-([a-z-]+)-\$\{\{", workflow))
+        self.assertEqual(uploaded_legs, set(LEG_FILES))
+        self.assertEqual(
+            set(artifacts.LEG_FILES) | {"bulk", "storage", "readiness"},
+            uploaded_legs,
+        )
+        self.assertIn("ack_family_reducer", artifacts.NON_BULK_GROUPS)
+        self.assertNotIn("ack_family_reducer.jsonl", LEG_FILES["bulk"])
+        self.assertEqual(artifacts.LEG_FILES["ack-reducer"], ("ack_family_reducer.jsonl",))
+        for leg in uploaded_legs:
+            self.assertIsNotNone(
+                artifacts.ARTIFACT_NAME.fullmatch(
+                    f"scheduled-proof-streams-{leg}-123-1"),
+                f"ARTIFACT_NAME did not match uploaded leg {leg}",
+            )
 
 
 if __name__ == "__main__":

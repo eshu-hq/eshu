@@ -8,6 +8,9 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -132,21 +135,13 @@ func TestProofDomainWorkloadIdentityFlowsCollectorToReducerIntent(t *testing.T) 
 		t.Fatalf("collector service Run() error = %v, want nil", err)
 	}
 
-	projectorQueue := ProjectorQueue{
-		database:      db,
-		LeaseOwner:    "projector-1",
-		LeaseDuration: time.Minute,
-		Now:           func() time.Time { return now },
-	}
+	projectorQueue := projectorqueue.NewProjectorQueue(db, "projector-1", time.Minute)
+	projectorQueue.Now = func() time.Time { return now }
 	factStore := NewFactStore(db)
 	canonicalWriter := &recordingCanonicalWriter{}
 	contentWriter := &recordingContentWriter{}
-	reducerQueue := ReducerQueue{
-		database:      db,
-		LeaseOwner:    "reducer-1",
-		LeaseDuration: time.Minute,
-		Now:           func() time.Time { return now },
-	}
+	reducerQueue := reducerqueue.NewReducerQueue(db, "reducer-1", time.Minute)
+	reducerQueue.Now = func() time.Time { return now }
 	projectorRuntime := runtime.Runtime{
 		CanonicalWriter: canonicalWriter,
 		ContentWriter:   contentWriter,

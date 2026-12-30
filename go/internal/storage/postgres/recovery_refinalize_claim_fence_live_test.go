@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"github.com/eshu-hq/eshu/go/internal/recovery"
@@ -54,7 +56,7 @@ func TestRefinalizeRetirementBlocksReducerClaimBatchUntilCommit(t *testing.T) {
 				t.Fatalf("open dedicated claim connection: %v", err)
 			}
 			defer func() { _ = claimConn.Close() }()
-			queue := NewReducerQueue(claimFenceConn{Conn: claimConn}, "claim-fence-worker", time.Minute)
+			queue := reducerqueue.NewReducerQueue(claimFenceConn{Conn: claimConn}, "claim-fence-worker", time.Minute)
 			queue.ClaimDomain = reducer.DomainCodeCallMaterialization
 			// ClaimBatch uses FOR UPDATE SKIP LOCKED, so while recovery holds
 			// FOR NO KEY UPDATE on workItemID it must skip the fenced row

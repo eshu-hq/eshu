@@ -21,6 +21,7 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	dbpkg "github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
@@ -99,8 +100,8 @@ func (d supportsSettledDB) QueryContext(ctx context.Context, query string, args 
 	return d.SQLDB.QueryContext(ctx, query, args...)
 }
 
-func fanOutLiveQueue(db *sql.DB) postgres.ReducerQueue {
-	queue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, fanOutLiveOwner, time.Minute)
+func fanOutLiveQueue(db *sql.DB) reducerqueue.ReducerQueue {
+	queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, fanOutLiveOwner, time.Minute)
 	queue.RetryDelay = time.Second
 	queue.MaxAttempts = 5
 	queue.ClaimDomains = []reducercontract.Domain{reducercontract.DomainSupplyChainImpact}

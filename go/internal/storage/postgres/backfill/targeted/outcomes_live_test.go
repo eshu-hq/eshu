@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -296,12 +298,12 @@ VALUES ('git:dep', 'dep-1', 'stale-fingerprint', $1) ON CONFLICT (scope_id, gene
 }
 
 // failGenerationThroughProjector fails the running projector item of
-// (scopeID, generationID) through the real postgres.ProjectorQueue.Fail path, which
+// (scopeID, generationID) through the real projectorqueue.ProjectorQueue.Fail path, which
 // nulls the scope's active pointer when the failed generation is the active
 // one, and asserts the pointer is NULL afterwards.
 func failGenerationThroughProjector(t *testing.T, ctx context.Context, database *sql.DB, scopeID, generationID string) {
 	t.Helper()
-	queue := postgres.NewProjectorQueue(postgres.SQLDB{DB: database}, "proof-worker", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "proof-worker", time.Minute)
 	queue.Now = func() time.Time { return targetedDiffBase.Add(100 * time.Minute) }
 	work := projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: scopeID},
@@ -310,7 +312,7 @@ func failGenerationThroughProjector(t *testing.T, ctx context.Context, database 
 		AttemptCount: 1,
 	}
 	if err := queue.Fail(ctx, work, errors.New("injected terminal projection failure")); err != nil {
-		t.Fatalf("postgres.ProjectorQueue.Fail: %v", err)
+		t.Fatalf("projectorqueue.ProjectorQueue.Fail: %v", err)
 	}
 	var pointer sql.NullString
 	if err := database.QueryRowContext(ctx,

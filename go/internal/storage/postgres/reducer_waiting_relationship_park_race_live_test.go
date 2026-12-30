@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
@@ -63,7 +65,7 @@ func requireRelationshipWaiterWoken(
 // TestWaitingRelationshipActivationParkInterleaveLive proves that both coarse
 // and narrowed relationship_generation_active waits are reopened after an
 // activation commits even when the activation's transaction stays open past
-// narrowedParkRendezvousTimeout (so the #11256 park rendezvous degrades and
+// reducerqueue.NarrowedParkRendezvousTimeout (so the #11256 park rendezvous degrades and
 // the park's satisfaction re-check misses the uncommitted activation), plus
 // both unheld orders (#11250).
 func TestWaitingRelationshipActivationParkInterleaveLive(t *testing.T) {
@@ -96,7 +98,7 @@ func TestWaitingRelationshipActivationParkInterleaveLive(t *testing.T) {
 		}
 
 		// Claim and park while the activation holds its transaction open past
-		// narrowedParkRendezvousTimeout (3s): lockInflightOwnGateConsumersSQL
+		// reducerqueue.NarrowedParkRendezvousTimeout (3s): lockInflightOwnGateConsumersSQL
 		// only locked already-claimed rows, so a fresh claim inside the window
 		// parks cleanly, its #11256 rendezvous degrades at 3s, and its re-check
 		// misses the uncommitted activation.
@@ -319,7 +321,7 @@ func runRelationshipActivationContentionRound(t *testing.T, ctx context.Context,
 	deadlocksBefore := databaseDeadlocks(t, ctx, base)
 	errs := &contentionErrors{}
 
-	parkQueues := make([]ReducerQueue, totalWaiters)
+	parkQueues := make([]reducerqueue.ReducerQueue, totalWaiters)
 	for i := range totalWaiters {
 		parkQueues[i] = newOwnGateQueue(pingedFairnessDB(t, ctx, targetDSN), &clock, reducer.DomainWorkloadMaterialization)
 	}
@@ -383,7 +385,7 @@ func runRelationshipActivationContentionRound(t *testing.T, ctx context.Context,
 	stopAudit := make(chan struct{})
 	var audit sync.WaitGroup
 	ackContentionLoop(&audit, stopAudit, errs, "audit", func() error {
-		_, _, _, err := AuditWaitingItems(ctx, auditDB, nil, time.Now().UTC(), DefaultWaitingAuditInterval, 100)
+		_, _, _, err := reducerqueue.AuditWaitingItems(ctx, auditDB, nil, time.Now().UTC(), reducerqueue.DefaultWaitingAuditInterval, 100)
 		return err
 	})
 
@@ -452,7 +454,7 @@ func runRelationshipActivationContentionRound(t *testing.T, ctx context.Context,
 			t.Errorf("waiter %s attempt_count = %d, want 1", spec.id, got.attempts)
 		}
 	}
-	reopened, _, _, err := AuditWaitingItems(ctx, SQLDB{DB: base}, nil, time.Now().UTC(), DefaultWaitingAuditInterval, 100)
+	reopened, _, _, err := reducerqueue.AuditWaitingItems(ctx, SQLDB{DB: base}, nil, time.Now().UTC(), reducerqueue.DefaultWaitingAuditInterval, 100)
 	if err != nil {
 		t.Fatalf("final audit: %v", err)
 	}

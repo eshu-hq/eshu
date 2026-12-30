@@ -9,6 +9,9 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -21,8 +24,8 @@ import (
 // running.
 //
 // Everything on the queue side is production code against real PostgreSQL:
-// ReducerQueue Enqueue/Claim (default claim mode)/Ack/Fail, Runtime.Execute
-// with the production NewGenerationFreshnessCheck, and ProjectorQueue.Ack
+// reducerqueue.ReducerQueue Enqueue/Claim (default claim mode)/Ack/Fail, Runtime.Execute
+// with the production NewGenerationFreshnessCheck, and projectorqueue.ProjectorQueue.Ack
 // activating the generation. The acknowledgement mirrors
 // Service.executeWithTelemetry: an Execute error goes to Fail, a result goes
 // to Ack. Test-only pieces are the scope/generation rows, the generation's
@@ -41,7 +44,7 @@ const (
 // the #6686 window end to end: G1 active, G2 pending with its projector
 // claimed; a reducer intent for G2 is enqueued and claimed before the
 // projector's Ack. The claim must defer (retrying, handler not run), and after
-// ProjectorQueue.Ack activates G2 the next claim must run the handler exactly
+// projectorqueue.ProjectorQueue.Ack activates G2 the next claim must run the handler exactly
 // once and ack it succeeded.
 func TestReducerContentionGatePreActivationGenerationRunsAfterActivation(t *testing.T) {
 	dsn := reducerDomainFairnessDSN()
@@ -97,7 +100,7 @@ func TestReducerContentionGatePreActivationGenerationRunsAfterActivation(t *test
 		if claimed := env.claimExecuteSettle(t, ctx); claimed {
 			t.Fatalf("defer cycle %d: Claim() claimed = true, want it fenced out while parked", cycle)
 		}
-		requireParkedWait(t, ctx, db, preActivationProofScope, "gen-2", WaitingKindGenerationActive, 1)
+		requireParkedWait(t, ctx, db, preActivationProofScope, "gen-2", reducerqueue.WaitingKindGenerationActive, 1)
 		status, _, attempts = readPreActivationWorkItem(t, ctx, db, "gen-2")
 		if status != "retrying" || attempts != 1 || calls != 0 {
 			t.Fatalf("defer cycle %d: status=%q attempt_count=%d calls=%d, want retrying/1/0", cycle, status, attempts, calls)
@@ -105,14 +108,14 @@ func TestReducerContentionGatePreActivationGenerationRunsAfterActivation(t *test
 	}
 
 	// The projector finishes G2 and activates it through production Ack.
-	projectorQueue := NewProjectorQueue(SQLDB{DB: db}, preActivationProofLeaseOwner, time.Minute)
+	projectorQueue := projectorqueue.NewProjectorQueue(SQLDB{DB: db}, preActivationProofLeaseOwner, time.Minute)
 	if err := projectorQueue.Ack(ctx, projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: preActivationProofScope},
 		Generation:   scope.ScopeGeneration{GenerationID: "gen-2", ScopeID: preActivationProofScope},
 		WorkItemID:   "projector-gen-2",
 		AttemptCount: 1,
 	}, runtime.Result{}); err != nil {
-		t.Fatalf("ProjectorQueue.Ack(gen-2) error = %v", err)
+		t.Fatalf("projectorqueue.ProjectorQueue.Ack(gen-2) error = %v", err)
 	}
 
 	env.advance(time.Minute)
@@ -208,7 +211,7 @@ func TestReducerContentionGateOlderGenerationSupersessionStaysTerminal(t *testin
 
 // preActivationProofEnv bundles the production queue and runtime under test.
 type preActivationProofEnv struct {
-	queue   ReducerQueue
+	queue   reducerqueue.ReducerQueue
 	runtime *reducer.Runtime
 	clock   *time.Time
 }
@@ -235,14 +238,10 @@ func newPreActivationProofEnv(t *testing.T, db *sql.DB, calls *int) preActivatio
 	rt.GenerationCheck = NewGenerationFreshnessCheck(SQLDB{DB: db})
 
 	clock := time.Now().UTC()
-	queue := ReducerQueue{
-		database:      SQLDB{DB: db},
-		LeaseOwner:    "pre-activation-proof-reducer",
-		LeaseDuration: time.Minute,
-		RetryDelay:    time.Second,
-		MaxAttempts:   2,
-		ClaimDomains:  []reducercontract.Domain{reducer.DomainWorkloadMaterialization},
-	}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "pre-activation-proof-reducer", time.Minute)
+	queue.RetryDelay = time.Second
+	queue.MaxAttempts = 2
+	queue.ClaimDomains = []reducercontract.Domain{reducer.DomainWorkloadMaterialization}
 	env := preActivationProofEnv{queue: queue, runtime: rt, clock: &clock}
 	env.queue.Now = func() time.Time { return *env.clock }
 	return env

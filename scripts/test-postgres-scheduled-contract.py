@@ -43,12 +43,8 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "go/internal/storage/postgres/search/index/retention/*.go",
         )
 
-
     def test_non_glob_pr_paths_exist_in_repository(self) -> None:
-        missing = sorted(
-            p for p in CONTRACT.PR_PATHS
-            if "*" not in p and not (ROOT / p).exists()
-        )
+        missing = sorted(p for p in CONTRACT.PR_PATHS if "*" not in p and not (ROOT / p).exists())
         self.assertEqual(missing, [])
 
     def test_supply_chain_index_group_and_contract_entries(self) -> None:
@@ -403,9 +399,10 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertEqual(CONTRACT.DATABASES["readiness_c"], "ifa_relationship_family_proof")
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["readiness_c"], (2, 2))
         # Wave 2A retired the pre-529 mixed-version ack/claim proofs with
-        # the squashed rolling-upgrade triggers; the floor re-pins to the
-        # surviving ack_family enrollment (18 files, 42 tests).
-        self.assertGreaterEqual(CONTRACT.MIN_GROUP_COUNTS["ack_family"], (18, 42))
+        # the squashed rolling-upgrade triggers; Wave 1A-L3 moved 2 files / 6
+        # tests to ack_family_reducer, leaving 17 files / 36 tests in ack_family.
+        self.assertGreaterEqual(CONTRACT.MIN_GROUP_COUNTS["ack_family"], (17, 36))
+        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["ack_family_reducer"], (2, 6))
         ack_rows = json.loads((ROOT / "scripts/lib/postgres_scheduled_inventory.d/ack_family.json").read_text(encoding="utf-8"))
         self.assertIn("TestAckProofSchemaCacheResetMatchesFreshBootstrapLive", ack_rows["go/internal/storage/postgres/container_image_identity_ack_capability_live_test.go"]["tests"])
         for proof in ("go/internal/storage/postgres/alert_reconciliation_keyed_live_test.go", "go/internal/storage/postgres/container_image_identity_support_snapshot_cutover_postgres_live_test.go"):
@@ -434,7 +431,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "go/internal/storage/postgres/ingestion_backfill_span_attributes_test.go",
             "go/internal/storage/postgres/ingestion_reopen_partition_memo_gate_integration_test.go",
             "go/internal/storage/postgres/reducer_queue_claim_bench_live_test.go",
-            "go/internal/storage/postgres/reducer_queue_minimal_claim_schema_test.go",
+            "go/internal/storage/postgres/queue/reducer/minimal_claim_schema_test.go",
             "go/internal/storage/postgres/relationship_family_binary_proof_helpers_test.go",
             "go/internal/storage/postgres/relationship_family_binary_proof_inputs_test.go",
             "go/internal/storage/postgres/relationship_family_binary_proof_manifest_test.go",

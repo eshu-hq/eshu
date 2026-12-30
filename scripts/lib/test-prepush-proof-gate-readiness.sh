@@ -430,7 +430,7 @@ func TestGrandfatheredRename(t *testing.T) {
 GO
   git_in "${dir}" add . && git_in "${dir}" commit -q -m "seed grandfathered" && git_in "${dir}" update-ref refs/remotes/origin/main HEAD
   git_in "${dir}" mv "go/internal/oldpkg/proof_live_test.go" "go/internal/newpkg/proof_live_test.go"
-  sed -i 's/package oldpkg/package newpkg/' "${dir}/go/internal/newpkg/proof_live_test.go"
+  python3 -c 'import pathlib, sys; p = pathlib.Path(sys.argv[1]); p.write_text(p.read_text().replace("package oldpkg", "package newpkg", 1))' "${dir}/go/internal/newpkg/proof_live_test.go"
   commit_all "${dir}" "rename grandfathered live test"
   if ! (cd "${dir}" && bash scripts/dev/prepush-proof-gate.sh >"${out}" 2>&1); then
     echo "test-prepush-proof-gate: expected renamed grandfathered live test to pass" >&2
@@ -452,7 +452,7 @@ func TestEnrolledLive(t *testing.T) {
 GO
   git_in "${dir}" add . && git_in "${dir}" commit -q -m "seed enrolled" && git_in "${dir}" update-ref refs/remotes/origin/main HEAD
   git_in "${dir}" mv "go/internal/storage/postgres/enrolled_live_test.go" "go/internal/newpkg/enrolled_live_test.go"
-  sed -i 's/package postgres/package newpkg/' "${dir}/go/internal/newpkg/enrolled_live_test.go"
+  python3 -c 'import pathlib, sys; p = pathlib.Path(sys.argv[1]); p.write_text(p.read_text().replace("package postgres", "package newpkg", 1))' "${dir}/go/internal/newpkg/enrolled_live_test.go"
   commit_all "${dir}" "rename enrolled live test without updating enrollment"
   expect_fail "${dir}" "${out}" "renamed enrolled live test without enrollment update" "[FAIL] pr-live-enrollment" "go/internal/newpkg/enrolled_live_test.go"
 
@@ -464,7 +464,7 @@ GO
   { echo 'package oldpkg'; echo 'import ("os"; "testing")'; echo 'func TestGrandfatheredRename(t *testing.T) {'; echo '	if os.Getenv("ESHU_POSTGRES_DSN") == "" { t.Skip("dsn") }'; for i in $(seq 1 40); do echo "	_ = ${i}"; done; echo '}'; } >"${dir}/go/internal/oldpkg/proof_live_test.go"
   git_in "${dir}" add . && git_in "${dir}" commit -q -m "seed grandfathered append" && git_in "${dir}" update-ref refs/remotes/origin/main HEAD
   git_in "${dir}" mv "go/internal/oldpkg/proof_live_test.go" "go/internal/newpkg/proof_live_test.go"
-  sed -i 's/package oldpkg/package newpkg/' "${dir}/go/internal/newpkg/proof_live_test.go"
+  python3 -c 'import pathlib, sys; p = pathlib.Path(sys.argv[1]); p.write_text(p.read_text().replace("package oldpkg", "package newpkg", 1))' "${dir}/go/internal/newpkg/proof_live_test.go"
   cat >>"${dir}/go/internal/newpkg/proof_live_test.go" <<'GO'
 func TestExtraLive(t *testing.T) {
 	if os.Getenv("ESHU_POSTGRES_DSN") == "" { t.Skip("dsn") }

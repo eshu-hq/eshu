@@ -38,7 +38,7 @@ import (
 //
 // Registered as a non-counting reducer retry class
 // (nonCountingReducerRetryFailureClasses in
-// go/internal/storage/postgres/reducer_queue_readiness_sql.go): the claim keeps
+// go/internal/storage/postgres/queue/reducer/readiness_sql.go): the claim keeps
 // attempt_count for a retrying row in this class. Freezing the count also
 // freezes the handler's own cap, so the wait is bounded by ELAPSED TIME
 // (crossscope.ProducerReadinessMaxWait, measured from the producer row's

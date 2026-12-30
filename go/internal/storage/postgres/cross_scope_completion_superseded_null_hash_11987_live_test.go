@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
 	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
@@ -52,7 +54,8 @@ func TestCrossScopeCompletionSupersededSuppressesWake11987Live(t *testing.T) {
 		owner       = "worker-11987-sup"
 		fanoutOwner = "fanout-11987-sup"
 	)
-	queue := ReducerQueue{database: SQLDB{DB: db}, LeaseOwner: owner, LeaseDuration: time.Minute, Now: func() time.Time { return now }}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+	queue.Now = func() time.Time { return now }
 	ackSCI := func(id, scopeID string, digests []string) {
 		t.Helper()
 		genID := "gen-" + id
@@ -198,7 +201,8 @@ ON CONFLICT (singleton) DO UPDATE SET identity_format = 'digest_v3', cutover_at 
 		ClaimedExecer: ContainerImageIdentityClaimedExecer{DB: SQLDB{DB: db}},
 		Now:           func() time.Time { return now },
 	}
-	queue := ReducerQueue{database: SQLDB{DB: db}, LeaseOwner: owner, LeaseDuration: time.Minute, Now: func() time.Time { return now }}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+	queue.Now = func() time.Time { return now }
 
 	seedScopeState := func(scopeID, genID string) {
 		t.Helper()

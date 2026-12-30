@@ -34,7 +34,7 @@ import (
 // (go/cmd/bootstrap-index/bootstrap_pipeline.go), so its intent is deliberately
 // replayed once the cross-scope OCI generation activates — and the reducer queue
 // does not order those replays for it. The queue's in-flight exclusion requires
-// a LIVE lease (go/internal/storage/postgres/reducer_queue_batch_query.go) while
+// a LIVE lease (go/internal/storage/postgres/queue/reducer/batch_query.go) while
 // the base predicate re-admits an item whose claim_until has already passed, and
 // lease expiry IS the stalled-worker case, since heartbeat loss is quarantined
 // only after Handle returns (reducer/service.go). So a worker that loaded

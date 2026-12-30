@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
@@ -119,8 +121,8 @@ func TestBackwardEvidenceUnrelatedPublishesStayParkedLive(t *testing.T) {
 	publishBackwardEvidence(t, ctx, backwardEvidenceFanIn(base), otherScope, otherScopeGen)
 
 	assertBackwardEvidenceParked(t, ctx, base, "be-dm-3")
-	if _, _, _, err := AuditWaitingItems(ctx, SQLDB{DB: base}, nil, time.Now().UTC(),
-		DefaultWaitingAuditInterval, DefaultWaitingAuditBatchSize); err != nil {
+	if _, _, _, err := reducerqueue.AuditWaitingItems(ctx, SQLDB{DB: base}, nil, time.Now().UTC(),
+		reducerqueue.DefaultWaitingAuditInterval, reducerqueue.DefaultWaitingAuditBatchSize); err != nil {
 		t.Fatalf("audit: %v", err)
 	}
 	assertBackwardEvidenceParked(t, ctx, base, "be-dm-3")
@@ -228,8 +230,8 @@ func TestBackwardEvidenceMissedWakeAuditReopensLive(t *testing.T) {
 	insertBackwardEvidencePhaseRowNoWake(t, ctx, base, scopeID, genID)
 	assertBackwardEvidenceParked(t, ctx, base, "be-dm-5")
 
-	reopened, _, _, err := AuditWaitingItems(ctx, SQLDB{DB: base}, nil, time.Now().UTC(),
-		DefaultWaitingAuditInterval, DefaultWaitingAuditBatchSize)
+	reopened, _, _, err := reducerqueue.AuditWaitingItems(ctx, SQLDB{DB: base}, nil, time.Now().UTC(),
+		reducerqueue.DefaultWaitingAuditInterval, reducerqueue.DefaultWaitingAuditBatchSize)
 	if err != nil {
 		t.Fatalf("audit: %v", err)
 	}
@@ -307,8 +309,8 @@ func TestBackwardEvidenceOverlapWithoutRewakeStrandsUntilAuditLive(t *testing.T)
 	runOverlap(t, ctx, base, fanIn, inTx, release, scopeID, genID)
 
 	assertBackwardEvidenceParked(t, ctx, base, "be-dm-7")
-	reopened, _, _, err := AuditWaitingItems(ctx, SQLDB{DB: base}, nil, time.Now().UTC(),
-		DefaultWaitingAuditInterval, DefaultWaitingAuditBatchSize)
+	reopened, _, _, err := reducerqueue.AuditWaitingItems(ctx, SQLDB{DB: base}, nil, time.Now().UTC(),
+		reducerqueue.DefaultWaitingAuditInterval, reducerqueue.DefaultWaitingAuditBatchSize)
 	if err != nil {
 		t.Fatalf("audit: %v", err)
 	}
@@ -320,7 +322,7 @@ func TestBackwardEvidenceOverlapWithoutRewakeStrandsUntilAuditLive(t *testing.T)
 
 // TestBackwardEvidenceDeferralMarkerRoundTripLive proves end-to-end against
 // live PostgreSQL that BackwardEvidenceNotReadyError.FailureDetails() persists
-// through QueueFailureMetadata -> ReducerQueue.Fail -> fact_work_items.failure_details
+// through QueueFailureMetadata -> reducerqueue.ReducerQueue.Fail -> fact_work_items.failure_details
 // and round-trips through Claim back into ResolveClaimed so advancing the clock
 // past BackwardEvidenceMaxWait escalates to counting BackwardEvidenceStaleError
 // and dead-letters cleanly within MaxAttempts (#12876).

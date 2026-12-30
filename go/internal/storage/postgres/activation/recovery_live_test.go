@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -145,7 +147,7 @@ func TestActivationObligationCatchUpLive(t *testing.T) {
 	ctx, database := openActivationObligationProofDB(t, "activation_catchup")
 	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.SkipRelationshipBackfill = true
-	queue := postgres.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-catchup-projector", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-catchup-projector", time.Minute)
 	activate := func(scopeID, generationID, repoID string) {
 		t.Helper()
 		commitActivationRepository(t, ctx, store, testfixtures.ActivationRepositoryFact("fact-"+generationID,
@@ -214,7 +216,7 @@ FROM activation_obligations ORDER BY scope_id`)
 		if err := rows.Scan(&scopeID, &generationID, &workItemID, &state); err != nil {
 			t.Fatal(err)
 		}
-		if workItemID != postgres.ProjectorWorkItemID(scopeID, generationID) || state != "pending" {
+		if workItemID != projectorqueue.ProjectorWorkItemID(scopeID, generationID) || state != "pending" {
 			t.Fatalf("catch-up row %s/%s work=%q state=%q", scopeID, generationID, workItemID, state)
 		}
 		got = append(got, scopeID+"/"+generationID)
@@ -237,7 +239,7 @@ func TestActivationObligationCatchUpReowesObsoleteOfActiveLive(t *testing.T) {
 	ctx, database := openActivationObligationProofDB(t, "activation_catchup_obsolete")
 	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.SkipRelationshipBackfill = true
-	queue := postgres.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-catchup-obsolete-projector", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-catchup-obsolete-projector", time.Minute)
 	activate := func(scopeID, generationID, repoID string, later time.Duration) {
 		t.Helper()
 		fact := testfixtures.ActivationRepositoryFact("fact-"+generationID, scopeID, generationID, repoID, "https://github.com/acme/"+repoID+".git")

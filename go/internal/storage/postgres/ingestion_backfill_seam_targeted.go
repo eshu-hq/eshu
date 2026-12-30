@@ -7,6 +7,8 @@ import (
 	"context"
 	"fmt"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/targeted"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -76,11 +78,15 @@ func (s IngestionStore) targetedStore() targeted.Store {
 		ReopenSucceeded: func(ctx context.Context, tx db.Transaction, workItemID string) (bool, error) {
 			// Targeted and floor backfill reopens are deferred-maintenance
 			// replays (#11615 decision 6).
-			return (ReducerQueue{database: tx, Now: s.Now}).ReopenSucceeded(ctx, workItemID, telemetry.RequeueReasonMaintenanceReopen)
+			queue := reducerqueue.NewReducerQueue(tx, "", 0)
+			queue.Now = s.Now
+			return queue.ReopenSucceeded(ctx, workItemID, telemetry.RequeueReasonMaintenanceReopen)
 		},
 		ReopenSucceededBatch: func(ctx context.Context, tx db.Transaction, workItemIDs []string) (int64, error) {
 			// Ordered set-based reopen preserving Lock-Order Rule L1 (#11942 Stage 2A).
-			return (ReducerQueue{database: tx, Now: s.Now}).ReopenSucceededBatch(ctx, workItemIDs, telemetry.RequeueReasonMaintenanceReopen)
+			queue := reducerqueue.NewReducerQueue(tx, "", 0)
+			queue.Now = s.Now
+			return queue.ReopenSucceededBatch(ctx, workItemIDs, telemetry.RequeueReasonMaintenanceReopen)
 		},
 		ClearReopenOwed:    clearMaintenanceReopenOwed,
 		FlagInFlightReplay: s.clearReopenOwedInFlightReplay,

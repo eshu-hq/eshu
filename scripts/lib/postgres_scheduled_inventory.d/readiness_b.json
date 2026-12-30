@@ -125,25 +125,6 @@
       "TestReducerQueueAWSCloudImageClaimGateReadinessLive"
     ]
   },
-  "go/internal/storage/postgres/reducer_queue_batch_claim_deadlock_12143_live_test.go": {
-    "group": "readiness_b",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestClaimBatchConcurrentCrossLaneSharedKeysHasNoDeadlockLive",
-      "TestClaimBatchLockedFencedExplainLive"
-    ]
-  },
-  "go/internal/storage/postgres/reducer_queue_batch_defer_stale_payload_live_test.go": {
-    "group": "readiness_b",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestClaimBatchDeferStalePayloadDeriveGuard",
-      "TestClaimBatchDeferStalePayloadExplainScaledLive",
-      "TestClaimBatchDeferStalePayloadIdleLaneZeroScopeScanLive",
-      "TestClaimBatchDeferStalePayloadMatchesPreChangeLive",
-      "TestClaimBatchDeferStalePayloadShape"
-    ]
-  },
   "go/internal/storage/postgres/reducer_queue_pre_activation_exits_live_test.go": {
     "group": "readiness_b",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

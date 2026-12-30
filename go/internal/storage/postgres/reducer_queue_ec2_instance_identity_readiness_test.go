@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -82,23 +84,23 @@ func TestReducerQueueBatchClaimQueryGatesEC2InstanceIdentityOnInstanceNodeReadin
 	t.Parallel()
 
 	if !queryHasBoundedReadinessRequirement(
-		claimReducerWorkBatchQuery,
+		reducerqueue.ClaimReducerWorkBatchQuery,
 		string(reducer.DomainEC2InstanceIdentityMaterialization),
 		"cloud_resource_uid",
 		"canonical_nodes_committed",
 	) {
-		t.Fatalf("batch claim query missing EC2 instance identity readiness requirement:\n%s", claimReducerWorkBatchQuery)
+		t.Fatalf("batch claim query missing EC2 instance identity readiness requirement:\n%s", reducerqueue.ClaimReducerWorkBatchQuery)
 	}
 	// #10565 step 1: the readiness gate lives inline in base over the
 	// active scan (work alias "w") as readiness_ok.
-	if !queryHasRankOnceRepresentativeReadinessGate(claimReducerWorkBatchQuery, "w", "readiness_req", "readiness_phase") {
-		t.Fatalf("batch claim query missing EC2 instance identity representative readiness lookup:\n%s", claimReducerWorkBatchQuery)
+	if !queryHasRankOnceRepresentativeReadinessGate(reducerqueue.ClaimReducerWorkBatchQuery, "w", "readiness_req", "readiness_phase") {
+		t.Fatalf("batch claim query missing EC2 instance identity representative readiness lookup:\n%s", reducerqueue.ClaimReducerWorkBatchQuery)
 	}
 }
 
 // TestReducerQueueClaimWaitsForEC2InstanceIdentityReadinessBehavior is the
 // fail-before/pass-after proof: with phaseReady=false the claim query's
-// bounded readiness gate (exercised via the real ReducerQueue.Claim path, not
+// bounded readiness gate (exercised via the real reducerqueue.ReducerQueue.Claim path, not
 // a hand-rolled predicate) returns no claimable row, and only after the EC2
 // instance node phase becomes ready does the claim succeed. RED before the
 // requirements-SQL enrollment (the domain claimed on the very first attempt
@@ -113,12 +115,8 @@ func TestReducerQueueClaimWaitsForEC2InstanceIdentityReadinessBehavior(t *testin
 		phaseReady: false,
 		status:     "pending",
 	}
-	queue := ReducerQueue{
-		database:      database,
-		LeaseOwner:    "test-owner",
-		LeaseDuration: time.Minute,
-		Now:           func() time.Time { return now },
-	}
+	queue := reducerqueue.NewReducerQueue(database, "test-owner", time.Minute)
+	queue.Now = func() time.Time { return now }
 
 	intent, claimed, err := queue.Claim(context.Background())
 	if err != nil {
@@ -184,14 +182,10 @@ func TestReducerQueueFailDefersEC2InstanceIdentityReadinessPastAttemptBudget(t *
 
 	now := time.Date(2026, time.July, 24, 11, 0, 0, 0, time.UTC)
 	database := &fakeBeginnerExecQueryer{}
-	queue := ReducerQueue{
-		database:      database,
-		LeaseOwner:    "reducer-1",
-		LeaseDuration: time.Minute,
-		RetryDelay:    2 * time.Minute,
-		MaxAttempts:   3,
-		Now:           func() time.Time { return now },
-	}
+	queue := reducerqueue.NewReducerQueue(database, "reducer-1", time.Minute)
+	queue.RetryDelay = 2 * time.Minute
+	queue.MaxAttempts = 3
+	queue.Now = func() time.Time { return now }
 
 	intent := reducercontract.Intent{
 		IntentID:     "intent-ec2-instance-identity-1",
@@ -211,7 +205,7 @@ func TestReducerQueueFailDefersEC2InstanceIdentityReadinessPastAttemptBudget(t *
 	if got, want := len(database.queries), 2; got != want {
 		t.Fatalf("query count = %d, want %d", got, want)
 	}
-	if got := database.queries[1].query; got != waitingSatisfiedQuery {
+	if got := database.queries[1].query; got != reducerqueue.WaitingSatisfiedQuery {
 		t.Fatalf("second query is not the park satisfaction re-check:\n%s", got)
 	}
 	if got, want := len(database.execs), 1; got != want {
@@ -237,7 +231,7 @@ func TestReducerQueueFailDefersEC2InstanceIdentityReadinessPastAttemptBudget(t *
 	// on the exponential backoff: the wait row carries the waits-for and the
 	// provider wake (or the audit) reopens it, so the backoff only bounds a
 	// wait the map does not park.
-	if got, want := database.queries[0].args[4], now.Add(WaitingBackstopDelay); got != want {
+	if got, want := database.queries[0].args[4], now.Add(reducerqueue.WaitingBackstopDelay); got != want {
 		t.Fatalf("next attempt = %v, want %v", got, want)
 	}
 	// The park writes exactly one wait row for the deferred intent.
@@ -259,12 +253,8 @@ func TestReducerQueueClaimDoesNotCountEC2InstanceIdentityReadinessDefers(t *test
 			{rows: nil},
 		},
 	}
-	queue := ReducerQueue{
-		database:      database,
-		LeaseOwner:    "test-owner",
-		LeaseDuration: 30 * time.Second,
-		Now:           func() time.Time { return now },
-	}
+	queue := reducerqueue.NewReducerQueue(database, "test-owner", 30*time.Second)
+	queue.Now = func() time.Time { return now }
 
 	if _, claimed, err := queue.Claim(context.Background()); err != nil {
 		t.Fatalf("Claim() error = %v", err)
@@ -288,12 +278,8 @@ func TestClaimBatchDoesNotCountEC2InstanceIdentityReadinessDefers(t *testing.T) 
 			{rows: nil},
 		},
 	}
-	queue := ReducerQueue{
-		database:      database,
-		LeaseOwner:    "test",
-		LeaseDuration: time.Minute,
-		Now:           func() time.Time { return now },
-	}
+	queue := reducerqueue.NewReducerQueue(database, "test", time.Minute)
+	queue.Now = func() time.Time { return now }
 
 	if _, err := queue.ClaimBatch(context.Background(), 5); err != nil {
 		t.Fatalf("ClaimBatch() error = %v", err)

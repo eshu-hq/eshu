@@ -22,7 +22,7 @@ import (
 // names the winners touch that owed the projection. It is a constant on
 // purpose: the group id already rides the entity key, and a per-group
 // reason would make the durable cause an unbounded string family.
-const AdvisoryGroupProjectionCause = "supply_chain_impact_winners_touch"
+const AdvisoryGroupProjectionCause = pgshared.AdvisoryGroupProjectionCause
 
 // AdvisoryGroupsSyntheticScope and AdvisoryGroupsSyntheticGenesis are the
 // reserved re-homing slot for advisory_group_projection rows (#10566,

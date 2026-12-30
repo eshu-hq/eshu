@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
@@ -39,7 +41,7 @@ func (d *statementCaptureDB) QueryContext(_ context.Context, query string, args 
 	if strings.Contains(query, "reducer_waiting_items") {
 		return &waitingWakeCountRows{}, nil
 	}
-	if query == exactPhaseWaitSatisfiedQuery {
+	if query == reducerqueue.ExactPhaseWaitSatisfiedQuery {
 		return &graphProjectionBoolRows{data: []bool{false}, idx: -1}, nil
 	}
 	return nil, fmt.Errorf("unexpected query: %s", query)
@@ -61,16 +63,16 @@ func ownGenerationPhaseRow(scopeID, genID string, keyspace gpphase.Keyspace, pha
 // exactPhaseEnrollmentViolations reports every phase-exact deferral whose
 // park key the phase Upsert would not wake: the publish of the
 // generation's own (keyspace, phase) row must yield a wake key byte-equal to
-// the key Fail parks on (waitingKeyFor), or the wait strands to the backstop.
-func exactPhaseEnrollmentViolations(entries []WaitingDeferral, enrolled map[waitingPhaseRequirement]bool) []string {
+// the key Fail parks on (reducerqueue.WaitingKeyFor), or the wait strands to the backstop.
+func exactPhaseEnrollmentViolations(entries []reducerqueue.WaitingDeferral, enrolled map[reducerqueue.WaitingPhaseRequirement]bool) []string {
 	var out []string
 	for _, entry := range entries {
-		req := entry.phaseRequirement()
-		if !req.exact() {
+		req := entry.PhaseRequirement()
+		if !req.Exact() {
 			continue
 		}
 		intent := reducercontract.Intent{ScopeID: "scope-guard", GenerationID: "gen-guard"}
-		parkKey, ok := waitingKeyFor(intent, entry)
+		parkKey, ok := reducerqueue.WaitingKeyFor(intent, entry)
 		if !ok {
 			out = append(out, entry.FailureClass+": no park key")
 			continue
@@ -78,9 +80,9 @@ func exactPhaseEnrollmentViolations(entries []WaitingDeferral, enrolled map[wait
 		row := ownGenerationPhaseRow("scope-guard", "gen-guard", entry.Keyspace, entry.Phase)
 		// A prefixed exact wait (#12919) publishes under <prefix><scope>, not
 		// the scope itself, so the guard row must carry that unit.
-		row.Key.AcceptanceUnitID = req.acceptanceUnitID("scope-guard")
-		keys := exactPhaseWakeKeys([]gpphase.PhaseState{row}, enrolled)
-		if len(keys) != 1 || keys[0].keyJSON != parkKey {
+		row.Key.AcceptanceUnitID = req.AcceptanceUnitIDForScope("scope-guard")
+		keys := reducerqueue.ExactPhaseWakeKeys([]gpphase.PhaseState{row}, enrolled)
+		if len(keys) != 1 || keys[0].KeyJSON != parkKey {
 			out = append(out, fmt.Sprintf("%s: park key %s, publish wakes %v", entry.FailureClass, parkKey, keys))
 		}
 	}
@@ -94,21 +96,21 @@ func exactPhaseEnrollmentViolations(entries []WaitingDeferral, enrolled map[wait
 func TestExactPhaseDeferralsAreWokenByTheirPublish(t *testing.T) {
 	t.Parallel()
 
-	if violations := exactPhaseEnrollmentViolations(WaitingDeferralMap(), exactPhaseEnrollment()); len(violations) != 0 {
+	if violations := exactPhaseEnrollmentViolations(reducerqueue.WaitingDeferralMap(), reducerqueue.ExactPhaseEnrollment()); len(violations) != 0 {
 		t.Fatalf("shipped map violations = %v, want none", violations)
 	}
 
-	planted := append([]WaitingDeferral{}, WaitingDeferralMap()...)
-	planted = append(planted, WaitingDeferral{
-		FailureClass: "planted_exact_phase_not_ready", WaitsForKind: WaitingKindPhaseCommitted,
-		WakeSite: WaitingWakeSiteInTx, ProvidingSave: "planted",
+	planted := append([]reducerqueue.WaitingDeferral{}, reducerqueue.WaitingDeferralMap()...)
+	planted = append(planted, reducerqueue.WaitingDeferral{
+		FailureClass: "planted_exact_phase_not_ready", WaitsForKind: reducerqueue.WaitingKindPhaseCommitted,
+		WakeSite: reducerqueue.WaitingWakeSiteInTx, ProvidingSave: "planted",
 		Keyspace: gpphase.KeyspaceServiceUID, Phase: gpphase.PhaseWorkloadMaterialization,
 	})
-	violations := exactPhaseEnrollmentViolations(planted, exactPhaseEnrollment())
+	violations := exactPhaseEnrollmentViolations(planted, reducerqueue.ExactPhaseEnrollment())
 	if len(violations) != 1 || !strings.Contains(violations[0], "planted_exact_phase_not_ready") {
 		t.Fatalf("planted violations = %v, want exactly the planted class", violations)
 	}
-	if again := exactPhaseEnrollmentViolations(planted, exactPhaseEnrollmentFrom(planted)); len(again) != 0 {
+	if again := exactPhaseEnrollmentViolations(planted, reducerqueue.ExactPhaseEnrollmentFrom(planted)); len(again) != 0 {
 		t.Fatalf("derived enrollment violations = %v, want none (the set derives from the map)", again)
 	}
 }
@@ -120,16 +122,16 @@ func TestExactPhaseDeferralsAreWokenByTheirPublish(t *testing.T) {
 func TestBackwardEvidenceDeferralParksOnTheExactPhaseKey(t *testing.T) {
 	t.Parallel()
 
-	entry, ok := WaitingDeferralByClass()[crossrepo.CrossRepoBackwardEvidenceNotReadyFailureClass]
+	entry, ok := reducerqueue.WaitingDeferralByClass()[crossrepo.CrossRepoBackwardEvidenceNotReadyFailureClass]
 	if !ok {
 		t.Fatal("backward-evidence class has no deferral map row")
 	}
-	if entry.WaitsForKind != WaitingKindPhaseCommitted || entry.WakeSite != WaitingWakeSiteInTx {
+	if entry.WaitsForKind != reducerqueue.WaitingKindPhaseCommitted || entry.WakeSite != reducerqueue.WaitingWakeSiteInTx {
 		t.Fatalf("row kind/site = %s/%s, want phase_committed/in_tx", entry.WaitsForKind, entry.WakeSite)
 	}
-	key, ok := waitingKeyFor(reducercontract.Intent{ScopeID: "scope-x", GenerationID: "gen-x"}, entry)
+	key, ok := reducerqueue.WaitingKeyFor(reducercontract.Intent{ScopeID: "scope-x", GenerationID: "gen-x"}, entry)
 	if !ok {
-		t.Fatal("waitingKeyFor() ok = false")
+		t.Fatal("reducerqueue.WaitingKeyFor() ok = false")
 	}
 	var decoded map[string]string
 	if err := json.Unmarshal([]byte(key), &decoded); err != nil {
@@ -142,7 +144,7 @@ func TestBackwardEvidenceDeferralParksOnTheExactPhaseKey(t *testing.T) {
 	if fmt.Sprint(decoded) != fmt.Sprint(want) {
 		t.Fatalf("park key = %v, want %v", decoded, want)
 	}
-	if key == waitingScopeGenerationKey("scope-x", "gen-x") {
+	if key == reducerqueue.WaitingScopeGenerationKey("scope-x", "gen-x") {
 		t.Fatal("exact key equals the coarse key; the coarse wake would reach it")
 	}
 }
@@ -166,8 +168,8 @@ func TestPhaseUpsertStatementsForEnrolledAndOtherPhases(t *testing.T) {
 		t.Fatalf("non-enrolled publish sent %d statements, want 2 (insert + coarse wake)", len(capture.statements))
 	}
 	if !strings.HasPrefix(strings.TrimSpace(capture.statements[0].query), "INSERT INTO graph_projection_phase_state") ||
-		capture.statements[1].query != reopenWaitingRowsQuery ||
-		capture.statements[1].args[2] != waitingScopeGenerationKey("scope-s", "gen-s") {
+		capture.statements[1].query != reducerqueue.ReopenWaitingRowsQuery ||
+		capture.statements[1].args[2] != reducerqueue.WaitingScopeGenerationKey("scope-s", "gen-s") {
 		t.Fatalf("non-enrolled statements = %v, want the shipped insert and coarse wake", capture.statements)
 	}
 
@@ -180,11 +182,11 @@ func TestPhaseUpsertStatementsForEnrolledAndOtherPhases(t *testing.T) {
 	if len(capture.statements) != 3 {
 		t.Fatalf("enrolled publish sent %d statements, want 3 (insert + coarse wake + exact wake)", len(capture.statements))
 	}
-	exactKey, _ := waitingExactPhaseKey("scope-s", "gen-s", waitingPhaseRequirement{
+	exactKey, _ := reducerqueue.WaitingExactPhaseKey("scope-s", "gen-s", reducerqueue.WaitingPhaseRequirement{
 		Keyspace: string(gpphase.KeyspaceCrossRepoEvidence), Phase: string(gpphase.PhaseBackwardEvidenceCommitted),
 	})
 	last := capture.statements[2]
-	if last.query != reopenWaitingRowsQuery || last.args[1] != string(WaitingKindPhaseCommitted) || last.args[2] != exactKey {
+	if last.query != reducerqueue.ReopenWaitingRowsQuery || last.args[1] != string(reducerqueue.WaitingKindPhaseCommitted) || last.args[2] != exactKey {
 		t.Fatalf("exact wake statement = %+v, want the reopen query on %s", last, exactKey)
 	}
 
@@ -192,30 +194,31 @@ func TestPhaseUpsertStatementsForEnrolledAndOtherPhases(t *testing.T) {
 	// the generation's own) names no parked key, so it sends nothing extra.
 	foreign := ownGenerationPhaseRow("scope-s", "gen-s", gpphase.KeyspaceCrossRepoEvidence, gpphase.PhaseBackwardEvidenceCommitted)
 	foreign.Key.SourceRunID = "run-other"
-	if keys := exactPhaseWakeKeys([]gpphase.PhaseState{foreign}, exactPhaseEnrollment()); len(keys) != 0 {
+	if keys := reducerqueue.ExactPhaseWakeKeys([]gpphase.PhaseState{foreign}, reducerqueue.ExactPhaseEnrollment()); len(keys) != 0 {
 		t.Fatalf("foreign row wake keys = %v, want none", keys)
 	}
 }
 
 // TestWaitingSatisfiedRoutesExactPhaseToTheExactQuery pins the satisfaction
 // routing: a phase-exact wait reads its own phase row with all six key
-// columns, never the coarse any-phase branch of waitingSatisfiedQuery (which
+// columns, never the coarse any-phase branch of reducerqueue.WaitingSatisfiedQuery (which
 // would satisfy at park time and spin).
 func TestWaitingSatisfiedRoutesExactPhaseToTheExactQuery(t *testing.T) {
 	t.Parallel()
 
 	capture := &statementCaptureDB{}
-	req := waitingPhaseRequirement{Keyspace: "cross_repo_evidence", Phase: "backward_evidence_committed"}
-	if _, err := waitingSatisfied(context.Background(), capture, WaitingKindPhaseCommitted,
+	req := reducerqueue.WaitingPhaseRequirement{Keyspace: "cross_repo_evidence", Phase: "backward_evidence_committed"}
+	if _, err := reducerqueue.WaitingSatisfied(context.Background(), capture, reducerqueue.WaitingKindPhaseCommitted,
 		"scope-r", "gen-r", "", "", "waiter-r", nil, nil, req, time.Now()); err != nil {
-		t.Fatalf("waitingSatisfied() error = %v", err)
+		t.Fatalf("reducerqueue.WaitingSatisfied() error = %v", err)
 	}
-	if len(capture.statements) != 1 || capture.statements[0].query != exactPhaseWaitSatisfiedQuery {
+	if len(capture.statements) != 1 || capture.statements[0].query != reducerqueue.ExactPhaseWaitSatisfiedQuery {
 		t.Fatalf("statements = %v, want only the exact phase query", capture.statements)
 	}
 	if got := fmt.Sprint(capture.statements[0].args); got != "[scope-r gen-r cross_repo_evidence backward_evidence_committed scope-r]" {
 		t.Fatalf("exact query args = %s", got)
 	}
+	exactQuery := reducerqueue.ExactPhaseWaitSatisfiedQuery
 	for _, column := range []string{
 		"scope_id = $1",
 		"acceptance_unit_id = $5",
@@ -224,7 +227,7 @@ func TestWaitingSatisfiedRoutesExactPhaseToTheExactQuery(t *testing.T) {
 		"keyspace = $3",
 		"phase = $4",
 	} {
-		if !strings.Contains(exactPhaseWaitSatisfiedQuery, column) {
+		if !strings.Contains(exactQuery, column) {
 			t.Fatalf("exact query missing %q", column)
 		}
 	}

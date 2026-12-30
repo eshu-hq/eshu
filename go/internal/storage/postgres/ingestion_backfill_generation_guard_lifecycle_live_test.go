@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -69,7 +71,7 @@ func TestReconcileReprojectionDeadLetterKeepsActiveGenerationLive(t *testing.T) 
 	p.project()
 	p.commit(p.generation("gen-r", "hint-a", "sha-a", "interval_elapsed"))
 
-	queue := NewProjectorQueue(SQLDB{DB: p.db}, "proof-worker", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: p.db}, "proof-worker", time.Minute)
 	work, ok, err := queue.Claim(ctx)
 	if err != nil || !ok || work.Generation.GenerationID != "gen-a" {
 		t.Fatalf("claim = %v ok=%v err=%v, want gen-a", work.Generation.GenerationID, ok, err)
@@ -163,7 +165,7 @@ WHERE stage = 'projector' AND generation_id = 'gen-a'`); err != nil {
 	if status, _, _, attempts := p.workRowAttempts("gen-a"); status != "pending" || attempts != 2 {
 		t.Fatalf("gen-a work = %s attempts=%d, want pending attempts=2", status, attempts)
 	}
-	queue := NewProjectorQueue(SQLDB{DB: p.db}, "proof-worker", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: p.db}, "proof-worker", time.Minute)
 	queue.MaxAttempts = 3
 	work, ok, err := queue.Claim(ctx)
 	if err != nil || !ok || work.AttemptCount != 3 || work.ReplayAttemptBaseline != 2 {
@@ -200,7 +202,7 @@ WHERE stage = 'projector' AND generation_id = 'gen-a'`); err != nil {
 	if err != nil || replayed.Replayed != 1 {
 		t.Fatalf("replay gen-a = %+v (%v), want one row", replayed, err)
 	}
-	queue := NewProjectorQueue(SQLDB{DB: p.db}, "proof-worker", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: p.db}, "proof-worker", time.Minute)
 	queue.MaxAttempts = 3
 	work, ok, err := queue.Claim(ctx)
 	if err != nil || !ok || work.AttemptCount != 4 || work.ReplayAttemptBaseline != 3 {
@@ -262,7 +264,7 @@ WHERE stage = 'projector' AND generation_id = 'gen-a'`); err != nil {
 		t.Fatalf("dead-letter gen-a work: %v", err)
 	}
 	p.commit(p.generation("gen-r", "hint-a", "sha-a", "interval_elapsed"))
-	queue := NewProjectorQueue(SQLDB{DB: p.db}, "proof-worker", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: p.db}, "proof-worker", time.Minute)
 	queue.MaxAttempts = 3
 	for attempt := 1; ; attempt++ {
 		if _, err := p.db.ExecContext(ctx, `UPDATE fact_work_items SET visible_at = now(), next_attempt_at = NULL

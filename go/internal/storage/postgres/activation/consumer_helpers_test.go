@@ -11,6 +11,9 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -80,14 +83,14 @@ type activationMatrix struct {
 	scope    string
 	gen      string
 	oldGen   string
-	reducerQ postgres.ReducerQueue
+	reducerQ reducerqueue.ReducerQueue
 	target   projector.ScopeGenerationWork
 }
 
 func newActivationMatrix(t *testing.T, prefix string, ackTarget bool) activationMatrix {
 	t.Helper()
 	ctx, database, store, sourceWork, targetWork := setupActivationConsumer(t, prefix)
-	pq := postgres.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-consumer-projector", time.Minute)
+	pq := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-consumer-projector", time.Minute)
 	if err := pq.Ack(ctx, sourceWork, projectorruntime.Result{}); err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +99,7 @@ func newActivationMatrix(t *testing.T, prefix string, ackTarget bool) activation
 			t.Fatal(err)
 		}
 	}
-	rq := postgres.NewReducerQueue(postgres.SQLDB{DB: database}, "7584-matrix-reducer", time.Minute)
+	rq := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: database}, "7584-matrix-reducer", time.Minute)
 	rq.Now = activationDatabaseClock(t, ctx, database)
 	rq.ClaimDomains = []reducercontract.Domain{reducer.DomainDeploymentMapping}
 	rq.RetryDelay = time.Minute

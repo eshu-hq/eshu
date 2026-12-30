@@ -14,6 +14,9 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
@@ -394,7 +397,7 @@ func TestDriftRepoReopenPendingFailureRecoveryOnIdleRepositoryLive(t *testing.T)
 
 	inst, _ := newEnqueueInstruments(t)
 	trigger := ConfigStateDriftRuntimeTrigger{
-		Queue:       ReducerQueue{database: sqlDB},
+		Queue:       reducerqueue.NewReducerQueue(sqlDB, "", 0),
 		DB:          sqlDB,
 		Instruments: inst,
 	}
@@ -415,13 +418,10 @@ func TestDriftRepoReopenPendingFailureRecoveryOnIdleRepositoryLive(t *testing.T)
 		payload: fmt.Sprintf(`{"repo_id":%q,"relative_path":"main.tf","parsed_file_data":{"terraform_backends":[%s],"terraform_resources":[{"address":"aws_s3_bucket.app2","resource_type":"aws_s3_bucket","resource_name":"app2"}],"terraform_variables":[],"terraform_locals":[]}}`, repoID, backend),
 	}})
 
-	hookQueue := ProjectorQueue{
-		database:                sqlDB,
-		LeaseOwner:              "live-pending-test",
-		ConfigStateDriftTrigger: repoReopenPendingLiveFailingTrigger{err: errors.New("injected live reopen failure")},
-		Instruments:             inst,
-	}
-	hookQueue.runConfigStateDriftTriggerHook(ctx, projector.ScopeGenerationWork{
+	hookQueue := projectorqueue.NewProjectorQueue(sqlDB, "live-pending-test", 0)
+	hookQueue.ConfigStateDriftTrigger = repoReopenPendingLiveFailingTrigger{err: errors.New("injected live reopen failure")}
+	hookQueue.Instruments = inst
+	hookQueue.RunConfigStateDriftTriggerHook(ctx, projector.ScopeGenerationWork{
 		WorkItemID: "work-pend-hook",
 		Scope:      scope.IngestionScope{ScopeID: repoScope, ScopeKind: scope.KindRepository},
 		Generation: scope.ScopeGeneration{GenerationID: "repo-pend-2"},
@@ -448,7 +448,7 @@ func TestDriftRepoReopenPendingFailureRecoveryOnIdleRepositoryLive(t *testing.T)
 
 	// The next sweeper tick recovers: it claims the marker, retries the
 	// reopen through the real trigger, and clears the marker.
-	intents := NewReducerQueue(sqlDB, "live-pending-sweeper", time.Minute)
+	intents := reducerqueue.NewReducerQueue(sqlDB, "live-pending-sweeper", time.Minute)
 	sweeper := &projector.ConfigStateDriftCatchUpSweeper{
 		Active:  NewIngestionStore(sqlDB),
 		Intents: intents,

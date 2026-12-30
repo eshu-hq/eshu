@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
@@ -185,12 +187,11 @@ func TestContainerImageIdentityEpochBarrierDefersPendingLive(t *testing.T) {
 		Writer:          epochBarrierWriter{store: store},
 		GenerationCheck: NewGenerationFreshnessCheck(SQLDB{DB: db}),
 	}
-	queue := ReducerQueue{
-		database: SQLDB{DB: db}, LeaseOwner: owner,
-		LeaseDuration: time.Minute, RetryDelay: time.Second,
-		MaxAttempts: 3, JitterFraction: 0,
-		Now: func() time.Time { return now },
-	}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+	queue.RetryDelay = time.Second
+	queue.MaxAttempts = 3
+	queue.JitterFraction = 0
+	queue.Now = func() time.Time { return now }
 
 	claim := func(workItemID, generationID string, attemptCount int) reducercontract.Intent {
 		t.Helper()

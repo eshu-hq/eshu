@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
@@ -70,13 +72,13 @@ func coalescing10566Intent(scope, gen, group string) runtime.ReducerIntent {
 // failing the test so storm goroutines can carry them back to the main
 // goroutine over a channel (calling t.Fatalf off the main goroutine is
 // illegal and can abort the run).
-func coalescing10566Touch(ctx context.Context, q ReducerQueue, scope, gen, group string) (int, bool, error) {
+func coalescing10566Touch(ctx context.Context, q reducerqueue.ReducerQueue, scope, gen, group string) (int, bool, error) {
 	intent := coalescing10566Intent(scope, gen, group)
 	res, err := q.Enqueue(ctx, []runtime.ReducerIntent{intent})
 	if err != nil {
 		return 0, false, fmt.Errorf("touch enqueue %s: %w", group, err)
 	}
-	ok, err := q.RetouchWorkItem(ctx, reducerWorkItemID(intent))
+	ok, err := q.RetouchWorkItem(ctx, reducerqueue.ReducerWorkItemID(intent))
 	if err != nil {
 		return 0, false, fmt.Errorf("touch retouch %s: %w", group, err)
 	}
@@ -85,7 +87,7 @@ func coalescing10566Touch(ctx context.Context, q ReducerQueue, scope, gen, group
 
 // mustCoalescing10566Touch is the main-goroutine touch: it fails the test
 // on error, keeping the linear scenarios readable.
-func mustCoalescing10566Touch(t *testing.T, ctx context.Context, q ReducerQueue, scope, gen, group string) (int, bool) {
+func mustCoalescing10566Touch(t *testing.T, ctx context.Context, q reducerqueue.ReducerQueue, scope, gen, group string) (int, bool) {
 	t.Helper()
 	n, ok, err := coalescing10566Touch(ctx, q, scope, gen, group)
 	if err != nil {
@@ -151,14 +153,14 @@ func TestAdvisoryCoalescingLifecycleLive(t *testing.T) {
 	coalescing10566SeedScope(t, ctx, db, realScope, "vulnerability_intelligence")
 	coalescing10566SeedGeneration(t, ctx, db, realGen1, realScope, "active")
 
-	mkQueue := func(owner string) ReducerQueue {
-		q := NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+	mkQueue := func(owner string) reducerqueue.ReducerQueue {
+		q := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
 		q.MaxAttempts = 10
 		q.RetryDelay = 100 * time.Millisecond
 		q.ClaimDomains = []reducercontract.Domain{reducercontract.DomainAdvisoryGroupProjection}
 		return q
 	}
-	drainAll := func(q ReducerQueue, bound int) {
+	drainAll := func(q reducerqueue.ReducerQueue, bound int) {
 		t.Helper()
 		for i := 0; i < bound; i++ {
 			intent, ok, err := q.Claim(ctx)
@@ -179,7 +181,7 @@ func TestAdvisoryCoalescingLifecycleLive(t *testing.T) {
 	// A-1: 16 concurrent touches of one group converge to one row admitted
 	// once, and two concurrent claimers yield exactly one live lease.
 	g1 := "GHSA-COALESCE-STORM"
-	g1id := reducerWorkItemID(coalescing10566Intent(synth, genesis, g1))
+	g1id := reducerqueue.ReducerWorkItemID(coalescing10566Intent(synth, genesis, g1))
 	const stormN = 16
 	var insertedTotal atomic.Int64
 	touchErrs := make(chan error, stormN)
@@ -211,7 +213,7 @@ func TestAdvisoryCoalescingLifecycleLive(t *testing.T) {
 	c1, c2 := mkQueue("claimer-1-"+suffix), mkQueue("claimer-2-"+suffix)
 	type claimRes struct {
 		intent reducercontract.Intent
-		q      ReducerQueue
+		q      reducerqueue.ReducerQueue
 		ok     bool
 		err    error
 	}
@@ -242,10 +244,10 @@ func TestAdvisoryCoalescingLifecycleLive(t *testing.T) {
 	// stale row at hand-out, so the drainer ticks one sweep pass first,
 	// as the production sweeper does on its interval.
 	g2synth := "GHSA-COALESCE-HOMED"
-	g2synthID := reducerWorkItemID(coalescing10566Intent(synth, genesis, g2synth))
+	g2synthID := reducerqueue.ReducerWorkItemID(coalescing10566Intent(synth, genesis, g2synth))
 	mustCoalescing10566Touch(t, ctx, enq, synth, genesis, g2synth)
 	g2 := "GHSA-COALESCE-STALE"
-	g2realID := reducerWorkItemID(coalescing10566Intent(realScope, realGen1, g2))
+	g2realID := reducerqueue.ReducerWorkItemID(coalescing10566Intent(realScope, realGen1, g2))
 	mustCoalescing10566Touch(t, ctx, enq, realScope, realGen1, g2)
 	if _, err := db.ExecContext(ctx, `UPDATE scope_generations SET status='superseded', superseded_at=NOW() - INTERVAL '2 hours' WHERE generation_id=$1`, realGen1); err != nil {
 		t.Fatalf("retire gen1: %v", err)
@@ -318,7 +320,7 @@ func TestAdvisoryCoalescingLifecycleLive(t *testing.T) {
 	// A-3: fail-after-touch then retry reclaims the same slot with the
 	// watermark bound covering the second touch, then succeeds.
 	g3 := "GHSA-COALESCE-RETRY"
-	g3id := reducerWorkItemID(coalescing10566Intent(synth, genesis, g3))
+	g3id := reducerqueue.ReducerWorkItemID(coalescing10566Intent(synth, genesis, g3))
 	mustCoalescing10566Touch(t, ctx, enq, synth, genesis, g3)
 	w := mkQueue("worker-" + suffix)
 	first, ok, err := w.Claim(ctx)
@@ -461,8 +463,8 @@ func TestAdvisoryCoalescingTerminalReopenLive(t *testing.T) {
 
 	coalescing10566SeedScope(t, ctx, db, synth, "synthetic")
 	coalescing10566SeedGeneration(t, ctx, db, genesis, synth, "active")
-	mkQueue := func(owner string) ReducerQueue {
-		q := NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+	mkQueue := func(owner string) reducerqueue.ReducerQueue {
+		q := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
 		q.MaxAttempts = 10
 		q.RetryDelay = 100 * time.Millisecond
 		q.ClaimDomains = []reducercontract.Domain{reducercontract.DomainAdvisoryGroupProjection}
@@ -473,7 +475,7 @@ func TestAdvisoryCoalescingTerminalReopenLive(t *testing.T) {
 
 	// Succeeded-arm reference: the shape a terminal reopen must match.
 	ref := "GHSA-COALESCE-REOPEN-REF"
-	refID := reducerWorkItemID(coalescing10566Intent(synth, genesis, ref))
+	refID := reducerqueue.ReducerWorkItemID(coalescing10566Intent(synth, genesis, ref))
 	mustCoalescing10566Touch(t, ctx, enq, synth, genesis, ref)
 	first, ok, err := worker.Claim(ctx)
 	if err != nil || !ok || first.IntentID != refID {
@@ -497,7 +499,7 @@ func TestAdvisoryCoalescingTerminalReopenLive(t *testing.T) {
 
 	// Dead-letter arm through the real Fail path.
 	gDL := "GHSA-COALESCE-REOPEN-DL"
-	gDLID := reducerWorkItemID(coalescing10566Intent(synth, genesis, gDL))
+	gDLID := reducerqueue.ReducerWorkItemID(coalescing10566Intent(synth, genesis, gDL))
 	mustCoalescing10566Touch(t, ctx, enq, synth, genesis, gDL)
 	claimed, ok, err := worker.Claim(ctx)
 	if err != nil || !ok || claimed.IntentID != gDLID {
@@ -530,7 +532,7 @@ func TestAdvisoryCoalescingTerminalReopenLive(t *testing.T) {
 
 	// Failed arm through a directly-seeded failed row.
 	gF := "GHSA-COALESCE-REOPEN-F"
-	gFID := reducerWorkItemID(coalescing10566Intent(synth, genesis, gF))
+	gFID := reducerqueue.ReducerWorkItemID(coalescing10566Intent(synth, genesis, gF))
 	mustCoalescing10566Touch(t, ctx, enq, synth, genesis, gF)
 	if _, err := db.ExecContext(ctx, `UPDATE fact_work_items SET status='failed', failure_class='reducer_failed', failure_message='seeded', updated_at=NOW() WHERE work_item_id=$1`, gFID); err != nil {
 		t.Fatalf("seed failed row: %v", err)
@@ -560,7 +562,7 @@ func TestAdvisoryCoalescingTerminalReopenLive(t *testing.T) {
 		t.Fatalf("poison fail: %v", err)
 	}
 	neighbor := "GHSA-COALESCE-REOPEN-NEIGHBOR"
-	neighborID := reducerWorkItemID(coalescing10566Intent(synth, genesis, neighbor))
+	neighborID := reducerqueue.ReducerWorkItemID(coalescing10566Intent(synth, genesis, neighbor))
 	mustCoalescing10566Touch(t, ctx, enq, synth, genesis, gDL)
 	mustCoalescing10566Touch(t, ctx, enq, synth, genesis, neighbor)
 	runs := map[string]int{}

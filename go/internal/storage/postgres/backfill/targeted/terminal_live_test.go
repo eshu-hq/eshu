@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -41,7 +43,7 @@ func TestActivationObligationInapplicableCollisionLoserLive(t *testing.T) {
 	ctx, database := openActivationObligationProofDB(t, "activation_collision")
 	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.SkipRelationshipBackfill = true
-	queue := postgres.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-collision-projector", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-collision-projector", time.Minute)
 	for _, r := range []struct {
 		scope, generation string
 		later             time.Duration
@@ -131,7 +133,7 @@ func commitActivationRepository(t *testing.T, ctx context.Context, store postgre
 
 // claimActivationProjectorWork claims through the same queue (and therefore
 // the same lease owner) the caller later Acks with; Ack fences on the owner.
-func claimActivationProjectorWork(t *testing.T, ctx context.Context, queue postgres.ProjectorQueue,
+func claimActivationProjectorWork(t *testing.T, ctx context.Context, queue projectorqueue.ProjectorQueue,
 	wantScope, wantGeneration string,
 ) projector.ScopeGenerationWork {
 	t.Helper()

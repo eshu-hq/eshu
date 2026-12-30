@@ -11,6 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -96,7 +100,7 @@ func (f *requeueWakeFake) ExecContext(context.Context, string, ...any) (sql.Resu
 }
 
 func (f *requeueWakeFake) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
-	if query == terminalGenerationActiveWaitKeysQuery {
+	if query == reducerqueue.TerminalGenerationActiveWaitKeysQuery {
 		return &recordingRows{}, nil
 	}
 	if strings.Contains(query, "reducer_waiting_items") {
@@ -308,16 +312,16 @@ func TestWinnersWakeRequeueCounterFollowsDeferredCommit(t *testing.T) {
 	t.Parallel()
 	instruments, reader := newWakeMetrics(t)
 	fake := &requeueWakeFake{reopened: 4}
-	ctx, deferred := deferWakeRequeues(context.Background())
-	reopened, err := wakeWinnersWatermark(ctx, fake, instruments, WaitingWakeSiteInTx,
+	ctx, deferred := pgshared.DeferWakeRequeues(context.Background())
+	reopened, err := reducerqueue.WakeWinnersWatermark(ctx, fake, instruments, reducerqueue.WaitingWakeSiteInTx,
 		time.Now().UTC(), time.Now().UTC())
 	if err != nil || reopened != 4 {
-		t.Fatalf("wakeWinnersWatermark = (%d, %v), want (4, nil)", reopened, err)
+		t.Fatalf("reducerqueue.WakeWinnersWatermark = (%d, %v), want (4, nil)", reopened, err)
 	}
 	if got := waitingWakeRequeues(t, reader); got != 0 {
 		t.Fatalf("requeue before commit = %d, want 0", got)
 	}
-	deferred.flush(context.Background(), instruments)
+	deferred.Flush(context.Background(), instruments)
 	if got := waitingWakeRequeues(t, reader); got != 4 {
 		t.Fatalf("requeue after flush = %d, want 4", got)
 	}
@@ -345,9 +349,9 @@ func TestProjectorAckWakeRequeueCounterEmitsOnlyAfterCommit(t *testing.T) {
 			t.Parallel()
 			instruments, reader := newWakeMetrics(t)
 			fake := &requeueWakeFake{reopened: 1, commitErr: tt.commitErr}
-			queue := NewProjectorQueue(fake, "projector-1", 30*time.Second)
+			queue := projectorqueue.NewProjectorQueue(fake, "projector-1", 30*time.Second)
 			queue.Instruments = instruments
-			queue.skipAckPostCommitWake = true
+			queue.SkipAckPostCommitWake = true
 			queue.Now = func() time.Time { return time.Date(2026, time.November, 28, 12, 0, 0, 0, time.UTC) }
 			err := queue.Ack(context.Background(), work, runtime.Result{})
 			if (err != nil) != (tt.commitErr != nil) {
@@ -377,11 +381,11 @@ func (f *scriptedWakeRequeueFake) ExecContext(context.Context, string, ...any) (
 
 func (f *scriptedWakeRequeueFake) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
 	switch query {
-	case wakeNarrowedCorpusWaitsForScopeQuery:
+	case reducerqueue.WakeNarrowedCorpusWaitsForScopeQuery:
 		return &waitingWakeCountRows{reopened: f.narrowed, cleared: f.narrowed}, nil
-	case wakeProducerTerminalCrossScopeQuery:
+	case reducerqueue.WakeProducerTerminalCrossScopeQuery:
 		return &waitingWakeCountRows{reopened: f.crossScope, cleared: f.crossScope}, nil
-	case terminalGenerationActiveWaitKeysQuery:
+	case reducerqueue.TerminalGenerationActiveWaitKeysQuery:
 		return &recordingRows{}, nil
 	}
 	if strings.Contains(query, "reducer_waiting_items") {
@@ -407,7 +411,7 @@ func (t scriptedWakeRequeueFakeTx) Rollback() error { return nil }
 
 // TestNarrowedCorpusWakeRequeueCounterFollowsActivationCommit pins the
 // narrowed corpus leg (#11624 residual): it runs on the activation's
-// deferWakeRequeues context, so its reopened rows count 0 at Commit time
+// pgshared.DeferWakeRequeues context, so its reopened rows count 0 at Commit time
 // and land only on the post-commit flush; a rolled-back activation counts
 // nothing while the outcome counter keeps the statement.
 func TestNarrowedCorpusWakeRequeueCounterFollowsActivationCommit(t *testing.T) {
@@ -461,9 +465,9 @@ func TestCrossScopeWakeRequeueCountsImmediatelyOnAutocommitContext(t *testing.T)
 		IntentID: "i-1", Domain: reducercontract.DomainWorkloadMaterialization,
 		ScopeID: "scope-1", GenerationID: "gen-1",
 	}}
-	if err := wakeProducerTerminalAfterAck(context.Background(), fake, instruments, intents,
+	if err := reducerqueue.WakeProducerTerminalAfterAck(context.Background(), fake, instruments, intents,
 		time.Date(2026, time.November, 28, 12, 0, 0, 0, time.UTC)); err != nil {
-		t.Fatalf("wakeProducerTerminalAfterAck: %v", err)
+		t.Fatalf("reducerqueue.WakeProducerTerminalAfterAck: %v", err)
 	}
 	if got := waitingWakeRequeues(t, reader); got != 5 {
 		t.Fatalf("waiting_wake requeue after Ack = %d, want 5 counted immediately", got)

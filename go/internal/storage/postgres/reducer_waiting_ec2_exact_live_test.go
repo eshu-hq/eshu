@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
@@ -21,16 +23,16 @@ import (
 
 // parkWaitRowDirectly seeds a retrying queue row parked on one wait key, the
 // durable shape queue.Fail commits for a deferred intent.
-func parkWaitRowDirectly(t *testing.T, ctx context.Context, db *sql.DB, id, scopeID, genID string, domain reducercontract.Domain, entry WaitingDeferral, key string, at time.Time) {
+func parkWaitRowDirectly(t *testing.T, ctx context.Context, db *sql.DB, id, scopeID, genID string, domain reducercontract.Domain, entry reducerqueue.WaitingDeferral, key string, at time.Time) {
 	t.Helper()
 	addOwnGateItem(t, ctx, db, id, scopeID, genID, domain, at.Add(-time.Minute))
 	if _, err := db.ExecContext(ctx, `
 UPDATE fact_work_items
 SET status = 'retrying', failure_class = $2, visible_at = $3, updated_at = $3
-WHERE work_item_id = $1`, id, entry.FailureClass, at.Add(WaitingBackstopDelay)); err != nil {
+WHERE work_item_id = $1`, id, entry.FailureClass, at.Add(reducerqueue.WaitingBackstopDelay)); err != nil {
 		t.Fatalf("park queue row %s: %v", id, err)
 	}
-	if _, err := db.ExecContext(ctx, insertWaitingItemQuery,
+	if _, err := db.ExecContext(ctx, reducerqueue.InsertWaitingItemQuery,
 		id, string(entry.WaitsForKind), key, scopeID, genID, string(domain), entry.FailureClass, at); err != nil {
 		t.Fatalf("park wait row %s: %v", id, err)
 	}
@@ -66,23 +68,23 @@ func TestEC2ExactWaitStaysParkedUntilEC2PhaseCommitsLive(t *testing.T) {
 		t.Fatalf("publish aws_resource phase: %v", err)
 	}
 
-	entry, ok := WaitingDeferralByClass()[reducer.AWSRelationshipEC2InstanceNodesNotReadyFailureClass]
+	entry, ok := reducerqueue.WaitingDeferralByClass()[reducer.AWSRelationshipEC2InstanceNodesNotReadyFailureClass]
 	if !ok {
 		t.Fatal("ec2 class has no deferral row")
 	}
 	intent := reducercontract.Intent{IntentID: waiterID, ScopeID: scopeID, GenerationID: genID, Domain: reducer.DomainAWSRelationshipMaterialization}
-	key, ok := waitingKeyFor(intent, entry)
+	key, ok := reducerqueue.WaitingKeyFor(intent, entry)
 	if !ok {
-		t.Fatal("waitingKeyFor ok = false")
+		t.Fatal("reducerqueue.WaitingKeyFor ok = false")
 	}
 	parkWaitRowDirectly(t, ctx, base, waiterID, scopeID, genID, reducer.DomainAWSRelationshipMaterialization, entry, key, clock)
 
-	if err := recheckParkedWaitingKey(ctx, SQLDB{DB: base}, nil, intent, entry, key, clock); err != nil {
+	if err := reducerqueue.RecheckParkedWaitingKey(ctx, SQLDB{DB: base}, nil, intent, entry, key, clock); err != nil {
 		t.Fatalf("recheck parked ec2 wait: %v", err)
 	}
 	assertBackwardEvidenceParked(t, ctx, base, waiterID)
 
-	reopened, _, _, err := AuditWaitingItems(ctx, SQLDB{DB: base}, nil, clock, DefaultWaitingAuditInterval, 10)
+	reopened, _, _, err := reducerqueue.AuditWaitingItems(ctx, SQLDB{DB: base}, nil, clock, reducerqueue.DefaultWaitingAuditInterval, 10)
 	if err != nil || reopened != 0 {
 		t.Fatalf("audit reopened = %d err = %v, want 0 while ec2 phase is uncommitted", reopened, err)
 	}
@@ -112,13 +114,13 @@ func TestEC2CoarseLegacyWaitStillWakesOnPhaseUpsertLive(t *testing.T) {
 	const scopeID, genID, waiterID = "aws:111122223333:us-east-1:ec2", "ec2-gen-legacy", "ec2-wait-legacy"
 	seedOwnGateScope(t, ctx, base, scopeID, genID, clock.Add(-time.Hour))
 
-	legacy := WaitingDeferral{
+	legacy := reducerqueue.WaitingDeferral{
 		FailureClass: reducer.AWSRelationshipEC2InstanceNodesNotReadyFailureClass,
-		WaitsForKind: WaitingKindPhaseCommitted, WakeSite: WaitingWakeSiteInTx,
+		WaitsForKind: reducerqueue.WaitingKindPhaseCommitted, WakeSite: reducerqueue.WaitingWakeSiteInTx,
 		ProvidingSave: "producer phase-commit upsert (graph_projection_phase_state)",
 	}
 	parkWaitRowDirectly(t, ctx, base, waiterID, scopeID, genID,
-		reducer.DomainAWSRelationshipMaterialization, legacy, waitingScopeGenerationKey(scopeID, genID), clock)
+		reducer.DomainAWSRelationshipMaterialization, legacy, reducerqueue.WaitingScopeGenerationKey(scopeID, genID), clock)
 
 	phases := NewGraphProjectionPhaseStateStore(SQLDB{DB: base})
 	if err := phases.Upsert(ctx, []gpphase.PhaseState{
@@ -177,13 +179,13 @@ func TestSecretsIAMTargetWaitIgnoresPhasePublishLive(t *testing.T) {
 	const scopeID, genID, waiterID = "secrets-scope-1", "secrets-gen-1", "secrets-wait-1"
 	seedOwnGateScope(t, ctx, base, scopeID, genID, clock.Add(-time.Hour))
 
-	entry, ok := WaitingDeferralByClass()[secretsiam.SecretsIAMEndpointNotReadyFailureClass]
+	entry, ok := reducerqueue.WaitingDeferralByClass()[secretsiam.SecretsIAMEndpointNotReadyFailureClass]
 	if !ok {
 		t.Fatal("secrets_iam class has no deferral row")
 	}
 	parkWaitRowDirectly(t, ctx, base, waiterID, scopeID, genID,
-		reducer.DomainSecretsIAMGraphProjection, entry, waitingScopeGenerationKey(scopeID, genID), clock)
-	if state := readWaitingRow(t, ctx, base, waiterID); !state.waitKind.Valid || state.waitKind.String != string(WaitingKindTargetCommitted) {
+		reducer.DomainSecretsIAMGraphProjection, entry, reducerqueue.WaitingScopeGenerationKey(scopeID, genID), clock)
+	if state := readWaitingRow(t, ctx, base, waiterID); !state.waitKind.Valid || state.waitKind.String != string(reducerqueue.WaitingKindTargetCommitted) {
 		t.Fatalf("secrets wait kind = %v, want target_committed", state.waitKind)
 	}
 

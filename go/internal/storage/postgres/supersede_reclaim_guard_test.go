@@ -62,10 +62,14 @@ func reclaimWriterViolations(t *testing.T, filename, src string) (violations []s
 			if loc[2] >= 0 {
 				alias = text[loc[2]:loc[3]]
 			}
-			want := priorFailureConstFor(alias)
-			if want == "" || !foldOnFailureDetails(setList, want) {
+			want := priorFailureConstsFor(alias)
+			if len(want) == 0 || !foldOnFailureDetailsAny(setList, want) {
+				wantLabel := ""
+				if len(want) > 0 {
+					wantLabel = want[0]
+				}
 				violations = append(violations, fmt.Sprintf("%s: a fact_work_items UPDATE aliased %q", filename, alias)+
-					" reassigns projector_stale_scope_reclaim without "+want+" in its failure_details assignment (#7388)")
+					" reassigns projector_stale_scope_reclaim without "+wantLabel+" in its failure_details assignment (#7388)")
 			}
 		}
 	}
@@ -122,26 +126,26 @@ func TestReclaimWriterGuardSeededViolation(t *testing.T) {
 	if v, n := reclaimWriterViolations(t, "planted.go", planted); n != 1 || len(v) != 1 {
 		t.Fatalf("planted writer: violations=%v writers=%d, want 1 violation over 1 writer", v, n)
 	}
-	folded := strings.Replace(planted, "jsonb_build_object('k', 1)\n", "(jsonb_build_object('k', 1) || ` + priorFailureStaleSQL + `)::text\n", 1)
+	folded := strings.Replace(planted, "jsonb_build_object('k', 1)\n", "(jsonb_build_object('k', 1) || ` + pgshared.PriorFailureStaleSQL + `)::text\n", 1)
 	if v, n := reclaimWriterViolations(t, "folded.go", folded); n != 1 || len(v) != 0 {
 		t.Fatalf("folded writer: violations=%v writers=%d, want none over 1 writer", v, n)
 	}
 	// The shipped shape: the fold sits inside a CASE whose condition names the
 	// marker again.
 	cased := strings.Replace(planted, "jsonb_build_object('k', 1)\n",
-		"CASE WHEN stale.failure_class = 'projector_stale_scope_reclaim' THEN stale.failure_details\n        ELSE (jsonb_build_object('k', 1) || ` + priorFailureStaleSQL + `)::text END\n", 1)
+		"CASE WHEN stale.failure_class = 'projector_stale_scope_reclaim' THEN stale.failure_details\n        ELSE (jsonb_build_object('k', 1) || ` + pgshared.PriorFailureStaleSQL + `)::text END\n", 1)
 	if v, n := reclaimWriterViolations(t, "cased.go", cased); n != 1 || len(v) != 0 {
 		t.Fatalf("CASE-wrapped writer: violations=%v writers=%d, want none over 1 writer", v, n)
 	}
-	wrongAlias := strings.Replace(folded, "priorFailureStaleSQL", "priorFailureWorkSQL", 1)
+	wrongAlias := strings.Replace(folded, "PriorFailureStaleSQL", "PriorFailureWorkSQL", 1)
 	if v, n := reclaimWriterViolations(t, "wrong.go", wrongAlias); n != 1 || len(v) != 1 {
 		t.Fatalf("writer embedding the other alias's fragment: violations=%v writers=%d, want 1 violation", v, n)
 	}
-	commented := strings.Replace(planted, "jsonb_build_object('k', 1)\n", "jsonb_build_object('k', 1) -- priorFailureStaleSQL\n", 1)
+	commented := strings.Replace(planted, "jsonb_build_object('k', 1)\n", "jsonb_build_object('k', 1) -- PriorFailureStaleSQL\n", 1)
 	if v, n := reclaimWriterViolations(t, "commented.go", commented); n != 1 || len(v) != 1 {
 		t.Fatalf("SQL comment naming the constant: violations=%v writers=%d, want 1 violation", v, n)
 	}
-	elsewhere := strings.Replace(planted, "    failure_details = jsonb_build_object('k', 1)\n", "    failure_details = jsonb_build_object('k', 1),\n    failure_message = ` + priorFailureStaleSQL + `\n", 1)
+	elsewhere := strings.Replace(planted, "    failure_details = jsonb_build_object('k', 1)\n", "    failure_details = jsonb_build_object('k', 1),\n    failure_message = ` + pgshared.PriorFailureStaleSQL + `\n", 1)
 	if v, n := reclaimWriterViolations(t, "elsewhere.go", elsewhere); n != 1 || len(v) != 1 {
 		t.Fatalf("constant in another assignment: violations=%v writers=%d, want 1 violation", v, n)
 	}

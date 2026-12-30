@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 )
 
@@ -14,12 +16,12 @@ func TestReducerQueueClaimQueryGatesS3ExternalPrincipalGrantOnCloudResourceReadi
 	t.Parallel()
 
 	if !queryHasBoundedReadinessRequirement(
-		claimReducerWorkBatchQuery,
+		reducerqueue.ClaimReducerWorkBatchQuery,
 		string(reducer.DomainS3ExternalPrincipalGrantMaterialization),
 		"cloud_resource_uid",
 		"canonical_nodes_committed",
 	) {
-		t.Fatalf("claimReducerWorkBatchQuery missing s3 external-principal readiness requirement")
+		t.Fatalf("reducerqueue.ClaimReducerWorkBatchQuery missing s3 external-principal readiness requirement")
 	}
 	if !strings.Contains(reducerConflictBlockageQuery, "s3_external_principal_grant_materialization") {
 		t.Fatalf("reducerConflictBlockageQuery missing s3 external-principal readiness blockage domain")

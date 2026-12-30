@@ -6,7 +6,7 @@ package main
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 )
 
 // TestBuildIngesterProjectorServiceWiresChangedSinceJournal proves the
@@ -25,9 +25,9 @@ func TestBuildIngesterProjectorServiceWiresChangedSinceJournal(t *testing.T) {
 		if err != nil {
 			t.Fatalf("buildIngesterProjectorService() = %v", err)
 		}
-		queue, ok := service.WorkSink.(postgres.ProjectorQueue)
+		queue, ok := service.WorkSink.(projectorqueue.ProjectorQueue)
 		if !ok {
-			t.Fatalf("WorkSink type = %T, want postgres.ProjectorQueue", service.WorkSink)
+			t.Fatalf("WorkSink type = %T, want projectorqueue.ProjectorQueue", service.WorkSink)
 		}
 		if queue.ChangedSinceJournalEnabled != want {
 			t.Fatalf("ESHU_CHANGED_SINCE_LINK_ENABLED=%q: ChangedSinceJournalEnabled = %v, want %v", value, queue.ChangedSinceJournalEnabled, want)

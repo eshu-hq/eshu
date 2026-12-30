@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
@@ -484,7 +486,7 @@ func TestKubernetesTopologyReopenEpochSemanticsAndPlanLive(t *testing.T) {
 	// tell the two runs apart.
 	replay := func(workItemID string, claimedAt time.Time) {
 		t.Helper()
-		exec(`UPDATE fact_work_items SET `+ReopenSucceededReducerSetClause(telemetry.RequeueReasonMaintenanceReopen)+`
+		exec(`UPDATE fact_work_items SET `+reducerqueue.ReopenSucceededReducerSetClause(telemetry.RequeueReasonMaintenanceReopen)+`
 		    WHERE work_item_id = $2`, claimedAt.Add(-time.Minute), workItemID)
 		exec(`UPDATE fact_work_items SET status = 'running', attempt_count = attempt_count + 1, last_attempt_at = $2::timestamptz,
 		    lease_owner = 'proof', claim_until = $2::timestamptz + interval '1 minute', updated_at = $2 WHERE work_item_id = $1`,

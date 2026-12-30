@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -71,15 +73,11 @@ func TestReducerQueueClaimCarriesFailureEvidenceLive(t *testing.T) {
 	// it, which is the sustained-deferral shape under test.
 	queueClock := time.Now().UTC().Truncate(time.Second)
 	firstDeferral := queueClock
-	queue := ReducerQueue{
-		database:      SQLDB{DB: db},
-		LeaseOwner:    "failure-evidence-proof-reducer",
-		LeaseDuration: time.Minute,
-		RetryDelay:    time.Millisecond,
-		MaxAttempts:   3,
-		ClaimDomains:  []reducercontract.Domain{reducercontract.DomainAdvisoryGroupProjection},
-		Now:           func() time.Time { return queueClock },
-	}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "failure-evidence-proof-reducer", time.Minute)
+	queue.RetryDelay = time.Millisecond
+	queue.MaxAttempts = 3
+	queue.ClaimDomains = []reducercontract.Domain{reducercontract.DomainAdvisoryGroupProjection}
+	queue.Now = func() time.Time { return queueClock }
 	if _, err := queue.Enqueue(ctx, []runtime.ReducerIntent{{
 		ScopeID:      scopeID,
 		GenerationID: generationID,
@@ -299,15 +297,11 @@ func TestWinnersStaleWaitParksWakesAndDrainsLive(t *testing.T) {
 
 	queueClock := time.Now().UTC().Truncate(time.Second)
 	firstDeferral := queueClock
-	queue := ReducerQueue{
-		database:      SQLDB{DB: db},
-		LeaseOwner:    "stale-wait-drain-proof-reducer",
-		LeaseDuration: time.Minute,
-		RetryDelay:    time.Millisecond,
-		MaxAttempts:   3,
-		ClaimDomains:  []reducercontract.Domain{reducercontract.DomainAdvisoryGroupProjection},
-		Now:           func() time.Time { return queueClock },
-	}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "stale-wait-drain-proof-reducer", time.Minute)
+	queue.RetryDelay = time.Millisecond
+	queue.MaxAttempts = 3
+	queue.ClaimDomains = []reducercontract.Domain{reducercontract.DomainAdvisoryGroupProjection}
+	queue.Now = func() time.Time { return queueClock }
 	if _, err := queue.Enqueue(ctx, []runtime.ReducerIntent{{
 		ScopeID:      scopeID,
 		GenerationID: generationID,
@@ -399,7 +393,7 @@ func TestWinnersStaleWaitParksWakesAndDrainsLive(t *testing.T) {
 	if stale.waitRows != 1 {
 		t.Fatalf("stale wait rows = %d, want 1 parked on the winners watermark", stale.waitRows)
 	}
-	if !stale.waitKind.Valid || stale.waitKind.String != string(WaitingKindWinnersWatermark) {
+	if !stale.waitKind.Valid || stale.waitKind.String != string(reducerqueue.WaitingKindWinnersWatermark) {
 		t.Fatalf("stale wait kind = %v, want winners_watermark", stale.waitKind)
 	}
 

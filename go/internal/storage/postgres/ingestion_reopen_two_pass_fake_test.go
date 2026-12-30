@@ -12,6 +12,8 @@ import (
 	"sync"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -271,7 +273,7 @@ func (d *twoPassDB) answerQuery(query string, args []any) (db.Rows, error) {
 		isTerraformRemoteStateReaderScan(query):
 		return &queueFakeRows{}, nil
 	case strings.Contains(query, "reducer_waiting_items") && strings.Contains(query, "reopened"),
-		query == reopenWaitingRowsQuery, query == wakeNarrowedCorpusWaitsForScopeQuery:
+		query == reducerqueue.ReopenWaitingRowsQuery, query == reducerqueue.WakeNarrowedCorpusWaitsForScopeQuery:
 		return &queueFakeRows{rows: [][]any{{int64(0), int64(0)}}}, nil
 	default:
 		d.unknown = append(d.unknown, firstLineOf(query))

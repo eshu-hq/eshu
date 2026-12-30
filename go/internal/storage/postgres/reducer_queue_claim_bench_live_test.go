@@ -174,13 +174,6 @@ func reducerClaimBenchmarkDepths() []int {
 	return depths
 }
 
-func reducerClaimBenchmarkDSN() string {
-	if dsn := strings.TrimSpace(os.Getenv("ESHU_REDUCER_CLAIM_BENCH_DSN")); dsn != "" {
-		return dsn
-	}
-	return strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
-}
-
 func benchmarkReducerQueueClaimDepth(b *testing.B, dsn string, depth int) {
 	b.Helper()
 
@@ -217,12 +210,8 @@ func benchmarkReducerQueueClaimDepth(b *testing.B, dsn string, depth int) {
 	}
 
 	now := time.Date(2026, time.June, 13, 12, 0, 0, 0, time.UTC)
-	queue := ReducerQueue{
-		database:      conn,
-		LeaseOwner:    "bench-reducer",
-		LeaseDuration: time.Minute,
-		Now:           func() time.Time { return now },
-	}
+	queue := NewReducerQueue(conn, "bench-reducer", time.Minute)
+	queue.Now = func() time.Time { return now }
 
 	b.ReportAllocs()
 	b.ReportMetric(float64(depth), "queue_depth")
@@ -242,18 +231,6 @@ func benchmarkReducerQueueClaimDepth(b *testing.B, dsn string, depth int) {
 		}
 		b.StartTimer()
 	}
-}
-
-type reducerClaimBenchmarkConn struct {
-	conn *sql.Conn
-}
-
-func (c reducerClaimBenchmarkConn) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	return c.conn.ExecContext(ctx, query, args...)
-}
-
-func (c reducerClaimBenchmarkConn) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
-	return c.conn.QueryContext(ctx, query, args...)
 }
 
 type reducerClaimBenchmarkExecCall struct {
@@ -282,31 +259,6 @@ type reducerClaimBenchmarkResult struct{}
 func (reducerClaimBenchmarkResult) LastInsertId() (int64, error) { return 0, nil }
 
 func (reducerClaimBenchmarkResult) RowsAffected() (int64, error) { return 1, nil }
-
-func createReducerClaimBenchmarkSchema(ctx context.Context, database db.Executor, schemaName string) error {
-	if _, err := database.ExecContext(ctx, "CREATE SCHEMA "+schemaName); err != nil {
-		return fmt.Errorf("create schema: %w", err)
-	}
-	if _, err := database.ExecContext(ctx, "SET search_path TO "+schemaName+", public"); err != nil {
-		return fmt.Errorf("set search_path: %w", err)
-	}
-	if _, err := database.ExecContext(ctx, "CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public"); err != nil {
-		return fmt.Errorf("install pg_trgm: %w", err)
-	}
-	return applyReducerClaimBenchmarkSchema(ctx, database)
-}
-
-func applyReducerClaimBenchmarkSchema(ctx context.Context, database db.Executor) error {
-	for _, stmt := range append(baselineStatementsForTest(),
-		reducerClaimCapabilityColumnsSchemaSQL,
-		graphProjectionPhaseStateSchemaSQL,
-	) {
-		if _, err := database.ExecContext(ctx, stmt); err != nil {
-			return fmt.Errorf("apply benchmark schema: %w", err)
-		}
-	}
-	return nil
-}
 
 func seedReducerClaimBenchmarkQueue(ctx context.Context, database db.Executor, depth int) error {
 	now := time.Date(2026, time.June, 13, 11, 0, 0, 0, time.UTC)
@@ -413,21 +365,6 @@ FROM benchmark_rows
 JOIN scope_conflict_keys ON scope_conflict_keys.scope_ordinal = benchmark_rows.scope_ordinal`,
 		depth, scopeCount, string(reducer.DomainWorkloadIdentity), reducerConflictDomainPlatformGraph, now); err != nil {
 		return fmt.Errorf("insert benchmark work items: %w", err)
-	}
-	return nil
-}
-
-func analyzeReducerClaimBenchmarkTables(ctx context.Context, database db.Executor) error {
-	for _, tableName := range []string{
-		"ingestion_scopes",
-		"scope_generations",
-		"fact_work_items",
-		"graph_projection_phase_state",
-		"domain_readiness_gates",
-	} {
-		if _, err := database.ExecContext(ctx, "ANALYZE "+tableName); err != nil {
-			return fmt.Errorf("analyze %s: %w", tableName, err)
-		}
 	}
 	return nil
 }

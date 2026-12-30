@@ -14,6 +14,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 // TestReducerContentionGateSupplyChainImpactAttachmentWaitUnderContentionLive
@@ -116,7 +117,7 @@ WHERE scope_id = $1 AND stage = 'reducer' AND status IN ('claimed', 'running')`,
 	var wg sync.WaitGroup
 	errs := make(chan error, workers)
 	for worker := 0; worker < workers; worker++ {
-		queue := postgres.NewReducerQueue(postgres.SQLDB{DB: w.db}, fmt.Sprintf("worker-%d", worker), time.Minute)
+		queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: w.db}, fmt.Sprintf("worker-%d", worker), time.Minute)
 		queue.RetryDelay, queue.MaxAttempts = 20*time.Millisecond, 3
 		wg.Add(1)
 		go func() {
@@ -201,7 +202,7 @@ FROM fact_work_items WHERE scope_id LIKE 'scope:11105:c-%'`).Scan(&badImpact, &b
 func runContendedIntent(
 	ctx context.Context,
 	w *attachWait,
-	queue postgres.ReducerQueue,
+	queue reducerqueue.ReducerQueue,
 	handler interface {
 		Handle(context.Context, reducercontract.Intent) (reducercontract.Result, error)
 	},

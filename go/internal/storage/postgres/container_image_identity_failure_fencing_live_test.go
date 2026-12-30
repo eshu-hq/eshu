@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
@@ -58,12 +60,11 @@ func TestContainerImageIdentityFailureStatusAuthorizationLive(t *testing.T) {
 			insertContainerImageIdentityCutoverMarker(
 				t, ctx, db, scopeID, generationID,
 			)
-			queue := ReducerQueue{
-				database: SQLDB{DB: db}, LeaseOwner: owner,
-				LeaseDuration: time.Minute, RetryDelay: time.Second,
-				MaxAttempts: test.maxAttempts, JitterFraction: 0,
-				Now: func() time.Time { return now },
-			}
+			queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+			queue.RetryDelay = time.Second
+			queue.MaxAttempts = test.maxAttempts
+			queue.JitterFraction = 0
+			queue.Now = func() time.Time { return now }
 			// Stamp the seeded row the way a real claim would (#7691): the
 			// Fail fence matches last_attempt_at, a live claim_until, and
 			// the claim epoch, so a hand-built intent is legitimately
@@ -110,11 +111,9 @@ WHERE work_item_id = $1
 `, workItemID, staleEpoch+1); err != nil {
 			t.Fatalf("advance stale failure epoch: %v", err)
 		}
-		queue := ReducerQueue{
-			database: SQLDB{DB: db}, LeaseOwner: owner,
-			LeaseDuration: time.Minute, MaxAttempts: 1,
-			Now: func() time.Time { return now },
-		}
+		queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+		queue.MaxAttempts = 1
+		queue.Now = func() time.Time { return now }
 		err := queue.Fail(
 			ctx,
 			reducercontract.Intent{
@@ -126,7 +125,7 @@ WHERE work_item_id = $1
 			},
 			errors.New("synthetic stale terminal failure"),
 		)
-		if !errors.Is(err, ErrReducerClaimRejected) {
+		if !errors.Is(err, reducerqueue.ErrReducerClaimRejected) {
 			t.Fatalf("stale Fail() error = %v, want claim rejection", err)
 		}
 		assertContainerImageIdentityFailureOutcome(

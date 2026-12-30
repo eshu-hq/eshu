@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -94,11 +96,11 @@ func narrowWaitIntent(workItemID, scopeID, genID string) reducercontract.Intent 
 	}
 }
 
-func narrowWaitEntry() WaitingDeferral {
-	return WaitingDeferral{
+func narrowWaitEntry() reducerqueue.WaitingDeferral {
+	return reducerqueue.WaitingDeferral{
 		FailureClass:  "workload_materialization_resolution_not_ready",
-		WaitsForKind:  WaitingKindRelationshipGenerationActive,
-		WakeSite:      WaitingWakeSiteInTx,
+		WaitsForKind:  reducerqueue.WaitingKindRelationshipGenerationActive,
+		WakeSite:      reducerqueue.WaitingWakeSiteInTx,
 		ProvidingSave: "test activation",
 	}
 }
@@ -106,7 +108,7 @@ func narrowWaitEntry() WaitingDeferral {
 // atomicParkTestRetryQuery is the retry UPDATE parkWaitingAtomicallyForTest
 // commits with the wait rows: the seeded rows are already 'retrying' with
 // no lease, so the production lease-fenced retry cannot match them. It
-// returns the matched-count shape queryTerminalMatchCount scans.
+// returns the matched-count shape reducerqueue.QueryTerminalMatchCount scans.
 const atomicParkTestRetryQuery = `
 WITH done AS (
     UPDATE fact_work_items
@@ -118,25 +120,25 @@ SELECT (SELECT count(*) FROM done) AS matched
 `
 
 // parkWaitingAtomicallyForTest parks one deferred intent through the
-// production #12617 path — planWaitingPark plus retryWithAtomicPark —
+// production #12617 path — reducerqueue.PlanWaitingPark plus retryWithAtomicPark —
 // replacing the deleted setAsideWaitingForCause in the live narrowed-wait
 // proofs. It reports whether a wait row applied.
 func parkWaitingAtomicallyForTest(
 	ctx context.Context,
 	database *sql.DB,
 	intent reducercontract.Intent,
-	entry WaitingDeferral,
+	entry reducerqueue.WaitingDeferral,
 	cause error,
 	producerDomains []reducercontract.Domain,
 	now time.Time,
 ) (bool, error) {
-	plan := planWaitingPark(intent, entry, cause, producerDomains)
-	if len(plan.keys) == 0 {
+	plan := reducerqueue.PlanWaitingPark(intent, entry, cause, producerDomains)
+	if len(plan.Keys) == 0 {
 		return false, nil
 	}
-	queue := ReducerQueue{database: SQLDB{DB: database}}
-	err := queue.retryWithAtomicPark(ctx, intent, entry, plan, atomicParkTestRetryQuery,
-		[]any{intent.IntentID, now.Add(WaitingBackstopDelay)},
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "", 0)
+	err := queue.RetryWithAtomicPark(ctx, intent, entry, plan, atomicParkTestRetryQuery,
+		[]any{intent.IntentID, now.Add(reducerqueue.WaitingBackstopDelay)},
 		telemetry.RequeueReasonReadinessWait, entry.FailureClass, now)
 	return true, err
 }
@@ -239,10 +241,10 @@ func TestNarrowedWaitAuditReopensSatisfiedLive(t *testing.T) {
 	seedNarrowWaitScope(t, ctx, db, "scope-quiet", "gen-quiet", "active", at)
 	seedNarrowRetryRow(t, ctx, db, "wait-quiet", "scope-quiet", "gen-quiet",
 		"workload_materialization", "workload_materialization_resolution_not_ready", at)
-	narrowedKey, ok := narrowedWaitingKey("scope-quiet", "gen-quiet", "wait-quiet", []string{"scope-quiet"}, []string{"repo-q"})
+	narrowedKey, ok := reducerqueue.NarrowedWaitingKey("scope-quiet", "gen-quiet", "wait-quiet", []string{"scope-quiet"}, []string{"repo-q"})
 	keyJSON := narrowedKey.Key
 	if !ok {
-		t.Fatal("narrowedWaitingKey() = false, want a key for a non-empty blocking set")
+		t.Fatal("reducerqueue.NarrowedWaitingKey() = false, want a key for a non-empty blocking set")
 	}
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO reducer_waiting_items (
@@ -254,9 +256,9 @@ INSERT INTO reducer_waiting_items (
 		keyJSON, at); err != nil {
 		t.Fatalf("plant satisfied narrowed wait: %v", err)
 	}
-	reopened, reconciled, _, err := AuditWaitingItems(ctx, SQLDB{DB: db}, nil, time.Now().UTC(), DefaultWaitingAuditInterval, 100)
+	reopened, reconciled, _, err := reducerqueue.AuditWaitingItems(ctx, SQLDB{DB: db}, nil, time.Now().UTC(), reducerqueue.DefaultWaitingAuditInterval, 100)
 	if err != nil {
-		t.Fatalf("AuditWaitingItems() error = %v", err)
+		t.Fatalf("reducerqueue.AuditWaitingItems() error = %v", err)
 	}
 	if reopened != 1 {
 		t.Fatalf("audit reopened = %d, want 1: the satisfied narrowed wait must reopen", reopened)

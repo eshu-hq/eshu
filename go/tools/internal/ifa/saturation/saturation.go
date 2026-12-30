@@ -16,7 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
-// defaultMaxAttempts mirrors postgres.ReducerQueue's own default retry ceiling
+// defaultMaxAttempts mirrors reducerqueue.ReducerQueue's own default retry ceiling
 // (reducer_queue_helpers.go maxAttempts) so this Odù's dead-letter budget for a
 // counting failure class matches the production queue's.
 const defaultMaxAttempts = 3
@@ -180,7 +180,7 @@ func classify(cfg Config, pending []*workItem, outcomes []error, report *Report)
 	return next
 }
 
-// retryable mirrors postgres.ReducerQueue.retryable for a counting failure
+// retryable mirrors reducerqueue.ReducerQueue.retryable for a counting failure
 // class: the cause must self-classify as retryable AND the attempt count must be
 // under the ceiling. graph_write_timeout is a counting class (it is not in
 // nonCountingReducerRetryFailureClasses), so a write that keeps timing out past

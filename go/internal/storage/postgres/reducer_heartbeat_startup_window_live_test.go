@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -41,10 +43,10 @@ const heartbeatProofStartupLease = 150 * time.Millisecond
 //
 // Claim, heartbeat and ack are production SQL; the scope, generation and
 // pending work item are seeded with the sibling test helpers.
-// reducer.Service.Run claims the intent through ReducerQueue.Claim with a
+// reducer.Service.Run claims the intent through reducerqueue.ReducerQueue.Claim with a
 // 150 ms lease, so the claim carries the production claim token
 // (last_attempt_at, Intent.ClaimedAt) that the token-checked heartbeat
-// requires (#6634). A second ReducerQueue with the same lease owner and a
+// requires (#6634). A second reducerqueue.ReducerQueue with the same lease owner and a
 // 30 s lease is the Heartbeater and the WorkSink. The
 // executor blocks well past the startup lease, and HeartbeatInterval is one
 // hour, so only the immediate pre-heartbeat can extend claim_until in time. A
@@ -80,8 +82,8 @@ func TestReducerServiceClosesLeaseExpiryStartupWindowAgainstPostgres(t *testing.
 	seedReducerAckReclaimGeneration(t, ctx, db, "repository:9545", "generation:9545")
 	seedReducerAckReclaimWorkItem(t, ctx, db, workItemID, "repository:9545", "generation:9545")
 
-	claimQueue := ReducerQueue{database: SQLDB{DB: db}, LeaseOwner: leaseOwner, LeaseDuration: heartbeatProofStartupLease}
-	workerQueue := ReducerQueue{database: SQLDB{DB: db}, LeaseOwner: leaseOwner, LeaseDuration: 30 * time.Second}
+	claimQueue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, leaseOwner, heartbeatProofStartupLease)
+	workerQueue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, leaseOwner, 30*time.Second)
 
 	sweepStop := make(chan struct{})
 	sweep := startReclaimSweep(ctx, db, workItemID, sweepStop)

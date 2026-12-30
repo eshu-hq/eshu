@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -21,7 +23,7 @@ import (
 // TestReducerQueue10879UpdateCensusByCause splits fact_work_items updates by
 // cause on the #10862 replay mix (#10879 acceptance criterion 1) and reports
 // the in-place (HOT) share per cause (criterion 2, before side). Every phase
-// drives the real ReducerQueue methods; per-phase pg_stat_user_tables deltas
+// drives the real reducerqueue.ReducerQueue methods; per-phase pg_stat_user_tables deltas
 // attribute each heap update to exactly one cause with no schema change.
 //
 // Expected lifecycle budget per item: 1 claim + H heartbeats + 1 terminal
@@ -77,13 +79,9 @@ func TestReducerQueue10879UpdateCensusByCause(t *testing.T) {
 		t.Fatalf("set census search_path: %v", err)
 	}
 
-	queue := ReducerQueue{
-		database:      conn,
-		LeaseOwner:    "census-10879",
-		LeaseDuration: time.Minute,
-		ClaimDomains:  []reducercontract.Domain{reducercontract.DomainSupplyChainImpact},
-		MaxAttempts:   3,
-	}
+	queue := reducerqueue.NewReducerQueue(conn, "census-10879", time.Minute)
+	queue.ClaimDomains = []reducercontract.Domain{reducercontract.DomainSupplyChainImpact}
+	queue.MaxAttempts = 3
 
 	const (
 		nClaim  = 40

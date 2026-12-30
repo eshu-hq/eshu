@@ -10,10 +10,12 @@ import (
 	"testing"
 	"time"
 
+	crossplanestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
 )
 
 // quietDeltaSpyEdgeWriter records each edge batch with the generation the
@@ -88,7 +90,7 @@ func testCrossplaneQuietDeltaReplaySurvivesSupersessionLive(t *testing.T) {
 		seedCrossplaneRedriveClaimScope(ctx, t, db, "quiet-app", "quiet-app-full", group, kind, 1, now)
 		seedCrossplaneRedriveXRD(ctx, t, db, "quiet-xrd", "quiet-xrd-gen", group, kind, now.Add(time.Minute))
 
-		queue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, "quiet-delta-proof", time.Minute)
+		queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "quiet-delta-proof", time.Minute)
 		sweeper := crossplanestore.CrossplaneSatisfiedByRedriveSweeper{
 			DB:       postgres.SQLQueryer{DB: db},
 			State:    crossplanestore.NewCrossplaneRedriveStateStore(postgres.SQLDB{DB: db}),
@@ -132,7 +134,7 @@ func testCrossplaneQuietDeltaReplaySurvivesSupersessionLive(t *testing.T) {
 		seedCrossplaneRedriveClaimScope(ctx, t, db, "claimed-app", "claimed-app-full", group, kind, 1, now)
 		seedCrossplaneRedriveXRD(ctx, t, db, "claimed-xrd", "claimed-xrd-gen", group, kind, now.Add(time.Minute))
 
-		queue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, "quiet-delta-proof", time.Minute)
+		queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "quiet-delta-proof", time.Minute)
 		scheduled, err := queue.ReplayCrossplaneSatisfiedByMaterialization(ctx, "claimed-app", "claimed-app-full")
 		if err != nil || !scheduled {
 			t.Fatalf("ReplayCrossplaneSatisfiedByMaterialization = %v, %v; want true, nil", scheduled, err)
@@ -174,7 +176,7 @@ func testCrossplaneQuietDeltaReplaySurvivesSupersessionLive(t *testing.T) {
 		seedCrossplaneRedriveClaimScope(ctx, t, db, "race-app", "race-app-full", group, kind, 1, now)
 		seedCrossplaneRedriveXRD(ctx, t, db, "race-xrd", "race-xrd-gen", group, kind, now.Add(time.Minute))
 
-		seedQueue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, "race-seed", time.Minute)
+		seedQueue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "race-seed", time.Minute)
 		if scheduled, err := seedQueue.ReplayCrossplaneSatisfiedByMaterialization(ctx, "race-app", "race-app-full"); err != nil || !scheduled {
 			t.Fatalf("schedule replay = %v, %v; want true, nil", scheduled, err)
 		}
@@ -182,9 +184,9 @@ func testCrossplaneQuietDeltaReplaySurvivesSupersessionLive(t *testing.T) {
 
 		dbA := crossplaneRedriveProofConn(t, targetDSN)
 		dbB := crossplaneRedriveProofConn(t, targetDSN)
-		queues := []postgres.ReducerQueue{
-			postgres.NewReducerQueue(postgres.SQLDB{DB: dbA}, "race-a", time.Minute),
-			postgres.NewReducerQueue(postgres.SQLDB{DB: dbB}, "race-b", time.Minute),
+		queues := []reducerqueue.ReducerQueue{
+			reducerqueue.NewReducerQueue(postgres.SQLDB{DB: dbA}, "race-a", time.Minute),
+			reducerqueue.NewReducerQueue(postgres.SQLDB{DB: dbB}, "race-b", time.Minute),
 		}
 		start := make(chan struct{})
 		var wg sync.WaitGroup
@@ -202,7 +204,7 @@ func testCrossplaneQuietDeltaReplaySurvivesSupersessionLive(t *testing.T) {
 		close(start)
 		wg.Wait()
 		winners := 0
-		var winner postgres.ReducerQueue
+		var winner reducerqueue.ReducerQueue
 		var winnerIntent reducercontract.Intent
 		for i := range queues {
 			if claimErrs[i] != nil {
@@ -235,7 +237,7 @@ func testCrossplaneQuietDeltaReplaySurvivesSupersessionLive(t *testing.T) {
 // drainQuietDeltaQueue claims, executes, and acks through the real queue
 // and runtime until no claimable work remains, failing on any superseded
 // result: a dropped replay is the #10106 bug, not a drain outcome.
-func drainQuietDeltaQueue(ctx context.Context, t *testing.T, queue postgres.ReducerQueue, rt *reducer.Runtime) {
+func drainQuietDeltaQueue(ctx context.Context, t *testing.T, queue reducerqueue.ReducerQueue, rt *reducer.Runtime) {
 	t.Helper()
 	for range 8 {
 		intent, claimed, err := queue.Claim(ctx)

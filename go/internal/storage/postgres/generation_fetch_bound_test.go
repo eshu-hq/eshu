@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu/go/internal/projector"
@@ -299,7 +301,7 @@ func TestListFactsGenerationFetchTimeoutStaysRetryable(t *testing.T) {
 		}
 
 		qdb := &recordingExecQueryer{}
-		queue := NewProjectorQueue(qdb, "projector-1", 30*time.Second)
+		queue := projectorqueue.NewProjectorQueue(qdb, "projector-1", 30*time.Second)
 		queue.RetryDelay = 2 * time.Minute
 		queue.MaxAttempts = 3
 		work := projector.ScopeGenerationWork{

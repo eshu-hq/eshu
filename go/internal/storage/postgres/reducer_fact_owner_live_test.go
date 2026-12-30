@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -217,15 +219,15 @@ func TestEnqueueRefusesAForeignIntentWorkItemIDLive(t *testing.T) {
 	if legacyReducerWorkItemID(held) != legacyReducerWorkItemID(incoming) {
 		t.Fatalf("test bug: the intents must share a legacy work item id")
 	}
-	if reducerWorkItemID(held) == reducerWorkItemID(incoming) {
+	if reducerqueue.ReducerWorkItemID(held) == reducerqueue.ReducerWorkItemID(incoming) {
 		t.Fatalf("test bug: the intents must not share a derived work item id")
 	}
 	seedUnchangedSkipScope(t, ctx, p.db, held.ScopeID, held.GenerationID, now)
 	seedUnchangedSkipScope(t, ctx, p.db, incoming.ScopeID, "gen-q2", now)
 	incoming.GenerationID = held.GenerationID
 
-	heldAtIncomingID := reducerWorkItemID(incoming)
-	conflictDomain, conflictKey := reducerConflictDomainKey(held)
+	heldAtIncomingID := reducerqueue.ReducerWorkItemID(incoming)
+	conflictDomain, conflictKey := reducerqueue.ReducerConflictDomainKey(held)
 	if _, err := p.db.ExecContext(ctx, `
 INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, conflict_domain, conflict_key,
   status, attempt_count, payload, created_at, updated_at)
@@ -236,9 +238,9 @@ VALUES ($1, $2, $3, 'reducer', $4, $5, $6, 'pending', 0,
 	}
 	before := p.queryString(`SELECT row_to_json(w)::text FROM fact_work_items w WHERE work_item_id = $1`, heldAtIncomingID)
 
-	queue := NewReducerQueue(SQLDB{DB: p.db}, "owner-proof", time.Minute)
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: p.db}, "owner-proof", time.Minute)
 	_, err := queue.Enqueue(ctx, []runtime.ReducerIntent{incoming})
-	var collision *ReducerWorkItemCollisionError
+	var collision *reducerqueue.ReducerWorkItemCollisionError
 	if !errors.As(err, &collision) || collision.Count != 1 || collision.Samples[0].StoredScopeID != held.ScopeID ||
 		collision.Samples[0].IncomingScopeID != incoming.ScopeID || collision.Retryable() {
 		t.Fatalf("colliding enqueue error = %v, want one non-retryable collision held by %q", err, held.ScopeID)

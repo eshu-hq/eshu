@@ -106,7 +106,7 @@ WHERE scope_id LIKE 'bg-%' AND status = 'dead_letter'`)
 }
 
 // poisonWorkItemID is the reducer work id of a poison-fixture row:
-// reducer_<scope>_<generation>_<suffix>, the reducerWorkItemID layout.
+// reducer_<scope>_<generation>_<suffix>, the reducerqueue.ReducerWorkItemID layout.
 func poisonWorkItemID(suffix string) string {
 	return "reducer_pz_pz-g_" + suffix
 }

@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -145,8 +147,8 @@ func (t *crashInjectingFailTx) Rollback() error {
 	return t.tx.Rollback()
 }
 
-func newFailParkQueue(database db.ExecQueryer, owner string, clock *time.Time, domain reducercontract.Domain) ReducerQueue {
-	q := NewReducerQueue(database, owner, time.Minute)
+func newFailParkQueue(database db.ExecQueryer, owner string, clock *time.Time, domain reducercontract.Domain) reducerqueue.ReducerQueue {
+	q := reducerqueue.NewReducerQueue(database, owner, time.Minute)
 	q.ClaimDomain = domain
 	q.RetryDelay = 30 * time.Second
 	q.MaxAttempts = 3
@@ -311,8 +313,8 @@ func TestReducerQueueFailParkIsAtomicAgainstPostgres(t *testing.T) {
 		}
 
 		err = claimQ.Fail(ctx, intent, notYetActive(scopeID, "g1"))
-		if !errors.Is(err, ErrReducerClaimRejected) {
-			t.Fatalf("stale Fail() error = %v, want %v", err, ErrReducerClaimRejected)
+		if !errors.Is(err, reducerqueue.ErrReducerClaimRejected) {
+			t.Fatalf("stale Fail() error = %v, want %v", err, reducerqueue.ErrReducerClaimRejected)
 		}
 		state := readWaitingRow(t, ctx, base, "wi-atomic-lost")
 		if state.status != "claimed" || state.waitRows != 0 {
@@ -377,7 +379,7 @@ func TestReducerQueueFailParkIsAtomicAgainstPostgres(t *testing.T) {
 			}
 		}
 
-		reparkClock := clock.Add(WaitingBackstopDelay + time.Minute)
+		reparkClock := clock.Add(reducerqueue.WaitingBackstopDelay + time.Minute)
 		claimed := make([]reducercontract.Intent, 0, items)
 		for i := range items {
 			conn := openReducerFairnessClaimerDB(t, ctx, targetDSN)

@@ -28,14 +28,10 @@ func TestReducerQueueFailClassifiesGraphWriteTimeoutAfterAttemptBudget(t *testin
 
 	now := time.Date(2026, time.April, 12, 11, 0, 0, 0, time.UTC)
 	database := &fakeExecQueryer{}
-	queue := ReducerQueue{
-		database:      database,
-		LeaseOwner:    "reducer-1",
-		LeaseDuration: time.Minute,
-		RetryDelay:    2 * time.Minute,
-		MaxAttempts:   3,
-		Now:           func() time.Time { return now },
-	}
+	queue := NewReducerQueue(database, "reducer-1", time.Minute)
+	queue.RetryDelay = 2 * time.Minute
+	queue.MaxAttempts = 3
+	queue.Now = func() time.Time { return now }
 	intent := reducercontract.Intent{
 		IntentID:     "intent-1",
 		AttemptCount: 3,
@@ -75,12 +71,8 @@ func TestReducerQueueAckAndFailUpdateClaimedWork(t *testing.T) {
 
 	now := time.Date(2026, time.April, 12, 11, 0, 0, 0, time.UTC)
 	database := &fakeExecQueryer{}
-	queue := ReducerQueue{
-		database:      database,
-		LeaseOwner:    "reducer-1",
-		LeaseDuration: time.Minute,
-		Now:           func() time.Time { return now },
-	}
+	queue := NewReducerQueue(database, "reducer-1", time.Minute)
+	queue.Now = func() time.Time { return now }
 
 	intent := reducercontract.Intent{IntentID: "intent-1"}
 	if err := queue.Ack(context.Background(), intent, reducercontract.Result{}); err != nil {

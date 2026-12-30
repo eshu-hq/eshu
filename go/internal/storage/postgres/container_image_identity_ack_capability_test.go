@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -20,11 +22,7 @@ func TestReducerQueueAckBindsContainerImageIdentityClaimEpoch(t *testing.T) {
 
 	claimedAt := time.Date(2026, time.September, 14, 12, 0, 0, 0, time.UTC)
 	db := &fakeExecQueryer{}
-	queue := ReducerQueue{
-		database:      db,
-		LeaseOwner:    "reducer-5854",
-		LeaseDuration: time.Minute,
-	}
+	queue := reducerqueue.NewReducerQueue(db, "reducer-5854", time.Minute)
 	if err := queue.Ack(
 		context.Background(),
 		reducercontract.Intent{
@@ -92,11 +90,7 @@ func TestReducerQueueAckGatesIdentityEmissionOnSupportChanged(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			db := &fakeExecQueryer{}
-			queue := ReducerQueue{
-				database:      db,
-				LeaseOwner:    "reducer-8284",
-				LeaseDuration: time.Minute,
-			}
+			queue := reducerqueue.NewReducerQueue(db, "reducer-8284", time.Minute)
 			if err := queue.Ack(
 				context.Background(),
 				reducercontract.Intent{
@@ -142,11 +136,7 @@ func TestReducerQueueAckBatchGatesIdentityEmissionOnSupportChanged(t *testing.T)
 		{IntentID: "intent-8284-unchanged", CanonicalWrites: 2, SubSignals: map[string]float64{containerimage.SupportChangedSignal: 0}},
 	}
 	db := &fakeExecQueryer{execResults: []sql.Result{rowsAffectedResult{rowsAffected: 3}}}
-	queue := ReducerQueue{
-		database:      db,
-		LeaseOwner:    "reducer-8284",
-		LeaseDuration: time.Minute,
-	}
+	queue := reducerqueue.NewReducerQueue(db, "reducer-8284", time.Minute)
 	if err := queue.AckBatch(context.Background(), intents, results); err != nil {
 		t.Fatalf("AckBatch() error = %v", err)
 	}
@@ -180,11 +170,7 @@ func TestReducerQueueAckLeavesUnrelatedAndEmptyDomainsOnLegacyQuery(t *testing.T
 
 	for _, domain := range []reducercontract.Domain{reducer.DomainOwnership, ""} {
 		db := &fakeExecQueryer{}
-		queue := ReducerQueue{
-			database:      db,
-			LeaseOwner:    "reducer-5854",
-			LeaseDuration: time.Minute,
-		}
+		queue := reducerqueue.NewReducerQueue(db, "reducer-5854", time.Minute)
 		if err := queue.Ack(
 			context.Background(),
 			reducercontract.Intent{
@@ -277,8 +263,8 @@ func TestReducerQueueAckBatchBindsContainerImageIdentityClaimEpochs(t *testing.T
 			for index := range test.intents {
 				test.intents[index].ClaimedAt = &claimedAt
 			}
-			split, splitErr := splitReducerAckBatchIntents(test.intents)
-			target, cicd, unrelated := split.target, split.cicd, split.unrelated
+			split, splitErr := reducerqueue.SplitReducerAckBatchIntents(test.intents)
+			target, cicd, unrelated := split.Target, split.CICD, split.Unrelated
 			if splitErr != nil {
 				t.Fatalf("split intents: %v", splitErr)
 			}
@@ -298,11 +284,7 @@ func TestReducerQueueAckBatchBindsContainerImageIdentityClaimEpochs(t *testing.T
 				queryResponses = append(queryResponses, queueFakeRows{rows: [][]any{{int64(len(unrelated))}}})
 			}
 			db := &fakeExecQueryer{execResults: results, queryResponses: queryResponses}
-			queue := ReducerQueue{
-				database:      db,
-				LeaseOwner:    "reducer-5854",
-				LeaseDuration: time.Minute,
-			}
+			queue := reducerqueue.NewReducerQueue(db, "reducer-5854", time.Minute)
 			if err := queue.AckBatch(context.Background(), test.intents, nil); err != nil {
 				t.Fatalf("AckBatch() error = %v", err)
 			}

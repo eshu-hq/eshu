@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -333,16 +335,12 @@ func TestCloudInventoryTFStateOriginsConcurrencyAndProducerConsumerLive(t *testi
 	}
 
 	// Part B: Producer-Consumer interleaving: Producer rotates active state generations (managed <-> data)
-	// while Consumer claims + handles + acks ReducerQueue work items across concurrent barriers.
+	// while Consumer claims + handles + acks reducerqueue.ReducerQueue work items across concurrent barriers.
 	consumerConn := openReducerFairnessClaimerDB(t, ctx, targetDSN)
 	producerConn := openReducerFairnessClaimerDB(t, ctx, targetDSN)
 	consumerHandler := newProductionLikeCloudInventoryHandler(consumerConn)
-	consumerQueue := ReducerQueue{
-		database:      SQLDB{DB: consumerConn},
-		ClaimDomain:   reducer.DomainCloudInventoryAdmission,
-		LeaseOwner:    "live-ci-consumer",
-		LeaseDuration: time.Minute,
-	}
+	consumerQueue := reducerqueue.NewReducerQueue(SQLDB{DB: consumerConn}, "live-ci-consumer", time.Minute)
+	consumerQueue.ClaimDomain = reducer.DomainCloudInventoryAdmission
 
 	prevGen := "sg-conc-0"
 	for round := 1; round <= 4; round++ {
@@ -355,7 +353,7 @@ func TestCloudInventoryTFStateOriginsConcurrencyAndProducerConsumerLive(t *testi
 			addrPrefix = "data."
 			wantFinalOrigin = "observed"
 		}
-		workID := reducerWorkItemID(runtime.ReducerIntent{
+		workID := reducerqueue.ReducerWorkItemID(runtime.ReducerIntent{
 			ScopeID: cloudScope, GenerationID: cloudGen, Domain: reducer.DomainCloudInventoryAdmission,
 		})
 		if _, err := database.ExecContext(ctx, `

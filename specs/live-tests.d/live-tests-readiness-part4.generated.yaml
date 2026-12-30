@@ -132,7 +132,7 @@ tests:
   - file: go/internal/storage/postgres/delta_union_projection_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#8779 disposable PostgreSQL proof that a git delta generation projects over its #7797 union base through the production projector service (ProjectorQueue claim, union FactStore load, runtime Project, content writer, reducer queue, Ack activation) without base facts tripping the fact boundary check or re-firing base-only reducer follow-ups under either generation; isolated bootstrapped schema per test; wall time is logged, not gated"
+    reason: "#8779 disposable PostgreSQL proof that a git delta generation projects over its #7797 union base through the production projector service (projectorqueue.ProjectorQueue claim, union FactStore load, runtime Project, content writer, reducer queue, Ack activation) without base facts tripping the fact boundary check or re-firing base-only reducer follow-ups under either generation; isolated bootstrapped schema per test; wall time is logged, not gated"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/drift_overlay_tfstate_discovery_live_test.go
     tag: ~

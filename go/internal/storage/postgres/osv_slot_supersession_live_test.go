@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 )
 
@@ -73,7 +75,7 @@ func TestProjectorAckSupersedesSlotScopePredecessor(t *testing.T) {
 	ctx := context.Background()
 	database := openClaimDeadlockProofDB(t, dsn, 2)
 	at := time.Now().UTC().Truncate(time.Second)
-	queue := NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "claimer", time.Minute)
 	queue.Now = func() time.Time { return at }
 
 	slotScope := "vuln-intel://osv/npm/_slot/7/0"

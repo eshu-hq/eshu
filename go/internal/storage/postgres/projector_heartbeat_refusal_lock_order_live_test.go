@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu/go/internal/projector"
@@ -63,7 +65,7 @@ func TestProjectorHeartbeatNeverDeadlocksWithBaselineRefusal(t *testing.T) {
 	}
 	refused := make(chan error, 1)
 	go func() {
-		refused <- NewProjectorQueue(SQLDB{DB: refusalDB}, "proof-worker", time.Minute).RefuseDeltaBaseline(ctx, work, refusal)
+		refused <- projectorqueue.NewProjectorQueue(SQLDB{DB: refusalDB}, "proof-worker", time.Minute).RefuseDeltaBaseline(ctx, work, refusal)
 	}()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
@@ -81,8 +83,8 @@ WHERE pid = $1 AND wait_event = 'PgSleep')`, refusalPID).Scan(&sleeping); err !=
 		time.Sleep(10 * time.Millisecond)
 	}
 
-	heartbeatErr := NewProjectorQueue(SQLDB{DB: heartbeatDB}, "proof-worker", time.Minute).
-		supersedeRunningWork(ctx, work, time.Now().UTC())
+	heartbeatErr := projectorqueue.NewProjectorQueue(SQLDB{DB: heartbeatDB}, "proof-worker", time.Minute).
+		SupersedeRunningWork(ctx, work, time.Now().UTC())
 	refusalErr := <-refused
 
 	var pgErr *pgconn.PgError

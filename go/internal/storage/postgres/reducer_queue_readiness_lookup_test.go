@@ -6,6 +6,8 @@ package postgres
 import (
 	"strings"
 	"testing"
+
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 // queryHasBoundedReadinessRequirement reports whether the claim query enrolls
@@ -80,7 +82,7 @@ func TestReducerClaimQueriesUseBoundedReadinessRequirements(t *testing.T) {
 	t.Parallel()
 
 	for name, query := range map[string]string{
-		"batch": claimReducerWorkBatchQuery,
+		"batch": reducerqueue.ClaimReducerWorkBatchQuery,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

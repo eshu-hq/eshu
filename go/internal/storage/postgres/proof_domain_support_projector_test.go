@@ -8,6 +8,9 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
@@ -53,13 +56,9 @@ func runProofProjectorCycleWithWriters(
 		contentWriter = &recordingContentWriter{}
 	}
 
-	projectorQueue := ProjectorQueue{
-		database:      db,
-		LeaseOwner:    "projector-1",
-		LeaseDuration: time.Minute,
-		RetryDelay:    time.Second,
-		Now:           func() time.Time { return now },
-	}
+	projectorQueue := projectorqueue.NewProjectorQueue(db, "projector-1", time.Minute)
+	projectorQueue.RetryDelay = time.Second
+	projectorQueue.Now = func() time.Time { return now }
 	projectorService := projector.Service{
 		PollInterval: time.Millisecond,
 		WorkSource:   projectorQueue,
@@ -67,8 +66,12 @@ func runProofProjectorCycleWithWriters(
 		Runner: runtime.Runtime{
 			CanonicalWriter: canonicalWriter,
 			ContentWriter:   contentWriter,
-			IntentWriter:    ReducerQueue{database: db, LeaseOwner: "reducer-1", LeaseDuration: time.Minute, Now: func() time.Time { return now }},
-			RetryInjector:   retryInjector,
+			IntentWriter: func() reducerqueue.ReducerQueue {
+				queue := reducerqueue.NewReducerQueue(db, "reducer-1", time.Minute)
+				queue.Now = func() time.Time { return now }
+				return queue
+			}(),
+			RetryInjector: retryInjector,
 		},
 		WorkSink:           projectorQueue,
 		DeltaBaselineFence: projectorQueue,

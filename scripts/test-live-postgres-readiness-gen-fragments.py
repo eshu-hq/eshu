@@ -52,13 +52,13 @@ class LivePostgresReadinessGenFragmentsTests(unittest.TestCase):
 
     def test_part6_boundary_tracks_postcommit_rewake_enrollments(self) -> None:
         cut = "go/internal/storage/postgres/repository_retirements_go_evidence_contention_live_test.go"
-        self.assertEqual(FRAGMENTS.FRAGMENT_BOUNDARIES[6], cut)
-        self.assertEqual(FRAGMENTS.fragment_index(cut), 7)
+        self.assertEqual(FRAGMENTS.FRAGMENT_BOUNDARIES[7], cut)
+        self.assertEqual(FRAGMENTS.fragment_index(cut), 8)
         self.assertEqual(
             FRAGMENTS.fragment_index(
                 "go/internal/storage/postgres/reducer_waiting_winners_park_race_live_test.go"
             ),
-            6,
+            7,
         )
 
     def test_part7_boundary_tracks_promoted_authorized_loader_removal(self) -> None:

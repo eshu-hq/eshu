@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -126,12 +128,12 @@ func TestCrossScopeProducerConcurrentWakeRaceLive(t *testing.T) {
 	if err := seedProjectorRunningErr(ctx, projectorConn, producerScope, "p1", "cross-scope-11000-race"); err != nil {
 		t.Fatal(err)
 	}
-	projectorQueue := NewProjectorQueue(SQLDB{DB: projectorConn}, "cross-scope-11000-race", 10*time.Minute)
+	projectorQueue := projectorqueue.NewProjectorQueue(SQLDB{DB: projectorConn}, "cross-scope-11000-race", 10*time.Minute)
 	projectorQueue.Now = func() time.Time { return clock }
 	work := projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: producerScope, CollectorKind: scope.CollectorOCIRegistry},
 		Generation:   scope.ScopeGeneration{GenerationID: "p1"},
-		WorkItemID:   projectorWorkItemID(producerScope, "p1"),
+		WorkItemID:   projectorqueue.ProjectorWorkItemID(producerScope, "p1"),
 		AttemptCount: 1,
 	}
 

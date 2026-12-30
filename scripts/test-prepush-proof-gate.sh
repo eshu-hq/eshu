@@ -494,4 +494,5 @@ test_red_short_cte_multiline_and_edge_shapes
 test_green_short_cte_sql_comments_and_case_pin
 run_equiv_test_suite
 test_ifa_family_registry_row_companion_test
+test_ifa_family_registry_pin_companion_test
 echo "test-prepush-proof-gate: all RED/GREEN tests passed"

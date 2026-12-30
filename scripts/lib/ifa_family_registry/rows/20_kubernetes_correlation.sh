@@ -24,7 +24,7 @@
 IFA_FAMILY_BLOCKER_KIND[kubernetes_correlation]="table_lock:fact_records"
 IFA_FAMILY_WAIT_STAGE[kubernetes_correlation]="handler"
 # The fact_work_items.domain the projector fans this family out under, taken
-# from go/internal/storage/postgres/reducer_queue_readiness_sql.go's readiness
+# from go/internal/storage/postgres/queue/reducer/readiness_sql.go's readiness
 # row naming the same domain (:248), and corroborated by the domain
 # definition (KubernetesCorrelationMaterializationDomainDefinition in
 # go/internal/reducer/kubernetescorrelation/kubernetes_correlation_materialization.go:35).

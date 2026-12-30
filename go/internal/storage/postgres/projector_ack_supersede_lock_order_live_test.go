@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #8261 projector Ack obsolete-generation supersede (supersedeProjectorObsoleteGenerationsQuery under Ack's lock_timeout) lock order against the scoped and stage-plus-class projector replays: the held-middle-row race completes for hex and mixed-case generation ids (main: 40P01 for mixed-case ids), 150 rounds over 18 obsolete generations give 0 x 40P01 with every obsolete row superseded (main: 38 x 40P01), the EvalPlanQual case keeps a row claimed before the lock step and its generation, and the supersede still gives up with 55P03 after Ack's 2 s lock_timeout behind a held row (main: the same); isolated schemas; about 70-90 s locally; enrolled in the live-postgres-readiness runner
+//eshu:readiness:reason #8261 projector Ack obsolete-generation supersede (projectorqueue.SupersedeProjectorObsoleteGenerationsQuery under Ack's lock_timeout) lock order against the scoped and stage-plus-class projector replays: the held-middle-row race completes for hex and mixed-case generation ids (main: 40P01 for mixed-case ids), 150 rounds over 18 obsolete generations give 0 x 40P01 with every obsolete row superseded (main: 38 x 40P01), the EvalPlanQual case keeps a row claimed before the lock step and its generation, and the supersede still gives up with 55P03 after Ack's 2 s lock_timeout behind a held row (main: the same); isolated schemas; about 70-90 s locally; enrolled in the live-postgres-readiness runner
 //eshu:readiness:env ESHU_AWS_DRIFT_ARN_PROOF_DISPOSABLE ESHU_AWS_DRIFT_ARN_PROOF_DSN ESHU_DEFERRED_PARTITION_PROOF_DISPOSABLE ESHU_DEFERRED_PARTITION_PROOF_DSN ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
 
 import (
@@ -14,6 +14,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -40,7 +42,7 @@ var ackSupersedeCases = []ackSupersedeCase{
 }
 
 // ackSupersedeLocker runs projector Ack's obsolete-generation supersede
-// (supersedeProjectorObsoleteGenerationsQuery) for scope pa and current
+// (projectorqueue.SupersedeProjectorObsoleteGenerationsQuery) for scope pa and current
 // generation pa-current in a transaction with Ack's default lock_timeout.
 // Ack's earlier statements lock the scope row and Ack's own claimed work row,
 // which no replay locks, so the supersede is the step that meets a replay.
@@ -50,11 +52,11 @@ func ackSupersedeLocker(ctx context.Context, db *sql.DB) ([]string, error) {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	timeout := fmt.Sprintf("%dms", defaultProjectorAckLockTimeout.Milliseconds())
+	timeout := fmt.Sprintf("%dms", projectorqueue.DefaultProjectorAckLockTimeout.Milliseconds())
 	if _, err := tx.ExecContext(ctx, "SELECT set_config('lock_timeout', $1, true)", timeout); err != nil {
 		return nil, err
 	}
-	if _, err := tx.ExecContext(ctx, supersedeProjectorObsoleteGenerationsQuery, time.Now().UTC(), "pa", "pa-current"); err != nil {
+	if _, err := tx.ExecContext(ctx, projectorqueue.SupersedeProjectorObsoleteGenerationsQuery, time.Now().UTC(), "pa", "pa-current"); err != nil {
 		return nil, fmt.Errorf("supersede obsolete generations: %w", err)
 	}
 	return nil, tx.Commit()
@@ -81,7 +83,7 @@ func TestProjectorAckSupersedeHeldRowRaceLive(t *testing.T) {
 		for _, replay := range replays {
 			t.Run(tc.name+"/"+replay.name, func(t *testing.T) {
 				ids := f.seedAckSupersedeScope(t, ctx, tc.stale)
-				f.heldRowPair(t, ctx, projectorWorkItemID("pa", tc.held), "projector Ack supersede", replay.name,
+				f.heldRowPair(t, ctx, projectorqueue.ProjectorWorkItemID("pa", tc.held), "projector Ack supersede", replay.name,
 					ackSupersedeLocker, recoveryReplayLocker(replay.filter))
 				statuses := f.workStatuses(t, ctx, ids)
 				for _, id := range ids {
@@ -104,7 +106,7 @@ func (f *lockOrderFixture) seedAckSupersedeScope(t *testing.T, ctx context.Conte
 	ids := make([]string, 0, len(stale))
 	for i, generation := range stale {
 		f.seedLockerGeneration(t, ctx, "pa", generation, "failed", -time.Duration(len(stale)-i)*time.Hour)
-		id := projectorWorkItemID("pa", generation)
+		id := projectorqueue.ProjectorWorkItemID("pa", generation)
 		ids = append(ids, id)
 		f.seedLockerWork(t, ctx, id, "pa", generation, "projector", "dead_letter", time.Duration(i)*time.Second)
 	}
@@ -126,7 +128,7 @@ func TestProjectorAckSupersedeDropsRowClaimedBeforeItsLockLive(t *testing.T) {
 	f.seedLockerScope(t, ctx, "pa", "")
 	stale := ackSupersedeCases[1].stale
 	ids := f.seedAckSupersedeScope(t, ctx, stale)
-	target := projectorWorkItemID("pa", "Gamma") // first in C order
+	target := projectorqueue.ProjectorWorkItemID("pa", "Gamma") // first in C order
 	x := f.session(t)
 	tx, err := x.BeginTx(ctx, nil)
 	if err != nil {
@@ -189,7 +191,7 @@ func TestProjectorAckSupersedeConcurrentWithReplaysNeverDeadlockLive(t *testing.
 		lockOrderExec(t, ctx, f.base, `DELETE FROM scope_generations WHERE scope_id = 'pa'`)
 		for i, generation := range stale {
 			f.seedLockerGeneration(t, ctx, "pa", generation, "failed", -time.Duration(len(stale)-i)*time.Hour)
-			f.seedLockerWork(t, ctx, projectorWorkItemID("pa", generation), "pa", generation, "projector", "dead_letter",
+			f.seedLockerWork(t, ctx, projectorqueue.ProjectorWorkItemID("pa", generation), "pa", generation, "projector", "dead_letter",
 				time.Duration(i)*time.Second)
 		}
 		f.seedLockerGeneration(t, ctx, "pa", "pa-current", "pending", 0)
@@ -240,8 +242,8 @@ func TestProjectorAckSupersedeKeepsLockTimeoutLive(t *testing.T) {
 	if !errors.As(err, &pgErr) || pgErr.Code != "55P03" {
 		t.Fatalf("supersede behind a held row = %v, want SQLSTATE 55P03", err)
 	}
-	if elapsed < defaultProjectorAckLockTimeout || elapsed > defaultProjectorAckLockTimeout+time.Second {
-		t.Errorf("supersede gave up after %s, want about %s", elapsed.Round(time.Millisecond), defaultProjectorAckLockTimeout)
+	if elapsed < projectorqueue.DefaultProjectorAckLockTimeout || elapsed > projectorqueue.DefaultProjectorAckLockTimeout+time.Second {
+		t.Errorf("supersede gave up after %s, want about %s", elapsed.Round(time.Millisecond), projectorqueue.DefaultProjectorAckLockTimeout)
 	}
 	t.Logf("supersede gave up after %s with 55P03", elapsed.Round(time.Millisecond))
 	for id, status := range f.workStatuses(t, ctx, ids) {

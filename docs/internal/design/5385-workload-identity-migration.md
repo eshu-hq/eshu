@@ -186,7 +186,7 @@ current pin.
    `ESHU_REDUCER_CLAIM_DOMAINS` (`loadReducerClaimDomains` in
    `go/internal/app/reducer/config.go`) sets `ReducerQueue.ClaimDomains`, an
    **include-list** that `claimDomainFilters`
-   (`go/internal/storage/postgres/reducer_queue_helpers.go`) applies to the
+   (`go/internal/storage/postgres/queue/reducer/helpers.go`) applies to the
    claim SQL, and a lane with it unset claims every domain. Holding means
    restarting every reducer lane with an explicit list that omits those
    domains; releasing, in step 7, means restoring the list. The include-list

@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
@@ -82,8 +84,8 @@ func TestProjectorHeartbeatWriteMarkerInterleave(t *testing.T) {
 	defer cancel()
 	markerDB := openSessionOnProofSchema(ctx, t, control, dsn)
 	supersedeDB := openSessionOnProofSchema(ctx, t, control, dsn)
-	markerQueue := NewProjectorQueue(SQLDB{DB: markerDB}, "proof-worker", time.Minute)
-	supersedeQueue := NewProjectorQueue(SQLDB{DB: supersedeDB}, "proof-worker", time.Minute)
+	markerQueue := projectorqueue.NewProjectorQueue(SQLDB{DB: markerDB}, "proof-worker", time.Minute)
+	supersedeQueue := projectorqueue.NewProjectorQueue(SQLDB{DB: supersedeDB}, "proof-worker", time.Minute)
 	work := heartbeatProofWork("gen-il")
 
 	deadlocksBefore := proofDatabaseDeadlocks(ctx, t, control)
@@ -115,7 +117,7 @@ func TestProjectorHeartbeatWriteMarkerInterleave(t *testing.T) {
 			if mode == 2 {
 				time.Sleep(delay)
 			}
-			supersedeErr = supersedeQueue.supersedeRunningWork(ctx, work, time.Now().UTC())
+			supersedeErr = supersedeQueue.SupersedeRunningWork(ctx, work, time.Now().UTC())
 		}()
 		close(start)
 		wg.Wait()

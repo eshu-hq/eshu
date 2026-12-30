@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"testing"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -99,14 +101,14 @@ func TestSupplyChainImpactFactWriteStoppedIsNonCounting(t *testing.T) {
 	if SupplyChainImpactFactWriteStoppedFailureClass != class {
 		t.Fatalf("SupplyChainImpactFactWriteStoppedFailureClass = %q, want %q", SupplyChainImpactFactWriteStoppedFailureClass, class)
 	}
-	if !IsNonCountingReducerRetryFailureClass(class) {
+	if !reducerqueue.IsNonCountingReducerRetryFailureClass(class) {
 		t.Fatalf("%s is not in the non-counting reducer retry set", class)
 	}
-	entry, ok := WaitingDeferralByClass()[class]
+	entry, ok := reducerqueue.WaitingDeferralByClass()[class]
 	if !ok {
-		t.Fatalf("%s has no WaitingDeferralMap entry", class)
+		t.Fatalf("%s has no reducerqueue.WaitingDeferralMap entry", class)
 	}
-	if entry.WakeSite != WaitingWakeSiteNotAWait {
+	if entry.WakeSite != reducerqueue.WaitingWakeSiteNotAWait {
 		t.Fatalf("%s wake site = %q, want not-a-wait (the retry timer is the only wake)", class, entry.WakeSite)
 	}
 }

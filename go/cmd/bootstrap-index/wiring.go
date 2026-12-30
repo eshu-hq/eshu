@@ -12,6 +12,9 @@ import (
 	"strings"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"go.opentelemetry.io/otel/trace"
 
@@ -27,7 +30,7 @@ import (
 	phasegroup "github.com/eshu-hq/eshu/go/internal/storage/cypher/phase/group"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
+	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -121,12 +124,12 @@ func buildBootstrapProjector(
 		StoreName:   "bootstrap-index",
 	}
 
-	// LeaseOwner MUST be postgres.BootstrapIndexProjectorLeaseOwner, not a raw
-	// literal: postgres.ProjectorQueue's config-state-drift runtime guard
+	// LeaseOwner MUST be projectorqueue.BootstrapIndexProjectorLeaseOwner, not a raw
+	// literal: projectorqueue.ProjectorQueue's config-state-drift runtime guard
 	// (runConfigStateDriftTriggerHook) keys off this exact value to refuse
 	// firing ConfigStateDriftTrigger on bootstrap-index's queue. Passing any
 	// other string here would silently disable that guard.
-	projectorQueue := postgres.NewProjectorQueue(instrumentedDB, postgres.BootstrapIndexProjectorLeaseOwner, time.Minute).
+	projectorQueue := projectorqueue.NewProjectorQueue(instrumentedDB, projectorqueue.BootstrapIndexProjectorLeaseOwner, time.Minute).
 		WithClaimSourceSystem(string(scope.CollectorGit))
 	// Exponential backoff + jitter (#4450): the one-shot bootstrap-index
 	// projector must use the same PROJECTOR retry policy as the ingester so
@@ -147,7 +150,7 @@ func buildBootstrapProjector(
 	// activation it commits into the changed-since ledger, as the ingester's
 	// does; off (the default) Ack sends no ledger SQL.
 	projectorQueue.ChangedSinceJournalEnabled = linksfreshnessstore.Enabled(getenv)
-	reducerQueue := postgres.NewReducerQueue(instrumentedDB, "bootstrap-index", time.Minute)
+	reducerQueue := reducerqueue.NewReducerQueue(instrumentedDB, "bootstrap-index", time.Minute)
 	contentConfig, err := content.LoadWriterConfig(getenv)
 	if err != nil {
 		return projectorDeps{}, err

@@ -84,7 +84,7 @@ Cross-scope concurrency is by design, not an accident. The reducer's claim
 fence is scoped per scope: the AWS resource domain is classified `safe` with
 a conflict key hashed from the per-scope entity key
 `aws_resource_materialization:<scope>`
-(`go/internal/storage/postgres/reducer_queue_conflict.go:62-67`, `:256-265`);
+(`go/internal/storage/postgres/queue/reducer/conflict.go:62-67`, `:256-265`);
 GCP/Azure fall back to the per-scope `resource_scope` key (`:69-77`,
 `:171`, `:267-269`). Intents from two different scopes never share a
 conflict key (the entity key embeds the scope id,
@@ -168,7 +168,7 @@ matches, verified on `b69361d6e`).
 There is no scope-wide node retract to interact with: the `safe`
 classification for the AWS domain rests on "idempotent by CloudResource uid
 and has no scope-wide retract"
-(`reducer_queue_conflict.go:66`); prior-generation retraction is an
+(`queue/reducer/conflict.go:66`); prior-generation retraction is an
 edge-level mechanism filtered by `scope_id` + `evidence_source`
 (`go/internal/storage/cypher/cloud/resource/edge_writer.go`, `:68`) over
 the projected source ledger
@@ -877,7 +877,7 @@ shape returns. B-7/B-12 gates still run as proof (expected no-diff), and
 - Positive: cross-scope truth becomes order-independent with a stated
   semantic; the determinism matrix gains its missing input class; the
   per-scope concurrency model is preserved untouched; the AWS `safe`
-  promotion rationale (`reducer_queue_conflict.go:62-67`) is strengthened,
+  promotion rationale (`queue/reducer/conflict.go:62-67`) is strengthened,
   not weakened.
 - Negative / cost: one more property on every CloudResource node; a CASE
   per guarded property in the hottest canonical node writer (must be

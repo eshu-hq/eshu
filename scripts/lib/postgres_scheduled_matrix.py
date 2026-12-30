@@ -21,6 +21,8 @@ LEG_UPLOADS = {
         ("          path: ${{ runner.temp }}/freshness_links_b.jsonl",), True),
     "Upload ACK proof stream": (
         "ack", ("          path: ${{ runner.temp }}/ack_family.jsonl",), True),
+    "Upload ACK reducer queue proof stream": (
+        "ack-reducer", ("          path: ${{ runner.temp }}/ack_family_reducer.jsonl",), True),
 }
 UPLOAD_JOBS = {
     "Upload hosted proof manifest": "scheduled-setup",
@@ -28,9 +30,10 @@ UPLOAD_JOBS = {
     "Upload freshness chunk A proof stream": "scheduled-freshness-a",
     "Upload freshness chunk B proof stream": "scheduled-freshness-b",
     "Upload ACK proof stream": "scheduled-ack",
+    "Upload ACK reducer queue proof stream": "scheduled-ack",
 }
 NON_BULK_GROUPS = frozenset({
-    "ack_family", "freshness_links_scale",
+    "ack_family", "ack_family_reducer", "freshness_links_scale",
     "freshness_links_a", "freshness_links_b", *STORAGE_GROUPS, *READINESS_GROUPS,
 })
 # A go test of the root ./internal/storage/postgres package, naming its stream.
@@ -57,6 +60,7 @@ def verify_root_storage_builds(blocks: dict[str, str]) -> None:
     """
     for job, block in blocks.items():
         groups = root_storage_groups(block)
+        root_package = "github.com/eshu-hq/eshu/go/internal/storage/postgres"
         if job == "scheduled-ack":
             allowed = ["ack_family"]
         elif job == "scheduled-storage":
@@ -68,7 +72,9 @@ def verify_root_storage_builds(blocks: dict[str, str]) -> None:
                 if PACKAGES[group] == "github.com/eshu-hq/eshu/go/internal/storage/postgres"
             )
         elif job == "scheduled-readiness":
-            allowed = sorted(READINESS_GROUPS)
+            allowed = sorted(
+                group for group in READINESS_GROUPS
+                if PACKAGES[group] == root_package)
         else:
             allowed = []
         if groups != allowed:

@@ -3,7 +3,14 @@
 
 import re
 
-from postgres_scheduled_contract import EXPECTED_POSTGRES_SERVICE, GROUP_PREAMBLES, READ_MODEL_PROOF_STEPS
+from postgres_scheduled_contract import (
+    EXPECTED_POSTGRES_SERVICE,
+    GROUP_PREAMBLES,
+    QUEUE_ACK_STEPS,
+    QUEUE_READINESS_STEPS,
+    QUEUE_STORAGE_STEPS,
+    READ_MODEL_PROOF_STEPS,
+)
 from postgres_scheduled_envs import GROUP_EXTRA_ENVS
 
 ROOT_KEYS = frozenset({"name", "on", "permissions", "concurrency", "jobs"})
@@ -72,7 +79,7 @@ JOB_STEPS = {
         *_JOB_PREAMBLE,
         "Create fresh ACK database",
         "Run ACK and completion proofs",
-        "Upload ACK proof stream",
+        "Upload ACK proof stream", *QUEUE_ACK_STEPS,
     ),
     "scheduled-bulk": (
         *_JOB_PREAMBLE,
@@ -108,14 +115,14 @@ JOB_STEPS = {
         "Create fresh liveness database", "Run liveness proofs",
         "Create fresh fanout database", "Run fanout proofs",
         "Create fresh search database", "Run search proofs",
-        "Run disposable storage proofs",
+        "Run disposable storage proofs", *QUEUE_STORAGE_STEPS,
         "Upload storage proof streams",
     ),
     "scheduled-readiness": (
         *_JOB_PREAMBLE,
         "Create fresh readiness A database", "Run readiness A proofs",
         "Create fresh readiness B database", "Run readiness B proofs",
-        "Create fresh readiness C database", "Run readiness C proofs",
+        "Create fresh readiness C database", "Run readiness C proofs", *QUEUE_READINESS_STEPS,
         "Upload readiness proof streams",
     ),
     "scheduled-aggregate": (
@@ -130,7 +137,7 @@ ALWAYS_STEPS = frozenset({
     "Upload freshness scale proof stream",
     "Upload freshness chunk A proof stream",
     "Upload freshness chunk B proof stream",
-    "Upload ACK proof stream",
+    "Upload ACK proof stream", "Upload ACK reducer queue proof stream",
     "Upload bulk proof streams",
     "Upload storage proof streams",
     "Upload readiness proof streams",
@@ -404,7 +411,6 @@ FRESHNESS_SCALE_PREAMBLE = (
     "          docker exec \"${{ job.services.postgres.id }}\" psql -v ON_ERROR_STOP=1 "
     "-U eshu -d eshu_freshness_scale -c 'ANALYZE'",
 )
-
 
 
 def verify_proof_step_exact(

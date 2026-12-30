@@ -14,13 +14,13 @@ import (
 
 // ValueFlowInputsNotReadyFailureClass is the durable failure_class the #6923
 // value-flow refresh singleton self-classifies with when its input fence
-// (go/internal/storage/postgres/value_flow_refresh_ack.go) finds an
+// (go/internal/storage/postgres/queue/reducer/value_flow_refresh_ack.go) finds an
 // active-generation writer of the CAN_PERFORM/USES/RUNS_IN chain still
 // nonterminal, or an open runs_in/invokes_cloud_action shared-projection
 // intent. A retrying row in this class is deferred until those writers
 // commit, not failing on its own merits, so it is enrolled in
 // nonCountingReducerRetryFailureClasses
-// (go/internal/storage/postgres/reducer_queue_readiness_sql.go) to exempt it
+// (go/internal/storage/postgres/queue/reducer/readiness_sql.go) to exempt it
 // from the retry budget, exactly like #6887's CloudAdmissionNotReadyFailureClass.
 //
 // Declared at this depth (internal/reducer/crossscope, not

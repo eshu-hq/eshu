@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/sbomattest"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 // Real-queue, real-fact-store proofs for #11105: an image scope's
@@ -50,8 +51,8 @@ type attachWait struct {
 	ctx     context.Context
 	db      *sql.DB
 	clock   time.Time
-	impactQ postgres.ReducerQueue
-	attachQ postgres.ReducerQueue
+	impactQ reducerqueue.ReducerQueue
+	attachQ reducerqueue.ReducerQueue
 	handler supplychaincore.SupplyChainImpactHandler
 }
 
@@ -60,8 +61,8 @@ func newAttachWait(t *testing.T) *attachWait {
 	ctx, db := fanOutLiveDB(t)
 	w := &attachWait{t: t, ctx: ctx, db: db, clock: time.Now().UTC().Truncate(time.Second)}
 	now := func() time.Time { return w.clock }
-	queue := func(owner string, domain reducercontract.Domain) postgres.ReducerQueue {
-		q := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, owner, time.Minute)
+	queue := func(owner string, domain reducercontract.Domain) reducerqueue.ReducerQueue {
+		q := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, owner, time.Minute)
 		q.RetryDelay, q.MaxAttempts, q.Now = time.Second, 3, now
 		q.ClaimDomains = []reducercontract.Domain{domain}
 		return q
@@ -168,7 +169,7 @@ func (w *attachWait) tryWriteAttachment(scope string, intent reducercontract.Int
 }
 
 // claim claims one row from q and fails the test when the outcome differs.
-func (w *attachWait) claim(q postgres.ReducerQueue, label string, want bool) reducercontract.Intent {
+func (w *attachWait) claim(q reducerqueue.ReducerQueue, label string, want bool) reducercontract.Intent {
 	w.t.Helper()
 	intent, claimed, err := q.Claim(w.ctx)
 	if err != nil || claimed != want {
@@ -327,7 +328,7 @@ func (w *attachWait) workItemCount(scope string) int {
 
 // TestReducerContentionGateSupplyChainImpactLateAttachmentReachesFindingViaEnqueueLive
 // is the #11105 run-then-commit proof on the production queue path. Both
-// intents of one scope generation go through ReducerQueue.Enqueue in one call
+// intents of one scope generation go through reducerqueue.ReducerQueue.Enqueue in one call
 // (the way the projector emits them) and no work item is seeded by SQL. The
 // attachment sorts first and is claimed first, then fails transiently, so its
 // row retries with a future visible_at and the impact row becomes claimable.

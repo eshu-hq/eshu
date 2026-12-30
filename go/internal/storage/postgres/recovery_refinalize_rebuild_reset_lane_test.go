@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
 
@@ -66,7 +68,7 @@ func TestRefinalizeRetiredGenerationLaneWritesNoEdgesForBypassRun(t *testing.T) 
 	intentA := "lane-7673-a-" + suffix
 	seedRefinalizeResetRepoDependencyIntent(t, ctx, database, dependsOn(intentA, activeGeneration))
 
-	queue := NewReducerQueue(SQLDB{DB: database}, "lane-7673-"+suffix, time.Minute)
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "lane-7673-"+suffix, time.Minute)
 	queue.Now = func() time.Time {
 		var now time.Time
 		if err := database.QueryRowContext(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
@@ -192,7 +194,7 @@ func TestBypassedAcceptanceStillDrainsSupersededGenerationWithoutRefinalize(t *t
 	})
 	activateRefinalizeResetGeneration(t, ctx, database, scopeID, activeGeneration, "refinalize-reset-next-"+suffix)
 
-	queue := NewReducerQueue(SQLDB{DB: database}, "lane-7673-guard-"+suffix, time.Minute)
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "lane-7673-guard-"+suffix, time.Minute)
 	writer := &causalFenceEdgeWriter{}
 	runner := refinalizeResetLaneRunner(database, queue, writer, suffix+"-guard")
 	stop := startCausalFenceRunner(ctx, t, runner)

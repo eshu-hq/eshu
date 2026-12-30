@@ -16,6 +16,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 func openSBOMConvLiveDB(t *testing.T, prefix string) (context.Context, *sql.DB) {
@@ -56,8 +57,8 @@ func openSBOMConvLiveDB(t *testing.T, prefix string) (context.Context, *sql.DB) 
 	return ctx, db
 }
 
-func newSBOMConvHandler(db *sql.DB, owner string, now time.Time) (postgres.ReducerQueue, supplychaincore.SupplyChainImpactHandler) {
-	queue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, owner, time.Minute)
+func newSBOMConvHandler(db *sql.DB, owner string, now time.Time) (reducerqueue.ReducerQueue, supplychaincore.SupplyChainImpactHandler) {
+	queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, owner, time.Minute)
 	queue.RetryDelay = 100 * time.Millisecond
 	queue.MaxAttempts = 5
 	queue.ClaimDomains = []reducercontract.Domain{reducercontract.DomainSupplyChainImpact}

@@ -14,6 +14,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -37,11 +38,11 @@ const driftRuntimeTriggerReason = "runtime_state_snapshot_activation_trigger"
 // CorrelationDriftIntentsEnqueued counter.
 const driftRuntimeTriggerSourceSystem = "ingester_runtime_trigger"
 
-// ConfigStateDriftRuntimeTrigger implements ProjectorQueue's
+// ConfigStateDriftRuntimeTrigger implements projectorqueue.ProjectorQueue's
 // ConfigStateDriftTrigger by enqueueing one config_state_drift reducer
 // intent through the same ReducerIntentWriter contract
 // IngestionStore.EnqueueConfigStateDriftIntents uses for its Phase 3.5
-// sweep. Wiring this on an ingester's ProjectorQueue closes the gap where a
+// sweep. Wiring this on an ingester's projectorqueue.ProjectorQueue closes the gap where a
 // terraform_state_snapshot landing outside a bootstrap-index pass was never
 // drift-evaluated until the next bootstrap-index run (issue #5593).
 //
@@ -412,9 +413,9 @@ func (t ConfigStateDriftRuntimeTrigger) applyRepoConfigReopenInTx(
 
 	sortedIDs, sortedIntents := sortAndDedupeRepoReopenIntents(plan.intents)
 	var res repoConfigReopenTxResult
-	reopenQuery := reopenSucceededReducerWorkBatch(telemetry.RequeueReasonCrossScopeReplay)
-	for start := 0; start < len(sortedIDs); start += reopenSucceededBatchSize {
-		end := min(start+reopenSucceededBatchSize, len(sortedIDs))
+	reopenQuery := reducerqueue.ReopenSucceededReducerWorkBatch(telemetry.RequeueReasonCrossScopeReplay)
+	for start := 0; start < len(sortedIDs); start += reducerqueue.ReopenSucceededBatchSize {
+		end := min(start+reducerqueue.ReopenSucceededBatchSize, len(sortedIDs))
 		chunkIDs, chunkIntents := sortedIDs[start:end], sortedIntents[start:end]
 
 		flaggedDelta, flagErr := tfstate.ExecTxRowsAffected(ctx, tx, "flag in-flight config_state_drift work items for replay", flagConfigStateDriftInFlightReplayQuery, now, array.StringArray(chunkIDs))
@@ -429,7 +430,7 @@ func (t ConfigStateDriftRuntimeTrigger) applyRepoConfigReopenInTx(
 		}
 		res.reopened += reopenedDelta
 
-		enqueuedDelta, enqueueErr := (ReducerQueue{database: tx}).enqueueReducerBatch(ctx, chunkIntents, now)
+		enqueuedDelta, enqueueErr := reducerqueue.NewReducerQueue(tx, "", 0).EnqueueReducerBatch(ctx, chunkIntents, now)
 		if enqueueErr != nil {
 			return repoConfigReopenTxResult{}, fmt.Errorf("enqueue missing config_state_drift work items: %w", enqueueErr)
 		}
@@ -469,7 +470,7 @@ func sortAndDedupeRepoReopenIntents(intents []projectorcontract.ReducerIntent[re
 	}
 	sorted := make([]intentWithID, len(intents))
 	for i, intent := range intents {
-		sorted[i] = intentWithID{id: reducerWorkItemID(intent), intent: intent}
+		sorted[i] = intentWithID{id: reducerqueue.ReducerWorkItemID(intent), intent: intent}
 	}
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].id < sorted[j].id })
 	ids := make([]string, 0, len(sorted))

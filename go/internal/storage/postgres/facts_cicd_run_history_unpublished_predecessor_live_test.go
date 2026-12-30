@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
@@ -32,7 +34,7 @@ func TestCICDRunCorrelationArtifactPatchRebuildsUnpublishedPredecessor(t *testin
 	db := openUnpublishedCICDRunPredecessorSchema(t, ctx, dsn)
 	seedUnpublishedCICDRunPredecessor(t, ctx, db)
 	queueNow := time.Date(2026, time.August, 4, 14, 3, 0, 0, time.UTC)
-	queue := NewReducerQueue(SQLDB{DB: db}, "unpublished-predecessor-proof", time.Minute)
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "unpublished-predecessor-proof", time.Minute)
 	queue.Now = func() time.Time { return queueNow }
 	for _, intent := range []runtime.ReducerIntent{
 		{

@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/handlers"
@@ -22,7 +24,7 @@ import (
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
+	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
 )
 
 // stubGraphExecutor is a no-op executor for tests that do not exercise graph writes.
@@ -437,9 +439,9 @@ func TestBuildReducerServiceWiresRetryConfigFromEnv(t *testing.T) {
 		t.Fatalf("buildReducerService() error = %v, want nil", err)
 	}
 
-	queue, ok := service.WorkSource.(postgres.ReducerQueue)
+	queue, ok := service.WorkSource.(reducerqueue.ReducerQueue)
 	if !ok {
-		t.Fatalf("WorkSource type = %T, want postgres.ReducerQueue", service.WorkSource)
+		t.Fatalf("WorkSource type = %T, want reducerqueue.ReducerQueue", service.WorkSource)
 	}
 	if got, want := queue.RetryDelay, 2*time.Minute; got != want {
 		t.Fatalf("RetryDelay = %v, want %v", got, want)

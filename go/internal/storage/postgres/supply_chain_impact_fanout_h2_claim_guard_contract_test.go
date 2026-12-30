@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 // H2 lane-split contract, claim and guard surface (#11520): what the
@@ -28,7 +30,7 @@ func TestH2ClaimOrderByUntouched(t *testing.T) {
 	// The query embeds comments that name historical shapes (e.g.
 	// "ORDER BY ... LIMIT 1"), so strip line comments before pinning: only
 	// live clauses may satisfy the bound.
-	uncommented := regexp.MustCompile(`(?m)--.*$`).ReplaceAllString(claimReducerWorkBatchQuery, "")
+	uncommented := regexp.MustCompile(`(?m)--.*$`).ReplaceAllString(reducerqueue.ClaimReducerWorkBatchQuery, "")
 	for _, want := range []string{
 		// Single-sort representative + fairness window (#12919 PR 3b, #12991):
 		// expired claimed/running holds win same_rn via array_agg FILTER
@@ -37,7 +39,7 @@ func TestH2ClaimOrderByUntouched(t *testing.T) {
 		"ORDER BY is_search_doc ASC, conflict_producer_rank ASC, updated_at ASC, work_item_id ASC",
 	} {
 		if !strings.Contains(uncommented, want) {
-			t.Fatalf("batch claim query lost its ordering %q:\n%s", want, claimReducerWorkBatchQuery)
+			t.Fatalf("batch claim query lost its ordering %q:\n%s", want, reducerqueue.ClaimReducerWorkBatchQuery)
 		}
 	}
 }
@@ -50,7 +52,7 @@ func TestH2ClaimOrderByUntouched(t *testing.T) {
 func TestH2ClaimFencesUntouched(t *testing.T) {
 	t.Parallel()
 
-	fence := reducerClaimLiveFenceKeysCTE()
+	fence := reducerqueue.ReducerClaimLiveFenceKeysCTE()
 	for _, want := range []string{
 		"live_fence_keys AS MATERIALIZED",
 		"status IN ('claimed', 'running')",
@@ -70,7 +72,7 @@ func TestH2ClaimFencesUntouched(t *testing.T) {
 	if strings.Contains(fenceWhere, "claim_until") {
 		t.Fatalf("live-lease fence WHERE clause must not exclude expired holds (#11916):\n%s", fence)
 	}
-	reps := reducerClaimBatchRepresentativeCTEs()
+	reps := reducerqueue.ReducerClaimBatchRepresentativeCTEs()
 	for _, want := range []string{
 		"reps.same_rn = 1",
 		"live_fence_keys",

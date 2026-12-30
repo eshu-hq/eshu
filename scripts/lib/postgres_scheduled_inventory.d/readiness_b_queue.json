@@ -1,0 +1,21 @@
+{
+  "go/internal/storage/postgres/queue/reducer/batch_claim_deadlock_12143_live_test.go": {
+    "group": "readiness_b_queue",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
+    "tests": [
+      "TestClaimBatchConcurrentCrossLaneSharedKeysHasNoDeadlockLive",
+      "TestClaimBatchLockedFencedExplainLive"
+    ]
+  },
+  "go/internal/storage/postgres/queue/reducer/batch_defer_stale_payload_live_test.go": {
+    "group": "readiness_b_queue",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
+    "tests": [
+      "TestClaimBatchDeferStalePayloadDeriveGuard",
+      "TestClaimBatchDeferStalePayloadExplainScaledLive",
+      "TestClaimBatchDeferStalePayloadIdleLaneZeroScopeScanLive",
+      "TestClaimBatchDeferStalePayloadMatchesPreChangeLive",
+      "TestClaimBatchDeferStalePayloadShape"
+    ]
+  }
+}

@@ -30,7 +30,7 @@
 #
 # Single readiness gate (the s3 shape, not the secgroup triple-gate one):
 # this domain's claim is gated on canonical_nodes_committed/cloud_resource_uid
-# (go/internal/storage/postgres/reducer_queue_readiness_sql.go:276),
+# (go/internal/storage/postgres/queue/reducer/readiness_sql.go:276),
 # published by the aws_resource_materialization reducer during Handle --
 # which reads fact_records. So this row's kill cell banks readiness through
 # a prereq-scoped reducer before the lock goes on. Locking first deadlocks

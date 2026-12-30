@@ -6,6 +6,8 @@ package handlers
 import (
 	"log/slog"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
@@ -30,12 +32,12 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 	taintstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/taint"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
+	crossplanestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	pgkubernetes "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes"
 	pgpd "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities"
 	producerreadiness "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/producer"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
+	completionstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 	terraformcatalog "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog"
@@ -363,7 +365,7 @@ func BuildSupplyChainSecurityHandlers(
 		// The enqueuer rides the same reducer queue the service claims
 		// from, under the service's lease owner.
 		SupplyChainImpactGroupProjectionEnqueuer: postgres.NewAdvisoryGroupProjectionEnqueuer(
-			postgres.NewReducerQueue(database, WorkQueueLeaseOwner, ClaimLeaseDuration),
+			reducerqueue.NewReducerQueue(database, WorkQueueLeaseOwner, ClaimLeaseDuration),
 		),
 		// #7142: the fencing-token issuer is required alongside the writer; the
 		// additive-domain registry leaves supply_chain_impact unregistered when it
@@ -454,7 +456,7 @@ func BuildCodeEvidenceHandlers(
 		CodeFunctionGraphIDLoader:            factStore,
 		CodeFunctionGraphIDWriter:            functionGraphIDStore,
 		ValueFlowFixpointProjector:           valueFlowFixpointProjector,
-		ValueFlowInputsLiveness:              postgres.ValueFlowInputsLivenessStore{DB: database},
+		ValueFlowInputsLiveness:              reducerqueue.ValueFlowInputsLivenessStore{DB: database},
 		CodeInterprocProjectedEdgeLedger:     codeInterprocLedger,
 		CodeTaintEvidenceProjectedNodeLedger: codeTaintLedger,
 	}

@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/incident/routing"
@@ -75,7 +77,7 @@ VALUES ('zrq-gen-2', $1, 'snapshot', $2, $2, 'pending', '{}'::jsonb)`, scopeID, 
 		t.Fatalf("zero-refresh intent = %#v, ok = %v; want FactID \"\"", intent, ok)
 	}
 
-	queue := NewReducerQueue(SQLDB{DB: db}, "zero-refresh-worker", time.Minute)
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "zero-refresh-worker", time.Minute)
 	first, err := queue.Enqueue(ctx, []projectorintent.ReducerIntent{intent})
 	if err != nil || first.Count != 1 {
 		t.Fatalf("first Enqueue() = %+v, %v; want Count 1", first, err)

@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -137,7 +139,7 @@ func runProducerSettleBlockerLive(
 	work activation.ProducerObligation,
 ) map[string]int {
 	t.Helper()
-	reopenSQL := reopenSucceededReducerWork(telemetry.RequeueReasonMaintenanceReopen)
+	reopenSQL := reducerqueue.ReopenSucceededReducerWork(telemetry.RequeueReasonMaintenanceReopen)
 	blockerDB := openReducerFairnessClaimerDB(t, ctx, targetDSN)
 	blocker, err := blockerDB.BeginTx(ctx, nil)
 	if err != nil {

@@ -13,6 +13,9 @@ import (
 	"testing"
 	"time"
 
+	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -22,7 +25,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
 )
 
 func TestRepoDependencyLeaseOwnerActiveUsesWallClockTimestamp(t *testing.T) {
@@ -195,7 +197,7 @@ func TestRepoDependencyRunsOnFenceComposesQueuePhaseAndProjectionLive(t *testing
 				t.Fatalf("seed stale workload phase: %v", err)
 			}
 
-			queue := NewReducerQueue(SQLDB{DB: database}, "fence-proof-"+suffix, time.Minute)
+			queue := reducerqueue.NewReducerQueue(SQLDB{DB: database}, "fence-proof-"+suffix, time.Minute)
 			// The stale ACK sets visible_at from the Postgres clock, but Claim
 			// compares visible_at with the queue clock. The host clock can run
 			// milliseconds behind Postgres (#6828), so the fenced row would
@@ -302,7 +304,7 @@ func (w *causalFenceEdgeWriter) retractCount() int {
 	return w.retracts
 }
 
-func causalFenceRunner(database *sql.DB, queue ReducerQueue, writer sharedintent.EdgeWriter, suffix string) *reducer.RepoDependencyProjectionRunner {
+func causalFenceRunner(database *sql.DB, queue reducerqueue.ReducerQueue, writer sharedintent.EdgeWriter, suffix string) *reducer.RepoDependencyProjectionRunner {
 	store := NewSharedIntentStore(SQLDB{DB: database})
 	const partitionCount = 1_000_000_000
 	partitionID := int(crc32.ChecksumIEEE([]byte(suffix)) % partitionCount)
@@ -356,7 +358,7 @@ func waitForCausalFence(t *testing.T, ctx context.Context, ready func() bool) {
 	}
 }
 
-func ackCausalFence(t *testing.T, ctx context.Context, queue ReducerQueue, intent reducercontract.Intent, batch bool) {
+func ackCausalFence(t *testing.T, ctx context.Context, queue reducerqueue.ReducerQueue, intent reducercontract.Intent, batch bool) {
 	t.Helper()
 	var err error
 	if batch {

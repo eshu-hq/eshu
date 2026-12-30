@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -23,7 +25,7 @@ type cicdGate struct {
 	t     *testing.T
 	ctx   context.Context
 	db    *sql.DB
-	queue ReducerQueue
+	queue reducerqueue.ReducerQueue
 	scope string
 	gen   string
 	item  string
@@ -37,7 +39,7 @@ func newCICDGate(t *testing.T, name string) *cicdGate {
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	t.Cleanup(cancel)
 	g := &cicdGate{
-		t: t, ctx: ctx, db: db, queue: NewReducerQueue(SQLDB{DB: db}, cicdGateOwner, time.Minute),
+		t: t, ctx: ctx, db: db, queue: reducerqueue.NewReducerQueue(SQLDB{DB: db}, cicdGateOwner, time.Minute),
 		scope: "repository:10972-gate-ci-" + name, gen: "generation:10972-gate-ci-" + name, item: "reducer_10972_gate_ci_" + name,
 	}
 	for i := 0; i < cicdBoundFindings; i++ {
@@ -93,7 +95,7 @@ WHERE work_item_id = $1 RETURNING last_attempt_at, attempt_count`, g.item, cicdG
 func (g *cicdGate) write(intent reducercontract.Intent, decisions []cicdrun.CICDRunCorrelationDecision) reducercontract.Result {
 	g.t.Helper()
 	writer := cicdrun.PostgresCICDRunCorrelationWriter{
-		DB: SQLDB{DB: g.db}, Beginner: SQLDB{DB: g.db}, CompletionOwed: CICDCompletionOwedMarker{LeaseOwner: cicdGateOwner},
+		DB: SQLDB{DB: g.db}, Beginner: SQLDB{DB: g.db}, CompletionOwed: reducerqueue.CICDCompletionOwedMarker{LeaseOwner: cicdGateOwner},
 	}
 	written, err := writer.WriteCICDRunCorrelations(g.ctx, cicdrun.CICDRunCorrelationWrite{
 		IntentID: intent.IntentID, ScopeID: intent.ScopeID, GenerationID: intent.GenerationID,
@@ -256,7 +258,7 @@ func TestCICDCompletionChangedSuccessRePendsEverySettledItemLive(t *testing.T) {
 }
 
 // TestCICDCompletionBatchAckGatesLive covers the batch ack variant
-// (ReducerQueue.AckBatch, ackCICDRunCorrelationReducerWorkBatchQuery): a
+// (reducerqueue.ReducerQueue.AckBatch, reducerqueue.AckCICDRunCorrelationReducerWorkBatchQuery): a
 // paired unchanged result adds no event, a paired changed result emits, and an
 // item with no paired result emits (fail open).
 //

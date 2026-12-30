@@ -23,6 +23,8 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
 
@@ -197,7 +199,7 @@ func commitActivationRepository(t *testing.T, ctx context.Context, store postgre
 
 // claimActivationProjectorWork claims through the same queue (and therefore
 // the same lease owner) the caller later Acks with; Ack fences on the owner.
-func claimActivationProjectorWork(t *testing.T, ctx context.Context, queue postgres.ProjectorQueue,
+func claimActivationProjectorWork(t *testing.T, ctx context.Context, queue projectorqueue.ProjectorQueue,
 	wantScope, wantGeneration string,
 ) projector.ScopeGenerationWork {
 	t.Helper()
@@ -226,7 +228,7 @@ WHERE scope_id = $1 AND generation_id = $2`,
 	if err != nil || count != 1 {
 		t.Fatalf("%s: count=%d err=%v", absentMessage, count, err)
 	}
-	wantID := postgres.ProjectorWorkItemID(work.Scope.ScopeID, work.Generation.GenerationID)
+	wantID := projectorqueue.ProjectorWorkItemID(work.Scope.ScopeID, work.Generation.GenerationID)
 	if workID != wantID || state != "pending" {
 		t.Fatalf("obligation work/state = %q/%q, want %q/pending", workID, state, wantID)
 	}
@@ -252,7 +254,7 @@ func activationWorkStatus(t *testing.T, ctx context.Context, database *sql.DB,
 	var status string
 	if err := database.QueryRowContext(ctx, `SELECT status FROM fact_work_items
 WHERE work_item_id = $1 AND scope_id = $2 AND generation_id = $3`,
-		postgres.ProjectorWorkItemID(work.Scope.ScopeID, work.Generation.GenerationID),
+		projectorqueue.ProjectorWorkItemID(work.Scope.ScopeID, work.Generation.GenerationID),
 		work.Scope.ScopeID, work.Generation.GenerationID).Scan(&status); err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +300,7 @@ func setupActivationConsumer(t *testing.T, prefix string) (
 	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.SkipRelationshipBackfill = true
 	commitFluxSourceGeneration(t, ctx, store, "git:consumer-source", "repo-consumer-source", "gen-consumer-source")
-	queue := postgres.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-consumer-projector", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-consumer-projector", time.Minute)
 	sourceWork := claimActivationProjectorWork(t, ctx, queue, "git:consumer-source", "gen-consumer-source")
 
 	oldTarget := testfixtures.ActivationRepositoryFact("fact-consumer-target-old", "git:consumer-target",
@@ -318,7 +320,7 @@ func setupActivationConsumer(t *testing.T, prefix string) (
 
 // claimTargetReducerIntent claims reducer work until the exact target
 // deployment_mapping row is returned, recording every other claim.
-func claimTargetReducerIntent(t *testing.T, ctx context.Context, queue postgres.ReducerQueue,
+func claimTargetReducerIntent(t *testing.T, ctx context.Context, queue reducerqueue.ReducerQueue,
 	scopeID, generationID string,
 ) reducercontract.Intent {
 	t.Helper()

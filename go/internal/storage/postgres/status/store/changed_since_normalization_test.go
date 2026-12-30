@@ -6,6 +6,8 @@ package store
 import (
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
 // TestChangedSinceDigestNormalizationIsSharedAndScopedToContentEntities pins the
@@ -38,5 +40,10 @@ func TestChangedSinceDigestNormalizationIsSharedAndScopedToContentEntities(t *te
 	}
 	if !strings.Contains(ChangedSinceExcludeReducerDerivedKinds, `NOT LIKE 'reducer\_%'`) {
 		t.Fatalf("reducer exclusion must escape the underscore wildcard: %s", ChangedSinceExcludeReducerDerivedKinds)
+	}
+	if ChangedSincePayloadDigestInput != pgshared.ChangedSincePayloadDigestInput ||
+		ChangedSinceExcludeReducerDerivedKinds != pgshared.ChangedSinceExcludeReducerDerivedKinds ||
+		ChangedSinceClassificationCTEs != pgshared.ChangedSinceClassificationCTEs {
+		t.Fatal("status/store changed-since SQL constants drifted from pgshared single-sourced definitions")
 	}
 }

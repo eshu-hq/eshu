@@ -68,7 +68,7 @@ purpose: >
   three file categories — specifically
   go/internal/storage/postgres/reducer_queue_10862_replay_test.go
   (TestReducerQueue10862ReplayShapeAndDrain) and
-  go/internal/storage/postgres/reducer_queue_10863_batch_replay_test.go
+  go/internal/storage/postgres/queue/reducer/10863_batch_replay_test.go
   (TestReducerQueue10863BatchClaimReplay) — do not run in CI (#12620): both
   drain an 8,713-row QA-shape mix on a disposable PostgreSQL gated by
   ESHU_REDUCER_CLAIM_BENCH_DSN or ESHU_POSTGRES_DSN; no CI workflow sets
@@ -157,5 +157,6 @@ fragments:
   - live-tests.d/live-tests-readiness-part4b.generated.yaml
   - live-tests.d/live-tests-readiness-part5.generated.yaml
   - live-tests.d/live-tests-readiness-part5b.generated.yaml
+  - live-tests.d/live-tests-readiness-part5c.generated.yaml
   - live-tests.d/live-tests-readiness-part6.generated.yaml
   - live-tests.d/live-tests-readiness-part7.generated.yaml

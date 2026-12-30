@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/app"
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/collector/githost"
@@ -29,9 +31,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/gomodules"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/maintenance"
+	maintenancestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/maintenance"
 	membershipstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/membership"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/webhook"
+	webhookstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/webhook"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 
 	"go.opentelemetry.io/otel/trace"
@@ -269,7 +271,7 @@ func buildIngesterProjectorService(
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) (projector.Service, error) {
-	projectorQueue := postgres.NewProjectorQueue(database, "ingester", 5*time.Minute)
+	projectorQueue := projectorqueue.NewProjectorQueue(database, "ingester", 5*time.Minute)
 	reducerWriter, err := ingesterAdmissionIntentWriter(database, getenv, instruments, logger)
 	if err != nil {
 		return projector.Service{}, err
@@ -323,7 +325,7 @@ func buildIngesterProjectorService(
 	// this trigger observes the same graph-write-pressure backpressure as
 	// every other reducer intent. MUST NOT be copied to
 	// cmd/bootstrap-index/wiring.go -- see
-	// postgres.ProjectorQueue.ConfigStateDriftTrigger's doc comment for why.
+	// projectorqueue.ProjectorQueue.ConfigStateDriftTrigger's doc comment for why.
 	// This type has no redrive/retry of its own -- see
 	// ConfigStateDriftRuntimeTrigger's doc comment
 	// (internal/storage/postgres/drift_runtime_trigger.go) for why a bounded

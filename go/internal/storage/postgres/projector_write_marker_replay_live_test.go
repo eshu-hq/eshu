@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
@@ -56,13 +58,13 @@ INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domai
     failure_class, visible_at, payload, created_at, updated_at, last_attempt_at)
 VALUES ($1, 's-rp', $2, 'projector', 'source_local', $3, 1,
     CASE WHEN $3 = 'dead_letter' THEN 'projection_bug' END, $4, '{}'::jsonb, $4, $4, $4)`,
-		projectorWorkItemID("s-rp", id), id, workStatus, at); err != nil {
+		projectorqueue.ProjectorWorkItemID("s-rp", id), id, workStatus, at); err != nil {
 		t.Fatalf("seed work %s: %v", id, err)
 	}
 }
 
 // claimReplayed claims the replayed s-rp projector row.
-func claimReplayed(ctx context.Context, t *testing.T, queue ProjectorQueue, generationID string) projector.ScopeGenerationWork {
+func claimReplayed(ctx context.Context, t *testing.T, queue projectorqueue.ProjectorQueue, generationID string) projector.ScopeGenerationWork {
 	t.Helper()
 	work, ok, err := queue.Claim(ctx)
 	if err != nil || !ok || work.Generation.GenerationID != generationID {
@@ -115,7 +117,7 @@ func TestReplayedFailedGenerationWritesAndActivatesLive(t *testing.T) {
 			if err := tc.replay(ctx, database); err != nil {
 				t.Fatalf("replay: %v", err)
 			}
-			queue := NewProjectorQueue(SQLDB{DB: database}, "worker-rp", time.Minute)
+			queue := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "worker-rp", time.Minute)
 			work := claimReplayed(ctx, t, queue, "gen-f")
 			if err := queue.MarkProjectionWriteStarted(ctx, work); err != nil {
 				t.Fatalf("MarkProjectionWriteStarted(replayed failed generation) = %v, want nil", err)
@@ -155,7 +157,7 @@ func TestReplayAfterFullRecordsLatestWriteStartLive(t *testing.T) {
 		recovery.ReplayFilter{Stage: recovery.StageProjector}, time.Now().UTC()); err != nil {
 		t.Fatalf("replay: %v", err)
 	}
-	queue := NewProjectorQueue(SQLDB{DB: database}, "worker-rp", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: database}, "worker-rp", time.Minute)
 	work := claimReplayed(ctx, t, queue, "gen-f")
 	queue.Now = func() time.Time { return t3 }
 	if err := queue.MarkProjectionWriteStarted(ctx, work); err != nil {

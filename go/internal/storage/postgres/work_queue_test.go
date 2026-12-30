@@ -10,13 +10,15 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
-// This file holds the core ProjectorQueue claim/enqueue/fail unit tests. The
-// sibling ReducerQueue tests live in reducer_queue_basic_test.go — split out
+// This file holds the core projectorqueue.ProjectorQueue claim/enqueue/fail unit tests. The
+// sibling reducerqueue.ReducerQueue tests live in reducer_queue_basic_test.go — split out
 // (#4450) to keep both files under the repo's 500-line cap after the
 // exponential-backoff-with-jitter change added assertions and comments to
 // several retry tests.
@@ -54,12 +56,8 @@ func TestProjectorQueueClaimReturnsScopeGenerationWork(t *testing.T) {
 		},
 	}
 
-	queue := ProjectorQueue{
-		database:      db,
-		LeaseOwner:    "projector-1",
-		LeaseDuration: 30 * time.Second,
-		Now:           func() time.Time { return now },
-	}
+	queue := projectorqueue.NewProjectorQueue(db, "projector-1", 30*time.Second)
+	queue.Now = func() time.Time { return now }
 
 	work, ok, err := queue.Claim(context.Background())
 	if err != nil {
@@ -129,12 +127,8 @@ func TestProjectorQueueClaimPopulatesScopeMetadataFromPayload(t *testing.T) {
 		},
 	}
 
-	queue := ProjectorQueue{
-		database:      db,
-		LeaseOwner:    "projector-1",
-		LeaseDuration: 30 * time.Second,
-		Now:           func() time.Time { return now },
-	}
+	queue := projectorqueue.NewProjectorQueue(db, "projector-1", 30*time.Second)
+	queue.Now = func() time.Time { return now }
 
 	work, ok, err := queue.Claim(context.Background())
 	if err != nil {
@@ -153,10 +147,8 @@ func TestProjectorQueueEnqueueInsertsProjectorStageWork(t *testing.T) {
 
 	now := time.Date(2026, time.April, 12, 11, 0, 0, 0, time.UTC)
 	db := &fakeExecQueryer{}
-	queue := ProjectorQueue{
-		database: db,
-		Now:      func() time.Time { return now },
-	}
+	queue := projectorqueue.NewProjectorQueue(db, "", 0)
+	queue.Now = func() time.Time { return now }
 
 	err := queue.Enqueue(
 		context.Background(),
@@ -185,14 +177,10 @@ func TestProjectorQueueFailRetriesGraphWriteTimeoutWithinAttemptBudget(t *testin
 
 	now := time.Date(2026, time.April, 12, 11, 0, 0, 0, time.UTC)
 	db := &fakeExecQueryer{}
-	queue := ProjectorQueue{
-		database:      db,
-		LeaseOwner:    "projector-1",
-		LeaseDuration: time.Minute,
-		RetryDelay:    2 * time.Minute,
-		MaxAttempts:   3,
-		Now:           func() time.Time { return now },
-	}
+	queue := projectorqueue.NewProjectorQueue(db, "projector-1", time.Minute)
+	queue.RetryDelay = 2 * time.Minute
+	queue.MaxAttempts = 3
+	queue.Now = func() time.Time { return now }
 	work := projector.ScopeGenerationWork{
 		WorkItemID: "work-under-test",
 		Scope: scope.IngestionScope{

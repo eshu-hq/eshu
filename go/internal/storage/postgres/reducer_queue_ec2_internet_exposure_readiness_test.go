@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -73,17 +75,17 @@ func TestReducerQueueBatchClaimQueryGatesEC2InternetExposureOnInstanceNodeReadin
 	t.Parallel()
 
 	if !queryHasBoundedReadinessRequirement(
-		claimReducerWorkBatchQuery,
+		reducerqueue.ClaimReducerWorkBatchQuery,
 		string(reducer.DomainEC2InternetExposureMaterialization),
 		"cloud_resource_uid",
 		"canonical_nodes_committed",
 	) {
-		t.Fatalf("batch claim query missing EC2 internet-exposure readiness requirement:\n%s", claimReducerWorkBatchQuery)
+		t.Fatalf("batch claim query missing EC2 internet-exposure readiness requirement:\n%s", reducerqueue.ClaimReducerWorkBatchQuery)
 	}
 	// #10565 step 1: the readiness gate lives inline in base over the
 	// active scan (work alias "w") as readiness_ok.
-	if !queryHasRankOnceRepresentativeReadinessGate(claimReducerWorkBatchQuery, "w", "readiness_req", "readiness_phase") {
-		t.Fatalf("batch claim query missing EC2 internet-exposure representative readiness lookup:\n%s", claimReducerWorkBatchQuery)
+	if !queryHasRankOnceRepresentativeReadinessGate(reducerqueue.ClaimReducerWorkBatchQuery, "w", "readiness_req", "readiness_phase") {
+		t.Fatalf("batch claim query missing EC2 internet-exposure representative readiness lookup:\n%s", reducerqueue.ClaimReducerWorkBatchQuery)
 	}
 }
 
@@ -96,12 +98,8 @@ func TestReducerQueueClaimWaitsForEC2InternetExposureReadinessBehavior(t *testin
 		phaseReady: false,
 		status:     "pending",
 	}
-	queue := ReducerQueue{
-		database:      database,
-		LeaseOwner:    "test-owner",
-		LeaseDuration: time.Minute,
-		Now:           func() time.Time { return now },
-	}
+	queue := reducerqueue.NewReducerQueue(database, "test-owner", time.Minute)
+	queue.Now = func() time.Time { return now }
 
 	intent, claimed, err := queue.Claim(context.Background())
 	if err != nil {

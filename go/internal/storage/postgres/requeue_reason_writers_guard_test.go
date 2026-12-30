@@ -35,7 +35,7 @@ import (
 //     func whose literal parts carry a requeue signal must be self-stamped,
 //     registry-covered with its resolved reason, or explicitly excluded with
 //     a projector/out-of-scope justification.
-//  3. Shared-clause compiler pin: ReopenSucceededReducerSetClause takes the
+//  3. Shared-clause compiler pin: reducerqueue.ReopenSucceededReducerSetClause takes the
 //     reason as a typed parameter, and every call site must pass a
 //     telemetry.RequeueReason constant.
 
@@ -111,17 +111,17 @@ var requeueWriterRegistry = map[string]requeueWriterEntry{
 		reasonConst:   "telemetry.RequeueReasonAdminReplay",
 		justification: "admin replay of dead-letter/failed rows, reducer arm",
 	},
-	"replayFailedWorkItemsTemplate": {
+	"projectorqueue.ReplayFailedWorkItemsTemplate": {
 		reason:        telemetry.RequeueReasonRecoveryRedrive,
 		reasonConst:   "telemetry.RequeueReasonRecoveryRedrive",
 		justification: "recovery-plane replay of terminal rows, reducer arm",
 	},
-	"replayFailedWorkItemsBoundedTemplate": {
+	"projectorqueue.ReplayFailedWorkItemsBoundedTemplate": {
 		reason:        telemetry.RequeueReasonRecoveryRedrive,
 		reasonConst:   "telemetry.RequeueReasonRecoveryRedrive",
 		justification: "bounded recovery-plane replay of terminal rows, reducer arm",
 	},
-	"ReopenSucceededReducerSetClause": {
+	"reducerqueue.ReopenSucceededReducerSetClause": {
 		parameterized: true,
 		justification: "shared succeeded-to-pending SET list; every composer passes its own reason",
 	},
@@ -150,7 +150,7 @@ var requeueWriterRegistry = map[string]requeueWriterEntry{
 // 3; arbiter residual 7g closed: no reducer ON CONFLICT re-drive exists, and
 // the refinalize re-enqueue goes through the recovery template instead).
 var requeueExcludedDecls = map[string]string{
-	"reprojectReopenedCTE":                "reconcile re-projection upsert of the 'projector_' row it just inserted",
+	"ReprojectReopenedCTE":                "reconcile re-projection upsert of the 'projector_' row it just inserted",
 	"healProjectorActiveGenerationQuery":  "zombie-heal upsert of the 'projector_' row it just inserted",
 	"refinalizeScopeProjectionsQuery":     "refinalize re-enqueue upsert of the 'refinalize_' projector-stage row it just inserted",
 	"recoverWedgedActiveGenerationsQuery": "generation-liveness re-drive upsert of the 'projector_' row it just inserted",
@@ -320,7 +320,7 @@ func requeueWriterViolations(t *testing.T, files map[string]string) []string {
 					hasReason = strings.Contains(source, "'"+string(entry.reason)+"'")
 				}
 				if entry.reasonConst != "" && strings.Contains(entry.reasonConst, "telemetry.RequeueReason") &&
-					strings.Contains(source, "ReopenSucceededReducerSetClause(") {
+					strings.Contains(source, "reducerqueue.ReopenSucceededReducerSetClause(") {
 					// A delegating composer passes the reason constant
 					// to the shared clause, which embeds the literal at
 					// call time; require the constant at the clause

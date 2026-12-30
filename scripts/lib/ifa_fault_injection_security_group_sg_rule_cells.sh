@@ -125,7 +125,7 @@ ifa_security_group_sg_rule_release_fact_records_lock() {
 # readiness BEFORE the fact_records lock is taken. Unlike the sibling
 # derived_from direct family, this domain's claim is gated -- on THREE
 # canonical-nodes-committed phases, not one
-# (go/internal/storage/postgres/reducer_queue_readiness_sql.go:283-285:
+# (go/internal/storage/postgres/queue/reducer/readiness_sql.go:283-285:
 # security_group_rule_uid, security_group_endpoint_uid, cloud_resource_uid
 # for security_group_reachability_materialization), published by the
 # security_group_rule_materialization, security_group_cidr_materialization,

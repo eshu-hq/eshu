@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
@@ -143,7 +145,7 @@ WHERE work_item_id IN (` +
 // completion_wake reason through the shared clause.
 func completionWakeReopenQueryForDomain(domain, table string, logicVersion int) string {
 	return backfill.ScopeReplayFloorCTE + `UPDATE fact_work_items
-SET ` + ReopenSucceededReducerSetClause(telemetry.RequeueReasonCompletionWake) + `
+SET ` + reducerqueue.ReopenSucceededReducerSetClause(telemetry.RequeueReasonCompletionWake) + `
 WHERE work_item_id IN (` +
 		completionWakeCandidateIDsSQLForDomain(`work.status = 'succeeded'`, domain, table, logicVersion) + `
 )

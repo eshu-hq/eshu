@@ -348,7 +348,7 @@ func splitGCPFactEnvelopes(envelopes []facts.Envelope) (resources, relationships
 // reducercontract.DomainGCPResourceMaterialization published its cloud_resource_uid
 // canonical-nodes-committed phase for the same acceptance unit. The durable
 // claim gate (reducerClaimReadinessRequirementsSQL in
-// go/internal/storage/postgres/reducer_queue_readiness_sql.go) normally holds
+// go/internal/storage/postgres/queue/reducer/readiness_sql.go) normally holds
 // the intent until the phase commits, so this class is the defense-in-depth
 // path for a claim-gate / handler-derivation disagreement or a phase
 // retracted between claim and handle, not the common case. The reducer queue

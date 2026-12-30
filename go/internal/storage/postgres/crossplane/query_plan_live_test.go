@@ -11,10 +11,12 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
+	crossplanestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
 )
 
 // TestCrossplaneRedrivePagedClaimedReplayCostLive qualifies the real sweep
@@ -42,7 +44,7 @@ func testCrossplaneRedrivePagedClaimedReplayCostLive(t *testing.T) {
 			Reason:    "paged claimed replay proof", SourceSystem: "reducer",
 		})
 	}
-	queue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, "page-proof-worker", 10*time.Minute)
+	queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "page-proof-worker", 10*time.Minute)
 	queue.ClaimDomain = reducer.DomainCrossplaneSatisfiedByMaterialization
 	if _, err := queue.Enqueue(ctx, intents); err != nil {
 		t.Fatalf("enqueue target work: %v", err)

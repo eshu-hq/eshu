@@ -14,7 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 // coverRow is one supply_chain_impact item at a holder's active generation.
@@ -37,7 +37,7 @@ type coverShape struct {
 
 // coverNonCounting is a non-counting retry class, from the shipped set the
 // claim's attempt CASE reads, so the matrix never hand-copies it.
-func coverNonCounting() string { return postgres.NonCountingReducerRetryFailureClasses()[0] }
+func coverNonCounting() string { return reducerqueue.NonCountingReducerRetryFailureClasses()[0] }
 
 func coverPending(merge string) coverRow { return coverRow{status: "pending", merge: merge} }
 

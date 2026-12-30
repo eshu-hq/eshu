@@ -10,6 +10,8 @@ import (
 	"sort"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -20,7 +22,7 @@ import (
 // evidence for the correlation domains activates a new generation with no
 // later ingestion commit, the epoch whole pass never runs and the consumers
 // keep the answer they computed against the producer's old generation.
-// ProjectorQueue.Ack owes one producer_activation_obligations row for the
+// projectorqueue.ProjectorQueue.Ack owes one producer_activation_obligations row for the
 // activation; the settle below reopens the succeeded consumer items that
 // wait on the owed generation. The epoch whole pass is unchanged.
 //
@@ -389,7 +391,8 @@ func (s IngestionStore) SettleClaimedProducerActivation(ctx context.Context, wor
 		return map[string]int{}, retired.Outcome, nil
 	}
 	counts := make(map[string]int)
-	queue := ReducerQueue{database: settle.Tx(), Now: s.Now}
+	queue := reducerqueue.NewReducerQueue(settle.Tx(), "", 0)
+	queue.Now = s.Now
 	for _, group := range plan.groups {
 		var reopenedDriftIDs []string
 		for _, id := range group.candidateIDs {

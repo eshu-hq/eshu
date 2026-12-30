@@ -253,7 +253,7 @@ func TestGoEvidenceFenceReopensAnInFlightPassWithoutDeadlockLive(t *testing.T) {
 // pass holds the shared lock for 3 s, and the race of pass, fence and ack ends on the
 // successor with no deadlock. The ack here is the production statements (scope pointer
 // to the successor, the old generation superseded, the successor activated) in one
-// transaction taking the scope row first, as ProjectorQueue.Ack does (projector_queue_ack.go
+// transaction taking the scope row first, as projectorqueue.ProjectorQueue.Ack does (projector_queue_ack.go
 // lock order).
 func TestGoEvidenceAckCommitsWhilePassHoldsTheSharedLockLive(t *testing.T) {
 	c := newGoEvidenceConvergence(t)

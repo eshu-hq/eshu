@@ -61,7 +61,7 @@ type FailureRecord struct {
 // (go/internal/storage/cypher/edge/writer/unroutable.go), the code-call
 // matched-count shortfall (go/internal/storage/cypher/edge/writer/code_call_matched.go),
 // the queue readiness SQL
-// (go/internal/storage/postgres/reducer_queue_readiness_sql.go), and the
+// (go/internal/storage/postgres/queue/reducer/readiness_sql.go), and the
 // code-call projection shortfall bound
 // (go/internal/reducer/code/call/projection/bound.go), which must never
 // import the reducer root. A single definition keeps the writer and the
@@ -70,7 +70,7 @@ type FailureRecord struct {
 //
 // Registered as a non-counting reducer retry class
 // (nonCountingReducerRetryFailureClasses in
-// go/internal/storage/postgres/reducer_queue_readiness_sql.go): the target
+// go/internal/storage/postgres/queue/reducer/readiness_sql.go): the target
 // node is committed by another scope's materialization with no happens-before
 // against the batch, so the miss is a timing state, not a payload defect.
 const SharedEdgeTargetNotReadyFailureClass = contractfailure.SharedEdgeTargetNotReadyFailureClass
@@ -151,7 +151,7 @@ type Intent struct {
 	// CycleStartedAt anchors "how long has this row been in its current
 	// repair cycle", as opposed to EnqueuedAt's "when was this row first
 	// created". It equals EnqueuedAt for a row that has never been reopened;
-	// ReopenSucceeded/ReplayDomain (go/internal/storage/postgres/reducer_queue_replay.go)
+	// ReopenSucceeded/ReplayDomain (go/internal/storage/postgres/queue/reducer/replay.go)
 	// reset it to the reopen timestamp, the same moment they reset
 	// AttemptCount to 0, so a maintenance-triggered reopen gets a genuinely
 	// fresh window instead of inheriting an already-expired one. Unlike

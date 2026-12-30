@@ -4,7 +4,6 @@
 package postgres
 
 import (
-	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 )
@@ -74,8 +73,6 @@ const HolderMemberTokenMaxBytes = fanout.HolderMemberTokenMaxBytes
 
 // SupplyChainImpactSupportsContractVersion aliases the leaf declaration of the same name.
 const SupplyChainImpactSupportsContractVersion = fanout.SupplyChainImpactSupportsContractVersion
-
-const stage2b1BackfillPayloadKey = contractsupply.PayloadKeyStage2B1Backfill
 
 type supplyChainImpactSupportsArm = fanout.SupplyChainImpactSupportsArm
 

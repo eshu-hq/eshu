@@ -28,7 +28,7 @@ import (
 // DIFFERENT fresh sets could each reap the other's just-written rows (see
 // content_writer_reap.go's doc comment on the scope invariant this reap
 // depends on). That interleaving is prevented upstream, not inside
-// ContentWriter: go/internal/storage/postgres/projector_queue_claim_sql.go's
+// ContentWriter: go/internal/storage/postgres/queue/projector/claim_sql.go's
 // claimProjectorWorkQuery holds a scope_id-scoped NOT EXISTS guard --
 //
 //	AND NOT EXISTS (

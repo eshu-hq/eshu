@@ -1,0 +1,16 @@
+# Wave 1A-L3 storage/postgres queue extraction (projector_queue_*,
+# reducer_queue_*, and reducer_waiting_* moved into queue/projector and
+# queue/reducer).
+#
+# Every live in-tree pointer this lane owns was repointed directly to the
+# new leaf-package paths in the same change — callers, specs, CI path
+# filters, inventories, docs, and Go comments included — so nothing below
+# is a pointer this lane could have repointed itself. What remains is one
+# comment citation inside a sibling lane's file (the content_writer_*
+# cluster is owned by a parallel Wave 1A lane under the hard collision
+# boundary); that lane repoints it when it rebases onto the queue
+# packages, and this entry retires then. Editing the file here would
+# collide with the owning lane's in-flight changes.
+# Refs eshu-hq/eshu#13538.
+
+go/internal/storage/postgres/content_writer_reap_concurrency_test.go:go/internal/storage/postgres/projector_queue_claim_sql.go

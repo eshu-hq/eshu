@@ -13,13 +13,15 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/evidence"
 )
 
 // TestReducerContentionGateMultiLaneBatchClaimExplainLive verifies
-// EXPLAIN (ANALYZE, BUFFERS) on the shipped claimReducerWorkBatchQuery with
+// EXPLAIN (ANALYZE, BUFFERS) on the shipped reducerqueue.ClaimReducerWorkBatchQuery with
 // each of the four canonical stateless worker lane domain slices
 // (ANY($2::text[])) on live PostgreSQL (#11939).
 func TestReducerContentionGateMultiLaneBatchClaimExplainLive(t *testing.T) {
@@ -118,7 +120,7 @@ FROM generate_series(0, $4::int - 1) AS i`,
 		}
 		rows, err := tx.QueryContext(
 			ctx,
-			"EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) "+claimReducerWorkBatchQuery,
+			"EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) "+reducerqueue.ClaimReducerWorkBatchQuery,
 			claimAt,
 			domainStrings,
 			lane.Name+"-explain",
@@ -169,12 +171,8 @@ FROM generate_series(0, $4::int - 1) AS i`,
 		}
 
 		// Execute a real ClaimBatch and confirm exact lane isolation.
-		q := ReducerQueue{
-			database:      SQLDB{DB: db},
-			LeaseOwner:    lane.Name + "-claim-check",
-			LeaseDuration: time.Minute,
-			ClaimDomains:  lane.Domains,
-		}
+		q := reducerqueue.NewReducerQueue(SQLDB{DB: db}, lane.Name+"-claim-check", time.Minute)
+		q.ClaimDomains = lane.Domains
 		claimed, err := q.ClaimBatch(ctx, 8)
 		if err != nil {
 			t.Fatalf("lane %s ClaimBatch(8) error = %v", lane.Name, err)
@@ -191,7 +189,7 @@ FROM generate_series(0, $4::int - 1) AS i`,
 }
 
 type multiLaneSpyWorkSource struct {
-	inner           ReducerQueue
+	inner           reducerqueue.ReducerQueue
 	claimCalls      atomic.Int64
 	claimBatchCalls atomic.Int64
 }
@@ -311,7 +309,7 @@ func TestReducerContentionGateMultiLaneScalingAndMaintenanceIsolationLive(t *tes
 				scopeID:        "scope-11939-scale",
 				generationID:   "gen-11939-scale",
 				domain:         string(domain),
-				conflictDomain: reducerConflictDomainScope,
+				conflictDomain: reducerqueue.ReducerConflictDomainScope,
 				conflictKey:    conflictKey,
 				sourceSystem:   "git",
 				updatedAt:      now.Add(time.Duration(i) * time.Millisecond),
@@ -371,12 +369,8 @@ func TestReducerContentionGateMultiLaneScalingAndMaintenanceIsolationLive(t *tes
 			replica := replica
 			pool := openBoundedLanePool(t, targetDSN, poolMaxOpen)
 			pools = append(pools, pool)
-			queue := ReducerQueue{
-				database:      SQLDB{DB: pool},
-				LeaseOwner:    fmt.Sprintf("%s-replica-%d", lane.Name, replica),
-				LeaseDuration: 30 * time.Second,
-				ClaimDomains:  lane.Domains,
-			}
+			queue := reducerqueue.NewReducerQueue(SQLDB{DB: pool}, fmt.Sprintf("%s-replica-%d", lane.Name, replica), 30*time.Second)
+			queue.ClaimDomains = lane.Domains
 			svc := reducer.Service{
 				PollInterval:      15 * time.Millisecond,
 				WorkSource:        queue,
@@ -399,11 +393,7 @@ func TestReducerContentionGateMultiLaneScalingAndMaintenanceIsolationLive(t *tes
 	maintPool := openBoundedLanePool(t, targetDSN, poolMaxOpen)
 	pools = append(pools, maintPool)
 	maintSpy := &multiLaneSpyWorkSource{
-		inner: ReducerQueue{
-			database:      SQLDB{DB: maintPool},
-			LeaseOwner:    "reducer-maintenance-0",
-			LeaseDuration: 30 * time.Second,
-		},
+		inner: reducerqueue.NewReducerQueue(SQLDB{DB: maintPool}, "reducer-maintenance-0", 30*time.Second),
 	}
 	maintReady := make(chan struct{})
 	maintRebuilder := &multiLaneMaintenanceRebuilder{ready: maintReady}

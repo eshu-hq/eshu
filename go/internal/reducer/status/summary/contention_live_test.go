@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -171,7 +173,7 @@ func seedQueue(ctx context.Context, t *testing.T, database *sql.DB) {
 			SourceSystem: "git",
 		})
 	}
-	queue := postgres.NewReducerQueue(postgres.SQLDB{DB: database}, "seed", time.Minute)
+	queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: database}, "seed", time.Minute)
 	if _, err := queue.Enqueue(ctx, intents); err != nil {
 		t.Fatalf("enqueue reducer intents: %v", err)
 	}

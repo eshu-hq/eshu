@@ -12,6 +12,9 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -33,7 +36,7 @@ func TestActivationObligationConsumerOrderingLive(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, database, store, sourceWork, targetWork := setupActivationConsumer(t, "activation_order")
-			queue := postgres.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-consumer-projector", time.Minute)
+			queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-consumer-projector", time.Minute)
 			if err := queue.Ack(ctx, sourceWork, projectorruntime.Result{}); err != nil {
 				t.Fatalf("source Ack: %v", err)
 			}
@@ -48,7 +51,7 @@ func TestActivationObligationConsumerOrderingLive(t *testing.T) {
 			}
 			assertExactActivationObligation(t, ctx, database, targetWork,
 				"accepted target Ack did not create obligation")
-			reducerQueue := postgres.NewReducerQueue(postgres.SQLDB{DB: database}, "7584-consumer-reducer", time.Minute)
+			reducerQueue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: database}, "7584-consumer-reducer", time.Minute)
 			reducerQueue.RetryDelay = time.Minute
 			reducerQueue.Now = activationDatabaseClock(t, ctx, database)
 			reducerQueue.ClaimDomains = []reducercontract.Domain{reducer.DomainDeploymentMapping}

@@ -44,7 +44,7 @@ func ackTriggerSucceeded(intent reducercontract.Intent) reducercontract.Result {
 // TestAckReplayTriggerMatrixLive is the SQL-level branch matrix of the
 // migration 093 trigger that turns a flagged acknowledgement into a re-pend
 // (#10972 reality audit, risk 6). Every row is claimed through the real
-// ReducerQueue.Claim and flagged through the real holder reopen statement, then
+// reducerqueue.ReducerQueue.Claim and flagged through the real holder reopen statement, then
 // ended through the real Ack or Fail. The trigger fires only when the OLD row
 // is a flagged claimed or running reducer item:
 //   - flagged + succeeded: back to pending, attempt_count 0, lease and failure

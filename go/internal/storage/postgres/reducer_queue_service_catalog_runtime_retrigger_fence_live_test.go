@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
@@ -92,7 +94,7 @@ func TestReducerContentionGateServiceCatalogConcurrentAcksReopenOnce(t *testing.
 
 	owners := []string{"workload-worker-a", "workload-worker-b"}
 	intents := make([]reducercontract.Intent, len(owners))
-	queues := make([]ReducerQueue, len(owners))
+	queues := make([]reducerqueue.ReducerQueue, len(owners))
 	for i, owner := range owners {
 		p.addProducer(t, ctx, "wm-checkout-8169-"+owner)
 		conn := openReducerFairnessClaimerDB(t, ctx, p.targetDSN)

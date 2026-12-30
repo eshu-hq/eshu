@@ -17,7 +17,7 @@ import (
 // The #10972 late-claim proofs. The fan-out reads the prefilter once, then
 // walks the kept holders; a holder can be claimed by a real worker between the
 // two. Every state change here goes through the shipped reopen and a real
-// ReducerQueue.Claim, never a direct status UPDATE: a succeeded row cannot be
+// reducerqueue.ReducerQueue.Claim, never a direct status UPDATE: a succeeded row cannot be
 // claimed directly (the claim selects pending, retrying, claimed, and running
 // only), so the late claim of a succeeded holder takes a second fan-out's
 // reopen first.

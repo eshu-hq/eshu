@@ -17,6 +17,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 const (
@@ -38,7 +39,7 @@ type rekeyProof struct {
 	t       *testing.T
 	ctx     context.Context
 	db      *sql.DB
-	queue   postgres.ReducerQueue
+	queue   reducerqueue.ReducerQueue
 	handler supplychaincore.SupplyChainImpactHandler
 	fanOut  supplychaincore.SupplyChainImpactFanOut
 	handled []string

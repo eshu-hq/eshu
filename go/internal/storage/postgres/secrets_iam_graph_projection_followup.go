@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
 
@@ -50,7 +52,7 @@ func (w SecretsIAMGraphProjectionFollowUpWriter) EnqueueGraphProjectionFollowUp(
 	if w.database == nil {
 		return fmt.Errorf("graph projection follow-up database is required")
 	}
-	queue := ReducerQueue{database: w.database}
+	queue := reducerqueue.NewReducerQueue(w.database, "", 0)
 	if w.Now != nil {
 		queue.Now = w.Now
 	}

@@ -12,9 +12,11 @@ import (
 	"testing"
 	"time"
 
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
+	completionstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 )
 
 func TestCrossScopeCompletionExpiredLeaseIsRootOfBoundedFanoutLive(t *testing.T) {
@@ -267,10 +269,8 @@ func TestReducerAckBatchAppendsOneCompletionEventPerProducerDomainLive(t *testin
 			ClaimedAt: &claimedAt,
 		})
 	}
-	queue := ReducerQueue{
-		database: SQLDB{DB: db}, LeaseOwner: owner,
-		LeaseDuration: time.Minute, Now: func() time.Time { return now },
-	}
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+	queue.Now = func() time.Time { return now }
 	if err := queue.AckBatch(ctx, intents, make([]reducercontract.Result, len(intents))); err != nil {
 		t.Fatalf("batch ACK completion producers: %v", err)
 	}

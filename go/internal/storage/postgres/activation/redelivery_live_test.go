@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/obligation"
@@ -34,7 +36,7 @@ func TestActivationObligationRedeliveryAndCatchUpRacesLive(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		t.Run(fmt.Sprintf("duplicate_ack_%d", i), func(t *testing.T) {
 			ctx, database, _, _, targetWork := setupActivationConsumer(t, "act_dup_ack")
-			pq := postgres.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-consumer-projector", time.Minute)
+			pq := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-consumer-projector", time.Minute)
 			ack := func() error { return pq.Ack(ctx, targetWork, projectorruntime.Result{}) }
 			errs := releaseTogether(ack, ack)
 			accepted, rejected := 0, 0
@@ -42,7 +44,7 @@ func TestActivationObligationRedeliveryAndCatchUpRacesLive(t *testing.T) {
 				switch {
 				case err == nil:
 					accepted++
-				case errors.Is(err, postgres.ErrProjectorClaimRejected):
+				case errors.Is(err, projectorqueue.ErrProjectorClaimRejected):
 					rejected++
 				default:
 					t.Fatalf("Ack redelivery: %v (sqlstate %q)", err, sqlState(err))
@@ -155,7 +157,7 @@ func runReactivationRace(t *testing.T) {
 		}
 	}
 	refinalize()
-	pq := postgres.NewProjectorQueue(postgres.SQLDB{DB: f.db}, "7584-reowe-projector", time.Minute)
+	pq := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: f.db}, "7584-reowe-projector", time.Minute)
 	redrive := claimActivationProjectorWork(t, f.ctx, pq, f.scope, f.gen)
 	if err := epochPass(f.ctx, f.store); err != nil {
 		t.Fatal(err)
@@ -214,7 +216,7 @@ func TestActivationObligationSupersessionBetweenClaimAndFinalizeLive(t *testing.
 	ctx, database := openActivationObligationProofDB(t, "act_supersede_real")
 	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.SkipRelationshipBackfill = true
-	queue := postgres.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-supersede-projector", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-supersede-projector", time.Minute)
 	activate := func(scopeID, generationID, repoID string, later time.Duration) {
 		t.Helper()
 		fact := testfixtures.ActivationRepositoryFact("fact-"+generationID, scopeID, generationID, repoID,

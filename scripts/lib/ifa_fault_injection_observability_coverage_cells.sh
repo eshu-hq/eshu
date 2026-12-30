@@ -135,7 +135,7 @@ ifa_observability_coverage_release_fact_records_lock() {
 # ifa_observability_coverage_wait_for_readiness banks this family's claim
 # readiness BEFORE the fact_records lock is taken. Unlike the sibling
 # kubernetes direct family, this family's convergence needs TWO phases
-# (go/internal/storage/postgres/reducer_queue_readiness_sql.go gates the
+# (go/internal/storage/postgres/queue/reducer/readiness_sql.go gates the
 # claim on the canonical_nodes_committed/cloud_resource_uid phase for the
 # payload-resolved aws_resource_materialization:<scope> unit, while the
 # AWS_COVERS_alarm edge resolves against the EC2 node, which commits under

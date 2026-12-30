@@ -126,7 +126,7 @@ ifa_deployable_unit_live_init_maintenance_scratch() {
 # maintenance pass this loop runs on every retry reopens every succeeded row
 # crossScopeCorrelationReopenDomains covers, including a row a fault cell's
 # OWN kill-and-reclaim already recovered -- ReopenSucceeded
-# (go/internal/storage/postgres/reducer_queue_replay.go) sets attempt_count
+# (go/internal/storage/postgres/queue/reducer/replay.go) sets attempt_count
 # = 0 unconditionally on reopen, "the start of a fresh repair cycle" by its
 # own doc comment. Any counter-based assertion (attempt_count-derived retry
 # proof, e.g. ifa_fault_assert_retried_above) MUST be captured BEFORE this

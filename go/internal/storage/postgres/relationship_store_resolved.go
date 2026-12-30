@@ -13,10 +13,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
@@ -258,36 +260,7 @@ func (s *RelationshipStore) ActivateResolutionGenerationForClaim(
 // deployment_mapping item re-runs and activation is idempotent.
 const defaultActivationWakeLockTimeout = 2 * time.Second
 
-// activationWakeSetClause is the SET list of the #7597 consumer wake: the
-// recovery replay reset list (replayFailedWorkItemsTemplate, kept in lockstep
-// by TestActivationWakeSetClauseMatchesReplayReset), reopened_at included, so
-// a woken consumer keeps its retry evidence and its elapsed-time readiness
-// bounds start a fresh window. $1 is the wake timestamp. It carries the
-// shared replay allowance fragment, never a copy, so a woken reducer row gets
-// a new row's retries (#11184) without lowering attempt_count, the claim
-// fence. The fragment is the last assignment, after the requeue reason the
-// #9320 source guard reads past.
-const activationWakeSetClause = `status = 'pending',
-        attempt_count = GREATEST(attempt_count, 1),
-        container_image_identity_v2_authorized_status = CASE
-            WHEN container_image_identity_v2_required THEN 'pending'
-            ELSE ''
-        END,
-        container_image_identity_v3_authorized_status = CASE
-            WHEN container_image_identity_v3_required THEN 'pending'
-            ELSE ''
-        END,
-        lease_owner = NULL,
-        claim_until = NULL,
-        visible_at = $1,
-        next_attempt_at = NULL,
-        failure_class = NULL,
-        failure_message = NULL,
-        failure_details = NULL,
-        updated_at = $1,
-        reopened_at = $1,
-        last_requeue_reason = 'producer_activation_settle',
-        ` + queuestore.ReplayRetryAllowanceAssignments
+const activationWakeSetClause = pgshared.ActivationWakeSetClause
 
 // lockInflightOwnGateConsumersSQL waits for, then holds, every in-flight
 // own-gate consumer row of the activated scope generation (#7597), in the
@@ -311,37 +284,7 @@ ORDER BY work_item_id COLLATE "C"
 FOR UPDATE
 `
 
-// wakeProducerTerminalConsumersSQL reopens the own-gate consumers of one scope
-// generation that dead-lettered in an own-gate counting class
-// (ownGateCountingClasses) once its relationship generation is active
-// (#7597). It runs inside every activation transaction (after the
-// generation write, which the EXISTS then sees) and after a consumer's own
-// producer-terminal dead letter. The scan uses fact_work_items_scope_generation_idx
-// (scope_id, generation_id, status) and touches zero rows in the common case.
-// Dead-lettered rows are locked SKIP LOCKED: their only other writers reopen
-// or retire them (recovery and admin replay, the claim-time supersede sweep, a
-// concurrent wake), so the wake never waits on them. $1 timestamp, $2 scope,
-// $3 generation.
-var wakeProducerTerminalConsumersSQL = `
-UPDATE fact_work_items
-SET ` + activationWakeSetClause + `
-WHERE status = 'dead_letter'
-  AND work_item_id IN (
-    SELECT consumer.work_item_id
-    FROM fact_work_items AS consumer
-    WHERE consumer.scope_id = $2
-      AND consumer.generation_id = $3
-      AND consumer.stage = 'reducer'
-      AND consumer.status = 'dead_letter'
-      AND consumer.failure_class IN (` + sqlStringList(ownGateCountingClasses()) + `)
-      AND EXISTS (
-        SELECT 1 FROM relationship_generations AS rg
-        WHERE rg.generation_id = $3 AND rg.scope = $2 AND rg.status = 'active'
-      )
-    ORDER BY consumer.work_item_id COLLATE "C"
-    FOR UPDATE OF consumer SKIP LOCKED
-  )
-`
+var wakeProducerTerminalConsumersSQL = pgshared.WakeProducerTerminalConsumersSQL
 
 // ActivationWakeContentionError reports an activation transaction that hit
 // lock_timeout (55P03) or a deadlock (40P01) and rolled back (#7597). It is
@@ -366,7 +309,7 @@ func (ActivationWakeContentionError) Retryable() bool { return true }
 // statement and the #7597 consumer wake in one transaction: the #11256
 // rendezvous lock, then activation, then SET LOCAL lock_timeout, then
 // lockInflightOwnGateConsumersSQL, then wakeProducerTerminalConsumersSQL. Lock
-// order: advisory exclusive lock on this scope (activationRendezvousKey, taken
+// order: advisory exclusive lock on this scope (reducerqueue.ActivationRendezvousKey, taken
 // before any row lock, so a parking wait can order itself against this
 // transaction) -> claimant work row (claim variant) -> relationship_generations
 // -> in-flight consumer rows (ordered by work_item_id) -> dead-lettered
@@ -400,7 +343,7 @@ func (s *RelationshipStore) activateWithConsumerWake(
 	// #11256: the rendezvous lock comes first, before any row lock, so it
 	// cannot join a lock cycle. A narrowed wait parking while this
 	// transaction is open waits for its commit instead of missing it.
-	if _, err := tx.ExecContext(ctx, activationRendezvousLockSQL, activationRendezvousKey(scopeID)); err != nil {
+	if _, err := tx.ExecContext(ctx, reducerqueue.ActivationRendezvousLockSQL, reducerqueue.ActivationRendezvousKey(scopeID)); err != nil {
 		return 0, classifyActivationError(err)
 	}
 	result, err := tx.ExecContext(ctx, activationSQL, args...)
@@ -434,7 +377,7 @@ func (s *RelationshipStore) activateWithConsumerWake(
 		return 0, classifyActivationError(err)
 	}
 	committed = true
-	deferredRequeues.flush(ctx, s.instruments)
+	deferredRequeues.Flush(ctx, s.instruments)
 	s.wakeRelationshipActivationWaitsAfterCommit(ctx, scopeID, generationID)
 	recordOwnGateWake(ctx, s.instruments, telemetry.OwnGateWakeSiteActivation, wakeOutcome(woken))
 	if n := woken; n > 0 {
@@ -474,16 +417,16 @@ func (s *RelationshipStore) lockAndWake(
 	// the handler re-check the exact requirement, so the wake is a hint. An
 	// empty key skips the wake, mirroring the phase Upsert guard: the wake
 	// statement would reject it and fail the activation.
-	if wakeKey := waitingScopeGenerationKey(scopeID, generationID); wakeKey != "" {
-		if _, _, err := wakeWaitingByKey(ctx, tx, s.instruments, WaitingWakeSiteInTx,
-			WaitingKindRelationshipGenerationActive, wakeKey, now); err != nil {
+	if wakeKey := reducerqueue.WaitingScopeGenerationKey(scopeID, generationID); wakeKey != "" {
+		if _, _, err := reducerqueue.WakeWaitingByKey(ctx, tx, s.instruments, reducerqueue.WaitingWakeSiteInTx,
+			reducerqueue.WaitingKindRelationshipGenerationActive, wakeKey, now); err != nil {
 			return 0, err
 		}
 	}
 	// #10877: the same activation reopens narrowed corpus waits naming this
 	// scope in their verdict-time blocking set. The retried handler
 	// re-checks the restricted fence, so the wake stays a hint.
-	if err := wakeNarrowedCorpusWaitsForScope(ctx, tx, s.instruments, WaitingWakeSiteInTx, scopeID, now); err != nil {
+	if err := reducerqueue.WakeNarrowedCorpusWaitsForScope(ctx, tx, s.instruments, reducerqueue.WaitingWakeSiteInTx, scopeID, now); err != nil {
 		return 0, err
 	}
 	return woken, nil
@@ -497,4 +440,58 @@ func classifyActivationError(err error) error {
 		return ActivationWakeContentionError{err: err}
 	}
 	return err
+}
+
+// RelationshipActivationPostCommitWakeTimeout bounds the post-commit re-wake (#11250).
+const RelationshipActivationPostCommitWakeTimeout = 5 * time.Second
+
+// wakeRelationshipActivationWaitsAfterCommit re-runs the coarse and narrowed
+// relationship_generation_active wakes on the pool after
+// activateWithConsumerWake commits (#11250), detached and bounded.
+func (s *RelationshipStore) wakeRelationshipActivationWaitsAfterCommit(
+	ctx context.Context,
+	scopeID, generationID string,
+) {
+	if s.skipPostCommitWake {
+		return
+	}
+	s.wakeRelationshipActivationWaitsAfterCommitWithin(
+		ctx, scopeID, generationID, RelationshipActivationPostCommitWakeTimeout,
+	)
+}
+
+// wakeRelationshipActivationWaitsAfterCommitWithin is the bounded form.
+func (s *RelationshipStore) wakeRelationshipActivationWaitsAfterCommitWithin(
+	ctx context.Context,
+	scopeID, generationID string,
+	timeout time.Duration,
+) {
+	wakeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
+	defer cancel()
+	now := time.Now().UTC()
+	if wakeKey := reducerqueue.WaitingScopeGenerationKey(scopeID, generationID); wakeKey != "" {
+		if _, _, err := reducerqueue.WakeWaitingByKey(wakeCtx, s.database, s.instruments, telemetry.WaitingWakeSiteRelationshipPostCommit,
+			reducerqueue.WaitingKindRelationshipGenerationActive, wakeKey, now); err != nil {
+			slog.WarnContext(context.WithoutCancel(ctx),
+				"relationship activation post-commit coarse waiting wake failed; the audit and backstop still bound the miss",
+				slog.String("queue", "reducer"),
+				slog.String("op", "relationship_activation_post_commit_wake"),
+				slog.String(telemetry.LogKeyScopeID, scopeID),
+				slog.String(telemetry.LogKeyGenerationID, generationID),
+				slog.String("error", err.Error()),
+				slog.String(telemetry.LogKeyOutcome, telemetry.WaitingWakeOutcomeError),
+			)
+		}
+	}
+	if err := reducerqueue.WakeNarrowedCorpusWaitsForScope(wakeCtx, s.database, s.instruments, telemetry.WaitingWakeSiteRelationshipPostCommit, scopeID, now); err != nil {
+		slog.WarnContext(context.WithoutCancel(ctx),
+			"relationship activation post-commit narrowed waiting wake failed; the audit and backstop still bound the miss",
+			slog.String("queue", "reducer"),
+			slog.String("op", "relationship_activation_post_commit_narrowed_wake"),
+			slog.String(telemetry.LogKeyScopeID, scopeID),
+			slog.String(telemetry.LogKeyGenerationID, generationID),
+			slog.String("error", err.Error()),
+			slog.String(telemetry.LogKeyOutcome, telemetry.WaitingWakeOutcomeError),
+		)
+	}
 }
