@@ -435,7 +435,7 @@ packages:
   github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/ssm: 71
   github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/azure/relationship: 81
   github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/gcp/relationship: 89
-  github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/resource: 89
+  github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/resource: 90
   github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/materialized: 68
   github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer: 90
   github.com/eshu-hq/eshu/go/internal/storage/cypher/fault/executor: 100

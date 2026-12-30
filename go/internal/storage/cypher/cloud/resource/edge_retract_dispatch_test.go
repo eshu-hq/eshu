@@ -5,8 +5,10 @@ package resource
 
 import (
 	"context"
+	"errors"
 	"testing"
 
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	azureleaf "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/azure/relationship"
 	gcpleaf "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/gcp/relationship"
 	obswriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/observability"
@@ -74,5 +76,25 @@ func assertAutocommitRoute(t *testing.T, rec *dispatchRouteRecorder) {
 	}
 	if len(rec.groupCyphers) != 0 {
 		t.Fatalf("ExecuteGroup calls = %d, want 0; DELETE must not use ExecuteGroup (NornicDB v1.1.9 tx.Run deletes 0 rows) — see #4893", len(rec.groupCyphers))
+	}
+}
+
+type failingRetractExecutor struct{ err error }
+
+func (f failingRetractExecutor) Execute(_ context.Context, _ sourcecypher.Statement) error {
+	return f.err
+}
+
+func TestCloudResourceEdgeWriterDispatchRetractGuards(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	boom := errors.New("retract failed")
+	w := NewCloudResourceEdgeWriter(failingRetractExecutor{err: boom}, 0)
+	if err := w.dispatchRetract(ctx, nil); err != nil {
+		t.Fatalf("dispatchRetract(nil) error = %v, want nil", err)
+	}
+	if err := w.dispatchRetract(ctx, []sourcecypher.Statement{{Cypher: "RETURN 1"}}); !errors.Is(err, boom) {
+		t.Fatalf("dispatchRetract() error = %v, want %v", err, boom)
 	}
 }

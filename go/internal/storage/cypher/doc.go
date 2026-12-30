@@ -90,7 +90,7 @@
 // creation and never overwritten by a later observation. ON CREATE reads no
 // persisted property, so it sidesteps both the graph backend's same-statement
 // self-reference shadow and the cross-transaction multi-label MATCH gap; see
-// oci_tag_first_observed_prove_theory_live_test.go for the live proof.
+// canonical/writer/oci_tag_first_observed_prove_theory_live_test.go for the live proof.
 // Package-registry writes
 // keep package, version, and package dependency identity keyed by uid; source
 // repository hints remain weak evidence until reducer correlation admits an

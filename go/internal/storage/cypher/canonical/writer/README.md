@@ -22,7 +22,7 @@ package contract.
   retryable error wrapping, statement metadata keys.
 - `internal/storage/cypher/tfstate` — Terraform state statements, resolvers,
   and skip telemetry.
-- `internal/storage/cypher/canonical/node`, `canonical/flux`,
+- `internal/storage/cypher/canonical/node`,
   `infra/search`, `package/registry`, `contract/canonical`, `telemetry`.
 
 ## Telemetry

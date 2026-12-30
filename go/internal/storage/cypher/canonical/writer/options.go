@@ -16,8 +16,8 @@ import (
 )
 
 // This file holds CanonicalNodeWriter's With* builder options, split out of
-// canonical_node_writer.go to stay under the repo's 500-line file cap. See
-// canonical_node_writer.go for the struct definition, NewCanonicalNodeWriter,
+// writer.go to stay under the repo's 500-line file cap. See
+// writer.go for the struct definition, NewCanonicalNodeWriter,
 // and Write.
 
 // WithTracer records canonical graph-write spans when tracing is configured.
@@ -101,7 +101,7 @@ func (w *CanonicalNodeWriter) WithEntityBatchSize(batchSize int) *CanonicalNodeW
 // state resource's backend. Optional: a nil resolver (the default) means no
 // MATCHES_STATE edges are written and every TerraformStateResource node's
 // config_repo_id property stays null, which is a safe, honest "ownership not
-// resolved" state rather than a wrong match. See tfstate_state_match_edge.go.
+// resolved" state rather than a wrong match. See ../tfstate/state_match.go.
 func (w *CanonicalNodeWriter) WithTerraformStateOwnershipResolver(resolver tfstate.TerraformStateOwnershipResolver) *CanonicalNodeWriter {
 	if w == nil {
 		return nil
@@ -120,7 +120,7 @@ func (w *CanonicalNodeWriter) WithTerraformStateOwnershipResolver(resolver tfsta
 // resolver wiring. Every cmd/* canonical-writer wiring site (cmd/projector,
 // cmd/ingester, cmd/bootstrap-index) always wires a real resolver, so this
 // default only affects hand-built test fixtures, never a production write
-// path. See tfstate_state_match_edge.go.
+// path. See ../tfstate/state_match.go.
 func (w *CanonicalNodeWriter) WithTerraformStateConfigMatchResolver(resolver tfstate.TerraformStateConfigMatchResolver) *CanonicalNodeWriter {
 	if w == nil {
 		return nil
@@ -136,7 +136,7 @@ func (w *CanonicalNodeWriter) WithTerraformStateConfigMatchResolver(resolver tfs
 // overlays, but no EXTENDS_BASE edge is ever written or retracted -- a safe,
 // honest "edge rebuild not resolved" state rather than a wrong or partial
 // edge set. See node.KustomizeOverlayResolver and kustomizeExtendsBaseEdgeStatements
-// (canonical_kustomize_edges.go).
+// (kustomize_edges.go).
 func (w *CanonicalNodeWriter) WithKustomizeOverlayResolver(resolver node.KustomizeOverlayResolver) *CanonicalNodeWriter {
 	if w == nil {
 		return nil
