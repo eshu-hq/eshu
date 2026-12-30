@@ -291,13 +291,13 @@ dda9307ba7	ban	internal/projector
 48023fb05e	ban	internal/projector
 ee513e0614	not-a-ban	This family triggers on fact presence alone and carries no typed-payload decode; families that need one keep a local decode call against `sdk/go/factschema` rather than importing root's wrapper, and t
 7fc1dcfb51	not-a-ban	- **Root dispatcher tests live outside this directory.** The `buildProjection` cases for this domain — GCP-only trigger, Azure-only trigger, AWS-only non-trigger, and no-cloud-facts non-trigger — stay
-80ceca1a48	not-a-ban	Retired in #13610 Wave 0 lane 0C: go/internal/projector/code/ absorbed the function-summary/interproc-evidence/taint-evidence families and is a real importing package, so the stub-era documentation-only-namespace ban no longer applies.
+80ceca1a48	not-a-ban	This directory is a documentation-only namespace. Keep runtime logic in leaf
 d7e6036921	not-a-ban	Do not describe these packages as independently extractable while they depend on repository-internal contracts.
 d9744caced	ban	internal/projector
 a75f0fda2e	not-a-ban	- **Root dispatcher tests live outside this directory.** The `buildProjection` cases for this domain — K8sResource candidate, CrossplaneXRD candidate, and the unrelated-entity non-trigger case — staye
 5f97f9b118	ban	internal/projector/canonical internal/projector/runtime internal/projector/stage internal/projector/failure internal/projector
 7c78856ea8	ban	internal/projector/canonical internal/projector/runtime internal/projector/stage internal/projector/decode internal/projector
-cde9a46e5f	not-a-ban	Retired in #13610 Wave 0 lane 0C: incident/service/workload/packages absorbed their leaf families and are real importing packages, so the stub-era ban-any over-encoding no longer applies; the doc.go rule it encoded (doc.go stays free of imports, declarations, initialization, and runtime work) still holds and is verified by inspection.
+cde9a46e5f	not-a-ban	- Keep `doc.go` free of imports, declarations, initialization, and runtime work.
 00451b36af	ban	from:self/... internal/projector
 2b08a6894c	not-a-ban	- Do not describe a leaf as independently extractable while it depends on repository-internal fact, intent, or reducer contracts.
 7ce35b43c1	ban	internal/projector
