@@ -18,6 +18,30 @@ import (
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
+// Stale git lock recovery invariants and trust boundaries:
+//
+//  1. Single-writer-per-checkout precondition: both the 5-minute stale-lock
+//     removal path (recoverStaleGitLock) and the killed-attempt lock sweep
+//     (removeKilledAttemptGitLocks) require that no concurrent live git writer
+//     operates on the same checkout — or, for linked worktrees sharing a
+//     commondir, on the owning repository's shared refs or packed-refs.
+//     Removing a .lock file while another live git process holds it can corrupt
+//     in-flight ref or index updates.
+//  2. gitdir:/commondir containment trust boundary: resolveGitDirRoots trusts
+//     only a managed checkout's non-symlink .git directory or regular .git
+//     file containing a single-line "gitdir:" pointer (matching Git's own
+//     repository discovery boundary). Symlinked .git or commondir pointer
+//     files, oversized/multiline pointers, symlinked target directories, and
+//     escaping paths fail closed. When a linked worktree gitdir contains a
+//     commondir file, it is resolved relative to gitdir per
+//     gitrepository-layout(5) and accepted as a secondary containment root
+//     only for allowlisted shared locks (packed-refs.lock, config.lock,
+//     shallow.lock, and refs/**/*.lock) when gitdir lies strictly under
+//     <commondir>/worktrees/ with zero symlink hops. Any other path under
+//     commondir (sibling worktrees/**, modules/**, logs/**, objects/**,
+//     arbitrary top-level locks, or main-checkout per-worktree locks) is
+//     rejected fail-closed.
+
 const (
 	staleGitLockMinAge = 5 * time.Minute
 
@@ -33,8 +57,8 @@ const (
 
 var (
 	// unableToCreateGitLockPattern matches git's untranslated (LC_ALL=C) lock
-	// creation errors across fetch, checkout, reset, symbolic-ref, and shallow
-	// updates (e.g. "Unable to create '/repo/.git/refs/remotes/origin/main.lock': File exists.").
+	// creation errors across fetch, checkout, reset, symbolic-ref, pack-refs,
+	// and shallow updates (e.g. "Unable to create '/repo/.git/refs/remotes/origin/main.lock': File exists.").
 	unableToCreateGitLockPattern = regexp.MustCompile(`(?i)unable to create '([^']+)':\s*file exists`)
 
 	// fetchingRefExistsPattern matches git 2.51+ batched ref-transaction fetch
@@ -43,16 +67,21 @@ var (
 	fetchingRefExistsPattern = regexp.MustCompile(`fetching ref (refs/\S+) failed:\s*reference already exists`)
 )
 
+// gitDirRoots holds the validated containment roots for a checkout's git
+// metadata. Standard checkouts populate only gitDir; linked worktrees also
+// populate commonDir when <gitDir>/commondir validates as the owning common
+// git directory containing worktrees/<id>.
+type gitDirRoots struct {
+	gitDir    string
+	commonDir string
+}
+
 // runWithStaleGitLockRecovery runs a git write command and, when it fails due
-// to a stale lock file under the repository's git dir, removes the stale
-// lock(s) and retries up to maxStaleGitLockRecoveries times.
-func runWithStaleGitLockRecovery(
-	ctx context.Context,
-	repoPath string,
-	logger *slog.Logger,
-	event gitSyncLogEvent,
-	run func() error,
-) error {
+// to a stale lock file under the repository's validated git dir (or linked
+// worktree commondir), removes the stale lock(s) and retries up to
+// maxStaleGitLockRecoveries times. Callers must uphold the
+// single-writer-per-checkout precondition.
+func runWithStaleGitLockRecovery(ctx context.Context, repoPath string, logger *slog.Logger, event gitSyncLogEvent, run func() error) error {
 	err := run()
 	for attempt := 0; err != nil && attempt < maxStaleGitLockRecoveries; attempt++ {
 		if ctx.Err() != nil {
@@ -68,31 +97,27 @@ func runWithStaleGitLockRecovery(
 
 // recoverStaleGitLock inspects gitErr for git lock-file contention errors,
 // validates that each candidate lock is an existing regular .lock file strictly
-// contained inside repoPath's git dir with no symlink components, removes every
-// candidate at least staleGitLockMinAge old, and logs a WARN for each removed
-// lock. It returns true if at least one stale lock file was removed.
-func recoverStaleGitLock(
-	ctx context.Context,
-	repoPath string,
-	gitErr error,
-	logger *slog.Logger,
-	event gitSyncLogEvent,
-) bool {
+// contained inside repoPath's gitdir (or validated linked-worktree commondir
+// for shared locks) with no symlink components, removes every candidate at
+// least staleGitLockMinAge old, and logs a WARN for each removed lock. It
+// assumes no concurrent live git writer operates on the checkout or its shared
+// commondir and returns true if at least one stale lock file was removed.
+func recoverStaleGitLock(ctx context.Context, repoPath string, gitErr error, logger *slog.Logger, event gitSyncLogEvent) bool {
 	if gitErr == nil {
 		return false
 	}
-	gitDir, ok := resolveGitDir(repoPath)
+	roots, ok := resolveGitDirRoots(repoPath)
 	if !ok {
 		return false
 	}
-	candidates := extractGitLockPaths(gitDir, gitErr.Error())
+	candidates := extractGitLockPaths(roots, gitErr.Error())
 	if len(candidates) == 0 {
 		return false
 	}
 
 	removedAny := false
 	for _, candidate := range candidates {
-		fullPath, relPath, info, valid := resolveValidatedGitLockPath(repoPath, gitDir, candidate)
+		fullPath, relPath, info, valid := resolveValidatedGitLockPath(repoPath, roots, candidate)
 		if !valid {
 			continue
 		}
@@ -110,15 +135,16 @@ func recoverStaleGitLock(
 }
 
 // removeKilledAttemptGitLocks is the owner-dead path of lock recovery. The
-// retry loop calls it between a failed fetch attempt and its retry: the
-// attempt's process group is gone (a deadline kill is SIGKILL, so git cannot
-// clean up its own locks), and any .lock file created since the attempt started
-// under .git/ (top-level locks such as shallow.lock, index.lock, HEAD.lock,
-// packed-refs.lock, and ref locks under .git/refs/**/*.lock) is its leftover.
-// Any older lock belongs to another process and is left untouched for the
-// stale-age rule.
+// retry loop calls it between a failed fetch attempt and its retry under the
+// single-writer-per-checkout precondition: the attempt's process group is gone
+// (a deadline kill is SIGKILL, so git cannot clean up its own locks), and any
+// .lock file created since the attempt started under gitdir (top-level locks
+// such as index.lock, HEAD.lock, shallow.lock, and refs/**/*.lock) or, for
+// linked worktrees, under validated commondir (shared top-level locks such as
+// shallow.lock and packed-refs.lock, plus shared refs/**/*.lock) is its
+// leftover. Older locks and sibling worktree locks are left untouched.
 func removeKilledAttemptGitLocks(repoPath string, attemptStarted time.Time) error {
-	gitDir, ok := resolveGitDir(repoPath)
+	roots, ok := resolveGitDirRoots(repoPath)
 	if !ok {
 		return nil
 	}
@@ -138,40 +164,38 @@ func removeKilledAttemptGitLocks(repoPath string, attemptStarted time.Time) erro
 		}
 	}
 
-	if entries, err := os.ReadDir(gitDir); err == nil {
-		for _, entry := range entries {
-			name := entry.Name()
-			if !isGitLockFilename(name) {
-				continue
+	sweepRoot := func(root string, sharedCommonDir bool) {
+		if entries, err := os.ReadDir(root); err == nil {
+			for _, entry := range entries {
+				name := entry.Name()
+				if !isGitLockFilename(name) || (sharedCommonDir && !isAllowedCommonDirLockRel(name)) {
+					continue
+				}
+				removeIfOwnedByKilledAttempt(filepath.Join(root, name))
 			}
-			removeIfOwnedByKilledAttempt(filepath.Join(gitDir, name))
+		}
+
+		refsDir := filepath.Join(root, "refs")
+		if info, err := os.Lstat(refsDir); err == nil && info.Mode()&os.ModeSymlink == 0 && info.IsDir() {
+			_ = filepath.WalkDir(refsDir, func(path string, d fs.DirEntry, walkErr error) error {
+				if walkErr != nil || d.Type()&os.ModeSymlink != 0 || d.IsDir() || !isGitLockFilename(d.Name()) {
+					return nil
+				}
+				removeIfOwnedByKilledAttempt(path)
+				return nil
+			})
 		}
 	}
 
-	refsDir := filepath.Join(gitDir, "refs")
-	if info, err := os.Lstat(refsDir); err == nil && info.Mode()&os.ModeSymlink == 0 && info.IsDir() {
-		_ = filepath.WalkDir(refsDir, func(path string, d fs.DirEntry, walkErr error) error {
-			if walkErr != nil {
-				return nil
-			}
-			if d.Type()&os.ModeSymlink != 0 {
-				return nil
-			}
-			if d.IsDir() {
-				return nil
-			}
-			if !isGitLockFilename(d.Name()) {
-				return nil
-			}
-			removeIfOwnedByKilledAttempt(path)
-			return nil
-		})
+	sweepRoot(roots.gitDir, false)
+	if roots.commonDir != "" {
+		sweepRoot(roots.commonDir, true)
 	}
 
 	return errors.Join(errs...)
 }
 
-func extractGitLockPaths(gitDir string, errMsg string) []string {
+func extractGitLockPaths(roots gitDirRoots, errMsg string) []string {
 	var candidates []string
 	seen := make(map[string]struct{})
 	add := func(path string) {
@@ -193,48 +217,54 @@ func extractGitLockPaths(gitDir string, errMsg string) []string {
 	}
 	for _, match := range fetchingRefExistsPattern.FindAllStringSubmatch(errMsg, -1) {
 		if len(match) > 1 {
-			add(filepath.Join(gitDir, filepath.FromSlash(match[1])+".lock"))
+			refLockRel := filepath.FromSlash(match[1]) + ".lock"
+			if roots.commonDir != "" {
+				add(filepath.Join(roots.commonDir, refLockRel))
+			}
+			add(filepath.Join(roots.gitDir, refLockRel))
 		}
 	}
 	if strings.Contains(errMsg, "shallow.lock") && strings.Contains(errMsg, "File exists") {
-		add(filepath.Join(gitDir, "shallow.lock"))
+		if roots.commonDir != "" {
+			add(filepath.Join(roots.commonDir, "shallow.lock"))
+		}
+		add(filepath.Join(roots.gitDir, "shallow.lock"))
 	}
 	return candidates
 }
 
-// resolveGitDir resolves the non-symlink git metadata directory for repoPath,
-// supporting both standard checkouts (.git directory) and linked worktrees
-// (.git regular file containing a gitdir pointer).
-func resolveGitDir(repoPath string) (string, bool) {
+// resolveGitDirRoots resolves the non-symlink git metadata directory for
+// repoPath and, for linked worktrees with a commondir file, validates
+// commondir as a secondary containment root. Symlinked .git/commondir pointer
+// files, symlinked target directories, and escaping commondir paths fail
+// closed.
+func resolveGitDirRoots(repoPath string) (gitDirRoots, bool) {
 	if strings.TrimSpace(repoPath) == "" {
-		return "", false
+		return gitDirRoots{}, false
 	}
 	absRepo, err := filepath.Abs(repoPath)
 	if err != nil {
-		return "", false
+		return gitDirRoots{}, false
 	}
 	dotGit := filepath.Join(absRepo, ".git")
 	info, err := os.Lstat(dotGit)
 	if err != nil || info.Mode()&os.ModeSymlink != 0 {
-		return "", false
+		return gitDirRoots{}, false
 	}
 	if info.IsDir() {
-		return dotGit, true
+		return gitDirRoots{gitDir: dotGit}, true
 	}
-	if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > maxGitDirPointerBytes {
-		return "", false
-	}
-	data, err := os.ReadFile(dotGit) // #nosec G304 -- dotGit is <repoPath>/.git verified via Lstat as a bounded regular file
-	if err != nil {
-		return "", false
-	}
-	target, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir:")
+	line, ok := readSingleLinePointerFile(dotGit, info)
 	if !ok {
-		return "", false
+		return gitDirRoots{}, false
+	}
+	target, hasPrefix := strings.CutPrefix(line, "gitdir:")
+	if !hasPrefix {
+		return gitDirRoots{}, false
 	}
 	target = strings.TrimSpace(target)
 	if target == "" {
-		return "", false
+		return gitDirRoots{}, false
 	}
 	if !filepath.IsAbs(target) {
 		target = filepath.Join(absRepo, target)
@@ -242,19 +272,93 @@ func resolveGitDir(repoPath string) (string, bool) {
 	target = filepath.Clean(target)
 	targetInfo, err := os.Lstat(target) // #nosec G703 -- target is read from git's .git worktree pointer file and only Lstat'd to verify a non-symlink directory
 	if err != nil || targetInfo.Mode()&os.ModeSymlink != 0 || !targetInfo.IsDir() {
+		return gitDirRoots{}, false
+	}
+	commonDir, ok := resolveValidatedCommonDir(target)
+	if !ok {
+		return gitDirRoots{}, false
+	}
+	return gitDirRoots{gitDir: target, commonDir: commonDir}, true
+}
+
+// resolveValidatedCommonDir resolves <gitDir>/commondir relative to gitDir per
+// gitrepository-layout(5) when present. If commondir does not exist (for
+// example, a standalone submodule gitdir), it returns ("", true). If commondir
+// exists, it must be a bounded non-symlink regular file resolving to a
+// non-symlink directory whose worktrees/ subtree strictly contains gitDir with
+// zero symlink hops; otherwise it fails closed with ("", false).
+func resolveValidatedCommonDir(gitDir string) (string, bool) {
+	commonDirFile := filepath.Join(gitDir, "commondir")
+	info, err := os.Lstat(commonDirFile)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return "", true
+		}
 		return "", false
 	}
-	return target, true
+	raw, ok := readSingleLinePointerFile(commonDirFile, info)
+	if !ok {
+		return "", false
+	}
+	commonTarget := raw
+	if !filepath.IsAbs(commonTarget) {
+		commonTarget = filepath.Join(gitDir, commonTarget)
+	}
+	commonTarget = filepath.Clean(commonTarget)
+	if commonTarget == gitDir {
+		return "", true
+	}
+	commonInfo, err := os.Lstat(commonTarget) // #nosec G703 -- commonTarget is read from git's validated commondir pointer file and only Lstat'd to verify a non-symlink directory
+	if err != nil || commonInfo.Mode()&os.ModeSymlink != 0 || !commonInfo.IsDir() {
+		return "", false
+	}
+	worktreesDir := filepath.Join(commonTarget, "worktrees")
+	rel, inside := strictRelInsideDir(worktreesDir, gitDir)
+	if !inside {
+		return "", false
+	}
+	chain := append([]string{"worktrees"}, strings.Split(rel, string(filepath.Separator))...)
+	if !verifyNonSymlinkDirChain(commonTarget, chain) {
+		return "", false
+	}
+	return commonTarget, true
+}
+
+func readSingleLinePointerFile(path string, info os.FileInfo) (string, bool) {
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > maxGitDirPointerBytes {
+		return "", false
+	}
+	data, err := os.ReadFile(path) // #nosec G304 -- path is a git pointer file verified via Lstat as a bounded regular file
+	if err != nil || len(data) == 0 || len(data) > maxGitDirPointerBytes {
+		return "", false
+	}
+	val := strings.TrimSpace(string(data))
+	if val == "" || strings.ContainsAny(val, "\r\n\x00") {
+		return "", false
+	}
+	return val, true
+}
+
+func verifyNonSymlinkDirChain(baseDir string, parts []string) bool {
+	current := baseDir
+	for _, part := range parts {
+		if part == "" || part == "." || part == ".." {
+			return false
+		}
+		current = filepath.Join(current, part)
+		fi, err := os.Lstat(current)
+		if err != nil || fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir() {
+			return false
+		}
+	}
+	return true
 }
 
 // resolveValidatedGitLockPath verifies that candidate refers to an existing
-// regular .lock file strictly inside gitDir with no symlink component at or
-// below gitDir.
-func resolveValidatedGitLockPath(
-	repoPath string,
-	gitDir string,
-	candidate string,
-) (fullPath string, relPath string, info os.FileInfo, ok bool) {
+// regular .lock file strictly inside either roots.gitDir or (for shared locks
+// in a linked worktree) roots.commonDir, with no symlink component at or below
+// the matched containment root.
+func resolveValidatedGitLockPath(repoPath string, roots gitDirRoots, candidate string) (fullPath, relPath string, info os.FileInfo, ok bool) {
 	candidate = strings.TrimSpace(candidate)
 	if candidate == "" {
 		return "", "", nil, false
@@ -271,18 +375,33 @@ func resolveValidatedGitLockPath(
 		return "", "", nil, false
 	}
 
-	rel, inside := strictRelInsideDir(gitDir, cleanCandidate)
-	if !inside {
-		if realGitDir, evalErr := filepath.EvalSymlinks(gitDir); evalErr == nil && realGitDir != gitDir {
-			rel, inside = strictRelInsideDir(realGitDir, cleanCandidate)
+	if full, rel, fi, valid := validateLockInsideRoot(roots.gitDir, cleanCandidate, false); valid {
+		return full, rel, fi, true
+	}
+	if roots.commonDir != "" {
+		if full, rel, fi, valid := validateLockInsideRoot(roots.commonDir, cleanCandidate, true); valid {
+			return full, rel, fi, true
 		}
 	}
+	return "", "", nil, false
+}
+
+func validateLockInsideRoot(root, cleanCandidate string, sharedCommonDir bool) (fullPath, relPath string, info os.FileInfo, ok bool) {
+	if root == "" {
+		return "", "", nil, false
+	}
+	rel, inside := strictRelInsideDir(root, cleanCandidate)
 	if !inside {
+		if realRoot, evalErr := filepath.EvalSymlinks(root); evalErr == nil && realRoot != root {
+			rel, inside = strictRelInsideDir(realRoot, cleanCandidate)
+		}
+	}
+	if !inside || (sharedCommonDir && !isAllowedCommonDirLockRel(rel)) {
 		return "", "", nil, false
 	}
 
 	parts := strings.Split(rel, string(filepath.Separator))
-	current := gitDir
+	current := root
 	for i, part := range parts {
 		if part == "" || part == "." || part == ".." {
 			return "", "", nil, false
@@ -305,7 +424,23 @@ func resolveValidatedGitLockPath(
 	return "", "", nil, false
 }
 
-func strictRelInsideDir(baseDir string, targetPath string) (string, bool) {
+func isAllowedCommonDirLockRel(rel string) bool {
+	parts := strings.Split(rel, string(filepath.Separator))
+	if len(parts) == 0 {
+		return false
+	}
+	if len(parts) == 1 {
+		switch parts[0] {
+		case "packed-refs.lock", "config.lock", "shallow.lock":
+			return true
+		default:
+			return false
+		}
+	}
+	return parts[0] == "refs" && isGitLockFilename(parts[len(parts)-1])
+}
+
+func strictRelInsideDir(baseDir, targetPath string) (string, bool) {
 	rel, err := filepath.Rel(baseDir, targetPath)
 	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
 		return "", false
@@ -317,14 +452,7 @@ func isGitLockFilename(name string) bool {
 	return strings.HasSuffix(name, ".lock") && name != ".lock"
 }
 
-func logStaleGitLockRemoved(
-	ctx context.Context,
-	logger *slog.Logger,
-	event gitSyncLogEvent,
-	repoPath string,
-	relLockPath string,
-	age time.Duration,
-) {
+func logStaleGitLockRemoved(ctx context.Context, logger *slog.Logger, event gitSyncLogEvent, repoPath, relLockPath string, age time.Duration) {
 	if logger == nil {
 		return
 	}

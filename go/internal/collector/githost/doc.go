@@ -32,10 +32,18 @@
 // deltas by len(repo.FileTargets).
 //
 // Stale git lock recovery parses lock contention errors from fetch, checkout,
-// symbolic-ref, worktree add, and linked-worktree reset operations, removes
-// validated regular .lock files strictly inside the checkout's git dir aged at
-// least 5 minutes with a WARN log, and clears .lock files created during a
-// killed fetch attempt before retrying.
+// symbolic-ref, worktree add, and linked-worktree operations, removes
+// validated regular .lock files aged at least 5 minutes with a WARN log, and
+// clears .lock files created during a killed fetch attempt before retrying.
+// Containment is enforced strictly inside the checkout's non-symlink gitdir
+// (per-worktree locks such as index.lock and HEAD.lock) and, for linked
+// worktrees, the validated commondir resolved relative to gitdir per
+// gitrepository-layout(5) strictly for allowlisted shared locks
+// (packed-refs.lock, config.lock, shallow.lock, and refs/**/*.lock), rejecting
+// symlinked gitdir/commondir pointers, non-allowlisted commondir paths, and
+// escaping paths fail-closed. Both stale-lock removal and killed-attempt sweeps rely on a
+// single-writer-per-checkout precondition (no concurrent live git writer on the
+// same checkout or shared commondir).
 //
 // This package is strictly pure-Go and never imports internal/parser,
 // internal/collector/repo, internal/collector/git, tree-sitter, or runtime/cgo.

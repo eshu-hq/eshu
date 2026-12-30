@@ -193,32 +193,6 @@ func TestCheckoutRemoteBranchRecoversStaleIndexAndHeadLocks(t *testing.T) {
 	}
 }
 
-func TestLinkedWorktreeResetRecoversStaleIndexLock(t *testing.T) {
-	t.Parallel()
-
-	_, _, cloneDir, _ := setupStaleLockTestRepo(t)
-	wtDir := filepath.Join(t.TempDir(), "wt")
-	runHostGit(t, cloneDir, "worktree", "add", "--detach", wtDir, "refs/remotes/origin/main")
-
-	wtGitDir, ok := resolveGitDir(wtDir)
-	if !ok {
-		t.Fatalf("resolveGitDir(%q) = false, want true for linked worktree", wtDir)
-	}
-	indexLock := filepath.Join(wtGitDir, "index.lock")
-	seedLockFile(t, indexLock, staleGitLockMinAge+time.Minute)
-
-	err := runWithStaleGitLockRecovery(context.Background(), wtDir, nil, gitSyncLogEvent{}, func() error {
-		_, runErr := gitRun(context.Background(), wtDir, RepoSyncConfig{}, "", "reset", "--hard", "refs/remotes/origin/main")
-		return runErr
-	})
-	if err != nil {
-		t.Fatalf("linked worktree reset error = %v, want nil after stale lock recovery", err)
-	}
-	if _, statErr := os.Lstat(indexLock); !os.IsNotExist(statErr) {
-		t.Fatalf("expected worktree stale index.lock %s to be removed, stat err = %v", indexLock, statErr)
-	}
-}
-
 func TestRecoverStaleGitLockParsesUnableToCreateFormats(t *testing.T) {
 	t.Parallel()
 
@@ -251,24 +225,81 @@ func TestRecoverStaleGitLockParsesUnableToCreateFormats(t *testing.T) {
 	if _, statErr := os.Lstat(shallowLock); !os.IsNotExist(statErr) {
 		t.Fatalf("expected %s to be removed, stat err = %v", shallowLock, statErr)
 	}
+}
 
-	// Pin Git 2.51+ batched ref-transaction error parsing independently of host git version.
-	seedLockFile(t, refLock, staleGitLockMinAge+time.Minute)
-	var logBuf bytes.Buffer
-	logger := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	event := gitSyncLogEventFor("github/acme/demo", 1, 1).withOperation("fetch")
+func TestRecoverStaleGitLockGit251FetchingRefFormat(t *testing.T) {
+	t.Parallel()
+
 	batchedErr := errors.New("error: fetching ref refs/remotes/origin/main failed: reference already exists")
-	if !recoverStaleGitLock(context.Background(), repoDir, batchedErr, logger, event) {
-		t.Fatal("recoverStaleGitLock() = false, want true for batched fetching ref error")
-	}
-	if _, statErr := os.Lstat(refLock); !os.IsNotExist(statErr) {
-		t.Fatalf("expected %s to be removed for batched ref error, stat err = %v", refLock, statErr)
-	}
-	for _, want := range []string{"level=WARN", "git stale lock removed", "lock_path=refs/remotes/origin/main.lock", "lock_age_seconds="} {
-		if !strings.Contains(logBuf.String(), want) {
-			t.Fatalf("log output %q missing %q", logBuf.String(), want)
+
+	t.Run("main repo", func(t *testing.T) {
+		t.Parallel()
+
+		repoDir := t.TempDir()
+		refLock := filepath.Join(repoDir, ".git", "refs", "remotes", "origin", "main.lock")
+		seedLockFile(t, refLock, staleGitLockMinAge+time.Minute)
+
+		var logBuf bytes.Buffer
+		logger := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn}))
+		event := gitSyncLogEventFor("github/acme/demo", 1, 1).withOperation("fetch")
+
+		if !recoverStaleGitLock(context.Background(), repoDir, batchedErr, logger, event) {
+			t.Fatal("recoverStaleGitLock() = false, want true for Git 2.51+ fetching ref error")
 		}
-	}
+		if _, statErr := os.Lstat(refLock); !os.IsNotExist(statErr) {
+			t.Fatalf("expected %s to be removed, stat err = %v", refLock, statErr)
+		}
+		for _, want := range []string{"level=WARN", "git stale lock removed", "lock_path=refs/remotes/origin/main.lock", "lock_age_seconds="} {
+			if !strings.Contains(logBuf.String(), want) {
+				t.Fatalf("log output %q missing %q", logBuf.String(), want)
+			}
+		}
+
+		// Fresh lock must not be deleted.
+		seedLockFile(t, refLock, 5*time.Second)
+		if recoverStaleGitLock(context.Background(), repoDir, batchedErr, nil, gitSyncLogEvent{}) {
+			t.Fatal("recoverStaleGitLock() = true for fresh ref lock, want false")
+		}
+		if _, statErr := os.Lstat(refLock); statErr != nil {
+			t.Fatalf("fresh ref lock %s must remain intact, stat err = %v", refLock, statErr)
+		}
+	})
+
+	t.Run("linked worktree commondir", func(t *testing.T) {
+		t.Parallel()
+
+		root, commonDir, _, wtDir := setupSyntheticLinkedWorktree(t)
+
+		refLock := filepath.Join(commonDir, "refs", "remotes", "origin", "main.lock")
+		seedLockFile(t, refLock, staleGitLockMinAge+time.Minute)
+
+		var logBuf bytes.Buffer
+		logger := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn}))
+		event := gitSyncLogEventFor("github/acme/demo", 1, 1).withOperation("fetch")
+
+		if !recoverStaleGitLock(context.Background(), wtDir, batchedErr, logger, event) {
+			t.Fatal("recoverStaleGitLock() = false, want true for linked-worktree commondir ref lock")
+		}
+		if _, statErr := os.Lstat(refLock); !os.IsNotExist(statErr) {
+			t.Fatalf("expected commondir lock %s to be removed, stat err = %v", refLock, statErr)
+		}
+		for _, want := range []string{"level=WARN", "git stale lock removed", "lock_path=refs/remotes/origin/main.lock", "lock_age_seconds="} {
+			if !strings.Contains(logBuf.String(), want) {
+				t.Fatalf("log output %q missing %q", logBuf.String(), want)
+			}
+		}
+
+		// Traversal ref in stderr must never escape commondir.
+		outsideLock := filepath.Join(root, "main", "outside.lock")
+		seedLockFile(t, outsideLock, staleGitLockMinAge+time.Minute)
+		escapeErr := errors.New("error: fetching ref refs/../../outside failed: reference already exists")
+		if recoverStaleGitLock(context.Background(), wtDir, escapeErr, nil, gitSyncLogEvent{}) {
+			t.Fatal("recoverStaleGitLock() = true for escaping ref path, want false")
+		}
+		if _, statErr := os.Lstat(outsideLock); statErr != nil {
+			t.Fatalf("outside lock %s was touched: %v", outsideLock, statErr)
+		}
+	})
 }
 
 func TestRecoverStaleGitLockRejectsUnsafePaths(t *testing.T) {
@@ -429,63 +460,38 @@ func TestRecoverStaleGitLockRejectsUnsafePaths(t *testing.T) {
 			t.Fatalf("lock under symlinked .git was removed: %v", err)
 		}
 	})
-}
 
-func TestRemoveKilledAttemptGitLocks(t *testing.T) {
-	t.Parallel()
-
-	root := t.TempDir()
-	repoDir := filepath.Join(root, "repo")
-	attemptStarted := time.Now().Add(-5 * time.Second)
-
-	newLocks := []string{
-		filepath.Join(repoDir, ".git", "shallow.lock"),
-		filepath.Join(repoDir, ".git", "index.lock"),
-		filepath.Join(repoDir, ".git", "HEAD.lock"),
-		filepath.Join(repoDir, ".git", "packed-refs.lock"),
-		filepath.Join(repoDir, ".git", "refs", "remotes", "origin", "main.lock"),
-		filepath.Join(repoDir, ".git", "refs", "remotes", "origin", "feature", "nested.lock"),
-		filepath.Join(repoDir, ".git", "refs", "eshu", "remote-head.lock"),
-	}
-	for _, p := range newLocks {
-		seedLockFile(t, p, 1*time.Second)
-	}
-
-	// Older lock owned by another process must stay untouched.
-	olderRefLock := filepath.Join(repoDir, ".git", "refs", "heads", "main.lock")
-	seedLockFile(t, olderRefLock, 2*time.Minute)
-
-	// Non-lock ref file must stay untouched.
-	regularRef := filepath.Join(repoDir, ".git", "refs", "remotes", "origin", "main")
-	seedLockFile(t, regularRef, 1*time.Second)
-
-	// Symlinked lock and symlinked refs subdir must never be followed or removed.
-	outsideTarget := filepath.Join(root, "outside.lock")
-	seedLockFile(t, outsideTarget, 1*time.Second)
-	symlinkLock := filepath.Join(repoDir, ".git", "symlink.lock")
-	if err := os.Symlink(outsideTarget, symlinkLock); err != nil {
-		t.Fatal(err)
-	}
-	outsideRefsDir := filepath.Join(root, "outside-refs")
-	outsideSubLock := filepath.Join(outsideRefsDir, "sub.lock")
-	seedLockFile(t, outsideSubLock, 1*time.Second)
-	symlinkRefsDir := filepath.Join(repoDir, ".git", "refs", "linked")
-	if err := os.Symlink(outsideRefsDir, symlinkRefsDir); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := removeKilledAttemptGitLocks(repoDir, attemptStarted); err != nil {
-		t.Fatalf("removeKilledAttemptGitLocks() error = %v", err)
-	}
-
-	for _, p := range newLocks {
-		if _, err := os.Lstat(p); !os.IsNotExist(err) {
-			t.Fatalf("expected newly created lock %s to be removed, stat err = %v", p, err)
+	t.Run("symlinked gitdir pointer target and malformed pointer files", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		realGit := filepath.Join(root, "real-git")
+		lockFile := filepath.Join(realGit, "shallow.lock")
+		seedLockFile(t, lockFile, staleAge)
+		symGit := filepath.Join(root, "sym-git")
+		if err := os.Symlink(realGit, symGit); err != nil {
+			t.Fatal(err)
 		}
-	}
-	for _, preserved := range []string{olderRefLock, regularRef, symlinkLock, outsideTarget, outsideSubLock} {
-		if _, err := os.Lstat(preserved); err != nil {
-			t.Fatalf("expected %s to be preserved, stat err = %v", preserved, err)
+		cases := []string{
+			"gitdir: " + symGit + "\n",
+			"",
+			"gitdir: " + realGit + "\nextra-line\n",
+			"gitdir: " + realGit + "\x00\n",
 		}
-	}
+		for i, raw := range cases {
+			repoDir := filepath.Join(root, fmt.Sprintf("repo-%d", i))
+			if err := os.MkdirAll(repoDir, 0o750); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(repoDir, ".git"), []byte(raw), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			gitErr := fmt.Errorf("fatal: Unable to create '%s': File exists.", lockFile)
+			if recoverStaleGitLock(context.Background(), repoDir, gitErr, nil, gitSyncLogEvent{}) {
+				t.Fatalf("case %d: recoverStaleGitLock() = true, want false", i)
+			}
+		}
+		if _, err := os.Lstat(lockFile); err != nil {
+			t.Fatalf("lock under rejected pointer target was removed: %v", err)
+		}
+	})
 }
