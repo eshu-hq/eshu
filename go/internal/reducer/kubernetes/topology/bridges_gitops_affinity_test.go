@@ -209,6 +209,14 @@ func TestGitOpsAffinityHelpers(t *testing.T) {
 				t.Fatalf("deployment-tier mismatch app %q should be rejected for spoke-b-qa", foreign)
 			}
 		}
+		// Non-trailing deployment-tier cluster conflicts in server hostnames must reject
+		// even when "prod" is a short cluster ID in knownClusters.
+		for _, hostURL := range []string{"https://prod-api.eks.example.com", "https://api.prod.eks.example.com"} {
+			app := ArgoApplicationIdentity{Name: "payments", DestinationServer: hostURL}
+			if externalAppCompatibleWithCluster(app, "spoke-b-qa", nil, []string{"spoke-b-qa", "prod"}) {
+				t.Fatalf("deployment-tier host %q should be rejected for spoke-b-qa when prod is in knownClusters", hostURL)
+			}
+		}
 	})
 
 	t.Run("spoke-b-qa observing shared-svc alone still infers external server cluster from non-wanted active apps", func(t *testing.T) {

@@ -205,7 +205,7 @@ func externalAppCompatibleWithCluster(
 	lowerName := strings.ToLower(strings.TrimSpace(app.Name))
 	if lowerName != "" {
 		matched := longestMatchingClusterSuffix(lowerName, knownClusters)
-		if matched != "" && matched != targetCluster && !isSubordinateClusterToken(matched, targetCluster) {
+		if matched != "" && matched != targetCluster && !isSubordinateClusterToken(matched, targetCluster, targetEnv, hasTargetEnv) {
 			return false
 		}
 		if matched != targetCluster {
@@ -228,7 +228,7 @@ func externalAppCompatibleWithCluster(
 					matchedTarget = true
 					continue
 				}
-				if !isSubordinateClusterToken(matched, targetCluster) {
+				if !isSubordinateClusterToken(matched, targetCluster, targetEnv, hasTargetEnv) {
 					return false
 				}
 			}
@@ -262,8 +262,14 @@ func longestHostLabelCluster(label string, knownClusters []string) string {
 	return ""
 }
 
-func isSubordinateClusterToken(matched, targetCluster string) bool {
-	return hasClusterSuffix(targetCluster, matched) || environment.IsKnownToken(matched)
+func isSubordinateClusterToken(matched, targetCluster, targetEnv string, hasTargetEnv bool) bool {
+	if hasClusterSuffix(targetCluster, matched) {
+		return true
+	}
+	if !environment.IsKnownToken(matched) {
+		return false
+	}
+	return !(deploymentEnvSuffixTokens[matched] && hasTargetEnv && environment.Canonical(matched) != targetEnv)
 }
 
 func hasClusterSuffix(name, cluster string) bool {
