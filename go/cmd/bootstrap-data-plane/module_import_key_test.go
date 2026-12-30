@@ -8,6 +8,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	cyphercanonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 )
 
 // TestRunLeavesTheMarkerUnsetWhileModulesStayUnkeyed proves the schema marker
@@ -190,6 +192,9 @@ func TestModuleImportKeyMigrationCypherShape(t *testing.T) {
 	}
 	if strings.Contains(moduleImportKeyRepointCypher, "DETACH DELETE") {
 		t.Error("re-point Cypher deletes a node; it must only move IMPORTS edges off the semantic Module")
+	}
+	if moduleImportKeyVerifyCypher != cyphercanonicalwriter.CanonicalModuleImportKeyPendingCypher {
+		t.Error("moduleImportKeyVerifyCypher diverged from canonical/writer.CanonicalModuleImportKeyPendingCypher")
 	}
 }
 

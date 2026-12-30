@@ -60,6 +60,9 @@ func TestProvenanceGaugesDoNotBlockMetricsCollection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RegisterGraphBackedGauges() error = %v", err)
 	}
+	if refresher == nil {
+		t.Fatal("RegisterGraphBackedGauges() returned nil refresher with non-nil graph reader")
+	}
 	wait := StartGraphGaugeRefresher(ctx, refresher)
 	t.Cleanup(func() { cancel(); wait() })
 	select {
@@ -105,6 +108,9 @@ func TestProvenanceGaugeRefreshTimeoutIsRecorded(t *testing.T) {
 	refresher, err := RegisterGraphBackedGauges(&telemetry.Instruments{}, provider.Meter("test"), graph, nil, getenv, nil)
 	if err != nil {
 		t.Fatalf("RegisterGraphBackedGauges() error = %v", err)
+	}
+	if refresher == nil {
+		t.Fatal("RegisterGraphBackedGauges() returned nil refresher with non-nil graph reader")
 	}
 	wait := StartGraphGaugeRefresher(ctx, refresher)
 	t.Cleanup(func() { cancel(); wait() })
@@ -183,6 +189,9 @@ func TestGraphBackedGaugesServeRefreshedSnapshot(t *testing.T) {
 	refresher, err := RegisterGraphBackedGauges(&telemetry.Instruments{}, provider.Meter("test"), countingGraphReader{}, fakeOrphanObserver{}, getenv, nil)
 	if err != nil {
 		t.Fatalf("RegisterGraphBackedGauges() error = %v", err)
+	}
+	if refresher == nil {
+		t.Fatal("RegisterGraphBackedGauges() returned nil refresher with non-nil graph reader")
 	}
 	wait := StartGraphGaugeRefresher(ctx, refresher)
 	t.Cleanup(func() { cancel(); wait() })
@@ -352,6 +361,9 @@ func TestGraphBackedGaugesWireSourceToolAllowlist(t *testing.T) {
 	refresher, err := RegisterGraphBackedGauges(&telemetry.Instruments{}, provider.Meter("test"), mixedToolGraphReader{}, nil, func(string) string { return "" }, nil)
 	if err != nil {
 		t.Fatalf("RegisterGraphBackedGauges() error = %v", err)
+	}
+	if refresher == nil {
+		t.Fatal("RegisterGraphBackedGauges() returned nil refresher with non-nil graph reader")
 	}
 	wait := StartGraphGaugeRefresher(ctx, refresher)
 	t.Cleanup(func() { cancel(); wait() })

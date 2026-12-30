@@ -8,6 +8,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	cyphercanonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 )
 
 // fakeModuleIdentityGraph answers the two #8168 Module identity reads.
@@ -77,5 +79,16 @@ func TestModuleIdentitySkippedOffNeo4j(t *testing.T) {
 	f := moduleIdentityFinding(t, r)
 	if !f.OK || f.Required || !strings.Contains(f.Detail, "Neo4j") {
 		t.Fatalf("off-Neo4j finding = %+v, want a non-required skip naming Neo4j", f)
+	}
+}
+
+func TestModuleIdentityUsesCanonicalWriterQueries(t *testing.T) {
+	t.Parallel()
+
+	if !strings.Contains(cyphercanonicalwriter.CanonicalModuleDuplicateKeysCypher, "import_key") {
+		t.Fatal("CanonicalModuleDuplicateKeysCypher missing import_key")
+	}
+	if !strings.Contains(cyphercanonicalwriter.CanonicalModuleUnkeyedCountCypher, "import_key") {
+		t.Fatal("CanonicalModuleUnkeyedCountCypher missing import_key")
 	}
 }
