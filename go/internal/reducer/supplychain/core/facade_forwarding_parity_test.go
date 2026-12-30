@@ -24,7 +24,8 @@ func TestMergedFacadeForwardsMatchSiblings(t *testing.T) {
 		t.Fatalf("CatalogAssetKeyKindManifestName = %q, want %q", CatalogAssetKeyKindManifestName, scevaluate.CatalogAssetKeyKindManifestName)
 	}
 
-	var _ *AdvisoryAuthorityDependency = (*scfinding.AdvisoryAuthorityDependency)(nil)
-	var _ *AdvisoryProvenanceObservation = (*scadvisory.AdvisoryProvenanceObservation)(nil)
-	var _ *AdvisoryRetraction = (*scfinding.AdvisoryRetraction)(nil)
+	assertAlias := func(a *scfinding.AdvisoryAuthorityDependency, p *scadvisory.AdvisoryProvenanceObservation, r *scfinding.AdvisoryRetraction) {
+		_, _, _ = a, p, r
+	}
+	assertAlias((*AdvisoryAuthorityDependency)(nil), (*AdvisoryProvenanceObservation)(nil), (*AdvisoryRetraction)(nil))
 }
