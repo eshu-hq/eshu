@@ -22,8 +22,9 @@ func ParseS3BucketFromLocator(locator string) string {
 
 // ExtractScopeContext derives optional, normalized (account, environment)
 // disambiguation hints from explicit variables, S3 bucket/source-key locators,
-// and file paths. Conflicting environment tokens inside one signal fail closed
-// to "".
+// file paths, and (at lowest precedence) collector instance identifiers
+// ("collector_instance_id" / "instance_id"). Conflicting tokens inside one
+// signal, or conflicting collector instance identifiers, fail closed to "".
 func ExtractScopeContext(bucket, sourceKey, filePath string, vars map[string]string) (account, environment string) {
 	if bucket == "" && sourceKey != "" {
 		bucket = ParseS3BucketFromLocator(sourceKey)
@@ -50,6 +51,9 @@ func ExtractScopeContext(bucket, sourceKey, filePath string, vars map[string]str
 		}
 		account = extractAccountToken(raw)
 	}
+	if account == "" {
+		account = extractUniqueFromVars(vars, []string{"collector_instance_id", "instance_id"}, extractAccountToken)
+	}
 
 	for _, key := range []string{"environment", "env", "stage", "workspace", "aws_profile", "profile"} {
 		if val := strings.TrimSpace(vars[key]); val != "" && !isRedactedVarScalar(val) {
@@ -65,8 +69,30 @@ func ExtractScopeContext(bucket, sourceKey, filePath string, vars map[string]str
 		}
 		environment = extractEnvironmentFromString(raw)
 	}
+	if environment == "" {
+		environment = extractUniqueFromVars(vars, []string{"collector_instance_id", "instance_id"}, extractEnvironmentFromString)
+	}
 
 	return account, environment
+}
+
+func extractUniqueFromVars(vars map[string]string, keys []string, extract func(string) string) string {
+	found := ""
+	for _, key := range keys {
+		val := strings.TrimSpace(vars[key])
+		if val == "" || isRedactedVarScalar(val) {
+			continue
+		}
+		got := extract(val)
+		if got == "" {
+			continue
+		}
+		if found != "" && found != got {
+			return ""
+		}
+		found = got
+	}
+	return found
 }
 
 // CanonicalEnvironment normalizes a known environment alias (e.g. "production"

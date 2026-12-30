@@ -114,7 +114,7 @@ func TestCrossStackRemoteStateFallbackGuardsAndErrorWrapping(t *testing.T) {
 			{StateScopeID: "s3", Address: "data.terraform_remote_state.c", BackendKind: "s3", LocatorHash: "h1"},
 		}
 		dst := map[int]tfstatebackend.StateKeyRequest{}
-		if err := store.appendCorpusKeyFallbackRequests(context.Background(), nil, map[string]stateSnapshotScopeContext{}, dst, reads); err != nil {
+		if _, err := store.appendCorpusKeyFallbackRequests(context.Background(), nil, map[string]stateSnapshotScopeContext{}, dst, reads); err != nil {
 			t.Fatalf("appendCorpusKeyFallbackRequests error = %v", err)
 		}
 		if len(db.queries) != 0 || len(dst) != 0 {
@@ -134,7 +134,7 @@ func TestCrossStackRemoteStateFallbackGuardsAndErrorWrapping(t *testing.T) {
 			sentinel := errors.New("corpus query boom")
 			db := &fakeExecQueryer{queryResponses: []queueFakeRows{{err: sentinel}}}
 			store := CrossStackStore{DB: db}
-			err := store.appendCorpusKeyFallbackRequests(
+			_, err := store.appendCorpusKeyFallbackRequests(
 				context.Background(), nil, map[string]stateSnapshotScopeContext{},
 				map[int]tfstatebackend.StateKeyRequest{}, []tfstatecloud.RemoteStateReadEvidence{tc.read},
 			)
@@ -160,7 +160,7 @@ func TestCrossStackRemoteStateFallbackGuardsAndErrorWrapping(t *testing.T) {
 			{StateScopeID: "", Address: "data.terraform_remote_state.stack_a"},
 			{StateScopeID: "state-scope-1", Address: "data.terraform_remote_state.stack_a"},
 		}
-		err := store.appendCorpusKeyFallbackRequests(
+		_, err := store.appendCorpusKeyFallbackRequests(
 			context.Background(), nil, map[string]stateSnapshotScopeContext{},
 			map[int]tfstatebackend.StateKeyRequest{}, reads,
 		)
@@ -190,7 +190,7 @@ func TestCrossStackRemoteStateFallbackGuardsAndErrorWrapping(t *testing.T) {
 			"state-scope-cached": {environment: "qa"},
 		}
 		dst := map[int]tfstatebackend.StateKeyRequest{}
-		if err := store.appendCorpusKeyFallbackRequests(context.Background(), nil, scopeContexts, dst, reads); err != nil {
+		if _, err := store.appendCorpusKeyFallbackRequests(context.Background(), nil, scopeContexts, dst, reads); err != nil {
 			t.Fatalf("appendCorpusKeyFallbackRequests error = %v", err)
 		}
 		if len(db.queries) != 1 {

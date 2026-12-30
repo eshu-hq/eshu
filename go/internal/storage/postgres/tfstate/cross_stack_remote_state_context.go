@@ -228,6 +228,7 @@ func parseStateSnapshotScopeContext(sourceKey, partitionKey string, rawPayload [
 			"aws_account_id", "account_id", "account", "environment", "env",
 			"stage", "workspace", "aws_profile", "profile", "bucket",
 			"locator", "source_uri", "key", "state_key",
+			"collector_instance_id", "instance_id",
 		} {
 			if val := strings.TrimSpace(CoerceJSONString(m[k])); val != "" {
 				if _, exists := vars[k]; !exists {
@@ -409,4 +410,64 @@ func remoteStateKeyLocator(backendKind string, entry map[string]any) (stateKey, 
 		bucket = strings.TrimSpace(CoerceJSONString(locator["bucket"]))
 	}
 	return stateKey, bucket, bucket != ""
+}
+
+// remoteStateDataName extracts the data source name from a
+// data.terraform_remote_state state address, ignoring module prefixes and
+// instance indexes. It returns "" for any other address shape.
+func remoteStateDataName(addr string) string {
+	normalized, ok := normalizeHCLRemoteStateAddress(addr)
+	if !ok {
+		return ""
+	}
+	const marker = "data.terraform_remote_state."
+	i := strings.LastIndex(normalized, marker)
+	if i < 0 {
+		return ""
+	}
+	rest := normalized[i+len(marker):]
+	if dot := strings.Index(rest, "."); dot >= 0 {
+		rest = rest[:dot]
+	}
+	return strings.TrimSpace(rest)
+}
+
+// remoteStateKeyTemplate returns the S3 state key template from a
+// terraform_data_sources row's remote_state_locator when the key is not a
+// literal but every interpolation in it is exactly ${each.key} or
+// ${count.index} — the two placeholders a state address instance key can
+// safely supply. Any other interpolation yields "" (fail closed).
+func remoteStateKeyTemplate(backendKind string, entry map[string]any) string {
+	if backendKind != "s3" {
+		return ""
+	}
+	locator, _ := entry["remote_state_locator"].(map[string]any)
+	if literal, _ := locator["key_is_literal"].(bool); literal {
+		return ""
+	}
+	key := strings.TrimSpace(CoerceJSONString(locator["key"]))
+	if key == "" || strings.HasSuffix(key, "/") || strings.Contains(key, "{{") {
+		return ""
+	}
+	rest := key
+	found := false
+	for {
+		i := strings.Index(rest, "${")
+		if i < 0 {
+			break
+		}
+		switch {
+		case strings.HasPrefix(rest[i:], "${each.key}"):
+			rest = rest[i+len("${each.key}"):]
+		case strings.HasPrefix(rest[i:], "${count.index}"):
+			rest = rest[i+len("${count.index}"):]
+		default:
+			return ""
+		}
+		found = true
+	}
+	if !found {
+		return ""
+	}
+	return key
 }

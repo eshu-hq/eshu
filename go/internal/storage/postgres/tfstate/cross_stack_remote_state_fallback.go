@@ -5,6 +5,7 @@ package tfstate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sort"
@@ -12,6 +13,8 @@ import (
 	"strings"
 
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/contract/cloud/tfstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
+	tfremote "github.com/eshu-hq/eshu/go/internal/tfstate/remote"
 	tfstatebackend "github.com/eshu-hq/eshu/go/internal/tfstate/resolver"
 )
 
@@ -37,13 +40,116 @@ func (s CrossStackStore) applyKeyFallbackWithCorpus(
 	requests map[int]tfstatebackend.StateKeyRequest,
 	reads []tfstatecloud.RemoteStateReadEvidence,
 ) error {
-	if err := s.appendCorpusKeyFallbackRequests(ctx, anchored, scopeContexts, requests, reads); err != nil {
+	excludedConsumers, err := s.appendCorpusKeyFallbackRequests(ctx, anchored, scopeContexts, requests, reads)
+	if err != nil {
 		return err
 	}
 	if len(requests) == 0 {
 		return nil
 	}
-	return s.applyRemoteStateKeyFallback(ctx, requests, scopeContexts, reads)
+	return s.applyRemoteStateKeyFallback(ctx, requests, excludedConsumers, scopeContexts, reads)
+}
+
+type corpusTargetKey struct {
+	backendKind       string
+	stateKey          string
+	bucket            string
+	bucketExact       bool
+	readerBucket      string
+	readerAccount     string
+	readerEnvironment string
+}
+
+func makeCorpusTargetKey(req tfstatebackend.StateKeyRequest) corpusTargetKey {
+	return corpusTargetKey{
+		backendKind:       strings.ToLower(strings.TrimSpace(req.Key.BackendKind)),
+		stateKey:          strings.TrimSpace(req.Key.StateKey),
+		bucket:            strings.TrimSpace(req.Bucket),
+		bucketExact:       req.BucketExact,
+		readerBucket:      strings.ToLower(strings.TrimSpace(req.ReaderBucket)),
+		readerAccount:     strings.ToLower(strings.TrimSpace(req.ReaderAccount)),
+		readerEnvironment: normalizeCorpusEnvironment(req.ReaderEnvironment),
+	}
+}
+
+func normalizeCorpusEnvironment(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	if canon := coretfstate.CanonicalEnvironment(trimmed); canon != "" {
+		return canon
+	}
+	return strings.ToLower(trimmed)
+}
+
+func selectCorpusKeyCandidate(
+	corpus []tfremote.TerraformRemoteStateRead,
+	name string,
+	scCtx stateSnapshotScopeContext,
+) (tfstatebackend.StateKeyRequest, map[string]struct{}, bool) {
+	scEnv := normalizeCorpusEnvironment(scCtx.environment)
+	seen := make(map[corpusTargetKey]struct{})
+	consumerRepos := make(map[string]struct{})
+	var chosen *tfstatebackend.StateKeyRequest
+	filteredByEnv := false
+	filteredByAcct := false
+	for _, cr := range corpus {
+		if strings.TrimSpace(cr.DataName) != name {
+			continue
+		}
+		candEnv := normalizeCorpusEnvironment(cr.Request.ReaderEnvironment)
+		if scEnv != "" && candEnv != "" && scEnv != candEnv {
+			filteredByEnv = true
+			continue
+		}
+		if scCtx.account != "" && cr.Request.ReaderAccount != "" &&
+			!strings.EqualFold(scCtx.account, cr.Request.ReaderAccount) {
+			filteredByAcct = true
+			continue
+		}
+		repo := strings.TrimSpace(cr.ReaderRepoID)
+		if repo == "" {
+			repo = strings.TrimSpace(cr.Request.ConsumerRepoID)
+		}
+		if repo != "" {
+			consumerRepos[repo] = struct{}{}
+		}
+		k := makeCorpusTargetKey(cr.Request)
+		if _, dup := seen[k]; dup {
+			continue
+		}
+		seen[k] = struct{}{}
+		if len(seen) > 1 {
+			return tfstatebackend.StateKeyRequest{}, nil, false
+		}
+		req := cr.Request
+		chosen = &req
+	}
+	if len(seen) != 1 || chosen == nil {
+		return tfstatebackend.StateKeyRequest{}, nil, false
+	}
+	// Fail closed when context filtering dropped a conflicting peer and
+	// the lone surviving target carries no matching context of its own.
+	if filteredByEnv && strings.TrimSpace(chosen.ReaderEnvironment) == "" {
+		return tfstatebackend.StateKeyRequest{}, nil, false
+	}
+	if filteredByAcct && strings.TrimSpace(chosen.ReaderAccount) == "" {
+		return tfstatebackend.StateKeyRequest{}, nil, false
+	}
+	req := *chosen
+	if len(consumerRepos) == 1 {
+		for repo := range consumerRepos {
+			req.ConsumerRepoID = repo
+		}
+		return req, nil, true
+	}
+	// Multiple consumer repos converged on the exact same target coordinates:
+	// clear ConsumerRepoID so owner resolution stays order-independent and
+	// return every candidate consumer repo for fail-closed self-ownership
+	// exclusion after ResolveStateKeyOwners (#13621).
+	req.ConsumerRepoID = ""
+	return req, consumerRepos, true
 }
 
 // appendCorpusKeyFallbackRequests resolves still-unanchored redacted reads
@@ -51,18 +157,21 @@ func (s CrossStackStore) applyKeyFallbackWithCorpus(
 // (listActiveTerraformRemoteStateReads, the same index the deferred
 // READS_CONFIG_FROM backfill builds). A state read joins a corpus
 // declaration only by data source name, so the join is deliberately
-// fail-closed: exactly one distinct (reader repo, request) candidate may
-// survive after dropping candidates whose known reader account/environment
-// conflicts with the live state scope context. Zero or several survivors
-// leave the read unresolved. Anchored reads never reach here: their own
-// repo's HCL is authoritative.
+// fail-closed: all surviving candidates after dropping peers whose known
+// reader account/environment conflicts with the live state scope context must
+// agree on the exact same normalized target coordinates. Multiple consumer
+// repos targeting the identical remote state converge onto one lookup while
+// returning all candidate consumer repo IDs so self-ownership exclusion still
+// refuses the read fail-closed if any candidate consumer owns the resolved
+// backend. Zero or disagreeing survivors leave the read unresolved. Anchored
+// reads never reach here: their own repo's HCL is authoritative.
 func (s CrossStackStore) appendCorpusKeyFallbackRequests(
 	ctx context.Context,
 	anchored map[int]struct{},
 	scopeContexts map[string]stateSnapshotScopeContext,
 	dst map[int]tfstatebackend.StateKeyRequest,
 	reads []tfstatecloud.RemoteStateReadEvidence,
-) error {
+) (map[int]map[string]struct{}, error) {
 	var pending []int
 	for i, rr := range reads {
 		if _, ok := anchored[i]; ok {
@@ -83,15 +192,15 @@ func (s CrossStackStore) appendCorpusKeyFallbackRequests(
 		pending = append(pending, i)
 	}
 	if len(pending) == 0 || s.DB == nil {
-		return nil
+		return nil, nil
 	}
 
 	corpus, err := PostgresTerraformBackendQuery{DB: s.DB, Instruments: s.Instruments}.listActiveTerraformRemoteStateReads(ctx)
 	if err != nil {
-		return fmt.Errorf("list active terraform_remote_state readers for cross-stack corpus fallback: %w", err)
+		return nil, fmt.Errorf("list active terraform_remote_state readers for cross-stack corpus fallback: %w", err)
 	}
 	if len(corpus) == 0 {
-		return nil
+		return nil, nil
 	}
 
 	var missingScopes []string
@@ -113,121 +222,148 @@ func (s CrossStackStore) appendCorpusKeyFallbackRequests(
 		sort.Strings(missingScopes)
 		loaded, loadErr := s.loadStateScopeContexts(ctx, missingScopes)
 		if loadErr != nil {
-			return fmt.Errorf("load reader state scope contexts for corpus fallback: %w", loadErr)
+			return nil, fmt.Errorf("load reader state scope contexts for corpus fallback: %w", loadErr)
 		}
 		for sc, scCtx := range loaded {
 			scopeContexts[sc] = scCtx
 		}
 	}
 
-	type candidateKey struct {
-		repo string
-		req  tfstatebackend.StateKeyRequest
-	}
+	var excludedConsumers map[int]map[string]struct{}
 	for _, idx := range pending {
 		name := remoteStateDataName(reads[idx].Address)
 		scCtx := scopeContexts[reads[idx].StateScopeID]
-		seen := make(map[candidateKey]struct{})
-		var chosen *tfstatebackend.StateKeyRequest
-		filteredByEnv := false
-		filteredByAcct := false
-		for _, cr := range corpus {
-			if strings.TrimSpace(cr.DataName) != name {
-				continue
-			}
-			if scCtx.environment != "" && cr.Request.ReaderEnvironment != "" &&
-				!strings.EqualFold(scCtx.environment, cr.Request.ReaderEnvironment) {
-				filteredByEnv = true
-				continue
-			}
-			if scCtx.account != "" && cr.Request.ReaderAccount != "" &&
-				!strings.EqualFold(scCtx.account, cr.Request.ReaderAccount) {
-				filteredByAcct = true
-				continue
-			}
-			k := candidateKey{repo: cr.ReaderRepoID, req: cr.Request}
-			if _, dup := seen[k]; dup {
-				continue
-			}
-			seen[k] = struct{}{}
-			req := cr.Request
-			chosen = &req
-		}
-		if len(seen) != 1 || chosen == nil {
-			continue
-		}
-		// Fail closed when context filtering dropped a conflicting peer and
-		// the lone survivor carries no matching context of its own.
-		if filteredByEnv && chosen.ReaderEnvironment == "" {
-			continue
-		}
-		if filteredByAcct && chosen.ReaderAccount == "" {
+		chosen, consumers, ok := selectCorpusKeyCandidate(corpus, name, scCtx)
+		if !ok {
 			continue
 		}
 		reads[idx].BackendKind = strings.TrimSpace(chosen.Key.BackendKind)
-		dst[idx] = *chosen
+		dst[idx] = chosen
+		if len(consumers) > 0 {
+			if excludedConsumers == nil {
+				excludedConsumers = make(map[int]map[string]struct{})
+			}
+			excludedConsumers[idx] = consumers
+		}
+	}
+	return excludedConsumers, nil
+}
+
+func isExcludedConsumerOwner(excluded map[string]struct{}, ownerRepoID string) bool {
+	if len(excluded) == 0 {
+		return false
+	}
+	_, ok := excluded[strings.TrimSpace(ownerRepoID)]
+	return ok
+}
+
+// applyRemoteStateKeyFallback resolves reads the exact locator left without a
+// target through the unique (backend_kind, key) owner rule
+// (tfstatebackend.MatchStateKeyOwners, issue #12701): one non-self owner
+// resolves with resolution_mode=unique_key_fallback, more than one marks the
+// read ambiguous, none leaves it unresolved. For unresolved-bucket reads
+// (BucketExact == false), it loads the reader's live state_snapshot scope
+// context from ingestion_scopes so MatchStateKeyOwners can disambiguate shared
+// state keys across environments while failing closed on genuine ambiguity;
+// live context takes precedence over HCL-path heuristics, while exact literal
+// target buckets preserve their own target-bucket context. When multiple corpus
+// consumer repos converged on a shared target, excludedConsumers holds every
+// candidate consumer repo ID and refuses the read fail-closed if any candidate
+// consumer owns the resolved backend.
+func (s CrossStackStore) applyRemoteStateKeyFallback(
+	ctx context.Context,
+	requests map[int]tfstatebackend.StateKeyRequest,
+	excludedConsumers map[int]map[string]struct{},
+	scopeContexts map[string]stateSnapshotScopeContext,
+	reads []tfstatecloud.RemoteStateReadEvidence,
+) error {
+	pending := make([]int, 0, len(requests))
+	var missingContextScopes []string
+	missingScopeSet := make(map[string]struct{})
+	for idx, req := range requests {
+		rr := reads[idx]
+		if rr.Ambiguous || strings.TrimSpace(rr.TargetBackendUID) != "" {
+			continue
+		}
+		pending = append(pending, idx)
+		if !req.BucketExact && strings.TrimSpace(rr.StateScopeID) != "" {
+			if _, cached := scopeContexts[rr.StateScopeID]; !cached {
+				if _, seen := missingScopeSet[rr.StateScopeID]; !seen {
+					missingScopeSet[rr.StateScopeID] = struct{}{}
+					missingContextScopes = append(missingContextScopes, rr.StateScopeID)
+				}
+			}
+		}
+	}
+	if len(pending) == 0 || s.BackendResolver == nil {
+		return nil
+	}
+	sort.Ints(pending)
+
+	if len(missingContextScopes) > 0 && s.DB != nil {
+		sort.Strings(missingContextScopes)
+		loaded, err := s.loadStateScopeContexts(ctx, missingContextScopes)
+		if err != nil {
+			return fmt.Errorf("load reader state scope contexts for remote_state key fallback: %w", err)
+		}
+		for sc, scCtx := range loaded {
+			scopeContexts[sc] = scCtx
+		}
+	}
+
+	reqs := make([]tfstatebackend.StateKeyRequest, 0, len(pending))
+	enrichedReqByIdx := make(map[int]tfstatebackend.StateKeyRequest, len(pending))
+	for _, idx := range pending {
+		req := requests[idx]
+		if !req.BucketExact {
+			if scCtx, ok := scopeContexts[reads[idx].StateScopeID]; ok {
+				// Prefer live state_snapshot scope context over HCL file-path
+				// heuristics when the target bucket is unresolved, so shared
+				// module paths (e.g. modules/shared/data.tf) never shadow the
+				// live snapshot's environment or account while exact literal
+				// target buckets keep their own target context.
+				if scCtx.bucket != "" {
+					req.ReaderBucket = scCtx.bucket
+				}
+				if scCtx.account != "" {
+					req.ReaderAccount = scCtx.account
+				}
+				if scCtx.environment != "" {
+					req.ReaderEnvironment = scCtx.environment
+				}
+			}
+		}
+		enrichedReqByIdx[idx] = req
+		reqs = append(reqs, req)
+	}
+	resolved, err := s.BackendResolver.ResolveStateKeyOwners(ctx, reqs)
+	if err != nil {
+		return fmt.Errorf("resolve hcl remote_state state-key owners: %w", err)
+	}
+	for _, idx := range pending {
+		rr := &reads[idx]
+		res := resolved[enrichedReqByIdx[idx]]
+		switch {
+		case errors.Is(res.Err, tfstatebackend.ErrAmbiguousBackendOwner):
+			rr.Ambiguous = true
+		case res.Err != nil:
+			continue
+		case isExcludedConsumerOwner(excludedConsumers[idx], res.Anchor.RepoID):
+			continue
+		case strings.TrimSpace(res.Anchor.BackendUID) == "":
+			rr.Ambiguous = true
+		default:
+			rr.LocatorHash = strings.TrimSpace(res.Anchor.LocatorHash)
+			rr.TargetBackendUID = strings.TrimSpace(res.Anchor.BackendUID)
+			switch res.Mode {
+			case tfstatebackend.StateKeyModeUniqueKeyFallback:
+				rr.ResolutionMode = string(res.Mode)
+			case tfstatebackend.StateKeyModeExactLocator:
+				rr.ResolutionMode = "backend_config_exact"
+			}
+		}
 	}
 	return nil
-}
-
-// remoteStateDataName extracts the data source name from a
-// data.terraform_remote_state state address, ignoring module prefixes and
-// instance indexes. It returns "" for any other address shape.
-func remoteStateDataName(addr string) string {
-	normalized, ok := normalizeHCLRemoteStateAddress(addr)
-	if !ok {
-		return ""
-	}
-	const marker = "data.terraform_remote_state."
-	i := strings.LastIndex(normalized, marker)
-	if i < 0 {
-		return ""
-	}
-	rest := normalized[i+len(marker):]
-	if dot := strings.Index(rest, "."); dot >= 0 {
-		rest = rest[:dot]
-	}
-	return strings.TrimSpace(rest)
-}
-
-// remoteStateKeyTemplate returns the S3 state key template from a
-// terraform_data_sources row's remote_state_locator when the key is not a
-// literal but every interpolation in it is exactly ${each.key} or
-// ${count.index} — the two placeholders a state address instance key can
-// safely supply. Any other interpolation yields "" (fail closed).
-func remoteStateKeyTemplate(backendKind string, entry map[string]any) string {
-	if backendKind != "s3" {
-		return ""
-	}
-	locator, _ := entry["remote_state_locator"].(map[string]any)
-	if literal, _ := locator["key_is_literal"].(bool); literal {
-		return ""
-	}
-	key := strings.TrimSpace(CoerceJSONString(locator["key"]))
-	if key == "" || strings.HasSuffix(key, "/") || strings.Contains(key, "{{") {
-		return ""
-	}
-	rest := key
-	found := false
-	for {
-		i := strings.Index(rest, "${")
-		if i < 0 {
-			break
-		}
-		switch {
-		case strings.HasPrefix(rest[i:], "${each.key}"):
-			rest = rest[i+len("${each.key}"):]
-		case strings.HasPrefix(rest[i:], "${count.index}"):
-			rest = rest[i+len("${count.index}"):]
-		default:
-			return ""
-		}
-		found = true
-	}
-	if !found {
-		return ""
-	}
-	return key
 }
 
 // remoteStateInstanceKey extracts the instance key from the trailing
