@@ -12,7 +12,7 @@ This package generates the replacement from one table:
 
 | Piece | What it is |
 | --- | --- |
-| `Kinds()` | The 22 scanned kinds (the retired 21 plus `reducer_kubernetes_correlation`, #13543), each with a class and the census row that justified it. |
+| `Kinds()` | The 22 scanned kinds (the retired 21 plus `reducer_kubernetes_correlation`), each with a class and the census row that justified it. |
 | `Branches()` | One id-resolution statement per (kind group, key) or per bounded kind, with its anchor index, bind order, and the inputs that gate it. |
 | `NewIndexes()` | The 14 anchors the v1 baseline (`001_baseline.sql`) creates, one `CREATE INDEX` statement per anchor. |
 | `GuardPredicate()` | The foreign-key guard: growth and file rows that carry a key their branch does not probe. |
@@ -59,7 +59,7 @@ This package generates the replacement from one table:
   (which store `source_digest=""` with the candidate set in
   `candidate_source_digests`) probe `source_digest=''` plus the candidate
   array, both on the existing
-  `fact_records_kubernetes_correlation_image_lookup_idx` (#13543).
+  `fact_records_kubernetes_correlation_image_lookup_idx`.
   It never appears in `GuardPredicate()`, which stays byte-identical to
   the four baseline leaf guard indexes (17 arms) so predicate implication
   keeps holding on every leaf.

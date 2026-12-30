@@ -13,8 +13,8 @@ import (
 )
 
 // TestServiceBridgeOutcomes13512 pins the #13512 Gap 2 root-cause verdict:
-// service_ids = 0 across every workload-bearing finding on live ops-qa is
-// catalog COVERAGE, not a reducer bug. ServiceIDs can only come from
+// service_ids = 0 across every workload-bearing finding on the live QA
+// environment is catalog COVERAGE, not a reducer bug. ServiceIDs can only come from
 // reducer_service_catalog_correlation rows (index.services, decoded in
 // index_build.go), joined by exact RepositoryID in
 // matchingSupplyChainServices -- the same exact-repository contract the
@@ -26,7 +26,7 @@ import (
 //
 //   - positive: an exact catalog row for the finding's repository
 //     populates ServiceIDs through the real finalize path;
-//   - negative (the ops-qa shape): workload evidence with NO catalog rows
+//   - negative (the QA environment shape): workload evidence with NO catalog rows
 //     populates WorkloadIDs, leaves ServiceIDs empty, and names the gap in
 //     missing evidence instead of fabricating a service;
 //   - ambiguous: an ambiguous catalog row for the repository is rejected

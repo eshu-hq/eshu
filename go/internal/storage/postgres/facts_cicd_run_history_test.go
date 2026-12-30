@@ -127,7 +127,8 @@ func TestListCICDRunFactsRetainsLogURLMatchedDeployments(t *testing.T) {
 		"COALESCE(BTRIM(fact.payload->>'provider'), '') AS provider",
 		"run.run_id <> ''",
 		"LOWER(COALESCE(BTRIM(fact.payload->>'provider'), '')) = 'github_actions'",
-		"fact.payload->>'log_url'",
+		"BTRIM(COALESCE(fact.payload->>'log_url', ''))",
+		"[Hh][Tt][Tt][Pp][Ss]://[Gg][Ii][Tt][Hh][Uu][Bb]\\.[Cc][Oo][Mm](?::443)?/",
 		"/actions/runs/([0-9]+)",
 		") = run.run_id",
 		// The sha arm and the shared repository gate stay.

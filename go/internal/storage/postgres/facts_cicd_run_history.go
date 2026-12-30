@@ -304,8 +304,8 @@ latest_deployment_facts AS MATERIALIZED (
                     AND LOWER(COALESCE(BTRIM(fact.payload->>'provider'), '')) = LOWER(run.provider)
                     AND LOWER(COALESCE(BTRIM(fact.payload->>'provider'), '')) = 'github_actions'
                     AND SUBSTRING(
-                        COALESCE(fact.payload->>'log_url', '')
-                        FROM '^https://github\.com/[^/]+/[^/]+/actions/runs/([0-9]+)(?:/(?:job|jobs|attempts)/[0-9]+)?/?(?:[?#].*)?$'
+                        BTRIM(COALESCE(fact.payload->>'log_url', ''))
+                        FROM '^[Hh][Tt][Tt][Pp][Ss]://[Gg][Ii][Tt][Hh][Uu][Bb]\.[Cc][Oo][Mm](?::443)?/(?:[^./?#][^/?#]*|\.[^./?#][^/?#]*|\.\.[^/?#]+)/(?:[^./?#][^/?#]*|\.[^./?#][^/?#]*|\.\.[^/?#]+)/actions/runs/([0-9]+)(?:/(?:job|jobs|attempts)/[0-9]+)?/?(?:[?#].*)?$'
                     ) = run.run_id
                 )
             )

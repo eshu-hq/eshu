@@ -10,9 +10,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
-// These tests pin the #13512 Gap 3 root cause and fix: on live ops-qa every
-// ci.deployment_event carried environment, sha, and a log_url naming the
-// exact workflow run (https://github.com/<org>/<repo>/actions/runs/<run_id>/job/<job_id>),
+// These tests pin the #13512 Gap 3 root cause and fix: on the live QA
+// environment every ci.deployment_event carried environment, sha, and a
+// log_url naming the exact workflow run
+// (https://github.com/<org>/<repo>/actions/runs/<run_id>/job/<job_id>),
 // yet reducer_ci_cd_run_correlation stayed environment=unknown for 642/676
 // rows because attachDeploymentEventsToRuns joined ONLY on sha == the run's
 // commit_sha and never read log_url. A deployment's sha is the deployed

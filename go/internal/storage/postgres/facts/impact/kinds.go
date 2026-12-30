@@ -88,7 +88,7 @@ func Kinds() []KindInfo {
 		{KindFile, ClassFile, 131710, "one row per parsed repository file"},
 		{KindEPSSScore, ClassGrowth, 0, "one row per scored CVE"},
 		{KindKnownExploited, ClassGrowth, 1755, "the CISA KEV catalog"},
-		{KindKubernetesCorrelation, ClassGrowth, 190, "one row per Kubernetes workload image correlation decision; ops-qa census (2026-12, #13543) counted 190 exact digest rows"},
+		{KindKubernetesCorrelation, ClassGrowth, 190, "one row per Kubernetes workload image correlation decision; QA census (2026-12) counted 190 exact digest rows"},
 	}
 }
 
