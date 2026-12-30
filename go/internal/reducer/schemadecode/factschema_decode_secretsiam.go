@@ -120,7 +120,7 @@ func DecodeEKSPodIdentityAssociation(env facts.Envelope) (secretsiamv1.EKSPodIde
 // gcp_service_account_email_digest,
 // gcp_workload_identity_subject_fingerprint) or is otherwise malformed. It
 // is the single decode site for the k8s_gcp_workload_identity_binding kind
-// on the reducer side. This kind is IN SCOPE for Wave 4d (the K8S lane)
+// on the reducer side. This kind is in scope for the typed K8S lane
 // even though it is read in secrets_iam_trust_chain_gcp.go alongside the
 // deferred gcp_iam lane's gcp_iam_trust_policy read: this fact is the
 // Kubernetes-side annotation, not a GCP IAM lane kind.

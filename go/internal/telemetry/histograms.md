@@ -83,8 +83,6 @@ that file under the 500-line cap; the counters and gauges stay there.
 | `CrossRepoResolutionDuration` | `eshu_dp_cross_repo_resolution_duration_seconds` | 0.01–30 s |
 | `PipelineOverlapDuration` | `eshu_dp_pipeline_overlap_seconds` | 1–1800 s |
 | `WorkflowClaimRunDuration` | `eshu_dp_workflow_claim_run_duration_seconds` (labels: `collector_kind`, `source_system`, `outcome`) | 0.1–1800 s |
-| `OCRRecognitionDuration` | `eshu_dp_ocr_recognition_duration_seconds` (labels: `outcome`) | 0.05–60 s |
-| `OCRPeakRSS` | `eshu_dp_ocr_engine_peak_rss_bytes` (Int64; sampled child VmHWM) | 16 MiB–2 GiB |
 
 `Neo4jQueryDuration` records each logical graph read with `operation="read"`
 and one bounded outcome: `success`, `slow`, `recovered`, `deadline`,

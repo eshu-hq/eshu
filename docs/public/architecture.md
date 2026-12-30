@@ -14,7 +14,7 @@ deployment, supply-chain, cloud, and runtime observations into a linked graph
 where every relationship keeps its evidence. This page explains which runtime
 owns each stage, what runs where, and where correctness boundaries sit.
 
-![Eshu architecture: your systems feed intake services, eshu-workflow, and 20 read-only collectors (19 optional + 1 experimental). They emit facts into Postgres. The ingester's embedded projector writes source-local canonical nodes and the reducer links cross-source evidence into the Neo4j context graph. eshu-api reads Postgres and Neo4j directly and serves the Console UI, eshu-mcp, and eshu-cli. eshu-deploy runs the stack with Docker Compose or Helm.](assets/eshu-architecture.svg)
+![Eshu architecture: your systems feed intake services, eshu-workflow, and 23 read-only collectors (1 core Git + 21 optional + 1 experimental). They emit facts into Postgres. The ingester's embedded projector writes source-local canonical nodes and the reducer links cross-source evidence into the Neo4j context graph. eshu-api reads Postgres and Neo4j directly and serves the Console UI, eshu-mcp, and eshu-cli. eshu-deploy runs the stack with Docker Compose or Helm.](assets/eshu-architecture.svg)
 
 Start with [How It Works](concepts/how-it-works.md) for the shorter concept path.
 Use [Flow Atlas](concepts/flows/index.md) for every end-to-end diagram,
@@ -218,6 +218,15 @@ the graph. See the root `REPOSITORIES.md` for the grouped repository-family
 diagram and one-line summary of every repository, and
 [Collector and reducer readiness](reference/collector-reducer-readiness.md) for
 which collector families are ready to enable.
+
+Telemetry bootstrap is shared, not per-binary. Services and short-lived
+collectors start OpenTelemetry through `github.com/eshu-hq/eshu-sdk/otel`
+(one of the 9 `eshu-sdk` modules): it wires the Prometheus registry, optional
+OTLP metric and trace export, W3C trace-context propagation, and structured
+JSON logging, while core's `go/internal/telemetry` registers the data-plane
+instruments on top. Keeping the OpenTelemetry SDK in its own module lets
+contract-only consumers stay free of exporter dependencies. See
+[Telemetry Overview](reference/telemetry/index.md).
 
 ## Keep backend differences behind the seam
 

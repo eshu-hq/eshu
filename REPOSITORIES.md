@@ -33,7 +33,7 @@ the linked truth. Before you enable a collector family, have a read of
 
 ```mermaid
 flowchart LR
-  Collectors["Read-only collectors (22)\nGit, cloud, K8s, IaC, supply chain, obs"] -->|"versioned facts"| Core["Core data plane (eshu)\nPostgres facts, reducer, Neo4j graph"]
+  Collectors["Read-only collectors (23)\nGit, cloud, K8s, IaC, supply chain, obs"] -->|"versioned facts"| Core["Core data plane (eshu)\nPostgres facts, reducer, Neo4j graph"]
   Workers["Platform services (5)\nparser, webhook, workflow, scanner, exthost"] -->|"parsed facts & work"| Core
   Core -->|"direct store reads"| API["Read API (eshu-api)\nHTTP API, auth, OpenAPI"]
   API -->|"REST & MCP"| Clients["Clients & assistants\neshu-mcp, eshu-cli, automations"]
@@ -47,7 +47,7 @@ flowchart LR
 - [eshu-api](https://github.com/eshu-hq/eshu-api) — the HTTP API: queries, authentication, Ask Eshu, and the canonical OpenAPI document. It reads Postgres and Neo4j directly.
 - [eshu-cli](https://github.com/eshu-hq/eshu-cli) — the standalone command-line client (`v0.2.3+`, installed by `scripts/install.sh`) with full user CLI parity: API queries, `eshu mcp setup`, `eshu mcp tools`, `eshu demo`, `eshu demo-benchmark`, `eshu docs verify`, `eshu vuln-scan` (`provider-parity`, configured-service `repo`, and automatic local-runtime `repo` over `local-host/v1`), plus `scan`, `first-run`, `hosted-setup`, `hosted-onboard`, `assistant`, `investigation`, `evidence`, and benchmark commands. Core-retained operator work runs through the core `eshu-admin` binary.
 - [eshu-mcp](https://github.com/eshu-hq/eshu-mcp) — the MCP server your AI assistants talk to (221 read-only tools in the verified core catalog; `v0.3.0` ships the 228-tool registry — 224 under the opt-in production query profile — over Streamable HTTP `POST /mcp`, with `batch_call_tools` in the 3-tool router).
-- [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) — the GA Go modules (`github.com/eshu-hq/eshu-sdk/collector`, `factschema`, `apicontract`, `runtimecontract`, and `wirecontract`) that collectors and the other repos build on.
+- [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) — the GA Go modules: 9 in total (`github.com/eshu-hq/eshu-sdk/apicontract`, `collector`, `factschema`, `otel`, `parsercontract`, `runtimecontract`, `terraformschema`, `wirecontract`, and `workflowv1`) that collectors and the other repos build on.
 - [eshu-console](https://github.com/eshu-hq/eshu-console) — the Eshu Console web app: the browser interface operators use to explore the graph, findings, and capability matrix through the read API.
 - [eshu-website](https://github.com/eshu-hq/eshu-website) — the public `geteshu.com` marketing website.
 - [eshu-e2e](https://github.com/eshu-hq/eshu-e2e) — the end-to-end test suites that exercise authentication, MCP, and the Console against a full stack.

@@ -20,7 +20,7 @@ three layers share one definition.
 flowchart LR
   A["internal/projector\ncanonical_builder.go"] --> B["graph.Writer\ngraph.Materialization"]
   B --> C["storage/cypher\nCanonicalNodeWriter"]
-  D["cmd/bootstrap-data-plane\ncmd/eshu local_graph_bootstrap"] --> E["graph.EnsureSchemaWithBackend*"]
+  D["cmd/bootstrap-data-plane"] --> E["graph.EnsureSchemaWithBackend*"]
   E --> F["CypherExecutor\n(Neo4j driver)"]
   G["storage/cypher\nwriter.go"] --> H["graph.BatchMergeEntities\ngraph.BatchMergeFiles\ngraph.BatchMergeRelationships"]
 ```

@@ -34,7 +34,7 @@ Before opening a pull request:
 
 ```bash
 cd go
-go test ./cmd/eshu ./cmd/core-api ./cmd/bootstrap-index ./cmd/ingester ./cmd/reducer -count=1
+go test ./cmd/admin-status ./cmd/bootstrap-data-plane ./cmd/bootstrap-index ./cmd/collector-component-extension ./cmd/derived-planner ./cmd/eshu-admin ./cmd/ingester ./cmd/reducer -count=1
 go test ./internal/collector/... ./internal/runtime ./internal/reducer ./internal/projector -count=1
 go test ./internal/relationships/... ./internal/storage/postgres -count=1
 golangci-lint run ./...

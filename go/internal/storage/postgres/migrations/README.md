@@ -12,7 +12,7 @@ migration content from the code that reads it. This leaf collapses the two:
 the `.sql` files and the embed directive that reads them are one package, so
 the directory is the single source of truth root already documented it as.
 
-## The v1.0 layout (Wave 2A squash, Option A)
+## The v1.0 layout (the v1.0 squash)
 
 The pre-squash sequence (598 files at base commit `5a383a71e4`, preserved
 under archive tag `archive/pre-v1-migrations-598`) was squashed into three
@@ -82,7 +82,7 @@ root's `schema_bootstrap_public_only.go` adoption path all pass; see
   Widen or fix behavior through a new migration file instead. The one
   historical exception class (a single in-place edit of a shipped file and
   its restore) is enforced by `scripts/verify-migration-immutability.sh`,
-  which also carries the narrow, exact one-time Wave 2A squash exemption:
+  which also carries the narrow, exact one-time v1.0 squash exemption:
   it fires only when every base file is deleted, `558` renames
   byte-identically to `003`, exactly the three baseline files are added
   at their pinned checksums, and nothing is modified. From the squash

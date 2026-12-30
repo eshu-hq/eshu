@@ -229,7 +229,7 @@ type advisoryRecordKey struct {
 // retracted observation returns without allocating.
 //
 // A fact that cannot anchor a finding on this index must not change the finding
-// the index would produce without it (arbiter ruling 9914-r5). So when only the
+// the index would produce without it. So when only the
 // retracted facts have an anchor (onlyRetractedRecordsAnchor), they stay and the
 // live ones are the ones left out: the finding reads as it would if the live
 // record listed no package, with the retraction shown. A quarantined sibling cve

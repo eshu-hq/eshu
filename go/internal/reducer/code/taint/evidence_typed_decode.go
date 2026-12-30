@@ -86,8 +86,8 @@ func DecodeInterprocEvidenceInput(envelope facts.Envelope) (InterprocEvidenceInp
 
 // ExtractEvidenceRowsWithQuarantine decodes each code_taint_evidence
 // envelope through the typed contracts seam and returns the projected graph
-// rows plus the per-fact input_invalid quarantines (Contract System v1
-// Wave 4f S2, issue #4754). This is the production decode+quarantine path the
+// rows plus the per-fact input_invalid quarantines (Contract System v1,
+// issue #4754). This is the production decode+quarantine path the
 // reducer handler calls: a fact missing its required function_uid is routed
 // through factdecode.PartitionDecodeFailures to a visible factdecode.QuarantinedFact (dead-lettered
 // on eshu_dp_reducer_input_invalid_facts_total via factdecode.RecordQuarantinedFacts in

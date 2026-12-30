@@ -68,7 +68,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/cli/component: 41
   github.com/eshu-hq/eshu/go/internal/cli/config: 92
   github.com/eshu-hq/eshu/go/internal/cli/localsupervisor: 59
-  github.com/eshu-hq/eshu/go/internal/cli/procexec: 94
   github.com/eshu-hq/eshu/go/internal/contract/clock: 100
   github.com/eshu-hq/eshu/go/internal/collector/access/posture: 85
   github.com/eshu-hq/eshu/go/internal/collector/claim/store: 98

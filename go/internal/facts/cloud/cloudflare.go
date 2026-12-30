@@ -95,7 +95,7 @@ func CloudflareSchemaVersion(factKind string) (string, bool) {
 // build-time metadata: the fact-kind-registry generator discovers it statically
 // and derives the registry, shards, and catalog from it.
 //
-// All eight kinds are consumed by Wave 2 reducer materialization (#12303),
+// All eight kinds are consumed by reducer materialization (#12303),
 // and cloudflare_waf_ruleset is also consumed by Phase 2 indirect public
 // exposure (#12305) in go/internal/reducer/internetexposure. Canonical payload
 // schemas are mirrored under github.com/eshu-hq/eshu-sdk/factschema/schema/ from the pinned

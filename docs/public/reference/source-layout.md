@@ -17,35 +17,13 @@ live in the repository today.
 | `go/internal/conformance/backend/` | graph-backend conformance matrix parsing plus reusable `GraphQuery` and Cypher write corpora |
 | `go/internal/collector/` | Git collection, discovery, snapshotting, and fact shaping |
 | `go/internal/content/` | content shaping and content-store persistence |
-| `go/internal/coordinator/` | workflow coordinator service ordering, planner interfaces, durable admission, retry, and telemetry ownership |
-| `go/internal/coordinator/planner/aws/freshness/` | AWS freshness scheduler target-scope parsing, target authorization shared with root, trigger coalescing, and deterministic workflow planning |
-| `go/internal/coordinator/planner/aws/scheduled/` | Scheduled AWS collector work planning from instance configuration: the `scheduled_scan_enabled` decode, target planning over scopes parsed by `freshness`, and deterministic workflow run and work-item construction |
 | `go/internal/workflow/cicd/` | documentation-only namespace for coordinator-side CI/CD planning contracts |
 | `go/internal/workflow/cicd/run/` | CI/CD run scheduler request validation and deterministic workflow planning |
 | `go/internal/workflow/component/activation/` | dependency-neutral generic component-activation configuration parsing and validation shared by the component-extension planner and unrelated root scheduling/audit files |
-| `go/internal/coordinator/oci/` | documentation-only namespace for coordinator-side OCI planning contracts |
-| `go/internal/coordinator/oci/registry/` | OCI registry request validation, repository identity normalization, and deterministic workflow planning |
 | `go/internal/workflow/component/extension/` | generic component-extension scheduler activation-scoped workflow planning |
-| `go/internal/coordinator/planner/gcp/` | GCP Cloud Asset Inventory scheduler scope configuration parsing, validation, and deterministic workflow planning |
-| `go/internal/coordinator/planner/grafana/` | Grafana scheduler request validation, target filtering, privacy, and deterministic workflow planning |
-| `go/internal/coordinator/planner/jira/` | Jira scheduler request and target validation, webhook-scope membership, privacy, and deterministic workflow planning |
-| `go/internal/coordinator/planner/loki/` | Grafana Loki scheduler request validation, target filtering, and deterministic workflow planning |
-| `go/internal/coordinator/planner/pagerduty/` | PagerDuty scheduler request and target validation, webhook-scope membership, privacy, and deterministic workflow planning |
 | `go/internal/workflow/planner/contract/` | dependency-neutral scheduler plan-key validation |
-| `go/internal/coordinator/planner/prometheus/` | Prometheus/Mimir scheduler request validation, target filtering, privacy, and deterministic workflow planning |
-| `go/internal/coordinator/scanner/` | documentation-only namespace for coordinator-side scanner planning contracts |
-| `go/internal/coordinator/scanner/worker/` | scanner-worker scheduler configuration validation, requested-scope privacy, and deterministic workflow planning |
-| `go/internal/coordinator/security/` | documentation-only namespace for coordinator-side provider security-alert planning contracts |
 | `go/internal/workflow/planner/alert/` | provider security-alert scheduler request validation and deterministic workflow planning |
-| `go/internal/coordinator/sbom/` | documentation-only namespace for coordinator-side SBOM and attestation planning contracts |
-| `go/internal/coordinator/sbom/attestation/` | hosted SBOM and attestation scheduler request validation and deterministic workflow planning |
-| `go/internal/coordinator/planner/tempo/` | Grafana Tempo scheduler request validation, target filtering, and deterministic workflow planning |
-| `go/internal/coordinator/planner/tfstate/` | Terraform-state scheduler request and plan-key validation, discovery-candidate resolution, locator-free requested-scope construction, and deterministic workflow planning |
-| `go/internal/coordinator/environment/` | environment-variable parsing shared by coordinator config loading and the semantic-provider worker |
-| `go/internal/coordinator/governance/audit/` | redacted governance-audit scope hashing, correlation identity, service identity, and append timeout |
-| `go/internal/coordinator/registry/package/` | package-registry target derivation, ecosystem target construction, and deterministic workflow planning (Go package name `packages`) |
 | `go/internal/runtime/schedule/` | shared scheduling substrate: target classes and ranking, derived-target budget and skip evidence, rotation buckets and offsets, plan keys, and derivation helpers |
-| `go/internal/coordinator/semantic/` | egress-gated semantic-provider execution worker, its configuration, and its claim telemetry |
 | `go/internal/workflow/planner/vulnerabilityintel/` | vulnerability-intelligence target derivation, OSV query batching and chunk sizing, and deterministic workflow planning |
 | `go/internal/facts/` | durable fact models and queue contracts |
 | `go/internal/graph/` | canonical graph schema and write helpers |
@@ -108,20 +86,18 @@ live in the repository today.
 
 The service boundary is explicit in `go/cmd/`:
 
-- `go/cmd/console/` and `apps/console/` were extracted to `eshu-hq/eshu-console` and removed from this tree; they no longer build here
-- `eshu/`: top-level CLI
+- `admin-status/`: local status renderer
 - `bootstrap-data-plane/`: one-shot Postgres migration and graph schema DDL setup
 - `bootstrap-index/`: one-shot indexing seed
 - `collector-component-extension/`: long-running process-backed component extension collector
-- `collector-git/`: local collector verification runtime
-- `collector-aws-cloud/` and `collector-terraform-state/` were extracted to
-  their satellite repositories and removed from this tree; they no longer build
-  here
 - `derived-planner/`: long-running derived-target workflow planner
+- `eshu-admin/`: operator admin CLI (`admin`, `component`, `version`)
 - `ingester/`: deployed ingestion runtime
-- `projector/`: local projector verification runtime
 - `reducer/`: deployed reduction and repair runtime
-- `admin-status/`: local status renderer
+
+The Console, the user CLI, workspace-local mode, and the collector binaries
+build from their satellite repositories (`eshu-console`, `eshu-cli`,
+`eshu-local`, and the `eshu-collector-*` repos), not from this tree.
 
 The normal runtime contract is implemented through these binaries. Do not
 reintroduce service logic in an alternate shell, bridge process, or secondary

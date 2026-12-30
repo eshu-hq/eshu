@@ -135,7 +135,7 @@ The local whisper.cpp engine moved to [eshu-collector-media-import](https://gith
 
 ## Document Import And OCR
 
-Document import and Tesseract OCR execution moved to [eshu-collector-document-import](https://github.com/eshu-hq/eshu-collector-document-import/blob/main/docs/reference/telemetry.md). The legacy in-tree OCR instruments (`eshu_dp_ocr_recognitions_total`, `eshu_dp_ocr_recognition_duration_seconds`, `eshu_dp_ocr_engine_peak_rss_bytes`, `eshu_dp_ocr_extractions_total`, `eshu_dp_ocr_redacted_regions_total`) and `ocr.extract` / `ocr.recognize` spans are retired in-tree emitters. Observe live runs through `eshu_dp_component_extension_*`, `eshu_dp_workflow_claim_run_duration_seconds`, `eshu_dp_workflow_claim_facts_emitted_total`, and replayed `sdk.Result.Telemetry` (with zero OCR text in metrics, logs, or spans).
+Document import and Tesseract OCR execution moved to [eshu-collector-document-import](https://github.com/eshu-hq/eshu-collector-document-import/blob/main/docs/reference/telemetry.md), which owns its OCR engine telemetry there; core no longer registers OCR instruments. Observe live runs through `eshu_dp_component_extension_*`, `eshu_dp_workflow_claim_run_duration_seconds`, `eshu_dp_workflow_claim_facts_emitted_total`, and replayed `sdk.Result.Telemetry` (with zero OCR text in metrics, logs, or spans).
 
 ## PagerDuty, Jira, Grafana, Prometheus/Mimir, Loki, Tempo, And Confluence
 

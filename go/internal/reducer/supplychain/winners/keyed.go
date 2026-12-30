@@ -82,7 +82,7 @@ type SupplyChainImpactWinnersContractStore = contractsupply.SupplyChainImpactWin
 // list; a guard in the postgres package reads the select and fails if one is.
 // Since #10880 the stored winner payload carries evidence_fact_ids, the one
 // top-level served key in this list: the select strips the volatile keys
-// before storing. Under the #11598 Option C arbiter amendment to #10880
+// before storing. Under the #11598 Option C amendment to #10880
 // Decision 4, neither evidence_fact_ids nor the nested provenance score date is
 // secondary-compared at capture: both accept staleness on canonical_winners
 // across content-identical rescans until the next semantic change while

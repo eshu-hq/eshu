@@ -18,7 +18,7 @@ core administrative commands. It launches no services and supervises no
 local runtime.
 
 Reusable command logic lives under `go/internal/cli/*` (`admin`, `apierr`,
-`component`, `config`, `procexec`) because this directory is `package main`
+`component`, `config`) because this directory is `package main`
 and cannot be imported.
 
 ## Entry points

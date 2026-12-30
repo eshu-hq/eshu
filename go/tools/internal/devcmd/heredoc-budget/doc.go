@@ -247,10 +247,10 @@
 // substitution, and `<<-` with mixed tabs/spaces) -- all of which matched
 // already-correct behavior except the two F2 findings folded in above.
 //
-// # 2026-07 hardening review round 2: two more P1 fail-opens in F2 itself (P1-1, P1-2)
+// # Hardening pass: two more fail-opens in F2 itself
 //
-// A codex review of PR #5890 -- the very PR that shipped the F2 rewrite above
-// -- found two more constructs where F2's broadened word scan still reported
+// Review of the change that shipped the F2 rewrite above (#5890)
+// found two more constructs where F2's broadened word scan still reported
 // ZERO heredocs (or, worse, a mismeasured one) on a script with a genuine
 // over-budget body. Both live in parseDelim (scanner_delim.go) and both were
 // verified against real /bin/bash first:

@@ -17,7 +17,7 @@ import (
 //
 // Two historical backend facts were verified directly against the formerly
 // graph backend module (v1.0.45, retired) before writing this shape,
-// mirroring the #5441 review round 9 tracing methodology this file's sibling
+// mirroring the #5441 tracing methodology this file's sibling
 // (tfstate_canonical_writer.go) already documents:
 //
 //  1. Cypher-layer routing: pkg/cypher/executor.go's dispatch checks `hasSet`

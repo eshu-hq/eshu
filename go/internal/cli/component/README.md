@@ -3,7 +3,7 @@
 ## Purpose
 
 The logic behind the `eshu component` command family, extracted from
-`go/cmd/eshu` so it lives where tests can import
+`go/cmd/eshu-admin` so it lives where tests can import
 it. It covers the local package-manager operations (inspect, verify, install,
 list, enable, disable, uninstall, export-instances), the extension conformance runner wrapper,
 index verification for publication gates, the collector scaffolder behind
@@ -18,7 +18,7 @@ registry semantics stay in `go/internal/workflow/component`; conformance executi
 `go/internal/conformance/extension`; index validation in
 `go/internal/discovery/component`; readiness policy in `go/internal/correlation/extraction`;
 fact schema tables in `go/internal/facts`. On the other side, everything
-process-bound stays in `go/cmd/eshu`: cobra flag resolution, the
+process-bound stays in `go/cmd/eshu-admin`: cobra flag resolution, the
 `ESHU_COMPONENT_HOME` / `ESHU_HOME` fallback chain, the HTTP client, the
 transport-failure classifier, and the envelope-code-to-exit-code table. A
 Run function receives plain values and a writer, and returns the error the
@@ -27,7 +27,7 @@ command exits with.
 The one thing that crosses back the other way is flag *names*. Five Run
 functions reject empty input with `--<flag> is required`, which puts a flag
 name in operator-facing output, so this package declares those five names
-(`flags.go`) and `go/cmd/eshu` registers the constants rather than repeating
+(`flags.go`) and `go/cmd/eshu-admin` registers the constants rather than repeating
 the strings. Reading flag values is still entirely the wrapper's job.
 
 ## Exported surface
@@ -38,7 +38,7 @@ the `EnvelopeFetcher` interface; `Envelope` / `EnvelopeError` are the
 canonical response shape; `CLIOutput` and its members are the
 `eshu.component.cli.v1` JSON payload. `InstanceFlag`, `VersionFlag`,
 `InitIDFlag`, `InitPublisherFlag`, and `InitFactKindFlag` are the flag names
-this package renders in its required-input errors, consumed by `go/cmd/eshu`
+this package renders in its required-input errors, consumed by `go/cmd/eshu-admin`
 at registration. `FallbackString` and `FallbackList` (`fallback.go`) order a
 passed flag, an environment value, and the flag default; `UnionList` merges a
 revoke flag with its environment list so a flag never empties a deny list. The
@@ -62,25 +62,20 @@ output itself.
 ## Gotchas / invariants
 
 - Behavior preservation is the extraction's contract: rendered bytes and
-  returned errors must match what `go/cmd/eshu` produced before the move.
+  returned errors must match what `go/cmd/eshu-admin` produced before the move.
   Error text is operator-facing output -- do not add wrapping prefixes, which
   is also why several returns carry `//nolint:wrapcheck` justifications.
 - Two JSON conventions coexist deliberately. The component payload and the
   API envelope disable HTML escaping (`writeJSON`); the extraction-readiness
   and schema-versions surfaces keep the encoder default and escape it. Do not
   unify them -- that changes emitted bytes.
-- The envelope readers in `values.go` are private copies of `go/cmd/eshu`'s
-  trace helpers, coexisting with the sets in `internal/cli/change` and
-  `internal/cli/freshness` and with a differently named one in
-  `internal/cli/entitymap`. Not every set has every reader: `boolValue`'s
-  `go/cmd/eshu` original left with its last caller, and `stringsValue`
-  is here but not in change or freshness, neither of which renders a string
-  list. So an edit belongs in every set that has the reader you touched.
-  `TestEnvelopeReaderParity` in `go/cmd/eshu` compares each reader across only
-  the copies that reader has.
+- The envelope readers in `values.go` are private copies of the trace
+  helpers in `go/cmd/eshu-admin` (`contract.go`): an edit to a shared reader
+  belongs in both places.
+  Reader parity across the copies is pinned by the package tests.
 - A flag name that appears in an error message belongs in `flags.go`, not in
   a literal. The extraction first copied `"instance"`, `"version"`, `"id"`,
-  `"publisher"`, and `"fact-kind"` here as literals while `go/cmd/eshu` kept
+  `"publisher"`, and `"fact-kind"` here as literals while `go/cmd/eshu-admin` kept
   its own constants, which meant renaming a flag in the wrapper would have
   left these messages naming a flag the CLI no longer had. Adding a sixth
   such message means adding a sixth constant and a row in

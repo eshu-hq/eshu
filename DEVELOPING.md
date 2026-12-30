@@ -23,7 +23,7 @@ Go module root:
 
 ```bash
 go version
-cd go && go test ./cmd/eshu -count=1
+cd go && go test ./cmd/eshu-admin -count=1
 ```
 
 ## Go Engineering Rules
@@ -99,13 +99,14 @@ docs in the same change. For language support, use
 
 The service boundary is explicit:
 
-- `go/cmd/core-api/` (headless bootstrap seeding, OIDC session refresh, `:8089`
-  commit intake, and `:8080` `/health`, `/readyz`, `/metrics` probes; HTTP
-  query serving ships from the `eshu-api` satellite)
-- `go/cmd/bootstrap-index/`
+- `go/cmd/admin-status/` (local status renderer)
+- `go/cmd/bootstrap-data-plane/` (one-shot Postgres migration and graph schema setup)
+- `go/cmd/bootstrap-index/` (headless bootstrap seeding and one-shot indexing seed; HTTP query serving ships from the `eshu-api` satellite)
+- `go/cmd/collector-component-extension/` (component-extension collector host)
+- `go/cmd/derived-planner/` (derived-target workflow planner)
+- `go/cmd/eshu-admin/` (operator admin CLI)
 - `go/cmd/ingester/`
 - `go/cmd/reducer/`
-- `go/cmd/eshu/`
 
 Shared runtime concerns live under `go/internal/runtime/`,
 `go/internal/status/`, `go/internal/telemetry/`, and `go/internal/storage/`.
@@ -138,7 +139,7 @@ Go package or command slice:
 
 ```bash
 cd go
-go test ./cmd/eshu ./cmd/core-api ./internal/runtime/apicontract/... -count=1
+go test ./cmd/eshu-admin ./cmd/bootstrap-index ./internal/runtime/apicontract/... -count=1
 (cd tools && go test ./internal/doctruth -count=1)
 ```
 
@@ -155,7 +156,7 @@ go test ./internal/runtime/ -count=1
 Deployment shape:
 
 ```bash
-(cd go && go test ./cmd/core-api ./cmd/bootstrap-index ./cmd/ingester ./cmd/reducer -count=1)
+(cd go && go test ./cmd/admin-status ./cmd/bootstrap-data-plane ./cmd/bootstrap-index ./cmd/collector-component-extension ./cmd/derived-planner ./cmd/eshu-admin ./cmd/ingester ./cmd/reducer -count=1)
 helm template eshu "$ESHU_DEPLOY_CHECKOUT/helm/eshu"
 kubectl kustomize "$ESHU_DEPLOY_CHECKOUT/gitops/manifests/minimal"
 ```

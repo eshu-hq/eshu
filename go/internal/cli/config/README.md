@@ -11,10 +11,9 @@ things live here:
 - the `ESHU_*` environment check behind `eshu config validate`
 
 `ResolveValue` is the reason this package matters beyond its own command.
-Five other `go/cmd/eshu` files read persisted settings through it -- the API
-client (`client.go`), `doctor.go`, `vuln_scan.go`, `first_run_diagnostics.go`,
-and the config commands themselves -- so its behavior is the CLI's whole
-notion of "what did the operator configure".
+The core API client in `go/cmd/eshu-admin/client.go` reads persisted
+settings through it, so its behavior is the core CLI's whole notion of
+"what did the operator configure".
 
 ## Ownership boundary
 
@@ -24,7 +23,7 @@ the runtime reads, and turning registry findings into a report. It does not
 own process wiring: reading cobra flags, resolving cobra output streams,
 calling `os.Environ`, reading the reset confirmation from stdin, or mapping a
 result to an exit code. The `eshu config` user subcommand moved to
-`eshu-hq/eshu-cli`; `go/cmd/eshu/client.go` retains `ResolveValue`
+`eshu-hq/eshu-cli`; `go/cmd/eshu-admin/client.go` retains `ResolveValue`
 for core admin and component API clients.
 
 `Home` is the only function here that reads the process environment, and it
@@ -86,8 +85,7 @@ See `doc.go` for the full godoc contract.
 
 - `internal/env/registry` -- `Registry`, `Finding`, and `Registry.Validate`;
   the wrapper builds the registry with `envregistry.Default()` and passes it in
-- Consumed by `go/cmd/eshu`: `config_cmd.go` (the command wrappers), plus `client.go`, `doctor.go`, `vuln_scan.go`, and
-  `first_run_diagnostics.go`, which resolve persisted settings
+- Consumed by `go/cmd/eshu-admin/client.go`, which resolves persisted settings
 
 ## Telemetry
 
@@ -134,7 +132,7 @@ returned errors the wrapper prints.
 
 ## Related docs
 
-- `go/cmd/eshu/client.go` -- core API client config resolution
+- `go/cmd/eshu-admin/client.go` -- core API client config resolution
 - `go/internal/env/registry/README.md` -- the `ESHU_*` registry
   `ValidateEnv` checks against
 - `docs/public/reference/env-registry.md` -- the index of the committed

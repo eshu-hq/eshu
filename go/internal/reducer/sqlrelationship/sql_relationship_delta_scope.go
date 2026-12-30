@@ -137,7 +137,7 @@ func sqlRelationshipEnvelopeKey(envelope facts.Envelope) string {
 // BuildDeltaScope builds the delta-generation scope from the
 // batch's "repository" facts. Repository identity and the delta path slices
 // are decoded through the codegraph contracts seam (decodeCodegraphRepository,
-// Contract System v1 Wave 4f S2, issue #4754) rather than raw
+// Contract System v1, issue #4754) rather than raw
 // semanticPayloadString/semanticPayloadStringSlice lookups. The cheap
 // delta_generation gate check runs on the raw payload before decode (matching
 // code/call/delta_scope.go's collectCodeCallDeltaScopes

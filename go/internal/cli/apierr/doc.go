@@ -4,10 +4,10 @@
 // Package apierr carries the one contract the Eshu CLI's transport errors
 // have to cross a package boundary: the HTTP status an API call failed with.
 //
-// The CLI's concrete API error type is unexported and lives in go/cmd/eshu,
+// The CLI's concrete API error type is unexported and lives in go/cmd/eshu-admin,
 // which is package main. Nothing can import it, so every command family whose
 // logic moves into an internal/cli package loses the ability to classify a
-// failure by status the moment it moves. This package is the seam: go/cmd/eshu
+// failure by status the moment it moves. This package is the seam: go/cmd/eshu-admin
 // keeps the concrete type and gives it an HTTPStatusCode method, and the
 // internal/cli packages depend on HTTPStatusError and StatusCode here.
 //

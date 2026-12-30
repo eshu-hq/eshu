@@ -468,8 +468,8 @@ func TestDefaultRegistryMCPSatelliteRefPin(t *testing.T) {
 	if !ok {
 		t.Fatalf("%s missing from default registry", name)
 	}
-	if entry.Type != VarString || entry.Subsystem != "mcp" || entry.Default != "v0.2.18" {
-		t.Fatalf("%s metadata = (%q, %q, %q), want (string, mcp, v0.2.18)", name, entry.Type, entry.Subsystem, entry.Default)
+	if entry.Type != VarString || entry.Subsystem != "mcp" || entry.Default != "v0.3.0" {
+		t.Fatalf("%s metadata = (%q, %q, %q), want (string, mcp, v0.3.0)", name, entry.Type, entry.Subsystem, entry.Default)
 	}
 	if findings := r.Validate(map[string]string{name: entry.Default}, true); len(findings) != 0 {
 		t.Fatalf("Validate(%s=%q) = %+v, want none", name, entry.Default, findings)

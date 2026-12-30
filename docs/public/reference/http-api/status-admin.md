@@ -153,7 +153,7 @@ names and repo IDs) remain:
 | `name` | `workload_identity_leftovers` |
 | `state` | `fail` when any exist or detection read fails; `unknown` when no verdict; else `pass` |
 | `failure_class` | `legacy_workload_nodes`, or `legacy_workload_detection_unavailable` on read failure |
-| `detail` | `<N> name-only Workload nodes with a scoped twin (pre-#5385 leftovers)` or `no name-only Workload nodes with a scoped twin` |
+| `detail` | `<N> name-only Workload nodes with a scoped twin (legacy leftovers from before scoped workload identities)` or `no name-only Workload nodes with a scoped twin` |
 | `next_diagnostic` | `POST /admin/retire-legacy-workloads {"dry_run":true}` on the reducer admin port and the retirement runbook |
 
 The count is a lower bound (`N+`) if the read hit its 5,000-candidate cap

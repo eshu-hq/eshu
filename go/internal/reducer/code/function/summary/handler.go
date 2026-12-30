@@ -47,7 +47,7 @@ func Definition() reducercontract.DomainDefinition {
 // (ExtractEffects /
 // ExtractGraphIDs) so a fact missing its required
 // function_id dead-letters as an input_invalid quarantine rather than being
-// silently dropped (Contract System v1 Wave 4f S2, issue #4754). The
+// silently dropped (Contract System v1, issue #4754). The
 // FunctionID->Effects and FunctionID->graph-uid views both derive from these
 // same envelopes.
 type Loader interface {

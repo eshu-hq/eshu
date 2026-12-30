@@ -3,7 +3,7 @@
 
 // Package freshness is a documentation-only namespace for the cloud
 // freshness trigger contracts core packages still import after the
-// coordinator namespace retired (Wave 2 pure-Go core excision).
+// coordinator namespace retired (pure-Go core excision).
 //
 // The aws child carries the AWS EventBridge freshness trigger types and
 // delta planning used by webhook intake and the freshness stores. The gcp

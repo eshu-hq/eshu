@@ -15,7 +15,7 @@ import (
 // content leaves every semantic input of the winners select unchanged (fact id,
 // scope, generation and tombstone state are fixed by the fact id; every
 // semantic payload field is inside the digest). Under the #11598 Option C
-// arbiter amendment to #10880 Decision 4, evidence_fact_ids is no longer
+// amendment to #10880 Decision 4, evidence_fact_ids is no longer
 // secondary-compared here: daily enrichment rescans mint new fact_ids for
 // unchanged scores, and staging winner recaptures on evidence_fact_ids alone
 // amplified re-marks across duplicate copies. supports.payload stays fresh for

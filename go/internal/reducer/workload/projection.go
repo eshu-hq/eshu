@@ -179,7 +179,7 @@ func InferWorkloadKind(name string, resourceKinds []string) string {
 
 // InferWorkloadClassification groups candidates into broad materialization
 // classes. Only service and job classifications are allowed to become
-// canonical workloads in Wave 1B to avoid weak controller signals creating
+// canonical workloads to avoid weak controller signals creating
 // false-positive graph truth.
 func InferWorkloadClassification(candidate WorkloadCandidate) string {
 	if hasAnyResourceKind(candidate.ResourceKinds, "job", "cronjob") {

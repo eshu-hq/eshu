@@ -103,7 +103,7 @@ func codeFunctionSource(envelope facts.Envelope) (interproc.Source, bool, error)
 
 // ExtractEffects decodes each code_function_summary envelope into the
 // FunctionID->Effects map the handler upserts, plus the per-fact
-// input_invalid quarantines (Contract System v1 Wave 4f S2, issue #4754). A
+// input_invalid quarantines (Contract System v1, issue #4754). A
 // fact missing its required function_id is routed through
 // factdecode.PartitionDecodeFailures to a visible quarantined fact rather
 // than being silently skipped, while every valid sibling still enters the

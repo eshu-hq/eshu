@@ -103,7 +103,7 @@ SET env_rel.evidence_source = row.evidence_source,
 // properties) nor CanonicalKubernetesNamespaceWithEnvironmentUpsertCypher
 // (which only MERGEs an edge to the row's OWN row.environment, never touches
 // an edge to a DIFFERENT prior Environment) ever retracted a stale edge --
-// codex review finding P1, #5434. Without this: (a) a namespace that loses
+// #5434. Without this: (a) a namespace that loses
 // its recognized environment label keeps asserting the old environment
 // forever, and (b) a namespace re-bound from one environment to another
 // (e.g. prod -> stage) accumulates a second edge instead of replacing the
@@ -169,7 +169,7 @@ func NewNamespaceNodeWriter(executor sourcecypher.Executor, batchSize int) *Name
 // dispatched by dispatchRetract) deletes any TARGETS_ENVIRONMENT edge left
 // over from a prior generation that no longer matches this row's environment,
 // so an unbound-again or re-bound namespace never keeps asserting a stale
-// environment (#5434 codex review finding P1). dispatchRetract runs the
+// environment (#5434). dispatchRetract runs the
 // retract with sequential Execute calls, NEVER through GroupExecutor,
 // mirroring the dispatchRetract pattern used by the cloud-correlation writers
 // (see AzureCloudResourceEdgeWriter.dispatchRetract). Running the retract to

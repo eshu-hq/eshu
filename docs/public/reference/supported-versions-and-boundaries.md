@@ -28,7 +28,7 @@ result. See [Truth Label Protocol](truth-label-protocol.md) and
 | Package ecosystems and reachability | 13 dependency-coverage ecosystems; 6 package-registry metadata parsers; Go-only call-level `govulncheck` reachability | [Dependency Coverage](dependency-coverage.md) |
 | SBOM, attestations, and OSV | JSON-only CycloneDX 1.4–1.6 and SPDX 2.2–2.3; bare in-toto SLSA v0.1/v0.2/v1 JSON; 5 OSV Linux distros | [Security Intelligence Source Coverage](security-intelligence-source-coverage.md) |
 | External integrations | Cloud-only Jira v3 and Confluence v2; Git-file-only service catalogs; S3/local Terraform state v4 JSON; 17 live Kubernetes projector fact kinds (including 4 CRD kinds across 7 CRD families) | [Collector-Reducer Readiness](collector-reducer-readiness.md) |
-| CLI and Console | `eshu-cli` (`v0.2.3+`) retains 4 core stubs (`admin`, `graph`, `watch`, `w`); Console serves 47 routes across 44 routed page components | [CLI Reference](cli-reference.md) |
+| CLI and Console | Core `eshu-admin` (this repository) owns `admin`, `component`, and `version`; standalone `eshu-cli` (`v0.2.3+`) ships the user CLI, `eshu-local` ships workspace-local mode, and Console routes are tracked in `eshu-console` | [CLI Reference](cli-reference.md) |
 
 ## Terraform And HCL
 
@@ -118,13 +118,20 @@ strict format boundaries:
 ## CLI And Console Boundaries
 
 - **CLI binary split (`eshu-cli` `v0.2.3+`):** Standalone `eshu-cli` ships
-  full user CLI parity with zero deferred extraction stubs remaining. Four
-  core-retained stubs (`admin`, `graph`, `watch`, and `w`) intentionally remain
-  owned by the core `eshu` binary built from this repository. See
+  full user CLI parity. This repository builds no `eshu` binary: its operator
+  CLI is `eshu-admin` (`admin`, `component`, and `version`), and
+  workspace-local mode ships in the standalone `eshu-local` companion. See
   [CLI Reference](cli-reference.md) for per-command ownership.
 - **Console route surface:** The production Console lives in
   [eshu-console](https://github.com/eshu-hq/eshu-console); its routes and page
   components are tracked there, not in core's surface inventory.
+- **Telemetry bootstrap:** Services and short-lived collectors start
+  OpenTelemetry through `github.com/eshu-hq/eshu-sdk/otel` (one of the 9
+  `eshu-sdk` modules), which owns the Prometheus registry, optional OTLP
+  metric and trace export, W3C trace-context propagation, and structured JSON
+  logging. Core's `go/internal/telemetry` registers the data-plane
+  instruments on that bootstrap; contract-only modules stay free of exporter
+  dependencies. See [Telemetry Overview](telemetry/index.md).
 
 ## Related Reference Pages
 

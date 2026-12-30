@@ -38,7 +38,7 @@ import (
 // This package neither opens that connection nor resolves the key: the
 // caller passes in an already-open db.ExecQueryer and an already-
 // resolved *secretcrypto.Keyring, because both come from the process
-// environment (go/cmd/eshu/admin.go reads
+// environment (go/cmd/eshu-admin/admin.go reads
 // ESHU_POSTGRES_DSN and hands secretcrypto.KeyringFromEnv its os.Getenv).
 // The plaintext credential is returned to that caller; nothing here logs it,
 // prints it, or writes it to a file.
@@ -232,7 +232,7 @@ func resetInitialCredential(
 // ReopenSetup clears setup_completed_at on the bootstrap credential row so
 // the first-run setup wizard can be entered again (issue #12776). It fails
 // closed unless BOTH allowReopen (parsed from ESHU_AUTH_SETUP_REOPEN=true by
-// cmd/eshu) AND confirm (--confirm) are true, appends a durable governance
+// cmd/eshu-admin) AND confirm (--confirm) are true, appends a durable governance
 // audit event (`setup_reopened` on success, `setup_reopen_denied` on policy
 // refusal, `setup_reopen_failed` on store error) on every call, and surfaces
 // any audit-append error instead of silently swallowing it.

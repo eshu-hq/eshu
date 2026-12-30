@@ -153,7 +153,7 @@ func DecodeKubernetesLiveGitOpsApplication(env facts.Envelope) (kuberneteslivev1
 // kuberneteslivev1.SecretObservationSourceInferredRef or
 // SecretObservationSourceLiveMetadata (including "", case variants, and
 // padded values) as an input_invalid failure on field observation_source. An
-// unknown provenance is never treated as live metadata (Wave 0 DERIVED
+// unknown provenance is never treated as live metadata (derived
 // constraint 2 of eshu-hq/eshu#12233).
 func DecodeKubernetesLiveSecretMetadata(env facts.Envelope) (kuberneteslivev1.SecretMetadata, error) {
 	decoded, err := factschema.DecodeKubernetesLiveSecretMetadata(FactschemaEnvelope(env))

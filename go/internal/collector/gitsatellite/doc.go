@@ -8,7 +8,7 @@
 // Readiness verification (`Client.VerifyReadiness`) executes
 // `<binary> version --json`, fails closed unless `protocol_version` equals
 // `collector-sdk/v1alpha4` and `content_policy_digest` matches
-// `contentpolicy.DefaultContentStorePathPatternDigest` (Arbiter Fork 1.3), and
+// `contentpolicy.DefaultContentStorePathPatternDigest`, and
 // returns optional advertised `Capabilities` (such as
 // `CapabilityIncrementalDelta`).
 //

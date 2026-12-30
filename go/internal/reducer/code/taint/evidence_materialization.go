@@ -50,7 +50,7 @@ func EvidenceDomainDefinition() reducercontract.DomainDefinition {
 // one scope generation. The handler decodes them through the typed contracts
 // seam (ExtractEvidenceRowsWithQuarantine), so a malformed fact
 // dead-letters as an input_invalid quarantine rather than being silently
-// dropped by the loader (Contract System v1 Wave 4f S2, issue #4754). The
+// dropped by the loader (Contract System v1, issue #4754). The
 // loader stays a pure envelope fetch: the typed decode + quarantine belongs in
 // the reducer package where factdecode.PartitionDecodeFailures and factdecode.RecordQuarantinedFacts
 // live, not in a storage adapter.

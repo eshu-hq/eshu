@@ -301,7 +301,7 @@ func (r FanOutResult) MergeSubSignals(subSignals map[string]float64) {
 
 // NoteKeyRangeStatement reports one statement of a key-range read that
 // failed, ran at or over fanOutHolderSlowStatement, or was the fallback
-// (#10643 PR 2, arbiter rulings 10643l decision 3 and 10643m). The member arm
+// (#10643). The member arm
 // rides inside each key-range statement as its token arm, and one statement
 // cannot be timed by arm, so the signal names the statement instead: one
 // event on the fan-out span and one warn log line, each with the statement's

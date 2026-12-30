@@ -7,7 +7,7 @@ import "errors"
 
 // HTTPStatusError is the contract a CLI transport error carries when it came
 // back from the Eshu API with an HTTP status. The concrete error type lives in
-// go/cmd/eshu, which is package main and therefore unimportable; this
+// go/cmd/eshu-admin, which is package main and therefore unimportable; this
 // interface is how the internal/cli packages read the status without naming
 // that type.
 //
@@ -15,7 +15,7 @@ import "errors"
 // error already has a StatusCode field, and a method cannot share a name with
 // a field on the same type.
 //
-// Deliberately narrow: the five classification sites in go/cmd/eshu that
+// Deliberately narrow: the five classification sites in go/cmd/eshu-admin that
 // inspect an API error all read the status code and none reads the response
 // body, so nothing else belongs here. Widening this interface widens what
 // every implementation must promise forever.

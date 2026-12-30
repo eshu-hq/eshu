@@ -144,11 +144,10 @@
 // posts failure, 11 posts nothing, 12 and anything unclassified post error,
 // 13 posts error, every publish carries the required context and targets the
 // head SHA it was given, and no two outcomes describe themselves identically.
-// Four review rounds tried to prove the same thing by matching substrings in
-// that step, and three of them were defeated by an ordinary prose comment
+// Earlier substring-matching attempts tried to prove the same thing by
+// matching text in that step, and were defeated by an ordinary prose comment
 // moving an anchor; a spelling nobody anticipated cannot hide from an
-// assertion that never looks at the spelling (#6194 is the same lesson at
-// nine rounds' length). The harness is hermetic -- one empty PATH entry, a
+// assertion that never looks at the spelling (#6194 is the same lesson). The harness is hermetic -- one empty PATH entry, a
 // private HOME, empty token variables, a bounded timeout -- and its
 // boundaries are documented on EvaluatePublisher itself. Like the rest of the
 // package it needs no network, Docker, or credentials.

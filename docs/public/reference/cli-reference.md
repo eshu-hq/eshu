@@ -7,7 +7,7 @@ Use this page as the command, flag, and runtime reference for the `eshu` CLI. Ru
 Eshu splits CLI ownership across two binaries:
 
 - **Standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (`v0.2.3+`)** ships full user CLI parity: API reads, repository queries, impact analysis, playbooks, reports, `eshu mcp setup`, `eshu mcp tools`, `eshu demo`, `eshu demo-benchmark`, `eshu docs verify` (backed by core's `specs/docs-truth-surface.v1.json` merged with `eshu-cli`'s command tree; `--persist` stays core-internal and fails closed in `eshu-cli`), `eshu vuln-scan` (`provider-parity`, configured-service `repo`, and workspace-local `repo` autostart over core's redacted `local-host/v1` protocol), plus `scan`, `first-run`, `first-run-benchmark`, `hosted-setup`, `hosted-onboard`, `assistant`, `investigation`, `evidence`, `evidence-packet-dogfood`, and `competitive-parity`.
-- **Core `eshu`** (built from this repository) owns local runtime, indexing, admin, and component commands (`admin`, `api`, `component`, `graph`, `help`, `index`, `local`, `mcp start`, `serve`, `version`, `w`, `watch`). In `eshu-cli`, the four core-retained stubs (`admin`, `graph`, `watch`, `w`) point back to core `eshu`.
+- **Core `eshu-admin`** (built from this repository as `go/cmd/eshu-admin`) owns the operator admin and component commands (`admin`, `component`, `version`). This repository builds no `eshu` binary; workspace-local indexing and stdio MCP ship in the standalone [`eshu-local`](https://github.com/eshu-hq/eshu-local) companion (invoked directly or via `eshu local` in `eshu-cli`).
 
 CLI read commands call the HTTP API, not MCP. MCP is the assistant and IDE integration surface.
 
@@ -55,9 +55,9 @@ eshu admin facts replay --work-item-id fact-work-123 --reason "dependency restor
 
 | Family | Owner | Commands | Reference |
 | --- | --- | --- | --- |
-| Local setup & runtime | Core `eshu` (`mcp setup/tools` in `eshu-cli`) | `graph`, `local`, `mcp start|setup|tools`, `api`, `serve` | [Local Binaries](../run-locally/index.md#local-binaries-unvalidated), [Graph Backend Operations](graph-backend-operations.md), [Service Runtimes](../deployment/service-runtimes.md) |
+| Local setup & runtime | `eshu-local` (`local`, workspace stdio MCP) / `eshu-cli` (`mcp setup|tools`) | `local`, `mcp start|setup|tools` | [Local Binaries](../run-locally/index.md#local-binaries-unvalidated), [Graph Backend Operations](graph-backend-operations.md), [Service Runtimes](../deployment/service-runtimes.md) |
 | Guided onboarding & demo | `eshu-cli` | `demo up|status|down`, `demo-benchmark`, `first-run`, `first-run report` | [Demo Mode](../getting-started/first-five-questions.md#start-the-demo-stack), [First-Run Evidence](first-run-evidence.md) |
-| Indexing & workspaces | Core (`index`, `watch`, `w`) / `eshu-cli` (`scan`, `workspace`, `list`, `stats`, `index-status`) | See [Indexing and Watch](#indexing-and-watch) below | [Index Repositories](../use/index-repositories.md) |
+| Indexing & workspaces | `eshu-cli` (`scan`, `index`, `workspace`, `list`, `stats`, `index-status`), delegating local runs to `eshu-local` | See [Indexing and Watch](#indexing-and-watch) below | [Index Repositories](../use/index-repositories.md) |
 | Code search & analysis | `eshu-cli` | `find`, `analyze`, `query` (see [Code Analysis and Search](#code-analysis-and-search)) | [Ask Code Questions](../use/code-questions.md), [Language Query DSL](language-query-dsl.md) |
 | Query playbooks & ecosystem | `eshu-cli` | `playbooks list|resolve`, `ecosystem overview` | [Query Playbooks](assistant-guidance.md#query-playbooks) |
 | Pre-change impact & plan | `eshu-cli` | `change impact`, `change plan` (`--repo-id`, `--base`/`--head` or `--file`; exits non-zero on stale/partial/truncated evidence) | `/api/v0/impact/pre-change`, `/api/v0/impact/developer-change-plan` |
@@ -66,7 +66,7 @@ eshu admin facts replay --work-item-id fact-work-123 --reason "dependency restor
 | Documentation truth | `eshu-cli` | `docs verify` (local Markdown + optional API-backed image truth checks; `--persist` fails closed in `eshu-cli`) | `specs/docs-truth-surface.v1.json` |
 | Reports & evidence packets | `eshu-cli` | `report` (`operator_digest.v1`), `service-report`, `investigation export` (`investigation_evidence_packet.v2`, `json|md|html`), `evidence bundle export|validate` (`evidence_bundle.v1`) | [Operator Digest](operator-digest.md), [Investigation Evidence Packet](investigation-evidence-packet.md), [First-Run Evidence](first-run-evidence.md) |
 | Hosted onboarding | `eshu-cli` | `hosted-setup`, `hosted-onboard` | [Hosted Operations Runbook](../operate/hosted-operations-runbook.md) |
-| Admin & components | Core `eshu` | `admin`, `component` (`--json`, `--dry-run`) | [Health and Readiness](health-readiness.md), [Component Package Manager](component-package-manager.md) |
+| Admin & components | Core `eshu-admin` | `admin`, `component` (`--json`, `--dry-run`) | [Health and Readiness](health-readiness.md), [Component Package Manager](component-package-manager.md) |
 | System & assistant | `eshu-cli` (`version` in both) | `doctor`, `config`, `neo4j setup`, `version`, `assistant install|status|uninstall|hook preflight` | [System and Configuration](#system-and-configuration), [Assistant Guidance](assistant-guidance.md) |
 
 Maintainer benchmark commands (`demo-benchmark`, `first-run-benchmark`, `answer-quality-scorecard`, `evidence-packet-dogfood`, `competitive-parity validate`) ship in `eshu-cli v0.2.3+` and score release/dogfood artifacts.

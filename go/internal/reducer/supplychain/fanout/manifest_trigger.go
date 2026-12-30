@@ -89,7 +89,7 @@ ManifestGenerationSuperseded = contractsupply.ManifestGenerationSuperseded
 type (
 	ManifestDependencyView = facts.ManifestDependencyView
 	// ManifestDependencyGeneration is what a marker pass reads about its own
-	// generation and the activated chain behind it (arbiter ruling D2/D3).
+	// generation and the activated chain behind it.
 	ManifestDependencyGeneration = facts.ManifestDependencyGeneration
 )
 
