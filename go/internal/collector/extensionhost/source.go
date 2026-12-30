@@ -159,7 +159,7 @@ func (s *Source) nextClaimed(
 	// satellite failure. It sits before request building so a dead
 	// claim mints no token and resolves no scope transport. The
 	// dispatch histogram already records this instant as zero remaining
-	// (claimed_service_run_metrics.go), so no new instrument is needed.
+	// (claimed_service_metrics.go), so no new instrument is needed.
 	now := s.clock().UTC()
 	if !item.LeaseExpiresAt.After(now) {
 		return collector.CollectedGeneration{}, false, sdkcollector.Result{}, ResultOriginHost, extensionFailure{
