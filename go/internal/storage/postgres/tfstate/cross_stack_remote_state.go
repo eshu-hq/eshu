@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path"
 	"sort"
 	"strings"
@@ -157,6 +158,7 @@ func (s CrossStackStore) enrichRemoteStateFromHCLAndStateKeys(
 
 	pendingByCommit := make(map[commitKey][]int)
 	consumerRepoByCommit := make(map[commitKey]string)
+	anchorDirByIdx := make(map[int]string)
 	for i, rr := range evidence.RemoteStateReads {
 		if rr.BackendKind != "" && rr.LocatorHash != "" {
 			continue
@@ -177,6 +179,7 @@ func (s CrossStackStore) enrichRemoteStateFromHCLAndStateKeys(
 		ck := commitKey{scopeID: sc, commitID: cm}
 		pendingByCommit[ck] = append(pendingByCommit[ck], i)
 		consumerRepoByCommit[ck] = strings.TrimSpace(res.Anchor.RepoID)
+		anchorDirByIdx[i] = cleanStackDir(res.Anchor.BackendRelativePath)
 	}
 	anchored := anchoredReadIndexes(pendingByCommit)
 	if len(pendingByCommit) == 0 {
@@ -216,13 +219,30 @@ func (s CrossStackStore) enrichRemoteStateFromHCLAndStateKeys(
 		if err != nil {
 			return fmt.Errorf("load hcl remote_state locators (%s/%s): %w", ck.scopeID, ck.commitID, err)
 		}
+		if err := s.ensureScopeContextsForMultiCandidateHCL(ctx, indices, locatorsByAddr, anchorDirByIdx, scopeContexts, evidence.RemoteStateReads); err != nil {
+			return err
+		}
 		for _, idx := range indices {
 			rr := &evidence.RemoteStateReads[idx]
-			cand, ok := lookupHCLRemoteStateLocator(locatorsByAddr, rr.Address)
-			if !ok || cand.ambiguous {
-				if ok && cand.ambiguous {
-					rr.Ambiguous = true
-				}
+			cands, ok := lookupHCLRemoteStateLocators(locatorsByAddr, rr.Address)
+			if !ok {
+				continue
+			}
+			cand := selectHCLRemoteStateLocator(cands, anchorDirByIdx[idx], scopeContexts[rr.StateScopeID])
+			if len(cands) > 1 {
+				s.logger().LogAttrs(
+					ctx,
+					slog.LevelDebug,
+					"tfstate anchored hcl multi-candidate remote_state evaluated",
+					slog.String("state_scope_id", rr.StateScopeID),
+					slog.String("address", rr.Address),
+					slog.Int("candidate_count", len(cands)),
+					slog.String("anchor_dir", anchorDirByIdx[idx]),
+					slog.Bool("ambiguous", cand.ambiguous),
+				)
+			}
+			if cand.ambiguous {
+				rr.Ambiguous = true
 				continue
 			}
 			rr.BackendKind = cand.backendKind
@@ -264,22 +284,6 @@ func (s CrossStackStore) enrichRemoteStateFromHCLAndStateKeys(
 	return s.applyKeyFallbackWithCorpus(ctx, anchored, scopeContexts, keyFallback, evidence.RemoteStateReads)
 }
 
-// hclRemoteStateLocator is the HCL-side locator for one remote-state address:
-// locatorHash set when bucket and key are both literal, stateKey (with
-// bucket/bucketExact) whenever the key is literal, stateKeyTemplate for an
-// each.key/count.index key resolved per instance at enrichment.
-type hclRemoteStateLocator struct {
-	backendKind      string
-	locatorHash      string
-	stateKey         string
-	stateKeyTemplate string
-	bucket           string
-	bucketExact      bool
-	readerAccount    string
-	readerEnv        string
-	ambiguous        bool
-}
-
 func (s CrossStackStore) loadPrefixMapForCommit(
 	ctx context.Context,
 	scopeID string,
@@ -303,7 +307,7 @@ func (s CrossStackStore) loadHCLRemoteStateLocators(
 	scopeID string,
 	commitID string,
 	prefixMap modulePrefixMap,
-) (map[string]hclRemoteStateLocator, error) {
+) (map[string][]hclRemoteStateLocator, error) {
 	rows, err := s.DB.QueryContext(
 		db.WithQuerySummary(ctx, "tfstate_cross_stack_hcl_remote_state"),
 		listRemoteStateDataSourcesForCommitQuery,
@@ -315,7 +319,8 @@ func (s CrossStackStore) loadHCLRemoteStateLocators(
 	}
 	defer func() { _ = rows.Close() }()
 
-	out := make(map[string]hclRemoteStateLocator)
+	out := make(map[string][]hclRemoteStateLocator)
+	seenByAddr := make(map[string]map[hclRemoteStateLocator]struct{})
 	for rows.Next() {
 		var raw []byte
 		if scanErr := rows.Scan(&raw); scanErr != nil {
@@ -355,6 +360,10 @@ func (s CrossStackStore) loadHCLRemoteStateLocators(
 				}
 			}
 			readerAccount, readerEnv := coretfstate.ExtractScopeContext(bucket, "", filePath, cfgVars)
+			dir := path.Dir(filePath)
+			if dir == "" {
+				dir = "."
+			}
 			next := hclRemoteStateLocator{
 				backendKind:      backendKind,
 				locatorHash:      locatorHash,
@@ -364,12 +373,9 @@ func (s CrossStackStore) loadHCLRemoteStateLocators(
 				bucketExact:      bucketExact,
 				readerAccount:    readerAccount,
 				readerEnv:        readerEnv,
+				stackDir:         cleanStackDir(filePath),
 			}
 
-			dir := path.Dir(filePath)
-			if dir == "" {
-				dir = "."
-			}
 			prefixes := prefixMap[dir]
 			if len(prefixes) == 0 {
 				prefixes = []string{""}
@@ -379,11 +385,15 @@ func (s CrossStackStore) loadHCLRemoteStateLocators(
 				if prefix != "" {
 					addr = prefix + "." + addr
 				}
-				if prev, exists := out[addr]; exists && prev != next {
-					out[addr] = hclRemoteStateLocator{ambiguous: true}
-					continue
+				seen := seenByAddr[addr]
+				if seen == nil {
+					seen = make(map[hclRemoteStateLocator]struct{}, 2)
+					seenByAddr[addr] = seen
 				}
-				out[addr] = next
+				if _, dup := seen[next]; !dup {
+					seen[next] = struct{}{}
+					out[addr] = append(out[addr], next)
+				}
 			}
 		}
 	}

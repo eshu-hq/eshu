@@ -297,19 +297,19 @@ func parseStateSnapshotScopeContext(sourceKey, partitionKey string, rawPayload [
 	}
 }
 
-func lookupHCLRemoteStateLocator(
-	locatorsByAddr map[string]hclRemoteStateLocator,
+func lookupHCLRemoteStateLocators(
+	locatorsByAddr map[string][]hclRemoteStateLocator,
 	addr string,
-) (hclRemoteStateLocator, bool) {
-	if cand, ok := locatorsByAddr[addr]; ok {
-		return cand, true
+) ([]hclRemoteStateLocator, bool) {
+	if cands, ok := locatorsByAddr[addr]; ok {
+		return cands, true
 	}
 	normalized, ok := normalizeHCLRemoteStateAddress(addr)
 	if !ok || normalized == "" || normalized == addr {
-		return hclRemoteStateLocator{}, false
+		return nil, false
 	}
-	cand, found := locatorsByAddr[normalized]
-	return cand, found
+	cands, found := locatorsByAddr[normalized]
+	return cands, found
 }
 
 // normalizeHCLRemoteStateAddress strips per-instance "[...]" index suffixes
