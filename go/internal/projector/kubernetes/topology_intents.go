@@ -6,6 +6,8 @@ package kubernetes
 import (
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -36,7 +38,7 @@ func BuildTopologyMaterializationReducerIntent(
 	if !ok {
 		return projectorintent.ReducerIntent{}, false
 	}
-	intent.Payload = reconcileSnapshotPayload(scopeValue, generation)
+	intent.Payload = reconcileSnapshotPayload(scopeValue, generation, lookup)
 	return intent, true
 }
 
@@ -45,11 +47,17 @@ func BuildTopologyMaterializationReducerIntent(
 // scope. Complete snapshots carry both cluster_id and reconcile_complete=true;
 // partial snapshots carry only cluster_id so cluster-wide edge retraction and
 // ownership pruning remain strictly gated on reconcile_complete=true.
-func reconcileSnapshotPayload(scopeValue scope.IngestionScope, generation scope.ScopeGeneration) map[string]any {
-	clusterID := strings.TrimSpace(scopeValue.Metadata["cluster_id"])
+func reconcileSnapshotPayload(
+	scopeValue scope.IngestionScope,
+	generation scope.ScopeGeneration,
+	lookup projectorintent.FactLookup,
+) map[string]any {
 	if scopeValue.ScopeKind != scope.KindCluster ||
-		scopeValue.CollectorKind != scope.CollectorKubernetesLive ||
-		clusterID == "" {
+		scopeValue.CollectorKind != scope.CollectorKubernetesLive {
+		return nil
+	}
+	clusterID := resolveSnapshotClusterID(scopeValue, lookup)
+	if clusterID == "" {
 		return nil
 	}
 	payload := map[string]any{
@@ -61,10 +69,51 @@ func reconcileSnapshotPayload(scopeValue scope.IngestionScope, generation scope.
 	return payload
 }
 
+// resolveSnapshotClusterID returns the cluster_id for a kubernetes_live cluster
+// scope. Explicit scope.Metadata["cluster_id"] takes precedence (preserving
+// empty complete-snapshot retraction when a cluster has zero live objects).
+// When scope metadata omits cluster_id (for example, satellite scopes committed
+// via extensionhost with only instance_id and component_id), it derives
+// cluster_id fail-closed from the generation's live Kubernetes facts: every
+// non-empty string Payload["cluster_id"] across KubernetesLiveFactKinds must
+// agree on one trimmed value, or "" is returned.
+func resolveSnapshotClusterID(scopeValue scope.IngestionScope, lookup projectorintent.FactLookup) string {
+	if clusterID := strings.TrimSpace(scopeValue.Metadata["cluster_id"]); clusterID != "" {
+		return clusterID
+	}
+	if lookup.Empty() {
+		return ""
+	}
+	found := ""
+	conflict := false
+	for _, kind := range cloud.KubernetesLiveFactKinds() {
+		lookup.ForEachOfKind(kind, func(env facts.Envelope) bool {
+			if raw, ok := env.Payload["cluster_id"].(string); ok {
+				if cid := strings.TrimSpace(raw); cid != "" {
+					if found == "" {
+						found = cid
+					} else if found != cid {
+						conflict = true
+					}
+				}
+			}
+			return !conflict
+		})
+		if conflict {
+			return ""
+		}
+	}
+	return found
+}
+
 // isCompleteClusterSnapshot reports whether scopeValue and generation describe
 // a complete kubernetes_live cluster snapshot with a known cluster_id.
-func isCompleteClusterSnapshot(scopeValue scope.IngestionScope, generation scope.ScopeGeneration) bool {
-	payload := reconcileSnapshotPayload(scopeValue, generation)
+func isCompleteClusterSnapshot(
+	scopeValue scope.IngestionScope,
+	generation scope.ScopeGeneration,
+	lookup projectorintent.FactLookup,
+) bool {
+	payload := reconcileSnapshotPayload(scopeValue, generation, lookup)
 	complete, _ := payload["reconcile_complete"].(bool)
 	return complete
 }

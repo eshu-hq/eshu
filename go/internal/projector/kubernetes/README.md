@@ -56,7 +56,11 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
   an empty generation, so the topology intent can always claim, and a cluster
   that emptied still retracts its edges. `TestTopologyIntentNeverOutlivesWorkloadIntent`
   pins the pairing. The topology and namespace builders share
-  `reconcileSnapshotPayload`: complete cluster snapshots carry `cluster_id` and
+  `reconcileSnapshotPayload`: when `scope.Metadata["cluster_id"]` is omitted
+  (for example on satellite scopes committed through `extensionhost`), it
+  derives `cluster_id` fail-closed from the generation's `KubernetesLiveFactKinds`
+  fact payloads only when all non-empty string `cluster_id` values agree;
+  complete cluster snapshots carry `cluster_id` and
   `reconcile_complete=true` (enabling empty-snapshot triggers and cluster-wide
   retraction), while partial cluster snapshots carry only `cluster_id` (without
   `reconcile_complete`, so empty partial snapshots never trigger and
