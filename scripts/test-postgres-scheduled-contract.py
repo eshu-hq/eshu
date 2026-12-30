@@ -185,6 +185,8 @@ class PostgresScheduledContractTests(unittest.TestCase):
         ("cloud_posture", "storage/postgres/cloudposture",
          "ESHU_CLOUD_POSTURE_STORE_PROOF_DSN", (1, 2)),
         ("supply_readmodel", "storage/postgres/supply/readmodel", "ESHU_SUPPLY_CHAIN_READ_MODELS_STORE_PROOF_DSN", (2, 5)),
+        ("supply_fanout", "storage/postgres/supply/fanout", "ESHU_POSTGRES_DSN", (2, 3)),
+        ("supply_evidence", "storage/postgres/supply/evidence", "ESHU_POSTGRES_DSN", (2, 7)),
         ("ssmhost", "storage/postgres/facts/ssmhost", "ESHU_SSM_HOST_STORE_PROOF_DSN", (1, 1)),
         ("retirement_claim", "storage/postgres/retirement", "ESHU_POSTGRES_DSN", (3, 8)),
     )
@@ -461,7 +463,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertEqual(row["tests"], ["TestSecurityAlertReconciliationAndAdvisoryLoadersEqualFactReadsPRLive"])
         spec = (ROOT / "specs/ci-pr-workflows.d/postgres-scheduled-live.yml").read_text(encoding="utf-8")
         for target in ("go/internal/storage/postgres/facts_active_security_alert_reconciliation.go",
-                       "go/internal/storage/postgres/supply_chain_impact_supports_page.go", proof):
+                       "go/internal/storage/postgres/supply/fanout/supports_page.go", proof):
             self.assertIn(target, CONTRACT.PR_PATHS)
             self.assertIn(f"  - {target}\n", spec)
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")

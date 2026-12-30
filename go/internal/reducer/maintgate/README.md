@@ -16,7 +16,7 @@ Owns the in-process bounded concurrency semaphore, the fail-closed wrapper over
 advisory-lock leadership, transaction `statement_timeout` enforcement
 (`go/cmd/reducer/package_manifest_backfill.go`), or the underlying
 `pg_stat_replication` / `pg_stat_progress_create_index` SQL queries
-(`go/internal/storage/postgres/supply_chain_impact_stable_key_fill_pause.go`).
+(`go/internal/storage/postgres/supply/evidence/stable_key_fill_pause.go`).
 
 ## Exported surface
 

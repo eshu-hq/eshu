@@ -355,6 +355,22 @@ class PostgresScheduledWorkflowTests(unittest.TestCase):
         self.assertNotIn("Create fresh partition_backfill database", steps)
         self.assertNotIn("Run partition_backfill proofs", steps)
 
+    def test_scheduled_bulk_enrolls_supply_fanout_and_evidence_steps(self) -> None:
+        bulk_steps = WORKFLOW.JOB_STEPS["scheduled-bulk"]
+        for group in ("supply_fanout", "supply_evidence"):
+            create = f"Create fresh {group} database"
+            run = f"Run {group} proofs"
+            self.assertIn(create, bulk_steps)
+            self.assertIn(run, bulk_steps)
+            self.assertLess(bulk_steps.index(create), bulk_steps.index(run))
+            self.assertLess(bulk_steps.index(run), bulk_steps.index("Upload bulk proof streams"))
+
+    def test_group_extra_envs_come_from_the_envs_module(self) -> None:
+        import postgres_scheduled_envs as ENVS
+
+        self.assertIs(WORKFLOW.GROUP_EXTRA_ENVS, ENVS.GROUP_EXTRA_ENVS)
+        self.assertIn("supply_evidence", WORKFLOW.GROUP_EXTRA_ENVS)
+
 
 class DeclarativeAuthWorkflowTests(unittest.TestCase):
     """The declarative_auth group retired with go/internal/auth/declarative."""

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
@@ -21,9 +22,9 @@ import (
 // default. Callers must not run in parallel while the budget is shrunk.
 func withSupplyChainImpactSupportsCallMaxActiveRows(t *testing.T, max int) {
 	t.Helper()
-	old := supplyChainImpactSupportsCallMaxActiveRows
-	supplyChainImpactSupportsCallMaxActiveRows = max
-	t.Cleanup(func() { supplyChainImpactSupportsCallMaxActiveRows = old })
+	old := fanout.SupplyChainImpactSupportsCallMaxActiveRows
+	fanout.SupplyChainImpactSupportsCallMaxActiveRows = max
+	t.Cleanup(func() { fanout.SupplyChainImpactSupportsCallMaxActiveRows = old })
 }
 
 // callBudgetAdvisoryTail is one short trailing page for one repository: a
@@ -65,7 +66,7 @@ func TestGetSupplyChainAdvisoriesForReposTruncatesOverCallBudget(t *testing.T) {
 	if want := "fact-1249"; truncated.ResumeCursorFactID != want {
 		t.Fatalf("resume cursor = %q, want %q (last delivered fact id of the cut page)", truncated.ResumeCursorFactID, want)
 	}
-	if got := truncated.Stats.activeRows; got != listFactsByKindPageSize+251 {
+	if got := truncated.Stats.ActiveRows; got != listFactsByKindPageSize+251 {
 		t.Fatalf("truncated active rows = %d, want %d (repo-a 501 plus repo-b 250)", got, listFactsByKindPageSize+251)
 	}
 	if !truncated.Retryable() || truncated.FailureClass() != "supply_chain_impact_supports_drain_truncated" {
@@ -143,7 +144,7 @@ func TestListActiveSecurityAlertReconciliationFactsTruncatesFactStreamOverCallBu
 	if want := "fact-0749"; truncated.ResumeCursorFactID != want {
 		t.Fatalf("resume cursor = %q, want %q (last delivered fact id of the cut page)", truncated.ResumeCursorFactID, want)
 	}
-	if got := truncated.Stats.activeRows; got != listFactsByKindPageSize+250 {
+	if got := truncated.Stats.ActiveRows; got != listFactsByKindPageSize+250 {
 		t.Fatalf("truncated active rows = %d, want %d", got, listFactsByKindPageSize+250)
 	}
 	// Fail fast means the supports drain never starts: no supports statement
@@ -171,6 +172,7 @@ func TestListActiveSecurityAlertReconciliationFactsTruncatesFactStreamOverCallBu
 func TestListActiveSecurityAlertReconciliationFactsTruncatesImpactsOnRemainder(t *testing.T) {
 	withDrainMaxActiveRows(t, 10*listFactsByKindPageSize)
 	withSupplyChainImpactSupportsCallMaxActiveRows(t, 101)
+	logBuf := logging.CaptureStandardLogger(t)
 
 	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
 		{rows: [][]any{
@@ -194,8 +196,14 @@ func TestListActiveSecurityAlertReconciliationFactsTruncatesImpactsOnRemainder(t
 	if want := "fact-0099"; truncated.ResumeCursorFactID != want {
 		t.Fatalf("resume cursor = %q, want %q (last delivered supports id of the cut page)", truncated.ResumeCursorFactID, want)
 	}
-	if got := truncated.Stats.activeRows; got != 101 {
+	if got := truncated.Stats.ActiveRows; got != 101 {
 		t.Fatalf("truncated active rows = %d, want 101 (1 fact row plus 100 supports rows)", got)
+	}
+	if !truncated.Stats.Failed || !truncated.Stats.Truncated {
+		t.Fatalf("truncated stats = %+v, want failed=true truncated=true on the combined call stats", truncated.Stats)
+	}
+	if line := logBuf.String(); !strings.Contains(line, "event_name=supply_chain_impact_supports.large_drain") || !strings.Contains(line, "outcome=truncated") {
+		t.Fatalf("log = %q, want the supports-phase large_drain line with outcome=truncated", line)
 	}
 }
 

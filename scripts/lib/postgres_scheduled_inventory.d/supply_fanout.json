@@ -1,0 +1,17 @@
+{
+  "go/internal/storage/postgres/supply/fanout/asset_dirty_triggers_consumer_live_test.go": {
+    "group": "supply_fanout",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout",
+    "tests": [
+      "TestSupplyChainImpactAssetDirtyTriggerConsumerConcurrencyAndGuardsLive"
+    ]
+  },
+  "go/internal/storage/postgres/supply/fanout/asset_dirty_triggers_live_test.go": {
+    "group": "supply_fanout",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout",
+    "tests": [
+      "TestSupplyChainImpactAssetDirtyTriggersConcurrencyAndCASLive",
+      "TestSupplyChainImpactOwnerScopeAttributionWinnersAndIndexPlansLive"
+    ]
+  }
+}

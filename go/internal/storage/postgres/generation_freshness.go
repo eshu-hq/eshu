@@ -12,6 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -27,23 +28,7 @@ import (
 // let this generation activate over the current one". Every join is a primary
 // key lookup (ingestion_scopes.scope_id, scope_generations.generation_id). An
 // unknown scope returns no rows.
-const generationFreshnessSQL = `
-SELECT scope.active_generation_id,
-       intent_generation.status,
-       COALESCE(
-           (intent_generation.ingested_at, intent_generation.generation_id)
-               > (active_generation.ingested_at, active_generation.generation_id),
-           false
-       ) AS intent_is_newer
-FROM ingestion_scopes AS scope
-LEFT JOIN scope_generations AS intent_generation
-       ON intent_generation.generation_id = $2
-      AND intent_generation.scope_id = scope.scope_id
-LEFT JOIN scope_generations AS active_generation
-       ON active_generation.generation_id = scope.active_generation_id
-      AND active_generation.scope_id = scope.scope_id
-WHERE scope.scope_id = $1
-`
+const generationFreshnessSQL = pgshared.GenerationFreshnessSQL
 
 // priorGenerationExistsSQL reports whether the scope has a generation
 // strictly older than the intent's own row in activation order
@@ -166,59 +151,7 @@ func (s IngestionStore) CurrentScopeGeneration(
 //   - anything else (an older, superseded, or failed generation, or a missing
 //     generation row): (false, nil), and the intent is terminally superseded.
 func NewGenerationFreshnessCheck(database db.ExecQueryer) reducercontract.GenerationFreshnessCheck {
-	return func(ctx context.Context, scopeID, generationID string) (bool, error) {
-		rows, err := database.QueryContext(ctx, generationFreshnessSQL, scopeID, generationID)
-		if err != nil {
-			return false, fmt.Errorf("query active generation for scope %s: %w", scopeID, err)
-		}
-		defer func() { _ = rows.Close() }()
-
-		if !rows.Next() {
-			if err := rows.Err(); err != nil {
-				return false, fmt.Errorf("query active generation for scope %s: %w", scopeID, err)
-			}
-			// Unknown scope — assume current (defensive, let handler decide).
-			return true, nil
-		}
-
-		var (
-			activeGenID   sql.NullString
-			intentStatus  sql.NullString
-			intentIsNewer bool
-		)
-		if err := rows.Scan(&activeGenID, &intentStatus, &intentIsNewer); err != nil {
-			return false, fmt.Errorf("scan active generation for scope %s: %w", scopeID, err)
-		}
-
-		if !activeGenID.Valid {
-			if intentStatus.Valid && intentStatus.String == string(scope.GenerationStatusPending) {
-				return false, reducercontract.GenerationNotYetActiveError{
-					ScopeID:      scopeID,
-					GenerationID: generationID,
-				}
-			}
-			if !intentStatus.Valid || intentStatus.String == string(scope.GenerationStatusFailed) ||
-				intentStatus.String == string(scope.GenerationStatusSuperseded) {
-				// A missing row fails closed (#7427): retention pruned the
-				// generation, and with the terms generation foreign key
-				// gone nothing else would reject the writer's rows.
-				return false, nil
-			}
-			// Preserve the legacy result for every other no-active state.
-			return true, nil
-		}
-		if activeGenID.String == generationID {
-			return true, nil
-		}
-		if intentStatus.Valid && intentStatus.String == string(scope.GenerationStatusPending) && intentIsNewer {
-			return false, reducercontract.GenerationNotYetActiveError{
-				ScopeID:            scopeID,
-				GenerationID:       generationID,
-				ActiveGenerationID: activeGenID.String,
-			}
-		}
-		return false, nil
-	}
+	return pgshared.NewGenerationFreshnessCheck(database)
 }
 
 // activeGenerationIDSQL reads the scope's active generation from the

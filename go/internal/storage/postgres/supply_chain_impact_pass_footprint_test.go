@@ -145,7 +145,7 @@ func footprintPass() supplychaincore.SupplyChainImpactWrite {
 			{CVEID: "CVE-2026-0001", PackageID: "pkg:npm/footprint", Status: supplychaincore.SupplyChainImpactAffectedExact, RepositoryID: "repository:footprint", CanonicalWrites: 1},
 			{CVEID: "CVE-2026-0002", PackageID: "pkg:npm/footprint", Status: supplychaincore.SupplyChainImpactAffectedExact, RepositoryID: "repository:footprint", CanonicalWrites: 1},
 		},
-		Owed: supplyChainImpactOwedRecorder{workItemID: "intent-footprint", leaseOwner: "reducer-1", claimedAt: time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)},
+		Owed: supplyChainImpactOwedRecorder{WorkItemID: "intent-footprint", LeaseOwner: "reducer-1", ClaimedAt: time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)},
 	}
 }
 

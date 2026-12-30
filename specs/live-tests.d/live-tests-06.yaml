@@ -126,17 +126,17 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/supply_chain_impact_asset_dirty_triggers_live_test.go
+  - file: go/internal/storage/postgres/supply/fanout/asset_dirty_triggers_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/supply_chain_impact_asset_dirty_triggers_consumer_live_test.go
+  - file: go/internal/storage/postgres/supply/fanout/asset_dirty_triggers_consumer_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/supply_chain_impact_owner_scope_fill_live_test.go
+  - file: go/internal/storage/postgres/supply/evidence/owner_scope_fill_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
@@ -156,7 +156,7 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/supply_chain_impact_authorized_loader_engaged_live_test.go
+  - file: go/internal/storage/postgres/supply/evidence/authorized_loader_engaged_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#9855 #11943 postgres-scheduled disposable_storage engaged authorized loader and Stage 2B-1 asset-owned scope live proof"

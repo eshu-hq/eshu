@@ -233,13 +233,6 @@
       "TestTerraformStateRecentWarningsIndexPlanAndEquivalenceLive"
     ]
   },
-  "go/internal/storage/postgres/supply_chain_impact_asset_dirty_triggers_consumer_live_test.go": {
-    "group": "readiness_a",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestSupplyChainImpactAssetDirtyTriggerConsumerConcurrencyAndGuardsLive"
-    ]
-  },
   "go/internal/storage/postgres/transient_carry_for_share_live_test.go": {
     "group": "readiness_a",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

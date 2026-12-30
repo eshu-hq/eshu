@@ -101,17 +101,17 @@ tests:
     tag: ~
     class: scheduled
     reason: "#9299 installed-role attestation proof de-enrolled from the readiness plan under drift-gate option A (PR #9544 fourth round: the branch enrollment pushed defaulted tests to 46 over the 40 limit); the file keeps no marker so the plan drops the slot, the test stays in the Go suite and skips clean without proof DSNs (0.00s locally), attestation cover stays enrolled via the hook-ordering proof TestWriterRoleAttestorRunsBeforeSessionHooksOnEveryPhysicalConnection (no seven-role proof stays enrolled) — re-enroll post-refit"
-  - file: go/internal/storage/postgres/supply_chain_impact_fanout_marker_xmin_live_test.go
+  - file: go/internal/storage/postgres/supply/fanout/marker_xmin_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10972 D2: a multi-CVE holder's stamped one-hop rerun with a fresh full-pass marker stays scoped and leaves the row outside the stamp at its xmin; reducer-contention selects TestUpdateFanOutStateMarkerKeepsRowsOutsideTheStampLive through the TestUpdateFanOutState alternative of the supply-chain filter; RED before the marker"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_fanout_marker_live_test.go
+  - file: go/internal/storage/postgres/supply/fanout/marker_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10972 D2: the fenced fan-out state update stores the full-pass marker, a nil marker leaves it, a reopen and the ack keep it, and a lost lease stores nothing; reducer-contention selects TestUpdateFanOutStateStoresTheFullPassMarkerUnderTheLeaseLive through the TestUpdateFanOutState alternative of the supply-chain filter"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_out_of_stamp_linked_live_test.go
+  - file: go/internal/storage/postgres/supply/evidence/out_of_stamp_linked_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10972 D2 rekey exception: the shipped linked out-of-stamp probe over real supports rows (advisory arm, members arm, a no-CVE row, an unlinked row, a linked row inside the stamp); reducer-contention selects TestSupplyChainImpactSupportsLinkedOutOfStampProbeArmsLive through the TestSupplyChainImpact(...Supports...)[A-Za-z]*Live alternative of the supply-chain filter"
@@ -136,12 +136,12 @@ tests:
     class: dedicated_ci
     reason: "#10972 write-amplification pin: an unchanged full rerun keeps every row's content digest, stages 0 winners dirty marks, and rewrites 0 rows (the supports upsert skips a row whose content is unchanged, #10880 B3a write-on-change guard); reducer-contention selects TestSupplyChainImpactWriterRewritesEveryRowOfAnUnchangedFullRerunLive through the TestSupplyChainImpact(Writer...)[A-Za-z]*Live alternative of the supply-chain filter"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_fanout_epss_echo_live_test.go
+  - file: go/internal/storage/postgres/supply/fanout/epss_echo_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10972 D7 EPSS echo pair: a non-enrichment scope's EPSS-date-only rerun reopens nobody yet rewrites its own row and stages its dirty mark, and the EPSS scope's own pass still reopens every holder; reducer-contention selects both tests through the supply-chain filter"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_fanout_identity_gate_live_test.go
+  - file: go/internal/storage/postgres/supply/fanout/identity_gate_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10972 D7 identity gate: the KEV echo pair, a mixed EPSS plus advisory change that still fans out, and a scope holding EPSS facts that fans out on the full digest; reducer-contention selects the TestFanOutIdentityGate*Live tests through the supply-chain filter"

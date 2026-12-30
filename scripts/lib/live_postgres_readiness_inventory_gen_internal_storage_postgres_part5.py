@@ -183,9 +183,6 @@ TABLE = {
             "TestSupplyChainImpactUpstreamPlanHoldsAtEveryChunkSizeLive",
             "TestSupplyChainImpactUpstreamListReadsOnlySignalsLive",
         ),
-        "go/internal/storage/postgres/supply_chain_impact_first_seen_11031_live_test.go": (
-            "TestSupplyChainImpactFirstSeenStamp11031Live",
-        ),
         "go/internal/storage/postgres/supply_chain_impact_go_evidence_lock_live_test.go": (
             "TestGoEvidenceFenceBetweenLoadAndWriteAbortsThePassLive",
             "TestGoEvidenceFenceWaitsForAPassHoldingTheSharedLockLive",

@@ -21,49 +21,13 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
-// staticOnlyExpansion returns the canned envelopes as a complete static
-// load without touching the database, so the proof isolates the loader's
-// protection-engagement decision from evidence availability.
-func staticOnlyExpansion(envelopes []facts.Envelope) supplychaincore.AuthorizedStaticSupplyChainImpactExpansion {
-	return func(context.Context, factload.FactLoader, []facts.Envelope) (supplychaincore.AuthorizedStaticSupplyChainImpactLoad, error) {
-		return supplychaincore.AuthorizedStaticSupplyChainImpactLoad{
-			Envelopes:            envelopes,
-			SuppressionEnvelopes: envelopes,
-			Complete:             true,
-			CoverageReason:       "",
-		}, nil
-	}
-}
-
-func onboardingProofIntent() reducercontract.Intent {
-	return reducercontract.Intent{
-		ScopeID:      "onboarding-proof-scope",
-		GenerationID: "onboarding-proof-generation-1",
-		Domain:       reducercontract.DomainSupplyChainImpact,
-	}
-}
-
-func checkPlainStaticLoad(t *testing.T, loaded supplychaincore.AuthorizedSupplyChainImpactLoad) {
-	t.Helper()
-	if !loaded.Complete {
-		t.Fatalf("loader Complete = false, want true: a store without installed policy must stay on the plain static path, not report incomplete coverage")
-	}
-	if loaded.ProtectionEngaged {
-		t.Fatalf("loader ProtectionEngaged = true with no installed role policy: the admitted set would dead-letter in authorize")
-	}
-	if len(loaded.StaticEnvelopes) != 1 || loaded.StaticEnvelopes[0].FactID != "onboarding-static-fact-1" {
-		t.Fatalf("loader dropped the static envelopes on the unprotected path: %+v", loaded.StaticEnvelopes)
-	}
-	if len(loaded.Targets) != 0 || len(loaded.ScanPublications) != 0 {
-		t.Fatalf("loader admitted targets with no installed role policy: %+v", loaded.ScanPublications)
-	}
-}
+// staticOnlyExpansion, onboardingProofIntent, and checkPlainStaticLoad are
+// shared root helpers in impact_fill_helpers_test.go; this legacy-scheduled
+// file stays at its root path so the frozen exemption digest keeps binding
+// it, and the helpers moved there once instead of being duplicated.
 
 // TestAuthorizedImpactLoaderWithoutAuthorityTablesLeavesPlainWriteLive
 // repeats the proof on an isolated schema where the authority layout is

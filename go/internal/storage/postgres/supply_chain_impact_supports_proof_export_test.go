@@ -209,3 +209,26 @@ func upsertSupports(ctx context.Context, tx db.Transaction, factIDs []string) (s
 func deleteRetractedSupports(ctx context.Context, tx db.Transaction, scopeID, generationID string) (int64, error) {
 	return (&supplyChainImpactTx{tx: tx}).DeleteRetractedImpactSupports(ctx, scopeID, generationID)
 }
+
+// ProofSupportRowsUpsertSQL returns the statement the impact writer runs
+// to upsert its supports, for the external live proofs.
+func ProofSupportRowsUpsertSQL() string { return upsertSupplyChainImpactSupportRowsSQL }
+
+// ProofSupportRowsUpsertSQLCastPerReference returns the in-memory supports
+// upsert as it shipped before the cast-once change, the live proof's
+// seeded violation and its row-set baseline.
+func ProofSupportRowsUpsertSQLCastPerReference() string {
+	return supplyChainImpactUpsertSupportsStatement(
+		supportRowsSelectSQLCastPerReference(supplyChainImpactSupportFillOnlyColumns))
+}
+
+func supportRowsSelectSQLCastPerReference(fillOnly []supplyChainImpactSupportColumn) string {
+	return supplyChainImpactSupportsProjectionSQL(fillOnly) + `
+FROM (
+    SELECT t.fact_id, t.scope_id, t.generation_id, t.source_confidence, t.stable_fact_key,
+           t.payload::jsonb AS payload
+    FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[])
+        AS t(fact_id, scope_id, generation_id, source_confidence, stable_fact_key, payload)
+) AS fact
+ORDER BY fact.fact_id`
+}

@@ -16,7 +16,7 @@ import (
 // store of a finding after PR-C2, carries a write-on-change guard that leaves
 // out the per-pass intent_id and cause
 // (supplyChainImpactSupportsGuardIgnoredPayloadKeys,
-// storage/postgres/supply_chain_impact_supports.go), so the rerun rewrites no
+// storage/postgres/supply/fanout/supports.go), so the rerun rewrites no
 // row: every support keeps its xmin. The test name keeps the pre-B3a contract it
 // replaced (every row got a new xmin through the fact upsert, which had no
 // content-equality guard). If a future change rewrites identical rows again,

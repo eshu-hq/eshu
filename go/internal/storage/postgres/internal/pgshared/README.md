@@ -17,14 +17,12 @@ the package to the postgres subtree, so the hoist adds no public API.
 
 ## Ownership boundary
 
-This package owns only stateless helpers over the `db` contracts. It owns no
-store, no queue, no schema, and no domain SQL beyond the three snapshot
-statements its own helpers issue. Cluster-local helpers stay with their
-cluster; a helper belongs here only when two or more clusters already call
-it. The deferred wake-requeue counter (`deferWakeRequeues` in the root
-package) deliberately did not move in 1A-0: its flush method and its emit
-call site live in files an active sibling branch owns, so it moves with the
-queue lane instead.
+This package owns stateless helpers over the `db` contracts plus two narrow
+registration seams wired by the postgres root package at `init` so leaf
+subpackages can share supply, queue, and read-snapshot behavior without
+importing root. It owns no store, no queue implementation, and no schema.
+Cluster-local helpers stay with their cluster; a helper belongs here only
+when two or more clusters (or root and a leaf) call it.
 
 ## Exported surface
 
@@ -61,31 +59,97 @@ queue lane instead.
   `InsertResolvedSQL`, `UpsertRelationshipCandidates`,
   `UpsertResolvedRelationships` — the relationship candidate and resolved
   write helpers shared by `RelationshipStore` and `intents` generation replace.
-- `PriorFailureStaleSQL`, `PriorFailureWorkSQL` — the jsonb prior-failure
-  fold expressions shared by queue supersede statements and retention chunk
-  predrain.
+- `GoReachabilityScopePrefix`, `QueryTerminalMatchCount`, `ScanSingleCount`,
+  `PriorFailureStaleSQL`, `PriorFailureWorkSQL`, `StampRetirementReadmitted` —
+  terminal match count, supersede failure-evidence folding, and retirement
+  readmission helpers shared by `retirement/store`, `content`, and root.
+- `ValidateClaimSelector`, `ValidateClaimMutation`,
+  `ValidateClaimMutationTenantBoundary`, `ValidateCompleteClaimMutation`,
+  `CollectorInstanceProjection*`, `CanonicalCollectorConfigurationsQuery`,
+  `CanonicalizeCollectorConfigurations`, `ReducerClaimReadiness*`,
+  `ClaimableReadySQL`, `ParkedWaitProbeSQL`, `SourceClaimableSignalQuery`,
+  `SourceBackpressureLatchQuery`, `ReadSourceBackpressureLatches`,
+  `BuildSourceClaimableSignalQuery`, `BoundedSourceSignalQuery`,
+  `UnpreparedSignalArgs` — workflow claim validation, collector-instance
+  projection, reducer claim readiness CTE/gate SQL, and source backpressure
+  pacing helpers shared by `workflow/control` and root.
+- `FanOutHandles`, `FanOutReadTimeout`, `SetFanOutReadTimeoutQuery`,
+  `ScopeIDReader`, `BeginBoundedFanOutRead`, `ClassifyFanOutReadError`,
+  `ClaimedAtValue`, `UniqueNonEmptyStrings`,
+  `FindInFlightSupplyChainImpactScopesQuery`, `GenerationFreshnessSQL`,
+  `NewGenerationFreshnessCheck` — bounded holder-read handles, scope-id
+  reader interface, timeout classification, and generation freshness check
+  shared by the `supply/fanout` and `supply/evidence` leaves.
+- `SupplyChainImpactSupportsBackfill*`,
+  `SupplyChainImpactSupportsContractVersion`, `QueryBackfillFactIDs`,
+  `SupplyChainImpactOwnerScopeIDExpr`,
+  `SupplyChainImpactForeignMemberTokensFunction`,
+  `SupplyChainImpactCanonicalKey*`, `SupplyChainImpactFindingIDCoalesce`,
+  `SupplyChainImpactPriorityScoreExpr`,
+  `SupplyChainImpactHasPayloadFindingIDExpr`,
+  `SupplyChainImpactSuppressionStateExpr`,
+  `SupplyChainImpactKnownExploitedFillExpr` — deterministic SQL expressions
+  and supports-backfill marker statements shared by root and the supply
+  leaves.
+- `ScanSupplyChainImpactFact`, `ScanSizedSupplyChainImpactFact`,
+  `ReducerWorkItemID`, `DeltaBaseRequest`, `DeltaBaseResolution`,
+  `ResolveDeltaUnionChain`, `ResolveDeltaChainForTarget`,
+  `ResolveDeltaBaseAtCommit`, `ResolveDeltaBases` — shared fact scanning,
+  deterministic reducer work-item id derivation, and delta-union lineage/base
+  resolution delegated from root and called directly by the supply leaves.
+- `factschema_decode_vulnerability_advisory.go`
+  (`DecodeVulnerabilityAdvisorySourceClass`, `AdvisorySourceClassMatches`) —
+  the vulnerability advisory source-class decode seam kept in a
+  `factschema_decode*.go` file so the payload-usage manifest gate discovers
+  it recursively under the postgres loader subtree.
+- Registration seams wired by the postgres root package at `init`:
+  - `NewReducerBatchEnqueuer` (with `ReducerBatchEnqueuer` and
+    `EnqueueReducerBatch`) — lets the `supply/fanout` leaf admit reducer
+    reopen batches through root's `ReducerQueue` without importing root.
+  - `NonCountingFailureClasses` (read by
+    `ReducerNonCountingFailureClassPredicateSQL`) — lets the supply leaves
+    render the SQL predicate for failure classes exempt from the reducer
+    retry budget without duplicating root's retry-policy list.
 
 ## Dependencies
 
-The standard library, `internal/storage/postgres/db` (the handle contracts),
+The standard library, `github.com/eshu-hq/eshu-sdk/factschema`,
+`internal/storage/postgres/db` (the handle contracts),
+`internal/storage/postgres/deltachain`,
 `internal/storage/postgres/facts/payload` (leaf SQL binding helpers),
-`internal/contract/relationship` and `internal/contract/cross/repo` (Layer 0
-contracts), and `github.com/jackc/pgx/v5/pgconn` (the driver error type
-`ClassifyWinnersWakeError` matches SQLSTATEs on). Never the postgres root
+`internal/factenvelope`, `internal/facts`, `internal/scope`,
+`internal/telemetry`, `pkg/log`,
+`internal/contract/domain`, `internal/contract/model/supply`,
+`internal/contract/phase`, `internal/contract/projector`,
+`internal/contract/relationship`, `internal/contract/schedule`,
+`internal/contract/cross/repo` (Layer 0 contracts),
+`internal/workflow`, `internal/workflow/component`,
+`github.com/jackc/pgx/v5`, and
+`github.com/jackc/pgx/v5/pgconn` (the driver error type the wake and
+fan-out read classifiers match SQLSTATEs on). Never the postgres root
 package, `internal/reducer`, or `internal/projector`: this package must
 stay below every cluster that imports it.
 
 ## Telemetry
 
-None. These helpers emit no metrics, spans, or logs of their own; callers
-keep the instrumentation they already wrap around the statements.
+None. These helpers emit no metrics or spans of their own; callers keep the
+instrumentation they already wrap around the statements. `ResolveDeltaBases`
+accepts an optional `*slog.Logger` to emit the caller's retention-probe
+debug line when non-nil.
 
 ## Gotchas / invariants
 
 - Behavior is byte-identical to the root helpers this package replaces; the
-  root package reaches each one through a `const`/`var`/`type` alias so the
-  1A lanes can repoint their own callers file-by-file. Do not add forwarding
-  `func` wrappers in root — they turn into deadcode-baseline debt.
+  root package reaches each one through a `const`/`var`/`type` alias or thin
+  method delegate so the 1A lanes can repoint their own callers without
+  duplicating production logic. Do not add forwarding `func` wrappers for
+  package-level functions in root — they turn into deadcode-baseline debt.
+- `factschema_decode_vulnerability_advisory.go` must keep the
+  `factschema_decode*.go` filename pattern so the payload-usage manifest
+  gate discovers and checks its `factschema` field reads.
+- `NewReducerBatchEnqueuer` and `NonCountingFailureClasses` are populated by
+  the postgres root package's `init`; `EnqueueReducerBatch` fails closed if
+  no enqueuer is registered.
 - `SetBoundedReadTimeout` only ever narrows `statement_timeout`; the
   `LEAST(...)` arm in its statement is load-bearing for the standby cap.
 - `ResolveScopeGenerationCommittedLSN` falls back to the primary WAL tip

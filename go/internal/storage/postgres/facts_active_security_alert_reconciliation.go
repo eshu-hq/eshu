@@ -114,17 +114,17 @@ func (s FactStore) ListActiveSecurityAlertReconciliationFacts(
 			// fact-stream drain sample as failed+truncated and count the
 			// read as failed, mirroring the supports-phase cut below, so
 			// the hot filter leaves its rows in the signals.
-			factStats.failed, factStats.truncated = true, true
-			factStats.elapsed = time.Since(started)
+			factStats.Failed, factStats.Truncated = true, true
+			factStats.Elapsed = time.Since(started)
 			recordSupplyChainImpactSupportsDrain(ctx, s.instruments, reader, supplyChainImpactSupportsSampleDrain, factStats)
 			s.instruments.RecordSupplyChainImpactSupportsRead(ctx, reader, telemetry.SupplyChainImpactSupportsReadFailed)
 		}
 		return nil, err
 	}
-	impactsBase := tracker.delivered
+	impactsBase := tracker.Delivered
 	var impacts []facts.Envelope
 	drain, match := securityAlertReconciliationSupportsDrainForFilter(s.instruments, reader, filter)
-	impactStats, err := drain.drainPages(ctx, s.database,
+	impactStats, err := drain.DrainPages(ctx, s.database,
 		func(page []facts.Envelope) error {
 			if match != nil {
 				kept := page[:0:0]
@@ -135,7 +135,7 @@ func (s FactStore) ListActiveSecurityAlertReconciliationFacts(
 				}
 				page = kept
 			}
-			serve := tracker.head(page)
+			serve := tracker.Head(page)
 			impacts = append(impacts, serve...)
 			if len(serve) < len(page) {
 				return errSupplyChainImpactSupportsCallBudgetTruncated
@@ -144,18 +144,18 @@ func (s FactStore) ListActiveSecurityAlertReconciliationFacts(
 		})
 	// The tracker's head is what the call delivered: on a call-budget cut the
 	// drain's own counter misses the folded head of the final page.
-	impactStats.activeRows = tracker.delivered - impactsBase
+	impactStats.ActiveRows = tracker.Delivered - impactsBase
 	if errors.Is(err, errSupplyChainImpactSupportsCallBudgetTruncated) {
-		impactStats.truncated = true
+		impactStats.Truncated = true
 		recordSupplyChainImpactSupportsDrain(ctx, s.instruments, reader, supplyChainImpactSupportsSampleDrain, impactStats)
 		s.instruments.RecordSupplyChainImpactSupportsRead(ctx, reader, telemetry.SupplyChainImpactSupportsReadFailed)
 		combined := factStats
-		combined.add(impactStats)
-		combined.elapsed = time.Since(started)
-		combined.failed, combined.truncated = true, true
+		combined.Add(impactStats)
+		combined.Elapsed = time.Since(started)
+		combined.Failed, combined.Truncated = true, true
 		return nil, fmt.Errorf("list active security alert reconciliation facts: %w", &SupplyChainImpactSupportsDrainTruncatedError{
 			Reader:             reader,
-			ResumeCursorFactID: tracker.lastDelivered,
+			ResumeCursorFactID: tracker.LastDelivered,
 			Stats:              combined,
 		})
 	}
@@ -183,10 +183,10 @@ func (s FactStore) ListActiveSecurityAlertReconciliationFacts(
 // reconciliation handler reads only the fact id and the payload of an impact
 // envelope (extractSecurityAlertImpacts).
 var securityAlertReconciliationSupportsArms = []supplyChainImpactSupportsArm{
-	{column: "repository_id", guard: supplyChainImpactSupportsRepositoryIndexPredicate, param: 1},
-	{column: "package_id", guard: supplyChainImpactSupportsPackageIndexPredicate, param: 2},
-	{column: "cve_id", guard: "cve_id <> ''", param: 3},
-	{column: "advisory_id", guard: "advisory_id <> ''", param: 4},
+	{Column: "repository_id", Guard: supplyChainImpactSupportsRepositoryIndexPredicate, Param: 1},
+	{Column: "package_id", Guard: supplyChainImpactSupportsPackageIndexPredicate, Param: 2},
+	{Column: "cve_id", Guard: "cve_id <> ''", Param: 3},
+	{Column: "advisory_id", Guard: "advisory_id <> ''", Param: 4},
 }
 
 // securityAlertReconciliationSupportsScoped reports whether the reconciliation
@@ -238,7 +238,7 @@ func securityAlertReconciliationSupportsDrainForFilter(
 	}
 	drain := newSupplyChainImpactSupportsDrain(instruments, reader,
 		[]supplyChainImpactSupportsArm{
-			{column: "repository_id", guard: supplyChainImpactSupportsRepositoryIndexPredicate, param: 1},
+			{Column: "repository_id", Guard: supplyChainImpactSupportsRepositoryIndexPredicate, Param: 1},
 		}, filter.RepositoryIDs)
 	// The key rule lives with the admission logic it mirrors
 	// (alertmatch.SupportsKeyMatches): the loader only binds
@@ -272,9 +272,9 @@ func (s FactStore) drainActiveSecurityAlertReconciliationFacts(
 	pages, rawRows := 0, 0
 	stats := func(failed, truncated bool) supplyChainImpactSupportsDrainStats {
 		return supplyChainImpactSupportsDrainStats{
-			pages: pages, rawRows: rawRows, activeRows: tracker.delivered,
-			keys:    len(filter.RepositoryIDs) + len(filter.PackageIDs) + len(filter.CVEIDs) + len(filter.GHSAIDs),
-			elapsed: time.Since(started), failed: failed, truncated: truncated,
+			Pages: pages, RawRows: rawRows, ActiveRows: tracker.Delivered,
+			Keys:    len(filter.RepositoryIDs) + len(filter.PackageIDs) + len(filter.CVEIDs) + len(filter.GHSAIDs),
+			Elapsed: time.Since(started), Failed: failed, Truncated: truncated,
 		}
 	}
 	// The keyed reader is single-pass (#13034, #12922): its page call caps
@@ -284,14 +284,14 @@ func (s FactStore) drainActiveSecurityAlertReconciliationFacts(
 	if err != nil {
 		return nil, stats(true, false), err
 	}
-	serve := tracker.head(page)
+	serve := tracker.Head(page)
 	pages++
 	rawRows += len(page)
 	if len(serve) < len(page) {
 		truncated := stats(false, true)
 		return nil, truncated, &SupplyChainImpactSupportsDrainTruncatedError{
 			Reader:             reader,
-			ResumeCursorFactID: tracker.lastDelivered,
+			ResumeCursorFactID: tracker.LastDelivered,
 			Stats:              truncated,
 		}
 	}

@@ -6,6 +6,8 @@ package postgres
 import (
 	"fmt"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 )
 
 // boundTestActivePage builds one full raw page of active supports rows, fact
@@ -27,7 +29,7 @@ func boundTestActivePage(base int) [][]any {
 // parallel while the cap is shrunk.
 func withDrainMaxActiveRows(t *testing.T, max int) {
 	t.Helper()
-	old := supplyChainImpactSupportsDrainMaxActiveRows
-	supplyChainImpactSupportsDrainMaxActiveRows = max
-	t.Cleanup(func() { supplyChainImpactSupportsDrainMaxActiveRows = old })
+	old := fanout.SupplyChainImpactSupportsDrainMaxActiveRows
+	fanout.SupplyChainImpactSupportsDrainMaxActiveRows = max
+	t.Cleanup(func() { fanout.SupplyChainImpactSupportsDrainMaxActiveRows = old })
 }

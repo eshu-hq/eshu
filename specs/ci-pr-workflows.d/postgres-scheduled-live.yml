@@ -348,16 +348,18 @@ workflows:
   - go/internal/storage/postgres/supply/chain/index/cutover_bench_live_test.go
   - go/internal/storage/postgres/supply/chain/index/legacy_retract_live_test.go
   - go/internal/storage/postgres/supply/chain/index/parity_live_test.go
+  - go/internal/storage/postgres/supply/evidence/*.go
+  - go/internal/storage/postgres/supply/evidence/authorized_loader_engaged_live_test.go
+  - go/internal/storage/postgres/supply/evidence/owner_scope_fill_live_test.go
+  - go/internal/storage/postgres/supply/fanout/*.go
+  - go/internal/storage/postgres/supply/fanout/asset_dirty_triggers_consumer_live_test.go
+  - go/internal/storage/postgres/supply/fanout/asset_dirty_triggers_live_test.go
+  - go/internal/storage/postgres/supply/fanout/supports_page.go
   - go/internal/storage/postgres/supply/readmodel/*.go
   - go/internal/storage/postgres/supply/readmodel/coverage_sweep_live_test.go
   - go/internal/storage/postgres/supply/readmodel/store_live_test.go
-  - go/internal/storage/postgres/supply_chain_impact_asset_dirty_triggers_consumer_live_test.go
-  - go/internal/storage/postgres/supply_chain_impact_asset_dirty_triggers_live_test.go
-  - go/internal/storage/postgres/supply_chain_impact_authorized_loader_engaged_live_test.go
   - go/internal/storage/postgres/supply_chain_impact_file_repo_id_live_test.go
-  - go/internal/storage/postgres/supply_chain_impact_owner_scope_fill_live_test.go
   - go/internal/storage/postgres/supply_chain_impact_repo_scope_probe_live_test.go
-  - go/internal/storage/postgres/supply_chain_impact_supports_page.go
   - go/internal/storage/postgres/supply_chain_impact_winners_full_sweep_advisory_defer_live_test.go
   - go/internal/storage/postgres/terraform/catalog/*.go
   - go/internal/storage/postgres/terraform/catalog/store_live_test.go

@@ -144,6 +144,19 @@ func WithDatabase(dsn, database string) (string, error) {
 	return withDatabaseKeyword(dsn, database)
 }
 
+// DisposableAdminDSN derives the administrative session for a family DSN:
+// database "postgres", every other setting byte-identical (via WithDatabase).
+// It fails the test on an unparseable DSN instead of opening the wrong
+// database.
+func DisposableAdminDSN(t testing.TB, dsn string) string {
+	t.Helper()
+	admin, err := WithDatabase(dsn, "postgres")
+	if err != nil {
+		t.Fatalf("derive postgres administrative DSN: %v", err)
+	}
+	return admin
+}
+
 // withDatabaseURL replaces the path database of a URL-form DSN, keeping
 // userinfo, host, port, and query parameters untouched.
 func withDatabaseURL(dsn, database string) (string, error) {

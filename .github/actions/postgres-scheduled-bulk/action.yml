@@ -595,6 +595,53 @@ runs:
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
+    - name: Create fresh supply_fanout database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_supply_fanout_scheduled'
+    - name: Run supply_fanout proofs
+      working-directory: go
+      env:
+        ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_supply_fanout_scheduled?sslmode=disable
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group supply_fanout)"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres/supply/fanout -run "${selector}" | tee "${RUNNER_TEMP}/supply_fanout.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/supply_fanout.jsonl" --group supply_fanout
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+    - name: Create fresh supply_evidence database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_supply_evidence_scheduled'
+    - name: Run supply_evidence proofs
+      working-directory: go
+      env:
+        ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_supply_evidence_scheduled?sslmode=disable
+        ESHU_POSTGRES_DISPOSABLE: '1'
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group supply_evidence)"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres/supply/evidence -run "${selector}" | tee "${RUNNER_TEMP}/supply_evidence.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/supply_evidence.jsonl" --group supply_evidence
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
     - name: Run reducer_lock_session proofs
       working-directory: go
       env:
@@ -644,6 +691,8 @@ runs:
           ${{ runner.temp }}/pagerduty_entities.jsonl
           ${{ runner.temp }}/cloud_posture.jsonl
           ${{ runner.temp }}/supply_readmodel.jsonl
+          ${{ runner.temp }}/supply_fanout.jsonl
+          ${{ runner.temp }}/supply_evidence.jsonl
           ${{ runner.temp }}/gcp_iam_readmodel.jsonl
           ${{ runner.temp }}/vault_readmodel.jsonl
           ${{ runner.temp }}/workitem_readmodel.jsonl

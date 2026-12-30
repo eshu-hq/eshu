@@ -67,8 +67,8 @@ func TestSupplyChainImpactScannersPreserveExactInt64(t *testing.T) {
 		if err != nil {
 			t.Fatalf("scanAuthorizedImpactAdvisoryFact() error = %v", err)
 		}
-		if got, ok := row.envelope.Payload["provider_alert_number"].(int64); !ok || got != wantNum {
-			t.Fatalf("payload[provider_alert_number] = %T(%v), want int64(%d)", row.envelope.Payload["provider_alert_number"], row.envelope.Payload["provider_alert_number"], wantNum)
+		if got, ok := row.Envelope.Payload["provider_alert_number"].(int64); !ok || got != wantNum {
+			t.Fatalf("payload[provider_alert_number] = %T(%v), want int64(%d)", row.Envelope.Payload["provider_alert_number"], row.Envelope.Payload["provider_alert_number"], wantNum)
 		}
 	})
 
@@ -80,9 +80,9 @@ func TestSupplyChainImpactScannersPreserveExactInt64(t *testing.T) {
 			}},
 		}
 		drain := supplyChainImpactSupportsDrain{}
-		_, _, active, err := drain.page(t.Context(), staticSupplyChainQueryer{rows: rows}, "SELECT 1", nil)
+		_, _, active, err := drain.Page(t.Context(), staticSupplyChainQueryer{rows: rows}, "SELECT 1", nil)
 		if err != nil {
-			t.Fatalf("drain.page() error = %v", err)
+			t.Fatalf("drain.Page() error = %v", err)
 		}
 		if len(active) != 1 {
 			t.Fatalf("len(active) = %d, want 1", len(active))

@@ -41,4 +41,4 @@ on its group page says what re-runs it.
   (`storage/postgres/graph_projection_phase_repair_queue.go`) is read by
   `reducer/intents/phase/repair/runner.go`.
 - `RetouchWorkItem` is called from
-  `storage/postgres/supply_chain_impact_advisory_group_enqueue.go`.
+  `storage/postgres/supply/evidence/advisory_group_enqueue.go`.

@@ -50,11 +50,7 @@ func openIsolatedBootstrapSchema(t *testing.T, dsn, optIn, prefix string) *sql.D
 // opening the wrong database.
 func disposableAdminDSN(t *testing.T, dsn string) string {
 	t.Helper()
-	admin, err := postgresproof.WithDatabase(dsn, "postgres")
-	if err != nil {
-		t.Fatalf("derive postgres administrative DSN: %v", err)
-	}
-	return admin
+	return postgresproof.DisposableAdminDSN(t, dsn)
 }
 
 // openIsolatedLiveDB is openIsolatedBootstrapSchema for the DSN in

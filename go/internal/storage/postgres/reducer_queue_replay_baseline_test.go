@@ -329,7 +329,7 @@ func TestEveryReducerAttemptResetAlsoResetsReplayBaseline(t *testing.T) {
 		"scheduleWorkloadMaterializationDigestReplayQuery": scheduleWorkloadMaterializationDigestReplayQuery,
 		"retouchReducerWorkItemQuery":                      retouchReducerWorkItemQuery,
 		"scheduleWorkloadMaterializationFencedReplayQuery": scheduleWorkloadMaterializationFencedReplayQuery,
-		"reopenSupplyChainImpactHolderQuery":               reopenSupplyChainImpactHolderQuery,
+		"reopenSupplyChainImpactHolderQuery()":             reopenSupplyChainImpactHolderQuery(),
 		"serviceCatalogRuntimeRetriggerCTEs":               serviceCatalogRuntimeRetriggerCTEs,
 	}
 	for name, statement := range resets {

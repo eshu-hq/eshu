@@ -12,17 +12,9 @@ import (
 // without importing root. Root callers keep the historical unexported names
 // through these aliases until their own lane repoints them; there are no
 // forwarding func wrappers, so reachability stays exact.
-const (
-	primaryCurrentWALLSNQuery        = pgshared.PrimaryCurrentWALLSNQuery
-	scopeGenerationCommittedLSNQuery = pgshared.ScopeGenerationCommittedLSNQuery
-)
-
 var (
 	resolveCurrentPrimaryWALMinLSN = pgshared.ResolveCurrentPrimaryWALMinLSN
 	resolveScopeGenerationMinLSN   = pgshared.ResolveScopeGenerationCommittedLSN
-	capturePrimaryWALLSN           = pgshared.CapturePrimaryWALLSN
-	setBoundedReadTimeout          = pgshared.SetBoundedReadTimeout
-	queryScopeIDsRaw               = pgshared.QueryScopeIDsRaw
 	withLSNFencedOrRepeatableRead  = pgshared.WithLSNFencedOrRepeatableRead
 	withReadOnlyRepeatableRead     = pgshared.WithReadOnlyRepeatableRead
 )

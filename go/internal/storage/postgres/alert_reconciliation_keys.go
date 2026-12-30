@@ -353,7 +353,7 @@ LIMIT $6
 // securityAlertReconciliationKeyedLimit returns the single-pass keyed cap:
 // remaining call budget plus one truncation-probe row, clamped at >= 1.
 func securityAlertReconciliationKeyedLimit(tracker *supplyChainImpactSupportsCallTracker) int {
-	remaining := max(tracker.max-tracker.delivered, 0)
+	remaining := max(tracker.Max-tracker.Delivered, 0)
 	return remaining + 1
 }
 

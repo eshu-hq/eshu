@@ -21,10 +21,10 @@ func TestFanOutCoverRuleIsSharedByThePrefilterAndTheReopen(t *testing.T) {
 	checks := []struct {
 		name, text, want string
 	}{
-		{"prefilter cover rule", findQueuedSupplyChainImpactHoldersQuery, "HAVING bool_and(" + fanOutQueuedRowCoversSQL("$2::jsonb", "$3::boolean") + ")"},
-		{"reopen queued widen", reopenSupplyChainImpactHolderQuery, fanOutQueuedRowCoversSQL("$5::jsonb", "$6::boolean")},
-		{"reopen flagged widen", reopenSupplyChainImpactHolderQuery, fanOutStampCoversSQL(fanOutStampSQL, "$5::jsonb", "$6::boolean")},
-		{"reopen merge", reopenSupplyChainImpactHolderQuery, fanOutMergedStampSQL("$3::jsonb", "$5::jsonb", "$6::boolean")},
+		{"prefilter cover rule", findQueuedSupplyChainImpactHoldersQuery(), "HAVING bool_and(" + fanOutQueuedRowCoversSQL("$2::jsonb", "$3::boolean") + ")"},
+		{"reopen queued widen", reopenSupplyChainImpactHolderQuery(), fanOutQueuedRowCoversSQL("$5::jsonb", "$6::boolean")},
+		{"reopen flagged widen", reopenSupplyChainImpactHolderQuery(), fanOutStampCoversSQL(fanOutStampSQL, "$5::jsonb", "$6::boolean")},
+		{"reopen merge", reopenSupplyChainImpactHolderQuery(), fanOutMergedStampSQL("$3::jsonb", "$5::jsonb", "$6::boolean")},
 		{"claim attempt arithmetic", fanOutQueuedRowCoversSQL("$2", "$3"), reducerNonCountingFailureClassPredicateSQL("work")},
 		{"claim uses the same predicate", reducerClaimAttemptCountCaseSQL(), reducerNonCountingFailureClassPredicateSQL("work")},
 		{"merge cap from the Go constant", fanOutMergedStampSQL("$3", "$5", "$6"), "count(*) > " + strconv.Itoa(supplychaincore.FanOutOriginCVEIDCap) + " "},
@@ -42,8 +42,8 @@ func TestFanOutCoverRuleIsSharedByThePrefilterAndTheReopen(t *testing.T) {
 	}
 	// Seeded violation: a prefilter whose attempt arm drops the claim's
 	// non-counting predicate must fail the same containment check.
-	drifted := strings.Replace(findQueuedSupplyChainImpactHoldersQuery, reducerNonCountingFailureClassPredicateSQL("work"), "(FALSE)", 1)
-	if drifted == findQueuedSupplyChainImpactHoldersQuery ||
+	drifted := strings.Replace(findQueuedSupplyChainImpactHoldersQuery(), reducerNonCountingFailureClassPredicateSQL("work"), "(FALSE)", 1)
+	if drifted == findQueuedSupplyChainImpactHoldersQuery() ||
 		strings.Contains(drifted, "HAVING bool_and("+fanOutQueuedRowCoversSQL("$2::jsonb", "$3::boolean")+")") {
 		t.Error("a drifted attempt arm still passes the cover-rule check: the guard is inert")
 	}
@@ -53,7 +53,7 @@ func TestFanOutCoverRuleIsSharedByThePrefilterAndTheReopen(t *testing.T) {
 	}
 	// The widen arms must not move the claim order: updated_at is written only
 	// for rows returned to pending or newly flagged.
-	if !strings.Contains(reopenSupplyChainImpactHolderQuery, "WHEN "+reopenSupplyChainImpactToPending+" OR "+reopenSupplyChainImpactSetsFlag+" THEN $2\n            ELSE work.updated_at") {
+	if !strings.Contains(reopenSupplyChainImpactHolderQuery(), "WHEN "+reopenSupplyChainImpactToPending+" OR "+reopenSupplyChainImpactSetsFlag+" THEN $2\n            ELSE work.updated_at") {
 		t.Error("the reopen no longer guards updated_at to reopened and newly flagged rows")
 	}
 }
@@ -67,22 +67,22 @@ func TestFanOutReopenPinsWatermarkJoinAndShadowSelect(t *testing.T) {
 	t.Parallel()
 
 	const watermarkJoin = "LEFT JOIN supply_chain_impact_scope_pass_state AS wm"
-	if !strings.Contains(reopenSupplyChainImpactHolderQuery, watermarkJoin) {
+	if !strings.Contains(reopenSupplyChainImpactHolderQuery(), watermarkJoin) {
 		t.Errorf("the reopen no longer probes the holder watermark: %q missing", watermarkJoin)
 	}
-	if !strings.Contains(reopenSupplyChainImpactHolderQuery, reopenShadowedSQL+" AS shadowed") {
+	if !strings.Contains(reopenSupplyChainImpactHolderQuery(), reopenShadowedSQL+" AS shadowed") {
 		t.Error("the reopen no longer reports the shadow predicate: reopenShadowedSQL AS shadowed missing")
 	}
-	if !strings.Contains(reopenSupplyChainImpactHolderQuery, "FOR NO KEY UPDATE OF work") {
+	if !strings.Contains(reopenSupplyChainImpactHolderQuery(), "FOR NO KEY UPDATE OF work") {
 		t.Error("the reopen lost its work-row lock")
 	}
-	if strings.Contains(reopenSupplyChainImpactHolderQuery, "FOR NO KEY UPDATE OF wm") {
+	if strings.Contains(reopenSupplyChainImpactHolderQuery(), "FOR NO KEY UPDATE OF wm") {
 		t.Error("the reopen locks the watermark row: the probe must stay lock-free")
 	}
 	// Seeded violation: a reopen whose watermark join was dropped must fail
 	// the same containment check, so the guard is not inert.
-	drifted := strings.Replace(reopenSupplyChainImpactHolderQuery, watermarkJoin, "", 1)
-	if drifted == reopenSupplyChainImpactHolderQuery || strings.Contains(drifted, watermarkJoin) {
+	drifted := strings.Replace(reopenSupplyChainImpactHolderQuery(), watermarkJoin, "", 1)
+	if drifted == reopenSupplyChainImpactHolderQuery() || strings.Contains(drifted, watermarkJoin) {
 		t.Error("a reopen without the watermark join still passes the guard: the guard is inert")
 	}
 }
