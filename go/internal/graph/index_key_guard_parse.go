@@ -209,62 +209,7 @@ func analyzeIndexWrites(cypher string) *indexWritePlan {
 		}
 	}
 
-	// Bind schema-indexed relationship patterns so GuardIndexKeyWrites bounds
-	// indexed relationship properties (such as SECRETS_IAM_*.scope_id) too.
-	for _, loc := range cypherRelPattern.FindAllStringSubmatchIndex(cypher, -1) {
-		relTypeExpr := cypher[loc[4]:loc[5]]
-		indexedRel := false
-		for _, raw := range cypherLabelName.FindAllString(relTypeExpr, -1) {
-			if len(byRelType[strings.Trim(raw, "`")]) > 0 {
-				indexedRel = true
-				break
-			}
-		}
-		if !indexedRel {
-			continue
-		}
-		name := cypher[loc[2]:loc[3]]
-		if name == "" {
-			anon++
-			name = "\x00anon" + strconv.Itoa(anon)
-		}
-		v := varFor(name)
-		relVars[name] = true
-		addLabels(v, relTypeExpr)
-		clause := precedingClause(keywords, loc[0])
-		switch clause {
-		case "MATCH":
-			v.matched = true
-			v.matchProps = append(v.matchProps, matchPatternProps(cypher, loc[6])...)
-		case "MERGE", "CREATE":
-			v.created = true
-		default:
-			v.otherBound = true
-		}
-		if clause != "MERGE" && clause != "CREATE" {
-			continue
-		}
-		v.written = true
-		if loc[6] < 0 {
-			continue
-		}
-		closeAt := matchingBrace(cypher, loc[6])
-		if closeAt < 0 {
-			v.opaque = true
-			continue
-		}
-		for _, entry := range splitTopLevel(cypher[loc[6]+1 : closeAt]) {
-			if strings.TrimSpace(entry) == "" {
-				continue
-			}
-			em := cypherMapEntryKey.FindStringSubmatch(entry)
-			if em == nil {
-				v.opaque = true
-				continue
-			}
-			v.assigns[em[1]] = parseIndexWriteExpr(em[2], scope)
-		}
-	}
+	bindIndexedRelPatterns(cypher, keywords, byRelType, &anon, varFor, relVars, scope)
 
 	setUnbound := false
 	for i, kw := range keywords {
@@ -305,6 +250,74 @@ func analyzeIndexWrites(cypher string) *indexWritePlan {
 	// unbound label) rules it out.
 	plan.boundNonKeyOnly = !setUnbound && len(plan.unanalyzed) == 0 && classifyBoundNonKeyOnly(vars, order)
 	return plan
+}
+
+// bindIndexedRelPatterns binds schema-indexed relationship patterns so
+// GuardIndexKeyWrites bounds indexed relationship properties (such as
+// SECRETS_IAM_*.scope_id) alongside node index keys.
+func bindIndexedRelPatterns(
+	cypher string,
+	keywords []cypherKeyword,
+	byRelType map[string][][]string,
+	anon *int,
+	varFor func(string) *indexWriteVar,
+	relVars map[string]bool,
+	scope exprScope,
+) {
+	for _, loc := range cypherRelPattern.FindAllStringSubmatchIndex(cypher, -1) {
+		relTypeExpr := cypher[loc[4]:loc[5]]
+		indexedRel := false
+		for _, raw := range cypherLabelName.FindAllString(relTypeExpr, -1) {
+			if len(byRelType[strings.Trim(raw, "`")]) > 0 {
+				indexedRel = true
+				break
+			}
+		}
+		if !indexedRel {
+			continue
+		}
+		name := cypher[loc[2]:loc[3]]
+		if name == "" {
+			*anon++
+			name = "\x00anon" + strconv.Itoa(*anon)
+		}
+		v := varFor(name)
+		relVars[name] = true
+		addLabels(v, relTypeExpr)
+		clause := precedingClause(keywords, loc[0])
+		switch clause {
+		case "MATCH":
+			v.matched = true
+			v.matchProps = append(v.matchProps, matchPatternProps(cypher, loc[6])...)
+		case "MERGE", "CREATE":
+			v.created = true
+		default:
+			v.otherBound = true
+		}
+		if clause != "MERGE" && clause != "CREATE" {
+			continue
+		}
+		v.written = true
+		if loc[6] < 0 {
+			continue
+		}
+		closeAt := matchingBrace(cypher, loc[6])
+		if closeAt < 0 {
+			v.opaque = true
+			continue
+		}
+		for _, entry := range splitTopLevel(cypher[loc[6]+1 : closeAt]) {
+			if strings.TrimSpace(entry) == "" {
+				continue
+			}
+			em := cypherMapEntryKey.FindStringSubmatch(entry)
+			if em == nil {
+				v.opaque = true
+				continue
+			}
+			v.assigns[em[1]] = parseIndexWriteExpr(em[2], scope)
+		}
+	}
 }
 
 // applySetItem reads one SET item and records it on the variable it writes.
