@@ -9,8 +9,10 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -195,54 +197,36 @@ SET n.scope_id = $scope_id, n.generation_id = 'gen-1', n.evidence_source = $evid
 				return count(`MATCH ()-[r:`+relType+`]->() WHERE r.scope_id = $scope AND r.evidence_source = $evidence RETURN count(r)`,
 					map[string]any{"scope": scope, "evidence": evidence})
 			}
+			assertScopeEdges := func(phase, scope string, want int64) {
+				t.Helper()
+				for _, relType := range []string{"SECRETS_IAM_USES_SERVICE_ACCOUNT", "SECRETS_IAM_ASSUMES_IAM_ROLE"} {
+					if got := edgeCount(relType, scope); got != want {
+						t.Fatalf("%s: %s %s edges = %d, want %d", phase, scope, relType, got, want)
+					}
+				}
+			}
 			if got := saCount(); got != 1 {
 				t.Fatalf("shared SA node count = %d, want 1", got)
 			}
-			for _, scope := range []string{scopeA, scopeB} {
-				if got := edgeCount("SECRETS_IAM_USES_SERVICE_ACCOUNT", scope); got != 1 {
-					t.Fatalf("%s uses-service-account edges = %d, want 1", scope, got)
-				}
-				if got := edgeCount("SECRETS_IAM_ASSUMES_IAM_ROLE", scope); got != 1 {
-					t.Fatalf("%s assumes-iam-role edges = %d, want 1", scope, got)
-				}
-			}
+			assertScopeEdges("seeded", scopeA, 1)
+			assertScopeEdges("seeded", scopeB, 1)
 
 			firstScope, secondScope := scopeA, scopeB
 			if tc.firstRetractIsLast {
 				firstScope, secondScope = scopeB, scopeA
 			}
-
-			// First retract removes only firstScope's edges and preserves both
-			// the shared SA node and secondScope's edges.
 			if err := w.RetractScope(ctx, []string{firstScope}, evidence); err != nil {
 				t.Fatalf("retract first scope %s: %v", firstScope, err)
 			}
-			if got := edgeCount("SECRETS_IAM_USES_SERVICE_ACCOUNT", firstScope); got != 0 {
-				t.Fatalf("first scope uses-service-account edges after retract = %d, want 0", got)
-			}
-			if got := edgeCount("SECRETS_IAM_ASSUMES_IAM_ROLE", firstScope); got != 0 {
-				t.Fatalf("first scope assumes-iam-role edges after retract = %d, want 0", got)
-			}
-			if got := edgeCount("SECRETS_IAM_USES_SERVICE_ACCOUNT", secondScope); got != 1 {
-				t.Fatalf("second scope uses-service-account edges clobbered by first retract: %d, want 1", got)
-			}
-			if got := edgeCount("SECRETS_IAM_ASSUMES_IAM_ROLE", secondScope); got != 1 {
-				t.Fatalf("second scope assumes-iam-role edges clobbered by first retract: %d, want 1", got)
-			}
+			assertScopeEdges("after first retract", firstScope, 0)
+			assertScopeEdges("after first retract", secondScope, 1)
 			if got := saCount(); got != 1 {
 				t.Fatalf("shared SA node deleted by first retract: %d, want 1", got)
 			}
-
-			// Second retract removes secondScope's edges and prunes the now-orphaned SA node.
 			if err := w.RetractScope(ctx, []string{secondScope}, evidence); err != nil {
 				t.Fatalf("retract second scope %s: %v", secondScope, err)
 			}
-			if got := edgeCount("SECRETS_IAM_USES_SERVICE_ACCOUNT", secondScope); got != 0 {
-				t.Fatalf("second scope uses-service-account edges after retract = %d, want 0", got)
-			}
-			if got := edgeCount("SECRETS_IAM_ASSUMES_IAM_ROLE", secondScope); got != 0 {
-				t.Fatalf("second scope assumes-iam-role edges after retract = %d, want 0", got)
-			}
+			assertScopeEdges("after second retract", secondScope, 0)
 			if got := saCount(); got != 0 {
 				t.Fatalf("orphaned SA node survived both retracts: %d, want 0", got)
 			}
@@ -292,12 +276,14 @@ func TestSecretsIAMGraphWriterLiveConcurrentRetractAndWriteContention(t *testing
 		})
 	})
 
+	var retries atomic.Int64
 	retryOp := func(fn func() error) error {
 		var err error
 		for attempt := 0; attempt < 8; attempt++ {
 			if err = fn(); err == nil {
 				return nil
 			}
+			retries.Add(1)
 		}
 		return err
 	}
@@ -356,27 +342,54 @@ func TestSecretsIAMGraphWriterLiveConcurrentRetractAndWriteContention(t *testing
 		for err := range errs {
 			t.Fatalf("iter %d concurrent error: %v", iter, err)
 		}
-		// Both B and C edges must survive, and retracting B then C must prune cleanly with zero orphans.
-		for _, check := range []struct{ scope string }{
-			{scopeB}, {scopeC},
-		} {
-			got, err := exec.count(ctx, `MATCH (:SecretsIAMServiceAccount {uid: $uid})-[r:SECRETS_IAM_ASSUMES_IAM_ROLE]->() WHERE r.scope_id = $scope AND r.evidence_source = $evidence RETURN count(r)`,
-				map[string]any{"uid": saUID, "scope": check.scope, "evidence": evidence})
-			if err != nil || got != 1 {
-				t.Fatalf("iter %d scope %s edge count = %d (err=%v), want 1", iter, check.scope, got, err)
+		// Directly assert exact n.scope_ids == {scopeB, scopeC} and n.scope_id in {scopeB, scopeC}
+		// BEFORE sequential retracts so a lost owner cannot be masked by edge-owner fallback.
+		ownerSess := exec.driver.NewSession(ctx, neo4jdriver.SessionConfig{DatabaseName: exec.database})
+		ownerRes, err := ownerSess.Run(ctx, `MATCH (n:SecretsIAMServiceAccount {uid: $uid}) RETURN n.scope_id AS scope_id, n.scope_ids AS scope_ids`, map[string]any{"uid": saUID})
+		if err != nil {
+			_ = ownerSess.Close(ctx)
+			t.Fatalf("iter %d read owners: %v", iter, err)
+		}
+		ownerRec, err := ownerRes.Single(ctx)
+		_ = ownerSess.Close(ctx)
+		if err != nil {
+			t.Fatalf("iter %d read single owner row: %v", iter, err)
+		}
+		gotScopeID, _ := ownerRec.Get("scope_id")
+		gotScopeIDsRaw, _ := ownerRec.Get("scope_ids")
+		var gotScopeIDs []string
+		if rawList, ok := gotScopeIDsRaw.([]any); ok {
+			for _, item := range rawList {
+				if s, ok := item.(string); ok {
+					gotScopeIDs = append(gotScopeIDs, s)
+				}
 			}
 		}
-		if err := w.RetractScope(ctx, []string{scopeB}, evidence); err != nil {
-			t.Fatalf("iter %d retract B: %v", iter, err)
+		slices.Sort(gotScopeIDs)
+		wantScopeIDs := []string{scopeB, scopeC}
+		slices.Sort(wantScopeIDs)
+		if !slices.Equal(gotScopeIDs, wantScopeIDs) || (gotScopeID != scopeB && gotScopeID != scopeC) {
+			t.Fatalf("iter %d lost-update violation: scope_id=%v scope_ids=%v, want scope_id in %v and scope_ids=%v", iter, gotScopeID, gotScopeIDs, wantScopeIDs, wantScopeIDs)
 		}
-		if err := w.RetractScope(ctx, []string{scopeC}, evidence); err != nil {
-			t.Fatalf("iter %d retract C: %v", iter, err)
+		// Both B and C edges must survive, and retracting B then C must prune cleanly with zero orphans.
+		for _, check := range []string{scopeB, scopeC} {
+			got, err := exec.count(ctx, `MATCH (:SecretsIAMServiceAccount {uid: $uid})-[r:SECRETS_IAM_ASSUMES_IAM_ROLE]->() WHERE r.scope_id = $scope AND r.evidence_source = $evidence RETURN count(r)`,
+				map[string]any{"uid": saUID, "scope": check, "evidence": evidence})
+			if err != nil || got != 1 {
+				t.Fatalf("iter %d scope %s edge count = %d (err=%v), want 1", iter, check, got, err)
+			}
+		}
+		for _, scope := range []string{scopeB, scopeC} {
+			if err := w.RetractScope(ctx, []string{scope}, evidence); err != nil {
+				t.Fatalf("iter %d retract %s: %v", iter, scope, err)
+			}
 		}
 		saRemaining, err := exec.count(ctx, `MATCH (n:SecretsIAMServiceAccount {uid: $uid}) RETURN count(n)`, map[string]any{"uid": saUID})
 		if err != nil || saRemaining != 0 {
 			t.Fatalf("iter %d orphaned SA node after retracting A,B,C = %d (err=%v), want 0", iter, saRemaining, err)
 		}
 	}
+	t.Logf("contention 15/15 exact-owner assertions passed (transient_retries=%d)", retries.Load())
 }
 
 // TestSecretsIAMGraphWriterLiveScaledRetractProfile proves on a 2,000-node /
@@ -431,48 +444,42 @@ CREATE (n)-[:SECRETS_IAM_ASSUMES_IAM_ROLE {scope_id: scope, generation_id: 'g1',
 		t.Fatalf("seed 2000-node fixture: %v", err)
 	}
 
-	// Delete targetScope's edges, then PROFILE the primary node retract statement.
-	if err := exec.Execute(ctx, sourcecypher.Statement{
-		Cypher:     iam.RetractSecretsIAMAssumesIAMRoleEdgeCypher,
-		Parameters: map[string]any{"scope_id": targetScope, "evidence_source": evidence},
-	}); err != nil {
-		t.Fatalf("retract target edges before profile: %v", err)
-	}
+	// PROFILE both the edge retract and primary indexed node retract on targetScope.
 	sess := exec.driver.NewSession(ctx, neo4jdriver.SessionConfig{DatabaseName: exec.database})
 	defer func() { _ = sess.Close(ctx) }()
-	profileStart := time.Now()
-	res, err := sess.Run(ctx, "PROFILE "+iam.SecretsIAMServiceAccountNodeRetractCypher, map[string]any{
-		"scope_id": targetScope, "evidence_source": evidence,
-	})
-	if err != nil {
-		t.Fatalf("PROFILE primary node retract: %v", err)
-	}
-	summary, err := res.Consume(ctx)
-	if err != nil {
-		t.Fatalf("consume PROFILE summary: %v", err)
-	}
-	profileDur := time.Since(profileStart)
-	var ops []string
-	var totalHits int64
-	var walk func(p neo4jdriver.ProfiledPlan)
-	walk = func(p neo4jdriver.ProfiledPlan) {
-		if p == nil {
-			return
+	profileStmt := func(label, cypher string) string {
+		t.Helper()
+		started := time.Now()
+		res, err := sess.Run(ctx, "PROFILE "+cypher, map[string]any{"scope_id": targetScope, "evidence_source": evidence})
+		if err != nil {
+			t.Fatalf("PROFILE %s: %v", label, err)
 		}
-		ops = append(ops, fmt.Sprintf("%s(rows=%d,hits=%d)", p.Operator(), p.Records(), p.DbHits()))
-		totalHits += p.DbHits()
-		for _, child := range p.Children() {
-			walk(child)
+		summary, err := res.Consume(ctx)
+		if err != nil {
+			t.Fatalf("consume PROFILE %s: %v", label, err)
 		}
+		var ops []string
+		var totalHits int64
+		var walk func(p neo4jdriver.ProfiledPlan)
+		walk = func(p neo4jdriver.ProfiledPlan) {
+			if p == nil {
+				return
+			}
+			ops = append(ops, fmt.Sprintf("%s(rows=%d,hits=%d)", p.Operator(), p.Records(), p.DbHits()))
+			totalHits += p.DbHits()
+			for _, child := range p.Children() {
+				walk(child)
+			}
+		}
+		walk(summary.Profile())
+		planStr := strings.Join(ops, " -> ")
+		t.Logf("PROFILE %s (2000 nodes / 50 scopes): dur=%s total_hits=%d plan=%s", label, time.Since(started), totalHits, planStr)
+		return planStr
 	}
-	walk(summary.Profile())
-	planStr := strings.Join(ops, " -> ")
-	t.Logf("PROFILE primary node retract (2000 nodes / 50 scopes): dur=%s total_hits=%d plan=%s", profileDur, totalHits, planStr)
-	if !strings.Contains(planStr, "NodeIndexSeek") {
-		t.Fatalf("primary node retract did not use NodeIndexSeek on secrets_iam_service_account_scope_id: %s", planStr)
-	}
-	if strings.Contains(planStr, "NodeByLabelScan") {
-		t.Fatalf("primary node retract fell back to NodeByLabelScan: %s", planStr)
+	_ = profileStmt("edge retract", iam.RetractSecretsIAMAssumesIAMRoleEdgeCypher)
+	planStr := profileStmt("primary node retract", iam.SecretsIAMServiceAccountNodeRetractCypher)
+	if !strings.Contains(planStr, "NodeIndexSeek") || strings.Contains(planStr, "NodeByLabelScan") {
+		t.Fatalf("primary node retract did not use NodeIndexSeek cleanly: %s", planStr)
 	}
 
 	// Measure full 14-statement RetractScope on a second populated scope (40 nodes + 40 edges).
