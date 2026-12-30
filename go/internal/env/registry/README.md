@@ -78,7 +78,7 @@ correctly once the reference is removed.
 
 The checked-in reference is also guarded by
 `bash scripts/verify-env-registry-doc.sh` and its hermetic mirror
-`bash scripts/test-generate-env-registry-doc.sh`. The verifier fails when
+`bash scripts/tests/test-generate-env-registry-doc.sh`. The verifier fails when
 `docs/public/reference/env-registry.md` or any page under
 `docs/public/reference/env-registry/` is manually edited, missing, stale
 relative to `go/internal/env/registry`, or left over after the generator stopped

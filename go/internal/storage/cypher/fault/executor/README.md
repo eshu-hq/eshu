@@ -49,7 +49,7 @@ live proof; unit proof is the tagged tests in this directory.
   (`<sentinel>.once-fired`) both derive from the wiring's sentinel path, so
   the gate derives each from the fault-script path the same way; the
   Go/shell write-failure prefix mirror is pinned by
-  `scripts/test-verify-ifa-fault-injection.sh`.
+  `scripts/tests/test-verify-ifa-fault-injection.sh`.
 - `HoldFired()` turns true only after the hold marker write returns.
   A separate `holdEngaged` flag carries the one-winner CompareAndSwap, so an
   in-process observer that sees the hold as fired can read the marker, unless

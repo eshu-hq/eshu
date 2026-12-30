@@ -14,7 +14,7 @@ import unittest
 from unittest import mock
 
 LIB = pathlib.Path(__file__).parents[1] / "lib"
-ROOT = LIB.parents[2]
+ROOT = LIB.parents[1]
 sys.path.insert(0, str(LIB))
 
 import live_postgres_readiness_results as readiness  # noqa: E402

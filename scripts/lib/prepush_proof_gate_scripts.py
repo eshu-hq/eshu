@@ -3,39 +3,139 @@
 # Copyright (c) 2025-2026 eshu-hq
 #
 # Static companion-test reachability for scripts/ under scripts/tests/.
-# Reads only committed HEAD blobs via git ls-tree + batch_cat_file, ignores
-# shell comments and Python standalone string/docstring statements, and fails
-# closed on git or parse errors.
+# Reads only committed HEAD blobs via git ls-tree + batch_cat_file, extracts
+# only genuine source/exec/import/path-join edges (ignoring comments, heredocs,
+# diagnostic echo/printf/fail text, and non-path Python strings), prevents
+# cross-test bleed, and fails closed on git or parse errors.
 
 import ast
 import posixpath
 import re
 
-RE_SCRIPT_REF = re.compile(r"[A-Za-z0-9_./-]+\.(?:sh|py|go)\b")
-RE_SH_INLINE_COMMENT = re.compile(r"\s+#")
-RE_SH_VAR = re.compile(r"\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)")
+RE_EXACT_SCRIPT = re.compile(r"^(?:\.\./|[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.(?:sh|py)$")
+RE_SH_HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+RE_SH_INLINE_COMMENT = re.compile(r"(?:^|\s)#.*$")
+RE_SH_SOURCE = re.compile(r"^(?:source|\.)\s+(['\"]?)([^\s'\"#;&|)]+)\1(?:\s|\)|$)")
+RE_SH_VAR_ONLY = re.compile(r"^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$")
+RE_SH_EXEC = re.compile(
+    r"^(?:(?:env\s+(?:-[A-Za-z]+\s+|[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*|"
+    r"(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)+)?"
+    r"(?:bash|sh|python3|python)\s+(?:-[A-Za-z]+\s+)*)"
+    r"(['\"]?)([^\s'\"#;&|)]+)\1(?:\s|\)|$)"
+)
+RE_SH_ASSIGN = re.compile(
+    r"^(?:(?:local|readonly|export)\s+)?([A-Za-z_][A-Za-z0-9_]*)=(['\"]?)([^\s'\"#;&|)]+)\2$"
+)
+RE_SH_DIRECT = re.compile(
+    r"^(['\"]?)((?:\$\{?[A-Za-z_][A-Za-z0-9_]*\}?/)*[A-Za-z0-9_./-]+\.(?:sh|py))\1(?:\s|\)|$)"
+)
+RE_UNWRAP_DEFAULT = re.compile(r"^\$\{[A-Za-z_][A-Za-z0-9_]*:-(.+)\}$")
+RE_LEADING_VAR = re.compile(r"^(?:\$\{[A-Za-z_][A-Za-z0-9_]*(?:\[0\][^}]*)?\}|\$[A-Za-z_][A-Za-z0-9_]*)(/.*)$")
 SCRIPT_EXTS = (".sh", ".py", ".go")
+PY_PATH_FUNCS = frozenset(
+    {
+        "join",
+        "Path",
+        "PurePath",
+        "PurePosixPath",
+        "spec_from_file_location",
+        "run",
+        "Popen",
+        "check_call",
+        "check_output",
+        "call",
+    }
+)
 
 
-def _standalone_str_ids(tree):
-    ids = set()
-    for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Expr)
-            and isinstance(node.value, ast.Constant)
-            and isinstance(node.value.value, str)
-        ):
-            ids.add(id(node.value))
-    return ids
+def _clean_sh_token(raw):
+    tok = raw.strip().strip("'\"")
+    default_match = RE_UNWRAP_DEFAULT.match(tok)
+    if default_match:
+        tok = default_match.group(1)
+    for _ in range(2):
+        var_match = RE_LEADING_VAR.match(tok)
+        if not var_match:
+            break
+        tok = var_match.group(1).lstrip("/")
+    if "$" in tok or not RE_EXACT_SCRIPT.match(tok):
+        return None
+    return tok
 
 
-def _py_refs(text):
+def _sh_refs(text):
+    sourced, other = set(), set()
+    assigned, sourced_vars = {}, set()
+    heredoc_end = None
+    for raw in text.splitlines():
+        if heredoc_end is not None:
+            if raw.strip() == heredoc_end:
+                heredoc_end = None
+            continue
+        stripped = raw.lstrip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        hm = RE_SH_HEREDOC.search(stripped)
+        if hm:
+            heredoc_end = hm.group(2)
+            continue
+        code = RE_SH_INLINE_COMMENT.sub("", stripped).strip()
+        for part in re.split(r"\s*(?:;|&&|\|\|)\s*", code):
+            part = part.strip()
+            if not part:
+                continue
+            m = RE_SH_SOURCE.match(part)
+            if m:
+                vm = RE_SH_VAR_ONLY.match(m.group(2))
+                if vm:
+                    sourced_vars.add(vm.group(1))
+                else:
+                    tok = _clean_sh_token(m.group(2))
+                    if tok:
+                        sourced.add(tok)
+                continue
+            m = RE_SH_EXEC.match(part)
+            if m:
+                prefix = part.split(m.group(2), maxsplit=1)[0]
+                if re.search(r"\s-[A-Za-z]*n\b", prefix):
+                    continue
+                tok = _clean_sh_token(m.group(2))
+                if tok:
+                    other.add(tok)
+                continue
+            m = RE_SH_ASSIGN.match(part)
+            if m:
+                tok = _clean_sh_token(m.group(3))
+                if tok:
+                    assigned[m.group(1)] = tok
+                    other.add(tok)
+                continue
+            m = RE_SH_DIRECT.match(part)
+            if m:
+                tok = _clean_sh_token(m.group(2))
+                if tok:
+                    other.add(tok)
+    for var in sourced_vars:
+        if var in assigned:
+            sourced.add(assigned[var])
+    return sourced, other
+
+
+def _iter_str_args(node):
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        yield node.value
+    elif isinstance(node, (ast.List, ast.Tuple)):
+        for elt in node.elts:
+            if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
+                yield elt.value
+
+
+def _py_refs(text, imports_only=False):
     mods, files = set(), set()
     try:
         tree = ast.parse(text)
     except (SyntaxError, ValueError, RecursionError):
         return mods, files
-    skip_ids = _standalone_str_ids(tree)
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -47,27 +147,31 @@ def _py_refs(text):
                 mods.add(node.module.split(".")[0])
                 for alias in node.names:
                     mods.add(f"{node.module}.{alias.name}")
-        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-            if id(node) in skip_ids:
-                continue
-            for match in RE_SCRIPT_REF.findall(node.value):
-                files.add(match)
+        elif not imports_only and isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+            if isinstance(node.right, ast.Constant) and isinstance(node.right.value, str):
+                if RE_EXACT_SCRIPT.match(node.right.value):
+                    files.add(node.right.value)
+        elif not imports_only and isinstance(node, ast.Call):
+            fn = node.func
+            name = fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else "")
+            if name in PY_PATH_FUNCS:
+                for arg in node.args:
+                    for val in _iter_str_args(arg):
+                        if RE_EXACT_SCRIPT.match(val):
+                            files.add(val)
+    if not imports_only:
+        for node in tree.body:
+            if (
+                isinstance(node, ast.Assign)
+                and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, str)
+                and RE_EXACT_SCRIPT.match(node.value.value)
+            ):
+                files.add(node.value.value)
     return mods, files
 
 
-def _sh_refs(text):
-    files = set()
-    for raw in text.splitlines():
-        stripped = raw.lstrip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        code = RE_SH_VAR.sub("", RE_SH_INLINE_COMMENT.split(stripped, maxsplit=1)[0])
-        for match in RE_SCRIPT_REF.findall(code):
-            files.add(match)
-    return files
-
-
-def filter_scripts_test_covered(repo_dir, uncovered, test_files, run_git, batch_cat_file, max_depth=3):
+def filter_scripts_test_covered(repo_dir, uncovered, test_files, run_git, batch_cat_file, max_depth=2):
     """Drop uncovered scripts/ files statically referenced by changed scripts/tests/ files."""
     seed_tests = [t for t in test_files if t.startswith("scripts/tests/")]
     if not seed_tests or not any(u.startswith("scripts/") for u in uncovered):
@@ -112,7 +216,7 @@ def filter_scripts_test_covered(repo_dir, uncovered, test_files, run_git, batch_
 
     reached = set(seed_tests)
     frontier = set(seed_tests)
-    for _ in range(max_depth):
+    for depth in range(max_depth):
         if not frontier:
             break
         nxt = set()
@@ -120,20 +224,51 @@ def filter_scripts_test_covered(repo_dir, uncovered, test_files, run_git, batch_
             text = all_scripts.get(rel, "")
             if not text:
                 continue
+            is_test = rel.startswith("scripts/tests/")
             if rel.endswith(".py"):
-                mods, ftoks = _py_refs(text)
+                mods, ftoks = _py_refs(text, imports_only=(not is_test))
                 for mod in mods:
                     for target in by_pymod.get(mod, ()):
-                        if target not in reached:
+                        if not target.startswith("scripts/tests/") and target not in reached:
+                            reached.add(target)
+                            nxt.add(target)
+                for tok in ftoks:
+                    for target in resolve_token(tok, rel):
+                        if not target.startswith("scripts/tests/") and target not in reached:
                             reached.add(target)
                             nxt.add(target)
             else:
-                ftoks = _sh_refs(text)
-            for tok in ftoks:
-                for target in resolve_token(tok, rel):
-                    if target not in reached:
-                        reached.add(target)
-                        nxt.add(target)
+                sourced, other = _sh_refs(text)
+                for tok in sourced:
+                    for target in resolve_token(tok, rel):
+                        if target.startswith("scripts/tests/") and not (is_test and depth == 0):
+                            continue
+                        if target not in reached:
+                            reached.add(target)
+                            nxt.add(target)
+                if is_test:
+                    for tok in other:
+                        for target in resolve_token(tok, rel):
+                            if target.startswith("scripts/tests/"):
+                                continue
+                            if target not in reached:
+                                reached.add(target)
+                                nxt.add(target)
         frontier = nxt
+
+    # Bounded pure-Python AST import closure for reached scripts/lib/*.py modules.
+    py_frontier = {p for p in reached if p.endswith(".py") and not p.startswith("scripts/tests/")}
+    for _ in range(2):
+        if not py_frontier:
+            break
+        nxt_py = set()
+        for rel in py_frontier:
+            mods, _ = _py_refs(all_scripts.get(rel, ""), imports_only=True)
+            for mod in mods:
+                for target in by_pymod.get(mod, ()):
+                    if not target.startswith("scripts/tests/") and target not in reached:
+                        reached.add(target)
+                        nxt_py.add(target)
+        py_frontier = nxt_py
 
     return [u for u in uncovered if u not in reached]

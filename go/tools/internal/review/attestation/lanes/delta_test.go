@@ -96,6 +96,8 @@ func TestTierSRedCases(t *testing.T) {
 		{"line inserted between two checks", map[string]string{"scripts/tests/test-guard.sh": "set -euo pipefail\ncheck_one\ntrue\ncheck_two\n"}, "inside an existing test-class file"},
 		{"insert at the very top of a test file", map[string]string{"go/pkg/pkg_test.go": "// note\npackage pkg\n\nfunc TestA() {\n\tassert(1)\n\tassert(2)\n}\n"}, "inside an existing test-class file"},
 		{"deleted golden line", map[string]string{"go/pkg/testdata/golden.txt": "one\n"}, "deletes a line"},
+		{"deleted line in relocated scripts/tests JSON fixture", map[string]string{"scripts/tests/test-fixture.json": "{\n}\n"}, "deletes a line"},
+		{"modified line in relocated scripts/tests YAML fixture", map[string]string{"scripts/tests/test-fixture.yaml": "schema: v1\nrequired: false\n"}, "deletes a line"},
 		{"binary", map[string]string{"data/blob.json": "a\x00b\n"}, "binary"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

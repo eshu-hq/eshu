@@ -57,7 +57,7 @@ class ShardContractTest(unittest.TestCase):
 
     def test_failed_package_upload_includes_hidden_streams(self) -> None:
         """Keep failure logs discoverable without widening the upload path."""
-        workflow = (SCRIPT.parents[3] / ".github/workflows/live-postgres.yml").read_text(
+        workflow = (SCRIPT.parents[2] / ".github/workflows/live-postgres.yml").read_text(
             encoding="utf-8")
         owner = workflow.split("\n  live-postgres-readiness-shards:\n", 1)[1]
         owner = owner.split("\n  live-postgres-readiness:\n", 1)[0]
@@ -65,7 +65,7 @@ class ShardContractTest(unittest.TestCase):
         self.assertEqual(owner.count(marker), 1)
         step = owner.split(marker, 1)[1].split("\n      - name:", 1)[0]
         self.assertIn("        uses: ./.github/actions/retry-upload-artifact\n", step)
-        wrapper = (SCRIPT.parents[3] / ".github/actions/retry-upload-artifact/action.yml").read_text(
+        wrapper = (SCRIPT.parents[2] / ".github/actions/retry-upload-artifact/action.yml").read_text(
             encoding="utf-8")
         uses = re.findall(r"(?m)^      uses: (\S+)\n", wrapper)
         self.assertEqual(

@@ -368,6 +368,48 @@ test_scripts_tests_reachability() {
   printf 'bash other/dir/demo-helper.sh\n' >"${dir}/scripts/tests/test-wrong-dir.sh"
   commit_all "${dir}" "wrong directory prefix ref"
   expect_fail "${dir}" "${out}" "mismatched directory prefix fails closed" "[FAIL] focused-tests" "scripts/lib/demo-helper.sh"
+
+  # RED 5: cross-test bleed via exec/printf to another test file fails closed.
+  dir="${tmp_root}/scripts-ref-cross-test-fail" out="${tmp_root}/scripts-ref-cross-test-fail.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/scripts/lib" "${dir}/scripts/tests"
+  printf 'helper_fn() { echo ok; }\n' >"${dir}/scripts/lib/demo-helper.sh"
+  printf 'source "${repo}/scripts/lib/demo-helper.sh"\n' >"${dir}/scripts/tests/test-real-owner.sh"
+  git_in "${dir}" add . && git_in "${dir}" commit -q -m "base" && git_in "${dir}" update-ref refs/remotes/origin/main HEAD
+  printf 'helper_fn() { echo changed; }\n' >"${dir}/scripts/lib/demo-helper.sh"
+  printf 'bash scripts/tests/test-real-owner.sh\nprintf "ok" >"${tmp}/scripts/tests/test-real-owner.sh"\n' >"${dir}/scripts/tests/test-unrelated-caller.sh"
+  commit_all "${dir}" "cross-test bleed spoof"
+  expect_fail "${dir}" "${out}" "cross-test bleed fails closed" "[FAIL] focused-tests" "scripts/lib/demo-helper.sh"
+
+  # RED 6: shell echo/fail/printf diagnostic text and heredoc mentions fail closed.
+  dir="${tmp_root}/scripts-ref-sh-diag-fail" out="${tmp_root}/scripts-ref-sh-diag-fail.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/scripts/lib" "${dir}/scripts/tests"
+  printf 'helper_fn() { echo ok; }\n' >"${dir}/scripts/lib/demo-helper.sh"
+  cat >"${dir}/scripts/tests/test-diag-spoof.sh" <<'EOF'
+echo "see scripts/lib/demo-helper.sh"
+printf 'scripts/lib/demo-helper.sh\n'
+fail "broken demo-helper.sh"
+cat <<'INNER'
+source scripts/lib/demo-helper.sh
+INNER
+EOF
+  commit_all "${dir}" "shell diagnostic and heredoc spoof"
+  expect_fail "${dir}" "${out}" "shell diagnostic/heredoc mention fails closed" "[FAIL] focused-tests" "scripts/lib/demo-helper.sh"
+
+  # RED 7: non-standalone Python string constants (assign/assert/print) fail closed.
+  dir="${tmp_root}/scripts-ref-py-str-fail" out="${tmp_root}/scripts-ref-py-str-fail.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/scripts/lib" "${dir}/scripts/tests"
+  printf 'VAL = 1\n' >"${dir}/scripts/lib/demo_py_mod.py"
+  cat >"${dir}/scripts/tests/test-py-str-spoof.py" <<'EOF'
+def check():
+    msg = "see scripts/lib/demo_py_mod.py"
+    print("scripts/lib/demo_py_mod.py")
+    assert "demo_py_mod.py" in msg
+EOF
+  commit_all "${dir}" "python non-standalone string spoof"
+  expect_fail "${dir}" "${out}" "python non-standalone string fails closed" "[FAIL] focused-tests" "scripts/lib/demo_py_mod.py"
 }
 
 test_equiv_go_doc_only_namespace() {

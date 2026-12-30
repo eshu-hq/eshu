@@ -69,7 +69,11 @@ mint refuses under it.
 
 A push that does not verify against a receipt can still go through one of two
 doors, both described in their own packages: a receipt-less lane proven from git
-objects (`lanes/README.md`) or one spent owner order (`orders/README.md`). When
+objects (`lanes/README.md`) or one spent owner order (`orders/README.md`). Under
+`specs/review-lanes.v1.yaml`, all files under `scripts/tests/` (self-tests,
+`suites/`, and relocated JSON/YAML/text fixtures) are classified as append-only
+`test_class` on Tier S, while gate-named paths stay in `excluded_paths` via
+`gate_roots`. When
 both fail the hook refuses and prints each lane's first failing criterion, the
 `push it` phrase and the terminal command that mints an order.
 

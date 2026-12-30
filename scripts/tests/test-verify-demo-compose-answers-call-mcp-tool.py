@@ -130,7 +130,7 @@ class MCPAnswerExtractionTest(unittest.TestCase):
             fixture.write_text("{invalid:" + sentinel, encoding="utf-8")
             environment = os.environ.copy()
             environment["ESHU_MCP_FIXTURE"] = str(fixture)
-            environment["ESHU_REPO_ROOT"] = str(WRAPPER.parents[2])
+            environment["ESHU_REPO_ROOT"] = str(WRAPPER.parents[1])
             completed = subprocess.run(
                 [
                     "bash",
@@ -186,7 +186,7 @@ class MCPAnswerExtractionTest(unittest.TestCase):
             fixture.write_text(json.dumps(document), encoding="utf-8")
             environment = os.environ.copy()
             environment["ESHU_MCP_FIXTURE"] = str(fixture)
-            environment["ESHU_REPO_ROOT"] = str(WRAPPER.parents[2])
+            environment["ESHU_REPO_ROOT"] = str(WRAPPER.parents[1])
             completed = subprocess.run(
                 [
                     "bash",

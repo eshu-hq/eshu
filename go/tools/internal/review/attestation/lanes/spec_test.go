@@ -74,6 +74,10 @@ func TestLaneSpecPathClasses(t *testing.T) {
 		{SpecPath, true, true, false},
 		{"scripts/tests/test-thing.sh", true, false, true},
 		{"scripts/tests/suites/test-live-thing.sh", true, false, true},
+		{"scripts/tests/test-fixture.json", true, false, true},
+		{"scripts/tests/test-fixture.yaml", true, false, true},
+		{"scripts/tests/test-fixture.yml", true, false, true},
+		{"scripts/tests/test-fixture.txt", false, false, true},
 		{"scripts/dev/pre-existing-not-hook.sh", true, true, false},
 	} {
 		if got := spec.TierS.FileClasses.matches(tc.path); got != tc.class {

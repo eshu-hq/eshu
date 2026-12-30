@@ -87,9 +87,12 @@ func TestCommittedRegistrySelfTestHarnessInputsAreCovered(t *testing.T) {
 			"scripts/tests/test-verify-payload-usage-manifest.sh",
 		},
 	}
-	goalHookCases, err := filepath.Glob(filepath.Join(repoRoot, "scripts", "test-goal-*cases*.sh"))
+	goalHookCases, err := filepath.Glob(filepath.Join(repoRoot, "scripts", "tests", "test-goal-*cases*.sh"))
 	if err != nil {
 		t.Fatalf("glob goal hook cases: %v", err)
+	}
+	if len(goalHookCases) == 0 {
+		t.Fatal("glob goal hook cases matched 0 files under scripts/tests/")
 	}
 	appendRepoPaths(cases, "agent-canon", repoRoot, goalHookCases)
 	cases["parser-relationship-kit"] = append(cases["parser-relationship-kit"],
