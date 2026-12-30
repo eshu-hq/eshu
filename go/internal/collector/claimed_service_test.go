@@ -408,3 +408,20 @@ func (e retryAfterCollectFailure) Error() string {
 func (e retryAfterCollectFailure) RetryAfterDelay() time.Duration {
 	return e.delay
 }
+
+func TestClaimedServicePacingGrantDeferralNilWhenUnconfigured(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.April, 20, 22, 45, 0, 0, time.UTC)
+	claim := testWorkflowClaim("item-pacing-nil", now)
+	service := testClaimedService(now, claim, scope.CollectorGit, &stubClaimStore{}, &stubClaimedSource{}, &stubClaimedCommitter{})
+	selector := workflow.ClaimSelector{
+		CollectorKind:       scope.CollectorGit,
+		CollectorInstanceID: "inst-1",
+		OwnerID:             "owner-1",
+		ClaimID:             "claim-1",
+	}
+	if got := service.pacingGrantDeferral(context.Background(), selector); got != nil {
+		t.Fatalf("pacingGrantDeferral(unconfigured) = %+v, want nil", got)
+	}
+}
