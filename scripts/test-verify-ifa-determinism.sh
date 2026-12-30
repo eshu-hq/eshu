@@ -43,7 +43,7 @@ teeth_cases_lib="${repo_root}/scripts/lib/test-ifa-determinism-teeth-cases.sh"; 
 # internal source + totality check), so it is declared once here at
 # top level rather than locally in either consumer.
 registry_family_lib="${repo_root}/scripts/lib/ifa_family_registry.sh"
-workflow="${repo_root}/.github/workflows/ifa-determinism-gate.yml"
+workflow="${repo_root}/.github/workflows/ifa-proofs.yml"
 registry_root="${repo_root}/specs/ci-gates.v1.yaml"
 registry="$(mktemp)"
 # shellcheck source=scripts/lib/ci-gates-resolved-fixtures.sh

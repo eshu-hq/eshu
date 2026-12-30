@@ -1,6 +1,6 @@
 # Main Health Watcher
 
-`.github/workflows/main-health.yml` tells the team when `main` is red. Before it
+`.github/workflows/health-alarms.yml` tells the team when `main` is red. Before it
 existed, a required workflow could fail on `main` after two green pull requests
 merged and nobody was told: a guard-test red stayed open for 4h44m and was found
 by PR authors, and the scheduled ruleset verifier failed on every run with no
@@ -8,9 +8,8 @@ owner (#7111).
 
 ## What it does
 
-After a required workflow completes on `main`, and every 6 hours as a
-backstop, the watcher judges the newest commit on `main` (never the commit of
-whichever workflow woke it up) and publishes a `main-health` commit status:
+On a 15-minute schedule (`*/15 * * * *`) or manual dispatch, the watcher judges
+the newest commit on `main` and publishes a `main-health` commit status:
 
 | Verdict | Condition | Issue | Status |
 | --- | --- | --- | --- |
@@ -135,8 +134,8 @@ the pending slot and evicted a queued live evaluation. Neither that nor the
 fix was measured. Setting the group on the job rests on an assumption: that
 GitHub evaluates a job's `if:` before placing the job in its concurrency
 group, so a skipped job never takes the pending slot. If that assumption is
-wrong, the cost is bounded. The evicted evaluation is replaced by the next
-required-workflow completion on `main`, or at the latest by the 6-hour cron.
+wrong, the cost is bounded. The evicted evaluation is replaced at the latest by
+the next 15-minute cron (`*/15 * * * *`).
 Every evaluation judges the current tip, so no verdict stays stuck. Live
 evaluations never cancel each other in progress. A newer pending live evaluation replaces an older pending one, and
 both judge the current tip of `main` when they start. A dry-run dispatch uses
@@ -146,12 +145,12 @@ a separate group, so it cannot evict or wait behind a live run.
 those for pull requests and the merge queue, reports `head_branch: main`; about
 18 a minute were measured. Its scheduled ruleset verification (cron
 `17 */6 * * *`) is read on every evaluation, and the watcher's own schedule
-(`47 */6 * * *`) runs 30 minutes after it.
+(`*/15 * * * *`) picks up each new result within 15 minutes.
 
-The job guard is an allow-list. Only the schedule, a manual dispatch, or a
-completed `push`, `schedule`, or `workflow_run` run of `main` in this
-repository wakes the watcher. The mirror evaluates the guard against fork,
-pull-request, `pull_request_target`, `issue_comment`, and merge-queue contexts.
+The job guard is an allow-list. Only the `*/15 * * * *` schedule or a manual
+dispatch (`inputs.task` set to `all` or `main-health`) wakes the `watch` job.
+The mirror evaluates the guard against fork, pull-request,
+`pull_request_target`, `issue_comment`, and merge-queue contexts.
 
 Every GitHub call in the script goes through three read helpers or the one
 `write` helper, and `write` returns before calling `gh` in dry-run mode. The
@@ -160,12 +159,13 @@ open, update, duplicate-close, close, and status paths.
 
 ## Where the required workflows come from
 
-Nothing is listed in the script. The required workflows are the watcher's own
-wake list: `.github/workflows/main-health.yml` `on.workflow_run.workflows`,
-read by `required_workflows` in `scripts/lib/main-health-policy.sh`.
-`workflow_run` cannot take a computed list, so the watcher workflow repeats
-the names, and the wake list is the judged list. The mirror below fails when
-that list differs from the list the script judges
+Nothing is listed in the script. The required workflows come from
+`env.MAIN_HEALTH_WORKFLOWS` in `.github/workflows/health-alarms.yml`, read by
+`required_workflows` in `scripts/lib/main-health-policy.sh`.
+(`on.workflow_run.workflows` lists only `Build Test` to trigger the sibling
+`alarm` job (`dirgate-main-alarm`); `watch` runs on the `*/15 * * * *` schedule and
+manual dispatch.) The mirror below fails when that list differs from the list
+the script judges
 (`scripts/ci/main-health.sh --print-required`), when a judged name is not a
 real workflow file's `.name`, or when it names `Required Gates` itself. The
 sentinel is the registry's required-status workflow file
@@ -198,8 +198,8 @@ and how many calls one evaluation makes. It is registered as the
 
 The mirror cannot prove GitHub's behavior: the shape of the live API payloads,
 whether the workflow token may pin an issue, or that `workflow_run` fires. After
-merge, run `Main Health` from the Actions tab (`Run workflow`; `dry_run` is on by
-default). The log prints the decision line
+merge, run `Health Alarms` from the Actions tab (`Run workflow`, selecting
+`task` `main-health` or `all`; `dry_run` is on by default). The log prints the decision line
 `main-health: sha=... state=... action=...` and each `DRY-RUN would:` write
 without making one. Then run it once with `dry_run` off on a red `main` (or after
 a deliberately red commit) to see the issue and status appear.

@@ -10,7 +10,7 @@ import (
 )
 
 // ifGatedWorkflow builds a workflow in the shape test.yml / security-scan.yml /
-// mcp-schema-drift.yml actually use: a `changes` job running
+// contracts.yml actually use: a `changes` job running
 // dorny/paths-filter, and a real job selected by an `if:` referencing that
 // job's output, rather than by the append_gate matrix dispatch that
 // static-contract-gates.yml uses.

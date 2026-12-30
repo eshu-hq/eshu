@@ -203,7 +203,7 @@ the narrower `-mode product-claims`, and both call the identical
 `checkProductClaims` code path, so they can never disagree on what counts as a
 finding:
 
-- **MCP Schema Drift** (`mcp-schema-drift.yml`) runs the full `-mode docs` scan
+- **MCP schema drift jobs** (`contracts.yml`) run the full `-mode docs` scan
   — capability-state markers, collector-state markers, and the product claim
   ledger — on every PR, so drift caused by a code change (not just a docs
   change) is always caught.
@@ -219,7 +219,7 @@ finding:
 Previously, the product-claim-ledger workflow ran `-mode docs` twice per
 invocation (once without live checks, once with), duplicating its own
 capability-state/collector-state scan on top of the identical scan
-mcp-schema-drift.yml already ran. The narrower mode removes both repeats
+contracts.yml already ran. The narrower mode removes both repeats
 without dropping any check: `-mode docs` still runs, still deterministic,
 still catches everything it caught before.
 

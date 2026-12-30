@@ -37,10 +37,10 @@ gates:
     tier: ci-heavy
     blocking: false
     triggers:
-      - ".github/workflows/ghcr-buildcache-prune.yml"
+      - ".github/workflows/maintenance-scheduled.yml"
       - "scripts/ci/prune-ghcr-buildcache.sh"
     ci:
-      workflow: ghcr-buildcache-prune.yml
+      workflow: maintenance-scheduled.yml
       job: "GHCR build cache prune"
     requirements:
       - credentials
@@ -104,3 +104,138 @@ gates:
     requirements: []
     ci_only_reason: ""
     hook_id: agent-doc-refs
+
+  # Owner rows for advisory/manual jobs that moved into gate-owned
+  # consolidated workflows in #13612. They were non_gate_workflows as
+  # standalone files; the rows keep each job a deliberate advisory decision
+  # for the job-ownership drift check instead of an unowned job.
+  - id: ifa-two-stacks-trial-run
+    name: Ifá two-stacks A/B trial (manual)
+    category: exactness
+    layer: secondary
+    purpose: "Manual workflow_dispatch A/B trial measuring 1-stack vs 2-stacks-per-runner fault-injection execution for #8791; evidence only."
+    tier: manual
+    blocking: false
+    triggers:
+      - ".github/workflows/ifa-proofs.yml"
+    ci:
+      workflow: ifa-proofs.yml
+      job: "two-stacks A/B trial (ubuntu-24.04)"
+    requirements:
+      - go
+    ci_only_reason: "manual dispatch benchmark only; never a PR or main-push acceptance gate"
+
+  - id: live-postgres-readiness-run
+    name: Live PostgreSQL readiness (4-hourly)
+    category: exactness
+    layer: secondary
+    purpose: "4-hourly/manual deep PostgreSQL readiness EXPLAIN and correctness proofs; hermetic and shard legs feed this aggregate."
+    tier: ci-heavy
+    blocking: false
+    triggers:
+      - ".github/workflows/live-postgres.yml"
+    ci:
+      workflow: live-postgres.yml
+      job: "live-postgres-readiness (postgres18)"
+      check_names:
+        - "live-postgres-readiness (postgres18)"
+        - "live-postgres-readiness plan"
+        - "live-postgres-readiness-shards"
+    requirements:
+      - go
+    ci_only_reason: "scheduled/manual only; moved off per-PR and per-push main runs to eliminate CI burn and broken-window advisory noise"
+
+  - id: live-postgres-readiness-hermetic-run
+    name: Live PostgreSQL readiness hermetic (4-hourly)
+    category: exactness
+    layer: secondary
+    purpose: "Hermetic readiness registration checks that accompany the 4-hourly live PostgreSQL readiness proofs."
+    tier: ci-heavy
+    blocking: false
+    triggers:
+      - ".github/workflows/live-postgres.yml"
+    ci:
+      workflow: live-postgres.yml
+      job: "live-postgres-readiness hermetic"
+    requirements:
+      - go
+    ci_only_reason: "scheduled/manual only, alongside the readiness aggregate; never a PR or main-push acceptance gate"
+
+  - id: postgres-scheduled-live-run
+    name: Scheduled PostgreSQL live proofs (daily)
+    category: exactness
+    layer: secondary
+    purpose: "Daily/manual PostgreSQL live proof enrollment; the scheduled legs feed this aggregate."
+    tier: ci-heavy
+    blocking: false
+    triggers:
+      - ".github/workflows/live-postgres.yml"
+      - "scripts/lib/postgres_scheduled_*.py"
+      - "scripts/lib/reducer_contention_*.py"
+    ci:
+      workflow: live-postgres.yml
+      job: "scheduled-aggregate"
+      check_names:
+        - "scheduled-aggregate"
+        - "scheduled-setup"
+        - "scheduled-freshness-scale"
+        - "scheduled-freshness-a"
+        - "scheduled-freshness-b"
+        - "scheduled-ack"
+        - "scheduled-bulk"
+        - "scheduled-storage"
+        - "scheduled-readiness"
+    requirements:
+      - go
+    ci_only_reason: "scheduled verification, not a PR or merge gate pending repeated cost evidence"
+
+  - id: live-postgres-readiness-calibration-run
+    name: Live PostgreSQL readiness calibration (manual)
+    category: exactness
+    layer: secondary
+    purpose: "Manual fixed eight-shard calibration for the readiness suite; the shard legs feed this coverage job."
+    tier: manual
+    blocking: false
+    triggers:
+      - ".github/workflows/live-postgres.yml"
+    ci:
+      workflow: live-postgres.yml
+      job: "readiness-calibration coverage"
+      check_names:
+        - "readiness-calibration coverage"
+        - "calibration-shards"
+    requirements:
+      - go
+    ci_only_reason: "manual calibration evidence only; never a PR or main-push acceptance gate"
+
+  - id: code-coverage-report-run
+    name: Code coverage report (nightly)
+    category: exactness
+    layer: secondary
+    purpose: "Nightly/manual advisory Go coverage report and whole-module floor ranking; its static mirror leg feeds this job."
+    tier: ci-heavy
+    blocking: false
+    triggers:
+      - ".github/workflows/maintenance-scheduled.yml"
+    ci:
+      workflow: maintenance-scheduled.yml
+      job: "Generate Go code coverage report"
+    requirements:
+      - go
+    ci_only_reason: "scheduled/manual advisory report only; moved off per-PR and per-push main runs"
+
+  - id: go-race-cache-warm-run
+    name: Go race cache warm (main push)
+    category: exactness
+    layer: secondary
+    purpose: "Deterministically populates the shared gobuildrace-v2 GOCACHE entry on main pushes for test.yml go-race shards (#11550)."
+    tier: ci-heavy
+    blocking: false
+    triggers:
+      - ".github/workflows/maintenance-scheduled.yml"
+    ci:
+      workflow: maintenance-scheduled.yml
+      job: "Warm Go race build cache"
+    requirements:
+      - go
+    ci_only_reason: "main-push-only cache warmer; never a PR gate, self-test and parity checks run in test.yml"

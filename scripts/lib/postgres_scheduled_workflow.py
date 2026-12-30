@@ -13,7 +13,7 @@ from postgres_scheduled_contract import (
 )
 from postgres_scheduled_envs import GROUP_EXTRA_ENVS
 
-ROOT_KEYS = frozenset({"name", "on", "permissions", "concurrency", "jobs"})
+ROOT_KEYS = frozenset({"name", "on", "permissions", "concurrency", "env", "jobs"})
 JOB_KEYS = frozenset({"if", "runs-on", "timeout-minutes", "services", "steps", "needs"})
 STEP_KEYS = frozenset({"uses", "with", "run", "env", "working-directory", "if"})
 
@@ -21,7 +21,8 @@ STEP_KEYS = frozenset({"uses", "with", "run", "env", "working-directory", "if"})
 # scripts/lib/cgo-cflags.sh and reducer_contention_events.CGO_ENV_STANZA, the same
 # pattern). It cannot change job activation; any other env key still fails closed.
 CGO_ENV_STANZA = re.compile(
-    r'(?m)^(?:#.*\n)*env:\n  CGO_CFLAGS: "-O2 -g -std=gnu17"\n(?:\n|(?=\S))'
+    r'(?m)^(?:#.*\n)*env:\n  CGO_CFLAGS: "-O2 -g -std=gnu17"\n'
+    r'  ESHU_LIVE_POSTGRES_IMAGE: ghcr\.io/eshu-hq/ci-postgres-bookworm@sha256:[0-9a-f]+\n(?:\n|(?=\S))'
 )
 
 
@@ -201,7 +202,7 @@ def verify_canonical_workflow(workflow: str) -> None:
     """Reject alternate activation or failure-suppression keys in owned jobs."""
     workflow = without_cgo_env(workflow)
     root = canonical_keys(workflow, 0, ROOT_KEYS)
-    if (set(root) != ROOT_KEYS or root["on"] != "on:"
+    if (set(root) != ROOT_KEYS - {"env"} or root["on"] != "on:"
             or root["jobs"] != "jobs:" or root["permissions"] != "permissions:"
             or root["concurrency"] != "concurrency:"
             or workflow.count("permissions:\n  contents: read\n") != 1):
@@ -216,24 +217,34 @@ def verify_canonical_workflow(workflow: str) -> None:
     if (not concurrency or canonical_keys(
             concurrency.group(1), 2, concurrency_keys
         ) != {
-            "group": "  group: postgres-scheduled-live-${{ github.event_name }}-${{ github.ref }}",
+            "group": "  group: live-postgres-${{ github.event_name }}-${{ github.ref }}",
             "cancel-in-progress": "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
         }):
         raise ValueError("non-fail-closed workflow PR concurrency")
     blocks = job_blocks(workflow)
-    if list(blocks) != list(JOB_ORDER):
+    # Consolidated in live-postgres.yml (#13612): other lanes share the file;
+    # the reviewed scheduled jobs must stay in JOB_ORDER relative order.
+    if [job for job in blocks if job in JOB_ORDER] != list(JOB_ORDER):
         raise ValueError("non-fail-closed workflow job header")
-    for job, block in blocks.items():
+    for job, block in ((j, blocks[j]) for j in JOB_ORDER):
         keys = canonical_keys(block, 4, JOB_KEYS)
-        condition = ("    if: ${{ github.event_name != 'pull_request' || "
-                     f"contains(fromJSON(inputs.plan_jobs || '[]'), '{job}') }}}}")
+        if job == "scheduled-aggregate":
+            condition = ("    if: ${{ github.event.schedule == '35 4 * * *' || "
+                         "(github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-aggregate')) || "
+                         "(github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled')) }}")
+        else:
+            condition = ("    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event.schedule == '35 4 * * *' || "
+                         f"(github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), '{job}') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || "
+                         "(github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled'))) }}")
         if keys.get("if") != condition:
             raise ValueError(f"conditional scheduled live job: {job}")
         if keys.get("runs-on") != "    runs-on: ubuntu-24.04":
             raise ValueError(f"non-fail-closed workflow runner: {job}")
         if job in SERVICE_JOBS:
-            if set(keys) != {"if", "runs-on", "timeout-minutes", "services", "steps"}:
+            if set(keys) != {"if", "runs-on", "timeout-minutes", "services", "steps", "needs"}:
                 raise ValueError(f"non-fail-closed workflow job: {job}")
+            if keys.get("needs") != "    needs: [changes]":
+                raise ValueError(f"non-fail-closed workflow needs: {job}")
             if block.count("    services:\n") != 1:
                 raise ValueError(f"non-fail-closed workflow services: {job}")
             svc = block.split("    services:\n", 1)[1].split("    steps:\n", 1)[0]
@@ -294,7 +305,7 @@ def verify_trigger(workflow: str, inventory: dict[str, dict[str, object]],
     if not match:
         raise ValueError("scheduled workflow event block missing")
     events = re.findall(r"(?m)^  ([a-z_]+):", match.group(1))
-    if len(events) != 3 or set(events) != {"schedule", "workflow_dispatch", "workflow_call"}:
+    if len(events) != 4 or set(events) != {"schedule", "workflow_dispatch", "workflow_call", "push"}:
         raise ValueError("scheduled workflow PR events changed")
     if not re.search(r"(?m)^    - cron: '35 4 \* \* \*'$", match.group(1)):
         raise ValueError("scheduled workflow cadence missing")
@@ -303,23 +314,38 @@ def verify_trigger(workflow: str, inventory: dict[str, dict[str, object]],
     active = [line for line in fragment.splitlines()
               if line.strip() and not line.lstrip().startswith("#")]
     paths = sorted(pr_paths | set(inventory))
-    expected = ["schema_version: 1", "workflows:",
-                "- file: postgres-scheduled-live.yml",
-                "  name: Scheduled PostgreSQL Live Proofs", "  synchronize: true",
-                "  branches:", "  - main", "  paths:",
-                *(f"  - {path}" for path in paths), "  jobs:",
-                *(f"  - {job}" for job in sorted(JOB_ORDER)), "  job_names: {}"]
-    if active != expected:
+    # Consolidated fragment (#13612): it also enrolls the migrations lane, so
+    # the scheduled enrollment must be an exact subset, not the whole file.
+    for header in ("schema_version: 1", "workflows:", "- file: live-postgres.yml",
+                   "  name: Live Postgres", "  synchronize: true",
+                   "  branches:", "  - main", "  paths:", "  jobs:"):
+        if header not in active:
+            raise ValueError("scheduled workflow PR paths or branches differ from exact enrollment")
+    frag_paths = {line[4:] for line in active[active.index("  paths:") + 1:active.index("  jobs:")]
+                  if line.startswith("  - ")}
+    if frag_paths & {"go/**", "**"}:
         raise ValueError("scheduled workflow PR paths or branches differ from exact enrollment")
-    group = "  group: postgres-scheduled-live-${{ github.event_name }}-${{ github.ref }}"
+    if not set(paths) <= frag_paths:
+        raise ValueError("scheduled workflow PR paths or branches differ from exact enrollment")
+    sched_m = re.search(r"(?ms)^            scheduled:\n((?:              - [^\n]+\n)+)", workflow)
+    wf_sched = ({ln.strip()[2:].strip("'\"") for ln in sched_m.group(1).splitlines()}
+                if sched_m else set())
+    if not set(paths) <= wf_sched:
+        raise ValueError("scheduled workflow changes.filters.scheduled differs from exact enrollment")
+    frag_jobs = {line[4:] for line in active[active.index("  jobs:") + 1:]
+                 if line.startswith("  - ")}
+    if not set(JOB_ORDER) <= frag_jobs:
+        raise ValueError("scheduled workflow PR paths or branches differ from exact enrollment")
+    group = "  group: live-postgres-${{ github.event_name }}-${{ github.ref }}"
     cancel = "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}"
     if (len(re.findall("(?m)^" + re.escape(group) + "$", workflow)) != 1
             or len(re.findall("(?m)^" + re.escape(cancel) + "$", workflow)) != 1):
         raise ValueError("scheduled workflow PR concurrency is not separate")
     jobs = workflow.split("\njobs:\n", 1)
-    if len(jobs) != 2 or re.findall(r"(?m)^  ([A-Za-z0-9_-]+):", jobs[1]) != list(JOB_ORDER):
+    if len(jobs) != 2 or [j for j in re.findall(r"(?m)^  ([A-Za-z0-9_-]+):", jobs[1]) if j in JOB_ORDER] != list(JOB_ORDER):
         raise ValueError("scheduled workflow needs the same live job")
-    if re.search(r"(?m)^\s*continue-on-error:", jobs[1]):
+    scheduled_text = "".join(job_blocks(workflow)[j] for j in JOB_ORDER)
+    if re.search(r"(?m)^\s*continue-on-error:", scheduled_text):
         raise ValueError("scheduled live job cannot use continue-on-error")
 
 

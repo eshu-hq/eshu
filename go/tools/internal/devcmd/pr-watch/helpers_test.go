@@ -116,7 +116,7 @@ func TestClassifyConflictFollowsTheRecipeList(t *testing.T) {
 	generated := []string{
 		"specs/live-tests.v1.yaml",
 		"scripts/lib/live_postgres_readiness_inventory_gen_*.py",
-		".github/workflows/live-postgres-readiness.yml",
+		".github/workflows/live-postgres.yml",
 	}
 	cases := []struct {
 		name  string
@@ -129,7 +129,7 @@ func TestClassifyConflictFollowsTheRecipeList(t *testing.T) {
 			"go/internal/collector/repo/git/snapshot_freshness.go",
 		}, "4a"},
 		{"readiness weights", []string{"specs/live-postgres-readiness-weights.v1.json"}, "4a"},
-		{"generated list entry", []string{"specs/live-tests.v1.yaml", ".github/workflows/live-postgres-readiness.yml"}, "4a"},
+		{"generated list entry", []string{"specs/live-tests.v1.yaml", ".github/workflows/live-postgres.yml"}, "4a"},
 		{"generated list glob", []string{"scripts/lib/live_postgres_readiness_inventory_gen_aws.py"}, "4a"},
 		{"all recipe kinds together", []string{"CHANGELOG.md", "specs/live-tests.v1.yaml"}, "4a"},
 

@@ -38,8 +38,7 @@ gates:
       - "go/internal/storage/postgres/queue/projector/config_state_drift_trigger_hook.go"
       - "go/go.mod"
       - "go/go.sum"
-      - ".github/workflows/ifa-determinism-gate.yml"
-      - ".github/workflows/ifa-determinism-gate.comments.md"
+      - ".github/workflows/ifa-proofs.yml"
       - "scripts/lib/ci-gates-resolved-fixtures.sh"
       - "scripts/ci/verify-ifa-fault-diagnostics-complete.sh"
       - "specs/ci-gates.v1.yaml"
@@ -391,9 +390,9 @@ gates:
       command: "bash scripts/test-verify-ifa-determinism.sh"
       test_command: "bash scripts/test-verify-ifa-determinism.sh"
       pre_push: deferred
-      pre_push_reason: "Measured across 67 local pre-pr gate reports: median 53s (this is the static mirror; the live determinism cells never ran locally at all). Still runs in `make pre-pr`/`make pre-pr-full` and blocks merge via ifa-determinism-gate.yml (required-gates-complete)."
+      pre_push_reason: "Measured across 67 local pre-pr gate reports: median 53s (this is the static mirror; the live determinism cells never ran locally at all). Still runs in `make pre-pr`/`make pre-pr-full` and blocks merge via ifa-proofs.yml (required-gates-complete)."
     ci:
-      workflow: ifa-determinism-gate.yml
+      workflow: ifa-proofs.yml
       job: "determinism-matrix"
     requirements:
       - go
@@ -437,7 +436,7 @@ gates:
       # verify-ifa-determinism.sh sources. Editing it would then make
       # `make pre-pr` select a second live Docker gate that cannot observe
       # the file. CI cost is zero either way -- this job shares
-      # ifa-determinism-gate.yml's single on.paths filter with the
+      # ifa-proofs.yml's single on.paths filter with the
       # determinism and fault-injection jobs and carries no per-job if:, so
       # it already runs whenever any of them does -- but the local runner
       # pays for it, and it is the exact over-trigger this branch adds
@@ -465,9 +464,9 @@ gates:
       command: "bash scripts/test-verify-ifa-dead-letter-matrix.sh"
       test_command: "bash scripts/test-verify-ifa-dead-letter-matrix.sh"
       pre_push: deferred
-      pre_push_reason: "This is the static mirror; the live dead-letter-matrix cells never ran locally at all. Still runs in `make pre-pr`/`make pre-pr-full` and blocks merge via ifa-determinism-gate.yml (required-gates-complete)."
+      pre_push_reason: "This is the static mirror; the live dead-letter-matrix cells never ran locally at all. Still runs in `make pre-pr`/`make pre-pr-full` and blocks merge via ifa-proofs.yml (required-gates-complete)."
     ci:
-      workflow: ifa-determinism-gate.yml
+      workflow: ifa-proofs.yml
       job: "dead-letter-matrix"
     requirements:
       - go

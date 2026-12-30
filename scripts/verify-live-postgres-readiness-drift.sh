@@ -21,7 +21,7 @@ GENERATED=(
   scripts/lib/live_postgres_readiness_inventory_gen_*.py
   scripts/lib/live_postgres_readiness_inventory_helpers.py
   scripts/lib/live_postgres_readiness_env.sh
-  .github/workflows/live-postgres-readiness.yml
+  .github/workflows/live-postgres.yml
 )
 set +f
 

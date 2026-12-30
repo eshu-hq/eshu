@@ -72,7 +72,7 @@ STUB
 
 # --- (a) default module-dir resolves to go/ plus the nested go/tools
 #     module, covering every existing no-argument call site (test.yml
-#     go-race, bench.yml, ifa-determinism-gate.yml). ---
+#     go-race, bench.yml, ifa-proofs.yml). ---
 case_a="${tmp_root}/case-a"
 install_fake_go "${case_a}/bin"
 pwd_log="${case_a}/pwd.log"

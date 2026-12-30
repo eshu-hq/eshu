@@ -216,7 +216,7 @@ func TestCodeGatedJobsMatchWorkflowIfs(t *testing.T) {
 // runtime skips it, and the aggregate await would fail red.
 func TestLockstepGatedJobsMatchWorkflowIfs(t *testing.T) {
 	t.Parallel()
-	for _, file := range []string{"test.yml", "security-scan.yml", "mcp-schema-drift.yml"} {
+	for _, file := range []string{"test.yml", "security-scan.yml", "contracts.yml"} {
 		for job, cond := range workflowCodeGatedJobs(t, file) {
 			if !strings.Contains(cond, "needs.changes.outputs.lockstep == 'true'") {
 				t.Errorf("job %s/%s is code-gated but never runs on lockstep-only PRs", file, job)
@@ -233,7 +233,7 @@ func TestLockstepFilterMatchesManifest(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..", "..", "..")
 	manifest := dsManifest(t, root)
-	for _, file := range []string{"test.yml", "security-scan.yml", "mcp-schema-drift.yml"} {
+	for _, file := range []string{"test.yml", "security-scan.yml", "contracts.yml"} {
 		raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", file))
 		if err != nil {
 			t.Fatal(err)
@@ -460,15 +460,15 @@ func TestNonGoWorkflowAndScriptPRsSkipGoSecurityMCPAndCoverage(t *testing.T) {
 		}
 	}
 	checkSomeFilter("security-scan.yml", "go_security")
-	checkSomeFilter("mcp-schema-drift.yml", "go_mcp")
+	checkSomeFilter("contracts.yml", "go_mcp")
 
 	defs, _ := trustedPRWorkflowDefsForTest(t, root)
 	plan11377, err := PlanPRWorkflows(defs, pr11377, false, "main", "full", nil)
 	if err != nil {
 		t.Fatalf("PlanPRWorkflows(pr11377): %v", err)
 	}
-	if _, ok := plan11377["code-coverage-report.yml"]; ok {
-		t.Error("PR #11377 unexpectedly planned code-coverage-report.yml")
+	if _, ok := plan11377["maintenance-scheduled.yml"]; ok {
+		t.Error("PR #11377 unexpectedly planned maintenance-scheduled.yml")
 	}
 	if _, ok := plan11377["build.yml"]; ok {
 		t.Error("PR #11377 unexpectedly planned build.yml")
@@ -477,8 +477,8 @@ func TestNonGoWorkflowAndScriptPRsSkipGoSecurityMCPAndCoverage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PlanPRWorkflows(pr11385): %v", err)
 	}
-	if _, ok := plan11385["code-coverage-report.yml"]; ok {
-		t.Error("PR #11385 unexpectedly planned code-coverage-report.yml")
+	if _, ok := plan11385["maintenance-scheduled.yml"]; ok {
+		t.Error("PR #11385 unexpectedly planned maintenance-scheduled.yml")
 	}
 	if _, ok := plan11385["build.yml"]; !ok {
 		t.Error("PR #11385 touches .github/actions/retry-upload-artifact/action.yml and must keep planning build.yml")
@@ -544,8 +544,8 @@ func TestNonGoWorkflowAndScriptPRsSkipGoSecurityMCPAndCoverage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PlanPRWorkflows(goPR): %v", err)
 	}
-	if _, ok := planGo["code-coverage-report.yml"]; ok {
-		t.Error("Go PR unexpectedly planned scheduled-only code-coverage-report.yml")
+	if _, ok := planGo["maintenance-scheduled.yml"]; ok {
+		t.Error("Go PR unexpectedly planned scheduled-only maintenance-scheduled.yml")
 	}
 	if _, ok := planGo["build.yml"]; !ok {
 		t.Error("Go PR failed to plan build.yml")

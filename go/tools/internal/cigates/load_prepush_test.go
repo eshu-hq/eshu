@@ -147,7 +147,7 @@ func TestLoad_PrePushDeferredAdvisoryAcceptedRegardlessOfCI(t *testing.T) {
 	// blocking:false (advisory) is never part of the required merge gate, so
 	// deferring it from --pre-push removes nothing required-gates.yml enforces
 	// -- regardless of whether it happens to carry its own separate,
-	// non-required CI workflow (code-coverage-report.yml's real shape).
+	// non-required CI workflow (the coverage report's real shape in maintenance-scheduled.yml).
 	yaml := `version: v1
 gates:
   - id: advisory-gate

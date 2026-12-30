@@ -51,8 +51,8 @@ test_ifa_fault_upload_condition_mutations() {
 }
 
 test_ifa_fault_failure_artifact_contract() {
-	local workflow="${repo_root}/.github/workflows/ifa-determinism-gate.yml"
-	local fragment="${repo_root}/specs/ci-pr-workflows.d/ifa-determinism-gate.yml"
+	local workflow="${repo_root}/.github/workflows/ifa-proofs.yml"
+	local fragment="${repo_root}/specs/ci-pr-workflows.d/ifa-proofs.yml"
 	local caller="${repo_root}/.github/workflows/test.yml"
 	local needle shard_n
 	shard_n="$(rg --only-matching --replace '$1' '^readonly IFA_FAULT_SHARD_DEFAULT_N=([0-9]+)$' "${repo_root}/scripts/lib/ifa_fault_shard.sh")" \
@@ -171,7 +171,7 @@ test_ifa_fault_failure_artifact_contract() {
 	rg --fixed-strings --quiet -- '- go/internal/storage/cypher/fault/executor/*.go' "${fragment}" \
 		|| fail "PR fragment does not trigger on every fault-executor module"
 	rg --quiet '^  synchronize: true$' "${fragment}" &&
-	rg --quiet 'call-ifa-determinism-gate:.*uses: ./\.github/workflows/ifa-determinism-gate.yml' "${caller}" &&
+	rg --quiet 'call-ifa-proofs:.*uses: ./\.github/workflows/ifa-proofs.yml' "${caller}" &&
 	rg --quiet "if: .*contains\(fromJSON\(inputs.plan_jobs || '\[\]'\), 'fault-injection'\)" "${workflow}" \
 		|| fail "planned PR does not route fault injection to the selected job"
 	rg --fixed-strings --quiet --glob 'gates-*.yaml' -- '"go/internal/storage/cypher/fault/executor/*.go"' "${repo_root}/specs/ci-gates.d" \

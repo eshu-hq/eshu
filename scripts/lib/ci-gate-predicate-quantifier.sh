@@ -75,6 +75,10 @@ run_predicate_quantifier_check() {
 	local wf step missing=""
 	for wf in "$@"; do
 		step="$(step_block "$(job_block "${wf}" changes)" filter)"
+		# contracts.yml names the shared leaf code step `code` (#13612).
+		if ! rg -q 'leaf-code-filter' <<<"${step}"; then
+			step="$(step_block "$(job_block "${wf}" changes)" code)"
+		fi
 		if [[ -z "${step}" ]] || ! rg -q \
 			"^[[:space:]]*predicate-quantifier:[[:space:]]*(every|'every'|\"every\")[[:space:]]*$" \
 			<<<"${step}"; then

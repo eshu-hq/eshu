@@ -6,7 +6,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 generator="${repo_root}/scripts/generate-code-coverage-report.sh"
-workflow="${repo_root}/.github/workflows/code-coverage-report.yml"
+workflow="${repo_root}/.github/workflows/maintenance-scheduled.yml"
 report="${repo_root}/docs/public/reference/code-coverage.md"
 shield="${repo_root}/docs/public/reference/code-coverage-shield.json"
 registry="${repo_root}/specs/ci-gates.v1.yaml"
@@ -451,7 +451,8 @@ require "workflow safe for forks" "permissions:" "${workflow}"
 # The generator step's eshu-deploy checkout and env (#10903) are checked from
 # parsed YAML by TestWorkflowDeployCheckoutsMatchPin in go/tools/internal/cigates.
 
-require "ci gate registry workflow ref" "file: code-coverage-report.yml" "${registry}"
+require "ci gate registry workflow ref" "id: code-coverage-report-run" "${repo_root}/specs/ci-gates.d/gates-17.yaml"
+require "ci gate registry workflow file" "workflow: maintenance-scheduled.yml" "${repo_root}/specs/ci-gates.d/gates-17.yaml"
 
 # Coverage ratchet (#10983, part of #9315): per-package no-regression floors
 # on the PR path, a rising whole-module floor in the scheduled report, and a
@@ -472,7 +473,7 @@ fi
 require "scheduled job checks the whole-module floor" "scripts/verify-coverage-floors.sh" "${workflow}"
 require "scheduled job publishes the package ranking" "coverage-ranking.tsv" "${workflow}"
 require "floors data file" "whole_module_floor:" "${floors_data}"
-if [[ ! -f "${repo_root}/specs/ci-pr-workflows.d/code-coverage-report.yml" ]]; then
+if [[ ! -f "${repo_root}/specs/ci-pr-workflows.d/code-coverage-report.yml" && ! -f "${repo_root}/specs/ci-pr-workflows.d/maintenance-scheduled.yml" ]]; then
 	record_pass "code-coverage-report is scheduled/manual only (no PR fragment)"
 else
 	record_fail "code-coverage-report must not have a PR fragment"

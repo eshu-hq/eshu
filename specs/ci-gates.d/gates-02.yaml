@@ -495,7 +495,7 @@ gates:
       # workflows the script judges (its own wake list), its
       # least-privilege permissions and action pinning, so an edit to either
       # workflow must select it.
-      - ".github/workflows/main-health.yml"
+      - ".github/workflows/health-alarms.yml"
       - ".github/workflows/required-gates.yml"
       # The mirror asserts Security Scan's run-name stamp, which the
       # watcher parses to judge only scans of main's image at the tip.
@@ -543,7 +543,7 @@ gates:
       - "scripts/lib/main-health-policy.sh"
       # The mirror asserts the alarm workflow's trigger, permissions and
       # concurrency group, so an edit to the workflow must select it.
-      - ".github/workflows/dirgate-main-alarm.yml"
+      - ".github/workflows/health-alarms.yml"
       # The mirror's wiring assertion reads contracts.yml.
       - ".github/workflows/contracts.yml"
       # A registry edit can change gate selection.

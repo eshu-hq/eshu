@@ -33,8 +33,8 @@ from postgres_scheduled_workflow import (
 
 
 INVENTORY = Path(__file__).with_name("postgres_scheduled_inventory.json")
-WORKFLOW = Path(".github/workflows/postgres-scheduled-live.yml")
-FRAGMENT = Path("specs/ci-pr-workflows.d/postgres-scheduled-live.yml")
+WORKFLOW = Path(".github/workflows/live-postgres.yml")
+FRAGMENT = Path("specs/ci-pr-workflows.d/live-postgres.yml")
 TEST_PATTERN = re.compile(r"^func (Test\w+)\(", re.MULTILINE)
 GROUP_TIMEOUTS = {
     # About 2x the slowest -race run (462 s, #11185). The group runs first in
@@ -119,7 +119,7 @@ def verify_inventory(root: Path, inventory: dict[str, dict[str, object]]) -> Non
     if IMAGE not in expanded or "postgres:latest" in expanded:
         raise ValueError("pinned PostgreSQL backend missing")
     blocks = job_blocks(expanded)
-    if list(blocks) != list(JOB_ORDER):
+    if [job for job in blocks if job in JOB_ORDER] != list(JOB_ORDER):
         raise ValueError("hosted proof legs differ from reviewed matrix")
     for job in SERVICE_JOBS:
         if blocks[job].count(IMAGE) != 1:
@@ -249,7 +249,8 @@ def verify_inventory(root: Path, inventory: dict[str, dict[str, object]]) -> Non
             group, step, package_path, timeout, arguments,
             DSNS, DATABASES, ADMIN_ENVS,
         )
-    if expanded.count("set -euo pipefail") != len(PACKAGES) + 1:
+    scheduled_text = "".join(blocks[job] for job in JOB_ORDER)
+    if scheduled_text.count("set -euo pipefail") != len(PACKAGES) + 1:
         raise ValueError("every scheduled package step requires fail-closed shell")
     all_steps = re.split(r"(?m)^      - name:", expanded)
     for group, database in DATABASES.items():

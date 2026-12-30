@@ -45,7 +45,7 @@ workflows:
   - scripts/lib/live_postgres_readiness_events.py
   - scripts/lib/live_postgres_readiness_results.py
   - scripts/lib/live_postgres_readiness_env.sh
-  - .github/workflows/live-postgres-readiness.yml
+  - .github/workflows/live-postgres.yml
   - scripts/lib/live_postgres_readiness_weights_delta_cases.py
   - scripts/test-live-postgres-readiness-shards.py
   - scripts/lib/live_postgres_readiness_balance_cases.py
@@ -67,6 +67,7 @@ workflows:
   - scripts/verify-replay-tier.sh
   - scripts/lib/replay_tier_enrollment.py
   - scripts/lib/replay_tier_routes.py
+  - scripts/lib/replay_tier_routes_templates.py
   - scripts/lib/replay_tier_inventory.json
   - scripts/test-replay-tier-source-integrity.py
   - scripts/lib/reducer_contention_events.py
@@ -117,8 +118,7 @@ workflows:
   - scripts/test-ifa-scheduled-events.py
   - scripts/test-ifa-scheduled-ledger-policy.py
   - scripts/run-ifa-scheduled-proofs.sh
-  - .github/workflows/ifa-scheduled-proofs.yml
-  - .github/workflows/postgres-scheduled-live.yml
+  - .github/workflows/ifa-proofs.yml
   - .github/workflows/reducer-contention-gate.yml
   - scripts/test-live-tests-registry.py
   - scripts/test-live-tests-proof-enum.py

@@ -72,5 +72,11 @@ filter_block_for() {
 # workflow's changes/filter step: the shared single-source file when the
 # step consumes it, else the legacy inline block.
 code_filter_block() {
-	filter_block_for "$1" filter code
+	# test.yml/security-scan.yml name the code step `filter`; contracts.yml
+	# (#13612) keeps `filter` for its path-scoped detectors and names the
+	# shared leaf code step `code`. Accept either, preferring `filter`.
+	local block
+	block="$(filter_block_for "$1" filter code)"
+	[[ -n "${block}" ]] || block="$(filter_block_for "$1" code code)"
+	printf '%s' "${block}"
 }

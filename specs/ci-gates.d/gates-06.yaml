@@ -66,7 +66,7 @@ gates:
       - ".github/leaf-go-race-filter.yml"
       - "scripts/ci/test-go-core-filter-superset.py"
       - ".github/workflows/security-scan.yml"
-      - ".github/workflows/mcp-schema-drift.yml"
+      - ".github/workflows/contracts.yml"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci-gates.d/**"
       - "scripts/lib/ci-gates-resolved-fixtures.sh"

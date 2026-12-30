@@ -108,17 +108,17 @@ func TestRequiredGates_ReplayTierIsBlockingAndWatchesReducerReplayProof(t *testi
 	if !found {
 		t.Fatal("replay-tier is the blocking Neo4j proof gate but no reducer replay proof selects it")
 	}
-	workflowPath := filepath.Join("..", "..", "..", "..", "specs", "ci-pr-workflows.d", "verify-replay-tier.yml")
+	workflowPath := filepath.Join("..", "..", "..", "..", "specs", "ci-pr-workflows.d", "replay.yml")
 	workflow, readErr := os.ReadFile(workflowPath)
 	if readErr != nil {
 		t.Fatalf("ReadFile(%q): %v", workflowPath, readErr)
 	}
 	definitions, parseErr := manifest.ParsePRPlanFragment(workflow)
-	if parseErr != nil || len(definitions) != 1 || definitions[0].File != "verify-replay-tier.yml" {
+	if parseErr != nil || len(definitions) != 1 || definitions[0].File != "replay.yml" {
 		t.Fatalf("invalid replay-tier PR inventory: %v", parseErr)
 	}
 	if !slices.Contains(definitions[0].Paths, "go/internal/reducer/**") {
-		t.Fatal("verify-replay-tier PR inventory does not watch go/internal/reducer/**")
+		t.Fatal("replay PR inventory does not watch go/internal/reducer/**")
 	}
 }
 

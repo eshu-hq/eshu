@@ -298,7 +298,7 @@ gates:
       pre_push: floor
       test_command: "bash scripts/test-verify-payload-usage-manifest.sh"
     ci:
-      workflow: payload-usage-manifest.yml
+      workflow: contracts.yml
       job: "Verify payload-usage-manifest gate"
     requirements:
       - go

@@ -21,7 +21,7 @@ run_ifa_fault_injection_path_select_cases() {
 	scope_resolver="${repo_root}/scripts/lib/ifa_fault_resolve_shard_scope.sh"
 	bench_script="${repo_root}/scripts/bench-ifa-two-stacks.sh"
 	report_py="${repo_root}/scripts/lib/ifa_fault_two_stacks_report.py"
-	workflow="${repo_root}/.github/workflows/ifa-determinism-gate.yml"
+	workflow="${repo_root}/.github/workflows/ifa-proofs.yml"
 
 	local f
 	for f in "${path_select_lib}" "${path_rules_lib}" "${scope_resolver}" "${bench_script}" "${report_py}"; do
@@ -233,13 +233,13 @@ run_ifa_fault_injection_path_select_cases() {
 
 	# 7. Workflow wiring pins.
 	rg --fixed-strings --quiet -- 'fetch-depth: 2' "${workflow}" \
-		|| test_ifa_fault_path_select_fail "ifa-determinism-gate.yml missing fetch-depth: 2 for PR diff"
+		|| test_ifa_fault_path_select_fail "ifa-proofs.yml missing fetch-depth: 2 for PR diff"
 	rg --fixed-strings --quiet -- 'bash scripts/lib/ifa_fault_resolve_shard_scope.sh' "${workflow}" \
-		|| test_ifa_fault_path_select_fail "ifa-determinism-gate.yml does not invoke ifa_fault_resolve_shard_scope.sh"
+		|| test_ifa_fault_path_select_fail "ifa-proofs.yml does not invoke ifa_fault_resolve_shard_scope.sh"
 	rg --fixed-strings --quiet -- 'IFA_FAULT_EVENT: ${{ github.event_name }}' "${workflow}" \
-		|| test_ifa_fault_path_select_fail "ifa-determinism-gate.yml does not pass IFA_FAULT_EVENT"
+		|| test_ifa_fault_path_select_fail "ifa-proofs.yml does not pass IFA_FAULT_EVENT"
 	rg --fixed-strings --quiet -- 'IFA_FAULT_CHANGED_FILES_FILE: ${{ steps.shard_scope.outputs.changed_files_file }}' "${workflow}" \
-		|| test_ifa_fault_path_select_fail "ifa-determinism-gate.yml does not pass IFA_FAULT_CHANGED_FILES_FILE"
+		|| test_ifa_fault_path_select_fail "ifa-proofs.yml does not pass IFA_FAULT_CHANGED_FILES_FILE"
 
 	# 8. Two-stacks A/B trial harness dry-run isolation & report verdict checks.
 	local dry_dir="${scratch}/dry"

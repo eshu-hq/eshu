@@ -407,7 +407,7 @@ test_ifa_fault_prewarm_step_mutation() {
 }
 
 test_ifa_fault_injection_go_mod_prewarm() {
-	local workflow="${repo_root}/.github/workflows/ifa-determinism-gate.yml"
+	local workflow="${repo_root}/.github/workflows/ifa-proofs.yml"
 	local setup_line prewarm_line unit_test_line shard_line
 	# fault-injection is the LAST Go-building job, so "Set up Go" / "Pre-warm Go
 	# modules" last-match here (same idiom as "Tear down Docker services"

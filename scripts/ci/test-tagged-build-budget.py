@@ -34,8 +34,14 @@ class TaggedBuildBudgetTest(unittest.TestCase):
         self.assertIn("schedule", wf["on"])
         self.assertIn("workflow_dispatch", wf["on"])
         self.assertNotIn("pull_request", wf["on"])
-        self.assertNotIn("push", wf["on"])
         job = wf["jobs"]["tagged-builds"]
+        # maintenance-scheduled.yml carries `on.push` for warm-go-race-cache, so
+        # tagged-builds must stay fenced strictly to its cron or manual dispatch.
+        self.assertEqual(
+            job["if"],
+            "${{ (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'tagged-builds')) || "
+            "github.event.schedule == '15 7 * * *' }}",
+        )
         required = OBSERVED_GATE_SECONDS + 120 + 300 + MINIMUM_RESERVE_SECONDS
         self.assertGreaterEqual(job["timeout-minutes"] * 60, required)
         sweep = next(

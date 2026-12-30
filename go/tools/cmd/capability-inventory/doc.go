@@ -33,7 +33,7 @@
 //	                   (guarded marker <-> ledger row <-> proof chain, plus the live
 //	                   issue-state check under ESHU_VERIFY_PRODUCT_CLAIM_ISSUES_LIVE=1).
 //	                   Skips the capability-state and collector-state marker scans that
-//	                   mcp-schema-drift.yml already runs on every PR via -mode docs, so
+//	                   the MCP drift jobs in contracts.yml already run on every PR via -mode docs, so
 //	                   the product-claim-ledger workflow does not repeat that docs-tree
 //	                   scan just to reach the ledger check it needs.
 //	remote-validation  fail when a production-supported remote_validation ref lacks

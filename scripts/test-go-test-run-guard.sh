@@ -60,7 +60,7 @@ bash -n "${cli}" || fail "${cli} has a syntax error"
 # ── 2. A real match at/above the minimum actually RUNS the test ────────────
 #
 # `^TestReadOnlyTools$` is a real, single-match test in go/internal/runtime/apicontract/toolcatalog
-# (also the mcp-schema-drift.yml ReadOnlyTools-count gate's own pin, #6055
+# (also the contracts.yml ReadOnlyTools-count gate's own pin, #6055
 # item a). Passing -v proves go_test_run_guard executed the test body (a
 # "--- PASS: TestReadOnlyTools" line), not merely `go test -list`'s
 # name-only output, which is the exact distinction this guard's pre-check

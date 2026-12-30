@@ -75,10 +75,10 @@ func TestWorkflowDeployCheckoutsMatchPin(t *testing.T) {
 		}
 		for job, definition := range workflow.Jobs {
 			for index, step := range definition.Steps {
-				if filepath.Base(file) == "code-coverage-report.yml" && strings.Contains(step.Run, "scripts/generate-code-coverage-report.sh") {
+				if filepath.Base(file) == "maintenance-scheduled.yml" && strings.Contains(step.Run, "scripts/generate-code-coverage-report.sh") {
 					generators = append(generators, generator{job, index})
 					if got := step.Env["ESHU_DEPLOY_CHECKOUT"]; got != "${{ github.workspace }}/eshu-deploy" {
-						t.Errorf("code-coverage-report.yml job %s generator step sets ESHU_DEPLOY_CHECKOUT=%q, want the eshu-deploy checkout", job, got)
+						t.Errorf("maintenance-scheduled.yml job %s generator step sets ESHU_DEPLOY_CHECKOUT=%q, want the eshu-deploy checkout", job, got)
 					}
 				}
 				if step.With["repository"] != "eshu-hq/eshu-deploy" {
@@ -92,13 +92,13 @@ func TestWorkflowDeployCheckoutsMatchPin(t *testing.T) {
 	}
 
 	if len(generators) == 0 {
-		t.Error("code-coverage-report.yml has no coverage generator step")
+		t.Error("maintenance-scheduled.yml has no coverage generator step")
 	}
 	for _, g := range generators {
 		if !slices.ContainsFunc(checkouts, func(c checkout) bool {
-			return c.workflow == "code-coverage-report.yml" && c.job == g.job && c.step < g.step && c.condition == ""
+			return c.workflow == "maintenance-scheduled.yml" && c.job == g.job && c.step < g.step && c.condition == ""
 		}) {
-			t.Errorf("code-coverage-report.yml job %s runs the generator without an earlier, unconditional eshu-deploy checkout", g.job)
+			t.Errorf("maintenance-scheduled.yml job %s runs the generator without an earlier, unconditional eshu-deploy checkout", g.job)
 		}
 	}
 	pins := map[string]bool{}
@@ -109,7 +109,7 @@ func TestWorkflowDeployCheckoutsMatchPin(t *testing.T) {
 			pins[c.ref] = true
 		}
 	}
-	for _, required := range []string{"test.yml", "code-coverage-report.yml"} {
+	for _, required := range []string{"test.yml", "maintenance-scheduled.yml"} {
 		if !present[required] {
 			t.Errorf("%s has no eshu-deploy checkout step", required)
 		}

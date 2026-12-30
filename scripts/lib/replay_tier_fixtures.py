@@ -11,10 +11,10 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def copy_route_sources(destination: Path) -> None:
     """Copy the production route inputs for controlled mutations."""
-    for name in (".github/workflows/verify-replay-tier.yml",
+    for name in (".github/workflows/replay.yml",
                  ".github/workflows/live-backend-tests.yml",
                  ".github/workflows/test.yml",
-                 "specs/ci-pr-workflows.d/verify-replay-tier.yml",
+                 "specs/ci-pr-workflows.d/replay.yml",
                  "specs/ci-pr-workflows.d/live-backend-tests.yml",
                  "specs/ci-gates.d/gates-15.yaml",
                  "specs/ci-gates.d/gates-09.yaml", "scripts/dev/pre-pr.sh"):

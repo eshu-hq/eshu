@@ -7,7 +7,7 @@ version: v1
 #
 # -mode product-claims runs the same ledger check without the
 # capability-state/collector-state marker scan; contracts.yml (product-claims) uses
-# it so it does not repeat the full docs-tree scan mcp-schema-drift.yml
+# it so it does not repeat the full docs-tree scan contracts.yml
 # already runs on every PR (#4073).
 #
 # Each source quote is intentionally exact and line-bound. If prose moves or

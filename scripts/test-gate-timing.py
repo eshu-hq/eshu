@@ -224,8 +224,8 @@ class CiAggregateTest(unittest.TestCase):
         # before the parenthesis in one family and inside it in another.
         tool = load_tool()
         self.assertEqual(
-            tool.normalize_job("call-ifa-determinism-gate / fault-injection (shard 6/15)"),
-            tool.normalize_job("call-ifa-determinism-gate / fault-injection (shard 1/15)"))
+            tool.normalize_job("call-ifa-proofs / fault-injection (shard 6/15)"),
+            tool.normalize_job("call-ifa-proofs / fault-injection (shard 1/15)"))
         self.assertEqual(tool.normalize_job("live-postgres-readiness shard (5/8)"),
                          tool.normalize_job("live-postgres-readiness shard (1/8)"))
         self.assertEqual(tool.normalize_job("go-race (3)"), "go-race (N)")

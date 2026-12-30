@@ -36,8 +36,7 @@ gates:
       - "go/internal/storage/postgres/queue/projector/config_state_drift_trigger_hook.go"
       - "go/go.mod"
       - "go/go.sum"
-      - ".github/workflows/ifa-determinism-gate.yml"
-      - ".github/workflows/ifa-determinism-gate.comments.md"
+      - ".github/workflows/ifa-proofs.yml"
       - "scripts/lib/ci-gates-resolved-fixtures.sh"
       - "scripts/ci/verify-ifa-fault-diagnostics-complete.sh"
       - "specs/ci-gates.v1.yaml"
@@ -405,9 +404,9 @@ gates:
       command: "bash scripts/test-verify-ifa-fault-injection.sh"
       test_command: "bash scripts/test-verify-ifa-fault-injection.sh"
       pre_push: deferred
-      pre_push_reason: "Measured across 67 local pre-pr gate reports: median 81s (this is the static mirror; the live fault-injection cells never ran locally at all). Still runs in `make pre-pr`/`make pre-pr-full` and blocks merge via ifa-determinism-gate.yml (required-gates-complete)."
+      pre_push_reason: "Measured across 67 local pre-pr gate reports: median 81s (this is the static mirror; the live fault-injection cells never ran locally at all). Still runs in `make pre-pr`/`make pre-pr-full` and blocks merge via ifa-proofs.yml (required-gates-complete)."
     ci:
-      workflow: ifa-determinism-gate.yml
+      workflow: ifa-proofs.yml
       job: "fault-injection"
       check_names:
         - "fault-injection (shard 1/15)"

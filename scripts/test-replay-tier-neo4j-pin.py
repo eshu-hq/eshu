@@ -92,18 +92,18 @@ def require_golden_wired(trigger_sets: dict[str, set[str]],
 
 def live_trigger_sets(root: Path) -> tuple[dict[str, set[str]], re.Pattern[str]]:
     """Read the live replay-tier trigger sets with the production parsers."""
-    workflow = (root / ".github/workflows/verify-replay-tier.yml").read_text()
+    workflow = (root / ".github/workflows/replay.yml").read_text()
     registry = (root / "specs/ci-gates.d/gates-15.yaml").read_text()
-    fragment = (root / "specs/ci-pr-workflows.d/verify-replay-tier.yml"
+    fragment = (root / "specs/ci-pr-workflows.d/replay.yml"
                 ).read_text()
     prepr = (root / "scripts/dev/pre-pr.sh").read_text()
     sets = {
-        ".github/workflows/verify-replay-tier.yml on.push.paths":
+        ".github/workflows/replay.yml tier filter paths":
             verify_workflow_liveness(workflow),
         "specs/ci-gates.d/gates-15.yaml replay-tier triggers":
             replay_gate_triggers(registry),
-        "specs/ci-pr-workflows.d/verify-replay-tier.yml paths":
-            workflow_paths(fragment, "verify-replay-tier.yml"),
+        "specs/ci-pr-workflows.d/replay.yml paths":
+            workflow_paths(fragment, "replay.yml"),
     }
     return sets, _prepr_selector(prepr)
 
@@ -225,15 +225,17 @@ class Neo4jPinLockstepTest(unittest.TestCase):
             validate_lockstep(self.GOOD, self.GOOD, bad_ref)
 
     def test_removed_trigger_wiring_fails(self) -> None:
-        wf = (ROOT / ".github/workflows/verify-replay-tier.yml").read_text()
+        wf = (ROOT / ".github/workflows/replay.yml").read_text()
         reg = (ROOT / "specs/ci-gates.d/gates-15.yaml").read_text()
-        frag = (ROOT / "specs/ci-pr-workflows.d/verify-replay-tier.yml").read_text()
+        frag = (ROOT / "specs/ci-pr-workflows.d/replay.yml").read_text()
         prepr = (ROOT / "scripts/dev/pre-pr.sh").read_text()
         live_sets, live_sel = live_trigger_sets(ROOT)
+        head, marker, tail = wf.partition("            tier:\n")
+        self.assertTrue(marker)
         with self.assertRaisesRegex(ValueError, "does not trigger"):
             require_golden_wired(
                 {"workflow": verify_workflow_liveness(
-                    wf.replace(f"      - '{GOLDEN_WORKFLOW}'\n", "", 1))},
+                    head + marker + tail.replace(f"              - '{GOLDEN_WORKFLOW}'\n", "", 1))},
                 live_sel)
         with self.assertRaisesRegex(ValueError, "does not trigger"):
             require_golden_wired(
@@ -244,7 +246,7 @@ class Neo4jPinLockstepTest(unittest.TestCase):
             require_golden_wired(
                 {"fragment": workflow_paths(
                     frag.replace(f"  - {GOLDEN_WORKFLOW}\n", "", 1),
-                    "verify-replay-tier.yml")},
+                    "replay.yml")},
                 live_sel)
         prefix, marker, suffix = prepr.partition("run_or_defer replay-tier ")
         self.assertTrue(marker)

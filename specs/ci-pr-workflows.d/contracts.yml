@@ -1,7 +1,7 @@
 # Consolidated callable PR scheduling definition for .github/workflows/contracts.yml (#13612).
 # Unfiltered because agent-hygiene and ci-gate-registry apply to every PR;
-# factschema, product-claims, and scorecard jobs are path-scoped via the
-# workflow's changes job and inputs.plan_gates.
+# factschema, product-claims, scorecard, MCP drift, and payload-usage jobs
+# are path-scoped via the workflow's changes job and inputs.plan_gates.
 schema_version: 1
 workflows:
 - file: contracts.yml
@@ -10,11 +10,16 @@ workflows:
   jobs:
   - agent-hygiene
   - agent-hygiene-test
+  - capability-verify
   - changes
   - ci-gate-registry
   - ci-gate-registry-test
   - factschema-gate
   - factschema-test-mirror
+  - mcp-test-suite
+  - mcp-tool-count
+  - payload-gate
+  - payload-test-mirror
   - product-claims
   - scorecard-pagerduty-test
   - scorecard-template-collector-test
@@ -22,11 +27,16 @@ workflows:
   job_names:
     agent-hygiene: Agent hygiene gate
     agent-hygiene-test: Agent hygiene test mirror
+    capability-verify: Verify capability inventory
     changes: Detect contract changes
     ci-gate-registry: Verify ci-gate registry + drift
     ci-gate-registry-test: Verify ci-gate registry test mirror
     factschema-gate: Verify factschema-diff gate
     factschema-test-mirror: Verify factschema-diff test mirror
+    mcp-test-suite: Full MCP test suite
+    mcp-tool-count: Verify ReadOnlyTools count
+    payload-gate: Verify payload-usage-manifest gate
+    payload-test-mirror: Verify payload-usage-manifest test mirror
     product-claims: Verify product claim ledger
     scorecard-pagerduty-test: PagerDuty example go test
     scorecard-template-collector-test: Template collector go test

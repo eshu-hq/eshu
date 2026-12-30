@@ -120,7 +120,8 @@ else
 	ok "warm-go-race-cache.sh propagates go build -race failures"
 fi
 
-# 6. Workflow lockstep: go-race-cache-warm.yml must match test.yml CGO_CFLAGS,
+# 6. Workflow lockstep: the warm-go-race-cache job in maintenance-scheduled.yml
+#    must match test.yml CGO_CFLAGS,
 #    GOCACHE, and gobuildrace primary cache key so warmed CGo/Go artifacts hit.
 check_parity() {
 	python3 -c '
@@ -137,16 +138,17 @@ def extract_single(text, pattern, label):
     return matches[0].strip()
 
 test_cgo = extract_single(test_yml, r"^\s*CGO_CFLAGS:\s*(.+)$", "test.yml CGO_CFLAGS")
-warm_cgo = extract_single(warm_yml, r"^\s*CGO_CFLAGS:\s*(.+)$", "go-race-cache-warm.yml CGO_CFLAGS")
+warm_cgo = extract_single(warm_yml, r"^\s*CGO_CFLAGS:\s*(.+)$", "maintenance-scheduled.yml CGO_CFLAGS")
 if test_cgo != warm_cgo:
     raise SystemExit(f"CGO_CFLAGS drift: test.yml={test_cgo!r} warm={warm_cgo!r}")
 
 test_key = extract_single(test_yml, r"^\s*key:\s*(\$\{\{\s*runner\.os\s*\}\}.*gobuildrace-.*)$", "test.yml gobuildrace key")
-warm_key = extract_single(warm_yml, r"^\s*key:\s*(\$\{\{\s*runner\.os\s*\}\}.*gobuildrace-.*)$", "go-race-cache-warm.yml gobuildrace key")
+warm_key = extract_single(warm_yml, r"^\s*key:\s*(\$\{\{\s*runner\.os\s*\}\}.*gobuildrace-.*)$", "maintenance-scheduled.yml gobuildrace key")
 if test_key != warm_key:
     raise SystemExit(f"gobuildrace key drift: test.yml={test_key!r} warm={warm_key!r}")
 
-warm_gocache = extract_single(warm_yml, r"GOCACHE:\s*([^},\s]+)", "go-race-cache-warm.yml GOCACHE")
+warm_job = warm_yml.split("  warm-go-race-cache:", 1)[1] if "  warm-go-race-cache:" in warm_yml else warm_yml
+warm_gocache = extract_single(warm_job, r"GOCACHE:\s*([^},\s]+)", "maintenance-scheduled.yml warm job GOCACHE")
 if warm_gocache != "/tmp/eshu-ci/go-build":
     raise SystemExit(f"unexpected GOCACHE in warmer: {warm_gocache!r}")
 if "GOCACHE: /tmp/eshu-ci/go-build" not in test_yml:
@@ -155,11 +157,11 @@ if "GOCACHE: /tmp/eshu-ci/go-build" not in test_yml:
 }
 
 test_wf="${repo_root}/.github/workflows/test.yml"
-warm_wf="${repo_root}/.github/workflows/go-race-cache-warm.yml"
+warm_wf="${repo_root}/.github/workflows/maintenance-scheduled.yml"
 if check_parity "${test_wf}" "${warm_wf}"; then
-	ok "go-race-cache-warm.yml matches test.yml CGO_CFLAGS, GOCACHE, and gobuildrace key"
+	ok "maintenance-scheduled.yml warm job matches test.yml CGO_CFLAGS, GOCACHE, and gobuildrace key"
 else
-	bad "go-race-cache-warm.yml drifted from test.yml"
+	bad "maintenance-scheduled.yml warm job drifted from test.yml"
 fi
 
 # 7. Seeded-violation RED proof for workflow parity check (CGO_CFLAGS + key drift).

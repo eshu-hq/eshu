@@ -51,7 +51,7 @@ documentation.
   and docs prose that a single capability marker cannot prove. It binds source
   `product-claim` markers and whole-line quotes to capabilities, owner paths,
   generated surfaces, deterministic proof, catalog proof signals, semantic
-  posture, generated surface counts, and issue state. `mcp-schema-drift.yml`
+  posture, generated surface counts, and issue state. `contracts.yml`
   checks it as part of the full `go/tools/cmd/capability-inventory -mode docs` scan
   on every PR; `.github/workflows/contracts.yml` (`product-claims`) checks it (plus
   live issue-state verification) through the narrower

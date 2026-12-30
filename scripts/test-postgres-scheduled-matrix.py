@@ -23,9 +23,9 @@ class ScheduledMatrixTest(unittest.TestCase):
 
     def test_matrix_legs_own_disjoint_group_streams(self) -> None:
         workflow = (ROOT / MODULE.WORKFLOW).read_text()
-        jobs = re.findall(
+        jobs = [job for job in re.findall(
             r"(?m)^  ([a-z][a-z0-9-]*):\n", workflow.split("\njobs:\n", 1)[1]
-        )
+        ) if job.startswith("scheduled-")]
         self.assertEqual(jobs, [
             "scheduled-setup",
             "scheduled-freshness-scale",
@@ -90,7 +90,7 @@ class ScheduledMatrixTest(unittest.TestCase):
         inventory = MODULE.load_inventory()
         MODULE.verify_trigger(expanded, inventory, fragment)
         needs = next(line for line in expanded.splitlines()
-                     if line.startswith("    needs: ["))
+                     if line.startswith("    needs: [scheduled-"))
         for job in MODULE.JOB_ORDER[:-1]:
             with self.subTest(needs=job):
                 names = needs.removeprefix("    needs: [").removesuffix("]").split(", ")

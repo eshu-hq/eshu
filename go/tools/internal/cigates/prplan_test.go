@@ -16,7 +16,7 @@ import (
 
 func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 	root := filepath.Join("..", "..", "..", "..")
-	fragment, err := os.ReadFile(filepath.Join(root, "specs/ci-pr-workflows.d/postgres-scheduled-live.yml"))
+	fragment, err := os.ReadFile(filepath.Join(root, "specs/ci-pr-workflows.d/live-postgres.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +24,7 @@ func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 	if err != nil || len(defs) != 1 {
 		t.Fatalf("PostgreSQL fragment: definitions=%d error=%v", len(defs), err)
 	}
-	workflow, err := os.ReadFile(filepath.Join(root, ".github/workflows/postgres-scheduled-live.yml"))
+	workflow, err := os.ReadFile(filepath.Join(root, ".github/workflows/live-postgres.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 		".github/actions/postgres-scheduled-bulk/action.yml",
 		".github/actions/postgres-scheduled-readiness/action.yml",
 		".github/actions/postgres-scheduled-storage/action.yml",
-		"specs/ci-pr-workflows.d/postgres-scheduled-live.yml",
+		"specs/ci-pr-workflows.d/live-postgres.yml",
 		// #7766: a production-only retirement mark change selects its live proof.
 		"go/internal/storage/postgres/retirement/store/records.go",
 		"go/internal/storage/postgres/retirement/store/fence_attempt.go",
@@ -67,8 +67,8 @@ func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !slices.Equal(jobs[def.File], def.Jobs) || len(jobs[def.File]) != 9 {
-				t.Fatalf("full PostgreSQL jobs = %v; want all nine %v", jobs[def.File], def.Jobs)
+			if !slices.Equal(jobs[def.File], def.Jobs) {
+				t.Fatalf("full PostgreSQL jobs = %v; want all %v", jobs[def.File], def.Jobs)
 			}
 		})
 	}

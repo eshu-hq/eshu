@@ -25,7 +25,7 @@
 #
 # Scope that honestly: this constrains REGISTRY SELECTION -- what `ci-gates
 # select` returns, and therefore what `make pre-pr` runs locally. It does not by
-# itself stop CI starting the fault shards; ifa-determinism-gate.yml has one
+# itself stop CI starting the fault shards; ifa-proofs.yml has one
 # workflow-level on.paths and no per-job filter.
 ifa_live_gate_determinism_only_seams=(
 	'scripts/lib/test-ifa-determinism-*.sh|scripts/lib/test-ifa-determinism-family-cases.sh'

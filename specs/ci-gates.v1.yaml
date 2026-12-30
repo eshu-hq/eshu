@@ -100,27 +100,13 @@ hygiene_hooks:
 non_gate_workflows:
   - file: required-gates.yml
     reason: "scheduled/manual live-ruleset audit (verify-live-ruleset), retained per #10977: named consumer is the Main Health watcher, which reads its newest completed scheduled run and fails closed without it; the workflow_run fan-in and aggregate publisher were deleted in #10584, never a PR gate"
-  - file: live-postgres-readiness-calibration.yml
-    reason: "manual six-shard calibration for #9100; evidence only, never a PR or main-push acceptance gate"
-  - file: main-health.yml
-    reason: "post-merge watcher on main (15m schedule + manual dispatch) that files the main-is-red issue and status; its script is gated by main-health-watcher, the workflow itself is not a PR gate"
-  - file: dirgate-main-alarm.yml
-    reason: "post-merge dirgate alarm on main (workflow_run of Build Test + manual dispatch) that comments the merged PR with the directory and missing trailer; never a PR gate"
+  - file: health-alarms.yml
+    reason: "post-merge watchers on main (15m main-health schedule, Build Test workflow_run dirgate alarm, manual dispatch); their scripts are gated by main-health-watcher and dirgate-main-alarm, the workflow itself is not a PR gate"
   - file: bench.yml
     reason: "advisory perf benchmark + regression (BENCH_REGRESSION_ENFORCE=false); not a credential-free local-parity gate"
   - file: build.yml
     reason: "release-binary build/publish; PR compile coverage is the go-build gate via test.yml"
   - file: deploy-root-docs.yml
     reason: "docs site deploy, not a PR gate"
-  - file: postgres-scheduled-live.yml
-    reason: "daily/manual PostgreSQL live proof enrollment; scheduled verification, not a PR or merge gate pending repeated cost evidence"
-  - file: live-postgres-readiness.yml
-    reason: "4-hourly/manual deep PostgreSQL readiness EXPLAIN & correctness proofs; moved off per-PR and per-push main runs to eliminate CI burn and broken-window advisory noise"
   - file: reducer-contention-gate.yml
     reason: "4-hourly/manual deep PostgreSQL reducer contention & supply-chain proofs; moved off per-PR and per-push main runs"
-  - file: code-coverage-report.yml
-    reason: "nightly/manual advisory Go coverage report and module floor ranking; moved off per-PR and per-push main runs"
-  - file: go-race-cache-warm.yml
-    reason: "main-push-only deterministic GOCACHE warmer for test.yml go-race shards (#11550); never a PR gate, self-test and parity checks run in test.yml"
-  - file: ifa-fault-two-stacks-trial.yml
-    reason: "manual workflow_dispatch A/B trial measuring 1-stack vs 2-stacks-per-runner on ubuntu-24.04 for #8791; evidence only, never a PR or main-push acceptance gate"

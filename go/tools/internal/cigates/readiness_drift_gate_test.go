@@ -57,7 +57,7 @@ func TestReadinessDriftGateIsSelectedOnPullRequests(t *testing.T) {
 		"scripts/generate-live-postgres-readiness.py",
 		"scripts/verify-live-postgres-readiness-drift.sh",
 		"scripts/test-verify-live-postgres-readiness-drift.sh",
-		".github/workflows/live-postgres-readiness.yml",
+		".github/workflows/live-postgres.yml",
 		"scripts/lib/live_postgres_readiness_weights_delta_cases.py",
 		"scripts/test-live-postgres-readiness-shards.py",
 		"scripts/lib/live_postgres_readiness_weights_delta.py",

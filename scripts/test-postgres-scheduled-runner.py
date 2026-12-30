@@ -81,7 +81,10 @@ class ScheduledRunnerTest(unittest.TestCase):
         self.assertTrue(set(inventory).issubset(paths))
         self.assertIn("go/internal/storage/postgres/ack_supersession_assertions_test.go", paths)
         self.assertNotIn("go/**", paths)
-        self.assertNotIn("  push:", workflow)
+        # Consolidated in live-postgres.yml (#13612): push starts only the
+        # migrations lane; verify_canonical_workflow pins every scheduled
+        # job to its schedule/dispatch/plan guard.
+        self.assertIn("  push:\n", workflow)
         self.assertNotIn("  merge_group:", workflow)
 
     def test_trigger_and_active_verification_drift_fail(self) -> None:
@@ -95,12 +98,12 @@ class ScheduledRunnerTest(unittest.TestCase):
             ("  workflow_dispatch:\n", "  workflow_dispatch:\n  merge_group:\n", "PR events"),
             ("  workflow_dispatch:\n", "  workflow_dispatch:\n  workflow_dispatch:\n", "PR events"),
             (
-                "postgres-scheduled-live-${{ github.event_name }}-",
-                "postgres-scheduled-live-", "PR concurrency",
+                "live-postgres-${{ github.event_name }}-",
+                "live-postgres-", "PR concurrency",
             ),
             (
-                "  group: postgres-scheduled-live-",
-                "  # group: postgres-scheduled-live-", "PR concurrency",
+                "  group: live-postgres-",
+                "  # group: live-postgres-", "PR concurrency",
             ),
             (
                 "          python3 scripts/test-postgres-scheduled-runner.py\n",
@@ -144,7 +147,7 @@ class ScheduledRunnerTest(unittest.TestCase):
             ),
             (
                 "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n",
-                "  group : postgres-scheduled-live\n"
+                "  group : live-postgres\n"
                 "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n",
                 "non-fail-closed",
             ),

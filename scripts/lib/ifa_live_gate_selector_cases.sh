@@ -104,7 +104,7 @@ ifa_live_gate_common_seams=(
 	# then the filenames the old list did name.
 	# The two v1 packages the driven cassettes reach. A '*' here would not
 	# cross '/', so these paths are what catches a narrowed pattern.
-	'.github/workflows/ifa-determinism-gate.yml|.github/workflows/ifa-determinism-gate.yml'
+	'.github/workflows/ifa-proofs.yml|.github/workflows/ifa-proofs.yml'
 	'specs/ci-gates.v1.yaml|specs/ci-gates.v1.yaml'
 	'specs/ifa-materialized-edge-coverage.v1.yaml|specs/ifa-materialized-edge-coverage.v1.yaml'
 	# The direct-materialization half of the same ledger (#6181). Both

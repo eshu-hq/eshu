@@ -35,7 +35,7 @@
 # library declares as its default, not a value copied from the gate's cell
 # set or partition table. The CI-wiring checks below read the same constant
 # for the identical reason, and separately compare it against
-# .github/workflows/ifa-determinism-gate.yml's own matrix.shard list --
+# .github/workflows/ifa-proofs.yml's own matrix.shard list --
 # TWO independently authored artifacts, so that comparison is not
 # self-referential either (see the checks themselves for why).
 
@@ -49,7 +49,7 @@ run_ifa_fault_injection_shard_cases() {
 	repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 	script="${repo_root}/scripts/verify-ifa-fault-injection.sh"
 	shard_lib="${repo_root}/scripts/lib/ifa_fault_shard.sh"
-	workflow="${repo_root}/.github/workflows/ifa-determinism-gate.yml"
+	workflow="${repo_root}/.github/workflows/ifa-proofs.yml"
 	registry="$(rg -l --glob "gates-*.yaml" --line-regexp "  - id: ifa-fault-injection" "${repo_root}/specs/ci-gates.d")"
 
 	[[ -f "${script}" ]] || test_ifa_fault_shard_cases_fail "missing ${script}"

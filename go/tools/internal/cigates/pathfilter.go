@@ -255,7 +255,7 @@ func isLiteralTrigger(trigger string) bool {
 // A gate's filter key resolves either from an append_gate call in a
 // matrix-dispatch workflow (static-contract-gates.yml) or from a job whose
 // `if:` is gated on a paths-filter output, needs.<job>.outputs.<key>, which is
-// the shape test.yml, security-scan.yml, and mcp-schema-drift.yml use (#5546).
+// the shape test.yml, security-scan.yml, and contracts.yml use (#5546).
 // Covering only the first left 30 gates -- including the 11 blocking gates
 // behind test.yml's verify-contracts -- silently unexamined.
 //
@@ -344,7 +344,7 @@ func checkPathFilterCoverage(repoRoot string, reg *Registry) []error {
 			// No append_gate call names this gate's ci.job. Before skipping,
 			// try the non-matrix shape: a job selected directly by an `if:` on
 			// a paths-filter output (#5546). Without this, every gate in
-			// test.yml / security-scan.yml / mcp-schema-drift.yml went
+			// test.yml / security-scan.yml / contracts.yml went
 			// unchecked.
 			ifKeys, cachedIf := ifKeysCache[g.CI.Workflow]
 			ifAmbiguous := ifAmbiguousCache[g.CI.Workflow]

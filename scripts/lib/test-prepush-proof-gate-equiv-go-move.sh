@@ -256,7 +256,7 @@ test_equiv_go_vacated_import_rewrite() {
   mkdir -p "${dir}/go/internal/oldgrp"
   printf 'package oldgrp\nfunc Run() {}\n' >"${dir}/go/internal/oldgrp/run.go"
   printf 'package oldgrp_test\nimport (\n\t"os"\n\t"testing"\n\tgrp "github.com/eshu-hq/eshu/go/internal/oldgrp"\n)\n%s\n' "${live_body}" >"${dir}/go/internal/oldgrp/drain_live_test.go"
-  printf 'not_a_workflow: [unparseable\n' >"${dir}/specs/ci-pr-workflows.d/postgres-scheduled-live.yml"
+  printf 'not_a_workflow: [unparseable\n' >"${dir}/specs/ci-pr-workflows.d/live-postgres.yml"
   git_in "${dir}" add . && git_in "${dir}" commit -q -m "base with corrupt workflow spec" && git_in "${dir}" update-ref refs/remotes/origin/main HEAD
   mkdir -p "${dir}/go/internal/fam/oldgrp"
   git_in "${dir}" mv "go/internal/oldgrp/run.go" "go/internal/fam/oldgrp/run.go"

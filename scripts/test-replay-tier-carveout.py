@@ -68,18 +68,18 @@ class LiveBackendDocsCarveoutTest(unittest.TestCase):
         _reject_shadowed_carveout({"**/*.md"}, {"scripts/verify-replay-tier.sh"})
 
     def test_replay_tier_fragment_still_rejects_negations(self) -> None:
-        fragment = (ROOT / "specs/ci-pr-workflows.d/verify-replay-tier.yml").read_text()
+        fragment = (ROOT / "specs/ci-pr-workflows.d/replay.yml").read_text()
         mutated = fragment.replace("  jobs:\n", "  - '!**/*.md'\n  jobs:\n", 1)
         self.assertNotEqual(mutated, fragment)
         with self.assertRaisesRegex(ValueError, "ambiguous path sequence"):
-            workflow_paths(mutated, "verify-replay-tier.yml")
+            workflow_paths(mutated, "replay.yml")
 
     def test_replay_tier_fragment_rejects_quoted_positives(self) -> None:
-        fragment = (ROOT / "specs/ci-pr-workflows.d/verify-replay-tier.yml").read_text()
+        fragment = (ROOT / "specs/ci-pr-workflows.d/replay.yml").read_text()
         mutated = fragment.replace("  jobs:\n", "  - '**/*.go'\n  jobs:\n", 1)
         self.assertNotEqual(mutated, fragment)
         with self.assertRaisesRegex(ValueError, "ambiguous path sequence"):
-            workflow_paths(mutated, "verify-replay-tier.yml")
+            workflow_paths(mutated, "replay.yml")
 
 
 if __name__ == "__main__":

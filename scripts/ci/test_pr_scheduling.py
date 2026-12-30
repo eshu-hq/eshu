@@ -13,7 +13,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 FRAGMENTS = ROOT / "specs" / "ci-pr-workflows.d"
 PLAN_FILTER = ROOT / "scripts" / "ci" / "pr-plan-v2.jq"
-POSTGRES_GROUP = "postgres-scheduled-live-${{ github.event_name }}-${{ github.ref }}"
+POSTGRES_GROUP = "live-postgres-${{ github.event_name }}-${{ github.ref }}"
 PR_CANCEL = "${{ github.event_name == 'pull_request' }}"
 FULL_MODE_IF = "${{ github.event_name == 'pull_request' && needs.pr-plan.outputs.mode == 'full' }}"
 FULL_MODE_RUN = 'test "${{ needs.pr-plan.outputs.mode }}" = full'
@@ -46,7 +46,7 @@ def check_leaf(name: str, source: str) -> None:
             raise ValueError(f"{name}: {input_name} input missing")
     if "contains(fromJSON(inputs.plan_jobs" not in source:
         raise ValueError(f"{name}: selected-job guard missing")
-    if name == "postgres-scheduled-live.yml":
+    if name == "live-postgres.yml":
         fields = concurrency_fields(source)
         if fields != {"group": POSTGRES_GROUP, "cancel-in-progress": PR_CANCEL}:
             raise ValueError(f"{name}: PR cancellation or event/ref group changed")
@@ -211,8 +211,8 @@ def check_pr_plan_schema(caller: str) -> None:
 def main() -> None:
     """Verify the caller-to-leaf inventory and a seeded duplicate trigger."""
     fragments = sorted(FRAGMENTS.glob("*.yml"))
-    if len(fragments) != 18:
-        raise ValueError(f"expected 18 migrated leaves, got {len(fragments)}")
+    if len(fragments) != 13:
+        raise ValueError(f"expected 13 migrated leaves, got {len(fragments)}")
     central = (WORKFLOWS / "test.yml").read_text(encoding="utf-8")
     if "  pr-plan:\n" not in central or "ci-gates-bin\" pr-plan" not in central:
         raise ValueError("Build Test has no trusted PR planner")
@@ -313,13 +313,13 @@ def main() -> None:
                 pass
             else:
                 raise ValueError(f"pr-plan {mode} sentinel accepted a seeded violation")
-    postgres = (WORKFLOWS / "postgres-scheduled-live.yml").read_text(encoding="utf-8")
+    postgres = (WORKFLOWS / "live-postgres.yml").read_text(encoding="utf-8")
     for invalid in ("false", "true"):
         broken = postgres.replace(f"cancel-in-progress: {PR_CANCEL}", f"cancel-in-progress: {invalid}", 1)
         if broken == postgres:
             raise ValueError("Postgres cancellation seed did not alter the workflow")
         try:
-            check_leaf("postgres-scheduled-live.yml", broken)
+            check_leaf("live-postgres.yml", broken)
         except ValueError:
             pass
         else:

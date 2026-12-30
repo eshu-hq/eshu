@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Verify .github/workflows/ifa-determinism-gate.yml on.push.paths is a superset
-of specs/ci-pr-workflows.d/ifa-determinism-gate.yml paths, with seeded RED/GREEN
+"""Verify .github/workflows/ifa-proofs.yml on.push.paths is a superset
+of the determinism paths in specs/ci-pr-workflows.d/ifa-proofs.yml (the
+scheduled lane enrollment is exempt), with seeded RED/GREEN
 checks for dropped globs, `!` negations, and narrowed extension globs."""
 
 from __future__ import annotations
@@ -10,8 +11,8 @@ import re
 import sys
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
-WORKFLOW_PATH = REPO_ROOT / ".github/workflows/ifa-determinism-gate.yml"
-SPEC_PATH = REPO_ROOT / "specs/ci-pr-workflows.d/ifa-determinism-gate.yml"
+WORKFLOW_PATH = REPO_ROOT / ".github/workflows/ifa-proofs.yml"
+SPEC_PATH = REPO_ROOT / "specs/ci-pr-workflows.d/ifa-proofs.yml"
 
 
 def extract_push_paths(workflow_text: str) -> list[str]:
@@ -39,7 +40,7 @@ def extract_spec_paths(spec_text: str) -> list[str]:
     before_jobs = spec_text.split("  jobs:", 1)[0]
     pm = re.search(r"^  paths:\s*\n((?:(?:  (?:- .*|#.*)|\s*)\n)*)", before_jobs, re.M)
     if not pm:
-        raise ValueError("missing paths list in specs/ci-pr-workflows.d/ifa-determinism-gate.yml")
+        raise ValueError("missing paths list in specs/ci-pr-workflows.d/ifa-proofs.yml")
     paths: list[str] = []
     for raw in pm.group(1).splitlines():
         stripped = raw.strip()
@@ -106,9 +107,24 @@ def validate_superset(push_paths: list[str], spec_paths: list[str]) -> list[str]
     return missing
 
 
+def scheduled_only_paths() -> set[str]:
+    """Scheduled-lane enrollment paths need no main-push determinism run.
+
+    The consolidated fragment (#13612) also enrolls the daily ifa-scheduled
+    job; its paths are covered by the schedule, and the determinism jobs
+    must not start on push for them.
+    """
+    import sys
+    sys.path.insert(0, str(REPO_ROOT / "scripts/lib"))
+    from ifa_scheduled_events import PR_EXTRA_PATHS, SOURCE_PATHS
+    return set(SOURCE_PATHS) | set(PR_EXTRA_PATHS)
+
+
 def main() -> int:
     push_paths = extract_push_paths(WORKFLOW_PATH.read_text(encoding="utf-8"))
-    spec_paths = extract_spec_paths(SPEC_PATH.read_text(encoding="utf-8"))
+    scheduled_only = scheduled_only_paths()
+    spec_paths = [path for path in extract_spec_paths(SPEC_PATH.read_text(encoding="utf-8"))
+                  if path not in scheduled_only]
     if not push_paths:
         print("FAIL: empty on.push.paths", file=sys.stderr)
         return 1
@@ -152,13 +168,13 @@ def main() -> int:
     # Live GREEN check: every spec path must be covered.
     missing = validate_superset(push_paths, spec_paths)
     if missing:
-        print(f"FAIL: {len(missing)} spec path(s) not covered by ifa-determinism-gate.yml on.push.paths:", file=sys.stderr)
+        print(f"FAIL: {len(missing)} spec path(s) not covered by ifa-proofs.yml on.push.paths:", file=sys.stderr)
         for p in missing[:20]:
             print(f"  - {p}", file=sys.stderr)
         return 1
 
     print(
-        f"PASS: ifa-determinism-gate.yml on.push.paths ({len(push_paths)} globs) covers "
+        f"PASS: ifa-proofs.yml on.push.paths ({len(push_paths)} globs) covers "
         f"all {len(spec_paths)} spec paths (seeded checks caught drop={len(dropped_missing)}, "
         f"negation={len(negated_missing)}, narrowed={len(narrowed_missing)})"
     )

@@ -74,8 +74,9 @@
 # API cost per evaluation is bounded and independent of history length: one
 # commit read, two ruleset probes (one 10-run page per allowlisted event), one filtered run listing per
 # event (push, schedule) plus one per required workflow file that has a
-# workflow_run trigger, one job listing per failed run, the open issues, and
-# the tip's combined status (one read).
+# workflow_run trigger, one job listing per failed run (and per schedule run
+# of a multi-cron workflow with a non-ok run), the open issues, and the tip's
+# combined status (one read).
 #
 # Usage: scripts/ci/main-health.sh [--print-required]
 # Exit status is 0 whenever the evaluation itself completed, red or green:
@@ -87,7 +88,7 @@ branch="${MAIN_HEALTH_BRANCH:-main}"
 dry_run="${MAIN_HEALTH_DRY_RUN:-false}"
 label="main-health"
 status_context="main-health"
-watcher_yml="${repo_root}/.github/workflows/main-health.yml"
+watcher_yml="${repo_root}/.github/workflows/health-alarms.yml"
 registry_view_dir="$(mktemp -d)"
 registry_yml="${registry_view_dir}/ci-gates.v1.yaml"
 trap 'rm -rf "${registry_view_dir}"' EXIT
@@ -154,7 +155,7 @@ classify_run() {
 		| if ($failed | length) == 0 then "blocking"
 		  else [$failed[] | .name as $n
 		        | [$gates[] | select(.workflow == $f and .job != null) | .job as $j
-		           | select($j == $n or (.checks | index([$n])) != null or ($n | startswith($j + " (")))]
+		           | select($j == $n or (.checks | index([$n])) != null or ($n | startswith($j + " (")) or any(.prefixes[]?; . as $p | $n | startswith($p + " (")))]
 		        | if length == 0 then true else any(.blocking) end]
 		       | if any then "blocking" else "advisory" end end'
 }
@@ -248,7 +249,7 @@ while IFS= read -r mc_wf; do
 		 | sort_by([.run_number, .run_attempt])[]' <<<"${runs_json}")
 	mc_ev="$(reconcile_schedule_jobs "${mc_wf}" "${gates_json}" <<<"${mc_items}")"
 	events="$(jq -c --arg wf "${mc_wf}" --argjson ev "${mc_ev}" \
-		'map(if .workflow == $wf and .event == "schedule" then $ev else . end)' <<<"${events}")"
+		'[.[] | select(.workflow != $wf or .event != "schedule")] + $ev' <<<"${events}")"
 done < <(multi_cron_non_ok_workflows "${branch}" "${tip}" "${req_json}" <<<"${runs_json}")
 classes='{}'
 while IFS=$'\t' read -r rid wf_file; do

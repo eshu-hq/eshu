@@ -55,11 +55,20 @@ workflow_run_files() {
 }
 
 # blocking_gates prints the registry's gates as a JSON array of
-# {workflow, job, checks, blocking}; a gate without `blocking: false` is
-# blocking.
+# {workflow, job, checks, prefixes, blocking}; a gate without `blocking: false`
+# is blocking. Dynamic matrix jobs whose YAML `name:` contains ` (${{` are
+# resolved from their job key to their static display prefix in `prefixes`.
 blocking_gates() {
+	local files=("${repo_root}"/.github/workflows/*.yml "${repo_root}"/.github/workflows/*.yaml)
+	local existing=() f pmap='{}'
+	for f in "${files[@]}"; do [[ -f "${f}" ]] && existing+=("${f}"); done
+	if [[ ${#existing[@]} -gt 0 ]]; then
+		pmap="$(yq -N -o=json -I=0 '(.jobs // {}) | to_entries | map(select((.value.name // "") | contains(" (${{")) | {"wf": filename, "key": .key, "prefix": (.value.name | split(" (${{")[0])})' "${existing[@]}" |
+			jq -sc '[.[][] | {((.wf | split("/") | last) + "/" + .key): .prefix}] | add // {}')"
+	fi
 	yq -o=json -I=0 '[.gates[]? | {"workflow": .ci.workflow, "job": .ci.job,
-		"checks": (.ci.check_names // []), "blocking": (.blocking != false)}]' "${registry_yml}"
+		"checks": (.ci.check_names // []), "blocking": (.blocking != false)}]' "${registry_yml}" |
+		jq -c --argjson pm "${pmap}" 'map(. as $g | . + {prefixes: (([$g.job] + ($g.checks // [])) | map(select(. != null) | $pm[($g.workflow // "") + "/" + .] // empty) | unique)})'
 }
 
 # ruleset_workflow_file prints the file name of the workflow that owns the
@@ -136,16 +145,19 @@ multi_cron_non_ok_workflows() {
 
 # reconcile_schedule_jobs <workflow-name> <gates-json> reads an array of
 # {run:{id,file,url,status,conclusion,run_number,run_attempt}, jobs:[...]}
-# sorted oldest-to-newest on stdin and returns one {workflow,event,run_id,file,url,verdict}
-# object where each job keeps its latest non-skipped status across cron ticks
-# (precedence: blocking red > pending > unknown > advisory > ok).
+# sorted oldest-to-newest on stdin and returns a JSON array of
+# {workflow,event,run_id,file,url,verdict,preclassified} objects where each job
+# keeps its latest non-skipped status across cron ticks (precedence: blocking
+# red > pending > unknown > advisory > ok). When multiple distinct blocking
+# schedule runs remain red on tip, one red entry is emitted per distinct
+# failing run_id so every failing run is reported in the issue body.
 reconcile_schedule_jobs() {
 	jq -c --arg wf "$1" --argjson gates "$2" '
 		def is_red_concl: . as $c | ["failure","timed_out","startup_failure"] | index([$c]) != null;
 		def is_ok_concl: . as $c | ["success","neutral"] | index([$c]) != null;
 		def job_blocking($f; $n):
 			[$gates[] | select(.workflow == $f and .job != null) | .job as $j
-			 | select($j == $n or (.checks | index([$n])) != null or ($n | startswith($j + " (")))]
+			 | select($j == $n or (.checks | index([$n])) != null or ($n | startswith($j + " (")) or any(.prefixes[]?; . as $p | $n | startswith($p + " (")))]
 			| if length == 0 then true else any(.blocking) end;
 		sort_by([.run.run_number, .run.run_attempt]) as $items
 		| ($items | last.run) as $newest
@@ -178,20 +190,21 @@ reconcile_schedule_jobs() {
 			  else . end
 		  )) as $by_job
 		| [$by_job | to_entries[] | select(.value.status == "red")] as $reds
-		| ([$reds[] | select(.value.synthetic or job_blocking(.value.file; .key))] | last) as $blk
+		| [$reds[] | select(.value.synthetic or job_blocking(.value.file; .key))] as $blks
 		| ([$by_job | to_entries[] | select(.value.status == "pending")] | last) as $pend
 		| ([$by_job | to_entries[] | select(.value.status == "unknown")] | last) as $unk
-		| if $blk != null then
-			{workflow:$wf, event:"schedule", run_id:$blk.value.run_id, file:$blk.value.file, url:$blk.value.url, verdict:"red", preclassified:"blocking"}
+		| if ($blks | length) > 0 then
+			[$blks | unique_by(.value.run_id)[]
+			 | {workflow:$wf, event:"schedule", run_id:.value.run_id, file:.value.file, url:.value.url, verdict:"red", preclassified:"blocking"}]
 		  elif ($newest.status != "completed" or $pend != null) then
-			{workflow:$wf, event:"schedule", run_id:($pend.value.run_id // $newest.id), file:($pend.value.file // $newest.file), url:($pend.value.url // $newest.url), verdict:"pending", preclassified:""}
+			[{workflow:$wf, event:"schedule", run_id:($pend.value.run_id // $newest.id), file:($pend.value.file // $newest.file), url:($pend.value.url // $newest.url), verdict:"pending", preclassified:""}]
 		  elif $unk != null then
-			{workflow:$wf, event:"schedule", run_id:$unk.value.run_id, file:$unk.value.file, url:$unk.value.url, verdict:"unknown", preclassified:""}
+			[{workflow:$wf, event:"schedule", run_id:$unk.value.run_id, file:$unk.value.file, url:$unk.value.url, verdict:"unknown", preclassified:""}]
 		  elif ($reds | length) > 0 then
-			($reds | last) as $adv
-			| {workflow:$wf, event:"schedule", run_id:$adv.value.run_id, file:$adv.value.file, url:$adv.value.url, verdict:"advisory", preclassified:"advisory"}
+			[$reds | unique_by(.value.run_id)[]
+			 | {workflow:$wf, event:"schedule", run_id:.value.run_id, file:.value.file, url:.value.url, verdict:"advisory", preclassified:"advisory"}]
 		  else
-			{workflow:$wf, event:"schedule", run_id:$newest.id, file:$newest.file, url:$newest.url, verdict:"ok", preclassified:""}
+			[{workflow:$wf, event:"schedule", run_id:$newest.id, file:$newest.file, url:$newest.url, verdict:"ok", preclassified:""}]
 		  end'
 }
 

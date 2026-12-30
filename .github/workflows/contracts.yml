@@ -5,6 +5,8 @@
 #   - scorecard-test / scorecard-pagerduty-test / scorecard-template-collector-test: standalone SDK examples
 #   - agent-hygiene-test / agent-hygiene: shared agent canon, attribution, identifier, and hygiene guards
 #   - ci-gate-registry-test / ci-gate-registry: CI gate registry integrity, drift, and self-test mirrors
+#   - mcp-tool-count / capability-verify / mcp-test-suite: MCP schema drift gate (formerly MCP Schema Drift)
+#   - payload-test-mirror / payload-gate: Contract System v1 payload-usage manifest (formerly Payload Usage Manifest)
 name: Contracts
 
 on:
@@ -39,6 +41,8 @@ on:
           - scorecard
           - agent-hygiene
           - ci-gate-registry
+          - mcp-schema-drift
+          - payload-usage-manifest
 
 concurrency:
   group: ci-leaf-contracts-${{ github.event_name }}-${{ github.ref }}
@@ -73,6 +77,10 @@ jobs:
       scorecard: ${{ steps.filter.outputs.scorecard }}
       pagerduty: ${{ steps.filter.outputs.pagerduty }}
       template_collector: ${{ steps.filter.outputs.template_collector }}
+      payload: ${{ steps.filter.outputs.payload == 'true' && (steps.non_test.outputs.non_test == 'true' || steps.payload_tree.outputs.payload_tree == 'true') }}
+      code: ${{ steps.code.outputs.code }}
+      lockstep: ${{ steps.lockstep.outputs.lockstep }}
+      go_mcp: ${{ steps.go_mcp.outputs.go_mcp == 'true' && (steps.non_test.outputs.non_test == 'true' || steps.mcp_tree.outputs.mcp_tree == 'true') }}
     steps:
       - name: Checkout repository
         if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
@@ -137,6 +145,92 @@ jobs:
               - 'scripts/ci/go-mod-download-retry.sh'
               - '.github/workflows/contracts.yml'
               - 'specs/ci-pr-workflows.d/contracts.yml'
+            payload:
+              - 'go/internal/reducer/**'
+              - 'go/internal/projector/**'
+              - 'go/internal/storage/postgres/**'
+              - 'go/internal/relationships/**'
+              - 'go/internal/replay/**'
+              - 'go/go.mod'
+              - 'go/go.sum'
+              - 'go/tools/go.mod'
+              - 'go/tools/go.sum'
+              - 'go/tools/internal/payloadusage/**'
+              - 'go/tools/cmd/payload-usage-manifest/**'
+              - 'go/tools/internal/**'
+              - 'scripts/*verify-payload-usage-manifest*.sh'
+              - 'scripts/lib/ci-gates-resolved-fixtures.sh'
+              - 'scripts/ci/install-apt-packages.sh'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - '.github/workflows/contracts.yml'
+              - 'specs/ci-pr-workflows.d/contracts.yml'
+
+      # Shared leaf filters (#10980), carried over from the former MCP drift workflow:
+      # `code` (every; negations subtract) and `lockstep` (some; all positives)
+      # gate the Go-only MCP drift jobs so a docs-only PR skips them.
+      - name: Filter changed paths
+        id: code
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: dorny/paths-filter@v4
+        with:
+          predicate-quantifier: 'every'
+          filters: .github/leaf-code-filter.yml
+
+      - name: Filter lockstep test inputs
+        id: lockstep
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: dorny/paths-filter@v4
+        with:
+          predicate-quantifier: 'some'
+          filters: .github/leaf-lockstep-filter.yml
+
+      - name: Filter Go MCP drift inputs
+        id: go_mcp
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: dorny/paths-filter@v4
+        with:
+          predicate-quantifier: 'some'
+          filters: |
+            go_mcp:
+              - 'go/**'
+              - '.github/workflows/contracts.yml'
+              - 'scripts/go-test-run-guard.sh'
+              - 'scripts/lib/go-test-run-guard.sh'
+              - 'scripts/ci/go-mod-download-retry.sh'
+
+      # Unrelated _test.go outside the MCP/payload trees cannot affect either gate.
+      - name: Filter non-test files for MCP and payload checks
+        id: non_test
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: dorny/paths-filter@v4
+        with:
+          predicate-quantifier: 'every'
+          filters: |
+            non_test:
+              - '**'
+              - '!go/**/*_test.go'
+
+      - name: Filter MCP package tree
+        id: mcp_tree
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: dorny/paths-filter@v4
+        with:
+          predicate-quantifier: 'some'
+          filters: |
+            mcp_tree:
+              - 'go/internal/runtime/apicontract/toolcatalog/**'
+              - 'go/internal/runtime/apicontract/resultshape/**'
+
+      - name: Filter payload-usage package tree
+        id: payload_tree
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: dorny/paths-filter@v4
+        with:
+          predicate-quantifier: 'some'
+          filters: |
+            payload_tree:
+              - 'go/tools/internal/payloadusage/**'
+              - 'go/tools/cmd/payload-usage-manifest/**'
 
   factschema-test-mirror:
     if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'factschema-test-mirror') && (needs.changes.outputs.factschema == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'factschema-diff'))) || (github.event_name == 'push' && needs.changes.outputs.factschema == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'factschema'))) }}
@@ -276,7 +370,7 @@ jobs:
       # -mode product-claims runs only the product claim ledger guard (ledger
       # <-> marker <-> proof chain, plus the live issue-state check below). It
       # skips the capability-state and collector-state marker scans that
-      # -mode docs also performs, because mcp-schema-drift.yml already runs
+      # -mode docs also performs, because the MCP drift jobs in this workflow already run
       # the full -mode docs scan on every PR; repeating that scan here just to
       # reach the ledger check wasted CI time as the docs tree grew (#4073).
       # The live issue-state check is bounded (30s) and PR-safe: it always
@@ -744,3 +838,269 @@ jobs:
 
       - name: Verify ci-gate registry integrity and hook/workflow drift
         run: scripts/verify-ci-gates-registry.sh --drift
+
+  mcp-tool-count:
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'mcp-tool-count')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'mcp-schema-drift'))) && (github.event_name == 'workflow_dispatch' || ((needs.changes.outputs.code == 'true' && needs.changes.outputs.go_mcp == 'true') || needs.changes.outputs.lockstep == 'true'))) }}
+    name: Verify ReadOnlyTools count
+    # 10 minutes (#11815): restoring the shared ~5.6 GB
+    # build cache took up to 4m27s, and the pre-warm plus test build add over a
+    # minute, so the former 5-minute cap cancelled runs whose test had passed.
+    timeout-minutes: 10
+    env: {GOCACHE: /tmp/eshu-ci/go-build}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    needs: [changes]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Restore Go build cache
+        uses: actions/cache/restore@v6
+        with:
+          path: /tmp/eshu-ci/go-build
+          key: ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}-
+            ${{ runner.os }}-${{ runner.arch }}-gobuild-
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a tool-count
+      # drift that never compiled (#6615 -- the golang.org/x/net stream
+      # error that first exposed this job's missing pre-warm).
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Check ReadOnlyTools count
+        working-directory: go
+        # go_test_run_guard (#6055) runs `go test -list` first and fails
+        # loudly if the pattern matches fewer than the expected 1 test,
+        # instead of the bare `go test -run` exiting 0 on a zero-match
+        # rename/move.
+        run: ../scripts/go-test-run-guard.sh 1 '^TestReadOnlyTools$' -- ./internal/runtime/apicontract/toolcatalog/ -count=1
+
+  # ── Gate 2: Capability matrix reconciliation + artifact staleness ──
+  # Runs in parallel with mcp-tool-count (no data dependency) so both
+  # failures surface in a single CI run.
+  capability-verify:
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'capability-verify')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'mcp-schema-drift')) }}
+    name: Verify capability inventory
+    timeout-minutes: 15
+    env: {GOCACHE: /tmp/eshu-ci/go-build}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Restore Go build cache
+        uses: actions/cache/restore@v6
+        with:
+          path: /tmp/eshu-ci/go-build
+          key: ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}-
+            ${{ runner.os }}-${{ runner.arch }}-gobuild-
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a capability
+      # drift that never ran (#6615 follow-up to #6075).
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      # verify/report/generate need the satellite's served OpenAPI document
+      # plus an admin/all-scope bearer (Refs eshu-hq/eshu#9669, row 7), which
+      # this static job does not have. The stub harness points both at the
+      # offline double — the in-tree assembly behind the RequireAuth-shaped
+      # gate, the same double the capinv tests serve — and passes a live
+      # ESHU_API_BASE_URL through untouched, so the fetch path is identical
+      # either way.
+      # The verify step below depends on the stub harness, so its
+      # behavioral test runs first and fails the job fast when the double
+      # itself (not the inventory) is broken.
+      - name: Test the stub-satellite harness
+        shell: bash
+        run: bash scripts/test-capability-stub-satellite.sh
+
+      - name: Run capability inventory verify
+        working-directory: go/tools
+        shell: bash
+        run: |
+          set -o pipefail
+          ../../scripts/lib/capability-stub-satellite.sh go run ./cmd/capability-inventory -mode verify 2>&1 | tee /tmp/capability-verify.log
+
+      - name: Check MCP resource-only demo client
+        run: python3 scripts/test-verify-demo-compose-answers-call-mcp-tool.py
+
+      - name: Run capability docs and product-claim verify
+        working-directory: go/tools
+        shell: bash
+        run: |
+          set -o pipefail
+          go run ./cmd/capability-inventory -mode docs 2>&1 | tee /tmp/capability-docs.log
+
+      - name: Upload drift report on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: mcp-schema-drift-report
+          path: |
+            /tmp/capability-verify.log
+            /tmp/capability-docs.log
+          if-no-files-found: warn
+
+  # ── Gate 3: Full MCP test suite ──
+  mcp-test-suite:
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'mcp-test-suite')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'mcp-schema-drift'))) && (github.event_name == 'workflow_dispatch' || ((needs.changes.outputs.code == 'true' && needs.changes.outputs.go_mcp == 'true') || needs.changes.outputs.lockstep == 'true'))) }}
+    name: Full MCP test suite
+    timeout-minutes: 15
+    env: {GOCACHE: /tmp/eshu-ci/go-build}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    needs: [changes]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Restore Go build cache
+        uses: actions/cache/restore@v6
+        with:
+          path: /tmp/eshu-ci/go-build
+          key: ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}-
+            ${{ runner.os }}-${{ runner.arch }}-gobuild-
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as an MCP test
+      # failure that never compiled (#6615 follow-up to #6075).
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Run MCP test suite
+        working-directory: go
+        run: go test ./internal/runtime/apicontract/toolcatalog/... ./internal/runtime/apicontract/resultshape/... -count=1 -timeout 120s
+  payload-test-mirror:
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'payload-test-mirror') && (needs.changes.outputs.payload == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'payload-usage-manifest'))) || (github.event_name == 'push' && needs.changes.outputs.payload == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'payload-usage-manifest'))) }}
+    name: Verify payload-usage-manifest test mirror
+    needs: [changes]
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+
+      - name: Install ripgrep and jq
+        run: scripts/ci/install-apt-packages.sh ripgrep jq
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a payload-usage
+      # test failure that never compiled (#6615 follow-up to #6075).
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Run Go unit tests
+        working-directory: go/tools
+        run: go test ./internal/payloadusage/... -count=1
+      - name: Test payload-usage-manifest command (tools module)
+        working-directory: go/tools
+        run: go test ./cmd/payload-usage-manifest/... -count=1
+
+      - name: Run shell test mirror
+        shell: bash
+        run: |
+          set -o pipefail
+          bash scripts/test-verify-payload-usage-manifest.sh 2>&1 | tee /tmp/payload-usage-manifest-test.log
+
+      - name: Upload test log on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: payload-usage-manifest-test-log
+          path: /tmp/payload-usage-manifest-test.log
+          if-no-files-found: warn
+
+  payload-gate:
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && needs.payload-test-mirror.result == 'success' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'payload-gate') && (needs.changes.outputs.payload == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'payload-usage-manifest'))) || (github.event_name == 'push' && needs.changes.outputs.payload == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'payload-usage-manifest'))) }}
+    name: Verify payload-usage-manifest gate
+    needs: [changes, payload-test-mirror]
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a payload-usage
+      # gate failure that never compiled (#6615 follow-up to #6075).
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Run payload-usage-manifest gate
+        shell: bash
+        run: |
+          set -o pipefail
+          bash scripts/verify-payload-usage-manifest.sh 2>&1 | tee /tmp/payload-usage-manifest-gate.log
+
+      - name: Upload gate report on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: payload-usage-manifest-report
+          path: /tmp/payload-usage-manifest-gate.log
+          if-no-files-found: warn

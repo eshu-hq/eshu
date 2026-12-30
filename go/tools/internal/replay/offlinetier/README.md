@@ -51,7 +51,7 @@ suite, prints wall-clock time, and always tears the container down:
 scripts/verify-replay-tier.sh
 ```
 
-CI runs exactly this script in `.github/workflows/verify-replay-tier.yml` on
+CI runs exactly this script in `.github/workflows/replay.yml` on
 pushes/PRs that touch the replay, projection, graph, or cypher paths, so the
 backend-specific regression class is gated on the real backend in CI — not only
 when a developer remembers to run it locally. (The default `go test ./...` run

@@ -60,6 +60,9 @@ func TestGenerateLeafCodeFilter(t *testing.T) {
 	if got != want {
 		t.Fatalf("generated code filter differs:\n got:\n%s\nwant:\n%s", got, want)
 	}
+	if !strings.Contains(got, "contracts.yml") || strings.Contains(got, "mcp-schema-drift.yml") {
+		t.Fatalf("generated header must cite consolidated contracts.yml, not retired mcp-schema-drift.yml:\n%s", got)
+	}
 }
 
 func TestGenerateLeafCodeFilterRejectsEmpty(t *testing.T) {

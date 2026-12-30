@@ -65,10 +65,10 @@ JSON
   "go/internal/storage/postgres/enrolled_b_live_test.go": {"group": "readiness_b", "tests": ["TestEnrolledBLive"]}
 }
 JSON
-  cat >"${dir}/specs/ci-pr-workflows.d/postgres-scheduled-live.yml" <<'YAML'
+  cat >"${dir}/specs/ci-pr-workflows.d/live-postgres.yml" <<'YAML'
 schema_version: 1
 workflows:
-- file: postgres-scheduled-live.yml
+- file: live-postgres.yml
   paths:
   - go/internal/storage/postgres/enrolled_live_test.go
   - go/internal/storage/postgres/enrolled_b_live_test.go
@@ -143,7 +143,7 @@ test_red_unenrolled_live_test() {
     "[FAIL] pr-live-enrollment (requirement: live-postgres)" \
     "go/internal/storage/postgres/new_unenrolled_live_test.go" \
     "scripts/lib/postgres_scheduled_inventory.d/readiness_a.json" \
-    "specs/ci-pr-workflows.d/postgres-scheduled-live.yml"
+    "specs/ci-pr-workflows.d/live-postgres.yml"
 }
 
 # RED 2: live test gated on os.Getenv("ESHU_POSTGRES_TEST_DSN") fails enrollment.
@@ -177,7 +177,7 @@ test_red_inventory_only_missing_workflow() {
     >"${dir}/go/internal/storage/postgres/inv_only_live_test.go"
   commit_all "${dir}" "inventory enrolled only"
   expect_fail "${dir}" "${out}" "inventory-only live test" \
-    "not listed in specs/ci-pr-workflows.d/postgres-scheduled-live.yml"
+    "not listed in specs/ci-pr-workflows.d/live-postgres.yml"
 }
 
 # RED 5 (kills M4): postgres *_live_test.go with NO DSN env text still requires enrollment.

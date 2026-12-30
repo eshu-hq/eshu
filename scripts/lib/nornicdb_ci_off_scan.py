@@ -370,6 +370,36 @@ def script_refs(root: Path, words: list[str], base: Path | None) -> list[str]:
     return found
 
 
+PATHS_FILTER_USES = re.compile(r"^\s*(?:-\s+)?uses:\s*[\"']?dorny/paths-filter@")
+FILTERS_BLOCK = re.compile(r"^(\s*)filters:\s*\|")
+
+
+def _without_paths_filter_globs(lines: Numbered) -> Numbered:
+    """Drop `filters: |` path-glob data lines inside `dorny/paths-filter` steps."""
+    out: Numbered = []
+    in_pf_step = False
+    filter_indent: int | None = None
+    for num, line in lines:
+        indent = len(line) - len(line.lstrip())
+        if STEP_START.match(line):
+            in_pf_step = False
+            filter_indent = None
+        if filter_indent is not None:
+            if line.strip() and indent <= filter_indent:
+                filter_indent = None
+            else:
+                continue
+        if PATHS_FILTER_USES.match(line):
+            in_pf_step = True
+        if in_pf_step:
+            m = FILTERS_BLOCK.match(line)
+            if m:
+                filter_indent = len(m.group(1))
+                continue
+        out.append((num, line))
+    return out
+
+
 def script_violations(root: Path, unit: Unit) -> list[str]:
     """Return starts found in every script a unit runs, however deep the chain.
 
@@ -377,7 +407,7 @@ def script_violations(root: Path, unit: Unit) -> list[str]:
     """
     errors: list[str] = []
     seen: set[str] = set()
-    text = "\n".join(line for _, line in unit.lines)
+    text = "\n".join(line for _, line in _without_paths_filter_globs(unit.lines))
     queue: list[tuple[str, str | None]] = [
         (ref, None) for ref in script_refs(root, command_words(text), unit.base)]
     while queue:

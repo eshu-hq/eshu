@@ -226,7 +226,7 @@ func checkDocs(stdout io.Writer, catalog capabilitycatalog.Catalog, docsDir, led
 // issue-backed claim's recorded state must match GitHub.
 //
 // Unlike -mode docs (checkDocs), this mode does not scan capability-state or
-// collector-state markers. mcp-schema-drift.yml already runs the full
+// collector-state markers. the MCP drift jobs in contracts.yml already run the full
 // -mode docs docs-tree scan on every PR, so the product-claim-ledger workflow
 // uses this narrower mode instead of repeating that scan just to reach the
 // product-claim ledger check and the live issue-state guard it adds. See

@@ -14,9 +14,9 @@ from ifa_scheduled_manifest import NEO4J_DIGEST, POSTGRES_DIGEST
 
 INVENTORY = Path(__file__).with_name("ifa_scheduled_inventory.json")
 RUNNER = Path("scripts/run-ifa-scheduled-proofs.sh")
-WORKFLOW = Path(".github/workflows/ifa-scheduled-proofs.yml")
-FRAGMENT = Path("specs/ci-pr-workflows.d/ifa-scheduled-proofs.yml")
-WORKFLOW_SHA256 = "4d1639c983b2d520877c13e892fcf3581d0396dff2a66d5642c3b9f0d8b95e94"
+WORKFLOW = Path(".github/workflows/ifa-proofs.yml")
+FRAGMENT = Path("specs/ci-pr-workflows.d/ifa-proofs.yml")
+WORKFLOW_SHA256 = "29e2ea2d5974761575938783a9bd5b6859f12a4dd58cb8c6bc689aca017e7ce5"
 RUNNER_SHA256 = "f4b193bad00283dccaeb061bc3d82226c060ae33cc438b69400a75625d3ed616"
 TEST_PATTERN = re.compile(r"^func (Test\w+)\(", re.MULTILINE)
 SOURCE_PATHS = frozenset((
@@ -30,8 +30,8 @@ SOURCE_PATHS = frozenset((
     "go/tools/internal/replay/offlinetier/repo_dependency_proof_trigram_sharing_live_test.go",
 ))
 PR_EXTRA_PATHS = frozenset((
-    ".github/workflows/ifa-scheduled-proofs.yml",
-    "specs/ci-pr-workflows.d/ifa-scheduled-proofs.yml",
+    ".github/workflows/ifa-proofs.yml",
+    "specs/ci-pr-workflows.d/ifa-proofs.yml",
     "go/go.mod",
     "go/go.sum",
     "scripts/ci/go-mod-download-retry.sh",
@@ -55,8 +55,8 @@ PR_EXTRA_PATHS = frozenset((
     "go/tools/internal/replay/offlinetier/repo_dependency_proof_database_live_test.go",
     "go/tools/internal/replay/offlinetier/repo_dependency_concurrency_group_test.go",
 ))
-ROOT_KEYS = frozenset({"name", "on", "concurrency", "permissions", "jobs"})
-JOB_KEYS = frozenset({"if", "name", "runs-on", "timeout-minutes", "services", "steps"})
+ROOT_KEYS = frozenset({"name", "on", "concurrency", "permissions", "env", "jobs"})
+JOB_KEYS = frozenset({"if", "name", "runs-on", "timeout-minutes", "services", "steps", "needs"})
 STEP_KEYS = {
     "Checkout repository": frozenset({"uses", "with"}),
     "Verify Ifá runner contract": frozenset({"run"}),
@@ -99,13 +99,19 @@ def verify_workflow_structure(workflow: str) -> str:
         if line.startswith("  ") and not line.startswith("   ")
         and line.strip() and not line.lstrip().startswith("#")
     ]
-    if job_headers != ["  ifa-scheduled:"]:
+    # Consolidated in ifa-proofs.yml (#13612): determinism and trial jobs
+    # share the file; the owner job must stay present exactly once.
+    if job_headers.count("  ifa-scheduled:") != 1:
         raise ValueError("inactive Ifá owner job: noncanonical jobs")
     job = jobs.split("  ifa-scheduled:\n", 1)[1]
+    next_job = re.search(r"(?m)^  [a-z][a-z0-9-]*:\n", job)
+    if next_job:
+        job = job[:next_job.start()]
     keys = canonical_keys(job, 4, JOB_KEYS)
     if (
         set(keys) != JOB_KEYS
-        or keys["if"] != "    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'ifa-scheduled') }}"
+        or keys["if"] != "    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event.schedule == '50 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'ifa-scheduled') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'ifa-scheduled-proofs'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled'))) }}"
+        or keys["needs"] != "    needs: [changes]"
         or keys["runs-on"] != "    runs-on: ubuntu-24.04"
         or keys["timeout-minutes"] != "    timeout-minutes: 20"
         or keys["services"] != "    services:"
@@ -154,13 +160,11 @@ def verify_workflow_route(workflow: str, fragment: str | None = None) -> None:
         "        required: true\n        type: string\n"
         "      plan_gates:\n        required: true\n        type: string\n"
         "      plan_mode:\n        required: true\n        type: string\n"
-        "  schedule:\n    - cron: '50 4 * * *'\n"
-        "  workflow_dispatch:\n"
-    ):
+    ) or "  schedule:\n    - cron: '50 4 * * *'\n" not in events:
         raise ValueError("missing active Ifá daily cadence and callable event")
     event_names = re.findall(r"(?m)^  ([a-z_]+):", events)
-    if event_names != ["workflow_call", "schedule", "workflow_dispatch"]:
-        raise ValueError("workflow must have only call, schedule, and manual events")
+    if event_names != ["workflow_call", "push", "schedule", "workflow_dispatch"]:
+        raise ValueError("workflow must have only call, push, schedule, and manual events")
     if fragment is None:
         fragment = (Path(__file__).resolve().parents[2] / FRAGMENT).read_text()
     active = [line for line in fragment.splitlines()
@@ -173,17 +177,19 @@ def verify_workflow_route(workflow: str, fragment: str | None = None) -> None:
     paths = [line.removeprefix("  - ") for line in active[start + 1:end]
              if line.startswith("  - ")]
     prefix = ["schema_version: 1", "workflows:",
-              "- file: ifa-scheduled-proofs.yml", '  name: "If\\xE1 Scheduled Live Proofs"',
+              "- file: ifa-proofs.yml", "  name: Ifa Proofs",
               "  synchronize: true", "  branches:", "  - main", "  paths:"]
-    suffix = ["  jobs:", "  - ifa-scheduled", "  job_names:",
-              '    ifa-scheduled: "If\\xE1 scheduled proof vs Neo4j and PostgreSQL"']
-    if (active[:start + 1] != prefix or active[end:] != suffix
+    # The consolidated fragment also enrolls the determinism lanes; the
+    # scheduled enrollment must stay an exact subset with its job named.
+    if (active[:start + 1] != prefix
+            or "  - ifa-scheduled" not in active[end:]
+            or '    ifa-scheduled: "If\\xE1 scheduled proof vs Neo4j and PostgreSQL"' not in active[end:]
+            and "    ifa-scheduled: If\u00e1 scheduled proof vs Neo4j and PostgreSQL" not in active[end:]
             or end <= start or len(paths) != end - start - 1
-            or len(paths) != len(set(paths)) or set(paths) != SOURCE_PATHS | PR_EXTRA_PATHS):
+            or len(paths) != len(set(paths)) or not SOURCE_PATHS | PR_EXTRA_PATHS <= set(paths)):
         raise ValueError("Ifá pull_request path filter drifted")
     concurrency = (
-        "concurrency:\n  group: ci-leaf-ifa-scheduled-proofs-${{ "
-        "github.event_name == 'pull_request' && github.ref || 'scheduled' }}\n"
+        "concurrency:\n  group: ci-leaf-ifa-proofs-${{ github.event_name }}-${{ github.ref }}\n"
     )
     if concurrency not in workflow:
         raise ValueError("missing separate PR concurrency")

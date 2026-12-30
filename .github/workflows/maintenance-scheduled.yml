@@ -8,12 +8,20 @@ name: Maintenance Scheduled
 #   - refresh-eol-snapshot (1st of month 06:00 UTC): vendored endoflife.date snapshot refresh PR
 #   - check-scanner-freshness (Mondays 07:00 UTC): weekly scanner manifest anchor freshness signal (#9943)
 #   - tagged-builds (daily 07:15 UTC): nightly //go:build tag configurations sweep
+#   - ghcr-buildcache-prune (daily 04:47 UTC): untagged GHCR build-cache prune (#9632)
+#   - coverage-static-mirror / coverage-report (daily 05:50 UTC): advisory Go coverage report (#4227)
+#   - warm-go-race-cache (main push): shared gobuildrace-v2 cache warmer
 #
 # Each schedule tick triggers only its intended job(s) via github.event.schedule.
 # Top-level permissions stay empty; each job declares only the minimal scopes it needs
 # and serializes via per-job concurrency so scheduled and manual runs never race.
 on:
+  push:
+    branches:
+      - main
   schedule:
+    # Daily 04:47 UTC: GHCR build-cache prune, outside the busy merge hours
+    - cron: "47 4 * * *"
     # Daily 05:17 UTC: CI census telemetry + CodeQL/Go Actions cache prune
     - cron: "17 5 * * *"
     # Daily 05:30 UTC: Alpine apk floors drift check, ahead of Monday 06:00 security-scan.yml
@@ -24,6 +32,8 @@ on:
     - cron: "0 6 1 * *"
     # Mondays 07:00 UTC: weekly scanner anchor freshness signal
     - cron: "0 7 * * 1"
+    # Daily 05:50 UTC: advisory Go code coverage report
+    - cron: "50 5 * * *"
     # Daily 07:15 UTC: nightly //go:build tag configurations sweep
     - cron: "15 7 * * *"
   workflow_dispatch:
@@ -41,9 +51,12 @@ on:
           - refresh-eol-snapshot
           - check-scanner-freshness
           - tagged-builds
+          - ghcr-buildcache-prune
+          - code-coverage-report
+          - warm-go-race-cache
           - all
       dry_run:
-        description: List stale CodeQL and superseded Go caches that would be deleted and delete nothing (prune; defaults true on manual dispatch, ignored on schedule)
+        description: List stale CodeQL and superseded Go caches that would be deleted and delete nothing (prune and ghcr-buildcache-prune; defaults true on manual dispatch, ignored on schedule)
         required: false
         default: true
         type: boolean
@@ -57,6 +70,11 @@ on:
         required: false
         default: "24"
         type: string
+      allow_missing:
+        description: Treat a 404 as "package not created yet" instead of failing (ghcr-buildcache-prune)
+        required: false
+        default: false
+        type: boolean
 
 permissions: {}
 
@@ -356,3 +374,186 @@ jobs:
       - name: Run tagged-builds sweep
         timeout-minutes: 35
         run: bash scripts/verify-tagged-builds.sh --all
+
+  ghcr-buildcache-prune:
+    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'ghcr-buildcache-prune')) || github.event.schedule == '47 4 * * *' }}
+    name: GHCR build cache prune
+    concurrency:
+      group: maintenance-${{ github.job }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Self-test the prune script
+        run: bash scripts/ci/test-prune-ghcr-buildcache.sh
+      - name: Delete untagged build-cache versions older than 7 days
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PRUNE_DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+          PRUNE_ALLOW_MISSING: ${{ inputs.allow_missing && '1' || '0' }}
+        run: bash scripts/ci/prune-ghcr-buildcache.sh
+  coverage-static-mirror:
+    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'code-coverage-report')) || github.event.schedule == '50 5 * * *' }}
+    name: static mirror
+    concurrency:
+      group: maintenance-${{ github.job }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install tools
+        run: scripts/ci/install-apt-packages.sh jq ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Validate coverage report contract
+        run: bash scripts/test-generate-code-coverage-report.sh
+
+  coverage-report:
+    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'code-coverage-report')) || github.event.schedule == '50 5 * * *' }}
+    name: Generate Go code coverage report
+    # Advisory report only — it does not gate correctness (see the header). The
+    # ~34m full-coverage run (45m job limit) is intentionally OFF the PR path: it runs on the
+    # nightly schedule and manual dispatch, checks the whole-module floor, and
+    # only UPLOADS artifacts: the workflow holds `contents: read`, runs no git
+    # write, and redirects the generator to the workspace root via
+    # ESHU_CODE_COVERAGE_REPORT_OUT below, so it never touches the committed
+    # docs/public/reference/code-coverage.md. Refreshing the committed report and
+    # the README shield is a manual step — run
+    # scripts/generate-code-coverage-report.sh with its default output paths and
+    # commit the result.
+    concurrency:
+      group: maintenance-${{ github.job }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    needs: coverage-static-mirror
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+      # Repointed contract tests (for example internal/deploy and
+      # internal/runtime) read deploy assets from the pinned eshu-deploy
+      # checkout and fail closed without ESHU_DEPLOY_CHECKOUT (#8871). Keep
+      # the ref equal to test.yml's; go/tools/internal/cigates checks it.
+      - name: Check out eshu-deploy at the pinned extraction commit
+        uses: actions/checkout@v7
+        with:
+          repository: eshu-hq/eshu-deploy
+          ref: d4c7a26aacb0421b57af514f685e984263966391
+          path: eshu-deploy
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a coverage
+      # regression that never ran a test -- this is the exact failure #6615
+      # reported (sigs.k8s.io/yaml stream error, "Generate advisory Go
+      # coverage report" step, run 102179760337, all packages [setup failed]).
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+      # The full go test run includes tests that shell out to the committed
+      # cassette private-data gate, which needs ripgrep. Without it those
+      # tests fail closed and the report goes red on every main push (#7111).
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Generate advisory Go coverage report
+        env:
+          ESHU_CODE_COVERAGE_PROFILE_OUT: ${{ github.workspace }}/go-code-coverage.out
+          ESHU_CODE_COVERAGE_REPORT_OUT: code-coverage.md
+          ESHU_CODE_COVERAGE_SHIELD_OUT: code-coverage-shield.json
+          ESHU_DEPLOY_CHECKOUT: ${{ github.workspace }}/eshu-deploy
+        run: bash scripts/generate-code-coverage-report.sh
+      # Rising whole-module floor plus the published package ranking (#10983,
+      # part of #9315). Fails the scheduled run when the module drops below
+      # the checked-in floor; the ranking artifact and summary size the climb
+      # toward 90%.
+      - name: Check whole-module floor and publish ranking
+        run: |
+          bash scripts/verify-coverage-floors.sh \
+            --profile "${{ github.workspace }}/go-code-coverage.out" \
+            --floors specs/coverage-floors.v1.yaml \
+            --ranking-out coverage-ranking.tsv
+          {
+            echo "## Coverage floor and ranking"
+            echo ""
+            echo "whole-module floor: $(sed -n 's/^whole_module_floor: //p' specs/coverage-floors.v1.yaml)% (see specs/coverage-floors.v1.yaml)"
+            echo ""
+            echo "Lowest-coverage packages (pct, statements, covered, package):"
+            echo '```'
+            head -20 coverage-ranking.tsv
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload coverage artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: code-coverage-report
+          path: |
+            go-code-coverage.out
+            code-coverage.md
+            code-coverage-shield.json
+            coverage-ranking.tsv
+          if-no-files-found: error
+  warm-go-race-cache:
+    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'warm-go-race-cache')) }}
+    name: Warm Go race build cache
+    concurrency:
+      group: go-race-cache-warm
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env: {GOCACHE: /tmp/eshu-ci/go-build}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Restore Go build cache
+        id: gobuildrace-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: /tmp/eshu-ci/go-build
+          key: ${{ runner.os }}-${{ runner.arch }}-gobuildrace-v2-${{ hashFiles('go/go.mod', 'go/go.sum') }}
+          # Race-only fallbacks: never restore non-race gobuild- before saving
+          # gobuildrace-v2-, or non-race .a files bloat the saved race archive.
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-gobuildrace-v2-
+            ${{ runner.os }}-${{ runner.arch }}-gobuildrace-
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache: false
+      - name: Self-test Go race cache warmer
+        run: bash scripts/ci/test-warm-go-race-cache.sh
+      - name: Pre-warm Go modules
+        if: ${{ steps.gobuildrace-cache.outputs.cache-hit != 'true' }}
+        run: scripts/ci/go-mod-download-retry.sh
+      - name: Warm Go race build cache
+        if: ${{ steps.gobuildrace-cache.outputs.cache-hit != 'true' }}
+        run: bash scripts/ci/warm-go-race-cache.sh
+      - name: Save Go build cache
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.gobuildrace-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: /tmp/eshu-ci/go-build
+          key: ${{ steps.gobuildrace-cache.outputs.cache-primary-key }}

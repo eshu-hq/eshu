@@ -14,7 +14,7 @@ import (
 
 // docsSetPatterns is the CI docs set: changed paths that cannot affect
 // compiled, tested, or scanned behavior. It mirrors the dorny/paths-filter
-// `code` negations in test.yml, security-scan.yml, and mcp-schema-drift.yml,
+// `code` negations in test.yml, security-scan.yml, and contracts.yml,
 // translated into MatchGlob
 // dialect (where "**" already crosses segments, so "**/*.md" covers the root
 // "*.md" case too):
