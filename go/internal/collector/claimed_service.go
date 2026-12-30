@@ -221,6 +221,194 @@ func (s ClaimedService) validate() error {
 	return nil
 }
 
+// ClaimPlaneFencedCommitter is implemented by a committer that can report
+// whether it fences claimed commits against the extracted claim plane
+// (#9376). postgres.IngestionStore implements it; a wrapping committer
+// forwards it with CommitterFencesClaimPlane.
+type ClaimPlaneFencedCommitter interface {
+	ClaimPlaneFenced() bool
+}
+
+// CommitterFencesClaimPlane reports whether committer fences claimed commits
+// against the claim plane. A committer that does not implement
+// ClaimPlaneFencedCommitter uses the in-tree fence.
+func CommitterFencesClaimPlane(committer Committer) bool {
+	fenced, ok := committer.(ClaimPlaneFencedCommitter)
+	return ok && fenced.ClaimPlaneFenced()
+}
+
+// validateClaimPlaneFence refuses a control store and committer that fence
+// different claim stores (#9376 D8). A claim the claim plane holds has no
+// core claim row, so an in-tree committer would fail every commit's core
+// heartbeat; a committer that pins on the plane would have every core-held
+// claim refused as not_found.
+func validateClaimPlaneFence(controlStore ClaimControlStore, committer Committer) error {
+	_, planeStore := controlStore.(*workflow.ClaimPlaneClient)
+	fenced := CommitterFencesClaimPlane(committer)
+	switch {
+	case planeStore && !fenced:
+		return errors.New("claim-plane control store requires a committer with the claim-plane commit fence " +
+			"(postgres.IngestionStore.ClaimPlane with the claim-plane client as Pinner)")
+	case !planeStore && fenced:
+		return errors.New("committer pins claims on the claim plane but the control store is the core Postgres control store")
+	}
+	return nil
+}
+
+// claimNext acquires one grant for the runner: through the fair dispatcher
+// when one is wired, otherwise directly from the control store for the
+// service's own family. A paced grant returns the pacing deferral with no
+// claim issued, so the runner backs off on the retry-after path.
+func (s ClaimedService) claimNext(
+	ctx context.Context,
+	claimID string,
+) (workflow.WorkItem, workflow.Claim, workflow.ClaimTarget, bool, error) {
+	if s.ClaimDispatcher != nil {
+		item, claim, target, found, err := s.ClaimDispatcher.ClaimNext(ctx, s.OwnerID, claimID, s.now(), s.ClaimLeaseTTL)
+		if err != nil {
+			return workflow.WorkItem{}, workflow.Claim{}, workflow.ClaimTarget{}, false,
+				fmt.Errorf("dispatch claim next: %w", err)
+		}
+		return item, claim, target, found, nil
+	}
+	target := workflow.ClaimTarget{
+		CollectorKind:       s.CollectorKind,
+		CollectorInstanceID: s.CollectorInstanceID,
+	}
+	selector := workflow.ClaimSelector{
+		CollectorKind:       target.CollectorKind,
+		CollectorInstanceID: target.CollectorInstanceID,
+		OwnerID:             s.OwnerID,
+		ClaimID:             claimID,
+	}
+	if deferral := s.pacingGrantDeferral(ctx, selector); deferral != nil {
+		return workflow.WorkItem{}, workflow.Claim{}, target, false, deferral
+	}
+	if deferral := s.sourceBackpressureDeferral(ctx, selector); deferral != nil {
+		return workflow.WorkItem{}, workflow.Claim{}, target, false, deferral
+	}
+	item, claim, found, err := s.ControlStore.ClaimNextEligible(ctx, selector, s.now(), s.ClaimLeaseTTL)
+	if err != nil {
+		return workflow.WorkItem{}, workflow.Claim{}, target, false,
+			fmt.Errorf("claim next %s/%s work item: %w", target.CollectorKind, target.CollectorInstanceID, err)
+	}
+	return item, claim, target, found, nil
+}
+
+// pacingGrantDeferral consults depth pacing for the direct (undispatched)
+// claim path. It returns nil when pacing is unconfigured, when the control
+// store does not serve pacing consults, when the consult fails (fail open),
+// or when the verdict is unpaced. A paced verdict returns the grant-delay
+// deferral with no claim issued.
+func (s ClaimedService) pacingGrantDeferral(
+	ctx context.Context,
+	selector workflow.ClaimSelector,
+) *workflow.ClaimPacingDeferral {
+	if s.ClaimPacing == nil || !s.ClaimPacing.Enabled() {
+		return nil
+	}
+	checker, ok := s.ControlStore.(ClaimPacingChecker)
+	if !ok || checker == nil {
+		return nil
+	}
+	decision, err := checker.CheckClaimPacing(ctx, selector, *s.ClaimPacing, s.now())
+	if err != nil {
+		// A pacing consult failure fails open: an unavailable depth signal
+		// is not evidence of a backlog, so the grant claims normally. The
+		// debug record keeps the silence diagnosable.
+		if s.Logger != nil {
+			s.Logger.DebugContext(ctx, "pacing consult failed open",
+				slog.String("domain", string(selector.CollectorKind)+"/"+selector.CollectorInstanceID),
+				slog.String("error", err.Error()),
+			)
+		}
+		return nil
+	}
+	if !decision.Paced {
+		return nil
+	}
+	return &workflow.ClaimPacingDeferral{
+		Signal:     decision.Signal,
+		Domain:     decision.Domain,
+		RetryAfter: decision.RetryAfter,
+		Stuck:      decision.Stuck,
+	}
+}
+
+// sourceBackpressureDeferral consults per-source reducer backpressure
+// (#10882) for the direct (undispatched) claim path. It returns nil when
+// slowing is unconfigured, when the control store does not serve the
+// consult, when the consult fails (fail open), or when the verdict is
+// unpaced. A slowed verdict returns the grant-delay deferral with no claim
+// issued, so no attempt is consumed and the work item stays pending
+// bit-for-bit until the source's queue clears.
+func (s ClaimedService) sourceBackpressureDeferral(
+	ctx context.Context,
+	selector workflow.ClaimSelector,
+) *workflow.ClaimPacingDeferral {
+	if s.SourceBackpressure == nil || !s.SourceBackpressure.Enabled() {
+		return nil
+	}
+	checker, ok := s.ControlStore.(SourceBackpressureChecker)
+	if !ok || checker == nil {
+		return nil
+	}
+	decision, err := checker.CheckSourceBackpressure(ctx, selector, *s.SourceBackpressure, s.now())
+	if err != nil {
+		if s.Logger != nil {
+			s.Logger.DebugContext(ctx, "source backpressure consult failed open",
+				slog.String("domain", string(selector.CollectorKind)+"/"+selector.CollectorInstanceID),
+				slog.String("error", err.Error()),
+			)
+		}
+		return nil
+	}
+	if !decision.Paced {
+		return nil
+	}
+	return &workflow.ClaimPacingDeferral{
+		Signal:     decision.Signal,
+		Domain:     decision.Domain,
+		RetryAfter: decision.RetryAfter,
+		Stuck:      decision.Stuck,
+	}
+}
+
+func (s ClaimedService) claimMutation(item workflow.WorkItem, claim workflow.Claim) workflow.ClaimMutation {
+	return workflow.ClaimMutation{
+		WorkItemID:         item.WorkItemID,
+		ClaimID:            claim.ClaimID,
+		FencingToken:       claim.FencingToken,
+		OwnerID:            claim.OwnerID,
+		ObservedAt:         s.now(),
+		LeaseDuration:      s.ClaimLeaseTTL,
+		ScopeID:            item.ScopeID,
+		SourceRunID:        item.SourceRunID,
+		GenerationID:       item.GenerationID,
+		TenantID:           item.TenantID,
+		WorkspaceID:        item.WorkspaceID,
+		SubjectClass:       item.SubjectClass,
+		PolicyRevisionHash: item.PolicyRevisionHash,
+	}
+}
+
+func (s ClaimedService) resolvedCompletionMutation(
+	mutation workflow.ClaimMutation,
+	collected CollectedGeneration,
+) (workflow.ClaimMutation, error) {
+	if s.CollectorKind != scope.CollectorTerraformState {
+		return mutation, nil
+	}
+	if err := collected.Generation.ValidateForScope(collected.Scope); err != nil {
+		return workflow.ClaimMutation{}, fmt.Errorf("resolve terraform state claim identity: %w", err)
+	}
+	mutation.ResolvedScopeID = collected.Scope.ScopeID
+	mutation.ResolvedAcceptanceUnitID = collected.Scope.ScopeID
+	mutation.ResolvedSourceRunID = collected.Generation.GenerationID
+	mutation.ResolvedGenerationID = collected.Generation.GenerationID
+	return mutation, nil
+}
+
 func (s ClaimedService) processClaimed(ctx context.Context, item workflow.WorkItem, claim workflow.Claim) error {
 	// Per-collector run duration: record on every return path so the operator
 	// can see the long pole per collector_kind without joining claim-state tables.

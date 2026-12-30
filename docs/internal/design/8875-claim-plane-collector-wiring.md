@@ -84,7 +84,7 @@ The client fails closed. It never falls back to Postgres.
 - Heartbeat failures follow the existing lease semantics. The lease expires,
   the claim plane's reaper reclaims the item, and a fenced-away epoch maps to
   `workflow.ErrClaimRejected`, which the runner already handles.
-- Pacing consults keep failing open (`claimed_service_grant.go`), as with the
+- Pacing consults keep failing open (`claimed_service.go`), as with the
   Postgres store.
 
 ## Collectors that cannot use the claim plane yet
