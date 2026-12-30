@@ -12,9 +12,10 @@ import (
 )
 
 // TestAdminCollectorFailureCommandTree pins the #8830 operator commands: both
-// subcommands exist under `eshu admin collector-failure` with the flags the
-// docs name, and the acknowledge help points at the list command rather than the
-// reducer work-items query.
+// subcommands exist under `eshu-admin collector-failure` (and the hidden
+// `admin` compatibility alias) with the flags the docs name, and the
+// acknowledge help points at the list command rather than the reducer
+// work-items query.
 func TestAdminCollectorFailureCommandTree(t *testing.T) {
 	lockCommandTree(t)
 	group, _, err := adminCmd.Find([]string{"collector-failure"})

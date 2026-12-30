@@ -11,14 +11,14 @@ loop from startup to one indexed repository and one useful answer.
 | Path | Status | Start here when | Runtime shape |
 | --- | --- | --- | --- |
 | [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md) | Supported | Evaluating Eshu, developing Eshu locally, or running the full API, Console, and MCP stack. | Containers for Neo4j, Postgres, schema migration, bootstrap indexing, API (`:8080`), MCP (`:8081`), ingester, reducer, and projector. Use `compose/docker-compose.yaml` (published images) or `compose/docker-compose.neo4j.yml` (local source build). |
-| [Local binaries (unvalidated)](#local-binaries-unvalidated) | Unvalidated (embedded graph backend) | Installing host CLI helpers (`eshu index`, `eshu admin`) or explicitly qualifying an embedded graph backend. | Workspace-local `eshu` owner starting embedded Postgres, an embedded graph backend, `eshu-ingester`, and `eshu-reducer`. Do not use for routine development. |
+| [Local binaries (unvalidated)](#local-binaries-unvalidated) | Unvalidated (embedded graph backend) | Installing host CLI helpers (`eshu index`, `eshu-admin`) or explicitly qualifying an embedded graph backend. | Workspace-local `eshu` owner starting embedded Postgres, an embedded graph backend, `eshu-ingester`, and `eshu-reducer`. Do not use for routine development. |
 
 ## Prebuilt CLI installer vs. checkout source build
 
 | Installer | Needs Go | What it installs | When to use it |
 | --- | --- | --- | --- |
 | Release installer (`scripts/install.sh`) | No | Standalone prebuilt [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (`v0.2.3+`, `~/.local/bin/eshu`, SHA256-verified) for Linux/macOS (`x86_64`, `arm64`) | All user CLI commands: querying Compose/hosted stacks, `eshu demo up`, `eshu docs verify`, `eshu first-run`, `eshu vuln-scan`, `eshu hosted-setup`, `eshu evidence`, `eshu mcp setup`. |
-| Checkout installer (`./scripts/install-local-binaries.sh`) | Yes (Go 1.26+; pure Go, no C compiler) | Core `eshu-admin` plus `eshu-api`, `eshu-mcp-server`, `eshu-ingester`, `eshu-reducer`, `eshu-bootstrap-index`, and operator helpers | Host helpers against Compose stores (`eshu index`, `eshu admin`), local `vuln-scan` subprocess tests, or qualifying the unvalidated embedded owner. |
+| Checkout installer (`./scripts/install-local-binaries.sh`) | Yes (Go 1.26+; pure Go, no C compiler) | Core `eshu-admin` plus `eshu-api`, `eshu-mcp-server`, `eshu-ingester`, `eshu-reducer`, `eshu-bootstrap-index`, and operator helpers | Host helpers against Compose stores (`eshu index`, `eshu-admin`), local `vuln-scan` subprocess tests, or qualifying the unvalidated embedded owner. |
 
 Install standalone `eshu-cli` without cloning or installing Go (downloads the
 platform binary plus `SHA256SUMS` from GitHub Releases and aborts on checksum

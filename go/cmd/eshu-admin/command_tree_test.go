@@ -14,6 +14,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 // commandTreeMu guards every test access to the process-wide cobra command
@@ -264,9 +267,9 @@ func TestAdminResetInitialCredentialHelpHasNoIssueLeak(t *testing.T) {
 }
 
 // TestFlattenedAdminCommandsResolveAtTopLevelAndUnderHiddenAlias pins the
-// flattened operator surface: every former `admin <subcommand>` resolves
-// directly at the top level, the same paths still resolve under the hidden
-// `admin` alias for existing scripts, and the alias itself stays hidden.
+// flattened operator surface: every leaf under the hidden `admin` alias
+// resolves identically at the top level with matching flags and handlers, and
+// the alias itself stays hidden.
 func TestFlattenedAdminCommandsResolveAtTopLevelAndUnderHiddenAlias(t *testing.T) {
 	t.Parallel()
 	lockCommandTree(t)
@@ -275,21 +278,35 @@ func TestFlattenedAdminCommandsResolveAtTopLevelAndUnderHiddenAlias(t *testing.T
 		t.Fatal("adminCmd.Hidden = false, want true for the backward-compatible alias")
 	}
 
-	paths := [][]string{
-		{"collector-failure", "list"},
-		{"collector-failure", "acknowledge"},
-		{"facts", "list"},
-		{"facts", "replay"},
-		{"initial-credential"},
-		{"nvd-baseline", "status"},
-		{"reindex"},
-		{"reopen-setup"},
-		{"repository", "retire"},
-		{"reset-initial-credential"},
-		{"scope", "retire"},
-		{"scope", "retire-status"},
-		{"tuning-report"},
+	var paths [][]string
+	var walk func(cmd *cobra.Command, prefix []string)
+	walk = func(cmd *cobra.Command, prefix []string) {
+		children := cmd.Commands()
+		if len(children) == 0 {
+			p := make([]string, len(prefix))
+			copy(p, prefix)
+			paths = append(paths, p)
+			return
+		}
+		for _, child := range children {
+			walk(child, append(prefix, child.Name()))
+		}
 	}
+	walk(adminCmd, nil)
+
+	if len(paths) < 20 {
+		t.Fatalf("discovered %d admin leaf paths, want at least 20: %v", len(paths), paths)
+	}
+
+	flagNames := func(cmd *cobra.Command) []string {
+		var names []string
+		cmd.Flags().VisitAll(func(f *pflag.Flag) {
+			names = append(names, f.Name)
+		})
+		sort.Strings(names)
+		return names
+	}
+
 	for _, path := range paths {
 		top, _, err := rootCmd.Find(path)
 		if err != nil || top == nil || top == rootCmd {
@@ -305,6 +322,15 @@ func TestFlattenedAdminCommandsResolveAtTopLevelAndUnderHiddenAlias(t *testing.T
 		}
 		if alias.Name() != top.Name() {
 			t.Fatalf("alias command name = %q, want %q", alias.Name(), top.Name())
+		}
+		if (alias.RunE != nil) != (top.RunE != nil) || (alias.Run != nil) != (top.Run != nil) {
+			t.Fatalf("path %v handler presence mismatch: top=(RunE:%v,Run:%v) alias=(RunE:%v,Run:%v)",
+				path, top.RunE != nil, top.Run != nil, alias.RunE != nil, alias.Run != nil)
+		}
+		topFlags := flagNames(top)
+		aliasFlags := flagNames(alias)
+		if strings.Join(topFlags, ",") != strings.Join(aliasFlags, ",") {
+			t.Fatalf("path %v flags mismatch: top=%v alias=%v", path, topFlags, aliasFlags)
 		}
 	}
 

@@ -136,6 +136,8 @@ This banner will not be shown again. Save these values now.
 
 ### Option B: Use the CLI
 
+> **Note:** Core operator commands (`initial-credential`, `reset-initial-credential`, `reopen-setup`) are served by the `eshu-admin` binary (`go/cmd/eshu-admin`); unified CLI examples below write `eshu` as shorthand when referring to the installed operator binary.
+
 If you would rather not scroll logs, or the banner already scrolled past, run
 the CLI against the same Postgres the stack uses (host port `15432` by
 default, per `compose/docker-compose.yaml`):

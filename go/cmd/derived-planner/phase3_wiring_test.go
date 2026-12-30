@@ -186,11 +186,21 @@ func TestBuildPlannerRegistryPhase3FamiliesAndDefaultOffSecurityAlert(t *testing
 	}
 }
 
-func TestBuildDomainAdaptersHandlesNilPlanners(t *testing.T) {
+func TestBuildDomainAdaptersPreservesWorkflowCoordinatorCaller(t *testing.T) {
 	t.Parallel()
 
-	buildScannerImageAdapters(nil, nil)
-	buildPackageRegistryAdapters(nil, nil)
-	buildTerraformStateAdapters(nil, nil, nil, nil)
-	buildSecurityAlertAdapters(nil, nil, nil, nil, nil)
+	tfp := &derivedtfstate.Planner{}
+	buildTerraformStateAdapters(nil, tfp, nil, nil)
+	if tfp.GitReadiness == nil {
+		t.Fatal("expected non-nil tfstate GitReadiness")
+	}
+	if tfp.BackendFacts == nil {
+		t.Fatal("expected non-nil tfstate BackendFacts")
+	}
+
+	prp := &derivedpkgreg.Planner{}
+	buildPackageRegistryAdapters(nil, prp)
+	if prp.OwnedPackageTargetReader == nil {
+		t.Fatal("expected non-nil packageregistry OwnedPackageTargetReader")
+	}
 }

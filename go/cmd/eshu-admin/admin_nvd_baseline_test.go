@@ -33,7 +33,7 @@ func TestAdminNVDBaselineCommandsWired(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	// Verify command tree registration under `eshu admin nvd-baseline`.
+	// Verify command tree registration under `eshu-admin nvd-baseline` (hidden `admin` alias).
 	nvdCmd, _, err := adminCmd.Find([]string{"nvd-baseline"})
 	if err != nil || nvdCmd == nil || nvdCmd.Name() != "nvd-baseline" {
 		t.Fatalf("adminCmd.Find(nvd-baseline) = (%v, %v), want nvd-baseline", nvdCmd, err)
