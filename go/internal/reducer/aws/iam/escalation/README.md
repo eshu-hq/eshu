@@ -1,0 +1,105 @@
+# internal/reducer/aws/iam/escalation
+
+## Purpose
+
+Projects merged `aws_iam_permission` facts into conservative IAM
+`CAN_ESCALATE_TO` privilege-escalation edges: an edge asserts that a scanned
+principal holds a curated escalation primitive against exactly one scanned
+target. This is the `CAN_ESCALATE_TO` slice; the design of record is.
+This package
+moved out of the flat `internal/reducer` root.
+
+## Ownership boundary
+
+This package owns the escalation *primitive vocabulary*
+(`iamEscalationCatalog`, `iamEscalationPrimitive`, `iamEscalationTargetKind`),
+the arm/deny/incomplete fold, the target-resolution ladder, and the handler.
+
+It does **not** own the IAM statement/grant shapes (`policy`), the
+CloudResource join index or node uid (`join`), the `aws_iam_permission`
+decoder (`schema`), quarantine (`decode`), the scoped fact read
+(`load`), or readiness phases (`readiness`). Registration stays in the
+reducer root (`defaults_additive_domains_cloud_posture.go`), and the Cypher
+writer is `internal/storage/cypher/cloud/aws/iam/escalation_edge_writer.go`.
+
+## Exported surface
+
+| symbol | consumer |
+|---|---|
+| `MaterializationDomainDefinition` | the root additive-domain registry (`defaults_additive_domains_cloud_posture.go`) |
+| `IAMEscalationMaterializationHandler` | the root additive-domain registry |
+| `IAMEscalationEdgeWriter` | `cmd/reducer` (implemented by `sourcecypher.IAMEscalationEdgeWriter`) |
+| `IAMEscalationNodesNotReadyFailureClass` | `internal/storage/postgres`' readiness claim gate -- a storage contract literal, not just a Go identifier |
+| `IAMEscalationResult` | no cross-package caller today; kept exported for symmetry with the sibling extraction seams below |
+| `ExtractIAMEscalationEdges` | no cross-package caller today; kept exported for the same reason |
+
+`IAMEscalationResult` and `ExtractIAMEscalationEdges` mirror the identical,
+already-merged extraction seams `permissions.IAMCanPerformResult` /
+`permissions.ExtractIAMCanPerformEdges`, `permissions.ExtractIAMCanAssumeEdgeRows`, and
+`access.ExtractSecretsIAMGraphRows`. Demoting them here would break that
+family symmetry for no consumer gain.
+
+See `doc.go` for the godoc-rendered contract.
+
+## Dependencies
+
+`reducer/contract`, `reducer/aws/endpoint/join`, `reducer/facts/decode`,
+`reducer/facts/load`, `reducer/intents/readiness`, `reducer/aws/iam/policy`,
+`reducer/facts/payload`, `reducer/facts/schema`, `internal/facts`,
+`internal/telemetry`, `internal/truth`, `pkg/log`. Never `internal/reducer`.
+
+## Telemetry
+
+| signal | dimensions |
+|---|---|
+| `eshu_dp_iam_escalation_edges_total` | -- |
+| `eshu_dp_iam_escalation_skipped_total` | `skip_reason` over the bounded set `skipped_ambiguous`, `skipped_unresolved`, `skipped_deny`, `skipped_conditioned`, `skipped_not_action_resource`, `skipped_incomplete`, `deferred_can_assume` |
+
+Every `skip_reason` is recorded even at zero so the series exists and a rising
+skip rate charts from zero. Span `reducer.iam_escalation_materialization`; the
+completion log carries per-stage `load` / `extract` / `retract` /
+`graph_write` / `total_duration_seconds`.
+
+The one deletion is `payloadStringSlice`, an inverse misfiling with zero family
+callers and three unrelated root test callers, repointed to
+`payload.PayloadOrderedStrings`. The two are not equivalent functions --
+`PayloadOrderedStrings` trims and drops empties on its `[]string` arm and
+accepts a bare `string` where the deleted helper returned nil -- but they are
+equivalent at these three call sites, each of which trims the value and skips
+empties immediately after the call. Measured on this branch: `go build ./...`
+exits 0, `go vet ./...` exits 0, `go test ./internal/reducer/aws/iam/escalation
+-count=1` passes, `go test ./internal/reducer/... -count=1` passes, and the
+six tests in the three files whose `payloadStringSlice` call was repointed
+(`go test ./internal/reducer -run 'PartitionConverges' -count=1`) pass:
+`Test{Inheritance,Rationale,SQLRelationship}PartitionConverges{FullReprojection,Delta}`.
+
+## Gotchas / invariants
+
+- Deny beats Allow, always.
+- A bare `*` resource is `skipped_ambiguous`, not an edge.
+- Self-escalation is dropped **without** a skip count -- it carries no
+  escalation truth.
+- An unscanned principal costs one `skipped_unresolved` for the whole
+  principal, not one per primitive.
+- `sts:AssumeRole` is counted once per principal regardless of statement
+  count, and deferred to the separate `CAN_ASSUME` edge -- never
+  emitted here.
+- Catalog actions are lowercase because `aws_iam_permission` normalizes them
+  (loss-free -- IAM actions are case-insensitive); a non-lowercase entry
+  silently never matches, which is why `TestIAMEscalationCatalogIsWellFormed`
+  exists.
+- The type gate in `iamResourceTypeForTarget` is what stops a policy-target
+  primitive resolving to a role node that shares a glob.
+- Adding a catalog entry widens what the graph asserts about real
+  permissions -- it carries a security review.
+- Test helpers are duplicated from `permissions`/root by design; do not export a
+  root test helper to reach it.
+
+## Related docs
+
+-
+- `go/internal/reducer/README.md`
+- `go/internal/reducer/aws/iam/policy/README.md`
+- `go/internal/reducer/aws/iam/permissions/README.md`
+- `go/internal/reducer/aws/endpoint/join/README.md`
+- `docs/internal/observability/telemetry-coverage.md`

@@ -1,0 +1,280 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package host
+
+import (
+	"sort"
+	"time"
+
+	factsssm "github.com/eshu-hq/eshu/go/internal/contract/aws/ssmhost"
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+)
+
+// ReportedWithRelationship is the closed single-member relationship
+// vocabulary this projection writes: one application observation row reported
+// with the platform evidence admitted for its host in the same generation
+// within the cross-type skew bound.
+const ReportedWithRelationship = "REPORTED_WITH"
+
+// Bounds carries the freshness configuration one SSM host projection is
+// assessed under.
+type Bounds = factsssm.Bounds
+
+// HostKey encodes one EC2 managed-node observation boundary for grouping.
+func HostKey(host cloud.SSMHostTuple) string {
+	return factsssm.HostKey(host)
+}
+
+// ApplicationObservation pairs a decoded application row with the envelope
+// provenance the row builder stamps onto the graph row.
+type ApplicationObservation = factsssm.ApplicationObservation
+
+// PlatformObservation pairs a decoded platform observation with the envelope
+// provenance the row builder stamps onto the graph row.
+type PlatformObservation = factsssm.PlatformObservation
+
+// ExtractObservations decodes admitted SSM fact envelopes into typed
+// observations.
+func ExtractObservations(appEnvelopes, platformEnvelopes []facts.Envelope) ([]ApplicationObservation, []PlatformObservation, []factdecode.QuarantinedFact, error) {
+	return factsssm.ExtractObservations(envelopeViews(appEnvelopes), envelopeViews(platformEnvelopes))
+}
+
+func envelopeViews(envelopes []facts.Envelope) []factsssm.EnvelopeView {
+	views := make([]factsssm.EnvelopeView, 0, len(envelopes))
+	for _, env := range envelopes {
+		views = append(views, envelopeView(env))
+	}
+	return views
+}
+
+// CommittedHost is the projection the graph already holds for one host: the
+// newest committed application capture time. The writer reads it back so a
+// delayed or duplicated older capture can never supersede (and retract)
+// newer truth. Platform evidence carries no committed comparison, so no
+// per-provenance platform time is tracked.
+type CommittedHost struct {
+	AppCapture    time.Time
+	HasAppCapture bool
+}
+
+// Skip reasons for the bounded completion-log tally.
+const skipTombstone = factsssm.SkipTombstone
+
+// HostProjection is one host's assessed projection: the stream verdicts, the
+// supersession decision, and the deterministic graph rows for a superseding
+// host (empty otherwise — a preserved host's prior graph state stands
+// untouched).
+type HostProjection struct {
+	Host             cloud.SSMHostTuple
+	AppVerdict       cloud.SSMHostStreamAssessment
+	PlatformVerdicts map[string]cloud.SSMHostStreamAssessment
+	// ConflictedPlatformSources names the provenances whose current-generation
+	// evidence conflicts: on supersession their prior nodes retract with no
+	// replacement, so stale agreed truth never stands beside an unresolved
+	// conflict.
+	ConflictedPlatformSources []string
+	Supersede                 bool
+	Reason                    string
+	AppRows                   []map[string]any
+	PlatformRows              []map[string]any
+	EdgeRows                  []map[string]any
+	Skipped                   map[string]int
+}
+
+// ProjectionTally counts host verdicts for one generation so the handler can
+// emit the bounded completion log without a per-host line.
+type ProjectionTally struct {
+	Hosts      int
+	Superseded int
+	Preserved  int
+	Skipped    map[string]int
+}
+
+// ProjectHosts assesses one generation's observations per host and builds
+// deterministic graph rows for the superseding hosts. Only a fresh complete
+// application capture newer than the committed one supersedes: mixed captures,
+// aged captures, and delayed duplicates preserve the prior generation with
+// the verdict carried on the projection for the handler's evidence summary.
+// Conflicting platform content for one host and provenance stays ambiguous
+// (no platform row, no edge) without blocking the coherent application
+// capture; an out-of-skew platform still projects, unpaired.
+func ProjectHosts(
+	apps []ApplicationObservation,
+	platforms []PlatformObservation,
+	committed map[string]CommittedHost,
+	bounds Bounds,
+	now time.Time,
+) ([]HostProjection, ProjectionTally) {
+	assessments, skipped := factsssm.AssessHostsWithSkipped(apps, platforms, bounds, now)
+	tally := ProjectionTally{Skipped: skipped}
+
+	projections := make([]HostProjection, 0, len(assessments))
+	for _, assessed := range assessments {
+		projection := projectOneHost(assessed, committed[HostKey(assessed.Host)])
+		projections = append(projections, projection)
+		tally.Hosts++
+		if projection.Supersede {
+			tally.Superseded++
+		} else {
+			tally.Preserved++
+		}
+	}
+	return projections, tally
+}
+
+func projectOneHost(assessed HostStreamAssessment, prior CommittedHost) HostProjection {
+	projection := HostProjection{
+		Host:                      assessed.Host,
+		AppVerdict:                assessed.AppVerdict,
+		PlatformVerdicts:          assessed.PlatformVerdicts,
+		ConflictedPlatformSources: assessed.ConflictedPlatformSources,
+		Skipped:                   assessed.Skipped,
+	}
+	if !assessed.AppVerdict.Complete {
+		projection.Reason = "application stream not superseding: " + assessed.AppVerdict.Reason
+		return projection
+	}
+	if prior.HasAppCapture && !assessed.AppVerdict.CaptureTime.After(prior.AppCapture) {
+		projection.Reason = "capture not newer than the committed capture: delayed duplicate preserves prior truth"
+		return projection
+	}
+	projection.Supersede = true
+	projection.Reason = "complete capture supersedes prior truth"
+	projection.AppRows = buildApplicationRows(assessed.Apps)
+	platformBySource := groupPlatformsBySource(assessed.Platforms)
+	sources := make([]string, 0, len(platformBySource))
+	for source := range platformBySource {
+		sources = append(sources, source)
+	}
+	sort.Strings(sources)
+	for _, source := range sources {
+		if factsssm.PlatformContentConflict(platformBySource[source]) {
+			continue
+		}
+		projection.PlatformRows = append(projection.PlatformRows, buildPlatformRow(newestPlatform(platformBySource[source])))
+	}
+	projection.EdgeRows = buildPairEdges(projection.AppRows, projection.PlatformRows, assessed.PairedPlatformSources)
+	return projection
+}
+
+func groupPlatformsBySource(platforms []PlatformObservation) map[string][]PlatformObservation {
+	grouped := map[string][]PlatformObservation{}
+	for _, platform := range platforms {
+		grouped[platform.SourceType] = append(grouped[platform.SourceType], platform)
+	}
+	return grouped
+}
+
+// newestPlatform resolves duplicate platform delivery by the #5007
+// max-source-order rule: the latest observation wins the row, independent of
+// slice order or worker commit order. It never resolves conflicting content;
+// callers check factsssm.PlatformContentConflict first.
+func newestPlatform(platforms []PlatformObservation) PlatformObservation {
+	winner := platforms[0]
+	for _, other := range platforms[1:] {
+		if other.SourceOrderKey > winner.SourceOrderKey {
+			winner = other
+		}
+	}
+	return winner
+}
+
+func buildApplicationRows(apps []ApplicationObservation) []map[string]any {
+	byUID := make(map[string]map[string]any, len(apps))
+	for _, app := range apps {
+		row := map[string]any{
+			"uid":                           ApplicationStableKey(app.Application),
+			"partition":                     app.Partition,
+			"account_id":                    app.AccountID,
+			"region":                        app.Region,
+			"instance_id":                   app.InstanceID,
+			"resource_type":                 app.ResourceType,
+			"source_type":                   app.SourceType,
+			"schema_version":                app.SchemaVersion,
+			"capture_time":                  app.CaptureTime,
+			"name":                          nilString(app.Name),
+			"version":                       nilString(app.Version),
+			"release":                       nilString(app.Release),
+			"epoch":                         nilString(app.Epoch),
+			"package_id":                    nilString(app.PackageID),
+			"architecture":                  nilString(app.Architecture),
+			"source_fact_id":                app.FactID,
+			payloadcore.SourceOrderKeyField: app.SourceOrderKey,
+		}
+		if payloadcore.PreferMaxSourceOrderKey(byUID[row["uid"].(string)], row) {
+			byUID[row["uid"].(string)] = row
+		}
+	}
+	return sortedRows(byUID)
+}
+
+func buildPlatformRow(winner PlatformObservation) map[string]any {
+	return map[string]any{
+		"uid":                           PlatformStableKey(winner.Platform),
+		"partition":                     winner.Partition,
+		"account_id":                    winner.AccountID,
+		"region":                        winner.Region,
+		"instance_id":                   winner.InstanceID,
+		"resource_type":                 winner.ResourceType,
+		"source_type":                   winner.SourceType,
+		"platform_type":                 nilString(winner.PlatformType),
+		"platform_name":                 nilString(winner.PlatformName),
+		"platform_version":              nilString(winner.PlatformVersion),
+		"capture_time":                  nilString(winner.CaptureTime),
+		"observation_time":              winner.ObservationTime,
+		"source_fact_id":                winner.FactID,
+		payloadcore.SourceOrderKeyField: winner.SourceOrderKey,
+	}
+}
+
+func buildPairEdges(appRows, platformRows []map[string]any, pairedSources map[string]bool) []map[string]any {
+	bySource := map[string]string{}
+	for _, row := range platformRows {
+		if source, ok := row["source_type"].(string); ok {
+			bySource[source] = row["uid"].(string)
+		}
+	}
+	sources := make([]string, 0, len(bySource))
+	for source := range bySource {
+		if pairedSources[source] {
+			sources = append(sources, source)
+		}
+	}
+	sort.Strings(sources)
+	var edges []map[string]any
+	for _, row := range appRows {
+		from, _ := row["uid"].(string)
+		for _, source := range sources {
+			edges = append(edges, map[string]any{
+				"from_uid":     from,
+				"to_uid":       bySource[source],
+				"relationship": ReportedWithRelationship,
+			})
+		}
+	}
+	return edges
+}
+
+func sortedRows(byUID map[string]map[string]any) []map[string]any {
+	uids := make([]string, 0, len(byUID))
+	for uid := range byUID {
+		uids = append(uids, uid)
+	}
+	sort.Strings(uids)
+	rows := make([]map[string]any, 0, len(uids))
+	for _, uid := range uids {
+		rows = append(rows, byUID[uid])
+	}
+	return rows
+}
+
+func nilString(value *string) any {
+	if value == nil {
+		return nil
+	}
+	return *value
+}
