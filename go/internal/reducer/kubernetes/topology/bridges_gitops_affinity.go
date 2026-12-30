@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package topology
+
+import (
+	"maps"
+	"net/url"
+	"slices"
+	"strings"
+
+	environment "github.com/eshu-hq/eshu/go/internal/env/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/objects"
+)
+
+// clusterIDFromDestinationName normalizes an Argo CD spec.destination.name
+// value into its cluster name, extracting the suffix after ":cluster/" when
+// the destination is an EKS cluster ARN.
+func clusterIDFromDestinationName(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || strings.EqualFold(trimmed, "in-cluster") {
+		return ""
+	}
+	if idx := strings.LastIndex(trimmed, ":cluster/"); idx >= 0 {
+		return strings.TrimSpace(trimmed[idx+len(":cluster/"):])
+	}
+	return trimmed
+}
+
+func normalizeServerURL(raw string) string {
+	return strings.TrimRight(strings.ToLower(strings.TrimSpace(raw)), "/")
+}
+
+// inferExternalServerClusters maps each external destination_server URL to a
+// single cluster ID whenever every candidate carrying both that server URL and
+// an explicit destination cluster ID/name agrees on one cluster.
+func inferExternalServerClusters(candidates map[string]ArgoApplicationIdentity, sortedUIDs []string) map[string]string {
+	byServer := map[string]map[string]struct{}{}
+	for _, uid := range sortedUIDs {
+		app := candidates[uid]
+		if app.DestinationServer == "" || objects.IsInClusterDestinationServer(app.DestinationServer) {
+			continue
+		}
+		target := app.DestinationClusterID
+		if target == "" {
+			target = clusterIDFromDestinationName(app.DestinationName)
+		}
+		if target == "" {
+			continue
+		}
+		key := normalizeServerURL(app.DestinationServer)
+		if byServer[key] == nil {
+			byServer[key] = map[string]struct{}{}
+		}
+		byServer[key][strings.ToLower(target)] = struct{}{}
+	}
+	out := map[string]string{}
+	for server, clusters := range byServer {
+		if len(clusters) == 1 {
+			for c := range clusters {
+				out[server] = c
+			}
+		}
+	}
+	return out
+}
+
+func collectKnownClusterIDs(
+	candidates map[string]ArgoApplicationIdentity,
+	sortedUIDs []string,
+	workloads []WorkloadIdentity,
+) []string {
+	seen := map[string]struct{}{}
+	add := func(raw string) {
+		if c := strings.ToLower(strings.TrimSpace(raw)); c != "" {
+			seen[c] = struct{}{}
+		}
+	}
+	for _, uid := range sortedUIDs {
+		app := candidates[uid]
+		add(app.ClusterID)
+		add(app.DestinationClusterID)
+		add(clusterIDFromDestinationName(app.DestinationName))
+	}
+	for _, w := range workloads {
+		add(w.ClusterID)
+	}
+	out := slices.Sorted(maps.Keys(seen))
+	// Check longer cluster IDs first so "spoke-a-dev" wins over a shorter prefix/suffix.
+	slices.SortFunc(out, func(a, b string) int {
+		if len(a) != len(b) {
+			return len(b) - len(a)
+		}
+		return strings.Compare(a, b)
+	})
+	return out
+}
+
+// extractClusterEnvironment extracts a single canonical environment token from
+// a delimited cluster identifier (for example "spoke-b-qa" -> "qa", "hub-prod" ->
+// "prod", "staging-us-east-1" -> "stage"). Returns ("", false) when no known
+// token appears or two different canonical environments appear.
+func extractClusterEnvironment(clusterID string) (string, bool) {
+	parts := strings.FieldsFunc(strings.ToLower(strings.TrimSpace(clusterID)), func(r rune) bool {
+		return r == '-' || r == '_' || r == '.' || r == '/'
+	})
+	matched := ""
+	for _, part := range parts {
+		if !environment.IsKnownToken(part) {
+			continue
+		}
+		canonical := environment.Canonical(part)
+		if matched != "" && matched != canonical {
+			return "", false
+		}
+		matched = canonical
+	}
+	if matched == "" {
+		return "", false
+	}
+	return matched, true
+}
+
+func trailingEnvToken(name string) (string, bool) {
+	parts := strings.FieldsFunc(strings.ToLower(strings.TrimSpace(name)), func(r rune) bool {
+		return r == '-' || r == '_'
+	})
+	if len(parts) == 0 {
+		return "", false
+	}
+	last := parts[len(parts)-1]
+	if !environment.IsKnownToken(last) {
+		return "", false
+	}
+	return environment.Canonical(last), true
+}
+
+func appLabelClusterAndEnv(labels map[string]string) (cluster, env string) {
+	if len(labels) == 0 {
+		return "", ""
+	}
+	for _, key := range []string{"cluster_id", "cluster", "cluster_name"} {
+		if v := strings.TrimSpace(labels[key]); v != "" {
+			cluster = v
+			break
+		}
+	}
+	if canonical, ok := environment.FromNamespaceLabels(labels); ok {
+		env = canonical
+	} else if raw := strings.TrimSpace(labels["env"]); raw != "" {
+		norm := environment.Normalize(raw)
+		if environment.IsKnownToken(norm) {
+			env = environment.Canonical(norm)
+		}
+	}
+	return cluster, env
+}
+
+// externalAppCompatibleWithCluster rejects an external-URL Argo CD Application
+// candidate when its inferred server-to-cluster map, explicit cluster/env
+// labels, trailing app-name cluster/env suffix, or destination_server hostname
+// conflicts with the target workload's cluster_id. Hub cluster_id is never
+// compared directly because split-hub topologies legitimately sync cross-env
+// (e.g. hub-prod -> spoke-b-qa, hub-qa -> spoke-a-dev).
+func externalAppCompatibleWithCluster(
+	app ArgoApplicationIdentity,
+	workloadCluster string,
+	serverClusterMap map[string]string,
+	knownClusters []string,
+) bool {
+	targetCluster := strings.ToLower(strings.TrimSpace(workloadCluster))
+	if targetCluster == "" {
+		return true
+	}
+	targetEnv, hasTargetEnv := extractClusterEnvironment(targetCluster)
+
+	if mapped := serverClusterMap[normalizeServerURL(app.DestinationServer)]; mapped != "" && mapped != targetCluster {
+		return false
+	}
+
+	labelCluster, labelEnv := appLabelClusterAndEnv(app.Labels)
+	if labelCluster != "" && !strings.EqualFold(labelCluster, targetCluster) {
+		return false
+	}
+	if labelEnv != "" && hasTargetEnv && labelEnv != targetEnv {
+		return false
+	}
+
+	lowerName := strings.ToLower(strings.TrimSpace(app.Name))
+	if lowerName != "" && !hasClusterSuffix(lowerName, targetCluster) {
+		for _, other := range knownClusters {
+			if other != targetCluster && hasClusterSuffix(lowerName, other) {
+				return false
+			}
+		}
+		if appEnv, ok := trailingEnvToken(lowerName); ok && hasTargetEnv && appEnv != targetEnv {
+			return false
+		}
+	}
+
+	if parsed, err := url.Parse(app.DestinationServer); err == nil {
+		host := strings.ToLower(strings.TrimSpace(parsed.Hostname()))
+		if host != "" && !hostHasClusterToken(host, targetCluster) {
+			for _, other := range knownClusters {
+				if other != targetCluster && hostHasClusterToken(host, other) {
+					return false
+				}
+			}
+			firstLabel, _, _ := strings.Cut(host, ".")
+			if hostEnv, ok := trailingEnvToken(firstLabel); ok && hasTargetEnv && hostEnv != targetEnv {
+				return false
+			}
+		}
+	}
+
+	return true
+}
+
+func hasClusterSuffix(name, cluster string) bool {
+	return name == cluster || strings.HasSuffix(name, "-"+cluster) || strings.HasSuffix(name, "_"+cluster)
+}
+
+func hostHasClusterToken(host, cluster string) bool {
+	for _, label := range strings.Split(host, ".") {
+		if hasClusterSuffix(label, cluster) || strings.HasPrefix(label, cluster+"-") {
+			return true
+		}
+	}
+	return false
+}

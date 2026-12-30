@@ -6,6 +6,7 @@ package topology
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -141,8 +142,42 @@ func (f *fakeLookup) ListActiveRepositoryFacts(context.Context) ([]facts.Envelop
 	return f.repos, f.err
 }
 
-func (f *fakeLookup) LookupWorkloadInstances(context.Context, []string) ([]WorkloadInstanceCandidate, error) {
-	return f.instances, f.err
+func (f *fakeLookup) LookupWorkloadInstances(_ context.Context, repoIDs, environments, names []string) ([]WorkloadInstanceCandidate, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	if len(repoIDs) > 0 && len(environments) == 0 {
+		return f.instances, nil
+	}
+	repoSet := map[string]struct{}{}
+	for _, r := range repoIDs {
+		repoSet[r] = struct{}{}
+	}
+	envSet := map[string]struct{}{}
+	for _, e := range environments {
+		envSet[strings.ToLower(strings.TrimSpace(e))] = struct{}{}
+	}
+	nameSet := map[string]struct{}{}
+	for _, n := range names {
+		nameSet[n] = struct{}{}
+	}
+	var out []WorkloadInstanceCandidate
+	for _, c := range f.instances {
+		if _, ok := repoSet[c.RepoID]; ok {
+			out = append(out, c)
+			continue
+		}
+		if len(envSet) > 0 && len(nameSet) > 0 {
+			if _, ok := nameSet[c.Name]; !ok {
+				continue
+			}
+			if _, ok := envSet[strings.ToLower(strings.TrimSpace(c.Environment))]; !ok {
+				continue
+			}
+			out = append(out, c)
+		}
+	}
+	return out, nil
 }
 
 func awsResource(account, region, resourceType, resourceID, arn string, anchors ...string) facts.Envelope {

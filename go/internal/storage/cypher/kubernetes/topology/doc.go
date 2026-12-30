@@ -27,5 +27,6 @@
 // SYNCS_RESOURCE) instead of generation_id, so a same-generation reopen is
 // correct; a complete snapshot also sweeps prior-generation outbound and
 // inbound workload bridges. Stale nodes are swept only for a complete cluster
-// snapshot.
+// snapshot, with desired-uid per-label absent-node retraction available for
+// same-generation reopens and isolated kind quarantines.
 package topology

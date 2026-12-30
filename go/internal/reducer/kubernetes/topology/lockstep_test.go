@@ -16,6 +16,7 @@ import (
 // The production writer must satisfy this domain's port.
 var (
 	_ topology.Writer                 = (*cyphertopology.GraphWriter)(nil)
+	_ topology.AbsentNodeRetractor    = (*cyphertopology.GraphWriter)(nil)
 	_ topology.BridgeWriter           = (*cyphertopology.GraphWriter)(nil)
 	_ topology.WorkloadInstanceLookup = (*cyphertopology.WorkloadInstanceReader)(nil)
 )

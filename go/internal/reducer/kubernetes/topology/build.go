@@ -90,10 +90,11 @@ type builder struct {
 	quarantined         []factdecode.QuarantinedFact
 
 	// Latest-observation trackers for the facts that are not node rows;
-	// finish folds them into workloads, namespaceEnvs, and pvByName.
+	// finish folds them into workloads, namespaceEnvs, pvByName, and gitops.
 	workloadSeen  map[string]keyedWorkload
 	namespaceSeen map[nsName]keyedNamespaceEnv
 	pvSeen        map[string]pvRecord
+	gitOpsSeen    map[string]keyedGitOpsApp
 }
 
 type nodeRow struct {
@@ -121,6 +122,7 @@ func Build(envelopes []facts.Envelope) (Snapshot, error) {
 		workloadSeen:  map[string]keyedWorkload{},
 		namespaceSeen: map[nsName]keyedNamespaceEnv{},
 		pvSeen:        map[string]pvRecord{},
+		gitOpsSeen:    map[string]keyedGitOpsApp{},
 	}
 	for _, env := range envelopes {
 		if env.IsTombstone {
@@ -356,10 +358,27 @@ func (b *builder) addGitOpsApplication(env facts.Envelope) error {
 	if err != nil {
 		return err
 	}
+	uid := strings.TrimSpace(app.ObjectID)
+	if uid == "" {
+		return nil
+	}
+	key := orderKey(env)
+	if prior, ok := b.gitOpsSeen[uid]; ok && prior.orderKey >= key {
+		return nil
+	}
+	if isExcludedGitOpsApplication(app) {
+		b.gitOpsSeen[uid] = keyedGitOpsApp{excluded: true, orderKey: key}
+		return nil
+	}
 	extras := objects.ExtractGitOpsExtras(app)
-	uid, kept := b.putNode(env, gitOpsApplicationLabel, common{app.ObjectID, app.ClusterID, app.Namespace, app.Name, app.UID}, map[string]any{
-		"controller_kind": optional(app.ControllerKind),
-		// Fail closed: a URL that may still carry a credential is dropped.
+	row := map[string]any{
+		"uid":                    uid,
+		"cluster_id":             deref(app.ClusterID),
+		"namespace":              deref(app.Namespace),
+		"name":                   deref(app.Name),
+		"object_uid":             optional(app.UID),
+		"source_fact_id":         env.FactID,
+		"controller_kind":        optional(app.ControllerKind),
 		"repo_url":               optionalString(objects.StripURLCredentials(deref(app.RepoURL))),
 		"source_repo_urls":       sortedUnique(extras.SourceRepoURLs),
 		"path":                   optional(app.Path),
@@ -371,12 +390,10 @@ func (b *builder) addGitOpsApplication(env facts.Envelope) error {
 		"project":                optional(app.Project),
 		"sync_status":            optional(app.SyncStatus),
 		"health_status":          optional(app.HealthStatus),
-	})
-	if !kept {
-		return nil
 	}
+	var argo *ArgoApplicationIdentity
 	if isArgoApplicationGVR(deref(app.GroupVersionResource)) {
-		b.argoApps[uid] = ArgoApplicationIdentity{
+		argo = &ArgoApplicationIdentity{
 			UID:                  uid,
 			ClusterID:            deref(app.ClusterID),
 			Namespace:            deref(app.Namespace),
@@ -385,10 +402,10 @@ func (b *builder) addGitOpsApplication(env facts.Envelope) error {
 			DestinationName:      extras.DestinationName,
 			DestinationClusterID: extras.DestinationClusterID,
 			SourceRepoURLs:       sortedUnique(extras.SourceRepoURLs),
+			Labels:               maps.Clone(app.Labels),
 		}
-	} else {
-		delete(b.argoApps, uid)
 	}
+	b.gitOpsSeen[uid] = keyedGitOpsApp{row: row, argo: argo, orderKey: key}
 	return nil
 }
 

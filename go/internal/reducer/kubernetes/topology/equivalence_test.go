@@ -50,6 +50,7 @@ func TestExportedValueSurface(t *testing.T) {
 	values := []any{
 		WorkloadInstanceViaRepoID,
 		WorkloadInstanceViaDeploymentSource,
+		WorkloadInstanceViaEnvironmentName,
 		NodesNotReadyFailureClass,
 		EvidenceSource,
 	}

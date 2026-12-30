@@ -302,7 +302,7 @@ func TestLookupWorkloadInstancesReadsBothAnchoredPaths(t *testing.T) {
 			{"matched_repo_id": "r1", "instance_id": "wi-2", "instance_name": "api", "instance_environment": nil},
 		},
 	}}
-	got, err := NewWorkloadInstanceReader(reader).LookupWorkloadInstances(t.Context(), []string{"r1", "r1", " "})
+	got, err := NewWorkloadInstanceReader(reader).LookupWorkloadInstances(t.Context(), []string{"r1", "r1", " "}, nil, nil)
 	if err != nil {
 		t.Fatalf("LookupWorkloadInstances() error = %v", err)
 	}
@@ -320,12 +320,44 @@ func TestLookupWorkloadInstancesReadsBothAnchoredPaths(t *testing.T) {
 	if got[1].Environment != "" {
 		t.Errorf("nil environment = %q, want empty", got[1].Environment)
 	}
-	empty, err := NewWorkloadInstanceReader(reader).LookupWorkloadInstances(t.Context(), nil)
+	empty, err := NewWorkloadInstanceReader(reader).LookupWorkloadInstances(t.Context(), nil, nil, nil)
 	if err != nil || len(empty) != 0 {
 		t.Fatalf("empty lookup = %v, %v; want no read", empty, err)
 	}
 	failing := &fakeReader{err: errors.New("boom")}
-	if _, err := NewWorkloadInstanceReader(failing).LookupWorkloadInstances(t.Context(), []string{"r1"}); err == nil {
+	if _, err := NewWorkloadInstanceReader(failing).LookupWorkloadInstances(t.Context(), []string{"r1"}, nil, nil); err == nil {
 		t.Fatal("LookupWorkloadInstances() error = nil, want the read error")
+	}
+}
+
+func TestLookupWorkloadInstancesByEnvironmentAnchorsOnEnvironmentIndex(t *testing.T) {
+	t.Parallel()
+	reader := &fakeReader{rows: map[string][]map[string]any{
+		"{environment: row.environment}": {
+			{"matched_repo_id": "repo-billing", "instance_id": "wi-billing-spoke-b-qa", "instance_name": "billing-api", "instance_environment": "spoke-b-qa"},
+		},
+	}}
+	got, err := NewWorkloadInstanceReader(reader).LookupWorkloadInstances(t.Context(), nil, []string{"SPOKE-B-QA", "spoke-b-qa", "qa"}, []string{"billing-api", " "})
+	if err != nil {
+		t.Fatalf("LookupWorkloadInstances(by env) error = %v", err)
+	}
+	if len(reader.calls) != 1 {
+		t.Fatalf("reader calls = %d, want 1", len(reader.calls))
+	}
+	if !strings.HasPrefix(reader.calls[0], "UNWIND $rows AS row\nMATCH (wi:WorkloadInstance {environment: row.environment})\nWHERE wi.name IN $workload_names") {
+		t.Fatalf("cypher does not anchor on workload_instance_environment index:\n%s", reader.calls[0])
+	}
+	if len(got) != 1 || got[0].InstanceID != "wi-billing-spoke-b-qa" || got[0].RepoID != "repo-billing" || got[0].Environment != "spoke-b-qa" || got[0].Via != reducertopology.WorkloadInstanceViaEnvironmentName {
+		t.Fatalf("candidates = %+v, want wi-billing-spoke-b-qa via %s", got, reducertopology.WorkloadInstanceViaEnvironmentName)
+	}
+	if empty, err := NewWorkloadInstanceReader(reader).LookupWorkloadInstances(t.Context(), nil, nil, []string{"api"}); err != nil || len(empty) != 0 {
+		t.Fatalf("empty env lookup = %v, %v; want nil, nil", empty, err)
+	}
+	if empty, err := NewWorkloadInstanceReader(reader).LookupWorkloadInstances(t.Context(), nil, []string{"spoke-b-qa"}, nil); err != nil || len(empty) != 0 {
+		t.Fatalf("empty names lookup = %v, %v; want nil, nil", empty, err)
+	}
+	failing := &fakeReader{err: errors.New("boom")}
+	if _, err := NewWorkloadInstanceReader(failing).LookupWorkloadInstances(t.Context(), nil, []string{"spoke-b-qa"}, []string{"api"}); err == nil {
+		t.Fatal("LookupWorkloadInstances(by env) error = nil, want wrapped read error")
 	}
 }

@@ -315,6 +315,42 @@ func TestRetractStaleNodesDetachDeletesPerLabel(t *testing.T) {
 	}
 }
 
+func TestRetractAbsentNodesInLabelDeletesNonKeptUIDsScopedToClusterAndEvidence(t *testing.T) {
+	t.Parallel()
+	exec := &spyExecutor{}
+	w := NewClusterGraphWriter(exec, 10)
+	if err := w.RetractAbsentKubernetesTopologyNodesInLabel(t.Context(), "hub-qa", GitOpsApplicationLabel, []string{"app-2", "app-1", "app-1", " "}, EvidenceSource); err != nil {
+		t.Fatalf("RetractAbsentKubernetesTopologyNodesInLabel() error = %v", err)
+	}
+	if len(exec.grouped) != 0 || len(exec.executed) != 1 {
+		t.Fatalf("grouped=%d executed=%d, want 0 grouped and 1 sequential Execute", len(exec.grouped), len(exec.executed))
+	}
+	stmt := exec.executed[0]
+	if !strings.HasPrefix(stmt.Cypher, "MATCH (n:"+GitOpsApplicationLabel+" {cluster_id: $cluster_id})") ||
+		!strings.Contains(stmt.Cypher, "n.evidence_source = $evidence_source") ||
+		!strings.Contains(stmt.Cypher, "NOT n.uid IN $keep_uids") ||
+		!strings.Contains(stmt.Cypher, "DETACH DELETE n") {
+		t.Fatalf("unexpected absent-node retract cypher:\n%s", stmt.Cypher)
+	}
+	gotKeep, ok := stmt.Parameters["keep_uids"].([]string)
+	if !ok || len(gotKeep) != 2 || gotKeep[0] != "app-1" || gotKeep[1] != "app-2" {
+		t.Fatalf("keep_uids = %#v, want sorted unique [app-1 app-2]", stmt.Parameters["keep_uids"])
+	}
+	// Empty keep list must pass an empty non-nil slice so NOT n.uid IN [] evaluates cleanly.
+	if err := w.RetractAbsentKubernetesTopologyNodesInLabel(t.Context(), "hub-qa", GitOpsApplicationLabel, nil, EvidenceSource); err != nil {
+		t.Fatalf("RetractAbsentKubernetesTopologyNodesInLabel(nil) error = %v", err)
+	}
+	if emptyKeep, ok := exec.executed[1].Parameters["keep_uids"].([]string); !ok || emptyKeep == nil || len(emptyKeep) != 0 {
+		t.Fatalf("empty keep_uids = %#v, want non-nil empty []string", exec.executed[1].Parameters["keep_uids"])
+	}
+	if err := w.RetractAbsentKubernetesTopologyNodesInLabel(t.Context(), "hub-qa", "Repository", nil, EvidenceSource); err == nil {
+		t.Fatal("unknown label accepted")
+	}
+	if err := w.RetractAbsentKubernetesTopologyNodesInLabel(t.Context(), "", GitOpsApplicationLabel, nil, EvidenceSource); err == nil {
+		t.Fatal("blank cluster_id accepted")
+	}
+}
+
 func TestRetractWrapsExecutorErrorsAsRetryable(t *testing.T) {
 	t.Parallel()
 	cause := errors.New("leader switch")

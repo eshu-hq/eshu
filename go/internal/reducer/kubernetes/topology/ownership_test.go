@@ -169,9 +169,11 @@ func TestOwnershipApplicationSetAndNoOwnsPropagation(t *testing.T) {
 		rel(t, "r-owns", "owner_reference", "w-api", "w-child"),
 	)
 	got := resolve(t, bindsLookup(), snapshot)
+	// ApplicationSets are generator templates excluded from
+	// KubernetesGitOpsApplication graph nodes, so only concrete Applications
+	// and directly synced workloads emit ownership rows.
 	assertOwnership(t, got, []k8sstore.OwnershipRow{
 		ownershipRow("c1", "app-1", "repo-payments", OwnershipSourceDeploysFrom, "app-1"),
-		ownershipRow("c1", "appset-1", "repo-payments", OwnershipSourceDeploysFrom, "appset-1"),
 		ownershipRow("c1", "w-api", "repo-payments", OwnershipSourceGitOpsDeploysFrom, "app-1"),
 	})
 }

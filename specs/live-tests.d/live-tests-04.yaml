@@ -128,6 +128,11 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
+  - file: go/internal/storage/cypher/kubernetes/topology/absent_retract_and_env_lookup_live_test.go
+    tag: live_neo4j_answer_truth
+    class: ci
+    reason: "#13586 seeded Neo4j proof for RetractAbsentKubernetesTopologyNodesInLabel (same-generation reopen, empty keepUIDs, cluster/source/label fencing, PROFILE NodeIndexSeek) and WorkloadInstanceReader.LookupWorkloadInstances by environment+name (WorkloadInstanceViaEnvironmentName, PROFILE NodeIndexSeek on workload_instance_environment); run-unique ids, cleanup on pass and fail; Neo4j-only matching canonical graph backend support; measured 15.94s test / 23.47s package locally under -race against Neo4j"
+    backends: neo4j
   - file: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go
     tag: live_neo4j_answer_truth
     class: ci

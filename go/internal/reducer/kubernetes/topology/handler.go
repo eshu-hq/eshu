@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
@@ -64,6 +65,23 @@ type Writer interface {
 	RetractStaleKubernetesTopologyEdges(ctx context.Context, scopeID, clusterID, generationID, evidenceSource string) error
 	RetractStaleKubernetesTopologyEdgesBySources(ctx context.Context, scopeID string, sources map[string][]string, generationID, evidenceSource string) error
 	RetractStaleKubernetesTopologyNodes(ctx context.Context, clusterID, generationID, evidenceSource string) error
+}
+
+// AbsentNodeRetractor is an optional extension of Writer that retracts
+// topology nodes of a single label whose uid is absent from the current
+// reconcile_complete snapshot, covering both same-generation reopens (e.g.
+// excluded ApplicationSet templates) and per-label retraction when an
+// unrelated fact kind had quarantined records. Implementations filter by
+// (cluster_id, evidence_source) without scope_id, so this contract assumes a
+// 1:1 mapping between reducer scope and cluster_id for EvidenceSource.
+// *storage/cypher/kubernetes/topology.GraphWriter implements it.
+type AbsentNodeRetractor interface {
+	RetractAbsentKubernetesTopologyNodesInLabel(ctx context.Context, clusterID, label string, keepUIDs []string, evidenceSource string) error
+}
+
+type absentNodeRetractReport struct {
+	sweptLabels   []string
+	blockedLabels []string
 }
 
 // Handler reduces one kubernetes_topology_materialization intent. It waits for
@@ -164,19 +182,9 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 
 	// Retracts run after the current generation is written, so a retract
 	// failure can leave stale state behind but never removes current truth.
-	reconciliation := "by_source"
-	if complete {
-		reconciliation = "complete"
-		if err := h.Writer.RetractStaleKubernetesTopologyEdges(ctx, intent.ScopeID, clusterID, intent.GenerationID, EvidenceSource); err != nil {
-			return reducercontract.Result{}, fmt.Errorf("retract stale kubernetes topology edges: %w", err)
-		}
-		if err := h.Writer.RetractStaleKubernetesTopologyNodes(ctx, clusterID, intent.GenerationID, EvidenceSource); err != nil {
-			return reducercontract.Result{}, fmt.Errorf("retract stale kubernetes topology nodes: %w", err)
-		}
-	} else if len(snapshot.Sources) > 0 {
-		if err := h.Writer.RetractStaleKubernetesTopologyEdgesBySources(ctx, intent.ScopeID, snapshot.Sources, intent.GenerationID, EvidenceSource); err != nil {
-			return reducercontract.Result{}, fmt.Errorf("retract stale kubernetes topology edges by source: %w", err)
-		}
+	reconciliation, absentReport, err := h.reconcileTopologyNodesAndEdges(ctx, intent, snapshot, clusterID, complete)
+	if err != nil {
+		return reducercontract.Result{}, err
 	}
 	if err := h.retractBridges(ctx, intent, plan, clusterID, complete); err != nil {
 		return reducercontract.Result{}, err
@@ -211,6 +219,9 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		attribute.Int64("ownership_written_count", ownershipResult.Written),
 		attribute.Int64("ownership_pruned_count", ownershipResult.Pruned),
 		attribute.Bool("ownership_superseded", ownershipResult.Superseded),
+		attribute.String("reconciliation", reconciliation),
+		attribute.StringSlice("absent_retract_labels", absentReport.sweptLabels),
+		attribute.StringSlice("absent_retract_blocked_labels", absentReport.blockedLabels),
 	)
 	slog.InfoContext(ctx, "kubernetes topology materialization completed",
 		slog.String(telemetry.LogKeyDomain, string(domain)),
@@ -232,19 +243,73 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		slog.Bool("bridges_enabled", plan.enabled),
 		slog.Int("input_invalid_count", invalid),
 		slog.String("reconciliation", reconciliation),
+		slog.Any("absent_retract_labels", absentReport.sweptLabels),
+		slog.Any("absent_retract_blocked_labels", absentReport.blockedLabels),
 		slog.Float64("duration_seconds", h.now().Sub(start).Seconds()),
 	)
+	summary := fmt.Sprintf(
+		"materialized %d topology node(s), %d edge(s), and %d bridge(s) from %d fact(s); %d reference(s) and %d bridge(s) skipped; %d input_invalid fact(s) quarantined; reconciliation=%s",
+		nodeCount, len(snapshot.Edges), bridgeCount, len(envelopes), skipped, bridgeSkipped, invalid, reconciliation,
+	)
+	if len(absentReport.sweptLabels) > 0 || len(absentReport.blockedLabels) > 0 {
+		summary += fmt.Sprintf(
+			"; absent_retract_labels=[%s]; absent_retract_blocked_labels=[%s]",
+			strings.Join(absentReport.sweptLabels, ","),
+			strings.Join(absentReport.blockedLabels, ","),
+		)
+	}
 	return reducercontract.Result{
-		IntentID: intent.IntentID,
-		Domain:   domain,
-		Status:   reducercontract.ResultStatusSucceeded,
-		EvidenceSummary: fmt.Sprintf(
-			"materialized %d topology node(s), %d edge(s), and %d bridge(s) from %d fact(s); %d reference(s) and %d bridge(s) skipped; %d input_invalid fact(s) quarantined; reconciliation=%s",
-			nodeCount, len(snapshot.Edges), bridgeCount, len(envelopes), skipped, bridgeSkipped, invalid, reconciliation,
-		),
+		IntentID:        intent.IntentID,
+		Domain:          domain,
+		Status:          reducercontract.ResultStatusSucceeded,
+		EvidenceSummary: summary,
 		CanonicalWrites: nodeCount + len(snapshot.Edges) + bridgeCount,
 		SubSignals:      factdecode.InputInvalidSubSignals(invalid),
 	}, nil
+}
+
+// reconcileTopologyNodesAndEdges retracts stale topology edges and nodes for
+// the active generation, returning the reconciliation mode and any per-label
+// absent-node retraction report.
+func (h Handler) reconcileTopologyNodesAndEdges(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	snapshot Snapshot,
+	clusterID string,
+	complete bool,
+) (string, absentNodeRetractReport, error) {
+	_, hasAbsentRetractor := h.Writer.(AbsentNodeRetractor)
+	reconciliation := "by_source"
+	var absentReport absentNodeRetractReport
+	if complete {
+		reconciliation = "complete"
+		if err := h.Writer.RetractStaleKubernetesTopologyEdges(ctx, intent.ScopeID, clusterID, intent.GenerationID, EvidenceSource); err != nil {
+			return "", absentNodeRetractReport{}, fmt.Errorf("retract stale kubernetes topology edges: %w", err)
+		}
+		// When AbsentNodeRetractor is wired and clusterID is set, retractAbsentNodes
+		// sweeps all absent nodes (including prior generations) across all 9 labels
+		// in 9 statements, superseding RetractStaleKubernetesTopologyNodes.
+		if !hasAbsentRetractor || clusterID == "" {
+			if err := h.Writer.RetractStaleKubernetesTopologyNodes(ctx, clusterID, intent.GenerationID, EvidenceSource); err != nil {
+				return "", absentNodeRetractReport{}, fmt.Errorf("retract stale kubernetes topology nodes: %w", err)
+			}
+		}
+	} else if len(snapshot.Sources) > 0 {
+		if err := h.Writer.RetractStaleKubernetesTopologyEdgesBySources(ctx, intent.ScopeID, snapshot.Sources, intent.GenerationID, EvidenceSource); err != nil {
+			return "", absentNodeRetractReport{}, fmt.Errorf("retract stale kubernetes topology edges by source: %w", err)
+		}
+	}
+	if clusterID != "" && hasAbsentRetractor {
+		var err error
+		absentReport, err = h.retractAbsentNodes(ctx, clusterID, snapshot)
+		if err != nil {
+			return "", absentNodeRetractReport{}, err
+		}
+		if !complete && len(absentReport.sweptLabels) > 0 {
+			reconciliation = "per_label"
+		}
+	}
+	return reconciliation, absentReport, nil
 }
 
 // completeSnapshot reports whether this intent may retract cluster-wide. It
@@ -269,6 +334,73 @@ func completeSnapshot(intent reducercontract.Intent, snapshot Snapshot, invalid 
 		}
 	}
 	return clusterID, invalid == 0, nil
+}
+
+// retractAbsentNodes retracts nodes of every topology label that had zero
+// quarantined facts on a reconcile_complete snapshot, keyed by the current
+// snapshot's desired uid set so same-generation reopens and isolated label
+// quarantines still clean up stale or excluded nodes.
+func (h Handler) retractAbsentNodes(ctx context.Context, clusterID string, snapshot Snapshot) (absentNodeRetractReport, error) {
+	retractor, ok := h.Writer.(AbsentNodeRetractor)
+	if !ok {
+		return absentNodeRetractReport{}, nil
+	}
+	blocked, blockAll := quarantinedNodeLabels(snapshot.Quarantined)
+	if blockAll {
+		return absentNodeRetractReport{blockedLabels: slices.Clone(nodeLabels)}, nil
+	}
+	var report absentNodeRetractReport
+	for _, label := range nodeLabels {
+		if blocked[label] {
+			report.blockedLabels = append(report.blockedLabels, label)
+			continue
+		}
+		rows := snapshot.Nodes[label]
+		keepUIDs := make([]string, 0, len(rows))
+		for _, row := range rows {
+			if uid := rowString(row, "uid"); uid != "" {
+				keepUIDs = append(keepUIDs, uid)
+			}
+		}
+		if err := retractor.RetractAbsentKubernetesTopologyNodesInLabel(ctx, clusterID, label, keepUIDs, EvidenceSource); err != nil {
+			return absentNodeRetractReport{}, fmt.Errorf("retract absent kubernetes topology %s nodes: %w", label, err)
+		}
+		report.sweptLabels = append(report.sweptLabels, label)
+	}
+	return report, nil
+}
+
+// quarantinedNodeLabels maps quarantined fact kinds to the topology node labels
+// they could hide. An unrecognized fact kind blocks all labels (fail closed).
+func quarantinedNodeLabels(quarantined []factdecode.QuarantinedFact) (map[string]bool, bool) {
+	blocked := map[string]bool{}
+	for _, q := range quarantined {
+		switch q.FactKind {
+		case cloud.KubernetesServiceFactKind:
+			blocked[serviceLabel] = true
+		case cloud.KubernetesIngressFactKind:
+			blocked[ingressLabel] = true
+		case cloud.KubernetesNodeFactKind:
+			blocked[nodeLabel] = true
+		case cloud.KubernetesPersistentVolumeClaimFactKind, cloud.KubernetesPersistentVolumeFactKind:
+			blocked[pvcLabel] = true
+		case cloud.KubernetesSecretMetadataFactKind:
+			blocked[secretLabel] = true
+		case cloud.KubernetesExternalSecretFactKind:
+			blocked[externalSecretLabel] = true
+		case cloud.KubernetesGatewayRouteFactKind:
+			blocked[gatewayRouteLabel] = true
+		case cloud.KubernetesGitOpsApplicationFactKind:
+			blocked[gitOpsApplicationLabel] = true
+		case cloud.KubernetesPlatformResourceFactKind:
+			blocked[crossplaneResourceLabel] = true
+		case cloud.KubernetesPodTemplateFactKind, cloud.KubernetesNamespaceFactKind, cloud.KubernetesRelationshipFactKind:
+			// Does not materialize any of the nine topology node labels.
+		default:
+			return nil, true
+		}
+	}
+	return blocked, false
 }
 
 func (h Handler) workloadNodesReady(intent reducercontract.Intent) bool {

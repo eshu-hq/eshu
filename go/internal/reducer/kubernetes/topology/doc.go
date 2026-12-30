@@ -20,10 +20,18 @@
 // GitOpsApplication DEPLOYS_FROM one or more Repository nodes (supporting
 // multi-source applications); Argo CD Application SYNCS_RESOURCE a
 // KubernetesWorkload (unified across single-cluster and hub-and-spoke
-// topologies via cross-scope active GitOps application lookup); and synced
-// KubernetesWorkload BINDS_LIVE_WORKLOAD a WorkloadInstance across the
-// syncing application's resolved repositories. Each bridge fails closed: zero
-// candidates skip as unresolved and more than one as ambiguous. The Crossplane
+// topologies via cross-scope active GitOps application lookup with
+// destination-name, server-to-cluster, label, and cluster-suffix affinity
+// checks); and synced KubernetesWorkload BINDS_LIVE_WORKLOAD a
+// WorkloadInstance across the syncing application's resolved repositories
+// (disambiguated by bound namespace environment, then workload cluster_id).
+// Only when the syncing application's resolved repository pool has zero
+// WorkloadInstance candidates for the workload's exact name does a bounded
+// environment-indexed exact-name fallback run, failing closed whenever 0 or >1
+// candidates match in the workload's environment.
+// ApplicationSets and unrendered Go template specs ({{...}}) are excluded from
+// KubernetesGitOpsApplication graph node materialization. Each bridge fails
+// closed: zero candidates skip as unresolved and more than one as ambiguous. The Crossplane
 // AWS bridge also counts each exact ARN anchor as linked, unresolved, or
 // ambiguous in Bridges.CrossplaneAWSOutcomes, which the handler emits as
 // eshu_dp_kubernetes_topology_crossplane_aws_bridge_total. Bare IP
@@ -68,11 +76,18 @@
 // workload nodes. It resolves the bridges before any write, then writes
 // nodes, edges, and bridges, then retracts. A
 // complete snapshot (payload reconcile_complete with cluster_id, and no
-// quarantined fact) retracts stale edges and nodes cluster-wide. Any other
-// snapshot retracts stale edges only from the sources it observed and keeps
-// every node. Retracts run after the writes, so a failure never removes
-// current truth. Bridges retract by desired set per observed source, plus a
-// cluster-wide prior-generation sweep on a complete snapshot.
+// quarantined fact) retracts stale edges and nodes cluster-wide. When Writer
+// also implements [AbsentNodeRetractor] (assuming a 1:1 scope-to-cluster_id
+// mapping for EvidenceSource), any reconcile_complete snapshot retracts absent
+// nodes by desired uid set per label whose source fact kind had zero
+// quarantined facts, superseding RetractStaleKubernetesTopologyNodes on
+// complete snapshots and covering same-generation reopens and isolated kind
+// quarantines (reporting reconciliation="per_label" when quarantined facts
+// protect a subset of labels). Any other snapshot retracts stale edges only
+// from the sources it observed and keeps every node. Retracts run after the
+// writes, so a failure never removes current truth. Bridges retract by desired
+// set per observed source, plus a cluster-wide prior-generation sweep on a
+// complete snapshot.
 //
 // The package never imports the graph backend. The [Writer] port is
 // implemented by storage/cypher/kubernetes/topology.GraphWriter, and

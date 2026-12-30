@@ -65,7 +65,8 @@ and whose `generation_id` differs from the current one.
 |---|---|
 | `RetractStaleKubernetesTopologyEdges` | complete snapshot: stale edges cluster-wide |
 | `RetractStaleKubernetesTopologyEdgesBySources` | partial snapshot: stale edges from the observed source uids only |
-| `RetractStaleKubernetesTopologyNodes` | complete snapshot: `DETACH DELETE` stale topology nodes |
+| `RetractStaleKubernetesTopologyNodes` | complete snapshot: `DETACH DELETE` stale prior-generation topology nodes |
+| `RetractAbsentKubernetesTopologyNodesInLabel` | `reconcile_complete` snapshot: `DETACH DELETE` topology nodes of one label whose `uid` is absent from `keep_uids` (handles same-generation reopens and per-label quarantine isolation) |
 
 | `RetractStaleKubernetesTopologyBridges` | any snapshot: per observed source, delete outbound bridges whose `TYPE\|target_key` is not in the keep list, and per observed `KubernetesWorkload`, delete inbound bridges whose `TYPE\|source.uid` is not in the keep list (generation-independent, so a same-generation reopen is correct for both single-cluster and hub-and-spoke `SYNCS_RESOURCE`) |
 | `RetractStaleKubernetesTopologyBridgesInCluster` | complete snapshot: prior-generation outbound bridges cluster-wide per bridge source label, plus prior-generation inbound bridges targeting `KubernetesWorkload` nodes in the cluster |
@@ -81,9 +82,10 @@ The caller runs retracts after the current generation's writes.
 
 `WorkloadInstanceReader.LookupWorkloadInstances` reads WorkloadInstance
 candidates for GitOps source repositories through two `id`/`repo_id`
-anchored reads (by `repo_id`, and by `DEPLOYMENT_SOURCE` to the Repository),
-merged and deduplicated in Go with the `repo_id` path first. It writes
-nothing.
+anchored reads (by `repo_id`, and by `DEPLOYMENT_SOURCE` to the Repository)
+and, when environments and exact workload names are provided, an additional
+`workload_instance_environment` index-anchored read (`WHERE wi.name IN $workload_names`),
+merged and deduplicated in Go with the `repo_id` path first. It writes nothing.
 
 The query-side topology reader (`internal/query/kubernetes`
 `GraphTopologyReader`) reads the nodes and edges this package writes.

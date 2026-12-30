@@ -234,6 +234,35 @@ func (w *GraphWriter) RetractStaleKubernetesTopologyNodes(ctx context.Context, c
 	return nil
 }
 
+// RetractAbsentKubernetesTopologyNodesInLabel detach-deletes this producer's
+// topology nodes of label in clusterID whose uid is not in keepUIDs. Callers
+// run it after the current generation's upserts on a reconcile_complete
+// snapshot for labels with zero quarantined facts, covering both
+// prior-generation stale nodes and same-generation reopens where previously
+// materialized nodes were excluded.
+func (w *GraphWriter) RetractAbsentKubernetesTopologyNodesInLabel(
+	ctx context.Context,
+	clusterID, label string,
+	keepUIDs []string,
+	evidenceSource string,
+) error {
+	if err := requireArgs("absent-node retract", "-", clusterID, "-", evidenceSource); err != nil {
+		return err
+	}
+	if _, ok := declaredProperties(label); !ok {
+		return fmt.Errorf("kubernetes topology absent-node retract label %q is not in the closed vocabulary", label)
+	}
+	keep := uniqueSorted(keepUIDs)
+	if keep == nil {
+		keep = []string{}
+	}
+	return w.executeRetract(ctx, absentNodesCypher(label), label, map[string]any{
+		"cluster_id":      clusterID,
+		"keep_uids":       keep,
+		"evidence_source": evidenceSource,
+	}, fmt.Sprintf("node=%s retract_absent_desired keep_uids=%d", label, len(keep)))
+}
+
 func isEdgeSourceLabel(label string) bool {
 	for _, candidate := range edgeSourceLabels() {
 		if candidate == label {
