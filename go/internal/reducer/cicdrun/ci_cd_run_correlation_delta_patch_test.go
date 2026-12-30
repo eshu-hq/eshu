@@ -232,6 +232,62 @@ func TestCICDRunCorrelationHandlerNonPatchRunLessGenerationSkipsHistoricalLoad(t
 	}
 }
 
+// TestCICDRunCorrelationHandlerRunLessDeltaRetainsHistoricalLogURLDeployment
+// is the #13512/#13543 delta-patch regression: a historical deployment
+// event whose sha matches no selected run but whose log_url names one
+// must survive the run-less delta rebuild. Before the log_url retention
+// arm in ListCICDRunFactsForScopePatch, latest_deployment_facts kept only
+// sha-matched rows, so the rebuilt correlation silently reverted the
+// run's environment to unknown. The SQL arm itself is pinned in
+// storage/postgres (TestListCICDRunFactsRetainsLogURLMatchedDeployments);
+// this test pins that the retained row still correlates end to end.
+func TestCICDRunCorrelationHandlerRunLessDeltaRetainsHistoricalLogURLDeployment(t *testing.T) {
+	t.Parallel()
+
+	historicalDeployment := inGeneration(facts.Envelope{
+		FactID: "deploy-historical", FactKind: facts.CICDDeploymentEventFactKind,
+		Payload: map[string]any{
+			"provider": "github_actions", "deployment_id": "deployment-historical", "environment": "production",
+			"sha": "zzz999", "state": "success", "repository_id": "repo-api",
+			"log_url": "https://github.com/acme/api/actions/runs/777/job/42",
+		},
+	}, deltaPatchPriorGen, "deploy:deployment-historical", 1)
+	prior := []facts.Envelope{
+		inGeneration(ciRunFact("777", "github_actions", "repo-api", "abc123"), deltaPatchPriorGen, "run:777", 1),
+		historicalDeployment,
+	}
+	observation := inGeneration(ciEnvironmentFact("env-777-2", "777", "dev"), deltaPatchCurrentGen, "env:777", 2)
+	loader := &crossGenerationCICDRunFactLoader{currentFacts: []facts.Envelope{observation}, historicalRunFacts: prior}
+	store := &verdictDB{}
+	handler := CICDRunCorrelationHandler{
+		FactLoader: loader,
+		Writer:     PostgresCICDRunCorrelationWriter{DB: store, Beginner: store},
+	}
+	result, err := handler.Handle(context.Background(), deltaPatchIntent())
+	if err != nil {
+		t.Fatalf("Handle() error = %v, want nil", err)
+	}
+	if loader.historicalCalls != 1 {
+		t.Fatalf("historical snapshot loads = %d, want 1 for a run-less delta", loader.historicalCalls)
+	}
+	requireBoundedCompletion(t, result)
+
+	recorder := &recordingCICDRunCorrelationWriter{}
+	recording := handler
+	recording.Writer = recorder
+	if _, err := recording.Handle(context.Background(), deltaPatchIntent()); err != nil {
+		t.Fatalf("Handle() with recording writer error = %v, want nil", err)
+	}
+	decisions := decisionsByRun(recorder.write.Decisions)
+	got, ok := decisions["777"]
+	if !ok {
+		t.Fatalf("decisions = %+v, want run 777 preserved", recorder.write.Decisions)
+	}
+	if got.Environment != "prod" || got.EnvironmentEvidence != "deploy_event" {
+		t.Fatalf("run 777 decision = %+v, want prod via the historical log_url-matched deployment event, not a revert to unknown/declared", got)
+	}
+}
+
 func decisionsByRun(decisions []CICDRunCorrelationDecision) map[string]CICDRunCorrelationDecision {
 	out := make(map[string]CICDRunCorrelationDecision, len(decisions))
 	for _, decision := range decisions {

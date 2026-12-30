@@ -715,7 +715,7 @@ internal/ifa/slots.go:78:20: unreachable func: ScaleSlot.requireAmplifiable
 internal/ifa/symbol_runtime_family_cassette.go:45:6: unreachable func: LoadSymbolRuntimeFamilyOdu
 internal/ifa/workload_dependency_family_catalog.go:111:6: unreachable func: WorkloadDependencyFamilyOdu
 internal/payloadusage/decodeseam.go:107:6: unreachable func: ParseDecodeSeamsGlob
-internal/payloadusage/schema.go:449:6: unreachable func: MergeRegistryPayloadSchemaFields
+internal/payloadusage/schema.go:450:6: unreachable func: MergeRegistryPayloadSchemaFields
 internal/payloadusage/structshape.go:48:22: unreachable func: StructShape.FieldByGoName
 internal/perfcontract/claim_latency.go:24:6: unreachable func: ReducerClaimLatency
 internal/perfcontract/claim_latency.go:38:31: unreachable func: ClaimLatencyContract.WithinBudget
@@ -1363,11 +1363,11 @@ internal/storage/postgres/db/stage_timings.go:78:24: unreachable func: StageTimi
 internal/storage/postgres/db/stage_timings.go:87:24: unreachable func: StageTimings.Count
 internal/storage/postgres/db/stage_timings.go:97:24: unreachable func: StageTimings.Recorded
 internal/storage/postgres/fact_owner_probe_handles.go:21:36: unreachable func: containerImageIdentityTx.QueryFactOwners
-internal/storage/postgres/facts/impact/indexes.go:67:6: unreachable func: keyIndex
-internal/storage/postgres/facts/impact/indexes.go:75:6: unreachable func: scanIndex
-internal/storage/postgres/facts/impact/indexes.go:84:6: unreachable func: unqualified
-internal/storage/postgres/facts/impact/indexes.go:89:6: unreachable func: NewIndexes
-internal/storage/postgres/facts/impact/kinds.go:90:6: unreachable func: KindsInRetiredOrder
+internal/storage/postgres/facts/impact/indexes.go:68:6: unreachable func: keyIndex
+internal/storage/postgres/facts/impact/indexes.go:76:6: unreachable func: scanIndex
+internal/storage/postgres/facts/impact/indexes.go:85:6: unreachable func: unqualified
+internal/storage/postgres/facts/impact/indexes.go:90:6: unreachable func: NewIndexes
+internal/storage/postgres/facts/impact/kinds.go:96:6: unreachable func: KindsInRetiredOrder
 internal/storage/postgres/facts/ssmhost/index.go:150:27: unreachable func: InventoryIndex.Get
 internal/storage/postgres/facts/ssmhost/index.go:38:24: unreachable func: HostInventory.HasPairedPlatform
 internal/storage/postgres/facts/ssmhost/index.go:55:24: unreachable func: HostInventory.CoherentApplications

@@ -270,6 +270,8 @@ func probeBranches() []Branch {
 		keyProbe("oci_tag_resolved_digest", IndexOCITagResolvedDigest, "resolved_digest", SubjectDigests, KindOCIImageTagObservation),
 		keyProbe("oci_referrer_subject_digest", IndexOCIReferrerSubject, "subject_digest", SubjectDigests, KindOCIImageReferrer),
 		keyProbe("oci_referrer_referrer_digest", IndexOCIReferrerDigest, "referrer_digest", SubjectDigests, KindOCIImageReferrer),
+		kubernetesCorrelationSourceDigestBranch(),
+		kubernetesCorrelationCandidateDigestBranch(),
 		keyProbe("sbom_attachment_subject_digest", IndexAttachmentSubject, "subject_digest", SubjectDigests, KindSBOMAttachment),
 		keyProbe("sbom_attachment_document_id", IndexAttachmentDocument, "document_id", DocumentIDs, KindSBOMAttachment),
 		keyProbe("ci_cd_artifact_digest", IndexCICDArtifact, "artifact_digest", SubjectDigests, KindCICDRunCorrelation),
@@ -415,10 +417,12 @@ func fileRepoID(protected bool) Branch {
 
 // guard is the foreign-key guard statement: rows the guard index admits, the
 // #5237 file gate on FileRepositoryIDs, and the full retired predicate.
+// reducer_kubernetes_correlation is excluded: it has no guard arm and loads
+// only through its dedicated probes (#13543).
 func guard() Branch {
 	var kinds []string
 	for _, info := range Kinds() {
-		if info.Class != ClassBounded {
+		if info.Class != ClassBounded && info.Kind != KindKubernetesCorrelation {
 			kinds = append(kinds, info.Kind)
 		}
 	}

@@ -94,7 +94,8 @@ and `supply_chain_impact` reads it back off the published fact payload.
 `eshu_dp_ci_cd_run_correlations_total{domain, outcome}` (one increment per
 outcome via `Instruments.CICDRunCorrelations`),
 `eshu_dp_cicd_deployment_events_skipped_total{domain, skip_reason}`
-(`Instruments.CICDDeploymentEventsSkipped`, repository-mismatch skips),
+(`Instruments.CICDDeploymentEventsSkipped`, repository-mismatch skips on
+both the exact `log_url` run link and the sha fallback),
 `eshu_dp_provenance_edges_total{evidence_source domain, outcome}`
 (`Instruments.ProvenanceEdges`, the workflow-image `BUILT_FROM` submission
 counter, domain-tagged with `CICDWorkflowImageBuiltFromEvidenceSource`),

@@ -55,6 +55,7 @@ const (
 	IndexRepositoryScopeProbe              = "fact_records_supply_chain_impact_repo_scope_probe_idx"
 	IndexScopeGeneration                   = "fact_records_scope_generation_idx"
 	IndexScopeGenerationKeyset             = "fact_records_scope_generation_keyset_idx"
+	IndexKubernetesCorrelationImage        = "fact_records_kubernetes_correlation_image_lookup_idx"
 	IndexSuppressionActiveScan             = "fact_records_vulnerability_suppression_active_scan_idx"
 	IndexPlatformActiveScan                = "fact_records_platform_materialization_active_scan_idx"
 	IndexJSTSReachabilityRepoFile          = "fact_records_jsts_reachability_repo_file_idx"
@@ -192,6 +193,16 @@ func GuardPredicate() string {
 	var arms []string
 	for _, info := range Kinds() {
 		if info.Class == ClassBounded {
+			continue
+		}
+		if info.Kind == KindKubernetesCorrelation {
+			// #13543: this kind loads only through its dedicated
+			// image-index probes. It must never gain a guard arm:
+			// the baseline leaf guard indexes carry exactly the 17
+			// retired arms, and an extra WHEN would break
+			// predicate implication on every leaf and admit
+			// always-present keys (image_ref,
+			// candidate_source_digests) as guard rows.
 			continue
 		}
 		omitted := OmittedKeys(info.Kind)

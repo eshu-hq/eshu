@@ -31,6 +31,12 @@ const (
 	groupRepository
 	// groupFile arms are gated to file and the JS/TS language filter.
 	groupFile
+	// groupKubernetesCorrelation arms are gated to
+	// reducer_kubernetes_correlation (#13543): source_digest and
+	// candidate_source_digests are identity keys only on that kind, so
+	// they must not become ungated arms every other kind (and the #5237
+	// file-kind gate premise) has to answer for.
+	groupKubernetesCorrelation
 )
 
 // arm is one disjunct of the retired predicate.
@@ -102,6 +108,20 @@ func retiredArms() []arm {
 		payloadArm(groupUngated, "artifact_digest", SubjectDigests),
 		payloadArm(groupUngated, "referrer_digest", SubjectDigests),
 		payloadArm(groupUngated, "resolved_digest", SubjectDigests),
+		// source_digest and candidate_source_digests joined after the
+		// retired statement (#13543): reducer_kubernetes_correlation names
+		// the running digest it decided on in source_digest, and an
+		// ambiguous decision stores source_digest="" with the candidate
+		// set in candidate_source_digests. Both arms are served by
+		// dedicated probes on the existing image lookup index (exact
+		// source_digest, and source_digest='' plus the candidate array),
+		// never by the foreign-key guard: adding this kind to
+		// GuardPredicate would diverge from the baseline leaf guard
+		// indexes and admit always-present keys such as image_ref.
+		payloadArm(groupKubernetesCorrelation, "source_digest", SubjectDigests),
+		{group: groupKubernetesCorrelation, key: "candidate_source_digests", param: SubjectDigests, render: func(b *binder) string {
+			return "fact.payload->'candidate_source_digests' ?| " + b.list(SubjectDigests)
+		}},
 		payloadArm(groupUngated, "cpe", ProductCriteria),
 		payloadArm(groupUngated, "criteria", ProductCriteria),
 		payloadArm(groupUngated, "document_id", DocumentIDs),
@@ -153,7 +173,14 @@ func renderedArms() []arm {
 func (a arm) applies(kind string) bool {
 	switch a.group {
 	case groupUngated:
-		return true
+		// reducer_kubernetes_correlation was not in the retired
+		// statement, so no ungated retired arm applies to it. Its only
+		// applicable arms are the gated source_digest /
+		// candidate_source_digests arms, both probe-served. Without this
+		// exclusion OmittedKeys would list every ungated key (including
+		// the always-present image_ref) for the kind and GuardPredicate
+		// would gain an arm the baseline leaf indexes do not carry.
+		return kind != KindKubernetesCorrelation
 	case groupSuppressionScope:
 		return kind == KindSuppression
 	case groupRepository:
@@ -168,6 +195,8 @@ func (a arm) applies(kind string) bool {
 		return false
 	case groupFile:
 		return kind == KindFile
+	case groupKubernetesCorrelation:
+		return kind == KindKubernetesCorrelation
 	default:
 		return false
 	}
@@ -227,7 +256,9 @@ func aliasSuppressionArms(b *binder) []string {
 
 // retiredDisjunction renders the full retired predicate with its kind gates,
 // for the foreign-key guard statement whose rows may be of any growth kind or
-// file.
+// file. Kubernetes-correlation arms are deliberately omitted: that kind
+// loads only through its dedicated image-index probes, so the guard
+// statement (and GuardPredicate) stays byte-identical to the baseline.
 func retiredDisjunction(b *binder) string {
 	var parts, repository, file []string
 	flushRepository := func() {
@@ -256,6 +287,10 @@ func retiredDisjunction(b *binder) string {
 			flushRepository()
 			flushFile()
 			parts = append(parts, "(fact.fact_kind = '"+KindSuppression+"' AND "+rendered+")")
+		case candidate.group == groupKubernetesCorrelation:
+			// Served by dedicated probes; never part of the guard
+			// disjunction (see retiredDisjunction doc).
+			continue
 		default:
 			flushRepository()
 			flushFile()

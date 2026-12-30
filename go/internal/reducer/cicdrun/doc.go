@@ -8,6 +8,16 @@
 // evidence, and publishes one durable
 // [CICDRunCorrelationDecision] per provider run.
 //
+// Deployment events attach to runs exact-first: a deployment_status
+// log_url that is a strict GitHub Actions run URL naming one in-scope
+// run attaches there and nowhere else, because a deployment's sha is the
+// deployed commit and routinely differs from the deploying run's head
+// sha. A valid log_url pins the event to its run -- several attempts
+// sha-tie-break only among themselves, and an out-of-scope run fails
+// closed; only an event with no valid log_url run id keeps the sha
+// fan-out (#13512). The repository gate and promotable-state rules apply
+// on both paths.
+//
 // [CICDRunCorrelationHandler.Handle]: loads the scope generation's ci.* facts
 // (expanding a run-less artifact, deployment-event, or environment-observation
 // delta generation into a bounded historical rebuild

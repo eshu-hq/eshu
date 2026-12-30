@@ -174,7 +174,18 @@ func TestBranchKindsAreProvableByAnchors(t *testing.T) {
 				t.Errorf("%s: kind %s is not in anchor %s predicate %v", branch.Name, kind, branch.Anchor, indexKinds)
 			}
 		}
-		if branch.ProbeKey != "" && !strings.Contains(statement, "payload ->> '"+branch.ProbeKey+"'::text") {
+		if branch.Name == BranchKubernetesCorrelationCandidateDigest {
+			// The ambiguous probe's ProbeKey is the candidate array it
+			// tests, but index provability comes from its leading
+			// source_digest='' equality: the writer stores "" there on
+			// ambiguous rows, matching the anchor's leading column.
+			if !strings.Contains(statement, "payload ->> 'source_digest'::text") {
+				t.Errorf("%s: anchor %s does not lead on payload->>'source_digest': %s", branch.Name, branch.Anchor, statement)
+			}
+			if !strings.Contains(branch.SQL, "fact.payload->>'source_digest' = ''") {
+				t.Errorf("%s: branch must bind the leading source_digest column to ''", branch.Name)
+			}
+		} else if branch.ProbeKey != "" && !strings.Contains(statement, "payload ->> '"+branch.ProbeKey+"'::text") {
 			t.Errorf("%s: anchor %s does not lead on payload->>'%s': %s", branch.Name, branch.Anchor, branch.ProbeKey, statement)
 		}
 	}
@@ -202,19 +213,66 @@ func TestNewIndexStatementsMatchMigrations(t *testing.T) {
 	}
 }
 
+// parseGuardArms extracts WHEN 'kind' THEN ARRAY[...] arms from a guard
+// predicate (baseline leaf statement or GuardPredicate output), stripping
+// ::text casts so the two spellings compare equal.
+func parseGuardArms(t *testing.T, predicate string) map[string][]string {
+	t.Helper()
+	normalized := strings.ReplaceAll(predicate, "::text", "")
+	pattern := regexp.MustCompile(`WHEN '([^']+)' THEN ARRAY\[([^\]]*)\]`)
+	arms := map[string][]string{}
+	for _, match := range pattern.FindAllStringSubmatch(normalized, -1) {
+		keys := regexp.MustCompile(`'([^']+)'`).FindAllStringSubmatch(match[2], -1)
+		var list []string
+		for _, key := range keys {
+			list = append(list, key[1])
+		}
+		arms[match[1]] = list
+	}
+	return arms
+}
+
 // TestGuardPredicateMatchesIndex pins predicate implication by identical
-// expression: the guard statement repeats the guard index predicate, and the
-// JS/TS file branch repeats the JS/TS index language predicate.
+// expression: GuardPredicate() must match all four baseline leaf guard
+// indexes in 001_baseline.sql (the partitioned parent has no pg_dump
+// statement), the guard statement repeats it verbatim, and the JS/TS file
+// branch repeats the JS/TS index language predicate. The leaf comparison
+// is the #13543 regression guard: adding reducer_kubernetes_correlation
+// (or any new kind) to GuardPredicate breaks predicate_implied_by on
+// every leaf and must fail here, not in production.
 func TestGuardPredicateMatchesIndex(t *testing.T) {
 	t.Parallel()
 
-	if guard, ok := anchorStatement(t, IndexSupplyChainImpactKeyGuard); ok {
-		gotKinds := indexPredicateKinds(t, guard)
-		wantKinds := indexPredicateKinds(t, "CREATE INDEX x ON fact_records (y) WHERE "+GuardPredicate())
-		slices.Sort(gotKinds)
-		slices.Sort(wantKinds)
-		if !slices.Equal(gotKinds, wantKinds) {
-			t.Fatalf("guard index predicate kinds drifted from GuardPredicate(): baseline %v, generated %v", gotKinds, wantKinds)
+	wantArms := parseGuardArms(t, GuardPredicate())
+	if len(wantArms) != 17 {
+		t.Fatalf("GuardPredicate() arms = %d, want the 17 baseline leaf arms:\n%s", len(wantArms), GuardPredicate())
+	}
+	if _, ok := wantArms[KindKubernetesCorrelation]; ok {
+		t.Fatalf("GuardPredicate() must not carry a %s arm; it loads via dedicated probes", KindKubernetesCorrelation)
+	}
+	leafNames := []string{
+		IndexSupplyChainImpactKeyGuard + "_code",
+		IndexSupplyChainImpactKeyGuard + "_kubernet",
+		IndexSupplyChainImpactKeyGuard + "_reducer_",
+		IndexSupplyChainImpactKeyGuard + "_supply_c",
+	}
+	for _, leaf := range leafNames {
+		stmt, ok := migrationIndexStatementIfPresent(t, leaf)
+		if !ok {
+			t.Fatalf("001_baseline.sql does not create leaf guard index %s", leaf)
+		}
+		gotArms := parseGuardArms(t, stmt)
+		if len(gotArms) != len(wantArms) {
+			t.Fatalf("leaf %s arms = %d, GuardPredicate() arms = %d", leaf, len(gotArms), len(wantArms))
+		}
+		for kind, wantKeys := range wantArms {
+			gotKeys, ok := gotArms[kind]
+			if !ok {
+				t.Fatalf("leaf %s missing guard arm for %s", leaf, kind)
+			}
+			if !slices.Equal(gotKeys, wantKeys) {
+				t.Fatalf("leaf %s arm %s = %v, GuardPredicate() = %v", leaf, kind, gotKeys, wantKeys)
+			}
 		}
 	}
 	if jsts, ok := anchorStatement(t, IndexJSTSReachabilityRepoFile); ok {
@@ -289,8 +347,8 @@ func TestEveryRetiredCellIsServed(t *testing.T) {
 			}
 		}
 	}
-	if got := KindsInRetiredOrder(); len(got) != 21 {
-		t.Fatalf("scanned kinds = %d, want the retired 21", len(got))
+	if got := KindsInRetiredOrder(); len(got) != 22 {
+		t.Fatalf("scanned kinds = %d, want the retired 21 plus reducer_kubernetes_correlation (#13543)", len(got))
 	}
 }
 
