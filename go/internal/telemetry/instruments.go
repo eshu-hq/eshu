@@ -718,7 +718,7 @@ type Instruments struct {
 	ReconciliationDueUnvisited metric.Int64Gauge
 	// ReconcileParseSkipDecisions counts the pre-parse skip decisions of
 	// forced reconciles (#7978 follow-up, ruling a9-143), labeled by the closed
-	// preparse.Outcomes set. Registered in instruments_reconcile_parse_skip.go.
+	// preparse.Outcomes set. Registered in instruments_ingestion.go.
 	ReconcileParseSkipDecisions metric.Int64Counter
 	// PreparseIdentityDropped counts snapshots and fact streams that kept the
 	// pre-parse identity off a generation, by closed reason (review F-2, F-7).
@@ -1628,7 +1628,7 @@ type Instruments struct {
 	// signals (#11119): batch wall time, resweep-lock wait, starts,
 	// finishes, budget halvings, skips, aborts, and the in-progress, batches-done and
 	// copies-scanned gauges. See
-	// instruments_supply_chain_impact_winners_full_sweep.go.
+	// instruments_supply_chain.go.
 	SupplyChainImpactWinnersFullSweepBatchDuration metric.Float64Histogram
 	SupplyChainImpactWinnersFullSweepLockWait      metric.Float64Histogram
 	SupplyChainImpactWinnersFullSweepStarts        metric.Int64Counter
@@ -1931,7 +1931,7 @@ type Instruments struct {
 	// those scopes stay incomplete until a full generation activates. Labels:
 	// outcome, the closed recovery.DeltaActiveOutcome* set (reindex_requested,
 	// reindex_unsupported). Never carries scope ids. Registered in
-	// instruments_recovery_delta_active.go.
+	// instruments_ingestion.go.
 	RecoveryDeltaActiveScopes metric.Int64Counter
 	// IngestionSuccessorGuardDecisions counts destructive-successor guard
 	// decisions (#8750) by kind (full, delta), the closed
@@ -1958,7 +1958,7 @@ type Instruments struct {
 	// ProjectorDeltaProjectionDuration records per-stage delta projection
 	// duration by closed mode and stage. Labels never carry scope ids,
 	// generation ids, or commit SHAs. Registered in
-	// instruments_delta_union.go.
+	// instruments_ingestion.go.
 	ProjectorDeltaUnion              metric.Int64Counter
 	ProjectorDeltaUnionFacts         metric.Int64Histogram
 	ProjectorDeltaProjectionDuration metric.Float64Histogram
@@ -1972,14 +1972,14 @@ type Instruments struct {
 	// candidates past the window are unknown). A non-zero unhydrated or
 	// list_truncated rate is the operator signal that responses carried a
 	// budget or window reason. No repository label. Registered in
-	// instruments_config_artifacts.go.
+	// instruments_code.go.
 	ConfigArtifactCandidates metric.Int64Counter
 	// ConfigArtifactDerives counts per-repository config-artifact derives
 	// (#8155) by trigger (write, backfill, repair) and outcome (ok,
 	// superseded, error, panic, timeout, canceled, encoding_unsupported,
 	// fence_missing), and ConfigArtifactDeriveDuration records each derive's
 	// wall time by trigger, on buckets from 1 ms to 30 s. No repository
-	// label. Registered in instruments_config_artifacts.go; the content
+	// label. Registered in instruments_code.go; the content
 	// Write emits trigger write since PR3b-2c-2, the reducer walker emits
 	// triggers backfill and repair since PR3b-2.
 	ConfigArtifactDerives        metric.Int64Counter
@@ -1991,7 +1991,7 @@ type Instruments struct {
 	// plane-path commit by outcome (ok, stale, error), and
 	// IngestionCommitPinSlack records the latest pin deadline minus the Go
 	// clock at the pre-COMMIT check. No id is a label. Registered in
-	// instruments_ingestion_claim_fence.go.
+	// instruments_ingestion.go.
 	IngestionClaimFenceRejections metric.Int64Counter
 	IngestionCommitRepins         metric.Int64Counter
 	IngestionCommitPinSlack       metric.Float64Histogram
@@ -2000,7 +2000,7 @@ type Instruments struct {
 	// skipped), and ConfigArtifactStaleRepos gauges the repositories
 	// needing a derive at the last walker cycle by dirty-join reason. No
 	// repository label. Registered and emitted since PR3b-2 in
-	// instruments_config_artifacts.go.
+	// instruments_code.go.
 	ConfigArtifactReconcile  metric.Int64Counter
 	ConfigArtifactStaleRepos metric.Int64Gauge
 	// ConfigArtifactShadowCompare counts per-repository config-artifact
@@ -2008,7 +2008,7 @@ type Instruments struct {
 	// stored_missing). A non-zero mismatch rate is the operator signal that
 	// the stored read model disagrees with the live extractor; the request
 	// still serves the live answer. No repository label. Registered in
-	// instruments_config_artifacts.go since PR3c-shadow; the shadow wiring
+	// instruments_code.go since PR3c-shadow; the shadow wiring
 	// slice first emits it.
 	ConfigArtifactShadowCompare metric.Int64Counter
 	// ConfigArtifactReads counts related repositories of the
@@ -2017,7 +2017,7 @@ type Instruments struct {
 	// missing, stale_version, stale_extractor, failed, mode_live,
 	// stored_error). At 3 AM a slow story shows as a high source="live"
 	// share, and its reason label names the cause. No repository label.
-	// Registered in instruments_config_artifacts.go; the wiring slice
+	// Registered in instruments_code.go; the wiring slice
 	// first emits it.
 	ConfigArtifactReads metric.Int64Counter
 	// QueryK8sSelectCandidateScanTruncated counts k8s SELECTS relationship
@@ -3064,7 +3064,7 @@ type Instruments struct {
 	// CollectorGenerationQuarantined counts generations Service.Run
 	// dead-lettered and skipped because the failure belonged to one repository
 	// (collector.QuarantinableError), by collector_kind and a closed
-	// failure_class. See instruments_collector_terminal_failure_ack.go.
+	// failure_class. See instruments_ingestion.go.
 	CollectorGenerationQuarantined metric.Int64Counter
 
 	// AdminReplayLedgerOutcomes counts admin replay-ledger outcomes across
@@ -3200,7 +3200,7 @@ type Instruments struct {
 	// sampled each cycle, claim age, finalize outcomes, woken rows,
 	// maintenance callback duration, catch-up inserts, prune deletes and
 	// step failures by reason. Registered in
-	// instruments_activation_obligation.go.
+	// instruments_runtime.go.
 	ActivationObligations                   metric.Int64Gauge
 	ActivationObligationOldestOpenAge       metric.Float64Gauge
 	ActivationObligationClaimAge            metric.Float64Histogram
@@ -3218,7 +3218,7 @@ type Instruments struct {
 	// gauge and oldest open age sampled each cycle, claim age, settle
 	// outcomes, reopened rows by consumer domain, prune deletes and step
 	// failures by reason. Registered in
-	// instruments_producer_activation.go.
+	// instruments_ingestion.go.
 	ProducerActivations             metric.Int64Gauge
 	ProducerActivationOldestOpenAge metric.Float64Gauge
 	ProducerActivationClaimAge      metric.Float64Histogram
@@ -3825,7 +3825,7 @@ type Instruments struct {
 	SecretLinesRepairRuns metric.Int64Counter
 
 	// Content search index finalizer (#9964); see
-	// instruments_content_search_index_finalize.go.
+	// instruments_storage.go.
 	ContentSearchIndexFinalizeRuns        metric.Int64Counter
 	ContentSearchIndexFinalizeDuration    metric.Float64Histogram
 	ContentSearchIndexFinalizeLastSuccess metric.Int64Gauge
@@ -10782,14 +10782,14 @@ func registerClaimCommitObserverInstruments(meter metric.Meter, inst *Instrument
 }
 
 // ingestionCommitPinSlackBuckets bound the #9376 pin slack histogram
-// (registered in instruments_ingestion_claim_fence.go). It lives here so the
+// (registered in instruments_ingestion.go). It lives here so the
 // telemetry coverage gate checks it against the documented bucket set. The
 // default lease is 60 s with a re-pin every 20 s and a 5 s refusal margin, so
 // healthy slack sits between 40 s and 60 s; samples under 5 s are refusals.
 var ingestionCommitPinSlackBuckets = []float64{0, 1, 2.5, 5, 10, 20, 30, 40, 50, 60, 120}
 
 // advisoryGroupWatermarkWaitBuckets span the #11075 winners-watermark wait
-// split (registered in instruments_advisory_group_projection.go) from seconds
+// split (registered in instruments_supply_chain.go) from seconds
 // to days. Pre-claim queue residency reaches day-scale tails under backlog
 // (phase 1 measured up to ~8.2 d), while the post-claim deferral bound under
 // test is 30 minutes. It lives here so the telemetry coverage gate checks it
@@ -10802,7 +10802,7 @@ var projectorStageDurationBuckets = []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0
 
 // advisoryCatalogRollupDurationBuckets span the #11492 advisory catalog rollup
 // maintainer pass duration histogram (registered in
-// instruments_advisory_group_projection.go) from 10ms dirty drains up to 300s
+// instruments_supply_chain.go) from 10ms dirty drains up to 300s
 // full sweeps. It lives here so the telemetry coverage gate checks it against
 // the documented bucket set.
 var advisoryCatalogRollupDurationBuckets = []float64{0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300}
