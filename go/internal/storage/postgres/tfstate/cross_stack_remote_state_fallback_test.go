@@ -54,8 +54,8 @@ func TestCrossStackRemoteStateFallbackGuardsAndErrorWrapping(t *testing.T) {
 		if err != nil {
 			t.Fatalf("loadHCLRemoteStateLocators error = %v", err)
 		}
-		if len(locs) != 1 || locs["data.terraform_remote_state.valid"].locatorHash == "" {
-			t.Fatalf("locs = %#v, want only 'data.terraform_remote_state.valid' entry", locs)
+		if len(locs) != 1 || len(locs["data.terraform_remote_state.valid"]) != 1 || locs["data.terraform_remote_state.valid"][0].locatorHash == "" {
+			t.Fatalf("locs = %#v, want only 1 'data.terraform_remote_state.valid' entry", locs)
 		}
 	})
 
