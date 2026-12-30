@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -34,7 +35,7 @@ func TestWinnersFullSweepWakeRequeueCounterFollowsCommit(t *testing.T) {
 			instruments, reader := newWakeMetrics(t)
 			store := NewSupplyChainImpactWinnersStore(&requeueWakeFake{reopened: 3, commitErr: tc.commitErr}).
 				WithInstruments(instruments)
-			err := store.wakeWinnersFullSweepAfterCommit(context.Background(), time.Unix(1000, 0).UTC())
+			err := winners.WakeFullSweepAfterCommit(store, context.Background(), time.Unix(1000, 0).UTC())
 			if (err != nil) != (tc.commitErr != nil) {
 				t.Fatalf("wake error = %v, want error %v", err, tc.commitErr != nil)
 			}

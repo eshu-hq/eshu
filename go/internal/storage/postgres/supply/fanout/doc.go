@@ -18,8 +18,8 @@
 // The supports writer transaction ([TxView], opened by
 // [SupplyChainImpactBeginner.BeginSupplyChainImpactTx]) holds the pending
 // supports and stored-key telemetry counts until commit counts them. The
-// postgres root package keeps its own winners transaction type; its root
-// adapters convert between the two over the shared pending maps.
+// supply/winners package composes [TxView] directly into its writer
+// transaction and delegates supports, first-seen, and commit flushes to it.
 //
 // This package must not import the postgres root package or any upward
 // layer (reducer, projector, collector, query). Queue admission reaches

@@ -374,3 +374,10 @@ func TestEnqueueReducerBatch(t *testing.T) {
 		t.Fatalf("EnqueueReducerBatch(queue error) = (%d, %v), want propagated stub result", count, err)
 	}
 }
+
+func TestSupplyChainImpactKnownExploitedFillMarker(t *testing.T) {
+	t.Parallel()
+	if got := pgshared.SupplyChainImpactKnownExploitedFillMarker; got != "supply_chain_impact_known_exploited_fill_v1" {
+		t.Fatalf("SupplyChainImpactKnownExploitedFillMarker = %q, want supply_chain_impact_known_exploited_fill_v1", got)
+	}
+}

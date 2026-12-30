@@ -9,7 +9,7 @@
 
 # The handler (go/internal/reducer/advisory/group/handler.go) reads its
 # rows through Winners.QualifyingAdvisoryGroupWinners, whose production
-# implementation (go/internal/storage/postgres/supply_chain_impact_advisory_group_winners.go)
+# implementation (go/internal/storage/postgres/supply/winners/advisory_group_reader.go)
 # LEFT JOINs fact_records on winner_fact_id. An ACCESS EXCLUSIVE lock
 # on fact_records blocks that read -- the blocker_kind this family's
 # fault cell takes. The watermark read before it touches

@@ -181,7 +181,7 @@ VALUES `)
 	// retired upsert shape this is the contended interleave.
 	writer, err := (SQLDB{DB: database}).Begin(ctx)
 	requireConflictFree(t, err, "begin writer transaction")
-	wtx := &supplyChainImpactTx{tx: writer, instruments: instruments}
+	wtx := newSupplyChainImpactTxForTest(writer, instruments)
 	const captureBatch = 30
 	var captureIDs []supplychaincore.WinnersDirtyIdentifier
 	for i := 0; i < captureBatch; i++ {

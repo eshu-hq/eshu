@@ -18,10 +18,10 @@ import (
 // unexported transaction type.
 type TxView = supplyChainImpactTx
 
-// ViewSupplyChainImpactTx builds a fanout writer transaction over shared
-// pending state, so the postgres root winners transaction can delegate its
-// supports writes here and read the held counts back. The pending map is
-// shared by reference; the scalar counters round-trip through PendingState.
+// ViewSupplyChainImpactTx builds a fanout writer transaction view over an
+// open db.Transaction and telemetry state, so supply/winners and live-proof
+// harnesses can compose supports and first-seen writes without duplicating
+// the transaction implementation.
 func ViewSupplyChainImpactTx(
 	tx db.Transaction,
 	instruments *telemetry.Instruments,
@@ -44,22 +44,6 @@ func (t *supplyChainImpactTx) TX() db.Transaction { return t.tx }
 
 // Instruments returns the transaction instruments.
 func (t *supplyChainImpactTx) Instruments() *telemetry.Instruments { return t.instruments }
-
-// PendingState returns the held telemetry state for copy-back into the
-// caller's transaction view.
-func (t *supplyChainImpactTx) PendingState() (context.Context, map[string]int64, int64, int64) {
-	return t.captureCtx, t.pendingSupports, t.pendingStoredKeyMissing, t.pendingStoredKeyFallback
-}
-
-// FlushSupports counts the held support rows and clears them.
-func (t *supplyChainImpactTx) FlushSupports() { t.flushSupports() }
-
-// FlushStoredKeyMissing counts the held stored-key-missing rows and clears
-// them.
-func (t *supplyChainImpactTx) FlushStoredKeyMissing() { t.flushStoredKeyMissing() }
-
-// FlushStoredKeyFallback counts the held fallback rows and clears them.
-func (t *supplyChainImpactTx) FlushStoredKeyFallback() { t.flushStoredKeyFallback() }
 
 // ExecContext runs a statement inside the writer transaction, classifying
 // a fact-write-stop or go-evidence-lock refusal like the root winners

@@ -108,11 +108,40 @@ flowchart TB
 | `semantic/` | Layer 2 | Semantic code-entity extraction and projection |
 | `ssmhost/` | Layer 0 | SSM host platform identity and attribute models |
 | `status/` | Layer 2 | Operational status reporting and queue diagnostics |
-| `storage/` | Layer 1 | Persistence adapters (`storage/postgres/`, `storage/cypher/`) with zero upward imports |
+| `storage/` | Layer 1 | Persistence adapters (`storage/postgres/`, `storage/cypher/`) with zero upward imports (`maxStorageUpwardImportPairs = 0`) |
 | `telemetry/` | Layer 2 | OpenTelemetry metrics, spans, structured logging, and invariant reporter |
 | `testutil/` | Gate | Shared Go test fixtures, repo-root locator, and Postgres proof helpers |
 | `tfstate/` | Layer 0 | Terraform state parsing and resource models |
 | `workflow/` | Layer 2 | Workflow orchestration, `cicd/`, `component/`, `planner/`, and `webhook/` |
+
+## `storage/postgres` concern subpackage layout
+
+`go/internal/storage/postgres/` organizes relational persistence into focused
+concern subpackages under the permanent zero-upward-import storage layering
+invariant (`maxStorageUpwardImportPairs = 0`, enforced by
+`TestStorageHasNoUpwardImports` in `go/internal/invariants/storage_layering_test.go`):
+no production file under `go/internal/storage/**` may import Layer 2 or Layer 3
+packages, and leaf subpackages never import the `storage/postgres` root package.
+
+| Subpackage | Responsibility |
+| --- | --- |
+| `storage/postgres/supply/winners` | Supply-chain impact canonical winners store, writer transaction composing `supply/fanout`, keyed/sharded/full-sweep maintenance, enrichment carry, and advisory/CVE winner reads |
+| `storage/postgres/supply/fanout` | Supply-chain impact holder reopen/enqueue, supports upserts (`TxView`), asset-dirty trigger claims, and first-seen claims |
+| `storage/postgres/supply/evidence` | Authorized supply-chain impact evidence loader, advisory-group projection enqueuer, holder reads, owner-scope/key-presence backfills, and fact-write-stop watch |
+| `storage/postgres/queue/projector` | Projector work queue claim, lease heartbeat, atomic generation activation (`Ack`), fail/supersede, and post-commit wake |
+| `storage/postgres/queue/reducer` | Reducer work queue claim/batch claim, conflict fencing, readiness gating, waiting-item parking/wakes/audit, and phase-wait wakes |
+| `storage/postgres/facts/active` | Active-generation fact reads, security-alert reconciliation/partition/keyed loaders, and container-image identity streaming |
+| `storage/postgres/facts/overlay` | Delta-chain overlay and union fact read models |
+| `storage/postgres/status/store` | Operational `/admin/status` store, generation lifecycle, changed-since delta, and coordinator summary readers |
+| `storage/postgres/identity` | Hosted user-management, credentials, MFA, memberships, sessions, and service-principal identity store |
+| `storage/postgres/retention/generation` | Bounded superseded-generation retention pruning, delta-base protection, and retention event recording |
+| `storage/postgres/aws/drift` | AWS and multi-cloud runtime drift admission writer, evidence loader, and finding stores |
+| `storage/postgres/workflow/control` | Workflow coordinator run/work-item planning, claim lease fencing, and baseline plan persistence |
+| `storage/postgres/retirement/store` | Operator repository and derived-scope retirement fencing, purge, and tombstone gating |
+| `storage/postgres/content` | Content-store file, entity, and repository-ref writers and readers |
+| `storage/postgres/intents` | Shared projection intent persistence, acceptance guards, and partition leases |
+| `storage/postgres/search` | Curated search-document BM25 and write-fenced vector scope-state stores |
+| `storage/postgres/internal/pgshared` | Shared Postgres SQL expression builders, backfill markers, snapshot/paging helpers, and wake-requeue deferral primitives |
 
 ## Where to start by intent
 

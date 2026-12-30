@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -46,8 +47,8 @@ func TestProtectedPolicyPinsAbsentStateReportsCleanErrorLive(t *testing.T) {
 		t.Fatalf("begin pins proof transaction: %v", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	pins := &supplyChainImpactTx{tx: pinsProofTx{tx: tx}}
-	if _, _, err := pins.protectedPolicyPins(ctx); err == nil {
+	pins := newSupplyChainImpactTxForTest(pinsProofTx{tx: tx}, nil)
+	if _, _, err := winners.ProtectedPolicyPins(pins, ctx); err == nil {
 		t.Fatal("protectedPolicyPins() error = nil on absent policy state, want a clean absent-state error")
 	} else if got, want := err.Error(), "protected policy state is absent"; got != want {
 		t.Fatalf("protectedPolicyPins() error = %q, want exactly %q", got, want)

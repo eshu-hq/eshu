@@ -16,6 +16,7 @@ import (
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -332,7 +333,7 @@ func (tx *winnersFakeTx) QueryContext(_ context.Context, query string, args ...a
 		return winnersCounts(tx.watermark), nil
 	case selectWinnersFullChunkPageSQL:
 		var rows [][]any
-		page := []winnersKeyedChunkIdent{{pkg: "pkg", repo: "repo", digest: "digest", c0: "c0", advisory: "advisory"}}
+		page := []winnersKeyedChunkIdent{{Pkg: "pkg", Repo: "repo", Digest: "digest", C0: "c0", Advisory: "advisory"}}
 		if tx.pages != nil {
 			page = nil
 			if tx.pageCalls < len(tx.pages) {
@@ -341,7 +342,7 @@ func (tx *winnersFakeTx) QueryContext(_ context.Context, query string, args ...a
 		}
 		tx.pageCalls++
 		for _, id := range page {
-			rows = append(rows, []any{id.pkg, id.repo, id.digest, id.c0, id.advisory})
+			rows = append(rows, []any{id.Pkg, id.Repo, id.Digest, id.C0, id.Advisory})
 		}
 		cur := &winnersPageRows{rows: rows}
 		tx.issued = append(tx.issued, cur)
@@ -470,8 +471,8 @@ func TestResweepWinnersReportsCounts(t *testing.T) {
 	clock := previous.Add(30 * time.Second)
 	committed := clock.Add(-time.Second)
 	chunk := []winnersKeyedChunkIdent{
-		{pkg: "a", repo: "r", digest: "d", c0: "CVE-2026-1", advisory: ""},
-		{pkg: "b", repo: "r", digest: "d", c0: "CVE-2026-2", advisory: ""},
+		{Pkg: "a", Repo: "r", Digest: "d", C0: "CVE-2026-1", Advisory: ""},
+		{Pkg: "b", Repo: "r", Digest: "d", C0: "CVE-2026-2", Advisory: ""},
 	}
 	tx := &winnersFakeTx{
 		claim:        winnersClaimed(true),
@@ -597,7 +598,7 @@ func TestResweepWinnersRunsPresenceProbeUnconditionally(t *testing.T) {
 
 	tx := &winnersFakeTx{
 		claim: winnersClaimed(true),
-		pages: [][]winnersKeyedChunkIdent{{{pkg: "a", repo: "r", digest: "d", c0: "c", advisory: ""}}},
+		pages: [][]winnersKeyedChunkIdent{{{Pkg: "a", Repo: "r", Digest: "d", C0: "c", Advisory: ""}}},
 	}
 	got, err := SupplyChainImpactWinnersStore{DB: &winnersFakeDB{tx: tx}}.ResweepWinners(context.Background())
 	if err != nil || got.Skipped {
@@ -653,7 +654,7 @@ func TestResweepWinnersUnlessCurrentSkipsACurrentContract(t *testing.T) {
 			BinaryVersion: SupplyChainImpactWinnersContractVersion,
 		},
 	} {
-		if stop, ok := winnersFullUnlessCurrent.stopsOn(stored); ok {
+		if stop, ok := winners.FullGuardStopsOn(winnersFullUnlessCurrent, stored); ok {
 			t.Fatalf("%s: guard stopped with %+v; want the full to run", name, stop)
 		}
 	}

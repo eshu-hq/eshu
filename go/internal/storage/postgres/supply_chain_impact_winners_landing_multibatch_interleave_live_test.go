@@ -389,7 +389,7 @@ func TestSupplyChainImpactWinnersLandingMultibatchInterleaveLive(t *testing.T) {
 			if err := tx.Commit(); err != nil {
 				t.Fatalf("writers=%d commit final drain: %v", writers, err)
 			}
-			if !outcome.split && outcome.rows == 0 {
+			if !outcome.Split && outcome.Rows == 0 {
 				break
 			}
 			if i == 19 {

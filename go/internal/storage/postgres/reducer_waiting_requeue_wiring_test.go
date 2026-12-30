@@ -191,19 +191,6 @@ func TestWinnersResweepRequeueCounterFollowsCommit(t *testing.T) {
 				return err
 			},
 		},
-		{
-			name: "keyed tick",
-			tx: func(commitErr error, reopened int64) db.Transaction {
-				return winnersWakeTx{
-					Transaction: &phaseFakeTx{claimed: true, consumed: 3, identifier: 3, stored: 100, commitErr: commitErr},
-					wake:        func() db.Rows { return &phaseFakeRows{row: []any{reopened, reopened}} },
-				}
-			},
-			run: func(s SupplyChainImpactWinnersStore) error {
-				_, err := s.ResweepWinnersKeyed(context.Background())
-				return err
-			},
-		},
 	}
 	outcomes := []struct {
 		name      string

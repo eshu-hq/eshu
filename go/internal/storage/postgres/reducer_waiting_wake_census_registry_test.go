@@ -55,23 +55,23 @@ var waitingWakeCensusRegistry = map[string]wakeCensusEntry{
 	},
 
 	// --- winners_watermark (#11250) ---
-	"supply_chain_impact_winners_keyed.go:ResweepWinnersKeyed": {
+	"supply/winners/keyed.go:ResweepWinnersKeyed": {
 		class:  wakeCensusInTxRewoken,
 		rewake: "wakeWinnersWaitsAfterCommit",
 	},
-	"supply_chain_impact_winners_keyed_sharded.go:ResweepWinnersKeyedShard": {
+	"supply/winners/keyed_sharded.go:ResweepWinnersKeyedShard": {
 		class:  wakeCensusInTxRewoken,
 		rewake: "wakeWinnersWaitsAfterCommit",
 	},
-	"supply_chain_impact_canonical_winners_rebuild.go:resweepFull": {
+	"supply/winners/canonical_rebuild.go:resweepFull": {
 		class:  wakeCensusInTxRewoken,
 		rewake: "wakeWinnersWaitsAfterCommit",
 	},
-	"supply_chain_impact_winners_keyed.go:wakeWinnersWaitsAfterCommitWithin": {
+	"supply/winners/keyed.go:wakeWinnersWaitsAfterCommitWithin": {
 		class:  wakeCensusPostCommit,
 		reason: "the winners post-commit re-wake itself: runs on s.DB pool after tx.Commit returned nil",
 	},
-	"supply_chain_impact_winners_full_sweep_driver.go:wakeWinnersFullSweepAfterCommit": {
+	"supply/winners/full_sweep_driver.go:wakeWinnersFullSweepAfterCommit": {
 		class: wakeCensusPostCommitHelper,
 		reason: "called by finishWinnersFullSweepStep after its final stamp transaction committed; " +
 			"opens its own short transaction solely to pin SET LOCAL lock_timeout",
@@ -112,7 +112,7 @@ var waitingWakeCensusRegistry = map[string]wakeCensusEntry{
 	"queue/reducer/generation_wake.go:WakeAckActivationWaits":                      {class: wakeCensusForwarder},
 	"queue/reducer/producer_terminal.go:WakeProducerTerminalAfterAck":              {class: wakeCensusForwarder},
 	"queue/reducer/producer_terminal.go:wakeProducerTerminalAfterAckWithPlan":      {class: wakeCensusForwarder},
-	"supply_chain_impact_winners_keyed_apply.go:wakeWinnersWaits":                  {class: wakeCensusForwarder},
+	"supply/winners/keyed_apply.go:wakeWinnersWaits":                               {class: wakeCensusForwarder},
 	"relationship_store_resolved.go:lockAndWake":                                   {class: wakeCensusForwarder},
 	"queue/reducer/phase_exact.go:WakeExactPhaseWaits":                             {class: wakeCensusForwarder},
 
@@ -133,7 +133,7 @@ var waitingWakeCensusRegistry = map[string]wakeCensusEntry{
 // its post-commit re-wake without a registered reason (#11228, #11250).
 func TestWaitingWakeCensus(t *testing.T) {
 	t.Parallel()
-	files := wakeCensusParseSources(t, ".", filepath.Join("queue", "projector"), filepath.Join("queue", "reducer"))
+	files := wakeCensusParseSources(t, ".", filepath.Join("queue", "projector"), filepath.Join("queue", "reducer"), filepath.Join("supply", "winners"))
 	for _, violation := range auditWakeCensus(files, waitingWakeCensusRegistry) {
 		t.Error(violation)
 	}

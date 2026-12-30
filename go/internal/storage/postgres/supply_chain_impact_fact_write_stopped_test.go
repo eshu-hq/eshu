@@ -169,7 +169,7 @@ func TestSupplyChainImpactTxCountsOneRejectionPerStoppedWrite(t *testing.T) {
 
 	ctx := context.Background()
 	instruments, reader := conflictTestInstruments(t)
-	tx := &supplyChainImpactTx{tx: &stoppedScriptTx{execErr: stoppedWriteErr(), queryErr: stoppedWriteErr()}, instruments: instruments}
+	tx := newSupplyChainImpactTxForTest(&stoppedScriptTx{execErr: stoppedWriteErr(), queryErr: stoppedWriteErr()}, instruments)
 
 	_, err := tx.ExecContext(ctx, "INSERT INTO fact_records ...")
 	var stopped *SupplyChainImpactFactWriteStoppedError
@@ -187,10 +187,10 @@ func TestSupplyChainImpactTxCountsOneRejectionPerStoppedWrite(t *testing.T) {
 		t.Fatalf("after a second rejection on the query path: total = %d, want 2", total)
 	}
 
-	other := &supplyChainImpactTx{
-		tx:          &stoppedScriptTx{execErr: &pgconn.PgError{Code: "55000", ConstraintName: "other"}},
-		instruments: instruments,
-	}
+	other := newSupplyChainImpactTxForTest(
+		&stoppedScriptTx{execErr: &pgconn.PgError{Code: "55000", ConstraintName: "other"}},
+		instruments,
+	)
 	if _, err := other.ExecContext(ctx, "UPDATE fact_records ..."); err == nil || errors.As(err, &stopped) {
 		t.Fatalf("other 55000 error = %v, want it returned unclassified", err)
 	}
@@ -199,7 +199,7 @@ func TestSupplyChainImpactTxCountsOneRejectionPerStoppedWrite(t *testing.T) {
 	}
 
 	// A transaction without instruments classifies and counts nothing.
-	bare := &supplyChainImpactTx{tx: &stoppedScriptTx{execErr: stoppedWriteErr()}}
+	bare := newSupplyChainImpactTxForTest(&stoppedScriptTx{execErr: stoppedWriteErr()}, nil)
 	if _, err := bare.ExecContext(ctx, "INSERT INTO fact_records ..."); !errors.As(err, &stopped) {
 		t.Fatalf("instrument-less tx error = %v, want the stopped-write error", err)
 	}
@@ -215,7 +215,7 @@ func TestSupplyChainImpactTxDoesNotCountAnAlreadyClassifiedError(t *testing.T) {
 	ctx := context.Background()
 	instruments, reader := conflictTestInstruments(t)
 	already := &SupplyChainImpactFactWriteStoppedError{Err: stoppedWriteErr()}
-	tx := &supplyChainImpactTx{tx: &stoppedScriptTx{execErr: already, queryErr: already}, instruments: instruments}
+	tx := newSupplyChainImpactTxForTest(&stoppedScriptTx{execErr: already, queryErr: already}, instruments)
 
 	_, err := tx.ExecContext(ctx, "INSERT INTO fact_records ...")
 	var stopped *SupplyChainImpactFactWriteStoppedError

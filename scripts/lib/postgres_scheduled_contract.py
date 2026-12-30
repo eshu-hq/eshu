@@ -435,6 +435,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/supply/evidence/*.go",
     "go/internal/storage/postgres/supply/fanout/*.go",
     "go/internal/storage/postgres/supply/readmodel/*.go",
+    "go/internal/storage/postgres/supply/winners/*.go",
     "go/internal/storage/postgres/gcp/iam/readmodel/*.go",
     "go/internal/storage/postgres/vault/readmodel/*.go",
     "go/internal/storage/postgres/workitem/readmodel/*.go",

@@ -182,7 +182,7 @@ func TestSupplyChainImpactWinnersFullSweepSupportsReadyDischargesLive(t *testing
 		t.Fatalf("gate = %+v, %v; want FullNeeded before the sweep", gate, err)
 	}
 	for i, want := range []string{"started", "batch"} {
-		if got, err := h.store.WinnersSupportsReadySweepStepForTest(h.ctx, 1); err != nil || got != want {
+		if got, err := postgres.WinnersSupportsReadySweepStepForTest(h.ctx, h.store, 1); err != nil || got != want {
 			t.Fatalf("step %d = %q, %v; want %q", i, got, err, want)
 		}
 	}

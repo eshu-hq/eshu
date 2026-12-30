@@ -244,7 +244,7 @@ func TestSupplyChainImpactWinnersLandingDistinctTotalCostLive(t *testing.T) {
 		if stagingVersions-stagingBase != stagingMarks {
 			t.Fatalf("%s conservation broken: log version growth = %d, want %d staged marks", cell, stagingVersions-stagingBase, stagingMarks)
 		}
-		if outcome.rows != stagingMarks || outcome.groups != int64(landingDistinctWriters*wantDistinctPerWriter) {
+		if outcome.Rows != stagingMarks || outcome.Groups != int64(landingDistinctWriters*wantDistinctPerWriter) {
 			t.Fatalf("%s collapse outcome = %+v, want {groups %d, rows %d}",
 				cell, outcome, landingDistinctWriters*wantDistinctPerWriter, stagingMarks)
 		}
@@ -252,7 +252,7 @@ func TestSupplyChainImpactWinnersLandingDistinctTotalCostLive(t *testing.T) {
 		return stagingCellResult{
 			statements: len(stagingDurs),
 			marks:      stagingMarks,
-			groups:     outcome.groups,
+			groups:     outcome.Groups,
 			writerSum:  stagingWriterSum,
 			collapse:   collapseElapsed,
 			total:      stagingWriterSum + collapseElapsed,

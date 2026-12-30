@@ -101,3 +101,33 @@ func TestSupplyChainImpactTxCountsSupportRowsOnlyAfterCommit(t *testing.T) {
 		})
 	}
 }
+
+func TestViewSupplyChainImpactTxCommitAndRollback(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	inst, reader := supportsReaderMetrics(t)
+
+	innerCommit := &captureProbeTx{}
+	view := ViewSupplyChainImpactTx(innerCommit, inst, ctx, nil, 0, 0)
+	if view.TX() != innerCommit || view.Instruments() != inst {
+		t.Fatal("ViewSupplyChainImpactTx did not retain TX and Instruments")
+	}
+	view.RecordRetractedImpactSupports(ctx, 4)
+	if err := view.Commit(); err != nil {
+		t.Fatalf("Commit() error = %v", err)
+	}
+	want := map[string]int64{telemetry.SupplyChainImpactSupportsSourceWriter + "/" + telemetry.SupplyChainImpactSupportsActionDeleted: 4}
+	if got := supportsRowsByActionAndSource(t, reader); !reflect.DeepEqual(got, want) {
+		t.Fatalf("committed support rows = %v, want %v", got, want)
+	}
+
+	innerRollback := &captureProbeTx{}
+	rolled := ViewSupplyChainImpactTx(innerRollback, inst, ctx, nil, 0, 0)
+	rolled.RecordRetractedImpactSupports(ctx, 9)
+	if err := rolled.Rollback(); err != nil {
+		t.Fatalf("Rollback() error = %v", err)
+	}
+	if got := supportsRowsByActionAndSource(t, reader); !reflect.DeepEqual(got, want) {
+		t.Fatalf("rolled back support rows changed counter to %v, want %v", got, want)
+	}
+}

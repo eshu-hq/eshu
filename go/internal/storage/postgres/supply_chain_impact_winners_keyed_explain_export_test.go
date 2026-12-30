@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
 // ExplainWinnersKeyedForTest runs one keyed tick's statements inside a
@@ -108,7 +110,7 @@ func ExplainWinnersKeyedSettleForTest(ctx context.Context, database *sql.DB) (co
 		return "", "", "", fmt.Errorf("build identifiers for settle explain: %w", err)
 	}
 	var empty SupplyChainImpactWinnersStore
-	if _, err := buildWinnersKeyedChunk(ctx, tx, empty.chunkBounds()); err != nil {
+	if _, err := buildWinnersKeyedChunk(ctx, tx, winners.ChunkBounds(empty)); err != nil {
 		return "", "", "", fmt.Errorf("build chunk for settle explain: %w", err)
 	}
 	explain := func(stmt string) (string, error) {
@@ -175,9 +177,9 @@ func ExplainWinnersKeyedConvertSlowWindowForTest(ctx context.Context, database *
 	// scanned-copies budget, so the plans below cover the seeded alignment
 	// the caller asked for.
 	if _, err := buildWinnersKeyedChunk(ctx, tx, winnersChunkBounds{
-		dirtyRows:     defaultWinnersChunkMaxDirtyRows,
-		identifiers:   chunkIdents,
-		scannedCopies: 1 << 62,
+		DirtyRows:     defaultWinnersChunkMaxDirtyRows,
+		Identifiers:   chunkIdents,
+		ScannedCopies: 1 << 62,
 	}); err != nil {
 		return "", "", fmt.Errorf("build chunk for slow-window explain: %w", err)
 	}

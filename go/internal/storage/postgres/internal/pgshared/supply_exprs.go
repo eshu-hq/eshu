@@ -117,3 +117,9 @@ const AdvisoryGroupProjectionCause = "supply_chain_impact_winners_touch"
 // and a counting class would dead-letter every impact intent such a pod claims
 // during the roll.
 const SupplyChainImpactFactWriteStoppedFailureClass = "supply_chain_impact_fact_write_stopped"
+
+// SupplyChainImpactKnownExploitedFillMarker names the known_exploited backfill
+// marker row in supply_chain_impact_finding_supports_backfill. It is shared
+// between the root fill driver and the winners TOP-1 readiness guard so both
+// read and write the exact same marker name.
+const SupplyChainImpactKnownExploitedFillMarker = "supply_chain_impact_known_exploited_fill_v1"

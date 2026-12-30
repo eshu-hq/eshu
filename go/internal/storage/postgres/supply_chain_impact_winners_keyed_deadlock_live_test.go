@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -64,7 +65,7 @@ FROM generate_series(0, 59) AS g
 // winnersDeadlockSettleBounds admits and chunks far past the gate's key
 // count, so every settle applies its whole admitted window in one chunk and
 // the gate measures lock order, not chunking.
-var winnersDeadlockSettleBounds = winnersChunkBounds{dirtyRows: 5000, identifiers: 5000}
+var winnersDeadlockSettleBounds = winnersChunkBounds{DirtyRows: 5000, Identifiers: 5000}
 
 // winnersSettleGateDB opens the disposable proof database the way the
 // supply-chain family does: ESHU_POSTGRES_TEST_DSN gates the run (fatal when
@@ -229,7 +230,7 @@ func winnersSettleOnce(ctx context.Context, tx db.Transaction) (winnersCaptureTa
 	if _, err := collapseWinnersStaging(ctx, tx, 0); err != nil {
 		return nil, 0, fmt.Errorf("collapse: %w", err)
 	}
-	if _, err := admitWinnersDirtyWindow(ctx, tx, winnersDeadlockSettleBounds.dirtyRows); err != nil {
+	if _, err := admitWinnersDirtyWindow(ctx, tx, winnersDeadlockSettleBounds.DirtyRows); err != nil {
 		return nil, 0, fmt.Errorf("admit: %w", err)
 	}
 	for _, stmt := range []string{
@@ -345,7 +346,7 @@ func TestSupplyChainImpactWinnersResweepKeyedSettleDeadlockFreeLive(t *testing.T
 				record(err)
 				return
 			}
-			drained.Add(tally.total())
+			drained.Add(winners.CaptureTallyTotal(tally))
 		}
 	}()
 	// Four writers hammer the same keys while the settles run.
@@ -388,7 +389,7 @@ func TestSupplyChainImpactWinnersResweepKeyedSettleDeadlockFreeLive(t *testing.T
 		if err := tx.Commit(); err != nil {
 			t.Fatalf("commit final drain: %v", err)
 		}
-		drained.Add(tally.total())
+		drained.Add(winners.CaptureTallyTotal(tally))
 		if remaining == 0 {
 			break
 		}

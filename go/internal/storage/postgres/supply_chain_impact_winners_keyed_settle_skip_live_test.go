@@ -6,6 +6,8 @@ package postgres
 import (
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
 //eshu:readiness live-postgres-readiness
@@ -74,7 +76,7 @@ VALUES ('scope', 'activation', 'scope:skip', 'gen:skip', 1)`); err != nil {
 	if _, err := collapseWinnersStaging(ctx, tx, 0); err != nil {
 		t.Fatalf("collapse: %v", err)
 	}
-	admitted, err := admitWinnersDirtyWindow(ctx, tx, winnersDeadlockSettleBounds.dirtyRows)
+	admitted, err := admitWinnersDirtyWindow(ctx, tx, winnersDeadlockSettleBounds.DirtyRows)
 	if err != nil {
 		t.Fatalf("admit: %v", err)
 	}
@@ -90,7 +92,7 @@ VALUES ('scope', 'activation', 'scope:skip', 'gen:skip', 1)`); err != nil {
 			t.Fatalf("build identifiers: %v", err)
 		}
 	}
-	if _, err := buildWinnersKeyedChunk(ctx, tx, winnersChunkBounds{dirtyRows: 5000, identifiers: 6, scannedCopies: 10000}); err != nil {
+	if _, err := buildWinnersKeyedChunk(ctx, tx, winnersChunkBounds{DirtyRows: 5000, Identifiers: 6, ScannedCopies: 10000}); err != nil {
 		t.Fatalf("build chunk: %v", err)
 	}
 	// Move the oldest admitted row's version after admission: the convert
@@ -115,7 +117,7 @@ VALUES ('scope', 'activation', 'scope:skip', 'gen:skip', 1)`); err != nil {
 		t.Errorf("skipped version-mismatch = %d, want the one moved chunked row", skips.VersionMismatch)
 	}
 	// Five chunked facts at version 20 plus the scope row at 1 delete.
-	if got := tally.total(); got != 101 {
+	if got := winners.CaptureTallyTotal(tally); got != 101 {
 		t.Errorf("drained marks = %d, want 101 (five facts at 20 plus the scope row)", got)
 	}
 	if remaining != 7 {

@@ -18,8 +18,7 @@ package or any upward layer.
 - `SupplyChainImpactBeginner` / `TxView` — the supports writer
   transaction surface: support upserts (fact-id and row forms), retracted
   support deletion, stored-key telemetry holds, and commit-time counting.
-  `ViewSupplyChainImpactTx` builds a view over shared pending state for
-  the root winners transaction adapters.
+  `supply/winners` composes `TxView` directly into its writer transaction.
 - `SupplyChainImpactAssetDirtyTriggerStore` /
   `SupplyChainImpactAssetDirtyTriggerConsumer` — asset-dirty trigger
   claiming and holder reopen after commit.

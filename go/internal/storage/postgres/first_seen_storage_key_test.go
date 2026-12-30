@@ -88,7 +88,7 @@ func TestClaimSupplyChainImpactFirstSeenHashesOversizedAndDeduplicates(t *testin
 			},
 		}},
 	}
-	tx := supplyChainImpactTx{tx: firstSeenFakeTx{fakeExecQueryer: fakeDB}}
+	tx := newSupplyChainImpactTxForTest(firstSeenFakeTx{fakeExecQueryer: fakeDB}, nil)
 
 	claims := []supplychaincore.SupplyChainImpactFirstSeenClaim{
 		{StableKey: "", OfferedAt: now, PublishSource: "ignored"},
@@ -146,7 +146,7 @@ func TestClaimSupplyChainImpactFirstSeenInlineBatchEmitsNoHashedLog(t *testing.T
 			rows: [][]any{{shortKey, now, "nvd"}},
 		}},
 	}
-	tx := supplyChainImpactTx{tx: firstSeenFakeTx{fakeExecQueryer: fakeDB}}
+	tx := newSupplyChainImpactTxForTest(firstSeenFakeTx{fakeExecQueryer: fakeDB}, nil)
 
 	stamps, err := tx.ClaimSupplyChainImpactFirstSeen(context.Background(), []supplychaincore.SupplyChainImpactFirstSeenClaim{
 		{StableKey: shortKey, OfferedAt: now, PublishSource: "nvd"},
@@ -167,7 +167,7 @@ func TestClaimSupplyChainImpactFirstSeenEmptyAndErrors(t *testing.T) {
 
 	now := time.Date(2026, time.December, 15, 21, 10, 0, 0, time.UTC)
 	emptyDB := &fakeExecQueryer{}
-	tx := supplyChainImpactTx{tx: firstSeenFakeTx{fakeExecQueryer: emptyDB}}
+	tx := newSupplyChainImpactTxForTest(firstSeenFakeTx{fakeExecQueryer: emptyDB}, nil)
 	stamps, err := tx.ClaimSupplyChainImpactFirstSeen(context.Background(), []supplychaincore.SupplyChainImpactFirstSeenClaim{
 		{StableKey: ""},
 	}, now)
@@ -176,7 +176,7 @@ func TestClaimSupplyChainImpactFirstSeenEmptyAndErrors(t *testing.T) {
 	}
 
 	execBoom := errors.New("exec boom")
-	errExecTx := supplyChainImpactTx{tx: firstSeenFakeTx{fakeExecQueryer: &fakeExecQueryer{execErrors: []error{execBoom}}}}
+	errExecTx := newSupplyChainImpactTxForTest(firstSeenFakeTx{fakeExecQueryer: &fakeExecQueryer{execErrors: []error{execBoom}}}, nil)
 	if _, err := errExecTx.ClaimSupplyChainImpactFirstSeen(context.Background(), []supplychaincore.SupplyChainImpactFirstSeenClaim{
 		{StableKey: "supply_chain_impact:k1"},
 	}, now); !errors.Is(err, execBoom) {
@@ -184,7 +184,7 @@ func TestClaimSupplyChainImpactFirstSeenEmptyAndErrors(t *testing.T) {
 	}
 
 	queryBoom := errors.New("query boom")
-	errQueryTx := supplyChainImpactTx{tx: firstSeenFakeTx{fakeExecQueryer: &fakeExecQueryer{}, queryErr: queryBoom}}
+	errQueryTx := newSupplyChainImpactTxForTest(firstSeenFakeTx{fakeExecQueryer: &fakeExecQueryer{}, queryErr: queryBoom}, nil)
 	if _, err := errQueryTx.ClaimSupplyChainImpactFirstSeen(context.Background(), []supplychaincore.SupplyChainImpactFirstSeenClaim{
 		{StableKey: "supply_chain_impact:k1"},
 	}, now); !errors.Is(err, queryBoom) {

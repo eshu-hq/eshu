@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
 // TestResweepWinnersUnlessNewerStandsDownOnlyUnderANewerContract pins the
@@ -49,7 +50,7 @@ func TestResweepWinnersUnlessNewerStandsDownOnlyUnderANewerContract(t *testing.T
 		"lower":   {Present: true, HasVersion: true, StoredVersion: binary - 1, BinaryVersion: binary},
 		"current": {Present: true, HasVersion: true, StoredVersion: binary, BinaryVersion: binary},
 	} {
-		if stop, ok := winnersFullUnlessNewer.stopsOn(stored); ok {
+		if stop, ok := winners.FullGuardStopsOn(winnersFullUnlessNewer, stored); ok {
 			t.Fatalf("%s: guard stopped with %+v; want the full to run", name, stop)
 		}
 	}

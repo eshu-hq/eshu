@@ -36,7 +36,7 @@ const (
 )
 
 // fullDiffWinnerColumns mirrors supplyChainImpactWinnerDataColumns in
-// supply_chain_impact_canonical_winners_rebuild.go (the stored content
+// supply/winners/canonical_rebuild.go (the stored content
 // columns the legacy select projects, in legacy output order): the
 // canonical key plus every content column, materialized_at excluded. If the
 // store gains a column, the EXCEPT ALL below fails to compile against the

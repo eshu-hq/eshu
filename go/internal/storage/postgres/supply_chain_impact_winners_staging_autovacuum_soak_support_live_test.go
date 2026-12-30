@@ -188,7 +188,7 @@ func soakDrainWave(t *testing.T, ctx context.Context, database *sql.DB, wave int
 		if err := tx.Commit(); err != nil {
 			t.Fatalf("soak wave %d commit drain: %v", wave, err)
 		}
-		if !outcome.split && outcome.rows == 0 {
+		if !outcome.Split && outcome.Rows == 0 {
 			return
 		}
 	}

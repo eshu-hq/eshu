@@ -71,12 +71,6 @@ func (s *QueueObserverStore) SupplyChainImpactActiveDeadLetters(ctx context.Cont
 	return evidence.SupplyChainImpactActiveDeadLetters(ctx, s.queryer)
 }
 
-// classifyFactWriteStopped classifies a statement error on the writer
-// transaction and counts the refusal once through the evidence leaf.
-func (t supplyChainImpactTx) classifyFactWriteStopped(ctx context.Context, err error) error {
-	return evidence.ClassifyFactWriteStopped(ctx, t.instruments, err)
-}
-
 // wireAuthorizedLoaderSeams sets the root fact-store seams the evidence
 // loader runs its expansions through.
 func wireAuthorizedLoaderSeams(loader *AuthorizedSupplyChainImpactEvidenceLoader) *AuthorizedSupplyChainImpactEvidenceLoader {
