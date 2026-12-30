@@ -54,6 +54,11 @@ tests:
     class: postgres_ci
     reason: "#9964 disposable PostgreSQL proof that the reducer content_search_index_finalize background loop publishes deferred substring indexes ready and converges without deadlock alongside EnsureContentSearchIndexes and a second replica"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/coordinator_claim_plane_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#13558 disposable PostgreSQL 18 proof of the split-DB coordinator status read: the claim-plane snapshot maps onto the coordinator shape while core-owned generation dead letters merge into backpressure (overlapping and dead-letter-only keys), core acknowledgements cover the hot scope and leave the cold scope uncovered, and package_registry.warning skipped counts merge into registry metadata targets, executing every new statement against the bootstrapped schema; isolated schema per test"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/corpus_fence_observer_live_test.go
     tag: ~
     class: postgres_ci

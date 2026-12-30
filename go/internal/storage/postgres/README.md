@@ -256,6 +256,17 @@ running. The completion marker is written only after every graph page commits;
 a failed or interrupted run retries idempotently on the next API or MCP startup.
 See `graph/owner/README.md` for the package's own documentation.
 
+## Split-DB coordinator status
+
+When a caller supplies a claim-plane client (`ReadCoordinatorSummaryEntriesWithClient`,
+`StatusStore.WithClaimPlaneClient`), the workflow-owned coordinator sections come from
+eshu-workflow's `CoordinatorStatusSnapshot` and only core-owned rows (generation dead
+letters, terminal-failure acknowledgements, source pacing, registry warning counts) are
+read here. The stored `coordinator_snapshot` encoding is unchanged, so
+`CoordinatorSummarySourceSHA256` does not move. A nil client keeps the single-DB core
+read verbatim; that fallback is the Deletion Leaf, removed once every deployment sets
+`ESHU_WORKFLOW_CLAIM_PLANE_URL`.
+
 ## Exported surface
 
 The full exported store inventory lives in

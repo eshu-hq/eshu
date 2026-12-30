@@ -6,16 +6,28 @@ package workflow
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
+
+	workflowv1 "github.com/eshu-hq/eshu-sdk/workflowv1"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
+// EnvClaimPlaneURL names the environment variable pointing collectors and
+// status readers at the eshu-workflow claim plane.
+const EnvClaimPlaneURL = "ESHU_WORKFLOW_CLAIM_PLANE_URL"
+
+// ClaimPlaneRequestTimeout bounds one claim-plane HTTP round trip.
+const ClaimPlaneRequestTimeout = 10 * time.Second
+
 // Claim-plane read/report surface (#8875, #9376).
 //
-// These five routes complete the 20-route workflow.v1 table on the in-tree
+// These five routes completed the earlier workflow.v1 table on the in-tree
 // client: the read plane GetRunStatus, ListRuns, GetRunCompleteness,
 // QueueDepthSnapshot and the report plane ReportRunProgress. The satellite
 // has served them since eshu-workflow#17; no in-tree caller uses them yet,
@@ -25,7 +37,10 @@ import (
 // bound satellite build when the satellite leg is configured. The wire shapes
 // below mirror the protocol table field-for-field but are declared locally,
 // like the claim and control paths: this package takes no dependency on the
-// satellite module.
+// satellite module. CoordinatorStatusSnapshot (#13558) is the exception: it
+// speaks the workflowv1 SDK types directly, because the status reader in
+// storage/postgres consumes that exact contract and a local mirror would
+// only risk silent drift.
 
 // RunStatusReport is the read-plane status of one run: the run, per-family
 // published progress, and completeness checkpoints.
@@ -307,6 +322,29 @@ func (c *ClaimPlaneClient) QueueDepthSnapshot(ctx context.Context) (QueueDepthSn
 	return snapshot, nil
 }
 
+// CoordinatorStatusSnapshot reads every workflow-DB-owned coordinator
+// status aggregate in one call (#13558), so the status summary writer and
+// the live status fallback build the coordinator snapshot without reading
+// workflow tables in core Postgres. Both the request and the response are
+// validated against the workflowv1 contract before anything observes them:
+// a malformed snapshot is an error, never a partial status answer.
+func (c *ClaimPlaneClient) CoordinatorStatusSnapshot(
+	ctx context.Context,
+	req workflowv1.CoordinatorStatusSnapshotRequest,
+) (workflowv1.CoordinatorStatusSnapshot, error) {
+	if err := req.Validate(); err != nil {
+		return workflowv1.CoordinatorStatusSnapshot{}, fmt.Errorf("claim-plane CoordinatorStatusSnapshot: %w", err)
+	}
+	var resp workflowv1.CoordinatorStatusSnapshot
+	if err := c.post(ctx, "CoordinatorStatusSnapshot", "/workflow.v1/CoordinatorStatusSnapshot", req, &resp); err != nil {
+		return workflowv1.CoordinatorStatusSnapshot{}, err
+	}
+	if err := resp.Validate(); err != nil {
+		return workflowv1.CoordinatorStatusSnapshot{}, fmt.Errorf("claim-plane CoordinatorStatusSnapshot: %w", err)
+	}
+	return resp, nil
+}
+
 // ReportRunProgress pushes one run observation to the service: the report
 // plane replaces the service reading fact_records and fact_work_items, so
 // core reports per-family publication counts and the service reconciles.
@@ -331,4 +369,74 @@ func (c *ClaimPlaneClient) ReportRunProgress(
 		"observed_at": observedAt.UTC(),
 		"progress":    wire,
 	}, &ack)
+}
+
+// ParseClaimPlaneURL validates a claim-plane base URL. It accepts only an
+// http or https scheme, a non-empty printable-ASCII host, an optional port in
+// 1-65535, and an empty or "/" path. User info, query strings, and fragments
+// are rejected; errors never echo the raw input.
+func ParseClaimPlaneURL(raw string) (*url.URL, error) {
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%s is not a valid URL", EnvClaimPlaneURL)
+	}
+	switch {
+	case parsed.Scheme != "http" && parsed.Scheme != "https":
+		return nil, fmt.Errorf("%s must use the http or https scheme", EnvClaimPlaneURL)
+	case parsed.User != nil:
+		return nil, fmt.Errorf("%s must not carry credentials (user info); the claim plane takes none", EnvClaimPlaneURL)
+	case parsed.Host == "" || parsed.Hostname() == "":
+		return nil, fmt.Errorf("%s must name a host", EnvClaimPlaneURL)
+	case !claimPlanePrintableASCII(parsed.Hostname()):
+		return nil, fmt.Errorf("%s host must be printable ASCII with no whitespace (use the punycode form)", EnvClaimPlaneURL)
+	case !claimPlaneValidPort(parsed.Port()):
+		return nil, fmt.Errorf("%s port must be a number from 1 to 65535", EnvClaimPlaneURL)
+	case parsed.RawQuery != "" || parsed.ForceQuery:
+		return nil, fmt.Errorf("%s must not carry a query string", EnvClaimPlaneURL)
+	case parsed.Fragment != "" || strings.Contains(raw, "#"):
+		return nil, fmt.Errorf("%s must not carry a fragment", EnvClaimPlaneURL)
+	case parsed.Path != "" && parsed.Path != "/":
+		return nil, fmt.Errorf("%s must be a base URL with no path", EnvClaimPlaneURL)
+	}
+	return &url.URL{Scheme: parsed.Scheme, Host: parsed.Host}, nil
+}
+
+// NewClaimPlaneClientFromEnv builds a bounded ClaimPlaneClient from
+// ESHU_WORKFLOW_CLAIM_PLANE_URL, returning (nil, "", nil) when unset or blank
+// and an error naming the variable when malformed.
+func NewClaimPlaneClientFromEnv(
+	getenv func(string) string,
+	observe ClaimPlaneObserver,
+) (*ClaimPlaneClient, string, error) {
+	if getenv == nil {
+		return nil, "", nil
+	}
+	raw := strings.TrimSpace(getenv(EnvClaimPlaneURL))
+	if raw == "" {
+		return nil, "", nil
+	}
+	endpoint, err := ParseClaimPlaneURL(raw)
+	if err != nil {
+		return nil, "", err
+	}
+	client := NewClaimPlaneClient(endpoint.String(), &http.Client{Timeout: ClaimPlaneRequestTimeout})
+	client.Observe = observe
+	return client, endpoint.String(), nil
+}
+
+func claimPlanePrintableASCII(host string) bool {
+	for i := 0; i < len(host); i++ {
+		if host[i] <= ' ' || host[i] > '~' {
+			return false
+		}
+	}
+	return true
+}
+
+func claimPlaneValidPort(port string) bool {
+	if port == "" {
+		return true
+	}
+	n, err := strconv.Atoi(port)
+	return err == nil && n >= 1 && n <= 65535
 }

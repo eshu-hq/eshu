@@ -17,6 +17,10 @@
 // the committer's postgres.ClaimPlaneFence pinner; collector.ClaimedService
 // refuses a claim-plane store without that fence.
 //
+// ParseClaimPlaneURL, RequestTimeout, and RequestObserver are exported so
+// other ESHU_WORKFLOW_CLAIM_PLANE_URL readers (the status summary writer)
+// apply the same URL rule, bound, and request metrics.
+//
 // The package owns selection only. The ingestion commit fence (#8875 P2) and
 // the claim protocol itself live in storage/postgres and workflow.
 package store

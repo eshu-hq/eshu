@@ -57,7 +57,7 @@ func TestPackageRegistrySQLProjectedFieldsAreSchemaDeclared(t *testing.T) {
 	// Prove the field literals we assert are actually present in the SQL text,
 	// so this test cannot pass by asserting a stale field the query no longer
 	// reads.
-	sqlText := supplyChainImpactCatalogSQL() + registryMetadataTargetStatusQuery
+	sqlText := supplyChainImpactCatalogSQL() + registryMetadataTargetStatusQuery + registryWarningSkippedCountsQuery
 	fieldRef := regexp.MustCompile(`payload->>?'([a-z_]+)'`)
 	referenced := map[string]bool{}
 	for _, m := range fieldRef.FindAllStringSubmatch(sqlText, -1) {

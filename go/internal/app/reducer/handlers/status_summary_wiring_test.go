@@ -4,11 +4,18 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"go.opentelemetry.io/otel/metric/noop"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	statussummary "github.com/eshu-hq/eshu/go/internal/reducer/status/summary"
@@ -16,6 +23,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	snapshots "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
 	statestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/state"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // TestStatusSummaryWriterIsOffByDefault proves the writer is not built, so no
@@ -105,6 +113,84 @@ func TestStatusSummaryWriterIntervalDefaultsAndFloor(t *testing.T) {
 	cfg, err = loadStatusSummaryWriterConfig(envMap(map[string]string{statusSummaryWriterIntervalEnv: "5s"}))
 	if err != nil || cfg.Interval != 5*time.Second {
 		t.Fatalf("interval 5s = %+v, %v; want accepted", cfg, err)
+	}
+}
+
+// emptyStatusRows is a db.Rows with no rows, for core reads beside the plane.
+type emptyStatusRows struct{}
+
+func (emptyStatusRows) Next() bool        { return false }
+func (emptyStatusRows) Scan(...any) error { return nil }
+func (emptyStatusRows) Err() error        { return nil }
+func (emptyStatusRows) Close() error      { return nil }
+
+// emptyStatusQueryer answers every core query with no rows.
+type emptyStatusQueryer struct{}
+
+func (emptyStatusQueryer) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	return emptyStatusRows{}, nil
+}
+
+// TestStatusSummaryWriterClaimPlaneSelection proves the claim-plane switch:
+// unset keeps the core read (no client), a valid URL builds a client the
+// coordinator companion actually calls, and an invalid URL fails startup
+// naming the variable (#13558).
+func TestStatusSummaryWriterClaimPlaneSelection(t *testing.T) {
+	client, err := statusClaimPlaneClientFor(envMap(nil), nil, nil)
+	if err != nil || client != nil {
+		t.Fatalf("unset = %v, %v; want nil client, nil error", client, err)
+	}
+	for _, raw := range []string{"ftp://plane", "https://user:pw@plane", "https://plane/path", "https://plane:99999"} {
+		_, err := statusClaimPlaneClientFor(envMap(map[string]string{workflowClaimPlaneURLEnv: raw}), nil, nil)
+		if err == nil || !strings.Contains(err.Error(), workflowClaimPlaneURLEnv) {
+			t.Fatalf("url %q: err = %v, want startup error naming %s", raw, err, workflowClaimPlaneURLEnv)
+		}
+		_, err = statusSummaryWriterFor(envMap(map[string]string{
+			statusSummaryWriterEnabledEnv: "true", workflowClaimPlaneURLEnv: raw,
+		}), refusingDatabase{t}, nil, nil, nil)
+		if err == nil || !strings.Contains(err.Error(), workflowClaimPlaneURLEnv) {
+			t.Fatalf("writer url %q: err = %v, want startup error naming %s", raw, err, workflowClaimPlaneURLEnv)
+		}
+	}
+
+	hits := 0
+	plane := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		if r.URL.Path != "/workflow.v1/CoordinatorStatusSnapshot" {
+			t.Errorf("path = %q, want CoordinatorStatusSnapshot", r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"run_status_counts": []map[string]any{{"name": "running", "count": 1}},
+			"as_of":             time.Now().UTC(),
+		})
+	}))
+	defer plane.Close()
+	var logBuf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logBuf, nil))
+	instruments, err := telemetry.NewInstruments(noop.NewMeterProvider().Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments: %v", err)
+	}
+	clientWithObs, err := statusClaimPlaneClientFor(envMap(map[string]string{workflowClaimPlaneURLEnv: plane.URL}), instruments, logger)
+	if err != nil || clientWithObs == nil || clientWithObs.Observe == nil {
+		t.Fatalf("clientWithObs = %v (observe=%v), err=%v; want bound observer", clientWithObs, clientWithObs != nil && clientWithObs.Observe != nil, err)
+	}
+	if !strings.Contains(logBuf.String(), "status_summary_writer.workflow_claim_plane.selected") {
+		t.Fatalf("expected startup selection log event, got %q", logBuf.String())
+	}
+	runner, err := statusSummaryWriterFor(envMap(map[string]string{
+		statusSummaryWriterEnabledEnv: "true", workflowClaimPlaneURLEnv: plane.URL,
+	}), refusingDatabase{t}, nil, instruments, logger)
+	if err != nil || runner == nil {
+		t.Fatalf("valid url writer = %v, %v; want runner", runner, err)
+	}
+	entries, err := runner.Companions[1].Compute(context.Background(), emptyStatusQueryer{}, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("coordinator compute via plane: %v", err)
+	}
+	if hits != 1 || len(entries) == 0 {
+		t.Fatalf("plane hits=%d entries=%d, want 1 hit with entries", hits, len(entries))
 	}
 }
 

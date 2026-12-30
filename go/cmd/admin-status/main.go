@@ -56,14 +56,23 @@ func run(
 		_ = db.Close()
 	}()
 
+	statusStore := newAdminStatusStore(postgres.SQLQueryer{DB: db}, getenv)
+	if err := statusStore.StartupError(); err != nil {
+		return err
+	}
+
 	return renderStatus(
 		parent,
 		args,
 		stdout,
 		stderr,
-		postgres.NewStatusStore(postgres.SQLQueryer{DB: db}),
+		statusStore,
 		func() time.Time { return time.Now().UTC() },
 	)
+}
+
+func newAdminStatusStore(queryer postgres.SQLQueryer, getenv func(string) string) postgres.StatusStore {
+	return postgres.NewInstrumentedStatusStoreFromEnv(queryer, nil, getenv)
 }
 
 func renderStatus(

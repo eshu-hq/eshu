@@ -9,7 +9,7 @@ require (
 	github.com/eshu-hq/eshu-sdk/parsercontract v0.1.0
 	github.com/eshu-hq/eshu-sdk/runtimecontract v0.5.0
 	github.com/eshu-hq/eshu-sdk/terraformschema v0.1.0
-	github.com/eshu-hq/eshu-sdk/workflowv1 v0.1.0
+	github.com/eshu-hq/eshu-sdk/workflowv1 v0.1.1-0.20261229201836-585b0f8bd148
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/uuid v1.6.0
 	github.com/hashicorp/hcl/v2 v2.26.0

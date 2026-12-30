@@ -7,12 +7,14 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
+	claimstore "github.com/eshu-hq/eshu/go/internal/collector/claim/store"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	statussummary "github.com/eshu-hq/eshu/go/internal/reducer/status/summary"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -20,12 +22,46 @@ import (
 	snapshots "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
 	statestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/state"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
 const (
 	statusSummaryWriterEnabledEnv  = "ESHU_STATUS_SUMMARY_WRITER_ENABLED"
 	statusSummaryWriterIntervalEnv = "ESHU_STATUS_SUMMARY_WRITER_INTERVAL"
+	// workflowClaimPlaneURLEnv aliases the collector claim store's variable:
+	// one deployment switch selects the split-DB shape for claims and for
+	// the coordinator status read alike (#13558).
+	workflowClaimPlaneURLEnv = claimstore.EnvClaimPlaneURL
 )
+
+// statusClaimPlaneClientFor builds the bounded claim-plane client the
+// coordinator companion reads through when ESHU_WORKFLOW_CLAIM_PLANE_URL
+// is set, or nil when it is unset or blank (the single-DB core read). An
+// invalid URL is a startup error naming the variable, under the same
+// strict rule the collector claim store applies; there is no fallback.
+func statusClaimPlaneClientFor(
+	getenv func(string) string,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) (*workflow.ClaimPlaneClient, error) {
+	raw := strings.TrimSpace(getenv(workflowClaimPlaneURLEnv))
+	if raw == "" {
+		return nil, nil
+	}
+	endpoint, err := claimstore.ParseClaimPlaneURL(raw)
+	if err != nil {
+		return nil, fmt.Errorf("status summary writer: %w", err)
+	}
+	client := workflow.NewClaimPlaneClient(endpoint.String(), &http.Client{Timeout: claimstore.RequestTimeout})
+	client.Observe = claimstore.RequestObserver(instruments)
+	if logger != nil {
+		logger.Info("status summary writer workflow claim plane selected",
+			telemetry.EventAttr("status_summary_writer.workflow_claim_plane.selected"),
+			slog.String("backend", "claim_plane"),
+			slog.String("claim_plane_endpoint", endpoint.String()))
+	}
+	return client, nil
+}
 
 // statusSummaryWriterConfig is the reducer's status summary writer setting.
 type statusSummaryWriterConfig struct {
@@ -115,6 +151,17 @@ func statusSummaryWriterFor(
 	if err != nil {
 		return nil, fmt.Errorf("status summary writer: %w", err)
 	}
+	// Split-DB deployments read the coordinator snapshot from the claim
+	// plane; unset keeps the core Postgres read (#13558). The interface
+	// stays nil (not a typed nil) so the storage layer sees the fallback.
+	claimPlaneClient, err := statusClaimPlaneClientFor(getenv, instruments, logger)
+	if err != nil {
+		return nil, err
+	}
+	var coordinatorClient postgres.CoordinatorStatusClient
+	if claimPlaneClient != nil {
+		coordinatorClient = claimPlaneClient
+	}
 	return &statussummary.Runner{
 		DB: beginner,
 		Statement: statussummary.Statement{
@@ -136,7 +183,7 @@ func statusSummaryWriterFor(
 			ModelKey:     snapshots.ModelCoordinatorSnapshot,
 			SourceSHA256: postgres.CoordinatorSummarySourceSHA256(),
 			Compute: func(ctx context.Context, queryer db.Queryer, asOf time.Time) ([]snapshots.Entry, error) {
-				return postgres.ReadCoordinatorSummaryEntriesWithConfig(ctx, queryer, asOf, sourceBackpressure)
+				return postgres.ReadCoordinatorSummaryEntriesWithClient(ctx, queryer, coordinatorClient, asOf, sourceBackpressure)
 			},
 		}},
 		Interval:    cfg.Interval,

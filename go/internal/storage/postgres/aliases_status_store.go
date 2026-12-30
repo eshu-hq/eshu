@@ -24,6 +24,9 @@ type (
 
 	// StatusSummaryReader is the process-wide stored-summary reader.
 	StatusSummaryReader = statusstore.StatusSummaryReader
+
+	// CoordinatorStatusClient reads coordinator status from the workflow claim plane.
+	CoordinatorStatusClient = statusstore.CoordinatorStatusClient
 )
 
 // NewStatusStore constructs a read-only status store.
@@ -31,6 +34,9 @@ var NewStatusStore = statusstore.NewStatusStore
 
 // NewInstrumentedStatusStore constructs an instrumented status store.
 var NewInstrumentedStatusStore = statusstore.NewInstrumentedStatusStore
+
+// NewInstrumentedStatusStoreFromEnv constructs an instrumented status store from getenv.
+var NewInstrumentedStatusStoreFromEnv = statusstore.NewInstrumentedStatusStoreFromEnv
 
 // NewLiveActivityStore constructs a live-activity store.
 var NewLiveActivityStore = statusstore.NewLiveActivityStore
@@ -58,6 +64,9 @@ var ReadCoordinatorSummaryEntries = statusstore.ReadCoordinatorSummaryEntries
 
 // ReadCoordinatorSummaryEntriesWithConfig reads coordinator entries with backpressure settings.
 var ReadCoordinatorSummaryEntriesWithConfig = statusstore.ReadCoordinatorSummaryEntriesWithConfig
+
+// ReadCoordinatorSummaryEntriesWithClient reads coordinator entries from the workflow claim plane when client is non-nil.
+var ReadCoordinatorSummaryEntriesWithClient = statusstore.ReadCoordinatorSummaryEntriesWithClient
 
 const (
 	// AWSWarningFactKind is the AWS warning fact kind.

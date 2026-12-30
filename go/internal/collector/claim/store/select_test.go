@@ -264,3 +264,17 @@ func TestNewPostgresSelectionIsObservable(t *testing.T) {
 		t.Fatalf("selection log = %q, want workflow_control_store=postgres", logs.String())
 	}
 }
+
+func TestParseClaimPlaneURLAndRequestObserverExported(t *testing.T) {
+	t.Parallel()
+	parsed, err := store.ParseClaimPlaneURL("https://claim-plane.internal:8443")
+	if err != nil || parsed.String() != "https://claim-plane.internal:8443" {
+		t.Fatalf("ParseClaimPlaneURL valid = %v, %v", parsed, err)
+	}
+	if _, err := store.ParseClaimPlaneURL("https://user:pass@claim-plane.internal"); err == nil || !strings.Contains(err.Error(), store.EnvClaimPlaneURL) {
+		t.Fatalf("ParseClaimPlaneURL userinfo err = %v, want error naming %s", err, store.EnvClaimPlaneURL)
+	}
+	if obs := store.RequestObserver(nil); obs != nil {
+		t.Fatal("RequestObserver(nil) != nil")
+	}
+}

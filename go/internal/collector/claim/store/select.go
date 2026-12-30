@@ -21,12 +21,12 @@ import (
 
 // EnvClaimPlaneURL names the variable that points a collector at the
 // eshu-workflow claim plane. Unset or blank keeps the core Postgres store.
-const EnvClaimPlaneURL = "ESHU_WORKFLOW_CLAIM_PLANE_URL"
+const EnvClaimPlaneURL = workflow.EnvClaimPlaneURL
 
 // RequestTimeout bounds one claim-plane HTTP round trip. It is half the
 // default 20 s heartbeat interval and a sixth of the default 60 s lease, so a
 // timed-out heartbeat still leaves the lease alive for the next tick.
-const RequestTimeout = 10 * time.Second
+const RequestTimeout = workflow.ClaimPlaneRequestTimeout
 
 // Backend names the claim store a collector selected. The values are the
 // backend_kind label on eshu_dp_workflow_control_store_selections_total.
@@ -112,7 +112,7 @@ func New(ctx context.Context, opts Options) (Selection, error) {
 		return Selection{}, fmt.Errorf("%w: %s is set but %s %s; unset it for this collector",
 			ErrClaimPlaneUnsupported, EnvClaimPlaneURL, opts.Service, reason)
 	}
-	endpoint, err := parseClaimPlaneURL(raw)
+	endpoint, err := ParseClaimPlaneURL(raw)
 	if err != nil {
 		return Selection{}, fmt.Errorf("%s: %w", opts.Service, err)
 	}
@@ -121,7 +121,7 @@ func New(ctx context.Context, opts Options) (Selection, error) {
 		httpClient = &http.Client{Timeout: RequestTimeout}
 	}
 	client := workflow.NewClaimPlaneClient(endpoint.String(), httpClient)
-	client.Observe = requestObserver(opts.Instruments)
+	client.Observe = RequestObserver(opts.Instruments)
 	selection := Selection{Store: client, Backend: BackendClaimPlane, Endpoint: endpoint.String(), Pinner: client}
 	recordSelection(ctx, opts, selection)
 	return selection, nil
@@ -147,9 +147,11 @@ func recordSelection(ctx context.Context, opts Options, selection Selection) {
 	opts.Logger.InfoContext(ctx, "workflow claim store selected", attrs...)
 }
 
-// requestObserver binds the claim-plane client hook to the request metrics.
+// RequestObserver binds the claim-plane client hook to the request metrics.
 // It returns nil when no instruments are wired, so the client skips the call.
-func requestObserver(instruments *telemetry.Instruments) workflow.ClaimPlaneObserver {
+// Exported so non-collector claim-plane readers (the status summary
+// writer, #13558) record the same request metrics as collectors.
+func RequestObserver(instruments *telemetry.Instruments) workflow.ClaimPlaneObserver {
 	if instruments == nil || instruments.WorkflowClaimPlaneRequests == nil ||
 		instruments.WorkflowClaimPlaneRequestDuration == nil {
 		return nil

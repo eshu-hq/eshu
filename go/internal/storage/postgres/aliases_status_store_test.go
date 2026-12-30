@@ -62,6 +62,7 @@ const (
 	reducerConflictBlockedCTE                      = statusstore.ReducerConflictBlockedCTE
 	reducerConflictInflightLeasesCTE               = statusstore.ReducerConflictInflightLeasesCTE
 	registryMetadataTargetStatusQuery              = statusstore.RegistryMetadataTargetStatusQuery
+	registryWarningSkippedCountsQuery              = statusstore.RegistryWarningSkippedCountsQuery
 	stageCountsOrder                               = statusstore.StageCountsOrder
 	stageCountsSelect                              = statusstore.StageCountsSelect
 	supplyChainImpactStuckPartialStatusQuery       = statusstore.SupplyChainImpactStuckPartialStatusQuery
@@ -80,20 +81,22 @@ var (
 		path:     statusstore.LatestStatusReadinessMigration.Path,
 		checksum: statusstore.LatestStatusReadinessMigration.Checksum,
 	}
-	listGenerationLifecycleQuery            = statusstore.ListGenerationLifecycleQuery
-	reducerConflictBlockageCTEs             = statusstore.ReducerConflictBlockageCTEs
-	applyChangedSinceCount                  = statusstore.ApplyChangedSinceCount
-	changedSinceClassificationCount         = statusstore.ChangedSinceClassificationCount
-	firstString                             = statusstore.FirstString
-	listGenerationTransitions               = statusstore.ListGenerationTransitions
-	readAWSCloudScanStatuses                = statusstore.ReadAWSCloudScanStatuses
-	readActiveWorkSummary                   = statusstore.ReadActiveWorkSummary
-	readCoordinatorSnapshot                 = statusstore.ReadCoordinatorSnapshot
-	readRegistryCollectorSnapshots          = statusstore.ReadRegistryCollectorSnapshots
-	readRegistryMetadataTargetCounts        = statusstore.ReadRegistryMetadataTargetCounts
-	readWorkflowCollectorBackpressureStatus = statusstore.ReadWorkflowCollectorBackpressureStatus
-	readWorkflowCollectorTerminalFailures   = statusstore.ReadWorkflowCollectorTerminalFailures
-	selectServiceChangedSinceLineage        = statusstore.SelectServiceChangedSinceLineage
+	listGenerationLifecycleQuery             = statusstore.ListGenerationLifecycleQuery
+	reducerConflictBlockageCTEs              = statusstore.ReducerConflictBlockageCTEs
+	applyChangedSinceCount                   = statusstore.ApplyChangedSinceCount
+	changedSinceClassificationCount          = statusstore.ChangedSinceClassificationCount
+	firstString                              = statusstore.FirstString
+	listGenerationTransitions                = statusstore.ListGenerationTransitions
+	readAWSCloudScanStatuses                 = statusstore.ReadAWSCloudScanStatuses
+	readActiveWorkSummary                    = statusstore.ReadActiveWorkSummary
+	readCoordinatorSnapshot                  = statusstore.ReadCoordinatorSnapshot
+	readCoordinatorSnapshotFromClaimPlane    = statusstore.ReadCoordinatorSnapshotFromClaimPlane
+	readRegistryCollectorSnapshots           = statusstore.ReadRegistryCollectorSnapshots
+	registryCollectorSnapshotsFromClaimPlane = statusstore.RegistryCollectorSnapshotsFromClaimPlane
+	readRegistryMetadataTargetCounts         = statusstore.ReadRegistryMetadataTargetCounts
+	readWorkflowCollectorBackpressureStatus  = statusstore.ReadWorkflowCollectorBackpressureStatus
+	readWorkflowCollectorTerminalFailures    = statusstore.ReadWorkflowCollectorTerminalFailures
+	selectServiceChangedSinceLineage         = statusstore.SelectServiceChangedSinceLineage
 )
 
 // Test helpers shared with the leaf's gate and projection tests. The leaf

@@ -329,6 +329,9 @@ cloud-resource graph writer and anchor publisher are implemented.
 - `internal/reducer` — `GraphProjectionKeyspace` and `GraphProjectionPhase`
   identifiers used in the phase contract and `CompletenessState`
 - `internal/scope` — `CollectorKind` used throughout
+- `github.com/eshu-hq/eshu-sdk/workflowv1` — the `CoordinatorStatusSnapshot`
+  read speaks these SDK types directly; every other claim-plane
+  route keeps its locally declared wire mirror.
 
 ## Telemetry
 
