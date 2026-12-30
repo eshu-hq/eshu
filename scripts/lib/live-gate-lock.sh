@@ -127,14 +127,11 @@ keep_marker_refusal() {
 # reclaimer that may still be working, and reaping it would let two runs into
 # the same reclaim section.
 #
-# Deliberately a plain shell assignment, NOT `: "${VAR:=60}"`. Reading it from
-# the environment would let any process that exports the name shrink or zero
-# the window for a real run -- a transient `ps -p` false negative could then
-# reap a guard created moments earlier, which is precisely the race the guard
-# exists to prevent. A non-numeric inherited value would also abort this
-# `set -u` caller inside the arithmetic. Production therefore has one fixed
-# value that nothing in the ENVIRONMENT can influence: exporting this name, or
-# any name, changes nothing here.
+# Deliberately a plain shell assignment, NOT `: "${VAR:=60}"`: an inherited
+# value could shrink or zero the window (a transient `ps -p` false negative
+# then reaps a guard created moments earlier), and a non-numeric one aborts
+# this `set -u` caller in the arithmetic. Production has one fixed value that
+# nothing in the ENVIRONMENT can influence.
 #
 # An in-process caller that has already sourced this file can still assign the
 # variable, and exactly one does: the lock's own test raises it, passing the

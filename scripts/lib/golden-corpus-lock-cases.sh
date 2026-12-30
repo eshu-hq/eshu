@@ -154,19 +154,13 @@ trap drop_lock_home EXIT
 # POSITIONAL, so each may be empty but a later one cannot be reached without
 # placeholders for the earlier ones -- the fresh-guard case below passes
 # `0 "" 86400` for exactly that reason, not because it wants a token.
-# The token path is the SECOND arg; it is a shared critical-section token. When given,
-# entry is claimed with `set -o noclobber` (create-or-fail) immediately after
-# acquiring the lock: a second racer that is ALSO inside the critical section
-# at the same instant reports OVERLAP instead of ACQUIRED. This is the mutual-
-# exclusion invariant a mutex actually promises. "exactly N winners across the
-# whole run" is NOT that invariant when `hold` is short relative to the retry
-# budget: the winner holds for `hold` seconds, then exits and its pid goes
-# dead, so a racer still spinning in its own retry loop legitimately reclaims
-# the now-free lock and becomes a SECOND winner later in the same run. #5826
-# review reproduced this: 8 racers, hold=2s, "exactly one winner" failed with
-# "got 8" under scheduler load - not a mutex bug, an test invariant that
-# was already provably violated by the code as designed. Overlap (never two
-# holders AT ONCE) is what must be asserted; sequential winners are correct.
+# The token path is the SECOND arg: a shared critical-section token claimed
+# with `set -o noclobber` (create-or-fail) right after acquiring the lock, so
+# a second racer ALSO inside the critical section reports OVERLAP, not
+# ACQUIRED. That overlap check is the mutual-exclusion invariant: "exactly N
+# winners" is NOT, because a winner that exits after `hold` seconds lets a
+# still-spinning racer legitimately reclaim the freed lock (#5826 review
+# reproduced "got 8" with 8 racers at hold=2s under load).
 # The third arg optionally overrides the orphan-reap age INSIDE the child, assigned after
 # the lib is sourced. It is passed as an argument and never as an environment
 # variable on purpose: an env-readable threshold would let any process that
