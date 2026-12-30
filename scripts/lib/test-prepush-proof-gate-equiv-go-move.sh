@@ -250,6 +250,20 @@ test_equiv_go_vacated_import_rewrite() {
   printf 'package oldgrp_test\nimport (\n\t"os"\n\t"testing"\n\tgrp "github.com/eshu-hq/eshu/go/internal/fam/oldgrp"\n)\n%s\n' "${live_body}" >"${dir}/go/internal/fam/oldgrp/drain_live_test.go"
   commit_all "${dir}" "move live test under corrupt base inventory"
   expect_fail "${dir}" "${out}" "grandfathered live test fails closed on corrupt base inventory JSON" "[FAIL] pr-live-enrollment" "drain_live_test.go"
+
+  dir="${tmp_root}/live-grandfather-corrupt-wf-fail" out="${tmp_root}/live-grandfather-corrupt-wf-fail.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/go/internal/oldgrp"
+  printf 'package oldgrp\nfunc Run() {}\n' >"${dir}/go/internal/oldgrp/run.go"
+  printf 'package oldgrp_test\nimport (\n\t"os"\n\t"testing"\n\tgrp "github.com/eshu-hq/eshu/go/internal/oldgrp"\n)\n%s\n' "${live_body}" >"${dir}/go/internal/oldgrp/drain_live_test.go"
+  printf 'not_a_workflow: [unparseable\n' >"${dir}/specs/ci-pr-workflows.d/postgres-scheduled-live.yml"
+  git_in "${dir}" add . && git_in "${dir}" commit -q -m "base with corrupt workflow spec" && git_in "${dir}" update-ref refs/remotes/origin/main HEAD
+  mkdir -p "${dir}/go/internal/fam/oldgrp"
+  git_in "${dir}" mv "go/internal/oldgrp/run.go" "go/internal/fam/oldgrp/run.go"
+  git_in "${dir}" mv "go/internal/oldgrp/drain_live_test.go" "go/internal/fam/oldgrp/drain_live_test.go"
+  printf 'package oldgrp_test\nimport (\n\t"os"\n\t"testing"\n\tgrp "github.com/eshu-hq/eshu/go/internal/fam/oldgrp"\n)\n%s\n' "${live_body}" >"${dir}/go/internal/fam/oldgrp/drain_live_test.go"
+  commit_all "${dir}" "move live test under corrupt workflow spec"
+  expect_fail "${dir}" "${out}" "grandfathered live test fails closed on empty workflow parse" "[FAIL] pr-live-enrollment" "drain_live_test.go"
 }
 
 test_agents_audit_and_ifa_companion_tests() {

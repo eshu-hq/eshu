@@ -198,22 +198,18 @@ Core interfaces (moved to [`engine`](engine/README.md), [`registry`](registry/RE
 
 Exported constants:
 
-- `DefaultSharedProjectionLeaseOwnerPrefix` — root spelling of
-  `worker.DefaultLeaseOwnerPrefix`, and `projection.DefaultLeaseOwnerPrefix`
-  (`code/call/projection`), the code-call lane's equivalent named directly
-  (value-flow lane retired the `DefaultCodeCallProjectionLeaseOwnerPrefix`
-  root spelling) — the semantic fallback labels shared by zero-value runner
+- `worker.DefaultLeaseOwnerPrefix` (`intents/shared/worker`) and `projection.DefaultLeaseOwnerPrefix`
+  (`code/call/projection`) — the semantic fallback labels shared by zero-value runner
   configs and the production process-unique owner loader. Each label is defined
   once, in its runner's package, so the two paths cannot drift.
-- `RepoRefreshIntentType` — `intents/shared/model/refresh.go:25`, with a root alias — the
+- `model.RepoRefreshIntentType` — `intents/shared/model/refresh.go:12` — the
   `intent_type` payload value a repo-wide refresh intent carries. Exported
   because the graph-write side reads it back rather than keeping its own copy:
   `storage/cypher`'s rationale retract selects whole-scope repositories by
   matching it, and a drifted copy there would match nothing, silently stop the
   whole-scope retract, and leave stale EXPLAINS edges with no error and no dead
   letter.
-- `RepoWideRetractDomains()` — `intents/shared/model/refresh.go:195`, with a root
-  forwarder — the sorted set of domains whose retract the per-repo refresh
+- `model.RepoWideRetractDomains()` — `intents/shared/model/refresh.go:120` — the sorted set of domains whose retract the per-repo refresh
   intent owns, read from the same map `model.DomainHasRepoWideRetract`
   uses. Exported for the same
   reason as the constant above: `storage/cypher` keeps its own table splitting
@@ -238,21 +234,21 @@ In-memory runtime types (`engine/runtime.go`):
 
 Domain and intent helpers:
 
-- `ParseDomain(raw)` — `domain.go:24`.
-- `IsRetryable(err)` — `intent.go:127`.
-- `readiness.PhaseRepairsFromStates` — `intents/readiness/repair.go`.
-- `ExtractOverlayEnvironments` — `projection.go:207` — the four directory-pattern
+- `ParseDomain(raw)` — `domain.go:47`.
+- `IsRetryable(err)` — `intent.go:433`.
+- `readiness.PhaseRepairsFromStates` — aliased in `intents/readiness/contract_alias.go:90`, forwarding to `go/internal/contract/phase/repair.go:48`.
+- `ExtractOverlayEnvironments` — `workload/projection.go:221` — the four directory-pattern
   regexes (`overlays/<env>/`, `env|environments/<env>/`, `inventory/<env>`,
   `group_vars/<env>`).
 - `helmValuesFilenameEnvironment`, `namespaceEnvironment`,
-  `collectNamespaceEnvironmentsFromFileData` — `environment_signals.go` —
+  `collectNamespaceEnvironmentsFromFileData` — `workload/environment_signals.go` —
   broaden `deploymentEnvironments` detection beyond
   `ExtractOverlayEnvironments`'s directory patterns: the Helm
   `values-<env>.yaml`/`values.<env>.yaml` filename convention, and the
   destination namespace ArgoCD Applications/ApplicationSets
   (`argocd_applications`/`argocd_applicationsets[].dest_namespace`) and
   Kustomize overlays (`kustomize_overlays[].namespace`) already parse but
-  `extractOverlayEnvs` (`candidate_loader.go`) never read. Every candidate is
+  `extractOverlayEnvs` (`workload/candidate_loader.go`) never read. Every candidate is
   alias-gated through `environment.IsKnownToken`/`environment.Canonical`
   (`internal/env/model`) so an unrecognized namespace or filename suffix
   never invents an environment.
@@ -269,13 +265,13 @@ Domain and intent helpers:
   `INSTANCE_OF` and `DEPLOYMENT_SOURCE` graph writes. This direction correction
   adds no query or loop, and existing workload materialization logs and stats
   remain the operator-facing diagnostic surface.
-- `InferWorkloadKind`, `InferWorkloadClassification` (`projection.go`); a repo with 2+ non-library Helm charts and no runtime signal is `utility`.
+- `InferWorkloadKind`, `InferWorkloadClassification` (`workload/projection.go`); a repo with 2+ non-library Helm charts and no runtime signal is `utility`.
 
 ## Dependencies
 
 - `internal/storage/cypher` — all canonical graph writes; no direct driver calls.
 - `internal/relationships` — evidence kinds consumed by cross-repo resolution
-  and provisioning evidence classification (`projection.go:544`).
+  and provisioning evidence classification (`workload/`).
 - `internal/telemetry` — spans, metrics, log attributes.
 - `internal/truth` — `truth.Contract`, `truth.Layer` for domain registration.
 - `internal/storage/postgres` — Postgres-backed implementations of all

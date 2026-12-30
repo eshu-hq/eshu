@@ -136,5 +136,5 @@ non-retirement generation) with `scope_id`, `generation_id`, `deleted_alerts`,
 ```bash
 go -C go test -race -count=1 ./internal/reducer/supplychain/readmodel \
   ./internal/reducer/supplychain/sbom ./internal/reducer/security/alert \
-  ./internal/reducer/cicdrun
+  ./internal/reducer/cicd/run
 ```

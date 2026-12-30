@@ -169,7 +169,7 @@ These are the original workflow comments in source order.
       # (submodule_pin.go) lives in
       # go/tools/internal/ifa/materializededges/, already a trigger above (the
       # #6199 split's directory glob) -- not repeated here. Its reducer-side
-      # decode file (go/internal/reducer/factschema_decode_submodule.go) and
+      # decode file (go/internal/reducer/facts/schema/factschema_decode_submodule.go) and
       # the SDK-side decoder and fact-kind constant it calls into
       # (in the pinned eshu-sdk/factschema module) are
       # covered by the two package globs at the top of this list. The SDK pair

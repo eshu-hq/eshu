@@ -119,6 +119,8 @@ def grandfathered_live_tests(
     if wf_raw is None:
         return set()
     base_wf = parse_workflow_fn(wf_raw)
+    if wf_raw.strip() and not base_wf:
+        return set()
     c_raw = meta.get(f"{merge_base}:{contention_inventory}")
     if has_contention:
         if c_raw is None:

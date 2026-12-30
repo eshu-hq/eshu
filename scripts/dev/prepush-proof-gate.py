@@ -307,6 +307,10 @@ def check_removed_sql_refs(repo_dir, merge_base, changed_files, added_or_modifie
     target_files = sorted(f for f in changed_set if f.endswith(".sql") or (f.endswith(".go") and not f.endswith("_test.go")))
     if not target_files:
         return None
+    grep_fail = lambda why: {
+        "check": "removed-sql-refs", "requirement": "live-postgres", "triggers": target_files,
+        "details": [f"git grep failed: {why}"], "reread": [POSTGRES_DIAG_DOC, LOCAL_TESTING_DOC, AGENTS_DOC],
+    }
     removed_ctes = {}
     for idx in range(0, len(target_files), 200):
         dres = run_git(
@@ -314,17 +318,13 @@ def check_removed_sql_refs(repo_dir, merge_base, changed_files, added_or_modifie
             "--no-ext-diff", "--default-prefix", merge_base, "HEAD", "--", *target_files[idx:idx + 200],
         )
         if dres.returncode != 0:
-            continue
+            return grep_fail(dres.stderr.strip() or f"git diff exited {dres.returncode}")
         for chunk in re.split(r"(?m)^diff --git ", dres.stdout):
             if not chunk:
                 continue
             if (rel := equiv_lib.diff_chunk_path(chunk)):
                 for ident in extract_removed_ctes_for_file(chunk):
                     removed_ctes.setdefault(ident, []).append(rel)
-    grep_fail = lambda why: {
-        "check": "removed-sql-refs", "requirement": "live-postgres", "triggers": target_files,
-        "details": [f"git grep failed: {why}"], "reread": [POSTGRES_DIAG_DOC, LOCAL_TESTING_DOC, AGENTS_DOC],
-    }
     # A name HEAD still defines as a CTE in a non-test .go/.sql file is not removed (#12951).
     defined, def_err = equiv_lib.ctes_defined_at_head(repo_dir, set(removed_ctes), CTE_DEF_REGEXES)
     if def_err is not None:

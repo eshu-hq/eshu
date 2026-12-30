@@ -134,7 +134,7 @@ Key metrics (all prefixed `eshu_dp_`):
   Benchmark: `go test ./internal/reducer/... -run '^$' -bench
   'BenchmarkExtractKubernetesWorkloadNodeRows|BenchmarkBuildSourceImageDigestJoinIndex'
   -benchmem -benchtime=200x` (`BenchmarkBuildSourceImageDigestJoinIndex`
-  into `go/internal/reducer/kubernetescorrelation`, so the bare `./internal/reducer`
+  into `go/internal/reducer/kubernetes/correlation`, so the bare `./internal/reducer`
   package no longer selects it; the `...` tree form reaches both packages) on
   darwin/arm64 (Apple M3 Pro): node-row extraction
   ran `5.13 ms/op`, `9.34 MB/op`, `150,024 allocs/op` for `5,000` pod-template

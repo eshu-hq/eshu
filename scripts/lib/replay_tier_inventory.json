@@ -47,14 +47,14 @@
       ]
     },
     "go/tools/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go": {
-      "sha256": "7785da4697c8ec8cd33af1b2e11f90669412d8d8170796505ab35916db7ec1a1",
+      "sha256": "532fa8c226d0f84acaaa6efd4cd5972f1dc40c27cfc9b2157ccdc7d99885ec0d",
       "tests": [
         "TestReducerContentEdgeRetractGraphTruth",
         "TestCodeInterprocTaintEdgeRetractGraphTruth"
       ]
     },
     "go/tools/internal/replay/offlinetier/delta_tier_reducer_edge_retract_live_test.go": {
-      "sha256": "9c5bda7e1fff8d065f0a6358c980a89d2c17d14bea19e35ee546140583411f7e",
+      "sha256": "4753bcfabd4886de28070a6ff4b0476e85e6f886eb6a22bd717534ab900d4be4",
       "tests": [
         "TestReducerCodeCallEdgeRetractGraphTruth"
       ]
@@ -66,7 +66,7 @@
       ]
     },
     "go/tools/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go": {
-      "sha256": "0a087c8e373ec50dafd8b7a4e7a3946d82a025d8cf65fd3318474de2f79dd27b",
+      "sha256": "8302ad81e36b6d919e710834aa47f50d3569c16b79f3abcdc5df23dbf2b86b61",
       "tests": [
         "TestReducerInheritanceEdgeRetractGraphTruth"
       ]
@@ -84,25 +84,25 @@
       ]
     },
     "go/tools/internal/replay/offlinetier/delta_tier_reducer_metaclass_edge_retract_live_test.go": {
-      "sha256": "78ea5b36877307ee7509fc8f9677082cd877c4b6b1e979bc4156e35c30d59309",
+      "sha256": "e30388f13e391cf7d6a3d45da33bca063b1b40f4e9a4763e033cf2da26797b56",
       "tests": [
         "TestReducerMetaclassEdgeRetractGraphTruth"
       ]
     },
     "go/tools/internal/replay/offlinetier/delta_tier_reducer_rationale_edge_retract_live_test.go": {
-      "sha256": "ba742c5e94878cab1a2eb6b8dc03298a5abb6dbd522b8789dec7aa0462181860",
+      "sha256": "7780f42f0234b0d996f46504eb97adc44dc50834ce28aaf9ee39daf56b9cc9b7",
       "tests": [
         "TestReducerRationaleEdgeRetractGraphTruth"
       ]
     },
     "go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go": {
-      "sha256": "02413095bfc27cd452502ec04b85db2dc56a4f6cf449643b288193a04b382159",
+      "sha256": "4caaa1e17ae80e60e288fbb6f729ca1ee1e3164bf25e094e92160325fb610e5b",
       "tests": [
         "TestReducerRepoDependencyEdgeRetractGraphTruth"
       ]
     },
     "go/tools/internal/replay/offlinetier/delta_tier_reducer_runtime_edge_retract_live_test.go": {
-      "sha256": "d9b3b0d3e7b13ca6b465d5508056dda6db7ff8584c9f55eb1412016cd522af0d",
+      "sha256": "b4eb711033f6601a712a161f6f921e78cb9a5baa4734e4035f9ffb13b0a92183",
       "tests": [
         "TestReducerRuntimeEdgeRetractGraphTruth"
       ]
@@ -126,7 +126,7 @@
       ]
     },
     "go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go": {
-      "sha256": "9ad9fef7f670ee6a189a19eaf932458afc27dabe6c9677b043109aa2062def66",
+      "sha256": "cc53d69e734c23bf9e5434274946a98d9dc6d95348be6d6fc388322c753dee3d",
       "tests": [
         "TestReducerSQLRelationshipRetractGraphTruth"
       ]

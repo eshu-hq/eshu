@@ -130,7 +130,7 @@ ifa_live_gate_common_seams=(
 	'go/internal/reducer/**|go/internal/reducer/engine/admission/decision/admission_decisions.go'
 	'go/internal/reducer/**|go/internal/reducer/workload/projection_helpers.go'
 	'go/internal/reducer/**|go/internal/reducer/workload/candidate_loader.go'
-	'go/internal/reducer/**|go/internal/reducer/intents/readiness/publish.go'
+	'go/internal/reducer/**|go/internal/reducer/intents/readiness/phase_publish.go'
 	'go/internal/reducer/**|go/internal/reducer/intents/phase/repair/runner.go'
 	# The five files that split off sql_relationships, the one reducer family
 	# that had been pinned to two literal filenames. They decide which edges

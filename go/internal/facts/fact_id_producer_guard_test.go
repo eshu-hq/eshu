@@ -214,7 +214,7 @@ var factwriteRowTypes = map[string]bool{"Row": true, "VersionedRow": true}
 // nothing and is skipped).
 func factIDSites(fset *token.FileSet, name string, file *ast.File) []factIDSite {
 	var out []factIDSite
-	inFactwrite := strings.Contains(name, "reducer/facts/write/") || strings.Contains(name, "reducer/factwrite/")
+	inFactwrite := strings.Contains(name, "reducer/facts/write/")
 	add := func(fn *ast.FuncDecl, pos token.Pos, expr ast.Expr) {
 		out = append(out, factIDSite{
 			pos:       fset.Position(pos).String(),

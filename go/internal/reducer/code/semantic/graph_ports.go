@@ -58,11 +58,11 @@ type GraphProjectionPhaseRepairQueue interface {
 
 // graphProjectionPhaseRepairsFromStates converts exact readiness publications
 // into durable repair rows that can be retried later if publication failed.
-// The body is a byte-for-byte copy of gpphase's
-// PhaseRepairsFromStates (gpphase/repair.go),
+// The body is a byte-for-byte copy of PhaseRepairsFromStates
+// (go/internal/contract/phase/repair.go, aliased in intents/readiness),
 // kept local for the same reason as above. The
 // signature differs: the name is unexported here, and the parameter is spelled
-// []gpphase.PhaseState, matching gpphase since the root alias retired
+// []readiness.PhaseState, matching intents/readiness since the root alias retired
 // (#6626).
 func graphProjectionPhaseRepairsFromStates(
 	states []readiness.PhaseState,
