@@ -43,8 +43,8 @@ func ExtractObservations(appEnvelopes, platformEnvelopes []facts.Envelope) ([]Ap
 	return factsssm.ExtractObservations(envelopeViews(appEnvelopes), envelopeViews(platformEnvelopes))
 }
 
-func envelopeViews(envelopes []facts.Envelope) []factsssm.Envelope {
-	views := make([]factsssm.Envelope, 0, len(envelopes))
+func envelopeViews(envelopes []facts.Envelope) []factsssm.EnvelopeView {
+	views := make([]factsssm.EnvelopeView, 0, len(envelopes))
 	for _, env := range envelopes {
 		views = append(views, envelopeView(env))
 	}

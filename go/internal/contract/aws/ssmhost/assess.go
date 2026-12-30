@@ -22,11 +22,11 @@ const (
 	PlatformFactKind = "aws_ssm_host_platform"
 )
 
-// Envelope is the narrow Layer-0 view of one admitted SSM host fact that the
+// EnvelopeView is the narrow Layer-0 view of one admitted SSM host fact that the
 // decoders and extraction read: identity, kind, observation time, tombstone
 // flag, and payload. Callers convert their durable fact envelope into this
 // shape at the boundary so this package stays dependency-neutral.
-type Envelope struct {
+type EnvelopeView struct {
 	FactID      string
 	FactKind    string
 	ObservedAt  time.Time
@@ -107,7 +107,7 @@ type HostStreamAssessment struct {
 
 // ExtractObservations decodes admitted SSM fact envelopes into typed
 // observations.
-func ExtractObservations(appEnvelopes, platformEnvelopes []Envelope) ([]ApplicationObservation, []PlatformObservation, []factdecode.QuarantinedFact, error) {
+func ExtractObservations(appEnvelopes, platformEnvelopes []EnvelopeView) ([]ApplicationObservation, []PlatformObservation, []factdecode.QuarantinedFact, error) {
 	var apps []ApplicationObservation
 	var platforms []PlatformObservation
 	var quarantined []factdecode.QuarantinedFact
@@ -185,11 +185,11 @@ func AssessHostsWithSkipped(
 	return out, skipped
 }
 
-func envelopeSourceOrderKey(env Envelope) string {
+func envelopeSourceOrderKey(env EnvelopeView) string {
 	return env.ObservedAt.UTC().Format(sourceOrderKeyTimestampLayout) + sourceOrderKeySeparator + env.FactID
 }
 
-func partitionFailure(quarantined []factdecode.QuarantinedFact, env Envelope, err error) ([]factdecode.QuarantinedFact, error) {
+func partitionFailure(quarantined []factdecode.QuarantinedFact, env EnvelopeView, err error) ([]factdecode.QuarantinedFact, error) {
 	quarantinedFact, ok, fatal := factdecode.PartitionFailure(env.FactID, env.FactKind, err)
 	if fatal != nil {
 		return nil, fmt.Errorf("partition ssm host decode failure: %w", fatal)

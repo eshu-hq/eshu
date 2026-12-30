@@ -249,10 +249,10 @@ func BuildInventoryIndex(
 
 // envelopeViews converts durable fact envelopes into the narrow Layer-0 view
 // the contract extraction reads.
-func envelopeViews(envelopes []facts.Envelope) []factsssm.Envelope {
-	views := make([]factsssm.Envelope, 0, len(envelopes))
+func envelopeViews(envelopes []facts.Envelope) []factsssm.EnvelopeView {
+	views := make([]factsssm.EnvelopeView, 0, len(envelopes))
 	for _, env := range envelopes {
-		views = append(views, factsssm.Envelope{
+		views = append(views, factsssm.EnvelopeView{
 			FactID:      env.FactID,
 			FactKind:    env.FactKind,
 			ObservedAt:  env.ObservedAt,

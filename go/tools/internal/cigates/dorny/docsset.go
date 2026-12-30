@@ -132,7 +132,7 @@ var CodeGatedCIJobs = map[string]struct{}{
 	"go-race":          {},
 }
 
-// allDocsSetChanged reports whether every changed path is in the CI docs set.
+// AllDocsSetChanged reports whether every changed path is in the CI docs set.
 // An empty path list is not docs-only: AllBlockingGates (truncated giant PRs)
 // must keep failing closed on the full set.
 func AllDocsSetChanged(paths []string) bool {
@@ -147,7 +147,7 @@ func AllDocsSetChanged(paths []string) bool {
 	return true
 }
 
-// docsSetSkipsGate reports whether gate must not select when every changed
+// DocsSetSkipsGate reports whether gate must not select when every changed
 // path is docs-set: its CI job never runs on such a PR, so selecting would
 // strand required-gates-complete on a check that is never produced. Mixed
 // docs+code PRs are unaffected, merge_group uses the fixed slim set rather
@@ -163,7 +163,7 @@ func DocsSetSkipsGate(workflow, job string, changed []string) bool {
 	return gated
 }
 
-// triggerMatchesChangedPath reports whether trigger selects path: plain glob
+// TriggerMatchesChangedPath reports whether trigger selects path: plain glob
 // matching, except a docs-set path is only selected by a trigger that can
 // match docs-set paths alone. Selection for non-docs paths is unchanged, so a
 // PR mixing docs with code still runs the full set.

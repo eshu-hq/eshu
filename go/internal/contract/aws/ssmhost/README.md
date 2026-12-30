@@ -6,13 +6,13 @@ Decodes and assesses AWS SSM host inventory (`aws_ssm_host_application` and
 Shared between `go/internal/storage/postgres/facts/ssmhost` and
 `go/internal/reducer/ssmhost` without introducing an upward storage-to-reducer
 dependency. Callers convert their durable fact envelopes into the narrow
-Layer-0 `Envelope` view at the boundary, so this package imports neither
+Layer-0 `EnvelopeView` view at the boundary, so this package imports neither
 `go/internal/facts` nor `go/internal/facts/cloud`; `facts/cloud` keeps the
 fact-kind declarations and aliases the assessment types defined here.
 
 ## Exports
 
-- `Envelope`, `ApplicationFactKind`, `PlatformFactKind` — the narrow input
+- `EnvelopeView`, `ApplicationFactKind`, `PlatformFactKind` — the narrow input
   view and the two fact kinds the decoders accept.
 - `Application`, `Platform`, `DecodeApplication`, `DecodePlatform`,
   `ApplicationStableKey`, `PlatformUID`, `PlatformStableKey`,

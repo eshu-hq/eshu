@@ -28,8 +28,8 @@ type Platform = factsssm.Platform
 
 // envelopeView converts a durable fact envelope into the narrow Layer-0
 // view the contract decoders read.
-func envelopeView(env facts.Envelope) factsssm.Envelope {
-	return factsssm.Envelope{
+func envelopeView(env facts.Envelope) factsssm.EnvelopeView {
+	return factsssm.EnvelopeView{
 		FactID:      env.FactID,
 		FactKind:    env.FactKind,
 		ObservedAt:  env.ObservedAt,

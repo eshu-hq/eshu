@@ -13,7 +13,7 @@ func TestExtractAndAssessHosts(t *testing.T) {
 
 	now := time.Date(2026, time.May, 1, 12, 0, 0, 0, time.UTC)
 	capture := now.Add(-10 * time.Minute).Format(time.RFC3339)
-	appEnv := Envelope{
+	appEnv := EnvelopeView{
 		FactID:     "app-1",
 		FactKind:   ApplicationFactKind,
 		ObservedAt: now,
@@ -30,7 +30,7 @@ func TestExtractAndAssessHosts(t *testing.T) {
 			"version":        "3.0.1",
 		},
 	}
-	platEnv := Envelope{
+	platEnv := EnvelopeView{
 		FactID:     "plat-1",
 		FactKind:   PlatformFactKind,
 		ObservedAt: now,
@@ -49,7 +49,7 @@ func TestExtractAndAssessHosts(t *testing.T) {
 		},
 	}
 
-	apps, platforms, quarantined, err := ExtractObservations([]Envelope{appEnv}, []Envelope{platEnv})
+	apps, platforms, quarantined, err := ExtractObservations([]EnvelopeView{appEnv}, []EnvelopeView{platEnv})
 	if err != nil {
 		t.Fatalf("ExtractObservations() error = %v", err)
 	}

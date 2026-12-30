@@ -61,7 +61,7 @@ type Platform struct {
 
 // DecodeApplication decodes one aws_ssm_host_application envelope through
 // strict field reads.
-func DecodeApplication(env Envelope) (Application, error) {
+func DecodeApplication(env EnvelopeView) (Application, error) {
 	payload := env.Payload
 	kind := ApplicationFactKind
 	get := func(key string) (string, error) {
@@ -144,7 +144,7 @@ func DecodeApplication(env Envelope) (Application, error) {
 
 // DecodePlatform decodes one aws_ssm_host_platform envelope through strict
 // field reads with the same quarantine contract as DecodeApplication.
-func DecodePlatform(env Envelope) (Platform, error) {
+func DecodePlatform(env EnvelopeView) (Platform, error) {
 	payload := env.Payload
 	kind := PlatformFactKind
 	get := func(key string) (string, error) {

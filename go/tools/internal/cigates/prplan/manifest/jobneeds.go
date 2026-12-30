@@ -7,7 +7,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// jobNeeds decodes a job's needs entry in either YAML shape. A single need
+// JobNeeds decodes a job's needs entry in either YAML shape. A single need
 // arrives as a scalar string; several arrive as a sequence; an absent entry
 // decodes to no needs.
 func JobNeeds(node yaml.Node) []string {
