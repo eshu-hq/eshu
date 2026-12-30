@@ -307,8 +307,9 @@ def move_cases() -> None:
 
 def committed_cases() -> None:
     """The four import rules named on #12036 at 17:57Z must stay in the ledger."""
-    path = os.path.join(os.path.dirname(HERE), LEDGER)
-    found = rows(read(os.path.dirname(HERE), LEDGER)) if os.path.exists(path) else []
+    repo_root = os.path.dirname(os.path.dirname(HERE))
+    path = os.path.join(repo_root, LEDGER)
+    found = rows(read(repo_root, LEDGER)) if os.path.exists(path) else []
     size = os.path.getsize(path) if os.path.exists(path) else 0
     # check-added-large-files refuses an added file above 1024 KiB.
     check("committed ledger stays under the large-file limit", 0 < size <= 960 * 1024, str(size))

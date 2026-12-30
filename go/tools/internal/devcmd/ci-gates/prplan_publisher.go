@@ -78,7 +78,8 @@ func transferPRPathsSafe(paths []string, truncated bool) bool {
 	}
 	for _, path := range paths {
 		if strings.HasPrefix(path, ".github/") || strings.HasPrefix(path, "specs/ci-gates") ||
-			strings.HasPrefix(path, "specs/ci/pr-workflows.d/") || strings.HasPrefix(path, "scripts/") {
+			strings.HasPrefix(path, "specs/ci/gates.d/") || strings.HasPrefix(path, "specs/ci/pr-workflows.d/") ||
+			strings.HasPrefix(path, "scripts/") {
 			return false
 		}
 	}

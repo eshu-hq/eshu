@@ -63,10 +63,10 @@ ifa_fault_check_diagnostic_teardown_order() {
 	local job_block verify_line upload_line teardown_line
 	job_block="$(ifa_fault_extract_job_block <"${workflow}")"
 	[[ -n "${job_block}" ]] || return 1
-	verify_line="$(printf '%s\n' "${job_block}" | rg -n -- '^      - name: Verify fault-injection diagnostic completeness$' | head -1 | cut -d: -f1)" || true
-	upload_line="$(printf '%s\n' "${job_block}" | rg -n -- '^      - name: Upload fault-injection diagnostics$' | head -1 | cut -d: -f1)" || true
-	teardown_line="$(printf '%s\n' "${job_block}" | rg -n -- '^      - name: Tear down Docker services$' | head -1 | cut -d: -f1)" || true
-	[[ -n "${verify_line}" && -n "${upload_line}" && -n "${teardown_line}" ]] || return 1
+	verify_line="$(printf '%s\n' "${job_block}" | rg -n -- '^      - name: Verify fault-injection diagnostic completeness$' | cut -d: -f1)" || true
+	upload_line="$(printf '%s\n' "${job_block}" | rg -n -- '^      - name: Upload fault-injection diagnostics$' | cut -d: -f1)" || true
+	teardown_line="$(printf '%s\n' "${job_block}" | rg -n -- '^      - name: Tear down Docker services$' | cut -d: -f1)" || true
+	[[ "${verify_line}" =~ ^[0-9]+$ && "${upload_line}" =~ ^[0-9]+$ && "${teardown_line}" =~ ^[0-9]+$ ]] || return 1
 	[[ "${verify_line}" -lt "${upload_line}" && "${upload_line}" -lt "${teardown_line}" ]]
 }
 
@@ -114,6 +114,15 @@ defaults:
     steps:
       - name: Tear down Docker services
 YAML
+	cat >"${case_dir}/duplicate_verify_step.yml" <<'YAML'
+jobs:
+  fault-injection:
+    steps:
+      - name: Verify fault-injection diagnostic completeness
+      - name: Upload fault-injection diagnostics
+      - name: Tear down Docker services
+      - name: Verify fault-injection diagnostic completeness
+YAML
 	if ifa_fault_check_diagnostic_teardown_order "${case_dir}/missing_fault_teardown.yml"; then
 		fail "a later job's Tear down Docker services step cannot satisfy fault-injection's teardown contract"
 	fi
@@ -122,6 +131,9 @@ YAML
 	fi
 	if ifa_fault_check_diagnostic_teardown_order "${case_dir}/top_level_key_after_fault.yml"; then
 		fail "a top-level YAML key after fault-injection cannot satisfy fault-injection's teardown contract"
+	fi
+	if ifa_fault_check_diagnostic_teardown_order "${case_dir}/duplicate_verify_step.yml"; then
+		fail "a duplicate Verify fault-injection diagnostic completeness step must fail closed"
 	fi
 	ifa_fault_check_diagnostic_teardown_order "${case_dir}/good_with_later_job.yml" \
 		|| fail "fault-injection teardown order check failed when followed by a commented sibling job"
@@ -275,11 +287,11 @@ ifa_fault_check_go_mod_prewarm_workflow() {
 	local job_block setup_line prewarm_line unit_test_line shard_line
 	job_block="$(ifa_fault_extract_job_block <"${workflow}")"
 	[[ -n "${job_block}" ]] || return 1
-	setup_line="$(printf '%s\n' "${job_block}" | rg -n -- '^      - name: Set up Go$' | head -1 | cut -d: -f1)" || true
-	prewarm_line="$(printf '%s\n' "${job_block}" | rg -n -- '^      - name: Pre-warm Go modules$' | head -1 | cut -d: -f1)" || true
-	unit_test_line="$(printf '%s\n' "${job_block}" | rg -n -- '^      - name: Run tagged fault-classification unit tests$' | head -1 | cut -d: -f1)" || true
-	shard_line="$(printf '%s\n' "${job_block}" | rg -n -- '^      - name: Run Ifa fault-injection matrix shard' | head -1 | cut -d: -f1)" || true
-	[[ -n "${setup_line}" && -n "${prewarm_line}" && -n "${unit_test_line}" && -n "${shard_line}" ]] || return 1
+	setup_line="$(printf '%s\n' "${job_block}" | rg -n -- '^      - name: Set up Go$' | cut -d: -f1)" || true
+	prewarm_line="$(printf '%s\n' "${job_block}" | rg -n -- '^      - name: Pre-warm Go modules$' | cut -d: -f1)" || true
+	unit_test_line="$(printf '%s\n' "${job_block}" | rg -n -- '^      - name: Run tagged fault-classification unit tests$' | cut -d: -f1)" || true
+	shard_line="$(printf '%s\n' "${job_block}" | rg -n -- '^      - name: Run Ifa fault-injection matrix shard' | cut -d: -f1)" || true
+	[[ "${setup_line}" =~ ^[0-9]+$ && "${prewarm_line}" =~ ^[0-9]+$ && "${unit_test_line}" =~ ^[0-9]+$ && "${shard_line}" =~ ^[0-9]+$ ]] || return 1
 	[[ "${setup_line}" -lt "${prewarm_line}" && "${prewarm_line}" -lt "${unit_test_line}" && "${unit_test_line}" -lt "${shard_line}" ]] || return 1
 	ifa_fault_prewarm_step_has_retry "${job_block}"
 }

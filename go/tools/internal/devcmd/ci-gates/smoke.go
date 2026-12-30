@@ -94,7 +94,8 @@ func probeSmokeEvidence(ctx context.Context, runner ghRunner, repo string, pr in
 	}
 	for _, file := range delta {
 		if strings.HasPrefix(file, ".github/") || strings.HasPrefix(file, "specs/ci-gates") ||
-			strings.HasPrefix(file, "specs/ci/pr-workflows.d/") || strings.HasPrefix(file, "scripts/") || changed[file] {
+			strings.HasPrefix(file, "specs/ci/gates.d/") || strings.HasPrefix(file, "specs/ci/pr-workflows.d/") ||
+			strings.HasPrefix(file, "scripts/") || changed[file] {
 			return smokeEvidence{}, nil
 		}
 	}

@@ -402,7 +402,7 @@ for suite in \
   test-agent-hooks.sh \
   test-goal-continue-hook.sh test-codex-goal-continue-hook.sh \
   test-goal-refresh-hook.sh; do
-  if rg -Fq -- "scripts/$suite" "$hygiene_wf" 2>/dev/null; then
+  if rg -Fq -- "scripts/tests/$suite" "$hygiene_wf" 2>/dev/null; then
     printf 'ok - contracts.yml runs %s\n' "$suite"
     passed=$((passed + 1))
   else

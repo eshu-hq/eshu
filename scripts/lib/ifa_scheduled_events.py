@@ -16,7 +16,11 @@ INVENTORY = Path(__file__).with_name("ifa_scheduled_inventory.json")
 RUNNER = Path("scripts/run-ifa-scheduled-proofs.sh")
 WORKFLOW = Path(".github/workflows/ifa-proofs.yml")
 FRAGMENT = Path("specs/ci/pr-workflows.d/ifa-proofs.yml")
+<<<<<<< HEAD
 WORKFLOW_SHA256 = "c2dd32d5167e1f4479cd4484b1a8c4fd065854580294263013bf08fb605889ca"
+=======
+WORKFLOW_SHA256 = "0c242f22d31429dda7f980b8aa0766e3c9063ca24dbf0db2e8f64f5147c7fc15"
+>>>>>>> 422b80cf08 (fix(ci-gates,tests): guard specs/ci/gates.d/ in transfer/smoke checks and reject duplicate fault-injection steps (#13612))
 RUNNER_SHA256 = "f4b193bad00283dccaeb061bc3d82226c060ae33cc438b69400a75625d3ed616"
 TEST_PATTERN = re.compile(r"^func (Test\w+)\(", re.MULTILINE)
 SOURCE_PATHS = frozenset((
