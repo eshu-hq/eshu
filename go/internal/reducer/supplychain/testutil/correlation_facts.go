@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
 // AssertNotContainsString fails the test when values contains wantMissing.
@@ -264,7 +265,7 @@ func WorkloadIdentityImpactFact(factID string, repositoryID string, workloadID s
 
 // WorkloadIdentityRepositoryScopeImpactFact builds a repository-scoped workload identity fact.
 func WorkloadIdentityRepositoryScopeImpactFact(factID string, repositoryID string, workloadID string) facts.Envelope {
-	scopeID := "git-repository-scope:" + repositoryID
+	scopeID := scope.GitRepositoryScopePrefix + repositoryID
 	return facts.Envelope{
 		FactID:   factID,
 		FactKind: reducercontract.WorkloadIdentityFactKind,

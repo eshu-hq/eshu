@@ -220,6 +220,7 @@ func LoadGoldenCassetteScopeEnvelopes(t *testing.T, scopeID string) []facts.Enve
 
 	path := filepath.Join("..", "..", "..", "..", "..", "testdata", "cassettes",
 		"vulnerabilityintelligence", "supply-chain-demo.json")
+	// #nosec G304 -- reads fixed committed golden cassette path in test-only helper
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read vulnerability intelligence cassette: %v", err)
@@ -337,6 +338,7 @@ func Orderings(envelopes []facts.Envelope) map[string][]facts.Envelope {
 	}
 	for seed := int64(1); seed <= 3; seed++ {
 		shuffled := slices.Clone(envelopes)
+		// #nosec G404 -- deterministic seeded shuffle for test-ordering permutations, not security
 		rand.New(rand.NewSource(seed)).Shuffle(len(shuffled), func(i, j int) {
 			shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
 		})
