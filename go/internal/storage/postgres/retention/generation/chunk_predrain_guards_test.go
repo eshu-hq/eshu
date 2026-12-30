@@ -382,4 +382,53 @@ func TestChunkPredrainFailedLockQueryStrengthAndDispatch(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("omitted_class_resolved_failed_upgrades_to_for_update_generation", func(t *testing.T) {
+		t.Parallel()
+		var seenLockQueries []string
+		tx := &predrainBatchErrorTx{
+			queryHook: func(query string) (db.Rows, error) {
+				switch {
+				case strings.Contains(query, "pg_try_advisory_xact_lock"):
+					return &fake.Rows{Data: [][]any{{"gen-1"}}}, nil
+				case strings.Contains(query, generationRetentionChunkPredrainLockMarker):
+					seenLockQueries = append(seenLockQueries, query)
+					if len(seenLockQueries) == 1 {
+						return &fake.Rows{Data: [][]any{{
+							"scope-a", "gen-1", "repository",
+							now.Add(-12 * 24 * time.Hour), now.Add(-13 * 24 * time.Hour),
+							false, "", false, "", false,
+							GenerationRetentionClassFailed,
+						}}}, nil
+					}
+					return &fake.Rows{}, nil
+				default:
+					return &fake.Rows{}, nil
+				}
+			},
+		}
+		target := Candidate{
+			ScopeID:      "scope-a",
+			GenerationID: "gen-1",
+			ScopeKind:    "repository",
+			SupersededAt: now.Add(-12 * 24 * time.Hour),
+			ObservedAt:   now.Add(-13 * 24 * time.Hour),
+		}
+		res, err := store.PredrainChunkBatch(context.Background(), predrainBatchErrorBeginner{tx: tx}, now, policy, target, 10)
+		if err != nil {
+			t.Fatalf("PredrainChunkBatch() error = %v", err)
+		}
+		if res.Stopped != ChunkPredrainStopRowBusy {
+			t.Fatalf("PredrainChunkBatch().Stopped = %q, want %q", res.Stopped, ChunkPredrainStopRowBusy)
+		}
+		if len(seenLockQueries) != 2 {
+			t.Fatalf("lock query count = %d, want 2 (initial + defensive upgrade)", len(seenLockQueries))
+		}
+		if seenLockQueries[0] != ChunkPredrainLockQuery {
+			t.Fatal("first lock query for omitted class was not ChunkPredrainLockQuery")
+		}
+		if seenLockQueries[1] != ChunkPredrainFailedLockQuery {
+			t.Fatal("upgrade lock query for SQL-resolved failed class was not ChunkPredrainFailedLockQuery")
+		}
+	})
 }

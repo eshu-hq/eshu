@@ -238,7 +238,10 @@ func (p GenerationRetentionPolicy) CandidateQueryArgs(now time.Time) []any {
 }
 
 // TargetedLockArgs returns the positional arguments for
-// statements.TargetedCandidateLock and its weakened chunk predrain batch lock.
+// statements.TargetedCandidateLock and both chunk predrain batch lock queries
+// (weakened ChunkPredrainLockQuery for superseded classes and split
+// FOR UPDATE OF generation / FOR NO KEY UPDATE OF scope
+// ChunkPredrainFailedLockQuery for failed-class targets).
 func (p GenerationRetentionPolicy) TargetedLockArgs(
 	now time.Time,
 	excluded []string,
