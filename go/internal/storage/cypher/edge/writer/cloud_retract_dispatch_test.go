@@ -24,6 +24,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/s3"
+	k8scorr "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/kubernetes/correlation"
 )
 
 // assertSingleSequentialRetract asserts the executor saw zero ExecuteGroup
@@ -49,7 +50,7 @@ func TestKubernetesCorrelationEdgeWriterRetractNeverGroups(t *testing.T) {
 	t.Parallel()
 
 	executor := &sqlSequentialRecordingExecutor{}
-	writer := NewKubernetesCorrelationEdgeWriter(executor, 0)
+	writer := k8scorr.NewKubernetesCorrelationEdgeWriter(executor, 0)
 	if err := writer.RetractKubernetesCorrelationEdges(
 		context.Background(), []string{"scope-1"}, "gen-1", "reducer/kubernetes-correlation",
 	); err != nil {

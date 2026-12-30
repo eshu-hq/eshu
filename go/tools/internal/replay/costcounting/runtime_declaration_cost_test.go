@@ -17,7 +17,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	cypherruntimedeclwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/runtime/declaration"
 )
 
 var runtimeDeclarationBudgetRelPath = filepath.Join(
@@ -54,12 +54,12 @@ func runtimeDeclarationCostFacts(t *testing.T) []facts.Envelope {
 	return out
 }
 
-func newInstrumentedRuntimeDeclarationWriter(t *testing.T) (*edgewriter.RuntimeDeclarationWriter, *groupCountingExecutor, *sdkmetric.ManualReader) {
+func newInstrumentedRuntimeDeclarationWriter(t *testing.T) (*cypherruntimedeclwriter.RuntimeDeclarationWriter, *groupCountingExecutor, *sdkmetric.ManualReader) {
 	t.Helper()
 	inst, reader := newManualReaderInstruments(t)
 	exec := &groupCountingExecutor{}
 	instrumented := &cypher.InstrumentedExecutor{Inner: exec, Instruments: inst}
-	return edgewriter.NewRuntimeDeclarationWriter(instrumented, 500), exec, reader
+	return cypherruntimedeclwriter.NewRuntimeDeclarationWriter(instrumented, 500), exec, reader
 }
 
 // TestCostBudget_RuntimeDeclarationProjection is the positive cost gate for

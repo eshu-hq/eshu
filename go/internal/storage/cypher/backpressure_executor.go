@@ -206,7 +206,7 @@ func (e *BackpressureExecutor) ExecuteGroup(ctx context.Context, statements []St
 	if !ok {
 		return errInnerNoExecuteGroup
 	}
-	release, err := e.gate.Acquire(ctx, groupOperationLabel(statements))
+	release, err := e.gate.Acquire(ctx, GroupOperationLabel(statements))
 	if err != nil {
 		return err
 	}
@@ -274,7 +274,7 @@ func (e *BackpressureExecutor) ExecuteCountedWriteGroup(ctx context.Context, stm
 	if !ok {
 		return nil, errors.Join(errInnerNoExecuteProbe, ErrCountedWriteUnsupported)
 	}
-	release, err := e.gate.Acquire(ctx, groupOperationLabel(stmts))
+	release, err := e.gate.Acquire(ctx, GroupOperationLabel(stmts))
 	if err != nil {
 		return nil, err
 	}

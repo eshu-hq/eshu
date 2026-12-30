@@ -9,7 +9,7 @@ import (
 
 	azureleaf "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/azure/relationship"
 	gcpleaf "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/gcp/relationship"
-	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	obswriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/observability"
 )
 
 // TestCloudResourceEdgeFamilyRetractByUIDsRoutesThroughAutocommitExecute
@@ -57,7 +57,7 @@ func TestCloudResourceEdgeFamilyRetractByUIDsRoutesThroughAutocommitExecute(t *t
 	t.Run("observability", func(t *testing.T) {
 		t.Parallel()
 		rec := &dispatchRouteRecorder{}
-		w := edgewriter.NewObservabilityCoverageEdgeWriter(rec, 0)
+		w := obswriter.NewObservabilityCoverageEdgeWriter(rec, 0)
 		if err := w.RetractObservabilityCoverageEdgesByUIDs(context.Background(), []string{"obs-1"}, []string{"scope-1"}, "reducer/observability-coverage"); err != nil {
 			t.Fatalf("RetractObservabilityCoverageEdgesByUIDs returned error: %v", err)
 		}

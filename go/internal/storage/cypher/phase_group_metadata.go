@@ -21,6 +21,10 @@ const (
 	// StatementMetadataGenerationIDKey carries the source-local generation for
 	// backend diagnostics and is stripped before Cypher execution.
 	StatementMetadataGenerationIDKey = "_eshu_generation_id"
+	// StatementMetadataReconciliationDriftKey marks a canonical retract statement
+	// whose successful graph delete counters should contribute to reconciliation
+	// drift telemetry.
+	StatementMetadataReconciliationDriftKey = "_eshu_reconciliation_drift"
 
 	// CanonicalPhaseEntities identifies the canonical entity-node write phase.
 	CanonicalPhaseEntities = "entities"

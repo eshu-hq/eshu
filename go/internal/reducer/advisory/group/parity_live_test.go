@@ -22,7 +22,7 @@ import (
 	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	advisorywriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/advisory"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
@@ -149,7 +149,7 @@ func TestAdvisoryGroupParityLive(t *testing.T) {
 	store := postgres.NewFactStore(postgres.SQLDB{DB: db})
 	handler := advisorygroup.Handler{
 		Winners: store,
-		Writer:  edgewriter.NewAdvisoryGroupWriter(exec, 0),
+		Writer:  advisorywriter.NewAdvisoryGroupWriter(exec, 0),
 	}
 	for _, groupID := range []string{groupA, groupB} {
 		if _, err := handler.Handle(ctx, reducercontract.Intent{

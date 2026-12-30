@@ -22,7 +22,7 @@ import (
 	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	advisorywriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/advisory"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -104,7 +104,7 @@ func TestAdvisoryGroupQueueDrainLive(t *testing.T) {
 	}
 
 	store := postgres.NewFactStore(postgres.SQLDB{DB: db})
-	handler := advisorygroup.Handler{Winners: store, Writer: edgewriter.NewAdvisoryGroupWriter(exec, 0)}
+	handler := advisorygroup.Handler{Winners: store, Writer: advisorywriter.NewAdvisoryGroupWriter(exec, 0)}
 	drained := 0
 	for range 5 {
 		intent, ok, err := queue.Claim(ctx)

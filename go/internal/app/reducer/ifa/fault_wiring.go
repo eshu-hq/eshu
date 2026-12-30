@@ -76,7 +76,7 @@ func wrapIfaFaultExecutor(inner sourcecypher.Executor, getenv func(string) strin
 }
 
 // armExecutorRetrySeam locates the reducer's persistent
-// *sourcecypher.RetryingExecutor inside inner -- unwrapping a
+// *cypherretry.RetryingExecutor inside inner -- unwrapping a
 // sourcecypher.InstrumentedExecutor when present, matching how
 // go/internal/app/reducer/observed_service_wiring.go wraps neo4jExecutor before
 // buildReducerService ever sees it -- and installs an armed decorator
@@ -87,7 +87,7 @@ func wrapIfaFaultExecutor(inner sourcecypher.Executor, getenv func(string) strin
 // failure surfacing above RetryingExecutor and collapsing to queue-retry.
 //
 // retry.Inner is a pointer-field mutation: reducerNeo4jExecutor is a value
-// type, but its retry field is *sourcecypher.RetryingExecutor, so mutating
+// type, but its retry field is *cypherretry.RetryingExecutor, so mutating
 // rne.retry.Inner here mutates the SAME RetryingExecutor the original
 // executor (buried inside inner, e.g. under InstrumentedExecutor.Inner)
 // already holds a pointer to -- no need to reconstruct or reassign inner.
@@ -210,7 +210,7 @@ func consumeIfaExecutorRetryFault(ctx context.Context) bool {
 // sourcecypher's unexported ifaFaultExecutorRetryShapedError: its message
 // contains "TransientError" (specifically
 // "Neo.TransientError.Transaction.LockClientStopped-shaped") so the
-// reducer's persistent sourcecypher.RetryingExecutor classifies it as
+// reducer's persistent cypherretry.RetryingExecutor classifies it as
 // retryable (isTransientNeo4jError matches on message content, not type, so
 // no cross-package type assertion is needed) and retries in place.
 type ifaExecutorRetryArmedError struct{}

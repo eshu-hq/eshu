@@ -4,13 +4,12 @@
 package main
 
 import (
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
-
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
 // TestOpenBootstrapCanonicalWriterSourceWiresTerraformStateResolvers is the
@@ -65,7 +64,7 @@ func TestOpenBootstrapCanonicalWriterSourceWiresTerraformStateResolvers(t *testi
 func TestBootstrapTerraformStateOwnershipResolverConfiguresBackendOwnership(t *testing.T) {
 	t.Parallel()
 
-	writer := sourcecypher.NewCanonicalNodeWriter(&infraSearchKeyRecorder{}, 500, nil).
+	writer := canonicalwriter.NewCanonicalNodeWriter(&infraSearchKeyRecorder{}, 500, nil).
 		WithTerraformStateOwnershipResolver(bootstrapTerraformStateOwnershipResolver{})
 	if !writer.TerraformStateBackendOwnershipConfigured() {
 		t.Fatal("bootstrapTerraformStateOwnershipResolver does not satisfy TerraformStateBackendOwnershipConfigured; " +

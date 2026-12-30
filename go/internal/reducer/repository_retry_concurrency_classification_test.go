@@ -22,6 +22,7 @@ import (
 	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -57,7 +58,7 @@ func (e *alwaysFailsWithGroupError) ExecuteGroup(context.Context, []cypher.State
 // (non-live) unit proof for the retry contract the live repository
 // first-creation race test depends on: a Neo4j deadlock error must be
 // classified retryable by the same production chain that test wraps its
-// writes in -- the persistent *cypher.RetryingExecutor every
+// writes in -- the persistent *cypherretry.RetryingExecutor every
 // canonical/reducer writer runs through, followed by failure.IsRetryable,
 // the projector's live retry-decision authority
 // (internal/projector/failure/dead_letter_triage.go). Without this, the
@@ -69,7 +70,7 @@ func TestRepositoryDeadlockErrorIsClassifiedRetryable(t *testing.T) {
 		Msg:  repositoryDeadlockMessage,
 	}
 	inner := &alwaysFailsWithGroupError{err: conflictErr}
-	retrying := &cypher.RetryingExecutor{Inner: inner, MaxRetries: 2, BaseDelay: time.Millisecond}
+	retrying := &cypherretry.RetryingExecutor{Inner: inner, MaxRetries: 2, BaseDelay: time.Millisecond}
 
 	err := retrying.ExecuteGroup(context.Background(), []cypher.Statement{{
 		Cypher: cypher.CanonicalRepoDependencyUpsertCypher,

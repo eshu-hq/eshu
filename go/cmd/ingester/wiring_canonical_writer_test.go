@@ -10,13 +10,14 @@ import (
 
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 )
 
 func TestConfigureIngesterCanonicalWriterBatchesContainmentAcrossFilesForNeo4j(t *testing.T) {
 	t.Parallel()
 
 	executor := &recordingGroupChunkExecutor{}
-	writer := sourcecypher.NewCanonicalNodeWriter(executor, 500, nil)
+	writer := canonicalwriter.NewCanonicalNodeWriter(executor, 500, nil)
 	writer = configureIngesterCanonicalWriter(writer, ingesterCanonicalWriterConfig{
 		GraphBackend: runtimecfg.GraphBackendNeo4j,
 	})

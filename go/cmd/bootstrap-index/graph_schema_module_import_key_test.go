@@ -13,7 +13,7 @@ import (
 
 	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 	"github.com/eshu-hq/eshu/go/internal/graph"
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 )
 
 var rawIssueTicketPattern = regexp.MustCompile(`#[0-9]+`)
@@ -54,7 +54,7 @@ type fakeModuleCheckReader struct {
 
 func (r fakeModuleCheckReader) Run(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
 	switch cypher {
-	case sourcecypher.CanonicalModuleImportKeyPendingCypher:
+	case canonicalwriter.CanonicalModuleImportKeyPendingCypher:
 		*r.events = append(*r.events, "module_check")
 		if r.err != nil {
 			return nil, r.err

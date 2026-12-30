@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cyphercypherreconcile "github.com/eshu-hq/eshu/go/internal/storage/cypher/reconciliation"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
@@ -23,11 +24,11 @@ import (
 // reasons about. retractAnchors is keyed by the domain-specific retract anchor
 // (e.g. repository id), the same key RepairAnchors yields.
 func applyRetractWrite(
-	existing []sourcecypher.GraphDenormalizedEdge,
+	existing []cyphercypherreconcile.GraphDenormalizedEdge,
 	retractAnchors map[string]struct{},
-	authoritativeWrites []sourcecypher.GraphDenormalizedEdge,
-) []sourcecypher.GraphDenormalizedEdge {
-	converged := make([]sourcecypher.GraphDenormalizedEdge, 0, len(existing)+len(authoritativeWrites))
+	authoritativeWrites []cyphercypherreconcile.GraphDenormalizedEdge,
+) []cyphercypherreconcile.GraphDenormalizedEdge {
+	converged := make([]cyphercypherreconcile.GraphDenormalizedEdge, 0, len(existing)+len(authoritativeWrites))
 	for _, edge := range existing {
 		if _, retract := retractAnchors[edge.RetractAnchor]; retract {
 			continue
@@ -48,15 +49,15 @@ func applyRetractWrite(
 func TestReconciliationConvergesStaleGenerationAfterPartialFailure(t *testing.T) {
 	t.Parallel()
 
-	identity := sourcecypher.AcceptanceIdentity{ScopeID: "scope-1", AcceptanceUnitID: "repo-a", SourceRunID: "run-1"}
-	authoritative := []sourcecypher.AuthoritativePostgresGeneration{{
+	identity := cyphercypherreconcile.AcceptanceIdentity{ScopeID: "scope-1", AcceptanceUnitID: "repo-a", SourceRunID: "run-1"}
+	authoritative := []cyphercypherreconcile.AuthoritativePostgresGeneration{{
 		Identity:     identity,
 		GenerationID: "gen-2",
 		ResolvedIDs:  resolvedIDSet("resolved-2"),
 	}}
 
 	// Pre-reconciliation graph: only the stale gen-1 edge survived the swap.
-	graph := []sourcecypher.GraphDenormalizedEdge{{
+	graph := []cyphercypherreconcile.GraphDenormalizedEdge{{
 		EdgeKey:       "edge-gen1",
 		Domain:        reducercontract.DomainRepoDependency,
 		Identity:      identity,
@@ -65,7 +66,7 @@ func TestReconciliationConvergesStaleGenerationAfterPartialFailure(t *testing.T)
 		ResolvedID:    "resolved-1",
 	}}
 
-	report := sourcecypher.ClassifyReconciliationDrift(authoritative, graph)
+	report := cyphercypherreconcile.ClassifyReconciliationDrift(authoritative, graph)
 	if report.Converged() {
 		t.Fatal("pre-reconciliation graph must report drift, not convergence")
 	}
@@ -82,7 +83,7 @@ func TestReconciliationConvergesStaleGenerationAfterPartialFailure(t *testing.T)
 	}
 
 	// Authoritative re-projection of gen-2 truth for the repaired unit.
-	authoritativeWrites := []sourcecypher.GraphDenormalizedEdge{{
+	authoritativeWrites := []cyphercypherreconcile.GraphDenormalizedEdge{{
 		EdgeKey:       "edge-gen2",
 		Domain:        reducercontract.DomainRepoDependency,
 		Identity:      identity,
@@ -93,11 +94,11 @@ func TestReconciliationConvergesStaleGenerationAfterPartialFailure(t *testing.T)
 
 	converged := applyRetractWrite(graph, retractAnchors, authoritativeWrites)
 
-	postReport := sourcecypher.ClassifyReconciliationDrift(authoritative, converged)
+	postReport := cyphercypherreconcile.ClassifyReconciliationDrift(authoritative, converged)
 	if !postReport.Converged() {
 		t.Fatalf("graph did not converge after retract+write, counts %v", postReport.Counts)
 	}
-	if got := postReport.Counts[sourcecypher.ReconciliationDriftInSync]; got != 1 {
+	if got := postReport.Counts[cyphercypherreconcile.ReconciliationDriftInSync]; got != 1 {
 		t.Fatalf("converged in_sync count = %d, want 1", got)
 	}
 	// No stale gen-1 edge may survive.
@@ -117,13 +118,13 @@ func TestReconciliationConvergesStaleGenerationAfterPartialFailure(t *testing.T)
 func TestReconciliationDriftDrivesRepoScopedRetract(t *testing.T) {
 	t.Parallel()
 
-	identity := sourcecypher.AcceptanceIdentity{ScopeID: "scope-1", AcceptanceUnitID: "repo-a", SourceRunID: "run-1"}
-	authoritative := []sourcecypher.AuthoritativePostgresGeneration{{
+	identity := cyphercypherreconcile.AcceptanceIdentity{ScopeID: "scope-1", AcceptanceUnitID: "repo-a", SourceRunID: "run-1"}
+	authoritative := []cyphercypherreconcile.AuthoritativePostgresGeneration{{
 		Identity:     identity,
 		GenerationID: "gen-2",
 		ResolvedIDs:  resolvedIDSet("resolved-2"),
 	}}
-	graph := []sourcecypher.GraphDenormalizedEdge{{
+	graph := []cyphercypherreconcile.GraphDenormalizedEdge{{
 		EdgeKey:       "edge-gen1",
 		Domain:        reducercontract.DomainRepoDependency,
 		Identity:      identity,
@@ -132,7 +133,7 @@ func TestReconciliationDriftDrivesRepoScopedRetract(t *testing.T) {
 		ResolvedID:    "resolved-1",
 	}}
 
-	report := sourcecypher.ClassifyReconciliationDrift(authoritative, graph)
+	report := cyphercypherreconcile.ClassifyReconciliationDrift(authoritative, graph)
 
 	retractRows := make([]sharedintent.Row, 0)
 	for _, anchor := range report.RepairAnchors()[reducercontract.DomainRepoDependency] {

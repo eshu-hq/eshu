@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package cypher
+package cypher_test
 
 import (
 	"os"
@@ -52,6 +52,12 @@ var executeGroupProbeAllowlist = map[string]string{
 		"production wiring code. No real backend to probe.",
 	"recordingGroupChunkExecutor": "cmd/ingester: test-only stub executor, same file and same reasoning as " +
 		"groupCapableIngesterExecutor above.",
+	"BoltExecutor": "internal/storage/cypher/testkit: test-only Bolt group executor shared by cypher subpackage " +
+		"live tests; tests needing ExecuteProbe construct BoltProbeExecutor explicitly.",
+	"RecordingGroupExecutor": "internal/storage/cypher/testkit: test-only stub executor shared by cypher subpackage " +
+		"unit tests, never constructed by production wiring code. No real backend to probe.",
+	"NoopGroupExecutor": "internal/storage/cypher/testkit: test-only no-op stub executor shared by cypher subpackage " +
+		"unit tests, never constructed by production wiring code. No real backend to probe.",
 }
 
 // receiverTypeSite names one ExecuteGroup receiver type and the package

@@ -34,6 +34,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 )
 
@@ -229,7 +230,7 @@ func TestLiveInfraSearchKey(t *testing.T) {
 			Metadata: map[string]any{"config_path": strings.Repeat("c", 70000)},
 		}},
 	}
-	if err := sourcecypher.NewCanonicalNodeWriterWithDialect(exec, 0, nil, search.On).Write(ctx, mat); err != nil {
+	if err := canonicalwriter.NewCanonicalNodeWriterWithDialect(exec, 0, nil, search.On).Write(ctx, mat); err != nil {
 		t.Fatalf("canonical Write() error = %v (a capped key must never fail the write)", err)
 	}
 

@@ -16,39 +16,9 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
+	codeevidence "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/evidence"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/incident"
 )
-
-// TestObservabilityCoverageDerivedTypesRoundTripValidator proves every type
-// ObservabilityCoverageRelationshipTypes derives is exactly a type the write
-// path would emit: stripping the label prefix must yield a vocabulary member,
-// and feeding that member back through canonicalObservabilityCoverageCypherType
-// (the validator the write path screens each row with) must return the same
-// type. A change to the token rule that the derivation does not follow turns
-// this red instead of silently narrowing what the registry asserts.
-func TestObservabilityCoverageDerivedTypesRoundTripValidator(t *testing.T) {
-	t.Parallel()
-
-	derived := ObservabilityCoverageRelationshipTypes()
-	if len(derived) == 0 {
-		t.Fatal("ObservabilityCoverageRelationshipTypes() is empty; this test would pass vacuously")
-	}
-	for relType := range derived {
-		t.Run(relType, func(t *testing.T) {
-			t.Parallel()
-			signal, ok := strings.CutPrefix(relType, observabilityCoverageEdgeLabel+"_")
-			if !ok {
-				t.Fatalf("derived type %q does not carry the %q prefix", relType, observabilityCoverageEdgeLabel+"_")
-			}
-			got, err := canonicalObservabilityCoverageCypherType(map[string]any{"coverage_signal": signal})
-			if err != nil {
-				t.Fatalf("derived type %q round-trips to signal %q the write path rejects: %v", relType, signal, err)
-			}
-			if got != relType {
-				t.Fatalf("validator returns %q for signal %q, want the derived type %q", got, signal, relType)
-			}
-		})
-	}
-}
 
 // mergeRelTypeFromWriteCypher returns the single relationship type a write
 // template MERGEs, read out of the held const itself — the same
@@ -89,7 +59,7 @@ func TestContractFamilyDerivedTypesAreCanonicalEdgeTypes(t *testing.T) {
 		t.Fatal("edgetype.All() is empty; this test would pass vacuously")
 	}
 	derived := map[string]struct{}{}
-	for _, relType := range IncidentRoutingEvidenceRelationshipTypes() {
+	for _, relType := range incident.IncidentRoutingEvidenceRelationshipTypes() {
 		derived[relType] = struct{}{}
 	}
 	// The security-group family moved to the cloud/aws/security/group leaf
@@ -99,7 +69,7 @@ func TestContractFamilyDerivedTypesAreCanonicalEdgeTypes(t *testing.T) {
 	// never copied: if the writer template ever changes type, this follows it
 	// and the canonical-membership check below turns red on a stale registry
 	// instead of asserting membership of a stale string.
-	derived[mergeRelTypeFromWriteCypher(t, "code_taint_evidence", CodeTaintEvidenceUpsertCypher)] = struct{}{}
+	derived[mergeRelTypeFromWriteCypher(t, "code_taint_evidence", codeevidence.CodeTaintEvidenceUpsertCypher)] = struct{}{}
 	for relType := range derived {
 		if _, ok := canonical[relType]; !ok {
 			t.Errorf("derived type %q is not a canonical edgetype; the live gate would assert an always-empty population for it", relType)
@@ -120,9 +90,9 @@ var evidenceNodeCreatorPattern = regexp.MustCompile(`(?:MERGE|CREATE)\s*\(\s*[A-
 // writer's edges can hang off these nodes.
 var evidenceNodeSoleCreators = map[string]string{
 	"CloudSecurityFinding":         "graph_writer.go",
-	"CodeTaintEvidence":            "code_taint_evidence.go",
+	"CodeTaintEvidence":            "taint.go",
 	"IAMWildcardScope":             "wildcard_scope_writer.go",
-	"IncidentRoutingEvidence":      "incident_routing_evidence.go",
+	"IncidentRoutingEvidence":      "routing.go",
 	"SecretsIAMServiceAccount":     "secrets_graph_cypher.go",
 	"SecretsIAMVaultAuthRole":      "secrets_graph_cypher.go",
 	"SecretsIAMVaultPolicy":        "secrets_graph_cypher.go",
@@ -385,8 +355,8 @@ func TestEvidenceNodeSoleCreatorsCensusSeededPair(t *testing.T) {
 	const secondCreatorBody = "package seeded\nconst sneakyWriteCypher = `UNWIND $rows AS row\nMERGE (ev:CodeTaintEvidence {uid: row.uid})`\n"
 
 	clean := t.TempDir()
-	writeSeededGoFile(t, clean, "code_taint_evidence.go", taintWriterBody)
-	writeSeededGoFile(t, clean, "incident_routing_evidence.go", routingWriterBody)
+	writeSeededGoFile(t, clean, "taint.go", taintWriterBody)
+	writeSeededGoFile(t, clean, "routing.go", routingWriterBody)
 	writeSeededGoFile(t, clean, "secrets_graph_cypher.go", secretsWriterBody)
 	writeSeededGoFile(t, clean, "wildcard_scope_writer.go", broadWriterBody)
 	writeSeededGoFile(t, clean, "writer.go", toxicWriterBody)
@@ -396,8 +366,8 @@ func TestEvidenceNodeSoleCreatorsCensusSeededPair(t *testing.T) {
 	}
 
 	planted := t.TempDir()
-	writeSeededGoFile(t, planted, "code_taint_evidence.go", taintWriterBody)
-	writeSeededGoFile(t, planted, "incident_routing_evidence.go", routingWriterBody)
+	writeSeededGoFile(t, planted, "taint.go", taintWriterBody)
+	writeSeededGoFile(t, planted, "routing.go", routingWriterBody)
 	writeSeededGoFile(t, planted, "secrets_graph_cypher.go", secretsWriterBody)
 	writeSeededGoFile(t, planted, "wildcard_scope_writer.go", broadWriterBody)
 	writeSeededGoFile(t, planted, "writer.go", toxicWriterBody)
@@ -438,8 +408,8 @@ func TestEvidenceEdgeAttachersCensusSeededPair(t *testing.T) {
 	const findingWriterBody = "package seeded\nconst seededFindingWriteCypher = `UNWIND $rows AS row\nMERGE (f:CloudSecurityFinding {uid: row.uid})\nMATCH (r:CloudResource {uid: row.resource_uid})\nMERGE (f)-[rel:AFFECTS]->(r)`\n"
 
 	clean := t.TempDir()
-	writeSeededGoFile(t, clean, "code_taint_evidence.go", taintWriterBody)
-	writeSeededGoFile(t, clean, "incident_routing_evidence.go", routingWriterBody)
+	writeSeededGoFile(t, clean, "taint.go", taintWriterBody)
+	writeSeededGoFile(t, clean, "routing.go", routingWriterBody)
 	writeSeededGoFile(t, clean, "secrets_graph_cypher.go", secretsWriterBody)
 	writeSeededGoFile(t, clean, "wildcard_scope_writer.go", broadWriterBody)
 	writeSeededGoFile(t, clean, "writer.go", toxicWriterBody)
@@ -473,8 +443,8 @@ func TestEvidenceEdgeAttachersCensusSeededPair(t *testing.T) {
 		t.Run(p.name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			writeSeededGoFile(t, dir, "code_taint_evidence.go", taintWriterBody)
-			writeSeededGoFile(t, dir, "incident_routing_evidence.go", routingWriterBody)
+			writeSeededGoFile(t, dir, "taint.go", taintWriterBody)
+			writeSeededGoFile(t, dir, "routing.go", routingWriterBody)
 			writeSeededGoFile(t, dir, "secrets_graph_cypher.go", secretsWriterBody)
 			writeSeededGoFile(t, dir, "wildcard_scope_writer.go", broadWriterBody)
 			writeSeededGoFile(t, dir, "writer.go", toxicWriterBody)

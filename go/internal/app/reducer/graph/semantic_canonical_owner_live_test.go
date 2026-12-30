@@ -19,7 +19,7 @@ import (
 	eshugraph "github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 )
 
 // semanticOwnerCase fixes one repository holding one Function that moves
@@ -153,7 +153,7 @@ func TestLiveNeo4jSemanticWriterKeepsCanonicalFunctionOwnership(t *testing.T) {
 	}
 
 	executor := NewReducerNeo4jExecutor(runner, nil)
-	canonicalWriter := sourcecypher.NewCanonicalNodeWriter(executor, 100, nil)
+	canonicalWriter := canonicalwriter.NewCanonicalNodeWriter(executor, 100, nil)
 	semanticWriter, err := SemanticEntityWriterForBackend(
 		semanticEntityExecutorForGraphBackend(executor, 0),
 		100, nil,

@@ -21,6 +21,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/retirement/graphadapter"
 	retirementrunner "github.com/eshu-hq/eshu/go/internal/reducer/retirement/runner"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	codeevidencewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/evidence"
+	incidentwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/incident"
+	provenancewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/provenance"
+	runtimedeclwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/semantic/entity"
 	pgretirement "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement"
 )
@@ -103,11 +107,11 @@ func TestRepositoryRetirementGraphStagesLive(t *testing.T) {
 		Executor:           executor,
 		Reader:             bolt,
 		SemanticWriter:     entity.NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder(executor, 0),
-		TaintWriter:        edgewriter.NewCodeTaintEvidenceWriter(executor, 0),
+		TaintWriter:        codeevidencewriter.NewCodeTaintEvidenceWriter(executor, 0),
 		TaintLedger:        liveTaintLedger{}, // filled per-tag below
-		RuntimeDeclaration: edgewriter.NewRuntimeDeclarationWriter(executor, 0),
-		IncidentRouting:    edgewriter.NewIncidentRoutingEvidenceWriter(executor, 0),
-		Provenance:         edgewriter.NewProvenanceEdgeWriter(executor, 0),
+		RuntimeDeclaration: runtimedeclwriter.NewRuntimeDeclarationWriter(executor, 0),
+		IncidentRouting:    incidentwriter.NewIncidentRoutingEvidenceWriter(executor, 0),
+		Provenance:         provenancewriter.NewProvenanceEdgeWriter(executor, 0),
 		Platform:           reducer.NewInfrastructurePlatformMaterializer(NewReducerCypherExecutor(bolt, nil)),
 		SharedEvidence:     "finalization/workloads",
 	}

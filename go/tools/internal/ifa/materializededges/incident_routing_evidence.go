@@ -15,7 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/incident"
 	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
-	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	incidentwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/incident"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -321,7 +321,7 @@ func incidentRoutingEvidenceRowsToExpectedEdges(
 	rows []map[string]any,
 	registry map[string]struct{},
 ) ([]ExpectedEdge, string) {
-	slotTypes := edgewriter.IncidentRoutingEvidenceRelationshipTypes()
+	slotTypes := incidentwriter.IncidentRoutingEvidenceRelationshipTypes()
 	edges := make([]ExpectedEdge, 0, len(rows))
 	for index, row := range rows {
 		slot, _ := row["slot"].(string)

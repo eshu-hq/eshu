@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 	"github.com/eshu-hq/eshu/go/tools/internal/replay/offlinetier"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
@@ -380,7 +381,7 @@ func TestOfflineReplayTierGraphTruth(t *testing.T) {
 	})
 
 	// Drive the REAL production canonical projection writer over the cassette.
-	writer := cypher.NewCanonicalNodeWriter(exec, 500, nil).
+	writer := canonicalwriter.NewCanonicalNodeWriter(exec, 500, nil).
 		WithEntityContainmentInEntityUpsert().
 		WithBatchedEntityContainmentInEntityUpsert()
 	if err := writer.Write(ctx, mat); err != nil {

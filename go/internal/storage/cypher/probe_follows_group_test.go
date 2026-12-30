@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package cypher
+package cypher_test
 
 import (
 	"bytes"
 	"context"
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,29 +16,29 @@ import (
 	"testing"
 )
 
-// fullyCapableExecutor implements Executor, GroupExecutor, ProbeExecutor,
-// CountProbeExecutor, and both counted-write seams so
-// TestWrapperProbeFollowsGroup can wrap it with every Executor-decorator type
+// fullyCapableExecutor implements sourcecypher.Executor, sourcecypher.GroupExecutor, sourcecypher.ProbeExecutor,
+// sourcecypher.CountProbeExecutor, and both counted-write seams so
+// TestWrapperProbeFollowsGroup can wrap it with every sourcecypher.Executor-decorator type
 // in this package and observe which capabilities each wrapper exposes.
 type fullyCapableExecutor struct{}
 
-func (fullyCapableExecutor) Execute(context.Context, Statement) error { return nil }
+func (fullyCapableExecutor) Execute(context.Context, sourcecypher.Statement) error { return nil }
 
-func (fullyCapableExecutor) ExecuteGroup(context.Context, []Statement) error { return nil }
+func (fullyCapableExecutor) ExecuteGroup(context.Context, []sourcecypher.Statement) error { return nil }
 
-func (fullyCapableExecutor) ExecuteProbe(context.Context, Statement) (bool, error) {
+func (fullyCapableExecutor) ExecuteProbe(context.Context, sourcecypher.Statement) (bool, error) {
 	return true, nil
 }
 
-func (fullyCapableExecutor) ExecuteCountProbe(context.Context, Statement) (int64, error) {
+func (fullyCapableExecutor) ExecuteCountProbe(context.Context, sourcecypher.Statement) (int64, error) {
 	return 7, nil
 }
 
-func (fullyCapableExecutor) ExecuteCountedWrite(context.Context, Statement) (int64, error) {
+func (fullyCapableExecutor) ExecuteCountedWrite(context.Context, sourcecypher.Statement) (int64, error) {
 	return 7, nil
 }
 
-func (fullyCapableExecutor) ExecuteCountedWriteGroup(_ context.Context, stmts []Statement) ([]int64, error) {
+func (fullyCapableExecutor) ExecuteCountedWriteGroup(_ context.Context, stmts []sourcecypher.Statement) ([]int64, error) {
 	counts := make([]int64, len(stmts))
 	for i := range counts {
 		counts[i] = 7
@@ -44,26 +46,26 @@ func (fullyCapableExecutor) ExecuteCountedWriteGroup(_ context.Context, stmts []
 	return counts, nil
 }
 
-// wrapperProbeFollowsGroupCase names one Executor-decorator type in this
-// package and states whether it is expected to expose GroupExecutor,
-// ProbeExecutor, CountProbeExecutor, and the counted-write seams when
+// wrapperProbeFollowsGroupCase names one sourcecypher.Executor-decorator type in this
+// package and states whether it is expected to expose sourcecypher.GroupExecutor,
+// sourcecypher.ProbeExecutor, sourcecypher.CountProbeExecutor, and the counted-write seams when
 // wrapping a fully-capable inner.
 type wrapperProbeFollowsGroupCase struct {
 	name string
 	// build constructs the wrapper around a fully-capable inner and returns
-	// it as a plain Executor, so the test observes capabilities purely
+	// it as a plain sourcecypher.Executor, so the test observes capabilities purely
 	// through type assertion -- the same mechanism every real caller
 	// (EdgeWriter.RetractEdges, canonical writers) uses.
-	build func(inner fullyCapableExecutor) Executor
+	build func(inner fullyCapableExecutor) sourcecypher.Executor
 	// wantGroup, wantProbe, wantCount, and wantCountedWrite state the
 	// wrapper's documented intent. The review F7 invariant under test is
 	// wantGroup == wantProbe == wantCount == wantCountedWrite for every row:
-	// this package's contract (writer.go's ProbeExecutor and CountProbeExecutor
+	// this package's contract (writer.go's sourcecypher.ProbeExecutor and sourcecypher.CountProbeExecutor
 	// docs, counted_write.go) requires every wrapper that forwards
-	// GroupExecutor to forward both probe flavors and both counted-write
+	// sourcecypher.GroupExecutor to forward both probe flavors and both counted-write
 	// seams the same way, and every wrapper that deliberately hides
-	// GroupExecutor (an execute-only surface) to hide them all too. A
-	// wrapper that forwarded GroupExecutor but not ExecuteCountedWriteGroup
+	// sourcecypher.GroupExecutor (an execute-only surface) to hide them all too. A
+	// wrapper that forwarded sourcecypher.GroupExecutor but not ExecuteCountedWriteGroup
 	// would silently downgrade the #10938 code-call write to fail-closed
 	// with all tests green.
 	wantGroup        bool
@@ -72,7 +74,7 @@ type wrapperProbeFollowsGroupCase struct {
 	wantCountedWrite bool
 }
 
-// wrapperProbeFollowsGroupCases names every Executor-decorator type in this
+// wrapperProbeFollowsGroupCases names every sourcecypher.Executor-decorator type in this
 // package this table knows how to construct. TestWrapperProbeFollowsGroup
 // checks wantGroup == wantProbe for each row; the separate
 // TestWrapperProbeFollowsGroupTableCoversEveryExecuteGroupReceiver test scans
@@ -92,8 +94,8 @@ type wrapperProbeFollowsGroupCase struct {
 var wrapperProbeFollowsGroupCases = []wrapperProbeFollowsGroupCase{
 	{
 		name: "BackpressureExecutor",
-		build: func(inner fullyCapableExecutor) Executor {
-			return NewBackpressureExecutor(inner, 4, nil)
+		build: func(inner fullyCapableExecutor) sourcecypher.Executor {
+			return sourcecypher.NewBackpressureExecutor(inner, 4, nil)
 		},
 		wantGroup:        true,
 		wantProbe:        true,
@@ -102,8 +104,8 @@ var wrapperProbeFollowsGroupCases = []wrapperProbeFollowsGroupCase{
 	},
 	{
 		name: "ExecuteOnlyBackpressureExecutor",
-		build: func(inner fullyCapableExecutor) Executor {
-			return ExecuteOnlyBackpressureExecutor(NewBackpressureExecutor(inner, 4, nil))
+		build: func(inner fullyCapableExecutor) sourcecypher.Executor {
+			return sourcecypher.ExecuteOnlyBackpressureExecutor(sourcecypher.NewBackpressureExecutor(inner, 4, nil))
 		},
 		wantGroup:        false,
 		wantProbe:        false,
@@ -112,8 +114,8 @@ var wrapperProbeFollowsGroupCases = []wrapperProbeFollowsGroupCase{
 	},
 	{
 		name: "ExecuteOnlyExecutor",
-		build: func(inner fullyCapableExecutor) Executor {
-			return ExecuteOnlyExecutor{Inner: inner}
+		build: func(inner fullyCapableExecutor) sourcecypher.Executor {
+			return sourcecypher.ExecuteOnlyExecutor{Inner: inner}
 		},
 		wantGroup:        false,
 		wantProbe:        false,
@@ -122,8 +124,8 @@ var wrapperProbeFollowsGroupCases = []wrapperProbeFollowsGroupCase{
 	},
 	{
 		name: "InstrumentedExecutor",
-		build: func(inner fullyCapableExecutor) Executor {
-			return &InstrumentedExecutor{Inner: inner}
+		build: func(inner fullyCapableExecutor) sourcecypher.Executor {
+			return &sourcecypher.InstrumentedExecutor{Inner: inner}
 		},
 		wantGroup:        true,
 		wantProbe:        true,
@@ -132,8 +134,8 @@ var wrapperProbeFollowsGroupCases = []wrapperProbeFollowsGroupCase{
 	},
 	{
 		name: "RetryingExecutor",
-		build: func(inner fullyCapableExecutor) Executor {
-			return &RetryingExecutor{Inner: inner}
+		build: func(inner fullyCapableExecutor) sourcecypher.Executor {
+			return &cypherretry.RetryingExecutor{Inner: inner}
 		},
 		wantGroup:        true,
 		wantProbe:        true,
@@ -142,8 +144,8 @@ var wrapperProbeFollowsGroupCases = []wrapperProbeFollowsGroupCase{
 	},
 	{
 		name: "TimeoutExecutor",
-		build: func(inner fullyCapableExecutor) Executor {
-			return TimeoutExecutor{Inner: inner}
+		build: func(inner fullyCapableExecutor) sourcecypher.Executor {
+			return sourcecypher.TimeoutExecutor{Inner: inner}
 		},
 		wantGroup:        true,
 		wantProbe:        true,
@@ -153,11 +155,11 @@ var wrapperProbeFollowsGroupCases = []wrapperProbeFollowsGroupCase{
 }
 
 // TestWrapperProbeFollowsGroup is the static guard for the #5998 review F1
-// bug class: InstrumentedExecutor forwarded GroupExecutor but not
-// ProbeExecutor, which let the reducer's real backpressure-gated chain still
-// type-assert as ProbeExecutor at the top (every BackpressureExecutor always
+// bug class: sourcecypher.InstrumentedExecutor forwarded sourcecypher.GroupExecutor but not
+// sourcecypher.ProbeExecutor, which let the reducer's real backpressure-gated chain still
+// type-assert as sourcecypher.ProbeExecutor at the top (every sourcecypher.BackpressureExecutor always
 // implements the method) while the capability silently died at
-// InstrumentedExecutor in the middle -- undetectable by any single
+// sourcecypher.InstrumentedExecutor in the middle -- undetectable by any single
 // isolated wrapper's own unit tests. It checks wantGroup == wantProbe for
 // every row in wrapperProbeFollowsGroupCases, so a future wrapper that
 // forwards one capability but not the other fails HERE instead of shipping
@@ -170,23 +172,23 @@ func TestWrapperProbeFollowsGroup(t *testing.T) {
 			t.Parallel()
 
 			wrapped := tc.build(fullyCapableExecutor{})
-			_, gotGroup := wrapped.(GroupExecutor)
-			_, gotProbe := wrapped.(ProbeExecutor)
-			_, gotCount := wrapped.(CountProbeExecutor)
-			_, gotCountedWrite := wrapped.(CountedWriteExecutor)
-			_, gotCountedWriteGroup := wrapped.(CountedWriteGroupExecutor)
+			_, gotGroup := wrapped.(sourcecypher.GroupExecutor)
+			_, gotProbe := wrapped.(sourcecypher.ProbeExecutor)
+			_, gotCount := wrapped.(sourcecypher.CountProbeExecutor)
+			_, gotCountedWrite := wrapped.(sourcecypher.CountedWriteExecutor)
+			_, gotCountedWriteGroup := wrapped.(sourcecypher.CountedWriteGroupExecutor)
 
 			if gotGroup != gotProbe || gotProbe != gotCount || gotCount != gotCountedWrite || gotCountedWrite != gotCountedWriteGroup {
-				t.Fatalf("%s: GroupExecutor=%v, ProbeExecutor=%v, CountProbeExecutor=%v, CountedWriteExecutor=%v, CountedWriteGroupExecutor=%v -- Probe-follows-Group violated (writer.go's ProbeExecutor and CountProbeExecutor docs plus counted_write.go require these to match)", tc.name, gotGroup, gotProbe, gotCount, gotCountedWrite, gotCountedWriteGroup)
+				t.Fatalf("%s: sourcecypher.GroupExecutor=%v, sourcecypher.ProbeExecutor=%v, sourcecypher.CountProbeExecutor=%v, sourcecypher.CountedWriteExecutor=%v, sourcecypher.CountedWriteGroupExecutor=%v -- Probe-follows-Group violated (writer.go's sourcecypher.ProbeExecutor and sourcecypher.CountProbeExecutor docs plus counted_write.go require these to match)", tc.name, gotGroup, gotProbe, gotCount, gotCountedWrite, gotCountedWriteGroup)
 			}
 			if gotGroup != tc.wantGroup {
-				t.Errorf("%s: GroupExecutor exposed = %v, want %v", tc.name, gotGroup, tc.wantGroup)
+				t.Errorf("%s: sourcecypher.GroupExecutor exposed = %v, want %v", tc.name, gotGroup, tc.wantGroup)
 			}
 			if gotProbe != tc.wantProbe {
-				t.Errorf("%s: ProbeExecutor exposed = %v, want %v", tc.name, gotProbe, tc.wantProbe)
+				t.Errorf("%s: sourcecypher.ProbeExecutor exposed = %v, want %v", tc.name, gotProbe, tc.wantProbe)
 			}
 			if gotCount != tc.wantCount {
-				t.Errorf("%s: CountProbeExecutor exposed = %v, want %v", tc.name, gotCount, tc.wantCount)
+				t.Errorf("%s: sourcecypher.CountProbeExecutor exposed = %v, want %v", tc.name, gotCount, tc.wantCount)
 			}
 			if gotCountedWrite != tc.wantCountedWrite || gotCountedWriteGroup != tc.wantCountedWrite {
 				t.Errorf("%s: counted-write exposed = (%v, %v), want %v", tc.name, gotCountedWrite, gotCountedWriteGroup, tc.wantCountedWrite)

@@ -10,6 +10,7 @@ import (
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/inheritance"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
+	codecall "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/call"
 )
 
 func TestBuildInheritanceRowMapRoutesImplementsLabelScoped(t *testing.T) {
@@ -74,7 +75,7 @@ func TestBuildCodeCallRowMapRoutesInstantiates(t *testing.T) {
 		"relationship_type":  "INSTANTIATES",
 		"resolution_method":  "type_inferred",
 	}
-	cypher, rowMap, ok := buildCodeCallRowMap(payload, "parser/code-calls")
+	cypher, rowMap, ok := codecall.BuildRowMap(payload, "parser/code-calls")
 	if !ok {
 		t.Fatal("buildCodeCallRowMap ok = false, want true")
 	}
@@ -95,7 +96,7 @@ func TestBuildCodeCallRowMapRoutesInstantiatesCanonicalFallback(t *testing.T) {
 		"callee_entity_id":  "uid:class",
 		"relationship_type": "INSTANTIATES",
 	}
-	cypher, _, ok := buildCodeCallRowMap(payload, "parser/code-calls")
+	cypher, _, ok := codecall.BuildRowMap(payload, "parser/code-calls")
 	if !ok {
 		t.Fatal("buildCodeCallRowMap ok = false, want true")
 	}

@@ -91,13 +91,13 @@ func TestPropertyKeyedRelationshipMergesMatchKnownAllowList(t *testing.T) {
 	t.Parallel()
 
 	want := map[string]int{
-		"AFFECTED_BY":        1, // edge/writer/advisory_group.go -- registered (advisory_group row), package_id is the edge identity.
+		"AFFECTED_BY":        1, // edge/writer/advisory/group.go -- registered (advisory_group row), package_id is the edge identity.
 		"DECLARES_CODEOWNER": 1, // canonical/node/codeowners_edges.go -- gated, covered above.
 		"PINS_SUBMODULE":     1, // canonical/node/submodule_edges.go -- gated, covered above.
-		"TAINT_FLOWS_TO":     1, // code_interproc_evidence.go -- outside the registry scope.
-		"DERIVED_FROM":       1, // edge/writer/derived_from.go -- registered (derived_from row), identity held, not asserted here.
-		"PUBLISHES":          2, // edge/writer/provenance.go -- Package + PackageVersion targets; registered (publishes row).
-		"BUILT_FROM":         1, // edge/writer/provenance.go -- registered (built_from row), identity held, not asserted here.
+		"TAINT_FLOWS_TO":     1, // edge/writer/code/evidence/interproc.go -- outside the registry scope.
+		"DERIVED_FROM":       1, // edge/writer/provenance/derived_from.go -- registered (derived_from row), identity held, not asserted here.
+		"PUBLISHES":          2, // edge/writer/provenance/writer.go -- Package + PackageVersion targets; registered (publishes row).
+		"BUILT_FROM":         1, // edge/writer/provenance/writer.go -- registered (built_from row), identity held, not asserted here.
 		"RUNS_ON":            2, // canonical.go + canonical/node/relationships_edges.go -- shared deterministic identity.
 		"DEPENDS_ON":         2, // canonical.go -- workload dependency single-row and batched templates.
 	}
@@ -125,7 +125,26 @@ func scanPropertyKeyedRelationshipMergeTypes(t *testing.T) map[string]int {
 	// The canonical edge-domain families (DECLARES_CODEOWNER, PINS_SUBMODULE,
 	// one RUNS_ON) moved to the canonical/node leaf (#6694); their templates
 	// stay in this inventory for the same reason.
-	for _, dir := range []string{".", "edge/writer", "canonical/node"} {
+	for _, dir := range []string{
+		".",
+		"canonical/node",
+		"canonical/writer",
+		"crossplane",
+		"edge/writer",
+		"edge/writer/advisory",
+		"edge/writer/code/call",
+		"edge/writer/code/evidence",
+		"edge/writer/deployable",
+		"edge/writer/incident",
+		"edge/writer/kubernetes/correlation",
+		"edge/writer/observability",
+		"edge/writer/provenance",
+		"edge/writer/runtime/declaration",
+		"reconciliation",
+		"retirement",
+		"retry",
+		"tfstate",
+	} {
 		scanPropertyKeyedRelationshipMergeDir(t, fset, counts, dir)
 	}
 	return counts

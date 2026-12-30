@@ -12,7 +12,9 @@ import (
 	s3leaf "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/s3"
 	azureleaf "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/azure/relationship"
 	gcpleaf "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/gcp/relationship"
-	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	codeevidencewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/evidence"
+	incidentwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/incident"
+	obswriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/observability"
 )
 
 // TestNonUIDRetractsRouteThroughAutocommitExecute proves the whole-scope
@@ -64,7 +66,7 @@ func TestNonUIDRetractsRouteThroughAutocommitExecute(t *testing.T) {
 	t.Run("code-taint-evidence", func(t *testing.T) {
 		t.Parallel()
 		rec := &dispatchRouteRecorder{}
-		w := edgewriter.NewCodeTaintEvidenceWriter(rec, 0)
+		w := codeevidencewriter.NewCodeTaintEvidenceWriter(rec, 0)
 		if err := w.RetractCodeTaintEvidence(context.Background(), scopeIDs, gen, src); err != nil {
 			t.Fatalf("RetractCodeTaintEvidence: %v", err)
 		}
@@ -74,7 +76,7 @@ func TestNonUIDRetractsRouteThroughAutocommitExecute(t *testing.T) {
 	t.Run("stale-code-taint-evidence", func(t *testing.T) {
 		t.Parallel()
 		rec := &dispatchRouteRecorder{}
-		w := edgewriter.NewCodeTaintEvidenceWriter(rec, 0)
+		w := codeevidencewriter.NewCodeTaintEvidenceWriter(rec, 0)
 		if err := w.RetractStaleCodeTaintEvidence(context.Background(), "scope-1", gen, src, 100); err != nil {
 			t.Fatalf("RetractStaleCodeTaintEvidence: %v", err)
 		}
@@ -106,7 +108,7 @@ func TestNonUIDRetractsRouteThroughAutocommitExecute(t *testing.T) {
 	t.Run("incident-routing-evidence", func(t *testing.T) {
 		t.Parallel()
 		rec := &dispatchRouteRecorder{}
-		w := edgewriter.NewIncidentRoutingEvidenceWriter(rec, 0)
+		w := incidentwriter.NewIncidentRoutingEvidenceWriter(rec, 0)
 		if err := w.RetractIncidentRoutingEvidence(context.Background(), scopeIDs, gen, src); err != nil {
 			t.Fatalf("RetractIncidentRoutingEvidence: %v", err)
 		}
@@ -116,7 +118,7 @@ func TestNonUIDRetractsRouteThroughAutocommitExecute(t *testing.T) {
 	t.Run("observability-coverage-edges", func(t *testing.T) {
 		t.Parallel()
 		rec := &dispatchRouteRecorder{}
-		w := edgewriter.NewObservabilityCoverageEdgeWriter(rec, 0)
+		w := obswriter.NewObservabilityCoverageEdgeWriter(rec, 0)
 		if err := w.RetractObservabilityCoverageEdges(context.Background(), scopeIDs, gen, src); err != nil {
 			t.Fatalf("RetractObservabilityCoverageEdges: %v", err)
 		}

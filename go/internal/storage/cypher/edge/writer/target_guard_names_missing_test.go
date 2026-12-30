@@ -4,18 +4,53 @@
 package writer
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"testing"
+
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
+
+func validDeployableUnitRow() sharedintent.Row {
+	return sharedintent.Row{
+		IntentID:     "i-du-1",
+		RepositoryID: "repo-app",
+		GenerationID: "gen-1",
+		Payload: map[string]any{
+			"repo_id":             "repo-app",
+			"deployment_repo_id":  "repo-deploy",
+			"deployable_unit_key": "du-1",
+			"correlation_key":     "corr-1",
+			"confidence":          0.9,
+			"reason":              "test",
+		},
+	}
+}
+
+func verifyWriter(t *testing.T, exec sourcecypher.Executor) (*EdgeWriter, *sdkmetric.ManualReader, *bytes.Buffer) {
+	t.Helper()
+	instruments, reader := newStubMetrics(t)
+	var logs bytes.Buffer
+	w := NewEdgeWriter(exec, 0)
+	w.Instruments = instruments
+	w.Logger = slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	return w, reader, &logs
+}
+
+func verifyClassOf(err error) string {
+	class, _ := failureClassOf(err)
+	return class
+}
 
 // absentProbeExecutor is a write-guard fake that answers every presence
 // probe present except the ones absent reports as missing, so a test can

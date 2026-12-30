@@ -13,6 +13,7 @@ import (
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 )
@@ -136,7 +137,7 @@ func TestCanonicalFileWriterStatementsAllHaveProfiles(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			mat.FirstGeneration = tc.firstGeneration
 			exec := &profileRecordingExecutor{}
-			writer := sourcecypher.NewCanonicalNodeWriter(exec, 100, nil)
+			writer := canonicalwriter.NewCanonicalNodeWriter(exec, 100, nil)
 			if err := writer.Write(context.Background(), mat); err != nil {
 				t.Fatalf("Write() error = %v", err)
 			}

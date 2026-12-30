@@ -39,17 +39,17 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/cypher/edge/writer/advisory_group_live_test.go
+  - file: go/internal/storage/cypher/edge/writer/advisory/group_live_test.go
     tag: live_neo4j_answer_truth
     class: ci
     reason: "#10411 seeded Neo4j proof of the production AdvisoryGroupWriter reconcile: thin node plus exact AFFECTED_BY pairs by direct Cypher readback, idempotent replay under the advisory_group_id unique constraint, single-pair stale retract, absent-Repository edges write nothing, empty reconcile deletes the node (run-unique repository and group ids, cleanup on pass and fail); Neo4j-only because Neo4j is the supported backend; local -race run on neo4j:2026-community took 1.35 s package wall"
     backends: neo4j
-  - file: go/internal/storage/cypher/edge/writer/advisory_group_backend_live_test.go
+  - file: go/internal/storage/cypher/edge/writer/advisory/group_backend_live_test.go
     tag: live_neo4j_answer_truth
     class: ci
     reason: "#11161 seeded backend-agnostic proof of the production AdvisoryGroupWriter reconcile after the FOREACH-free rewrite: write plus exact pairs and node stamps by plain MATCH readback, idempotent replay with zero write stats, stamp update resync, stale retract, empty cleanup, and duplicate-tolerant parallel convergence through the production RetryingExecutor seam (run-unique repository and group ids, cleanup on pass and fail); Neo4j leg is the CI-blocking proof, NornicDB leg runs locally and skips the parallel phase there (NornicDB races concurrent same-id MERGE instead of serializing); local -race run on neo4j:2026-community took 1.50 s package wall"
     backends: neo4j
-  - file: go/internal/storage/cypher/edge/writer/advisory_group_impact_live_test.go
+  - file: go/internal/storage/cypher/edge/writer/advisory/group_impact_live_test.go
     tag: live_neo4j_answer_truth
     class: ci
     reason: "#12258 seeded Neo4j regression proof that the production AdvisoryGroupWriter edgeless and empty-reconcile deletes still remove an AdvisoryGroup that also carries AFFECTED_BY_IMAGE, AFFECTED_BY_WORKLOAD and REFERENCES_ADVISORY edges (DETACH DELETE; failed before the fix with ConstraintValidationFailed), run-unique ids, cleanup on pass and fail; Neo4j-only because Neo4j is the supported backend; local -race run took 0.10 s test wall, 1.90 s package wall"
@@ -69,7 +69,7 @@ tests:
     class: ci
     reason: "#12769 seeded Neo4j proof of generation-aware supply-chain graph fencing: newer generation on attempt 1 (token 1) supersedes older retried generation (token 2) across alerts, SBOMs and CI/CD; stale older-generation retry (token 2) and same-generation stale lease (token 1) are rejected and counted in WriteStats.FenceRejected for both updates and deletes; replay converges with zero stats; two generations at an identical (observed_at, token) resolve to the greater generation_id in either arrival order; run-unique ids, cleanup on pass and fail; Neo4j-only because Neo4j is the supported backend"
     backends: neo4j
-  - file: go/internal/storage/cypher/edge/writer/observability_topology_document_bridge_live_test.go
+  - file: go/internal/storage/cypher/edge/writer/observability/topology_document_bridge_live_test.go
     tag: live_neo4j_answer_truth
     class: ci
     reason: "#12263 F2a seeded Neo4j proof that the AlertRule-to-DocumentationDocument DOCUMENTED_IN bridge converges regardless of write order (document first or rule first), drops the old edge and binds the new document when the rule's runbook_url changes without re-projecting the document, leaves no edge when two documents share the URL, and stays isolated from the observability writer's own evidence; Neo4j-only matching canonical graph backend support; not run in the authoring lane (compile-checked only), first CI run is the measurement"
@@ -104,12 +104,12 @@ tests:
     class: scheduled
     reason: "#10411 criterion-9 queue-drain proof: production AdvisoryGroupProjectionEnqueuer into the production reducer queue, production claim (conflict-key partition), handler, ack until the queue drains empty, graph readback matches the qualifying winners; needs BOTH a disposable PostgreSQL (ESHU_POSTGRES_TEST_DSN) and Neo4j (ESHU_NEO4J_URI), which no single CI job provides today, so it runs in the scheduled live lane / on demand; local both-backend run took 0.18 s package wall"
     backends: neo4j
-  - file: go/internal/storage/cypher/edge/writer/runtime_declaration_live_test.go
+  - file: go/internal/storage/cypher/edge/writer/runtime/declaration/writer_live_test.go
     tag: live_neo4j_answer_truth
     class: ci
     reason: "#8816 seeded Neo4j proof of the runtime_declaration_projection handler over the production RuntimeDeclarationWriter: idempotent replay, in-place edit, full-generation and delta retracts, and 8 concurrent repositories sharing pin-file paths (run-unique repository ids, cleanup on pass and fail); Neo4j-only because Neo4j is the supported backend and the proof relies on its composite uniqueness constraint; local -race runs on neo4j:2026-community took 1.17-1.27 s package wall (3 runs)"
     backends: neo4j
-  - file: go/internal/storage/cypher/edge/writer/runtime_declaration_retract_live_test.go
+  - file: go/internal/storage/cypher/edge/writer/runtime/declaration/retract_live_test.go
     tag: live_neo4j_answer_truth
     class: ci
     reason: "#8816 seeded Neo4j retract edge cases for the runtime_declaration_projection handler and RuntimeDeclarationWriter: a delta that shrinks a pin file, a renamed pin file, a full generation after the last pin file is deleted (a foreign evidence_source node survives), and one path retract over two repositories with crossed path lists (run-unique repository ids, cleanup on pass and fail); Neo4j-only for the same reason as runtime_declaration_live_test.go; local -race run of all five runtime declaration live tests took 3.06 s package wall"

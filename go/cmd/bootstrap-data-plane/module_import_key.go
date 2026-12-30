@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/graph"
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cyphercanonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -107,7 +107,7 @@ RETURN count(*) AS repointed`
 // canonical nodes without a key, and IMPORTS edges on a semantic node. It is
 // the same statement bootstrap-index runs before it marks a schema it applied
 // itself, so both binaries refuse the marker on the same evidence.
-const moduleImportKeyVerifyCypher = sourcecypher.CanonicalModuleImportKeyPendingCypher
+const moduleImportKeyVerifyCypher = cyphercanonicalwriter.CanonicalModuleImportKeyPendingCypher
 
 // migrateModuleImportKeys runs the #8168 canonical Module migration on Neo4j:
 // collapse and key, re-point adopted IMPORTS, then verify. It runs after the
@@ -153,7 +153,7 @@ func migrateModuleImportKeys(ctx context.Context, runner search.Runner, logger *
 	if err != nil {
 		return fmt.Errorf("module import key verify: %w", err)
 	}
-	unkeyed, adopted, err := sourcecypher.ParseCanonicalModuleImportKeyPending(verify)
+	unkeyed, adopted, err := cyphercanonicalwriter.ParseCanonicalModuleImportKeyPending(verify)
 	if err != nil {
 		return fmt.Errorf("module import key verify: %w", err)
 	}

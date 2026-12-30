@@ -9,7 +9,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/group"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/dns"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloudflare"
-	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	cypherincidentwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/incident"
+	cypherobswriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/observability"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes/topology"
 )
 
@@ -36,13 +37,13 @@ var multiTypeDirectMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 	// against is the derivation source the drift guard reads.
 	"incident_routing_evidence": {
 		EdgeTypes: map[string]string{
-			"HAS_INTENDED_ROUTING": "intended routing edge (IncidentRoutingEvidenceWriter in edge/writer/incident_routing_evidence.go)",
-			"HAS_APPLIED_ROUTING":  "applied routing edge (IncidentRoutingEvidenceWriter in edge/writer/incident_routing_evidence.go)",
-			"HAS_LIVE_ROUTING":     "live routing edge (IncidentRoutingEvidenceWriter in edge/writer/incident_routing_evidence.go)",
+			"HAS_INTENDED_ROUTING": "intended routing edge (IncidentRoutingEvidenceWriter in edge/writer/incident/routing.go)",
+			"HAS_APPLIED_ROUTING":  "applied routing edge (IncidentRoutingEvidenceWriter in edge/writer/incident/routing.go)",
+			"HAS_LIVE_ROUTING":     "live routing edge (IncidentRoutingEvidenceWriter in edge/writer/incident/routing.go)",
 		},
 		RetractKind:    retractKindEvidenceNodeDetach,
-		RetractCypher:  edgewriter.RetractIncidentRoutingEvidenceCypher,
-		IdentityCypher: edgewriter.CanonicalIncidentRoutingEvidenceUpsertCypherFormat,
+		RetractCypher:  cypherincidentwriter.RetractIncidentRoutingEvidenceCypher,
+		IdentityCypher: cypherincidentwriter.CanonicalIncidentRoutingEvidenceUpsertCypherFormat,
 	},
 	// observability_coverage is a closed-vocabulary relAlternation family
 	// (#6228 split verdict, kind C): five AWS_COVERS_<signal> types named in
@@ -50,17 +51,17 @@ var multiTypeDirectMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 	// against is the derivation source the drift guard reads.
 	"observability_coverage": {
 		EdgeTypes: map[string]string{
-			"AWS_COVERS_alarm":           "alarm coverage edge (ObservabilityCoverageEdgeWriter in edge/writer/observability_coverage.go)",
-			"AWS_COVERS_composite_alarm": "composite alarm coverage edge (ObservabilityCoverageEdgeWriter in edge/writer/observability_coverage.go)",
-			"AWS_COVERS_dashboard":       "dashboard coverage edge (ObservabilityCoverageEdgeWriter in edge/writer/observability_coverage.go)",
-			"AWS_COVERS_log_group":       "log group coverage edge (ObservabilityCoverageEdgeWriter in edge/writer/observability_coverage.go)",
-			"AWS_COVERS_trace_sampling":  "trace sampling coverage edge (ObservabilityCoverageEdgeWriter in edge/writer/observability_coverage.go)",
+			"AWS_COVERS_alarm":           "alarm coverage edge (ObservabilityCoverageEdgeWriter in edge/writer/observability/coverage.go)",
+			"AWS_COVERS_composite_alarm": "composite alarm coverage edge (ObservabilityCoverageEdgeWriter in edge/writer/observability/coverage.go)",
+			"AWS_COVERS_dashboard":       "dashboard coverage edge (ObservabilityCoverageEdgeWriter in edge/writer/observability/coverage.go)",
+			"AWS_COVERS_log_group":       "log group coverage edge (ObservabilityCoverageEdgeWriter in edge/writer/observability/coverage.go)",
+			"AWS_COVERS_trace_sampling":  "trace sampling coverage edge (ObservabilityCoverageEdgeWriter in edge/writer/observability/coverage.go)",
 		},
-		RetractCypher: edgewriter.RetractObservabilityCoverageEdgesCypher,
+		RetractCypher: cypherobswriter.RetractObservabilityCoverageEdgesCypher,
 		RetractVariants: []string{
-			edgewriter.RetractObservabilityCoverageEdgesByUIDsCypher,
+			cypherobswriter.RetractObservabilityCoverageEdgesByUIDsCypher,
 		},
-		IdentityCypher: edgewriter.CanonicalObservabilityCoverageEdgeUpsertCypherFormat,
+		IdentityCypher: cypherobswriter.CanonicalObservabilityCoverageEdgeUpsertCypherFormat,
 	},
 	// security_group_sg_rule is a closed-vocabulary relAlternation family
 	// (#6228 split verdict, kind C): ALLOWS_INGRESS and ALLOWS_EGRESS named in

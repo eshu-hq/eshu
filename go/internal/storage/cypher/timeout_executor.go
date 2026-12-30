@@ -54,21 +54,15 @@ const (
 	transactionLockClientStoppedCode = "Neo.ClientError.Transaction.LockClientStopped"
 )
 
-// isTransactionTimedOut identifies the exact typed error a graph backend
-// emits after rolling back a transaction that reached its timeout: the graph backend
-// and Neo4j both report the client-configured status, and Neo4j reports the
-// server-configured status for db.transaction.timeout. In Neo4j both come from
-// the kernel's termination path, which rolls the transaction back rather than
-// committing it (KernelTransactionImplementation.closeTransaction checks
-// canCommit before commitTransaction). It is durable-queue retryable only
-// when its outer error chain preserves the known rollback outcome.
-func isTransactionTimedOut(err error) bool {
-	return transactionTimeoutCode(err) != ""
+// IsTransactionTimedOut identifies the exact typed error a graph backend
+// emits after rolling back a transaction that reached its timeout.
+func IsTransactionTimedOut(err error) bool {
+	return TransactionTimeoutCode(err) != ""
 }
 
-// transactionTimeoutCode returns the typed timeout status carried by err, or
+// TransactionTimeoutCode returns the typed timeout status carried by err, or
 // an empty string when err is not a transaction timeout.
-func transactionTimeoutCode(err error) string {
+func TransactionTimeoutCode(err error) string {
 	var neo4jErr *neo4jdriver.Neo4jError
 	if !errors.As(err, &neo4jErr) {
 		return ""
@@ -82,15 +76,11 @@ func transactionTimeoutCode(err error) string {
 	}
 }
 
-// lockClientStoppedRequeue returns a durable-queue retryable error when err
+// LockClientStoppedRequeue returns a durable-queue retryable error when err
 // is Neo4j's stopped-lock-client status with a known rollback outcome, and nil
-// otherwise. Every termination reason rolls the transaction back, so a queue
-// replay is safe in every group. It is not retried in place: after a timeout,
-// each in-place replay would wait another full timeout while the caller holds
-// its lease. A status nested in a connectivity error or a driver execution
-// limit has an unknown outer outcome and is left to the ordinary classifier.
-func lockClientStoppedRequeue(operation string, err error) error {
-	if hasUnknownTransactionOutcome(err) {
+// otherwise.
+func LockClientStoppedRequeue(operation string, err error) error {
+	if HasUnknownTransactionOutcome(err) {
 		return nil
 	}
 	var neo4jErr *neo4jdriver.Neo4jError

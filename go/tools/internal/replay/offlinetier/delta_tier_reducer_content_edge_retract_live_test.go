@@ -31,6 +31,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	codeevidencewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/evidence"
 )
 
 const (
@@ -238,7 +239,7 @@ func TestCodeInterprocTaintEdgeRetractGraphTruth(t *testing.T) {
 
 	seedContentEdgeNodes(ctx, t, exec)
 
-	writer := edgewriter.NewCodeInterprocEvidenceWriter(exec, 0)
+	writer := codeevidencewriter.NewCodeInterprocEvidenceWriter(exec, 0)
 	// The writer stamps scope, generation, and evidence source per call, so the
 	// in-scope and out-of-scope edges are written in separate calls, exactly as
 	// production writes one scope at a time.

@@ -18,6 +18,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloudflare"
 	materialized "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/materialized"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	incidentwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/incident"
+	obswriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/observability"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes/topology"
 )
 
@@ -313,9 +315,9 @@ func MaterializedEdgeDomainEdgeTypes(domain string) (map[string]struct{}, error)
 	case "repo_dependency":
 		return edgeTypeSet(materialized.RepoDependencyMaterializedEdgeTypes()), nil
 	case "incident_routing_evidence":
-		return edgeTypeSet(slotToTypeSet(edgewriter.IncidentRoutingEvidenceRelationshipTypes())), nil
+		return edgeTypeSet(slotToTypeSet(incidentwriter.IncidentRoutingEvidenceRelationshipTypes())), nil
 	case "observability_coverage":
-		return edgeTypeSet(edgewriter.ObservabilityCoverageRelationshipTypes()), nil
+		return edgeTypeSet(obswriter.ObservabilityCoverageRelationshipTypes()), nil
 	case "security_group_sg_rule":
 		return edgeTypeSet(group.SecurityGroupSGRuleRelationshipTypes()), nil
 	case "cloud_resource_container_image":

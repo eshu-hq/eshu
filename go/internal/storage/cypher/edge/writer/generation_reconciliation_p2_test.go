@@ -5,9 +5,8 @@ package writer
 
 import (
 	"context"
+	cyphercypherreconcile "github.com/eshu-hq/eshu/go/internal/storage/cypher/reconciliation"
 	"testing"
-
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
@@ -23,21 +22,21 @@ import (
 func TestRepairAnchorsYieldDomainRetractAnchorsNotEdgeKeys(t *testing.T) {
 	t.Parallel()
 
-	authoritative := []sourcecypher.AuthoritativePostgresGeneration{{
-		Identity:     sourcecypher.AcceptanceIdentity{ScopeID: "scope-1", AcceptanceUnitID: "repo-a", SourceRunID: "run-1"},
+	authoritative := []cyphercypherreconcile.AuthoritativePostgresGeneration{{
+		Identity:     cyphercypherreconcile.AcceptanceIdentity{ScopeID: "scope-1", AcceptanceUnitID: "repo-a", SourceRunID: "run-1"},
 		GenerationID: "gen-2",
 		ResolvedIDs:  resolvedIDSet("resolved-2"),
 	}}
-	graph := []sourcecypher.GraphDenormalizedEdge{{
+	graph := []cyphercypherreconcile.GraphDenormalizedEdge{{
 		EdgeKey:       "edge-gen1",
 		Domain:        reducercontract.DomainRepoDependency,
-		Identity:      sourcecypher.AcceptanceIdentity{ScopeID: "scope-1", AcceptanceUnitID: "repo-a", SourceRunID: "run-1"},
+		Identity:      cyphercypherreconcile.AcceptanceIdentity{ScopeID: "scope-1", AcceptanceUnitID: "repo-a", SourceRunID: "run-1"},
 		RetractAnchor: "repo-a",
 		GenerationID:  "gen-1",
 		ResolvedID:    "resolved-1",
 	}}
 
-	report := sourcecypher.ClassifyReconciliationDrift(authoritative, graph)
+	report := cyphercypherreconcile.ClassifyReconciliationDrift(authoritative, graph)
 
 	anchors := report.RepairAnchors()
 	got := anchors[reducercontract.DomainRepoDependency]
@@ -94,19 +93,19 @@ func TestRepairAnchorsYieldDomainRetractAnchorsNotEdgeKeys(t *testing.T) {
 func TestRepairAnchorsScopeAnchoredDomainUsesScopeID(t *testing.T) {
 	t.Parallel()
 
-	authoritative := []sourcecypher.AuthoritativePostgresGeneration{{
-		Identity:     sourcecypher.AcceptanceIdentity{ScopeID: "scope-doc", AcceptanceUnitID: "unit-doc", SourceRunID: "run-1"},
+	authoritative := []cyphercypherreconcile.AuthoritativePostgresGeneration{{
+		Identity:     cyphercypherreconcile.AcceptanceIdentity{ScopeID: "scope-doc", AcceptanceUnitID: "unit-doc", SourceRunID: "run-1"},
 		GenerationID: "gen-2",
 	}}
-	graph := []sourcecypher.GraphDenormalizedEdge{{
+	graph := []cyphercypherreconcile.GraphDenormalizedEdge{{
 		EdgeKey:       "edge-doc",
 		Domain:        reducercontract.DomainDocumentationEdges,
-		Identity:      sourcecypher.AcceptanceIdentity{ScopeID: "scope-doc", AcceptanceUnitID: "unit-doc", SourceRunID: "run-1"},
+		Identity:      cyphercypherreconcile.AcceptanceIdentity{ScopeID: "scope-doc", AcceptanceUnitID: "unit-doc", SourceRunID: "run-1"},
 		RetractAnchor: "section-scope-xyz",
 		GenerationID:  "gen-1",
 	}}
 
-	report := sourcecypher.ClassifyReconciliationDrift(authoritative, graph)
+	report := cyphercypherreconcile.ClassifyReconciliationDrift(authoritative, graph)
 
 	got := report.RepairAnchors()[reducercontract.DomainDocumentationEdges]
 	if len(got) != 1 || got[0] != "section-scope-xyz" {
@@ -123,25 +122,25 @@ func TestRepairAnchorsScopeAnchoredDomainUsesScopeID(t *testing.T) {
 func TestClassifyReconciliationDriftExactAcceptanceIdentityNoCollapse(t *testing.T) {
 	t.Parallel()
 
-	authoritative := []sourcecypher.AuthoritativePostgresGeneration{
+	authoritative := []cyphercypherreconcile.AuthoritativePostgresGeneration{
 		{
-			Identity:     sourcecypher.AcceptanceIdentity{ScopeID: "scope-A", AcceptanceUnitID: "repo-shared", SourceRunID: "run-A"},
+			Identity:     cyphercypherreconcile.AcceptanceIdentity{ScopeID: "scope-A", AcceptanceUnitID: "repo-shared", SourceRunID: "run-A"},
 			GenerationID: "gen-A2",
 			ResolvedIDs:  resolvedIDSet("resolved-A"),
 		},
 		{
-			Identity:     sourcecypher.AcceptanceIdentity{ScopeID: "scope-B", AcceptanceUnitID: "repo-shared", SourceRunID: "run-B"},
+			Identity:     cyphercypherreconcile.AcceptanceIdentity{ScopeID: "scope-B", AcceptanceUnitID: "repo-shared", SourceRunID: "run-B"},
 			GenerationID: "gen-B5",
 			ResolvedIDs:  resolvedIDSet("resolved-B"),
 		},
 	}
 
-	edges := []sourcecypher.GraphDenormalizedEdge{
+	edges := []cyphercypherreconcile.GraphDenormalizedEdge{
 		{
 			// Belongs to scope-A/run-A; its generation matches gen-A2 → in sync.
 			EdgeKey:       "edge-A",
 			Domain:        reducercontract.DomainRepoDependency,
-			Identity:      sourcecypher.AcceptanceIdentity{ScopeID: "scope-A", AcceptanceUnitID: "repo-shared", SourceRunID: "run-A"},
+			Identity:      cyphercypherreconcile.AcceptanceIdentity{ScopeID: "scope-A", AcceptanceUnitID: "repo-shared", SourceRunID: "run-A"},
 			RetractAnchor: "repo-shared",
 			GenerationID:  "gen-A2",
 			ResolvedID:    "resolved-A",
@@ -150,21 +149,21 @@ func TestClassifyReconciliationDriftExactAcceptanceIdentityNoCollapse(t *testing
 			// Belongs to scope-B/run-B; its generation matches gen-B5 → in sync.
 			EdgeKey:       "edge-B",
 			Domain:        reducercontract.DomainRepoDependency,
-			Identity:      sourcecypher.AcceptanceIdentity{ScopeID: "scope-B", AcceptanceUnitID: "repo-shared", SourceRunID: "run-B"},
+			Identity:      cyphercypherreconcile.AcceptanceIdentity{ScopeID: "scope-B", AcceptanceUnitID: "repo-shared", SourceRunID: "run-B"},
 			RetractAnchor: "repo-shared",
 			GenerationID:  "gen-B5",
 			ResolvedID:    "resolved-B",
 		},
 	}
 
-	report := sourcecypher.ClassifyReconciliationDrift(authoritative, edges)
+	report := cyphercypherreconcile.ClassifyReconciliationDrift(authoritative, edges)
 
 	// If the views collapsed by acceptance_unit_id, one of these edges would be
 	// classified against the wrong generation and falsely retracted.
 	if !report.Converged() {
 		t.Fatalf("exact-key edges must both be in sync; collapse produced drift, counts=%v", report.Counts)
 	}
-	if got := report.Counts[sourcecypher.ReconciliationDriftInSync]; got != 2 {
+	if got := report.Counts[cyphercypherreconcile.ReconciliationDriftInSync]; got != 2 {
 		t.Fatalf("in_sync count = %d, want 2 (no collapse)", got)
 	}
 }
@@ -176,24 +175,24 @@ func TestClassifyReconciliationDriftExactAcceptanceIdentityNoCollapse(t *testing
 func TestClassifyReconciliationDriftExactKeyDetectsScopeSpecificDrift(t *testing.T) {
 	t.Parallel()
 
-	authoritative := []sourcecypher.AuthoritativePostgresGeneration{
+	authoritative := []cyphercypherreconcile.AuthoritativePostgresGeneration{
 		{
-			Identity:     sourcecypher.AcceptanceIdentity{ScopeID: "scope-A", AcceptanceUnitID: "repo-shared", SourceRunID: "run-A"},
+			Identity:     cyphercypherreconcile.AcceptanceIdentity{ScopeID: "scope-A", AcceptanceUnitID: "repo-shared", SourceRunID: "run-A"},
 			GenerationID: "gen-A2",
 			ResolvedIDs:  resolvedIDSet("resolved-A"),
 		},
 		{
-			Identity:     sourcecypher.AcceptanceIdentity{ScopeID: "scope-B", AcceptanceUnitID: "repo-shared", SourceRunID: "run-B"},
+			Identity:     cyphercypherreconcile.AcceptanceIdentity{ScopeID: "scope-B", AcceptanceUnitID: "repo-shared", SourceRunID: "run-B"},
 			GenerationID: "gen-B5",
 			ResolvedIDs:  resolvedIDSet("resolved-B"),
 		},
 	}
 
-	edges := []sourcecypher.GraphDenormalizedEdge{
+	edges := []cyphercypherreconcile.GraphDenormalizedEdge{
 		{
 			EdgeKey:       "edge-A-ok",
 			Domain:        reducercontract.DomainRepoDependency,
-			Identity:      sourcecypher.AcceptanceIdentity{ScopeID: "scope-A", AcceptanceUnitID: "repo-shared", SourceRunID: "run-A"},
+			Identity:      cyphercypherreconcile.AcceptanceIdentity{ScopeID: "scope-A", AcceptanceUnitID: "repo-shared", SourceRunID: "run-A"},
 			RetractAnchor: "repo-shared",
 			GenerationID:  "gen-A2",
 			ResolvedID:    "resolved-A",
@@ -202,25 +201,25 @@ func TestClassifyReconciliationDriftExactKeyDetectsScopeSpecificDrift(t *testing
 			// scope-B slice stale: graph holds gen-B4, authoritative is gen-B5.
 			EdgeKey:       "edge-B-stale",
 			Domain:        reducercontract.DomainRepoDependency,
-			Identity:      sourcecypher.AcceptanceIdentity{ScopeID: "scope-B", AcceptanceUnitID: "repo-shared", SourceRunID: "run-B"},
+			Identity:      cyphercypherreconcile.AcceptanceIdentity{ScopeID: "scope-B", AcceptanceUnitID: "repo-shared", SourceRunID: "run-B"},
 			RetractAnchor: "repo-shared",
 			GenerationID:  "gen-B4",
 			ResolvedID:    "resolved-B",
 		},
 	}
 
-	report := sourcecypher.ClassifyReconciliationDrift(authoritative, edges)
+	report := cyphercypherreconcile.ClassifyReconciliationDrift(authoritative, edges)
 
-	if got := report.Counts[sourcecypher.ReconciliationDriftInSync]; got != 1 {
+	if got := report.Counts[cyphercypherreconcile.ReconciliationDriftInSync]; got != 1 {
 		t.Fatalf("in_sync count = %d, want 1", got)
 	}
-	if got := report.Counts[sourcecypher.ReconciliationDriftStaleGeneration]; got != 1 {
+	if got := report.Counts[cyphercypherreconcile.ReconciliationDriftStaleGeneration]; got != 1 {
 		t.Fatalf("stale_generation count = %d, want 1", got)
 	}
-	if report.Findings[0].Class != sourcecypher.ReconciliationDriftInSync {
+	if report.Findings[0].Class != cyphercypherreconcile.ReconciliationDriftInSync {
 		t.Fatalf("scope-A edge class = %q, want in_sync", report.Findings[0].Class)
 	}
-	if report.Findings[1].Class != sourcecypher.ReconciliationDriftStaleGeneration {
+	if report.Findings[1].Class != cyphercypherreconcile.ReconciliationDriftStaleGeneration {
 		t.Fatalf("scope-B edge class = %q, want stale_generation", report.Findings[1].Class)
 	}
 }

@@ -4,9 +4,15 @@
 package writer
 
 import (
+	"context"
+
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/contract/intent"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
+	codecall "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/call"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/deployable"
 )
 
 // buildHandlesRouteRowMap converts a handles_route intent payload into the flat
@@ -42,14 +48,7 @@ func buildHandlesRouteRowMap(
 // routability rule shared by the upsert row map and the #8283 post-write
 // verification, so verification probes exactly the rows the write sent.
 func deployableUnitRowEndpoints(payload map[string]any) (repoID, deploymentRepoID string, routable bool) {
-	repoID = sourcecypher.PayloadString(payload, "repo_id")
-	deploymentRepoID = sourcecypher.PayloadString(payload, "deployment_repo_id")
-	if repoID == "" || deploymentRepoID == "" ||
-		sourcecypher.PayloadString(payload, "deployable_unit_key") == "" ||
-		sourcecypher.PayloadString(payload, "correlation_key") == "" {
-		return "", "", false
-	}
-	return repoID, deploymentRepoID, true
+	return deployable.RowEndpoints(payload)
 }
 
 func buildDeployableUnitCorrelationRowMap(
@@ -84,4 +83,60 @@ func buildDeployableUnitCorrelationRowMap(
 		"rule_pack":           sourcecypher.PayloadString(payload, "rule_pack"),
 		"reason":              sourcecypher.PayloadString(payload, "reason"),
 	}, true
+}
+
+func (w *EdgeWriter) codeCallBatchConfig() codecall.BatchConfig {
+	return codecall.BatchConfig{
+		Executor:       w.executor,
+		BatchSize:      w.batchSizeForDomain(reducercontract.DomainCodeCalls),
+		GroupBatchSize: w.groupBatchSizeForDomain(reducercontract.DomainCodeCalls),
+		Instruments:    w.Instruments,
+		Logger:         w.Logger,
+		Annotate:       annotateEdgeStatementSummaries,
+		CaptureStubs:   captureRepositoryStubs,
+		OnUnitComplete: func(ctx context.Context, domain, evidenceSource, mode string, stubs *sourcecypher.WriteCountsCollector, totalRows, writtenRows, droppedRows, routes, bs, groupSize int, duration float64, stmts []sourcecypher.Statement, recordGrouped, recordCodeCall bool) {
+			w.reportRepositoryStubs(ctx, domain, evidenceSource, stubs, stmts)
+			if recordGrouped {
+				w.recordGroupedWrite(ctx, domain, mode, duration, stmts)
+			}
+			w.logSharedEdgeWrite(domain, evidenceSource, mode, totalRows, writtenRows, droppedRows, routes, bs, groupSize, duration, stmts)
+			if recordCodeCall {
+				w.recordCodeCallBatch(ctx, duration)
+			}
+		},
+	}
+}
+
+// VerifyDeployableUnitEdges proves every routable admitted
+// CORRELATES_DEPLOYABLE_UNIT row is present in the graph after WriteEdges
+// returned (#8283, verified success). It implements
+// contractwrite.DeployableUnitEdgeVerifier by delegating to the deployable leaf.
+func (w *EdgeWriter) VerifyDeployableUnitEdges(
+	ctx context.Context,
+	rows []sharedintent.Row,
+	evidenceSource string,
+) error {
+	err := deployable.VerifyEdges(ctx, deployable.VerifyConfig{
+		Executor:    w.executor,
+		Instruments: w.Instruments,
+		Logger:      w.Logger,
+	}, rows, evidenceSource)
+	switch typed := err.(type) {
+	case *deployable.MissingTargetError:
+		return &targetMissingError{
+			domain:         typed.Domain,
+			batchRows:      typed.BatchRows,
+			sampleRepoID:   typed.SampleRepoID,
+			sampleIntentID: typed.SampleIntentID,
+		}
+	case *deployable.ProbeError:
+		return &targetProbeError{
+			domain:         typed.Domain,
+			batchRows:      typed.BatchRows,
+			sampleIntentID: typed.SampleIntentID,
+			err:            typed.Err,
+		}
+	default:
+		return err
+	}
 }

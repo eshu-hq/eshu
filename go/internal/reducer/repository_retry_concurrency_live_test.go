@@ -16,6 +16,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
+	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 )
 
 // #7285 concurrency matrix, live. Row 7 (a B1 retract racing a same-scope
@@ -60,7 +62,7 @@ func TestLiveRepositoryRetryInterleavedWithWorkloadMaterialization(t *testing.T)
 			live.seedReducerEdges(ctx, t)
 
 			hook := func() { live.materializeRetryWorkloads(ctx, t) }
-			sequential := live.backendWriter(cypher.NewCanonicalNodeWriter(phaseHookExecutor{
+			sequential := live.backendWriter(canonicalwriter.NewCanonicalNodeWriter(phaseHookExecutor{
 				inner: live.exec, phase: phase, hook: hook, once: &sync.Once{},
 			}, 500, nil))
 			live.write(ctx, t, sequential, live.materialization(retryFixtureRepo, "gen-1", false))
@@ -145,7 +147,7 @@ func TestLiveRepositoryZombieAttemptKeepsReducerEdges(t *testing.T) {
 // (#7304 CI: TransactionCommitFailed, "UNIQUE on Repository.[id] ... already
 // exists"). Production never surfaces this as a failure: every canonical
 // writer and reducer executor is wired through a persistent
-// *cypher.RetryingExecutor (cmd/reducer/executor_adapters.go,
+// *cypherretry.RetryingExecutor (cmd/reducer/executor_adapters.go,
 // cmd/projector/executor_wiring.go), which classifies a MERGE-shaped
 // commit-time UNIQUE conflict as retryable and replays the statement
 // in-process; if that local budget is exhausted, the wrapped error still
@@ -155,7 +157,7 @@ func TestLiveRepositoryZombieAttemptKeepsReducerEdges(t *testing.T) {
 // path uses -- see internal/projector/failure/dead_letter_triage.go).
 //
 // This test asserts that exact contract instead of assuming a clean commit:
-// every session runs through the same *cypher.RetryingExecutor production
+// every session runs through the same *cypherretry.RetryingExecutor production
 // wires, and a session whose local retries are exhausted must still be
 // classified retryable before this test performs one more bounded
 // durable-replay of that session's write, mirroring the queue requeue. A
@@ -168,13 +170,13 @@ func TestLiveRepositoryFirstCreationMergeRaceKeepsOneNode(t *testing.T) {
 	writer := live.writerShapes()["atomic_group"]
 	live.write(ctx, t, writer, live.materialization(retryFixtureOther, "gen-1", true))
 
-	// retryingExec mirrors the persistent *cypher.RetryingExecutor production
+	// retryingExec mirrors the persistent *cypherretry.RetryingExecutor production
 	// wires around every canonical/reducer write: it classifies and replays a
 	// MERGE-shaped commit-time UNIQUE conflict in-process, with the same
 	// classifier the projector's requeue decision (failure.IsRetryable) relies
 	// on, before this test's own durable-replay loop below ever runs.
-	retryingExec := &cypher.RetryingExecutor{Inner: live.exec}
-	retryWriter := cypher.NewCanonicalNodeWriter(retryingExec, 500, nil)
+	retryingExec := &cypherretry.RetryingExecutor{Inner: live.exec}
+	retryWriter := canonicalwriter.NewCanonicalNodeWriter(retryingExec, 500, nil)
 
 	const sessions = 50
 	const maxDurableReplays = 5

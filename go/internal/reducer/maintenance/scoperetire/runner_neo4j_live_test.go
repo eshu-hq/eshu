@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/scoperetire"
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cypherretirement "github.com/eshu-hq/eshu/go/internal/storage/cypher/retirement"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
@@ -55,7 +55,7 @@ type liveNeo4jRetractor struct {
 }
 
 func (r liveNeo4jRetractor) RetractScope(ctx context.Context, scopeID string, batchSize int) (scoperetire.GraphResult, error) {
-	res, err := sourcecypher.RetractStandaloneScope(ctx, r.runner, scopeID, batchSize)
+	res, err := cypherretirement.RetractStandaloneScope(ctx, r.runner, scopeID, batchSize)
 	if err != nil {
 		return scoperetire.GraphResult{}, err
 	}

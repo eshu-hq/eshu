@@ -5,12 +5,11 @@ package main
 
 import (
 	"context"
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"os"
 	"strings"
 	"testing"
-
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 // TestOpenIngesterCanonicalWriterWiresTerraformStateResolversLive drives the
@@ -70,9 +69,9 @@ func TestOpenIngesterCanonicalWriterWiresTerraformStateResolversLive(t *testing.
 		}
 	})
 
-	canonicalWriter, ok := writer.(*sourcecypher.CanonicalNodeWriter)
+	canonicalWriter, ok := writer.(*canonicalwriter.CanonicalNodeWriter)
 	if !ok {
-		t.Fatalf("openIngesterCanonicalWriter() writer type = %T, want *sourcecypher.CanonicalNodeWriter", writer)
+		t.Fatalf("openIngesterCanonicalWriter() writer type = %T, want *canonicalwriter.CanonicalNodeWriter", writer)
 	}
 
 	ownershipWired, configMatchWired := canonicalWriter.TerraformStateResolversConfigured()

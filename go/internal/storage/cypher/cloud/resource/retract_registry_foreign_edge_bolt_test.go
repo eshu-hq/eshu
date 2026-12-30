@@ -9,7 +9,9 @@ import (
 	"testing"
 
 	groupleaf "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/group"
-	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	codeevidencewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/evidence"
+	incidentwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/incident"
+	obswriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/observability"
 )
 
 // DSN-gated live proofs for the #6228 retract-registry contract
@@ -274,7 +276,7 @@ func TestLiveObservabilityCoverageRetractSparesForeignType(t *testing.T) {
 	seedEdge(sibObsUID, sibTgtUID, "AWS_COVERS_dashboard", scopeID, sibSource)
 
 	executor := &boltTestExecutor{runner: runner}
-	writer := edgewriter.NewObservabilityCoverageEdgeWriter(executor, 0)
+	writer := obswriter.NewObservabilityCoverageEdgeWriter(executor, 0)
 	if err := writer.RetractObservabilityCoverageEdges(ctx, []string{scopeID}, "gen-2", source); err != nil {
 		t.Fatalf("RetractObservabilityCoverageEdges returned error: %v", err)
 	}
@@ -357,7 +359,7 @@ func TestLiveCodeTaintEvidenceRetractScopesToSourceAndScope(t *testing.T) {
 	}
 
 	executor := &boltTestExecutor{runner: runner}
-	writer := edgewriter.NewCodeTaintEvidenceWriter(executor, 0)
+	writer := codeevidencewriter.NewCodeTaintEvidenceWriter(executor, 0)
 	if err := writer.RetractCodeTaintEvidence(ctx, []string{scopeA}, "gen-2", sourceS); err != nil {
 		t.Fatalf("RetractCodeTaintEvidence returned error: %v", err)
 	}
@@ -431,7 +433,7 @@ func TestLiveIncidentRoutingEvidenceRetractScopesToSourceAndScope(t *testing.T) 
 	seedPair("sibscope", scopeB, sourceS)
 
 	executor := &boltTestExecutor{runner: runner}
-	writer := edgewriter.NewIncidentRoutingEvidenceWriter(executor, 0)
+	writer := incidentwriter.NewIncidentRoutingEvidenceWriter(executor, 0)
 	if err := writer.RetractIncidentRoutingEvidence(ctx, []string{scopeA}, "gen-2", sourceS); err != nil {
 		t.Fatalf("RetractIncidentRoutingEvidence returned error: %v", err)
 	}

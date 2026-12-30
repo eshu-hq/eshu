@@ -21,6 +21,11 @@ import (
 	retirementrunner "github.com/eshu-hq/eshu/go/internal/reducer/retirement/runner"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	codeevidencewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/evidence"
+	incidentwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/incident"
+	provenancewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/provenance"
+	runtimedeclwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/runtime/declaration"
+	cyphercypherretirement "github.com/eshu-hq/eshu/go/internal/storage/cypher/retirement"
 )
 
 // captureExecutor records every statement the adapter's real writers
@@ -123,10 +128,10 @@ func testDeps(exec *captureExecutor) graphadapter.Deps {
 		EdgeWriter:         edgewriter.NewEdgeWriter(exec, 0),
 		Executor:           exec,
 		SharedEvidence:     "finalization/workloads",
-		TaintWriter:        edgewriter.NewCodeTaintEvidenceWriter(exec, 0),
-		RuntimeDeclaration: edgewriter.NewRuntimeDeclarationWriter(exec, 0),
-		IncidentRouting:    edgewriter.NewIncidentRoutingEvidenceWriter(exec, 0),
-		Provenance:         edgewriter.NewProvenanceEdgeWriter(exec, 0),
+		TaintWriter:        codeevidencewriter.NewCodeTaintEvidenceWriter(exec, 0),
+		RuntimeDeclaration: runtimedeclwriter.NewRuntimeDeclarationWriter(exec, 0),
+		IncidentRouting:    incidentwriter.NewIncidentRoutingEvidenceWriter(exec, 0),
+		Provenance:         provenancewriter.NewProvenanceEdgeWriter(exec, 0),
 	}
 }
 
@@ -376,8 +381,8 @@ func TestAdapterStatementsExecuteAndCensus(t *testing.T) {
 	}
 	reader.err = nil
 	// RootReads parses shared repo ids and nested paths, skipping junk.
-	sharedQ, _ := sourcecypher.RetirementSharedRootQuery("repo-1", "/repo/one")
-	nestedQ, _, _ := sourcecypher.RetirementNestedRootsQuery("repo-1", "/repo/one")
+	sharedQ, _ := cyphercypherretirement.RetirementSharedRootQuery("repo-1", "/repo/one")
+	nestedQ, _, _ := cyphercypherretirement.RetirementNestedRootsQuery("repo-1", "/repo/one")
 	reader.byQ = map[string][]map[string]any{
 		sharedQ: {{"repo_id": "repo-live"}, {"repo_id": ""}, {"other": 1}},
 		nestedQ: {{"path": "/repo/one/nested"}, {"path": ""}},

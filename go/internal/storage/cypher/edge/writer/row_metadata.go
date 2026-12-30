@@ -6,9 +6,11 @@ package writer
 import (
 	"crypto/sha1" // #nosec G505 -- non-cryptographic stable artifact ID digest, not a security primitive
 	"encoding/hex"
+	"fmt"
 	"strings"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	codecall "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/call"
 
 	sharedintent "github.com/eshu-hq/eshu/go/internal/contract/intent"
 )
@@ -142,4 +144,78 @@ func repoEvidenceArtifactID(resolvedID string, evidenceKind string, path string,
 	identity := append([]string{resolvedID, evidenceKind, path, matchedValue}, identitySuffix...)
 	hash := sha1.Sum([]byte(strings.Join(identity, "\x00"))) // #nosec G401 -- non-cryptographic stable evidence artifact ID, not a security primitive
 	return "evidence-artifact:" + hex.EncodeToString(hash[:8])
+}
+
+func annotateEdgeStatementSummaries(domain string, cypher string, stmts []sourcecypher.Statement) {
+	for index := range stmts {
+		rowCount, _ := sourcecypher.StatementRowsCount(stmts[index])
+		summary := edgeStatementSummary(domain, cypher, rowCount)
+		if summary == "" {
+			continue
+		}
+		if stmts[index].Parameters == nil {
+			stmts[index].Parameters = make(map[string]any)
+		}
+		stmts[index].Parameters[sourcecypher.StatementMetadataSummaryKey] = summary
+	}
+}
+
+func edgeStatementSummary(domain string, cypher string, rowCount int) string {
+	switch domain {
+	case "code_calls":
+		relationship := codecall.RelationshipSummary(cypher)
+		source := edgeEndpointSummary(cypher, "source")
+		target := edgeEndpointSummary(cypher, "target")
+		return fmt.Sprintf(
+			"domain=code_calls relationship=%s source=%s target=%s rows=%d",
+			relationship,
+			source,
+			target,
+			rowCount,
+		)
+	case "inheritance_edges":
+		relationship := inheritanceRelationshipSummary(cypher)
+		child := edgeEndpointSummary(cypher, "child")
+		parent := edgeEndpointSummary(cypher, "parent")
+		return fmt.Sprintf(
+			"domain=inheritance_edges relationship=%s child=%s parent=%s rows=%d",
+			relationship,
+			child,
+			parent,
+			rowCount,
+		)
+	default:
+		return ""
+	}
+}
+
+func inheritanceRelationshipSummary(cypher string) string {
+	switch {
+	case strings.Contains(cypher, "rel:OVERRIDES"):
+		return "OVERRIDES"
+	case strings.Contains(cypher, "rel:ALIASES"):
+		return "ALIASES"
+	case strings.Contains(cypher, "rel:IMPLEMENTS"):
+		return "IMPLEMENTS"
+	default:
+		return "INHERITS"
+	}
+}
+
+func edgeEndpointSummary(cypher string, endpoint string) string {
+	marker := "MATCH (" + endpoint + ":"
+	start := strings.Index(cypher, marker)
+	if start < 0 {
+		return "unknown"
+	}
+	start += len(marker)
+	remainder := cypher[start:]
+	end := strings.Index(remainder, " ")
+	if end < 0 {
+		end = strings.Index(remainder, "{")
+	}
+	if end < 0 {
+		return "unknown"
+	}
+	return remainder[:end]
 }

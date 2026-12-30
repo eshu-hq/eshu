@@ -11,6 +11,7 @@ import (
 	"time"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
@@ -81,7 +82,7 @@ func TestCrossRepoRunsOnAtomicGroupReplaysCommitConflicts(t *testing.T) {
 	for _, test := range conflicts {
 		t.Run(test.name, func(t *testing.T) {
 			inner := &runsOnEdgeConflictExecutor{conflict: test.err, legacyPresent: true}
-			writer := NewEdgeWriter(&sourcecypher.RetryingExecutor{
+			writer := NewEdgeWriter(&cypherretry.RetryingExecutor{
 				Inner:      inner,
 				MaxRetries: 1,
 				BaseDelay:  time.Millisecond,

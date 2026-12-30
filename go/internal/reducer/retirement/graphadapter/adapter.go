@@ -26,6 +26,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	codeevidencewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/evidence"
+	incidentwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/incident"
+	provenancewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/provenance"
+	runtimedeclwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/runtime/declaration"
+	cyphercypherretirement "github.com/eshu-hq/eshu/go/internal/storage/cypher/retirement"
 )
 
 // Evidence sources whose owning reducer handler keeps its constant
@@ -66,11 +71,11 @@ type Deps struct {
 	Executor           sourcecypher.Executor
 	Reader             readport.GraphQuery
 	SemanticWriter     semantic.EntityWriter
-	TaintWriter        *edgewriter.CodeTaintEvidenceWriter
+	TaintWriter        *codeevidencewriter.CodeTaintEvidenceWriter
 	TaintLedger        TaintLedger
-	RuntimeDeclaration *edgewriter.RuntimeDeclarationWriter
-	IncidentRouting    *edgewriter.IncidentRoutingEvidenceWriter
-	Provenance         *edgewriter.ProvenanceEdgeWriter
+	RuntimeDeclaration *runtimedeclwriter.RuntimeDeclarationWriter
+	IncidentRouting    *incidentwriter.IncidentRoutingEvidenceWriter
+	Provenance         *provenancewriter.ProvenanceEdgeWriter
 	Platform           *reducer.InfrastructurePlatformMaterializer
 	SharedEvidence     string
 }
@@ -269,19 +274,19 @@ func (a Adapter) StatementsFor(step string, in retirementrunner.GraphStepInputs)
 	}
 	switch step {
 	case retirementrunner.StepG5Canonical:
-		return many(sourcecypher.BuildRetirementCanonicalNodeRetractStatements(in.RepoID, in.RetirementID))
+		return many(cyphercypherretirement.BuildRetirementCanonicalNodeRetractStatements(in.RepoID, in.RetirementID))
 	case retirementrunner.StepG5File:
-		return one(sourcecypher.BuildRetirementFileRetractStatement(in.RepoID))
+		return one(cyphercypherretirement.BuildRetirementFileRetractStatement(in.RepoID))
 	case retirementrunner.StepG5Workload:
-		return many(sourcecypher.BuildRetirementWorkloadRetractStatements(in.RepoID))
+		return many(cyphercypherretirement.BuildRetirementWorkloadRetractStatements(in.RepoID))
 	case retirementrunner.StepG5ScopeNodes:
-		return many(sourcecypher.BuildRetirementScopeNodeRetractStatements(in.ScopeIDs))
+		return many(cyphercypherretirement.BuildRetirementScopeNodeRetractStatements(in.ScopeIDs))
 	case retirementrunner.StepG5RepoOutgoingEdges:
-		return many(sourcecypher.BuildRetirementRepositoryOutgoingEdgeRetractStatements(in.RepoID))
+		return many(cyphercypherretirement.BuildRetirementRepositoryOutgoingEdgeRetractStatements(in.RepoID))
 	case retirementrunner.StepG5Parameter:
-		return one(sourcecypher.BuildRetirementParameterRetractStatement(in.RepoRoot, in.NestedRoots))
+		return one(cyphercypherretirement.BuildRetirementParameterRetractStatement(in.RepoRoot, in.NestedRoots))
 	case retirementrunner.StepG6Demote:
-		return one(sourcecypher.BuildRetirementRepositoryDemoteStatement(in.RepoID, in.RetirementID))
+		return one(cyphercypherretirement.BuildRetirementRepositoryDemoteStatement(in.RepoID, in.RetirementID))
 	default:
 		return nil, fmt.Errorf("repository retirement graph retract: no statements wired for step %q", step)
 	}
@@ -311,7 +316,7 @@ func (a Adapter) RootReads(ctx context.Context, repoID, root string) ([]string, 
 	if a.deps.Reader == nil {
 		return nil, nil, fmt.Errorf("repository retirement graph retract: graph reader is not wired")
 	}
-	sharedQuery, sharedParams := sourcecypher.RetirementSharedRootQuery(repoID, root)
+	sharedQuery, sharedParams := cyphercypherretirement.RetirementSharedRootQuery(repoID, root)
 	sharedRows, err := a.deps.Reader.Run(ctx, sharedQuery, sharedParams)
 	if err != nil {
 		return nil, nil, sourcecypher.WrapRetryableNeo4jError(
@@ -323,7 +328,7 @@ func (a Adapter) RootReads(ctx context.Context, repoID, root string) ([]string, 
 			shared = append(shared, id)
 		}
 	}
-	nestedQuery, nestedParams, err := sourcecypher.RetirementNestedRootsQuery(repoID, root)
+	nestedQuery, nestedParams, err := cyphercypherretirement.RetirementNestedRootsQuery(repoID, root)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -343,7 +348,7 @@ func (a Adapter) RootReads(ctx context.Context, repoID, root string) ([]string, 
 
 // CensusArms builds the anchored 2z residue-census arms for in.
 func (a Adapter) CensusArms(in retirementrunner.GraphStepInputs, includeParameters bool) ([]retirementrunner.GraphStatement, error) {
-	checks, err := sourcecypher.BuildRetirementResidueCensus(
+	checks, err := cyphercypherretirement.BuildRetirementResidueCensus(
 		in.RepoID, in.RepoRoot, in.NestedRoots, in.ScopeIDs, includeParameters)
 	if err != nil {
 		return nil, err

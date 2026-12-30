@@ -84,17 +84,37 @@ func BuildRetractWorkloadDependencyEdges(repoIDs []string, evidenceSource string
 	}
 }
 
+// WrapNodeEdgeParts maps canonical/node leaf parts onto executable Statements.
+func WrapNodeEdgeParts(parts []node.Part) []Statement {
+	if len(parts) == 0 {
+		return nil
+	}
+	stmts := make([]Statement, 0, len(parts))
+	for _, part := range parts {
+		operation := OperationCanonicalUpsert
+		if part.IsRetract {
+			operation = OperationCanonicalRetract
+		}
+		stmts = append(stmts, Statement{
+			Operation:  operation,
+			Cypher:     part.Cypher,
+			Parameters: part.Parameters,
+		})
+	}
+	return stmts
+}
+
 // BuildRetractCodeCallEdgeStatements builds per-source-label code-intel edge
 // retraction statements for all source entities owned by the given repositories.
 func BuildRetractCodeCallEdgeStatements(repoIDs []string, evidenceSource string) []Statement {
-	return wrapNodeEdgeParts(node.BuildCodeCallRetractParts("repo_id", "repo_ids", repoIDs, evidenceSource))
+	return WrapNodeEdgeParts(node.BuildCodeCallRetractParts("repo_id", "repo_ids", repoIDs, evidenceSource))
 }
 
 // BuildRetractCodeCallEdgeStatementsByFilePath builds per-source-label code-intel
 // edge retraction statements for source entities owned by the given
 // repo-qualified file paths.
 func BuildRetractCodeCallEdgeStatementsByFilePath(filePaths []string, evidenceSource string) []Statement {
-	return wrapNodeEdgeParts(node.BuildCodeCallRetractParts("path", "file_paths", filePaths, evidenceSource))
+	return WrapNodeEdgeParts(node.BuildCodeCallRetractParts("path", "file_paths", filePaths, evidenceSource))
 }
 
 // SQL relationship edge retraction is built per source label by
@@ -108,11 +128,11 @@ func BuildRetractCodeCallEdgeStatementsByFilePath(filePaths []string, evidenceSo
 // backends and had no production caller. See the comment on the removed
 // deleteOrphanPlatformNodesCypher constant in canonical.go.
 
-// isCanonicalRunsOnReplaySafeGroup is the narrow exception for the two
+// IsCanonicalRunsOnReplaySafeGroup is the narrow exception for the two
 // RUNS_ON canonicalization writers. It gates commit-conflict retries and
 // durable transaction-timeout deferral; successful writes keep the same Cypher,
 // transaction count, and hot path.
-func isCanonicalRunsOnReplaySafeGroup(stmts []Statement) bool {
+func IsCanonicalRunsOnReplaySafeGroup(stmts []Statement) bool {
 	if len(stmts) == 3 {
 		group := make([]contractwrite.Statement, len(stmts))
 		for i, stmt := range stmts {

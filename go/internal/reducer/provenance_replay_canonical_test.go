@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/content"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 )
 
 const (
@@ -33,7 +34,7 @@ func (discardProvenanceReplayIntentWriter) Enqueue(
 }
 
 func newProvenanceReplayProjectorRuntime(executor provenanceReplayExecutor) *runtime.Runtime {
-	canonicalWriter := cypher.NewCanonicalNodeWriter(executor, 500, nil)
+	canonicalWriter := canonicalwriter.NewCanonicalNodeWriter(executor, 500, nil)
 	return &runtime.Runtime{
 		CanonicalWriter: canonicalWriter,
 		ContentWriter:   &content.MemoryWriter{},

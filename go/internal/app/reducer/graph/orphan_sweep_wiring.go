@@ -27,6 +27,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	cypherretirement "github.com/eshu-hq/eshu/go/internal/storage/cypher/retirement"
 	sweeporphan "github.com/eshu-hq/eshu/go/internal/storage/cypher/sweep/orphan"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	taintstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/taint"
@@ -134,7 +135,7 @@ func (r neo4jScopeRetractor) RetractScope(
 	scopeID string,
 	batchSize int,
 ) (scoperetire.GraphResult, error) {
-	res, err := sourcecypher.RetractStandaloneScope(ctx, scopeRetireCypherAdapter(r), scopeID, batchSize)
+	res, err := cypherretirement.RetractStandaloneScope(ctx, scopeRetireCypherAdapter(r), scopeID, batchSize)
 	if err != nil {
 		return scoperetire.GraphResult{}, err
 	}

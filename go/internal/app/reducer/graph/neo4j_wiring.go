@@ -244,7 +244,7 @@ func (c reducerNeo4jDriverCloser) Close() error {
 // adapters needed by the reducer: one for EdgeWriter (sourcecypher.Executor),
 // one for WorkloadMaterializer (contractwrite.Executor), and one for
 // pre-flight canonical node checks (node.CypherReader). Both
-// executor adapters hold a persistent *sourcecypher.RetryingExecutor built
+// executor adapters hold a persistent *cypherretry.RetryingExecutor built
 // once here (#5048) rather than a fresh one per call (the removed
 // executeReducerCypherWithRetry); instruments is wired onto both so
 // Neo4jDeadlockRetries is actually recorded -- the per-call construction

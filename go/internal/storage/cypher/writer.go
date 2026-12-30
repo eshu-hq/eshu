@@ -304,3 +304,16 @@ func resultFor(materialization graph.Materialization) graph.Result {
 func cloneStringMap(input map[string]string) map[string]string {
 	return maps.Clone(input)
 }
+
+// GroupOperationLabel returns a stable label for a phase-group write that
+// retry metrics and backpressure observers can record. Uses the first
+// statement's Operation when present; falls back to "group" for empty groups.
+func GroupOperationLabel(stmts []Statement) string {
+	if len(stmts) == 0 {
+		return "group"
+	}
+	if op := strings.TrimSpace(string(stmts[0].Operation)); op != "" {
+		return op
+	}
+	return "group"
+}

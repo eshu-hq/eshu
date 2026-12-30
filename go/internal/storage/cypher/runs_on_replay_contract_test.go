@@ -42,10 +42,10 @@ func crossRepoRunsOnReplayGroup() []Statement {
 }
 
 func TestCrossRepoRunsOnReplayGroupAcceptsMatchedChunksAndRepoDependency(t *testing.T) {
-	if !isCanonicalRunsOnReplaySafeGroup(crossRepoRunsOnReplayGroup()) {
+	if !IsCanonicalRunsOnReplaySafeGroup(crossRepoRunsOnReplayGroup()) {
 		t.Fatal("exact two-chunk RUNS_ON cleanup/upsert with repo dependency must replay")
 	}
-	if !isCanonicalRunsOnReplaySafeGroup([]Statement{
+	if !IsCanonicalRunsOnReplaySafeGroup([]Statement{
 		crossRepoRunsOnReplayGroup()[0], crossRepoRunsOnReplayGroup()[2],
 	}) {
 		t.Fatal("exact single-chunk cross-repo RUNS_ON group must replay")
@@ -73,7 +73,7 @@ func TestCrossRepoRunsOnReplayGroupDuplicatePairAcrossChunks(t *testing.T) {
 			group[1].Parameters = map[string]any{"rows": []map[string]any{second}}
 			group[2].Parameters = map[string]any{"rows": []map[string]any{first}}
 			group[3].Parameters = map[string]any{"rows": []map[string]any{second}}
-			if got := isCanonicalRunsOnReplaySafeGroup(group); got != test.want {
+			if got := IsCanonicalRunsOnReplaySafeGroup(group); got != test.want {
 				t.Fatalf("duplicate-pair replay safety = %t, want %t", got, test.want)
 			}
 		})
@@ -147,7 +147,7 @@ func TestCrossRepoRunsOnReplayGroupRejectsChangedContract(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if isCanonicalRunsOnReplaySafeGroup(test.mutate(crossRepoRunsOnReplayGroup())) {
+			if IsCanonicalRunsOnReplaySafeGroup(test.mutate(crossRepoRunsOnReplayGroup())) {
 				t.Fatal("changed cross-repo RUNS_ON group accepted for commit-conflict replay")
 			}
 		})
@@ -188,7 +188,7 @@ func workloadRunsOnReplayGroup(t *testing.T) []Statement {
 }
 
 func TestWorkloadRunsOnReplayGroupAcceptsExactMaterializerGroup(t *testing.T) {
-	if !isCanonicalRunsOnReplaySafeGroup(workloadRunsOnReplayGroup(t)) {
+	if !IsCanonicalRunsOnReplaySafeGroup(workloadRunsOnReplayGroup(t)) {
 		t.Fatal("exact workload RUNS_ON materializer group must replay")
 	}
 }
@@ -212,7 +212,7 @@ func TestWorkloadRunsOnReplayGroupDuplicatePair(t *testing.T) {
 			for index := range group {
 				group[index].Parameters = params
 			}
-			if got := isCanonicalRunsOnReplaySafeGroup(group); got != test.want {
+			if got := IsCanonicalRunsOnReplaySafeGroup(group); got != test.want {
 				t.Fatalf("duplicate-pair replay safety = %t, want %t", got, test.want)
 			}
 		})
@@ -246,7 +246,7 @@ func TestWorkloadRunsOnReplayGroupRejectsChangedContract(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if isCanonicalRunsOnReplaySafeGroup(test.mutate(workloadRunsOnReplayGroup(t))) {
+			if IsCanonicalRunsOnReplaySafeGroup(test.mutate(workloadRunsOnReplayGroup(t))) {
 				t.Fatal("changed workload RUNS_ON group accepted for commit-conflict replay")
 			}
 		})

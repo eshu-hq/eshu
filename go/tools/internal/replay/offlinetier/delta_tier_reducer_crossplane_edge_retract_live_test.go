@@ -9,7 +9,7 @@
 // CrossplaneSatisfiedByEdgeWriter landed, but no delta_tombstone replay
 // scenario proved the retract Cypher actually deletes on a real backend. This
 // test drives the REAL production writer
-// (cypher.NewCrossplaneSatisfiedByEdgeWriter) against liveExecutor, which
+// (cyphercrossplane.NewCrossplaneSatisfiedByEdgeWriter) against liveExecutor, which
 // implements GroupExecutor exactly like production's reducerNeo4jExecutor, so
 // a retract that regressed to ExecuteGroup (the managed-transaction
 // DELETE under-apply pitfall) would reproduce here.
@@ -41,6 +41,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cyphercrossplane "github.com/eshu-hq/eshu/go/internal/storage/cypher/crossplane"
 )
 
 const (
@@ -92,7 +93,7 @@ func TestReducerCrossplaneSatisfiedByEdgeRetractGraphTruth(t *testing.T) {
 
 	seedCrossplaneEdgeNodes(ctx, t, exec)
 
-	writer := cypher.NewCrossplaneSatisfiedByEdgeWriter(exec, 0)
+	writer := cyphercrossplane.NewCrossplaneSatisfiedByEdgeWriter(exec, 0)
 
 	// --- Write in-scope and out-of-scope rows for both scenarios, one call
 	// per scope (scope_id is stamped per-call onto every row in the batch). ---

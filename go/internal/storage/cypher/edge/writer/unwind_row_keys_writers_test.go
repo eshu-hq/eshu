@@ -9,6 +9,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	codeevidence "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/evidence"
 )
 
 // edgeWriterSparseCase drives one EdgeWriter domain with only the identity
@@ -254,7 +255,7 @@ func TestCodeInterprocEvidenceRowsCarryEveryReferencedKey(t *testing.T) {
 	t.Parallel()
 
 	executor := &recordingExecutor{}
-	writer := NewCodeInterprocEvidenceWriter(executor, 0)
+	writer := codeevidence.NewCodeInterprocEvidenceWriter(executor, 0)
 	rows := []map[string]any{{
 		"uid":                 "flow-1",
 		"source_function_uid": "fn-src",
