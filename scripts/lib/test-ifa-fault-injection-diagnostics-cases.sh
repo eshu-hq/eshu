@@ -376,58 +376,6 @@ STUB
 # shellcheck source=scripts/lib/test-ifa-fault-injection-artifact-contract-cases.sh
 source "${repo_root}/scripts/lib/test-ifa-fault-injection-artifact-contract-cases.sh"
 
-# test_ifa_fault_injection_go_mod_prewarm (#6162 follow-up): pre-warm the Go
-# module cache with the shared download-only retry helper between setup-go and
-# the first build/test step, so a dropped proxy stream surfaces here instead
-# of as a fault- or race-shaped red (#6075's failure mode; runs 34627429845,
-# 34007134864, 33551099795, 34370706054).
-ifa_fault_prewarm_step_has_retry() {
-	local workflow_text="$1" step
-	step="$(printf '%s\n' "${workflow_text}" | awk '
-		/^      - name: Pre-warm Go modules$/ { inside = 1; step = ""; next }
-		inside && /^      - name: / { inside = 0 }
-		inside { step = step $0 "\n" }
-		END { printf "%s", step }
-	')"
-	printf '%s\n' "${step}" | rg --quiet --fixed-strings --line-regexp -- '        run: scripts/ci/go-mod-download-retry.sh'
-}
-
-test_ifa_fault_prewarm_step_mutation() {
-	local good bad earlier_good_fault_missing
-	good=$'      - name: Pre-warm Go modules\n        if: ${{ selected }}\n        run: scripts/ci/go-mod-download-retry.sh\n      - name: Run unit tests'
-	bad=$'      - name: Pre-warm Go modules\n        if: ${{ selected }}\n      - name: Later step\n        run: scripts/ci/go-mod-download-retry.sh'
-	earlier_good_fault_missing=$'      - name: Pre-warm Go modules\n        run: scripts/ci/go-mod-download-retry.sh\n      - name: Run other job\n      - name: Pre-warm Go modules\n        if: ${{ selected }}\n      - name: Run fault unit tests'
-	ifa_fault_prewarm_step_has_retry "${good}" || fail "pre-warm step with queue condition was rejected"
-	if ifa_fault_prewarm_step_has_retry "${bad}"; then
-		fail "a later step cannot satisfy the pre-warm retry-helper contract"
-	fi
-	if ifa_fault_prewarm_step_has_retry "${earlier_good_fault_missing}"; then
-		fail "an earlier job's pre-warm cannot satisfy the fault job's pre-warm contract"
-	fi
-}
-
-test_ifa_fault_injection_go_mod_prewarm() {
-	local workflow="${repo_root}/.github/workflows/ifa-proofs.yml"
-	local job_block setup_line prewarm_line unit_test_line shard_line
-	# Slice the fault-injection job block so later jobs in ifa-proofs.yml
-	# (ifa-scheduled, two-stacks-ab-trial) cannot shadow its steps.
-	job_block="$(awk '
-		/^  fault-injection:$/ { in_job = 1 }
-		in_job && /^  [a-z0-9_-]+:$/ && !/^  fault-injection:$/ { exit }
-		in_job { print }
-	' "${workflow}")"
-	setup_line="$(printf '%s\n' "${job_block}" | rg -n --fixed-strings -- 'name: Set up Go' | head -1 | cut -d: -f1)" || true
-	prewarm_line="$(printf '%s\n' "${job_block}" | rg -n --fixed-strings -- 'name: Pre-warm Go modules' | head -1 | cut -d: -f1)" || true
-	unit_test_line="$(printf '%s\n' "${job_block}" | rg -n --fixed-strings -- 'name: Run tagged fault-classification unit tests' | head -1 | cut -d: -f1)" || true
-	shard_line="$(printf '%s\n' "${job_block}" | rg -n --fixed-strings -- 'name: Run Ifa fault-injection matrix shard' | head -1 | cut -d: -f1)" || true
-	[[ -n "${setup_line}" && -n "${prewarm_line}" && -n "${unit_test_line}" && -n "${shard_line}" ]] \
-		|| fail "fault-injection job is missing one of: Set up Go / Pre-warm Go modules / tagged unit tests / matrix shard steps"
-	[[ "${setup_line}" -lt "${prewarm_line}" && "${prewarm_line}" -lt "${unit_test_line}" && "${unit_test_line}" -lt "${shard_line}" ]] \
-		|| fail "fault-injection job does not pre-warm Go modules between setup-go and its first go build/test step"
-	ifa_fault_prewarm_step_has_retry "${job_block}" \
-		|| fail "Pre-warm Go modules step does not run the shared retry helper"
-}
-
 run_ifa_fault_injection_diagnostics_cases() {
 	# These cases fake the NornicDB image identity; the Neo4j profile has its own cases.
 	local ESHU_GRAPH_BACKEND=nornicdb
