@@ -133,6 +133,3 @@ var (
 	// WinnersWriteConflictClass aliases winnersWriteConflictClass for root proofs.
 	WinnersWriteConflictClass = winnersWriteConflictClass
 )
-
-// WinnersProofDataColumns aliases supplyChainImpactWinnerDataColumns for root proofs.
-var WinnersProofDataColumns = supplyChainImpactWinnerDataColumns

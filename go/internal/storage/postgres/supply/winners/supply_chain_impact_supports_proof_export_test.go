@@ -133,7 +133,7 @@ func WinnersProofSelects() (fromFacts, fromSupports string) {
 // WinnersProofDataColumns returns the winners table's data columns in order, the
 // columns after canonical_key that the select produces.
 func WinnersProofDataColumns() []string {
-	return append([]string(nil), winners.WinnersProofDataColumns...)
+	return append([]string(nil), winners.SupplyChainImpactWinnerDataColumns...)
 }
 
 // WinnersProofStagingTable returns the winners dirty-capture staging table name.

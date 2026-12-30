@@ -435,6 +435,7 @@ workflows:
   - scripts/lib/postgres_scheduled_actions.py
   - scripts/lib/postgres_scheduled_artifacts.py
   - scripts/lib/postgres_scheduled_contract.py
+  - scripts/lib/postgres_scheduled_contract_paths.py
   - scripts/lib/postgres_scheduled_fragments.py
   - scripts/lib/postgres_scheduled_inventory.d/**
   - scripts/lib/postgres_scheduled_inventory.json

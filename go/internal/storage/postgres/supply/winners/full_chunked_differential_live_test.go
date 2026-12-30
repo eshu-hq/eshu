@@ -36,7 +36,7 @@ const (
 	fullDiffDirtyScope = "vuln-intel://9805-full-diff/dirty"
 )
 
-// fullDiffWinnerColumns mirrors winners.WinnersProofDataColumns in
+// fullDiffWinnerColumns mirrors winners.SupplyChainImpactWinnerDataColumns in
 // supply/winners/canonical_rebuild.go (the stored content
 // columns the legacy select projects, in legacy output order): the
 // canonical key plus every content column, materialized_at excluded. If the
