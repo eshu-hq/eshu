@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package active
 
 import (
 	"bytes"
@@ -11,11 +11,12 @@ import (
 	"strings"
 	"testing"
 
+	factload "github.com/eshu-hq/eshu/go/internal/contract/fact/load"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
 func identityRoutingDB(identityRows int) *supplyChainImpactRoutingDB {
@@ -42,16 +43,17 @@ func identityRoutingDB(identityRows int) *supplyChainImpactRoutingDB {
 func TestListActiveSupplyChainImpactFactsPagesIdentityIndependently(t *testing.T) {
 	t.Parallel()
 
-	routed := identityRoutingDB(listFactsByKindPageSize + 2)
-	loaded, truncated, err := NewFactStore(routed).ListActiveSupplyChainImpactFacts(context.Background(),
-		supplychaincore.SupplyChainImpactFactFilter{CVEIDs: []string{"CVE-2026-5466"}, SubjectDigests: []string{"sha256:a"}})
+	routed := identityRoutingDB(pgshared.ListFactsByKindPageSize + 2)
+	loaded, loadStats, err := ListActiveSupplyChainImpactFactsWithStats(context.Background(), Env{DB: routed},
+		contractsupply.SupplyChainImpactFactFilter{CVEIDs: []string{"CVE-2026-5466"}, SubjectDigests: []string{"sha256:a"}}, SupplyChainImpactHooks{})
+	truncated := loadStats.SuppressionTruncated
 	if err != nil {
 		t.Fatalf("ListActiveSupplyChainImpactFacts() error = %v, want nil", err)
 	}
 	if truncated {
 		t.Fatal("truncated = true, want false")
 	}
-	if got, want := len(loaded), listFactsByKindPageSize+4; got != want {
+	if got, want := len(loaded), pgshared.ListFactsByKindPageSize+4; got != want {
 		t.Fatalf("len(loaded) = %d, want %d", got, want)
 	}
 	if loaded[0].FactID != "vuln-affected-package:core" || loaded[len(loaded)-1].FactID != "vuln-suppression:one" {
@@ -61,7 +63,7 @@ func TestListActiveSupplyChainImpactFactsPagesIdentityIndependently(t *testing.T
 	if len(identity) != 2 {
 		t.Fatalf("identity pages = %d, want 2", len(identity))
 	}
-	if got, want := identity[1].Args[5], routed.identity[listFactsByKindPageSize-1]; got != want {
+	if got, want := identity[1].Args[5], routed.identity[pgshared.ListFactsByKindPageSize-1]; got != want {
 		t.Fatalf("second identity cursor = %q, want %q", got, want)
 	}
 	if got := identity[0].Args[0].([]string); len(got) != 1 || got[0] != "sha256:a" {
@@ -77,9 +79,10 @@ func TestListActiveSupplyChainImpactFactsRejectsInvalidStreams(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
-		name    string
-		mutate  func(*supplyChainImpactRoutingDB)
-		wantErr string
+		name       string
+		mutate     func(*supplyChainImpactRoutingDB)
+		wantErr    string
+		wantUnwrap bool
 	}{
 		{
 			name: "suppression row from a core branch",
@@ -100,7 +103,8 @@ func TestListActiveSupplyChainImpactFactsRejectsInvalidStreams(t *testing.T) {
 			mutate: func(r *supplyChainImpactRoutingDB) {
 				r.identity = []string{"reducer_container_image_identity_support:zz"}
 			},
-			wantErr: "invalid identity fact ID",
+			wantErr:    "invalid identity fact ID",
+			wantUnwrap: true,
 		},
 		{
 			name: "identity cursor regression",
@@ -119,10 +123,13 @@ func TestListActiveSupplyChainImpactFactsRejectsInvalidStreams(t *testing.T) {
 			t.Parallel()
 			routed := identityRoutingDB(0)
 			test.mutate(routed)
-			_, _, err := NewFactStore(routed).ListActiveSupplyChainImpactFacts(context.Background(),
-				supplychaincore.SupplyChainImpactFactFilter{CVEIDs: []string{"CVE-2026-5466"}})
+			_, _, err := ListActiveSupplyChainImpactFactsWithStats(context.Background(), Env{DB: routed},
+				contractsupply.SupplyChainImpactFactFilter{CVEIDs: []string{"CVE-2026-5466"}}, SupplyChainImpactHooks{})
 			if err == nil || !strings.Contains(err.Error(), test.wantErr) {
 				t.Fatalf("error = %v, want containing %q", err, test.wantErr)
+			}
+			if test.wantUnwrap && errors.Unwrap(err) == nil {
+				t.Fatalf("error %v has nil Unwrap(), want wrapped parse error", err)
 			}
 		})
 	}
@@ -135,8 +142,8 @@ func TestListActiveSupplyChainImpactFactsDeduplicatesAcrossBranches(t *testing.T
 
 	routed := identityRoutingDB(0)
 	routed.branchRows["affected_package_package_id"] = [][2]string{{"vuln-affected-package:core", "vulnerability.affected_package"}}
-	loaded, stats, err := NewFactStore(routed).ListActiveSupplyChainImpactFactsWithStats(context.Background(),
-		supplychaincore.SupplyChainImpactFactFilter{CVEIDs: []string{"CVE-2026-5466"}, PackageIDs: []string{"npm://x"}})
+	loaded, stats, err := ListActiveSupplyChainImpactFactsWithStats(context.Background(), Env{DB: routed},
+		contractsupply.SupplyChainImpactFactFilter{CVEIDs: []string{"CVE-2026-5466"}, PackageIDs: []string{"npm://x"}}, SupplyChainImpactHooks{})
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
@@ -173,13 +180,13 @@ func TestListActiveSupplyChainImpactFactsGroupsPayloadPagesByDomainFamily(t *tes
 			"a-file": factload.FactKindFile,
 		},
 	}
-	loaded, stats, err := NewFactStore(routed).ListActiveSupplyChainImpactFactsWithStats(context.Background(),
-		supplychaincore.SupplyChainImpactFactFilter{
+	loaded, stats, err := ListActiveSupplyChainImpactFactsWithStats(context.Background(), Env{DB: routed},
+		contractsupply.SupplyChainImpactFactFilter{
 			CVEIDs:            []string{"CVE-2026-13035"},
 			PackageIDs:        []string{"npm://x"},
 			SubjectDigests:    []string{"sha256:abc"},
 			FileRepositoryIDs: []string{"repo:a"},
-		})
+		}, SupplyChainImpactHooks{})
 	if err != nil {
 		t.Fatalf("ListActiveSupplyChainImpactFactsWithStats() error = %v", err)
 	}
@@ -231,11 +238,11 @@ func TestListActiveSupplyChainImpactFactsGroupsPayloadPagesByDomainFamily(t *tes
 			"file:b": factload.FactKindFile,
 		},
 	}
-	_, _, err = NewFactStore(foldRouted).ListActiveSupplyChainImpactFactsWithStats(context.Background(),
-		supplychaincore.SupplyChainImpactFactFilter{
+	_, _, err = ListActiveSupplyChainImpactFactsWithStats(context.Background(), Env{DB: foldRouted},
+		contractsupply.SupplyChainImpactFactFilter{
 			FileRepositoryIDs: []string{"repo:a"},
-			FileFold:          supplychaincore.NewFileReachabilityFold(nil),
-		})
+			FileFold:          &fakeFileFold{},
+		}, SupplyChainImpactHooks{})
 	if err != nil {
 		t.Fatalf("file fold load error = %v", err)
 	}
@@ -250,8 +257,8 @@ func TestListActiveSupplyChainImpactFactsGroupsPayloadPagesByDomainFamily(t *tes
 			"vulnerability_cve_id": {{"bad:1", "unmapped.future_kind"}},
 		},
 	}
-	_, _, err = NewFactStore(badRouted).ListActiveSupplyChainImpactFacts(context.Background(),
-		supplychaincore.SupplyChainImpactFactFilter{CVEIDs: []string{"CVE-2026-13035"}})
+	_, _, err = ListActiveSupplyChainImpactFactsWithStats(context.Background(), Env{DB: badRouted},
+		contractsupply.SupplyChainImpactFactFilter{CVEIDs: []string{"CVE-2026-13035"}}, SupplyChainImpactHooks{})
 	if !errors.Is(err, facts.ErrUnknownFactDomainFamily) {
 		t.Fatalf("unmapped kind error = %v, want wrapping ErrUnknownFactDomainFamily", err)
 	}
@@ -294,28 +301,60 @@ func (r *errImpactPayloadRows) Close() error      { return nil }
 func TestSupplyChainImpactPayloadAndFileFoldWrapErrors(t *testing.T) {
 	t.Parallel()
 
-	items := []supplyChainImpactResolvedID{{id: "f:1", domainFamily: string(facts.DomainFamilySupplyChain)}}
+	items := []SupplyChainImpactResolvedID{{ID: "f:1", DomainFamily: string(facts.DomainFamilySupplyChain)}}
 
 	querySentinel := errors.New("payload query failed")
-	_, _, err := supplyChainImpactPayloadPage(context.Background(), errImpactPayloadQueryer{queryErr: querySentinel}, items)
+	_, _, err := payloadPage(context.Background(), errImpactPayloadQueryer{queryErr: querySentinel}, items)
 	if !errors.Is(err, querySentinel) {
 		t.Fatalf("payload query error = %v, want wrapping %v", err, querySentinel)
 	}
 
 	scanSentinel := errors.New("payload scan failed")
-	_, _, err = supplyChainImpactPayloadPage(context.Background(), errImpactPayloadQueryer{scanErr: scanSentinel}, items)
+	_, _, err = payloadPage(context.Background(), errImpactPayloadQueryer{scanErr: scanSentinel}, items)
 	if !errors.Is(err, scanSentinel) {
 		t.Fatalf("payload scan error = %v, want wrapping %v", err, scanSentinel)
 	}
 
 	rowsSentinel := errors.New("payload rows stream failed")
-	_, _, err = supplyChainImpactPayloadPage(context.Background(), errImpactPayloadQueryer{rowsErr: rowsSentinel}, items)
+	_, _, err = payloadPage(context.Background(), errImpactPayloadQueryer{rowsErr: rowsSentinel}, items)
 	if !errors.Is(err, rowsSentinel) {
 		t.Fatalf("payload rows error = %v, want wrapping %v", err, rowsSentinel)
 	}
 
-	_, err = foldSupplyChainImpactFilePageForKind(context.Background(), errImpactPayloadQueryer{}, []string{"file:1"}, "unknown.file_kind", nil, nil)
+	_, err = foldFilePageForKind(context.Background(), errImpactPayloadQueryer{}, []string{"file:1"}, "unknown.file_kind", nil, nil)
 	if !errors.Is(err, facts.ErrUnknownFactDomainFamily) {
 		t.Fatalf("file fold unmapped kind error = %v, want wrapping ErrUnknownFactDomainFamily", err)
+	}
+}
+
+// TestLoadIdentityStreamWrapsPageErrors pins error wrapping (%w) on identity
+// page query, scan, and rows errors so retry classification preserves causes.
+func TestLoadIdentityStreamWrapsPageErrors(t *testing.T) {
+	t.Parallel()
+
+	filter := contractsupply.SupplyChainImpactFactFilter{SubjectDigests: []string{"sha256:a"}}
+	for _, tc := range []struct {
+		name  string
+		query errImpactPayloadQueryer
+	}{
+		{name: "query", query: errImpactPayloadQueryer{queryErr: errors.New("identity query failed")}},
+		{name: "scan", query: errImpactPayloadQueryer{scanErr: errors.New("identity scan failed")}},
+		{name: "rows", query: errImpactPayloadQueryer{rowsErr: errors.New("identity rows failed")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			sentinel := tc.query.queryErr
+			if sentinel == nil {
+				sentinel = tc.query.scanErr
+			}
+			if sentinel == nil {
+				sentinel = tc.query.rowsErr
+			}
+			stats := &contractsupply.SupplyChainImpactActiveEvidenceLoadStats{}
+			_, err := loadIdentityStream(context.Background(), tc.query, filter, stats)
+			if !errors.Is(err, sentinel) {
+				t.Fatalf("identity %s error = %v, want wrapping %v", tc.name, err, sentinel)
+			}
+		})
 	}
 }

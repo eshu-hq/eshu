@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package active
 
 import (
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
@@ -11,7 +11,7 @@ import (
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
-// scanTypedSizedSupplyChainImpactFact is scanSizedSupplyChainImpactFact with
+// scanTypedSizedSupplyChainImpactFact is pgshared.ScanSizedSupplyChainImpactFact with
 // the payload decoded through the typed file-payload decode (#9861): the
 // envelope carries only the keys the reachability readers consume, while the
 // returned size stays the raw payload bytes so budget accounting is

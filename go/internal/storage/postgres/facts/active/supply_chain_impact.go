@@ -48,20 +48,12 @@ type SupplyChainImpactBranchRow struct {
 	kind string
 }
 
-// SupplyChainImpactHooks connects supply-chain impact branch resolution in
-// facts/active with the root-owned payload hydration, file fold, identity
-// stream, and telemetry hooks.
+// SupplyChainImpactHooks carries the caller-tunable bounds for one
+// supply-chain impact active-evidence load. Payload hydration, file
+// folding, the identity stream, and load telemetry are in-package.
 type SupplyChainImpactHooks struct {
 	// MaxSuppressionRows overrides DefaultMaxSupplyChainImpactActiveEvidenceRowsPerCall when positive.
 	MaxSuppressionRows int
-	// LoadPayloadPages fetches resolved core or suppression fact payloads.
-	LoadPayloadPages func(ctx context.Context, queryer db.Queryer, ids []SupplyChainImpactResolvedID, stats *contractsupply.SupplyChainImpactActiveEvidenceLoadStats, retainedLimit int64) ([]facts.Envelope, error)
-	// FoldFilePages streams and folds resolved file facts into fold.
-	FoldFilePages func(ctx context.Context, queryer db.Queryer, ids []string, fold contractsupply.FileFoldSnapshot, stats *contractsupply.SupplyChainImpactActiveEvidenceLoadStats) error
-	// LoadIdentityStream pages the canonical container-image identity support stream.
-	LoadIdentityStream func(ctx context.Context, queryer db.Queryer, filter contractsupply.SupplyChainImpactFactFilter, stats *contractsupply.SupplyChainImpactActiveEvidenceLoadStats) ([]facts.Envelope, error)
-	// RecordLoad emits per-branch metrics and foreign-key guard warnings.
-	RecordLoad func(ctx context.Context, filter contractsupply.SupplyChainImpactFactFilter, stats contractsupply.SupplyChainImpactActiveEvidenceLoadStats)
 }
 
 type supplyChainImpactResolvedIDs struct {
@@ -83,7 +75,7 @@ func LowerCleanedStringFilterValues(values []string) []string {
 
 // ListActiveSupplyChainImpactFactsWithStats resolves active supply-chain
 // impact evidence fact IDs via factimpact.Branches, hydrates payloads and folds
-// files through hooks inside one read-only repeatable-read snapshot (routed
+// files inside one read-only repeatable-read snapshot (routed
 // through env.LSN when configured), and returns per-branch load stats.
 func ListActiveSupplyChainImpactFactsWithStats(
 	ctx context.Context,
@@ -128,18 +120,18 @@ func ListActiveSupplyChainImpactFactsWithStats(
 			if err != nil {
 				return err
 			}
-			core, err := hooks.LoadPayloadPages(attemptCtx, queryer, resolved.core, &attemptStats, attemptFilter.PayloadBytesLimit)
+			core, err := loadPayloadPages(attemptCtx, queryer, resolved.core, &attemptStats, attemptFilter.PayloadBytesLimit)
 			if err != nil {
 				return err
 			}
-			if err := hooks.FoldFilePages(attemptCtx, queryer, resolved.files, attemptFilter.FileFold, &attemptStats); err != nil {
+			if err := foldFilePages(attemptCtx, queryer, resolved.files, attemptFilter.FileFold, &attemptStats); err != nil {
 				return err
 			}
-			identity, err := hooks.LoadIdentityStream(attemptCtx, queryer, attemptFilter, &attemptStats)
+			identity, err := loadIdentityStream(attemptCtx, queryer, attemptFilter, &attemptStats)
 			if err != nil {
 				return err
 			}
-			suppressions, err := hooks.LoadPayloadPages(attemptCtx, queryer, resolved.suppressions, &attemptStats, attemptFilter.PayloadBytesLimit)
+			suppressions, err := loadPayloadPages(attemptCtx, queryer, resolved.suppressions, &attemptStats, attemptFilter.PayloadBytesLimit)
 			if err != nil {
 				return err
 			}
@@ -156,9 +148,7 @@ func ListActiveSupplyChainImpactFactsWithStats(
 	if err != nil {
 		return nil, contractsupply.SupplyChainImpactActiveEvidenceLoadStats{}, err
 	}
-	if hooks.RecordLoad != nil {
-		hooks.RecordLoad(ctx, filter, stats)
-	}
+	recordLoad(ctx, env, filter, stats)
 	return loaded, stats, nil
 }
 

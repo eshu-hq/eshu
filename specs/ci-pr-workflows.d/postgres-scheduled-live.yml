@@ -119,12 +119,12 @@ workflows:
   - go/internal/storage/postgres/fact_records_stop_write_backfill_live_helpers_test.go
   - go/internal/storage/postgres/fact_records_stop_write_backfill_live_test.go
   - go/internal/storage/postgres/facts/active/*.go
+  - go/internal/storage/postgres/facts/active/security_alert_reconciliation.go
   - go/internal/storage/postgres/facts/carry/*.go
   - go/internal/storage/postgres/facts/overlay/*.go
   - go/internal/storage/postgres/facts/ssmhost/*.go
   - go/internal/storage/postgres/facts/ssmhost/last_capture_live_test.go
   - go/internal/storage/postgres/facts/ssmhost/loader_live_test.go
-  - go/internal/storage/postgres/facts_active_security_alert_reconciliation.go
   - go/internal/storage/postgres/failure_text_bound_live_test.go
   - go/internal/storage/postgres/freshness/links/*.go
   - go/internal/storage/postgres/freshness/links/changed_since_11937_live_test.go
@@ -255,6 +255,7 @@ workflows:
   - go/internal/storage/postgres/projector_queue_reopen_claim_race_live_test.go
   - go/internal/storage/postgres/projector_queue_stale_holder_fence_live_test.go
   - go/internal/storage/postgres/provenance_edge_identity_upgrade_postgres_live_test.go
+  - go/internal/storage/postgres/python_reachability_fold.go
   - go/internal/storage/postgres/queue_observer_test.go
   - go/internal/storage/postgres/reachability_materializer_live_test.go
   - go/internal/storage/postgres/recovery_replay_superseded_live_test.go

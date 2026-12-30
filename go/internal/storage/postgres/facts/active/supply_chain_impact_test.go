@@ -10,12 +10,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	factload "github.com/eshu-hq/eshu/go/internal/contract/fact/load"
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 )
@@ -24,6 +24,11 @@ type fakeFileFold struct {
 	ids          []string
 	cloned       int
 	replacedFrom int
+}
+
+func (f *fakeFileFold) Add(envelope facts.Envelope) bool {
+	f.ids = append(f.ids, envelope.FactID)
+	return true
 }
 
 func (f *fakeFileFold) Clone() contractsupply.FileFoldSnapshot {
@@ -191,12 +196,54 @@ func TestListActiveSupplyChainImpactFactsWithStatsEndToEnd(t *testing.T) {
 		t.Fatalf("empty filter = (%v, %+v, %v)", got, stats, err)
 	}
 
-	// Build a route-driven fake that answers scope resolution, core/file/suppression/guard branches.
+	ts := time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
+	identityID := supportFactID("scope-a", "sha256:1", 1)
 	var sawStaticBranch bool
+	var gotCoreIDs, gotFileIDs, gotSuppIDs []string
+	var failPayloadAt, payloadCalls int
+	var failOrdered, failIdentity bool
+	boom := errors.New("page boom")
 	makeRouter := func(guardRows [][]any, suppRows [][]any, coreRows [][]any) fake.Route {
-		return func(query string, _ []any) (*fake.Rows, bool) {
+		return func(query string, args []any) (*fake.Rows, bool) {
 			if query == factimpact.ScopeResolutionSQL {
 				return &fake.Rows{Data: [][]any{{"scope-r1", "gen-r1"}}}, true
+			}
+			if query == factimpact.PayloadPageSQL {
+				payloadCalls++
+				if failPayloadAt > 0 && payloadCalls == failPayloadAt {
+					return &fake.Rows{FailWith: boom}, true
+				}
+				ids, _ := args[0].([]string)
+				rows := make([][]any, 0, len(ids))
+				for _, id := range ids {
+					kind := "vulnerability.cve"
+					if strings.HasPrefix(id, "sup-") {
+						kind = chain.VulnerabilitySuppressionFactKind
+						gotSuppIDs = append(gotSuppIDs, id)
+					} else {
+						gotCoreIDs = append(gotCoreIDs, id)
+					}
+					rows = append(rows, factRow(id, kind, ts, `{}`))
+				}
+				return &fake.Rows{Data: rows}, true
+			}
+			if query == factimpact.PayloadPageOrderedSQL {
+				if failOrdered {
+					return &fake.Rows{FailWith: boom}, true
+				}
+				ids, _ := args[0].([]string)
+				gotFileIDs = slices.Clone(ids)
+				rows := make([][]any, 0, len(ids))
+				for _, id := range ids {
+					rows = append(rows, factRow(id, factload.FactKindFile, ts, `{}`))
+				}
+				return &fake.Rows{Data: rows}, true
+			}
+			if query == ListCurrentContainerImageIdentitySupportFactsQuery {
+				if failIdentity {
+					return &fake.Rows{FailWith: boom}, true
+				}
+				return &fake.Rows{Data: [][]any{factRow(identityID, supplyChainImpactContainerImageIdentityFactKind, ts, `{}`)}}, true
 			}
 			if strings.Contains(query, "image://derived/%") {
 				sawStaticBranch = true
@@ -237,35 +284,6 @@ func TestListActiveSupplyChainImpactFactsWithStatsEndToEnd(t *testing.T) {
 		},
 	}
 	lsn := &fakeLSNReader{queryer: qStandby}
-	var recordedStats *contractsupply.SupplyChainImpactActiveEvidenceLoadStats
-	var gotCoreIDs, gotFileIDs, gotSuppIDs []string
-	hooks := SupplyChainImpactHooks{
-		MaxSuppressionRows: 1,
-		LoadPayloadPages: func(_ context.Context, _ db.Queryer, ids []SupplyChainImpactResolvedID, _ *contractsupply.SupplyChainImpactActiveEvidenceLoadStats, _ int64) ([]facts.Envelope, error) {
-			out := make([]facts.Envelope, 0, len(ids))
-			for _, id := range ids {
-				if strings.HasPrefix(id.ID, "sup-") {
-					gotSuppIDs = append(gotSuppIDs, id.ID)
-				} else {
-					gotCoreIDs = append(gotCoreIDs, id.ID)
-				}
-				out = append(out, facts.Envelope{FactID: id.ID})
-			}
-			return out, nil
-		},
-		FoldFilePages: func(_ context.Context, _ db.Queryer, ids []string, target contractsupply.FileFoldSnapshot, _ *contractsupply.SupplyChainImpactActiveEvidenceLoadStats) error {
-			gotFileIDs = slices.Clone(ids)
-			target.(*fakeFileFold).ids = slices.Clone(ids)
-			return nil
-		},
-		LoadIdentityStream: func(_ context.Context, _ db.Queryer, _ contractsupply.SupplyChainImpactFactFilter, _ *contractsupply.SupplyChainImpactActiveEvidenceLoadStats) ([]facts.Envelope, error) {
-			return []facts.Envelope{{FactID: "ident-1"}}, nil
-		},
-		RecordLoad: func(_ context.Context, _ contractsupply.SupplyChainImpactFactFilter, s contractsupply.SupplyChainImpactActiveEvidenceLoadStats) {
-			cp := s
-			recordedStats = &cp
-		},
-	}
 
 	got, stats, err = ListActiveSupplyChainImpactFactsWithStats(
 		context.Background(),
@@ -276,7 +294,7 @@ func TestListActiveSupplyChainImpactFactsWithStatsEndToEnd(t *testing.T) {
 			FileRepositoryIDs: []string{"repo-1"},
 			FileFold:          fold,
 		},
-		hooks,
+		SupplyChainImpactHooks{MaxSuppressionRows: 1},
 	)
 	if err != nil {
 		t.Fatalf("happy path error = %v", err)
@@ -293,8 +311,8 @@ func TestListActiveSupplyChainImpactFactsWithStatsEndToEnd(t *testing.T) {
 	if stats.GuardRows != 3 || !slices.Equal(stats.GuardKinds, []string{factload.FactKindFile}) {
 		t.Fatalf("guard stats = (%d, %v)", stats.GuardRows, stats.GuardKinds)
 	}
-	if stats.ResolvedFactIDs != 5 || len(got) != 4 || recordedStats == nil {
-		t.Fatalf("resolved=%d len(got)=%d recorded=%v", stats.ResolvedFactIDs, len(got), recordedStats)
+	if stats.ResolvedFactIDs != 5 || len(got) != 4 {
+		t.Fatalf("resolved=%d len(got)=%d", stats.ResolvedFactIDs, len(got))
 	}
 	if fold.cloned != 1 || fold.replacedFrom != 1 || !slices.Equal(fold.ids, []string{"f-file-a", "f-file-b"}) {
 		t.Fatalf("fold state = %+v", fold)
@@ -311,35 +329,20 @@ func TestListActiveSupplyChainImpactFactsWithStatsEndToEnd(t *testing.T) {
 			AssetOwnedOnly: true,
 			FileFold:       directFold,
 		},
-		SupplyChainImpactHooks{
-			LoadPayloadPages:   hooks.LoadPayloadPages,
-			FoldFilePages:      hooks.FoldFilePages,
-			LoadIdentityStream: hooks.LoadIdentityStream,
-		},
+		SupplyChainImpactHooks{},
 	)
 	if err != nil || !sawStaticBranch || directFold.cloned != 0 || directFold.replacedFrom != 0 {
 		t.Fatalf("static/assetOwned: err=%v sawStatic=%v fold=%+v", err, sawStaticBranch, directFold)
 	}
 
-	// Fail-closed validation errors on bad branch kinds, identity kind, unmapped kind, scope resolution, and hook failures.
-	noopHooks := SupplyChainImpactHooks{
-		LoadPayloadPages: func(_ context.Context, _ db.Queryer, _ []SupplyChainImpactResolvedID, _ *contractsupply.SupplyChainImpactActiveEvidenceLoadStats, _ int64) ([]facts.Envelope, error) {
-			return nil, nil
-		},
-		FoldFilePages: func(_ context.Context, _ db.Queryer, _ []string, _ contractsupply.FileFoldSnapshot, _ *contractsupply.SupplyChainImpactActiveEvidenceLoadStats) error {
-			return nil
-		},
-		LoadIdentityStream: func(_ context.Context, _ db.Queryer, _ contractsupply.SupplyChainImpactFactFilter, _ *contractsupply.SupplyChainImpactActiveEvidenceLoadStats) ([]facts.Envelope, error) {
-			return nil, nil
-		},
-	}
+	// Fail-closed validation errors on bad branch kinds, identity kind, and unmapped kind.
 	for name, coreRows := range map[string][][]any{
 		"suppression on core branch": {{"s-1", chain.VulnerabilitySuppressionFactKind}},
 		"identity on branch":         {{"id-1", supplyChainImpactContainerImageIdentityFactKind}},
 		"unmapped kind":              {{"u-1", "unknown.never_mapped_kind"}},
 	} {
 		fq := &fake.ExecQueryer{Routes: []fake.Route{makeRouter(nil, nil, coreRows)}}
-		if _, _, err := ListActiveSupplyChainImpactFactsWithStats(context.Background(), Env{DB: fq}, contractsupply.SupplyChainImpactFactFilter{CVEIDs: []string{"CVE-1"}}, noopHooks); err == nil {
+		if _, _, err := ListActiveSupplyChainImpactFactsWithStats(context.Background(), Env{DB: fq}, contractsupply.SupplyChainImpactFactFilter{CVEIDs: []string{"CVE-1"}}, SupplyChainImpactHooks{}); err == nil {
 			t.Fatalf("%s: expected fail-closed error", name)
 		}
 	}
@@ -351,52 +354,30 @@ func TestListActiveSupplyChainImpactFactsWithStatsEndToEnd(t *testing.T) {
 		"scope rows err":  {Data: [][]any{{"s1", "g1"}}, IterErr: errors.New("scope iter")},
 	} {
 		fq := &fake.ExecQueryer{QueryResponses: []fake.Rows{resp}}
-		if _, _, err := ListActiveSupplyChainImpactFactsWithStats(context.Background(), Env{DB: fq}, contractsupply.SupplyChainImpactFactFilter{RepositoryIDs: []string{"r1"}}, noopHooks); err == nil {
+		if _, _, err := ListActiveSupplyChainImpactFactsWithStats(context.Background(), Env{DB: fq}, contractsupply.SupplyChainImpactFactFilter{RepositoryIDs: []string{"r1"}}, SupplyChainImpactHooks{}); err == nil {
 			t.Fatalf("%s: expected error", name)
 		}
 	}
 
-	// Hook error propagation (core load, fold, identity, suppression load).
-	boom := errors.New("hook boom")
-	for name, h := range map[string]SupplyChainImpactHooks{
-		"core payload err": {
-			LoadPayloadPages: func(_ context.Context, _ db.Queryer, _ []SupplyChainImpactResolvedID, _ *contractsupply.SupplyChainImpactActiveEvidenceLoadStats, _ int64) ([]facts.Envelope, error) {
-				return nil, boom
-			},
-			FoldFilePages:      noopHooks.FoldFilePages,
-			LoadIdentityStream: noopHooks.LoadIdentityStream,
-		},
-		"fold err": {
-			LoadPayloadPages: noopHooks.LoadPayloadPages,
-			FoldFilePages: func(_ context.Context, _ db.Queryer, _ []string, _ contractsupply.FileFoldSnapshot, _ *contractsupply.SupplyChainImpactActiveEvidenceLoadStats) error {
-				return boom
-			},
-			LoadIdentityStream: noopHooks.LoadIdentityStream,
-		},
-		"identity err": {
-			LoadPayloadPages: noopHooks.LoadPayloadPages,
-			FoldFilePages:    noopHooks.FoldFilePages,
-			LoadIdentityStream: func(_ context.Context, _ db.Queryer, _ contractsupply.SupplyChainImpactFactFilter, _ *contractsupply.SupplyChainImpactActiveEvidenceLoadStats) ([]facts.Envelope, error) {
-				return nil, boom
-			},
-		},
-		"suppression payload err": {
-			LoadPayloadPages: func() func(context.Context, db.Queryer, []SupplyChainImpactResolvedID, *contractsupply.SupplyChainImpactActiveEvidenceLoadStats, int64) ([]facts.Envelope, error) {
-				calls := 0
-				return func(_ context.Context, _ db.Queryer, _ []SupplyChainImpactResolvedID, _ *contractsupply.SupplyChainImpactActiveEvidenceLoadStats, _ int64) ([]facts.Envelope, error) {
-					calls++
-					if calls == 2 {
-						return nil, boom
-					}
-					return nil, nil
-				}
-			}(),
-			FoldFilePages:      noopHooks.FoldFilePages,
-			LoadIdentityStream: noopHooks.LoadIdentityStream,
-		},
+	// Page error propagation (core payload, file fold, identity, suppression payload).
+	for name, setup := range map[string]func(){
+		"core payload err":        func() { failPayloadAt = payloadCalls + 1 },
+		"fold err":                func() { failOrdered = true },
+		"identity err":            func() { failIdentity = true },
+		"suppression payload err": func() { failPayloadAt = payloadCalls + 2 },
 	} {
-		fq := &fake.ExecQueryer{Routes: []fake.Route{makeRouter(nil, nil, nil)}}
-		if _, _, err := ListActiveSupplyChainImpactFactsWithStats(context.Background(), Env{DB: fq}, contractsupply.SupplyChainImpactFactFilter{CVEIDs: []string{"CVE-1"}}, h); !errors.Is(err, boom) {
+		failPayloadAt, failOrdered, failIdentity = 0, false, false
+		setup()
+		fq := &fake.ExecQueryer{Routes: []fake.Route{makeRouter(
+			[][]any{{"f-file-a", factload.FactKindFile}},
+			[][]any{{"sup-1", chain.VulnerabilitySuppressionFactKind}},
+			[][]any{{"core-a", "vulnerability.cve"}},
+		)}}
+		filter := contractsupply.SupplyChainImpactFactFilter{CVEIDs: []string{"CVE-1"}}
+		if name == "fold err" {
+			filter.FileFold = &fakeFileFold{}
+		}
+		if _, _, err := ListActiveSupplyChainImpactFactsWithStats(context.Background(), Env{DB: fq}, filter, SupplyChainImpactHooks{}); !errors.Is(err, boom) {
 			t.Fatalf("%s: err = %v, want boom", name, err)
 		}
 	}
