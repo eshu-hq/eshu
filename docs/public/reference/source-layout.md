@@ -12,96 +12,94 @@ live in the repository today.
 
 | Path | Responsibility |
 | :--- | :--- |
-| `go/cmd/` | buildable binaries for the admin CLI, ingester, reducer, bootstrap, developer/CI tools, and test mocks (`eshu-api`, `eshu-mcp-server`, and `eshu-console` ship from their satellite repositories) |
-| `go/internal/app/` | runtime composition, configuration, and shared service wiring |
-| `go/internal/conformance/backend/` | graph-backend conformance matrix parsing plus reusable `GraphQuery` and Cypher write corpora |
-| `go/internal/collector/` | Git collection, discovery, snapshotting, and fact shaping |
-| `go/internal/content/` | content shaping and content-store persistence |
-| `go/internal/workflow/cicd/` | documentation-only namespace for coordinator-side CI/CD planning contracts |
-| `go/internal/workflow/cicd/run/` | CI/CD run scheduler request validation and deterministic workflow planning |
-| `go/internal/workflow/component/activation/` | dependency-neutral generic component-activation configuration parsing and validation shared by the component-extension planner and unrelated root scheduling/audit files |
-| `go/internal/workflow/component/extension/` | generic component-extension scheduler activation-scoped workflow planning |
-| `go/internal/workflow/planner/contract/` | dependency-neutral scheduler plan-key validation |
-| `go/internal/workflow/planner/alert/` | provider security-alert scheduler request validation and deterministic workflow planning |
-| `go/internal/runtime/schedule/` | shared scheduling substrate: target classes and ranking, derived-target budget and skip evidence, rotation buckets and offsets, plan keys, and derivation helpers |
-| `go/internal/workflow/planner/vulnerabilityintel/` | vulnerability-intelligence target derivation, OSV query batching and chunk sizing, and deterministic workflow planning |
-| `go/internal/facts/` | durable fact models and queue contracts |
-| `go/internal/graph/` | canonical graph schema and write helpers |
-| `go/internal/collector/githost/` | pure-Go Git repository host orchestration, workspace sync, and delta selection |
-| `go/internal/collector/gitsatellite/` | pure-Go client and `collector-sdk/v1alpha4` contract adapter for the external `eshu-collector-git` satellite |
-| `go/internal/projector/` | source-local projection stages and failure classification |
-| `go/internal/projector/cloud/aws/ec2/` | EC2 instance-posture reducer-intent family builders |
-| `go/internal/projector/cloud/aws/rds/` | RDS posture-materialization reducer-intent family builder |
-| `go/internal/projector/cloud/aws/relationship/` | AWS relationship-edge reducer-intent family builder |
-| `go/internal/projector/cloud/aws/resource/` | AWS resource-node reducer-intent family builder |
-| `go/internal/projector/cloud/aws/s3/` | S3 LOGS_TO, external-principal-grant, and internet-exposure reducer-intent family builders |
-| `go/internal/projector/cloud/aws/image/` | AWS cloud-image edge reducer-intent family builder |
-| `go/internal/projector/cloud/aws/runtime/drift/` | AWS-specific cloud-runtime-drift reducer-intent family builder |
-| `go/internal/projector/cloud/azure/` | Azure resource and relationship reducer-intent family builders |
-| `go/internal/projector/cloud/gcp/` | GCP resource and relationship reducer-intent family builders |
-| `go/internal/projector/cicd/` | documentation-only namespace for CI/CD reducer-intent families |
-| `go/internal/projector/cicd/run/` | documentation-only namespace for CI/CD run reducer-intent families |
-| `go/internal/projector/cicd/run/correlation/` | CI/CD run-correlation reducer-intent family builder |
-| `go/internal/projector/cloud/inventory/` | cloud-inventory-admission reducer-intent family builder |
-| `go/internal/projector/cloud/runtime/drift/multi/` | provider-neutral cloud-runtime-drift reducer-intent family builder |
-| `go/internal/projector/code/function/summary/` | function-summary reducer-intent builder and its code_function_summary/code_dataflow_scanned decode wrappers |
-| `go/internal/projector/code/interproc/evidence/` | interprocedural-evidence reducer-intent builder |
-| `go/internal/projector/code/taint/evidence/` | taint-evidence reducer-intent builder |
-| `go/internal/projector/container/image/identity/` | container-image-identity reducer-intent family builder |
-| `go/internal/projector/cloud/aws/iam/trust/` | IAM CAN_ASSUME trust-edge reducer-intent family builder and its aws_iam_permission decode wrapper |
-| `go/internal/projector/cloud/aws/iam/instance/profile/` | IAM instance-profile-role reducer-intent family builder and its aws_resource decode wrapper |
-| `go/internal/projector/incident/routing/` | PagerDuty incident-routing reducer-intent family builder |
-| `go/internal/projector/intent/` | dependency-neutral reducer-intent values, source labels, and immutable fact index for extracted projector families |
-| `go/internal/projector/kubernetes/` | Kubernetes live-workload and namespace reducer-intent family builders |
-| `go/internal/projector/observability/coverage/` | observability-coverage-correlation reducer-intent family builder and its aws_resource decode wrapper |
-| `go/internal/projector/observability/coverage/materialization/` | Observability-coverage materialization intent: the closed observability resource-type set, the AWS resource decode, and the COVERS-edge reducer intent |
-| `go/internal/projector/package/source/` | package-source-correlation reducer-intent family builder |
-| `go/internal/projector/access/posture/` | secrets/IAM trust-chain reducer-intent family builder |
-| `go/internal/projector/sbom/attestation/` | SBOM-attestation-attachment reducer-intent family builder |
-| `go/internal/projector/security/` | security-alert reconciliation and AWS security-group reducer-intent family builders |
-| `go/internal/projector/service/catalog/` | service-catalog-correlation reducer-intent family builder |
-| `go/internal/projector/supply/chain/impact/` | supply-chain-impact reducer-intent family builder |
-| `go/internal/projector/workload/cloud/` | workload-cloud-relationship reducer-intent family builder |
-| `go/internal/runtime/apicontract/` | dependency-neutral HTTP/MCP response DTOs, evidence/answer/packet shapes, tool catalog metadata, and OpenAPI snapshot |
-| `go/internal/contract/code/divergence/suppress/` | code-divergence data types and metadata-only suppression rules shared by reducer and storage |
-| `go/internal/graph/readport/` | minimal graph read-port interfaces shared by capture and retirement adapters |
-| `go/internal/recovery/` | replay and repair domain logic |
-| `go/internal/reducer/` | cross-domain reduction and shared projection ownership |
-| `go/internal/reducer/contract/` | dependency-neutral reducer domain, intent, result, and handler contracts |
-| `go/internal/relationships/` | infrastructure/deployment evidence extraction and resolution |
-| `go/internal/runtime/` | probes, admin/status surfaces, retry policy, lifecycle hooks |
-| `go/internal/runtime/profile/` | query profile (`local_lightweight`, `local_authoritative`, `local_full_stack`, `production`) and graph backend (`neo4j`, the only supported value) parsers |
-| `go/internal/scope/` | repository scope and generation identities |
-| `go/internal/status/` | pipeline lifecycle and request reporting |
-| `go/internal/storage/` | Postgres adapters plus backend-neutral Cypher graph writers and backend-specific graph adapters |
-| `go/internal/telemetry/` | OTEL tracing, metrics, and structured logging |
-| `go/internal/contract/truth/` | canonical truth contracts |
-| `go/pkg/` | shared importable data-plane helpers (`go/pkg/log` canonical `slog` attribute constructors) |
-| `deploy/` | deployment assets: Helm chart, minimal Kubernetes manifests, Argo CD examples, and local observability add-ons |
-| `docs/` | operator docs, architecture, workflows, runtime references, and language references |
-| `sdk/` | public extension SDK modules that stay independent from `go/internal` packages |
-| `tests/fixtures/` | parser and ecosystem fixture corpora only |
+| `go/` | The runtime Go module (`github.com/eshu-hq/eshu/go`): binaries in `go/cmd/`, packages in `go/internal/`, and shared helpers in `go/pkg/` |
+| `go/tools/` | A nested Go module (`github.com/eshu-hq/eshu/go/tools`) for CI gates, generators, verifiers, and test mocks. The `go` module never imports it |
+| `tools/` | Four small standalone Go modules: `codemod`, `go-mutate`, `golangci-lint-eshu`, and `golangci-lint-filelength` |
+| `scripts/` | Installers, git hooks, generators, and verification and proof runners written in shell and Python |
+| `docs/` | Public documentation (`docs/public/`), internal notes (`docs/internal/`), and the MkDocs configuration |
+| `specs/` | Machine-readable contracts consumed by tests and documentation (capability matrix, fact-kind registry, CI gate definitions) |
+| `testdata/` | Golden-corpus snapshots, cassettes, and benchmark inputs |
+| `tests/fixtures/` | Parser and ecosystem fixture corpora only |
+| `examples/` | Collector extension and supply-chain demo examples |
+| `templates/collector/` | Starting point for a standalone collector repository |
+| `.github/` | Workflows, reusable actions, and issue templates |
+
+Deployment assets (the Helm chart, Compose files, and GitOps manifests) live in
+the `eshu-hq/eshu-deploy` repository, and the public extension SDK modules live
+in `eshu-hq/eshu-sdk`. Neither is part of this tree.
 
 ## Runtime Binaries
 
-The service boundary is explicit in `go/cmd/`:
+Seven binaries build from `go/cmd/`:
 
-- `admin-status/`: local status renderer
 - `bootstrap-data-plane/`: one-shot Postgres migration and graph schema DDL setup
 - `bootstrap-index/`: one-shot indexing seed
 - `collector-component-extension/`: long-running process-backed component extension collector
 - `derived-planner/`: long-running derived-target workflow planner
-- `eshu-admin/`: operator admin CLI (`admin`, `component`, `version`)
+- `eshu-admin/`: operator admin CLI (`status`, `component`, `facts`, `reindex`,
+  `collector-failure`, `nvd-baseline`, `reopen-setup`, `repository`, `scope`,
+  `initial-credential`, `reset-initial-credential`, `tuning-report`, `version`,
+  plus a hidden `admin` compatibility alias). `eshu-admin status` renders the
+  status report that the retired `eshu-admin-status` binary used to print
 - `ingester/`: deployed ingestion runtime
 - `reducer/`: deployed reduction and repair runtime
 
-The Console, the user CLI, workspace-local mode, and the collector binaries
-build from their satellite repositories (`eshu-console`, `eshu-cli`,
-`eshu-local`, and the `eshu-collector-*` repos), not from this tree.
+The developer, CI, and gate binaries that used to sit beside them now live in
+`go/tools/cmd/`, and the repository-helper commands (`ci-gates`, `dirgate`,
+`doc-comment-lint`, `heredoc-budget`, `naming-glue-gate`, `pr-watch`) live in
+`go/tools/internal/devcmd/`.
+
+The HTTP API, the MCP server, the Console, the user CLI, workspace-local mode,
+and the collector binaries build from their satellite repositories
+(`eshu-api`, `eshu-mcp`, `eshu-console`, `eshu-cli`, `eshu-local`, and the
+`eshu-collector-*` repos), not from this tree.
 
 The normal runtime contract is implemented through these binaries. Do not
 reintroduce service logic in an alternate shell, bridge process, or secondary
 runtime tree outside these binaries.
+
+## Internal Packages
+
+`go/internal/` has 30 top-level directories, capped by a structural test. They
+sit in four layers plus two support directories, and imports point downward only. The full catalog with each
+directory's role is in `go/internal/README.md`.
+
+| Layer | Directories |
+| :--- | :--- |
+| Entrypoints and CLI | `app/` (service lifecycle and host composition, including `app/reducer`), `cli/` (admin, repair, and component-host command logic) |
+| Pipeline and domain services | `collector/`, `projector/`, `reducer/`, `correlation/`, `relationships/`, `workflow/`, `runtime/`, `discovery/`, `content/`, `search/`, `semantic/`, `status/`, `recovery/`, `replay/`, `conformance/`, `env/`, `security/`, `telemetry/` |
+| Storage | `storage/` with `postgres/` and `cypher/`, which import nothing from the layers above |
+| Contracts and leaf types | `contract/`, `facts/`, `factenvelope/`, `scope/`, `graph/`, `ssmhost/`, `tfstate/` |
+| Test and rule support | `invariants/` (repository-wide structural tests) and `testutil/` (shared test helpers) |
+
+Notable subpackages:
+
+| Path | Responsibility |
+| :--- | :--- |
+| `go/internal/collector/` | Collection runtime: `githost/` (Git host orchestration and workspace sync), `gitsatellite/` (client and `collector-sdk/v1alpha4` adapter for the external `eshu-collector-git` satellite), `github/`, `oci/`, `extensionhost/`, `claim/`, and `sdk/` |
+| `go/internal/workflow/` | Coordinator-side planning: `cicd/`, `component/`, `planner/`, and `webhook/` |
+| `go/internal/runtime/` | Probes, admin and status surfaces, retry policy, lifecycle hooks, plus `apicontract/` (HTTP and MCP response DTOs, tool catalog metadata, OpenAPI snapshot), `profile/` (query profile and graph backend parsers), `schedule/` (shared scheduling substrate), and `freshness/` |
+| `go/internal/conformance/` | `backend/` (graph-backend conformance corpora), `catalog/` (capability catalog), and `extension/` |
+| `go/internal/contract/` | Dependency-neutral domain contracts, ports, and IDs, including `build/`, `invariant/`, and `truth/` |
+| `go/internal/graph/` | Graph schema vocabulary and shared models, including `edgetype/` and `readport/` |
+| `go/internal/storage/postgres/` | Facts, queues, content store, recovery, decisions, status, and lifecycle metadata, split into concern subpackages |
+| `go/internal/storage/cypher/` | Backend-neutral Cypher write contracts, canonical graph writers, edge helpers, and retry wrappers |
+
+### Projector
+
+`go/internal/projector/` owns source-local projection. Its own files hold the
+stage runner and failure classification, and its subdirectories hold one
+reducer-intent family builder per domain. Open a family's `README.md` for its
+exact contract.
+
+| Subdirectory group | Family builders for |
+| :--- | :--- |
+| `cloud/`, `cloudflare/`, `kubernetes/`, `container/` | Cloud resources and relationships (AWS, Azure, GCP), Cloudflare, Kubernetes workloads and namespaces, and container image identity |
+| `code/`, `semantic/`, `documentation/` | Code analysis evidence (function summaries, interprocedural and taint evidence), semantic entities, and documentation |
+| `cicd/`, `workload/`, `service/`, `package/`, `workitem/` | CI/CD run correlation, workload cloud relationships, service-catalog correlation, package-source correlation, and the work-item read model |
+| `security/`, `supply/`, `sbom/`, `access/`, `incident/`, `observability/` | Security alerts and groups, supply-chain impact, SBOM and attestation attachment, secrets and IAM trust chains, incident routing, and observability coverage |
+| `terraform/`, `crossplane/` | Terraform and Crossplane evidence families |
+| `runtime/`, `stage/`, `canonical/`, `intent/`, `decode/`, `failure/` | The projection machinery: `runtime/` drives one projection of one scope generation end to end, `stage/` holds the per-family projection stages, `canonical/` builds the canonical materialization, `intent/` and `decode/` hold shared reducer-intent values and typed fact decoding, and `failure/` classifies projection failures |
 
 ## Collector, Parser, And Projection Ownership
 
@@ -128,12 +126,12 @@ HTTP query handlers, authentication, Ask Eshu, and canonical OpenAPI assembly
 are owned by the standalone `eshu-api` satellite repository; MCP transport and
 tool execution are owned by the standalone `eshu-mcp` satellite repository.
 
-This core repository keeps only the pure contract/metadata slices and core
-runtime lifecycle surfaces:
+This core repository keeps only the pure contract and metadata slices and the
+core runtime lifecycle surfaces:
 
 - `go/internal/runtime/apicontract/`: pure HTTP/MCP response DTOs, evidence/answer/packet
   shapes, playbook metadata, result-shape helpers, tool-catalog metadata, and
-  checked-in OpenAPI snapshot used by the CLI and capability-inventory gates
+  the checked-in OpenAPI snapshot used by the CLI and capability-inventory gates
 - `go/internal/runtime/`: `/healthz`, `/readyz`, `/metrics`, `/admin/status`,
   retry policy, runtime lifecycle, and `profile/` parsers
 - `go/internal/status/`: request lifecycle and indexing completeness reporting

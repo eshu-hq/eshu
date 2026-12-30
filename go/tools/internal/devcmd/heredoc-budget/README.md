@@ -292,7 +292,7 @@ oversight.
   window for a source body already close to budget; it does not catch a
   small literal body that references an unbounded runtime expansion (a large
   array, a large command substitution) — see above for the measurement
-  behind not implementing a construct-based rule instead. **'s
+  behind not implementing a construct-based rule instead. **The
   runtime-expansion blind spot is NOT closed by this package; it is only
   narrowed.** This is not hypothetical: 40 unquoted heredocs in `scripts/`
   today sit at or under the 384-byte margin threshold and pass silently
@@ -342,8 +342,8 @@ oversight.
 - The baseline burn-down comparison keys on a per-file violation **count**,
   not the identity of which heredoc it is. Fixing one violation while
   introducing a different one elsewhere in the same file can leave the count
-  unchanged and pass silently. Pre-existing, unrelated to this branch's
-  fixes, and intentionally not redesigned here.
+  unchanged and pass silently. Pre-existing, and intentionally not
+  redesigned here.
 - Legacy backtick command substitution (backtick-delimited, not `$(...)`) is
   not tracked as its own lexical scope the way `$(...)` is.
 - A numeric-first delimiter (`cat <<123`) is rejected on purpose, to avoid
@@ -358,11 +358,12 @@ oversight.
   bash would call it unterminated — intentional, safety-favoring leniency,
   not an oversight.
 
-** is likewise NOT fully closed** by this or any prior slice: it names a
-class of line-based-scanner false negatives (quote/substitution-context
-desyncs), and the backtick-substitution gap above is a further instance of
-that same class, not yet a closed list. **Neither nor is closed
-by the 2026-07 hardening review either.**
+**The broader class of line-based-scanner false negatives is likewise NOT
+fully closed** by this or any prior slice. That class covers
+quote/substitution-context desyncs, and the backtick-substitution gap above
+is a further instance of it, so the list of known cases is not complete.
+**Neither the runtime-expansion blind spot nor this class is closed by the
+2026-07 hardening review either.**
 
 ## Tests
 

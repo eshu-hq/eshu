@@ -207,8 +207,9 @@ def main() -> int:
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".pre-commit-config.yaml"),
               encoding="utf-8") as fh:
         hook = fh.read().split("      - id: agent-doc-refs\n", 1)[1].split("\n      - id: ", 1)[0]
-    check("pre-commit hook runs on every commit without filenames",
-          "always_run: true" in hook and "pass_filenames: false" in hook and "files:" not in hook, hook)
+    check("pre-commit hook runs on every invocation without filenames and is opt-in (manual stage)",
+          "always_run: true" in hook and "pass_filenames: false" in hook and "files:" not in hook
+          and "stages: [manual]" in hook, hook)
 
     dots = repo({**BASE, ".github/workflows/test.yml": "name: t\n", "go/internal/pkg/AGENTS.md": (
         "See `.github/workflows/test.yml`, `.github/workflows/gone.yml`, `.eshu.yaml`, and `.go` files.\n")})

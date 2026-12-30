@@ -84,7 +84,7 @@ func TestAdminReopenSetupEmitsSetupWizardGuidanceAndLoginWarning(t *testing.T) {
 	}
 
 	requiredSnippets := []string{
-		"eshu admin reset-initial-credential --username <current-username>",
+		"eshu-admin reset-initial-credential --username <current-username>",
 		"/setup",
 		"do NOT sign in via /login",
 		"consumes and re-seals",

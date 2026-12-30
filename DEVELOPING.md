@@ -26,6 +26,61 @@ go version
 cd go && go test ./cmd/eshu-admin -count=1
 ```
 
+## Tooling Layout
+
+Three places hold repository tooling, and each has one job:
+
+| Path | Module | Holds |
+| --- | --- | --- |
+| `tools/` | Four standalone modules (`tools/codemod`, `tools/go-mutate`, `tools/golangci-lint-eshu`, `tools/golangci-lint-filelength`) | AST rewrite and mutation utilities and the custom `golangci-lint` plugins |
+| `go/tools/` | One nested module, `github.com/eshu-hq/eshu/go/tools` | Go CI gates, generators, verifiers, and test mocks (`cmd/`), plus their shared `internal/` packages. See [go/tools/README.md](go/tools/README.md) |
+| `scripts/` | None (shell and Python) | Installers, hooks, Compose and image helpers, and operator proof runners. See [scripts/README.md](scripts/README.md) |
+
+New gates belong in `go/tools/internal/devcmd/` as Go commands with tests, not
+in multi-file shell scripts. Runtime binaries stay in `go/cmd/`, and the `go`
+module never imports `go/tools` (`TestParentModuleNeverImportsToolsModule`
+enforces it). Run `go/tools` tests from `go/tools`, for example
+`(cd go/tools && go test ./...)`.
+
+## Verification Gates And Git Hooks
+
+| Command | When | What it does |
+| --- | --- | --- |
+| `make verify` | After your final edit, including doc or comment tweaks | Formats, vets, and tests the changed Go packages |
+| `make pre-push` | Once per PR, before the push that opens it | Fast local floor: lint, build, vet, test, and exactness checks on changed packages |
+| `make pre-pr` | To reproduce a CI red or check a package move | Local mirror of the CI gates, including the race detector |
+
+CI stays the blocking authority; these targets give you the failure before the
+push instead of after it.
+
+Install the default contributor hooks once per clone:
+
+```bash
+pre-commit install --install-hooks
+pre-commit install --hook-type pre-push
+pre-commit install --hook-type commit-msg
+```
+
+`./scripts/dev/bootstrap-hooks.sh` runs the same three commands. The default
+hooks need no API keys and no maintainer tooling. Never bypass them with
+`--no-verify`.
+
+Two maintainer/agent hooks are opt-in in the `manual` stage:
+
+```bash
+pre-commit run --hook-stage manual naming-glue-gate               # glued-compound Go directory names (model-judged)
+pre-commit run --hook-stage manual agent-doc-refs --all-files     # AGENTS.md paths and test names resolve
+```
+
+`review-attest-pre-push` stays on `pre-push` because it classifies pushes by
+process ancestry: human terminal pushes pass automatically with no key,
+trailer, or receipt, while agent-harness pushes require a matching review
+receipt. CI enforces `agent-doc-refs` (`verify-agent-hygiene.yml`) and the
+`review-attest-pre-push` self-test mirror (`verify-ci-gate-registry.yml`);
+`naming-glue-gate` is local/manual-only and per-push receipt enforcement is
+local-only. The full hook list is in
+[pre-commit hooks](docs/internal/testing/pre-commit-hooks.md).
+
 ## Go Engineering Rules
 
 This repository follows Google-aligned Go engineering defaults:
@@ -99,12 +154,11 @@ docs in the same change. For language support, use
 
 The service boundary is explicit:
 
-- `go/cmd/admin-status/` (local status renderer)
 - `go/cmd/bootstrap-data-plane/` (one-shot Postgres migration and graph schema setup)
 - `go/cmd/bootstrap-index/` (headless bootstrap seeding and one-shot indexing seed; HTTP query serving ships from the `eshu-api` satellite)
 - `go/cmd/collector-component-extension/` (component-extension collector host)
 - `go/cmd/derived-planner/` (derived-target workflow planner)
-- `go/cmd/eshu-admin/` (operator admin CLI)
+- `go/cmd/eshu-admin/` (operator admin CLI; `eshu-admin status` renders the local status report)
 - `go/cmd/ingester/`
 - `go/cmd/reducer/`
 
@@ -140,7 +194,7 @@ Go package or command slice:
 ```bash
 cd go
 go test ./cmd/eshu-admin ./cmd/bootstrap-index ./internal/runtime/apicontract/... -count=1
-(cd tools && go test ./internal/doctruth -count=1)
+(cd go/tools && go test ./internal/doctruth -count=1)
 ```
 
 Deploy-contract packages (`go/tools/internal/deploy`, `go/internal/runtime`) read extracted deploy assets from an `eshu-hq/eshu-deploy`
@@ -150,13 +204,13 @@ checkout and fail closed without it:
 export ESHU_DEPLOY_CHECKOUT=/path/to/eshu-deploy  # at the pinned commit in go/tools/internal/deploy/checkout_test.go
 cd go
 go test ./internal/runtime/ -count=1
-(cd tools && go test ./internal/deploy/ -count=1)
+(cd go/tools && go test ./internal/deploy/ -count=1)
 ```
 
 Deployment shape:
 
 ```bash
-(cd go && go test ./cmd/admin-status ./cmd/bootstrap-data-plane ./cmd/bootstrap-index ./cmd/collector-component-extension ./cmd/derived-planner ./cmd/eshu-admin ./cmd/ingester ./cmd/reducer -count=1)
+(cd go && go test ./cmd/bootstrap-data-plane ./cmd/bootstrap-index ./cmd/collector-component-extension ./cmd/derived-planner ./cmd/eshu-admin ./cmd/ingester ./cmd/reducer -count=1)
 helm template eshu "$ESHU_DEPLOY_CHECKOUT/helm/eshu"
 kubectl kustomize "$ESHU_DEPLOY_CHECKOUT/gitops/manifests/minimal"
 ```

@@ -30,7 +30,7 @@ Use `install-local-binaries.sh` when you need the full local service binary
 set on `PATH` with the same names Eshu expects at runtime. From this checkout
 it builds `eshu-admin`, `eshu-bootstrap-index`, `eshu-ingester`,
 `eshu-reducer`, `eshu-collector-component-extension`, `eshu-derived-planner`,
-`eshu-bootstrap-data-plane`, and `eshu-admin-status` (from `go/cmd/*`). The
+and `eshu-bootstrap-data-plane` (from `go/cmd/*`). The
 HTTP API and MCP server no longer live in this tree: the script builds the
 pinned eshu-api satellite as `eshu-api` (`ESHU_API_REF`) and the pinned
 eshu-mcp satellite as `eshu-mcp-server` (`ESHU_MCP_REF`). The standalone

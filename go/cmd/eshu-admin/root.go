@@ -24,8 +24,15 @@ User-facing query, discovery, onboarding, and analysis commands live in the
 standalone eshu-cli repository (eshu-hq/eshu-cli).
 
 Core administrative commands:
-  eshu-admin admin ...       -- Administrative and Postgres repair operations
+  eshu-admin status          -- Render the shared status report from Postgres
+  eshu-admin facts ...       -- Fact work item administration and replay
+  eshu-admin reindex         -- Force a full re-parse of indexed repositories
   eshu-admin component ...   -- Local component extension package & grant operations
+
+The remaining operator commands (collector-failure, initial-credential,
+nvd-baseline, reopen-setup, repository, reset-initial-credential, scope,
+tuning-report) are listed below. Each also answers under the hidden
+'eshu-admin admin ...' prefix for compatibility with older scripts.
 
 Run 'eshu-admin help' to see all available commands.`,
 	SilenceUsage:  true,

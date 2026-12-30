@@ -79,7 +79,7 @@ See `doc.go` for the godoc contract. Key types and functions:
   `WithoutTerraformStateEvidence()` sets only this flag on a copy of a
   selection, so those surfaces keep their other section requests. The zero
   value, full pipeline status, index status, runtime `/admin/status` (JSON and
-  text), and `cmd/admin-status` retain the Terraform reads and propagate their
+  text), and `eshu-admin status` retain the Terraform reads and propagate their
   failures. A skipping surface no longer fails on errors confined to the
   omitted reads; failures in retained status reads still fail it. Other
   snapshot sections and health evaluation are unchanged. `LoadReportWithSelection` reads a selected snapshot and builds the

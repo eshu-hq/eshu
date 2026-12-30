@@ -13,19 +13,18 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/cli/admin"
 )
 
-var adminCollectorFailureCmd = &cobra.Command{
-	Use:   "collector-failure",
-	Short: "Collector terminal failure administration",
-}
-
-func init() {
-	adminCmd.AddCommand(adminCollectorFailureCmd)
-	adminCollectorFailureCmd.AddCommand(newAdminCollectorFailureListCmd())
-	adminCollectorFailureCmd.AddCommand(newAdminCollectorFailureAcknowledgeCmd())
+func newAdminCollectorFailureCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "collector-failure",
+		Short: "Collector terminal failure administration",
+	}
+	cmd.AddCommand(newAdminCollectorFailureListCmd())
+	cmd.AddCommand(newAdminCollectorFailureAcknowledgeCmd())
+	return cmd
 }
 
 // newAdminCollectorFailureAcknowledgeCmd builds
-// `eshu admin collector-failure acknowledge` (#8830).
+// `eshu-admin collector-failure acknowledge` (#8830).
 func newAdminCollectorFailureAcknowledgeCmd() *cobra.Command {
 	ackCmd := &cobra.Command{
 		Use:   "acknowledge",
@@ -34,7 +33,7 @@ func newAdminCollectorFailureAcknowledgeCmd() *cobra.Command {
 			"The instance then reads partial instead of failed, with the failure still named, until the failure changes " +
 			"class or fails again after a completed work item. " +
 			"Read --collector-kind and --instance from GET /api/v0/status/collector-readiness or the " +
-			"get_collector_readiness MCP tool, and find --scope with `eshu admin collector-failure list`. " +
+			"get_collector_readiness MCP tool, and find --scope with `eshu-admin collector-failure list`. " +
 			"The reason is stored and shown to admins; do not put secrets in it.",
 		RunE: runAdminCollectorFailureAcknowledge,
 	}
@@ -74,14 +73,14 @@ func runAdminCollectorFailureAcknowledge(cmd *cobra.Command, args []string) erro
 	return nil
 }
 
-// newAdminCollectorFailureListCmd builds `eshu admin collector-failure list`
+// newAdminCollectorFailureListCmd builds `eshu-admin collector-failure list`
 // (#8830), the discovery step before `acknowledge`.
 func newAdminCollectorFailureListCmd() *cobra.Command {
 	listCmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the failed scopes of one collector instance",
 		Long: "Lists the unresolved terminal failures of one collector instance, per scope, with the scope ids " +
-			"`eshu admin collector-failure acknowledge` accepts. It shows exactly what collector status counts: " +
+			"`eshu-admin collector-failure acknowledge` accepts. It shows exactly what collector status counts: " +
 			"inside the instance's window, not resolved by a completed work item, and whether an operator " +
 			"acknowledged each. Needs an admin token. Status surfaces never carry scope ids.",
 		RunE: runAdminCollectorFailureList,

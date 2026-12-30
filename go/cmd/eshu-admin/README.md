@@ -25,15 +25,22 @@ and cannot be imported.
 
 - `main` in `go/cmd/eshu-admin/main.go` (delegates to `rootCmd.Execute`)
 - root command in `go/cmd/eshu-admin/root.go` (`version`, `help`, plus Cobra `completion`)
-- subcommand groups:
-  - `admin` (`admin.go`, `admin_collector_failure.go`, `admin_nvd_baseline.go`,
+- subcommands:
+  - operator workflows at the top level (`admin.go`, `admin_facts.go`,
+    `admin_collector_failure.go`, `admin_nvd_baseline.go`,
     `admin_reopen_setup.go`, `admin_scope_retire.go`, wrapping
     `internal/cli/admin`): `collector-failure` (`list`, `acknowledge`),
     `facts` (`list`, `decisions`, `replay`, `dead-letter`, `skip`, `backfill`,
     `replay-events`), `initial-credential`, `nvd-baseline` (`pause`, `resume`,
     `status`), `reindex`, `reopen-setup`, `repository` (`retire`),
     `reset-initial-credential`, `scope` (`retire`, `retire-status`),
-    `tuning-report`
+    `tuning-report`. The same tree is also registered under a hidden `admin`
+    alias command, so older `eshu-admin admin <subcommand>` invocations from
+    scripts and runbooks keep working
+  - `status [--format text|json]` (`status.go`): renders the shared status
+    report straight from Postgres, through the same `status.LoadReport` path
+    the runtime `/admin/status` surface uses. This replaces the retired
+    standalone `eshu-admin-status` binary (`go/cmd/admin-status`)
   - `component` (`component.go`, `component_api.go`, `component_grants.go`,
     `component_trust.go`, wrapping `internal/cli/component`): `init collector`,
     `inspect`, `verify`, `install`, `list`, `enable`, `disable`, `uninstall`,
@@ -49,7 +56,7 @@ and cannot be imported.
 Persistent flag in `root.go`: `--database` sets `ESHU_RUNTIME_DB_TYPE` for
 the process. Root flags `--version` and `-v`, plus the `eshu-admin version`
 command, print the build-time application version from `internal/contract/build`.
-Retained API clients (`admin`, `component inventory|diagnostics`) share
+Retained API clients (the operator workflows, `component inventory|diagnostics`) share
 `--service-url`, `--api-key`, and `--profile` via `client.go` and
 `internal/cli/config`.
 
@@ -73,6 +80,3 @@ Two invariants belong to the root command rather than to any subcommand:
 ## Related docs
 
 - [Service runtimes](../../../docs/public/deployment/service-runtimes.md)
-- [CLI extraction inventory](cli_extraction_inventory.md)
-- [eshu-cli extraction contract](testdata/8874-eshu-cli-contract.md) —
-  version pairs, credential handling, and demo asset split

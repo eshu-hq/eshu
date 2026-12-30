@@ -103,13 +103,14 @@ export PATH="$(go env GOPATH)/bin:$PATH"
 
 Installed binaries:
 
-- Owner & API: `eshu-admin`, plus pinned satellites `eshu-api` (which also
+- Owner & API: `eshu-admin` (`eshu-admin status` renders the status
+  report), plus pinned satellites `eshu-api` (which also
   runs the auth/session lifecycle) and `eshu-mcp-server`.
 - Ingestion & pipeline: `eshu-bootstrap-index`, `eshu-ingester` (including
   the retired projector role, `:8089` commit intake, and webhook intake),
   `eshu-reducer`.
 - Control plane & helpers: `eshu-collector-component-extension`,
-  `eshu-derived-planner`, `eshu-bootstrap-data-plane`, `eshu-admin-status`.
+  `eshu-derived-planner`, `eshu-bootstrap-data-plane`.
 
 Every installed binary supports a safe version probe before opening stores or
 listeners (`eshu-admin --version`, `eshu-api --version`,

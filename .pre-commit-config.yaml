@@ -5,6 +5,27 @@
 #   pre-commit install --install-hooks
 #   pre-commit install --hook-type pre-push
 #
+# The default install runs contributor-safe hooks only: no API key, no agent
+# harness, no review receipt. Two maintainer/agent-only hooks sit in the
+# opt-in `manual` stage, so `pre-commit install` never runs them:
+#
+#   naming-glue-gate   needs a DeepSeek API key (model-judged naming check)
+#   agent-doc-refs     verifies AGENTS.md / docs/internal citations
+#
+# `review-attest-pre-push` stays on the `pre-push` stage because it classifies
+# pushes by process ancestry: human terminal pushes pass automatically with no
+# key, trailer, or receipt (even without Go on PATH), while agent-harness
+# pushes require a matching review receipt.
+#
+# Maintainers and agents run the manual hooks on demand:
+#
+#   pre-commit run --hook-stage manual naming-glue-gate
+#   pre-commit run --hook-stage manual agent-doc-refs --all-files
+#
+# `agent-doc-refs` still runs in CI (`verify-agent-hygiene.yml`) and the
+# `make pre-push` floor; `naming-glue-gate` is local/manual-only. See
+# docs/internal/testing/pre-commit-hooks.md.
+#
 # The Go hooks bootstrap golangci-lint / gosec at the CI-pinned versions using
 # the local `go` toolchain on first run (cached under .git/eshu-precommit), so
 # they match CI exactly. See scripts/dev/precommit-go.sh.
@@ -71,12 +92,17 @@ repos:
         files: '^((AGENTS|CLAUDE)\.md|\.agent-kit-version|scripts/(ci/install-eshu-agent-kit\.sh|verify-agent-canon\.sh|test-verify-agent-hygiene\.sh))$'
         pass_filenames: false
 
+      # Opt-in (manual stage): a maintainer/agent check that AGENTS.md and
+      # docs/internal citations resolve. A contributor commit does not need it;
+      # CI (verify-agent-hygiene.yml) and `make pre-push` still enforce it.
+      # Run: pre-commit run --hook-stage manual agent-doc-refs
       - id: agent-doc-refs
         name: AGENTS.md citations resolve (paths and Go test names)
         entry: python3 scripts/verify-agent-doc-refs.py
         language: system
         always_run: true
         pass_filenames: false
+        stages: [manual]
 
       - id: require-named-branch
         name: commit on a named branch, not main or a detached HEAD
@@ -123,12 +149,17 @@ repos:
       # (an infrastructure problem, not a naming violation) and stays
       # pre-commit-only for now rather than also running (and re-billing) in
       # CI on every push of an already-locally-checked branch.
+      #
+      # Opt-in (manual stage): it calls the DeepSeek API, so a contributor
+      # without a key must not hit it on every commit. Maintainers run it with
+      # `pre-commit run --hook-stage manual naming-glue-gate`.
       - id: naming-glue-gate
         name: no glued-compound directory names (DeepSeek-judged, staged content)
         entry: scripts/verify-naming-glue-gate.sh --staged
         language: script
         always_run: true
         pass_filenames: false
+        stages: [manual]
 
       - id: no-ai-attribution-content
         name: no AI attribution (staged content)
@@ -276,7 +307,8 @@ repos:
 
       # Review-attest push gate (#12130): an agent push (an agent harness in the
       # process ancestry) must carry a receipt that matches the reviewed diff;
-      # a human push passes with a logged line. This stays the FIRST pre-push
+      # a human push passes with a logged line (no key, trailer, or receipt,
+      # even when `go` is absent from PATH). This stays the FIRST pre-push
       # entry so a later hook (docs-build-changed) cannot leave
       # untracked output that makes the receipt check fail on a dirty tree.
       # pre-commit hands a pre-push hook only the first qualifying ref of a

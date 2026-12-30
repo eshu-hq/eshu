@@ -257,9 +257,9 @@ A source is not refreshing, or a collector family reports unhealthy.
   and wait one window. Pending or retrying items do not clear it. If the
   failure is expected and nobody will fix it (a repository deleted upstream, a
   credential revoked on purpose, a removed target you will not wait a window
-  for), find its scope with `eshu admin collector-failure list` (collector
+  for), find its scope with `eshu collector-failure list` (collector
   kind, instance; admin token) and acknowledge it with
-  `eshu admin collector-failure acknowledge` (collector kind, instance, scope,
+  `eshu collector-failure acknowledge` (collector kind, instance, scope,
   reason; admin token). The instance then reads
   `partial` with the blocker `terminal fetch failure acknowledged: <class>
   (<operation>)` instead of `failed`, never healthy, and the failure is reported
@@ -311,7 +311,7 @@ Dead-letter counts are rising in the operator read model
     ([refusal contract](../reference/http-api/status-admin.md#admin-replay-refusals)). A duplicate key returns the prior
     outcome (`duplicate=true`); a reused key with different parameters, or one
     whose replay is in progress, returns `409`. The CLI mirrors this:
-    `eshu admin facts replay --reason "<why>" --failure-class timeout`. Every
+    `eshu facts replay --reason "<why>" --failure-class timeout`. Every
     accepted or refused replay records an `admin_recovery_action` governance audit
     event carrying no secret values. See
     [Safe Replay Workflow](../reference/http-api/status-admin.md#safe-replay-workflow).

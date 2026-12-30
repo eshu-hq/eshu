@@ -5,50 +5,47 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"io"
-	"log"
 	"os"
 	"strings"
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/spf13/cobra"
 
-	buildinfo "github.com/eshu-hq/eshu/go/internal/contract/build"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
-const defaultFormat = "text"
+const defaultStatusFormat = "text"
 
-func main() {
-	if handled, err := printAdminStatusVersionFlag(os.Args[1:], os.Stdout); handled {
-		if err != nil {
-			_, _ = fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		return
+// newStatusCmd builds `eshu-admin status`, the one-shot renderer for the
+// shared Eshu status report that used to ship as the standalone
+// eshu-admin-status binary. It reads Postgres directly, like the
+// credential commands, rather than going through the API.
+func newStatusCmd() *cobra.Command {
+	var format string
+	cmd := &cobra.Command{
+		Use:   "status",
+		Short: "Render the shared Eshu status report from Postgres",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runStatus(cmd.Context(), format, cmd.OutOrStdout(), os.Getenv)
+		},
 	}
-
-	if err := run(context.Background(), os.Args[1:], os.Stdout, os.Stderr, os.Getenv); err != nil {
-		log.Fatal(err)
-	}
+	cmd.Flags().StringVar(&format, "format", defaultStatusFormat, "output format: text or json")
+	return cmd
 }
 
-func printAdminStatusVersionFlag(args []string, stdout io.Writer) (bool, error) {
-	return buildinfo.PrintVersionFlag(args, stdout, "eshu-admin-status")
-}
-
-func run(
-	parent context.Context,
-	args []string,
+func runStatus(
+	ctx context.Context,
+	format string,
 	stdout io.Writer,
-	stderr io.Writer,
 	getenv func(string) string,
 ) error {
-	db, err := runtimecfg.OpenPostgresForWorkload(parent, getenv, runtimecfg.PostgresWorkloadRuntime)
+	db, err := runtimecfg.OpenPostgresForWorkload(ctx, getenv, runtimecfg.PostgresWorkloadRuntime)
 	if err != nil {
 		return err
 	}
@@ -62,10 +59,9 @@ func run(
 	}
 
 	return renderStatus(
-		parent,
-		args,
+		ctx,
+		format,
 		stdout,
-		stderr,
 		statusStore,
 		func() time.Time { return time.Now().UTC() },
 	)
@@ -77,26 +73,17 @@ func newAdminStatusStore(queryer postgres.SQLQueryer, getenv func(string) string
 
 func renderStatus(
 	ctx context.Context,
-	args []string,
+	format string,
 	stdout io.Writer,
-	stderr io.Writer,
 	reader statuspkg.Reader,
 	now func() time.Time,
 ) error {
-	flags := flag.NewFlagSet("admin-status", flag.ContinueOnError)
-	flags.SetOutput(stderr)
-
-	format := flags.String("format", defaultFormat, "output format: text or json")
-	if err := flags.Parse(args); err != nil {
-		return err
-	}
-
 	report, err := statuspkg.LoadReport(ctx, reader, now(), statuspkg.DefaultOptions())
 	if err != nil {
 		return err
 	}
 
-	switch strings.ToLower(strings.TrimSpace(*format)) {
+	switch strings.ToLower(strings.TrimSpace(format)) {
 	case "text", "":
 		_, err = fmt.Fprintln(stdout, statuspkg.RenderText(report))
 		return err
@@ -108,6 +95,6 @@ func renderStatus(
 		_, err = fmt.Fprintln(stdout, string(payload))
 		return err
 	default:
-		return fmt.Errorf("unsupported format %q", *format)
+		return fmt.Errorf("unsupported format %q", format)
 	}
 }

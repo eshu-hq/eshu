@@ -140,8 +140,6 @@ workflows:
   # are markdown. Appended last so they win over the exclusion above
   # (last match wins); keep sorted, mirror specs/ci-docs-lockstep-paths.txt.
   - go/cmd/README.md
-  - go/cmd/eshu-admin/cli_extraction_inventory.md
-  - go/cmd/eshu-admin/testdata/8874-eshu-cli-contract.md
   - go/tools/cmd/ifa/README.md
   - go/internal/collector/README.md
   - go/internal/content/artifacts/README.md

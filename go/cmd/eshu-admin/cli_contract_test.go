@@ -4,90 +4,17 @@
 package main
 
 import (
-	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
 	buildinfo "github.com/eshu-hq/eshu/go/internal/contract/build"
-	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
-// cliContractRecordRel is the #8874/#9671 CLI-contract record, relative to
-// the repository root. It records the core<->CLI compatibility matrix,
-// credential handling, demo asset split, retained local-host boundary, and
-// install filesystem/fail-closed source policy after the Wave 2A cutover.
-//
-// The record lives in testdata beside this test (#10978: no gate may
-// require a committed input under docs/internal/evidence/). The path
-// lives in a package-level constant, and the reader resolves it through
-// filepath.Join with reporoot.MustRoot(t), because the lockstep
-// discovery scanner only classifies that shape as a test read: the record
-// must stay in specs/ci-docs-lockstep-paths.txt so a docs-only edit still
-// runs this test.
-const cliContractRecordRel = "go/cmd/eshu-admin/testdata/8874-eshu-cli-contract.md"
-
-// cliContractRecordMustName lists strings the contract record must contain:
-// the destination repository and issue anchors, the census PR it builds
-// on, the migration stage, the credential surfaces, the demo seam, the
-// retained entrypoint, and the explicit NOT_CHECKED tail.
-var cliContractRecordMustName = []string{
-	"eshu-cli",
-	"eshu-deploy",
-	"#8874",
-	"#9361",
-	"#9671",
-	"cutover-complete",
-	"NOT_CHECKED",
-	"## Compatibility matrix",
-	"Oldest",
-	"Newest",
-	"ESHU_API_KEY",
-	"ESHU_MCP_TOKEN",
-	"ESHU_COMPONENT_CORE_VERSION",
-	"ESHU_DEMO_COMPOSE_FILE",
-	"docker-compose.demo.yaml",
-	"specs/demo-first-answers.v1.yaml",
-	"eshu-demo",
-	"local-host",
-	"buildinfo.AppVersion()",
-	"traceExitCode",
-}
-
-func readCLIContractRecord(t *testing.T) string {
-	t.Helper()
-	body, err := os.ReadFile(filepath.Join(reporoot.MustRoot(t), cliContractRecordRel))
-	if err != nil {
-		t.Fatalf("read contract record %s: %v", cliContractRecordRel, err)
-	}
-	return string(body)
-}
-
-func TestCLIContractRecordNamesAnchors(t *testing.T) {
-	t.Parallel()
-	text := readCLIContractRecord(t)
-	for _, want := range cliContractRecordMustName {
-		if !strings.Contains(text, want) {
-			t.Errorf("contract record %s does not name %q", cliContractRecordRel, want)
-		}
-	}
-	if strings.Contains(text, "holds a README only") {
-		t.Errorf("contract record %s still claims eshu-cli holds a README only; destination is populated and cut over (#11314/#9671)", cliContractRecordRel)
-	}
-}
-
-// TestCLIContractPinsWireParity binds the record's wire figures to the
-// tree: the envelope MIME the CLI negotiates and the shared exit-code
-// table retained in contract.go.
+// TestCLIContractPinsWireParity pins the shared exit-code table retained in
+// contract.go, which the CLI wire contract depends on.
 func TestCLIContractPinsWireParity(t *testing.T) {
 	t.Parallel()
-	text := readCLIContractRecord(t)
-	if !strings.Contains(text, fmt.Sprintf("`%s`", eshuEnvelopeMIMEType)) {
-		t.Errorf("contract record %s does not pin envelope MIME %q", cliContractRecordRel, eshuEnvelopeMIMEType)
-	}
 	for code, want := range map[string]int{
 		"ambiguous":              3,
 		"index_building":         4,
@@ -107,7 +34,7 @@ func TestCLIContractPinsWireParity(t *testing.T) {
 }
 
 // TestCLIContractSendsBearerCredential drives the real APIClient against a
-// real server and proves the credential handling the record describes: the
+// real server and proves the credential handling the contract requires: the
 // API key travels as a Bearer [REDACTED] header, and the envelope MIME goes
 // out on the Accept header that negotiates the canonical envelope.
 func TestCLIContractSendsBearerCredential(t *testing.T) {

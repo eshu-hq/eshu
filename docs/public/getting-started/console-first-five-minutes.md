@@ -129,7 +129,7 @@ You will see a block like:
 username:      admin
 password:      <generated>
 recovery code: <generated>
-Retrieve this again with: eshu admin initial-credential
+Retrieve this again with: eshu initial-credential
 This banner will not be shown again. Save these values now.
 ==============================================================================
 ```
@@ -144,14 +144,14 @@ default, per `compose/docker-compose.yaml`):
 cd go
 ESHU_POSTGRES_DSN="postgresql://eshu:change-me@localhost:15432/eshu" \
 ESHU_AUTH_SECRET_ENC_KEY="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" \
-go run ./cmd/eshu admin initial-credential
+go run ./cmd/eshu-admin initial-credential
 ```
 
 This prints the same `username` / `password` / `recovery code` triple. If your
 `.env` overrides `ESHU_POSTGRES_PASSWORD`, use that value instead of
 `change-me`. The credential rotates the moment it is successfully claimed in
-the wizard below, so `eshu admin initial-credential` only ever returns a value
-before that first claim. After that, `eshu admin reset-initial-credential`
+the wizard below, so `eshu initial-credential` only ever returns a value
+before that first claim. After that, `eshu reset-initial-credential`
 generates a fresh break-glass credential, but it does not reopen setup (see
 [the setup seal](#the-setup-seal-is-permanent)).
 
@@ -182,7 +182,7 @@ Back in the Console tab, the wizard has four steps:
 1. **Claim** — prove you own this deployment with the `username` and one-time
    `password` from Step 3, or with your `ESHU_SETUP_TOKEN`. A wrong or expired
    credential returns an error naming both CLI recovery commands
-   (`eshu admin initial-credential` / `eshu admin reset-initial-credential`).
+   (`eshu initial-credential` / `eshu reset-initial-credential`).
 2. **Super-user** — choose the super-user's username (it is editable; the
    generated `admin` is only a default) and a password of at least 12
    characters. This replaces the generated one-time password. A default tenant
@@ -206,14 +206,14 @@ dashboard with a browser session (`__Host-eshu_session` / `__Host-eshu_csrf`).
 
 Once Step 4 completes, `setup_completed_at` is stamped on the deployment. From
 then on `setup-state` reports `needs_setup: false`, and the setup routes return
-410. `eshu admin reset-initial-credential` does not clear the seal; it only
+410. `eshu reset-initial-credential` does not clear the seal; it only
 rotates the break-glass password and recovery code for sign-in at `/login`.
 
 To deliberately run the wizard again, an operator needs both an environment
 guard and an explicit flag:
 
 ```bash
-ESHU_AUTH_SETUP_REOPEN=true eshu admin reopen-setup --confirm
+ESHU_AUTH_SETUP_REOPEN=true eshu reopen-setup --confirm
 ```
 
 Without both, the command refuses and records an audit event. See
@@ -322,8 +322,8 @@ directly.
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | Setup wizard never appears; you see a login form instead | An admin already exists, or `ESHU_AUTH_BOOTSTRAP_MODE` is `sso-only`/`disabled` | Sign in with existing credentials, or connect an OIDC provider from an existing admin session. |
-| "That credential is wrong or expired" on the Claim step | The generated credential was already claimed, or `ESHU_AUTH_SECRET_ENC_KEY` changed since it was sealed | Run `eshu admin reset-initial-credential` (add `--username` if the prior credential cannot be recovered) and retry Step 3/4. |
-| "Setup is no longer available" | Setup is sealed (`setup_completed_at` is set), or an identity already exists | Sign in instead. A sealed wizard reopens only with `ESHU_AUTH_SETUP_REOPEN=true eshu admin reopen-setup --confirm`; `reset-initial-credential` does not reopen it. |
+| "That credential is wrong or expired" on the Claim step | The generated credential was already claimed, or `ESHU_AUTH_SECRET_ENC_KEY` changed since it was sealed | Run `eshu reset-initial-credential` (add `--username` if the prior credential cannot be recovered) and retry Step 3/4. |
+| "Setup is no longer available" | Setup is sealed (`setup_completed_at` is set), or an identity already exists | Sign in instead. A sealed wizard reopens only with `ESHU_AUTH_SETUP_REOPEN=true eshu reopen-setup --confirm`; `reset-initial-credential` does not reopen it. |
 | `reopen-setup` says it is refused | `ESHU_AUTH_SETUP_REOPEN` is not `true` in the CLI's environment, or `--confirm` is missing | Set both and rerun; with `ESHU_POSTGRES_DSN` set, the refusal is audited. |
 | Setup token is rejected or ignored | Token shorter than 32 characters, unreadable `ESHU_SETUP_TOKEN_FILE`, or setup already sealed | Use a token of at least 32 characters; the token has no effect after Step 3. |
 | Session does not stay signed in | Console reached over a non-loopback plain-HTTP origin | See [Insecure-origin cookie note](#insecure-origin-cookie-note) above. |

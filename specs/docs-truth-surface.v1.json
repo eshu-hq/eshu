@@ -3,20 +3,12 @@
   "core_commands": [
     {
       "path": [
-        "admin"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "admin",
         "collector-failure"
       ],
       "allows_args": false
     },
     {
       "path": [
-        "admin",
         "collector-failure",
         "acknowledge"
       ],
@@ -24,176 +16,8 @@
     },
     {
       "path": [
-        "admin",
         "collector-failure",
         "list"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "admin",
-        "facts"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "admin",
-        "facts",
-        "backfill"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "admin",
-        "facts",
-        "dead-letter"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "admin",
-        "facts",
-        "decisions"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "admin",
-        "facts",
-        "list"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "admin",
-        "facts",
-        "replay"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "admin",
-        "facts",
-        "replay-events"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "admin",
-        "facts",
-        "skip"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "admin",
-        "initial-credential"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "admin",
-        "nvd-baseline"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "admin",
-        "nvd-baseline",
-        "pause"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "admin",
-        "nvd-baseline",
-        "resume"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "admin",
-        "nvd-baseline",
-        "status"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "admin",
-        "reindex"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "admin",
-        "reopen-setup"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "admin",
-        "repository"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "admin",
-        "repository",
-        "retire"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "admin",
-        "reset-initial-credential"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "admin",
-        "scope"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "admin",
-        "scope",
-        "retire"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "admin",
-        "scope",
-        "retire-status"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "admin",
-        "tuning-report"
       ],
       "allows_args": false
     },
@@ -344,6 +168,157 @@
         "verify"
       ],
       "allows_args": true
+    },
+    {
+      "path": [
+        "facts"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "facts",
+        "backfill"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "facts",
+        "dead-letter"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "facts",
+        "decisions"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "facts",
+        "list"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "facts",
+        "replay"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "facts",
+        "replay-events"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "facts",
+        "skip"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "initial-credential"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "nvd-baseline"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "nvd-baseline",
+        "pause"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "nvd-baseline",
+        "resume"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "nvd-baseline",
+        "status"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "reindex"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "reopen-setup"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "repository"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "repository",
+        "retire"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "reset-initial-credential"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "scope"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "scope",
+        "retire"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "scope",
+        "retire-status"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "status"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "tuning-report"
+      ],
+      "allows_args": false
     },
     {
       "path": [
