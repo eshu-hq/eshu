@@ -97,7 +97,7 @@ type PendingRepoReopenDrainer = projectorcontract.PendingRepoReopenDrainer
 // converge on the same idempotent inserts without needing a lease.
 //
 // Every tick also drains due config_state_drift_repo_reopen_pending markers
-// through PendingRepoReopens when wired (#12248): failed
+// through PendingRepoReopens when wired (#12248 Wave 2A): failed
 // KindRepository reopen triggers the Ack-time hook recorded for retry. That
 // drain is best-effort and only logs -- it never changes this tick's return.
 type ConfigStateDriftCatchUpSweeper struct {
@@ -111,7 +111,7 @@ type ConfigStateDriftCatchUpSweeper struct {
 	// Gate optionally pauses heavy passes (#12922). Nil means ungated.
 	Gate MaintenanceGate
 	// PendingRepoReopens drains due config_state_drift_repo_reopen_pending
-	// rows (#12248). Nil is safe (no-op): existing callers that do
+	// rows (#12248 Wave 2A). Nil is safe (no-op): existing callers that do
 	// not wire it keep the state_snapshot-only behavior exactly.
 	PendingRepoReopens PendingRepoReopenDrainer
 
@@ -160,7 +160,7 @@ func (s *ConfigStateDriftCatchUpSweeper) Run(ctx context.Context) error {
 }
 
 // RunOnce sweeps one keyset-paginated page of active state_snapshot:* scopes
-// and then drains due pending repo reopen markers (#12248). The
+// and then drains due pending repo reopen markers (#12248 Wave 2A). The
 // drain runs on every path -- including empty pages and state-page errors --
 // and is best-effort: it only logs, so RunOnce's return still describes the
 // state page alone. It returns the number of intents the DB actually
@@ -225,7 +225,7 @@ func (s *ConfigStateDriftCatchUpSweeper) runStateSnapshotPage(ctx context.Contex
 }
 
 // drainPendingRepoReopensBestEffort drains due pending repo reopen markers
-// through the wired PendingRepoReopenDrainer (#12248), logging the
+// through the wired PendingRepoReopenDrainer (#12248 Wave 2A), logging the
 // structured drain counts. Nil drainer is a no-op. A drain failure is
 // logged with its partial counts and never returned: the pending rows keep
 // the backed-off retries the claim stamped, so the next tick retries them,

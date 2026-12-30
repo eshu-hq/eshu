@@ -15,9 +15,9 @@ import "errors"
 // error already has a StatusCode field, and a method cannot share a name with
 // a field on the same type.
 //
-// Deliberately narrow: the five classification sites in go/cmd/eshu-admin that
-// inspect an API error all read the status code and none reads the response
-// body, so nothing else belongs here. Widening this interface widens what
+// Deliberately narrow: the surviving classification site in go/cmd/eshu-admin
+// (traceErrorCodeFromTransport in contract.go) reads the status code and not
+// the response body, so nothing else belongs here. Widening this interface widens what
 // every implementation must promise forever.
 type HTTPStatusError interface {
 	HTTPStatusCode() int

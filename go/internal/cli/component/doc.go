@@ -25,7 +25,7 @@
 // The API commands consume the canonical Eshu envelope through the
 // EnvelopeFetcher interface, declared here because the concrete HTTP client
 // lives in package main and cannot be imported. The envelope readers in
-// values.go are deliberate private copies of the trace* helpers in
-// go/cmd/eshu-admin (contract.go); reader parity across the two copies is
-// pinned by the package tests.
+// values.go were forked from the legacy trace* helpers during the
+// component extraction; the sibling read-only CLI packages moved to
+// eshu-hq/eshu-cli, leaving this package as the sole surviving in-tree copy.
 package component

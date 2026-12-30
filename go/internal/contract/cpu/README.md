@@ -24,7 +24,7 @@ worker default through it is the entire fix.
 flowchart LR
   A["Go 1.25+ runtime"] -->|"containermaxprocs GODEBUG\n(default-on)"| B["runtime.GOMAXPROCS(0)"]
   B --> C["cpubudget.UsableCPUs()"]
-  C --> D["Worker-count defaults\n(internal/collector, internal/reducer,\ninternal/storage/postgres, internal/parser,\ncmd/ingester, cmd/projector, cmd/reducer,\ncmd/bootstrap-index, cmd/eshu-admin)"]
+  C --> D["Worker-count defaults\n(internal/collector, internal/reducer,\ninternal/storage/postgres, internal/parser,\ncmd/ingester, cmd/reducer,\ncmd/bootstrap-index, cmd/eshu-admin)"]
 ```
 
 ## Ownership boundary

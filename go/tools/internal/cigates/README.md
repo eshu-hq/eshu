@@ -219,7 +219,7 @@ Patterns with a leading `/` or trailing `/` never match.
 
 ## Trigger existence
 
-`Validate` requires every trigger to name something real, because a trigger that matches nothing stops selecting its gate silently — the gate still reads as wired for the surface, and the registry gate stays green. carried two stale glob-shaped entries unnoticed exactly that way.
+`Validate` requires every trigger to name something real, because a trigger that matches nothing stops selecting its gate silently — the gate still reads as wired for the surface, and the registry gate stays green. The registry carried two stale glob-shaped entries unnoticed exactly that way.
 
 - A **literal** trigger (no `*`) is stat-checked, and must name a **file**. A trigger escaping the root — lexically via `..`, or through a symlink — is reported instead of resolved, and a stat that cannot complete is an error rather than a pass.
 - A **glob** trigger must match at least one path in the tracked path universe: every **file** `git ls-files` reports at the repo root. Zero matches is a hard error. There is no waiver and no warn-only mode.

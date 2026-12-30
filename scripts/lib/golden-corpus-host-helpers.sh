@@ -53,7 +53,7 @@ build_satellite_api_bin() {
 	golden_corpus_git -C "${src_dir}" checkout -q FETCH_HEAD || die "checkout eshu-api ${ESHU_API_REF} failed"
 	echo "eshu-api ${ESHU_API_REF} resolved to $(git -C "${src_dir}" rev-parse HEAD)"
 	eshu_export_cgo_cflags
-	CGO_ENABLED=1 go -C "${src_dir}" build -trimpath -o "${bin_dir}/eshu-api" ./cmd/eshu-api \
+	CGO_ENABLED=0 go -C "${src_dir}" build -trimpath -o "${bin_dir}/eshu-api" ./cmd/eshu-api \
 		|| die "build satellite api ${ESHU_API_REF} failed"
 }
 

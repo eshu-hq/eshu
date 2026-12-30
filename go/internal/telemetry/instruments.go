@@ -583,8 +583,8 @@ type Instruments struct {
 	// generation retention bounds (#7127 ruling 7.5).
 	ChangedSinceDeltasBytes metric.Int64Gauge
 	ChangedSinceDeltasRows  metric.Int64Gauge
-	// ChangedSinceLedgerOrphans is the orphan probe (#7127 PR-3e, arbiter
-	// ruling arb-7127-3d C5) by kind: link (a link naming a pruned
+	// ChangedSinceLedgerOrphans is the orphan probe (#7127) by kind:
+	// link (a link naming a pruned
 	// generation or prior), activation (an activation of a pruned
 	// generation) and bucket_group (bucket counts with no link). Sampled at
 	// most once a minute; zero except briefly for a deleted scope.

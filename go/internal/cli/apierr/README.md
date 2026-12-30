@@ -53,12 +53,11 @@ codes in scope.
 - Implemented by `go/cmd/eshu-admin`'s `apiHTTPError`; `client.go` carries a
   compile-time assertion so a rename there fails the build rather than silently
   dropping every consumer's classification.
-- Consumed by seven error-classification sites: four still in `go/cmd/eshu-admin`
-  (`trace.go`, `map.go`, `hosted_setup_verify.go`, `diagnostics_classify.go`)
-  and three in extracted families — `internal/cli/investigation`'s
-  `RefusalFromFetchError`, `internal/cli/change`'s `ErrorCodeFromTransport`,
-  and `internal/cli/freshness`'s `ErrorCodeFromTransport`. The remaining
-  `cmd/eshu-admin` sites move here as their families are extracted. `client.go` imports this package too, for the
+- Consumed by the surviving in-tree classification site,
+  `traceErrorCodeFromTransport` in `go/cmd/eshu-admin/contract.go`, which
+  classifies a failed API call through `StatusCode`. The read-only CLI
+  families that once consumed it here moved to `eshu-hq/eshu-cli`.
+  `go/cmd/eshu-admin/client.go` imports this package too, for the
   compile-time assertion; it classifies nothing.
 
 ## Telemetry

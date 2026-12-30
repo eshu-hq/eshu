@@ -69,10 +69,10 @@ output itself.
   API envelope disable HTML escaping (`writeJSON`); the extraction-readiness
   and schema-versions surfaces keep the encoder default and escape it. Do not
   unify them -- that changes emitted bytes.
-- The envelope readers in `values.go` are private copies of the trace
-  helpers in `go/cmd/eshu-admin` (`contract.go`): an edit to a shared reader
-  belongs in both places.
-  Reader parity across the copies is pinned by the package tests.
+- The envelope readers in `values.go` were forked from the legacy trace
+  helpers during the component extraction. The sibling read-only CLI
+  packages moved to `eshu-hq/eshu-cli`, leaving this package as the sole
+  surviving in-tree copy, so an edit to a reader lands here alone.
 - A flag name that appears in an error message belongs in `flags.go`, not in
   a literal. The extraction first copied `"instance"`, `"version"`, `"id"`,
   `"publisher"`, and `"fact-kind"` here as literals while `go/cmd/eshu-admin` kept

@@ -108,8 +108,7 @@ SET r.id = row.uid,
 // formerly graph backend executor (v1.0.45, retired), verified directly
 // against that resolved module -- not a
 // fork checkout -- after an earlier fix cited a fork-HEAD-only file
-// that does not exist at the pinned version (#5441;
-// see (#5441) for the durable
+// that does not exist at the pinned version (#5441; see the durable
 // note on why the pinned module, not a local fork checkout, is the citation
 // source of truth going forward):
 //   - `pkg/cypher/ast_builder.go` parseRemove (v1.0.45 line 664) parses only
