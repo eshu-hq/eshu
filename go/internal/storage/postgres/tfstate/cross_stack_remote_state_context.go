@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 
@@ -18,10 +19,12 @@ import (
 )
 
 type stateSnapshotScopeContext struct {
-	bucket      string
-	stateKey    string
-	account     string
-	environment string
+	bucket                  string
+	stateKey                string
+	account                 string
+	environment             string
+	accountFromInstanceHint bool
+	envFromInstanceHint     bool
 }
 
 type unredactedRemoteStateCoords struct {
@@ -206,7 +209,15 @@ func (s CrossStackStore) loadStateScopeContexts(
 		if scopeID == "" {
 			continue
 		}
-		out[scopeID] = parseStateSnapshotScopeContext(sourceKey, partitionKey, rawPayload)
+		scCtx := parseStateSnapshotScopeContext(sourceKey, partitionKey, rawPayload)
+		if scCtx.accountFromInstanceHint || scCtx.envFromInstanceHint {
+			s.logger().DebugContext(ctx, "tfstate scope context derived from collector instance_id",
+				slog.String("scope_id", scopeID),
+				slog.Bool("account_from_instance_id", scCtx.accountFromInstanceHint),
+				slog.Bool("environment_from_instance_id", scCtx.envFromInstanceHint),
+			)
+		}
+		out[scopeID] = scCtx
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -269,12 +280,20 @@ func parseStateSnapshotScopeContext(sourceKey, partitionKey string, rawPayload [
 		}
 	}
 
-	account, env := coretfstate.ExtractScopeContext(bucket, locator, partitionKey, vars)
+	baseAccount, baseEnv := coretfstate.ExtractScopeContext(bucket, locator, partitionKey, vars)
+	account, env := coretfstate.ApplyCollectorInstanceHints(
+		baseAccount,
+		baseEnv,
+		vars["collector_instance_id"],
+		vars["instance_id"],
+	)
 	return stateSnapshotScopeContext{
-		bucket:      bucket,
-		stateKey:    stateKey,
-		account:     account,
-		environment: env,
+		bucket:                  bucket,
+		stateKey:                stateKey,
+		account:                 account,
+		environment:             env,
+		accountFromInstanceHint: account != baseAccount,
+		envFromInstanceHint:     env != baseEnv,
 	}
 }
 

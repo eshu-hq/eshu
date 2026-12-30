@@ -234,97 +234,179 @@ func TestExtractEnvironmentFromStringCompoundNonProdPreProd(t *testing.T) {
 	}
 }
 
-func TestExtractScopeContextInstanceIDFallback(t *testing.T) {
+func TestExtractScopeContextAndEvaluateBackendStateKeysIgnoreInstanceIDVars(t *testing.T) {
+	t.Parallel()
+
+	acct, env := ExtractScopeContext("", "s3:0123456789abcdef0123456789abcdef", "backend.tf", map[string]string{
+		"instance_id":           "orders-prod-111122223333",
+		"collector_instance_id": "terraform-state-222233334444-qa",
+	})
+	if acct != "" || env != "" {
+		t.Fatalf("ExtractScopeContext() = (%q, %q), want (\"\", \"\") when only instance_id vars are set", acct, env)
+	}
+
+	got := EvaluateBackendStateKeys("repo-db", BackendConfigContext{
+		Backends: []map[string]any{{
+			"backend_kind": "s3",
+			"bucket":       "acme-terraform-state", "bucket_is_literal": true,
+			"key": "stack-db/terraform.tfstate", "key_is_literal": true,
+			"path": "backend.tf", "line_number": 2,
+		}},
+		Variables: []map[string]any{
+			{"name": "instance_id", "default": "db-prod-111122223333", "path": "variables.tf"},
+			{"name": "collector_instance_id", "default": "worker-qa-222233334444", "path": "variables.tf"},
+		},
+		Tfvars: []map[string]any{{
+			"path":    "defaults.tfvars",
+			"content": "instance_id = \"orders-staging-333344445555\"\n",
+		}},
+	})
+	if len(got) == 0 {
+		t.Fatal("EvaluateBackendStateKeys() returned 0 candidates, want >=1")
+	}
+	for _, cand := range got {
+		if cand.Account != "" || cand.Environment != "" {
+			t.Fatalf("EvaluateBackendStateKeys() stamped instance_id onto owner candidate: %#v", cand)
+		}
+	}
+}
+
+func TestApplyCollectorInstanceHints(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		name      string
-		bucket    string
-		sourceKey string
-		filePath  string
-		vars      map[string]string
-		wantAcct  string
-		wantEnv   string
+		name        string
+		bucket      string
+		sourceKey   string
+		filePath    string
+		vars        map[string]string
+		instanceIDs []string
+		wantAcct    string
+		wantEnv     string
 	}{
 		{
-			name:      "instance_id supplies env when hashed sourceKey carries none",
-			sourceKey: "s3:0123456789abcdef0123456789abcdef",
-			vars:      map[string]string{"instance_id": "terraform-state-tier-qa"},
-			wantEnv:   "qa",
+			name:        "instance_id supplies env when hashed sourceKey carries none",
+			sourceKey:   "s3:0123456789abcdef0123456789abcdef",
+			instanceIDs: []string{"", "terraform-state-tier-qa"},
+			wantEnv:     "qa",
 		},
 		{
-			name:      "collector_instance_id supplies account and env",
-			sourceKey: "s3:0123456789abcdef0123456789abcdef",
-			vars:      map[string]string{"collector_instance_id": "terraform-state-111122223333-prod"},
-			wantAcct:  "111122223333",
-			wantEnv:   "prod",
+			name:        "collector_instance_id supplies account and env",
+			sourceKey:   "s3:0123456789abcdef0123456789abcdef",
+			instanceIDs: []string{"terraform-state-111122223333-prod"},
+			wantAcct:    "111122223333",
+			wantEnv:     "prod",
 		},
 		{
-			name: "explicit environment var overrides instance_id",
-			vars: map[string]string{
-				"environment": "prod",
-				"instance_id": "terraform-state-tier-qa",
-			},
-			wantEnv: "prod",
+			name:        "explicit environment var overrides instance_id",
+			vars:        map[string]string{"environment": "prod"},
+			instanceIDs: []string{"terraform-state-tier-qa"},
+			wantEnv:     "prod",
 		},
 		{
-			name: "explicit aws_profile overrides instance_id",
-			vars: map[string]string{
-				"aws_profile": "acme-staging",
-				"instance_id": "terraform-state-tier-qa",
-			},
-			wantEnv: "staging",
+			name:        "explicit aws_profile overrides instance_id",
+			vars:        map[string]string{"aws_profile": "acme-staging"},
+			instanceIDs: []string{"terraform-state-tier-qa"},
+			wantEnv:     "staging",
 		},
 		{
-			name: "explicit account_id overrides collector_instance_id account",
-			vars: map[string]string{
-				"account_id":            "999988887777",
-				"collector_instance_id": "terraform-state-111122223333-qa",
-			},
-			wantAcct: "999988887777",
-			wantEnv:  "qa",
+			name:        "explicit account_id accepts env from non-contradicting collector_instance_id",
+			vars:        map[string]string{"account_id": "999988887777"},
+			instanceIDs: []string{"terraform-state-tier-qa"},
+			wantAcct:    "999988887777",
+			wantEnv:     "qa",
 		},
 		{
-			name:      "real S3 bucket and locator override instance_id",
-			bucket:    "acme-prod-terraform-state",
-			sourceKey: "s3://acme-prod-terraform-state/stack-alpha/terraform.tfstate",
-			vars:      map[string]string{"instance_id": "terraform-state-tier-qa"},
-			wantEnv:   "prod",
+			name:        "explicit account_id rejects env from contradicting-account collector_instance_id",
+			vars:        map[string]string{"account_id": "999988887777"},
+			instanceIDs: []string{"terraform-state-111122223333-qa"},
+			wantAcct:    "999988887777",
+			wantEnv:     "",
 		},
 		{
-			name:     "filePath overrides instance_id",
-			filePath: "envs/staging/main.tf",
-			vars:     map[string]string{"instance_id": "terraform-state-tier-qa"},
-			wantEnv:  "staging",
+			name:        "bucket env rejects account from contradicting-env collector_instance_id",
+			sourceKey:   "s3://acme-qa-terraform-state/app/terraform.tfstate",
+			instanceIDs: []string{"terraform-state-111122223333-prod"},
+			wantAcct:    "",
+			wantEnv:     "qa",
 		},
 		{
-			name:    "conflicting env tokens inside instance_id fail closed",
-			vars:    map[string]string{"instance_id": "terraform-state-dev-prod"},
-			wantEnv: "",
+			name:        "bucket env accepts account from matching-env collector_instance_id",
+			sourceKey:   "s3://acme-qa-terraform-state/app/terraform.tfstate",
+			instanceIDs: []string{"terraform-state-111122223333-qa"},
+			wantAcct:    "111122223333",
+			wantEnv:     "qa",
 		},
 		{
-			name:     "conflicting account tokens inside instance_id fail closed",
-			vars:     map[string]string{"instance_id": "terraform-state-111122223333-222233334444-qa"},
-			wantAcct: "",
-			wantEnv:  "qa",
+			name:        "real S3 bucket and locator override instance_id",
+			bucket:      "acme-prod-terraform-state",
+			sourceKey:   "s3://acme-prod-terraform-state/stack-alpha/terraform.tfstate",
+			instanceIDs: []string{"terraform-state-tier-qa"},
+			wantEnv:     "prod",
 		},
 		{
-			name: "disagreeing instance_id and collector_instance_id fail closed",
-			vars: map[string]string{
-				"instance_id":           "terraform-state-tier-qa",
-				"collector_instance_id": "terraform-state-tier-prod",
-			},
-			wantEnv: "",
+			name:        "filePath overrides instance_id",
+			filePath:    "envs/staging/main.tf",
+			instanceIDs: []string{"terraform-state-tier-qa"},
+			wantEnv:     "staging",
 		},
 		{
-			name:    "redacted instance_id is ignored",
-			vars:    map[string]string{"instance_id": "redacted:hmac-sha256:qa"},
-			wantEnv: "",
+			name:        "conflicting env tokens inside instance_id fail closed",
+			instanceIDs: []string{"terraform-state-dev-prod"},
+			wantEnv:     "",
 		},
 		{
-			name:    "instance_id without env or account yields empty",
-			vars:    map[string]string{"instance_id": "terraform-state-default"},
-			wantEnv: "",
+			name:        "conflicting env in first identifier fails closed even when second has single env",
+			instanceIDs: []string{"terraform-state-dev-prod", "terraform-state-tier-qa"},
+			wantEnv:     "",
+		},
+		{
+			name:        "conflicting env in second identifier fails closed even when first has single env",
+			instanceIDs: []string{"terraform-state-tier-qa", "terraform-state-dev-prod"},
+			wantEnv:     "",
+		},
+		{
+			name:        "conflicting account tokens inside instance_id fail closed while keeping unambiguous env",
+			instanceIDs: []string{"terraform-state-111122223333-222233334444-qa"},
+			wantAcct:    "",
+			wantEnv:     "qa",
+		},
+		{
+			name:        "conflicting account in first identifier fails closed even when second has single account",
+			instanceIDs: []string{"terraform-state-111122223333-222233334444", "terraform-state-111122223333"},
+			wantAcct:    "",
+		},
+		{
+			name:        "conflicting account in second identifier fails closed even when first has single account",
+			instanceIDs: []string{"terraform-state-111122223333", "terraform-state-111122223333-222233334444"},
+			wantAcct:    "",
+		},
+		{
+			name:        "disagreeing instance_id and collector_instance_id fail closed",
+			instanceIDs: []string{"terraform-state-tier-prod", "terraform-state-tier-qa"},
+			wantEnv:     "",
+		},
+		{
+			name:        "token-free identifier paired with single-token identifier accepts token",
+			instanceIDs: []string{"terraform-state-default", "terraform-state-tier-qa"},
+			wantEnv:     "qa",
+		},
+		{
+			name:        "redacted instance_id is ignored",
+			instanceIDs: []string{"redacted:hmac-sha256:qa"},
+			wantEnv:     "",
+		},
+		{
+			name:        "both account and env already resolved returns unchanged",
+			vars:        map[string]string{"account_id": "111122223333", "environment": "prod"},
+			instanceIDs: []string{"terraform-state-999988887777-qa"},
+			wantAcct:    "111122223333",
+			wantEnv:     "prod",
+		},
+		{
+			name:        "instance_id without env or account yields empty",
+			instanceIDs: []string{"terraform-state-default"},
+			wantEnv:     "",
 		},
 	}
 
@@ -332,10 +414,11 @@ func TestExtractScopeContextInstanceIDFallback(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			gotAcct, gotEnv := ExtractScopeContext(tc.bucket, tc.sourceKey, tc.filePath, tc.vars)
+			baseAcct, baseEnv := ExtractScopeContext(tc.bucket, tc.sourceKey, tc.filePath, tc.vars)
+			gotAcct, gotEnv := ApplyCollectorInstanceHints(baseAcct, baseEnv, tc.instanceIDs...)
 			if gotAcct != tc.wantAcct || gotEnv != tc.wantEnv {
-				t.Fatalf("ExtractScopeContext(%q, %q, %q, %v) = (%q, %q), want (%q, %q)",
-					tc.bucket, tc.sourceKey, tc.filePath, tc.vars, gotAcct, gotEnv, tc.wantAcct, tc.wantEnv)
+				t.Fatalf("ApplyCollectorInstanceHints(%q, %q, %v) = (%q, %q), want (%q, %q)",
+					baseAcct, baseEnv, tc.instanceIDs, gotAcct, gotEnv, tc.wantAcct, tc.wantEnv)
 			}
 		})
 	}

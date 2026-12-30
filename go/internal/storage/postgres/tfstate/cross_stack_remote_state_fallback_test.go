@@ -6,6 +6,7 @@ package tfstate
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
 
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/contract/cloud/tfstate"
@@ -323,4 +324,40 @@ func TestSelectCorpusKeyCandidateAndHelpersMutationGuards(t *testing.T) {
 			t.Fatal("expected ok=false when scope account is empty and candidates disagree on ReaderAccount")
 		}
 	})
+}
+
+func BenchmarkSelectCorpusKeyCandidate100x1000(b *testing.B) {
+	corpus := make([]tfremote.TerraformRemoteStateRead, 1000)
+	for i := range corpus {
+		env := "prod"
+		if (i/100)%2 == 0 {
+			env = "qa"
+		}
+		corpus[i] = tfremote.TerraformRemoteStateRead{
+			ReaderRepoID: "repo-" + strconv.Itoa(i),
+			DataName:     "stack_" + strconv.Itoa(i%100),
+			Request: tfstatebackend.StateKeyRequest{
+				Key: tfstatebackend.BackendStateKey{
+					BackendKind: "s3",
+					StateKey:    "stack-" + strconv.Itoa(i%100) + "/terraform.tfstate",
+				},
+				ConsumerRepoID:    "repo-" + strconv.Itoa(i),
+				ReaderEnvironment: env,
+			},
+		}
+	}
+	scCtx := stateSnapshotScopeContext{environment: "qa"}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		matched := 0
+		for p := range 100 {
+			if _, _, ok := selectCorpusKeyCandidate(corpus, "stack_"+strconv.Itoa(p), scCtx); ok {
+				matched++
+			}
+		}
+		if matched != 100 {
+			b.Fatalf("matched = %d, want 100", matched)
+		}
+	}
 }

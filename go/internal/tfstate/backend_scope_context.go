@@ -22,9 +22,11 @@ func ParseS3BucketFromLocator(locator string) string {
 
 // ExtractScopeContext derives optional, normalized (account, environment)
 // disambiguation hints from explicit variables, S3 bucket/source-key locators,
-// file paths, and (at lowest precedence) collector instance identifiers
-// ("collector_instance_id" / "instance_id"). Conflicting tokens inside one
-// signal, or conflicting collector instance identifiers, fail closed to "".
+// and file paths. Conflicting tokens inside a single signal fail closed to "".
+// Collector instance metadata ("collector_instance_id" / "instance_id") is
+// intentionally excluded here because owner-side Terraform variable evaluation
+// shares this helper; callers parsing ingestion_scopes.payload apply collector
+// hints separately via ApplyCollectorInstanceHints.
 func ExtractScopeContext(bucket, sourceKey, filePath string, vars map[string]string) (account, environment string) {
 	if bucket == "" && sourceKey != "" {
 		bucket = ParseS3BucketFromLocator(sourceKey)
@@ -51,9 +53,6 @@ func ExtractScopeContext(bucket, sourceKey, filePath string, vars map[string]str
 		}
 		account = extractAccountToken(raw)
 	}
-	if account == "" {
-		account = extractUniqueFromVars(vars, []string{"collector_instance_id", "instance_id"}, extractAccountToken)
-	}
 
 	for _, key := range []string{"environment", "env", "stage", "workspace", "aws_profile", "profile"} {
 		if val := strings.TrimSpace(vars[key]); val != "" && !isRedactedVarScalar(val) {
@@ -69,30 +68,65 @@ func ExtractScopeContext(bucket, sourceKey, filePath string, vars map[string]str
 		}
 		environment = extractEnvironmentFromString(raw)
 	}
-	if environment == "" {
-		environment = extractUniqueFromVars(vars, []string{"collector_instance_id", "instance_id"}, extractEnvironmentFromString)
-	}
 
 	return account, environment
 }
 
-func extractUniqueFromVars(vars map[string]string, keys []string, extract func(string) string) string {
+// ApplyCollectorInstanceHints fills missing (account, environment) scope hints
+// from collector instance identifiers ("collector_instance_id", "instance_id")
+// carried on ingestion_scopes.payload. This fallback assumes single-environment
+// / single-account collector instances: redacted or token-free identifiers are
+// skipped, any identifier carrying internal conflicting tokens or disagreeing
+// across identifiers fails closed to "", and an extracted account or
+// environment is applied only when the companion dimension does not contradict
+// or conflict with a higher-precedence resolved hint.
+func ApplyCollectorInstanceHints(account, environment string, instanceIDs ...string) (string, string) {
+	origAccount := strings.TrimSpace(account)
+	origEnv := strings.TrimSpace(environment)
+	if origAccount != "" && origEnv != "" {
+		return origAccount, origEnv
+	}
+
+	idAcct, acctConflict := extractUniqueCollectorToken(instanceIDs, extractAccountTokenStatus)
+	idEnv, envConflict := extractUniqueCollectorToken(instanceIDs, extractEnvironmentTokenStatus)
+
+	outAccount := origAccount
+	if outAccount == "" && !acctConflict && idAcct != "" {
+		if origEnv == "" || (!envConflict && (idEnv == "" || idEnv == origEnv)) {
+			outAccount = idAcct
+		}
+	}
+
+	outEnv := origEnv
+	if outEnv == "" && !envConflict && idEnv != "" {
+		if origAccount == "" || (!acctConflict && (idAcct == "" || strings.EqualFold(idAcct, origAccount))) {
+			outEnv = idEnv
+		}
+	}
+
+	return outAccount, outEnv
+}
+
+func extractUniqueCollectorToken(instanceIDs []string, extract func(string) (string, bool)) (string, bool) {
 	found := ""
-	for _, key := range keys {
-		val := strings.TrimSpace(vars[key])
+	for _, raw := range instanceIDs {
+		val := strings.TrimSpace(raw)
 		if val == "" || isRedactedVarScalar(val) {
 			continue
 		}
-		got := extract(val)
+		got, conflict := extract(val)
+		if conflict {
+			return "", true
+		}
 		if got == "" {
 			continue
 		}
 		if found != "" && found != got {
-			return ""
+			return "", true
 		}
 		found = got
 	}
-	return found
+	return found, false
 }
 
 // CanonicalEnvironment normalizes a known environment alias (e.g. "production"
@@ -129,12 +163,17 @@ func CanonicalEnvironment(raw string) string {
 }
 
 func extractEnvironmentFromString(raw string) string {
+	env, _ := extractEnvironmentTokenStatus(raw)
+	return env
+}
+
+func extractEnvironmentTokenStatus(raw string) (string, bool) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
-		return ""
+		return "", false
 	}
 	if env := CanonicalEnvironment(trimmed); env != "" {
-		return env
+		return env, false
 	}
 	cleaned := cleanBackendConfigRelativePath(trimmed)
 	base := pathpkg.Base(cleaned)
@@ -172,10 +211,10 @@ func extractEnvironmentFromString(raw string) string {
 			continue
 		}
 		if found != env {
-			return ""
+			return "", true
 		}
 	}
-	return found
+	return found, false
 }
 
 func extractAccountFromARN(arn string) string {
@@ -190,8 +229,13 @@ func extractAccountFromARN(arn string) string {
 }
 
 func extractAccountToken(raw string) string {
+	acct, _ := extractAccountTokenStatus(raw)
+	return acct
+}
+
+func extractAccountTokenStatus(raw string) (string, bool) {
 	if acct := extractAccountFromARN(raw); acct != "" {
-		return acct
+		return acct, false
 	}
 	found := ""
 	for _, tok := range splitContextTokens(raw) {
@@ -203,10 +247,10 @@ func extractAccountToken(raw string) string {
 			continue
 		}
 		if found != tok {
-			return ""
+			return "", true
 		}
 	}
-	return found
+	return found, false
 }
 
 func isTwelveDigits(s string) bool {

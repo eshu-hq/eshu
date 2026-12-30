@@ -4,7 +4,10 @@
 package tfstate
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
+	"strings"
 	"testing"
 
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/contract/cloud/tfstate"
@@ -354,15 +357,92 @@ func TestSelectCorpusKeyCandidateDisagreeingBackendKindOrReaderBucket(t *testing
 		peer.Request.Key.BackendKind = "S3"
 		peer.Request.ReaderBucket = "BUCKET-QA-1"
 		peer.Request.ReaderEnvironment = "QA"
-		req, consumers, ok := selectCorpusKeyCandidate([]tfremote.TerraformRemoteStateRead{base, peer}, "stack_alpha", stateSnapshotScopeContext{environment: "qa"})
-		if !ok {
-			t.Fatal("selectCorpusKeyCandidate() = false, want ok for agreeing normalized targets")
-		}
-		if req.ConsumerRepoID != "" {
-			t.Fatalf("req.ConsumerRepoID = %q, want empty when multiple consumer repos converged", req.ConsumerRepoID)
-		}
-		if _, hasA := consumers["repo-a"]; !hasA || len(consumers) != 2 {
-			t.Fatalf("consumers = %v, want both repo-a and repo-b", consumers)
+		for name, order := range map[string][]tfremote.TerraformRemoteStateRead{
+			"base_then_peer": {base, peer},
+			"peer_then_base": {peer, base},
+		} {
+			req, consumers, ok := selectCorpusKeyCandidate(order, "stack_alpha", stateSnapshotScopeContext{environment: "qa"})
+			if !ok {
+				t.Fatalf("%s: selectCorpusKeyCandidate() = false, want ok for agreeing normalized targets", name)
+			}
+			if req.Key.BackendKind != "s3" {
+				t.Fatalf("%s: req.Key.BackendKind = %q, want normalized lowercase s3", name, req.Key.BackendKind)
+			}
+			if req.ConsumerRepoID != "" {
+				t.Fatalf("%s: req.ConsumerRepoID = %q, want empty when multiple consumer repos converged", name, req.ConsumerRepoID)
+			}
+			if _, hasA := consumers["repo-a"]; !hasA || len(consumers) != 2 {
+				t.Fatalf("%s: consumers = %v, want both repo-a and repo-b", name, consumers)
+			}
 		}
 	})
+}
+
+func TestCorpusFallbackAndInstanceIDHintEmitDebugLogs(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+
+	db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+		{rows: [][]any{{"state_snapshot:s3:deadbeef", "s3:deadbeef", "", []byte(`{"instance_id":"terraform-state-tier-qa"}`)}}},
+		{rows: [][]any{
+			corpusReadRow("repo-consumer-a", "envs/qa/main.tf", "stack_alpha", "stack-alpha/terraform.tfstate", "", false, ""),
+			corpusReadRow("repo-consumer-b", "envs/qa/main.tf", "stack_alpha", "stack-alpha/terraform.tfstate", "", false, ""),
+		}},
+		{rows: [][]any{
+			backendRowWithKey("repo-consumer-b", "acme-qa-terraform-state", true, "stack-alpha/terraform.tfstate"),
+		}},
+	}}
+	store := CrossStackStore{
+		DB:              db,
+		DriftLoader:     PostgresDriftEvidenceLoader{DB: db},
+		Logger:          logger,
+		BackendResolver: tfstatebackend.NewResolver(PostgresTerraformBackendQuery{DB: db}),
+	}
+	evidence := tfstatecloud.CrossStackEvidence{RemoteStateReads: []tfstatecloud.RemoteStateReadEvidence{{
+		StateScopeID: "state_snapshot:s3:deadbeef",
+		Address:      "data.terraform_remote_state.stack_alpha",
+	}}}
+	if err := store.enrichRemoteStateFromHCLAndStateKeys(
+		context.Background(),
+		map[string]tfstatebackend.BackendLocatorKey{},
+		map[tfstatebackend.BackendLocatorKey]tfstatebackend.BackendCommitResolution{},
+		nil,
+		&evidence,
+	); err != nil {
+		t.Fatalf("enrichRemoteStateFromHCLAndStateKeys() error = %v", err)
+	}
+	if evidence.RemoteStateReads[0].TargetBackendUID != "" {
+		t.Fatalf("converged self-owned backend was not rejected: %#v", evidence.RemoteStateReads[0])
+	}
+	logs := buf.String()
+	if !strings.Contains(logs, "tfstate scope context derived from collector instance_id") ||
+		!strings.Contains(logs, "account_from_instance_id=false") ||
+		!strings.Contains(logs, "environment_from_instance_id=true") {
+		t.Fatalf("expected instance_id env hint debug log, got: %s", logs)
+	}
+	if !strings.Contains(logs, "tfstate corpus fallback rejected converged self-owned backend") {
+		t.Fatalf("expected converged self-owner rejection debug log, got: %s", logs)
+	}
+
+	// Verify account_from_instance_id=true and no-hint silent path.
+	buf.Reset()
+	acctDB := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{
+		{"state_snapshot:s3:acct", "s3:acct", "", []byte(`{"collector_instance_id":"terraform-state-111122223333"}`)},
+		{"state_snapshot:s3:plain", "s3://acme-111122223333-qa/app/terraform.tfstate", "", []byte(`{"instance_id":"terraform-state-tier-qa"}`)},
+	}}}}
+	acctStore := CrossStackStore{DB: acctDB, Logger: logger}
+	if _, err := acctStore.loadStateScopeContexts(context.Background(), []string{"state_snapshot:s3:acct", "state_snapshot:s3:plain"}); err != nil {
+		t.Fatalf("loadStateScopeContexts() error = %v", err)
+	}
+	logs = buf.String()
+	if !strings.Contains(logs, "scope_id=state_snapshot:s3:acct") ||
+		!strings.Contains(logs, "account_from_instance_id=true") ||
+		!strings.Contains(logs, "environment_from_instance_id=false") {
+		t.Fatalf("expected account_from_instance_id=true log for state_snapshot:s3:acct, got: %s", logs)
+	}
+	if strings.Contains(logs, "scope_id=state_snapshot:s3:plain") {
+		t.Fatalf("unexpected instance_id hint log when locator already provided account+env: %s", logs)
+	}
 }

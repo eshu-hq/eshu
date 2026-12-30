@@ -138,6 +138,7 @@ func selectCorpusKeyCandidate(
 		return tfstatebackend.StateKeyRequest{}, nil, false
 	}
 	req := *chosen
+	req.Key.BackendKind = strings.ToLower(strings.TrimSpace(req.Key.BackendKind))
 	if len(consumerRepos) == 1 {
 		for repo := range consumerRepos {
 			req.ConsumerRepoID = repo
@@ -159,12 +160,17 @@ func selectCorpusKeyCandidate(
 // declaration only by data source name, so the join is deliberately
 // fail-closed: all surviving candidates after dropping peers whose known
 // reader account/environment conflicts with the live state scope context must
-// agree on the exact same normalized target coordinates. Multiple consumer
-// repos targeting the identical remote state converge onto one lookup while
-// returning all candidate consumer repo IDs so self-ownership exclusion still
-// refuses the read fail-closed if any candidate consumer owns the resolved
-// backend. Zero or disagreeing survivors leave the read unresolved. Anchored
-// reads never reach here: their own repo's HCL is authoritative.
+// agree on the exact same normalized target coordinates: when BucketExact is
+// false (interpolated bucket expressions are discarded during evidence
+// extraction), convergence compares (BackendKind, StateKey, ReaderBucket,
+// ReaderAccount, ReaderEnvironment) without the raw uninterpolated bucket
+// expression and relies on MatchStateKeyOwners to fail closed if competing
+// owners exist. Multiple consumer repos targeting the matching coordinates
+// converge onto one lookup while returning all candidate consumer repo IDs so
+// self-ownership exclusion still refuses the read fail-closed if any candidate
+// consumer owns the resolved backend. Zero or disagreeing survivors leave the
+// read unresolved. Anchored reads never reach here: their own repo's HCL is
+// authoritative.
 func (s CrossStackStore) appendCorpusKeyFallbackRequests(
 	ctx context.Context,
 	anchored map[int]struct{},
@@ -349,6 +355,12 @@ func (s CrossStackStore) applyRemoteStateKeyFallback(
 		case res.Err != nil:
 			continue
 		case isExcludedConsumerOwner(excludedConsumers[idx], res.Anchor.RepoID):
+			s.logger().DebugContext(ctx, "tfstate corpus fallback rejected converged self-owned backend",
+				slog.String("state_scope_id", rr.StateScopeID),
+				slog.String("address", rr.Address),
+				slog.String("owner_repo_id", strings.TrimSpace(res.Anchor.RepoID)),
+				slog.Int("converged_consumer_count", len(excludedConsumers[idx])),
+			)
 			continue
 		case strings.TrimSpace(res.Anchor.BackendUID) == "":
 			rr.Ambiguous = true
