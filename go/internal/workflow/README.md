@@ -120,7 +120,10 @@ Types in this package flow through four phases of the workflow control plane:
   `storage/postgres`
 - `ClaimSelector`, `ClaimMutation`, `ClaimedWorkItem` — claim operation
   arguments and return shapes; hosted `ClaimMutation` values carry the optional
-  tenant boundary as an all-or-none group for commit-time grant checks; `ScopeID`, `SourceRunID`, and `GenerationID` carry the item's planned identity that the claim-plane commit pin matches on, and `ClaimPlaneErrorCode` exposes a claim-plane error's protocol code
+  tenant boundary as an all-or-none group for commit-time grant checks, and
+  `ScopeID`, `SourceRunID`, and `GenerationID` carry the item's planned
+  identity that the claim-plane commit pin matches on (claim-plane protocol
+  code extraction lives in `internal/workflow/claimplane.ClaimPlaneErrorCode`)
 - `ClaimMutation.Resolved*` — optional completion-time phase identity fields
   used when planned work cannot know the final reducer checkpoint tuple until
   source open. Terraform-state claims use these fields to replace candidate
@@ -332,11 +335,16 @@ cloud-resource graph writer and anchor publisher are implemented.
 - `github.com/eshu-hq/eshu-sdk/workflowv1` — the `CoordinatorStatusSnapshot`
   read speaks these SDK types directly; every other claim-plane
   route keeps its locally declared wire mirror.
-- `./claimplane` — the HTTP claim-plane RPC clients (claim lifecycle,
-  fact-commit delivery, control and status reads, observe reporting).
 - `./vulnconfig` — the vulnerability-intelligence policy and config
   surface (derivation configs, ecosystem aliases, scanner and image
   target shapes).
+
+### Child subpackages that import `internal/workflow`
+
+- `./claimplane` — the HTTP claim-plane RPC clients (claim lifecycle,
+  fact-commit delivery, control and status reads, observe reporting).
+  `./claimplane` imports `internal/workflow`; `internal/workflow` does not
+  import `./claimplane`.
 
 ## Telemetry
 

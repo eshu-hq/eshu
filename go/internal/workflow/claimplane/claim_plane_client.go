@@ -55,7 +55,7 @@ type claimPlaneEnvelope struct {
 	RetryAfterSeconds int64  `json:"retry_after_seconds,omitempty"`
 }
 
-// workflow.Claim-path wire shapes and their validated converters live in
+// Claim-path wire shapes and their validated converters live in
 // claim_plane_wire.go: the only path from protocol JSON into domain types.
 
 // post encodes body as JSON, posts it to the operation path with the
@@ -188,7 +188,7 @@ func (e *claimPlaneError) Unwrap() error {
 
 // claimPlaneMapError maps a protocol envelope to a caller error.
 // Fenced-away epochs collapse to workflow.ErrClaimRejected so callers keep the
-// in-tree contract: drop the stale item and keep polling. workflow.Run-status
+// in-tree contract: drop the stale item and keep polling. Run-status
 // not_found envelopes wrap workflow.ErrRunNotFound so claim-plane run readers
 // classify missing runs identically to the core Postgres store.
 func claimPlaneMapError(operation string, envelope claimPlaneEnvelope) error {

@@ -5,6 +5,11 @@ package deploycontract
 
 import (
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -13,9 +18,10 @@ import (
 // runtimeDefaultPostgresMaxOpenConns mirrors the per-process pool ceiling in
 // go/internal/runtime/data_stores.go (defaultPostgresMaxOpenConns). It lives
 // here, instead of importing the unexported runtime identifier, because this
-// package pins deploy files with no Go production dependency. The runtime
-// pinning test TestRuntimePostgresPoolDefaultsPinned fails if the runtime
-// value changes without updating this copy.
+// package pins deploy files with no Go production dependency. Both
+// TestRuntimePostgresPoolDefaultsPinned (in internal/runtime) and
+// TestDeployContractPostgresPoolMirrorsMatchRuntimeSource (below) fail if
+// either side drifts.
 const runtimeDefaultPostgresMaxOpenConns = 30
 
 // runtimePostgresDSNEnvKeys mirrors the DSN env keys in
@@ -252,5 +258,88 @@ func TestComposePostgresPreloadsStatementStats(t *testing.T) {
 				t.Errorf("%s: postgres command is missing -c %s; without it a slow statement stays invisible (see docs/public/reference/postgres-diagnostics.md)", fileName, flag)
 			}
 		}
+	}
+}
+
+// TestDeployContractPostgresPoolMirrorsMatchRuntimeSource closes the two-way
+// drift check against go/internal/runtime/data_stores.go without adding a Go
+// production import: lowering runtimeDefaultPostgresMaxOpenConns or dropping a
+// DSN env key here fails immediately against the parsed runtime source.
+func TestDeployContractPostgresPoolMirrorsMatchRuntimeSource(t *testing.T) {
+	t.Parallel()
+
+	srcPath := filepath.Join(repositoryRoot(t), "go", "internal", "runtime", "data_stores.go")
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, srcPath, nil, 0)
+	if err != nil {
+		t.Fatalf("parse %s: %v", srcPath, err)
+	}
+
+	var gotMaxConns int
+	var foundMaxConns bool
+	var gotDSNKeys []string
+	var foundDSNKeys bool
+
+	for _, decl := range file.Decls {
+		gen, ok := decl.(*ast.GenDecl)
+		if !ok {
+			continue
+		}
+		for _, spec := range gen.Specs {
+			valSpec, ok := spec.(*ast.ValueSpec)
+			if !ok {
+				continue
+			}
+			for i, name := range valSpec.Names {
+				if i >= len(valSpec.Values) {
+					continue
+				}
+				switch name.Name {
+				case "defaultPostgresMaxOpenConns":
+					lit, ok := valSpec.Values[i].(*ast.BasicLit)
+					if !ok || lit.Kind != token.INT {
+						t.Fatalf("defaultPostgresMaxOpenConns in %s is not an integer literal", srcPath)
+					}
+					v, err := strconv.Atoi(lit.Value)
+					if err != nil {
+						t.Fatalf("parse defaultPostgresMaxOpenConns %q: %v", lit.Value, err)
+					}
+					gotMaxConns = v
+					foundMaxConns = true
+				case "postgresDSNEnvKeys":
+					comp, ok := valSpec.Values[i].(*ast.CompositeLit)
+					if !ok {
+						t.Fatalf("postgresDSNEnvKeys in %s is not a composite literal", srcPath)
+					}
+					for _, elt := range comp.Elts {
+						lit, ok := elt.(*ast.BasicLit)
+						if !ok || lit.Kind != token.STRING {
+							t.Fatalf("postgresDSNEnvKeys element in %s is not a string literal", srcPath)
+						}
+						unquoted, err := strconv.Unquote(lit.Value)
+						if err != nil {
+							t.Fatalf("unquote postgresDSNEnvKeys element %q: %v", lit.Value, err)
+						}
+						gotDSNKeys = append(gotDSNKeys, unquoted)
+					}
+					foundDSNKeys = true
+				}
+			}
+		}
+	}
+
+	if !foundMaxConns {
+		t.Fatalf("defaultPostgresMaxOpenConns not found in %s", srcPath)
+	}
+	if !foundDSNKeys {
+		t.Fatalf("postgresDSNEnvKeys not found in %s", srcPath)
+	}
+	if runtimeDefaultPostgresMaxOpenConns != gotMaxConns {
+		t.Fatalf("runtimeDefaultPostgresMaxOpenConns = %d, want %d from %s",
+			runtimeDefaultPostgresMaxOpenConns, gotMaxConns, srcPath)
+	}
+	if !slices.Equal(runtimePostgresDSNEnvKeys, gotDSNKeys) {
+		t.Fatalf("runtimePostgresDSNEnvKeys = %v, want %v from %s",
+			runtimePostgresDSNEnvKeys, gotDSNKeys, srcPath)
 	}
 }

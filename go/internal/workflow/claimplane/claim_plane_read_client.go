@@ -26,7 +26,7 @@ const EnvClaimPlaneURL = "ESHU_WORKFLOW_CLAIM_PLANE_URL"
 // ClaimPlaneRequestTimeout bounds one claim-plane HTTP round trip.
 const ClaimPlaneRequestTimeout = 10 * time.Second
 
-// workflow.Claim-plane read/report surface (#8875, #9376).
+// Claim-plane read/report surface (#8875, #9376).
 //
 // These five routes completed the earlier workflow.v1 table on the in-tree
 // client: the read plane GetRunStatus, ListRuns, GetRunCompleteness,

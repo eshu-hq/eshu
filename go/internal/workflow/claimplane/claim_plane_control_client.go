@@ -11,7 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
-// workflow.Claim-plane control surface (Stage-1c, #8875).
+// Claim-plane control surface (Stage-1c, #8875).
 //
 // These six workflow.ControlStore methods travel the versioned workflow.v1 control
 // routes served from the satellite's own database: run admission, work

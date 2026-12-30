@@ -10,8 +10,8 @@ import "strings"
 // across the collector-instance config family share this normalization so a
 // missing document and an explicit "{}" validate identically. It lives in
 // this package because the vulnerability-intelligence validators are its
-// widest users; the parent workflow package re-exports it by qualifier for the
-// remaining config validators.
+// widest users; the remaining config validators in go/internal/workflow import
+// this package and call it directly.
 func NormalizeJSONDocument(raw string) string {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {

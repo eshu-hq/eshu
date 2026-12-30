@@ -11,7 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
-// workflow.Claim-plane wire shapes for the claim path (#9376).
+// Claim-plane wire shapes for the claim path (#9376).
 //
 // claimPlaneWireItem and claimPlaneWireClaim mirror the protocol JSON
 // field-for-field, and the wire*To* converters below are the only path

@@ -12,9 +12,13 @@ for `go/internal/collector/extensionhost`.
 - `commit_claim_facts_admission.go`, `commit_claim_facts_errors.go`: which
   generations may commit, and closed error classification.
 - `claim_plane_dial.go`: one shared HTTP client per claim-plane base URL.
-- Mirror fixtures (`commit_test_fixtures_test.go`) pin the scope and
-  freshness contracts against the parent package: if the parent's mapping
-  changes, update the mirrors here in the same change.
+- `commit_test_fixtures_test.go` holds local copied test fixtures with no
+  automated drift guard against `extensionhost`'s test helpers
+  (`commitTestObservedAt` intentionally uses its own fixed timestamp).
+  Cross-path freshness parity is pinned by
+  `TestSnapshotFreshnessHintParityBetweenSourceAndCommitHandler` in
+  `commit_freshness_hint_test.go`, and scope-kind mapping is shared directly
+  via `extensionhost.EffectiveExtensionScopeKind`.
 
 ## Ownership and operation
 

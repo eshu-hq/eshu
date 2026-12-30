@@ -8,8 +8,10 @@ Vulnerability-intelligence policy and config surface for
 
 - `vulnerability_intelligence_config*.go`: NVD, GHSA, and CVEList derivation
   configs plus shared derivation validation.
-- `vulnerability_intelligence_ghsa_*_test.go` and parity rows: GHSA window
-  validation vectors shared with the planner.
+- `vulnerability_intelligence_ghsa_*_test.go` and parity rows: test-only
+  hand-copied snapshot of the extracted
+  `eshu-collector-vulnerability-intelligence` GHSA target-validation rules
+  (at commit `3f28ef090c`), verifying in-tree GHSA config validation parity.
 - `osv_directory_ecosystems.go`: the OSV change-feed bucket directories
   mapped onto derivation ecosystems.
 - `owned_package_manager_aliases.go`, `owned_target_slot_progress.go`:
@@ -18,8 +20,9 @@ Vulnerability-intelligence policy and config surface for
   `running_image_observation.go`: scanner and running-image target shapes.
 - `security_alert_config.go`, `vulnerability_intelligence_source_cache.go`:
   security-alert and source-cache policy.
-- `normalize_json.go`, `derived_target_planning_mode.go`: shared
-  normalization entry points reused across derivation sections.
+- `normalize_json.go`, `derived_target_planning_mode.go`: shared JSON
+  document normalization and planning-mode validation entry points reused
+  across derivation sections.
 
 ## Ownership and operation
 
