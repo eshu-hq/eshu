@@ -329,7 +329,7 @@ development.
 If you need locally compiled core binaries (the pure-Go data plane —
 `eshu-ingester`, `eshu-reducer`, `eshu-bootstrap-index`,
 `eshu-bootstrap-data-plane`, `eshu-collector-component-extension`,
-`eshu-derived-planner` — plus `eshu-admin` and `eshu-admin-status` on `PATH`)
+`eshu-derived-planner` — plus `eshu-admin` on `PATH`; `eshu-admin status` renders the status report)
 for host-side work against Compose stores or explicit embedded-backend
 validation work, you need Go 1.26.x (pinned in `go/go.mod`) and outbound
 GitHub access. The core binaries and the `eshu-api` and `eshu-mcp-server`
@@ -406,7 +406,7 @@ notes before upgrading.
 | Graph backend | Neo4j is the only validated graph backend (used by both Helm deployments and local Docker Compose). An embedded graph backend is unvalidated and deferred until a future embedded backend is qualified. |
 | HTTP API and MCP server | Supported |
 | Embedded local binary mode (`eshu graph start` / local stdio MCP) | Unvalidated (requires qualifying an embedded graph backend); use Docker Compose with Neo4j for local development for now |
-| Standalone CLI (`eshu-cli`) & core binaries | Standalone `eshu-cli` (`v0.2.3+`, installed by `scripts/install.sh`) ships full user CLI parity (`mcp setup`, `mcp tools`, `demo`, `demo-benchmark`, `docs verify`, `vuln-scan` with configured-service and automatic local-runtime modes, `scan`, `first-run`, `hosted-setup`, `hosted-onboard`, `assistant`, `investigation`, `evidence`, and benchmark commands); core ships the pure-Go data-plane binaries (`eshu-ingester`, `eshu-reducer`, `eshu-bootstrap-index`, `eshu-bootstrap-data-plane`, `eshu-collector-component-extension`, `eshu-derived-planner`) plus the `eshu-admin` operator CLI and `eshu-admin-status`, and zero-Docker local SQLite MCP lives in `eshu-local` |
+| Standalone CLI (`eshu-cli`) & core binaries | Standalone `eshu-cli` (`v0.2.3+`, installed by `scripts/install.sh`) ships full user CLI parity (`mcp setup`, `mcp tools`, `demo`, `demo-benchmark`, `docs verify`, `vuln-scan` with configured-service and automatic local-runtime modes, `scan`, `first-run`, `hosted-setup`, `hosted-onboard`, `assistant`, `investigation`, `evidence`, and benchmark commands); core ships the pure-Go data-plane binaries (`eshu-ingester`, `eshu-reducer`, `eshu-bootstrap-index`, `eshu-bootstrap-data-plane`, `eshu-collector-component-extension`, `eshu-derived-planner`) plus the `eshu-admin` operator CLI (including `eshu-admin status`), and zero-Docker local SQLite MCP lives in `eshu-local` |
 | Workflow coordinator (`eshu-workflow`) | Runs as the standalone [eshu-workflow](https://github.com/eshu-hq/eshu-workflow) planning and scheduling service (in-tree coordinator retired from core) |
 | Optional collectors | Varies; see [Collector and reducer readiness](docs/public/reference/collector-reducer-readiness.md) |
 

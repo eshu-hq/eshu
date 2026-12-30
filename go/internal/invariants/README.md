@@ -1,8 +1,8 @@
 # invariants
 
-Repository-wide tests for rules that used to live only in the scoped
-`AGENTS.md` files removed for. The package has no production
-code.
+Repository-wide tests for rules that used to live only in scoped
+`AGENTS.md` files, which have since been removed. The package has no
+production code.
 
 ## What it checks
 
