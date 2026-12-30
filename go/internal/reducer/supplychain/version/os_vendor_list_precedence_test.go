@@ -64,7 +64,7 @@ func (c osListFamilyCase) osvFact(ranges []supplychainmodel.AffectedRange, fixes
 // once selectOSVendorFactLine verified its purl line against the host's
 // (#9945): ReleaseLine is set, so the fact carries release evidence and the
 // rules under test match on the exact version string alone. The line check
-// itself is tested in os_vendor_line_test.go and os_vendor_line_join_test.go.
+// itself is tested in os_vendor_line_test.go and evaluate/os_vendor_line_join_test.go.
 func (c osListFamilyCase) vendorFact(advisory string, versions ...string) supplychainmodel.AffectedPackage {
 	return supplychainmodel.AffectedPackage{
 		CVEID: "CVE-2099-0929", Source: c.vendorSource, AdvisoryID: advisory,
@@ -168,7 +168,7 @@ func TestVendorVersionListBeatsOSVRanges(t *testing.T) {
 // does not name the host, an empty list, and two vendor facts that disagree.
 // Every vendor fact here already carries the host's line, so the rule matches
 // on the exact version string alone; a fact for another line is covered by
-// os_vendor_line_join_test.go.
+// evaluate/os_vendor_line_join_test.go.
 func TestVendorVersionListEdgeCases(t *testing.T) {
 	t.Parallel()
 	for _, c := range osListFamilies {

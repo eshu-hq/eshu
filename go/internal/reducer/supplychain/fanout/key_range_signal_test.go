@@ -52,7 +52,7 @@ type keyRangeSignalCall struct {
 // 10643l decision 3 contract (a failed, slow, or fallback statement reports;
 // a fast success stays quiet) is pinned here directly against the helper,
 // alongside the end-to-end routed pin in
-// fanout_hot_key_range_reroute_test.go.
+// hot_key_range_reroute_test.go.
 func noteRangeStatementSignals(t *testing.T, calls []keyRangeSignalCall) (events, logs []keyRangeSignalEvent) {
 	t.Helper()
 	recorder := tracetest.NewSpanRecorder()

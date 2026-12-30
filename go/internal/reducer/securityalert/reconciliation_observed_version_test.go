@@ -108,10 +108,9 @@ func TestBuildSecurityAlertReconciliationsReportsMissingAndMalformedObservedVers
 	}
 }
 
-// assertContainsString is declared locally rather than imported from the
-// supplychain/core's copy (version_match_helpers_test.go): Go
-// test files never export across packages, and this seven-line
-// case-insensitive membership check has no reducer-root dependency (issue
+// assertContainsString is declared locally rather than imported from
+// supplychain/testutil (version_match.go): this seven-line
+// case-insensitive membership check has no supplychain dependency (issue
 // #6061).
 func assertContainsString(t *testing.T, values []string, want string) {
 	t.Helper()

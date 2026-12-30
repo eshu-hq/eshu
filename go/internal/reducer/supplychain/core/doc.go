@@ -146,7 +146,7 @@
 // fact_records; observed stuck 87+ min on QA holding the single-flight
 // advisory lock with zero commits). After-measurement is hermetic:
 // TestWinnersMaintainerSkipsStartupFullWhenWatermarkExists plus the
-// winners_maintainer_test.go positive/negative/error triple, full
+// winners/maintainer_test.go positive/negative/error triple, full
 // supplychain/core suite green (0.834s), no new hot path (seed runs once
 // per restart, not per tick). Live QA proof (R advancing post-deploy) is
 // owned by the post-merge rollout, not this change.

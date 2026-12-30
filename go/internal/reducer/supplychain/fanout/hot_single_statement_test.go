@@ -19,7 +19,7 @@ import (
 // (FindSupplyChainImpactHoldersQuery), not one statement per fact_id key
 // range. The union it reopens is the shipped read's answer, cold ids keep
 // their packed statement, and no key-range statement runs. Above-gate ids
-// take the key-range read (fanout_hot_key_range_reroute_test.go).
+// take the key-range read (hot_key_range_reroute_test.go).
 func TestHotSingletonHolderReadRunsAsSingleStatement(t *testing.T) {
 	t.Parallel()
 

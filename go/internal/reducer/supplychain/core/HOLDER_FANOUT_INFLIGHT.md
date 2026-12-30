@@ -121,7 +121,7 @@ off.
 
 ## Tests
 
-- Core, no database (`fanout_inflight_narrow_test.go`): only claims in both
+- Fanout, no database (`fanout/inflight_narrow_test.go`): only claims in both
   sets are flagged; a re-claim is not matched; a claim with no identity is
   flagged; a failed set A read flags every claim and the pass succeeds; a
   one-hop pass takes no set A read; set A is read before the writer.

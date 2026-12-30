@@ -127,7 +127,7 @@ func TestHolderKeyRangeCountDividesTheDigits(t *testing.T) {
 // hot singleton ran one statement per fact_id key range. #11430 reroutes the
 // hot singleton to the already-shipped single holder statement, so this pin
 // is superseded by TestHotSingletonHolderReadRunsAsSingleStatement
-// (fanout_hot_single_statement_test.go), which proves the hot singleton, the
+// (hot_single_statement_test.go), which proves the hot singleton, the
 // cold pack, their union, and the holder statement counts.
 
 // TestHotSingletonWithoutRangeReaderKeepsSingleton proves a port without the

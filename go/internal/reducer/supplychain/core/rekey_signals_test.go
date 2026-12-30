@@ -21,7 +21,7 @@ import (
 // (reportRekeyIdentity) and the handler counts one outcome per pass that
 // changed identity (merge, split, member_only, retire_only), staying silent
 // on ordinary passes. The classifier cases mirror the L1 writer shapes
-// (writer_rekey_test.go): a merge retires dead keys while survivors commit,
+// (writer/rekey_test.go): a merge retires dead keys while survivors commit,
 // a split drops coverage without retirements, a member-only refresh rewrites
 // the same keys, and a retire-only pass writes nothing. Production-shape
 // silence cases (EPSS-only refresh, admission, bootstrap, same-key rewrite)

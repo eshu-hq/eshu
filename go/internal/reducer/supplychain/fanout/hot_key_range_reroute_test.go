@@ -30,7 +30,7 @@ import (
 // coalesced open statement ([]HolderKeyRange{{}}, all 17 foreign-member token
 // buckets + loose index scans under force_custom_plan), falling back to the
 // 16-range split only on ErrFanOutReadTimeout (pinned in
-// fanout_hot_key_range_coalesce_test.go).
+// hot_key_range_coalesce_test.go).
 func TestHotSingletonAboveRoutingMassGateReadsAsKeyRanges(t *testing.T) {
 	t.Parallel()
 
