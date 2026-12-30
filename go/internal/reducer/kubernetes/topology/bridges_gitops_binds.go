@@ -155,12 +155,13 @@ func probeEnvironmentsForWorkload(clusterID, nsEnv string, nsBound bool) []strin
 // pool has zero WorkloadInstance candidates for the workload's exact name
 // (len(rawPool) == 0) and a known environment or cluster_id is present, a
 // bounded lookup on the workload_instance_environment index checks for a
-// unique exact-name WorkloadInstance in the matching environment (covering
-// first-party services defined via DEFINES without DEPLOYMENT_SOURCE, while
-// never jumping across repos when the syncing app's own repo pool already owns
-// that workload name in other environments, and never binding third-party
-// platform charts to unrelated repo workloads). Zero or more than one distinct
-// InstanceID fails closed.
+// unique exact-name WorkloadInstance in the matching environment across active
+// repositories (covering first-party services defined via DEFINES without
+// DEPLOYMENT_SOURCE, while never jumping across repos when the syncing app's
+// own repo pool already owns that workload name in other environments). Zero
+// or more than one distinct InstanceID fails closed; a third-party chart whose
+// exact name happens to collide with exactly one unrelated repo's
+// WorkloadInstance in the same environment would still match under this rule.
 func resolveBindsLiveWorkload(
 	ctx context.Context,
 	lookup CrossScopeLookup,
