@@ -479,7 +479,7 @@ func TestAccountMetadataGetByAccountIDGuardsAndOrder(t *testing.T) {
 		}
 		q := fdb.queryCalls[0]
 		if !strings.Contains(q, "WHERE account_id = $1") ||
-			!strings.Contains(q, "ORDER BY fencing_token DESC, observed_at DESC, scope_id ASC") ||
+			!strings.Contains(q, `ORDER BY observed_at DESC, fencing_token DESC, generation_id COLLATE "C" DESC, scope_id ASC`) ||
 			!strings.Contains(q, "LIMIT 1") {
 			t.Fatalf("unexpected GetByAccountID SQL:\n%s", q)
 		}

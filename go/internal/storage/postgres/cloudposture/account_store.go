@@ -146,7 +146,9 @@ func (s *AccountMetadataStore) List(ctx context.Context, filter AccountMetadataF
 }
 
 // GetByAccountID looks up the freshest row for (provider, accountID) within
-// optional scopeIDs, ordered by (fencing_token DESC, observed_at DESC, scope_id ASC).
+// optional scopeIDs, ordered by (observed_at DESC, fencing_token DESC,
+// generation_id COLLATE "C" DESC, scope_id ASC, provider ASC) so cross-scope
+// winners rank by freshness before the per-generation fencing token (#13563).
 // Returns (AccountMetadataRow{}, false, nil) immediately when accountID is blank.
 func (s *AccountMetadataStore) GetByAccountID(ctx context.Context, scopeIDs []string, provider, accountID string) (AccountMetadataRow, bool, error) {
 	if s == nil || s.DB == nil {
@@ -202,7 +204,7 @@ WHERE account_id = $1`)
 		args = append(args, array.StringArray(scopeIDs))
 		fmt.Fprintf(&b, " AND scope_id = ANY($%d::text[])", len(args))
 	}
-	b.WriteString(" ORDER BY fencing_token DESC, observed_at DESC, scope_id ASC, provider ASC LIMIT 1")
+	b.WriteString(` ORDER BY observed_at DESC, fencing_token DESC, generation_id COLLATE "C" DESC, scope_id ASC, provider ASC LIMIT 1`)
 	return b.String(), args
 }
 

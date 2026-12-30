@@ -29,6 +29,7 @@ func TestPostureFilterExtendedPredicatesSQL(t *testing.T) {
 	for _, want := range []string{
 		"LEFT JOIN LATERAL",
 		"cloud_account_metadata_current",
+		`ORDER BY cam.observed_at DESC, cam.fencing_token DESC, cam.generation_id COLLATE "C" DESC, cam.scope_id ASC`,
 		"COALESCE(acct_env.environment, 'UNKNOWN') =",
 		"UPPER(p.eol_status) IN ('EOL', 'END_OF_LIFE', 'EXPIRED', 'UNSUPPORTED')",
 		"p.public_exploit_count > 0",
