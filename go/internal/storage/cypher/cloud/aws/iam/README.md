@@ -12,15 +12,17 @@ account). It carries `principal_kind`, `auth_method`, and `match_basis` on the
 edge. The `CloudResource` and `VaultAuthRole` endpoints are both MATCH-only
 and uid-constrained, so a missing `CloudResource` is a no-op.
 
-`SecretsIAMGraphWriter.RetractScope` is cross-scope safe and concurrency-safe:
-node upserts and retracts acquire a per-node write lock (`n._scope_lock`)
-before reading `n.scope_id`/`n.scope_ids`, and retract deletes only the
-retracting scope's `SECRETS_IAM_*` edges first, then runs an indexed primary
-`scope_id` probe followed by a secondary `scope_ids` contributing-owner probe
-(deriving fallback owners from surviving same-evidence incident edges for
-pre-upgrade dual-scope nodes lacking `n.scope_ids`), hands `n.scope_id` to a
-remaining owner when one exists, and plain-DELETEs a `SecretsIAM*` node only
-when no owner remains and `NOT EXISTS { MATCH (n)-[]-() }`. Shared nodes and
+`SecretsIAMGraphWriter.RetractScope` is cross-scope safe, concurrency-safe, and
+fully index-anchored: node upserts and retracts acquire a per-node write lock
+(`n._scope_lock`) before reading `n.scope_id`/`n.scope_ids`. Retract runs in
+three indexed phases with zero full scans: (1) edge-anchored endpoint ownership
+releases over the five `SECRETS_IAM_*` relationship `scope_id` indexes (handling
+secondary owners and scope-retirement-demoted nodes whose `n.scope_id` is NULL),
+(2) indexed deletes of only the retracting scope's `SECRETS_IAM_*` edges, and
+(3) indexed primary `secrets_iam_*_scope_id` node prunes (deriving fallback
+owners from surviving same-evidence incident edges for pre-upgrade dual-scope
+nodes lacking `n.scope_ids`) that plain-`DELETE` a `SecretsIAM*` node only when
+no owner remains and `NOT EXISTS { MATCH (n)-[]-() }`. Shared nodes and
 sibling-scope edges therefore survive concurrent writes and retracts in either
 order and are pruned cleanly once every owner retracts.
 

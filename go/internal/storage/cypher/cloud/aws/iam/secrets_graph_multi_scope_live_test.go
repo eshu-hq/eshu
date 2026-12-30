@@ -42,14 +42,16 @@ func openSecretsIAMMultiScopeBoltExecutor(t *testing.T) liveSecretsIAMExecutor {
 	if err != nil {
 		t.Fatalf("open bolt driver %q: %v", dsn, err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := driver.VerifyConnectivity(ctx); err != nil {
 		_ = driver.Close(ctx)
 		t.Fatalf("verify bolt connectivity %q: %v", dsn, err)
 	}
 	registerSecretsIAMLiveDriverClose(t, driver.Close)
-	return liveSecretsIAMExecutor{driver: driver, database: database}
+	exec := liveSecretsIAMExecutor{driver: driver, database: database}
+	ensureSecretsIAMLiveSchema(t, ctx, exec)
+	return exec
 }
 
 func firstNonEmptyEnv(keys ...string) string {
@@ -61,31 +63,25 @@ func firstNonEmptyEnv(keys ...string) string {
 	return ""
 }
 
-// TestSecretsIAMGraphWriterLiveMultiScopeRetractIsCrossScopeSafe is the
-// live Defect 1 regression (#13587): scope A and scope B both upsert the
-// same SecretsIAMServiceAccount uid (so scope B is the last writer and
-// overwrites n.scope_id = scopeB while both are recorded in n.scope_ids)
-// and attach SECRETS_IAM_USES_SERVICE_ACCOUNT and
-// SECRETS_IAM_ASSUMES_IAM_ROLE edges. Both retract orders are verified:
-//   - retract_last_writer_first (B then A): exercises the
-//     NOT EXISTS { MATCH (n)-[]-() } orphan guard and scope_ids handoff
-//     when retracting the scope stamped on n.scope_id.
-//   - retract_first_writer_first (A then B): exercises scope_ids membership
-//     removal when retracting a scope whose n.scope_id was overwritten,
-//     followed by clean orphan deletion once B retracts.
+// TestSecretsIAMGraphWriterLiveMultiScopeRetractIsCrossScopeSafe proves
+// multi-scope cross-scope-safe retraction across retract orders, pre-upgrade
+// legacy nodes lacking n.scope_ids, and scope-retirement-demoted nodes whose
+// n.scope_id is NULL (#13587).
 func TestSecretsIAMGraphWriterLiveMultiScopeRetractIsCrossScopeSafe(t *testing.T) {
 	exec := openSecretsIAMMultiScopeBoltExecutor(t)
 
 	orders := []struct {
-		name               string
-		firstRetractIsLast bool
-		legacyFirstWriter  bool
-		legacyBothWriters  bool
+		name                string
+		firstRetractIsLast  bool
+		legacyFirstWriter   bool
+		legacyBothWriters   bool
+		demoteBeforeRetract bool
 	}{
 		{name: "retract_last_writer_first", firstRetractIsLast: true},
 		{name: "retract_first_writer_first", firstRetractIsLast: false},
 		{name: "legacy_node_without_scope_ids_retract_last_first", firstRetractIsLast: true, legacyFirstWriter: true},
 		{name: "both_legacy_nodes_without_scope_ids_retract_last_first", firstRetractIsLast: true, legacyBothWriters: true},
+		{name: "demoted_node_with_null_scope_id_prunes_cleanly", firstRetractIsLast: false, demoteBeforeRetract: true},
 	}
 
 	for _, tc := range orders {
@@ -211,6 +207,29 @@ SET n.scope_id = $scope_id, n.generation_id = 'gen-1', n.evidence_source = $evid
 			assertScopeEdges("seeded", scopeA, 1)
 			assertScopeEdges("seeded", scopeB, 1)
 
+			if tc.demoteBeforeRetract {
+				// Simulate ScopeRetirementDemoteSharedNodesCypher retiring scopeA:
+				// scopeA's edges are deleted and n.scope_id/n.generation_id are
+				// removed while n.scope_ids retains [scopeA, scopeB] and scopeB's
+				// edges remain. RetractScope(scopeB) must cleanly prune the node.
+				for _, cypher := range []string{
+					`MATCH ()-[r:SECRETS_IAM_USES_SERVICE_ACCOUNT]->() WHERE r.scope_id = $scope AND r.evidence_source = $ev DELETE r`,
+					`MATCH ()-[r:SECRETS_IAM_ASSUMES_IAM_ROLE]->() WHERE r.scope_id = $scope AND r.evidence_source = $ev DELETE r`,
+					`MATCH (n:SecretsIAMServiceAccount {uid: $uid}) REMOVE n.scope_id, n.generation_id`,
+				} {
+					if err := exec.Execute(ctx, sourcecypher.Statement{Cypher: cypher, Parameters: map[string]any{"scope": scopeA, "ev": evidence, "uid": saUID}}); err != nil {
+						t.Fatalf("simulate scope-retirement demotion: %v", err)
+					}
+				}
+				if err := w.RetractScope(ctx, []string{scopeB}, evidence); err != nil {
+					t.Fatalf("retract surviving scope %s after demotion: %v", scopeB, err)
+				}
+				assertScopeEdges("after demoted retract", scopeB, 0)
+				if got := saCount(); got != 0 {
+					t.Fatalf("demoted SA node leaked as orphan: %d, want 0", got)
+				}
+				return
+			}
 			firstScope, secondScope := scopeA, scopeB
 			if tc.firstRetractIsLast {
 				firstScope, secondScope = scopeB, scopeA
@@ -392,106 +411,89 @@ func TestSecretsIAMGraphWriterLiveConcurrentRetractAndWriteContention(t *testing
 	t.Logf("contention 15/15 exact-owner assertions passed (transient_retries=%d)", retries.Load())
 }
 
-// TestSecretsIAMGraphWriterLiveScaledRetractProfile proves on a 2,000-node /
-// 2,000-edge multi-scope fixture (50 scopes x 40 service accounts) that the
-// primary node retract executes as NodeIndexSeek on
-// secrets_iam_service_account_scope_id (zero NodeByLabelScan) and logs exact
-// PROFILE db hits, rows, and full RetractScope wall time (#13587).
+// TestSecretsIAMGraphWriterLiveScaledRetractProfile proves on a 50-scope
+// multi-label / 5-edge-type fixture with shared secondary-owner nodes that all
+// 18 production RetractScope statements execute via DirectedRelationshipIndexSeek
+// and NodeIndexSeek (zero NodeByLabelScan, zero RelationshipTypeScan), stay
+// strictly under the db-hit budget vs unindexed scans, preserve secondary-owner
+// nodes owned by sibling scopes, and prune sole-owner nodes cleanly (#13587).
 func TestSecretsIAMGraphWriterLiveScaledRetractProfile(t *testing.T) {
 	exec := openSecretsIAMMultiScopeBoltExecutor(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-
-	for _, ddl := range []string{
-		`CREATE CONSTRAINT secrets_iam_service_account_uid_unique IF NOT EXISTS FOR (n:SecretsIAMServiceAccount) REQUIRE n.uid IS UNIQUE`,
-		`CREATE INDEX secrets_iam_service_account_scope_id IF NOT EXISTS FOR (n:SecretsIAMServiceAccount) ON (n.scope_id)`,
-	} {
-		if err := exec.Execute(ctx, sourcecypher.Statement{Cypher: ddl}); err != nil {
-			t.Fatalf("ensure schema %q: %v", ddl, err)
-		}
-	}
+	ensureSecretsIAMLiveSchema(t, ctx, exec)
 
 	runID := secretsIAMLiveTestRunID(t)
 	evidence := "test/reducer/secrets-iam-scale/" + runID
-	roleUID := "cloud:test:eshu:scale:" + runID + ":role"
-	targetScope := fmt.Sprintf("k8s:scale:%s:00", runID)
-	if err := exec.Execute(ctx, sourcecypher.Statement{
-		Cypher: `MERGE (c:CloudResource {uid: $uid})`, Parameters: map[string]any{"uid": roleUID},
-	}); err != nil {
-		t.Fatalf("seed role: %v", err)
+	wlUID, roleUID := "k8s:scale:"+runID+":wl", "cloud:scale:"+runID+":role"
+	targetScope, siblingScope := fmt.Sprintf("k8s:scale:%s:00", runID), fmt.Sprintf("k8s:scale:%s:49", runID)
+	for _, s := range []struct{ c, u string }{{`MERGE (w:KubernetesWorkload {uid: $uid})`, wlUID}, {`MERGE (c:CloudResource {uid: $uid})`, roleUID}} {
+		if err := exec.Execute(ctx, sourcecypher.Statement{Cypher: s.c, Parameters: map[string]any{"uid": s.u}}); err != nil {
+			t.Fatalf("seed endpoint %s: %v", s.u, err)
+		}
 	}
 	t.Cleanup(func() {
-		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cleanupCancel()
-		_ = exec.Execute(cleanupCtx, sourcecypher.Statement{
-			Cypher: `MATCH (n:SecretsIAMServiceAccount) WHERE n.evidence_source = $ev DETACH DELETE n`, Parameters: map[string]any{"ev": evidence},
-		})
-		_ = exec.Execute(cleanupCtx, sourcecypher.Statement{
-			Cypher: `MATCH (c:CloudResource {uid: $uid}) DETACH DELETE c`, Parameters: map[string]any{"uid": roleUID},
-		})
+		cCtx, cCancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cCancel()
+		for _, lbl := range []string{"SecretsIAMServiceAccount", "SecretsIAMVaultAuthRole", "SecretsIAMVaultPolicy", "SecretsIAMSecretMetadataPath"} {
+			_ = exec.Execute(cCtx, sourcecypher.Statement{Cypher: `MATCH (n:` + lbl + `) WHERE n.evidence_source = $ev DETACH DELETE n`, Parameters: map[string]any{"ev": evidence}})
+		}
+		for _, u := range []string{wlUID, roleUID} {
+			_ = exec.Execute(cCtx, sourcecypher.Statement{Cypher: `MATCH (n {uid: $uid}) DETACH DELETE n`, Parameters: map[string]any{"uid": u}})
+		}
 	})
+	seedScaledSecretsIAMFixture(t, ctx, exec, runID, evidence, wlUID, roleUID, targetScope, siblingScope)
 
-	if err := exec.Execute(ctx, sourcecypher.Statement{
-		Cypher: `UNWIND range(0, 49) AS s
-UNWIND range(0, 39) AS i
-WITH 'k8s:scale:' + $run + ':' + CASE WHEN s < 10 THEN '0' + toString(s) ELSE toString(s) END AS scope,
-     'test:eshu:scale:' + $run + ':' + toString(s) + ':' + toString(i) AS uid
-MATCH (c:CloudResource {uid: $role})
-CREATE (n:SecretsIAMServiceAccount {uid: uid, scope_id: scope, scope_ids: [scope], generation_id: 'g1', evidence_source: $ev, confidence: 'exact'})
-CREATE (n)-[:SECRETS_IAM_ASSUMES_IAM_ROLE {scope_id: scope, generation_id: 'g1', evidence_source: $ev, confidence: 'exact'}]->(c)`,
-		Parameters: map[string]any{"run": runID, "ev": evidence, "role": roleUID},
-	}); err != nil {
-		t.Fatalf("seed 2000-node fixture: %v", err)
-	}
-
-	// PROFILE both the edge retract and primary indexed node retract on targetScope.
 	sess := exec.driver.NewSession(ctx, neo4jdriver.SessionConfig{DatabaseName: exec.database})
 	defer func() { _ = sess.Close(ctx) }()
-	profileStmt := func(label, cypher string) string {
-		t.Helper()
-		started := time.Now()
-		res, err := sess.Run(ctx, "PROFILE "+cypher, map[string]any{"scope_id": targetScope, "evidence_source": evidence})
+	// Before-baseline: unindexed 4-label NodeByLabelScan hits on this exact fixture.
+	var baselineHits int64
+	for _, lbl := range []string{"SecretsIAMServiceAccount", "SecretsIAMVaultAuthRole", "SecretsIAMVaultPolicy", "SecretsIAMSecretMetadataPath"} {
+		res, err := sess.Run(ctx, "PROFILE MATCH (n:"+lbl+") WHERE n.evidence_source = $ev AND $scope_id IN coalesce(n.scope_ids, []) RETURN count(n)", map[string]any{"scope_id": targetScope, "ev": evidence})
 		if err != nil {
-			t.Fatalf("PROFILE %s: %v", label, err)
+			t.Fatalf("baseline profile %s: %v", lbl, err)
 		}
-		summary, err := res.Consume(ctx)
+		sum, err := res.Consume(ctx)
 		if err != nil {
-			t.Fatalf("consume PROFILE %s: %v", label, err)
+			t.Fatalf("baseline consume %s: %v", lbl, err)
 		}
-		var ops []string
-		var totalHits int64
-		var walk func(p neo4jdriver.ProfiledPlan)
-		walk = func(p neo4jdriver.ProfiledPlan) {
-			if p == nil {
-				return
-			}
-			ops = append(ops, fmt.Sprintf("%s(rows=%d,hits=%d)", p.Operator(), p.Records(), p.DbHits()))
-			totalHits += p.DbHits()
-			for _, child := range p.Children() {
-				walk(child)
-			}
-		}
-		walk(summary.Profile())
-		planStr := strings.Join(ops, " -> ")
-		t.Logf("PROFILE %s (2000 nodes / 50 scopes): dur=%s total_hits=%d plan=%s", label, time.Since(started), totalHits, planStr)
-		return planStr
-	}
-	_ = profileStmt("edge retract", iam.RetractSecretsIAMAssumesIAMRoleEdgeCypher)
-	planStr := profileStmt("primary node retract", iam.SecretsIAMServiceAccountNodeRetractCypher)
-	if !strings.Contains(planStr, "NodeIndexSeek") || strings.Contains(planStr, "NodeByLabelScan") {
-		t.Fatalf("primary node retract did not use NodeIndexSeek cleanly: %s", planStr)
+		_, h := formatSecretsIAMProfile(sum.Profile())
+		baselineHits += h
 	}
 
-	// Measure full 14-statement RetractScope on a second populated scope (40 nodes + 40 edges).
-	w := iam.NewSecretsIAMGraphWriter(exec, 0)
+	// After: PROFILE all 19 production RetractScope statements end-to-end.
+	prof := &profilingSecretsIAMExecutor{sess: sess}
 	retractStart := time.Now()
-	if err := w.RetractScope(ctx, []string{fmt.Sprintf("k8s:scale:%s:01", runID)}, evidence); err != nil {
-		t.Fatalf("RetractScope(scope 01): %v", err)
+	if err := iam.NewSecretsIAMGraphWriter(prof, 0).RetractScope(ctx, []string{targetScope}, evidence); err != nil {
+		t.Fatalf("profiled RetractScope(%s): %v", targetScope, err)
 	}
 	retractDur := time.Since(retractStart)
-	remaining, err := exec.count(ctx, `MATCH (n:SecretsIAMServiceAccount) WHERE n.evidence_source = $ev RETURN count(n)`, map[string]any{"ev": evidence})
-	if err != nil || remaining != 1920 {
-		t.Fatalf("remaining nodes after retracting 2/50 scopes = %d (err=%v), want 1920", remaining, err)
+	if len(prof.plans) != 19 {
+		t.Fatalf("profiled statements = %d, want 19", len(prof.plans))
 	}
-	t.Logf("full RetractScope(1/50 scope of 2000 nodes+edges): dur=%s remaining=%d", retractDur, remaining)
+	for i, plan := range prof.plans {
+		if strings.Contains(plan, "NodeByLabelScan") || strings.Contains(plan, "RelationshipTypeScan") || strings.Contains(plan, "RelationshipIndexScan") {
+			t.Fatalf("stmt %d ran unindexed/full scan (hits=%d): %s", i, prof.hits[i], plan)
+		}
+		if i < 15 && !strings.Contains(plan, "RelationshipIndexSeek") {
+			t.Fatalf("edge-anchored stmt %d did not use RelationshipIndexSeek (hits=%d): %s", i, prof.hits[i], plan)
+		}
+		if i >= 15 && !strings.Contains(plan, "NodeIndexSeek") {
+			t.Fatalf("primary node stmt %d did not use NodeIndexSeek (hits=%d): %s", i, prof.hits[i], plan)
+		}
+	}
+	if prof.totalHit >= baselineHits || prof.totalHit > 3500 {
+		t.Fatalf("indexed 19-stmt RetractScope total_hits=%d exceeded budget (baseline_label_scans=%d, cap=3500)", prof.totalHit, baselineHits)
+	}
+	for _, lbl := range []string{"SecretsIAMServiceAccount", "SecretsIAMVaultAuthRole", "SecretsIAMVaultPolicy", "SecretsIAMSecretMetadataPath"} {
+		rem, err := exec.count(ctx, `MATCH (n:`+lbl+`) WHERE n.evidence_source = $ev RETURN count(n)`, map[string]any{"ev": evidence})
+		if err != nil || rem != 490 {
+			t.Fatalf("remaining %s = %d (err=%v), want 490", lbl, rem, err)
+		}
+	}
+	stillShared, err := exec.count(ctx, `MATCH (n:SecretsIAMServiceAccount {uid: 'sa:'+$run+':49:0'}) WHERE $target IN coalesce(n.scope_ids, []) RETURN count(n)`, map[string]any{"run": runID, "target": targetScope})
+	if err != nil || stillShared != 0 {
+		t.Fatalf("shared SA still contains retracted secondary scope %s: %d (err=%v)", targetScope, stillShared, err)
+	}
+	t.Logf("scaled 19-stmt RetractScope PROFILE (50 scopes, 4 labels, 5 edge types, secondary-owner shared): dur=%s indexed_total_hits=%d baseline_4label_scans=%d (zero NodeByLabelScan, zero RelationshipTypeScan, zero RelationshipIndexScan)", retractDur, prof.totalHit, baselineHits)
 }

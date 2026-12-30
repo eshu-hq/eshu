@@ -168,11 +168,14 @@ func TestSecretsIAMGraphWriterRetractIsScoped(t *testing.T) {
 	if err := w.RetractScope(context.Background(), []string{"scope-1"}, secretsIAMGraphEvidence); err != nil {
 		t.Fatalf("RetractScope error = %v", err)
 	}
-	// Six scope-owned edge retracts + four orphan-guarded node prunes (#13587).
-	if len(exec.calls) != 14 {
-		t.Fatalf("retract statements = %d, want 14", len(exec.calls))
+	// Nine edge-anchored endpoint ownership releases + six scope-owned edge
+	// retracts + four indexed primary orphan-guarded node prunes (#13587).
+	if len(exec.calls) != 19 {
+		t.Fatalf("retract statements = %d, want 19", len(exec.calls))
 	}
-	var sawEdge, sawNodeDelete int
+	var sawRelease, sawEdge, sawNodeDelete int
+	lastRelease := -1
+	firstEdgeRetract := -1
 	lastEdgeRetract := -1
 	firstNodeDelete := -1
 	for i, stmt := range exec.calls {
@@ -190,8 +193,29 @@ func TestSecretsIAMGraphWriterRetractIsScoped(t *testing.T) {
 		if strings.Contains(stmt.Cypher, " IN $scope_ids") || strings.Contains(stmt.Cypher, "UNWIND $scope_ids") {
 			t.Fatalf("retract uses list predicate or UNWIND mutation path:\n%s", stmt.Cypher)
 		}
+		if strings.Contains(stmt.Cypher, "WITH DISTINCT n") {
+			sawRelease++
+			lastRelease = i
+			if strings.Contains(stmt.Cypher, "DELETE") {
+				t.Fatalf("endpoint release must not delete:\n%s", stmt.Cypher)
+			}
+			for _, want := range []string{
+				"SET n._scope_lock = true",
+				"REMOVE n._scope_lock",
+				"coalesce(n.scope_id, '') = $scope_id",
+				"WHEN n.scope_id IS NULL OR n.scope_id = '' THEN edge_owners",
+				"WHEN size(next_owners) = 0 THEN $scope_id",
+			} {
+				if !strings.Contains(stmt.Cypher, want) {
+					t.Fatalf("endpoint release missing %q:\n%s", want, stmt.Cypher)
+				}
+			}
+		}
 		if strings.Contains(stmt.Cypher, "DELETE rel") {
 			sawEdge++
+			if firstEdgeRetract == -1 {
+				firstEdgeRetract = i
+			}
 			lastEdgeRetract = i
 		}
 		if strings.Contains(stmt.Cypher, "DELETE n") {
@@ -224,11 +248,11 @@ func TestSecretsIAMGraphWriterRetractIsScoped(t *testing.T) {
 			t.Fatalf("retract deletes a retained endpoint node:\n%s", stmt.Cypher)
 		}
 	}
-	if sawEdge != 6 || sawNodeDelete != 8 {
-		t.Fatalf("retract shape: edge=%d nodeDelete=%d, want 6 and 8 (4 primary indexed + 4 secondary owner)", sawEdge, sawNodeDelete)
+	if sawRelease != 9 || sawEdge != 6 || sawNodeDelete != 4 {
+		t.Fatalf("retract shape: release=%d edge=%d nodeDelete=%d, want 9, 6, 4", sawRelease, sawEdge, sawNodeDelete)
 	}
-	if lastEdgeRetract >= firstNodeDelete {
-		t.Fatalf("scope-owned edge retracts must run before orphan node prunes: lastEdge=%d firstNode=%d", lastEdgeRetract, firstNodeDelete)
+	if lastRelease >= firstEdgeRetract || lastEdgeRetract >= firstNodeDelete {
+		t.Fatalf("retract phase order wrong: lastRelease=%d firstEdge=%d lastEdge=%d firstNode=%d", lastRelease, firstEdgeRetract, lastEdgeRetract, firstNodeDelete)
 	}
 	// Every owned edge type gets an explicit scope-scoped retract.
 	joined := ""
@@ -268,8 +292,8 @@ func TestSecretsIAMGraphWriterRetractUsesSequentialStatements(t *testing.T) {
 	if exec.groupCalls != 0 {
 		t.Fatalf("RetractScope used ExecuteGroup %d times, want 0", exec.groupCalls)
 	}
-	if got, want := len(exec.calls), 14; got != want {
-		t.Fatalf("RetractScope Execute calls = %d, want %d (6 edge + 4 primary indexed node + 4 secondary owner node)", got, want)
+	if got, want := len(exec.calls), 19; got != want {
+		t.Fatalf("RetractScope Execute calls = %d, want %d (9 edge-anchored endpoint release + 6 edge + 4 primary indexed node)", got, want)
 	}
 
 	exec.calls = nil
@@ -292,7 +316,7 @@ func TestSecretsIAMGraphWriterRetractScopeDeletesCloudAuthEdgesExplicitly(t *tes
 	if err := w.RetractScope(context.Background(), []string{"aws-scope"}, secretsIAMGraphEvidence); err != nil {
 		t.Fatalf("RetractScope error = %v", err)
 	}
-	wantCypher := "MATCH (:CloudResource)-[rel:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]->()\nWHERE rel.scope_id = $scope_id AND rel.evidence_source = $evidence_source\nDELETE rel"
+	wantCypher := "MATCH (:CloudResource)-[rel:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]->()\nUSING INDEX SEEK rel:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE(scope_id)\nWHERE rel.scope_id = $scope_id AND rel.evidence_source = $evidence_source\nDELETE rel"
 	found := false
 	for _, stmt := range exec.calls {
 		if stmt.Cypher == wantCypher {
@@ -325,7 +349,7 @@ func TestSecretsIAMGraphWriterRetractScopeIsCrossScopeSafe(t *testing.T) {
 		t.Fatalf("RetractScope error = %v", err)
 	}
 	sawPrimaryServiceAccountPrune := false
-	sawSecondaryServiceAccountPrune := false
+	sawEdgeAnchoredRelease := false
 	for _, stmt := range exec.calls {
 		if got := stmt.Parameters["scope_id"]; got != "scope-b" {
 			t.Fatalf("retract statement carries scope_id %v, want scope-b only:\n%s", got, stmt.Cypher)
@@ -349,22 +373,22 @@ func TestSecretsIAMGraphWriterRetractScopeIsCrossScopeSafe(t *testing.T) {
 				}
 			}
 		}
-		if strings.Contains(stmt.Cypher, "MATCH (n:SecretsIAMServiceAccount)\nWHERE n.evidence_source = $evidence_source\n  AND n.scope_ids IS NOT NULL") {
-			sawSecondaryServiceAccountPrune = true
+		if strings.Contains(stmt.Cypher, "MATCH (n:SecretsIAMServiceAccount)-[rel:SECRETS_IAM_ASSUMES_IAM_ROLE]->(:CloudResource)") {
+			sawEdgeAnchoredRelease = true
 			for _, want := range []string{
-				"n.scope_id <> $scope_id",
-				"$scope_id IN n.scope_ids",
+				"rel.scope_id = $scope_id",
 				"SET n._scope_lock = true",
-				"DELETE n",
+				"coalesce(n.scope_id, '') = $scope_id",
+				"WHEN n.scope_id IS NULL OR n.scope_id = '' THEN edge_owners",
 			} {
 				if !strings.Contains(stmt.Cypher, want) {
-					t.Fatalf("secondary service-account prune missing %q:\n%s", want, stmt.Cypher)
+					t.Fatalf("edge-anchored service-account release missing %q:\n%s", want, stmt.Cypher)
 				}
 			}
 		}
 	}
-	if !sawPrimaryServiceAccountPrune || !sawSecondaryServiceAccountPrune {
-		t.Fatalf("retract missing primary (%v) or secondary (%v) SecretsIAMServiceAccount prune", sawPrimaryServiceAccountPrune, sawSecondaryServiceAccountPrune)
+	if !sawPrimaryServiceAccountPrune || !sawEdgeAnchoredRelease {
+		t.Fatalf("retract missing primary (%v) or edge-anchored release (%v) SecretsIAMServiceAccount statement", sawPrimaryServiceAccountPrune, sawEdgeAnchoredRelease)
 	}
 }
 

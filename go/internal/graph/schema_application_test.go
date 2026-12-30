@@ -62,8 +62,8 @@ func TestSchemaApplicationsDeclareCompatibilityDecision(t *testing.T) {
 			// existing write identity changes, so the pre-#12417 Neo4j tip (#12231)
 			// is the single compatible predecessor.
 			compatible: []string{
+				graphSchemaNeo4jPreSecretsIAMRelScopeIndexesFingerprint,
 				graphSchemaNeo4jPreCrossplaneResourceFingerprint,
-				graphSchemaNeo4jPreTerraformModuleRepoNameIndexFingerprint,
 			},
 		},
 	}

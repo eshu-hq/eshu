@@ -41,8 +41,9 @@ graph/
   schema_execution.go — schema DDL progress logging and context-budget handling
   schema_statements.go — ordered schema statement inspection helpers
   schema_labels.go — schema label naming helpers
-  schema_index_keys.go — MaxIndexKeyBytes, IndexKey, SchemaIndexKeys:
-                   the label -> indexed-properties map derived from the DDL
+  schema_index_keys.go — MaxIndexKeyBytes, IndexKey (with IsRelationship for
+                   relationship property indexes), SchemaIndexKeys:
+                   the label/relationship-type -> indexed-properties map derived from the DDL
   index_key_guard.go, index_key_guard_parse.go, index_key_guard_expr.go —
                    GuardIndexKeyWrites: the schema-derived oversized-index-key
                    guard for one statement

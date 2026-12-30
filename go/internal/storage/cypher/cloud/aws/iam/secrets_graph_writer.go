@@ -115,15 +115,22 @@ func (w *SecretsIAMGraphWriter) WriteGrantsSecretReadEdges(ctx context.Context, 
 	return w.writeBatched(ctx, secretsIAMGrantsSecretReadEdgeUpsertCypher, "SECRETS_IAM_GRANTS_SECRET_READ", rows)
 }
 
-// RetractScope removes every reducer-owned SecretsIAM* edge for the given
-// scopes, then acquires a per-node write lock on matching SecretsIAM* nodes
-// (via the indexed primary scope_id probe followed by the secondary scope_ids
-// contributing-owner probe), removes those scopes from n.scope_ids (falling
-// back to surviving incident edges for pre-upgrade dual-scope nodes and
-// handing off n.scope_id when other owners remain), and plain-DELETEs nodes
-// with no remaining owners or relationships (#13587). It is cross-scope safe,
-// idempotent under concurrent writes/retracts, a no-op for an empty scope set,
-// and never touches CloudResource or KubernetesWorkload nodes.
+// RetractScope removes every reducer-owned SecretsIAM* edge and releases node
+// ownership for the given scopes in three index-anchored phases (#13587):
+//  1. Edge-anchored endpoint releases seek the SECRETS_IAM_* relationship
+//     scope_id indexes before edge deletion, acquiring n._scope_lock to remove
+//     the retracting scope from n.scope_ids and hand off or promote n.scope_id
+//     (covering secondary owners and scope-retirement-demoted nodes whose
+//     n.scope_id is NULL without any label scan).
+//  2. Edge retracts seek the same relationship scope_id indexes and delete
+//     only the retracting scope's relationships.
+//  3. Primary node retracts seek the secrets_iam_*_scope_id node indexes and
+//     plain-DELETE only nodes with zero remaining owners and zero incident
+//     relationships.
+//
+// It is cross-scope safe, idempotent under concurrent writes/retracts, a no-op
+// for an empty scope set, and never touches CloudResource or KubernetesWorkload
+// nodes.
 func (w *SecretsIAMGraphWriter) RetractScope(
 	ctx context.Context,
 	scopeIDs []string,
@@ -139,6 +146,15 @@ func (w *SecretsIAMGraphWriter) RetractScope(
 		label  string
 		cypher string
 	}{
+		{secretsIAMNodeServiceAccount, secretsIAMUsesServiceAccountEndpointReleaseCypher},
+		{secretsIAMNodeServiceAccount, secretsIAMAssumesIAMRoleEndpointReleaseCypher},
+		{secretsIAMNodeServiceAccount, secretsIAMAuthenticatesVaultRoleServiceAccountReleaseCypher},
+		{secretsIAMNodeVaultAuthRole, secretsIAMAuthenticatesVaultRoleTargetReleaseCypher},
+		{secretsIAMNodeVaultAuthRole, secretsIAMCloudAuthenticatesVaultRoleTargetReleaseCypher},
+		{secretsIAMNodeVaultAuthRole, secretsIAMUsesVaultPolicyRoleReleaseCypher},
+		{secretsIAMNodeVaultPolicy, secretsIAMUsesVaultPolicyTargetReleaseCypher},
+		{secretsIAMNodeVaultPolicy, secretsIAMGrantsSecretReadPolicyReleaseCypher},
+		{secretsIAMNodeSecretMetadataPath, secretsIAMGrantsSecretReadTargetReleaseCypher},
 		{"SECRETS_IAM_USES_SERVICE_ACCOUNT", secretsIAMUsesServiceAccountEdgeRetractCypher},
 		{"SECRETS_IAM_ASSUMES_IAM_ROLE", secretsIAMAssumesIAMRoleEdgeRetractCypher},
 		{"SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE", secretsIAMAuthenticatesVaultRoleEdgeRetractCypher},
@@ -149,10 +165,6 @@ func (w *SecretsIAMGraphWriter) RetractScope(
 		{secretsIAMNodeVaultAuthRole, SecretsIAMVaultAuthRoleNodeRetractCypher},
 		{secretsIAMNodeVaultPolicy, SecretsIAMVaultPolicyNodeRetractCypher},
 		{secretsIAMNodeSecretMetadataPath, secretsIAMSecretMetadataPathNodeRetractCypher},
-		{secretsIAMNodeServiceAccount, secretsIAMServiceAccountSecondaryOwnerNodeRetractCypher},
-		{secretsIAMNodeVaultAuthRole, secretsIAMVaultAuthRoleSecondaryOwnerNodeRetractCypher},
-		{secretsIAMNodeVaultPolicy, secretsIAMVaultPolicySecondaryOwnerNodeRetractCypher},
-		{secretsIAMNodeSecretMetadataPath, secretsIAMSecretMetadataPathSecondaryOwnerNodeRetractCypher},
 	}
 	stmts := make([]sourcecypher.Statement, 0, len(retracts)*len(scopeIDs))
 	for _, scopeID := range scopeIDs {

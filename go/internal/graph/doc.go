@@ -33,14 +33,15 @@
 // mark a partial graph schema as applied.
 //
 // The schema is also the source of the write-side key-size guard (#7058):
-// SchemaIndexKeys derives every label's indexed property keys from the same
-// DDL, and GuardIndexKeyWrites uses them to drop any statement row that would
-// put more than MaxIndexKeyBytes into one index key, so a single oversized
-// source value skips one node instead of failing the atomic write it rides
-// in. A new index is covered without touching any writer. The guard reads the
-// write shapes Eshu writers emit; UnanalyzedIndexWrites reports any write to an
-// indexed label in a shape it cannot read, so an unrecognized shape is loud
-// rather than silently unguarded.
+// SchemaIndexKeys derives every node label's and relationship type's indexed
+// property keys from the same DDL (SchemaIndexKeysByLabel filters to node
+// labels), and GuardIndexKeyWrites uses them to drop any statement row that
+// would put more than MaxIndexKeyBytes into one index key, so a single
+// oversized source value skips one node instead of failing the atomic write it
+// rides in. A new index is covered without touching any writer. The guard reads
+// the write shapes Eshu writers emit; UnanalyzedIndexWrites reports any write
+// to an indexed label in a shape it cannot read, so an unrecognized shape is
+// loud rather than silently unguarded.
 //
 // Leaf symbols (cypher, entity) in this package alias
 // github.com/eshu-hq/eshu-sdk/runtimecontract/graph for core callers

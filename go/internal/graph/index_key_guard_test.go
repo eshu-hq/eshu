@@ -192,6 +192,9 @@ func TestGuardIndexKeyWritesCoversEverySchemaKey(t *testing.T) {
 			row[field] = strings.Repeat("x", MaxIndexKeyBytes/len(key.Properties)+1)
 		}
 		cypher := fmt.Sprintf("UNWIND $rows AS row\nMERGE (n:%s {uid: row.uid})\nSET %s", key.Label, strings.Join(sets, ",\n    "))
+		if key.IsRelationship {
+			cypher = fmt.Sprintf("UNWIND $rows AS row\nMATCH (a {uid: row.a}), (b {uid: row.b})\nMERGE (a)-[n:%s]->(b)\nSET %s", key.Label, strings.Join(sets, ",\n    "))
+		}
 		_, dropped, _ := GuardIndexKeyWrites(cypher, map[string]any{"rows": []map[string]any{row}})
 		if len(dropped) != 1 {
 			t.Errorf("index %s on %s%v: dropped = %d, want 1", key.Name, key.Label, key.Properties, len(dropped))

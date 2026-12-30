@@ -105,6 +105,10 @@ const (
 
 	// #13461: immediate pre-KubernetesCrossplaneResource tip (the #13457 tip).
 	graphSchemaNeo4jPreCrossplaneResourceFingerprint = "b32676fb4bc282b5ca5ffd4c6517ab781c3a98f2e3350e06c8118ae892549850"
+
+	// #13587: immediate pre-SECRETS_IAM_* relationship scope_id index tip (the #13461 tip).
+	// #nosec G101 -- Neo4j schema SHA-256 fingerprint; const name contains "Secrets" for the SecretsIAM index set, not a credential
+	graphSchemaNeo4jPreSecretsIAMRelScopeIndexesFingerprint = "3359b7c935de0ae77853a9c3fcd1dac5c34a9eb7fe482ea8480f81fc769a0781"
 )
 
 // graphSchemaCompatibleFingerprints lists additive predecessor schema
@@ -115,8 +119,13 @@ const (
 // and write-identity cutovers must not list predecessors.
 var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 	SchemaBackendNeo4j: {
-		// #13461: additive KubernetesCrossplaneResource uid constraint and cluster_id index on top of #13457.
+		// #13587: additive SECRETS_IAM_* relationship scope_id indexes on top of #13461.
 		graphSchemaNeo4jFingerprint: {
+			graphSchemaNeo4jPreSecretsIAMRelScopeIndexesFingerprint,
+			graphSchemaNeo4jPreCrossplaneResourceFingerprint,
+		},
+		// #13461: additive KubernetesCrossplaneResource uid constraint and cluster_id index on top of #13457.
+		graphSchemaNeo4jPreSecretsIAMRelScopeIndexesFingerprint: {
 			graphSchemaNeo4jPreCrossplaneResourceFingerprint,
 			graphSchemaNeo4jPreTerraformModuleRepoNameIndexFingerprint,
 		},

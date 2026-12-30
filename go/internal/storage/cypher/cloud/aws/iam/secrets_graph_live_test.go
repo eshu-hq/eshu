@@ -220,6 +220,7 @@ func TestSecretsIAMGraphWriterLiveConformance(t *testing.T) {
 	registerSecretsIAMLiveDriverClose(t, driver.Close)
 
 	exec := liveSecretsIAMExecutor{driver: driver, database: cfg.DatabaseName}
+	ensureSecretsIAMLiveSchema(t, ctx, exec)
 	runID := secretsIAMLiveTestRunID(t)
 	scope := "scope:test:secrets-iam-live:" + runID
 	evidence := "test/reducer/secrets-iam-graph/" + runID

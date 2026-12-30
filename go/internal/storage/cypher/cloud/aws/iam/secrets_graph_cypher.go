@@ -22,11 +22,47 @@ const (
 	secretsIAMScopeLock = `SET n._scope_lock = true
 REMOVE n._scope_lock`
 
-	// secretsIAMNodeRetractBody runs after the node match + write lock. It
-	// re-checks ownership under lock, falls back to surviving same-evidence
-	// incident edges for pre-upgrade dual-scope nodes lacking n.scope_ids,
-	// hands off n.scope_id/n.scope_ids to remaining owners, and plain-DELETEs
-	// only orphaned nodes with zero remaining owners and zero relationships.
+	// secretsIAMEdgeEndpointReleaseBody runs before edge deletion on each
+	// SecretsIAM* endpoint located via the indexed SECRETS_IAM_* relationship
+	// scope_id seek (DirectedRelationshipIndexSeek). Under n._scope_lock it
+	// removes $scope_id from n.scope_ids (recomputing live owners from
+	// surviving edges when n.scope_id was cleared by scope-retirement demotion
+	// or pre-upgrade legacy writes), hands n.scope_id to a surviving owner, or
+	// stamps n.scope_id = $scope_id when no owners remain so the subsequent
+	// primary NodeIndexSeek prune deletes the orphan without any label scan
+	// (#13587).
+	// #nosec G101 -- Cypher release fragment; const name contains "secrets" but the value is a parameterized SET query clause, not a credential literal
+	secretsIAMEdgeEndpointReleaseBody = `WITH DISTINCT n
+SET n._scope_lock = true
+REMOVE n._scope_lock
+WITH n
+WHERE n.evidence_source = $evidence_source
+  AND (coalesce(n.scope_id, '') = $scope_id OR $scope_id IN coalesce(n.scope_ids, []))
+OPTIONAL MATCH (n)-[other]-()
+WHERE other.evidence_source = $evidence_source
+  AND other.scope_id IS NOT NULL AND other.scope_id <> '' AND other.scope_id <> $scope_id
+WITH n,
+     [x IN coalesce(n.scope_ids, []) WHERE x <> $scope_id] AS remaining,
+     collect(DISTINCT other.scope_id) AS edge_owners
+WITH n,
+     CASE
+         WHEN n.scope_id IS NULL OR n.scope_id = '' THEN edge_owners
+         WHEN size(remaining) > 0 THEN remaining
+         ELSE edge_owners
+     END AS next_owners
+SET n.scope_ids = next_owners,
+    n.scope_id = CASE
+        WHEN size(next_owners) > 0 AND (n.scope_id IS NULL OR n.scope_id = '' OR n.scope_id = $scope_id) THEN next_owners[0]
+        WHEN size(next_owners) = 0 THEN $scope_id
+        ELSE n.scope_id
+    END`
+
+	// secretsIAMNodeRetractBody runs after edge deletion on the primary indexed
+	// NodeIndexSeek anchor ({scope_id: $scope_id}). It re-checks ownership
+	// under lock, falls back to surviving same-evidence incident edges for
+	// pre-upgrade dual-scope nodes lacking n.scope_ids, hands off
+	// n.scope_id/n.scope_ids to remaining owners, and plain-DELETEs only
+	// orphaned nodes with zero remaining owners and zero relationships.
 	// #nosec G101 -- Cypher retract fragment; const name contains "secrets" but the value is a parameterized DELETE query clause, not a credential literal
 	secretsIAMNodeRetractBody = `SET n._scope_lock = true
 REMOVE n._scope_lock
@@ -196,12 +232,71 @@ SET rel.capabilities = row.capabilities,
     rel.evidence_fact_ids = row.evidence_fact_ids`
 )
 
-// Retract templates. Primary node retracts anchor on the indexed
-// secrets_iam_*_scope_id equality predicate (NodeIndexSeek); secondary-owner
-// node retracts run separately for multi-scope nodes whose n.scope_id was
-// overwritten by a later writer so the primary index seek is never defeated by
-// an OR predicate (#13587).
+// Retract templates (#13587). RetractScope runs in three fully indexed phases
+// with zero NodeByLabelScan and zero RelationshipTypeScan:
+//  1. Edge-anchored endpoint releases seek the five SECRETS_IAM_* relationship
+//     scope_id indexes (DirectedRelationshipIndexSeek) before edge deletion,
+//     updating n.scope_ids and handing off or promoting n.scope_id (including
+//     secondary-owner and scope-retirement-demoted nodes with NULL n.scope_id).
+//  2. Edge retracts seek the same five relationship scope_id indexes and
+//     DELETE only the retracting scope's relationships.
+//  3. Primary node retracts seek the four secrets_iam_*_scope_id node indexes
+//     (NodeIndexSeek) and plain-DELETE only orphaned nodes.
 const (
+	// #nosec G101 -- Cypher release template; const name contains "Secret"/"Account" but the value is a scoped ownership-handoff query, not a credential literal
+	secretsIAMUsesServiceAccountEndpointReleaseCypher = `MATCH (:KubernetesWorkload)-[rel:SECRETS_IAM_USES_SERVICE_ACCOUNT]->(n:SecretsIAMServiceAccount)
+USING INDEX SEEK rel:SECRETS_IAM_USES_SERVICE_ACCOUNT(scope_id)
+WHERE rel.scope_id = $scope_id AND rel.evidence_source = $evidence_source
+` + secretsIAMEdgeEndpointReleaseBody
+
+	// #nosec G101 -- Cypher release template; const name contains "Secret"/"IAMRole" but the value is a scoped ownership-handoff query, not a credential literal
+	secretsIAMAssumesIAMRoleEndpointReleaseCypher = `MATCH (n:SecretsIAMServiceAccount)-[rel:SECRETS_IAM_ASSUMES_IAM_ROLE]->(:CloudResource)
+USING INDEX SEEK rel:SECRETS_IAM_ASSUMES_IAM_ROLE(scope_id)
+WHERE rel.scope_id = $scope_id AND rel.evidence_source = $evidence_source
+` + secretsIAMEdgeEndpointReleaseBody
+
+	// #nosec G101 -- Cypher release template; const name contains "Secret"/"Vault" but the value is a scoped ownership-handoff query, not a credential literal
+	secretsIAMAuthenticatesVaultRoleServiceAccountReleaseCypher = `MATCH (n:SecretsIAMServiceAccount)-[rel:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]->(:SecretsIAMVaultAuthRole)
+USING INDEX SEEK rel:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE(scope_id)
+WHERE rel.scope_id = $scope_id AND rel.evidence_source = $evidence_source
+` + secretsIAMEdgeEndpointReleaseBody
+
+	// #nosec G101 -- Cypher release template; const name contains "Secret"/"Vault" but the value is a scoped ownership-handoff query, not a credential literal
+	secretsIAMAuthenticatesVaultRoleTargetReleaseCypher = `MATCH (:SecretsIAMServiceAccount)-[rel:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]->(n:SecretsIAMVaultAuthRole)
+USING INDEX SEEK rel:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE(scope_id)
+WHERE rel.scope_id = $scope_id AND rel.evidence_source = $evidence_source
+` + secretsIAMEdgeEndpointReleaseBody
+
+	// #nosec G101 -- Cypher release template; const name contains "Secret"/"Vault" but the value is a scoped ownership-handoff query, not a credential literal
+	secretsIAMCloudAuthenticatesVaultRoleTargetReleaseCypher = `MATCH (:CloudResource)-[rel:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]->(n:SecretsIAMVaultAuthRole)
+USING INDEX SEEK rel:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE(scope_id)
+WHERE rel.scope_id = $scope_id AND rel.evidence_source = $evidence_source
+` + secretsIAMEdgeEndpointReleaseBody
+
+	// #nosec G101 -- Cypher release template; const name contains "Secret"/"Policy" but the value is a scoped ownership-handoff query, not a credential literal
+	secretsIAMUsesVaultPolicyRoleReleaseCypher = `MATCH (n:SecretsIAMVaultAuthRole)-[rel:SECRETS_IAM_USES_VAULT_POLICY]->(:SecretsIAMVaultPolicy)
+USING INDEX SEEK rel:SECRETS_IAM_USES_VAULT_POLICY(scope_id)
+WHERE rel.scope_id = $scope_id AND rel.evidence_source = $evidence_source
+` + secretsIAMEdgeEndpointReleaseBody
+
+	// #nosec G101 -- Cypher release template; const name contains "Secret"/"Policy" but the value is a scoped ownership-handoff query, not a credential literal
+	secretsIAMUsesVaultPolicyTargetReleaseCypher = `MATCH (:SecretsIAMVaultAuthRole)-[rel:SECRETS_IAM_USES_VAULT_POLICY]->(n:SecretsIAMVaultPolicy)
+USING INDEX SEEK rel:SECRETS_IAM_USES_VAULT_POLICY(scope_id)
+WHERE rel.scope_id = $scope_id AND rel.evidence_source = $evidence_source
+` + secretsIAMEdgeEndpointReleaseBody
+
+	// #nosec G101 -- Cypher release template; const name contains "Secret"/"Read" but the value is a scoped ownership-handoff query, not a credential literal
+	secretsIAMGrantsSecretReadPolicyReleaseCypher = `MATCH (n:SecretsIAMVaultPolicy)-[rel:SECRETS_IAM_GRANTS_SECRET_READ]->(:SecretsIAMSecretMetadataPath)
+USING INDEX SEEK rel:SECRETS_IAM_GRANTS_SECRET_READ(scope_id)
+WHERE rel.scope_id = $scope_id AND rel.evidence_source = $evidence_source
+` + secretsIAMEdgeEndpointReleaseBody
+
+	// #nosec G101 -- Cypher release template; const name contains "Secret"/"Read" but the value is a scoped ownership-handoff query, not a credential literal
+	secretsIAMGrantsSecretReadTargetReleaseCypher = `MATCH (:SecretsIAMVaultPolicy)-[rel:SECRETS_IAM_GRANTS_SECRET_READ]->(n:SecretsIAMSecretMetadataPath)
+USING INDEX SEEK rel:SECRETS_IAM_GRANTS_SECRET_READ(scope_id)
+WHERE rel.scope_id = $scope_id AND rel.evidence_source = $evidence_source
+` + secretsIAMEdgeEndpointReleaseBody
+
 	// #nosec G101 -- Cypher retract template; const name contains "Secret"/"Account" but the value is a scoped DELETE query with bound parameters, not a credential literal
 	SecretsIAMServiceAccountNodeRetractCypher = `MATCH (n:SecretsIAMServiceAccount {scope_id: $scope_id})
 WHERE n.evidence_source = $evidence_source
@@ -223,64 +318,38 @@ WHERE n.evidence_source = $evidence_source
 ` + secretsIAMNodeRetractBody
 
 	// #nosec G101 -- Cypher retract template; const name contains "Secret"/"Account" but the value is a scoped DELETE query with bound parameters, not a credential literal
-	secretsIAMServiceAccountSecondaryOwnerNodeRetractCypher = `MATCH (n:SecretsIAMServiceAccount)
-WHERE n.evidence_source = $evidence_source
-  AND n.scope_ids IS NOT NULL
-  AND n.scope_id <> $scope_id
-  AND $scope_id IN n.scope_ids
-` + secretsIAMNodeRetractBody
-
-	// #nosec G101 -- Cypher retract template; const name contains "Secret"/"Vault" but the value is a scoped DELETE query with bound parameters, not a credential literal
-	secretsIAMVaultAuthRoleSecondaryOwnerNodeRetractCypher = `MATCH (n:SecretsIAMVaultAuthRole)
-WHERE n.evidence_source = $evidence_source
-  AND n.scope_ids IS NOT NULL
-  AND n.scope_id <> $scope_id
-  AND $scope_id IN n.scope_ids
-` + secretsIAMNodeRetractBody
-
-	// #nosec G101 -- Cypher retract template; const name contains "Secret"/"Policy" but the value is a scoped DELETE query with bound parameters, not a credential literal
-	secretsIAMVaultPolicySecondaryOwnerNodeRetractCypher = `MATCH (n:SecretsIAMVaultPolicy)
-WHERE n.evidence_source = $evidence_source
-  AND n.scope_ids IS NOT NULL
-  AND n.scope_id <> $scope_id
-  AND $scope_id IN n.scope_ids
-` + secretsIAMNodeRetractBody
-
-	// #nosec G101 -- Cypher retract template; const name contains "Secret"/"Metadata" but the value is a scoped DELETE query with bound parameters, not a credential literal
-	secretsIAMSecretMetadataPathSecondaryOwnerNodeRetractCypher = `MATCH (n:SecretsIAMSecretMetadataPath)
-WHERE n.evidence_source = $evidence_source
-  AND n.scope_ids IS NOT NULL
-  AND n.scope_id <> $scope_id
-  AND $scope_id IN n.scope_ids
-` + secretsIAMNodeRetractBody
-
-	// #nosec G101 -- Cypher retract template; const name contains "Secret"/"Account" but the value is a scoped DELETE query with bound parameters, not a credential literal
 	secretsIAMUsesServiceAccountEdgeRetractCypher = `MATCH (:KubernetesWorkload)-[rel:SECRETS_IAM_USES_SERVICE_ACCOUNT]->()
+USING INDEX SEEK rel:SECRETS_IAM_USES_SERVICE_ACCOUNT(scope_id)
 WHERE rel.scope_id = $scope_id AND rel.evidence_source = $evidence_source
 DELETE rel`
 
 	// #nosec G101 -- Cypher retract template; const name contains "Secret"/"IAMRole" but the value is a scoped DELETE query with bound parameters, not a credential literal
 	secretsIAMAssumesIAMRoleEdgeRetractCypher = `MATCH (:SecretsIAMServiceAccount)-[rel:SECRETS_IAM_ASSUMES_IAM_ROLE]->()
+USING INDEX SEEK rel:SECRETS_IAM_ASSUMES_IAM_ROLE(scope_id)
 WHERE rel.scope_id = $scope_id AND rel.evidence_source = $evidence_source
 DELETE rel`
 
 	// #nosec G101 -- Cypher retract template; const name contains "Secret"/"Vault" but the value is a scoped DELETE query with bound parameters, not a credential literal
 	secretsIAMAuthenticatesVaultRoleEdgeRetractCypher = `MATCH (:SecretsIAMServiceAccount)-[rel:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]->()
+USING INDEX SEEK rel:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE(scope_id)
 WHERE rel.scope_id = $scope_id AND rel.evidence_source = $evidence_source
 DELETE rel`
 
 	// #nosec G101 -- Cypher retract template; const name contains "Secret"/"Vault" but the value is a scoped DELETE query with bound parameters, not a credential literal
 	secretsIAMCloudAuthenticatesVaultRoleEdgeRetractCypher = `MATCH (:CloudResource)-[rel:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]->()
+USING INDEX SEEK rel:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE(scope_id)
 WHERE rel.scope_id = $scope_id AND rel.evidence_source = $evidence_source
 DELETE rel`
 
 	// #nosec G101 -- Cypher retract template; const name contains "Secret"/"Policy" but the value is a scoped DELETE query with bound parameters, not a credential literal
 	secretsIAMUsesVaultPolicyEdgeRetractCypher = `MATCH (:SecretsIAMVaultAuthRole)-[rel:SECRETS_IAM_USES_VAULT_POLICY]->()
+USING INDEX SEEK rel:SECRETS_IAM_USES_VAULT_POLICY(scope_id)
 WHERE rel.scope_id = $scope_id AND rel.evidence_source = $evidence_source
 DELETE rel`
 
 	// #nosec G101 -- Cypher retract template; const name contains "Secret"/"Read" but the value is a scoped DELETE query with bound parameters, not a credential literal
 	secretsIAMGrantsSecretReadEdgeRetractCypher = `MATCH (:SecretsIAMVaultPolicy)-[rel:SECRETS_IAM_GRANTS_SECRET_READ]->()
+USING INDEX SEEK rel:SECRETS_IAM_GRANTS_SECRET_READ(scope_id)
 WHERE rel.scope_id = $scope_id AND rel.evidence_source = $evidence_source
 DELETE rel`
 )

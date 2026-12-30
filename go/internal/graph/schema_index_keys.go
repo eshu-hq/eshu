@@ -23,25 +23,33 @@ import (
 // CrossplaneClaim also key on kind).
 const MaxIndexKeyBytes = 8000
 
-// IndexKey is one label-scoped property index or uniqueness constraint from
-// the Go-owned graph schema.
+// IndexKey is one label- or relationship-type-scoped property index or
+// uniqueness constraint from the Go-owned graph schema.
 type IndexKey struct {
 	// Name is the DDL name, for example "function_unique".
 	Name string
-	// Label is the node label the index or constraint applies to.
+	// Label is the node label (or relationship type when IsRelationship is
+	// true) the index or constraint applies to.
 	Label string
 	// Properties are the indexed properties in DDL order.
 	Properties []string
+	// IsRelationship reports whether the index targets a relationship type
+	// rather than a node label.
+	IsRelationship bool
 }
 
 var (
 	schemaIndexKeyPattern = regexp.MustCompile(
 		`^CREATE (?:CONSTRAINT|INDEX) (\w+) IF NOT EXISTS FOR \(\s*\w+\s*:\s*(\w+)\s*\) (?:REQUIRE|ON) (.+?)(?: IS UNIQUE| IS NODE KEY)?$`,
 	)
+	schemaRelIndexKeyPattern = regexp.MustCompile(
+		`^CREATE INDEX (\w+) IF NOT EXISTS FOR \(\)-\[\s*\w+\s*:\s*(\w+)\s*\]-\(\) ON (.+?)$`,
+	)
 	schemaIndexPropertyPattern = regexp.MustCompile(`^\w+\.(\w+)$`)
 
-	schemaIndexKeysOnce    sync.Once
-	schemaIndexKeysByLabel map[string][][]string
+	schemaIndexKeysOnce      sync.Once
+	schemaIndexKeysByLabel   map[string][][]string
+	schemaRelIndexKeysByType map[string][][]string
 )
 
 // SchemaIndexKeys returns every node property index and uniqueness
@@ -83,18 +91,36 @@ func SchemaIndexKeys() ([]IndexKey, error) {
 	return keys, errors.Join(errs...)
 }
 
-// SchemaIndexKeysByLabel returns the schema index keys grouped by label as
-// property lists, computed once. Unreadable statements are omitted here; the
-// SchemaIndexKeys error is what tests assert on.
-func SchemaIndexKeysByLabel() map[string][][]string {
+func initSchemaIndexKeyMaps() {
 	schemaIndexKeysOnce.Do(func() {
 		keys, _ := SchemaIndexKeys()
 		schemaIndexKeysByLabel = make(map[string][][]string)
+		schemaRelIndexKeysByType = make(map[string][][]string)
 		for _, k := range keys {
+			if k.IsRelationship {
+				schemaRelIndexKeysByType[k.Label] = append(schemaRelIndexKeysByType[k.Label], k.Properties)
+				continue
+			}
 			schemaIndexKeysByLabel[k.Label] = append(schemaIndexKeysByLabel[k.Label], k.Properties)
 		}
 	})
+}
+
+// SchemaIndexKeysByLabel returns the node schema index keys grouped by label as
+// property lists, computed once. Relationship property indexes are returned by
+// SchemaRelationshipIndexKeysByType; SchemaIndexKeys returns both. Unreadable
+// statements are omitted here; the SchemaIndexKeys error is what tests assert
+// on.
+func SchemaIndexKeysByLabel() map[string][][]string {
+	initSchemaIndexKeyMaps()
 	return schemaIndexKeysByLabel
+}
+
+// SchemaRelationshipIndexKeysByType returns the relationship property index
+// keys grouped by relationship type as property lists, computed once.
+func SchemaRelationshipIndexKeysByType() map[string][][]string {
+	initSchemaIndexKeyMaps()
+	return schemaRelIndexKeysByType
 }
 
 func isFulltextSchemaStatement(stmt string) bool {
@@ -102,11 +128,16 @@ func isFulltextSchemaStatement(stmt string) bool {
 }
 
 // parseSchemaIndexKey reads one CREATE INDEX or CREATE CONSTRAINT statement on
-// a node label.
+// a node label or relationship type.
 func parseSchemaIndexKey(stmt string) (IndexKey, error) {
+	isRel := false
 	m := schemaIndexKeyPattern.FindStringSubmatch(stmt)
 	if m == nil {
-		return IndexKey{}, fmt.Errorf("unrecognized schema index statement %q", stmt)
+		m = schemaRelIndexKeyPattern.FindStringSubmatch(stmt)
+		if m == nil {
+			return IndexKey{}, fmt.Errorf("unrecognized schema index statement %q", stmt)
+		}
+		isRel = true
 	}
 	body := strings.TrimSpace(m[3])
 	body = strings.TrimSuffix(strings.TrimPrefix(body, "("), ")")
@@ -119,5 +150,5 @@ func parseSchemaIndexKey(stmt string) (IndexKey, error) {
 		}
 		props = append(props, pm[1])
 	}
-	return IndexKey{Name: m[1], Label: m[2], Properties: props}, nil
+	return IndexKey{Name: m[1], Label: m[2], Properties: props, IsRelationship: isRel}, nil
 }
