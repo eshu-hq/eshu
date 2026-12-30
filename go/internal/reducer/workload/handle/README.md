@@ -18,7 +18,7 @@ catalog decisions, suppression scopes, and documentation targets.
 |---|---|---|
 | `Candidate`, `Resolution`, `Resolve`, `ResolveBatch`, `HandleNames` | `resolution.go` | pure ladder over injected candidates, no backend |
 | `Item`, `Resolver.ResolveAll` | `resolution.go` | one batched name lookup per intent, scope/explicit-repo restriction, counting, ambiguous log |
-| `Lookup`, `ScopeRepos` | `resolution.go` | graph and scope ports (structurally satisfied by the materializer sibling read and `crossrepo.ScopeRepositoryReader`) |
+| `Lookup`, `ScopeRepos` | `resolution.go` | graph and scope ports (structurally satisfied by the materializer sibling read and `repo.ScopeRepositoryReader`) |
 | `Record`, `LogAmbiguous`, `SkipReasonHandleAmbiguous`, `SurfaceReducer` | `resolution.go` | `eshu_dp_workload_handle_resolution_total{surface,outcome}` and the alertable skip log |
 
 ## Contract

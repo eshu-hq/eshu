@@ -81,9 +81,9 @@ the two backfillers (`canonical_graph_writers.go`).
 ## Dependencies
 
 `internal/reducer/contract` (the `Intent`/`Result`/`Domain` shapes, aliased
-`reducercontract`), `internal/reducer/factdecode` (quarantine partitioning
-and telemetry recording), `internal/reducer/payloadcore` (deref/trim/convert
-helpers), `internal/reducer/schemadecode` (the typed-payload decode seam),
+`reducercontract`), `internal/reducer/facts/decode` (quarantine partitioning
+and telemetry recording), `internal/reducer/facts/payload` (deref/trim/convert
+helpers), `internal/reducer/facts/schema` (the typed-payload decode seam),
 `internal/facts`, and the generated `sdk/go/factschema` packages. No
 dependency on the reducer root, and none of the root's other family
 subpackages.
@@ -106,7 +106,7 @@ nil-guard).
 ## Telemetry
 
 `eshu_dp_reducer_input_invalid_facts_total{domain, fact_kind}` (a malformed
-required field quarantined through `factdecode.RecordQuarantinedFacts`),
+required field quarantined through `decode.RecordQuarantinedFacts`),
 `Result.SubSignals["input_invalid_facts"]`, and the standard
 `eshu_dp_reducer_executions_total` / `eshu_dp_reducer_run_duration_seconds`
 / `eshu_dp_postgres_query_duration_seconds` for handler and writer execution.

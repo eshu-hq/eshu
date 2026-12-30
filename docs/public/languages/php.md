@@ -140,7 +140,7 @@ attaches `package_manifest` owner metadata (`ecosystem: "composer"`, trimmed
 lowercase `vendor/name` validated against `composer.ValidPackageName`, plus
 `raw_name`) alongside `require` (`runtime`) and `require-dev` (`dev`) dependency
 rows (`eshu-parser:json/npm_scope_parity_test.go::TestParseComposerJSONEmitsNormalizedManifestOwner`).
-`go/internal/reducer/manifestdep` matches `require` and `require-dev` entries
+`go/internal/reducer/packages/manifest` matches `require` and `require-dev` entries
 against unique active in-tree Composer owners across indexed repositories to
 emit repo-to-repo `DEPENDS_ON` edges (`COMPOSER_MANIFEST_DEPENDENCY`,
 `evidence_source: "projection/manifest-dependencies"`, `source_tool: "composer"`,

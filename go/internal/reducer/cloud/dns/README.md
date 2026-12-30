@@ -4,7 +4,7 @@
 
 ## Purpose and ownership boundary
 
-Owns per-provider DNS decode via `schemadecode`, bounded account-scoped zone and target join indexing (`aws_route53_hosted_zone`, `dns.googleapis.com/ManagedZone`, Azure DNS zones, `cloudflare_zone`, ELB/ELBv2, CloudFront, API Gateway, S3 including bare `<bucket>.s3.amazonaws.com` virtual-hosted endpoints, GCP App Engine applications and Cloud Storage buckets), fail-closed ambiguity rejection (`>= 2` distinct targets yield `""` and zero `ROUTES_TO` edges), same-scope and cross-scope sibling canonical-node readiness deferral (`dns_record_nodes_not_ready` + bounded `crossscope.ReadinessWaitLedger`), cross-scope wake enrollment (`DomainAWSResourceMaterialization`, `DomainGCPResourceMaterialization`, and `DomainCloudflareResourceMaterialization` -> `DomainDNSRecordMaterialization`), and generation-scoped retract/write orchestration. Postgres persistence lives in `internal/storage/postgres/cloud/dns` and Cypher writers live in `internal/storage/cypher/cloud/dns`.
+Owns per-provider DNS decode via `facts/schema`, bounded account-scoped zone and target join indexing (`aws_route53_hosted_zone`, `dns.googleapis.com/ManagedZone`, Azure DNS zones, `cloudflare_zone`, ELB/ELBv2, CloudFront, API Gateway, S3 including bare `<bucket>.s3.amazonaws.com` virtual-hosted endpoints, GCP App Engine applications and Cloud Storage buckets), fail-closed ambiguity rejection (`>= 2` distinct targets yield `""` and zero `ROUTES_TO` edges), same-scope and cross-scope sibling canonical-node readiness deferral (`dns_record_nodes_not_ready` + bounded `scope.ReadinessWaitLedger`), cross-scope wake enrollment (`DomainAWSResourceMaterialization`, `DomainGCPResourceMaterialization`, and `DomainCloudflareResourceMaterialization` -> `DomainDNSRecordMaterialization`), and generation-scoped retract/write orchestration. Postgres persistence lives in `internal/storage/postgres/cloud/dns` and Cypher writers live in `internal/storage/cypher/cloud/dns`.
 
 ## Exported surface
 
@@ -15,7 +15,7 @@ Owns per-provider DNS decode via `schemadecode`, bounded account-scoped zone and
 
 ## Dependencies
 
-Depends on `internal/facts`, `internal/facts/cloud`, `internal/facts/contract`, `internal/graph/edgetype`, `internal/reducer/contract`, `internal/reducer/crossscope`, `internal/reducer/factdecode`, `internal/reducer/factload`, `internal/reducer/gpphase`, `internal/reducer/payloadcore`, `internal/reducer/schemadecode`, `internal/storage/postgres/cloud/dns`, `internal/storage/postgres/facts/payload` (exact-int64 fact payload decoding), `internal/telemetry`, and `internal/truth`.
+Depends on `internal/facts`, `internal/facts/cloud`, `internal/facts/contract`, `internal/graph/edgetype`, `internal/reducer/contract`, `internal/reducer/engine/cross/scope`, `internal/reducer/facts/decode`, `internal/reducer/facts/load`, `internal/reducer/intents/readiness`, `internal/reducer/facts/payload`, `internal/reducer/facts/schema`, `internal/storage/postgres/cloud/dns`, `internal/storage/postgres/facts/payload` (exact-int64 fact payload decoding), `internal/telemetry`, and `internal/truth`.
 
 ## Telemetry
 

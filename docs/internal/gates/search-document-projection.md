@@ -123,7 +123,7 @@ The focused gate is:
 
 ```bash
 cd go && go test ./internal/search/docs -count=1
-cd go && go test ./internal/reducer/eshusearch -run EshuSearchDocument -count=1
+cd go && go test ./internal/reducer/search/documents -run EshuSearchDocument -count=1
 cd go && go test ./internal/storage/postgres/search -run EshuSearchDocument -count=1
 ```
 

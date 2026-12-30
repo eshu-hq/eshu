@@ -10,7 +10,7 @@ See `doc.go` for the package contract.
 
 ## Dependencies
 
-- Composes domain handlers from `cloud`, `codedep`, `workload`, `correlation`,
+- Composes domain handlers from `cloud`, `code/dependency`, `workload`, `correlation`,
   and existing leaf reducer domain subpackages.
 - Never imports `go/internal/reducer`.
 - Runtime assembly (`NewDefaultRuntime`) stays in

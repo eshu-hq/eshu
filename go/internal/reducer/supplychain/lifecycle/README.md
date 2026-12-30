@@ -6,7 +6,7 @@ by `go/internal/env/eol`.
 
 ## Responsibilities
 
-- Resolve `supplychainmodel.EOLRisk` for Maven coordinates, SBOM components/PURLs,
+- Resolve `model.EOLRisk` for Maven coordinates, SBOM components/PURLs,
   SSM host applications (e.g., `apache-tomcat`, `java-11-amazon-corretto`), and
   runtime version declarations.
 - Attach `eol_risk` metadata into `reducer_supply_chain_impact_finding` payload

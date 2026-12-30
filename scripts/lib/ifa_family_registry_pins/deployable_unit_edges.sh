@@ -9,7 +9,7 @@
 # text, derived by reading the citations inline; it is never sourced,
 # generated, or read back out of the registry.
 
-# go/internal/reducer/deployable_unit_correlation.go:24 declares
+# go/internal/reducer/workload/correlation/deployable_unit.go:24 declares
 # DeployableUnitCorrelationHandler; it has no IntentWriter field (only
 # EdgeWriter, used by deployable_unit_correlation_edges.go:106,119 to write
 # DomainDeployableUnitEdges directly). Handle() (intent.Domain check at

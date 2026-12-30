@@ -77,7 +77,7 @@ its own inlinability — in `shared_projection_worker_refresh_fence.go` and
 `match.go`. Three earlier bypass sites —
 `container_image_identity_ref_parsing.go`, `satisfied_by_edge_rows.go`,
 and `observability_coverage_metadata.go` — have since moved into their own
-family subpackages (`containerimage`, `crossplane`, and `obscoverage`
+family subpackages (`container/image/identity`, `crossplane`, and `observability/coverage`
 respectively), where a direct `payload` import is unremarkable rather than
 a bypass. The forwarder for `payloadBoolPointerValue` was dropped outright once
 that last caller stopped using it. Those forwarders are transitional: each

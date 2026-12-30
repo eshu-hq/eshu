@@ -57,8 +57,8 @@ See `doc.go` for the godoc-rendered package contract.
 ## Dependencies
 
 Imports point strictly downward. This package reaches `reducer/contract`
-(aliased `reducercontract`), `reducer/factload`, `reducer/gpphase`,
-`reducer/payloadcore`, `internal/facts` and `pkg/log`, and it never imports
+(aliased `reducercontract`), `reducer/facts/load`, `reducer/intents/readiness`,
+`reducer/facts/payload`, `internal/facts` and `pkg/log`, and it never imports
 the parent `internal/reducer` package. The dependency runs the other way: the
 root's handler catalog (`defaults_domain_catalog.go`) constructs
 `Handler` and wires its `FactLoader`, `Writer`, `PriorGenerationCheck`,
@@ -67,17 +67,17 @@ root's handler catalog (`defaults_domain_catalog.go`) constructs
 root repair queue is present (`defaults_domain_catalog.go:97-114`).
 
 `GraphProjectionPhaseRepairQueue` and `GraphProjectionPhaseRepair` are
-declared locally in `graph_ports.go` rather than reusing `gpphase`'s
+declared locally in `graph_ports.go` rather than reusing `intents/readiness`'s
 `PhaseRepairQueue`/`PhaseRepair` directly (the retired root aliases lived in
 the `compat_correlation.go` bucket until retired them): the concrete
 repair queue this package's `RepairQueue` field is wired to at runtime is
 drained by `intents/phase/repair/runner.go` and held by the reducer root
 handlers (`workload_materialization_handler.go`,
-`workload_materialization_repo_phase.go`) as `gpphase.PhaseRepairQueue`.
+`workload_materialization_repo_phase.go`) as `readiness.PhaseRepairQueue`.
 Unlike the codetaint ports this pattern follows, this interface's `Enqueue`
 method takes a named struct parameter, and Go requires exact type identity
 for that, not just a matching method set — a queue built against
-`gpphase`'s `PhaseRepair` cannot satisfy
+`intents/readiness`'s `PhaseRepair` cannot satisfy
 this package's `GraphProjectionPhaseRepairQueue` directly, even though every
 field matches. The root wires it through
 `semanticEntityRepairQueueAdapter`
@@ -98,10 +98,10 @@ their unqualified root spelling: `payloadMap`, `semanticPayloadString`,
 `applyRepoRefreshDeltaScope` now live in
 the shared-payload-delta stanza of `compat_decode.go`. This package calls the
 shared-tier functions they forward to directly instead of reaching back into
-root for them. In practice that means `payloadcore` only: the two
-`sharedintent` forwarders were cross-family helpers that merely lived in the
+root for them. In practice that means `facts/payload` only: the two
+`intents/shared/model` forwarders were cross-family helpers that merely lived in the
 old `semantic_entity_delta_scope.go`, and this family's own logic never called
-them, so `sharedintent` is not among this package's imports.
+them, so `intents/shared/model` is not among this package's imports.
 
 ## Telemetry
 
@@ -171,12 +171,12 @@ closed. The closed `phase` label set is `pre_write`/`mid_write`/`post_write`.
   other root domains still call unqualified; they live in
   the shared-payload-delta stanza of `compat_decode.go`. Do not reintroduce a
   local copy — call the shared-tier function they forward to.
-- **`GraphProjectionPhaseRepairQueue` here is narrower than `gpphase`'s.** It
+- **`GraphProjectionPhaseRepairQueue` here is narrower than `intents/readiness`'s.** It
   declares only `Enqueue`, the one method `Handler`
-  calls, not `gpphase`'s full `Enqueue`/`ListDue`/`Delete`/`MarkFailed` set
+  calls, not `intents/readiness`'s full `Enqueue`/`ListDue`/`Delete`/`MarkFailed` set
   the repair runner needs. Narrowing the method set is not enough on its own:
   a wider implementation satisfies this interface only if its `Enqueue` takes
-  `[]semantic.GraphProjectionPhaseRepair`. `gpphase`'s takes `gpphase`'s
+  `[]semantic.GraphProjectionPhaseRepair`. `intents/readiness`'s takes `intents/readiness`'s
   own struct, and Go requires exact type identity in a method signature, which
   is why `semanticEntityRepairQueueAdapter` exists. Do not delete it.
 - **Delta scoping is per repository**, carried on each generation's

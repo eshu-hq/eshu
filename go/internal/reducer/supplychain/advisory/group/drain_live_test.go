@@ -35,7 +35,7 @@ import (
 //
 //	cd go && ESHU_POSTGRES_TEST_DSN=postgres://... ESHU_NEO4J_URI=bolt://127.0.0.1:<port> \
 //	  ESHU_LIVE_GRAPH_BACKEND=neo4j go test -tags live_neo4j_answer_truth \
-//	  ./internal/reducer/advisory/group -run '^TestAdvisoryGroupQueueDrainLive' -count=1 -v
+//	  ./internal/reducer/supplychain/advisory/group -run '^TestAdvisoryGroupQueueDrainLive' -count=1 -v
 func TestAdvisoryGroupQueueDrainLive(t *testing.T) {
 	pgDSN := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))
 	neoURI := strings.TrimSpace(os.Getenv("ESHU_NEO4J_URI"))

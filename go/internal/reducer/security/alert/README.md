@@ -21,7 +21,7 @@ moved out of the flat `internal/reducer` root under and owns the
 | classification | `reconciliation.go` (`classifyProviderSecurityAlert`) | matched/unmatched/stale/dismissed/fixed/provider_only/unsupported/ambiguous outcome logic |
 | triage | `reconciliation_triage.go` | unsupported-ecosystem detection and missing-evidence records |
 | observed-version resolution | `reconciliation_observed_version.go` | resolves and validates the observed installed version against manifest evidence |
-| typed decode | `reconciliation_decode.go` | decodes `security_alert.repository_alert` through the `schemadecode` seam, strict (quarantining) and lenient variants |
+| typed decode | `reconciliation_decode.go` | decodes `security_alert.repository_alert` through the `facts/schema` seam, strict (quarantining) and lenient variants |
 | `SecurityAlertReconciliationHandler` | `reconciliation_handler.go` | the reducer handler: fact loading, dedup, pending-impact deferral, quarantine recording |
 | impact fence | `reconciliation_impact_fence.go` | `resolveImpactWait`: the non-counting wait while the same scope generation's `supply_chain_impact` work is in flight, the counting wait below the handler cap, and the visible give-up at it |
 | `SecurityAlertReconciliationDomainDefinition` | `reconciliation_domain.go` | the additive domain registration |
@@ -73,15 +73,15 @@ See `doc.go` for the full godoc contract.
 - `internal/reducer/contract` (aliased `reducercontract`) — the
   `Intent`/`Result`/`Domain` shapes `SecurityAlertReconciliationHandler.Handle`
   implements
-- `internal/reducer/factdecode` — quarantine handling
+- `internal/reducer/facts/decode` — quarantine handling
   (`QuarantinedFact`, `PartitionDecodeFailures`, `RecordQuarantinedFacts`)
-- `internal/reducer/factload` — the scoped fact loader the handler uses to
+- `internal/reducer/facts/load` — the scoped fact loader the handler uses to
   pull active evidence
-- `internal/reducer/factwrite` — the batched fact-row writer
+- `internal/reducer/facts/write` — the batched fact-row writer
   `PostgresSecurityAlertReconciliationWriter` is built on
-- `internal/reducer/payloadcore` — payload accessor and string-normalization
+- `internal/reducer/facts/payload` — payload accessor and string-normalization
   helpers
-- `internal/reducer/schemadecode` — the typed
+- `internal/reducer/facts/schema` — the typed
   `security_alert.repository_alert` decode seam
   (`DecodeSecurityAlertRepositoryAlert`)
 - `internal/telemetry` — the `Instruments` the handler records quarantine and
@@ -101,7 +101,7 @@ subpackages.
 
 Facts rejected for a malformed payload feed the shared
 `eshu_dp_reducer_input_invalid_facts_total` counter through
-`factdecode.RecordQuarantinedFacts` instead of a family-specific one, and
+`decode.RecordQuarantinedFacts` instead of a family-specific one, and
 the reducer executions that run this handler stay covered by
 `eshu_dp_reducer_executions_total`, `eshu_dp_reducer_run_duration_seconds`,
 `eshu_dp_reducer_handler_duration_seconds`, and
@@ -133,8 +133,8 @@ An optional `ScanningAlertProjector` hook projects
 after partition filtering and before evaluation, so an impact-wait deferral
 cannot skip it, and only on an unpartitioned intent or partition 0, so a
 partitioned generation projects once. It loads its kinds separately through
-`factload.LoadFactsForKinds`. Its quarantine merges into the handler's list
-with `factdecode.DedupeQuarantined`. Rows are metadata only; a secret scanning
+`load.LoadFactsForKinds`. Its quarantine merges into the handler's list
+with `decode.DedupeQuarantined`. Rows are metadata only; a secret scanning
 payload with an undeclared key, such as a raw secret, is quarantined.
 
 The read-model queries, `get_service_story` posture, and scoped repository
@@ -217,8 +217,8 @@ rows of its repositories, so when the loader implements
 `FactStore` does) the pass reads just those alerts, live and tombstoned, in the
 same `observed_at, fact_id` order, and still runs `filterEnvelopesForPartition`
 on the result. Partition 0, unpartitioned intents, and loaders without the
-read keep `factload.LoadFactsForKinds` plus the filter. A failed indexed read
-is classified with `factload.ClassifyFactLoadError` and fails the pass; it
+read keep `load.LoadFactsForKinds` plus the filter. A failed indexed read
+is classified with `load.ClassifyFactLoadError` and fails the pass; it
 never falls back to the generation read. Matching is exact on the stored
 `payload->>'repository_id'` text, which collectors write as the canonical
 scope-derived id the projector partitions on; both the projector and
@@ -236,7 +236,7 @@ is pending or retrying the reconciliation is claimable, so it used to run, spend
 a counting attempt, and give up at attempt 3 before impact existed.
 `resolveImpactWait` asks `ImpactProducerReadiness` for the producer's state:
 
-- in flight and under `crossscope.ProducerReadinessMaxWait` (30 minutes, from
+- in flight and under `scope.ProducerReadinessMaxWait` (30 minutes, from
   the newest row's last-workable time): return `ImpactNotReadyFailureClass`,
   which the queue exempts from the retry budget;
 - with a settled producer (`ImpactProducerState.Settled`: at least
@@ -365,7 +365,7 @@ for the same value. Each bullet below says which:
 - `packageNameFromPURL` (`reconciliation.go`) mirrors
   `manifest_dependency.go`: pure purl string parsing with no further
   dependency. `packageNameFromPackageID` forwards to
-  `payloadcore.PackageNameFromPackageID`, so the alert side and the
+  `payload.PackageNameFromPackageID`, so the alert side and the
   supply-chain impact side agree on a Maven package ID's `group:artifact`
   name.
 - `securityAlertDependencyScope` / `securityAlertPayloadBoolPointer`
@@ -408,7 +408,7 @@ than an import (Go test files never export across packages regardless).
 The decode seam is the one exception and did not survive as an
 import. The root's unexported `decodeSecurityAlertRepositoryAlert` was
 deleted outright rather than requalified; call sites now use the exported
-[`schemadecode.DecodeSecurityAlertRepositoryAlert`]. Grouping it with the
+[`schema.DecodeSecurityAlertRepositoryAlert`]. Grouping it with the
 unchanged imports above would suggest a forwarder that no longer exists.
 
 `activeRepositoryFactLoader`/

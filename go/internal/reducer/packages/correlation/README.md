@@ -63,9 +63,9 @@ read the durable facts; they never import this package.
 ## Dependency rule
 
 One-way imports only: this package reads the shared tier (`contract`,
-`factload`, `factwrite`, `crossrepo`, `sharedintent`, `payloadcore`,
-`admissiondecision`, `packages/source`), `facts`, `packageidentity`,
-`telemetry`, and `securityalert`'s exported types. It never imports the
+`facts/load`, `facts/write`, `workload/cross/repo`, `intents/shared/model`, `facts/payload`,
+`engine/admission/decision`, `packages/source`), `facts`, `packageidentity`,
+`telemetry`, and `security/alert`'s exported types. It never imports the
 parent reducer package. The parent references it only through
 `correlation`-qualified names.
 

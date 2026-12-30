@@ -81,7 +81,7 @@ only cross-file import lookups that probe an explicitly matched target path.
 
 ## Dependency rule
 
-This package imports only the shared reducer tier (`contract`, `factload`,
-`factdecode`, `schemadecode`, `sharedintent`, `payloadcore`) and, outside the
+This package imports only the shared reducer tier (`contract`, `facts/load`,
+`facts/decode`, `facts/schema`, `intents/shared/model`, `facts/payload`) and, outside the
 reducer, `facts`, `codeprovenance`, the SDK `factschema`, and the standard
 library. It never imports `code/call` or any `code/call/<language>` leaf.

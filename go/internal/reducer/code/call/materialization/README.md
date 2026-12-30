@@ -28,7 +28,7 @@ shared repo-wide refresh pairing (`BuildIntentRows`).
 **Does not own:** the code-call extraction/entity-index substrate
 (`codecall`, `code/call/shared`), the shared-projection worker/runner
 machinery that consumes the intents this package emits (reducer root), or
-the AWS `CAN_PERFORM` catalog (`iamcan`) this package's cloud-action resolver
+the AWS `CAN_PERFORM` catalog (`aws/iam/permissions`) this package's cloud-action resolver
 cross-checks against.
 
 ## Exported surface
@@ -54,14 +54,14 @@ scopes, shared-intent row builders, evidence sources),
 `internal/reducer/code/call/shared` (`EntityIndex`, `PathKeys`, `PayloadInt`,
 `ResolveContainingEntityID`, `EndpointEntityType`, `BuildEntityIndex`),
 `internal/reducer/contract` (`Intent`, `Result`, `Domain*`,
-`MaterializationDiagnosticSignals`), `internal/reducer/factload`
+`MaterializationDiagnosticSignals`), `internal/reducer/facts/load`
 (`FactLoader`, `LoadFactsForKinds`, `FactKind*`, `ClassifyFactLoadError`),
-`internal/reducer/factdecode` (`RecordQuarantinedFacts`,
-`InputInvalidSubSignals`), `internal/reducer/schemadecode`
-(`BuildProjectionContexts`), `internal/reducer/sharedintent` (`Row`, `Input`,
+`internal/reducer/facts/decode` (`RecordQuarantinedFacts`,
+`InputInvalidSubSignals`), `internal/reducer/facts/schema`
+(`BuildProjectionContexts`), `internal/reducer/intents/shared/model` (`Row`, `Input`,
 `Build`, `EdgeWriter`, `ProjectionContext`, the repo-refresh/retract-fence
-vocabulary), `internal/reducer/payloadcore` (payload accessors), and
-`internal/reducer/iamcan` (`CatalogByAction`, `Action`). No dependency on the
+vocabulary), `internal/reducer/facts/payload` (payload accessors), and
+`internal/reducer/aws/iam/permissions` (`CatalogByAction`, `Action`). No dependency on the
 reducer root.
 
 ## Telemetry
@@ -147,11 +147,11 @@ generations, so every delta work item passes the fence. The operator guide is
   as they did before the marker fired on deltas. The CALLS side of the same
   pass is file-scoped and does run on delta input.
 - **The cloud action lives under payload key `"cloud_action"`, never
-  `"action"`.** `sharedintent`'s upsert filter reads `payload["action"]` as
+  `"action"`.** `intents/shared/model`'s upsert filter reads `payload["action"]` as
   the upsert/refresh/delete discriminator; storing the resolved AWS action
   there would silently drop every INVOKES_CLOUD_ACTION upsert.
 - **`cloudActionByServiceMethod` only ever maps to actions in the closed
-  `iamcan` `CAN_PERFORM` catalog.** `resolveCloudAction` re-checks the
+  `aws/iam/permissions` `CAN_PERFORM` catalog.** `resolveCloudAction` re-checks the
   catalog even though the mapping table should already be closed, as a
   defense-in-depth correlation-truth guard.
 - **`runsInAmbiguousConfidence` (`0.5`) marks every RUNS_IN edge as a

@@ -53,10 +53,10 @@ The reducer root wires `DefaultHandlers.SQLRelationshipIntentWriter`
 ## Dependencies
 
 `internal/reducer/contract` (the `Intent`/`Result`/`Domain` shapes, aliased
-`reducercontract`), `internal/reducer/factload` (the scoped fact loader),
-`internal/reducer/payloadcore` (deref/trim/convert helpers),
-`internal/reducer/schemadecode` (the typed-payload decode seam for
-`repository`/`file` facts), `internal/reducer/sharedintent` (the shared
+`reducercontract`), `internal/reducer/facts/load` (the scoped fact loader),
+`internal/reducer/facts/payload` (deref/trim/convert helpers),
+`internal/reducer/facts/schema` (the typed-payload decode seam for
+`repository`/`file` facts), `internal/reducer/intents/shared/model` (the shared
 projection intent builder, `ProjectionContext`, and refresh-fence helpers),
 `internal/facts`, `pkg/log` (the `log.ScopeID`/`log.GenerationID`/`log.Domain`
 structured-log field helpers used by `materialization.go`),

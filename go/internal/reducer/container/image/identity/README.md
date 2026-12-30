@@ -49,8 +49,8 @@ internals except through the root's compatibility aliases.
 ## Package boundary
 
 Imports point strictly downward. This package reaches `reducer/contract`,
-`reducer/factload`, `reducer/factdecode`, `reducer/factwrite`,
-`reducer/payloadcore`, `reducer/schemadecode`, `reducer/cicd/run`,
+`reducer/facts/load`, `reducer/facts/decode`, `reducer/facts/write`,
+`reducer/facts/payload`, `reducer/facts/schema`, `reducer/cicd/run`,
 `reducer/packages/source`, `reducer/supplychain/sbom`, `internal/facts`,
 `internal/telemetry`, `internal/truth`, and the factschema SDK, and it never
 imports the parent `internal/reducer` package. The dependency runs the other
@@ -68,9 +68,9 @@ is `internal/reducer/code/taint/graph_ports.go`.
 
 Two root-owned symbols this family used to reach as one-line forwarders
 (`ociRepositoryID`, `boolPayload`) turned out to already forward straight to
-`payloadcore.OCIRepositoryID` / `payloadcore.BoolPayload`, so this package
-calls `payloadcore` directly for both rather than keeping a redundant second
-hop, and the root's own remaining callers now forward to `payloadcore`
+`payload.OCIRepositoryID` / `payload.BoolPayload`, so this package
+calls `facts/payload` directly for both rather than keeping a redundant second
+hop, and the root's own remaining callers now forward to `facts/payload`
 directly too.
 
 ## Telemetry
@@ -86,7 +86,7 @@ canonical PUBLISHES, BUILT_FROM, and DERIVED_FROM rows (package-source
 correlation, CI/CD workflow-image edges); an operator filters by the `domain`
 attribute rather than expecting a family-specific instrument. Facts rejected
 for a malformed payload feed the shared
-`eshu_dp_reducer_input_invalid_facts_total` counter through `factdecode`
+`eshu_dp_reducer_input_invalid_facts_total` counter through `facts/decode`
 instead of a family-specific one, and the reducer executions that run this
 handler stay covered by `eshu_dp_reducer_executions_total` and
 `eshu_dp_reducer_run_duration_seconds`.
@@ -119,7 +119,7 @@ filtered.
 
 - **Do not import the reducer root from here.** If this package needs a
   symbol the root defines, hoist it to a shared-core tier
-  (`payloadcore`/`contract`/etc.) with a root forwarder, or — if the symbol
+  (`facts/payload`/`contract`/etc.) with a root forwarder, or — if the symbol
   is genuinely root-owned and shared by other still-in-root families —
   redeclare a structurally identical interface locally, the way
   `GraphQueryRunner` and `activeRepositoryFactLoader` do here.
@@ -210,7 +210,7 @@ placeholder tag is no longer joined into a literal image reference.
   facts through the partial index `fact_records_identity_epoch_scope_gen_idx`
   (git `content_entity` rows carrying `entity_metadata.container_images` or
   `metadata.container_images`, `is_tombstone = FALSE`) and loads the remaining
-  non-`content_entity` kinds via `factload.LoadFactsForKinds`, emitting a
+  non-`content_entity` kinds via `load.LoadFactsForKinds`, emitting a
   structured `container image identity local facts loaded` log with
   `local_load_mode` (`indexed_content_entities` or `full_kind_scan`),
   `local_facts_loaded`, and `duration_seconds`. Non-repository scopes and

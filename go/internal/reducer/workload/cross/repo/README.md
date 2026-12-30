@@ -33,9 +33,9 @@ stamps.
 ## Package boundary
 
 Imports point strictly downward. This package reaches `reducer/contract`,
-`reducer/crossscope` and `reducer/factload` (the own gate's elapsed bound and
-lookup-error classifier), `reducer/gpphase`, `reducer/payloadcore`,
-`reducer/sharedintent`,
+`reducer/engine/cross/scope` and `reducer/facts/load` (the own gate's elapsed bound and
+lookup-error classifier), `reducer/intents/readiness`, `reducer/facts/payload`,
+`reducer/intents/shared/model`,
 `internal/env/model`, `internal/ghactionsref`, `internal/relationships`,
 `internal/telemetry` and `pkg/log`, and it never imports the parent
 `internal/reducer` package. The dependency runs the other way: the root keeps
@@ -47,11 +47,11 @@ Every blocker the move surfaced was a root one-line forwarder or type alias
 to a leaf that had already moved out -- so nothing was hoisted and no body was
 copied. `SharedProjectionIntentRow`,
 `SharedProjectionIntentInput` and `BuildSharedProjectionIntent` resolve to
-`sharedintent`; `GraphProjectionPhaseKey`, `GraphProjectionPhase`,
+`intents/shared/model`; `GraphProjectionPhaseKey`, `GraphProjectionPhase`,
 `GraphProjectionReadinessLookup`, `GraphProjectionReadinessPrefetch`,
 `GraphProjectionPhaseBackwardEvidenceCommitted` and
-`GraphProjectionKeyspaceCrossRepoEvidence` resolve to `gpphase`;
-`toStringSlice` resolves to `payloadcore`; `DomainRepoDependency` resolves to
+`GraphProjectionKeyspaceCrossRepoEvidence` resolve to `intents/readiness`;
+`toStringSlice` resolves to `facts/payload`; `DomainRepoDependency` resolves to
 `reducer/contract`.
 
 ## Telemetry
@@ -86,7 +86,7 @@ panel can mean "not wired" rather than "no work".
 
 - **Do not import the reducer root from here.** If this package needs a symbol
   the root defines, the symbol is in the wrong place: hoist it to a shared-core
-  tier (`payloadcore` for generic helpers, `contract` for vocabulary) and leave
+  tier (`facts/payload` for generic helpers, `contract` for vocabulary) and leave
   a root alias, rather than reaching upward.
 - **A retraction is a row, not a silence.** A source repo that resolves to no
   edges emits retraction intent rows; dropping that path would leave a stale
@@ -131,10 +131,10 @@ panel can mean "not wired" rather than "no work".
   legacy `failed`) counts; live, superseded and succeeded producers, a moved
   scope, and a non-active generation row (re-resolution) keep the caller's
   non-counting deferral without a bound; only when neither row exists does it
-  count, after `crossscope.ProducerReadinessMaxWait`. The
+  count, after `scope.ProducerReadinessMaxWait`. The
   counting errors must never wrap the deferral (errors.As would find its
   non-counting class), and their classes must never be enrolled as
-  non-counting. A lookup error goes through `factload.ClassifyFactLoadError`.
+  non-counting. A lookup error goes through `load.ClassifyFactLoadError`.
 - **Activation is fenced, not skipped, on an intent-commit failure.** The
   handler returns without activating the generation so downstream consumers
   never read a half-committed resolution; the fenced counter is the only signal

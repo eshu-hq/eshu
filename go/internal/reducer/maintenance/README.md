@@ -38,7 +38,7 @@ See each leaf's `doc.go` for its godoc-rendered contract.
 
 ## Dependencies
 
-Every leaf may import `reducer/sharedintent`, `internal/telemetry`,
+Every leaf may import `reducer/intents/shared/model`, `internal/telemetry`,
 and `pkg/log`. No leaf may import `internal/reducer`, directly or
 transitively.
 

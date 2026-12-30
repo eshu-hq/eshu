@@ -27,9 +27,9 @@ default domain catalog sets an optional hook on three handlers:
 
 | Handler | Hook field | Method |
 | --- | --- | --- |
-| `sbomattest` attachment | `GraphProjector` | `ProjectSBOMAttestation` |
+| `supplychain/sbom` attachment | `GraphProjector` | `ProjectSBOMAttestation` |
 | `cicdrun` correlation | `GraphProjector` | `ProjectCICD` |
-| `securityalert` reconciliation | `GraphProjector` | `ProjectSecurityAlerts` |
+| `security/alert` reconciliation | `GraphProjector` | `ProjectSecurityAlerts` |
 
 A projection error fails the intent, so the queue retries it. An empty build
 makes no graph call.

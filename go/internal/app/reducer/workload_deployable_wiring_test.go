@@ -36,6 +36,7 @@ import (
 	crossscope "github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/registry"
 	cloudsecurityfinding "github.com/eshu-hq/eshu/go/internal/reducer/security/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
@@ -47,13 +48,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
-
-	// edgeAbsentGraphExecutor reports every Repository node present (so the
-	// pre-write target guard passes and the write runs) but no
-	// CORRELATES_DEPLOYABLE_UNIT edge: the write "succeeded" and wrote nothing.
-	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 )
 
+// edgeAbsentGraphExecutor reports every Repository node present (so the
+// pre-write target guard passes and the write runs) but no
+// CORRELATES_DEPLOYABLE_UNIT edge: the write "succeeded" and wrote nothing.
 type edgeAbsentGraphExecutor struct{}
 
 func (edgeAbsentGraphExecutor) Execute(context.Context, sourcecypher.Statement) error { return nil }

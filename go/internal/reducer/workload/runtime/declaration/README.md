@@ -20,7 +20,7 @@ flowchart LR
 
 `Handler.Handle` loads the generation's `repository` and
 `runtime_declaration.version` facts, decodes each declaration through
-`schemadecode.DecodeRuntimeDeclarationVersion`, and:
+`schema.DecodeRuntimeDeclarationVersion`, and:
 
 1. retracts what the generation supersedes: every declaration of a repository
    on a full generation, or only the declarations of the changed and deleted

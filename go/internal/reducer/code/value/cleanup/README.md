@@ -21,7 +21,7 @@ cursor-paging cycle (`Run`), and the port interfaces it depends on
 `InterprocStaleEvidenceRetractor`).
 
 **Does not own:** the taint/interproc evidence writer and ledger ports
-(`code/taint`), the partition lease manager (`sharedintent`), or the
+(`code/taint`), the partition lease manager (`intents/shared/model`), or the
 `Service.startSideRunners` wiring that starts this runner as a side runner
 (reducer root).
 
@@ -47,7 +47,7 @@ retired the value-flow stanza of `compat_projection.go`).
 `internal/reducer/code/taint` (`EvidenceWriter`,
 `ProjectedNodeLedger`, `InterprocEvidenceWriter`,
 `InterprocProjectedEdgeLedger`, `EvidenceSource`,
-`InterprocEvidenceSource`), `internal/reducer/sharedintent`
+`InterprocEvidenceSource`), `internal/reducer/intents/shared/model`
 (`PartitionLeaseManager`), and `internal/telemetry`
 (`PhaseAttr`/`FailureClassAttr`). No dependency on the reducer root.
 

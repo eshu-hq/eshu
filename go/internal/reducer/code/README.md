@@ -14,8 +14,8 @@ directory owns no runtime behavior. Each child is its own Go package:
 | `semantic/` | `semantic` | Turns `content_entity` facts into canonical semantic-entity graph nodes (Annotation, Typedef, Component, Function, and related node kinds) |
 | `owners/` | `owners` | Projects `Repository-[:DECLARES_CODEOWNER]->CodeownerTeam` edges from `codeowners.ownership` facts |
 
-`codeintel` (code-root reachability projection) is planned for `intel/` and
-still lives at `go/internal/reducer/codeintel` until its relocation lands.
+`code/reachability` (code-root reachability projection) is planned for `intel/` and
+still lives at `go/internal/reducer/code/reachability` until its relocation lands.
 
 ## What stays in the reducer root
 

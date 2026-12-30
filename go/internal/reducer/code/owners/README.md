@@ -45,13 +45,13 @@ codeowners stanza of `compat_decode.go`.
 `internal/facts` (`Envelope`), `internal/reducer/contract` (`Intent`,
 `Result`, `PriorGenerationCheck`, `DomainCodeownersOwnership`,
 `DomainCodeownersOwnershipEdges`, `IntentActionUpsert`),
-`internal/reducer/factload` (`FactLoader`, `LoadFactsForKinds`,
+`internal/reducer/facts/load` (`FactLoader`, `LoadFactsForKinds`,
 `FactKindRepository`, `FactKindCodeownersOwnership`),
-`internal/reducer/factdecode` (`QuarantinedFact`, `PartitionDecodeFailures`,
+`internal/reducer/facts/decode` (`QuarantinedFact`, `PartitionDecodeFailures`,
 `RecordQuarantinedFacts`, `InputInvalidSubSignals`),
-`internal/reducer/schemadecode` (`DecodeCodeownersOwnership`),
-`internal/reducer/sharedintent` (`Row`, `EdgeWriter`), and
-`internal/reducer/payloadcore` (payload accessors). No dependency on the
+`internal/reducer/facts/schema` (`DecodeCodeownersOwnership`),
+`internal/reducer/intents/shared/model` (`Row`, `EdgeWriter`), and
+`internal/reducer/facts/payload` (payload accessors). No dependency on the
 reducer root.
 
 ## Telemetry

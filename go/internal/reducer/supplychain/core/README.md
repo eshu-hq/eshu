@@ -48,7 +48,7 @@ package as the bare artifact id, a slash purl path, and a package ID whose path
 starts with the registry's `maven2` segment, so the filter derives the
 coordinate from the purl and from the package ID with the registry path removed
 (`packageidentity.ManifestEntityNameCandidates`,
-`payloadcore.PackageNameFromPackageID`). Without it no manifest row loaded, the
+`payload.PackageNameFromPackageID`). Without it no manifest row loaded, the
 finding had no repository anchor, and the owned-anchor gate dropped it. A
 different group with the same artifact does not match. The name set is a read
 prefilter only; the consumption-key join stays the accuracy gate.
@@ -89,7 +89,7 @@ quarantined with the input-invalid signal. KEV remains independent.
 ## SBOM component decode
 
 `supplyChainSBOMComponentFromEnvelope` decodes `sbom.component` through
-`schemadecode.DecodeSBOMComponent`. A component missing its required
+`schema.DecodeSBOMComponent`. A component missing its required
 `document_id`, or carrying a wrongly typed field such as a numeric `purl`, is
 quarantined per fact by the index build with the input-invalid signal; it
 never enters the index with a blank or stringified identity, and valid
@@ -217,7 +217,7 @@ classifier). Test files sit beside the code they cover. No file repeats the dire
 
 | File | Covers |
 | --- | --- |
-| `impact.go` | `SupplyChainImpactHandler`, finding pipeline; `attachment_wait.go` holds the sibling wait: before the fencing token and every load, a pass whose own scope generation's `sbom_attestation_attachment` work is in flight defers with the non-counting `supply_chain_impact_sbom_attachment_not_ready` (parked, woken by the attachment Ack, bounded by `crossscope.ProducerReadinessMaxWait`); contract in `doc.go`, signals in `eshu_dp_supply_chain_impact_attachment_wait_total` |
+| `impact.go` | `SupplyChainImpactHandler`, finding pipeline; `attachment_wait.go` holds the sibling wait: before the fencing token and every load, a pass whose own scope generation's `sbom_attestation_attachment` work is in flight defers with the non-counting `supply_chain_impact_sbom_attachment_not_ready` (parked, woken by the attachment Ack, bounded by `scope.ProducerReadinessMaxWait`); contract in `doc.go`, signals in `eshu_dp_supply_chain_impact_attachment_wait_total` |
 | `fanout.go` | the holder fan-out: port, stamp, one-hop rule, disjoint clear, continuation, retryable failure class; `fanout_split.go` holds the adaptive split (per-id mass probe, hot-singleton planning, bounded parallel statements, coalescing hot singletons onto a single 17-bucket token-open statement with automatic 16-range timeout fallback) and `fanout_key_range.go` the key-range read definitions (foreign-member token arm PR 2); `scoped_pass.go` holds the scoped evidence scope; `manifest_trigger.go` and `manifest_change.go` hold the manifest marker branch; `FindHolderScopes` routes `<= 1024B` lookups onto the 17-bucket token-open query under `force_custom_plan` and falls back to the group `members` (`?|`) arm only above 1024B |
 | `writer_changed.go` | the content digest and the changed-row and recovery reads (member ids unioned into the changed and recovery CVE sets), plus the touched advisory-group set (coalesced group ids plus member-derived priors for identity-changed rows D2) and the genuine identity-change report |
 | `suppression_carry.go`, `rekey_signals.go` | the re-key tally and operator signal (L3/L7): the carry/orphan tally over loaded suppressions and findings, then the closed outcome classifier (`merge`, `split`, `member_only`, `retire_only`) over the writer's genuine identity-change report, the per-pass counter, and the magnitude sub-signals; silent on a no-identity-change pass |
@@ -307,14 +307,14 @@ In Stage 2B-1 (behind `AssetIndexBackfillEnabled`, `AssetOwnedEvaluationEnabled`
 ## Dependency rule
 
 One-way imports only: this package reads the shared tier (`contract`,
-`factload`, `factdecode`, `factwrite`, `schemadecode`, `crossscope`,
-`payloadcore`, `supplychainmodel`), the sibling `cpe`, `ssm`, and `lifecycle`
+`facts/load`, `facts/decode`, `facts/write`, `facts/schema`, `engine/cross/scope`,
+`facts/payload`, `supplychain/model`), the sibling `cpe`, `ssm`, and `lifecycle`
 subpackages for deterministic NVD CPE matching against Maven manifests and
 coherent AWS SSM host inventory, AMI/host SBOM projection without container
 digests, and Java/framework EOL risk signals, the already-extracted `cicdrun`,
-`containerimage`, `servicecatalog`, `correlation`, `source`, and
-`securityalert` subpackages (exported consts, fact kinds, and
-alert/consumption types only), plus `facts`, `sbomattest`, `ssmhost`,
+`container/image/identity`, `catalog/service`, `correlation`, `source`, and
+`security/alert` subpackages (exported consts, fact kinds, and
+alert/consumption types only), plus `facts`, `supplychain/sbom`, `ssmhost`,
 `packageidentity`, `telemetry`, `truth`, `environment`, `facts/ssmhost`,
 `storage/postgres/facts/payload` (exact-int64 fact payload decoding for
 first-seen stamping and the typed file-payload fallback), and the SDK

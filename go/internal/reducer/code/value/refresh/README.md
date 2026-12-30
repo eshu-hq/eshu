@@ -11,9 +11,9 @@ Before that solve, `Handler` runs one input-liveness fence (`InputsLiveness`,
 issue): while any active-generation writer of the cloud-sink chain the
 fixpoint reads is nonterminal, `Handle` refuses instead of reading partial
 graph state — `Retryable()`, non-counting `value_flow_inputs_not_ready`
-(`crossscope.ValueFlowInputsNotReadyFailureClass`) — until either the fence
+(`scope.ValueFlowInputsNotReadyFailureClass`) — until either the fence
 clears or elapsed time since the singleton's own cycle anchor reaches
-`crossscope.ProducerReadinessMaxWait`, at which point it solves anyway
+`scope.ProducerReadinessMaxWait`, at which point it solves anyway
 (outcome `abandoned`). `code_function_summary` is now the fifth producer that
 reopens this singleton: it stopped solving the fixpoint inline, so every
 trigger of the global solve coalesces onto this one fenced item instead of
@@ -27,8 +27,8 @@ the concurrent-writer race filed separately.
 
 **Does not own:** the fixpoint solver itself (`code/value`), the durable
 completion fanout that reopens the singleton item (`storage/postgres`,
-`reducer/crossscope`), the producer ACK emission that enqueues the events
+`reducer/engine/cross/scope`), the producer ACK emission that enqueues the events
 (including `code_function_summary`'s), the fence's SQL implementation
 (`storage/postgres.ValueFlowInputsLivenessStore`), the readiness-class
-enrollment and starvation-bound helpers (`reducer/crossscope`), or the
+enrollment and starvation-bound helpers (`reducer/engine/cross/scope`), or the
 reducer-root handler registration (`defaults*.go`, `cmd/reducer` wiring).

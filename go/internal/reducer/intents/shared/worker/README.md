@@ -28,8 +28,8 @@ property-keyed presence gating (`FilterRowsByReadiness`,
 (`PlanRepoWideRetractWork` and its helpers), the runner's env-var
 configuration, and its telemetry.
 
-**Does not own:** intent row shape and identity (`sharedintent`), readiness
-phase/keyspace vocabulary and presence-key derivations (`gpphase`), the
+**Does not own:** intent row shape and identity (`intents/shared/model`), readiness
+phase/keyspace vocabulary and presence-key derivations (`intents/readiness`), the
 Domain catalog (`contract`), or the dedicated projection runners that
 drive it: `code/call/projection`, and the repo-dependency runner, which
 still lives at the reducer root.
@@ -62,9 +62,9 @@ this package directly instead of going through a forwarder.
 
 ## Dependencies
 
-`internal/reducer/sharedintent`, `internal/reducer/gpphase`,
-`internal/reducer/contract`, `internal/reducer/payloadcore`,
-`internal/reducer/inheritance` (one evidence-source constant),
+`internal/reducer/intents/shared/model`, `internal/reducer/intents/readiness`,
+`internal/reducer/contract`, `internal/reducer/facts/payload`,
+`internal/reducer/code/inheritance` (one evidence-source constant),
 `internal/cpubudget`, `internal/telemetry`, `go.opentelemetry.io/otel/{trace,metric}`,
 and the standard library. **This package must never import
 `internal/reducer`**, directly or transitively — that would recreate the
@@ -166,7 +166,7 @@ re-activating a superseded generation, because the SQL does not enforce that
 `superseded` is terminal on every writer.
 
 **The repo-wide-retract fence only engages for the fenced domain set**
-(`sharedintent.DomainHasRepoWideRetract`). A domain added to that set without
+(`model.DomainHasRepoWideRetract`). A domain added to that set without
 a matching change in `internal/storage/cypher`'s `wholeScopeRetractDomains`
 table gets the over-delete.
 

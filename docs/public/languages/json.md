@@ -60,7 +60,7 @@ Not claimed today:
 For first-party in-tree package manifests (`package.json` and `composer.json`),
 `eshu-parser:json` attaches normalized `package_manifest` metadata
 (`ecosystem`, `name`, `raw_name`) alongside scoped dependency rows so
-`go/internal/reducer/manifestdep` can resolve cross-repository `DEPENDS_ON`
+`go/internal/reducer/packages/manifest` can resolve cross-repository `DEPENDS_ON`
 edges without an external registry collector:
 
 - `package.json`: emits `package_manifest` with `ecosystem: "npm"` and a

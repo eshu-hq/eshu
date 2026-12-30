@@ -251,6 +251,18 @@ func TestRunWithCrashRejectsVacuousCrashPoint(t *testing.T) {
 // that re-applies an already-projected item yields a second marker, so the
 // canonical snapshot reveals the duplicate projection. Each call returns a fresh
 // applier with its own per-item counter so independent runs do not share state.
+func newCountingApplier() schedulereplay.Applier {
+	applied := map[string]int{}
+	return func(g *schedulereplay.Graph, item schedulereplay.WorkItem) {
+		schedulereplay.ApplyCanonical(g, item)
+		applied[item.IntentID]++
+		g.UpsertNode(schedulereplay.Node{
+			Label: "ApplyMarker",
+			ID:    fmt.Sprintf("%s#%s", item.IntentID, strconv.Itoa(applied[item.IntentID])),
+		})
+	}
+}
+
 func TestRunToCompletionHandlesSingleItemThroughEngineService(t *testing.T) {
 	t.Parallel()
 
@@ -263,17 +275,5 @@ func TestRunToCompletionHandlesSingleItemThroughEngineService(t *testing.T) {
 	}
 	if len(snap) == 0 {
 		t.Fatal("RunToCompletion(single item) returned empty snapshot")
-	}
-}
-
-func newCountingApplier() schedulereplay.Applier {
-	applied := map[string]int{}
-	return func(g *schedulereplay.Graph, item schedulereplay.WorkItem) {
-		schedulereplay.ApplyCanonical(g, item)
-		applied[item.IntentID]++
-		g.UpsertNode(schedulereplay.Node{
-			Label: "ApplyMarker",
-			ID:    fmt.Sprintf("%s#%s", item.IntentID, strconv.Itoa(applied[item.IntentID])),
-		})
 	}
 }

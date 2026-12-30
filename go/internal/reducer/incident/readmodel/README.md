@@ -29,7 +29,7 @@ See `doc.go` for the full contract.
 ## Dependencies
 
 Depends on `internal/facts`, `internal/facts/incident`,
-`internal/reducer/factdecode`, `internal/reducer/schemadecode`,
+`internal/reducer/facts/decode`, `internal/reducer/facts/schema`,
 `internal/storage/postgres/pagerdutyentities`, and `internal/telemetry`.
 
 ## Telemetry
@@ -42,7 +42,7 @@ Emits `eshu_dp_pagerduty_entities_rows_total{outcome}` and
 ## Gotchas / invariants
 
 - Activates `incident_routing.observed_pagerduty_integration` and consumes all
-  four PagerDuty/incident kinds through `schemadecode.Decode*`.
+  four PagerDuty/incident kinds through `schema.Decode*`.
 - A partial `incident_routing.coverage_warning` or any quarantined fact blocks
   complete-generation pruning so existing rows are never dropped on partial
   input.

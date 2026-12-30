@@ -16,4 +16,4 @@ and suppression state evaluation for supply-chain impact findings.
 ## Dependencies
 
 Tier 2 subpackage under `go/internal/reducer/supplychain`: depends on `finding`
-and shared `facts`/`factdecode`/`payloadcore` packages only.
+and shared `facts`/`facts/decode`/`facts/payload` packages only.

@@ -50,7 +50,7 @@ one would be silently dropped.
 ## Package boundary
 
 Imports point strictly downward. This package reaches `reducer/contract`,
-`reducer/factload`, `reducer/payloadcore`, `reducer/sharedintent`,
+`reducer/facts/load`, `reducer/facts/payload`, `reducer/intents/shared/model`,
 `internal/codeprovenance`, `internal/facts` and `pkg/log`, and it never imports
 the parent `internal/reducer` package. The dependency runs the other way: the
 root's handler catalog constructs `MaterializationHandler` and its
@@ -60,10 +60,10 @@ Relocating this family hoisted the root symbols that have consumers on both
 sides of the new boundary into the shared tier they belong in, each leaving a
 root forwarder or alias:
 
-- `payloadcore` gained `SemanticPayloadMetadataString`,
+- `facts/payload` gained `SemanticPayloadMetadataString`,
   `SemanticPayloadMetadataStringSlice`, `DedupeNonEmptyStrings`,
   `DeltaPayloadBool` and `QualifyDeltaPath`;
-- `schemadecode` gained `ProjectionContext`, `BuildProjectionContexts`, the
+- `facts/schema` gained `ProjectionContext`, `BuildProjectionContexts`, the
   repo-refresh vocabulary, `RepoWideRetractRefreshPartitionKey`,
   `DeltaScopeRepositorySet` and `ApplyRepoRefreshDeltaScope`;
 - `contract` gained `MaterializationDiagnosticSignals` and its two SubSignals
@@ -98,7 +98,7 @@ entity.
 
 - **Do not import the reducer root from here.** If this package needs a symbol
   the root defines, the symbol is in the wrong place: hoist it to a shared-core
-  tier (`payloadcore` for generic helpers, `sharedintent` for intent-building
+  tier (`facts/payload` for generic helpers, `intents/shared/model` for intent-building
   shapes and vocabulary, `contract` for result vocabulary) and leave a root
   forwarder, rather than reaching upward.
 - **The per-edge partition key must stay edge-unique, not file-unique.** It
@@ -106,7 +106,7 @@ entity.
   in the hash on purpose. Dropping it silently loses every edge but one per
   file.
 - **`WholeScopePartitionKey` must equal what the fence reconstructs.** It
-  delegates to `sharedintent.RepoWideRetractRefreshPartitionKey` instead of
+  delegates to `model.RepoWideRetractRefreshPartitionKey` instead of
   minting an inheritance-only key: a key the fence cannot rebuild makes it miss
   the refresh and defer every cross-partition edge forever.
 - **`inheritanceEntityPathKey` is `relative_path`, and there is no `path`

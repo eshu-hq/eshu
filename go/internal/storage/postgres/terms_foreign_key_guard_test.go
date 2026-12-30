@@ -121,7 +121,7 @@ func termsForeignKeyFindings(t *testing.T, rel, src string) (sites, reliance []s
 			reliance = append(reliance, rel+":"+name+" names the dropped terms generation foreign key")
 		}
 	})
-	if strings.HasPrefix(rel, "internal/reducer/eshusearch/") && foreignKeyViolationPattern.MatchString(src) {
+	if strings.HasPrefix(rel, "internal/reducer/search/documents/") && foreignKeyViolationPattern.MatchString(src) {
 		reliance = append(reliance, rel+" branches on a foreign-key violation, which no longer rejects a terms row for a missing generation")
 	}
 	return sites, reliance
@@ -196,6 +196,7 @@ func TestNoCodePathReliesOnTheTermsGenerationForeignKey(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	var sites, reliance []string
 	retentionSources := map[string]string{}
+	searchDocFiles := 0
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -226,6 +227,9 @@ func TestNoCodePathReliesOnTheTermsGenerationForeignKey(t *testing.T) {
 		if isGo && strings.HasPrefix(rel, "internal/storage/postgres/retention/generation") {
 			retentionSources[rel] = string(src)
 		}
+		if isGo && strings.HasPrefix(rel, "internal/reducer/search/documents/") {
+			searchDocFiles++
+		}
 		return nil
 	})
 	if err != nil {
@@ -233,6 +237,9 @@ func TestNoCodePathReliesOnTheTermsGenerationForeignKey(t *testing.T) {
 	}
 	if len(retentionSources) < 5 {
 		t.Fatalf("found %d retention store files, want at least 5: the scan is broken", len(retentionSources))
+	}
+	if searchDocFiles == 0 {
+		t.Fatalf("found 0 production files under internal/reducer/search/documents/: the scan is broken")
 	}
 	for _, site := range sites {
 		if _, ok := scopeGenerationDeleteSites[site]; !ok {
@@ -263,7 +270,7 @@ func TestTermsForeignKeyGuardCatchesPlantedViolations(t *testing.T) {
 		"sql delete":      {"internal/storage/postgres/migrations/999_x.sql", "DELETE FROM scope_generations WHERE false;\n", 1, 0},
 		"sql comment":     {"internal/storage/postgres/migrations/998_x.sql", "-- DELETE FROM scope_generations\nSELECT 1;\n", 0, 0},
 		"constraint name": {"internal/x/d.go", "package x\nconst q = `ALTER TABLE eshu_search_index_terms VALIDATE CONSTRAINT eshu_search_index_terms_shadow_generation_id_fkey`\n", 0, 1},
-		"writer 23503":    {"internal/reducer/eshusearch/e.go", "package x\nfunc f(code string) bool { return code == \"23503\" }\n", 0, 1},
+		"writer 23503":    {"internal/reducer/search/documents/e.go", "package x\nfunc f(code string) bool { return code == \"23503\" }\n", 0, 1},
 		"other 23503":     {"internal/x/f.go", "package x\nfunc f(code string) bool { return code == \"23503\" }\n", 0, 0},
 	} {
 		sites, reliance := termsForeignKeyFindings(t, tc.rel, tc.src)

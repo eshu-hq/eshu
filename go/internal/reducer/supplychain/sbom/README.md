@@ -31,8 +31,8 @@ document that does not apply and one that applies but could not be verified.
 ## Package boundary
 
 Imports point strictly downward. This package reaches `reducer/contract`,
-`reducer/factdecode`, `reducer/factload`, `reducer/factwrite`,
-`reducer/payloadcore`, `reducer/schemadecode`, `internal/facts`,
+`reducer/facts/decode`, `reducer/facts/load`, `reducer/facts/write`,
+`reducer/facts/payload`, `reducer/facts/schema`, `internal/facts`,
 `internal/telemetry` and `internal/contract/truth`, and it never
 imports the parent `internal/reducer` package. The dependency runs the other
 way: the root keeps compatibility aliases in the sbom stanza of `compat_correlation.go`
@@ -62,7 +62,7 @@ reducer executions that run this handler remain covered by
 
 - **Do not import the reducer root from here.** If this package needs a symbol
   the root defines, the symbol is in the wrong place: hoist it to a shared-core
-  tier (`payloadcore` for generic helpers, `contract` for vocabulary) and leave
+  tier (`facts/payload` for generic helpers, `contract` for vocabulary) and leave
   a root alias, rather than reaching upward.
 - **`PayloadStrings` accepts both a scalar and a slice key** for the same
   logical field, because producers disagree about which they emit. Callers that

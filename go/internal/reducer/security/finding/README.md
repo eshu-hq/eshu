@@ -11,7 +11,7 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
 ## Contracts
 
 - **Strict Decode & Quarantine**: Every fact envelope decodes through
-  `schemadecode.DecodeCloudSecurityFinding`,
+  `schema.DecodeCloudSecurityFinding`,
   `DecodeCloudResourceVulnerabilityPosture`, `DecodeCloudTrustedAdvisorCheck`,
   `DecodeCloudTrustedAdvisorResource`, `DecodeAWSResource`, `DecodeAWSWarning`,
   or `DecodeAWSServiceAttempt`. Finding extraction preserves additive optional
@@ -19,7 +19,7 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   `user_name`) and `is_sample` onto `secfinding.Contribution` without
   fabricating `false` when unset. Invalid payloads (including undecodable
   `aws_resource` facts) quarantine with `input_invalid` through
-  `factdecode.PartitionDecodeFailures` and `factdecode.RecordQuarantinedFacts`
+  `decode.PartitionDecodeFailures` and `decode.RecordQuarantinedFacts`
   without poisoning valid records; an unsupported schema major fails the work
   item. An `aws_warning` or `aws_service_attempt` whose `service_kind` names no
   covered service, or on a dedicated scope another service, is skipped before
@@ -211,7 +211,7 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   `exposure_tier = ""`; the posture upsert never rewrites `exposure_tier` or
   `open_internet_ports` on conflict. When `Handler.PostureExposureProjector`
   is wired (the locally declared `PostureExposureProjector` interface, which
-  `internetexposure.GraphPostureExposureProjector` satisfies), the handler
+  `exposure.GraphPostureExposureProjector` satisfies), the handler
   calls it once per distinct `(account_id, region)` of the committed,
   non-superseded posture write, so exposure the graph derived first still
   reaches new posture rows. A projection error fails the work item for retry;
@@ -221,12 +221,12 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
 - **Incident Correlation**: when `Handler.IncidentCorrelation` is
   wired, the handler re-resolves `TRIGGERED_BY_FINDING` for the GuardDuty
   and Security Hub rows it just wrote, through the bridge projector in
-  `reducer/incidentfinding`. A correlation error fails the work item.
+  `reducer/incident/finding`. A correlation error fails the work item.
 
 ## Telemetry
 
 Emits root span `telemetry.SpanReducerCloudSecurityFindingMaterialization`,
-`FactDecode` quarantine metrics via `factdecode.RecordQuarantinedFacts`, the
+`FactDecode` quarantine metrics via `decode.RecordQuarantinedFacts`, the
 `eshu_dp_cloud_security_finding_slice_skipped_warnings_total` counter (label
 `service`, `trustedadvisor` included) for covered-service warnings a
 dedicated scope kept out of a pass, the

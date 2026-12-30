@@ -27,7 +27,7 @@
 // derived, ambiguous, unresolved, and rejected decisions so downstream
 // domains (supply_chain_impact) can see both truth and suppressed evidence.
 // A cross-scope join runs behind the #5709 producer-readiness floor
-// ([crossscope.CheckProducerReadinessBeforeLoadWithLedger]): a correlation
+// ([scope.CheckProducerReadinessBeforeLoadWithLedger]): a correlation
 // that would otherwise run before the container_image_identity scope
 // activates defers instead of writing a durable "no answer." The wait is
 // anchored on the shared readiness-wait ledger, so the bound survives
@@ -35,14 +35,14 @@
 //
 // This package imports [github.com/eshu-hq/eshu/go/internal/reducer/contract]
 // (the dependency-neutral domain/intent/result vocabulary),
-// [github.com/eshu-hq/eshu/go/internal/reducer/crossscope] (the shared
-// cross-scope readiness floor), [github.com/eshu-hq/eshu/go/internal/reducer/factdecode]
+// [github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope] (the shared
+// cross-scope readiness floor), [github.com/eshu-hq/eshu/go/internal/reducer/facts/decode]
 // (quarantine partitioning and telemetry recording),
-// [github.com/eshu-hq/eshu/go/internal/reducer/factload] (the scoped fact
-// loader), [github.com/eshu-hq/eshu/go/internal/reducer/factwrite] (batched
-// fact-row inserts), [github.com/eshu-hq/eshu/go/internal/reducer/payloadcore]
+// [github.com/eshu-hq/eshu/go/internal/reducer/facts/load] (the scoped fact
+// loader), [github.com/eshu-hq/eshu/go/internal/reducer/facts/write] (batched
+// fact-row inserts), [github.com/eshu-hq/eshu/go/internal/reducer/facts/payload]
 // (deref/trim/convert helpers), and
-// [github.com/eshu-hq/eshu/go/internal/reducer/schemadecode] (the typed-payload
+// [github.com/eshu-hq/eshu/go/internal/reducer/facts/schema] (the typed-payload
 // decode seam), plus [github.com/eshu-hq/eshu/go/internal/facts] and the
 // generated sdk/go/factschema/cicdrun/v1 package. It must never import the
 // parent reducer package or a sibling domain-family subpackage, so the

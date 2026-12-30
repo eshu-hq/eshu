@@ -205,16 +205,16 @@ Exported constants:
   root spelling) — the semantic fallback labels shared by zero-value runner
   configs and the production process-unique owner loader. Each label is defined
   once, in its runner's package, so the two paths cannot drift.
-- `RepoRefreshIntentType` — `sharedintent/refresh.go:25`, with a root alias — the
+- `RepoRefreshIntentType` — `intents/shared/model/refresh.go:25`, with a root alias — the
   `intent_type` payload value a repo-wide refresh intent carries. Exported
   because the graph-write side reads it back rather than keeping its own copy:
   `storage/cypher`'s rationale retract selects whole-scope repositories by
   matching it, and a drifted copy there would match nothing, silently stop the
   whole-scope retract, and leave stale EXPLAINS edges with no error and no dead
   letter.
-- `RepoWideRetractDomains()` — `sharedintent/refresh.go:195`, with a root
+- `RepoWideRetractDomains()` — `intents/shared/model/refresh.go:195`, with a root
   forwarder — the sorted set of domains whose retract the per-repo refresh
-  intent owns, read from the same map `sharedintent.DomainHasRepoWideRetract`
+  intent owns, read from the same map `model.DomainHasRepoWideRetract`
   uses. Exported for the same
   reason as the constant above: `storage/cypher` keeps its own table splitting
   these domains into the narrowed and un-narrowed halves of the whole-scope
@@ -240,7 +240,7 @@ Domain and intent helpers:
 
 - `ParseDomain(raw)` — `domain.go:24`.
 - `IsRetryable(err)` — `intent.go:127`.
-- `gpphase.PhaseRepairsFromStates` — `gpphase/repair.go`.
+- `readiness.PhaseRepairsFromStates` — `intents/readiness/repair.go`.
 - `ExtractOverlayEnvironments` — `projection.go:207` — the four directory-pattern
   regexes (`overlays/<env>/`, `env|environments/<env>/`, `inventory/<env>`,
   `group_vars/<env>`).
@@ -286,9 +286,9 @@ Domain and intent helpers:
 Spans emitted:
 
 - `SpanReducerRun` — wraps each `executeWithTelemetry` call
-  (`service.go:308`).
+  (`engine/service.go`).
 - `SpanCanonicalWrite` — wraps each `processPartitionWithTelemetry`
-  call in `SharedProjectionRunner` (`shared_projection_runner.go:284`).
+  call in `SharedProjectionRunner` (`intents/shared/worker/runner.go`).
 
 Metrics are prefixed `eshu_dp_` and span every domain: per-intent duration and
 status (`reducer_run_duration_seconds`, `reducer_executions_total`), queue
@@ -310,7 +310,7 @@ values each counter carries.
 ## Gotchas / invariants
 
 - **This package's tests read shell files outside `go/`** —
-  `ifa_family_registry_parse_test.go` resolves
+  `ifa_family_registry_test.go` resolves
   `scripts/lib/ifa_family_registry/rows/` through `runtime.Caller` and parses
   the committed shell rows, binding each family's declared `blocker_kind` and
   `wait_key` to the real handler's write shape. Renaming or moving that
@@ -378,7 +378,7 @@ values each counter carries.
   absent edge fails the run (non-counting while an endpoint is absent,
   counting `deployable_unit_edge_write_unverified` when both exist).
 - **The own gate is bounded by its producer** — when the own relationship
-  generation is inactive, `crossrepo.EvaluateOwnGate` reads the newest
+  generation is inactive, `repo.EvaluateOwnGate` (`workload/cross/repo`) reads the newest
   `deployment_mapping` row of the same scope generation
   (`ResolutionProducerLookup`) and its `relationship_generations` status. A
   live, superseded, or succeeded producer, a scope that moved on, or a
@@ -387,7 +387,7 @@ values each counter carries.
   bound, now naming the producer. A dead-lettered producer returns the
   counting `*_producer_dead_lettered` class, so the retry budget dead-letters
   the consumer. Only when neither the producer row nor the generation row
-  exists does it defer for `crossscope.ProducerReadinessMaxWait`, then count in
+  exists does it defer for `scope.ProducerReadinessMaxWait` (`engine/cross/scope`), then count in
   `*_producer_missing`. When the producer later activates the generation, the
   activation transaction reopens those dead letters (storage/postgres
   `RelationshipStore`); one still dead-lettered while the generation is active
@@ -407,8 +407,8 @@ values each counter carries.
   waiting at attempt 3 on its own and writes, so that attempt succeeds. At the default budget
   of 3 the wait never fails; it fails only when the budget is 1 or 2.
 - **Phase publications and graph writes are not atomic** — if a graph write
-  commits but the phase publication fails, `gpphase.PhaseRepairQueue`
-  captures the retry.
+  commits but the phase publication fails, `readiness.PhaseRepairQueue`
+  (`intents/readiness`) captures the retry.
 - **Container image identity is digest-first and active-set authoritative** —
   only explicit digests or single-tag-to-digest matches enter a complete,
   immutable digest-v3 support set. Publication atomically moves the scope's
@@ -432,10 +432,10 @@ SecurityGroup/IAM graph projections.
 ## Where a new helper goes
 
 A generic helper — a payload accessor, a string normalizer, a scope or identity
-derivation — belongs in `payloadcore`, not in this directory. "Generic" means it
+derivation — belongs in `facts/payload`, not in this directory. "Generic" means it
 would still be meaningful with the family whose file it sits in deleted. Adding
 one here is how this root regrew: `firstNonBlank`, `boolPayload` and
-`ociRepositoryID` spent their lives inside `container_image_identity_registry.go`
+`ociRepositoryID` spent their lives inside the container-image registry code
 while a dozen unrelated families called them, and a filename-based survey could
 not see it.
 
@@ -444,16 +444,16 @@ with the family even when several families read it.
 
 The exception is a symbol with real consumers on BOTH sides of a family
 boundary. A family may never import this root, so a shape the root and a family
-both need has to live below both: `iampolicy` holds the IAM permission-statement
-and grant vocabulary the `iamescalation` and `iamcan` families share, and
-`cloudjoin` holds the CloudResource join index and node uid the AWS
-relationship, security-group, `iamescalation` and `iamcan` families all resolve
+both need has to live below both: `aws/iam/policy` holds the IAM permission-statement
+and grant vocabulary the `aws/iam/escalation` and `aws/iam/permissions` families share, and
+`aws/endpoint/join` holds the CloudResource join index and node uid the AWS
+relationship, security-group, `aws/iam/escalation` and `aws/iam/permissions` families all resolve
 against. Neither is a dumping ground: a helper only one side uses
 belongs on that side.
 
-Decode-failure classification and per-fact quarantine belong in `factdecode`.
-The per-fact-kind `decode*` seams belong in `schemadecode`: they import the
-per-domain `factschema` packages, which `factdecode`'s import budget excludes.
+Decode-failure classification and per-fact quarantine belong in `facts/decode`.
+The per-fact-kind `decode*` seams belong in `facts/schema`: they import the
+per-domain `factschema` packages, which `facts/decode`'s import budget excludes.
 An earlier rule sent each to "the family that owns that kind", but measured, most
 have no single owner — the ci.run seams are called from both ci_cd_run
 correlation and container-image identity, the codegraph seams from five families
@@ -461,11 +461,11 @@ correlation and container-image identity, the codegraph seams from five families
 shell_exec). A seam is named for the fact kind it decodes, not for an owner.
 
 Reading the facts for one scope generation, and classifying whether a failed
-read should retry, belong in `factload`. Per-domain fact-kind filtering on top
+read should retry, belong in `facts/load`. Per-domain fact-kind filtering on top
 of that read stays with the calling family. A batched fact write — the row
 shape, the statement fragments, chunking, and last-write-wins deduplication by
-fact ID — belongs in `factwrite`; a domain's own admission or classification
-logic stays with the family even when it calls into `factwrite` to publish.
+fact ID — belongs in `facts/write`; a domain's own admission or classification
+logic stays with the family even when it calls into `facts/write` to publish.
 
 ## Related docs
 

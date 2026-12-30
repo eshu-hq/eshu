@@ -61,7 +61,7 @@ sites, not inferred):
 
 Moving the whole `packagesource` family would drag the handler's ~650 lines
 along to deliver these ~65. The two
-`internal/reducer/servicecatalog` files moved out of the flat root under
+`internal/reducer/catalog/service` files moved out of the flat root under
 issue and import this package directly rather than through a root
 forwarder; `exactPackageSourceURLMatch`/`normalizePackageSourceExactURL`
 (real `net/url` normalization logic, not a forwarder) moved from

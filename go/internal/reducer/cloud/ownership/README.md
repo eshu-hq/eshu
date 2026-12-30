@@ -10,7 +10,7 @@ deterministic, tiered derived provenance edges (`:DERIVED_OWNED_BY`), mirroring
 admitted ECR ownership onto matching `:OciRegistryRepository` nodes when
 present.
 
-Exact `:BUILT_FROM` provenance (`internal/reducer/containerimage`) is never
+Exact `:BUILT_FROM` provenance (`internal/reducer/container/image/identity`) is never
 modified or weakened.
 
 ## Correlation Tiers & Confidence

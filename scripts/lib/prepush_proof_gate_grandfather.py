@@ -88,10 +88,12 @@ def grandfathered_live_tests(
         preexisting = {r: o for r, o in preexisting.items() if r not in renamed or r in keep_renamed}
     ls_res = subprocess.run(
         ["git", "-C", repo_dir, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
-         "ls-tree", "--name-only", merge_base, f"{inventory_dir}/", f"{live_tests_dir}/"],
-        capture_output=True, text=True, check=False,
+         "ls-tree", "--name-only", merge_base, f"{inventory_dir}/", f"{live_tests_dir}/", contention_inventory],
+        capture_output=True, text=True, check=False, env=git_env_fn(),
     )
-    ls_lines = [ln.strip() for ln in ls_res.stdout.splitlines() if ln.strip()] if ls_res.returncode == 0 else []
+    if ls_res.returncode != 0:
+        return set()
+    ls_lines = [ln.strip() for ln in ls_res.stdout.splitlines() if ln.strip()]
     inv_files = sorted(ln for ln in ls_lines if ln.startswith(f"{inventory_dir}/") and ln.endswith(".json"))
     rd_files = sorted(
         ln for ln in ls_lines
@@ -99,30 +101,41 @@ def grandfathered_live_tests(
         and posixpath.basename(ln).startswith(("live-tests-readiness.", "live-tests-readiness-"))
         and ln.endswith(".generated.yaml")
     )
+    has_contention = contention_inventory in ls_lines
     meta = batch_fn(repo_dir, [f"{merge_base}:{p}" for p in [*inv_files, pr_workflow_spec, contention_inventory, *rd_files]])
     base_inv, base_canonical = set(), set()
     for inv_rel in inv_files:
         raw = meta.get(f"{merge_base}:{inv_rel}")
-        if raw:
-            try:
-                data = json.loads(raw)
-                if isinstance(data, dict):
-                    base_inv.update(data.keys())
-            except ValueError:
-                pass
+        if raw is None:
+            return set()
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            return set()
+        if not isinstance(data, dict):
+            return set()
+        base_inv.update(data.keys())
     wf_raw = meta.get(f"{merge_base}:{pr_workflow_spec}")
-    base_wf = parse_workflow_fn(wf_raw) if wf_raw is not None else set()
+    if wf_raw is None:
+        return set()
+    base_wf = parse_workflow_fn(wf_raw)
     c_raw = meta.get(f"{merge_base}:{contention_inventory}")
-    if c_raw:
+    if has_contention:
+        if c_raw is None:
+            return set()
         try:
             c_data = json.loads(c_raw)
-            if isinstance(c_data, dict):
-                base_canonical.update(c_data.keys())
         except ValueError:
-            pass
+            return set()
+        if not isinstance(c_data, dict):
+            return set()
+        base_canonical.update(c_data.keys())
     for rd_rel in rd_files:
+        rd_raw = meta.get(f"{merge_base}:{rd_rel}")
+        if rd_raw is None:
+            return set()
         cur = ""
-        for ln in (meta.get(f"{merge_base}:{rd_rel}") or "").splitlines():
+        for ln in rd_raw.splitlines():
             s = ln.strip()
             if s.startswith("- file:"):
                 cur = s[7:].strip().strip("'\"")

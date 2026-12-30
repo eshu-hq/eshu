@@ -11,11 +11,11 @@ See `doc.go` for the package contract.
 
 ## Dependencies
 
-- Depends on leaf reducer contracts (`contract`, `payloadcore`, `gpphase`,
-  `sharedintent`, `factload`, `factdecode`, `schemadecode`, `workload/handle`,
-  `workload/retract`, `workload/cloud/gcp`, `awscloud`) and
+- Depends on leaf reducer contracts (`contract`, `facts/payload`, `intents/readiness`,
+  `intents/shared/model`, `facts/load`, `facts/decode`, `facts/schema`, `workload/handle`,
+  `workload/retract`, `workload/cloud/gcp`, `aws/cloud`) and
   `go/internal/reducer/cloud`.
-- Never imports `go/internal/reducer`, `correlation`, `codedep`, or `registry`.
+- Never imports `go/internal/reducer`, `correlation`, `code/dependency`, or `registry`.
 - Update `fact_bindings.go` and regenerate `specs/fact-kind-registry.v1.yaml`
   when fact-kind consumption changes.
 
@@ -25,4 +25,4 @@ See `doc.go` for the package contract.
   deployment-source guard deferral metrics, and structured logs via
   `internal/telemetry` and `pkg/log`.
 - Publishes repo-workload and API-endpoint repo-path presence rows via
-  `gpphase`.
+  `intents/readiness`.

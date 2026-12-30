@@ -41,10 +41,10 @@ CloudResource uid.
 
 ## Package boundary
 
-Imports point strictly downward. This package reaches `reducer/cloudjoin`
+Imports point strictly downward. This package reaches `reducer/aws/endpoint/join`
 (the sibling-target loader port only), `reducer/contract`,
-`reducer/factdecode`, `reducer/factload`, `reducer/factwrite`, `reducer/gpphase`,
-`reducer/payloadcore`, `reducer/schemadecode`, `internal/facts`,
+`reducer/facts/decode`, `reducer/facts/load`, `reducer/facts/write`, `reducer/intents/readiness`,
+`reducer/facts/payload`, `reducer/facts/schema`, `internal/facts`,
 `internal/telemetry`, and `internal/truth`, and it never imports the parent
 `internal/reducer` package. The dependency runs the other way: the root keeps
 compatibility aliases in the obscoverage stanza of `compat_cloud.go` so its own callers
@@ -56,22 +56,22 @@ they have consumers on both sides of the boundary:
 - `ProjectedSourceLedger` (the source-uid ledger interface AWS/Azure/GCP/
   security-group edge writers also implement against) and
   `sourceUIDsFromRowsByKey` (the generic row-key extraction helper those same
-  writers share) moved to `reducer/contract` and `reducer/payloadcore`
+  writers share) moved to `reducer/contract` and `reducer/facts/payload`
   respectively.
 - `joinModeARN` / `joinModeBareID` / `joinModeCorrelationAnchor` (the AWS
   relationship edge join_mode enum this package's resolution_mode reuses
   verbatim) moved to `reducer/contract`.
 - `cloudResourceUID` (the stable CloudResource node identity every
   cloud-provider materialization family computes) moved to
-  `reducer/payloadcore`.
+  `reducer/facts/payload`.
 - The canonical single-row fact-insert SQL (`canonicalReducerFactInsertQuery`)
-  moved to `reducer/factwrite` as `SingleInsertQuery`, alongside the existing
+  moved to `reducer/facts/write` as `SingleInsertQuery`, alongside the existing
   batch-insert query fragments.
-- `gpphase.KeyFromScope` is new: this package only reads readiness (calls
+- `readiness.KeyFromScope` is new: this package only reads readiness (calls
   `ReadinessLookup` with a key), never publishes it, so it needs the identity
   the root's `graphProjectionPhaseStateForIntent` constructs without the
   `PhaseState`/publisher machinery that deliberately stays at root (see
-  `gpphase`'s own doc.go). The root helper now calls the same function, so the
+  `intents/readiness`'s own doc.go). The root helper now calls the same function, so the
   two call sites cannot drift.
 
 ## Telemetry
@@ -108,8 +108,8 @@ executions that run either handler remain covered by
 
 - **Do not import the reducer root from here.** If this package needs a
   symbol the root defines, the symbol is in the wrong place: hoist it to a
-  shared-core tier (`payloadcore` for generic helpers, `contract` for
-  vocabulary, `gpphase` for graph-projection-readiness identity) and leave a
+  shared-core tier (`facts/payload` for generic helpers, `contract` for
+  vocabulary, `intents/readiness` for graph-projection-readiness identity) and leave a
   root alias, rather than reaching upward.
 - **The correlation handler never writes a COVERS graph edge, even for exact
   matches.** `ObservabilityCoverageCorrelationDecision` is provenance-only

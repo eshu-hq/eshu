@@ -24,7 +24,7 @@ workflow-image `BUILT_FROM` provenance-edge projection.
 **Does not own:** the container-image identity domain itself
 (`ContainerImageIdentityHandler` and its writer, in `internal/reducer/container/image/identity`)
 — this package only reads its published `reducer_container_image_identity`
-facts across scopes, behind the `crossscope` readiness floor. The
+facts across scopes, behind the `engine/cross/scope` readiness floor. The
 `ContainerImageProvenanceEdgeWriter` port itself is shared, not
 root-owned: its canonical definition now lives in
 `internal/reducer/contract/provenance_edges.go` — the reducer-root type-alias
@@ -33,7 +33,7 @@ cloud bucket; callers name `container/image/identity`/`reducercontract` directly
 Dependencies below. Also does not own the
 `supply_chain_impact` domain that reads this package's canonical
 `reducer_ci_cd_run_correlation` facts, or the cross-scope
-producer-readiness floor and dependency catalog themselves (`crossscope`,
+producer-readiness floor and dependency catalog themselves (`engine/cross/scope`,
 shared with `supply_chain_impact`).
 
 ## Exported surface
@@ -60,15 +60,15 @@ concrete `PostgresCICDRunCorrelationWriter` (`main.go`).
 `internal/reducer/contract` (the `Intent`/`Result`/`Domain` shapes plus the
 `ContainerImageIdentityFactKind` and
 `CICDRunCorrelationEnvironmentEvidenceDeployEvent`/`Declared` vocabulary,
-aliased `reducercontract`), `internal/reducer/crossscope` (the
-cross-scope producer-readiness floor), `internal/reducer/factdecode`
+aliased `reducercontract`), `internal/reducer/engine/cross/scope` (the
+cross-scope producer-readiness floor), `internal/reducer/facts/decode`
 (quarantine partitioning and telemetry recording),
-`internal/reducer/factload` (the scoped fact loader),
-`internal/reducer/factwrite` (batched fact-row inserts),
-`internal/reducer/payloadcore` (deref/trim/convert helpers),
+`internal/reducer/facts/load` (the scoped fact loader),
+`internal/reducer/facts/write` (batched fact-row inserts),
+`internal/reducer/facts/payload` (deref/trim/convert helpers),
 `internal/storage/postgres/facts/payload` (exact-int64 fact payload
 decoding for stored correlation payloads),
-`internal/reducer/schemadecode` (the typed-payload decode seam for the seven
+`internal/reducer/facts/schema` (the typed-payload decode seam for the seven
 `ci.*` fact kinds), `internal/facts`, `internal/env/model`,
 `internal/telemetry`, `internal/truth`, and the generated
 `sdk/go/factschema/cicdrun/v1` package. No dependency on the reducer root,
@@ -79,7 +79,7 @@ One root-owned interface this package's handler needs
 shared with `container_image_identity`) moved to
 `internal/reducer/contract/provenance_edges.go` in the same change: it is a genuine two-family shared contract, not owned by either
 family alone, so it was hoisted to `contract` — the same reasoning
-`crossscope`'s own README documents for the readiness floor — rather than
+`engine/cross/scope`'s own README documents for the readiness floor — rather than
 re-declared locally. The reducer-root `ContainerImageProvenanceEdgeWriter`
 type alias (`container_image_provenance_edges.go`) was retired with the
 cloud bucket; callers name `reducercontract.ContainerImageProvenanceEdgeWriter`
@@ -100,12 +100,12 @@ both the exact `log_url` run link and the sha fallback),
 (`Instruments.ProvenanceEdges`, the workflow-image `BUILT_FROM` submission
 counter, domain-tagged with `CICDWorkflowImageBuiltFromEvidenceSource`),
 `eshu_dp_reducer_input_invalid_facts_total{domain, fact_kind}` (a malformed
-required field quarantined through `factdecode.RecordQuarantinedFacts`),
+required field quarantined through `decode.RecordQuarantinedFacts`),
 `Result.SubSignals["input_invalid_facts"]`, and the standard
 `eshu_dp_reducer_executions_total` / `eshu_dp_reducer_run_duration_seconds` /
 `eshu_dp_postgres_query_duration_seconds` for handler and writer execution.
 A cross-scope deferral additionally emits one structured log line via
-`crossscope.LogProducerNotReadyDefer` (owned by that package, unchanged by
+`scope.LogProducerNotReadyDefer` (owned by that package, unchanged by
 this move). All of the above are unchanged by this move: same metric names,
 same emission sites, only the package that owns the code moved.
 
@@ -168,11 +168,11 @@ identical.
   path has the same guard, and the read-model projector already skipped
   blank names.
 - **The cross-scope readiness signal is sampled BEFORE the cross-scope load,
-  never after.** `Handle` calls `crossscope.CheckProducerReadinessBeforeLoad`
+  never after.** `Handle` calls `scope.CheckProducerReadinessBeforeLoad`
   with `readinessSampledAt` taken before `loadActiveCICDRunCorrelationFacts`
   runs; sampling after would let a producer generation activate in the
   window and the handler would durably write an empty correlation nothing
-  later repairs. See `crossscope`'s own README for the full ordering
+  later repairs. See `engine/cross/scope`'s own README for the full ordering
   argument this package's `Handle` implements.
 - **`ProjectCICDWorkflowImageBuiltFromEdges` and
   `CICDWorkflowImageBuiltFromEvidenceSource` are exported only because the

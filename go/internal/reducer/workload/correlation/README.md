@@ -10,9 +10,9 @@ See `doc.go` for the package contract.
 
 ## Dependencies
 
-- Depends on leaf reducer contracts (`contract`, `payloadcore`, `gpphase`,
-  `sharedintent`, `factload`, `factdecode`, `schemadecode`, `workload/retract`,
-  `workload/cross/repo`, `admissiondecision`, `code/value/affected`) and lower-layer
+- Depends on leaf reducer contracts (`contract`, `facts/payload`, `intents/readiness`,
+  `intents/shared/model`, `facts/load`, `facts/decode`, `facts/schema`, `workload/retract`,
+  `workload/cross/repo`, `engine/admission/decision`, `code/value/affected`) and lower-layer
   reducer subpackages (`cloud`, `code/dependency`, `workload`).
 - Never imports `go/internal/reducer` or `go/internal/reducer/registry`.
 - Update `fact_bindings.go` and regenerate `specs/fact-kind-registry.v1.yaml`

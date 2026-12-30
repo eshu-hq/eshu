@@ -66,7 +66,7 @@ Code `CALLS`/`REFERENCES` edges use `resolution_method` instead; never compare n
 
 ### In-Tree Package Manifest Dependencies
 
-First-party manifest dependencies resolve directly to `DEPENDS_ON` edges (`TierReference` `0.88`, `evidence_source = "projection/manifest-dependencies"`) via `go/internal/reducer/manifestdep` during `code_import_repo_edge`:
+First-party manifest dependencies resolve directly to `DEPENDS_ON` edges (`TierReference` `0.88`, `evidence_source = "projection/manifest-dependencies"`) via `go/internal/reducer/packages/manifest` during `code_import_repo_edge`:
 
 | `EvidenceKind` | Manifest | `source_tool` | Normalization and exclusions |
 | --- | --- | --- | --- |
@@ -103,7 +103,7 @@ Per-signal confidence priors live in two overridable registries (`WithOverrides(
 
 ## Tag Taxonomy Seam
 
-Tags are source evidence until reducer correlation admits stronger truth (`go/internal/reducer/tags`). Today the package provides the seam — `Normalizer`, `ObservationBatch`/`ObservedResource`/`NormalizedResource`/`NormalizationResult`, `DefaultRuntimeContract` (`normalizer` component, `cloud_resource_uid` keyspace), and `PublishNormalizationResult` (publishing `(cloud_resource_uid, canonical_nodes_committed)` via `gpphase.PhasePublisher`) — without a concrete alias pack, override schema, tag-distribution fact family, or `/admin/status` `tag_taxonomy` block. Raw tag keys/values stay source evidence, normalized tags stay derived with provenance, `Name` tags/resource names cannot admit workload/owner/service/environment truth alone, missing scans are coverage gaps (not negative evidence), and raw tag values never enter metric labels.
+Tags are source evidence until reducer correlation admits stronger truth (`go/internal/reducer/cloud/tags`). Today the package provides the seam — `Normalizer`, `ObservationBatch`/`ObservedResource`/`NormalizedResource`/`NormalizationResult`, `DefaultRuntimeContract` (`normalizer` component, `cloud_resource_uid` keyspace), and `PublishNormalizationResult` (publishing `(cloud_resource_uid, canonical_nodes_committed)` via `readiness.PhasePublisher`) — without a concrete alias pack, override schema, tag-distribution fact family, or `/admin/status` `tag_taxonomy` block. Raw tag keys/values stay source evidence, normalized tags stay derived with provenance, `Name` tags/resource names cannot admit workload/owner/service/environment truth alone, missing scans are coverage gaps (not negative evidence), and raw tag values never enter metric labels.
 
 ## Runtime Topology, Graph Readiness, and Stories
 

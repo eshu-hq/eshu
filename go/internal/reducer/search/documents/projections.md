@@ -146,7 +146,7 @@ Search documents are derived retrieval evidence; this domain performs no graph
 write. the persisted index path adds no SQL statement,
 queue, graph write, worker knob, or high-cardinality metric label; it records
 OpenTelemetry signals from existing `ExecContext` results and the same SQL
-shape. `go test ./internal/reducer/eshusearch -run
+shape. `go test ./internal/reducer/search/documents -run
 'TestWriteEshuSearchDocumentsRecordsSearchIndexTelemetry|TestWriteEshuSearchDocumentsRecordsSearchIndexErrors'
 -count=1` and `go test ./internal/telemetry -run
 'TestSearchIndexInstrumentsRecordBoundedLabels|TestSpanNames' -count=1`.
@@ -166,7 +166,7 @@ the current generation-clear lifecycle normally records term removal under
 `operation` label so dashboards can separate `document_upsert`, `term_refresh`,
 `term_upsert`, `document_retire`, `stats_upsert`, `page_total`, and
 `finalize_total` without scope, generation, document, path, or term labels.
-`go test ./internal/reducer/eshusearch -run TestWriteEshuSearchDocumentsReportsSubphaseTimings -count=1`
+`go test ./internal/reducer/search/documents -run TestWriteEshuSearchDocumentsReportsSubphaseTimings -count=1`
 fails without the timing fields and passes once every active write subphase
 reports a positive duration in a delayed fake-DB proof.
 
@@ -180,7 +180,7 @@ in the term write. During those writes Postgres reported active `WALInsert`,
 The term writer now relies on the page-level refresh delete plus reducer queue
 same-scope conflict fencing and inserts refreshed term rows without PostgreSQL's
 `ON CONFLICT DO UPDATE` path.
-`go test ./internal/reducer/eshusearch -run TestWriteEshuSearchDocumentsTermInsertAvoidsConflictUpdate -count=1`
+`go test ./internal/reducer/search/documents -run TestWriteEshuSearchDocumentsTermInsertAvoidsConflictUpdate -count=1`
 fails if the term insert reintroduces conflict-update churn after the refresh
 delete.
 
@@ -237,7 +237,7 @@ the builder. Postgres checks those tokens again when each metadata and value
 batch is written, so a delayed worker cannot overwrite a newer build after
 ownership changes.
 
-SearchVectorBuildRunner Evidence: `go test ./internal/reducer/searchvector -run
+SearchVectorBuildRunner Evidence: `go test ./internal/reducer/search/vectors -run
 TestSearchVectorBuildRunner -count=1` proves bounded pending-scope
 consumption, per-scope build calls, failure continuation with joined errors,
 and dependency validation. `go test ./internal/reducer -run
@@ -251,9 +251,9 @@ duration, and `failure_class=search_vector_build_error` when a pending scan or
 build fails.
 `go test ./internal/search/engine
 ./internal/search/vector ./internal/storage/postgres ./internal/reducer
-./internal/reducer/searchvector ./cmd/reducer -count=1` covers per-document
+./internal/reducer/search/vectors ./cmd/reducer -count=1` covers per-document
 provider policy admission and disabled metadata convergence without reducing
-runner concurrency. `./internal/reducer/searchvector` is listed explicitly
+runner concurrency. `./internal/reducer/search/vectors` is listed explicitly
 because `./internal/reducer` does not descend into child packages.
 
 ### Package relocation
@@ -371,12 +371,12 @@ mode gate. the post-build re-check and publish are a
 single bounded (`Limit: 1`) re-query plus one idempotent identity-keyed
 upsert, gated strictly after the existing `logResult`/`recordPhaseMetrics`
 calls with no change to build behavior, concurrency, or throughput; verified
-by `go test ./internal/reducer ./internal/reducer/searchvector
+by `go test ./internal/reducer ./internal/reducer/search/vectors
 ./internal/storage/postgres ./internal/query ./internal/query/semanticsearch
 ./cmd/reducer ./internal/mcp -race -count=1`.
 The `semanticsearch` path is listed explicitly because the two mode-gate tests
 cited just above moved there, and `./internal/query` does not descend
-into child packages; `./internal/reducer/searchvector` is listed explicitly
+into child packages; `./internal/reducer/search/vectors` is listed explicitly
 for the same reason after the `SearchVectorBuildRunner*` ready-publish tests
 cited above moved there -- without either, this No-Regression run
 stops covering the tests this section names.

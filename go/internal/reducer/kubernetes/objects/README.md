@@ -74,7 +74,7 @@ row.
 - Log `kubernetes live objects projection completed` with cluster, counts,
   `complete`, `superseded`, `prune_status`, `prune_fence_source`, and
   duration.
-- Quarantined facts also go through `factdecode.RecordQuarantinedFacts`
+- Quarantined facts also go through `decode.RecordQuarantinedFacts`
   (`eshu_dp_reducer_input_invalid_facts_total`) in the handler.
 
 ## Verification

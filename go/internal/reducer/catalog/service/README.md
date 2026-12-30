@@ -79,9 +79,9 @@ prefix is a historical artifact of the flat root, not a package boundary.
 ## Package boundary
 
 Imports point strictly downward. This package reaches `reducer/contract`,
-`reducer/factload`, `reducer/factdecode`, `reducer/factwrite`,
-`reducer/payloadcore`, `reducer/schemadecode`, `reducer/packages/source`,
-`reducer/crossscope` (the runtime fence's elapsed bound, and the
+`reducer/facts/load`, `reducer/facts/decode`, `reducer/facts/write`,
+`reducer/facts/payload`, `reducer/facts/schema`, `reducer/packages/source`,
+`reducer/engine/cross/scope` (the runtime fence's elapsed bound, and the
 cycle anchor its log line reports), `internal/facts`, `internal/relationships`, `internal/telemetry`,
 `internal/truth`, and the factschema SDK, and it never imports the parent
 `internal/reducer` package. The dependency runs the other way: the root keeps
@@ -161,7 +161,7 @@ producer row starts a fresh 30 minutes, and a second owner that reclaims an
 expired lease defers the catalog again.
 
 Facts rejected for a malformed payload feed the shared
-`eshu_dp_reducer_input_invalid_facts_total` counter through `factdecode`
+`eshu_dp_reducer_input_invalid_facts_total` counter through `facts/decode`
 instead of a family-specific one, and the reducer executions that run this
 handler stay covered by `eshu_dp_reducer_executions_total` and
 `eshu_dp_reducer_run_duration_seconds`. The service-materialization evidence
@@ -190,7 +190,7 @@ vulnerabilities) register no instrument of their own.
 
 - **Do not import the reducer root from here.** If this package needs a
   symbol the root defines, hoist it to a shared-core tier
-  (`payloadcore`/`contract`/`packages/source`/etc.) with a root forwarder,
+  (`facts/payload`/`contract`/`packages/source`/etc.) with a root forwarder,
   or — if the symbol is genuinely root-owned and shared by other still-in-root
   families — redeclare a structurally identical interface locally, the way
   `CorpusFencedResolvedRelationshipLoader` does here.

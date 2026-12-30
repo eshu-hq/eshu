@@ -12,8 +12,8 @@ graph write path.
 Extracted from the `internal/reducer` root as part of: the root registers, wires, and constructs every domain, so a family
 that lived in the root could never be imported by the root without a cycle.
 This family had exactly six symbols undefined outside the root, all with
-existing leaf owners (`internal/reducer/contract`, `internal/reducer/factwrite`,
-`internal/reducer/payloadcore`), so it needed no new hoist to become a
+existing leaf owners (`internal/reducer/contract`, `internal/reducer/facts/write`,
+`internal/reducer/facts/payload`), so it needed no new hoist to become a
 subpackage.
 
 ## Ownership boundary
@@ -63,9 +63,9 @@ same change that moved the files.
 
 `internal/reducer/contract` for `Intent`, `Result`, and
 `ResultStatusSucceeded` (the reducer root only aliases these under its own
-names). `internal/reducer/factwrite` for the writer's timestamp
+names). `internal/reducer/facts/write` for the writer's timestamp
 (`Now`) and collector-kind normalization (`CollectorKind`).
-`internal/reducer/payloadcore` for `UniqueSortedStrings`. Plus
+`internal/reducer/facts/payload` for `UniqueSortedStrings`. Plus
 `internal/facts`, `internal/search/docs`, and
 `internal/telemetry` for fact-row and search-term shapes, and the standard
 library / `database/sql` / OpenTelemetry for the Postgres writer and its spans.

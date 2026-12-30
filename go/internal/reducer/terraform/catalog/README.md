@@ -12,7 +12,7 @@ Implements `DomainTerraformCatalogProjection` (`terraform_catalog_projection`,
 - `extract.go`: deterministic extraction and primary-key deduplication from
   active `file` facts (`parsed_file_data`) and active
   `terraform_state_provider_binding` facts.
-- `handler.go`: `Handler` and `Definition()` wiring `factload.FactLoader`,
+- `handler.go`: `Handler` and `Definition()` wiring `load.FactLoader`,
   `Store` (`storage/postgres/terraform/catalog.Writer`), optional `tfstatebackend.Resolver`,
   telemetry counter `eshu_dp_terraform_catalog_declarations_projected_total`,
   and structured completion logs.

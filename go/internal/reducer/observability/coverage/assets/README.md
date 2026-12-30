@@ -27,8 +27,8 @@ See `doc.go` for the full contract.
 
 ## Dependencies
 
-Depends on `internal/facts`, `internal/reducer/factdecode`,
-`internal/reducer/schemadecode`, `internal/storage/postgres/observabilityassets`,
+Depends on `internal/facts`, `internal/reducer/facts/decode`,
+`internal/reducer/facts/schema`, `internal/storage/postgres/observabilityassets`,
 and `internal/telemetry`.
 
 ## Telemetry
@@ -36,11 +36,11 @@ and `internal/telemetry`.
 Emits `eshu_dp_observability_assets_rows_total{outcome}` (`projected`,
 `stale_skipped`, `deleted`, `pruned`, `quarantined`) and structured INFO log
 `observability assets projection completed`. Quarantined facts are returned for
-caller recording via `factdecode.RecordQuarantinedFacts`.
+caller recording via `decode.RecordQuarantinedFacts`.
 
 ## Gotchas / invariants
 
-- Every observability fact is decoded through `schemadecode.DecodeObservability*`;
+- Every observability fact is decoded through `schema.DecodeObservability*`;
   raw payload map lookups are forbidden.
 - A blocking coverage warning (`outcome=partial`) or any quarantined fact marks
   the projection incomplete so prior rows are never pruned on partial input.

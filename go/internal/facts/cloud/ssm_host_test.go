@@ -44,4 +44,7 @@ func TestSSMHostFactKindValues(t *testing.T) {
 	if SSMHostSchemaVersionV1 != "1.0.0" {
 		t.Fatalf("SSMHostSchemaVersionV1 = %q, want %q", SSMHostSchemaVersionV1, "1.0.0")
 	}
+	if got, want := SSMHostFamilyDeclaration.ReducerDir, "go/internal/reducer/aws/ssm/host"; got != want {
+		t.Fatalf("SSMHostFamilyDeclaration.ReducerDir = %q, want %q", got, want)
+	}
 }

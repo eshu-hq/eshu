@@ -133,7 +133,7 @@ gate; it lives at the root because it exercises root registration, not this
 package.
 
 **Cross-scope endpoint presence.** Before writing, the handler asks
-`gpphase.EndpointPresenceLookup` whether every `KubernetesWorkload` and
+`readiness.EndpointPresenceLookup` whether every `KubernetesWorkload` and
 `CloudResource` uid its edges reference (including the bridge edges' source
 `CloudResource`) is already committed. If any is missing
 it returns a retryable error classified `SecretsIAMEndpointNotReadyFailureClass`
@@ -144,8 +144,8 @@ lookup disables the gate.
 ## Package boundary
 
 Imports point strictly downward. This package reaches `reducer/contract`,
-`reducer/factdecode`, `reducer/factload`, `reducer/factwrite`,
-`reducer/gpphase`, `reducer/payloadcore`, `reducer/schemadecode`,
+`reducer/facts/decode`, `reducer/facts/load`, `reducer/facts/write`,
+`reducer/intents/readiness`, `reducer/facts/payload`, `reducer/facts/schema`,
 `internal/clock` (the trust-chain handler's optional `Clock` for phase
 durations; nil falls back to the system clock), `internal/facts`,
 `internal/graph/edgetype`, `internal/telemetry`,
@@ -158,13 +158,13 @@ compile unchanged.
 Three symbols the root used to own moved down to a shared tier so both sides can
 name them:
 
-- `payloadcore.CloudResourceUID` — the canonical `CloudResource` node identity.
+- `payload.CloudResourceUID` — the canonical `CloudResource` node identity.
   The AWS and Azure resource materializers and this family's IAM-role resolver
   must all produce the same uid, or the `SECRETS_IAM_ASSUMES_IAM_ROLE` edge
   points at a node nothing else writes.
-- `factwrite.SingleInsertQuery` — the shared single-row fact upsert this
+- `write.SingleInsertQuery` — the shared single-row fact upsert this
   family's writer issues.
-- `gpphase.EndpointPresenceLookup` — the read half of the endpoint-presence
+- `readiness.EndpointPresenceLookup` — the read half of the endpoint-presence
   primitive. The write half (`EndpointPresenceRow`, `EndpointPresenceWriter`)
   stays at the root with the materializers that publish presence.
 
@@ -213,8 +213,8 @@ alone; `skip_reason` is what separates them.
 
 - **Do not import the reducer root from here.** If this package needs a symbol
   the root defines, the symbol is in the wrong place: hoist it to a shared-core
-  tier (`payloadcore` for generic helpers and identity, `contract` for
-  vocabulary, `gpphase` for readiness shapes) and leave a root forwarder,
+  tier (`facts/payload` for generic helpers and identity, `contract` for
+  vocabulary, `intents/readiness` for readiness shapes) and leave a root forwarder,
   rather than reaching upward.
 - **`SecretsIAMEndpointNotReadyFailureClass` is a storage contract, not a Go
   identifier.** `internal/storage/postgres`' readiness claim gate matches the
@@ -222,7 +222,7 @@ alone; `skip_reason` is what separates them.
   than dead-letter. Changing the string without changing that query turns every
   deferral into a retry-budget burn.
 - **The IAM-role uid must match the AWS materializer's.** It is
-  `payloadcore.CloudResourceUID(account_id, region, "aws_iam_role", role_arn)`,
+  `payload.CloudResourceUID(account_id, region, "aws_iam_role", role_arn)`,
   a hash, not a readable ARN. Any drift between this family and the AWS
   resource materializer produces an edge to a node that never gets written, and
   nothing fails loudly.
@@ -231,7 +231,7 @@ alone; `skip_reason` is what separates them.
   endpoints. That is a deliberate opt-out, not a default to rely on.
 - **Blank join keys are rejected, not defaulted.** A whitespace-only service
   account join key, a missing Vault role join key or a missing GCP email digest
-  quarantines that fact through `factdecode` rather than producing a chain
+  quarantines that fact through `facts/decode` rather than producing a chain
   keyed on the empty string, which would join everything to everything.
 
 ## Related docs

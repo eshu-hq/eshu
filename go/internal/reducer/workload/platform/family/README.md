@@ -45,7 +45,7 @@ fact write and cross-repo resolution only.
 ## Package boundary
 
 Imports point strictly downward. This package reaches `reducer/contract`,
-`reducer/factwrite`, `reducer/gpphase`, `reducer/payloadcore`, `internal/facts`
+`reducer/facts/write`, `reducer/intents/readiness`, `reducer/facts/payload`, `internal/facts`
 and `pkg/log`, and it never imports the parent `internal/reducer` package. The
 dependency runs the other way: the root keeps compatibility aliases in
 the platform stanza of `compat_cloud.go` (plus `intent.go` for the fact-kind constant) so its own

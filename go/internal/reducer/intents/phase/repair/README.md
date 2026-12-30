@@ -17,7 +17,7 @@ before replaying a row.
 **Does not own:** the repair SHAPE (`PhaseRepair`, `PhaseRepairQueue`,
 `PhaseRepairsFromStates`) or the publish-with-repair enqueue path
 (`PublishIntentGraphPhaseWithRepair`, `PublishPhaseStatesWithRepair`) — those
-are plain data and pure builders that live in `internal/reducer/gpphase`
+are plain data and pure builders that live in `internal/reducer/intents/readiness`
 instead, alongside the rest of that package's readiness vocabulary.
 
 ## Exported surface
@@ -36,8 +36,8 @@ moved.
 
 ## Dependencies
 
-`internal/reducer/gpphase` (the repair shape and phase/keyspace vocabulary),
-`internal/reducer/sharedintent` (the accepted-generation lookup and
+`internal/reducer/intents/readiness` (the repair shape and phase/keyspace vocabulary),
+`internal/reducer/intents/shared/model` (the accepted-generation lookup and
 acceptance key), `internal/telemetry`, `go.opentelemetry.io/otel/metric`, and
 the standard library.
 

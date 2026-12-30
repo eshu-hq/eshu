@@ -11,8 +11,8 @@ See `doc.go` for the package contract.
 
 ## Dependencies
 
-- Depends only on leaf reducer contracts (`contract`, `payloadcore`, `gpphase`,
-  `sharedintent`, `factload`, `factdecode`, `workload/cross/repo`, `packages/manifest`,
+- Depends only on leaf reducer contracts (`contract`, `facts/payload`, `intents/readiness`,
+  `intents/shared/model`, `facts/load`, `facts/decode`, `workload/cross/repo`, `packages/manifest`,
   `packages/correlation`, `workload/handle`) and shared graph/telemetry
   contracts.
 - Never imports `go/internal/reducer`, `cloud`, `workload`, `workload/correlation`, or

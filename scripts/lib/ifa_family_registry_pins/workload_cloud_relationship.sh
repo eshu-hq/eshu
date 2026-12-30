@@ -6,7 +6,7 @@
 # header before touching this one. Every value is HAND-TYPED, derived from the
 # citations inline, never read back out of the registry row.
 
-# go/internal/reducer/workload_cloud_relationship_materialization.go
+# go/internal/reducer/workload/runtime_cloud_relationship_materialization.go
 # declares `FactLoader FactLoader` as a struct field at :58, Handle
 # rejects a nil one at :103, and passes it into loadFactsForKinds at :138. An
 # ACCESS EXCLUSIVE lock on fact_records would therefore block a read this

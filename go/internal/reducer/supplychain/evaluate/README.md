@@ -37,6 +37,6 @@ finding derivation (`BuildSupplyChainImpactFindings`,
 
 Tier 6 subpackage under `go/internal/reducer/supplychain`: depends on `finding`,
 `suppress`, `version`, `advisory`, `reach`, and sibling `cpe`/`ssm`/`lifecycle`
-subpackages, plus the sibling families `cicdrun`, `servicecatalog`, and
-`kubernetescorrelation` for their outcome vocabularies; performs zero database
+subpackages, plus the sibling families `cicdrun`, `catalog/service`, and
+`kubernetes/correlation` for their outcome vocabularies; performs zero database
 I/O.

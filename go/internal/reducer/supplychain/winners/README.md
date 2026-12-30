@@ -16,5 +16,5 @@ enrichment latency budget evaluators (`enrichment_carry.go`,
 ## Dependencies
 
 Leaf subpackage of `go/internal/reducer/supplychain` (Tier 0): imports shared
-`facts`, `telemetry`, `clock`, `reducer/payloadcore`, and `supplychain/core/cvss`
+`facts`, `telemetry`, `clock`, `reducer/facts/payload`, and `supplychain/core/cvss`
 without depending on sibling `supplychain` evaluation or writer subpackages.

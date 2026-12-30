@@ -253,7 +253,7 @@ func TestBuildCodeReachabilityRowsWithStatsMultiRootFrontierOnSecondRootIsTrunca
 
 // BenchmarkBuildCodeReachabilityRows records the bounded-traversal cost over a
 // large synthetic corpus: a fan-out graph with depth and visited bounds applied.
-// Run: go test ./internal/reducer/codeintel -run='^$' -bench=BenchmarkBuildCodeReachabilityRows -benchmem
+// Run: go test ./internal/reducer/code/reachability -run='^$' -bench=BenchmarkBuildCodeReachabilityRows -benchmem
 func BenchmarkBuildCodeReachabilityRows(b *testing.B) {
 	const (
 		nodes    = 50000

@@ -27,7 +27,7 @@ families:
         lifecycle_owner: go/internal/facts
         schema_version: 1.0.0
         reducer_domain: ssm_host_inventory_materialization
-        reducer_dir: go/internal/reducer/ssmhost
+        reducer_dir: go/internal/reducer/aws/ssm/host
         projection_hook: ssm_host_inventory_materialization
         admission_hook: facts.ValidateSchemaVersion
         read_surface: "GET /api/v0/cloud/ssm-host-inventory"

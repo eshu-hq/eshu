@@ -76,7 +76,7 @@ Go's own-package name is never an identifier inside itself, so importing it
 here is unambiguous), `internal/correlation/exposure` (`SinkSpec`/`MatchSink` for cloud
 sink target matching), `internal/cpubudget`, `internal/reducer/code/taint`
 (the direct evidence writer/ledger/uid-namespace surface the projector
-writes through), and `internal/reducer/payloadcore` (`AnyToString`). No
+writes through), and `internal/reducer/facts/payload` (`AnyToString`). No
 dependency on the reducer root, and none of the root's other family
 subpackages.
 

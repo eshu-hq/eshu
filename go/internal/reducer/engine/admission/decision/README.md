@@ -32,7 +32,7 @@ confidence scoring, or next-action selection stay with the calling family
 (`cloud_inventory_admission_decisions.go`,
 `deployable_unit_admission_decisions.go`,
 `package_source_admission_decisions.go`, all still in the reducer root). This
-package is a shared leaf, the same shape as `payload` or `cloudjoin`: it
+package is a shared leaf, the same shape as `payload` or `aws/endpoint/join`: it
 would still be meaningful with every calling family deleted.
 
 ## Exported surface

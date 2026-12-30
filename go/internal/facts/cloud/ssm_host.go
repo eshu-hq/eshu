@@ -75,7 +75,7 @@ var SSMHostFamilyDeclaration = contract.Declare(contract.Family{
 	LifecycleOwner:         "go/internal/facts",
 	SchemaVersion:          "1.0.0",
 	ReducerDomain:          "ssm_host_inventory_materialization",
-	ReducerDir:             "go/internal/reducer/ssmhost",
+	ReducerDir:             "go/internal/reducer/aws/ssm/host",
 	ProjectionHook:         "ssm_host_inventory_materialization",
 	AdmissionHook:          "facts.ValidateSchemaVersion",
 	ReadSurface:            "GET /api/v0/cloud/ssm-host-inventory",

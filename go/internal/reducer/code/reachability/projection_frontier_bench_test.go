@@ -14,7 +14,7 @@ import (
 // cutoff and every one of them has unvisited children. It exercises the
 // frontier scan that decides whether the snapshot is truncated by depth, which
 // the 12-deep BenchmarkBuildCodeReachabilityRows corpus never reaches.
-// Run: go test ./internal/reducer/codeintel -run='^$' -bench=BenchmarkBuildCodeReachabilityRowsFrontierAtCutoff -benchmem -count=10
+// Run: go test ./internal/reducer/code/reachability -run='^$' -bench=BenchmarkBuildCodeReachabilityRowsFrontierAtCutoff -benchmem -count=10
 func BenchmarkBuildCodeReachabilityRowsFrontierAtCutoff(b *testing.B) {
 	const (
 		nodes    = 50000

@@ -37,7 +37,7 @@ import (
 //
 //	cd go && ESHU_POSTGRES_TEST_DSN=postgres://... ESHU_NEO4J_URI=bolt://127.0.0.1:<port> \
 //	  ESHU_LIVE_GRAPH_BACKEND=neo4j go test -tags live_neo4j_answer_truth \
-//	  ./internal/reducer/advisory/group -run '^TestAdvisoryGroupParityLive' -count=1 -v
+//	  ./internal/reducer/supplychain/advisory/group -run '^TestAdvisoryGroupParityLive' -count=1 -v
 
 const parityPrefix = "test-agp-10411-"
 

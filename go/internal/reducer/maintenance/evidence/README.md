@@ -29,7 +29,7 @@ summary, or the `Service` side-runner startup loop in the reducer root.
 - `LeaseManager` — single-owner lease seam
 - `FreshnessLookup` — last-materialized watermark guard
 - `MaintenanceGate` — optional shared maintenance admission gate
-  (`maintgate.Gate`); nil means ungated
+  (`gate.Gate`); nil means ungated
 - `LoopCollectorEvidenceSummary` — the maintenance-gate loop label
 - `Domain` — the lease partition name
 
