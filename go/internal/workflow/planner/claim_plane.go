@@ -7,6 +7,7 @@ import (
 	"context"
 
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 )
 
 // ClaimPlane is the minimal versioned workflow.v1 client surface the core
@@ -16,9 +17,9 @@ import (
 // eshu-workflow (ADR-0001).
 type ClaimPlane interface {
 	ListCollectorInstances(ctx context.Context) ([]workflow.CollectorInstance, error)
-	ListRuns(ctx context.Context, status workflow.RunStatus, limit int, cursor string) (workflow.RunPage, error)
+	ListRuns(ctx context.Context, status workflow.RunStatus, limit int, cursor string) (claimplane.RunPage, error)
 	CreateRun(ctx context.Context, run workflow.Run) error
 	EnqueueWorkItemsAdmission(ctx context.Context, items []workflow.WorkItem) (int, error)
 }
 
-var _ ClaimPlane = (*workflow.ClaimPlaneClient)(nil)
+var _ ClaimPlane = (*claimplane.ClaimPlaneClient)(nil)

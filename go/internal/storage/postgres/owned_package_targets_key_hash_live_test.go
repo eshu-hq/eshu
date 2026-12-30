@@ -20,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // ownedPackageSlotKeyHashLow24 recomputes the reader statement's key hash
@@ -182,16 +183,16 @@ func TestListOwnedPackageDependencyTargetsDeltaOverlayLive(t *testing.T) {
 			"npm|pruned-delta-pkg|1.0.0",
 		}
 		wantP := workflow.OwnedPackageTargetSlotCount(int64(len(wantKeys)), targetLimit)
-		wantPerWindow := workflow.OwnedPackageVirtualSlotCount / int(wantP)
+		wantPerWindow := vulnconfig.OwnedPackageVirtualSlotCount / int(wantP)
 
 		seen := map[string]workflow.OwnedPackageDependencyTarget{}
 		var firstPage workflow.OwnedPackageDependencyTargetPage
 		for w := int64(0); w < wantP; w++ {
 			bucket := baseBucket + w
 			windowStart := bucket * int64((30 * time.Minute).Seconds())
-			selector := workflow.OwnedTargetSlotSelector{
+			selector := vulnconfig.OwnedTargetSlotSelector{
 				CollectorInstanceID: instanceID,
-				DerivationKind:      workflow.SlotDerivationKindVulnerability,
+				DerivationKind:      vulnconfig.SlotDerivationKindVulnerability,
 				WindowStartUnix:     windowStart,
 			}
 			page, err := store.ListOwnedPackageDependencyTargets(ctx, workflow.OwnedPackageDependencyTargetFilter{
@@ -211,7 +212,7 @@ func TestListOwnedPackageDependencyTargetsDeltaOverlayLive(t *testing.T) {
 				t.Fatalf("slot-progress window %d T=%d P=%d, want T=%d P=%d",
 					w, page.Window.TotalTargets, page.Window.SlotCount, len(wantKeys), wantP)
 			}
-			if page.Selection.Mode != workflow.SlotSelectionOldest || len(page.Selection.PickedSlots) != wantPerWindow {
+			if page.Selection.Mode != vulnconfig.SlotSelectionOldest || len(page.Selection.PickedSlots) != wantPerWindow {
 				t.Fatalf("slot-progress window %d mode=%q picked=%d, want oldest and %d",
 					w, page.Selection.Mode, len(page.Selection.PickedSlots), wantPerWindow)
 			}
@@ -229,7 +230,7 @@ func TestListOwnedPackageDependencyTargetsDeltaOverlayLive(t *testing.T) {
 				if target.KeyHashLow24 != wantHash {
 					t.Fatalf("vuln key_hash_low24(%s) = %d, want %d", key, target.KeyHashLow24, wantHash)
 				}
-				vslot := workflow.VirtualSlotOfKeyHash(target.KeyHashLow24)
+				vslot := vulnconfig.VirtualSlotOfKeyHash(target.KeyHashLow24)
 				if _, ok := pickedSet[vslot]; !ok {
 					t.Fatalf("vuln target %s virtual slot %d not in picked slots", key, vslot)
 				}
@@ -237,10 +238,10 @@ func TestListOwnedPackageDependencyTargetsDeltaOverlayLive(t *testing.T) {
 			if w == 0 {
 				firstPage = page
 			}
-			if _, err := control.AdvanceOwnedTargetSlotProgress(ctx, workflow.OwnedTargetSlotAdvance{
+			if _, err := control.AdvanceOwnedTargetSlotProgress(ctx, vulnconfig.OwnedTargetSlotAdvance{
 				CollectorKind:       scope.CollectorVulnerabilityIntelligence,
 				CollectorInstanceID: instanceID,
-				DerivationKind:      workflow.SlotDerivationKindVulnerability,
+				DerivationKind:      vulnconfig.SlotDerivationKindVulnerability,
 				WindowStartUnix:     windowStart,
 				PlannedAt:           time.Now().UTC(),
 				Slots:               page.Selection.AdvanceSlots,
@@ -261,7 +262,7 @@ func TestListOwnedPackageDependencyTargetsDeltaOverlayLive(t *testing.T) {
 				if err != nil {
 					t.Fatalf("same-bucket reuse read error = %v", err)
 				}
-				if reuse.Selection.Mode != workflow.SlotSelectionSameBucketReuse ||
+				if reuse.Selection.Mode != vulnconfig.SlotSelectionSameBucketReuse ||
 					!slices.Equal(reuse.Selection.PickedSlots, firstPage.Selection.PickedSlots) ||
 					!slices.Equal(reuse.Targets, firstPage.Targets) {
 					t.Fatalf("same-bucket reuse mismatch: mode=%q targets=%d vs %d",
@@ -350,10 +351,10 @@ ANALYZE ingestion_scopes; ANALYZE scope_generations; ANALYZE fact_records;
 			}
 		}
 		explainCheck("base-only clock", listOwnedPackageDependencyTargetsQuery(false, true), []any{pms, 50, int64(0), 50}, true)
-		explainCheck("base-only slot-progress", listOwnedPackageDependencySlotProgressQuery(true, true), []any{pms, 50, int64(0), 50, int64(1024), "osv-delta-10007", workflow.SlotDerivationKindVulnerability, int64(0)}, true)
+		explainCheck("base-only slot-progress", listOwnedPackageDependencySlotProgressQuery(true, true), []any{pms, 50, int64(0), 50, int64(1024), "osv-delta-10007", vulnconfig.SlotDerivationKindVulnerability, int64(0)}, true)
 		explainCheck("delta base-candidates", baseQuery, []any{pms, []string{"gen-delta1-base", "gen-pruned3-base"}}, true)
 		explainCheck("delta overlaid clock", overlaidClock, []any{pms, 50, int64(0), 50, []string{"d1-base-b-lodash", "d1-base-b-express", "d1-base-b-gradle"}}, true)
-		explainCheck("delta overlaid slot-progress", overlaidProg, []any{pms, 50, int64(0), 50, int64(1024), "osv-delta-10007", workflow.SlotDerivationKindVulnerability, int64(0), []string{"d1-base-b-lodash", "d1-base-b-express", "d1-base-b-gradle"}}, true)
+		explainCheck("delta overlaid slot-progress", overlaidProg, []any{pms, 50, int64(0), 50, int64(1024), "osv-delta-10007", vulnconfig.SlotDerivationKindVulnerability, int64(0), []string{"d1-base-b-lodash", "d1-base-b-express", "d1-base-b-gradle"}}, true)
 	})
 }
 

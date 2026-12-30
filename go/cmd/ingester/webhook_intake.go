@@ -15,7 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	webhookstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/webhook"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
-	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 	"github.com/eshu-hq/eshu/go/internal/workflow/webhook/intake"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
@@ -73,7 +73,7 @@ func buildIntakeStores(
 		}
 		return intake.Stores{Repository: repository}, nil, nil
 	}
-	client := workflow.NewClaimPlaneClient(claimPlaneURL, &http.Client{Timeout: claimPlaneRequestTimeout})
+	client := claimplane.NewClaimPlaneClient(claimPlaneURL, &http.Client{Timeout: claimPlaneRequestTimeout})
 	client.Observe = claimPlaneRequestObserver(instruments)
 	submitter, err := intake.NewWorkflowSubmitter(client, intake.WorkflowSubmitterConfig{
 		AWSComponentMinInterval: cfg.AWSComponentMinInterval,
@@ -94,12 +94,12 @@ func buildIntakeStores(
 // claimPlaneRequestObserver records eshu_dp_workflow_claim_plane_requests_total
 // and eshu_dp_workflow_claim_plane_request_duration_seconds for every
 // workflow.v1 call made by the ingester-hosted webhook intake.
-func claimPlaneRequestObserver(instruments *telemetry.Instruments) workflow.ClaimPlaneObserver {
+func claimPlaneRequestObserver(instruments *telemetry.Instruments) claimplane.ClaimPlaneObserver {
 	if instruments == nil || instruments.WorkflowClaimPlaneRequests == nil ||
 		instruments.WorkflowClaimPlaneRequestDuration == nil {
 		return nil
 	}
-	return func(ctx context.Context, operation string, outcome workflow.ClaimPlaneOutcome, elapsed time.Duration) {
+	return func(ctx context.Context, operation string, outcome claimplane.ClaimPlaneOutcome, elapsed time.Duration) {
 		attrs := metric.WithAttributes(telemetry.AttrOperation(operation), telemetry.AttrOutcome(string(outcome)))
 		instruments.WorkflowClaimPlaneRequests.Add(ctx, 1, attrs)
 		instruments.WorkflowClaimPlaneRequestDuration.Record(ctx, elapsed.Seconds(), attrs)

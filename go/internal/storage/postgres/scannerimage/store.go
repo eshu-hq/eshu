@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // ErrTargetNotAuthorized means the canonical observation or current authority
@@ -77,10 +78,10 @@ func (s *Store) PreparePage(
 	ctx context.Context,
 	run workflow.Run,
 	items []workflow.WorkItem,
-	targets []workflow.ScannerImageTarget,
-	request workflow.RunningImageDiscoveryRequest,
+	targets []vulnconfig.ScannerImageTarget,
+	request vulnconfig.RunningImageDiscoveryRequest,
 	authority InstanceAuthority,
-	expected, next workflow.RunningImageDiscoveryCursor,
+	expected, next vulnconfig.RunningImageDiscoveryCursor,
 	isScopeOpen func(scanScopeID string) bool,
 ) (PreparePageResult, error) {
 	if s == nil || s.beginner == nil {
@@ -197,8 +198,8 @@ func (s *Store) PreparePage(
 // run.
 func (s *Store) AdvanceCursor(
 	ctx context.Context,
-	request workflow.RunningImageDiscoveryRequest,
-	expected, next workflow.RunningImageDiscoveryCursor,
+	request vulnconfig.RunningImageDiscoveryRequest,
+	expected, next vulnconfig.RunningImageDiscoveryCursor,
 ) error {
 	if s == nil || s.beginner == nil {
 		return fmt.Errorf("scanner discovery cursor advance requires transactional store")

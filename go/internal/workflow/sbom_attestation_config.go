@@ -6,6 +6,7 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 	"net/url"
 	"strings"
 )
@@ -36,7 +37,7 @@ type sbomAttestationTargetConfiguration struct {
 // attestation targets without fetching registry or document content.
 func ValidateSBOMAttestationCollectorConfiguration(raw string) error {
 	var decoded sbomAttestationCollectorConfiguration
-	if err := json.Unmarshal([]byte(normalizeJSONDocument(raw)), &decoded); err != nil {
+	if err := json.Unmarshal([]byte(vulnconfig.NormalizeJSONDocument(raw)), &decoded); err != nil {
 		return fmt.Errorf("decode SBOM attestation collector configuration: %w", err)
 	}
 	if len(decoded.Targets) == 0 {

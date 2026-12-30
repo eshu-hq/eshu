@@ -16,17 +16,17 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
-	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 )
 
 // EnvClaimPlaneURL names the variable that points a collector at the
 // eshu-workflow claim plane. Unset or blank keeps the core Postgres store.
-const EnvClaimPlaneURL = workflow.EnvClaimPlaneURL
+const EnvClaimPlaneURL = claimplane.EnvClaimPlaneURL
 
 // RequestTimeout bounds one claim-plane HTTP round trip. It is half the
 // default 20 s heartbeat interval and a sixth of the default 60 s lease, so a
 // timed-out heartbeat still leaves the lease alive for the next tick.
-const RequestTimeout = workflow.ClaimPlaneRequestTimeout
+const RequestTimeout = claimplane.ClaimPlaneRequestTimeout
 
 // Backend names the claim store a collector selected. The values are the
 // backend_kind label on eshu_dp_workflow_control_store_selections_total.
@@ -87,12 +87,12 @@ type Selection struct {
 	// the plane holds has no core claim row, so the caller must set it as
 	// the Pinner of the committer's postgres.ClaimPlaneFence (#9376);
 	// collector.ClaimedService refuses to run a plane store without it.
-	Pinner *workflow.ClaimPlaneClient
+	Pinner *claimplane.ClaimPlaneClient
 }
 
 // New selects the collector claim store from EnvClaimPlaneURL. It returns
 // opts.Postgres unchanged when the variable is unset or blank, a bounded
-// workflow.ClaimPlaneClient when it is a valid base URL, and an error naming
+// claimplane.ClaimPlaneClient when it is a valid base URL, and an error naming
 // the variable otherwise. It never falls back from the claim plane to
 // Postgres.
 func New(ctx context.Context, opts Options) (Selection, error) {
@@ -120,7 +120,7 @@ func New(ctx context.Context, opts Options) (Selection, error) {
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: RequestTimeout}
 	}
-	client := workflow.NewClaimPlaneClient(endpoint.String(), httpClient)
+	client := claimplane.NewClaimPlaneClient(endpoint.String(), httpClient)
 	client.Observe = RequestObserver(opts.Instruments)
 	selection := Selection{Store: client, Backend: BackendClaimPlane, Endpoint: endpoint.String(), Pinner: client}
 	recordSelection(ctx, opts, selection)
@@ -151,12 +151,12 @@ func recordSelection(ctx context.Context, opts Options, selection Selection) {
 // It returns nil when no instruments are wired, so the client skips the call.
 // Exported so non-collector claim-plane readers (the status summary
 // writer, #13558) record the same request metrics as collectors.
-func RequestObserver(instruments *telemetry.Instruments) workflow.ClaimPlaneObserver {
+func RequestObserver(instruments *telemetry.Instruments) claimplane.ClaimPlaneObserver {
 	if instruments == nil || instruments.WorkflowClaimPlaneRequests == nil ||
 		instruments.WorkflowClaimPlaneRequestDuration == nil {
 		return nil
 	}
-	return func(ctx context.Context, operation string, outcome workflow.ClaimPlaneOutcome, elapsed time.Duration) {
+	return func(ctx context.Context, operation string, outcome claimplane.ClaimPlaneOutcome, elapsed time.Duration) {
 		attrs := metric.WithAttributes(telemetry.AttrOperation(operation), telemetry.AttrOutcome(string(outcome)))
 		instruments.WorkflowClaimPlaneRequests.Add(ctx, 1, attrs)
 		instruments.WorkflowClaimPlaneRequestDuration.Record(ctx, elapsed.Seconds(), attrs)

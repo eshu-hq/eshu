@@ -16,12 +16,12 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
-	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost"
+	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/commitfacts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	pgstorage "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
-	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
@@ -167,7 +167,7 @@ func newCommitListenerRoutesMux(
 	committer collector.Committer,
 	bundles []commitRouteBundle,
 ) (*http.ServeMux, error) {
-	handlers := make(map[string]*extensionhost.CommitHandler, len(bundles))
+	handlers := make(map[string]*commitfacts.CommitHandler, len(bundles))
 	for _, bundle := range bundles {
 		instanceID := strings.TrimSpace(bundle.instanceID)
 		if instanceID == "" {
@@ -176,7 +176,7 @@ func newCommitListenerRoutesMux(
 		if _, exists := handlers[instanceID]; exists {
 			return nil, fmt.Errorf("commit listener: duplicate route instance id %q", instanceID)
 		}
-		handler, err := extensionhost.NewCommitHandler(extensionhost.CommitHandlerConfig{
+		handler, err := commitfacts.NewCommitHandler(commitfacts.CommitHandlerConfig{
 			Manifest:            bundle.manifest,
 			Grants:              bundle.grants,
 			SourceSystem:        bundle.sourceSystem,
@@ -190,11 +190,11 @@ func newCommitListenerRoutesMux(
 		}
 		handlers[instanceID] = handler
 	}
-	router, err := extensionhost.NewCommitRouter(handlers)
+	router, err := commitfacts.NewCommitRouter(handlers)
 	if err != nil {
 		return nil, fmt.Errorf("commit listener: %w", err)
 	}
-	return extensionhost.NewCommitClaimFactsRouterMux(router), nil
+	return commitfacts.NewCommitClaimFactsRouterMux(router), nil
 }
 
 // buildCommitListenerRoutesMux wires the production multi-instance
@@ -231,7 +231,7 @@ func buildCommitListenerRoutesMux(
 			scopeKind:    scope.ScopeKind(route.ScopeKind),
 		})
 	}
-	planeClient := workflow.NewClaimPlaneClient(
+	planeClient := claimplane.NewClaimPlaneClient(
 		cfg.claimPlaneURL,
 		&http.Client{Timeout: commitListenerClaimPlaneTimeout},
 	)

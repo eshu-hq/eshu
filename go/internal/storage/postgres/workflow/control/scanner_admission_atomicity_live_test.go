@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 func TestScannerAdmissionRejectsConflictingDuplicateSourceLive(t *testing.T) {
@@ -49,54 +50,54 @@ func TestScannerAdmissionRejectsConflictingDuplicateSourceLive(t *testing.T) {
 	coordinatorStore := control.NewWorkflowControlStore(postgres.SQLDB{DB: principals.coordinator.db})
 	sourceStore := postgres.RunningImageSourceStore{DB: postgres.SQLDB{DB: principals.producer.db}}
 	observationIDs := mustStageScannerProofGeneration(t, ctx, database, sourceStore, now, "atomicity",
-		[]workflow.RunningImageObservation{
+		[]vulnconfig.RunningImageObservation{
 			{
-				ProducerClass:      workflow.RunningImageProducerKubernetesPod,
-				ObservationClass:   workflow.RunningImageClassRunningContainer,
+				ProducerClass:      vulnconfig.RunningImageProducerKubernetesPod,
+				ObservationClass:   vulnconfig.RunningImageClassRunningContainer,
 				ProducerInstanceID: "source-instance", SourceScopeID: "source-scope",
 				SourceGenerationID: "atomicity", ObjectID: "pod-a", SlotID: "regular:c-a",
 				Registry: "registry.example.invalid", Repository: "team/service",
 				RuntimeImageReference: "registry.example.invalid/team/service:release",
-				RuntimeDigest:         digest, RuntimeDigestKind: workflow.RunningImageDigestManifest,
+				RuntimeDigest:         digest, RuntimeDigestKind: vulnconfig.RunningImageDigestManifest,
 			},
 			{
-				ProducerClass:      workflow.RunningImageProducerKubernetesPod,
-				ObservationClass:   workflow.RunningImageClassRunningContainer,
+				ProducerClass:      vulnconfig.RunningImageProducerKubernetesPod,
+				ObservationClass:   vulnconfig.RunningImageClassRunningContainer,
 				ProducerInstanceID: "source-instance", SourceScopeID: "source-scope",
 				SourceGenerationID: "atomicity", ObjectID: "pod-b", SlotID: "regular:c-b",
 				Registry: "registry.example.invalid", Repository: "team/alternate",
 				RuntimeImageReference: "registry.example.invalid/team/alternate:release",
-				RuntimeDigest:         digest, RuntimeDigestKind: workflow.RunningImageDigestManifest,
+				RuntimeDigest:         digest, RuntimeDigestKind: vulnconfig.RunningImageDigestManifest,
 			},
 			{
-				ProducerClass:      workflow.RunningImageProducerKubernetesPod,
-				ObservationClass:   workflow.RunningImageClassRunningContainer,
+				ProducerClass:      vulnconfig.RunningImageProducerKubernetesPod,
+				ObservationClass:   vulnconfig.RunningImageClassRunningContainer,
 				ProducerInstanceID: "source-instance", SourceScopeID: "source-scope",
 				SourceGenerationID: "atomicity", ObjectID: "pod-c", SlotID: "regular:c-c",
 				Registry: "registry.example.invalid", Repository: "team/sibling",
 				RuntimeImageReference: "registry.example.invalid/team/sibling:release",
-				RuntimeDigest:         siblingDigest, RuntimeDigestKind: workflow.RunningImageDigestManifest,
+				RuntimeDigest:         siblingDigest, RuntimeDigestKind: vulnconfig.RunningImageDigestManifest,
 			},
 			{
-				ProducerClass:      workflow.RunningImageProducerKubernetesPod,
-				ObservationClass:   workflow.RunningImageClassRunningContainer,
+				ProducerClass:      vulnconfig.RunningImageProducerKubernetesPod,
+				ObservationClass:   vulnconfig.RunningImageClassRunningContainer,
 				ProducerInstanceID: "source-instance", SourceScopeID: "source-scope",
 				SourceGenerationID: "atomicity", ObjectID: "pod-d", SlotID: "regular:c-d",
 				Registry: "registry.example.invalid", Repository: "team/sibling",
 				RuntimeImageReference: "registry.example.invalid/team/sibling:release",
-				RuntimeDigest:         siblingDigestTwo, RuntimeDigestKind: workflow.RunningImageDigestManifest,
+				RuntimeDigest:         siblingDigestTwo, RuntimeDigestKind: vulnconfig.RunningImageDigestManifest,
 			},
 		})
 	request := scannerProofDiscoveryRequest("atomicity-scanner")
-	plan := func(name string, sources []workflow.ScannerImageSourceBinding) (workflow.Run, []workflow.WorkItem, []workflow.ScannerImageTarget) {
+	plan := func(name string, sources []vulnconfig.ScannerImageSourceBinding) (workflow.Run, []workflow.WorkItem, []vulnconfig.ScannerImageTarget) {
 		runID := "scanner:atomicity:" + name
 		workID := runID + ":work"
-		target := workflow.ScannerImageTarget{
-			WorkItemID: workID, AuthorizationNamespace: workflow.ScannerAuthorizationLocal,
+		target := vulnconfig.ScannerImageTarget{
+			WorkItemID: workID, AuthorizationNamespace: vulnconfig.ScannerAuthorizationLocal,
 			AuthorizationDomain: "domain-a", ManifestDigest: digest,
 			Sources: sources,
 		}
-		target.ScanTargetID = workflow.ScannerImageTargetScopeID(target)
+		target.ScanTargetID = vulnconfig.ScannerImageTargetScopeID(target)
 		run := workflow.Run{
 			RunID: runID, TriggerKind: workflow.TriggerKindSchedule,
 			Status: workflow.RunStatusCollectionPending, RequestedScopeSet: "[]",
@@ -109,14 +110,14 @@ func TestScannerAdmissionRejectsConflictingDuplicateSourceLive(t *testing.T) {
 			AcceptanceUnitID: target.ScanTargetID, SourceRunID: runID, GenerationID: runID,
 			Status: workflow.WorkItemStatusPending, CreatedAt: now, UpdatedAt: now,
 		}
-		return run, []workflow.WorkItem{item}, []workflow.ScannerImageTarget{target}
+		return run, []workflow.WorkItem{item}, []vulnconfig.ScannerImageTarget{target}
 	}
-	binding := func(observationID int64, bindingDigest, repository, reference string) workflow.ScannerImageSourceBinding {
-		return workflow.ScannerImageSourceBinding{
+	binding := func(observationID int64, bindingDigest, repository, reference string) vulnconfig.ScannerImageSourceBinding {
+		return vulnconfig.ScannerImageSourceBinding{
 			SourceObservationID: observationID, SourceCollectorInstanceID: "source-instance",
 			SourceScopeID: "source-scope", SourceGenerationID: "atomicity",
 			Registry: "registry.example.invalid", Repository: repository,
-			RuntimeDigest: bindingDigest, RuntimeDigestKind: workflow.ScannerRuntimeDigestManifest,
+			RuntimeDigest: bindingDigest, RuntimeDigestKind: vulnconfig.ScannerRuntimeDigestManifest,
 			RuntimeImageReference: reference,
 		}
 	}
@@ -129,12 +130,12 @@ func TestScannerAdmissionRejectsConflictingDuplicateSourceLive(t *testing.T) {
 	// conflicted target stands unchanged.
 	for _, tc := range []struct {
 		name          string
-		sources       []workflow.ScannerImageSourceBinding
+		sources       []vulnconfig.ScannerImageSourceBinding
 		siblingIndex  int
 		siblingDigest string
 	}{
-		{name: "valid-then-forged", sources: []workflow.ScannerImageSourceBinding{valid, forged}, siblingIndex: 2, siblingDigest: siblingDigest},
-		{name: "forged-then-valid", sources: []workflow.ScannerImageSourceBinding{forged, valid}, siblingIndex: 3, siblingDigest: siblingDigestTwo},
+		{name: "valid-then-forged", sources: []vulnconfig.ScannerImageSourceBinding{valid, forged}, siblingIndex: 2, siblingDigest: siblingDigest},
+		{name: "forged-then-valid", sources: []vulnconfig.ScannerImageSourceBinding{forged, valid}, siblingIndex: 3, siblingDigest: siblingDigestTwo},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// Each subtest gets its own sibling observation: a sibling
@@ -143,26 +144,26 @@ func TestScannerAdmissionRejectsConflictingDuplicateSourceLive(t *testing.T) {
 			// from the later subtest.
 			siblingBinding := binding(observationIDs[tc.siblingIndex], tc.siblingDigest, "team/sibling", "registry.example.invalid/team/sibling:release")
 			runID := "scanner:atomicity:mixed:" + tc.name
-			siblingTarget := workflow.ScannerImageTarget{
+			siblingTarget := vulnconfig.ScannerImageTarget{
 				WorkItemID:             runID + ":sibling:work",
-				AuthorizationNamespace: workflow.ScannerAuthorizationLocal,
+				AuthorizationNamespace: vulnconfig.ScannerAuthorizationLocal,
 				AuthorizationDomain:    "domain-a", ManifestDigest: tc.siblingDigest,
-				Sources: []workflow.ScannerImageSourceBinding{siblingBinding},
+				Sources: []vulnconfig.ScannerImageSourceBinding{siblingBinding},
 			}
-			siblingTarget.ScanTargetID = workflow.ScannerImageTargetScopeID(siblingTarget)
-			conflictTarget := workflow.ScannerImageTarget{
+			siblingTarget.ScanTargetID = vulnconfig.ScannerImageTargetScopeID(siblingTarget)
+			conflictTarget := vulnconfig.ScannerImageTarget{
 				WorkItemID:             runID + ":conflict:work",
-				AuthorizationNamespace: workflow.ScannerAuthorizationLocal,
+				AuthorizationNamespace: vulnconfig.ScannerAuthorizationLocal,
 				AuthorizationDomain:    "domain-a", ManifestDigest: digest,
 				Sources: tc.sources,
 			}
-			conflictTarget.ScanTargetID = workflow.ScannerImageTargetScopeID(conflictTarget)
+			conflictTarget.ScanTargetID = vulnconfig.ScannerImageTargetScopeID(conflictTarget)
 			run := workflow.Run{
 				RunID: runID, TriggerKind: workflow.TriggerKindSchedule,
 				Status: workflow.RunStatusCollectionPending, RequestedScopeSet: "[]",
 				RequestedCollector: string(scope.CollectorScannerWorker), CreatedAt: now, UpdatedAt: now,
 			}
-			makeItem := func(target workflow.ScannerImageTarget) workflow.WorkItem {
+			makeItem := func(target vulnconfig.ScannerImageTarget) workflow.WorkItem {
 				return workflow.WorkItem{
 					WorkItemID: target.WorkItemID, RunID: runID,
 					CollectorKind: scope.CollectorScannerWorker, CollectorInstanceID: "atomicity-scanner",
@@ -172,7 +173,7 @@ func TestScannerAdmissionRejectsConflictingDuplicateSourceLive(t *testing.T) {
 				}
 			}
 			items := []workflow.WorkItem{makeItem(siblingTarget), makeItem(conflictTarget)}
-			targets := []workflow.ScannerImageTarget{siblingTarget, conflictTarget}
+			targets := []vulnconfig.ScannerImageTarget{siblingTarget, conflictTarget}
 			before := readScannerProofCursor(t, ctx, database, "atomicity-scanner", request.DiscoveryPolicyRevision)
 			admission, err := mustAdmitScannerProofTargetsRaw(t, ctx, coordinatorStore, database,
 				"atomicity-scanner", request, run, items, targets)
@@ -208,7 +209,7 @@ func TestScannerAdmissionRejectsConflictingDuplicateSourceLive(t *testing.T) {
 			}
 		})
 	}
-	run, items, targets := plan("accepted", []workflow.ScannerImageSourceBinding{valid, alternate, valid})
+	run, items, targets := plan("accepted", []vulnconfig.ScannerImageSourceBinding{valid, alternate, valid})
 	admission := mustAdmitScannerProofTargets(t, ctx, coordinatorStore, database,
 		"atomicity-scanner", request, run, items, targets)
 	if admission.InsertedWorkItems != 1 {

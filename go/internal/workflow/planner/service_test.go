@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 	derivedplanner "github.com/eshu-hq/eshu/go/internal/workflow/planner"
 )
 
@@ -29,7 +30,7 @@ type fakeClaimPlane struct {
 	mu                    sync.Mutex
 	instances             []workflow.CollectorInstance
 	listInstErr           error
-	listRunsFn            func(status workflow.RunStatus, limit int, cursor string) (workflow.RunPage, error)
+	listRunsFn            func(status workflow.RunStatus, limit int, cursor string) (claimplane.RunPage, error)
 	createRunErr          error
 	enqueueErr            error
 	enqueueInsertOverride *int
@@ -61,7 +62,7 @@ func (f *fakeClaimPlane) ListCollectorInstances(context.Context) ([]workflow.Col
 	return out, nil
 }
 
-func (f *fakeClaimPlane) ListRuns(_ context.Context, status workflow.RunStatus, limit int, cursor string) (workflow.RunPage, error) {
+func (f *fakeClaimPlane) ListRuns(_ context.Context, status workflow.RunStatus, limit int, cursor string) (claimplane.RunPage, error) {
 	f.mu.Lock()
 	f.listRunsCalls++
 	fn := f.listRunsFn
@@ -79,7 +80,7 @@ func (f *fakeClaimPlane) ListRuns(_ context.Context, status workflow.RunStatus, 
 	slices.SortFunc(matching, func(a, b workflow.Run) int {
 		return strings.Compare(a.RunID, b.RunID)
 	})
-	return workflow.RunPage{Runs: matching}, nil
+	return claimplane.RunPage{Runs: matching}, nil
 }
 
 func (f *fakeClaimPlane) CreateRun(_ context.Context, run workflow.Run) error {

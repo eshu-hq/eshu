@@ -10,29 +10,29 @@ import (
 	"fmt"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
-func validateDiscoveryRequest(request workflow.RunningImageDiscoveryRequest) error {
+func validateDiscoveryRequest(request vulnconfig.RunningImageDiscoveryRequest) error {
 	if request.Limit < 1 || request.Limit > scannerDiscoveryPageLimit {
 		return errors.New("scanner discovery request invalid")
 	}
 	return validateDiscoveryBoundary(request)
 }
 
-func validateDiscoveryBoundary(request workflow.RunningImageDiscoveryRequest) error {
+func validateDiscoveryBoundary(request vulnconfig.RunningImageDiscoveryRequest) error {
 	if request.ScannerCollectorInstanceID == "" || request.DiscoveryPolicyRevision <= 0 ||
 		request.ExpectedRolePolicyRevision <= 0 || request.ExpectedDatabaseIdentity == "" {
 		return errors.New("scanner discovery request invalid")
 	}
 	switch request.AuthorizationNamespace {
-	case workflow.ScannerAuthorizationLocal:
+	case vulnconfig.ScannerAuthorizationLocal:
 		if request.TenantID != "" || request.WorkspaceID != "" ||
 			request.SubjectClass != "" || request.PolicyRevisionHash != "" ||
 			len(request.LocalSourceScopeIDs) == 0 || len(request.LocalSourceScopeIDs) > 1024 {
 			return errors.New("scanner local discovery boundary invalid")
 		}
-	case workflow.ScannerAuthorizationHosted:
+	case vulnconfig.ScannerAuthorizationHosted:
 		if request.TenantID == "" || request.WorkspaceID == "" ||
 			request.SubjectClass == "" || request.PolicyRevisionHash == "" ||
 			len(request.LocalSourceScopeIDs) != 0 {
@@ -48,10 +48,10 @@ func validateDiscoveryBoundary(request workflow.RunningImageDiscoveryRequest) er
 // authorized running-image candidates plus skip counts for the same span.
 func (s *Store) ListAuthorizedRunningImageObservationsPage(
 	ctx context.Context,
-	request workflow.RunningImageDiscoveryRequest,
+	request vulnconfig.RunningImageDiscoveryRequest,
 	authority InstanceAuthority,
-) (workflow.RunningImageDiscoveryPage, error) {
-	var page workflow.RunningImageDiscoveryPage
+) (vulnconfig.RunningImageDiscoveryPage, error) {
+	var page vulnconfig.RunningImageDiscoveryPage
 	if s == nil || s.database == nil {
 		return page, fmt.Errorf("scanner image discovery requires database")
 	}
@@ -127,9 +127,9 @@ func (s *Store) ListAuthorizedRunningImageObservationsPage(
 }
 
 func (s *Store) readDiscoveryCursor(
-	ctx context.Context, request workflow.RunningImageDiscoveryRequest,
-) (workflow.RunningImageDiscoveryCursor, error) {
-	var cursor workflow.RunningImageDiscoveryCursor
+	ctx context.Context, request vulnconfig.RunningImageDiscoveryRequest,
+) (vulnconfig.RunningImageDiscoveryCursor, error) {
+	var cursor vulnconfig.RunningImageDiscoveryCursor
 	rows, err := s.database.QueryContext(ctx, scannerDiscoveryCursorQuery,
 		request.ScannerCollectorInstanceID, string(request.AuthorizationNamespace),
 		request.TenantID, request.WorkspaceID, request.SubjectClass,
@@ -174,14 +174,14 @@ func (s *Store) readDiscoveryUpper(ctx context.Context) (int64, error) {
 
 func (s *Store) readCandidates(
 	ctx context.Context, limit int, args []any,
-) ([]workflow.RunningImageObservationCandidate, error) {
+) ([]vulnconfig.RunningImageObservationCandidate, error) {
 	rows, err := s.database.QueryContext(ctx, scannerDiscoveryCandidatesQueryCore(limit), args...)
 	if err != nil {
 		return nil, fmt.Errorf("scanner discovery candidates: %w", err)
 	}
-	var out []workflow.RunningImageObservationCandidate
+	var out []vulnconfig.RunningImageObservationCandidate
 	for rows.Next() {
-		var c workflow.RunningImageObservationCandidate
+		var c vulnconfig.RunningImageObservationCandidate
 		var producerClass, observationClass, digestKind string
 		if err := rows.Scan(&c.ObservationID, &c.ProducerInstanceID,
 			&c.SourceScopeID, &c.SourceGenerationID,
@@ -193,9 +193,9 @@ func (s *Store) readCandidates(
 			_ = rows.Close()
 			return nil, fmt.Errorf("scanner discovery candidate: %w", err)
 		}
-		c.ProducerClass = workflow.RunningImageProducerClass(producerClass)
-		c.ObservationClass = workflow.RunningImageObservationClass(observationClass)
-		c.RuntimeDigestKind = workflow.RunningImageDigestKind(digestKind)
+		c.ProducerClass = vulnconfig.RunningImageProducerClass(producerClass)
+		c.ObservationClass = vulnconfig.RunningImageObservationClass(observationClass)
+		c.RuntimeDigestKind = vulnconfig.RunningImageDigestKind(digestKind)
 		out = append(out, c)
 	}
 	if err := rows.Err(); err != nil {
@@ -241,7 +241,7 @@ func (s *Store) readSkipCounts(
 }
 
 func authorizeDiscovery(
-	ctx context.Context, q db.Queryer, request workflow.RunningImageDiscoveryRequest,
+	ctx context.Context, q db.Queryer, request vulnconfig.RunningImageDiscoveryRequest,
 ) error {
 	rows, err := q.QueryContext(ctx, scannerDiscoveryAuthorizeQuery,
 		request.ExpectedRolePolicyRevision, request.ExpectedDatabaseIdentity)
@@ -267,8 +267,8 @@ func authorizeDiscovery(
 
 func advanceCursor(
 	ctx context.Context, q db.Queryer,
-	request workflow.RunningImageDiscoveryRequest,
-	expected, next workflow.RunningImageDiscoveryCursor,
+	request vulnconfig.RunningImageDiscoveryRequest,
+	expected, next vulnconfig.RunningImageDiscoveryCursor,
 ) error {
 	reqJSON, err := json.Marshal(request)
 	if err != nil {

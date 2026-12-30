@@ -17,7 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	chain "github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // storedNamesGenerations lays out three advisory scopes. scope-adv-a holds an
@@ -286,7 +286,7 @@ func TestListStoredAdvisoryPackageNamesReturnsDroppedNameLive(t *testing.T) {
 	}
 	// The read returns the packageidentity spelling; the alias table maps it to
 	// the owned derivation spelling, with no second table.
-	if spelled := workflow.CanonicalOwnedPackageEcosystem(got["ADV-TWO"][0].Ecosystem); spelled != "go" {
+	if spelled := vulnconfig.CanonicalOwnedPackageEcosystem(got["ADV-TWO"][0].Ecosystem); spelled != "go" {
 		t.Errorf("owned spelling of %q = %q, want go", got["ADV-TWO"][0].Ecosystem, spelled)
 	}
 }

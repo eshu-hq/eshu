@@ -21,6 +21,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/collector/claim/store"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 )
 
 // postgresStoreStub stands in for the Postgres store the caller injects. Its
@@ -83,8 +84,8 @@ func TestNewValidURLSelectsClaimPlaneClient(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New() error = %v, want nil", err)
 	}
-	if _, ok := selection.Store.(*workflow.ClaimPlaneClient); !ok {
-		t.Fatalf("store = %T, want *workflow.ClaimPlaneClient", selection.Store)
+	if _, ok := selection.Store.(*claimplane.ClaimPlaneClient); !ok {
+		t.Fatalf("store = %T, want *claimplane.ClaimPlaneClient", selection.Store)
 	}
 	if selection.Backend != store.BackendClaimPlane {
 		t.Fatalf("backend = %s, want claim_plane", selection.Backend)

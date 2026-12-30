@@ -17,6 +17,7 @@ import (
 	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // publicAdvisoryProofInstance renders one desired vulnerability-intelligence
@@ -150,7 +151,7 @@ func TestPublicAdvisoryReconcileThroughStoreRefusesGHSAConfigLive(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := workflow.ValidateVulnerabilityIntelligenceCollectorConfiguration(string(configuration)); err != nil {
+	if err := vulnconfig.ValidateVulnerabilityIntelligenceCollectorConfiguration(string(configuration)); err != nil {
 		t.Fatalf("workflow validator rejects the fixture: %v", err)
 	}
 	store := workflowcontrol.NewWorkflowControlStore(SQLDB{DB: principals.coordinator.db})

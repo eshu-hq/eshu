@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	control "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // Root live proof bindings directly into workflow/control so EXPLAIN and lock
@@ -45,9 +46,9 @@ func proveScannerSource(
 	ctx context.Context,
 	tx db.Queryer,
 	item workflow.WorkItem,
-	target workflow.ScannerImageTarget,
-	source workflow.ScannerImageSourceBinding,
-	request workflow.RunningImageDiscoveryRequest,
+	target vulnconfig.ScannerImageTarget,
+	source vulnconfig.ScannerImageSourceBinding,
+	request vulnconfig.RunningImageDiscoveryRequest,
 ) (struct{}, error) {
 	if source.SourceObservationID <= 0 || source.SourceFactID != "" ||
 		request.ScannerCollectorInstanceID != item.CollectorInstanceID ||
@@ -82,13 +83,13 @@ func proveScannerSource(
 // manifest observations through the producer principal and returns the
 // observation IDs in intake order.
 func mustStageScannerProofGeneration(t *testing.T, ctx context.Context, admin *sql.DB, source RunningImageSourceStore,
-	now time.Time, generation string, observations []workflow.RunningImageObservation,
+	now time.Time, generation string, observations []vulnconfig.RunningImageObservation,
 ) []int64 {
 	t.Helper()
 	fence, err := source.StartCollection(ctx, RunningImageCollectionStart{
 		ProducerInstanceID: "source-instance", SourceScopeID: "source-scope",
-		FreshGenerationID: generation, ProducerClass: workflow.RunningImageProducerKubernetesPod,
-		ObservationClass: workflow.RunningImageClassRunningContainer,
+		FreshGenerationID: generation, ProducerClass: vulnconfig.RunningImageProducerKubernetesPod,
+		ObservationClass: vulnconfig.RunningImageClassRunningContainer,
 		ObservedFrom:     now.Add(-time.Hour), ObservedThrough: now,
 		ConsistencyClass: "observed_interval", LeaseSeconds: 600,
 		PolicyRevision: scannerProofPolicyRevision, DatabaseIdentity: scannerProofDatabaseIdentity,
@@ -145,10 +146,10 @@ func mustStageScannerProofGeneration(t *testing.T, ctx context.Context, admin *s
 	return ids
 }
 
-func scannerProofDiscoveryRequest(instanceID string) workflow.RunningImageDiscoveryRequest {
-	return workflow.RunningImageDiscoveryRequest{
+func scannerProofDiscoveryRequest(instanceID string) vulnconfig.RunningImageDiscoveryRequest {
+	return vulnconfig.RunningImageDiscoveryRequest{
 		ScannerCollectorInstanceID: instanceID,
-		AuthorizationNamespace:     workflow.ScannerAuthorizationLocal,
+		AuthorizationNamespace:     vulnconfig.ScannerAuthorizationLocal,
 		LocalSourceScopeIDs:        []string{"source-scope"},
 		DiscoveryPolicyRevision:    1,
 		ExpectedRolePolicyRevision: scannerProofPolicyRevision,

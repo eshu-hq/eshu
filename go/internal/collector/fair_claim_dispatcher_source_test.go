@@ -12,6 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 )
 
 // sourceBackpressureCheckerStub scripts per-target source-backpressure
@@ -249,7 +250,7 @@ func (s *sourceStubClaimStore) CheckSourceBackpressure(
 func TestClaimPlaneClientDoesNotServeSourceBackpressure(t *testing.T) {
 	t.Parallel()
 
-	var store any = &workflow.ClaimPlaneClient{}
+	var store any = &claimplane.ClaimPlaneClient{}
 	if _, ok := store.(SourceBackpressureChecker); ok {
 		t.Fatal("ClaimPlaneClient serves SourceBackpressureChecker: plane-held claims are now pace-able, update the #10882 AC3 scope and satellite-parity notes")
 	}

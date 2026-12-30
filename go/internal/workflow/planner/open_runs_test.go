@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 	derivedplanner "github.com/eshu-hq/eshu/go/internal/workflow/planner"
 )
 
@@ -25,11 +26,11 @@ func TestServiceOpenRunGuardAndFailClosedPageCap(t *testing.T) {
 		t.Parallel()
 		plane := &fakeClaimPlane{
 			instances: []workflow.CollectorInstance{makeTestInstance("vuln-1", scope.CollectorVulnerabilityIntelligence)},
-			listRunsFn: func(status workflow.RunStatus, _ int, _ string) (workflow.RunPage, error) {
+			listRunsFn: func(status workflow.RunStatus, _ int, _ string) (claimplane.RunPage, error) {
 				if status != workflow.RunStatusCollectionActive {
-					return workflow.RunPage{}, nil
+					return claimplane.RunPage{}, nil
 				}
-				return workflow.RunPage{
+				return claimplane.RunPage{
 					Runs: []workflow.Run{{
 						RunID:              "existing-run",
 						TriggerKind:        workflow.TriggerKindSchedule,
@@ -112,12 +113,12 @@ func TestServiceOpenRunGuardAndFailClosedPageCap(t *testing.T) {
 		var observedLimit int
 		plane := &fakeClaimPlane{
 			instances: []workflow.CollectorInstance{makeTestInstance("vuln-1", scope.CollectorVulnerabilityIntelligence)},
-			listRunsFn: func(status workflow.RunStatus, limit int, _ string) (workflow.RunPage, error) {
+			listRunsFn: func(status workflow.RunStatus, limit int, _ string) (claimplane.RunPage, error) {
 				observedLimit = limit
 				if status != workflow.RunStatusCollectionPending {
-					return workflow.RunPage{}, nil
+					return claimplane.RunPage{}, nil
 				}
-				return workflow.RunPage{
+				return claimplane.RunPage{
 					Runs: []workflow.Run{{
 						RunID:              "same-run-id",
 						TriggerKind:        workflow.TriggerKindSchedule,
@@ -171,11 +172,11 @@ func TestServiceOpenRunGuardAndFailClosedPageCap(t *testing.T) {
 		t.Parallel()
 		plane := &fakeClaimPlane{
 			instances: []workflow.CollectorInstance{makeTestInstance("vuln-1", scope.CollectorVulnerabilityIntelligence)},
-			listRunsFn: func(status workflow.RunStatus, _ int, _ string) (workflow.RunPage, error) {
+			listRunsFn: func(status workflow.RunStatus, _ int, _ string) (claimplane.RunPage, error) {
 				if status != workflow.RunStatusCollectionActive {
-					return workflow.RunPage{}, nil
+					return claimplane.RunPage{}, nil
 				}
-				return workflow.RunPage{
+				return claimplane.RunPage{
 					Runs: []workflow.Run{{
 						RunID:              "other-satellite-run",
 						TriggerKind:        workflow.TriggerKindSchedule,
@@ -254,11 +255,11 @@ func TestServiceOpenRunGuardAndFailClosedPageCap(t *testing.T) {
 				t.Parallel()
 				plane := &fakeClaimPlane{
 					instances: []workflow.CollectorInstance{makeTestInstance("vuln-1", scope.CollectorVulnerabilityIntelligence)},
-					listRunsFn: func(status workflow.RunStatus, _ int, _ string) (workflow.RunPage, error) {
+					listRunsFn: func(status workflow.RunStatus, _ int, _ string) (claimplane.RunPage, error) {
 						if status != workflow.RunStatusCollectionActive {
-							return workflow.RunPage{}, nil
+							return claimplane.RunPage{}, nil
 						}
-						return workflow.RunPage{
+						return claimplane.RunPage{
 							Runs: []workflow.Run{{
 								RunID:              "other-run",
 								TriggerKind:        workflow.TriggerKindSchedule,
@@ -311,11 +312,11 @@ func TestServiceOpenRunGuardAndFailClosedPageCap(t *testing.T) {
 		t.Parallel()
 		plane := &fakeClaimPlane{
 			instances: []workflow.CollectorInstance{makeTestInstance("vuln-1", scope.CollectorVulnerabilityIntelligence)},
-			listRunsFn: func(status workflow.RunStatus, _ int, _ string) (workflow.RunPage, error) {
+			listRunsFn: func(status workflow.RunStatus, _ int, _ string) (claimplane.RunPage, error) {
 				if status != workflow.RunStatusCollectionActive {
-					return workflow.RunPage{}, nil
+					return claimplane.RunPage{}, nil
 				}
-				return workflow.RunPage{
+				return claimplane.RunPage{
 					Runs: []workflow.Run{{
 						RunID:              "other-run",
 						TriggerKind:        workflow.TriggerKindSchedule,
@@ -362,9 +363,9 @@ func TestServiceOpenRunGuardAndFailClosedPageCap(t *testing.T) {
 		pageNum := 0
 		plane := &fakeClaimPlane{
 			instances: []workflow.CollectorInstance{makeTestInstance("vuln-1", scope.CollectorVulnerabilityIntelligence)},
-			listRunsFn: func(workflow.RunStatus, int, string) (workflow.RunPage, error) {
+			listRunsFn: func(workflow.RunStatus, int, string) (claimplane.RunPage, error) {
 				pageNum++
-				return workflow.RunPage{NextCursor: "cursor-" + string(rune('a'+pageNum))}, nil
+				return claimplane.RunPage{NextCursor: "cursor-" + string(rune('a'+pageNum))}, nil
 			},
 		}
 		plannerCalled := false

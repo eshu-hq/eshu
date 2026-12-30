@@ -13,7 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // LookupTargetRequest carries the workflow.v1-fenced claim identity and live
@@ -59,7 +59,7 @@ func (r LookupTargetRequest) Validate() error {
 // AuthorizedTargetResult returns the validated target, pinned binding ID, and
 // core-computed authority vector from authorize_scanner_attempt_v2.
 type AuthorizedTargetResult struct {
-	Target          workflow.ScannerImageTarget
+	Target          vulnconfig.ScannerImageTarget
 	BindingID       string
 	AuthorityVector json.RawMessage
 }
@@ -115,7 +115,7 @@ func (s *Store) LookupAuthorizedTarget(
 		namespace, tenantID, workspaceID              string
 		subjectClass, policyHash, authDomain          string
 		manifestDigest                                string
-		source                                        workflow.ScannerImageSourceBinding
+		source                                        vulnconfig.ScannerImageSourceBinding
 		runtimeDigestKind                             string
 		verification                                  sql.NullString
 		scannerInstanceID                             string
@@ -149,19 +149,19 @@ func (s *Store) LookupAuthorizedTarget(
 		strings.TrimSpace(bindingID) == "" || len(authorityVector) == 0 {
 		return AuthorizedTargetResult{}, ErrTargetNotAuthorized
 	}
-	source.RuntimeDigestKind = workflow.ScannerRuntimeDigestKind(runtimeDigestKind)
+	source.RuntimeDigestKind = vulnconfig.ScannerRuntimeDigestKind(runtimeDigestKind)
 	source.ManifestVerificationID = verification.String
-	target := workflow.ScannerImageTarget{
+	target := vulnconfig.ScannerImageTarget{
 		WorkItemID:             workItemID,
 		ScanTargetID:           scanScopeID,
-		AuthorizationNamespace: workflow.ScannerAuthorizationNamespace(namespace),
+		AuthorizationNamespace: vulnconfig.ScannerAuthorizationNamespace(namespace),
 		TenantID:               tenantID,
 		WorkspaceID:            workspaceID,
 		SubjectClass:           subjectClass,
 		PolicyRevisionHash:     policyHash,
 		AuthorizationDomain:    authDomain,
 		ManifestDigest:         manifestDigest,
-		Sources:                []workflow.ScannerImageSourceBinding{source},
+		Sources:                []vulnconfig.ScannerImageSourceBinding{source},
 		RegistryDomainConfig:   append(json.RawMessage(nil), domainConfig...),
 	}
 	if err := target.Validate(); err != nil {

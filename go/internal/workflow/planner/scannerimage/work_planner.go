@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 	"github.com/eshu-hq/eshu/go/internal/workflow/planner/contract"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // WorkPlanner plans deterministic workflow runs and scanner image targets from
@@ -34,12 +35,12 @@ type DerivedImagePlanRequest struct {
 	Instance               workflow.CollectorInstance
 	ObservedAt             time.Time
 	PlanKey                string
-	AuthorizationNamespace workflow.ScannerAuthorizationNamespace
+	AuthorizationNamespace vulnconfig.ScannerAuthorizationNamespace
 	TenantID               string
 	WorkspaceID            string
 	SubjectClass           string
 	PolicyRevisionHash     string
-	Candidates             []workflow.RunningImageObservationCandidate
+	Candidates             []vulnconfig.RunningImageObservationCandidate
 }
 
 // PlanDerivedImageWork groups the page by immutable image and authorization
@@ -49,8 +50,8 @@ type DerivedImagePlanRequest struct {
 // durable discovery cursor; admission rechecks every admitted binding.
 func (p WorkPlanner) PlanDerivedImageWork(
 	_ context.Context, request DerivedImagePlanRequest,
-) (workflow.Run, []workflow.WorkItem, []workflow.ScannerImageTarget, []schedule.DerivedTargetSkipEvidence, error) {
-	empty := func(err error) (workflow.Run, []workflow.WorkItem, []workflow.ScannerImageTarget, []schedule.DerivedTargetSkipEvidence, error) {
+) (workflow.Run, []workflow.WorkItem, []vulnconfig.ScannerImageTarget, []schedule.DerivedTargetSkipEvidence, error) {
+	empty := func(err error) (workflow.Run, []workflow.WorkItem, []vulnconfig.ScannerImageTarget, []schedule.DerivedTargetSkipEvidence, error) {
 		return workflow.Run{}, nil, nil, nil, err
 	}
 	if err := validateDerivedImagePlanRequest(request); err != nil {
@@ -81,7 +82,7 @@ func (p WorkPlanner) PlanDerivedImageWork(
 	skippedCounts := map[string]map[string]int{}
 	skippedPackages := map[string][]schedule.DerivedTargetSkippedPackage{}
 	skippedSources := map[string]struct{}{}
-	targets := make([]workflow.ScannerImageTarget, 0, len(request.Candidates))
+	targets := make([]vulnconfig.ScannerImageTarget, 0, len(request.Candidates))
 	indices := make(map[string]int, len(request.Candidates))
 	for _, candidate := range request.Candidates {
 		if candidate.ManifestDigest == "" || candidate.RuntimeDigest == "" {
@@ -90,7 +91,7 @@ func (p WorkPlanner) PlanDerivedImageWork(
 			skippedSources[candidate.ProducerInstanceID] = struct{}{}
 			continue
 		}
-		target := workflow.ScannerImageTarget{
+		target := vulnconfig.ScannerImageTarget{
 			AuthorizationNamespace: request.AuthorizationNamespace,
 			TenantID:               request.TenantID,
 			WorkspaceID:            request.WorkspaceID,
@@ -98,7 +99,7 @@ func (p WorkPlanner) PlanDerivedImageWork(
 			PolicyRevisionHash:     request.PolicyRevisionHash,
 			AuthorizationDomain:    candidate.AuthorizationDomain,
 			ManifestDigest:         candidate.ManifestDigest,
-			Sources: []workflow.ScannerImageSourceBinding{{
+			Sources: []vulnconfig.ScannerImageSourceBinding{{
 				SourceObservationID:       candidate.ObservationID,
 				SourceCollectorInstanceID: candidate.ProducerInstanceID,
 				SourceScopeID:             candidate.SourceScopeID,
@@ -106,12 +107,12 @@ func (p WorkPlanner) PlanDerivedImageWork(
 				Registry:                  candidate.Registry,
 				Repository:                candidate.Repository,
 				RuntimeDigest:             candidate.RuntimeDigest,
-				RuntimeDigestKind:         workflow.ScannerRuntimeDigestKind(candidate.RuntimeDigestKind),
+				RuntimeDigestKind:         vulnconfig.ScannerRuntimeDigestKind(candidate.RuntimeDigestKind),
 				RuntimeImageReference:     candidate.RuntimeImageReference,
 				ManifestVerificationID:    candidate.ManifestVerificationID,
 			}},
 		}
-		target.ScanTargetID = workflow.ScannerImageTargetScopeID(target)
+		target.ScanTargetID = vulnconfig.ScannerImageTargetScopeID(target)
 		if i, exists := indices[target.ScanTargetID]; exists {
 			targets[i].Sources = append(targets[i].Sources, target.Sources[0])
 			continue

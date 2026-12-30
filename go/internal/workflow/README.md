@@ -332,6 +332,11 @@ cloud-resource graph writer and anchor publisher are implemented.
 - `github.com/eshu-hq/eshu-sdk/workflowv1` — the `CoordinatorStatusSnapshot`
   read speaks these SDK types directly; every other claim-plane
   route keeps its locally declared wire mirror.
+- `./claimplane` — the HTTP claim-plane RPC clients (claim lifecycle,
+  fact-commit delivery, control and status reads, observe reporting).
+- `./vulnconfig` — the vulnerability-intelligence policy and config
+  surface (derivation configs, ecosystem aliases, scanner and image
+  target shapes).
 
 ## Telemetry
 

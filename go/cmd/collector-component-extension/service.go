@@ -25,6 +25,7 @@ import (
 	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
@@ -343,7 +344,7 @@ type runScopeSetReader interface {
 }
 
 type claimPlaneRunScopeSetReader struct {
-	client *workflow.ClaimPlaneClient
+	client *claimplane.ClaimPlaneClient
 }
 
 func (r claimPlaneRunScopeSetReader) GetRunRequestedScopeSet(ctx context.Context, runID string) (string, error) {

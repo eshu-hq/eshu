@@ -6,6 +6,7 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 	"path/filepath"
 	"strings"
 )
@@ -81,7 +82,7 @@ type terraformStateTargetScopeConfig struct {
 // Terraform-state collector configuration contract.
 func ValidateTerraformStateCollectorConfiguration(raw string) error {
 	var cfg terraformStateCollectorConfiguration
-	if err := json.Unmarshal([]byte(normalizeJSONDocument(raw)), &cfg); err != nil {
+	if err := json.Unmarshal([]byte(vulnconfig.NormalizeJSONDocument(raw)), &cfg); err != nil {
 		return fmt.Errorf("terraform_state configuration: %w", err)
 	}
 

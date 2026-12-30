@@ -12,13 +12,14 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
-func slotProgressAdvanceFixture(items []workflow.WorkItem) workflow.OwnedTargetSlotAdvance {
-	return workflow.OwnedTargetSlotAdvance{
+func slotProgressAdvanceFixture(items []workflow.WorkItem) vulnconfig.OwnedTargetSlotAdvance {
+	return vulnconfig.OwnedTargetSlotAdvance{
 		CollectorKind:       items[0].CollectorKind,
 		CollectorInstanceID: items[0].CollectorInstanceID,
-		DerivationKind:      workflow.SlotDerivationKindVulnerability,
+		DerivationKind:      vulnconfig.SlotDerivationKindVulnerability,
 		WindowStartUnix:     180000,
 		PlannedAt:           time.Date(2026, time.May, 21, 12, 0, 0, 0, time.UTC),
 		Slots:               []int{3, 9},
@@ -61,7 +62,7 @@ func TestWorkflowControlStoreSlotProgressAdvancesOnEveryCommitPath(t *testing.T)
 			run, items := workflowPlanningLockFixture(t)
 			advance := slotProgressAdvanceFixture(items)
 
-			var result workflow.SlotAdvanceResult
+			var result vulnconfig.SlotAdvanceResult
 			var err error
 			if tc.advance {
 				result, err = store.AdvanceOwnedTargetSlotProgress(context.Background(), advance)
@@ -141,7 +142,7 @@ func TestWorkflowControlStoreAdvanceWithoutSlotsTakesNoLockAndWritesNothing(t *t
 	advance := slotProgressAdvanceFixture(items)
 	advance.Slots = nil
 	result, err := store.AdvanceOwnedTargetSlotProgress(context.Background(), advance)
-	if err != nil || result != (workflow.SlotAdvanceResult{}) {
+	if err != nil || result != (vulnconfig.SlotAdvanceResult{}) {
 		t.Fatalf("result = %#v, err = %v, want zero result and nil error", result, err)
 	}
 	if recorder.indexOfStatement("owned_target_slot_progress") >= 0 || recorder.indexOfStatement("pg_advisory_xact_lock") >= 0 {
@@ -186,12 +187,12 @@ func TestWorkflowControlStoreSlotProgressRejectsUnsafeAdvances(t *testing.T) {
 	run, items := workflowPlanningLockFixture(t)
 	cases := []struct {
 		name    string
-		mutate  func(*workflow.OwnedTargetSlotAdvance)
+		mutate  func(*vulnconfig.OwnedTargetSlotAdvance)
 		wantErr string
 	}{
-		{"duplicate slot", func(a *workflow.OwnedTargetSlotAdvance) { a.Slots = []int{3, 3} }, "duplicate"},
-		{"other collector instance", func(a *workflow.OwnedTargetSlotAdvance) { a.CollectorInstanceID = "other-instance" }, "does not match"},
-		{"other collector kind", func(a *workflow.OwnedTargetSlotAdvance) { a.CollectorKind = "some_other_kind" }, "does not match"},
+		{"duplicate slot", func(a *vulnconfig.OwnedTargetSlotAdvance) { a.Slots = []int{3, 3} }, "duplicate"},
+		{"other collector instance", func(a *vulnconfig.OwnedTargetSlotAdvance) { a.CollectorInstanceID = "other-instance" }, "does not match"},
+		{"other collector kind", func(a *vulnconfig.OwnedTargetSlotAdvance) { a.CollectorKind = "some_other_kind" }, "does not match"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

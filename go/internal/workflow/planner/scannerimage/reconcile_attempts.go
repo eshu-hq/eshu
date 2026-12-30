@@ -13,15 +13,16 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	pgscanner "github.com/eshu-hq/eshu/go/internal/storage/postgres/scannerimage"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 )
 
 const missingRunExpiryGrace = 15 * time.Minute
 
 // RunStatusReader reads durable run status from workflow.v1 so derived-planner
 // can reconcile scanner_image_target_attempts without querying core
-// workflow_work_items tables. Satisfied by *workflow.ClaimPlaneClient.
+// workflow_work_items tables. Satisfied by *claimplane.ClaimPlaneClient.
 type RunStatusReader interface {
-	GetRunStatus(ctx context.Context, runID string) (workflow.RunStatusReport, error)
+	GetRunStatus(ctx context.Context, runID string) (claimplane.RunStatusReport, error)
 }
 
 // ReconcileTick runs once per Service.ReconcileOnce tick before family
@@ -66,7 +67,7 @@ func (p *Planner) reconcilePendingAttempts(ctx context.Context, observedAt time.
 	if observedAt.IsZero() {
 		observedAt = time.Now().UTC()
 	}
-	runCache := make(map[string]workflow.RunStatusReport)
+	runCache := make(map[string]claimplane.RunStatusReport)
 	runMissing := make(map[string]bool)
 	reconciled := 0
 
@@ -145,7 +146,7 @@ func (p *Planner) reconcilePendingAttempts(ctx context.Context, observedAt time.
 	return nil
 }
 
-func terminalAttemptStatusFromRun(report workflow.RunStatusReport) string {
+func terminalAttemptStatusFromRun(report claimplane.RunStatusReport) string {
 	if report.Run.Status != workflow.RunStatusComplete && report.Run.Status != workflow.RunStatusFailed {
 		return ""
 	}

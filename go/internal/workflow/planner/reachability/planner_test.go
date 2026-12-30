@@ -20,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 	derivedplanner "github.com/eshu-hq/eshu/go/internal/workflow/planner"
 )
@@ -341,7 +342,7 @@ func (f *fakeClaimPlane) ListCollectorInstances(context.Context) ([]workflow.Col
 	return append([]workflow.CollectorInstance(nil), f.instances...), nil
 }
 
-func (f *fakeClaimPlane) ListRuns(_ context.Context, status workflow.RunStatus, _ int, _ string) (workflow.RunPage, error) {
+func (f *fakeClaimPlane) ListRuns(_ context.Context, status workflow.RunStatus, _ int, _ string) (claimplane.RunPage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var matched []workflow.Run
@@ -350,7 +351,7 @@ func (f *fakeClaimPlane) ListRuns(_ context.Context, status workflow.RunStatus, 
 			matched = append(matched, r)
 		}
 	}
-	return workflow.RunPage{Runs: matched}, nil
+	return claimplane.RunPage{Runs: matched}, nil
 }
 
 func (f *fakeClaimPlane) CreateRun(_ context.Context, run workflow.Run) error {

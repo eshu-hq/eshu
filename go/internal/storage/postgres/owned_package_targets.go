@@ -18,6 +18,7 @@ import (
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 const (
@@ -42,7 +43,7 @@ func ownedPackageEcosystemExpression(expandAliases bool) string {
 	var expression strings.Builder
 	expression.WriteString("CASE ")
 	expression.WriteString(raw)
-	for _, entry := range workflow.OwnedPackageManagerAliasTable() {
+	for _, entry := range vulnconfig.OwnedPackageManagerAliasTable() {
 		fmt.Fprintf(&expression, " WHEN '%s' THEN '%s'", entry.Alias, entry.Canonical)
 	}
 	expression.WriteString(" ELSE ")
@@ -68,7 +69,7 @@ func ownedPackageManagerFilterValues(ecosystems []string, expandAliases bool, in
 	}
 	values := make([]string, 0, len(ecosystems)+3)
 	for _, ecosystem := range ecosystems {
-		values = append(values, workflow.OwnedPackageManagerAliases(ecosystem)...)
+		values = append(values, vulnconfig.OwnedPackageManagerAliases(ecosystem)...)
 	}
 	if includeSBT && slices.ContainsFunc(ecosystems, func(ecosystem string) bool {
 		return packageidentity.NormalizeEcosystem(packageidentity.Ecosystem(ecosystem)) == packageidentity.EcosystemMaven
@@ -378,7 +379,7 @@ func (s FactStore) readOwnedPackageWindow(
 		page.Window.RowsRead++
 		if progressOrdered {
 			// #nosec G115 -- bounded: the low 24 bits of sha256, as below.
-			rowSlots = append(rowSlots, workflow.VirtualSlotOfKeyHash(uint32(max(keyHashLow24.Int64, 0))))
+			rowSlots = append(rowSlots, vulnconfig.VirtualSlotOfKeyHash(uint32(max(keyHashLow24.Int64, 0))))
 		}
 		target := workflow.OwnedPackageDependencyTarget{
 			Ecosystem:         packageidentity.LowerASCII(strings.TrimSpace(ecosystem.String)),

@@ -26,6 +26,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 	derivedscanner "github.com/eshu-hq/eshu/go/internal/workflow/planner/scannerimage"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 func TestScannerImageProducerAndWorkerSplitPlaneLive(t *testing.T) {
@@ -83,8 +84,8 @@ func TestScannerImageProducerAndWorkerSplitPlaneLive(t *testing.T) {
 	// 1. Producer start_running_image_collection_v2 fails closed before collector_instance epochs are synced.
 	if _, err := producerStore.StartCollection(ctx, postgres.RunningImageCollectionStart{
 		ProducerInstanceID: "k8s-prod", SourceScopeID: "kubernetes://prod",
-		FreshGenerationID: "prod-gen-fail", ProducerClass: workflow.RunningImageProducerKubernetesPod,
-		ObservationClass: workflow.RunningImageClassRunningContainer,
+		FreshGenerationID: "prod-gen-fail", ProducerClass: vulnconfig.RunningImageProducerKubernetesPod,
+		ObservationClass: vulnconfig.RunningImageClassRunningContainer,
 		ObservedFrom:     now.Add(-time.Hour), ObservedThrough: now,
 		ConsistencyClass: "observed_interval", LeaseSeconds: 300,
 		PolicyRevision: liveProofPolicyRevision, DatabaseIdentity: liveProofDatabaseIdentity,
@@ -107,8 +108,8 @@ func TestScannerImageProducerAndWorkerSplitPlaneLive(t *testing.T) {
 	// 3. Producer publish_running_image_generation_v2 fails closed if instance epoch flips inactive mid-collection.
 	fenceRevoked, err := producerStore.StartCollection(ctx, postgres.RunningImageCollectionStart{
 		ProducerInstanceID: "k8s-prod", SourceScopeID: "kubernetes://prod",
-		FreshGenerationID: "prod-gen-revoked", ProducerClass: workflow.RunningImageProducerKubernetesPod,
-		ObservationClass: workflow.RunningImageClassRunningContainer,
+		FreshGenerationID: "prod-gen-revoked", ProducerClass: vulnconfig.RunningImageProducerKubernetesPod,
+		ObservationClass: vulnconfig.RunningImageClassRunningContainer,
 		ObservedFrom:     now.Add(-time.Hour), ObservedThrough: now.Add(time.Minute),
 		ConsistencyClass: "observed_interval", LeaseSeconds: 300,
 		PolicyRevision: liveProofPolicyRevision, DatabaseIdentity: liveProofDatabaseIdentity,
@@ -155,9 +156,9 @@ func TestScannerImageProducerAndWorkerSplitPlaneLive(t *testing.T) {
 		Configuration:  `{"analyzer":"image_unpacking","derive_from_running_images":true,"registry_domains":` + string(domainsJSON) + `}`,
 		LastObservedAt: now, CreatedAt: now, UpdatedAt: now,
 	}
-	localReq := workflow.RunningImageDiscoveryRequest{
+	localReq := vulnconfig.RunningImageDiscoveryRequest{
 		ScannerCollectorInstanceID: scannerInst.InstanceID,
-		AuthorizationNamespace:     workflow.ScannerAuthorizationLocal,
+		AuthorizationNamespace:     vulnconfig.ScannerAuthorizationLocal,
 		DiscoveryPolicyRevision:    1,
 		LocalSourceScopeIDs:        []string{"kubernetes://prod"},
 		Limit:                      10,
@@ -170,7 +171,7 @@ func TestScannerImageProducerAndWorkerSplitPlaneLive(t *testing.T) {
 	}
 	run, items, targets, _, err := (derivedscanner.WorkPlanner{}).PlanDerivedImageWork(ctx, derivedscanner.DerivedImagePlanRequest{
 		Instance: scannerInst, ObservedAt: now, PlanKey: "derived-13319-local-v1",
-		AuthorizationNamespace: workflow.ScannerAuthorizationLocal, Candidates: page.Candidates,
+		AuthorizationNamespace: vulnconfig.ScannerAuthorizationLocal, Candidates: page.Candidates,
 	})
 	if err != nil || len(items) != 1 {
 		t.Fatalf("PlanDerivedImageWork(local): err=%v items=%d", err, len(items))
@@ -275,7 +276,7 @@ func TestScannerImageProducerAndWorkerSplitPlaneLive(t *testing.T) {
 	}
 	run2, items2, targets2, _, err := (derivedscanner.WorkPlanner{}).PlanDerivedImageWork(ctx, derivedscanner.DerivedImagePlanRequest{
 		Instance: scannerInst, ObservedAt: now.Add(2 * time.Minute), PlanKey: "derived-13319-local-v2",
-		AuthorizationNamespace: workflow.ScannerAuthorizationLocal, Candidates: page2.Candidates,
+		AuthorizationNamespace: vulnconfig.ScannerAuthorizationLocal, Candidates: page2.Candidates,
 	})
 	if err != nil {
 		t.Fatalf("PlanDerivedImageWork(second): %v", err)
@@ -287,9 +288,9 @@ func TestScannerImageProducerAndWorkerSplitPlaneLive(t *testing.T) {
 
 	// 7. Hosted mode worker lookup + mid-flight tenant_scope_grants revocation + scanner epoch revocation.
 	mustSeedHostedTenantGrant(t, ctx, admin, now, "tenant-w2", "ws-w2", "kubernetes://prod", "workload", "policy-w2")
-	hostedReq := workflow.RunningImageDiscoveryRequest{
+	hostedReq := vulnconfig.RunningImageDiscoveryRequest{
 		ScannerCollectorInstanceID: scannerInst.InstanceID,
-		AuthorizationNamespace:     workflow.ScannerAuthorizationHosted,
+		AuthorizationNamespace:     vulnconfig.ScannerAuthorizationHosted,
 		TenantID:                   "tenant-w2", WorkspaceID: "ws-w2",
 		SubjectClass: "workload", PolicyRevisionHash: "policy-w2",
 		DiscoveryPolicyRevision: 1, Limit: 10,
@@ -302,7 +303,7 @@ func TestScannerImageProducerAndWorkerSplitPlaneLive(t *testing.T) {
 	}
 	hRun, hItems, hTargets, _, err := (derivedscanner.WorkPlanner{}).PlanDerivedImageWork(ctx, derivedscanner.DerivedImagePlanRequest{
 		Instance: scannerInst, ObservedAt: now, PlanKey: "derived-13319-hosted-v1",
-		AuthorizationNamespace: workflow.ScannerAuthorizationHosted,
+		AuthorizationNamespace: vulnconfig.ScannerAuthorizationHosted,
 		TenantID:               "tenant-w2", WorkspaceID: "ws-w2",
 		SubjectClass: "workload", PolicyRevisionHash: "policy-w2",
 		Candidates: hPage.Candidates,
@@ -345,9 +346,9 @@ func TestScannerImageProducerAndWorkerSplitPlaneLive(t *testing.T) {
 	// 8. Fresh hosted tenant proves scanner_authority_epochs disable denies lookup,
 	// and re-enabling bumps scanner_instance_epoch monotonically so stale attempts stay denied.
 	mustSeedHostedTenantGrant(t, ctx, admin, now, "tenant-w3", "ws-w3", "kubernetes://prod", "workload", "policy-w3")
-	hostedReq3 := workflow.RunningImageDiscoveryRequest{
+	hostedReq3 := vulnconfig.RunningImageDiscoveryRequest{
 		ScannerCollectorInstanceID: scannerInst.InstanceID,
-		AuthorizationNamespace:     workflow.ScannerAuthorizationHosted,
+		AuthorizationNamespace:     vulnconfig.ScannerAuthorizationHosted,
 		TenantID:                   "tenant-w3", WorkspaceID: "ws-w3",
 		SubjectClass: "workload", PolicyRevisionHash: "policy-w3",
 		DiscoveryPolicyRevision: 1, Limit: 10,
@@ -360,7 +361,7 @@ func TestScannerImageProducerAndWorkerSplitPlaneLive(t *testing.T) {
 	}
 	hRun3, hItems3, hTargets3, _, err := (derivedscanner.WorkPlanner{}).PlanDerivedImageWork(ctx, derivedscanner.DerivedImagePlanRequest{
 		Instance: scannerInst, ObservedAt: now, PlanKey: "derived-13319-hosted-w3-v1",
-		AuthorizationNamespace: workflow.ScannerAuthorizationHosted,
+		AuthorizationNamespace: vulnconfig.ScannerAuthorizationHosted,
 		TenantID:               "tenant-w3", WorkspaceID: "ws-w3",
 		SubjectClass: "workload", PolicyRevisionHash: "policy-w3",
 		Candidates: hPage3.Candidates,
@@ -409,8 +410,8 @@ func mustStageAndPublishV2(
 	t.Helper()
 	fence, err := store.StartCollection(ctx, postgres.RunningImageCollectionStart{
 		ProducerInstanceID: "k8s-prod", SourceScopeID: "kubernetes://prod",
-		FreshGenerationID: genID, ProducerClass: workflow.RunningImageProducerKubernetesPod,
-		ObservationClass: workflow.RunningImageClassRunningContainer,
+		FreshGenerationID: genID, ProducerClass: vulnconfig.RunningImageProducerKubernetesPod,
+		ObservationClass: vulnconfig.RunningImageClassRunningContainer,
 		ObservedFrom:     now.Add(-time.Hour), ObservedThrough: now,
 		ConsistencyClass: "observed_interval", LeaseSeconds: 300,
 		PolicyRevision: liveProofPolicyRevision, DatabaseIdentity: liveProofDatabaseIdentity,
@@ -448,20 +449,20 @@ func sampleProducerPage(genID string, fence int64, digest string) postgres.Runni
 		StartTokenSHA256:   strings.Repeat("0", 64),
 		NextTokenSHA256:    strings.Repeat("0", 64),
 		Terminal:           true,
-		Observations: []workflow.RunningImageObservation{{
+		Observations: []vulnconfig.RunningImageObservation{{
 			ProducerInstanceID:    "k8s-prod",
 			SourceScopeID:         "kubernetes://prod",
 			SourceGenerationID:    genID,
 			ObjectID:              "pod-1",
 			SlotID:                "c-1",
-			ProducerClass:         workflow.RunningImageProducerKubernetesPod,
-			ObservationClass:      workflow.RunningImageClassRunningContainer,
+			ProducerClass:         vulnconfig.RunningImageProducerKubernetesPod,
+			ObservationClass:      vulnconfig.RunningImageClassRunningContainer,
 			ObservedRevision:      "rev-1",
 			Registry:              "registry.example.invalid",
 			Repository:            "apps/api",
 			RuntimeImageReference: "registry.example.invalid/apps/api@" + digest,
 			RuntimeDigest:         digest,
-			RuntimeDigestKind:     workflow.RunningImageDigestManifest,
+			RuntimeDigestKind:     vulnconfig.RunningImageDigestManifest,
 			LastUpdateStatus:      "running",
 		}},
 		PolicyRevision:   liveProofPolicyRevision,

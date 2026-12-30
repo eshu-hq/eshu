@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	vulnerabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // CreateRunWithWorkItemsRecordingBaselinePlans is
@@ -36,8 +37,8 @@ func (s *WorkflowControlStore) CreateRunWithWorkItemsRecordingBaselinePlans(
 	run workflow.Run,
 	items []workflow.WorkItem,
 	plans []workflow.NVDBaselinePlan,
-	advance *workflow.OwnedTargetSlotAdvance,
-) (workflow.RunAdmission, workflow.SlotAdvanceResult, error) {
+	advance *vulnconfig.OwnedTargetSlotAdvance,
+) (workflow.RunAdmission, vulnconfig.SlotAdvanceResult, error) {
 	return s.createRunWithWorkItemsIfNoOpenTargets(ctx, run, items, advance, plans)
 }
 

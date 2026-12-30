@@ -12,6 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 )
 
 // fakeClaimPlane is a thread-safe in-memory workflow.v1 test double that
@@ -26,7 +27,7 @@ type fakeClaimPlane struct {
 
 	runsByStatus      map[workflow.RunStatus][]workflow.Run
 	listRunsErr       error
-	listRunsHook      func(status workflow.RunStatus, limit int, cursor string) (workflow.RunPage, error)
+	listRunsHook      func(status workflow.RunStatus, limit int, cursor string) (claimplane.RunPage, error)
 	listRunsCalls     int
 	lastListRunsLimit int
 
@@ -64,7 +65,7 @@ func (f *fakeClaimPlane) ListCollectorInstances(_ context.Context) ([]workflow.C
 	return out, nil
 }
 
-func (f *fakeClaimPlane) ListRuns(_ context.Context, status workflow.RunStatus, limit int, cursor string) (workflow.RunPage, error) {
+func (f *fakeClaimPlane) ListRuns(_ context.Context, status workflow.RunStatus, limit int, cursor string) (claimplane.RunPage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.listRunsCalls++
@@ -73,28 +74,28 @@ func (f *fakeClaimPlane) ListRuns(_ context.Context, status workflow.RunStatus, 
 		return f.listRunsHook(status, limit, cursor)
 	}
 	if f.listRunsErr != nil {
-		return workflow.RunPage{}, f.listRunsErr
+		return claimplane.RunPage{}, f.listRunsErr
 	}
 	if status != "" {
 		if err := status.Validate(); err != nil {
-			return workflow.RunPage{}, fmt.Errorf("invalid status: %w", err)
+			return claimplane.RunPage{}, fmt.Errorf("invalid status: %w", err)
 		}
 	}
 	if limit < 0 || limit > 1000 {
-		return workflow.RunPage{}, fmt.Errorf("limit must be between 0 and 1000, got %d", limit)
+		return claimplane.RunPage{}, fmt.Errorf("limit must be between 0 and 1000, got %d", limit)
 	}
 	runs := f.runsByStatus[status]
 	if len(runs) == 0 {
-		return workflow.RunPage{}, nil
+		return claimplane.RunPage{}, nil
 	}
 	offset := 0
 	if cursor != "" {
 		if _, err := fmt.Sscanf(cursor, "offset:%d", &offset); err != nil {
-			return workflow.RunPage{}, fmt.Errorf("bad cursor %q", cursor)
+			return claimplane.RunPage{}, fmt.Errorf("bad cursor %q", cursor)
 		}
 	}
 	if offset >= len(runs) {
-		return workflow.RunPage{}, nil
+		return claimplane.RunPage{}, nil
 	}
 	if limit <= 0 {
 		limit = 100
@@ -108,7 +109,7 @@ func (f *fakeClaimPlane) ListRuns(_ context.Context, status workflow.RunStatus, 
 	}
 	page := make([]workflow.Run, end-offset)
 	copy(page, runs[offset:end])
-	return workflow.RunPage{Runs: page, NextCursor: nextCursor}, nil
+	return claimplane.RunPage{Runs: page, NextCursor: nextCursor}, nil
 }
 
 func (f *fakeClaimPlane) CreateRun(_ context.Context, run workflow.Run) error {

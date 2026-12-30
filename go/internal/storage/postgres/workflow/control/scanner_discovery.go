@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 const scannerDiscoveryPageLimit = 256
@@ -199,20 +199,20 @@ GROUP BY 1`
 // and exactly one of the local or hosted namespace shapes. Splitting this
 // out of ListAuthorizedRunningImageObservationsPage keeps that function
 // under the repo's funlen limit.
-func validateScannerDiscoveryRequest(request workflow.RunningImageDiscoveryRequest) error {
+func validateScannerDiscoveryRequest(request vulnconfig.RunningImageDiscoveryRequest) error {
 	if request.ScannerCollectorInstanceID == "" || request.DiscoveryPolicyRevision <= 0 ||
 		request.ExpectedRolePolicyRevision <= 0 || request.ExpectedDatabaseIdentity == "" ||
 		request.Limit < 1 || request.Limit > scannerDiscoveryPageLimit {
 		return errors.New("scanner discovery request invalid")
 	}
 	switch request.AuthorizationNamespace {
-	case workflow.ScannerAuthorizationLocal:
+	case vulnconfig.ScannerAuthorizationLocal:
 		if request.TenantID != "" || request.WorkspaceID != "" ||
 			request.SubjectClass != "" || request.PolicyRevisionHash != "" ||
 			len(request.LocalSourceScopeIDs) == 0 || len(request.LocalSourceScopeIDs) > 1024 {
 			return errors.New("scanner local discovery boundary invalid")
 		}
-	case workflow.ScannerAuthorizationHosted:
+	case vulnconfig.ScannerAuthorizationHosted:
 		if request.TenantID == "" || request.WorkspaceID == "" ||
 			request.SubjectClass == "" || request.PolicyRevisionHash == "" ||
 			len(request.LocalSourceScopeIDs) != 0 {
@@ -227,13 +227,13 @@ func validateScannerDiscoveryRequest(request workflow.RunningImageDiscoveryReque
 // ListAuthorizedRunningImageObservationsPage lists one bounded finite-cycle
 // page. Authority remains advisory until the admission transaction rechecks it.
 func (s *WorkflowControlStore) ListAuthorizedRunningImageObservationsPage(
-	ctx context.Context, request workflow.RunningImageDiscoveryRequest,
-) (workflow.RunningImageDiscoveryPage, error) {
+	ctx context.Context, request vulnconfig.RunningImageDiscoveryRequest,
+) (vulnconfig.RunningImageDiscoveryPage, error) {
 	if s.database == nil {
-		return workflow.RunningImageDiscoveryPage{}, errors.New("scanner discovery requires database")
+		return vulnconfig.RunningImageDiscoveryPage{}, errors.New("scanner discovery requires database")
 	}
 	if err := validateScannerDiscoveryRequest(request); err != nil {
-		return workflow.RunningImageDiscoveryPage{}, err
+		return vulnconfig.RunningImageDiscoveryPage{}, err
 	}
 	args := []any{
 		request.ScannerCollectorInstanceID,
@@ -241,7 +241,7 @@ func (s *WorkflowControlStore) ListAuthorizedRunningImageObservationsPage(
 		request.SubjectClass, request.PolicyRevisionHash,
 		request.DiscoveryPolicyRevision,
 	}
-	page := workflow.RunningImageDiscoveryPage{}
+	page := vulnconfig.RunningImageDiscoveryPage{}
 	rows, err := s.database.QueryContext(ctx, scannerDiscoveryCursorQuery, args...)
 	if err != nil {
 		return page, fmt.Errorf("scanner discovery cursor: %w", err)
@@ -291,7 +291,7 @@ func (s *WorkflowControlStore) ListAuthorizedRunningImageObservationsPage(
 		return page, fmt.Errorf("scanner discovery candidates: %w", err)
 	}
 	for rows.Next() {
-		var candidate workflow.RunningImageObservationCandidate
+		var candidate vulnconfig.RunningImageObservationCandidate
 		var producerClass, observationClass, digestKind string
 		if err := rows.Scan(&candidate.ObservationID, &candidate.ProducerInstanceID,
 			&candidate.SourceScopeID, &candidate.SourceGenerationID,
@@ -303,9 +303,9 @@ func (s *WorkflowControlStore) ListAuthorizedRunningImageObservationsPage(
 			_ = rows.Close()
 			return page, fmt.Errorf("scanner discovery candidate: %w", err)
 		}
-		candidate.ProducerClass = workflow.RunningImageProducerClass(producerClass)
-		candidate.ObservationClass = workflow.RunningImageObservationClass(observationClass)
-		candidate.RuntimeDigestKind = workflow.RunningImageDigestKind(digestKind)
+		candidate.ProducerClass = vulnconfig.RunningImageProducerClass(producerClass)
+		candidate.ObservationClass = vulnconfig.RunningImageObservationClass(observationClass)
+		candidate.RuntimeDigestKind = vulnconfig.RunningImageDigestKind(digestKind)
 		page.Candidates = append(page.Candidates, candidate)
 	}
 	if err := rows.Err(); err != nil {

@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -287,13 +286,13 @@ func TestSnapshotFreshnessHintIsOrderInsensitiveAndDeduplicates(t *testing.T) {
 		t.Fatalf("JSON-equivalent payload representation changed hint: %q != %q", ordered, normalized)
 	}
 
-	nilPayloadHint := effectiveExtensionFreshnessHint("snapshot", "dev.eshu.examples.scorecard", "0.1.0", []facts.Envelope{{
+	nilPayloadHint := EffectiveExtensionFreshnessHint("snapshot", "dev.eshu.examples.scorecard", "0.1.0", []facts.Envelope{{
 		FactKind:      "dev.eshu.examples.scorecard.check",
 		StableFactKey: "key-empty",
 		IsTombstone:   true,
 		Payload:       nil,
 	}})
-	emptyPayloadHint := effectiveExtensionFreshnessHint("snapshot", "dev.eshu.examples.scorecard", "0.1.0", []facts.Envelope{{
+	emptyPayloadHint := EffectiveExtensionFreshnessHint("snapshot", "dev.eshu.examples.scorecard", "0.1.0", []facts.Envelope{{
 		FactKind:      "dev.eshu.examples.scorecard.check",
 		StableFactKey: "key-empty",
 		IsTombstone:   true,
@@ -307,7 +306,11 @@ func TestSnapshotFreshnessHintIsOrderInsensitiveAndDeduplicates(t *testing.T) {
 
 // TestNonSnapshotFreshnessHintPreservedVerbatim proves that empty hints and
 // real source-supplied ETag/cursor/revision hints pass through trimmed and
-// unchanged on both Source and CommitHandler.
+// unchanged on the in-tree Source path. The CommitHandler half of the same
+// vectors lives in commitfacts as
+// TestNonSnapshotFreshnessHintPreservedVerbatimOnCommitHandler: the handler
+// test bundle moved there with the commit plane, and the two test packages
+// cannot share helpers without an import cycle.
 func TestNonSnapshotFreshnessHintPreservedVerbatim(t *testing.T) {
 	t.Parallel()
 
@@ -327,14 +330,11 @@ func TestNonSnapshotFreshnessHintPreservedVerbatim(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			bundle := mustNewCommitHandlerTestBundle(t)
-			item, _ := commitHandlerPlanned(bundle.now)
-			result := commitHandlerResult(item, testSDKFact(item))
-			result.Generation.FreshnessHint = tc.raw
+			item := testWorkItem()
 
 			sourceResult := completeResult(item, testSDKFact(item))
 			sourceResult.Generation.FreshnessHint = tc.raw
-			source := mustNewSourceWithManifest(t, bundle.manifest, &recordingRunner{result: sourceResult}, nil)
+			source := mustNewSource(t, &recordingRunner{result: sourceResult}, nil)
 			collected, ok, err := source.NextClaimed(context.Background(), item)
 			if err != nil || !ok {
 				t.Fatalf("NextClaimed() = (ok=%t, err=%v), want (true, nil)", ok, err)
@@ -342,23 +342,20 @@ func TestNonSnapshotFreshnessHintPreservedVerbatim(t *testing.T) {
 			if got := collected.Generation.FreshnessHint; got != tc.want {
 				t.Fatalf("Source FreshnessHint = %q, want %q", got, tc.want)
 			}
-
-			_, builtGen, err := bundle.handler.buildTarget(result)
-			if err != nil {
-				t.Fatalf("buildTarget() error = %v, want nil", err)
-			}
-			if got := builtGen.FreshnessHint; got != tc.want {
-				t.Fatalf("CommitHandler FreshnessHint = %q, want %q", got, tc.want)
-			}
 		})
 	}
 }
 
-// TestSnapshotFreshnessHintParityBetweenSourceAndCommitHandler proves that the
-// in-tree Source path and the core CommitHandler HTTP commit path derive
-// byte-identical freshness hints across single-fact, reordered, deduplicated,
-// empty-fact, and ETag inputs.
-func TestSnapshotFreshnessHintParityBetweenSourceAndCommitHandler(t *testing.T) {
+// TestSnapshotFreshnessHintSourceMatchesParityVectors proves that the
+// in-tree Source path derives the parity-vector freshness-hint prefixes
+// across single-fact, reordered, deduplicated, empty-fact, and ETag inputs.
+// The CommitHandler half of the same vectors lives in commitfacts as
+// TestSnapshotFreshnessHintCommitHandlerMatchesParityVectors: the handler
+// test bundle moved there with the commit plane, so one test package can
+// no longer drive both paths and assert byte identity. Both paths funnel
+// through the shared FreshnessEnvelopes helper, so equal prefixes on
+// identical vectors remain the parity signal.
+func TestSnapshotFreshnessHintSourceMatchesParityVectors(t *testing.T) {
 	t.Parallel()
 
 	item := testWorkItem()
@@ -369,35 +366,30 @@ func TestSnapshotFreshnessHintParityBetweenSourceAndCommitHandler(t *testing.T) 
 		name        string
 		rawHint     string
 		sourceFacts []sdkcollector.Fact
-		commitFacts []sdkcollector.Fact
 		wantPrefix  string
 	}{
 		{
 			name:        "single fact snapshot",
 			rawHint:     "snapshot",
 			sourceFacts: []sdkcollector.Fact{factA},
-			commitFacts: []sdkcollector.Fact{factA},
 			wantPrefix:  "snapshot:v1:",
 		},
 		{
 			name:        "reordered and deduplicated snapshot",
 			rawHint:     "SNAPSHOT",
 			sourceFacts: []sdkcollector.Fact{factA, factB, factA},
-			commitFacts: []sdkcollector.Fact{factB, factA, factA},
 			wantPrefix:  "snapshot:v1:",
 		},
 		{
 			name:        "empty facts snapshot",
 			rawHint:     "snapshot",
 			sourceFacts: nil,
-			commitFacts: nil,
 			wantPrefix:  "snapshot:v1:",
 		},
 		{
 			name:        "explicit etag",
 			rawHint:     "etag:parity-1",
 			sourceFacts: []sdkcollector.Fact{factA},
-			commitFacts: []sdkcollector.Fact{factA},
 			wantPrefix:  "etag:parity-1",
 		},
 	}
@@ -406,35 +398,20 @@ func TestSnapshotFreshnessHintParityBetweenSourceAndCommitHandler(t *testing.T) 
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			bundle := mustNewCommitHandlerTestBundle(t)
-			workItem, mutation := commitHandlerPlanned(bundle.now)
+			workItem := testWorkItem()
 			workItem.FairnessKey = ""
 
 			sourceResult := completeResult(workItem, tc.sourceFacts...)
 			sourceResult.Generation.FreshnessHint = tc.rawHint
-			source := mustNewSourceWithManifest(t, bundle.manifest, &recordingRunner{result: sourceResult}, nil)
+			source := mustNewSource(t, &recordingRunner{result: sourceResult}, nil)
 			collected, ok, err := source.NextClaimed(context.Background(), workItem)
 			if err != nil || !ok {
 				t.Fatalf("NextClaimed() = (ok=%t, err=%v), want (true, nil)", ok, err)
 			}
 
-			commitResult := commitHandlerResult(workItem, tc.commitFacts...)
-			commitResult.Generation.FreshnessHint = tc.rawHint
-			recorder := commitHandlerPost(t, bundle.handler, commitHandlerBody(t, mutation, commitResult))
-			if recorder.Code != http.StatusOK {
-				t.Fatalf("CommitHandler status = %d, want 200 (body %q)", recorder.Code, recorder.Body.String())
-			}
-			if len(bundle.committer.generations) != 1 {
-				t.Fatalf("committed generations = %d, want 1", len(bundle.committer.generations))
-			}
-
 			gotSource := collected.Generation.FreshnessHint
-			gotCommit := bundle.committer.generations[0].FreshnessHint
 			if !strings.HasPrefix(gotSource, tc.wantPrefix) {
 				t.Fatalf("Source FreshnessHint = %q, want prefix %q", gotSource, tc.wantPrefix)
-			}
-			if gotSource != gotCommit {
-				t.Fatalf("Source FreshnessHint %q != CommitHandler FreshnessHint %q", gotSource, gotCommit)
 			}
 		})
 	}
@@ -471,7 +448,7 @@ func BenchmarkEffectiveExtensionFreshnessHint(b *testing.B) {
 			b.ResetTimer()
 			var hint string
 			for range b.N {
-				hint = effectiveExtensionFreshnessHint(tc.rawHint, "dev.eshu.examples.scanner", "1.0.0", tc.envelopes)
+				hint = EffectiveExtensionFreshnessHint(tc.rawHint, "dev.eshu.examples.scanner", "1.0.0", tc.envelopes)
 			}
 			if hint == "" {
 				b.Fatal("empty freshness hint")

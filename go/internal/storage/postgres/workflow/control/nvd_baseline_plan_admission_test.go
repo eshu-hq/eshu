@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // Hermetic proofs for the NVD baseline plan write that rides the guarded
@@ -304,10 +305,10 @@ func TestWorkflowControlStoreSlotAdvanceAndBaselinePlanShareOneTransaction(t *te
 	t.Parallel()
 
 	run, items, plans := baselineAdmissionFixture(2026)
-	advance := &workflow.OwnedTargetSlotAdvance{
+	advance := &vulnconfig.OwnedTargetSlotAdvance{
 		CollectorKind:       scope.CollectorVulnerabilityIntelligence,
 		CollectorInstanceID: "vuln-a",
-		DerivationKind:      workflow.SlotDerivationKindVulnerability,
+		DerivationKind:      vulnconfig.SlotDerivationKindVulnerability,
 		WindowStartUnix:     1_700_000_000,
 		PlannedAt:           time.Date(2026, time.November, 17, 9, 0, 0, 0, time.UTC),
 		Slots:               []int{3},
@@ -354,10 +355,10 @@ func TestWorkflowControlStorePlainEntryPointsWriteNoPlanRows(t *testing.T) {
 			return err
 		},
 		"slot-progress admission": func(s *WorkflowControlStore, run workflow.Run, items []workflow.WorkItem) error {
-			_, _, err := s.CreateRunWithWorkItemsAdvancingSlotProgress(context.Background(), run, items, workflow.OwnedTargetSlotAdvance{
+			_, _, err := s.CreateRunWithWorkItemsAdvancingSlotProgress(context.Background(), run, items, vulnconfig.OwnedTargetSlotAdvance{
 				CollectorKind:       scope.CollectorVulnerabilityIntelligence,
 				CollectorInstanceID: "vuln-a",
-				DerivationKind:      workflow.SlotDerivationKindVulnerability,
+				DerivationKind:      vulnconfig.SlotDerivationKindVulnerability,
 				WindowStartUnix:     1,
 				PlannedAt:           time.Date(2026, time.November, 17, 9, 0, 0, 0, time.UTC),
 				Slots:               []int{1},

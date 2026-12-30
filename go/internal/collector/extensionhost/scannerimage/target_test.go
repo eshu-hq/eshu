@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	pgscanner "github.com/eshu-hq/eshu/go/internal/storage/postgres/scannerimage"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 type fakeTargetStore struct {
@@ -76,10 +77,10 @@ func sampleAuthorizedResult() pgscanner.AuthorizedTargetResult {
 	return pgscanner.AuthorizedTargetResult{
 		BindingID:       "binding-1",
 		AuthorityVector: json.RawMessage(`{"producer_grant_epoch":2,"scanner_instance_epoch":3}`),
-		Target: workflow.ScannerImageTarget{
+		Target: vulnconfig.ScannerImageTarget{
 			WorkItemID:             "wi-scan-1",
 			ScanTargetID:           sampleImageWorkItem().ScopeID,
-			AuthorizationNamespace: workflow.ScannerAuthorizationHosted,
+			AuthorizationNamespace: vulnconfig.ScannerAuthorizationHosted,
 			TenantID:               "tenant-1",
 			WorkspaceID:            "ws-1",
 			SubjectClass:           "workload",
@@ -87,7 +88,7 @@ func sampleAuthorizedResult() pgscanner.AuthorizedTargetResult {
 			AuthorizationDomain:    "prod-acr",
 			ManifestDigest:         digest,
 			RegistryDomainConfig:   json.RawMessage(`{"authorization_domain":"prod-acr","registry":"registry.example.invalid"}`),
-			Sources: []workflow.ScannerImageSourceBinding{{
+			Sources: []vulnconfig.ScannerImageSourceBinding{{
 				SourceObservationID:       101,
 				SourceCollectorInstanceID: "k8s-1",
 				SourceScopeID:             "kubernetes://prod",
@@ -95,7 +96,7 @@ func sampleAuthorizedResult() pgscanner.AuthorizedTargetResult {
 				Registry:                  "registry.example.invalid",
 				Repository:                "team/app",
 				RuntimeDigest:             digest,
-				RuntimeDigestKind:         workflow.ScannerRuntimeDigestManifest,
+				RuntimeDigestKind:         vulnconfig.ScannerRuntimeDigestManifest,
 				RuntimeImageReference:     "registry.example.invalid/team/app@" + digest,
 				ManifestVerificationID:    "ver-1",
 			}},

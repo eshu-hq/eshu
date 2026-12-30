@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/envelope"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 )
 
 // commitLaneMutation returns one fenced epoch: the planned identity the
@@ -375,7 +376,7 @@ func TestCommitClaimFactsRejectsOversizedPayload(t *testing.T) {
 
 	// Invalid JSON by design: the size gate runs before decode, so even
 	// undecodable bytes past the cap must trip the size error first.
-	oversized := make([]byte, workflow.MaxCommitClaimFactsBytes+1)
+	oversized := make([]byte, claimplane.MaxCommitClaimFactsBytes+1)
 	for i := range oversized {
 		oversized[i] = 'x'
 	}

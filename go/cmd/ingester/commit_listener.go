@@ -19,12 +19,12 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
-	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost"
+	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/commitfacts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	pgstorage "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
-	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
@@ -51,14 +51,14 @@ const commitListenerClaimPlaneTimeout = 10 * time.Second
 // Commit-listener HTTP server timeouts (#13181).
 // commitListenerReadTimeout bounds the 4.06 MiB MaxCommitBodyBytes request
 // body against stalled-body connection pinning. commitListenerWriteTimeout
-// sits strictly between extensionhost.DefaultCommitHandlerTimeout (60s) and
+// sits strictly between commitfacts.DefaultCommitHandlerTimeout (60s) and
 // the satellite proxy CommitForwardTimeout (120s), so an overrun commit still
 // returns 500 before the proxy times out while a wedged response never holds
 // a socket open indefinitely.
 const (
 	commitListenerReadHeaderTimeout = 10 * time.Second
 	commitListenerReadTimeout       = 30 * time.Second
-	commitListenerWriteTimeout      = extensionhost.DefaultCommitHandlerTimeout + 30*time.Second
+	commitListenerWriteTimeout      = commitfacts.DefaultCommitHandlerTimeout + 30*time.Second
 	commitListenerIdleTimeout       = 120 * time.Second
 )
 
@@ -258,7 +258,7 @@ func newCommitListenerMux(
 	scopeKind scope.ScopeKind,
 	instanceID string,
 ) (*http.ServeMux, error) {
-	handler, err := extensionhost.NewCommitHandler(extensionhost.CommitHandlerConfig{
+	handler, err := commitfacts.NewCommitHandler(commitfacts.CommitHandlerConfig{
 		Manifest:            manifest,
 		Grants:              grants,
 		SourceSystem:        sourceSystem,
@@ -270,7 +270,7 @@ func newCommitListenerMux(
 	if err != nil {
 		return nil, fmt.Errorf("commit listener: %w", err)
 	}
-	return extensionhost.NewCommitClaimFactsMux(handler), nil
+	return commitfacts.NewCommitClaimFactsMux(handler), nil
 }
 
 // buildCommitListenerMux wires the production commit bundle: the optional
@@ -298,7 +298,7 @@ func buildCommitListenerMux(
 	if err != nil {
 		return nil, fmt.Errorf("commit listener %s: %w", commitEnvManifestPath, err)
 	}
-	planeClient := workflow.NewClaimPlaneClient(
+	planeClient := claimplane.NewClaimPlaneClient(
 		cfg.claimPlaneURL,
 		&http.Client{Timeout: commitListenerClaimPlaneTimeout},
 	)

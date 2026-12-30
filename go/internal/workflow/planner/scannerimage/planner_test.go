@@ -14,11 +14,13 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	pgscanner "github.com/eshu-hq/eshu/go/internal/storage/postgres/scannerimage"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 	derivedplanner "github.com/eshu-hq/eshu/go/internal/workflow/planner"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 type fakeDiscoveryStore struct {
-	page             workflow.RunningImageDiscoveryPage
+	page             vulnconfig.RunningImageDiscoveryPage
 	pageErr          error
 	prepareResult    pgscanner.PreparePageResult
 	prepareErr       error
@@ -27,15 +29,15 @@ type fakeDiscoveryStore struct {
 	pendingAttempts  []pgscanner.PendingAttempt
 	listPendingErr   error
 	recordErr        error
-	lastRequest      workflow.RunningImageDiscoveryRequest
+	lastRequest      vulnconfig.RunningImageDiscoveryRequest
 	lastAuthority    pgscanner.InstanceAuthority
 	syncedEpochs     []pgscanner.InstanceEpochState
 	recordedStatuses map[string]string
 	listCalls        int
 	prepareCalls     int
 	advanceCalls     int
-	lastExpected     workflow.RunningImageDiscoveryCursor
-	lastNext         workflow.RunningImageDiscoveryCursor
+	lastExpected     vulnconfig.RunningImageDiscoveryCursor
+	lastNext         vulnconfig.RunningImageDiscoveryCursor
 	checkedOpenScope []string
 }
 
@@ -75,9 +77,9 @@ func (f *fakeDiscoveryStore) RecordAttemptStatus(
 
 func (f *fakeDiscoveryStore) ListAuthorizedRunningImageObservationsPage(
 	_ context.Context,
-	request workflow.RunningImageDiscoveryRequest,
+	request vulnconfig.RunningImageDiscoveryRequest,
 	authority pgscanner.InstanceAuthority,
-) (workflow.RunningImageDiscoveryPage, error) {
+) (vulnconfig.RunningImageDiscoveryPage, error) {
 	f.listCalls++
 	f.lastRequest = request
 	f.lastAuthority = authority
@@ -88,10 +90,10 @@ func (f *fakeDiscoveryStore) PreparePage(
 	_ context.Context,
 	_ workflow.Run,
 	items []workflow.WorkItem,
-	_ []workflow.ScannerImageTarget,
-	_ workflow.RunningImageDiscoveryRequest,
+	_ []vulnconfig.ScannerImageTarget,
+	_ vulnconfig.RunningImageDiscoveryRequest,
 	_ pgscanner.InstanceAuthority,
-	expected, next workflow.RunningImageDiscoveryCursor,
+	expected, next vulnconfig.RunningImageDiscoveryCursor,
 	isScopeOpen func(scanScopeID string) bool,
 ) (pgscanner.PreparePageResult, error) {
 	f.prepareCalls++
@@ -119,8 +121,8 @@ func (f *fakeDiscoveryStore) PreparePage(
 
 func (f *fakeDiscoveryStore) AdvanceCursor(
 	_ context.Context,
-	_ workflow.RunningImageDiscoveryRequest,
-	expected, next workflow.RunningImageDiscoveryCursor,
+	_ vulnconfig.RunningImageDiscoveryRequest,
+	expected, next vulnconfig.RunningImageDiscoveryCursor,
 ) error {
 	f.advanceCalls++
 	f.lastExpected = expected
@@ -138,15 +140,15 @@ func testScannerInstance(now time.Time) workflow.CollectorInstance {
 	}
 }
 
-func testCandidate() workflow.RunningImageObservationCandidate {
+func testCandidate() vulnconfig.RunningImageObservationCandidate {
 	digest := "sha256:" + strings.Repeat("c", 64)
-	return workflow.RunningImageObservationCandidate{
+	return vulnconfig.RunningImageObservationCandidate{
 		ObservationID: 42, ProducerInstanceID: "k8s-prod", SourceScopeID: "kubernetes://prod",
 		SourceGenerationID: "gen-42", Registry: "123.dkr.ecr.us-east-1.amazonaws.com",
 		Repository: "apps/api", RuntimeImageReference: "123.dkr.ecr.us-east-1.amazonaws.com/apps/api@" + digest,
-		RuntimeDigest: digest, RuntimeDigestKind: workflow.RunningImageDigestManifest,
+		RuntimeDigest: digest, RuntimeDigestKind: vulnconfig.RunningImageDigestManifest,
 		ManifestDigest: digest, AuthorizationDomain: "ecr-prod",
-		ProducerClass: workflow.RunningImageProducerKubernetesPod,
+		ProducerClass: vulnconfig.RunningImageProducerKubernetesPod,
 	}
 }
 
@@ -185,11 +187,11 @@ func TestPlannerTwoPhaseLocalAdmissionAndCursorAdvance(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)
 	store := &fakeDiscoveryStore{
-		page: workflow.RunningImageDiscoveryPage{
-			ExpectedCursor: workflow.RunningImageDiscoveryCursor{Version: 3},
-			NextCursor:     workflow.RunningImageDiscoveryCursor{Version: 4},
+		page: vulnconfig.RunningImageDiscoveryPage{
+			ExpectedCursor: vulnconfig.RunningImageDiscoveryCursor{Version: 3},
+			NextCursor:     vulnconfig.RunningImageDiscoveryCursor{Version: 4},
 			Exhausted:      true,
-			Candidates:     []workflow.RunningImageObservationCandidate{testCandidate()},
+			Candidates:     []vulnconfig.RunningImageObservationCandidate{testCandidate()},
 		},
 	}
 	p := &Planner{
@@ -266,11 +268,11 @@ func TestPlannerHostedTenantStampingAndRivalOpenSuppression(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)
 	store := &fakeDiscoveryStore{
-		page: workflow.RunningImageDiscoveryPage{
-			ExpectedCursor: workflow.RunningImageDiscoveryCursor{Version: 0},
-			NextCursor:     workflow.RunningImageDiscoveryCursor{Version: 1},
+		page: vulnconfig.RunningImageDiscoveryPage{
+			ExpectedCursor: vulnconfig.RunningImageDiscoveryCursor{Version: 0},
+			NextCursor:     vulnconfig.RunningImageDiscoveryCursor{Version: 1},
 			Exhausted:      true,
-			Candidates:     []workflow.RunningImageObservationCandidate{testCandidate()},
+			Candidates:     []vulnconfig.RunningImageObservationCandidate{testCandidate()},
 		},
 	}
 	p := &Planner{
@@ -295,7 +297,7 @@ func TestPlannerHostedTenantStampingAndRivalOpenSuppression(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Plan(hosted) error = %v", err)
 	}
-	if store.lastRequest.AuthorizationNamespace != workflow.ScannerAuthorizationHosted ||
+	if store.lastRequest.AuthorizationNamespace != vulnconfig.ScannerAuthorizationHosted ||
 		store.lastRequest.TenantID != "tenant-a" || store.lastRequest.PolicyRevisionHash != "policy-hash-1" {
 		t.Fatalf("hosted discovery request mismatch: %+v", store.lastRequest)
 	}
@@ -329,17 +331,17 @@ func TestPlannerHostedTenantStampingAndRivalOpenSuppression(t *testing.T) {
 }
 
 type fakeRunStatusReader struct {
-	reports map[string]workflow.RunStatusReport
+	reports map[string]claimplane.RunStatusReport
 	errs    map[string]error
 }
 
-func (f *fakeRunStatusReader) GetRunStatus(_ context.Context, runID string) (workflow.RunStatusReport, error) {
+func (f *fakeRunStatusReader) GetRunStatus(_ context.Context, runID string) (claimplane.RunStatusReport, error) {
 	if err, ok := f.errs[runID]; ok {
-		return workflow.RunStatusReport{}, err
+		return claimplane.RunStatusReport{}, err
 	}
 	report, ok := f.reports[runID]
 	if !ok {
-		return workflow.RunStatusReport{}, workflow.ErrRunNotFound
+		return claimplane.RunStatusReport{}, workflow.ErrRunNotFound
 	}
 	return report, nil
 }
@@ -354,8 +356,8 @@ func TestPlannerReconcilesPendingAttemptsAndSkipsEmptyProducers(t *testing.T) {
 		Instance:               testScannerInstance(now),
 		ObservedAt:             now,
 		PlanKey:                "derived-real-r1-v0",
-		AuthorizationNamespace: workflow.ScannerAuthorizationLocal,
-		Candidates:             []workflow.RunningImageObservationCandidate{testCandidate()},
+		AuthorizationNamespace: vulnconfig.ScannerAuthorizationLocal,
+		Candidates:             []vulnconfig.RunningImageObservationCandidate{testCandidate()},
 	})
 	if err != nil || len(realItems) != 1 {
 		t.Fatalf("PlanDerivedImageWork: err=%v items=%d", err, len(realItems))
@@ -376,7 +378,7 @@ func TestPlannerReconcilesPendingAttemptsAndSkipsEmptyProducers(t *testing.T) {
 		},
 	}
 	runStatus := &fakeRunStatusReader{
-		reports: map[string]workflow.RunStatusReport{
+		reports: map[string]claimplane.RunStatusReport{
 			realRun.RunID: {
 				Run:      workflow.Run{RunID: realRun.RunID, Status: workflow.RunStatusComplete},
 				Progress: []workflow.CollectorRunProgress{{CollectorKind: scope.CollectorScannerWorker, TotalWorkItems: 1, CompletedWorkItems: 1}},

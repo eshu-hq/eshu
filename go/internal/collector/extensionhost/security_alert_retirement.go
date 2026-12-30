@@ -46,7 +46,7 @@ func (s *Source) fulfillSecurityAlertRetirement(
 		ScopeID:       scopeID,
 		ParentScopeID: parentScopeID,
 		SourceSystem:  item.SourceSystem,
-		ScopeKind:     effectiveExtensionScopeKind(s.scopeKind, item.CollectorKind, scopeID),
+		ScopeKind:     EffectiveExtensionScopeKind(s.scopeKind, item.CollectorKind, scopeID),
 		CollectorKind: item.CollectorKind,
 		PartitionKey:  partitionKey(item),
 		Metadata: map[string]string{

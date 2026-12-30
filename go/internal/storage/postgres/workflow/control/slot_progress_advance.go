@@ -10,6 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // workflowSlotProgressAdvanceQuery moves the picked virtual slots to the start
@@ -50,8 +51,8 @@ func (s *WorkflowControlStore) CreateRunWithWorkItemsAdvancingSlotProgress(
 	ctx context.Context,
 	run workflow.Run,
 	items []workflow.WorkItem,
-	advance workflow.OwnedTargetSlotAdvance,
-) (workflow.RunAdmission, workflow.SlotAdvanceResult, error) {
+	advance vulnconfig.OwnedTargetSlotAdvance,
+) (workflow.RunAdmission, vulnconfig.SlotAdvanceResult, error) {
 	return s.createRunWithWorkItemsIfNoOpenTargets(ctx, run, items, &advance, nil)
 }
 
@@ -63,16 +64,16 @@ func (s *WorkflowControlStore) CreateRunWithWorkItemsAdvancingSlotProgress(
 // empty pick and a work-bearing pick of two coordinators serialize.
 func (s *WorkflowControlStore) AdvanceOwnedTargetSlotProgress(
 	ctx context.Context,
-	advance workflow.OwnedTargetSlotAdvance,
-) (workflow.SlotAdvanceResult, error) {
+	advance vulnconfig.OwnedTargetSlotAdvance,
+) (vulnconfig.SlotAdvanceResult, error) {
 	if s.database == nil {
-		return workflow.SlotAdvanceResult{}, fmt.Errorf("workflow control store database is required")
+		return vulnconfig.SlotAdvanceResult{}, fmt.Errorf("workflow control store database is required")
 	}
 	if s.beginner == nil {
-		return workflow.SlotAdvanceResult{}, fmt.Errorf("workflow control store transaction support is required")
+		return vulnconfig.SlotAdvanceResult{}, fmt.Errorf("workflow control store transaction support is required")
 	}
 	if err := validateSlotAdvance(&advance); err != nil {
-		return workflow.SlotAdvanceResult{}, err
+		return vulnconfig.SlotAdvanceResult{}, err
 	}
 	return s.advanceSlotsOnly(ctx, &advance)
 }
@@ -82,10 +83,10 @@ func (s *WorkflowControlStore) AdvanceOwnedTargetSlotProgress(
 // nothing and opens no transaction.
 func (s *WorkflowControlStore) advanceSlotsOnly(
 	ctx context.Context,
-	advance *workflow.OwnedTargetSlotAdvance,
-) (workflow.SlotAdvanceResult, error) {
+	advance *vulnconfig.OwnedTargetSlotAdvance,
+) (vulnconfig.SlotAdvanceResult, error) {
 	if advance == nil || len(advance.Slots) == 0 {
-		return workflow.SlotAdvanceResult{}, nil
+		return vulnconfig.SlotAdvanceResult{}, nil
 	}
 	var lastErr error
 	for attempt := 1; attempt <= workflowGuardedRunCreateMaxAttempts; attempt++ {
@@ -98,16 +99,16 @@ func (s *WorkflowControlStore) advanceSlotsOnly(
 			break
 		}
 	}
-	return workflow.SlotAdvanceResult{}, lastErr
+	return vulnconfig.SlotAdvanceResult{}, lastErr
 }
 
 func (s *WorkflowControlStore) advanceSlotsOnlyOnce(
 	ctx context.Context,
-	advance *workflow.OwnedTargetSlotAdvance,
-) (workflow.SlotAdvanceResult, error) {
+	advance *vulnconfig.OwnedTargetSlotAdvance,
+) (vulnconfig.SlotAdvanceResult, error) {
 	tx, err := s.beginner.Begin(ctx)
 	if err != nil {
-		return workflow.SlotAdvanceResult{}, fmt.Errorf("advance owned target slot progress: begin transaction: %w", err)
+		return vulnconfig.SlotAdvanceResult{}, fmt.Errorf("advance owned target slot progress: begin transaction: %w", err)
 	}
 	rollback := tx.Rollback
 	defer func() { _ = rollback() }()
@@ -118,14 +119,14 @@ func (s *WorkflowControlStore) advanceSlotsOnlyOnce(
 		CollectorInstanceID: advance.CollectorInstanceID,
 	})
 	if _, err := tx.ExecContext(ctx, workflowAdvisoryTargetLockQuery, key); err != nil {
-		return workflow.SlotAdvanceResult{}, fmt.Errorf("advance owned target slot progress: lock instance: %w", err)
+		return vulnconfig.SlotAdvanceResult{}, fmt.Errorf("advance owned target slot progress: lock instance: %w", err)
 	}
 	result, err := advanceOwnedTargetSlots(ctx, tx, advance)
 	if err != nil {
-		return workflow.SlotAdvanceResult{}, err
+		return vulnconfig.SlotAdvanceResult{}, err
 	}
 	if err := tx.Commit(); err != nil {
-		return workflow.SlotAdvanceResult{}, fmt.Errorf("advance owned target slot progress: commit: %w", err)
+		return vulnconfig.SlotAdvanceResult{}, fmt.Errorf("advance owned target slot progress: commit: %w", err)
 	}
 	rollback = func() error { return nil }
 	return result, nil
@@ -136,10 +137,10 @@ func (s *WorkflowControlStore) advanceSlotsOnlyOnce(
 func advanceOwnedTargetSlots(
 	ctx context.Context,
 	executor db.Executor,
-	advance *workflow.OwnedTargetSlotAdvance,
-) (workflow.SlotAdvanceResult, error) {
+	advance *vulnconfig.OwnedTargetSlotAdvance,
+) (vulnconfig.SlotAdvanceResult, error) {
 	if advance == nil || len(advance.Slots) == 0 {
-		return workflow.SlotAdvanceResult{}, nil
+		return vulnconfig.SlotAdvanceResult{}, nil
 	}
 	slots := make([]int64, len(advance.Slots))
 	for i, slot := range advance.Slots {
@@ -148,18 +149,18 @@ func advanceOwnedTargetSlots(
 	result, err := executor.ExecContext(ctx, workflowSlotProgressAdvanceQuery,
 		advance.CollectorInstanceID, advance.DerivationKind, advance.WindowStartUnix, advance.PlannedAt.UTC(), slots)
 	if err != nil {
-		return workflow.SlotAdvanceResult{}, fmt.Errorf("advance owned target slot progress: write progress: %w", err)
+		return vulnconfig.SlotAdvanceResult{}, fmt.Errorf("advance owned target slot progress: write progress: %w", err)
 	}
 	moved, err := result.RowsAffected()
 	if err != nil {
-		return workflow.SlotAdvanceResult{}, fmt.Errorf("advance owned target slot progress: read rows moved: %w", err)
+		return vulnconfig.SlotAdvanceResult{}, fmt.Errorf("advance owned target slot progress: read rows moved: %w", err)
 	}
-	return workflow.SlotAdvanceResult{Requested: len(slots), Moved: int(moved)}, nil
+	return vulnconfig.SlotAdvanceResult{Requested: len(slots), Moved: int(moved)}, nil
 }
 
 // validateSlotAdvance rejects an advance that names no instance, kind, or
 // collector, a negative window start, or a slot outside [0, V).
-func validateSlotAdvance(advance *workflow.OwnedTargetSlotAdvance) error {
+func validateSlotAdvance(advance *vulnconfig.OwnedTargetSlotAdvance) error {
 	if advance == nil {
 		return nil
 	}
@@ -175,9 +176,9 @@ func validateSlotAdvance(advance *workflow.OwnedTargetSlotAdvance) error {
 	}
 	seen := make(map[int]struct{}, len(advance.Slots))
 	for _, slot := range advance.Slots {
-		if slot < 0 || slot >= workflow.OwnedPackageVirtualSlotCount {
+		if slot < 0 || slot >= vulnconfig.OwnedPackageVirtualSlotCount {
 			return fmt.Errorf("advance owned target slot progress: virtual slot %d is outside [0, %d)",
-				slot, workflow.OwnedPackageVirtualSlotCount)
+				slot, vulnconfig.OwnedPackageVirtualSlotCount)
 		}
 		// A repeated slot makes the upsert fail with "cannot affect row a
 		// second time", so refuse it before any statement runs.
@@ -193,7 +194,7 @@ func validateSlotAdvance(advance *workflow.OwnedTargetSlotAdvance) error {
 // instance differs from the admitted items. The admission transaction holds the
 // advisory lock of the items' (kind, instance); progress written under another
 // pair would move without the lock that serializes it.
-func validateSlotAdvanceMatchesItems(advance *workflow.OwnedTargetSlotAdvance, items []workflow.WorkItem) error {
+func validateSlotAdvanceMatchesItems(advance *vulnconfig.OwnedTargetSlotAdvance, items []workflow.WorkItem) error {
 	if advance == nil {
 		return nil
 	}

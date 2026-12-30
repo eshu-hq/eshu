@@ -20,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 	"github.com/eshu-hq/eshu/go/internal/workflow/component/activation"
 	derivedplanner "github.com/eshu-hq/eshu/go/internal/workflow/planner"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 const (
@@ -214,7 +215,7 @@ func deriveTargets(
 		// double-plan a package already covered by TargetPlanner.
 		for _, pkg := range st.Packages {
 			if derived, ok := targetForOwnedPackage(workflow.OwnedPackageDependencyTarget{
-				Ecosystem:   workflow.CanonicalOwnedPackageEcosystem(st.Ecosystem),
+				Ecosystem:   vulnconfig.CanonicalOwnedPackageEcosystem(st.Ecosystem),
 				PackageName: pkg,
 			}, packageLimit, versionLimit); ok {
 				seen[derived.ScopeID] = struct{}{}
@@ -224,7 +225,7 @@ func deriveTargets(
 	out := make([]derivedTarget, 0, min(limit, len(owned)))
 	skipped := 0
 	for _, target := range owned {
-		target.Ecosystem = workflow.CanonicalOwnedPackageEcosystem(target.Ecosystem)
+		target.Ecosystem = vulnconfig.CanonicalOwnedPackageEcosystem(target.Ecosystem)
 		if !schedule.StringSetContains(ecosystems, target.Ecosystem) {
 			continue
 		}

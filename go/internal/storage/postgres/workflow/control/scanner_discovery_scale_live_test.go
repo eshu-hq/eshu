@@ -19,7 +19,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
-	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // TestScannerDiscoveryScaleShapeLive re-measures the exact shipped
@@ -151,9 +151,9 @@ func TestScannerDiscoveryScaleShapeLive(t *testing.T) {
 	}
 
 	store := NewWorkflowControlStore(sqlDB{DB: database})
-	request := workflow.RunningImageDiscoveryRequest{
+	request := vulnconfig.RunningImageDiscoveryRequest{
 		ScannerCollectorInstanceID: scannerID,
-		AuthorizationNamespace:     workflow.ScannerAuthorizationLocal,
+		AuthorizationNamespace:     vulnconfig.ScannerAuthorizationLocal,
 		DiscoveryPolicyRevision:    1,
 		ExpectedRolePolicyRevision: 1,
 		ExpectedDatabaseIdentity:   dbIdentity,

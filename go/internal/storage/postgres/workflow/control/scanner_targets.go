@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // ErrScannerTargetNotAuthorized means the pinned source or current authority
@@ -21,7 +22,7 @@ var ErrScannerTargetNotAuthorized = errors.New("scanner image target not authori
 
 type scannerAdmissionPlan struct {
 	item          workflow.WorkItem
-	target        workflow.ScannerImageTarget
+	target        vulnconfig.ScannerImageTarget
 	bindingID     string
 	sourceScopeID string
 	proofs        map[int64]scannerSourceProof
@@ -87,7 +88,7 @@ ON CONFLICT DO NOTHING`
 // source bindings, and admits at most one work item per boundary-local target.
 func (s *WorkflowControlStore) CreateScannerRunWithTargets(
 	ctx context.Context, run workflow.Run, items []workflow.WorkItem,
-	targets []workflow.ScannerImageTarget,
+	targets []vulnconfig.ScannerImageTarget,
 ) (workflow.RunAdmission, error) {
 	return s.createScannerRunWithTargets(ctx, run, items, targets, nil)
 }
@@ -97,9 +98,9 @@ func (s *WorkflowControlStore) CreateScannerRunWithTargets(
 // yields no unique targets must CAS its cursor to make finite-cycle progress.
 func (s *WorkflowControlStore) CreateScannerRunWithTargetsAndCursor(
 	ctx context.Context, run workflow.Run, items []workflow.WorkItem,
-	targets []workflow.ScannerImageTarget,
-	request workflow.RunningImageDiscoveryRequest,
-	expected, next workflow.RunningImageDiscoveryCursor,
+	targets []vulnconfig.ScannerImageTarget,
+	request vulnconfig.RunningImageDiscoveryRequest,
+	expected, next vulnconfig.RunningImageDiscoveryCursor,
 ) (workflow.RunAdmission, error) {
 	if next.Version != expected.Version+1 || request.DiscoveryPolicyRevision <= 0 ||
 		request.ScannerCollectorInstanceID == "" ||
@@ -117,7 +118,7 @@ func (s *WorkflowControlStore) CreateScannerRunWithTargetsAndCursor(
 
 func (s *WorkflowControlStore) createScannerRunWithTargets(
 	ctx context.Context, run workflow.Run, items []workflow.WorkItem,
-	targets []workflow.ScannerImageTarget, advance *scannerDiscoveryAdvance,
+	targets []vulnconfig.ScannerImageTarget, advance *scannerDiscoveryAdvance,
 ) (workflow.RunAdmission, error) {
 	if s.database == nil || s.beginner == nil {
 		return workflow.RunAdmission{}, fmt.Errorf("scanner target admission requires transactional store")
@@ -159,7 +160,7 @@ func (s *WorkflowControlStore) createScannerRunWithTargets(
 			continue
 		}
 		copyTarget := target
-		copyTarget.Sources = append([]workflow.ScannerImageSourceBinding(nil), target.Sources...)
+		copyTarget.Sources = append([]vulnconfig.ScannerImageSourceBinding(nil), target.Sources...)
 		plans[target.ScanTargetID] = &scannerAdmissionPlan{item: item, target: copyTarget}
 	}
 	if len(plans) == 0 && advance == nil {
@@ -343,9 +344,9 @@ func (s *WorkflowControlStore) createScannerRunWithTargetsOnce(
 var ErrScannerDiscoveryCursorAdvanced = errors.New("scanner discovery cursor advanced")
 
 type scannerDiscoveryAdvance struct {
-	request  workflow.RunningImageDiscoveryRequest
-	expected workflow.RunningImageDiscoveryCursor
-	next     workflow.RunningImageDiscoveryCursor
+	request  vulnconfig.RunningImageDiscoveryRequest
+	expected vulnconfig.RunningImageDiscoveryCursor
+	next     vulnconfig.RunningImageDiscoveryCursor
 }
 
 const scannerDiscoveryAdvanceQuery = `
@@ -356,7 +357,7 @@ const scannerDiscoveryAuthorizeQuery = `
 SELECT eshu_security.authorize_scanner_discovery_v1($1,$2::uuid)`
 
 func authorizeScannerDiscovery(ctx context.Context, tx db.Queryer,
-	request workflow.RunningImageDiscoveryRequest,
+	request vulnconfig.RunningImageDiscoveryRequest,
 ) error {
 	rows, err := tx.QueryContext(ctx, scannerDiscoveryAuthorizeQuery,
 		request.ExpectedRolePolicyRevision, request.ExpectedDatabaseIdentity)

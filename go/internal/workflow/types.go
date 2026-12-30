@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // CollectorMode describes how one collector instance is expected to run.
@@ -239,7 +240,7 @@ type OwnedPackageDependencyTargetFilter struct {
 	RotationBucket int64
 	// SlotProgress opts the read into progress-ordered virtual-slot selection
 	// (#9776). The zero value keeps the clock slot, the rollback state.
-	SlotProgress OwnedTargetSlotSelector
+	SlotProgress vulnconfig.OwnedTargetSlotSelector
 	// ExpandPackageManagerAliases makes the read select every raw
 	// package_manager alias of each requested ecosystem (for example gradle
 	// for maven) and report them under the canonical ecosystem name. The zero

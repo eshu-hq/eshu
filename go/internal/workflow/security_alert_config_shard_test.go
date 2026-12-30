@@ -4,6 +4,7 @@
 package workflow
 
 import (
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 	"strings"
 	"testing"
 )
@@ -20,7 +21,7 @@ func TestValidateSecurityAlertCollectorConfigurationRejectsShardMarkerScopeID(t 
 		"repository": `{"targets":[{"provider":"github_dependabot","scope_id":"x#shard-","repository":"acme/a",
 			"token_env":"GITHUB_TOKEN","allowed_repositories":["acme/a"]}]}`,
 	} {
-		err := ValidateSecurityAlertCollectorConfiguration(raw)
+		err := vulnconfig.ValidateSecurityAlertCollectorConfiguration(raw)
 		if err == nil || !strings.Contains(err.Error(), "#shard-") {
 			t.Fatalf("%s: error = %v, want the reserved #shard- marker refusal", name, err)
 		}

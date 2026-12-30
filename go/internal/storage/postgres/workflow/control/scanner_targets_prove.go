@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/schedule"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // proveScannerPlanSources validates every distinct source binding of each
@@ -34,7 +35,7 @@ import (
 // A skip is re-proof, not a blacklist: the next cycle re-reads the
 // observation and admits it if it then proves in full.
 func proveScannerPlanSources(ctx context.Context, tx db.Queryer, ordered []*scannerAdmissionPlan,
-	request workflow.RunningImageDiscoveryRequest,
+	request vulnconfig.RunningImageDiscoveryRequest,
 ) (map[*scannerAdmissionPlan]bool, map[string]map[string]int, error) {
 	drop := make(map[*scannerAdmissionPlan]bool)
 	skipped := make(map[string]map[string]int)
@@ -47,8 +48,8 @@ func proveScannerPlanSources(ctx context.Context, tx db.Queryer, ordered []*scan
 	for _, plan := range ordered {
 		plan.proofs = make(map[int64]scannerSourceProof, len(plan.target.Sources))
 		plan.bindingIDs = nil
-		seen := make(map[int64]workflow.ScannerImageSourceBinding, len(plan.target.Sources))
-		sources := append([]workflow.ScannerImageSourceBinding(nil), plan.target.Sources...)
+		seen := make(map[int64]vulnconfig.ScannerImageSourceBinding, len(plan.target.Sources))
+		sources := append([]vulnconfig.ScannerImageSourceBinding(nil), plan.target.Sources...)
 		sort.Slice(sources, func(i, j int) bool { return sources[i].SourceObservationID < sources[j].SourceObservationID })
 		// Conflict is detected before any binding proves, so a conflicted
 		// plan records exactly one conflicting_duplicate skip regardless of
@@ -73,7 +74,7 @@ func proveScannerPlanSources(ctx context.Context, tx db.Queryer, ordered []*scan
 			plan.target.Sources = nil
 			continue
 		}
-		proved := make([]workflow.ScannerImageSourceBinding, 0, len(sources))
+		proved := make([]vulnconfig.ScannerImageSourceBinding, 0, len(sources))
 		provedIDs := make(map[int64]bool, len(sources))
 		for _, source := range sources {
 			if provedIDs[source.SourceObservationID] {
@@ -115,7 +116,7 @@ func admitScannerBindings(ctx context.Context, tx db.ExecQueryer, plan *scannerA
 	target := plan.target
 	accepted := 0
 	seenSource := make(map[int64]struct{}, len(target.Sources))
-	sources := append([]workflow.ScannerImageSourceBinding(nil), target.Sources...)
+	sources := append([]vulnconfig.ScannerImageSourceBinding(nil), target.Sources...)
 	sort.Slice(sources, func(i, j int) bool { return sources[i].SourceObservationID < sources[j].SourceObservationID })
 	for _, source := range sources {
 		if _, duplicate := seenSource[source.SourceObservationID]; duplicate {
@@ -139,7 +140,7 @@ func admitScannerBindings(ctx context.Context, tx db.ExecQueryer, plan *scannerA
 		accepted++
 		bindingID := scannerBindingID(target, plan.item, source, proof)
 		var verificationID, verificationEpoch any
-		if source.RuntimeDigestKind == workflow.ScannerRuntimeDigestConfig {
+		if source.RuntimeDigestKind == vulnconfig.ScannerRuntimeDigestConfig {
 			verificationID = source.ManifestVerificationID
 			verificationEpoch = proof.manifestVerificationEpoch
 		}
@@ -249,9 +250,9 @@ FROM eshu_security.validate_scanner_source_admission_v1(
     $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::text[],$12,$13::uuid)`
 
 func proveScannerSource(ctx context.Context, tx db.Queryer,
-	item workflow.WorkItem, target workflow.ScannerImageTarget,
-	source workflow.ScannerImageSourceBinding,
-	request workflow.RunningImageDiscoveryRequest,
+	item workflow.WorkItem, target vulnconfig.ScannerImageTarget,
+	source vulnconfig.ScannerImageSourceBinding,
+	request vulnconfig.RunningImageDiscoveryRequest,
 ) (scannerSourceProof, error) {
 	if source.SourceObservationID <= 0 || source.SourceFactID != "" ||
 		request.ScannerCollectorInstanceID != item.CollectorInstanceID ||
@@ -312,15 +313,15 @@ func proveScannerSource(ctx context.Context, tx db.Queryer,
 		proof.databaseIdentity != request.ExpectedDatabaseIdentity {
 		return scannerSourceProof{}, ErrScannerTargetNotAuthorized
 	}
-	if source.RuntimeDigestKind == workflow.ScannerRuntimeDigestConfig &&
+	if source.RuntimeDigestKind == vulnconfig.ScannerRuntimeDigestConfig &&
 		(proof.manifestVerificationEpoch <= 0 || source.ManifestVerificationID == "") {
 		return scannerSourceProof{}, ErrScannerTargetNotAuthorized
 	}
 	return proof, nil
 }
 
-func scannerBindingID(target workflow.ScannerImageTarget, item workflow.WorkItem,
-	source workflow.ScannerImageSourceBinding, proof scannerSourceProof,
+func scannerBindingID(target vulnconfig.ScannerImageTarget, item workflow.WorkItem,
+	source vulnconfig.ScannerImageSourceBinding, proof scannerSourceProof,
 ) string {
 	// Binding identity covers the scan content and its generation-scoped
 	// authority, not the volatile collector-instance epochs. Instance rows

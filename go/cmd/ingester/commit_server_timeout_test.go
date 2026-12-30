@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost"
+	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/commitfacts"
 )
 
 // TestCommitListenerServerTimeouts pins the commit listener timeout posture
@@ -41,13 +41,13 @@ func TestCommitListenerServerTimeouts(t *testing.T) {
 	if server.ReadTimeout != 30*time.Second {
 		t.Errorf("ReadTimeout = %v, want 30s", server.ReadTimeout)
 	}
-	wantWriteTimeout := extensionhost.DefaultCommitHandlerTimeout + 30*time.Second
+	wantWriteTimeout := commitfacts.DefaultCommitHandlerTimeout + 30*time.Second
 	if server.WriteTimeout != wantWriteTimeout {
 		t.Errorf("WriteTimeout = %v, want %v", server.WriteTimeout, wantWriteTimeout)
 	}
-	if server.WriteTimeout <= extensionhost.DefaultCommitHandlerTimeout || server.WriteTimeout >= satelliteCommitForwardTimeout {
+	if server.WriteTimeout <= commitfacts.DefaultCommitHandlerTimeout || server.WriteTimeout >= satelliteCommitForwardTimeout {
 		t.Errorf("WriteTimeout = %v, want strictly between DefaultCommitHandlerTimeout (%v) and satellite CommitForwardTimeout (%v)",
-			server.WriteTimeout, extensionhost.DefaultCommitHandlerTimeout, satelliteCommitForwardTimeout)
+			server.WriteTimeout, commitfacts.DefaultCommitHandlerTimeout, satelliteCommitForwardTimeout)
 	}
 	if server.IdleTimeout != 120*time.Second {
 		t.Errorf("IdleTimeout = %v, want 120s", server.IdleTimeout)

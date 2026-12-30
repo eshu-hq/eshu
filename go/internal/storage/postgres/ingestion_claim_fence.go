@@ -20,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 )
 
 // DefaultClaimFenceMargin is how far the latest claim-plane pin deadline must
@@ -48,11 +49,11 @@ const (
 // ControlStore must set this with that client as the Pinner; a plane-held
 // claim committed through the in-tree path fails its core heartbeat.
 type ClaimPlaneFence struct {
-	// Pinner pins the claim on the plane; *workflow.ClaimPlaneClient
+	// Pinner pins the claim on the plane; *claimplane.ClaimPlaneClient
 	// satisfies it. Required.
 	Pinner fence.Pinner
 	// Code maps a Pinner error to its protocol code. Nil uses
-	// workflow.ClaimPlaneErrorCode.
+	// claimplane.ClaimPlaneErrorCode.
 	Code fence.CodeFunc
 	// Tracer, when set, records the ingestion.commit.claim_fence span.
 	Tracer trace.Tracer
@@ -202,7 +203,7 @@ func (f *claimFenceSession) code() fence.CodeFunc {
 	if f.config.Code != nil {
 		return f.config.Code
 	}
-	return workflow.ClaimPlaneErrorCode
+	return claimplane.ClaimPlaneErrorCode
 }
 
 func (f *claimFenceSession) ticks() (<-chan time.Time, func()) {

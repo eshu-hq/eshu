@@ -9,7 +9,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // TestDerivedOSVVirtualSlotCountMatchesWorkflow pins the literal bound to the
@@ -18,9 +18,9 @@ import (
 // instead of silently planning scopes the parser reads as foreign (#9432).
 func TestDerivedOSVVirtualSlotCountMatchesWorkflow(t *testing.T) {
 	t.Parallel()
-	if derivedOSVVirtualSlotCount != workflow.OwnedPackageVirtualSlotCount {
-		t.Fatalf("derivedOSVVirtualSlotCount = %d, workflow.OwnedPackageVirtualSlotCount = %d, want one value",
-			derivedOSVVirtualSlotCount, workflow.OwnedPackageVirtualSlotCount)
+	if derivedOSVVirtualSlotCount != vulnconfig.OwnedPackageVirtualSlotCount {
+		t.Fatalf("derivedOSVVirtualSlotCount = %d, vulnconfig.OwnedPackageVirtualSlotCount = %d, want one value",
+			derivedOSVVirtualSlotCount, vulnconfig.OwnedPackageVirtualSlotCount)
 	}
 }
 

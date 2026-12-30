@@ -19,7 +19,7 @@ import (
 	workflowv1 "github.com/eshu-hq/eshu-sdk/workflowv1"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
-	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
@@ -176,7 +176,7 @@ func TestCommitListenerRoutesMuxEndToEnd(t *testing.T) {
 	plane := commitListenerStubPlane(t, &heartbeats)
 	committer := &commitListenerStubCommitter{}
 	mux, err := newCommitListenerRoutesMux(
-		workflow.NewClaimPlaneClient(plane.URL, plane.Client()),
+		claimplane.NewClaimPlaneClient(plane.URL, plane.Client()),
 		committer,
 		[]commitRouteBundle{
 			{instanceID: "scorecard-instance", manifest: commitListenerManifest(), sourceSystem: "git", scopeKind: scope.KindRepository},
@@ -195,7 +195,7 @@ func TestCommitListenerRoutesMuxEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal result: %v", err)
 	}
-	client := workflow.NewClaimPlaneClient(listener.URL, listener.Client())
+	client := claimplane.NewClaimPlaneClient(listener.URL, listener.Client())
 	if err := client.CommitClaimFacts(
 		context.Background(),
 		commitListenerClaim(now),
@@ -265,7 +265,7 @@ func TestNewCommitListenerRoutesMuxRejectsDuplicateInstances(t *testing.T) {
 
 	var heartbeats atomic.Int64
 	plane := commitListenerStubPlane(t, &heartbeats)
-	planeClient := workflow.NewClaimPlaneClient(plane.URL, plane.Client())
+	planeClient := claimplane.NewClaimPlaneClient(plane.URL, plane.Client())
 
 	t.Run("duplicate after trim", func(t *testing.T) {
 		t.Parallel()

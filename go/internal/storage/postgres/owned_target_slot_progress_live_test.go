@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 const progLiveInstance = "osv-live-9776"
@@ -28,10 +29,10 @@ func progLiveWindowStart(bucket int64) int64 {
 	return bucket * int64((30 * time.Minute).Seconds())
 }
 
-func progLiveSelector(bucket int64) workflow.OwnedTargetSlotSelector {
-	return workflow.OwnedTargetSlotSelector{
+func progLiveSelector(bucket int64) vulnconfig.OwnedTargetSlotSelector {
+	return vulnconfig.OwnedTargetSlotSelector{
 		CollectorInstanceID: progLiveInstance,
-		DerivationKind:      workflow.SlotDerivationKindVulnerability,
+		DerivationKind:      vulnconfig.SlotDerivationKindVulnerability,
 		WindowStartUnix:     progLiveWindowStart(bucket),
 	}
 }
@@ -57,18 +58,18 @@ func progLiveRead(ctx context.Context, t *testing.T, store *FactStore, bucket in
 	})
 }
 
-func progLiveAdvanceFor(slots []int, bucket int64) workflow.OwnedTargetSlotAdvance {
-	return workflow.OwnedTargetSlotAdvance{
+func progLiveAdvanceFor(slots []int, bucket int64) vulnconfig.OwnedTargetSlotAdvance {
+	return vulnconfig.OwnedTargetSlotAdvance{
 		CollectorKind:       scope.CollectorVulnerabilityIntelligence,
 		CollectorInstanceID: progLiveInstance,
-		DerivationKind:      workflow.SlotDerivationKindVulnerability,
+		DerivationKind:      vulnconfig.SlotDerivationKindVulnerability,
 		WindowStartUnix:     progLiveWindowStart(bucket),
 		PlannedAt:           time.Now(),
 		Slots:               slots,
 	}
 }
 
-func progLiveAdvance(ctx context.Context, t *testing.T, store *workflowcontrol.WorkflowControlStore, slots []int, bucket int64) workflow.SlotAdvanceResult {
+func progLiveAdvance(ctx context.Context, t *testing.T, store *workflowcontrol.WorkflowControlStore, slots []int, bucket int64) vulnconfig.SlotAdvanceResult {
 	t.Helper()
 	result, err := store.AdvanceOwnedTargetSlotProgress(ctx, progLiveAdvanceFor(slots, bucket))
 	if err != nil {
@@ -90,7 +91,7 @@ func progLiveKeys(page workflow.OwnedPackageDependencyTargetPage) []string {
 func progLiveRowSlots(page workflow.OwnedPackageDependencyTargetPage) []int {
 	var slots []int
 	for _, target := range page.Targets {
-		slot := workflow.VirtualSlotOfKeyHash(target.KeyHashLow24)
+		slot := vulnconfig.VirtualSlotOfKeyHash(target.KeyHashLow24)
 		if len(slots) == 0 || slots[len(slots)-1] != slot {
 			slots = append(slots, slot)
 		}
@@ -167,7 +168,7 @@ func TestOwnedTargetSlotProgressLive(t *testing.T) {
 	control := workflowcontrol.NewWorkflowControlStore(SQLDB{DB: db})
 	total := slotLiveMajorityTargets + slotLiveMinorityTargets
 	windows := int(workflow.OwnedPackageTargetSlotCount(int64(total), slotLiveTargetLimit))
-	perWindow := workflow.OwnedPackageVirtualSlotCount / windows
+	perWindow := vulnconfig.OwnedPackageVirtualSlotCount / windows
 
 	t.Run("a never-read bucket misses on the clock and not on progress", func(t *testing.T) {
 		progLiveReset(ctx, t, db)
@@ -212,7 +213,7 @@ func TestOwnedTargetSlotProgressLive(t *testing.T) {
 		// slot age is a rotation age. The next read picks the oldest group again.
 		final := slotLiveFirstBucket + int64(windows+1)
 		warm := progLiveRead(ctx, t, facts, final, 0)
-		assertProgLiveGaugeSources(t, warm.Selection, workflow.OwnedPackageVirtualSlotCount, slotLiveFirstBucket, final, interval)
+		assertProgLiveGaugeSources(t, warm.Selection, vulnconfig.OwnedPackageVirtualSlotCount, slotLiveFirstBucket, final, interval)
 		if !warm.Selection.Warm() || warm.Selection.OldestSlotAge != time.Duration(windows+1)*interval {
 			t.Fatalf("warm=%v oldest slot age=%v, want warm and %d intervals", warm.Selection.Warm(), warm.Selection.OldestSlotAge, windows+1)
 		}
@@ -225,14 +226,14 @@ func TestOwnedTargetSlotProgressLive(t *testing.T) {
 		progLiveReset(ctx, t, db)
 		bucket := slotLiveFirstBucket + 10
 		first := progLiveRead(ctx, t, facts, bucket, 0)
-		if first.Selection.Mode != workflow.SlotSelectionOldest {
+		if first.Selection.Mode != vulnconfig.SlotSelectionOldest {
 			t.Fatalf("first mode = %q, want oldest", first.Selection.Mode)
 		}
 		if got := progLiveAdvance(ctx, t, control, first.Selection.AdvanceSlots, bucket); got.Moved != len(first.Selection.AdvanceSlots) {
 			t.Fatalf("first advance moved %d of %d", got.Moved, len(first.Selection.AdvanceSlots))
 		}
 		again := progLiveRead(ctx, t, facts, bucket, 0)
-		if again.Selection.Mode != workflow.SlotSelectionSameBucketReuse ||
+		if again.Selection.Mode != vulnconfig.SlotSelectionSameBucketReuse ||
 			!slices.Equal(again.Selection.PickedSlots, first.Selection.PickedSlots) ||
 			!slices.Equal(progLiveKeys(again), progLiveKeys(first)) {
 			t.Fatalf("repeat read mode %q slots %v differ from the first plan %v", again.Selection.Mode,
@@ -318,7 +319,7 @@ func TestOwnedTargetSlotProgressLive(t *testing.T) {
 			full = progLiveRead(ctx, t, facts, bucket, 0)
 			counts = map[int]int{}
 			for _, target := range full.Targets {
-				counts[workflow.VirtualSlotOfKeyHash(target.KeyHashLow24)]++
+				counts[vulnconfig.VirtualSlotOfKeyHash(target.KeyHashLow24)]++
 			}
 			rowSlots = progLiveRowSlots(full)
 			found = len(rowSlots) >= 3 && counts[rowSlots[0]] >= 2 && counts[rowSlots[1]] >= 2
@@ -355,7 +356,7 @@ func TestOwnedTargetSlotProgressLive(t *testing.T) {
 		prog := readSlotLiveWindowFilterLimit(ctx, t, facts, workflow.OwnedPackageDependencyTargetFilter{
 			RotationBucket: bucket, SlotProgress: progLiveSelector(bucket),
 		}, tinyLimit)
-		if prog.Selection.Mode != workflow.SlotSelectionClockFallback || len(prog.Selection.AdvanceSlots) != 0 {
+		if prog.Selection.Mode != vulnconfig.SlotSelectionClockFallback || len(prog.Selection.AdvanceSlots) != 0 {
 			t.Fatalf("mode %q advance %v, want clock_fallback and no advance", prog.Selection.Mode, prog.Selection.AdvanceSlots)
 		}
 		if !slices.Equal(progLiveKeys(clock), progLiveKeys(prog)) || clock.Window.Slot != prog.Window.Slot {
@@ -372,7 +373,7 @@ func TestOwnedTargetSlotProgressLive(t *testing.T) {
 		for iteration := 0; iteration < 10; iteration++ {
 			bucket := slotLiveFirstBucket + 100 + int64(iteration)
 			slots := []int{iteration * 2, iteration*2 + 1}
-			results := make([]workflow.SlotAdvanceResult, 2)
+			results := make([]vulnconfig.SlotAdvanceResult, 2)
 			admissions := make([]workflow.RunAdmission, 2)
 			errs := make([]error, 2)
 			start := make(chan struct{})
@@ -448,7 +449,7 @@ func TestOwnedTargetSlotProgressSurvivesPFlipLive(t *testing.T) {
 	if next.Window.SlotCount <= before {
 		t.Fatalf("P stayed %d after growth; the fixture did not flip P", next.Window.SlotCount)
 	}
-	if want := workflow.OwnedPackageVirtualSlotCount / int(next.Window.SlotCount); len(next.Selection.PickedSlots) != want {
+	if want := vulnconfig.OwnedPackageVirtualSlotCount / int(next.Window.SlotCount); len(next.Selection.PickedSlots) != want {
 		t.Fatalf("picked %d slots after the flip, want V/P = %d", len(next.Selection.PickedSlots), want)
 	}
 	for _, slot := range next.Selection.PickedSlots {
@@ -463,7 +464,7 @@ func TestOwnedTargetSlotProgressSurvivesPFlipLive(t *testing.T) {
 // planned window start on file, and that window's age in seconds.
 func assertProgLiveGaugeSources(
 	t *testing.T,
-	selection workflow.OwnedTargetSlotSelection,
+	selection vulnconfig.OwnedTargetSlotSelection,
 	wantRows int64,
 	firstBucket int64,
 	readBucket int64,

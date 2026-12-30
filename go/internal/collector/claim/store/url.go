@@ -4,10 +4,10 @@
 package store
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 )
 
 // ParseClaimPlaneURL validates the claim-plane base URL using the canonical
-// workflow.ParseClaimPlaneURL rule so collectors, the status summary writer,
+// claimplane.ParseClaimPlaneURL rule so collectors, the status summary writer,
 // and live status stores share one strict validator.
-var ParseClaimPlaneURL = workflow.ParseClaimPlaneURL
+var ParseClaimPlaneURL = claimplane.ParseClaimPlaneURL

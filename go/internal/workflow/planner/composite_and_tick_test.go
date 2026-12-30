@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 )
 
 type stubCompositeMember struct {
@@ -47,8 +48,8 @@ func (s *stubTickClaimPlane) ListCollectorInstances(context.Context) ([]workflow
 	return append([]workflow.CollectorInstance(nil), s.instances...), nil
 }
 
-func (s *stubTickClaimPlane) ListRuns(context.Context, workflow.RunStatus, int, string) (workflow.RunPage, error) {
-	return workflow.RunPage{}, nil
+func (s *stubTickClaimPlane) ListRuns(context.Context, workflow.RunStatus, int, string) (claimplane.RunPage, error) {
+	return claimplane.RunPage{}, nil
 }
 
 func (s *stubTickClaimPlane) CreateRun(context.Context, workflow.Run) error { return nil }

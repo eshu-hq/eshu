@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // ownedPackageSlotProgressQueryTail is the progress-ordered rest of the
@@ -160,29 +161,29 @@ func ownedPackageSlotProgressSelection(
 	window workflow.OwnedPackageDependencyTargetWindow,
 	windowStartUnix int64,
 	targetLimit int,
-) (workflow.OwnedTargetSlotSelection, error) {
+) (vulnconfig.OwnedTargetSlotSelection, error) {
 	picked, err := parsePickedVirtualSlots(columns.picked)
 	if err != nil {
-		return workflow.OwnedTargetSlotSelection{}, err
+		return vulnconfig.OwnedTargetSlotSelection{}, err
 	}
 	switch columns.mode {
-	case workflow.SlotSelectionOldest, workflow.SlotSelectionSameBucketReuse, workflow.SlotSelectionClockFallback:
+	case vulnconfig.SlotSelectionOldest, vulnconfig.SlotSelectionSameBucketReuse, vulnconfig.SlotSelectionClockFallback:
 	default:
-		return workflow.OwnedTargetSlotSelection{}, fmt.Errorf(
+		return vulnconfig.OwnedTargetSlotSelection{}, fmt.Errorf(
 			"list owned package dependency targets: statement returned unknown slot selection mode %q", columns.mode)
 	}
-	selection := workflow.OwnedTargetSlotSelection{
+	selection := vulnconfig.OwnedTargetSlotSelection{
 		Mode:         columns.mode,
 		PickedSlots:  picked,
 		ProgressRows: columns.progressRows,
 	}
-	if columns.mode != workflow.SlotSelectionClockFallback {
+	if columns.mode != vulnconfig.SlotSelectionClockFallback {
 		// The read limit is the target limit plus one lookahead row. A window of
 		// exactly L+1 rows is not reader-truncated, yet the derivation drops the
 		// lookahead row as budget exhausted, so treat it as truncated: the slot
 		// holding that row stays oldest instead of being recorded as planned.
 		selection.Truncated = window.Truncated() || (targetLimit > 0 && window.RowsRead > int64(targetLimit))
-		selection.AdvanceSlots, selection.HeadTruncated = workflow.ResolveSlotAdvance(picked, rowSlots, selection.Truncated)
+		selection.AdvanceSlots, selection.HeadTruncated = vulnconfig.ResolveSlotAdvance(picked, rowSlots, selection.Truncated)
 	}
 	if columns.oldestWindowStart.Valid && columns.progressRows > 0 {
 		selection.OldestPlannedWindowStartUnix = columns.oldestWindowStart.Int64
@@ -206,7 +207,7 @@ func parsePickedVirtualSlots(raw string) ([]int, error) {
 	slots := make([]int, 0, len(parts))
 	for _, part := range parts {
 		slot, err := strconv.Atoi(part)
-		if err != nil || slot < 0 || slot >= workflow.OwnedPackageVirtualSlotCount {
+		if err != nil || slot < 0 || slot >= vulnconfig.OwnedPackageVirtualSlotCount {
 			return nil, fmt.Errorf("list owned package dependency targets: statement returned invalid virtual slot %q", part)
 		}
 		slots = append(slots, slot)
@@ -283,7 +284,7 @@ func buildOwnedPackageWindowQuery(
 	progressOrdered := filter.SlotProgress.Enabled()
 	if progressOrdered {
 		query = listOwnedPackageDependencySlotProgressQuery(filter.VersionSpecific, filter.ExpandPackageManagerAliases)
-		args = append(args, int64(workflow.OwnedPackageVirtualSlotCount),
+		args = append(args, int64(vulnconfig.OwnedPackageVirtualSlotCount),
 			filter.SlotProgress.CollectorInstanceID, filter.SlotProgress.DerivationKind,
 			max(filter.SlotProgress.WindowStartUnix, 0))
 	}

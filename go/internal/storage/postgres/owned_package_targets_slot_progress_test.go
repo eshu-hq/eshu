@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // ownedPackageClockStatementSHA256 pins the flag-off statement for the
@@ -126,7 +127,7 @@ func TestOwnedPackageSlotProgressSelectionTreatsTheLookaheadRowAsTruncation(t *t
 
 	const targetLimit = 4
 	columns := slotProgressColumns{
-		mode: workflow.SlotSelectionOldest, picked: "3,7", progressRows: 1024,
+		mode: vulnconfig.SlotSelectionOldest, picked: "3,7", progressRows: 1024,
 		oldestWindowStart: sql.NullInt64{Int64: 90, Valid: true},
 	}
 	rowSlots := []int{3, 3, 3, 7, 7} // five rows: L+1, the last one in slot 7
@@ -175,7 +176,7 @@ func TestOwnedPackageSlotProgressSelectionAgesBySecondsWhateverTheInterval(t *te
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			columns := slotProgressColumns{
-				mode: workflow.SlotSelectionOldest, picked: "3", progressRows: workflow.OwnedPackageVirtualSlotCount,
+				mode: vulnconfig.SlotSelectionOldest, picked: "3", progressRows: vulnconfig.OwnedPackageVirtualSlotCount,
 				oldestWindowStart: sql.NullInt64{Int64: tc.oldestStart, Valid: true},
 			}
 			window := workflow.OwnedPackageDependencyTargetWindow{SlotSize: 1, RowsRead: 1}

@@ -55,7 +55,7 @@ func NewSource(config Config) (*Source, error) {
 	if err := validateReservedConfigKeys(config); err != nil {
 		return nil, err
 	}
-	contract, err := sdkContract(config.Manifest)
+	contract, err := SDKContract(config.Manifest)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +85,7 @@ func NewSource(config Config) (*Source, error) {
 		config:                cloneConfig(config.Config),
 		contract:              contract,
 		validator:             sdkcollector.NewValidator(contract),
-		payloadSchemas:        payloadSchemasForManifest(config.Manifest),
+		payloadSchemas:        PayloadSchemasForManifest(config.Manifest),
 		runner:                config.Runner,
 		statusRecorder:        config.StatusRecorder,
 		tokenProvider:         config.TokenProvider,
@@ -366,7 +366,7 @@ func (s *Source) validateResult(ctx context.Context, request Request, result sdk
 			cause:    err,
 		}
 	}
-	if err := validateBoundedStatuses(result); err != nil {
+	if err := ValidateBoundedStatuses(result); err != nil {
 		return extensionFailure{
 			class:    FailureClassInvalidResult,
 			terminal: true,

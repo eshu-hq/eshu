@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/runtime/schedule"
-	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // Two bindings for one observation that disagree on any pinned field
@@ -20,10 +20,10 @@ func TestProvePlanSourcesDropsConflictingDuplicate(t *testing.T) {
 	t.Parallel()
 
 	plan := &admissionPlan{
-		target: workflow.ScannerImageTarget{
+		target: vulnconfig.ScannerImageTarget{
 			ScanTargetID:        "scan-target-1",
 			AuthorizationDomain: "registry.example.test",
-			Sources: []workflow.ScannerImageSourceBinding{
+			Sources: []vulnconfig.ScannerImageSourceBinding{
 				{SourceObservationID: 7, Registry: "registry.example.test", Repository: "app/one"},
 				{SourceObservationID: 7, Registry: "registry.example.test", Repository: "app/two"},
 			},
@@ -31,7 +31,7 @@ func TestProvePlanSourcesDropsConflictingDuplicate(t *testing.T) {
 	}
 	drop, skipped, err := provePlanSources(
 		context.Background(), nil, []*admissionPlan{plan},
-		workflow.RunningImageDiscoveryRequest{}, InstanceAuthority{},
+		vulnconfig.RunningImageDiscoveryRequest{}, InstanceAuthority{},
 	)
 	if err != nil {
 		t.Fatalf("provePlanSources() error = %v, want nil (conflict is a skip, not a failure)", err)
@@ -54,9 +54,9 @@ func TestSortedPlansOrdersByScanTargetID(t *testing.T) {
 	t.Parallel()
 
 	plans := map[string]*admissionPlan{
-		"scan-target-c": {target: workflow.ScannerImageTarget{ScanTargetID: "scan-target-c"}},
-		"scan-target-a": {target: workflow.ScannerImageTarget{ScanTargetID: "scan-target-a"}},
-		"scan-target-b": {target: workflow.ScannerImageTarget{ScanTargetID: "scan-target-b"}},
+		"scan-target-c": {target: vulnconfig.ScannerImageTarget{ScanTargetID: "scan-target-c"}},
+		"scan-target-a": {target: vulnconfig.ScannerImageTarget{ScanTargetID: "scan-target-a"}},
+		"scan-target-b": {target: vulnconfig.ScannerImageTarget{ScanTargetID: "scan-target-b"}},
 	}
 	ordered := sortedPlans(plans)
 	if len(ordered) != 3 {
