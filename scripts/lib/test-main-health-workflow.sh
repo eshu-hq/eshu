@@ -101,7 +101,8 @@ guard_is() { # <want true|false> <description> <context-json>
 	got="$(gh_if_eval "${guard}" "$3" 2>/dev/null || echo error)"
 	check "F6: guard $1 for $2" "$([ "${got}" = "$1" ] && echo 0 || echo 1)"
 }
-guard_is true "the 15m schedule" '{"github":{"event_name":"schedule","repository":"eshu-hq/eshu"},"inputs":{}}'
+guard_is true "the 15m schedule" '{"github":{"event_name":"schedule","repository":"eshu-hq/eshu","event":{"schedule":"*/15 * * * *"}},"inputs":{}}'
+guard_is false "a foreign schedule cron" '{"github":{"event_name":"schedule","repository":"eshu-hq/eshu","event":{"schedule":"0 0 * * *"}},"inputs":{}}'
 guard_is true "a manual dispatch" '{"github":{"event_name":"workflow_dispatch","repository":"eshu-hq/eshu"},"inputs":{"task":"all"}}'
 guard_is false "a dirgate-only manual dispatch" '{"github":{"event_name":"workflow_dispatch","repository":"eshu-hq/eshu"},"inputs":{"task":"dirgate-alarm"}}'
 guard_is false "a workflow_run event" "$(wr_ctx 'Build Test' push)"

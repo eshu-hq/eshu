@@ -80,7 +80,10 @@ check_tree() {
 			# Every compose project command (logs, down, ps, ...) must name the
 			# Neo4j compose file. A bare scripts/ci/compose.sh line without -f
 			# is also wrong: compose then falls back to the default file.
-			hits="$(rg -n -- 'scripts/ci/compose\.sh' "${root}/${file}" | rg -v -- '^[0-9]+:[[:space:]]*#' | rg -v -- 'docker-compose\.neo4j\.yml' || true)"
+			# A quoted paths-filter glob naming the script is a path, not a
+			# command (#13612 changes job), so whole-line `- '...'` list
+			# entries are exempt; an invocation never has that shape.
+			hits="$(rg -n -- 'scripts/ci/compose\.sh' "${root}/${file}" | rg -v -- '^[0-9]+:[[:space:]]*#' | rg -v -- "^[0-9]+:[[:space:]]*- 'scripts/ci/compose\\.sh'\$" | rg -v -- 'docker-compose\.neo4j\.yml' || true)"
 			if [[ -n "${hits}" ]]; then
 				echo "${file}: compose project command does not name docker-compose.neo4j.yml: $(printf '%s' "${hits}" | head -1)"
 				count=$((count + 1))

@@ -16,7 +16,7 @@ INVENTORY = Path(__file__).with_name("ifa_scheduled_inventory.json")
 RUNNER = Path("scripts/run-ifa-scheduled-proofs.sh")
 WORKFLOW = Path(".github/workflows/ifa-proofs.yml")
 FRAGMENT = Path("specs/ci-pr-workflows.d/ifa-proofs.yml")
-WORKFLOW_SHA256 = "ea763dfd97b60e66bcc252588387a46c2329676e7cefec6db7cb444e8692ccfc"
+WORKFLOW_SHA256 = "5dbd9cd65a9169605da848c5d4175b14c17c374bb725deb5f95761f98cbdef7e"
 RUNNER_SHA256 = "f4b193bad00283dccaeb061bc3d82226c060ae33cc438b69400a75625d3ed616"
 TEST_PATTERN = re.compile(r"^func (Test\w+)\(", re.MULTILINE)
 SOURCE_PATHS = frozenset((
@@ -56,7 +56,7 @@ PR_EXTRA_PATHS = frozenset((
     "go/tools/internal/replay/offlinetier/repo_dependency_concurrency_group_test.go",
 ))
 ROOT_KEYS = frozenset({"name", "on", "concurrency", "permissions", "env", "jobs"})
-JOB_KEYS = frozenset({"if", "name", "runs-on", "timeout-minutes", "services", "steps"})
+JOB_KEYS = frozenset({"if", "name", "runs-on", "timeout-minutes", "services", "steps", "needs"})
 STEP_KEYS = {
     "Checkout repository": frozenset({"uses", "with"}),
     "Verify Ifá runner contract": frozenset({"run"}),
@@ -110,7 +110,8 @@ def verify_workflow_structure(workflow: str) -> str:
     keys = canonical_keys(job, 4, JOB_KEYS)
     if (
         set(keys) != JOB_KEYS
-        or keys["if"] != "    if: ${{ github.event.schedule == '50 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'ifa-scheduled')) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled')) }}"
+        or keys["if"] != "    if: ${{ github.event.schedule == '50 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'ifa-scheduled') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'ifa-scheduled-proofs'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled')) }}"
+        or keys["needs"] != "    needs: [changes]"
         or keys["runs-on"] != "    runs-on: ubuntu-24.04"
         or keys["timeout-minutes"] != "    timeout-minutes: 20"
         or keys["services"] != "    services:"

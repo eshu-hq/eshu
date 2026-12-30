@@ -43,7 +43,7 @@ class ScheduledMatrixTest(unittest.TestCase):
             self.assertIn(f"${{{{ runner.temp }}}}/{group}.jsonl", workflow)
         self.assertIn("merge-multiple: false", workflow)
         self.assertIn(
-            "needs: [scheduled-setup, scheduled-freshness-scale, "
+            "needs: [changes, scheduled-setup, scheduled-freshness-scale, "
             "scheduled-freshness-a, scheduled-freshness-b, scheduled-ack, "
             "scheduled-bulk, scheduled-storage, scheduled-readiness]",
             workflow,
@@ -90,7 +90,7 @@ class ScheduledMatrixTest(unittest.TestCase):
         inventory = MODULE.load_inventory()
         MODULE.verify_trigger(expanded, inventory, fragment)
         needs = next(line for line in expanded.splitlines()
-                     if line.startswith("    needs: [scheduled-"))
+                     if line.startswith("    needs: [changes, scheduled-"))
         for job in MODULE.JOB_ORDER[:-1]:
             with self.subTest(needs=job):
                 names = needs.removeprefix("    needs: [").removesuffix("]").split(", ")

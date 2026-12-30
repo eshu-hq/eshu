@@ -56,7 +56,7 @@ on:
           - warm-go-race-cache
           - all
       dry_run:
-        description: List stale CodeQL and superseded Go caches that would be deleted and delete nothing (prune; defaults true on manual dispatch, ignored on schedule)
+        description: List stale CodeQL and superseded Go caches that would be deleted and delete nothing (prune and ghcr-buildcache-prune; defaults true on manual dispatch, ignored on schedule)
         required: false
         default: true
         type: boolean

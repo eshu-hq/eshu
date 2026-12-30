@@ -46,7 +46,7 @@ JOB_TIMEOUTS = {
     "scheduled-aggregate": "15",
 }
 AGGREGATE_NEEDS = (
-    "    needs: [scheduled-setup, scheduled-freshness-scale, "
+    "    needs: [changes, scheduled-setup, scheduled-freshness-scale, "
     "scheduled-freshness-a, scheduled-freshness-b, scheduled-ack, "
     "scheduled-bulk, scheduled-storage, scheduled-readiness]"
 )
@@ -229,15 +229,17 @@ def verify_canonical_workflow(workflow: str) -> None:
     for job, block in ((j, blocks[j]) for j in JOB_ORDER):
         keys = canonical_keys(block, 4, JOB_KEYS)
         condition = ("    if: ${{ github.event.schedule == '35 4 * * *' || "
-                     f"(github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), '{job}')) || "
+                     f"(github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), '{job}') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || "
                      "(github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled')) }}")
         if keys.get("if") != condition:
             raise ValueError(f"conditional scheduled live job: {job}")
         if keys.get("runs-on") != "    runs-on: ubuntu-24.04":
             raise ValueError(f"non-fail-closed workflow runner: {job}")
         if job in SERVICE_JOBS:
-            if set(keys) != {"if", "runs-on", "timeout-minutes", "services", "steps"}:
+            if set(keys) != {"if", "runs-on", "timeout-minutes", "services", "steps", "needs"}:
                 raise ValueError(f"non-fail-closed workflow job: {job}")
+            if keys.get("needs") != "    needs: [changes]":
+                raise ValueError(f"non-fail-closed workflow needs: {job}")
             if block.count("    services:\n") != 1:
                 raise ValueError(f"non-fail-closed workflow services: {job}")
             svc = block.split("    services:\n", 1)[1].split("    steps:\n", 1)[0]

@@ -510,6 +510,7 @@ workflows:
   - go/tools/internal/replay/offlinetier/repo_dependency_ifa_replay_coordinates_live_test.go
   - go/tools/internal/replay/offlinetier/repo_dependency_proof_trigram_sharing_live_test.go
   jobs:
+  - changes
   - dead-letter-matrix
   - determinism-matrix
   - fault-injection
@@ -517,6 +518,7 @@ workflows:
   - static-mirror
   - two-stacks-ab-trial
   job_names:
+    changes: Detect Ifa proof changes
     dead-letter-matrix: dead-letter-matrix
     determinism-matrix: determinism-matrix
     fault-injection: fault-injection (shard ${{ matrix.shard }}/15)

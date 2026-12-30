@@ -455,6 +455,7 @@ workflows:
   jobs:
   - calibration-coverage
   - calibration-shards
+  - changes
   - hermetic
   - live-postgres-migrations
   - live-postgres-readiness
@@ -472,6 +473,7 @@ workflows:
   job_names:
     calibration-coverage: readiness-calibration coverage
     calibration-shards: readiness-calibration (postgres18) shard (${{ matrix.shard }}/8)
+    changes: Detect live Postgres changes
     hermetic: live-postgres-readiness hermetic
     live-postgres-migrations: live-postgres-migrations (postgres18)
     live-postgres-readiness: live-postgres-readiness (postgres18)

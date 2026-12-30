@@ -58,7 +58,7 @@ jobs:
   watch:
     # Allow-list, not deny-list: only the 15-minute schedule or a manual
     # dispatch wakes the watcher; push/PR/fork events never match.
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'main-health')) }}
+    if: ${{ github.event.schedule == '*/15 * * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'main-health')) }}
     # Concurrency is on the JOB, not the workflow. GitHub documents a
     # workflow-level group as applying to the whole run, so a run whose only
     # job the guard skips could take the one pending slot and evict a queued

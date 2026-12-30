@@ -120,7 +120,7 @@ func TestValidateRequiredProofGatesChecksAuthzProofLedger(t *testing.T) {
 		TestFile:  "go/internal/query/authz_replay_coverage_contract_test.go",
 		TestName:  "TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens",
 	}}}
-	registry := replayProofRegistry(replayProofGate("authz-scoped-route-tests", "cd go && go test ./internal/query -run TestAuthorizationReplayCoverageContract -count=1", "replay-coverage-gate.yml"))
+	registry := replayProofRegistry(replayProofGate("authz-scoped-route-tests", "cd go && go test ./internal/query -run TestAuthorizationReplayCoverageContract -count=1", "replay.yml"))
 
 	errs := ValidateRequiredProofGates(manifest, ledger, registry, nil, nil)
 	if len(errs) != 1 {
@@ -181,7 +181,7 @@ func TestRunGateDoesNotCountInvalidAuthzProofGateAsCovered(t *testing.T) {
 		TestName:  "TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens",
 	}}}
 	inputs.Resolver = stubResolver{present: map[string]bool{"repository_content:in_grant": true}}
-	inputs.ProofGates = replayProofRegistry(replayProofGate("authz-scoped-route-tests", "cd go && go test ./internal/query -run TestAuthorizationReplayCoverageContract -count=1", "replay-coverage-gate.yml"))
+	inputs.ProofGates = replayProofRegistry(replayProofGate("authz-scoped-route-tests", "cd go && go test ./internal/query -run TestAuthorizationReplayCoverageContract -count=1", "replay.yml"))
 
 	cov, _, gr := RunGate(inputs)
 	var authz SurfaceCoverage
@@ -213,7 +213,7 @@ func TestRunGateReportsInvalidStaleAuthzProofGate(t *testing.T) {
 			TestName:  "TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens",
 		}}},
 		Resolver:   stubResolver{},
-		ProofGates: replayProofRegistry(replayProofGate("authz-scoped-route-tests", "cd go && go test ./internal/query -run TestAuthorizationReplayCoverageContract -count=1", "replay-coverage-gate.yml")),
+		ProofGates: replayProofRegistry(replayProofGate("authz-scoped-route-tests", "cd go && go test ./internal/query -run TestAuthorizationReplayCoverageContract -count=1", "replay.yml")),
 	}
 
 	cov, _, gr := RunGate(inputs)
