@@ -57,7 +57,11 @@ func (c *execGHClient) run(args ...string) ([]byte, []byte, int, error) {
 	if errors.As(err, &exitErr) {
 		return stdout.Bytes(), stderr.Bytes(), exitErr.ExitCode(), err
 	}
-	return stdout.Bytes(), stderr.Bytes(), 1, err
+	errBytes := stderr.Bytes()
+	if len(bytes.TrimSpace(errBytes)) == 0 {
+		errBytes = []byte(err.Error())
+	}
+	return stdout.Bytes(), errBytes, 1, err
 }
 
 func (c *execGHClient) RepoSlug() (string, error) {
@@ -164,10 +168,15 @@ func (c *execGHClient) MergeQueue(owner, name string) (*QueueInfo, error) {
 type ghAPIError struct {
 	exitCode int
 	firstErr string
+	err      error
 }
 
 func (e *ghAPIError) Error() string {
 	return fmt.Sprintf("(exit %d): %s", e.exitCode, e.firstErr)
+}
+
+func (e *ghAPIError) Unwrap() error {
+	return e.err
 }
 
 func firstLineTruncated(b []byte, limit int) string {
@@ -189,7 +198,7 @@ func (c *execGHClient) CheckRuns(repo, sha string, filterAll bool) ([]CheckRun, 
 	}
 	out, stderr, rc, err := c.run("api", "--paginate", endpoint)
 	if err != nil {
-		return nil, &ghAPIError{exitCode: rc, firstErr: firstLineTruncated(stderr, 160)}
+		return nil, &ghAPIError{exitCode: rc, firstErr: firstLineTruncated(stderr, 160), err: err}
 	}
 	return parsePaginatedCheckRuns(out)
 }
@@ -257,7 +266,7 @@ func (c *execGHClient) CommitStatuses(repo, sha string) ([]CommitStatus, error) 
 	endpoint := fmt.Sprintf("repos/%s/commits/%s/status?per_page=100", repo, sha)
 	out, stderr, rc, err := c.run("api", endpoint)
 	if err != nil {
-		return nil, &ghAPIError{exitCode: rc, firstErr: firstLineTruncated(stderr, 160)}
+		return nil, &ghAPIError{exitCode: rc, firstErr: firstLineTruncated(stderr, 160), err: err}
 	}
 	var obj map[string]json.RawMessage
 	if err := unmarshalJSONObject(out, &obj); err != nil {

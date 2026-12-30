@@ -347,7 +347,9 @@ func TestParsePaginatedCheckRunsValidation(t *testing.T) {
 }
 
 func TestGHAdapterRejectsNullMalformedAndAPIErrors(t *testing.T) {
-	t.Parallel()
+	// Write fakeGH and every wrapper script before calling t.Parallel() so no
+	// executable is open for writing while sibling subtests or other parallel
+	// tests (e.g. git execs) fork/exec, preventing Linux ETXTBSY flakes.
 	dir := t.TempDir()
 	fakeGH := filepath.Join(dir, "gh-payload")
 	writeExecutable(t, fakeGH, `#!/usr/bin/env bash
@@ -358,17 +360,41 @@ fi
 printf '%s' "${TEST_PAYLOAD}"
 `)
 
-	runWithPayload := func(t *testing.T, payload string, rc int) *execGHClient {
-		t.Helper()
-		script := filepath.Join(t.TempDir(), "gh-wrap")
+	nextID := 0
+	newPayloadClient := func(payload string, rc int) *execGHClient {
+		nextID++
+		script := filepath.Join(dir, fmt.Sprintf("gh-wrap-%d", nextID))
 		writeExecutable(t, script, fmt.Sprintf("#!/usr/bin/env bash\nexport TEST_PAYLOAD=%q\nexport TEST_RC=%d\nexec %q \"$@\"\n", payload, rc, fakeGH))
 		return &execGHClient{bin: script}
 	}
 
-	for _, bad := range []string{"null", "[]", `"str"`, "123", "", "{bad"} {
+	badPayloads := []string{"null", "[]", `"str"`, "123", "", "{bad"}
+	badClients := make([]*execGHClient, len(badPayloads))
+	for i, bad := range badPayloads {
+		badClients[i] = newPayloadClient(bad, 0)
+	}
+	badStatusPayloads := []string{`{"statuses":null}`, `{"statuses":[null]}`, `{"statuses":[42]}`}
+	badStatusClients := make([]*execGHClient, len(badStatusPayloads))
+	for i, payload := range badStatusPayloads {
+		badStatusClients[i] = newPayloadClient(payload, 0)
+	}
+	emptyStatusClient := newPayloadClient(`{}`, 0)
+	nullMQClient := newPayloadClient(`{"data":{"repository":{"mergeQueue":{"entries":{"pageInfo":{"hasNextPage":false},"nodes":[null]}}}}}`, 0)
+	nullRTClient := newPayloadClient(`{"data":{"repository":{"pullRequest":{"reviewThreads":{"totalCount":1,"pageInfo":{"hasNextPage":false},"nodes":[null]}}}}}`, 0)
+	apiErrClient := newPayloadClient("", 22)
+
+	missingBin := filepath.Join(dir, "no-such-gh")
+	nonExecBin := filepath.Join(dir, "non-exec-gh")
+	if err := os.WriteFile(nonExecBin, []byte("#!/usr/bin/env bash\nexit 0\n"), 0o600); err != nil {
+		t.Fatalf("write non-executable %s: %v", nonExecBin, err)
+	}
+
+	t.Parallel()
+
+	for i, bad := range badPayloads {
+		c := badClients[i]
 		t.Run("non_object_"+bad, func(t *testing.T) {
 			t.Parallel()
-			c := runWithPayload(t, bad, 0)
 			if _, err := c.RepoSlug(); err == nil {
 				t.Errorf("RepoSlug(%q) succeeded, want error", bad)
 			}
@@ -395,41 +421,71 @@ printf '%s' "${TEST_PAYLOAD}"
 
 	t.Run("commit_statuses_null_field_and_null_element", func(t *testing.T) {
 		t.Parallel()
-		for _, payload := range []string{`{"statuses":null}`, `{"statuses":[null]}`, `{"statuses":[42]}`} {
-			c := runWithPayload(t, payload, 0)
-			if _, err := c.CommitStatuses("o/r", "abc"); err == nil {
+		for i, payload := range badStatusPayloads {
+			if _, err := badStatusClients[i].CommitStatuses("o/r", "abc"); err == nil {
 				t.Errorf("CommitStatuses(%s) succeeded, want error", payload)
 			}
 		}
-		cEmpty := runWithPayload(t, `{}`, 0)
-		if st, err := cEmpty.CommitStatuses("o/r", "abc"); err != nil || len(st) != 0 {
+		if st, err := emptyStatusClient.CommitStatuses("o/r", "abc"); err != nil || len(st) != 0 {
 			t.Errorf("CommitStatuses({}) = %v, %v; want empty nil err", st, err)
 		}
 	})
 
 	t.Run("graphql_null_nodes_rejected", func(t *testing.T) {
 		t.Parallel()
-		cMQ := runWithPayload(t, `{"data":{"repository":{"mergeQueue":{"entries":{"pageInfo":{"hasNextPage":false},"nodes":[null]}}}}}`, 0)
-		if _, err := cMQ.MergeQueue("o", "r"); err == nil {
+		if _, err := nullMQClient.MergeQueue("o", "r"); err == nil {
 			t.Errorf("MergeQueue with null node succeeded, want error")
 		}
-		cRT := runWithPayload(t, `{"data":{"repository":{"pullRequest":{"reviewThreads":{"totalCount":1,"pageInfo":{"hasNextPage":false},"nodes":[null]}}}}}`, 0)
-		if _, err := cRT.ReviewThreads("o", "r", 1); err == nil {
+		if _, err := nullRTClient.ReviewThreads("o", "r", 1); err == nil {
 			t.Errorf("ReviewThreads with null node succeeded, want error")
 		}
 	})
 
 	t.Run("api_exit_error_carries_code_and_first_line", func(t *testing.T) {
 		t.Parallel()
-		c := runWithPayload(t, "", 22)
-		_, err := c.CheckRuns("o/r", "abc", false)
+		_, err := apiErrClient.CheckRuns("o/r", "abc", false)
 		var apiErr *ghAPIError
 		if !errors.As(err, &apiErr) || apiErr.exitCode != 22 || !strings.Contains(apiErr.firstErr, "HTTP 502") {
 			t.Fatalf("CheckRuns API error = %v, want ghAPIError(22, HTTP 502)", err)
 		}
-		_, err2 := c.CommitStatuses("o/r", "abc")
+		_, err2 := apiErrClient.CommitStatuses("o/r", "abc")
 		if !errors.As(err2, &apiErr) || apiErr.exitCode != 22 {
 			t.Fatalf("CommitStatuses API error = %v, want ghAPIError(22)", err2)
+		}
+	})
+
+	t.Run("exec_start_error_preserved_in_ghAPIError", func(t *testing.T) {
+		t.Parallel()
+		cases := []struct {
+			name    string
+			bin     string
+			wantErr error
+		}{
+			{name: "missing_binary", bin: missingBin, wantErr: os.ErrNotExist},
+			{name: "non_executable_binary", bin: nonExecBin, wantErr: os.ErrPermission},
+		}
+		for _, tc := range cases {
+			c := &execGHClient{bin: tc.bin}
+			for _, call := range []struct {
+				op  string
+				run func() error
+			}{
+				{op: "CheckRuns", run: func() error { _, err := c.CheckRuns("o/r", "abc", false); return err }},
+				{op: "CommitStatuses", run: func() error { _, err := c.CommitStatuses("o/r", "abc"); return err }},
+			} {
+				err := call.run()
+				var apiErr *ghAPIError
+				if !errors.As(err, &apiErr) {
+					t.Fatalf("%s/%s: err = %v, want *ghAPIError", tc.name, call.op, err)
+				}
+				if apiErr.exitCode != 1 || strings.TrimSpace(apiErr.firstErr) == "" {
+					t.Fatalf("%s/%s: got %q (exitCode=%d, firstErr=%q), want non-empty exec error",
+						tc.name, call.op, apiErr.Error(), apiErr.exitCode, apiErr.firstErr)
+				}
+				if !errors.Is(err, tc.wantErr) {
+					t.Fatalf("%s/%s: errors.Is(%v, %v) = false", tc.name, call.op, err, tc.wantErr)
+				}
+			}
 		}
 	})
 }
