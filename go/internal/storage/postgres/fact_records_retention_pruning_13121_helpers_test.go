@@ -265,11 +265,11 @@ func verify13121RetentionPartitionPruningLive(t *testing.T, ctx context.Context,
 	}
 }
 
-// verify13121ChunkPrunesPreserveNullDomainFamilyRows proves on the pre-524
-// unpartitioned nullable schema that generation.ChunkPruneFilesQuery
-// and generation.ChunkPruneEntitiesQuery preserve content rows
-// protected by an active fact_records row whose domain_family IS NULL while
-// deleting rows with no remaining live fact.
+// verify13121ChunkPrunesPreserveNullDomainFamilyRows proves that
+// generation.ChunkPruneFilesQuery, generation.ChunkPruneEntitiesQuery, and
+// statements.LiveContentFactFlagsQuery preserve content rows protected by an
+// active code-family fact_records row while deleting rows with no remaining
+// live fact.
 func verify13121ChunkPrunesPreserveNullDomainFamilyRows(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
 
@@ -285,8 +285,8 @@ func verify13121ChunkPrunesPreserveNullDomainFamilyRows(t *testing.T, ctx contex
 		}
 	}
 
-	// main.go and ent-active are retained ONLY by domain_family IS NULL rows
-	// in gen:code:active; chunk-obsolete.go and ent-chunk-obsolete have no
+	// main.go and ent-active are retained by active code-family rows in
+	// gen:code:active; chunk-obsolete.go and ent-chunk-obsolete have no
 	// live fact_records row and must be pruned.
 	var refs, files, secrets int64
 	if err := db.QueryRowContext(ctx, generation.ChunkPruneFilesQuery,

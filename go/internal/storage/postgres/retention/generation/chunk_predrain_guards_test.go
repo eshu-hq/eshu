@@ -262,7 +262,7 @@ func TestPredrainChunkBatchWrapsStepErrors(t *testing.T) {
 				case strings.Contains(query, "FOR NO KEY UPDATE NOWAIT"):
 					return &fake.Rows{}, nil
 				case query == ChunkPageQuery:
-					return &fake.Rows{Data: [][]any{{"fact-e1", "content_entity", false, "repo-1", "", "ent-1"}}}, nil
+					return &fake.Rows{Data: [][]any{{"fact-e1", "content_entity", false, "repo-1", "", "ent-1", "code"}}}, nil
 				default:
 					return &fake.Rows{}, nil
 				}
@@ -451,7 +451,7 @@ func TestChunkPredrainFailedLockQueryStrengthAndDispatch(t *testing.T) {
 				case strings.Contains(q, generationRetentionChunkPredrainLockMarker):
 					return &fake.Rows{Data: failedRow}, nil
 				case q == ChunkPageQuery:
-					return &fake.Rows{Data: [][]any{{"f1", "fact", false, "", "", ""}}}, nil
+					return &fake.Rows{Data: [][]any{{"f1", "fact", false, "", "", "", "operations"}}}, nil
 				default:
 					return &fake.Rows{}, nil
 				}

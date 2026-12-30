@@ -86,7 +86,7 @@ func TestGenerationLivenessIntegration(t *testing.T) {
 	// ---------------------------------------------------------------------------
 	t.Run("CountActiveGenerationsByAge", func(t *testing.T) {
 		db := openLivenessProofDB(t, dsn)
-		provisionLivenessSchema(t, db, generationLivenessProofSeedSQL)
+		provisionAmbiguousActiveLivenessSchema(t, db, generationLivenessProofSeedSQL)
 		store := NewGenerationLivenessStore(SQLDB{DB: db})
 		ctx := context.Background()
 
@@ -105,7 +105,8 @@ func TestGenerationLivenessIntegration(t *testing.T) {
 		// Fresh bucket: generations with no activated_at or activated within half
 		// the activation deadline (15 min).
 		//   gen-fresh: activated 5 min ago → fresh.
-		if got, want := counts["fresh"], int64(1); got != want {
+		//   plus the baseline's two genesis generations (no activated_at).
+		if got, want := counts["fresh"], 1+baselineGenesisFreshGenerations(t, db); got != want {
 			t.Fatalf("fresh count = %d, want %d", got, want)
 		}
 		// Aging bucket: generations past half the deadline but not stuck.
@@ -135,7 +136,7 @@ func TestGenerationLivenessIntegration(t *testing.T) {
 	// ---------------------------------------------------------------------------
 	t.Run("OrphanedSupersede", func(t *testing.T) {
 		db := openLivenessProofDB(t, dsn)
-		provisionLivenessSchema(t, db, generationLivenessOrphanedOnlySeedSQL)
+		provisionAmbiguousActiveLivenessSchema(t, db, generationLivenessOrphanedOnlySeedSQL)
 		store := NewGenerationLivenessStore(SQLDB{DB: db})
 		ctx := context.Background()
 
@@ -268,7 +269,7 @@ func TestGenerationLivenessIntegration(t *testing.T) {
 	// ---------------------------------------------------------------------------
 	t.Run("NoOpSafety", func(t *testing.T) {
 		db := openLivenessProofDB(t, dsn)
-		provisionLivenessSchema(t, db, generationLivenessProofSeedSQL)
+		provisionAmbiguousActiveLivenessSchema(t, db, generationLivenessProofSeedSQL)
 		store := NewGenerationLivenessStore(SQLDB{DB: db})
 		ctx := context.Background()
 

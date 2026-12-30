@@ -141,6 +141,10 @@ func TestGenerationRetentionPrunesMigratedSchemaLive(t *testing.T) {
 		"security_alert_unread_repositories": 2,
 		// #12022: the ArgoCD manifest scope index sidecar.
 		"argocd_manifest_scope_index": 0,
+		// #13647: the normalized vulnerability catalog key tables; this
+		// fixture writes none.
+		"vuln_catalog_package_index": 0,
+		"vuln_catalog_cpe_index":     0,
 	}
 
 	tx, err := postgres.SQLDB{DB: database}.Begin(ctx)

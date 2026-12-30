@@ -51,6 +51,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
 // TestUpsertFactBatchCrossBatchFencingTokenGuard is the issue #4444 gate. It
@@ -234,9 +235,13 @@ func openFactCrossBatchFencingSchema(t *testing.T, ctx context.Context, dsn stri
 	t.Cleanup(func() {
 		_, _ = db.ExecContext(context.Background(), "DROP SCHEMA "+schemaName+" CASCADE")
 	})
-	if _, err := db.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
+	// public stays behind the schema so gin_trgm_ops resolves for the
+	// baseline's trigram indexes; pg_trgm is installed there once, under
+	// the shared lock, instead of landing in this throwaway schema.
+	if _, err := db.ExecContext(ctx, "SET search_path TO "+schemaName+", public"); err != nil {
 		t.Fatalf("set search_path: %v", err)
 	}
+	postgresproof.InstallTrigramExtension(ctx, t, db)
 
 	for _, stmt := range append(baselineStatementsForTest(),
 		factRecordSchemaSQL,

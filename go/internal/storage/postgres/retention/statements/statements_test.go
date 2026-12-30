@@ -110,9 +110,12 @@ func TestTerraformCatalogDeleteStatementsContract(t *testing.T) {
 func TestLiveContentFactFlagsQueryPrunesCodeDomainFamily(t *testing.T) {
 	t.Parallel()
 
-	want := "(fact.domain_family = 'code' OR fact.domain_family IS NULL)"
+	want := "fact.domain_family = 'code'"
 	if !strings.Contains(LiveContentFactFlagsQuery, want) {
-		t.Fatalf("LiveContentFactFlagsQuery missing NULL-safe code domain_family predicate %q:\n%s", want, LiveContentFactFlagsQuery)
+		t.Fatalf("LiveContentFactFlagsQuery missing code domain_family predicate %q:\n%s", want, LiveContentFactFlagsQuery)
+	}
+	if strings.Contains(LiveContentFactFlagsQuery, "domain_family IS NULL") {
+		t.Fatalf("LiveContentFactFlagsQuery retains pre-NOT-NULL IS NULL branch:\n%s", LiveContentFactFlagsQuery)
 	}
 }
 

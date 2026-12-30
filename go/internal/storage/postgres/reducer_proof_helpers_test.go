@@ -20,7 +20,6 @@ import (
 	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -236,7 +235,7 @@ func openReducerFairnessDBWithSchema(t *testing.T, ctx context.Context, dsn stri
 		reducerFairnessProofOptIn(t, dsn), 5*time.Minute,
 		postgresproof.FlavourPublicWithoutContentSearchIndexes,
 		func(ctx context.Context, database *sql.DB) error {
-			return applyQueueTestBootstrap(ctx, pgshared.SQLDB{DB: database})
+			return ApplyBootstrapWithoutContentSearchIndexes(ctx, SQLDB{DB: database})
 		})
 	_, database := postgresproof.OpenBootstrapTemplateClone(t, admin,
 		reducerFairnessProofOptIn(t, dsn), 5*time.Minute, template)
@@ -560,74 +559,6 @@ type ackFanoutProbeConn struct{ *sql.Conn }
 
 func (c ackFanoutProbeConn) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
 	return c.Conn.QueryContext(ctx, query, args...)
-}
-
-// applyQueueTestBootstrap applies the shipped bootstrap definitions
-// sequentially on a disposable test database, mirroring the queue
-// packages' helper of the same name. Isolated (non-public) test schemas
-// skip def.PublicOnly definitions, matching
-// skipPublicOnlyDefinitionsForIsolatedTestBootstrap; public schemas and
-// unqueryable executors fail closed and apply everything.
-func applyQueueTestBootstrap(ctx context.Context, exec db.Executor) error {
-	schema, ok := queueTestBootstrapCurrentSchema(ctx, exec)
-	skipPublicOnly := ok && schema != "" && schema != "public"
-	for _, def := range migrations.BootstrapDefinitions() {
-		if skipPublicOnly && def.PublicOnly {
-			continue
-		}
-		if _, err := exec.ExecContext(ctx, def.SQL); err != nil {
-			return fmt.Errorf("apply %s: %w", def.Name, err)
-		}
-	}
-	return nil
-}
-
-func queueTestBootstrapCurrentSchema(ctx context.Context, exec db.Executor) (string, bool) {
-	if sqldb, ok := exec.(SQLDB); ok {
-		if sqldb.DB == nil {
-			return "", false
-		}
-		var schema string
-		if err := sqldb.DB.QueryRowContext(ctx, `SELECT current_schema()`).Scan(&schema); err != nil {
-			return "", false
-		}
-		return schema, true
-	}
-	if sqldb, ok := exec.(pgshared.SQLDB); ok {
-		if sqldb.DB == nil {
-			return "", false
-		}
-		var schema string
-		if err := sqldb.DB.QueryRowContext(ctx, `SELECT current_schema()`).Scan(&schema); err != nil {
-			return "", false
-		}
-		return schema, true
-	}
-	if queryer, ok := exec.(interface {
-		QueryRowContext(context.Context, string, ...any) *sql.Row
-	}); ok {
-		var schema string
-		if err := queryer.QueryRowContext(ctx, `SELECT current_schema()`).Scan(&schema); err != nil {
-			return "", false
-		}
-		return schema, true
-	}
-	if queryer, ok := exec.(db.Queryer); ok {
-		rows, err := queryer.QueryContext(ctx, `SELECT current_schema()`)
-		if err != nil {
-			return "", false
-		}
-		defer func() { _ = rows.Close() }()
-		if !rows.Next() {
-			return "", false
-		}
-		var schema string
-		if err := rows.Scan(&schema); err != nil || rows.Err() != nil {
-			return "", false
-		}
-		return schema, true
-	}
-	return "", false
 }
 
 // currentProofDatabase returns the database a proof handle is connected to.

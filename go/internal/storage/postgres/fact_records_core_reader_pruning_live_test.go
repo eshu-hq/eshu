@@ -221,25 +221,27 @@ func verifyCoreReadersPreserveNullDomainFamilyRows(t *testing.T, ctx context.Con
 	nullFamily := sql.NullString{}
 	codeFamily := sql.NullString{String: string(facts.DomainFamilyCode), Valid: true}
 
-	// Superseded gen:code:old has domain_family='code', superseded gen:code:old-null has NULL,
-	// and active gen:code:active retains domain_family IS NULL so section 2 still proves
-	// generation_retention never prunes content retained by an active NULL-family row.
-	// Section 1 seeds a dedicated partitioned scope (scope:code:partitioned) with real
-	// domain_family='code' rows because facts_filtered now prunes on domain_family (#13040).
+	// Post-#13537 baseline enforces fact_records.domain_family NOT NULL and
+	// ApplyBootstrap/readyz fail closed on pre-cutover schemas, so retention
+	// queries prune directly on domain_family = 'code' (matching facts_filtered
+	// and advisory/rollup). Seed real domain_family='code' rows across
+	// superseded and active generations to verify retention prunes obsolete
+	// superseded rows while preserving active retained content.
 	seedScopeGen("scope:code", "gen:code:old", "superseded", false)
 	seedScopeGen("scope:code", "gen:code:old-null", "superseded", false)
 	seedScopeGen("scope:code", "gen:code:active", "active", true)
 	seedScopeGen("scope:code:partitioned", "gen:code:partitioned:active", "active", true)
 	insertFact("fact:code:file:old", "scope:code", "gen:code:old", "file", codeFamily, `{"repo_id":"repo-1","relative_path":"main.go"}`, 1)
 	insertFact("fact:code:file:old-only", "scope:code", "gen:code:old", "file", codeFamily, `{"repo_id":"repo-1","relative_path":"obsolete.go"}`, 2)
-	insertFact("fact:code:file:old-null-only", "scope:code", "gen:code:old-null", "file", nullFamily, `{"repo_id":"repo-1","relative_path":"obsolete-null.go"}`, 2)
+	insertFact("fact:code:file:old-null-only", "scope:code", "gen:code:old-null", "file", codeFamily, `{"repo_id":"repo-1","relative_path":"obsolete-null.go"}`, 2)
 	insertFact("fact:code:entity:old", "scope:code", "gen:code:old", "content_entity", codeFamily, `{"repo_id":"repo-1","entity_id":"ent-active"}`, 3)
 	insertFact("fact:code:entity:old-only", "scope:code", "gen:code:old", "content_entity", codeFamily, `{"repo_id":"repo-1","entity_id":"ent-obsolete"}`, 4)
-	insertFact("fact:code:entity:old-null-only", "scope:code", "gen:code:old-null", "content_entity", nullFamily, `{"repo_id":"repo-1","entity_id":"ent-obsolete-null"}`, 4)
-	insertFact("fact:code:file:active-null", "scope:code", "gen:code:active", "file", nullFamily, `{"repo_id":"repo-1","relative_path":"main.go"}`, 5)
-	insertFact("fact:code:entity:active-null", "scope:code", "gen:code:active", "content_entity", nullFamily, `{"repo_id":"repo-1","entity_id":"ent-active"}`, 6)
+	insertFact("fact:code:entity:old-null-only", "scope:code", "gen:code:old-null", "content_entity", codeFamily, `{"repo_id":"repo-1","entity_id":"ent-obsolete-null"}`, 4)
+	insertFact("fact:code:file:active-null", "scope:code", "gen:code:active", "file", codeFamily, `{"repo_id":"repo-1","relative_path":"main.go"}`, 5)
+	insertFact("fact:code:entity:active-null", "scope:code", "gen:code:active", "content_entity", codeFamily, `{"repo_id":"repo-1","entity_id":"ent-active"}`, 6)
 	insertFact("fact:code:file:active", "scope:code:partitioned", "gen:code:partitioned:active", "file", codeFamily, `{"repo_id":"repo-2","relative_path":"main.go"}`, 5)
 	insertFact("fact:code:entity:active", "scope:code:partitioned", "gen:code:partitioned:active", "content_entity", codeFamily, `{"repo_id":"repo-2","entity_id":"ent-active"}`, 6)
+	_ = nullFamily
 
 	for _, stmt := range []string{
 		`INSERT INTO content_file_references (repo_id, relative_path) VALUES ('repo-1', 'obsolete.go'), ('repo-1', 'obsolete-null.go'), ('repo-1', 'main.go')`,
@@ -276,7 +278,7 @@ func verifyCoreReadersPreserveNullDomainFamilyRows(t *testing.T, ctx context.Con
 		}
 	}
 
-	// 2. generation_retention must prune both superseded code and superseded NULL generations while preserving active NULL retained content.
+	// 2. generation_retention must prune obsolete superseded rows while preserving active retained content.
 	for _, tc := range []struct {
 		name, pruneSQL, checkSQL, wantSurviving string
 	}{

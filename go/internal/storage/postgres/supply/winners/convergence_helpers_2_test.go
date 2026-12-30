@@ -95,7 +95,11 @@ func fallbackFinding(cve, pkg string) supplychaincore.SupplyChainImpactFinding {
 	}
 }
 
-func (raceRetryableErr) Error() string { return "injected transient failure" }
+// Retryable and FailureClass make the queue classify the failure as a
+// counting retry (retrying, not dead_letter), matching the fanout copy.
+func (raceRetryableErr) Error() string        { return "injected transient failure" }
+func (raceRetryableErr) Retryable() bool      { return true }
+func (raceRetryableErr) FailureClass() string { return "fanout_race_injected_transient" }
 
 func fanOutItem(t *testing.T, ctx context.Context, db *sql.DB, id string) fanOutItemState {
 	t.Helper()

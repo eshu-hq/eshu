@@ -26,8 +26,14 @@ func (c *rekeyProof) seedDropPair(holderBudget int) {
 		c.envelope(rekeyCommitter, "g1", "fact:10408:cve", chain.VulnerabilityCVEFactKind, map[string]any{
 			"advisory_id": rekeyCVE, "cve_id": rekeyCVE, "source": "ghsa", "cvss_score": 7.5, "aliases": []string{rekeyCVE},
 		}),
+		// Two-hop alias chain (rekeyMember -> GHSA-0401-bridge -> rekeyCVE)
+		// keeps the truncated holder pass out of #11103's single-CVE cut-load
+		// rekey while preserving full alias-graph grouping on the committer.
+		c.envelope(rekeyCommitter, "g1", "fact:10408:bridge", chain.VulnerabilityCVEFactKind, map[string]any{
+			"advisory_id": "GHSA-0401-bridge", "source": "ghsa", "cvss_score": 6.0, "aliases": []string{rekeyCVE},
+		}),
 		c.envelope(rekeyCommitter, "g1", "fact:10408:osv", chain.VulnerabilityCVEFactKind, map[string]any{
-			"advisory_id": rekeyMember, "source": "osv", "cvss_score": 5.0, "aliases": []string{rekeyCVE},
+			"advisory_id": rekeyMember, "source": "osv", "cvss_score": 5.0, "aliases": []string{"GHSA-0401-bridge"},
 		}),
 		c.affectedPackage(rekeyCommitter, "g1", "fact:10408:pkg", rekeyCVE, rekeyPackageA),
 		c.consumption(rekeyCommitter, "g1", "fact:10408:cons", rekeyPackageA, "repository:r_10408_c"),

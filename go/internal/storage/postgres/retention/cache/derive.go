@@ -63,8 +63,9 @@ var (
 	// volatileTables are generation-owned tables with independent mutators
 	// outside chunk predrain and search-index retention (obligation pruners,
 	// reopen fingerprint/owed invalidators, consumption key rebuilds, work-item
-	// lease sweeps, replay/repair writers, retirement intent purges, and
-	// rebuild resets). They are NEVER cached and are always queried live in
+	// lease sweeps, replay/repair writers, retirement intent purges, the
+	// vulnerability catalog index sync and its backfill, and rebuild
+	// resets). They are NEVER cached and are always queried live in
 	// Queries.VolatileQuery on every cache-hit or partial-miss CountRows call.
 	volatileTables = []string{
 		"activation_obligations",
@@ -84,6 +85,8 @@ var (
 		"shared_projection_acceptance",
 		"shared_projection_intents",
 		"shared_projection_unroutable_intents",
+		"vuln_catalog_cpe_index",
+		"vuln_catalog_package_index",
 		"workload_materialization_reopen_fingerprints",
 	}
 )

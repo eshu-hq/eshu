@@ -5,7 +5,6 @@ package winners_test
 
 import (
 	"encoding/json"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -186,13 +185,13 @@ func TestSupplyChainImpactWinnersResweepRetentionDeleteChangesNoWinnerLive(t *te
 
 // TestSupplyChainImpactWinnersResweepKeyedProbePlanLive asserts the plan shape the
 // #9975 ruling requires at scale: after the identifier temp table is analyzed,
-// the active_facts build probes the keyed winners index (the package triple
-// plus the coalesced c0 and advisory expressions) once per identifier, so the
+// the narrow build probes the supports keyed probe index (the package plus
+// the coalesced c0 and advisory expressions) once per identifier, so the
 // heap fetches only the facts a dirty key keeps. The earlier per-triple probe
 // fetched every candidate of a touched triple as wide rows and discarded most
 // after the heap fetch: on QA that was 15,888 fetched rows (160 MB of payload)
-// for 2,720 kept on a 200-identifier sparse tick. The probe never scans
-// fact_records.
+// for 2,720 kept on a 200-identifier sparse tick. Since the supports-table
+// cutover (#12920) the probe never reads fact_records.
 func TestSupplyChainImpactWinnersResweepKeyedProbePlanLive(t *testing.T) {
 	h := newKeyedHarness(t, "#9805 keyed plan proof")
 	// #10544 retirement parity: a fully bootstrapped database must carry the
@@ -208,14 +207,13 @@ func TestSupplyChainImpactWinnersResweepKeyedProbePlanLive(t *testing.T) {
 	}
 	// #12920 (migration 532b) retired the write-stopped 291 keyed winners index
 	// on fact_records after readers moved to supply_chain_impact_finding_supports.
-	// Confirm it is absent after bootstrap, then plant it on the reducer_derived
-	// leaf for this isolated legacy-SQL plan proof.
+	// The shipped narrow build probes the supports keyed probe index instead, so
+	// the plan proof below pins that index and requires the retired one absent.
 	if keyedIndexExists(t, h, "fact_records_supply_chain_impact_winners_keyed_idx") {
 		t.Fatal("retired 291 keyed winners index is still present after bootstrap; migration 532b must drop it")
 	}
-	h.exec(`CREATE INDEX fact_records_supply_chain_impact_winners_keyed_idx ON fact_records_reducer_derived ((payload->>'package_id'), (payload->>'repository_id'), (payload->>'subject_digest'), (COALESCE(NULLIF(payload->>'cve_id', ''), NULLIF(payload->>'advisory_id', ''), '')), (COALESCE(payload->>'advisory_id', '')), fact_id ASC, generation_id) WHERE fact_kind = 'reducer_supply_chain_impact_finding' AND is_tombstone = FALSE`)
-	if !keyedIndexExists(t, h, "fact_records_supply_chain_impact_winners_keyed_idx") {
-		t.Fatal("failed to plant 291 keyed winners index on fact_records_reducer_derived for legacy probe plan proof")
+	if !keyedIndexExists(t, h, supportsKeyedProbeIndex) {
+		t.Fatalf("the supports keyed probe index %s is missing after bootstrap", supportsKeyedProbeIndex)
 	}
 	h.exec(`CREATE INDEX ` + retiredIndex + ` ON fact_records ((payload->>'package_id'), (payload->>'repository_id'), (payload->>'subject_digest'), fact_id ASC, generation_id) WHERE fact_kind = 'reducer_supply_chain_impact_finding' AND is_tombstone = FALSE`)
 	if !keyedIndexExists(t, h, retiredIndex) {
@@ -244,6 +242,14 @@ SELECT 'hot-' || g, 'vuln-intel://9805/plan', 'vuln-intel://9805/plan/g1',
                           'subject_digest', '', 'cve_id', 'CVE-2026-H' || g, 'advisory_id', '', 'impact_status', 'affected_exact')
 FROM generate_series(1, 3000) AS g`)
 	h.exec(`ANALYZE fact_records`)
+	// The narrow build reads the supports table, so the raw-SQL seeds above
+	// must be dual-written there exactly as the writer leaves them; a
+	// facts-only seed would prove an empty probe.
+	h.syncSupports()
+	h.exec(`ANALYZE supply_chain_impact_finding_supports`)
+	if n := h.count(`SELECT count(*) FROM supply_chain_impact_finding_supports WHERE scope_id = 'vuln-intel://9805/plan'`); n != 43000 {
+		t.Fatalf("supports rows after sync = %d, want 43000 (40,000 ordinary plus the 3,000-candidate hot triple)", n)
+	}
 
 	conn, err := h.db.Conn(h.ctx)
 	if err != nil {
@@ -287,11 +293,14 @@ FROM generate_series(1, 3000) AS g`)
 	if err := json.Unmarshal(planJSON, &parsed); err != nil {
 		t.Fatalf("plan is not JSON: %v", err)
 	}
-	if !strings.Contains(plan, "fact_records_supply_chain_impact_winners_keyed_idx") {
-		t.Errorf("the keyed probe does not use the keyed winners index:\n%s", plan)
+	if !strings.Contains(plan, supportsKeyedProbeIndex) {
+		t.Errorf("the keyed probe does not use the supports keyed probe index:\n%s", plan)
 	}
-	if regexp.MustCompile(`"Node Type":\s*"Seq Scan"[^}]*"Relation Name":\s*"fact_records"`).MatchString(plan) {
-		t.Errorf("the keyed probe seq-scans fact_records:\n%s", plan)
+	if hasSeqScanOn(t, planJSON, "supply_chain_impact_finding_supports") {
+		t.Errorf("the keyed probe seq-scans the supports table:\n%s", plan)
+	}
+	if strings.Contains(plan, "fact_records") {
+		t.Errorf("the keyed probe touches fact_records; the shipped build reads the supports table:\n%s", plan)
 	}
 
 	// 21 distinct triples (20 ordinary, one hot) carry 50 identifiers. The keyed
@@ -328,13 +337,13 @@ FROM generate_series(1, 3000) AS g`)
 	loops, rows, found := keyedIndexScanStats(narrowAnalyzedPlan)
 	if !found {
 		_ = tx.Rollback()
-		t.Fatalf("the analyzed narrow plan has no scan of the keyed winners index:\n%s", narrowAnalyzed)
+		t.Fatalf("the analyzed narrow plan has no scan of the supports keyed probe index:\n%s", narrowAnalyzed)
 	}
 	if loops != 50 {
-		t.Errorf("the keyed winners index was searched %v times, want 50 (once per identifier):\n%s", loops, narrowAnalyzed)
+		t.Errorf("the supports keyed probe index was searched %v times, want 50 (once per identifier):\n%s", loops, narrowAnalyzed)
 	}
 	if rows != 50 {
-		t.Errorf("the keyed winners index scan returned %v rows, want 50 kept facts (one per identifier, not the hot triple's 3,000 candidates):\n%s", rows, narrowAnalyzed)
+		t.Errorf("the supports keyed probe index scan returned %v rows, want 50 kept facts (one per identifier, not the hot triple's 3,000 candidates):\n%s", rows, narrowAnalyzed)
 	}
 	if !strings.Contains(string(narrowAnalyzed), `"Subplan Name": "CTE narrow"`) {
 		t.Errorf("the probe is not a materialized CTE node:\n%s", narrowAnalyzed)
@@ -363,11 +372,14 @@ FROM generate_series(1, 3000) AS g`)
 		if err := json.Unmarshal(analyzed, &analyzedPlan); err != nil {
 			t.Fatalf("%s: analyzed plan is not JSON: %v", state, err)
 		}
-		if strings.Contains(string(analyzed), "fact_records_supply_chain_impact_winners_keyed_idx") {
-			t.Errorf("%s: the active-facts build touches the keyed winners index (the probe must run once, in the narrow build):\n%s", state, analyzed)
+		if strings.Contains(string(analyzed), supportsKeyedProbeIndex) {
+			t.Errorf("%s: the active-facts build touches the supports keyed probe index (the probe must run once, in the narrow build):\n%s", state, analyzed)
 		}
-		if regexp.MustCompile(`"Node Type":\s*"Seq Scan"[^}]*"Relation Name":\s*"fact_records"`).MatchString(string(analyzed)) {
-			t.Errorf("%s: the active-facts build seq-scans fact_records:\n%s", state, analyzed)
+		// Plan relation names are partition leaves (fact_records_code and so
+		// on), never the parent, so a Seq Scan match on "fact_records" alone
+		// could not fire; the shipped build must not read fact_records at all.
+		if strings.Contains(string(analyzed), "fact_records") {
+			t.Errorf("%s: the active-facts build touches fact_records; it reads the supports backing:\n%s", state, analyzed)
 		}
 		if !strings.Contains(string(analyzed), `"Subplan Name": "CTE live_gens"`) {
 			t.Errorf("%s: the live generation set is not a materialized CTE node (it would recompute per row):\n%s", state, analyzed)
@@ -410,6 +422,10 @@ FROM generate_series(1, 3000) AS g`)
 	}
 }
 
+// supportsKeyedProbeIndex is the index the shipped narrow build probes once per
+// identifier since the supports-table cutover (#12920).
+const supportsKeyedProbeIndex = "supply_chain_impact_finding_supports_keyed_probe_idx"
+
 // keyedIndexExists reports whether the named index exists in the harness
 // database's current schema. It is the census both arms of the #10544
 // retirement parity check in the plan proof above run: the clean arm
@@ -427,8 +443,8 @@ func keyedIndexExists(t *testing.T, h *keyedHarness, indexName string) bool {
 }
 
 // keyedIndexScanStats returns the "Actual Loops" and the total rows returned
-// ("Actual Rows" is per loop) of the first scan of the keyed winners index in
-// an EXPLAIN (ANALYZE, FORMAT JSON) document.
+// ("Actual Rows" is per loop) of the first scan of the supports keyed probe
+// index in an EXPLAIN (ANALYZE, FORMAT JSON) document.
 func keyedIndexScanStats(node any) (loops, rows float64, found bool) {
 	switch v := node.(type) {
 	case []any:
@@ -438,7 +454,7 @@ func keyedIndexScanStats(node any) (loops, rows float64, found bool) {
 			}
 		}
 	case map[string]any:
-		if name, _ := v["Index Name"].(string); name == "fact_records_supply_chain_impact_winners_keyed_idx" {
+		if name, _ := v["Index Name"].(string); name == supportsKeyedProbeIndex {
 			loops, _ := v["Actual Loops"].(float64)
 			perLoop, _ := v["Actual Rows"].(float64)
 			return loops, loops * perLoop, true

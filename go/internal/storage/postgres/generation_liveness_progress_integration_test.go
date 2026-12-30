@@ -220,9 +220,12 @@ func TestGenerationLivenessProgressWindow(t *testing.T) {
 		if err != nil {
 			t.Fatalf("CountActiveGenerationsByAge() error = %v", err)
 		}
-		for _, bucket := range []string{"fresh", "aging", "draining", "stuck"} {
-			if counts[bucket] != 1 {
-				t.Fatalf("counts = %v, want 1 in every bucket", counts)
+		// The baseline's two genesis generations carry no activated_at, so
+		// they sit in the fresh bucket beside the seeded one.
+		want := map[string]int64{"fresh": 1 + baselineGenesisFreshGenerations(t, db), "aging": 1, "draining": 1, "stuck": 1}
+		for bucket, n := range want {
+			if counts[bucket] != n {
+				t.Fatalf("counts = %v, want %v", counts, want)
 			}
 		}
 	})

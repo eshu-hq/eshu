@@ -35,8 +35,11 @@ func TestGenerationRetentionRefusesWithoutValidKeyIndexLive(t *testing.T) {
 	database, ctx := openGenerationRetentionMigratedSchema(t)
 	corpus := retentionProbeCorpus{prefix: "r", scopes: 2, superseded: 2, entities: 20, files: 10, filler: 2, old: true}
 	seedRetentionProbeCorpus(t, ctx, database, corpus)
+	// The key index is leaf-local on fact_records_code (#11944): PostgreSQL
+	// refuses CREATE INDEX CONCURRENTLY on the partitioned parent, and
+	// KeyIndexesQuery accepts the index only on the parent or that leaf.
 	const fileKeyIndex = `CREATE INDEX CONCURRENTLY fact_records_file_key_idx
-    ON fact_records ((payload->>'repo_id'), (payload->>'relative_path'))
+    ON fact_records_code ((payload->>'repo_id'), (payload->>'relative_path'))
     WHERE fact_kind = 'file' AND is_tombstone = FALSE`
 
 	store := retentiongeneration.NewGenerationRetentionStore(postgres.SQLDB{DB: database})
@@ -53,7 +56,7 @@ func TestGenerationRetentionRefusesWithoutValidKeyIndexLive(t *testing.T) {
 		}},
 		{"wrong-shape", []string{
 			"DROP INDEX fact_records_file_key_idx",
-			`CREATE INDEX fact_records_file_key_idx ON fact_records ((payload->>'repo_id')) WHERE fact_kind = 'file'`,
+			`CREATE INDEX fact_records_file_key_idx ON fact_records_code ((payload->>'repo_id')) WHERE fact_kind = 'file'`,
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

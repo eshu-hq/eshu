@@ -113,20 +113,25 @@ WITH generation_retention_row_counts AS (
     FROM unnest($1::text[]) WITH ORDINALITY AS candidate(generation_id, rank)
 ),
 candidate_files AS (
-    SELECT fact.payload->>'repo_id' AS repo_id,
-           fact.payload->>'relative_path' AS relative_path,
+    SELECT fact.repo_id,
+           fact.relative_path,
            max(candidate.rank) AS attributed_rank
     FROM generation_retention_row_counts AS candidate
     JOIN scope_generations AS generation
       ON generation.generation_id = candidate.generation_id
-    JOIN fact_records AS fact
-      ON fact.scope_id = generation.scope_id
-     AND fact.generation_id = generation.generation_id
-    WHERE fact.fact_kind = 'file'
-      AND fact.is_tombstone = FALSE
-      AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
-      AND fact.payload->>'repo_id' <> ''
-      AND fact.payload->>'relative_path' <> ''
+    CROSS JOIN LATERAL (
+        SELECT fact.payload->>'repo_id' AS repo_id,
+               fact.payload->>'relative_path' AS relative_path
+        FROM fact_records AS fact
+        WHERE fact.scope_id = generation.scope_id
+          AND fact.generation_id = generation.generation_id
+          AND fact.fact_kind = 'file'
+          AND fact.is_tombstone = FALSE
+          AND fact.domain_family = 'code'
+          AND fact.payload->>'repo_id' <> ''
+          AND fact.payload->>'relative_path' <> ''
+        OFFSET 0
+    ) AS fact
     GROUP BY 1, 2
 ),
 doomed_files AS (
@@ -137,27 +142,32 @@ doomed_files AS (
         FROM fact_records AS retained
         WHERE retained.fact_kind = 'file'
           AND retained.is_tombstone = FALSE
-          AND (retained.domain_family = 'code' OR retained.domain_family IS NULL)
+          AND retained.domain_family = 'code'
           AND retained.payload->>'repo_id' = candidate_key.repo_id
           AND retained.payload->>'relative_path' = candidate_key.relative_path
           AND retained.generation_id <> ALL($1::text[])
     )
 ),
 candidate_entities AS (
-    SELECT fact.payload->>'repo_id' AS repo_id,
-           fact.payload->>'entity_id' AS entity_id,
+    SELECT fact.repo_id,
+           fact.entity_id,
            max(candidate.rank) AS attributed_rank
     FROM generation_retention_row_counts AS candidate
     JOIN scope_generations AS generation
       ON generation.generation_id = candidate.generation_id
-    JOIN fact_records AS fact
-      ON fact.scope_id = generation.scope_id
-     AND fact.generation_id = generation.generation_id
-    WHERE fact.fact_kind = 'content_entity'
-      AND fact.is_tombstone = FALSE
-      AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
-      AND fact.payload->>'repo_id' <> ''
-      AND fact.payload->>'entity_id' <> ''
+    CROSS JOIN LATERAL (
+        SELECT fact.payload->>'repo_id' AS repo_id,
+               fact.payload->>'entity_id' AS entity_id
+        FROM fact_records AS fact
+        WHERE fact.scope_id = generation.scope_id
+          AND fact.generation_id = generation.generation_id
+          AND fact.fact_kind = 'content_entity'
+          AND fact.is_tombstone = FALSE
+          AND fact.domain_family = 'code'
+          AND fact.payload->>'repo_id' <> ''
+          AND fact.payload->>'entity_id' <> ''
+        OFFSET 0
+    ) AS fact
     GROUP BY 1, 2
 ),
 doomed_entities AS (
@@ -168,7 +178,7 @@ doomed_entities AS (
         FROM fact_records AS retained
         WHERE retained.fact_kind = 'content_entity'
           AND retained.is_tombstone = FALSE
-          AND (retained.domain_family = 'code' OR retained.domain_family IS NULL)
+          AND retained.domain_family = 'code'
           AND retained.payload->>'repo_id' = candidate_key.repo_id
           AND retained.payload->>'entity_id' = candidate_key.entity_id
           AND retained.generation_id <> ALL($1::text[])
@@ -180,7 +190,7 @@ LEFT JOIN scope_generations AS generation
   ON generation.generation_id = candidate.generation_id
 LEFT JOIN fact_records AS row
   ON row.scope_id = generation.scope_id
- AND row.generation_id = candidate.generation_id
+ AND row.generation_id = generation.generation_id
 GROUP BY candidate.generation_id
 UNION ALL
 SELECT candidate.generation_id, 'fact_work_items' AS table_name, COUNT(row.generation_id) AS row_count
@@ -492,4 +502,5 @@ LEFT JOIN security_alert_unread_repositories AS unread
   ON unread.generation_id = candidate.generation_id
 GROUP BY candidate.generation_id
 ` + generationRetentionRowCountsSupportsArm + generationRetentionRowCountsRetractedKeysArm +
-	generationRetentionRowCountsOwedArm + generationRetentionRowCountsArgoCDScopeIndexArm
+	generationRetentionRowCountsOwedArm + generationRetentionRowCountsArgoCDScopeIndexArm +
+	generationRetentionRowCountsVulnCatalogArms

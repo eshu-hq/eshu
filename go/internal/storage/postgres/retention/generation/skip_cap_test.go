@@ -194,7 +194,7 @@ func TestGenerationRetentionChunkDrainsOverLimitAlongsideBatch(t *testing.T) {
 	for i := 0; i < 100; i++ {
 		page = append(page, []any{
 			"huge-fact-" + string(rune('a'+i%26)) + string(rune('a'+(i/26)%26)) + string(rune('a'+(i/676)%26)),
-			"metric", false, "", "", "",
+			"metric", false, "", "", "", "operations",
 		})
 	}
 	database := &generationRetentionFakeDB{
@@ -308,7 +308,7 @@ func TestGenerationRetentionChunkOnlyCycleSkipsFullCount(t *testing.T) {
 	for i := 0; i < 100; i++ {
 		page = append(page, []any{
 			"huge-fact-" + string(rune('a'+i%26)) + string(rune('a'+(i/26)%26)) + string(rune('a'+(i/676)%26)),
-			"metric", false, "", "", "",
+			"metric", false, "", "", "", "operations",
 		})
 	}
 	database := &generationRetentionFakeDB{

@@ -15,4 +15,5 @@ var orderedBootstrapDefinitionNames = []string{
 	"security_alert_reconciliations_current",
 	"dns_records_current_provider_keyset_idx",
 	"security_alert_reconciliations_current_backfill",
+	"harden_security_definer_search_path",
 }

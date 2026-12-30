@@ -363,9 +363,12 @@ func TestReducerContentionGateContentWriterBlankGenerationStoresNull(t *testing.
 }
 
 // TestReducerContentionGateContentFilesBackfillAttributesOnlyCleanScopes
-// proves migration 169's B1 backfill tags a legacy row with the scope's
-// active generation only where every guard clause holds, and leaves every
-// other shape NULL (dirty) instead of blessing ahead content as active truth.
+// proves the post-squash contract of migration 169's B1 backfill. The v1.0
+// squash dropped that backfill (a no-op on a fresh database), and a
+// pre-squash database adopts 001 ledger-only after 169 already tagged its
+// clean rows. So a baseline replay must keep the tag the backfill left on a
+// clean in-window row and must leave every shape that fails a guard clause
+// NULL (dirty) instead of blessing ahead content as active truth.
 func TestReducerContentionGateContentFilesBackfillAttributesOnlyCleanScopes(t *testing.T) {
 	ctx, database := openContentPrefillSchema(t)
 	now := time.Now().UTC().Truncate(time.Microsecond)
@@ -399,9 +402,15 @@ func TestReducerContentionGateContentFilesBackfillAttributesOnlyCleanScopes(t *t
 	seedGenerationTagScope(t, ctx, database, "scope-bf-dup1", "repo-bf-dup", "generation-bf-dup1", now)
 	seedGenerationTagScope(t, ctx, database, "scope-bf-dup2", "repo-bf-dup", "generation-bf-dup2", now)
 	seedGenerationTagLegacyManifest(t, ctx, database, "repo-bf-dup", "package.json", "@acme/bfdup", before)
+	// The tag pre-squash migration 169 left on the one row every guard
+	// clause admits; an adopted pre-squash database carries exactly this.
+	if _, err := database.ExecContext(ctx, `UPDATE content_files SET generation_id = 'generation-bf-clean'
+WHERE repo_id = 'repo-bf-clean' AND relative_path = 'package.json'`); err != nil {
+		t.Fatalf("plant the pre-squash backfill tag: %v", err)
+	}
 
 	if err := execBaselineForTest(ctx, database); err != nil {
-		t.Fatalf("apply content_files_generation_id migration: %v", err)
+		t.Fatalf("replay the baseline over legacy content rows: %v", err)
 	}
 
 	rows, err := database.QueryContext(ctx, `SELECT repo_id, relative_path, generation_id FROM content_files`)
@@ -445,10 +454,10 @@ func TestReducerContentionGateContentFilesBackfillAttributesOnlyCleanScopes(t *t
 		}
 	}
 
-	// The backfill is idempotent: a second run changes nothing, and the
-	// WHERE generation_id IS NULL guard never clobbers an existing tag.
+	// A second replay changes nothing: it never clobbers the existing tag and
+	// never blesses a NULL row.
 	if err := execBaselineForTest(ctx, database); err != nil {
-		t.Fatalf("re-apply content_files_generation_id migration: %v", err)
+		t.Fatalf("re-replay the baseline over legacy content rows: %v", err)
 	}
 	var tagged, untagged int
 	row := database.QueryRowContext(ctx,

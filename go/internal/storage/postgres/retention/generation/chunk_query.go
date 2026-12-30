@@ -42,12 +42,13 @@ func queryChunkPage(
 	defer func() { _ = rows.Close() }()
 	var page retentionChunkPage
 	for rows.Next() {
-		var id, kind, repoID, path, entityID string
+		var id, kind, repoID, path, entityID, family string
 		var tombstone bool
-		if err := rows.Scan(&id, &kind, &tombstone, &repoID, &path, &entityID); err != nil {
+		if err := rows.Scan(&id, &kind, &tombstone, &repoID, &path, &entityID, &family); err != nil {
 			return retentionChunkPage{}, fmt.Errorf("generation retention: scan chunk page: %w", err)
 		}
 		page.ids = append(page.ids, id)
+		page.families = append(page.families, family)
 		switch {
 		case !tombstone && kind == "file" && repoID != "" && path != "":
 			page.fileRepos = append(page.fileRepos, repoID)

@@ -254,7 +254,7 @@ func (s GenerationRetentionStore) PredrainChunkBatch(
 		if chunk.factKeysPruned, err = factkeys.DeletePage(ctx, tx, target.ScopeID, target.GenerationID, page.ids); err != nil {
 			return ChunkPredrainBatchResult{}, fmt.Errorf("generation retention: %w", err)
 		}
-		deleted, err := ExecRowsAffected(ctx, tx, ChunkDeleteFactsQuery, page.ids)
+		deleted, err := ExecRowsAffected(ctx, tx, ChunkDeleteFactsQuery, page.ids, page.families)
 		if err != nil {
 			return ChunkPredrainBatchResult{}, fmt.Errorf("generation retention: delete chunk predrain facts: %w", err)
 		}
@@ -324,13 +324,16 @@ func (s GenerationRetentionStore) PredrainChunkBatch(
 
 // ChunkPageQuery pages one over-limit generation's own
 // facts oldest-first through the keyset index (#7981), returning the page's
-// ids plus the content keys its doomed-key prunes need. $1 scope id,
-// $2 generation id, $3 page bound.
+// ids plus the content keys its doomed-key prunes need, and each fact's
+// domain_family so the page delete can match the partitioned primary key
+// (#13647). It stays cross-family: domain_family is returned, never
+// filtered. $1 scope id, $2 generation id, $3 page bound.
 const ChunkPageQuery = `-- retention: over-limit chunk page
 SELECT fact.fact_id, fact.fact_kind, fact.is_tombstone,
     COALESCE(fact.payload->>'repo_id', '') AS repo_id,
     COALESCE(fact.payload->>'relative_path', '') AS relative_path,
-    COALESCE(fact.payload->>'entity_id', '') AS entity_id
+    COALESCE(fact.payload->>'entity_id', '') AS entity_id,
+    fact.domain_family
 FROM fact_records AS fact
 WHERE fact.scope_id = $1
   AND fact.generation_id = $2
@@ -340,10 +343,21 @@ LIMIT $3
 
 // ChunkDeleteFactsQuery deletes exactly the paged facts by
 // primary key (#7981): one PK seek per fact, never a scan, and only rows of
-// the chunk's own (scope, generation). $1 fact ids.
+// the chunk's own (scope, generation). fact_records is LIST-partitioned on
+// domain_family with PRIMARY KEY (domain_family, fact_id), so the delete
+// matches exact (domain_family, fact_id) pairs (#13647): run-time partition
+// pruning then seeks only the page's leaf primary keys, with or without
+// planner statistics. A fact_id-only predicate could neither prune nor seek
+// and Seq Scanned every leaf once per page. The pairs come from one unnest
+// of the two parallel arrays, never two independent = ANY arrays, whose
+// cross product could match a same-id fact of another family. $1 fact ids,
+// $2 their domain families, index-aligned.
 const ChunkDeleteFactsQuery = `-- retention: over-limit chunk fact delete
 DELETE FROM fact_records
-WHERE fact_id = ANY($1::text[])
+WHERE (domain_family, fact_id) IN (
+    SELECT page.domain_family, page.fact_id
+    FROM unnest($1::text[], $2::text[]) AS page(fact_id, domain_family)
+)
 `
 
 // ChunkPruneFilesQuery prunes content file rows whose
@@ -364,7 +378,7 @@ doomed AS (
         SELECT 1
         FROM fact_records AS retained
         WHERE retained.fact_kind = 'file' AND retained.is_tombstone = FALSE
-          AND (retained.domain_family = 'code' OR retained.domain_family IS NULL)
+          AND retained.domain_family = 'code'
           AND retained.payload->>'repo_id' = page_key.repo_id
           AND retained.payload->>'relative_path' = page_key.relative_path
     )
@@ -411,7 +425,7 @@ doomed AS (
         SELECT 1
         FROM fact_records AS retained
         WHERE retained.fact_kind = 'content_entity' AND retained.is_tombstone = FALSE
-          AND (retained.domain_family = 'code' OR retained.domain_family IS NULL)
+          AND retained.domain_family = 'code'
           AND retained.payload->>'repo_id' = page_key.repo_id
           AND retained.payload->>'entity_id' = page_key.entity_id
     )
@@ -442,11 +456,13 @@ WHERE mirror.repo_id = ANY($1::text[])
   )
 `
 
-// retentionChunkPage is one fact page: the ids to delete and the live
+// retentionChunkPage is one fact page: the ids to delete with their
+// index-aligned domain families (the partitioned primary key), and the live
 // content keys (non-tombstone file and content_entity facts only, the batch
 // prune's key shape) their doomed-key prunes need.
 type retentionChunkPage struct {
 	ids         []string
+	families    []string
 	fileRepos   []string
 	filePaths   []string
 	entityRepos []string

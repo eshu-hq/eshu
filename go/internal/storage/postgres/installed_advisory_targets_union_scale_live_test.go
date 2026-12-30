@@ -90,11 +90,15 @@ WHERE fact_id BETWEEN 'os-package:7154:040000' AND 'os-package:7154:040999'`); e
 	// Production fact_records is dominated by other fact kinds. Without them the
 	// generic plan sees a table of nothing but os_package rows and a primary-key
 	// scan with a filter looks as cheap as the index, so seed the realistic mix.
+	// fact_records is LIST-partitioned on domain_family, and vulnerability.os_package
+	// lands in fact_records_supply_chain, so the filler must be another
+	// supply_chain kind: filler in a different leaf never meets the os_package
+	// plan and leaves its leaf a table of nothing but os_package rows.
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
   observed_at, ingested_at, is_tombstone, payload, fencing_token, domain_family)
-SELECT 'filler:7154:' || lpad(n::text, 7, '0'), $1, $2, 'repository', 'filler-' || n, 'synthetic', 'filler-' || n,
-  $3::timestamptz, $3::timestamptz, FALSE, jsonb_build_object('n', n), 0, fact_domain_family('repository')
+SELECT 'filler:7154:' || lpad(n::text, 7, '0'), $1, $2, 'attestation.statement', 'filler-' || n, 'synthetic', 'filler-' || n,
+  $3::timestamptz, $3::timestamptz, FALSE, jsonb_build_object('n', n), 0, fact_domain_family('attestation.statement')
 FROM generate_series(1, 300000) AS n`, cappedScanScope, cappedScanGeneration, replaceSetLiveNow); err != nil {
 		t.Fatalf("seed filler rows: %v", err)
 	}
