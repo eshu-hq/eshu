@@ -191,8 +191,7 @@ func TestCloudDNSStoreLiveActiveGenRetryCascadeAndScoping(t *testing.T) {
 		gcpScope = "gcp:project:proj-dns-1"
 		azScope  = "azure:sub:sub-dns-1"
 	)
-	seedScopeGenLive(ctx, t, db, awsScope, "aws", "111122223333:us-east-1:route53", "gen-aws-old", "superseded", "gen-aws-cur", now.Add(-time.Hour))
-	seedScopeGenLive(ctx, t, db, awsScope, "aws", "111122223333:us-east-1:route53", "gen-aws-cur", "active", "gen-aws-cur", now)
+	seedScopeGenLive(ctx, t, db, awsScope, "aws", "111122223333:us-east-1:route53", "gen-aws-old", "active", "gen-aws-old", now.Add(-time.Hour))
 	seedScopeGenLive(ctx, t, db, gcpScope, "gcp", "proj-dns-1", "gen-gcp-cur", "active", "gen-gcp-cur", now)
 	seedScopeGenLive(ctx, t, db, azScope, "azure", "sub-dns-1", "gen-az-cur", "active", "gen-az-cur", now)
 
@@ -204,9 +203,12 @@ func TestCloudDNSStoreLiveActiveGenRetryCascadeAndScoping(t *testing.T) {
 		NormalizedRecordName: "stale.example.com", RecordType: "A", TTL: &ttl,
 		Targets: []string{"1.2.3.4"}, UpdatedAt: now.Add(-time.Hour),
 	}
+	// Write while gen-aws-old is active, then activate gen-aws-cur so gen-aws-old becomes superseded.
 	if err := store.ReplaceGenerationRecords(ctx, awsScope, "gen-aws-old", []clouddns.Record{staleRec}); err != nil {
 		t.Fatalf("ReplaceGenerationRecords(old): %v", err)
 	}
+	seedScopeGenLive(ctx, t, db, awsScope, "aws", "111122223333:us-east-1:route53", "gen-aws-old", "superseded", "gen-aws-cur", now.Add(-time.Hour))
+	seedScopeGenLive(ctx, t, db, awsScope, "aws", "111122223333:us-east-1:route53", "gen-aws-cur", "active", "gen-aws-cur", now)
 
 	curBatch1 := make([]clouddns.Record, 0, 5)
 	for i, sub := range []string{"a", "b", "c", "d", "dropme"} {
@@ -227,6 +229,18 @@ func TestCloudDNSStoreLiveActiveGenRetryCascadeAndScoping(t *testing.T) {
 	}
 	if err := store.ReplaceGenerationRecords(ctx, awsScope, "gen-aws-cur", curBatch1); err != nil {
 		t.Fatalf("ReplaceGenerationRecords(cur v1): %v", err)
+	}
+	// Writing the active generation prunes superseded generations (#13544),
+	// and a late retry of the superseded generation must not resurrect stale rows.
+	if err := store.ReplaceGenerationRecords(ctx, awsScope, "gen-aws-old", []clouddns.Record{staleRec}); err != nil {
+		t.Fatalf("ReplaceGenerationRecords(late superseded retry): %v", err)
+	}
+	var staleRows int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM dns_records_current WHERE scope_id = $1 AND generation_id = 'gen-aws-old'`, awsScope).Scan(&staleRows); err != nil {
+		t.Fatalf("count superseded aws dns rows: %v", err)
+	}
+	if staleRows != 0 {
+		t.Fatalf("superseded gen-aws-old rows in dns_records_current = %d, want 0", staleRows)
 	}
 	// Retry without dropme converges idempotently.
 	if err := store.ReplaceGenerationRecords(ctx, awsScope, "gen-aws-cur", curBatch1[:4]); err != nil {
@@ -466,6 +480,13 @@ VALUES ($1, $2, $3, 'aws_resource', fact_domain_family('aws_resource'), $4, 'aws
 	}
 	if redundantIdx.Valid {
 		t.Fatalf("redundant index dns_records_current_scope_generation_idx still exists: %s", redundantIdx.String)
+	}
+	var providerKeysetIdx sql.NullString
+	if err := db.QueryRowContext(ctx, `SELECT to_regclass(format('%I.dns_records_current_provider_keyset_idx', current_schema()))::text`).Scan(&providerKeysetIdx); err != nil {
+		t.Fatalf("check provider keyset index: %v", err)
+	}
+	if !providerKeysetIdx.Valid {
+		t.Fatal("missing migration 005 index dns_records_current_provider_keyset_idx")
 	}
 
 	logExplainText := func(label, query string, args ...any) {

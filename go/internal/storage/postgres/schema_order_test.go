@@ -12,4 +12,6 @@ var orderedBootstrapDefinitionNames = []string{
 	"baseline",
 	"baseline_public_only",
 	"kubernetes_live_object_ownership_current",
+	"security_alert_reconciliations_current",
+	"dns_records_current_provider_keyset_idx",
 }

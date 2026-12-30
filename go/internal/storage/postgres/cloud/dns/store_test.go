@@ -81,6 +81,8 @@ func (r *stubRows) Scan(dest ...any) error {
 			*d = row[i].(bool)
 		case *sql.NullInt64:
 			*d = row[i].(sql.NullInt64)
+		case *sql.NullString:
+			*d = row[i].(sql.NullString)
 		case *array.StringArray:
 			*d = row[i].(array.StringArray)
 		case *time.Time:

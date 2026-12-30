@@ -373,7 +373,8 @@ func BuildSupplyChainSecurityHandlers(
 		// sbom_attestation_attachment work without spending an attempt.
 		SupplyChainImpactAttachmentReadiness: producerreadiness.ImpactStore{DB: database},
 		SecurityAlertReconciliationWriter: securityalert.PostgresSecurityAlertReconciliationWriter{
-			DB: database,
+			DB:        database,
+			ReadModel: securityAlertReconciliationReadModelFor(database),
 		},
 		// #8827: the reconciliation waits on its own scope generation's
 		// supply_chain_impact work without spending an attempt.

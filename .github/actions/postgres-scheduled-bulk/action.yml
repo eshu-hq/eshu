@@ -595,6 +595,30 @@ runs:
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
+    - name: Create fresh alert_reconciliation_readmodel database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_alert_reconciliation_readmodel_scheduled'
+    - name: Run alert_reconciliation_readmodel proofs
+      working-directory: go
+      env:
+        ESHU_SECURITY_ALERT_RECONCILIATION_STORE_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_alert_reconciliation_readmodel_scheduled?sslmode=disable
+        ESHU_SECURITY_ALERT_RECONCILIATION_STORE_PROOF_DISPOSABLE: '1'
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group alert_reconciliation_readmodel)"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres/security/alerts/reconciliation -run "${selector}" | tee "${RUNNER_TEMP}/alert_reconciliation_readmodel.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/alert_reconciliation_readmodel.jsonl" --group alert_reconciliation_readmodel
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
     - name: Create fresh supply_fanout database
       shell: bash
       run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_supply_fanout_scheduled'
@@ -696,6 +720,7 @@ runs:
           ${{ runner.temp }}/gcp_iam_readmodel.jsonl
           ${{ runner.temp }}/vault_readmodel.jsonl
           ${{ runner.temp }}/workitem_readmodel.jsonl
+          ${{ runner.temp }}/alert_reconciliation_readmodel.jsonl
           ${{ runner.temp }}/reducer_lock_session.jsonl
         if-no-files-found: error
         retention-days: 14

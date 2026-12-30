@@ -13,7 +13,9 @@
 // BuildSecurityAlertReconciliationsWithQuarantine), the reducer handler
 // (SecurityAlertReconciliationHandler), the domain definition
 // (SecurityAlertReconciliationDomainDefinition), and the Postgres writer
-// (PostgresSecurityAlertReconciliationWriter). SecurityAlertReconciliationDecision
+// (PostgresSecurityAlertReconciliationWriter, which optionally mirrors rows
+// into security_alert_reconciliations_current through
+// ReconciliationReadModelWriter). SecurityAlertReconciliationDecision
 // is the family's canonical output row, and SecurityAlertReconciliationStatus
 // names the possible comparison outcomes (matched, unmatched, stale,
 // dismissed, fixed, provider_only, unsupported, ambiguous).

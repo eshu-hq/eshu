@@ -330,6 +330,8 @@ workflows:
   - go/internal/storage/postgres/secrets_iam_trust_chain_scale_live_test.go
   - go/internal/storage/postgres/secrets_iam_trust_chain_scale_plan_test.go
   - go/internal/storage/postgres/secrets_iam_trust_chain_scale_seed_test.go
+  - go/internal/storage/postgres/security/alerts/reconciliation/*.go
+  - go/internal/storage/postgres/security/alerts/reconciliation/store_live_test.go
   - go/internal/storage/postgres/shared_projection_lease_batch_exec_mode_live_test.go
   - go/internal/storage/postgres/shared_projection_lease_batch_live_test.go
   - go/internal/storage/postgres/shared_projection_lease_blocked_claim_expiry_proof_test.go

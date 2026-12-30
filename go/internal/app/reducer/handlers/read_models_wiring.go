@@ -4,11 +4,14 @@
 package handlers
 
 import (
+	"context"
+
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	docgraph "github.com/eshu-hq/eshu/go/internal/reducer/documentation/graphmodel"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	incidentfinding "github.com/eshu-hq/eshu/go/internal/reducer/incidentfinding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
 	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 	vaultinventory "github.com/eshu-hq/eshu/go/internal/reducer/vault/inventory"
@@ -18,6 +21,7 @@ import (
 	pggcpiam "github.com/eshu-hq/eshu/go/internal/storage/postgres/gcp/iam/readmodel"
 	incidentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/incident"
 	pgincidentfinding "github.com/eshu-hq/eshu/go/internal/storage/postgres/incidentfinding"
+	alertreconciliation "github.com/eshu-hq/eshu/go/internal/storage/postgres/security/alerts/reconciliation"
 	pgsupply "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel"
 	pgvault "github.com/eshu-hq/eshu/go/internal/storage/postgres/vault/readmodel"
 	pgworkitem "github.com/eshu-hq/eshu/go/internal/storage/postgres/workitem/readmodel"
@@ -90,4 +94,63 @@ func NewIncidentFindingProjector(database db.ExecQueryer, writers graph.Canonica
 // DOCUMENTED_IN bridge, written through the canonical Neo4j document writer.
 func NewDocumentGraphProjector(writers graph.CanonicalWriters, instruments *telemetry.Instruments) *docgraph.Projector {
 	return &docgraph.Projector{Writer: writers.DocumentGraph, Instruments: instruments}
+}
+
+type securityAlertReconciliationReadModelAdapter struct {
+	store *alertreconciliation.Store
+}
+
+func (a securityAlertReconciliationReadModelAdapter) UpsertSecurityAlertReconciliationRows(
+	ctx context.Context,
+	rows []securityalert.ReconciliationReadModelRow,
+) error {
+	pgRows := make([]alertreconciliation.Row, len(rows))
+	for i, r := range rows {
+		pgRows[i] = alertreconciliation.Row{
+			ScopeID:                 r.ScopeID,
+			GenerationID:            r.GenerationID,
+			FactID:                  r.FactID,
+			Provider:                r.Provider,
+			ProviderAlertID:         r.ProviderAlertID,
+			ProviderAlertNumber:     r.ProviderAlertNumber,
+			ProviderRepositoryID:    r.ProviderRepositoryID,
+			PayloadScopeID:          r.PayloadScopeID,
+			RepositoryID:            r.RepositoryID,
+			PackageID:               r.PackageID,
+			ProviderState:           r.ProviderState,
+			ReconciliationStatus:    r.ReconciliationStatus,
+			SourceFreshness:         r.SourceFreshness,
+			CollectionCoverageState: r.CollectionCoverageState,
+			CVEIDs:                  r.CVEIDs,
+			GHSAIDs:                 r.GHSAIDs,
+			ObservedAt:              r.ObservedAt,
+			IngestedAt:              r.IngestedAt,
+		}
+	}
+	_, err := a.store.UpsertGenerationRows(ctx, pgRows)
+	return err
+}
+
+func (a securityAlertReconciliationReadModelAdapter) PruneSupersededSecurityAlertReconciliations(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+) error {
+	_, err := a.store.PruneSupersededGenerations(ctx, scopeID, generationID)
+	return err
+}
+
+// securityAlertReconciliationReadModelFor wires the transactional
+// security_alert_reconciliations_current store into the reducer writer when
+// database exposes a transaction beginner (eshu-hq/eshu-api#937).
+func securityAlertReconciliationReadModelFor(database db.ExecQueryer) securityalert.ReconciliationReadModelWriter {
+	if database == nil {
+		return nil
+	}
+	if _, ok := database.(db.Beginner); !ok {
+		return nil
+	}
+	return securityAlertReconciliationReadModelAdapter{
+		store: alertreconciliation.NewStore(database),
+	}
 }

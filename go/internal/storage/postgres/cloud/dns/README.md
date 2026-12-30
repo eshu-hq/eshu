@@ -1,11 +1,11 @@
 # internal/storage/postgres/cloud/dns
 
 Postgres persistence and active-generation read model for materialized
-multi-cloud DNS records (`dns_records_current`, migrations `448_dns_records_current.sql` and `460_dns_records_current_scope_keyset_idx.sql`).
+multi-cloud DNS records (`dns_records_current`, baseline plus `005_dns_records_current_provider_keyset_idx.sql`).
 
 ## Exported Surface
 
-- `Store` — transaction-safe writer (`ReplaceGenerationRecords`) for atomic per-`(scope_id, generation_id)` DNS record materialization, active phase-gated sibling-resource lookup (`LoadActiveAccountResources`), and sibling readiness status queries (`ListAccountSiblingScopes`).
+- `Store` — transaction-safe writer (`ReplaceGenerationRecords`) for atomic per-scope DNS record materialization (skipping superseded retries and pruning superseded generations when writing the active generation), active phase-gated sibling-resource lookup (`LoadActiveAccountResources`), and sibling readiness status queries (`ListAccountSiblingScopes`).
 - `Reader` / `ReadDNSRecords` — bounded, keyset-paginated active-generation reader (`ingestion_scopes` + `scope_generations` join) with strict scoped-grant enforcement and `db.WithQuerySummary` spans.
 - `Record`, `Filter`, `Page`, `Cursor`, `AccountResourceFact`, `AccountSiblingScope`, `NormalizeDNSName`, `NormalizeUnfingerprintedTargets` — typed read/write models, validated cursor helpers, and DNS target normalization helpers.
 - `ErrInvalidFilter`, `ErrInvalidCursor` — typed validation errors mapped to HTTP 400 by the query handler.

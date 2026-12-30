@@ -613,6 +613,7 @@ jobs:
             ${{ runner.temp }}/proof-bundle/gcp_iam_readmodel.jsonl
             ${{ runner.temp }}/proof-bundle/vault_readmodel.jsonl
             ${{ runner.temp }}/proof-bundle/workitem_readmodel.jsonl
+            ${{ runner.temp }}/proof-bundle/alert_reconciliation_readmodel.jsonl
             ${{ runner.temp }}/proof-bundle/reducer_lock_session.jsonl
           if-no-files-found: error
           retention-days: 14

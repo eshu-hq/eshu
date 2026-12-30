@@ -40,6 +40,13 @@ definitions plus one committed deferred-variant body:
   file, renamed byte-identically. Its DDL is idempotent, so it applies
   cleanly whether a database ledger shows the pre-squash `558` receipt,
   the new `003` receipt, or neither.
+- `004_security_alert_reconciliations_current.sql` -- pure DDL creating the
+  reducer-maintained `security_alert_reconciliations_current` scalar read
+  model table and its targeted indexes for active security alert reconciliation
+  queries.
+- `005_dns_records_current_provider_keyset_idx.sql` -- bare single-statement
+  `CREATE INDEX CONCURRENTLY IF NOT EXISTS` adding the provider-leading
+  covering keyset index on `dns_records_current`.
 
 Regenerate all four with `scripts/generate-postgres-v1-baseline.sh`
 (replays the pre-squash migrations from a git ref on the digest-pinned

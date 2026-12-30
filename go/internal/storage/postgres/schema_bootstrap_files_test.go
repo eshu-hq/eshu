@@ -6,13 +6,17 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
 
 func TestApplyBootstrapExecutesDefinitionsInOrder(t *testing.T) {
@@ -164,6 +168,101 @@ func execBaselineForTest(ctx context.Context, exec db.Executor) error {
 		}
 	}
 	return nil
+}
+
+func baselineSeedSQLForTest() (string, error) {
+	const marker = "-- Seed rows (reference/singleton census, C10 bucket 1)."
+	for _, def := range migrations.BootstrapDefinitions() {
+		if def.Path == migrations.BaselinePath {
+			idx := strings.Index(def.SQL, marker)
+			if idx < 0 {
+				return "", fmt.Errorf("baseline %s missing seed marker %q", def.Path, marker)
+			}
+			return def.SQL[idx:], nil
+		}
+	}
+	return "", fmt.Errorf("baseline definition %s not found", migrations.BaselinePath)
+}
+
+var (
+	pooledBaselineMu      sync.Mutex
+	pooledBaselineSchemas = map[string][]string{}
+	pooledBaselineSeq     atomic.Int64
+)
+
+// acquirePooledBaselineSchema returns an exclusively held schema bootstrapped
+// with the full shipped v1 baseline and migrations. Reused schemas are truncated
+// and re-seeded from the baseline seed tail in ~50ms instead of re-executing
+// the full 918KB baseline DDL on every sequential subtest (~4.8s each).
+func acquirePooledBaselineSchema(t *testing.T, sqlDB *sql.DB) string {
+	t.Helper()
+	ctx := context.Background()
+	var dbName string
+	if err := sqlDB.QueryRowContext(ctx, "SELECT current_database()").Scan(&dbName); err != nil {
+		t.Fatalf("query current_database: %v", err)
+	}
+
+	var schemaName string
+	pooledBaselineMu.Lock()
+	if free := pooledBaselineSchemas[dbName]; len(free) > 0 {
+		schemaName = free[len(free)-1]
+		pooledBaselineSchemas[dbName] = free[:len(free)-1]
+	}
+	pooledBaselineMu.Unlock()
+
+	if schemaName == "" {
+		schemaName = fmt.Sprintf("liveness_proof_pool_%d", pooledBaselineSeq.Add(1))
+		if _, err := sqlDB.ExecContext(ctx, "CREATE SCHEMA "+schemaName); err != nil {
+			t.Fatalf("create proof schema: %v", err)
+		}
+		if _, err := sqlDB.ExecContext(ctx, "SET search_path TO "+schemaName+", public"); err != nil {
+			t.Fatalf("set search_path: %v", err)
+		}
+		if err := execBaselineForTest(ctx, sqlDB); err != nil {
+			t.Fatalf("apply baseline: %v", err)
+		}
+	} else {
+		if _, err := sqlDB.ExecContext(ctx, "SET search_path TO "+schemaName+", public"); err != nil {
+			t.Fatalf("set search_path: %v", err)
+		}
+		var truncateSQL string
+		if err := sqlDB.QueryRowContext(ctx, `
+SELECT COALESCE(
+	'TRUNCATE TABLE ' || string_agg(format('%I.%I', n.nspname, c.relname), ', ') || ' RESTART IDENTITY CASCADE',
+	''
+)
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = $1
+  AND c.relkind IN ('r', 'p')
+  AND NOT c.relispartition
+  AND c.relname <> 'eshu_schema_migrations'`, schemaName).Scan(&truncateSQL); err != nil {
+			t.Fatalf("build truncate statement: %v", err)
+		}
+		if truncateSQL != "" {
+			if _, err := sqlDB.ExecContext(ctx, truncateSQL); err != nil {
+				t.Fatalf("truncate pooled proof schema: %v", err)
+			}
+		}
+		seedSQL, err := baselineSeedSQLForTest()
+		if err != nil {
+			t.Fatalf("load baseline seed sql: %v", err)
+		}
+		if _, err := sqlDB.ExecContext(ctx, seedSQL); err != nil {
+			t.Fatalf("re-seed pooled proof schema: %v", err)
+		}
+	}
+
+	t.Cleanup(func() {
+		if t.Failed() {
+			_, _ = sqlDB.ExecContext(context.Background(), "DROP SCHEMA IF EXISTS "+schemaName+" CASCADE")
+			return
+		}
+		pooledBaselineMu.Lock()
+		pooledBaselineSchemas[dbName] = append(pooledBaselineSchemas[dbName], schemaName)
+		pooledBaselineMu.Unlock()
+	})
+	return schemaName
 }
 
 // containsSQLForTest is strings.Contains over case/whitespace-normalized

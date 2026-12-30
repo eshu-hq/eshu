@@ -484,6 +484,17 @@ class PostgresScheduledContractTests(unittest.TestCase):
     def test_retirement_store_pr_path_enrolled(self) -> None:
         self.assertIn("go/internal/storage/postgres/retirement/store/*.go", CONTRACT.PR_PATHS)
 
+    def test_alert_reconciliation_readmodel_group_enrolled(self) -> None:
+        self.assertIn("alert_reconciliation_readmodel", CONTRACT.READ_MODEL_PROOF_GROUPS)
+        self.assertEqual(
+            CONTRACT.PACKAGES["alert_reconciliation_readmodel"],
+            "github.com/eshu-hq/eshu/go/internal/storage/postgres/security/alerts/reconciliation",
+        )
+        self.assertIn(
+            "go/internal/storage/postgres/security/alerts/reconciliation/*.go",
+            CONTRACT.PR_PATHS,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

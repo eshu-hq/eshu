@@ -6,9 +6,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"testing"
-	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
@@ -477,25 +475,7 @@ func openLivenessProofDB(t *testing.T, dsn string) *sql.DB {
 func provisionLivenessSchema(t *testing.T, db *sql.DB, seedSQL string) {
 	t.Helper()
 	ctx := context.Background()
-	schemaName := fmt.Sprintf("liveness_proof_%d", time.Now().UnixNano())
-	if _, err := db.ExecContext(ctx, "CREATE SCHEMA "+schemaName); err != nil {
-		t.Fatalf("create proof schema: %v", err)
-	}
-	t.Cleanup(func() {
-		_, _ = db.ExecContext(context.Background(), "DROP SCHEMA "+schemaName+" CASCADE")
-	})
-	if _, err := db.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
-		t.Fatalf("set search_path: %v", err)
-	}
-	// Bootstrap the shipped baseline directly. Pre-creating minimal stub
-	// tables breaks this: CREATE TABLE IF NOT EXISTS keeps the stub, so
-	// baseline indexes over columns the stub lacks (e.g.
-	// shared_projection_intents.is_refresh_intent) fail with 42703.
-	// execBaselineForTest widens the search_path with public and installs
-	// pg_trgm there so gin_trgm_ops resolves.
-	if err := execBaselineForTest(ctx, db); err != nil {
-		t.Fatalf("apply baseline: %v", err)
-	}
+	acquirePooledBaselineSchema(t, db)
 	if seedSQL != "" {
 		if _, err := db.ExecContext(ctx, seedSQL); err != nil {
 			t.Fatalf("seed proof data: %v", err)

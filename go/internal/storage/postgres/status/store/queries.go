@@ -301,8 +301,9 @@ var ReadinessBaseline001DeferredChecksum = migrations.Checksum(migrations.Deferr
 // ReadinessBaseline002Checksum is the expected checksum of the public-only 002 baseline migration.
 var ReadinessBaseline002Checksum = migrations.Checksum(baselineDefinitionSQL(migrations.BaselinePublicOnlyPath))
 
-// LatestStatusReadinessMigration is the 003 receipt: its presence proves
-// the baselines were applied or adopted before it.
+// LatestStatusReadinessMigration is the current post-baseline migration
+// receipt: its presence proves the baselines and subsequent post-baseline
+// migrations were applied or adopted before it.
 var LatestStatusReadinessMigration = StatusReadinessMigration{
 	Path:     migrations.CurrentPath,
 	Checksum: migrations.Checksum(baselineDefinitionSQL(migrations.CurrentPath)),
