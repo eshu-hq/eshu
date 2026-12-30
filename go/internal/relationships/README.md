@@ -71,7 +71,8 @@ provider alias rule is preserved. A per-call `seen` map deduplicates facts
 within a single pass.
 
 Helm and Kustomize `DEPLOYS_FROM` legs use the stricter scoped matcher in
-`helm_kustomize_precision.go` on both raw and structured
+`helm_kustomize_precision.go` (backed by the shared scoped-path helpers in
+`catalog_matcher.go`) on both raw and structured
 paths. Discovery is skipped under a `tests`, `test`, `testdata`, `fixtures`,
 `__fixtures__`, `examples`, `example`, or `templates` directory segment
 (`charts/` stays allowed). `Chart.yaml` never contributes its own `name`,
@@ -102,7 +103,7 @@ any ECR path, matches only an exact repository name. It never uses
 `DiscoveryStats.CrossplanePackageResolution`. The exact slug/name index is
 built once per matcher on first use.
 
-Terraform remote-state evidence (`terraform_remote_state_evidence.go`, issue
+Terraform remote-state evidence (`terraform_evidence.go`, issue
 ) is not emitted by `DiscoverEvidence`: a discovery pass sees only the
 envelopes it was handed and evaluates no variables, so it could call a key
 uniquely owned when an unloaded repository also owns it. Instead
@@ -230,12 +231,13 @@ overridable place instead of scattered literals.
   alphanumeric/hyphen tokens (`catalogMatchTokens`, capped at `MaxCatalogReferenceTokenBytes` = 256
   bytes so PostgreSQL GIN rejects no oversized blob) that
   `relationship_reference_candidate_keys.reference_tokens` indexes for keyed anchor-scoped fact
-  loads (`reference_tokens && $1::text[]`) without `fact_records` trigram scans (`catalog_anchor.go`,
+  loads (`reference_tokens && $1::text[]`) without `fact_records` trigram scans (`catalog_matcher.go`,
   issue)
 - `ResolveArgoCDGeneratorConfigRepos(envelopes, catalog)` — resolve the config
   repositories, the control repository included, that the ArgoCD
   ApplicationSets in `envelopes` target with a git file generator, using the same
-  generator-repoURL matching rules as `discoverArgoCDDocumentEvidence`; lets the
+  generator-repoURL matching rules as `discoverArgoCDDocumentEvidence`
+  (`argocd_evidence.go`); lets the
   two-phase fact load pull in those config files so the edges
   synthesized from their template params are kept (`argocd_generator_config.go`)
 - `ResolvedRelationshipID(generationID, r)` — durable Postgres identity as a
@@ -256,7 +258,7 @@ overridable place instead of scattered literals.
 
 - `EvidenceFact` — one raw observed signal: `EvidenceKind`, `RelationshipType`,
   `SourceRepoID`, `TargetRepoID`, `Confidence`, `Rationale`, `Details`
-  (`models.go:109`). `EvidenceFact.Canonical()` projects it into the unified
+  (`evidence_canonical.go`). `EvidenceFact.Canonical()` projects it into the unified
   `truth.Evidence` record, lifting the file path / line / hash /
   commit out of `Details` into a typed byte-level `truth.Citation` while
   preserving confidence and rationale (`evidence_canonical.go`).
@@ -264,12 +266,12 @@ overridable place instead of scattered literals.
   `EvidenceKindTerraformModuleSource`, `EvidenceKindHelmChart`,
   `EvidenceKindArgoCDAppSource`, `EvidenceKindGitHubActionsReusableWorkflow`,
   `EvidenceKindJenkinsSharedLibrary`, `EvidenceKindAnsibleRoleReference`,
-  `EvidenceKindGCPCloudRelationship`, and 20+ others (`models.go:13`)
+  `EvidenceKindGCPCloudRelationship`, and 20+ others (`evidence_canonical.go`)
 - `RelationshipType` — string enum of edge semantics: `RelDeploysFrom`,
   `RelUsesModule`, `RelProvisionsDependencyFor`, `RelDiscoversConfigIn`,
-  `RelReadsConfigFrom`, `RelRunsOn`, `RelDependsOn` (`models.go:79`)
+  `RelReadsConfigFrom`, `RelRunsOn`, `RelDependsOn` (`evidence_canonical.go`)
 - `Candidate` — aggregated machine-generated relationship with combined
-  `Confidence`, `EvidenceCount`, and merged `Details` (`models.go:162`).
+  `Confidence`, `EvidenceCount`, and merged `Details` (`evidence_canonical.go`).
   Also carries `SourceRevision` and `FirstPartyRefVersion` — typed
   accessors for two specific per-evidence-fact `Details` values,
   aggregated across the candidate's facts by `aggregateCandidate` using a
@@ -280,17 +282,17 @@ overridable place instead of scattered literals.
   to a fact of a repo-relationship type, so it would never populate — see
   the `Candidate` doc comment and.
 - `ResolvedRelationship` — canonical relationship emitted after resolution;
-  carries `ResolutionSource` (`inferred` or `assertion`) (`models.go:199`).
+  carries `ResolutionSource` (`inferred` or `assertion`) (`evidence_canonical.go`).
   Mirrors `Candidate`'s `SourceRevision`/`FirstPartyRefVersion` fields,
   copied through by `candidateToResolved`; assertion-sourced relationships
   never populate them.
 - `Assertion` — explicit human or control-plane override with `Decision`
-  `"assert"` or `"reject"` (`models.go:122`)
+  `"assert"` or `"reject"` (`evidence_canonical.go`)
 - `CatalogEntry` — maps one `RepoID` to its `Aliases` slice used by
   `matchCatalog`, plus a normalized `RemoteURL` used ONLY by
   `discoverStructuredFluxEvidence`'s strict cross-repo url equality
   resolution, never the fuzzy alias matcher (`evidence.go:11` C2)
-- `Generation` — lifecycle record for one resolution run (`models.go:171`)
+- `Generation` — lifecycle record for one resolution run (`evidence_canonical.go`)
 
 ## Dependencies
 
@@ -410,11 +412,11 @@ matching.
 
 - **Add a new extractor** — add a new `discover*Evidence` function following
   the existing pattern, wire it into `discoverFromEnvelopeWithIndex` in
-  `evidence.go`, add a corresponding `EvidenceKind` constant to `models.go`,
+  `evidence.go`, add a corresponding `EvidenceKind` constant to `evidence_canonical.go`,
   and add a test file. The extractor must call `matchCatalog` and respect the
   `seen` deduplication map.
 - **Add a new relationship type** — add a `RelationshipType` constant to
-  `models.go` and use it in the appropriate extractor. Document the admission
+  `evidence_canonical.go` and use it in the appropriate extractor. Document the admission
   semantics if the reducer needs a new domain for this edge kind.
 - **Add a new Terraform provider or major** — add the bundle in `eshu-sdk`
   (`terraformschema`) and bump its pin in `go/go.mod`.
@@ -478,7 +480,7 @@ contract and why branch vs. tag is deliberately not classified.
 
 ## Shared repository-catalog derivation
 
-`RepositoryCatalogEntry` (`catalog.go`) is the single source of truth for
+`RepositoryCatalogEntry` (`catalog_matcher.go`) is the single source of truth for
 deriving a repository `CatalogEntry` (RepoID, matching aliases, and a
 normalized `RemoteURL`) from a decoded repository fact payload. The logic
 moved here verbatim from the Postgres ingestion path

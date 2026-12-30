@@ -172,7 +172,7 @@ same enum across both axes.
 
 ## `EvidenceKind` → `source_tool` mapping
 
-The 46 `EvidenceKind` constants (the constant block in `go/internal/contract/relationship/models.go`, aliased by `go/internal/relationships/models.go`)
+The 46 `EvidenceKind` constants (the constant block in `go/internal/contract/relationship/models.go`, aliased by `go/internal/relationships/evidence_canonical.go`)
 collapse to 21 tools; 45 appear in the table, and `HELM_TEMPLATE_VALUE_REFERENCE`
 resolves to `helm` through the `HELM_` prefix fallback. This is the family→tool map #3999 implements (distinct
 from the existing `evidenceKindToType` sub-kind map, which keeps each kind

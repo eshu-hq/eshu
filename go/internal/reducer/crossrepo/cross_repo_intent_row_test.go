@@ -99,7 +99,7 @@ func TestBuildResolvedEdgeIntentRowsCarriesEvidenceArtifactsForGraphStory(t *tes
 // pipeline. A third field, destination_namespace, was investigated the same
 // way and deliberately removed before merge (#5441 review round 2): it has
 // no evidence producer on any of the five widened relationship types — see
-// the Candidate doc comment in internal/relationships/models.go.
+// the Candidate doc comment in internal/relationships/evidence_canonical.go.
 
 // TestBuildResolvedEdgeIntentRowsFromRealPipelineCarriesSourceRevision
 // proves the fix end to end: an ArgoCD Application source EvidenceFact
@@ -236,7 +236,7 @@ func TestBuildResolvedEdgeIntentRowsFromRealPipelineExtractsFirstPartyRefVersion
 // fabricate a non-empty value for either of the two new payload keys, and
 // must not carry a destination_namespace key at all (removed before merge,
 // #5441 review round 2 — see the Candidate doc comment in
-// internal/relationships/models.go).
+// internal/relationships/evidence_canonical.go).
 func TestBuildResolvedEdgeIntentRowsFromRealPipelineOmitsAbsentEdgeDetailFields(t *testing.T) {
 	t.Parallel()
 

@@ -33,7 +33,7 @@ type CanonicalRepoRelationshipParams struct {
 	// A third field, DestinationNamespace, was deliberately removed before
 	// merge (#5441): it has no evidence producer on any of
 	// the five widened relationship types (see the Candidate doc comment in
-	// go/internal/relationships/models.go), so it would have shipped as a
+	// go/internal/relationships/evidence_canonical.go), so it would have shipped as a
 	// permanently-empty property with no producer.
 	SourceRevision string
 	// FirstPartyRefVersion is the pinned module/reference version extracted
