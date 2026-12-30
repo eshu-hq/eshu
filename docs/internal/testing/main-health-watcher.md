@@ -198,8 +198,8 @@ and how many calls one evaluation makes. It is registered as the
 
 The mirror cannot prove GitHub's behavior: the shape of the live API payloads,
 whether the workflow token may pin an issue, or that `workflow_run` fires. After
-merge, run `Main Health` from the Actions tab (`Run workflow`; `dry_run` is on by
-default). The log prints the decision line
+merge, run `Health Alarms` from the Actions tab (`Run workflow`, selecting
+`task` `main-health` or `all`; `dry_run` is on by default). The log prints the decision line
 `main-health: sha=... state=... action=...` and each `DRY-RUN would:` write
 without making one. Then run it once with `dry_run` off on a red `main` (or after
 a deliberately red commit) to see the issue and status appear.

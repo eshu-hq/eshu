@@ -219,6 +219,7 @@ jobs:
           filters: |
             mcp_tree:
               - 'go/internal/runtime/apicontract/toolcatalog/**'
+              - 'go/internal/runtime/apicontract/resultshape/**'
 
       - name: Filter payload-usage package tree
         id: payload_tree
@@ -839,7 +840,7 @@ jobs:
         run: scripts/verify-ci-gates-registry.sh --drift
 
   mcp-tool-count:
-    if: ${{ ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'mcp-tool-count')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'mcp-schema-drift'))) && (github.event_name == 'workflow_dispatch' || ((needs.changes.outputs.code == 'true' && needs.changes.outputs.go_mcp == 'true') || needs.changes.outputs.lockstep == 'true')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'mcp-tool-count')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'mcp-schema-drift'))) && (github.event_name == 'workflow_dispatch' || ((needs.changes.outputs.code == 'true' && needs.changes.outputs.go_mcp == 'true') || needs.changes.outputs.lockstep == 'true'))) }}
     name: Verify ReadOnlyTools count
     # 10 minutes (#11815): restoring the shared ~5.6 GB
     # build cache took up to 4m27s, and the pre-warm plus test build add over a
@@ -969,7 +970,7 @@ jobs:
 
   # ── Gate 3: Full MCP test suite ──
   mcp-test-suite:
-    if: ${{ ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'mcp-test-suite')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'mcp-schema-drift'))) && (github.event_name == 'workflow_dispatch' || ((needs.changes.outputs.code == 'true' && needs.changes.outputs.go_mcp == 'true') || needs.changes.outputs.lockstep == 'true')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'mcp-test-suite')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'mcp-schema-drift'))) && (github.event_name == 'workflow_dispatch' || ((needs.changes.outputs.code == 'true' && needs.changes.outputs.go_mcp == 'true') || needs.changes.outputs.lockstep == 'true'))) }}
     name: Full MCP test suite
     timeout-minutes: 15
     env: {GOCACHE: /tmp/eshu-ci/go-build}
@@ -1009,7 +1010,7 @@ jobs:
         working-directory: go
         run: go test ./internal/runtime/apicontract/toolcatalog/... ./internal/runtime/apicontract/resultshape/... -count=1 -timeout 120s
   payload-test-mirror:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'payload-test-mirror') && (needs.changes.outputs.payload == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'payload-usage-manifest'))) || (github.event_name == 'push' && needs.changes.outputs.payload == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'payload-usage-manifest')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'payload-test-mirror') && (needs.changes.outputs.payload == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'payload-usage-manifest'))) || (github.event_name == 'push' && needs.changes.outputs.payload == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'payload-usage-manifest'))) }}
     name: Verify payload-usage-manifest test mirror
     needs: [changes]
     timeout-minutes: 10
@@ -1064,7 +1065,7 @@ jobs:
           if-no-files-found: warn
 
   payload-gate:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'payload-gate') && (needs.changes.outputs.payload == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'payload-usage-manifest'))) || (github.event_name == 'push' && needs.changes.outputs.payload == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'payload-usage-manifest')) }}
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && needs.payload-test-mirror.result == 'success' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'payload-gate') && (needs.changes.outputs.payload == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'payload-usage-manifest'))) || (github.event_name == 'push' && needs.changes.outputs.payload == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'payload-usage-manifest'))) }}
     name: Verify payload-usage-manifest gate
     needs: [changes, payload-test-mirror]
     timeout-minutes: 10

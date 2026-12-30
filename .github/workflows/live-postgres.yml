@@ -60,6 +60,9 @@ on:
           - calibration
 permissions:
   contents: read
+# Workflow-level concurrency intentionally serializes the 04:15 UTC readiness
+# and 04:35 UTC scheduled crons on main (cancel-in-progress is false on non-PR
+# events, so 04:35 queues behind 04:15 and finishes well before the 08:15 tick).
 concurrency:
   group: live-postgres-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -490,6 +493,7 @@ jobs:
               - 'go/internal/storage/postgres/tfstate/cross_stack_remote_state.go'
               - 'go/internal/storage/postgres/tfstate/cross_stack_remote_state_context.go'
               - 'go/internal/storage/postgres/tfstate/cross_stack_remote_state_fallback.go'
+              - 'go/internal/storage/postgres/tfstate/cross_stack_remote_state_select.go'
               - 'go/internal/storage/postgres/tfstate/drift_evidence.go'
               - 'go/internal/storage/postgres/tfstate/drift_evidence_sql.go'
               - 'go/internal/storage/postgres/tfstate/drift_nullable_snapshot_live_test.go'

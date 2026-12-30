@@ -223,7 +223,7 @@ def verify_canonical_workflow(workflow: str) -> None:
         raise ValueError("non-fail-closed workflow PR concurrency")
     blocks = job_blocks(workflow)
     # Consolidated in live-postgres.yml (#13612): other lanes share the file;
-    # the reviewed scheduled jobs must stay contiguous in JOB_ORDER order.
+    # the reviewed scheduled jobs must stay in JOB_ORDER relative order.
     if [job for job in blocks if job in JOB_ORDER] != list(JOB_ORDER):
         raise ValueError("non-fail-closed workflow job header")
     for job, block in ((j, blocks[j]) for j in JOB_ORDER):
@@ -327,6 +327,11 @@ def verify_trigger(workflow: str, inventory: dict[str, dict[str, object]],
         raise ValueError("scheduled workflow PR paths or branches differ from exact enrollment")
     if not set(paths) <= frag_paths:
         raise ValueError("scheduled workflow PR paths or branches differ from exact enrollment")
+    sched_m = re.search(r"(?ms)^            scheduled:\n((?:              - [^\n]+\n)+)", workflow)
+    wf_sched = ({ln.strip()[2:].strip("'\"") for ln in sched_m.group(1).splitlines()}
+                if sched_m else set())
+    if not set(paths) <= wf_sched:
+        raise ValueError("scheduled workflow changes.filters.scheduled differs from exact enrollment")
     frag_jobs = {line[4:] for line in active[active.index("  jobs:") + 1:]
                  if line.startswith("  - ")}
     if not set(JOB_ORDER) <= frag_jobs:

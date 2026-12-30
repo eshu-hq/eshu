@@ -209,6 +209,9 @@ func TestTestOnlyPRsSkipGoSecurityAndUnrelatedMCPFilters(t *testing.T) {
 	if !mcpSelected([]string{"go/internal/runtime/apicontract/toolcatalog/catalog_test.go"}) {
 		t.Error("contracts go_mcp must still select go/internal/runtime/apicontract/toolcatalog/*_test.go")
 	}
+	if !mcpSelected([]string{"go/internal/runtime/apicontract/resultshape/shape_test.go"}) {
+		t.Error("contracts go_mcp must still select go/internal/runtime/apicontract/resultshape/*_test.go")
+	}
 	if !mcpSelected([]string{"go/internal/query/store.go"}) {
 		t.Error("contracts go_mcp must still select production Go PR")
 	}
