@@ -54,8 +54,8 @@ func TestWriterLockKeyIsUniqueAmongTheRepositoryAdvisoryKeys(t *testing.T) {
 	root := goModuleRoot(t)
 	own := filepath.Join(root, "internal", "storage", "postgres", "status", "summary")
 	found := collectAdvisoryKeyConstants(t, root, own)
-	// Sanity: the scan must see the keys the ruling names, or it is vacuous.
-	for _, name := range []string{"deferredMaintenanceBarrierStateLockKey", "deferredMaintenanceBarrierLockKey"} {
+	// Sanity: the scan must see real live advisory keys, or it is vacuous.
+	for _, name := range []string{"deferredMaintenanceBarrierStateLockKey", "schemaBootstrapAdvisoryLockClass"} {
 		if _, ok := found[name]; !ok {
 			t.Fatalf("scan did not find %s; the uniqueness check would be vacuous (found %d keys)", name, len(found))
 		}

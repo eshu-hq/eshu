@@ -57,7 +57,7 @@ Runs are rows in `fact_work_items`.
 The cross-scope producer and consumer pairs are declared in one place,
 `dependencyCatalog` in `reducer/engine/cross/scope/dependencies.go`. The maintenance list
 is `crossScopeCorrelationReopenDomains` in
-`storage/postgres/ingestion_reopen_correlation.go`. The full event list is in
+`storage/postgres/relationship_reopen_correlation.go`. The full event list is in
 [Re-open events](re-open-events.md).
 
 ## Results that only one side refreshes

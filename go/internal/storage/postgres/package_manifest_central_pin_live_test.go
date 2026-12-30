@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
 )
 
 // TestNotCentralVersionDeclarationSQLAgreesWithGoLive evaluates the SQL
@@ -41,7 +43,7 @@ func TestNotCentralVersionDeclarationSQLAgreesWithGoLive(t *testing.T) {
 	t.Cleanup(func() { _ = database.Close() })
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	query := `SELECT ` + NotCentralVersionDeclarationSQL + ` FROM (SELECT $1::jsonb AS payload) AS fact`
+	query := `SELECT ` + factkeys.NotCentralVersionDeclarationSQL + ` FROM (SELECT $1::jsonb AS payload) AS fact`
 	for _, tc := range centralVersionDeclarationCases() {
 		encoded, err := json.Marshal(tc.payload)
 		if err != nil {

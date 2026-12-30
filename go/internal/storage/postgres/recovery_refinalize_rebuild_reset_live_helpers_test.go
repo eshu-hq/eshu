@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	pgphase "github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
+
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -338,7 +340,7 @@ func refinalizeResetLaneRunner(
 		AcceptanceUnitGate:              NewRepoDependencyAcceptanceUnitGate(SQLDB{DB: database}),
 		EdgeWriter:                      writer,
 		WorkloadMaterializationReplayer: queue,
-		WorkloadReadinessPrefetch:       NewGraphProjectionReadinessPrefetch(SQLDB{DB: database}),
+		WorkloadReadinessPrefetch:       pgphase.NewGraphProjectionReadinessPrefetch(SQLDB{DB: database}),
 		AcceptedGen:                     refinalizeResetGatedAcceptedGen(database),
 		Config: dependency.RepoDependencyProjectionRunnerConfig{
 			LeaseOwner:            "refinalize-reset-lane-" + suffix,

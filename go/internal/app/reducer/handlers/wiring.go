@@ -36,6 +36,7 @@ import (
 	taintstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/taint"
 	crossplanestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	pgkubernetes "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes"
 	pgpd "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities"
 	producerreadiness "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/producer"
@@ -147,7 +148,7 @@ func BuildDriftHandlers(
 	// The reopen fingerprint record (#10878): the snapshot loader is the
 	// same evidence loader above, so the recorded snapshot is the input
 	// the handler classified; the recorder is claim-fenced on the run.
-	awsDriftIngestionStore := postgres.NewIngestionStore(database)
+	awsDriftIngestionStore := pgingestion.NewIngestionStore(database)
 	// The per-run incremental plan (#10878): this work item's previously
 	// recorded snapshot against the fresh load above plus the audit
 	// clock. Any unreadable signal fails open to a counted full run.
@@ -238,7 +239,7 @@ func BuildSearchDocumentHandlers(
 		// The freshness check lets a superseded generation stop writing
 		// search documents between pages instead of running to Finalize
 		// (#7458). The handler rejects every intent without it.
-		EshuSearchDocumentGenerationCheck: postgres.NewGenerationFreshnessCheck(database),
+		EshuSearchDocumentGenerationCheck: pgingestion.NewGenerationFreshnessCheck(database),
 	}
 }
 
@@ -274,7 +275,7 @@ func BuildKubernetesHandlers(
 ) registry.KubernetesHandlers {
 	bridges := kubernetestopology.BridgeDependencies{
 		ReopenEpochProber:   factStore,
-		ReopenEpochRecorder: postgres.NewIngestionStore(database),
+		ReopenEpochRecorder: pgingestion.NewIngestionStore(database),
 		OwnershipWriter:     pgkubernetes.NewStore(database),
 	}
 	if graphReader != nil && graphWriters.KubernetesTopology != nil {
@@ -294,7 +295,7 @@ func BuildKubernetesHandlers(
 		KubernetesNamespaceNodeWriter:       graphWriters.KubernetesNamespaceNode,
 		KubernetesCorrelationEdgeWriter:     graphWriters.KubernetesCorrelationEdge,
 		KubernetesTopologyWriter:            graphWriters.KubernetesTopology,
-		KubernetesCorrelationReopenRecorder: postgres.NewIngestionStore(database),
+		KubernetesCorrelationReopenRecorder: pgingestion.NewIngestionStore(database),
 		KubernetesLiveObjectsProjector:      kubeobjects.NewProjector(pgkubernetes.NewStore(database), instruments),
 	}
 }

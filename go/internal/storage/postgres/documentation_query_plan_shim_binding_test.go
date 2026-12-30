@@ -6,6 +6,8 @@ package postgres
 import (
 	"strings"
 	"testing"
+
+	factstreaming "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/streaming"
 )
 
 func TestDocumentationWriteProofUsesCompleteProductionBatch(t *testing.T) {
@@ -31,7 +33,7 @@ func TestDocumentationWriteProofUsesCompleteProductionBatch(t *testing.T) {
 	if !strings.Contains(query, ") VALUES ") {
 		t.Fatal("write proof does not use the production multi-value VALUES encoder")
 	}
-	if !strings.HasPrefix(query, upsertFactBatchPrefix) || !strings.HasSuffix(query, upsertFactBatchSuffixReturningFactID) {
+	if !strings.HasPrefix(query, factstreaming.UpsertFactBatchPrefix) || !strings.HasSuffix(query, factstreaming.UpsertFactBatchSuffixReturningFactID) {
 		t.Fatal("write proof does not use the complete returning-aware streaming statement")
 	}
 }

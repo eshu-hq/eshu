@@ -33,6 +33,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/gomodules"
 	maintenancestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/maintenance"
 	membershipstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/membership"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
 	webhookstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/webhook"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 
@@ -444,7 +445,7 @@ func buildIngesterProjectorRuntime(
 		CanonicalWriter:               canonicalWriter,
 		ContentWriter:                 contentWriter,
 		IntentWriter:                  intentWriter,
-		PhasePublisher:                postgres.NewGraphProjectionPhaseStateStore(database),
+		PhasePublisher:                phase.NewGraphProjectionPhaseStateStore(database),
 		RepairQueue:                   postgres.NewGraphProjectionPhaseRepairQueueStore(database),
 		RetryInjector:                 retryInjector,
 		PackageRegistryIdentityLocker: packageRegistryIdentityLocker(database),

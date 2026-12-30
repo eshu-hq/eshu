@@ -13,9 +13,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/obligation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -54,8 +54,8 @@ const (
 // the single construction site activationObligationRunnerFor uses, so the
 // targeted-maintenance seam always reports LoadTerraformRemoteStateIndex
 // reads as caller=reducer.
-func newActivationObligationIngestionStore(database db.ExecQueryer, instruments *telemetry.Instruments) postgres.IngestionStore {
-	ingestion := postgres.NewIngestionStore(database)
+func newActivationObligationIngestionStore(database db.ExecQueryer, instruments *telemetry.Instruments) pgingestion.IngestionStore {
+	ingestion := pgingestion.NewIngestionStore(database)
 	ingestion.Instruments = instruments
 	ingestion.TerraformBackendCaller = pgtfstate.TerraformBackendCallerReducer
 	return ingestion
@@ -83,7 +83,7 @@ func ActivationObligationRunnerFor(
 	ingestion := newActivationObligationIngestionStore(database, instruments)
 	return &obligation.Runner{
 		Store:      activation.RunnerStore{Store: activation.NewStore(storeDB)},
-		Maintainer: postgres.NewActivationMaintainer(ingestion, tracer, instruments),
+		Maintainer: pgingestion.NewActivationMaintainer(ingestion, tracer, instruments),
 		Config: obligation.Config{
 			Owner:        LoadProcessUniqueProjectionLeaseOwner(getenv, "", "activation-obligation-consumer"),
 			Lease:        LoadDurationOrDefault(getenv, activationObligationLeaseEnv, obligation.DefaultActivationLease),

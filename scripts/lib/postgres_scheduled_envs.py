@@ -30,6 +30,7 @@ QUEUE_GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
         ("ESHU_REDUCER_ACK_RECLAIM_PROOF_DISPOSABLE", "'1'"),
     ),
     "fanout_reducer": _fanout_extra_envs("eshu_fanout_reducer_scheduled"),
+    "fanout_ingestion": _fanout_extra_envs("eshu_fanout_ingestion_scheduled"),
     "readiness_a_queue": readiness_envs("eshu_readiness_a_queue_scheduled"),
     "readiness_b_queue": readiness_envs("eshu_readiness_b_queue_scheduled"),
     "readiness_a_generation": readiness_envs("eshu_readiness_a_generation_scheduled"),
@@ -41,6 +42,8 @@ QUEUE_GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
         ("ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DSN", "postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable"),
         ("ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DISPOSABLE", "'1'"),
     ),
+    "readiness_a_ingestion": readiness_envs("eshu_readiness_a_ingestion_scheduled"),
+    "readiness_b_ingestion": readiness_envs("eshu_readiness_b_ingestion_scheduled"),
     "ack_family_reducer": (("ESHU_POSTGRES_DSN", "postgres://eshu:change-me@localhost:15432/eshu_ack_reducer_scheduled?sslmode=disable"),),
 }
 

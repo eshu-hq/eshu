@@ -134,7 +134,7 @@ type reopenVariant struct {
 
 var staleFenceReopenVariants = []reopenVariant{
 	{name: "store_reopen", reopen: func(f *staleFenceFixture, scopeID, generationID string) string {
-		reason, err := f.store.reprojectActiveGeneration(context.Background(), workflow.ClaimMutation{}, false,
+		reason, err := f.store.ReprojectActiveGenerationCandidate(context.Background(), workflow.ClaimMutation{}, false,
 			scope.IngestionScope{ScopeID: scopeID},
 			scope.ScopeGeneration{ScopeID: scopeID, GenerationID: generationID, ReconcileReason: "interval_elapsed"},
 			backfill.UnchangedGenerationCandidate{GenerationID: generationID, FreshnessHint: "h1", SourceCommit: "c1"})

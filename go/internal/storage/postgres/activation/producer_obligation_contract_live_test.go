@@ -21,6 +21,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
 
@@ -30,7 +31,7 @@ type producerContractFixture struct {
 	database *sql.DB
 	ctx      context.Context
 	base     time.Time
-	store    postgres.IngestionStore
+	store    pgingestion.IngestionStore
 	queue    projectorqueue.ProjectorQueue
 	producer scope.IngestionScope
 }
@@ -41,7 +42,7 @@ func openProducerContractFixture(t *testing.T) *producerContractFixture {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	base := time.Now().UTC().Add(-4 * time.Minute).Truncate(time.Second)
-	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
+	store := pgingestion.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.Now = func() time.Time { return base.Add(2 * time.Minute) }
 	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "producer-projector", time.Minute)
 	queue.Now = func() time.Time { return base.Add(3 * time.Minute) }
@@ -111,13 +112,13 @@ const (
 func TestProducerActivationSettleIsExactlyOnceLive(t *testing.T) {
 	f := openProducerContractFixture(t)
 	f.commitProducerGeneration(t, "producer-old", producerOldDigest, "", f.base)
-	if _, err := postgres.SettleProducerActivations(f.ctx, f.database); err != nil {
+	if _, err := pgingestion.SettleProducerActivations(f.ctx, f.database); err != nil {
 		t.Fatalf("settle old producer activation: %v", err)
 	}
 	seedSucceededProducerConsumer(t, f.ctx, f.database, f.base.Add(2*time.Minute))
 	f.commitProducerGeneration(t, "producer-new", producerNewDigest, producerOldDigest, f.base.Add(time.Minute))
 
-	first, err := postgres.SettleProducerActivations(f.ctx, f.database)
+	first, err := pgingestion.SettleProducerActivations(f.ctx, f.database)
 	if err != nil {
 		t.Fatalf("first settle: %v", err)
 	}
@@ -128,7 +129,7 @@ func TestProducerActivationSettleIsExactlyOnceLive(t *testing.T) {
 		t.Fatalf("obligation state after first settle = %q, want completed", state)
 	}
 
-	second, err := postgres.SettleProducerActivations(f.ctx, f.database)
+	second, err := pgingestion.SettleProducerActivations(f.ctx, f.database)
 	if err != nil {
 		t.Fatalf("second settle: %v", err)
 	}
@@ -152,7 +153,7 @@ func TestProducerActivationSettleIsExactlyOnceLive(t *testing.T) {
 func TestProducerActivationLeaseFencesStaleSettleLive(t *testing.T) {
 	f := openProducerContractFixture(t)
 	f.commitProducerGeneration(t, "producer-old", producerOldDigest, "", f.base)
-	if _, err := postgres.SettleProducerActivations(f.ctx, f.database); err != nil {
+	if _, err := pgingestion.SettleProducerActivations(f.ctx, f.database); err != nil {
 		t.Fatalf("settle old producer activation: %v", err)
 	}
 	seedSucceededProducerConsumer(t, f.ctx, f.database, f.base.Add(2*time.Minute))
@@ -253,14 +254,14 @@ VALUES ('unrelated-current/kubernetes_correlation_materialization', 'k8s:unrelat
 func TestProducerActivationUnrelatedScopeIsNotReopenedLive(t *testing.T) {
 	f := openProducerContractFixture(t)
 	f.commitProducerGeneration(t, "producer-old", producerOldDigest, "", f.base)
-	if _, err := postgres.SettleProducerActivations(f.ctx, f.database); err != nil {
+	if _, err := pgingestion.SettleProducerActivations(f.ctx, f.database); err != nil {
 		t.Fatalf("settle old producer activation: %v", err)
 	}
 	seedSucceededProducerConsumer(t, f.ctx, f.database, f.base.Add(2*time.Minute))
 	seedDisjointProducerConsumer(t, f.ctx, f.database, f.base.Add(2*time.Minute))
 	f.commitProducerGeneration(t, "producer-new", producerNewDigest, producerOldDigest, f.base.Add(time.Minute))
 
-	reopened, err := postgres.SettleProducerActivations(f.ctx, f.database)
+	reopened, err := pgingestion.SettleProducerActivations(f.ctx, f.database)
 	if err != nil {
 		t.Fatalf("settle producer activations: %v", err)
 	}
@@ -367,7 +368,7 @@ func seedProducerContractFixture(t *testing.T, database *sql.DB) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	base := time.Now().UTC().Add(-4 * time.Minute).Truncate(time.Second)
-	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
+	store := pgingestion.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.Now = func() time.Time { return base.Add(2 * time.Minute) }
 	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "producer-projector", time.Minute)
 	queue.Now = func() time.Time { return base.Add(3 * time.Minute) }
@@ -388,7 +389,7 @@ func seedProducerContractFixture(t *testing.T, database *sql.DB) {
 		claimAckQuiet(t, ctx, queue, "oci:producer", generationID)
 	}
 	commit("producer-old", producerOldDigest, "", base)
-	if _, err := postgres.SettleProducerActivations(ctx, database); err != nil {
+	if _, err := pgingestion.SettleProducerActivations(ctx, database); err != nil {
 		t.Fatalf("settle old producer activation: %v", err)
 	}
 	seedSucceededProducerConsumer(t, ctx, database, base.Add(2*time.Minute))
@@ -412,10 +413,10 @@ func TestProducerActivationSettleMatchesEpochPassLive(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	if _, err := postgres.SettleProducerActivations(ctx, quiet); err != nil {
+	if _, err := pgingestion.SettleProducerActivations(ctx, quiet); err != nil {
 		t.Fatalf("quiet arm settle: %v", err)
 	}
-	epochStore := postgres.NewIngestionStore(postgres.SQLDB{DB: epoch})
+	epochStore := pgingestion.NewIngestionStore(postgres.SQLDB{DB: epoch})
 	if err := epochStore.RunDeferredRelationshipMaintenance(ctx, nil, nil); err != nil {
 		t.Fatalf("epoch arm maintenance: %v", err)
 	}
@@ -550,7 +551,7 @@ func TestProducerActivationDriftReopenLive(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	base := time.Now().UTC().Add(-4 * time.Minute).Truncate(time.Second)
-	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
+	store := pgingestion.NewIngestionStore(postgres.SQLDB{DB: database})
 	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "producer-projector", time.Minute)
 	producer := scope.IngestionScope{
 		ScopeID:       "tfstate:producer",
@@ -566,7 +567,7 @@ func TestProducerActivationDriftReopenLive(t *testing.T) {
 		t.Fatalf("commit terraform old generation: %v", err)
 	}
 	claimAckQuiet(t, ctx, queue, "tfstate:producer", "tf-old")
-	if _, err := postgres.SettleProducerActivations(ctx, database); err != nil {
+	if _, err := pgingestion.SettleProducerActivations(ctx, database); err != nil {
 		t.Fatalf("settle old producer activation: %v", err)
 	}
 
@@ -583,7 +584,7 @@ func TestProducerActivationDriftReopenLive(t *testing.T) {
 	claimAckQuiet(t, ctx, queue, "tfstate:producer", "tf-new")
 	seedDriftProducerItems(t, ctx, database, map[string]time.Time{"drift-fresh/aws_cloud_runtime_drift": time.Now().UTC()})
 
-	reopened, err := postgres.SettleProducerActivations(ctx, database)
+	reopened, err := pgingestion.SettleProducerActivations(ctx, database)
 	if err != nil {
 		t.Fatalf("settle producer activations: %v", err)
 	}

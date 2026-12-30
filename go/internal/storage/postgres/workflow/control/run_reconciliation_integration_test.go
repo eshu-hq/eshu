@@ -11,6 +11,7 @@ import (
 	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -87,7 +88,7 @@ INSERT INTO fact_records (
 		t.Fatalf("insert committed fact error = %v, want nil", err)
 	}
 
-	phaseStore := postgres.NewGraphProjectionPhaseStateStore(postgres.SQLDB{DB: db})
+	phaseStore := phase.NewGraphProjectionPhaseStateStore(postgres.SQLDB{DB: db})
 	if err := phaseStore.Upsert(ctx, []gpphase.PhaseState{
 		{
 			Key: gpphase.PhaseKey{

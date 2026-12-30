@@ -25,7 +25,7 @@ workflows:
   - go/internal/storage/postgres/queue/projector/marker_fence_sql.go
   - go/internal/storage/postgres/queue/projector/recovery_replay.go
   - go/internal/storage/postgres/recovery.go
-  - go/internal/storage/postgres/generation_freshness_reproject.go
+  - go/internal/storage/postgres/ingestion/generation_freshness_reproject.go
   - go/internal/storage/postgres/retention/generation/sql.go
   - go/internal/storage/postgres/rebuild/reset/refinalize.go
   - go/internal/storage/postgres/retention/generation/store.go
@@ -43,10 +43,10 @@ workflows:
   - go/internal/reducer/container/image/identity/support_writer.go
   - go/internal/reducer/container/image/identity/writer_atomic.go
   - go/internal/storage/postgres/activation/sql.go
-  - go/internal/storage/postgres/generation_freshness.go
+  - go/internal/storage/postgres/ingestion/generation_freshness.go
   - go/internal/storage/postgres/generation_liveness_sql.go
   - go/internal/storage/postgres/gomodules/fence.go
-  - go/internal/storage/postgres/ingestion_queries.go
+  - go/internal/storage/postgres/ingestion/queries.go
   - go/internal/storage/postgres/internal/pgshared/**
   - go/internal/storage/postgres/rebuild/reset/reset.go
   - go/internal/storage/postgres/queue/reducer/claim_stale_gate_sql.go
@@ -85,11 +85,11 @@ workflows:
   - go/internal/storage/postgres/backfill/reopen_sql.go
   - go/internal/storage/postgres/facts/keys/indexes.go
   - go/internal/storage/postgres/freshness/links/journal_sql.go
-  - go/internal/storage/postgres/generation_projected_commit.go
+  - go/internal/storage/postgres/ingestion/generation_projected_commit.go
   - go/internal/storage/postgres/queue/reopen_stamp.go
   - go/internal/storage/postgres/reducer_generation_sweep_sql.go
   - go/internal/storage/postgres/relationship_schema.go
-  - go/internal/storage/postgres/repository_retirements_derived.go
+  - go/internal/storage/postgres/ingestion/repository_retirements_derived.go
   - go/internal/storage/postgres/schema_container_image_identity_claim_epoch.go
   - go/internal/storage/postgres/scope/completion/fanout_marker_count.go
   - go/internal/storage/postgres/supply/fanout/reopen_merge.go

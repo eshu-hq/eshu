@@ -1,0 +1,16 @@
+{
+  "go/internal/storage/postgres/ingestion/correlation_reopen_cost_proof_test.go": {
+    "group": "fanout_ingestion",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion",
+    "tests": [
+      "TestCorrelationReopenPerDrainCostProof"
+    ]
+  },
+  "go/internal/storage/postgres/ingestion/drift_catchup_lister_live_test.go": {
+    "group": "fanout_ingestion",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion",
+    "tests": [
+      "TestDriftCatchupListerKeysetPaginationAndIndexPlanLive"
+    ]
+  }
+}

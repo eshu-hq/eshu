@@ -366,7 +366,7 @@ func (s *RelationshipStore) activateWithConsumerWake(
 		return 0, fmt.Errorf("activation wake: set lock timeout: %w", err)
 	}
 	// #11624: the waiting-wake requeue count waits for the commit below.
-	wakeCtx, deferredRequeues := deferWakeRequeues(ctx)
+	wakeCtx, deferredRequeues := pgshared.DeferWakeRequeues(ctx)
 	woken, err := s.lockAndWake(wakeCtx, tx, scopeID, generationID, now)
 	if err != nil {
 		recordOwnGateWake(ctx, s.instruments, telemetry.OwnGateWakeSiteActivation, telemetry.OwnGateWakeOutcomeError)

@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"testing"
 
+	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
@@ -91,7 +93,7 @@ func TestPackageManifestConsumptionKeyRowsSkipCentralPins(t *testing.T) {
 		dependency("central-pin", true),
 		dependency("project-reference", false),
 	})
-	want := []packageManifestConsumptionKeyRow{{
+	want := []factkeys.PackageManifestConsumptionKeyRow{{
 		FactID:       "project-reference",
 		ScopeID:      "git-repository-scope:repository:app",
 		GenerationID: "generation-1",

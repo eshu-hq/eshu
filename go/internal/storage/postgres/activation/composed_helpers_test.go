@@ -22,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -211,9 +212,9 @@ func (d lockWaitDB) Begin(ctx context.Context) (db.Transaction, error) { return 
 
 // newLockWaitStore returns an ingestion store on database whose transactions
 // go through a lockWaitBeginner, and that beginner.
-func newLockWaitStore(database *sql.DB) (postgres.IngestionStore, *lockWaitBeginner) {
+func newLockWaitStore(database *sql.DB) (pgingestion.IngestionStore, *lockWaitBeginner) {
 	wrapped := &lockWaitBeginner{inner: postgres.SQLDB{DB: database}}
-	return postgres.NewIngestionStore(lockWaitDB{SQLDB: postgres.SQLDB{DB: database}, beginner: wrapped}), wrapped
+	return pgingestion.NewIngestionStore(lockWaitDB{SQLDB: postgres.SQLDB{DB: database}, beginner: wrapped}), wrapped
 }
 
 // composedConsumer is one consumer replica: the production runner with the
@@ -287,7 +288,7 @@ func newComposedConsumer(t *testing.T, database *sql.DB, owner string, lease tim
 		t.Fatal(err)
 	}
 	store, locks := newLockWaitStore(database)
-	port := &composedPort{inner: postgres.NewActivationMaintainer(store, nil, instruments)}
+	port := &composedPort{inner: pgingestion.NewActivationMaintainer(store, nil, instruments)}
 	return &composedConsumer{
 		runner: &obligation.Runner{
 			Store:       activation.RunnerStore{Store: activation.NewStore(postgres.SQLDB{DB: database})},

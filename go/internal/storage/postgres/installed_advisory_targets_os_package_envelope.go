@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	ssmhostfacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/ssmhost"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -83,7 +84,7 @@ func (s FactStore) ListOSPackageAdvisoryFactEnvelopes(
 		skipped   int
 		truncated bool
 	)
-	err := withReadOnlyRepeatableRead(ctx, s.database, func(queryer db.Queryer) error {
+	err := pgshared.WithReadOnlyRepeatableRead(ctx, s.database, func(queryer db.Queryer) error {
 		cursor := ""
 		for {
 			page, err := readOSPackageAdvisoryCandidatePage(ctx, queryer, packageIDs, ecosystems, cursor)

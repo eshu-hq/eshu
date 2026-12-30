@@ -372,8 +372,8 @@ class PostgresScheduledContractTests(unittest.TestCase):
                 "readiness_c", ["TestStatusActiveWorkSummaryQAShapePlan"]),
             "go/internal/storage/postgres/relationship_family_binary_proof_test.go": (
                 "readiness_c", ["TestRelationshipFamilyRetainedFullBackfillBinaryProof"]),
-            "go/internal/storage/postgres/ingestion_reopen_correlation_cost_proof_test.go": (
-                "fanout", ["TestCorrelationReopenPerDrainCostProof"]),
+            "go/internal/storage/postgres/ingestion/correlation_reopen_cost_proof_test.go": (
+                "fanout_ingestion", ["TestCorrelationReopenPerDrainCostProof"]),
             "go/internal/storage/postgres/shared_projection_lease_heartbeat_proof_test.go": (
                 "claim", [
                     "TestCodeCallProjectionRunnerReleasesIdleLeaseAgainstPostgres",
@@ -407,7 +407,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertIn(f"  - {proof}\n", spec)
         for src in (
             "go/internal/storage/postgres/active_fact_reads.go",
-            "go/internal/storage/postgres/alert_reconciliation_keys.go",
+            "go/internal/storage/postgres/facts/keys/security_alert_reconciliation.go",
             "go/internal/storage/postgres/facts/active/*.go",
             "go/internal/storage/postgres/facts/overlay/*.go",
             "go/internal/storage/postgres/identity/*.go",
@@ -424,9 +424,9 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertIn("ESHU_SHARED_PROJECTION_HEARTBEAT_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_claim_scheduled?sslmode=disable", storage_action)
         for helper in (
             "go/internal/storage/postgres/deferred_facts_hoist_compare_test.go",
-            "go/internal/storage/postgres/ingestion_backfill_partition_integration_test.go",
-            "go/internal/storage/postgres/ingestion_backfill_span_attributes_test.go",
-            "go/internal/storage/postgres/ingestion_reopen_partition_memo_gate_integration_test.go",
+            "go/internal/storage/postgres/ingestion/backfill_partition_integration_test.go",
+            "go/internal/storage/postgres/ingestion/backfill_span_attributes_test.go",
+            "go/internal/storage/postgres/ingestion/partition_memo_gate_reopen_integration_test.go",
             "go/internal/storage/postgres/queue/reducer/claim_bench_live_test.go",
             "go/internal/storage/postgres/queue/reducer/minimal_claim_schema_test.go",
             "go/internal/storage/postgres/relationship_family_binary_proof_helpers_test.go",

@@ -13,7 +13,7 @@ The binary exists because the normal steady-state services (`eshu-ingester` and
 fills the gap for cold-start and recovery scenarios where an operator needs a
 full facts-first pass over a known repository set before the incremental cycle
 takes over. The same write contracts — `projector.CanonicalWriter`,
-`postgres.IngestionStore`, the projector queue — apply here, so the output is
+`ingestion.IngestionStore`, the projector queue — apply here, so the output is
 identical to what the ingester and reducer would eventually produce.
 
 ## Where this fits in the pipeline
@@ -103,7 +103,7 @@ committed yet.
 
 After `drainCollector` returns (collector goroutine done, before projector
 drains), `runPipelined` calls `cd.committer.BackfillAllRelationshipEvidence`.
-This is defined on `postgres.IngestionStore` and satisfies
+This is defined on `ingestion.IngestionStore` and satisfies
 `bootstrapCommitter.BackfillAllRelationshipEvidence`. It populates
 `relationship_evidence_facts` across all committed scope generations and
 publishes `backward_evidence_committed` readiness rows in
@@ -200,7 +200,7 @@ Internal packages:
 | `internal/graph/compat` | Postgres marker compatibility check and marker write helper |
 | `internal/projector` | `projector.Runtime`, `projector.CanonicalWriter`, work source/sink/heartbeater interfaces |
 | `internal/runtime` (alias `runtimecfg`) | `OpenPostgres`, `LoadGraphBackend`, `OpenNeo4jDriver`, `ConfigureMemoryLimit` |
-| `internal/storage/postgres` | `postgres.IngestionStore`, `postgres.NewProjectorQueue`, `postgres.NewReducerQueue`, `postgres.NewFactStore`, `postgres.NewContentWriter`, `postgres.ApplyBootstrap`, `postgres.InstrumentedDB`, `postgres.NewGraphProjectionPhaseStateStore`, `postgres.NewGraphProjectionPhaseRepairQueueStore` |
+| `internal/storage/postgres` | `postgres.NewFactStore`, `postgres.ApplyBootstrap`, `postgres.InstrumentedDB`, `postgres.NewGraphProjectionPhaseRepairQueueStore` (plus `ingestion.NewIngestionStore`, `phase.NewGraphProjectionPhaseStateStore`, `content.NewContentWriter`, `queue/projector.NewProjectorQueue`, `queue/reducer.NewReducerQueue`) |
 | `internal/storage/cypher` (alias `sourcecypher`) | `sourcecypher.NewCanonicalNodeWriter`, `sourcecypher.InstrumentedExecutor`, `sourcecypher.RetryingExecutor`, `sourcecypher.TimeoutExecutor`, `sourcecypher.Statement`, phase-group constants |
 | `internal/content` | `content.LoadWriterConfig` |
 | `internal/telemetry` | `telemetry.NewBootstrap`, `telemetry.NewProviders`, `telemetry.NewInstruments`, span/phase/failure-class attributes |
@@ -353,7 +353,7 @@ Failure-class log keys emitted via `telemetry.FailureClassAttr`:
 Adding a new post-collection pass (analogous to Phase 2 or Phase 4) requires:
 
 1. Add the method to `bootstrapCommitter` (`main.go:41`).
-2. Implement it on `postgres.IngestionStore` (or the relevant concrete type).
+2. Implement it on `ingestion.IngestionStore` (or the relevant concrete type).
 3. Add a call in `runPipelined` after the projector drain (`bootstrap_pipeline.go`),
    following the existing fatal-error pattern.
 4. Add a failure-class log key constant in `go/internal/telemetry/contract.go`.
@@ -364,7 +364,7 @@ re-trigger mechanism after Phase 4. See `docs/internal/correlation-atlas/README.
 
 ## Gotchas / invariants
 
-- `SkipRelationshipBackfill=true` on the `postgres.IngestionStore` committer is
+- `SkipRelationshipBackfill=true` on the `ingestion.IngestionStore` committer is
   not optional. Without it, every `CommitScopeGeneration` call would run a full
   relationship backfill, making the total cost quadratic across the repo set.
 - Phase ordering is a correctness invariant, not a performance choice. Phase 2

@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
 
@@ -145,7 +146,7 @@ WHERE scope_id=$1 AND generation_id=$2 AND domain='deployment_mapping'
 // repository fact, pages by scope count, and is idempotent.
 func TestActivationObligationCatchUpLive(t *testing.T) {
 	ctx, database := openActivationObligationProofDB(t, "activation_catchup")
-	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
+	store := pgingestion.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.SkipRelationshipBackfill = true
 	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-catchup-projector", time.Minute)
 	activate := func(scopeID, generationID, repoID string) {
@@ -170,7 +171,7 @@ func TestActivationObligationCatchUpLive(t *testing.T) {
 	if _, err := database.ExecContext(ctx, `DELETE FROM activation_obligations`); err != nil {
 		t.Fatal(err)
 	}
-	maintenance := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
+	maintenance := pgingestion.NewIngestionStore(postgres.SQLDB{DB: database})
 	if err := maintenance.RunDeferredRelationshipMaintenance(ctx, nil, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +238,7 @@ FROM activation_obligations ORDER BY scope_id`)
 // obsolete.
 func TestActivationObligationCatchUpReowesObsoleteOfActiveLive(t *testing.T) {
 	ctx, database := openActivationObligationProofDB(t, "activation_catchup_obsolete")
-	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
+	store := pgingestion.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.SkipRelationshipBackfill = true
 	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-catchup-obsolete-projector", time.Minute)
 	activate := func(scopeID, generationID, repoID string, later time.Duration) {

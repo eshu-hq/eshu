@@ -1,0 +1,36 @@
+{
+  "go/internal/storage/postgres/ingestion/backfill_generation_guard_lifecycle_live_test.go": {
+    "group": "liveness_ingestion",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion",
+    "tests": [
+      "TestPendingSameIdentitySkipsAndFailedStoresLive",
+      "TestPendingWithoutLiveWorkStoresLive",
+      "TestReconcileReopenKeepsAttemptCountSoRetryRetriesLive",
+      "TestReconcileReopenOfDeadLetterIsBoundedLive",
+      "TestReconcileReopenResetsReplayBaselineLive",
+      "TestReconcileReopenSkipsLiveLeaseWithoutStampLive",
+      "TestReconcileReopenWorkRowShapesLive",
+      "TestReconcileReprojectionDeadLetterKeepsActiveGenerationLive",
+      "TestReindexStoresUnchangedIdentityLive",
+      "TestStaleFullActivationReadsFreshLive",
+      "TestStaleReconcileSkipsPendingSameIdentityLive"
+    ]
+  },
+  "go/internal/storage/postgres/ingestion/backfill_generation_guard_reproject_live_test.go": {
+    "group": "liveness_ingestion",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion",
+    "tests": [
+      "TestReconcileIdentityChangesStillStoreLive",
+      "TestReconcileReopenLosesLockRaceToNewerActivationLive",
+      "TestReconcileReprojectionSupersededBeforeClaimIsNoopLive",
+      "TestUnchangedReconcileStoresNothingLive"
+    ]
+  },
+  "go/internal/storage/postgres/ingestion/generation_projected_commit_live_test.go": {
+    "group": "liveness_ingestion",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion",
+    "tests": [
+      "TestDeltaSyncBaselineUsesActiveGenerationLive"
+    ]
+  }
+}

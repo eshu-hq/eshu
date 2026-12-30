@@ -26,9 +26,6 @@ TABLE = {
             "TestFactIDOwnerRaceTwoScopesLive",
             "TestFactIDOwnerRaceFreeForAllLive",
         ),
-        "go/internal/storage/postgres/fact_id_owner_refusal_live_test.go": (
-            "TestCommitScopeGenerationRefusesFactIDOwnerConflictLive",
-        ),
         "go/internal/storage/postgres/fact_id_scope_guard_live_test.go": (
             "TestUpsertFactBatchRefusesForeignScopeOrGenerationLive",
             "TestUpsertFactBatchSameScopeGenerationResaveStaysIdempotentLive",
@@ -47,15 +44,6 @@ TABLE = {
         ),
         "go/internal/storage/postgres/gap_admitted_anchor_index_live_test.go": (
             "TestDeployableUnitGapAdmittedAnchorIndexLifecycleAndSeekLive",
-        ),
-        "go/internal/storage/postgres/generation_freshness_reproject_live_test.go": (
-            "TestStampActiveGenerationLifecycleLive",
-            "TestPreparseIdentityStampsAndActiveStateLive",
-            "TestCheapReprojectLifecycleLive",
-            "TestCheapReprojectRacesLive",
-            "TestPreparseIdentityDroppedByTheStreamLive",
-            "TestStreamDroppedGenerationHealsLive",
-            "TestIdentitylessStreamDropIsMarkedLive",
         ),
         "go/internal/storage/postgres/generation_prior_check_live_test.go": (
             "TestPriorGenerationCheckIgnoresNewerGenerationLive",
@@ -92,109 +80,11 @@ TABLE = {
             "TestIdentityStreamScaled500kLive",
             "TestDecodeIdentityPagePlanFlagsBitmapIndexScanOnNonScopeGenIndex",
         ),
-        "go/internal/storage/postgres/ingestion_claim_fence_live_test.go": (
-            "TestClaimPlaneFenceRefusesReclaimedStaleWriterLive",
-            "TestClaimPlaneFenceDeadlineRollsBackLive",
-            "TestClaimPlaneFenceStaleRepinCancelsCommitLive",
-            "TestClaimPlaneFenceReplayAndCrossItemLive",
-            "TestClaimPlaneFenceHungRepinDoesNotHoldADurableCommitLive",
-        ),
-        "go/internal/storage/postgres/ingestion_claim_fence_race_live_test.go": (
-            "TestClaimPlaneFenceConcurrentWritersAckAndMaintenanceLive",
-        ),
-        "go/internal/storage/postgres/ingestion_fanin_unchanged_partition_live_test.go": (
-            "TestWholePassFanInSkipsUnchangedMemoHitPartitionsLive",
-            "TestWholePassFanInRepublishesUnchangedPartitionMissingPhaseRowLive",
-            "TestWholePassFanInKeepsTargetedBaselineOnActiveMemoLive",
-        ),
-        "go/internal/storage/postgres/ingestion_flux_evidence_identity_live_test.go": (
-            "TestIngestionStoreCommitScopeGenerationPersistsFluxEvidenceNatively",
-            "TestFluxEvidenceMixedGenerationLegacyAndCurrentCoexist",
-        ),
-        "go/internal/storage/postgres/ingestion_reopen_correlation_fingerprint_concurrency_live_test.go": (
-            "TestDeployableUnitReopenFingerprintConcurrentPassesLive",
-            "TestDeployableUnitReopenFingerprintWriteRacesReclaimLive",
-            "TestDeployableUnitReopenFingerprintWriteRacesRetentionLive",
-        ),
-        "go/internal/storage/postgres/ingestion_reopen_correlation_fingerprint_differential_live_test.go": (
-            "TestDeployableUnitReopenFingerprintDifferentialLive",
-            "TestDeployableUnitReopenFingerprintZeroCandidateLive",
-            "TestDeployableUnitReopenFingerprintGatesTargetedPassLive",
-        ),
-        "go/internal/storage/postgres/ingestion_reopen_correlation_fingerprint_interleave_live_test.go": (
-            "TestDeployableUnitReopenFingerprintInterleavePassVsClaimVsAckVsWriteLive",
-        ),
-        "go/internal/storage/postgres/ingestion_reopen_correlation_fingerprint_live_test.go": (
-            "TestDeployableUnitReopenFingerprintGateLive",
-            "TestDeployableUnitReopenFingerprintKeepsReadSnapshotLive",
-        ),
-        "go/internal/storage/postgres/ingestion_reopen_correlation_fingerprint_write_live_test.go": (
-            "TestDeployableUnitReopenFingerprintWriteIsClaimFencedLive",
-            "TestDeployableUnitReopenFingerprintWriteIsMonotonicLive",
-            "TestDeployableUnitReopenFingerprintCascadesWithWorkItemLive",
-        ),
         "go/internal/storage/postgres/ingestion_reopen_correlation_invalidate_live_test.go": (
             "TestInvalidateDeployableUnitReopenFingerprintsForReposLive",
             "TestListAllDeployableUnitAdmittedAnchorReposLive",
             "TestListAllDeployableUnitAdmittedAnchorReposConvergesAfterSupersedingDecisionLive",
             "TestListAllDeployableUnitAdmittedAnchorReposBreaksDecidedAtTiesLive",
-        ),
-        "go/internal/storage/postgres/ingestion_reopen_inflight_replay_live_test.go": (
-            "TestMaintenanceReopenInFlightReplayLive",
-        ),
-        "go/internal/storage/postgres/ingestion_reopen_owed_f2_interleave_live_test.go": (
-            "TestMaintenanceReopenOwedInsertThenDeleteVersusSiteALive",
-            "TestMaintenanceReopenOwedDeleteThenInsertDeadlocksLive",
-            "TestMaintenanceReopenOwedDoNothingTakesNoLockOnCommittedRowLive",
-            "TestMaintenanceReopenOwedSiteBBatchesSameKeysConvergeLive",
-        ),
-        "go/internal/storage/postgres/ingestion_reopen_owed_f2_live_test.go": (
-            "TestMaintenanceReopenF2FailedReopenTxLive",
-        ),
-        "go/internal/storage/postgres/ingestion_reopen_owed_live_test.go": (
-            "TestMaintenanceReopenOwedMultiPassLive",
-            "TestMaintenanceReopenOwedInsertSkipsDeletedGenerationLive",
-            "TestMaintenanceReopenOwedConcurrentPassesConvergeLive",
-        ),
-        "go/internal/storage/postgres/ingestion_reopen_owed_targeted_interleave_live_test.go": (
-            "TestMaintenanceReopenOwedTargetedVersusWholeInterleaveLive",
-            "TestTargetedReopenLocksInWholeWaveOrderLive",
-            "TestReopenCorrelationLocksInWorkItemIDOrderLive",
-        ),
-        "go/internal/storage/postgres/ingestion_successor_guard_chain_live_test.go": (
-            "TestGuardAnchorsChainedDeltaAtUnionBaseLive",
-            "TestGuardStoresSmallChainedDeltaLive",
-        ),
-        "go/internal/storage/postgres/ingestion_successor_guard_sizing_live_test.go": (
-            "TestGuardStoresForcedFullOverReducerHeavyPriorLive",
-            "TestGuardRefusesSharplyShrunkenFullOverReducerHeavyPriorLive",
-            "TestGuardStoresSmallDeltaOverLargePriorLive",
-            "TestGuardRefusesMassDeleteDeltaLive",
-            "TestGuardStoresRenameDeltaLive",
-            "TestGuardStoresDeltaDeletingNeverIndexedPathsLive",
-            "TestGuardStoresDeltaWithMissingBaseLive",
-            "TestGuardSizesDeltaWithoutRepositoryFactAsFullLive",
-            "TestGuardRefusesSharpShrinkFullWhileChainedDeltaPendingLive",
-            "TestGuardStoresHalfSizeFullWhileChainedDeltaPendingLive",
-            "TestGuardSizesAgainstLargerPendingFullLive",
-            "TestGuardRefusesStepwiseShrinkThroughPendingFullLive",
-        ),
-        "go/internal/storage/postgres/ingestion_successor_guard_window_live_test.go": (
-            "TestGuardRecheckRefusesAfterACommitInTheWindowLive",
-            "TestGuardRecheckStoresAHalfSizeFullAfterTheResizeLive",
-            "TestGuardRecheckResizesAfterAnAckInTheWindowLive",
-            "TestGuardRecheckUnchangedScopeReadsOnceLive",
-            "TestGuardRecheckScopeRowBlocksCommitAndAckLive",
-        ),
-        "go/internal/storage/postgres/ingestion_unchanged_state_live_test.go": (
-            "TestIngestionStoreCommitClaimedUnchangedStateLive",
-        ),
-        "go/internal/storage/postgres/ingestion_vulnerability_successor_live_test.go": (
-            "TestVulnerabilityUnchangedHintSkipsAndDriftCommitsLive",
-            "TestVulnerabilityTrustedShrinkPassesAndUntrustedIsRefusedLive",
-            "TestVulnerabilityRefusedCommitKeepsTheLastSuccessLive",
-            "TestVulnerabilityRepeatedRefusalsHoldScopeStaleLive",
-            "TestVulnerabilityConcurrentCommitsSerializeOnTheScopeRowLive",
         ),
         "go/internal/storage/postgres/inventory_drift_domain_family_live_test.go": (
             "TestCloudInventoryAndAWSDriftDomainFamilyLiveProof13121",

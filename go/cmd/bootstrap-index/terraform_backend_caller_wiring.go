@@ -6,8 +6,8 @@ package main
 import (
 	"log/slog"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -17,8 +17,8 @@ import (
 // is the single construction site buildBootstrapCollector uses, so the
 // backfill seam always reports LoadTerraformRemoteStateIndex reads as
 // caller=bootstrap-index.
-func newBootstrapIngestionStore(database db.ExecQueryer, instruments *telemetry.Instruments, logger *slog.Logger) postgres.IngestionStore {
-	committer := postgres.NewIngestionStore(database)
+func newBootstrapIngestionStore(database db.ExecQueryer, instruments *telemetry.Instruments, logger *slog.Logger) pgingestion.IngestionStore {
+	committer := pgingestion.NewIngestionStore(database)
 	committer.Logger = logger
 	committer.Instruments = instruments
 	committer.TerraformBackendCaller = pgtfstate.TerraformBackendCallerBootstrapIndex

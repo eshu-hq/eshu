@@ -74,10 +74,8 @@ func TestDeferredBackfillFanInSkipsPartitionWhoseGenerationAdvanced(t *testing.T
 		advanceFanInProofGeneration(t, ctx, database, "gen-advanced", base.Add(time.Hour))
 	}
 
-	store := NewIngestionStore(hooked)
+	store := NewIngestionStoreWithMaintenanceConfig(hooked, 1, 1)
 	store.Now = func() time.Time { return base }
-	store.maintenanceBatchSize = 1
-	store.maintenanceWorkers = 1
 
 	if err := store.BackfillAllRelationshipEvidence(ctx, nil, nil); err != nil {
 		t.Fatalf("BackfillAllRelationshipEvidence() error = %v, want nil (an advanced generation is a skip, not a failure)", err)
@@ -118,10 +116,8 @@ func TestDeferredBackfillFanInFailureLeavesEvidenceRecoverable(t *testing.T) {
 
 	// Ordinals 1 and 2 are the evidence batches; ordinal 3 is the fan-in.
 	failing := &failOnNthBeginner{inner: adapter, failOn: 3}
-	store := NewIngestionStore(failing)
+	store := NewIngestionStoreWithMaintenanceConfig(failing, 1, 1)
 	store.Now = func() time.Time { return base }
-	store.maintenanceBatchSize = 1
-	store.maintenanceWorkers = 1
 
 	err := store.BackfillAllRelationshipEvidence(ctx, nil, nil)
 	if err == nil {
@@ -208,7 +204,7 @@ func runFanInProofEvidencePhaseOnly(
 	if err != nil {
 		t.Fatalf("backfill.LoadRepositoryCatalog() error = %v, want nil", err)
 	}
-	activeFacts, snapshotGenerations, _, _, err := store.backfillStore().LoadDeferredAnchorScopedRelationshipFacts(ctx, adapter, catalog, nil)
+	activeFacts, snapshotGenerations, _, _, err := store.BackfillStore().LoadDeferredAnchorScopedRelationshipFacts(ctx, adapter, catalog, nil)
 	if err != nil {
 		t.Fatalf("loadDeferredAnchorScopedRelationshipFacts() error = %v, want nil", err)
 	}
@@ -235,7 +231,7 @@ func runFanInProofEvidencePhaseOnly(
 		bounds = append(bounds, [2]int{i, i + 1})
 	}
 
-	contributions, _, err := store.backfillStore().RunDeferredBackfillBatchesWith(
+	contributions, _, err := store.BackfillStore().RunDeferredBackfillBatchesWith(
 		ctx, repoIDs, bounds, 1, evidenceBySourceRepo, snapshotGenerations, nil,
 		backfill.LoadAllActiveRepositoryGenerations,
 	)
@@ -258,10 +254,8 @@ func assertFanInProofRerunConverges(
 ) {
 	t.Helper()
 
-	recovery := NewIngestionStore(SQLDB{DB: database})
+	recovery := NewIngestionStoreWithMaintenanceConfig(SQLDB{DB: database}, 1, 1)
 	recovery.Now = func() time.Time { return base.Add(time.Minute) }
-	recovery.maintenanceBatchSize = 1
-	recovery.maintenanceWorkers = 1
 	if err := recovery.BackfillAllRelationshipEvidence(ctx, nil, nil); err != nil {
 		t.Fatalf("recovery BackfillAllRelationshipEvidence() error = %v, want nil", err)
 	}

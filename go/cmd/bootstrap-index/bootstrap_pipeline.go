@@ -19,7 +19,7 @@ import (
 
 	cpubudget "github.com/eshu-hq/eshu/go/internal/contract/cpu"
 	"github.com/eshu-hq/eshu/go/internal/projector"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -338,7 +338,7 @@ func runPipelined(
 	// construction. Every correlation domain reopens on deferred
 	// maintenance (#11615 decision 6).
 	transitioned, err := cd.committer.ReopenSucceededReducerWorkItems(
-		ctx, tracer, instruments, postgres.CrossScopeCorrelationReopenDomains(),
+		ctx, tracer, instruments, pgingestion.CrossScopeCorrelationReopenDomains(),
 	)
 	if err != nil {
 		recordPhase("correlation_reopen", correlationReopenStart)

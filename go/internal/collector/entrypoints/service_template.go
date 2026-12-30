@@ -24,8 +24,8 @@ import (
 	"{{.Source.ImportPath}}"
 	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
 	"github.com/eshu-hq/eshu/go/internal/scope"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
@@ -45,7 +45,7 @@ func buildCassetteService(
 	if err != nil {
 		return collector.Service{}, fmt.Errorf("load cassette: %w", err)
 	}
-	committer := postgres.NewIngestionStore(database)
+	committer := pgingestion.NewIngestionStore(database)
 	committer.Logger = logger
 	committer.Instruments = instruments
 	return collector.Service{
@@ -74,7 +74,7 @@ func buildClaimedService(
 	if err != nil {
 		return collector.ClaimedService{}, err
 	}
-	committer := postgres.NewIngestionStore(database)
+	committer := pgingestion.NewIngestionStore(database)
 	committer.Logger = logger
 	committer.Instruments = instruments
 	// Instruments lets the grant leg's latch transitions reach the
@@ -95,7 +95,7 @@ func buildClaimedService(
 	}
 	if claimStore.Pinner != nil {
 		// A plane-held claim has no core claim row: fence commits on the plane (#9376).
-		committer.ClaimPlane = &postgres.ClaimPlaneFence{Pinner: claimStore.Pinner, Tracer: tracer, Instruments: instruments}
+		committer.ClaimPlane = &pgingestion.ClaimPlaneFence{Pinner: claimStore.Pinner, Tracer: tracer, Instruments: instruments}
 	}
 	// Per-source reducer backpressure (#10882): the direct grant path
 	// consults through SourceBackpressure under the shared env contract.

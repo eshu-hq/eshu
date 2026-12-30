@@ -15,6 +15,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion/reopen"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -371,7 +374,7 @@ WHERE c.relname = $1`, idxName).Scan(&gotOID); err != nil {
 	}
 
 	// 2. Plan proof for listContainerIdentityReopenCandidatesQuery.
-	reopenPlan := explainIdentityEpochProbePlan(ctx, t, sqlDB, listContainerIdentityReopenCandidatesQuery, "container_image_identity")
+	reopenPlan := explainIdentityEpochProbePlan(ctx, t, sqlDB, reopen.ListContainerIdentityReopenCandidatesQuery, "container_image_identity")
 	t.Logf("listContainerIdentityReopenCandidatesQuery: exec=%.3fms shared_hit=%d index_only=%t rows_filtered=%d planned=%v scanned=%v",
 		reopenPlan.executionTimeMS, reopenPlan.sharedHitBlocks, reopenPlan.scopeGenIndexOnly, reopenPlan.rowsRemovedByFilter, reopenPlan.plannedPartitions, reopenPlan.scannedPartitions)
 	if !reopenPlan.scopeGenIndexScan {
@@ -465,7 +468,7 @@ func TestKubernetesTopologyReopenEpochSemanticsAndPlanLive(t *testing.T) {
 	changed := func() bool {
 		t.Helper()
 		var verdict bool
-		if err := sqlDB.QueryRowContext(ctx, `SELECT input_changed FROM (`+listKubernetesTopologyReopenCandidatesQuery+`) AS l
+		if err := sqlDB.QueryRowContext(ctx, `SELECT input_changed FROM (`+reopen.ListKubernetesTopologyReopenCandidatesQuery+`) AS l
 		    WHERE work_item_id = 'w-topology'`, "kubernetes_topology_materialization").Scan(&verdict); err != nil {
 			t.Fatalf("topology reopen listing: %v", err)
 		}
@@ -607,7 +610,7 @@ func TestKubernetesTopologyReopenEpochSemanticsAndPlanLive(t *testing.T) {
 	run1Changed := func() bool {
 		t.Helper()
 		var verdict bool
-		if err := sqlDB.QueryRowContext(ctx, `SELECT input_changed FROM (`+listKubernetesTopologyReopenCandidatesQuery+`) AS l
+		if err := sqlDB.QueryRowContext(ctx, `SELECT input_changed FROM (`+reopen.ListKubernetesTopologyReopenCandidatesQuery+`) AS l
 		    WHERE work_item_id = 'w-run1'`, "kubernetes_topology_materialization").Scan(&verdict); err != nil {
 			t.Fatalf("w-run1 reopen listing: %v", err)
 		}
@@ -673,7 +676,7 @@ func TestKubernetesTopologyReopenEpochSemanticsAndPlanLive(t *testing.T) {
 	    FROM generate_series(1, 2000) AS s
 	    WHERE s % 2 = 0 OR s % 4 = 1`, reducercontract.KubernetesTopologyMaterializationLogicVersion)
 	exec(`VACUUM ANALYZE ingestion_scopes, scope_generations, fact_work_items, container_identity_reopen_epochs`)
-	plan := explainIdentityEpochProbePlan(ctx, t, sqlDB, probeKubernetesTopologyReopenEpochQuery)
+	plan := explainIdentityEpochProbePlan(ctx, t, sqlDB, pgshared.ProbeKubernetesTopologyReopenEpochQuery)
 	var docs []struct {
 		Plan map[string]any `json:"Plan"`
 	}
@@ -862,7 +865,7 @@ func TestIdentityEpochAndPageDomainFamilyPruningLive(t *testing.T) {
 		}
 
 		// Reopen-gate query (embeds probeIdentityEpochQuery in current_epoch CTE) must also prune 5/8 partitions.
-		reopenAfter := explainIdentityEpochProbePlan(ctx, t, sqlDB, listContainerIdentityReopenCandidatesQuery, "container_image_identity")
+		reopenAfter := explainIdentityEpochProbePlan(ctx, t, sqlDB, reopen.ListContainerIdentityReopenCandidatesQuery, "container_image_identity")
 		t.Logf("AFTER  listContainerIdentityReopenCandidatesQuery (pruned): planned=%d scanned=%d (%v) shared_hit=%d exec=%.3fms",
 			len(reopenAfter.plannedPartitions), len(reopenAfter.scannedPartitions), reopenAfter.scannedPartitions, reopenAfter.sharedHitBlocks, reopenAfter.executionTimeMS)
 		if !slices.Equal(reopenAfter.plannedPartitions, wantPartitions) || !slices.Equal(reopenAfter.scannedPartitions, wantPartitions) {

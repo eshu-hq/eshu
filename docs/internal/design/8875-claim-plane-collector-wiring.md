@@ -100,7 +100,7 @@ variable and the reason.
 ## Out of scope: the commit fence (P2)
 
 The ingestion commit path still heartbeats the claim inside the core commit
-transaction (`go/internal/storage/postgres/ingestion.go`). A collector holding
+transaction (`go/internal/storage/postgres/ingestion/store.go`). A collector holding
 a satellite claim has no core claim row, so with P1 alone every commit fails
 with `verify active workflow claim before ingestion commit`. That failure is
 loud and fail-closed: the generation dead-letters and the claim fails

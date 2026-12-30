@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
@@ -191,7 +192,7 @@ func TestReducerContentionGateOlderGenerationSupersessionStaysTerminal(t *testin
 		t.Fatalf("handler calls = %d, want 0 for superseded generations", calls)
 	}
 
-	check := postgres.NewGenerationFreshnessCheck(postgres.SQLDB{DB: db})
+	check := pgingestion.NewGenerationFreshnessCheck(postgres.SQLDB{DB: db})
 	for _, tc := range []struct {
 		generationID  string
 		wantCurrent   bool
@@ -240,7 +241,7 @@ func newPreActivationProofEnv(t *testing.T, db *sql.DB, calls *int) preActivatio
 	if err != nil {
 		t.Fatalf("NewRuntime() error = %v", err)
 	}
-	rt.GenerationCheck = postgres.NewGenerationFreshnessCheck(postgres.SQLDB{DB: db})
+	rt.GenerationCheck = pgingestion.NewGenerationFreshnessCheck(postgres.SQLDB{DB: db})
 
 	clock := time.Now().UTC()
 	queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "pre-activation-proof-reducer", time.Minute)

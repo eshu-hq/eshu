@@ -25,6 +25,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
 
@@ -36,7 +37,7 @@ import (
 // it and CatchUp never re-owes it.
 func TestActivationObligationInapplicableWithoutRepositoryFactLive(t *testing.T) {
 	ctx, database := openActivationObligationProofDB(t, "activation_inapplicable")
-	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
+	store := pgingestion.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.SkipRelationshipBackfill = true
 	cloud := scope.IngestionScope{
 		ScopeID: "gcp:project:demo:relationship:global", SourceSystem: "gcp",
@@ -101,7 +102,7 @@ func TestActivationObligationInapplicableWithoutRepositoryFactLive(t *testing.T)
 // lease completes the obligation without another callback.
 func TestActivationObligationCatalogChangedIsHeldLive(t *testing.T) {
 	ctx, database := openActivationObligationProofDB(t, "activation_catalog")
-	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
+	store := pgingestion.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.SkipRelationshipBackfill = true
 	fact := testfixtures.ActivationRepositoryFact("fact-owed", "git:catalog-owed", "gen-owed", "repo-owed", "https://github.com/acme/owed.git")
 	commitActivationRepository(t, ctx, store, fact, "repo-owed")
@@ -124,7 +125,7 @@ func TestActivationObligationCatalogChangedIsHeldLive(t *testing.T) {
 		t.Fatalf("callbacks inside one lease = %d, want 1", got)
 	}
 	wholePasses := 0
-	if err := postgres.NewIngestionStore(postgres.SQLDB{DB: database}).RunDeferredRelationshipMaintenance(ctx, nil, nil); err != nil {
+	if err := pgingestion.NewIngestionStore(postgres.SQLDB{DB: database}).RunDeferredRelationshipMaintenance(ctx, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	wholePasses++

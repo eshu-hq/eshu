@@ -333,6 +333,58 @@ class ScheduledProofTest(unittest.TestCase):
         self.assertNotIn("merge_group:", workflow)
         self.assertIn("workflow_call:", workflow)
 
+    def test_workflow_sha256_covers_ingestion_determinism_paths(self) -> None:
+        """The reviewed ifa-proofs.yml digest pins the extracted ingestion determinism paths."""
+        workflow = (ROOT / ".github/workflows/ifa-proofs.yml").read_text(encoding="utf-8")
+        fragment = (ROOT / "specs/ci/pr-workflows.d/ifa-proofs.yml").read_text(encoding="utf-8")
+        expected_patterns = (
+            "go/internal/storage/postgres/ingestion/store.go",
+            "go/internal/storage/postgres/ingestion/queries.go",
+            "go/internal/storage/postgres/ingestion/catalog*.go",
+            "go/internal/storage/postgres/ingestion/backfill*.go",
+            "go/internal/storage/postgres/ingestion/*reopen*.go",
+            "go/internal/storage/postgres/ingestion/reopen/*.go",
+            "go/internal/storage/postgres/facts/streaming/*.go",
+            "go/internal/storage/postgres/facts/keys/relationship_reference.go",
+            "go/internal/storage/postgres/phase/*.go",
+            "go/internal/storage/postgres/internal/pgshared/fact_domain_families.go",
+            "go/internal/storage/postgres/internal/pgshared/reopen_epoch.go",
+            "go/internal/storage/postgres/internal/pgshared/relationship_write.go",
+        )
+        for expected in expected_patterns:
+            with self.subTest(pattern=expected):
+                self.assertIn(expected, workflow)
+                self.assertIn(expected, fragment)
+        for gate_file in ("gates-11.yaml", "gates-12.yaml", "gates-13.yaml"):
+            gate_text = (ROOT / "specs/ci/gates.d" / gate_file).read_text(encoding="utf-8")
+            for expected in expected_patterns:
+                with self.subTest(gate=gate_file, pattern=expected):
+                    self.assertIn(f'"{expected}"', gate_text)
+        # Verify concrete moved files match the determinism paths-filter globs.
+        det_block = workflow.split("            determinism:\n", 1)[1].split("            scheduled:\n", 1)[0]
+        det_globs = re.findall(r"^\s+- '([^']+)'$", det_block, re.MULTILINE)
+        for moved_file in (
+            "go/internal/storage/postgres/ingestion/reopen/circuit_breaker.go",
+            "go/internal/storage/postgres/ingestion/reopen/epoch_gate.go",
+            "go/internal/storage/postgres/ingestion/reopen/owed_sql.go",
+            "go/internal/storage/postgres/ingestion/reopen/owed_wave.go",
+            "go/internal/storage/postgres/ingestion/reopen/partition_memo_gate.go",
+            "go/internal/storage/postgres/facts/streaming/streaming.go",
+            "go/internal/storage/postgres/facts/streaming/unchanged_guard.go",
+            "go/internal/storage/postgres/facts/streaming/owner_conflict.go",
+            "go/internal/storage/postgres/facts/keys/relationship_reference.go",
+            "go/internal/storage/postgres/phase/store.go",
+            "go/internal/storage/postgres/internal/pgshared/fact_domain_families.go",
+            "go/internal/storage/postgres/internal/pgshared/reopen_epoch.go",
+            "go/internal/storage/postgres/internal/pgshared/relationship_write.go",
+        ):
+            with self.subTest(moved_file=moved_file):
+                self.assertTrue(
+                    any(fnmatch.fnmatchcase(moved_file, glob) for glob in det_globs),
+                    f"ifa-proofs.yml determinism paths-filter does not match {moved_file}",
+                )
+        MODULE.verify_workflow_route(workflow)
+
 
 if __name__ == "__main__":
     unittest.main()

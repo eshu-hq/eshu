@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 )
 
@@ -148,7 +149,7 @@ type ScopeRetirementFenceResult struct {
 func IsRepositoryScope(scopeID, scopeKind, collectorKind string) bool {
 	trimmedID := strings.TrimSpace(scopeID)
 	if strings.HasPrefix(trimmedID, scope.GitRepositoryScopePrefix) ||
-		strings.HasPrefix(trimmedID, goReachabilityScopePrefix) {
+		strings.HasPrefix(trimmedID, pgshared.GoReachabilityScopePrefix) {
 		return true
 	}
 	kind := strings.ToLower(strings.TrimSpace(scopeKind))

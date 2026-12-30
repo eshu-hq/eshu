@@ -449,24 +449,6 @@ func isProofLatestRelationshipFactQuery(query string) bool {
 		!strings.Contains(query, "fact_kind = 'repository'")
 }
 
-// isFakeTxDefaultLatestGenerationQuery matches the latest-generation read
-// queries that fakeTx answers with an empty row set when no explicit staged
-// response is present.
-func isFakeTxDefaultLatestGenerationQuery(query string) bool {
-	if isProofLatestRelationshipFactQuery(query) {
-		return true
-	}
-	switch query {
-	case backfill.ActiveScopeGenerationPartitionsQuery,
-		backfill.ActiveRepositoryGenerationsQuery,
-		resolveRepoActiveGenerationsQuery,
-		repositoryFreshnessResolveQuery:
-		return true
-	default:
-		return false
-	}
-}
-
 func TestProofLatestRelationshipFactQueryRouting(t *testing.T) {
 	t.Parallel()
 	for name, query := range map[string]string{

@@ -503,16 +503,16 @@ func TestDeltaChainV2AllSevenReadersParityLive(t *testing.T) {
 	}
 	obsD1 := backfill.NewArgoCDManifestScopeObserver()
 	_ = obsD1.Observe(d1Facts)
-	if err := ingStore.persistArgoCDManifestScopeIndex(ctx, sqlDB, scope.IngestionScope{ScopeID: scopeID},
+	if err := ingStore.PersistArgoCDManifestScopeIndex(ctx, sqlDB, scope.IngestionScope{ScopeID: scopeID},
 		scope.ScopeGeneration{GenerationID: "r-d1", ScopeID: scopeID, IsDelta: true},
-		successorPrior{hasActive: true, activeID: "r-f"}, obsD1); err != nil {
+		SuccessorPrior{HasActive: true, ActiveID: "r-f"}, obsD1); err != nil {
 		t.Fatalf("Reader 7 persist D1 argocd index: %v", err)
 	}
 	obsD2 := backfill.NewArgoCDManifestScopeObserver()
 	_ = obsD2.Observe(d2Facts)
-	if err := ingStore.persistArgoCDManifestScopeIndex(ctx, sqlDB, scope.IngestionScope{ScopeID: scopeID},
+	if err := ingStore.PersistArgoCDManifestScopeIndex(ctx, sqlDB, scope.IngestionScope{ScopeID: scopeID},
 		scope.ScopeGeneration{GenerationID: "r-d2", ScopeID: scopeID, IsDelta: true},
-		successorPrior{hasActive: true, activeID: "r-d1", anchorID: "r-f"}, obsD2); err != nil {
+		SuccessorPrior{HasActive: true, ActiveID: "r-d1", AnchorID: "r-f"}, obsD2); err != nil {
 		t.Fatalf("Reader 7 persist D2 argocd index: %v", err)
 	}
 	var d2HasArgoCD bool
@@ -1040,21 +1040,21 @@ func TestDeltaChainV2ReviewFindingsLive(t *testing.T) {
 			IsDelta: true, DeltaBaselineCommitSHA: "sha-d1", DeltaUnionBaseCommitSHA: "sha-f",
 			ObservedAt: t2, IngestedAt: t2, Status: scope.GenerationStatusPending,
 		}
-		prior, err := ingStore.successorPriorForGuard(ctx, sqlDB, scope.IngestionScope{ScopeID: chainScope}, cand, true, genD2)
+		prior, err := ingStore.SuccessorPriorForGuard(ctx, sqlDB, scope.IngestionScope{ScopeID: chainScope}, cand, true, genD2)
 		if err != nil {
-			t.Fatalf("successorPriorForGuard(rf4 chain): %v", err)
+			t.Fatalf("SuccessorPriorForGuard(rf4 chain): %v", err)
 		}
-		if prior.anchorMissing || prior.anchorFiles != 4 {
-			t.Fatalf("prior = (missing=%v anchorFiles=%d), want (false, 4)", prior.anchorMissing, prior.anchorFiles)
+		if prior.AnchorMissing || prior.AnchorFiles != 4 {
+			t.Fatalf("prior = (missing=%v anchorFiles=%d), want (false, 4)", prior.AnchorMissing, prior.AnchorFiles)
 		}
 		obs := newSuccessorObserver(genD2)
-		obs.observe(mkEnv(chainScope, "rf4-d2", t2, "repository", "repository:"+chainRepo, "rf4-d2-repo", map[string]any{
+		obs.Observe(mkEnv(chainScope, "rf4-d2", t2, "repository", "repository:"+chainRepo, "rf4-d2-repo", map[string]any{
 			"repo_id": chainRepo, "path": "/repo", "delta_generation": true, "delta_incremental": true,
 			"delta_deleted_relative_paths": []any{"d1_a.go", "d1_b.go"},
 		}))
-		touchedOrLive, liveFiles := obs.unionSets()
-		touched := deltachain.CountEffectivePathsTouched(prior.anchorEffectivePaths, obs.scope, touchedOrLive)
-		refuse, unionFiles := backfill.DecideDeltaFileUnion(prior.anchorFiles, touched, liveFiles)
+		touchedOrLive, liveFiles := obs.UnionSets()
+		touched := deltachain.CountEffectivePathsTouched(prior.AnchorEffectivePaths, obs.Scope, touchedOrLive)
+		refuse, unionFiles := backfill.DecideDeltaFileUnion(prior.AnchorFiles, touched, liveFiles)
 		if refuse || unionFiles != 2 {
 			t.Fatalf("DecideDeltaFileUnion(delete D1 files) = (refuse=%v unionFiles=%d), want (false, 2)", refuse, unionFiles)
 		}
@@ -1082,13 +1082,13 @@ func TestDeltaChainV2ReviewFindingsLive(t *testing.T) {
 			GenerationID: "rf4-fs-d2", ScopeID: fsScope, TriggerKind: scope.TriggerKindSnapshot,
 			IsDelta: true, ObservedAt: t2, IngestedAt: t2, Status: scope.GenerationStatusPending,
 		}
-		fsPrior, err := ingStore.successorPriorForGuard(ctx, sqlDB, scope.IngestionScope{ScopeID: fsScope}, fsCand, true, fsGenD2)
+		fsPrior, err := ingStore.SuccessorPriorForGuard(ctx, sqlDB, scope.IngestionScope{ScopeID: fsScope}, fsCand, true, fsGenD2)
 		if err != nil {
-			t.Fatalf("successorPriorForGuard(rf4 fs): %v", err)
+			t.Fatalf("SuccessorPriorForGuard(rf4 fs): %v", err)
 		}
-		if fsPrior.anchorMissing || fsPrior.anchorID != "rf4-fs-f" || !reflect.DeepEqual(fsPrior.anchorIDs, []string{"rf4-fs-f", "rf4-fs-d1"}) || fsPrior.anchorFiles != 2 {
+		if fsPrior.AnchorMissing || fsPrior.AnchorID != "rf4-fs-f" || !reflect.DeepEqual(fsPrior.AnchorIDs, []string{"rf4-fs-f", "rf4-fs-d1"}) || fsPrior.AnchorFiles != 2 {
 			t.Fatalf("unfenced fs prior = (missing=%v anchorID=%q anchorIDs=%v anchorFiles=%d), want (false, rf4-fs-f, [rf4-fs-f rf4-fs-d1], 2)",
-				fsPrior.anchorMissing, fsPrior.anchorID, fsPrior.anchorIDs, fsPrior.anchorFiles)
+				fsPrior.AnchorMissing, fsPrior.AnchorID, fsPrior.AnchorIDs, fsPrior.AnchorFiles)
 		}
 	})
 

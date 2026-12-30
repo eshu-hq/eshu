@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -80,10 +82,10 @@ func writeKeysOnly(t *testing.T, ctx context.Context, exec db.ExecQueryer, envel
 	if err := refreshRelationshipReferenceCandidateKeys(ctx, exec, envelopes); err != nil {
 		t.Fatalf("refresh relationship keys: %v", err)
 	}
-	if err := refreshPackageManifestConsumptionKeys(ctx, exec, envelopes); err != nil {
+	if err := factkeys.RefreshPackageManifestConsumptionKeys(ctx, exec, envelopes); err != nil {
 		t.Fatalf("refresh manifest keys: %v", err)
 	}
-	if err := refreshPackageRegistryIdentityKeys(ctx, exec, envelopes); err != nil {
+	if err := factkeys.RefreshPackageRegistryIdentityKeys(ctx, exec, envelopes); err != nil {
 		t.Fatalf("refresh registry keys: %v", err)
 	}
 }

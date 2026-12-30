@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	factstreaming "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/streaming"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
@@ -100,7 +102,7 @@ func TestFactIDOwnerRaceTwoScopesLive(t *testing.T) {
 		if err := <-firstErr; err != nil {
 			t.Fatalf("round %d: the first writer failed: %v", round, err)
 		}
-		var conflict *FactIDOwnerConflictError
+		var conflict *factstreaming.FactIDOwnerConflictError
 		if err := <-secondErr; !errors.As(err, &conflict) {
 			t.Fatalf("round %d: the second writer error = %v, want *FactIDOwnerConflictError", round, err)
 		} else if conflict.Count != 1 || conflict.ByReason["scope"] != 1 {
@@ -144,7 +146,7 @@ func TestFactIDOwnerRaceFreeForAllLive(t *testing.T) {
 	}
 	wg.Wait()
 	for i, pair := range results {
-		var conflict *FactIDOwnerConflictError
+		var conflict *factstreaming.FactIDOwnerConflictError
 		okCount, conflictCount := 0, 0
 		for _, err := range pair {
 			switch {

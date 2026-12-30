@@ -23,6 +23,12 @@ const FenceLiveProjectorLeasesQuery = fenceLiveProjectorLeasesQuery
 // sibling-package live barrier proofs.
 const FenceLiveReducerLeasesQuery = fenceLiveReducerLeasesQuery
 
+// FencePrecheckGenerationsQuery exposes fencePrecheckGenerationsQuery for barrier proofs.
+const FencePrecheckGenerationsQuery = fencePrecheckGenerationsQuery
+
+// FencePrecheckReducerRowsQuery exposes fencePrecheckReducerRowsQuery for barrier proofs.
+const FencePrecheckReducerRowsQuery = fencePrecheckReducerRowsQuery
+
 // fencePrecheckGenerationsQuery and its sibling fence queries live below.
 const (
 	fenceResolveScopesQuery = `SELECT s.scope_id, s.partition_key FROM ingestion_scopes AS s

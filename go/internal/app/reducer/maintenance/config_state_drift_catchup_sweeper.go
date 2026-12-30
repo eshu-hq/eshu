@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -54,9 +55,9 @@ func newConfigStateDriftCatchUpSweeper(db *sql.DB, instruments *telemetry.Instru
 	execQ := postgres.SQLDB{DB: db}
 	intents := reducerqueue.NewReducerQueue(execQ, "reducer-config-state-drift-catchup-sweeper", time.Minute)
 	return &projector.ConfigStateDriftCatchUpSweeper{
-		Active:  postgres.NewIngestionStore(execQ),
+		Active:  pgingestion.NewIngestionStore(execQ),
 		Intents: intents,
-		PendingRepoReopens: postgres.RepoReopenPendingDrainer{
+		PendingRepoReopens: pgingestion.RepoReopenPendingDrainer{
 			Database: execQ,
 			Trigger: postgres.ConfigStateDriftRuntimeTrigger{
 				Queue:       intents,

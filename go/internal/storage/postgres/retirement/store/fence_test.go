@@ -592,3 +592,12 @@ func TestFenceAcquireRowAndAdvisoryLockErrorsAndRetries(t *testing.T) {
 		}
 	})
 }
+
+func TestExposedFencePrecheckQueriesTargetExpectedTables(t *testing.T) {
+	t.Parallel()
+
+	if !strings.Contains(FencePrecheckGenerationsQuery, "scope_generations") ||
+		!strings.Contains(FencePrecheckReducerRowsQuery, "fact_work_items") {
+		t.Fatal("exposed fence precheck queries missing expected tables")
+	}
+}

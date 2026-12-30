@@ -18,6 +18,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -36,7 +37,13 @@ const driftRuntimeTriggerReason = "runtime_state_snapshot_activation_trigger"
 // enqueues for telemetry purposes (issue #5593) — distinguishes them from
 // driftIntentSourceSystem (bootstrap Phase 3.5) on the shared
 // CorrelationDriftIntentsEnqueued counter.
-const driftRuntimeTriggerSourceSystem = "ingester_runtime_trigger"
+const (
+	driftIntentReason               = pgshared.DriftIntentReasonBootstrap
+	driftIntentSourceSystem         = pgshared.DriftIntentSourceSystemBootstrap
+	driftRuntimeTriggerSourceSystem = pgshared.DriftRuntimeTriggerSourceSystem
+)
+
+var recordDriftEnqueueCounter = pgshared.RecordDriftEnqueueCounter
 
 // ConfigStateDriftRuntimeTrigger implements projectorqueue.ProjectorQueue's
 // ConfigStateDriftTrigger by enqueueing one config_state_drift reducer

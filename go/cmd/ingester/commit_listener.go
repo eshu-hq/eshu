@@ -21,8 +21,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/commitfacts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
-	pgstorage "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow/claimplane"
 	"github.com/eshu-hq/eshu/go/internal/workflow/component"
@@ -302,8 +302,8 @@ func buildCommitListenerMux(
 		cfg.claimPlaneURL,
 		&http.Client{Timeout: commitListenerClaimPlaneTimeout},
 	)
-	store := pgstorage.NewIngestionStore(database)
-	store.ClaimPlane = &pgstorage.ClaimPlaneFence{Pinner: planeClient}
+	store := pgingestion.NewIngestionStore(database)
+	store.ClaimPlane = &pgingestion.ClaimPlaneFence{Pinner: planeClient}
 	store.Logger = logger
 	store.Instruments = instruments
 	return newCommitListenerMux(

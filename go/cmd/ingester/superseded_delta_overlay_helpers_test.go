@@ -37,6 +37,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -128,7 +129,7 @@ type overlayHarness struct {
 	t        *testing.T
 	sqlDB    *sql.DB
 	pgDB     postgres.SQLDB
-	store    postgres.IngestionStore
+	store    pgingestion.IngestionStore
 	driver   neo4jdriver.DriverWithContext
 	database string
 	repo     repositoryidentity.Metadata
@@ -180,7 +181,7 @@ func newOverlayHarness(ctx context.Context, t *testing.T, dsn string) *overlayHa
 		"ESHU_NEO4J_DATABASE": database, "ESHU_PROJECTOR_WORKERS": "1",
 	}
 	h := &overlayHarness{
-		t: t, sqlDB: sqlDB, pgDB: pgDB, store: postgres.NewIngestionStore(pgDB),
+		t: t, sqlDB: sqlDB, pgDB: pgDB, store: pgingestion.NewIngestionStore(pgDB),
 		driver: driver, database: database, repo: repo, seq: time.Now().UTC().Add(-time.Hour),
 		getenv: func(key string) string { return env[key] },
 		gens:   map[string]scope.ScopeGeneration{},

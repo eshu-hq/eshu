@@ -25,6 +25,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/obligation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
 
@@ -41,7 +42,7 @@ import (
 // and completes.
 func TestActivationObligationInapplicableCollisionLoserLive(t *testing.T) {
 	ctx, database := openActivationObligationProofDB(t, "activation_collision")
-	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
+	store := pgingestion.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.SkipRelationshipBackfill = true
 	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-collision-projector", time.Minute)
 	for _, r := range []struct {
@@ -65,7 +66,7 @@ func TestActivationObligationInapplicableCollisionLoserLive(t *testing.T) {
 		if !mapped {
 			return fmt.Errorf("owed partition %s/%s: %w", work.ScopeID, work.GenerationID, obligation.ErrInapplicable)
 		}
-		return postgres.NewIngestionStore(postgres.SQLDB{DB: database}).RunDeferredRelationshipMaintenance(ctx, nil, nil)
+		return pgingestion.NewIngestionStore(postgres.SQLDB{DB: database}).RunDeferredRelationshipMaintenance(ctx, nil, nil)
 	}}
 	runner := newLiveActivationRunner(database, maintainer, 300*time.Millisecond)
 	if _, err := runner.RunOnce(ctx); err != nil {
@@ -118,7 +119,7 @@ func openActivationObligationProofDB(t *testing.T, prefix string) (context.Conte
 	return ctx, database
 }
 
-func commitActivationRepository(t *testing.T, ctx context.Context, store postgres.IngestionStore,
+func commitActivationRepository(t *testing.T, ctx context.Context, store pgingestion.IngestionStore,
 	envelope facts.Envelope, repoID string,
 ) {
 	t.Helper()

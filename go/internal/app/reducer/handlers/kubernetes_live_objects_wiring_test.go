@@ -15,6 +15,7 @@ import (
 	cyphertopology "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes/topology"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	pgkubernetes "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -54,8 +55,8 @@ func TestBuildReducerKubernetesHandlersWiresCorrelationReopenRecorder(t *testing
 	t.Parallel()
 
 	handlers := BuildKubernetesHandlers(postgres.SQLDB{}, &postgres.FactStore{}, appgraph.CanonicalWriters{}, nil, &telemetry.Instruments{})
-	if _, ok := handlers.KubernetesCorrelationReopenRecorder.(postgres.IngestionStore); !ok {
-		t.Fatalf("KubernetesCorrelationReopenRecorder = %T, want postgres.IngestionStore", handlers.KubernetesCorrelationReopenRecorder)
+	if _, ok := handlers.KubernetesCorrelationReopenRecorder.(pgingestion.IngestionStore); !ok {
+		t.Fatalf("KubernetesCorrelationReopenRecorder = %T, want pgingestion.IngestionStore", handlers.KubernetesCorrelationReopenRecorder)
 	}
 }
 
@@ -108,8 +109,8 @@ func TestBuildReducerKubernetesHandlersWiresTopologyBridges(t *testing.T) {
 	if _, ok := bridges.ReopenEpochProber.(*postgres.FactStore); !ok {
 		t.Fatalf("ReopenEpochProber = %T, want *postgres.FactStore", bridges.ReopenEpochProber)
 	}
-	if _, ok := bridges.ReopenEpochRecorder.(postgres.IngestionStore); !ok {
-		t.Fatalf("ReopenEpochRecorder = %T, want postgres.IngestionStore", bridges.ReopenEpochRecorder)
+	if _, ok := bridges.ReopenEpochRecorder.(pgingestion.IngestionStore); !ok {
+		t.Fatalf("ReopenEpochRecorder = %T, want pgingestion.IngestionStore", bridges.ReopenEpochRecorder)
 	}
 	if got, ok := bridges.BridgeWriter.(*cyphertopology.GraphWriter); !ok || got != writers.KubernetesTopology {
 		t.Fatalf("BridgeWriter = %T, want the canonical topology writer", bridges.BridgeWriter)

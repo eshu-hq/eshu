@@ -13,6 +13,7 @@ import (
 	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -127,7 +128,7 @@ func TestWorkflowControlStoreIntegrationReconcileWorkflowRunsTerminalDeadLetterB
 
 	// Publish every required phase except workload_materialization: its
 	// reducer intent dead-lettered terminally and will never publish.
-	phaseStore := postgres.NewGraphProjectionPhaseStateStore(postgres.SQLDB{DB: db})
+	phaseStore := phase.NewGraphProjectionPhaseStateStore(postgres.SQLDB{DB: db})
 	if err := phaseStore.Upsert(ctx, []gpphase.PhaseState{
 		{
 			Key: gpphase.PhaseKey{

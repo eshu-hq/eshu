@@ -23,6 +23,7 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
@@ -90,7 +91,7 @@ func newImpactFamily(t *testing.T) *impactFamily {
 // maintainer's setting, so no scope is marked dirty afterwards).
 func (f *impactFamily) seed() {
 	f.t.Helper()
-	committer := postgres.NewIngestionStore(postgres.SQLDB{DB: f.db})
+	committer := pgingestion.NewIngestionStore(postgres.SQLDB{DB: f.db})
 	for _, relative := range impactdigest.Cassettes {
 		path, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "testdata", "cassettes", relative))
 		if err != nil {

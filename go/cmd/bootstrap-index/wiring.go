@@ -33,6 +33,7 @@ import (
 	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
 	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -174,7 +175,7 @@ func buildBootstrapProjector(
 			WithConfigArtifactDeriver(configArtifactDeriver).
 			WithConfigArtifactTracer(tracer),
 		IntentWriter:                  reducerQueue,
-		PhasePublisher:                postgres.NewGraphProjectionPhaseStateStore(instrumentedDB),
+		PhasePublisher:                phase.NewGraphProjectionPhaseStateStore(instrumentedDB),
 		RepairQueue:                   postgres.NewGraphProjectionPhaseRepairQueueStore(instrumentedDB),
 		PackageRegistryIdentityLocker: lockstore.PackageRegistryIdentityLocker{DB: instrumentedDB},
 		Tracer:                        tracer,

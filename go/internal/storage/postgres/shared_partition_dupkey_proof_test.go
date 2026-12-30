@@ -36,7 +36,7 @@ func TestDeferredBackfillSharedScopeGenerationPublishesOneRowPerPartition(t *tes
 
 	ctx := context.Background()
 	db := openSharedPartitionDupKeySchema(t, ctx, dsn)
-	store := NewIngestionStore(SQLDB{DB: db})
+	store := NewIngestionStoreWithMaintenanceConfig(SQLDB{DB: db}, 1, 1)
 	store.SkipRelationshipBackfill = true
 	now := time.Date(2026, time.August, 15, 9, 0, 0, 0, time.UTC)
 	store.Now = func() time.Time { return now }
@@ -55,11 +55,6 @@ func TestDeferredBackfillSharedScopeGenerationPublishesOneRowPerPartition(t *tes
 			t.Fatalf("%s missing from active repository generations: %+v", repoID, repoGenerations)
 		}
 	}
-
-	// One repository per batch, so the shared partition is assembled from two
-	// separate committed batches before the fan-in publishes it once.
-	store.maintenanceBatchSize = 1
-	store.maintenanceWorkers = 1
 
 	if err := store.BackfillAllRelationshipEvidence(ctx, nil, nil); err != nil {
 		t.Fatalf("BackfillAllRelationshipEvidence() error = %v, want nil", err)
@@ -82,16 +77,13 @@ func TestDeferredBackfillDistinctScopesPublishOneRowEach(t *testing.T) {
 
 	ctx := context.Background()
 	db := openSharedPartitionDupKeySchema(t, ctx, dsn)
-	store := NewIngestionStore(SQLDB{DB: db})
+	store := NewIngestionStoreWithMaintenanceConfig(SQLDB{DB: db}, 1, 1)
 	store.SkipRelationshipBackfill = true
 	now := time.Date(2026, time.August, 15, 9, 0, 0, 0, time.UTC)
 	store.Now = func() time.Time { return now }
 
 	commitSharedPartitionRepositories(t, ctx, store, "scope-gamma", "gen-gamma", []string{"repo-gamma"}, now)
 	commitSharedPartitionRepositories(t, ctx, store, "scope-delta", "gen-delta", []string{"repo-delta"}, now.Add(time.Minute))
-
-	store.maintenanceBatchSize = 1
-	store.maintenanceWorkers = 1
 
 	if err := store.BackfillAllRelationshipEvidence(ctx, nil, nil); err != nil {
 		t.Fatalf("BackfillAllRelationshipEvidence() error = %v, want nil", err)

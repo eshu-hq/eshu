@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
@@ -194,14 +196,14 @@ func TestScanRelationshipReferenceMarkersHandlesInMemoryTypedShapesAndMapKeys(t 
 	cases := []struct {
 		name    string
 		payload map[string]any
-		check   func(t *testing.T, row relationshipReferenceCandidateKeyRow)
+		check   func(t *testing.T, row factkeys.RelationshipReferenceCandidateKeyRow)
 	}{
 		{
 			name: "typed string slice with kind application",
 			payload: map[string]any{
 				"lines": []string{"apiVersion: argoproj.io/v1alpha1", "kind: Application"},
 			},
-			check: func(t *testing.T, row relationshipReferenceCandidateKeyRow) {
+			check: func(t *testing.T, row factkeys.RelationshipReferenceCandidateKeyRow) {
 				if !row.UMKindApplication {
 					t.Fatalf("UMKindApplication = false, want true for []string")
 				}
@@ -215,7 +217,7 @@ func TestScanRelationshipReferenceMarkersHandlesInMemoryTypedShapesAndMapKeys(t 
 					"kind: Application": "yes",
 				},
 			},
-			check: func(t *testing.T, row relationshipReferenceCandidateKeyRow) {
+			check: func(t *testing.T, row factkeys.RelationshipReferenceCandidateKeyRow) {
 				if !row.UMArtifactArgoCD || !row.UMKindApplication {
 					t.Fatalf("got UMArtifactArgoCD=%v UMKindApplication=%v, want true/true",
 						row.UMArtifactArgoCD, row.UMKindApplication)
@@ -231,7 +233,7 @@ func TestScanRelationshipReferenceMarkersHandlesInMemoryTypedShapesAndMapKeys(t 
 					"flux_git_repositories":  []map[string]any{{"url": "https://github.com/acme/app"}},
 				},
 			},
-			check: func(t *testing.T, row relationshipReferenceCandidateKeyRow) {
+			check: func(t *testing.T, row factkeys.RelationshipReferenceCandidateKeyRow) {
 				if !row.UMArgoCDApplications || !row.UMArgoCDApplicationsets || !row.UMFluxGitRepositories || !row.FluxGitNonEmpty {
 					t.Fatalf("got apps=%v appsets=%v flux=%v fluxNonEmpty=%v, want all true",
 						row.UMArgoCDApplications, row.UMArgoCDApplicationsets, row.UMFluxGitRepositories, row.FluxGitNonEmpty)
@@ -243,7 +245,7 @@ func TestScanRelationshipReferenceMarkersHandlesInMemoryTypedShapesAndMapKeys(t 
 			payload: map[string]any{
 				"kind: Application": true,
 			},
-			check: func(t *testing.T, row relationshipReferenceCandidateKeyRow) {
+			check: func(t *testing.T, row factkeys.RelationshipReferenceCandidateKeyRow) {
 				if !row.UMKindApplication {
 					t.Fatalf("UMKindApplication = false, want true for map[string]any key")
 				}

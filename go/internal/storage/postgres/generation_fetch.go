@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
 // generationFetchPageSize bounds one generation-fact page (#11432). It
@@ -113,7 +114,7 @@ func (s FactStore) listFactsGeneration(
 	generationID string,
 ) ([]facts.Envelope, error) {
 	var loaded []facts.Envelope
-	err := withReadOnlyRepeatableRead(ctx, s.database, func(queryer db.Queryer) error {
+	err := pgshared.WithReadOnlyRepeatableRead(ctx, s.database, func(queryer db.Queryer) error {
 		timeoutRows, err := queryer.QueryContext(ctx, setGenerationFetchTimeoutQuery,
 			fmt.Sprintf("%dms", generationFetchPageTimeout.Milliseconds()))
 		if err != nil {

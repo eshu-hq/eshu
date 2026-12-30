@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
@@ -252,7 +254,7 @@ func TestReducerSupersededNullActiveEvalPlanQualAndConcurrencyLive(t *testing.T)
 			db2 := openReducerFairnessClaimerDB(t, ctx, targetDSN)
 			sweepDone := make(chan error, 1)
 			go func() {
-				blockingSweep := "WITH " + reducerClaimReadinessCTEs() + "," +
+				blockingSweep := "WITH " + pgshared.ReducerClaimReadinessCTEs() + "," +
 					supersedeInactiveReducerGenerationsCTE +
 					"SELECT count(*) FROM superseded_stale_reducer_generations"
 				var n int

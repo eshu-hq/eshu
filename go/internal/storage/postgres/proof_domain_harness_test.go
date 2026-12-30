@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
@@ -391,7 +393,7 @@ func (database *proofDomainDB) QueryContext(_ context.Context, query string, arg
 			}
 		}
 		return newProofRows(nil), nil
-	case query == successorGuardCountQuery:
+	case query == pgshared.SuccessorGuardCountQuery:
 		// The destructive-successor guard's prior counts (#8750): collector
 		// rows (reducer_ kinds excluded), all rows, and file rows. Matched by identity
 		// with the production constant for the same reason as countFactsQuery
@@ -462,7 +464,7 @@ func (database *proofDomainDB) QueryContext(_ context.Context, query string, arg
 			return nil, err
 		}
 		return newProofRows([][]any{{int64(1)}}), nil
-	case query == sourceClaimableSignalQuery || query == sourceBackpressureLatchQuery:
+	case query == pgshared.SourceClaimableSignalQuery || query == pgshared.SourceBackpressureLatchQuery:
 		// The proof domain seeds no source pacing state (#10882): the
 		// status section reads as absent. This arm precedes the claim arm
 		// because the signal query also names the reducer stage.

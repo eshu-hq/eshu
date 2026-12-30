@@ -23,12 +23,14 @@ import (
 	"testing"
 	"time"
 
+	factstreaming "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/streaming"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
 // ownerGuardPreSuffix is the shipped suffix without the #11203 clause.
 func ownerGuardPreSuffix() string {
-	return strings.Replace(upsertFactBatchSuffixReturningFactID, factOwnerGuardClause, "", 1)
+	return strings.Replace(factstreaming.UpsertFactBatchSuffixReturningFactID, factstreaming.FactOwnerGuardClause, "", 1)
 }
 
 // ownerGuardPreDiscriminator is the pre-#11203 selectUnchangedFactIDs WHERE
@@ -57,7 +59,7 @@ WHERE f.fact_kind IS NOT DISTINCT FROM v.fact_kind
 // ownerGuardPreClassified is the pre-#11203 upsertFactBatchReturningAccepted:
 // the unowned upsert, then the unowned discriminator for RETURNING-absent ids.
 func ownerGuardPreClassified(ctx context.Context, store SQLDB, batch []facts.Envelope) (int, error) {
-	query, args, err := buildUpsertFactBatchQuery(ownerGuardPreSuffix(), batch)
+	query, args, err := factstreaming.BuildUpsertFactBatchQuery(ownerGuardPreSuffix(), batch)
 	if err != nil {
 		return 0, err
 	}
@@ -94,8 +96,8 @@ func ownerGuardPreClassified(ctx context.Context, store SQLDB, batch []facts.Env
 		o := n * 13
 		fmt.Fprintf(&values, "($%d::text, $%d::text, $%d::text, $%d::text, $%d::text, $%d::bigint, $%d::text, $%d::text, $%d::text, $%d::text, $%d::text, $%d::boolean, $%d::jsonb)",
 			o+1, o+2, o+3, o+4, o+5, o+6, o+7, o+8, o+9, o+10, o+11, o+12, o+13)
-		dargs = append(dargs, e.FactID, g.factKind, g.stableFactKey, g.schemaVersion, g.collectorKind, g.fencingToken,
-			g.sourceConfidence, g.sourceSystem, g.sourceFactKey, g.sourceURI, g.sourceRecordID, g.isTombstone, g.payloadJSON)
+		dargs = append(dargs, e.FactID, g.FactKind, g.StableFactKey, g.SchemaVersion, g.CollectorKind, g.FencingToken,
+			g.SourceConfidence, g.SourceSystem, g.SourceFactKey, g.SourceURI, g.SourceRecordID, g.IsTombstone, g.PayloadJSON)
 		n++
 	}
 	res, err := store.QueryContext(ctx, fmt.Sprintf(ownerGuardPreDiscriminator, values.String()), dargs...)
@@ -147,9 +149,9 @@ func TestFactOwnerGuardExplainLive(t *testing.T) {
 	}
 	type explainShape struct{ name, suffix string }
 	pre := explainShape{"pre", ownerGuardPreSuffix()}
-	post := explainShape{"post", upsertFactBatchSuffixReturningFactID}
+	post := explainShape{"post", factstreaming.UpsertFactBatchSuffixReturningFactID}
 	for _, shape := range []explainShape{pre, post, pre, post} {
-		query, args, err := buildUpsertFactBatchQuery(shape.suffix, ownerGuardBatch("", rows, "scope-x", "gen-x", now.Add(time.Hour), "changed"))
+		query, args, err := factstreaming.BuildUpsertFactBatchQuery(shape.suffix, ownerGuardBatch("", rows, "scope-x", "gen-x", now.Add(time.Hour), "changed"))
 		if err != nil {
 			t.Fatalf("build: %v", err)
 		}
@@ -218,7 +220,7 @@ func TestFactOwnerGuardCostMixesLive(t *testing.T) {
 
 	post := func(batch []facts.Envelope) error {
 		_, _, err := upsertFactBatchClassified(ctx, store, batch)
-		var conflict *FactIDOwnerConflictError
+		var conflict *factstreaming.FactIDOwnerConflictError
 		if err != nil && !errors.As(err, &conflict) {
 			return err
 		}

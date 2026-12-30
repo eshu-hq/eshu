@@ -25,7 +25,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
@@ -34,23 +34,23 @@ var probeNow = time.Date(2026, time.November, 29, 12, 0, 0, 0, time.UTC)
 
 // newProbeStore builds the root store over database with the given batch
 // size and one worker, so batches commit in repository order.
-func newProbeStore(database *probeDB, batchSize int) postgres.IngestionStore {
-	store := postgres.NewIngestionStoreWithMaintenanceConfig(database, batchSize, 1)
+func newProbeStore(database *probeDB, batchSize int) pgingestion.IngestionStore {
+	store := pgingestion.NewIngestionStoreWithMaintenanceConfig(database, batchSize, 1)
 	store.Now = func() time.Time { return probeNow }
 	return store
 }
 
-func probeOwed(partitions ...int) []postgres.OwedPartition {
-	owed := make([]postgres.OwedPartition, 0, len(partitions))
+func probeOwed(partitions ...int) []pgingestion.OwedPartition {
+	owed := make([]pgingestion.OwedPartition, 0, len(partitions))
 	for _, i := range partitions {
-		owed = append(owed, postgres.OwedPartition{ScopeID: probeScope(i), GenerationID: probeGen(i)})
+		owed = append(owed, pgingestion.OwedPartition{ScopeID: probeScope(i), GenerationID: probeGen(i)})
 	}
 	return owed
 }
 
 // runProbePass runs targeted pass n over owed and fails the test unless its
 // error matches wantErr.
-func runProbePass(t *testing.T, store postgres.IngestionStore, database *probeDB, n int, wantErr bool, logs *logging.Buffer, owed []postgres.OwedPartition) {
+func runProbePass(t *testing.T, store pgingestion.IngestionStore, database *probeDB, n int, wantErr bool, logs *logging.Buffer, owed []pgingestion.OwedPartition) {
 	t.Helper()
 	database.setPass(n)
 	_, err := store.RunDeferredRelationshipMaintenanceForPartitions(context.Background(), nil, nil, owed)

@@ -88,10 +88,10 @@ var waitingWakeCensusRegistry = map[string]wakeCensusEntry{
 	},
 
 	// --- phase_committed (coarse + exact, #11104/#11250) ---
-	"graph_projection_phase_state.go:Upsert": {
+	"phase/store.go:Upsert": {
 		class: wakeCensusCallerOwnedTx,
 		reason: "runs on s.database: pool-backed callers commit upsertGraphProjectionPhaseStateBatch before the " +
-			"wake statements run; the sole tx-backed caller (ingestion_backfill_seam.go -> backfill/fanin.go) " +
+			"wake statements run; the sole tx-backed caller (ingestion/backfill_seam.go -> backfill/fanin.go) " +
 			"re-wakes both coarse and exact waits via reducerqueue.WakePhaseWaitsAfterCommit after tx.Commit " +
 			"(enforced by TestWaitingWakeCallerOwnedTxPhaseStoreAudit)",
 	},
@@ -138,7 +138,7 @@ func TestWaitingWakeCensus(t *testing.T) {
 	// strip that prefix back off the parsed keys to keep the registry keys
 	// (paths relative to the postgres root) unchanged.
 	pgRoot := filepath.Join("..", "..")
-	raw := wakeCensusParseSources(t, pgRoot, filepath.Join(pgRoot, "queue", "projector"), filepath.Join(pgRoot, "queue", "reducer"), filepath.Join(pgRoot, "supply", "winners"))
+	raw := wakeCensusParseSources(t, pgRoot, filepath.Join(pgRoot, "phase"), filepath.Join(pgRoot, "queue", "projector"), filepath.Join(pgRoot, "queue", "reducer"), filepath.Join(pgRoot, "supply", "winners"))
 	files := make(map[string]*ast.File, len(raw))
 	for path, file := range raw {
 		files[strings.TrimPrefix(path, "../../")] = file
@@ -149,10 +149,10 @@ func TestWaitingWakeCensus(t *testing.T) {
 }
 
 // TestWaitingWakeCallerOwnedTxPhaseStoreAudit enforces the caller-owned-tx
-// contract for postgres.GraphProjectionPhaseStateStore (#11250):
-//  1. ingestion_backfill_seam.go is the sole non-test caller of
-//     postgres.NewTxGraphProjectionPhaseStateStore across go/;
-//  2. ingestion_backfill_seam.go wires reducerqueue.WakePhaseWaitsAfterCommit to
+// contract for phase.GraphProjectionPhaseStateStore (#11250):
+//  1. ingestion/backfill_seam.go is the sole non-test caller of
+//     phase.NewTxGraphProjectionPhaseStateStore across go/;
+//  2. ingestion/backfill_seam.go wires reducerqueue.WakePhaseWaitsAfterCommit to
 //     reducerqueue.WakePhaseWaitsAfterCommit (covering both coarse and exact phase waits);
 //  3. backfill/fanin.go:publishDeferredBackfillPartition invokes
 //     reducerqueue.WakePhaseWaitsAfterCommit after tx.Commit().
@@ -179,7 +179,7 @@ func TestWaitingWakeCallerOwnedTxPhaseStoreAudit(t *testing.T) {
 			return relErr
 		}
 		rel = filepath.ToSlash(rel)
-		if rel == "internal/storage/postgres/graph_projection_phase_state.go" {
+		if rel == "internal/storage/postgres/phase/store.go" {
 			return nil
 		}
 		txCallers = append(txCallers, rel)
@@ -188,14 +188,14 @@ func TestWaitingWakeCallerOwnedTxPhaseStoreAudit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("walk go/: %v", err)
 	}
-	wantCaller := "internal/storage/postgres/ingestion_backfill_seam.go"
+	wantCaller := "internal/storage/postgres/ingestion/backfill_seam.go"
 	if len(txCallers) != 1 || txCallers[0] != wantCaller {
 		t.Fatalf("NewTxGraphProjectionPhaseStateStore callers = %q, want only [%s]; register any new tx-backed phase publisher with a post-commit coarse+exact re-wake (#11250)",
 			txCallers, wantCaller)
 	}
-	seamBody, err := os.ReadFile(filepath.Join("..", "..", "ingestion_backfill_seam.go"))
+	seamBody, err := os.ReadFile(filepath.Join("..", "..", "ingestion", "backfill_seam.go"))
 	if err != nil {
-		t.Fatalf("read ingestion_backfill_seam.go: %v", err)
+		t.Fatalf("read ingestion/backfill_seam.go: %v", err)
 	}
 	if !strings.Contains(string(seamBody), "reducerqueue.WakePhaseWaitsAfterCommit(ctx, s.database, s.Instruments, rows)") {
 		t.Fatal("ingestion_backfill_seam.go must wire reducerqueue.WakePhaseWaitsAfterCommit to reducerqueue.WakePhaseWaitsAfterCommit (coarse + exact, #11250)")

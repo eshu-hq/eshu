@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	pgphase "github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
+
 	crossrepo "github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
@@ -194,7 +196,7 @@ func TestRepoDependencyRunsOnFenceComposesQueuePhaseAndProjectionLive(t *testing
 			if err := intentsstore.NewSharedIntentAcceptanceWriter(SQLDB{DB: database}).UpsertIntents(ctx, []sharedintent.Row{row}); err != nil {
 				t.Fatalf("seed RUNS_ON intent: %v", err)
 			}
-			phaseStore := NewGraphProjectionPhaseStateStore(SQLDB{DB: database})
+			phaseStore := pgphase.NewGraphProjectionPhaseStateStore(SQLDB{DB: database})
 			legacyKey := gpphase.PhaseKey{ScopeID: scopeID, AcceptanceUnitID: repoID, SourceRunID: generationID, GenerationID: generationID, Keyspace: gpphase.KeyspaceServiceUID}
 			if err := phaseStore.Upsert(ctx, []gpphase.PhaseState{{Key: legacyKey, Phase: gpphase.PhaseWorkloadMaterialization, CommittedAt: now, UpdatedAt: now}}); err != nil {
 				t.Fatalf("seed stale workload phase: %v", err)
@@ -317,7 +319,7 @@ func causalFenceRunner(database *sql.DB, queue reducerqueue.ReducerQueue, writer
 		AcceptanceUnitGate:              NewRepoDependencyAcceptanceUnitGate(SQLDB{DB: database}),
 		EdgeWriter:                      writer,
 		WorkloadMaterializationReplayer: queue,
-		WorkloadReadinessPrefetch:       NewGraphProjectionReadinessPrefetch(SQLDB{DB: database}),
+		WorkloadReadinessPrefetch:       pgphase.NewGraphProjectionReadinessPrefetch(SQLDB{DB: database}),
 		AcceptedGen:                     NewAcceptedGenerationLookup(SQLDB{DB: database}),
 		AcceptedGenPrefetch:             NewAcceptedGenerationPrefetch(SQLDB{DB: database}),
 		Config: dependency.RepoDependencyProjectionRunnerConfig{

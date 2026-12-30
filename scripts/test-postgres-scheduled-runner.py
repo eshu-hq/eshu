@@ -481,6 +481,11 @@ class ScheduledRunnerTest(unittest.TestCase):
     def test_disposable_storage_group_timeout_is_10m(self) -> None:
         self.assertEqual(MODULE.GROUP_TIMEOUTS.get("disposable_storage"), "10m")
 
+    def test_fanout_ingestion_group_timeout_and_selector(self) -> None:
+        self.assertEqual(MODULE.GROUP_TIMEOUTS.get("fanout_ingestion"), "15m")
+        sel = MODULE.group_selector(MODULE.load_inventory(), "fanout_ingestion")
+        self.assertIn("TestCorrelationReopenPerDrainCostProof", sel)
+
 
 if __name__ == "__main__":
     unittest.main()

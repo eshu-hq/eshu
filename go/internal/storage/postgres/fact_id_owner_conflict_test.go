@@ -17,14 +17,16 @@ import (
 	"strings"
 	"testing"
 
+	factstreaming "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/streaming"
+
 	"go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-func ownerConflictFixtures() []factIDOwnerConflict {
-	return []factIDOwnerConflict{
+func ownerConflictFixtures() []factstreaming.FactIDOwnerConflict {
+	return []factstreaming.FactIDOwnerConflict{
 		{FactID: "f1", FactKind: "k", IncomingScopeID: "b", IncomingGenerationID: "gb", StoredScopeID: "a", StoredGenerationID: "ga"},
 		{FactID: "f2", FactKind: "k", IncomingScopeID: "a", IncomingGenerationID: "g2", StoredScopeID: "a", StoredGenerationID: "g1"},
 		{FactID: "f3", FactKind: "k", IncomingScopeID: "b", IncomingGenerationID: "gb", StoredScopeID: "a", StoredGenerationID: "ga"},
@@ -41,7 +43,7 @@ func TestFactIDOwnerConflictErrorSplitsReasonsAndBoundsSamples(t *testing.T) {
 	if err.Count != 3 || err.ByReason["scope"] != 2 || err.ByReason["generation"] != 1 || len(err.ByReason) != 2 {
 		t.Fatalf("error = %+v, want 3 conflicts split scope=2 generation=1", err)
 	}
-	var target *FactIDOwnerConflictError
+	var target *factstreaming.FactIDOwnerConflictError
 	if !errors.As(fmt.Errorf("persist: %w", err), &target) || target != err {
 		t.Fatal("errors.As does not recover the typed error through a wrap")
 	}
@@ -49,12 +51,12 @@ func TestFactIDOwnerConflictErrorSplitsReasonsAndBoundsSamples(t *testing.T) {
 		t.Fatalf("Error() = %q, want the closed reason and the first fact id", err.Error())
 	}
 
-	many := make([]factIDOwnerConflict, 0, 100)
+	many := make([]factstreaming.FactIDOwnerConflict, 0, 100)
 	for i := 0; i < 100; i++ {
-		many = append(many, factIDOwnerConflict{FactID: fmt.Sprintf("f%d", i), IncomingScopeID: "b", StoredScopeID: "a"})
+		many = append(many, factstreaming.FactIDOwnerConflict{FactID: fmt.Sprintf("f%d", i), IncomingScopeID: "b", StoredScopeID: "a"})
 	}
 	bounded := newFactIDOwnerConflictError("b", "gb", many)
-	if bounded.Count != 100 || len(bounded.Samples) != factOwnerConflictSampleCap || factOwnerConflictSampleCap != 10 {
+	if bounded.Count != 100 || len(bounded.Samples) != factstreaming.FactOwnerConflictSampleCap || factstreaming.FactOwnerConflictSampleCap != 10 {
 		t.Fatalf("bounded = %d conflicts, %d samples; want 100 and 10", bounded.Count, len(bounded.Samples))
 	}
 }
@@ -157,8 +159,7 @@ func TestUpsertFactBatchHasNoProductionCaller(t *testing.T) {
 	}
 	root := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(file)))) // .../go
 	allowed := map[string]bool{
-		"internal/storage/postgres/facts.go":           true,
-		"internal/storage/postgres/facts_streaming.go": true,
+		"internal/storage/postgres/facts.go": true,
 	}
 	needles := []string{"UpsertFacts(", "upsertFacts(", "upsertFactBatch("}
 	scanned := 0
@@ -201,7 +202,7 @@ func TestUpsertFactBatchHasNoProductionCaller(t *testing.T) {
 // and EXPLAIN rely on: removing the clause must change the statement.
 func TestFactOwnerGuardPreStatementIsDerived(t *testing.T) {
 	t.Parallel()
-	if ownerGuardPreSuffix() == upsertFactBatchSuffixReturningFactID {
+	if ownerGuardPreSuffix() == factstreaming.UpsertFactBatchSuffixReturningFactID {
 		t.Fatal("factOwnerGuardClause is not part of upsertFactBatchSuffix; the pre-change derivation is a no-op")
 	}
 	if strings.Contains(ownerGuardPreSuffix(), "fact_records.scope_id = EXCLUDED.scope_id") {

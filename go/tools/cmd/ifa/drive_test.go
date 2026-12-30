@@ -225,3 +225,13 @@ func TestRunDispatchesDriveSubcommand(t *testing.T) {
 		t.Errorf("error = %v, want the drive subcommand's -cassette-required error", err)
 	}
 }
+
+func TestRunDriveCommandRejectsInvalidFromFactsFlagCombination(t *testing.T) {
+	t.Parallel()
+
+	var stdout, stderr bytes.Buffer
+	err := runDriveCommand(context.Background(), []string{"-from-facts", "-facts-source-dsn", "postgres://a", "-postgres-dsn", "postgres://a"}, &stdout, &stderr)
+	if err == nil || !strings.Contains(err.Error(), "must differ") {
+		t.Fatalf("runDriveCommand(same source/target dsn) = %v, want must differ error", err)
+	}
+}

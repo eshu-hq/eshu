@@ -59,7 +59,7 @@ func publishBackfillPhaseForTest(
 	scopeID, genID string,
 ) error {
 	part := backfill.ScopeGenerationPartition{ScopeID: scopeID, GenerationID: genID}
-	published, err := store.backfillStore().PublishDeferredBackfillPartitions(
+	published, err := store.BackfillStore().PublishDeferredBackfillPartitions(
 		ctx,
 		map[backfill.ScopeGenerationPartition][]string{part: {"repo-" + scopeID}},
 		nil, "", 1, nil,

@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -54,14 +56,14 @@ func replaceExactCount(src, old, replacement string, wantCount int, label string
 
 func swapReadinessGatesToLegacy(query, prefix string) (string, error) {
 	replacements := [][3]string{
-		{reducerClaimReadinessCTEs(), reducerClaimReadinessRequirementsCTE(), prefix + " readiness CTE"},
+		{pgshared.ReducerClaimReadinessCTEs(), pgshared.ReducerClaimReadinessRequirementsCTE(), prefix + " readiness CTE"},
 		{
-			reducerClaimReadinessGateSQL("stale", "supersede_readiness_req", "supersede_readiness_phase"),
+			pgshared.ReducerClaimReadinessGateSQL("stale", "supersede_readiness_req", "supersede_readiness_phase"),
 			legacyReadinessGateSQL("stale", "stale.generation_id", "supersede_readiness_req", "supersede_readiness_phase"),
 			prefix + " stale own-gen gate",
 		},
 		{
-			reducerClaimReadinessGateForGenerationSQL("stale", "scope.active_generation_id", "supersede_active_readiness_req", "supersede_active_readiness_phase"),
+			pgshared.ReducerClaimReadinessGateForGenerationSQL("stale", "scope.active_generation_id", "supersede_active_readiness_req", "supersede_active_readiness_phase"),
 			legacyReadinessGateSQL("stale", "scope.active_generation_id", "supersede_active_readiness_req", "supersede_active_readiness_phase"),
 			prefix + " stale active-gen gate",
 		},

@@ -24,6 +24,8 @@ import (
 	"testing"
 	"time"
 
+	factstreaming "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/streaming"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
@@ -54,7 +56,7 @@ WHERE fact_records.fencing_token <= EXCLUDED.fencing_token
 
 func execUnguardedFactBatch(t testing.TB, ctx context.Context, store SQLDB, batch []facts.Envelope) {
 	t.Helper()
-	query, args, err := buildUpsertFactBatchQuery(factGuardUnguardedSuffixForBench, batch)
+	query, args, err := factstreaming.BuildUpsertFactBatchQuery(factGuardUnguardedSuffixForBench, batch)
 	if err != nil {
 		t.Fatalf("build unguarded batch query: %v", err)
 	}

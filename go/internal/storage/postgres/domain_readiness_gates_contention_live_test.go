@@ -20,6 +20,8 @@ import (
 	"testing"
 	"time"
 
+	pgphase "github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
+
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -297,7 +299,7 @@ INSERT INTO fact_work_items (
 	}
 
 	publishWavePhases := func(genTag string) error {
-		phaseStore := NewGraphProjectionPhaseStateStore(SQLDB{DB: database})
+		phaseStore := pgphase.NewGraphProjectionPhaseStateStore(SQLDB{DB: database})
 		var rows []gpphase.PhaseState
 		for s := 0; s < scopeCount; s++ {
 			scopeID := fmt.Sprintf("scope-cw-%02d", s)

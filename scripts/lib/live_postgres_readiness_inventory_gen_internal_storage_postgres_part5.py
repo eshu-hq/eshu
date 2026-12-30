@@ -55,24 +55,6 @@ TABLE = {
             "TestRetirementPurgeConfigArtifactAdvisoryLockOrderLive",
             "TestRetirementPurgeServiceMaterializationLockOrderLive",
         ),
-        "go/internal/storage/postgres/repository_retirements_derived_explain_live_test.go": (
-            "TestRetirementDerivedStatementPlansLive",
-        ),
-        "go/internal/storage/postgres/repository_retirements_derived_live_test.go": (
-            "TestRetirementRetiresDerivedScopeLive",
-            "TestRetirementDerivedScopeCapturesWinnersDirtyLive",
-            "TestRetirementFenceBudgetAttributesDerivedScopeLive",
-            "TestRetirementCaptureIncludesDerivedScopeLive",
-        ),
-        "go/internal/storage/postgres/repository_retirements_derived_race_live_test.go": (
-            "TestRetirementRefusesLateDerivedCommitLive",
-            "TestRetirementWaitsForInFlightFirstDerivedCommitLive",
-            "TestRetirementPurgeBusyWhileAckHoldsDerivedScopeLive",
-            "TestRetirementFenceWaitsForLiveDerivedProjectorLeaseLive",
-            "TestRetirementRefusesStaleDerivedAckAfterFenceLive",
-            "TestRetirementDerivedScopeFenceAndPurgeAreIdempotentLive",
-            "TestDerivedCommitAndMaintenanceLeaderDoNotDeadlockLive",
-        ),
         "go/internal/storage/postgres/repository_retirements_go_evidence_contention_live_test.go": (
             "TestGoEvidenceRetirementAndFail40RoundContentionLive",
         ),
@@ -136,9 +118,6 @@ TABLE = {
         "go/internal/storage/postgres/stored_advisory_names_live_test.go": (
             "TestListStoredAdvisoryPackageNamesReturnsDroppedNameLive",
             "TestListStoredAdvisoryPackageNamesChunksTheIDListLive",
-        ),
-        "go/internal/storage/postgres/successor_guard_recheck_plan_live_test.go": (
-            "TestGuardRecheckReadPlansLive",
         ),
         "go/internal/storage/postgres/supply_chain_impact_supports_many_repositories_live_test.go": (
             "TestSupplyChainAdvisoriesForReposManySmallRepositoriesLive",

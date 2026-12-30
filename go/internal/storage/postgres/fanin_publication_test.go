@@ -328,10 +328,8 @@ func TestDeferredBackfillWithholdsPublicationWhenSiblingBatchFails(t *testing.T)
 	// Begin ordinal 2 is the second evidence batch: repo-r0's batch commits,
 	// repo-r1's batch never opens.
 	failing := &failOnNthBeginner{inner: adapter, failOn: 2}
-	store := NewIngestionStore(failing)
+	store := NewIngestionStoreWithMaintenanceConfig(failing, 1, 1)
 	store.Now = func() time.Time { return base }
-	store.maintenanceBatchSize = 1
-	store.maintenanceWorkers = 1
 
 	err := store.BackfillAllRelationshipEvidence(ctx, nil, nil)
 	if err == nil {
@@ -382,10 +380,8 @@ func TestDeferredBackfillWithholdsPublicationWhenSiblingBatchCanceled(t *testing
 	// Fail the third batch to open: batches one and two are already running or
 	// committed, and the rest are cancelled before they start.
 	failing := &failOnNthBeginner{inner: adapter, failOn: 3}
-	store := NewIngestionStore(failing)
+	store := NewIngestionStoreWithMaintenanceConfig(failing, 1, 4)
 	store.Now = func() time.Time { return base }
-	store.maintenanceBatchSize = 1
-	store.maintenanceWorkers = 4
 
 	err := store.BackfillAllRelationshipEvidence(ctx, nil, nil)
 	if err == nil {
@@ -418,10 +414,8 @@ func TestDeferredBackfillPublishesOncePerPartitionAcrossBatches(t *testing.T) {
 
 	adapter := SQLDB{DB: database}
 	counting := &failOnNthBeginner{inner: adapter}
-	store := NewIngestionStore(counting)
+	store := NewIngestionStoreWithMaintenanceConfig(counting, 1, 2)
 	store.Now = func() time.Time { return base }
-	store.maintenanceBatchSize = 1
-	store.maintenanceWorkers = 2
 
 	if err := store.BackfillAllRelationshipEvidence(ctx, nil, nil); err != nil {
 		t.Fatalf("BackfillAllRelationshipEvidence() error = %v, want nil", err)

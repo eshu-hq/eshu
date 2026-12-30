@@ -1,14 +1,17 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2025-2026 eshu-hq -->
+
 # storage/postgres/facts/keys
 
-Explicit deletes for the four per-fact key sidecars that the ingestion key
-writers fill next to `fact_records`:
+Writers, convergence checks, and explicit deletes for the four per-fact key
+sidecars that mirror `fact_records`:
 
 | Table | Owning fact kinds | Writer |
 | --- | --- | --- |
-| `relationship_reference_candidate_keys` | `content`, `file`, `gcp_cloud_relationship` | `refreshRelationshipReferenceCandidateKeys` |
-| `package_manifest_consumption_keys` | git `content_entity` dependency Variables | `refreshPackageManifestConsumptionKeys` |
-| `package_registry_identity_keys` | `package_registry.package` | `refreshPackageRegistryIdentityKeys` |
-| `security_alert_reconciliation_keys` | `security_alert.repository_alert`, `reducer_package_consumption_correlation`, `reducer_supply_chain_impact_finding` | `refreshSecurityAlertReconciliationKeys` |
+| `relationship_reference_candidate_keys` | `content`, `file`, `gcp_cloud_relationship` | `RefreshRelationshipReferenceCandidateKeys` |
+| `package_manifest_consumption_keys` | git `content_entity` dependency Variables | `RefreshPackageManifestConsumptionKeys` / `WritePackageManifestConsumptionKeys` |
+| `package_registry_identity_keys` | `package_registry.package` | `RefreshPackageRegistryIdentityKeys` |
+| `security_alert_reconciliation_keys` | `security_alert.repository_alert`, `reducer_package_consumption_correlation`, `reducer_supply_chain_impact_finding` | `RefreshSecurityAlertReconciliationKeys` |
 
 ## Why this package exists
 
@@ -50,10 +53,25 @@ are now the only thing that removes key rows with their facts.
 
 Callers run the deletes in their own transaction, before the fact delete.
 
-## Performance and evidence
+## Dependencies
 
-Plans stay on each table's `(scope_id, generation_id, fact_id)` partition
-index (migrations 058, 182, 183) at 5% and 20% shares, under stale
-statistics, and under forced generic plans.
- and the live
-proofs in the parent package (`generation_retention_fact_keys_*_test.go`).
+Depends on `array`, `catalog`, `db`, `internal/pgshared`, `facts`,
+`facts/active`, `normalization`, `scope`, and `telemetry`. Never imports root
+`storage/postgres`.
+
+## Telemetry
+
+`RecordPackageManifestNonASCIINames` records non-ASCII manifest path metrics
+via `telemetry.Instruments`.
+
+## Gotchas / invariants
+
+- `Deletes()` returns the tables in lock order: relationship, manifest,
+  registry, security alert. The package key scope rebuild clears manifest then
+  registry keys; the reversed order deadlocks against it.
+- `CheckRetiredKeyBackfillConvergence` verifies convergence of key backfill
+  tables before callers assume complete key coverage.
+- Plans stay on each table's `(scope_id, generation_id, fact_id)` partition
+  index (migrations 058, 182, 183) at 5% and 20% shares, under stale
+  statistics, and under forced generic plans, verified by the live
+  proofs in the parent package (`generation_retention_fact_keys_*_test.go`).

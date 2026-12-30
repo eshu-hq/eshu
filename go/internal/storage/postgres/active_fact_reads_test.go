@@ -125,7 +125,7 @@ func TestIngestionReopenEpochHelpers(t *testing.T) {
 			{FailWith: errors.New("probe boom")},
 		},
 	}
-	ing := IngestionStore{database: q}
+	ing := NewIngestionStore(q)
 	if err := ing.RecordKubernetesCorrelationReopenEpoch(ctx, "scope-1", ts, reducercontract.KubernetesCorrelationReopenEpoch{
 		EpochCount: 2, EpochMaxObservedAt: &ts, EpochFingerprint: "fp-corr",
 	}); err != nil {
@@ -149,7 +149,7 @@ func TestIngestionReopenEpochHelpers(t *testing.T) {
 			fixedRowsAffectedResult{err: errors.New("ra err")},
 		},
 	}
-	ingZero := IngestionStore{database: qZero}
+	ingZero := NewIngestionStore(qZero)
 	if err := ingZero.RecordKubernetesCorrelationReopenEpoch(ctx, "w1", ts, reducercontract.KubernetesCorrelationReopenEpoch{}); !errors.Is(err, reducercontract.ErrExecutionClaimRejected) {
 		t.Fatalf("correlation 0 rows err = %v, want ErrExecutionClaimRejected", err)
 	}
@@ -199,10 +199,10 @@ func TestIngestionReopenEpochHelpers(t *testing.T) {
 	}
 
 	qErr := &fake.ExecQueryer{ExecErrors: []error{errors.New("exec1"), errors.New("exec2")}}
-	if err := (IngestionStore{database: qErr}).RecordKubernetesCorrelationReopenEpoch(ctx, "scope-1", ts, reducercontract.KubernetesCorrelationReopenEpoch{}); err == nil {
+	if err := NewIngestionStore(qErr).RecordKubernetesCorrelationReopenEpoch(ctx, "scope-1", ts, reducercontract.KubernetesCorrelationReopenEpoch{}); err == nil {
 		t.Fatal("expected correlation exec error")
 	}
-	if err := (IngestionStore{database: qErr}).RecordKubernetesTopologyReopenEpoch(ctx, "scope-1", ts, reducercontract.KubernetesTopologyReopenEpoch{}); err == nil {
+	if err := NewIngestionStore(qErr).RecordKubernetesTopologyReopenEpoch(ctx, "scope-1", ts, reducercontract.KubernetesTopologyReopenEpoch{}); err == nil {
 		t.Fatal("expected topology exec error")
 	}
 }

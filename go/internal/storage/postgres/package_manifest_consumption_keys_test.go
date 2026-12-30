@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
@@ -80,7 +82,7 @@ func TestPackageManifestConsumptionKeyRowsHonorReducerAdmission(t *testing.T) {
 		}),
 	})
 
-	want := []packageManifestConsumptionKeyRow{
+	want := []factkeys.PackageManifestConsumptionKeyRow{
 		{
 			FactID:       "accepted",
 			ScopeID:      "git-repository-scope:repository:app",
@@ -107,7 +109,7 @@ func TestRefreshPackageManifestConsumptionKeysReplacesEveryAcceptedFact(t *testi
 	t.Parallel()
 
 	database := &manifestConsumptionExecRecorder{}
-	err := refreshPackageManifestConsumptionKeys(context.Background(), database, []facts.Envelope{
+	err := factkeys.RefreshPackageManifestConsumptionKeys(context.Background(), database, []facts.Envelope{
 		manifestConsumptionTestEnvelope("live", false, map[string]any{
 			"entity_type": "Variable",
 			"repo_id":     "repository:app",
@@ -139,26 +141,6 @@ func TestRefreshPackageManifestConsumptionKeysReplacesEveryAcceptedFact(t *testi
 	}
 	if !strings.Contains(database.execs[1].query, "ON CONFLICT (fact_id, ecosystem, package_name) DO UPDATE SET") {
 		t.Fatalf("second query = %q, want upsert conflict suffix", database.execs[1].query)
-	}
-}
-
-func TestInsertPackageManifestConsumptionKeyBatchWrapsExecError(t *testing.T) {
-	t.Parallel()
-
-	sentinel := errors.New("boom")
-	database := &manifestConsumptionExecRecorder{execErr: sentinel}
-	err := insertPackageManifestConsumptionKeyBatch(context.Background(), database, []packageManifestConsumptionKeyRow{
-		{
-			FactID:       "fact-1",
-			ScopeID:      "scope-1",
-			GenerationID: "gen-1",
-			RepositoryID: "repo-1",
-			Ecosystem:    "npm",
-			PackageName:  "example",
-		},
-	})
-	if !errors.Is(err, sentinel) {
-		t.Fatalf("insertPackageManifestConsumptionKeyBatch() error = %v, want wrapped %v", err, sentinel)
 	}
 }
 

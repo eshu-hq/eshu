@@ -51,48 +51,6 @@ func baselineIndexDefinitionForTest(t *testing.T, indexName string) Definition {
 	return Definition{}
 }
 
-// baselineTableDefinitionForTest extracts one CREATE TABLE statement plus
-// every idempotent pg_constraint DO block for that table (primary key and
-// foreign keys) from the v1 baseline SQL and wraps them as a synthetic
-// Definition, so isolated-schema proofs can install the shipped table shape
-// instead of a retired per-file migration definition.
-func baselineTableDefinitionForTest(t *testing.T, tableName string) Definition {
-	t.Helper()
-	for _, def := range BootstrapDefinitions() {
-		if !strings.HasSuffix(def.Path, "001_baseline.sql") {
-			continue
-		}
-		head := "CREATE TABLE IF NOT EXISTS " + tableName + " ("
-		start := strings.Index(def.SQL, head)
-		if start < 0 {
-			continue
-		}
-		end := strings.Index(def.SQL[start:], "\n);\n")
-		if end < 0 {
-			t.Fatalf("baseline table statement for %s is unterminated", tableName)
-		}
-		stmt := def.SQL[start:start+end+len("\n);")] + "\n"
-		needle := "AND conrelid = '" + tableName + "'::regclass"
-		rest := def.SQL
-		for {
-			idx := strings.Index(rest, needle)
-			if idx < 0 {
-				break
-			}
-			blockStart := strings.LastIndex(rest[:idx], "DO $baseline_guard$")
-			relEnd := strings.Index(rest[idx:], "$baseline_guard$;")
-			if blockStart < 0 || relEnd < 0 {
-				t.Fatalf("baseline constraint block for %s is malformed", tableName)
-			}
-			stmt += rest[blockStart:idx+relEnd+len("$baseline_guard$;")] + "\n"
-			rest = rest[idx+len(needle):]
-		}
-		return Definition{Name: tableName, Path: "test/" + tableName + ".sql", SQL: stmt}
-	}
-	t.Fatalf("001 baseline has no CREATE TABLE for %s", tableName)
-	return Definition{}
-}
-
 // TestFactRecordsKeysetIndexLifecycleAndSeekLive proves migration 099
 // (fact_records_scope_generation_keyset_idx) on a live Postgres against the
 // shape that made pagination quadratic: one generation whose facts all share a

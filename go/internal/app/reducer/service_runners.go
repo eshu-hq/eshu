@@ -40,6 +40,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -194,7 +195,7 @@ type maintenanceAttachInput struct {
 	edgeWriter                       *edgewriter.EdgeWriter
 	workQueue                        reducerqueue.ReducerQueue
 	relationshipStore                *postgres.RelationshipStore
-	graphProjectionStateStore        *postgres.GraphProjectionPhaseStateStore
+	graphProjectionStateStore        *phase.GraphProjectionPhaseStateStore
 	graphProjectionRepairQueue       *postgres.GraphProjectionPhaseRepairQueueStore
 	graphProjectionReadinessLookup   readiness.ReadinessLookup
 	graphProjectionReadinessPrefetch readiness.ReadinessPrefetch

@@ -11,9 +11,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/obligation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/producer"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -44,9 +44,9 @@ func ProducerActivationRunnerFor(
 		return nil, fmt.Errorf("%s=true requires a database that supports transactions", producerActivationConsumerEnabledEnv)
 	}
 	return &producer.Runner{
-		Store: postgres.ProducerActivationRunnerStore{
+		Store: pgingestion.ProducerActivationRunnerStore{
 			Activation: activation.NewStore(storeDB),
-			Ingestion:  postgres.NewIngestionStore(database),
+			Ingestion:  pgingestion.NewIngestionStore(database),
 		},
 		Config: producer.Config{
 			Owner: LoadProcessUniqueProjectionLeaseOwner(getenv, "", "producer-activation-consumer"),

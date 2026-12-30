@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion/reopen"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
@@ -61,10 +63,10 @@ func TestIdentityEpochAndPageDomainFamilyDriftGuard(t *testing.T) {
 	}{
 		{"listActiveContainerImageIdentityFactsQuery", listActiveContainerImageIdentityFactsQuery},
 		{"probeIdentityEpochQuery", probeIdentityEpochQuery},
-		{"listContainerIdentityReopenCandidatesQuery", listContainerIdentityReopenCandidatesQuery},
+		{"listContainerIdentityReopenCandidatesQuery", reopen.ListContainerIdentityReopenCandidatesQuery},
 		{"listActiveKubernetesCorrelationOCISourceFactsQuery", listActiveKubernetesCorrelationOCISourceFactsQuery},
 		{"probeKubernetesCorrelationOCIEpochQuery", probeKubernetesCorrelationOCIEpochQuery},
-		{"listKubernetesCorrelationReopenCandidatesQuery", listKubernetesCorrelationReopenCandidatesQuery},
+		{"listKubernetesCorrelationReopenCandidatesQuery", reopen.ListKubernetesCorrelationReopenCandidatesQuery},
 	}
 	for _, tc := range queries {
 		t.Run(tc.name, func(t *testing.T) {

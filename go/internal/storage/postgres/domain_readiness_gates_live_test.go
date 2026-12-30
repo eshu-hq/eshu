@@ -19,6 +19,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+	pgphase "github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
+
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 
 	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
@@ -44,7 +47,7 @@ func legacyReadinessGateSQL(workAlias, generationExpr, reqAlias, phaseAlias stri
                 SELECT 1
                 FROM graph_projection_phase_state AS ` + phaseAlias + `
                 WHERE ` + phaseAlias + `.scope_id = ` + workAlias + `.scope_id
-                  AND ` + phaseAlias + `.acceptance_unit_id = ` + reducerClaimReadinessAcceptanceUnitSQL(workAlias, reqAlias) + `
+                  AND ` + phaseAlias + `.acceptance_unit_id = ` + pgshared.ReducerClaimReadinessAcceptanceUnitSQL(workAlias, reqAlias) + `
                   AND ` + phaseAlias + `.source_run_id = ` + generationExpr + `
                   AND ` + phaseAlias + `.generation_id = ` + generationExpr + `
                   AND ` + phaseAlias + `.keyspace = ` + reqAlias + `.keyspace
@@ -59,12 +62,12 @@ func assertReadinessGateExceptAllZero(t *testing.T, ctx context.Context, db *sql
 	// the claim stopped composing in #12918; this parity query still needs
 	// both lists.
 	query := `
-WITH ` + reducerClaimReadinessRequirementsCTE() + ",\n" + reducerClaimReadinessCTEs() + `,
+WITH ` + pgshared.ReducerClaimReadinessRequirementsCTE() + ",\n" + pgshared.ReducerClaimReadinessCTEs() + `,
 new_ready AS (
     SELECT w.work_item_id
     FROM fact_work_items AS w
     WHERE w.stage = 'reducer'
-      AND ` + reducerClaimReadinessGateSQL("w", "new_req", "new_gate") + `
+      AND ` + pgshared.ReducerClaimReadinessGateSQL("w", "new_req", "new_gate") + `
 ),
 legacy_ready AS (
     SELECT w.work_item_id
@@ -367,7 +370,7 @@ WHERE scope_id = 'scope-main' AND generation_id = 'gen-1'
 					UpdatedAt:   now,
 				})
 			}
-			if err := upsertGraphProjectionPhaseStateBatch(ctx, connExecQueryer{conn: conn}, rows); err != nil {
+			if err := pgphase.UpsertGraphProjectionPhaseStateBatch(ctx, connExecQueryer{conn: conn}, rows); err != nil {
 				errCh <- fmt.Errorf("worker %d upsert: %w", id, err)
 			}
 		}(w)
@@ -385,12 +388,12 @@ WHERE scope_id = 'scope-main' AND generation_id = 'gen-1'
 		t.Fatalf("analyze: %v", err)
 	}
 	explainQuery := `EXPLAIN (ANALYZE, BUFFERS)
-WITH ` + reducerClaimReadinessCTEs() + `
+WITH ` + pgshared.ReducerClaimReadinessCTEs() + `
 SELECT w.work_item_id
 FROM fact_work_items AS w
 WHERE w.stage = 'reducer'
   AND w.status IN ('pending', 'retrying')
-  AND ` + reducerClaimReadinessGateSQL("w", "readiness_req", "readiness_gate") + `
+  AND ` + pgshared.ReducerClaimReadinessGateSQL("w", "readiness_req", "readiness_gate") + `
 LIMIT 10`
 	runExplain := func(seedBulkGates bool) string {
 		tx, err := db.BeginTx(ctx, nil)

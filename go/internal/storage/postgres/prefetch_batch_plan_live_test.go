@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	pgphase "github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
+
 	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
@@ -94,7 +96,7 @@ INSERT INTO scope_generations (generation_id) SELECT 'gen-' || g FROM generate_s
 	if err := intents.NewSharedProjectionAcceptanceStore(database).EnsureSchema(ctx); err != nil {
 		t.Fatalf("ensure acceptance schema: %v", err)
 	}
-	if err := NewGraphProjectionPhaseStateStore(database).EnsureSchema(ctx); err != nil {
+	if err := pgphase.NewGraphProjectionPhaseStateStore(database).EnsureSchema(ctx); err != nil {
 		t.Fatalf("ensure phase schema: %v", err)
 	}
 	// 100K rows per table: large enough that a sequential scan is never
@@ -179,7 +181,7 @@ ANALYZE graph_projection_phase_state;
 			scopes, units, runs, generations, keyspaces, string(gpphase.PhaseCanonicalNodesCommitted))
 		assertIndexPlan(t, "readiness batch", plan, "graph_projection_phase_state")
 
-		store := NewGraphProjectionPhaseStateStore(database)
+		store := pgphase.NewGraphProjectionPhaseStateStore(database)
 		got, err := store.LookupBatch(ctx, keys, gpphase.PhaseCanonicalNodesCommitted)
 		if err != nil {
 			t.Fatalf("LookupBatch() error = %v", err)

@@ -184,7 +184,8 @@ partitioned table to include the partition key:
     writers (`reducer/search/documents/writer_queries.go`,
     `reducer/facts/write/batch_insert.go`,
     `reducer/facts/write/batch_insert_versioned.go`,
-    `reducer/facts/write/single_insert.go`, `storage/postgres/facts_streaming.go` —
+    `reducer/facts/write/single_insert.go`,
+    `storage/postgres/facts/streaming/streaming.go` —
     excluding 2 sidecar-table writers on
     `relationship_reference_candidate_keys` and
     `supply_chain_impact_finding_supports`), plus **34** non-test `.go` files

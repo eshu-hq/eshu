@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	pgphase "github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
+
 	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -34,7 +36,7 @@ func TestGraphProjectionReadinessPrefetchSingleQueryPerRound(t *testing.T) {
 		keys = append(keys, key, key)
 	}
 
-	prefetch := NewGraphProjectionReadinessPrefetch(database)
+	prefetch := pgphase.NewGraphProjectionReadinessPrefetch(database)
 	lookup, err := prefetch(context.Background(), keys, gpphase.PhaseCanonicalNodesCommitted)
 	if err != nil {
 		t.Fatalf("prefetch() error = %v", err)
@@ -63,7 +65,7 @@ func TestGraphProjectionReadinessPrefetchChunksAtOneThousand(t *testing.T) {
 		keys = append(keys, readinessTestKey(i))
 	}
 
-	prefetch := NewGraphProjectionReadinessPrefetch(database)
+	prefetch := pgphase.NewGraphProjectionReadinessPrefetch(database)
 	if _, err := prefetch(context.Background(), keys, gpphase.PhaseCanonicalNodesCommitted); err != nil {
 		t.Fatalf("prefetch() error = %v", err)
 	}
@@ -89,7 +91,7 @@ func TestGraphProjectionReadinessPrefetchNormalizesWhitespace(t *testing.T) {
 		phase: string(gpphase.PhaseCanonicalNodesCommitted),
 	})] = graphProjectionPhaseStateRow{scopeID: "scope-a"}
 
-	prefetch := NewGraphProjectionReadinessPrefetch(database)
+	prefetch := pgphase.NewGraphProjectionReadinessPrefetch(database)
 	lookup, err := prefetch(context.Background(), []gpphase.PhaseKey{{
 		ScopeID: "  scope-a ", AcceptanceUnitID: "\tunit-a", SourceRunID: "run-1 ",
 		GenerationID: "gen-1", Keyspace: gpphase.KeyspaceCodeEntitiesUID,
@@ -132,13 +134,13 @@ func TestGraphProjectionReadinessPrefetchMatchesPerKeyLookup(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	prefetch := NewGraphProjectionReadinessPrefetch(database)
+	prefetch := pgphase.NewGraphProjectionReadinessPrefetch(database)
 	lookup, err := prefetch(ctx, keys, gpphase.PhaseCanonicalNodesCommitted)
 	if err != nil {
 		t.Fatalf("prefetch() error = %v", err)
 	}
 
-	store := NewGraphProjectionPhaseStateStore(database)
+	store := pgphase.NewGraphProjectionPhaseStateStore(database)
 	probes := []struct {
 		key   gpphase.PhaseKey
 		phase gpphase.Phase
@@ -187,7 +189,7 @@ func TestGraphProjectionReadinessPrefetchMatchesPerKeyLookup(t *testing.T) {
 func TestGraphProjectionReadinessPrefetchErrorFailsSelection(t *testing.T) {
 	t.Parallel()
 
-	prefetch := NewGraphProjectionReadinessPrefetch(&acceptanceStoreErrorDB{})
+	prefetch := pgphase.NewGraphProjectionReadinessPrefetch(&acceptanceStoreErrorDB{})
 	lookup, err := prefetch(context.Background(), []gpphase.PhaseKey{readinessTestKey(0)}, gpphase.PhaseCanonicalNodesCommitted)
 	if err == nil {
 		t.Fatal("prefetch() error = nil on store failure, want error")
@@ -211,7 +213,7 @@ func TestGraphProjectionReadinessPrefetchRecordsStats(t *testing.T) {
 
 	var stats sharedintent.PrefetchStats
 	ctx := sharedintent.ContextWithPrefetchStats(context.Background(), &stats)
-	prefetch := NewGraphProjectionReadinessPrefetch(database)
+	prefetch := pgphase.NewGraphProjectionReadinessPrefetch(database)
 	if _, err := prefetch(ctx, keys, gpphase.PhaseCanonicalNodesCommitted); err != nil {
 		t.Fatalf("prefetch() error = %v", err)
 	}
@@ -230,7 +232,7 @@ func TestGraphProjectionReadinessPrefetchEmptyIssuesNoQuery(t *testing.T) {
 	t.Parallel()
 
 	database := newBatchReadinessTestDB()
-	prefetch := NewGraphProjectionReadinessPrefetch(database)
+	prefetch := pgphase.NewGraphProjectionReadinessPrefetch(database)
 	lookup, err := prefetch(context.Background(), []gpphase.PhaseKey{
 		{ScopeID: "", AcceptanceUnitID: "", SourceRunID: "", GenerationID: ""},
 	}, gpphase.PhaseCanonicalNodesCommitted)
@@ -376,3 +378,14 @@ func (r *readinessBatchRows) Scan(dest ...any) error {
 
 func (r *readinessBatchRows) Err() error   { return nil }
 func (r *readinessBatchRows) Close() error { return nil }
+
+func graphProjectionReadinessCompositeKey(key gpphase.PhaseKey, phase gpphase.Phase) string {
+	return strings.Join([]string{
+		strings.TrimSpace(key.ScopeID),
+		strings.TrimSpace(key.AcceptanceUnitID),
+		strings.TrimSpace(key.SourceRunID),
+		strings.TrimSpace(key.GenerationID),
+		strings.TrimSpace(string(key.Keyspace)),
+		strings.TrimSpace(string(phase)),
+	}, "\x00")
+}

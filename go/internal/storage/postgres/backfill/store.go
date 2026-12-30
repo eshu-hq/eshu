@@ -35,7 +35,7 @@ type EvidenceStore interface {
 // PhaseStore publishes graph-projection phase rows. It is the seam through
 // which the fan-in publication reaches the phase table without importing the
 // parent postgres package: the root seam supplies a constructor that wraps its
-// own graph-projection phase store. *postgres.GraphProjectionPhaseStateStore
+// own graph-projection phase store. *phase.GraphProjectionPhaseStateStore
 // satisfies it.
 type PhaseStore interface {
 	PublishGraphProjectionPhases(ctx context.Context, rows []phasecontract.PhaseState) error
@@ -45,7 +45,7 @@ type PhaseStore interface {
 // held side effects until its transaction committed implements it, and the
 // engine calls AfterCommit exactly once after a successful Commit. It is never
 // called for a rolled-back transaction, which is how the store's deferred
-// requeue counts are dropped. *postgres.GraphProjectionPhaseStateStore
+// requeue counts are dropped. *phase.GraphProjectionPhaseStateStore
 // satisfies it.
 type PostCommitHook interface {
 	AfterCommit(ctx context.Context)

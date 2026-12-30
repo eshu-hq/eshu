@@ -9,3 +9,7 @@ package pgshared
 // listFactsByKindPageSize constant to this value and a root test pins the
 // two together, so the values cannot drift apart.
 const ListFactsByKindPageSize = 500
+
+// FactBatchSize is the number of rows per multi-row INSERT batch (500),
+// matching ListFactsByKindPageSize.
+const FactBatchSize = ListFactsByKindPageSize

@@ -17,9 +17,9 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/targeted"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
@@ -85,7 +85,7 @@ func TestTargetedPassOwedPartitionParkWithholdsPublicationReopenAndOwedClear(t *
 		t.Fatalf("unknown queries: %v", database.unknown)
 	}
 
-	wantParked := []postgres.OwedPartition{{ScopeID: probeScope(0), GenerationID: probeGen(0)}}
+	wantParked := []pgingestion.OwedPartition{{ScopeID: probeScope(0), GenerationID: probeGen(0)}}
 	if !reflect.DeepEqual(result.Parked, wantParked) {
 		t.Fatalf("result.Parked = %v, want %v", result.Parked, wantParked)
 	}
@@ -132,9 +132,9 @@ func TestTargetedPassOwedPartitionParkWithholdsPublicationReopenAndOwedClear(t *
 			parkedPart, database.hasOwedDelete(1, parkedPart), database.isOwed(parkedPart))
 	}
 
-	wantOutcomes := []postgres.TargetedMaintenanceOutcome{
-		{Partition: postgres.OwedPartition{ScopeID: probeScope(0), GenerationID: probeGen(0)}, Kind: postgres.TargetedMaintenanceRetry},
-		{Partition: postgres.OwedPartition{ScopeID: probeScope(1), GenerationID: probeGen(1)}, Kind: postgres.TargetedMaintenancePublished},
+	wantOutcomes := []pgingestion.TargetedMaintenanceOutcome{
+		{Partition: pgingestion.OwedPartition{ScopeID: probeScope(0), GenerationID: probeGen(0)}, Kind: pgingestion.TargetedMaintenanceRetry},
+		{Partition: pgingestion.OwedPartition{ScopeID: probeScope(1), GenerationID: probeGen(1)}, Kind: pgingestion.TargetedMaintenancePublished},
 	}
 	if !reflect.DeepEqual(result.Outcomes, wantOutcomes) {
 		t.Fatalf("result.Outcomes = %v, want %v", result.Outcomes, wantOutcomes)
@@ -185,7 +185,7 @@ func TestTargetedPassNonOwedSiblingParkSucceedsAndWithholdsParkedSibling(t *test
 		t.Fatalf("err = %v, want nil when only a non-owed sibling parks\nlogs:\n%s", err, logs.String())
 	}
 
-	wantParked := []postgres.OwedPartition{{ScopeID: probeScope(2), GenerationID: probeGen(2)}}
+	wantParked := []pgingestion.OwedPartition{{ScopeID: probeScope(2), GenerationID: probeGen(2)}}
 	if !reflect.DeepEqual(result.Parked, wantParked) {
 		t.Fatalf("result.Parked = %v, want %v", result.Parked, wantParked)
 	}

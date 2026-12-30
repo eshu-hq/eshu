@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	factstreaming "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/streaming"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
@@ -20,7 +22,7 @@ func TestDeduplicateEnvelopesPrefersHighestFencingToken(t *testing.T) {
 		testDedupEnvelope("dup-1", 10, "stale"),
 	}
 
-	deduped := deduplicateEnvelopes(envelopes)
+	deduped := factstreaming.DeduplicateEnvelopes(envelopes)
 
 	if got, want := len(deduped), 2; got != want {
 		t.Fatalf("len(deduped) = %d, want %d", got, want)
@@ -48,7 +50,7 @@ func TestDeduplicateEnvelopesKeepsLastPositionOnFencingTokenTie(t *testing.T) {
 		testDedupEnvelope("dup-1", 7, "last"),
 	}
 
-	deduped := deduplicateEnvelopes(envelopes)
+	deduped := factstreaming.DeduplicateEnvelopes(envelopes)
 
 	if got, want := len(deduped), 2; got != want {
 		t.Fatalf("len(deduped) = %d, want %d", got, want)
@@ -67,7 +69,7 @@ func TestDeduplicateEnvelopesKeepsLastPositionOnFencingTokenTie(t *testing.T) {
 func TestBuildFactInsertBatchPlaceholderIndices(t *testing.T) {
 	t.Parallel()
 
-	query, args, err := buildUpsertFactBatchQuery(upsertFactBatchSuffix, []facts.Envelope{
+	query, args, err := factstreaming.BuildUpsertFactBatchQuery(factstreaming.UpsertFactBatchSuffix, []facts.Envelope{
 		testDedupEnvelope("fact-1", 1, "v1"),
 		testDedupEnvelope("fact-2", 2, "v2"),
 	})

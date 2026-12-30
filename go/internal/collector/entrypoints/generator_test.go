@@ -4,8 +4,13 @@
 package entrypoints
 
 import (
+	"encoding/json"
 	"go/parser"
 	"go/token"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -101,11 +106,14 @@ func TestGenerateClaimedCollectorEntrypoint(t *testing.T) {
 	assertImportedPackages(t, "service.go", serviceFile,
 		manifest.Source.ImportPath,
 		"github.com/eshu-hq/eshu/go/internal/scope",
+		"github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion",
 	)
 	for _, want := range []string{
 		`"github.com/eshu-hq/eshu/go/internal/replay/cassette"`,
 		`func buildCassetteService(`,
 		`src, err := cassette.NewSource(cassettePath)`,
+		`committer := pgingestion.NewIngestionStore(database)`,
+		`committer.ClaimPlane = &pgingestion.ClaimPlaneFence{Pinner: claimStore.Pinner, Tracer: tracer, Instruments: instruments}`,
 		`PollInterval: 24 * time.Hour,`,
 		`attachPagerDutyRuntimeSignals(&config.Source, tracer, instruments)`,
 		`func attachPagerDutyRuntimeSignals(config *pagerduty.SourceConfig, tracer trace.Tracer, instruments *telemetry.Instruments) {`,
@@ -135,6 +143,122 @@ func TestGenerateClaimedCollectorEntrypoint(t *testing.T) {
 	// generated collector. A path that drops the field records nothing.
 	if got, want := strings.Count(serviceFile, "committer.Instruments = instruments"), 2; got != want {
 		t.Fatalf("generated service.go sets committer.Instruments %d times, want %d (cassette and claimed paths):\n%s", got, want, serviceFile)
+	}
+}
+
+func TestGeneratedClaimedCollectorEntrypointCompiles(t *testing.T) {
+	manifest := Manifest{
+		SchemaVersion:  1,
+		CommandDir:     "go/cmd/collector-compilecheck",
+		RuntimeName:    "collector-compilecheck",
+		BinaryName:     "eshu-collector-compilecheck",
+		CollectorLabel: "compilecheck collector",
+		GoName:         "CompileCheck",
+		Env: EnvSpec{
+			CollectorInstances: "ESHU_COLLECTOR_INSTANCES_JSON",
+			InstanceID:         "ESHU_COMPILECHECK_COLLECTOR_INSTANCE_ID",
+			PollInterval:       "ESHU_COMPILECHECK_POLL_INTERVAL",
+			ClaimLeaseTTL:      "ESHU_COMPILECHECK_CLAIM_LEASE_TTL",
+			HeartbeatInterval:  "ESHU_COMPILECHECK_HEARTBEAT_INTERVAL",
+			OwnerID:            "ESHU_COMPILECHECK_COLLECTOR_OWNER_ID",
+			OwnerIDConstName:   "envOwnerID",
+		},
+		StoreName:            "collector_compilecheck",
+		ClaimIDPrefix:        "compilecheck-claim",
+		CollectorKindExpr:    "scope.CollectorPagerDuty",
+		MaxAttemptsExpr:      "workflow.DefaultClaimMaxAttempts()",
+		ScopeKind:            "incident",
+		AuthMode:             "token_env",
+		TargetListField:      "targets",
+		TargetIdentityFields: []string{"account_id"},
+		TargetAuthFields:     []string{"token_env"},
+		Source: SourceSpec{
+			ImportPath:        "github.com/eshu-hq/eshu/go/internal/collector/entrypoints/compilecheckstub",
+			PackageName:       "compilecheckstub",
+			ConfigType:        "compilecheckstub.SourceConfig",
+			Constructor:       "compilecheckstub.NewClaimedSource",
+			ConfigLoader:      "compilecheckstub.LoadSourceConfig",
+			ConfigAttacher:    "attachCompileCheckRuntimeSignals",
+			RuntimeConfigType: "compileCheckRuntimeConfiguration",
+		},
+	}
+
+	files, err := Generate(manifest)
+	if err != nil {
+		t.Fatalf("Generate() error = %v, want nil", err)
+	}
+
+	_, thisFile, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller failed")
+	}
+	entrypointsDir := filepath.Dir(thisFile)
+	goRoot := filepath.Dir(filepath.Dir(filepath.Dir(entrypointsDir)))
+
+	tmpDir := t.TempDir()
+	replace := make(map[string]string, len(files)+1)
+	for _, f := range files {
+		diskPath := filepath.Join(tmpDir, f.Name)
+		if err := os.WriteFile(diskPath, f.Contents, 0o600); err != nil {
+			t.Fatalf("write generated %s: %v", f.Name, err)
+		}
+		virtualPath := filepath.Join(entrypointsDir, "compilecheckmain", f.Name)
+		replace[virtualPath] = diskPath
+	}
+
+	const stubSource = `package compilecheckstub
+
+import (
+	"context"
+
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/eshu-hq/eshu/go/internal/collector"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/workflow"
+)
+
+type SourceConfig struct {
+	Tracer      trace.Tracer
+	Instruments *telemetry.Instruments
+}
+
+type stubSource struct{}
+
+func (stubSource) NextClaimed(context.Context, workflow.WorkItem) (collector.CollectedGeneration, bool, error) {
+	return collector.CollectedGeneration{}, false, nil
+}
+
+func LoadSourceConfig(workflow.DesiredCollectorInstance, func(string) string) (SourceConfig, error) {
+	return SourceConfig{}, nil
+}
+
+func NewClaimedSource(SourceConfig) (collector.ClaimedSource, error) {
+	return stubSource{}, nil
+}
+`
+	stubDiskPath := filepath.Join(tmpDir, "stub.go")
+	if err := os.WriteFile(stubDiskPath, []byte(stubSource), 0o600); err != nil {
+		t.Fatalf("write stub source: %v", err)
+	}
+	replace[filepath.Join(entrypointsDir, "compilecheckstub", "stub.go")] = stubDiskPath
+
+	overlayPayload, err := json.Marshal(struct {
+		Replace map[string]string `json:"Replace"`
+	}{Replace: replace})
+	if err != nil {
+		t.Fatalf("marshal overlay: %v", err)
+	}
+	overlayPath := filepath.Join(tmpDir, "overlay.json")
+	if err := os.WriteFile(overlayPath, overlayPayload, 0o600); err != nil {
+		t.Fatalf("write overlay: %v", err)
+	}
+
+	outBin := filepath.Join(tmpDir, "collector-compilecheck")
+	cmd := exec.Command("go", "build", "-overlay", overlayPath, "-o", outBin, "./internal/collector/entrypoints/compilecheckmain")
+	cmd.Dir = goRoot
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("generated collector entrypoint failed to compile: %v\n%s", err, string(output))
 	}
 }
 

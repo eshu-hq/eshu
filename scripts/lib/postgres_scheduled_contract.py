@@ -59,13 +59,18 @@ PACKAGES = {
     "readiness_b_generation": "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation",
     "readiness_b_facts_impact": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact",
     "readiness_b_supply_winners": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners",
+    "liveness_ingestion": "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion",
+    "fanout_ingestion": "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion",
+    "readiness_a_ingestion": "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion",
+    "readiness_b_ingestion": "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion",
 }
 
 # #9488: the families that test ./internal/storage/postgres itself, outside
 # ACK. The first one pays that package's -race test build (11.2 to 20.9 min
 # measured) and the rest reuse it, so they share the scheduled-storage leg.
 STORAGE_GROUPS = ("claim", "claim_projector", "claim_reducer", "liveness",
-                  "liveness_projector", "fanout", "fanout_reducer", "search",
+                  "liveness_projector", "liveness_ingestion", "fanout",
+                  "fanout_reducer", "fanout_ingestion", "search",
                   "disposable_storage", "claim_intents")
 
 # #12599/#12593: readiness_a/readiness_b (~340s halves, 12m each) + readiness_c
@@ -73,7 +78,8 @@ STORAGE_GROUPS = ("claim", "claim_projector", "claim_reducer", "liveness",
 READINESS_GROUPS = ("readiness_a", "readiness_b", "readiness_c",
                     "readiness_a_queue", "readiness_b_queue",
                     "readiness_a_generation", "readiness_b_generation",
-                    "readiness_b_facts_impact", "readiness_b_supply_winners")
+                    "readiness_b_facts_impact", "readiness_b_supply_winners",
+                    "readiness_a_ingestion", "readiness_b_ingestion")
 
 
 def readiness_envs(database: str) -> tuple[tuple[str, str], ...]:
@@ -103,6 +109,10 @@ DSNS = {
     "readiness_b_generation": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
     "readiness_b_facts_impact": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
     "readiness_b_supply_winners": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
+    "liveness_ingestion": "ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN",
+    "fanout_ingestion": "ESHU_POSTGRES_DSN",
+    "readiness_a_ingestion": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
+    "readiness_b_ingestion": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
     "claim": "ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN",
     "liveness": "ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN",
     "fanout": "ESHU_POSTGRES_DSN",
@@ -167,6 +177,10 @@ DATABASES = {
     "readiness_b_generation": "eshu_readiness_b_generation_scheduled",
     "readiness_b_facts_impact": "eshu_readiness_b_facts_impact_scheduled",
     "readiness_b_supply_winners": "eshu_readiness_b_supply_winners_scheduled",
+    "liveness_ingestion": "eshu_liveness_ingestion_scheduled",
+    "fanout_ingestion": "eshu_fanout_ingestion_scheduled",
+    "readiness_a_ingestion": "eshu_readiness_a_ingestion_scheduled",
+    "readiness_b_ingestion": "eshu_readiness_b_ingestion_scheduled",
     "claim": "eshu_claim_scheduled",
     "liveness": "eshu_liveness_scheduled",
     "fanout": "eshu_fanout_scheduled",
@@ -242,11 +256,15 @@ GROUP_LABELS = {
     "readiness_a_queue": "readiness A queue", "readiness_b_queue": "readiness B queue",
     "readiness_a_generation": "readiness A generation", "readiness_b_generation": "readiness B generation",
     "readiness_b_facts_impact": "readiness B facts impact", "readiness_b_supply_winners": "readiness B supply winners",
+    "liveness_ingestion": "liveness ingestion", "fanout_ingestion": "fanout ingestion",
+    "readiness_a_ingestion": "readiness A ingestion", "readiness_b_ingestion": "readiness B ingestion",
 }
 QUEUE_GROUP_TIMEOUTS = {"claim_projector": "15m", "ack_family_reducer": "10m",
+                        "fanout_ingestion": "15m",
                         "readiness_a_queue": "12m", "readiness_b_queue": "12m",
                         "readiness_a_generation": "12m", "readiness_b_generation": "12m",
-                        "readiness_b_facts_impact": "12m", "readiness_b_supply_winners": "12m"}
+                        "readiness_b_facts_impact": "12m", "readiness_b_supply_winners": "12m",
+                        "readiness_a_ingestion": "12m", "readiness_b_ingestion": "12m"}
 QUEUE_ACK_STEPS = ("Create fresh ACK reducer queue database",
                    "Run ACK reducer queue proofs", "Upload ACK reducer queue proof stream")
 QUEUE_STORAGE_STEPS = (
@@ -254,6 +272,9 @@ QUEUE_STORAGE_STEPS = (
     "Create fresh claim reducer queue database", "Run claim reducer queue proofs",
     "Create fresh liveness projector queue database", "Run liveness projector queue proofs",
     "Create fresh fanout reducer queue database", "Run fanout reducer queue proofs")
+INGESTION_STORAGE_STEPS = (
+    "Create fresh liveness ingestion database", "Run liveness ingestion proofs",
+    "Create fresh fanout ingestion database", "Run fanout ingestion proofs")
 QUEUE_READINESS_STEPS = (
     "Create fresh readiness A queue database", "Run readiness A queue proofs",
     "Create fresh readiness B queue database", "Run readiness B queue proofs")
@@ -261,7 +282,9 @@ GENERATION_READINESS_STEPS = (
     "Create fresh readiness A generation database", "Run readiness A generation proofs",
     "Create fresh readiness B generation database", "Run readiness B generation proofs",
     "Create fresh readiness B facts impact database", "Run readiness B facts impact proofs",
-    "Create fresh readiness B supply winners database", "Run readiness B supply winners proofs")
+    "Create fresh readiness B supply winners database", "Run readiness B supply winners proofs",
+    "Create fresh readiness A ingestion database", "Run readiness A ingestion proofs",
+    "Create fresh readiness B ingestion database", "Run readiness B ingestion proofs")
 
 MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "completion": (1, 1),
@@ -284,8 +307,12 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "readiness_b_generation": (1, 4),
     "readiness_b_facts_impact": (2, 4),
     "readiness_b_supply_winners": (1, 5),
+    "liveness_ingestion": (3, 16),
+    "fanout_ingestion": (2, 2),
+    "readiness_a_ingestion": (1, 2),
+    "readiness_b_ingestion": (5, 6),
     "claim": (13, 36),
-    "liveness": (4, 18),
+    "liveness": (1, 2),
     "fanout": (3, 3),
     "search": (5, 8),
     "readiness_a": (5, 8),

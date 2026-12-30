@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	factstreaming "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/streaming"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
@@ -330,7 +332,7 @@ func measureDocumentationWriteProofBatch(
 }
 
 func buildDocumentationStreamingWriteProofQuery(batch []facts.Envelope) (string, []any, error) {
-	return buildUpsertFactBatchQuery(upsertFactBatchSuffixReturningFactID, batch)
+	return factstreaming.BuildUpsertFactBatchQuery(factstreaming.UpsertFactBatchSuffixReturningFactID, batch)
 }
 
 func runDocumentationWriteWarmup(t *testing.T, ctx context.Context, db *sql.DB, prefix string) {

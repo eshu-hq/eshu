@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 )
 
 // corpusBase anchors every timestamp the composed corpus seeds; the prepass
@@ -24,7 +25,7 @@ var corpusBase = time.Date(2026, time.June, 1, 0, 0, 0, 0, time.UTC)
 // reopenDomains are every reducer domain the maintenance passes reopen: the
 // two relationship domains and the cross-scope correlation domains.
 func reopenDomains() []string {
-	return append([]string{"deployment_mapping", "code_import_repo_edge"}, postgres.CrossScopeCorrelationReopenDomains()...)
+	return append([]string{"deployment_mapping", "code_import_repo_edge"}, pgingestion.CrossScopeCorrelationReopenDomains()...)
 }
 
 // corpus seeds one fully bootstrapped schema. It copies the single-arm half
@@ -145,7 +146,7 @@ VALUES ($1, $2, $3, 'reducer', $4, 'succeeded', 1, $5, $5)`,
 // +1h, the steady state an obligation starts from.
 func (c *corpus) prepass() {
 	c.t.Helper()
-	store := postgres.NewIngestionStore(postgres.SQLDB{DB: c.db})
+	store := pgingestion.NewIngestionStore(postgres.SQLDB{DB: c.db})
 	store.Now = func() time.Time { return corpusBase.Add(time.Hour) }
 	if err := store.BackfillAllRelationshipEvidence(c.ctx, nil, nil); err != nil {
 		c.t.Fatalf("prepass BackfillAllRelationshipEvidence() error = %v", err)

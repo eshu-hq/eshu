@@ -35,7 +35,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	reachabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/reachability"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
 	completionstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
@@ -104,7 +106,7 @@ func configureGraphProjectionRepairQueue(
 func graphProjectionPhaseRepairerFor(
 	queue readiness.PhaseRepairQueue,
 	database db.ExecQueryer,
-	stateStore *postgres.GraphProjectionPhaseStateStore,
+	stateStore *phase.GraphProjectionPhaseStateStore,
 	config repair.Config,
 	clk clock.Clock,
 	instruments *telemetry.Instruments,
@@ -300,7 +302,7 @@ func newRepoDependencyProjectionRunner(
 		EdgeWriter:                      edgeWriter,
 		WorkloadMaterializationReplayer: workQueue,
 		WorkloadReadinessPrefetch:       workloadReadinessPrefetch,
-		GenerationFreshness:             postgres.NewGenerationFreshnessCheck(database),
+		GenerationFreshness:             pgingestion.NewGenerationFreshnessCheck(database),
 		AcceptedGen: accepted.GateOnActive(
 			postgres.NewAcceptedGenerationLookup(database),
 			relationshipGenerationActive,

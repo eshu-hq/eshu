@@ -23,6 +23,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
 
@@ -214,7 +215,7 @@ FROM activation_obligations WHERE scope_id = $1 AND generation_id = $2`, scopeID
 // obligation (written by that Ack) completes in the same cycle.
 func TestActivationObligationSupersessionBetweenClaimAndFinalizeLive(t *testing.T) {
 	ctx, database := openActivationObligationProofDB(t, "act_supersede_real")
-	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
+	store := pgingestion.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.SkipRelationshipBackfill = true
 	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-supersede-projector", time.Minute)
 	activate := func(scopeID, generationID, repoID string, later time.Duration) {
@@ -230,7 +231,7 @@ func TestActivationObligationSupersessionBetweenClaimAndFinalizeLive(t *testing.
 	}
 	activate("git:sup-x", "sup-x-1", "repo-sup-x", 0)
 	activate("git:sup-z", "sup-z-1", "repo-sup-z", 0)
-	if err := epochPass(ctx, postgres.NewIngestionStore(postgres.SQLDB{DB: database})); err != nil {
+	if err := epochPass(ctx, pgingestion.NewIngestionStore(postgres.SQLDB{DB: database})); err != nil {
 		t.Fatal(err)
 	}
 	activate("git:sup-x", "sup-x-2", "repo-sup-x", time.Hour) // the owed quiet generation

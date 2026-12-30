@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
 
@@ -36,7 +37,7 @@ func TestProducerActivationQuietAckLeavesConsumerUnreplayedLive(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	base := time.Now().UTC().Add(-4 * time.Minute).Truncate(time.Second)
-	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
+	store := pgingestion.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.Now = func() time.Time { return base.Add(2 * time.Minute) }
 	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "producer-projector", time.Minute)
 	queue.Now = func() time.Time { return base.Add(3 * time.Minute) }
@@ -57,7 +58,7 @@ func TestProducerActivationQuietAckLeavesConsumerUnreplayedLive(t *testing.T) {
 	claimAckQuiet(t, ctx, queue, "oci:producer", "producer-old")
 	// The old obligation settles with no consumer in the store: nothing to
 	// reopen, and the obligation must complete rather than wedge.
-	drained, err := postgres.SettleProducerActivations(ctx, database)
+	drained, err := pgingestion.SettleProducerActivations(ctx, database)
 	if err != nil {
 		t.Fatalf("settle old producer activation: %v", err)
 	}
@@ -81,7 +82,7 @@ func TestProducerActivationQuietAckLeavesConsumerUnreplayedLive(t *testing.T) {
 	}
 	claimAckQuiet(t, ctx, queue, "oci:producer", "producer-new")
 
-	reopened, err := postgres.SettleProducerActivations(ctx, database)
+	reopened, err := pgingestion.SettleProducerActivations(ctx, database)
 	if err != nil {
 		t.Fatalf("settle producer activations: %v", err)
 	}

@@ -67,30 +67,30 @@ func defaultRawPayloadExemptions() []RawPayloadExemption {
 		// candidate content/file/cloud-relationship facts so the deferred
 		// backfill can keep exact self-exclusion semantics while avoiding
 		// per-candidate regex scans.
-		{Path: "go/internal/storage/postgres/relationship_reference_keys.go", Accessor: rawPayloadIndexAccessor, Key: "repo_id"},
+		{Path: "go/internal/storage/postgres/facts/keys/relationship_reference.go", Accessor: rawPayloadIndexAccessor, Key: "repo_id"},
 		// content_entity manifest and package registry facts have no typed
 		// factschema seam. Keep each readiness sidecar input key explicit.
-		{Path: "go/internal/storage/postgres/package_manifest_consumption_keys.go", Accessor: "packageManifestMetadataString", Key: "package_manager"},
-		{Path: "go/internal/storage/postgres/package_manifest_consumption_keys.go", Accessor: "packageManifestPayloadString", Key: "repo_id"},
-		{Path: "go/internal/storage/postgres/package_manifest_consumption_keys.go", Accessor: "packageManifestPayloadString", Key: "entity_type"},
-		{Path: "go/internal/storage/postgres/package_manifest_consumption_keys.go", Accessor: "packageManifestMetadataString", Key: "config_kind"},
-		{Path: "go/internal/storage/postgres/package_manifest_consumption_keys.go", Accessor: "packageManifestPayloadString", Key: "entity_name"},
-		{Path: "go/internal/storage/postgres/package_manifest_consumption_keys.go", Accessor: "packageManifestMetadataString", Key: "lockfile_unsupported_feature"},
-		{Path: "go/internal/storage/postgres/package_manifest_consumption_keys.go", Accessor: "packageManifestMetadataBool", Key: "source_ambiguous"},
+		{Path: "go/internal/storage/postgres/facts/keys/package_manifest_consumption.go", Accessor: "PackageManifestMetadataString", Key: "package_manager"},
+		{Path: "go/internal/storage/postgres/facts/keys/package_manifest_consumption.go", Accessor: "PackageManifestPayloadString", Key: "repo_id"},
+		{Path: "go/internal/storage/postgres/facts/keys/package_manifest_consumption.go", Accessor: "PackageManifestPayloadString", Key: "entity_type"},
+		{Path: "go/internal/storage/postgres/facts/keys/package_manifest_consumption.go", Accessor: "PackageManifestMetadataString", Key: "config_kind"},
+		{Path: "go/internal/storage/postgres/facts/keys/package_manifest_consumption.go", Accessor: "PackageManifestPayloadString", Key: "entity_name"},
+		{Path: "go/internal/storage/postgres/facts/keys/package_manifest_consumption.go", Accessor: "PackageManifestMetadataString", Key: "lockfile_unsupported_feature"},
+		{Path: "go/internal/storage/postgres/facts/keys/package_manifest_consumption.go", Accessor: "packageManifestMetadataBool", Key: "source_ambiguous"},
 		// #8824: a central version pin (NuGet PackageVersion) is never package
 		// consumption, so the sidecar predicate drops it by this flag.
-		{Path: "go/internal/storage/postgres/package_manifest_consumption_keys.go", Accessor: "centralFlagText", Key: "central_version_declaration"},
+		{Path: "go/internal/storage/postgres/facts/keys/package_manifest_consumption.go", Accessor: "centralFlagText", Key: "central_version_declaration"},
 		// #8961: an sbt row joins the Maven artifact it publishes, which only
 		// these two keys name; the sbt parser writes both (go/internal/parser/sbt).
-		{Path: "go/internal/storage/postgres/package_manifest_consumption_keys.go", Accessor: "packageManifestMetadataString", Key: "sbt_cross_version"},
-		{Path: "go/internal/storage/postgres/package_manifest_consumption_keys.go", Accessor: "packageManifestMetadataString", Key: "sbt_binary_artifact"},
-		{Path: "go/internal/storage/postgres/package_manifest_consumption_keys.go", Accessor: "packageManifestMetadataString", Key: "namespace"},
-		{Path: "go/internal/storage/postgres/package_manifest_consumption_keys.go", Accessor: rawPayloadIndexAccessor, Key: "entity_metadata"},
-		{Path: "go/internal/storage/postgres/package_registry_identity_keys.go", Accessor: "packageManifestPayloadString", Key: "package_id"},
-		{Path: "go/internal/storage/postgres/package_registry_identity_keys.go", Accessor: "packageManifestPayloadString", Key: "ecosystem"},
-		{Path: "go/internal/storage/postgres/package_registry_identity_keys.go", Accessor: "packageManifestPayloadString", Key: "raw_name"},
-		{Path: "go/internal/storage/postgres/package_registry_identity_keys.go", Accessor: "packageManifestPayloadString", Key: "normalized_name"},
-		{Path: "go/internal/storage/postgres/package_registry_identity_keys.go", Accessor: "packageManifestPayloadString", Key: "namespace"},
+		{Path: "go/internal/storage/postgres/facts/keys/package_manifest_consumption.go", Accessor: "PackageManifestMetadataString", Key: "sbt_cross_version"},
+		{Path: "go/internal/storage/postgres/facts/keys/package_manifest_consumption.go", Accessor: "PackageManifestMetadataString", Key: "sbt_binary_artifact"},
+		{Path: "go/internal/storage/postgres/facts/keys/package_manifest_consumption.go", Accessor: "PackageManifestMetadataString", Key: "namespace"},
+		{Path: "go/internal/storage/postgres/facts/keys/package_manifest_consumption.go", Accessor: rawPayloadIndexAccessor, Key: "entity_metadata"},
+		{Path: "go/internal/storage/postgres/facts/keys/package_registry_identity.go", Accessor: "PackageManifestPayloadString", Key: "package_id"},
+		{Path: "go/internal/storage/postgres/facts/keys/package_registry_identity.go", Accessor: "PackageManifestPayloadString", Key: "ecosystem"},
+		{Path: "go/internal/storage/postgres/facts/keys/package_registry_identity.go", Accessor: "PackageManifestPayloadString", Key: "raw_name"},
+		{Path: "go/internal/storage/postgres/facts/keys/package_registry_identity.go", Accessor: "PackageManifestPayloadString", Key: "normalized_name"},
+		{Path: "go/internal/storage/postgres/facts/keys/package_registry_identity.go", Accessor: "PackageManifestPayloadString", Key: "namespace"},
 		{Path: "go/internal/storage/postgres/service_vulnerability_advisory_loader.go", Accessor: "payloadString", Key: "advisory_id"},
 		{Path: "go/internal/storage/postgres/service_vulnerability_advisory_loader.go", Accessor: "payloadString", Key: "confidence"},
 		{Path: "go/internal/storage/postgres/service_vulnerability_advisory_loader.go", Accessor: "payloadString", Key: "cve_id"},
@@ -117,20 +117,20 @@ func defaultRawPayloadExemptions() []RawPayloadExemption {
 		// the keyed reader replaces, so the keyed set equals the legacy set;
 		// the content/file/gcp fact kinds have no typed factschema seam for
 		// these predicate fields.
-		{Path: "go/internal/storage/postgres/relationship_reference_keys.go", Accessor: "relationshipReferencePayloadText", Key: "artifact_type"},
-		{Path: "go/internal/storage/postgres/relationship_reference_keys.go", Accessor: rawPayloadIndexAccessor, Key: "parsed_file_data"},
+		{Path: "go/internal/storage/postgres/facts/keys/relationship_reference.go", Accessor: "RelationshipReferencePayloadText", Key: "artifact_type"},
+		{Path: "go/internal/storage/postgres/facts/keys/relationship_reference.go", Accessor: rawPayloadIndexAccessor, Key: "parsed_file_data"},
 		// #10875: the security-alert key writer explodes the six legacy
 		// filter arms (repository, package, cve scalar+array, advisory
 		// scalar+array) into key rows in the same save transaction. Values
 		// are stored verbatim so the keyed EXISTS set equals the legacy
 		// six-arm set; the security-alert kinds have no typed seam for
 		// these id fields.
-		{Path: "go/internal/storage/postgres/alert_reconciliation_keys.go", Accessor: rawPayloadIndexAccessor, Key: "repository_id"},
-		{Path: "go/internal/storage/postgres/alert_reconciliation_keys.go", Accessor: rawPayloadIndexAccessor, Key: "package_id"},
-		{Path: "go/internal/storage/postgres/alert_reconciliation_keys.go", Accessor: rawPayloadIndexAccessor, Key: "cve_ids"},
-		{Path: "go/internal/storage/postgres/alert_reconciliation_keys.go", Accessor: rawPayloadIndexAccessor, Key: "cve_id"},
-		{Path: "go/internal/storage/postgres/alert_reconciliation_keys.go", Accessor: rawPayloadIndexAccessor, Key: "ghsa_ids"},
-		{Path: "go/internal/storage/postgres/alert_reconciliation_keys.go", Accessor: rawPayloadIndexAccessor, Key: "advisory_id"},
+		{Path: "go/internal/storage/postgres/facts/keys/security_alert_reconciliation.go", Accessor: rawPayloadIndexAccessor, Key: "repository_id"},
+		{Path: "go/internal/storage/postgres/facts/keys/security_alert_reconciliation.go", Accessor: rawPayloadIndexAccessor, Key: "package_id"},
+		{Path: "go/internal/storage/postgres/facts/keys/security_alert_reconciliation.go", Accessor: rawPayloadIndexAccessor, Key: "cve_ids"},
+		{Path: "go/internal/storage/postgres/facts/keys/security_alert_reconciliation.go", Accessor: rawPayloadIndexAccessor, Key: "cve_id"},
+		{Path: "go/internal/storage/postgres/facts/keys/security_alert_reconciliation.go", Accessor: rawPayloadIndexAccessor, Key: "ghsa_ids"},
+		{Path: "go/internal/storage/postgres/facts/keys/security_alert_reconciliation.go", Accessor: rawPayloadIndexAccessor, Key: "advisory_id"},
 		// #11942: the argocd_manifest_scope_index ingestion observer derives
 		// per-generation ArgoCD bearing and generator-config flags at save time
 		// mirroring the legacy SQL predicates (artifact_type, parsed_file_data,

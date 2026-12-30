@@ -162,3 +162,12 @@ func TestScrubHostCredentialEnvRefusesNilOCIRunner(t *testing.T) {
 		t.Fatal("scrubHostCredentialEnv(nil OCI runner) error = nil, want startup refusal")
 	}
 }
+
+func TestBuildCassetteServiceMissingCassetteReturnsWrappedError(t *testing.T) {
+	t.Parallel()
+
+	if _, err := buildCassetteService(nil, t.TempDir()+"/missing-cassette.json", nil, nil, nil); err == nil ||
+		!strings.Contains(err.Error(), "load cassette:") {
+		t.Fatalf("buildCassetteService(missing) = %v, want load cassette error", err)
+	}
+}

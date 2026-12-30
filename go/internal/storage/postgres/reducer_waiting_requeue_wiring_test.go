@@ -7,10 +7,13 @@ import (
 	"context"
 	"errors"
 	"os"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
+
+	pgphase "github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
 
 	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
@@ -78,7 +81,7 @@ func TestBackfillSeamPhaseStoreDefersRequeueUntilAfterCommit(t *testing.T) {
 	store.Instruments = instruments
 	tx := requeueWakeFakeTx{&requeueWakeFake{reopened: 2}}
 
-	phaseStore := store.backfillStore().NewPhaseStore(tx)
+	phaseStore := store.BackfillStore().NewPhaseStore(tx)
 	hook, ok := phaseStore.(backfill.PostCommitHook)
 	if !ok {
 		t.Fatalf("seam phase store %T does not implement backfill.PostCommitHook", phaseStore)
@@ -119,7 +122,7 @@ func TestBackfillEngineRequeueCounterFollowsCommit(t *testing.T) {
 			fake := &requeueWakeFake{reopened: 2, commitErr: tt.commitErr}
 			store := NewIngestionStore(requeueEngineDB{requeueWakeFake: fake, generation: "gen-1"})
 			store.Instruments = instruments
-			engine := store.backfillStore()
+			engine := store.BackfillStore()
 			// The post-commit re-wake is an autocommit wake that emits on its
 			// own; drop it so only the in-transaction publish is measured.
 			engine.WakePhaseWaitsAfterCommit = nil
@@ -150,16 +153,16 @@ func TestBackfillEngineRequeueCounterFollowsCommit(t *testing.T) {
 // (a tx value) via NewGraphProjectionPhaseStateStore.
 func TestBackfillSeamPhaseStoreUsesTxConstructor(t *testing.T) {
 	t.Parallel()
-	seam, err := os.ReadFile("ingestion_backfill_seam.go")
+	seam, err := os.ReadFile("ingestion/backfill_seam.go")
 	if err != nil {
-		t.Fatalf("read ingestion_backfill_seam.go: %v", err)
+		t.Fatalf("read ingestion/backfill_seam.go: %v", err)
 	}
 	src := string(seam)
 	if !strings.Contains(src, "NewTxGraphProjectionPhaseStateStore(tx)") {
-		t.Fatal("ingestion_backfill_seam.go NewPhaseStore must construct via NewTxGraphProjectionPhaseStateStore(tx) (#12299)")
+		t.Fatal("ingestion/backfill_seam.go NewPhaseStore must construct via NewTxGraphProjectionPhaseStateStore(tx) (#12299)")
 	}
 	if strings.Contains(src, "NewGraphProjectionPhaseStateStore(tx)") {
-		t.Fatal("ingestion_backfill_seam.go must not construct the phase store directly over tx; use NewTxGraphProjectionPhaseStateStore(tx)")
+		t.Fatal("ingestion/backfill_seam.go must not construct the phase store directly over tx; use NewTxGraphProjectionPhaseStateStore(tx)")
 	}
 
 	directTxCtorPattern := regexp.MustCompile(`NewGraphProjectionPhaseStateStore\(\s*tx\b`)
@@ -195,7 +198,7 @@ func TestDeferWakeRequeuesIdempotentKeepsBufferedCounts(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Begin: %v", err)
 		}
-		store := NewTxGraphProjectionPhaseStateStore(tx)
+		store := pgphase.NewTxGraphProjectionPhaseStateStore(tx)
 		store.Instruments = instruments
 		if err := store.Upsert(context.Background(), backwardEvidenceRows(time.Now())); err != nil {
 			t.Fatalf("Upsert: %v", err)
@@ -213,7 +216,7 @@ func TestDeferWakeRequeuesIdempotentKeepsBufferedCounts(t *testing.T) {
 	t.Run("explicit defer, Upsert, defer again", func(t *testing.T) {
 		t.Parallel()
 		instruments, reader := newWakeMetrics(t)
-		store := NewGraphProjectionPhaseStateStore(&requeueWakeFake{reopened: 2})
+		store := pgphase.NewGraphProjectionPhaseStateStore(&requeueWakeFake{reopened: 2})
 		store.Instruments = instruments
 		store.DeferWakeRequeues()
 		if err := store.Upsert(context.Background(), backwardEvidenceRows(time.Now())); err != nil {
@@ -244,12 +247,12 @@ func TestPhaseStoreNonTxHandlesEmitAtStatementTime(t *testing.T) {
 	for name, handle := range map[string]db.ExecQueryer{
 		"pool": fake, "instrumented": instrumented, "sqldb": sqlDB,
 	} {
-		if s := NewGraphProjectionPhaseStateStore(handle); s.deferred != nil {
+		if !reflect.ValueOf(pgphase.NewGraphProjectionPhaseStateStore(handle)).Elem().FieldByName("deferred").IsNil() {
 			t.Errorf("%s-backed store deferred != nil, want autocommit emission", name)
 		}
 	}
 	instruments, reader := newWakeMetrics(t)
-	store := NewGraphProjectionPhaseStateStore(fake)
+	store := pgphase.NewGraphProjectionPhaseStateStore(fake)
 	store.Instruments = instruments
 	if err := store.Upsert(context.Background(), backwardEvidenceRows(time.Now())); err != nil {
 		t.Fatalf("Upsert: %v", err)

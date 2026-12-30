@@ -42,9 +42,9 @@ func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 		"go/internal/storage/postgres/retirement/store/fence_attempt.go",
 		"go/internal/storage/postgres/retirement/store/reads.go",
 		// #12107: partition memo live proofs and shared helper select postgres-scheduled-live (scheduled-readiness runs them).
-		"go/internal/storage/postgres/ingestion_backfill_partition_memo_argocd_signal_live_test.go",
-		"go/internal/storage/postgres/ingestion_backfill_partition_memo_integration_live_test.go",
-		"go/internal/storage/postgres/ingestion_backfill_partition_memo_proof_helpers_test.go",
+		"go/internal/storage/postgres/ingestion/backfill_partition_memo_argocd_signal_live_test.go",
+		"go/internal/storage/postgres/ingestion/backfill_partition_memo_integration_live_test.go",
+		"go/internal/storage/postgres/ingestion/backfill_partition_memo_proof_helpers_test.go",
 		// #12049: production-only generation retention changes select the live proof.
 		"go/internal/storage/postgres/retention/generation/relock.go",
 		"go/internal/storage/postgres/retention/statements/targeted_candidate_lock.go",

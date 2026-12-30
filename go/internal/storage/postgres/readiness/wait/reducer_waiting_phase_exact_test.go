@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
 
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
@@ -163,7 +163,7 @@ func TestPhaseUpsertStatementsForEnrolledAndOtherPhases(t *testing.T) {
 		ownGenerationPhaseRow("scope-s", "gen-s", gpphase.KeyspaceCrossRepoEvidence, gpphase.PhaseDeploymentMapping),
 	}
 	capture := &statementCaptureDB{}
-	if err := postgres.NewGraphProjectionPhaseStateStore(capture).Upsert(context.Background(), other); err != nil {
+	if err := phase.NewGraphProjectionPhaseStateStore(capture).Upsert(context.Background(), other); err != nil {
 		t.Fatalf("Upsert(other) error = %v", err)
 	}
 	if len(capture.statements) != 2 {
@@ -178,7 +178,7 @@ func TestPhaseUpsertStatementsForEnrolledAndOtherPhases(t *testing.T) {
 	enrolled := append(other, ownGenerationPhaseRow("scope-s", "gen-s",
 		gpphase.KeyspaceCrossRepoEvidence, gpphase.PhaseBackwardEvidenceCommitted))
 	capture = &statementCaptureDB{}
-	if err := postgres.NewGraphProjectionPhaseStateStore(capture).Upsert(context.Background(), enrolled); err != nil {
+	if err := phase.NewGraphProjectionPhaseStateStore(capture).Upsert(context.Background(), enrolled); err != nil {
 		t.Fatalf("Upsert(enrolled) error = %v", err)
 	}
 	if len(capture.statements) != 3 {

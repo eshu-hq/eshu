@@ -43,7 +43,7 @@ func goReachabilityScopeIDs(repositoryIDs []string) []string {
 		if !pgshared.CanonicalGoRepositoryIDPattern.MatchString(repositoryID) {
 			continue
 		}
-		scopeID := goReachabilityScopePrefix + repositoryID
+		scopeID := pgshared.GoReachabilityScopePrefix + repositoryID
 		if _, ok := seen[scopeID]; ok {
 			continue
 		}
@@ -209,7 +209,7 @@ func (s FactStore) ListActiveGoReachabilityEvidence(
 	}
 	var envelopes []facts.Envelope
 	var generations []contractsupply.GoEvidenceGeneration
-	err = withReadOnlyRepeatableRead(ctx, s.database, func(queryer db.Queryer) error {
+	err = pgshared.WithReadOnlyRepeatableRead(ctx, s.database, func(queryer db.Queryer) error {
 		scopes, scopeGenerations, err := resolveGoReachabilityScopes(ctx, queryer, scopeIDs)
 		if err != nil {
 			return err

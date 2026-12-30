@@ -23,6 +23,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
@@ -61,7 +62,7 @@ func openActivationObligationProofDB(t *testing.T, prefix string) (context.Conte
 // satellite and commits it as one source generation through the real ingestion
 // store.
 func commitFluxSourceGeneration(
-	t *testing.T, ctx context.Context, store postgres.IngestionStore, scopeID, repoID, generationID string,
+	t *testing.T, ctx context.Context, store pgingestion.IngestionStore, scopeID, repoID, generationID string,
 ) {
 	t.Helper()
 	root := t.TempDir()
@@ -184,7 +185,7 @@ func commitFluxSourceGeneration(
 	}
 }
 
-func commitActivationRepository(t *testing.T, ctx context.Context, store postgres.IngestionStore,
+func commitActivationRepository(t *testing.T, ctx context.Context, store pgingestion.IngestionStore,
 	envelope facts.Envelope, repoID string,
 ) {
 	t.Helper()
@@ -292,12 +293,12 @@ WHERE scope_id = $1`, scopeID).Scan(&active); err != nil {
 // target generation and the source are claimed but not yet Acked. Every
 // Claim and Ack uses the one "7584-consumer-projector" lease owner.
 func setupActivationConsumer(t *testing.T, prefix string) (
-	context.Context, *sql.DB, postgres.IngestionStore,
+	context.Context, *sql.DB, pgingestion.IngestionStore,
 	projector.ScopeGenerationWork, projector.ScopeGenerationWork,
 ) {
 	t.Helper()
 	ctx, database := openActivationObligationProofDB(t, prefix)
-	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
+	store := pgingestion.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.SkipRelationshipBackfill = true
 	commitFluxSourceGeneration(t, ctx, store, "git:consumer-source", "repo-consumer-source", "gen-consumer-source")
 	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-consumer-projector", time.Minute)

@@ -23,6 +23,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
@@ -35,7 +36,7 @@ type reprojectProof struct {
 	t      *testing.T
 	dsn    string
 	db     *sql.DB
-	store  postgres.IngestionStore
+	store  pgingestion.IngestionStore
 	scope  scope.IngestionScope
 	clock  time.Time
 	facts  int
@@ -479,7 +480,7 @@ func openReprojectProof(t *testing.T) *reprojectProof {
 		t.Fatalf("apply bootstrap: %v", err)
 	}
 	return &reprojectProof{
-		t: t, dsn: dsn, db: database, store: postgres.NewIngestionStore(postgres.SQLDB{DB: database}),
+		t: t, dsn: dsn, db: database, store: pgingestion.NewIngestionStore(postgres.SQLDB{DB: database}),
 		scope: scope.IngestionScope{
 			ScopeID: reprojectProofScopeID, SourceSystem: "git", ScopeKind: scope.KindRepository,
 			CollectorKind: scope.CollectorGit, PartitionKey: "proof/7978",
