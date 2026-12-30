@@ -46,9 +46,8 @@ Future lanes may add vulnerability, incident, work-item, observability, and
 package evidence only after they define source-specific privacy rules and
 positive, negative, and ambiguous fixtures.
 
-`semantic_context` is intentionally narrower than whole-graph search. It is the
-only source kind currently admitted by the issue #417 NornicDB hybrid adapter,
-and its records remain derived/read-model evidence. Semantic retrieval must not
+`semantic_context` is intentionally narrower than whole-graph search, and its
+records remain derived/read-model evidence. Semantic retrieval must not
 promote these records to canonical graph truth.
 
 ## Excluded Data
@@ -112,9 +111,11 @@ disappears retires its document on the next projection.
 Search documents are derived retrieval evidence only. The write path performs no
 graph write, and retrieval score never becomes canonical graph truth.
 
-Runtime wiring of this domain (intent emission during finalization and runner
-registration) lands after the design-430 benchmark gate selects the search-lane
-backing.
+Runtime wiring for this domain spans adapter assembly in
+`go/internal/app/reducer/handlers/wiring.go`, domain handler registration in
+`go/internal/reducer/registry/defaults_additive_domains_correlation.go`, and the
+`projector.SearchDocumentProjectionSweeper` launcher in
+`go/internal/app/reducer/maintenance/search_document_sweeper.go`.
 
 ## Fixture Gate
 
@@ -163,6 +164,5 @@ labels.
 ## Related Docs
 
 - [Search Retrieval Contract](../../public/reference/search-retrieval-contract.md)
-- [Search Benchmark Evidence](search-benchmark-evidence.md)
 - [Truth Label Protocol](../../public/reference/truth-label-protocol.md)
 - [Telemetry Overview](../../public/reference/telemetry/index.md)

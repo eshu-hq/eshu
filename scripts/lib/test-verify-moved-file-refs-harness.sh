@@ -134,6 +134,60 @@ new_local_merge_repo() {
   printf '%s\n' "$dir"
 }
 
+# case_go_referrer <want-rc> <referrer-path> <label>: move widget.go,
+# repoint the default docs/design.md referrer, and add ONE referrer at the
+# given path citing the vacated Go path. Only that referrer can fire, so a
+# pass proves its location is excluded and a failure proves it is not. A
+# pass also asserts the scan ran (1 vacated path), so it cannot be vacuous.
+case_go_referrer() {
+  local want="$1" ref="$2" label="$3" repo out rc
+  repo="$(new_repo)"
+  mkdir -p "$repo/go/internal/reducer/widgetfam" "$repo/$(dirname "$ref")"
+  git -C "$repo" mv go/internal/reducer/widget.go go/internal/reducer/widgetfam/widget.go
+  printf 'See go/internal/reducer/widgetfam/widget.go\n' >"$repo/docs/design.md"
+  printf 'Historical: go/internal/reducer/widget.go\n' >"$repo/$ref"
+  git -C "$repo" add -A
+  git -C "$repo" commit -qm "move widget, cite old path from case referrer"
+  set +e
+  out="$(run_gate "$repo")"
+  rc=$?
+  set -e
+  check "$label" "$want" "$rc"
+  if [ "$want" = "1" ]; then
+    check_output "$label: names its referrer" "$ref" "$out"
+  else
+    check_output "$label: reached the scan" "1 vacated path" "$out"
+  fi
+  rm -rf "$repo"
+}
+
+# case_md_referrer <want-rc> <referrer-path> <label>: delete
+# docs/probe-target.md and add ONE referrer at the given path citing its
+# full path. Same non-vacuous contract as case_go_referrer.
+case_md_referrer() {
+  local want="$1" ref="$2" label="$3" repo out rc
+  repo="$(new_repo)"
+  printf '# probe target\n' >"$repo/docs/probe-target.md"
+  git -C "$repo" add -A
+  git -C "$repo" commit -qm "add md probe target"
+  git -C "$repo" rm -q docs/probe-target.md
+  mkdir -p "$repo/$(dirname "$ref")"
+  printf 'Historical: docs/probe-target.md\n' >"$repo/$ref"
+  git -C "$repo" add -A
+  git -C "$repo" commit -qm "delete probe target, cite it from case referrer"
+  set +e
+  out="$(run_gate "$repo")"
+  rc=$?
+  set -e
+  check "$label" "$want" "$rc"
+  if [ "$want" = "1" ]; then
+    check_output "$label: names its referrer" "$ref" "$out"
+  else
+    check_output "$label: reached the scan" "1 vacated path" "$out"
+  fi
+  rm -rf "$repo"
+}
+
 # mirror_finish reports the suite result. Each entry file calls it once with
 # its own suite name after its cases.
 mirror_finish() {

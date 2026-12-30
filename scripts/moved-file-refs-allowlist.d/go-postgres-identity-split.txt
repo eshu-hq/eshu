@@ -1,9 +1,0 @@
-# Wave 1A-L11 split of the IdentitySubjectStore cluster out of
-# go/internal/storage/postgres root into go/internal/storage/postgres/identity.
-#
-# Exempts comment-only path citations in files that must stay byte-identical:
-# the legacy-exempt live proof (specs/live-tests.v1.yaml digest) and the
-# shipped migration comment.
-go/internal/storage/postgres/identity_bootstrap_credential_recovery_scope_live_test.go:go/internal/storage/postgres/identity_bootstrap_credential_mfa.go
-go/internal/storage/postgres/identity_bootstrap_credential_recovery_scope_live_test.go:go/internal/storage/postgres/identity_local_helpers.go
-go/internal/storage/postgres/migrations/053_identity_local_credentials_must_change_password.sql:go/internal/storage/postgres/identity_local.go

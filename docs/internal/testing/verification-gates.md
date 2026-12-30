@@ -308,9 +308,11 @@ closing-keyword rule.
 
 ## Moved-File Reference Guard
 
-Any `go/**`, `docs/**/*.md`, or `*.md` change selects `scripts/verify-moved-file-refs.sh`. It fails a
-branch that moves or deletes a Go file and leaves a reference **written as the
-full `go/...` path** pointing at the path it vacated:
+`scripts/verify-moved-file-refs.sh` is run manually on branches that move or
+delete Go or Markdown files (it is not currently wired into `specs/ci-gates.d/`
+or CI workflows). It fails a branch that moves or deletes a Go file and leaves a
+reference pointing at the path it vacated (matching both the full `go/...` path
+and the `go/`-stripped suffix):
 
 ```bash
 bash scripts/verify-moved-file-refs.sh              # attribute against origin/main
@@ -333,13 +335,13 @@ directory. A same-basename link from another directory resolves to its own
 sibling and is not reported, and cross-directory relative links
 (such as "../dir/file.md") are out of scope.
 
-The path form is load-bearing and is the gate's main blind spot: it searches for
-the vacated Go path as a fixed string, and every vacated Go path is
-`go/`-prefixed, so a reference written module-root-relative
-(such as "internal/reducer/widget.go") or as a package-relative shorthand
-(such as "reducer/widget.go") is invisible to it. Both forms occur in the tree today.
-Widening the match is tracked separately, because it widens a blocking gate
-and needs a repo-scale false-positive measurement first.
+The path form is load-bearing and is the gate's main blind spot: it strips a
+leading `go/` prefix from each vacated Go path before searching, so it catches
+both the full `go/...` path and the module-root-relative form (such as
+"internal/reducer/widget.go"), while package-relative shorthand (such as
+"reducer/widget.go") remains invisible to it. Widening the match further is
+tracked separately, because it widens a blocking gate and needs a repo-scale
+false-positive measurement first.
 
 The check is scoped to the branch, not the tree: a path is reported only when
 it existed at the diff base and does not exist at HEAD. That is what keeps it
@@ -358,10 +360,15 @@ A genuinely historical reference — a recorded command transcript, or a dated
 evidence note describing the tree as it stood at the time, where repointing
 would falsify the record rather than refresh it — goes in
 `scripts/moved-file-refs-allowlist.txt` as a `<referencing-file>:<vacated-path>`
-line with a comment saying why. That file is frozen at the tooling line cap:
-new entries go in `scripts/moved-file-refs-allowlist.d/`, one fragment per
-removed component area. An entry exempts one referencing file naming one
-vacated path; it does not exempt that path everywhere.
+line with a comment saying why, and is pruned once the vacating change merges.
+An entry exempts one referencing file naming one vacated path; it does not
+exempt that path everywhere. `CHANGELOG.md` files, top-level `testdata/`,
+data-only fixture trees (`tests/fixtures/`, `examples/**/fixtures/`, and
+`go/tools/internal/replay/parserfixture/testdata/fixtures/`),
+`specs/agents-invariant-audit/`, applied SQL migrations
+(`go/internal/storage/postgres/migrations/*.sql`), and
+`docs/internal/gates/proofofvalue-evidence/` are excluded by default and need
+no entry.
 
 ## Runtime Tree Hygiene
 

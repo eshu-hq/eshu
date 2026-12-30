@@ -53,9 +53,15 @@
 # Intentional exceptions go in scripts/moved-file-refs-allowlist.txt -- a
 # historical command transcript or a dated evidence note may legitimately record
 # a path as it stood at the time, where repointing would falsify the record.
-# That file is frozen at the tooling line cap: new entries go in
-# scripts/moved-file-refs-allowlist.d/, one fragment per removed component
-# area (see that directory's README.txt). The gate honors both.
+# Entries are pruned once the vacating change merges (#13612), so the file
+# normally holds none. A fixed set of historical or data-only referrers
+# (CHANGELOG.md files, top-level testdata/, data-only fixture trees under
+# tests/fixtures/, examples/**/fixtures/, and
+# go/tools/internal/replay/parserfixture/testdata/fixtures/, the agents
+# invariant audit, applied Postgres migrations, and proof-of-value evidence)
+# is excluded by default below; active code, scripts, and docs (including
+# go/internal/storage/postgres/fixtures/ and scripts/**/fixtures/) are never
+# excluded.
 #
 # Exit 0 when clean, 1 listing each dangling reference, 2 on a usage or
 # operational error (so a scan that could not run is never a silent pass).
@@ -71,11 +77,6 @@ script_dir="$(cd "$(dirname "$0")" && pwd)"
 
 repo_root="${ESHU_MOVED_FILE_REFS_REPO_ROOT:-$(cd "${script_dir}/.." && pwd)}"
 allowlist_path="${ESHU_MOVED_FILE_REFS_ALLOWLIST:-${repo_root}/scripts/moved-file-refs-allowlist.txt}"
-# Sibling fragments, one per removed component area; the main file above is
-# frozen at the tooling line cap. An explicit ESHU_MOVED_FILE_REFS_ALLOWLIST
-# override names a single file (the self-test mirror uses this) and skips the
-# directory; otherwise the gate honors the main file plus every fragment.
-allowlist_dir="${repo_root}/scripts/moved-file-refs-allowlist.d"
 
 usage() {
   printf 'usage: %s [--base <ref>] [--help]\n' "${0##*/}"
@@ -170,14 +171,29 @@ if [ "${vacated_n}" -eq 0 ]; then
 fi
 
 # The gate and its own self-test necessarily contain the paths they demonstrate,
-# and the allowlist necessarily names the paths it exempts.
+# and the allowlist necessarily names the paths it exempts. The remaining
+# entries are the default referrer exclusions (#13612): dated or fixture
+# records that name the tree as it stood, where repointing would falsify the
+# record. Applied to every sweep (Go, Markdown full-path, Markdown basename).
+# Deliberately NOT excluded: specs/go-deadcode-baseline.v1.txt, nested
+# go/**/testdata/**, active Go helper packages such as
+# go/internal/storage/postgres/fixtures/**, script stubs under
+# scripts/**/fixtures/**, docs/internal/design/**, specs/live-tests.d/**,
+# and all active code, scripts, and docs.
 exclusions=(
   ':(exclude)scripts/verify-moved-file-refs.sh'
   ':(exclude)scripts/test-verify-moved-file-refs.sh'
   ':(exclude)scripts/test-verify-moved-file-refs-md.sh'
   ':(exclude)scripts/lib/test-verify-moved-file-refs-harness.sh'
   ':(exclude)scripts/moved-file-refs-allowlist.txt'
-  ':(exclude)scripts/moved-file-refs-allowlist.d'
+  ':(glob,exclude)**/CHANGELOG.md'
+  ':(glob,exclude)testdata/**'
+  ':(glob,exclude)tests/fixtures/**'
+  ':(glob,exclude)examples/**/fixtures/**'
+  ':(glob,exclude)go/tools/internal/replay/parserfixture/testdata/fixtures/**'
+  ':(glob,exclude)specs/agents-invariant-audit/**'
+  ':(glob,exclude)go/internal/storage/postgres/migrations/*.sql'
+  ':(glob,exclude)docs/internal/gates/proofofvalue-evidence/**'
 )
 
 # md_resolve_path joins a link target to its referring directory and
@@ -247,32 +263,18 @@ md_link_repoints() {
   return 1
 }
 
-# allowed reports whether "<referencing-file>:<vacated-path>" is exempted.
-# It checks the main allowlist file plus every allowlist.d fragment, so one
-# fragment per removed component area stays a complete exemption record. An
-# explicit ESHU_MOVED_FILE_REFS_ALLOWLIST override names the single file to
-# check instead (the self-test mirror uses this): fragments stay out, so a
-# caller pointing at a custom file gets exactly that file's exemptions.
+# allowed reports whether "<referencing-file>:<vacated-path>" is exempted
+# by the single allowlist file. An explicit ESHU_MOVED_FILE_REFS_ALLOWLIST
+# override names that file (the self-test mirror uses this).
 allowed() {
   local want_key="$1"
-  if [ -n "${ESHU_MOVED_FILE_REFS_ALLOWLIST:-}" ]; then
-    set -- "${allowlist_path}"
-  else
-    set -- "${allowlist_path}" "${allowlist_dir}"/*.txt
-  fi
-  local candidate
-  for candidate in "$@"; do
-    [ -f "${candidate}" ] || continue
-    if awk -v want="${want_key}" '
-      /^[[:space:]]*#/ { next }
-      { gsub(/^[[:space:]]+|[[:space:]]+$/, "") }
-      NF && $0 == want { found = 1; exit }
-      END { exit(found ? 0 : 1) }
-    ' "${candidate}"; then
-      return 0
-    fi
-  done
-  return 1
+  [ -f "${allowlist_path}" ] || return 1
+  awk -v want="${want_key}" '
+    /^[[:space:]]*#/ { next }
+    { gsub(/^[[:space:]]+|[[:space:]]+$/, "") }
+    NF && $0 == want { found = 1; exit }
+    END { exit(found ? 0 : 1) }
+  ' "${allowlist_path}"
 }
 
 violations=0
@@ -391,7 +393,10 @@ while IFS="${tab}" read -r kind old new; do
       case "/${new}" in
         *"/${needle}")
           stripped="${hit//${new}/}"
-          stripped="${stripped//${new#go/}/}"
+          # Hoisted out of the substitution below: bash 3.2 misparses the
+          # slash inside a nested ${new#go/} pattern ("bad substitution").
+          new_bare="${new#go/}"
+          stripped="${stripped//${new_bare}/}"
           if ! printf '%s' "${stripped}" | grep -q -E -- "(^|[^A-Za-z0-9_-])${escaped_needle}"; then
             continue
           fi

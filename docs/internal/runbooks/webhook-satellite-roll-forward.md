@@ -186,7 +186,8 @@ delta named.
 
 ## Related
 
-- [Collector cutover rollback](collector-cutover-rollback.md) for in-tree
+- [Collector cutover truth checks](collector-cutover-truth-checks.md) for
+  the single-producer authority checks and read-truth comparisons after a
   collector hand-back.
 - [Service runtimes](../../public/deployment/service-runtimes.md#core-runtime-map) for the listener
   and intake host rows.

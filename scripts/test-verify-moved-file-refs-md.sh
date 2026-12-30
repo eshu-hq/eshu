@@ -152,4 +152,46 @@ check "fails when a stale relative link co-occurs with a valid blob URL" 1 "$rc"
 check_output "names the mixed stale-relative+blob referrer" "docs/probe-ref.md" "$out"
 rm -rf "$repo"
 
+# 12. DEFAULT REFERRER EXCLUSIONS (#13612), Markdown vacated path. Mirror of
+#     the Go-path section in test-verify-moved-file-refs.sh: each approved
+#     historical location passes with no allowlist entry (full-path sweep),
+#     and each in-scope location still fails.
+case_md_referrer 0 "CHANGELOG.md" "md excluded: root CHANGELOG.md referrer passes"
+case_md_referrer 0 "a/b/CHANGELOG.md" "md excluded: nested CHANGELOG.md referrer passes"
+case_md_referrer 0 "testdata/note.md" "md excluded: top-level testdata referrer passes"
+case_md_referrer 0 "tests/fixtures/note.md" "md excluded: tests/fixtures referrer passes"
+case_md_referrer 0 "examples/demo/fixtures/note.md" "md excluded: examples fixtures referrer passes"
+case_md_referrer 0 "go/tools/internal/replay/parserfixture/testdata/fixtures/note.md" "md excluded: replay parserfixture fixtures referrer passes"
+case_md_referrer 0 "specs/agents-invariant-audit/note.md" "md excluded: agents invariant audit referrer passes"
+case_md_referrer 0 "go/internal/storage/postgres/migrations/001_widget.sql" "md excluded: applied migration referrer passes"
+case_md_referrer 0 "docs/internal/gates/proofofvalue-evidence/issue-1.json" "md excluded: proof-of-value evidence referrer passes"
+case_md_referrer 1 "go/internal/storage/postgres/fixtures/README.md" "md in scope: active postgres fixtures README still fails"
+case_md_referrer 1 "docs/guide.md" "md in scope: active docs referrer still fails"
+case_md_referrer 1 "go/internal/storage/postgres/migrations/README.md" "md in scope: non-sql migrations doc referrer still fails"
+case_md_referrer 1 "specs/go-deadcode-baseline.v1.txt" "md in scope: deadcode baseline referrer still fails"
+case_md_referrer 1 "go/pkg/testdata/note.txt" "md in scope: nested go testdata referrer still fails"
+case_md_referrer 1 "docs/internal/design/note.md" "md in scope: internal design referrer still fails"
+case_md_referrer 1 "specs/live-tests.d/case.txt" "md in scope: live-tests.d referrer still fails"
+
+# 12b. BASENAME SWEEP exclusion: a same-directory .md link inside an
+#      excluded tree must not fire either, so vacate a file inside
+#      proofofvalue-evidence/ and leave a same-dir basename link there.
+#      The control (the same shape under docs/) is case 11 above.
+repo="$(new_repo)"
+mkdir -p "$repo/docs/internal/gates/proofofvalue-evidence"
+printf '# evidence target\n' >"$repo/docs/internal/gates/proofofvalue-evidence/probe-target.md"
+printf 'See [the probe](probe-target.md) for details.\n' >"$repo/docs/internal/gates/proofofvalue-evidence/probe-ref.md"
+git -C "$repo" add -A
+git -C "$repo" commit -qm "add evidence md probe pair"
+root="$(git -C "$repo" rev-parse HEAD)"
+git -C "$repo" rm -q docs/internal/gates/proofofvalue-evidence/probe-target.md
+git -C "$repo" commit -qm "delete evidence probe target"
+set +e
+out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$root" 2>&1)"
+rc=$?
+set -e
+check "excluded: same-dir basename link in proof-of-value evidence passes" 0 "$rc"
+check_output "reached the scan with one vacated md path" "1 vacated path" "$out"
+rm -rf "$repo"
+
 mirror_finish "test-verify-moved-file-refs-md"
