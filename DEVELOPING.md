@@ -65,16 +65,20 @@ pre-commit install --hook-type commit-msg
 hooks need no API keys and no maintainer tooling. Never bypass them with
 `--no-verify`.
 
-Three hooks are opt-in, in the `manual` stage, because they need a model API
-key or an agent review receipt:
+Two maintainer/agent hooks are opt-in in the `manual` stage:
 
 ```bash
-pre-commit run --hook-stage manual naming-glue-gate       # glued-compound Go directory names (model-judged)
-pre-commit run --hook-stage manual review-attest-pre-push # review receipt for agent-made pushes
-pre-commit run --hook-stage manual agent-doc-refs         # AGENTS.md paths and test names resolve
+pre-commit run --hook-stage manual naming-glue-gate               # glued-compound Go directory names (model-judged)
+pre-commit run --hook-stage manual agent-doc-refs --all-files     # AGENTS.md paths and test names resolve
 ```
 
-CI still enforces every gate. The full hook list is in
+`review-attest-pre-push` stays on `pre-push` because it classifies pushes by
+process ancestry: human terminal pushes pass automatically with no key,
+trailer, or receipt, while agent-harness pushes require a matching review
+receipt. CI enforces `agent-doc-refs` (`verify-agent-hygiene.yml`) and the
+`review-attest-pre-push` self-test mirror (`verify-ci-gate-registry.yml`);
+`naming-glue-gate` is local/manual-only and per-push receipt enforcement is
+local-only. The full hook list is in
 [pre-commit hooks](docs/internal/testing/pre-commit-hooks.md).
 
 ## Go Engineering Rules

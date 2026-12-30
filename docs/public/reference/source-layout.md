@@ -36,9 +36,11 @@ Seven binaries build from `go/cmd/`:
 - `bootstrap-index/`: one-shot indexing seed
 - `collector-component-extension/`: long-running process-backed component extension collector
 - `derived-planner/`: long-running derived-target workflow planner
-- `eshu-admin/`: operator admin CLI (`admin`, `component`, `status`, `version`).
-  `eshu-admin status` renders the status report that the retired
-  `eshu-admin-status` binary used to print
+- `eshu-admin/`: operator admin CLI (`status`, `component`, `facts`, `reindex`,
+  `collector-failure`, `nvd-baseline`, `reopen-setup`, `repository`, `scope`,
+  `initial-credential`, `reset-initial-credential`, `tuning-report`, `version`,
+  plus a hidden `admin` compatibility alias). `eshu-admin status` renders the
+  status report that the retired `eshu-admin-status` binary used to print
 - `ingester/`: deployed ingestion runtime
 - `reducer/`: deployed reduction and repair runtime
 

@@ -111,7 +111,7 @@ func TestRetainedTopLevelCommandsMatchCommandTree(t *testing.T) {
 }
 
 // TestRetiredUserCommandsAreAbsent fails closed if any superseded EXTRACT/STUB
-// command owned by eshu-hq/eshu-cli is accidentally re-added to go/cmd/eshu.
+// command owned by eshu-hq/eshu-cli is accidentally re-added to go/cmd/eshu-admin.
 func TestRetiredUserCommandsAreAbsent(t *testing.T) {
 	t.Parallel()
 	lockCommandTree(t)

@@ -43,11 +43,12 @@ missing.
 
 ### `eshu-admin`
 
-`eshu-admin` is a Cobra CLI for operators. Its command groups are `admin`
-(collector failures, fact replay and dead-letter handling, reindex, scope and
-repository retirement, NVD baseline control, and more), `component` (install,
-verify, enable, grant, and inspect component extensions), `status`, and
-`version`.
+`eshu-admin` is a Cobra CLI for operators. Its visible top-level commands are
+`collector-failure`, `component` (install, verify, enable, grant, and inspect
+component extensions), `facts`, `initial-credential`, `nvd-baseline`,
+`reindex`, `reopen-setup`, `repository`, `reset-initial-credential`, `scope`,
+`status`, `tuning-report`, and `version`. The legacy `eshu-admin admin ...`
+prefix remains registered as a hidden compatibility alias.
 
 `eshu-admin status` renders the shared status report from Postgres. It
 replaces the retired `eshu-admin-status` binary, which no longer builds from

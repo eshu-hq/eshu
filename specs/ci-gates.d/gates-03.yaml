@@ -32,7 +32,7 @@ gates:
     category: hygiene
     layer: hygiene
     purpose: "Refuses an agent push with no receipt, proven lane (tier S, row 4a, conflict fix, rebase) or owner-order token; passes human pushes; proved by a real git push."
-    tier: pre-pr
+    tier: pre-push
     blocking: true
     triggers:
       - "go/tools/internal/review/**"

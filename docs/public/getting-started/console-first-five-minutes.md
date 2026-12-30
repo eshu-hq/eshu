@@ -144,7 +144,7 @@ default, per `compose/docker-compose.yaml`):
 cd go
 ESHU_POSTGRES_DSN="postgresql://eshu:change-me@localhost:15432/eshu" \
 ESHU_AUTH_SECRET_ENC_KEY="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" \
-go run ./cmd/eshu initial-credential
+go run ./cmd/eshu-admin initial-credential
 ```
 
 This prints the same `username` / `password` / `recovery code` triple. If your

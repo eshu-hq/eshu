@@ -69,6 +69,6 @@ none of its own. Use these references instead of a copy here:
 
 ## Related docs
 
-- [Service runtimes](../../../docs/public/deployment/service-runtimes.md#resolution-engine)
+- [Service runtimes](../../../docs/public/deployment/service-runtimes.md#resolution-engine-lane-topology-41)
 - [`go/internal/reducer`](../../internal/reducer/README.md): handler and queue
   domain logic
