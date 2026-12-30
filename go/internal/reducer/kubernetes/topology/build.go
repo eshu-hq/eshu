@@ -31,6 +31,7 @@ func FactKinds() []string {
 		cloud.KubernetesRelationshipFactKind,
 		cloud.KubernetesSecretMetadataFactKind,
 		cloud.KubernetesServiceFactKind,
+		cloud.KubernetesWarningFactKind,
 	}
 }
 
@@ -49,6 +50,8 @@ type Snapshot struct {
 	Skipped map[string]int
 	// Quarantined lists malformed facts that projected nothing.
 	Quarantined []factdecode.QuarantinedFact
+	// Warnings lists distinct decoded collection warnings in deterministic order.
+	Warnings []CollectionWarning
 	// Bridge carries the per-generation identity the cross-domain bridge
 	// resolver joins on beyond the node rows.
 	Bridge BridgeInputs
@@ -88,6 +91,7 @@ type builder struct {
 	relationships       []relationship
 	pvByName            map[string][]pvInfo
 	quarantined         []factdecode.QuarantinedFact
+	warnings            map[CollectionWarning]struct{}
 
 	// Latest-observation trackers for the facts that are not node rows;
 	// finish folds them into workloads, namespaceEnvs, pvByName, and gitops.
@@ -118,6 +122,7 @@ func Build(envelopes []facts.Envelope) (Snapshot, error) {
 		routes:              map[string]routeRefs{},
 		targets:             map[string]nsName{},
 		pvByName:            map[string][]pvInfo{},
+		warnings:            map[CollectionWarning]struct{}{},
 
 		workloadSeen:  map[string]keyedWorkload{},
 		namespaceSeen: map[nsName]keyedNamespaceEnv{},
@@ -171,6 +176,8 @@ func (b *builder) add(env facts.Envelope) error {
 		return b.addPlatformResource(env)
 	case cloud.KubernetesRelationshipFactKind:
 		return b.addRelationship(env)
+	case cloud.KubernetesWarningFactKind:
+		return b.addWarning(env)
 	}
 	return nil
 }
@@ -435,6 +442,7 @@ func (b *builder) snapshot() Snapshot {
 		Sources:     map[string][]string{},
 		Skipped:     map[string]int{},
 		Quarantined: b.quarantined,
+		Warnings:    sortedWarnings(b.warnings),
 	}
 	for label, byUID := range b.nodes {
 		uids := slices.Sorted(maps.Keys(byUID))

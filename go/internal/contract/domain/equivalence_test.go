@@ -203,8 +203,8 @@ func TestMovedReopenVocabulary(t *testing.T) {
 	if KubernetesCorrelationMaterializationLogicVersion != 1 {
 		t.Fatalf("KubernetesCorrelationMaterializationLogicVersion = %d, want 1", KubernetesCorrelationMaterializationLogicVersion)
 	}
-	if KubernetesTopologyMaterializationLogicVersion != 4 {
-		t.Fatalf("KubernetesTopologyMaterializationLogicVersion = %d, want 4", KubernetesTopologyMaterializationLogicVersion)
+	if KubernetesTopologyMaterializationLogicVersion != 5 {
+		t.Fatalf("KubernetesTopologyMaterializationLogicVersion = %d, want 5", KubernetesTopologyMaterializationLogicVersion)
 	}
 	fingerprint := ResolvedReadFingerprint{RepoIDs: []string{"r1"}, Value: "v"}
 	if fingerprint.Value != "v" || len(fingerprint.RepoIDs) != 1 {

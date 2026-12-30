@@ -206,7 +206,11 @@ type ServiceCatalogCorrelationReopenFingerprintRecorder interface {
 //     BINDS_LIVE_WORKLOAD environment disambiguation (#13586), so existing
 //     clusters re-open once on deploy to prune excluded ApplicationSets and
 //     reconcile spoke SYNCS_RESOURCE and BINDS_LIVE_WORKLOAD edges.
-const KubernetesTopologyMaterializationLogicVersion = 4
+//   - 5: warning-gated partial-snapshot absent-node retraction for
+//     KubernetesGitOpsApplication when non-GitOps collector warnings mark a
+//     cluster generation partial (#13622), so existing partial-snapshot clusters
+//     re-open once on deploy to prune excluded ApplicationSets and deleted apps.
+const KubernetesTopologyMaterializationLogicVersion = 5
 
 // KubernetesTopologyReopenEpoch is the bridge-target epoch a
 // kubernetes_topology_materialization run read (#12231, #13458): the count and

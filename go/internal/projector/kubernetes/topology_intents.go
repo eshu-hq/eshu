@@ -18,10 +18,11 @@ import (
 // kubernetes_workload_materialization commits, so the intent uses that
 // domain's trigger and carries its acceptance unit as the entity key; the
 // claim gate then holds it until those nodes (or the empty-generation phase)
-// commit. A complete cluster snapshot adds the reconcile_complete payload the
-// handler needs before it retracts cluster-wide, so a cluster that emptied
-// still retracts its edges; any other generation retracts only by observed
-// source.
+// commit. A complete cluster snapshot adds cluster_id and reconcile_complete=true
+// so the handler can retract cluster-wide (including emptied clusters); a
+// partial cluster snapshot adds only cluster_id so the handler can run
+// warning-gated per-label absent-node retraction while keeping edge retraction
+// and ownership pruning observed-only.
 func BuildTopologyMaterializationReducerIntent(
 	scopeValue scope.IngestionScope,
 	generation scope.ScopeGeneration,
@@ -39,20 +40,31 @@ func BuildTopologyMaterializationReducerIntent(
 	return intent, true
 }
 
-// reconcileSnapshotPayload returns the reconcile_complete payload for a
-// complete kubernetes_live cluster snapshot with a known cluster_id, or nil
-// for any other generation. Reducer handlers retract cluster-wide only when
-// this payload is present.
+// reconcileSnapshotPayload returns the snapshot metadata payload for a
+// kubernetes_live cluster scope with a known cluster_id, or nil for any other
+// scope. Complete snapshots carry both cluster_id and reconcile_complete=true;
+// partial snapshots carry only cluster_id so cluster-wide edge retraction and
+// ownership pruning remain strictly gated on reconcile_complete=true.
 func reconcileSnapshotPayload(scopeValue scope.IngestionScope, generation scope.ScopeGeneration) map[string]any {
 	clusterID := strings.TrimSpace(scopeValue.Metadata["cluster_id"])
 	if scopeValue.ScopeKind != scope.KindCluster ||
 		scopeValue.CollectorKind != scope.CollectorKubernetesLive ||
-		!isCompleteFreshnessHint(generation.FreshnessHint) ||
 		clusterID == "" {
 		return nil
 	}
-	return map[string]any{
-		"cluster_id":         clusterID,
-		"reconcile_complete": true,
+	payload := map[string]any{
+		"cluster_id": clusterID,
 	}
+	if isCompleteFreshnessHint(generation.FreshnessHint) {
+		payload["reconcile_complete"] = true
+	}
+	return payload
+}
+
+// isCompleteClusterSnapshot reports whether scopeValue and generation describe
+// a complete kubernetes_live cluster snapshot with a known cluster_id.
+func isCompleteClusterSnapshot(scopeValue scope.IngestionScope, generation scope.ScopeGeneration) bool {
+	payload := reconcileSnapshotPayload(scopeValue, generation)
+	complete, _ := payload["reconcile_complete"].(bool)
+	return complete
 }

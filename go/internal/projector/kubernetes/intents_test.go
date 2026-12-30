@@ -340,6 +340,7 @@ func TestNamespaceMaterializationIntentPreservesFactAndReconciliationContract(t 
 				EntityKey: "kubernetes_namespace_materialization:" + scopeID,
 				Reason:    "kubernetes live namespace facts observed",
 				FactID:    "namespace-first", SourceSystem: "kubernetes-live-source",
+				Payload: map[string]any{"cluster_id": "prod-us-east-1"},
 			},
 		},
 		{
@@ -370,6 +371,7 @@ func TestNamespaceMaterializationIntentPreservesFactAndReconciliationContract(t 
 				EntityKey: "kubernetes_namespace_materialization:" + scopeID,
 				Reason:    "kubernetes live namespace facts observed",
 				FactID:    "namespace-first", SourceSystem: "kubernetes-live-source",
+				Payload: map[string]any{"cluster_id": "prod-us-east-1"},
 			},
 		},
 		{

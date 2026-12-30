@@ -45,6 +45,8 @@ func TestTopologyMaterializationIntentContract(t *testing.T) {
 		FactID:       "pod-template-first",
 		SourceSystem: "kubernetes-live-source",
 	}
+	partialCluster := base
+	partialCluster.Payload = map[string]any{"cluster_id": "prod-us-east-1"}
 	complete := base
 	complete.Payload = map[string]any{"cluster_id": "prod-us-east-1", "reconcile_complete": true}
 	// A generation with services but no pods still projects Service and
@@ -64,7 +66,13 @@ func TestTopologyMaterializationIntentContract(t *testing.T) {
 		want       projectorintent.ReducerIntent
 		wantOK     bool
 	}{
-		{name: "partial snapshot", scopeValue: clusterScope, hint: "partial", facts: []facts.Envelope{service, podTemplate}, want: base, wantOK: true},
+		{name: "partial snapshot", scopeValue: clusterScope, hint: "partial", facts: []facts.Envelope{service, podTemplate}, want: partialCluster, wantOK: true},
+		{name: "partial digest snapshot", scopeValue: clusterScope, hint: "partial:" + digest, facts: []facts.Envelope{service, podTemplate}, want: partialCluster, wantOK: true},
+		{
+			name:       "partial snapshot without cluster_id has nil payload",
+			scopeValue: scope.IngestionScope{ScopeID: scopeID, ScopeKind: scope.KindCluster, CollectorKind: scope.CollectorKubernetesLive},
+			hint:       "partial", facts: []facts.Envelope{podTemplate}, want: base, wantOK: true,
+		},
 		{name: "complete legacy hint", scopeValue: clusterScope, hint: "complete", facts: []facts.Envelope{podTemplate}, want: complete, wantOK: true},
 		{name: "complete digest hint", scopeValue: clusterScope, hint: "complete:" + digest, facts: []facts.Envelope{podTemplate}, want: complete, wantOK: true},
 		{
