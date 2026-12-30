@@ -5,10 +5,11 @@ ingestion scopes and active generations.
 
 ## Purpose
 
-Moves the SQL statements, pagination loops, and uncached active-fact loaders
-out of the `storage/postgres` root package while leaving `FactStore` as the
-single owner of process-local caches (`IdentityEpochCache`), fleet-load
-coalescing (`sharedFleetLoadGroup`), and reducer port satisfaction.
+Moves the SQL statements, pagination loops, delta-overlaid active readers, and
+uncached active-fact loaders out of the `storage/postgres` root package while
+leaving `FactStore` as the single owner of process-local caches
+(`IdentityEpochCache`), fleet-load coalescing (`sharedFleetLoadGroup`), and
+reducer port satisfaction.
 
 ## Ownership boundary
 
@@ -30,19 +31,33 @@ This package owns:
   paging, CI/CD workflow-image reads, and SBOM/attestation attachment reads
   (`cicd_run_correlation.go`, `cicd_workflow_image.go`,
   `sbom_attestation_attachment.go`).
+- Delta-overlaid active code-call symbol definition reads
+  (`code_call_symbols.go`), delegating root-owned leg discovery and load
+  statistics through `CodeCallSymbolLoadHooks`.
+- Delta-overlaid Crossplane XRD, Claim, SATISFIED_BY orchestration, and
+  redrive delta-base target discovery (`crossplane_xrd.go`), delegating
+  root-owned Composition leg loading through `CrossplaneCompositionOverlayFunc`.
+- Delta-overlaid JVM reachability file fact reads (`jvm_reachability.go`).
+- Delta-overlaid package manifest dependency reads, including retracting-read
+  refusal enforcement and ecosystem-to-query selection
+  (`package_manifest_dependency.go`).
 
 It does not own `IdentityEpochCache`, `sharedFleetLoadGroup`, reopen-epoch
-writes on `IngestionStore`, delta-overlay loaders, or supports-drain readers.
-Those remain in `storage/postgres` root or their dedicated leaf packages.
+writes on `IngestionStore`, shared delta-overlay primitives (`facts/overlay`),
+or supports-drain readers. Those remain in `storage/postgres` root or their
+dedicated leaf packages.
 
 ## Dependencies
 
 - `go/internal/storage/postgres/db` — queryer, rows, and LSN-fenced standby interfaces
 - `go/internal/storage/postgres/internal/pgshared` — repeatable-read and LSN-fenced snapshot helpers, filter normalization, and page size
-- `go/internal/storage/postgres/backfill` — `facts.Envelope` row scanning
+- `go/internal/storage/postgres/backfill` — `facts.Envelope` and typed file envelope row scanning
 - `go/internal/storage/postgres/array` — Postgres `text[]` bind values
-- `go/internal/storage/postgres/code/producers` — in-tree manifest owner declarations
+- `go/internal/storage/postgres/code/producers` — in-tree manifest owner declarations and symbol key splitting
+- `go/internal/storage/postgres/crossplane` — Crossplane redrive target queries and row decoders
 - `go/internal/storage/postgres/facts/impact` — supply-chain impact branch catalog and SQL constants
+- `go/internal/storage/postgres/facts/overlay` — repeatable-read delta-overlay snapshots, base derivation, legacy/incremental chain folding, refusal errors, and manifest read-plan telemetry
+- `go/internal/storage/postgres/filters` — fact-kind and symbol-key normalization
 - `go/internal/contract/...`, `go/internal/facts`, `go/internal/telemetry` — Layer 0/1 contracts, canonical fact envelopes, and metrics
 
 This package never imports `go/internal/storage/postgres` root or upward
@@ -57,6 +72,11 @@ packages (`reducer`, `projector`, `query`, `app`).
   `security_alert_reconciliation`, or `unknown`).
 - Supply-chain impact per-branch duration, row, payload-byte, and guard-row
   signals flow through `SupplyChainImpactHooks.RecordLoad`.
+- Code-call symbol definition, Crossplane SATISFIED_BY, JVM reachability, and
+  package manifest dependency delta-overlay outcomes record through
+  `facts/overlay` counters, span events, and structured WARN logs; package
+  manifest reads also record `eshu_dp_package_manifest_dependency_read_seconds`
+  and `eshu_dp_package_manifest_dependency_read_pages`.
 
 ## Gotchas / invariants
 
@@ -66,4 +86,7 @@ packages (`reducer`, `projector`, `query`, `app`).
   branch in lockstep and fails closed if the query shape does not match.
 - Support-stream pagination validates hex-encoded `(scope_id, digest, support_id)`
   cursors and fails closed if a page fails to strictly advance.
+- Retracting Crossplane and package-manifest reads fail closed with typed
+  non-retryable refusal errors (or retryable probe errors) before callers
+  retract edges when a reached delta-active scope's base cannot be verified.
 - Keep `doc.go` and this `README.md` aligned with the exported contract.

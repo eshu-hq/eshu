@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package active
 
 import (
 	"context"
@@ -9,12 +9,17 @@ import (
 	"time"
 
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/overlay"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-const listActiveJVMReachabilityFactsQuery = `
+// ListActiveJVMReachabilityFactsQuery loads active Java/Kotlin/Scala file
+// facts matching repository IDs and API package prefixes.
+const ListActiveJVMReachabilityFactsQuery = `
 WITH api_packages AS (
 	SELECT LOWER(BTRIM(api_package)) AS api_package
 	FROM UNNEST($2::text[]) AS api_package(api_package)
@@ -126,86 +131,76 @@ ORDER BY fact.observed_at ASC, fact.fact_id ASC
 LIMIT $5
 `
 
-// jvmReachabilityDeltaOverlayScopeParam binds the candidate base generation
-// ids in the derived base text ($1-$5 are the repositories, API packages,
-// keyset cursor, and page size).
-const jvmReachabilityDeltaOverlayScopeParam = 6
+// JVMReachabilityDeltaOverlayScopeParam binds the candidate base generation
+// IDs in the derived base text ($1-$5 are repositories, API packages, keyset
+// cursor, and page size).
+const JVMReachabilityDeltaOverlayScopeParam = 6
 
-// jvmReachabilityDeltaOverlayTelemetry names where the JVM reachability read
-// records its delta-overlay decisions (#10003 row 2):
-// eshu_dp_jvm_reachability_read_delta_union_total by read and outcome, the
-// per-read span event, and WARN lines.
-func (s FactStore) jvmReachabilityDeltaOverlayTelemetry() deltaOverlayTelemetry {
-	sink := deltaOverlayTelemetry{
-		read:      "jvm_reachability",
-		subject:   "JVM reachability read",
-		spanEvent: "jvm_reachability_read.delta_union",
+func jvmReachabilityDeltaOverlayTelemetry(instruments *telemetry.Instruments) overlay.Telemetry {
+	sink := overlay.Telemetry{
+		Read:      "jvm_reachability",
+		Subject:   "JVM reachability read",
+		SpanEvent: "jvm_reachability_read.delta_union",
 	}
-	if s.instruments != nil {
-		sink.counter = s.instruments.JVMReachabilityReadDeltaUnion
+	if instruments != nil {
+		sink.Counter = instruments.JVMReachabilityReadDeltaUnion
 	}
 	return sink
 }
 
 // ListActiveJVMReachabilityFacts loads active Java/Kotlin/Scala parser and
-// SCIP file facts for repositories with Maven or Gradle package evidence. The
-// caller owns API-prefix matching so repository file facts cannot by themselves
-// claim vulnerability reachability.
-//
-// A scope whose active generation is a git delta reads its delta overlaid on
-// its #7797 base full generation (#10003 row 2): base file facts keep their
-// own generation id, and the delta wins per stable key, by tombstone, and by
-// touched path. A refused, legacy, or mismatched base keeps the delta-only
-// rows; see overlayDeltaBase. Every statement runs on one read-only
-// repeatable-read snapshot.
-func (s FactStore) ListActiveJVMReachabilityFacts(
+// SCIP file facts for repositories with Maven or Gradle package evidence,
+// overlaying delta-active scopes onto their base full generations under one
+// read-only repeatable-read snapshot.
+func ListActiveJVMReachabilityFacts(
 	ctx context.Context,
+	env Env,
 	filter contractsupply.JVMReachabilityFactFilter,
 ) ([]facts.Envelope, error) {
-	if s.database == nil {
+	if env.DB == nil {
 		return nil, fmt.Errorf("fact store database is required")
 	}
-	filter.RepositoryIDs = cleanStringFilterValues(filter.RepositoryIDs)
-	filter.APIPackages = cleanStringFilterValues(filter.APIPackages)
+	filter.RepositoryIDs = pgshared.CleanStringFilterValues(filter.RepositoryIDs)
+	filter.APIPackages = pgshared.CleanStringFilterValues(filter.APIPackages)
 	if len(filter.RepositoryIDs) == 0 || len(filter.APIPackages) == 0 {
 		return nil, nil
 	}
 
-	baseQuery, err := deriveDeltaOverlayBaseQuery(
-		listActiveJVMReachabilityFactsQuery, jvmReachabilityDeltaOverlayScopeParam,
+	baseQuery, err := overlay.DeriveBaseQuery(
+		ListActiveJVMReachabilityFactsQuery, JVMReachabilityDeltaOverlayScopeParam,
 	)
 	if err != nil {
 		return nil, err
 	}
-	query, err := s.protectedImpactStaticFactSQL(listActiveJVMReachabilityFactsQuery)
+	query, err := ProtectedImpactStaticFactSQL(env.StaticSnapshot, ListActiveJVMReachabilityFactsQuery)
 	if err != nil {
 		return nil, err
 	}
-	if baseQuery, err = s.protectedImpactStaticFactSQL(baseQuery); err != nil {
+	if baseQuery, err = ProtectedImpactStaticFactSQL(env.StaticSnapshot, baseQuery); err != nil {
 		return nil, err
 	}
-	sink := s.jvmReachabilityDeltaOverlayTelemetry()
+	sink := jvmReachabilityDeltaOverlayTelemetry(env.Instruments)
 	var loaded []facts.Envelope
-	err = s.withDeltaOverlaySnapshot(ctx, func(snapshot *deltaOverlaySnapshot) error {
-		reader := snapshot.store
-		active, err := reader.listJVMReachabilityFactPages(ctx, query, filter.RepositoryIDs, filter.APIPackages, nil)
+	err = overlay.WithSnapshot(ctx, env.overlayEnv(), func(snapshot *overlay.Snapshot) error {
+		snapEnv := snapshot.Env()
+		active, err := listJVMReachabilityFactPages(ctx, snapEnv.DB, query, filter.RepositoryIDs, filter.APIPackages, nil)
 		if err != nil {
 			return err
 		}
-		targets, err := snapshot.deltaTargets(ctx)
+		targets, err := snapshot.DeltaTargets(ctx)
 		if err != nil {
-			reader.recordDeltaOverlayFailure(ctx, sink)
+			overlay.RecordFailure(ctx, sink)
 			return err
 		}
 		var base []facts.Envelope
-		if baseGenerations, runBase := deltaOverlayBaseGenerations(targets); runBase {
-			base, err = reader.listJVMReachabilityFactPages(ctx, baseQuery, filter.RepositoryIDs, filter.APIPackages, baseGenerations)
+		if baseGenerations, runBase := overlay.BaseGenerations(targets); runBase {
+			base, err = listJVMReachabilityFactPages(ctx, snapEnv.DB, baseQuery, filter.RepositoryIDs, filter.APIPackages, baseGenerations)
 			if err != nil {
-				reader.recordDeltaOverlayFailure(ctx, sink)
+				overlay.RecordFailure(ctx, sink)
 				return err
 			}
 		}
-		loaded, err = reader.overlayDeltaBase(ctx, sink, targets, active, base)
+		loaded, err = overlay.Base(ctx, snapEnv, sink, targets, active, base)
 		return err
 	})
 	if err != nil {
@@ -214,11 +209,9 @@ func (s FactStore) ListActiveJVMReachabilityFacts(
 	return loaded, nil
 }
 
-// listJVMReachabilityFactPages runs one JVM reachability query text through
-// every keyset page. A non-nil baseGenerationIDs is bound as $6 of the derived
-// base text.
-func (s FactStore) listJVMReachabilityFactPages(
+func listJVMReachabilityFactPages(
 	ctx context.Context,
+	queryer db.Queryer,
 	query string,
 	repositoryIDs []string,
 	apiPackages []string,
@@ -228,8 +221,9 @@ func (s FactStore) listJVMReachabilityFactPages(
 	var cursorObservedAt *time.Time
 	var cursorFactID string
 	for {
-		page, err := s.listActiveJVMReachabilityFactsPage(
+		page, err := listActiveJVMReachabilityFactsPage(
 			ctx,
+			queryer,
 			query,
 			repositoryIDs,
 			apiPackages,
@@ -241,7 +235,7 @@ func (s FactStore) listJVMReachabilityFactPages(
 			return nil, err
 		}
 		loaded = append(loaded, page...)
-		if len(page) < listFactsByKindPageSize {
+		if len(page) < pgshared.ListFactsByKindPageSize {
 			return loaded, nil
 		}
 
@@ -252,8 +246,9 @@ func (s FactStore) listJVMReachabilityFactPages(
 	}
 }
 
-func (s FactStore) listActiveJVMReachabilityFactsPage(
+func listActiveJVMReachabilityFactsPage(
 	ctx context.Context,
+	queryer db.Queryer,
 	query string,
 	repositoryIDs []string,
 	apiPackages []string,
@@ -271,21 +266,19 @@ func (s FactStore) listActiveJVMReachabilityFactsPage(
 		apiPackages,
 		cursor,
 		cursorFactID,
-		listFactsByKindPageSize,
+		pgshared.ListFactsByKindPageSize,
 	}
 	if baseGenerationIDs != nil {
 		args = append(args, baseGenerationIDs)
 	}
-	rows, err := s.database.QueryContext(ctx, query, args...)
+	rows, err := queryer.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list active JVM reachability facts: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	loaded := make([]facts.Envelope, 0, listFactsByKindPageSize)
+	loaded := make([]facts.Envelope, 0, pgshared.ListFactsByKindPageSize)
 	for rows.Next() {
-		// The payload decodes through the typed file-payload decode (#9861),
-		// carrying only the keys buildJVMReachabilityIndex consumes.
 		envelope, scanErr := backfill.ScanTypedFileEnvelope(rows)
 		if scanErr != nil {
 			return nil, fmt.Errorf("list active JVM reachability facts: %w", scanErr)

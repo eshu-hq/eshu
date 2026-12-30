@@ -15,7 +15,7 @@ delta bases.
   `go/internal/storage/postgres/freshness/links`, and `go/pkg/log`.
 - Never imports the parent `go/internal/storage/postgres` package.
 - Consumed by `go/internal/storage/postgres` (`delta_union_base.go`,
-  `delta_union.go`, `delta_overlay.go`, `changed_since.go`,
+  `delta_union.go`, `facts/overlay/overlay.go`, `changed_since.go`,
   `changed_since_sql.go`, `eshu_search_document.go`, `successor_guard.go`,
   `generation_projected_commit.go`, `facts.go`) and
   `go/internal/storage/postgres/supply/chain/index` (`asset.go`).
@@ -40,7 +40,7 @@ callers in `go/internal/storage/postgres`.
 - `MaxDepth = 32` bounds both the recursive CTE hop count and collector chain
   depth fail-closed checks (`ActiveChainDepth`).
 - `ResolveBatch` eliminates per-scope N+1 chain lookups during fleet-wide delta
-  overlay reads (`delta_overlay.go`), keeping chain resolution and retention
+  overlay reads (`facts/overlay/overlay.go`), keeping chain resolution and retention
   probing to at most two SQL statements regardless of fleet size.
 - `EffectiveLiveFilePaths` and `ResolveUnfencedAnchor` keep the
   destructive-successor guard aligned with `facts.OverlayDeltaBase` for both

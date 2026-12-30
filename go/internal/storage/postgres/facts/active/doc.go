@@ -12,13 +12,18 @@
 // readers.
 //
 // Loaders enforce active-generation joins, exclude tombstones, page through
-// keyset or primary-key hydration bounds, and fail closed on missing database
-// handles, unsupported static-snapshot query shapes, safety-cap overflow, or
+// keyset or primary-key hydration bounds, overlay delta-active scopes onto
+// their verified base full generations via facts/overlay where applicable
+// (code-call symbol definitions, Crossplane XRD/Claim/redrive, JVM
+// reachability, and package manifest dependencies), and fail closed on missing
+// database handles, unsupported static-snapshot or delta-base query shapes,
+// safety-cap overflow, refused delta bases for retracting readers, or
 // non-advancing support cursors. Empty selector lists return nil without
 // issuing unbounded scans.
 //
 // The package is a storage leaf: it imports only Postgres leaf helpers
-// (db, array, backfill, code/producers, facts/impact, internal/pgshared),
-// domain contracts, facts, and telemetry, and never imports storage/postgres
-// root or upward reducer/projector/query packages.
+// (db, array, backfill, code/producers, crossplane, facts/impact,
+// facts/overlay, filters, internal/pgshared), domain contracts, facts, and
+// telemetry, and never imports storage/postgres root or upward
+// reducer/projector/query packages.
 package active

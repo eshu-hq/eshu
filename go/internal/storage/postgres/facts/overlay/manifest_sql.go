@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package overlay
 
-// listActivePackageManifestDependencyFactsQuery is the plain manifest
+// ListActivePackageManifestDependencyFactsQuery is the plain manifest
 // dependency read; see ListActivePackageManifestDependencyFacts.
 //
 // It probes each requested (package manager, folded name) pair on its own
@@ -26,7 +26,7 @@ package postgres
 // Performance Evidence: (#9611).
 // No-Observability-Change: the read_seconds and read_pages histograms keep
 // their plain and maven_family labels, because the constants keep their names.
-const listActivePackageManifestDependencyFactsQuery = `
+const ListActivePackageManifestDependencyFactsQuery = `
 SELECT
     page.fact_id,
     page.scope_id,
@@ -91,10 +91,10 @@ ORDER BY page.observed_at ASC, page.fact_id ASC
 LIMIT $5
 `
 
-// listActiveRepositoryManifestDependencyFactsQuery is the #10660
+// ListActiveRepositoryManifestDependencyFactsQuery is the #10660
 // repository-scoped manifest dependency read: the same manifest predicates,
 // active-generation joins, keyset cursor, ordering, and tombstone filter as
-// listActivePackageManifestDependencyFactsQuery, with the per-(package
+// ListActivePackageManifestDependencyFactsQuery, with the per-(package
 // manager, name) LATERAL probes replaced by one repository predicate
 // (fact.scope_id = $1). $2/$3 carry the (observed_at, fact_id) keyset cursor
 // and $4 the fetch bound (the caller passes limit+1 as its truncation
@@ -115,7 +115,7 @@ LIMIT $5
 // condition, so it adds no scan.
 // No-Observability-Change: the read_seconds/read_pages histograms and the
 // delta_union outcomes keep their labels; the read label is "repository".
-const listActiveRepositoryManifestDependencyFactsQuery = `
+const ListActiveRepositoryManifestDependencyFactsQuery = `
 SELECT
     fact.fact_id,
     fact.scope_id,
@@ -160,7 +160,7 @@ ORDER BY fact.observed_at ASC, fact.fact_id ASC
 LIMIT $4
 `
 
-// listActivePackageManifestDependencyFactsWithSBTQuery is the Maven-family
+// ListActivePackageManifestDependencyFactsWithSBTQuery is the Maven-family
 // read (#8961). Its first branch is the plain per-(package manager, name)
 // probe (#9611) over the Maven family's managers, so Gradle and sbt `%` rows
 // (whose name is the exact coordinate) join through entity_name. Its second branch reaches sbt
@@ -201,8 +201,8 @@ LIMIT $4
 // measures the whole Maven-family page after it.
 //
 // No-Observability-Change: same FactStore read path, instrumentation, and
-// row shape as listActivePackageManifestDependencyFactsQuery.
-const listActivePackageManifestDependencyFactsWithSBTQuery = `
+// row shape as ListActivePackageManifestDependencyFactsQuery.
+const ListActivePackageManifestDependencyFactsWithSBTQuery = `
 SELECT
     u.fact_id, u.scope_id, u.generation_id, u.fact_kind, u.stable_fact_key,
     u.schema_version, u.collector_kind, u.fencing_token, u.source_confidence,

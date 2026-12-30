@@ -122,6 +122,7 @@ workflows:
   - go/internal/storage/postgres/fact_records_stop_write_backfill_live_test.go
   - go/internal/storage/postgres/facts/active/*.go
   - go/internal/storage/postgres/facts/carry/*.go
+  - go/internal/storage/postgres/facts/overlay/*.go
   - go/internal/storage/postgres/facts/ssmhost/*.go
   - go/internal/storage/postgres/facts/ssmhost/last_capture_live_test.go
   - go/internal/storage/postgres/facts/ssmhost/loader_live_test.go

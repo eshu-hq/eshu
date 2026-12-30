@@ -103,7 +103,7 @@ type FileEntry struct {
 
 **All nine Postgres delta-chain readers updated in lockstep (backed by leaf package `go/internal/storage/postgres/deltachain/`):**
 1. `delta_union.go` & `delta_union_base.go` (`listFactsUnion` folds `[F, D1, ..., Dk]` and synthesizes net `delta_deleted_relative_paths` onto the folded delta scope for rebuild/refinalize retract safety).
-2. `delta_overlay.go` & `delta_overlay_query.go` (resolves all incremental delta-active scopes in at most 2 batched SQL statements via `deltachain.ResolveBatch`, loads delta inputs for all `[D1, ..., Dk]`, and folds in chain order).
+2. `facts/overlay/overlay.go` & `facts/overlay/query.go` (resolves all incremental delta-active scopes in at most 2 batched SQL statements via `deltachain.ResolveBatch`, loads delta inputs for all `[D1, ..., Dk]`, and folds in chain order).
 3. `eshu_search_document.go` (folds per-link overrides, tombstones, and touched-path suppressions across `[F, D1, ..., Dk]`).
 4. `changed_since.go` & `changed_since_sql.go` (folds `[F, D1, ..., Dk]` instead of 2-generation `F ⊕ Dk`).
 5. `delta_union_completeness.go` (loads `[F, D1, ..., Dk]` and all `D1..Dk` delta path arrays).

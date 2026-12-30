@@ -412,11 +412,13 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "go/internal/storage/postgres/active_fact_reads.go",
             "go/internal/storage/postgres/alert_reconciliation_keys.go",
             "go/internal/storage/postgres/facts/active/*.go",
+            "go/internal/storage/postgres/facts/overlay/*.go",
             "go/internal/storage/postgres/identity/*.go",
         ):
             self.assertIn(src, CONTRACT.PR_PATHS)
             self.assertIn(f"  - {src}\n", spec)
         self.assert_enrolled_globs("go/internal/storage/postgres/facts/active/*.go")
+        self.assert_enrolled_globs("go/internal/storage/postgres/facts/overlay/*.go")
         self.assert_enrolled_globs("go/internal/storage/postgres/identity/*.go")
         family_source = (ROOT / "go/internal/storage/postgres/relationship_family_odu_proof_helpers_test.go").read_text(encoding="utf-8")
         self.assertIn('relationshipFamilyProofDatabase    = "ifa_relationship_family_proof"', family_source)

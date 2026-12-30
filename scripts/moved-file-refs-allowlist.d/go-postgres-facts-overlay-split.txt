@@ -1,0 +1,9 @@
+# Wave 1A-L10c split of delta overlay helpers and Tier-4 active fact loaders out
+# of go/internal/storage/postgres root into facts/overlay and facts/active.
+#
+# Exempts:
+#   - negative regression assertion in
+#     scripts/lib/test-ifa-determinism-registry-lockstep-cases.sh verifying the
+#     retired facts_active_code_call_symbols.go path does not reappear in
+#     scripts/lib/ifa_live_gate_selector_cases.sh.
+scripts/lib/test-ifa-determinism-registry-lockstep-cases.sh:go/internal/storage/postgres/facts_active_code_call_symbols.go

@@ -1888,3 +1888,5 @@ pkg/log/log.go:33:6: unreachable func: PipelinePhase
 pkg/log/log.go:36:6: unreachable func: RequestID
 pkg/log/log.go:39:6: unreachable func: SourceSystem
 pkg/log/log.go:42:6: unreachable func: PartitionKey
+internal/storage/postgres/active_fact_reads_overlay.go:257:20: unreachable func: FactStore.readDeltaOverlayTargets
+internal/storage/postgres/active_fact_reads_overlay.go:409:20: unreachable func: FactStore.listManifestDependencyFactsWithQuery

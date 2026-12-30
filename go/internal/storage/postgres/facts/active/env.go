@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/overlay"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -50,6 +51,14 @@ func (e Env) activeLSNReader() db.LSNFencedReader {
 		return nil
 	}
 	return e.LSN
+}
+
+func (e Env) overlayEnv() overlay.Env {
+	return overlay.Env{
+		DB:          e.DB,
+		Instruments: e.Instruments,
+		Logger:      e.Logger,
+	}
 }
 
 // ProtectedImpactStaticFactSQL places the derived-scope exclusion in each
