@@ -100,13 +100,14 @@ func parsePlannerFlags(args []string) (plannerFlags, error) {
 }
 
 func run(parent context.Context, args []string) error {
-	flags, err := parsePlannerFlags(args)
-	if err != nil {
-		return err
-	}
 	bootstrap, err := telemetry.NewBootstrap("derived-planner")
 	if err != nil {
 		return fmt.Errorf("telemetry bootstrap: %w", err)
+	}
+	logger := newCanonicalLogger(bootstrap, nil)
+	flags, err := parsePlannerFlags(args)
+	if err != nil {
+		return err
 	}
 	providers, err := telemetry.NewProviders(parent, bootstrap)
 	if err != nil {
@@ -116,7 +117,6 @@ func run(parent context.Context, args []string) error {
 		_ = providers.Shutdown(context.Background())
 	}()
 
-	logger := newCanonicalLogger(bootstrap, nil)
 	tracer := providers.TracerProvider.Tracer(telemetry.DefaultSignalName)
 	meter := providers.MeterProvider.Meter(telemetry.DefaultSignalName)
 	instruments, err := telemetry.NewInstruments(meter)
@@ -270,10 +270,7 @@ func claimPlaneRequestObserver(instruments *telemetry.Instruments) workflow.Clai
 // handler output (#13579). A nil writer uses the canonical destination;
 // tests pass a capture buffer.
 func newCanonicalLogger(bootstrap telemetry.Bootstrap, writer io.Writer) *slog.Logger {
-	logger := telemetry.NewLogger(bootstrap, "derived-planner", "derived-planner")
-	if writer != nil {
-		logger = telemetry.NewLoggerWithWriter(bootstrap, "derived-planner", "derived-planner", writer)
-	}
+	logger := telemetry.NewLoggerWithWriter(bootstrap, "derived-planner", "derived-planner", writer)
 	slog.SetDefault(logger)
 	return logger
 }

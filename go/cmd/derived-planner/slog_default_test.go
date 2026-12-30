@@ -67,6 +67,23 @@ func TestNewCanonicalLoggerBindsSlogDefault(t *testing.T) {
 	}
 }
 
+// TestRunBindsCanonicalSlogDefaultBeforeFlagParse proves run binds
+// slog.Default to the canonical JSON handler before parsing CLI flags so
+// early startup errors logged in main() never fall back to plain text.
+func TestRunBindsCanonicalSlogDefaultBeforeFlagParse(t *testing.T) {
+	_ = testlogging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, nil)
+	})
+
+	err := run(context.Background(), []string{"-invalid-flag-probe"})
+	if err == nil {
+		t.Fatal("run() with invalid flag returned nil error, want non-nil")
+	}
+	if _, ok := slog.Default().Handler().(*telemetry.TraceHandler); !ok {
+		t.Fatalf("slog.Default() handler after flag parse error = %T, want *telemetry.TraceHandler", slog.Default().Handler())
+	}
+}
+
 func lastLogLine(t *testing.T, output string) string {
 	t.Helper()
 	lines := strings.Split(strings.TrimSpace(output), "\n")

@@ -97,6 +97,7 @@ func run(parent context.Context, opts launchOptions) error {
 	if err != nil {
 		return fmt.Errorf("telemetry bootstrap: %w", err)
 	}
+	logger := newCanonicalLogger(bootstrap, nil)
 	providers, err := telemetry.NewProviders(parent, bootstrap)
 	if err != nil {
 		return fmt.Errorf("telemetry providers: %w", err)
@@ -105,7 +106,6 @@ func run(parent context.Context, opts launchOptions) error {
 		_ = providers.Shutdown(context.Background())
 	}()
 
-	logger := newCanonicalLogger(bootstrap, nil)
 	tracer := providers.TracerProvider.Tracer(telemetry.DefaultSignalName)
 	meter := providers.MeterProvider.Meter(telemetry.DefaultSignalName)
 	instruments, err := telemetry.NewInstruments(meter)
@@ -180,10 +180,7 @@ func run(parent context.Context, opts launchOptions) error {
 // handler output (#13579). A nil writer uses the canonical destination;
 // tests pass a capture buffer.
 func newCanonicalLogger(bootstrap telemetry.Bootstrap, writer io.Writer) *slog.Logger {
-	logger := telemetry.NewLogger(bootstrap, serviceName, serviceName)
-	if writer != nil {
-		logger = telemetry.NewLoggerWithWriter(bootstrap, serviceName, serviceName, writer)
-	}
+	logger := telemetry.NewLoggerWithWriter(bootstrap, serviceName, serviceName, writer)
 	slog.SetDefault(logger)
 	return logger
 }

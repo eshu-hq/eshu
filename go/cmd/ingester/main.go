@@ -243,6 +243,7 @@ func newIngesterTelemetry(parent context.Context) (*ingesterTelemetry, error) {
 	if err != nil {
 		return nil, fmt.Errorf("telemetry bootstrap: %w", err)
 	}
+	logger := newCanonicalLogger(bootstrap, nil)
 	providers, err := telemetry.NewProviders(parent, bootstrap)
 	if err != nil {
 		return nil, fmt.Errorf("telemetry providers: %w", err)
@@ -257,7 +258,7 @@ func newIngesterTelemetry(parent context.Context) (*ingesterTelemetry, error) {
 	invariant.SetViolationReporter(telemetry.InvariantReporter(instruments))
 	return &ingesterTelemetry{
 		providers:   providers,
-		logger:      newCanonicalLogger(bootstrap, nil),
+		logger:      logger,
 		tracer:      providers.TracerProvider.Tracer(telemetry.DefaultSignalName),
 		meter:       meter,
 		instruments: instruments,
@@ -383,10 +384,7 @@ func startIngesterBackgroundLoops(
 // handler output (#13579). A nil writer uses the canonical destination;
 // tests pass a capture buffer.
 func newCanonicalLogger(bootstrap telemetry.Bootstrap, writer io.Writer) *slog.Logger {
-	logger := telemetry.NewLogger(bootstrap, "collector", "ingester")
-	if writer != nil {
-		logger = telemetry.NewLoggerWithWriter(bootstrap, "collector", "ingester", writer)
-	}
+	logger := telemetry.NewLoggerWithWriter(bootstrap, "collector", "ingester", writer)
 	slog.SetDefault(logger)
 	return logger
 }

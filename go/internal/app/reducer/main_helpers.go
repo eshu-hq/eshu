@@ -329,10 +329,7 @@ func newReducerFactStore(
 // handler output (#13579). A nil writer uses the canonical destination;
 // tests pass a capture buffer.
 func newCanonicalLogger(bootstrap telemetry.Bootstrap, writer io.Writer) *slog.Logger {
-	logger := telemetry.NewLogger(bootstrap, "reducer", "reducer")
-	if writer != nil {
-		logger = telemetry.NewLoggerWithWriter(bootstrap, "reducer", "reducer", writer)
-	}
+	logger := telemetry.NewLoggerWithWriter(bootstrap, "reducer", "reducer", writer)
 	slog.SetDefault(logger)
 	return logger
 }
