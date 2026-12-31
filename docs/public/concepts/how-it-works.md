@@ -136,7 +136,7 @@ same results, different interfaces.
 | Deployment shapes and runtimes | [Deploy Eshu](../deployment/index.md) |
 | Nodes, edges, and identity rules | [Graph Model](graph-model.md) |
 | Interfaces, profiles, and modes | [Interfaces and Modes](modes.md) |
-| Conformance and fault proof | [IFA Conformance Platform](ifa-conformance-platform.md) |
+| Conformance and fault proof | [Conformance & Testing](conformance-and-testing.md) |
 | Service-by-service workflow | [Service Workflows](../architecture.md#service-workflows-and-operator-checkpoints) |
 | Truth levels | [Truth Label Protocol](../reference/truth-label-protocol.md) |
 | Capability support by profile | Capability Conformance Spec |

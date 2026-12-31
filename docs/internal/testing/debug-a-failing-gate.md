@@ -193,5 +193,5 @@ mirror expects.
 
 See [Run the proof suite](run-the-proof-suite.md) for the full `make prove` /
 `make pre-pr` walkthrough, and
-[The Ifá conformance platform](../../public/concepts/ifa-conformance-platform.md) for
+[Conformance & Testing](../../public/concepts/conformance-and-testing.md) for
 what each layer is actually proving.

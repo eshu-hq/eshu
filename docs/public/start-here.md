@@ -35,7 +35,7 @@ follow [First Successful Run](getting-started/first-successful-run.md).
 | See all system, workflow, and deployment diagrams | [Flow Atlas](concepts/flows/index.md) |
 | Understand the architecture and graph model | [How It Works](concepts/how-it-works.md) |
 | Work on Eshu with an AI agent | [Contributing & coding with agents](contributing.md) |
-| Prove a change works before opening a PR | [Ifá verification & conformance platform](concepts/ifa-conformance-platform.md) |
+| Prove a change works before opening a PR | [Conformance & Testing](concepts/conformance-and-testing.md) |
 | See what is planned before the next stable release | [Roadmap](roadmap.md) |
 | Look up exact commands or flags | [CLI Reference](reference/cli-reference.md) |
 

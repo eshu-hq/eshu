@@ -1,7 +1,7 @@
     {
       "id": 35,
       "type": "row",
-      "title": "Claim Plane Client (#8875 C8)",
+      "title": "Claim Plane Client",
       "collapsed": false,
       "gridPos": {"h": 1, "w": 24, "x": 0, "y": 105},
       "panels": []
@@ -37,7 +37,7 @@
       "id": 37,
       "type": "timeseries",
       "title": "Claim-Plane Requests by Outcome",
-      "description": "Per-second claim-plane request rate by outcome. outcome=pacing_signal_unknown counts boundary remaps (#10377); a sustained invalid or server_error rate is an alarm.",
+      "description": "Per-second claim-plane request rate by outcome. outcome=pacing_signal_unknown counts boundary remaps; a sustained invalid or server_error rate is an alarm.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
       "gridPos": {"h": 8, "w": 8, "x": 8, "y": 106},
       "targets": [
@@ -58,7 +58,7 @@
       "id": 38,
       "type": "timeseries",
       "title": "Commit Pin Slack",
-      "description": "Claim-plane pin deadline minus the clock at the pre-COMMIT check (#9376). Samples below the 5 s margin precede a deadline refusal; healthy steady state holds tens of seconds of slack.",
+      "description": "Claim-plane pin deadline minus the clock at the pre-COMMIT check. Samples below the 5 s margin precede a deadline refusal; healthy steady state holds tens of seconds of slack.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
       "gridPos": {"h": 8, "w": 8, "x": 16, "y": 106},
       "targets": [

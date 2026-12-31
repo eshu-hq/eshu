@@ -115,11 +115,12 @@ merging.
 
 Splitting reducer files does not make materialization faster — the
 per-handler cost is the same whether the handlers live in one package or many.
-B-9 locks that cost with an absolute per-handler latency budget so a
+The per-handler reducer performance gate locks that cost with an absolute
+per-handler latency budget so a
 materialization or correlation handler regression is caught on `main`
 regardless of the file or monorepo layout. This is complementary to the
 claim-latency budget above (which governs the queue claim SQL) and to the
-benchstat-relative bench-regression gate (B-2 /, a >10% sec/op drift vs a
+benchstat-relative micro-benchmark regression gate (a >10% sec/op drift vs a
 committed baseline). The per-handler gate instead asserts each handler stays
 under a fixed `ns/op` ceiling.
 
@@ -178,8 +179,8 @@ The committed baseline was captured on darwin/arm64, not the CI `ubuntu-24.04`
 runner class, so an absolute single-run ceiling there is only a like-for-like
 comparison once the baseline is recaptured on the enforcement runner. Until then
 the gate runs **advisory** (`REDUCER_PERF_ENFORCE=false`: it reports a breach but
-does not fail the job) — the same shared-runner-variance reasoning as the B-2
-bench-regression gate. Recapture the budgets on `ubuntu-24.04` with
+does not fail the job) — the same shared-runner-variance reasoning as the
+micro-benchmark regression gate. Recapture the budgets on `ubuntu-24.04` with
 `scripts/generate/refresh-reducer-handler-budgets.sh`, review the diff, then flip the
 workflow to `REDUCER_PERF_ENFORCE=true` to make a breach blocking. A breach must
 be fixed at the handler or proven to be an intended cost and re-baselined with a
@@ -233,7 +234,8 @@ whole relationship-backfill phase. Parallelizing the backfill partitioned the lo
 `(scope_id, generation_id)` across the deferred-maintenance worker pool, added a
 partial `pg_trgm` GIN index on the `$1` arm inside a `MATERIALIZED` CTE, and
 replaced the `$2` self-exclusion boundary regex with an escaped, truth-equivalent
-`LIKE` superset refined by the in-memory `catalogMatcher`. B-9 locks that win
+`LIKE` superset refined by the in-memory `catalogMatcher`. The per-handler
+reducer performance gate locks that win
 as the before/after baseline.
 
 ## Allowed Follow-Up Directions

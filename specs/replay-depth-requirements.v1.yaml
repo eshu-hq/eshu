@@ -305,7 +305,7 @@ exemptions:
       retraction do, and a delta materialization carries no positive list of
       untouched backends to safely exclude from a scoped delete -- so a
       delta_tombstone scenario for this node type is not an authored-scenario
-      gap (C-14) but a structural impossibility: no input can ever reach the
+      gap but a structural impossibility: no input can ever reach the
       retract statement on a delta cycle for this label. Genuine deletions are
       still caught by the periodic full reconciliation generation
       (mat.ReconciliationProjection forces DeltaProjection=false; see

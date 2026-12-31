@@ -106,7 +106,7 @@ go run ./cmd/ifa graph-dump -digest
 Deterministically corrupts facts in a cassette copy — the failure-path
 fixture generator for the dead-letter determinism matrix. Never mutates the
 source cassette; always writes a clone. See
-[Odù and cassettes](../../public/concepts/ifa-conformance-platform.md#odu-and-cassettes)
+[Scenarios and cassettes](../../public/concepts/conformance-and-testing.md#scenarios-and-cassettes)
 for what each mutation kind reaches at runtime.
 
 | Flag | Default | Meaning |
@@ -150,7 +150,7 @@ ESHU_POSTGRES_DSN=postgresql://eshu:change-me@localhost:15432/eshu \
 
 Generates a deterministic, seeded synthetic GCP cassette — the public,
 shareable corpus path
-[Odù and cassettes](../../public/concepts/ifa-conformance-platform.md#odu-and-cassettes)
+[Scenarios and cassettes](../../public/concepts/conformance-and-testing.md#scenarios-and-cassettes)
 describes. Same seed, same bytes, every time.
 
 | Flag | Default | Meaning |

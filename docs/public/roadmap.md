@@ -53,7 +53,7 @@ committed behavior until its issue or gate moves forward.
 
 | Workstream | Deferred until | Why it is later |
 | --- | --- | --- |
-| Broader conformance automation | Ifa has a stable contract for docs, generated reference, fixtures, and product claims. | The project needs one repeatable proof path before adding more surfaces. |
+| Broader conformance automation | The Conformance Suite has a stable contract for docs, generated reference, fixtures, and product claims. | The project needs one repeatable proof path before adding more surfaces. |
 | Additional generated reference families | Their source contracts have stable schemas and local drift gates. | Generated docs should only become canonical when stale output fails a gate. |
 | Multi-team hosted onboarding and additional demo scenarios | Hosted onboarding workflows and additional synthetic scenarios beyond the shipped `eshu demo up` and `eshu first-run` flows have matching API, UI, and operator proof. | Expanded hosted onboarding should not depend on private infrastructure or unpublished delivery assumptions. |
 | Promotion of gated cloud posture surfaces | Each collector proves source facts, reducer output, API/MCP readback, retries, and telemetry together. | A closed implementation issue does not automatically mean production readiness. |
@@ -72,7 +72,7 @@ The adoption path is deliberately ordered:
 4. **First-run proves the promise.** The first-run lane must show a real
    evaluator how to get one useful answer without reading the whole reference
    corpus.
-5. **Ifa closes the loop.** Conformance gates turn those docs, contracts, and
+5. **The Conformance Suite closes the loop.** Conformance gates turn those docs, contracts, and
    examples into repeatable proof rather than screenshots or release notes.
 
 ## Release Stability Gates

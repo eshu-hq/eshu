@@ -76,7 +76,7 @@ rather than inventing a second perf contract:
   live backend, consistent hardware); the contract still keeps its documented
   number honest, but the measurement itself is not a hermetic CI gate.
 
-See [The Ifá conformance platform](../../public/concepts/ifa-conformance-platform.md)
+See [Conformance & Testing](../../public/concepts/conformance-and-testing.md)
 for how the load and saturation layer fits next to the other three, and
 [Debug a failing gate](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/debug-a-failing-gate.md#ifa-load-saturation)
 for the `ifa-load-saturation` gate's local reproduction command.

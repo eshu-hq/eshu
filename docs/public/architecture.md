@@ -335,7 +335,7 @@ lives in the `eshu-api` satellite.
 | Extension package lifecycle | [Component Package Manager](reference/component-package-manager.md) |
 | Semantic enrichment policy and provenance | [Semantic Enrichment Posture](reference/search-retrieval-contract.md#semantic-enrichment-posture) |
 | Source package ownership | [Source layout](reference/source-layout.md) |
-| Conformance and fault proof | [IFA Conformance Platform](concepts/ifa-conformance-platform.md) |
+| Conformance and fault proof | [Conformance & Testing](concepts/conformance-and-testing.md) |
 | Vocabulary | [Glossary](glossary.md) |
 
 Historical plans and incident notes are not architecture contracts. Put durable

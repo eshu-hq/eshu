@@ -116,5 +116,5 @@ confirm green, then run `make prove` before opening a PR.
   four Ifá gates, which need Docker and take longer to reproduce locally.
 - [Add an Odù](add-an-odu.md) to register your own conformance
   case instead of editing an existing one.
-- [The Ifá conformance platform](../../public/concepts/ifa-conformance-platform.md) for
+- [Conformance & Testing](../../public/concepts/conformance-and-testing.md) for
   what the contract layer is proving and how it fits the other three layers.
