@@ -7,6 +7,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
 func kubernetesWorkloadRows(n int) []map[string]any {
@@ -70,8 +72,15 @@ func TestKubernetesWorkloadNodeWriterMergesOnUID(t *testing.T) {
 	if strings.Contains(cypher, "MERGE (w:KubernetesWorkload {uid: row.uid, name") {
 		t.Fatalf("cypher must not MERGE on a wide mutable map:\n%s", cypher)
 	}
-	if !strings.Contains(cypher, "w.evidence_source = row.evidence_source") {
-		t.Fatalf("cypher must set the reducer evidence_source:\n%s", cypher)
+	for _, required := range []string{
+		"w.scope_id = row.scope_id",
+		"w.generation_id = row.generation_id",
+		"w.source_order_key = row.source_order_key",
+		"w.evidence_source = row.evidence_source",
+	} {
+		if !strings.Contains(cypher, required) {
+			t.Fatalf("cypher must set %q:\n%s", required, cypher)
+		}
 	}
 	rows, ok := executor.calls[0].Parameters["rows"].([]map[string]any)
 	if !ok {
@@ -124,5 +133,91 @@ func TestKubernetesWorkloadNodeWriterSatisfiesReducerInterface(t *testing.T) {
 	// consumer interface. This test fails to compile if the method set drifts.
 	var _ interface {
 		WriteKubernetesWorkloadNodes(ctx context.Context, rows []map[string]any, evidenceSource string) error
+		RetractStaleKubernetesWorkloadNodes(ctx context.Context, clusterID, scopeID, generationID, maxSourceOrderKey, evidenceSource string) error
 	} = NewWorkloadNodeWriter(&recordingExecutor{}, 0)
+}
+
+func TestKubernetesWorkloadNodeWriterRetractsOnlyAbsentOwnedScopeNodes(t *testing.T) {
+	t.Parallel()
+
+	executor := &recordingGroupExecutor{}
+	writer := NewWorkloadNodeWriter(executor, 0)
+	if err := writer.RetractStaleKubernetesWorkloadNodes(
+		context.Background(),
+		"prod-eks",
+		"k8s://prod-eks",
+		"gen-current",
+		"2026-12-31T18:00:00.000000000Z}",
+		"reducer/kubernetes-workloads",
+	); err != nil {
+		t.Fatalf("RetractStaleKubernetesWorkloadNodes() error = %v", err)
+	}
+	if len(executor.groupCalls) != 0 {
+		t.Fatalf("groupCalls = %d, want 0 (retract must dispatch sequentially via Execute)", len(executor.groupCalls))
+	}
+	if len(executor.executeCalls) != 1 {
+		t.Fatalf("Execute calls = %d, want 1", len(executor.executeCalls))
+	}
+	stmt := executor.executeCalls[0]
+	if stmt.Operation != sourcecypher.OperationCanonicalRetract {
+		t.Fatalf("Operation = %q, want %q", stmt.Operation, sourcecypher.OperationCanonicalRetract)
+	}
+	for _, required := range []string{
+		"MATCH (w:KubernetesWorkload {cluster_id: $cluster_id})",
+		"w.evidence_source = $evidence_source",
+		"(w.scope_id IS NULL OR w.scope_id = $scope_id)",
+		"coalesce(w.generation_id, \"\") <> $generation_id",
+		"($max_source_order_key = \"\" OR coalesce(w.source_order_key, \"\") <= $max_source_order_key)",
+		"DETACH DELETE w",
+	} {
+		if !strings.Contains(stmt.Cypher, required) {
+			t.Fatalf("retract Cypher missing %q:\n%s", required, stmt.Cypher)
+		}
+	}
+	if got := stmt.Parameters["cluster_id"]; got != "prod-eks" {
+		t.Fatalf("cluster_id = %#v, want prod-eks", got)
+	}
+	if got := stmt.Parameters["scope_id"]; got != "k8s://prod-eks" {
+		t.Fatalf("scope_id = %#v, want k8s://prod-eks", got)
+	}
+	if got := stmt.Parameters["generation_id"]; got != "gen-current" {
+		t.Fatalf("generation_id = %#v, want gen-current", got)
+	}
+	if got := stmt.Parameters["max_source_order_key"]; got != "2026-12-31T18:00:00.000000000Z}" {
+		t.Fatalf("max_source_order_key = %#v, want fence", got)
+	}
+	if got := stmt.Parameters["evidence_source"]; got != "reducer/kubernetes-workloads" {
+		t.Fatalf("evidence_source = %#v, want reducer/kubernetes-workloads", got)
+	}
+}
+
+func TestKubernetesWorkloadNodeWriterRetractRequiresIdentity(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name           string
+		writer         *WorkloadNodeWriter
+		clusterID      string
+		scopeID        string
+		generationID   string
+		evidenceSource string
+		wantError      string
+	}{
+		{name: "cluster", writer: NewWorkloadNodeWriter(&recordingExecutor{}, 0), scopeID: "s", generationID: "g", evidenceSource: "e", wantError: "cluster_id"},
+		{name: "scope", writer: NewWorkloadNodeWriter(&recordingExecutor{}, 0), clusterID: "c", generationID: "g", evidenceSource: "e", wantError: "scope_id"},
+		{name: "generation", writer: NewWorkloadNodeWriter(&recordingExecutor{}, 0), clusterID: "c", scopeID: "s", evidenceSource: "e", wantError: "generation_id"},
+		{name: "evidence", writer: NewWorkloadNodeWriter(&recordingExecutor{}, 0), clusterID: "c", scopeID: "s", generationID: "g", wantError: "evidence_source"},
+		{name: "executor", writer: NewWorkloadNodeWriter(nil, 0), clusterID: "c", scopeID: "s", generationID: "g", evidenceSource: "e", wantError: "executor"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			err := tt.writer.RetractStaleKubernetesWorkloadNodes(
+				context.Background(), tt.clusterID, tt.scopeID, tt.generationID, "", tt.evidenceSource,
+			)
+			if err == nil || !strings.Contains(err.Error(), tt.wantError) {
+				t.Fatalf("error = %v, want %q", err, tt.wantError)
+			}
+		})
+	}
 }

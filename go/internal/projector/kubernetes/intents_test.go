@@ -448,3 +448,65 @@ func workloadIntentForScopeID(scopeID, generationID string, lookup projectorinte
 		lookup,
 	)
 }
+
+func TestBuildWorkloadMaterializationReducerIntentCarriesReconcileCompletePayload(t *testing.T) {
+	t.Parallel()
+
+	const (
+		scopeID      = "k8s://prod-us-east-1"
+		generationID = "k8s-generation-2"
+	)
+	podFact := facts.Envelope{
+		FactKind:  cloud.KubernetesPodTemplateFactKind,
+		FactID:    "pod-1",
+		SourceRef: facts.Ref{SourceSystem: "kubernetes_live"},
+	}
+
+	t.Run("complete_snapshot_with_fact_sets_reconcile_complete", func(t *testing.T) {
+		t.Parallel()
+		got, ok := BuildWorkloadMaterializationReducerIntent(
+			completeKubernetesScope(scopeID, "prod-us-east-1"),
+			scope.ScopeGeneration{GenerationID: generationID, FreshnessHint: "complete"},
+			projectorintent.NewFactLookup([]facts.Envelope{podFact}),
+		)
+		if !ok {
+			t.Fatal("ok = false, want true")
+		}
+		want := map[string]any{"cluster_id": "prod-us-east-1", "reconcile_complete": true}
+		if !reflect.DeepEqual(got.Payload, want) {
+			t.Fatalf("Payload = %#v, want %#v", got.Payload, want)
+		}
+	})
+
+	t.Run("complete_empty_snapshot_sets_reconcile_complete", func(t *testing.T) {
+		t.Parallel()
+		got, ok := BuildWorkloadMaterializationReducerIntent(
+			completeKubernetesScope(scopeID, "prod-us-east-1"),
+			scope.ScopeGeneration{GenerationID: generationID, FreshnessHint: "complete:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+			projectorintent.NewFactLookup(nil),
+		)
+		if !ok {
+			t.Fatal("ok = false, want true")
+		}
+		want := map[string]any{"cluster_id": "prod-us-east-1", "reconcile_complete": true}
+		if !reflect.DeepEqual(got.Payload, want) {
+			t.Fatalf("Payload = %#v, want %#v", got.Payload, want)
+		}
+	})
+
+	t.Run("partial_snapshot_omits_reconcile_complete", func(t *testing.T) {
+		t.Parallel()
+		got, ok := BuildWorkloadMaterializationReducerIntent(
+			completeKubernetesScope(scopeID, "prod-us-east-1"),
+			scope.ScopeGeneration{GenerationID: generationID, FreshnessHint: "partial"},
+			projectorintent.NewFactLookup([]facts.Envelope{podFact}),
+		)
+		if !ok {
+			t.Fatal("ok = false, want true")
+		}
+		want := map[string]any{"cluster_id": "prod-us-east-1"}
+		if !reflect.DeepEqual(got.Payload, want) {
+			t.Fatalf("Payload = %#v, want %#v", got.Payload, want)
+		}
+	})
+}

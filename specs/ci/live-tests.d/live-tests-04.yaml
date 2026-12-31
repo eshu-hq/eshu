@@ -128,6 +128,11 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
+  - file: go/internal/storage/cypher/kubernetes/workload_retract_live_test.go
+    tag: live_neo4j_answer_truth
+    class: ci
+    reason: "#13713 seeded Neo4j proof for WorkloadNodeWriter.WriteKubernetesWorkloadNodes generation/scope/order-key stamping and RetractStaleKubernetesWorkloadNodes (retracting absent prior-generation and legacy unstamped KubernetesWorkload nodes while sparing current-generation, newer source_order_key stale-replay fenced, other-cluster, other-scope, and foreign-source nodes, with PROFILE NodeIndexSeek on kubernetes_workload_cluster_id); run-unique ids, cleanup on pass and fail; Neo4j-only matching canonical graph backend support"
+    backends: neo4j
   - file: go/internal/storage/cypher/kubernetes/topology/absent_retract_and_env_lookup_live_test.go
     tag: live_neo4j_answer_truth
     class: ci

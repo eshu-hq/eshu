@@ -6,6 +6,7 @@ package kubernetes
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
@@ -44,7 +45,25 @@ SET w.id = row.uid,
     w.source_record_id = row.source_record_id,
     w.source_confidence = row.source_confidence,
     w.collector_kind = row.collector_kind,
+    w.scope_id = row.scope_id,
+    w.generation_id = row.generation_id,
+    w.source_order_key = row.source_order_key,
     w.evidence_source = row.evidence_source`
+
+// retractStaleKubernetesWorkloadNodesCypher removes reducer-owned
+// KubernetesWorkload nodes in one cluster scope that were not refreshed by the
+// current complete cluster snapshot. Anchored on the kubernetes_workload_cluster_id
+// index, scoped to evidence_source and (scope_id IS NULL OR scope_id = $scope_id)
+// so legacy pre-stamp nodes and prior generations of this scope retract while
+// foreign scopes remain untouched. When $max_source_order_key is non-empty,
+// nodes carrying a strictly greater source_order_key are protected so a late
+// stale-generation replay can never delete newer generation truth.
+const retractStaleKubernetesWorkloadNodesCypher = `MATCH (w:KubernetesWorkload {cluster_id: $cluster_id})
+WHERE w.evidence_source = $evidence_source
+  AND (w.scope_id IS NULL OR w.scope_id = $scope_id)
+  AND coalesce(w.generation_id, "") <> $generation_id
+  AND ($max_source_order_key = "" OR coalesce(w.source_order_key, "") <= $max_source_order_key)
+DETACH DELETE w`
 
 // WorkloadNodeWriter materializes kubernetes_live.pod_template facts
 // into canonical KubernetesWorkload graph nodes. It satisfies the reducer-owned
@@ -114,6 +133,58 @@ func (w *WorkloadNodeWriter) WriteKubernetesWorkloadNodes(
 		if err := w.executor.Execute(ctx, stmt); err != nil {
 			return sourcecypher.WrapRetryableNeo4jError(err)
 		}
+	}
+	return nil
+}
+
+// RetractStaleKubernetesWorkloadNodes removes reducer-owned KubernetesWorkload
+// nodes absent from one complete cluster snapshot via a single cluster-indexed
+// DETACH DELETE statement fenced by scope_id, generation_id, and optional
+// maxSourceOrderKey. Dispatches sequentially via Execute, never ExecuteGroup.
+func (w *WorkloadNodeWriter) RetractStaleKubernetesWorkloadNodes(
+	ctx context.Context,
+	clusterID string,
+	scopeID string,
+	generationID string,
+	maxSourceOrderKey string,
+	evidenceSource string,
+) error {
+	clusterID = strings.TrimSpace(clusterID)
+	scopeID = strings.TrimSpace(scopeID)
+	generationID = strings.TrimSpace(generationID)
+	maxSourceOrderKey = strings.TrimSpace(maxSourceOrderKey)
+	evidenceSource = strings.TrimSpace(evidenceSource)
+	if clusterID == "" {
+		return fmt.Errorf("kubernetes workload stale-node retract cluster_id is required")
+	}
+	if scopeID == "" {
+		return fmt.Errorf("kubernetes workload stale-node retract scope_id is required")
+	}
+	if generationID == "" {
+		return fmt.Errorf("kubernetes workload stale-node retract generation_id is required")
+	}
+	if evidenceSource == "" {
+		return fmt.Errorf("kubernetes workload stale-node retract evidence_source is required")
+	}
+	if w.executor == nil {
+		return fmt.Errorf("kubernetes workload node writer executor is required")
+	}
+	stmt := sourcecypher.Statement{
+		Operation: sourcecypher.OperationCanonicalRetract,
+		Cypher:    retractStaleKubernetesWorkloadNodesCypher,
+		Parameters: map[string]any{
+			"cluster_id":                           clusterID,
+			"scope_id":                             scopeID,
+			"generation_id":                        generationID,
+			"max_source_order_key":                 maxSourceOrderKey,
+			"evidence_source":                      evidenceSource,
+			sourcecypher.StatementMetadataPhaseKey: canonicalPhaseKubernetesWorkload,
+			sourcecypher.StatementMetadataEntityLabelKey: "KubernetesWorkload",
+			sourcecypher.StatementMetadataSummaryKey:     "label=KubernetesWorkload retract_absent complete_snapshot=true",
+		},
+	}
+	if err := w.executor.Execute(ctx, stmt); err != nil {
+		return sourcecypher.WrapRetryableNeo4jError(err)
 	}
 	return nil
 }

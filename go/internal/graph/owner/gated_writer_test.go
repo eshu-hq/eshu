@@ -113,3 +113,30 @@ func TestEmptyRowsWritesThrough(t *testing.T) {
 		t.Fatal("underlying was not called for the empty-batch no-op")
 	}
 }
+
+func TestKubernetesWorkloadGatedWriterForwardsRetractAndFailsClosedWhenNil(t *testing.T) {
+	t.Parallel()
+
+	var gotCluster, gotScope, gotGen, gotFence, gotSource string
+	w := NewKubernetesWorkloadGatedWriter(
+		NewGate(nil),
+		func(context.Context, []map[string]any, string) error { return nil },
+		func(_ context.Context, clusterID, scopeID, generationID, maxSourceOrderKey, evidenceSource string) error {
+			gotCluster, gotScope, gotGen, gotFence, gotSource = clusterID, scopeID, generationID, maxSourceOrderKey, evidenceSource
+			return nil
+		},
+	)
+	if err := w.RetractStaleKubernetesWorkloadNodes(
+		context.Background(), "prod-eks", "k8s://prod-eks", "gen-2", "2026-12-31T18:00:00.000000000Z}", "reducer/kubernetes-workloads",
+	); err != nil {
+		t.Fatalf("RetractStaleKubernetesWorkloadNodes() error = %v", err)
+	}
+	if gotCluster != "prod-eks" || gotScope != "k8s://prod-eks" || gotGen != "gen-2" || gotFence != "2026-12-31T18:00:00.000000000Z}" || gotSource != "reducer/kubernetes-workloads" {
+		t.Fatalf("forwarded = (%q, %q, %q, %q, %q)", gotCluster, gotScope, gotGen, gotFence, gotSource)
+	}
+
+	nilRetract := NewKubernetesWorkloadGatedWriter(NewGate(nil), nil, nil)
+	if err := nilRetract.RetractStaleKubernetesWorkloadNodes(context.Background(), "c", "s", "g", "", "e"); err == nil {
+		t.Fatal("nil retract func error = nil, want fail-closed error")
+	}
+}

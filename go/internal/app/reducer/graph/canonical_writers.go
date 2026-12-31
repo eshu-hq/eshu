@@ -211,7 +211,7 @@ func NewCanonicalWritersWithGates(exec sourcecypher.Executor, reader sourcecyphe
 		GCPCloudResourceEdge:            gcprelationship.NewGCPCloudResourceEdgeWriter(exec, batchSize),
 		AzureCloudResourceEdge:          azurerelationship.NewAzureCloudResourceEdgeWriter(exec, batchSize),
 		WorkloadCloudRelationshipEdge:   awsrelationship.NewWorkloadCloudRelationshipWriter(exec, batchSize),
-		KubernetesWorkloadNode:          graphowner.NewKubernetesWorkloadGatedWriter(ownerGate, rawKubernetesWorkloadNode.WriteKubernetesWorkloadNodes),
+		KubernetesWorkloadNode:          graphowner.NewKubernetesWorkloadGatedWriter(ownerGate, rawKubernetesWorkloadNode.WriteKubernetesWorkloadNodes, rawKubernetesWorkloadNode.RetractStaleKubernetesWorkloadNodes),
 		KubernetesNamespaceNode:         kubernetesNamespaceNode,
 		KubernetesTopology:              k8stopology.NewClusterGraphWriter(exec, batchSize),
 		SecurityGroupEndpointNode:       group.NewSecurityGroupEndpointNodeWriter(exec, batchSize),
