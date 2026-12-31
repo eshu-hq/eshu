@@ -29,7 +29,7 @@ const secretsIAMTrustChainMaxExpansionPasses = 4
 // access-analyzer findings) are decoded by neither, so widening the
 // cross-scope scan or its partial index to them would only add heap reads.
 // The literal list in the SQL below, the partial-index predicate in
-// schema_fact_records_secrets_iam.go, and migration 495 must stay in
+// schema_fact_records_indexes.go, and migration 495 must stay in
 // sorted-set lockstep with this slice (the parity test enforces sorted set
 // equality, not byte identity): the planner can only use the partial index
 // when the query carries the same literal IN list, because a parameterized

@@ -26,11 +26,7 @@ currently a single unpartitioned table holding every Eshu collector fact,
 code-graph entity, vulnerability advisory, cloud resource, incident record, and
 reducer-derived finding under one heap and one global primary key (`fact_id`).
 More than two dozen domain-specific partial indexes live on that single table
-(`schema_fact_records.go`, `schema_fact_records_code_flow_indexes.go`,
-`schema_fact_records_documentation.go`, `schema_fact_records_vulnerability_indexes.go`,
-`schema_fact_records_supply_chain_impact_indexes.go`,
-`schema_fact_records_incident*_indexes.go`,
-`schema_fact_records_terraform_backends.go`, `schema_fact_records_crossplane.go`).
+(`schema_fact_records.go`, `schema_fact_records_indexes.go`).
 
 At hosted-growth scale, keeping all fact families in one unpartitioned relation
 creates three compounding bottlenecks:
