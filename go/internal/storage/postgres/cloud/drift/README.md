@@ -12,7 +12,7 @@ multi-cloud runtime drift evidence loader, and the active drift-finding stores.
   root `storage/postgres`.
 - `runtime_trigger.go` (`ConfigStateDriftRuntimeTrigger`): runtime
   `state_snapshot:*` activation enqueue and fingerprint-gated `repository`
-  Terraform config reopen orchestration (`#5593`, `#12217`).
+  Terraform config reopen orchestration.
 - `multi_cloud_runtime_evidence.go`, `multi_cloud_runtime_evidence_sql.go`,
   `multi_cloud_runtime_identity.go`
   (`PostgresMultiCloudRuntimeDriftEvidenceLoader`): canonical

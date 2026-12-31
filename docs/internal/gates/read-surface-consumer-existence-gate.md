@@ -324,8 +324,8 @@ evidence. A kind passes if it has at least one of these:
    requirement is what distinguishes this from the projector's readiness
    bookkeeping (signal 4's exclusion): a bare kind comparison with no field
    extraction does not count. `azure_identity_observation` and
-   `azure_resource_change` (`cloud_identity_policy_evidence.go:85`,
-   `cloud_resource_change_evidence.go:90`) are the concrete round-2 cases.
+   `azure_resource_change` (`go/internal/storage/postgres/cloud/evidence/identity_policy.go`,
+   `go/internal/storage/postgres/cloud/evidence/resource_change.go`) are the concrete round-2 cases.
 7. **`array.Of`-bound fact-kind slice** (round 2, `arrayBoundSliceFactKinds`) —
    a package-level `<name> = []string{"a", "b", ...}` declaration in the
    `eshu-api` query layer that is passed as `array.Of(<name>)` into a live
