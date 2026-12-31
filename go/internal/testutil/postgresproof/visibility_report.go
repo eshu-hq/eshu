@@ -18,6 +18,18 @@ const (
 	visibilityDiagnosticsTimeout = 5 * time.Second
 	// visibilityReportMaxRows caps each holder list in the report.
 	visibilityReportMaxRows = 20
+	// horizonBackendsQuery lists same-database backends that hold a snapshot or
+	// transaction ID, plus any attached autovacuum worker even while its
+	// backend_xmin is briefly NULL between tables so WaitClearXmin timeouts
+	// always name the worker they waited on.
+	horizonBackendsQuery = `SELECT pid, COALESCE(backend_type, ''), COALESCE(state, ''),
+       COALESCE(backend_xmin::text, ''), COALESCE(backend_xid::text, ''), xact_start, state_change,
+       COALESCE(wait_event_type || ':' || wait_event, ''), left(COALESCE(query, ''), 120)
+FROM pg_stat_activity
+WHERE datname = current_database() AND pid <> pg_backend_pid()
+  AND (backend_xmin IS NOT NULL OR backend_xid IS NOT NULL OR backend_type = 'autovacuum worker')
+ORDER BY GREATEST(age(backend_xmin), age(backend_xid)) DESC NULLS LAST, pid
+LIMIT $1`
 )
 
 // backendHolder is a same-database backend with a snapshot or a transaction ID,
@@ -81,14 +93,7 @@ func readHorizonHolders(ctx context.Context, db *sql.DB) horizonHolders {
 	// One row past the cap tells the report that rows were omitted.
 	const limit = visibilityReportMaxRows + 1
 
-	holders.backends, err = queryHolders(ctx, db, `SELECT pid, COALESCE(backend_type, ''), COALESCE(state, ''),
-       COALESCE(backend_xmin::text, ''), COALESCE(backend_xid::text, ''), xact_start, state_change,
-       COALESCE(wait_event_type || ':' || wait_event, ''), left(COALESCE(query, ''), 120)
-FROM pg_stat_activity
-WHERE datname = current_database() AND pid <> pg_backend_pid()
-  AND (backend_xmin IS NOT NULL OR backend_xid IS NOT NULL)
-ORDER BY GREATEST(age(backend_xmin), age(backend_xid)) DESC, pid
-LIMIT $1`, limit, func(rows *sql.Rows, h *backendHolder) error {
+	holders.backends, err = queryHolders(ctx, db, horizonBackendsQuery, limit, func(rows *sql.Rows, h *backendHolder) error {
 		return rows.Scan(&h.pid, &h.backendType, &h.state, &h.backendXmin, &h.backendXid,
 			&h.xactStart, &h.stateChange, &h.waitEvent, &h.query)
 	})

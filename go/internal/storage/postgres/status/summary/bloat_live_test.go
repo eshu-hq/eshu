@@ -109,8 +109,18 @@ func runBloatProof(t *testing.T, makeRow func(i int) summary.Row, bounds bloatBo
 	if _, err := database.ExecContext(ctx, `VACUUM ANALYZE`); err != nil {
 		t.Fatalf("vacuum analyze proof database: %v", err)
 	}
-	if _, err := database.ExecContext(ctx, `VACUUM pg_catalog.pg_statistic`); err != nil {
-		t.Fatalf("vacuum pg_catalog.pg_statistic: %v", err)
+	var canMaintainStatistic bool
+	if err := database.QueryRowContext(ctx,
+		`SELECT has_table_privilege(current_user, 'pg_catalog.pg_statistic', 'MAINTAIN')`,
+	).Scan(&canMaintainStatistic); err != nil {
+		t.Fatalf("check MAINTAIN privilege on pg_catalog.pg_statistic: %v", err)
+	}
+	if canMaintainStatistic {
+		if _, err := database.ExecContext(ctx, `VACUUM pg_catalog.pg_statistic`); err != nil {
+			t.Fatalf("vacuum pg_catalog.pg_statistic: %v", err)
+		}
+	} else {
+		t.Logf("skipping explicit VACUUM pg_catalog.pg_statistic: current_user lacks MAINTAIN privilege")
 	}
 	if _, err := database.ExecContext(ctx, `SELECT pg_stat_force_next_flush()`); err != nil {
 		t.Fatalf("flush post-vacuum stats: %v", err)

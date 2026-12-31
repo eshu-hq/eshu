@@ -6,6 +6,7 @@ package postgresproof
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -114,5 +115,27 @@ func TestWaitClearXminFailsWhenCancelled(t *testing.T) {
 	requireWaitError(t, err, "xmin wait cancelled", fakeHolderReport)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("error %v must wrap context.Canceled", err)
+	}
+}
+
+func TestHorizonHoldersReportNamesAutovacuumWorkerWithNullXmin(t *testing.T) {
+	t.Parallel()
+	if !strings.Contains(horizonBackendsQuery, "backend_type = 'autovacuum worker'") {
+		t.Fatalf("horizonBackendsQuery must include autovacuum workers with NULL backend_xmin:\n%s", horizonBackendsQuery)
+	}
+	report := formatHorizonHoldersReport(horizonHolders{
+		backends: []backendHolder{{
+			pid:         4242,
+			backendType: "autovacuum worker",
+			state:       "active",
+		}},
+	})
+	if strings.Contains(report, "cause not established") {
+		t.Fatalf("report must name the autovacuum worker rather than claiming cause not established:\n%s", report)
+	}
+	for _, want := range []string{"pid=4242", "backend_type=autovacuum worker", "state=active"} {
+		if !strings.Contains(report, want) {
+			t.Fatalf("report missing %q:\n%s", want, report)
+		}
 	}
 }
