@@ -495,4 +495,5 @@ run_ifa_determinism_pin_behaviour_cases
 [[ "$(_ifa_det_count_code_matches 'run_ifa_determinism_pin_behaviour_cases' "${BASH_SOURCE[0]}")" -eq 3 ]] \
 	|| fail "this mirror no longer calls run_ifa_determinism_pin_behaviour_cases (expected the call, this pin, and the name in this message) -- nothing would check that its pin helpers bind code"
 
+bash "${repo_root}/scripts/tests/test-ifa-live-gate-determinism-only-cases.sh"
 printf 'test-verify-ifa-determinism: pass\n'
