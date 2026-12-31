@@ -8,7 +8,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
-	"time"
+
+	contractfenced "github.com/eshu-hq/eshu/go/internal/contract/model/fenced"
 )
 
 // Labels and relationship types this package owns (#12263).
@@ -45,12 +46,9 @@ const (
 	EvidenceSourceTracking = "reducer/incident-work-item-tracking"
 )
 
-// Fence is the generation-aware write fence (#12769); see fenced.Fence.
-type Fence struct {
-	GenerationID string
-	Token        int64
-	ObservedAt   time.Time
-}
+// Fence is the generation-aware write fence (#12769); see
+// github.com/eshu-hq/eshu/go/internal/contract/model/fenced.Fence.
+type Fence = contractfenced.Fence
 
 // Direction says which endpoint of a WorkItem-to-WorkItem edge the owning
 // node is.
@@ -174,31 +172,6 @@ func NodeUID(scopeID, provider, providerWorkItemID string) string {
 func IncidentUID(providerIncidentID string) string {
 	sum := sha256.Sum256([]byte(AnchorIncident + "|pagerduty|" + strings.TrimSpace(providerIncidentID)))
 	return hex.EncodeToString(sum[:])
-}
-
-// After reports whether f strictly outranks other.
-func (f Fence) After(other Fence) bool {
-	if f.GenerationID == other.GenerationID {
-		if f.Token != other.Token {
-			return f.Token > other.Token
-		}
-		return f.ObservedAt.After(other.ObservedAt)
-	}
-	if !f.ObservedAt.Equal(other.ObservedAt) {
-		return f.ObservedAt.After(other.ObservedAt)
-	}
-	if f.Token != other.Token {
-		return f.Token > other.Token
-	}
-	return f.GenerationID > other.GenerationID
-}
-
-// OrGeneration returns f with empty GenerationID set to generationID.
-func (f Fence) OrGeneration(generationID string) Fence {
-	if f.GenerationID == "" {
-		f.GenerationID = generationID
-	}
-	return f
 }
 
 // edgeKey is the keep-list identity for one desired edge.

@@ -177,7 +177,7 @@ func buildReducerServiceWithLSNReader(
 			return engine.Service{}, err
 		}
 	}
-	projectedSourceEdgeStore, err := appgraph.SeedProjectedSourceLedgers(database, graphReader)
+	projectedSourceEdgeStore, err := appgraph.SeedProjectedSourceLedgers(ctx, database, graphReader)
 	if err != nil {
 		return engine.Service{}, err
 	}

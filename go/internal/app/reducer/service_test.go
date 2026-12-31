@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -1499,4 +1500,49 @@ func lastLogLine(t *testing.T, output string) string {
 		t.Fatalf("no log output captured: %q", output)
 	}
 	return strings.TrimSpace(lines[len(lines)-1])
+}
+
+type ctxCheckingGraphReader struct {
+	stubCypherReader
+}
+
+func (ctxCheckingGraphReader) Run(ctx context.Context, _ string, _ map[string]any) ([]map[string]any, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return nil, nil
+}
+
+func TestBuildReducerServiceCancelsSeedProjectedSourceLedgersOnCanceledContext(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	database := &fakeReducerTransactionalDB{}
+	_, err := buildReducerService(
+		ctx,
+		database,
+		stubGraphExecutor{},
+		stubCypherExecutor{},
+		intentsstore.NewSharedIntentStore(database),
+		stubCypherReader{},
+		ctxCheckingGraphReader{},
+		func(name string) string {
+			if name == "ESHU_GRAPH_BACKEND" {
+				return string(runtimecfg.GraphBackendNeo4j)
+			}
+			if name == activationObligationConsumerEnabledEnv || name == producerActivationConsumerEnabledEnv || name == repositoryRetirementRunnerEnabledEnv {
+				return "false"
+			}
+			return ""
+		},
+		nil,
+		nil,
+		slog.Default(),
+		nil,
+	)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("buildReducerService(canceled ctx) error = %v, want context.Canceled", err)
+	}
 }
