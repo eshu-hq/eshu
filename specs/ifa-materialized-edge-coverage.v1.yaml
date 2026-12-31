@@ -206,8 +206,8 @@ coverage:
   # set. #5998 also added cell_killworker_documentation, a reclaim cell for
   # this family: scripts/lib/ifa/fault-shard.sh dispatches it in
   # IFA_FAULT_ALL_CELLS (:102) alongside cell_failgraphwrite_documentation
-  # (:108), and scripts/lib/ifa_family_registry/rows/03_documentation_edges.sh:12
-  # declares IFA_FAMILY_BLOCKER_KIND[documentation_edges]="ack_barrier", not
+  # (:108), and specs/ifa-family-registry.v1.yaml
+  # declares documentation_edges blocker_kind: "ack_barrier", not
   # "none". The #6149 follow-up item 8 gap this comment once recorded (no
   # Postgres write for a kill-worker lock to target; ~7ms completion racing a
   # domain-scoped expire-lease UPDATE) is superseded, not merely worked
@@ -360,8 +360,8 @@ coverage:
   # scripts/lib/ifa/fault-generic-table-lock.sh's
   # _ifa_generic_require_table_domain_written runs `SELECT count(*) FROM
   # <table> WHERE domain = '<wait_key>'`, and fact_records has no domain
-  # column: its CREATE TABLE plus four ALTER TABLE ADD COLUMN statements in
-  # go/internal/storage/postgres/migrations/003_fact_records.sql never add
+  # column: its CREATE TABLE definition in
+  # go/internal/storage/postgres/migrations/001_baseline.sql never adds
   # one, and no later migration does either. Both live gates drive the family
   # cassette and assert its exact edge set the same way the codeowners row
   # above does, making the fault row real coverage rather than an
@@ -458,8 +458,8 @@ waivers:
   # both earlier attempts no longer matters -- scripts/lib/ifa/fault-shard.sh
   # dispatches it in IFA_FAULT_ALL_CELLS (:102) alongside
   # cell_failgraphwrite_documentation (:108), and
-  # scripts/lib/ifa_family_registry/rows/03_documentation_edges.sh:12 declares
-  # IFA_FAMILY_BLOCKER_KIND[documentation_edges]="ack_barrier". This waiver
+  # specs/ifa-family-registry.v1.yaml declares
+  # documentation_edges blocker_kind: "ack_barrier". This waiver
   # exclusion still holds because both cells are genuine, unwaived coverage --
   # documentation_edges has no remaining named gap for mid-handler
   # interruption.

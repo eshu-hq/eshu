@@ -5,9 +5,12 @@
 #
 # --list-cells prints the active ordered cell list (or shard k/n with --shard)
 # hermetically (no Docker, compose, Go build, or Postgres).
-# --event / --changed-files-file enables fail-safe per-PR path selection
-# (scripts/lib/ifa/fault-path-select.sh); non-PR events always run FULL.
-# --cells <csv> runs an explicit cell subset (used by the 2-stacks trial).
+# --event / --ref / --changed-files-file select the cadence
+# (scripts/lib/ifa/fault-path-select.sh): pull_request narrows by path with a
+# fail-safe FULL, push on refs/heads/main runs the fixed core smoke set, and
+# every other event or ref runs FULL. The ref is read only from --ref or
+# IFA_FAULT_REF, never from GITHUB_REF, so no caller gets the smoke by accident.
+# --cells <csv> runs an explicit cell subset (local debugging).
 #
 # INPUT DATA (scripts/lib/ifa/fault-shard-cells.sh):
 # - IFA_FAULT_ALL_CELLS: ordered non-baseline cells (cell_baseline repeats per
@@ -370,6 +373,7 @@ ifa_fault_shard_parse_args() {
 	shard_spec=""; shard_k=""; shard_n=""
 	local event_name="${IFA_FAULT_EVENT:-${GITHUB_EVENT_NAME:-}}"
 	local changed_files_file="${IFA_FAULT_CHANGED_FILES_FILE:-}"
+	local ref_name="${IFA_FAULT_REF:-}"
 	local cells_override="${IFA_FAULT_CELLS_OVERRIDE:-}"
 	ifa_fault_path_reset_selection "default full matrix"
 	while [[ $# -gt 0 ]]; do
@@ -385,6 +389,10 @@ ifa_fault_shard_parse_args() {
 		--event)
 			shift; [[ $# -gt 0 ]] || { echo "verify-ifa-fault-injection: --event requires a value" >&2; exit 2; }
 			event_name="$1"
+			;;
+		--ref)
+			shift; [[ $# -gt 0 ]] || { echo "verify-ifa-fault-injection: --ref requires a value" >&2; exit 2; }
+			ref_name="$1"
 			;;
 		--changed-files-file)
 			shift; [[ $# -gt 0 ]] || { echo "verify-ifa-fault-injection: --changed-files-file requires a path" >&2; exit 2; }
@@ -411,8 +419,8 @@ ifa_fault_shard_parse_args() {
 	fi
 	if [[ -n "${cells_override}" ]]; then
 		ifa_fault_path_apply_explicit_cells "${cells_override}" || exit "$?"
-	elif [[ -n "${changed_files_file}" ]]; then
-		ifa_fault_path_resolve_selection "${event_name}" "${changed_files_file}"
+	elif [[ -n "${changed_files_file}" || -n "${ref_name}" ]]; then
+		ifa_fault_path_resolve_selection "${event_name}" "${changed_files_file}" "${ref_name}"
 	fi
 
 	if [[ "${list_cells}" -eq 1 ]]; then

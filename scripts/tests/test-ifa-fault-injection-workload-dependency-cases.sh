@@ -9,7 +9,7 @@ run_ifa_fault_injection_workload_dependency_cases() {
 	script="${repo_root}/scripts/verify/ifa-fault-injection.sh"
 	live_lib="${repo_root}/scripts/lib/ifa/workload-dependency-live.sh"
 	cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-workload-dependency-cells.sh"
-	registry_row="${repo_root}/scripts/lib/ifa_family_registry/rows/08_workload_dependency.sh"
+	registry_row="${repo_root}/specs/ifa-family-registry.v1.yaml"
 	cassette="${repo_root}/testdata/cassettes/workloaddependency/ifa-workload-dependency-family.json"
 	work_items_schema="${repo_root}/go/internal/storage/postgres/migrations/001_baseline.sql"
 	queue_source="${repo_root}/go/internal/storage/postgres/queue/reducer/queue.go"
@@ -215,13 +215,17 @@ run_ifa_fault_injection_workload_dependency_cases() {
 	reopen_line="$(rg -n --fixed-strings -- 'ifa_workload_dependency_fault_reopen "${cell}"' "${cells_lib}" | head -1 | cut -d: -f1 || true)"
 	[[ "${automatic_assert_line}" =~ ^[0-9]+$ && "${reopen_line}" =~ ^[0-9]+$ && "${automatic_assert_line}" -lt "${reopen_line}" ]] \
 		|| fail "workload_dependency fault cells must prove automatic exact-set convergence before deliberate reopen"
-	rg --fixed-strings --quiet -- 'IFA_FAMILY_BLOCKER_KIND[workload_dependency]="table_lock:fact_records"' "${registry_row}" \
-		|| fail "workload_dependency registry blocker is not fact_records"
-	rg --fixed-strings --quiet -- 'IFA_FAMILY_WAIT_KEY[workload_dependency]="workload_materialization"' "${registry_row}" \
-		|| fail "workload_dependency registry wait key is not workload_materialization"
-	if rg --fixed-strings --quiet -- 'IFA_FAMILY_RETRY_BASELINE_VAR[workload_dependency]' "${registry_row}"; then
-		fail "workload_dependency custom exact-row cells must not advertise the aggregate retry-baseline oracle"
-	fi
-	rg --fixed-strings --quiet -- 'IFA_FAMILY_ANCHOR[workload_dependency]="MERGE (source)-[rel:DEPENDS_ON {identity_key: '\''canonical'\''}]->(target)"' "${registry_row}" \
-		|| fail "workload_dependency registry graph-fault anchor is not the workload writer MERGE"
+	(
+		# shellcheck source=scripts/lib/ifa/family-registry.sh
+		source "${repo_root}/scripts/lib/ifa/family-registry.sh"
+		[[ "$(ifa_family_blocker_kind workload_dependency)" == "table_lock:fact_records" ]] \
+			|| fail "workload_dependency registry blocker is not fact_records"
+		[[ "$(ifa_family_wait_key workload_dependency)" == "workload_materialization" ]] \
+			|| fail "workload_dependency registry wait key is not workload_materialization"
+		if ifa_family_retry_baseline_var workload_dependency >/dev/null 2>&1; then
+			fail "workload_dependency custom exact-row cells must not advertise the aggregate retry-baseline oracle"
+		fi
+		[[ "$(ifa_family_anchor workload_dependency)" == "MERGE (source)-[rel:DEPENDS_ON {identity_key: 'canonical'}]->(target)" ]] \
+			|| fail "workload_dependency registry graph-fault anchor is not the workload writer MERGE"
+	)
 }

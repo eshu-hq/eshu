@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034,SC2154
-# Hermetic contract & seeded RED/GREEN tests for per-PR path-to-family fault
-# selection (scripts/lib/ifa/fault-path-select.sh, ifa_fault_path_rules.sh,
-# ifa_fault_resolve_shard_scope.sh) and the 1-stack vs 2-stacks trial harness
-# (scripts/run/bench-ifa-two-stacks.sh, ifa_fault_two_stacks_report.py) (#8791).
+# Hermetic contract & seeded RED/GREEN tests for the fault-injection cadence
+# and per-PR path-to-family fault selection (scripts/lib/ifa/fault-path-select.sh,
+# scripts/lib/ifa/fault-path-rules.sh, scripts/lib/ifa/fault-resolve-shard-scope.sh)
+# (#8791, #13648): pull_request narrows by path with a fail-safe full, push on
+# refs/heads/main runs the fixed core smoke set and never widens, every other
+# event or ref runs the full matrix.
 # Sourced by scripts/tests/test-verify-ifa-fault-injection.sh.
 
 test_ifa_fault_path_select_fail() {
@@ -12,29 +14,25 @@ test_ifa_fault_path_select_fail() {
 }
 
 run_ifa_fault_injection_path_select_cases() {
-	local repo_root script shard_lib path_select_lib path_rules_lib scope_resolver bench_script report_py workflow
+	local repo_root script shard_lib path_select_lib path_rules_lib scope_resolver workflow
 	repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 	script="${repo_root}/scripts/verify/ifa-fault-injection.sh"
 	shard_lib="${repo_root}/scripts/lib/ifa/fault-shard.sh"
 	path_select_lib="${repo_root}/scripts/lib/ifa/fault-path-select.sh"
 	path_rules_lib="${repo_root}/scripts/lib/ifa/fault-path-rules.sh"
 	scope_resolver="${repo_root}/scripts/lib/ifa/fault-resolve-shard-scope.sh"
-	bench_script="${repo_root}/scripts/run/bench-ifa-two-stacks.sh"
-	report_py="${repo_root}/scripts/lib/ifa_fault_two_stacks_report.py"
 	workflow="${repo_root}/.github/workflows/ifa-proofs.yml"
 
 	local f
-	for f in "${path_select_lib}" "${path_rules_lib}" "${scope_resolver}" "${bench_script}" "${report_py}"; do
+	for f in "${path_select_lib}" "${path_rules_lib}" "${scope_resolver}"; do
 		[[ -f "${f}" ]] || test_ifa_fault_path_select_fail "missing ${f}"
 	done
 	bash -n "${path_select_lib}" || test_ifa_fault_path_select_fail "syntax error in ifa_fault_path_select.sh"
 	bash -n "${path_rules_lib}" || test_ifa_fault_path_select_fail "syntax error in ifa_fault_path_rules.sh"
 	bash -n "${scope_resolver}" || test_ifa_fault_path_select_fail "syntax error in ifa_fault_resolve_shard_scope.sh"
-	bash -n "${bench_script}" || test_ifa_fault_path_select_fail "syntax error in bench-ifa-two-stacks.sh"
 	[[ "$(wc -l <"${path_select_lib}" | tr -d ' ')" -lt 500 ]] || test_ifa_fault_path_select_fail "ifa_fault_path_select.sh >= 500 lines"
 	[[ "$(wc -l <"${path_rules_lib}" | tr -d ' ')" -lt 500 ]] || test_ifa_fault_path_select_fail "ifa_fault_path_rules.sh >= 500 lines"
 	[[ "$(wc -l <"${scope_resolver}" | tr -d ' ')" -lt 500 ]] || test_ifa_fault_path_select_fail "ifa_fault_resolve_shard_scope.sh >= 500 lines"
-	[[ "$(wc -l <"${bench_script}" | tr -d ' ')" -lt 500 ]] || test_ifa_fault_path_select_fail "bench-ifa-two-stacks.sh >= 500 lines"
 
 	if [[ -z "${IFA_FAULT_SHARD_BUDGET_SECONDS:-}" ]]; then
 		# shellcheck source=scripts/lib/ifa/fault-shard.sh
@@ -175,13 +173,66 @@ run_ifa_fault_injection_path_select_cases() {
 	c="$("${script}" --list-cells --event pull_request --changed-files-file "${scratch}/does-not-exist.txt" | wc -l | tr -d '[:space:]')"
 	[[ "${c}" == "${full_count}" ]] || test_ifa_fault_path_select_fail "missing changed-files list did not fail safe to full"
 
-	# 4. Non-PR events ALWAYS select FULL regardless of changed files.
-	local ev
-	for ev in push merge_group schedule workflow_dispatch; do
-		c="$("${script}" --list-cells --event "${ev}" --changed-files-file "${cf_ag}" | wc -l | tr -d '[:space:]')"
+	# 4. Cadence (#13648 ruling 4b). Every event/ref other than pull_request
+	# and push-on-main selects FULL regardless of changed files: tag pushes,
+	# other branches, and schedule/dispatch runs that happen to be on main
+	# (the event is checked before the ref), plus an unset event.
+	local ev_ref ev ref
+	for ev_ref in \
+		"push refs/tags/v1.0.0" \
+		"push refs/heads/feature" \
+		"push -" \
+		"schedule refs/heads/main" \
+		"workflow_dispatch refs/heads/main" \
+		"merge_group refs/heads/main" \
+		"- refs/heads/main"; do
+		read -r ev ref <<<"${ev_ref}"
+		local -a cadence_args=(--list-cells --changed-files-file "${cf_ag}")
+		[[ "${ev}" != "-" ]] && cadence_args+=(--event "${ev}")
+		[[ "${ref}" != "-" ]] && cadence_args+=(--ref "${ref}")
+		c="$(GITHUB_EVENT_NAME='' IFA_FAULT_EVENT='' IFA_FAULT_REF='' "${script}" "${cadence_args[@]}" | wc -l | tr -d '[:space:]')"
 		[[ "${c}" == "${full_count}" ]] \
-			|| test_ifa_fault_path_select_fail "event=${ev} narrowed instead of running full (${c} != ${full_count})"
+			|| test_ifa_fault_path_select_fail "event=${ev} ref=${ref} did not run the full matrix (${c} != ${full_count})"
 	done
+
+	# 4b. push on refs/heads/main runs EXACTLY the fixed smoke set
+	# (cell_baseline + IFA_FAULT_CORE_REQUIRED_CELLS) whatever the diff says:
+	# a family path, a shared path that would make a PR go full, a missing
+	# list, or no list at all. It never widens to full.
+	local smoke_expected smoke_got cf_case
+	smoke_expected="$(printf '%s\n' "${core_csv}" | tr ',' '\n' | sort)"
+	printf 'go/internal/reducer/engine/service.go\n' >"${scratch}/shared.txt"
+	for cf_case in "${cf_ag}" "${scratch}/shared.txt" "${scratch}/does-not-exist.txt" ""; do
+		local -a smoke_args=(--list-cells --event push --ref refs/heads/main)
+		[[ -n "${cf_case}" ]] && smoke_args+=(--changed-files-file "${cf_case}")
+		smoke_got="$("${script}" "${smoke_args[@]}" | sort)"
+		[[ "${smoke_got}" == "${smoke_expected}" ]] \
+			|| test_ifa_fault_path_select_fail "push to main with changed-files '${cf_case:-<none>}' did not select the fixed smoke set: got=$(printf '%s' "${smoke_got}" | paste -sd, -)"
+	done
+	# Smoke legs: every non-empty shard starts with cell_baseline, the union of
+	# non-baseline cells is exactly the core roster, and the rest exit early.
+	local smoke_active=0 smoke_empty=0 sout_smoke
+	local -a smoke_union=()
+	for ((k = 1; k <= n; k++)); do
+		sout_smoke="$("${script}" --list-cells --shard "${k}/${n}" --event push --ref refs/heads/main)" \
+			|| test_ifa_fault_path_select_fail "smoke shard ${k}/${n} failed"
+		if [[ -z "${sout_smoke}" ]]; then
+			smoke_empty=$((smoke_empty + 1))
+			continue
+		fi
+		smoke_active=$((smoke_active + 1))
+		[[ "$(printf '%s\n' "${sout_smoke}" | head -n 1)" == "cell_baseline" ]] \
+			|| test_ifa_fault_path_select_fail "smoke shard ${k}/${n} must start with cell_baseline"
+		while IFS= read -r line; do
+			[[ -n "${line}" && "${line}" != "cell_baseline" ]] && smoke_union+=("${line}")
+		done < <(printf '%s\n' "${sout_smoke}")
+	done
+	[[ "$(printf '%s\n' "${smoke_union[@]}" | sort)" == "$(printf '%s\n' "${IFA_FAULT_CORE_REQUIRED_CELLS[@]}" | sort)" ]] \
+		|| test_ifa_fault_path_select_fail "smoke 15-shard union is not the core roster: $(printf '%s ' "${smoke_union[@]}")"
+	[[ "${smoke_active}" -ge 1 && "${smoke_active}" -le "${#IFA_FAULT_CORE_REQUIRED_CELLS[@]}" && $((smoke_active + smoke_empty)) -eq "${n}" ]] \
+		|| test_ifa_fault_path_select_fail "smoke leg count out of range: active=${smoke_active} empty=${smoke_empty}"
+	[[ "${smoke_active}" -lt "${n}" ]] \
+		|| test_ifa_fault_path_select_fail "smoke ran every leg (${smoke_active}/${n}); push to main must leave legs to exit early"
 
 	# 5. Seeded RED sensitivity proofs (mutated classifier / mutated fallback).
 	(
@@ -195,6 +246,33 @@ run_ifa_fault_injection_path_select_cases() {
 		ifa_fault_path_resolve_selection pull_request "${scratch}/core.txt"
 		[[ "${ifa_fault_path_select_mode}" == "full" ]]
 	) && test_ifa_fault_path_select_fail "seeded RED: broken core-file fallback passed"
+	# Each check below must catch its mutation: a cadence that sends push-to-main
+	# to full, a smoke that widens to every cell, and a cadence that gives a tag
+	# push the smoke.
+	(
+		ifa_fault_path_cadence() { printf 'full\n'; }
+		ifa_fault_path_resolve_selection push "" refs/heads/main
+		[[ "${ifa_fault_path_select_mode}" == "smoke" ]]
+	) && test_ifa_fault_path_select_fail "seeded RED: push-to-main resolving full passed the smoke check"
+	(
+		ifa_fault_path_apply_smoke() { ifa_fault_path_reset_selection "widened"; }
+		ifa_fault_path_resolve_selection push "" refs/heads/main
+		[[ "${ifa_fault_path_select_mode}" == "smoke" && "${#ifa_fault_active_cells[@]}" -eq "${#IFA_FAULT_CORE_REQUIRED_CELLS[@]}" ]]
+	) && test_ifa_fault_path_select_fail "seeded RED: widened smoke passed the smoke check"
+	(
+		ifa_fault_path_cadence() { printf 'smoke\n'; }
+		ifa_fault_path_resolve_selection push "" refs/tags/v1.0.0
+		[[ "${ifa_fault_path_select_mode}" == "full" ]]
+	) && test_ifa_fault_path_select_fail "seeded RED: tag push resolving smoke passed the full check"
+	# GREEN of the same three checks on the real resolver.
+	(
+		ifa_fault_path_resolve_selection push "" refs/heads/main
+		[[ "${ifa_fault_path_select_mode}" == "smoke" && "${#ifa_fault_active_cells[@]}" -eq "${#IFA_FAULT_CORE_REQUIRED_CELLS[@]}" ]]
+	) || test_ifa_fault_path_select_fail "GREEN: real resolver did not pick the smoke for push to main"
+	(
+		ifa_fault_path_resolve_selection push "" refs/tags/v1.0.0
+		[[ "${ifa_fault_path_select_mode}" == "full" ]]
+	) || test_ifa_fault_path_select_fail "GREEN: real resolver did not pick full for a tag push"
 
 	# 6. Resolver script hermetic git tests (2-parent merge commit + non-merge fail-safe).
 	local fake_repo="${scratch}/repo"
@@ -208,11 +286,17 @@ run_ifa_fault_injection_path_select_cases() {
 	printf 'changed\n' >"${fake_repo}/go/internal/reducer/supplychain/advisory/group/handler.go"
 	git -C "${fake_repo}" add . && git -C "${fake_repo}" commit -q -m pr-change
 	# Non-merge checkout must fail safe to full.
-	local res_nonmerge
+	local res_nonmerge res_smoke_nm
 	res_nonmerge="$(bash "${scope_resolver}" --shard "15/${n}" --event pull_request --repo-root "${fake_repo}" --out-file "${scratch}/out-nm.txt" 2>/dev/null)"
 	printf '%s\n' "${res_nonmerge}" | rg --quiet '^mode=full$' \
 		&& printf '%s\n' "${res_nonmerge}" | rg --quiet '^run_shard=true$' \
 		|| test_ifa_fault_path_select_fail "non-merge checkout did not fail safe to full: ${res_nonmerge}"
+	# push to main reads no diff, so a non-merge checkout still gets the smoke.
+	res_smoke_nm="$(bash "${scope_resolver}" --shard "1/${n}" --event push --ref refs/heads/main --repo-root "${fake_repo}" 2>/dev/null)"
+	printf '%s\n' "${res_smoke_nm}" | rg --quiet '^mode=smoke$' \
+		&& printf '%s\n' "${res_smoke_nm}" | rg --quiet '^run_shard=true$' \
+		&& printf '%s\n' "${res_smoke_nm}" | rg --quiet '^changed_files_file=$' \
+		|| test_ifa_fault_path_select_fail "push to main on a non-merge checkout did not resolve the smoke: ${res_smoke_nm}"
 	# Build synthetic 2-parent merge commit matching GitHub pull_request checkout.
 	git -C "${fake_repo}" checkout -q -
 	git -C "${fake_repo}" merge -q --no-ff pr -m "synthetic merge"
@@ -226,10 +310,22 @@ run_ifa_fault_injection_path_select_cases() {
 		&& printf '%s\n' "${res_s15}" | rg --quiet '^run_shard=false$' \
 		&& printf '%s\n' "${res_s15}" | rg --quiet '^cell_count=0$' \
 		|| test_ifa_fault_path_select_fail "empty PR shard 15/${n} did not skip cleanly: ${res_s15}"
-	res_push="$(bash "${scope_resolver}" --shard "15/${n}" --event push --repo-root "${fake_repo}" --out-file "${scratch}/out-push.txt" 2>/dev/null)"
-	printf '%s\n' "${res_push}" | rg --quiet '^mode=full$' \
-		&& printf '%s\n' "${res_push}" | rg --quiet '^run_shard=true$' \
-		|| test_ifa_fault_path_select_fail "push event did not force full matrix: ${res_push}"
+	local res_ev_ref
+	for ev_ref in "push refs/tags/v1.0.0" "push refs/heads/feature" "push -" "schedule refs/heads/main" "workflow_dispatch refs/heads/main"; do
+		read -r ev ref <<<"${ev_ref}"
+		local -a res_args=(--shard "15/${n}" --event "${ev}" --repo-root "${fake_repo}" --out-file "${scratch}/out-push.txt")
+		[[ "${ref}" != "-" ]] && res_args+=(--ref "${ref}")
+		res_push="$(bash "${scope_resolver}" "${res_args[@]}" 2>/dev/null)"
+		printf '%s\n' "${res_push}" | rg --quiet '^mode=full$' \
+			&& printf '%s\n' "${res_push}" | rg --quiet '^run_shard=true$' \
+			|| test_ifa_fault_path_select_fail "event=${ev} ref=${ref} did not force the full matrix: ${res_push}"
+	done
+	# push to main: a smoke leg runs, a leg holding no core cell exits early.
+	res_push="$(bash "${scope_resolver}" --shard "15/${n}" --event push --ref refs/heads/main --repo-root "${fake_repo}" 2>/dev/null)"
+	printf '%s\n' "${res_push}" | rg --quiet '^mode=smoke$' \
+		&& printf '%s\n' "${res_push}" | rg --quiet '^run_shard=false$' \
+		&& printf '%s\n' "${res_push}" | rg --quiet '^cell_count=0$' \
+		|| test_ifa_fault_path_select_fail "smoke shard 15/${n} did not exit early: ${res_push}"
 
 	# 7. Workflow wiring pins.
 	rg --fixed-strings --quiet -- 'fetch-depth: 2' "${workflow}" \
@@ -240,66 +336,22 @@ run_ifa_fault_injection_path_select_cases() {
 		|| test_ifa_fault_path_select_fail "ifa-proofs.yml does not pass IFA_FAULT_EVENT"
 	rg --fixed-strings --quiet -- 'IFA_FAULT_CHANGED_FILES_FILE: ${{ steps.shard_scope.outputs.changed_files_file }}' "${workflow}" \
 		|| test_ifa_fault_path_select_fail "ifa-proofs.yml does not pass IFA_FAULT_CHANGED_FILES_FILE"
-
-	# 8. Two-stacks A/B trial harness dry-run isolation & report verdict checks.
-	local dry_dir="${scratch}/dry"
-	bash "${bench_script}" --dry-run --shard "1/${n}" --out-dir "${dry_dir}" >/dev/null \
-		|| test_ifa_fault_path_select_fail "bench-ifa-two-stacks.sh --dry-run failed"
-	jq -e '.dry_run == true and .projects.one_stack != .projects.two_stack_slot0 and .projects.two_stack_slot0 != .projects.two_stack_slot1 and .ports.slot0 != .ports.slot1 and (.cells.slot0 | length) > 0 and (.cells.slot1 | length) > 0' \
-		"${dry_dir}/dry-run-plan.json" >/dev/null \
-		|| test_ifa_fault_path_select_fail "dry-run-plan.json failed isolation invariants"
-	local rc=0
-	bash "${bench_script}" --dry-run --slot0-ports 15642:7801:7688 --slot1-ports 15642:7811:7698 --out-dir "${scratch}/collide" >/dev/null 2>&1 || rc=$?
-	[[ "${rc}" -eq 2 ]] || test_ifa_fault_path_select_fail "overlapping slot ports must exit 2, got ${rc}"
-	rc=0
-	bash "${bench_script}" --dry-run --cells cell_no_such_cell --out-dir "${scratch}/badcell" >/dev/null 2>&1 || rc=$?
-	[[ "${rc}" -eq 2 ]] || test_ifa_fault_path_select_fail "unknown --cells entry must exit 2, got ${rc}"
-
-	# Report generator: verify RECOMMEND_ADOPT vs KEEP_1_STACK_DEFAULT.
-	local rdir="${scratch}/rep"
-	mkdir -p "${rdir}"
-	printf 'baseline: cell wall time: 100s\nkillworker: cell wall time: 110s\n' >"${rdir}/l1.log"
-	printf 'baseline: cell wall time: 105s\n' >"${rdir}/l2s0.log"
-	printf 'killworker: cell wall time: 115s\n' >"${rdir}/l2s1.log"
-	printf 'ts\tcpu_busy_pct\tcpu_iowait_pct\tmem_used_mib\tmem_avail_mib\tswap_used_mib\tdisk_io_util_pct\tdisk_rw_kib_s\tdocker_containers\n1\t20.0\t1.0\t2000\t14000\t0\t5.0\t100.0\t2\n' >"${rdir}/t1.tsv"
-	printf 'ts\tcpu_busy_pct\tcpu_iowait_pct\tmem_used_mib\tmem_avail_mib\tswap_used_mib\tdisk_io_util_pct\tdisk_rw_kib_s\tdocker_containers\n1\t42.0\t2.5\t4200\t11800\t0\t12.0\t240.0\t4\n' >"${rdir}/t2.tsv"
-	printf '{"passed":true,"simultaneous_observed":true,"overlap_count":0,"leftover_count":0,"slot0_project":"p0","slot1_project":"p1","slot0_ports":"1:2:3","slot1_ports":"4:5:6"}\n' >"${rdir}/iso.json"
-	printf '{"head_sha":"abc","host_os":"Linux","host_cpus":"4","host_mem_mib":"16384","slice_label":"test","all_cells":["cell_baseline","cell_killworker"],"slot0_cells":["cell_baseline"],"slot1_cells":["cell_killworker"],"pg_shared_buffers":"1GB","neo4j_heap":"512m","neo4j_pagecache":"512m","one_stack_wall_s":210,"one_stack_rc":0,"two_stack_wall_s":120,"two_stack_slot0_wall_s":105,"two_stack_slot1_wall_s":120,"two_stack_slot0_rc":0,"two_stack_slot1_rc":0}\n' >"${rdir}/meta.json"
-	python3 "${report_py}" --meta "${rdir}/meta.json" --one-stack-log "${rdir}/l1.log" \
-		--two-stack-slot0-log "${rdir}/l2s0.log" --two-stack-slot1-log "${rdir}/l2s1.log" \
-		--telemetry-1stack "${rdir}/t1.tsv" --telemetry-2stack "${rdir}/t2.tsv" \
-		--isolation-json "${rdir}/iso.json" --out-json "${rdir}/out.json" --out-md "${rdir}/out.md"
-	jq -e '.summary.verdict == "RECOMMEND_ADOPT"' "${rdir}/out.json" >/dev/null \
-		|| test_ifa_fault_path_select_fail "expected RECOMMEND_ADOPT on clean speedup fixture"
-	# Regressed per-cell time must switch verdict to KEEP_1_STACK_DEFAULT.
-	printf 'killworker: cell wall time: 190s\n' >"${rdir}/l2s1.log"
-	python3 "${report_py}" --meta "${rdir}/meta.json" --one-stack-log "${rdir}/l1.log" \
-		--two-stack-slot0-log "${rdir}/l2s0.log" --two-stack-slot1-log "${rdir}/l2s1.log" \
-		--telemetry-1stack "${rdir}/t1.tsv" --telemetry-2stack "${rdir}/t2.tsv" \
-		--isolation-json "${rdir}/iso.json" --out-json "${rdir}/out2.json" --out-md "${rdir}/out2.md"
-	jq -e '.summary.verdict == "KEEP_1_STACK_DEFAULT"' "${rdir}/out2.json" >/dev/null \
-		|| test_ifa_fault_path_select_fail "expected KEEP_1_STACK_DEFAULT on per-cell regression fixture"
-	# Empty logs (zero parsed per-cell wall times) must never recommend adoption.
-	: >"${rdir}/empty.log"
-	python3 "${report_py}" --meta "${rdir}/meta.json" --one-stack-log "${rdir}/empty.log" \
-		--two-stack-slot0-log "${rdir}/empty.log" --two-stack-slot1-log "${rdir}/empty.log" \
-		--telemetry-1stack "${rdir}/t1.tsv" --telemetry-2stack "${rdir}/t2.tsv" \
-		--isolation-json "${rdir}/iso.json" --out-json "${rdir}/out3.json" --out-md "${rdir}/out3.md"
-	jq -e '.summary.verdict == "KEEP_1_STACK_DEFAULT"' "${rdir}/out3.json" >/dev/null \
-		|| test_ifa_fault_path_select_fail "expected KEEP_1_STACK_DEFAULT when per-cell logs are empty"
-	# Mismatched cell sets between legs must never recommend adoption.
-	printf 'baseline: cell wall time: 105s\n' >"${rdir}/l2s0.log"
-	: >"${rdir}/l2s1.log"
-	python3 "${report_py}" --meta "${rdir}/meta.json" --one-stack-log "${rdir}/l1.log" \
-		--two-stack-slot0-log "${rdir}/l2s0.log" --two-stack-slot1-log "${rdir}/l2s1.log" \
-		--telemetry-1stack "${rdir}/t1.tsv" --telemetry-2stack "${rdir}/t2.tsv" \
-		--isolation-json "${rdir}/iso.json" --out-json "${rdir}/out4.json" --out-md "${rdir}/out4.md"
-	jq -e '.summary.verdict == "KEEP_1_STACK_DEFAULT"' "${rdir}/out4.json" >/dev/null \
-		|| test_ifa_fault_path_select_fail "expected KEEP_1_STACK_DEFAULT when measured cell sets differ across legs"
+	rg --fixed-strings --quiet -- 'IFA_FAULT_REF: ${{ github.ref }}' "${workflow}" \
+		|| test_ifa_fault_path_select_fail "ifa-proofs.yml does not pass IFA_FAULT_REF"
+	rg --fixed-strings --quiet -- '--ref "${GITHUB_REF}"' "${workflow}" \
+		|| test_ifa_fault_path_select_fail "ifa-proofs.yml does not pass --ref to the shard-scope resolver"
+	rg --fixed-strings --quiet -- "- cron: '10 1 * * *'" "${workflow}" \
+		|| test_ifa_fault_path_select_fail "ifa-proofs.yml lacks the nightly full fault-matrix cron '10 1 * * *'"
+	rg --fixed-strings --quiet -- "github.event.schedule == '10 1 * * *'" "${workflow}" \
+		|| test_ifa_fault_path_select_fail "fault-injection job if: lacks the nightly '10 1 * * *' arm"
+	rg --fixed-strings --quiet -- "tags: ['v*']" "${workflow}" \
+		|| test_ifa_fault_path_select_fail "ifa-proofs.yml on.push lacks tags: ['v*'] (full matrix on release tags)"
+	! rg --quiet -i 'two-stacks|two_stacks' "${workflow}" \
+		|| test_ifa_fault_path_select_fail "ifa-proofs.yml still names the retired two-stacks trial"
 
 	rg -Fq 'go/internal/storage/postgres/intents/*.go' "${repo_root}/scripts/lib/ifa/live-gate-selector-cases.sh" \
 		|| test_ifa_fault_path_select_fail "expected intents subpackage glob in ifa_live_gate_selector_cases.sh"
 
-	printf 'test-ifa-fault-injection-path-select-cases: pass (43 families, %d core+family cells covered, seeded RED/GREEN + 2-stack dry-run proven)\n' \
+	printf 'test-ifa-fault-injection-path-select-cases: pass (43 families, %d core+family cells covered, smoke/full/narrowed cadence + seeded RED/GREEN proven)\n' \
 		"$((full_count - 1))"
 }

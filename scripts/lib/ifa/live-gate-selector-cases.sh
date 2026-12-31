@@ -68,7 +68,7 @@ ifa_live_gate_common_seams=(
 	# so a narrowed pattern (e.g. '**' quietly becoming '*', which does not
 	# cross '/') fails here instead of silently selecting no gate for the most
 	# common edit in the tree.
-	'scripts/lib/ifa_family_registry/**|scripts/lib/ifa_family_registry/rows/01_sql_relationships.sh'
+	'specs/ifa-family-registry.v1.yaml|specs/ifa-family-registry.v1.yaml'
 	'go/internal/storage/postgres/migrations/**|go/internal/storage/postgres/migrations/001_baseline.sql'
 	'go/internal/storage/postgres/migrations/**|go/internal/storage/postgres/migrations/002_baseline_public_only.sql'
 	'go/internal/graph/compat/**|go/internal/graph/compat/compatibility.go'

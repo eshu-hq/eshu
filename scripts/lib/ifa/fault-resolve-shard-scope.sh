@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
-# Resolves per-PR fault-injection shard scope for .github/workflows/ifa-proofs.yml.
+# Resolves fault-injection shard scope for .github/workflows/ifa-proofs.yml.
 # Prints GITHUB_OUTPUT key=value pairs on stdout and a human summary on stderr.
 #
-# Always fails safe to mode=full / run_shard=true on:
-#   - any event other than pull_request (push, merge_group, schedule, workflow_dispatch)
-#   - non-merge PR checkout (missing HEAD^1 or HEAD^2)
-#   - git diff error or empty changed-files list
-#   - any shared, core, or unmapped path
+# Cadence (scripts/lib/ifa/fault-path-select.sh's ifa_fault_path_cadence):
+#   - push with --ref refs/heads/main: mode=smoke, the fixed core smoke set; a
+#     shard with none of those cells reports run_shard=false. No diff is read.
+#   - pull_request: path-narrowed (mode=selected), failing safe to mode=full /
+#     run_shard=true on a non-merge checkout (missing HEAD^1 or HEAD^2), a git
+#     diff error, an empty changed-files list, or any shared/core/unmapped path.
+#   - every other event or ref (schedule, workflow_dispatch, tags, other
+#     branches, unset): mode=full / run_shard=true.
+# The ref is taken from --ref only (the workflow passes "${GITHUB_REF}"), so a
+# caller that omits it can never get the smoke.
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,9 +20,10 @@ shard_spec=""
 event_name="${GITHUB_EVENT_NAME:-}"
 out_file=""
 changed_files_input=""
+ref_name=""
 
 usage() {
-	printf 'usage: ifa_fault_resolve_shard_scope.sh --shard k/n [--event NAME] [--out-file PATH] [--repo-root DIR] [--changed-files PATH]\n' >&2
+	printf 'usage: ifa_fault_resolve_shard_scope.sh --shard k/n [--event NAME] [--ref REF] [--out-file PATH] [--repo-root DIR] [--changed-files PATH]\n' >&2
 }
 
 while [[ $# -gt 0 ]]; do
@@ -28,6 +34,10 @@ while [[ $# -gt 0 ]]; do
 		;;
 	--event)
 		event_name="${2:-}"
+		shift 2
+		;;
+	--ref)
+		ref_name="${2:-}"
 		shift 2
 		;;
 	--out-file)
@@ -60,7 +70,7 @@ ifa_fault_shard_parse_spec "${shard_spec}" || exit "$?"
 emit_result() {
 	local mode="$1" run_shard="$2" cf_path="$3" cell_count="$4" families="$5" reason="$6"
 	local summary_line
-	summary_line="ifa-fault-scope: shard=${shard_k}/${shard_n} event=${event_name:-<unset>} mode=${mode} run_shard=${run_shard} cells=${cell_count} families=${families} (${reason})"
+	summary_line="ifa-fault-scope: shard=${shard_k}/${shard_n} event=${event_name:-<unset>} ref=${ref_name:-<unset>} mode=${mode} run_shard=${run_shard} cells=${cell_count} families=${families} (${reason})"
 	printf '%s\n' "${summary_line}" >&2
 	if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
 		printf '### Ifá fault-injection shard scope\n\n`%s`\n' "${summary_line}" >>"${GITHUB_STEP_SUMMARY}"
@@ -83,12 +93,25 @@ count_shard_cells() {
 	fi
 }
 
-if [[ "${event_name}" != "pull_request" ]]; then
-	ifa_fault_path_reset_selection "event=${event_name:-<unset>} requires full matrix"
+case "$(ifa_fault_path_cadence "${event_name}" "${ref_name}")" in
+smoke)
+	ifa_fault_path_resolve_selection "${event_name}" "" "${ref_name}"
+	smoke_count="$(count_shard_cells)"
+	if [[ "${smoke_count}" -gt 0 ]]; then
+		emit_result "smoke" "true" "" "${smoke_count}" "${ifa_fault_path_select_families}" "${ifa_fault_path_select_reason}"
+	else
+		emit_result "smoke" "false" "" "0" "${ifa_fault_path_select_families}" "${ifa_fault_path_select_reason}"
+	fi
+	exit 0
+	;;
+pr) ;;
+*)
+	ifa_fault_path_reset_selection "event=${event_name:-<unset>} ref=${ref_name:-<unset>} requires full matrix"
 	full_count="$(count_shard_cells)"
 	emit_result "full" "true" "" "${full_count}" "all" "${ifa_fault_path_select_reason}"
 	exit 0
-fi
+	;;
+esac
 
 resolved_file=""
 if [[ -n "${changed_files_input}" ]]; then

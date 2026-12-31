@@ -28,9 +28,8 @@
 
 # ifa_fault_prebuilt_bins_ready returns 0 when IFA_FAULT_PREBUILT_BIN_DIR and
 # IFA_FAULT_PREBUILT_TAGGED_BIN_DIR are both set and hold all 7 required host
-# executables (used by scripts/run/bench-ifa-two-stacks.sh so both legs and both
-# concurrent stack slots execute the exact same built binaries without
-# rebuilding).
+# executables (allows callers to reuse prebuilt host binaries across runs
+# without rebuilding).
 ifa_fault_prebuilt_bins_ready() {
 	local bdir="$1" tbdir="$2" bin
 	[[ -n "${IFA_FAULT_PREBUILT_BIN_DIR:-}" && -n "${IFA_FAULT_PREBUILT_TAGGED_BIN_DIR:-}" ]] || return 1

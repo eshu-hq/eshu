@@ -109,21 +109,6 @@ gates:
   # consolidated workflows in #13612. They were non_gate_workflows as
   # standalone files; the rows keep each job a deliberate advisory decision
   # for the job-ownership drift check instead of an unowned job.
-  - id: ifa-two-stacks-trial-run
-    name: Conformance two-stacks A/B trial (manual)
-    category: exactness
-    layer: secondary
-    purpose: "Manual workflow_dispatch A/B trial measuring 1-stack vs 2-stacks-per-runner fault-injection execution; evidence only."
-    tier: manual
-    blocking: false
-    triggers:
-      - ".github/workflows/ifa-proofs.yml"
-    ci:
-      workflow: ifa-proofs.yml
-      job: "two-stacks A/B trial (ubuntu-24.04)"
-    requirements:
-      - go
-    ci_only_reason: "manual dispatch benchmark only; never a PR or main-push acceptance gate"
 
   - id: live-postgres-readiness-run
     name: Live PostgreSQL readiness (4-hourly)

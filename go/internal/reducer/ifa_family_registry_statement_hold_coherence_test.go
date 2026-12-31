@@ -206,8 +206,8 @@ func TestCheckStatementStageCoherence_SeededViolations(t *testing.T) {
 func TestMaterializedEdgeFamilyBlockerKindsAreKnown(t *testing.T) {
 	t.Parallel()
 
-	rowsDir := ifaFamilyRegistryRowsDir(t)
-	declared := parseIfaFamilyRegistryBlockerKinds(t, rowsDir)
+	registryPath := ifaFamilyRegistryPath(t)
+	declared := parseIfaFamilyRegistryBlockerKinds(t, registryPath)
 	if len(declared) == 0 {
 		t.Fatal("parsed zero IFA_FAMILY_BLOCKER_KIND rows -- registry format changed or the rows were emptied")
 	}
@@ -246,11 +246,11 @@ func TestClassifyBlockerKindCatchesUnknown(t *testing.T) {
 func TestIfaFamilyRegistryStatementStageCohereLive(t *testing.T) {
 	t.Parallel()
 
-	rowsDir := ifaFamilyRegistryRowsDir(t)
-	blockerKinds := parseIfaFamilyRegistryBlockerKinds(t, rowsDir)
-	waitStages := parseIfaFamilyRegistryWaitStages(t, rowsDir)
-	waitKeys := parseIfaFamilyRegistryWaitKeys(t, rowsDir)
-	anchors := parseIfaFamilyRegistryAnchors(t, rowsDir)
+	registryPath := ifaFamilyRegistryPath(t)
+	blockerKinds := parseIfaFamilyRegistryBlockerKinds(t, registryPath)
+	waitStages := parseIfaFamilyRegistryWaitStages(t, registryPath)
+	waitKeys := parseIfaFamilyRegistryWaitKeys(t, registryPath)
+	anchors := parseIfaFamilyRegistryAnchors(t, registryPath)
 
 	statementFamilies := 0
 	for _, stage := range waitStages {

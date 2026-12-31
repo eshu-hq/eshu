@@ -359,11 +359,13 @@ run_ifa_rationale_live_static_cases() {
 		rg --fixed-strings --quiet -- "${needle}" "${script}" "${sources_lib}" "${fixtures_lib}" \
 			|| fail "fault verifier missing rationale wiring: ${needle}"
 	done
-	# The rationale anchor moved into the registry when this family migrated onto
-	# the generic cell. The gate variable this loop used to pin had no readers
-	# left, so that needle guarded a dead string.
-	rg --fixed-strings --quiet -- 'IFA_FAMILY_ANCHOR[rationale_edges]="MERGE (rationale)-[rel:EXPLAINS]->(target)"' \
-		"${repo_root}/scripts/lib/ifa_family_registry/rows/04_rationale_edges.sh" \
+	# The rationale anchor lives in specs/ifa-family-registry.v1.yaml and is read
+	# via scripts/lib/ifa/family-registry.sh by the generic cell dispatcher.
+	[[ "$(
+		# shellcheck source=scripts/lib/ifa/family-registry.sh
+		source "${repo_root}/scripts/lib/ifa/family-registry.sh"
+		ifa_family_anchor rationale_edges
+	)" == "MERGE (rationale)-[rel:EXPLAINS]->(target)" ]] \
 		|| fail "rationale_edges registry row does not carry the EXPLAINS MERGE anchor the fail-graph-write cell targets"
 
 	for needle in \

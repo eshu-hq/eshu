@@ -77,8 +77,8 @@ func TestIfaFamilyRegistryAnchorsAreUniqueCatchesCollision(t *testing.T) {
 func TestIfaFamilyRegistryAnchorsAreUnique(t *testing.T) {
 	t.Parallel()
 
-	rowsDir := ifaFamilyRegistryRowsDir(t)
-	anchors := parseIfaFamilyRegistryAnchors(t, rowsDir)
+	registryPath := ifaFamilyRegistryPath(t)
+	anchors := parseIfaFamilyRegistryAnchors(t, registryPath)
 	if len(anchors) == 0 {
 		t.Fatal("parsed zero IFA_FAMILY_ANCHOR rows -- registry format changed or the rows were emptied")
 	}

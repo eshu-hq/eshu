@@ -94,9 +94,9 @@ func TestIfaFamilyRegistryRunnerWaitKeysAreExclusiveCatchesDuplicate(t *testing.
 func TestIfaFamilyRegistryRunnerWaitKeysAreExclusive(t *testing.T) {
 	t.Parallel()
 
-	rowsDir := ifaFamilyRegistryRowsDir(t)
-	waitStages := parseIfaFamilyRegistryWaitStages(t, rowsDir)
-	waitKeys := parseIfaFamilyRegistryWaitKeys(t, rowsDir)
+	registryPath := ifaFamilyRegistryPath(t)
+	waitStages := parseIfaFamilyRegistryWaitStages(t, registryPath)
+	waitKeys := parseIfaFamilyRegistryWaitKeys(t, registryPath)
 
 	runnerFamilies := 0
 	for _, stage := range waitStages {

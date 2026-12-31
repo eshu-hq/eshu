@@ -240,8 +240,8 @@ run_ifa_documentation_live_static_cases() {
 	# The registry/rows/pins glob block is bound by nothing otherwise: deleting it
 	# drops the scan 57 -> 44, which still clears the floor of 40, so coverage
 	# silently reverts and loses exactly the 13 files it was added to cover.
-	[[ "$(_ifa_count_code_matches 'ifa_family_registry_pins' "${assertions_src}")" -ge 1 ]] \
-		|| fail "assert_no_private_data no longer scans the registry rows and pins -- 13 files this branch adds would go unscanned while the floor still passes"
+	[[ "$(_ifa_count_code_matches 'ifa-family-registry.v1.yaml' "${assertions_src}")" -ge 1 ]] \
+		|| fail "assert_no_private_data no longer scans specs/ifa-family-registry.v1.yaml"
 	# EXACTLY ONE, and on a needle unique to this floor. The previous needle was
 	# `the *_lib derivation has collapsed`, which this commit's own assert_libs_parse
 	# floor also says -- so the guard was satisfied by the SIBLING's message and

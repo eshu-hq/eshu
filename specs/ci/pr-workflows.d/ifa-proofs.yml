@@ -30,9 +30,8 @@ workflows:
   - scripts/tests/test-ifa-determinism-*.sh
   - scripts/tests/test-ifa-family-registry-*.sh
   - scripts/tests/test-ifa-fault-injection-*.sh
-  - scripts/lib/ifa_family_registry/**
+  - specs/ifa-family-registry.v1.yaml
   - scripts/tests/test-ifa-fault-injection-generic-runner-lease-audit-cases.sh
-  - scripts/lib/ifa_family_registry_pins/**
   - scripts/lib/ifa/fault-injection-repo-dependency-cells.sh
   - scripts/tests/test-ifa-fault-injection-repo-dependency-cases.sh
   - testdata/cassettes/repodependency/**
@@ -523,7 +522,6 @@ workflows:
   - fault-injection
   - ifa-scheduled
   - static-mirror
-  - two-stacks-ab-trial
   job_names:
     changes: Detect Ifa proof changes
     dead-letter-matrix: dead-letter-matrix
@@ -531,4 +529,3 @@ workflows:
     fault-injection: fault-injection (shard ${{ matrix.shard }}/15)
     ifa-scheduled: Ifá scheduled proof vs Neo4j and PostgreSQL
     static-mirror: static mirror
-    two-stacks-ab-trial: two-stacks A/B trial (ubuntu-24.04)

@@ -427,6 +427,13 @@ class ScheduledProofTest(unittest.TestCase):
                 )
         MODULE.verify_workflow_route(workflow)
 
+    def test_workflow_sha256_matches_live_workflow(self) -> None:
+        """Pinned WORKFLOW_SHA256 stays locked to .github/workflows/ifa-proofs.yml."""
+        import hashlib
+
+        actual = hashlib.sha256((ROOT / MODULE.WORKFLOW).read_bytes()).hexdigest()
+        self.assertEqual(MODULE.WORKFLOW_SHA256, actual)
+
 
 if __name__ == "__main__":
     unittest.main()

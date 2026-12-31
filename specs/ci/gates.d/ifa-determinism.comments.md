@@ -222,13 +222,12 @@
       # modules -- determinism-only, since none of them execute inside the
       # fault-injection gate.
       #
-      # The row files carry every family's data; the orchestrator carries
-      # none. Triggering only on the parent would leave a row correction
-      # -- the most common edit -- selecting no gate at all.
-      # The per-family pin files the module above sources by variable path.
-      # Their hard rule is that pins are hand-derived and never generated
-      # from the registry; editing one to "just make it match" must re-run
-      # the gate that would object.
+      # The declarative family registry (specs/ifa-family-registry.v1.yaml,
+      # consolidated in #13648) carries every family's data; scripts/lib/ifa/
+      # family-registry.sh carries the loader only. Triggering on both ensures a
+      # family row edit always re-runs the live gates, and editing the
+      # hand-derived pins in scripts/tests/test-ifa-family-registry-*.sh re-runs
+      # the determinism gate that validates them.
       # Restored as explicit entries alongside the broader globs above.
       # The broader globs cover these paths, but lockstep_test.go
       # pins the literal trigger text (slices.Contains, not a path match), and the
