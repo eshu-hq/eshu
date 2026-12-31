@@ -24,6 +24,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -44,7 +45,7 @@ func openAdvisoryRollupCaptureLiveDB(t *testing.T, prefix string) (context.Conte
 	t.Cleanup(cancel)
 	now := time.Now().UTC().Truncate(time.Second)
 	if _, err := database.ExecContext(ctx, `INSERT INTO package_manifest_consumption_key_backfill_markers (marker_name, completed_at) VALUES ($1, $2)`,
-		PackageManifestConsumptionKeyBackfillMarker, now); err != nil {
+		supplyimpact.PackageManifestConsumptionKeyBackfillMarker, now); err != nil {
 		t.Fatalf("seed package manifest marker: %v", err)
 	}
 	return ctx, database, now

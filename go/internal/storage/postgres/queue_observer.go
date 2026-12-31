@@ -9,8 +9,11 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	_ "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // reducerGraphWriteTimeoutDepthQuery counts reducer work items that are retrying
@@ -497,4 +500,13 @@ func (s *QueueObserverStore) addQueueOldestAgeRows(
 	}
 
 	return nil
+}
+
+// The production store provides the active-generation dead-letter readings.
+var _ telemetry.SupplyChainImpactDeadLetterObserver = (*QueueObserverStore)(nil)
+
+// SupplyChainImpactActiveDeadLetters returns the active-generation
+// supply_chain_impact dead letters by failure class through supply/evidence.
+func (s *QueueObserverStore) SupplyChainImpactActiveDeadLetters(ctx context.Context) ([]telemetry.SupplyChainImpactDeadLetterCount, error) {
+	return evidence.SupplyChainImpactActiveDeadLetters(ctx, s.queryer)
 }

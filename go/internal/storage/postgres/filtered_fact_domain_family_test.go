@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	supplyadvisory "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/advisory"
 	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 	"github.com/jackc/pgx/v5/stdlib"
 )
@@ -299,7 +300,7 @@ func verify13040PartitionedPruningAndParityLive(t *testing.T, ctx context.Contex
 		},
 		{
 			name:         "installed_advisory_targets_sbom_component_and_attachment",
-			query:        listSBOMComponentAdvisoryTargetsQuery(),
+			query:        supplyadvisory.ListSBOMComponentAdvisoryTargetsQuery,
 			stripTargets: []string{"AND component.domain_family = 'supply_chain'", "AND attachment.domain_family = 'reducer_derived'"},
 			args:         []any{[]string{"npm"}, 50, int64(0)},
 			wantLeaves:   []string{"fact_records_supply_chain", "fact_records_reducer_derived"},

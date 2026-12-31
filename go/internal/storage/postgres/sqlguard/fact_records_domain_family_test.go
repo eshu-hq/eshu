@@ -134,7 +134,7 @@ var factRecordsDomainFamilyAllowlist = map[string]int{
 	"go/internal/storage/postgres/incident/repository_correlation_loader.go":           1,
 	"go/internal/storage/postgres/incident/tracking_urls.go":                           1,
 	"go/internal/storage/postgres/ingestion/queries.go":                                1,
-	"go/internal/storage/postgres/osv_delta_changed_names.go":                          1,
+	"go/internal/storage/postgres/supply/advisory/osv_delta_changed_names.go":          1,
 	"go/internal/storage/postgres/queue/reducer/service_catalog_runtime_retrigger.go":  1,
 	"go/internal/storage/postgres/relationship/store.go":                               1,
 	"go/internal/storage/postgres/repo_scope_resolver.go":                              1,
@@ -148,13 +148,13 @@ var factRecordsDomainFamilyAllowlist = map[string]int{
 	"go/internal/storage/postgres/status/store/aws_cloud.go":                           1,
 	"go/internal/storage/postgres/status/store/generation_lifecycle_sql.go":            1,
 	"go/internal/storage/postgres/status/store/registry.go":                            1,
-	"go/internal/storage/postgres/stored_advisory_names.go":                            1,
+	"go/internal/storage/postgres/supply/advisory/stored_names.go":                     1,
 	"go/internal/storage/postgres/ingestion/successor_guard.go":                        1,
 	"go/internal/storage/postgres/supply/chain/index/asset.go":                         2,
 	"go/internal/storage/postgres/supply/chain/index/backfill.go":                      2,
 	"go/internal/storage/postgres/supply/chain/index/catalog.go":                       1,
 	"go/internal/storage/postgres/supply/evidence/authorized_targets.go":               1,
-	"go/internal/storage/postgres/vulnerability_suppression_store.go":                  1,
+	"go/internal/storage/postgres/supply/suppression/store.go":                         1,
 }
 
 // factRecordsSingleLineStringPattern blanks balanced single-line SQL string

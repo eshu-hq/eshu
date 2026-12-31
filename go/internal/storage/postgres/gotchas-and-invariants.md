@@ -131,7 +131,7 @@ operational lessons that future storage changes still need to respect.
   `= ANY($1)` on the indexed expression. Package-registry callers set the alias
   flag but leave the sbt flag off, so they keep the selection
   byte-identical and select no sbt rows.
-- `ListOSPackageAdvisoryTargets` and `ListSBOMComponentAdvisoryTargets` serve
+- `supply/advisory.Store.ListOSPackageAdvisoryTargets` and `ListSBOMComponentAdvisoryTargets` serve
   vulnerability-intelligence installed-evidence derivation. OS package reads
   stay on active `vulnerability.os_package` facts joined to the active
   generation and filtered by vendor advisory source/distro ecosystem. SBOM

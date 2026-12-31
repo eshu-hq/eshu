@@ -178,3 +178,22 @@ WHERE scope_id = 'sidecar-live-scope'`); err != nil {
 		}
 	}
 }
+
+func seedPackageManifestConsumptionBackfillScope(t *testing.T, ctx context.Context, database *sql.DB) {
+	t.Helper()
+	if _, err := database.ExecContext(ctx, `
+INSERT INTO ingestion_scopes
+    (scope_id, scope_kind, source_system, source_key, collector_kind,
+     partition_key, observed_at, ingested_at, status, payload)
+VALUES ('sidecar-live-scope', 'repository', 'git', 'repository:sidecar-live', 'git',
+        'repository:sidecar-live', clock_timestamp(), clock_timestamp(), 'active', '{}'::jsonb)`); err != nil {
+		t.Fatalf("seed scope: %v", err)
+	}
+	if _, err := database.ExecContext(ctx, `
+INSERT INTO scope_generations
+    (scope_id, generation_id, trigger_kind, observed_at, ingested_at, status)
+VALUES ('sidecar-live-scope', 'sidecar-live-generation', 'sync',
+        clock_timestamp(), clock_timestamp(), 'active')`); err != nil {
+		t.Fatalf("seed generation: %v", err)
+	}
+}

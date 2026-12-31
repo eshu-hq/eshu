@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/consumption"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 
 	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 )
 
 const (
@@ -248,8 +248,7 @@ func TestRetentionFactKeyDeletesBesideBackfillRebuildLive(t *testing.T) {
 // scope row FOR NO KEY UPDATE, then clears manifest keys and then registry
 // keys for the scope, the order the retention key deletes must match.
 func rebuildFactKeyConcurrencyScope(ctx context.Context, database *sql.DB) error {
-	_, err := PackageManifestConsumptionKeyBackfill{}.rebuildScope(ctx, testfixtures.DB{Database: database}, factKeyConcurrencyScope, consumption.PhaseInitial)
-	return err
+	return supplyimpact.PackageManifestConsumptionKeyBackfill{}.Run(ctx, testfixtures.DB{Database: database})
 }
 
 func execRetention(t *testing.T, ctx context.Context, tx db.Transaction, statement string, args ...any) {

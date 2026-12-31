@@ -21,6 +21,7 @@ import (
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
@@ -139,7 +140,7 @@ func newImpactHandler(
 	}
 	handler := supplychaincore.SupplyChainImpactHandler{
 		FactLoader:                      factStore,
-		AuthorizedEvidenceLoader:        postgres.NewAuthorizedSupplyChainImpactEvidenceLoader(sqldb),
+		AuthorizedEvidenceLoader:        supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(sqldb),
 		RequireAuthorizedEvidenceLoader: true,
 		Writer:                          writer,
 		FencingTokenIssuer:              supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: sqldb},

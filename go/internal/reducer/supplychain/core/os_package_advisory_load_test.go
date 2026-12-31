@@ -73,7 +73,7 @@ func TestSupplyChainImpactHandlerLoadsOSPackageFromAdvisoryTargetReader(t *testi
 		},
 		// This is exactly the envelope shape
 		// postgres.osPackageAdvisoryFactEnvelopeFromTarget reconstructs from
-		// one OSPackageAdvisoryTarget row (installed_advisory_targets_os_package_envelope.go).
+		// one OSPackageAdvisoryTarget row (supply/advisory/os_package_envelope.go).
 		osPackageAdvisoryFactEnvelopes: []facts.Envelope{
 			{
 				FactID:       "dpkg-os-openssl-advisory-reader",

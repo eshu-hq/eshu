@@ -44,7 +44,7 @@ class LivePostgresReadinessGenFragmentsTests(unittest.TestCase):
             ("go/internal/storage/postgres/contentsearch/finalizer_live_test.go", 3),
             ("go/internal/storage/postgres/ingestion/unchanged_state_live_test.go", 5),
             ("go/internal/storage/postgres/kev_first_explain_live_test.go", 5),
-            ("go/internal/storage/postgres/known_exploited_fill_live_test.go", 5),
+            ("go/internal/storage/postgres/supply/advisory/known_exploited_fill_live_test.go", 8),
             ("go/internal/storage/postgres/lsn_fenced_standby_routing_live_test.go", 5),
             ("go/internal/storage/postgres/maintenance/requests_live_test.go", 5),
         ):

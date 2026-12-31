@@ -25,6 +25,7 @@ import (
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
@@ -124,7 +125,7 @@ func TestAuthorizedLoaderEngagedFoldPublishesFoldedEvidenceLive(t *testing.T) {
 
 	var foldedFiles int
 	var leakedFiles []string
-	loader := postgres.NewAuthorizedSupplyChainImpactEvidenceLoader(postgres.SQLDB{DB: admin})
+	loader := supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(postgres.SQLDB{DB: admin})
 	loaded, err := loader.ListAuthorizedSupplyChainImpactEvidence(ctx,
 		reducercontract.Intent{ScopeID: scopeID, GenerationID: generationID, Domain: reducercontract.DomainSupplyChainImpact},
 		func(ctx context.Context, fl factload.FactLoader, public []facts.Envelope) (supplychaincore.AuthorizedStaticSupplyChainImpactLoad, error) {
@@ -276,7 +277,7 @@ func loadEngagedWithStaticFacts(t *testing.T, ctx context.Context, admin *sql.DB
 		status, activated_at, payload) VALUES ($1,$2,'synthetic',$3,$3,'active',$3,'{}'::jsonb)`, generationID, scopeID, now)
 	mustExecProofRow(t, ctx, admin, `UPDATE ingestion_scopes SET active_generation_id=$1 WHERE scope_id=$2`, generationID, scopeID)
 
-	loader := postgres.NewAuthorizedSupplyChainImpactEvidenceLoader(postgres.SQLDB{DB: admin})
+	loader := supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(postgres.SQLDB{DB: admin})
 	loaded, err := loader.ListAuthorizedSupplyChainImpactEvidence(ctx,
 		reducercontract.Intent{ScopeID: scopeID, GenerationID: generationID, Domain: reducercontract.DomainSupplyChainImpact},
 		func(_ context.Context, _ factload.FactLoader, public []facts.Envelope) (supplychaincore.AuthorizedStaticSupplyChainImpactLoad, error) {
@@ -428,7 +429,7 @@ func TestAuthorizedHandleEngagedLoadsAGoReachabilityWarningThroughTheGoStageLive
 	handler := supplychaincore.SupplyChainImpactHandler{
 		FencingTokenIssuer:              supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: admin}},
 		FactLoader:                      postgres.NewFactStore(postgres.SQLDB{DB: admin}),
-		AuthorizedEvidenceLoader:        postgres.NewAuthorizedSupplyChainImpactEvidenceLoader(postgres.SQLDB{DB: admin}),
+		AuthorizedEvidenceLoader:        supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(postgres.SQLDB{DB: admin}),
 		RequireAuthorizedEvidenceLoader: true,
 		Writer:                          writer,
 	}
@@ -727,7 +728,7 @@ func TestAuthorizedLoaderEngagedStage2B1AssetOwnedScopesLive(t *testing.T) {
 	handler := supplychaincore.SupplyChainImpactHandler{
 		FencingTokenIssuer:              supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: sqldb},
 		FactLoader:                      postgres.NewFactStore(sqldb),
-		AuthorizedEvidenceLoader:        postgres.NewAuthorizedSupplyChainImpactEvidenceLoader(sqldb),
+		AuthorizedEvidenceLoader:        supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(sqldb),
 		RequireAuthorizedEvidenceLoader: true,
 		Writer:                          writer,
 		CatalogAssetIndex:               idxStore,

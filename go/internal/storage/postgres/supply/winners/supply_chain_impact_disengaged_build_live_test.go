@@ -22,6 +22,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
@@ -60,7 +61,7 @@ func TestAuthorizedImpactLoaderDisengagedBuildsAdvisoryFindingLive(t *testing.T)
 	handler := supplychaincore.SupplyChainImpactHandler{
 		FencingTokenIssuer:              supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: database}},
 		FactLoader:                      postgres.NewFactStore(postgres.SQLDB{DB: database}),
-		AuthorizedEvidenceLoader:        postgres.NewAuthorizedSupplyChainImpactEvidenceLoader(postgres.SQLDB{DB: database}),
+		AuthorizedEvidenceLoader:        supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(postgres.SQLDB{DB: database}),
 		RequireAuthorizedEvidenceLoader: true,
 		Writer:                          capture,
 	}
@@ -161,7 +162,7 @@ INSERT INTO scope_generations (
 	handler := supplychaincore.SupplyChainImpactHandler{
 		FencingTokenIssuer:              supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: database}},
 		FactLoader:                      store,
-		AuthorizedEvidenceLoader:        postgres.NewAuthorizedSupplyChainImpactEvidenceLoader(postgres.SQLDB{DB: database}),
+		AuthorizedEvidenceLoader:        supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(postgres.SQLDB{DB: database}),
 		RequireAuthorizedEvidenceLoader: true,
 		Writer:                          capture,
 	}

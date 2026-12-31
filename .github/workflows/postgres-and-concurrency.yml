@@ -481,6 +481,7 @@ jobs:
               - 'go/internal/storage/postgres/status/store/status_active_work_plan_test.go'
               - 'go/internal/storage/postgres/supersede_prior_failure_fidelity_live_test.go'
               - 'go/internal/storage/postgres/supersede_prior_failure_live_test.go'
+              - 'go/internal/storage/postgres/supply/advisory/*.go'
               - 'go/internal/storage/postgres/supply/chain/index/*.go'
               - 'go/internal/storage/postgres/supply/chain/index/concurrency_live_test.go'
               - 'go/internal/storage/postgres/supply/chain/index/cutover_bench_live_test.go'
@@ -493,9 +494,11 @@ jobs:
               - 'go/internal/storage/postgres/supply/fanout/asset_dirty_triggers_consumer_live_test.go'
               - 'go/internal/storage/postgres/supply/fanout/asset_dirty_triggers_live_test.go'
               - 'go/internal/storage/postgres/supply/fanout/supports_page.go'
+              - 'go/internal/storage/postgres/supply/impact/*.go'
               - 'go/internal/storage/postgres/supply/readmodel/*.go'
               - 'go/internal/storage/postgres/supply/readmodel/coverage_sweep_live_test.go'
               - 'go/internal/storage/postgres/supply/readmodel/store_live_test.go'
+              - 'go/internal/storage/postgres/supply/suppression/*.go'
               - 'go/internal/storage/postgres/supply/winners/*.go'
               - 'go/internal/storage/postgres/supply/winners/supply_chain_impact_fanout_holder_watermark_live_test.go'
               - 'go/internal/storage/postgres/supply_chain_impact_winners_full_sweep_advisory_defer_live_test.go'
@@ -2150,6 +2153,20 @@ jobs:
           selector="$(python3 ../scripts/lib/reducer_contention_shards.py --selector --step 'Run supply evidence package proofs')"
           go test ./internal/storage/postgres/supply/evidence/ -run "${selector}" -json -race -count=1 -timeout 900s | tee "${RUNNER_TEMP}/contention-supply_evidence.jsonl"
           python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-supply_evidence.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence --select "${selector}"
+      - name: Run supply advisory package proofs
+        working-directory: go
+        env:
+          ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_POSTGRES_DISPOSABLE: "1"
+          ESHU_POSTGRES_TEST_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_REQUIRE_SUPPLY_CHAIN_IMPACT_PROOF: "1"
+          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DISPOSABLE: "1"
+        run: |
+          set -o pipefail
+          selector="$(python3 ../scripts/lib/reducer_contention_shards.py --selector --step 'Run supply advisory package proofs')"
+          go test ./internal/storage/postgres/supply/advisory/ -run "${selector}" -json -race -count=1 -timeout 600s | tee "${RUNNER_TEMP}/contention-supply_advisory.jsonl"
+          python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-supply_advisory.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/advisory --select "${selector}"
       - name: Run readiness wait ledger proofs
         working-directory: go
         env:

@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"sync/atomic"
 
 	factload "github.com/eshu-hq/eshu/go/internal/contract/fact/load"
@@ -14,7 +15,30 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	activefacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/active"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
+
+func init() {
+	pgshared.RegisterAuthorizedImpactFactStoreSeams(pgshared.AuthorizedImpactFactStoreSeams{
+		FactStoreFactory: func(database db.ExecQueryer, instruments *telemetry.Instruments, logger *slog.Logger, lsnReader db.LSNFencedReader) factload.FactLoader[facts.Envelope] {
+			return NewFactStore(database).WithInstruments(instruments).WithLogger(logger).WithLSNFencedReader(lsnReader)
+		},
+		WithSnapshot: func(ctx context.Context, store factload.FactLoader[facts.Envelope], run func(factload.FactLoader[facts.Envelope]) error) error {
+			factStore, ok := store.(*FactStore)
+			if !ok {
+				return fmt.Errorf("authorized impact snapshot fact store is unavailable")
+			}
+			return factStore.WithSupplyChainImpactSnapshot(ctx, run)
+		},
+		SnapshotDatabase: func(store factload.FactLoader[facts.Envelope]) db.ExecQueryer {
+			factStore, ok := store.(*FactStore)
+			if !ok {
+				return nil
+			}
+			return factStore.database
+		},
+	})
+}
 
 // WithSupplyChainImpactSnapshot runs all existing impact expansion readers on
 // one physical read-only repeatable-read snapshot. The callback receives a

@@ -51,6 +51,7 @@ import (
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	terraformcatalog "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
@@ -336,7 +337,7 @@ func BuildSupplyChainSecurityHandlers(
 	instruments *telemetry.Instruments,
 ) registry.SupplyChainSecurityHandlers {
 	lsnReader := factStore.LSNFencedReader()
-	authorizedLoader := postgres.NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(database, instruments, factStore.Logger())
+	authorizedLoader := supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(database, instruments, factStore.Logger())
 	if lsnReader != nil && authorizedLoader != nil {
 		wired := authorizedLoader.WithLSNFencedReader(lsnReader)
 		authorizedLoader = &wired
@@ -458,7 +459,7 @@ func BuildCodeEvidenceHandlers(
 		CodeTaintEvidenceLoader:              valueflow.NewTaintEvidenceLoader(factStore),
 		CodeTaintEvidenceWriter:              graphWriters.CodeTaintEvidence,
 		RuntimeDeclarationWriter:             graphWriters.RuntimeDeclaration,
-		AdvisoryGroupWinnersReader:           factStore,
+		AdvisoryGroupWinnersReader:           supplyimpact.NewWinnersReader(database),
 		AdvisoryGroupWriter:                  graphWriters.AdvisoryGroup,
 		CodeInterprocEvidenceLoader:          valueflow.NewInterprocEvidenceLoader(factStore),
 		CodeInterprocEvidenceWriter:          graphWriters.CodeInterprocEvidence,

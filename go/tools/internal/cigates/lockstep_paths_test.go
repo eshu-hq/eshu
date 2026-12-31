@@ -117,8 +117,8 @@ var allowedUnresolvedReads = map[string]string{
 	"go/internal/storage/postgres/queue/reducer/cross_scope_readiness_gate_coverage_test.go|workflowPath":                                       "repo-root .github workflow read via a CWD-relative join from the queue/reducer package dir (code, never docs-set)",
 	"go/internal/storage/postgres/queue/projector/claim_token_guard_scan_test.go|path":                                                          "non-test .go sources of the guard-scanned package dirs, suffix-filtered before the join; the other path join only keys a map (code, never docs-set)",
 	"go/internal/storage/postgres/schema_bootstrap_files_test.go|path":                                                                          "bootstrap SQL under go/internal/storage/postgres/migrations (code)",
-	"go/internal/storage/postgres/vulnerability_sql_schema_lockstep_test.go|schemaPath":                                                         "sdk/factschema schema directory (code, not docs-set)",
-	"go/internal/storage/postgres/vulnerability_sql_schema_lockstep_test.go|vulnerability.os_package.v1.schema.json":                            "sdk/factschema schema file (code, not docs-set)",
+	"go/internal/storage/postgres/supply/advisory/os_package_sql_schema_lockstep_test.go|schemaPath":                                            "sdk/factschema schema directory (code, not docs-set)",
+	"go/internal/storage/postgres/supply/advisory/os_package_sql_schema_lockstep_test.go|vulnerability.os_package.v1.schema.json":               "sdk/factschema schema file (code, not docs-set)",
 	"go/tools/internal/synth/gcp/demo_profile_test.go|supply-chain-demo.json":                                                                   "testdata expectation path compared as a string, generated at runtime (code)",
 }
 

@@ -17,6 +17,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
@@ -146,7 +147,7 @@ func TestScannerAnalysisPairBatchDisengagedWiringLive(t *testing.T) {
 	handler := supplychaincore.SupplyChainImpactHandler{
 		FencingTokenIssuer:              supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: SQLDB{DB: database}},
 		FactLoader:                      NewFactStore(counter),
-		AuthorizedEvidenceLoader:        NewAuthorizedSupplyChainImpactEvidenceLoader(counter),
+		AuthorizedEvidenceLoader:        supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(counter),
 		RequireAuthorizedEvidenceLoader: true,
 		Writer:                          capture,
 	}

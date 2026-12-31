@@ -18,6 +18,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/gomodules"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/ownedpackage"
+	supplyadvisory "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/advisory"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 	vulnerabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/vulnerability"
 	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -64,21 +66,22 @@ func (r coreOnlyGoModuleRepositoryReader) ListGoModuleRepositories(
 
 func buildVulnerabilityAdapters(sqlDB *sql.DB, planner *derivedvuln.Planner) {
 	pgDB := postgres.SQLDB{DB: sqlDB}
-	factStore := postgres.NewFactStore(pgDB)
+	advisoryStore := supplyadvisory.NewStore(pgDB)
+	winnersReader := supplyimpact.NewWinnersReader(pgDB)
 	ownedStore := ownedpackage.NewStore(pgDB)
 	slotStore := workflowcontrol.NewWorkflowControlStore(pgDB)
 
 	planner.OwnedPackageTargetReader = ownedStore
 	planner.SlotProgressAdvancer = slotStore
-	planner.OSPackageAdvisoryTargetReader = factStore
-	planner.SBOMComponentAdvisoryTargetReader = factStore
-	planner.FindingCVEIDReader = factStore
+	planner.OSPackageAdvisoryTargetReader = advisoryStore
+	planner.SBOMComponentAdvisoryTargetReader = advisoryStore
+	planner.FindingCVEIDReader = winnersReader
 	planner.NVDWindowCursorReader = nvdWindowCursorReader{database: pgDB}
 	planner.GHSAWindowCursorReader = ghsaWindowCursorReader{database: pgDB}
 	planner.TargetRefreshProgressStore = targetRefreshProgressStore{database: pgDB}
 
-	planner.OSVDeltaChangedNameReader = osvDeltaChangedNameReader{store: factStore}
-	planner.OSVDeltaStoredNameReader = osvDeltaStoredNameReader{store: factStore}
+	planner.OSVDeltaChangedNameReader = osvDeltaChangedNameReader{store: advisoryStore}
+	planner.OSVDeltaStoredNameReader = osvDeltaStoredNameReader{store: advisoryStore}
 	planner.OSVDeltaOwnedNameResolver = osvDeltaOwnedNameResolver{store: ownedStore}
 	planner.OSVDeltaReplanStore = osvDeltaReplanStore{database: pgDB, beginner: pgDB}
 
@@ -138,7 +141,7 @@ func (s targetRefreshProgressStore) RecordTargetsRefreshPlanned(ctx context.Cont
 }
 
 type osvDeltaChangedNameReader struct {
-	store *postgres.FactStore
+	store supplyadvisory.Store
 }
 
 func (r osvDeltaChangedNameReader) ListVulnerabilityChangedNames(ctx context.Context) ([]coordvuln.OSVDeltaChangedRecord, error) {
@@ -160,7 +163,7 @@ func (r osvDeltaChangedNameReader) ListVulnerabilityChangedNames(ctx context.Con
 }
 
 type osvDeltaStoredNameReader struct {
-	store *postgres.FactStore
+	store supplyadvisory.Store
 }
 
 func (r osvDeltaStoredNameReader) ListStoredAdvisoryPackageNames(ctx context.Context, advisoryIDs []string) (map[string][]coordvuln.OSVDeltaStoredPackage, error) {

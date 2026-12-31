@@ -27,7 +27,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	supplyadvisory "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/advisory"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
@@ -64,7 +66,7 @@ func completeKeyPresenceFillMarkerForTop1(t *testing.T, h *keyedHarness) {
 (marker_name, contract_version, completed_at) VALUES ($1, $2, now())
 ON CONFLICT (marker_name) DO UPDATE SET completed_at = EXCLUDED.completed_at,
 contract_version = EXCLUDED.contract_version`,
-		postgres.SupplyChainImpactKnownExploitedFillMarker, postgres.SupplyChainImpactKnownExploitedFillContractVersion)
+		supplyadvisory.SupplyChainImpactKnownExploitedFillMarker, supplyadvisory.SupplyChainImpactKnownExploitedFillContractVersion)
 }
 
 func fullSweepAssertHealed(t *testing.T, h *keyedHarness, label string) {
@@ -221,7 +223,7 @@ func openWinnersSupportsGateLive(t *testing.T, ctx context.Context, database *sq
 	if _, err := database.ExecContext(ctx, `INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at)
 VALUES ($1, $2, $3)
 ON CONFLICT (marker_name) DO UPDATE SET completed_at = EXCLUDED.completed_at, contract_version = EXCLUDED.contract_version`,
-		postgres.SupplyChainImpactSupportsBackfillMarker, fanout.SupplyChainImpactSupportsContractVersion, completedAt); err != nil {
+		supplyimpact.SupplyChainImpactSupportsBackfillMarker, fanout.SupplyChainImpactSupportsContractVersion, completedAt); err != nil {
 		t.Fatalf("complete the supports marker: %v", err)
 	}
 }
@@ -379,30 +381,6 @@ VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, '1.0.0', 'eshu_policy', $1, 
 		return
 	}
 	h.activate(keyedOperatorScope, from, generation)
-}
-
-func (h *keyedHarness) keyed() supplychaincore.SupplyChainImpactWinnersResweep {
-	h.t.Helper()
-	result, err := h.store.ResweepWinnersKeyed(h.ctx)
-	// A cancelled tick's rollback runs on database/sql's own goroutine and can
-	// still hold the single-flight lock for a moment; retry a skip briefly.
-	for retry := 0; err == nil && result.Skipped && retry < 100; retry++ {
-		time.Sleep(50 * time.Millisecond)
-		result, err = h.store.ResweepWinnersKeyed(h.ctx)
-	}
-	if err != nil || result.Skipped {
-		h.t.Fatalf("keyed resweep = %+v, %v", result, err)
-	}
-	if result.Path != telemetry.SupplyChainImpactWinnersPathKeyed {
-		h.t.Fatalf("keyed resweep ran on path %q, want %q (result %+v)", result.Path, telemetry.SupplyChainImpactWinnersPathKeyed, result)
-	}
-	if depth := h.dirtyDepth(); depth != 0 {
-		h.t.Fatalf("dirty log depth after a keyed tick = %d, want 0", depth)
-	}
-	if staged := h.stagingDepth(); staged != 0 {
-		h.t.Fatalf("staging depth after a keyed tick = %d, want the collapse to have drained the queue", staged)
-	}
-	return result
 }
 
 func (h *keyedHarness) assertParity(label string) {

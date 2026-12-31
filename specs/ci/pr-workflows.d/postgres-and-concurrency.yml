@@ -114,7 +114,7 @@ workflows:
   - go/internal/storage/postgres/supply/fanout/reopen_merge.go
   - go/internal/storage/postgres/supply/fanout/stamp_cover.go
   - go/internal/storage/postgres/vulnerability/nvd_baseline_undrained_generations.go
-  - go/internal/storage/postgres/vulnerability_suppression_store.go
+  - go/internal/storage/postgres/supply/suppression/store.go
   - scripts/ci/compose.sh
   - scripts/ci/go-mod-download-retry.sh
   - scripts/ci/install-apt-packages.sh
@@ -574,6 +574,7 @@ workflows:
   - go/internal/storage/postgres/status/store/status_active_work_plan_test.go
   - go/internal/storage/postgres/supersede_prior_failure_fidelity_live_test.go
   - go/internal/storage/postgres/supersede_prior_failure_live_test.go
+  - go/internal/storage/postgres/supply/advisory/*.go
   - go/internal/storage/postgres/supply/chain/index/*.go
   - go/internal/storage/postgres/supply/chain/index/concurrency_live_test.go
   - go/internal/storage/postgres/supply/chain/index/cutover_bench_live_test.go
@@ -586,9 +587,11 @@ workflows:
   - go/internal/storage/postgres/supply/fanout/asset_dirty_triggers_consumer_live_test.go
   - go/internal/storage/postgres/supply/fanout/asset_dirty_triggers_live_test.go
   - go/internal/storage/postgres/supply/fanout/supports_page.go
+  - go/internal/storage/postgres/supply/impact/*.go
   - go/internal/storage/postgres/supply/readmodel/*.go
   - go/internal/storage/postgres/supply/readmodel/coverage_sweep_live_test.go
   - go/internal/storage/postgres/supply/readmodel/store_live_test.go
+  - go/internal/storage/postgres/supply/suppression/*.go
   - go/internal/storage/postgres/supply/winners/*.go
   - go/internal/storage/postgres/supply/winners/supply_chain_impact_fanout_holder_watermark_live_test.go
   - go/internal/storage/postgres/supply_chain_impact_winners_full_sweep_advisory_defer_live_test.go

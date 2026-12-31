@@ -8,7 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyadvisory "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/advisory"
 )
 
 // completeKeyPresenceFillMarkerForTop1 completes the known-exploited fill
@@ -25,7 +25,7 @@ func completeKeyPresenceFillMarkerForTop1(t *testing.T, h *keyedHarness) {
 (marker_name, contract_version, completed_at) VALUES ($1, $2, now())
 ON CONFLICT (marker_name) DO UPDATE SET completed_at = EXCLUDED.completed_at,
 contract_version = EXCLUDED.contract_version`,
-		postgres.SupplyChainImpactKnownExploitedFillMarker, postgres.SupplyChainImpactKnownExploitedFillContractVersion)
+		supplyadvisory.SupplyChainImpactKnownExploitedFillMarker, supplyadvisory.SupplyChainImpactKnownExploitedFillContractVersion)
 }
 
 // TestSupplyChainImpactWinnersKeyedTop1MatchesRecomputeLive is the lane-A

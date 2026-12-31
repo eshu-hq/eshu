@@ -13,8 +13,8 @@ import (
 	"testing"
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
@@ -136,7 +136,7 @@ func TestQualifyingAdvisoryGroupWinnersScansImpactColumns(t *testing.T) {
 		advisoryGroupWinnerFakeRow(digest, []byte(`["workload:b","workload:a"]`)),
 		advisoryGroupWinnerFakeRow("", nil),
 	}}}}
-	winners, err := postgres.NewFactStore(queryer).QualifyingAdvisoryGroupWinners(context.Background(), "CVE-2026-0001")
+	winners, err := supplyimpact.NewWinnersReader(queryer).QualifyingAdvisoryGroupWinners(context.Background(), "CVE-2026-0001")
 	if err != nil {
 		t.Fatalf("QualifyingAdvisoryGroupWinners: %v", err)
 	}
@@ -151,7 +151,7 @@ func TestQualifyingAdvisoryGroupWinnersScansImpactColumns(t *testing.T) {
 	}
 
 	bad := &fake.ExecQueryer{QueryResponses: []fake.Rows{{Data: [][]any{advisoryGroupWinnerFakeRow("", []byte(`{"not":"a list"`))}}}}
-	_, err = postgres.NewFactStore(bad).QualifyingAdvisoryGroupWinners(context.Background(), "CVE-2026-0001")
+	_, err = supplyimpact.NewWinnersReader(bad).QualifyingAdvisoryGroupWinners(context.Background(), "CVE-2026-0001")
 	var syntax *json.SyntaxError
 	if !errors.As(err, &syntax) {
 		t.Fatalf("malformed workload_ids error = %v, want the JSON syntax error wrapped", err)
@@ -171,7 +171,7 @@ func TestAdvisoryGroupWinnersFullSweepStateWrapsErrorChain(t *testing.T) {
 	t.Run("query", func(t *testing.T) {
 		t.Parallel()
 		queryer := &fake.ExecQueryer{QueryResponses: []fake.Rows{{FailWith: boom}}}
-		_, err := postgres.NewFactStore(queryer).AdvisoryGroupWinnersFullSweepState(context.Background())
+		_, err := supplyimpact.NewWinnersReader(queryer).AdvisoryGroupWinnersFullSweepState(context.Background())
 		if !errors.Is(err, boom) {
 			t.Fatalf("query error = %v, want it to wrap %v", err, boom)
 		}
@@ -179,7 +179,7 @@ func TestAdvisoryGroupWinnersFullSweepStateWrapsErrorChain(t *testing.T) {
 	t.Run("iteration", func(t *testing.T) {
 		t.Parallel()
 		queryer := &fake.ExecQueryer{QueryResponses: []fake.Rows{{IterErr: boom}}}
-		_, err := postgres.NewFactStore(queryer).AdvisoryGroupWinnersFullSweepState(context.Background())
+		_, err := supplyimpact.NewWinnersReader(queryer).AdvisoryGroupWinnersFullSweepState(context.Background())
 		if !errors.Is(err, boom) {
 			t.Fatalf("iteration error = %v, want it to wrap %v", err, boom)
 		}
@@ -187,7 +187,7 @@ func TestAdvisoryGroupWinnersFullSweepStateWrapsErrorChain(t *testing.T) {
 	t.Run("scan", func(t *testing.T) {
 		t.Parallel()
 		queryer := &fake.ExecQueryer{QueryResponses: []fake.Rows{{Data: [][]any{{"not-a-bool"}}}}}
-		_, err := postgres.NewFactStore(queryer).AdvisoryGroupWinnersFullSweepState(context.Background())
+		_, err := supplyimpact.NewWinnersReader(queryer).AdvisoryGroupWinnersFullSweepState(context.Background())
 		if err == nil || errors.Unwrap(err) == nil {
 			t.Fatalf("scan error = %v, want a wrapped decode cause", err)
 		}
@@ -201,7 +201,7 @@ func TestAdvisoryGroupWinnersFullSweepStateWrapsErrorChain(t *testing.T) {
 			sql.NullTime{},
 			sql.NullTime{},
 		}}, IterErr: boom}}}
-		_, err := postgres.NewFactStore(queryer).AdvisoryGroupWinnersFullSweepState(context.Background())
+		_, err := supplyimpact.NewWinnersReader(queryer).AdvisoryGroupWinnersFullSweepState(context.Background())
 		if !errors.Is(err, boom) {
 			t.Fatalf("tail error = %v, want it to wrap %v", err, boom)
 		}

@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 )
 
 func TestPackageManifestBackfillCursorSampleUsesStorageMarker(t *testing.T) {
@@ -33,8 +33,8 @@ func TestPackageManifestBackfillCursorSampleUsesStorageMarker(t *testing.T) {
 
 	select {
 	case args := <-queries:
-		if len(args) != 1 || args[0].Value != postgres.PackageManifestConsumptionKeyBackfillMarker {
-			t.Errorf("cursor sample arguments = %v, want storage marker %q", args, postgres.PackageManifestConsumptionKeyBackfillMarker)
+		if len(args) != 1 || args[0].Value != supplyimpact.PackageManifestConsumptionKeyBackfillMarker {
+			t.Errorf("cursor sample arguments = %v, want storage marker %q", args, supplyimpact.PackageManifestConsumptionKeyBackfillMarker)
 		}
 	case err := <-done:
 		t.Fatalf("backfill exited before cursor sample: %v", err)

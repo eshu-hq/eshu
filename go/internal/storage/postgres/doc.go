@@ -452,8 +452,9 @@
 // facts in fact_records, so the impact writer's maintainer is the only way a
 // support comes to exist, and readers serve
 // supply_chain_impact_finding_supports unconditionally. The marker table
-// stays for the live online fills (known_exploited #12366, owner-scope v2),
-// whose shared marker statements live in impact_supports_fill_marker.go. The
+// stays for the live online fills (known_exploited in supply/advisory #12366,
+// owner-scope v2 in supply/evidence), whose shared marker statements live in
+// internal/pgshared and whose marker alias lives in supply/impact. The
 // retired key-presence fill marker no longer gates the keyed or oversize
 // full-sweep TOP-1 path (#11691 dropped key_presence guards;
 // known_exploited_fill_v1 is the sole TOP-1 gate).

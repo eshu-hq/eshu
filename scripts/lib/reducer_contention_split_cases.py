@@ -52,7 +52,7 @@ def build(module):
             for pattern, expected in (
                 ("TestReducerContentionGate", "unselected tests|cannot be empty"),
                 ("TestCrossScopeCompletionCICDBoundedAndRecovery11966Live", "unselected tests"),
-                ("TestOSPackageNarrowedQueryUsesTheIndexAtScaleLive", "unselected tests"),
+                ("TestServiceMaterializationActiveIndexReplayConvergesLive", "unselected tests"),
             ):
                 data = copy.deepcopy(module.shards.load_shards())
                 removed = False

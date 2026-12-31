@@ -131,7 +131,7 @@ gates:
       - "go/internal/storage/postgres/supply/evidence/manifest_stamp.go"
       - "go/internal/storage/postgres/queue/reducer/value_flow_refresh_ack.go"
       - "go/internal/storage/postgres/vulnerability/nvd_baseline_undrained_generations.go"
-      - "go/internal/storage/postgres/vulnerability_suppression_store.go"
+      - "go/internal/storage/postgres/supply/suppression/store.go"
       - "go/internal/reducer/contract/cross_scope_targeting.go"
       - "go/internal/storage/postgres/backfill/reopen_fingerprint_sql.go"
       - "go/internal/storage/postgres/backfill/reopen_sql.go"

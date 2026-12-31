@@ -9,6 +9,7 @@ import (
 	"time"
 
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 
 	cicdcontract "github.com/eshu-hq/eshu/go/internal/contract/cicd"
@@ -26,6 +27,10 @@ func init() {
 		ClaimEpoch: func(i reducercontract.Intent) int64 { return i.ClaimEpoch },
 		ClaimedAt:  func(i reducercontract.Intent) *time.Time { return i.ClaimedAt },
 	})
+	pgshared.NewReducerBatchEnqueuer = func(database db.ExecQueryer, leaseOwner string) pgshared.ReducerBatchEnqueuer {
+		return NewReducerQueue(database, leaseOwner, 0)
+	}
+	pgshared.NonCountingFailureClasses = NonCountingReducerRetryFailureClasses()
 }
 
 // ClaimBatch claims up to limit reducer work items in a single Postgres

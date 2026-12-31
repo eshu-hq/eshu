@@ -8,9 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/ownedpackage"
-	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
 // storageSimpleLocaleFoldPattern matches a LOWER(TRIM(...)),
@@ -31,12 +29,8 @@ func TestStoragePackageIdentityFoldsASCIIOnly(t *testing.T) {
 	t.Parallel()
 
 	queries := map[string]string{
-		"os package advisory targets":      listOSPackageAdvisoryTargetsQuery(),
-		"sbom component advisory targets":  listSBOMComponentAdvisoryTargetsQuery(),
-		"os package advisory for packages": listOSPackageAdvisoryTargetsForPackagesQuery(),
 		"owned package ecosystem raw":      ownedpackage.EcosystemExpression(false),
 		"owned package ecosystem expanded": ownedpackage.EcosystemExpression(true),
-		"stored advisory names":            storedAdvisoryNamesQuery,
 		"registry metadata target status":  registryMetadataTargetStatusQuery,
 		"owned package dependency targets": ownedpackage.ListDependencyTargetsQuery(false, false),
 		"owned package dependency aliased": ownedpackage.ListDependencyTargetsQuery(true, true),
@@ -70,59 +64,5 @@ func TestStoragePackageIdentityFoldsASCIIOnly(t *testing.T) {
 				t.Errorf("storage SQL folds identity spellings with no ASCII-only fold")
 			}
 		})
-	}
-}
-
-// TestNormalizeOSPackageAdvisoryTargetKeepsLookalikesApart pins that the Go
-// normalizer folds ASCII letters only: U+0130 (İ) and U+212A (K) spellings
-// keep their bytes apart from the ASCII ecosystem instead of joining it.
-func TestNormalizeOSPackageAdvisoryTargetKeepsLookalikesApart(t *testing.T) {
-	t.Parallel()
-
-	for _, lookalike := range []string{"PİP", "PİK", "pip\u0130", " École "} {
-		target := workflow.OSPackageAdvisoryTarget{Ecosystem: lookalike}
-		normalizeOSPackageAdvisoryTarget(&target)
-		want := packageidentity.LowerASCII(strings.TrimSpace(lookalike))
-		if target.Ecosystem != want {
-			t.Errorf("normalizeOSPackageAdvisoryTarget(%q) = %q, want %q", lookalike, target.Ecosystem, want)
-		}
-		if target.Ecosystem == "pip" || target.Ecosystem == "pipi" || target.Ecosystem == "école" {
-			t.Errorf("normalizeOSPackageAdvisoryTarget(%q) = %q, joins the ASCII ecosystem", lookalike, target.Ecosystem)
-		}
-	}
-
-	ascii := workflow.OSPackageAdvisoryTarget{
-		Ecosystem:            " NPM ",
-		Distro:               " Ubuntu ",
-		PackageManager:       " APT ",
-		VendorAdvisorySource: " Ubuntu ",
-		RepositoryClass:      " Vendor ",
-	}
-	normalizeOSPackageAdvisoryTarget(&ascii)
-	if ascii.Ecosystem != "npm" || ascii.Distro != "ubuntu" || ascii.PackageManager != "apt" ||
-		ascii.VendorAdvisorySource != "ubuntu" || ascii.RepositoryClass != "vendor" {
-		t.Errorf("normalizeOSPackageAdvisoryTarget ASCII case = %+v, want folded lowercase", ascii)
-	}
-}
-
-// TestInstalledAdvisoryPURLTypeEcosystemKeepsLookalikesApart pins that the PURL
-// type fallback folds ASCII letters only.
-func TestInstalledAdvisoryPURLTypeEcosystemKeepsLookalikesApart(t *testing.T) {
-	t.Parallel()
-
-	if got := installedAdvisoryPURLTypeEcosystem("PİP"); got == "pip" {
-		t.Errorf("installedAdvisoryPURLTypeEcosystem(%q) = %q, joins pip", "PİP", got)
-	}
-	for raw, want := range map[string]string{
-		"golang": "go",
-		"GOLANG": "go",
-		"gem":    "rubygems",
-		"GEM":    "rubygems",
-		"maven":  "maven",
-		"MAVEN":  "maven",
-	} {
-		if got := installedAdvisoryPURLTypeEcosystem(raw); got != want {
-			t.Errorf("installedAdvisoryPURLTypeEcosystem(%q) = %q, want %q", raw, got, want)
-		}
 	}
 }

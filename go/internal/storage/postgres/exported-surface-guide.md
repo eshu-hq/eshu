@@ -58,9 +58,8 @@ the concrete adapters stay here.
   `ListScopeOverlayEnvironmentFileFacts` (delegating to `serviceevidence.WorkloadCandidateStore`),
   `ListActiveRepositoryFacts`, `ListActivePackageOwnershipFacts`,
   `ListActiveCICDWorkflowImageFacts`,
-  `ListCICDRunFactsForRunKeys`, `ListCICDRunFactsForScopePatch`,
-  `CountFacts`, `ListOSPackageAdvisoryTargets`, and
-  `ListSBOMComponentAdvisoryTargets`
+  `ListCICDRunFactsForRunKeys`, `ListCICDRunFactsForScopePatch`, `CountFacts`
+  (`supply/advisory.Store` owns `ListOSPackageAdvisoryTargets`, `ListSBOMComponentAdvisoryTargets`, `ListVulnerabilityChangedNames`, `ListStoredAdvisoryPackageNames`, and `SupplyChainImpactKnownExploitedFill`; `supply/suppression` owns `VulnerabilitySuppressionStore`; `supply/impact` owns `WinnersReader`, `NewAuthorizedSupplyChainImpactEvidenceLoader*`, and `PackageManifestConsumptionKeyBackfill`)
 - `trustchain.EvidenceLoader.LoadSecretsIAMTrustChainEvidence` (`secret/trustchain`) — expansion drives from
   migration 495's partial index over its consumed kinds, never a
   per-generation keyset sweep. `Truncated` is true only if the last

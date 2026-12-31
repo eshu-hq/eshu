@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -56,7 +57,7 @@ func TestAuthorizedLoaderStaticExpansionCarriesTelemetry(t *testing.T) {
 		t.Fatalf("NewInstruments: %v", err)
 	}
 	logger := slog.New(slog.DiscardHandler)
-	loader := postgres.NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(disengagedPolicyDB{}, instruments, logger)
+	loader := supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(disengagedPolicyDB{}, instruments, logger)
 	var seen *postgres.FactStore
 	if _, err := loader.ListAuthorizedSupplyChainImpactEvidence(
 		context.Background(),

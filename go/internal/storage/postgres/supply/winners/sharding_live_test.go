@@ -18,6 +18,7 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
@@ -157,7 +158,7 @@ WHERE i.schemaname = current_schema() AND i.indexname = $1`, idxName).Scan(&def,
 // any shard is missing, and clean K=16 -> K=1 rollback via full resweep.
 func TestSupplyChainImpactWinnersResweepShardedWatermarkFailSafeLive(t *testing.T) {
 	h := newKeyedHarness(t, "#11940 sharded global watermark fail-safe")
-	factStore := postgres.NewFactStore(postgres.SQLDB{DB: h.db})
+	factStore := supplyimpact.NewWinnersReader(postgres.SQLDB{DB: h.db})
 	base := time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC)
 
 	readQueryWatermark := func() (time.Time, bool) {
@@ -225,7 +226,7 @@ func TestSupplyChainImpactWinnersResweepShardedWatermarkFailSafeLive(t *testing.
 	h.exec(`INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at, updated_at)
 VALUES ($1, $2, $3, $3)
 ON CONFLICT (marker_name) DO UPDATE SET contract_version = EXCLUDED.contract_version, completed_at = EXCLUDED.completed_at, updated_at = EXCLUDED.updated_at`,
-		postgres.SupplyChainImpactSupportsBackfillMarker, supplyfanout.SupplyChainImpactSupportsContractVersion, base.Add(3*time.Second))
+		supplyimpact.SupplyChainImpactSupportsBackfillMarker, supplyfanout.SupplyChainImpactSupportsContractVersion, base.Add(3*time.Second))
 	gate, err := h.store.WinnersSupportsGate(h.ctx)
 	if err != nil || !gate.Ready || !gate.FullNeeded {
 		t.Fatalf("supports gate with lagging shard 7 = %+v, %v; want Ready=true FullNeeded=true", gate, err)

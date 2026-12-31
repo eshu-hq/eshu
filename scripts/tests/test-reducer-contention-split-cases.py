@@ -50,7 +50,7 @@ class SplitCasesDroppedProofTest(unittest.TestCase):
     def test_split_cases_pin_cross_scope_completion_cicd_recovery_proof(self) -> None:
         src = (LIB / "reducer_contention_split_cases.py").read_text(encoding="utf-8")
         self.assertIn("TestCrossScopeCompletionCICDBoundedAndRecovery11966Live", src)
-        self.assertIn("TestOSPackageNarrowedQueryUsesTheIndexAtScaleLive", src)
+        self.assertIn("TestServiceMaterializationActiveIndexReplayConvergesLive", src)
 
 
 if __name__ == "__main__":

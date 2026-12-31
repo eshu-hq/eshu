@@ -1424,7 +1424,6 @@ internal/storage/postgres/identity/local_validate.go:47:6: unreachable func: cle
 internal/storage/postgres/identity/subjects.go:375:6: unreachable func: IdentitySubjectSchemaSQL
 internal/storage/postgres/identity/subjects.go:380:32: unreachable func: IdentitySubjectStore.EnsureSchema
 internal/storage/postgres/identity_epoch_cache_wait.go:348:30: unreachable func: IdentityEpochCache.inFlightProbeWaiters
-internal/storage/postgres/impact_evidence_adapters.go:104:6: unreachable func: NewAuthorizedSupplyChainImpactEvidenceLoader
 internal/storage/postgres/infra/inventory/cursor.go:40:6: unreachable func: LoadCursor
 internal/storage/postgres/infra/inventory/fence.go:102:6: unreachable func: OpenWriterDB
 internal/storage/postgres/infra/inventory/fence.go:108:6: unreachable func: OpenWriterDBWithHooks
@@ -1462,10 +1461,9 @@ internal/storage/postgres/migrations/cloud_resource_owner_search_expr.go:51:6: u
 internal/storage/postgres/migrations/cloud_resource_owner_search_expr.go:60:6: unreachable func: CloudResourceOwnerRawIdentitySQL
 internal/storage/postgres/migrations/content_search_source_predicate.go:14:6: unreachable func: ContentFilesSourceOnlyPredicateSQL
 internal/storage/postgres/migrations/content_search_source_predicate.go:30:6: unreachable func: ContentEntitiesNonLockfilePredicateSQL
-internal/storage/postgres/package_manifest_consumption_backfill.go:162:6: unreachable func: BackfillPackageManifestConsumptionKeys
 internal/storage/postgres/queue/backoff.go:98:6: unreachable func: newSeededJitterSource
 internal/storage/postgres/queue/reducer/ack.go:106:6: unreachable func: AckContainerImageIdentityReducerWorkBatchQuery
-internal/storage/postgres/queue/reducer/batch.go:296:6: unreachable func: AckCICDRunCorrelationReducerWorkBatchQuery
+internal/storage/postgres/queue/reducer/batch.go:301:6: unreachable func: AckCICDRunCorrelationReducerWorkBatchQuery
 internal/storage/postgres/queue/reopen_stamp.go:66:6: unreachable func: RequeueReasonUpsertValue
 internal/storage/postgres/rebuild/reset/claim_fence.go:158:6: unreachable func: AcquireReducerClaimFence
 internal/storage/postgres/rebuild/reset/reset.go:286:23: unreachable func: Generations.Append
@@ -1599,6 +1597,8 @@ internal/storage/postgres/supply/evidence/owner_scope_fill.go:34:6: unreachable 
 internal/storage/postgres/supply/fanout/supports_contract.go:129:6: unreachable func: SupplyChainImpactSupportsContractStatements
 internal/storage/postgres/supply/fanout/supports_contract.go:143:6: unreachable func: SupplyChainImpactSupportsContractHashOf
 internal/storage/postgres/supply/fanout/supports_contract.go:153:6: unreachable func: verifySupportsContractPin
+internal/storage/postgres/supply/impact/evidence_adapters.go:40:6: unreachable func: NewAuthorizedSupplyChainImpactEvidenceLoader
+internal/storage/postgres/supply/impact/package_manifest_consumption_backfill.go:162:6: unreachable func: BackfillPackageManifestConsumptionKeys
 internal/storage/postgres/supply/winners/contract.go:369:6: unreachable func: verifyWinnersContractPin
 internal/storage/postgres/supply/winners/full_sweep.go:326:6: unreachable func: winnersFullSweepControlStatements
 internal/storage/postgres/supply/winners/full_sweep.go:333:6: unreachable func: winnersFullSweepBatchStatements
@@ -1692,17 +1692,6 @@ internal/storage/postgres/vulnerability/owned_target_replan.go:190:33: unreachab
 internal/storage/postgres/vulnerability/source_state.go:190:6: unreachable func: VulnerabilitySourceStateSchemaSQL
 internal/storage/postgres/vulnerability/target_refresh_progress.go:71:6: unreachable func: TargetRefreshProgressSchemaSQL
 internal/storage/postgres/vulnerability/target_refresh_progress.go:76:37: unreachable func: TargetRefreshProgressStore.EnsureSchema
-internal/storage/postgres/vulnerability_suppression_store.go:110:41: unreachable func: VulnerabilitySuppressionStore.Upsert
-internal/storage/postgres/vulnerability_suppression_store.go:225:6: unreachable func: lockVulnerabilitySuppressionScope
-internal/storage/postgres/vulnerability_suppression_store.go:244:6: unreachable func: latestVulnerabilitySuppressionGeneration
-internal/storage/postgres/vulnerability_suppression_store.go:282:6: unreachable func: loadVulnerabilitySuppressionPayloads
-internal/storage/postgres/vulnerability_suppression_store.go:321:6: unreachable func: canonicalizeVulnerabilitySuppressionPayload
-internal/storage/postgres/vulnerability_suppression_store.go:332:6: unreachable func: vulnerabilitySuppressionSetFingerprint
-internal/storage/postgres/vulnerability_suppression_store.go:348:6: unreachable func: vulnerabilitySuppressionGenerationID
-internal/storage/postgres/vulnerability_suppression_store.go:353:6: unreachable func: vulnerabilitySuppressionFactID
-internal/storage/postgres/vulnerability_suppression_store.go:358:6: unreachable func: insertVulnerabilitySuppressionGeneration
-internal/storage/postgres/vulnerability_suppression_store.go:385:6: unreachable func: writeVulnerabilitySuppressionFacts
-internal/storage/postgres/vulnerability_suppression_store.go:99:6: unreachable func: NewVulnerabilitySuppressionStore
 internal/storage/postgres/webhook/trigger_store.go:31:6: unreachable func: WebhookTriggerSchemaSQL
 internal/storage/postgres/workflow/control/coordinator_state.go:175:6: unreachable func: WorkflowCoordinatorStateSchemaSQL
 internal/storage/postgres/workflow/control/store.go:110:6: unreachable func: WorkflowControlSchemaSQL

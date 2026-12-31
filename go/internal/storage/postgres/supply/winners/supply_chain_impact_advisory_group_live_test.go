@@ -19,6 +19,7 @@ import (
 
 	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory/group"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -67,7 +68,7 @@ func TestAdvisoryGroupWinnersQualifyingLive(t *testing.T) {
 		cleanupAdvisoryGroupWinnersLive(t, cleanupCtx, db)
 	})
 
-	store := postgres.NewFactStore(postgres.SQLDB{DB: db})
+	store := supplyimpact.NewWinnersReader(postgres.SQLDB{DB: db})
 	got, err := store.QualifyingAdvisoryGroupWinners(ctx, advisoryGroupWinnersLiveGroupA)
 	if err != nil {
 		t.Fatalf("QualifyingAdvisoryGroupWinners() error = %v", err)
