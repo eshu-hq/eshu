@@ -412,7 +412,7 @@ func TestRunWiresArgoCDScopeIndexDedicatedLockPoolAndShutdownOrder(t *testing.T)
 	if !strings.Contains(runBody, "Gate: gate,") {
 		t.Fatalf("run must pass the shared gate to the secret-lines repairer:\n%s", runBody)
 	}
-	if !strings.Contains(runBody, "buildObservedReducerService(parent, db, neo4jExecutor, cypherExecutor, neo4jReader, graphReader, os.Getenv, tracer, instruments, meter, logger, gate)") {
+	if !strings.Contains(runBody, "buildObservedReducerService(ctx, db, neo4jExecutor, cypherExecutor, neo4jReader, graphReader, os.Getenv, tracer, instruments, meter, logger, gate)") {
 		t.Fatalf("run must pass the shared gate to buildObservedReducerService:\n%s", runBody)
 	}
 	for _, wantCall := range []string{

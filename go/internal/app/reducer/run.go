@@ -6,6 +6,7 @@ package reducer
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -107,10 +108,13 @@ func Run(parent context.Context) error {
 	}
 	defer func() { _ = neo4jCloser.Close() }()
 
+	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	gate := maintenance.NewGeneralMaintenanceGate(db, instruments, logger)
-	serviceRunner, graphRefresher, postgresRefresher, staleGate, err := buildObservedReducerService(parent, db, neo4jExecutor, cypherExecutor, neo4jReader, graphReader, os.Getenv, tracer, instruments, meter, logger, gate)
+	serviceRunner, graphRefresher, postgresRefresher, staleGate, err := buildObservedReducerService(ctx, db, neo4jExecutor, cypherExecutor, neo4jReader, graphReader, os.Getenv, tracer, instruments, meter, logger, gate)
 	if err != nil {
-		return err
+		return handleReducerStartupError(ctx, logger, "build_observed_service", err)
 	}
 	retryPolicy, err := loadReducerQueueConfig(os.Getenv)
 	if err != nil {
@@ -160,23 +164,22 @@ func Run(parent context.Context) error {
 		return err
 	}
 
-	argoCDScopeIndexLockPool, err := maintenance.OpenArgoCDScopeIndexLockPool(parent, startupCfg.maintenanceEnabled, os.Getenv)
+	argoCDScopeIndexLockPool, err := maintenance.OpenArgoCDScopeIndexLockPool(ctx, startupCfg.maintenanceEnabled, os.Getenv)
 	if err != nil {
-		return err
+		return handleReducerStartupError(ctx, logger, "open_argocd_scope_index_lock_pool", err)
 	}
-	secretLinesLockPool, err := openSecretLinesLockPool(parent, startupCfg.repairConfig, os.Getenv)
+	secretLinesLockPool, err := openSecretLinesLockPool(ctx, startupCfg.repairConfig, os.Getenv)
 	if err != nil {
 		maintenance.CloseArgoCDScopeIndexLockPool(argoCDScopeIndexLockPool)
-		return err
+		return handleReducerStartupError(ctx, logger, "open_secret_lines_lock_pool", err)
 	}
-	iacReachabilityLockPool, err := maintenance.OpenIaCReachabilityLockPool(parent, startupCfg.maintenanceEnabled, os.Getenv)
+	iacReachabilityLockPool, err := maintenance.OpenIaCReachabilityLockPool(ctx, startupCfg.maintenanceEnabled, os.Getenv)
 	if err != nil {
 		closeSecretLinesLockPool(secretLinesLockPool)
 		maintenance.CloseArgoCDScopeIndexLockPool(argoCDScopeIndexLockPool)
-		return err
+		return handleReducerStartupError(ctx, logger, "open_iac_reachability_lock_pool", err)
 	}
 
-	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	// Start the gauge refreshers under the shutdown context and stop them
 	// before the deferred graph-driver and database closes run, so a shutdown
 	// never fails an in-flight refresh read against a closed backend (#7062,
@@ -221,6 +224,27 @@ func Run(parent context.Context) error {
 	}()
 
 	return service.Run(ctx)
+}
+
+// handleReducerStartupError turns a clean operator stop (SIGINT/SIGTERM or
+// parent cancellation while a startup step is in flight) into a structured
+// info log and a nil return so the reducer exits cleanly as it does during
+// runtime, while preserving real startup failures and timeouts.
+func handleReducerStartupError(ctx context.Context, logger *slog.Logger, stage string, err error) error {
+	if err == nil {
+		return nil
+	}
+	if ctx != nil && errors.Is(ctx.Err(), context.Canceled) && errors.Is(err, context.Canceled) {
+		if logger != nil {
+			logger.Info("reducer startup canceled",
+				telemetry.EventAttr("reducer.startup_canceled"),
+				slog.String("stage", stage),
+				slog.String("error", err.Error()),
+			)
+		}
+		return nil
+	}
+	return err
 }
 
 type maintenanceStartupConfigs struct {

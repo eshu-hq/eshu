@@ -57,7 +57,7 @@ func normalizeScanningAlertCoverage(in []ScanningAlertCoverage, generationID str
 		if err := requireFence(TableSecurityScanningAlertCoverage, c.AlertKind+"/"+c.Provider, c.Fence); err != nil {
 			return nil, err
 		}
-		c.Fence = c.orGeneration(generationID)
+		c.Fence = c.OrGeneration(generationID)
 		reasons := make([]string, 0, len(c.IncompleteReasons))
 		for _, r := range c.IncompleteReasons {
 			if r = strings.TrimSpace(r); r != "" {
@@ -66,7 +66,7 @@ func normalizeScanningAlertCoverage(in []ScanningAlertCoverage, generationID str
 		}
 		c.IncompleteReasons = reasons
 		k := c.AlertKind + "\x00" + c.Provider
-		if existing, ok := byKey[k]; ok && !c.newerOrEqual(existing.Fence) {
+		if existing, ok := byKey[k]; ok && !fenceNewerOrEqual(c.Fence, existing.Fence) {
 			continue
 		}
 		byKey[k] = c
@@ -102,7 +102,7 @@ func persistScanningAlertCoverage(ctx context.Context, tx db.ExecQueryer, write 
 				sort.Strings(reasons)
 			}
 		}
-		fence := c.orGeneration(write.GenerationID)
+		fence := c.OrGeneration(write.GenerationID)
 		rows = append(rows, []string{
 			write.ScopeID, c.AlertKind, c.Provider, fence.GenerationID, formatToken(c.Token),
 			state, strconv.FormatBool(c.Truncated), formatOptionalInt(c.PagesFetched),
@@ -153,7 +153,7 @@ func sweepPredicate(canonicalOnly, excludeWriteKeys bool) string {
 // predicate then proves each deleted row's generation is superseded by
 // this write rather than merely different from it.
 func sweepSupersededScanningAlerts(ctx context.Context, tx db.ExecQueryer, write ScanningAlertWrite, alerts []ScanningAlert, c ScanningAlertCoverage) (swept, legacyRetained int64, err error) {
-	fence := c.orGeneration(write.GenerationID)
+	fence := c.OrGeneration(write.GenerationID)
 	args := []any{write.ScopeID, c.AlertKind, c.Provider, fence.GenerationID, formatToken(c.Token), formatTime(c.ObservedAt)}
 	var keyRepos, keyAlerts []string
 	for _, a := range alerts {

@@ -10,8 +10,30 @@ import (
 	"testing"
 	"time"
 
+	contractfenced "github.com/eshu-hq/eshu/go/internal/contract/model/fenced"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	pgfenced "github.com/eshu-hq/eshu/go/internal/storage/postgres/fenced"
 )
+
+func TestFenceExactAliasOfContractFenced(t *testing.T) {
+	t.Parallel()
+
+	shared := contractfenced.Fence{GenerationID: "g1", Token: 3, ObservedAt: testTime}
+	acceptShared := func(f contractfenced.Fence) Fence { return f }
+	acceptPG := func(f *Fence) *pgfenced.Fence { return f }
+
+	aliased := acceptShared(shared)
+	pgPtr := acceptPG(&aliased)
+	if !pgPtr.Equal(shared) {
+		t.Fatalf("aliased Fence = %+v, want Equal(%+v)", *pgPtr, shared)
+	}
+	comp := SBOMComponent{Fence: shared, DocumentID: "doc-1", ComponentKey: "k1"}
+	alert := ScanningAlert{Fence: aliased, AlertKind: AlertKindCodeScanning, Provider: "github", RepositoryID: "r", AlertKey: "1"}
+	run := CICDRun{Fence: *pgPtr, Provider: "github", RunID: "1", RunAttempt: "1"}
+	if !comp.Equal(alert.Fence) || !run.Equal(shared) {
+		t.Fatalf("embedded Fence fields diverged: comp=%+v alert=%+v run=%+v", comp.Fence, alert.Fence, run.Fence)
+	}
+}
 
 // TestFenceGenerationAwareOrder pins the #12769 rule: within one generation
 // the lease token decides, across generations observed_at decides, then the
@@ -26,67 +48,67 @@ func TestFenceGenerationAwareOrder(t *testing.T) {
 	}{
 		{
 			"newer generation first lease beats older retried generation",
-			Fence{"gen-b", 1, t1},
-			Fence{"gen-a", 2, testTime},
+			Fence{GenerationID: "gen-b", Token: 1, ObservedAt: t1},
+			Fence{GenerationID: "gen-a", Token: 2, ObservedAt: testTime},
 			true, true,
 		},
 		{
 			"older generation retry never regresses newer generation",
-			Fence{"gen-a", 2, testTime},
-			Fence{"gen-b", 1, t1},
+			Fence{GenerationID: "gen-a", Token: 2, ObservedAt: testTime},
+			Fence{GenerationID: "gen-b", Token: 1, ObservedAt: t1},
 			false, false,
 		},
 		{
 			"cross generation same instant falls back to token",
-			Fence{"gen-b", 2, testTime},
-			Fence{"gen-a", 1, testTime},
+			Fence{GenerationID: "gen-b", Token: 2, ObservedAt: testTime},
+			Fence{GenerationID: "gen-a", Token: 1, ObservedAt: testTime},
 			true, true,
 		},
 		{
 			"cross generation same instant lower token loses",
-			Fence{"gen-b", 1, testTime},
-			Fence{"gen-a", 2, testTime},
+			Fence{GenerationID: "gen-b", Token: 1, ObservedAt: testTime},
+			Fence{GenerationID: "gen-a", Token: 2, ObservedAt: testTime},
 			false, false,
 		},
 		{
 			"cross generation identical instant and token: greater generation wins",
-			Fence{"gen-b", 1, testTime},
-			Fence{"gen-a", 1, testTime},
+			Fence{GenerationID: "gen-b", Token: 1, ObservedAt: testTime},
+			Fence{GenerationID: "gen-a", Token: 1, ObservedAt: testTime},
 			true, true,
 		},
 		{
 			"cross generation identical instant and token: lesser generation loses",
-			Fence{"gen-a", 1, testTime},
-			Fence{"gen-b", 1, testTime},
+			Fence{GenerationID: "gen-a", Token: 1, ObservedAt: testTime},
+			Fence{GenerationID: "gen-b", Token: 1, ObservedAt: testTime},
 			false, false,
 		},
 		{
 			"same generation stale lease loses despite later clock",
-			Fence{"gen-a", 1, testTime.Add(5 * time.Second)},
-			Fence{"gen-a", 2, testTime},
+			Fence{GenerationID: "gen-a", Token: 1, ObservedAt: testTime.Add(5 * time.Second)},
+			Fence{GenerationID: "gen-a", Token: 2, ObservedAt: testTime},
 			false, false,
 		},
 		{
 			"same generation retry beats stale lease despite earlier clock",
-			Fence{"gen-a", 2, testTime},
-			Fence{"gen-a", 1, testTime.Add(5 * time.Second)},
+			Fence{GenerationID: "gen-a", Token: 2, ObservedAt: testTime},
+			Fence{GenerationID: "gen-a", Token: 1, ObservedAt: testTime.Add(5 * time.Second)},
 			true, true,
 		},
 		{
 			"same generation same token later observation wins",
-			Fence{"gen-a", 2, t1},
-			Fence{"gen-a", 2, testTime},
+			Fence{GenerationID: "gen-a", Token: 2, ObservedAt: t1},
+			Fence{GenerationID: "gen-a", Token: 2, ObservedAt: testTime},
 			true, true,
 		},
 		{
 			"same generation replay is equal, not after",
-			Fence{"gen-a", 2, testTime},
-			Fence{"gen-a", 2, testTime},
+			Fence{GenerationID: "gen-a", Token: 2, ObservedAt: testTime},
+			Fence{GenerationID: "gen-a", Token: 2, ObservedAt: testTime},
 			true, false,
 		},
 	} {
-		if got := tc.incoming.newerOrEqual(tc.store); got != tc.newerOrEqual {
-			t.Errorf("%s: newerOrEqual = %v, want %v", tc.name, got, tc.newerOrEqual)
+		if got := fenceNewerOrEqual(tc.incoming, tc.store); got != tc.newerOrEqual {
+			t.Errorf("%s: fenceNewerOrEqual = %v, want %v", tc.name, got, tc.newerOrEqual)
 		}
 		if got := tc.incoming.After(tc.store); got != tc.after {
 			t.Errorf("%s: After = %v, want %v", tc.name, got, tc.after)
@@ -95,10 +117,10 @@ func TestFenceGenerationAwareOrder(t *testing.T) {
 }
 
 func TestFenceOrGenerationFillsOnlyBlank(t *testing.T) {
-	if got := (Fence{Token: 1}).orGeneration("g").GenerationID; got != "g" {
+	if got := (Fence{Token: 1}).OrGeneration("g").GenerationID; got != "g" {
 		t.Fatalf("blank generation = %q, want the write's", got)
 	}
-	if got := (Fence{GenerationID: "own", Token: 1}).orGeneration("g").GenerationID; got != "own" {
+	if got := (Fence{GenerationID: "own", Token: 1}).OrGeneration("g").GenerationID; got != "own" {
 		t.Fatalf("set generation = %q, want it kept", got)
 	}
 }
@@ -143,6 +165,76 @@ func TestNormalizeScanningAlertsCrossGenerationTieIsOrderIndependent(t *testing.
 			t.Fatalf("normalized %s first = %+v, want the gen-b row", in[0].GenerationID, got)
 		}
 	}
+}
+
+// TestNormalizeSBOMAndCICDDedupKeepsFencingWinner proves in-write dedup for
+// SBOM components, SBOM document replaces, CI/CD runs, and CI/CD deployments
+// keeps the fencing winner regardless of input arrival order.
+func TestNormalizeSBOMAndCICDDedupKeepsFencingWinner(t *testing.T) {
+	t.Parallel()
+
+	older := Fence{GenerationID: "gen-a", Token: 2, ObservedAt: testTime}
+	newer := Fence{GenerationID: "gen-b", Token: 1, ObservedAt: testTime.Add(time.Hour)}
+
+	t.Run("sbom components", func(t *testing.T) {
+		t.Parallel()
+		oldRow := SBOMComponent{Fence: older, DocumentID: "doc-1", ComponentKey: "k1", Version: "1.0.0"}
+		newRow := SBOMComponent{Fence: newer, DocumentID: "doc-1", ComponentKey: "k1", Version: "2.0.0"}
+		for _, in := range [][]SBOMComponent{{oldRow, newRow}, {newRow, oldRow}} {
+			got, err := normalizeSBOMComponents(in, "gen-b")
+			if err != nil {
+				t.Fatalf("normalizeSBOMComponents: %v", err)
+			}
+			if len(got) != 1 || got[0].Version != "2.0.0" {
+				t.Fatalf("normalizeSBOMComponents(%s first) = %+v, want Version 2.0.0", in[0].Version, got)
+			}
+		}
+	})
+
+	t.Run("sbom document replaces", func(t *testing.T) {
+		t.Parallel()
+		oldDoc := SBOMDocumentReplace{Fence: older, DocumentID: "doc-1"}
+		newDoc := SBOMDocumentReplace{Fence: newer, DocumentID: "doc-1"}
+		for _, in := range [][]SBOMDocumentReplace{{oldDoc, newDoc}, {newDoc, oldDoc}} {
+			got, err := normalizeSBOMDocuments(in, "gen-b")
+			if err != nil {
+				t.Fatalf("normalizeSBOMDocuments: %v", err)
+			}
+			if len(got) != 1 || !got[0].Equal(newer) {
+				t.Fatalf("normalizeSBOMDocuments(%s first) = %+v, want newer fence %+v", in[0].GenerationID, got, newer)
+			}
+		}
+	})
+
+	t.Run("cicd runs", func(t *testing.T) {
+		t.Parallel()
+		oldRun := CICDRun{Fence: older, Provider: "github", RunID: "r1", RunAttempt: "1", Status: "queued"}
+		newRun := CICDRun{Fence: newer, Provider: "github", RunID: "r1", RunAttempt: "1", Status: "completed"}
+		for _, in := range [][]CICDRun{{oldRun, newRun}, {newRun, oldRun}} {
+			got, err := normalizeCICDRuns(in, "gen-b")
+			if err != nil {
+				t.Fatalf("normalizeCICDRuns: %v", err)
+			}
+			if len(got) != 1 || got[0].Status != "completed" {
+				t.Fatalf("normalizeCICDRuns(%s first) = %+v, want Status completed", in[0].Status, got)
+			}
+		}
+	})
+
+	t.Run("cicd deployments", func(t *testing.T) {
+		t.Parallel()
+		oldDep := CICDDeployment{Fence: older, Provider: "github", DeploymentID: "d1", Status: "pending"}
+		newDep := CICDDeployment{Fence: newer, Provider: "github", DeploymentID: "d1", Status: "success"}
+		for _, in := range [][]CICDDeployment{{oldDep, newDep}, {newDep, oldDep}} {
+			got, err := normalizeCICDDeployments(in, "gen-b")
+			if err != nil {
+				t.Fatalf("normalizeCICDDeployments: %v", err)
+			}
+			if len(got) != 1 || got[0].Status != "success" {
+				t.Fatalf("normalizeCICDDeployments(%s first) = %+v, want Status success", in[0].Status, got)
+			}
+		}
+	})
 }
 
 // TestFenceWinsSQLShape pins both comparator orders and the strictness.

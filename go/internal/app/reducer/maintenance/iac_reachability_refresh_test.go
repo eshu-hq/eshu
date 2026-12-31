@@ -281,7 +281,7 @@ func TestStartGeneralMaintenanceLoopsWiresIaCReachabilityRefresh(t *testing.T) {
 	if !strings.Contains(runBody, "startupCfg.iacReachabilityRefresh") {
 		t.Fatalf("run does not pass the startup-loaded IaC refresh config:\n%s", runBody)
 	}
-	if !strings.Contains(runBody, "OpenIaCReachabilityLockPool(parent, startupCfg.maintenanceEnabled, os.Getenv)") {
+	if !strings.Contains(runBody, "OpenIaCReachabilityLockPool(ctx, startupCfg.maintenanceEnabled, os.Getenv)") {
 		t.Fatalf("run does not open the dedicated IaC reachability lock pool:\n%s", runBody)
 	}
 	if !strings.Contains(runBody, "iacReachabilityLockPool, graphBackend") {

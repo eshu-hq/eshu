@@ -5,7 +5,8 @@ package doc
 
 import (
 	"context"
-	"time"
+
+	contractfenced "github.com/eshu-hq/eshu/go/internal/contract/model/fenced"
 )
 
 // Labels and relationship types this package owns or anchors (#12263).
@@ -44,12 +45,9 @@ const (
 	EvidenceSourceWorkItem = "reducer/documentation-work-item"
 )
 
-// Fence is the generation-aware write fence (#12769); see fenced.Fence.
-type Fence struct {
-	GenerationID string
-	Token        int64
-	ObservedAt   time.Time
-}
+// Fence is the generation-aware write fence (#12769); see
+// github.com/eshu-hq/eshu/go/internal/contract/model/fenced.Fence.
+type Fence = contractfenced.Fence
 
 // Document is one DocumentationDocument node. SourceURL is the document's
 // trimmed canonical URI; an AlertRule whose runbook_url equals it exactly,
@@ -115,31 +113,6 @@ type WriteStats struct {
 // writer implements it.
 type Writer interface {
 	WriteDocumentGraph(ctx context.Context, write Write) (WriteStats, error)
-}
-
-// After reports whether f strictly outranks other.
-func (f Fence) After(other Fence) bool {
-	if f.GenerationID == other.GenerationID {
-		if f.Token != other.Token {
-			return f.Token > other.Token
-		}
-		return f.ObservedAt.After(other.ObservedAt)
-	}
-	if !f.ObservedAt.Equal(other.ObservedAt) {
-		return f.ObservedAt.After(other.ObservedAt)
-	}
-	if f.Token != other.Token {
-		return f.Token > other.Token
-	}
-	return f.GenerationID > other.GenerationID
-}
-
-// OrGeneration returns f with empty GenerationID set to generationID.
-func (f Fence) OrGeneration(generationID string) Fence {
-	if f.GenerationID == "" {
-		f.GenerationID = generationID
-	}
-	return f
 }
 
 // TargetKindRepositoryRemoteURL is the target kind of a documentation edge.

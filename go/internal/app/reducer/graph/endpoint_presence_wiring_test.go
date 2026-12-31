@@ -118,7 +118,7 @@ func TestSeedProjectedSourceLedgersReturnsValueFlowStore(t *testing.T) {
 			},
 		},
 	}
-	store, err := SeedProjectedSourceLedgers(database, stubCypherReader{})
+	store, err := SeedProjectedSourceLedgers(t.Context(), database, stubCypherReader{})
 	if err != nil {
 		t.Fatalf("SeedProjectedSourceLedgers() error = %v, want nil", err)
 	}

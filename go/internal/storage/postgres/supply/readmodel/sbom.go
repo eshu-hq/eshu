@@ -118,7 +118,7 @@ func (s *Store) ReplaceSBOMComponents(ctx context.Context, write SBOMComponentWr
 func sbomComponentRow(write SBOMComponentWrite, c SBOMComponent) []string {
 	return []string{
 		write.ScopeID, c.DocumentID, c.ComponentKey,
-		c.orGeneration(write.GenerationID).GenerationID, formatToken(c.Token), c.FactID,
+		c.OrGeneration(write.GenerationID).GenerationID, formatToken(c.Token), c.FactID,
 		c.ComponentID, c.PURL, c.PackageName,
 		c.Ecosystem, c.Version, jsonStrings(c.Licenses),
 		c.PackageID, c.CPE, c.ComponentType,
@@ -145,8 +145,8 @@ func normalizeSBOMComponents(in []SBOMComponent, generationID string) ([]SBOMCom
 		if err := requireFence(TableSBOMComponents, key, c.Fence); err != nil {
 			return nil, err
 		}
-		c.Fence = c.orGeneration(generationID)
-		if existing, ok := byKey[key]; ok && !c.newerOrEqual(existing.Fence) {
+		c.Fence = c.OrGeneration(generationID)
+		if existing, ok := byKey[key]; ok && !fenceNewerOrEqual(c.Fence, existing.Fence) {
 			continue
 		}
 		byKey[key] = c
@@ -190,8 +190,8 @@ func normalizeSBOMDocuments(in []SBOMDocumentReplace, generationID string) ([]SB
 		if err := requireFence(TableSBOMComponents, d.DocumentID, d.Fence); err != nil {
 			return nil, err
 		}
-		d.Fence = d.orGeneration(generationID)
-		if existing, ok := byID[d.DocumentID]; ok && !d.newerOrEqual(existing.Fence) {
+		d.Fence = d.OrGeneration(generationID)
+		if existing, ok := byID[d.DocumentID]; ok && !fenceNewerOrEqual(d.Fence, existing.Fence) {
 			continue
 		}
 		byID[d.DocumentID] = d
