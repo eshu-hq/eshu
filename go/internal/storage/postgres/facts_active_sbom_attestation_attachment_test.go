@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	activefacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/active"
 	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 	"gopkg.in/yaml.v3"
 )
@@ -69,8 +70,8 @@ func TestListActiveSBOMAttestationAttachmentFactsQueryIsDigestBoundedAndPaged(t 
 			t.Fatalf("legacy SBOM query retains mixed identity operation %q:\n%s", forbidden, listActiveSBOMAttestationAttachmentFactsQuery)
 		}
 	}
-	if !strings.Contains(listCurrentContainerImageIdentitySupportFactsQuery, "container_image_identity_current_support_facts_for(") {
-		t.Fatalf("separate SBOM identity stream must use the support-grain function:\n%s", listCurrentContainerImageIdentitySupportFactsQuery)
+	if !strings.Contains(activefacts.ListCurrentContainerImageIdentitySupportFactsQuery, "container_image_identity_current_support_facts_for(") {
+		t.Fatalf("separate SBOM identity stream must use the support-grain function:\n%s", activefacts.ListCurrentContainerImageIdentitySupportFactsQuery)
 	}
 	if strings.Contains(listActiveSBOMAttestationAttachmentFactsQuery, "container_image_identity_current_facts AS") {
 		t.Fatalf("SBOM loader must use the bounded current-facts function:\n%s", listActiveSBOMAttestationAttachmentFactsQuery)

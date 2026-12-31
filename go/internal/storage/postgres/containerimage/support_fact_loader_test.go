@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package containerimage
 
 import (
 	"context"
@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	activefacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/active"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
 func TestContainerImageIdentitySupportCursorUsesDecodedTupleOrder(t *testing.T) {
@@ -38,27 +39,27 @@ func TestContainerImageIdentitySupportCursorUsesDecodedTupleOrder(t *testing.T) 
 
 func TestCurrentContainerImageIdentitySupportLoaderRejectsNonAdvancingPage(t *testing.T) {
 	baseTime := time.Date(2026, time.August, 1, 12, 0, 0, 0, time.UTC)
-	firstPage := make([][]any, listFactsByKindPageSize)
+	firstPage := make([][]any, pgshared.ListFactsByKindPageSize)
 	for index := range firstPage {
 		firstPage[index] = containerImageIdentitySupportFactRow("scope:cursor", "sha256:cursor", index+1, baseTime)
 	}
-	db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+	database := &supportLoaderFakeDB{queryResponses: []supportLoaderFakeRows{
 		{rows: firstPage},
-		{rows: [][]any{containerImageIdentitySupportFactRow("scope:cursor", "sha256:cursor", listFactsByKindPageSize, baseTime)}},
+		{rows: [][]any{containerImageIdentitySupportFactRow("scope:cursor", "sha256:cursor", pgshared.ListFactsByKindPageSize, baseTime)}},
 	}}
 
 	_, err := activefacts.ListCurrentContainerImageIdentitySupportFacts(
 		context.Background(),
-		NewFactStore(db).env(),
+		activefacts.Env{DB: database},
 		activefacts.ContainerImageIdentitySupportFactFilter{Digests: []string{"sha256:cursor"}},
 	)
 	if err == nil || !strings.Contains(err.Error(), "cursor did not advance") {
 		t.Fatalf("loader error = %v, want non-advancing cursor rejection", err)
 	}
-	if db.transactionCommitCalls != 0 || db.transactionRollbackCalls != 1 {
+	if database.commitCalls != 0 || database.rollbackCalls != 1 {
 		t.Fatalf(
 			"transaction completion = commit:%d rollback:%d, want 0/1",
-			db.transactionCommitCalls, db.transactionRollbackCalls,
+			database.commitCalls, database.rollbackCalls,
 		)
 	}
 }
@@ -66,20 +67,20 @@ func TestCurrentContainerImageIdentitySupportLoaderRejectsNonAdvancingPage(t *te
 func TestCurrentContainerImageIdentitySupportLoaderRejectsMalformedFactID(t *testing.T) {
 	row := containerImageIdentitySupportFactRow("scope:cursor", "sha256:cursor", 1, time.Now().UTC())
 	row[0] = "reducer_container_image_identity_support:zz:zz:zz"
-	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{row}}}}
+	database := &supportLoaderFakeDB{queryResponses: []supportLoaderFakeRows{{rows: [][]any{row}}}}
 
 	_, err := activefacts.ListCurrentContainerImageIdentitySupportFacts(
 		context.Background(),
-		NewFactStore(db).env(),
+		activefacts.Env{DB: database},
 		activefacts.ContainerImageIdentitySupportFactFilter{Digests: []string{"sha256:cursor"}},
 	)
 	if err == nil || !strings.Contains(err.Error(), "invalid fact ID") {
 		t.Fatalf("loader error = %v, want malformed fact ID rejection", err)
 	}
-	if db.transactionCommitCalls != 0 || db.transactionRollbackCalls != 1 {
+	if database.commitCalls != 0 || database.rollbackCalls != 1 {
 		t.Fatalf(
 			"transaction completion = commit:%d rollback:%d, want 0/1",
-			db.transactionCommitCalls, db.transactionRollbackCalls,
+			database.commitCalls, database.rollbackCalls,
 		)
 	}
 }
@@ -97,7 +98,7 @@ func TestCombineDistinctFactStreamsRejectsCollision(t *testing.T) {
 }
 
 func containerImageIdentitySupportFactID(scopeID string, digest string, supportNumber int) string {
-	return containerImageIdentitySupportFactIDPrefix +
+	return SupportFactIDPrefix +
 		hex.EncodeToString([]byte(scopeID)) + ":" +
 		hex.EncodeToString([]byte(digest)) + ":" +
 		fmt.Sprintf("%064x", supportNumber)

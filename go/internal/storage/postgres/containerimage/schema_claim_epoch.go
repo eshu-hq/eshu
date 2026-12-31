@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package containerimage
 
 const containerImageIdentityClaimEpochTriggerSchemaSQL = `    EXECUTE $ddl$
         CREATE OR REPLACE FUNCTION advance_container_image_identity_claim_epoch()

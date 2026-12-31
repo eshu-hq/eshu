@@ -6,7 +6,9 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -15,6 +17,7 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	activefacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/active"
 	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
 )
 
@@ -326,3 +329,33 @@ type execQueryerWithoutReadSnapshot struct {
 }
 
 var _ db.ExecQueryer = execQueryerWithoutReadSnapshot{}
+
+func containerImageIdentitySupportFactRow(
+	scopeID string,
+	digest string,
+	supportNumber int,
+	observedAt time.Time,
+) []any {
+	factID := activefacts.ContainerImageIdentitySupportFactIDPrefix +
+		hex.EncodeToString([]byte(scopeID)) + ":" +
+		hex.EncodeToString([]byte(digest)) + ":" +
+		fmt.Sprintf("%064x", supportNumber)
+	return []any{
+		factID,
+		scopeID,
+		"generation:cursor",
+		"reducer_container_image_identity",
+		"stable:" + factID,
+		"1.0.0",
+		"git",
+		int64(1),
+		"inferred",
+		"git",
+		"intent:cursor",
+		"",
+		"",
+		observedAt,
+		false,
+		[]byte(`{"digest":"` + digest + `"}`),
+	}
+}

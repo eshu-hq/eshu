@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package containerimage
 
 import (
 	"strings"
@@ -60,24 +60,24 @@ func TestContainerImageIdentityCutoverSchemaCarriesCompatibilityFence(t *testing
 		"ON fact_records (scope_id, generation_id, fact_id)",
 		"COALESCE(payload->>'identity_format', '') <> 'image_ref_v2'",
 	} {
-		if !containsSQLForTest(containerImageIdentityCutoverSchemaSQL, want) {
+		if !containsSQLForTest(CutoverSchemaSQL, want) {
 			t.Fatalf("container image identity cutover schema missing %q", want)
 		}
 	}
 	if got, want := strings.Count(
-		containerImageIdentityCutoverSchemaSQL,
+		CutoverSchemaSQL,
 		"CREATE TRIGGER fact_records_legacy_container_image_identity_cutover_guard",
 	), 2; got != want {
 		t.Fatalf("cutover trigger definitions = %d, want %d", got, want)
 	}
 	if got, want := strings.Count(
-		containerImageIdentityCutoverSchemaSQL,
+		CutoverSchemaSQL,
 		"CREATE TRIGGER container_image_identity_cutover_marker_guard",
 	), 1; got != want {
 		t.Fatalf("cutover marker trigger definitions = %d, want %d", got, want)
 	}
 	if got, want := strings.Count(
-		containerImageIdentityCutoverSchemaSQL,
+		CutoverSchemaSQL,
 		"CREATE TRIGGER fact_work_items_container_image_identity_claim_epoch_advance",
 	), 1; got != want {
 		t.Fatalf("claim epoch trigger definitions = %d, want %d", got, want)
@@ -91,7 +91,7 @@ func TestContainerImageIdentityCutoverSchemaCarriesCompatibilityFence(t *testing
 		"legacy container image identity writer overlapped image_ref_v2 cutover",
 		"eshu_internal.container_image_identity_cutover_v1",
 	} {
-		if containsSQLForTest(containerImageIdentityCutoverSchemaSQL, forbidden) {
+		if containsSQLForTest(CutoverSchemaSQL, forbidden) {
 			t.Fatalf("cutover schema retained rejected ACK trigger surface %q", forbidden)
 		}
 	}

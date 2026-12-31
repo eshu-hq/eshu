@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package containerimage
 
 import (
 	"context"
@@ -55,4 +55,14 @@ func (tx containerImageIdentityTx) Commit() error {
 
 func (tx containerImageIdentityTx) Rollback() error {
 	return tx.tx.Rollback()
+}
+
+// QueryFactOwners lends the reducer fact owner probe (#11213) a read on this
+// transaction.
+func (tx containerImageIdentityTx) QueryFactOwners(
+	ctx context.Context,
+	query string,
+	args ...any,
+) (db.Rows, error) {
+	return tx.tx.QueryContext(ctx, query, args...)
 }

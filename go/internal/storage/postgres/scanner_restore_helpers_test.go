@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	pgcontainerimage "github.com/eshu-hq/eshu/go/internal/storage/postgres/containerimage"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	control "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
@@ -82,11 +83,11 @@ func proveScannerSource(
 // mustStageScannerProofGeneration stages and publishes one terminal page of
 // manifest observations through the producer principal and returns the
 // observation IDs in intake order.
-func mustStageScannerProofGeneration(t *testing.T, ctx context.Context, admin *sql.DB, source RunningImageSourceStore,
+func mustStageScannerProofGeneration(t *testing.T, ctx context.Context, admin *sql.DB, source pgcontainerimage.RunningImageSourceStore,
 	now time.Time, generation string, observations []vulnconfig.RunningImageObservation,
 ) []int64 {
 	t.Helper()
-	fence, err := source.StartCollection(ctx, RunningImageCollectionStart{
+	fence, err := source.StartCollection(ctx, pgcontainerimage.RunningImageCollectionStart{
 		ProducerInstanceID: "source-instance", SourceScopeID: "source-scope",
 		FreshGenerationID: generation, ProducerClass: vulnconfig.RunningImageProducerKubernetesPod,
 		ObservationClass: vulnconfig.RunningImageClassRunningContainer,
@@ -97,7 +98,7 @@ func mustStageScannerProofGeneration(t *testing.T, ctx context.Context, admin *s
 	if err != nil {
 		t.Fatal(err)
 	}
-	receipt, err := source.StagePage(ctx, RunningImagePage{
+	receipt, err := source.StagePage(ctx, pgcontainerimage.RunningImagePage{
 		ProducerInstanceID: "source-instance", SourceScopeID: "source-scope",
 		SourceGenerationID: generation, CollectionFence: fence,
 		DeliveryID: "delivery-" + generation, PageIndex: 0,
@@ -112,7 +113,7 @@ func mustStageScannerProofGeneration(t *testing.T, ctx context.Context, admin *s
 		t.Fatalf("stage page status = %q, want accepted", receipt.Status)
 	}
 	manifest := sha256.Sum256([]byte("0:" + receipt.RequestSHA256))
-	if _, err := source.PublishGeneration(ctx, RunningImagePublication{
+	if _, err := source.PublishGeneration(ctx, pgcontainerimage.RunningImagePublication{
 		ProducerInstanceID: "source-instance", SourceScopeID: "source-scope",
 		SourceGenerationID: generation, CollectionFence: fence,
 		ExpectedPages: 1, ExpectedSlots: len(observations),

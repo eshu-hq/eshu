@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package containerimage_test
 
 //eshu:readiness live-postgres-readiness
 //eshu:readiness:reason #6502 disposable PostgreSQL 18 proof that a projection reading the activation epoch ahead of activation defers and retries without dead-lettering, that the released generation proceeds and acks, that a superseded generation acks as superseded, and that every epoch miss wraps the not-active sentinel; enrolled in the live-postgres-readiness runner
@@ -16,6 +16,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgcontainerimage "github.com/eshu-hq/eshu/go/internal/storage/postgres/containerimage"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -41,7 +44,7 @@ func (epochBarrierFactLoader) ListFacts(
 // and stubs the decision write: the write path is proven by the digest-v3
 // lifecycle test, while the barrier proof needs real epoch SQL semantics.
 type epochBarrierWriter struct {
-	store  ContainerImageIdentityScopeStateStore
+	store  pgcontainerimage.ContainerImageIdentityScopeStateStore
 	writes *int
 }
 
@@ -146,7 +149,7 @@ func openEpochBarrierProofDB(t *testing.T) *sql.DB {
 		postgresproof.FlavourPublicBootstrap,
 		5*time.Minute,
 		func(ctx context.Context, database *sql.DB) error {
-			return ApplyBootstrap(ctx, SQLDB{DB: database})
+			return postgres.ApplyBootstrap(ctx, postgres.SQLDB{DB: database})
 		})
 	return database
 }
@@ -181,13 +184,13 @@ func TestContainerImageIdentityEpochBarrierDefersPendingLive(t *testing.T) {
 	}()
 	insertContainerImageIdentityCutoverMarker(t, ctx, db, scopeID, genA)
 
-	store := NewContainerImageIdentityScopeStateStore(SQLDB{DB: db})
+	store := pgcontainerimage.NewContainerImageIdentityScopeStateStore(postgres.SQLDB{DB: db})
 	handler := containerimage.ContainerImageIdentityHandler{
 		FactLoader:      epochBarrierFactLoader{},
 		Writer:          epochBarrierWriter{store: store},
-		GenerationCheck: NewGenerationFreshnessCheck(SQLDB{DB: db}),
+		GenerationCheck: pgingestion.NewGenerationFreshnessCheck(postgres.SQLDB{DB: db}),
 	}
-	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+	queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, owner, time.Minute)
 	queue.RetryDelay = time.Second
 	queue.MaxAttempts = 3
 	queue.JitterFraction = 0
@@ -330,7 +333,7 @@ func TestContainerImageIdentityActivationEpochMissIsSentinelLive(t *testing.T) {
 		_, _ = db.ExecContext(ctx, `DELETE FROM ingestion_scopes WHERE scope_id = $1`, scopeID)
 	}()
 
-	store := NewContainerImageIdentityScopeStateStore(SQLDB{DB: db})
+	store := pgcontainerimage.NewContainerImageIdentityScopeStateStore(postgres.SQLDB{DB: db})
 	if epoch, err := store.ContainerImageIdentityActivationEpoch(ctx, scopeID, genA); err != nil || epoch <= 0 {
 		t.Errorf("active epoch = (%d, %v), want (positive, nil)", epoch, err)
 	}

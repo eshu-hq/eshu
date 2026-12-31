@@ -63,6 +63,11 @@ the concrete adapters stay here.
   migration 495's partial index over its consumed kinds, never a
   per-generation keyset sweep. `Truncated` is true only if the last
   pass finds anchors never queried; else it expanded fully (`false`).
+- `containerimage` leaf (`go/internal/storage/postgres/containerimage`) — owns
+  `ContainerImageIdentity{ScopeStateStore,HeldSupportStore,ClaimedExecer,Beginner,CutoverStore}`,
+  `CutoverSchemaSQL`, `Probe{IdentityEpoch,ContainerIdentityEpoch}`,
+  `LoadIdentityFactsWithEpochSnapshot`, `RunningImage{SourceStore,ManifestSHA256}`,
+  and `ListRunningScannerImageFactsPage`.
 - `ListActiveCICDWorkflowImageFacts` — owner-bounded active Git workflow-image
   evidence for CI run correlation. It joins canonical repository IDs through
   `ingestion_scopes.partition_key`, accepts active repository and

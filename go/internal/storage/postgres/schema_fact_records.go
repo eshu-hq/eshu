@@ -3,10 +3,14 @@
 
 package postgres
 
+import (
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/containerimage"
+)
+
 // Keep the leading "": it marks this concatenation as a string for the
 // mutation gate (tools/go-mutate isStringish), which reads syntax only;
 // without it every + here becomes an unbuildable, INVALID - mutant.
-const factRecordSchemaSQL = "" + factRecordBaseSchemaSQL + documentationFactRecordReadIndexesSQL + factRecordReadIndexesSQL + terraformBackendsFactRecordReadIndexesSQL + terraformBackendsOuterLegFactRecordReadIndexesSQL + crossplaneXRDFactRecordReadIndexesSQL + vulnerabilityFactRecordReadIndexesSQL + incidentFactRecordReadIndexesSQL + incidentRuntimeFactRecordReadIndexesSQL + incidentWorkItemFactRecordReadIndexesSQL + codeFlowFactRecordReadIndexesSQL + containerImageIdentityCutoverSchemaSQL + supplyChainImpactFactRecordReadIndexesSQL + SecretsIAMTrustChainFactRecordReadIndexesSQL + terraformRemoteStateReadersFactRecordReadIndexesSQL
+const factRecordSchemaSQL = "" + factRecordBaseSchemaSQL + documentationFactRecordReadIndexesSQL + factRecordReadIndexesSQL + terraformBackendsFactRecordReadIndexesSQL + terraformBackendsOuterLegFactRecordReadIndexesSQL + crossplaneXRDFactRecordReadIndexesSQL + vulnerabilityFactRecordReadIndexesSQL + incidentFactRecordReadIndexesSQL + incidentRuntimeFactRecordReadIndexesSQL + incidentWorkItemFactRecordReadIndexesSQL + codeFlowFactRecordReadIndexesSQL + containerimage.CutoverSchemaSQL + supplyChainImpactFactRecordReadIndexesSQL + SecretsIAMTrustChainFactRecordReadIndexesSQL + terraformRemoteStateReadersFactRecordReadIndexesSQL
 
 const factRecordBaseSchemaSQL = `
 CREATE TABLE IF NOT EXISTS fact_records (

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package containerimage
 
 import (
 	"context"
 	"fmt"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
@@ -51,18 +52,19 @@ LIMIT $2
 // runtime evidence from enabled producers. The caller uses the last FactID as
 // the next cursor and wraps after an empty page; it never infers a digest from
 // a tag-only reference.
-func (s FactStore) ListRunningScannerImageFactsPage(
+func ListRunningScannerImageFactsPage(
 	ctx context.Context,
+	database db.Queryer,
 	afterFactID string,
 	limit int,
 ) ([]facts.Envelope, error) {
-	if s.database == nil {
+	if database == nil {
 		return nil, fmt.Errorf("running scanner image facts require database")
 	}
 	if limit <= 0 || limit > maxRunningScannerFactPage {
 		return nil, fmt.Errorf("running scanner image fact page limit must be between 1 and %d", maxRunningScannerFactPage)
 	}
-	rows, err := s.database.QueryContext(ctx, runningScannerImageFactsPageQuery, afterFactID, limit)
+	rows, err := database.QueryContext(ctx, runningScannerImageFactsPageQuery, afterFactID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("read running scanner image facts: %w", err)
 	}

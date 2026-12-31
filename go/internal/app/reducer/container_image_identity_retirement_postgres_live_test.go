@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgcontainerimage "github.com/eshu-hq/eshu/go/internal/storage/postgres/containerimage"
 )
 
 const (
@@ -91,15 +92,15 @@ func TestContainerImageIdentityRetirementProductionPathLive(t *testing.T) {
 		t.Fatalf("seed repository facts: %v", err)
 	}
 
-	cutoverStore := postgres.NewContainerImageIdentityCutoverStore(storeDB)
+	cutoverStore := pgcontainerimage.NewContainerImageIdentityCutoverStore(storeDB)
 	seedRetirementLiveScopeState(t, ctx, db, retirementLiveRepoScope, retirementLiveRepoGen)
 	writer := identity.PostgresContainerImageIdentityWriter{
 		DB:                  storeDB,
-		ActivationLookup:    postgres.NewContainerImageIdentityScopeStateStore(storeDB),
+		ActivationLookup:    pgcontainerimage.NewContainerImageIdentityScopeStateStore(storeDB),
 		CutoverLookup:       cutoverStore,
 		LegacyCleanupLookup: cutoverStore,
-		ClaimedExecer:       postgres.ContainerImageIdentityClaimedExecer{DB: storeDB},
-		Beginner: postgres.ContainerImageIdentityBeginner{
+		ClaimedExecer:       pgcontainerimage.ContainerImageIdentityClaimedExecer{DB: storeDB},
+		Beginner: pgcontainerimage.ContainerImageIdentityBeginner{
 			Beginner: storeDB,
 		},
 	}

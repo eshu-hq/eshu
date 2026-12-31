@@ -11,7 +11,7 @@ import (
 
 	containerimage "github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgcontainerimage "github.com/eshu-hq/eshu/go/internal/storage/postgres/containerimage"
 	containerimageretention "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/containerimage"
 )
 
@@ -61,9 +61,9 @@ func (f *liveFixture) finishWorkItem(t *testing.T, intentID string) {
 
 func (f *liveFixture) newSupportWriter() containerimage.PostgresContainerImageIdentitySupportWriter {
 	return containerimage.PostgresContainerImageIdentitySupportWriter{
-		ActivationLookup:  postgres.NewContainerImageIdentityScopeStateStore(f.database),
-		HeldSupportLoader: postgres.NewContainerImageIdentityHeldSupportStore(f.database),
-		ClaimedExecer:     postgres.ContainerImageIdentityClaimedExecer{DB: f.database},
+		ActivationLookup:  pgcontainerimage.NewContainerImageIdentityScopeStateStore(f.database),
+		HeldSupportLoader: pgcontainerimage.NewContainerImageIdentityHeldSupportStore(f.database),
+		ClaimedExecer:     pgcontainerimage.ContainerImageIdentityClaimedExecer{DB: f.database},
 	}
 }
 

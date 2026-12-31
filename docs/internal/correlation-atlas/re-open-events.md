@@ -82,7 +82,7 @@ same shape (`storage/postgres/ingestion/deployment_mapping_reopen.go`,
 `storage/postgres/ingestion/code_import_reopen.go`).
 
 `kubernetes_correlation_materialization` and `kubernetes_topology_materialization`
-use the epoch gate (`storage/postgres/container_identity_reopen_gate.go`, one
+use the epoch gate (`storage/postgres/containerimage/reopen_gate.go`, one
 epoch row per work item), not a fingerprint. The partition-scoped targeted pass
 and the relationship backstop list both through the same gated query, so they
 never re-open an item the whole pass would leave succeeded.

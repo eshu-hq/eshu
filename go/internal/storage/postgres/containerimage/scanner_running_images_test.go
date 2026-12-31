@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package containerimage
 
 import (
-	"context"
 	"testing"
 	"time"
 )
 
 func TestListRunningScannerImageFactsExcludesDisabledAndPagesLive(t *testing.T) {
-	database, _ := openWorkflowControlIntegrationStore(t)
-	reader := NewFactStore(SQLDB{DB: database})
-	ctx := context.Background()
+	database, ctx := openRunningScannerIntegrationDB(t)
 	now := time.Now().UTC()
 	for _, row := range []struct {
 		id      string
@@ -42,11 +39,11 @@ func TestListRunningScannerImageFactsExcludesDisabledAndPagesLive(t *testing.T) 
 			t.Fatal(err)
 		}
 	}
-	page, err := reader.ListRunningScannerImageFactsPage(ctx, "", 1)
+	page, err := ListRunningScannerImageFactsPage(ctx, liveSQLDB{DB: database}, "", 1)
 	if err != nil || len(page) != 1 || page[0].FactID != "fact-source-enabled" {
 		t.Fatalf("first page = %+v, %v", page, err)
 	}
-	page, err = reader.ListRunningScannerImageFactsPage(ctx, page[0].FactID, 1)
+	page, err = ListRunningScannerImageFactsPage(ctx, liveSQLDB{DB: database}, page[0].FactID, 1)
 	if err != nil || len(page) != 0 {
 		t.Fatalf("second page = %+v, %v; want empty", page, err)
 	}
