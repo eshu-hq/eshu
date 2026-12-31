@@ -498,3 +498,121 @@ func TestValidateRowToken(t *testing.T) {
 		t.Fatal("ValidateRowToken(unsafe chars) = nil, want error")
 	}
 }
+
+func TestGenericEdgeWriterRowProvFastPathGuards(t *testing.T) {
+	t.Parallel()
+
+	prov := Provenance{
+		ScopeID:        "scope-1",
+		GenerationID:   "gen-batch",
+		EvidenceSource: "reducer/test",
+		TruthLevel:     TruthLevelExact,
+		RulePack:       "pack-batch",
+	}
+
+	cases := []struct {
+		name string
+		spec EdgeWriteSpec
+		row  map[string]any
+	}{
+		{
+			name: "property name overlaps source endpoint key",
+			spec: EdgeWriteSpec{
+				SourceLabel:        "CloudResource",
+				TargetLabel:        "CloudResource",
+				SourceIdentityKeys: []string{"uid"},
+				TargetIdentityKeys: []string{"uid"},
+				EdgeType:           string(edgetype.UsesProfile),
+				Properties:         []string{"source_uid"},
+			},
+			row: map[string]any{
+				"source_uid": "src-1",
+				"target_uid": "dst-1",
+				"rule_pack":  "override",
+			},
+		},
+		{
+			name: "source and target share row key",
+			spec: EdgeWriteSpec{
+				SourceLabel:        "CloudResource",
+				TargetLabel:        "CloudResource",
+				SourceIdentityKeys: []string{"uid"},
+				TargetIdentityKeys: []string{"uid"},
+				SourceRowKeys:      []string{"k"},
+				TargetRowKeys:      []string{"k"},
+				EdgeType:           string(edgetype.UsesProfile),
+			},
+			row: map[string]any{
+				"k":         "same-1",
+				"rule_pack": "override",
+			},
+		},
+		{
+			name: "endpoint row key named after optional provenance field",
+			spec: EdgeWriteSpec{
+				SourceLabel:        "CloudResource",
+				TargetLabel:        "CloudResource",
+				SourceIdentityKeys: []string{"uid"},
+				TargetIdentityKeys: []string{"uid"},
+				SourceRowKeys:      []string{"rule_pack"},
+				EdgeType:           string(edgetype.UsesProfile),
+			},
+			row: map[string]any{
+				"rule_pack":  "override",
+				"target_uid": "dst-1",
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			exec := &recordingExecutor{}
+			w := NewGenericEdgeWriter(exec, 100)
+			if err := w.WriteEdges(context.Background(), tc.spec, []map[string]any{tc.row}, prov); err != nil {
+				t.Fatalf("WriteEdges(%s) error = %v", tc.name, err)
+			}
+			if len(exec.calls) != 1 {
+				t.Fatalf("len(calls) = %d, want 1", len(exec.calls))
+			}
+			cypher := exec.calls[0].Cypher
+			if !strings.Contains(cypher, "rel.rule_pack = row.rule_pack") {
+				t.Fatalf("Cypher = %s, want per-row provenance promotion with rel.rule_pack = row.rule_pack", cypher)
+			}
+			rows := exec.calls[0].Parameters["rows"].([]map[string]any)
+			if got := rows[0]["rule_pack"]; got != "override" {
+				t.Fatalf("rows[0][rule_pack] = %v, want override", got)
+			}
+		})
+	}
+
+	t.Run("batch generation_id wins without promoting to per-row provenance", func(t *testing.T) {
+		t.Parallel()
+		exec := &recordingExecutor{}
+		w := NewGenericEdgeWriter(exec, 100)
+		spec := EdgeWriteSpec{
+			SourceLabel:        "CloudResource",
+			TargetLabel:        "CloudResource",
+			SourceIdentityKeys: []string{"uid"},
+			TargetIdentityKeys: []string{"uid"},
+			EdgeType:           string(edgetype.UsesProfile),
+		}
+		err := w.WriteEdges(context.Background(), spec, []map[string]any{{
+			"source_uid":    "src-1",
+			"target_uid":    "dst-1",
+			"generation_id": "gen-row-ignored",
+		}}, prov)
+		if err != nil {
+			t.Fatalf("WriteEdges() error = %v", err)
+		}
+		if len(exec.calls) != 1 {
+			t.Fatalf("len(calls) = %d, want 1", len(exec.calls))
+		}
+		if !strings.Contains(exec.calls[0].Cypher, "rel.generation_id = $generation_id") {
+			t.Fatalf("Cypher = %s, want batch provenance mode rel.generation_id = $generation_id", exec.calls[0].Cypher)
+		}
+		if got := exec.calls[0].Parameters["generation_id"]; got != "gen-batch" {
+			t.Fatalf("Parameters[generation_id] = %v, want gen-batch", got)
+		}
+	})
+}
