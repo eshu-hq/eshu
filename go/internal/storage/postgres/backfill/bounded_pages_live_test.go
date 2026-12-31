@@ -90,6 +90,7 @@ SELECT 'noise-fact-' || LPAD(g::text, 6, '0'), 'git:scope-bounds-b', 'gen-bounds
 FROM generate_series(1, 50) g`, at); err != nil {
 		t.Fatalf("seed noise facts: %v", err)
 	}
+	refreshCandidateKeysForSeededFacts(t, ctx, database)
 	return at
 }
 

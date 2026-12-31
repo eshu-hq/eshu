@@ -240,29 +240,23 @@ func isNonEmptyObjectSlice(value any) bool {
 // scanRelationshipReferenceMarkers walks the fact's own payload once and
 // sets the five unconditional-marker bits to the semantic equivalent of the
 // jsonb-print substrings the $1 LIKE arm matches: any string value or map key
-// containing the marker text, or the key-shaped equivalent (a
-// case-insensitive artifact_type key with value 'argocd', a non-empty
-// object-first array under the bucket keys). Handles both JSONB-decoded shapes
+// containing `kind: application`, and the key-shaped equivalent of the
+// quote-bearing markers (a case-insensitive artifact_type key with value
+// 'argocd', a non-empty object-first array under the bucket keys). A string
+// that only quotes a quote-bearing marker is not a match, because jsonb text
+// escapes those quotes. Handles both JSONB-decoded shapes
 // ([]any, map[string]any) and in-memory typed shapes ([]string,
 // map[string]string, []map[string]any) so live ingest writes match
 // lower(payload::text) LIKE ANY(...) prior to JSONB round-trip.
 func scanRelationshipReferenceMarkers(payload map[string]any, row *RelationshipReferenceCandidateKeyRow) {
+	// Only the quote-free marker is a text match. jsonb text escapes the
+	// quotes inside a string value or key, so the four quote-bearing markers
+	// (`"artifact_type": "argocd"` and the three `"<bucket>": [{` shapes) can
+	// only match through the real key and shape, which walkValue handles. A
+	// string that merely quotes that text must not set the bit (#13722).
 	checkString := func(s string) {
-		lowered := strings.ToLower(s)
-		if strings.Contains(lowered, "kind: application") {
+		if strings.Contains(strings.ToLower(s), "kind: application") {
 			row.UMKindApplication = true
-		}
-		if strings.Contains(lowered, `"artifact_type": "argocd"`) {
-			row.UMArtifactArgoCD = true
-		}
-		if strings.Contains(lowered, `"argocd_applications": [{`) {
-			row.UMArgoCDApplications = true
-		}
-		if strings.Contains(lowered, `"argocd_applicationsets": [{`) {
-			row.UMArgoCDApplicationsets = true
-		}
-		if strings.Contains(lowered, `"flux_git_repositories": [{`) {
-			row.UMFluxGitRepositories = true
 		}
 	}
 	walkValue := func(key string, value any) {

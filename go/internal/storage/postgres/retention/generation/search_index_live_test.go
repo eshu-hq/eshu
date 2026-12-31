@@ -186,6 +186,54 @@ func TestGenerationRetentionAdmitSkipsAGenerationWhoseLockIsHeldLive(t *testing.
 	testfixtures.SeedSupersededGeneration(t, ctx, database, scopeID, freeID, now.Add(-11*24*time.Hour))
 	testfixtures.SeedSupersededGeneration(t, ctx, database, scopeID, heldID, now.Add(-10*24*time.Hour))
 
+	// The pre-delete drains both generations first; only then does another
+	// session take heldID's lock, so admit sees a drained generation whose
+	// lock is busy (advisory_lock_busy), not an undrained one.
+	admission, err := generation.PredeleteSearchIndexForTest(ctx, testfixtures.DB{Database: database}, scopeID, freeID, heldID)
+	if err != nil {
+		t.Fatalf("pre-delete pass error = %v", err)
+	}
+	holder, err := testfixtures.DB{Database: database}.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin holder: %v", err)
+	}
+	defer func() { _ = holder.Rollback() }()
+	if locked, err := indexretention.TryLockGenerations(ctx, holder, []string{heldID}); err != nil || !locked[heldID] {
+		t.Fatalf("holder lock = %v, %v", locked, err)
+	}
+
+	tx, err := testfixtures.DB{Database: database}.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin prune transaction: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	admitted, chunkTargetKept, skipped, err := admission.Admit(ctx, tx)
+	if err != nil {
+		t.Fatalf("admit error = %v", err)
+	}
+	if len(admitted) != 1 || admitted[0] != freeID || chunkTargetKept {
+		t.Fatalf("admitted = %v, want only %s", admitted, freeID)
+	}
+	if skipped[generation.SearchIndexLockBusySkippedReason] != 1 {
+		t.Fatalf("Skipped = %v, want one advisory_lock_busy", skipped)
+	}
+}
+
+// TestGenerationRetentionPruneLeavesAGenerationWhoseLockIsHeldBeforeThePassLive
+// is the end-to-end counterpart: another session already holds heldID's
+// advisory lock when the pass starts, so the pre-delete cannot drain it and
+// the pass skips it as search_index_undrained while pruning the free
+// generation (#7427 D4).
+func TestGenerationRetentionPruneLeavesAGenerationWhoseLockIsHeldBeforeThePassLive(t *testing.T) {
+	bridgeRetentionFamilyDSN(t)
+	database, ctx := openGenerationRetentionMigratedSchema(t)
+	now := time.Now().UTC()
+	scopeID := "scope-7427e-" + now.Format("150405.000000000")
+	freeID, heldID := scopeID+"-free", scopeID+"-held"
+	testfixtures.SeedScope(t, ctx, database, scopeID)
+	testfixtures.SeedSupersededGeneration(t, ctx, database, scopeID, freeID, now.Add(-11*24*time.Hour))
+	testfixtures.SeedSupersededGeneration(t, ctx, database, scopeID, heldID, now.Add(-10*24*time.Hour))
+
 	holder, err := testfixtures.DB{Database: database}.Begin(ctx)
 	if err != nil {
 		t.Fatalf("begin holder: %v", err)
@@ -204,8 +252,8 @@ func TestGenerationRetentionAdmitSkipsAGenerationWhoseLockIsHeldLive(t *testing.
 	if result.GenerationsPruned != 1 {
 		t.Fatalf("GenerationsPruned = %d, want 1 (only the unlocked generation)", result.GenerationsPruned)
 	}
-	if result.Skipped[generation.SearchIndexLockBusySkippedReason] != 1 {
-		t.Fatalf("Skipped = %v, want one advisory_lock_busy", result.Skipped)
+	if result.Skipped[generation.SearchIndexUndrainedSkippedReason] != 1 {
+		t.Fatalf("Skipped = %v, want one search_index_undrained", result.Skipped)
 	}
 	if remaining := remainingScopeGenerations(t, ctx, database, []string{freeID, heldID}); remaining[freeID] || !remaining[heldID] {
 		t.Fatalf("remaining = %v, want only %s pruned", remaining, freeID)

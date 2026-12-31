@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	indexretention "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention"
 )
 
 // Test-only seam for the external (package generation_test) live proofs.
@@ -116,3 +117,45 @@ var RequireGuardedTablesVisible10512ForTest = requireGuardedTablesVisible10512
 // RetentionTestScopesForTest returns n copies of scopeID for the countRows
 // probes. Var alias, no wrapper body.
 var RetentionTestScopesForTest = retentionTestScopes
+
+// SearchIndexAdmissionForTest carries a drained search-index pre-delete pass
+// and the candidates it ran over, so an external proof can run the prune
+// transaction's admit step on its own. The pass and result stay private.
+type SearchIndexAdmissionForTest struct {
+	searchIndex *generationRetentionSearchIndex
+	candidates  []Candidate
+}
+
+// PredeleteSearchIndexForTest drains the search index rows of the named
+// generations with an unbounded pass, the state the prune transaction's
+// admit step reads. It runs before any advisory lock is held, which the
+// full PruneSupersededGenerations path cannot do for a generation another
+// session already locks (that generation is then search_index_undrained).
+func PredeleteSearchIndexForTest(ctx context.Context, beginner db.Beginner, scopeID string, generationIDs ...string) (*SearchIndexAdmissionForTest, error) {
+	generations := make([]indexretention.Generation, 0, len(generationIDs))
+	candidates := make([]Candidate, 0, len(generationIDs))
+	for _, id := range generationIDs {
+		generations = append(generations, indexretention.Generation{ScopeID: scopeID, GenerationID: id})
+		candidates = append(candidates, Candidate{ScopeID: scopeID, GenerationID: id})
+	}
+	pass := indexretention.NewPass(1<<40, time.Time{}, nil)
+	if err := pass.Run(ctx, beginner, generations); err != nil {
+		return nil, err
+	}
+	return &SearchIndexAdmissionForTest{
+		searchIndex: &generationRetentionSearchIndex{pass: pass},
+		candidates:  candidates,
+	}, nil
+}
+
+// Admit runs the admit step inside tx and returns the admitted generation
+// IDs, whether a chunk target survived (always nil input here), and the
+// per-reason skip counts.
+func (a *SearchIndexAdmissionForTest) Admit(ctx context.Context, tx db.Transaction) (admitted []string, chunkTargetKept bool, skipped map[string]int, err error) {
+	result := newGenerationRetentionResult()
+	kept, chunkTarget, err := a.searchIndex.admit(ctx, tx, a.candidates, nil, &result)
+	for _, candidate := range kept {
+		admitted = append(admitted, candidate.GenerationID)
+	}
+	return admitted, chunkTarget != nil, result.Skipped, err
+}

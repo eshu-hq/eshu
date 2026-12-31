@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
@@ -64,7 +65,7 @@ func (l *pythonFoldPagerLoader) FoldPythonReachabilityFiles(
 	generationID string,
 	payloadKey string,
 	payloadValues []string,
-	fold *FileReachabilityFold,
+	fold contractsupply.FileFoldSnapshot,
 ) (int, int64, error) {
 	l.foldCalls = append(l.foldCalls, pythonFoldCall{
 		scopeID: scopeID, generationID: generationID, payloadKey: payloadKey,
@@ -87,7 +88,11 @@ func (l *pythonFoldPagerLoader) FoldPythonReachabilityFiles(
 				return 0, 0, err
 			}
 			bytes += int64(len(raw))
-			if fold.Add(envelope) {
+			added, err := facts.FoldAdd(fold, envelope)
+			if err != nil {
+				return 0, 0, err
+			}
+			if added {
 				files++
 			}
 		}

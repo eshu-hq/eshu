@@ -172,3 +172,45 @@ func TestDeriveRelationshipReferenceCandidateKeyRowErrorsReturnFalseAndWrapCause
 		t.Fatalf("DeriveRelationshipReferenceCandidateKeyRow(overflowToken) error = %q, want token extraction context", err.Error())
 	}
 }
+
+// TestScanRelationshipReferenceMarkersIgnoresQuotedMarkerText pins the
+// equivalence the derivation claims with the legacy lower(payload::text) LIKE
+// arm: jsonb text escapes the quotes inside a string value or key, so marker
+// text that carries a quote can only match through the real key and shape
+// (the structural arm). A string that merely quotes the text must not set the
+// bit, or the keyed loader admits rows the legacy predicate never selected
+// (#13722). The quote-free `kind: application` marker stays a text match.
+func TestScanRelationshipReferenceMarkersIgnoresQuotedMarkerText(t *testing.T) {
+	t.Parallel()
+
+	quoted := map[string]any{
+		"as_value": `{"argocd_applications": [{"name": "sample"}], "argocd_applicationsets": [{"name": "sample"}]}`,
+		"source":   `"flux_git_repositories": [{"url": "x"}] "artifact_type": "argocd"`,
+		"nested":   map[string]string{`"argocd_applications": [{`: "v"},
+		"list":     []string{`"artifact_type": "argocd"`},
+		"raw":      json.RawMessage(`{"k":"\"argocd_applicationsets\": [{"}`),
+		// Empty buckets stay unflagged, as before.
+		"argocd_applications": nil,
+	}
+	var row RelationshipReferenceCandidateKeyRow
+	scanRelationshipReferenceMarkers(quoted, &row)
+	if row.UMArtifactArgoCD || row.UMArgoCDApplications || row.UMArgoCDApplicationsets || row.UMFluxGitRepositories || row.UMKindApplication {
+		t.Fatalf("quoted marker text set marker bits: %+v", row)
+	}
+
+	structural := map[string]any{
+		"artifact_type": "ArgoCD",
+		"parsed_file_data": map[string]any{
+			"argocd_applications":    []any{map[string]any{"name": "a"}},
+			"argocd_applicationsets": []any{map[string]any{"name": "s"}},
+			"flux_git_repositories":  []any{map[string]any{"url": "u"}},
+		},
+		"content": "apiVersion: argoproj.io/v1alpha1\nkind: Application\n",
+	}
+	var positive RelationshipReferenceCandidateKeyRow
+	scanRelationshipReferenceMarkers(structural, &positive)
+	if !positive.UMArtifactArgoCD || !positive.UMArgoCDApplications || !positive.UMArgoCDApplicationsets ||
+		!positive.UMFluxGitRepositories || !positive.UMKindApplication {
+		t.Fatalf("structural markers lost: %+v", positive)
+	}
+}

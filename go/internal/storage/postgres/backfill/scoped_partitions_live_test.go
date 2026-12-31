@@ -29,6 +29,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -501,7 +502,7 @@ func TestBackfillScopeKindFilterAndArgoCDConfigScopeLiveProof(t *testing.T) {
 	}, checkArgoCD)
 
 	// 3. Anchor-scoped load: populate relationship_reference_candidate_keys v3
-	// through the production FactStore writer, prove parity vs legacy unscoped
+	// through the production key refresher, prove parity vs legacy unscoped
 	// query, and verify keyed GIN index plans on BOTH FirstPage and CursorPage
 	// under BOTH custom and generic plans after #12920 retired
 	// fact_records_anchor_payload_trgm_idx.
@@ -534,11 +535,13 @@ ORDER BY fact.fact_id ASC`)
 		t.Fatalf("iterate relationship facts: %v", err)
 	}
 	_ = keyRows.Close()
-	factStore := postgres.NewFactStore(postgres.SQLDB{DB: database})
+	// The sidecar is written at fact-commit time by the ingestion store through
+	// factkeys.RefreshRelationshipReferenceCandidateKeys; FactStore.UpsertFacts
+	// never wrote it. Run the production refresher over the loaded envelopes.
 	for start := 0; start < len(relEnvelopes); start += 500 {
 		end := min(start+500, len(relEnvelopes))
-		if err := factStore.UpsertFacts(ctx, relEnvelopes[start:end]); err != nil {
-			t.Fatalf("UpsertFacts[%d:%d] for v3 candidate keys: %v", start, end, err)
+		if err := factkeys.RefreshRelationshipReferenceCandidateKeys(ctx, postgres.SQLDB{DB: database}, relEnvelopes[start:end]); err != nil {
+			t.Fatalf("RefreshRelationshipReferenceCandidateKeys[%d:%d]: %v", start, end, err)
 		}
 	}
 	if _, err := database.ExecContext(ctx, `ANALYZE relationship_reference_candidate_keys`); err != nil {

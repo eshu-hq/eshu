@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -14,6 +15,24 @@ import (
 // staleGate11234Runs is the number of measured runs per cell
 // (arbiter-11234-accept decision 3: six runs, minimum time).
 const staleGate11234Runs = 6
+
+// staleGate11234FairTail is the acceptance cuts' tail. Beyond the stale count
+// it reads active_reducer_work once, as the real claim's base CTE does, so the
+// shipped gate (which reads that scan) and the frozen pre-#11234 gate (which
+// scans fact_work_items itself and never touches it) pay for the same shared
+// work. Without the read the pre cut skips a scan the shipped cut executes,
+// and a strict time bar compares unequal work (#13722).
+const staleGate11234FairTail = "\nSELECT (SELECT count(*) FROM active_reducer_work) + (SELECT count(*) FROM stale_reducer_candidates WHERE ($1::timestamptz IS NULL OR $1::timestamptz IS NOT NULL))"
+
+// staleGate11234FairCut rewrites a chain cut's tail to staleGate11234FairTail,
+// failing unless the cut ends in the base tail exactly once.
+func staleGate11234FairCut(t testing.TB, cut string) string {
+	t.Helper()
+	if n := strings.Count(cut, staleGate11234CutTail); n != 1 || !strings.HasSuffix(cut, staleGate11234CutTail) {
+		t.Fatalf("chain cut carries the base tail %d times (suffix=%v), want once at the end", n, strings.HasSuffix(cut, staleGate11234CutTail))
+	}
+	return strings.TrimSuffix(cut, staleGate11234CutTail) + staleGate11234FairTail
+}
 
 // staleGate11234Best runs the chain cut once to warm the cache, then
 // staleGate11234Runs times, and returns the minimum execution time and the
@@ -50,12 +69,18 @@ func staleGate11234Best(ctx context.Context, t testing.TB, conn *sql.Conn, query
 // gain; the 10,000 cells also hold the pin's loop and rescan bounds. With
 // no statistics it reads at most 1.25 times the buffers, because there the
 // pre-#11234 text is either catastrophic or cheap in buffers and slow in
-// CPU, so time ranks the two texts. Figures are logged for the evidence
+// CPU, so time ranks the two texts. Which regime the no-statistics cells hit
+// depends on the planner state the bootstrap leaves on the untouched tables
+// (the squashed baseline leaves them at reltuples -1, where the pre text is
+// cheap; the pre-squash bootstrap left reltuples 1, where it was
+// catastrophic), so both cuts end in staleGate11234FairTail and pay for the
+// same shared active_reducer_work scan. Figures are logged for the evidence
 // note. Operator-gated like the other #11234 live proofs.
 func TestStaleGate11234AcceptanceLive(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Minute)
 	defer cancel()
-	preCut := staleGate11234SwapGate(t, staleGate11234ChainCut(), staleGate11234PreGate(t))
+	preCut := staleGate11234FairCut(t, staleGate11234SwapGate(t, staleGate11234ChainCut(), staleGate11234PreGate(t)))
+	shippedCut := staleGate11234FairCut(t, staleGate11234ChainCut())
 	for _, noStats := range []bool{false, true} {
 		for _, staleRows := range []int{0, 200, 2000, 10000} {
 			if noStats && staleRows > 2000 {
@@ -77,7 +102,7 @@ func TestStaleGate11234AcceptanceLive(t *testing.T) {
 				}
 				for _, domains := range []any{nil, staleGate11234Domains[:2]} {
 					preMS, preBuffers, _ := staleGate11234Best(ctx, t, sqlConn, preCut, domains)
-					gotMS, gotBuffers, plan := staleGate11234Best(ctx, t, sqlConn, staleGate11234ChainCut(), domains)
+					gotMS, gotBuffers, plan := staleGate11234Best(ctx, t, sqlConn, shippedCut, domains)
 					t.Logf("%s domains=%v pre: %.1f ms %d buffers; shipped: %.1f ms %d buffers (ingestion_scopes loops=%d buffers=%d, max index loops=%d, max rescans=%d)",
 						name, domains != nil, preMS, preBuffers, gotMS, gotBuffers, plan.scopeLoops, plan.scopeBuffers, plan.maxIndexLoops, plan.maxRescanLoops)
 					if gotMS > preMS {

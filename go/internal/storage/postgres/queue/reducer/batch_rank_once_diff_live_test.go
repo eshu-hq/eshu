@@ -140,6 +140,21 @@ func TestClaimBatchRankOnceRewriteMatchesPreRewriteCandidateSetAndOrder(t *testi
 			onlyInOld, onlyInNew, oldIDs, newIDs,
 		)
 	}
+	// #11916 intentionally narrowed which rows count as fairness peers: a
+	// pending sibling fenced by an expired claimed holder on its conflict key
+	// stays out of candidate AND out of the domain fair rank, while the frozen
+	// OLD query still counts it as a peer. Set equality above already covers
+	// that edge; terminalize the fenced sibling so the ORDER comparison below
+	// runs on rows whose rank both queries compute the same way.
+	if _, err := db.ExecContext(ctx,
+		`UPDATE fact_work_items SET status = 'succeeded' WHERE work_item_id = 'diff-expired-older-pending'`); err != nil {
+		t.Fatalf("terminalize fenced sibling: %v", err)
+	}
+	oldIDs = queryCandidateWorkItemIDs(t, ctx, db, oldReducerBatchCandidateSelectQuery, oldArgs)
+	newIDs = queryCandidateWorkItemIDs(t, ctx, db, newReducerBatchCandidateSelectQuery, newArgs)
+	if onlyInOld, onlyInNew := diffStringSlices(oldIDs, newIDs), diffStringSlices(newIDs, oldIDs); len(onlyInOld) != 0 || len(onlyInNew) != 0 {
+		t.Fatalf("candidate set diverges after the fenced sibling is terminal: only in OLD = %v, only in NEW = %v", onlyInOld, onlyInNew)
+	}
 	// #10865 intentionally reorders: expired holds float first. The new
 	// order must be the old order stable-partitioned by the expired set at
 	// the query clock — same membership, same relative order within each

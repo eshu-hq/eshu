@@ -246,9 +246,7 @@ FROM (SELECT 'CVE-2024-' || lpad(g::text, 5, '0') AS cve FROM generate_series(0,
 // the table statistics for the no-statistics control arm.
 func nvdWidenDropStats(t *testing.T, ctx context.Context, database *sql.DB) {
 	t.Helper()
-	if _, err := database.ExecContext(ctx, "DROP STATISTICS IF EXISTS "+cveStatsObjectName); err != nil {
-		t.Fatalf("drop cve_id statistics object: %v", err)
-	}
+	dropCVEStatsObjects(t, ctx, database)
 	if _, err := database.ExecContext(ctx, "ANALYZE fact_records"); err != nil {
 		t.Fatalf("analyze after drop: %v", err)
 	}

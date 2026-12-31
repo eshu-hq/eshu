@@ -79,14 +79,15 @@ func supplyChainImpactFixtureIdentity(t *testing.T, ctx context.Context, databas
 	t.Helper()
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO supply_chain_impact_identity_stub (
-  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
 )
 SELECT
   'reducer_container_image_identity_support:' || encode(convert_to($1, 'UTF8'), 'hex') || ':' ||
     encode(convert_to(lpad(n::text, 6, '0'), 'UTF8'), 'hex') || ':' || md5(n::text) || md5(n::text || 'x'),
-  $1, $2, 'reducer_container_image_identity', 'stable:identity:' || n, '1.0.0', 'synthetic', 1,
+  $1, $2, 'reducer_container_image_identity', fact_domain_family('reducer_container_image_identity'),
+  'stable:identity:' || n, '1.0.0', 'synthetic', 1,
   'reported', 'synthetic', 'source:identity:' || n, '2026-10-23T12:00:00Z',
   '2026-10-23T12:00:00Z', FALSE, jsonb_build_object('ordinal', n)
 FROM generate_series(1, $3::integer) AS n`, scopeID, generationID, count); err != nil {
@@ -232,7 +233,13 @@ SELECT format('bulk:%s:%s', $1::text, lpad(n::text, 6, '0')),
   format('git:scaled:%s', lpad((n % $3::integer + 1)::text, 4, '0')),
   format('gen:scaled:%s:%s', lpad((n % $3::integer + 1)::text, 4, '0'), CASE WHEN n % 2 = 0 THEN 'active' ELSE 'old' END),
   $1::text, fact_domain_family($1::text), format('stable:bulk:%s:%s', $1::text, n), '1.0.0', 'synthetic', 1, 'reported', 'synthetic',
-  format('source:bulk:%s:%s', $1::text, n), '2026-10-23T12:00:00Z', '2026-10-23T12:00:00Z',
+  format('source:bulk:%s:%s', $1::text, n),
+  -- A distinct observed_at per row, as a real collector writes it. One shared
+  -- value lets btree deduplication collapse every (scope_id, generation_id,
+  -- fact_kind, observed_at) leaf index to a fraction of its production size,
+  -- which prices the partial anchors above the generic leaf index they are
+  -- built to beat (#13647 partition cutover, #13722).
+  '2026-10-23T12:00:00Z'::timestamptz + make_interval(secs => n), '2026-10-23T12:00:00Z',
   CASE WHEN $1::text = 'vulnerability.suppression'
     THEN jsonb_build_object('scope', jsonb_build_object('cve_id', format('cve-1999-%s', n)))
     ELSE (SELECT jsonb_object_agg(key, format('bulk-%s-%s', key, n)) FROM unnest($4::text[]) AS key)

@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -334,6 +335,9 @@ func TestFlaggedRetryClaimRunsFullPassLive(t *testing.T) {
 	}
 }
 
+// quotedLiteralPattern matches one single-quoted SQL literal in a plan line.
+var quotedLiteralPattern = regexp.MustCompile(`'[^']*'`)
+
 // TestFailRetryExplainNoPlanRegressionLive explains the shipped retry and
 // fail UPDATEs (flagged and unflagged binds) and requires the same key probe
 // on both arms: the SET lists grew, but the WHERE fences did not move, so
@@ -401,6 +405,10 @@ func TestFailRetryExplainNoPlanRegressionLive(t *testing.T) {
 			if i := strings.Index(line, "  ("); i >= 0 {
 				line = line[:i]
 			}
+			// An EXPLAIN with bound arguments inlines the probed work_item_id
+			// into Index Cond; the flagged and plain rows carry different
+			// ids, so compare the condition's shape, not its literals.
+			line = quotedLiteralPattern.ReplaceAllString(line, "'?'")
 			shape.WriteString(line + "\n")
 		}
 		return shape.String()
