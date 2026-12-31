@@ -59,6 +59,15 @@ definitions plus one committed deferred-variant body:
   table can no longer shadow the tables the SECURITY DEFINER triggers write.
   Fails closed if `current_schema()` is NULL or a function is absent in
   `public`; warns and skips absent functions in isolated test schemas.
+- `008_fact_records_active_fact_kind_idx.sql` -- the partitioned partial
+  active `fact_kind` read index
+  `fact_records_active_fact_kind_idx (fact_kind, scope_id, generation_id,
+  observed_at, fact_id) WHERE is_tombstone = FALSE`. Created
+  `ON ONLY` the parent, built once per `domain_family` leaf, and attached
+  with guarded `ALTER INDEX ... ATTACH PARTITION` (the baseline's own shape).
+  `CREATE INDEX CONCURRENTLY` is unavailable on a partitioned parent and in a
+  multi-statement file, so each leaf build blocks that leaf's writers until
+  the file commits. Serves `facts/reader`'s generic cross-scope reads.
 
 Regenerate the four baseline files (`001`, `001.deferred`, `002`, `003`) with `scripts/generate/postgres-v1-baseline.sh`
 (replays the pre-squash migrations from a git ref on the digest-pinned

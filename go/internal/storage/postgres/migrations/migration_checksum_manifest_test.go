@@ -36,6 +36,7 @@ var migrationShippedChecksums = map[string]string{
 	"005_dns_records_current_provider_keyset_idx.sql":         "72e9523601eb1b2b0e97b5b9f60365e1b60aaad06086677dc78b430a6925db02",
 	"006_security_alert_reconciliations_current_backfill.sql": "bccd9a8ef4dbcc3a525a840a50a6ea7f13f1ce708ab0a35e978d2cc573033781",
 	"007_harden_security_definer_search_path.sql":             "8c8741f74472a8aee2aab91fca7006c521a176cf4ba5a1736724411f73e113ab",
+	"008_fact_records_active_fact_kind_idx.sql":               "0721f9b7a9aeaee8cd7bfbedac9882cd08fdb9734b2b8aa2434f4505950952a2",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

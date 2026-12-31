@@ -10,7 +10,18 @@ import (
 // Keep the leading "": it marks this concatenation as a string for the
 // mutation gate (tools/go-mutate isStringish), which reads syntax only;
 // without it every + here becomes an unbuildable, INVALID - mutant.
-const factRecordSchemaSQL = "" + factRecordBaseSchemaSQL + documentationFactRecordReadIndexesSQL + factRecordReadIndexesSQL + terraformBackendsFactRecordReadIndexesSQL + terraformBackendsOuterLegFactRecordReadIndexesSQL + crossplaneXRDFactRecordReadIndexesSQL + vulnerabilityFactRecordReadIndexesSQL + incidentFactRecordReadIndexesSQL + incidentRuntimeFactRecordReadIndexesSQL + incidentWorkItemFactRecordReadIndexesSQL + codeFlowFactRecordReadIndexesSQL + containerimage.CutoverSchemaSQL + supplyChainImpactFactRecordReadIndexesSQL + SecretsIAMTrustChainFactRecordReadIndexesSQL + terraformRemoteStateReadersFactRecordReadIndexesSQL
+const factRecordSchemaSQL = "" + factRecordBaseSchemaSQL + documentationFactRecordReadIndexesSQL + factRecordReadIndexesSQL + terraformBackendsFactRecordReadIndexesSQL + terraformBackendsOuterLegFactRecordReadIndexesSQL + crossplaneXRDFactRecordReadIndexesSQL + vulnerabilityFactRecordReadIndexesSQL + incidentFactRecordReadIndexesSQL + incidentRuntimeFactRecordReadIndexesSQL + incidentWorkItemFactRecordReadIndexesSQL + codeFlowFactRecordReadIndexesSQL + containerimage.CutoverSchemaSQL + supplyChainImpactFactRecordReadIndexesSQL + SecretsIAMTrustChainFactRecordReadIndexesSQL + terraformRemoteStateReadersFactRecordReadIndexesSQL + factRecordActiveFactKindIndexSQL
+
+// factRecordActiveFactKindIndexSQL is the generic active fact_kind read index
+// behind facts/reader's cross-scope reads (#13745). It is created on the
+// partitioned parent, so Postgres builds and attaches one leaf index per
+// domain_family partition. Migration 008 carries the same index name, built
+// leaf by leaf; keep the column list and predicate identical.
+const factRecordActiveFactKindIndexSQL = `
+CREATE INDEX IF NOT EXISTS fact_records_active_fact_kind_idx
+    ON fact_records (fact_kind, scope_id, generation_id, observed_at, fact_id)
+    WHERE is_tombstone = FALSE;
+`
 
 const factRecordBaseSchemaSQL = `
 CREATE TABLE IF NOT EXISTS fact_records (
