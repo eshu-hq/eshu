@@ -15,11 +15,15 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	activefacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/active"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-func init() {
-	pgshared.RegisterAuthorizedImpactFactStoreSeams(pgshared.AuthorizedImpactFactStoreSeams{
+// AuthorizedImpactFactStoreSeams returns the explicit FactStore factory and
+// repeatable-read snapshot hooks that callers pass to
+// supply/impact.NewAuthorizedSupplyChainImpactEvidenceLoader*.
+func AuthorizedImpactFactStoreSeams() supplyimpact.FactStoreSeams {
+	return supplyimpact.FactStoreSeams{
 		FactStoreFactory: func(database db.ExecQueryer, instruments *telemetry.Instruments, logger *slog.Logger, lsnReader db.LSNFencedReader) factload.FactLoader[facts.Envelope] {
 			return NewFactStore(database).WithInstruments(instruments).WithLogger(logger).WithLSNFencedReader(lsnReader)
 		},
@@ -37,7 +41,7 @@ func init() {
 			}
 			return factStore.database
 		},
-	})
+	}
 }
 
 // WithSupplyChainImpactSnapshot runs all existing impact expansion readers on

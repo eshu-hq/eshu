@@ -1597,7 +1597,7 @@ internal/storage/postgres/supply/evidence/owner_scope_fill.go:34:6: unreachable 
 internal/storage/postgres/supply/fanout/supports_contract.go:129:6: unreachable func: SupplyChainImpactSupportsContractStatements
 internal/storage/postgres/supply/fanout/supports_contract.go:143:6: unreachable func: SupplyChainImpactSupportsContractHashOf
 internal/storage/postgres/supply/fanout/supports_contract.go:153:6: unreachable func: verifySupportsContractPin
-internal/storage/postgres/supply/impact/evidence_adapters.go:40:6: unreachable func: NewAuthorizedSupplyChainImpactEvidenceLoader
+internal/storage/postgres/supply/impact/evidence_adapters.go:61:6: unreachable func: NewAuthorizedSupplyChainImpactEvidenceLoader
 internal/storage/postgres/supply/impact/package_manifest_consumption_backfill.go:162:6: unreachable func: BackfillPackageManifestConsumptionKeys
 internal/storage/postgres/supply/winners/contract.go:369:6: unreachable func: verifyWinnersContractPin
 internal/storage/postgres/supply/winners/full_sweep.go:326:6: unreachable func: winnersFullSweepControlStatements

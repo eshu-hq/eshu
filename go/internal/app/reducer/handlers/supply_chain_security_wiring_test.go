@@ -80,6 +80,14 @@ func TestSupplyChainSecurityHandlersWireTheAuthorizedLoader(t *testing.T) {
 		t.Fatalf("authorized loader seams not wired: factory=%v snapshot=%v db=%v",
 			loader.FactStoreFactory != nil, loader.WithSnapshot != nil, loader.SnapshotDatabase != nil)
 	}
+	probeDB := wiringTestDB{}
+	wiredStore := loader.FactStoreFactory(probeDB, nil, nil, nil)
+	if _, ok := wiredStore.(*postgres.FactStore); !ok {
+		t.Fatalf("FactStoreFactory returned %T, want *postgres.FactStore", wiredStore)
+	}
+	if got := loader.SnapshotDatabase(wiredStore); got != probeDB {
+		t.Fatalf("SnapshotDatabase(wiredStore) = %v, want %v", got, probeDB)
+	}
 
 	codeBuilt := BuildCodeEvidenceHandlers(wiringTestDB{}, postgres.FactStore{}, appgraph.CanonicalWriters{}, nil, nil)
 	if _, ok := codeBuilt.AdvisoryGroupWinnersReader.(supplyimpact.WinnersReader); !ok {

@@ -35,23 +35,12 @@ func (stubRepeatableReadDB) BeginReadOnlyRepeatableRead(context.Context) (db.Tra
 }
 
 func TestAuthorizedSupplyChainImpactEvidenceLoaderConstructors(t *testing.T) {
-	if got := NewAuthorizedSupplyChainImpactEvidenceLoader(nil); got != nil {
-		t.Fatalf("NewAuthorizedSupplyChainImpactEvidenceLoader(nil) = %v, want nil", got)
-	}
-	if got := NewAuthorizedSupplyChainImpactEvidenceLoader(stubExecQueryer{}); got != nil {
-		t.Fatalf("NewAuthorizedSupplyChainImpactEvidenceLoader(non-repeatable) = %v, want nil", got)
-	}
-	if got := NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(nil, nil, nil); got != nil {
-		t.Fatalf("NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(nil) = %v, want nil", got)
-	}
-
-	prev := pgshared.GetAuthorizedImpactFactStoreSeams()
-	t.Cleanup(func() { pgshared.RegisterAuthorizedImpactFactStoreSeams(prev) })
+	t.Parallel()
 
 	factoryCalled := false
 	withSnapshotCalled := false
 	snapshotDBCalled := false
-	pgshared.RegisterAuthorizedImpactFactStoreSeams(pgshared.AuthorizedImpactFactStoreSeams{
+	fullSeams := FactStoreSeams{
 		FactStoreFactory: func(db.ExecQueryer, *telemetry.Instruments, *slog.Logger, db.LSNFencedReader) factload.FactLoader[facts.Envelope] {
 			factoryCalled = true
 			return nil
@@ -64,11 +53,43 @@ func TestAuthorizedSupplyChainImpactEvidenceLoaderConstructors(t *testing.T) {
 			snapshotDBCalled = true
 			return nil
 		},
-	})
+	}
 
-	loader := NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(stubRepeatableReadDB{}, nil, nil)
+	if got := NewAuthorizedSupplyChainImpactEvidenceLoader(nil, fullSeams); got != nil {
+		t.Fatalf("NewAuthorizedSupplyChainImpactEvidenceLoader(nil, fullSeams) = %v, want nil", got)
+	}
+	if got := NewAuthorizedSupplyChainImpactEvidenceLoader(stubExecQueryer{}, fullSeams); got != nil {
+		t.Fatalf("NewAuthorizedSupplyChainImpactEvidenceLoader(non-repeatable, fullSeams) = %v, want nil", got)
+	}
+	if got := NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(nil, fullSeams, nil, nil); got != nil {
+		t.Fatalf("NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(nil, fullSeams) = %v, want nil", got)
+	}
+
+	incompleteCases := []struct {
+		name  string
+		seams FactStoreSeams
+	}{
+		{name: "zero", seams: FactStoreSeams{}},
+		{name: "missing_factory", seams: FactStoreSeams{WithSnapshot: fullSeams.WithSnapshot, SnapshotDatabase: fullSeams.SnapshotDatabase}},
+		{name: "missing_with_snapshot", seams: FactStoreSeams{FactStoreFactory: fullSeams.FactStoreFactory, SnapshotDatabase: fullSeams.SnapshotDatabase}},
+		{name: "missing_snapshot_db", seams: FactStoreSeams{FactStoreFactory: fullSeams.FactStoreFactory, WithSnapshot: fullSeams.WithSnapshot}},
+	}
+	for _, tc := range incompleteCases {
+		if got := NewAuthorizedSupplyChainImpactEvidenceLoader(stubRepeatableReadDB{}, tc.seams); got != nil {
+			t.Fatalf("NewAuthorizedSupplyChainImpactEvidenceLoader(repeatable, %s) = %v, want nil", tc.name, got)
+		}
+		if got := NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(stubRepeatableReadDB{}, tc.seams, nil, nil); got != nil {
+			t.Fatalf("NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(repeatable, %s) = %v, want nil", tc.name, got)
+		}
+	}
+
+	plain := NewAuthorizedSupplyChainImpactEvidenceLoader(stubRepeatableReadDB{}, fullSeams)
+	if plain == nil {
+		t.Fatal("NewAuthorizedSupplyChainImpactEvidenceLoader(repeatable, fullSeams) = nil, want non-nil")
+	}
+	loader := NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(stubRepeatableReadDB{}, fullSeams, nil, nil)
 	if loader == nil {
-		t.Fatal("NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(repeatable) = nil, want non-nil")
+		t.Fatal("NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(repeatable, fullSeams) = nil, want non-nil")
 	}
 	if loader.FactStoreFactory == nil || loader.WithSnapshot == nil || loader.SnapshotDatabase == nil {
 		t.Fatalf("wired seams missing: factory=%v withSnapshot=%v snapshotDB=%v",

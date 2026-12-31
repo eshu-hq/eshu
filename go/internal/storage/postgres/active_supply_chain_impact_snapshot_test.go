@@ -7,12 +7,15 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
 	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 type impactSnapshotProbeDB struct {
@@ -99,5 +102,55 @@ func TestSupplyChainImpactSnapshotRejectsLegacyOSPackageBridge(t *testing.T) {
 	}
 	if probe.tx.queries != 0 {
 		t.Fatalf("legacy bridge issued %d queries before refusal", probe.tx.queries)
+	}
+}
+
+func TestAuthorizedImpactFactStoreSeams(t *testing.T) {
+	t.Parallel()
+
+	seams := AuthorizedImpactFactStoreSeams()
+	if seams.FactStoreFactory == nil || seams.WithSnapshot == nil || seams.SnapshotDatabase == nil {
+		t.Fatalf("AuthorizedImpactFactStoreSeams() missing hooks: factory=%v withSnapshot=%v snapshotDB=%v",
+			seams.FactStoreFactory != nil, seams.WithSnapshot != nil, seams.SnapshotDatabase != nil)
+	}
+
+	instruments, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider().Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments: %v", err)
+	}
+	logger := slog.New(slog.DiscardHandler)
+	probe := &impactSnapshotProbeDB{tx: &impactSnapshotProbeTx{}}
+
+	loaded := seams.FactStoreFactory(probe, instruments, logger, nil)
+	factStore, ok := loaded.(*FactStore)
+	if !ok {
+		t.Fatalf("FactStoreFactory returned %T, want *FactStore", loaded)
+	}
+	if factStore.Instruments() != instruments || factStore.Logger() != logger {
+		t.Fatal("FactStoreFactory did not preserve instruments and logger")
+	}
+
+	if got := seams.SnapshotDatabase(loaded); got != probe {
+		t.Fatalf("SnapshotDatabase(*FactStore) = %v, want probe", got)
+	}
+	if got := seams.SnapshotDatabase(nil); got != nil {
+		t.Fatalf("SnapshotDatabase(nil) = %v, want nil", got)
+	}
+
+	if err := seams.WithSnapshot(t.Context(), nil, func(factload.FactLoader) error { return nil }); err == nil {
+		t.Fatal("WithSnapshot(nil) = nil, want error")
+	}
+	ran := false
+	if err := seams.WithSnapshot(t.Context(), loaded, func(snapshot factload.FactLoader) error {
+		ran = true
+		if _, ok := snapshot.(*FactStore); !ok {
+			t.Fatalf("snapshot loader = %T, want *FactStore", snapshot)
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("WithSnapshot(*FactStore): %v", err)
+	}
+	if !ran || probe.begins != 1 || probe.tx.commits != 1 {
+		t.Fatalf("WithSnapshot ran=%v begins=%d commits=%d, want true/1/1", ran, probe.begins, probe.tx.commits)
 	}
 }

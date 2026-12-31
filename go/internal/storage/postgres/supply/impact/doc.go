@@ -7,8 +7,9 @@
 //
 // [NewAuthorizedSupplyChainImpactEvidenceLoader] and
 // [NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry] construct
-// supply/evidence.AuthorizedSupplyChainImpactEvidenceLoader wired with the
-// registered fact-store snapshot seams from internal/pgshared.
+// supply/evidence.AuthorizedSupplyChainImpactEvidenceLoader wired with explicit
+// [FactStoreSeams] supplied by the caller (for example
+// storage/postgres.AuthorizedImpactFactStoreSeams).
 //
 // [WinnersReader] adapts supply/winners advisory-group winner queries and
 // active finding CVE discovery behind advisory.WinnersReader and

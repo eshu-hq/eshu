@@ -6,11 +6,13 @@ consumption-key sidecar backfill.
 
 ## Ownership boundary
 
-- `evidence_adapters.go` (`NewAuthorizedSupplyChainImpactEvidenceLoader`,
+- `evidence_adapters.go` (`FactStoreSeams`,
+  `NewAuthorizedSupplyChainImpactEvidenceLoader`,
   `NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry`) constructs
-  `supply/evidence.AuthorizedSupplyChainImpactEvidenceLoader` wired with the
-  registered `internal/pgshared` fact-store snapshot seams and registers the
-  `queue/reducer` batch-enqueuer and non-counting failure-class hooks.
+  `supply/evidence.AuthorizedSupplyChainImpactEvidenceLoader` wired with
+  explicit caller-supplied `FactStoreSeams` (failing closed to `nil` when any
+  seam hook is nil) and registers the `queue/reducer` batch-enqueuer and
+  non-counting failure-class hooks.
 - `supports_fill_marker.go` (`SupplyChainImpactSupportsBackfillMarker`) exposes
   the retired supports backfill marker name from `internal/pgshared`.
 - `winners_adapters.go` (`WinnersReader`, `NewWinnersReader`) implements
