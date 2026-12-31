@@ -57,7 +57,7 @@ func TestAuthorizedLoaderStaticExpansionCarriesTelemetry(t *testing.T) {
 		t.Fatalf("NewInstruments: %v", err)
 	}
 	logger := slog.New(slog.DiscardHandler)
-	loader := supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(disengagedPolicyDB{}, instruments, logger)
+	loader := supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(disengagedPolicyDB{}, postgres.AuthorizedImpactFactStoreSeams(), instruments, logger)
 	var seen *postgres.FactStore
 	if _, err := loader.ListAuthorizedSupplyChainImpactEvidence(
 		context.Background(),

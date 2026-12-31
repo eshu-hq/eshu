@@ -147,7 +147,7 @@ func TestScannerAnalysisPairBatchDisengagedWiringLive(t *testing.T) {
 	handler := supplychaincore.SupplyChainImpactHandler{
 		FencingTokenIssuer:              supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: SQLDB{DB: database}},
 		FactLoader:                      NewFactStore(counter),
-		AuthorizedEvidenceLoader:        supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(counter),
+		AuthorizedEvidenceLoader:        supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(counter, AuthorizedImpactFactStoreSeams()),
 		RequireAuthorizedEvidenceLoader: true,
 		Writer:                          capture,
 	}

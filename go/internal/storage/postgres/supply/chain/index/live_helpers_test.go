@@ -140,7 +140,7 @@ func newImpactHandler(
 	}
 	handler := supplychaincore.SupplyChainImpactHandler{
 		FactLoader:                      factStore,
-		AuthorizedEvidenceLoader:        supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(sqldb),
+		AuthorizedEvidenceLoader:        supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(sqldb, postgres.AuthorizedImpactFactStoreSeams()),
 		RequireAuthorizedEvidenceLoader: true,
 		Writer:                          writer,
 		FencingTokenIssuer:              supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: sqldb},

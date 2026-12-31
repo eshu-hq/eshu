@@ -337,7 +337,12 @@ func BuildSupplyChainSecurityHandlers(
 	instruments *telemetry.Instruments,
 ) registry.SupplyChainSecurityHandlers {
 	lsnReader := factStore.LSNFencedReader()
-	authorizedLoader := supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(database, instruments, factStore.Logger())
+	authorizedLoader := supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(
+		database,
+		postgres.AuthorizedImpactFactStoreSeams(),
+		instruments,
+		factStore.Logger(),
+	)
 	if lsnReader != nil && authorizedLoader != nil {
 		wired := authorizedLoader.WithLSNFencedReader(lsnReader)
 		authorizedLoader = &wired

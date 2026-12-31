@@ -13,14 +13,12 @@ import (
 	"strings"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
-	factload "github.com/eshu-hq/eshu/go/internal/contract/fact/load"
 	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
-	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
@@ -382,25 +380,3 @@ func deltaUnionBasesPruned(
 // version the marker rows stamp. It is the single definition: the fanout
 // supports contract aliases it, so the pin and the fills cannot drift.
 const SupplyChainImpactSupportsContractVersion = 1
-
-// AuthorizedImpactFactStoreSeams binds the root FactStore factory and snapshot
-// hooks that supply/impact wires into AuthorizedSupplyChainImpactEvidenceLoader
-// without introducing an upward import from supply/impact to storage/postgres.
-type AuthorizedImpactFactStoreSeams struct {
-	FactStoreFactory func(database db.ExecQueryer, instruments *telemetry.Instruments, logger *slog.Logger, lsnReader db.LSNFencedReader) factload.FactLoader[facts.Envelope]
-	WithSnapshot     func(ctx context.Context, store factload.FactLoader[facts.Envelope], run func(factload.FactLoader[facts.Envelope]) error) error
-	SnapshotDatabase func(store factload.FactLoader[facts.Envelope]) db.ExecQueryer
-}
-
-var authorizedImpactFactStoreSeams AuthorizedImpactFactStoreSeams
-
-// RegisterAuthorizedImpactFactStoreSeams installs the root FactStore seams used
-// by supply/impact when wiring AuthorizedSupplyChainImpactEvidenceLoader.
-func RegisterAuthorizedImpactFactStoreSeams(seams AuthorizedImpactFactStoreSeams) {
-	authorizedImpactFactStoreSeams = seams
-}
-
-// GetAuthorizedImpactFactStoreSeams returns the registered root FactStore seams.
-func GetAuthorizedImpactFactStoreSeams() AuthorizedImpactFactStoreSeams {
-	return authorizedImpactFactStoreSeams
-}

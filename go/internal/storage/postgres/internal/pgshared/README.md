@@ -18,8 +18,8 @@ the package to the postgres subtree, so the hoist adds no public API.
 ## Ownership boundary
 
 This package owns stateless helpers over the `db` contracts plus two narrow
-registration seams wired by the postgres root package at `init` so leaf
-subpackages can share supply, queue, and read-snapshot behavior without
+registration seams wired by `queue/reducer` and `supply/impact` at `init` so
+leaf subpackages can share supply, queue, and read-snapshot behavior without
 importing root. It owns no store, no queue implementation, and no schema.
 Cluster-local helpers stay with their cluster; a helper belongs here only
 when two or more clusters (or root and a leaf) call it. The deferred
@@ -114,7 +114,7 @@ the queue lane in Wave 1A-L3.
   `DefaultSchemaMajorVersion`, `PersistedVersionlessSchemaVersion` —
   classified factschema decode error wrapper and envelope adapter shared by
   root decoders and the `secret/trustchain` leaf.
-- Registration seams wired by the postgres root package at `init`:
+- Registration seams wired by `queue/reducer` and `supply/impact` at `init`:
   - `NewReducerBatchEnqueuer` (with `ReducerBatchEnqueuer` and
     `EnqueueReducerBatch`) — lets the `supply/fanout` leaf admit reducer
     reopen batches through `queue/reducer`'s `ReducerQueue` without importing
@@ -184,8 +184,8 @@ debug line when non-nil.
   `factschema_decode*.go` filename pattern so the payload-usage manifest
   gate discovers and checks its `factschema` field reads.
 - `NewReducerBatchEnqueuer` and `NonCountingFailureClasses` are populated by
-  the postgres root package's `init`; `EnqueueReducerBatch` fails closed if
-  no enqueuer is registered.
+  `queue/reducer` and `supply/impact` at `init`; `EnqueueReducerBatch` fails
+  closed if no enqueuer is registered.
 - `SetBoundedReadTimeout` only ever narrows `statement_timeout`; the
   `LEAST(...)` arm in its statement is load-bearing for the standby cap.
 - `ResolveScopeGenerationCommittedLSN` falls back to the primary WAL tip

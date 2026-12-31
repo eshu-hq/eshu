@@ -26,7 +26,7 @@ import (
 func TestAuthorizedImpactLoaderWithoutPolicyStateLeavesPlainWriteLive(t *testing.T) {
 	database, ctx := openIsolatedLiveDB(t, "onboarding_norow",
 		"set ESHU_POSTGRES_DSN and ESHU_POSTGRES_DISPOSABLE=1 to run the loader onboarding proof")
-	loader := supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(SQLDB{DB: database})
+	loader := supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(SQLDB{DB: database}, AuthorizedImpactFactStoreSeams())
 	if loader == nil {
 		t.Fatal("authorized impact loader is unavailable on a repeatable-read store")
 	}

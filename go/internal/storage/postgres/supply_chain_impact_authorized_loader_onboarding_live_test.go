@@ -72,7 +72,7 @@ func TestAuthorizedImpactLoaderWithoutAuthorityTablesLeavesPlainWriteLive(t *tes
 	if err := ApplyBootstrap(ctx, SQLDB{DB: isolated}); err != nil {
 		t.Fatalf("apply bootstrap schema: %v", err)
 	}
-	loader := supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(SQLDB{DB: isolated})
+	loader := supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(SQLDB{DB: isolated}, AuthorizedImpactFactStoreSeams())
 	if loader == nil {
 		t.Fatal("authorized impact loader is unavailable on a repeatable-read store")
 	}
