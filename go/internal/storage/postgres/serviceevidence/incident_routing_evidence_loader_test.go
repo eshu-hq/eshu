@@ -277,6 +277,23 @@ func TestFactStoreLoadIncidentRoutingEvidenceSkipsDeclarationReadWithoutIncident
 	}
 }
 
+func TestIncidentRoutingEvidenceLoaderRequiresSeedFactLister(t *testing.T) {
+	t.Parallel()
+
+	db := &fake.ExecQueryer{}
+	loader := NewIncidentRoutingEvidenceLoader(db, nil)
+	_, err := loader.LoadIncidentRoutingRawEvidence(context.Background(), "pagerduty:account:example", "pagerduty:generation-1")
+	if err == nil {
+		t.Fatal("LoadIncidentRoutingRawEvidence() error = nil, want fail-closed nil seed fact lister error")
+	}
+	if !strings.Contains(err.Error(), "incident routing seed fact lister is required") {
+		t.Fatalf("LoadIncidentRoutingRawEvidence() error = %q, want %q", err.Error(), "incident routing seed fact lister is required")
+	}
+	if got := len(db.Queries); got != 0 {
+		t.Fatalf("query count = %d, want 0 when seed fact lister is nil", got)
+	}
+}
+
 func incidentRoutingFactEnvelope(
 	factID string,
 	scopeID string,
