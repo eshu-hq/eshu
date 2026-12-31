@@ -3,9 +3,10 @@
 
 // Package kubernetes owns the canonical Kubernetes node writers:
 // NamespaceNodeWriter applies KubernetesNamespace node upserts and retracts,
-// and WorkloadNodeWriter applies KubernetesWorkload node upserts, both
-// through a sourcecypher.Executor with batching, nil-fencing, and
-// fail-closed sequential retract dispatch.
+// and WorkloadNodeWriter applies KubernetesWorkload node upserts (stamping
+// scope_id, generation_id, and source_order_key) and generation-fenced
+// complete-snapshot absent-node retracts, both through a sourcecypher.Executor
+// with batching, nil-fencing, and fail-closed sequential retract dispatch.
 //
 // Both writers are constructed directly by cmd/reducer rather than through
 // the CanonicalNodeWriter phase dispatch. Every Cypher statement template

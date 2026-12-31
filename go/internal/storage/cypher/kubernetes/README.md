@@ -6,8 +6,11 @@ This package materializes `kubernetes_live` facts into canonical graph nodes:
 `NamespaceNodeWriter` writes `KubernetesNamespace` nodes (binding an
 `Environment` node only for environment-bound rows) and retracts stale
 `TARGETS_ENVIRONMENT` edges and absent nodes; `WorkloadNodeWriter` writes
-`KubernetesWorkload` nodes. Both write through the backend-neutral
-`Executor` seam with batched `UNWIND` statements.
+`KubernetesWorkload` nodes (stamping `scope_id`, `generation_id`, and
+`source_order_key`) and retracts absent prior-generation workload nodes on
+complete cluster snapshots (fenced by `cluster_id`, `scope_id`,
+`generation_id`, and monotonic `max_source_order_key`). Both write through the
+backend-neutral `Executor` seam with batched `UNWIND` statements.
 
 ## Ownership boundary
 
@@ -20,7 +23,8 @@ and dispatch order. The parent `cypher` package owns the shared contracts
 
 - `NewNamespaceNodeWriter` / `NamespaceNodeWriter` — namespace upserts,
   stale-edge retract, absent-node sweep
-- `NewWorkloadNodeWriter` / `WorkloadNodeWriter` — workload upserts
+- `NewWorkloadNodeWriter` / `WorkloadNodeWriter` — workload upserts and
+  complete-snapshot absent-node sweep
 - `CanonicalKubernetesNamespaceUpsertCypher`,
   `CanonicalKubernetesNamespaceWithEnvironmentUpsertCypher`,
   `RetractKubernetesNamespaceStaleTargetsEnvironmentCypher` — templates the

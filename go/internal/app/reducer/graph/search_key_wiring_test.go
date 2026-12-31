@@ -94,3 +94,22 @@ func TestReducerCanonicalGraphWritersCarryInfraSearchKeyDialect(t *testing.T) {
 		t.Errorf("neo4j keyed statements = %d, want 2", keyed)
 	}
 }
+
+func TestNewCanonicalWritersWiresKubernetesWorkloadRetraction(t *testing.T) {
+	t.Parallel()
+
+	searchKey, err := search.DialectForBackend("neo4j")
+	if err != nil {
+		t.Fatalf("DialectForBackend(neo4j) error = %v", err)
+	}
+	rec := &infraSearchKeyRecorder{}
+	writers := NewCanonicalWriters(rec, nil, 0, nil, nil, searchKey)
+	if err := writers.KubernetesWorkloadNode.RetractStaleKubernetesWorkloadNodes(
+		context.Background(), "prod-eks", "k8s://prod-eks", "gen-2", "2026-12-31T18:00:00.000000000Z}", "reducer/kubernetes-workloads",
+	); err != nil {
+		t.Fatalf("RetractStaleKubernetesWorkloadNodes() error = %v", err)
+	}
+	if len(rec.calls) != 1 || rec.calls[0].Operation != sourcecypher.OperationCanonicalRetract {
+		t.Fatalf("calls = %+v, want 1 OperationCanonicalRetract call", rec.calls)
+	}
+}

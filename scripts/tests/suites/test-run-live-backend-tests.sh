@@ -310,8 +310,9 @@ EOF
 # the NornicDB purge then retired the 14-run nornicdb leg: only the neo4j plan remains)
 # (#13586: +1 neo4j ledger row for internal/storage/cypher/kubernetes/topology/absent_retract_and_env_lookup_live_test.go)
 # (#13587: +1 neo4j ledger row for internal/storage/cypher/cloud/aws/iam/secrets_graph_multi_scope_live_test.go)
+# (#13713: +1 neo4j ledger row for internal/storage/cypher/kubernetes/workload_retract_live_test.go)
 mapfile -t plan < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend neo4j)
-[[ "${#plan[@]}" == "65" ]] || fail "planned runs ${#plan[@]}, want 65 neo4j"
+[[ "${#plan[@]}" == "66" ]] || fail "planned runs ${#plan[@]}, want 66 neo4j"
 printf '%s\n' "${plan[@]}" | rg -q '^neo4j\|' ||
 	fail "neo4j plan holds no neo4j runs"
 printf '%s\n' "${plan[@]}" | rg -q -v '^neo4j\|' &&

@@ -166,7 +166,7 @@ func newGatedInstrumentedKubernetesWorkloadWriter(t *testing.T, winners map[stri
 	raw := k8snodewriter.NewWorkloadNodeWriter(instrumented, 500)
 	gate := graphowner.NewGate(&kubernetesFakeOwnerBeginner{winners: winners})
 	gate.Instruments = inst
-	gated = graphowner.NewKubernetesWorkloadGatedWriter(gate, raw.WriteKubernetesWorkloadNodes)
+	gated = graphowner.NewKubernetesWorkloadGatedWriter(gate, raw.WriteKubernetesWorkloadNodes, raw.RetractStaleKubernetesWorkloadNodes)
 	return gated, exec, manualReader
 }
 

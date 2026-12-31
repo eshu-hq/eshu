@@ -15,6 +15,7 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
@@ -58,11 +59,13 @@ func KubernetesWorkloadMaterializationDomainDefinition() reducercontract.DomainD
 const kubernetesWorkloadEvidenceSource = "reducer/kubernetes-workloads"
 
 // KubernetesWorkloadNodeWriter persists canonical KubernetesWorkload graph nodes
-// from extracted node rows. Implementations MUST be idempotent by node uid (the
-// collector-emitted object_id) so reducer retries and duplicate facts converge
-// on one node rather than duplicating or fabricating graph state.
+// from extracted node rows and retracts absent prior-generation workload nodes
+// on complete cluster snapshots. Implementations MUST be idempotent by node uid
+// (the collector-emitted object_id) so reducer retries and duplicate facts
+// converge on one node rather than duplicating or fabricating graph state.
 type KubernetesWorkloadNodeWriter interface {
 	WriteKubernetesWorkloadNodes(ctx context.Context, rows []map[string]any, evidenceSource string) error
+	RetractStaleKubernetesWorkloadNodes(ctx context.Context, clusterID, scopeID, generationID, maxSourceOrderKey, evidenceSource string) error
 }
 
 // KubernetesWorkloadMaterializationHandler reduces one live Kubernetes workload
@@ -144,6 +147,30 @@ func (h KubernetesWorkloadMaterializationHandler) Handle(
 	// still materializes its node below, so one bad fact never stalls the
 	// scope generation's node substrate.
 	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainKubernetesWorkloadMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
+	reconcileComplete, _ := intent.Payload["reconcile_complete"].(bool)
+	clusterID := ""
+	if reconcileComplete {
+		clusterID, _ = intent.Payload["cluster_id"].(string)
+		clusterID = strings.TrimSpace(clusterID)
+		if clusterID == "" {
+			return reducercontract.Result{}, fmt.Errorf("reconcile complete kubernetes workload snapshot requires cluster_id")
+		}
+		for _, row := range rows {
+			rowClusterID, _ := row["cluster_id"].(string)
+			if strings.TrimSpace(rowClusterID) != clusterID {
+				return reducercontract.Result{}, fmt.Errorf(
+					"reconcile complete kubernetes workload snapshot cluster_id %q does not match row cluster_id %q",
+					clusterID,
+					strings.TrimSpace(rowClusterID),
+				)
+			}
+		}
+	}
+	for _, row := range rows {
+		row["scope_id"] = intent.ScopeID
+		row["generation_id"] = intent.GenerationID
+	}
+	maxSourceOrderKey := workloadRetractOrderKeyFence(envelopes, intent.EnqueuedAt)
 	extractDuration := time.Since(extractStart)
 
 	var writeDuration time.Duration
@@ -163,6 +190,25 @@ func (h KubernetesWorkloadMaterializationHandler) Handle(
 		); err != nil {
 			return reducercontract.Result{}, fmt.Errorf("record kubernetes workload endpoint presence: %w", err)
 		}
+	}
+	reconciliationStatus := "not_requested"
+	if reconcileComplete {
+		reconciliationStatus = "suppressed_input_invalid"
+	}
+	if reconcileComplete && inputInvalidCount == 0 {
+		retractStart := clock.System().Now()
+		if err := h.NodeWriter.RetractStaleKubernetesWorkloadNodes(
+			ctx,
+			clusterID,
+			intent.ScopeID,
+			intent.GenerationID,
+			maxSourceOrderKey,
+			kubernetesWorkloadEvidenceSource,
+		); err != nil {
+			return reducercontract.Result{}, fmt.Errorf("retract stale canonical kubernetes workload nodes: %w", err)
+		}
+		writeDuration += clock.System().Now().Sub(retractStart)
+		reconciliationStatus = "applied"
 	}
 
 	// Publish the canonical-nodes-committed readiness phase only after the node
@@ -188,6 +234,7 @@ func (h KubernetesWorkloadMaterializationHandler) Handle(
 		intent:               intent,
 		factCount:            len(envelopes),
 		nodeCount:            len(rows),
+		reconciliation:       reconciliationStatus,
 		loadDuration:         loadDuration,
 		extractDuration:      extractDuration,
 		writeDuration:        writeDuration,
@@ -200,10 +247,11 @@ func (h KubernetesWorkloadMaterializationHandler) Handle(
 		Domain:   reducercontract.DomainKubernetesWorkloadMaterialization,
 		Status:   reducercontract.ResultStatusSucceeded,
 		EvidenceSummary: fmt.Sprintf(
-			"materialized %d canonical kubernetes workload node(s) from %d pod-template fact(s); %d input_invalid fact(s) quarantined",
+			"materialized %d canonical kubernetes workload node(s) from %d pod-template fact(s); %d input_invalid fact(s) quarantined; reconciliation=%s",
 			len(rows),
 			len(envelopes),
 			inputInvalidCount,
+			reconciliationStatus,
 		),
 		CanonicalWrites: len(rows),
 		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
@@ -354,6 +402,33 @@ func flattenSelectorMap(selector map[string]string) []string {
 	return pairs
 }
 
+// workloadRetractOrderKeyFence computes the monotonic upper-bound order key for
+// complete-snapshot prior-generation retraction. Using the fixed-width UTC
+// timestamp layout followed by "}" (ASCII 0x7D > "|" 0x7C in SourceOrderKey)
+// retracts every node observed at or before maxObservedAt regardless of FactID
+// while protecting any node written by a strictly newer generation (ObservedAt
+// > maxObservedAt) from a late stale-generation replay. Empty snapshots fall
+// back to intentEnqueuedAt when non-zero; an empty string leaves the fence open
+// only when neither facts nor intent carry a timestamp.
+func workloadRetractOrderKeyFence(envelopes []facts.Envelope, intentEnqueuedAt time.Time) string {
+	var maxObserved time.Time
+	for _, env := range envelopes {
+		if env.FactKind != cloud.KubernetesPodTemplateFactKind || env.IsTombstone {
+			continue
+		}
+		if env.ObservedAt.After(maxObserved) {
+			maxObserved = env.ObservedAt
+		}
+	}
+	if !maxObserved.IsZero() {
+		return maxObserved.UTC().Format(payload.SourceOrderKeyTimestampLayout) + "}"
+	}
+	if !intentEnqueuedAt.IsZero() {
+		return intentEnqueuedAt.UTC().Format(payload.SourceOrderKeyTimestampLayout) + "}"
+	}
+	return ""
+}
+
 // kubernetesWorkloadMaterializationTiming groups stage durations so the
 // completion log can identify whether live-workload node work is fact loading,
 // extraction, or graph backend time.
@@ -361,6 +436,7 @@ type kubernetesWorkloadMaterializationTiming struct {
 	intent               reducercontract.Intent
 	factCount            int
 	nodeCount            int
+	reconciliation       string
 	loadDuration         time.Duration
 	extractDuration      time.Duration
 	writeDuration        time.Duration
@@ -379,6 +455,7 @@ func logKubernetesWorkloadMaterializationCompleted(
 		log.Domain(string(timing.intent.Domain)),
 		slog.Int("fact_count", timing.factCount),
 		slog.Int("node_count", timing.nodeCount),
+		slog.String("reconciliation", timing.reconciliation),
 		slog.Float64("load_facts_duration_seconds", timing.loadDuration.Seconds()),
 		slog.Float64("extract_duration_seconds", timing.extractDuration.Seconds()),
 		slog.Float64("graph_write_duration_seconds", timing.writeDuration.Seconds()),

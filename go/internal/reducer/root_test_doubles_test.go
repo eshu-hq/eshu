@@ -201,6 +201,13 @@ func (w *recordingKubernetesWorkloadNodeWriter) WriteKubernetesWorkloadNodes(
 	return w.err
 }
 
+func (w *recordingKubernetesWorkloadNodeWriter) RetractStaleKubernetesWorkloadNodes(
+	_ context.Context,
+	_, _, _, _, _ string,
+) error {
+	return nil
+}
+
 func kubernetesPodTemplateEnvelope(payload map[string]any) facts.Envelope {
 	return facts.Envelope{
 		FactKind: cloud.KubernetesPodTemplateFactKind,

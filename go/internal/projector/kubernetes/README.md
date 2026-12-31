@@ -55,7 +55,7 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
   object at all. The workload handler publishes its readiness phase even for
   an empty generation, so the topology intent can always claim, and a cluster
   that emptied still retracts its edges. `TestTopologyIntentNeverOutlivesWorkloadIntent`
-  pins the pairing. The topology and namespace builders share
+  pins the pairing. The workload-node, topology, and namespace builders share
   `reconcileSnapshotPayload`: when `scope.Metadata["cluster_id"]` is omitted
   (for example on satellite scopes committed through `extensionhost`), it
   derives `cluster_id` fail-closed from the generation's `KubernetesLiveFactKinds`

@@ -19,11 +19,22 @@ import (
 
 // recordingKubernetesWorkloadNodeWriter captures the rows handed to the node
 // writer so tests can assert on the exact materialization request.
+type recordedWorkloadRetract struct {
+	clusterID         string
+	scopeID           string
+	generationID      string
+	maxSourceOrderKey string
+	evidenceSource    string
+}
+
 type recordingKubernetesWorkloadNodeWriter struct {
 	calls          int
 	rows           []map[string]any
 	evidenceSource string
 	err            error
+	retractCalls   []recordedWorkloadRetract
+	retractErr     error
+	events         []string
 }
 
 func (w *recordingKubernetesWorkloadNodeWriter) WriteKubernetesWorkloadNodes(
@@ -32,9 +43,29 @@ func (w *recordingKubernetesWorkloadNodeWriter) WriteKubernetesWorkloadNodes(
 	evidenceSource string,
 ) error {
 	w.calls++
+	w.events = append(w.events, "write")
 	w.rows = append(w.rows, rows...)
 	w.evidenceSource = evidenceSource
 	return w.err
+}
+
+func (w *recordingKubernetesWorkloadNodeWriter) RetractStaleKubernetesWorkloadNodes(
+	_ context.Context,
+	clusterID string,
+	scopeID string,
+	generationID string,
+	maxSourceOrderKey string,
+	evidenceSource string,
+) error {
+	w.events = append(w.events, "retract")
+	w.retractCalls = append(w.retractCalls, recordedWorkloadRetract{
+		clusterID:         clusterID,
+		scopeID:           scopeID,
+		generationID:      generationID,
+		maxSourceOrderKey: maxSourceOrderKey,
+		evidenceSource:    evidenceSource,
+	})
+	return w.retractErr
 }
 
 func kubernetesPodTemplateEnvelope(payload map[string]any) facts.Envelope {
@@ -472,4 +503,210 @@ func TestKubernetesWorkloadMaterializationHandleDoesNotPublishPhaseOnWriteFailur
 	if len(publisher.calls) != 0 {
 		t.Fatalf("publisher.calls = %d, want 0 (no readiness gate after a failed write)", len(publisher.calls))
 	}
+}
+
+func TestKubernetesWorkloadMaterializationReconcilesCompleteSnapshotsAndFencesReplays(t *testing.T) {
+	t.Parallel()
+
+	t1 := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	t2 := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+
+	t.Run("complete_snapshot_stamps_scope_and_generation_and_retracts_after_write", func(t *testing.T) {
+		t.Parallel()
+		env := kubernetesPodTemplateEnvelope(samplePodTemplatePayload("object-a", "checkout"))
+		env.ObservedAt = t2
+		writer := &recordingKubernetesWorkloadNodeWriter{}
+		publisher := &recordingGraphProjectionPhasePublisher{}
+		handler := KubernetesWorkloadMaterializationHandler{
+			FactLoader:     &stubFactLoader{envelopes: []facts.Envelope{env}},
+			NodeWriter:     writer,
+			PhasePublisher: publisher,
+		}
+		res, err := handler.Handle(context.Background(), reducercontract.Intent{
+			IntentID:     "intent-complete",
+			ScopeID:      "k8s://prod-eks",
+			GenerationID: "gen-2",
+			Domain:       reducercontract.DomainKubernetesWorkloadMaterialization,
+			Payload:      map[string]any{"cluster_id": "prod-eks", "reconcile_complete": true},
+			EnqueuedAt:   t2,
+			AvailableAt:  t2,
+		})
+		if err != nil {
+			t.Fatalf("Handle() error = %v", err)
+		}
+		if len(writer.rows) != 1 {
+			t.Fatalf("rows = %d, want 1", len(writer.rows))
+		}
+		if writer.rows[0]["scope_id"] != "k8s://prod-eks" || writer.rows[0]["generation_id"] != "gen-2" {
+			t.Fatalf("stamped scope/gen = (%v, %v), want (k8s://prod-eks, gen-2)", writer.rows[0]["scope_id"], writer.rows[0]["generation_id"])
+		}
+		if len(writer.events) != 2 || writer.events[0] != "write" || writer.events[1] != "retract" {
+			t.Fatalf("events = %v, want [write retract]", writer.events)
+		}
+		retract := writer.retractCalls[0]
+		if retract.clusterID != "prod-eks" || retract.scopeID != "k8s://prod-eks" || retract.generationID != "gen-2" || retract.evidenceSource != kubernetesWorkloadEvidenceSource {
+			t.Fatalf("retract call = %+v", retract)
+		}
+		// Order-key fence at t1 must be strictly less than a newer t2 node's source_order_key.
+		olderFence := workloadRetractOrderKeyFence([]facts.Envelope{{FactKind: cloud.KubernetesPodTemplateFactKind, ObservedAt: t1}}, t1)
+		newerRowKey, _ := writer.rows[0][payloadcore.SourceOrderKeyField].(string)
+		if olderFence >= newerRowKey {
+			t.Fatalf("olderFence %q is not < newerRowKey %q: stale replay would not be fenced", olderFence, newerRowKey)
+		}
+		if newerRowKey > retract.maxSourceOrderKey {
+			t.Fatalf("newerRowKey %q is not <= current fence %q", newerRowKey, retract.maxSourceOrderKey)
+		}
+		if res.CanonicalWrites != 1 || len(publisher.calls) != 1 {
+			t.Fatalf("writes=%d publisher=%d, want 1 and 1", res.CanonicalWrites, len(publisher.calls))
+		}
+	})
+
+	t.Run("partial_snapshot_never_retracts", func(t *testing.T) {
+		t.Parallel()
+		writer := &recordingKubernetesWorkloadNodeWriter{}
+		handler := KubernetesWorkloadMaterializationHandler{
+			FactLoader: &stubFactLoader{envelopes: []facts.Envelope{kubernetesPodTemplateEnvelope(samplePodTemplatePayload("object-a", "checkout"))}},
+			NodeWriter: writer,
+		}
+		if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+			IntentID:     "intent-partial",
+			ScopeID:      "k8s://prod-eks",
+			GenerationID: "gen-2",
+			Domain:       reducercontract.DomainKubernetesWorkloadMaterialization,
+			Payload:      map[string]any{"cluster_id": "prod-eks"},
+			EnqueuedAt:   t2,
+			AvailableAt:  t2,
+		}); err != nil {
+			t.Fatalf("Handle() error = %v", err)
+		}
+		if len(writer.retractCalls) != 0 {
+			t.Fatalf("retractCalls = %d, want 0 for partial snapshot", len(writer.retractCalls))
+		}
+	})
+
+	t.Run("empty_complete_snapshot_retracts_with_enqueued_fence_and_publishes_phase", func(t *testing.T) {
+		t.Parallel()
+		writer := &recordingKubernetesWorkloadNodeWriter{}
+		publisher := &recordingGraphProjectionPhasePublisher{}
+		handler := KubernetesWorkloadMaterializationHandler{
+			FactLoader:     &stubFactLoader{},
+			NodeWriter:     writer,
+			PhasePublisher: publisher,
+		}
+		if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+			IntentID:     "intent-empty-complete",
+			ScopeID:      "k8s://prod-eks",
+			GenerationID: "gen-empty",
+			Domain:       reducercontract.DomainKubernetesWorkloadMaterialization,
+			Payload:      map[string]any{"cluster_id": "prod-eks", "reconcile_complete": true},
+			EnqueuedAt:   t2,
+			AvailableAt:  t2,
+		}); err != nil {
+			t.Fatalf("Handle() error = %v", err)
+		}
+		if writer.calls != 0 || len(writer.retractCalls) != 1 || len(publisher.calls) != 1 {
+			t.Fatalf("calls=%d retracts=%d phase=%d, want 0/1/1", writer.calls, len(writer.retractCalls), len(publisher.calls))
+		}
+		wantFence := t2.UTC().Format(payloadcore.SourceOrderKeyTimestampLayout) + "}"
+		if got := writer.retractCalls[0].maxSourceOrderKey; got != wantFence {
+			t.Fatalf("empty snapshot fence = %q, want %q", got, wantFence)
+		}
+	})
+
+	t.Run("complete_snapshot_with_quarantined_fact_suppresses_retract", func(t *testing.T) {
+		t.Parallel()
+		bad := facts.Envelope{
+			FactKind: cloud.KubernetesPodTemplateFactKind,
+			FactID:   "fact-bad",
+			Payload:  map[string]any{"cluster_id": "prod-eks"}, // missing required object_id
+		}
+		writer := &recordingKubernetesWorkloadNodeWriter{}
+		handler := KubernetesWorkloadMaterializationHandler{
+			FactLoader: &stubFactLoader{envelopes: []facts.Envelope{
+				kubernetesPodTemplateEnvelope(samplePodTemplatePayload("object-a", "checkout")),
+				bad,
+			}},
+			NodeWriter: writer,
+		}
+		if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+			IntentID:     "intent-quarantined",
+			ScopeID:      "k8s://prod-eks",
+			GenerationID: "gen-2",
+			Domain:       reducercontract.DomainKubernetesWorkloadMaterialization,
+			Payload:      map[string]any{"cluster_id": "prod-eks", "reconcile_complete": true},
+			EnqueuedAt:   t2,
+			AvailableAt:  t2,
+		}); err != nil {
+			t.Fatalf("Handle() error = %v", err)
+		}
+		if len(writer.retractCalls) != 0 {
+			t.Fatalf("retractCalls = %d, want 0 when input_invalid facts were quarantined", len(writer.retractCalls))
+		}
+	})
+
+	t.Run("complete_snapshot_rejects_missing_or_mismatched_cluster_id", func(t *testing.T) {
+		t.Parallel()
+		writer := &recordingKubernetesWorkloadNodeWriter{}
+		handler := KubernetesWorkloadMaterializationHandler{
+			FactLoader: &stubFactLoader{envelopes: []facts.Envelope{kubernetesPodTemplateEnvelope(samplePodTemplatePayload("object-a", "checkout"))}},
+			NodeWriter: writer,
+		}
+		for _, pl := range []map[string]any{
+			{"reconcile_complete": true},
+			{"cluster_id": "other-cluster", "reconcile_complete": true},
+		} {
+			if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+				IntentID:     "intent-bad-cluster",
+				ScopeID:      "k8s://prod-eks",
+				GenerationID: "gen-2",
+				Domain:       reducercontract.DomainKubernetesWorkloadMaterialization,
+				Payload:      pl,
+			}); err == nil {
+				t.Fatalf("payload %v: error = nil, want fail-closed error", pl)
+			}
+		}
+		if writer.calls != 0 || len(writer.retractCalls) != 0 {
+			t.Fatalf("writes=%d retracts=%d, want 0/0 on fail-closed cluster mismatch", writer.calls, len(writer.retractCalls))
+		}
+	})
+
+	t.Run("retract_error_wraps_cause_and_withholds_phase", func(t *testing.T) {
+		t.Parallel()
+		sentinel := errors.New("neo4j retract failed")
+		writer := &recordingKubernetesWorkloadNodeWriter{retractErr: sentinel}
+		publisher := &recordingGraphProjectionPhasePublisher{}
+		handler := KubernetesWorkloadMaterializationHandler{
+			FactLoader:     &stubFactLoader{envelopes: []facts.Envelope{kubernetesPodTemplateEnvelope(samplePodTemplatePayload("object-a", "checkout"))}},
+			NodeWriter:     writer,
+			PhasePublisher: publisher,
+		}
+		_, err := handler.Handle(context.Background(), reducercontract.Intent{
+			IntentID:     "intent-retract-err",
+			ScopeID:      "k8s://prod-eks",
+			GenerationID: "gen-2",
+			Domain:       reducercontract.DomainKubernetesWorkloadMaterialization,
+			Payload:      map[string]any{"cluster_id": "prod-eks", "reconcile_complete": true},
+			EnqueuedAt:   t2,
+		})
+		if !errors.Is(err, sentinel) {
+			t.Fatalf("err = %v, want errors.Is(_, sentinel)", err)
+		}
+		if len(publisher.calls) != 0 {
+			t.Fatalf("publisher.calls = %d, want 0 after failed retract", len(publisher.calls))
+		}
+	})
+
+	t.Run("order_key_fence_ignores_tombstones_and_non_pod_template_facts", func(t *testing.T) {
+		t.Parallel()
+		t3 := t2.Add(time.Hour)
+		got := workloadRetractOrderKeyFence([]facts.Envelope{
+			{FactKind: cloud.KubernetesPodTemplateFactKind, ObservedAt: t1},
+			{FactKind: cloud.KubernetesPodTemplateFactKind, IsTombstone: true, ObservedAt: t3},
+			{FactKind: cloud.KubernetesNamespaceFactKind, ObservedAt: t3},
+		}, t3)
+		want := t1.UTC().Format(payloadcore.SourceOrderKeyTimestampLayout) + "}"
+		if got != want {
+			t.Fatalf("fence = %q, want %q (tombstones and non-pod-template facts must not advance fence)", got, want)
+		}
+	})
 }

@@ -91,7 +91,9 @@ is silent on both signals.
 `cmd/reducer` builds one `Gate` over the shared Postgres beginner and wraps the
 CloudResource (AWS/GCP/Azure), EC2-instance, and KubernetesWorkload canonical
 node writers. The row builders in `internal/reducer` stamp `source_order_key` on
-every node row, which the gate reads.
+every node row, which the gate reads. `KubernetesWorkloadGatedWriter` also
+forwards scope-targeted complete-snapshot absent-node retractions
+(`RetractStaleKubernetesWorkloadNodes`) unwrapped to the underlying writer.
 
 ## LockOnlyGate (P1): posture/exposure writers on the same shared nodes
 

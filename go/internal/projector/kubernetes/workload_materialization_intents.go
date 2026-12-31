@@ -32,11 +32,16 @@ func BuildWorkloadMaterializationReducerIntent(
 	generation scope.ScopeGeneration,
 	lookup projectorintent.FactLookup,
 ) (projectorintent.ReducerIntent, bool) {
-	return buildLiveObjectReducerIntent(
+	intent, ok := buildLiveObjectReducerIntent(
 		scopeValue, generation, lookup,
 		reducer.DomainKubernetesWorkloadMaterialization,
 		workloadMaterializationAcceptanceUnit(scopeValue.ScopeID),
 	)
+	if !ok {
+		return projectorintent.ReducerIntent{}, false
+	}
+	intent.Payload = reconcileSnapshotPayload(scopeValue, generation, lookup)
+	return intent, true
 }
 
 // buildLiveObjectReducerIntent builds the scope-keyed intent shared by the

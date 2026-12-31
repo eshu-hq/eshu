@@ -28,9 +28,14 @@
 //
 // Gate is family-agnostic; CloudResourceGatedWriter, EC2InstanceGatedWriter, and
 // KubernetesWorkloadGatedWriter adapt it to the three reducer node-writer
-// consumer interfaces. A nil or ledger-less Gate writes through unchanged, so a
-// backend without Postgres keeps prior behavior (cross-scope determinism then
-// depends on the ledger being wired, which the Postgres-backed reducer does).
+// consumer interfaces. KubernetesWorkloadGatedWriter also forwards
+// scope-targeted complete-snapshot absent-node retractions
+// (RetractStaleKubernetesWorkloadNodes) unwrapped to the underlying writer,
+// because retraction targets a cluster scope fenced by generation_id and
+// max_source_order_key rather than an explicit uid list. A nil or ledger-less
+// Gate writes through unchanged, so a backend without Postgres keeps prior
+// behavior (cross-scope determinism then depends on the ledger being wired,
+// which the Postgres-backed reducer does).
 //
 // LockOnlyGate is the #5062 P1 companion primitive for writers that are NOT
 // order-resolved owner-ledger contributors: the RDS/EC2/S3 posture and
