@@ -139,3 +139,20 @@ func TestHorizonHoldersReportNamesAutovacuumWorkerWithNullXmin(t *testing.T) {
 		}
 	}
 }
+
+func TestXminHoldersQueryPinsAutovacuumAndPrivilegeGuard(t *testing.T) {
+	t.Parallel()
+	for _, want := range []string{
+		"pid <> pg_backend_pid()",
+		"datname = current_database()",
+		"backend_xmin IS NOT NULL",
+		"backend_type = 'autovacuum worker'",
+	} {
+		if !strings.Contains(xminHoldersQuery, want) {
+			t.Fatalf("xminHoldersQuery missing %q:\n%s", want, xminHoldersQuery)
+		}
+	}
+	if !strings.Contains(xminReadStatsPrivilegeQuery, "pg_has_role(current_user, 'pg_read_all_stats', 'member')") {
+		t.Fatalf("xminReadStatsPrivilegeQuery missing pg_read_all_stats membership check:\n%s", xminReadStatsPrivilegeQuery)
+	}
+}

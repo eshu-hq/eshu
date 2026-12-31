@@ -19,6 +19,22 @@ const XminWaitTimeout = 10 * time.Second
 // xminPollInterval is the pause between pg_stat_activity polls in WaitClearXmin.
 const xminPollInterval = 25 * time.Millisecond
 
+const (
+	// xminReadStatsPrivilegeQuery verifies the proof role can see other
+	// sessions' pg_stat_activity columns before WaitClearXmin polls.
+	xminReadStatsPrivilegeQuery = `SELECT pg_has_role(current_user, 'pg_read_all_stats', 'member')`
+
+	// xminHoldersQuery counts same-database sessions that hold a backend_xmin
+	// snapshot plus any attached autovacuum worker even while its backend_xmin
+	// is briefly NULL between tables.
+	xminHoldersQuery = `
+SELECT count(*)
+FROM pg_stat_activity
+WHERE pid <> pg_backend_pid()
+  AND datname = current_database()
+  AND (backend_xmin IS NOT NULL OR backend_type = 'autovacuum worker')`
+)
+
 // xminProbe splits the database queries of WaitClearXmin so the wait loop and
 // privilege guard are testable without a server.
 type xminProbe struct {
@@ -43,22 +59,14 @@ func WaitClearXmin(ctx context.Context, t testing.TB, db *sql.DB) {
 	probe := xminProbe{
 		canReadStats: func(ctx context.Context) (bool, error) {
 			var ok bool
-			if err := db.QueryRowContext(ctx,
-				`SELECT pg_has_role(current_user, 'pg_read_all_stats', 'member')`,
-			).Scan(&ok); err != nil {
+			if err := db.QueryRowContext(ctx, xminReadStatsPrivilegeQuery).Scan(&ok); err != nil {
 				return false, fmt.Errorf("check pg_read_all_stats privilege: %w", err)
 			}
 			return ok, nil
 		},
 		activeHolders: func(ctx context.Context) (int, error) {
 			var active int
-			if err := db.QueryRowContext(ctx, `
-SELECT count(*)
-FROM pg_stat_activity
-WHERE pid <> pg_backend_pid()
-  AND datname = current_database()
-  AND (backend_xmin IS NOT NULL OR backend_type = 'autovacuum worker')`,
-			).Scan(&active); err != nil {
+			if err := db.QueryRowContext(ctx, xminHoldersQuery).Scan(&active); err != nil {
 				return 0, fmt.Errorf("query pg_stat_activity backend_xmin: %w", err)
 			}
 			return active, nil
