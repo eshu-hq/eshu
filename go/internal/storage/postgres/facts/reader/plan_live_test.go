@@ -145,6 +145,8 @@ func TestActiveReadPrunesPartitionsAndUsesActiveFactKindIndexLive(t *testing.T) 
 	}
 }
 
+// activeFactsByKindLateralQuery is a test-only page-1 LATERAL probe for the
+// 10-generation skew comparison. It is not a production pager.
 const activeFactsByKindLateralQuery = `
 SELECT` + factColumns + `
 FROM ingestion_scopes AS scope

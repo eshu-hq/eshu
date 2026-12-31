@@ -6,10 +6,12 @@ package reader
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -66,6 +68,7 @@ func applyLiveSchema(ctx context.Context, db *sql.DB) error {
 }
 
 func applyLiveSchemaThrough(ctx context.Context, db *sql.DB, lastSuffix string) error {
+	var applied []migrations.Definition
 	for _, def := range migrations.BootstrapDefinitions() {
 		if def.PublicOnly {
 			continue
@@ -73,11 +76,69 @@ func applyLiveSchemaThrough(ctx context.Context, db *sql.DB, lastSuffix string) 
 		if _, err := db.ExecContext(ctx, def.SQL); err != nil {
 			return err
 		}
+		applied = append(applied, def)
 		if strings.HasSuffix(def.Path, lastSuffix) {
-			return nil
+			return recordLiveSchemaReceipts(ctx, db, applied)
 		}
 	}
 	return sql.ErrNoRows
+}
+
+// recordLiveSchemaReceipts writes the same path/variant/checksum rows
+// ApplyBootstrap records, so a later ApplyBootstrap skips already-applied
+// files instead of replaying them.
+func recordLiveSchemaReceipts(ctx context.Context, db *sql.DB, defs []migrations.Definition) error {
+	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS eshu_schema_migrations (
+		path TEXT NOT NULL,
+		variant TEXT NOT NULL,
+		checksum_sha256 TEXT NOT NULL,
+		applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		PRIMARY KEY (path, variant)
+	)`); err != nil {
+		return fmt.Errorf("create eshu_schema_migrations: %w", err)
+	}
+	for _, def := range defs {
+		if _, err := db.ExecContext(ctx,
+			`INSERT INTO eshu_schema_migrations (path, variant, checksum_sha256) VALUES ($1, 'full', $2)
+			 ON CONFLICT (path, variant) DO NOTHING`,
+			def.Path, migrations.Checksum(def.SQL),
+		); err != nil {
+			return fmt.Errorf("record schema migration %s: %w", def.Name, err)
+		}
+	}
+	return nil
+}
+
+// waitForConcurrentIndexBuild polls until CREATE INDEX CONCURRENTLY is running
+// on table in the isolated schema, or fails when ApplyBootstrap finishes first.
+func waitForConcurrentIndexBuild(t *testing.T, db *sql.DB, table string, done <-chan error, timeout time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		select {
+		case err := <-done:
+			t.Fatalf("ApplyBootstrap finished before concurrent index build on %s started: %v", table, err)
+		default:
+		}
+		var running bool
+		if err := db.QueryRow(`
+SELECT EXISTS (
+	SELECT 1
+	FROM pg_stat_progress_create_index AS progress
+	JOIN pg_class AS rel ON rel.oid = progress.relid
+	JOIN pg_namespace AS ns ON ns.oid = rel.relnamespace
+	WHERE ns.nspname = current_schema()
+	  AND rel.relname = $1
+	  AND progress.command = 'CREATE INDEX CONCURRENTLY'
+)`, table).Scan(&running); err != nil {
+			t.Fatalf("poll concurrent index build on %s: %v", table, err)
+		}
+		if running {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("concurrent index build on %s did not start within %s", table, timeout)
 }
 
 func mustExec(t testing.TB, db *sql.DB, query string, args ...any) {

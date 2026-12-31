@@ -42,11 +42,14 @@ func TestApplyBootstrapActiveFactKindIndexIdempotentAndReadyLive(t *testing.T) {
 }
 
 // TestConcurrentFactWriterDuringActiveFactKindIndexBuildLive holds a DML
-// writer transaction open on fact_records while migrations 008-017 apply and
-// requires the writer to keep making progress.
+// writer transaction open on fact_records_code until migration 010's
+// CREATE INDEX CONCURRENTLY is visible in pg_stat_progress_create_index, then
+// requires a second writer to insert under a 500ms lock_timeout. Schema and
+// receipts are applied through 009 so ApplyBootstrap starts at 010: a
+// fact_records_code writer also stalls 009's concurrent build.
 func TestConcurrentFactWriterDuringActiveFactKindIndexBuildLive(t *testing.T) {
 	db := postgresproof.OpenIsolatedSchema(t, liveDSN(t), "factreaderwriter", func(ctx context.Context, db *sql.DB) error {
-		return applyLiveSchemaThrough(ctx, db, "007_harden_security_definer_search_path.sql")
+		return applyLiveSchemaThrough(ctx, db, "009_fact_records_cloud_infra_active_fact_kind_idx.sql")
 	})
 	insertLiveScope(t, db, "writer-scope", "writer-gen")
 	insertLiveGeneration(t, db, "writer-gen", "writer-scope", "active", false, "c1", "")
@@ -57,7 +60,7 @@ func TestConcurrentFactWriterDuringActiveFactKindIndexBuildLive(t *testing.T) {
 		t.Fatalf("begin writer: %v", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.Exec(`INSERT INTO fact_records
+	if _, err := tx.Exec(`INSERT INTO fact_records_code
 		(fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 		VALUES ('writer-open', 'writer-scope', 'writer-gen', 'file', fact_domain_family('file'), 'open', 'git', 'open', now(), now(), FALSE, '{}'::jsonb)`); err != nil {
 		t.Fatalf("writer insert before bootstrap: %v", err)
@@ -68,13 +71,51 @@ func TestConcurrentFactWriterDuringActiveFactKindIndexBuildLive(t *testing.T) {
 		done <- postgres.ApplyBootstrap(context.Background(), postgres.SQLDB{DB: db})
 	}()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO fact_records
+	waitForConcurrentIndexBuild(t, db, "fact_records_code", done, 30*time.Second)
+	time.Sleep(200 * time.Millisecond)
+	var stillRunning bool
+	if err := db.QueryRow(`
+SELECT EXISTS (
+	SELECT 1
+	FROM pg_stat_progress_create_index AS progress
+	JOIN pg_class AS rel ON rel.oid = progress.relid
+	JOIN pg_namespace AS ns ON ns.oid = rel.relnamespace
+	WHERE ns.nspname = current_schema()
+	  AND rel.relname = 'fact_records_code'
+	  AND progress.command = 'CREATE INDEX CONCURRENTLY'
+)`).Scan(&stillRunning); err != nil {
+		t.Fatalf("recheck 010 progress: %v", err)
+	}
+	if !stillRunning {
+		t.Fatal("010 finished while the fact_records_code writer was still open")
+	}
+
+	writer2, err := db.Begin()
+	if err != nil {
+		t.Fatalf("begin second writer: %v", err)
+	}
+	defer func() { _ = writer2.Rollback() }()
+	if _, err := writer2.Exec(`SET LOCAL lock_timeout = '500ms'`); err != nil {
+		t.Fatalf("set second writer lock_timeout: %v", err)
+	}
+	started := time.Now()
+	if _, err := writer2.Exec(`INSERT INTO fact_records_code
 		(fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 		VALUES ('writer-during', 'writer-scope', 'writer-gen', 'file', fact_domain_family('file'), 'during', 'git', 'during', now(), now(), FALSE, '{}'::jsonb)`); err != nil {
-		t.Fatalf("concurrent writer blocked or failed during 008-017: %v", err)
+		t.Fatalf("second writer blocked or failed while 010 held fact_records_code: %v", err)
 	}
+	if elapsed := time.Since(started); elapsed > 500*time.Millisecond {
+		t.Fatalf("second writer insert took %s, want under 500ms lock_timeout", elapsed)
+	}
+	if err := writer2.Commit(); err != nil {
+		t.Fatalf("second writer commit: %v", err)
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("ApplyBootstrap finished before held writer committed: %v", err)
+	default:
+	}
+
 	if err := tx.Commit(); err != nil {
 		t.Fatalf("writer commit: %v", err)
 	}
@@ -85,5 +126,13 @@ func TestConcurrentFactWriterDuringActiveFactKindIndexBuildLive(t *testing.T) {
 		}
 	case <-time.After(4 * time.Minute):
 		t.Fatal("ApplyBootstrap did not finish after the concurrent writer committed")
+	}
+
+	ctx := context.Background()
+	if err := statusstore.NewStatusStore(statusstore.SQLQueryer{DB: db}).CheckStatusReadiness(ctx); err != nil {
+		t.Fatalf("CheckStatusReadiness() after concurrent 008-017: %v", err)
+	}
+	if got := mustCount(t, db, `SELECT count(*) FROM pg_inherits WHERE inhparent = to_regclass(format('%I.%I', current_schema(), 'fact_records_active_fact_kind_idx'))`); got != 8 {
+		t.Fatalf("attached leaf indexes = %d, want 8", got)
 	}
 }

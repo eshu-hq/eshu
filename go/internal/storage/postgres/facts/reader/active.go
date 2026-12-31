@@ -201,6 +201,7 @@ func refuseUnreachedDeltaBases(
 	if len(legacy) > 0 {
 		resolved, err := overlay.ResolveLegacyBases(ctx, env, legacy)
 		if err != nil {
+			overlay.RecordFailure(ctx, overlayTelemetry)
 			return err
 		}
 		for _, target := range unreached {
@@ -218,6 +219,7 @@ func refuseUnreachedDeltaBases(
 	if len(incremental) > 0 {
 		resolved, err := deltachain.ResolveBatch(ctx, env.DB, env.Logger, incremental)
 		if err != nil {
+			overlay.RecordFailure(ctx, overlayTelemetry)
 			return err
 		}
 		for _, target := range unreached {
