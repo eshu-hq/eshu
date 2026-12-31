@@ -264,9 +264,10 @@ class ShardContractTest(unittest.TestCase):
         rows = shards.subset_tsv(runs, "all", weights)
         self.assertEqual(len(rows), 1)
 
-    def test_live_shard_three_four_postgres_row_splits(self) -> None:
+    def test_live_shard_postgres_row_splits(self) -> None:
         weights = self.weights
         postgres_rows: list[str] = []
+        max_postgres_rows_per_shard = 0
         for shard in shards.SHARDS:
             rows = self.invoke("plan", "--shard", shard,
                                input_text=self.full_tsv_text)
@@ -286,8 +287,10 @@ class ShardContractTest(unittest.TestCase):
                     self.flat, shard, self.weights)
                 self.assertCountEqual(flat, expected)
                 self.assertEqual(flat, expected)
+                max_postgres_rows_per_shard = max(
+                    max_postgres_rows_per_shard, len(shard_postgres))
                 postgres_rows.extend(shard_postgres)
-        self.assertGreaterEqual(len(postgres_rows), 2)
+        self.assertGreaterEqual(max_postgres_rows_per_shard, 2)
         for row in postgres_rows:
             tests = row.split(chr(9))[2].split(" ")
             lines = [f"./internal/storage/postgres|{test}" for test in tests]

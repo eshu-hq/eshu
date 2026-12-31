@@ -9,6 +9,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -1204,3 +1208,116 @@ func (r *relationshipRows) Scan(dest ...any) error {
 
 func (r *relationshipRows) Err() error   { return nil }
 func (r *relationshipRows) Close() error { return nil }
+
+var relationshipTestSeamIdentifier = regexp.MustCompile(`\b(WithActivationLockTimeout|WithSkipPostCommitWake)\b`)
+
+const relationshipTestSeamDefinition = "internal/storage/postgres/relationship/store.go"
+
+func relationshipTestSeamCallers(sources map[string][]byte) []string {
+	var callers []string
+	for path, body := range sources {
+		if strings.HasSuffix(path, "_test.go") || path == relationshipTestSeamDefinition {
+			continue
+		}
+		if relationshipTestSeamIdentifier.Match(body) {
+			callers = append(callers, path)
+		}
+	}
+	sort.Strings(callers)
+	return callers
+}
+
+func TestRelationshipStoreTestOnlyMutatorsGuardNonTestCalls(t *testing.T) {
+	t.Parallel()
+
+	store := NewRelationshipStore(newRelationshipTestDB())
+	if got := store.WithActivationLockTimeout(3 * time.Second); got != store || store.activationLockTimeout != 3*time.Second {
+		t.Fatalf("WithActivationLockTimeout = %v, timeout = %v, want store and 3s", got, store.activationLockTimeout)
+	}
+	if got := store.WithSkipPostCommitWake(); got != store || !store.skipPostCommitWake {
+		t.Fatalf("WithSkipPostCommitWake = %v, skip = %v, want store and true", got, store.skipPostCommitWake)
+	}
+
+	requireTestOnly("WithSkipPostCommitWake", true)
+
+	for _, name := range []string{"WithActivationLockTimeout", "WithSkipPostCommitWake"} {
+		t.Run(name+"_panics_outside_tests", func(t *testing.T) {
+			t.Parallel()
+			defer func() {
+				r := recover()
+				want := fmt.Sprintf("relationship.%s is test-only", name)
+				if r != want {
+					t.Fatalf("panic = %v, want %q", r, want)
+				}
+			}()
+			requireTestOnly(name, false)
+		})
+	}
+}
+
+func TestRelationshipTestSeamsHaveNoNonTestCallers(t *testing.T) {
+	t.Parallel()
+
+	root := filepath.Join("..", "..", "..", "..")
+	sources := map[string][]byte{}
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			switch entry.Name() {
+			case "node_modules", ".git", "vendor", "testdata":
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") {
+			return nil
+		}
+		body, readErr := os.ReadFile(path)
+		if readErr != nil {
+			return readErr
+		}
+		rel, relErr := filepath.Rel(root, path)
+		if relErr != nil {
+			return relErr
+		}
+		sources[filepath.ToSlash(rel)] = body
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk module: %v", err)
+	}
+	if _, ok := sources[relationshipTestSeamDefinition]; !ok {
+		t.Fatalf("census did not find %s: walk root is wrong", relationshipTestSeamDefinition)
+	}
+	if callers := relationshipTestSeamCallers(sources); len(callers) != 0 {
+		t.Fatalf("non-test files reference relationship test-only seams: %v", callers)
+	}
+}
+
+func TestRelationshipTestSeamCensusFlagsSeededCaller(t *testing.T) {
+	t.Parallel()
+
+	clean := map[string][]byte{
+		relationshipTestSeamDefinition:                         []byte("func (s *RelationshipStore) WithSkipPostCommitWake() *RelationshipStore { return s }"),
+		"internal/storage/postgres/requeue_postcommit_test.go": []byte("store.WithSkipPostCommitWake()"),
+		"internal/storage/postgres/interleave_live_test.go":    []byte("store.WithActivationLockTimeout(time.Second)"),
+		"internal/storage/postgres/writer.go":                  []byte("store.WithInstruments(nil)"),
+	}
+	if got := relationshipTestSeamCallers(clean); len(got) != 0 {
+		t.Fatalf("clean tree reported callers %v", got)
+	}
+	for name, body := range map[string]string{
+		"skip_post_commit_wake":   "store.WithSkipPostCommitWake()",
+		"activation_lock_timeout": "store.WithActivationLockTimeout(time.Second)",
+	} {
+		seeded := map[string][]byte{
+			relationshipTestSeamDefinition:        clean[relationshipTestSeamDefinition],
+			"internal/app/reducer/wiring_prod.go": []byte(body),
+		}
+		if got := relationshipTestSeamCallers(seeded); len(got) != 1 || got[0] != "internal/app/reducer/wiring_prod.go" {
+			t.Errorf("%s: callers = %v, want seeded production file", name, got)
+		}
+	}
+}

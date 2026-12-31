@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -47,16 +48,26 @@ func (s *RelationshipStore) WithInstruments(instruments *telemetry.Instruments) 
 	return s
 }
 
+// requireTestOnly fails closed outside test binaries so test-only mutators
+// cannot silently disable runtime liveness guarantees in production.
+func requireTestOnly(name string, inTest bool) {
+	if !inTest {
+		panic(fmt.Sprintf("relationship.%s is test-only", name))
+	}
+}
+
 // WithActivationLockTimeout sets the activation wake lock timeout for tests
-// and returns the store.
+// and returns the store. It panics outside test binaries.
 func (s *RelationshipStore) WithActivationLockTimeout(timeout time.Duration) *RelationshipStore {
+	requireTestOnly("WithActivationLockTimeout", testing.Testing())
 	s.activationLockTimeout = timeout
 	return s
 }
 
 // WithSkipPostCommitWake disables the post-commit re-wake in tests and returns
-// the store.
+// the store. It panics outside test binaries.
 func (s *RelationshipStore) WithSkipPostCommitWake() *RelationshipStore {
+	requireTestOnly("WithSkipPostCommitWake", testing.Testing())
 	s.skipPostCommitWake = true
 	return s
 }
