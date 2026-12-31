@@ -25,6 +25,8 @@ checks). For parser architecture, testing, and verification workflows, see
 - **Add a collector or extension** — see
   [Collector Authoring](guides/collector-authoring.md) and
   [Extend Eshu](extend/index.md).
+- **Author a correlation rule pack** — see
+  [Correlation Pack Authoring](guides/correlation-pack-authoring.md).
 - **Improve public docs** — follow the [Documentation style guide](#documentation-style-guide) below.
 - **Propose a hard-to-reverse change** — record it in
   [Decisions](decisions/index.md).

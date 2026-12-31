@@ -1,0 +1,18 @@
+api_version: correlation-pack/v1
+metadata:
+  name: missing_limits
+  version: 1.0.0
+  domain: aws_resource_relationship
+inputs:
+  - name: instances
+    fact_kind: aws_ec2_instance
+rules:
+  - name: extract-instance-id
+    kind: extract_key
+    input: instances
+    key: {ref: fact.attributes.arn}
+retraction:
+  key:
+    stable_id:
+      namespace: missing_limits
+      parts: [{ref: left.id}]

@@ -18,6 +18,7 @@ collector, reducer, query, API, MCP, or generated-reference boundaries.
 | Need | Reference |
 | --- | --- |
 | Fact shape, versioning, and reducer guarantees | [Fact Envelope Reference](fact-envelope-reference.md) and [Fact Schema Versioning](fact-schema-versioning.md) |
+| Declarative correlation packs | [Correlation Pack Authoring](../guides/correlation-pack-authoring.md) |
 | API and MCP contracts | [HTTP API](http-api.md), [MCP Reference](mcp-reference.md), and [MCP Tool Contract Matrix](mcp-tool-contract-matrix.md) |
 | Environment source of truth | [Environment Variables and Configuration](environment-variables.md) and [Environment Variable Registry](env-registry.md) |
 | Documentation IA metadata | Docs Catalog Metadata |

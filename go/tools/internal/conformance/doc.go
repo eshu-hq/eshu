@@ -34,6 +34,6 @@
 // Evaluate* assertions stay shared and unchanged.
 //
 // Subpackages stack and runner extend this package with isolated Postgres and
-// Neo4j lifecycle management and the table-driven replay, determinism,
-// fault-injection, and load suites exposed by cmd/eshu-conformance.
+// Neo4j lifecycle management and the table-driven replay, correlation-dsl,
+// determinism, fault-injection, and load suites exposed by cmd/eshu-conformance.
 package conformance

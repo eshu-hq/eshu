@@ -44,6 +44,7 @@ object, cloud resource, or environment.
 ### Extend Eshu and contribute
 
 - [Collector authoring](../guides/collector-authoring.md) — add or grow a collector family.
+- [Correlation pack authoring](../guides/correlation-pack-authoring.md) — write a `correlation-pack/v1` document and run `eshu-conformance correlation-dsl`.
 - [Terraform provider support](../guides/terraform-provider-schemas.md) — add and update Terraform providers.
 - [Fixture ecosystems](../guides/fixture-ecosystems.md) — build the test worlds new support is proven against.
 - [Contributing & coding with agents](../contributing.md) — style guide, agent workflows, and license.

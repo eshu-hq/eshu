@@ -35,7 +35,7 @@ func runMain() int {
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
 		printUsage(stderr)
-		return errors.New("subcommand is required (replay, determinism, fault-injection, load)")
+		return errors.New("subcommand is required (replay, correlation-dsl, determinism, fault-injection, load)")
 	}
 	switch args[0] {
 	case "-h", "--help", "help":
@@ -43,6 +43,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return nil
 	case "replay":
 		return runReplayCommand(ctx, args[1:], stdout, stderr)
+	case "correlation-dsl":
+		return runCorrelationDSLCommand(ctx, args[1:], stdout, stderr)
 	case "determinism":
 		return runDeterminismCommand(ctx, args[1:], stdout, stderr)
 	case "fault-injection":
@@ -51,7 +53,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return runLoadCommand(ctx, args[1:], stdout, stderr)
 	default:
 		printUsage(stderr)
-		return fmt.Errorf("unknown subcommand %q (expected replay, determinism, fault-injection, or load)", args[0])
+		return fmt.Errorf("unknown subcommand %q (expected replay, correlation-dsl, determinism, fault-injection, or load)", args[0])
 	}
 }
 
@@ -59,7 +61,8 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, `Usage: eshu-conformance <subcommand> [flags]
 
 Subcommands:
-  replay            Docker-free fact schema, typed round-trip, and offline replay checks
+  replay            Docker-free fact schema, typed round-trip, offline replay, and correlation-dsl checks
+  correlation-dsl   Docker-free correlation-pack/v1 six-cell admission, determinism, and retraction suite
   determinism       Multi-worker Postgres + Neo4j graph and dead-letter determinism matrix
   fault-injection   Consolidated fault-recovery suite across 8 fault classes (shardable)
   load              Performance contract, scale-lab throughput, and permit-pool saturation checks

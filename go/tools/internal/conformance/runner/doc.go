@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package runner implements Eshu's four conformance verification suites:
+// Package runner implements Eshu's conformance verification suites:
 //
 //   - Replay (RunReplay): Docker-free schema validation across every fact kind
 //     in fixturepack, typed factschema encode/decode round-trips, catalog
-//     payload validation, and the starter offline conformance replay.
+//     payload validation, the starter offline conformance replay, and the
+//     bundled correlation-dsl suite.
+//   - Correlation DSL (RunCorrelationDSL): Docker-free correlation-pack/v1
+//     checks for schema validation, positive admission, negative suppression,
+//     ambiguous abstention, permutation determinism, and retraction lifecycle
+//     against an in-memory recording graph.
 //   - Determinism (RunDeterminism): Multi-worker-count (N in {1, 2, 4}) replay
 //     and projection against isolated Postgres and Neo4j stacks, asserting
 //     byte-identical canonical graph digests, optional overlapping-scope

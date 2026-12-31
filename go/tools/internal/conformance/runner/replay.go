@@ -47,6 +47,7 @@ func RunReplay(_ context.Context, opts ReplayOptions) (SuiteReport, error) {
 	report.Add(runTypedRoundTripCheck())
 	report.Add(runCatalogSchemasCheck())
 	report.Add(runStarterReplayCheck(opts))
+	report.Add(runCorrelationDSLReplayCheck(opts.RepoRoot))
 
 	report.Finalize(suiteStart)
 	if !report.Passed() {
@@ -310,6 +311,29 @@ func runStarterReplayCheck(opts ReplayOptions) CheckResult {
 		Status:     StatusPassed,
 		DurationMs: time.Since(start).Milliseconds(),
 		Detail:     fmt.Sprintf("%d offline graph assertions passed", len(rep.Findings)),
+	}
+}
+
+func runCorrelationDSLReplayCheck(repoRoot string) CheckResult {
+	start := time.Now()
+	report, err := RunCorrelationDSL(context.Background(), CorrelationDSLOptions{RepoRoot: repoRoot})
+	if err != nil {
+		detail := err.Error()
+		if failed := failedCount(report); failed > 0 {
+			detail = fmt.Sprintf("%s (%d correlation-dsl cell(s) failed)", detail, failed)
+		}
+		return CheckResult{
+			Name:       "correlation-dsl",
+			Status:     StatusFailed,
+			DurationMs: time.Since(start).Milliseconds(),
+			Error:      detail,
+		}
+	}
+	return CheckResult{
+		Name:       "correlation-dsl",
+		Status:     StatusPassed,
+		DurationMs: time.Since(start).Milliseconds(),
+		Detail:     fmt.Sprintf("%d Docker-free correlation-pack/v1 cells passed", len(report.Checks)),
 	}
 }
 

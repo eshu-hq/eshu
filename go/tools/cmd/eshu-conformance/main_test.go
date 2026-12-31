@@ -64,6 +64,42 @@ func TestCLIFaultInjectionListCellsAndShardValidation(t *testing.T) {
 	}
 }
 
+func TestCLICorrelationDSLListCellsJSONAndShards(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if err := run(context.Background(), []string{"correlation-dsl", "-list-cells"}, &stdout, &stderr); err != nil {
+		t.Fatalf("correlation-dsl -list-cells failed: %v", err)
+	}
+	lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
+	if len(lines) != 6 || lines[0] != "schema-validation" || lines[5] != "retraction-lifecycle" {
+		t.Fatalf("unexpected cell list: %v", lines)
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if err := run(context.Background(), []string{"correlation-dsl", "-json"}, &stdout, &stderr); err != nil {
+		t.Fatalf("correlation-dsl -json failed: %v\nstdout:\n%s\nstderr:\n%s", err, stdout.String(), stderr.String())
+	}
+	var report runner.SuiteReport
+	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		t.Fatalf("decode JSON output: %v\nraw:\n%s", err, stdout.String())
+	}
+	if !report.Passed() || report.Suite != "correlation-dsl" || len(report.Checks) != 6 {
+		t.Fatalf("unexpected report: %+v", report)
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if err := run(context.Background(), []string{"correlation-dsl", "-shard", "1/2", "-json"}, &stdout, &stderr); err != nil {
+		t.Fatalf("correlation-dsl -shard 1/2 -json failed: %v\nstdout:\n%s\nstderr:\n%s", err, stdout.String(), stderr.String())
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		t.Fatalf("decode shard JSON output: %v\nraw:\n%s", err, stdout.String())
+	}
+	if !report.Passed() || len(report.Checks) != 3 {
+		t.Fatalf("unexpected shard report: %+v", report)
+	}
+}
+
 func TestCLIDeterminismFlagValidation(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if err := run(context.Background(), []string{"determinism", "-workers", "0"}, &stdout, &stderr); err == nil {

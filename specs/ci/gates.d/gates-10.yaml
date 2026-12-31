@@ -4,7 +4,7 @@ gates:
     name: Conformance replay and schema contract suite
     category: exactness
     layer: contract
-    purpose: "Validates all registered fixturepack fact-kind schemas, typed round-trips, catalog payloads, and offline conformance replay."
+    purpose: "Validates all registered fixturepack fact-kind schemas, typed round-trips, catalog payloads, offline conformance replay, and the bundled correlation-dsl suite."
     tier: pre-pr
     blocking: true
     triggers:
@@ -19,6 +19,28 @@ gates:
       command: "cd go/tools && go test -race ./cmd/eshu-conformance/... ./internal/conformance/... -count=1 && go run ./cmd/eshu-conformance replay"
       pre_push: deferred
       pre_push_reason: "runs in conformance-suite.yml on every PR and in make prove locally"
+    ci:
+      workflow: conformance-suite.yml
+      job: "Conformance replay (offline)"
+    requirements: [go]
+
+  - id: ifa-correlation-dsl
+    name: Correlation DSL pack conformance suite
+    category: exactness
+    layer: contract
+    purpose: "Runs the Docker-free eshu-conformance correlation-dsl six-cell suite over bundled correlation-pack/v1 fixtures."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "go/tools/cmd/eshu-conformance/**"
+      - "go/tools/internal/conformance/**"
+      - "go/internal/correlation/pack/**"
+      - "scripts/ci/go-mod-download-retry.sh"
+      - ".github/workflows/conformance-suite.yml"
+    local:
+      command: "cd go/tools && go run ./cmd/eshu-conformance correlation-dsl"
+      pre_push: deferred
+      pre_push_reason: "runs in conformance-suite.yml on every PR through the offline replay job"
     ci:
       workflow: conformance-suite.yml
       job: "Conformance replay (offline)"

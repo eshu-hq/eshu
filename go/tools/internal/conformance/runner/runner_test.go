@@ -72,8 +72,8 @@ func TestRunReplayPassesOffline(t *testing.T) {
 	if !report.Passed() {
 		t.Fatalf("RunReplay report status = %q, want passed", report.Status)
 	}
-	if len(report.Checks) != 4 {
-		t.Fatalf("len(Checks) = %d, want 4", len(report.Checks))
+	if len(report.Checks) != 5 {
+		t.Fatalf("len(Checks) = %d, want 5", len(report.Checks))
 	}
 	for _, c := range report.Checks {
 		if c.Name == "catalog-payload-schemas" {

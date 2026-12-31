@@ -72,6 +72,7 @@ fault-injection, and scale-lab load):
 
 ```bash
 (cd go/tools && go run ./cmd/eshu-conformance replay)
+(cd go/tools && go run ./cmd/eshu-conformance correlation-dsl)
 (cd go/tools && go run ./cmd/eshu-conformance load -slots smoke,small)
 (cd go/tools && go run ./cmd/eshu-conformance determinism -workers 1,2,4 -dead-letters)
 (cd go/tools && go run ./cmd/eshu-conformance fault-injection -shard 1/4)

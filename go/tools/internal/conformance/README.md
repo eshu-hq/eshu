@@ -100,8 +100,8 @@ drift between your `Observe` model and real projection is caught upstream.
 - [`stack/`](stack/README.md) — isolated per-cell Postgres and Neo4j containers,
   direct Go schema bootstrap, host binary compilation, process lifecycle,
   canonical graph snapshotting, and Postgres queue polling.
-- [`runner/`](runner/README.md) — table-driven replay, determinism,
-  fault-injection, and load verification suites invoked by
+- [`runner/`](runner/README.md) — table-driven replay, correlation-dsl,
+  determinism, fault-injection, and load verification suites invoked by
   `cmd/eshu-conformance`.
 
 ## Running
