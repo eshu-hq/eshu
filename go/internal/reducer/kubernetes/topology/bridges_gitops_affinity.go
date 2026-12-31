@@ -36,10 +36,21 @@ var cloudRegionGeoPrefixes = map[string]bool{
 	"me": true, "af": true, "il": true, "cn": true, "mx": true,
 }
 
+var cloudRegionDirections = map[string]bool{
+	"north": true, "south": true, "east": true, "west": true, "central": true,
+	"northeast": true, "northwest": true, "southeast": true, "southwest": true,
+}
+
+var cloudRegionPartitions = map[string]bool{
+	"gov": true, "iso": true, "isob": true, "eusc": true,
+}
+
 // isCloudRegionSuffix reports whether raw is a cloud region suffix such as
-// "us-east-1" or "us-gov-west-1" (2-letter geo prefix, 1-2 alpha tokens,
-// trailing digit segment). Non-region suffixes such as "dev" or "qa-1" return
-// false so distinct clusters never collapse into one another.
+// "us-east-1" or "us-gov-west-1" (2-letter geo prefix, optional partition
+// prefix for 4-part regions, canonical compass direction token, trailing digit
+// segment). Environment-tiered or non-region suffixes such as "us-prod-1",
+// "eu-qa-1", "dev", or "qa-1" return false so distinct clusters never collapse
+// into one another.
 func isCloudRegionSuffix(raw string) bool {
 	parts := strings.Split(strings.ToLower(strings.TrimSpace(raw)), "-")
 	if len(parts) < 3 || len(parts) > 4 {
@@ -48,6 +59,15 @@ func isCloudRegionSuffix(raw string) bool {
 	if !cloudRegionGeoPrefixes[parts[0]] {
 		return false
 	}
+	if len(parts) == 3 {
+		if !cloudRegionDirections[parts[1]] {
+			return false
+		}
+	} else {
+		if !cloudRegionPartitions[parts[1]] || !cloudRegionDirections[parts[2]] {
+			return false
+		}
+	}
 	last := parts[len(parts)-1]
 	if last == "" {
 		return false
@@ -55,16 +75,6 @@ func isCloudRegionSuffix(raw string) bool {
 	for _, r := range last {
 		if r < '0' || r > '9' {
 			return false
-		}
-	}
-	for _, mid := range parts[1 : len(parts)-1] {
-		if mid == "" {
-			return false
-		}
-		for _, r := range mid {
-			if r < 'a' || r > 'z' {
-				return false
-			}
 		}
 	}
 	return true

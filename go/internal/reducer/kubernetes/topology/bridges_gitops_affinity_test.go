@@ -308,6 +308,31 @@ func TestGitOpsAffinityHelpers(t *testing.T) {
 
 	t.Run("region-suffixed destination_name matches base cluster without matching non-region suffixes", func(t *testing.T) {
 		t.Parallel()
+		for _, tc := range []struct {
+			dest    string
+			cluster string
+			want    bool
+		}{
+			{"spoke-us-east-1", "spoke", true},
+			{"spoke-eu-central-1", "spoke", true},
+			{"spoke-us-gov-west-1", "spoke", true},
+			{"spoke-us-iso-east-1", "spoke", true},
+			{"spoke-us-isob-east-1", "spoke", true},
+			{"spoke-eu-eusc-west-1", "spoke", true},
+			{"spoke-ap-southeast-2", "spoke", true},
+			// Environment-tiered or non-region suffixes must NEVER match base cluster.
+			{"spoke-us-prod-1", "spoke", false},
+			{"spoke-eu-qa-1", "spoke", false},
+			{"spoke-us-gov-prod-1", "spoke", false},
+			{"spoke-us-prod-east-1", "spoke", false},
+			{"spoke-us-east-west-1", "spoke", false},
+			{"spoke-a-dev", "spoke-a", false},
+		} {
+			if got := destinationNameMatchesCluster(tc.dest, tc.cluster); got != tc.want {
+				t.Fatalf("destinationNameMatchesCluster(%q, %q) = %v, want %v", tc.dest, tc.cluster, got, tc.want)
+			}
+		}
+
 		hubApps := []facts.Envelope{
 			argoAppInCluster(t, "hub-prod", "app-qa-region", "argocd", "payments", argoApplicationsGVR, "https://github.com/acme/payments.git", map[string]any{
 				"destination_server": "https://22222.gr7.us-east-1.eks.amazonaws.com",

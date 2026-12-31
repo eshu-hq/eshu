@@ -14,12 +14,17 @@ import (
 )
 
 // ReplaceClusterOwnership applies one cluster generation's ownership rows
-// in a single transaction: it takes the cluster advisory lock, skips the
-// write whole when another generation is the scope's active generation
-// (mirroring ReplaceClusterGeneration), batch-upserts the desired rows, and
-// retracts stale rows. A complete write deletes every row of the scope and
-// cluster outside the desired set, which also covers a same-generation
-// reopen that lost ownership; a non-complete write deletes only observed
+// in a single transaction: it takes the ownership cluster advisory lock
+// (lockOwnershipClusterSQL), skips the write whole when another generation is
+// the scope's active generation (mirroring ReplaceClusterGeneration),
+// batch-upserts the desired rows, retracts stale rows in
+// kubernetes_live_object_ownership_current, and then acquires lockClusterSQL
+// (preserving the strict lockOwnershipClusterSQL -> lockClusterSQL lock order)
+// to propagate desired owning_repo_id values and clear stale ones in
+// kubernetes_live_objects_current.owning_repo_id. A complete write deletes
+// every row of the scope and cluster outside the desired set (and clears
+// non-desired live objects), which also covers a same-generation reopen that
+// lost ownership; a non-complete write deletes and clears only observed
 // objects outside the desired set. Retrying the same write converges.
 func (s *Store) ReplaceClusterOwnership(ctx context.Context, write OwnershipGenerationWrite) (OwnershipWriteResult, error) {
 	if s == nil || s.DB == nil {

@@ -131,8 +131,9 @@ Nothing propagates through `OWNS_WORKLOAD`, so child objects without a direct
 retracts, the handler persists the rows through `OwnershipWriter` into
 `kubernetes_live_object_ownership_current` and propagates `owning_repo_id` to
 `kubernetes_live_objects_current`; bridges off or a nil writer skips both the
-write and its retract. Logic version 3 reopens every recorded item once on
-deploy, so existing clusters backfill.
+write and its retract. Logic version 6 (#13679) reopens every recorded item
+once on deploy, so existing clusters backfill live-object ownership propagation
+and reconcile spoke bindings.
 
 | Symbol | What it is |
 |---|---|

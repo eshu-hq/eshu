@@ -422,12 +422,13 @@ func TestKubernetesTopologyEpochProbeQueryShape(t *testing.T) {
 	t.Parallel()
 
 	query := probeKubernetesTopologyReopenEpochQuery
-	// 5 (#13622) reopens recorded items once so partial-snapshot clusters prune
-	// excluded ApplicationSets and deleted GitOps applications; the probe below
+	// 6 (#13679) reopens recorded items once so existing clusters propagate
+	// live-object ownership into kubernetes_live_objects_current and reconcile
+	// spoke Argo CD affinity and BINDS_LIVE_WORKLOAD bindings; the probe below
 	// already covers repository (git scopes), kubernetes_topology_materialization,
 	// and workload_materialization.
-	if reducercontract.KubernetesTopologyMaterializationLogicVersion != 5 {
-		t.Fatalf("KubernetesTopologyMaterializationLogicVersion = %d, want 5", reducercontract.KubernetesTopologyMaterializationLogicVersion)
+	if reducercontract.KubernetesTopologyMaterializationLogicVersion != 6 {
+		t.Fatalf("KubernetesTopologyMaterializationLogicVersion = %d, want 6", reducercontract.KubernetesTopologyMaterializationLogicVersion)
 	}
 	for _, want := range []string{
 		"'aws_resource_materialization'", "'ec2_instance_node_materialization'",
