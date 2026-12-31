@@ -643,16 +643,18 @@ VALUES ('run-1', 'schedule', 'completed', $1, $1)`, asOf.Add(-60*24*time.Hour))
 
 	historyExec(ctx, t, conn, `
 INSERT INTO workflow_work_items (work_item_id, run_id, collector_kind, collector_instance_id, source_system,
-  scope_id, acceptance_unit_id, source_run_id, generation_id, status, visible_at, created_at, updated_at)
+  scope_id, acceptance_unit_id, source_run_id, generation_id, status, visible_at, last_failure_class, created_at, updated_at)
 VALUES
-  ('wi-deact-old', 'run-1', 'sbom_attestation', 'inst-deact', 'sbom', 's-1', 'au-1', 'sr-1', 'g-1', 'pending', NULL, $1, $1),
-  ('wi-deact-fresh', 'run-1', 'sbom_attestation', 'inst-deact', 'sbom', 's-2', 'au-2', 'sr-2', 'g-2', 'pending', NULL, $2, $2),
-  ('wi-noclaim', 'run-1', 'git', 'inst-noclaim', 'git', 's-3', 'au-3', 'sr-3', 'g-3', 'pending', NULL, $3, $3),
-  ('wi-abandoned', 'run-1', 'sbom_attestation', 'inst-abandoned', 'sbom', 's-4', 'au-4', 'sr-4', 'g-4', 'pending', NULL, $4, $4)`,
+  ('wi-deact-old', 'run-1', 'sbom_attestation', 'inst-deact', 'sbom', 's-1', 'au-1', 'sr-1', 'g-1', 'pending', NULL, '', $1, $1),
+  ('wi-deact-fresh', 'run-1', 'sbom_attestation', 'inst-deact', 'sbom', 's-2', 'au-2', 'sr-2', 'g-2', 'pending', NULL, '', $2, $2),
+  ('wi-deact-backoff', 'run-1', 'sbom_attestation', 'inst-deact', 'sbom', 's-2b', 'au-2b', 'sr-2b', 'g-2b', 'pending', $5, 'rate_limited', $2, $2),
+  ('wi-noclaim', 'run-1', 'git', 'inst-noclaim', 'git', 's-3', 'au-3', 'sr-3', 'g-3', 'pending', NULL, '', $3, $3),
+  ('wi-abandoned', 'run-1', 'sbom_attestation', 'inst-abandoned', 'sbom', 's-4', 'au-4', 'sr-4', 'g-4', 'pending', NULL, '', $4, $4)`,
 		asOf.Add(-52*24*time.Hour),
 		asOf.Add(-2*time.Minute),
 		asOf.Add(-1*time.Hour),
-		asOf.Add(-17*24*time.Hour))
+		asOf.Add(-17*24*time.Hour),
+		asOf.Add(5*time.Minute))
 
 	queryer := sqlConnQueryer{conn: conn}
 	coord, err := store.ReadCoordinatorSnapshot(ctx, queryer, asOf, workflow.SourceBackpressureConfig{})
@@ -681,13 +683,16 @@ VALUES
 		t.Fatalf("Health.State = %q (reasons=%v), want healthy", report.Health.State, report.Health.Reasons)
 	}
 
-	// Positive control: a 30-minute-old pending item for an active claiming
-	// instance MUST be reported accurately and trigger stalled health.
+	// Positive control: a 30-minute-old pending item and a future-backoff
+	// pending item for an active claiming instance MUST be reported accurately
+	// (including FailureClassCounts) and trigger stalled health.
 	historyExec(ctx, t, conn, `
 INSERT INTO workflow_work_items (work_item_id, run_id, collector_kind, collector_instance_id, source_system,
-  scope_id, acceptance_unit_id, source_run_id, generation_id, status, visible_at, created_at, updated_at)
-VALUES ('wi-active-stalled', 'run-1', 'git', 'inst-active', 'git', 's-5', 'au-5', 'sr-5', 'g-5', 'pending', NULL, $1, $1)`,
-		asOf.Add(-30*time.Minute))
+  scope_id, acceptance_unit_id, source_run_id, generation_id, status, visible_at, last_failure_class, created_at, updated_at)
+VALUES
+  ('wi-active-stalled', 'run-1', 'git', 'inst-active', 'git', 's-5', 'au-5', 'sr-5', 'g-5', 'pending', NULL, '', $1, $1),
+  ('wi-active-backoff', 'run-1', 'git', 'inst-active', 'git', 's-6', 'au-6', 'sr-6', 'g-6', 'pending', $2, 'upstream_timeout', $1, $1)`,
+		asOf.Add(-30*time.Minute), asOf.Add(5*time.Minute))
 
 	coord, err = store.ReadCoordinatorSnapshot(ctx, queryer, asOf, workflow.SourceBackpressureConfig{})
 	if err != nil {
@@ -702,14 +707,22 @@ VALUES ('wi-active-stalled', 'run-1', 'git', 'inst-active', 'git', 's-5', 'au-5'
 			pendingCount = c.Count
 		}
 	}
-	if pendingCount != 1 {
-		t.Fatalf("WorkItemStatusCounts[pending] = %d, want 1", pendingCount)
+	if pendingCount != 2 {
+		t.Fatalf("WorkItemStatusCounts[pending] = %d, want 2", pendingCount)
 	}
 	if len(coord.CollectorBackpressure) != 1 ||
 		coord.CollectorBackpressure[0].CollectorInstanceID != "inst-active" ||
-		coord.CollectorBackpressure[0].Pending != 1 ||
+		coord.CollectorBackpressure[0].Pending != 2 ||
+		coord.CollectorBackpressure[0].Retrying != 1 ||
 		coord.CollectorBackpressure[0].OldestPendingAge != 30*time.Minute {
-		t.Fatalf("CollectorBackpressure = %+v, want single inst-active row pending=1 age=30m", coord.CollectorBackpressure)
+		t.Fatalf("CollectorBackpressure = %+v, want single inst-active row pending=2 retrying=1 age=30m", coord.CollectorBackpressure)
+	}
+	fcByName := map[string]int{}
+	for _, fc := range coord.CollectorBackpressure[0].FailureClassCounts {
+		fcByName[fc.Name] = fc.Count
+	}
+	if fcByName["upstream_timeout"] != 1 || fcByName["rate_limited"] != 0 {
+		t.Fatalf("FailureClassCounts = %+v, want upstream_timeout=1 rate_limited=0", coord.CollectorBackpressure[0].FailureClassCounts)
 	}
 	report = statuspkg.BuildReport(statuspkg.RawSnapshot{
 		AsOf:        asOf,

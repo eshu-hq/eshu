@@ -235,4 +235,15 @@ func TestWorkflowStatusQueriesExcludeDeactivatedAndAbandonedPendingWorkItems(t *
 			}
 		}
 	}
+
+	for _, want := range []string{
+		"FROM collector_instances AS inst",
+		"NOT inst.enabled",
+		"NOT inst.claims_enabled",
+		"inst.deactivated_at IS NOT NULL",
+	} {
+		if !strings.Contains(WorkflowCollectorBackpressureFailureClassQuery, want) {
+			t.Fatalf("WorkflowCollectorBackpressureFailureClassQuery missing deactivated pending filter fragment %q:\n%s", want, WorkflowCollectorBackpressureFailureClassQuery)
+		}
+	}
 }
