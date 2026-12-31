@@ -210,7 +210,14 @@ type ServiceCatalogCorrelationReopenFingerprintRecorder interface {
 //     KubernetesGitOpsApplication when non-GitOps collector warnings mark a
 //     cluster generation partial (#13622), so existing partial-snapshot clusters
 //     re-open once on deploy to prune excluded ApplicationSets and deleted apps.
-const KubernetesTopologyMaterializationLogicVersion = 5
+//   - 6: live-object ownership propagation into
+//     kubernetes_live_objects_current.owning_repo_id, hardened spoke Argo CD
+//     affinity (cloud-region destination names, compound cluster-env labels,
+//     affirmatively cluster-pinned instance labels), and split-hub spoke
+//     BINDS_LIVE_WORKLOAD environment fallback (#13679), so existing clusters
+//     re-open once on deploy to backfill live-object ownership and reconcile
+//     spoke bindings.
+const KubernetesTopologyMaterializationLogicVersion = 6
 
 // KubernetesTopologyReopenEpoch is the bridge-target epoch a
 // kubernetes_topology_materialization run read (#12231, #13458): the count and

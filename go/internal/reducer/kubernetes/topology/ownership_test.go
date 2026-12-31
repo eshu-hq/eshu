@@ -279,3 +279,37 @@ func TestOwnershipSortedByClusterThenObjectID(t *testing.T) {
 		ownershipRow("c2", "app-a", "repo-payments", OwnershipSourceDeploysFrom, "app-a"),
 	})
 }
+
+func TestOwnershipFallbackBindsLiveWorkloadDisambiguatesMultiRepoApp(t *testing.T) {
+	t.Parallel()
+	spoke := build(t,
+		trackedPodInCluster(t, "spoke-b-qa", "w-billing-qa", "billing-api",
+			map[string]any{"argocd.argoproj.io/tracking-id": "billing-api-spoke-b-qa:apps/Deployment:billing/billing-api"}, nil),
+	)
+	hubApp := argoAppInCluster(t, "hub-prod", "app-billing-qa", "argocd", "billing-api-spoke-b-qa", argoApplicationsGVR,
+		"https://github.com/acme/gitops-config.git", map[string]any{
+			"destination_server": "https://22222.gr7.us-east-1.eks.amazonaws.com",
+			"destination_name":   "spoke-b-qa",
+			"sources": []any{
+				map[string]any{"repo_url": "https://github.com/acme/gitops-config.git"},
+				map[string]any{"repo_url": "https://github.com/acme/helm-charts.git"},
+			},
+		})
+	got := resolve(t, &fakeLookup{
+		gitopsApps: []facts.Envelope{hubApp},
+		repos: []facts.Envelope{
+			repoFact("repo-gitops-config", "https://github.com/acme/gitops-config"),
+			repoFact("repo-helm-charts", "https://github.com/acme/helm-charts"),
+			repoFact("repo-billing-api", "https://github.com/acme/billing-api"),
+		},
+		instances: []WorkloadInstanceCandidate{
+			{RepoID: "repo-billing-api", InstanceID: "wi-billing-qa", Name: "billing-api", Environment: "spoke-b-qa", Via: WorkloadInstanceViaEnvironmentName},
+		},
+	}, spoke)
+	assertOwnership(t, got, []k8sstore.OwnershipRow{
+		ownershipRow("spoke-b-qa", "w-billing-qa", "repo-billing-api", OwnershipSourceBindsLiveWorkload, "app-billing-qa"),
+	})
+	if got.OwnershipSkipped[ownershipSkipMultiRepo] != 0 {
+		t.Fatalf("OwnershipSkipped = %v, want 0 multi_repo skips when BINDS_LIVE_WORKLOAD uniquely bound repo-billing-api", got.OwnershipSkipped)
+	}
+}

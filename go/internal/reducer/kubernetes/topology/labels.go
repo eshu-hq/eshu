@@ -48,6 +48,7 @@ const (
 	resolutionArgoTracking             = "argocd_tracking_annotation"
 	resolutionArgoTrackingCrossCluster = "argocd_tracking_annotation_cross_cluster"
 	resolutionArgoInstance             = "argocd_instance_label"
+	resolutionArgoInstanceCrossCluster = "argocd_instance_label_cross_cluster"
 )
 
 // Skip reasons recorded on eshu_dp_kubernetes_topology_refs_skipped_total.

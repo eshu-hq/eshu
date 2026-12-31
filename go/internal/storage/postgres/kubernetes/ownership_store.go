@@ -14,12 +14,17 @@ import (
 )
 
 // ReplaceClusterOwnership applies one cluster generation's ownership rows
-// in a single transaction: it takes the cluster advisory lock, skips the
-// write whole when another generation is the scope's active generation
-// (mirroring ReplaceClusterGeneration), batch-upserts the desired rows, and
-// retracts stale rows. A complete write deletes every row of the scope and
-// cluster outside the desired set, which also covers a same-generation
-// reopen that lost ownership; a non-complete write deletes only observed
+// in a single transaction: it takes the ownership cluster advisory lock
+// (lockOwnershipClusterSQL), skips the write whole when another generation is
+// the scope's active generation (mirroring ReplaceClusterGeneration),
+// batch-upserts the desired rows, retracts stale rows in
+// kubernetes_live_object_ownership_current, and then acquires lockClusterSQL
+// (preserving the strict lockOwnershipClusterSQL -> lockClusterSQL lock order)
+// to propagate desired owning_repo_id values and clear stale ones in
+// kubernetes_live_objects_current.owning_repo_id. A complete write deletes
+// every row of the scope and cluster outside the desired set (and clears
+// non-desired live objects), which also covers a same-generation reopen that
+// lost ownership; a non-complete write deletes and clears only observed
 // objects outside the desired set. Retrying the same write converges.
 func (s *Store) ReplaceClusterOwnership(ctx context.Context, write OwnershipGenerationWrite) (OwnershipWriteResult, error) {
 	if s == nil || s.DB == nil {
@@ -79,6 +84,9 @@ func (s *Store) ReplaceClusterOwnership(ctx context.Context, write OwnershipGene
 		return OwnershipWriteResult{}, err
 	}
 	result.Pruned = pruned
+	if err := syncLiveObjectsOwnership(txCtx, tx, write, rows, observed, desired); err != nil {
+		return OwnershipWriteResult{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return OwnershipWriteResult{}, fmt.Errorf("commit kubernetes_live_object_ownership_current transaction: %w", err)
 	}
@@ -208,4 +216,47 @@ func execOwnershipPrune(ctx context.Context, exec db.Executor, write OwnershipGe
 		return 0, fmt.Errorf("read kubernetes_live_object_ownership_current prune row count: %w", err)
 	}
 	return pruned, nil
+}
+
+// syncLiveObjectsOwnership propagates the committed ownership set into
+// kubernetes_live_objects_current.owning_repo_id under lockClusterSQL. Lock
+// order is strictly lockOwnershipClusterSQL -> lockClusterSQL;
+// ReplaceClusterGeneration acquires only lockClusterSQL, so no lock cycle is
+// possible.
+func syncLiveObjectsOwnership(
+	ctx context.Context,
+	exec db.Executor,
+	write OwnershipGenerationWrite,
+	rows []OwnershipRow,
+	observed, desired array.StringArray,
+) error {
+	if len(rows) == 0 && !write.Complete && len(observed) == 0 {
+		return nil
+	}
+	if _, err := exec.ExecContext(ctx, lockClusterSQL, write.ClusterID); err != nil {
+		return fmt.Errorf("lock kubernetes_live_objects_current cluster for ownership sync: %w", err)
+	}
+	for start := 0; start < len(rows); start += upsertBatchSize {
+		end := min(start+upsertBatchSize, len(rows))
+		batch := rows[start:end]
+		objects := make(array.StringArray, len(batch))
+		repos := make(array.StringArray, len(batch))
+		for i, r := range batch {
+			objects[i] = r.ObjectID
+			repos[i] = r.OwningRepoID
+		}
+		if _, err := exec.ExecContext(ctx, syncLiveObjectsOwnershipSQL, write.ClusterID, objects, repos); err != nil {
+			return fmt.Errorf("sync kubernetes_live_objects_current owning_repo_id batch (%d rows): %w", len(batch), err)
+		}
+	}
+	query, args := clearLiveObjectsOwnershipObservedSQL, []any{write.ScopeID, write.ClusterID, observed, desired}
+	if write.Complete {
+		query, args = clearLiveObjectsOwnershipCompleteSQL, []any{write.ScopeID, write.ClusterID, desired}
+	} else if len(observed) == 0 {
+		return nil
+	}
+	if _, err := exec.ExecContext(ctx, query, args...); err != nil {
+		return fmt.Errorf("clear stale kubernetes_live_objects_current owning_repo_id (complete=%v): %w", write.Complete, err)
+	}
+	return nil
 }

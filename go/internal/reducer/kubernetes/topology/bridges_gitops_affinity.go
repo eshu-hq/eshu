@@ -31,6 +31,78 @@ func normalizeServerURL(raw string) string {
 	return strings.TrimRight(strings.ToLower(strings.TrimSpace(raw)), "/")
 }
 
+var cloudRegionGeoPrefixes = map[string]struct{}{
+	"us": {}, "eu": {}, "ap": {}, "ca": {}, "sa": {},
+	"me": {}, "af": {}, "il": {}, "cn": {}, "mx": {},
+}
+
+var cloudRegionDirections = map[string]struct{}{
+	"north": {}, "south": {}, "east": {}, "west": {}, "central": {},
+	"northeast": {}, "northwest": {}, "southeast": {}, "southwest": {},
+}
+
+var cloudRegionPartitions = map[string]struct{}{
+	"gov": {}, "iso": {}, "isob": {}, "eusc": {},
+}
+
+// isCloudRegionSuffix reports whether raw is a cloud region suffix such as
+// "us-east-1" or "us-gov-west-1" (2-letter geo prefix, optional partition
+// prefix for 4-part regions, canonical compass direction token, trailing digit
+// segment). Environment-tiered or non-region suffixes such as "us-prod-1",
+// "eu-qa-1", "dev", or "qa-1" return false so distinct clusters never collapse
+// into one another.
+func isCloudRegionSuffix(raw string) bool {
+	parts := strings.Split(strings.ToLower(strings.TrimSpace(raw)), "-")
+	switch len(parts) {
+	case 3:
+		if _, ok := cloudRegionDirections[parts[1]]; !ok {
+			return false
+		}
+	case 4:
+		_, partOK := cloudRegionPartitions[parts[1]]
+		_, dirOK := cloudRegionDirections[parts[2]]
+		if !partOK || !dirOK {
+			return false
+		}
+	default:
+		return false
+	}
+	if _, ok := cloudRegionGeoPrefixes[parts[0]]; !ok {
+		return false
+	}
+	last := parts[len(parts)-1]
+	if last == "" {
+		return false
+	}
+	for _, r := range last {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// destinationNameMatchesCluster reports whether destCluster names
+// workloadCluster directly (case-insensitive) or with a trailing cloud region
+// suffix (for example "spoke-b-qa-us-east-1" matching "spoke-b-qa").
+func destinationNameMatchesCluster(destCluster, workloadCluster string) bool {
+	dest := strings.ToLower(strings.TrimSpace(destCluster))
+	target := strings.ToLower(strings.TrimSpace(workloadCluster))
+	if dest == "" {
+		return false
+	}
+	if target == "" {
+		return false
+	}
+	if dest == target {
+		return true
+	}
+	if suffix, ok := strings.CutPrefix(dest, target+"-"); ok && isCloudRegionSuffix(suffix) {
+		return true
+	}
+	return false
+}
+
 // inferExternalServerClusters maps each external destination_server URL to a
 // single cluster ID whenever every candidate carrying both that server URL and
 // an explicit destination cluster ID/name agrees on one cluster.
@@ -151,7 +223,7 @@ func trailingEnvToken(name string) (string, bool) {
 	return environment.Canonical(last), true
 }
 
-func appLabelClusterAndEnv(labels map[string]string) (cluster, env string) {
+func appLabelClusterAndEnv(labels map[string]string, knownClusters []string) (cluster, env string) {
 	if len(labels) == 0 {
 		return "", ""
 	}
@@ -167,6 +239,38 @@ func appLabelClusterAndEnv(labels map[string]string) (cluster, env string) {
 		norm := environment.Normalize(raw)
 		if environment.IsKnownToken(norm) {
 			env = environment.Canonical(norm)
+		}
+	}
+	// Compound cluster-environment labels (for example environment="spoke-b-qa")
+	// are not bare known tokens; extract their canonical environment token and
+	// treat them as a cluster constraint when they match a known cluster or
+	// carry an unambiguous environment token (so "spoke-a-qa" still rejects
+	// "spoke-b-qa" even when "spoke-a-qa" is absent from knownClusters).
+	for _, key := range []string{"environment", "app.kubernetes.io/environment", "env"} {
+		raw := strings.ToLower(strings.TrimSpace(labels[key]))
+		if raw == "" {
+			continue
+		}
+		if environment.IsKnownToken(raw) {
+			continue
+		}
+		extracted, hasExtracted := extractClusterEnvironment(raw)
+		if hasExtracted {
+			if env == "" {
+				env = extracted
+			}
+		}
+		if cluster == "" {
+			if hasExtracted {
+				cluster = raw
+			} else {
+				for _, known := range knownClusters {
+					if destinationNameMatchesCluster(raw, known) {
+						cluster = raw
+						break
+					}
+				}
+			}
 		}
 	}
 	return cluster, env
@@ -190,29 +294,20 @@ func externalAppCompatibleWithCluster(
 	}
 	targetEnv, hasTargetEnv := extractClusterEnvironment(targetCluster)
 
-	if mapped := serverClusterMap[normalizeServerURL(app.DestinationServer)]; mapped != "" && mapped != targetCluster {
+	if mapped := serverClusterMap[normalizeServerURL(app.DestinationServer)]; mapped != "" && !destinationNameMatchesCluster(mapped, targetCluster) {
 		return false
 	}
 
-	labelCluster, labelEnv := appLabelClusterAndEnv(app.Labels)
-	if labelCluster != "" && !strings.EqualFold(labelCluster, targetCluster) {
+	labelCluster, labelEnv := appLabelClusterAndEnv(app.Labels, knownClusters)
+	if labelCluster != "" && !destinationNameMatchesCluster(labelCluster, targetCluster) {
 		return false
 	}
 	if labelEnv != "" && hasTargetEnv && labelEnv != targetEnv {
 		return false
 	}
 
-	lowerName := strings.ToLower(strings.TrimSpace(app.Name))
-	if lowerName != "" {
-		matched := longestMatchingClusterSuffix(lowerName, knownClusters)
-		if matched != "" && matched != targetCluster && !isSubordinateClusterToken(matched, targetCluster, targetEnv, hasTargetEnv) {
-			return false
-		}
-		if matched != targetCluster {
-			if appEnv, ok := trailingEnvToken(lowerName); ok && hasTargetEnv && appEnv != targetEnv {
-				return false
-			}
-		}
+	if !argoNameCompatibleWithCluster(app.Name, targetCluster, knownClusters) {
+		return false
 	}
 
 	if parsed, err := url.Parse(app.DestinationServer); err == nil {
@@ -242,6 +337,57 @@ func externalAppCompatibleWithCluster(
 	}
 
 	return true
+}
+
+// argoNameCompatibleWithCluster reports whether an Argo CD application name
+// does not carry a conflicting cluster or deployment-tier environment suffix
+// relative to workloadCluster.
+func argoNameCompatibleWithCluster(argoName, workloadCluster string, knownClusters []string) bool {
+	targetCluster := strings.ToLower(strings.TrimSpace(workloadCluster))
+	lowerName := strings.ToLower(strings.TrimSpace(argoName))
+	if targetCluster == "" {
+		return true
+	}
+	if lowerName == "" {
+		return true
+	}
+	targetEnv, hasTargetEnv := extractClusterEnvironment(targetCluster)
+	matched := longestMatchingClusterSuffix(lowerName, knownClusters)
+	if matched != "" && matched != targetCluster && !isSubordinateClusterToken(matched, targetCluster, targetEnv, hasTargetEnv) {
+		return false
+	}
+	if matched != targetCluster {
+		if appEnv, ok := trailingEnvToken(lowerName); ok && hasTargetEnv && appEnv != targetEnv {
+			return false
+		}
+	}
+	return true
+}
+
+// externalAppPinnedToCluster reports whether a compatible external-URL Argo CD
+// Application carries affirmative cluster affinity for workloadCluster via an
+// inferred server-to-cluster mapping, an explicit cluster/environment label,
+// or an explicit -<cluster_id> / _<cluster_id> application-name suffix. Bare
+// instance-label workloads on spokes may bind cross-cluster only to a pinned
+// application, never to an unpinned opaque URL.
+func externalAppPinnedToCluster(
+	app ArgoApplicationIdentity,
+	workloadCluster string,
+	serverClusterMap map[string]string,
+	knownClusters []string,
+) bool {
+	targetCluster := strings.ToLower(strings.TrimSpace(workloadCluster))
+	if targetCluster == "" {
+		return false
+	}
+	if mapped := serverClusterMap[normalizeServerURL(app.DestinationServer)]; mapped != "" && destinationNameMatchesCluster(mapped, targetCluster) {
+		return true
+	}
+	if labelCluster, _ := appLabelClusterAndEnv(app.Labels, knownClusters); labelCluster != "" && destinationNameMatchesCluster(labelCluster, targetCluster) {
+		return true
+	}
+	lowerName := strings.ToLower(strings.TrimSpace(app.Name))
+	return lowerName != "" && hasClusterSuffix(lowerName, targetCluster)
 }
 
 func longestMatchingClusterSuffix(lowerName string, knownClusters []string) string {

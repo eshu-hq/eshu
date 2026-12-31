@@ -24,15 +24,28 @@ import (
 // repositories or matching exact workload name and environment
 // (BINDS_LIVE_WORKLOAD).
 func resolveGitOpsBridges(ctx context.Context, lookup CrossScopeLookup, snapshot Snapshot, set *bridgeSet) error {
-	workloadApp, crossScopeApps, err := resolveArgoSyncs(ctx, lookup, snapshot, set)
+	syncs, err := resolveArgoSyncs(ctx, lookup, snapshot, set)
 	if err != nil {
 		return err
 	}
-	appRepos, appAmbiguous, err := resolveDeploysFrom(ctx, lookup, snapshot, crossScopeApps, set)
+	appRepos, appAmbiguous, err := resolveDeploysFrom(ctx, lookup, snapshot, syncs.crossScopeApps, set)
 	if err != nil {
 		return err
 	}
-	return resolveBindsLiveWorkload(ctx, lookup, snapshot, workloadApp, appRepos, appAmbiguous, set)
+	return resolveBindsLiveWorkload(ctx, lookup, snapshot, syncs, appRepos, appAmbiguous, set)
+}
+
+type argoSyncResult struct {
+	workloadApp    map[string]string
+	syncAmbiguous  map[string]bool
+	syncRefused    map[string]bool
+	crossScopeApps map[string]ArgoApplicationIdentity
+	knownClusters  []string
+}
+
+type externalArgoCandidate struct {
+	app    ArgoApplicationIdentity
+	pinned bool
 }
 
 func resolveArgoSyncs(
@@ -40,7 +53,7 @@ func resolveArgoSyncs(
 	lookup CrossScopeLookup,
 	snapshot Snapshot,
 	set *bridgeSet,
-) (map[string]string, map[string]ArgoApplicationIdentity, error) {
+) (argoSyncResult, error) {
 	var wantedNames []string
 	for _, w := range snapshot.Bridge.Workloads {
 		if w.ArgoName != "" {
@@ -49,7 +62,7 @@ func resolveArgoSyncs(
 	}
 	wantedNames = sortedUnique(wantedNames)
 	if len(wantedNames) == 0 {
-		return nil, nil, nil
+		return argoSyncResult{}, nil
 	}
 
 	inSnapshotUIDs := map[string]struct{}{}
@@ -66,7 +79,7 @@ func resolveArgoSyncs(
 
 	envelopes, err := lookup.LookupGitOpsApplications(ctx, wantedNames)
 	if err != nil {
-		return nil, nil, lookupError("gitops applications", err)
+		return argoSyncResult{}, lookupError("gitops applications", err)
 	}
 	for uid, app := range decodeCrossScopeArgoApps(envelopes, inSnapshotUIDs) {
 		candidates[uid] = app
@@ -77,7 +90,7 @@ func resolveArgoSyncs(
 	if externalServers := unresolvedExternalServers(candidates, sortedUIDs); len(externalServers) > 0 {
 		serverEnvelopes, srvErr := lookup.LookupGitOpsApplicationsByDestinationServers(ctx, externalServers)
 		if srvErr != nil {
-			return nil, nil, lookupError("gitops applications by destination server", srvErr)
+			return argoSyncResult{}, lookupError("gitops applications by destination server", srvErr)
 		}
 		for uid, app := range decodeCrossScopeArgoApps(serverEnvelopes, inSnapshotUIDs) {
 			if _, exists := affinityApps[uid]; !exists {
@@ -90,12 +103,15 @@ func resolveArgoSyncs(
 	knownClusters := collectKnownClusterIDs(affinityApps, affinityUIDs, snapshot.Bridge.Workloads)
 
 	workloadApp := map[string]string{}
+	syncAmbiguous := map[string]bool{}
+	syncRefused := map[string]bool{}
 	crossScopeApps := map[string]ArgoApplicationIdentity{}
 	for _, w := range snapshot.Bridge.Workloads {
 		if w.ArgoName == "" {
 			continue
 		}
-		var explicit, external []ArgoApplicationIdentity
+		var explicit []ArgoApplicationIdentity
+		var external []externalArgoCandidate
 		for _, uid := range sortedUIDs {
 			app := candidates[uid]
 			if app.Name != w.ArgoName {
@@ -108,11 +124,11 @@ func resolveArgoSyncs(
 				continue
 			}
 			destNameCluster := clusterIDFromDestinationName(app.DestinationName)
-			if w.ClusterID != "" && destNameCluster != "" && !strings.EqualFold(destNameCluster, w.ClusterID) {
+			if w.ClusterID != "" && destNameCluster != "" && !destinationNameMatchesCluster(destNameCluster, w.ClusterID) {
 				continue
 			}
 			isExplicit := (app.DestinationClusterID != "" && app.DestinationClusterID == w.ClusterID) ||
-				(destNameCluster != "" && strings.EqualFold(destNameCluster, w.ClusterID)) ||
+				(destNameCluster != "" && destinationNameMatchesCluster(destNameCluster, w.ClusterID)) ||
 				(app.DestinationServer == "" && destNameCluster == "" && app.ClusterID == w.ClusterID)
 			if isExplicit {
 				explicit = append(explicit, app)
@@ -120,13 +136,21 @@ func resolveArgoSyncs(
 			}
 			if app.DestinationClusterID == "" && app.DestinationServer != "" && !objects.IsInClusterDestinationServer(app.DestinationServer) {
 				if externalAppCompatibleWithCluster(app, w.ClusterID, serverClusterMap, knownClusters) {
-					external = append(external, app)
+					external = append(external, externalArgoCandidate{
+						app:    app,
+						pinned: externalAppPinnedToCluster(app, w.ClusterID, serverClusterMap, knownClusters),
+					})
 				}
 			}
 		}
 
 		matched, method, skipReason := selectMatchedArgoApp(explicit, external, w.ArgoMethod)
 		if skipReason != "" {
+			if skipReason == skipAmbiguous {
+				syncAmbiguous[w.UID] = true
+			} else if len(external) > 0 {
+				syncRefused[w.UID] = true
+			}
 			set.skip(skipReason)
 			continue
 		}
@@ -138,11 +162,18 @@ func resolveArgoSyncs(
 			crossScopeApps[matched.UID] = matched
 		}
 	}
-	return workloadApp, crossScopeApps, nil
+	return argoSyncResult{
+		workloadApp:    workloadApp,
+		syncAmbiguous:  syncAmbiguous,
+		syncRefused:    syncRefused,
+		crossScopeApps: crossScopeApps,
+		knownClusters:  knownClusters,
+	}, nil
 }
 
 func selectMatchedArgoApp(
-	explicit, external []ArgoApplicationIdentity,
+	explicit []ArgoApplicationIdentity,
+	external []externalArgoCandidate,
 	argoMethod string,
 ) (ArgoApplicationIdentity, string, string) {
 	switch {
@@ -151,10 +182,13 @@ func selectMatchedArgoApp(
 	case len(explicit) > 1 || (len(explicit) == 1 && len(external) > 0):
 		return ArgoApplicationIdentity{}, "", skipAmbiguous
 	case len(explicit) == 0 && len(external) == 1:
-		if argoMethod != resolutionArgoTracking {
-			return ArgoApplicationIdentity{}, "", skipUnresolved
+		if argoMethod == resolutionArgoTracking {
+			return external[0].app, resolutionArgoTrackingCrossCluster, ""
 		}
-		return external[0], resolutionArgoTrackingCrossCluster, ""
+		if argoMethod == resolutionArgoInstance && external[0].pinned {
+			return external[0].app, resolutionArgoInstanceCrossCluster, ""
+		}
+		return ArgoApplicationIdentity{}, "", skipUnresolved
 	case len(explicit) == 0 && len(external) > 1:
 		return ArgoApplicationIdentity{}, "", skipAmbiguous
 	default:

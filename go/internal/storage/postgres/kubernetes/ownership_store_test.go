@@ -102,8 +102,8 @@ func TestReplaceClusterOwnershipCompleteUpsertsSortedAndPrunesByDesiredSet(t *te
 	if !fake.committed || result.Written != 2 || result.Pruned != 3 || result.Superseded {
 		t.Fatalf("result=%+v committed=%v", result, fake.committed)
 	}
-	if len(fake.execs) != 3 {
-		t.Fatalf("execs=%d want lock+upsert+delete:\n%s", len(fake.execs), strings.Join(fake.execs, "\n---\n"))
+	if len(fake.execs) != 6 {
+		t.Fatalf("execs=%d want ownership-lock+upsert+delete+objects-lock+sync+clear:\n%s", len(fake.execs), strings.Join(fake.execs, "\n---\n"))
 	}
 	if !strings.Contains(fake.execs[0], "kubernetes_live_object_ownership_current|") || fake.execArgs[0][0] != "cluster-a" {
 		t.Fatalf("lock = %q %v", fake.execs[0], fake.execArgs[0])
@@ -116,6 +116,16 @@ func TestReplaceClusterOwnershipCompleteUpsertsSortedAndPrunesByDesiredSet(t *te
 	desired, ok := fake.execArgs[2][2].(array.StringArray)
 	if !ok || len(desired) != 2 || desired[0] != "obj-a" || desired[1] != "obj-b" {
 		t.Fatalf("desired ids = %#v, want sorted [obj-a obj-b]", fake.execArgs[2][2])
+	}
+	// Live objects lock must follow ownership lock (acyclic lock DAG).
+	if !strings.Contains(fake.execs[3], "kubernetes_live_objects_current|") || fake.execArgs[3][0] != "cluster-a" {
+		t.Fatalf("objects lock = %q %v", fake.execs[3], fake.execArgs[3])
+	}
+	if !strings.Contains(fake.execs[4], "UPDATE kubernetes_live_objects_current") || !strings.Contains(fake.execs[4], "IS DISTINCT FROM") {
+		t.Fatalf("objects sync = %q, want UPDATE kubernetes_live_objects_current guarded by IS DISTINCT FROM", fake.execs[4])
+	}
+	if !strings.Contains(fake.execs[5], "UPDATE kubernetes_live_objects_current") || !strings.Contains(fake.execs[5], "owning_repo_id = ''") {
+		t.Fatalf("objects clear = %q, want UPDATE clearing stale owning_repo_id", fake.execs[5])
 	}
 }
 
@@ -136,11 +146,11 @@ func TestReplaceClusterOwnershipNonCompletePrunesOnlyObserved(t *testing.T) {
 	if result.Written != 1 || result.Pruned != 1 {
 		t.Fatalf("result=%+v", result)
 	}
-	del := fake.execs[len(fake.execs)-1]
+	del := fake.execs[2]
 	if !strings.Contains(del, "object_id = ANY") || !strings.Contains(del, "NOT (object_id = ANY") {
 		t.Fatalf("non-complete delete = %q", del)
 	}
-	args := fake.execArgs[len(fake.execArgs)-1]
+	args := fake.execArgs[2]
 	observed, _ := args[2].(array.StringArray)
 	desired, _ := args[3].(array.StringArray)
 	if len(observed) != 2 || observed[0] != "obj-b" || observed[1] != "obj-stale" {
@@ -148,6 +158,12 @@ func TestReplaceClusterOwnershipNonCompletePrunesOnlyObserved(t *testing.T) {
 	}
 	if len(desired) != 1 || desired[0] != "obj-b" {
 		t.Fatalf("desired=%v", desired)
+	}
+	clearStmt := fake.execs[len(fake.execs)-1]
+	if !strings.Contains(clearStmt, "UPDATE kubernetes_live_objects_current") ||
+		!strings.Contains(clearStmt, "object_id = ANY") ||
+		!strings.Contains(clearStmt, "NOT (object_id = ANY") {
+		t.Fatalf("non-complete objects clear = %q", clearStmt)
 	}
 }
 
@@ -178,8 +194,8 @@ func TestReplaceClusterOwnershipDedupesDeterministicallyAndEmptyCompletePrunesAl
 	if result.Pruned != 5 || result.Written != 0 {
 		t.Fatalf("result=%+v", result)
 	}
-	if len(fake.execs) != 2 {
-		t.Fatalf("execs=%v want lock+delete only", fake.execs)
+	if len(fake.execs) != 4 {
+		t.Fatalf("execs=%v want ownership-lock+delete+objects-lock+clear only", fake.execs)
 	}
 	// Dedup: same object twice -> one upsert row.
 	fake2 := &fakeTxDB{affected: map[string]int64{"INSERT INTO kubernetes_live_object_ownership_current": 1}}
@@ -226,5 +242,20 @@ func TestReplaceClusterOwnershipLockErrorRollsBackAndWraps(t *testing.T) {
 	}
 	if errors.Unwrap(err) == nil {
 		t.Fatalf("lock error %q does not wrap underlying cause", err)
+	}
+}
+
+func TestReplaceClusterOwnershipSyncErrorRollsBackAndWraps(t *testing.T) {
+	t.Parallel()
+	fake := &fakeTxDB{execErrOnSQL: "UPDATE kubernetes_live_objects_current"}
+	_, err := NewStore(fake).ReplaceClusterOwnership(context.Background(), ownershipWrite())
+	if err == nil {
+		t.Fatal("want live objects ownership sync error")
+	}
+	if !fake.rolledBack || fake.committed {
+		t.Fatalf("rolledBack=%v committed=%v, want rollback on sync error", fake.rolledBack, fake.committed)
+	}
+	if errors.Unwrap(err) == nil {
+		t.Fatalf("sync error %q does not wrap underlying cause", err)
 	}
 }

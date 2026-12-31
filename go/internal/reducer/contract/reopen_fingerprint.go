@@ -139,6 +139,16 @@ type ServiceCatalogCorrelationReopenFingerprintRecorder = contractdomain.Service
 //     and backfills ownership. The epoch probe already covers the
 //     repository, kubernetes_topology_materialization, and
 //     workload_materialization arms the derivation reads.
+//   - 4: split-hub Argo CD cluster-affinity matching, ApplicationSet/template
+//     exclusion with per-label absent-node retraction, and cluster_id-backed
+//     BINDS_LIVE_WORKLOAD environment disambiguation (#13586).
+//   - 5: warning-gated partial-snapshot absent-node retraction for
+//     KubernetesGitOpsApplication when non-GitOps collector warnings mark a
+//     cluster generation partial (#13622).
+//   - 6: live-object ownership propagation into
+//     kubernetes_live_objects_current.owning_repo_id, hardened spoke Argo CD
+//     affinity, and split-hub spoke BINDS_LIVE_WORKLOAD environment fallback
+//     (#13679).
 const KubernetesTopologyMaterializationLogicVersion = contractdomain.KubernetesTopologyMaterializationLogicVersion
 
 // KubernetesTopologyReopenEpoch is the bridge-target epoch a

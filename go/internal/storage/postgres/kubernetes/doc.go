@@ -20,9 +20,17 @@
 //
 // Store.ReplaceClusterOwnership persists the reducer-derived owning
 // repository per live object (kubernetes_live_object_ownership_current,
-// migration 558, #13488): one transaction under its own cluster advisory
-// lock, the same superseded-generation skip, a batched UNNEST upsert, and a
-// desired-set retract (complete) or observed-set retract (non-complete).
+// migration 558, #13488) and propagates owning_repo_id into
+// kubernetes_live_objects_current (#13679): one transaction taking
+// lockOwnershipClusterSQL then lockClusterSQL (acyclic with
+// ReplaceClusterGeneration, which takes only lockClusterSQL), the same
+// superseded-generation skip, a batched UNNEST upsert and desired-set
+// (complete) or observed-set (non-complete) retract on the ownership table,
+// followed by a batched IS DISTINCT FROM update and stale-owner clear on
+// kubernetes_live_objects_current. ReplaceClusterGeneration left-joins
+// kubernetes_live_object_ownership_current and preserves non-empty
+// owning_repo_id on conflict so subsequent object refreshes never clobber
+// reducer-derived ownership with empty strings.
 //
 // CrossScopeStore is the read-only lookup the kubernetes topology bridges use
 // (#12231, #13458, #13461): active aws_resource facts by target key or exact

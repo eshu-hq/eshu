@@ -15,12 +15,18 @@ It also holds `CrossScopeStore`, the read-only cross-scope lookup the
   `ReplaceClusterGeneration` applies one cluster scope generation atomically.
   `ReplaceClusterOwnership` applies one generation's
   reducer-derived ownership rows into
-  `kubernetes_live_object_ownership_current` (migration 558): its own
-  cluster advisory lock, the same superseded skip, a batched `UNNEST`
-  upsert on `(cluster_id, object_id)`, then a retract — complete writes
-  delete scope/cluster rows outside the desired set (covering a
-  same-generation reopen that lost ownership), non-complete writes delete
-  only observed objects outside it.
+  `kubernetes_live_object_ownership_current` (migration 558) and propagates
+  `owning_repo_id` into `kubernetes_live_objects_current`: it takes
+  the ownership cluster advisory lock, checks superseded generations, batch-upserts
+  on `(cluster_id, object_id)` and retracts stale rows (complete writes delete
+  scope/cluster rows outside the desired set; non-complete writes delete only
+  observed objects outside it), then takes the live-objects cluster advisory
+  lock (acyclic with `ReplaceClusterGeneration`, which acquires only the
+  live-objects lock) to batch-update changed `owning_repo_id` values and clear
+  retracted owners. `ReplaceClusterGeneration` left-joins
+  `kubernetes_live_object_ownership_current` and preserves non-empty
+  `owning_repo_id` on conflict so object refreshes never erase reducer-derived
+  ownership.
 - `OwnershipRow`, `OwnershipGenerationWrite`, `OwnershipWriteResult` —
   typed ownership write model; `OwnershipSourceBindsLiveWorkload`,
   `OwnershipSourceGitOpsDeploysFrom`, and `OwnershipSourceDeploysFrom` name
