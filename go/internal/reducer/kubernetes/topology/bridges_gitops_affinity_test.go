@@ -321,11 +321,19 @@ func TestGitOpsAffinityHelpers(t *testing.T) {
 			{"spoke-eu-eusc-west-1", "spoke", true},
 			{"spoke-ap-southeast-2", "spoke", true},
 			// Environment-tiered or non-region suffixes must NEVER match base cluster.
+			{"", "", false},
+			{"", "spoke", false},
+			{"spoke", "", false},
 			{"spoke-us-prod-1", "spoke", false},
 			{"spoke-eu-qa-1", "spoke", false},
 			{"spoke-us-gov-prod-1", "spoke", false},
 			{"spoke-us-prod-east-1", "spoke", false},
 			{"spoke-us-east-west-1", "spoke", false},
+			{"spoke-us-gov-west-1-extra", "spoke", false},
+			{"spoke-xx-east-1", "spoke", false},
+			{"spoke-us-east-", "spoke", false},
+			{"spoke-us-east-a", "spoke", false},
+			{"spoke-us-east-!", "spoke", false},
 			{"spoke-a-dev", "spoke-a", false},
 		} {
 			if got := destinationNameMatchesCluster(tc.dest, tc.cluster); got != tc.want {
@@ -398,6 +406,18 @@ func TestGitOpsAffinityHelpers(t *testing.T) {
 		}
 		if externalAppCompatibleWithCluster(unseenClusterQA, "spoke-b-qa", nil, []string{"spoke-b-qa", "hub-prod"}) {
 			t.Fatal("app with unseen compound environment=spoke-c-qa must be rejected on spoke-b-qa")
+		}
+		// Bare known env label takes precedence over compound environment label for env extraction.
+		gotCluster, gotEnv := appLabelClusterAndEnv(map[string]string{
+			"env":         "prod",
+			"environment": "spoke-b-qa",
+		}, known)
+		if gotCluster != "spoke-b-qa" || gotEnv != "prod" {
+			t.Fatalf("appLabelClusterAndEnv mixed labels = (%q, %q), want (spoke-b-qa, prod)", gotCluster, gotEnv)
+		}
+		// Empty argoName or empty targetCluster is treated as unconstrained.
+		if !argoNameCompatibleWithCluster("", "spoke-b-qa", known) || !argoNameCompatibleWithCluster("payments", "", known) {
+			t.Fatal("argoNameCompatibleWithCluster should return true when argoName or workloadCluster is empty")
 		}
 	})
 

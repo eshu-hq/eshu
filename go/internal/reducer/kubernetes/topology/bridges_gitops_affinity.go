@@ -31,18 +31,18 @@ func normalizeServerURL(raw string) string {
 	return strings.TrimRight(strings.ToLower(strings.TrimSpace(raw)), "/")
 }
 
-var cloudRegionGeoPrefixes = map[string]bool{
-	"us": true, "eu": true, "ap": true, "ca": true, "sa": true,
-	"me": true, "af": true, "il": true, "cn": true, "mx": true,
+var cloudRegionGeoPrefixes = map[string]struct{}{
+	"us": {}, "eu": {}, "ap": {}, "ca": {}, "sa": {},
+	"me": {}, "af": {}, "il": {}, "cn": {}, "mx": {},
 }
 
-var cloudRegionDirections = map[string]bool{
-	"north": true, "south": true, "east": true, "west": true, "central": true,
-	"northeast": true, "northwest": true, "southeast": true, "southwest": true,
+var cloudRegionDirections = map[string]struct{}{
+	"north": {}, "south": {}, "east": {}, "west": {}, "central": {},
+	"northeast": {}, "northwest": {}, "southeast": {}, "southwest": {},
 }
 
-var cloudRegionPartitions = map[string]bool{
-	"gov": true, "iso": true, "isob": true, "eusc": true,
+var cloudRegionPartitions = map[string]struct{}{
+	"gov": {}, "iso": {}, "isob": {}, "eusc": {},
 }
 
 // isCloudRegionSuffix reports whether raw is a cloud region suffix such as
@@ -53,20 +53,22 @@ var cloudRegionPartitions = map[string]bool{
 // into one another.
 func isCloudRegionSuffix(raw string) bool {
 	parts := strings.Split(strings.ToLower(strings.TrimSpace(raw)), "-")
-	if len(parts) < 3 || len(parts) > 4 {
-		return false
-	}
-	if !cloudRegionGeoPrefixes[parts[0]] {
-		return false
-	}
-	if len(parts) == 3 {
-		if !cloudRegionDirections[parts[1]] {
+	switch len(parts) {
+	case 3:
+		if _, ok := cloudRegionDirections[parts[1]]; !ok {
 			return false
 		}
-	} else {
-		if !cloudRegionPartitions[parts[1]] || !cloudRegionDirections[parts[2]] {
+	case 4:
+		_, partOK := cloudRegionPartitions[parts[1]]
+		_, dirOK := cloudRegionDirections[parts[2]]
+		if !partOK || !dirOK {
 			return false
 		}
+	default:
+		return false
+	}
+	if _, ok := cloudRegionGeoPrefixes[parts[0]]; !ok {
+		return false
 	}
 	last := parts[len(parts)-1]
 	if last == "" {
@@ -86,7 +88,10 @@ func isCloudRegionSuffix(raw string) bool {
 func destinationNameMatchesCluster(destCluster, workloadCluster string) bool {
 	dest := strings.ToLower(strings.TrimSpace(destCluster))
 	target := strings.ToLower(strings.TrimSpace(workloadCluster))
-	if dest == "" || target == "" {
+	if dest == "" {
+		return false
+	}
+	if target == "" {
 		return false
 	}
 	if dest == target {
@@ -243,12 +248,17 @@ func appLabelClusterAndEnv(labels map[string]string, knownClusters []string) (cl
 	// "spoke-b-qa" even when "spoke-a-qa" is absent from knownClusters).
 	for _, key := range []string{"environment", "app.kubernetes.io/environment", "env"} {
 		raw := strings.ToLower(strings.TrimSpace(labels[key]))
-		if raw == "" || environment.IsKnownToken(raw) {
+		if raw == "" {
+			continue
+		}
+		if environment.IsKnownToken(raw) {
 			continue
 		}
 		extracted, hasExtracted := extractClusterEnvironment(raw)
-		if env == "" && hasExtracted {
-			env = extracted
+		if hasExtracted {
+			if env == "" {
+				env = extracted
+			}
 		}
 		if cluster == "" {
 			if hasExtracted {
@@ -335,7 +345,10 @@ func externalAppCompatibleWithCluster(
 func argoNameCompatibleWithCluster(argoName, workloadCluster string, knownClusters []string) bool {
 	targetCluster := strings.ToLower(strings.TrimSpace(workloadCluster))
 	lowerName := strings.ToLower(strings.TrimSpace(argoName))
-	if targetCluster == "" || lowerName == "" {
+	if targetCluster == "" {
+		return true
+	}
+	if lowerName == "" {
 		return true
 	}
 	targetEnv, hasTargetEnv := extractClusterEnvironment(targetCluster)
