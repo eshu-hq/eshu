@@ -124,6 +124,7 @@ ci_gates_flat_view "${repo_root}/specs/ci-gates.v1.yaml" "${registry}" "${repo_r
 triggers_ok=0
 for watched_path in \
   'go/internal/reducer/**' \
+  'go/internal/correlation/pack/bundled/**' \
   'go/internal/projector/**' \
   'go/internal/storage/postgres/**' \
   'go/internal/relationships/**' \
@@ -146,6 +147,32 @@ if ! rg -q "if: .*contains\(fromJSON\(needs\.pr-plan\.outputs\.jobs \|\| '\{\}'\
   triggers_ok=1
 fi
 check "workflow and ci-gate registry watch every payload-usage surface" "$triggers_ok"
+
+# --- (e) correlation-pack/v1 payload field typo fails the CLI gate closed ---
+tmp_packs_dir="${tmp_root}/packs"
+mkdir -p "$tmp_packs_dir"
+sed 's/fact\.attributes\.logging_target_bucket/fact.attributes.logging_target_bucket_typo/' \
+  "${repo_root}/go/internal/correlation/pack/bundled/aws/s3_logs_to.yaml" \
+  >"${tmp_packs_dir}/s3_logs_to.yaml"
+out_e_file="${tmp_root}/gate_output_e.txt"
+rc=0
+(
+  cd "${repo_root}/go/tools"
+  go run ./cmd/payload-usage-manifest -repo-root "$repo_root" -mode gate -packs-dir "$tmp_packs_dir" </dev/null
+) >"$out_e_file" 2>&1 || rc=$?
+e_ok=1
+if [ "$rc" -eq 0 ]; then
+  e_ok=0
+fi
+if ! rg -q 'logging_target_bucket_typo' "$out_e_file"; then
+  e_ok=0
+fi
+if [ "$e_ok" -eq 1 ]; then
+  check "correlation-pack/v1 payload field typo fails the CLI gate closed" 0
+else
+  cat "$out_e_file" >&2
+  check "correlation-pack/v1 payload field typo fails the CLI gate closed" 1
+fi
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

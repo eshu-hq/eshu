@@ -168,21 +168,23 @@ type familyShard struct {
 // YAML always carries the full unchanged family_id and kind; only the
 // filename applies the stutter-free prefix mapping.
 type kindShard struct {
-	FamilyID                string   `yaml:"family_id"`
-	Kind                    string   `yaml:"kind"`
-	SchemaVersion           string   `yaml:"schema_version"`
-	ReadSurface             string   `yaml:"read_surface"`
-	PayloadSchema           string   `yaml:"payload_schema"`
-	PayloadSchemaRegistered bool     `yaml:"payload_schema_registered"`
-	DeprecatedIn            string   `yaml:"deprecated_in,omitempty"`
-	RemovedIn               string   `yaml:"removed_in,omitempty"`
-	AdmissionExempt         bool     `yaml:"admission_exempt,omitempty"`
-	Producers               []string `yaml:"producers"`
-	ReducerBindings         []string `yaml:"reducer_bindings,omitempty"`
-	Disposition             string   `yaml:"disposition,omitempty"`
-	NoReducerReason         string   `yaml:"no_reducer_reason,omitempty"`
-	NoReducerEvidence       string   `yaml:"no_reducer_evidence,omitempty"`
-	Declaration             string   `yaml:"declaration"`
+	FamilyID                 string   `yaml:"family_id"`
+	Kind                     string   `yaml:"kind"`
+	SchemaVersion            string   `yaml:"schema_version"`
+	ReadSurface              string   `yaml:"read_surface"`
+	PayloadSchema            string   `yaml:"payload_schema"`
+	PayloadSchemaRegistered  bool     `yaml:"payload_schema_registered"`
+	PayloadSchemaDisposition string   `yaml:"payload_schema_disposition,omitempty"`
+	PayloadSchemaReason      string   `yaml:"payload_schema_reason,omitempty"`
+	DeprecatedIn             string   `yaml:"deprecated_in,omitempty"`
+	RemovedIn                string   `yaml:"removed_in,omitempty"`
+	AdmissionExempt          bool     `yaml:"admission_exempt,omitempty"`
+	Producers                []string `yaml:"producers"`
+	ReducerBindings          []string `yaml:"reducer_bindings,omitempty"`
+	Disposition              string   `yaml:"disposition,omitempty"`
+	NoReducerReason          string   `yaml:"no_reducer_reason,omitempty"`
+	NoReducerEvidence        string   `yaml:"no_reducer_evidence,omitempty"`
+	Declaration              string   `yaml:"declaration"`
 }
 
 // bindingShard is the generated bindings/<directory>/<name>.yaml
@@ -274,8 +276,10 @@ func renderShards(families []discoveredFamily, bindings []discoveredBinding, ent
 			kindOut := kindShard{
 				FamilyID: f.ID, Kind: kind.Kind, SchemaVersion: entry.SchemaVersion,
 				ReadSurface: entry.ReadSurface, PayloadSchema: entry.PayloadSchema,
-				PayloadSchemaRegistered: entry.PayloadSchema != "",
-				DeprecatedIn:            entry.DeprecatedIn, RemovedIn: entry.RemovedIn,
+				PayloadSchemaRegistered:  entry.PayloadSchema != "",
+				PayloadSchemaDisposition: string(kind.PayloadSchemaDisposition),
+				PayloadSchemaReason:      kind.PayloadSchemaReason,
+				DeprecatedIn:             entry.DeprecatedIn, RemovedIn: entry.RemovedIn,
 				AdmissionExempt: entry.AdmissionExempt,
 				Producers:       sortedUnique(producersByKind[kind.Kind]),
 				ReducerBindings: bindingIDs, Disposition: string(kind.Disposition),

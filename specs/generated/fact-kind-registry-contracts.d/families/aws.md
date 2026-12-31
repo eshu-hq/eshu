@@ -26,5 +26,5 @@
 | `aws_resource_policy_permission` | `collector-aws-cloud` | `permissions/iamcan_handle_aws` | `GET /api/v0/cloud/inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/aws_resource_policy_permission.v1.schema.json` |
 | `aws_security_group_rule` | `collector-aws-cloud` | `exposure/internetexposure_handle_aws, group/secgroup_handle` | `GET /api/v0/cloud/inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/aws_security_group_rule.v1.schema.json` |
 | `aws_service_attempt` | `collector-aws-cloud` | `finding/handle_aws` | `GET /api/v0/cloud/inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/aws_service_attempt.v1.schema.json` |
-| `aws_tag_observation` | `collector-aws-cloud` | `none (unconsumed)` | `GET /api/v0/cloud/inventory` | `none (disclosed: no schema registration)` |
+| `aws_tag_observation` | `collector-aws-cloud` | `none (unconsumed)` | `GET /api/v0/cloud/inventory` | `none (pending_sdk_bump)` |
 | `aws_warning` | `collector-aws-cloud` | `finding/handle_aws` | `GET /api/v0/cloud/inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/aws_warning.v1.schema.json` |

@@ -119,8 +119,11 @@ var retractableGraphEdgeTypes = []edgetype.EdgeType{
 // retractable edge type, and a lockstep test keeps
 // specs/replay-depth-requirements.v1.yaml byte-equal to this set.
 func RetractableEdgeTypes() []string {
-	seen := make(map[string]struct{}, len(retractableGraphEdgeTypes))
+	seen := make(map[string]struct{}, len(retractableGraphEdgeTypes)+len(correlationPackRetractEdgeTypes))
 	for _, edgeType := range retractableGraphEdgeTypes {
+		seen[string(edgeType)] = struct{}{}
+	}
+	for _, edgeType := range correlationPackRetractEdgeTypes {
 		seen[string(edgeType)] = struct{}{}
 	}
 	out := make([]string, 0, len(seen))

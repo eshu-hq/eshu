@@ -57,6 +57,19 @@ prefix strip), and the generator rejects duplicate or case-colliding
 destinations, unsafe components, file/directory conflicts, directory-word
 filename stutter, and any output at or over 500 lines.
 
+The command also ingests bundled `correlation-pack/v1` YAML packs under
+`go/internal/correlation/pack/bundled/` (configurable via `-packs-dir`),
+validates them against the fact-kind registry, checked-in JSON Schemas, graph
+labels/identity keys, edge types, and truth ceilings, emits `bindings/pack/*`
+shards, and generates
+`go/internal/storage/cypher/retractable_pack_surfaces.generated.go` so
+retraction and replay-depth lockstep coverage include pack-emitted surfaces.
+
+Every kind also carries either a registered `PayloadSchema` or an explicit
+`PayloadSchemaDisposition` (`pending_sdk_bump` or `internal_exempt`) with a
+non-blank `PayloadSchemaReason`; a `pending_sdk_bump` disposition fails closed
+once the schema file exists in the pinned `eshu-sdk/factschema` module.
+
 ## Related docs
 - `go/internal/facts/README.md`
 - `go/internal/facts/contract/README.md`

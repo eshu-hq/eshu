@@ -39,11 +39,13 @@ type discoveredFamily struct {
 	prodPos []sourcePos
 }
 
-// discoveredBinding is one contract.Binding declaration with its source
-// position.
+// discoveredBinding is one contract.Binding declaration (either a Go
+// contract.Bind call or a synthesized correlation-pack/v1 pack binding) with
+// its source position.
 type discoveredBinding struct {
 	binding contract.Binding
 	pos     sourcePos
+	isPack  bool
 }
 
 // diagnostics accumulates independent validation failures so one run

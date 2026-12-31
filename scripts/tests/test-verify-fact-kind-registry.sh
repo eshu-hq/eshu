@@ -30,8 +30,10 @@ verify_ok
 gen_go="go/internal/facts/fact_kind_registry.generated.go"
 gen_doc="go/internal/facts/FACT_KIND_REGISTRIES.md"
 gen_yaml="specs/fact-kind-registry.v1.yaml"
+gen_retract="go/internal/storage/cypher/retractable_pack_surfaces.generated.go"
 shard="specs/generated/fact-kind-registry-contracts.d/kinds/aws/resource.yaml"
-for path in "$gen_go" "$gen_doc" "$gen_yaml" "$shard"; do
+pack_shard="specs/generated/fact-kind-registry-contracts.d/bindings/pack/s3_logs_to.yaml"
+for path in "$gen_go" "$gen_doc" "$gen_yaml" "$gen_retract" "$shard" "$pack_shard"; do
   if [ ! -f "$path" ]; then
     printf 'fact-kind-registry: expected generated file %s not found\n' "$path" >&2
     exit 1
@@ -69,12 +71,13 @@ fi
 
 # Repeated generation must be byte-identical.
 snapshot="$(mktemp -d)"
-cp "$gen_go" "$gen_doc" "$gen_yaml" "$snapshot/"
+cp "$gen_go" "$gen_doc" "$gen_yaml" "$gen_retract" "$snapshot/"
 cp -r specs/generated/fact-kind-registry-contracts.d "$snapshot/contracts.d"
 generate
 if ! cmp -s "$gen_go" "$snapshot/fact_kind_registry.generated.go" \
   || ! cmp -s "$gen_doc" "$snapshot/FACT_KIND_REGISTRIES.md" \
   || ! cmp -s "$gen_yaml" "$snapshot/fact-kind-registry.v1.yaml" \
+  || ! cmp -s "$gen_retract" "$snapshot/retractable_pack_surfaces.generated.go" \
   || ! diff -r "$snapshot/contracts.d" specs/generated/fact-kind-registry-contracts.d >/dev/null; then
   printf 'generate-fact-kind-registry is not idempotent on a clean re-run\n' >&2
   exit 1

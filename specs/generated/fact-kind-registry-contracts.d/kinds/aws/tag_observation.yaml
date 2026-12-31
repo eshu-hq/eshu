@@ -5,6 +5,8 @@ schema_version: 1.0.0
 read_surface: GET /api/v0/cloud/inventory
 payload_schema: ""
 payload_schema_registered: false
+payload_schema_disposition: pending_sdk_bump
+payload_schema_reason: No schema file exists in pinned github.com/eshu-hq/eshu-sdk/factschema@v0.3.0; kind is unconsumed pending SDK schema addition or retirement.
 producers:
     - collector-aws-cloud
 disposition: unconsumed

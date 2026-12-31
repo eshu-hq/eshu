@@ -17,10 +17,11 @@ import (
 // validationContext carries the cross-reference state the contract
 // validators share.
 type validationContext struct {
-	repoRoot string
-	families []discoveredFamily
-	bindings []discoveredBinding
-	symbols  kindSymbols
+	repoRoot  string
+	schemaDir string
+	families  []discoveredFamily
+	bindings  []discoveredBinding
+	symbols   kindSymbols
 	// familyByID indexes the first declaration of each family ID.
 	familyByID map[string]*discoveredFamily
 	// kindOwner indexes each kind's owning family ID.
@@ -37,8 +38,13 @@ type validationContext struct {
 // names the declaration file and line, the conflicting source location
 // when one exists, and the corrective action.
 func validateContracts(repoRoot, factschemaModDir string, families []discoveredFamily, bindings []discoveredBinding) diagnostics {
+	schemaDir := ""
+	if strings.TrimSpace(factschemaModDir) != "" {
+		schemaDir = filepath.Join(factschemaModDir, "schema")
+	}
 	ctx := &validationContext{
 		repoRoot:      repoRoot,
+		schemaDir:     schemaDir,
 		families:      families,
 		bindings:      bindings,
 		familyByID:    map[string]*discoveredFamily{},
@@ -56,6 +62,7 @@ func validateContracts(repoRoot, factschemaModDir string, families []discoveredF
 	}
 	ctx.symbols = symbols
 	ctx.validateFamilies(&diags)
+	ctx.validatePayloadSchemaDispositions(&diags)
 	bound := ctx.validateBindings(&diags)
 	ctx.validateKindStates(bound, &diags)
 	return diags
@@ -226,6 +233,58 @@ func (c *validationContext) validateKindOverrides(fam *discoveredFamily, diags *
 	}
 }
 
+// validatePayloadSchemaDispositions enforces that every declared kind either
+// registers a PayloadSchema (at family or kind level) OR declares an explicit
+// PayloadSchemaDisposition and PayloadSchemaReason, never both and never
+// neither. It also rejects stale pending_sdk_bump dispositions once a schema
+// file exists in the pinned factschema module.
+func (c *validationContext) validatePayloadSchemaDispositions(diags *diagnostics) {
+	for i := range c.families {
+		fam := &c.families[i]
+		f := fam.family
+		for _, kind := range f.Kinds {
+			pos := fam.kindPos[kind.Kind]
+			if pos.file == "" {
+				pos = fam.pos
+			}
+			effectiveSchema := strings.TrimSpace(kind.PayloadSchema)
+			if effectiveSchema == "" {
+				effectiveSchema = strings.TrimSpace(f.PayloadSchema)
+			}
+			hasDisp := kind.PayloadSchemaDisposition != "" || strings.TrimSpace(kind.PayloadSchemaReason) != ""
+			if effectiveSchema != "" {
+				if hasDisp {
+					diags.addf(pos, "kind %q has both PayloadSchema %q and a payload-schema disposition; ACTION: clear PayloadSchemaDisposition and PayloadSchemaReason when PayloadSchema is set", kind.Kind, effectiveSchema)
+				}
+				continue
+			}
+			if !hasDisp {
+				diags.addf(pos, "kind %q has no PayloadSchema and no PayloadSchemaDisposition; ACTION: wire PayloadSchema to github.com/eshu-hq/eshu-sdk/factschema/schema/<kind>.v1.schema.json or set PayloadSchemaDisposition (pending_sdk_bump or internal_exempt) with PayloadSchemaReason", kind.Kind)
+				continue
+			}
+			switch kind.PayloadSchemaDisposition {
+			case contract.PayloadSchemaPendingSDKBump:
+				if c.schemaDir != "" {
+					cand := filepath.Join(c.schemaDir, kind.Kind+".v1.schema.json")
+					if info, err := os.Stat(cand); err == nil && !info.IsDir() {
+						diags.addf(pos, "kind %q has stale PayloadSchemaDisposition %q: schema %s already exists in pinned eshu-sdk/factschema; ACTION: wire PayloadSchema to %s/%s.v1.schema.json and clear PayloadSchemaDisposition/PayloadSchemaReason",
+							kind.Kind, kind.PayloadSchemaDisposition, kind.Kind+".v1.schema.json", payloadSchemaDir, kind.Kind)
+					}
+				}
+			case contract.PayloadSchemaInternalExempt:
+				if !f.AdmissionExempt {
+					diags.addf(pos, "kind %q has PayloadSchemaDisposition %q on non-exempt family %q; ACTION: use pending_sdk_bump or register PayloadSchema (internal_exempt is valid only on AdmissionExempt families)", kind.Kind, kind.PayloadSchemaDisposition, f.ID)
+				}
+			default:
+				diags.addf(pos, "kind %q has unsupported PayloadSchemaDisposition %q; ACTION: use pending_sdk_bump or internal_exempt", kind.Kind, kind.PayloadSchemaDisposition)
+			}
+			if strings.TrimSpace(kind.PayloadSchemaReason) == "" {
+				diags.addf(pos, "kind %q PayloadSchemaDisposition %q has a blank PayloadSchemaReason; ACTION: record the audited reason why no PayloadSchema is registered", kind.Kind, kind.PayloadSchemaDisposition)
+			}
+		}
+	}
+}
+
 // validateBindings checks binding identity, colocation, symbol
 // existence, subset validity, duplicate edges, and per-kind reducer
 // evidence. It returns the set of kinds covered by valid bindings.
@@ -244,9 +303,11 @@ func (c *validationContext) validateBindings(diags *diagnostics) map[string][]di
 				diags.addf(bind.pos, "binding ID %q has an unsafe path component; ACTION: use lowercase letters, digits, underscores, dots, or hyphens in both components", b.ID)
 				valid = false
 			}
-			if base := pathBase(b.ReducerDir); dirPart != base {
-				diags.addf(bind.pos, "binding %q directory component %q does not match ReducerDir base %q; ACTION: rename the binding ID or fix ReducerDir", b.ID, dirPart, base)
-				valid = false
+			if !bind.isPack {
+				if base := pathBase(b.ReducerDir); dirPart != base {
+					diags.addf(bind.pos, "binding %q directory component %q does not match ReducerDir base %q; ACTION: rename the binding ID or fix ReducerDir", b.ID, dirPart, base)
+					valid = false
+				}
 			}
 		}
 		if prev, dup := seenID[b.ID]; dup {
@@ -254,23 +315,27 @@ func (c *validationContext) validateBindings(diags *diagnostics) map[string][]di
 			valid = false
 		}
 		seenID[b.ID] = bind.pos
-		declDir := slashDir(bind.pos.file)
-		if declDir != strings.Trim(b.ReducerDir, "/") {
-			diags.addf(bind.pos, "binding %q declares ReducerDir %q but is declared in %q; ACTION: move the binding beside its implementation in %s or fix ReducerDir", b.ID, b.ReducerDir, declDir, b.ReducerDir)
-			valid = false
+		if !bind.isPack {
+			declDir := slashDir(bind.pos.file)
+			if declDir != strings.Trim(b.ReducerDir, "/") {
+				diags.addf(bind.pos, "binding %q declares ReducerDir %q but is declared in %q; ACTION: move the binding beside its implementation in %s or fix ReducerDir", b.ID, b.ReducerDir, declDir, b.ReducerDir)
+				valid = false
+			}
 		}
 		fam, known := c.familyByID[b.FamilyID]
 		if !known {
 			diags.addf(bind.pos, "binding %q references unknown family %q; ACTION: declare the family or fix FamilyID", b.ID, b.FamilyID)
 			continue
 		}
-		dirAbs := filepath.Join(c.repoRoot, filepath.FromSlash(b.ReducerDir))
-		if strings.TrimSpace(b.Symbol) == "" {
-			diags.addf(bind.pos, "binding %q has a blank Symbol; ACTION: name the implementing top-level symbol in %s", b.ID, b.ReducerDir)
-			valid = false
-		} else if !packageSymbols(dirAbs)[b.Symbol] {
-			diags.addf(bind.pos, "binding %q symbol %q does not exist in %s; ACTION: name a real top-level declaration in that package", b.ID, b.Symbol, b.ReducerDir)
-			valid = false
+		if !bind.isPack {
+			dirAbs := filepath.Join(c.repoRoot, filepath.FromSlash(b.ReducerDir))
+			if strings.TrimSpace(b.Symbol) == "" {
+				diags.addf(bind.pos, "binding %q has a blank Symbol; ACTION: name the implementing top-level symbol in %s", b.ID, b.ReducerDir)
+				valid = false
+			} else if !packageSymbols(dirAbs)[b.Symbol] {
+				diags.addf(bind.pos, "binding %q symbol %q does not exist in %s; ACTION: name a real top-level declaration in that package", b.ID, b.Symbol, b.ReducerDir)
+				valid = false
+			}
 		}
 		owned := map[string]bool{}
 		for _, kind := range fam.family.Kinds {
@@ -280,7 +345,10 @@ func (c *validationContext) validateBindings(diags *diagnostics) map[string][]di
 			diags.addf(bind.pos, "binding %q consumes no kinds; ACTION: list the exact consumed-kind subset or remove the binding", b.ID)
 			valid = false
 		}
-		evidence := c.evidenceFor(b.ReducerDir)
+		var evidence map[string]sourcePos
+		if !bind.isPack {
+			evidence = c.evidenceFor(b.ReducerDir)
+		}
 		seenKind := map[string]bool{}
 		for _, kind := range b.Kinds {
 			if seenKind[kind] {
@@ -293,9 +361,11 @@ func (c *validationContext) validateBindings(diags *diagnostics) map[string][]di
 				valid = false
 				continue
 			}
-			if _, ok := evidence[kind]; !ok {
-				diags.addf(bind.pos, "binding %q claims kind %q but %s has no reducer-consumption evidence for it (no comparison, switch case, loader call, or decode seam); ACTION: remove the kind from the binding or point the binding at the consuming package", b.ID, kind, b.ReducerDir)
-				valid = false
+			if !bind.isPack {
+				if _, ok := evidence[kind]; !ok {
+					diags.addf(bind.pos, "binding %q claims kind %q but %s has no reducer-consumption evidence for it (no comparison, switch case, loader call, or decode seam); ACTION: remove the kind from the binding or point the binding at the consuming package", b.ID, kind, b.ReducerDir)
+					valid = false
+				}
 			}
 		}
 		if valid {

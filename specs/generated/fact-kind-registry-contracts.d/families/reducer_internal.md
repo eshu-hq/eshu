@@ -17,4 +17,4 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `reducer_cloud_asset_resolution` | `reducer` | `none (unconsumed)` | `none` | `none (disclosed: no schema registration)` |
+| `reducer_cloud_asset_resolution` | `reducer` | `none (unconsumed)` | `none` | `none (internal_exempt)` |

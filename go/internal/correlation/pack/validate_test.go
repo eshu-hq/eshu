@@ -157,6 +157,34 @@ func TestValidateRejectsContractViolations(t *testing.T) {
 			p.Rules[0].Key = &e
 		}, "nodes"},
 		{"bad semver", func(t *testing.T, p *pack.Pack) { p.Metadata.Version = "v1" }, "version"},
+		{"input bad schema_version", func(t *testing.T, p *pack.Pack) { p.Inputs[0].SchemaVersion = "v1.0" }, "schema_version"},
+		{"edge forbids identity_keys", func(t *testing.T, p *pack.Pack) { p.Outputs[0].IdentityKeys = []string{"uid"} }, "forbids identity_keys"},
+		{"node_properties identity_keys requires label", func(t *testing.T, p *pack.Pack) {
+			p.Outputs = append(p.Outputs, pack.Output{
+				Name: "np", Kind: pack.OutputNodeProperties,
+				IdentityKeys: []string{"uid"},
+				ID:           &pack.Expr{Ref: "left.attributes.arn"},
+				Properties:   map[string]pack.Expr{"k": {Ref: "key"}},
+			})
+			p.Rules[ruleIdx(t, *p, "derive-ec2-uses-profile")].Emit = append(p.Rules[ruleIdx(t, *p, "derive-ec2-uses-profile")].Emit, "np")
+		}, "identity_keys requires label"},
+		{"node duplicate identity_keys", func(t *testing.T, p *pack.Pack) {
+			p.Outputs = append(p.Outputs, pack.Output{
+				Name: "nd", Kind: pack.OutputNode, Label: "CloudResource",
+				IdentityKeys: []string{"uid", "uid"},
+				ID:           &pack.Expr{Ref: "left.attributes.arn"},
+			})
+			p.Rules[ruleIdx(t, *p, "derive-ec2-uses-profile")].Emit = append(p.Rules[ruleIdx(t, *p, "derive-ec2-uses-profile")].Emit, "nd")
+		}, "duplicate identity_key"},
+		{"node composite identity_keys missing property", func(t *testing.T, p *pack.Pack) {
+			p.Outputs = append(p.Outputs, pack.Output{
+				Name: "nd", Kind: pack.OutputNode, Label: "Function",
+				IdentityKeys: []string{"name", "path", "line_number"},
+				ID:           &pack.Expr{Ref: "left.attributes.arn"},
+				Properties:   map[string]pack.Expr{"name": {Ref: "key"}},
+			})
+			p.Rules[ruleIdx(t, *p, "derive-ec2-uses-profile")].Emit = append(p.Rules[ruleIdx(t, *p, "derive-ec2-uses-profile")].Emit, "nd")
+		}, "must be set in properties"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

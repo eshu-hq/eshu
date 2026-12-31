@@ -56,7 +56,11 @@ func renderCatalogPage(fam discoveredFamily, entryByKind map[string]registryEntr
 		}
 		schema := entry.PayloadSchema
 		if schema == "" {
-			schema = "none (disclosed: no schema registration)"
+			if declared.PayloadSchemaDisposition != "" {
+				schema = "none (" + string(declared.PayloadSchemaDisposition) + ")"
+			} else {
+				schema = "none (disclosed: no schema registration)"
+			}
 		}
 		fmt.Fprintf(&buf, "| `%s` | `%s` | `%s` | `%s` | `%s` |\n", name,
 			strings.Join(sortedUnique(producersByKind[name]), ", "), consumers, entry.ReadSurface, schema)

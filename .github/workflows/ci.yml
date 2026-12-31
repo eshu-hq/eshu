@@ -585,6 +585,7 @@ jobs:
               - '.github/workflows/ci.yml'
             payload:
               - 'go/internal/reducer/**'
+              - 'go/internal/correlation/pack/bundled/**'
               - 'go/internal/projector/**'
               - 'go/internal/storage/postgres/**'
               - 'go/internal/relationships/**'

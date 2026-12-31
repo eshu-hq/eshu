@@ -5,6 +5,8 @@ schema_version: ""
 read_surface: none
 payload_schema: ""
 payload_schema_registered: false
+payload_schema_disposition: internal_exempt
+payload_schema_reason: Admission-exempt reducer-internal resolution fact intentionally outside the external collector factschema contract.
 admission_exempt: true
 producers:
     - reducer

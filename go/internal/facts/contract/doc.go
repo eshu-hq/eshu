@@ -46,7 +46,10 @@
 // Invariants the generator enforces (declared here so contributors can
 // predict failures): each kind has exactly one canonical owning family;
 // each kind is either covered by one or more verified bindings or
-// carries a non-blank disposition with a reason and evidence; a family
+// carries a non-blank disposition with a reason and evidence; each kind
+// either registers a valid PayloadSchema or carries a non-blank
+// PayloadSchemaDisposition and PayloadSchemaReason (with a stale-disposition
+// guard when a schema lands in the pinned eshu-sdk/factschema module); a family
 // declaration file sits in its FactDir; a binding file sits in its
 // ReducerDir and names a real top-level symbol there; producer subsets
 // name only kinds the family owns. The generator's diagnostics name the
