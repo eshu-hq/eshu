@@ -550,10 +550,10 @@ func TestKubernetesWorkloadMaterializationReconcilesCompleteSnapshotsAndFencesRe
 		// Order-key fence at t1 must be strictly less than a newer t2 node's source_order_key.
 		olderFence := workloadRetractOrderKeyFence([]facts.Envelope{{FactKind: cloud.KubernetesPodTemplateFactKind, ObservedAt: t1}}, t1)
 		newerRowKey, _ := writer.rows[0][payloadcore.SourceOrderKeyField].(string)
-		if !(olderFence < newerRowKey) {
+		if olderFence >= newerRowKey {
 			t.Fatalf("olderFence %q is not < newerRowKey %q: stale replay would not be fenced", olderFence, newerRowKey)
 		}
-		if !(newerRowKey <= retract.maxSourceOrderKey) {
+		if newerRowKey > retract.maxSourceOrderKey {
 			t.Fatalf("newerRowKey %q is not <= current fence %q", newerRowKey, retract.maxSourceOrderKey)
 		}
 		if res.CanonicalWrites != 1 || len(publisher.calls) != 1 {

@@ -15,6 +15,7 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
@@ -195,7 +196,7 @@ func (h KubernetesWorkloadMaterializationHandler) Handle(
 		reconciliationStatus = "suppressed_input_invalid"
 	}
 	if reconcileComplete && inputInvalidCount == 0 {
-		retractStart := time.Now()
+		retractStart := clock.System().Now()
 		if err := h.NodeWriter.RetractStaleKubernetesWorkloadNodes(
 			ctx,
 			clusterID,
@@ -206,7 +207,7 @@ func (h KubernetesWorkloadMaterializationHandler) Handle(
 		); err != nil {
 			return reducercontract.Result{}, fmt.Errorf("retract stale canonical kubernetes workload nodes: %w", err)
 		}
-		writeDuration += time.Since(retractStart)
+		writeDuration += clock.System().Now().Sub(retractStart)
 		reconciliationStatus = "applied"
 	}
 
