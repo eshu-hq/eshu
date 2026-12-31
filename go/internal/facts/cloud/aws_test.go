@@ -6,6 +6,8 @@ package cloud
 import (
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/facts/contract"
 )
 
 func TestAWSFactKindRegistry(t *testing.T) {
@@ -189,4 +191,19 @@ func TestAWSCloudTrailReadOnlyEvidenceDoesNotCiteRetiredLeafPackages(t *testing.
 		return
 	}
 	t.Fatal("AWSFamilyDeclaration missing aws_cloudtrail_activity_summary")
+}
+
+func TestAWSTagObservationCarriesPendingSDKBumpDisposition(t *testing.T) {
+	t.Parallel()
+
+	for _, k := range AWSFamilyDeclaration.Kinds {
+		if k.Kind != AWSTagObservationFactKind {
+			continue
+		}
+		if k.PayloadSchemaDisposition != contract.PayloadSchemaPendingSDKBump || strings.TrimSpace(k.PayloadSchemaReason) == "" {
+			t.Fatalf("%s PayloadSchemaDisposition=%q Reason=%q, want %q with reason", k.Kind, k.PayloadSchemaDisposition, k.PayloadSchemaReason, contract.PayloadSchemaPendingSDKBump)
+		}
+		return
+	}
+	t.Fatalf("AWSFamilyDeclaration missing %q", AWSTagObservationFactKind)
 }

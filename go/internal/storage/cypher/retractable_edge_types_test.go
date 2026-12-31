@@ -115,3 +115,24 @@ func TestRetractableNodeEntityLabelsIncludesDNSRecord(t *testing.T) {
 		t.Fatalf("RetractableNodeEntityLabels not sorted: %v", got)
 	}
 }
+
+func TestRetractableSurfacesIncludeGeneratedCorrelationPackSurfaces(t *testing.T) {
+	edges := RetractableEdgeTypes()
+	for _, edgeType := range correlationPackRetractEdgeTypes {
+		if !slices.Contains(edges, string(edgeType)) {
+			t.Fatalf("RetractableEdgeTypes() missing generated pack edge type %q", edgeType)
+		}
+	}
+	nodes := RetractableNodeEntityLabels()
+	for _, label := range correlationPackRetractNodeLabels {
+		if !slices.Contains(nodes, label) {
+			t.Fatalf("RetractableNodeEntityLabels() missing generated pack node label %q", label)
+		}
+	}
+	// Verify deduplication invariant on RetractableNodeEntityLabels.
+	for i := 1; i < len(nodes); i++ {
+		if nodes[i] == nodes[i-1] {
+			t.Fatalf("RetractableNodeEntityLabels() contains duplicate %q", nodes[i])
+		}
+	}
+}

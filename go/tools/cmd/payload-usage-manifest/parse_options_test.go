@@ -34,4 +34,19 @@ func TestParseOptionsDefaultsGateMode(t *testing.T) {
 	if opts.repoRoot != "." {
 		t.Fatalf("parseOptions(nil).repoRoot = %q, want %q", opts.repoRoot, ".")
 	}
+	if opts.packsDir != "" {
+		t.Fatalf("parseOptions(nil).packsDir = %q, want empty default", opts.packsDir)
+	}
+}
+
+func TestParseOptionsAcceptsPacksDirFlag(t *testing.T) {
+	t.Parallel()
+
+	opts, err := parseOptions([]string{"-packs-dir", "/tmp/custom-packs"}, io.Discard)
+	if err != nil {
+		t.Fatalf("parseOptions(-packs-dir) error = %v", err)
+	}
+	if opts.packsDir != "/tmp/custom-packs" {
+		t.Fatalf("opts.packsDir = %q, want %q", opts.packsDir, "/tmp/custom-packs")
+	}
 }

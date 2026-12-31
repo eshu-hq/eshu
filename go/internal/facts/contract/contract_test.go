@@ -74,3 +74,22 @@ func TestKindMaterializationRoutingFieldsPreservedByDeclare(t *testing.T) {
 		t.Fatalf("Declare mutated Kind routing fields: %+v", got)
 	}
 }
+
+func TestPayloadSchemaDispositionWireValues(t *testing.T) {
+	if PayloadSchemaPendingSDKBump != "pending_sdk_bump" || PayloadSchemaInternalExempt != "internal_exempt" {
+		t.Fatalf("unexpected payload schema disposition values: %q %q", PayloadSchemaPendingSDKBump, PayloadSchemaInternalExempt)
+	}
+	family := Declare(Family{
+		ID:              "reducer_internal",
+		FactDir:         "go/internal/facts",
+		OwnerRepository: "eshu-hq/eshu",
+		Kinds: []Kind{{
+			Kind:                     "reducer_cloud_asset_resolution",
+			PayloadSchemaDisposition: PayloadSchemaInternalExempt,
+			PayloadSchemaReason:      "internal",
+		}},
+	})
+	if family.Kinds[0].PayloadSchemaDisposition != PayloadSchemaInternalExempt || family.Kinds[0].PayloadSchemaReason != "internal" {
+		t.Fatalf("Declare mutated payload schema disposition fields: %+v", family.Kinds[0])
+	}
+}

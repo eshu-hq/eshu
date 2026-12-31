@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	"github.com/eshu-hq/eshu/go/internal/facts/contract"
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
 	"github.com/eshu-hq/eshu/go/internal/facts/semantic"
 )
@@ -419,5 +420,55 @@ func TestEC2InstancePostureRegisteredWithPayloadSchema(t *testing.T) {
 	const wantSchema = "github.com/eshu-hq/eshu-sdk/factschema/schema/ec2_instance_posture.v1.schema.json"
 	if entry.PayloadSchema != wantSchema {
 		t.Fatalf("FactKindRegistryEntryFor(%q).PayloadSchema = %q, want %q", cloud.EC2InstancePostureFactKind, entry.PayloadSchema, wantSchema)
+	}
+}
+
+func TestUntypedFamilyDeclarationsCarryPayloadSchemaDisposition(t *testing.T) {
+	t.Parallel()
+
+	checks := []struct {
+		family contract.Family
+		kinds  []string
+		want   contract.PayloadSchemaDisposition
+	}{
+		{
+			family: CICDRunFamilyDeclaration,
+			kinds:  []string{"ci.job", "ci.pipeline_definition", "ci.warning"},
+			want:   contract.PayloadSchemaPendingSDKBump,
+		},
+		{
+			family: ServiceCatalogFamilyDeclaration,
+			kinds: []string{
+				"service_catalog.api_link",
+				"service_catalog.dependency",
+				"service_catalog.scorecard_definition",
+				"service_catalog.scorecard_result",
+				"service_catalog.warning",
+			},
+			want: contract.PayloadSchemaPendingSDKBump,
+		},
+		{
+			family: ReducerInternalFamilyDeclaration,
+			kinds:  []string{"reducer_cloud_asset_resolution"},
+			want:   contract.PayloadSchemaInternalExempt,
+		},
+	}
+	for _, tc := range checks {
+		byKind := make(map[string]contract.Kind, len(tc.family.Kinds))
+		for _, k := range tc.family.Kinds {
+			byKind[k.Kind] = k
+		}
+		for _, name := range tc.kinds {
+			got, ok := byKind[name]
+			if !ok {
+				t.Fatalf("%s missing kind %q", tc.family.ID, name)
+			}
+			if got.PayloadSchema != "" {
+				t.Fatalf("%s kind %q unexpectedly sets PayloadSchema=%q", tc.family.ID, name, got.PayloadSchema)
+			}
+			if got.PayloadSchemaDisposition != tc.want || strings.TrimSpace(got.PayloadSchemaReason) == "" {
+				t.Fatalf("%s kind %q disposition=%q reason=%q, want %q with non-empty reason", tc.family.ID, name, got.PayloadSchemaDisposition, got.PayloadSchemaReason, tc.want)
+			}
+		}
 	}
 }
