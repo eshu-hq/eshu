@@ -86,6 +86,7 @@ class FanInTest(unittest.TestCase):
                     "scripts/tests/test-live-backend-shards.py",
                     "scripts/tests/test-live-backend-lifecycle.py",
                     "scripts/tests/test-live-backend-workflow.py",
+                    "scripts/tests/test-postgres-scheduled-bulk.py",
                     "scripts/tests/test-postgres-scheduled-contract.py",
                     "scripts/tests/test-postgres-scheduled-workflow.py",
                     "scripts/tests/test-postgres-scheduled-preambles.py",
