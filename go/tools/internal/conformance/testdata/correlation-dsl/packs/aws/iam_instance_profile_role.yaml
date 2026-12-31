@@ -1,0 +1,73 @@
+api_version: correlation-pack/v1
+metadata:
+  name: iam_instance_profile_role
+  version: 1.0.0
+  domain: aws_resource_relationship
+  description: Joins an IAM instance profile to each role it contains.
+  owner: eshu-core
+tie_policy: abstain_ambiguous
+truth_ceiling: derived
+limits:
+  max_rules: 16
+  max_matches: 4
+  max_for_each: 16
+  max_intents: 1000
+  max_expression_depth: 6
+  max_input_facts: 10000
+inputs:
+  - name: profiles
+    fact_kind: aws_iam_instance_profile
+  - name: roles
+    fact_kind: aws_iam_role
+    scope: cross_scope
+indexes:
+  - name: roles_by_arn
+    rule: extract-role-arn
+    conflict_policy: mark_ambiguous
+rules:
+  - name: extract-profile-role-arn
+    kind: extract_key
+    input: profiles
+    for_each: {path: fact.attributes.roles, as: role, max: 4}
+    key:
+      ref: role.arn
+      normalize: [{op: trim}]
+  - name: extract-role-arn
+    kind: extract_key
+    input: roles
+    key:
+      ref: fact.attributes.arn
+      normalize: [{op: trim}]
+  - name: match-profile-to-role
+    kind: match
+    left: extract-profile-role-arn
+    index: roles_by_arn
+    max_matches: 2
+  - name: admit-profile-role
+    kind: admit
+    match: match-profile-to-role
+    when:
+      op: exists
+      left: {ref: right.attributes.arn}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: derive-profile-role
+    kind: derive
+    from: admit-profile-role
+    emit: [contains-role-edge]
+  - name: explain-profile-role
+    kind: explain
+    for: admit-profile-role
+    message: instance profile lists the role by ARN
+retraction:
+  key:
+    stable_id:
+      namespace: iam_instance_profile_role
+      parts: [{ref: left.id}, {ref: key}]
+outputs:
+  - name: contains-role-edge
+    kind: edge
+    label: HAS_ROLE
+    from: {ref: left.attributes.arn}
+    to: {ref: right.attributes.arn}
+    truth_level: derived

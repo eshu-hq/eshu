@@ -56,6 +56,7 @@ nav:
     - Replatforming Runbook: guides/replatforming-runbook.md
     - Terraform Providers: guides/terraform-provider-schemas.md
     - Collector Authoring: guides/collector-authoring.md
+    - Correlation Pack Authoring: guides/correlation-pack-authoring.md
     - Fixture Ecosystems: guides/fixture-ecosystems.md
     - CI/CD Integration: guides/ci-cd.md
     - CI SCIP Upload & Go Types: guides/scip-ci-upload.md

@@ -16,6 +16,7 @@ Reducers and graph writers own canonical graph truth.
 | Compare an out-of-tree PagerDuty extension with the collector contract | [Reference PagerDuty Extension](reference-pagerduty-extension.md) |
 | Understand package ownership | [Source Layout](../reference/source-layout.md) |
 | Author a collector | [Collector Authoring](../guides/collector-authoring.md) |
+| Author a correlation rule pack | [Correlation Pack Authoring](../guides/correlation-pack-authoring.md) |
 | Design GCP or Azure runtime collection | [Multi-Cloud Runtime Collector Contract](../reference/multi-cloud-collector-contract.md) |
 | Emit facts and version schemas | [Fact Envelope Reference](../reference/fact-envelope-reference.md), [Fact Schema Versioning](../reference/fact-schema-versioning.md) |
 | Package and trust plugins | [Plugin Trust Model](../reference/plugin-trust-model.md) |

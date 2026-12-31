@@ -63,7 +63,7 @@ rules:
 outputs:
   - name: uses-profile-edge
     kind: edge
-    label: USES_INSTANCE_PROFILE
+    label: USES_PROFILE
     from: {ref: left.attributes.arn}
     to: {ref: right.attributes.arn}
     properties:

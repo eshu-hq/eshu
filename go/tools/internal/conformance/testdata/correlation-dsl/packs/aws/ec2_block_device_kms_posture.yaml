@@ -1,0 +1,75 @@
+api_version: correlation-pack/v1
+metadata:
+  name: ec2_block_device_kms_posture
+  version: 1.0.0
+  domain: aws_resource_relationship
+  description: Claims an instance is KMS-encrypted on every block device, only with proof for all of them.
+  owner: eshu-core
+tie_policy: abstain_ambiguous
+truth_ceiling: derived
+limits:
+  max_rules: 16
+  max_matches: 4
+  max_for_each: 16
+  max_intents: 1000
+  max_expression_depth: 6
+  max_input_facts: 10000
+inputs:
+  - name: instances
+    fact_kind: aws_ec2_instance
+rules:
+  - name: extract-instance-id
+    kind: extract_key
+    input: instances
+    key: {ref: fact.attributes.arn, normalize: [{op: trim}]}
+  - name: match-instance-itself
+    kind: match
+    left: extract-instance-id
+    max_matches: 1
+  - name: admit-all-devices-kms-encrypted
+    kind: admit
+    match: match-instance-itself
+    when:
+      op: aggregate
+      over: left.attributes.block_devices
+      as: device
+      mode: all
+      max: 16
+      of:
+        - op: all_of
+          of:
+            - {op: is_true, left: {ref: device.encrypted}}
+            - {op: exists, left: {ref: device.kms_key_id}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: derive-kms-posture
+    kind: derive
+    from: admit-all-devices-kms-encrypted
+    emit: [kms-posture-properties, kms-posture-finding]
+  - name: explain-kms-posture
+    kind: explain
+    for: admit-all-devices-kms-encrypted
+    message: every block device reports encryption with a customer KMS key
+outputs:
+  - name: kms-posture-properties
+    kind: node_properties
+    id: {ref: left.attributes.arn}
+    properties:
+      ec2_block_device_kms_state: {literal: kms_encrypted}
+    truth_level: derived
+  - name: kms-posture-finding
+    kind: finding
+    label: ec2_block_device_kms_posture
+    id:
+      stable_id:
+        namespace: ec2_block_device_kms_posture
+        parts: [{ref: key}]
+    properties:
+      instance_arn: {ref: key}
+      posture: {literal: kms_encrypted}
+    truth_level: derived
+retraction:
+  key:
+    stable_id:
+      namespace: ec2_block_device_kms_posture
+      parts: [{ref: key}]

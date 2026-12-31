@@ -1,0 +1,79 @@
+api_version: correlation-pack/v1
+metadata:
+  name: s3_external_principal_grant
+  version: 1.0.0
+  domain: aws_resource_relationship
+  description: Flags a bucket policy that allows a principal from another account.
+  owner: eshu-core
+tie_policy: abstain_ambiguous
+truth_ceiling: derived
+limits:
+  max_rules: 16
+  max_matches: 4
+  max_for_each: 16
+  max_intents: 1000
+  max_expression_depth: 6
+  max_input_facts: 10000
+inputs:
+  - name: policies
+    fact_kind: aws_s3_bucket_policy
+  - name: buckets
+    fact_kind: aws_s3_bucket
+indexes:
+  - name: buckets_by_arn
+    rule: extract-bucket-arn
+    conflict_policy: mark_ambiguous
+rules:
+  - name: extract-policy-bucket-arn
+    kind: extract_key
+    input: policies
+    key: {ref: fact.attributes.bucket_arn, normalize: [{op: trim}]}
+  - name: extract-bucket-arn
+    kind: extract_key
+    input: buckets
+    key: {ref: fact.attributes.arn, normalize: [{op: trim}]}
+  - name: match-policy-to-bucket
+    kind: match
+    left: extract-policy-bucket-arn
+    index: buckets_by_arn
+    max_matches: 2
+  - name: admit-external-grant
+    kind: admit
+    match: match-policy-to-bucket
+    when:
+      op: aggregate
+      over: left.attributes.statements
+      as: statement
+      mode: any
+      max: 16
+      of:
+        - op: all_of
+          of:
+            - {op: equals, left: {ref: statement.effect}, right: {literal: Allow}}
+            - {op: not_equals, left: {ref: statement.principal_account_id}, right: {ref: left.attributes.account_id}}
+    confidence: 0.9
+    min_confidence: 0.85
+  - name: derive-external-grant
+    kind: derive
+    from: admit-external-grant
+    emit: [external-grant-finding]
+  - name: explain-external-grant
+    kind: explain
+    for: admit-external-grant
+    message: an Allow statement names a principal outside the bucket account
+outputs:
+  - name: external-grant-finding
+    kind: finding
+    label: s3_external_principal_grant
+    id:
+      stable_id:
+        namespace: s3_external_principal_grant
+        parts: [{ref: right.attributes.arn}]
+    properties:
+      bucket_arn: {ref: right.attributes.arn}
+    truth_level: derived
+retraction:
+  key:
+    stable_id:
+      namespace: s3_external_principal_grant
+      parts: [{ref: key}]

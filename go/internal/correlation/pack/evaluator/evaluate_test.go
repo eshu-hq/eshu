@@ -38,8 +38,8 @@ func TestEvaluateAdmitsAndStampsIntents(t *testing.T) {
 		t.Fatalf("edge intents = %d, want 1", len(edges))
 	}
 	edge := edges[0]
-	if edge.Label != "USES_INSTANCE_PROFILE" || edge.From != instanceARN || edge.To != profileARN {
-		t.Errorf("edge = %+v, want USES_INSTANCE_PROFILE %s -> %s", edge, instanceARN, profileARN)
+	if edge.Label != "USES_PROFILE" || edge.From != instanceARN || edge.To != profileARN {
+		t.Errorf("edge = %+v, want USES_PROFILE %s -> %s", edge, instanceARN, profileARN)
 	}
 	if edge.PackName != "ec2_uses_profile" || edge.PackVersion != "1.0.0" || edge.PackDigest != digest {
 		t.Errorf("edge pack stamp = %s %s %s, want ec2_uses_profile 1.0.0 %s", edge.PackName, edge.PackVersion, edge.PackDigest, digest)
@@ -538,7 +538,7 @@ func TestEvaluateRendersNodeAndNodePropertiesIntents(t *testing.T) {
 	p := loadPilot(t, "ec2_uses_profile")
 	p.Outputs = append(p.Outputs,
 		pack.Output{
-			Name: "profile-node", Kind: pack.OutputNode, Label: "InstanceProfile",
+			Name: "profile-node", Kind: pack.OutputNode, Label: "CloudResource",
 			ID:         &pack.Expr{Ref: "right.attributes.arn"},
 			Properties: map[string]pack.Expr{"name": {Ref: "right.attributes.arn", Normalize: []pack.Normalizer{{Op: pack.NormARNTail}}}},
 			TruthLevel: pack.TruthLevelDerived,
@@ -561,8 +561,8 @@ func TestEvaluateRendersNodeAndNodePropertiesIntents(t *testing.T) {
 	res := mustEvaluate(t, p, []evaluator.Fact{instance("acct", "inst-1", nil), profile("acct", "prof-1")})
 
 	nodes := intentsOfKind(res, evaluator.IntentNode)
-	if len(nodes) != 1 || nodes[0].ID != profileARN || nodes[0].Label != "InstanceProfile" || nodes[0].Properties["name"] != "web" {
-		t.Fatalf("node intents = %+v, want InstanceProfile %s with name web", nodes, profileARN)
+	if len(nodes) != 1 || nodes[0].ID != profileARN || nodes[0].Label != "CloudResource" || nodes[0].Properties["name"] != "web" {
+		t.Fatalf("node intents = %+v, want CloudResource %s with name web", nodes, profileARN)
 	}
 	props := intentsOfKind(res, evaluator.IntentNodeProperties)
 	if len(props) != 1 || props[0].ID != instanceARN || props[0].Properties["instance_profile"] != profileARN {

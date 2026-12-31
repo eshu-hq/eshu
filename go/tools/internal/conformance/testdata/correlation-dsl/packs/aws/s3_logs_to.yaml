@@ -1,0 +1,67 @@
+api_version: correlation-pack/v1
+metadata:
+  name: s3_logs_to
+  version: 1.0.0
+  domain: aws_resource_relationship
+  description: Joins a bucket to the bucket that receives its server access logs.
+  owner: eshu-core
+tie_policy: abstain_ambiguous
+truth_ceiling: derived
+limits:
+  max_rules: 16
+  max_matches: 4
+  max_for_each: 16
+  max_intents: 1000
+  max_expression_depth: 6
+  max_input_facts: 10000
+inputs:
+  - name: sources
+    fact_kind: aws_s3_bucket
+  - name: targets
+    fact_kind: aws_s3_bucket
+indexes:
+  - name: buckets_by_name
+    rule: extract-target-bucket-name
+    conflict_policy: first_writer_wins
+rules:
+  - name: extract-logging-target-name
+    kind: extract_key
+    input: sources
+    key: {ref: fact.attributes.logging_target_bucket, normalize: [{op: trim}, {op: lower}]}
+  - name: extract-target-bucket-name
+    kind: extract_key
+    input: targets
+    key: {ref: fact.attributes.name, normalize: [{op: trim}, {op: lower}]}
+  - name: match-logging-target
+    kind: match
+    left: extract-logging-target-name
+    index: buckets_by_name
+    max_matches: 2
+  - name: admit-logs-to
+    kind: admit
+    match: match-logging-target
+    when:
+      op: exists
+      left: {ref: right.attributes.arn}
+    confidence: 0.92
+    min_confidence: 0.9
+  - name: derive-logs-to
+    kind: derive
+    from: admit-logs-to
+    emit: [logs-to-edge]
+  - name: explain-logs-to
+    kind: explain
+    for: admit-logs-to
+    message: bucket logging configuration names the target bucket
+outputs:
+  - name: logs-to-edge
+    kind: edge
+    label: LOGS_TO
+    from: {ref: left.attributes.arn}
+    to: {ref: right.attributes.arn}
+    truth_level: derived
+retraction:
+  key:
+    stable_id:
+      namespace: s3_logs_to
+      parts: [{ref: left.attributes.arn}]

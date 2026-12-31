@@ -20,7 +20,7 @@ var (
 type roots map[string]struct{}
 
 func (r roots) with(names ...string) roots {
-	out := make(roots, len(r)+len(names))
+	out := make(roots, len(r))
 	for k := range r {
 		out[k] = struct{}{}
 	}

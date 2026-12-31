@@ -1,0 +1,76 @@
+api_version: correlation-pack/v1
+metadata:
+  name: ec2_uses_profile
+  version: 1.0.0
+  domain: aws_resource_relationship
+  description: Joins an EC2 instance to the IAM instance profile it launches with.
+  owner: eshu-core
+tie_policy: abstain_ambiguous
+truth_ceiling: derived
+limits:
+  max_rules: 16
+  max_matches: 4
+  max_for_each: 16
+  max_intents: 1000
+  max_expression_depth: 6
+  max_input_facts: 10000
+inputs:
+  - name: instances
+    fact_kind: aws_ec2_instance
+  - name: profiles
+    fact_kind: aws_iam_instance_profile
+indexes:
+  - name: profiles_by_arn
+    rule: extract-profile-arn
+    conflict_policy: mark_ambiguous
+rules:
+  - name: extract-instance-profile-arn
+    kind: extract_key
+    input: instances
+    key:
+      ref: fact.attributes.iam_instance_profile_arn
+      normalize: [{op: trim}]
+  - name: extract-profile-arn
+    kind: extract_key
+    input: profiles
+    key:
+      ref: fact.attributes.arn
+      normalize: [{op: trim}]
+  - name: match-instance-to-profile
+    kind: match
+    left: extract-instance-profile-arn
+    index: profiles_by_arn
+    max_matches: 2
+  - name: admit-ec2-uses-profile
+    kind: admit
+    match: match-instance-to-profile
+    when:
+      op: equals
+      left: {ref: key}
+      right: {ref: right.attributes.arn, normalize: [{op: trim}]}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: derive-ec2-uses-profile
+    kind: derive
+    from: admit-ec2-uses-profile
+    emit: [uses-profile-edge]
+  - name: explain-ec2-uses-profile
+    kind: explain
+    for: admit-ec2-uses-profile
+    message: instance launched with the instance profile whose ARN it names
+    fields:
+      profile_arn: {ref: key}
+outputs:
+  - name: uses-profile-edge
+    kind: edge
+    label: USES_PROFILE
+    from: {ref: left.attributes.arn}
+    to: {ref: right.attributes.arn}
+    properties:
+      source_fact: {ref: left.id}
+    truth_level: derived
+retraction:
+  key:
+    stable_id:
+      namespace: ec2_uses_profile
+      parts: [{ref: left.id}]

@@ -1,0 +1,38 @@
+api_version: correlation-pack/v1
+metadata:
+  name: truth_ceiling_exact
+  version: 1.0.0
+  domain: aws_resource_relationship
+truth_ceiling: exact
+limits:
+  max_rules: 16
+  max_matches: 4
+  max_for_each: 16
+  max_intents: 1000
+  max_expression_depth: 6
+  max_input_facts: 10000
+inputs:
+  - name: instances
+    fact_kind: aws_ec2_instance
+rules:
+  - name: extract-instance-id
+    kind: extract_key
+    input: instances
+    key: {ref: fact.attributes.arn}
+  - name: match-instance-itself
+    kind: match
+    left: extract-instance-id
+    max_matches: 1
+  - name: admit-instance
+    kind: admit
+    match: match-instance-itself
+    when:
+      op: exists
+      left: {ref: left.attributes.arn}
+    confidence: 0.95
+    min_confidence: 0.9
+retraction:
+  key:
+    stable_id:
+      namespace: truth_ceiling_exact
+      parts: [{ref: left.id}]

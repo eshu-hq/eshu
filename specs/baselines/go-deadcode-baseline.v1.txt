@@ -1123,6 +1123,13 @@ internal/storage/cypher/edge/writer/retract_scope.go:448:6: unreachable func: wh
 internal/storage/cypher/edge/writer/target_probe.go:54:6: unreachable func: BuildTargetPresenceProbes
 internal/storage/cypher/execute_only_executor.go:18:30: unreachable func: ExecuteOnlyExecutor.Execute
 internal/storage/cypher/flux_statements.go:36:6: unreachable func: FluxRelationshipMaterializedEdgeTypes
+internal/storage/cypher/generic/edge_writer.go:551:29: unreachable func: GenericEdgeWriter.RetractEdges
+internal/storage/cypher/generic/node_writer.go:412:29: unreachable func: GenericNodeWriter.RetractNodesByScope
+internal/storage/cypher/generic/node_writer.go:99:6: unreachable func: NewGenericNodeWriter
+internal/storage/cypher/generic/property_writer.go:115:6: unreachable func: NewGenericNodePropertyWriter
+internal/storage/cypher/generic/property_writer.go:131:6: unreachable func: NewGenericNodePropertyWriterWithExistenceReader
+internal/storage/cypher/generic/property_writer.go:505:37: unreachable func: GenericNodePropertyWriter.RetractNodeProperties
+internal/storage/cypher/generic/validate.go:120:6: unreachable func: ValidateRowToken
 internal/storage/cypher/infra/search/backfill.go:136:6: unreachable func: CountUnkeyed
 internal/storage/cypher/infra/search/index.go:22:6: unreachable func: IndexState
 internal/storage/cypher/infra/search/index.go:48:6: unreachable func: CountUnkeyedSearchable

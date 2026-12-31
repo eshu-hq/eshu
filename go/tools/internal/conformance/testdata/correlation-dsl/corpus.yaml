@@ -1,0 +1,386 @@
+schema_version: 1
+valid_packs:
+  - packs/aws/ec2_uses_profile.yaml
+  - packs/aws/s3_logs_to.yaml
+  - packs/aws/s3_external_principal_grant.yaml
+  - packs/aws/iam_instance_profile_role.yaml
+  - packs/aws/ec2_block_device_kms_posture.yaml
+  - packs/all_outputs.yaml
+  - packs/tie_group.yaml
+invalid_packs:
+  - invalid/missing_limits.yaml
+  - invalid/unbounded_max_rules.yaml
+  - invalid/unknown_field.yaml
+  - invalid/truth_ceiling_exact.yaml
+positive:
+  - id: ec2-uses-profile
+    pack: packs/aws/ec2_uses_profile.yaml
+    facts:
+      - id: inst-1
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-1
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/web
+      - id: prof-1
+        kind: aws_iam_instance_profile
+        scope_id: acct
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/web
+          roles: []
+    expect_intent_kinds: [edge, admission_decision]
+  - id: all-outputs
+    pack: packs/all_outputs.yaml
+    facts:
+      - id: inst-1
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-1
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/web
+      - id: prof-1
+        kind: aws_iam_instance_profile
+        scope_id: acct
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/web
+          roles: []
+    expect_intent_kinds: [node, edge, node_properties, finding, admission_decision]
+  - id: s3-logs-to
+    pack: packs/aws/s3_logs_to.yaml
+    facts:
+      - id: src
+        kind: aws_s3_bucket
+        scope_id: acct
+        attributes:
+          arn: arn:aws:s3:::src
+          name: src
+          logging_target_bucket: " Logs "
+      - id: logs
+        kind: aws_s3_bucket
+        scope_id: acct
+        attributes:
+          arn: arn:aws:s3:::logs
+          name: logs
+    expect_intent_kinds: [edge, admission_decision]
+  - id: s3-external-grant
+    pack: packs/aws/s3_external_principal_grant.yaml
+    facts:
+      - id: pol-1
+        kind: aws_s3_bucket_policy
+        scope_id: acct
+        attributes:
+          bucket_arn: arn:aws:s3:::data
+          account_id: "1"
+          statements:
+            - effect: Allow
+              principal_account_id: "2"
+      - id: b-1
+        kind: aws_s3_bucket
+        scope_id: acct
+        attributes:
+          arn: arn:aws:s3:::data
+    expect_intent_kinds: [finding, admission_decision]
+  - id: iam-profile-role
+    pack: packs/aws/iam_instance_profile_role.yaml
+    facts:
+      - id: prof-1
+        kind: aws_iam_instance_profile
+        scope_id: us-east-1
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/web
+          roles:
+            - arn: arn:aws:iam::111122223333:role/web
+      - id: role-1
+        kind: aws_iam_role
+        scope_id: global
+        attributes:
+          arn: arn:aws:iam::111122223333:role/web
+    expect_intent_kinds: [edge, admission_decision]
+  - id: kms-posture
+    pack: packs/aws/ec2_block_device_kms_posture.yaml
+    facts:
+      - id: inst-1
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-1
+          block_devices:
+            - encrypted: true
+              kms_key_id: arn:aws:kms:us-east-1:111122223333:key/abc
+    expect_intent_kinds: [finding, admission_decision]
+  - id: truth-clamp-partial
+    pack: packs/aws/ec2_uses_profile.yaml
+    facts:
+      - id: inst-1
+        kind: aws_ec2_instance
+        scope_id: acct
+        truth_level: partial
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-1
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/web
+      - id: prof-1
+        kind: aws_iam_instance_profile
+        scope_id: acct
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/web
+          roles: []
+    expect_intent_kinds: [edge, admission_decision]
+    expect_truth_level: partial
+    expect_clamped: true
+negative:
+  - id: missing-profile
+    pack: packs/aws/ec2_uses_profile.yaml
+    facts:
+      - id: inst-1
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-1
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/web
+    expect_state: missing_evidence
+  - id: near-miss-arn-case
+    pack: packs/aws/ec2_uses_profile.yaml
+    facts:
+      - id: inst-1
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-1
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/web
+      - id: prof-1
+        kind: aws_iam_instance_profile
+        scope_id: acct
+        attributes:
+          arn: "ARN:AWS:IAM::111122223333:INSTANCE-PROFILE/WEB"
+          roles: []
+    expect_state: missing_evidence
+  - id: predicate-false-unencrypted
+    pack: packs/aws/ec2_block_device_kms_posture.yaml
+    facts:
+      - id: inst-1
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-1
+          block_devices:
+            - encrypted: false
+              kms_key_id: arn:aws:kms:us-east-1:111122223333:key/abc
+    expect_state: rejected
+  - id: stale-profile
+    pack: packs/aws/ec2_uses_profile.yaml
+    facts:
+      - id: inst-1
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-1
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/web
+      - id: prof-1
+        kind: aws_iam_instance_profile
+        scope_id: acct
+        stale: true
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/web
+          roles: []
+    expect_state: stale
+ambiguous:
+  - id: colliding-profiles
+    pack: packs/aws/ec2_uses_profile.yaml
+    facts:
+      - id: inst-1
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-1
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/web
+      - id: prof-a
+        kind: aws_iam_instance_profile
+        scope_id: acct
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/web
+          roles: []
+      - id: prof-b
+        kind: aws_iam_instance_profile
+        scope_id: acct
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/web
+          roles: []
+    expect_reason: index_ambiguous
+  - id: tied-group-confidence
+    pack: packs/tie_group.yaml
+    facts:
+      - id: prof-1
+        kind: aws_iam_instance_profile
+        scope_id: g
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/web
+          roles:
+            - arn: arn:aws:iam::1:role/a
+            - arn: arn:aws:iam::1:role/b
+      - id: role-a
+        kind: aws_iam_role
+        scope_id: g
+        attributes:
+          arn: arn:aws:iam::1:role/a
+      - id: role-b
+        kind: aws_iam_role
+        scope_id: g
+        attributes:
+          arn: arn:aws:iam::1:role/b
+    expect_reason: tied_confidence
+retraction:
+  - id: sibling-instance-retract
+    pack: packs/aws/ec2_uses_profile.yaml
+    initial_facts:
+      - id: inst-1
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-1
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/web
+      - id: inst-2
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-2
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/api
+      - id: prof-1
+        kind: aws_iam_instance_profile
+        scope_id: acct
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/web
+          roles: []
+      - id: prof-2
+        kind: aws_iam_instance_profile
+        scope_id: acct
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/api
+          roles: []
+    remaining_facts:
+      - id: inst-1
+        kind: aws_ec2_instance
+        scope_id: acct
+        tombstone: true
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-1
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/web
+      - id: inst-2
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-2
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/api
+      - id: prof-1
+        kind: aws_iam_instance_profile
+        scope_id: acct
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/web
+          roles: []
+      - id: prof-2
+        kind: aws_iam_instance_profile
+        scope_id: acct
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/api
+          roles: []
+    retract_left_id: inst-1
+    sibling_left_id: inst-2
+    expected_retracted_keys:
+      - ec2_uses_profile:f4caeaa9f5833b4c4fb78b4477afb270
+  - id: sibling-all-outputs-retract
+    pack: packs/all_outputs.yaml
+    initial_facts:
+      - id: inst-1
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-1
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/web
+      - id: inst-2
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-2
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/api
+      - id: prof-1
+        kind: aws_iam_instance_profile
+        scope_id: acct
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/web
+          roles: []
+      - id: prof-2
+        kind: aws_iam_instance_profile
+        scope_id: acct
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/api
+          roles: []
+    remaining_facts:
+      - id: inst-1
+        kind: aws_ec2_instance
+        scope_id: acct
+        tombstone: true
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-1
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/web
+      - id: inst-2
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-2
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/api
+      - id: prof-1
+        kind: aws_iam_instance_profile
+        scope_id: acct
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/web
+          roles: []
+      - id: prof-2
+        kind: aws_iam_instance_profile
+        scope_id: acct
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/api
+          roles: []
+    retract_left_id: inst-1
+    sibling_left_id: inst-2
+    expected_retracted_keys:
+      - all_outputs:ef43038575d423de9ae0d2963c087db0
+  - id: sibling-kms-retract
+    pack: packs/aws/ec2_block_device_kms_posture.yaml
+    initial_facts:
+      - id: inst-1
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-1
+          block_devices:
+            - encrypted: true
+              kms_key_id: arn:aws:kms:us-east-1:111122223333:key/abc
+      - id: inst-2
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-2
+          block_devices:
+            - encrypted: true
+              kms_key_id: arn:aws:kms:us-east-1:111122223333:key/def
+    remaining_facts:
+      - id: inst-1
+        kind: aws_ec2_instance
+        scope_id: acct
+        tombstone: true
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-1
+          block_devices:
+            - encrypted: true
+              kms_key_id: arn:aws:kms:us-east-1:111122223333:key/abc
+      - id: inst-2
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-2
+          block_devices:
+            - encrypted: true
+              kms_key_id: arn:aws:kms:us-east-1:111122223333:key/def
+    retract_left_id: inst-1
+    sibling_left_id: inst-2
+    expected_retracted_keys:
+      - ec2_block_device_kms_posture:576a30349c57dd0365908c7a98b68ab3

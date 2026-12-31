@@ -67,7 +67,7 @@ retraction:
 outputs:
   - name: contains-role-edge
     kind: edge
-    label: INSTANCE_PROFILE_ASSUMES_ROLE
+    label: HAS_ROLE
     from: {ref: left.attributes.arn}
     to: {ref: right.attributes.arn}
     truth_level: derived
