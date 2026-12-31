@@ -54,7 +54,7 @@ def live_packages(module_dir: pathlib.Path, import_path: str, skip_nested: set[s
             and not d.startswith((".", "_"))
             and (rel_root / d).as_posix() not in skip_nested
         )
-        if any(name.endswith(".go") for name in files):
+        if any(name.endswith(".go") and not name.startswith((".", "_")) for name in files):
             rel = rel_root.as_posix()
             found.add(import_path if rel == "." else f"{import_path}/{rel}")
     return found
@@ -76,13 +76,20 @@ def matrix_totals(shards_json: str) -> tuple[dict[str, int], list[str]]:
         return {}, ["matrix must be a non-empty JSON array"]
     by_module: dict[str, list[dict]] = {"main": [], "tools": []}
     for cell in cells:
-        module = cell.get("module") if isinstance(cell, dict) else None
+        if not isinstance(cell, dict):
+            errors.append(f"matrix cell must be a JSON object: {cell!r}")
+            continue
+        module = cell.get("module")
         if module not in by_module:
             errors.append(f"matrix cell has module {module!r}, want main or tools: {cell!r}")
             continue
+        bad_fields = [k for k in ("cell", "shard", "total") if type(cell.get(k)) is not int]
+        if bad_fields:
+            errors.append(f"matrix cell fields {bad_fields} must be integers: {cell!r}")
+            continue
         by_module[module].append(cell)
-    cell_ids = sorted(c.get("cell") for m in by_module.values() for c in m)
-    if cell_ids != list(range(1, len(cell_ids) + 1)):
+    cell_ids = sorted(c["cell"] for m in by_module.values() for c in m)
+    if not errors and cell_ids != list(range(1, len(cell_ids) + 1)):
         errors.append(f"matrix cell numbers must be unique 1..N, got {cell_ids}")
     totals: dict[str, int] = {}
     for module, members in by_module.items():
@@ -90,8 +97,8 @@ def matrix_totals(shards_json: str) -> tuple[dict[str, int], list[str]]:
             errors.append(f"matrix has no {module} cells")
             continue
         total = len(members)
-        if sorted(c.get("shard") for c in members) != list(range(1, total + 1)) or any(
-            c.get("total") != total for c in members
+        if sorted(c["shard"] for c in members) != list(range(1, total + 1)) or any(
+            c["total"] != total for c in members
         ):
             errors.append(f"{module} cells must carry shard 1..{total} and total={total}")
         totals[module] = total
@@ -142,18 +149,26 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
-    totals, errors = matrix_totals(args.shards_json)
-    errors += check_dead_entries(weights, main_pkgs, tools_pkgs)
-    if not errors:
-        errors += check_partition(selector, main_pkgs, totals["main"], weights, "go")
-        errors += check_partition(selector, tools_pkgs, totals["tools"], weights, "go/tools")
+    totals, matrix_errors = matrix_totals(args.shards_json)
+    dead_errors = check_dead_entries(weights, main_pkgs, tools_pkgs)
+    partition_errors: list[str] = []
+    if not matrix_errors and not dead_errors:
+        partition_errors += check_partition(selector, main_pkgs, totals["main"], weights, "go")
+        partition_errors += check_partition(selector, tools_pkgs, totals["tools"], weights, "go/tools")
+    errors = matrix_errors + dead_errors + partition_errors
     if errors:
         for err in errors:
             print(f"verify-go-race-weights: FAIL: {err}", file=sys.stderr)
-        print(
-            f"FIX: prune dead rows from {weights_path} in the change that removes the package",
-            file=sys.stderr,
-        )
+        if dead_errors:
+            print(
+                f"FIX: prune dead rows from {weights_path} in the change that removes the package",
+                file=sys.stderr,
+            )
+        if matrix_errors or partition_errors:
+            print(
+                "FIX: ensure resolve-go-race-scope.sh emits valid 1..N main/tools shard cells with explicit per-module totals",
+                file=sys.stderr,
+            )
         return 1
     print(
         f"verify-go-race-weights: ok: {len(weights)} weight entries live; "

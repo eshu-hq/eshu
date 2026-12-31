@@ -115,6 +115,15 @@ expect_verdict "matrix with duplicate cell numbers fails closed" fail "cell numb
 expect_verdict "matrix with an unknown module fails closed" fail "want main or tools" \
 	--repo-root "${tmp}/tree" --weights "${tmp}/live.tsv" \
 	--shards-json '[{"cell":1,"module":"changed","shard":1,"total":1}]'
+expect_verdict "matrix with boolean shard fields fails closed" fail "must be integers" \
+	--repo-root "${tmp}/tree" --weights "${tmp}/live.tsv" \
+	--shards-json '[{"cell":true,"module":"main","shard":true,"total":true},{"cell":2,"module":"tools","shard":true,"total":true}]'
+expect_verdict "matrix with string cell fails closed without TypeError" fail "must be integers" \
+	--repo-root "${tmp}/tree" --weights "${tmp}/live.tsv" \
+	--shards-json '[{"cell":"1","module":"main","shard":1,"total":1},{"cell":2,"module":"tools","shard":1,"total":1}]'
+expect_verdict "matrix with missing shard fails closed without TypeError" fail "must be integers" \
+	--repo-root "${tmp}/tree" --weights "${tmp}/live.tsv" \
+	--shards-json '[{"cell":1,"module":"main","total":1},{"cell":2,"module":"tools","shard":1,"total":1}]'
 
 printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
 [[ "${fail}" -eq 0 ]]

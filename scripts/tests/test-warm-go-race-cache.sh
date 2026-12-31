@@ -181,5 +181,11 @@ else
 	ok "seeded RED: parity check rejects drifted gobuildrace cache key"
 fi
 
+if rg -q '12-shard' "${repo_root}/scripts/ci/warm-go-race-cache.sh"; then
+	bad "warm-go-race-cache.sh still cites retired 12-shard matrix count"
+else
+	ok "warm-go-race-cache.sh header does not cite retired 12-shard count"
+fi
+
 printf 'Summary: %d passed, %d failed\n' "${pass}" "${fail}"
 [[ "${fail}" -eq 0 ]]
