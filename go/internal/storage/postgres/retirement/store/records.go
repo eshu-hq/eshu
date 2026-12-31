@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgretirement "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement"
 )
 
 // Closed retirement states for repository_retirements.state (#7766). The
@@ -53,7 +54,7 @@ const (
 // RetirementReasonOperatorRetired is the only reason code the tombstone
 // accepts: retirement is always an explicit operator act, never an automatic
 // policy outcome (#7766).
-const RetirementReasonOperatorRetired = "operator_retired"
+const RetirementReasonOperatorRetired = pgretirement.ScopeRetirementReasonOperatorRetired
 
 // ErrRetirementAlreadyOpen reports a second open retirement for one
 // repository: the caller must close or readmit the open row first.
