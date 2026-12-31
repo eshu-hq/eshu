@@ -33,11 +33,22 @@ migration `452_terraform_catalog_declarations.sql`).
   sufficient for the bound; `range`, `unresolved`, and under-specified `partial`
   rows are excluded and counted by `CountExcludedProviders` /
   `CountExcludedModules`.
-- **Unresolved-interpolation read exclusion:** module reads (`ListModules`,
-  `CountExcludedModules`, `ListModuleConsumerCounts`) exclude rows whose
-  `normalized_source` still carries an unresolved `${` interpolation
-  (`d.normalized_source NOT LIKE '%${%'`), while never filtering raw `source`
-  so clean `?ref=${...}` rows stay visible.
+- **Unresolved-interpolation write/read contract:** `Writer.ReplaceScopeGeneration`
+  replaces the `(scope_id, generation_id)` slice atomically, skips any module
+  row carrying unresolved `${`, `{{`, or bare `$IDENT` placeholders in
+  `source`, `normalized_source`, or `raw_version`, and emits a structured
+  `slog.WarnContext` (`dropped_count`, `scope_id`, `generation_id`) whenever
+  rows are filtered out. Every module read (`ListModules` ungrouped and grouped,
+  `CountExcludedModules`, `ListModuleConsumerCounts`) filters only on
+  `d.normalized_source NOT LIKE '%${%' AND d.normalized_source NOT LIKE '%{{%'`
+  so valid rows with clean `normalized_source` and pre-reprojection `?ref=${...}`
+  or interpolated URL userinfo stay visible, while projecting sanitized `source`
+  (`CASE WHEN d.source LIKE '%${%' OR d.source LIKE '%{{%' THEN CASE WHEN SPLIT_PART(d.source, '?', 1) LIKE '%${%' OR SPLIT_PART(d.source, '?', 1) LIKE '%{{%' THEN d.normalized_source ELSE SPLIT_PART(d.source, '?', 1) END ELSE d.source END AS source`)
+  and `raw_version`
+  (`CASE WHEN d.raw_version LIKE '%${%' OR d.raw_version LIKE '%{{%' THEN '' ELSE d.raw_version END AS raw_version`)
+  across ungrouped reads (plain and `WITH matched AS MATERIALIZED`) and
+  `source_version` rollups (`SELECT`, `GROUP BY`, `ORDER BY`, and cursor
+  comparison).
 - **Query telemetry labels:** every query stamps `db.WithQuerySummary` onto the
   context (`terraform_catalog.*`).
 

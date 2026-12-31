@@ -298,31 +298,62 @@ func ProviderLocalName(rawName, normalizedSource string) string {
 
 // ClassifyModuleSource classifies a Terraform/Terragrunt module source into
 // registry, git, or local, returns its canonical normalized_source, and
-// extracts any ?ref=<value> pin on git URLs or ?version=<value> pin on
-// registry / Terragrunt tfr:/// sources. Unresolved template or interpolation
-// expressions in the source path itself are rejected with empty results.
+// extracts any literal ?ref=<value> pin on git URLs or ?version=<value> pin on
+// registry / Terragrunt tfr:/// sources. Scheme-bearing git URLs strip
+// userinfo (`user:token@`) before checking placeholders so credential
+// interpolations do not drop valid modules. Unresolved template or
+// interpolation expressions in the source path, host, or subdir (and
+// include-dependent Terragrunt helpers like get_parent_terragrunt_dir() /
+// path_relative_to_include()) are rejected with empty results; unresolved
+// interpolations in ?ref= or ?version= pins are cleared so callers keep the
+// clean module source with an unresolved version.
 func ClassifyModuleSource(raw string) (normalized string, sourceKind string, versionRef string) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return "", "", ""
 	}
-	if remainder, ok := localModuleSourceRemainder(trimmed); ok {
+	if remainder, helperKind, ok := localModuleSourceRemainder(trimmed); ok {
 		if placeholderPattern.MatchString(remainder) {
 			return "", "", ""
 		}
-		return normalizeLocalModuleSource(trimmed), terraformcatalog.ModuleSourceKindLocal, ""
+		switch helperKind {
+		case localHelperCallingDir:
+			return normalizeCallingDirLocalModuleSource(remainder), terraformcatalog.ModuleSourceKindLocal, ""
+		case localHelperRepoRoot:
+			return normalizeRepoRootLocalModuleSource(remainder), terraformcatalog.ModuleSourceKindLocal, ""
+		default:
+			return normalizeLocalModuleSource(trimmed), terraformcatalog.ModuleSourceKindLocal, ""
+		}
 	}
 	if isGitModuleSource(trimmed) {
-		norm, ref := normalizeGitModuleSource(trimmed)
+		stripped := stripGitURLUserinfo(trimmed)
+		if stripped == "" {
+			return "", "", ""
+		}
+		beforeQ, _, _ := strings.Cut(stripped, "?")
+		if placeholderPattern.MatchString(beforeQ) {
+			return "", "", ""
+		}
+		norm, ref := normalizeGitModuleSource(stripped)
 		if norm == "" || placeholderPattern.MatchString(norm) {
 			return "", "", ""
+		}
+		if placeholderPattern.MatchString(ref) {
+			ref = ""
 		}
 		return norm, terraformcatalog.ModuleSourceKindGit, ref
 	}
 	if isRegistryModuleSource(trimmed) {
+		beforeQ, _, _ := strings.Cut(trimmed, "?")
+		if placeholderPattern.MatchString(beforeQ) {
+			return "", "", ""
+		}
 		norm, ver := normalizeRegistryModuleSource(trimmed)
 		if norm == "" || placeholderPattern.MatchString(norm) {
 			return "", "", ""
+		}
+		if placeholderPattern.MatchString(ver) {
+			ver = ""
 		}
 		return norm, terraformcatalog.ModuleSourceKindRegistry, ver
 	}
@@ -332,23 +363,165 @@ func ClassifyModuleSource(raw string) (normalized string, sourceKind string, ver
 	return trimmed, terraformcatalog.ModuleSourceKindLocal, ""
 }
 
-func localModuleSourceRemainder(s string) (string, bool) {
-	if strings.HasPrefix(s, "./") || strings.HasPrefix(s, "../") || strings.HasPrefix(s, "/") {
-		return s, true
-	}
-	for _, helper := range []string{
-		"${path.module}",
-		"${path.root}",
-		"${get_repo_root()}",
-		"${get_parent_terragrunt_dir()}",
-		"${get_terragrunt_dir()}",
-		"${path_relative_to_include()}",
-	} {
-		if strings.HasPrefix(s, helper) {
-			return s[len(helper):], true
+// sanitizeModuleSource returns a persisted source string free of URL
+// credentials and unresolved interpolation tokens. Clean raw sources without
+// credentials or placeholders are preserved verbatim; scheme-bearing git URLs
+// always strip userinfo, and query strings drop only interpolated parameters
+// while preserving clean parameters such as depth=1 or ref=v2.0.0.
+func sanitizeModuleSource(raw, normalized, sourceKind string) string {
+	trimmed := strings.TrimSpace(raw)
+	if sourceKind == terraformcatalog.ModuleSourceKindGit {
+		trimmed = stripGitURLUserinfo(trimmed)
+		if trimmed == "" {
+			return ""
 		}
 	}
-	return "", false
+	switch sourceKind {
+	case terraformcatalog.ModuleSourceKindLocal:
+		if !placeholderPattern.MatchString(trimmed) {
+			return trimmed
+		}
+		return normalized
+	case terraformcatalog.ModuleSourceKindGit, terraformcatalog.ModuleSourceKindRegistry:
+		beforeQ, rawQuery, hasQ := strings.Cut(trimmed, "?")
+		if !hasQ {
+			if placeholderPattern.MatchString(trimmed) {
+				return ""
+			}
+			return trimmed
+		}
+		if placeholderPattern.MatchString(beforeQ) {
+			return ""
+		}
+		if !placeholderPattern.MatchString(rawQuery) && !strings.Contains(rawQuery, "%") {
+			return trimmed
+		}
+		var out strings.Builder
+		out.WriteString(beforeQ)
+		out.WriteString(sanitizeQueryString(rawQuery))
+		return out.String()
+	default:
+		if !placeholderPattern.MatchString(trimmed) {
+			return trimmed
+		}
+		return normalized
+	}
+}
+
+// stripGitURLUserinfo removes RFC 3986 userinfo (`user:token@`) from
+// scheme-bearing URLs (`git::https://...`, `https://...`, `http://...`,
+// `ssh://...`, `hg::https://...`) while leaving SCP syntax (`git@host:...`)
+// and path/query `@` characters intact. Returns empty when userinfo leaves an
+// empty host.
+func stripGitURLUserinfo(s string) string {
+	schemeIdx := strings.Index(s, "://")
+	if schemeIdx < 0 {
+		return s
+	}
+	authStart := schemeIdx + len("://")
+	rest := s[authStart:]
+	authEnd := len(rest)
+	if idx := strings.IndexAny(rest, "/?#"); idx >= 0 {
+		authEnd = idx
+	}
+	authority := rest[:authEnd]
+	atIdx := strings.LastIndex(authority, "@")
+	if atIdx < 0 {
+		return s
+	}
+	host := strings.TrimSpace(authority[atIdx+1:])
+	if host == "" {
+		return ""
+	}
+	var out strings.Builder
+	out.WriteString(s[:authStart])
+	out.WriteString(host)
+	out.WriteString(rest[authEnd:])
+	return out.String()
+}
+
+func sanitizeQueryString(rawQuery string) string {
+	queryPart, fragment, hasFrag := strings.Cut(rawQuery, "#")
+	parts := strings.Split(queryPart, "&")
+	kept := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if part == "" {
+			continue
+		}
+		if placeholderPattern.MatchString(part) {
+			continue
+		}
+		if decoded, err := url.QueryUnescape(part); err == nil && placeholderPattern.MatchString(decoded) {
+			continue
+		}
+		kept = append(kept, part)
+	}
+	var out strings.Builder
+	if len(kept) > 0 {
+		out.WriteByte('?')
+		out.WriteString(strings.Join(kept, "&"))
+	}
+	if hasFrag && fragment != "" && !placeholderPattern.MatchString(fragment) {
+		out.WriteByte('#')
+		out.WriteString(fragment)
+	}
+	return out.String()
+}
+
+type localModuleHelperKind int
+
+const (
+	localHelperNone localModuleHelperKind = iota
+	localHelperCallingDir
+	localHelperRepoRoot
+)
+
+func localModuleSourceRemainder(s string) (remainder string, helperKind localModuleHelperKind, ok bool) {
+	if strings.HasPrefix(s, "./") || strings.HasPrefix(s, "../") || strings.HasPrefix(s, "/") {
+		return s, localHelperNone, true
+	}
+	for _, helper := range []string{"${path.module}", "${get_terragrunt_dir()}"} {
+		rest, matched := strings.CutPrefix(s, helper)
+		if !matched {
+			continue
+		}
+		if rest == "" || strings.HasPrefix(rest, "/") {
+			return rest, localHelperCallingDir, true
+		}
+	}
+	for _, helper := range []string{"${get_repo_root()}", "${path.root}"} {
+		rest, matched := strings.CutPrefix(s, helper)
+		if !matched {
+			continue
+		}
+		if rest == "" || strings.HasPrefix(rest, "/") {
+			return rest, localHelperRepoRoot, true
+		}
+	}
+	return "", localHelperNone, false
+}
+
+func normalizeCallingDirLocalModuleSource(remainder string) string {
+	rel := strings.TrimLeft(strings.TrimSpace(remainder), "/")
+	if rel == "" {
+		return "."
+	}
+	if rel == ".." || strings.HasPrefix(rel, "../") || strings.HasPrefix(rel, "./") {
+		return normalizeLocalModuleSource(rel)
+	}
+	return normalizeLocalModuleSource("./" + rel)
+}
+
+func normalizeRepoRootLocalModuleSource(remainder string) string {
+	rel := strings.TrimLeft(strings.TrimSpace(remainder), "/")
+	if rel == "" {
+		return "."
+	}
+	cleaned := path.Clean(rel)
+	if cleaned == "." {
+		return "."
+	}
+	return cleaned
 }
 
 func normalizeLocalModuleSource(s string) string {

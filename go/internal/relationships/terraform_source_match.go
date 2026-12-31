@@ -9,14 +9,116 @@ import (
 )
 
 // genericTerraformLocalDirTokens are single directory tokens too generic to
-// identify an external repository in a relative Terraform/Terragrunt path
-// (extending genericScopedAliasTokens from catalog_matcher.go).
+// identify an external repository in a Terraform/Terragrunt module reference
+// (extending genericScopedAliasTokens from catalog_matcher.go). Short cloud
+// resource names are listed explicitly alongside >=4-char directory names as
+// defense-in-depth over the scoped length floor.
 var genericTerraformLocalDirTokens = map[string]struct{}{
-	"bucket":        {},
-	"module":        {},
-	"modules":       {},
-	"local-modules": {},
-	"terraform":     {},
+	"account":        {},
+	"accounts":       {},
+	"acm":            {},
+	"alb":            {},
+	"api":            {},
+	"app":            {},
+	"bucket":         {},
+	"buckets":        {},
+	"cdn":            {},
+	"cloudfront":     {},
+	"cluster":        {},
+	"clusters":       {},
+	"compute":        {},
+	"core":           {},
+	"data":           {},
+	"database":       {},
+	"databases":      {},
+	"dev":            {},
+	"dns":            {},
+	"dynamodb":       {},
+	"ebs":            {},
+	"ec2":            {},
+	"ecr":            {},
+	"ecs":            {},
+	"efs":            {},
+	"eks":            {},
+	"elb":            {},
+	"emr":            {},
+	"env":            {},
+	"environments":   {},
+	"envs":           {},
+	"global":         {},
+	"iam":            {},
+	"iam-policy":     {},
+	"iam-role":       {},
+	"iam_policy":     {},
+	"iam_role":       {},
+	"infra":          {},
+	"infrastructure": {},
+	"kms":            {},
+	"lambda":         {},
+	"local-modules":  {},
+	"logging":        {},
+	"module":         {},
+	"modules":        {},
+	"monitoring":     {},
+	"msk":            {},
+	"nat":            {},
+	"network":        {},
+	"networking":     {},
+	"nlb":            {},
+	"ops":            {},
+	"policies":       {},
+	"policy":         {},
+	"qa":             {},
+	"queue":          {},
+	"queues":         {},
+	"rds":            {},
+	"region":         {},
+	"regions":        {},
+	"role":           {},
+	"roles":          {},
+	"route53":        {},
+	"s3":             {},
+	"s3-bucket":      {},
+	"s3_bucket":      {},
+	"secrets":        {},
+	"security":       {},
+	"ses":            {},
+	"shared":         {},
+	"sns":            {},
+	"sqs":            {},
+	"ssm":            {},
+	"stack":          {},
+	"stacks":         {},
+	"state":          {},
+	"states":         {},
+	"stg":            {},
+	"storage":        {},
+	"subnet":         {},
+	"subnets":        {},
+	"table":          {},
+	"tables":         {},
+	"terraform":      {},
+	"terragrunt":     {},
+	"tgw":            {},
+	"topic":          {},
+	"topics":         {},
+	"vpc":            {},
+	"vpn":            {},
+	"waf":            {},
+	"web":            {},
+	"wrapper":        {},
+	"wrappers":       {},
+}
+
+func isGenericOrShortTerraformToken(token string) bool {
+	if len(token) < 4 {
+		return true
+	}
+	if _, generic := genericScopedAliasTokens[token]; generic {
+		return true
+	}
+	_, generic := genericTerraformLocalDirTokens[token]
+	return generic
 }
 
 func isPrivateTerraformRegistryModuleSource(source string) bool {
@@ -229,7 +331,7 @@ func matchTerraformModuleSource(
 		repoURL := normalizeGitTerraformModuleMatchTarget(normalized)
 		matches = filterTerraformGitModuleMatches(repoURL, matcher.match(repoURL, sourceRepoID), matcher)
 	case isPrivateTerraformRegistryModuleSource(normalized):
-		matches = filterTerraformPrivateRegistryMatches(matcher.match(normalized, sourceRepoID), matcher)
+		matches = filterTerraformPrivateRegistryMatches(normalized, matcher.match(normalized, sourceRepoID), matcher)
 	default:
 		matches = filterTerraformLocalPathMatches(normalized, filePath, matcher.match(normalized, sourceRepoID), matcher)
 	}
@@ -313,8 +415,13 @@ func filterTerraformGitModuleMatches(repoURL string, matches []catalogMatch, mat
 	if aliasOwnerCount(matcher, winner.aliasTokens) != 1 {
 		return nil
 	}
-	if bestLen == 1 && len(urlTokens) >= 2 && entryHasConflictingQualifiedAlias(winner.match.entry, winner.aliasTokens[0], urlTokens) {
-		return nil
+	if bestLen == 1 {
+		if isGenericOrShortTerraformToken(winner.aliasTokens[0]) {
+			return nil
+		}
+		if len(urlTokens) >= 2 && entryHasConflictingQualifiedAlias(winner.match.entry, winner.aliasTokens[0], urlTokens) {
+			return nil
+		}
 	}
 
 	result := make([]catalogMatch, 0, len(filtered))
@@ -325,18 +432,46 @@ func filterTerraformGitModuleMatches(repoURL string, matches []catalogMatch, mat
 }
 
 // filterTerraformPrivateRegistryMatches keeps only an unambiguous
-// private-registry winner: exactly one matched entry whose winning alias is
-// owned by exactly one catalog repository (counted before self-exclusion, so
-// a duplicate alias shared with the source repo still fails closed).
-func filterTerraformPrivateRegistryMatches(matches []catalogMatch, matcher *catalogMatcher) []catalogMatch {
-	if len(matches) != 1 {
+// private-registry winner: provider monorepo aliases
+// (`terraform-modules-<provider>`, `terraform-module-<provider>`) or a unique,
+// non-generic, non-conflicting repository alias. Bare short/generic aliases
+// (such as `s3` or `iam`) are rejected before checking uniqueness so they
+// neither emit false edges nor shadow a valid provider monorepo match.
+func filterTerraformPrivateRegistryMatches(normalized string, matches []catalogMatch, matcher *catalogMatcher) []catalogMatch {
+	if len(matches) == 0 {
 		return nil
 	}
-	aliasTokens := catalogMatchTokens(matches[0].alias)
-	if aliasOwnerCount(matcher, aliasTokens) != 1 {
+	provider, _ := privateTerraformRegistryProvider(normalized)
+	segments := strings.Split(normalized, "/")
+	var prefixTokens []string
+	if len(segments) >= 2 {
+		prefixTokens = catalogMatchTokens(strings.Join(segments[:len(segments)-1], "/"))
+	}
+
+	filtered := make([]catalogMatch, 0, len(matches))
+	for _, match := range matches {
+		aliasTokens := catalogMatchTokens(match.alias)
+		if aliasOwnerCount(matcher, aliasTokens) != 1 {
+			continue
+		}
+		if len(aliasTokens) == 1 {
+			token := aliasTokens[0]
+			isProviderMonorepo := provider != "" && (token == "terraform-modules-"+provider || token == "terraform-module-"+provider)
+			if !isProviderMonorepo {
+				if isGenericOrShortTerraformToken(token) {
+					continue
+				}
+				if len(prefixTokens) >= 2 && entryHasConflictingQualifiedAlias(match.entry, token, prefixTokens) {
+					continue
+				}
+			}
+		}
+		filtered = append(filtered, match)
+	}
+	if len(filtered) != 1 {
 		return nil
 	}
-	return matches
+	return filtered
 }
 
 func entryHasConflictingQualifiedAlias(entry CatalogEntry, repoToken string, urlTokens []string) bool {
@@ -362,11 +497,11 @@ func filterTerraformLocalPathMatches(normalized, filePath string, matches []cata
 			continue
 		}
 		aliasTokens := catalogMatchTokens(match.alias)
+		if aliasOwnerCount(matcher, aliasTokens) != 1 {
+			continue
+		}
 		if len(aliasTokens) == 1 {
-			if _, generic := genericTerraformLocalDirTokens[aliasTokens[0]]; generic {
-				continue
-			}
-			if aliasOwnerCount(matcher, aliasTokens) != 1 {
+			if isGenericOrShortTerraformToken(aliasTokens[0]) {
 				continue
 			}
 			if parentRelativeBareDirTokenMatch(normalized, filePath, aliasTokens[0]) {
@@ -375,55 +510,60 @@ func filterTerraformLocalPathMatches(normalized, filePath string, matches []cata
 		}
 		filtered = append(filtered, match)
 	}
+	if len(filtered) != 1 {
+		return nil
+	}
 	return filtered
 }
 
-// parentRelativeBareDirTokenMatch reports whether a parent-relative (`../`)
-// local path matched only because a bare single-token alias names a non-final
-// directory segment that is not a genuine sibling-repository root (#13585 Wave
-// 1A).
+// parentRelativeBareDirTokenMatch reports whether a local Terraform/Terragrunt
+// path matched only because a bare single-token alias names a non-authoritative
+// directory segment (#13585, #13678).
 //
-// Two parent-relative shapes exist:
-//  1. Repo-internal (`envs/prod/main.tf` -> `../../s3/bucket/default` or
-//     `../../modules/v1.2.3/s3/bucket/default`): resolving normalized against
-//     filePath's directory stays inside the calling repository. Only the final
-//     segment (the module directory itself, e.g.
-//     `../../local-modules/payment-api`) may match a bare single-token alias;
-//     an intermediate directory segment is layout coincidence, not a
-//     cross-repo reference.
-//  2. Sibling-repo escape (`terragrunt.hcl` -> `../payments-service/modules/app`,
-//     or `envs/prod/terragrunt.hcl` -> `../../../payments-service/modules/app`):
-//     resolving normalized against filePath's directory climbs exactly one
-//     level above the calling repository root (`../<sibling>/...`). In that
-//     shape the first segment immediately after `../` names the sibling
-//     repository (in addition to the final segment); deeper intermediate
-//     segments (`../modules/v1.2.3/s3bucket/bucket/default`) or multi-level
-//     escapes (`../../...`) are rejected.
+// Three shapes exist:
+//  1. Multi-level escape (`main.tf` -> `../../foo/payment-api`): resolving
+//     normalized against filePath's directory climbs two or more levels above
+//     the calling repository root (`../../...`). Bare single-token matches are
+//     always rejected.
+//  2. Exact one-level sibling-repo escape (`terragrunt.hcl` ->
+//     `../payments-service/modules/app`, or `envs/prod/terragrunt.hcl` ->
+//     `../../../payments-service/modules/app`): resolving normalized against
+//     filePath's directory climbs exactly one level above the calling
+//     repository root (`../<sibling>/...`). Only the leading sibling directory
+//     immediately after `../` may match a bare single-token alias; deeper
+//     segments inside that sibling directory (including its final segment) are
+//     rejected.
+//  3. Repo-internal paths (`envs/prod/main.tf` -> `../../local-modules/payment-api`,
+//     or helper-derived `modules/v1.2.3/s3bucket/bucket/default`): only the
+//     final segment may match a bare single-token alias; intermediate directory
+//     segments are layout coincidence, not cross-repo references.
 func parentRelativeBareDirTokenMatch(normalized, filePath, token string) bool {
-	if !isParentRelativeTerraformPath(normalized) {
-		return false
-	}
-	segments := scopedPathSegments(normalized)
-	if len(segments) == 0 {
-		return false
-	}
-	if segments[len(segments)-1] == token {
-		return false
-	}
-	cleanedFile := strings.TrimLeft(strings.ReplaceAll(strings.TrimSpace(filePath), "\\", "/"), "/")
-	cleanedFile = path.Clean(cleanedFile)
-	dir := "."
-	if cleanedFile != "" && cleanedFile != "." && cleanedFile != ".." && !strings.HasPrefix(cleanedFile, "../") {
-		dir = path.Dir(cleanedFile)
-	}
-	resolved := path.Clean(path.Join(dir, normalized))
-	if strings.HasPrefix(resolved, "../") && !strings.HasPrefix(resolved, "../../") {
-		siblingSegments := scopedPathSegments(strings.TrimPrefix(resolved, "../"))
-		if len(siblingSegments) > 0 && siblingSegments[0] == token {
-			return false
+	cleanedSource := path.Clean(normalized)
+	if isParentRelativeTerraformPath(normalized) {
+		cleanedFile := strings.TrimLeft(strings.ReplaceAll(strings.TrimSpace(filePath), "\\", "/"), "/")
+		cleanedFile = path.Clean(cleanedFile)
+		hasKnownFile := cleanedFile != "" && cleanedFile != "." && cleanedFile != ".." && !strings.HasPrefix(cleanedFile, "../")
+		dir := "."
+		if hasKnownFile {
+			dir = path.Dir(cleanedFile)
+		}
+		resolved := path.Clean(path.Join(dir, cleanedSource))
+		if resolved == "" || resolved == "." || resolved == ".." {
+			return true
+		}
+		if strings.HasPrefix(resolved, "../../") {
+			return true
+		}
+		if strings.HasPrefix(resolved, "../") {
+			if !hasKnownFile {
+				return true
+			}
+			siblingSegments := scopedPathSegments(strings.TrimPrefix(resolved, "../"))
+			return len(siblingSegments) == 0 || siblingSegments[0] != token
 		}
 	}
-	return true
+	segments := scopedPathSegments(cleanedSource)
+	return len(segments) == 0 || segments[len(segments)-1] != token
 }
 
 func hasTokenSuffix(haystack, suffix []string) bool {

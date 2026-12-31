@@ -6,12 +6,16 @@ package catalog
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"regexp"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 const writeBatchSize = 250
+
+var modulePlaceholderPattern = regexp.MustCompile(`\$\{|\$[A-Za-z_]|\{\{`)
 
 // Writer persists Terraform provider and module catalog declarations into
 // PostgreSQL inside a single transaction per (scope_id, generation_id).
@@ -84,9 +88,17 @@ func (w *Writer) ReplaceScopeGeneration(
 		}
 	}
 
-	for start := 0; start < len(modules); start += writeBatchSize {
-		end := min(start+writeBatchSize, len(modules))
-		if err := insertModuleBatch(ctx, tx, scopeID, generationID, modules[start:end]); err != nil {
+	cleanModules, droppedModules := filterCleanModuleRows(modules)
+	if droppedModules > 0 {
+		slog.WarnContext(ctx, "terraform catalog writer dropped module rows with unresolved placeholders",
+			slog.Int("dropped_count", droppedModules),
+			slog.String("scope_id", scopeID),
+			slog.String("generation_id", generationID),
+		)
+	}
+	for start := 0; start < len(cleanModules); start += writeBatchSize {
+		end := min(start+writeBatchSize, len(cleanModules))
+		if err := insertModuleBatch(ctx, tx, scopeID, generationID, cleanModules[start:end]); err != nil {
 			return err
 		}
 	}
@@ -96,6 +108,28 @@ func (w *Writer) ReplaceScopeGeneration(
 	}
 	committed = true
 	return nil
+}
+
+func filterCleanModuleRows(rows []ModuleDeclarationRow) ([]ModuleDeclarationRow, int) {
+	if len(rows) == 0 {
+		return nil, 0
+	}
+	clean := make([]ModuleDeclarationRow, 0, len(rows))
+	dropped := 0
+	for _, row := range rows {
+		if hasUnresolvedModulePlaceholder(row.Source) ||
+			hasUnresolvedModulePlaceholder(row.NormalizedSource) ||
+			hasUnresolvedModulePlaceholder(row.RawVersion) {
+			dropped++
+			continue
+		}
+		clean = append(clean, row)
+	}
+	return clean, dropped
+}
+
+func hasUnresolvedModulePlaceholder(s string) bool {
+	return modulePlaceholderPattern.MatchString(s)
 }
 
 func insertProviderBatch(

@@ -110,7 +110,8 @@ func (r *Reader) ListModuleConsumerCounts(
 	}
 
 	var b sqlBuilder
-	b.addCond("d.normalized_source = ANY(" + b.addArg(array.StringArray(sources)) + "::text[]) AND d.normalized_source NOT LIKE '%${%'")
+	b.addCond("d.normalized_source = ANY(" + b.addArg(array.StringArray(sources)) + "::text[])")
+	b.addCond(unresolvedModuleInterpolationExclusionSQL)
 	b.appendGrantPredicate(filter.Scoped, filter.AllowedRepoIDs, filter.AllowedScopeIDs)
 
 	query := `SELECT d.normalized_source, COUNT(DISTINCT NULLIF(d.repo_id, '')) AS consumer_count
@@ -192,8 +193,22 @@ ORDER BY rr.source_repo_id ASC, rr.target_repo_id ASC, rr.resolved_id ASC`
 	return edges, nil
 }
 
+// unresolvedModuleInterpolationExclusionSQL excludes module declaration rows
+// whose normalized_source still carries raw HCL `${` or template `{{` tokens
+// across every ungrouped, grouped, excluded-count, and consumer-count read,
+// without dropping valid rows whose normalized_source is clean and whose raw
+// source/raw_version carried `?ref=${...}` or interpolated URL userinfo before
+// re-projection (#13585, #13678). When `SPLIT_PART(d.source, '?', 1)` still
+// contains `${` or `{{` (e.g. `oauth2:${var.token}@...`), projection falls back
+// to the clean `d.normalized_source` so credentials never leak.
+const (
+	unresolvedModuleInterpolationExclusionSQL = "d.normalized_source NOT LIKE '%${%' AND d.normalized_source NOT LIKE '%{{%'"
+	sanitizedModuleSourceExprSQL              = "CASE WHEN d.source LIKE '%${%' OR d.source LIKE '%{{%' THEN CASE WHEN SPLIT_PART(d.source, '?', 1) LIKE '%${%' OR SPLIT_PART(d.source, '?', 1) LIKE '%{{%' THEN d.normalized_source ELSE SPLIT_PART(d.source, '?', 1) END ELSE d.source END"
+	sanitizedModuleRawVersionExprSQL          = "CASE WHEN d.raw_version LIKE '%${%' OR d.raw_version LIKE '%{{%' THEN '' ELSE d.raw_version END"
+)
+
 func appendModuleBasePredicates(b *sqlBuilder, filter ModuleFilter) {
-	b.addCond("d.normalized_source NOT LIKE '%${%'")
+	b.addCond(unresolvedModuleInterpolationExclusionSQL)
 	if norm := strings.TrimSpace(filter.Source); norm != "" {
 		b.addCond("d.normalized_source = " + b.addArg(norm))
 	}
@@ -239,7 +254,10 @@ func (r *Reader) listModulesUngrouped(ctx context.Context, filter ModuleFilter) 
 )
 SELECT
     d.scope_id, d.generation_id, d.repo_id, d.relative_path, d.line_number,
-    d.module_name, d.source, d.normalized_source, d.source_kind, d.raw_version,
+    d.module_name,
+    ` + sanitizedModuleSourceExprSQL + ` AS source,
+    d.normalized_source, d.source_kind,
+    ` + sanitizedModuleRawVersionExprSQL + ` AS raw_version,
     d.spec_kind, d.version_major, d.version_minor, d.version_patch, d.updated_at
 FROM matched AS d` + activeGenerationJoinSQL + `
 ORDER BY d.normalized_source ASC, d.repo_id ASC, d.relative_path ASC,
@@ -248,7 +266,10 @@ LIMIT ` + limitArg
 	} else {
 		query = `SELECT
     d.scope_id, d.generation_id, d.repo_id, d.relative_path, d.line_number,
-    d.module_name, d.source, d.normalized_source, d.source_kind, d.raw_version,
+    d.module_name,
+    ` + sanitizedModuleSourceExprSQL + ` AS source,
+    d.normalized_source, d.source_kind,
+    ` + sanitizedModuleRawVersionExprSQL + ` AS raw_version,
     d.spec_kind, d.version_major, d.version_minor, d.version_patch, d.updated_at
 FROM terraform_module_declarations AS d` + activeGenerationJoinSQL + b.whereClause() + `
 ORDER BY d.normalized_source ASC, d.repo_id ASC, d.relative_path ASC,

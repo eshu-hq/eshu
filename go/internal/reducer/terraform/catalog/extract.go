@@ -245,10 +245,17 @@ func extractModules(
 		if normalizedSource == "" || sourceKind == "" {
 			continue
 		}
+		cleanSource := sanitizeModuleSource(rawSource, normalizedSource, sourceKind)
+		if cleanSource == "" {
+			continue
+		}
 		moduleName := textutil.FirstNonEmpty(strings.TrimSpace(stringField(item, "name")), normalizedSource)
 		rawVersion := strings.TrimSpace(stringField(item, "version"))
 		if rawVersion == "" && gitRef != "" {
 			rawVersion = gitRef
+		}
+		if placeholderPattern.MatchString(rawVersion) {
+			rawVersion = ""
 		}
 		spec := ClassifyVersion(rawVersion)
 		row := terraformcatalog.ModuleDeclarationRow{
@@ -258,7 +265,7 @@ func extractModules(
 			RelativePath:     relativePath,
 			LineNumber:       nonNegativeIntField(item, "line_number"),
 			ModuleName:       moduleName,
-			Source:           rawSource,
+			Source:           cleanSource,
 			NormalizedSource: normalizedSource,
 			SourceKind:       sourceKind,
 			RawVersion:       rawVersion,
