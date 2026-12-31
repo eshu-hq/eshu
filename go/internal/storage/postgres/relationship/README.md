@@ -16,7 +16,8 @@ wake, reopen-fingerprint, and drift-backstop persistence (`RelationshipStore`,
     `resolved_relationships` writes (`ON CONFLICT DO NOTHING`, see
     `resolved_writers_test.go`).
   - Generation activation (`ActivateResolutionGeneration`,
-    `ActivateResolutionGenerationForClaim`, `CommitGeneration`) serialized
+    `ActivateResolutionGenerationForClaim`,
+    `ActivateOrphanedRetractionGeneration`, `CommitGeneration`) serialized
     under `activateWithConsumerWake` (`activation_wake_writers_test.go`) and
     the per-scope activation rendezvous lock with post-commit waiting-wait
     re-wakes.

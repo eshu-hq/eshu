@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 
 	crossrepo "github.com/eshu-hq/eshu/go/internal/contract/cross/repo"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -205,6 +206,31 @@ func (s *RelationshipStore) ActivateResolutionGeneration(
 		return fmt.Errorf("activate resolution generation: %w", err)
 	}
 	return nil
+}
+
+// ActivateOrphanedRetractionGeneration fences orphan-retraction activation on
+// ingestion_scopes.active_generation_id still matching generationID with an
+// active scope_generations row and no deployment_mapping work item. It returns
+// (false, nil) without modifying relationship_generations or waking consumers
+// when the scope has already advanced or enqueued deployment_mapping.
+func (s *RelationshipStore) ActivateOrphanedRetractionGeneration(
+	ctx context.Context,
+	generationID string,
+	scopeID string,
+) (bool, error) {
+	now := time.Now().UTC()
+	affected, err := s.activateWithConsumerWake(
+		ctx,
+		activateOrphanedRetractionGenerationSQL,
+		[]any{generationID, scopeID, now, now, string(reducercontract.DomainDeploymentMapping)},
+		scopeID,
+		generationID,
+		now,
+	)
+	if err != nil {
+		return false, fmt.Errorf("activate orphaned retraction generation: %w", err)
+	}
+	return affected > 0, nil
 }
 
 // scopeRepositoryIDsSQL lists the git repository IDs whose facts belong to a
