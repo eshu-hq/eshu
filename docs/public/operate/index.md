@@ -38,6 +38,7 @@ work.
 | Check process health, readiness, index completeness, and telemetry signals | [Health Checks and Telemetry](health-checks.md) |
 | Track freshness convergence across scopes | [Freshness and Convergence](freshness-convergence.md) |
 | Tune slow indexing, stale answers, graph timeouts, sizing, or memory pressure | [Tuning Playbook](health-checks.md#default-footprint-and-sizing) |
+| Size components, plan backups, and review 0.x HA caveats | [Sizing and HA Limitations](sizing-and-ha.md) |
 | Tune Postgres pools, queues, hot tables, or search-index write pressure | [Postgres Operations](../reference/postgres-operations.md) |
 | Alert thresholds, onboarding, and shared deployment runbooks | [Hosted Operations Runbook](hosted-operations-runbook.md) |
 
@@ -45,6 +46,11 @@ work.
 
 | Need | Start here |
 | --- | --- |
+| Review data residency, read-only collectors, and CISO security posture | [Security and Data Boundary](security-and-data-boundary.md) |
+| Review built-in roles, data classes, token tiers, and SSO/MFA boundaries | [RBAC and Permission Model](rbac-and-permissions.md) |
+| Inspect the Postgres audit table schema, JSON logs, and SIEM export options | [Audit Log Schema and SIEM Export](audit-log-schema.md) |
+| Plan firewall rules, collector egress hosts, NetworkPolicy, or air-gap installs | [Outbound Endpoints and Egress Allowlist](egress-allowlist.md) |
+| Review system trust zones, mitigations, and residual risks (CNCF TAG Security format) | [Threat Model](threat-model.md) |
 | Check hosted governance posture before onboarding a team | [Hosted Governance Posture](hosted-governance.md) |
 | Configure MCP client auth and OAuth 2.1 discovery | [MCP Client Authentication](mcp-client-auth.md) |
 | Manage identity, tokens, sessions, roles, grants, and revocation | [User Management Runbook](first-run-setup-and-sso.md#current-boundary-and-public-safe-rules) |
@@ -56,8 +62,9 @@ work.
 | Need | Start here |
 | --- | --- |
 | Move from remote Compose proof to hosted Kubernetes operations | [Hosted Operations Runbook](hosted-operations-runbook.md) |
+| Plan schema migrations, pre-upgrade backups, rolling vs. non-rolling upgrades, and rollbacks | [Upgrades, Migrations, and Rollback](upgrades-and-rollback.md) |
 | Rebuild the canonical graph from Postgres facts | [Rebuild the Graph From Facts](graph-rebuild-from-facts.md) |
-| Prove a local change or validate a hosted deployment | [Local Testing](../reference/local-testing.md) and Cloud Validation |
+| Prove a local change or validate a hosted deployment | [Local Testing](../reference/local-testing.md) |
 | Prepare Kubernetes rollout checks or roll back a chart | [Kubernetes Production Checklist](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/production-checklist.md) and [Upgrade and Rollback](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/upgrades-rollbacks.md) |
 
 ## Steady-state path

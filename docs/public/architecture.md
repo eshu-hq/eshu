@@ -324,8 +324,8 @@ lives in the `eshu-api` satellite.
 | Service workflows and operator checkpoints | [Service workflows and operator checkpoints](#service-workflows-and-operator-checkpoints) |
 | Status, readiness, and failure surfaces | [Runtime admin API](reference/health-readiness.md#mounted-runtime-admin-endpoints) |
 | Metrics, traces, logs, and correlation | [Telemetry](reference/telemetry/index.md) |
-| Backend operation and compatibility | [Graph backend operations](reference/graph-backend-operations.md) and backend conformance |
-| Profile capabilities and truth levels | Capability conformance and [truth labels](reference/truth-label-protocol.md) |
+| Backend operation and compatibility | [Graph backend operations](reference/graph-backend-operations.md) |
+| Profile capabilities and truth levels | [Capability catalog](reference/capability-catalog.md) and [truth labels](reference/truth-label-protocol.md) |
 | Supported versions and format boundaries | [Supported Versions And Boundaries](reference/supported-versions-and-boundaries.md) |
 | Collector and reducer readiness | [Collector and reducer readiness](reference/collector-reducer-readiness.md) |
 | Fact and plugin contracts | [Fact schema versioning](reference/fact-schema-versioning.md) and [plugin trust](reference/plugin-trust-model.md) |

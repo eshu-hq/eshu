@@ -249,8 +249,7 @@ emits no fact. The S3 scanner derives it from the same transient
 `GetBucketPolicy` parse that feeds `s3_bucket_posture`; the KMS scanner reads the
 key policy with `GetKeyPolicy` (one bounded control-plane read per key policy
 name). It emits no graph edge from the collector; the reducer consumes it as the
-resource-policy source for conservative CAN_PERFORM projection under issue
-.
+resource-policy source for conservative `CAN_PERFORM` projection.
 
 Conditioned `aws_iam_permission` and `aws_resource_policy_permission` facts
 include the normalized condition key/operator summary in their stable identity

@@ -411,10 +411,7 @@ families. The incidents family's production loader is held behind a durable
 PagerDuty-provider-to-Eshu-catalog service-id join (a tracked follow-up),
 and the vulnerabilities family's loader is held behind a durable
 service-to-repository-to-package-to-advisory join (a tracked follow-up), so
-their rows materialize once those joins exist. The
-investigation, the reason each evidence family needed this foundation, and the
-recommended snapshot contract are recorded in the internal design note for issue
-.
+their rows materialize once those joins exist.
 
 ## How hosted teams verify freshness without full re-index churn
 

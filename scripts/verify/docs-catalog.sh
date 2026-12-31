@@ -309,6 +309,7 @@ else
 
   public_pages=0
   unlisted_pages=0
+  unlisted_list=()
   while IFS= read -r rel; do
     public_pages=$((public_pages + 1))
     if [[ -n "${nav_pages[${rel}]:-}" ]]; then
@@ -316,11 +317,70 @@ else
     fi
     if is_unlisted_page "${rel}"; then
       unlisted_pages=$((unlisted_pages + 1))
+      unlisted_list+=("${rel}")
       continue
     fi
     log "${rel}: orphaned public page not linked in docs/mkdocs.yml nav"
     failures=$((failures + 1))
   done < <(cd "${docs_root}" && rg --files -g '*.md' | sort)
+
+  # Every `not_in_nav` page must have >= 1 inbound link from a `nav` page so
+  # unlisted leaves never become dead, unreachable orphans.
+  if (( unlisted_pages > 0 )); then
+    declare -A unlisted_set=()
+    declare -A unlisted_basenames=()
+    declare -A nav_inbound_links=()
+    for rel in "${unlisted_list[@]}"; do
+      unlisted_set["${rel}"]=1
+      base="${rel##*/}"
+      unlisted_basenames["${base}"]=1
+      unlisted_basenames["${base%.md}"]=1
+      if [[ "${base}" == "index.md" && "${rel}" == */* ]]; then
+        parent="${rel%/index.md}"
+        unlisted_basenames["${parent##*/}"]=1
+      fi
+    done
+
+    while IFS= read -r match; do
+      src_rel="${match%%:*}"
+      src_rel="${src_rel#./}"
+      [[ -n "${nav_pages[${src_rel}]:-}" ]] || continue
+      token="${match#*:}"
+      target=""
+      if [[ "${token}" == href=\"* ]]; then
+        target="${token#href=\"}"
+        target="${target%\"}"
+      elif [[ "${token}" == \]\(* ]]; then
+        target="${token#](}"
+        target="${target%)}"
+      fi
+      clean="${target%%#*}"
+      clean="${clean%%\?*}"
+      clean="$(trim "${clean}")"
+      case "${clean}" in
+        "" | "#"* | http://* | https://* | mailto:* | tel:* | javascript:*)
+          continue
+          ;;
+      esac
+      last="${clean%/}"
+      last="${last##*/}"
+      if [[ -n "${last}" && "${last}" != "." && "${last}" != ".." && -z "${unlisted_basenames[${last}]:-}" ]]; then
+        continue
+      fi
+      if normalized="$(normalize_link "${src_rel}" "${target}")"; then
+        if [[ -n "${unlisted_set[${normalized}]:-}" ]]; then
+          nav_inbound_links["${normalized}"]=1
+        fi
+      fi
+    done < <(cd "${docs_root}" && rg --no-heading --no-line-number --with-filename -o 'href="[^"]+"|\]\([^)]+\)' -g '*.md' . || true)
+
+    for rel in "${unlisted_list[@]}"; do
+      if [[ -z "${nav_inbound_links[${rel}]:-}" ]]; then
+        log "${rel}: not_in_nav page has no inbound link from any docs/mkdocs.yml nav page"
+        failures=$((failures + 1))
+      fi
+    done
+  fi
 fi
 
 if [[ "${failures}" -ne 0 ]]; then

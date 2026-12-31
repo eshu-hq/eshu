@@ -18,28 +18,28 @@ shape that changes. The gate asserts the whole assembly, not the parts.
 
 ## What it proves
 
-The gate asserts the four B-7 acceptance buckets:
+The gate asserts four end-to-end acceptance buckets:
 
 | Bucket | Assertion |
 | --- | --- |
 | (a) drains | `fact_work_items` residual rows and `shared_projection_intents` nonterminal rows both reach their snapshot bound. The `shared_projection_intents` check is the decisive one — a zero `fact_work_items` queue alone misses held projection intents. To avoid passing on an *unreduced* pipeline, the drain is **populated-then-drained**: it is accepted only after the reducer has been observed to emit the `repo_dependency` domain (`-require-populated-domains`), so a poll that fires before the reducer starts cannot read an empty `0/0` and pass. The `repo_dependency` subset is reported because it is the primary drain signal. |
 | (b) graph truth | Required correlations exist (`rc-1` deployable-unit, `rc-3` cross-repo `DEPENDS_ON`, ...). Per-label node and per-relationship edge counts are reported against the snapshot tolerances. No node or edge property may hold an unresolved `row.<key>` token, the text a graph store can surface when a writer omits an `UNWIND` row key it reads. |
 | (c) query truth | Canonical HTTP responses (`GET /api/v0/repositories`, `GET /api/v0/status/operator-control-plane`) carry their required shape. |
-| (d) timing | The total pipeline wall time stays within a budget multiple, and — when the orchestrator supplies per-phase timings (B-11) — each gated phase stays within its `e2e-baseline.json` baseline. See [Macro per-phase regression](#macro-per-phase-regression). |
+| (d) timing | The total pipeline wall time stays within a budget multiple, and — when the orchestrator supplies per-phase timings — each gated phase stays within its `e2e-baseline.json` baseline. See [Macro per-phase regression](#macro-per-phase-regression). |
 
 Before cassette replay, the orchestrator also runs a bounded Postgres lifecycle
 proof for container image identity demotion. It publishes one current
 `tag_resolved` support, follows it with `stale_tag`, and requires the production
 support writer to select an explicit empty current set. This transition cannot
 be expressed deterministically by the static cassette corpus after collector
-settle; the proof runs against the same initialized Postgres and fails B-7
+settle; the proof runs against the same initialized Postgres and fails the gate
 before collection if the retirement path stops biting.
 
 ## Moving parts
 
-- **B-10 cassettes** (`testdata/cassettes/<collector>/supply-chain-demo.json`)
+- **Recorded cassettes** (`testdata/cassettes/<collector>/supply-chain-demo.json`)
   replay every credentialed collector with no cloud credentials.
-- **B-12 snapshot** (`testdata/golden/e2e-20repo-snapshot.json`) is the contract
+- **Golden snapshot** (`testdata/golden/e2e-20repo-snapshot.json`) is the contract
   the live run is diffed against. Update it only under review when graph or query
   behaviour changes intentionally — never to paper over drift.
 - **`golden-corpus-gate`** (`go/tools/cmd/golden-corpus-gate`) is the typed,
@@ -49,8 +49,7 @@ before collection if the retirement path stops biting.
   lifecycle proof, replays the cassettes, drains the projector and reducer,
   starts `eshu-api`, and invokes the gate.
 - **Delta-reader leg** collects one fixture repository from a git
-  origin, then as a real delta, and asserts reducer outputs at both stages. See
-  Golden-corpus delta readers.
+  origin, then as a real delta, and asserts reducer outputs at both stages.
 
 ## Minimal-then-grow
 
@@ -75,8 +74,8 @@ value blocks nothing.
 
 ## Macro per-phase regression
 
-B-2 catches a per-*function* `ns/op` regression with benchstat; B-11
- catches a per-*phase* wall-clock regression that no single benchmark
+Microbenchmarks catch per-*function* `ns/op` regressions with benchstat; macro
+phase timing catches per-*phase* wall-clock regressions that no single benchmark
 would surface. The orchestrator captures the wall-clock of each pipeline phase
 (`bootstrap`, `collect`, `first_drain`, `maintenance_drains`, `graph_query`),
 emits it as `phase-timings.json`, and the gate compares each phase against the
@@ -113,7 +112,7 @@ bash scripts/generate/refresh-e2e-baseline.sh   # runs the gate, folds observed 
 
 It updates only `baseline_seconds`; `gated` flags, notes, band, slack, and the
 policy blocks are preserved. Review the diff and commit with a before/after
-explanation, the same review bar as the B-12 snapshot.
+explanation, the same review bar as the golden snapshot.
 
 ## Running it
 

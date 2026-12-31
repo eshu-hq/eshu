@@ -73,7 +73,7 @@ Not claimed today:
   with hundreds of non-Ansible shell steps plus one Ansible step. Standing
   protection for this behavior is the `internal/parser/groovy` package test
   suite (including a characterization test for an Ansible command found
-  among many non-Ansible commands) plus the B-12 golden snapshot.
+  among many non-Ansible commands) plus the golden snapshot.
 
 - A `//` line comment in a Gradle build script ends at a bare `\r` as well as
   at `\n` and `\r\n`, and an unclosed single-line string terminates there too.

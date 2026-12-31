@@ -107,8 +107,7 @@ gate cannot infer it from the flags alone.
 Graph-neighborhood reranking (prototyped in the retired `searchrerank` package) is gated separately and
 is **accepted as opt-in** with measured evidence: mean nDCG@3 improved 0.7232 →
 1.0000 over a labeled fixture suite with no regression and the no-signal case
-held neutral. The accept decision, thresholds, and reproduction are recorded in
-.
+held neutral.
 Reranking never changes the result set, scores, or truth labels, so it does not
 affect the retrieval thresholds above; it only reorders the in-scope results.
 
@@ -149,4 +148,3 @@ git diff --check
 - Semantic Hybrid Search Admission
 - [Semantic Search Route](http-api/ask.md#semantic-search-route)
 - [Search Retrieval Contract](search-retrieval-contract.md)
--

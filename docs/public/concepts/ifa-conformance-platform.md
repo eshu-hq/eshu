@@ -27,13 +27,13 @@ Four connected systems back every Eshu change:
 - **Ifá** is the conformance platform: one recorded or synthetic scenario (an
   *Odù*) pushed through contract checks, a worker-count matrix, load and
   saturation, and injected faults.
-- **The golden-corpus gate (B-7/B-12)** proves projected truth. A cassette is a
+- **The [Golden Corpus Gate](../reference/local-testing/golden-corpus-gate.md)** proves projected truth. A cassette is a
   recorded or synthetically generated stream of `facts.Envelope` values
   replayed through the production `cassette.Source` seam — no network call, no
   credentials, byte-identical every run. The golden corpus is a fixed
-  20-repository cassette set plus a committed snapshot
+  20-repository cassette set plus a committed golden snapshot
   (`testdata/golden/e2e-20repo-snapshot.json`) naming expected node/edge counts
-  and required correlations; B-7 drives the cassettes through the real pipeline
+  and required correlations; the gate drives the cassettes through the real pipeline
   and asserts the graph, HTTP API, MCP surface, and pinned playbooks agree.
 - **perfcontract** binds every published performance claim in docs to the code
   that measures it (`hermetic_gate` runs on every CI pass; `operator_gated`
@@ -65,8 +65,8 @@ never hand-authored; the platform derives them from:
 
 - `specs/fact-kind-registry.v1.yaml` (fact kinds with payload schemas and
   query-truth bindings),
-- the B-12 golden snapshot (required correlations narrow enough to form a
-  distinct Ifá surface), and
+- the committed golden snapshot (`testdata/golden/e2e-20repo-snapshot.json`,
+  naming required correlations narrow enough to form a distinct Ifá surface), and
 - the replay-coverage manifest (read surfaces with an existing proof).
 
 The same fixture flows unchanged through all four Ifá layers.
@@ -131,8 +131,8 @@ data.
 Only the `smoke` and `small` scale-lab slots are hermetic and run on every CI
 pass. `medium`, `large`, and `pathological` slots are `operator_gated` — they
 require controlled hardware and calibrated thresholds rather than a shared CI
-runner. See
-Scale slots and the perf contract.
+runner. See the
+[Scale-Lab SLO Contract](../reference/local-performance-envelope.md#scale-lab-slo-contract-runtime_no_regression).
 
 ## Why "Ifá"
 
@@ -146,12 +146,8 @@ from one input set.
 
 ## Where to go next
 
-- CI gates reference — generated from `specs/ci-gates.v1.yaml`.
-- Ifá CLI reference — the seven `ifa` verbs and flags.
-- Scale slots and the perf contract.
-- [Local testing reference](../reference/local-testing.md).
-- Maintainer guides:
-  `run-the-proof-suite.md`,
-  `add-an-odu.md`,
-  `debug-a-failing-gate.md`,
-  and `prove-a-change.md`.
+- [Golden Corpus Gate](../reference/local-testing/golden-corpus-gate.md) — full-pipeline cassette and golden-snapshot gate.
+- [Local testing reference](../reference/local-testing.md) — running hermetic and Docker-backed proofs locally.
+- [Proof and validation](../reference/proof-and-validation.md) — verification expectations across Eshu surfaces.
+- [Local Performance Envelope and SLO Contract](../reference/local-performance-envelope.md) — scale-lab SLO targets and benchmark envelopes.
+- Maintainer references in the source repository: CI gates registry (`specs/ci-gates.v1.yaml`), `ifa` CLI reference (`docs/internal/gates/ifa-cli.md`), and testing playbooks under `docs/internal/testing/` (`run-the-proof-suite.md`, `add-an-odu.md`, `debug-a-failing-gate.md`, `prove-a-change.md`).

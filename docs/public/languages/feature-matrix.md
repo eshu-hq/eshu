@@ -7,8 +7,9 @@ blanket parity claims for every end-to-end graph surface. Use each
 language-specific page as the source of truth for current limitations, partial
 real-repo validation, and end-to-end indexing status.
 
-For audited family-level closure status, see
-`../reference/parity-closure-matrix.md`.
+For higher-level support grades and audited capability status, see the
+[Parser Support Matrix](support-maturity.md) and
+[Capability Catalog](../reference/capability-catalog.md).
 
 ## Language Parsers
 

@@ -76,7 +76,7 @@ framework-detection walk count while keeping parser output byte-identical,
 verified by a one-time old-vs-new `0/0` symmetric-diff over the fixture
 corpus via the opt-in `CPP_PARSE_DUMP` harness (`equivalence_dump_test.go`, a
 manual differential — not a standing CI gate); standing regression
-protection comes from the C++ parser package tests and the B-12 golden
+protection comes from the C++ parser package tests and the golden
 snapshot. Contributors adding a new framework-route
 detector should extend `cppRouteCollector` rather than add another full-tree
 walk when the detector has no dependency on another collector's completed

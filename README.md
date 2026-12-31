@@ -229,9 +229,9 @@ who owns architecture, data invariants, and release decisions:
 - **Live integration gates:** Storage and graph changes run against real
   Postgres and Neo4j instances, not only mocks.
 - **Independent review and zero-bypass CI:** Cross-provider review plus strict
-  lint, race, mutation, dead-code, security, and claim-ledger gates.
+  lint, race, mutation, dead-code, security, and product-claim verification gates.
 
-See [The Ifá conformance platform](docs/public/concepts/ifa-conformance-platform.md#the-proof-landscape)
+See [Ifá verification & conformance platform](docs/public/concepts/ifa-conformance-platform.md#the-proof-landscape)
 and [DEVELOPING.md](DEVELOPING.md).
 
 ## Maturity At A Glance

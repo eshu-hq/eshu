@@ -42,8 +42,7 @@ Not claimed today:
 - Transitive include graphs, build-target selection, callback registries,
   dynamic symbol lookup, and external linkage remain exactness blockers.
 - Exact route-to-handler truth for C HTTP frameworks or project-local callback
-  registries is tracked by
-  .
+  registries is not yet implemented.
 
 ## Known Limitations
 - Function pointer declarations are not modeled as callable entities

@@ -220,6 +220,7 @@ test_not_in_nav_pages_pass_without_menu_entry() {
   write_doc "${root}" "reference/runbook/step-one.md" "reference" "false" "false"
   write_doc "${root}" "reference/legacy-backend-tuning.md" "reference" "false" "false"
   write_doc "${root}" "reference/still-orphaned.md" "reference" "false" "false"
+  printf '\n- [Runbook](runbook.md)\n- [Step One](runbook/step-one.md)\n- [Legacy](legacy-backend-tuning.md)\n' >>"${root}/docs/public/reference/index.md"
   printf 'not_in_nav: |\n  /reference/runbook.md\n  /reference/runbook/\n  # a comment line\n  /reference/legacy-backend-*.md\n' >>"${root}/docs/mkdocs.yml"
   if run_verifier "${root}" "${out}"; then
     echo "test-docs-catalog: expected a page outside not_in_nav to still fail (RED)" >&2
@@ -238,6 +239,30 @@ test_not_in_nav_pages_pass_without_menu_entry() {
   assert_contains "(3 listed under not_in_nav)" "${out}"
 }
 
+test_unlinked_not_in_nav_page_fails_and_nav_link_recovers() {
+  local root="${tmp_root}/unlinked-not-in-nav"
+  local out="${tmp_root}/unlinked-not-in-nav.out"
+  seed_repo "${root}"
+  write_doc "${root}" "reference/linked-leaf.md" "reference" "false" "false" \
+    "- [Unlinked Leaf](unlinked-leaf.md)"
+  write_doc "${root}" "reference/unlinked-leaf.md" "reference" "false" "false"
+  printf '\n- [Linked Leaf](linked-leaf.md)\n' >>"${root}/docs/public/reference/index.md"
+  printf 'not_in_nav: |\n  /reference/linked-leaf.md\n  /reference/unlinked-leaf.md\n' >>"${root}/docs/mkdocs.yml"
+
+  # unlinked-leaf.md is linked ONLY from another not_in_nav page (not from a nav page), so it must fail.
+  if run_verifier "${root}" "${out}"; then
+    echo "test-docs-catalog: expected unlinked not_in_nav page to fail (RED)" >&2
+    exit 1
+  fi
+  assert_contains "reference/unlinked-leaf.md: not_in_nav page has no inbound link from any docs/mkdocs.yml nav page" "${out}"
+
+  # Adding an inbound link from a nav page makes it pass.
+  printf '\n- [Unlinked Leaf](unlinked-leaf.md)\n' >>"${root}/docs/public/reference/index.md"
+  run_verifier "${root}" "${out}"
+  assert_contains "metadata check passed" "${out}"
+  assert_contains "(2 listed under not_in_nav)" "${out}"
+}
+
 test_valid_catalog_passes
 test_missing_required_file_fails
 test_bad_type_fails
@@ -247,5 +272,6 @@ test_orphan_public_page_fails_and_wiring_recovers
 test_missing_mkdocs_yml_fails_closed
 test_commented_nav_entries_do_not_hide_orphan
 test_not_in_nav_pages_pass_without_menu_entry
+test_unlinked_not_in_nav_page_fails_and_nav_link_recovers
 
 echo "test-docs-catalog: all tests passed"

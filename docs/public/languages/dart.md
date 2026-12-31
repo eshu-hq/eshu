@@ -80,7 +80,7 @@ artifact, so it never backed a grade on its own.
 
 Dart's Real-Repo Validation and End-to-End Indexing grades are `supported`.
 The live golden-corpus gate stages `dart_comprehensive` and attributes Dart
-relationship and query assertions in the B-12 snapshot. The separate
+relationship and query assertions in the golden snapshot. The separate
 offline-reproducible dogfood artifact, `scripts/run/dogfood-dart.sh`,
 runs the standing `TestDogfoodDartRealRepoSnapshot` regression test
 (`eshu-parser:dart/dogfood_real_repo_test.go`) against the committed

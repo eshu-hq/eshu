@@ -24,7 +24,7 @@ theme:
       toggle:
         icon: material/weather-sunny
         name: Switch to light mode
-# Linked reference leaves stay built without cluttering primary nav (verify-docs-catalog.sh).
+# Linked reference leaves stay built without cluttering primary nav (scripts/verify/docs-catalog.sh requires >= 1 inbound link from a nav page).
 not_in_nav: |
   /reference/local-testing.md
   /reference/local-testing/golden-corpus-gate.md
@@ -183,14 +183,20 @@ nav:
     - Operate:
       - Overview: operate/index.md
       - Health Checks & Tuning: operate/health-checks.md
+      - Sizing & HA Limitations: operate/sizing-and-ha.md
       - Freshness Convergence: operate/freshness-convergence.md
       - Troubleshooting: operate/troubleshooting.md
       - 3AM Operator Runbook: operate/3am-operator-runbook.md
       - Correlation Admission & Queues: operate/correlation-admission-decisions.md
+      - Upgrades, Migrations & Rollback: operate/upgrades-and-rollback.md
       - Graph Rebuild From Facts: operate/graph-rebuild-from-facts.md
       - First-Run Setup, SSO & Users: operate/first-run-setup-and-sso.md
+      - RBAC & Permission Model: operate/rbac-and-permissions.md
       - MCP Client Auth: operate/mcp-client-auth.md
       - Security & Data Boundary: operate/security-and-data-boundary.md
+      - Threat Model: operate/threat-model.md
+      - Audit Log Schema & SIEM Export: operate/audit-log-schema.md
+      - Outbound Endpoints & Egress Allowlist: operate/egress-allowlist.md
       - Hosted Governance: operate/hosted-governance.md
       - Hosted Operations Runbook: operate/hosted-operations-runbook.md
       - Go Reachability Operator Plan: operate/go-reachability-operator-plan.md
