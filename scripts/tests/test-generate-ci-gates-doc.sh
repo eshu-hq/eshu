@@ -353,6 +353,15 @@ else
 	record_fail "flat view silently accepted or partially wrote an omitted flow shard"
 fi
 
+# Case 32: generated registry links point to the plain-English conformance page,
+# never the retired ifa-conformance-platform.md path.
+if rg -Fq '../../public/concepts/conformance-and-testing.md' "${expected_path}" \
+  && ! rg -Fq 'ifa-conformance-platform.md' "${expected_path}"; then
+	record_pass "generated reference links to conformance-and-testing.md"
+else
+	record_fail "generated reference did not rewrite conformance link to ../../public/concepts/conformance-and-testing.md"
+fi
+
 if [[ "${FAIL}" -ne 0 ]]; then
 	printf 'test-generate-ci-gates-doc FAILED: %d/%d\n' "${FAIL}" "$((PASS + FAIL))" >&2
 	exit 1
