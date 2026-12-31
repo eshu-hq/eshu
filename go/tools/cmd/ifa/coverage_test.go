@@ -82,3 +82,23 @@ coverage:
 		t.Errorf("error = %v, want it to mention blocking", err)
 	}
 }
+
+func TestRunCoverageFailsOnMissingFamilyRegistry(t *testing.T) {
+	repoRoot := repoRootDir(t)
+	specsDir := filepath.Join(repoRoot, "specs")
+	missingReg := filepath.Join(t.TempDir(), "missing-family-registry.v1.yaml")
+
+	var stdout, stderr bytes.Buffer
+	err := run(context.Background(), []string{
+		"coverage",
+		"-specs-dir", specsDir,
+		"-snapshot", filepath.Join(repoRoot, "testdata", "golden", "e2e-20repo-snapshot.json"),
+		"-family-registry", missingReg,
+	}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("run(coverage) with a missing -family-registry must return an error")
+	}
+	if !strings.Contains(err.Error(), "load family registry") {
+		t.Errorf("error = %v, want it to mention load family registry", err)
+	}
+}
