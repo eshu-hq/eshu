@@ -92,20 +92,22 @@ const incompleteScopeRelationshipGenerationsPredicate = pgshared.IncompleteScope
 //     the row — and its resolved rows — are forthcoming, so the current
 //     visible set is partial.
 //
-// A row-less scope with no live resolution work does NOT hold the gate. No
-// row can ever appear for it — generation rows are created only by
-// activation inside cross-repo resolution, which runs only from a
-// deployment_mapping item — and the by-repos read joins resolved rows to an
-// active generation row, so such a scope contributes nothing to the read,
-// deterministically (an orphan repo with nothing to resolve delayed every
-// workload/deployable-unit derivation corpus-wide forever, #6730). Terminal
-// items (succeeded, superseded, dead_letter) are not outstanding: a
-// succeeded item already activated its row, and a dead-lettered one is owned
-// by dead-letter handling. Only deployment_mapping items count: cross-repo
-// resolution is the sole generation-row writer. The live statuses mirror the
-// claim paths' non-terminal set. Rows for retired scopes and superseded
-// generations are excluded: only the scope's current generation can ever
-// resolve, so only it can hold the gate.
+// A row-less scope with no live resolution work does NOT hold the gate.
+// Generation rows are created either by cross-repo resolution activation
+// (from a deployment_mapping item) or by orphaned-retraction activation
+// (ActivateOrphanedRetractionGeneration, which activates an empty active
+// generation with zero resolved rows when source_local succeeded with no
+// deployment_mapping item); in both cases a scope without live
+// deployment_mapping work contributes zero forthcoming resolved rows to the
+// by-repos read, deterministically (an orphan repo with nothing to resolve
+// delayed every workload/deployable-unit derivation corpus-wide forever,
+// #6730). Terminal items (succeeded, superseded, dead_letter) are not
+// outstanding: a succeeded item already activated its row, and a dead-lettered
+// one is owned by dead-letter handling. Only deployment_mapping items count as
+// forthcoming resolved-row producers. The live statuses mirror the claim
+// paths' non-terminal set. Rows for retired scopes and superseded generations
+// are excluded: only the scope's current generation can ever resolve, so only
+// it can hold the gate.
 const activeScopeRelationshipGenerationsCompleteSQL = `
 SELECT NOT EXISTS (
   SELECT 1
@@ -133,6 +135,44 @@ WITH deactivate AS (
 )
 INSERT INTO relationship_generations (generation_id, scope, status, created_at, activated_at)
 VALUES ($1, $2, 'active', $3, $4)
+ON CONFLICT (generation_id) DO UPDATE SET status = 'active', activated_at = $4
+`
+
+// activateOrphanedRetractionGenerationSQL fences orphan-retraction activation
+// against the scope advancing or enqueuing deployment_mapping between the
+// backstop probe and activation. Both the deactivate CTE and the INSERT gate on
+// eligible, so a stale maintenance pass affects 0 rows and never supersedes a
+// newer active generation.
+const activateOrphanedRetractionGenerationSQL = `
+WITH eligible AS MATERIALIZED (
+    SELECT s.scope_id
+    FROM ingestion_scopes AS s
+    JOIN scope_generations AS sg
+      ON sg.scope_id = s.scope_id
+     AND sg.generation_id = s.active_generation_id
+     AND sg.status = 'active'
+    WHERE s.scope_id = $2
+      AND s.active_generation_id = $1
+      AND NOT EXISTS (
+        SELECT 1
+        FROM fact_work_items AS dm
+        WHERE dm.scope_id = s.scope_id
+          AND dm.generation_id = s.active_generation_id
+          AND dm.stage = 'reducer'
+          AND dm.domain = $5
+      )
+),
+deactivate AS (
+    UPDATE relationship_generations
+    SET status = 'superseded'
+    WHERE scope = $2
+      AND generation_id <> $1
+      AND status = 'active'
+      AND EXISTS (SELECT 1 FROM eligible)
+)
+INSERT INTO relationship_generations (generation_id, scope, status, created_at, activated_at)
+SELECT $1, $2, 'active', $3, $4
+FROM eligible
 ON CONFLICT (generation_id) DO UPDATE SET status = 'active', activated_at = $4
 `
 

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	sdkmetricdata "go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -478,9 +479,9 @@ func TestRetractOrphanedSupersededCrossRepoDependenciesUnit(t *testing.T) {
 	}
 
 	// Happy path replaces intents AND activates the target relationship
-	// generation (through activateWithConsumerWake) so GateOnActive admits
-	// repo_dependency_projection; records counter with non-nil instruments and
-	// tolerates nil instruments.
+	// generation (through activateWithConsumerWake with active-generation
+	// fence) so GateOnActive admits repo_dependency_projection; records counter
+	// with non-nil instruments and tolerates nil instruments.
 	reader := sdkmetric.NewManualReader()
 	inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
 	if err != nil {
@@ -501,7 +502,7 @@ func TestRetractOrphanedSupersededCrossRepoDependenciesUnit(t *testing.T) {
 			}
 		},
 		onExec: func(query string, _ []any) (sql.Result, error) {
-			if query == activateResolutionGenerationSQL {
+			if query == activateOrphanedRetractionGenerationSQL {
 				activatedCount++
 				return fakeResultWithRowsAffected{rowsAffected: 1}, nil
 			}
@@ -513,15 +514,16 @@ func TestRetractOrphanedSupersededCrossRepoDependenciesUnit(t *testing.T) {
 		t.Fatalf("happy path = (%d, %v), want (1, nil)", n, err)
 	}
 	if activatedCount != 1 {
-		t.Fatalf("activateResolutionGenerationSQL execs = %d, want 1", activatedCount)
+		t.Fatalf("activateOrphanedRetractionGenerationSQL execs = %d, want 1", activatedCount)
 	}
 	if replaceTxCount != 2 {
 		t.Fatalf("happy path tx count = %d, want 2 (replace + activate)", replaceTxCount)
 	}
 
 	// Crash-recovery / activation-only row (acceptedGenerationID ==
-	// activeGenerationID) skips redundant ReplaceRepoDependencyGenerationIntents
-	// and only activates the relationship generation.
+	// activeGenerationID) skips redundant ReplaceRepoDependencyGenerationIntents,
+	// activates the relationship generation, and does NOT over-report the
+	// retraction counter.
 	var recoveryTxCount, recoveryActivated int
 	recoveryProbe := &backstopProbeDB{
 		onBegin: func() { recoveryTxCount++ },
@@ -536,20 +538,76 @@ func TestRetractOrphanedSupersededCrossRepoDependenciesUnit(t *testing.T) {
 			}
 		},
 		onExec: func(query string, _ []any) (sql.Result, error) {
-			if query == activateResolutionGenerationSQL {
+			if query == activateOrphanedRetractionGenerationSQL {
 				recoveryActivated++
 			}
 			return fakeResultWithRowsAffected{rowsAffected: 1}, nil
 		},
 	}
-	if nRec, err := RetractOrphanedSupersededCrossRepoDependencies(ctx, recoveryProbe, []string{"git:a"}, nil, now); err != nil || nRec != 1 {
+	if nRec, err := RetractOrphanedSupersededCrossRepoDependencies(ctx, recoveryProbe, []string{"git:a"}, inst, now); err != nil || nRec != 1 {
 		t.Fatalf("activation-only recovery = (%d, %v), want (1, nil)", nRec, err)
 	}
 	if recoveryTxCount != 1 || recoveryActivated != 1 {
 		t.Fatalf("activation-only recovery txs=%d activated=%d, want (1, 1)", recoveryTxCount, recoveryActivated)
 	}
 
-	// Activation error is wrapped.
+	// Stale fence: when activateOrphanedRetractionGenerationSQL affects 0 rows
+	// (scope moved on or deployment_mapping enqueued), skip cleanly without
+	// incrementing count or counter.
+	staleFenceProbe := &backstopProbeDB{
+		onQuery: func(query string) db.Rows {
+			if query == listOrphanedSupersededCrossRepoSQL {
+				return &queueFakeRows{rows: [][]any{{"git:a", "repo-a", "gen-2", "gen-1"}}}
+			}
+			return &queueFakeRows{}
+		},
+		onExec: func(query string, _ []any) (sql.Result, error) {
+			if query == activateOrphanedRetractionGenerationSQL {
+				return fakeResultWithRowsAffected{rowsAffected: 0}, nil
+			}
+			return fakeResultWithRowsAffected{rowsAffected: 1}, nil
+		},
+	}
+	if nStale, err := RetractOrphanedSupersededCrossRepoDependencies(ctx, staleFenceProbe, []string{"git:a"}, inst, now); err != nil || nStale != 0 {
+		t.Fatalf("stale fence = (%d, %v), want (0, nil)", nStale, err)
+	}
+
+	// Contention isolation: lock_timeout (55P03 -> ActivationWakeContentionError)
+	// on one scope skips that scope and still processes the next target instead
+	// of aborting the batch and downstream correlation reopen waves.
+	contendCalls := 0
+	contentionProbe := &backstopProbeDB{
+		onQuery: func(query string) db.Rows {
+			switch {
+			case query == listOrphanedSupersededCrossRepoSQL:
+				return &queueFakeRows{rows: [][]any{
+					{"git:contended", "repo-c", "gen-2", "gen-2"},
+					{"git:ok", "repo-ok", "gen-3", "gen-3"},
+				}}
+			case strings.Contains(query, "reducer_waiting_items"):
+				return &queueFakeRows{rows: [][]any{{int64(0), int64(0)}}}
+			default:
+				return &queueFakeRows{}
+			}
+		},
+		onExec: func(query string, _ []any) (sql.Result, error) {
+			if query == activateOrphanedRetractionGenerationSQL {
+				contendCalls++
+				if contendCalls == 1 {
+					return nil, &pgconn.PgError{Code: "55P03", Message: "lock timeout"}
+				}
+			}
+			return fakeResultWithRowsAffected{rowsAffected: 1}, nil
+		},
+	}
+	if nContend, err := RetractOrphanedSupersededCrossRepoDependencies(ctx, contentionProbe, []string{"git:contended", "git:ok"}, nil, now); err != nil || nContend != 1 {
+		t.Fatalf("contention batch = (%d, %v), want (1, nil)", nContend, err)
+	}
+	if contendCalls != 2 {
+		t.Fatalf("contention batch activate attempts = %d, want 2", contendCalls)
+	}
+
+	// Non-contention activation error is wrapped and returned.
 	actErr := errors.New("activate boom")
 	actErrProbe := &backstopProbeDB{
 		onQuery: func(query string) db.Rows {
@@ -559,7 +617,7 @@ func TestRetractOrphanedSupersededCrossRepoDependenciesUnit(t *testing.T) {
 			return &queueFakeRows{}
 		},
 		onExec: func(query string, _ []any) (sql.Result, error) {
-			if query == activateResolutionGenerationSQL {
+			if query == activateOrphanedRetractionGenerationSQL {
 				return nil, actErr
 			}
 			return fakeResultWithRowsAffected{rowsAffected: 1}, nil
@@ -567,6 +625,9 @@ func TestRetractOrphanedSupersededCrossRepoDependenciesUnit(t *testing.T) {
 	}
 	if _, err := RetractOrphanedSupersededCrossRepoDependencies(ctx, actErrProbe, []string{"git:a"}, nil, now); !errors.Is(err, actErr) {
 		t.Fatalf("activation error = %v, want wrapped %v", err, actErr)
+	}
+	if activated, err := NewRelationshipStore(actErrProbe).ActivateOrphanedRetractionGeneration(ctx, "gen-2", "git:a"); activated || !errors.Is(err, actErr) {
+		t.Fatalf("ActivateOrphanedRetractionGeneration(err) = (%v, %v), want (false, wrapped %v)", activated, err, actErr)
 	}
 
 	// Nil instruments and Instruments with nil RelationshipGenerationRetractions must not panic.

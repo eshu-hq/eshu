@@ -585,6 +585,19 @@ WHERE scope_id = $1 AND generation_id = $2 AND partition_key = $3 AND completed_
 		if retracted2, err := pgrel.RetractOrphanedSupersededCrossRepoDependencies(ctx, SQLDB{DB: db}, []string{orphanScope, recoverScope}, nil, w.at); err != nil || retracted2 != 0 {
 			t.Fatalf("repeat RetractOrphanedSupersededCrossRepoDependencies = (%d, %v), want (0, nil)", retracted2, err)
 		}
+		// Fenced activation proof: a stale call for oldGen after the scope
+		// advanced to activeGen must return (false, nil) and MUST NOT supersede
+		// activeGen; likewise a scope with a deployment_mapping item must not
+		// activate through the orphan path.
+		if activated, err := relStore.ActivateOrphanedRetractionGeneration(ctx, oldGen, orphanScope); err != nil || activated {
+			t.Fatalf("ActivateOrphanedRetractionGeneration(stale oldGen) = (%v, %v), want (false, nil)", activated, err)
+		}
+		if stillActive, err := relStore.IsGenerationActive(ctx, activeGen); err != nil || !stillActive {
+			t.Fatalf("activeGen after stale ActivateOrphanedRetractionGeneration = (%v, %v), want (true, nil)", stillActive, err)
+		}
+		if activatedDM, err := relStore.ActivateOrphanedRetractionGeneration(ctx, negDMAct, negDMScope); err != nil || activatedDM {
+			t.Fatalf("ActivateOrphanedRetractionGeneration(scope with deployment_mapping) = (%v, %v), want (false, nil)", activatedDM, err)
+		}
 	})
 }
 

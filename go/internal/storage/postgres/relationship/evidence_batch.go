@@ -5,8 +5,10 @@ package relationship
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -108,15 +110,18 @@ type orphanedSupersededCrossRepoTarget struct {
 // succeeded with no deployment_mapping work item while
 // shared_projection_acceptance for repo_dependency:<scope_id> still points at a
 // superseded generation (or already wrote an unactivated pending
-// retract:repo:<repo_id> intent under the active generation) (#13678). For each
-// such scope it writes one idempotent retract:repo:<repo_id> intent under the
-// active generation and advances shared_projection_acceptance via
+// retract:repo:<repo_id> intent under the active generation). For each such
+// scope it writes one idempotent retract:repo:<repo_id> intent under the active
+// generation and advances shared_projection_acceptance via
 // ReplaceRepoDependencyGenerationIntents when acceptance has not yet advanced,
-// then activates the target generation in relationship_generations through
-// RelationshipStore.ActivateResolutionGeneration so GateOnActive admits
-// RepoDependencyProjectionRunner to delete stale superseded resolver/cross-repo
-// edges from Neo4j. Returns 0 without opening a write transaction at steady
-// state.
+// then fences activation in relationship_generations through
+// RelationshipStore.ActivateOrphanedRetractionGeneration so GateOnActive admits
+// RepoDependencyProjectionRunner without risking superseding a newer active
+// generation. Per-scope lock contention logs a warning and continues so one
+// contended repository cannot stall the batch or downstream reopen waves.
+// RetractionKindOrphanedSupersededCrossRepo is incremented only when a
+// retraction intent was emitted. Returns 0 without opening a write transaction
+// at steady state.
 func RetractOrphanedSupersededCrossRepoDependencies(
 	ctx context.Context,
 	database db.ExecQueryer,
@@ -166,9 +171,10 @@ func RetractOrphanedSupersededCrossRepoDependencies(
 	}
 	writer := intents.NewSharedIntentAcceptanceWriterWithInstruments(database, instruments)
 	relStore := NewRelationshipStore(database).WithInstruments(instruments)
-	var retracted int64
+	var transitioned int64
 	for _, target := range targets {
-		if target.acceptedGenerationID != target.activeGenerationID {
+		emittedRetract := target.acceptedGenerationID != target.activeGenerationID
+		if emittedRetract {
 			sourceRunID := "repo_dependency:" + target.scopeID
 			retractRow := sharedintent.Build(sharedintent.Input{
 				ProjectionDomain: reducercontract.DomainRepoDependency,
@@ -192,24 +198,47 @@ func RetractOrphanedSupersededCrossRepoDependencies(
 				SourceRunID:  sourceRunID,
 				RetractRows:  []sharedintent.Row{retractRow},
 			}); err != nil {
-				return retracted, fmt.Errorf("retract orphaned superseded cross-repo edges for scope %q: %w", target.scopeID, err)
+				return transitioned, fmt.Errorf("retract orphaned superseded cross-repo edges for scope %q: %w", target.scopeID, err)
 			}
 		}
-		if err := relStore.ActivateResolutionGeneration(ctx, target.activeGenerationID, target.scopeID); err != nil {
-			return retracted, fmt.Errorf("activate orphaned cross-repo retraction generation for scope %q: %w", target.scopeID, err)
+		activated, err := relStore.ActivateOrphanedRetractionGeneration(ctx, target.activeGenerationID, target.scopeID)
+		if err != nil {
+			var contention ActivationWakeContentionError
+			if errors.As(err, &contention) {
+				slog.Default().WarnContext(
+					ctx,
+					"deferred_backfill_orphaned_cross_repo_activation_contended",
+					slog.String("scope_id", target.scopeID),
+					slog.String("repo_id", target.acceptanceUnitID),
+					slog.String("generation_id", target.activeGenerationID),
+					slog.String("error", err.Error()),
+				)
+				continue
+			}
+			return transitioned, fmt.Errorf("activate orphaned cross-repo retraction generation for scope %q: %w", target.scopeID, err)
 		}
-		retracted++
-		if instruments != nil && instruments.RelationshipGenerationRetractions != nil {
-			instruments.RelationshipGenerationRetractions.Add(
-				ctx, 1, metric.WithAttributes(telemetry.AttrKind(RetractionKindOrphanedSupersededCrossRepo)),
+		if !activated {
+			continue
+		}
+		transitioned++
+		if emittedRetract {
+			if instruments != nil && instruments.RelationshipGenerationRetractions != nil {
+				instruments.RelationshipGenerationRetractions.Add(
+					ctx, 1, metric.WithAttributes(telemetry.AttrKind(RetractionKindOrphanedSupersededCrossRepo)),
+				)
+			}
+			log.Printf(
+				"deferred_backfill_orphaned_cross_repo_retracted scope_id=%q repo_id=%q generation_id=%q",
+				target.scopeID, target.acceptanceUnitID, target.activeGenerationID,
+			)
+		} else {
+			log.Printf(
+				"deferred_backfill_orphaned_cross_repo_activated scope_id=%q repo_id=%q generation_id=%q",
+				target.scopeID, target.acceptanceUnitID, target.activeGenerationID,
 			)
 		}
-		log.Printf(
-			"deferred_backfill_orphaned_cross_repo_retracted scope_id=%q repo_id=%q generation_id=%q",
-			target.scopeID, target.acceptanceUnitID, target.activeGenerationID,
-		)
 	}
-	return retracted, nil
+	return transitioned, nil
 }
 
 // UpsertEvidenceFacts persists evidence facts for a generation in bounded
