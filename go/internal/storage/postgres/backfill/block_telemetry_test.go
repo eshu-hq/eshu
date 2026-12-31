@@ -52,6 +52,8 @@ type blockPassDB struct {
 	argoCDProbeDelay time.Duration
 	// memoErr fails the partition memo lookup, the gate's one non-fatal error.
 	memoErr error
+	// memoRows seeds existing partition memo rows (scope_id, generation_id, fingerprint).
+	memoRows [][]any
 	// configErr fails the phase-two ArgoCD config page queries (first and
 	// cursor) so degrade tests can inject a page timeout. Nil answers empty.
 	configErr error
@@ -116,7 +118,7 @@ func (d *blockPassDB) answer(query string, args []any) (db.Rows, error) {
 		if d.memoErr != nil {
 			return nil, d.memoErr
 		}
-		return &queueFakeRows{}, nil
+		return &queueFakeRows{rows: d.memoRows}, nil
 	case strings.HasPrefix(query, ActiveRepositoryGenerationsQuery):
 		return &queueFakeRows{rows: d.activeGens}, nil
 	case strings.HasPrefix(query, ActiveScopeGenerationQuery):

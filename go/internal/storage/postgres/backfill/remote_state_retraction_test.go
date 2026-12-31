@@ -296,3 +296,82 @@ func TestRetractStaleTerraformModuleSourceEvidenceFiltersKeepAndCounts(t *testin
 		t.Fatalf("memo-hit moduleSourceRetracts = %#v, want none", evidence.moduleSourceRetracts)
 	}
 }
+
+// TestRunAllRelationshipEvidenceRetractsStaleModuleSourceOnLoadedPartition
+// drives the whole-pass RunAllRelationshipEvidence entrypoint end-to-end so
+// omitting WithTerraformModuleSourceRetraction from engine.go fails this test,
+// and proves budget-parked and memo-hit partitions are excluded (#13678).
+func TestRunAllRelationshipEvidenceRetractsStaleModuleSourceOnLoadedPartition(t *testing.T) {
+	t.Parallel()
+
+	t.Run("all_loaded_partitions_retract", func(t *testing.T) {
+		t.Parallel()
+		store, _ := newBlockPassStore(t)
+		evidence := &recordingEvidenceStore{moduleSourceRetractDeleted: 2}
+		store.NewEvidenceStore = func(db.Transaction) EvidenceStore { return evidence }
+		instruments, reader := newTestArgoCDInstruments(t)
+		store.Instruments = instruments
+		store.LoadTerraformRemoteState = func(context.Context) (relationships.TerraformRemoteStateIndex, error) {
+			return relationships.TerraformRemoteStateIndex{}, nil
+		}
+		if _, err := store.RunAllRelationshipEvidence(context.Background(), nil, instruments); err != nil {
+			t.Fatalf("RunAllRelationshipEvidence() error = %v", err)
+		}
+		seen := make(map[string]bool, len(evidence.moduleSourceRetracts))
+		for _, call := range evidence.moduleSourceRetracts {
+			seen[call.generationID+"|"+call.sourceRepoID] = true
+		}
+		for _, want := range []string{"gen-app|repo-app", "gen-infra|repo-infra"} {
+			if !seen[want] {
+				t.Fatalf("whole-pass moduleSourceRetracts missing %s: %#v", want, evidence.moduleSourceRetracts)
+			}
+		}
+		got := sumCounterByAttrs(t, reader, "eshu_dp_relationship_generation_retractions_total",
+			map[string]string{"kind": RetractionKindTerraformModuleSourceEvidenceDeleted})
+		if got != 4 {
+			t.Fatalf("terraform_module_source_evidence_deleted = %d, want 4", got)
+		}
+	})
+
+	t.Run("parked_partition_excluded_from_retraction", func(t *testing.T) {
+		t.Parallel()
+		store, database := newBlockPassStore(t)
+		database.factErrByScope = map[string]error{
+			"scope-infra": ErrRelationshipFactLoadBudgetExceeded,
+		}
+		evidence := &recordingEvidenceStore{moduleSourceRetractDeleted: 1}
+		store.NewEvidenceStore = func(db.Transaction) EvidenceStore { return evidence }
+		store.LoadTerraformRemoteState = func(context.Context) (relationships.TerraformRemoteStateIndex, error) {
+			return relationships.TerraformRemoteStateIndex{}, nil
+		}
+		if _, err := store.RunAllRelationshipEvidence(context.Background(), nil, nil); err != nil {
+			t.Fatalf("RunAllRelationshipEvidence() error = %v", err)
+		}
+		if len(evidence.moduleSourceRetracts) != 1 || evidence.moduleSourceRetracts[0].sourceRepoID != "repo-app" {
+			t.Fatalf("parked pass moduleSourceRetracts = %#v, want only repo-app (parked repo-infra excluded)", evidence.moduleSourceRetracts)
+		}
+	})
+
+	t.Run("memo_hit_partition_excluded_from_retraction", func(t *testing.T) {
+		t.Parallel()
+		store, database := newBlockPassStore(t)
+		catalog, _, err := LoadRepositoryCatalog(context.Background(), database)
+		if err != nil {
+			t.Fatalf("LoadRepositoryCatalog() error = %v", err)
+		}
+		params, _ := BuildDeferredScopedFactQueryParams(catalog)
+		fp := DeferredCatalogFingerprint(params)
+		database.memoRows = [][]any{{"scope-app", "gen-app", fp}}
+		evidence := &recordingEvidenceStore{moduleSourceRetractDeleted: 1}
+		store.NewEvidenceStore = func(db.Transaction) EvidenceStore { return evidence }
+		store.LoadTerraformRemoteState = func(context.Context) (relationships.TerraformRemoteStateIndex, error) {
+			return relationships.TerraformRemoteStateIndex{}, nil
+		}
+		if _, err := store.RunAllRelationshipEvidence(context.Background(), nil, nil); err != nil {
+			t.Fatalf("RunAllRelationshipEvidence() error = %v", err)
+		}
+		if len(evidence.moduleSourceRetracts) != 1 || evidence.moduleSourceRetracts[0].sourceRepoID != "repo-infra" {
+			t.Fatalf("memo-hit pass moduleSourceRetracts = %#v, want only repo-infra (memo-hit repo-app excluded)", evidence.moduleSourceRetracts)
+		}
+	})
+}

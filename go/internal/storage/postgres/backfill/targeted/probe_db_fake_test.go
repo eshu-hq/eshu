@@ -60,23 +60,30 @@ type probeDB struct {
 	// that pass (a later evidence batch failing).
 	failOwedAutocommitPass                          int
 	failBeginPass, failBeginOrdinal, beginsThisPass int
+	// emptyCatalog returns zero repository facts so BuildDeferredScopedFactQueryParams
+	// reports hasAnchors == false (#13678).
+	emptyCatalog bool
+	// moduleSourceRetracts records "gen|repo" pairs retracted via
+	// RetractTerraformModuleSourceEvidence, keyed by pass (#13678).
+	moduleSourceRetracts map[int][]string
 }
 
 func newProbeDB() *probeDB {
 	return &probeDB{
-		memo:               map[backfill.ScopeGenerationPartition]string{},
-		evidence:           map[string]struct{}{},
-		phase:              map[backfill.ScopeGenerationPartition]struct{}{},
-		inserted:           map[int]int64{},
-		reopened:           map[int][]string{},
-		owed:               map[probeOwedKey]time.Time{},
-		events:             map[int][]string{},
-		extraFacts:         map[string][][]any{},
-		factLoadErrByScope: map[string]error{},
-		factLoadCounts:     map[string]int{},
-		phaseWrites:        map[int][]backfill.ScopeGenerationPartition{},
-		replayFlags:        map[int][]backfill.ScopeGenerationPartition{},
-		owedDeletes:        map[int][]backfill.ScopeGenerationPartition{},
+		memo:                 map[backfill.ScopeGenerationPartition]string{},
+		evidence:             map[string]struct{}{},
+		phase:                map[backfill.ScopeGenerationPartition]struct{}{},
+		inserted:             map[int]int64{},
+		reopened:             map[int][]string{},
+		owed:                 map[probeOwedKey]time.Time{},
+		events:               map[int][]string{},
+		extraFacts:           map[string][][]any{},
+		factLoadErrByScope:   map[string]error{},
+		factLoadCounts:       map[string]int{},
+		phaseWrites:          map[int][]backfill.ScopeGenerationPartition{},
+		replayFlags:          map[int][]backfill.ScopeGenerationPartition{},
+		owedDeletes:          map[int][]backfill.ScopeGenerationPartition{},
+		moduleSourceRetracts: map[int][]string{},
 	}
 }
 
@@ -230,6 +237,9 @@ func (d *probeDB) query(query string, args []any) (db.Rows, error) {
 			return false
 		}), nil
 	case strings.Contains(query, "fact_kind = 'repository'"):
+		if d.emptyCatalog {
+			return &probeRows{}, nil
+		}
 		rows := make([][]any, 0, probeCorpusSize)
 		for i := 0; i < probeCorpusSize; i++ {
 			rows = append(rows, []any{
@@ -355,6 +365,15 @@ func (d *probeDB) exec(stage *probeStage, query string, args []any) (sql.Result,
 		return result, err
 	}
 	switch {
+	case strings.Contains(query, "DELETE FROM relationship_evidence_facts"):
+		if len(args) >= 4 {
+			if kind, _ := args[2].(string); kind == "TERRAFORM_MODULE_SOURCE" {
+				genID, _ := args[0].(string)
+				repoID, _ := args[3].(string)
+				d.moduleSourceRetracts[d.pass] = append(d.moduleSourceRetracts[d.pass], genID+"|"+repoID)
+			}
+		}
+		return probeResult{affected: 0}, nil
 	case strings.Contains(query, "relationship_evidence_facts") && strings.Contains(query, "INSERT"):
 		var inserted int64
 		const columns = 12

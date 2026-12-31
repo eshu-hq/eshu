@@ -331,3 +331,77 @@ func TestTargetedPassSkipSetUnavailableMatchesMemoLookupStatus(t *testing.T) {
 		}
 	})
 }
+
+// TestTargetedPassModuleSourceRetractionGatesOnHasAnchorsAndExcludesParked pins
+// the #13678 targeted-pass retraction invariants:
+//   - when the catalog has no anchors (hasAnchors == false), fact loading is
+//     skipped so zero TERRAFORM_MODULE_SOURCE retractions may run;
+//   - when anchors exist, loaded partitions retract stale module-source rows
+//     while budget-parked and memo-skipped partitions do not.
+func TestTargetedPassModuleSourceRetractionGatesOnHasAnchorsAndExcludesParked(t *testing.T) {
+	t.Run("no_anchors_skips_retraction", func(t *testing.T) {
+		database := newProbeDB()
+		database.emptyCatalog = true
+		store := newProbeStore(database, 1)
+		database.setPass(1)
+		if _, err := store.RunDeferredRelationshipMaintenanceForPartitions(
+			context.Background(), nil, nil, probeOwed(0),
+		); err != nil {
+			t.Fatalf("RunDeferredRelationshipMaintenanceForPartitions() error = %v", err)
+		}
+		if got := database.moduleSourceRetracts[1]; len(got) != 0 {
+			t.Fatalf("no-anchor pass moduleSourceRetracts = %v, want none", got)
+		}
+	})
+
+	t.Run("anchors_retract_loaded_and_exclude_parked_and_memo_hit", func(t *testing.T) {
+		database := newProbeDB()
+		database.seedOwed(probePartition(0))
+		database.seedOwed(probePartition(1))
+		database.factLoadErrByScope[probeScope(0)] = fmt.Errorf(
+			"partition %s/%s: %w", probeScope(0), probeGen(0), backfill.ErrRelationshipFactLoadBudgetExceeded,
+		)
+		store := newProbeStore(database, 1)
+		database.setPass(1)
+		_, err := store.RunDeferredRelationshipMaintenanceForPartitions(
+			context.Background(), nil, nil, probeOwed(0, 1),
+		)
+		if !errors.Is(err, targeted.ErrTargetedMaintenanceFactLoadBudgetExceeded) {
+			t.Fatalf("err = %v, want ErrTargetedMaintenanceFactLoadBudgetExceeded", err)
+		}
+		retracts := make(map[string]bool, len(database.moduleSourceRetracts[1]))
+		for _, pair := range database.moduleSourceRetracts[1] {
+			retracts[pair] = true
+		}
+		if retracts["gen-00|repo-00"] {
+			t.Fatalf("parked partition gen-00|repo-00 must not retract module-source evidence: %v", database.moduleSourceRetracts[1])
+		}
+		for _, want := range []string{"gen-01|repo-01", "gen-02|repo-02"} {
+			if !retracts[want] {
+				t.Fatalf("loaded partition %s missing from moduleSourceRetracts = %v", want, database.moduleSourceRetracts[1])
+			}
+		}
+
+		// Pass 2: all partitions already have matching memos written in pass 1
+		// (except parked partition 0, which we keep healthy now to prove memo
+		// hits on siblings stay untouched while freshly loaded partition 0
+		// retracts).
+		delete(database.factLoadErrByScope, probeScope(0))
+		database.setPass(2)
+		if _, err := store.RunDeferredRelationshipMaintenanceForPartitions(
+			context.Background(), nil, nil, probeOwed(0),
+		); err != nil {
+			t.Fatalf("pass 2 error = %v", err)
+		}
+		pass2 := make(map[string]bool, len(database.moduleSourceRetracts[2]))
+		for _, pair := range database.moduleSourceRetracts[2] {
+			pass2[pair] = true
+		}
+		if !pass2["gen-00|repo-00"] {
+			t.Fatalf("pass 2 freshly loaded gen-00|repo-00 missing from moduleSourceRetracts = %v", database.moduleSourceRetracts[2])
+		}
+		if pass2["gen-01|repo-01"] {
+			t.Fatalf("pass 2 memo-hit gen-01|repo-01 must not retract module-source evidence: %v", database.moduleSourceRetracts[2])
+		}
+	})
+}
