@@ -16,6 +16,7 @@ import (
 	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/status/changedsince"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
@@ -93,7 +94,7 @@ func (w *serviceCatalogFenceNoopCorrelationWriter) WriteServiceCatalogCorrelatio
 
 // unfencedAsFencedLoader reproduces the pre-#7258 handler read: the unfenced
 // by-repos read, always reported complete. It is the negative control only.
-type unfencedAsFencedLoader struct{ store *RelationshipStore }
+type unfencedAsFencedLoader struct{ store *pgrel.RelationshipStore }
 
 func (l unfencedAsFencedLoader) GetResolvedRelationshipsForReposWithCorpusFence(
 	ctx context.Context,
@@ -157,7 +158,7 @@ func newServiceCatalogFenceHarness(t *testing.T, prefix string, unfenced bool) s
 	seedServiceCatalogFenceScope(t, ctx, db, "scope-checkout", "gen-checkout-1", "repo-deploy", "DEPLOYS_FROM")
 	seedServiceCatalogFenceScope(t, ctx, db, "scope-infra", "gen-infra-1", "repo-infra", "DISCOVERS_CONFIG_IN")
 
-	store := NewRelationshipStore(SQLDB{DB: db})
+	store := pgrel.NewRelationshipStore(SQLDB{DB: db})
 	var loader servicecatalog.CorpusFencedResolvedRelationshipLoader = store
 	if unfenced {
 		loader = unfencedAsFencedLoader{store: store}

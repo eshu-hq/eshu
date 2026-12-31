@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 )
 
 //eshu:readiness live-postgres-readiness
@@ -54,7 +54,7 @@ func TestNarrowedWaitCutKeyRacesActivationLive(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := postgres.NewRelationshipStore(postgres.SQLDB{DB: db}).ActivateResolutionGeneration(ctx, "gen-"+id, id); err != nil {
+			if err := pgrel.NewRelationshipStore(postgres.SQLDB{DB: db}).ActivateResolutionGeneration(ctx, "gen-"+id, id); err != nil {
 				errs <- fmt.Errorf("activate %s: %w", id, err)
 			}
 		}()

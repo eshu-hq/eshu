@@ -264,7 +264,7 @@ ifa_deployable_unit_release_admission_decisions_lock() {
 # active scope holds the corpus fence (a current generation row that is not
 # active, or a missing row with live deployment_mapping work). It mirrors
 # incompleteScopeRelationshipGenerationsPredicate
-# (go/internal/storage/postgres/relationship_schema.go).
+# (go/internal/storage/postgres/relationship/schema.go).
 #
 # It runs after the before-reducer starts, not before: that reducer's own
 # deployment_mapping work is what activates the generation (run 36125876678:

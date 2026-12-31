@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -350,7 +351,7 @@ func verifyWave2PartitionedPlans(t *testing.T, ctx context.Context, db *sql.DB) 
 		},
 		{
 			name:           "relationship_backstop_latest_producer_identity",
-			query:          latestProducerIdentityActivationAtSQL,
+			query:          pgrel.LatestProducerIdentityActivationAtSQL,
 			args:           nil,
 			wantLeaves:     []string{"fact_records_cloud_infra", "fact_records_code", "fact_records_kubernetes_runtime"},
 			wantFullLeaves: 8,
@@ -426,7 +427,7 @@ func verifyWave2PartitionedPlans(t *testing.T, ctx context.Context, db *sql.DB) 
 		t.Fatalf("ListArgoCDGeneratorConfigFactRecordsFirstPageQuery rows = %d, want 1", cfgCount)
 	}
 	var actAt sql.NullTime
-	if err := db.QueryRowContext(ctx, latestProducerIdentityActivationAtSQL).Scan(&actAt); err != nil {
+	if err := db.QueryRowContext(ctx, pgrel.LatestProducerIdentityActivationAtSQL).Scan(&actAt); err != nil {
 		t.Fatalf("latestProducerIdentityActivationAtSQL: %v", err)
 	}
 	if !actAt.Valid {
@@ -475,7 +476,7 @@ func verifyWave2NullableVisibility(t *testing.T, ctx context.Context, db *sql.DB
 	}
 
 	var actAt sql.NullTime
-	if err := db.QueryRowContext(ctx, latestProducerIdentityActivationAtSQL).Scan(&actAt); err != nil {
+	if err := db.QueryRowContext(ctx, pgrel.LatestProducerIdentityActivationAtSQL).Scan(&actAt); err != nil {
 		t.Fatalf("nullable backstop: %v", err)
 	}
 	if !actAt.Valid {

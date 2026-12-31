@@ -549,12 +549,6 @@ func (r *waitingWakeCountRows) Scan(dest ...any) error {
 	return nil
 }
 
-type zeroRowsResult struct{}
-
-func (zeroRowsResult) LastInsertId() (int64, error) { return 0, nil }
-
-func (zeroRowsResult) RowsAffected() (int64, error) { return 0, nil }
-
 type ackFanoutProbeConn struct{ *sql.Conn }
 
 func (c ackFanoutProbeConn) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {

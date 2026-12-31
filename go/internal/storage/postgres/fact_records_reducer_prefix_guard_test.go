@@ -45,6 +45,7 @@ var factRecordsInsertSites = map[string]string{
 	"internal/reducer/facts/write/single_insert.go":                "reducer writer helper: single-row insert; kinds are set by each writer and type-checked below",
 	"internal/reducer/search/documents/writer_queries.go":          "search-document writer's own unnest insert; kind is EshuSearchDocumentFactKind, type-checked below",
 	"internal/storage/postgres/testfixtures/deferred_partition.go": "test fixture seeding; not linked into any runtime binary",
+	"internal/storage/postgres/testfixtures/owned_resolver.go":     "test fixture seeding; not linked into any runtime binary",
 	"internal/storage/postgres/testfixtures/targeted_pair.go":      "test fixture seeding; not linked into any runtime binary",
 }
 

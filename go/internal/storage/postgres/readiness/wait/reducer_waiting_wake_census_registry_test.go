@@ -78,11 +78,11 @@ var waitingWakeCensusRegistry = map[string]wakeCensusEntry{
 	},
 
 	// --- relationship_generation_active (coarse + narrowed, #11250) ---
-	"relationship_store_resolved.go:activateWithConsumerWake": {
+	"relationship/resolved.go:activateWithConsumerWake": {
 		class:  wakeCensusInTxRewoken,
 		rewake: "wakeRelationshipActivationWaitsAfterCommit",
 	},
-	"relationship_store_resolved.go:wakeRelationshipActivationWaitsAfterCommitWithin": {
+	"relationship/resolved.go:wakeRelationshipActivationWaitsAfterCommitWithin": {
 		class:  wakeCensusPostCommit,
 		reason: "the relationship-activation post-commit re-wake itself: runs on s.database pool after tx.Commit returned nil",
 	},
@@ -113,7 +113,7 @@ var waitingWakeCensusRegistry = map[string]wakeCensusEntry{
 	"queue/reducer/producer_terminal.go:WakeProducerTerminalAfterAck":              {class: wakeCensusForwarder},
 	"queue/reducer/producer_terminal.go:wakeProducerTerminalAfterAckWithPlan":      {class: wakeCensusForwarder},
 	"supply/winners/keyed_apply.go:wakeWinnersWaits":                               {class: wakeCensusForwarder},
-	"relationship_store_resolved.go:lockAndWake":                                   {class: wakeCensusForwarder},
+	"relationship/resolved.go:lockAndWake":                                         {class: wakeCensusForwarder},
 	"queue/reducer/phase_exact.go:WakeExactPhaseWaits":                             {class: wakeCensusForwarder},
 
 	// --- Non-provider sites (parker re-check & slow audit) ---
@@ -138,7 +138,7 @@ func TestWaitingWakeCensus(t *testing.T) {
 	// strip that prefix back off the parsed keys to keep the registry keys
 	// (paths relative to the postgres root) unchanged.
 	pgRoot := filepath.Join("..", "..")
-	raw := wakeCensusParseSources(t, pgRoot, filepath.Join(pgRoot, "phase"), filepath.Join(pgRoot, "queue", "projector"), filepath.Join(pgRoot, "queue", "reducer"), filepath.Join(pgRoot, "supply", "winners"))
+	raw := wakeCensusParseSources(t, pgRoot, filepath.Join(pgRoot, "phase"), filepath.Join(pgRoot, "queue", "projector"), filepath.Join(pgRoot, "queue", "reducer"), filepath.Join(pgRoot, "relationship"), filepath.Join(pgRoot, "supply", "winners"))
 	files := make(map[string]*ast.File, len(raw))
 	for path, file := range raw {
 		files[strings.TrimPrefix(path, "../../")] = file

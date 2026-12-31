@@ -63,7 +63,8 @@ class PostgresScheduledEnvsTests(unittest.TestCase):
         self.assertNotIn("liveness_ingestion", ENVS.GROUP_EXTRA_ENVS)
         fanout_envs = dict(ENVS.GROUP_EXTRA_ENVS["fanout_ingestion"])
         self.assertIn("eshu_fanout_ingestion_scheduled", fanout_envs["ESHU_CORRELATION_REOPEN_COST_PROOF_DSN"])
-        for group in ("readiness_a_ingestion", "readiness_b_ingestion"):
+        for group in ("readiness_a_ingestion", "readiness_b_ingestion",
+                      "readiness_a_ownedpackage", "readiness_a_relationship"):
             envs = dict(ENVS.GROUP_EXTRA_ENVS[group])
             self.assertEqual(envs["ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE"], "'1'")
             self.assertIn(f"eshu_{group}_scheduled", envs["ESHU_POSTGRES_DSN"])

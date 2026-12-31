@@ -19,6 +19,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 )
 
 // TestDeployableUnitGapAdmittedAnchorIndexLifecycleAndSeekLive proves
@@ -118,7 +119,7 @@ FROM generate_series(1, $3) AS i`,
 		t.Fatalf("analyze admission_decisions: %v", err)
 	}
 
-	store := NewRelationshipStore(SQLDB{DB: db})
+	store := pgrel.NewRelationshipStore(SQLDB{DB: db})
 	assertGapAdmittedAnchorSeek(ctx, t, db, store, indexName, true, anchors)
 
 	// Rollback from a populated, previously-indexed store.
@@ -144,7 +145,7 @@ func assertGapAdmittedAnchorSeek(
 	ctx context.Context,
 	t *testing.T,
 	db *sql.DB,
-	store *RelationshipStore,
+	store *pgrel.RelationshipStore,
 	indexName string,
 	wantIndex bool,
 	wantAnchors int,

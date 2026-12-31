@@ -396,7 +396,7 @@
 // config_state_drift_repo_reopen_pending (migration 535, #12248 Wave 2A), which the catch-up
 // sweep claims and retries with backoff so an idle repository's failed reopen still converges.
 //
-// RelationshipStore.GetResolvedRelationshipsForReposWithCorpusFence fuses the
+// relationship.RelationshipStore.GetResolvedRelationshipsForReposWithCorpusFence fuses the
 // corpus-completeness fence and the by-repos resolved read into one statement
 // (a MATERIALIZED fence CTE LEFT JOINed to the read), so the verdict and the
 // rows share one READ COMMITTED snapshot (#6740).
@@ -407,8 +407,8 @@
 // partitions and returning typed outcomes (published, not_active, inapplicable,
 // retry). aws_cloud_runtime_drift, container_image_identity, and both
 // kubernetes correlation/topology reopens use changed-evidence gates (#12231
-// epochs). RelationshipBackstopStore drives
-// backstop.Runner, and RelationshipStore exposes
+// epochs). relationship.RelationshipBackstopStore drives
+// backstop.Runner, and relationship.RelationshipStore exposes
 // ListPriorActiveResolvedReposForScope so CrossRepoRelationshipHandler wakes
 // both newly resolved and retracted target repos after activation commit.
 //

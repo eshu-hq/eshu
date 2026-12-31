@@ -297,6 +297,58 @@ runs:
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
+    - name: Create fresh readiness A ownedpackage database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_readiness_a_ownedpackage_scheduled'
+    - name: Run readiness A ownedpackage proofs
+      working-directory: go
+      env:
+        ESHU_REDUCER_FAIRNESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_a_ownedpackage_scheduled?sslmode=disable
+        ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE: '1'
+        ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_a_ownedpackage_scheduled?sslmode=disable
+        ESHU_DEFERRED_PARTITION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_a_ownedpackage_scheduled?sslmode=disable
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group readiness_a_ownedpackage)"
+        go test -json -race -count=1 -timeout=12m ./internal/storage/postgres/ownedpackage -run "${selector}" | tee "${RUNNER_TEMP}/readiness_a_ownedpackage.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/readiness_a_ownedpackage.jsonl" --group readiness_a_ownedpackage
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+    - name: Create fresh readiness A relationship database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_readiness_a_relationship_scheduled'
+    - name: Run readiness A relationship proofs
+      working-directory: go
+      env:
+        ESHU_REDUCER_FAIRNESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_a_relationship_scheduled?sslmode=disable
+        ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE: '1'
+        ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_a_relationship_scheduled?sslmode=disable
+        ESHU_DEFERRED_PARTITION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_a_relationship_scheduled?sslmode=disable
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group readiness_a_relationship)"
+        go test -json -race -count=1 -timeout=12m ./internal/storage/postgres/relationship -run "${selector}" | tee "${RUNNER_TEMP}/readiness_a_relationship.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/readiness_a_relationship.jsonl" --group readiness_a_relationship
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
     - name: Upload readiness proof streams
       if: always()
       uses: actions/upload-artifact@v7
@@ -314,5 +366,7 @@ runs:
           ${{ runner.temp }}/readiness_b_supply_winners.jsonl
           ${{ runner.temp }}/readiness_a_ingestion.jsonl
           ${{ runner.temp }}/readiness_b_ingestion.jsonl
+          ${{ runner.temp }}/readiness_a_ownedpackage.jsonl
+          ${{ runner.temp }}/readiness_a_relationship.jsonl
         if-no-files-found: error
         retention-days: 14

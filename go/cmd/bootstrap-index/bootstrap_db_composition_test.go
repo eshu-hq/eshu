@@ -129,3 +129,19 @@ func TestOpenBootstrapDBHandsTheLockTheFenceTheWriterPoolHookUses(t *testing.T) 
 		t.Fatalf("lock fence = %p, writer pool hook fence = %p: the birth fence would never arm", lockOptions.Fence, captured.Fence)
 	}
 }
+
+func TestBootstrapRelationshipStoreWiringEmptyReposNoOp(t *testing.T) {
+	t.Parallel()
+
+	observer := bootstrapRetiredRepositoryObserver(&countingBootstrapDB{})
+	if observer == nil {
+		t.Fatal("bootstrapRetiredRepositoryObserver() returned nil")
+	}
+	if err := observer(context.Background(), nil); err != nil {
+		t.Fatalf("observer(empty) error = %v, want nil", err)
+	}
+	reconciler := newDeployableUnitGapReconciler(&countingBootstrapDB{}, nil)
+	if reconciler == nil || reconciler.listAnchors == nil || reconciler.invalidate == nil {
+		t.Fatal("newDeployableUnitGapReconciler() did not bind relationship store callbacks")
+	}
+}

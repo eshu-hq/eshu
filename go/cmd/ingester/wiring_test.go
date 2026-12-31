@@ -438,3 +438,15 @@ func TestBuildIngesterCollectorServiceThreadsWebhookLeaseKnobs(t *testing.T) {
 		t.Fatalf("MaxClaimAttempts = %d, want 5", selector.MaxClaimAttempts)
 	}
 }
+
+func TestIngesterRetiredRepositoryObserverEmptyReposNoOp(t *testing.T) {
+	t.Parallel()
+
+	observer := ingesterRetiredRepositoryObserver(postgres.SQLDB{})
+	if observer == nil {
+		t.Fatal("ingesterRetiredRepositoryObserver() returned nil")
+	}
+	if err := observer(context.Background(), nil); err != nil {
+		t.Fatalf("observer(empty) error = %v, want nil", err)
+	}
+}

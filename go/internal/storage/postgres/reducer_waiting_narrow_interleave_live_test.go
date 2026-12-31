@@ -8,6 +8,8 @@ import (
 	"database/sql"
 	"testing"
 	"time"
+
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 )
 
 //eshu:readiness live-postgres-readiness
@@ -70,10 +72,7 @@ func runParkDuringActivation(t *testing.T, holderScope, holderGen, waiterScope, 
 	ctx := context.Background()
 	database, _ := openNarrowFenceDB(t, ctx)
 	at := time.Now().UTC().Truncate(time.Microsecond)
-	store := NewRelationshipStore(SQLDB{DB: database})
-	// The wake statement blocks on the decoy for as long as the test needs on a
-	// loaded host; the default lock timeout would abort the activation.
-	store.activationLockTimeout = 60 * time.Second
+	store := pgrel.NewRelationshipStore(SQLDB{DB: database}).WithActivationLockTimeout(60 * time.Second)
 
 	if waiterScope != holderScope {
 		status := "pending"

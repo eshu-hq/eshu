@@ -15,6 +15,7 @@ import (
 	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 	"github.com/eshu-hq/eshu/go/internal/testutil/repodepfixture"
 )
 
@@ -109,7 +110,7 @@ func runRelationshipFamilyLocalBinaryProof(t *testing.T) {
 		name string
 		ddl  string
 	}{
-		{"relationship evidence", relationshipSchemaSQL},
+		{"relationship evidence", pgrel.RelationshipSchemaSQL()},
 		{"phase state", graphProjectionPhaseStateSchemaSQL},
 		{"partition memo", backfill.DeferredBackfillPartitionMemoSchemaSQL()},
 		{"argocd manifest scope index", argoDDL},
@@ -360,7 +361,7 @@ func loadRelationshipFamilyBinaryProofEvidence(
 	for _, repository := range repositories {
 		generations[repository.GenerationID] = struct{}{}
 	}
-	store := NewRelationshipStore(SQLDB{DB: db})
+	store := pgrel.NewRelationshipStore(SQLDB{DB: db})
 	var result []relationships.EvidenceFact
 	for generationID := range generations {
 		evidence, err := store.ListEvidenceFacts(ctx, generationID)

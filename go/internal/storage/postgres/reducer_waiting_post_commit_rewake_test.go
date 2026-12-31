@@ -58,56 +58,6 @@ func (d *postCommitRewakeRecordingDB) QueryContext(ctx context.Context, query st
 	return &waitingWakeCountRows{reopened: reopened, cleared: reopened}, nil
 }
 
-// TestRelationshipActivationPostCommitWakeSurvivesCancelAndContinuesOnError
-// pins the #11250 relationship-activation post-commit re-wake: detached from
-// caller cancel, runs both coarse and narrowed wakes, continues to narrowed
-// even if coarse errors, and bounds timeout.
-func TestRelationshipActivationPostCommitWakeSurvivesCancelAndContinuesOnError(t *testing.T) {
-	t.Parallel()
-	if RelationshipActivationPostCommitWakeTimeout <= 0 || RelationshipActivationPostCommitWakeTimeout >= reducerqueue.DefaultWaitingAuditInterval {
-		t.Fatalf("RelationshipActivationPostCommitWakeTimeout = %v, want (0, %v)",
-			RelationshipActivationPostCommitWakeTimeout, reducerqueue.DefaultWaitingAuditInterval)
-	}
-
-	t.Run("survives cancel and runs both wakes", func(t *testing.T) {
-		t.Parallel()
-		ctx, cancel := context.WithCancel(context.Background())
-		cancel()
-		fake := &postCommitRewakeRecordingDB{failOnIndex: -1, reopened: 1}
-		store := NewRelationshipStore(fake)
-		store.wakeRelationshipActivationWaitsAfterCommit(ctx, "scope-1", "gen-1")
-		if len(fake.queries) != 2 ||
-			fake.queries[0] != reducerqueue.ReopenWaitingRowsQuery ||
-			fake.queries[1] != reducerqueue.WakeNarrowedCorpusWaitsForScopeQuery {
-			t.Fatalf("queries = %d (%q), want coarse then narrowed", len(fake.queries), fake.queries)
-		}
-		for i := range fake.queries {
-			if !fake.sawDeadline[i] || fake.sawCtxErr[i] != nil {
-				t.Fatalf("query %d deadline=%v ctxErr=%v, want live bounded ctx", i, fake.sawDeadline[i], fake.sawCtxErr[i])
-			}
-		}
-	})
-
-	t.Run("coarse error still runs narrowed wake", func(t *testing.T) {
-		t.Parallel()
-		fake := &postCommitRewakeRecordingDB{failOnIndex: 0, reopened: 1}
-		instruments, reader := newEnqueueInstruments(t)
-		store := NewRelationshipStore(fake).WithInstruments(instruments)
-		store.wakeRelationshipActivationWaitsAfterCommit(context.Background(), "scope-1", "gen-1")
-		if len(fake.queries) != 2 {
-			t.Fatalf("queries = %d, want 2 (narrowed must run even after coarse error)", len(fake.queries))
-		}
-		var rm metricdata.ResourceMetrics
-		if err := reader.Collect(context.Background(), &rm); err != nil {
-			t.Fatalf("collect metrics: %v", err)
-		}
-		assertCounterPresentWithLabels(t, rm, "eshu_dp_reducer_waiting_wake_total",
-			map[string]string{telemetry.MetricDimensionWaitingWakeSite: telemetry.WaitingWakeSiteRelationshipPostCommit, "outcome": telemetry.WaitingWakeOutcomeError})
-		assertCounterPresentWithLabels(t, rm, "eshu_dp_reducer_waiting_wake_total",
-			map[string]string{telemetry.MetricDimensionWaitingWakeSite: telemetry.WaitingWakeSiteRelationshipPostCommit, "outcome": telemetry.WaitingWakeOutcomeReopened})
-	})
-}
-
 // TestPhaseWaitsPostCommitWakeRunsCoarseAndExactSurvivesCancel pins the #11250
 // coarse+exact post-commit phase re-wake: detached, bounded, runs both coarse
 // and exact wakes for enrolled rows, and continues to exact even if coarse

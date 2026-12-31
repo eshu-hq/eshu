@@ -12,7 +12,6 @@ import (
 
 	pgphase "github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
 
-	"github.com/eshu-hq/eshu/go/internal/facts"
 	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory/group"
 
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
@@ -20,7 +19,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
-	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 	crossrepo "github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
@@ -214,82 +212,6 @@ INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, freshness_
 VALUES ($1, $2, 'snapshot', 'x', $3, $3, $4, $3, NULL, '{}'::jsonb)`, genID, scopeID, at, status); err != nil {
 		t.Fatalf("seed generation %s: %v", genID, err)
 	}
-}
-
-type ownGateConsumer struct {
-	domain reducercontract.Domain
-	class  string
-	run    func(context.Context, reducercontract.Intent) error
-}
-
-func ownGateConsumers(db *sql.DB) []ownGateConsumer {
-	store := NewRelationshipStore(SQLDB{DB: db})
-	active := NewRelationshipGenerationActiveLookup(store)
-	producer := NewResolutionProducerLookup(SQLDB{DB: db})
-	duc := correlation.DeployableUnitCorrelationHandler{
-		FactLoader: producerTerminalFactLoader{}, ResolvedLoader: store,
-		ResolutionActiveLookup: active, ResolutionProducerLookup: producer,
-	}
-	wm := correlation.CorrelatedWorkloadProjectionInputLoader{
-		FactLoader: producerTerminalFactLoader{}, ResolvedLoader: store,
-		ResolutionActiveLookup: active, ResolutionProducerLookup: producer,
-	}
-	return []ownGateConsumer{
-		{
-			domain: reducer.DomainDeployableUnitCorrelation,
-			class:  crossrepo.DeployableUnitCorrelationProducerDeadLetteredFailureClass,
-			run: func(ctx context.Context, intent reducercontract.Intent) error {
-				_, err := duc.Handle(ctx, intent)
-				return err
-			},
-		},
-		{
-			domain: reducer.DomainWorkloadMaterialization,
-			class:  crossrepo.WorkloadMaterializationProducerDeadLetteredFailureClass,
-			run: func(ctx context.Context, intent reducercontract.Intent) error {
-				_, err := wm.LoadWorkloadProjectionScopeInputs(ctx, intent)
-				return err
-			},
-		},
-	}
-}
-
-func consumerFor(db *sql.DB, domain reducercontract.Domain) ownGateConsumer {
-	for _, consumer := range ownGateConsumers(db) {
-		if consumer.domain == domain {
-			return consumer
-		}
-	}
-	panic("unknown own-gate consumer " + string(domain))
-}
-
-type producerTerminalFactLoader struct{}
-
-func (producerTerminalFactLoader) ListFacts(context.Context, string, string) ([]facts.Envelope, error) {
-	now := time.Now().UTC()
-	return []facts.Envelope{
-		{
-			FactID: "fact-repo", FactKind: "repository", ObservedAt: now,
-			Payload: map[string]any{"graph_id": "repo-edge-api", "name": "edge-api"},
-		},
-		{FactID: "fact-file", FactKind: "file", ObservedAt: now, Payload: map[string]any{
-			"repo_id": "repo-edge-api", "language": "dockerfile", "relative_path": "Dockerfile",
-			"parsed_file_data": map[string]any{"dockerfile_stages": []any{map[string]any{"name": "runtime"}}},
-		}},
-	}, nil
-}
-
-func readProducerTerminalRow(t *testing.T, ctx context.Context, db *sql.DB, id string) (string, string, string, int, time.Time) {
-	t.Helper()
-	var status string
-	var class, message sql.NullString
-	var attempts int
-	var visible sql.NullTime
-	if err := db.QueryRowContext(ctx, `SELECT status, failure_class, failure_message, attempt_count, visible_at
-FROM fact_work_items WHERE work_item_id = $1`, id).Scan(&status, &class, &message, &attempts, &visible); err != nil {
-		t.Fatalf("read %s: %v", id, err)
-	}
-	return status, class.String, message.String, attempts, visible.Time
 }
 
 func seedFailureEvidenceScope(t *testing.T, ctx context.Context, db *sql.DB, scopeID, generationID string) {

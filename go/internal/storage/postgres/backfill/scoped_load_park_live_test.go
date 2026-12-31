@@ -25,6 +25,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
@@ -240,7 +241,7 @@ func TestPerPartitionParkPublishesHealthySiblingsLive(t *testing.T) {
 	store.LoadCatalog = backfill.LoadRepositoryCatalog
 	store.LoadTerraformRemoteState = tfstate.PostgresTerraformBackendQuery{DB: wrapped}.LoadTerraformRemoteStateIndex
 	store.NewEvidenceStore = func(tx db.Transaction) backfill.EvidenceStore {
-		return postgres.NewRelationshipStore(tx)
+		return pgrel.NewRelationshipStore(tx)
 	}
 	store.NewPhaseStore = func(tx db.Transaction) backfill.PhaseStore {
 		return phase.NewTxGraphProjectionPhaseStateStore(tx)

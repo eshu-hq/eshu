@@ -10,8 +10,8 @@ import (
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 )
 
 // deployableUnitGapReader counts incident CORRELATES_DEPLOYABLE_UNIT edges
@@ -93,7 +93,7 @@ type deployableUnitGapReconciler struct {
 // newDeployableUnitGapReconciler binds the gap reconciliation to the
 // maintenance pass's Postgres handle and graph reader.
 func newDeployableUnitGapReconciler(database bootstrapDB, reader *deployableUnitGapReader) *deployableUnitGapReconciler {
-	store := postgres.NewRelationshipStore(database)
+	store := pgrel.NewRelationshipStore(database)
 	return &deployableUnitGapReconciler{
 		listAnchors: store.ListAllDeployableUnitAdmittedAnchorRepos,
 		countEdges:  reader,

@@ -63,6 +63,8 @@ PACKAGES = {
     "fanout_ingestion": "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion",
     "readiness_a_ingestion": "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion",
     "readiness_b_ingestion": "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion",
+    "readiness_a_ownedpackage": "github.com/eshu-hq/eshu/go/internal/storage/postgres/ownedpackage",
+    "readiness_a_relationship": "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship",
 }
 
 # #9488: the families that test ./internal/storage/postgres itself, outside
@@ -79,7 +81,8 @@ READINESS_GROUPS = ("readiness_a", "readiness_b", "readiness_c",
                     "readiness_a_queue", "readiness_b_queue",
                     "readiness_a_generation", "readiness_b_generation",
                     "readiness_b_facts_impact", "readiness_b_supply_winners",
-                    "readiness_a_ingestion", "readiness_b_ingestion")
+                    "readiness_a_ingestion", "readiness_b_ingestion",
+                    "readiness_a_ownedpackage", "readiness_a_relationship")
 
 
 def readiness_envs(database: str) -> tuple[tuple[str, str], ...]:
@@ -113,6 +116,8 @@ DSNS = {
     "fanout_ingestion": "ESHU_POSTGRES_DSN",
     "readiness_a_ingestion": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
     "readiness_b_ingestion": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
+    "readiness_a_ownedpackage": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
+    "readiness_a_relationship": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
     "claim": "ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN",
     "liveness": "ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN",
     "fanout": "ESHU_POSTGRES_DSN",
@@ -181,6 +186,8 @@ DATABASES = {
     "fanout_ingestion": "eshu_fanout_ingestion_scheduled",
     "readiness_a_ingestion": "eshu_readiness_a_ingestion_scheduled",
     "readiness_b_ingestion": "eshu_readiness_b_ingestion_scheduled",
+    "readiness_a_ownedpackage": "eshu_readiness_a_ownedpackage_scheduled",
+    "readiness_a_relationship": "eshu_readiness_a_relationship_scheduled",
     "claim": "eshu_claim_scheduled",
     "liveness": "eshu_liveness_scheduled",
     "fanout": "eshu_fanout_scheduled",
@@ -258,13 +265,16 @@ GROUP_LABELS = {
     "readiness_b_facts_impact": "readiness B facts impact", "readiness_b_supply_winners": "readiness B supply winners",
     "liveness_ingestion": "liveness ingestion", "fanout_ingestion": "fanout ingestion",
     "readiness_a_ingestion": "readiness A ingestion", "readiness_b_ingestion": "readiness B ingestion",
+    "readiness_a_ownedpackage": "readiness A ownedpackage",
+    "readiness_a_relationship": "readiness A relationship",
 }
 QUEUE_GROUP_TIMEOUTS = {"claim_projector": "15m", "ack_family_reducer": "10m",
                         "fanout_ingestion": "15m",
                         "readiness_a_queue": "12m", "readiness_b_queue": "12m",
                         "readiness_a_generation": "12m", "readiness_b_generation": "12m",
                         "readiness_b_facts_impact": "12m", "readiness_b_supply_winners": "12m",
-                        "readiness_a_ingestion": "12m", "readiness_b_ingestion": "12m"}
+                        "readiness_a_ingestion": "12m", "readiness_b_ingestion": "12m",
+                        "readiness_a_ownedpackage": "12m", "readiness_a_relationship": "12m"}
 QUEUE_ACK_STEPS = ("Create fresh ACK reducer queue database",
                    "Run ACK reducer queue proofs", "Upload ACK reducer queue proof stream")
 QUEUE_STORAGE_STEPS = (
@@ -284,7 +294,9 @@ GENERATION_READINESS_STEPS = (
     "Create fresh readiness B facts impact database", "Run readiness B facts impact proofs",
     "Create fresh readiness B supply winners database", "Run readiness B supply winners proofs",
     "Create fresh readiness A ingestion database", "Run readiness A ingestion proofs",
-    "Create fresh readiness B ingestion database", "Run readiness B ingestion proofs")
+    "Create fresh readiness B ingestion database", "Run readiness B ingestion proofs",
+    "Create fresh readiness A ownedpackage database", "Run readiness A ownedpackage proofs",
+    "Create fresh readiness A relationship database", "Run readiness A relationship proofs")
 
 MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "completion": (1, 1),
@@ -311,6 +323,8 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "fanout_ingestion": (2, 2),
     "readiness_a_ingestion": (1, 2),
     "readiness_b_ingestion": (5, 6),
+    "readiness_a_ownedpackage": (1, 1),
+    "readiness_a_relationship": (2, 7),
     "claim": (13, 36),
     "liveness": (1, 2),
     "fanout": (3, 3),

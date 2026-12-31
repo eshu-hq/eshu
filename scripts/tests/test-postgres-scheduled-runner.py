@@ -423,28 +423,16 @@ class ScheduledRunnerTest(unittest.TestCase):
             ack_stream.write_text(saved_ack)
             (bundle / "disposable_storage.jsonl").unlink()
             with self.assertRaisesRegex(ValueError, "missing.*disposable_storage"):
-                MODULE.verify_proof_bundle(
-                    bundle, inventory, allow_local_simulation=True
-                )
+                MODULE.verify_proof_bundle(bundle, inventory, allow_local_simulation=True)
             (bundle / "disposable_storage.jsonl").write_text("not-json\n")
             with self.assertRaisesRegex(ValueError, "event.*disposable_storage"):
-                MODULE.verify_proof_bundle(
-                    bundle, inventory, allow_local_simulation=True
-                )
-            (bundle / "manifest.json").write_text(
-                json.dumps({**manifest, "inventory_sha256": "0" * 64})
-            )
+                MODULE.verify_proof_bundle(bundle, inventory, allow_local_simulation=True)
+            (bundle / "manifest.json").write_text(json.dumps({**manifest, "inventory_sha256": "0" * 64}))
             with self.assertRaisesRegex(ValueError, "inventory"):
-                MODULE.verify_proof_bundle(
-                    bundle, inventory, allow_local_simulation=True
-                )
-            (bundle / "manifest.json").write_text(
-                json.dumps({**manifest, "source_sha256": "0" * 64})
-            )
+                MODULE.verify_proof_bundle(bundle, inventory, allow_local_simulation=True)
+            (bundle / "manifest.json").write_text(json.dumps({**manifest, "source_sha256": "0" * 64}))
             with self.assertRaisesRegex(ValueError, "source checksum"):
-                MODULE.verify_proof_bundle(
-                    bundle, inventory, allow_local_simulation=True
-                )
+                MODULE.verify_proof_bundle(bundle, inventory, allow_local_simulation=True)
 
     def test_hosted_bundle_matches_github_run_metadata(self) -> None:
         inventory = MODULE.load_inventory()
@@ -485,6 +473,26 @@ class ScheduledRunnerTest(unittest.TestCase):
         self.assertEqual(MODULE.GROUP_TIMEOUTS.get("fanout_ingestion"), "15m")
         sel = MODULE.group_selector(MODULE.load_inventory(), "fanout_ingestion")
         self.assertIn("TestCorrelationReopenPerDrainCostProof", sel)
+
+    def test_readiness_a_ownedpackage_and_relationship_fragments(self) -> None:
+        inventory = MODULE.load_inventory()
+        MODULE.verify_inventory(ROOT, inventory)
+        for group, expected_path, expected_test in (
+            (
+                "readiness_a_ownedpackage",
+                "go/internal/storage/postgres/ownedpackage/targets_domain_family_live_test.go",
+                "TestOwnedPackageTargetsDomainFamilyPruningLive",
+            ),
+            (
+                "readiness_a_relationship",
+                "go/internal/storage/postgres/relationship/backstop_live_test.go",
+                "TestOption2ABackstopSteadyStateZeroProbeZeroReopenAndZeroIdleLeasesLive",
+            ),
+        ):
+            with self.subTest(group=group):
+                self.assertEqual(inventory[expected_path]["group"], group)
+                sel = MODULE.group_selector(inventory, group)
+                self.assertIn(expected_test, sel)
 
 
 if __name__ == "__main__":

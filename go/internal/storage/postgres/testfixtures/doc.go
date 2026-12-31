@@ -10,7 +10,8 @@
 // the proven twins — byte-identical, or differing only in package
 // qualification — behind one exported spelling (#7648): catalog scope
 // and generation builders, the fact channel, the disposable proof DSN,
-// scope seeders, the activation obligation live-proof helpers, and the
-// live *sql.DB adapter the subpackage live proofs share.
+// scope seeders, the activation obligation live-proof helpers, the
+// owned-package resolver differential fixture, and the live *sql.DB
+// adapter the subpackage live proofs share.
 // Test-only: no production code may import this package.
 package testfixtures

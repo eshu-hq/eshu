@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
@@ -65,7 +65,7 @@ func TestOwnGateWaitsThroughRefinalizeReResolutionLive(t *testing.T) {
 	setWakeRow(t, ctx, db, dmID, "succeeded", "", 1)
 	setWakeRow(t, ctx, db, wmID, "retrying", correlation.WorkloadMaterializationResolutionNotReadyFailureClass, 1)
 	setWakeRow(t, ctx, db, ducID, "dead_letter", crossrepo.DeployableUnitCorrelationProducerDeadLetteredFailureClass, 3)
-	store := postgres.NewRelationshipStore(postgres.SQLDB{DB: db})
+	store := pgrel.NewRelationshipStore(postgres.SQLDB{DB: db})
 	if err := store.ActivateResolutionGeneration(ctx, gen, scope); err != nil {
 		t.Fatalf("seed the active relationship generation: %v", err)
 	}

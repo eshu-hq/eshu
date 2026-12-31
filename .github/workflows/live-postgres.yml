@@ -337,7 +337,7 @@ jobs:
               - 'go/internal/storage/postgres/observabilityassets/*.go'
               - 'go/internal/storage/postgres/observabilityassets/store_live_test.go'
               - 'go/internal/storage/postgres/observabilityassets/store_zero_refresh_live_test.go'
-              - 'go/internal/storage/postgres/owned_package_targets_domain_family_live_test.go'
+              - 'go/internal/storage/postgres/ownedpackage/targets_domain_family_live_test.go'
               - 'go/internal/storage/postgres/pagerdutyentities/*.go'
               - 'go/internal/storage/postgres/pagerdutyentities/store_live_test.go'
               - 'go/internal/storage/postgres/pagerdutyentities/store_zero_refresh_live_test.go'
@@ -399,17 +399,17 @@ jobs:
               - 'go/internal/storage/postgres/queue/reducer/zero_refresh_live_test.go'
               - 'go/internal/storage/postgres/queue_observer_test.go'
               - 'go/internal/storage/postgres/recovery_replay_superseded_live_test.go'
-              - 'go/internal/storage/postgres/relationship_backstop_lease_spy_test.go'
-              - 'go/internal/storage/postgres/relationship_backstop_live_test.go'
-              - 'go/internal/storage/postgres/relationship_backstop_store.go'
+              - 'go/internal/storage/postgres/relationship/backstop_lease_spy_test.go'
+              - 'go/internal/storage/postgres/relationship/backstop_live_test.go'
+              - 'go/internal/storage/postgres/relationship/backstop_store.go'
               - 'go/internal/storage/postgres/relationship_family_binary_proof_helpers_test.go'
               - 'go/internal/storage/postgres/relationship_family_binary_proof_inputs_test.go'
               - 'go/internal/storage/postgres/relationship_family_binary_proof_manifest_test.go'
               - 'go/internal/storage/postgres/relationship_family_binary_proof_test.go'
               - 'go/internal/storage/postgres/relationship_family_odu_proof_helpers_test.go'
               - 'go/internal/storage/postgres/relationship_reference_keys_cutover_live_test.go'
-              - 'go/internal/storage/postgres/relationship_store_completion_wake.go'
-              - 'go/internal/storage/postgres/relationship_store_completion_wake_retraction_live_test.go'
+              - 'go/internal/storage/postgres/relationship/completion_wake.go'
+              - 'go/internal/storage/postgres/relationship/store_completion_wake_retraction_live_test.go'
               - 'go/internal/storage/postgres/repo_dependency_dead_letter_isolation_live_test.go'
               - 'go/internal/storage/postgres/repository_freshness_resolve_plan_live_test.go'
               - 'go/internal/storage/postgres/repository_freshness_sql.go'
@@ -1605,6 +1605,8 @@ jobs:
             ${{ runner.temp }}/proof-bundle/fanout_ingestion.jsonl
             ${{ runner.temp }}/proof-bundle/readiness_a_ingestion.jsonl
             ${{ runner.temp }}/proof-bundle/readiness_b_ingestion.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_a_ownedpackage.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_a_relationship.jsonl
           if-no-files-found: error
           retention-days: 14
   calibration-shards:

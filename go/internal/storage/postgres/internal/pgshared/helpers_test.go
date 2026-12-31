@@ -12,8 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
@@ -184,5 +186,41 @@ func TestWinnersWakeConstants(t *testing.T) {
 	}
 	if pgshared.WinnersWakeLockTimeoutSQL != `SELECT set_config('lock_timeout', $1, true)` {
 		t.Fatalf("WinnersWakeLockTimeoutSQL = %q", pgshared.WinnersWakeLockTimeoutSQL)
+	}
+}
+
+func TestCompletionWakeSleepAndLockedWriteBatchHelpers(t *testing.T) {
+	if pgshared.DefaultCompletionWakeLockTimeout != 2*time.Second {
+		t.Fatalf("DefaultCompletionWakeLockTimeout = %v, want 2s", pgshared.DefaultCompletionWakeLockTimeout)
+	}
+	if pgshared.CompletionWakeMaxContentionRetries != 2 {
+		t.Fatalf("CompletionWakeMaxContentionRetries = %d, want 2", pgshared.CompletionWakeMaxContentionRetries)
+	}
+	if delay := pgshared.CompletionWakeContentionBackoff(); delay < 50*time.Millisecond || delay > 150*time.Millisecond {
+		t.Fatalf("CompletionWakeContentionBackoff() = %v, want in [50ms, 150ms]", delay)
+	}
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := pgshared.WaitCompletionWakeRetry(canceled, time.Second); !errors.Is(err, context.Canceled) {
+		t.Fatalf("WaitCompletionWakeRetry(canceled) = %v, want context.Canceled", err)
+	}
+	if err := pgshared.WaitCompletionWakeRetry(context.Background(), 0); err != nil {
+		t.Fatalf("WaitCompletionWakeRetry(0) = %v, want nil", err)
+	}
+	if !pgshared.LockedWriteBatchExecModeSupported(pgx.QueryExecModeCacheStatement) {
+		t.Fatal("LockedWriteBatchExecModeSupported(CacheStatement) = false, want true")
+	}
+	if pgshared.LockedWriteBatchExecModeSupported(pgx.QueryExecModeSimpleProtocol) {
+		t.Fatal("LockedWriteBatchExecModeSupported(SimpleProtocol) = true, want false")
+	}
+	batch := pgshared.NewLockedWriteBatch(db.LockedWriteBatch{
+		LockSQL:  "SELECT 0.0",
+		WriteSQL: "UPDATE work_items SET x = 1",
+	})
+	if batch.Len() != 4 {
+		t.Fatalf("NewLockedWriteBatch().Len() = %d, want 4", batch.Len())
+	}
+	if _, err := (pgshared.SQLDB{}).ExecLockedWriteBatch(context.Background(), db.LockedWriteBatch{}); err == nil {
+		t.Fatal("SQLDB{}.ExecLockedWriteBatch() error = nil, want nil-database error")
 	}
 }

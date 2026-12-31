@@ -356,7 +356,7 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/relationship_backstop_live_test.go
+  - file: go/internal/storage/postgres/relationship/backstop_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
@@ -366,7 +366,7 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/relationship_store_completion_wake_retraction_live_test.go
+  - file: go/internal/storage/postgres/relationship/store_completion_wake_retraction_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"

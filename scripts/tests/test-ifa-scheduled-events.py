@@ -385,6 +385,48 @@ class ScheduledProofTest(unittest.TestCase):
                 )
         MODULE.verify_workflow_route(workflow)
 
+    def test_workflow_sha256_covers_relationship_determinism_paths(self) -> None:
+        """The reviewed ifa-proofs.yml digest pins the extracted relationship determinism paths."""
+        workflow = (ROOT / ".github/workflows/ifa-proofs.yml").read_text(encoding="utf-8")
+        fragment = (ROOT / "specs/ci/pr-workflows.d/ifa-proofs.yml").read_text(encoding="utf-8")
+        expected_patterns = (
+            "go/internal/storage/postgres/relationship/*.go",
+            "go/internal/storage/postgres/relationship/reopen_correlation.go",
+            "go/internal/storage/postgres/internal/pgshared/locked_write_batch.go",
+            "go/internal/storage/postgres/internal/pgshared/sleep.go",
+        )
+        for expected in expected_patterns:
+            with self.subTest(pattern=expected):
+                self.assertIn(expected, workflow)
+                self.assertIn(expected, fragment)
+        for gate_file in ("gates-11.yaml", "gates-12.yaml", "gates-13.yaml"):
+            gate_text = (ROOT / "specs/ci/gates.d" / gate_file).read_text(encoding="utf-8")
+            for expected in expected_patterns:
+                with self.subTest(gate=gate_file, pattern=expected):
+                    self.assertIn(f'"{expected}"', gate_text)
+        det_block = workflow.split("            determinism:\n", 1)[1].split("            scheduled:\n", 1)[0]
+        det_globs = re.findall(r"^\s+- '([^']+)'$", det_block, re.MULTILINE)
+        for moved_file in (
+            "go/internal/storage/postgres/relationship/store.go",
+            "go/internal/storage/postgres/relationship/backstop_store.go",
+            "go/internal/storage/postgres/relationship/completion_wake.go",
+            "go/internal/storage/postgres/relationship/corpus_fingerprints.go",
+            "go/internal/storage/postgres/relationship/evidence_batch.go",
+            "go/internal/storage/postgres/relationship/generation_lookup.go",
+            "go/internal/storage/postgres/relationship/reopen_correlation.go",
+            "go/internal/storage/postgres/relationship/resolved.go",
+            "go/internal/storage/postgres/relationship/restricted_fence.go",
+            "go/internal/storage/postgres/relationship/schema.go",
+            "go/internal/storage/postgres/internal/pgshared/locked_write_batch.go",
+            "go/internal/storage/postgres/internal/pgshared/sleep.go",
+        ):
+            with self.subTest(moved_file=moved_file):
+                self.assertTrue(
+                    any(fnmatch.fnmatchcase(moved_file, glob) for glob in det_globs),
+                    f"ifa-proofs.yml determinism paths-filter does not match {moved_file}",
+                )
+        MODULE.verify_workflow_route(workflow)
+
 
 if __name__ == "__main__":
     unittest.main()

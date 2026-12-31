@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/ownedpackage"
 	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
@@ -160,8 +161,8 @@ func TestBuildPlannerRegistryPhase3FamiliesAndDefaultOffSecurityAlert(t *testing
 	pkgReg := &derivedpkgreg.Planner{}
 	buildPackageRegistryAdapters(nil, pkgReg)
 	buildPackageRegistryAdapters(nil, nil)
-	if pkgReg.OwnedPackageTargetReader == nil {
-		t.Fatal("expected non-nil OwnedPackageTargetReader")
+	if _, ok := pkgReg.OwnedPackageTargetReader.(ownedpackage.Store); !ok {
+		t.Fatalf("expected ownedpackage.Store OwnedPackageTargetReader, got %T", pkgReg.OwnedPackageTargetReader)
 	}
 
 	tfp := &derivedtfstate.Planner{}
@@ -211,6 +212,12 @@ func TestBuildVulnerabilityAndTerraformAdaptersWireLeafStores(t *testing.T) {
 
 	vp := &derivedvuln.Planner{}
 	buildVulnerabilityAdapters(nil, vp)
+	if _, ok := vp.OwnedPackageTargetReader.(ownedpackage.Store); !ok {
+		t.Fatalf("OwnedPackageTargetReader = %T, want ownedpackage.Store", vp.OwnedPackageTargetReader)
+	}
+	if _, ok := vp.OSVDeltaOwnedNameResolver.(osvDeltaOwnedNameResolver); !ok {
+		t.Fatalf("OSVDeltaOwnedNameResolver = %T, want osvDeltaOwnedNameResolver", vp.OSVDeltaOwnedNameResolver)
+	}
 	if _, ok := vp.SlotProgressAdvancer.(*workflowcontrol.WorkflowControlStore); !ok {
 		t.Fatalf("SlotProgressAdvancer = %T, want *workflowcontrol.WorkflowControlStore", vp.SlotProgressAdvancer)
 	}

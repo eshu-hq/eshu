@@ -130,7 +130,7 @@ rows, where the score scope would hold a copy, was not checked.
 | Go reachability | A new `go-reachability://` snapshot | That repository's own run |
 
 `supply_chain_impact` is absent from the maintenance re-open list on purpose.
-The comment in `storage/postgres/relationship_reopen_correlation.go` says CI/CD and
+The comment in `storage/postgres/relationship/reopen_correlation.go` says CI/CD and
 supply chain are left out of blanket replay.
 
 ## Correlations in this group

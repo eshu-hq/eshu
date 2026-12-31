@@ -330,10 +330,14 @@ the concrete adapters stay here.
   claim-fenced fact commits that re-check and lock hosted tenant grants before
   writing source facts when the claim mutation carries a tenant boundary
 
-**Relationships**
+**Relationships & Owned Packages**
 
-- `RelationshipStore` / `NewRelationshipStore` — relationship evidence facts
+- `relationship.RelationshipStore` / `relationship.NewRelationshipStore`
+  (`go/internal/storage/postgres/relationship`) — relationship evidence facts
   and backfill
+- `ownedpackage.Store` / `ownedpackage.NewStore`
+  (`go/internal/storage/postgres/ownedpackage`) — owned-package name resolution
+  and dependency-target iteration
 - `RepoScopeResolver` — resolves scope IDs from repository identifiers
 
 **Workflow coordination**

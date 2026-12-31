@@ -98,6 +98,16 @@ func TestLoadRelationshipBackstopConfig(t *testing.T) {
 			}
 		})
 	}
+	t.Run("nil_getenv_uses_defaults", func(t *testing.T) {
+		t.Parallel()
+		enabled, cfg, err := LoadRelationshipBackstopConfig(nil)
+		if err != nil {
+			t.Fatalf("LoadRelationshipBackstopConfig(nil) err = %v", err)
+		}
+		if !enabled || cfg.Owner == "" {
+			t.Fatalf("LoadRelationshipBackstopConfig(nil) = (enabled=%v, owner=%q), want enabled=true non-empty owner", enabled, cfg.Owner)
+		}
+	})
 }
 
 func TestStartRelationshipMaintenanceBackstopLifecycle(t *testing.T) {

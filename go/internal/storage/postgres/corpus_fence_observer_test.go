@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	servicecatalog "github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -74,7 +75,7 @@ func TestCorpusFenceGaugesQueryShape(t *testing.T) {
 	t.Parallel()
 
 	for _, want := range []string{
-		incompleteScopeRelationshipGenerationsPredicate,
+		pgshared.IncompleteScopeRelationshipGenerationsPredicate,
 		"active_fact_work_items AS (",
 		"stage = 'reducer'",
 		"status = 'retrying'",

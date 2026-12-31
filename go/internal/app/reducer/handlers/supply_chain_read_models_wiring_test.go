@@ -6,8 +6,11 @@ package handlers
 import (
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 	pgsupply "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -31,5 +34,23 @@ func TestNewSupplyChainReadModelProjectorBindsTransactionalStore(t *testing.T) {
 	}
 	if _, ok := store.DB.(db.Beginner); !ok {
 		t.Fatalf("store database %T cannot begin a transaction", store.DB)
+	}
+}
+
+func TestRestrictedFenceStoreSatisfiesCorrelationAndServiceContracts(t *testing.T) {
+	t.Parallel()
+
+	store := pgrel.NewRelationshipStore(postgres.SQLDB{})
+	if _, ok := any(store).(correlation.RestrictedCorpusFencedResolvedRelationshipLoader); !ok {
+		t.Fatal("store does not implement correlation.RestrictedCorpusFencedResolvedRelationshipLoader")
+	}
+	if _, ok := any(store).(correlation.FingerprintedRestrictedCorpusFencedResolvedRelationshipLoader); !ok {
+		t.Fatal("store does not implement correlation.FingerprintedRestrictedCorpusFencedResolvedRelationshipLoader")
+	}
+	if _, ok := any(store).(service.RestrictedCorpusFencedResolvedRelationshipLoader); !ok {
+		t.Fatal("store does not implement service.RestrictedCorpusFencedResolvedRelationshipLoader")
+	}
+	if _, ok := any(store).(service.FingerprintedRestrictedCorpusFencedResolvedRelationshipLoader); !ok {
+		t.Fatal("store does not implement service.FingerprintedRestrictedCorpusFencedResolvedRelationshipLoader")
 	}
 }

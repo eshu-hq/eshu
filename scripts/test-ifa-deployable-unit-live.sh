@@ -7,7 +7,7 @@ lib="${repo_root}/scripts/lib/ifa_deployable_unit_live.sh"
 
 bash -n "${lib}"
 grep_hit=0
-if rg -Fq 'go/internal/storage/postgres/relationship_reopen_correlation.go' "${lib}"; then
+if rg -Fq 'go/internal/storage/postgres/relationship/reopen_correlation.go' "${lib}"; then
   grep_hit=1
 fi
 test "${grep_hit}" -eq 1

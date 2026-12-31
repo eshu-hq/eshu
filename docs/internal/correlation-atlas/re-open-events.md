@@ -26,10 +26,10 @@ that is claimed or running when the event arrives depends on the path:
 | E3 | One of the five value-flow producers finishes | `code_value_flow_refresh` | The one shared run. Announced only when the producer's affected-repository gate passes | `storage/postgres/queue/reducer/value_flow_refresh_ack.go` |
 | E4 | A `workload_materialization` run finishes | `service_catalog_correlation` | Finished service-catalog runs whose committed decision names the repository. Every claimed or running service-catalog run at the active snapshot is flagged to replay | `storage/postgres/queue/reducer/service_catalog_runtime_retrigger.go` |
 | E5 | A snapshot becomes active and the producer-activation consumer settles it. Off unless `ESHU_PRODUCER_ACTIVATION_CONSUMER_ENABLED` is set | `container_image_identity`, `kubernetes_correlation_materialization`, `aws_cloud_runtime_drift` | Image keys (digests, repository and tag pairs) or resource ARNs shared with the new snapshot | `storage/postgres/ingestion/producer_activation.go`<br>`go/internal/app/reducer/maintenance/producer_activation_wiring.go` |
-| E6 | `deployment_mapping` resolves relationship rows | `deployable_unit_correlation`, `workload_materialization`, `service_catalog_correlation` | The repositories the batch added rows for, when the correlation has a recorded fingerprint whose inputs or logic version differ (missing fingerprints are left to maintenance E7) | `storage/postgres/relationship_store_completion_wake.go` |
-| E7 | Maintenance re-open after an ingest pass | The seven correlations in the [maintenance table](#maintenance-re-open-per-correlation) | Per correlation; see that table | `storage/postgres/relationship_reopen_correlation.go` |
+| E6 | `deployment_mapping` resolves relationship rows | `deployable_unit_correlation`, `workload_materialization`, `service_catalog_correlation` | The repositories the batch added rows for, when the correlation has a recorded fingerprint whose inputs or logic version differ (missing fingerprints are left to maintenance E7) | `storage/postgres/relationship/completion_wake.go` |
+| E7 | Maintenance re-open after an ingest pass | The seven correlations in the [maintenance table](#maintenance-re-open-per-correlation) | Per correlation; see that table | `storage/postgres/relationship/reopen_correlation.go` |
 | E8 | The bootstrap index's correlation re-open phase | Same seven | Same as E7 | `go/cmd/bootstrap-index/bootstrap_pipeline.go` |
-| E9 | A relationship snapshot becomes active | `deployable_unit_correlation`, `workload_materialization` | Runs of the same scope snapshot that were dead-lettered waiting for their producer | `storage/postgres/relationship_store_resolved.go` |
+| E9 | A relationship snapshot becomes active | `deployable_unit_correlation`, `workload_materialization` | Runs of the same scope snapshot that were dead-lettered waiting for their producer | `storage/postgres/relationship/resolved.go` |
 | E10 | A `supply_chain_impact` run changed or retracted a finding | `supply_chain_impact` in other scopes | Scopes that hold an active finding with the same vulnerability id, advisory id, or advisory-group member, plus scopes whose impact run is claimed or running | `reducer/supplychain/fanout/fanout.go`<br>`storage/postgres/supply/fanout/fanout.go` |
 | E11 | A git snapshot's dependency marker | `supply_chain_impact` in other scopes | Scopes whose advisories or alerts name a changed package, plus scopes whose impact run is in flight. Scopes whose findings name the repository, when the earlier base is missing, degraded, or pruned | `projector/supply/manifest_trigger.go`<br>`reducer/supplychain/fanout/manifest_trigger.go` |
 | E12 | An operator suppression record changed | `supply_chain_impact` in other scopes | Vulnerability ids in the difference between adjacent suppression snapshots | `reducer/supplychain/core/suppression_fanout_wire.go` |
@@ -64,7 +64,7 @@ and `ci_cd_run_correlation` (`reducer/engine/cross/scope/producer_kinds.go`).
 ## Maintenance re-open, per correlation
 
 The list is `crossScopeCorrelationReopenDomains` in
-`storage/postgres/relationship_reopen_correlation.go`. It runs after an ingest pass
+`storage/postgres/relationship/reopen_correlation.go`. It runs after an ingest pass
 and in the bootstrap index, and it touches finished runs only.
 
 | Correlation | Re-opened when |

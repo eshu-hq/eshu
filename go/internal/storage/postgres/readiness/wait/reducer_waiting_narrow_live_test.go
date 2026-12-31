@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -175,7 +175,7 @@ func TestNarrowedWaitSelectiveWakeLive(t *testing.T) {
 	ctx := context.Background()
 	db, _ := openNarrowFenceDB(t, ctx)
 	at := time.Now().UTC().Truncate(time.Microsecond)
-	store := postgres.NewRelationshipStore(postgres.SQLDB{DB: db})
+	store := pgrel.NewRelationshipStore(postgres.SQLDB{DB: db})
 
 	// Waiter scope active; two holders pending.
 	seedNarrowWaitScope(t, ctx, db, "scope-waiter", "gen-waiter", "active", at)
@@ -278,7 +278,7 @@ func TestNarrowedWaitConcurrentConvergenceLive(t *testing.T) {
 	db, dsn := openNarrowFenceDB(t, ctx)
 	_ = dsn
 	at := time.Now().UTC().Truncate(time.Microsecond)
-	store := postgres.NewRelationshipStore(postgres.SQLDB{DB: db})
+	store := pgrel.NewRelationshipStore(postgres.SQLDB{DB: db})
 
 	const workers = 4
 	holderScopes := make([]string, workers)
@@ -313,7 +313,7 @@ func TestNarrowedWaitConcurrentConvergenceLive(t *testing.T) {
 		// path, which wakes the narrowed waits in the same transaction.
 		go func() {
 			defer wg.Done()
-			if err := postgres.NewRelationshipStore(postgres.SQLDB{DB: db}).ActivateResolutionGeneration(ctx, holderGens[i], holderScopes[i]); err != nil {
+			if err := pgrel.NewRelationshipStore(postgres.SQLDB{DB: db}).ActivateResolutionGeneration(ctx, holderGens[i], holderScopes[i]); err != nil {
 				errs <- fmt.Errorf("activate %d: %w", i, err)
 			}
 		}()

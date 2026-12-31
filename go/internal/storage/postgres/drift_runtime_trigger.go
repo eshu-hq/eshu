@@ -379,17 +379,17 @@ func (t ConfigStateDriftRuntimeTrigger) applyRepoConfigReopenWithRetry(
 ) (repoConfigReopenTxResult, error) {
 	timeout := t.lockTimeout
 	if timeout <= 0 {
-		timeout = defaultCompletionWakeLockTimeout
+		timeout = pgshared.DefaultCompletionWakeLockTimeout
 	}
 	for attempt := 0; ; attempt++ {
 		res, err := t.applyRepoConfigReopenInTx(ctx, beginner, timeout, time.Now().UTC(), scopeID, generationID, plan)
 		if err == nil {
 			return res, nil
 		}
-		if !isTransientRepoReopenContention(err) || attempt >= completionWakeMaxContentionRetries {
+		if !isTransientRepoReopenContention(err) || attempt >= pgshared.CompletionWakeMaxContentionRetries {
 			return repoConfigReopenTxResult{}, err
 		}
-		if waitErr := waitCompletionWakeRetry(ctx, completionWakeContentionBackoff()); waitErr != nil {
+		if waitErr := pgshared.WaitCompletionWakeRetry(ctx, pgshared.CompletionWakeContentionBackoff()); waitErr != nil {
 			return repoConfigReopenTxResult{}, waitErr
 		}
 	}

@@ -1,0 +1,21 @@
+{
+  "go/internal/storage/postgres/relationship/backstop_live_test.go": {
+    "group": "readiness_a_relationship",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship",
+    "tests": [
+      "TestOption2A1000RepoFixtureBeforeAfterBenchmarkLive",
+      "TestOption2ABackstopConvergenceUnderCatalogChurnAndMissedTriggersLive",
+      "TestOption2ABackstopMultiReplicaConcurrentContentionLive",
+      "TestOption2ABackstopRepoIDCollisionLoserNoRepeatMissingPhaseLive",
+      "TestOption2ABackstopSteadyStateZeroProbeZeroReopenAndZeroIdleLeasesLive",
+      "TestTargetedAWSAndContainerGatingLive"
+    ]
+  },
+  "go/internal/storage/postgres/relationship/store_completion_wake_retraction_live_test.go": {
+    "group": "readiness_a_relationship",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship",
+    "tests": [
+      "TestCompletionWakePriorActiveAndRetractedReposLive"
+    ]
+  }
+}

@@ -15,8 +15,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
-
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -140,7 +140,7 @@ func TestWideVerdictWaitersConvergeUnderContentionLive(t *testing.T) {
 			case "random":
 				rng.Shuffle(len(order2), func(i, j int) { order2[i], order2[j] = order2[j], order2[i] })
 			}
-			store := postgres.NewRelationshipStore(postgres.SQLDB{DB: db})
+			store := pgrel.NewRelationshipStore(postgres.SQLDB{DB: db})
 			var actWG sync.WaitGroup
 			actErrs := make(chan error, len(order2))
 			sem := make(chan struct{}, 3)

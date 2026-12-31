@@ -379,37 +379,42 @@ tests:
     class: postgres_ci
     reason: "#11215 disposable PostgreSQL proof of the injective reducer work item id transition: a pending row seeded under the legacy sanitized id still claims and acks terminal under the new binary, the same intent enqueued while its legacy twin is pending admits a second row and both drain terminal with none stuck, eight concurrent claimers racing a legacy and new twin pair from one barrier never hold both twins at once (exactly one live lease per burst on the shared conflict key, both twins terminal after the second burst), a workload replay that misses a succeeded legacy row enqueues fresh under the new id and that row drains while the legacy row stays succeeded, and a refused colliding batch leaves its already-inserted sibling row in place (partial-insert-then-error characterized, not worsened); isolated proof schema with exact row counts; wall time logged not gated"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/relationship_activation_wake_live_test.go
+  - file: go/internal/storage/postgres/relationship/activation_wake_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#7597 each relationship-generation activation writer (claim-fenced, plain, CommitGeneration) reopens in the same transaction only the same scope-generation consumers dead-lettered in an own-gate counting class, keeps retry evidence and stamps reopened_at; the repo-dependency workload replay flips from DeadLettered to Scheduled and the woken workload item succeeds; isolated schema per subtest, about 4 s locally; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/relationship_activation_wake_race_live_test.go
+  - file: go/internal/storage/postgres/relationship/activation_wake_race_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#7597 activation-wake races: an activation waits for an in-flight final Fail and wakes it, a final Fail that waited on the activation lock is reopened by its own post-dead-letter wake, and a held consumer row makes the activation fail with a retryable 55P03 that rolls back and the retry wakes; disposable database per test, about 5 s locally; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/relationship_generations_active_idx_live_test.go
+  - file: go/internal/storage/postgres/relationship/generations_active_idx_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#10825 disposable PostgreSQL 18 proof of migration 546 (relationship_generations_active_generation_idx on (generation_id, scope) WHERE status = 'active'): verifies concurrent apply/re-apply/drop/rebuild idempotency, EXPLAIN (ANALYZE, BUFFERS) before vs after across 4,001 scopes with 200,000 scattered superseded rows on repository dependency count, relationship read model, deployment evidence read model (covering g.scope), and by-repos resolved reads under both auto and force_generic_plan modes, plus activation write-cost WAL and latency measurements; creates and drops its own database from the bootstrap schema; about 4 to 7 s on PostgreSQL 18 locally"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/relationship_store_completion_wake_11875_live_test.go
+  - file: go/internal/storage/postgres/relationship/resolved_retention_fingerprint_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10823 S3 retention contract proof on disposable PostgreSQL through the real backfill fingerprint SQL and RelationshipStore claim-fenced activation: the reopen fingerprint stays byte-equal across a Rule A eligible resolved delete (superseded or row-less generation, no scope_generations row, no active pointer, no active generation row) while active rows are present, moves when an active resolved row is deleted and when an active relationship_generations row is deactivated or deleted, and a Rule A eligible generation with no live deployment_mapping claim is rejected by ActivateResolutionGenerationForClaim while a live-claim generation activates; gated by ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/relationship/store_completion_wake_11875_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#11875 completion-wake fingerprinted INNER JOIN isolation, brief jittered in-handler retry on 55P03/40P01, contention telemetry outcome, and 30m-bounded non-counting -> stale counting dead-letter transition on the full bootstrap schema; disposable database from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/relationship_store_completion_wake_contention_live_test.go
+  - file: go/internal/storage/postgres/relationship/store_completion_wake_contention_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#8294 completion-wake contention on the full bootstrap schema: lock_timeout gives up as classified retryable 55P03 behind a held row and succeeds after release, the locking subquery's EvalPlanQual recheck drops a row a concurrent maintenance reopen moved to pending (sentinel reopened_at preserved), wake/maintenance-reopen/production-claim races over 20 changed items escape no raw deadlock and leave none succeeded, and wake outcomes emit eshu_dp_reducer_completion_wake_total (reopened then noop) plus eshu_dp_correlation_reopened_total; disposable database from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; about 12 s on local PostgreSQL 18 on 2026-10-19; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/relationship_store_completion_wake_live_test.go
+  - file: go/internal/storage/postgres/relationship/store_completion_wake_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#8294/#11875 completion-driven deployable_unit_correlation wake on the full bootstrap schema through the production RelationshipStore: the scope replay floor leaves below-floor succeeded history succeeded while an at-floor item reopens (EXPLAIN of the production statement locks only the at-floor row), a missing fingerprint row is skipped by the fingerprinted INNER JOIN wake (#11875-D1) and still reopened by RunDeferredRelationshipMaintenance, an unchanged fingerprint stays succeeded on a retry wake, a live re-run of UpsertResolved reports Inserted=0 yet the retry wake still reopens and then converges, a running item with a recorded fingerprint keeps its lease with cross_scope_replay_required set so its ACK returns it to pending, and a claimed item with no recorded fingerprint is left unflagged (kill-worker reclaim evidence); isolated schema per subtest from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; about 15 s for the file on local PostgreSQL 18; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/relationship_store_restricted_fence_live_test.go
+  - file: go/internal/storage/postgres/relationship/store_restricted_fence_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#10877 restricted corpus fence: blocking computation and read verdict on the production schema with a disposable database"

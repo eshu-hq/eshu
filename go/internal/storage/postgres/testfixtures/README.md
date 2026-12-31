@@ -26,6 +26,9 @@ separate copies by design), stay in their own test files.
 - `SeedScope`, `SeedSupersededGeneration` — scope/generation seeders
 - `ActivationRepositoryFact`, `AssertObligationStateToken` —
   activation obligation live-proof helpers
+- `ResolverFixtureSQL`, `ResolverSeedSQL`, `ResolverParsedSwiftRows`,
+  `ResolverSwiftPins`, `ResolverSwiftFeedPins` — owned-package resolver
+  differential fixture and recorded Swift fixture loader
 
 See `doc.go` for the full contract.
 

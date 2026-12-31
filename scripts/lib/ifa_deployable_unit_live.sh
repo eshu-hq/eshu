@@ -51,7 +51,7 @@
 #     corpus fence and canonical quiescence, but none of those sees a foreign
 #     scope's resolved rows changing after the item succeeded (see the doc
 #     comment on crossScopeCorrelationReopenDomains in
-#     go/internal/storage/postgres/relationship_reopen_correlation.go). Once
+#     go/internal/storage/postgres/relationship/reopen_correlation.go). Once
 #     RelDeploysFrom resolved relationships exist the item must be REOPENED
 #     (marked pending again); the reopen only fires from
 #     RunDeferredRelationshipMaintenance (ingester) or bootstrap-index's own

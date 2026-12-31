@@ -11,6 +11,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 )
 
 // Per-item read-set waits (#10877): narrowed reopen live proofs.
@@ -31,7 +32,7 @@ import (
 // the production claim fence.
 func recordNarrowGateInput(
 	t *testing.T, ctx context.Context,
-	store *RelationshipStore, claim fingerprintGateClaim,
+	store *pgrel.RelationshipStore, claim fingerprintGateClaim,
 	fingerprint reducercontract.ResolvedReadFingerprint,
 	domain reducercontract.Domain,
 ) {
@@ -53,7 +54,7 @@ func recordNarrowGateInput(
 func TestNarrowedReopenFingerprintGateLive(t *testing.T) {
 	ctx := context.Background()
 	db, _ := openNarrowFenceDB(t, ctx)
-	store := NewRelationshipStore(SQLDB{DB: db})
+	store := pgrel.NewRelationshipStore(SQLDB{DB: db})
 	at := time.Now().UTC().Truncate(time.Microsecond).Add(-time.Hour)
 
 	// Consumer scope A (repo-a) active; producer scope B (repo-b -> repo-a)

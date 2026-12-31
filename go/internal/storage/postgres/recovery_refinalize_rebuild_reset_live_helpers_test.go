@@ -22,6 +22,7 @@ import (
 	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/accepted"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 )
 
 // Real-Postgres proofs for the #4594 disaster-recovery rebuild.
@@ -312,7 +313,7 @@ func activateRefinalizeResetGeneration(
 func refinalizeResetGatedAcceptedGen(database *sql.DB) sharedintent.AcceptedGenerationLookup {
 	return accepted.GateOnActive(
 		NewAcceptedGenerationLookup(SQLDB{DB: database}),
-		NewRelationshipGenerationActiveLookup(NewRelationshipStore(SQLDB{DB: database})),
+		pgrel.NewRelationshipGenerationActiveLookup(pgrel.NewRelationshipStore(SQLDB{DB: database})),
 		nil,
 	)
 }

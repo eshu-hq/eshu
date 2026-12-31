@@ -28,6 +28,7 @@ import (
 	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -143,8 +144,7 @@ func TestActivationWakeRequeueCounterEmitsOnlyAfterCommit(t *testing.T) {
 			t.Parallel()
 			instruments, reader := newWakeMetrics(t)
 			fake := &requeueWakeFake{reopened: 3, commitErr: tt.commitErr}
-			store := NewRelationshipStore(fake).WithInstruments(instruments)
-			store.skipPostCommitWake = true
+			store := pgrel.NewRelationshipStore(fake).WithInstruments(instruments).WithSkipPostCommitWake()
 			err := store.ActivateResolutionGeneration(context.Background(), "gen-1", "scope-1")
 			if (err != nil) != (tt.commitErr != nil) {
 				t.Fatalf("activation error = %v, want error %v", err, tt.commitErr != nil)
@@ -437,8 +437,7 @@ func TestNarrowedCorpusWakeRequeueCounterFollowsActivationCommit(t *testing.T) {
 				commitErr: tt.commitErr,
 				onCommit:  func() { atCommit = waitingWakeRequeues(t, reader) },
 			}
-			store := NewRelationshipStore(fake).WithInstruments(instruments)
-			store.skipPostCommitWake = true
+			store := pgrel.NewRelationshipStore(fake).WithInstruments(instruments).WithSkipPostCommitWake()
 			err := store.ActivateResolutionGeneration(context.Background(), "gen-1", "scope-1")
 			if (err != nil) != (tt.commitErr != nil) {
 				t.Fatalf("activation error = %v, want error %v", err, tt.commitErr != nil)

@@ -37,6 +37,7 @@ import (
 	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 	postgreswake "github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -95,7 +96,7 @@ func loadReducerServiceBootstrapConfig(
 }
 
 type reducerProjectionStores struct {
-	relationshipStore                *postgres.RelationshipStore
+	relationshipStore                *pgrel.RelationshipStore
 	factStore                        *postgres.FactStore
 	graphProjectionStateStore        *phase.GraphProjectionPhaseStateStore
 	graphProjectionRepairQueue       *postgres.GraphProjectionPhaseRepairQueueStore
@@ -116,7 +117,7 @@ func newReducerProjectionStores(
 		factStore = factStore.WithLSNFencedReader(lsnReader)
 	}
 	return reducerProjectionStores{
-		relationshipStore:                postgres.NewRelationshipStore(database).WithInstruments(instruments),
+		relationshipStore:                pgrel.NewRelationshipStore(database).WithInstruments(instruments),
 		factStore:                        factStore,
 		graphProjectionStateStore:        phase.NewGraphProjectionPhaseStateStore(database),
 		graphProjectionRepairQueue:       configureGraphProjectionRepairQueue(database, clk),

@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 )
 
 //eshu:readiness live-postgres-readiness
@@ -37,7 +37,7 @@ func TestParkWaitingOnOneScopeDoesNotStallAnotherScopesActivationLive(t *testing
 	ctx := context.Background()
 	database, _ := openNarrowFenceDB(t, ctx)
 	at := time.Now().UTC().Truncate(time.Microsecond)
-	store := postgres.NewRelationshipStore(postgres.SQLDB{DB: database})
+	store := pgrel.NewRelationshipStore(postgres.SQLDB{DB: database})
 
 	seedNarrowWaitScope(t, ctx, database, "scope-waiter-cv", "gen-waiter-cv", "active", at)
 	seedNarrowWaitScope(t, ctx, database, "scope-holder-cv-1", "gen-holder-cv-1", "pending", at)

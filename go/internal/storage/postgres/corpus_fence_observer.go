@@ -12,6 +12,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	reducerroot "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	servicecatalog "github.com/eshu-hq/eshu/go/internal/contract/service/catalog"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
 // corpusFenceConsumerClasses pairs each corpus-fence consumer domain with the
@@ -62,7 +63,7 @@ var corpusFenceGaugesQuery = `
 WITH holders AS MATERIALIZED (
   SELECT COUNT(*) AS holder_count
   FROM ingestion_scopes AS s
-  WHERE` + incompleteScopeRelationshipGenerationsPredicate + `
+  WHERE` + pgshared.IncompleteScopeRelationshipGenerationsPredicate + `
 ),
 ` + activeFactWorkItemsPerRowCTE + `,
 deferred AS (
