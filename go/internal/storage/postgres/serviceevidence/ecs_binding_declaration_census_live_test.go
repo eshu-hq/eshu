@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package serviceevidence
 
 //eshu:readiness live-postgres-readiness
 //eshu:readiness:reason #9661 disposable PostgreSQL proof that the workload-to-ECS-service binding declaration census reads the filtered resolver closure with verbatim metadata, excludes tombstones and superseded generations and out-of-closure rows, reports incomplete with zero declarations instead of a bindable prefix, and plans index-backed with no sequential scan on fact_records at 25k-row scale; isolated temp tables per test, rolled back

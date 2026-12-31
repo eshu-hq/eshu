@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/serviceevidence"
 	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 )
 
@@ -290,8 +291,8 @@ OFFSET (SELECT count(*) / 2 FROM supply_chain_impact_finding_supports WHERE pack
 	// The service-catalog loader's one-arm statement: the same guard on the
 	// repository index alone, both modes, both pages.
 	repoKey := "'{" + envOr("B2C_PLAN_GUARD_REPOSITORY", "repo:hot-r1") + "}'"
-	scFirst := supplyfanout.SupplyChainImpactSupportsPageQuery(supplyChainAdvisoriesForReposArms, 0)
-	scNext := supplyfanout.SupplyChainImpactSupportsPageQuery(supplyChainAdvisoriesForReposArms, 2)
+	scFirst := supplyfanout.SupplyChainImpactSupportsPageQuery(serviceevidence.SupplyChainAdvisoriesForReposArms, 0)
+	scNext := supplyfanout.SupplyChainImpactSupportsPageQuery(serviceevidence.SupplyChainAdvisoriesForReposArms, 2)
 	for _, mode := range modes {
 		for _, page := range pages {
 			t.Run("service catalog/"+mode+"/"+page+" page is green", func(t *testing.T) {

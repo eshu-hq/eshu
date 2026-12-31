@@ -53,7 +53,9 @@ the concrete adapters stay here.
 
 - `FactStore` / `NewFactStore` — `UpsertFacts`, `LoadFacts`, `ListFacts`,
   `ListFactsByKind`, `ListFactsByKindAndPayloadValue`, `ListFactsByKindForScopeGenerations` (`factload.ScopeGenerationFactKindLoader`),
-  `LoadActiveCodeCallSymbolDefinitionFacts`, `LoadIncidentRoutingRawEvidence`,
+  `LoadActiveCodeCallSymbolDefinitionFacts`,
+  `ScopeMayHoldWorkloadCandidates`, `ListScopeWorkloadCandidateFacts`,
+  `ListScopeOverlayEnvironmentFileFacts` (delegating to `serviceevidence.WorkloadCandidateStore`),
   `ListActiveRepositoryFacts`, `ListActivePackageOwnershipFacts`,
   `ListActiveCICDWorkflowImageFacts`,
   `ListCICDRunFactsForRunKeys`, `ListCICDRunFactsForScopePatch`,
@@ -74,11 +76,12 @@ the concrete adapters stay here.
   repository-ref scopes, excludes inactive generations and tombstones, orders
   deterministically, and uses a cap-plus-sentinel read that fails closed above
   12,000 facts.
-- `ServiceIncidentEvidenceLoader` / `NewServiceIncidentEvidenceLoader` —
-  service-scoped incidents evidence loader for reducer service materialization;
-  it resolves PagerDuty provider service ids to catalog service ids through
-  active exact/derived reducer correlation facts and returns StableFactKey-based
-  routing evidence identity.
+- `serviceevidence` (`go/internal/storage/postgres/serviceevidence`) — owns
+  `ServiceCatalogIDResolver`, `ErrAmbiguousCatalogService`,
+  `Service{Documentation,Incident}EvidenceLoader`, `ServiceIncidentEvidenceQuery`,
+  `ServiceMaterializationBeginner`, `ServiceVulnerabilityAdvisoryLoader`,
+  `IncidentRoutingEvidenceLoader`, `WorkloadCandidateStore`, and
+  `ECSBindingDeclarationCensusStore`.
 - `AWSCloudRuntimeDriftFindingStore` /
   `NewAWSCloudRuntimeDriftFindingStore` — active-generation reads over
   `reducer_aws_cloud_runtime_drift_finding` facts for the IaC management API;

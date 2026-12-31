@@ -203,9 +203,10 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
 
     def test_disposable_storage_admin_envs(self) -> None:
-        """Keep delta-union on disposable_storage and #12614 secrets/IAM proofs on trustchain."""
+        """Keep delta-union on disposable_storage, secrets/IAM on trustchain, and workload probe on serviceevidence."""
         self.assertIn("ESHU_TEST_DELTA_UNION_POSTGRES", CONTRACT.ADMIN_ENVS["disposable_storage"])
         self.assertIn("ESHU_TEST_SECRETS_IAM_EXPANSION_POSTGRES", CONTRACT.ADMIN_ENVS["trustchain"])
+        self.assertIn("ESHU_TEST_WORKLOAD_PROBE_POSTGRES", CONTRACT.ADMIN_ENVS["serviceevidence"])
 
     def test_secrets_iam_scale_helpers_enrolled_in_pr_paths(self) -> None:
         """Keep the #12614 proofs triggering on the SQL they measure and their helpers.

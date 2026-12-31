@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/incident"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/serviceevidence"
 )
 
 // TestIncidentRoutingSQLProjectedFieldsAreSchemaDeclared closes the payload-usage
@@ -69,7 +70,7 @@ func TestIncidentRoutingSQLProjectedFieldsAreSchemaDeclared(t *testing.T) {
 
 	// Prove the field literals we assert are actually present in the SQL text, so
 	// this test cannot pass by asserting a stale field the query no longer reads.
-	sqlText := incidentstore.ListAppliedPagerDutyServiceRoutingQuery + serviceIncidentEvidenceQuery
+	sqlText := incidentstore.ListAppliedPagerDutyServiceRoutingQuery + serviceevidence.ServiceIncidentEvidenceQuery
 	fieldRef := regexp.MustCompile(`payload->>?'([a-z_]+)'`)
 	referenced := map[string]bool{}
 	for _, m := range fieldRef.FindAllStringSubmatch(sqlText, -1) {

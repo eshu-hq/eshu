@@ -113,8 +113,6 @@ runs:
         ESHU_TEST_CONTENT_INDEX_POSTGRES_DISPOSABLE: "1"
         ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
         ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES_DISPOSABLE: "1"
-        ESHU_TEST_WORKLOAD_PROBE_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
-        ESHU_TEST_WORKLOAD_PROBE_POSTGRES_DISPOSABLE: "1"
         ESHU_TEST_DELTA_UNION_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
         ESHU_TEST_DELTA_UNION_POSTGRES_DISPOSABLE: "1"
       shell: bash
@@ -150,6 +148,27 @@ runs:
         selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group trustchain)"
         go test -json -race -count=1 -timeout=10m ./internal/storage/postgres/secret/trustchain -run "${selector}" | tee "${RUNNER_TEMP}/trustchain.jsonl"
         python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/trustchain.jsonl" --group trustchain
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+    - name: Run serviceevidence proofs
+      working-directory: go
+      env:
+        ESHU_TEST_WORKLOAD_PROBE_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+        ESHU_TEST_WORKLOAD_PROBE_POSTGRES_DISPOSABLE: "1"
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group serviceevidence)"
+        go test -json -race -count=1 -timeout=10m ./internal/storage/postgres/serviceevidence -run "${selector}" | tee "${RUNNER_TEMP}/serviceevidence.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/serviceevidence.jsonl" --group serviceevidence
         effective_config="$(go env GOFLAGS GOWORK)"
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
@@ -364,6 +383,7 @@ runs:
         path: |
           ${{ runner.temp }}/disposable_storage.jsonl
           ${{ runner.temp }}/trustchain.jsonl
+          ${{ runner.temp }}/serviceevidence.jsonl
           ${{ runner.temp }}/claim.jsonl
           ${{ runner.temp }}/liveness.jsonl
           ${{ runner.temp }}/fanout.jsonl

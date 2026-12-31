@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"os"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/serviceevidence"
 )
 
 // TestServiceCatalogSupportsShapesOnLabCorpus is proof 4 of the repository-arm ruling:
@@ -56,7 +58,7 @@ func TestServiceCatalogSupportsShapesOnLabCorpus(t *testing.T) {
 			worst := 0
 			for _, repo := range repos {
 				for _, mode := range []string{"force_generic_plan", "force_custom_plan"} {
-					page1, midPage, last := repositoryArmPages(t, ctx, db, conn, mode, supplyChainAdvisoriesForReposArms, []string{repo})
+					page1, midPage, last := repositoryArmPages(t, ctx, db, conn, mode, serviceevidence.SupplyChainAdvisoriesForReposArms, []string{repo})
 					for page, got := range map[string]int{"page 1": page1, "midpoint": midPage, "last page": last} {
 						if got > worst {
 							worst = got

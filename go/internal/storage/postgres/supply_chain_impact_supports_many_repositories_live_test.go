@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/serviceevidence"
 	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 )
 
@@ -67,7 +68,7 @@ VALUES ($1, $2, now())`, SupplyChainImpactSupportsBackfillMarker, supplyfanout.S
 		ids = append(ids, fmt.Sprintf("repo:small-%d", r))
 	}
 	counting := &countingExecQueryer{SQLDB: SQLDB{DB: db}}
-	store := NewFactStore(counting)
+	store := serviceevidence.NewServiceVulnerabilityAdvisoryLoader(counting, nil)
 
 	started := time.Now()
 	byRepo, err := store.GetSupplyChainAdvisoriesForRepos(ctx, ids)

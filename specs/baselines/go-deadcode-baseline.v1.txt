@@ -1574,8 +1574,8 @@ internal/storage/postgres/secret/lines/session.go:75:6: unreachable func: ReadyW
 internal/storage/postgres/secret/lines/session.go:79:6: unreachable func: readReady
 internal/storage/postgres/security/alerts/unread/cursor.go:50:6: unreachable func: NewCursorReader
 internal/storage/postgres/security/alerts/unread/cursor.go:60:24: unreachable func: CursorReader.FanoutCursor
-internal/storage/postgres/service_catalog_id_resolver.go:60:6: unreachable func: NewServiceCatalogIDResolver
-internal/storage/postgres/service_catalog_id_resolver.go:71:35: unreachable func: ServiceCatalogIDResolver.ResolveCatalogServiceID
+internal/storage/postgres/serviceevidence/service_catalog_id_resolver.go:60:6: unreachable func: NewServiceCatalogIDResolver
+internal/storage/postgres/serviceevidence/service_catalog_id_resolver.go:71:35: unreachable func: ServiceCatalogIDResolver.ResolveCatalogServiceID
 internal/storage/postgres/status/store/aws_cloud.go:163:6: unreachable func: ReadAWSCloudScanStatuses
 internal/storage/postgres/status/store/operations.go:191:6: unreachable func: buildLiveActivityPageQuery
 internal/storage/postgres/status/store/operations.go:241:6: unreachable func: NewLiveActivityStore

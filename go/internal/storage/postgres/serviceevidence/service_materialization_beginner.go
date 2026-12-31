@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package serviceevidence
 
 import (
 	"context"
@@ -60,6 +60,12 @@ func (t serviceMaterializationTx) QueryRowContext(
 
 func (t serviceMaterializationTx) Commit() error   { return t.tx.Commit() }
 func (t serviceMaterializationTx) Rollback() error { return t.tx.Rollback() }
+
+// QueryFactOwners lends the reducer fact owner probe (#11213) a read on this
+// transaction through factwrite.OwnerProbeQueryer.
+func (t serviceMaterializationTx) QueryFactOwners(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	return t.tx.QueryContext(ctx, query, args...)
+}
 
 type serviceMaterializationRow struct {
 	rows db.Rows

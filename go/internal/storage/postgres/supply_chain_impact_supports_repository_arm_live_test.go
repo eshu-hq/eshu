@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/serviceevidence"
 	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 )
 
@@ -208,7 +209,7 @@ func TestRepositoryArmBoundsLive(t *testing.T) {
 	check := func(t *testing.T, limit int) {
 		for loader, arms := range map[string][]supplyfanout.SupplyChainImpactSupportsArm{
 			"reconciliation":  securityAlertReconciliationSupportsArms,
-			"service catalog": supplyChainAdvisoriesForReposArms,
+			"service catalog": serviceevidence.SupplyChainAdvisoriesForReposArms,
 		} {
 			for _, mode := range []string{"force_generic_plan", "force_custom_plan"} {
 				page1, mid, last := repositoryArmPages(t, ctx, db, conn, mode, arms, []string{repositoryArmRepo})

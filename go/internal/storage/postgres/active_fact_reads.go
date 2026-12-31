@@ -19,6 +19,7 @@ import (
 	activefacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/active"
 	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/serviceevidence"
 )
 
 // cleanStringFilterValues lives in internal/pgshared; root callers keep the
@@ -368,4 +369,34 @@ func identityEpochFromActive(epoch activefacts.Epoch) identityEpoch {
 		maxObservedAt:     epoch.MaxObservedAt,
 		activeFingerprint: epoch.ActiveFingerprint,
 	}
+}
+
+// ScopeMayHoldWorkloadCandidates implements factload.WorkloadCandidateProbe
+// by delegating to serviceevidence.WorkloadCandidateStore.
+func (s FactStore) ScopeMayHoldWorkloadCandidates(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+) (bool, error) {
+	return serviceevidence.NewWorkloadCandidateStore(s.database).ScopeMayHoldWorkloadCandidates(ctx, scopeID, generationID)
+}
+
+// ListScopeWorkloadCandidateFacts loads one scope generation's projected
+// workload-candidate facts by delegating to serviceevidence.WorkloadCandidateStore.
+func (s FactStore) ListScopeWorkloadCandidateFacts(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+) ([]facts.Envelope, error) {
+	return serviceevidence.NewWorkloadCandidateStore(s.database).ListScopeWorkloadCandidateFacts(ctx, scopeID, generationID)
+}
+
+// ListScopeOverlayEnvironmentFileFacts loads one scope generation's projected
+// overlay-environment file facts by delegating to serviceevidence.WorkloadCandidateStore.
+func (s FactStore) ListScopeOverlayEnvironmentFileFacts(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+) ([]facts.Envelope, error) {
+	return serviceevidence.NewWorkloadCandidateStore(s.database).ListScopeOverlayEnvironmentFileFacts(ctx, scopeID, generationID)
 }

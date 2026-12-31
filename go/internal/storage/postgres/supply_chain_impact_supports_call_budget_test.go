@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	securityalert "github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/serviceevidence"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
@@ -27,11 +28,34 @@ func withSupplyChainImpactSupportsCallMaxActiveRows(t *testing.T, max int) {
 	t.Cleanup(func() { fanout.SupplyChainImpactSupportsCallMaxActiveRows = old })
 }
 
+func callBudgetSupportRow(factID, repositoryID, payloadJSON string) []any {
+	return []any{
+		factID,
+		"service-catalog-manifest://" + repositoryID,
+		"generation-finding",
+		"inferred",
+		true,
+		[]byte(payloadJSON),
+	}
+}
+
+func callBudgetAdvisoryPage(repo string, base int) [][]any {
+	rows := make([][]any, 0, listFactsByKindPageSize)
+	for i := 0; i < listFactsByKindPageSize; i++ {
+		n := base + i
+		rows = append(rows, callBudgetSupportRow(
+			fmt.Sprintf("fact-%04d", n), repo,
+			fmt.Sprintf(`{"repository_id":%q,"cve_id":"CVE-%04d","ecosystem":"npm","package_name":"p"}`,
+				repo, n)))
+	}
+	return rows
+}
+
 // callBudgetAdvisoryTail is one short trailing page for one repository: a
 // single active row ends the repository's drain (raw page shorter than the
 // page size) so the call moves on to the next repository.
 func callBudgetAdvisoryTail(repo string, n int) [][]any {
-	return [][]any{supplyChainImpactSupportRow(
+	return [][]any{callBudgetSupportRow(
 		fmt.Sprintf("fact-%04d", n), repo,
 		fmt.Sprintf(`{"repository_id":%q,"cve_id":"CVE-%04d","ecosystem":"npm","package_name":"p"}`,
 			repo, n))}
@@ -47,11 +71,11 @@ func TestGetSupplyChainAdvisoriesForReposTruncatesOverCallBudget(t *testing.T) {
 	withSupplyChainImpactSupportsCallMaxActiveRows(t, listFactsByKindPageSize+251)
 
 	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
-		{rows: boundAdvisoryPage("repo-a", 0)},
+		{rows: callBudgetAdvisoryPage("repo-a", 0)},
 		{rows: callBudgetAdvisoryTail("repo-a", 500)},
-		{rows: boundAdvisoryPage("repo-b", 1000)},
+		{rows: callBudgetAdvisoryPage("repo-b", 1000)},
 	}}
-	store := NewFactStore(database)
+	store := serviceevidence.NewServiceVulnerabilityAdvisoryLoader(database, nil)
 
 	byRepo, err := store.GetSupplyChainAdvisoriesForRepos(context.Background(), []string{"repo-a", "repo-b"})
 	var truncated *fanout.SupplyChainImpactSupportsDrainTruncatedError
@@ -85,7 +109,7 @@ func TestGetSupplyChainAdvisoriesForReposServesUnderCallBudget(t *testing.T) {
 		{rows: callBudgetAdvisoryTail("repo-a", 0)},
 		{rows: callBudgetAdvisoryTail("repo-b", 1)},
 	}}
-	store := NewFactStore(database)
+	store := serviceevidence.NewServiceVulnerabilityAdvisoryLoader(database, nil)
 
 	byRepo, err := store.GetSupplyChainAdvisoriesForRepos(context.Background(), []string{"repo-a", "repo-b"})
 	if err != nil {

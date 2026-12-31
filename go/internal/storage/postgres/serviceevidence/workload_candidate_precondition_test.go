@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package serviceevidence
 
 import (
 	"context"
@@ -17,6 +17,7 @@ import (
 	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 )
 
 // TestWorkloadCandidatePreconditionBindsSignalKeysAsOneArray locks the #9697
@@ -34,15 +35,15 @@ func TestWorkloadCandidatePreconditionBindsSignalKeysAsOneArray(t *testing.T) {
 	if _, err := store.ScopeMayHoldWorkloadCandidates(context.Background(), "scope-1", "gen-1"); err != nil {
 		t.Fatalf("ScopeMayHoldWorkloadCandidates: %v", err)
 	}
-	if len(database.queries) != 1 {
-		t.Fatalf("queries = %d, want 1 single-statement probe", len(database.queries))
+	if len(database.Queries) != 1 {
+		t.Fatalf("queries = %d, want 1 single-statement probe", len(database.Queries))
 	}
-	call := database.queries[0]
-	if call.query != workloadCandidatePreconditionQuery() {
+	call := database.Queries[0]
+	if call.Query != workloadCandidatePreconditionQuery() {
 		t.Fatal("the store must send the shipped precondition query verbatim")
 	}
-	if len(call.args) != 6 {
-		t.Fatalf("probe args = %v, want [scope generation signal-keys array-keys presence-keys token-keys]", call.args)
+	if len(call.Args) != 6 {
+		t.Fatalf("probe args = %v, want [scope generation signal-keys array-keys presence-keys token-keys]", call.Args)
 	}
 
 	for i, class := range []struct {
@@ -54,7 +55,7 @@ func TestWorkloadCandidatePreconditionBindsSignalKeysAsOneArray(t *testing.T) {
 		{"presence keys", factload.WorkloadCandidatePresenceKeys},
 		{"token keys", factload.WorkloadCandidateTokenKeys},
 	} {
-		arg := call.args[2+i]
+		arg := call.Args[2+i]
 		valuer, ok := arg.(driver.Valuer)
 		if !ok {
 			t.Fatalf("%s arg = %T, want a driver.Valuer text array (one bound parameter)", class.name, arg)
@@ -81,7 +82,7 @@ func TestWorkloadCandidatePreconditionBindsSignalKeysAsOneArray(t *testing.T) {
 		}
 	}
 	for _, key := range factload.WorkloadCandidateSignalKeys {
-		if strings.Contains(call.query, key) {
+		if strings.Contains(call.Query, key) {
 			t.Errorf("query interpolates signal key %q: keys must travel only in the bound arrays", key)
 		}
 	}
@@ -134,13 +135,13 @@ func TestWorkloadCandidatePreconditionQueryShape(t *testing.T) {
 	}
 }
 
-func probeFakeStore(mayHold bool) (*FactStore, *fakeExecQueryer) {
-	database := &fakeExecQueryer{
-		queryResponses: []queueFakeRows{
-			{rows: [][]any{{mayHold}}},
+func probeFakeStore(mayHold bool) (WorkloadCandidateStore, *fake.ExecQueryer) {
+	database := &fake.ExecQueryer{
+		QueryResponses: []fake.Rows{
+			{Data: [][]any{{mayHold}}},
 		},
 	}
-	return &FactStore{database: database}, database
+	return NewWorkloadCandidateStore(database), database
 }
 
 // TestScopeMayHoldWorkloadCandidatesTrue serves a true probe row and expects
@@ -156,12 +157,12 @@ func TestScopeMayHoldWorkloadCandidatesTrue(t *testing.T) {
 	if !mayHold {
 		t.Fatal("mayHold = false, want true for a true probe row")
 	}
-	if len(database.queries) != 1 {
-		t.Fatalf("queries = %d, want 1 single-statement probe", len(database.queries))
+	if len(database.Queries) != 1 {
+		t.Fatalf("queries = %d, want 1 single-statement probe", len(database.Queries))
 	}
-	got := database.queries[0]
-	if len(got.args) < 2 || got.args[0] != "scope-1" || got.args[1] != "gen-1" {
-		t.Fatalf("probe args = %v, want [scope-1 gen-1]", got.args)
+	got := database.Queries[0]
+	if len(got.Args) < 2 || got.Args[0] != "scope-1" || got.Args[1] != "gen-1" {
+		t.Fatalf("probe args = %v, want [scope-1 gen-1]", got.Args)
 	}
 }
 
@@ -232,7 +233,7 @@ func TestProjectedWorkloadAndOverlayQueriesShape(t *testing.T) {
 		},
 		{
 			name:                "workload_hydrate",
-			query:               hydrateScopeWorkloadCandidateFactsByIDsQuery,
+			query:               HydrateScopeWorkloadCandidateFactsByIDsQuery,
 			expectSingleDetoast: true,
 			fragments: []string{
 				"(domain_family = 'code' OR domain_family IS NULL)",
@@ -272,7 +273,7 @@ func TestProjectedWorkloadAndOverlayQueriesShape(t *testing.T) {
 		},
 		{
 			name:                "overlay_hydrate",
-			query:               hydrateScopeOverlayEnvironmentFileFactsByIDsQuery,
+			query:               HydrateScopeOverlayEnvironmentFileFactsByIDsQuery,
 			expectSingleDetoast: true,
 			fragments: []string{
 				"(domain_family = 'code' OR domain_family IS NULL)",
@@ -308,23 +309,23 @@ func TestProjectedWorkloadAndOverlayQueriesShape(t *testing.T) {
 func TestListScopeProjectedCodeFactsPaginationAndValidation(t *testing.T) {
 	t.Parallel()
 
-	if _, err := NewFactStore(nil).ListScopeWorkloadCandidateFacts(context.Background(), "s", "g"); err == nil {
+	if _, err := NewWorkloadCandidateStore(nil).ListScopeWorkloadCandidateFacts(context.Background(), "s", "g"); err == nil {
 		t.Fatal("nil db must fail for ListScopeWorkloadCandidateFacts")
 	}
-	if _, err := NewFactStore(nil).ListScopeOverlayEnvironmentFileFacts(context.Background(), "s", "g"); err == nil {
+	if _, err := NewWorkloadCandidateStore(nil).ListScopeOverlayEnvironmentFileFacts(context.Background(), "s", "g"); err == nil {
 		t.Fatal("nil db must fail for ListScopeOverlayEnvironmentFileFacts")
 	}
 
-	emptyDB := &fakeExecQueryer{}
-	emptyStore := NewFactStore(emptyDB)
+	emptyDB := &fake.ExecQueryer{}
+	emptyStore := NewWorkloadCandidateStore(emptyDB)
 	if got, err := emptyStore.ListScopeWorkloadCandidateFacts(context.Background(), " ", "g"); err != nil || len(got) != 0 {
 		t.Fatalf("blank scope = (%v, %v), want empty nil error", got, err)
 	}
 	if got, err := emptyStore.ListScopeOverlayEnvironmentFileFacts(context.Background(), "s", " "); err != nil || len(got) != 0 {
 		t.Fatalf("blank gen = (%v, %v), want empty nil error", got, err)
 	}
-	if len(emptyDB.queries) != 0 {
-		t.Fatalf("blank args issued %d queries, want 0", len(emptyDB.queries))
+	if len(emptyDB.Queries) != 0 {
+		t.Fatalf("blank args issued %d queries, want 0", len(emptyDB.Queries))
 	}
 
 	observedAt := time.Date(2026, time.August, 2, 12, 0, 0, 0, time.UTC)
@@ -334,15 +335,15 @@ func TestListScopeProjectedCodeFactsPaginationAndValidation(t *testing.T) {
 			"git", "src-" + id, "", "", observedAt, false, []byte(`{"repo_id":"r1"}`),
 		}
 	}
-	db := &fakeExecQueryer{
-		queryResponses: []queueFakeRows{
-			{rows: [][]any{rowFor("f1", "repository"), rowFor("f2", "file")}},
-			{rows: [][]any{{"f3"}, {"f4"}, {"f5"}}},
-			{rows: [][]any{rowFor("f3", "file"), rowFor("f4", "file")}},
-			{rows: [][]any{rowFor("f5", "file")}},
+	db := &fake.ExecQueryer{
+		QueryResponses: []fake.Rows{
+			{Data: [][]any{rowFor("f1", "repository"), rowFor("f2", "file")}},
+			{Data: [][]any{{"f3"}, {"f4"}, {"f5"}}},
+			{Data: [][]any{rowFor("f3", "file"), rowFor("f4", "file")}},
+			{Data: [][]any{rowFor("f5", "file")}},
 		},
 	}
-	got, err := NewFactStore(db).listScopeProjectedCodeFacts(
+	got, err := NewWorkloadCandidateStore(db).listScopeProjectedCodeFacts(
 		context.Background(), "scope-1", "gen-1", 2, workloadCandidateFactQueries,
 	)
 	if err != nil {
@@ -351,16 +352,16 @@ func TestListScopeProjectedCodeFactsPaginationAndValidation(t *testing.T) {
 	if len(got) != 5 {
 		t.Fatalf("len(got) = %d, want 5", len(got))
 	}
-	if len(db.queries) != 4 {
-		t.Fatalf("queries = %d, want 4 (first page + tail keys + 2 hydrate chunks)", len(db.queries))
+	if len(db.Queries) != 4 {
+		t.Fatalf("queries = %d, want 4 (first page + tail keys + 2 hydrate chunks)", len(db.Queries))
 	}
-	if db.queries[0].query != listScopeWorkloadCandidateFactsFirstPageQuery {
+	if db.Queries[0].Query != listScopeWorkloadCandidateFactsFirstPageQuery {
 		t.Fatal("query 0 must use workload first-page SQL")
 	}
-	if db.queries[1].query != listScopeWorkloadCandidateTailKeysQuery {
+	if db.Queries[1].Query != listScopeWorkloadCandidateTailKeysQuery {
 		t.Fatal("query 1 must use workload tail-keys SQL")
 	}
-	if db.queries[2].query != hydrateScopeWorkloadCandidateFactsByIDsQuery || db.queries[3].query != hydrateScopeWorkloadCandidateFactsByIDsQuery {
+	if db.Queries[2].Query != HydrateScopeWorkloadCandidateFactsByIDsQuery || db.Queries[3].Query != HydrateScopeWorkloadCandidateFactsByIDsQuery {
 		t.Fatal("queries 2 and 3 must use workload hydrate SQL")
 	}
 }
@@ -410,7 +411,7 @@ func TestListScopeProjectedCodeFactsWrapsErrors(t *testing.T) {
 		{
 			name: "page_query_err",
 			run: func() error {
-				_, err := NewFactStore(projectedErrQueryer{queryErr: sentinel}).queryProjectedCodeFactsPage(
+				_, err := NewWorkloadCandidateStore(projectedErrQueryer{queryErr: sentinel}).queryProjectedCodeFactsPage(
 					context.Background(), "page", "SELECT 1", 1,
 				)
 				return err
@@ -419,7 +420,7 @@ func TestListScopeProjectedCodeFactsWrapsErrors(t *testing.T) {
 		{
 			name: "page_scan_err",
 			run: func() error {
-				_, err := NewFactStore(projectedErrQueryer{rows: &projectedErrRows{nextLeft: 1, scanErr: sentinel}}).queryProjectedCodeFactsPage(
+				_, err := NewWorkloadCandidateStore(projectedErrQueryer{rows: &projectedErrRows{nextLeft: 1, scanErr: sentinel}}).queryProjectedCodeFactsPage(
 					context.Background(), "page", "SELECT 1", 1,
 				)
 				return err
@@ -428,7 +429,7 @@ func TestListScopeProjectedCodeFactsWrapsErrors(t *testing.T) {
 		{
 			name: "page_rows_err",
 			run: func() error {
-				_, err := NewFactStore(projectedErrQueryer{rows: &projectedErrRows{rowsErr: sentinel}}).queryProjectedCodeFactsPage(
+				_, err := NewWorkloadCandidateStore(projectedErrQueryer{rows: &projectedErrRows{rowsErr: sentinel}}).queryProjectedCodeFactsPage(
 					context.Background(), "page", "SELECT 1", 1,
 				)
 				return err
@@ -437,7 +438,7 @@ func TestListScopeProjectedCodeFactsWrapsErrors(t *testing.T) {
 		{
 			name: "tail_query_err",
 			run: func() error {
-				_, err := NewFactStore(projectedErrQueryer{queryErr: sentinel}).queryProjectedCodeFactTailKeys(
+				_, err := NewWorkloadCandidateStore(projectedErrQueryer{queryErr: sentinel}).queryProjectedCodeFactTailKeys(
 					context.Background(), "tail", "SELECT 1", "s", "g", time.Now().UTC(), "f1",
 				)
 				return err
@@ -446,7 +447,7 @@ func TestListScopeProjectedCodeFactsWrapsErrors(t *testing.T) {
 		{
 			name: "tail_scan_err",
 			run: func() error {
-				_, err := NewFactStore(projectedErrQueryer{rows: &projectedErrRows{nextLeft: 1, scanErr: sentinel}}).queryProjectedCodeFactTailKeys(
+				_, err := NewWorkloadCandidateStore(projectedErrQueryer{rows: &projectedErrRows{nextLeft: 1, scanErr: sentinel}}).queryProjectedCodeFactTailKeys(
 					context.Background(), "tail", "SELECT 1", "s", "g", time.Now().UTC(), "f1",
 				)
 				return err
@@ -455,7 +456,7 @@ func TestListScopeProjectedCodeFactsWrapsErrors(t *testing.T) {
 		{
 			name: "tail_rows_err",
 			run: func() error {
-				_, err := NewFactStore(projectedErrQueryer{rows: &projectedErrRows{rowsErr: sentinel}}).queryProjectedCodeFactTailKeys(
+				_, err := NewWorkloadCandidateStore(projectedErrQueryer{rows: &projectedErrRows{rowsErr: sentinel}}).queryProjectedCodeFactTailKeys(
 					context.Background(), "tail", "SELECT 1", "s", "g", time.Now().UTC(), "f1",
 				)
 				return err

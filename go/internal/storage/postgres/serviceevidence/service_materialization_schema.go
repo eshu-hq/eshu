@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package serviceevidence
 
 // Service materialization lineage schema (#1943, parent #1797). This is the
 // additive foundation for service-scope changed-since deltas: a durable,

@@ -216,7 +216,7 @@ operational lessons that future storage changes still need to respect.
   repository IDs separate from canonical `repository_id` values, so Postgres
   fact payloads should preserve both when the source uses a provider-owned
   repository namespace.
-- `GetSupplyChainAdvisoriesForRepos` is the repo-scoped read that
+- `serviceevidence.ServiceVulnerabilityAdvisoryLoader.GetSupplyChainAdvisoriesForRepos` is the repo-scoped read that
   sources the service vulnerabilities evidence family. It drains active,
   non-tombstone rows from `supply_chain_impact_finding_supports` keyed by
   `repository_id` (`fact_id ASC` keyset), mapping each finding to a
@@ -321,7 +321,7 @@ operational lessons that future storage changes still need to respect.
   `freshness_key`, claims queued rows with `FOR UPDATE SKIP LOCKED`, and records
   handed-off or failed rows after the workflow coordinator authorizes a
   configured collector `scope_id`.
-- `FactStore.LoadIncidentRoutingRawEvidence` returns the RAW PagerDuty
+- `serviceevidence.IncidentRoutingEvidenceLoader.LoadIncidentRoutingRawEvidence` returns the RAW PagerDuty
   incident-routing evidence for the graph materialization domain: the
   `incident.record` and same-generation `incident_routing.*` fact envelopes
   undecoded, plus the Terraform-source `PagerDutyDeclaration` content rows

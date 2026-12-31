@@ -348,6 +348,9 @@ workflows:
   - go/internal/storage/postgres/secret/trustchain/scale_seed_test.go
   - go/internal/storage/postgres/security/alerts/reconciliation/*.go
   - go/internal/storage/postgres/security/alerts/reconciliation/store_live_test.go
+  - go/internal/storage/postgres/serviceevidence/workload_candidate_precondition.go
+  - go/internal/storage/postgres/serviceevidence/workload_candidate_precondition_corpus_test.go
+  - go/internal/storage/postgres/serviceevidence/workload_candidate_precondition_live_test.go
   - go/internal/storage/postgres/shared_projection_lease_batch_exec_mode_live_test.go
   - go/internal/storage/postgres/shared_projection_lease_batch_live_test.go
   - go/internal/storage/postgres/shared_projection_lease_blocked_claim_expiry_proof_test.go
@@ -414,9 +417,6 @@ workflows:
   - go/internal/storage/postgres/workflow/control/store.go
   - go/internal/storage/postgres/workitem/readmodel/*.go
   - go/internal/storage/postgres/workitem/readmodel/store_live_test.go
-  - go/internal/storage/postgres/workload_candidate_precondition.go
-  - go/internal/storage/postgres/workload_candidate_precondition_corpus_test.go
-  - go/internal/storage/postgres/workload_candidate_precondition_live_test.go
   - go/internal/testutil/postgresproof/**
   - go/internal/workflow/component/activation/*.go
   - go/internal/workflow/component/extension/*.go

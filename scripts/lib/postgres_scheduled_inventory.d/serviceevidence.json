@@ -1,0 +1,11 @@
+{
+  "go/internal/storage/postgres/serviceevidence/workload_candidate_precondition_live_test.go": {
+    "group": "serviceevidence",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/serviceevidence",
+    "tests": [
+      "TestListScopeWorkloadCandidateAndOverlayFactsParityLive",
+      "TestScopeMayHoldWorkloadCandidatesDifferentialLive",
+      "TestScopeMayHoldWorkloadCandidatesLive"
+    ]
+  }
+}

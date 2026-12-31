@@ -88,6 +88,15 @@ func TestFactStoreEnvAndActiveReadForwarders(t *testing.T) {
 	if _, _, err := nilStore.ListActiveKubernetesCorrelationOCISourceFacts(ctx); err == nil {
 		t.Fatal("ListActiveKubernetesCorrelationOCISourceFacts(nil) expected error")
 	}
+	if _, err := nilStore.ScopeMayHoldWorkloadCandidates(ctx, "s", "g"); err == nil {
+		t.Fatal("ScopeMayHoldWorkloadCandidates(nil) expected error")
+	}
+	if _, err := nilStore.ListScopeWorkloadCandidateFacts(ctx, "s", "g"); err == nil {
+		t.Fatal("ListScopeWorkloadCandidateFacts(nil) expected error")
+	}
+	if _, err := nilStore.ListScopeOverlayEnvironmentFileFacts(ctx, "s", "g"); err == nil {
+		t.Fatal("ListScopeOverlayEnvironmentFileFacts(nil) expected error")
+	}
 }
 
 type fixedRowsAffectedResult struct {

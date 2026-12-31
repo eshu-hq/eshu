@@ -12,6 +12,7 @@ PACKAGES = {
     "disposable_gate": "github.com/eshu-hq/eshu/go/tools/cmd/golden-corpus-gate",
     "disposable_storage": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "trustchain": "github.com/eshu-hq/eshu/go/internal/storage/postgres/secret/trustchain",
+    "serviceevidence": "github.com/eshu-hq/eshu/go/internal/storage/postgres/serviceevidence",
     "ack_family": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "claim": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "liveness": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
@@ -77,7 +78,7 @@ PACKAGES = {
 STORAGE_GROUPS = ("claim", "claim_projector", "claim_reducer", "liveness",
                   "liveness_projector", "liveness_ingestion", "fanout",
                   "fanout_reducer", "fanout_ingestion", "fanout_clouddrift", "search",
-                  "disposable_storage", "trustchain", "claim_intents")
+                  "disposable_storage", "trustchain", "serviceevidence", "claim_intents")
 
 # #12599/#12593: readiness_a/readiness_b (~340s halves, 12m each) + readiness_c
 # (ifa_relationship_family_proof); retained-data mode stays manual.
@@ -242,10 +243,10 @@ ADMIN_ENVS = {
     "disposable_storage": (
         "ESHU_TEST_CONTENT_INDEX_POSTGRES",
         "ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES",
-        "ESHU_TEST_WORKLOAD_PROBE_POSTGRES",
         "ESHU_TEST_DELTA_UNION_POSTGRES",
     ),
     "trustchain": ("ESHU_TEST_SECRETS_IAM_EXPANSION_POSTGRES",),
+    "serviceevidence": ("ESHU_TEST_WORKLOAD_PROBE_POSTGRES",),
     "reducer_lock_session": ("ESHU_TEST_REDUCER_LOCK_SESSION_POSTGRES",),
 }
 
@@ -326,6 +327,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "disposable_gate": (1, 1),
     "disposable_storage": (3, 6),
     "trustchain": (2, 2),
+    "serviceevidence": (1, 3),
     "ack_family": (17, 36),  # Wave 2A retired pre-529 triggers; Wave 1A-L3 moved 2 files / 6 tests to ack_family_reducer
     "ack_family_reducer": (2, 6),
     "claim_projector": (14, 30),

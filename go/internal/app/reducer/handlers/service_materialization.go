@@ -11,6 +11,7 @@ import (
 	pgcontainerimage "github.com/eshu-hq/eshu/go/internal/storage/postgres/containerimage"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/serviceevidence"
 )
 
 // platformGraphLockerForReducer builds the Postgres-backed platform graph lock
@@ -44,7 +45,7 @@ func ServiceMaterializationWriterFor(database db.ExecQueryer) service.ServiceMat
 		return nil
 	}
 	return service.PostgresServiceMaterializationWriter{
-		DB: postgres.ServiceMaterializationBeginner{Beginner: beginner},
+		DB: serviceevidence.ServiceMaterializationBeginner{Beginner: beginner},
 	}
 }
 
@@ -79,7 +80,7 @@ func ServiceDocumentationEvidenceLoaderFor(
 	if database == nil {
 		return nil
 	}
-	return postgres.NewServiceDocumentationEvidenceLoader(database)
+	return serviceevidence.NewServiceDocumentationEvidenceLoader(database)
 }
 
 // serviceIncidentEvidenceLoaderFor builds the service-scoped incident routing
@@ -93,5 +94,5 @@ func ServiceIncidentEvidenceLoaderFor(
 	if database == nil {
 		return nil
 	}
-	return postgres.NewServiceIncidentEvidenceLoader(database)
+	return serviceevidence.NewServiceIncidentEvidenceLoader(database)
 }

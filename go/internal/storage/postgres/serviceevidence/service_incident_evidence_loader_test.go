@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package serviceevidence
 
 import (
 	"context"
@@ -11,14 +11,15 @@ import (
 
 	incidentv1 "github.com/eshu-hq/eshu-sdk/factschema/incident/v1"
 	servicecatalog "github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 )
 
 func TestServiceIncidentEvidenceLoaderMapsExactProviderServiceToCatalogService(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeExecQueryer{
-		queryResponses: []queueFakeRows{
-			{rows: [][]any{
+	db := &fake.ExecQueryer{
+		QueryResponses: []fake.Rows{
+			{Data: [][]any{
 				{
 					"component:default/checkout",
 					"pagerduty",
@@ -84,10 +85,10 @@ func TestServiceIncidentEvidenceLoaderMapsExactProviderServiceToCatalogService(t
 		t.Fatalf("live evidence row = %#v, want stable live routing row", live)
 	}
 
-	if len(db.queries) != 1 {
-		t.Fatalf("queries = %d, want one bounded load", len(db.queries))
+	if len(db.Queries) != 1 {
+		t.Fatalf("queries = %d, want one bounded load", len(db.Queries))
 	}
-	if got := db.queries[0].args[0]; got == nil {
+	if got := db.Queries[0].Args[0]; got == nil {
 		t.Fatal("query missing service id filter arg")
 	}
 }
@@ -95,7 +96,7 @@ func TestServiceIncidentEvidenceLoaderMapsExactProviderServiceToCatalogService(t
 func TestServiceIncidentEvidenceLoaderEmptyServicesIsNoOp(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeExecQueryer{}
+	db := &fake.ExecQueryer{}
 	loader := NewServiceIncidentEvidenceLoader(db)
 	byService, err := loader.GetIncidentEvidenceForServices(context.Background(), []string{"", "  "})
 	if err != nil {
@@ -104,8 +105,8 @@ func TestServiceIncidentEvidenceLoaderEmptyServicesIsNoOp(t *testing.T) {
 	if byService != nil {
 		t.Fatalf("GetIncidentEvidenceForServices() = %v, want nil for empty service set", byService)
 	}
-	if len(db.queries) != 0 {
-		t.Fatalf("queries = %d, want no query for empty service set", len(db.queries))
+	if len(db.Queries) != 0 {
+		t.Fatalf("queries = %d, want no query for empty service set", len(db.Queries))
 	}
 }
 
@@ -125,8 +126,8 @@ func TestServiceIncidentEvidenceQueryUsesDurableExactFailClosedJoin(t *testing.T
 		"HAVING COUNT(DISTINCT fact.payload->>'service_id') = 1",
 		"stable_fact_key",
 	} {
-		if !strings.Contains(serviceIncidentEvidenceQuery, want) {
-			t.Fatalf("serviceIncidentEvidenceQuery missing %q:\n%s", want, serviceIncidentEvidenceQuery)
+		if !strings.Contains(ServiceIncidentEvidenceQuery, want) {
+			t.Fatalf("ServiceIncidentEvidenceQuery missing %q:\n%s", want, ServiceIncidentEvidenceQuery)
 		}
 	}
 }
@@ -147,8 +148,8 @@ func TestServiceIncidentEvidenceQueryIncidentRecordPayloadLiteralsMatchSchemaTag
 		"fact.payload->>'" + serviceIDField + "'",
 		"fact.payload->'" + serviceField + "'->>'" + serviceReferenceIDField + "'",
 	} {
-		if !strings.Contains(serviceIncidentEvidenceQuery, want) {
-			t.Fatalf("serviceIncidentEvidenceQuery missing schema-derived incident literal %q:\n%s", want, serviceIncidentEvidenceQuery)
+		if !strings.Contains(ServiceIncidentEvidenceQuery, want) {
+			t.Fatalf("ServiceIncidentEvidenceQuery missing schema-derived incident literal %q:\n%s", want, ServiceIncidentEvidenceQuery)
 		}
 	}
 }
@@ -161,7 +162,7 @@ func TestServiceIncidentEvidenceBoundedQueryAppliesRowLimit(t *testing.T) {
 	}
 	// The bounded query is the unbounded join plus the row cap, so it keeps the
 	// same durable fail-closed admissibility gate.
-	if !strings.HasPrefix(serviceIncidentEvidenceBoundedQuery, serviceIncidentEvidenceQuery) {
+	if !strings.HasPrefix(serviceIncidentEvidenceBoundedQuery, ServiceIncidentEvidenceQuery) {
 		t.Fatal("bounded query must extend the unbounded query, not diverge from its join")
 	}
 }
@@ -169,7 +170,7 @@ func TestServiceIncidentEvidenceBoundedQueryAppliesRowLimit(t *testing.T) {
 func TestServiceIncidentEvidenceForServicesBoundedPassesLimit(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{}}}}
+	db := &fake.ExecQueryer{QueryResponses: []fake.Rows{{Data: [][]any{}}}}
 	loader := NewServiceIncidentEvidenceLoader(db)
 
 	if _, err := loader.GetIncidentEvidenceForServicesBounded(
@@ -177,10 +178,10 @@ func TestServiceIncidentEvidenceForServicesBoundedPassesLimit(t *testing.T) {
 	); err != nil {
 		t.Fatalf("GetIncidentEvidenceForServicesBounded() error = %v, want nil", err)
 	}
-	if len(db.queries) != 1 {
-		t.Fatalf("queries = %d, want one bounded load", len(db.queries))
+	if len(db.Queries) != 1 {
+		t.Fatalf("queries = %d, want one bounded load", len(db.Queries))
 	}
-	if got := db.queries[0].args; len(got) != 2 || got[1] != 512 {
+	if got := db.Queries[0].Args; len(got) != 2 || got[1] != 512 {
 		t.Fatalf("bounded query args = %v, want [serviceIDs 512]", got)
 	}
 }
@@ -188,7 +189,7 @@ func TestServiceIncidentEvidenceForServicesBoundedPassesLimit(t *testing.T) {
 func TestServiceIncidentEvidenceForServicesBoundedNonPositiveLimitIsNoOp(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeExecQueryer{}
+	db := &fake.ExecQueryer{}
 	loader := NewServiceIncidentEvidenceLoader(db)
 	got, err := loader.GetIncidentEvidenceForServicesBounded(context.Background(), []string{"component:default/checkout"}, 0)
 	if err != nil {
@@ -197,8 +198,8 @@ func TestServiceIncidentEvidenceForServicesBoundedNonPositiveLimitIsNoOp(t *test
 	if got != nil {
 		t.Fatalf("got = %v, want nil for a non-positive row limit", got)
 	}
-	if len(db.queries) != 0 {
-		t.Fatalf("queries = %d, want no query for a non-positive row limit", len(db.queries))
+	if len(db.Queries) != 0 {
+		t.Fatalf("queries = %d, want no query for a non-positive row limit", len(db.Queries))
 	}
 }
 

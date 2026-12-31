@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package serviceevidence
 
 import (
 	"context"
@@ -9,9 +9,10 @@ import (
 
 	servicecatalog "github.com/eshu-hq/eshu/go/internal/contract/service/catalog"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
-// serviceIncidentEvidenceQuery loads active PagerDuty routing evidence for the
+// ServiceIncidentEvidenceQuery loads active PagerDuty routing evidence for the
 // requested Eshu catalog services. The provider service id is joined through two
 // reducer-owned durable correlations:
 //
@@ -43,7 +44,7 @@ import (
 // is TestIncidentRoutingSQLProjectedFieldsAreSchemaDeclared
 // (incident_routing_sql_schema_lockstep_test.go), not a future migration onto
 // the typed decode seam.
-const serviceIncidentEvidenceQuery = `
+const ServiceIncidentEvidenceQuery = `
 WITH requested_services AS (
     SELECT unnest($1::text[]) AS service_id
 ),
@@ -231,11 +232,11 @@ ORDER BY service_id ASC, provider_incident_id ASC, slot ASC, evidence_kind ASC, 
 `
 
 // serviceIncidentEvidenceBoundedQuery is the report read path: the same durable
-// fail-closed join as serviceIncidentEvidenceQuery, capped with a row LIMIT so a
+// fail-closed join as ServiceIncidentEvidenceQuery, capped with a row LIMIT so a
 // single report request cannot scan or load an unbounded incident history. The
 // reducer materialization path keeps using the unbounded query because it must
 // observe every routed incident; only the bounded report surface caps the read.
-const serviceIncidentEvidenceBoundedQuery = serviceIncidentEvidenceQuery + `
+const serviceIncidentEvidenceBoundedQuery = ServiceIncidentEvidenceQuery + `
 LIMIT $2`
 
 // ServiceIncidentEvidenceLoader loads active incident-routing evidence scoped to
@@ -260,12 +261,12 @@ func (l ServiceIncidentEvidenceLoader) GetIncidentEvidenceForServices(
 	if l.queryer == nil {
 		return nil, fmt.Errorf("incident evidence queryer is required")
 	}
-	serviceIDs = cleanStringFilterValues(serviceIDs)
+	serviceIDs = pgshared.CleanStringFilterValues(serviceIDs)
 	if len(serviceIDs) == 0 {
 		return nil, nil
 	}
 
-	rows, err := l.queryer.QueryContext(ctx, serviceIncidentEvidenceQuery, serviceIDs)
+	rows, err := l.queryer.QueryContext(ctx, ServiceIncidentEvidenceQuery, serviceIDs)
 	if err != nil {
 		return nil, fmt.Errorf("load service incident evidence: %w", err)
 	}
@@ -287,7 +288,7 @@ func (l ServiceIncidentEvidenceLoader) GetIncidentEvidenceForServicesBounded(
 	if l.queryer == nil {
 		return nil, fmt.Errorf("incident evidence queryer is required")
 	}
-	serviceIDs = cleanStringFilterValues(serviceIDs)
+	serviceIDs = pgshared.CleanStringFilterValues(serviceIDs)
 	if len(serviceIDs) == 0 || rowLimit <= 0 {
 		return nil, nil
 	}

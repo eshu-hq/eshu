@@ -47,6 +47,7 @@ import (
 	completionstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/secret/trustchain"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/serviceevidence"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
@@ -416,7 +417,7 @@ func BuildIncidentRoutingHandlers(
 ) registry.IncidentRoutingHandlers {
 	incidentRepoCorrelationLoader, incidentRepoCorrelationResolver, incidentRepoCorrelationWriter := incidentRepositoryCorrelationWiring(database, instruments)
 	return registry.IncidentRoutingHandlers{
-		IncidentRoutingEvidenceLoader:        factStore,
+		IncidentRoutingEvidenceLoader:        serviceevidence.NewIncidentRoutingEvidenceLoader(database, factStore),
 		IncidentRoutingEvidenceWriter:        graphWriters.IncidentRoutingEvidence,
 		IncidentReadModelProjector:           incidentreadmodel.NewProjector(pgpd.NewStore(database), instruments),
 		AppliedPagerDutyServiceRoutingLoader: incidentRepoCorrelationLoader,

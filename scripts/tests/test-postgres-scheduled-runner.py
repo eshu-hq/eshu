@@ -447,8 +447,16 @@ class ScheduledRunnerTest(unittest.TestCase):
                     MODULE.verify_hosted_environment(manifest)
 
     def test_disposable_storage_and_trustchain_group_timeouts_are_10m(self) -> None:
-        self.assertEqual((MODULE.GROUP_TIMEOUTS.get("disposable_storage"), MODULE.GROUP_TIMEOUTS.get("trustchain")), ("10m", "10m"))
+        self.assertEqual(
+            (
+                MODULE.GROUP_TIMEOUTS.get("disposable_storage"),
+                MODULE.GROUP_TIMEOUTS.get("trustchain"),
+                MODULE.GROUP_TIMEOUTS.get("serviceevidence"),
+            ),
+            ("10m", "10m", "10m"),
+        )
         self.assertIn("TestSecretsIAMTrustChainExpansionScaledBeforeAfterLive", MODULE.group_selector(MODULE.load_inventory(), "trustchain"))
+        self.assertIn("TestScopeMayHoldWorkloadCandidatesLive", MODULE.group_selector(MODULE.load_inventory(), "serviceevidence"))
 
     def test_claim_reducer_group_timeout_is_10m(self) -> None:
         self.assertEqual(MODULE.GROUP_TIMEOUTS.get("claim_reducer"), "10m")

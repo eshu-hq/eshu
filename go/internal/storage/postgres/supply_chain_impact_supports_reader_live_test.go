@@ -22,6 +22,7 @@ import (
 	servicecatalog "github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
 	securityalert "github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/serviceevidence"
 	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
@@ -353,6 +354,7 @@ func runSecurityAlertReconciliationAndAdvisoryLoadersEqualFactReadsLive(t *testi
 	t.Helper()
 	b2cSeedWithFactTwins(t, ctx, db)
 	store := NewFactStore(SQLDB{DB: db})
+	advisoryLoader := serviceevidence.NewServiceVulnerabilityAdvisoryLoader(SQLDB{DB: db}, nil)
 
 	// Supports are unconditionally ready since #12921 retired the readiness
 	// gate: syncing the supports rows is all the seed needs before the loaders
@@ -377,7 +379,7 @@ func runSecurityAlertReconciliationAndAdvisoryLoadersEqualFactReadsLive(t *testi
 					if len(cleaned) > 0 {
 						want = b2cOracleRows(t, ctx, db, legacyAdvisoriesForReposOracle, cleaned)
 					}
-					got, err := store.GetSupplyChainAdvisoriesForRepos(ctx, repos)
+					got, err := advisoryLoader.GetSupplyChainAdvisoriesForRepos(ctx, repos)
 					if err != nil {
 						t.Fatalf("GetSupplyChainAdvisoriesForRepos() error = %v, want nil", err)
 					}
@@ -388,12 +390,13 @@ func runSecurityAlertReconciliationAndAdvisoryLoadersEqualFactReadsLive(t *testi
 						if err := json.Unmarshal([]byte(row.Payload), &payload); err != nil {
 							t.Fatalf("decode: %v", err)
 						}
-						repo := payloadString(payload, "repository_id")
+						rawRepo, _ := payload["repository_id"].(string)
+						repo := strings.TrimSpace(rawRepo)
 						if repo == "" {
 							// The loader skips a blank or non-string repository id.
 							continue
 						}
-						wantByRepo[repo] = append(wantByRepo[repo], supplyChainAdvisoryRecord(facts.Envelope{Payload: payload}))
+						wantByRepo[repo] = append(wantByRepo[repo], serviceevidence.SupplyChainAdvisoryRecord(facts.Envelope{Payload: payload}))
 					}
 					if len(cleaned) == 0 {
 						wantByRepo = nil
