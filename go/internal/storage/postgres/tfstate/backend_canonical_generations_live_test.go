@@ -343,8 +343,12 @@ FROM generate_series(1, 3000) AS g
 	if !regexp.MustCompile(`->\s+Unique\b[^\n]*rows=2(?:\.00)? loops=1`).MatchString(repoSection) {
 		t.Fatalf("CTE repo_local_paths did not evaluate once with 2 active-generation rows:\n%s", repoSection)
 	}
-	if !strings.Contains(repoSection, "Index Scan using fact_records_scope_generation_idx on fact_records repository") {
-		t.Fatalf("repo_local_paths missing Index Scan using fact_records_scope_generation_idx on repository:\n%s", repoSection)
+	// The squashed baseline (#13537) ships the (scope_id, generation_id, ...)
+	// index only per domain_family leaf, so the repository fact read lands on
+	// the code leaf's index instead of the retired parent-level
+	// fact_records_scope_generation_idx.
+	if !strings.Contains(repoSection, "Index Scan using fact_records_code_scope_id_generation_id_fact_kind_observed_idx on fact_records_code repository") {
+		t.Fatalf("repo_local_paths missing the code-leaf (scope_id, generation_id) Index Scan on repository:\n%s", repoSection)
 	}
 	if !strings.Contains(repoSection, "Index Cond: ((scope_id = ") || !strings.Contains(repoSection, "(generation_id = ") {
 		t.Fatalf("repo_local_paths missing (scope_id, generation_id) index condition:\n%s", repoSection)

@@ -197,8 +197,11 @@ FROM generate_series(1, 2000) g`,
 			queryB := counting.count(backfill.ListKeyedCatalogAnchorCandidateKeysQuery)
 			hydrations := counting.count(backfill.HydratePartitionRelationshipFactRecordsQuery)
 			total := counting.total()
-			if queryA != 1 || queryB != 1 || hydrations != wantChunks || total != 1+2+wantChunks {
-				t.Fatalf("pageSize=%d queries A=%d B=%d hydrate=%d total=%d, want 1/1/%d/%d", pageSize, queryA, queryB, hydrations, total, wantChunks, 1+2+wantChunks)
+			// The stream issues one Query A, one Query B, and one hydration per
+			// chunk. #12922 retired the readiness-marker probe that used to add
+			// a third fixed query, so total is 2+chunks.
+			if queryA != 1 || queryB != 1 || hydrations != wantChunks || total != 2+wantChunks {
+				t.Fatalf("pageSize=%d queries A=%d B=%d hydrate=%d total=%d, want 1/1/%d/%d", pageSize, queryA, queryB, hydrations, total, wantChunks, 2+wantChunks)
 			}
 			t.Logf("AFTER pageSize=%d run=%d wall=%s parts=%d rows=%d bytes=%d queryB=%d queryA=%d hydrate=%d total_queries=%d",
 				pageSize, run, wall.Round(time.Microsecond), len(gotParts), gotStats.Rows, gotStats.Bytes, queryB, queryA, hydrations, total)

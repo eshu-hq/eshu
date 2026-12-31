@@ -72,7 +72,8 @@ func TestSupplyChainImpactBranchPlansStayOnAnchorsLive(t *testing.T) {
 		}
 		for _, mode := range supplyChainImpactPlanModes {
 			_, replays := supplyChainImpactStatementBuffers(t, ctx, database, []supplyChainImpactRecordedStatement{statement}, mode)
-			if problem := supplyChainImpactAnchorProblem(t, replays[0].Plan, append([]string{branch.Anchor}, branch.EquivalentAnchors...)...); problem != "" {
+			if problem := supplyChainImpactAnchorProblem(t, replays[0].Plan,
+				supplyChainImpactExpandAnchors(t, ctx, database, append([]string{branch.Anchor}, branch.EquivalentAnchors...))...); problem != "" {
 				t.Errorf("%s %s: %s\n%s", branch.Name, mode, problem, supplyChainImpactPlanSummary(t, replays[0].Plan))
 			}
 			for _, node := range supplyChainImpactPlanNodes(t, replays[0].Plan) {
@@ -101,29 +102,31 @@ func TestSupplyChainImpactBranchPlansStayOnAnchorsLive(t *testing.T) {
 		if len(anchored) == 0 {
 			t.Fatalf("index %s anchors no branch", index.Name)
 		}
-		supplyChainImpactExecAnalyze(t, ctx, database, "DROP INDEX "+index.Name)
+		baseline := supplyChainImpactBaselineIndexes(t, ctx, database, index.Name)
+		if len(baseline) == 0 {
+			t.Fatalf("bootstrap schema carries no index for catalog index %s", index.Name)
+		}
+		supplyChainImpactDropBaselineIndexes(t, ctx, database, baseline)
 		red := map[string]int64{}
 		for _, branch := range anchored {
 			for _, mode := range supplyChainImpactPlanModes {
 				buffers, replays := supplyChainImpactStatementBuffers(t, ctx, database, []supplyChainImpactRecordedStatement{byBranch[branch.Name]}, mode)
-				if strings.Contains(replays[0].Plan, index.Name) {
-					t.Fatalf("RED %s: %s %s still names the dropped index", index.Name, branch.Name, mode)
+				for _, dropped := range baseline {
+					if strings.Contains(replays[0].Plan, dropped.Name) {
+						t.Fatalf("RED %s: %s %s still names the dropped index %s", index.Name, branch.Name, mode, dropped.Name)
+					}
 				}
 				red[branch.Name+"/"+mode] = buffers
 				t.Logf("RED %s %s %s plan:\n%s", index.Name, branch.Name, mode, supplyChainImpactPlanSummary(t, replays[0].Plan))
 			}
 		}
 		buildStart := time.Now()
-		supplyChainImpactExecAnalyze(t, ctx, database, index.Statement)
-		var size int64
-		if err := database.QueryRowContext(ctx, "SELECT pg_relation_size($1::regclass)", index.Name).Scan(&size); err != nil {
-			t.Fatalf("size of %s: %v", index.Name, err)
-		}
+		size := supplyChainImpactRebuildBaselineIndexes(t, ctx, database, baseline)
 		t.Logf("index %s: rebuild with ANALYZE %s, size %d bytes", index.Name, time.Since(buildStart).Round(time.Millisecond), size)
 		for _, branch := range anchored {
 			for _, mode := range supplyChainImpactPlanModes {
 				buffers, replays := supplyChainImpactStatementBuffers(t, ctx, database, []supplyChainImpactRecordedStatement{byBranch[branch.Name]}, mode)
-				if problem := supplyChainImpactAnchorProblem(t, replays[0].Plan, index.Name); problem != "" {
+				if problem := supplyChainImpactAnchorProblem(t, replays[0].Plan, supplyChainImpactExpandAnchors(t, ctx, database, []string{index.Name})...); problem != "" {
 					t.Fatalf("GREEN %s: %s %s: %s", index.Name, branch.Name, mode, problem)
 				}
 				key := branch.Name + "/" + mode
@@ -175,7 +178,11 @@ FROM generate_series(1, 2000) AS n`); err != nil {
 	insert("warmup with #8880 indexes")
 	with := insert("with #8880 indexes")
 	for _, index := range factimpact.NewIndexes() {
-		supplyChainImpactExecAnalyze(t, ctx, database, "DROP INDEX "+index.Name)
+		baseline := supplyChainImpactBaselineIndexes(t, ctx, database, index.Name)
+		if len(baseline) == 0 {
+			t.Fatalf("bootstrap schema carries no index for catalog index %s", index.Name)
+		}
+		supplyChainImpactDropBaselineIndexes(t, ctx, database, baseline)
 	}
 	without := insert("without #8880 indexes")
 	t.Logf("file insert cost: with=%s without=%s delta=%s for 2,000 rows", with.Round(time.Millisecond), without.Round(time.Millisecond), (with - without).Round(time.Millisecond))

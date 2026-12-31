@@ -68,6 +68,10 @@ type targetedDiffOutcome struct {
 func runTargetedDiff(p *targetedDiffPair, name string, c targetedDiffCase) targetedDiffOutcome {
 	p.T.Helper()
 	var outcome targetedDiffOutcome
+	// The seeded facts reach both arms through plain SQL, so the relationship
+	// sidecar the keyed loaders read must be derived before either arm runs.
+	refreshCandidateKeysForSeededFacts(p.T, p.Ctx, p.Whole)
+	refreshCandidateKeysForSeededFacts(p.T, p.Ctx, p.Targeted)
 	outcome.before = p.Capture(p.Targeted)
 	if mismatch := firstSeedMismatch(stripXmin(p.Capture(p.Whole)), stripXmin(outcome.before)); mismatch != "" {
 		p.T.Fatalf("%s: arms were not seeded identically: %s", name, mismatch)

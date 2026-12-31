@@ -93,7 +93,7 @@ func (f *impactFamily) seed() {
 	f.t.Helper()
 	committer := pgingestion.NewIngestionStore(postgres.SQLDB{DB: f.db})
 	for _, relative := range impactdigest.Cassettes {
-		path, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "testdata", "cassettes", relative))
+		path, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "..", "..", "testdata", "cassettes", relative))
 		if err != nil {
 			f.t.Fatalf("resolve cassette %s: %v", relative, err)
 		}
@@ -529,7 +529,7 @@ func TestSupplyChainImpactSupportsFamilyDigestEqualAcrossWorkersLive(t *testing.
 	if digests[1] != digests[2] || digests[1] != digests[4] {
 		t.Fatalf("the digest depends on the worker count: 1=%s 2=%s 4=%s", digests[1], digests[2], digests[4])
 	}
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "testdata", "golden", "ifa-impact-family-digest.txt"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "..", "testdata", "golden", "ifa-impact-family-digest.txt"))
 	if err != nil {
 		t.Fatalf("read the pinned digest: %v", err)
 	}

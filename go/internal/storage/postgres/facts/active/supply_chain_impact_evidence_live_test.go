@@ -168,6 +168,12 @@ func TestSupplyChainImpactActiveEvidenceBufferBudgetLive(t *testing.T) {
 	seedSupplyChainImpactScaledCorpus(t, ctx, database, repoScopes, filesPerScope, kevRows)
 	t.Logf("seeded %d scopes x %d active + %d superseded TOASTed files, %d vulnerability rows per kind in %s",
 		repoScopes, filesPerScope, filesPerScope, kevRows, time.Since(seedStart).Round(time.Millisecond))
+	// The supply_chain partition leaf holds only this fixture's vulnerability
+	// rows, a few hundred heap pages, so a custom plan prices a sequential walk
+	// of the leaf under the cve_id key probe on every CVE chunk. The padding
+	// gives the leaf the size the probe is built for, as the branch-plan proof
+	// does (see seedSupplyChainImpactPlanPadding).
+	seedSupplyChainImpactPlanPadding(t, ctx, database, 40000)
 	recorder := &supplyChainImpactRecordingDB{SQLDB: postgres.SQLDB{DB: database}}
 
 	var npmRepos, npmCVEs, npmAdvisories, kevCVEs []string

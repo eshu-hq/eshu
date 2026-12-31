@@ -2221,6 +2221,12 @@ func (database *supplyChainImpactRecordingDB) BeginReadOnlyRepeatableRead(ctx co
 	return &supplyChainImpactRecordingTx{Transaction: tx, recorder: database}, nil
 }
 
+func (database *supplyChainImpactRecordingDB) record(query string, args []any) {
+	database.mu.Lock()
+	defer database.mu.Unlock()
+	database.statements = append(database.statements, supplyChainImpactRecordedStatement{Query: query, Args: append([]any(nil), args...)})
+}
+
 func (database *supplyChainImpactRecordingDB) take() []supplyChainImpactRecordedStatement {
 	database.mu.Lock()
 	defer database.mu.Unlock()
@@ -2343,6 +2349,12 @@ HAVING COUNT(*) > 0
 type supplyChainImpactRecordingTx struct {
 	db.Transaction
 	recorder *supplyChainImpactRecordingDB
+}
+
+// QueryContext records the statement before running it on the snapshot.
+func (tx *supplyChainImpactRecordingTx) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	tx.recorder.record(query, args)
+	return tx.Transaction.QueryContext(ctx, query, args...)
 }
 
 func supplyChainImpactRoutedFactRow(id, kind string) []any {

@@ -16,19 +16,19 @@ import (
 	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
 )
 
-// cveStatsFrozenSQL is the frozen pre-squash 283 statistics DDL,
-// re-applied verbatim for the GREEN arm (Wave 2A folded 283 into
-// 001_baseline.sql).
-const cveStatsFrozenSQL = `CREATE STATISTICS IF NOT EXISTS fact_records_vulnerability_cve_id_stats
-    ON ((payload->>'cve_id'))
-    FROM fact_records;
-ANALYZE fact_records;`
+// cveStatsFactRecordsLeaves are the LIST partitions of fact_records. The
+// baseline carries one cve_id extended-statistics object on the parent and one
+// per leaf (<object>_<leaf> on fact_records_<leaf>). A probe that prunes to a
+// leaf is estimated from that leaf's object, so dropping only the parent
+// object leaves the estimate intact and the no-statistics control arm proves
+// nothing.
+var cveStatsFactRecordsLeaves = []string{
+	"code", "cloud_infra", "documentation", "identity_secrets",
+	"kubernetes_runtime", "operations", "reducer_derived", "supply_chain",
+}
 
-// cveStatsMigrationFile names the retired pre-squash 283 file whose frozen
-// statements (cveStatsFrozenSQL) the plan proof applies and drops.
-const cveStatsMigrationFile = "283_fact_records_vulnerability_cve_id_stats.sql"
-
-// cveStatsObjectName is the extended-statistics object migration 283 creates.
+// cveStatsObjectName is the parent extended-statistics object the baseline
+// creates; each leaf object appends _<leaf>.
 const cveStatsObjectName = "fact_records_vulnerability_cve_id_stats"
 
 // cveStatsSweepLengths is every probed list length: the whole chunked range
@@ -110,9 +110,7 @@ func TestSupplyChainImpactCVEStatsHoldProbePastTheWalkLive(t *testing.T) {
 
 	// The control: without the object the same fixture must walk, so the
 	// sweep above proves the object and not the fixture.
-	if _, err := database.ExecContext(ctx, "DROP STATISTICS IF EXISTS "+cveStatsObjectName); err != nil {
-		t.Fatalf("drop statistics object: %v", err)
-	}
+	dropCVEStatsObjects(t, ctx, database)
 	if _, err := database.ExecContext(ctx, "ANALYZE fact_records"); err != nil {
 		t.Fatalf("analyze after drop: %v", err)
 	}
@@ -277,9 +275,7 @@ func TestSupplyChainImpactSecurityAlertCVEProbeBeforeAfterStatsLive(t *testing.T
 		}
 	}
 	explain("with-stats")
-	if _, err := database.ExecContext(ctx, "DROP STATISTICS IF EXISTS "+cveStatsObjectName); err != nil {
-		t.Fatalf("drop statistics object: %v", err)
-	}
+	dropCVEStatsObjects(t, ctx, database)
 	if _, err := database.ExecContext(ctx, "ANALYZE fact_records"); err != nil {
 		t.Fatalf("analyze after drop: %v", err)
 	}
@@ -332,12 +328,49 @@ FROM generate_series(1, 60000) AS n`); err != nil {
 	supplyChainImpactFixtureAnalyze(t, ctx, database)
 }
 
-// applyCVEStatsMigration re-applies migration 283's frozen SQL bytes, so
-// the re-applied arm of the proof runs the same statements bootstrap ran
-// pre-squash (now folded into 001_baseline.sql).
+// cveStatsObjects returns the (object, table) pairs of the baseline cve_id
+// statistics: the parent plus one per leaf.
+func cveStatsObjects() [][2]string {
+	objects := [][2]string{{cveStatsObjectName, "fact_records"}}
+	for _, leaf := range cveStatsFactRecordsLeaves {
+		objects = append(objects, [2]string{cveStatsObjectName + "_" + leaf, "fact_records_" + leaf})
+	}
+	return objects
+}
+
+// dropCVEStatsObjects drops the parent and every per-leaf cve_id statistics
+// object the baseline ships. It first requires that each one exists, so a
+// renamed or retired object fails loudly instead of letting the control arm
+// run against statistics it believes are gone.
+func dropCVEStatsObjects(t *testing.T, ctx context.Context, database *sql.DB) {
+	t.Helper()
+	for _, object := range cveStatsObjects() {
+		var present bool
+		if err := database.QueryRowContext(ctx,
+			"SELECT EXISTS (SELECT 1 FROM pg_statistic_ext WHERE stxname = $1 AND stxnamespace = current_schema()::regnamespace)",
+			object[0]).Scan(&present); err != nil {
+			t.Fatalf("look up statistics object %s: %v", object[0], err)
+		}
+		if !present {
+			t.Fatalf("baseline does not ship statistics object %s on %s", object[0], object[1])
+		}
+		if _, err := database.ExecContext(ctx, "DROP STATISTICS "+object[0]); err != nil {
+			t.Fatalf("drop statistics object %s: %v", object[0], err)
+		}
+	}
+}
+
+// applyCVEStatsMigration recreates the parent and per-leaf cve_id statistics
+// objects exactly as the baseline defines them, then analyzes so they fill.
 func applyCVEStatsMigration(t *testing.T, ctx context.Context, database *sql.DB) {
 	t.Helper()
-	if _, err := database.ExecContext(ctx, cveStatsFrozenSQL); err != nil {
-		t.Fatalf("re-apply %s: %v", cveStatsMigrationFile, err)
+	for _, object := range cveStatsObjects() {
+		if _, err := database.ExecContext(ctx, fmt.Sprintf(
+			"CREATE STATISTICS IF NOT EXISTS %s ON ((payload->>'cve_id')) FROM %s", object[0], object[1])); err != nil {
+			t.Fatalf("re-apply statistics object %s: %v", object[0], err)
+		}
+	}
+	if _, err := database.ExecContext(ctx, "ANALYZE fact_records"); err != nil {
+		t.Fatalf("analyze after re-apply: %v", err)
 	}
 }

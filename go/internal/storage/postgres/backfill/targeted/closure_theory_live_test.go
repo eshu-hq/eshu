@@ -89,6 +89,7 @@ WHERE generation.scope_id = scope.scope_id`); err != nil {
 		"UPDATE scope_generations SET status = 'active'"); err != nil {
 		t.Fatalf("seed active statuses: %v", err)
 	}
+	refreshCandidateKeysForSeededFacts(t, ctx, database)
 
 	adapter := postgres.SQLDB{DB: database}
 	engine := backfill.NewStore(adapter)
@@ -277,6 +278,7 @@ FROM scope_generations AS generation
 WHERE generation.scope_id = scope.scope_id`); err != nil {
 		t.Fatalf("seed active pointers: %v", err)
 	}
+	refreshCandidateKeysForSeededFacts(t, ctx, database)
 	return rows
 }
 

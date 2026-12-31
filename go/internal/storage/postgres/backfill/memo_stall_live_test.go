@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -87,15 +88,31 @@ func assertSymmetricExceptAllZero(t *testing.T, ctx context.Context, database *s
 	}
 }
 
+var (
+	// factRecordsSeqScanPattern captures the leaf name and total cost of every
+	// Seq Scan node over a fact_records table or partition leaf.
+	factRecordsSeqScanPattern = regexp.MustCompile(`Seq Scan on (fact_records\w*) [^\n]*\(cost=[0-9.]+\.\.([0-9.]+) `)
+	// factRecordsLeafIndexScanPattern matches an index scan over a leaf's
+	// (scope_id, generation_id, ...) index; the baseline ships those only as
+	// per-leaf indexes, so the parent index name no longer appears in a plan.
+	factRecordsLeafIndexScanPattern = regexp.MustCompile(`Index (?:Only )?Scan using fact_records_\w*scope_id_generation_id\w* on fact_records_\w+`)
+)
+
 func checkArgoCDProbePlan(plan string) error {
-	if strings.Contains(plan, "Seq Scan on fact_records") {
-		return fmt.Errorf("plan Seq Scans fact_records")
+	// fact_records is LIST-partitioned by domain_family, so the probe fans out
+	// to every leaf. A leaf with no pages (cost=0.00..0.00) has nothing to scan
+	// and the planner prices it as a free Seq Scan; only a Seq Scan that costs
+	// something is a table scan of fact data.
+	for _, match := range factRecordsSeqScanPattern.FindAllStringSubmatch(plan, -1) {
+		if match[2] != "0.00" {
+			return fmt.Errorf("plan Seq Scans %s (total cost %s)", match[1], match[2])
+		}
 	}
 	if strings.Contains(plan, "Seq Scan on scope_generations") {
 		return fmt.Errorf("plan Seq Scans scope_generations")
 	}
-	if !strings.Contains(plan, "fact_records_scope_generation_idx") {
-		return fmt.Errorf("plan did not use fact_records_scope_generation_idx")
+	if !factRecordsLeafIndexScanPattern.MatchString(plan) {
+		return fmt.Errorf("plan did not use a fact_records partition-leaf scope/generation index")
 	}
 	if !strings.Contains(plan, "scope_id = ANY (") {
 		return fmt.Errorf("latest_generations did not bound scope_id = ANY (...)")

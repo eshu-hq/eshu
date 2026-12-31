@@ -173,5 +173,9 @@ FROM ` + source
 // types $1 so the claim's placeholder numbering stays verbatim (42P18).
 func staleGate11234ChainCut() string {
 	return "\nWITH " + reducerClaimReadinessCTEs() + ",\n" + ReducerClaimActiveReducerWorkCTE() + ",\n" + ReducerClaimStaleGateCTEs() +
-		"\nSELECT count(*) FROM stale_reducer_candidates WHERE ($1::timestamptz IS NULL OR $1::timestamptz IS NOT NULL)"
+		staleGate11234CutTail
 }
+
+// staleGate11234CutTail is the read-only tail of staleGate11234ChainCut: it
+// counts the stale set and nothing else.
+const staleGate11234CutTail = "\nSELECT count(*) FROM stale_reducer_candidates WHERE ($1::timestamptz IS NULL OR $1::timestamptz IS NOT NULL)"

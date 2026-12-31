@@ -316,6 +316,13 @@ func mergePythonReachabilityEvidence(
 // Loaders without paging keep the existing whole-load contract; the stage
 // folds that load in memory. Production stores implement this on both the
 // disengaged and the engaged snapshot loaders.
+//
+// The fold travels as contractsupply.FileFoldSnapshot, the Layer 0 seam the
+// storage layer names (#13535); callers pass a *FileReachabilityFold, the only
+// implementation. The signature must match the store's method exactly: Go
+// satisfies this interface by identical signature, and a mismatch makes the
+// handler's type assertion fail silently, which turns off scope-file
+// delegation and the paged Python fold (#13722).
 type PythonReachabilityFileFolder interface {
 	FoldPythonReachabilityFiles(
 		ctx context.Context,
@@ -323,7 +330,7 @@ type PythonReachabilityFileFolder interface {
 		generationID string,
 		payloadKey string,
 		payloadValues []string,
-		fold *FileReachabilityFold,
+		fold contractsupply.FileFoldSnapshot,
 	) (files int, payloadBytes int64, err error)
 }
 

@@ -45,23 +45,26 @@ func TestClaimBatchSourceHeadsSkipsShadowedAndFencedRepresentativesLive(t *testi
 		claimAt := now.Add(time.Hour)
 		seedReducerFairnessScope(t, ctx, db, "scope-11891-same", now)
 
-		// Older workload_materialization row owns ('platform_graph', 'shared-k1'),
-		// shadowing deployment_mapping's oldest row (same_rn = 2).
+		// #12991: deployment_mapping owns ('platform_graph', 'shared-k1') ahead of
+		// the workload_materialization siblings sharing it, so the shadowed
+		// oldest row of its (domain, source) pair is a workload_materialization
+		// row (same_rn = 2).
 		insertReducerFairnessWorkItem(t, ctx, db, reducerFairnessWorkItem{
-			workItemID: "sh-same-wm", scopeID: "scope-11891-same", generationID: "gen-fair",
-			domain: string(reducer.DomainWorkloadMaterialization), conflictDomain: ReducerConflictDomainPlatformGraph,
+			workItemID: "sh-same-dm", scopeID: "scope-11891-same", generationID: "gen-fair",
+			domain: string(reducer.DomainDeploymentMapping), conflictDomain: ReducerConflictDomainPlatformGraph,
 			conflictKey: "shared-k1", sourceSystem: "git", updatedAt: now.Add(1 * time.Minute),
 		})
 		insertReducerFairnessWorkItem(t, ctx, db, reducerFairnessWorkItem{
-			workItemID: "sh-same-dm-shadowed", scopeID: "scope-11891-same", generationID: "gen-fair",
-			domain: string(reducer.DomainDeploymentMapping), conflictDomain: ReducerConflictDomainPlatformGraph,
+			workItemID: "sh-same-wm-shadowed", scopeID: "scope-11891-same", generationID: "gen-fair",
+			domain: string(reducer.DomainWorkloadMaterialization), conflictDomain: ReducerConflictDomainPlatformGraph,
 			conflictKey: "shared-k1", sourceSystem: "git", updatedAt: now.Add(2 * time.Minute),
 		})
-		// Surviving unshadowed deployment_mapping row, older than competing cire row.
+		// Surviving unshadowed workload_materialization row, older than the
+		// competing cire row.
 		insertReducerFairnessWorkItem(t, ctx, db, reducerFairnessWorkItem{
-			workItemID: "sh-same-dm-k2", scopeID: "scope-11891-same", generationID: "gen-fair",
-			domain: string(reducer.DomainDeploymentMapping), conflictDomain: ReducerConflictDomainPlatformGraph,
-			conflictKey: "dm-k2", sourceSystem: "git", updatedAt: now.Add(3 * time.Minute),
+			workItemID: "sh-same-wm-k2", scopeID: "scope-11891-same", generationID: "gen-fair",
+			domain: string(reducer.DomainWorkloadMaterialization), conflictDomain: ReducerConflictDomainPlatformGraph,
+			conflictKey: "wm-k2", sourceSystem: "git", updatedAt: now.Add(3 * time.Minute),
 		})
 		insertReducerFairnessWorkItem(t, ctx, db, reducerFairnessWorkItem{
 			workItemID: "sh-same-cire-1", scopeID: "scope-11891-same", generationID: "gen-fair",
@@ -77,15 +80,15 @@ func TestClaimBatchSourceHeadsSkipsShadowedAndFencedRepresentativesLive(t *testi
 		rows := queryCandidateRows(t, ctx, db, candidateQuery, []any{
 			claimAt, domains, "n/a", claimAt.Add(time.Hour), 100,
 		})
-		assertCandidateSrcFairRank(t, rows, "sh-same-dm-k2", 0)
-		assertCandidateBefore(t, rows, "sh-same-dm-k2", "sh-same-cire-1")
+		assertCandidateSrcFairRank(t, rows, "sh-same-wm-k2", 0)
+		assertCandidateBefore(t, rows, "sh-same-wm-k2", "sh-same-cire-1")
 
 		funnel := queryBatchFunnelCounts(t, ctx, db, claimAt, domains)
 		if funnel.representatives != int64(len(rows)) {
 			t.Fatalf("funnel representatives = %d, want candidate count %d", funnel.representatives, len(rows))
 		}
 		if funnel.notRepresentative != 1 {
-			t.Fatalf("funnel not_representative = %d, want 1 (sh-same-dm-shadowed)", funnel.notRepresentative)
+			t.Fatalf("funnel not_representative = %d, want 1 (sh-same-wm-shadowed)", funnel.notRepresentative)
 		}
 
 		queue := ReducerQueue{
@@ -103,7 +106,7 @@ func TestClaimBatchSourceHeadsSkipsShadowedAndFencedRepresentativesLive(t *testi
 		if err != nil {
 			t.Fatalf("ClaimBatch(2) error = %v", err)
 		}
-		assertClaimedIDs(t, intents, "sh-same-wm", "sh-same-dm-k2")
+		assertClaimedIDs(t, intents, "sh-same-dm", "sh-same-wm-k2")
 	})
 
 	t.Run("live_fence_keys_fenced_oldest_row", func(t *testing.T) {
@@ -230,10 +233,13 @@ func TestClaimBatchSourceHeadsConcurrentContentionLive(t *testing.T) {
 		forbidden[fencedID] = true
 	}
 
+	// #12991: deployment_mapping owns a shared platform_graph key ahead of an
+	// older workload_materialization sibling, so the shadowed row here is the
+	// workload_materialization one and deployment_mapping is the claimable owner.
 	for i := 0; i < sharedPendCount; i++ {
 		key := fmt.Sprintf("conc-shared-%02d", i)
-		wmID := fmt.Sprintf("conc-wm-pend-%02d", i)
-		dmID := fmt.Sprintf("conc-dm-shadow-%02d", i)
+		wmID := fmt.Sprintf("conc-wm-shadow-%02d", i)
+		dmID := fmt.Sprintf("conc-dm-owner-%02d", i)
 		insertReducerFairnessWorkItem(t, ctx, db, reducerFairnessWorkItem{
 			workItemID: wmID, scopeID: "scope-11891-conc", generationID: "gen-fair",
 			domain: string(reducer.DomainWorkloadMaterialization), conflictDomain: ReducerConflictDomainPlatformGraph,
@@ -244,7 +250,7 @@ func TestClaimBatchSourceHeadsConcurrentContentionLive(t *testing.T) {
 			domain: string(reducer.DomainDeploymentMapping), conflictDomain: ReducerConflictDomainPlatformGraph,
 			conflictKey: key, sourceSystem: "git", updatedAt: now.Add(time.Duration(12+i) * time.Second),
 		})
-		forbidden[dmID] = true
+		forbidden[wmID] = true
 	}
 
 	for i := 0; i < cireCount; i++ {

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -147,7 +148,7 @@ func (l *recordingSecurityAlertAssetLoader13244) FoldPythonReachabilityFiles(
 	_ string,
 	_ string,
 	payloadValues []string,
-	_ *FileReachabilityFold,
+	_ contractsupply.FileFoldSnapshot,
 ) (int, int64, error) {
 	l.pythonFoldedRepos = append(l.pythonFoldedRepos, payloadValues...)
 	return 0, 0, nil

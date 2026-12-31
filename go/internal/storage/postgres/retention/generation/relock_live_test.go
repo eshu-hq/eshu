@@ -12,6 +12,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -187,18 +188,28 @@ func TestGenerationRetentionPrescreenProbesFactIndexLive(t *testing.T) {
 	}
 }
 
+// retentionFactRecordsRelationPattern matches fact_records and its eight
+// domain_family LIST-partition leaves (#13647). A partitioned parent never
+// appears as a scan node's "Relation Name"; the planner reports the leaf.
+var retentionFactRecordsRelationPattern = regexp.MustCompile(
+	`^fact_records(_(code|cloud_infra|documentation|identity_secrets|kubernetes_runtime|operations|reducer_derived|supply_chain))?$`)
+
 // retentionFactRecordsSeqScanViolations walks plan and reports every scan
-// node on fact_records that is not index-backed.
+// node on fact_records, or on one of its partition leaves, that is not
+// index-backed.
 func retentionFactRecordsSeqScanViolations(plan map[string]any) []string {
 	var violations []string
 	walkRetentionPlanNodes(plan, func(node map[string]any) {
 		relation, _ := node["Relation Name"].(string)
-		if relation != "fact_records" {
+		if !retentionFactRecordsRelationPattern.MatchString(relation) {
 			return
 		}
 		nodeType, _ := node["Node Type"].(string)
-		if !strings.Contains(nodeType, "Index") {
-			violations = append(violations, "fact_records "+nodeType+", want an index-backed scan")
+		// A scan of an analyzed, empty partition leaf costs 0.00: it reads no
+		// pages, so it cannot regress with table size. Only a leaf that holds
+		// data and is scanned without an index is a violation.
+		if cost, _ := node["Total Cost"].(float64); !strings.Contains(nodeType, "Index") && cost > 0 {
+			violations = append(violations, relation+" "+nodeType+", want an index-backed scan")
 		}
 	})
 	return violations

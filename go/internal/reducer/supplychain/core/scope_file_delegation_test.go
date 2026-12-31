@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
@@ -65,7 +66,7 @@ func (l *delegatedReachabilityLoader) FoldPythonReachabilityFiles(
 	generationID string,
 	_ string,
 	_ []string,
-	fold *FileReachabilityFold,
+	fold contractsupply.FileFoldSnapshot,
 ) (int, int64, error) {
 	l.pythonScopes = append(l.pythonScopes, reach.PythonReachabilityRepositoryScope{
 		ScopeID:      scopeID,
@@ -76,7 +77,11 @@ func (l *delegatedReachabilityLoader) FoldPythonReachabilityFiles(
 	}
 	folded := 0
 	for _, env := range l.pythonFiles {
-		if fold.Add(env) {
+		added, err := facts.FoldAdd(fold, env)
+		if err != nil {
+			return folded, int64(folded * 128), err
+		}
+		if added {
 			folded++
 		}
 	}
@@ -101,7 +106,7 @@ func (l *partialReachabilityNoJVM) ListFactsByKind(ctx context.Context, scopeID,
 	return l.stubSupplyChainImpactFactLoader.ListFactsByKind(ctx, scopeID, genID, kinds)
 }
 
-func (l *partialReachabilityNoJVM) FoldPythonReachabilityFiles(context.Context, string, string, string, []string, *FileReachabilityFold) (int, int64, error) {
+func (l *partialReachabilityNoJVM) FoldPythonReachabilityFiles(context.Context, string, string, string, []string, contractsupply.FileFoldSnapshot) (int, int64, error) {
 	return 0, 0, nil
 }
 
@@ -132,7 +137,7 @@ func (l *partialReachabilityNoActive) ListFactsByKind(_ context.Context, _, _ st
 	return nil, nil
 }
 
-func (l *partialReachabilityNoActive) FoldPythonReachabilityFiles(context.Context, string, string, string, []string, *FileReachabilityFold) (int, int64, error) {
+func (l *partialReachabilityNoActive) FoldPythonReachabilityFiles(context.Context, string, string, string, []string, contractsupply.FileFoldSnapshot) (int, int64, error) {
 	return 0, 0, nil
 }
 
