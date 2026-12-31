@@ -1,0 +1,10 @@
+-- SPDX-License-Identifier: MIT
+-- Copyright (c) 2025-2026 eshu-hq
+
+-- Concurrent leaf build of fact_records_active_fact_kind_idx on
+-- fact_records_documentation (eshu-hq/eshu#13745). Bare CREATE INDEX CONCURRENTLY
+-- so coordination.ConcurrentIndexBuildPlan disables lock_timeout and the
+-- build takes ShareUpdateExclusiveLock instead of blocking writers.
+CREATE INDEX CONCURRENTLY IF NOT EXISTS fact_records_documentation_active_fact_kind_idx
+    ON fact_records_documentation (fact_kind, scope_id, generation_id, observed_at, fact_id)
+    WHERE is_tombstone = FALSE;

@@ -20,6 +20,9 @@ import (
 
 // FactReader is the narrow read port declarative rule packs load facts through.
 // It carries no per-domain SQL: a rule pack names fact kinds and gets envelopes.
+// A FactReader bound by Reader.WithSnapshot shares one REPEATABLE READ
+// transaction and one overlay.Snapshot and must be called serially from one
+// goroutine.
 type FactReader interface {
 	// ListFactsByKind returns the live (non-tombstone) facts of the given kinds
 	// in one scope generation, ordered by fact_kind, then (observed_at,
@@ -68,7 +71,8 @@ func New(env Env) *Reader {
 // read-only repeatable-read transaction shared by every read made through the
 // argument, so a rule pack's inputs see one point-in-time view and the
 // delta-target lookup runs once. Calling it on an already bound Reader reuses
-// the enclosing snapshot.
+// the enclosing snapshot. The bound FactReader shares that transaction and
+// Snapshot and must be called serially from one goroutine.
 func (r *Reader) WithSnapshot(ctx context.Context, read func(FactReader) error) error {
 	if r.snapshot != nil {
 		return read(r)

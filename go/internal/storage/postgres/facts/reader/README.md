@@ -10,7 +10,7 @@ cross-scope read needed its own SQL file and its own partial index on
 `fact_records`. `FactReader` serves both same-scope and cross-scope reads from
 one partitioned partial index, `fact_records_active_fact_kind_idx`
 (`fact_kind, scope_id, generation_id, observed_at, fact_id WHERE is_tombstone =
-FALSE`, migration `008`).
+FALSE`, migrations `008`–`017`).
 
 ## Ownership boundary
 
@@ -35,6 +35,7 @@ delta machinery in `facts/overlay`.
   `Env.PageSize` bounds each keyset page.
 - `Reader.WithSnapshot` — binds a `FactReader` to one `overlay.Snapshot`: one
   read-only repeatable-read transaction shared by every read made through it.
+  The bound `FactReader` must be called serially from one goroutine.
 - `DeltaBaseRefusedError`, `DeltaBaseRefusalFailureClass` — the refusal.
 
 See `doc.go` for the full godoc contract.
@@ -76,12 +77,16 @@ package; `layering_port_test.go` enforces it.
 - Statements run with `overlay.QueryExecMode` so each execution gets a custom
   plan. `plan_live_test.go` also proves the forced-generic plan.
 - Inside `WithSnapshot` the delta-target lookup runs once for every input. A
-  standalone call opens its own snapshot.
+  standalone call opens its own snapshot. The snapshot-bound `FactReader`
+  shares one `REPEATABLE READ` transaction and `overlay.Snapshot` and must be
+  called serially from one goroutine.
 - A delta-active scope whose base is missing, pruned or unconfirmed fails the
-  read; callers never see a scope's delta rows alone.
-- Migration `008` builds each leaf index without `CONCURRENTLY` (not available
-  on a partitioned parent or inside a multi-statement migration), so the leaf's
-  writers wait for the build.
+  read; callers never see a scope's delta rows alone. That check runs for
+  every delta-active target that needs a base, including scopes whose
+  requested kinds have zero live rows.
+- Migrations `008`–`017` create the parent `ON ONLY`, build each leaf with
+  `CREATE INDEX CONCURRENTLY`, and attach the leaves. Concurrent leaf builds
+  do not block that leaf's writers.
 - Keep `doc.go` and this `README.md` aligned with the exported contract.
 
 ## Related docs

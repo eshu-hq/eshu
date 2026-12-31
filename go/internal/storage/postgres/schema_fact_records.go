@@ -15,8 +15,9 @@ const factRecordSchemaSQL = "" + factRecordBaseSchemaSQL + documentationFactReco
 // factRecordActiveFactKindIndexSQL is the generic active fact_kind read index
 // behind facts/reader's cross-scope reads (#13745). It is created on the
 // partitioned parent, so Postgres builds and attaches one leaf index per
-// domain_family partition. Migration 008 carries the same index name, built
-// leaf by leaf; keep the column list and predicate identical.
+// domain_family partition. Migrations 008-017 carry the same index name,
+// built leaf by leaf with concurrent leaf builds; keep the column list and
+// predicate identical.
 const factRecordActiveFactKindIndexSQL = `
 CREATE INDEX IF NOT EXISTS fact_records_active_fact_kind_idx
     ON fact_records (fact_kind, scope_id, generation_id, observed_at, fact_id)

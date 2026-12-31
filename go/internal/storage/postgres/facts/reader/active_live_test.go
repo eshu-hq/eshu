@@ -11,7 +11,12 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 )
+
+func retentionHash(kind, value string) string {
+	return deltachain.RetentionHashID(kind, value)
+}
 
 // compareKeyset is the documented result order of ListActiveFactsByKinds. It
 // compares strings bytewise, which matches the database order for the ASCII
@@ -136,11 +141,11 @@ func TestSharedSnapshotKeepsOnePointInTimeViewLive(t *testing.T) {
 	ctx := context.Background()
 
 	commitChange := func() {
-		mustExec(t, db, `INSERT INTO scope_generations (generation_id, scope_id, status, activated_at) VALUES ('gen-00001-3', 'scope-00001', 'active', now())`)
 		mustExec(t, db, `UPDATE scope_generations SET status = 'superseded' WHERE generation_id = 'gen-00001-2'`)
+		mustExec(t, db, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at) VALUES ('gen-00001-3', 'scope-00001', 'snapshot', now(), now(), 'active', now())`)
 		mustExec(t, db, `UPDATE ingestion_scopes SET active_generation_id = 'gen-00001-3' WHERE scope_id = 'scope-00001'`)
-		mustExec(t, db, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, observed_at)
-			VALUES ('late-cloud', 'scope-00001', 'gen-00001-3', $1, 'cloud_infra', 'late', now())`, cloud)
+		mustExec(t, db, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at)
+			VALUES ('late-cloud', 'scope-00001', 'gen-00001-3', $1, fact_domain_family($1), 'late', 'git', 'late', now(), now())`, cloud)
 	}
 
 	wantCloud := expectedActiveLive(t, db, cloud)
@@ -187,18 +192,11 @@ func TestSharedSnapshotKeepsOnePointInTimeViewLive(t *testing.T) {
 func TestListActiveFactsByKindsFoldsDeltaOverBaseLive(t *testing.T) {
 	db := openLiveDB(t)
 	ctx := context.Background()
-	mustExec(t, db, `INSERT INTO ingestion_scopes VALUES ('sd', 'sd-delta')`)
-	mustExec(t, db, `INSERT INTO scope_generations (generation_id, scope_id, status, is_delta, source_commit_sha, activated_at, ingested_at)
-		VALUES ('sd-base', 'sd', 'completed', FALSE, 'c1', '2026-01-01', '2026-01-01')`)
-	mustExec(t, db, `INSERT INTO scope_generations (generation_id, scope_id, status, is_delta, delta_baseline_commit_sha, activated_at, ingested_at)
-		VALUES ('sd-delta', 'sd', 'active', TRUE, 'c1', '2026-01-02', '2026-01-02')`)
+	insertLiveScope(t, db, "sd", "sd-delta")
+	insertLiveGeneration(t, db, "sd-base", "sd", "completed", false, "c1", "")
+	insertLiveGeneration(t, db, "sd-delta", "sd", "active", true, "", "c1")
 	insert := func(id, gen, kind, key string, tombstone bool, payload string) {
-		family, err := facts.DomainFamilyForFactKind(kind)
-		if err != nil {
-			t.Fatal(err)
-		}
-		mustExec(t, db, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, observed_at, is_tombstone, payload)
-			VALUES ($1, 'sd', $2, $3, $4, $5, '2026-01-01', $6, $7::jsonb)`, id, gen, kind, family, key, tombstone, payload)
+		insertLiveFact(t, db, id, "sd", gen, kind, key, tombstone, payload)
 	}
 	insert("base-a", "sd-base", "file", "k-a", false, `{"relative_path":"a.go"}`)
 	insert("base-b", "sd-base", "file", "k-b", false, `{"relative_path":"b.go"}`)
@@ -223,15 +221,68 @@ func TestListActiveFactsByKindsFoldsDeltaOverBaseLive(t *testing.T) {
 // scope.
 func TestListActiveFactsByKindsRefusesMissingDeltaBaseLive(t *testing.T) {
 	db := openLiveDB(t)
-	mustExec(t, db, `INSERT INTO ingestion_scopes VALUES ('sx', 'sx-delta')`)
-	mustExec(t, db, `INSERT INTO scope_generations (generation_id, scope_id, status, is_delta, delta_baseline_commit_sha, activated_at)
-		VALUES ('sx-delta', 'sx', 'active', TRUE, 'missing-commit', now())`)
-	mustExec(t, db, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, observed_at)
-		VALUES ('x1', 'sx', 'sx-delta', 'file', 'code', 'k', now())`)
+	insertLiveScope(t, db, "sx", "sx-delta")
+	insertLiveGeneration(t, db, "sx-delta", "sx", "active", true, "", "missing-commit")
+	insertLiveFact(t, db, "x1", "sx", "sx-delta", "file", "k", false, `{}`)
 
 	_, err := newLiveReader(db, 500).ListActiveFactsByKinds(context.Background(), []string{"file"})
 	var refused *DeltaBaseRefusedError
 	if !errors.As(err, &refused) || refused.ScopeID != "sx" {
 		t.Fatalf("error = %v, want *DeltaBaseRefusedError for scope sx", err)
+	}
+}
+
+// TestListActiveFactsByKindsRefusesMissingDeltaBaseWithNoLiveKindRowsLive
+// proves a missing base still fails closed when the delta has 0 live rows of
+// the requested kind.
+func TestListActiveFactsByKindsRefusesMissingDeltaBaseWithNoLiveKindRowsLive(t *testing.T) {
+	db := openLiveDB(t)
+	insertLiveScope(t, db, "sz", "sz-delta")
+	insertLiveGeneration(t, db, "sz-delta", "sz", "active", true, "", "missing-commit")
+	insertLiveFact(t, db, "repo-only", "sz", "sz-delta", "repository", "repo", false, `{"delta_generation":true}`)
+
+	_, err := newLiveReader(db, 500).ListActiveFactsByKinds(context.Background(), []string{"file"})
+	var refused *DeltaBaseRefusedError
+	if !errors.As(err, &refused) || refused.ScopeID != "sz" {
+		t.Fatalf("error = %v, want *DeltaBaseRefusedError for scope sz with 0 live file rows", err)
+	}
+}
+
+// TestListActiveFactsByKindsRefusesPrunedDeltaBaseWithNoLiveKindRowsLive
+// proves a retention-pruned superseded base still fails closed when the delta
+// has 0 live rows of the requested kind.
+func TestListActiveFactsByKindsRefusesPrunedDeltaBaseWithNoLiveKindRowsLive(t *testing.T) {
+	db := openLiveDB(t)
+	insertLiveScope(t, db, "sp", "sp-delta")
+	insertLiveGeneration(t, db, "sp-base", "sp", "superseded", false, "c1", "")
+	insertLiveGeneration(t, db, "sp-delta", "sp", "active", true, "", "c1")
+	mustExec(t, db, `INSERT INTO generation_retention_events
+		(event_id, scope_id_hash, generation_id_hash, scope_class, policy_scope, policy_revision, reason, pruned_at)
+		VALUES ('prune-sp', $1, $2, 'repository', 'generation', 'v1', 'retention', now())`,
+		retentionHash("scope", "sp"), retentionHash("generation", "sp-base"))
+
+	_, err := newLiveReader(db, 500).ListActiveFactsByKinds(context.Background(), []string{"file"})
+	var refused *DeltaBaseRefusedError
+	if !errors.As(err, &refused) || refused.ScopeID != "sp" {
+		t.Fatalf("error = %v, want *DeltaBaseRefusedError for pruned scope sp with 0 live file rows", err)
+	}
+}
+
+// TestListActiveFactsByKindsAllowsUnprunedBaseWithNoLiveKindRowsLive proves a
+// valid unpruned base with 0 rows of the requested kind still succeeds.
+func TestListActiveFactsByKindsAllowsUnprunedBaseWithNoLiveKindRowsLive(t *testing.T) {
+	db := openLiveDB(t)
+	insertLiveScope(t, db, "su", "su-delta")
+	insertLiveGeneration(t, db, "su-base", "su", "completed", false, "c1", "")
+	insertLiveGeneration(t, db, "su-delta", "su", "active", true, "", "c1")
+	insertLiveFact(t, db, "base-repo", "su", "su-base", "repository", "repo", false, `{}`)
+	insertLiveFact(t, db, "delta-repo", "su", "su-delta", "repository", "repo", false, `{"delta_generation":true}`)
+
+	rows, err := newLiveReader(db, 500).ListActiveFactsByKinds(context.Background(), []string{"file"})
+	if err != nil {
+		t.Fatalf("ListActiveFactsByKinds() error = %v, want success for unpruned base with 0 file rows", err)
+	}
+	if len(rows) != 0 {
+		t.Fatalf("rows = %d, want 0 file rows", len(rows))
 	}
 }

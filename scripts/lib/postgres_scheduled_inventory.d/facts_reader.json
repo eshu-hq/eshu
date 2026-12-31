@@ -1,0 +1,31 @@
+{
+  "go/internal/storage/postgres/facts/reader/active_live_test.go": {
+    "group": "facts_reader",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/reader",
+    "tests": [
+      "TestListActiveFactsByKindsAllowsUnprunedBaseWithNoLiveKindRowsLive",
+      "TestListActiveFactsByKindsFoldsDeltaOverBaseLive",
+      "TestListActiveFactsByKindsLive",
+      "TestListActiveFactsByKindsRefusesMissingDeltaBaseLive",
+      "TestListActiveFactsByKindsRefusesMissingDeltaBaseWithNoLiveKindRowsLive",
+      "TestListActiveFactsByKindsRefusesPrunedDeltaBaseWithNoLiveKindRowsLive",
+      "TestSharedSnapshotKeepsOnePointInTimeViewLive"
+    ]
+  },
+  "go/internal/storage/postgres/facts/reader/bootstrap_live_test.go": {
+    "group": "facts_reader",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/reader",
+    "tests": [
+      "TestApplyBootstrapActiveFactKindIndexIdempotentAndReadyLive",
+      "TestConcurrentFactWriterDuringActiveFactKindIndexBuildLive"
+    ]
+  },
+  "go/internal/storage/postgres/facts/reader/plan_live_test.go": {
+    "group": "facts_reader",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/reader",
+    "tests": [
+      "TestActiveReadPrunesPartitionsAndUsesActiveFactKindIndexLive",
+      "TestActiveReadTenGenerationSkewPlanLive"
+    ]
+  }
+}

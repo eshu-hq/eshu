@@ -29,14 +29,23 @@ import (
 // an existing line: a shipped migration's bytes are immutable once applied to
 // any real database. Widen it through a new guarded migration instead.
 var migrationShippedChecksums = map[string]string{
-	"001_baseline.sql":                                        "8b5f8e6de348a9717ed9f1987624060f85cab897c455d080bc76893e95d2a949",
-	"002_baseline_public_only.sql":                            "489c9573b64f96ac9ca7c12becd1f019a49e6f84eba54b837bb119627dc6b0ba",
-	"003_kubernetes_live_object_ownership_current.sql":        "b992ddec0c3868ab3cc357a3f86bee4784036de2b29003f79b5dbb3447861938",
-	"004_security_alert_reconciliations_current.sql":          "dc60d5902b923970e439d414d6b32f8a38257b08337cb4f0ae80ef41c2c1bc3b",
-	"005_dns_records_current_provider_keyset_idx.sql":         "72e9523601eb1b2b0e97b5b9f60365e1b60aaad06086677dc78b430a6925db02",
-	"006_security_alert_reconciliations_current_backfill.sql": "bccd9a8ef4dbcc3a525a840a50a6ea7f13f1ce708ab0a35e978d2cc573033781",
-	"007_harden_security_definer_search_path.sql":             "8c8741f74472a8aee2aab91fca7006c521a176cf4ba5a1736724411f73e113ab",
-	"008_fact_records_active_fact_kind_idx.sql":               "0721f9b7a9aeaee8cd7bfbedac9882cd08fdb9734b2b8aa2434f4505950952a2",
+	"001_baseline.sql":                                             "8b5f8e6de348a9717ed9f1987624060f85cab897c455d080bc76893e95d2a949",
+	"002_baseline_public_only.sql":                                 "489c9573b64f96ac9ca7c12becd1f019a49e6f84eba54b837bb119627dc6b0ba",
+	"003_kubernetes_live_object_ownership_current.sql":             "b992ddec0c3868ab3cc357a3f86bee4784036de2b29003f79b5dbb3447861938",
+	"004_security_alert_reconciliations_current.sql":               "dc60d5902b923970e439d414d6b32f8a38257b08337cb4f0ae80ef41c2c1bc3b",
+	"005_dns_records_current_provider_keyset_idx.sql":              "72e9523601eb1b2b0e97b5b9f60365e1b60aaad06086677dc78b430a6925db02",
+	"006_security_alert_reconciliations_current_backfill.sql":      "bccd9a8ef4dbcc3a525a840a50a6ea7f13f1ce708ab0a35e978d2cc573033781",
+	"007_harden_security_definer_search_path.sql":                  "8c8741f74472a8aee2aab91fca7006c521a176cf4ba5a1736724411f73e113ab",
+	"008_fact_records_active_fact_kind_idx_parent.sql":             "c1e0a6d46764c77826f54f00626ea6700aef6052732408d29833e1a5afff03a9",
+	"009_fact_records_cloud_infra_active_fact_kind_idx.sql":        "8086afbd53cd2a622d3fd5b5445b82d5b87f30e83e1dec5a692b973bb04772f5",
+	"010_fact_records_code_active_fact_kind_idx.sql":               "d128daf6e60dc22794d5f45e2c73ea97359f066c6583216945048fb47e3f0509",
+	"011_fact_records_documentation_active_fact_kind_idx.sql":      "890915da3481b780cd6c0cb75032516f9890927472dc3a9382de9d13ebf7e78d",
+	"012_fact_records_identity_secrets_active_fact_kind_idx.sql":   "d7b459dc98b5af922071e366fd0e70aefffc70ff0e17253eb761e89b490f6eb6",
+	"013_fact_records_kubernetes_runtime_active_fact_kind_idx.sql": "6fcad75b52045cc93830e64b60e77b4de804cdbef1776cf8b4fb279cb3ac7c8d",
+	"014_fact_records_operations_active_fact_kind_idx.sql":         "979143b421f01ddad4470fb5e1cb5afefc5f32c873453ac6006773693037cf11",
+	"015_fact_records_reducer_derived_active_fact_kind_idx.sql":    "bb9b2e3f3363c0dd4dc14a88e64a49e5d176ca088e8bc6ed3c2395519ab634c0",
+	"016_fact_records_supply_chain_active_fact_kind_idx.sql":       "46e75b9531770d5681eebc1a11c7874801de2fe11fefd99c571b2b6e973791b3",
+	"017_fact_records_active_fact_kind_idx_attach.sql":             "0b0cce6b220421c7f47515dbd3f248b43f0fadb9322386959d04c773f03370be",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

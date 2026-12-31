@@ -124,6 +124,9 @@ func TestDeltaBaseRefusedErrorContract(t *testing.T) {
 	if missing.FailureClass() != DeltaBaseRefusalFailureClass {
 		t.Fatalf("FailureClass() = %q, want %q", missing.FailureClass(), DeltaBaseRefusalFailureClass)
 	}
+	if withProbe.FailureClass() != "" {
+		t.Fatalf("probe FailureClass() = %q, want empty so a transient probe is not classified as %q", withProbe.FailureClass(), DeltaBaseRefusalFailureClass)
+	}
 }
 
 func TestDeltaBaseRefusalPrefersProbeFailure(t *testing.T) {

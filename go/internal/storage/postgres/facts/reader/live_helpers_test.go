@@ -6,7 +6,6 @@ package reader
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -55,74 +54,30 @@ func liveDSN(t testing.TB) string {
 	return dsn
 }
 
-// openLiveDB builds the partitioned fact_records shape in an isolated schema,
-// applies the shipped migration 008 file (never a hand copy of its DDL), and
-// returns the raw handle.
+// openLiveDB bootstraps the real partitioned schema in an isolated schema via
+// ApplyBootstrapWithoutContentSearchIndexes and returns the raw handle.
 func openLiveDB(t testing.TB) *sql.DB {
 	t.Helper()
 	return postgresproof.OpenIsolatedSchema(t, liveDSN(t), "factreader", applyLiveSchema)
 }
 
 func applyLiveSchema(ctx context.Context, db *sql.DB) error {
-	ddl := []string{
-		`CREATE TABLE ingestion_scopes (
-			scope_id TEXT PRIMARY KEY,
-			active_generation_id TEXT NULL
-		)`,
-		`CREATE TABLE scope_generations (
-			generation_id TEXT PRIMARY KEY,
-			scope_id TEXT NOT NULL REFERENCES ingestion_scopes(scope_id) ON DELETE CASCADE,
-			status TEXT NOT NULL,
-			is_delta BOOLEAN NOT NULL DEFAULT FALSE,
-			source_commit_sha TEXT NULL,
-			delta_baseline_commit_sha TEXT NULL,
-			delta_union_base_commit_sha TEXT NULL,
-			activated_at TIMESTAMPTZ NULL,
-			ingested_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-			payload JSONB NOT NULL DEFAULT '{}'::jsonb
-		)`,
-		`CREATE TABLE fact_records (
-			fact_id TEXT NOT NULL,
-			scope_id TEXT NOT NULL REFERENCES ingestion_scopes(scope_id) ON DELETE CASCADE,
-			generation_id TEXT NOT NULL REFERENCES scope_generations(generation_id) ON DELETE CASCADE,
-			fact_kind TEXT NOT NULL,
-			domain_family TEXT NOT NULL,
-			stable_fact_key TEXT NOT NULL,
-			schema_version TEXT NOT NULL DEFAULT '0.0.0',
-			collector_kind TEXT NOT NULL DEFAULT 'unknown',
-			fencing_token BIGINT NOT NULL DEFAULT 0,
-			source_confidence TEXT NOT NULL DEFAULT 'unknown',
-			source_system TEXT NOT NULL DEFAULT 'test',
-			source_fact_key TEXT NOT NULL DEFAULT '',
-			source_uri TEXT NULL,
-			source_record_id TEXT NULL,
-			observed_at TIMESTAMPTZ NOT NULL,
-			ingested_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-			is_tombstone BOOLEAN NOT NULL DEFAULT FALSE,
-			payload JSONB NOT NULL DEFAULT '{}'::jsonb,
-			PRIMARY KEY (domain_family, fact_id)
-		) PARTITION BY LIST (domain_family)`,
-	}
-	for _, family := range liveFamilies {
-		ddl = append(ddl, fmt.Sprintf(`CREATE TABLE fact_records_%s PARTITION OF fact_records FOR VALUES IN ('%s')`, family, family))
-	}
-	// The competing read index every real database carries, so the plan
-	// proof cannot pass merely because nothing else could serve the read.
-	ddl = append(ddl, `CREATE INDEX fact_records_scope_generation_idx ON fact_records (scope_id, generation_id, fact_kind, observed_at DESC)`)
-	for _, stmt := range ddl {
-		if _, err := db.ExecContext(ctx, stmt); err != nil {
-			return fmt.Errorf("apply live schema %q: %w", stmt, err)
-		}
-	}
+	return postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, postgres.SQLDB{DB: db})
+}
+
+func applyLiveSchemaThrough(ctx context.Context, db *sql.DB, lastSuffix string) error {
 	for _, def := range migrations.BootstrapDefinitions() {
-		if strings.HasSuffix(def.Path, "008_fact_records_active_fact_kind_idx.sql") {
-			if _, err := db.ExecContext(ctx, def.SQL); err != nil {
-				return fmt.Errorf("apply migration 008: %w", err)
-			}
+		if def.PublicOnly {
+			continue
+		}
+		if _, err := db.ExecContext(ctx, def.SQL); err != nil {
+			return err
+		}
+		if strings.HasSuffix(def.Path, lastSuffix) {
 			return nil
 		}
 	}
-	return fmt.Errorf("migration 008 is not embedded")
+	return sql.ErrNoRows
 }
 
 func mustExec(t testing.TB, db *sql.DB, query string, args ...any) {
@@ -141,29 +96,55 @@ func mustCount(t testing.TB, db *sql.DB, query string, args ...any) int {
 	return n
 }
 
+func insertLiveScope(t testing.TB, db *sql.DB, scopeID, activeGenerationID string) {
+	t.Helper()
+	mustExec(t, db, `INSERT INTO ingestion_scopes
+		(scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+		VALUES ($1, 'repository', 'git', $1, 'git', 'p', now(), now(), 'active', $2)`, scopeID, activeGenerationID)
+}
+
+func insertLiveGeneration(t testing.TB, db *sql.DB, generationID, scopeID, status string, isDelta bool, sourceCommit, baseline string) {
+	t.Helper()
+	mustExec(t, db, `INSERT INTO scope_generations
+		(generation_id, scope_id, trigger_kind, is_delta, source_commit_sha, delta_baseline_commit_sha, observed_at, ingested_at, status, activated_at)
+		VALUES ($1, $2, 'snapshot', $3, NULLIF($4, ''), NULLIF($5, ''), now(), now(), $6, now())`,
+		generationID, scopeID, isDelta, sourceCommit, baseline, status)
+}
+
+func insertLiveFact(t testing.TB, db *sql.DB, factID, scopeID, generationID, kind, key string, tombstone bool, payload string) {
+	t.Helper()
+	mustExec(t, db, `INSERT INTO fact_records
+		(fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		VALUES ($1, $2, $3, $4, fact_domain_family($4), $5, 'git', $5, now(), now(), $6, $7::jsonb)`,
+		factID, scopeID, generationID, kind, key, tombstone, payload)
+}
+
 // seedBulk loads liveScopes scopes, each with a superseded generation 1 and an
 // active generation 2, and liveRowsPerKind rows per kind per generation. Every
 // liveTombstoneMod-th row is a tombstone, and observed_at repeats within a
 // scope so keyset pages must break ties on fact_id.
 func seedBulk(t testing.TB, db *sql.DB, kinds []string) {
 	t.Helper()
-	mustExec(t, db, `INSERT INTO ingestion_scopes SELECT 'scope-' || lpad(s::text, 5, '0'), 'gen-' || lpad(s::text, 5, '0') || '-2' FROM generate_series(1, $1) s`, liveScopes)
-	mustExec(t, db, `INSERT INTO scope_generations (generation_id, scope_id, status, activated_at)
-		SELECT 'gen-' || lpad(s::text, 5, '0') || '-' || g, 'scope-' || lpad(s::text, 5, '0'),
+	mustExec(t, db, `INSERT INTO ingestion_scopes
+		(scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+		SELECT 'scope-' || lpad(s::text, 5, '0'), 'repository', 'git', 'scope-' || lpad(s::text, 5, '0'), 'git', 'p', now(), now(), 'active',
+		       'gen-' || lpad(s::text, 5, '0') || '-2'
+		FROM generate_series(1, $1) s`, liveScopes)
+	mustExec(t, db, `INSERT INTO scope_generations
+		(generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
+		SELECT 'gen-' || lpad(s::text, 5, '0') || '-' || g, 'scope-' || lpad(s::text, 5, '0'), 'snapshot', now(), now(),
 		       CASE WHEN g = 2 THEN 'active' ELSE 'superseded' END, now()
 		FROM generate_series(1, $1) s, generate_series(1, 2) g`, liveScopes)
 	for _, kind := range kinds {
-		family, err := facts.DomainFamilyForFactKind(kind)
-		if err != nil {
-			t.Fatalf("family for %q: %v", kind, err)
-		}
-		mustExec(t, db, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, observed_at, is_tombstone)
+		mustExec(t, db, `INSERT INTO fact_records
+			(fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone)
 			SELECT $1 || '/' || lpad(s::text, 5, '0') || '/' || g || '/' || lpad(i::text, 3, '0'),
 			       'scope-' || lpad(s::text, 5, '0'), 'gen-' || lpad(s::text, 5, '0') || '-' || g,
-			       $1, $2, $1 || '/' || i, timestamptz '2026-01-01 00:00:00+00' + ((i % 5) || ' minutes')::interval,
-			       (i % $3 = 0)
-			FROM generate_series(1, $4) s, generate_series(1, 2) g, generate_series(1, $5) i`,
-			kind, family, liveTombstoneMod, liveScopes, liveRowsPerKind)
+			       $1, fact_domain_family($1), $1 || '/' || i, 'git', $1 || '/' || i,
+			       timestamptz '2026-01-01 00:00:00+00' + ((i % 5) || ' minutes')::interval, now(),
+			       (i % $2 = 0)
+			FROM generate_series(1, $3) s, generate_series(1, 2) g, generate_series(1, $4) i`,
+			kind, liveTombstoneMod, liveScopes, liveRowsPerKind)
 	}
 	mustExec(t, db, `ANALYZE ingestion_scopes`)
 	mustExec(t, db, `ANALYZE scope_generations`)

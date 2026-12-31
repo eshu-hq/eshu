@@ -5,7 +5,7 @@
 //
 // FactReader serves two reads from one partitioned partial index,
 // fact_records_active_fact_kind_idx (fact_kind, scope_id, generation_id,
-// observed_at, fact_id) WHERE is_tombstone = FALSE (migration 008):
+// observed_at, fact_id) WHERE is_tombstone = FALSE (migrations 008-017):
 //
 //   - ListFactsByKind reads one scope generation, the same-scope shape.
 //   - ListActiveFactsByKinds reads the active generation of every scope,
@@ -15,7 +15,8 @@
 // Reader.WithSnapshot binds both reads to one overlay.Snapshot, a single
 // read-only repeatable-read transaction, so every input of a rule-pack
 // evaluation sees one point-in-time view and the delta-target lookup runs
-// once for all of them.
+// once for all of them. The snapshot-bound FactReader shares that
+// transaction and Snapshot and must be called serially from one goroutine.
 //
 // Every statement reads one fact_kind with a baked-in single-family
 // domain_family literal, so Postgres prunes fact_records to one partition at
@@ -28,6 +29,8 @@
 // A delta-active scope is folded over its base through facts/overlay. A scope
 // whose base cannot be resolved fails the whole read with
 // *DeltaBaseRefusedError; the reader never returns a scope's delta rows alone.
+// Every delta-active target that needs a base is verified even when the
+// requested kinds have zero live rows in that scope.
 //
 // The package is a storage leaf: it imports Postgres leaf helpers, the
 // overlay leaf, facts, and telemetry, never the storage/postgres root or an

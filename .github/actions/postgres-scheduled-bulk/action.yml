@@ -49,5 +49,6 @@ runs:
           ${{ runner.temp }}/workitem_readmodel.jsonl
           ${{ runner.temp }}/alert_reconciliation_readmodel.jsonl
           ${{ runner.temp }}/reducer_lock_session.jsonl
+          ${{ runner.temp }}/facts_reader.jsonl
         if-no-files-found: error
         retention-days: 14

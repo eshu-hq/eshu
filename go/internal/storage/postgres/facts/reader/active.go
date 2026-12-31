@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/overlay"
 )
 
@@ -67,6 +68,9 @@ func (r *Reader) ListActiveFactsByKinds(ctx context.Context, factKinds []string)
 	}
 	if refusal := deltaBaseRefusal(refusals); refusal != nil {
 		return nil, refusal
+	}
+	if err := refuseUnreachedDeltaBases(ctx, snapEnv, targets, active, base); err != nil {
+		return nil, err
 	}
 	sortByKeyset(merged)
 	trace.SpanFromContext(ctx).AddEvent("fact_reader.active_read", trace.WithAttributes(
@@ -145,4 +149,88 @@ func sortByKeyset(rows []facts.Envelope) {
 		}
 		return strings.Compare(a.FactID, b.FactID)
 	})
+}
+
+// refuseUnreachedDeltaBases fail-closes every delta-active target that needs a
+// base even when this kind set returned no live rows for that scope.
+// overlay.BaseWithRefusals only resolves scopes present in the active or base
+// pages, so a missing or retention-pruned base would otherwise succeed with a
+// silently incomplete cross-scope dataset. A valid unpruned base with zero
+// rows of factKinds still succeeds.
+func refuseUnreachedDeltaBases(
+	ctx context.Context,
+	env overlay.Env,
+	targets []overlay.Target,
+	active, base []facts.Envelope,
+) error {
+	reached := make(map[string]struct{})
+	for _, scopeID := range overlay.ScopeIDs(active, base) {
+		reached[scopeID] = struct{}{}
+	}
+	var (
+		legacy      []overlay.LegacyBaseRequest
+		incremental []deltachain.BatchRequest
+		unreached   []overlay.Target
+	)
+	for _, target := range targets {
+		if target.Commits.Baseline == "" && !target.DeltaIncremental {
+			continue
+		}
+		if _, ok := reached[target.ScopeID]; ok {
+			continue
+		}
+		unreached = append(unreached, target)
+		if target.DeltaIncremental {
+			incremental = append(incremental, deltachain.BatchRequest{
+				ScopeID:      target.ScopeID,
+				GenerationID: target.GenerationID,
+				Commits:      target.Commits,
+			})
+			continue
+		}
+		legacy = append(legacy, overlay.LegacyBaseRequest{
+			ScopeID:      target.ScopeID,
+			GenerationID: target.GenerationID,
+			Commits:      target.Commits,
+		})
+	}
+	if len(unreached) == 0 {
+		return nil
+	}
+	var refusals []overlay.Refusal
+	if len(legacy) > 0 {
+		resolved, err := overlay.ResolveLegacyBases(ctx, env, legacy)
+		if err != nil {
+			return err
+		}
+		for _, target := range unreached {
+			if target.DeltaIncremental {
+				continue
+			}
+			resolution := resolved[target.ScopeID]
+			if resolution.Refused != nil {
+				refusals = append(refusals, overlay.Refusal{
+					Target: target, Outcome: overlay.BaseMissing, ProbeErr: resolution.ProbeErr,
+				})
+			}
+		}
+	}
+	if len(incremental) > 0 {
+		resolved, err := deltachain.ResolveBatch(ctx, env.DB, env.Logger, incremental)
+		if err != nil {
+			return err
+		}
+		for _, target := range unreached {
+			if !target.DeltaIncremental {
+				continue
+			}
+			resolution := resolved[target.ScopeID]
+			if resolution.Refused != nil {
+				refusals = append(refusals, overlay.Refusal{
+					Target: target, Outcome: overlay.BaseMissing, ProbeErr: resolution.ProbeErr,
+				})
+			}
+		}
+	}
+	return deltaBaseRefusal(refusals)
 }

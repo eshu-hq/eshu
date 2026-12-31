@@ -18,6 +18,7 @@
     "postgres_scheduled_inventory.d/disposable_deltaunion.json",
     "postgres_scheduled_inventory.d/disposable_gate.json",
     "postgres_scheduled_inventory.d/disposable_storage.json",
+    "postgres_scheduled_inventory.d/facts_reader.json",
     "postgres_scheduled_inventory.d/fanout.json",
     "postgres_scheduled_inventory.d/fanout_clouddrift.json",
     "postgres_scheduled_inventory.d/fanout_ingestion.json",

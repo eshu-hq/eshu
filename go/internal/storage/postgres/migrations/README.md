@@ -59,15 +59,21 @@ definitions plus one committed deferred-variant body:
   table can no longer shadow the tables the SECURITY DEFINER triggers write.
   Fails closed if `current_schema()` is NULL or a function is absent in
   `public`; warns and skips absent functions in isolated test schemas.
-- `008_fact_records_active_fact_kind_idx.sql` -- the partitioned partial
-  active `fact_kind` read index
-  `fact_records_active_fact_kind_idx (fact_kind, scope_id, generation_id,
-  observed_at, fact_id) WHERE is_tombstone = FALSE`. Created
-  `ON ONLY` the parent, built once per `domain_family` leaf, and attached
-  with guarded `ALTER INDEX ... ATTACH PARTITION` (the baseline's own shape).
-  `CREATE INDEX CONCURRENTLY` is unavailable on a partitioned parent and in a
-  multi-statement file, so each leaf build blocks that leaf's writers until
-  the file commits. Serves `facts/reader`'s generic cross-scope reads.
+- `008_fact_records_active_fact_kind_idx_parent.sql` -- metadata-only
+  `CREATE INDEX IF NOT EXISTS fact_records_active_fact_kind_idx ON ONLY
+  fact_records (fact_kind, scope_id, generation_id, observed_at, fact_id)
+  WHERE is_tombstone = FALSE`. The parent stays invalid until 017 attaches
+  every leaf.
+- `009`..`016` -- one bare `CREATE INDEX CONCURRENTLY IF NOT EXISTS` per
+  `domain_family` leaf (`fact_records_<family>_active_fact_kind_idx`). Each
+  file is a sole concurrent-index statement so bootstrap disables
+  `lock_timeout` and the build does not block that leaf's writers.
+- `017_fact_records_active_fact_kind_idx_attach.sql` -- guarded
+  `ALTER INDEX ... ATTACH PARTITION` for all eight leaves, with
+  `to_regclass(format('%I.%I', current_schema(), '<index_name>'))` catalog
+  lookups. Serves `facts/reader`'s generic cross-scope reads.
+  The 25 bespoke per-domain partial indexes on `fact_records` are scheduled
+  for retirement once this generic index covers those reads.
 
 Regenerate the four baseline files (`001`, `001.deferred`, `002`, `003`) with `scripts/generate/postgres-v1-baseline.sh`
 (replays the pre-squash migrations from a git ref on the digest-pinned

@@ -46,8 +46,16 @@ func (e *DeltaBaseRefusedError) Unwrap() error { return e.ProbeErr }
 // Retryable is true only for a failed retention probe.
 func (e *DeltaBaseRefusedError) Retryable() bool { return e.ProbeErr != nil }
 
-// FailureClass returns DeltaBaseRefusalFailureClass.
-func (*DeltaBaseRefusedError) FailureClass() string { return DeltaBaseRefusalFailureClass }
+// FailureClass returns DeltaBaseRefusalFailureClass for a missing, pruned, or
+// mismatched base. A transient retention-probe failure returns "" so retry
+// classification follows the wrapped SQLSTATE rather than the terminal
+// refusal class.
+func (e *DeltaBaseRefusedError) FailureClass() string {
+	if e.ProbeErr != nil {
+		return ""
+	}
+	return DeltaBaseRefusalFailureClass
+}
 
 // deltaBaseRefusal returns the read's refusal error, or nil without refusals.
 // A probe failure wins: it retries, while a missing base does not.

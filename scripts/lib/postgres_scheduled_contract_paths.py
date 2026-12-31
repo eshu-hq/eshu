@@ -23,6 +23,10 @@ PR_PATHS = {
     "go/internal/storage/postgres/code/valueflow/python_reachability_fold.go",
     "go/internal/storage/postgres/facts/active/*.go",
     "go/internal/storage/postgres/facts/overlay/*.go",
+    "go/internal/storage/postgres/facts/reader/*.go",
+    "go/internal/storage/postgres/facts/reader/active_live_test.go",
+    "go/internal/storage/postgres/facts/reader/bootstrap_live_test.go",
+    "go/internal/storage/postgres/facts/reader/plan_live_test.go",
     # #12364, #12346: supports-reader equality proof triggers on loader edits.
     "go/internal/storage/postgres/facts/active/security_alert_reconciliation.go",
     "go/internal/storage/postgres/supply/fanout/supports_page.go",

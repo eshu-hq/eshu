@@ -152,6 +152,21 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/facts/reader/active_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#13745 postgres-scheduled facts_reader group; live PostgreSQL proof of FactReader active reads, snapshot isolation, delta-base fold, and fail-closed missing or retention-pruned bases including scopes with 0 live rows of the requested kind"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/facts/reader/bootstrap_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#13745 postgres-scheduled facts_reader group; live PostgreSQL proof that ApplyBootstrap is idempotent through migration 017, CheckStatusReadiness passes, and a concurrent fact_records writer is not blocked by the 008-017 index builds"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/facts/reader/plan_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#13745 postgres-scheduled facts_reader group; live PostgreSQL EXPLAIN (ANALYZE, BUFFERS) proof that active, base, and scope reads prune to one domain_family leaf with no Seq Scan or Sort, plus a 10-generation SubPlan versus LATERAL comparison"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/supply_chain_impact_winners_full_sweep_advisory_defer_live_test.go
     tag: ~
     class: verified_scheduled

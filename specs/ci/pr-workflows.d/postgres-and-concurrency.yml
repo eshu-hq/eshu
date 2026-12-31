@@ -340,6 +340,10 @@ workflows:
   - go/internal/storage/postgres/facts/impact/repo_scope_probe_live_test.go
   - go/internal/storage/postgres/facts/keys/security_alert_reconciliation.go
   - go/internal/storage/postgres/facts/overlay/*.go
+  - go/internal/storage/postgres/facts/reader/*.go
+  - go/internal/storage/postgres/facts/reader/active_live_test.go
+  - go/internal/storage/postgres/facts/reader/bootstrap_live_test.go
+  - go/internal/storage/postgres/facts/reader/plan_live_test.go
   - go/internal/storage/postgres/facts/ssmhost/*.go
   - go/internal/storage/postgres/facts/ssmhost/last_capture_live_test.go
   - go/internal/storage/postgres/facts/ssmhost/loader_live_test.go

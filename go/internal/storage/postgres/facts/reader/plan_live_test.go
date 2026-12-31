@@ -66,7 +66,7 @@ func TestActiveReadPrunesPartitionsAndUsesActiveFactKindIndexLive(t *testing.T) 
 	db := openLiveDB(t)
 	kinds := map[string]string{}
 	var seeded []string
-	for _, family := range []string{"code", "cloud_infra", "kubernetes_runtime", "supply_chain"} {
+	for _, family := range liveFamilies {
 		kinds[family] = kindForFamily(t, family)
 		seeded = append(seeded, kinds[family])
 	}
@@ -116,6 +116,109 @@ func TestActiveReadPrunesPartitionsAndUsesActiveFactKindIndexLive(t *testing.T) 
 			t.Fatalf("control plan scans %d fact_records relations, want all 8 families so the pruning assertions can fail:\n%s", len(leaves), plan)
 		}
 	})
+
+	for family, kind := range kinds {
+		wantLeaf := "fact_records_" + family
+		baseScopes := make([]string, 0, 40)
+		baseGens := make([]string, 0, 40)
+		for i := 1; i <= 40; i++ {
+			baseScopes = append(baseScopes, fmt.Sprintf("scope-%05d", i))
+			baseGens = append(baseGens, fmt.Sprintf("gen-%05d-1", i))
+		}
+		baseArgs := []any{kind, emptyCursor.scopeID, emptyCursor.generationID, emptyCursor.observedAt, emptyCursor.factID, 5000, baseScopes, baseGens}
+		scopeArgs := []any{kind, "scope-00001", "gen-00001-2", emptyCursor.observedAt, emptyCursor.factID, 5000}
+		t.Run(family+"/base_custom", func(t *testing.T) {
+			plan := explain(t, ctx, db, baseQuery(kind), append([]any{overlay.QueryExecMode}, baseArgs...)...)
+			t.Logf("EXPLAIN (ANALYZE, BUFFERS) base %s custom plan:\n%s", kind, plan)
+			if strings.Contains(plan, "Seq Scan on fact_records") {
+				t.Fatalf("base plan sequentially scans a fact_records relation:\n%s", plan)
+			}
+			if leaves := planLeaves(plan); !slices.Equal(leaves, []string{wantLeaf}) {
+				t.Fatalf("base plan scans %v, want only %s:\n%s", leaves, wantLeaf, plan)
+			}
+		})
+		t.Run(family+"/scope_custom", func(t *testing.T) {
+			plan := explain(t, ctx, db, scopeQuery(kind), append([]any{overlay.QueryExecMode}, scopeArgs...)...)
+			t.Logf("EXPLAIN (ANALYZE, BUFFERS) scope %s custom plan:\n%s", kind, plan)
+			assertNoSeqScanOrSort(t, plan, wantLeaf)
+		})
+	}
+}
+
+const activeFactsByKindLateralQuery = `
+SELECT` + factColumns + `
+FROM ingestion_scopes AS scope
+JOIN LATERAL (
+    SELECT fact.*
+    FROM fact_records AS fact
+    WHERE ` + liveKindPredicate + `
+      AND fact.scope_id = scope.scope_id
+      AND fact.generation_id = scope.active_generation_id
+      AND (fact.observed_at, fact.fact_id) > ($4::timestamptz, $5::text)
+      AND EXISTS (
+          SELECT 1
+          FROM scope_generations AS generation
+          WHERE generation.generation_id = scope.active_generation_id
+            AND generation.scope_id = scope.scope_id
+            AND generation.status = 'active')
+    ORDER BY fact.observed_at ASC, fact.fact_id ASC
+) AS fact ON true
+WHERE scope.active_generation_id IS NOT NULL
+  AND (scope.scope_id, scope.active_generation_id, fact.observed_at, fact.fact_id)
+      > ($2::text, $3::text, $4::timestamptz, $5::text)
+ORDER BY scope.scope_id ASC, fact.generation_id ASC, fact.observed_at ASC, fact.fact_id ASC
+LIMIT $6
+`
+
+// TestActiveReadTenGenerationSkewPlanLive compares the shipped correlated
+// SubPlan active read with an ordered active-scope LATERAL probe under 10
+// superseded generations plus one active generation per scope.
+func TestActiveReadTenGenerationSkewPlanLive(t *testing.T) {
+	db := openLiveDB(t)
+	kind := kindForFamily(t, "code")
+	seedSkew(t, db, kind, 40, 10)
+	ctx := context.Background()
+	args := []any{kind, emptyCursor.scopeID, emptyCursor.generationID, emptyCursor.observedAt, emptyCursor.factID, 5000}
+	subPlan := explain(t, ctx, db, activeQuery(kind), append([]any{overlay.QueryExecMode}, args...)...)
+	lateralSQL := narrowed(activeFactsByKindLateralQuery, kind)
+	lateral := explain(t, ctx, db, lateralSQL, append([]any{overlay.QueryExecMode}, args...)...)
+	if lateral == "" {
+		t.Fatalf("empty LATERAL plan for:\n%s", lateralSQL)
+	}
+	t.Logf("EXPLAIN (ANALYZE, BUFFERS) 10-gen skew SubPlan:\n%s", subPlan)
+	t.Logf("EXPLAIN (ANALYZE, BUFFERS) 10-gen skew LATERAL:\n%s", lateral)
+	if strings.Contains(subPlan, "Seq Scan on fact_records") {
+		t.Fatalf("SubPlan sequentially scans fact_records:\n%s", subPlan)
+	}
+	if strings.Contains(lateral, "Seq Scan on fact_records") {
+		t.Fatalf("LATERAL sequentially scans fact_records:\n%s", lateral)
+	}
+}
+
+func seedSkew(t testing.TB, db *sql.DB, kind string, scopes, superseded int) {
+	t.Helper()
+	mustExec(t, db, `INSERT INTO ingestion_scopes
+		(scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+		SELECT 'skew-' || lpad(s::text, 5, '0'), 'repository', 'git', 'skew-' || lpad(s::text, 5, '0'), 'git', 'p', now(), now(), 'active',
+		       'skew-gen-' || lpad(s::text, 5, '0') || '-' || ($2 + 1)
+		FROM generate_series(1, $1) s`, scopes, superseded)
+	mustExec(t, db, `INSERT INTO scope_generations
+		(generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
+		SELECT 'skew-gen-' || lpad(s::text, 5, '0') || '-' || g, 'skew-' || lpad(s::text, 5, '0'), 'snapshot', now(), now(),
+		       CASE WHEN g = $2 + 1 THEN 'active' ELSE 'superseded' END, now()
+		FROM generate_series(1, $1) s, generate_series(1, $2 + 1) g`, scopes, superseded)
+	mustExec(t, db, `INSERT INTO fact_records
+		(fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone)
+		SELECT $1 || '/' || lpad(s::text, 5, '0') || '/' || g || '/' || lpad(i::text, 3, '0'),
+		       'skew-' || lpad(s::text, 5, '0'), 'skew-gen-' || lpad(s::text, 5, '0') || '-' || g,
+		       $1, fact_domain_family($1), $1 || '/' || i, 'git', $1 || '/' || i,
+		       timestamptz '2026-01-01 00:00:00+00' + ((i % 5) || ' minutes')::interval, now(),
+		       FALSE
+		FROM generate_series(1, $2) s, generate_series(1, $3 + 1) g, generate_series(1, 8) i`,
+		kind, scopes, superseded)
+	mustExec(t, db, `ANALYZE ingestion_scopes`)
+	mustExec(t, db, `ANALYZE scope_generations`)
+	mustExec(t, db, `ANALYZE fact_records`)
 }
 
 func assertPruned(t *testing.T, plan, wantLeaf, wantIndex string) {
@@ -128,6 +231,22 @@ func assertPruned(t *testing.T, plan, wantLeaf, wantIndex string) {
 	}
 	if !strings.Contains(plan, wantIndex) {
 		t.Fatalf("plan does not use %s:\n%s", wantIndex, plan)
+	}
+	if strings.Contains(plan, "Sort") {
+		t.Fatalf("plan contains a Sort node:\n%s", plan)
+	}
+}
+
+func assertNoSeqScanOrSort(t *testing.T, plan, wantLeaf string) {
+	t.Helper()
+	if strings.Contains(plan, "Seq Scan on fact_records") {
+		t.Fatalf("plan sequentially scans a fact_records relation:\n%s", plan)
+	}
+	if leaves := planLeaves(plan); !slices.Equal(leaves, []string{wantLeaf}) {
+		t.Fatalf("plan scans %v, want only %s (domain_family pruning):\n%s", leaves, wantLeaf, plan)
+	}
+	if strings.Contains(plan, "Sort") {
+		t.Fatalf("plan contains a Sort node:\n%s", plan)
 	}
 }
 
@@ -151,6 +270,12 @@ func explainExecute(t testing.TB, ctx context.Context, conn *sql.Conn, args []an
 			literals[i] = "'" + v.UTC().Format("2006-01-02 15:04:05.999999-07") + "'::timestamptz"
 		case int:
 			literals[i] = fmt.Sprint(v)
+		case []string:
+			quoted := make([]string, len(v))
+			for j, item := range v {
+				quoted[j] = "'" + strings.ReplaceAll(item, "'", "''") + "'"
+			}
+			literals[i] = "ARRAY[" + strings.Join(quoted, ",") + "]::text[]"
 		default:
 			t.Fatalf("unsupported plan argument %T", arg)
 		}

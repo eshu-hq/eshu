@@ -245,6 +245,113 @@ func TestListActiveFactsByKindsRefusesMissingDeltaBase(t *testing.T) {
 	}
 }
 
+func TestListActiveFactsByKindsRefusesMissingDeltaBaseWithNoLiveKindRows(t *testing.T) {
+	t.Parallel()
+
+	q := &fake.ExecQueryer{}
+	q.Routes = []fake.Route{func(query string, args []any) (*fake.Rows, bool) {
+		switch {
+		case isTargetsQuery(query):
+			return &fake.Rows{Data: [][]any{{"s1", "gd", "base-sha", "union-sha", `[]`, false}}}, true
+		case strings.Contains(query, "unnest($1::text[], $2::text[]) AS target(scope_id, union_base_commit_sha)"):
+			return &fake.Rows{}, true
+		}
+		return &fake.Rows{}, true
+	}}
+	_, err := New(Env{DB: q}).ListActiveFactsByKinds(context.Background(), []string{"file"})
+	var refused *DeltaBaseRefusedError
+	if !errors.As(err, &refused) {
+		t.Fatalf("error = %v, want *DeltaBaseRefusedError when the delta has 0 live rows of the requested kind and the base is missing", err)
+	}
+	if refused.ScopeID != "s1" || refused.Retryable() {
+		t.Fatalf("refusal = %+v, want scope s1, not retryable", refused)
+	}
+}
+
+func TestListActiveFactsByKindsRefusesMissingIncrementalDeltaBaseWithNoLiveKindRows(t *testing.T) {
+	t.Parallel()
+
+	q := &fake.ExecQueryer{}
+	q.Routes = []fake.Route{func(query string, args []any) (*fake.Rows, bool) {
+		if isTargetsQuery(query) {
+			return &fake.Rows{Data: [][]any{{"s1", "gd", "base-sha", "union-sha", `[]`, true}}}, true
+		}
+		return &fake.Rows{}, true
+	}}
+	_, err := New(Env{DB: q}).ListActiveFactsByKinds(context.Background(), []string{"file"})
+	var refused *DeltaBaseRefusedError
+	if !errors.As(err, &refused) || refused.ScopeID != "s1" {
+		t.Fatalf("error = %v, want *DeltaBaseRefusedError for unreached incremental scope s1", err)
+	}
+}
+
+func TestListActiveFactsByKindsAllowsUnreachedIncrementalBaseWithNoLiveKindRows(t *testing.T) {
+	t.Parallel()
+
+	q := &fake.ExecQueryer{}
+	q.Routes = []fake.Route{func(query string, args []any) (*fake.Rows, bool) {
+		if isTargetsQuery(query) {
+			return &fake.Rows{Data: [][]any{{"s1", "gd", "base-sha", "union-sha", `["gb"]`, true}}}, true
+		}
+		if strings.Contains(query, "WITH RECURSIVE targets AS MATERIALIZED") {
+			return &fake.Rows{Data: [][]any{
+				{"s1", "gb", false, "completed", "union-sha"},
+				{"s1", "gd", true, "active", "delta-sha"},
+			}}, true
+		}
+		return &fake.Rows{}, true
+	}}
+	rows, err := New(Env{DB: q}).ListActiveFactsByKinds(context.Background(), []string{"file"})
+	if err != nil {
+		t.Fatalf("ListActiveFactsByKinds() error = %v, want success for a valid incremental base with 0 requested-kind rows", err)
+	}
+	if len(rows) != 0 {
+		t.Fatalf("rows = %d, want 0", len(rows))
+	}
+}
+
+func TestListActiveFactsByKindsIncrementalResolveErrorKeepsCause(t *testing.T) {
+	t.Parallel()
+
+	boom := errors.New("incremental resolve failed")
+	q := &fake.ExecQueryer{}
+	q.Routes = []fake.Route{func(query string, args []any) (*fake.Rows, bool) {
+		if isTargetsQuery(query) {
+			return &fake.Rows{Data: [][]any{{"s1", "gd", "base-sha", "union-sha", `[]`, true}}}, true
+		}
+		if strings.Contains(query, "WITH RECURSIVE targets AS MATERIALIZED") {
+			return &fake.Rows{FailWith: boom}, true
+		}
+		return &fake.Rows{}, true
+	}}
+	_, err := New(Env{DB: q}).ListActiveFactsByKinds(context.Background(), []string{"file"})
+	if !errors.Is(err, boom) {
+		t.Fatalf("error = %v, want wrapped %v", err, boom)
+	}
+}
+
+func TestListActiveFactsByKindsAllowsUnprunedBaseWithNoLiveKindRows(t *testing.T) {
+	t.Parallel()
+
+	q := &fake.ExecQueryer{}
+	q.Routes = []fake.Route{func(query string, args []any) (*fake.Rows, bool) {
+		switch {
+		case isTargetsQuery(query):
+			return &fake.Rows{Data: [][]any{{"s1", "gd", "base-sha", "union-sha", `["gb"]`, false}}}, true
+		case strings.Contains(query, "unnest($1::text[], $2::text[]) AS target(scope_id, union_base_commit_sha)"):
+			return &fake.Rows{Data: [][]any{{"s1", "gb", "completed"}}}, true
+		}
+		return &fake.Rows{}, true
+	}}
+	rows, err := New(Env{DB: q}).ListActiveFactsByKinds(context.Background(), []string{"file"})
+	if err != nil {
+		t.Fatalf("ListActiveFactsByKinds() error = %v, want success when the unpruned base simply has 0 rows of the requested kind", err)
+	}
+	if len(rows) != 0 {
+		t.Fatalf("rows = %d, want 0", len(rows))
+	}
+}
+
 func TestListFactsByKindPagesPerKindWithoutTombstones(t *testing.T) {
 	t.Parallel()
 
