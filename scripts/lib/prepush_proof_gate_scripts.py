@@ -12,8 +12,8 @@ import ast
 import posixpath
 import re
 
-RE_EXACT_SCRIPT = re.compile(r"^(?:\.\./|[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.(?:sh|py)$")
-RE_SH_HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+RE_EXACT_SCRIPT = re.compile(r"^(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.(?:sh|py)$")
+RE_SH_HEREDOC = re.compile(r"(?<!<)<<-?\s*\\?(['\"]?)([A-Za-z_][A-Za-z0-9_-]*)\1(?=\s|[;&|)#<>]|$)")
 RE_SH_INLINE_COMMENT = re.compile(r"(?:^|\s)#.*$")
 RE_SH_SOURCE = re.compile(r"^(?:source|\.)\s+(['\"]?)([^\s'\"#;&|)]+)\1(?:\s|\)|$)")
 RE_SH_VAR_ONLY = re.compile(r"^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$")
@@ -75,12 +75,12 @@ def _sh_refs(text):
         stripped = raw.lstrip()
         if not stripped or stripped.startswith("#"):
             continue
-        hm = RE_SH_HEREDOC.search(stripped)
+        code = RE_SH_INLINE_COMMENT.sub("", stripped).strip()
+        hm = RE_SH_HEREDOC.search(code)
         if hm:
             heredoc_end = hm.group(2)
             continue
-        code = RE_SH_INLINE_COMMENT.sub("", stripped).strip()
-        for part in re.split(r"\s*(?:;|&&|\|\|)\s*", code):
+        for part in re.split(r";|&&|\|\|", code):
             part = part.strip()
             if not part:
                 continue
@@ -197,11 +197,13 @@ def filter_scripts_test_covered(repo_dir, uncovered, test_files, run_git, batch_
                 by_pymod.setdefault(dotted[: -len(".__init__")], []).append(rel)
 
     def resolve_token(tok, from_rel):
-        if tok.startswith(("../", "/../")):
-            rel_norm = posixpath.normpath(posixpath.join(posixpath.dirname(from_rel), tok.lstrip("/")))
-            if rel_norm in all_scripts:
-                return [rel_norm]
-        cleaned = tok.lstrip("./")
+        norm_tok = tok
+        while norm_tok.startswith("./"):
+            norm_tok = norm_tok[2:]
+        if norm_tok.startswith(("../", "/../")):
+            rel_norm = posixpath.normpath(posixpath.join(posixpath.dirname(from_rel), norm_tok.lstrip("/")))
+            return [rel_norm] if rel_norm in all_scripts else []
+        cleaned = norm_tok.lstrip("/")
         if cleaned in all_scripts:
             return [cleaned]
         cands = by_base.get(posixpath.basename(cleaned), [])

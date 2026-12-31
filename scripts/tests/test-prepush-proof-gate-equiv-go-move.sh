@@ -329,9 +329,9 @@ test_scripts_tests_reachability() {
   init_fixture_repo "${dir}"
   mkdir -p "${dir}/scripts/lib" "${dir}/scripts/tests"
   printf 'helper_fn() { echo ok; }\n' >"${dir}/scripts/lib/demo-helper.sh"
-  printf 'source "${script_dir}/../lib/demo-helper.sh"\n' >"${dir}/scripts/tests/test-rel-consumer.sh"
+  printf 'printf \x27: <<\\x27EOF\\x27\\nEOF\\n\x27 >/dev/null\nsource "${script_dir}/../lib/demo-helper.sh"\n' >"${dir}/scripts/tests/test-rel-consumer.sh"
   commit_all "${dir}" "update helper and relative-path test"
-  expect_pass "${dir}" "${out}" "relative ../lib source ref from scripts/tests"
+  expect_pass "${dir}" "${out}" "relative ../lib source ref after escaped heredoc string"
 
   # RED 1: unrelated test in scripts/tests/ does not cover helper.
   dir="${tmp_root}/scripts-ref-unrelated-fail" out="${tmp_root}/scripts-ref-unrelated-fail.out"
