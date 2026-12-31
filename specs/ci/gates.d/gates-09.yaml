@@ -79,6 +79,7 @@ gates:
       - "scripts/tests/test-replay-tier-source-integrity.py"
       - "scripts/lib/reducer_contention_events.py"
       - "scripts/lib/reducer_contention_shard_cases.py"
+      - "scripts/lib/reducer_contention_split_cases.py"
       - "scripts/lib/reducer_contention_shards.json"
       - "scripts/lib/reducer_contention_shards.py"
       - "scripts/lib/reducer_contention_inventory.json"

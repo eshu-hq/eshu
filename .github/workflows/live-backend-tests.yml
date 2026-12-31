@@ -118,6 +118,7 @@ jobs:
           python3 scripts/tests/test-postgres-scheduled-workflow.py
           python3 scripts/tests/test-postgres-scheduled-preambles.py
           python3 scripts/tests/test-postgres-scheduled-runner.py
+          python3 scripts/tests/test-postgres-scheduled-matrix.py
           python3 scripts/tests/test-postgres-scheduled-fragments.py
           python3 scripts/tests/test-postgres-scheduled-ledger-policy.py
           python3 scripts/tests/test-reducer-contention-events.py
