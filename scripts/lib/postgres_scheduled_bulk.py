@@ -266,8 +266,9 @@ def run_bulk_group(
             assert proc.stdout is not None
             for line in proc.stdout:
                 sys.stdout.write(line)
+                sys.stdout.flush()
                 stream.write(line)
-            sys.stdout.flush()
+                stream.flush()
             rc = proc.wait()
     if rc != 0:
         raise ValueError(f"go test failed for bulk group {plan.group} (exit {rc})")

@@ -44,6 +44,10 @@ class ShardCasesFailClosedTest(unittest.TestCase):
         case = ShardPartitionTest("test_a_shard_selecting_zero_inventory_tests_is_refused")
         case.test_a_shard_selecting_zero_inventory_tests_is_refused()
 
+    def test_stale_extra_pattern_guard_passes(self) -> None:
+        case = ShardPartitionTest("test_a_stale_extra_pattern_is_refused")
+        case.test_a_stale_extra_pattern_is_refused()
+
 
 if __name__ == "__main__":
     unittest.main()

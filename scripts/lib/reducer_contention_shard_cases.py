@@ -97,6 +97,16 @@ def build(events, shards):
 
             self.check(empty_shard, "selects zero enrolled inventory tests")
 
+        def test_a_stale_extra_pattern_is_refused(self) -> None:
+            """RED: a stale STEP_EXTRA_PATTERNS test name fails closed."""
+            bad = dict(shards.STEP_EXTRA_PATTERNS)
+            bad["Run shared intents package proofs"] = (
+                *bad["Run shared intents package proofs"],
+                "TestNonExistentRelocatedExtraProofLive",
+            )
+            with self.assertRaisesRegex(ValueError, "stale STEP_EXTRA_PATTERNS"):
+                shards.verify_step_extra_patterns(repo, extra_patterns=bad)
+
         def test_a_shard_over_budget_is_refused(self) -> None:
             """RED: a shard whose measured sum passes the budget share must be rebalanced."""
 

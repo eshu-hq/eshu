@@ -328,16 +328,11 @@ def verify_inventory(
 def verify_shards(
     root: Path, inventory: dict[str, dict[str, object]], data: dict | None = None
 ) -> None:
-    """Require the workflow shard filters to be the shard file rendered, in budget.
-
-    The shard file (reducer_contention_shards.json) is the one source of truth
-    for which -run alternative runs in which shard (#11696). A hand edit of a
-    filter, a timeout that differs from the file's, or a shard whose measured
-    seconds pass its budget share of the timeout fails here, so the partition
-    cannot drift or silently skew toward one runner.
-    """
+    """Require workflow shard filters, timeouts, required envs, and extra patterns to match."""
     data = data if data is not None else shards.load_shards()
     steps = workflow_steps((root / WORKFLOW).read_text(encoding="utf-8"))
+    shards.verify_root_shard_envs(steps, data)
+    shards.verify_step_extra_patterns(root)
     timeout = data["timeout_seconds"]
     if not isinstance(timeout, int) or timeout > MAX_STEP_TIMEOUT_SECONDS:
         raise ValueError(f"shard timeout {timeout} exceeds the {MAX_STEP_TIMEOUT_SECONDS}s bound")

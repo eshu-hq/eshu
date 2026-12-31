@@ -74,6 +74,31 @@ def build(module):
                 f"exceeds the {module.MAX_STEP_TIMEOUT_SECONDS}s bound",
             )
 
+        def test_root_shard_missing_supersession_env_is_refused(self) -> None:
+            """RED: dropping a required proof DSN env from a root shard fails closed."""
+            inventory = module.load_inventory()
+            original = (self.repo / module.WORKFLOW).read_text(encoding="utf-8")
+            marker = "      - name: Run storage contention shard 3 proofs\n"
+            start = original.index(marker)
+            for key in (
+                "ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN",
+                "ESHU_PROJECTOR_SUPERSESSION_PROOF_DISPOSABLE",
+            ):
+                with self.subTest(key=key):
+                    with tempfile.TemporaryDirectory() as directory:
+                        root = Path(directory)
+                        workflow = root / module.WORKFLOW
+                        workflow.parent.mkdir(parents=True)
+                        head, tail = original[:start], original[start:]
+                        mutated_tail = "\n".join(
+                            line for line in tail.splitlines()
+                            if f"          {key}:" not in line
+                        ) + "\n"
+                        self.assertNotEqual(tail, mutated_tail)
+                        workflow.write_text(head + mutated_tail, encoding="utf-8")
+                        with self.assertRaisesRegex(ValueError, f"missing required proof env.*{key}"):
+                            module.verify_shards(root, inventory)
+
         def test_second_job_cannot_be_dropped_or_suppressed(self) -> None:
             """The second job is held to the same fail-closed grammar as the first."""
             self.check(lambda text: text[: text.index(self.job_b)], "noncanonical jobs")

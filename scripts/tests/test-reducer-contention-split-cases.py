@@ -43,6 +43,10 @@ class SplitCasesDroppedProofTest(unittest.TestCase):
         case = TwoJobSplitTest("test_shards_must_not_overlap")
         case.test_shards_must_not_overlap()
 
+    def test_missing_root_shard_env_case_passes(self) -> None:
+        case = TwoJobSplitTest("test_root_shard_missing_supersession_env_is_refused")
+        case.test_root_shard_missing_supersession_env_is_refused()
+
     def test_split_cases_pin_cross_scope_completion_cicd_recovery_proof(self) -> None:
         src = (LIB / "reducer_contention_split_cases.py").read_text(encoding="utf-8")
         self.assertIn("TestCrossScopeCompletionCICDBoundedAndRecovery11966Live", src)

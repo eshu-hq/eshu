@@ -249,6 +249,68 @@ def rewrite_workflow(workflow: str, data: dict) -> str:
     return workflow
 
 
+REQUIRED_ROOT_SHARD_ENV_KEYS: tuple[str, ...] = (
+    "ESHU_POSTGRES_DSN",
+    "ESHU_POSTGRES_DISPOSABLE",
+    "ESHU_REQUIRE_ACTIVE_WORK_PROJECTION_PROOF",
+    "ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN",
+    "ESHU_PROJECTOR_SUPERSESSION_PROOF_DISPOSABLE",
+    "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
+    "ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE",
+    "ESHU_GENERATION_LIVENESS_PROOF_DSN",
+    "ESHU_REDUCER_ACK_RECLAIM_PROOF_DSN",
+    "ESHU_REDUCER_ACK_RECLAIM_PROOF_DISPOSABLE",
+    "ESHU_SUPERSEDED_GENERATION_PROOF_DSN",
+    "ESHU_POSTGRES_TEST_DSN",
+    "ESHU_REQUIRE_SUPPLY_CHAIN_IMPACT_PROOF",
+    "ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DSN",
+    "ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DISPOSABLE",
+    "ESHU_REQUIRE_ACCEPTANCE_MONOTONIC_PROOF",
+    "ESHU_REQUIRE_SERVICE_LINEAGE_SCOPE_PROOF",
+    "ESHU_REQUIRE_RETENTION_MIGRATED_SCHEMA_PROOF",
+)
+
+TEST_FUNC_PATTERN = re.compile(r"^func (Test\w+)\(", re.MULTILINE)
+
+
+def verify_root_shard_envs(steps: dict[str, str], shard_data: dict) -> None:
+    """Require every root storage shard step to set all proof DSN/disposable env vars."""
+    for shard in shard_data["shards"]:
+        step_name = shard["step"]
+        body = steps.get(step_name, "")
+        present = set(re.findall(r"(?m)^          (ESHU_[A-Z0-9_]+): .+$", body))
+        missing = [key for key in REQUIRED_ROOT_SHARD_ENV_KEYS if key not in present]
+        if missing:
+            raise ValueError(
+                f"{step_name}: missing required proof env key(s): {missing}"
+            )
+
+
+def verify_step_extra_patterns(
+    root: Path, extra_patterns: dict[str, tuple[str, ...]] | None = None
+) -> None:
+    """Fail closed if any STEP_EXTRA_PATTERNS test name no longer exists in its Go package."""
+    patterns_by_step = STEP_EXTRA_PATTERNS if extra_patterns is None else extra_patterns
+    prefix = "github.com/eshu-hq/eshu/"
+    for step_name, names in patterns_by_step.items():
+        package = STEP_PACKAGES.get(step_name)
+        if not package or not package.startswith(prefix):
+            raise ValueError(f"unknown step in STEP_EXTRA_PATTERNS: {step_name}")
+        pkg_dir = root / package[len(prefix):]
+        if not pkg_dir.is_dir():
+            continue
+        actual = {
+            name
+            for path in pkg_dir.glob("*_test.go")
+            for name in TEST_FUNC_PATTERN.findall(path.read_text(encoding="utf-8"))
+        }
+        stale = [name for name in names if name not in actual]
+        if stale:
+            raise ValueError(
+                f"{step_name}: stale STEP_EXTRA_PATTERNS test(s) missing from {package}: {stale}"
+            )
+
+
 def inventory_tests(root: Path) -> list[str]:
     """Return every enrolled storage/postgres test name."""
     inventory = json.loads((root / "scripts/lib" / INVENTORY.name).read_text())
