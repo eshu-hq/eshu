@@ -366,3 +366,39 @@ func TestSmokeJobIDsRejectsAggregateOnlySelection(t *testing.T) {
 		t.Fatal("aggregate-only smoke must fall back to full")
 	}
 }
+
+func TestBuildPRPlanConsolidatedCICutoverForcesFullConsolidatedPlan(t *testing.T) {
+	t.Parallel()
+	runner := &endpointRunner{routes: map[string]string{
+		"--json headRefOid":   headSHAFixture,
+		"--json baseRefName":  "main",
+		"--json changedFiles": "1",
+		"/pulls/42/files":     `[[{"filename":".github/workflows/ci.yml"}]]`,
+	}}
+	defs := []manifest.PRWorkflowDefinition{{File: "test.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core"}}}
+	reg := &cigates.Registry{Gates: []cigates.Gate{{ID: "go-build", Blocking: true, Tier: cigates.TierPrePR, Triggers: []string{".github/**"}, CI: cigates.CI{Workflow: "test.yml", Job: "go-core"}}}}
+	ctx := withTestedInput(context.Background(), testedInput{
+		RunID: 101, Attempt: 1, MergeSHA: testedMergeSHA, MergeTree: testedTreeSHA,
+		CallerPath: ".github/workflows/ci.yml",
+	})
+	plan, err := buildPRPlan(ctx, runner, reg, defs, "eshu-hq/eshu", 42, headSHAFixture)
+	if err != nil {
+		t.Fatalf("buildPRPlan for consolidated ci.yml cutover: %v", err)
+	}
+	if err := validatePRPlan(plan); err != nil {
+		t.Fatalf("validatePRPlan failed: %v", err)
+	}
+	if plan.Mode != "full" {
+		t.Fatalf("mode = %q, want full", plan.Mode)
+	}
+	for _, wf := range []string{"benchmarks.yml", "ci.yml", "conformance-suite.yml", "e2e-integration.yml", "postgres-and-concurrency.yml", "security.yml"} {
+		if !slices.Contains(plan.Workflows, wf) || len(plan.Jobs[wf]) == 0 {
+			t.Fatalf("missing consolidated workflow %q in plan: workflows=%v", wf, plan.Workflows)
+		}
+	}
+	for _, requiredJob := range []string{"go-core", "go-core-complete", "go-race", "go-race-complete", "call-conformance-suite", "call-e2e-integration"} {
+		if !slices.Contains(plan.Jobs["ci.yml"], requiredJob) {
+			t.Fatalf("ci.yml plan missing %q: %v", requiredJob, plan.Jobs["ci.yml"])
+		}
+	}
+}

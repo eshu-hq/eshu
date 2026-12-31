@@ -23,6 +23,12 @@ type testedInput struct {
 	HeadSHA       string
 	RunStatus     string
 	RunConclusion string
+	CallerPath    string
+}
+
+func isAllowedCentralCaller(name, path string) bool {
+	return (name == "Build Test" && path == ".github/workflows/test.yml") ||
+		(name == "CI" && path == ".github/workflows/ci.yml")
 }
 
 type testedInputContextKey struct{}
@@ -67,8 +73,8 @@ func readTestedInput(ctx context.Context, runner ghRunner, repo string, pr int, 
 	if err := json.Unmarshal(raw, &run); err != nil {
 		return testedInput{}, fmt.Errorf("decode Build Test run %d: %w", runID, err)
 	}
-	if run.ID != runID || run.RunAttempt != attempt || run.Repository.FullName != repo || run.Name != "Build Test" ||
-		run.Path != ".github/workflows/test.yml" || run.Event != eventPullRequest || run.HeadSHA != headSHA {
+	if run.ID != runID || run.RunAttempt != attempt || run.Repository.FullName != repo ||
+		!isAllowedCentralCaller(run.Name, run.Path) || run.Event != eventPullRequest || run.HeadSHA != headSHA {
 		return testedInput{}, fmt.Errorf("build test run %d does not match target invocation", runID)
 	}
 	bound, err := calledRunBelongsToPR(ctx, runner, repo, pr, headSHA, run, make(map[string]error))
@@ -102,5 +108,5 @@ func readTestedInput(ctx context.Context, runner ghRunner, repo string, pr int, 
 		!fullLowerSHA(commit.Parents[0].SHA) || commit.Parents[1].SHA != headSHA {
 		return testedInput{}, fmt.Errorf("tested merge %s is not the immutable merge of head %s", mergeSHA, headSHA)
 	}
-	return testedInput{RunID: runID, Attempt: attempt, MergeSHA: mergeSHA, MergeTree: commit.Tree.SHA, BaseSHA: commit.Parents[0].SHA, HeadSHA: headSHA, RunStatus: run.Status, RunConclusion: run.Conclusion}, nil
+	return testedInput{RunID: runID, Attempt: attempt, MergeSHA: mergeSHA, MergeTree: commit.Tree.SHA, BaseSHA: commit.Parents[0].SHA, HeadSHA: headSHA, RunStatus: run.Status, RunConclusion: run.Conclusion, CallerPath: run.Path}, nil
 }

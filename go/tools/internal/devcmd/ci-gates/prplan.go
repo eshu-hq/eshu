@@ -286,6 +286,13 @@ func buildPRPlan(ctx context.Context, runner ghRunner, reg *cigates.Registry, de
 	if err != nil {
 		return prPlan{}, err
 	}
+	if target.CallerPath == ".github/workflows/ci.yml" {
+		plan.Mode = "full"
+		plan.SourceSHA, plan.SourceFullSHA, plan.Tree = "", "", ""
+		plan.Reason = "consolidated ci.yml workflow cutover; full selection required"
+		plan.Jobs = consolidatedCutoverFullJobs()
+		plan.Gates = allRegistryGateIDs(reg)
+	}
 	plan.Workflows = make([]string, 0, len(plan.Jobs))
 	for workflow := range plan.Jobs {
 		plan.Workflows = append(plan.Workflows, workflow)
@@ -397,4 +404,63 @@ func readPRBaseRef(ctx context.Context, runner ghRunner, repo string, pr int) (s
 		return "", fmt.Errorf("PR has no base branch")
 	}
 	return base, nil
+}
+
+// consolidatedCutoverFullJobs supplies the complete full-mode job selection for
+// a PR migrating from test.yml to the consolidated 9-workflow layout (ci.yml +
+// 5 callable workflows). It is used only when the trusted default branch still
+// carries test.yml while the PR invokes .github/workflows/ci.yml.
+func consolidatedCutoverFullJobs() map[string][]string {
+	return map[string][]string{
+		"ci.yml": {
+			"agent-hygiene", "agent-hygiene-test", "build", "build-changes",
+			"call-benchmarks", "call-conformance-suite", "call-e2e-integration",
+			"call-postgres-and-concurrency", "call-security", "capability-verify",
+			"changes", "ci-gate-registry", "ci-gate-registry-test",
+			"contracts-changes", "coverage-gate", "deadcode", "deadcode-self-test",
+			"dirgate", "docs-helm-hygiene", "factschema-gate", "factschema-test-mirror",
+			"fuzz", "fuzz-self-test", "gate", "go-core", "go-core-complete",
+			"go-quality-changes", "go-race", "go-race-complete", "macos",
+			"markdown-file-cap", "mcp-test-suite", "mcp-tool-count", "mutation",
+			"mutation-self-test", "mutation-shards", "payload-gate",
+			"payload-test-mirror", "pr-build-image", "pr-changes", "pr-plan",
+			"pr-verify-reproducibility", "product-claims", "race-graph-writes",
+			"release", "replay-changes", "replay-tier", "scorecard-pagerduty-test",
+			"scorecard-template-collector-test", "scorecard-test", "scripts-file-cap",
+			"verify-apk-floors", "verify-contracts", "verify-scanner-digest-pins",
+		},
+		"benchmarks.yml":        {"test-mirror", "bench-regression", "reducer-perf-gate"},
+		"conformance-suite.yml": {"replay", "load", "determinism", "fault-injection"},
+		"e2e-integration.yml":   {"corpus-verify", "e2e-neo4j"},
+		"postgres-and-concurrency.yml": {
+			"changes", "live-postgres-migrations", "hermetic", "readiness-plan",
+			"live-postgres-readiness-shards", "live-postgres-readiness",
+			"scheduled-setup", "scheduled-freshness-scale", "scheduled-freshness-a",
+			"scheduled-freshness-b", "scheduled-ack", "scheduled-bulk",
+			"scheduled-storage", "scheduled-readiness", "scheduled-aggregate",
+			"calibration-shards", "calibration-coverage",
+			"live-backend-static-mirror", "live-backend-shards", "live-backend",
+			"tlc-self-test", "tlc-plan", "tlc-model", "tlc-verify",
+			"contention-gate", "contention-gate-storage-b",
+			"contention-gate-storage-c", "contention-gate-storage-d", "delta-union",
+		},
+		"security.yml": {"changes", "trivy-fs", "trivy-image", "govulncheck", "gosec"},
+	}
+}
+
+func allRegistryGateIDs(reg *cigates.Registry) []string {
+	seen := make(map[string]struct{}, len(reg.Gates))
+	out := make([]string, 0, len(reg.Gates))
+	for _, gate := range reg.Gates {
+		if gate.ID == "" {
+			continue
+		}
+		if _, ok := seen[gate.ID]; ok {
+			continue
+		}
+		seen[gate.ID] = struct{}{}
+		out = append(out, gate.ID)
+	}
+	sort.Strings(out)
+	return out
 }
