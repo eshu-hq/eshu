@@ -284,6 +284,16 @@ func (s *RelationshipBackstopStore) RepairPartitions(
 		}
 	}
 
+	windowScopes := make([]string, 0, len(allWindow))
+	for _, p := range allWindow {
+		windowScopes = append(windowScopes, p.ScopeID)
+	}
+	if _, err := RetractOrphanedSupersededCrossRepoDependencies(
+		ctx, s.database, windowScopes, s.instruments, s.now(),
+	); err != nil {
+		return out, err
+	}
+
 	remaining := make([]backfill.ScopeGenerationPartition, 0, len(allWindow))
 	for _, p := range allWindow {
 		key := backfill.ScopeGenerationPartition{ScopeID: p.ScopeID, GenerationID: p.GenerationID}

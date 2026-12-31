@@ -14,6 +14,7 @@ import (
 	"time"
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	sdkmetricdata "go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/backstop"
@@ -368,5 +369,159 @@ func TestNewRelationshipBackstopStoreWiresReducerCaller(t *testing.T) {
 	}
 	if store.ingestion.Instruments != inst {
 		t.Fatal("ingestion instruments not wired, want the sweep instruments")
+	}
+}
+
+type orphanErrRows struct {
+	nextCalls int
+	scanErr   error
+	iterErr   error
+}
+
+func (r *orphanErrRows) Next() bool {
+	if r.scanErr != nil && r.nextCalls == 0 {
+		r.nextCalls++
+		return true
+	}
+	return false
+}
+func (r *orphanErrRows) Scan(...any) error { return r.scanErr }
+func (r *orphanErrRows) Err() error        { return r.iterErr }
+func (r *orphanErrRows) Close() error      { return nil }
+
+type orphanQueryErrDB struct {
+	queryErr error
+	rows     db.Rows
+}
+
+func (d orphanQueryErrDB) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	if d.queryErr != nil {
+		return nil, d.queryErr
+	}
+	return d.rows, nil
+}
+
+func (d orphanQueryErrDB) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return fakeResultWithRowsAffected{}, nil
+}
+
+type orphanBeginErrDB struct {
+	rows     db.Rows
+	beginErr error
+}
+
+func (d orphanBeginErrDB) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	return d.rows, nil
+}
+
+func (d orphanBeginErrDB) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return fakeResultWithRowsAffected{}, nil
+}
+
+func (d orphanBeginErrDB) Begin(context.Context) (db.Transaction, error) {
+	return nil, d.beginErr
+}
+
+func TestRetractOrphanedSupersededCrossRepoDependenciesUnit(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	now := time.Date(2026, time.December, 31, 16, 0, 0, 0, time.UTC)
+
+	// Nil DB or empty scopeIDs returns (0, nil) without querying.
+	if n, err := RetractOrphanedSupersededCrossRepoDependencies(ctx, nil, []string{"git:a"}, nil, now); err != nil || n != 0 {
+		t.Fatalf("nil db = (%d, %v), want (0, nil)", n, err)
+	}
+	qErr := errors.New("must not query")
+	if n, err := RetractOrphanedSupersededCrossRepoDependencies(ctx, orphanQueryErrDB{queryErr: qErr}, nil, nil, now); err != nil || n != 0 {
+		t.Fatalf("empty scopes = (%d, %v), want (0, nil)", n, err)
+	}
+	// RepairPartitions with empty allWindow must not query orphan SQL.
+	emptyStore := NewRelationshipBackstopStore(orphanQueryErrDB{queryErr: qErr}, nil, nil)
+	if _, err := emptyStore.RepairPartitions(ctx, backstop.CorpusState{}, nil, nil); err != nil {
+		t.Fatalf("RepairPartitions(empty allWindow) error = %v", err)
+	}
+
+	// Query error wrapped.
+	if _, err := RetractOrphanedSupersededCrossRepoDependencies(ctx, orphanQueryErrDB{queryErr: qErr}, []string{"git:a"}, nil, now); !errors.Is(err, qErr) {
+		t.Fatalf("query error = %v, want wrapped %v", err, qErr)
+	}
+
+	// Scan error wrapped.
+	scanErr := errors.New("scan boom")
+	if _, err := RetractOrphanedSupersededCrossRepoDependencies(ctx, orphanQueryErrDB{rows: &orphanErrRows{scanErr: scanErr}}, []string{"git:a"}, nil, now); !errors.Is(err, scanErr) {
+		t.Fatalf("scan error = %v, want wrapped %v", err, scanErr)
+	}
+
+	// Rows.Err wrapped.
+	iterErr := errors.New("iter boom")
+	if _, err := RetractOrphanedSupersededCrossRepoDependencies(ctx, orphanQueryErrDB{rows: &orphanErrRows{iterErr: iterErr}}, []string{"git:a"}, nil, now); !errors.Is(err, iterErr) {
+		t.Fatalf("iter error = %v, want wrapped %v", err, iterErr)
+	}
+
+	// Rows with any blank identity field are skipped and never begin a tx.
+	blankRows := &queueFakeRows{rows: [][]any{
+		{" ", "repo-a", "gen-1"},
+		{"git:a", " ", "gen-1"},
+		{"git:a", "repo-a", " "},
+	}}
+	beginErr := errors.New("begin boom")
+	if n, err := RetractOrphanedSupersededCrossRepoDependencies(ctx, orphanBeginErrDB{rows: blankRows, beginErr: beginErr}, []string{"git:a"}, nil, now); err != nil || n != 0 {
+		t.Fatalf("blank rows = (%d, %v), want (0, nil)", n, err)
+	}
+
+	// Writer transaction error is wrapped.
+	validRow := &queueFakeRows{rows: [][]any{{"git:a", "repo-a", "gen-2"}}}
+	if _, err := RetractOrphanedSupersededCrossRepoDependencies(ctx, orphanBeginErrDB{rows: validRow, beginErr: beginErr}, []string{"git:a"}, nil, now); !errors.Is(err, beginErr) {
+		t.Fatalf("replace error = %v, want wrapped %v", err, beginErr)
+	}
+
+	// Happy path records counter with non-nil instruments and tolerates nil instruments.
+	reader := sdkmetric.NewManualReader()
+	inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments(): %v", err)
+	}
+	probe := &backstopProbeDB{
+		onQuery: func(query string) db.Rows {
+			if query == listOrphanedSupersededCrossRepoSQL {
+				return &queueFakeRows{rows: [][]any{{"git:a", "repo-a", "gen-2"}}}
+			}
+			return &queueFakeRows{}
+		},
+	}
+	n, err := RetractOrphanedSupersededCrossRepoDependencies(ctx, probe, []string{"git:a"}, inst, now)
+	if err != nil || n != 1 {
+		t.Fatalf("happy path = (%d, %v), want (1, nil)", n, err)
+	}
+	// Nil instruments and Instruments with nil RelationshipGenerationRetractions must not panic.
+	noRetractInst := *inst
+	noRetractInst.RelationshipGenerationRetractions = nil
+	if n2, err := RetractOrphanedSupersededCrossRepoDependencies(ctx, probe, []string{"git:a"}, &noRetractInst, time.Time{}); err != nil || n2 != 1 {
+		t.Fatalf("nil counter instruments = (%d, %v), want (1, nil)", n2, err)
+	}
+	if n3, err := RetractOrphanedSupersededCrossRepoDependencies(ctx, probe, []string{"git:a"}, nil, now); err != nil || n3 != 1 {
+		t.Fatalf("nil instruments = (%d, %v), want (1, nil)", n3, err)
+	}
+	var rm sdkmetricdata.ResourceMetrics
+	if err := reader.Collect(ctx, &rm); err != nil {
+		t.Fatalf("Collect(): %v", err)
+	}
+	var gotCount int64
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name == "eshu_dp_relationship_generation_retractions_total" {
+				if sum, ok := m.Data.(sdkmetricdata.Sum[int64]); ok {
+					for _, dp := range sum.DataPoints {
+						if k, ok := dp.Attributes.Value("kind"); ok && k.AsString() == RetractionKindOrphanedSupersededCrossRepo {
+							gotCount += dp.Value
+						}
+					}
+				}
+			}
+		}
+	}
+	if gotCount != 1 {
+		t.Fatalf("orphaned_superseded_cross_repo_retracted counter = %d, want 1", gotCount)
 	}
 }

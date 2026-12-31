@@ -55,6 +55,8 @@ var (
 	_ = DeferredBackfillWorkerCount
 	_ = RecordTerraformRemoteStateResolution
 	_ = TerraformRemoteStateRetractionFor
+	_ = TerraformModuleSourceRetractionForSnapshot
+	_ = TerraformModuleSourceRetractionForTargeted
 	_ = ResolvedInputRowsSQL
 	_ = ResolvedInputDigestSQL
 	_ = ResolvedInputFingerprintSQL
@@ -101,6 +103,7 @@ func TestExportedTypeSurface(t *testing.T) {
 		{name: "RepositoryGenerationLoader", want: reflect.TypeOf((*RepositoryGenerationLoader)(nil)).Elem()},
 		{name: "TerraformRemoteStateLoader", want: reflect.TypeOf((*TerraformRemoteStateLoader)(nil)).Elem()},
 		{name: "TerraformRemoteStateRetraction", want: reflect.TypeOf((*TerraformRemoteStateRetraction)(nil)).Elem()},
+		{name: "TerraformModuleSourceRetraction", want: reflect.TypeOf((*TerraformModuleSourceRetraction)(nil)).Elem()},
 		{name: "RelationshipFactLoadBudget", want: reflect.TypeOf((*RelationshipFactLoadBudget)(nil)).Elem()},
 		{name: "RelationshipFactLoadStats", want: reflect.TypeOf((*RelationshipFactLoadStats)(nil)).Elem()},
 		{name: "PartitionLoadPark", want: reflect.TypeOf((*PartitionLoadPark)(nil)).Elem()},

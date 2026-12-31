@@ -53,6 +53,10 @@ type probeDB struct {
 	factLoadCounts     map[string]int
 	// memoLookupErr injects a memo-table read error to test SkipSetUnavailable.
 	memoLookupErr error
+	// memoLookupFailOnGen injects a memo-table read error only when the
+	// queried generation list contains this generation, isolating secondary
+	// lookups over affected \ load from the fact loader's memo gate (#13678).
+	memoLookupFailOnGen string
 	// phaseWrites, replayFlags, and owedDeletes record per-pass writes (#11536).
 	phaseWrites, replayFlags, owedDeletes map[int][]backfill.ScopeGenerationPartition
 	// failOwedAutocommitPass fails the first autocommit owed insert (site
@@ -60,23 +64,30 @@ type probeDB struct {
 	// that pass (a later evidence batch failing).
 	failOwedAutocommitPass                          int
 	failBeginPass, failBeginOrdinal, beginsThisPass int
+	// emptyCatalog returns zero repository facts so BuildDeferredScopedFactQueryParams
+	// reports hasAnchors == false (#13678).
+	emptyCatalog bool
+	// moduleSourceRetracts records "gen|repo" pairs retracted via
+	// RetractTerraformModuleSourceEvidence, keyed by pass (#13678).
+	moduleSourceRetracts map[int][]string
 }
 
 func newProbeDB() *probeDB {
 	return &probeDB{
-		memo:               map[backfill.ScopeGenerationPartition]string{},
-		evidence:           map[string]struct{}{},
-		phase:              map[backfill.ScopeGenerationPartition]struct{}{},
-		inserted:           map[int]int64{},
-		reopened:           map[int][]string{},
-		owed:               map[probeOwedKey]time.Time{},
-		events:             map[int][]string{},
-		extraFacts:         map[string][][]any{},
-		factLoadErrByScope: map[string]error{},
-		factLoadCounts:     map[string]int{},
-		phaseWrites:        map[int][]backfill.ScopeGenerationPartition{},
-		replayFlags:        map[int][]backfill.ScopeGenerationPartition{},
-		owedDeletes:        map[int][]backfill.ScopeGenerationPartition{},
+		memo:                 map[backfill.ScopeGenerationPartition]string{},
+		evidence:             map[string]struct{}{},
+		phase:                map[backfill.ScopeGenerationPartition]struct{}{},
+		inserted:             map[int]int64{},
+		reopened:             map[int][]string{},
+		owed:                 map[probeOwedKey]time.Time{},
+		events:               map[int][]string{},
+		extraFacts:           map[string][][]any{},
+		factLoadErrByScope:   map[string]error{},
+		factLoadCounts:       map[string]int{},
+		phaseWrites:          map[int][]backfill.ScopeGenerationPartition{},
+		replayFlags:          map[int][]backfill.ScopeGenerationPartition{},
+		owedDeletes:          map[int][]backfill.ScopeGenerationPartition{},
+		moduleSourceRetracts: map[int][]string{},
 	}
 }
 
@@ -189,6 +200,8 @@ func (d *probeDB) query(query string, args []any) (db.Rows, error) {
 	case strings.Contains(query, `@> '[{"data_type": "terraform_remote_state"}]'`):
 		// The #12701 remote-state reader scan: this corpus has no reads.
 		return &probeRows{}, nil
+	case strings.Contains(query, "SELECT DISTINCT source_repo_id") && strings.Contains(query, "relationship_evidence_facts"):
+		return &probeRows{}, nil
 	case strings.HasPrefix(query, backfill.ActiveScopeGenerationQuery):
 		scopeID, _ := args[0].(string)
 		for i := 0; i < probeCorpusSize; i++ {
@@ -230,6 +243,9 @@ func (d *probeDB) query(query string, args []any) (db.Rows, error) {
 			return false
 		}), nil
 	case strings.Contains(query, "fact_kind = 'repository'"):
+		if d.emptyCatalog {
+			return &probeRows{}, nil
+		}
 		rows := make([][]any, 0, probeCorpusSize)
 		for i := 0; i < probeCorpusSize; i++ {
 			rows = append(rows, []any{
@@ -245,6 +261,15 @@ func (d *probeDB) query(query string, args []any) (db.Rows, error) {
 	case query == backfill.LookupDeferredBackfillPartitionMemosQuery:
 		if d.memoLookupErr != nil {
 			return nil, d.memoLookupErr
+		}
+		if d.memoLookupFailOnGen != "" && len(args) > 1 {
+			if gens, ok := args[1].(array.StringArray); ok {
+				for _, genID := range gens {
+					if genID == d.memoLookupFailOnGen {
+						return nil, fmt.Errorf("probeDB: injected secondary memo lookup failure for %s", genID)
+					}
+				}
+			}
 		}
 		rows := make([][]any, 0, len(d.memo))
 		for partition, fingerprint := range d.memo {
@@ -355,6 +380,15 @@ func (d *probeDB) exec(stage *probeStage, query string, args []any) (sql.Result,
 		return result, err
 	}
 	switch {
+	case strings.Contains(query, "DELETE FROM relationship_evidence_facts"):
+		if len(args) >= 4 {
+			if kind, _ := args[2].(string); kind == "TERRAFORM_MODULE_SOURCE" {
+				genID, _ := args[0].(string)
+				repoID, _ := args[3].(string)
+				d.moduleSourceRetracts[d.pass] = append(d.moduleSourceRetracts[d.pass], genID+"|"+repoID)
+			}
+		}
+		return probeResult{affected: 0}, nil
 	case strings.Contains(query, "relationship_evidence_facts") && strings.Contains(query, "INSERT"):
 		var inserted int64
 		const columns = 12

@@ -127,8 +127,8 @@ func TestDeferredCatalogFingerprintEmptyParams(t *testing.T) {
 func TestDeferredCatalogFingerprintIncludesDiscoveryLogicVersion(t *testing.T) {
 	t.Parallel()
 
-	if RelationshipDiscoveryLogicVersion < 2 {
-		t.Fatalf("RelationshipDiscoveryLogicVersion = %d, want >= 2", RelationshipDiscoveryLogicVersion)
+	if RelationshipDiscoveryLogicVersion < 3 {
+		t.Fatalf("RelationshipDiscoveryLogicVersion = %d, want >= 3", RelationshipDiscoveryLogicVersion)
 	}
 	params := DeferredScopedFactQueryParams{
 		NonRepoIDLike: array.StringArray{"%alpha%"},

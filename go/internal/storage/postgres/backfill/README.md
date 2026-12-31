@@ -142,12 +142,11 @@ reconciliation, plus the anchors scanner.
   `ErrTerraformRemoteStateLoaderRequired`,
   `RecordTerraformRemoteStateResolution` — the required remote-state port
    both passes call once per pass, and its shared signal
-- `TerraformRemoteStateRetraction`, `TerraformRemoteStateRetractionFor`,
-  `Store.WithTerraformRemoteStateRetraction`,
-  `EvidenceStore.RetractTerraformRemoteStateEvidence` — the same-generation
-  remote-state retraction: readers the index observed, keyed to the
-  generation it observed them in; the batch deletes the reader's stale rows
-  and counts them as changed
+- `TerraformRemoteStateRetraction*`, `TerraformModuleSourceRetraction*`,
+  `Store.WithTerraformRemoteStateRetraction`, `Store.WithTerraformModuleSourceRetraction`,
+  `EvidenceStore.RetractTerraformRemoteStateEvidence`, `EvidenceStore.RetractTerraformModuleSourceEvidence` —
+  same-generation retraction for remote-state and fully-loaded module-source partitions
+  (`remote_state_evidence_deleted`, `terraform_module_source_evidence_deleted`)
 - `ScanFactEnvelope` — shared fact-envelope row scanner;
   `ScanFactEnvelopeWithPayloadSize` also returns the raw payload byte length
   for loaders that report scanned bytes

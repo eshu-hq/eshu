@@ -292,7 +292,7 @@ tests:
   - file: go/internal/storage/postgres/shared_intent_generation_replace_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#12724 disposable PostgreSQL 18 proof of the same-generation repo_dependency replace for terraform_remote_state: an owner drop prunes the reader's intent, resolved row, and candidate, reopens the retract unit, and wakes the dropped owner, and a repeat is a no-op; an owner move prunes the old owner and writes the new one; ambiguity leaves zero remote-state edges; pruning the reader's only edge wakes the reader's own items, and a re-add of the same identity with new content reopens them again; a crash between the replace and the wake still wakes on retry; disposable database from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; about 5.5 s on local PostgreSQL 18.6 on 2026-12-13; enrolled in the live-postgres-readiness runner"
+    reason: "#12724 and #13678 disposable PostgreSQL 18 proof of same-generation repo_dependency replace for terraform_remote_state (drop/move/ambiguity/empty/crash-retry), TERRAFORM_MODULE_SOURCE stale-row retraction, and orphaned superseded-generation cross-repo retraction (positive + negative controls + idempotent repeat); disposable database from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; about 25 s on local PostgreSQL 18 on 2026-12-31; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/shared_intent_generation_replace_neo4j_live_test.go
     tag: ~

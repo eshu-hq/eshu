@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #12724 disposable PostgreSQL 18 proof of the same-generation repo_dependency replace for terraform_remote_state: an owner drop prunes the reader's intent, resolved row, and candidate, reopens the retract unit, and wakes the dropped owner, and a repeat is a no-op; an owner move prunes the old owner and writes the new one; ambiguity leaves zero remote-state edges; pruning the reader's only edge wakes the reader's own items, and a re-add of the same identity with new content reopens them again; a crash between the replace and the wake still wakes on retry; disposable database from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; about 5.5 s on local PostgreSQL 18.6 on 2026-12-13; enrolled in the live-postgres-readiness runner
+//eshu:readiness:reason #12724 and #13678 disposable PostgreSQL 18 proof of same-generation repo_dependency replace for terraform_remote_state (drop/move/ambiguity/empty/crash-retry), TERRAFORM_MODULE_SOURCE stale-row retraction, and orphaned superseded-generation cross-repo retraction (positive + negative controls + idempotent repeat); disposable database from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; about 25 s on local PostgreSQL 18 on 2026-12-31; enrolled in the live-postgres-readiness runner
 //eshu:readiness:env ESHU_POSTGRES_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
 
 import (
@@ -361,6 +361,164 @@ SELECT target_entity_id FROM relationship_candidates WHERE generation_id = $1 AN
 		mustResolveReplaceLive(t, ctx, db, w)
 		if got := workItemStatus(t, ctx, db, "duc-12724-b"); got != "pending" {
 			t.Fatalf("duc-12724-b after retry = %q, want pending", got)
+		}
+	})
+
+	t.Run("retract_terraform_module_source_and_orphaned_superseded_13678", func(t *testing.T) {
+		db, _ := openReducerFairnessDBWithSchema(t, ctx, dsn)
+		w := seedReplaceLiveWorld(t, ctx, db)
+
+		// Part A: RetractTerraformModuleSourceEvidence removes only stale
+		// TERRAFORM_MODULE_SOURCE USES_MODULE rows while preserving kept
+		// module-source rows and unrelated evidence kinds.
+		staleMod := relationships.EvidenceFact{
+			EvidenceKind:     relationships.EvidenceKindTerraformModuleSource,
+			RelationshipType: relationships.RelUsesModule,
+			SourceRepoID:     replaceLiveReader,
+			TargetRepoID:     replaceLiveOwnerA,
+			Confidence:       0.98,
+			Rationale:        "stale short-token module match",
+			Details:          map[string]any{"source_ref": "../../modules/s3/bucket"},
+		}
+		keptMod := relationships.EvidenceFact{
+			EvidenceKind:     relationships.EvidenceKindTerraformModuleSource,
+			RelationshipType: relationships.RelUsesModule,
+			SourceRepoID:     replaceLiveReader,
+			TargetRepoID:     replaceLiveOwnerB,
+			Confidence:       0.98,
+			Rationale:        "explicit git module match",
+			Details:          map[string]any{"source_ref": "git::https://github.com/org/owner-b.git"},
+		}
+		if err := w.store.UpsertEvidenceFacts(ctx, w.reader.genID, []relationships.EvidenceFact{
+			staleMod, keptMod, replaceLiveUnrelatedFact(),
+		}); err != nil {
+			t.Fatalf("UpsertEvidenceFacts error = %v", err)
+		}
+		deleted, err := w.store.RetractTerraformModuleSourceEvidence(ctx, w.reader.genID, replaceLiveReader, []relationships.EvidenceFact{keptMod})
+		if err != nil {
+			t.Fatalf("RetractTerraformModuleSourceEvidence() error = %v", err)
+		}
+		if deleted != 1 {
+			t.Fatalf("RetractTerraformModuleSourceEvidence deleted = %d, want 1", deleted)
+		}
+		// Repeat with same keep set is idempotent (0 deleted).
+		if deleted2, err := w.store.RetractTerraformModuleSourceEvidence(ctx, w.reader.genID, replaceLiveReader, []relationships.EvidenceFact{keptMod}); err != nil || deleted2 != 0 {
+			t.Fatalf("repeat RetractTerraformModuleSourceEvidence = (%d, %v), want (0, nil)", deleted2, err)
+		}
+		remaining, err := w.store.ListEvidenceFacts(ctx, w.reader.genID)
+		if err != nil {
+			t.Fatalf("ListEvidenceFacts error = %v", err)
+		}
+		if len(remaining) != 2 {
+			t.Fatalf("remaining evidence count = %d, want 2 (kept module + unrelated)", len(remaining))
+		}
+
+		// Part B: RetractOrphanedSupersededCrossRepoDependencies retracts a
+		// superseded generation's orphaned repo_dependency acceptance when the
+		// active generation completed source_local with no deployment_mapping
+		// work item, while leaving scopes with deployment_mapping untouched.
+		orphanScope := "git:13678-orphan"
+		orphanRepo := "repo-13678-orphan"
+		oldGen := "gen-13678-old"
+		activeGen := "gen-13678-active"
+		seedFingerprintGateScope(t, ctx, db, fingerprintGateScope{scopeID: orphanScope, genID: oldGen, repoID: orphanRepo})
+		if _, err := db.ExecContext(ctx, `
+INSERT INTO shared_projection_acceptance (scope_id, acceptance_unit_id, source_run_id, generation_id, accepted_at, updated_at)
+VALUES ($1, $2, 'repo_dependency:' || $1, $3, $4, $4)`,
+			orphanScope, orphanRepo, oldGen, w.at.Add(-time.Hour)); err != nil {
+			t.Fatalf("seed orphan acceptance: %v", err)
+		}
+		advanceFingerprintGateScopeGeneration(t, ctx, db, orphanScope, activeGen)
+		if _, err := db.ExecContext(ctx, `
+INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, created_at, updated_at)
+VALUES ('wi-13678-proj', $1, $2, 'projector', 'source_local', 'succeeded', $3, $3)`,
+			orphanScope, activeGen, w.at); err != nil {
+			t.Fatalf("seed orphan projector work item: %v", err)
+		}
+
+		// Negative controls: scopes with (a) a deployment_mapping work item on
+		// the active generation, (b) source_local still pending (ingesting), or
+		// (c) an active-generation repo_dependency intent must stay untouched.
+		seedNegativeOrphan := func(suffix string) (string, string, string, string) {
+			sc := "git:13678-neg-" + suffix
+			rp := "repo-13678-neg-" + suffix
+			og := "gen-13678-neg-old-" + suffix
+			ag := "gen-13678-neg-act-" + suffix
+			seedFingerprintGateScope(t, ctx, db, fingerprintGateScope{scopeID: sc, genID: og, repoID: rp})
+			if _, err := db.ExecContext(ctx, `
+INSERT INTO shared_projection_acceptance (scope_id, acceptance_unit_id, source_run_id, generation_id, accepted_at, updated_at)
+VALUES ($1, $2, 'repo_dependency:' || $1, $3, $4, $4)`, sc, rp, og, w.at.Add(-time.Hour)); err != nil {
+				t.Fatalf("seed neg acceptance %s: %v", suffix, err)
+			}
+			advanceFingerprintGateScopeGeneration(t, ctx, db, sc, ag)
+			return sc, rp, og, ag
+		}
+		// (a) Has deployment_mapping on active generation.
+		negDMScope, _, _, negDMAct := seedNegativeOrphan("dm")
+		if _, err := db.ExecContext(ctx, `
+INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, created_at, updated_at)
+VALUES ('wi-13678-neg-dm-p', $1, $2, 'projector', 'source_local', 'succeeded', $3, $3),
+       ('wi-13678-neg-dm-r', $1, $2, 'reducer', 'deployment_mapping', 'succeeded', $3, $3)`,
+			negDMScope, negDMAct, w.at); err != nil {
+			t.Fatalf("seed neg dm items: %v", err)
+		}
+		// (b) source_local still pending (live ingesting).
+		negIngestScope, _, _, negIngestAct := seedNegativeOrphan("ingest")
+		if _, err := db.ExecContext(ctx, `
+INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, created_at, updated_at)
+VALUES ('wi-13678-neg-ing-p', $1, $2, 'projector', 'source_local', 'pending', $3, $3)`,
+			negIngestScope, negIngestAct, w.at); err != nil {
+			t.Fatalf("seed neg ingest item: %v", err)
+		}
+		// (c) Active generation already has a repo_dependency intent.
+		negIntentScope, negIntentRepo, _, negIntentAct := seedNegativeOrphan("intent")
+		if _, err := db.ExecContext(ctx, `
+INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, created_at, updated_at)
+VALUES ('wi-13678-neg-int-p', $1, $2, 'projector', 'source_local', 'succeeded', $3, $3)`,
+			negIntentScope, negIntentAct, w.at); err != nil {
+			t.Fatalf("seed neg intent proj: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, `
+INSERT INTO shared_projection_intents (intent_id, projection_domain, partition_key, scope_id, acceptance_unit_id, repository_id, source_run_id, generation_id, partition_hash, payload, created_at)
+VALUES ('int-13678-neg', 'repo_dependency', $1, $2, $3, $3, 'repo_dependency:' || $2, $4, '1', '{}'::jsonb, $5)`,
+			"retract:repo:"+negIntentRepo, negIntentScope, negIntentRepo, negIntentAct, w.at); err != nil {
+			t.Fatalf("seed neg active intent: %v", err)
+		}
+
+		retracted, err := pgrel.RetractOrphanedSupersededCrossRepoDependencies(
+			ctx, SQLDB{DB: db},
+			[]string{orphanScope, negDMScope, negIngestScope, negIntentScope, w.reader.scopeID},
+			nil, w.at,
+		)
+		if err != nil {
+			t.Fatalf("RetractOrphanedSupersededCrossRepoDependencies() error = %v", err)
+		}
+		if retracted != 1 {
+			t.Fatalf("retracted = %d, want 1 (only orphanScope; negatives must stay untouched)", retracted)
+		}
+		var acceptedGen string
+		if err := db.QueryRowContext(ctx, `
+SELECT generation_id FROM shared_projection_acceptance
+WHERE scope_id = $1 AND acceptance_unit_id = $2 AND source_run_id = 'repo_dependency:' || $1`,
+			orphanScope, orphanRepo).Scan(&acceptedGen); err != nil {
+			t.Fatalf("read advanced acceptance: %v", err)
+		}
+		if acceptedGen != activeGen {
+			t.Fatalf("accepted generation = %q, want %q", acceptedGen, activeGen)
+		}
+		var retractCount int
+		if err := db.QueryRowContext(ctx, `
+SELECT COUNT(*) FROM shared_projection_intents
+WHERE scope_id = $1 AND generation_id = $2 AND partition_key = $3 AND completed_at IS NULL`,
+			orphanScope, activeGen, "retract:repo:"+orphanRepo).Scan(&retractCount); err != nil {
+			t.Fatalf("read retract intent: %v", err)
+		}
+		if retractCount != 1 {
+			t.Fatalf("pending retract intent count = %d, want 1", retractCount)
+		}
+		// Second pass is an idempotent 0-row no-op.
+		if retracted2, err := pgrel.RetractOrphanedSupersededCrossRepoDependencies(ctx, SQLDB{DB: db}, []string{orphanScope}, nil, w.at); err != nil || retracted2 != 0 {
+			t.Fatalf("repeat RetractOrphanedSupersededCrossRepoDependencies = (%d, %v), want (0, nil)", retracted2, err)
 		}
 	})
 }

@@ -470,6 +470,8 @@ func TestRelationshipGenerationRetractionsCounterIsLabeledByKind(t *testing.T) {
 	ctx := context.Background()
 	inst.RelationshipGenerationRetractions.Add(ctx, 4, metric.WithAttributes(AttrKind("remote_state_evidence_deleted")))
 	inst.RelationshipGenerationRetractions.Add(ctx, 1, metric.WithAttributes(AttrKind("retract_reopened")))
+	inst.RelationshipGenerationRetractions.Add(ctx, 3, metric.WithAttributes(AttrKind("terraform_module_source_evidence_deleted")))
+	inst.RelationshipGenerationRetractions.Add(ctx, 2, metric.WithAttributes(AttrKind("orphaned_superseded_cross_repo_retracted")))
 
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(ctx, &rm); err != nil {
@@ -481,6 +483,12 @@ func TestRelationshipGenerationRetractionsCounterIsLabeledByKind(t *testing.T) {
 	}
 	if got := searchIndexCounterValue(t, rm, name, map[string]string{MetricDimensionKind: "retract_reopened"}); got != 1 {
 		t.Errorf("%s{retract_reopened} = %d, want 1", name, got)
+	}
+	if got := searchIndexCounterValue(t, rm, name, map[string]string{MetricDimensionKind: "terraform_module_source_evidence_deleted"}); got != 3 {
+		t.Errorf("%s{terraform_module_source_evidence_deleted} = %d, want 3", name, got)
+	}
+	if got := searchIndexCounterValue(t, rm, name, map[string]string{MetricDimensionKind: "orphaned_superseded_cross_repo_retracted"}); got != 2 {
+		t.Errorf("%s{orphaned_superseded_cross_repo_retracted} = %d, want 2", name, got)
 	}
 }
 

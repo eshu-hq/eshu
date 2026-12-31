@@ -24,6 +24,12 @@ func (f failingRetractStore) RetractTerraformRemoteStateEvidence(
 	return 0, f.err
 }
 
+func (f failingRetractStore) RetractTerraformModuleSourceEvidence(
+	context.Context, string, string, []relationships.EvidenceFact,
+) (int64, error) {
+	return 0, f.err
+}
+
 // TestTerraformRemoteStateRetractionForSkipsReadsMissingEitherIdentity pins
 // that a read missing its reader repository OR its observed generation plans
 // nothing: a plan entry keyed by an empty repository would retract rows of no
@@ -76,5 +82,28 @@ func TestRetractStaleRemoteStateEvidenceWrapsStoreError(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), `"repo-app"`) {
 		t.Fatalf("retract error = %q, want it to name the reader repo", err)
+	}
+}
+
+func TestRetractStaleTerraformModuleSourceEvidenceWrapsStoreError(t *testing.T) {
+	t.Parallel()
+
+	cause := errors.New("module retract failed")
+	partition := ScopeGenerationPartition{ScopeID: "scope-app", GenerationID: "gen-app"}
+	store := Store{}.WithTerraformModuleSourceRetraction(
+		TerraformModuleSourceRetraction{partition: {}}, nil)
+	deleted, err := store.retractStaleTerraformModuleSourceEvidence(
+		context.Background(),
+		failingRetractStore{recordingEvidenceStore: &recordingEvidenceStore{}, err: cause},
+		"repo-app", partition, nil,
+	)
+	if !errors.Is(err, cause) {
+		t.Fatalf("retract error = %v, want wrapped %v", err, cause)
+	}
+	if deleted != 0 {
+		t.Fatalf("deleted = %d, want 0 on error", deleted)
+	}
+	if !strings.Contains(err.Error(), `"repo-app"`) {
+		t.Fatalf("retract error = %q, want it to name the source repo", err)
 	}
 }

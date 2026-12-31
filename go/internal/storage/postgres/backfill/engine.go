@@ -188,6 +188,12 @@ func (s Store) RunAllRelationshipEvidence(
 		len(fingerprintParams.remoteURLs),
 	)
 
+	// #13678: on a non-degraded pass, every partition in snapshotGenerations
+	// outside skippedPartitions loaded its source facts in full, so stale
+	// TERRAFORM_MODULE_SOURCE rows from older discovery rules can be retracted.
+	s = s.WithTerraformModuleSourceRetraction(
+		TerraformModuleSourceRetractionForSnapshot(snapshotGenerations, skippedPartitions), instruments)
+
 	readinessRows, unchangedPartitions, err := s.writeDeferredBackfillInBatches(
 		ctx, evidenceBySourceRepo, snapshotGenerations, catalogFingerprint, skippedPartitions, instruments,
 	)
@@ -460,6 +466,16 @@ func (s Store) writeDeferredBackfillBatchWith(
 		}
 		if retracted > 0 {
 			insertedRows[partition] += retracted
+		}
+		// #13678: deleted stale terraform_module_source rows on fully-loaded
+		// partitions revise the memo-hit set and owe site B just like inserts.
+		moduleRetracted, err := s.retractStaleTerraformModuleSourceEvidence(
+			ctx, relationshipStore, repoID, partition, evidenceBySourceRepo[repoID])
+		if err != nil {
+			return nil, nil, err
+		}
+		if moduleRetracted > 0 {
+			insertedRows[partition] += moduleRetracted
 		}
 		contributions[partition] = append(contributions[partition], repoID)
 	}

@@ -34,8 +34,19 @@
 // ambiguity retracts its old edge. A reader whose stored remote-state evidence,
 // under the generation the index observed it in, targets an owed repository
 // joins too (loadStoredRemoteStateReaders), so a dropped or moved key retracts
-// even though the current index no longer links the two. The pass plans the
-// retraction for affected readers only.
+// even though the current index no longer links the two. The pass plans
+// remote-state retraction for affected readers only.
+//
+// Terraform module-source retraction (#13678) is gated on catalog anchors
+// (`hasAnchors`) and runs only for `closure.load` partitions whose source
+// facts loaded in full, excluding budget-parked partitions and partitions
+// skipped by the fact loader's own memo gate (`loadSkipped`, kept separate
+// from the reopen skip set so a secondary memo-lookup failure over
+// `affected \ load` cannot drop a loader memo-hit exclusion). Stale
+// `TERRAFORM_MODULE_SOURCE` `USES_MODULE` rows outside the partition's current
+// discovered set are deleted under the batch lock, counted as changed so
+// `deployment_mapping` reopens, and recorded on
+// `eshu_dp_relationship_generation_retractions_total{kind="terraform_module_source_evidence_deleted"}`.
 //
 // An oversized partition parks alone (#11536). When a closure or main fact
 // load breaches the fact-load budget on one partition (a streaming
