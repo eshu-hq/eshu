@@ -204,4 +204,14 @@ run_case "non-git directory passes clean --all" 0 "${nongit_dir}" --all
 printf 'Mentions R-15.\n' >>"${nongit_dir}/docs/public/intro.md"
 run_case "non-git directory rejects R-15 in --all" 1 "${nongit_dir}" --all
 
+# 9. Bare legacy conformance terms, Epic N, cross-repo/PR refs, and semicolon-followed tracker refs (RED).
+for tok in "Ifá" "IFA" "Epic 4172" "PR#1234" "eshu-hq/eshu#13676" "fixed in #123; see details"; do
+  safe_tok="$(printf '%s' "$tok" | tr -cs '[:alnum:]' '-')"
+  d="$(init_repo "extra-${safe_tok}")"
+  printf '\nNotes: %s\n' "$tok" >>"${d}/docs/public/guides/getting-started.md"
+  git -C "${d}" add . && git -C "${d}" commit -q -m "seed extra ${tok}"
+  run_case "public doc rejects ${tok} (--all)" 1 "${d}" --all
+  run_diff_case "public doc rejects ${tok} (--diff)" 1 "${d}" --diff
+done
+
 printf 'test-verify-public-hygiene: all %d cases passed\n' "$pass_count"

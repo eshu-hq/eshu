@@ -38,13 +38,17 @@ type ProducerFixtureDigest struct {
 func CanonicalFixtureBytes(result sdk.Result) ([]byte, error) {
 	canonical := result
 	if len(result.Facts) > 0 {
-		facts := make([]sdk.Fact, len(result.Facts))
+		type sortableFact struct {
+			fact       sdk.Fact
+			payloadKey string
+		}
+		wrapped := make([]sortableFact, len(result.Facts))
 		for i, fact := range result.Facts {
 			factCopy := fact
 			if len(fact.Redactions) > 0 {
 				redactions := make([]sdk.Redaction, len(fact.Redactions))
 				copy(redactions, fact.Redactions)
-				slices.SortFunc(redactions, func(a, b sdk.Redaction) int {
+				slices.SortStableFunc(redactions, func(a, b sdk.Redaction) int {
 					return cmp.Or(
 						cmp.Compare(a.Field, b.Field),
 						cmp.Compare(a.Reason, b.Reason),
@@ -52,23 +56,32 @@ func CanonicalFixtureBytes(result sdk.Result) ([]byte, error) {
 				})
 				factCopy.Redactions = redactions
 			}
-			facts[i] = factCopy
+			payloadRaw, err := json.Marshal(factCopy.Payload)
+			if err != nil {
+				return nil, fmt.Errorf("marshal fact payload for canonical ordering: %w", err)
+			}
+			wrapped[i] = sortableFact{fact: factCopy, payloadKey: string(payloadRaw)}
 		}
-		slices.SortFunc(facts, func(a, b sdk.Fact) int {
+		slices.SortStableFunc(wrapped, func(a, b sortableFact) int {
 			return cmp.Or(
-				cmp.Compare(a.Kind, b.Kind),
-				cmp.Compare(a.StableKey, b.StableKey),
-				cmp.Compare(a.SchemaVersion, b.SchemaVersion),
-				cmp.Compare(a.SourceRef.RecordID, b.SourceRef.RecordID),
-				cmp.Compare(a.SourceRef.URI, b.SourceRef.URI),
+				cmp.Compare(a.fact.Kind, b.fact.Kind),
+				cmp.Compare(a.fact.StableKey, b.fact.StableKey),
+				cmp.Compare(a.fact.SchemaVersion, b.fact.SchemaVersion),
+				cmp.Compare(a.fact.SourceRef.RecordID, b.fact.SourceRef.RecordID),
+				cmp.Compare(a.fact.SourceRef.URI, b.fact.SourceRef.URI),
+				cmp.Compare(a.payloadKey, b.payloadKey),
 			)
 		})
+		facts := make([]sdk.Fact, len(wrapped))
+		for i, item := range wrapped {
+			facts[i] = item.fact
+		}
 		canonical.Facts = facts
 	}
 	if len(result.Statuses) > 0 {
 		statuses := make([]sdk.Status, len(result.Statuses))
 		copy(statuses, result.Statuses)
-		slices.SortFunc(statuses, func(a, b sdk.Status) int {
+		slices.SortStableFunc(statuses, func(a, b sdk.Status) int {
 			return cmp.Or(
 				cmp.Compare(string(a.Class), string(b.Class)),
 				cmp.Compare(a.FailureClass, b.FailureClass),

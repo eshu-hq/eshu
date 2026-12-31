@@ -99,7 +99,6 @@ strip_css_hex_colors() {
     {
       line = $0
       gsub(/([Cc][Oo][Ll][Oo][Rr]|[Bb][Aa][Cc][Kk][Gg][Rr][Oo][Uu][Nn][Dd](-[Cc][Oo][Ll][Oo][Rr])?|[Bb][Oo][Rr][Dd][Ee][Rr](-[Cc][Oo][Ll][Oo][Rr])?|[Ff][Ii][Ll][Ll]|[Ss][Tt][Rr][Oo][Kk][Ee])["\047]?[[:space:]]*[:=][[:space:]]*["\047]?#[0-9a-fA-F]+["\047]?/, "", line)
-      gsub(/#[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]([0-9a-fA-F][0-9a-fA-F][0-9a-fA-F])?;/, ";", line)
       print line
     }
   ' "$1" >"$2"

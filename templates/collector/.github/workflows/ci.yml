@@ -9,8 +9,10 @@ name: ci
 # Lane bodies run from the pinned eshu-hq/.github reusable workflows.
 # The caller keeps the changes path-filter and the ci-complete aggregator, so
 # the required context name never churns; only the bodies live upstream.
-# Pinned to the peeled commit SHA (never a mutable tag); advance the SHA and
-# the `# v2` comment together, and re-prove every lane on the advance.
+# Pinned to an immutable commit SHA (never a mutable tag). This pins the v3
+# reusable commit on eshu-hq/.github main (carrying run-docs-check and
+# check-no-tracker-leaks.yml) pending the v3 tag cut; advance the SHA and
+# version comment together, and re-prove every lane on the advance.
 #
 # This file seeds every new collector (copied from templates/collector), so
 # keep it thin: per-repo differences are inputs below, never inline lane
@@ -131,7 +133,7 @@ jobs:
     needs: [changes]
     # No timeout-minutes: the schema forbids it on reusable-call jobs. Each
     # inner lane carries its own timeout, which bounds this job.
-    uses: eshu-hq/.github/.github/workflows/go-collector-ci.yml@82d8d31c7601abbacea50d936d2dd2c2a73f6279 # v2
+    uses: eshu-hq/.github/.github/workflows/go-collector-ci.yml@82d8d31c7601abbacea50d936d2dd2c2a73f6279 # v3 (main commit pending v3 tag)
     with:
       module: collector
       go-version-file: go.mod
@@ -172,7 +174,7 @@ jobs:
 
   public-hygiene:
     name: public-hygiene
-    uses: eshu-hq/.github/.github/workflows/check-no-tracker-leaks.yml@82d8d31c7601abbacea50d936d2dd2c2a73f6279 # v2
+    uses: eshu-hq/.github/.github/workflows/check-no-tracker-leaks.yml@82d8d31c7601abbacea50d936d2dd2c2a73f6279 # v3 (main commit pending v3 tag)
 
   ci-complete:
     name: ci-complete
