@@ -97,7 +97,7 @@ written by hand. See
 - `race-graph-writes` (blocking): Runs the graph-write code paths (ingester, projector, reducer, storage) under Go's race detector.
 - `go-test-race` (blocking): Runs the replay and scheduling test packages under Go's race detector to catch data races.
 
-### Contract: Do declared or generated artifacts match the code? (42 gates)
+### Contract: Do declared or generated artifacts match the code? (43 gates)
 
 - `edge-source-tool-coverage` (blocking): Fails when a relationship-edge evidence kind has no covering collector or source tool.
 - `evidence-continuity` (blocking): Fails when the evidence-continuity spec references a Go package or test the code no longer has.
@@ -126,7 +126,8 @@ written by hand. See
 - `docs-cli-env-refs` (blocking): Rebuilds the real CLI and env registry to check public docs' CLI/env refs and internal docs' CLI flags match what exists.
 - `live-backend-static-mirror` (blocking): Validates the live-test ledger and readiness registration, classifies every *_proof_test.go in the repo, and probes the live-backend runner without Docker.
 - `replay-coverage-gate` (blocking): Checks that every surface Eshu claims to support has a recorded, non-stale replay scenario in the coverage manifest.
-- `ifa-contract-layer` (blocking): Validates all registered fixturepack fact-kind schemas, typed round-trips, catalog payloads, and offline conformance replay.
+- `ifa-contract-layer` (blocking): Validates all registered fixturepack fact-kind schemas, typed round-trips, catalog payloads, offline conformance replay, and the bundled correlation-dsl suite.
+- `ifa-correlation-dsl` (blocking): Runs the Docker-free eshu-conformance correlation-dsl six-cell suite over bundled correlation-pack/v1 fixtures.
 - `ifa-load-saturation` (blocking): Verifies performance-contract thresholds, worker-count throughput invariance, and bounded permit-pool saturation.
 - `delta-union-scheduled` (advisory): Runs the two exact delta union projector proofs on isolated PostgreSQL 18.6 and Neo4j, with JSON event accounting.
 - `index-key-guard-sweep` (blocking): Scans production Cypher literals across storage, reducer, projector, collector, and cmd code to keep indexed writes schema-guarded.
@@ -259,6 +260,7 @@ written by hand. See
 | `live-postgres-migrations` | Live PostgreSQL migration interruption and ownership proofs | exactness | ci-heavy | true | `bash scripts/tests/test-run-live-postgres-migrations.sh`<br>then self-test: `python3 scripts/tests/test-live-postgres-migrations.py` | postgres-and-concurrency.yml / live-postgres-migrations (postgres18) | 17 path(s): go/internal/storage/postgres/**, go/go.mod, go/go.sum, … |
 | `replay-coverage-gate` | Replay coverage gate | exactness | pre-pr | true | `bash scripts/verify/replay-coverage-gate.sh --blocking`<br>then self-test: `cd go/tools && go test ./cmd/replay-coverage-gate -run TestReplayCoverageMirrorContract -count=1` | ci.yml / coverage-gate (blocking) | 41 path(s): go/tools/cmd/replay-coverage-gate/**, go/cmd/eshu-admin/**, go/internal/cli/**, … |
 | `ifa-contract-layer` | Conformance replay and schema contract suite | exactness | pre-pr | true | `cd go/tools && go test -race ./cmd/eshu-conformance/... ./internal/conformance/... -count=1 && go run ./cmd/eshu-conformance replay` | conformance-suite.yml / Conformance replay (offline) | 7 path(s): go/tools/cmd/eshu-conformance/**, go/tools/internal/conformance/**, go/tools/internal/ifa/**, … |
+| `ifa-correlation-dsl` | Correlation DSL pack conformance suite | exactness | pre-pr | true | `cd go/tools && go run ./cmd/eshu-conformance correlation-dsl` | conformance-suite.yml / Conformance replay (offline) | 5 path(s): go/tools/cmd/eshu-conformance/**, go/tools/internal/conformance/**, go/internal/correlation/pack/**, … |
 | `ifa-load-saturation` | Scale-lab load and permit-pool saturation suite | exactness | pre-pr | true | `cd go/tools && go run ./cmd/eshu-conformance load -slots smoke,small` | conformance-suite.yml / Scale-lab load and saturation | 7 path(s): go/tools/cmd/eshu-conformance/**, go/tools/internal/conformance/**, go/tools/internal/ifa/throughput/**, … |
 | `delta-union-scheduled` | Delta union scheduled proof enrollment | exactness | ci-heavy | false | — (CI-only: isolated hosted PostgreSQL and Neo4j services reset by the tests; the blocking static mirror verifies source, workflow, selector, event accounting, and ledger locally) | postgres-and-concurrency.yml / Delta union proof vs Neo4j and PostgreSQL | 19 path(s): .github/workflows/postgres-and-concurrency.yml, go/cmd/ingester/**, go/internal/**, … |
 | `index-key-guard-sweep` | Production indexed-write Cypher literals are guarded | exactness | pre-pr | true | `cd go && go test ./internal/graph -run '^TestProductionCypherLiteralsAreGuarded$' -count=1`<br>then self-test: `cd go && go test ./internal/graph -run '^(TestSweepFlagsSeededViolations\|TestSweepReadsJoinedLabelTemplateWhole)$' -count=1` | ci.yml / go-core | 8 path(s): go/internal/graph/**, go/internal/storage/**, go/internal/reducer/**, … |
