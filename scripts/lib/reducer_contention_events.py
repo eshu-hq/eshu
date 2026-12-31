@@ -91,7 +91,7 @@ ROOT_KEYS = frozenset({"name", "on", "concurrency", "permissions", "jobs"})
 JOB_KEYS = frozenset({"if", "name", "runs-on", "timeout-minutes", "services", "steps"})
 EXPECTED_OWNER_IF = (
     "    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '45 2 * * *') "
-    "|| github.event_name == 'workflow_dispatch' }}"
+    "|| (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'contention')) }}"
 )
 # #9066: every workflow that compiles Go carries this reviewed workflow-level
 # env stanza (CGO_CFLAGS plus pinned CI image digests in consolidated
