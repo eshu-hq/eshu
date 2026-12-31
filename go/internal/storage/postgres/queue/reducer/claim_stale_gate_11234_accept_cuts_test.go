@@ -34,10 +34,9 @@ func TestStaleGate11234AcceptanceCutsDoEqualWork(t *testing.T) {
 		t.Fatal("equal-work check accepted a fair shipped cut paired with a raw pre cut")
 	}
 
-	shipped := staleGate11234FairCut(t, rawShipped)
-	pre := staleGate11234FairCut(t, rawPre)
+	shipped, pre := staleGate11234AcceptanceCuts(t)
 	if !staleGate11234CutsDoEqualWork(shipped, pre) {
-		t.Fatal("acceptance cuts do not end in the shared active_reducer_work read")
+		t.Fatal("acceptance cuts from staleGate11234AcceptanceCuts do not end in the shared active_reducer_work read")
 	}
 	// The tail is the only difference from the raw cuts, so the gate text and
 	// every CTE ahead of it are unchanged.

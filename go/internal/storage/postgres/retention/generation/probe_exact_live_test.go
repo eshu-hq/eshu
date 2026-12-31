@@ -59,8 +59,8 @@ func TestGenerationRetentionProbeMatchesGroupedPassLive(t *testing.T) {
 			// #11942 ArgoCD manifest scope index, and the two #13669
 			// vuln_catalog_{cpe,package}_index arms. Equality holds on the
 			// oracle's tables; the pair count pins the probe's full 50-table
-			// coverage (13 + 16 + 1 + 5 + 1 + 2 + 1 + 1 + 4 + 1 + 1 + 1 + 1 +
-			// 1 + 2).
+			// coverage (13 oracle tables + 37 post-#6809 cascade/sidecar/index
+			// tables).
 			legacyTables := map[string]bool{}
 			for key := range groupedCounts {
 				if i := strings.LastIndexByte(key, '|'); i >= 0 {
