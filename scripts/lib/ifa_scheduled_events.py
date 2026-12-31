@@ -16,7 +16,7 @@ INVENTORY = Path(__file__).with_name("ifa_scheduled_inventory.json")
 RUNNER = Path("scripts/run/ifa-scheduled-proofs.sh")
 WORKFLOW = Path(".github/workflows/ifa-proofs.yml")
 FRAGMENT = Path("specs/ci/pr-workflows.d/ifa-proofs.yml")
-WORKFLOW_SHA256 = "7a0df32b9c50ee947f0524f3784cdc25febf5807429c84478345d8ca3fbb9960"
+WORKFLOW_SHA256 = "0e965ee857749e122a2cefeca5872144e4443826c2ae7b8278c81aea77062260"
 RUNNER_SHA256 = "dd4056bee21ad0777735ffca19f28a14208de7bb294d73dbe8652e756fbabb63"
 TEST_PATTERN = re.compile(r"^func (Test\w+)\(", re.MULTILINE)
 SOURCE_PATHS = frozenset((
@@ -140,7 +140,7 @@ def verify_workflow_structure(workflow: str) -> str:
             raise ValueError(f"inactive or non-fail-closed Ifá step: {match.group(1)}")
         if match.group(1) == "Checkout repository" and step != (
             "      - name: Checkout repository\n"
-            "        uses: actions/checkout@v7\n"
+            "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
             "        with:\n"
             "          persist-credentials: false\n"
         ):
@@ -225,7 +225,7 @@ def verify_workflow_route(workflow: str, fragment: str | None = None) -> None:
     upload = re.search(r"(?ms)^      - name: Upload Ifá proof events\n(.*)\Z", job)
     if (not upload or upload.group(1) !=
             "        if: ${{ always() }}\n"
-            "        uses: actions/upload-artifact@v7\n"
+            "        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n"
             "        with:\n"
             "          name: ifa-scheduled-events\n"
             "          path: |\n"
@@ -324,7 +324,7 @@ def verify_inventory(
     for token in (
         "50 4 * * *",
         "workflow_dispatch:",
-        "actions/upload-artifact@v7",
+        "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2",
         "ifa-scheduled/*.jsonl",
         "scripts/run/ifa-scheduled-proofs.sh",
         "python3 scripts/tests/test-ifa-scheduled-events.py",

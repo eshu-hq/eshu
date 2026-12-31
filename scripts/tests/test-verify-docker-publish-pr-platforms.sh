@@ -91,7 +91,7 @@ require_workflow_pattern \
 	'docker publish build step must use IMAGE_PLATFORMS'
 
 require_workflow_pattern \
-	'uses: sigstore/cosign-installer@v4.1.4' \
+	'uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4' \
 	'docker publish workflow must install cosign for image signing and verification'
 
 require_workflow_pattern \
@@ -103,7 +103,7 @@ require_workflow_pattern \
 	'docker publish workflow must verify pushed image signatures in CI'
 
 require_workflow_pattern \
-	'uses: anchore/sbom-action@v0' \
+	'uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0' \
 	'docker publish workflow must generate a Syft SBOM'
 
 require_workflow_pattern \
@@ -119,7 +119,7 @@ require_workflow_pattern \
 	'docker publish workflow must keep release asset upload out of the PR-capable build job'
 
 require_workflow_pattern \
-	'uses: actions/download-artifact@v8' \
+	'uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2' \
 	'docker publish workflow must download the generated SBOM artifact before release upload'
 
 require_workflow_pattern \
@@ -174,7 +174,7 @@ require_workflow_pattern \
 	'docker publish workflow must restrict release SBOM asset publishing to successful image tag releases'
 
 require_workflow_pattern \
-	'uses: actions/attest@v4' \
+	'uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2' \
 	'docker publish workflow must publish an SBOM attestation'
 
 require_workflow_pattern \

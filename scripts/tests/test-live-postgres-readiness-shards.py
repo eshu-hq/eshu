@@ -67,11 +67,11 @@ class ShardContractTest(unittest.TestCase):
         self.assertIn("        uses: ./.github/actions/retry-upload-artifact\n", step)
         wrapper = (SCRIPT.parents[2] / ".github/actions/retry-upload-artifact/action.yml").read_text(
             encoding="utf-8")
-        uses = re.findall(r"(?m)^      uses: (\S+)\n", wrapper)
+        uses = re.findall(r"(?m)^      uses: (\S+)", wrapper)
         self.assertEqual(
             uses,
-            ["actions/upload-artifact@v7"] * 3,
-            "every retry attempt must pin upload-artifact@v7",
+            ["actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"] * 3,
+            "every retry attempt must pin upload-artifact@v7.0.2",
         )
         self.assertEqual(
             len(re.findall(r"(?m)^        path: \$\{\{ inputs\.path \}\}\n", wrapper)),

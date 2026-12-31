@@ -1,0 +1,17 @@
+# Default ownership for everything in this repository.
+* @linuxdynasty
+
+# CI workflows, composite actions, and repository configuration.
+.github/ @linuxdynasty
+
+# Guard, verification, and automation scripts.
+scripts/ @linuxdynasty
+
+# Machine-readable specifications and gate registries.
+specs/ @linuxdynasty
+
+# Core Go services, libraries, and tooling.
+go/ @linuxdynasty
+
+# Public and internal documentation.
+docs/ @linuxdynasty

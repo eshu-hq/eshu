@@ -130,7 +130,7 @@ ids_scoped() { # <file> <id-prefix>: each attempt id occurs exactly once, bound 
 }
 w_three_attempts() {
 	[ "$(rg -v -- '^[[:space:]]*#' "$1/${WRAPPER_REL}" | canon_keys | rg -c -- '^\s*uses[[:space:]]*:\s*actions/upload-artifact')" -eq 3 ] &&
-		each_attempt "$1/${WRAPPER_REL}" '^    (- |  )uses[[:space:]]*:\s*actions/upload-artifact@v7\s*(#.*)?$'
+		each_attempt "$1/${WRAPPER_REL}" '^    (- |  )uses[[:space:]]*:\s*actions/upload-artifact@[0-9a-f]{40}\s*(#.*)?$'
 }
 w_step_ids() {
 	ids_scoped "$1/${WRAPPER_REL}" 'upload-attempt'
@@ -301,7 +301,7 @@ coe_into() { # <file> <marker>: slip continue-on-error:true into the owning step
 	local top; top="$(awk -v s="$(marker_line "$1" "$2")" 'NR<=s && /^    - /{t=NR} END{print t+0}' "$1")"; sed -i "${top}a\\      continue-on-error: true" "$1"
 }
 mut_drop_verify() { drop_step_block "$1/${WRAPPER_REL}" 'Verify artifact upload (fail-closed)'; }
-mut_attempt_count() { sed -i '0,/uses: actions\/upload-artifact@v7/s//uses: actions\/upload-artifact@v3/' "$1/${WRAPPER_REL}"; }
+mut_attempt_count() { sed -i '0,/uses: actions\/upload-artifact@[0-9a-f]\{40\}/s//uses: actions\/upload-artifact@v3/' "$1/${WRAPPER_REL}"; }
 mut_guard() { # delete attempt 1's live if: line; comment decoys never satisfy the seed.
 	local f="$1/${WRAPPER_REL}" start top ifln
 	start="$(marker_line "${f}" 'Upload artifact (attempt 1 of 3)')" || return 1
