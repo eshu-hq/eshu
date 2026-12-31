@@ -156,7 +156,7 @@ func DocsSetSkipsGate(workflow, job string, changed []string) bool {
 	if !AllDocsSetChanged(changed) {
 		return false
 	}
-	if workflow != "test.yml" {
+	if workflow != "ci.yml" {
 		return false
 	}
 	_, gated := CodeGatedCIJobs[job]

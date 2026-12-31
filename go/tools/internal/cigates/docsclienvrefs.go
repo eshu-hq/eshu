@@ -19,14 +19,14 @@ import (
 // the decoded workflow must show the step un-neutered.
 const (
 	docsCLIEnvRefsGateID   = "docs-cli-env-refs"
-	docsCLIEnvRefsWorkflow = "static-contract-gates.yml"
+	docsCLIEnvRefsWorkflow = "ci.yml"
 	docsCLIEnvRefsJobKey   = "gate"
 	docsCLIEnvRefsStepName = "Verify docs CLI/env refs gate"
 	docsCLIEnvRefsRun      = "bash scripts/verify/docs-cli-env-refs.sh"
 	// docsCLIEnvRefsJobIf is the one legitimate job-level guard: the
 	// plan-based selector that runs the serial gate job only when the PR
-	// plan selected it. Any other value can skip the job silently.
-	docsCLIEnvRefsJobIf = "${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'gate') }}"
+	// plan selected it (and never on scheduled cron runs). Any other value can skip the job silently.
+	docsCLIEnvRefsJobIf = "${{ (github.event_name != 'schedule') && (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'gate'))) }}"
 	// docsCLIEnvRefsJobShell is the one legitimate shell default: the
 	// committed workflow sets defaults.run.shell to bash on jobs.gate, and
 	// the check REQUIRES that pin (it does not merely vet it when present).

@@ -4,10 +4,13 @@
 package main
 
 import (
-	"path/filepath"
+	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/eshu-hq/eshu-sdk/factschema"
+	"github.com/eshu-hq/eshu-sdk/factschema/fixturepack"
 	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
 )
 
@@ -79,12 +82,6 @@ func TestGoldenSnapshotPinsContainerImageIdentityEvidenceMerge(t *testing.T) {
 func TestGoldenCICDCassetteCollidesRuntimeAndArtifactEvidence(t *testing.T) {
 	t.Parallel()
 
-	path := filepath.Join("..", "..", "..", "..", "testdata", "cassettes", "cicdrun", "supply-chain-demo.json")
-	file, err := cassette.LoadFile(path)
-	if err != nil {
-		t.Fatalf("cassette.LoadFile() error = %v", err)
-	}
-
 	const (
 		scopeID      = "ci_cd_run:github_actions:acme:container-ci-lineage"
 		runKey       = "ci_cd_run:github_actions:container-ci-lineage:run:9101"
@@ -92,6 +89,60 @@ func TestGoldenCICDCassetteCollidesRuntimeAndArtifactEvidence(t *testing.T) {
 		digest       = "sha256:00000000000000000000000000000000000000000000000000000000000000ff"
 		repositoryID = "repository:r_19519f37"
 	)
+	runPayload, ok := fixturepack.ValidPayload("ci.run")
+	if !ok {
+		t.Fatal("fixturepack missing valid payload for ci.run")
+	}
+	runPayload["run_id"] = "9101"
+	runPayload["repository_id"] = repositoryID
+	artifactPayload, ok := fixturepack.ValidPayload("ci.artifact")
+	if !ok {
+		t.Fatal("fixturepack missing valid payload for ci.artifact")
+	}
+	artifactPayload["run_id"] = "9101"
+	artifactPayload["artifact_type"] = "container_image"
+	artifactPayload["artifact_digest"] = digest
+
+	raw, err := json.Marshal(cassette.File{
+		Collector:     "ci_cd_run",
+		SchemaVersion: cassette.SchemaVersionV1,
+		Scopes: []cassette.Scope{{
+			ScopeID:       scopeID,
+			SourceSystem:  "ci_cd_run",
+			ScopeKind:     "ci_cd_run",
+			CollectorKind: "ci_cd_run",
+			GenerationID:  "fixture-cicd-cilineage-gen1",
+			ObservedAt:    time.Date(2026, 6, 25, 0, 10, 0, 0, time.UTC),
+			Facts: []cassette.Fact{
+				{
+					FactKind:         "ci.run",
+					StableFactKey:    runKey,
+					SchemaVersion:    "1.0.0",
+					CollectorKind:    "ci_cd_run",
+					FencingToken:     1,
+					SourceConfidence: "reported",
+					Payload:          runPayload,
+				},
+				{
+					FactKind:         "ci.artifact",
+					StableFactKey:    artifactKey,
+					SchemaVersion:    "1.0.0",
+					CollectorKind:    "ci_cd_run",
+					FencingToken:     1,
+					SourceConfidence: "reported",
+					Payload:          artifactPayload,
+				},
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("marshal cicd cassette: %v", err)
+	}
+	file, err := cassette.ParseAndValidate(raw)
+	if err != nil {
+		t.Fatalf("cassette.ParseAndValidate() error = %v", err)
+	}
+
 	foundRun := 0
 	foundArtifact := 0
 	for _, scope := range file.Scopes {
@@ -99,16 +150,32 @@ func TestGoldenCICDCassetteCollidesRuntimeAndArtifactEvidence(t *testing.T) {
 			continue
 		}
 		for _, fact := range scope.Facts {
+			env := factschema.Envelope{
+				FactKind:      fact.FactKind,
+				SchemaVersion: fact.SchemaVersion,
+				StableFactKey: fact.StableFactKey,
+				ScopeID:       scope.ScopeID,
+				GenerationID:  scope.GenerationID,
+				Payload:       fact.Payload,
+			}
 			switch fact.StableFactKey {
 			case runKey:
 				foundRun++
-				if got := fact.Payload["repository_id"]; got != repositoryID {
-					t.Fatalf("run 9101 repository_id = %v, want %s", got, repositoryID)
+				run, err := factschema.DecodeCICDRun(env)
+				if err != nil {
+					t.Fatalf("DecodeCICDRun() error = %v", err)
+				}
+				if run.RepositoryID == nil || *run.RepositoryID != repositoryID {
+					t.Fatalf("run 9101 repository_id = %v, want %s", run.RepositoryID, repositoryID)
 				}
 			case artifactKey:
 				foundArtifact++
-				if got := fact.Payload["artifact_digest"]; got != digest {
-					t.Fatalf("run 9101 artifact digest = %v, want %s", got, digest)
+				art, err := factschema.DecodeCICDArtifact(env)
+				if err != nil {
+					t.Fatalf("DecodeCICDArtifact() error = %v", err)
+				}
+				if art.ArtifactDigest == nil || *art.ArtifactDigest != digest {
+					t.Fatalf("run 9101 artifact digest = %v, want %s", art.ArtifactDigest, digest)
 				}
 			}
 		}

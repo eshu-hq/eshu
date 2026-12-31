@@ -22,13 +22,13 @@ func TestTrustedFragmentsRejectMissingPlannerJob(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(workflowDir, "test.yml"), []byte("name: Build Test\non: pull_request\njobs:\n  other: {}\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(workflowDir, "ci.yml"), []byte("name: CI\non: pull_request\njobs:\n  other: {}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(fragmentDir, "frontend.yml"), []byte("schema_version: 1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := requiredPlannerGate(root); err == nil || !strings.Contains(err.Error(), "test.yml") || !strings.Contains(err.Error(), "pr-plan") {
+	if _, _, err := requiredPlannerGate(root); err == nil || !strings.Contains(err.Error(), "ci.yml") || !strings.Contains(err.Error(), "pr-plan") {
 		t.Fatalf("missing planner job must fail before polling: %v", err)
 	}
 }
@@ -44,14 +44,14 @@ func TestTrustedFragmentsMakePlannerJobRequired(t *testing.T) {
 	if err := os.MkdirAll(fragmentDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(workflowDir, "test.yml"), []byte("name: Build Test\non: pull_request\njobs:\n  pr-plan: {}\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(workflowDir, "ci.yml"), []byte("name: CI\non: pull_request\njobs:\n  pr-plan: {}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(fragmentDir, "frontend.yml"), []byte("schema_version: 1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	selected, err := selectRequiredGates(&cigates.Registry{}, root, []string{"go/a.go"}, false)
-	if err != nil || len(selected) != 1 || selected[0].WorkflowName != "Build Test" || selected[0].Job != "pr-plan" {
+	if err != nil || len(selected) != 1 || selected[0].WorkflowName != "CI" || selected[0].Job != "pr-plan" {
 		t.Fatalf("planner requirement = %#v, err=%v", selected, err)
 	}
 }
@@ -75,7 +75,7 @@ func TestTransferPRPathsSafeRefusesRelocatedGateFragments(t *testing.T) {
 		"specs/ci-gates.v1.yaml",
 		"specs/ci/gates.d/gates-01.yaml",
 		"specs/ci/pr-workflows.d/contracts.yml",
-		".github/workflows/test.yml",
+		".github/workflows/ci.yml",
 		"scripts/verify-ci-gates-registry.sh",
 	} {
 		if transferPRPathsSafe([]string{path}, false) {

@@ -155,8 +155,8 @@ type ExpectedAnswer struct {
 
 // Artifacts are the golden-corpus inputs a question's answer depends on.
 type Artifacts struct {
-	// Cassettes are cassette family directory names under testdata/cassettes/
-	// (e.g. "tempo" for testdata/cassettes/tempo/supply-chain-demo.json).
+	// Cassettes are collector cassette family identifiers (e.g. "tempo",
+	// "ociregistry", "gcpcloud").
 	Cassettes []string
 	// Repos are fixture directory names under tests/fixtures/ecosystems/.
 	Repos []string

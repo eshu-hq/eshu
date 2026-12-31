@@ -150,9 +150,9 @@ func TestRunRejectsUnknownProofGate(t *testing.T) {
 	manifestBody := `version: "v1"
 coverage:
   - surface: collector:security_alert
-    scenario: cassette
+    scenario: go_test
     scenario_type: baseline
-    ref: testdata/cassettes/securityalerts/supply-chain-demo.json
+    ref: go/internal/reducer/security_alert_scoped_npm_test.go
     proof_gate: stale-proof-gate
 `
 	specsDir, snapshot, manifest, reportOut := testEnv(t, manifestBody)

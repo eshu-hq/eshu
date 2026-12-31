@@ -7,11 +7,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa/graphdump"
+	synthgcp "github.com/eshu-hq/eshu/go/tools/internal/synth/gcp"
 )
 
 func TestRunAssertGCPProjectEdgeScopesCommand(t *testing.T) {
@@ -74,13 +74,18 @@ func TestIFAGCPProjectScopeExpectationsFollowFixtureOverrides(t *testing.T) {
 func TestIFAGCPProjectScopeExpectationsUseSupplyChainDemoFixtureCount(t *testing.T) {
 	t.Parallel()
 
-	fixture, err := os.ReadFile("../../../../testdata/cassettes/gcpcloud/supply-chain-demo.json")
+	fixture, err := synthgcp.GenerateMultiScope(synthgcp.MultiScopeOptions{
+		Seed:          7,
+		Scopes:        2,
+		ResourceCount: 5,
+	})
 	if err != nil {
-		t.Fatalf("read supply-chain demo cassette: %v", err)
+		t.Fatalf("GenerateMultiScope: %v", err)
 	}
 	var cassette struct {
 		Scopes []struct {
-			Facts []struct {
+			ScopeID string `json:"scope_id"`
+			Facts   []struct {
 				FactKind string `json:"fact_kind"`
 				Payload  struct {
 					SupportState string `json:"support_state"`
@@ -89,24 +94,28 @@ func TestIFAGCPProjectScopeExpectationsUseSupplyChainDemoFixtureCount(t *testing
 		} `json:"scopes"`
 	}
 	if err := json.Unmarshal(fixture, &cassette); err != nil {
-		t.Fatalf("decode supply-chain demo cassette: %v", err)
+		t.Fatalf("decode synth multi-scope cassette: %v", err)
 	}
-	supportedRelationships := 0
+	expected, err := ifaGCPProjectScopeExpectations(7, 2, 5)
+	if err != nil {
+		t.Fatalf("ifaGCPProjectScopeExpectations: %v", err)
+	}
 	for _, scope := range cassette.Scopes {
+		supportedRelationships := 0
 		for _, fact := range scope.Facts {
 			if fact.FactKind == "gcp_cloud_relationship" && fact.Payload.SupportState == "supported" {
 				supportedRelationships++
 			}
 		}
-	}
-	if supportedRelationships != supplyChainDemoProjectEdgeCount {
-		t.Fatalf("supported relationship facts = %d, want %d", supportedRelationships, supplyChainDemoProjectEdgeCount)
+		want, ok := expected[scope.ScopeID]
+		if !ok {
+			t.Fatalf("unexpected synth scope %q missing from expectations", scope.ScopeID)
+		}
+		if supportedRelationships != want.EdgeCount {
+			t.Fatalf("scope %q supported relationship facts = %d, want %d", scope.ScopeID, supportedRelationships, want.EdgeCount)
+		}
 	}
 
-	expected, err := ifaGCPProjectScopeExpectations(7, 1, 2)
-	if err != nil {
-		t.Fatalf("ifaGCPProjectScopeExpectations: %v", err)
-	}
 	got := expected["gcp:project:supply-chain-demo-project"]
 	if got.EdgeCount != supplyChainDemoProjectEdgeCount {
 		t.Fatalf("supply-chain demo edge count = %d, want %d", got.EdgeCount, supplyChainDemoProjectEdgeCount)

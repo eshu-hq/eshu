@@ -228,7 +228,7 @@ phase checks reducer outputs for one delta-active git repository instead.
 Every other corpus repository is collected in filesystem mode, which never
 produces a delta. Cassette replay can't produce one either, because it never
 sets `ScopeGeneration.IsDelta`. So the orchestrator
-(`scripts/lib/golden/corpus-delta-reader.sh`) does the following:
+(`go/tools/internal/e2e/`) does the following:
 
 1. It stages `tests/fixtures/golden_delta_union/base` as the bare git origin
    `acme/golden-delta-reader`.
@@ -259,7 +259,7 @@ To capture the RED of the open defects, run the gate with
 as plainly required. To change the fixture, edit `base/` or `delta/` and update
 the snapshot section in the same change. Keep `delta/` under half of `base/`'s
 files, or the growth valve turns the second sync into a full snapshot.
-`scripts/tests/test-golden-corpus-delta-reader.sh` checks that rule and the
+`go test ./internal/e2e/...` checks that rule and the
 repository id against the synthesized remote. Readers the fixture cannot
 express are listed under `unexpressed_readers`, each with its defect and the
 reason, and every run reports them.

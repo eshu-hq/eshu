@@ -11,23 +11,11 @@ from postgres_scheduled_contract import (
     INGESTION_STORAGE_STEPS, QUEUE_STORAGE_STEPS,
 )
 from postgres_scheduled_envs import GROUP_EXTRA_ENVS
+from reducer_contention_events import without_cgo_env
 
 ROOT_KEYS = frozenset({"name", "on", "permissions", "concurrency", "env", "jobs"})
 JOB_KEYS = frozenset({"if", "runs-on", "timeout-minutes", "services", "steps", "needs"})
 STEP_KEYS = frozenset({"uses", "with", "run", "env", "working-directory", "if"})
-
-# #9066: the reviewed workflow-level CGO_CFLAGS env stanza (see
-# scripts/lib/common/cgo-cflags.sh and reducer_contention_events.CGO_ENV_STANZA, the same
-# pattern). It cannot change job activation; any other env key still fails closed.
-CGO_ENV_STANZA = re.compile(
-    r'(?m)^(?:#.*\n)*env:\n  CGO_CFLAGS: "-O2 -g -std=gnu17"\n'
-    r'  ESHU_LIVE_POSTGRES_IMAGE: ghcr\.io/eshu-hq/ci-postgres-bookworm@sha256:[0-9a-f]+\n(?:\n|(?=\S))'
-)
-
-
-def without_cgo_env(workflow: str) -> str:
-    """Return the workflow without the reviewed CGO_CFLAGS env stanza."""
-    return CGO_ENV_STANZA.sub("", workflow, count=1)
 
 
 JOB_ORDER = (
@@ -293,21 +281,21 @@ def verify_trigger(workflow: str, inventory: dict[str, dict[str, object]],
     paths = sorted(pr_paths | set(inventory))
     # Consolidated fragment (#13612): it also enrolls the migrations lane, so
     # the scheduled enrollment must be an exact subset, not the whole file.
-    for header in ("schema_version: 1", "workflows:", "- file: live-postgres.yml",
-                   "  name: Live Postgres", "  synchronize: true",
+    for header in ("schema_version: 1", "workflows:", "- file: postgres-and-concurrency.yml",
+                   "  name: Postgres and Concurrency", "  synchronize: true",
                    "  branches:", "  - main", "  paths:", "  jobs:"):
         if header not in active:
             raise ValueError("scheduled workflow PR paths or branches differ from exact enrollment")
     frag_paths = {line[4:] for line in active[active.index("  paths:") + 1:active.index("  jobs:")]
                   if line.startswith("  - ")}
-    if frag_paths & {"go/**", "**"}:
+    if frag_paths & {"**"}:
         raise ValueError("scheduled workflow PR paths or branches differ from exact enrollment")
     if not set(paths) <= frag_paths:
         raise ValueError("scheduled workflow PR paths or branches differ from exact enrollment")
     sched_m = re.search(r"(?ms)^            scheduled:\n((?:              - [^\n]+\n)+)", workflow)
     wf_sched = ({ln.strip()[2:].strip("'\"") for ln in sched_m.group(1).splitlines()}
                 if sched_m else set())
-    if not set(paths) <= wf_sched:
+    if wf_sched & {"go/**", "**"} or not set(paths) <= wf_sched:
         raise ValueError("scheduled workflow changes.filters.scheduled differs from exact enrollment")
     frag_jobs = {line[4:] for line in active[active.index("  jobs:") + 1:]
                  if line.startswith("  - ")}

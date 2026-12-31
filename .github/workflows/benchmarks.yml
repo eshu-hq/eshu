@@ -1,0 +1,221 @@
+name: Benchmarks
+
+# B-1 (#3794): run the Go micro-benchmark suite on every PR and upload the
+# results as an artifact so per-function ns/op / B/op / allocs/op are visible
+# per change.
+#
+# The suite runs ONCE per workflow, in the bench-regression job below. Two jobs
+# used to run it, one at 200ms for the B-1 artifact and one at 100ms for
+# benchstat; both compiled and ran the same benchmarks, which cost about 23
+# extra job-minutes on every PR. The single run uses the baseline's 100ms
+# one-pass shape, so benchstat compares like with like, and it uploads that same
+# sample as the go-benchmark-current artifact, which is the B-1 artifact now.
+#
+# B-2 (#3795): the bench-regression job compares the current run against the
+# committed testdata/benchmarks/baseline.txt with benchstat and reports sec/op regressions
+# > 10%. It is advisory until the baseline is recaptured on this runner class by
+# the weekly bench-baseline-refresh workflow (a committed baseline from a
+# different machine is not a valid benchstat comparison); flip it to blocking via
+# BENCH_REGRESSION_ENFORCE=true once the baseline is CI-refreshed.
+#
+# The run is hermetic: backend-bound benchmarks self-skip without a DSN and the
+# graph-write benchmarks use in-process no-op executors, so no Postgres/NornicDB
+# service is needed.
+
+on:
+  workflow_call:
+    inputs:
+      plan_jobs:
+        required: true
+        type: string
+      plan_gates:
+        required: true
+        type: string
+      plan_mode:
+        required: true
+        type: string
+  push:
+    branches:
+      - main
+    paths:
+      - go/**
+      - scripts/run/go-benchmarks.sh
+      - scripts/verify/bench-regression.sh
+      - scripts/generate/refresh-bench-baseline.sh
+      - scripts/ci/install-apt-packages.sh
+      - scripts/ci/go-mod-download-retry.sh
+      - scripts/ci/go-install-retry.sh
+      - testdata/benchmarks/**
+      - .github/workflows/benchmarks.yml
+      - specs/ci/pr-workflows.d/bench.yml
+      - '!**/*.md'
+
+concurrency:
+  group: ci-leaf-benchmarks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+
+permissions:
+  contents: read
+
+# #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
+# bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/common/cgo-cflags.sh.
+env:
+  CGO_CFLAGS: "-O2 -g -std=gnu17"
+
+jobs:
+  test-mirror:
+    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'test-mirror') }}
+    name: bench script contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a bench-mirror
+      # failure that never ran anything (#6615 follow-up to #6075). The
+      # mirror below is a static/contract check for most of the job, but its
+      # functional cases run the real run-go-benchmarks.sh producer (`go
+      # test -bench` against ./internal/facts and the small
+      # ./internal/storage/postgres/governance/audit package) to prove the
+      # producer actually emits results -- that real invocation is what needs
+      # the warm cache. Auto-discovery is checked with BENCH_LIST_ONLY=1, which
+      # lists the packages without compiling them: running all ~140 used to take
+      # 520 to 890 s of this job's 900 s limit (#11207).
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Run bench script contract mirror
+        run: scripts/tests/test-run-go-benchmarks.sh
+
+      - name: Install benchstat
+        run: scripts/ci/go-install-retry.sh golang.org/x/perf/cmd/benchstat@latest
+
+      - name: Run bench regression contract mirror
+        run: scripts/tests/test-verify-bench-regression.sh
+
+      - name: Run reducer perf gate contract mirror
+        run: scripts/tests/test-verify-reducer-perf-gate.sh
+
+  bench-regression:
+    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'bench-regression') }}
+    name: bench regression (benchstat vs baseline)
+    needs: test-mirror
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a regression
+      # that never measured anything (#6615 follow-up to #6075).
+      # verify-bench-regression.sh regenerates the current benchmark sample
+      # via run-go-benchmarks.sh (real `go test -bench`) whenever BENCH_CURRENT
+      # is unset, which it is here.
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Install benchstat
+        run: scripts/ci/go-install-retry.sh golang.org/x/perf/cmd/benchstat@latest
+
+      - name: Compare current benchmarks against committed baseline
+        env:
+          # Advisory comparison only: keep this runner-bounded sample in lockstep
+          # with scripts/generate/refresh-bench-baseline.sh so baseline refresh and PR/current
+          # generation have the same shape without exceeding CI budget.
+          BENCH_TIME: 100ms
+          BENCH_COUNT: 1
+          BENCH_REGRESSION_PCT: 10
+          BENCH_ALPHA: 0.05
+          # Advisory until the baseline is recaptured on this runner class by the
+          # weekly bench-baseline-refresh workflow; then set to true to block.
+          BENCH_REGRESSION_ENFORCE: false
+        run: scripts/verify/bench-regression.sh
+
+      - name: Upload current benchmark results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: go-benchmark-current
+          path: testdata/benchmarks/current.txt
+          if-no-files-found: ignore
+
+  reducer-perf-gate:
+    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'reducer-perf-gate') }}
+    # B-9 (#3802): per-materialization-handler latency gate. Asserts each
+    # credential-free reducer handler benchmark stays under its absolute ns/op
+    # ceiling (testdata/benchmarks/reducer-handler-budgets.txt). Complementary to
+    # the benchstat-relative bench-regression job above; this one answers the
+    # #3802 acceptance "CI asserts main meets per-handler budgets" directly and
+    # holds regardless of the Epic D file/monorepo split.
+    name: reducer per-handler latency gate
+    needs: test-mirror
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # Pre-warm modules with retries so a dropped proxy stream fails HERE,
+      # named for what it is, instead of surfacing as a latency-budget red
+      # that never measured anything (#6075 follow-up).
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Assert reducer handlers within per-handler latency budgets
+        env:
+          # Same count/benchtime the budgets were captured with so the median
+          # comparison is like-for-like. Keep in lockstep with
+          # scripts/generate/refresh-reducer-handler-budgets.sh.
+          REDUCER_PERF_BENCHTIME: 100ms
+          REDUCER_PERF_COUNT: 6
+          # Advisory until the budget baseline is recaptured on this runner class
+          # (it was captured on darwin/arm64); then set to true to block. Refresh
+          # with scripts/generate/refresh-reducer-handler-budgets.sh on ubuntu-24.04.
+          REDUCER_PERF_ENFORCE: false
+        run: scripts/verify/reducer-perf-gate.sh

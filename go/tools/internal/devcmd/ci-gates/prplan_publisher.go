@@ -37,20 +37,20 @@ func requiredPlannerGateWithResolver(
 	if !info.IsDir() {
 		return resolvedRequiredGate{}, false, fmt.Errorf("trusted PR plan fragment path is not a directory")
 	}
-	workflowPath := filepath.Join(root, ".github", "workflows", "test.yml")
+	workflowPath := filepath.Join(root, ".github", "workflows", "ci.yml")
 	raw, err := os.ReadFile(workflowPath) // #nosec G304 -- fixed path in the trusted checkout
 	if err != nil {
-		return resolvedRequiredGate{}, false, fmt.Errorf("read trusted planner workflow test.yml: %w", err)
+		return resolvedRequiredGate{}, false, fmt.Errorf("read trusted planner workflow ci.yml: %w", err)
 	}
-	def, included, err := cigates.ParsePRWorkflowDefinition("test.yml", raw)
+	def, included, err := cigates.ParsePRWorkflowDefinition("ci.yml", raw)
 	if err != nil {
-		return resolvedRequiredGate{}, false, fmt.Errorf("parse trusted planner workflow test.yml: %w", err)
+		return resolvedRequiredGate{}, false, fmt.Errorf("parse trusted planner workflow ci.yml: %w", err)
 	}
 	if !included || !def.Synchronize || !slices.Contains(def.Jobs, "pr-plan") ||
 		(def.JobNames["pr-plan"] != "" && def.JobNames["pr-plan"] != "pr-plan") {
-		return resolvedRequiredGate{}, false, fmt.Errorf("trusted planner workflow test.yml must define a synchronize pull_request pr-plan job with check name pr-plan")
+		return resolvedRequiredGate{}, false, fmt.Errorf("trusted planner workflow ci.yml must define a synchronize pull_request pr-plan job with check name pr-plan")
 	}
-	gates, err := resolve(root, []cigates.RequiredGate{{Workflow: "test.yml", Job: "pr-plan", GateIDs: []string{"central-pr-plan"}}})
+	gates, err := resolve(root, []cigates.RequiredGate{{Workflow: "ci.yml", Job: "pr-plan", GateIDs: []string{"central-pr-plan"}}})
 	if err != nil {
 		return resolvedRequiredGate{}, false, fmt.Errorf("resolve trusted planner check: %w", err)
 	}

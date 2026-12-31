@@ -20,13 +20,12 @@ gates:
       - "specs/baselines/go-deadcode-baseline.v1.txt"
       - "scripts/ci/go-install-retry.sh"
       - "scripts/ci/install-apt-packages.sh"
-      - ".github/workflows/go-quality.yml"
-      - "specs/ci/pr-workflows.d/go-quality.yml"
+      - ".github/workflows/ci.yml"
     local:
       command: "bash scripts/tests/test-verify-go-deadcode.sh"
       test_command: ""
     ci:
-      workflow: go-quality.yml
+      workflow: ci.yml
       job: "Go deadcode runner self-test"
     requirements:
       - go
@@ -50,10 +49,9 @@ gates:
       - "specs/baselines/go-deadcode-baseline.v1.txt"
       - "scripts/ci/go-mod-download-retry.sh"
       - "scripts/ci/go-install-retry.sh"
-      - ".github/workflows/go-quality.yml"
-      - "specs/ci/pr-workflows.d/go-quality.yml"
+      - ".github/workflows/ci.yml"
     ci:
-      workflow: go-quality.yml
+      workflow: ci.yml
       job: "Go deadcode"
     requirements:
       - go

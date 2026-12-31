@@ -66,7 +66,7 @@ func (r *flakyEndpointRunner) countCalls(substr string) int {
 
 func calledRunsFixture(id int64, attempt int) flakyResult {
 	return flakyResult{body: `[{"workflow_runs":[{"id":` + fmt.Sprint(id) +
-		`,"name":"Build Test","path":".github/workflows/test.yml",` +
+		`,"name":"CI","path":".github/workflows/ci.yml",` +
 		`"pull_requests":[{"number":42}],"event":"pull_request","head_sha":"` + headSHAFixture +
 		`","run_attempt":` + fmt.Sprint(attempt) + `}]}]`}
 }

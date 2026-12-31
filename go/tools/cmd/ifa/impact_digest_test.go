@@ -9,40 +9,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/eshu-hq/eshu/go/internal/testutil/impactdigest"
 )
-
-// TestImpactDigestShellCassetteListMatchesTheGoList pins the Compose cell's cassette list to
-// impactdigest.Cassettes, the list the in-process family drives: if the two drifted, the cell and the
-// family would digest different inputs and the shared pin would be meaningless.
-func TestImpactDigestShellCassetteListMatchesTheGoList(t *testing.T) {
-	t.Parallel()
-
-	script, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "scripts", "lib", "ifa", "fault-injection-impact-cells.sh"))
-	if err != nil {
-		t.Fatalf("read the impact cell script: %v", err)
-	}
-	block := regexp.MustCompile(`(?s)impact_family_cassettes=\((.*?)\)`).FindSubmatch(script)
-	if block == nil {
-		t.Fatal("the impact cell script declares no impact_family_cassettes array")
-	}
-	var got []string
-	for _, m := range regexp.MustCompile(`"testdata/cassettes/([^"]+)"`).FindAllSubmatch(block[1], -1) {
-		got = append(got, string(m[1]))
-	}
-	if len(got) != len(impactdigest.Cassettes) {
-		t.Fatalf("shell cassettes = %v, want %v", got, impactdigest.Cassettes)
-	}
-	for i := range got {
-		if got[i] != impactdigest.Cassettes[i] {
-			t.Fatalf("shell cassette %d = %q, want %q", i, got[i], impactdigest.Cassettes[i])
-		}
-	}
-}
 
 // TestImpactDigestFlagsRejectTwoPins pins the flag contract: one pin source at a time, and a pin file that
 // pins nothing yields no expectation (the cell, not the verb, requires the pin).

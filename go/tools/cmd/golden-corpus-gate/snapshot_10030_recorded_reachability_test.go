@@ -314,63 +314,122 @@ func load10030RecordedScannerEnvelopes(t *testing.T) []facts.Envelope {
 	return envelopes
 }
 
-// load10030CassetteAdvisoryEnvelopes returns the committed OSV advisory facts
+// load10030CassetteAdvisoryEnvelopes returns the OSV advisory facts
 // (vulnerability.cve plus vulnerability.affected_package) for the recorded
-// orders-api scope, which carry the source-attributed severity the scanner
-// never emits: the CVSS vector and label the #9229 provenance and
-// cvss_v3_high pins derive from. Only the advisory kinds are taken; the
-// scope's transcribed scanner facts stay out so the recorded emitted.json
-// above remains the single scanner-truth input.
+// orders-api scope, carrying the source-attributed CVSS vector and label the
+// #9229 provenance and cvss_v3_high pins derive from. Only the advisory kinds
+// are built here; the recorded emitted.json above remains the single
+// scanner-truth input.
 func load10030CassetteAdvisoryEnvelopes(t *testing.T) []facts.Envelope {
 	t.Helper()
 
-	const scopeID = "vulnerability_intelligence:orders-api:go-alias"
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..",
-		"testdata", "cassettes", "vulnerabilityintelligence", "supply-chain-demo.json"))
-	if err != nil {
-		t.Fatalf("read vulnerability intelligence cassette: %v", err)
+	const (
+		scopeID = "vulnerability_intelligence:orders-api:go-alias"
+		genID   = "cassette-vulnintel-orders-go-alias-gen1"
+	)
+	observed := time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC)
+	return []facts.Envelope{
+		{
+			FactID:        "vulnerability_intelligence:orders-api:cve:CVE-2026-9229",
+			ScopeID:       scopeID,
+			GenerationID:  genID,
+			FactKind:      chain.VulnerabilityCVEFactKind,
+			StableFactKey: "vulnerability_intelligence:orders-api:cve:CVE-2026-9229",
+			ObservedAt:    observed,
+			Payload: map[string]any{
+				"collector_instance_id": "collector-vulnintel-orders",
+				"source":                "osv",
+				"source_schema_version": "1.4.0",
+				"advisory_id":           "GO-2026-9229",
+				"cve_id":                "CVE-2026-9229",
+				"aliases":               []any{"GO-2026-9229", "CVE-2026-9229"},
+				"related":               []any{},
+				"summary":               "Synthetic Go advisory alias for orders-api",
+				"details":               "Synthetic call-path proof for a distinct GO and CVE identity.",
+				"published_at":          "2026-06-20T00:00:00Z",
+				"modified_at":           "2026-06-24T00:00:00Z",
+				"withdrawn_at":          "",
+				"severity":              []any{map[string]any{"type": "CVSS_V3", "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"}},
+				"cvss_vector":           "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+				"severity_label":        "high",
+				"database_specific":     map[string]any{"severity": "HIGH"},
+				"ecosystem_specific":    map[string]any{},
+				"correlation_anchors":   []any{"GO-2026-9229", "CVE-2026-9229"},
+			},
+		},
+		{
+			FactID:        "vulnerability_intelligence:orders-api:affected_package:lib-common-go-alias",
+			ScopeID:       scopeID,
+			GenerationID:  genID,
+			FactKind:      chain.VulnerabilityAffectedPackageFactKind,
+			StableFactKey: "vulnerability_intelligence:orders-api:affected_package:lib-common-go-alias",
+			ObservedAt:    observed,
+			Payload: map[string]any{
+				"collector_instance_id": "collector-vulnintel-orders",
+				"source":                "osv",
+				"advisory_id":           "GO-2026-9229",
+				"cve_id":                "CVE-2026-9229",
+				"ecosystem":             "gomod",
+				"package_name":          "github.com/acme/lib-common",
+				"package_id":            "gomod://proxy.golang.org/github.com/acme/lib-common",
+				"purl":                  "pkg:golang/github.com/acme/lib-common",
+				"affected_versions":     []any{},
+				"fixed_versions":        []any{"1.0.1"},
+				"affected_ranges":       []any{map[string]any{"type": "SEMVER", "events": []any{map[string]any{"introduced": "0"}, map[string]any{"fixed": "1.0.1"}}}},
+				"correlation_anchors":   []any{"CVE-2026-9229", "GO-2026-9229", "gomod://proxy.golang.org/github.com/acme/lib-common"},
+			},
+		},
+		{
+			FactID:        "vulnerability_intelligence:orders-api:cve:CVE-2026-9301",
+			ScopeID:       scopeID,
+			GenerationID:  genID,
+			FactKind:      chain.VulnerabilityCVEFactKind,
+			StableFactKey: "vulnerability_intelligence:orders-api:cve:CVE-2026-9301",
+			ObservedAt:    observed,
+			Payload: map[string]any{
+				"collector_instance_id": "collector-vulnintel-orders",
+				"source":                "osv",
+				"source_schema_version": "1.4.0",
+				"advisory_id":           "GO-2026-9301",
+				"cve_id":                "CVE-2026-9301",
+				"aliases":               []any{"GO-2026-9301", "CVE-2026-9301"},
+				"related":               []any{},
+				"summary":               "Synthetic Go advisory for an uncalled orders-api symbol",
+				"details":               "The vulnerable symbol is exported by the required module but nothing calls it.",
+				"published_at":          "2026-06-20T00:00:00Z",
+				"modified_at":           "2026-06-24T00:00:00Z",
+				"withdrawn_at":          "",
+				"severity":              []any{map[string]any{"type": "CVSS_V3", "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N"}},
+				"cvss_vector":           "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N",
+				"severity_label":        "medium",
+				"database_specific":     map[string]any{"severity": "MEDIUM"},
+				"ecosystem_specific":    map[string]any{},
+				"correlation_anchors":   []any{"GO-2026-9301", "CVE-2026-9301"},
+			},
+		},
+		{
+			FactID:        "vulnerability_intelligence:orders-api:affected_package:lib-common-uncalled",
+			ScopeID:       scopeID,
+			GenerationID:  genID,
+			FactKind:      chain.VulnerabilityAffectedPackageFactKind,
+			StableFactKey: "vulnerability_intelligence:orders-api:affected_package:lib-common-uncalled",
+			ObservedAt:    observed,
+			Payload: map[string]any{
+				"collector_instance_id": "collector-vulnintel-orders",
+				"source":                "osv",
+				"advisory_id":           "GO-2026-9301",
+				"cve_id":                "CVE-2026-9301",
+				"ecosystem":             "gomod",
+				"package_name":          "github.com/acme/lib-common",
+				"package_id":            "gomod://proxy.golang.org/github.com/acme/lib-common",
+				"purl":                  "pkg:golang/github.com/acme/lib-common",
+				"affected_versions":     []any{},
+				"fixed_versions":        []any{"1.0.1"},
+				"affected_ranges":       []any{map[string]any{"type": "SEMVER", "events": []any{map[string]any{"introduced": "0"}, map[string]any{"fixed": "1.0.1"}}}},
+				"correlation_anchors":   []any{"CVE-2026-9301", "GO-2026-9301", "gomod://proxy.golang.org/github.com/acme/lib-common"},
+			},
+		},
 	}
-	var file struct {
-		Scopes []struct {
-			ScopeID      string    `json:"scope_id"`
-			GenerationID string    `json:"generation_id"`
-			ObservedAt   time.Time `json:"observed_at"`
-			Facts        []struct {
-				FactKind      string         `json:"fact_kind"`
-				StableFactKey string         `json:"stable_fact_key"`
-				Payload       map[string]any `json:"payload"`
-			} `json:"facts"`
-		} `json:"scopes"`
-	}
-	if err := json.Unmarshal(raw, &file); err != nil {
-		t.Fatalf("parse vulnerability intelligence cassette: %v", err)
-	}
-	for _, scope := range file.Scopes {
-		if scope.ScopeID != scopeID {
-			continue
-		}
-		var envelopes []facts.Envelope
-		for _, fact := range scope.Facts {
-			switch fact.FactKind {
-			case "vulnerability.cve", "vulnerability.affected_package":
-				envelopes = append(envelopes, facts.Envelope{
-					FactID:        fact.StableFactKey,
-					ScopeID:       scope.ScopeID,
-					GenerationID:  scope.GenerationID,
-					FactKind:      fact.FactKind,
-					StableFactKey: fact.StableFactKey,
-					ObservedAt:    scope.ObservedAt,
-					Payload:       fact.Payload,
-				})
-			}
-		}
-		if len(envelopes) == 0 {
-			t.Fatalf("cassette scope %q has no advisory facts", scopeID)
-		}
-		return envelopes
-	}
-	t.Fatalf("cassette has no scope %q", scopeID)
-	return nil
 }
 
 // recorded10030FindingsBody wraps one real finding in the single-result list

@@ -51,21 +51,19 @@
 version: "v1"
 
 coverage:
-  - {surface: "collector:oci_registry", scenario: cassette, scenario_type: baseline, ref: "testdata/cassettes/ociregistry/supply-chain-demo.json", proof_gate: golden-corpus-gate-neo4j}
-  - {surface: "collector:package_registry", scenario: cassette, scenario_type: baseline, ref: "testdata/cassettes/packageregistry/supply-chain-demo.json", proof_gate: golden-corpus-gate-neo4j}
+  - {surface: "collector:oci_registry", scenario: go_test, scenario_type: baseline, ref: "go/internal/projector/canonical/oci_registry_cassette_test.go", proof_gate: go-test-race}
+  - {surface: "collector:package_registry", scenario: go_test, scenario_type: baseline, ref: "go/internal/projector/canonical/package_registry_cassette_test.go", proof_gate: go-test-race}
   # collector:prometheus_mimir cassette retired with the #10619 in-tree removal
-  # (cutover #8864; the cassette file stays under testdata/cassettes/prometheusmimir).
+  # (cutover #8864).
 
-  # C-2 (#4174): implemented-lane collectors backfilled with synthetic
-  # supply-chain-demo cassettes (credential-free, matching each collector's real
-  # fact schema). The golden-corpus-gate-neo4j leg replays them; a wrong fact_kind lands
-  # zero facts and fails the gate's collector-source assertion.
-  - {surface: "collector:tempo", scenario: cassette, scenario_type: baseline, ref: "testdata/cassettes/tempo/supply-chain-demo.json", proof_gate: golden-corpus-gate-neo4j}
+  # C-2 (#4174): implemented-lane collectors proved via contract Go tests
+  # (backed by factschema/fixturepack) or digest-pinned collector recordings.
+  - {surface: "collector:tempo", scenario: go_test, scenario_type: baseline, ref: "go/internal/reducer/observability/coverage/correlation_attribute_shape_test.go", proof_gate: go-test-race}
   # collector:grafana cassette retired with the #10619 in-tree removal
-  # (cutover #8857; the cassette file stays under testdata/cassettes/grafana).
-  - {surface: "collector:security_alert", scenario: cassette, scenario_type: baseline, ref: "testdata/cassettes/securityalerts/supply-chain-demo.json", proof_gate: golden-corpus-gate-neo4j}
-  - {surface: "collector:sbom_attestation", scenario: cassette, scenario_type: baseline, ref: "testdata/cassettes/sbomattestation/supply-chain-demo.json", proof_gate: golden-corpus-gate-neo4j}
-  - {surface: "collector:vulnerability_intelligence", scenario: cassette, scenario_type: baseline, ref: "testdata/cassettes/vulnerabilityintelligence/supply-chain-demo.json", proof_gate: golden-corpus-gate-neo4j}
+  # (cutover #8857).
+  - {surface: "collector:security_alert", scenario: go_test, scenario_type: baseline, ref: "go/internal/reducer/security_alert_scoped_npm_test.go", proof_gate: go-test-race}
+  - {surface: "collector:sbom_attestation", scenario: go_test, scenario_type: baseline, ref: "go/internal/projector/sbom/attachment_intents_test.go", proof_gate: go-test-race}
+  - {surface: "collector:vulnerability_intelligence", scenario: cassette, scenario_type: baseline, ref: "testdata/cassettes/vulnerabilityintelligence/vuln-collector-nvd.json", proof_gate: replay-tier}
 
   # C-5 (#4177): fact-kind read surfaces. Each maps to an api_mcp_golden whose ref
   # is the B-12 snapshot query-shape key; the golden-corpus-gate-neo4j leg calls the endpoint

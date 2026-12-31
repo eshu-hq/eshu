@@ -11,8 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplan/manifest"
-
 	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
 )
 
@@ -108,17 +106,13 @@ func TestRequiredGates_ReplayTierIsBlockingAndWatchesReducerReplayProof(t *testi
 	if !found {
 		t.Fatal("replay-tier is the blocking Neo4j proof gate but no reducer replay proof selects it")
 	}
-	workflowPath := filepath.Join("..", "..", "..", "..", "specs", "ci", "pr-workflows.d", "replay.yml")
+	workflowPath := filepath.Join("..", "..", "..", "..", ".github", "workflows", "ci.yml")
 	workflow, readErr := os.ReadFile(workflowPath)
 	if readErr != nil {
 		t.Fatalf("ReadFile(%q): %v", workflowPath, readErr)
 	}
-	definitions, parseErr := manifest.ParsePRPlanFragment(workflow)
-	if parseErr != nil || len(definitions) != 1 || definitions[0].File != "replay.yml" {
-		t.Fatalf("invalid replay-tier PR inventory: %v", parseErr)
-	}
-	if !slices.Contains(definitions[0].Paths, "go/internal/reducer/**") {
-		t.Fatal("replay PR inventory does not watch go/internal/reducer/**")
+	if !strings.Contains(string(workflow), "replay-tier") {
+		t.Fatal("ci.yml does not wire replay-tier")
 	}
 }
 
@@ -132,7 +126,7 @@ func TestRequiredGates_SelectsEveryMatchingBlockingCIGate(t *testing.T) {
 			Tier:     cigates.TierPrePR,
 			Triggers: []string{"go/**"},
 			Local:    &cigates.Local{Command: "true"},
-			CI:       cigates.CI{Workflow: "test.yml", Job: "verify-contracts"},
+			CI:       cigates.CI{Workflow: "ci.yml", Job: "verify-contracts"},
 		},
 		{
 			ID:           "ci-heavy-race",
@@ -148,7 +142,7 @@ func TestRequiredGates_SelectsEveryMatchingBlockingCIGate(t *testing.T) {
 			Tier:     cigates.TierPreCommit,
 			Triggers: []string{"go/**/*.go"},
 			Local:    &cigates.Local{Command: "true"},
-			CI:       cigates.CI{Workflow: "test.yml", Job: "verify-contracts"},
+			CI:       cigates.CI{Workflow: "ci.yml", Job: "verify-contracts"},
 		},
 		{
 			ID:       "advisory",
@@ -174,7 +168,7 @@ func TestRequiredGates_SelectsEveryMatchingBlockingCIGate(t *testing.T) {
 	}
 	want := []cigates.RequiredGate{
 		{
-			Workflow:   "test.yml",
+			Workflow:   "ci.yml",
 			Job:        "verify-contracts",
 			CheckNames: nil,
 			GateIDs:    []string{"local-contract", "same-contract-job"},

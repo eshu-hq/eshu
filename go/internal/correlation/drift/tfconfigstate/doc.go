@@ -224,9 +224,8 @@
 //
 //     Golden-corpus proof: this write path, and the "backend \"local\" {}"
 //     default-path fix itself, are both exercised end-to-end by the corpus.
-//     The corpus's original Terraform-state cassette/fixture pair
-//     (testdata/cassettes/terraformstate/supply-chain-demo.json,
-//     tests/fixtures/ecosystems/terraform_comprehensive/main.tf) stays
+//     The backend-aligned Terraform-state fixture pair
+//     (tests/fixtures/ecosystems/terraform_comprehensive/main.tf) stays
 //     deliberately backend-aligned by #5442's own design so that scope's
 //     ownership resolution always succeeds. Issue #5594 added two more
 //     scopes to the SAME cassette alongside it: a resolvable

@@ -40,9 +40,8 @@ func TestIsJSONConfigPath(t *testing.T) {
 	t.Parallel()
 	config := []string{
 		"specs/ci/images.v1.json",
-		"scripts/lib/ifa_scheduled_inventory.json",
 		"docker-compose.yaml",
-		".github/workflows/test.yml",
+		".github/workflows/ci.yml",
 		"config.toml",
 	}
 	for _, path := range config {
@@ -111,7 +110,7 @@ func goLaneGate(id string, job string, triggers ...string) Gate {
 		Tier:     TierPrePush,
 		Triggers: triggers,
 		Local:    &Local{Command: "true"},
-		CI:       CI{Workflow: "test.yml", Job: job},
+		CI:       CI{Workflow: "ci.yml", Job: job},
 	}
 }
 
@@ -186,7 +185,7 @@ func TestJSONOnlyKeepsProvenConsumerLanes(t *testing.T) {
 		Tier:     TierPrePR,
 		Triggers: []string{"specs/ci/images.v1.json", "go/internal/query/**"},
 		Local:    &Local{Command: "true"},
-		CI:       CI{Workflow: "test.yml", Job: "go-core"},
+		CI:       CI{Workflow: "ci.yml", Job: "go-core"},
 	}
 	if sel := selectGate(consumer, changed, TierPrePR); !sel.Selected {
 		t.Errorf("json-only %v must keep selecting its consumer lane: %s", changed, sel.Reason)
@@ -237,7 +236,7 @@ func TestGoLaneGateIDsPinnedToRegistry(t *testing.T) {
 		if !gate.Blocking {
 			t.Errorf("skip-set gate %q is not blocking", id)
 		}
-		if gate.CI.Workflow != "test.yml" {
+		if gate.CI.Workflow != "ci.yml" {
 			t.Errorf("skip-set gate %q lives in %q, want test.yml", id, gate.CI.Workflow)
 		}
 	}

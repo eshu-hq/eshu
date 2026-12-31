@@ -9,7 +9,7 @@ import (
 
 // This file covers the half of CheckSkipDirsParity that is new in
 // #5925 F2: scripts/lib/common/trivy-skip-dirs.sh -- the single shared skip-dirs
-// derivation both scripts/dev/trivy-fs-local.sh and security-scan.yml invoke
+// derivation both scripts/dev/trivy-fs-local.sh and security.yml invoke
 // -- must itself reference specs/baselines/trivy-skip-dirs.txt exactly once. See
 // skipdirs_test.go for validHelperScriptBody, the happy-path fixture
 // every test here perturbs, and writeTrivyArtifacts.

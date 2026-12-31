@@ -73,8 +73,8 @@ func readTestedInput(ctx context.Context, runner ghRunner, repo string, pr int, 
 	if err := json.Unmarshal(raw, &run); err != nil {
 		return testedInput{}, fmt.Errorf("decode Build Test run %d: %w", runID, err)
 	}
-	if run.ID != runID || run.RunAttempt != attempt || run.Repository.FullName != repo ||
-		!isAllowedCentralCaller(run.Name, run.Path) || run.Event != eventPullRequest || run.HeadSHA != headSHA {
+	if run.ID != runID || run.RunAttempt != attempt || run.Repository.FullName != repo || run.Name != "CI" ||
+		run.Path != ".github/workflows/ci.yml" || run.Event != eventPullRequest || run.HeadSHA != headSHA {
 		return testedInput{}, fmt.Errorf("build test run %d does not match target invocation", runID)
 	}
 	bound, err := calledRunBelongsToPR(ctx, runner, repo, pr, headSHA, run, make(map[string]error))

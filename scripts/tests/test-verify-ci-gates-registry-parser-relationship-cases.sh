@@ -43,8 +43,8 @@ check_parser_relationship_trigger_parity() {
 		<(printf '%s\n' "${gate_job}") >/dev/null ||
 		fail "the shared static-contract gate checkout needs exactly fetch-depth 2 for parser relationship diff-base selection"
 	printf '%s\n' "${gate_block}" |
-		rg -F 'workflow: static-contract-gates.yml' >/dev/null ||
-		fail "parser-relationship-kit registry does not name static-contract-gates.yml"
+		rg -F 'workflow: ci.yml' >/dev/null ||
+		fail "parser-relationship-kit registry does not name ci.yml"
 	printf '%s\n' "${gate_block}" |
 		rg -F 'job: "Product Contract Gates"' >/dev/null ||
 		fail "parser-relationship-kit registry does not name the Product Contract Gates job"

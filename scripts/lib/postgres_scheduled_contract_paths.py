@@ -6,7 +6,7 @@ PR_PATHS = {
     ".github/actions/postgres-scheduled-bulk/action.yml",
     ".github/actions/postgres-scheduled-readiness/action.yml",
     ".github/actions/postgres-scheduled-storage/action.yml",
-    ".github/workflows/live-postgres.yml",
+    ".github/workflows/postgres-and-concurrency.yml",
     "go/internal/storage/postgres/freshness/links/testdata/7127-ledger-retention-timing.sh",
     "go/internal/storage/postgres/freshness/links/testdata/7127-link-writer-fixture.sql",
     "go/internal/storage/postgres/freshness/links/testdata/7127-link-writer-scale.py",
@@ -193,7 +193,7 @@ PR_PATHS = {
     "scripts/verify/live-tests-ledger.sh",
     "specs/ci/gates.d/gates-09.yaml",
     "specs/ci-gates.v1.yaml",
-    "specs/ci/pr-workflows.d/live-postgres.yml",
+    "specs/ci/pr-workflows.d/postgres-and-concurrency.yml",
     "specs/ci/live-tests.d/**",
     "specs/live-tests.v1.yaml",
 }

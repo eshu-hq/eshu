@@ -36,5 +36,5 @@ go_race:
   - 'scripts/ci/go-mod-download-retry.sh'
   - 'scripts/ci/install-apt-packages.sh'
   - '.github/leaf-go-race-filter.yml'
-  - '.github/workflows/test.yml'
+  - '.github/workflows/ci.yml'
   - '.github/workflows/maintenance-scheduled.yml'

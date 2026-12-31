@@ -348,7 +348,7 @@ order-*controlled*). (a) is strictly a subset of (c) with worse semantics;
    synthetic cassette pair with deliberately overlapping payload identity
    across K scopes (the inverse of `go/tools/internal/synth/gcp`'s
    `GenerateMultiScope` disjointness-by-construction), driven through
-   `scripts/verify/ifa-determinism.sh`'s N ∈ {1,2,4} matrix; assert
+   `go/tools/cmd/eshu-conformance (determinism)`'s N ∈ {1,2,4} matrix; assert
    byte-identical `graphdump` digests across all N. Written failing-first:
    it must go red on today's writer (reproducing #5007) and green only with
    the guard.

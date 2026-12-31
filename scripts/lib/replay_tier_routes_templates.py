@@ -132,7 +132,7 @@ REGISTRY_GATE_CONTROL_LINES = """
       command: "bash scripts/verify/replay-tier.sh"
       test_command: "bash scripts/tests/test-verify-replay-tier.sh"
     ci:
-      workflow: replay.yml
+      workflow: ci.yml
       job: "Offline replay tier vs real Neo4j"
     requirements:
       - go

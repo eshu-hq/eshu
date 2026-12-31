@@ -16,7 +16,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
-	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
 // AliasAffectedPackageFact builds a vulnerability.affected_package envelope
@@ -211,55 +210,297 @@ func LibsslRow(vendor, release, version, source string) InstalledOSRow {
 	}
 }
 
-// LoadGoldenCassetteScopeEnvelopes reads the committed vulnerability
-// intelligence cassette and returns the envelopes of one scope. It decodes
-// the JSON with a local struct because the cassette package imports the
-// collector, which imports the reducer, which imports this package.
+type goldenFixtureFact struct {
+	factKind  string
+	stableKey string
+	payload   map[string]any
+}
+
+type goldenFixtureScope struct {
+	generationID string
+	facts        []goldenFixtureFact
+}
+
+// GoldenCassetteScopeIDs returns the scope IDs carried by the inline
+// vulnerability-intelligence golden fixture scopes.
+func GoldenCassetteScopeIDs() []string {
+	return []string{
+		"vulnerability_intelligence:supply-chain-demo:npm",
+		"vulnerability_intelligence:supply-chain-demo:debian-image",
+		"vulnerability_intelligence:orders-api:go-alias",
+		"vulnerability_intelligence:supply-chain-demo:sbom-range-guard",
+	}
+}
+
+// LoadGoldenCassetteScopeEnvelopes returns the envelopes of one named
+// vulnerability-intelligence golden fixture scope. It replaces the retired
+// unpinned collector cassette file with focused, schema-exact inline fixtures.
 func LoadGoldenCassetteScopeEnvelopes(t *testing.T, scopeID string) []facts.Envelope {
 	t.Helper()
 
-	path := reporoot.Join(t, "testdata", "cassettes",
-		"vulnerabilityintelligence", "supply-chain-demo.json")
-	// #nosec G304 -- reads fixed committed golden cassette path in test-only helper
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read vulnerability intelligence cassette: %v", err)
+	scope, ok := goldenFixtureScopeByID(scopeID)
+	if !ok {
+		t.Fatalf("golden vulnerability fixture has no scope %q", scopeID)
+		return nil
 	}
-	var file struct {
-		Scopes []struct {
-			ScopeID      string    `json:"scope_id"`
-			GenerationID string    `json:"generation_id"`
-			ObservedAt   time.Time `json:"observed_at"`
-			Facts        []struct {
-				FactKind      string         `json:"fact_kind"`
-				StableFactKey string         `json:"stable_fact_key"`
-				Payload       map[string]any `json:"payload"`
-			} `json:"facts"`
-		} `json:"scopes"`
+	observed := time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC)
+	envelopes := make([]facts.Envelope, 0, len(scope.facts))
+	for _, fact := range scope.facts {
+		envelopes = append(envelopes, facts.Envelope{
+			FactID:        fact.stableKey,
+			ScopeID:       scopeID,
+			GenerationID:  scope.generationID,
+			FactKind:      fact.factKind,
+			StableFactKey: fact.stableKey,
+			ObservedAt:    observed,
+			Payload:       fact.payload,
+		})
 	}
-	if err := json.Unmarshal(data, &file); err != nil {
-		t.Fatalf("parse cassette: %v", err)
+	return envelopes
+}
+
+func goldenFixtureScopeByID(scopeID string) (goldenFixtureScope, bool) {
+	switch scopeID {
+	case "vulnerability_intelligence:supply-chain-demo:npm":
+		return goldenFixtureNPMScope(), true
+	case "vulnerability_intelligence:supply-chain-demo:debian-image":
+		return goldenFixtureDebianImageScope(), true
+	case "vulnerability_intelligence:orders-api:go-alias":
+		return goldenFixtureOrdersGoAliasScope(), true
+	case "vulnerability_intelligence:supply-chain-demo:sbom-range-guard":
+		return goldenFixtureSBOMRangeGuardScope(), true
+	default:
+		return goldenFixtureScope{}, false
 	}
-	for _, scope := range file.Scopes {
-		if scope.ScopeID != scopeID {
-			continue
+}
+
+func goldenFixtureOSVCVEPayload(collectorID, advisoryID, cveID, summary, details, vector, label, dbSeverity string, aliases []any) map[string]any {
+	return map[string]any{
+		"collector_instance_id": collectorID,
+		"source":                "osv",
+		"source_schema_version": "1.4.0",
+		"advisory_id":           advisoryID,
+		"cve_id":                cveID,
+		"aliases":               aliases,
+		"related":               []any{},
+		"summary":               summary,
+		"details":               details,
+		"published_at":          "2026-06-20T00:00:00Z",
+		"modified_at":           "2026-06-24T00:00:00Z",
+		"withdrawn_at":          "",
+		"severity":              []any{map[string]any{"type": "CVSS_V3", "score": vector}},
+		"cvss_vector":           vector,
+		"severity_label":        label,
+		"database_specific":     map[string]any{"severity": dbSeverity},
+		"ecosystem_specific":    map[string]any{},
+		"correlation_anchors":   []any{advisoryID, cveID},
+	}
+}
+
+func goldenFixtureNPMScope() goldenFixtureScope {
+	return goldenFixtureScope{
+		generationID: "cassette-vulnintel-scd-gen1",
+		facts: []goldenFixtureFact{
+			{
+				factKind:  chain.VulnerabilityCVEFactKind,
+				stableKey: "vulnerability_intelligence:supply-chain-demo:cve:CVE-2026-00000",
+				payload: goldenFixtureOSVCVEPayload(
+					"collector-vulnintel-scd", "GHSA-scd0-0000-demo", "CVE-2026-00000",
+					"Synthetic supply-chain-demo advisory", "Synthetic OSV record for supply-chain impact tests.",
+					"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N", "high", "HIGH", []any{"CVE-2026-00000"},
+				),
+			},
+			{
+				factKind:  chain.VulnerabilityAffectedPackageFactKind,
+				stableKey: "vulnerability_intelligence:supply-chain-demo:affected_package:scd-lib",
+				payload: map[string]any{
+					"collector_instance_id": "collector-vulnintel-scd",
+					"source":                "osv",
+					"advisory_id":           "GHSA-scd0-0000-demo",
+					"cve_id":                "CVE-2026-00000",
+					"ecosystem":             "npm",
+					"package_name":          "supply-chain-demo-lib",
+					"package_id":            "npm://registry.npmjs.org/supply-chain-demo-lib",
+					"purl":                  "pkg:npm/supply-chain-demo-lib@1.2.2",
+					"affected_versions":     []any{"1.2.2"},
+					"fixed_versions":        []any{"1.2.3"},
+					"affected_ranges":       []any{},
+					"correlation_anchors":   []any{"CVE-2026-00000", "pkg:npm/supply-chain-demo-lib@1.2.2", "npm://registry.npmjs.org/supply-chain-demo-lib"},
+				},
+			},
+		},
+	}
+}
+
+func goldenFixtureDebianImageScope() goldenFixtureScope {
+	return goldenFixtureScope{
+		generationID: "cassette-vulnintel-scd-gen2",
+		facts: []goldenFixtureFact{
+			{
+				factKind:  chain.VulnerabilityCVEFactKind,
+				stableKey: "vulnerability_intelligence:supply-chain-demo:cve:CVE-2026-00010",
+				payload: map[string]any{
+					"collector_instance_id": "collector-vulnintel-scd",
+					"source":                "debian",
+					"source_schema_version": "1.0",
+					"advisory_id":           "DSA-2026-00010",
+					"cve_id":                "CVE-2026-00010",
+					"aliases":               []any{"CVE-2026-00010", "DSA-2026-00010"},
+					"related":               []any{},
+					"summary":               "Synthetic supply-chain-demo Debian OpenSSL advisory",
+					"details":               "Synthetic Debian security advisory for the OS-package chain.",
+					"published_at":          "2026-06-20T00:00:00Z",
+					"modified_at":           "2026-06-24T00:00:00Z",
+					"withdrawn_at":          "",
+					"cvss_score":            7.5,
+					"cvss_vector":           "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+					"severity_label":        "HIGH",
+					"correlation_anchors":   []any{"CVE-2026-00010", "DSA-2026-00010"},
+				},
+			},
+			{
+				factKind:  chain.VulnerabilityAffectedPackageFactKind,
+				stableKey: "vulnerability_intelligence:supply-chain-demo:affected_package:debian-openssl-00010",
+				payload: map[string]any{
+					"cve_id":            "CVE-2026-00010",
+					"advisory_id":       "DSA-2026-00010",
+					"source":            "debian",
+					"package_id":        "pkg:deb/debian/openssl",
+					"purl":              "pkg:deb/debian/openssl?arch=amd64&distro=debian-12",
+					"ecosystem":         "deb",
+					"package_name":      "openssl",
+					"affected_versions": []any{"3.0.11-1~deb12u2"},
+					"fixed_versions":    []any{"3.0.11-1~deb12u3"},
+				},
+			},
+			{
+				factKind:  chain.VulnerabilityOSPackageFactKind,
+				stableKey: "vulnerability_intelligence:supply-chain-demo:os_package:debian-openssl-00010",
+				payload: map[string]any{
+					"distro":                 "debian",
+					"distro_version":         "12",
+					"package_manager":        "dpkg",
+					"name":                   "openssl",
+					"arch":                   "amd64",
+					"repository_class":       "vendor",
+					"vendor_advisory_source": "debian",
+					"installed_version_raw":  "3.0.11-1~deb12u2",
+					"purl":                   "pkg:deb/debian/openssl@3.0.11-1~deb12u2?arch=amd64&distro=debian-12",
+				},
+			},
+			{
+				factKind:  chain.VulnerabilityEPSSScoreFactKind,
+				stableKey: "vulnerability_intelligence:supply-chain-demo:epss_score:CVE-2026-00010",
+				payload: map[string]any{
+					"cve_id":      "CVE-2026-00010",
+					"probability": "0.87345",
+					"percentile":  "0.99012",
+					"score_date":  "2026-06-24",
+				},
+			},
+		},
+	}
+}
+
+func goldenFixtureOrdersGoAliasScope() goldenFixtureScope {
+	goAffected := func(advisoryID, cveID, pkgName, fixed string) map[string]any {
+		return map[string]any{
+			"collector_instance_id": "collector-vulnintel-orders",
+			"source":                "osv",
+			"advisory_id":           advisoryID,
+			"cve_id":                cveID,
+			"ecosystem":             "gomod",
+			"package_name":          pkgName,
+			"package_id":            "gomod://proxy.golang.org/" + pkgName,
+			"purl":                  "pkg:golang/" + pkgName,
+			"affected_versions":     []any{},
+			"fixed_versions":        []any{fixed},
+			"affected_ranges":       []any{map[string]any{"type": "SEMVER", "events": []any{map[string]any{"introduced": "0"}, map[string]any{"fixed": fixed}}}},
+			"correlation_anchors":   []any{cveID, advisoryID, "gomod://proxy.golang.org/" + pkgName},
 		}
-		envelopes := make([]facts.Envelope, 0, len(scope.Facts))
-		for _, fact := range scope.Facts {
-			envelopes = append(envelopes, facts.Envelope{
-				FactID:        fact.StableFactKey,
-				ScopeID:       scope.ScopeID,
-				GenerationID:  scope.GenerationID,
-				FactKind:      fact.FactKind,
-				StableFactKey: fact.StableFactKey,
-				ObservedAt:    scope.ObservedAt,
-				Payload:       fact.Payload,
-			})
-		}
-		return envelopes
 	}
-	t.Fatalf("cassette has no scope %q", scopeID)
-	return nil
+	return goldenFixtureScope{
+		generationID: "cassette-vulnintel-orders-go-alias-gen1",
+		facts: []goldenFixtureFact{
+			{
+				factKind:  chain.VulnerabilityCVEFactKind,
+				stableKey: "vulnerability_intelligence:orders-api:cve:CVE-2026-9229",
+				payload: goldenFixtureOSVCVEPayload(
+					"collector-vulnintel-orders", "GO-2026-9229", "CVE-2026-9229",
+					"Synthetic Go advisory alias for orders-api", "Synthetic call-path proof for a distinct GO and CVE identity.",
+					"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N", "high", "HIGH", []any{"GO-2026-9229", "CVE-2026-9229"},
+				),
+			},
+			{
+				factKind:  chain.VulnerabilityAffectedPackageFactKind,
+				stableKey: "vulnerability_intelligence:orders-api:affected_package:lib-common-go-alias",
+				payload:   goAffected("GO-2026-9229", "CVE-2026-9229", "github.com/acme/lib-common", "1.0.1"),
+			},
+			{
+				factKind:  chain.VulnerabilityCVEFactKind,
+				stableKey: "vulnerability_intelligence:orders-api:cve:CVE-2026-9301",
+				payload: goldenFixtureOSVCVEPayload(
+					"collector-vulnintel-orders", "GO-2026-9301", "CVE-2026-9301",
+					"Synthetic Go advisory for an uncalled orders-api symbol", "The vulnerable symbol is exported by the required module but nothing calls it.",
+					"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N", "medium", "MEDIUM", []any{"GO-2026-9301", "CVE-2026-9301"},
+				),
+			},
+			{
+				factKind:  chain.VulnerabilityAffectedPackageFactKind,
+				stableKey: "vulnerability_intelligence:orders-api:affected_package:lib-common-uncalled",
+				payload:   goAffected("GO-2026-9301", "CVE-2026-9301", "github.com/acme/lib-common", "1.0.1"),
+			},
+			{
+				factKind:  chain.VulnerabilityCVEFactKind,
+				stableKey: "vulnerability_intelligence:orders-api:cve:CVE-2026-9401",
+				payload: goldenFixtureOSVCVEPayload(
+					"collector-vulnintel-orders", "GO-2026-9401", "CVE-2026-9401",
+					"Reference Go advisory for the legacy orders-api submodule", "The vulnerable symbol is exported by the legacy module.",
+					"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N", "medium", "MEDIUM", []any{"GO-2026-9401", "CVE-2026-9401"},
+				),
+			},
+			{
+				factKind:  chain.VulnerabilityAffectedPackageFactKind,
+				stableKey: "vulnerability_intelligence:orders-api:affected_package:legacy-lib-toolchain",
+				payload:   goAffected("GO-2026-9401", "CVE-2026-9401", "github.com/acme/legacy-lib", "0.1.1"),
+			},
+		},
+	}
+}
+
+func goldenFixtureSBOMRangeGuardScope() goldenFixtureScope {
+	return goldenFixtureScope{
+		generationID: "cassette-vulnintel-scd-sbom-guard-gen1",
+		facts: []goldenFixtureFact{
+			{
+				factKind:  chain.VulnerabilityCVEFactKind,
+				stableKey: "vulnerability_intelligence:supply-chain-demo:cve:CVE-2026-91913",
+				payload: goldenFixtureOSVCVEPayload(
+					"collector-vulnintel-scd", "GHSA-sbom-range-guard", "CVE-2026-91913",
+					"Synthetic SBOM outside-range advisory", "Synthetic package range for SBOM version classification proof.",
+					"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N", "high", "HIGH", []any{"CVE-2026-91913"},
+				),
+			},
+			{
+				factKind:  chain.VulnerabilityAffectedPackageFactKind,
+				stableKey: "vulnerability_intelligence:supply-chain-demo:affected_package:sbom-range-guard",
+				payload: map[string]any{
+					"collector_instance_id": "collector-vulnintel-scd",
+					"source":                "osv",
+					"advisory_id":           "GHSA-sbom-range-guard",
+					"cve_id":                "CVE-2026-91913",
+					"ecosystem":             "npm",
+					"package_name":          "supply-chain-demo-sbom-guard",
+					"package_id":            "npm://registry.npmjs.org/supply-chain-demo-sbom-guard",
+					"purl":                  "pkg:npm/supply-chain-demo-sbom-guard",
+					"affected_versions":     []any{},
+					"fixed_versions":        []any{"1.3.0"},
+					"affected_ranges":       []any{map[string]any{"type": "SEMVER", "events": []any{map[string]any{"introduced": "1.2.3"}, map[string]any{"fixed": "1.3.0"}}}},
+					"correlation_anchors":   []any{"CVE-2026-91913", "pkg:npm/supply-chain-demo-sbom-guard", "npm://registry.npmjs.org/supply-chain-demo-sbom-guard"},
+				},
+			},
+		},
+	}
 }
 
 // NVDCVEFact is the NVD record for a CVE: the sibling every distro record's

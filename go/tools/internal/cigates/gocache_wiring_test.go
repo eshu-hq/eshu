@@ -54,10 +54,10 @@ type goBuildLane struct {
 // saves; go-race and the readiness shards restore read-only (#9460, #11550) so
 // sharded runners never race to save an incomplete partial cache.
 var goBuildLanes = []goBuildLane{
-	{workflow: "test.yml", job: "go-core", saves: true},
-	{workflow: "test.yml", job: "go-race", saves: false},
-	{workflow: "maintenance-scheduled.yml", job: "warm-go-race-cache", saves: true},
-	{workflow: "live-postgres.yml", job: "live-postgres-readiness-shards", saves: false},
+	{workflow: "ci.yml", job: "go-core", saves: true},
+	{workflow: "ci.yml", job: "go-race", saves: false},
+	{workflow: "maintenance.yml", job: "warm-go-race-cache", saves: true},
+	{workflow: "postgres-and-concurrency.yml", job: "live-postgres-readiness-shards", saves: false},
 }
 
 // stripExpression removes one ${{ }} wrapper and surrounding space.
@@ -219,14 +219,14 @@ func TestGoRaceCacheWarmParity(t *testing.T) {
 		t.Fatalf("%s %s: missing %s restore step", wfName, jobName, goBuildCacheDir)
 		return "", ""
 	}
-	testWF := load("test.yml")
-	warmWF := load("maintenance-scheduled.yml")
+	testWF := load("ci.yml")
+	warmWF := load("maintenance.yml")
 	if testWF.Env["CGO_CFLAGS"] == "" || testWF.Env["CGO_CFLAGS"] != warmWF.Env["CGO_CFLAGS"] {
 		t.Errorf("CGO_CFLAGS mismatch: test.yml=%q maintenance-scheduled.yml=%q",
 			testWF.Env["CGO_CFLAGS"], warmWF.Env["CGO_CFLAGS"])
 	}
-	testKey, testRunner := restoreKeyAndRunner("test.yml", "go-race", testWF)
-	warmKey, warmRunner := restoreKeyAndRunner("maintenance-scheduled.yml", "warm-go-race-cache", warmWF)
+	testKey, testRunner := restoreKeyAndRunner("ci.yml", "go-race", testWF)
+	warmKey, warmRunner := restoreKeyAndRunner("maintenance.yml", "warm-go-race-cache", warmWF)
 	if testKey == "" || testKey != warmKey {
 		t.Errorf("gobuildrace cache key mismatch: test.yml=%q maintenance-scheduled.yml=%q", testKey, warmKey)
 	}
@@ -235,11 +235,11 @@ func TestGoRaceCacheWarmParity(t *testing.T) {
 	}
 }
 
-// loadTestWorkflowJobs parses every job in test.yml, so the no-cache rule
+// loadTestWorkflowJobs parses every job in ci.yml, so the no-cache rule
 // below covers jobs added later without a lane entry.
 func loadTestWorkflowJobs(t *testing.T) map[string]readinessJob {
 	t.Helper()
-	path := filepath.Join("..", "..", "..", "..", ".github", "workflows", "test.yml")
+	path := filepath.Join("..", "..", "..", "..", ".github", "workflows", "ci.yml")
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -251,12 +251,12 @@ func loadTestWorkflowJobs(t *testing.T) map[string]readinessJob {
 		t.Fatal(err)
 	}
 	if len(parsed.Jobs) == 0 {
-		t.Fatal("test.yml: no jobs parsed")
+		t.Fatal("ci.yml: no jobs parsed")
 	}
 	return parsed.Jobs
 }
 
-// checkSetupGoCacheDisabled requires every actions/setup-go step in test.yml
+// checkSetupGoCacheDisabled requires every actions/setup-go step in ci.yml
 // to set cache: false. setup-go's built-in cache stores go env GOCACHE, so
 // every default-cache step writes a second build-cache copy, and each
 // PR-scoped copy counts against the 10 GB store that evicted main's gobuild
@@ -280,7 +280,7 @@ func checkSetupGoCacheDisabled(jobs map[string]readinessJob) string {
 }
 
 // TestSetupGoCacheDisabledInTestWorkflow pins the #9462 tail: no setup-go
-// step in test.yml may use the built-in cache, including jobs on the default
+// step in ci.yml may use the built-in cache, including jobs on the default
 // GOCACHE that never shared the persisted directory.
 func TestSetupGoCacheDisabledInTestWorkflow(t *testing.T) {
 	t.Parallel()
@@ -295,14 +295,7 @@ func TestSetupGoCacheDisabledInTestWorkflow(t *testing.T) {
 // workflow_call leaf runs on pull requests, so each default-cache step
 // writes a PR-scoped ~700 MB build-cache copy that counts against the 10 GB
 // store whose evictions empty main's gobuild entries.
-var setupGoCacheDisabledExcept = map[string]string{
-	// Nightly + workflow_dispatch only, never on pull_request, so it
-	// writes no PR-scoped copies. Its key is OS-isolated (macOS arm64,
-	// one 808 MB entry on main) and the 45-minute job envelope was
-	// measured with a warm cache; forcing a cold macOS compile risks
-	// that envelope for no store saving.
-	"macos.yml": "nightly-only macOS leg with an OS-isolated single main entry",
-}
+var setupGoCacheDisabledExcept = map[string]string{}
 
 // loadAllWorkflowJobs parses every workflow file's jobs, keyed by file
 // name then job name, so the repo-wide no-cache rule covers workflows
@@ -416,7 +409,7 @@ func checkStaticContractCacheWiring(jobs map[string]prewarm.Job) string {
 // restore-only on pull requests, one guarded main-push save.
 func TestStaticContractCacheWiring(t *testing.T) {
 	t.Parallel()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", ".github", "workflows", "static-contract-gates.yml"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", ".github", "workflows", "ci.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -424,7 +417,7 @@ func TestStaticContractCacheWiring(t *testing.T) {
 	if err := yaml.Unmarshal(raw, &parsed); err != nil {
 		t.Fatal(err)
 	}
-	if problem := checkStaticContractCacheWiring(parsed.Jobs); problem != "" {
+	if problem := checkStaticContractCacheWiring(map[string]prewarm.Job{"gate": parsed.Jobs["gate"]}); problem != "" {
 		t.Error(problem)
 	}
 }

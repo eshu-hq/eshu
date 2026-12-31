@@ -36,14 +36,11 @@ func TestBinaryBuildReusablePermissions(t *testing.T) {
 		}
 		return workflow
 	}
-	caller, callee := read("test.yml"), read("build.yml")
-	if got, want := caller.Jobs["call-build"].Permissions["contents"], callee.Permissions["contents"]; got != want {
-		t.Errorf("call-build contents permission %q cannot admit reusable workflow permission %q", got, want)
-	}
-	if got := callee.Permissions["contents"]; got != "write" {
-		t.Errorf("release workflow contents permission = %q, want existing write permission", got)
-	}
-	if got := callee.Jobs["build"].Permissions["contents"]; got != "read" {
+	ci := read("ci.yml")
+	if got := ci.Jobs["build"].Permissions["contents"]; got != "read" {
 		t.Errorf("binary build contents permission = %q, want explicit read permission", got)
+	}
+	if got := ci.Jobs["release"].Permissions["contents"]; got != "write" {
+		t.Errorf("release job contents permission = %q, want write permission", got)
 	}
 }

@@ -180,8 +180,8 @@ func manifestRelativeCassettePath(walked string) string {
 func TestCassetteWalkPathsAreSlashNormalized(t *testing.T) {
 	t.Parallel()
 
-	const windowsShaped = `..\..\..\..\testdata\cassettes\ociregistry\supply-chain-demo.json`
-	const want = "testdata/cassettes/ociregistry/supply-chain-demo.json"
+	const windowsShaped = `..\..\..\..\testdata\cassettes\vulnerabilityintelligence\vuln-collector-nvd.json`
+	const want = "testdata/cassettes/vulnerabilityintelligence/vuln-collector-nvd.json"
 	if got := manifestRelativeCassettePath(windowsShaped); got != want {
 		t.Errorf("manifestRelativeCassettePath(%q) = %q, want %q", windowsShaped, got, want)
 	}

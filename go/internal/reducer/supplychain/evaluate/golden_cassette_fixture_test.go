@@ -15,16 +15,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
-// This file is the fast, Docker-free framework proof for the B-7
-// golden-corpus cassette backfill (epic #5462 order-0 part B): it proves the
-// envelope shapes the cassette's "debian-image" scope carries in
-// testdata/cassettes/vulnerabilityintelligence/supply-chain-demo.json are
-// schema-consistent with the CURRENT reducer and synthesize the intended
-// supply-chain-impact truth, without needing the full live gate. The fact
-// payloads below mirror the payloads committed in that cassette scope; the
-// committed JSON itself is validated by TestCommittedCassettesValid and the
-// live B-7 replay, so this file's unique value is the synthesis assertions
-// (the derived finding shape and enrichment) the schema gate cannot check.
+// This file is the fast, Docker-free framework proof for the supply-chain
+// debian-image fixture scope (epic #5462 order-0 part B): it proves the
+// envelope shapes carried by the "debian-image" vulnerability-intelligence
+// scope are schema-consistent with the CURRENT reducer and synthesize the
+// intended supply-chain-impact truth, without needing a live stack.
 // This cassette scope carries an os_package fact but NO sibling
 // scanner_worker.analysis fact, so after #5463 deleted the
 // scope_id-as-SubjectDigest fallback the os_package-backed finding below

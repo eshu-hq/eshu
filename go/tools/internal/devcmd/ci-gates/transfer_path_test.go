@@ -101,7 +101,7 @@ func TestFullCoverageRejectsGreenTransferAggregatesAndLegacyLeaf(t *testing.T) {
 	t.Parallel()
 	root := repoRoot(t)
 	input := testedInput{RunID: 101, Attempt: 1, MergeSHA: sourceMergeSHA, MergeTree: testedTreeSHA}
-	selected := []resolvedRequiredGate{{WorkflowFile: "test.yml", Job: "go-core"}, {WorkflowFile: "test.yml", Job: "go-race-complete"}}
+	selected := []resolvedRequiredGate{{WorkflowFile: "ci.yml", Job: "go-core"}, {WorkflowFile: "ci.yml", Job: "go-race-complete"}}
 	for _, tc := range []struct {
 		name         string
 		jobs         string
@@ -181,7 +181,7 @@ func TestFullCodeApplicabilityUsesTrustedFilter(t *testing.T) {
 		}
 	}
 	changedRoot := t.TempDir()
-	workflow := filepath.Join(changedRoot, ".github/workflows/test.yml")
+	workflow := filepath.Join(changedRoot, ".github/workflows/ci.yml")
 	if err := os.MkdirAll(filepath.Dir(workflow), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func TestFullCodeApplicabilityPinsLockstepFilter(t *testing.T) {
 		}
 		workflow := "jobs:\n  changes:\n    steps:\n      - uses: dorny/paths-filter@v3\n        with:\n          predicate-quantifier: every\n          filters: |\n" + codeFilter +
 			"      - uses: dorny/paths-filter@v3\n        with:\n          predicate-quantifier: '" + quantifier + "'\n          filters: |\n            lockstep:\n" + lockstep
-		if err := os.WriteFile(filepath.Join(root, ".github/workflows/test.yml"), []byte(workflow), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(root, ".github/workflows/ci.yml"), []byte(workflow), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(root, "specs/baselines/ci-docs-lockstep-paths.txt"), []byte(manifest), 0o600); err != nil {
@@ -257,7 +257,7 @@ func TestFullCodeApplicabilityPinsLockstepFilter(t *testing.T) {
 			t.Fatal(err)
 		}
 		workflow := "jobs:\n  changes:\n    steps:\n      - uses: dorny/paths-filter@v3\n        with:\n          predicate-quantifier: every\n          filters: |\n" + codeFilter
-		if err := os.WriteFile(filepath.Join(root, ".github/workflows/test.yml"), []byte(workflow), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(root, ".github/workflows/ci.yml"), []byte(workflow), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(root, "specs/baselines/ci-docs-lockstep-paths.txt"), []byte("AGENTS.md\n"), 0o600); err != nil {
@@ -283,7 +283,7 @@ func successfulSelectedJobs(t *testing.T, raw string, selected []resolvedRequire
 	}
 	for _, gate := range selected {
 		name := gate.Job
-		if gate.WorkflowFile != "test.yml" {
+		if gate.WorkflowFile != "ci.yml" {
 			name = calledCheckName(gate.WorkflowFile, gate.Job)
 		}
 		if !seen[name] {
@@ -417,7 +417,7 @@ func TestProbeSmokeChecksHeadAndTestedMergeDeltas(t *testing.T) {
 	}{
 		{name: "disjoint base", mergeTree: reuseOtherTree, mergePaths: []string{"go/subject.go", "docs/disjoint.md"}, wantSmoke: true},
 		{name: "truncated PR paths", mergeTree: reuseOtherTree, mergePaths: []string{"go/subject.go", "docs/disjoint.md"}, truncated: true},
-		{name: "merge-only protected workflow", mergeTree: protectedMergeTree, mergePaths: []string{"go/subject.go", "docs/disjoint.md", ".github/workflows/test.yml"}},
+		{name: "merge-only protected workflow", mergeTree: protectedMergeTree, mergePaths: []string{"go/subject.go", "docs/disjoint.md", ".github/workflows/ci.yml"}},
 		{name: "merge-only protected gate fragment", mergeTree: protectedMergeTree, mergePaths: []string{"go/subject.go", "docs/disjoint.md", "specs/ci/gates.d/gates-01.yaml"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -446,9 +446,9 @@ func TestProbeSmokeChecksHeadAndTestedMergeDeltas(t *testing.T) {
 
 func TestBuildPRPlanUsesSameBoundTestedInput(t *testing.T) {
 	t.Parallel()
-	defs := []manifest.PRWorkflowDefinition{{File: "test.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core"}}}
+	defs := []manifest.PRWorkflowDefinition{{File: "ci.yml", Name: "CI", Synchronize: true, Jobs: []string{"go-core"}}}
 	reg := &cigates.Registry{
-		Gates:                []cigates.Gate{{ID: "go-build", Tier: cigates.TierPrePR, Triggers: []string{"go/**"}, CI: cigates.CI{Workflow: "test.yml", Job: "go-core"}}},
+		Gates:                []cigates.Gate{{ID: "go-build", Tier: cigates.TierPrePR, Triggers: []string{"go/**"}, CI: cigates.CI{Workflow: "ci.yml", Job: "go-core"}}},
 		RequiredStatusChecks: []cigates.RequiredStatusCheck{{Context: "go-core-complete"}, {Context: "go-race-complete"}, {Context: "required-gates-complete"}},
 	}
 	for _, tc := range []struct {

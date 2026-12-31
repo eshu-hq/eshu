@@ -47,8 +47,7 @@ const ifaTeethSequenceKey = "ifa_teeth_seq"
 // wall-clock companion), on the theory that `ifa drive -workers N` produces a
 // different commit interleaving into fact_work_items for N=1 vs. N=2 vs.
 // N=4, which downstream reducer processing would then reflect. Measured
-// against the demo-org GCP cassette
-// (testdata/cassettes/gcpcloud/supply-chain-demo.json) that theory was
+// against a single-scope demo-org GCP cassette that theory was
 // FALSE: the cassette has exactly one scope and one generation, so
 // concurrentreplay.Driver has exactly one work unit for ANY worker count to
 // drain — N never changes the commit order because there is only ever one

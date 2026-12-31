@@ -1,5 +1,16 @@
-name: Publish Image
+name: Docker Publish
 on:
+  workflow_call:
+    inputs:
+      plan_jobs:
+        required: true
+        type: string
+      plan_gates:
+        required: true
+        type: string
+      plan_mode:
+        required: true
+        type: string
   push:
     tags:
       - 'v*'
@@ -50,7 +61,7 @@ env:
   IMAGE_PLATFORMS: ${{ github.event_name == 'pull_request' && 'linux/amd64' || (github.event_name == 'workflow_dispatch' && (inputs.platforms || 'linux/amd64') || 'linux/amd64,linux/arm64') }}
 jobs:
   changes:
-    if: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') }}
+    if: ${{ (github.event_name != 'pull_request') && (github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -62,6 +73,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Decide release artifact lanes
         id: filter
         shell: bash
@@ -80,7 +92,7 @@ jobs:
   # against timeout-minutes (execution only); GitHub cancels the run when
   # nobody approves within 30 days.
   release-approval:
-    if: ${{ startsWith(github.ref, 'refs/tags/') && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release')) }}
+    if: ${{ (github.event_name != 'pull_request') && (startsWith(github.ref, 'refs/tags/') && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release'))) }}
     timeout-minutes: 5
     runs-on: ubuntu-24.04
     permissions:
@@ -92,7 +104,7 @@ jobs:
   build-and-push-image:
     # #12181: on tag pushes this job waits for release-approval; see that job.
     needs: [changes, release-approval]
-    if: ${{ !failure() && !cancelled() && (needs.release-approval.result == 'success' || needs.release-approval.result == 'skipped') && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' }}
+    if: ${{ (github.event_name != 'pull_request') && (!failure() && !cancelled() && (needs.release-approval.result == 'success' || needs.release-approval.result == 'skipped') && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true') }}
     env:
       LANE_APPLIES: ${{ needs.changes.outputs.image }}
     timeout-minutes: 45
@@ -239,7 +251,7 @@ jobs:
   promote-moving-tags:
     # #12181: on tag pushes this job waits for release-approval; see that job.
     needs: [changes, build-and-push-image, release-approval]
-    if: ${{ !failure() && !cancelled() && (needs.release-approval.result == 'success' || needs.release-approval.result == 'skipped') && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' && needs.build-and-push-image.result == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') }}
+    if: ${{ (github.event_name != 'pull_request') && (!failure() && !cancelled() && (needs.release-approval.result == 'success' || needs.release-approval.result == 'skipped') && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' && needs.build-and-push-image.result == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch')) }}
     timeout-minutes: 10
     runs-on: ubuntu-24.04
     permissions:
@@ -274,7 +286,7 @@ jobs:
     # #12181: the explicit status functions defeat the implicit success()
     # wrap, so the skipped release-approval gate on non-tag runs (a
     # transitive upstream via build-and-push-image) does not skip this job.
-    if: ${{ !failure() && !cancelled() && needs.build-and-push-image.result == 'success' && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' }}
+    if: ${{ (github.event_name != 'pull_request') && (!failure() && !cancelled() && needs.build-and-push-image.result == 'success' && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true') }}
     env:
       LANE_APPLIES: ${{ needs.changes.outputs.image }}
     # The scanner destination builds were removed from eshu with #9741; the
@@ -290,6 +302,8 @@ jobs:
       - name: Checkout repository
         if: ${{ env.LANE_APPLIES == 'true' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Set up Docker Buildx
         if: ${{ env.LANE_APPLIES == 'true' }}
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -344,7 +358,7 @@ jobs:
     name: Publish Release (attach image SBOM)
     # #12181: on tag pushes this job waits for release-approval; see that job.
     needs: [changes, build-and-push-image, release-approval]
-    if: ${{ !failure() && !cancelled() && (needs.release-approval.result == 'success' || needs.release-approval.result == 'skipped') && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' && needs.build-and-push-image.result == 'success' && github.ref_type == 'tag' }}
+    if: ${{ (github.event_name != 'pull_request') && (!failure() && !cancelled() && (needs.release-approval.result == 'success' || needs.release-approval.result == 'skipped') && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' && needs.build-and-push-image.result == 'success' && github.ref_type == 'tag') }}
     # Covers the 30-minute wait for build.yml's draft in release-publish.sh.
     timeout-minutes: 45
     runs-on: ubuntu-24.04
@@ -425,3 +439,207 @@ jobs:
         env:
           CRANE_BIN: ${{ runner.temp }}/crane
         run: bash scripts/dev/publish-ci-image-mirrors.sh verify-public
+
+  pr-changes:
+    if: ${{ (github.event_name == 'pull_request') && (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'pr-changes')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      image: ${{ steps.filter.outputs.image }}
+      apkfloors: ${{ steps.filter.outputs.apkfloors }}
+      scannerpins: ${{ steps.filter.outputs.scannerpins }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Decide release artifact lanes
+        id: filter
+        shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: bash scripts/ci/select-docker-publish-lanes.sh
+
+  verify-apk-floors:
+    needs: [pr-changes]
+    if: ${{ (github.event_name == 'pull_request') && (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'verify-apk-floors') && needs.pr-changes.outputs.apkfloors == 'true') }}
+    env:
+      LANE_APPLIES: ${{ needs.pr-changes.outputs.apkfloors }}
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Self-test the apk floor verifier
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: bash scripts/tests/test-verify-apk-floors.sh
+      - name: Verify apk floors against the Alpine repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: bash scripts/verify/apk-floors.sh
+
+  verify-scanner-digest-pins:
+    needs: [pr-changes]
+    if: ${{ (github.event_name == 'pull_request') && (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'verify-scanner-digest-pins') && needs.pr-changes.outputs.scannerpins == 'true') }}
+    env:
+      LANE_APPLIES: ${{ needs.pr-changes.outputs.scannerpins }}
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - name: Checkout repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install pinned crane
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: GOBIN="${RUNNER_TEMP}" scripts/ci/go-install-retry.sh github.com/google/go-containerregistry/cmd/crane@v0.20.6
+      - name: Self-test the scanner digest pin verifier
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: bash scripts/tests/test-verify-scanner-digest-pins.sh
+      - name: Self-test the scanner freshness signal
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: bash scripts/tests/test-check-scanner-freshness.sh
+      - name: Verify scanner digest pins against GHCR
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        env:
+          CRANE_BIN: ${{ runner.temp }}/crane
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/verify/scanner-digest-pins.sh
+
+  pr-build-image:
+    needs: [pr-changes]
+    if: ${{ (github.event_name == 'pull_request') && (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'pr-build-image') && needs.pr-changes.outputs.image == 'true') }}
+    env:
+      LANE_APPLIES: ${{ needs.pr-changes.outputs.image }}
+    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Docker Buildx
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
+      - name: Extract metadata
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=pr
+            type=sha,prefix=sha-,format=long
+      - name: Compute source date epoch
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: epoch
+        run: echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
+      - name: Pin deterministic labels
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: labels
+        run: |
+          CREATED="$(date -u -d "@${{ steps.epoch.outputs.epoch }}" '+%Y-%m-%dT%H:%M:%SZ')"
+          printf '%s\n' '${{ steps.meta.outputs.labels }}' > /tmp/labels.txt
+          sed -i "s|org\.opencontainers\.image\.created=.*|org.opencontainers.image.created=${CREATED}|" /tmp/labels.txt
+          { echo 'labels<<EOF'; cat /tmp/labels.txt; echo 'EOF'; } >> "${GITHUB_OUTPUT}"
+      - name: Build Docker image (PR read-only)
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          build-args: |
+            ESHU_XX_IMAGE=${{ env.ESHU_XX_IMAGE }}
+            ESHU_GO_IMAGE=${{ env.ESHU_GO_IMAGE }}
+            ESHU_ALPINE_IMAGE=${{ env.ESHU_ALPINE_IMAGE }}
+            ESHU_VERSION=${{ github.sha }}
+            SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.epoch }}
+          provenance: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.labels.outputs.labels }}
+          # Anonymous read-only pull of the public BuildKit cache; PR builds
+          # never export cache-to or hold packages: write.
+          cache-from: type=registry,ref=ghcr.io/eshu-hq/eshu-buildcache:runtime
+          no-cache-filters: runtime
+          platforms: ${{ env.IMAGE_PLATFORMS }}
+
+  pr-verify-reproducibility:
+    needs: [pr-changes, pr-build-image]
+    if: ${{ (github.event_name == 'pull_request') && (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'pr-verify-reproducibility') && needs.pr-changes.outputs.image == 'true') }}
+    env:
+      LANE_APPLIES: ${{ needs.pr-changes.outputs.image }}
+    timeout-minutes: 60
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Docker Buildx
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
+      - name: Compute source date epoch
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: epoch
+        run: echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
+      - name: Build image (first)
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: |
+          bash scripts/ci/build-reproducibility-image.sh /tmp/out1 "${{ steps.epoch.outputs.epoch }}"
+      - name: Self-test the runtime image tool verifier
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: bash scripts/tests/test-verify-runtime-image-tools.sh
+      - name: Verify runtime image ships required tools
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: bash scripts/verify/runtime-image-tools.sh /tmp/out1
+      - name: Build image (second, no cache)
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: |
+          bash scripts/ci/build-reproducibility-image.sh /tmp/out2 "${{ steps.epoch.outputs.epoch }}"
+      - name: Compare builds
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: |
+          (cd /tmp/out1 && find . -type f -exec sha256sum {} \; | sort -k2) > /tmp/out1.sha256
+          (cd /tmp/out2 && find . -type f -exec sha256sum {} \; | sort -k2) > /tmp/out2.sha256
+          grep './usr/local/bin/' /tmp/out1.sha256 | sort -k2 > /tmp/out1.binaries.sha256
+          grep './usr/local/bin/' /tmp/out2.sha256 | sort -k2 > /tmp/out2.binaries.sha256
+          if ! diff /tmp/out1.binaries.sha256 /tmp/out2.binaries.sha256; then
+            echo "::error::Go binaries differ across builds. Reproducibility failed."
+            exit 1
+          fi
+          echo "::notice::All Go binaries are byte-identical across builds."
+          echo "Reproducibility summary:"
+          echo "  Go binaries in /usr/local/bin: IDENTICAL"
+          echo "  Total files compared: $(wc -l < /tmp/out1.sha256)"
+          if diff /tmp/out1.sha256 /tmp/out2.sha256 > /tmp/repro.diff 2>&1; then
+            echo "  Full filesystem: IDENTICAL"
+          else
+            DIFF_COUNT=$(grep -c '^<' /tmp/repro.diff 2>/dev/null || echo 0)
+            echo "  Full filesystem: ${DIFF_COUNT} files differ (acceptable: apk-installed system package metadata variance)"
+          fi

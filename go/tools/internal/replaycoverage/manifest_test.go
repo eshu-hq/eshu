@@ -25,7 +25,7 @@ coverage:
   - surface: collector:aws
     scenario: cassette
     scenario_type: baseline
-    ref: testdata/cassettes/awscloud
+    ref: testdata/cassettes/cloudresource
     proof_gate: golden-corpus-gate
   - surface: parser:hcl
     scenario: parser_fixture

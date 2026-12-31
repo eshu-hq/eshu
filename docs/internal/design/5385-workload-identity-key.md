@@ -861,7 +861,7 @@ heuristic.
   `kustomize-deployable-overlay` and `helm-umbrella-chart`, all pointing at the
   same `deployable-source` repo. (The first is underscored where its two
   siblings are hyphenated; all three are at
-  `scripts/lib/golden/corpus-fixtures.sh:29,34,41`.) One committed snapshot note
+  `go/tools/internal/e2e/corpus/:29,34,41`.) One committed snapshot note
   records a single-element resolved value, so the exact count in that fixture is
   unverified — but a slice is a slice, and a key cannot be built on a field whose
   cardinality is not one.

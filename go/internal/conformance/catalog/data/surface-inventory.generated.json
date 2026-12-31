@@ -2290,7 +2290,7 @@
           "cd go \u0026\u0026 go test ./internal/collector/oci/registry ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1"
         ],
         "fixture_refs": [
-          "testdata/cassettes/ociregistry/supply-chain-demo.json"
+          "go/internal/projector/canonical/oci_registry_cassette_test.go"
         ],
         "truth_profile": "provider_gated"
       }
@@ -2331,7 +2331,7 @@
           "cd go \u0026\u0026 go test ./internal/contract/pkg/identity ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1"
         ],
         "fixture_refs": [
-          "testdata/cassettes/packageregistry/supply-chain-demo.json"
+          "go/internal/projector/canonical/package_registry_cassette_test.go"
         ],
         "truth_profile": "provider_gated"
       }
@@ -2543,7 +2543,7 @@
         ],
         "fixture_refs": [
           "docs/public/reference/security-intelligence.md#provider-security-alerts",
-          "testdata/cassettes/securityalerts/supply-chain-demo.json"
+          "go/internal/reducer/security_alert_scoped_npm_test.go"
         ],
         "truth_profile": "provider_gated"
       }

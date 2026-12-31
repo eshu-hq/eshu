@@ -52,10 +52,10 @@ golangci_cache_dir="${worktree_cache_dir}/golangci-lint"
 mkdir -p "${tool_cache_dir}" "${worktree_cache_dir}" "${golangci_cache_dir}"
 
 # Tool versions — keep in lockstep with the CI install steps.
-golangci_version="$(rg -o 'golangci-lint@v[0-9.]+' "${repo_root}/.github/workflows/test.yml" 2>/dev/null | head -1 | sed 's/.*@//')"
+golangci_version="$(rg -o 'golangci-lint@v[0-9.]+' "${repo_root}/.github/workflows/ci.yml" 2>/dev/null | head -1 | sed 's/.*@//')"
 # The gosec pin was a pseudo-version (<tag>-0.<date>-<sha>, #11241), now the
 # plain tag v2.31.0 (#11243); the extractor reads the whole token either way.
-gosec_version="$(rg -o 'gosec@v[0-9][0-9A-Za-z._+-]*' "${repo_root}/.github/workflows/security-scan.yml" 2>/dev/null | head -1 | sed 's/.*@//')"
+gosec_version="$(rg -o 'gosec@v[0-9][0-9A-Za-z._+-]*' "${repo_root}/.github/workflows/security.yml" 2>/dev/null | head -1 | sed 's/.*@//')"
 golangci_version="${golangci_version:-v2.13.0}"
 gosec_version="${gosec_version:-v2.31.0}"
 

@@ -1,0 +1,34 @@
+{
+  "collector": "vault_live",
+  "schema_version": "1",
+  "scopes": [
+    {
+      "scope_id": "vault_live:cluster:emit-bench",
+      "source_system": "vault_live",
+      "scope_kind": "vault_cluster",
+      "collector_kind": "vault_live",
+      "partition_key": "vault_live:cluster:emit-bench",
+      "metadata": {
+        "cluster_id": "emit-bench"
+      },
+      "generation_id": "emit-bench-vault-gen1",
+      "observed_at": "2026-06-25T00:00:00Z",
+      "trigger_kind": "snapshot",
+      "facts": [
+        {
+          "fact_kind": "vault_auth_mount",
+          "stable_fact_key": "vault_live:cluster:emit-bench:auth:kubernetes",
+          "schema_version": "1.0.0",
+          "collector_kind": "vault_live",
+          "fencing_token": 1,
+          "source_confidence": "observed",
+          "payload": {
+            "cluster_id": "emit-bench",
+            "mount_path": "auth/kubernetes/",
+            "mount_type": "kubernetes"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -10,13 +10,14 @@ import (
 	"strings"
 )
 
-// Cassettes are the committed cassettes the impact family drives, in commit order, relative to
-// testdata/cassettes: the vulnerability intelligence scopes, the SBOM documents and the package
+// Cassettes are the package-local fixture cassettes the impact family drives,
+// in commit order, relative to go/internal/testutil/impactdigest/testdata: the
+// vulnerability intelligence scopes, the SBOM documents and the package
 // registry whose purls and package ids the findings join on.
 var Cassettes = []string{
-	"vulnerabilityintelligence/supply-chain-demo.json",
-	"sbomattestation/supply-chain-demo.json",
-	"packageregistry/supply-chain-demo.json",
+	"vulnerabilityintelligence.json",
+	"sbomattestation.json",
+	"packageregistry.json",
 }
 
 // DigestSQL is the family digest: sha256 over every support row (the payload without intent_id, cause and

@@ -139,7 +139,7 @@ func proveFullCoverage(ctx context.Context, runner ghRunner, repo string, input 
 	}
 	for _, gate := range selected {
 		name := gate.Job
-		if gate.WorkflowFile != "test.yml" {
+		if gate.WorkflowFile != "ci.yml" {
 			if _, ok := manifest.PRWorkflowStem(gate.WorkflowFile); !ok {
 				return false, nil
 			}

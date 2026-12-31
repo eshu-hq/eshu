@@ -18,7 +18,7 @@ func sampleReport(t *testing.T, blocking bool) CoverageReport {
 			{
 				Surface:  SupportedSurface{Registry: RegistrySurfaceInventory, Key: "collector:aws"},
 				Status:   StatusCovered,
-				Scenario: &CoverageEntry{Scenario: ScenarioCassette, ScenarioType: ScenarioTypeBaseline, Ref: "testdata/cassettes/awscloud/x.json", ProofGate: "golden-corpus-gate"},
+				Scenario: &CoverageEntry{Scenario: ScenarioCassette, ScenarioType: ScenarioTypeBaseline, Ref: "testdata/cassettes/cloudresource/x.json", ProofGate: "golden-corpus-gate"},
 				Detail:   "artifact present",
 			},
 			{
@@ -80,7 +80,7 @@ func TestRenderDashboardShowsAxesGapsAndCovered(t *testing.T) {
 		"baseline",
 		"fault",
 		"golden-corpus-gate",
-		"`testdata/cassettes/awscloud/x.json`",
+		"`testdata/cassettes/cloudresource/x.json`",
 		"| Surface | Scenario type | Scenario | Proof gate | Artifact / exemption reason |",
 		"| `collector:git` | baseline | exempt | — | filesystem-native collector \\| audited |",
 		"mode: advisory",

@@ -54,8 +54,8 @@ func TestEveryProofListedGoFilePlansTheStaticMirror(t *testing.T) {
 	for _, path := range positives {
 		t.Run("plans/"+path, func(t *testing.T) {
 			plan, gates := proofListingPlan(t, path)
-			if !containsString(plan["live-backend-tests.yml"], "static-mirror") {
-				t.Errorf("%s: live-backend-tests.yml plan = %v, want static-mirror", path, plan["live-backend-tests.yml"])
+			if !containsString(plan["postgres-and-concurrency.yml"], "live-backend-static-mirror") {
+				t.Errorf("%s: postgres-and-concurrency.yml plan = %v, want live-backend-static-mirror", path, plan["postgres-and-concurrency.yml"])
 			}
 			if !containsString(gates, "live-backend-static-mirror") {
 				t.Errorf("%s: gate live-backend-static-mirror not selected", path)
@@ -65,7 +65,7 @@ func TestEveryProofListedGoFilePlansTheStaticMirror(t *testing.T) {
 	for _, path := range []string{"docs/x.md", "sdk/go/x/notes.txt"} {
 		t.Run("ignores/"+path, func(t *testing.T) {
 			plan, _ := proofListingPlan(t, path)
-			if jobs, ok := plan["live-backend-tests.yml"]; ok {
+			if jobs, ok := plan["postgres-and-concurrency.yml"]; ok {
 				t.Errorf("%s: live-backend-tests.yml planned %v, want not planned", path, jobs)
 			}
 		})

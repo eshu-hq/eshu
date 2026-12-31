@@ -1,65 +1,49 @@
 version: v1
 gates:
   - id: ifa-contract-layer
-    name: Conformance contract-layer suite
+    name: Conformance replay and schema contract suite
     category: exactness
     layer: contract
-    purpose: "Runs the conformance contract-layer test suite, verifying the scenario catalog, coverage manifest, and reducer code stay in lockstep."
+    purpose: "Validates all registered fixturepack fact-kind schemas, typed round-trips, catalog payloads, and offline conformance replay."
     tier: pre-pr
     blocking: true
-    # CI runs these packages inside test.yml's go-core job; this row selects
-    # the contract-layer suite locally and backs specs/ifa-coverage-manifest.v1.yaml.
     triggers:
+      - "go/tools/cmd/eshu-conformance/**"
+      - "go/tools/internal/conformance/**"
       - "go/tools/internal/ifa/**"
-      - "go/internal/reducer/**"
-      - "go/tools/cmd/ifa/**"
-      - "go/tools/internal/synth/gcp/**"
-      - "specs/ci-gates.v1.yaml"
-      - "specs/ci/gates.d/**"
-      - "specs/ifa-coverage-manifest.v1.yaml"
-      - "specs/ifa-family-registry.v1.yaml"
-      - "specs/fact-kind-registry.v1.yaml"
-      - "specs/replay-coverage-manifest.v1.yaml"
-      - "testdata/golden/e2e-20repo-snapshot.json"
-      - "testdata/cassettes/vulnerabilityintelligence/**"
+      - "go/internal/facts/**"
+      - "scripts/ci/go-mod-download-retry.sh"
+      - ".github/workflows/conformance-suite.yml"
     local:
-      command: "(cd go/tools && go test ./internal/ifa ./internal/ifa/materializededges ./cmd/ifa -count=1) && (cd go && go test ./internal/reducer/... -count=1)"
-      test_command: "(cd go/tools && go test ./internal/ifa ./internal/ifa/materializededges ./cmd/ifa -count=1) && (cd go && go test ./internal/reducer/... -count=1)"
+      command: "cd go/tools && go test -race ./cmd/eshu-conformance/... ./internal/conformance/... -count=1 && go run ./cmd/eshu-conformance replay"
+      pre_push: deferred
+      pre_push_reason: "runs in conformance-suite.yml on every PR and in make prove locally"
     ci:
-      workflow: test.yml
-      job: "go-core"
-    requirements:
-      - go
-    ci_only_reason: ""
+      workflow: conformance-suite.yml
+      job: "Conformance replay (offline)"
+    requirements: [go]
 
   - id: ifa-load-saturation
-    name: Conformance load and saturation suite
+    name: Scale-lab load and permit-pool saturation suite
     category: exactness
-    layer: performance
-    purpose: "Checks the real backpressure gate holds under saturation load so overflow work waits and drains instead of dead-lettering."
+    layer: contract
+    purpose: "Verifies performance-contract thresholds, worker-count throughput invariance, and bounded permit-pool saturation."
     tier: pre-pr
     blocking: true
-    # CI runs these packages under -race inside test.yml's go-race lane.
     triggers:
-      - "go/tools/internal/ifa/amplify.go"
-      - "go/tools/internal/ifa/slots.go"
-      - "go/tools/internal/ifa/saturation/**"
+      - "go/tools/cmd/eshu-conformance/**"
+      - "go/tools/internal/conformance/**"
       - "go/tools/internal/ifa/throughput/**"
-      - "go/internal/storage/cypher/backpressure_executor.go"
-      - "go/internal/storage/cypher/timeout_executor.go"
-      - "go/internal/storage/postgres/queue/reducer/helpers.go"
-      - "go/internal/storage/postgres/queue/reducer/readiness_sql.go"
-      - "go/internal/reducer/contract/intent.go"
-      - "go/internal/reducer/intent.go"
+      - "go/tools/internal/ifa/saturation/**"
+      - "go/tools/internal/perfcontract/**"
+      - "scripts/ci/go-mod-download-retry.sh"
+      - ".github/workflows/conformance-suite.yml"
     local:
-      command: "cd go/tools && go test ./internal/ifa/saturation/ ./internal/ifa/throughput/ -race -count=1"
-      test_command: "cd go/tools && go test ./internal/ifa/saturation/ ./internal/ifa/throughput/ -race -count=1"
+      command: "cd go/tools && go run ./cmd/eshu-conformance load -slots smoke,small"
     ci:
-      workflow: test.yml
-      job: "go-race-complete"
-    requirements:
-      - go
-    ci_only_reason: ""
+      workflow: conformance-suite.yml
+      job: "Scale-lab load and saturation"
+    requirements: [go]
 
   - id: delta-union-scheduled
     name: Delta union scheduled proof enrollment
@@ -69,7 +53,7 @@ gates:
     tier: ci-heavy
     blocking: false
     triggers:
-      - ".github/workflows/delta-union-scheduled.yml"
+      - ".github/workflows/postgres-and-concurrency.yml"
       - "go/cmd/ingester/**"
       - "go/internal/**"
       - "go/pkg/**"
@@ -89,73 +73,13 @@ gates:
       - "specs/ci-gates.v1.yaml"
       - "specs/ci/gates.d/**"
     ci:
-      workflow: delta-union-scheduled.yml
+      workflow: postgres-and-concurrency.yml
       job: "Delta union proof vs Neo4j and PostgreSQL"
     requirements:
       - go
       - docker
       - postgres
     ci_only_reason: "isolated hosted PostgreSQL and Neo4j services reset by the tests; the blocking static mirror verifies source, workflow, selector, event accounting, and ledger locally"
-  # Scoped PR and scheduled proof. It remains nonblocking while hosted acceptance
-  # is established on the reviewed split branch and is not a universal PR check.
-  - id: ifa-scheduled-proofs
-    name: Conformance scheduled proof enrollment
-    category: exactness
-    layer: contract
-    purpose: "Runs nine exact tagged conformance tests against fresh Neo4j and PostgreSQL, then validates their Go events and backend identities."
-    tier: ci-heavy
-    blocking: false
-    triggers:
-      - ".github/workflows/ifa-proofs.yml"
-      - "go/go.mod"
-      - "go/go.sum"
-      - "scripts/ci/go-mod-download-retry.sh"
-      - "scripts/run/ifa-scheduled-proofs.sh"
-      - "scripts/lib/ifa_scheduled_events.py"
-      - "scripts/lib/ifa_scheduled_inventory.json"
-      - "scripts/lib/ifa_scheduled_manifest.py"
-      - "scripts/tests/test-ifa-scheduled-manifest.py"
-      - "scripts/lib/ifa_scheduled_bundle.py"
-      - "scripts/tests/test-ifa-scheduled-bundle.py"
-      - "scripts/lib/reducer_contention_events.py"
-      - "scripts/verify/live-tests-ledger.py"
-      - "scripts/tests/test-ifa-scheduled-events.py"
-      - "scripts/tests/test-ifa-scheduled-ledger-policy.py"
-      - "scripts/verify/live-tests-ledger.sh"
-      - "scripts/tests/suites/test-verify-live-tests-ledger.sh"
-      - "specs/live-tests.v1.yaml"
-      - "specs/ci/live-tests.d/live-tests-01.yaml"
-      - "specs/ci/live-tests.d/live-tests-02.yaml"
-      - "specs/ci/live-tests.d/live-tests-03.yaml"
-      - "specs/ci/live-tests.d/live-tests-04.yaml"
-      - "specs/ci/live-tests.d/live-tests-05.yaml"
-      - "specs/ci/live-tests.d/live-tests-06.yaml"
-      - "go/internal/app/reducer/ifa/group_retry_live_test.go"
-      - "go/tools/internal/replay/offlinetier/postgres_test.go"
-      - "go/tools/internal/replay/offlinetier/delta_tier_live_test.go"
-      - "go/tools/internal/replay/offlinetier/repo_dependency_proof_database_live_test.go"
-      - "go/tools/internal/replay/offlinetier/repo_dependency_concurrency_group_test.go"
-      - "go/tools/internal/replay/offlinetier/repo_dependency_ifa_cleanup_live_test.go"
-      - "go/tools/internal/replay/offlinetier/repo_dependency_ifa_concurrency_live_test.go"
-      - "go/tools/internal/replay/offlinetier/repo_dependency_ifa_database_guard_live_test.go"
-      - "go/tools/internal/replay/offlinetier/repo_dependency_ifa_process_death_live_test.go"
-      - "go/tools/internal/replay/offlinetier/repo_dependency_ifa_quarantine_live_test.go"
-      - "go/tools/internal/replay/offlinetier/repo_dependency_ifa_replay_coordinates_live_test.go"
-      - "go/tools/internal/replay/offlinetier/repo_dependency_proof_trigram_sharing_live_test.go"
-    ci:
-      workflow: ifa-proofs.yml
-      job: "Ifá scheduled proof vs Neo4j and PostgreSQL"
-    requirements:
-      - go
-      - docker
-      - postgres
-    ci_only_reason: "needs fresh hosted Neo4j and PostgreSQL services; the blocking live-backend static mirror runs its source, route, event, and ledger guards locally"
-  # ─── REPO-WIDE SWEEP TESTS (#7111 F5) ──────────────────────────────────────
-  # Each of these Go tests reads source far outside its own package, so the
-  # floor's changed-package `go test` never runs it when only an input changes.
-  # CI runs them inside go-core's `go test ./...`; these rows select them
-  # locally from their real inputs. Triggers are derived from what each test
-  # reads (named in its comment) plus its own package, which it compiles.
 
   - id: index-key-guard-sweep
     name: Production indexed-write Cypher literals are guarded
@@ -164,11 +88,6 @@ gates:
     purpose: "Scans production Cypher literals across storage, reducer, projector, collector, and cmd code to keep indexed writes schema-guarded."
     tier: pre-pr
     blocking: true
-    # TestProductionCypherLiteralsAreGuarded scans the non-test Go literals
-    # under sweepDirs (go/internal/graph/index_key_guard_sweep_test.go):
-    # internal/storage, internal/reducer, internal/projector,
-    # internal/collector, and cmd. The analyzer and schema it checks against
-    # live in internal/graph.
     triggers:
       - "go/internal/graph/**"
       - "go/internal/storage/**"
@@ -185,7 +104,7 @@ gates:
       test_command: "cd go && go test ./internal/graph -run '^(TestSweepFlagsSeededViolations|TestSweepReadsJoinedLabelTemplateWhole)$' -count=1"
       pre_push: floor
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: "go-core"
     requirements:
       - go
@@ -198,11 +117,6 @@ gates:
     purpose: "Scans production Go SQL literals, migrations, and shipped schema SQL for md5() calls, which fail on FIPS-enabled PostgreSQL."
     tier: pre-pr
     blocking: true
-    # TestProductionSQLHasNoMD5Calls scans the non-test Go string literals
-    # under go/ plus the shipped .sql root (go/internal/storage/postgres/migrations)
-    # (go/internal/storage/postgres/md5_sql_sweep_test.go). Testdata,
-    # fixtures, docs evidence, and script proof helpers may still use md5();
-    # only shipped SQL is in scope.
     triggers:
       - "go/**"
       - "go/internal/storage/postgres/md5_sql_sweep_test.go"
@@ -215,7 +129,7 @@ gates:
       test_command: "cd go && go test ./internal/storage/postgres -run '^TestMD5SweepFlagsSeededViolation$' -count=1"
       pre_push: floor
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: "go-core"
     requirements:
       - go

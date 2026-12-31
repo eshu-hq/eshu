@@ -15,7 +15,7 @@ import (
 func TestJobOwnershipCallableCarrierRequiresTrustedLeaf(t *testing.T) {
 	t.Parallel()
 	root := buildDriftRepo(t, minimalPreCommit("root"), nil)
-	writeWorkflow(t, root, "test.yml", "name: Build Test\non: [pull_request]\njobs:\n"+
+	writeWorkflow(t, root, "ci.yml", "name: Build Test\non: [pull_request]\njobs:\n"+
 		"  owned:\n    runs-on: ubuntu-latest\n    steps: []\n"+
 		"  call-build:\n    uses: ./.github/workflows/build.yml\n")
 	writeWorkflow(t, root, "build.yml", "name: Build\non: [workflow_call]\njobs:\n"+
@@ -30,7 +30,7 @@ func TestJobOwnershipCallableCarrierRequiresTrustedLeaf(t *testing.T) {
 		t.Fatal(err)
 	}
 	reg := minimalReg([]cigates.Gate{
-		ownershipGate("root", "test.yml", "owned"),
+		ownershipGate("root", "ci.yml", "owned"),
 		ownershipGate("leaf", "build.yml", "build"),
 	}, nil, nil)
 	if errs := ownershipErrors(t, root, reg); len(errs) != 0 {
@@ -56,13 +56,13 @@ func TestJobOwnershipCallableCarrierRequiresTrustedLeaf(t *testing.T) {
 	if err := os.WriteFile(fragmentPath, []byte(fragment), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	writeWorkflow(t, root, "test.yml", "name: Build Test\non: [pull_request]\njobs:\n"+
+	writeWorkflow(t, root, "ci.yml", "name: Build Test\non: [pull_request]\njobs:\n"+
 		"  owned:\n    runs-on: ubuntu-latest\n    steps: []\n"+
 		"  call-build:\n    uses: ./.github/workflows/other.yml\n")
 	if errs := ownershipErrors(t, root, reg); len(errs) == 0 || !strings.Contains(errs[0], "call-build") {
 		t.Fatalf("caller with mismatched target must stay unowned: %v", errs)
 	}
-	writeWorkflow(t, root, "test.yml", "name: Build Test\non: [pull_request]\njobs:\n"+
+	writeWorkflow(t, root, "ci.yml", "name: Build Test\non: [pull_request]\njobs:\n"+
 		"  owned:\n    runs-on: ubuntu-latest\n    steps: []\n"+
 		"  call-build:\n    uses: ./.github/workflows/build.yml\n")
 	reg.Gates = reg.Gates[:1]
@@ -82,7 +82,7 @@ func TestJobOwnershipCallableCarrierRequiresTrustedLeaf(t *testing.T) {
 func TestJobOwnershipYAMLCallableLeaf(t *testing.T) {
 	t.Parallel()
 	root := buildDriftRepo(t, minimalPreCommit("root"), nil)
-	writeWorkflow(t, root, "test.yml", "name: Build Test\non: [pull_request]\njobs:\n"+
+	writeWorkflow(t, root, "ci.yml", "name: Build Test\non: [pull_request]\njobs:\n"+
 		"  owned:\n    runs-on: ubuntu-latest\n    steps: []\n"+
 		"  call-build:\n    uses: ./.github/workflows/build.yaml\n")
 	writeWorkflow(t, root, "build.yaml", "name: Build\non: [workflow_call]\njobs:\n"+
@@ -95,7 +95,7 @@ func TestJobOwnershipYAMLCallableLeaf(t *testing.T) {
 		t.Fatal(err)
 	}
 	reg := minimalReg([]cigates.Gate{
-		ownershipGate("root", "test.yml", "owned"),
+		ownershipGate("root", "ci.yml", "owned"),
 		ownershipGate("leaf", "build.yaml", "build"),
 	}, nil, nil)
 	if errs := ownershipErrors(t, root, reg); len(errs) != 0 {

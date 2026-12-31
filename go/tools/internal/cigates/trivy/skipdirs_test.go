@@ -112,7 +112,7 @@ func writeTrivyArtifacts(t *testing.T, root, specsBody, helperBody, scriptBody, 
 		}
 	}
 	if workflowBody != "" {
-		writeWorkflow(t, root, "security-scan.yml", workflowBody)
+		writeWorkflow(t, root, "security.yml", workflowBody)
 	}
 }
 

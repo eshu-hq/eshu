@@ -67,7 +67,7 @@ EKS/VPC/RDS module families) and the `InfrastructurePlatformMaterializer`
 projects a `Platform` node plus a `(Repository)-[:PROVISIONS_PLATFORM]->(Platform)`
 edge. The golden-corpus gate asserts this edge (`rc-26`) and the `Platform`
 node label against the `terragrunt_comprehensive` fixture
-(`scripts/verify/golden-corpus-gate.sh`); the base `terraform_comprehensive`
+(`go/tools/cmd/eshu-e2e`); the base `terraform_comprehensive`
 fixture alone does not emit it, so the assertion specifically locks in the
 IaC platform-provisioning verb.
 

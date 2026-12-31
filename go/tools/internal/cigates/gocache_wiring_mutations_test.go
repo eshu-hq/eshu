@@ -191,8 +191,8 @@ func TestSetupGoCacheDisabledAllWorkflowsMutations(t *testing.T) {
 		for f, jobs := range base {
 			all[f] = jobs
 		}
-		jobs := make(map[string]prewarm.Job, len(all["bench.yml"]))
-		for k, v := range all["bench.yml"] {
+		jobs := make(map[string]prewarm.Job, len(all["benchmarks.yml"]))
+		for k, v := range all["benchmarks.yml"] {
 			steps := make([]prewarm.Step, len(v.Steps))
 			for i, step := range v.Steps {
 				step.With = maps.Clone(step.With)
@@ -201,7 +201,7 @@ func TestSetupGoCacheDisabledAllWorkflowsMutations(t *testing.T) {
 			v.Steps = steps
 			jobs[k] = v
 		}
-		all["bench.yml"] = jobs
+		all["benchmarks.yml"] = jobs
 		seeded := false
 		for key, job := range jobs {
 			for i, step := range job.Steps {
@@ -220,7 +220,7 @@ func TestSetupGoCacheDisabledAllWorkflowsMutations(t *testing.T) {
 			t.Fatal("mutation anchor step missing: bench.yml has no setup-go step")
 		}
 		problem := checkSetupGoCacheDisabledAllWorkflows(all)
-		if !strings.Contains(problem, "bench.yml") || !strings.Contains(problem, "must set cache: false") {
+		if !strings.Contains(problem, "benchmarks.yml") || !strings.Contains(problem, "must set cache: false") {
 			t.Fatalf("seeded break passed or failed for another reason: got %q", problem)
 		}
 	})
@@ -246,7 +246,7 @@ func TestSetupGoCacheDisabledAllWorkflowsMutations(t *testing.T) {
 // for the cache-wiring mutation seeds below.
 func loadStaticContractJobs(t *testing.T) map[string]prewarm.Job {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", ".github", "workflows", "static-contract-gates.yml"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", ".github", "workflows", "ci.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +254,7 @@ func loadStaticContractJobs(t *testing.T) map[string]prewarm.Job {
 	if err := yaml.Unmarshal(raw, &parsed); err != nil {
 		t.Fatal(err)
 	}
-	return parsed.Jobs
+	return map[string]prewarm.Job{"gate": parsed.Jobs["gate"]}
 }
 
 // TestStaticContractCacheWiringMutations proves the static-contract cache

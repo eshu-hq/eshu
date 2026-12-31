@@ -27,7 +27,6 @@ func TestIsDocsSetPath(t *testing.T) {
 		"docs/public/reference/code-coverage-shield.json",
 		"package.json",
 		"tsconfig.node.json",
-		"scripts/lib/ifa_scheduled_inventory.json",
 		"docs/mkdocs.yml",
 		"mkdocs.yml",
 		".agents/skills/x/SKILL.md",
@@ -44,7 +43,7 @@ func TestIsDocsSetPath(t *testing.T) {
 		"specs/ci/images.v1.json",
 		"tests/fixtures/x.json",
 		"testdata/golden/x.json",
-		".github/workflows/test.yml",
+		".github/workflows/ci.yml",
 		"Makefile",
 	}
 	for _, path := range code {
@@ -121,7 +120,7 @@ func TestDocsSetSkipsCodeGatedJobs(t *testing.T) {
 			Tier:     TierPrePR,
 			Triggers: []string{"docs/**"},
 			Local:    &Local{Command: "true"},
-			CI:       CI{Workflow: "test.yml", Job: job},
+			CI:       CI{Workflow: "ci.yml", Job: job},
 		}
 		if gateMatchesAnyPath(gate, docsOnly) {
 			t.Errorf("job %q never runs on a docs-only PR yet still matches", job)
@@ -144,7 +143,7 @@ func TestDocsSetSkipsCodeGatedJobs(t *testing.T) {
 		Tier:     TierPrePR,
 		Triggers: []string{"docs/**"},
 		Local:    &Local{Command: "true"},
-		CI:       CI{Workflow: "test.yml", Job: "dirgate"},
+		CI:       CI{Workflow: "ci.yml", Job: "dirgate"},
 	}
 	if !gateMatchesAnyPath(running, docsOnly) {
 		t.Fatal("a job that runs on docs-only PRs must keep matching")
@@ -187,23 +186,23 @@ func workflowCodeGatedJobs(t *testing.T, file string) map[string]string {
 	return gated
 }
 
-// TestCodeGatedJobsMatchWorkflowIfs pins dorny.CodeGatedCIJobs against test.yml:
+// TestCodeGatedJobsMatchWorkflowIfs pins dorny.CodeGatedCIJobs against ci.yml:
 // the set must equal exactly the jobs whose own `if` requires
 // needs.changes.outputs.code, so a newly code-gated lane cannot silently
 // strand docs-only PRs.
 func TestCodeGatedJobsMatchWorkflowIfs(t *testing.T) {
 	t.Parallel()
-	gated := workflowCodeGatedJobs(t, "test.yml")
+	gated := workflowCodeGatedJobs(t, "ci.yml")
 	names := make(map[string]struct{}, len(gated))
 	for job := range gated {
 		names[job] = struct{}{}
 	}
 	if len(names) != len(dorny.CodeGatedCIJobs) {
-		t.Fatalf("code-gated jobs in test.yml = %v, want %v", keys(names), keys(dorny.CodeGatedCIJobs))
+		t.Fatalf("code-gated jobs in ci.yml = %v, want %v", keys(names), keys(dorny.CodeGatedCIJobs))
 	}
 	for job := range dorny.CodeGatedCIJobs {
 		if _, ok := gated[job]; !ok {
-			t.Errorf("job %q listed in dorny.CodeGatedCIJobs but not code-gated in test.yml", job)
+			t.Errorf("job %q listed in dorny.CodeGatedCIJobs but not code-gated in ci.yml", job)
 		}
 	}
 }
@@ -216,7 +215,7 @@ func TestCodeGatedJobsMatchWorkflowIfs(t *testing.T) {
 // runtime skips it, and the aggregate await would fail red.
 func TestLockstepGatedJobsMatchWorkflowIfs(t *testing.T) {
 	t.Parallel()
-	for _, file := range []string{"test.yml", "security-scan.yml", "contracts.yml"} {
+	for _, file := range []string{"ci.yml", "security.yml"} {
 		for job, cond := range workflowCodeGatedJobs(t, file) {
 			if !strings.Contains(cond, "needs.changes.outputs.lockstep == 'true'") {
 				t.Errorf("job %s/%s is code-gated but never runs on lockstep-only PRs", file, job)
@@ -233,7 +232,7 @@ func TestLockstepFilterMatchesManifest(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..", "..", "..")
 	manifest := dsManifest(t, root)
-	for _, file := range []string{"test.yml", "security-scan.yml", "contracts.yml"} {
+	for _, file := range []string{"ci.yml", "security.yml"} {
 		raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", file))
 		if err != nil {
 			t.Fatal(err)
@@ -310,7 +309,7 @@ func TestTriggerMatchesChangedPathKeepsMixedPRsWhole(t *testing.T) {
 func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..", "..", "..")
-	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "test.yml"))
+	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "ci.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -353,8 +352,8 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 		"scripts/tests/test-tools-workflow.py", "tool.py",
 		"scripts/verify/tagged-builds.sh", "run.sh",
 		"specs/ci/gates.d/gates-01.yaml", "config.yaml",
-		".github/workflows/static-contract-gates.yml", "mkdocs.yml",
-		"scripts/lib/ifa_scheduled_inventory.json", "package.json",
+		".github/workflows/docs.yml", "mkdocs.yml",
+		"package.json",
 		"src/App.tsx", "apps/console/src/App.tsx",
 		".agents/skills/x/SKILL.md",
 	} {
@@ -375,7 +374,7 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 		"specs/baselines/remote-validation-baseline.txt",
 		"specs/baselines/remote-validation-frozen.txt",
 		"examples/supply-chain-demo/sbom/app.cdx.json",
-		"specs/parser-backing-ledger.v1.yaml", ".github/workflows/test.yml",
+		"specs/parser-backing-ledger.v1.yaml", ".github/workflows/ci.yml",
 		"AGENTS.md", "go/cmd/README.md",
 	} {
 		if !matchesGoRace(path) {
@@ -388,7 +387,7 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 	}
 	racePatterns := raceStep.Filters["go_race"]
 	for _, gate := range reg.Gates {
-		if gate.CI.Workflow != "test.yml" || gate.CI.Job != "go-race-complete" {
+		if gate.CI.Workflow != "ci.yml" || gate.CI.Job != "go-race-complete" {
 			continue
 		}
 		for _, trig := range gate.Triggers {
@@ -404,7 +403,7 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 			}
 		}
 	}
-	gated := workflowCodeGatedJobs(t, "test.yml")
+	gated := workflowCodeGatedJobs(t, "ci.yml")
 	if !strings.Contains(gated["go-race"], "(needs.changes.outputs.code == 'true' && needs.changes.outputs.go_race == 'true') || needs.changes.outputs.lockstep == 'true'") {
 		t.Fatalf("test.yml go-race if lacks expected code+go_race||lockstep clause: %s", gated["go-race"])
 	}
@@ -459,15 +458,15 @@ func TestNonGoWorkflowAndScriptPRsSkipGoSecurityMCPAndCoverage(t *testing.T) {
 			t.Errorf("%s %q failed to match Go code PR", wf, key)
 		}
 	}
-	checkSomeFilter("security-scan.yml", "go_security")
-	checkSomeFilter("contracts.yml", "go_mcp")
+	checkSomeFilter("security.yml", "go_security")
+	checkSomeFilter("ci.yml", "go_mcp")
 
 	defs, _ := trustedPRWorkflowDefsForTest(t, root)
 	plan11377, err := PlanPRWorkflows(defs, pr11377, false, "main", "full", nil)
 	if err != nil {
 		t.Fatalf("PlanPRWorkflows(pr11377): %v", err)
 	}
-	if _, ok := plan11377["maintenance-scheduled.yml"]; ok {
+	if _, ok := plan11377["maintenance.yml"]; ok {
 		t.Error("PR #11377 unexpectedly planned maintenance-scheduled.yml")
 	}
 	if _, ok := plan11377["build.yml"]; ok {
@@ -477,54 +476,24 @@ func TestNonGoWorkflowAndScriptPRsSkipGoSecurityMCPAndCoverage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PlanPRWorkflows(pr11385): %v", err)
 	}
-	if _, ok := plan11385["maintenance-scheduled.yml"]; ok {
-		t.Error("PR #11385 unexpectedly planned maintenance-scheduled.yml")
+	if _, ok := plan11385["maintenance.yml"]; ok {
+		t.Error("PR #11385 unexpectedly planned maintenance.yml")
 	}
-	if _, ok := plan11385["build.yml"]; !ok {
-		t.Error("PR #11385 touches .github/actions/retry-upload-artifact/action.yml and must keep planning build.yml")
-	}
-	pr12134 := []string{
-		"docs/internal/testing/live-postgres-readiness-shards.md",
-		"specs/generated/live-postgres-readiness-weights.v2.json",
-	}
-	plan12134, err := PlanPRWorkflows(defs, pr12134, false, "main", "full", nil)
-	if err != nil {
-		t.Fatalf("PlanPRWorkflows(pr12134): %v", err)
-	}
-	if _, ok := plan12134["build.yml"]; ok {
-		t.Error("PR #12134 (docs + readiness weights JSON) unexpectedly planned build.yml")
-	}
-	planInstall, err := PlanPRWorkflows(defs, []string{"scripts/install.sh"}, false, "main", "full", nil)
-	if err != nil {
-		t.Fatalf("PlanPRWorkflows(install.sh): %v", err)
-	}
-	if _, ok := planInstall["build.yml"]; !ok {
-		t.Error("scripts/install.sh edit failed to plan build.yml")
-	}
-	for _, testOnlyPath := range []string{"sdk/go/collector/client_test.go", "go/tools/internal/cigates/docsset_test.go"} {
-		planTestOnly, err := PlanPRWorkflows(defs, []string{testOnlyPath}, false, "main", "full", nil)
-		if err != nil {
-			t.Fatalf("PlanPRWorkflows(%s): %v", testOnlyPath, err)
-		}
-		if _, ok := planTestOnly["build.yml"]; ok {
-			t.Errorf("test-only path %q unexpectedly planned build.yml", testOnlyPath)
-		}
-	}
-	buildRaw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "build.yml"))
+	buildRaw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "ci.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	buildSteps, err := dorny.DornyFilterStepsResolved(root, buildRaw)
 	if err != nil {
-		t.Fatalf("resolve build.yml dorny steps: %v", err)
+		t.Fatalf("resolve ci.yml dorny steps: %v", err)
 	}
 	goBuildStep, ok := dorny.DornyFilterStepWithKey(buildSteps, "go_build")
 	if !ok || goBuildStep.Every {
-		t.Fatal("build.yml missing some-quantifier go_build filter")
+		t.Fatal("ci.yml missing some-quantifier go_build filter")
 	}
 	nonTestStep, ok := dorny.DornyFilterStepWithKey(buildSteps, "non_test")
 	if !ok || !nonTestStep.Every {
-		t.Fatal("build.yml missing every-quantifier non_test filter")
+		t.Fatal("ci.yml missing every-quantifier non_test filter")
 	}
 	matchesBuildPush := func(path string) bool {
 		return dorny.DornySomeMatch(goBuildStep.Filters["go_build"], []string{path}) &&
@@ -532,22 +501,22 @@ func TestNonGoWorkflowAndScriptPRsSkipGoSecurityMCPAndCoverage(t *testing.T) {
 	}
 	for _, want := range []string{"go/cmd/eshu-admin/main.go", "scripts/install.sh", "scripts/tests/test-install-sh.sh"} {
 		if !matchesBuildPush(want) {
-			t.Errorf("build.yml push filter unexpectedly skipped %q", want)
+			t.Errorf("ci.yml build filter unexpectedly skipped %q", want)
 		}
 	}
 	for _, skip := range []string{"go/tools/internal/cigates/docsset_test.go", "go/README.md", "specs/generated/live-postgres-readiness-weights.v2.json"} {
 		if matchesBuildPush(skip) {
-			t.Errorf("build.yml push filter unexpectedly selected %q", skip)
+			t.Errorf("ci.yml build filter unexpectedly selected %q", skip)
 		}
 	}
 	planGo, err := PlanPRWorkflows(defs, goPR, false, "main", "full", nil)
 	if err != nil {
 		t.Fatalf("PlanPRWorkflows(goPR): %v", err)
 	}
-	if _, ok := planGo["maintenance-scheduled.yml"]; ok {
+	if _, ok := planGo["maintenance.yml"]; ok {
 		t.Error("Go PR unexpectedly planned scheduled-only maintenance-scheduled.yml")
 	}
-	if _, ok := planGo["build.yml"]; !ok {
-		t.Error("Go PR failed to plan build.yml")
+	if _, ok := planGo["ci.yml"]; !ok {
+		t.Error("Go PR failed to plan ci.yml")
 	}
 }

@@ -5437,10 +5437,10 @@
       "key": "collector:oci_registry",
       "scenario_type": "baseline",
       "status": "covered",
-      "scenario": "cassette",
-      "ref": "testdata/cassettes/ociregistry/supply-chain-demo.json",
-      "proof_gate": "golden-corpus-gate-neo4j",
-      "detail": "artifact present: testdata/cassettes/ociregistry/supply-chain-demo.json"
+      "scenario": "go_test",
+      "ref": "go/internal/projector/canonical/oci_registry_cassette_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/projector/canonical/oci_registry_cassette_test.go"
     },
     {
       "registry": "surface_inventory",
@@ -5454,10 +5454,10 @@
       "key": "collector:package_registry",
       "scenario_type": "baseline",
       "status": "covered",
-      "scenario": "cassette",
-      "ref": "testdata/cassettes/packageregistry/supply-chain-demo.json",
-      "proof_gate": "golden-corpus-gate-neo4j",
-      "detail": "artifact present: testdata/cassettes/packageregistry/supply-chain-demo.json"
+      "scenario": "go_test",
+      "ref": "go/internal/projector/canonical/package_registry_cassette_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/projector/canonical/package_registry_cassette_test.go"
     },
     {
       "registry": "surface_inventory",
@@ -5471,10 +5471,10 @@
       "key": "collector:sbom_attestation",
       "scenario_type": "baseline",
       "status": "covered",
-      "scenario": "cassette",
-      "ref": "testdata/cassettes/sbomattestation/supply-chain-demo.json",
-      "proof_gate": "golden-corpus-gate-neo4j",
-      "detail": "artifact present: testdata/cassettes/sbomattestation/supply-chain-demo.json"
+      "scenario": "go_test",
+      "ref": "go/internal/projector/sbom/attachment_intents_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/projector/sbom/attachment_intents_test.go"
     },
     {
       "registry": "surface_inventory",
@@ -5502,10 +5502,10 @@
       "key": "collector:security_alert",
       "scenario_type": "baseline",
       "status": "covered",
-      "scenario": "cassette",
-      "ref": "testdata/cassettes/securityalerts/supply-chain-demo.json",
-      "proof_gate": "golden-corpus-gate-neo4j",
-      "detail": "artifact present: testdata/cassettes/securityalerts/supply-chain-demo.json"
+      "scenario": "go_test",
+      "ref": "go/internal/reducer/security_alert_scoped_npm_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/reducer/security_alert_scoped_npm_test.go"
     },
     {
       "registry": "surface_inventory",
@@ -5519,10 +5519,10 @@
       "key": "collector:tempo",
       "scenario_type": "baseline",
       "status": "covered",
-      "scenario": "cassette",
-      "ref": "testdata/cassettes/tempo/supply-chain-demo.json",
-      "proof_gate": "golden-corpus-gate-neo4j",
-      "detail": "artifact present: testdata/cassettes/tempo/supply-chain-demo.json"
+      "scenario": "go_test",
+      "ref": "go/internal/reducer/observability/coverage/correlation_attribute_shape_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/reducer/observability/coverage/correlation_attribute_shape_test.go"
     },
     {
       "registry": "surface_inventory",
@@ -5537,9 +5537,9 @@
       "scenario_type": "baseline",
       "status": "covered",
       "scenario": "cassette",
-      "ref": "testdata/cassettes/vulnerabilityintelligence/supply-chain-demo.json",
-      "proof_gate": "golden-corpus-gate-neo4j",
-      "detail": "artifact present: testdata/cassettes/vulnerabilityintelligence/supply-chain-demo.json"
+      "ref": "testdata/cassettes/vulnerabilityintelligence/vuln-collector-nvd.json",
+      "proof_gate": "replay-tier",
+      "detail": "artifact present: testdata/cassettes/vulnerabilityintelligence/vuln-collector-nvd.json"
     },
     {
       "registry": "surface_inventory",

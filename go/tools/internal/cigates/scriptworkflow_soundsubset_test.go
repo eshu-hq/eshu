@@ -98,8 +98,8 @@ func TestScriptWorkflowSoundSubsetGateFixHints(t *testing.T) {
 	if entry.script != "scripts/verify/gate-fix-hints.sh" {
 		t.Errorf("gate-fix-hints subset script = %q, want %q", entry.script, "scripts/verify/gate-fix-hints.sh")
 	}
-	if entry.host != "test.yml" {
-		t.Errorf("gate-fix-hints subset host = %q, want %q (via the ci-go-core composite action)", entry.host, "test.yml")
+	if entry.host != "ci.yml" {
+		t.Errorf("gate-fix-hints subset host = %q, want %q (via the ci-go-core composite action)", entry.host, "ci.yml")
 	}
 }
 
@@ -145,7 +145,7 @@ func TestScriptWorkflowSoundSubsetDashboardMetrics(t *testing.T) {
 	if entry.script != "scripts/verify/dashboard-metrics.sh" {
 		t.Errorf("dashboard-metrics subset script = %q, want %q", entry.script, "scripts/verify/dashboard-metrics.sh")
 	}
-	if entry.host != "static-contract-gates.yml" {
-		t.Errorf("dashboard-metrics subset host = %q, want %q", entry.host, "static-contract-gates.yml")
+	if entry.host != "ci.yml" {
+		t.Errorf("dashboard-metrics subset host = %q, want %q", entry.host, "ci.yml")
 	}
 }

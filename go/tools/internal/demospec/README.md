@@ -66,8 +66,7 @@ read path; it emits no metrics, spans, or logs.
   then reads the file with `os.ReadFile` (`#nosec G304` — the path is
   repo-owned, not external input).
 - `LoadManifest` validates shape only. Referential integrity — that every
-  `artifacts.cassettes[]` entry resolves to
-  `testdata/cassettes/<family>/supply-chain-demo.json`, every
+  `artifacts.cassettes[]` entry names a known collector cassette family, every
   `artifacts.repos[]` entry resolves to a directory under
   `tests/fixtures/ecosystems/`, every `kind: playbook` entry carries a
   non-blank ref with a live `surface.execute` target, and every

@@ -75,10 +75,8 @@ gates:
     blocking: true
     triggers:
       - ".github/workflows/docker-publish.yml"
-      - ".github/workflows/docker-publish-pr.yml"
-      - ".github/workflows/test.yml"
-      - ".github/workflows/security-scan.yml"
-      - ".github/workflows/static-contract-gates.yml"
+      - ".github/workflows/ci.yml"
+      - ".github/workflows/security.yml"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci/gates.d/**"
       - "scripts/ci/promote-moving-tags.sh"
@@ -89,7 +87,6 @@ gates:
       - "scripts/lib/common/docker-publish-pr-readonly.jq"
       - "scripts/lib/common/docker-publish-mirror-job-check.jq"
       - "scripts/tests/test-promote-moving-tags.sh"
-      - ".github/workflows/build.yml"
       - "scripts/ci/release-lib.sh"
       - "scripts/ci/release-stage-draft.sh"
       - "scripts/ci/release-publish.sh"
@@ -119,7 +116,7 @@ gates:
       command: "bash scripts/tests/test-verify-docker-publish-moving-tags.sh && bash scripts/tests/test-verify-docker-publish-pr-platforms.sh && bash scripts/tests/test-promote-moving-tags.sh && bash scripts/tests/test-publish-ci-image-mirrors.sh && bash scripts/tests/test-docker-publish-ci-mirror-mode.sh && python3 scripts/tests/test-release-draft-publish.py"
       pre_push: floor
     ci:
-      workflow: static-contract-gates.yml
+      workflow: ci.yml
       job: "Product Contract Gates"
     # verify-openapi.sh precedent: the check only reads workflow files with
     # bash/awk/sed/rg/yq/jq (all in the ci-tools image); nothing in its command
@@ -152,10 +149,6 @@ gates:
       - "scripts/lib/common/precommit-go-filecap.sh"
       - "scripts/dev/run-selected-gates.sh"
       - "scripts/install-local-binaries.sh"
-      - "scripts/lib/golden/corpus-host-helpers.sh"
-      - "scripts/lib/ifa/determinism-common.sh"
-      - "scripts/verify/ifa-dead-letter-determinism.sh"
-      - "scripts/verify/ifa-replay-drive.sh"
     self_test_triggers:
       - "scripts/lib/common/cgo-cflags.sh"
       - "scripts/lib/common/cgo-cflags-entrypoints.txt"
@@ -167,7 +160,7 @@ gates:
       pre_push: floor
       test_command: "bash scripts/tests/test-verify-cgo-cflags-guard.sh"
     ci:
-      workflow: contracts.yml
+      workflow: ci.yml
       job: "Agent hygiene gate"
     requirements: []
     ci_only_reason: ""
@@ -210,7 +203,7 @@ gates:
       pre_push: floor
       test_command: "python3 scripts/tests/test-verify-nornicdb-ci-off.py"
     ci:
-      workflow: contracts.yml
+      workflow: ci.yml
       job: "Agent hygiene gate"
     requirements: []
     ci_only_reason: ""

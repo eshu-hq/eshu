@@ -92,7 +92,7 @@ and the end-to-end matrix is their gate.
 
 ## Golden Corpus On Both Backends
 
-The B-7 golden corpus gate (`scripts/verify/golden-corpus-gate.sh`) runs the
+The B-7 golden corpus gate (`go/tools/cmd/eshu-e2e`) runs the
 real pipeline end to end and diffs the graph and every HTTP/MCP query shape
 against one snapshot, `testdata/golden/e2e-20repo-snapshot.json`. It runs once
 per backend: `corpus-gate (nornicdb)` and `corpus-gate (neo4j)` in

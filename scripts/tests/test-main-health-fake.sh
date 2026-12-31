@@ -30,7 +30,7 @@ NEXT="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 # --- fixture repo root: the source of truth the script must derive from ------
 policy_root="${work}/policy"
 mkdir -p "${policy_root}/.github/workflows" "${policy_root}/specs"
-cat >"${policy_root}/.github/workflows/health-alarms.yml" <<'YAML'
+cat >"${policy_root}/.github/workflows/maintenance.yml" <<'YAML'
 name: Health Alarms
 on:
   schedule:
@@ -215,7 +215,7 @@ ok() { "$@" && echo 0 || echo 1; }
 seed_empty_policy() {
 	empty_policy_root="${work}/empty-policy"
 	mkdir -p "${empty_policy_root}/.github/workflows" "${empty_policy_root}/specs"
-	printf 'name: Health Alarms\non:\n  schedule:\n    - cron: "*/15 * * * *"\nenv:\n  MAIN_HEALTH_WORKFLOWS: ""\n' >"${empty_policy_root}/.github/workflows/health-alarms.yml"
+	printf 'name: Health Alarms\non:\n  schedule:\n    - cron: "*/15 * * * *"\nenv:\n  MAIN_HEALTH_WORKFLOWS: ""\n' >"${empty_policy_root}/.github/workflows/maintenance.yml"
 	cp "${policy_root}/.github/workflows/required-gates.yml" "${policy_root}/.github/workflows/test.yml" "${empty_policy_root}/.github/workflows/"
 	cp "${policy_root}/specs/ci-gates.v1.yaml" "${empty_policy_root}/specs/ci-gates.v1.yaml"
 }

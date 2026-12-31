@@ -1,0 +1,26 @@
+# Frozen synchronize applicability for Benchmarks callable leaf.
+schema_version: 1
+workflows:
+- file: benchmarks.yml
+  name: Benchmarks
+  synchronize: true
+  paths:
+  - go/**
+  - scripts/run/go-benchmarks.sh
+  - scripts/verify/bench-regression.sh
+  - scripts/generate/refresh-bench-baseline.sh
+  - scripts/ci/install-apt-packages.sh
+  - scripts/ci/go-mod-download-retry.sh
+  - scripts/ci/go-install-retry.sh
+  - testdata/benchmarks/**
+  - .github/workflows/benchmarks.yml
+  - specs/ci/pr-workflows.d/benchmarks.yml
+  - '!**/*.md'
+  jobs:
+  - test-mirror
+  - bench-regression
+  - reducer-perf-gate
+  job_names:
+    test-mirror: bench script contract
+    bench-regression: bench regression (benchstat vs baseline)
+    reducer-perf-gate: reducer per-handler latency gate

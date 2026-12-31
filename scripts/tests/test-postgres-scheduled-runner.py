@@ -80,10 +80,10 @@ class ScheduledRunnerTest(unittest.TestCase):
                            .split("  jobs:\n", 1)[0])
         self.assertTrue(set(inventory).issubset(paths))
         self.assertIn("go/internal/storage/postgres/ack_supersession_assertions_test.go", paths)
-        self.assertNotIn("go/**", paths)
-        # Consolidated in live-postgres.yml (#13612): push starts only the
-        # migrations lane; verify_canonical_workflow pins every scheduled
-        # job to its schedule/dispatch/plan guard.
+        self.assertNotIn("**", paths)
+        sched_m = re.search(r"(?ms)^            scheduled:\n((?:              - [^\n]+\n)+)", workflow)
+        self.assertTrue(sched_m is not None and "'go/**'" not in sched_m.group(1))
+        # Consolidated in postgres-and-concurrency.yml: push starts only migrations.
         self.assertIn("  push:\n", workflow)
         self.assertNotIn("  merge_group:", workflow)
 
@@ -233,7 +233,7 @@ class ScheduledRunnerTest(unittest.TestCase):
             for old, new in (("  - main\n", "  - other\n"),
                              (f"  - {first_path}\n", ""),
                              (f"  - {ack_path}\n", ""),
-                             ("  paths:\n", "  paths:\n  - go/**\n")):
+                             ("  paths:\n", "  paths:\n  - **\n")):
                 with self.subTest(fragment=old):
                     fragment.write_text(source.replace(old, new, 1))
                     with self.assertRaisesRegex(ValueError, "PR paths or branches"):
@@ -278,7 +278,7 @@ class ScheduledRunnerTest(unittest.TestCase):
             action, storage = root / MODULE.BULK_ACTION, root / MODULE.STORAGE_ACTION
             original_action, original_storage = action.read_text(), storage.read_text()
             for old, new, error in (
-                ("ci-postgres-alpine@sha256:", "postgres:latest #", "pinned PostgreSQL"),
+                ("        image: ghcr.io/eshu-hq/ci-postgres-alpine@sha256:", "        image: postgres:latest #", "pinned PostgreSQL"),
                 ("35 4 * * *", "35 5 * * *", "cadence"),
                 ('-run "${selector}"', "-run '^(TestMissing)$'", "selector"),
                 ("--selector --group ack_family", "--selector --group readiness_a", "selector"),

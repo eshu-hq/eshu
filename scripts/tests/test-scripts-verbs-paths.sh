@@ -131,10 +131,6 @@ assert_exec_ref \
   source "${repo_root}/scripts/lib/common/rootfs-resolve.sh"
   declare -F resolve_in_rootfs >/dev/null
 ) || fail "rootfs-resolve.sh failed to load resolve_in_rootfs"
-(
-  source "${repo_root}/scripts/lib/ifa/fault-injection-documentation-ack-setup.sh"
-  declare -F ifa_documentation_validate_ack_identity >/dev/null
-) || fail "fault-injection-documentation-ack-setup.sh failed to load"
 
 # Hermetic CLI/startup probes for relocated verb scripts.
 tmp_dir="$(mktemp -d)"
@@ -154,23 +150,6 @@ bash "${repo_root}/scripts/verify/vulnerability-parity-fixtures.sh" >/dev/null \
   || fail "vulnerability-parity-fixtures.sh failed"
 bash "${repo_root}/scripts/verify/evidence-continuity.sh" >/dev/null \
   || fail "evidence-continuity.sh failed"
-
-bash_44=""
-for cand in "${BASH:-}" "$(command -v bash || true)" /opt/homebrew/bin/bash /usr/local/bin/bash; do
-  if [[ -n "${cand}" && -x "${cand}" ]] && "${cand}" -c '(( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4) ))' 2>/dev/null; then
-    bash_44="${cand}"
-    break
-  fi
-done
-if [[ -n "${bash_44}" ]]; then
-  PATH="$(dirname "${bash_44}"):${PATH}" ESHU_DEPLOY_CHECKOUT="${tmp_dir}" bash "${repo_root}/scripts/verify/ifa-dead-letter-determinism.sh" --help >/dev/null \
-    || fail "ifa-dead-letter-determinism.sh --help failed under ${bash_44}"
-else
-  rc=0
-  dld_out="$(ESHU_DEPLOY_CHECKOUT="${tmp_dir}" bash "${repo_root}/scripts/verify/ifa-dead-letter-determinism.sh" --help 2>&1)" || rc=$?
-  [[ "${rc}" -eq 3 && "${dld_out}" == *"requires bash >= 4.4"* ]] \
-    || fail "ifa-dead-letter-determinism.sh expected bash>=4.4 guard (rc=${rc})"
-fi
 
 ESHU_DEPLOY_CHECKOUT="${tmp_dir}" bash "${repo_root}/scripts/verify/read-api-latency-gate.sh" --help >/dev/null \
   || fail "read-api-latency-gate.sh --help failed"

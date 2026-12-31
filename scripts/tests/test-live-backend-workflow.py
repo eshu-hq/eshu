@@ -16,12 +16,13 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "lib"))
 
 from live_tests_proof_enum import LS_FILES_ARGS, is_proof_path  # noqa: E402
-WORKFLOW = ROOT / ".github/workflows/live-backend-tests.yml"
+WORKFLOW = ROOT / ".github/workflows/postgres-and-concurrency.yml"
 
 
 def step_script(name: str) -> str:
-    """Extract the production literal run block for the named step."""
-    tail = WORKFLOW.read_text().split(f"- name: {name}\n", 1)[1]
+    """Extract the production literal run block for the named step in live-backend."""
+    live_backend = WORKFLOW.read_text().split("\n  live-backend-static-mirror:\n", 1)[1]
+    tail = live_backend.split(f"- name: {name}\n", 1)[1]
     match = re.search(r"        run: \|\n((?:          [^\n]*\n)+)", tail)
     if match is None:
         raise ValueError(f"missing run block: {name}")
@@ -97,10 +98,6 @@ class FanInTest(unittest.TestCase):
                     "scripts/tests/test-reducer-contention-events.py",
                     "scripts/tests/test-reducer-contention-shard-cases.py",
                     "scripts/tests/test-reducer-contention-split-cases.py",
-                    "scripts/tests/test-ifa-scheduled-events.py",
-                    "scripts/tests/test-ifa-scheduled-manifest.py",
-                    "scripts/tests/test-ifa-scheduled-bundle.py",
-                    "scripts/tests/test-ifa-scheduled-ledger-policy.py",
                     "scripts/tests/test-delta-union-scheduled.py",
                     "scripts/tests/test-remote-e2e-hosted-compose-render.sh"]
         with tempfile.TemporaryDirectory() as name:
@@ -128,7 +125,7 @@ class FanInTest(unittest.TestCase):
     def test_static_mirror_runs_the_readiness_drift_gate(self) -> None:
         """The hosted mirror runs the drift gate and its self-test unguarded (#11816)."""
         source = WORKFLOW.read_text()
-        mirror = source.split("  static-mirror:\n", 1)[1].split("  live-backend-shards:\n", 1)[0]
+        mirror = source.split("  live-backend-static-mirror:\n", 1)[1].split("  live-backend-shards:\n", 1)[0]
         for name, command in (
                 ("Verify live-postgres readiness registration drift",
                  "bash scripts/verify/live-postgres-readiness-drift.sh"),
@@ -159,7 +156,7 @@ class FanInTest(unittest.TestCase):
         gate = registry.split("  - id: live-backend-static-mirror", 1)[1].split("\n  - id:", 1)[0]
         block = gate.split("    triggers:\n", 1)[1].split("    local:\n", 1)[0]
         triggers = re.findall(r'(?m)^      - "([^"]+)"$', block)
-        inventory = (ROOT / "specs/ci/pr-workflows.d/live-backend-tests.yml").read_text()
+        inventory = (ROOT / "specs/ci/pr-workflows.d/postgres-and-concurrency.yml").read_text()
         paths = re.findall(r"(?m)^  - (\S+)$", inventory.split("  paths:\n", 1)[1].split("\n  jobs:", 1)[0])
         for name, patterns in (("registry triggers", triggers), ("inventory paths", paths)):
             with self.subTest(source=name):
@@ -172,7 +169,7 @@ class FanInTest(unittest.TestCase):
         registry = (ROOT / "specs/ci/gates.d/gates-09.yaml").read_text()
         gate = registry.split("  - id: live-backend-static-mirror", 1)[1].split("\n  - id:", 1)[0]
         block = gate.split("    triggers:\n", 1)[1].split("    local:\n", 1)[0]
-        inventory = (ROOT / "specs/ci/pr-workflows.d/live-backend-tests.yml").read_text()
+        inventory = (ROOT / "specs/ci/pr-workflows.d/postgres-and-concurrency.yml").read_text()
         return {
             "registry triggers": re.findall(r'(?m)^      - "([^"]+)"$', block),
             "inventory paths": [p.strip("'\"") for p in re.findall(
@@ -205,12 +202,12 @@ class FanInTest(unittest.TestCase):
     def test_selection_wiring(self) -> None:
         """Skip runner allocation only for a legitimate idle selection."""
         source = WORKFLOW.read_text()
-        selected = "github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'live-backend-shards')"
+        selected = "(github.event_name != 'schedule') && (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'live-backend-shards'))"
         predicate = "${{ " + selected + " }}"
         matrix = source.split("  live-backend-shards:\n", 1)[1].split("  live-backend:\n", 1)[0]
-        aggregate = source.split("  live-backend:\n", 1)[1]
+        aggregate = source.split("  live-backend:\n", 1)[1].split("\n  tlc-self-test:\n", 1)[0]
         self.assertIn("    if: " + predicate + "\n", matrix)
-        self.assertIn("    if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'live-backend')) && (always()) }}\n", aggregate)
+        self.assertIn("    if: ${{ (github.event_name != 'schedule') && ((github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'live-backend')) && (always())) }}\n", aggregate)
         self.assertIn("    needs: [live-backend-shards]\n", aggregate)
         self.assertNotIn("queue-selection", aggregate)
 
@@ -242,8 +239,14 @@ class FanInTest(unittest.TestCase):
             subprocess.run(["git", "-C", str(root), "-c", "user.name=Fixture", "-c",
                             "user.email=fixture@example.invalid", "commit", "-q", "--allow-empty", "-m", "fixture"], check=True)
             head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
-            plan = subprocess.check_output(["bash", str(ROOT / "scripts/run/live-backend-tests.sh")],
-                                           env=dict(os.environ, ESHU_LIVE_RUNNER_SELFTEST="plan"), text=True)
+            deploy_dir = root / "deploy" / "compose"
+            deploy_dir.mkdir(parents=True)
+            (deploy_dir / "docker-compose.live-backend-neo4j.yml").write_text("services: {}\n")
+            plan = subprocess.check_output(
+                ["bash", str(ROOT / "scripts/run/live-backend-tests.sh")],
+                env=dict(os.environ, ESHU_LIVE_RUNNER_SELFTEST="plan", ESHU_DEPLOY_CHECKOUT=str(root / "deploy")),
+                text=True,
+            )
             plan_path = root / "full.plan"
             plan_path.write_text(plan)
             helper = ROOT / "scripts/lib/live_backend_shards.py"

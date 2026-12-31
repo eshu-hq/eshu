@@ -52,7 +52,7 @@ const (
 	gateRegistryPath = "specs/ci-gates.v1.yaml"
 	// gateWorkflowPath is the workflow whose "evidence" dorny filter selects
 	// this gate in CI.
-	gateWorkflowPath = ".github/workflows/static-contract-gates.yml"
+	gateWorkflowPath = ".github/workflows/ci.yml"
 )
 
 // validatorInput is one file family ValidateRepository reads whose edit could
@@ -338,14 +338,20 @@ func evidenceGateTriggers(repoRoot string) ([]string, error) {
 }
 
 // evidenceWorkflowFilter returns the workflow path-filter globs that select
-// the evidence-continuity gate in static-contract-gates.yml. When the workflow
-// uses a dorny/paths-filter step, it reads the "evidence" filter key and
-// rejects `predicate-quantifier: every` (because oneGlobMatchesAll proves
-// coverage only under ANY-pattern semantics). When the workflow runs its
-// product-contract checks serially without a dorny step, it falls back to
-// `on.push.paths`, failing loudly if neither path filter is present.
+// the evidence-continuity gate in ci.yml. When the workflow runs the product
+// contract gate on unfiltered pushes and selects it on pull requests via
+// pr-plan (which evaluates the registry triggers checked above), push coverage
+// is unfiltered ("**"). Otherwise, when the workflow uses a dorny/paths-filter
+// step, it reads the "evidence" filter key and rejects
+// `predicate-quantifier: every`. When the workflow runs serially without a
+// dorny step, it falls back to `on.push.paths`, failing loudly if none apply.
 func evidenceWorkflowFilter(repoRoot string) ([]string, error) {
 	workflowPath := filepath.Join(repoRoot, filepath.FromSlash(gateWorkflowPath))
+	if ok, err := workflowUsesPlannedUnfilteredPush(workflowPath); err != nil {
+		return nil, err
+	} else if ok {
+		return []string{"**"}, nil
+	}
 	filters, every, err := dorny.DornyFiltersFile(workflowPath)
 	if err != nil {
 		return nil, fmt.Errorf("workflow %s dorny filters: %w", workflowPath, err)
@@ -368,6 +374,46 @@ func evidenceWorkflowFilter(repoRoot string) ([]string, error) {
 		return nil, fmt.Errorf("workflow %s has neither a parsable dorny/paths-filter step nor on.push.paths; trigger coverage cannot be checked", workflowPath)
 	}
 	return pushPaths, nil
+}
+
+// workflowUsesPlannedUnfilteredPush reports whether the workflow runs the
+// evidence-continuity script inside a job selected on PRs by pr-plan while
+// triggering on unfiltered pushes (no on.push.paths narrowing).
+func workflowUsesPlannedUnfilteredPush(workflowPath string) (bool, error) {
+	raw, err := os.ReadFile(workflowPath) // #nosec G304 -- repo-confined workflow path.
+	if err != nil {
+		return false, fmt.Errorf("read workflow %s: %w", workflowPath, err)
+	}
+	var wf struct {
+		On struct {
+			Push *struct {
+				Paths []string `yaml:"paths"`
+			} `yaml:"push"`
+		} `yaml:"on"`
+		Jobs map[string]struct {
+			If    string `yaml:"if"`
+			Steps []struct {
+				Run string `yaml:"run"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(raw, &wf); err != nil {
+		return false, fmt.Errorf("parse workflow %s: %w", workflowPath, err)
+	}
+	if wf.On.Push == nil || len(wf.On.Push.Paths) > 0 {
+		return false, nil
+	}
+	for _, job := range wf.Jobs {
+		if !strings.Contains(job.If, "needs.pr-plan.outputs.jobs") {
+			continue
+		}
+		for _, step := range job.Steps {
+			if strings.Contains(step.Run, "scripts/verify/evidence-continuity.sh") {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 func workflowPushPaths(workflowPath string) ([]string, error) {

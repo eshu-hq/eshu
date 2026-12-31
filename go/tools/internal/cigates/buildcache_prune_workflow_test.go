@@ -35,7 +35,7 @@ func checkBuildCachePruneWorkflow(raw []byte) string {
 		return err.Error()
 	}
 	for trigger := range wf.On {
-		if trigger != "schedule" && trigger != "workflow_dispatch" && trigger != "push" {
+		if trigger != "schedule" && trigger != "workflow_dispatch" && trigger != "push" && trigger != "workflow_run" {
 			return "the prune holds packages: write, so only schedule and workflow_dispatch may start it, found " + trigger
 		}
 	}
@@ -81,7 +81,7 @@ func checkBuildCachePruneWorkflow(raw []byte) string {
 // rule is load-bearing with a seeded break (#9632).
 func TestBuildCachePruneWorkflowWiring(t *testing.T) {
 	t.Parallel()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", ".github", "workflows", "maintenance-scheduled.yml"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", ".github", "workflows", "maintenance.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}

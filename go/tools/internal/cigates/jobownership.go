@@ -153,7 +153,7 @@ func checkWorkflowJobOwnership(repoRoot string, reg *Registry, workflow string) 
 // misspelled caller, or undeclared leaf stays unowned.
 func callableCarrierOwned(repoRoot string, reg *Registry, workflow, key string, job ownershipJob) bool {
 	const localWorkflowPrefix = "./.github/workflows/"
-	if workflow != "test.yml" || job.Name != "" || !strings.HasPrefix(job.Uses, localWorkflowPrefix) {
+	if workflow != "ci.yml" || job.Name != "" || !strings.HasPrefix(job.Uses, localWorkflowPrefix) {
 		return false
 	}
 	file := strings.TrimPrefix(job.Uses, localWorkflowPrefix)

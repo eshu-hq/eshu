@@ -329,7 +329,7 @@ exemptions:
   # (go/internal/coordinator/planner/tempo) plans work without resolving
   # credentials or contacting Tempo, so no in-tree network boundary
   # remains for a fault scenario to bound. Baseline replay still covers
-  # the surface (testdata/cassettes/tempo/supply-chain-demo.json); fault
+  # the surface (go/internal/reducer/observability/coverage/correlation_attribute_shape_test.go); fault
   # proof for the collection boundary belongs to the satellite
   # repository. Remove this exemption only if an in-tree Tempo
   # collection boundary returns.
@@ -352,7 +352,7 @@ exemptions:
   # credentials or contacting the sources, so no in-tree network boundary
   # remains for a fault scenario to bound. Baseline replay still covers
   # the surface
-  # (testdata/cassettes/vulnerabilityintelligence/supply-chain-demo.json);
+  # (testdata/cassettes/vulnerabilityintelligence/vuln-collector-nvd.json);
   # fault proof for the collection boundary belongs to the satellite
   # repository. Remove this exemption only if an in-tree
   # vulnerability-intelligence collection boundary returns.
@@ -375,7 +375,7 @@ exemptions:
   # (go/internal/coordinator/sbom) plans work without resolving
   # credentials or contacting the sources, so no in-tree network boundary
   # remains for a fault scenario to bound. Baseline replay still covers
-  # the surface (testdata/cassettes/sbomattestation/supply-chain-demo.json);
+  # the surface (go/internal/projector/sbom/attachment_intents_test.go);
   # fault proof for the collection boundary belongs to the satellite
   # repository. Remove this exemption only if an in-tree SBOM attestation
   # collection boundary returns.
@@ -398,7 +398,7 @@ exemptions:
   # credentials or contacting the registries, so no in-tree network
   # boundary remains for a fault scenario to bound. Baseline replay still
   # covers the surface
-  # (testdata/cassettes/ociregistry/supply-chain-demo.json); fault proof
+  # (go/internal/projector/canonical/oci_registry_cassette_test.go); fault proof
   # for the collection boundary belongs to the satellite repository.
   # Remove this exemption only if an in-tree OCI registry collection
   # boundary returns.
@@ -421,7 +421,7 @@ exemptions:
   # resolving credentials or contacting the registries, so no in-tree
   # network boundary remains for a fault scenario to bound. Baseline
   # replay still covers the surface
-  # (testdata/cassettes/packageregistry/supply-chain-demo.json); fault
+  # (go/internal/projector/canonical/package_registry_cassette_test.go); fault
   # proof for the collection boundary belongs to the satellite
   # repository. Remove this exemption only if an in-tree package-registry
   # collection boundary returns.
@@ -444,7 +444,7 @@ exemptions:
   # credentials or contacting the provider, so no in-tree network
   # boundary remains for a fault scenario to bound. Baseline replay still
   # covers the surface
-  # (testdata/cassettes/securityalerts/supply-chain-demo.json); fault
+  # (go/internal/reducer/security_alert_scoped_npm_test.go); fault
   # proof for the collection boundary belongs to the satellite
   # repository. Remove this exemption only if an in-tree security-alert
   # collection boundary returns.

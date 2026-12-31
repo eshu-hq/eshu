@@ -17,7 +17,7 @@ import (
 
 func TestReadinessDynamicMatrixContract(t *testing.T) {
 	root := filepath.Join("..", "..", "..", "..")
-	data, err := os.ReadFile(filepath.Join(root, ".github/workflows/live-postgres.yml"))
+	data, err := os.ReadFile(filepath.Join(root, ".github/workflows/postgres-and-concurrency.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}

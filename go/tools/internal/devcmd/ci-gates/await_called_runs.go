@@ -119,7 +119,7 @@ func newestBuildTestRun(ctx context.Context, runner ghRunner, repo string, pr in
 	var branch string
 	for _, page := range pages {
 		for _, run := range page.WorkflowRuns {
-			if run.Name != "Build Test" || run.Path != ".github/workflows/test.yml" ||
+			if run.Name != "CI" || run.Path != ".github/workflows/ci.yml" ||
 				run.Event != eventPullRequest || run.HeadSHA != headSHA {
 				continue
 			}
@@ -199,7 +199,7 @@ func classifyCalledJobs(pages []calledJobPage, id int64, attempt int, branch, he
 			if strings.EqualFold(job.Status, "completed") {
 				state = job.Conclusion
 			}
-			check := checkRollup{Name: job.Name, State: strings.ToUpper(state), Bucket: checkRunBucket(job.Status, job.Conclusion), Workflow: "Build Test", Event: eventPullRequest, RunID: id, HeadSHA: headSHA, HeadBranch: branch}
+			check := checkRollup{Name: job.Name, State: strings.ToUpper(state), Bucket: checkRunBucket(job.Status, job.Conclusion), Workflow: "CI", Event: eventPullRequest, RunID: id, HeadSHA: headSHA, HeadBranch: branch}
 			if prior, duplicate := names[job.Name]; duplicate {
 				checks[prior].State, checks[prior].Bucket = "AMBIGUOUS", "fail"
 				continue
@@ -229,7 +229,7 @@ func readPRChecksWithCalled(ctx context.Context, runner ghRunner, repo string, p
 	for _, gate := range required {
 		alias := calledCheckName(gate.WorkflowFile, gate.Job)
 		for _, check := range rollup {
-			if alias != "" && check.Workflow == "Build Test" && check.Name == alias && check.Event == eventPullRequest {
+			if alias != "" && check.Workflow == "CI" && check.Name == alias && check.Event == eventPullRequest {
 				aliasSeen = true
 			}
 		}
@@ -243,7 +243,7 @@ func readPRChecksWithCalled(ctx context.Context, runner ghRunner, repo string, p
 	}
 	filtered := make([]checkRollup, 0, len(rollup)+len(current))
 	for _, check := range rollup {
-		if check.Workflow == "Build Test" && strings.HasPrefix(check.Name, "call-") && strings.Contains(check.Name, " / ") {
+		if check.Workflow == "CI" && strings.HasPrefix(check.Name, "call-") && strings.Contains(check.Name, " / ") {
 			continue
 		}
 		filtered = append(filtered, check)
@@ -259,7 +259,7 @@ func readPRChecksWithCalled(ctx context.Context, runner ghRunner, repo string, p
 		}
 		wasSeen, nowSeen := false, false
 		for _, check := range rollup {
-			if check.Workflow == "Build Test" && check.Name == alias {
+			if check.Workflow == "CI" && check.Name == alias {
 				wasSeen = true
 			}
 		}
@@ -269,7 +269,7 @@ func readPRChecksWithCalled(ctx context.Context, runner ghRunner, repo string, p
 			}
 		}
 		if wasSeen && !nowSeen {
-			filtered = append(filtered, checkRollup{Name: alias, State: "PENDING", Bucket: "pending", Workflow: "Build Test", Event: eventPullRequest, HeadSHA: headSHA})
+			filtered = append(filtered, checkRollup{Name: alias, State: "PENDING", Bucket: "pending", Workflow: "CI", Event: eventPullRequest, HeadSHA: headSHA})
 		}
 	}
 	return filtered, nil

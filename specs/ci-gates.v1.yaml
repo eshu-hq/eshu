@@ -16,12 +16,12 @@ version: v1
 # validation skips the trusted publisher checks.
 required_status_checks:
   - context: go-core-complete
-    workflow: test.yml
+    workflow: ci.yml
     job: go-core-complete
     integration_id: 15368
     aggregates_blocking_gates: false
   - context: go-race-complete
-    workflow: test.yml
+    workflow: ci.yml
     job: go-race-complete
     integration_id: 15368
     aggregates_blocking_gates: false
@@ -43,7 +43,6 @@ gate_fragments:
   - ci/gates.d/gates-10.yaml
   - ci/gates.d/gates-11.yaml
   - ci/gates.d/gates-12.yaml
-  - ci/gates.d/gates-13.yaml
   - ci/gates.d/gates-14.yaml
   - ci/gates.d/gates-16.yaml
   - ci/gates.d/gates-15.yaml
@@ -98,15 +97,7 @@ hygiene_hooks:
 # release, scheduled-refresh, on-demand, or bot workflows). Each must exist on
 # disk; the drift check fails on a stale entry or an unregistered workflow.
 non_gate_workflows:
-  - file: required-gates.yml
-    reason: "scheduled/manual live-ruleset audit (verify-live-ruleset), retained per #10977: named consumer is the Main Health watcher, which reads its newest completed scheduled run and fails closed without it; the workflow_run fan-in and aggregate publisher were deleted in #10584, never a PR gate"
-  - file: health-alarms.yml
-    reason: "post-merge watchers on main (15m main-health schedule, Build Test workflow_run dirgate alarm, manual dispatch); their scripts are gated by main-health-watcher and dirgate-main-alarm, the workflow itself is not a PR gate"
-  - file: bench.yml
+  - file: benchmarks.yml
     reason: "advisory perf benchmark + regression (BENCH_REGRESSION_ENFORCE=false); not a credential-free local-parity gate"
-  - file: build.yml
-    reason: "release-binary build/publish; PR compile coverage is the go-build gate via test.yml"
-  - file: deploy-root-docs.yml
-    reason: "docs site deploy, not a PR gate"
-  - file: reducer-contention-gate.yml
-    reason: "Nightly/manual deep PostgreSQL reducer contention & supply-chain proofs; moved off per-PR and per-push main runs"
+  - file: docs.yml
+    reason: "docs site verification and deployment workflow (PR docs hygiene is enforced via ci.yml and docs.yml)"

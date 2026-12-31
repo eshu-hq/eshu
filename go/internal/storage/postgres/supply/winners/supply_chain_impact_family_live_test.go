@@ -93,7 +93,7 @@ func (f *impactFamily) seed() {
 	f.t.Helper()
 	committer := pgingestion.NewIngestionStore(postgres.SQLDB{DB: f.db})
 	for _, relative := range impactdigest.Cassettes {
-		path, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "..", "..", "testdata", "cassettes", relative))
+		path, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "testutil", "impactdigest", "testdata", relative))
 		if err != nil {
 			f.t.Fatalf("resolve cassette %s: %v", relative, err)
 		}

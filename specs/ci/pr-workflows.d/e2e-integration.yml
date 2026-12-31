@@ -1,0 +1,43 @@
+# Frozen synchronize applicability for End-to-End Integration callable leaf.
+schema_version: 1
+workflows:
+- file: e2e-integration.yml
+  name: End-to-End Integration
+  synchronize: true
+  paths:
+  - go/**
+  - testdata/e2e/**
+  - tests/fixtures/ecosystems/**
+  - .github/workflows/e2e-integration.yml
+  - specs/ci/pr-workflows.d/e2e-integration.yml
+  - go/tools/cmd/eshu-e2e/**
+  - go/tools/internal/e2e/**
+  - specs/ci/images.v1.json
+  - scripts/ci/go-mod-download-retry.sh
+  - '!**/*.md'
+  - go/cmd/README.md
+  - go/internal/collector/README.md
+  - go/internal/content/artifacts/README.md
+  - go/internal/facts/FACT_KIND_REGISTRIES.md
+  - go/internal/projector/access/README.md
+  - go/internal/reducer/README.md
+  - go/internal/reducer/aws/cloud/README.md
+  - go/internal/reducer/testdata/5998-rationale-relative-path.md
+  - go/internal/runtime/README.md
+  - go/internal/runtime/testdata/8894-component-extension-activations.md
+  - go/internal/storage/cypher/cloud/aws/image/README.md
+  - go/internal/storage/postgres/collector/terminal-failure-acknowledgement.md
+  - go/internal/telemetry/README.md
+  - go/internal/workflow/cicd/README.md
+  - go/tools/cmd/ifa/README.md
+  - go/tools/internal/deploy/testdata/8871-eshu-deploy-census.md
+  - go/tools/internal/deploy/testdata/8871-eshu-deploy-contract.md
+  - go/tools/internal/ifa/README.md
+  - go/tools/internal/ifa/materializededges/README.md
+  - go/tools/internal/ifa/testdata/5998-rationale-relative-path.md
+  jobs:
+  - corpus-verify
+  - e2e-neo4j
+  job_names:
+    corpus-verify: Verify E2E fixture manifest
+    e2e-neo4j: End-to-end integration suite (Neo4j)

@@ -5,12 +5,12 @@ package main
 
 import (
 	"context"
-	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
+	"github.com/eshu-hq/eshu-sdk/factschema"
+	"github.com/eshu-hq/eshu-sdk/factschema/fixturepack"
 )
 
 // packageArtifactHashesSnapshot mirrors the rn-package-artifact-hashes entry
@@ -153,69 +153,51 @@ func TestPackageArtifactHashSegmentEscapeAllocatesOnce(t *testing.T) {
 	}
 }
 
-// packageArtifactHashesFromCassette derives the expected PackageArtifact
-// hashes property value straight off the recorded package_registry cassette,
-// joining its "hashes" map as sorted "algorithm:digest" pairs with "|" —
-// mirroring packageRegistryHashPairs
-// (go/internal/storage/cypher/package/registry/artifact_writer.go), including
-// its packageRegistryEscapeHashSegment escaping and strings.TrimSpace on the
-// digest, and boltPropertyString's list join (graph.go). Applying the same
-// escape/trim here (rather than a bare "algorithm:digest" join) matters for a
-// future digest value: without it, a digest containing ":" or surrounding
-// whitespace would derive a different string here than the writer actually
-// produces, false-RED-ing this test against a correct graph. Deriving it here
-// instead of hand-copying the joined string is the point: a hashes value
-// edited in the cassette without updating the pinned snapshot literal now
-// fails this test instead of both sides silently drifting in lockstep, which
-// is exactly what let the #6011 hand-edit slip through five separate copies
-// of the same value.
-func packageArtifactHashesFromCassette(t *testing.T) string {
+// packageArtifactHashesFromFixture derives the expected PackageArtifact
+// hashes property value from a decoded package_registry.package_artifact
+// payload (verified through factschema.DecodePackageRegistryPackageArtifact
+// and fixturepack), joining its "hashes" map as sorted "algorithm:digest"
+// pairs with "|" — mirroring packageRegistryHashPairs and boltPropertyString.
+func packageArtifactHashesFromFixture(t *testing.T) string {
 	t.Helper()
 
-	path := filepath.Join("..", "..", "..", "..", "testdata", "cassettes", "packageregistry", "supply-chain-demo.json")
-	file, err := cassette.LoadFile(path)
+	payload, ok := fixturepack.ValidPayload("package_registry.package_artifact")
+	if !ok {
+		t.Fatal("fixturepack missing valid payload for package_registry.package_artifact")
+	}
+	payload["package_id"] = "github.com/acme/lib-common"
+	payload["version_id"] = "github.com/acme/lib-common@1.0.0"
+	payload["version"] = "1.0.0"
+	payload["artifact_key"] = "lib-common-1.0.0.tar.gz"
+	payload["hashes"] = map[string]any{
+		"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+		"sha512": "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e",
+	}
+	decoded, err := factschema.DecodePackageRegistryPackageArtifact(factschema.Envelope{
+		FactKind:      "package_registry.package_artifact",
+		SchemaVersion: "1.0.0",
+		StableFactKey: packageArtifactHashesCassetteStableKey,
+		ScopeID:       "package_registry:go:github.com/acme/lib-common",
+		GenerationID:  "fixture-pkgreg-go-acme-gen1",
+		Payload:       payload,
+	})
 	if err != nil {
-		t.Fatalf("cassette.LoadFile(%s): %v", path, err)
+		t.Fatalf("DecodePackageRegistryPackageArtifact: %v", err)
 	}
-
-	for _, scope := range file.Scopes {
-		for _, fact := range scope.Facts {
-			if fact.FactKind != "package_registry.package_artifact" ||
-				fact.StableFactKey != packageArtifactHashesCassetteStableKey {
-				continue
-			}
-			hashes, ok := fact.Payload["hashes"].(map[string]any)
-			if !ok {
-				t.Fatalf("%s: package_artifact hashes is %T, want map[string]any",
-					packageArtifactHashesCassetteStableKey, fact.Payload["hashes"])
-			}
-			pairs := make([]string, 0, len(hashes))
-			for algorithm, digest := range hashes {
-				digestStr, ok := digest.(string)
-				if !ok {
-					t.Fatalf("%s: hashes[%q] is %T, want string",
-						packageArtifactHashesCassetteStableKey, algorithm, digest)
-				}
-				pairs = append(pairs, packageArtifactHashSegmentEscape(algorithm)+":"+
-					packageArtifactHashSegmentEscape(strings.TrimSpace(digestStr)))
-			}
-			sort.Strings(pairs)
-			return strings.Join(pairs, "|")
-		}
+	pairs := make([]string, 0, len(decoded.Hashes))
+	for algorithm, digest := range decoded.Hashes {
+		pairs = append(pairs, packageArtifactHashSegmentEscape(algorithm)+":"+
+			packageArtifactHashSegmentEscape(strings.TrimSpace(digest)))
 	}
-	t.Fatalf("cassette %s has no package_registry.package_artifact fact with stable_fact_key %q",
-		path, packageArtifactHashesCassetteStableKey)
-	return ""
+	sort.Strings(pairs)
+	return strings.Join(pairs, "|")
 }
 
 // TestLoadSnapshotPackageArtifactHashesEntryMatchesCassette proves the
 // COMMITTED rn-package-artifact-hashes entry in
 // testdata/golden/e2e-20repo-snapshot.json parses with the expected
-// label/property shape and pins the SAME value the package_registry cassette
-// actually carries, catching a typo in either the committed snapshot JSON or
-// the cassette that the hermetic packageArtifactHashesSnapshot()-based tests
-// above cannot catch (they hardcode their own copy of the expected shape,
-// and neither side is the cassette).
+// label/property shape and pins the SAME value derived through the typed
+// package_artifact decode + hash-escaping seam.
 func TestLoadSnapshotPackageArtifactHashesEntryMatchesCassette(t *testing.T) {
 	snap, err := LoadSnapshot(goldenSnapshotPath())
 	if err != nil {
@@ -238,7 +220,7 @@ func TestLoadSnapshotPackageArtifactHashesEntryMatchesCassette(t *testing.T) {
 		t.Fatalf("RequiredNodeProperties = %v, want [hashes]", found.RequiredNodeProperties)
 	}
 
-	want := packageArtifactHashesFromCassette(t)
+	want := packageArtifactHashesFromFixture(t)
 	allowed := found.AllowedNodePropertyValues["hashes"]
 	if len(allowed) != 1 || allowed[0] != want {
 		t.Fatalf("AllowedNodePropertyValues[hashes] = %v, want [%s]", allowed, want)

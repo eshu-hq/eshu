@@ -33,43 +33,45 @@ class DeltaUnionScheduledTest(unittest.TestCase):
         workflow = (ROOT / self.guard.WORKFLOW).read_text()
         dependency = "      - 'scripts/ci/go-mod-download-retry.sh'\n"
         self.assertIn(dependency, workflow)
+        delta_marker = "\n  delta-union:\n"
+        delta_idx = workflow.index(delta_marker)
+        head, tail = workflow[:delta_idx], workflow[delta_idx:]
         changes = {
             "missing_module_prewarm_route": workflow.replace(dependency, "", 1),
-            "missing_internal_dependency_route": workflow.replace(
-                "      - 'go/internal/**'\n", "", 1),
+            "missing_schedule_cron": workflow.replace("    - cron: '20 5 * * *'\n", "", 1),
             "missing_root": workflow.replace("  schedule:\n", "  inactive_schedule:\n", 1),
-            "disabled_job": workflow.replace("    runs-on: ubuntu-24.04", "    if: false\n    runs-on: ubuntu-24.04", 1),
+            "disabled_job": head + tail.replace(self.guard.EXPECTED_JOB_IF, "    if: false", 1),
             "root_shell_override": workflow.replace(
                 "\npermissions:\n", "\ndefaults:\n  run:\n    shell: echo {0}\n\npermissions:\n", 1),
-            "job_shell_override": workflow.replace(
+            "job_shell_override": head + tail.replace(
                 "    services:\n", "    defaults:\n      run:\n        shell: echo {0}\n    services:\n", 1),
-            "step_shell_override": workflow.replace(
+            "step_shell_override": head + tail.replace(
                 "        working-directory: go\n", "        shell: echo {0}\n        working-directory: go\n", 1),
-            "checkout_ref_override": workflow.replace(
+            "checkout_ref_override": head + tail.replace(
                 "          persist-credentials: false\n",
                 "          persist-credentials: false\n          ref: main\n", 1),
-            "unknown_service_environment": workflow.replace(
+            "unknown_service_environment": head + tail.replace(
                 "          NEO4J_AUTH: none\n",
                 "          NEO4J_AUTH: none\n          NEO4J_dbms_security_auth__enabled: false\n", 1),
-            "disabled_step": workflow.replace("      - name: Run delta union proofs", "      - name: Run delta union proofs\n        if: false", 1),
-            "suppressed_failure": workflow.replace("      - name: Run delta union proofs", "      - name: Run delta union proofs\n        continue-on-error: true", 1),
-            "early_exit": workflow.replace("          set -euo pipefail\n", "          set -euo pipefail\n          exit 0\n", 1),
-            "contract_early_exit": workflow.replace(
+            "disabled_step": head + tail.replace("      - name: Run delta union proofs", "      - name: Run delta union proofs\n        if: false", 1),
+            "suppressed_failure": head + tail.replace("      - name: Run delta union proofs", "      - name: Run delta union proofs\n        continue-on-error: true", 1),
+            "early_exit": head + tail.replace("          set -euo pipefail\n", "          set -euo pipefail\n          exit 0\n", 1),
+            "contract_early_exit": head + tail.replace(
                 "          python3 scripts/tests/test-delta-union-scheduled.py\n",
                 "          exit 0\n          python3 scripts/tests/test-delta-union-scheduled.py\n", 1),
-            "metadata_early_exit": workflow.replace(
+            "metadata_early_exit": head + tail.replace(
                 "          {\n            printf 'checkout_sha=",
                 "          exit 0\n          {\n            printf 'checkout_sha=", 1),
-            "missing_backend_version": workflow.replace(
+            "missing_backend_version": head + tail.replace(
                 "          neo_version=\"$(docker exec '${{ job.services.neo4j.id }}' cypher-shell",
                 "          neo_version=\"$(printf skipped # docker exec '${{ job.services.neo4j.id }}' cypher-shell", 1),
-            "bad_postgres_pin": workflow.replace("ci-postgres-bookworm@sha256:", "ci-postgres-alpine@sha256:", 1),
-            "bad_neo4j_pin": workflow.replace("ghcr.io/eshu-hq/ci-neo4j-community@sha256:", "neo4j:latest@sha256:", 1),
-            "missing_selector": workflow.replace("TestDeltaUnionBaseMissingRefusesWithoutPartialLive", "TestUnrelatedProof", 1),
-            "missing_event_verifier": workflow.replace("--events \"${RUNNER_TEMP}/delta-union.jsonl\"", "--events wrong.jsonl", 1),
+            "bad_postgres_pin": head + tail.replace("ci-postgres-bookworm@sha256:", "ci-postgres-alpine@sha256:", 1),
+            "bad_neo4j_pin": head + tail.replace("ghcr.io/eshu-hq/ci-neo4j-community@sha256:", "neo4j:latest@sha256:", 1),
+            "missing_selector": head + tail.replace("TestDeltaUnionBaseMissingRefusesWithoutPartialLive", "TestUnrelatedProof", 1),
+            "missing_event_verifier": head + tail.replace("--events \"${RUNNER_TEMP}/delta-union.jsonl\"", "--events wrong.jsonl", 1),
         }
         expected_errors = {
-            "missing_internal_dependency_route": "scoped PR dependency route changed",
+            "missing_module_prewarm_route": "scoped PR dependency route changed",
             "root_shell_override": "non-fail-closed workflow key",
             "job_shell_override": "non-fail-closed workflow key",
             "step_shell_override": "non-fail-closed workflow key",
@@ -86,8 +88,12 @@ class DeltaUnionScheduledTest(unittest.TestCase):
 
     def test_production_dependencies_trigger_pr_proof(self) -> None:
         """Direct Go imports must select the proof on scoped PR changes."""
-        workflow = (ROOT / self.guard.WORKFLOW).read_text()
-        paths = re.findall(r"(?m)^      - '([^']+)'$", workflow.partition("\njobs:\n")[0])
+        fragment = (ROOT / "specs/ci/pr-workflows.d/postgres-and-concurrency.yml").read_text()
+        paths = [
+            p.strip("'\"") for p in re.findall(
+                r"(?m)^  - (\S+)$", fragment.split("  paths:\n", 1)[1].split("\n  jobs:", 1)[0]
+            )
+        ]
         registry = (ROOT / "specs/ci/gates.d/gates-10.yaml").read_text()
         gate = registry.split("  - id: delta-union-scheduled\n", 1)[1].split("\n  - id: ", 1)[0]
         triggers = re.findall(r'(?m)^      - "([^"]+)"$', gate)

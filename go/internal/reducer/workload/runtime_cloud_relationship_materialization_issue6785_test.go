@@ -12,9 +12,7 @@ import (
 
 // TestExtractWorkloadCloudRelationshipRowsPromotesIssue6785DeployableSourceRoleFixture
 // proves the extractor's contribution to #6785's golden-corpus USES gap: the
-// awscloud cassette's two deployable-source-app-role aws_iam_role facts
-// (added alongside the CAN_PERFORM fixture in
-// testdata/cassettes/awscloud/supply-chain-demo.json -- one anchored prod,
+// two deployable-source-app-role aws_iam_role facts (one anchored prod,
 // one anchored stage, so mcp:compare_environments still reads the role as
 // identically present in both deployable-source environments) carry exactly
 // the payload shape ExtractWorkloadCloudRelationshipRows requires -- a

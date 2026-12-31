@@ -67,7 +67,7 @@ def write_sample(root: Path, run_id: int, sha: str,
     (directory / "run.json").write_text(json.dumps({
         "id": run_id, "head_sha": sha, "head_branch": "main", "event": "push",
         "status": "completed", "conclusion": "success",
-        "path": ".github/workflows/live-postgres.yml", "run_attempt": 1,
+        "path": ".github/workflows/postgres-and-concurrency.yml", "run_attempt": 1,
         "repository": {"full_name": "eshu-hq/eshu"},
         "head_repository": {"full_name": "eshu-hq/eshu"},
     }))

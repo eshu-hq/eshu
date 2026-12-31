@@ -9,6 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa/familyodu"
+	synthgcp "github.com/eshu-hq/eshu/go/tools/internal/synth/gcp"
 )
 
 func loadCassetteEnvelopes(t *testing.T, path string) []facts.Envelope {
@@ -28,7 +29,6 @@ func TestIFALiveMatrixGenerationIDsAreUniqueAcrossScopes(t *testing.T) {
 	t.Parallel()
 	repoRoot := repoRootDir(t)
 	fixturePaths := []string{
-		"testdata/cassettes/gcpcloud/supply-chain-demo.json",
 		"testdata/cassettes/sqlrelationships/ifa-sql-family.json",
 		"testdata/cassettes/sqlrelationships/ifa-sql-family-delta.json",
 		CodeCallFamilyCassettePath,
@@ -58,14 +58,13 @@ func TestIFALiveMatrixGenerationIDsAreUniqueAcrossScopes(t *testing.T) {
 	}
 
 	generationScopes := map[string]string{}
-	for _, fixturePath := range fixturePaths {
-		envelopes := loadCassetteEnvelopes(t, filepath.Join(repoRoot, fixturePath))
+	checkEnvelopes := func(label string, envelopes []facts.Envelope) {
 		if len(envelopes) == 0 {
-			t.Fatalf("live cassette %q contains no facts", fixturePath)
+			t.Fatalf("live fixture %q contains no facts", label)
 		}
 		for _, envelope := range envelopes {
 			if envelope.ScopeID == "" || envelope.GenerationID == "" {
-				t.Fatalf("live cassette %q contains a blank scope/generation coordinate", fixturePath)
+				t.Fatalf("live fixture %q contains a blank scope/generation coordinate", label)
 			}
 			if priorScope, exists := generationScopes[envelope.GenerationID]; exists && priorScope != envelope.ScopeID {
 				t.Fatalf("live generation ID %q belongs to both %q and %q; ingestion_scopes_active_generation_idx permits only one active scope",
@@ -73,5 +72,15 @@ func TestIFALiveMatrixGenerationIDsAreUniqueAcrossScopes(t *testing.T) {
 			}
 			generationScopes[envelope.GenerationID] = envelope.ScopeID
 		}
+	}
+
+	gcpEnvelopes, err := synthgcp.DemoOrgFactEnvelopes(synthgcp.DefaultDemoOrgProfile())
+	if err != nil {
+		t.Fatalf("synth/gcp.DemoOrgFactEnvelopes: %v", err)
+	}
+	checkEnvelopes("synth/gcp:demo-org", gcpEnvelopes)
+
+	for _, fixturePath := range fixturePaths {
+		checkEnvelopes(fixturePath, loadCassetteEnvelopes(t, filepath.Join(repoRoot, fixturePath)))
 	}
 }

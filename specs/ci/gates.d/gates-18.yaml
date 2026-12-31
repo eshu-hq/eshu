@@ -22,7 +22,7 @@ gates:
       pre_push: floor
       test_command: "bash scripts/tests/test-verify-agent-text-regrowth.sh"
     ci:
-      workflow: contracts.yml
+      workflow: ci.yml
       job: "Agent hygiene gate"
     requirements: []
     ci_only_reason: ""
@@ -50,7 +50,7 @@ gates:
       pre_push: floor
       test_command: "python3 scripts/tests/test-audit-agents-invariants.py"
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: "verify-contracts"
     requirements:
       - go
@@ -74,7 +74,7 @@ gates:
       pre_push: floor
       test_command: ""
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: "verify-contracts"
     requirements:
       - go

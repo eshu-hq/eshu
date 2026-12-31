@@ -91,7 +91,7 @@ func ownCacheTag(step readinessStep) string {
 // cache-from line must hold exactly one ref (cacheExportRE, cacheFromLineRE),
 // so a prefix, a suffix, a shared static tag, another target's tag, or a
 // second ref in the same value fails (#9632).
-func checkDockerCacheTag(step readinessStep) string {
+func checkDockerCacheToTag(step readinessStep) string {
 	own := ownCacheTag(step)
 	match := dockerCacheToExportRE.FindStringSubmatch(stripExpression(step.With["cache-to"]))
 	if match == nil {
@@ -104,6 +104,11 @@ func checkDockerCacheTag(step readinessStep) string {
 	if ref := cacheExportRE.FindStringSubmatch(export); ref == nil || ref[1] != own {
 		return "cache-to must use one fixed tag per target, exactly one ref and exactly " + own + ", then only ,mode=max (#9632)"
 	}
+	return ""
+}
+
+func checkDockerCacheFromTag(step readinessStep) string {
+	own := ownCacheTag(step)
 	owned := false
 	for _, line := range strings.Split(step.With["cache-from"], "\n") {
 		line = strings.TrimSpace(line)
@@ -200,12 +205,21 @@ func checkDockerCache(jobs map[string]readinessJob) string {
 				continue
 			}
 			builds++
-			for _, check := range []string{
-				checkDockerCacheTo(step.With["cache-to"]),
+			checks := []string{
 				checkDockerCacheFrom(step.With["cache-from"]),
-				checkDockerCacheTag(step),
+				checkDockerCacheFromTag(step),
 				checkDockerBuildSecrets(step),
-			} {
+			}
+			// Read-only PR builds (push: false with no cache-to) never write
+			// cache entries; every push-capable or cache-exporting build still
+			// enforces the push-only cache-to and tag rules.
+			if step.With["push"] != "false" || step.With["cache-to"] != "" {
+				checks = append([]string{
+					checkDockerCacheTo(step.With["cache-to"]),
+					checkDockerCacheToTag(step),
+				}, checks...)
+			}
+			for _, check := range checks {
 				if check != "" {
 					return name + " " + step.Name + ": " + check
 				}

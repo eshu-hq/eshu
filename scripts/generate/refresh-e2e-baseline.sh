@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# refresh-e2e-baseline.sh — recapture the B-11 (#3804) per-phase wall-clock
-# baseline by running the B-7 golden corpus gate and folding the observed
-# per-phase seconds into testdata/golden/e2e-baseline.json.
+# refresh-e2e-baseline.sh — recapture the end-to-end per-phase wall-clock
+# baseline by running the Go-native eshu-e2e integration suite and folding the
+# observed per-phase seconds into testdata/golden/e2e-baseline.json.
 #
 # Run this on the enforcement host (consistent hardware) when an intentional perf
 # change alters a phase's timing, or when seeding the baseline for a new host.
@@ -11,7 +11,7 @@
 # a recapture. Review the resulting diff before committing — a baseline bump is a
 # reviewed claim that the new timing is the expected normal.
 #
-# Requires Docker + jq + rg and the gate env (same as verify/golden-corpus-gate.sh).
+# Requires Docker + Go + jq + rg.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -29,11 +29,12 @@ command -v rg >/dev/null 2>&1 || die "missing required tool: rg"
 log_out="$(mktemp)"
 trap 'rm -f "${log_out}"' EXIT
 
-printf 'refresh-e2e-baseline: running the golden corpus gate to capture per-phase timings...\n' >&2
-ESHU_GRAPH_BACKEND="${ESHU_GRAPH_BACKEND:-neo4j}" \
-	ESHU_NEO4J_PASSWORD="${ESHU_NEO4J_PASSWORD:-change-me}" \
-	ESHU_POSTGRES_PASSWORD="${ESHU_POSTGRES_PASSWORD:-change-me}" \
-	bash "${repo_root}/scripts/verify/golden-corpus-gate.sh" 2>&1 | tee "${log_out}"
+printf 'refresh-e2e-baseline: running eshu-e2e to capture per-phase timings...\n' >&2
+(
+	cd "${repo_root}/go/tools" &&
+		ESHU_GRAPH_BACKEND="${ESHU_GRAPH_BACKEND:-neo4j}" \
+			go run ./cmd/eshu-e2e
+) 2>&1 | tee "${log_out}"
 
 # The gate logs one line: "per-phase timings: {json}". Take the last occurrence.
 timings_json="$(rg -o 'per-phase timings: (\{.*\})' -r '$1' "${log_out}" | tail -1 || true)"

@@ -1,10 +1,10 @@
 # Ifá fault-injection cell catalog
 
-Every cell `scripts/verify/ifa-fault-injection.sh` dispatches, in dispatch order.
+Every cell `go/tools/cmd/eshu-conformance (fault-injection)` dispatches, in dispatch order.
 
 This lived as a comment block inside that script until the script reached its 500-line cap and
 a three-entry correction could not be added without breaking it. It is prose — nothing parses
-it — but it drifts silently, so `scripts/tests/test-verify-ifa-fault-injection.sh` asserts that the
+it — but it drifts silently, so `go test ./cmd/eshu-conformance/... ./internal/conformance/...` asserts that the
 number of entries here equals the number of `ifa_fault_shard_run` dispatches in the gate AND that
 the numbered titles match the dispatch order entry for entry. Add a cell, add its entry in
 dispatch position, or that check reds.
@@ -79,7 +79,7 @@ than there are entries here.
 11. delta-retract (#5544)                  -- drive the committed
    generation-2 SQL and rationale cassettes through
    ifa_det_run_sql_delta_live, the same
-   helper scripts/verify/ifa-determinism.sh calls, so the two gates cannot
+   helper go/tools/cmd/eshu-conformance (determinism) calls, so the two gates cannot
    drift on what a correctly-landed delta means. SQL and rationale
    generation 1 are asserted to have materialized BEFORE generation 2 is
    driven, otherwise "the retract removed it" and "it never arrived" are
@@ -115,7 +115,7 @@ than there are entries here.
 16. baseline-deployable-unit (#5993) -- a FAMILY-SCOPED fault-free
    baseline, not a recovery cell: deployable_unit_edges materializes
    nothing without a bootstrap-index maintenance pass this gate's other
-   cells never run (see scripts/lib/ifa/deployable-unit-live.sh's header),
+   cells never run (see go/tools/internal/conformance/runner/fault_injection.go's header),
    so the shared cell 1 baseline's digest has zero deployable_unit_edges
    materialization by construction and cannot serve cells 17-18 below.
 17. kill-worker-after-claim-deployable-unit (#5993) -- mirrors cells 6-7,
@@ -252,7 +252,7 @@ than there are entries here.
 ## In-process families (not dispatched by the Compose gate)
 
 These are not numbered cells: they run in process against a disposable Postgres in the CI live job and the
-coordinator's slots, so `scripts/tests/test-verify-ifa-fault-injection.sh` does not count them.
+coordinator's slots, so `go test ./cmd/eshu-conformance/... ./internal/conformance/...` does not count them.
 
 - **impact family (#10880 PR-C2).** The supply-chain impact domain writes no graph, so the graph-dump digest of
   the Compose cells cannot see it. A cassette-driven family runs the real replay driver, the projector queue's own

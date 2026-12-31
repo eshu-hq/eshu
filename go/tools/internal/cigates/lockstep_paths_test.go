@@ -67,7 +67,6 @@ var probePaths = []string{
 	"go/internal/storage/postgres/README.md",
 	"go/internal/telemetry/README.md",
 	"scripts/README.md",
-	"scripts/lib/ifa_scheduled_inventory.json",
 }
 
 // allowedUnresolvedReads classifies test read sites the scanner cannot
@@ -84,6 +83,10 @@ var allowedUnresolvedReads = map[string]string{
 	"go/internal/app/reducer/graph/neo4j_wiring_test.go|sourcePath":                                                                             "sibling .go source read (code)",
 	"go/tools/cmd/replay-coverage-gate/report_lockstep_test.go|specs/generated/replay-coverage-report.json":                                     "committed C-7 JSON report under specs/, joined under repoRootFromTest; the bare filename cannot resolve caller-relative, and the file itself is a lockstep manifest entry",
 	"go/tools/internal/cigates/queue_selection_workflow_test.go|path":                                                                           ".github/workflows file (code, not docs-set)",
+	"go/tools/internal/cigates/gocache_wiring_test.go|path":                                                                                     ".github/workflows file (code, not docs-set)",
+	"go/tools/internal/cigates/required_test.go|workflowPath":                                                                                   ".github/workflows file (code, not docs-set)",
+	"go/tools/internal/cigates/static_workflow_test.go|path":                                                                                    ".github/workflows file (code, not docs-set)",
+	"go/internal/storage/postgres/supply/winners/supply_chain_impact_gate_enrollment_test.go|workflowPath":                                      "repo-root .github workflow read via CWD-relative join (code, never docs-set)",
 	"go/internal/collector/extensionhost/awscarry/ssm_host_test.go|path":                                                                        "pinned eshu-sdk/factschema schema/<kind>.v1.schema.json resolved via go list -m (code, not docs-set)",
 	"go/internal/collector/extensionhost/process_posture_test.go|path":                                                                          "testdata parity cassette via filepath.Join (code)",
 	"go/internal/content/policy/pure_go_core_boundary_test.go|goModPath":                                                                        "go/go.mod module manifest (code, never docs-set)",
@@ -94,8 +97,6 @@ var allowedUnresolvedReads = map[string]string{
 	"go/internal/collector/scannercomponent/satellite_seed_test.go|manifestPath":                                                                "sibling manifest.yaml joined under a globbed seed.go directory in go/cmd (code, not docs-set)",
 	"go/tools/internal/deploy/extraction_contract_test.go|helm/eshu/values.schema.json":                                                         "deploy asset read from the pinned eshu-deploy checkout via ESHU_DEPLOY_CHECKOUT (#8871 in-tree removal)",
 	"go/internal/correlation/drift/tfconfigstate/fixture_corpus_test.go|path":                                                                   "param-dir helper; callers pass testdata corpus dirs (code)",
-	"go/tools/internal/demospec/manifest_test.go|cassettePath":                                                                                  "testdata/cassettes tree (code)",
-	"go/tools/internal/demospec/manifest_test.go|supply-chain-demo.json":                                                                        "testdata cassette filename joined under a repo fixture root (code)",
 	"go/internal/env/registry/coverage_test.go|path":                                                                                            "go source scan list in coreScanFiles (code)",
 	"go/tools/internal/ifa/materializededges/family_count_test.go|path":                                                                         "go source claim files, lockstep_test.go and materialized_edge_families.go (code)",
 	"go/tools/internal/ifa/materializededges/ledger_halves_test.go|path":                                                                        "specs dir passed as a helper param (code, not docs-set)",

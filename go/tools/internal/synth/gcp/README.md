@@ -51,17 +51,13 @@ for `github.com/acme/lib-common`, so later synthetic families can share the same
 join keys instead of inventing a second fake org.
 
 `GenerateDemoOrgCassette(DefaultDemoOrgProfile())` returns canonical cassette
-bytes plus the repository-relative manifest-layout path
-`testdata/cassettes/gcpcloud/supply-chain-demo.json`.
-`WriteDemoOrgCassette(repoRoot, DefaultDemoOrgProfile())` is the regeneration
-entry point for the first generated family: it writes those bytes under
-`testdata/generated-cassettes/gcpcloud/supply-chain-demo.json`, while preserving
-the committed golden-corpus path as `GeneratedCassette.ManifestPath`. Replacing
-the committed `testdata/cassettes/gcpcloud/supply-chain-demo.json` artifact is
-only valid under the operator-gated golden-corpus swap test, because the demo
-answers depend on projected graph truth, not only cassette shape. The entry
-point is Go, not a shell generator script, so the `generate-*.sh` / `lib/` /
-`test-generate-*.sh` pattern is intentionally not introduced for this issue.
+bytes plus the repository-relative manifest-layout path for the `gcpcloud`
+family. `WriteDemoOrgCassette(repoRoot, DefaultDemoOrgProfile())` is the
+regeneration entry point for the first generated family: it writes those bytes
+under `testdata/generated-cassettes/`, while keeping `GeneratedCassette.ManifestPath`
+separate from the generated output path. The entry point is Go, not a shell
+generator script, so the `generate-*.sh` / `lib/` / `test-generate-*.sh`
+pattern is intentionally not introduced for this issue.
 
 ## Fact-envelope replay helper
 
@@ -108,12 +104,12 @@ marshal -> `replay.Canonicalize` -> `cassette.ParseAndValidate` sequence
 
 Why this exists: the Ifá P3 determinism matrix
 (`scripts/verify/ifa-determinism.sh`) drives a cassette through
-`ifa drive -workers N` for N in {1, 2, 4}, but the recorded demo-org cassette
-(`testdata/cassettes/gcpcloud/supply-chain-demo.json`) has exactly one scope
-and one generation — `concurrentreplay.Driver` has exactly one work unit for
-ANY worker count to drain, so N never changes commit interleaving and the
-matrix proves repeatability, not a worker matrix. `GenerateMultiScope` gives
-the driver K genuinely independent work units to fan out across.
+`ifa drive -workers N` for N in {1, 2, 4}, but a single-scope demo-org GCP
+cassette has exactly one scope and one generation — `concurrentreplay.Driver`
+has exactly one work unit for ANY worker count to drain, so N never changes
+commit interleaving and the matrix proves repeatability, not a worker matrix.
+`GenerateMultiScope` gives the driver K genuinely independent work units to fan
+out across.
 
 **Disjointness is the correctness constraint, not a nice-to-have.** The
 reducer's CloudResource node uid keys on `full_resource_name` (folded together
@@ -155,9 +151,10 @@ case: a payload missing a schema-required field fails conformance with
 ## Parity check (maintainer-run, not CI)
 
 `TestParitySyntheticVsRecordedGCPShape` (`parity_test.go`) compares this
-generator's fact-kind and asset-type shape against the recorded GCP cassette
-(`testdata/cassettes/gcpcloud/supply-chain-demo.json`). It is **skipped by
-default and in CI**; a maintainer runs it locally with:
+generator's fact-kind and asset-type shape against an operator-supplied
+recorded GCP cassette (`ESHU_SYNTH_GCP_RECORDED_CASSETTE`) or the deterministic
+`GenerateDemoOrgCassette` output and `factschema/fixturepack` contract. It is
+**skipped by default and in CI**; a maintainer runs it locally with:
 
 ```bash
 ESHU_SYNTH_GCP_PARITY=1 go test ./internal/synth/gcp/... -run TestParitySyntheticVsRecordedGCPShape -v
@@ -174,8 +171,8 @@ the real extractor registry changes.
 
 ## What it does not do
 
-- No network access, no filesystem reads outside the parity check's own
-  `testdata/cassettes/gcpcloud/supply-chain-demo.json` load, and no
+- No network access, no filesystem reads outside an operator-supplied
+  `ESHU_SYNTH_GCP_RECORDED_CASSETTE` path in the parity check, and no
   credential of any kind.
 - No redaction step: nothing sensitive is ever produced.
 - Does not import any collector

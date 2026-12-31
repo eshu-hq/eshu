@@ -1,0 +1,16 @@
+# Frozen synchronize applicability for Docs callable leaf.
+schema_version: 1
+workflows:
+- file: docs.yml
+  name: Docs
+  synchronize: true
+  paths:
+  - docs/**
+  - .github/workflows/docs.yml
+  - specs/ci/pr-workflows.d/docs.yml
+  - '!**/*.md'
+  - README.md
+  jobs:
+  - build-docs
+  - deploy-docs
+  - deploy-cloudflare-pages

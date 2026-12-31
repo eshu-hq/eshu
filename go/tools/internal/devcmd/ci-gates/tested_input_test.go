@@ -17,7 +17,7 @@ const (
 )
 
 func testedRunJSON(head, refs string, attempt int) string {
-	return `{"id":101,"name":"Build Test","path":".github/workflows/test.yml","repository":{"full_name":"eshu-hq/eshu"},"event":"pull_request","status":"completed","conclusion":"success","head_sha":"` + head + `","run_attempt":` + strconv.Itoa(attempt) + `,"pull_requests":[{"number":42}],"referenced_workflows":` + refs + `}`
+	return `{"id":101,"name":"CI","path":".github/workflows/ci.yml","repository":{"full_name":"eshu-hq/eshu"},"event":"pull_request","status":"completed","conclusion":"success","head_sha":"` + head + `","run_attempt":` + strconv.Itoa(attempt) + `,"pull_requests":[{"number":42}],"referenced_workflows":` + refs + `}`
 }
 
 func testedRefsJSON(merge string) string {

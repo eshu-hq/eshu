@@ -148,10 +148,9 @@ func TestJenkinsSiblingSeedB7FixtureAdmitsDeployableConfigWorkload(t *testing.T)
 }
 
 // TestB7SeedAvoidsLegacyAnchoredWorkloadNames guards the #8574 regression:
-// the B-7 awscloud cassette anchors cloud resources to the legacy handle
-// workload:deployable-source (testdata/cassettes/awscloud/supply-chain-demo.json),
-// which the #5385 handle ladder resolves by name uniqueness and fails closed
-// when ambiguous. Seeding a second deployable-source workload in another B-7
+// legacy cloud-resource fixtures anchor resources to the legacy handle
+// workload:deployable-source, which the #5385 handle ladder resolves by name
+// uniqueness and fails closed when ambiguous. Seeding a second deployable-source workload in another B-7
 // repo zeroed every USES edge (rc-175, edge_count_USES), the value-flow cloud
 // sink self-loop (sl-value-flow-cloud-sink), and 409'd trace-deployment-chain
 // on both backends. No staged B-7 fixture outside the deployable-source repo

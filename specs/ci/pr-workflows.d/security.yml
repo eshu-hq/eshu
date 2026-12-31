@@ -1,0 +1,20 @@
+# Frozen synchronize applicability for Security callable leaf.
+schema_version: 1
+workflows:
+- file: security.yml
+  name: Security
+  synchronize: true
+  paths:
+  - '**'
+  jobs:
+  - changes
+  - trivy-fs
+  - trivy-image
+  - govulncheck
+  - gosec
+  job_names:
+    changes: Detect code changes
+    trivy-fs: Trivy filesystem scan (vuln + secret + config)
+    trivy-image: Trivy image scan
+    govulncheck: govulncheck (Go vulnerability database)
+    gosec: gosec (Go static analysis)

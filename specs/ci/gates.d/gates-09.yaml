@@ -19,10 +19,9 @@ gates:
       - "scripts/lib/live_tests_legacy_policy.py"
       - "scripts/lib/live_tests_proof_dsn.py"
       - "scripts/lib/live_tests_proof_enum.py"
-      - "scripts/lib/golden_corpus_identity.py"
       - "scripts/lib/live_postgres_migrations.py"
       - "scripts/tests/test-delta-union-scheduled.py"
-      - ".github/workflows/delta-union-scheduled.yml"
+      - ".github/workflows/postgres-and-concurrency.yml"
       - "scripts/tests/suites/test-live-tests-registry.py"
       - "scripts/tests/suites/test-live-tests-proof-enum.py"
       - "scripts/lib/live_postgres_readiness_inventory*.py"
@@ -40,7 +39,6 @@ gates:
       - "scripts/lib/live_postgres_readiness_events.py"
       - "scripts/lib/live_postgres_readiness_results.py"
       - "scripts/lib/common/live-postgres-readiness-env.sh"
-      - ".github/workflows/live-postgres.yml"
       - "scripts/lib/live_postgres_readiness_weights_delta_cases.py"
       - "scripts/tests/test-live-postgres-readiness-shards.py"
       - "scripts/lib/live_postgres_readiness_balance_cases.py"
@@ -61,7 +59,6 @@ gates:
       - "scripts/run/live-backend-tests.sh"
       - "scripts/tests/suites/test-run-live-backend-tests.sh"
       - "scripts/lib/ci_image_pins.py"
-      - "scripts/tests/test-ci-image-compose-golden-order.sh"
       - "specs/ci/images.v1.json"
       - "scripts/verify/live-tests-ledger.sh"
       - "scripts/tests/suites/test-verify-live-tests-ledger.sh"
@@ -84,7 +81,7 @@ gates:
       - "scripts/lib/reducer_contention_shards.py"
       - "scripts/lib/reducer_contention_inventory.json"
       - "scripts/verify/backend-conformance-live.sh"
-      - ".github/workflows/e2e-tests.yml"
+      - ".github/workflows/e2e-integration.yml"
       - "scripts/tests/test-reducer-contention-events.py"
       - "scripts/tests/test-reducer-contention-ledger-policy.py"
       - "scripts/tests/test-reducer-contention-shard-cases.py"
@@ -115,29 +112,16 @@ gates:
       - "scripts/tests/test-postgres-scheduled-runner.py"
       - "scripts/tests/test-postgres-scheduled-workflow.py"
       - "scripts/tests/test-postgres-scheduled-ledger-policy.py"
-      - "scripts/lib/ifa_scheduled_*"
-      - "scripts/tests/test-ifa-scheduled-*"
-      - "scripts/lib/ifa_scheduled_events.py"
-      - "scripts/lib/ifa_scheduled_inventory.json"
-      - "scripts/lib/ifa_scheduled_manifest.py"
-      - "scripts/tests/test-ifa-scheduled-manifest.py"
-      - "scripts/lib/ifa_scheduled_bundle.py"
-      - "scripts/tests/test-ifa-scheduled-bundle.py"
-      - "scripts/tests/test-ifa-scheduled-events.py"
-      - "scripts/tests/test-ifa-scheduled-ledger-policy.py"
-      - "scripts/run/ifa-scheduled-proofs.sh"
-      - ".github/workflows/ifa-proofs.yml"
-      - ".github/workflows/reducer-contention-gate.yml"
+      - ".github/workflows/conformance-suite.yml"
       - "scripts/lib/common/live-gate-lock.sh"
       - "scripts/ci/install-apt-packages.sh"
       - "scripts/ci/go-mod-download-retry.sh"
       - "scripts/tests/test-remote-e2e-hosted-compose-render.sh"
-      - ".github/workflows/live-backend-tests.yml"
     local:
       command: "bash scripts/verify/live-tests-ledger.sh"
-      test_command: "bash scripts/verify/live-postgres-readiness-drift.sh && bash scripts/tests/test-verify-live-postgres-readiness-drift.sh && bash scripts/tests/test-generate-live-postgres-readiness.sh && python3 scripts/tests/test-live-postgres-readiness-child-env.py && python3 scripts/tests/test-live-postgres-readiness-gen-fragments.py && python3 scripts/tests/test-live-postgres-readiness-gen-render.py && python3 scripts/tests/test-live-postgres-readiness-gen-scan.py && python3 scripts/tests/test-live-postgres-readiness-shards.py -k WorkflowWiringTest && bash scripts/tests/suites/test-verify-live-tests-ledger.sh && bash scripts/tests/suites/test-run-live-backend-tests.sh && python3 scripts/tests/test-live-backend-shards.py && python3 scripts/tests/test-live-backend-lifecycle.py && python3 scripts/tests/test-live-backend-workflow.py && python3 scripts/tests/test-postgres-scheduled-bulk.py && python3 scripts/tests/test-postgres-scheduled-contract.py && python3 scripts/tests/test-postgres-scheduled-workflow.py && python3 scripts/tests/test-postgres-scheduled-preambles.py && python3 scripts/tests/test-postgres-scheduled-runner.py && python3 scripts/tests/test-postgres-scheduled-matrix.py && python3 scripts/tests/test-postgres-scheduled-fragments.py && python3 scripts/tests/test-postgres-scheduled-ledger-policy.py && python3 scripts/tests/test-reducer-contention-events.py && python3 scripts/tests/test-reducer-contention-shard-cases.py && python3 scripts/tests/test-reducer-contention-split-cases.py && python3 scripts/tests/test-ifa-scheduled-events.py && python3 scripts/tests/test-ifa-scheduled-manifest.py && python3 scripts/tests/test-ifa-scheduled-bundle.py && python3 scripts/tests/test-ifa-scheduled-ledger-policy.py && python3 scripts/tests/test-delta-union-scheduled.py && bash scripts/tests/test-remote-e2e-hosted-compose-render.sh"
+      test_command: "bash scripts/verify/live-postgres-readiness-drift.sh && bash scripts/tests/test-verify-live-postgres-readiness-drift.sh && bash scripts/tests/test-generate-live-postgres-readiness.sh && python3 scripts/tests/test-live-postgres-readiness-child-env.py && python3 scripts/tests/test-live-postgres-readiness-gen-fragments.py && python3 scripts/tests/test-live-postgres-readiness-gen-render.py && python3 scripts/tests/test-live-postgres-readiness-gen-scan.py && python3 scripts/tests/test-live-postgres-readiness-shards.py -k WorkflowWiringTest && bash scripts/tests/suites/test-verify-live-tests-ledger.sh && bash scripts/tests/suites/test-run-live-backend-tests.sh && python3 scripts/tests/test-live-backend-shards.py && python3 scripts/tests/test-live-backend-lifecycle.py && python3 scripts/tests/test-live-backend-workflow.py && python3 scripts/tests/test-postgres-scheduled-bulk.py && python3 scripts/tests/test-postgres-scheduled-contract.py && python3 scripts/tests/test-postgres-scheduled-workflow.py && python3 scripts/tests/test-postgres-scheduled-preambles.py && python3 scripts/tests/test-postgres-scheduled-runner.py && python3 scripts/tests/test-postgres-scheduled-matrix.py && python3 scripts/tests/test-postgres-scheduled-fragments.py && python3 scripts/tests/test-postgres-scheduled-ledger-policy.py && python3 scripts/tests/test-reducer-contention-events.py && python3 scripts/tests/test-reducer-contention-shard-cases.py && python3 scripts/tests/test-reducer-contention-split-cases.py && python3 scripts/tests/test-delta-union-scheduled.py && bash scripts/tests/test-remote-e2e-hosted-compose-render.sh"
     ci:
-      workflow: live-backend-tests.yml
+      workflow: postgres-and-concurrency.yml
       job: "static-mirror (ledger and runner probes)"
     requirements: []
     ci_only_reason: ""
@@ -168,13 +152,12 @@ gates:
       - "scripts/tests/test-run-live-postgres-migrations.sh"
       - "scripts/tests/testdata/live-postgres-migrations-fake-docker.sh"
       - "scripts/tests/testdata/live-postgres-migrations-fake-go.sh"
-      - ".github/workflows/live-postgres.yml"
-      - ".github/workflows/required-gates.yml"
+      - ".github/workflows/postgres-and-concurrency.yml"
     local:
       command: "bash scripts/tests/test-run-live-postgres-migrations.sh"
       test_command: "python3 scripts/tests/test-live-postgres-migrations.py"
     ci:
-      workflow: live-postgres.yml
+      workflow: postgres-and-concurrency.yml
       job: "live-postgres-migrations (postgres18)"
       check_names:
         - "live-postgres-migrations (postgres18)"
@@ -231,7 +214,7 @@ gates:
       - "scripts/lib/common/go-test-run-guard.sh"
       - "scripts/tests/test-verify-replay-coverage-gate-fake-go.sh"
       - "scripts/ci/go-mod-download-retry.sh"
-      - ".github/workflows/golden-corpus-gate.yml"
+      - ".github/workflows/e2e-integration.yml"
     self_test_triggers:
       - "go/tools/cmd/replay-coverage-gate/**"
       - "go/tools/internal/replaycoverage/**"
@@ -245,7 +228,7 @@ gates:
       pre_push: floor
       test_command: "cd go/tools && go test ./cmd/replay-coverage-gate -run TestReplayCoverageMirrorContract -count=1"
     ci:
-      workflow: replay.yml
+      workflow: ci.yml
       job: "coverage-gate (blocking)"
     requirements:
       - go

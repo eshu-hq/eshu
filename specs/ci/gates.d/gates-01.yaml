@@ -27,7 +27,7 @@ gates:
       pre_push_reason: "Measured across 56 local pre-push runs (p50 14s, 693s total): pre-push.sh step (c) already runs changed-package gofumpt, and test.yml/go-core enforces whole-module formatting."
       test_command: ""
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: "go-core"
     requirements:
       - go
@@ -83,7 +83,7 @@ gates:
       # plus the plugin analysistest suites.
       test_command: "bash scripts/tests/test-precommit-go-cgo-cflags.sh && bash scripts/tests/test-precommit-go-nested-module.sh && bash scripts/tests/test-golangci-eshu-analyzers.sh --skip-tree && cd tools/golangci-lint-eshu && env -u GOROOT go test -count=1 ."
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: "go-core"
     requirements:
       - go
@@ -127,7 +127,7 @@ gates:
       pre_push: floor
       test_command: "bash scripts/tests/test-exported-doc-comments.sh"
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: "go-core"
     requirements:
       - go
@@ -159,7 +159,7 @@ gates:
       pre_push: floor
       test_command: "bash scripts/tests/test-verify-gate-fix-hints.sh"
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: "go-core"
     # Pure bash plus rg, like the telemetry-coverage ratchet: no Go toolchain
     # invocation anywhere in the chain.
@@ -179,7 +179,7 @@ gates:
       command: "cd go && go build ./..."
       test_command: ""
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: "go-core"
     requirements:
       - go
@@ -200,7 +200,7 @@ gates:
       pre_push_reason: "Measured across 56 local pre-push runs (p50 26s, 1,138s total): pre-push.sh steps (c) and (c2) already run changed-package go vet and whole-module merge-tree go vet, and test.yml/go-core enforces whole-module vet."
       test_command: ""
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: "go-core"
     requirements:
       - go
@@ -270,7 +270,7 @@ gates:
       # two bash variants still mirror that plugin.
       test_command: "bash scripts/tests/test-precommit-go-filecap.sh && cd tools/golangci-lint-filelength && env -u GOROOT go test -count=1 ."
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: "go-core"
     requirements:
       - go
@@ -308,7 +308,7 @@ gates:
       pre_push: floor
       test_command: "cd go/tools && env -u GOROOT go test -count=1 ./internal/devcmd/dirgate/"
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       # A dedicated job that needs only pr-plan, selected on every change
       # through the "**" trigger above. markdown-file-cap and scripts-file-cap are
       # path-scoped because their verdicts depend only on files under their
@@ -331,7 +331,7 @@ gates:
     triggers:
       - "go/**/*.md"
       - "docs/**/*.md"
-      - ".github/workflows/test.yml"
+      - ".github/workflows/ci.yml"
       - ".pre-commit-config.yaml"
       - "scripts/ci/install-apt-packages.sh"
       - "specs/ci-gates.v1.yaml"
@@ -348,7 +348,7 @@ gates:
       - "scripts/tests/test-merge-ref-fixture.sh"
       - "scripts/lib/common/gate-fix-hint.sh"
     self_test_triggers:
-      - ".github/workflows/test.yml"
+      - ".github/workflows/ci.yml"
       - "scripts/verify/markdown-line-cap.sh"
       - "scripts/tests/test-verify-markdown-line-cap.sh"
       - "scripts/lib/common/*markdown-line-cap*"
@@ -358,7 +358,7 @@ gates:
       pre_push: floor
       test_command: "bash scripts/tests/test-verify-markdown-line-cap.sh"
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: "markdown-file-cap"
     # No `go` requirement, unlike go-file-cap and go-dir-gate: this gate is
     # pure bash plus `git ls-files`. The Go cap needs a toolchain because its
@@ -379,7 +379,7 @@ gates:
       - "scripts/**"
       - "scripts/**/*.md"
       - "scripts/**/*.json"
-      - ".github/workflows/test.yml"
+      - ".github/workflows/ci.yml"
       - ".pre-commit-config.yaml"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci/gates.d/**"
@@ -389,7 +389,7 @@ gates:
       - "scripts/tests/test-verify-tooling-line-cap-*"
       - "scripts/tests/test-merge-ref-fixture.sh"
     self_test_triggers:
-      - ".github/workflows/test.yml"
+      - ".github/workflows/ci.yml"
       - "scripts/verify/tooling-line-cap.sh"
       - "scripts/tests/test-verify-tooling-line-cap.sh"
       - "scripts/lib/common/tooling-line-cap-*"
@@ -400,7 +400,7 @@ gates:
       pre_push: floor
       test_command: "bash scripts/tests/test-verify-tooling-line-cap.sh"
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: "scripts-file-cap"
     # Pure bash plus git and awk, like markdown-file-cap: no Go toolchain.
     requirements: []
@@ -427,7 +427,7 @@ gates:
       pre_push: floor
       test_command: "bash scripts/tests/test-verify-package-docs.sh"
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: "verify-contracts"
     requirements:
       - go
@@ -459,7 +459,7 @@ gates:
       pre_push: floor
       test_command: "bash scripts/tests/test-verify-migration-immutability.sh"
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: "verify-contracts"
     requirements: []
     ci_only_reason: ""
@@ -485,7 +485,7 @@ gates:
       pre_push: floor
       test_command: "bash scripts/tests/test-verify-gitignore-rg-parity.sh"
     ci:
-      workflow: contracts.yml
+      workflow: ci.yml
       job: "Agent hygiene gate"
     requirements: []
     ci_only_reason: ""

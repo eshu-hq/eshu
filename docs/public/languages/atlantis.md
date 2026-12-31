@@ -21,7 +21,7 @@ special-cased inside the HCL parser.
 - Integration validation: golden-corpus gate asserts the `AtlantisProject`
   and `AtlantisWorkflow` nodes (required node labels) plus the `MANAGES` (`rc-5`),
   `ATLANTIS_DEPENDS_ON` (`rc-6`), and `USES_WORKFLOW` (`rc-7`) governance edges
-  (`scripts/verify/golden-corpus-gate.sh`)
+  (`go/tools/cmd/eshu-e2e`)
 
 ## Capability Checklist
 | Capability | ID | Status | Extracted Bucket/Key | Required Fields | Graph Surface | Unit Coverage | Integration Coverage | Rationale |

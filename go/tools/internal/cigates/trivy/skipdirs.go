@@ -26,7 +26,7 @@ const (
 	trivySkipDirsSpecPath   = "specs/baselines/trivy-skip-dirs.txt"
 	trivySkipDirsHelperPath = "scripts/lib/common/trivy-skip-dirs.sh"
 	trivyLocalScriptPath    = "scripts/dev/trivy-fs-local.sh"
-	trivyCIWorkflowPath     = ".github/workflows/security-scan.yml"
+	trivyCIWorkflowPath     = ".github/workflows/security.yml"
 	trivyCIJobKey           = "trivy-fs"
 	trivyActionUsesPrefix   = "aquasecurity/trivy-action"
 )

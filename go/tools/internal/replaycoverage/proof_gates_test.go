@@ -36,7 +36,7 @@ func TestValidateRequiredProofGatesRejectsUnknownManifestGate(t *testing.T) {
 		Surface:      "collector:aws",
 		Scenario:     ScenarioCassette,
 		ScenarioType: ScenarioTypeBaseline,
-		Ref:          "testdata/cassettes/awscloud/supply-chain-demo.json",
+		Ref:          "testdata/cassettes/vulnerabilityintelligence/vuln-collector-nvd.json",
 		ProofGate:    "typo-gate",
 	}}}
 	registry := replayProofRegistry(replayProofGate("golden-corpus-gate", "bash scripts/verify/golden-corpus-gate.sh", "golden-corpus-gate.yml"))
@@ -55,7 +55,7 @@ func TestValidateRequiredProofGatesRejectsGateWithoutRunnableLocalCommand(t *tes
 		Surface:      "collector:aws",
 		Scenario:     ScenarioCassette,
 		ScenarioType: ScenarioTypeBaseline,
-		Ref:          "testdata/cassettes/awscloud/supply-chain-demo.json",
+		Ref:          "testdata/cassettes/vulnerabilityintelligence/vuln-collector-nvd.json",
 		ProofGate:    "golden-corpus-gate",
 	}}}
 	registry := replayProofRegistry(replayProofGate("golden-corpus-gate", "", "golden-corpus-gate.yml"))
@@ -74,7 +74,7 @@ func TestValidateRequiredProofGatesRejectsAdvisoryGate(t *testing.T) {
 		Surface:      "collector:aws",
 		Scenario:     ScenarioCassette,
 		ScenarioType: ScenarioTypeBaseline,
-		Ref:          "testdata/cassettes/awscloud/supply-chain-demo.json",
+		Ref:          "testdata/cassettes/vulnerabilityintelligence/vuln-collector-nvd.json",
 		ProofGate:    "advisory-coverage-report",
 	}}}
 	gate := replayProofGate("advisory-coverage-report", "bash scripts/verify-code-coverage-report.sh", "code-coverage-report.yml")

@@ -214,4 +214,11 @@ for tok in "Ifá" "IFA" "Epic 4172" "PR#1234" "eshu-hq/eshu#13676" "fixed in #12
   run_diff_case "public doc rejects ${tok} (--diff)" 1 "${d}" --diff
 done
 
+# 10. Workflow top-level name rejects bare Ifa/Ifá after Wave 2 workflow consolidation (RED).
+wf_ifa_dir="$(init_repo "wf-ifa")"
+printf 'name: Ifa Proofs\non: [push]\n' >"${wf_ifa_dir}/.github/workflows/conformance.yml"
+git -C "${wf_ifa_dir}" add . && git -C "${wf_ifa_dir}" commit -q -m "seed workflow Ifa name"
+run_case "workflow name rejects bare Ifa (--all)" 1 "${wf_ifa_dir}" --all
+run_diff_case "workflow name rejects bare Ifa (--diff)" 1 "${wf_ifa_dir}" --diff
+
 printf 'test-verify-public-hygiene: all %d cases passed\n' "$pass_count"

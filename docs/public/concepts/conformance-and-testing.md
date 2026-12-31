@@ -126,7 +126,7 @@ Postgres and Neo4j instances using production seams:
 
 ### Layer 4: End-to-End Integration Suite
 
-The End-to-End Integration Suite (`scripts/verify/golden-corpus-gate.sh`) runs
+The End-to-End Integration Suite (`go/tools/cmd/eshu-e2e`) runs
 the full assembled pipeline — Postgres, Neo4j, `bootstrap-index`, ingester,
 reducer, pinned HTTP API, pinned MCP server, and CLI — over the representative
 multi-repository fixture corpus and recorded/synthetic fixture collectors.

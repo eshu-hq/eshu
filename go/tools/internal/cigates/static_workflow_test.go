@@ -15,7 +15,7 @@ import (
 func TestRepositoryStaticContractWorkflowRunsSerialProductContracts(t *testing.T) {
 	t.Parallel()
 
-	path := filepath.Join(repositoryRoot(t), ".github", "workflows", "static-contract-gates.yml")
+	path := filepath.Join(repositoryRoot(t), ".github", "workflows", "ci.yml")
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read static contract workflow: %v", err)
@@ -27,9 +27,6 @@ func TestRepositoryStaticContractWorkflowRunsSerialProductContracts(t *testing.T
 	jobs, err := mappingValue(root, "jobs")
 	if err != nil {
 		t.Fatal(err)
-	}
-	if len(jobs.Content)/2 != 1 {
-		t.Fatalf("static-contract-gates.yml jobs = %d, want 1 single serial job", len(jobs.Content)/2)
 	}
 	gate, err := mappingValue(jobs, "gate")
 	if err != nil {
@@ -67,38 +64,39 @@ func TestRepositoryStaticContractWorkflowRunsSerialProductContracts(t *testing.T
 	if err != nil {
 		t.Fatalf("parse on.push: %v", err)
 	}
-	pathsNode, err := mappingValue(pushNode, "paths")
-	if err != nil {
-		t.Fatalf("parse on.push.paths: %v", err)
-	}
-	var pushPaths []string
-	for _, item := range pathsNode.Content {
-		pushPaths = append(pushPaths, item.Value)
-	}
-	for _, sample := range []string{
-		"go/internal/query/handler.go",
-		"go/cmd/eshu/main.go",
-		"specs/evidence-continuity.v1.yaml",
-		"scripts/verify-openapi.sh",
-		"scripts/lib/common/operator-dashboard-metrics.sh",
-		"templates/collector/go.mod",
-		"examples/demo/main.go",
-		"testdata/cassettes/demo.json",
-		"docs/public/contributing-language-support.md",
-		"docs/dashboards/eshu-operator-overview.json",
-		"docs/public/reference/env-registry.md",
-		"README.md",
-		".github/workflows/static-contract-gates.yml",
-	} {
-		matched := false
-		for _, pattern := range pushPaths {
-			if glob.Match(pattern, sample) {
-				matched = true
-				break
-			}
+	// ci.yml runs on unfiltered pushes to main (no on.push.paths narrowing),
+	// so every product-contract input is covered on push. If paths is ever
+	// added back, verify it still covers all sample paths.
+	if pathsNode, pathsErr := mappingValue(pushNode, "paths"); pathsErr == nil {
+		var pushPaths []string
+		for _, item := range pathsNode.Content {
+			pushPaths = append(pushPaths, item.Value)
 		}
-		if !matched {
-			t.Errorf("static-contract-gates.yml on.push.paths does not match %q", sample)
+		for _, sample := range []string{
+			"go/internal/query/handler.go",
+			"go/cmd/eshu/main.go",
+			"specs/evidence-continuity.v1.yaml",
+			"scripts/verify-openapi.sh",
+			"scripts/lib/common/operator-dashboard-metrics.sh",
+			"templates/collector/go.mod",
+			"examples/demo/main.go",
+			"testdata/cassettes/demo.json",
+			"docs/public/contributing-language-support.md",
+			"docs/dashboards/eshu-operator-overview.json",
+			"docs/public/reference/env-registry.md",
+			"README.md",
+			".github/workflows/ci.yml",
+		} {
+			matched := false
+			for _, pattern := range pushPaths {
+				if glob.Match(pattern, sample) {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				t.Errorf("ci.yml on.push.paths does not match %q", sample)
+			}
 		}
 	}
 }

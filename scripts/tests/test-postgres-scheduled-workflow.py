@@ -17,7 +17,7 @@ import postgres_scheduled_contract as CONTRACT  # noqa: E402
 import postgres_scheduled_workflow as WORKFLOW  # noqa: E402
 from postgres_scheduled_actions import expand_action  # noqa: E402
 
-WORKFLOW_PATH = ROOT / ".github" / "workflows" / "live-postgres.yml"
+WORKFLOW_PATH = ROOT / ".github" / "workflows" / "postgres-and-concurrency.yml"
 
 
 class PostgresScheduledWorkflowTests(unittest.TestCase):
@@ -263,8 +263,8 @@ class DeclarativeAuthWorkflowTests(unittest.TestCase):
         import postgres_scheduled_runner as RUNNER
 
         inv = RUNNER.load_inventory()
-        wf_text = (ROOT / ".github/workflows/live-postgres.yml").read_text(encoding="utf-8")
-        frag_text = (ROOT / "specs/ci/pr-workflows.d/live-postgres.yml").read_text(encoding="utf-8")
+        wf_text = (ROOT / ".github/workflows/postgres-and-concurrency.yml").read_text(encoding="utf-8")
+        frag_text = (ROOT / "specs/ci/pr-workflows.d/postgres-and-concurrency.yml").read_text(encoding="utf-8")
         WORKFLOW.verify_trigger(wf_text, inv, CONTRACT.PR_PATHS, frag_text)
         needle = "              - 'go/internal/storage/postgres/tfstate/cross_stack_remote_state_select.go'\n"
         self.assertIn(needle, wf_text)

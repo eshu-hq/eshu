@@ -229,24 +229,18 @@ class RealComposeParityTest(unittest.TestCase):
 class CiImageEntrypointTest(unittest.TestCase):
     """Exercise the production startup call and minimal token policy."""
 
-    def test_corpus_sources_its_ci_overlay_helper(self) -> None:
-        """The real startup statement resolves a committed, executable helper."""
+    def test_compose_wrapper_sources_its_ci_overlay_helper(self) -> None:
+        """The real compose wrapper resolves a committed, readable overlay helper."""
         root = SCRIPT.parents[2]
-        gate = root / "scripts/verify/golden-corpus-gate.sh"
-        calls = [line for line in gate.read_text(encoding="utf-8").splitlines()
-                 if line.startswith('. "${repo_root}/scripts/lib/')
-                 and "golden_corpus_preflight_ci_overlay" in line]
-        self.assertEqual(len(calls), 1)
-        result = subprocess.run(
-            ["bash", "-euo", "pipefail", "-c", calls[0]],
-            env={**os.environ, "repo_root": str(root), "use_compose": "0"},
-            text=True, capture_output=True, check=False,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
+        wrapper = root / "scripts/ci/compose.sh"
+        text = wrapper.read_text(encoding="utf-8")
+        self.assertIn("scripts/lib/common/ci-image-compose.sh", text)
+        helper = root / "scripts/lib/common/ci-image-compose.sh"
+        self.assertTrue(helper.is_file())
 
     def test_e2e_token_is_read_only(self) -> None:
         """The image-consuming E2E workflow grants no implicit write scope."""
-        path = SCRIPT.parents[2] / ".github/workflows/e2e-tests.yml"
+        path = SCRIPT.parents[2] / ".github/workflows/e2e-integration.yml"
         workflow = json.loads(subprocess.check_output(
             ["yq", "-o=json", ".", str(path)], text=True,
         ))

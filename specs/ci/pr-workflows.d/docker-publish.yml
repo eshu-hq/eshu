@@ -1,0 +1,61 @@
+# Frozen synchronize applicability for Docker Publish callable leaf.
+schema_version: 1
+workflows:
+- file: docker-publish.yml
+  name: Docker Publish
+  synchronize: true
+  paths:
+  - Dockerfile*
+  - docker/**
+  - go/**
+  - specs/ci/apk-floors.v1.yaml
+  - specs/ci/images.v1.json
+  - scripts/verify/apk-floors.sh
+  - scripts/verify/scanner-digest-pins.sh
+  - scripts/verify/docker-image-reproducibility.sh
+  - .github/workflows/docker-publish.yml
+  - specs/ci/pr-workflows.d/docker-publish.yml
+  - .dockerignore
+  - Dockerfile
+  - go/go.mod
+  - go/go.sum
+  - go/internal/collector/scannercomponent/**
+  - go/internal/collector/scannercomponent/manifest.go
+  - go/internal/collector/scannercomponent/manifest_test.go
+  - scripts/ci/build-reproducibility-image.sh
+  - scripts/ci/go-install-retry.sh
+  - scripts/ci/install-apt-packages.sh
+  - scripts/ci/promote-moving-tags.sh
+  - scripts/ci/release-lib.sh
+  - scripts/ci/release-publish.sh
+  - scripts/ci/select-docker-publish-lanes.sh
+  - scripts/dev/publish-ci-image-mirrors.sh
+  - scripts/lib/common/rootfs-resolve.sh
+  - scripts/tests/fixtures/apk-floors/**
+  - scripts/tests/fixtures/ci-image-mirror-crane-stub.sh
+  - scripts/tests/test-check-scanner-freshness.sh
+  - scripts/tests/test-ci-image-mirror-crane-stub.sh
+  - scripts/tests/test-promote-moving-tags.sh
+  - scripts/tests/test-publish-ci-image-mirrors.sh
+  - scripts/tests/test-verify-apk-floors.sh
+  - scripts/tests/test-verify-runtime-image-tools.sh
+  - scripts/tests/test-verify-scanner-digest-pins.sh
+  - scripts/verify/check-scanner-freshness.sh
+  - scripts/verify/runtime-image-tools.sh
+  - '!**/*.md'
+  jobs:
+  - changes
+  - release-approval
+  - build-and-push-image
+  - promote-moving-tags
+  - verify-reproducibility
+  - attach-release-sbom
+  - publish-ci-service-mirrors
+  - verify-public-ci-service-mirrors
+  - pr-changes
+  - verify-apk-floors
+  - verify-scanner-digest-pins
+  - pr-build-image
+  - pr-verify-reproducibility
+  job_names:
+    attach-release-sbom: Publish Release (attach image SBOM)

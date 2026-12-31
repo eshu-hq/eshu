@@ -1,47 +1,20 @@
 #!/usr/bin/env bash
-# Check the trusted PR build filter and the shared Go completion assertion.
+# Check the shared Go completion assertion, lockstep filter, and docs-set exclusions.
 
 run_docs_planner_checks() {
-	local test_workflow="$1" build_workflow="$2" build_fragment="$3" assertion="$4"
-	local paths caller caller_if expected_if block lane lane_result selected_job
-
-	# The callable build workflow has no pull_request path filter. The trusted
-	# PR planner owns it via a positive allowlist (`paths:`) with test and
-	# markdown exclusions, and test.yml must invoke that callable on selection.
-	paths="$(awk '/^  paths:/{f=1;next} f&&/^  - /{print;next} f&&/^  #/{next} f{exit}' "${build_fragment}")"
-	caller="$(rg '^  call-build:' "${test_workflow}")"
-	caller_if="$(printf '%s\n' "${caller}" | sed -n 's/.*if: "\([^"]*\)".*/\1/p')"
-	expected_if="$(cat <<'EOF'
-${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && needs.pr-plan.outputs.mode != 'reuse' && contains(fromJSON(needs.pr-plan.outputs.workflows || '[]'), 'build.yml') }}
-EOF
-)"
-	if has "${build_workflow}" '  workflow_call:' &&
-		! has "${build_workflow}" '  pull_request:' &&
-		has "${build_fragment}" '  synchronize: true' &&
-		! has "${build_fragment}" '  paths_ignore:' &&
-		printf '%s\n' "${paths}" | rg -qFx '  - go/**' &&
-		printf '%s\n' "${paths}" | rg -qFx "  - '!go/**/*_test.go'" &&
-		printf '%s\n' "${paths}" | rg -qFx "  - '!**/*.md'" &&
-		! printf '%s\n' "${paths}" | rg -qFx '  - docs/**' &&
-		! printf '%s\n' "${paths}" | rg -qFx '  - **' &&
-		! printf '%s\n' "${paths}" | rg -qFx "  - '**'" &&
-		[[ "${caller}" == *'uses: ./.github/workflows/build.yml'* ]] &&
-		[[ "${caller_if}" == "${expected_if}" ]]; then
-		ok 'build.yml docs-only PR filter is owned by the trusted planner and called from test.yml'
-	else
-		bad 'build.yml needs trusted fragment positive paths allowlist (go/**, !go/**/*_test.go, !**/*.md) and a planned callable caller'
-	fi
+	local ci_workflow="$1" assertion="$2"
+	local block lane lane_result selected_job
 
 	# Both required Go status jobs must invoke the real assertion script with
 	# the lane, plan, changes and head inputs. Static wiring is complemented by
 	# scripts/tests/test-assert-go-complete.sh, which exercises the script behavior.
 	for lane in go-race go-core; do
 		printf -v lane_result 'LANE_RESULT: ${{ needs.%s.result }}' "${lane}"
-		printf -v selected_job "SELECTED: \${{ contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['test.yml'], '%s') }}" "${lane}"
-		block="$(job_block "${test_workflow}" "${lane}-complete")"
-		if job_needs "${test_workflow}" "${lane}-complete" changes &&
-			job_needs "${test_workflow}" "${lane}-complete" "${lane}" &&
-			job_needs "${test_workflow}" "${lane}-complete" pr-plan &&
+		printf -v selected_job "SELECTED: \${{ contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], '%s') }}" "${lane}"
+		block="$(job_block "${ci_workflow}" "${lane}-complete")"
+		if job_needs "${ci_workflow}" "${lane}-complete" changes &&
+			job_needs "${ci_workflow}" "${lane}-complete" "${lane}" &&
+			job_needs "${ci_workflow}" "${lane}-complete" pr-plan &&
 			[[ "${block}" == *'if: ${{ always() }}'* ]] &&
 			[[ "${block}" == *'uses: actions/checkout@'* ]] &&
 			[[ "${block}" == *'run: bash scripts/ci/assert-go-complete.sh'* ]] &&
@@ -74,29 +47,17 @@ EOF
 	fi
 }
 
-# run_lockstep_checks <test.yml> <security-scan.yml> <contracts.yml>
-# <manifest> — the P1 proof: every code-gated lane must also run when only a
-# lockstep test input changed. Each workflow carries a second dorny step whose
-# `lockstep` filter lists the manifest entries verbatim under the `some`
-# quantifier (all-positive entries; `every` would select nothing), the changes
-# job exports it, and every code-gated job `if` ORs it with the code result.
-# A code-gated clause without its lockstep twin strands the aggregate await
-# on lockstep-only PRs: selected through the registry, skipped at runtime.
+# run_lockstep_checks <ci.yml> <security.yml> <manifest> — every code-gated
+# lane must also run when only a lockstep test input changed.
 run_lockstep_checks() {
-	local t="$1" s="$2" m="$3" manifest="$4"
+	local t="$1" s="$2" manifest="$3"
 	local wf entry line lockstep_quantifier lockstep_block ok_all=1
-	for wf in "${t}" "${s}" "${m}"; do
+	for wf in "${t}" "${s}"; do
 		if ! rg -q -- "^[[:space:]]+id: lockstep$" "${wf}"; then
 			bad "$(basename "${wf}") has no dorny lockstep step (P1: lockstep-only PRs strand code-gated lanes)"
 			ok_all=0
 			continue
 		fi
-		# Read the quantifier line into a variable first. Piping awk
-		# straight into `rg -q` lets rg exit on the match while the
-		# producer is still writing; the producer then dies of SIGPIPE
-		# and `set -o pipefail` turns a found match into a failed check
-		# (Refs #9123 fixed the same race for job_needs; the slow-awk
-		# self-test reproduces it deterministically).
 		lockstep_quantifier="$(awk '/id: lockstep$/{f=1} f && /predicate-quantifier:/{print; exit}' "${wf}")"
 		if ! rg -q "'some'" <<<"${lockstep_quantifier}"; then
 			bad "$(basename "${wf}") lockstep step must use the some quantifier (every over all-positive entries selects nothing)"
@@ -115,10 +76,6 @@ run_lockstep_checks() {
 					;;
 			esac
 		done < <(rg -nF "needs.changes.outputs.code == 'true'" "${wf}" || true)
-		# Entries resolve through the shared generated lockstep filter (#10980)
-		# as well as legacy inline blocks; filter_block_for is the caller's
-		# resolver, shared so the two cannot disagree about what "the
-		# workflow's lockstep filter" means.
 		lockstep_block="$(filter_block_for "${wf}" lockstep lockstep)"
 		if [[ -z "${lockstep_block}" ]]; then
 			bad "$(basename "${wf}") lockstep filter resolves to nothing (neither shared file nor inline block)"
@@ -134,21 +91,17 @@ run_lockstep_checks() {
 		done < "${manifest}"
 	done
 	if [[ "${ok_all}" -eq 1 ]]; then
-		ok 'all three code-gated workflows run lockstep-only PRs through a manifest-pinned some-quantifier filter'
+		ok 'code-gated workflows run lockstep-only PRs through a manifest-pinned some-quantifier filter'
 	fi
 }
 
-# run_docs_set_checks <test.yml> <security-scan.yml> <contracts.yml>
-# <specs/ci/pr-workflows.d dir> — the #9200 docs-set proof: every code filter
-# must negate nested markdown and the scoped JSON set (guard 1 above proves
-# the three copies match each other; this proves they carry the negations at
-# all), and every broad heavy-workflow fragment must exclude markdown.
+# run_docs_set_checks <ci.yml> <security.yml> <specs/ci/pr-workflows.d dir>
 run_docs_set_checks() {
-	local t="$1" s="$2" m="$3" fragdir="$4"
+	local t="$1" s="$2" fragdir="$3"
 	local wf block ok_all line
 	local manifest="${fragdir}/../../baselines/ci-docs-lockstep-paths.txt"
 	ok_all=1
-	for wf in "${t}" "${s}" "${m}"; do
+	for wf in "${t}" "${s}"; do
 		block="$(code_filter_block "${wf}")"
 		for line in "- '!**/*.md'" "- '!*.json'" "- '!docs/**/*.json'" "- '!scripts/**/*.json'"; do
 			if ! printf '%s\n' "${block}" | rg -qF -- "${line}"; then
@@ -158,10 +111,10 @@ run_docs_set_checks() {
 		done
 	done
 	if [[ "${ok_all}" -eq 1 ]]; then
-		ok 'all three code: filters negate nested markdown and the scoped JSON set'
+		ok 'code: filters negate nested markdown and the scoped JSON set'
 	fi
 	ok_all=1
-	for frag in bench.yml build.yml e2e-tests.yml live-backend-tests.yml; do
+	for frag in benchmarks.yml conformance-suite.yml e2e-integration.yml postgres-and-concurrency.yml; do
 		if ! rg -qF -- "- '!**/*.md'" "${fragdir}/${frag}"; then
 			bad "${frag} fragment lacks the '!**/*.md' exclusion (#9200)"
 			ok_all=0
@@ -173,11 +126,6 @@ run_docs_set_checks() {
 			bad "${frag} fragment has no readable paths/jobs anchor (#9200)"
 			ok_all=0
 		elif [[ "${jobs_line}" -gt "$((neg_line + 1))" ]]; then
-			# Positives after the exclusion are lockstep re-includes only:
-			# last-match-wins reselects exactly the manifest entries, so an
-			# unlisted positive here would silently re-select markdown.
-			# Fragments with nothing between the exclusion and `jobs:`
-			# have nothing to check.
 			while IFS= read -r tail; do
 				trimmed="$(printf '%s' "${tail}" | sed 's/^[[:space:]]*//')"
 				case "${trimmed}" in

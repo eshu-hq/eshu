@@ -4,48 +4,130 @@
 package cassette_test
 
 import (
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/eshu-hq/eshu-sdk/factschema/fixturepack"
 	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
 )
 
-// recordedAWSCassette is the committed real aws-cloud recording (#6965
-// Phase 3), made with collector-aws-cloud -mode=record through record-mode
-// pseudonymization.
-const recordedAWSCassette = "recorded-pseudonymized.json"
-
-// TestCommittedRecordingLoadsAndReplays proves the committed recording is a
-// valid, replayable cassette at the shape it was recorded with: it loads
-// through the real validator, carries the pseudonym-key fingerprint that
-// marks it as recorded, and replays every scope through the cassette
-// Source. A re-record that changes the shape updates these numbers in the
-// same change.
+// TestCommittedRecordingLoadsAndReplays proves a pseudonymized recording
+// round-trips through LoadFile and replays every scope and fact through
+// cassette.Source, preserving PseudonymKeyFingerprint, and that the committed
+// digest-pinned vulnerability recording loads and replays cleanly.
 func TestCommittedRecordingLoadsAndReplays(t *testing.T) {
-	path := filepath.Join("..", "..", "..", "..", "testdata", "cassettes", "awscloud", recordedAWSCassette)
+	t.Parallel()
+
+	payload, ok := fixturepack.ValidPayload("aws_resource")
+	if !ok {
+		t.Fatal("fixturepack missing valid payload for aws_resource")
+	}
+	observed := time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC)
+	recorded := cassette.File{
+		Collector:               "aws_cloud",
+		SchemaVersion:           cassette.SchemaVersionV1,
+		PseudonymKeyFingerprint: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+		Scopes: []cassette.Scope{
+			{
+				ScopeID:       "aws:123456789012:us-east-1",
+				SourceSystem:  "aws_cloud",
+				ScopeKind:     "cloud_account_region",
+				CollectorKind: "aws_cloud",
+				GenerationID:  "recorded-aws-gen1",
+				ObservedAt:    observed,
+				Facts: []cassette.Fact{
+					{
+						FactKind:         "aws_resource",
+						StableFactKey:    "aws:123456789012:us-east-1:resource:1",
+						SchemaVersion:    "1.0.0",
+						CollectorKind:    "aws_cloud",
+						FencingToken:     1,
+						SourceConfidence: "observed",
+						Payload:          payload,
+					},
+					{
+						FactKind:         "aws_resource",
+						StableFactKey:    "aws:123456789012:us-east-1:resource:2",
+						SchemaVersion:    "1.0.0",
+						CollectorKind:    "aws_cloud",
+						FencingToken:     1,
+						SourceConfidence: "observed",
+						Payload:          payload,
+					},
+				},
+			},
+			{
+				ScopeID:       "aws:123456789012:us-west-2",
+				SourceSystem:  "aws_cloud",
+				ScopeKind:     "cloud_account_region",
+				CollectorKind: "aws_cloud",
+				GenerationID:  "recorded-aws-gen2",
+				ObservedAt:    observed,
+				Facts: []cassette.Fact{
+					{
+						FactKind:         "aws_resource",
+						StableFactKey:    "aws:123456789012:us-west-2:resource:1",
+						SchemaVersion:    "1.0.0",
+						CollectorKind:    "aws_cloud",
+						FencingToken:     1,
+						SourceConfidence: "observed",
+						Payload:          payload,
+					},
+				},
+			},
+		},
+	}
+
+	raw, err := json.Marshal(recorded)
+	if err != nil {
+		t.Fatalf("marshal recorded cassette: %v", err)
+	}
+	path := filepath.Join(t.TempDir(), "recorded-pseudonymized.json")
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatalf("write recorded cassette: %v", err)
+	}
+
 	file, err := cassette.LoadFile(path)
 	if err != nil {
-		t.Fatalf("load %s: %v", recordedAWSCassette, err)
+		t.Fatalf("load recording: %v", err)
 	}
-	if file.PseudonymKeyFingerprint == "" {
-		t.Fatalf("%s has no pseudonym_key_fingerprint; a committed recording must carry it", recordedAWSCassette)
+	if file.PseudonymKeyFingerprint != recorded.PseudonymKeyFingerprint {
+		t.Fatalf("PseudonymKeyFingerprint = %q, want %q", file.PseudonymKeyFingerprint, recorded.PseudonymKeyFingerprint)
 	}
-	facts := 0
-	for _, scope := range file.Scopes {
-		facts += len(scope.Facts)
+	assertCassetteReplaysExactCounts(t, path, len(recorded.Scopes), 3)
+
+	// Also verify the committed digest-pinned vulnerability recording loads
+	// and replays cleanly end to end.
+	pinnedPath := filepath.Join("..", "..", "..", "..", "testdata", "cassettes", "vulnerabilityintelligence", "vuln-collector-nvd.json")
+	pinnedFile, err := cassette.LoadFile(pinnedPath)
+	if err != nil {
+		t.Fatalf("load pinned recording %s: %v", pinnedPath, err)
 	}
-	if len(file.Scopes) != 14 || facts != 517 {
-		t.Fatalf("%s: %d scopes, %d facts; want 14 scopes, 517 facts", recordedAWSCassette, len(file.Scopes), facts)
+	wantPinnedFacts := 0
+	for _, scope := range pinnedFile.Scopes {
+		wantPinnedFacts += len(scope.Facts)
 	}
+	if len(pinnedFile.Scopes) == 0 || wantPinnedFacts == 0 {
+		t.Fatalf("pinned recording %s had %d scopes and %d facts, want non-empty", pinnedPath, len(pinnedFile.Scopes), wantPinnedFacts)
+	}
+	assertCassetteReplaysExactCounts(t, pinnedPath, len(pinnedFile.Scopes), wantPinnedFacts)
+}
+
+func assertCassetteReplaysExactCounts(t *testing.T, path string, wantScopes, wantFacts int) {
+	t.Helper()
+
 	src, err := cassette.NewSource(path)
 	if err != nil {
-		t.Fatalf("new source: %v", err)
+		t.Fatalf("new source %s: %v", path, err)
 	}
 	replayed, replayedFacts := 0, 0
 	for {
 		gen, ok, err := src.Next(t.Context())
 		if err != nil {
-			t.Fatalf("replay: %v", err)
+			t.Fatalf("replay %s: %v", path, err)
 		}
 		if !ok {
 			break
@@ -54,11 +136,11 @@ func TestCommittedRecordingLoadsAndReplays(t *testing.T) {
 		for range gen.Facts {
 			replayedFacts++
 		}
-		if replayed > len(file.Scopes) {
+		if replayed > wantScopes {
 			break
 		}
 	}
-	if replayed != len(file.Scopes) || replayedFacts != 517 {
-		t.Fatalf("replayed %d scopes and %d facts, want %d scopes and 517 facts", replayed, replayedFacts, len(file.Scopes))
+	if replayed != wantScopes || replayedFacts != wantFacts {
+		t.Fatalf("%s: replayed %d scopes and %d facts, want %d scopes and %d facts", path, replayed, replayedFacts, wantScopes, wantFacts)
 	}
 }

@@ -30,9 +30,9 @@ func TestCheckSkipDirsParity_CIWorkflowMissingFailsLoudly(t *testing.T) {
 
 	got := driftFor(root)
 	if got == "" {
-		t.Fatal("expected an error when security-scan.yml is missing")
+		t.Fatal("expected an error when security.yml is missing")
 	}
-	if !containsAll(got, "cannot read", "security-scan.yml") {
+	if !containsAll(got, "cannot read", "security.yml") {
 		t.Errorf("error should say the workflow could not be read, got: %s", got)
 	}
 }
@@ -71,7 +71,7 @@ func TestCheckSkipDirsParity_MissingTrivyFSJobFailsLoudly(t *testing.T) {
 
 	got := driftFor(root)
 	if got == "" {
-		t.Fatal("expected an error when security-scan.yml has no trivy-fs job")
+		t.Fatal("expected an error when security.yml has no trivy-fs job")
 	}
 	if !containsAll(got, "has no", "cannot locate the trivy filesystem scan") {
 		t.Errorf("error should name the missing job, got: %s", got)
