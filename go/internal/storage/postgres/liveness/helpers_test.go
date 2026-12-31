@@ -138,13 +138,15 @@ type queueFakeRows struct {
 
 func (r *queueFakeRows) Next() bool { return r.index < len(r.rows) }
 func (r *queueFakeRows) Scan(dest ...any) error {
-	if r.scanErr != nil {
-		return r.scanErr
-	}
 	if r.index >= len(r.rows) {
 		return errors.New("scan called without row")
 	}
-	row := fixtures.PadQueueFakeRow(r.rows[r.index], len(dest))
+	rowIdx := r.index
+	r.index++
+	if r.scanErr != nil {
+		return r.scanErr
+	}
+	row := fixtures.PadQueueFakeRow(r.rows[rowIdx], len(dest))
 	if len(dest) != len(row) {
 		return fmt.Errorf("scan destination count = %d, want %d", len(dest), len(row))
 	}
@@ -248,7 +250,6 @@ func (r *queueFakeRows) Scan(dest ...any) error {
 			return fmt.Errorf("unsupported scan target %T", dest[i])
 		}
 	}
-	r.index++
 	return nil
 }
 func (r *queueFakeRows) Err() error   { return r.rowErr }

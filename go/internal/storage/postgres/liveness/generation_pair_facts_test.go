@@ -292,3 +292,24 @@ func TestFactStoreListFactsByKindForScopeGenerationsWrapsErrors(t *testing.T) {
 		})
 	}
 }
+
+// TestQueueFakeRowsScanAdvancesOnError pins that a scan error still consumes
+// the current row so callers (and mutation runs that invert scan-error checks)
+// cannot spin forever on rows.Next().
+func TestQueueFakeRowsScanAdvancesOnError(t *testing.T) {
+	t.Parallel()
+
+	rows := &queueFakeRows{
+		rows:    [][]any{scannerAnalysisFactRow("fact-a1", "scan-a", "gen-a", false)},
+		scanErr: errors.New("boom"),
+	}
+	if !rows.Next() {
+		t.Fatal("Next() before first scan = false, want true")
+	}
+	if err := rows.Scan(); err == nil {
+		t.Fatal("Scan() error = nil, want scanErr")
+	}
+	if rows.Next() {
+		t.Fatal("Next() after failed single-row Scan() = true, want false")
+	}
+}
