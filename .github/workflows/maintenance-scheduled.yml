@@ -97,7 +97,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Self-test the apk floor verifier
         run: bash scripts/tests/test-verify-apk-floors.sh
@@ -118,10 +118,10 @@ jobs:
       pull-requests: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -178,7 +178,7 @@ jobs:
       pull-requests: read
       statuses: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Test census aggregation
         run: |
           python3 scripts/tests/test-gha-census.py
@@ -192,7 +192,7 @@ jobs:
             --json-out "${RUNNER_TEMP}/census.json" | tee "${RUNNER_TEMP}/census.md"
           cat "${RUNNER_TEMP}/census.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload census report
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-census
           path: |
@@ -213,7 +213,7 @@ jobs:
       actions: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Self-test the prune scripts
@@ -305,7 +305,7 @@ jobs:
       actions: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Self-test the scanner freshness signal
         run: bash scripts/tests/test-check-scanner-freshness.sh
@@ -333,13 +333,13 @@ jobs:
       GOMODCACHE: /tmp/eshu-ci/go-mod
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
 
       - name: Restore tagged-build cache
         id: tagged-cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         timeout-minutes: 2
         continue-on-error: true
         with:
@@ -388,7 +388,7 @@ jobs:
       packages: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Self-test the prune script
@@ -410,7 +410,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install tools
         run: scripts/ci/install-apt-packages.sh jq ripgrep
         env:
@@ -440,8 +440,8 @@ jobs:
     needs: coverage-static-mirror
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -453,7 +453,7 @@ jobs:
       # checkout and fail closed without ESHU_DEPLOY_CHECKOUT (#8871). Keep
       # the ref equal to test.yml's; go/tools/internal/cigates checks it.
       - name: Check out eshu-deploy at the pinned extraction commit
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: eshu-hq/eshu-deploy
           ref: d4c7a26aacb0421b57af514f685e984263966391
@@ -501,7 +501,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload coverage artifacts
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: code-coverage-report
           path: |
@@ -523,13 +523,13 @@ jobs:
     env: {GOCACHE: /tmp/eshu-ci/go-build}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
           persist-credentials: false
       - name: Restore Go build cache
         id: gobuildrace-cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/eshu-ci/go-build
           key: ${{ runner.os }}-${{ runner.arch }}-gobuildrace-v2-${{ hashFiles('go/go.mod', 'go/go.sum') }}
@@ -539,7 +539,7 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-gobuildrace-v2-
             ${{ runner.os }}-${{ runner.arch }}-gobuildrace-
       - name: Set up Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go/go.mod
           cache: false
@@ -553,7 +553,7 @@ jobs:
         run: bash scripts/ci/warm-go-race-cache.sh
       - name: Save Go build cache
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.gobuildrace-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/eshu-ci/go-build
           key: ${{ steps.gobuildrace-cache.outputs.cache-primary-key }}

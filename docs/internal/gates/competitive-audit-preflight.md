@@ -9,9 +9,8 @@ point.
 
 ## Required evidence
 
-Every competitive-audit issue must fill these sections (the
-[issue form](https://github.com/eshu-hq/eshu/issues/new?template=competitive-audit.yml)
-collects them and the validator checks them):
+Every competitive-audit issue must fill these sections (check the required
+fields manually before filing):
 
 | Section | What it captures |
 | --- | --- |
@@ -26,8 +25,7 @@ collects them and the validator checks them):
 
 ## Validator
 
-The in-tree `audit-preflight` CLI and validator package were retired after the
-competitive-audit taxonomy moved to the issue template form directly. Check the
+The in-tree `audit-preflight` CLI and validator package were retired. Check the
 required sections above before filing an audit issue.
 
 ## Duplicate detection

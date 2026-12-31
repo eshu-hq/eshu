@@ -8,10 +8,6 @@ body:
       value: |
         Thanks for the suggestion. Please search open issues first in case
         the request is already tracked.
-
-        If this proposes closing a gap found while comparing Eshu to a
-        competitor, use the "Competitive audit gap" form instead; it asks
-        for the evidence a gap needs before it becomes work.
   - type: textarea
     id: problem
     attributes:

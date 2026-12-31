@@ -216,7 +216,7 @@ run_mirror_mode_selftests() {
   sed "/^  publish-ci-service-mirrors:/,/^  verify-public-ci-service-mirrors:/s/^      packages: write$/      packages: read/" \
     "${workflow}" > "${scratch}/no-write.yml"
   expect_violation "${scratch}/no-write.yml" 'lacks package-write permission' 'missing publisher permission'
-  sed -E "/^  publish-ci-service-mirrors:/,/^  verify-public-ci-service-mirrors:/s|uses: docker/login-action@v[0-9]+|uses: actions/checkout@v7|" \
+  sed -E "/^  publish-ci-service-mirrors:/,/^  verify-public-ci-service-mirrors:/s|uses: docker/login-action@[^[:space:]]+|uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1|" \
     "${workflow}" > "${scratch}/no-login.yml"
   expect_violation "${scratch}/no-login.yml" 'lacks GHCR login' 'missing publisher login'
   cp "${workflow}" "${scratch}/verify-login.yml"

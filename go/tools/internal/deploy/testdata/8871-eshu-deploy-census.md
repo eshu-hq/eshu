@@ -2,9 +2,7 @@
 
 ## Scope
 
-Base: `origin/main` at `dc65b4d597`. Worktree
-`/home/ubuntu/personal-repos/eshu-8871-deploy-cutover`, branch
-`drive/8871-deploy-cutover`.
+Base: `origin/main` at `dc65b4d597`, branch `drive/8871-deploy-cutover`.
 
 This record answers #8871 acceptance criterion 1 (inventory chart
 templates, values/schema, Compose overlays, GitOps examples, image/build

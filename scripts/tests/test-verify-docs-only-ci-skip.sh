@@ -325,7 +325,7 @@ c = open(path).read()
 m = re.search(r"(?m)^  changes:\n(.*?)(?=^  \S)", c, re.DOTALL)
 assert m, "changes job missing"
 job = m.group(1)
-a = '      - name: Checkout repository\n        uses: actions/checkout@v7\n'
+a = '      - name: Checkout repository\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n'
 assert job.count(a) == 1, "anchor missing"
 job = job.replace(a, a + "        # predicate-quantifier: 'every'\n", 1)
 open(path, "w").write(c[:m.start(1)] + job + c[m.end(1):])

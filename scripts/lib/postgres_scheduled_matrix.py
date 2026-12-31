@@ -90,7 +90,7 @@ def verify_leg_uploads(blocks: dict[str, str]) -> None:
         expected_lines = [
             f" {name}",
             *(["        if: always()"] if always else []),
-            "        uses: actions/upload-artifact@v7",
+            "        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2",
             "        with:",
             f"          name: scheduled-proof-streams-{leg}-"
             "${{ github.run_id }}-${{ github.run_attempt }}",
@@ -118,7 +118,7 @@ def verify_leg_uploads(blocks: dict[str, str]) -> None:
         expected_lines = [
             f" {step}",
             "        if: always()",
-            "        uses: actions/upload-artifact@v7",
+            "        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2",
             "        with:",
             f"          name: scheduled-proof-streams-{leg}-"
             "${{ github.run_id }}-${{ github.run_attempt }}",
@@ -138,7 +138,7 @@ def verify_aggregate_bundle(aggregate_steps: list[str]) -> None:
         raise ValueError("conditional hosted proof stream download")
     expected_download = [
         " Download proof streams",
-        "        uses: actions/download-artifact@v8",
+        "        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2",
         "        with:",
         "          pattern: scheduled-proof-streams-*-${{ github.run_id }}-*",
         "          path: ${{ runner.temp }}/proof-streams",
@@ -176,7 +176,7 @@ def verify_aggregate_bundle(aggregate_steps: list[str]) -> None:
     expected_artifact = [
         " Retain hosted proof bundle",
         "        if: always()",
-        "        uses: actions/upload-artifact@v7",
+        "        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2",
         "        with:",
         "          name: postgres-scheduled-proof-${{ github.run_id }}-${{ github.run_attempt }}",
         "          path: |",

@@ -148,7 +148,7 @@ test_ifa_fault_failure_artifact_contract() {
 		|| fail "could not read IFA_FAULT_SHARD_DEFAULT_N"
 	for needle in \
 		"run: bash scripts/verify/ifa-fault-injection.sh --keep --shard \"\${IFA_FAULT_SHARD}/${shard_n}\"" \
-		'uses: actions/upload-artifact@v7' \
+		'uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2' \
 		'name: ifa-fault-injection-shard-${{ matrix.shard }}-attempt-${{ github.run_attempt }}-failure' \
 		'/tmp/ifa-fault-injection.*/graph-*.dump' \
 		'/tmp/ifa-fault-injection.*/graph-manifest.tsv' \

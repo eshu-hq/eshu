@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/eshu-hq/eshu/security/advisories/new
+    about: Report security vulnerabilities privately through GitHub Private Vulnerability Reporting.
+  - name: Security policy
+    url: https://github.com/eshu-hq/eshu/blob/main/SECURITY.md
+    about: Read the Eshu security policy and coordinated disclosure guidelines.

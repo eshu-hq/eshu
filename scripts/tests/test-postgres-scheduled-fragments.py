@@ -319,7 +319,7 @@ class InventoryFragmentTest(unittest.TestCase):
             ("    runs-on: ubuntu-24.04\n", "    runs-on: ubuntu-latest\n"),
             ("          --health-retries 20\n",
              "          --health-retries 20\n      sidecar:\n        image: alpine:latest\n"),
-            ("        uses: actions/setup-go@v7\n", "        uses: actions/setup-go@v5\n"),
+            ("        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0\n", "        uses: actions/setup-go@v5\n"),
             ("          cache: false\n", "          cache: true\n"),
             ("          persist-credentials: false\n",
              "          persist-credentials: false\n          ref: main\n"),

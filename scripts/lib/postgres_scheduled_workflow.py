@@ -280,14 +280,14 @@ def verify_canonical_workflow(workflow: str) -> None:
                     raise ValueError(f"non-fail-closed conditional workflow step: {name}")
             if name == "Check out repository":
                 if active_lines(step) != [
-                    "        uses: actions/checkout@v7",
+                    "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
                     "        with:",
                     "          persist-credentials: false",
                 ]:
                     raise ValueError("non-fail-closed checkout step")
             if name == "Set up Go":
                 if active_lines(step) != [
-                    "        uses: actions/setup-go@v7",
+                    "        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0",
                     "        with:",
                     "          go-version-file: go/go.mod",
                     "          cache-dependency-path: go/go.sum",

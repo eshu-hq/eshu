@@ -58,6 +58,7 @@ def production_ledger_fixture(parent: Path) -> Path:
                  "scripts/lib/postgres_scheduled_manifest.py",
                  "scripts/lib/postgres_scheduled_preambles.py",
                  "scripts/lib/delta_union_scheduled.py",
+                 ".github/workflows/delta-union-scheduled.yml",
                  ".github/actions/postgres-scheduled-bulk/action.yml",
                  ".github/actions/postgres-scheduled-storage/action.yml",
                  ".github/actions/postgres-scheduled-readiness/action.yml",
