@@ -10,7 +10,7 @@ package boundary; keep this file as the local change checklist.
 - `db/contracts.go` for `ExecQueryer`, `Queryer`, `Transaction`, `Beginner`,
   and the other shared contracts; `adapters.go` for `SQLDB` and `SQLTx`.
 - `schema.go` and table-specific schema files before adding DDL.
-- `facts.go` before changing fact insert, scan, filtering, or generation
+- `facts/store/store.go` before changing fact insert, scan, filtering, or generation
   commit behavior.
 - `projector_queue.go`, `projector_queue_sql.go`, `reducer_queue.go`, and
   `reducer_queue_sql.go` before changing queue semantics.

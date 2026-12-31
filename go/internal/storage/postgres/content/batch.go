@@ -75,7 +75,7 @@ func contentWriterDefaultBatchConcurrency() int {
 // deduplicateEntityRows removes duplicate entity_id rows in input order,
 // keeping the last occurrence so callers see the same "later in input
 // wins" outcome the serial path achieved by row-level lock contention.
-// Mirrors deduplicateEnvelopes in facts.go for the fact path; the parallel
+// Mirrors deduplicateEnvelopes in facts/store/store.go for the fact path; the parallel
 // content_entity upsert path adds the same exposure (one ON CONFLICT DO
 // UPDATE per batch cannot affect the same row twice, and parallel batches
 // would otherwise pick a non-deterministic winner) so the dedup is owned

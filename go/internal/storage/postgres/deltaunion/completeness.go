@@ -127,7 +127,7 @@ ORDER BY a.scope_id, (g.status IN ('active', 'completed')) DESC, g.ingested_at D
 // memory-derived safety cap, not a production percentile, and it is NOT
 // sized to cover every call the route admits. The only local scale anchor
 // is illustrative batch arithmetic, not a measured generation size:
-// facts.go notes 91k facts as ~184 batches of 500 round trips. At that
+// facts/store/store.go notes 91k facts as ~184 batches of 500 round trips. At that
 // illustrative scale one delta-active scope's wanted set (its active
 // generation plus its union base; bases are added only for isDelta
 // scopes below) is ~182k rows, while a full-active scope contributes its

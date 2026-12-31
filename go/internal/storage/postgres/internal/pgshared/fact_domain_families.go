@@ -19,7 +19,7 @@ var AllDomainFamilies = []string{
 }
 
 // AllDomainFamiliesPredicateLiteral is the SQL literal rendering of
-// AllDomainFamilies, baked into every facts_filtered.go statement as its
+// AllDomainFamilies, baked into every facts/store/filtered.go statement as its
 // default partition predicate. The shipped consts must stay valid,
 // executable SQL as written: sibling readers reuse them raw, so a format
 // verb or empty predicate would be a runtime syntax error outside this

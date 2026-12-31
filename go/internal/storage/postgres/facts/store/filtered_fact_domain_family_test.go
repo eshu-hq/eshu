@@ -21,7 +21,7 @@ import (
 )
 
 // TestFactsFilteredDomainFamilyDerivation pins the #13040 family threading
-// in facts_filtered.go: ListFactsByKind computes the distinct domain
+// in facts/store/filtered.go: ListFactsByKind computes the distinct domain
 // families ONCE via facts.DomainFamilyForFactKind (first-seen order) and
 // threads that slice into the first page, the tail-keys scan, and the PK
 // hydration chunk. Any unregistered kind fails closed to the full 8-family
@@ -88,7 +88,7 @@ func TestFactsFilteredDomainFamilyDerivation(t *testing.T) {
 }
 
 // TestFactsFilteredQueriesCarryDomainFamilyPredicate pins the closed-enum
-// literal `domain_family IN (...)` predicate on all FIVE facts_filtered.go
+// literal `domain_family IN (...)` predicate on all FIVE facts/store/filtered.go
 // statements (#13040 arbiter amendment): a generic-plan
 // `domain_family = ANY($N::text[])` parameter does NOT prune at execution
 // time on Postgres 18 (proven live: all 8 leaves scanned), while the
@@ -198,7 +198,7 @@ func TestDomainFamilyListLiteralRendering(t *testing.T) {
 // verify13040PartitionedPruningAndParityLive proves #13040 on an 8-leaf
 // LIST-partitioned fact_records table in live PostgreSQL 18 under both
 // plan_cache_mode=auto and plan_cache_mode=force_generic_plan:
-//   - all 5 facts_filtered.go statements prune to exact target leaf(s) with
+//   - all 5 facts/store/filtered.go statements prune to exact target leaf(s) with
 //     0/0 bidirectional EXCEPT ALL parity against stripped SQL and safe
 //     unknown-kind fallback (0 rows, nil error),
 //   - installed_advisory_targets.go (including sbom.component -> supply_chain

@@ -5,10 +5,10 @@ package store
 
 // Cross-batch fencing proof for issue #4444 (parent epic #4442).
 //
-// Before this fix, facts.go:298-321 upserted fact_records with
+// Before this fix, facts/store/store.go upserted fact_records with
 // `ON CONFLICT (fact_id) DO UPDATE SET ... EXCLUDED...` and no fencing_token
 // guard. Within one batch, deduplicateEnvelopes kept the LAST array position
-// for a duplicate fact_id (facts.go:410-428) — order-of-arrival, not
+// for a duplicate fact_id (facts/store/store.go) — order-of-arrival, not
 // fencing-token order. Across batches, Postgres unconditionally applied
 // whatever batch committed last. Both paths let a stale/out-of-order batch
 // clobber a fact that a newer batch (higher fencing_token) had already
@@ -29,7 +29,7 @@ package store
 // It changes zero query shape, batch size, worker count, or round trip count.
 // No-Regression Evidence: the guard is a no-op for the overwhelmingly common
 // case (each generation's fencing_token is monotonic per collector run), and
-// existing facts.go unit tests
+// existing facts/store/store.go unit tests
 // (TestUpsertFactsDeduplicatesByFactID, TestUpsertFactsBatchesLargeEnvelopes)
 // keep passing unmodified, proving normal same-token/increasing-token upserts
 // are unaffected.

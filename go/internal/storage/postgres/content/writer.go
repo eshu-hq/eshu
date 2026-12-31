@@ -385,7 +385,7 @@ func (w ContentWriter) Write(ctx context.Context, materialization contentpkg.Mat
 	// SQLSTATE 21000 inside one batch ("ON CONFLICT DO UPDATE command
 	// cannot affect row a second time") or produce race-determined
 	// last-writer-wins across parallel batches. Mirror deduplicateEnvelopes
-	// (facts.go) by keeping the last occurrence so callers see the same
+	// (facts/store/store.go) by keeping the last occurrence so callers see the same
 	// "later in input wins" outcome the prior serial path achieved via
 	// row-level lock contention.
 	entityUpserts = deduplicateEntityRows(entityUpserts)
