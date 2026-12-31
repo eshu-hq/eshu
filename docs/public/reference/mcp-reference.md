@@ -1,8 +1,8 @@
 # MCP Reference and Cookbook
 
-The MCP server exposes read-only tools over Streamable HTTP (`POST /mcp` and `DELETE /mcp`; `GET /mcp` returns JSON-RPC `-32600` `SSE stream is not offered`) alongside legacy HTTP+SSE (`GET /sse` + `POST /mcp/message`) in `eshu-mcp` `v0.3.0` (used by Helm and default `eshu-deploy` Compose), and local `stdio` via `eshu mcp start`. Health probes live at `GET /health` and `GET /healthz`. Tool dispatch calls `eshu-api` HTTP handlers, preserving auth passthrough, truth envelopes, pagination, and backend behavior.
+The MCP server exposes read-only tools over Streamable HTTP (`POST /mcp` and `DELETE /mcp`; `GET /mcp` returns JSON-RPC `-32600` `SSE stream is not offered`) alongside legacy HTTP+SSE (`GET /sse` + `POST /mcp/message`) in `eshu-mcp` `v0.3.2` (used by Helm and default `eshu-deploy` Compose), and local `stdio` via `eshu mcp start`. Health probes live at `GET /health` and `GET /healthz`. Tool dispatch calls `eshu-api` HTTP handlers, preserving auth passthrough, truth envelopes, pagination, and backend behavior.
 
-Core's verified catalog (`go/internal/runtime/apicontract/toolcatalog/tools.generated.json`) defines **221** tools; shipped `eshu-mcp` `v0.3.0` (`contracts/tool-registry/v1/tools.json`) registers **228** (**224** under opt-in `production` profile, hiding the 4 experimental code-divergence tools). Every tool declares `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false`, and `title` (no `outputSchema`). `tools/list` pages at <= 50 tools / 64 KiB via `nextCursor` (unknown cursor returns `-32602`). For per-tool schemas and bounds, see [MCP Tool Contract Matrix](mcp-tool-contract-matrix.md).
+Core's verified catalog (`go/internal/runtime/apicontract/toolcatalog/tools.generated.json`) defines **221** tools; shipped `eshu-mcp` `v0.3.2` (`contracts/tool-registry/v1/tools.json`) registers **230** (**226** under opt-in `production` profile, hiding the 4 experimental code-divergence tools). Every tool declares `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false`, and `title` (no `outputSchema`). `tools/list` pages at <= 50 tools / 64 KiB via `nextCursor` (unknown cursor returns `-32602`). For per-tool schemas and bounds, see [MCP Tool Contract Matrix](mcp-tool-contract-matrix.md).
 
 ## Tool Surface
 
@@ -11,7 +11,7 @@ Core's verified catalog (`go/internal/runtime/apicontract/toolcatalog/tools.gene
 | Surface | `tools/list` advertises |
 | --- | --- |
 | `full` (default) | All profile-allowed tools across multiple pages (ranker still built at startup). |
-| `router` | Router tools (`find_tool`, `call_tool`, plus `batch_call_tools` in `v0.3.0`) backed by lexical `find_tool` ranker. |
+| `router` | Router tools (`find_tool`, `call_tool`, `batch_call_tools` in `v0.3.2`) backed by lexical `find_tool` ranker. |
 | `core_router` | 10 core tools (`core_router_names`) plus router tools. |
 
 Router tools are not counted in the read-only registry total. Startup logs `mcp.tool_surface.configured`.

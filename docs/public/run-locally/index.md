@@ -56,20 +56,19 @@ placeholder passwords).
 
 A native Windows `eshu.exe` build does not run the embedded local owner
 (`eshu graph start`, embedded Postgres/graph backend, or `eshu-bootstrap-index`).
-Use it only as a thin CLI client against a Docker Desktop or hosted API (note
-that `hosted-setup` and `mcp setup` belong to standalone `eshu-cli` `v0.2.3+`,
-not the core `eshu` binary):
+Use it as a thin CLI client against a Docker Desktop or hosted API by building
+standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (or build
+`.\cmd\eshu-admin` from `eshu\go` if you need the core operator CLI):
 
 ```powershell
-git clone https://github.com/eshu-hq/eshu.git
-cd eshu\go
-go build -o ..\eshu.exe .\cmd\eshu
-cd ..
+git clone https://github.com/eshu-hq/eshu-cli.git
+cd eshu-cli
+go build -o eshu.exe .\cmd\eshu
 ```
 
-With standalone `eshu-cli` (`v0.2.3+`), point `hosted-setup` at the HTTP API
-(`:8080`) and `mcp setup --hosted` at the MCP server (`:8081`; use
-`$env:ESHU_MCP_TOKEN` with `--auth token` for personal-token deployments):
+Point `hosted-setup` at the HTTP API (`:8080`) and `mcp setup --hosted` at the
+MCP server (`:8081`; use `$env:ESHU_MCP_TOKEN` with `--auth token` for
+personal-token deployments):
 
 ```powershell
 $env:ESHU_API_KEY = "<your-api-token>"

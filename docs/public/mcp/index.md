@@ -15,9 +15,9 @@ indexed code, dependency, supply-chain, deployment, infrastructure, or
 documentation context answered with evidence instead of guesses.
 
 The verified core MCP catalog defines 221 read-only tools. Shipped
-`eshu-mcp` `v0.3.0` (`ghcr.io/eshu-hq/eshu-mcp:0.3.0`, used by Helm and the
+`eshu-mcp` `v0.3.2` (`ghcr.io/eshu-hq/eshu-mcp:0.3.2`, used by Helm and the
 default `eshu-deploy` Compose stack `compose/docker-compose.yaml`)
-expands the registry to 228 tools (224 under its opt-in `production` query
+expands the registry to 230 tools (226 under its opt-in `production` query
 profile, which hides 4 experimental code-divergence tools), serves Streamable
 HTTP (`POST /mcp`, `DELETE /mcp`) alongside legacy HTTP+SSE (`GET /sse` +
 `POST /mcp/message`), and adds `batch_call_tools` as a third router tool
@@ -29,7 +29,7 @@ HTTP (`POST /mcp`, `DELETE /mcp`) alongside legacy HTTP+SSE (`GET /sse` +
 | Shape | Use it when | Endpoint |
 | --- | --- | --- |
 | Zero-Docker local SQLite (`eshu local mcp` → `eshu-mcp --transport stdio --local-sqlite`) | Single-machine coding-agent code-graph dev on one repo/worktree (`detect_changes`, `get_repo_map`, symbols, callers/callees, call chains, dead code) with no Docker or Neo4j. Defaults to `core_router` + `shape=structured` + `compact=true`. | `eshu local mcp --worktree <repo>` (thin stdio bridge to `eshu-mcp --transport stdio --local-sqlite`; respects `ESHU_MCP_BIN` and forwards `ESHU_LOCAL_INDEXER_BIN`; run `eshu local hooks snippet --client claude\|codex\|antigravity`) |
-| Docker Compose HTTP service (multi-repo / full SDLC) | You want the supported local API, MCP, Postgres, and Neo4j stack across multiple repos, cloud/IaC, and security context. | `http://localhost:8081/mcp` on both `compose/docker-compose.yaml` and source-build `compose/docker-compose.neo4j.yml` (`v0.3.0`, which also serves legacy `GET /sse` + `POST /mcp/message`) |
+| Docker Compose HTTP service (multi-repo / full SDLC) | You want the supported local API, MCP, Postgres, and Neo4j stack across multiple repos, cloud/IaC, and security context. | `http://localhost:8081/mcp` on both `compose/docker-compose.yaml` and source-build `compose/docker-compose.neo4j.yml` (`v0.3.2`, which also serves legacy `GET /sse` + `POST /mcp/message`) |
 | Deployed HTTP service | You want assistants to query shared indexed state. | Deployed `mcp-server` runtime (`POST /mcp`) |
 | Local stdio / HTTP owner (unvalidated) | You are explicitly testing the unvalidated embedded workspace owner (`eshu mcp start --workspace-root <repo>`). Use `eshu local mcp` for single-repo code-graph dev or Docker Compose for full SDLC. | `eshu mcp start --workspace-root <repo>` (optional `--transport http --host 127.0.0.1 --port 8081`) |
 
@@ -107,7 +107,7 @@ claude mcp add --transport http eshu http://localhost:8081/mcp \
 ```
 
 > **Connecting a legacy HTTP+SSE-only client (or a local binary built before `v0.3.0`)?**
-> `eshu-mcp` `v0.3.1` keeps legacy HTTP+SSE (`GET /sse` + `POST /mcp/message`)
+> `eshu-mcp` `v0.3.2` keeps legacy HTTP+SSE (`GET /sse` + `POST /mcp/message`)
 > available alongside Streamable HTTP. Switch `--transport http` /
 > `"type": "http"` to `sse` and `/mcp` to `/sse` in Claude Code, Cursor, and
 > VS Code. For Antigravity (which does not support `/sse`), bridge it over
@@ -136,7 +136,7 @@ eshu mcp tools                              # inspect advertised tools
 ```
 
 - **Tool surface**: Default is `full`. Set `ESHU_MCP_TOOL_SURFACE=router`
-  (`find_tool`, `call_tool`, plus `batch_call_tools` in `v0.3.0`) or
+  (`find_tool`, `call_tool`, `batch_call_tools` in `v0.3.2`) or
   `core_router` (10 core tools plus router) to reduce tool-list context size.
   See [Tool Surface](../reference/mcp-reference.md#tool-surface).
 - **Result shape**: Default is `dual` (summary text + embedded resource +
