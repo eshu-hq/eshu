@@ -61,7 +61,7 @@ are separated into three subdirectories:
   and docs prose that a single capability marker cannot prove. It binds source
   `product-claim` markers and whole-line quotes to capabilities, owner paths,
   generated surfaces, deterministic proof, catalog proof signals, semantic
-  posture, generated surface counts, and issue state. `.github/workflows/contracts.yml`
+  posture, generated surface counts, and issue state. `.github/workflows/ci.yml`
   checks it as part of the full `go/tools/cmd/capability-inventory -mode docs` scan
   and through the narrower `-mode product-claims` live issue-state check (#4073).
 - `backend-conformance.v1.yaml` defines graph-backend capability classes for

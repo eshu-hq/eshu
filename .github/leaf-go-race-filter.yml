@@ -1,4 +1,4 @@
-# Paths that require test.yml's go-race lane (`go test -race ./...`) on PRs.
+# Paths that require ci.yml's go-race lane (`go test -race ./...`) on PRs.
 # Positive allowlist (`predicate-quantifier: 'some'`, no `!` negations — same
 # pattern as .github/leaf-go-core-filter.yml) so non-Go JSON/YAML/Python/shell/
 # docs changes do not silently trigger the whole race shard matrix. Must cover
@@ -37,4 +37,4 @@ go_race:
   - 'scripts/ci/install-apt-packages.sh'
   - '.github/leaf-go-race-filter.yml'
   - '.github/workflows/ci.yml'
-  - '.github/workflows/maintenance-scheduled.yml'
+  - '.github/workflows/maintenance.yml'
