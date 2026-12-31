@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplan/manifest"
+	"gopkg.in/yaml.v3"
 
 	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
 )
@@ -287,11 +289,35 @@ func buildPRPlan(ctx context.Context, runner ghRunner, reg *cigates.Registry, de
 		return prPlan{}, err
 	}
 	if target.CallerPath == ".github/workflows/ci.yml" {
+		hasTest, hasCI := false, false
+		for _, def := range defs {
+			if def.File == "test.yml" {
+				hasTest = true
+			}
+			if def.File == "ci.yml" {
+				hasCI = true
+			}
+		}
+		if !hasTest || hasCI {
+			return prPlan{}, fmt.Errorf("consolidated ci.yml cutover bridge requires pre-cutover default branch (test.yml present, ci.yml absent; got test.yml=%v ci.yml=%v); remove bridge after #13729", hasTest, hasCI)
+		}
+		trustedFullJobs, err := cigates.PlanPRWorkflows(defs, paths, truncated, baseRef, "full", nil)
+		if err != nil {
+			return prPlan{}, err
+		}
+		selectedGates, err := cigates.SelectPRGateIDs(reg, defs, paths, truncated, "full", trustedFullJobs)
+		if err != nil {
+			return prPlan{}, err
+		}
+		cutoverJobs, err := loadConsolidatedCutoverJobs(ctx, runner, reg, repo, target.MergeSHA)
+		if err != nil {
+			return prPlan{}, err
+		}
 		plan.Mode = "full"
 		plan.SourceSHA, plan.SourceFullSHA, plan.Tree = "", "", ""
 		plan.Reason = "consolidated ci.yml workflow cutover; full selection required"
-		plan.Jobs = consolidatedCutoverFullJobs()
-		plan.Gates = allRegistryGateIDs(reg)
+		plan.Jobs = cutoverJobs
+		plan.Gates = selectedGates
 	}
 	plan.Workflows = make([]string, 0, len(plan.Jobs))
 	for workflow := range plan.Jobs {
@@ -406,61 +432,173 @@ func readPRBaseRef(ctx context.Context, runner ghRunner, repo string, pr int) (s
 	return base, nil
 }
 
-// consolidatedCutoverFullJobs supplies the complete full-mode job selection for
-// a PR migrating from test.yml to the consolidated 9-workflow layout (ci.yml +
-// 5 callable workflows). It is used only when the trusted default branch still
-// carries test.yml while the PR invokes .github/workflows/ci.yml.
-func consolidatedCutoverFullJobs() map[string][]string {
-	return map[string][]string{
-		"ci.yml": {
-			"agent-hygiene", "agent-hygiene-test", "build", "build-changes",
-			"call-benchmarks", "call-conformance-suite", "call-e2e-integration",
-			"call-postgres-and-concurrency", "call-security", "capability-verify",
-			"changes", "ci-gate-registry", "ci-gate-registry-test",
-			"contracts-changes", "coverage-gate", "deadcode", "deadcode-self-test",
-			"dirgate", "docs-helm-hygiene", "factschema-gate", "factschema-test-mirror",
-			"fuzz", "fuzz-self-test", "gate", "go-core", "go-core-complete",
-			"go-quality-changes", "go-race", "go-race-complete", "macos",
-			"markdown-file-cap", "mcp-test-suite", "mcp-tool-count", "mutation",
-			"mutation-self-test", "mutation-shards", "payload-gate",
-			"payload-test-mirror", "pr-build-image", "pr-changes", "pr-plan",
-			"pr-verify-reproducibility", "product-claims", "race-graph-writes",
-			"release", "replay-changes", "replay-tier", "scorecard-pagerduty-test",
-			"scorecard-template-collector-test", "scorecard-test", "scripts-file-cap",
-			"verify-apk-floors", "verify-contracts", "verify-scanner-digest-pins",
-		},
-		"benchmarks.yml":        {"test-mirror", "bench-regression", "reducer-perf-gate"},
-		"conformance-suite.yml": {"replay", "load", "determinism", "fault-injection"},
-		"e2e-integration.yml":   {"corpus-verify", "e2e-neo4j"},
-		"postgres-and-concurrency.yml": {
-			"changes", "live-postgres-migrations", "hermetic", "readiness-plan",
-			"live-postgres-readiness-shards", "live-postgres-readiness",
-			"scheduled-setup", "scheduled-freshness-scale", "scheduled-freshness-a",
-			"scheduled-freshness-b", "scheduled-ack", "scheduled-bulk",
-			"scheduled-storage", "scheduled-readiness", "scheduled-aggregate",
-			"calibration-shards", "calibration-coverage",
-			"live-backend-static-mirror", "live-backend-shards", "live-backend",
-			"tlc-self-test", "tlc-plan", "tlc-model", "tlc-verify",
-			"contention-gate", "contention-gate-storage-b",
-			"contention-gate-storage-c", "contention-gate-storage-d", "delta-union",
-		},
-		"security.yml": {"changes", "trivy-fs", "trivy-image", "govulncheck", "gosec"},
+// loadConsolidatedCutoverJobs derives the full-mode job selection for a
+// pre-cutover PR migrating from test.yml to .github/workflows/ci.yml by
+// reading ci.yml and every local reusable workflow it invokes at the
+// API-bound immutable PR merge commit. Failing closed on missing files,
+// invalid workflow definitions, or missing required status-check jobs ensures
+// zero drift against the live workflow graph (temporary bridge; remove after
+// #13729 merges).
+func loadConsolidatedCutoverJobs(ctx context.Context, runner ghRunner, reg *cigates.Registry, repo, mergeSHA string) (map[string][]string, error) {
+	if !fullLowerSHA(mergeSHA) {
+		return nil, fmt.Errorf("invalid merge SHA %q for consolidated cutover", mergeSHA)
 	}
+	ciRaw, err := readRepoFileAtRef(ctx, runner, repo, ".github/workflows/ci.yml", mergeSHA)
+	if err != nil {
+		return nil, fmt.Errorf("read consolidated ci.yml at %s: %w", mergeSHA, err)
+	}
+	ciDef, include, err := cigates.ParsePRWorkflowDefinition("ci.yml", ciRaw)
+	if err != nil {
+		return nil, fmt.Errorf("parse consolidated ci.yml at %s: %w", mergeSHA, err)
+	}
+	if !include || !ciDef.Synchronize || ciDef.Name != "CI" {
+		return nil, fmt.Errorf("consolidated ci.yml at %s is not a synchronize CI workflow", mergeSHA)
+	}
+	for _, check := range reg.RequiredStatusChecks {
+		if check.External {
+			continue
+		}
+		if !workflowHasJob(ciDef, check.Job) {
+			return nil, fmt.Errorf("consolidated ci.yml at %s missing required status check job %q (%s)", mergeSHA, check.Job, check.Context)
+		}
+	}
+	callees, err := parseLocalReusableCallees(ciRaw)
+	if err != nil {
+		return nil, fmt.Errorf("parse consolidated ci.yml callees at %s: %w", mergeSHA, err)
+	}
+	jobs := map[string][]string{"ci.yml": slices.Clone(ciDef.Jobs)}
+	files := make([]string, 0, 1+len(callees))
+	files = append(files, "ci.yml")
+	for _, wf := range callees {
+		calleeRaw, err := readRepoFileAtRef(ctx, runner, repo, ".github/workflows/"+wf, mergeSHA)
+		if err != nil {
+			return nil, fmt.Errorf("read consolidated callee %s at %s: %w", wf, mergeSHA, err)
+		}
+		calleeJobs, err := parseWorkflowCallJobs(wf, calleeRaw)
+		if err != nil {
+			return nil, fmt.Errorf("parse consolidated callee %s at %s: %w", wf, mergeSHA, err)
+		}
+		jobs[wf] = calleeJobs
+		files = append(files, wf)
+	}
+	if err := manifest.ValidatePRWorkflowCallerStems(files); err != nil {
+		return nil, fmt.Errorf("validate consolidated workflow stems at %s: %w", mergeSHA, err)
+	}
+	return jobs, nil
 }
 
-func allRegistryGateIDs(reg *cigates.Registry) []string {
-	seen := make(map[string]struct{}, len(reg.Gates))
-	out := make([]string, 0, len(reg.Gates))
-	for _, gate := range reg.Gates {
-		if gate.ID == "" {
-			continue
-		}
-		if _, ok := seen[gate.ID]; ok {
-			continue
-		}
-		seen[gate.ID] = struct{}{}
-		out = append(out, gate.ID)
+func workflowHasJob(def manifest.PRWorkflowDefinition, target string) bool {
+	if target == "" {
+		return false
 	}
-	sort.Strings(out)
-	return out
+	for _, job := range def.Jobs {
+		if job == target || def.JobNames[job] == target {
+			return true
+		}
+	}
+	return false
+}
+
+func readRepoFileAtRef(ctx context.Context, runner ghRunner, repo, filePath, ref string) ([]byte, error) {
+	raw, err := runner.Run(ctx, "api", "repos/"+repo+"/contents/"+filePath+"?ref="+ref)
+	if err != nil {
+		return nil, err
+	}
+	var payload struct {
+		Encoding string `json:"encoding"`
+		Content  string `json:"content"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return nil, fmt.Errorf("decode contents response for %s: %w", filePath, err)
+	}
+	if payload.Encoding != "base64" {
+		return nil, fmt.Errorf("unsupported contents encoding %q for %s", payload.Encoding, filePath)
+	}
+	cleaned := strings.NewReplacer("\n", "", "\r", "").Replace(payload.Content)
+	decoded, err := base64.StdEncoding.DecodeString(cleaned)
+	if err != nil {
+		return nil, fmt.Errorf("decode base64 contents for %s: %w", filePath, err)
+	}
+	return decoded, nil
+}
+
+func parseLocalReusableCallees(raw []byte) ([]string, error) {
+	var wf struct {
+		Jobs map[string]struct {
+			Uses string `yaml:"uses"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(raw, &wf); err != nil {
+		return nil, err
+	}
+	const prefix = "./.github/workflows/"
+	seen := make(map[string]bool)
+	callees := make([]string, 0)
+	for jobID, job := range wf.Jobs {
+		uses := strings.TrimSpace(job.Uses)
+		if !strings.HasPrefix(uses, prefix) {
+			continue
+		}
+		file := strings.TrimPrefix(uses, prefix)
+		if filepath.Base(file) != file || strings.Contains(file, "..") || (!strings.HasSuffix(file, ".yml") && !strings.HasSuffix(file, ".yaml")) {
+			return nil, fmt.Errorf("job %s references invalid local workflow %q", jobID, uses)
+		}
+		if !seen[file] {
+			seen[file] = true
+			callees = append(callees, file)
+		}
+	}
+	sort.Strings(callees)
+	return callees, nil
+}
+
+func parseWorkflowCallJobs(file string, raw []byte) ([]string, error) {
+	var wf struct {
+		Name string    `yaml:"name"`
+		On   yaml.Node `yaml:"on"`
+		Jobs map[string]struct {
+			Name string `yaml:"name"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(raw, &wf); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(wf.Name) == "" {
+		return nil, fmt.Errorf("workflow %s has no name", file)
+	}
+	if !workflowHasTrigger(&wf.On, "workflow_call") {
+		return nil, fmt.Errorf("workflow %s does not declare workflow_call", file)
+	}
+	jobs := make([]string, 0, len(wf.Jobs))
+	for jobID := range wf.Jobs {
+		jobs = append(jobs, jobID)
+	}
+	sort.Strings(jobs)
+	if len(jobs) == 0 {
+		return nil, fmt.Errorf("workflow %s has no jobs", file)
+	}
+	return jobs, nil
+}
+
+func workflowHasTrigger(on *yaml.Node, trigger string) bool {
+	if on == nil {
+		return false
+	}
+	switch on.Kind {
+	case yaml.MappingNode:
+		for i := 0; i+1 < len(on.Content); i += 2 {
+			if on.Content[i].Value == trigger {
+				return true
+			}
+		}
+	case yaml.SequenceNode:
+		for _, item := range on.Content {
+			if item.Value == trigger {
+				return true
+			}
+		}
+	case yaml.ScalarNode:
+		return on.Value == trigger
+	}
+	return false
 }
