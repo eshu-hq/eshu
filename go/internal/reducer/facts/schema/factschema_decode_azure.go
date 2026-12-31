@@ -32,9 +32,9 @@ import (
 // azure_cloud_relationship) are decoded through a typed seam ON THE REDUCER
 // SIDE. azure_tag_observation is also typed, but its only production payload
 // consumer is the shared cloud-tag-evidence storage loader
-// (go/internal/storage/postgres/cloud_tag_evidence.go), so its decode seam
+// (go/internal/storage/postgres/cloud/evidence/tag.go), so its decode seam
 // (decodeAzureTagObservation) lives at that loader boundary instead — see
-// go/internal/storage/postgres/factschema_decode_cloud_tag_evidence.go
+// go/internal/storage/postgres/cloud/evidence/factschema_decode_tag.go
 // (#4686). azure_image_reference is decoded through a typed seam too, but on
 // the container-image-identity path (factschema_decode_imagereference.go,
 // #4685), not here. The family's remaining consumed kinds

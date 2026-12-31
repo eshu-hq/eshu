@@ -229,6 +229,16 @@ tests:
     class: postgres_ci
     reason: "#8469 step 2 normalisation proof on real PostgreSQL: three-segment fairness keys with target class in claim_priority and the ecosystem in claim_ecosystem round-trip through enqueue and claim, the registry status surface counts rows by the real column, and migration 204 backfill classifies a legacy four-segment row; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/cloud/drift/overlay_tfstate_discovery_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10101 disposable PostgreSQL proof that the Terragrunt remote_state, local-candidate, and filtered tfstate discovery readers overlay a delta-active git scope's base full generation (delta-untouched, delta-added, delta-deleted, tombstone) and skip base scans when no scope is delta-active; reads ESHU_TFSTATE_DRIFT_OVERLAY_PROOF_DSN with its disposable opt-in"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/cloud/drift/overlay_tfstate_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10006 disposable PostgreSQL proof that the Terraform drift overlay readers merge a delta-active git scope's base full generation: the backend anchor resolves at the live generation and no false removed_from_config candidate appears; reads ESHU_TFSTATE_DRIFT_OVERLAY_PROOF_DSN with its disposable opt-in"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/code/reachability/idle_probe_live_test.go
     tag: ~
     class: postgres_ci

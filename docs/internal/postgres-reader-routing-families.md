@@ -84,7 +84,7 @@ choice
 (`go/internal/storage/postgres/ingestion/generation_projected_commit.go`: `UncoveredProjectionWriters`),
 scanner discovery and liveness reads feeding advance and admission
 (`go/internal/storage/postgres/workflow/control/scanner_discovery.go`: `ListAuthorizedRunningImageObservationsPage`,
-`go/internal/storage/postgres/cloud_resource_liveness.go`: `undrainedCloudAdmissionWhere`), and
+`go/internal/storage/postgres/cloud/evidence/resource_liveness.go`: `undrainedCloudAdmissionWhere`), and
 content reads inside writer transactions.
 
 Auth (W*, checkpoint-bounded only):

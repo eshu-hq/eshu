@@ -15,7 +15,13 @@ import (
 )
 
 func TestPostgresTerraformBackendUIDResolverRoundTripLive(t *testing.T) {
-	ctx, database, _ := openRepoReopenLiveTestDB(t)
+	dsn := reducerDomainFairnessDSN()
+	if dsn == "" {
+		dsn = identitySupportProofDSN(t)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	t.Cleanup(cancel)
+	database, _ := openReducerFairnessDBWithSchema(t, ctx, dsn)
 	query := tfstate.PostgresTerraformBackendQuery{DB: SQLDB{DB: database}}
 
 	seedUIDScope := func(scopeSuffix, factPayloadsRepo string, filePayloads map[string]string) {

@@ -261,12 +261,12 @@ tests:
     class: verified_scheduled
     reason: "#12322 disposable PostgreSQL 18 proof that ListActiveStateSnapshotScopes paginates past 500 scopes via keyset cursor scope_id > $1 and uses migration 091 ingestion_scopes_active_state_snapshot_idx under both custom and generic plans; runs in PR-triggered postgres-scheduled disposable_storage group"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/drift_repo_reopen_pending_live_test.go
+  - file: go/internal/storage/postgres/cloud/drift/repo_reopen_pending_live_test.go
     tag: ~
     class: verified_scheduled
-    reason: "#12248 Wave 2A disposable PostgreSQL 18 proof for config_state_drift_repo_reopen_pending (migration 534): failure-injection recovery on an idle repository through the catch-up sweep, disjoint FOR UPDATE SKIP LOCKED concurrent claims, generation-guarded clear and superseded cleanup, and due-index EXPLAIN plans under custom and generic modes; runs in PR-triggered postgres-scheduled fanout group"
+    reason: "#12248 Wave 2A disposable PostgreSQL 18 proof for config_state_drift_repo_reopen_pending (migration 534): failure-injection recovery on an idle repository through the catch-up sweep, disjoint FOR UPDATE SKIP LOCKED concurrent claims, generation-guarded clear and superseded cleanup, and due-index EXPLAIN plans under custom and generic modes; runs in PR-triggered postgres-scheduled fanout_clouddrift group"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/drift_repo_reopen_trigger_live_test.go
+  - file: go/internal/storage/postgres/cloud/drift/repo_reopen_trigger_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
@@ -301,7 +301,7 @@ tests:
     class: verified_scheduled
     reason: "#12920 Stage 5 of #11935: verifies concurrent drops 532a-532k across fact_records parent and all 8 domain-family leaves, idempotent direct and ApplyBootstrap replay, surviving active indexes intact, and v3 relationship_reference_candidate_keys keyed lookup accuracy and GIN plans without fact_records_anchor_payload_trgm_idx"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/inventory_tfstate_origins_live_test.go
+  - file: go/internal/storage/postgres/cloud/evidence/inventory_tfstate_origins_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified PostgreSQL 18 readiness proof for cloud inventory Terraform origin precedence, data-mode exclusion, migration 441 multi-cloud partial identity index plan/scale, and concurrency"

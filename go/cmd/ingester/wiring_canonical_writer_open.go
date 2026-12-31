@@ -21,6 +21,7 @@ import (
 	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	clouddrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/drift"
 	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
@@ -172,9 +173,10 @@ func decorateIngesterCanonicalWriter(
 	return writer.WithTracer(tracer).WithTerraformStateOwnershipResolver(
 		// driftOverlay routes the backend-anchor read through the shared
 		// delta-overlay helper (#10006).
-		ingesterTerraformStateOwnershipResolver{resolver: tfstatebackend.NewResolver(postgres.TerraformDriftOverlay{
-			Store:  postgres.NewFactStore(database).WithInstruments(instruments),
-			Caller: pgtfstate.TerraformBackendCallerIngester,
+		ingesterTerraformStateOwnershipResolver{resolver: tfstatebackend.NewResolver(clouddrift.TerraformDriftOverlay{
+			DB:          database,
+			Instruments: instruments,
+			Caller:      pgtfstate.TerraformBackendCallerIngester,
 		})},
 	).WithTerraformStateConfigMatchResolver(
 		ingesterTerraformStateConfigMatchResolver{driver: driver, databaseName: databaseName},

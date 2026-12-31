@@ -10,8 +10,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/instance"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	awscloud "github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/cloud"
+	clouddrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/drift"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/iamcantargets"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/wait"
@@ -50,8 +50,8 @@ func ECSBindingTfstateLookupFor(database db.Queryer) join.ECSTfstateLookup {
 	}
 	store := awscloud.NewECSTfstateStore(database, 0)
 	if execQueryer, ok := database.(db.ExecQueryer); ok {
-		store.BackendResolver = tfstatebackend.NewResolver(postgres.TerraformDriftOverlay{
-			Store:  postgres.NewFactStore(execQueryer),
+		store.BackendResolver = tfstatebackend.NewResolver(clouddrift.TerraformDriftOverlay{
+			DB:     execQueryer,
 			Caller: pgtfstate.TerraformBackendCallerReducer,
 		})
 	} else {

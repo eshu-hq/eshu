@@ -15,7 +15,7 @@ import (
 // per-provider regression: admitCloudInventoryRecords must fold each record's
 // AccountID (the raw provider account/project/subscription identifier the
 // loader reads straight from the source fact -- see
-// go/internal/storage/postgres/cloud_inventory_evidence.go) onto the admitted
+// go/internal/storage/postgres/cloud/evidence/inventory.go) onto the admitted
 // canonical resource for AWS, GCP, and Azure alike, not just AWS.
 func TestAdmitCloudInventoryRecordsCarriesAccountIDPerProvider(t *testing.T) {
 	t.Parallel()

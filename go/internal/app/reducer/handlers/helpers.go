@@ -13,7 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/incident"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	clouddrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/drift"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	incidentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/incident"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
@@ -90,9 +90,10 @@ func incidentRepositoryCorrelationWiring(database db.ExecQueryer, instruments *t
 	incident.BackendRepositoryResolver,
 	incident.IncidentRepositoryCorrelationWriter,
 ) {
-	driftOverlay := postgres.TerraformDriftOverlay{
-		Store:  postgres.NewFactStore(database).WithInstruments(instruments),
-		Caller: pgtfstate.TerraformBackendCallerReducer,
+	driftOverlay := clouddrift.TerraformDriftOverlay{
+		DB:          database,
+		Instruments: instruments,
+		Caller:      pgtfstate.TerraformBackendCallerReducer,
 	}
 	loader := incidentstore.PostgresAppliedPagerDutyServiceRoutingLoader{DB: database}
 	resolver := incidentstore.BackendRepositoryResolverAdapter{

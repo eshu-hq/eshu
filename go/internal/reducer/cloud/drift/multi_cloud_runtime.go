@@ -185,7 +185,7 @@ func (h MultiCloudRuntimeDriftHandler) Handle(ctx context.Context, intent reduce
 // GCP and Azure. PostgresMultiCloudRuntimeDriftEvidenceLoader's SQL
 // deliberately joins all three providers' inventory facts into one
 // cloud_resource_uid keyspace (see multiCloudSourceFactProvider in
-// go/internal/storage/postgres/multi_cloud_runtime_drift_evidence.go) so AWS,
+// go/internal/storage/postgres/cloud/drift/multi_cloud_runtime_evidence.go) so AWS,
 // GCP, and Azure state/config resolution share one implementation -- not
 // because multi-cloud should ALSO publish an AWS finding. Without this filter,
 // a scope that carries both AWS and GCP/Azure facts (which enqueues this

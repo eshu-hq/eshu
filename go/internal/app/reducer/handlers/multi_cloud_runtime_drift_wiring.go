@@ -12,7 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloud/drift"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	clouddrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/drift"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -44,11 +44,13 @@ func multiCloudRuntimeDriftWiring(
 	// The anchor resolves through the overlay, so its config must come
 	// from the overlay too — otherwise a delta-active scope's base
 	// definitions read as unmanaged (#10006 P1-1).
-	driftOverlay := postgres.TerraformDriftOverlay{
-		Store:  postgres.NewFactStore(database).WithInstruments(instruments).WithLogger(logger),
-		Caller: pgtfstate.TerraformBackendCallerReducer,
+	driftOverlay := clouddrift.TerraformDriftOverlay{
+		DB:          database,
+		Instruments: instruments,
+		Logger:      logger,
+		Caller:      pgtfstate.TerraformBackendCallerReducer,
 	}
-	loader := postgres.PostgresMultiCloudRuntimeDriftEvidenceLoader{
+	loader := clouddrift.PostgresMultiCloudRuntimeDriftEvidenceLoader{
 		DB: database,
 		// driftOverlay routes the backend-anchor read through the shared
 		// delta-overlay helper (#10006).

@@ -49,6 +49,7 @@ func TestOpenBootstrapCanonicalWriterSourceWiresTerraformStateResolvers(t *testi
 	for _, call := range []string{
 		".WithTerraformStateOwnershipResolver(",
 		"bootstrapTerraformStateOwnershipResolver{",
+		"clouddrift.TerraformDriftOverlay{",
 		".WithTerraformStateConfigMatchResolver(",
 		".WithKustomizeOverlayResolver(",
 	} {

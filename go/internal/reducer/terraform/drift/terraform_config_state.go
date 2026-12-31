@@ -142,7 +142,7 @@ func (h TerraformConfigStateDriftHandler) Handle(
 		// Deliberately terminal for THIS generation, not retried (issue
 		// #5593: a runtime redrive for this exact rejection was built,
 		// proven, and then removed across three review rounds -- see
-		// go/internal/storage/postgres/drift_runtime_trigger.go's doc
+		// go/internal/storage/postgres/cloud/drift/runtime_trigger.go's doc
 		// comment for the full history, including which acceptance
 		// criterion this leaves out of scope for this branch and where
 		// that is being addressed). ResolveConfigCommitForBackend's own

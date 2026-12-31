@@ -12,7 +12,7 @@ import (
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	clouddrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/drift"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/ownedpackage"
 	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
@@ -195,12 +195,12 @@ func TestBuildDomainAdaptersPreservesWorkflowCoordinatorCaller(t *testing.T) {
 
 	tfp := &derivedtfstate.Planner{}
 	buildTerraformStateAdapters(nil, tfp, nil, nil)
-	overlay, ok := tfp.BackendFacts.(postgres.TerraformDriftOverlay)
+	overlay, ok := tfp.BackendFacts.(clouddrift.TerraformDriftOverlay)
 	if !ok {
-		t.Fatalf("tfp.BackendFacts type = %T, want postgres.TerraformDriftOverlay", tfp.BackendFacts)
+		t.Fatalf("tfp.BackendFacts type = %T, want clouddrift.TerraformDriftOverlay", tfp.BackendFacts)
 	}
-	if overlay.Store == nil {
-		t.Fatal("expected non-nil TerraformDriftOverlay.Store")
+	if overlay.DB == nil {
+		t.Fatal("expected non-nil TerraformDriftOverlay.DB")
 	}
 	if overlay.Caller != pgtfstate.TerraformBackendCallerWorkflowCoordinator {
 		t.Fatalf("overlay.Caller = %q, want %q", overlay.Caller, pgtfstate.TerraformBackendCallerWorkflowCoordinator)

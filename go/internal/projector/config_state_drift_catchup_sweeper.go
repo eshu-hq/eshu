@@ -57,7 +57,7 @@ type PendingRepoReopenDrainer = projectorcontract.PendingRepoReopenDrainer
 // go/internal/storage/postgres/queue/projector/config_state_drift_trigger_hook.go)
 // cannot close on its own: that trigger's Enqueue call is best-effort and
 // un-retried by design (see ConfigStateDriftRuntimeTrigger's doc comment in
-// go/internal/storage/postgres/drift_runtime_trigger.go for why), so a
+// go/internal/storage/postgres/cloud/drift/runtime_trigger.go for why), so a
 // timeout or transient Postgres error on that ONE call permanently loses the
 // drift evaluation for that generation unless something else re-derives it.
 // Before this sweeper existed, the only other paths were a NEW terraform

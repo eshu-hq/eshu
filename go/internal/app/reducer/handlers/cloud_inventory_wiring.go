@@ -12,7 +12,8 @@ import (
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	clouddrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/drift"
+	cloudevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/evidence"
 	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -46,18 +47,20 @@ func CloudInventoryAdmissionWiring(
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) (
-	postgres.PostgresCloudInventoryEvidenceLoader,
+	cloudevidence.PostgresCloudInventoryEvidenceLoader,
 	inventory.CloudInventoryAdmissionWriter,
 	engine.GenerationFreshnessCheck,
 	inventory.CloudTagEvidenceLoader,
 	inventory.CloudIdentityPolicyEvidenceLoader,
 	inventory.CloudResourceChangeEvidenceLoader,
 ) {
-	driftOverlay := postgres.TerraformDriftOverlay{
-		Store:  postgres.NewFactStore(database).WithInstruments(instruments).WithLogger(logger),
-		Caller: pgtfstate.TerraformBackendCallerReducer,
+	driftOverlay := clouddrift.TerraformDriftOverlay{
+		DB:          database,
+		Instruments: instruments,
+		Logger:      logger,
+		Caller:      pgtfstate.TerraformBackendCallerReducer,
 	}
-	loader := postgres.PostgresCloudInventoryEvidenceLoader{
+	loader := cloudevidence.PostgresCloudInventoryEvidenceLoader{
 		DB:                            database,
 		IncludeTerraformStateEvidence: true,
 		ConfigResolver:                tfstatebackend.NewResolver(driftOverlay),
@@ -69,15 +72,15 @@ func CloudInventoryAdmissionWiring(
 	// Tag-evidence loader attaches azure_tag_observation fingerprints onto the
 	// canonical resource sharing their uid (#2192). It is additive: a nil loader
 	// would leave the AWS/GCP resource path unchanged.
-	tagEvidenceLoader := postgres.PostgresCloudTagEvidenceLoader{
+	tagEvidenceLoader := cloudevidence.PostgresCloudTagEvidenceLoader{
 		DB:     database,
 		Logger: logger,
 	}
-	identityPolicyEvidenceLoader := postgres.PostgresCloudIdentityPolicyEvidenceLoader{
+	identityPolicyEvidenceLoader := cloudevidence.PostgresCloudIdentityPolicyEvidenceLoader{
 		DB:     database,
 		Logger: logger,
 	}
-	resourceChangeEvidenceLoader := postgres.PostgresCloudResourceChangeEvidenceLoader{
+	resourceChangeEvidenceLoader := cloudevidence.PostgresCloudResourceChangeEvidenceLoader{
 		DB:     database,
 		Logger: logger,
 	}
@@ -92,9 +95,11 @@ func TerraformStateCrossStackLookupFor(
 	logger *slog.Logger,
 ) tfstatecloud.CrossStackLookup {
 	store := pgtfstate.NewCrossStackStore(database)
-	driftOverlay := postgres.TerraformDriftOverlay{
-		Store:  postgres.NewFactStore(database).WithInstruments(instruments).WithLogger(logger),
-		Caller: pgtfstate.TerraformBackendCallerReducer,
+	driftOverlay := clouddrift.TerraformDriftOverlay{
+		DB:          database,
+		Instruments: instruments,
+		Logger:      logger,
+		Caller:      pgtfstate.TerraformBackendCallerReducer,
 	}
 	store.BackendResolver = tfstatebackend.NewResolver(driftOverlay)
 	store.DriftLoader.OverlaidConfig = driftOverlay.LoadDriftConfig

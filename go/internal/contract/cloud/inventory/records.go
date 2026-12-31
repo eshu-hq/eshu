@@ -41,7 +41,7 @@ type CloudInventoryRecord struct {
 	// AccountID is the raw provider account/tenant identifier read directly
 	// from the source fact's own identity fields: aws_resource.account_id,
 	// gcp_cloud_resource.project_id, or azure_cloud_resource.subscription_id
-	// (go/internal/storage/postgres/cloud_inventory_evidence.go's
+	// (go/internal/storage/postgres/cloud/evidence/inventory.go's
 	// cloudInventorySourceFactMapping.accountIDKey). It is never derived from
 	// the ingestion scope: a canonical scope id is a derived, opaque per-
 	// collector-partition identifier (for AWS, one partition per

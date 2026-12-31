@@ -88,7 +88,7 @@ func TestTerraformStateCassetteDecodesCleanlyThroughSeam(t *testing.T) {
 // object; the projector ignores attributes, so no projector test caught the loss.
 // But the Postgres query-time drift loaders join Terraform state to observed
 // cloud resources on payload->'attributes'->>'arn'/'id'/'self_link'
-// (go/internal/storage/postgres/multi_cloud_runtime_drift_evidence_sql.go). A
+// (go/internal/storage/postgres/cloud/drift/multi_cloud_runtime_evidence_sql.go). A
 // resource fact with no attributes materializes a node but can never participate
 // in AWS/multi-cloud drift matching, so the cassette would silently stop
 // exercising the state/cloud drift path. This asserts every resource fact carries

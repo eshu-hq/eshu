@@ -7,7 +7,7 @@ import (
 	"log/slog"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	clouddrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/drift"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
@@ -31,8 +31,8 @@ func newIngesterIngestionStore(database db.ExecQueryer, instruments *telemetry.I
 // (#10102). It is the single construction site
 // buildIngesterProjectorService uses, so the trigger's overlay canonical
 // reads report caller=ingester.
-func newIngesterConfigStateDriftTrigger(queue runtime.ReducerIntentWriter, database db.ExecQueryer, instruments *telemetry.Instruments) postgres.ConfigStateDriftRuntimeTrigger {
-	return postgres.ConfigStateDriftRuntimeTrigger{
+func newIngesterConfigStateDriftTrigger(queue runtime.ReducerIntentWriter, database db.ExecQueryer, instruments *telemetry.Instruments) clouddrift.ConfigStateDriftRuntimeTrigger {
+	return clouddrift.ConfigStateDriftRuntimeTrigger{
 		Queue:       queue,
 		DB:          database,
 		Instruments: instruments,

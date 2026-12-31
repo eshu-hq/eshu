@@ -331,6 +331,31 @@ runs:
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
+    - name: Create fresh fanout clouddrift database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_fanout_clouddrift_scheduled'
+    - name: Run fanout clouddrift proofs
+      working-directory: go
+      env:
+        ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_fanout_clouddrift_scheduled?sslmode=disable
+        ESHU_REDUCER_FAIRNESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_fanout_clouddrift_scheduled?sslmode=disable
+        ESHU_CORRELATION_REOPEN_COST_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_fanout_clouddrift_scheduled?sslmode=disable
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group fanout_clouddrift)"
+        go test -json -race -count=1 -timeout=15m ./internal/storage/postgres/cloud/drift -run "${selector}" | tee "${RUNNER_TEMP}/fanout_clouddrift.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/fanout_clouddrift.jsonl" --group fanout_clouddrift
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
     - name: Upload storage proof streams
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -350,5 +375,6 @@ runs:
           ${{ runner.temp }}/fanout_reducer.jsonl
           ${{ runner.temp }}/liveness_ingestion.jsonl
           ${{ runner.temp }}/fanout_ingestion.jsonl
+          ${{ runner.temp }}/fanout_clouddrift.jsonl
         if-no-files-found: error
         retention-days: 14

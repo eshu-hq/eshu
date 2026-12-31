@@ -30,6 +30,7 @@ import (
 	phasegroup "github.com/eshu-hq/eshu/go/internal/storage/cypher/phase/group"
 	cyphercypherreconcile "github.com/eshu-hq/eshu/go/internal/storage/cypher/reconciliation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	clouddrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/drift"
 	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
 	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
@@ -290,9 +291,10 @@ func openBootstrapCanonicalWriter(
 	writer = writer.WithTracer(tracer).WithTerraformStateOwnershipResolver(
 		// driftOverlay routes the backend-anchor read through the shared
 		// delta-overlay helper (#10006).
-		bootstrapTerraformStateOwnershipResolver{resolver: tfstatebackend.NewResolver(postgres.TerraformDriftOverlay{
-			Store:  postgres.NewFactStore(database).WithInstruments(instruments),
-			Caller: pgtfstate.TerraformBackendCallerBootstrapIndex,
+		bootstrapTerraformStateOwnershipResolver{resolver: tfstatebackend.NewResolver(clouddrift.TerraformDriftOverlay{
+			DB:          database,
+			Instruments: instruments,
+			Caller:      pgtfstate.TerraformBackendCallerBootstrapIndex,
 		})},
 	).WithTerraformStateConfigMatchResolver(
 		bootstrapTerraformStateConfigMatchResolver{driver: driver, databaseName: cfg.DatabaseName},

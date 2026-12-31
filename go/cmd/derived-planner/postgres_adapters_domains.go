@@ -10,6 +10,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	clouddrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/drift"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/ownedpackage"
 	pgscanner "github.com/eshu-hq/eshu/go/internal/storage/postgres/scannerimage"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/security/alerts/retirement"
@@ -49,9 +50,11 @@ func buildTerraformStateAdapters(
 	planner.GitReadiness = pgtfstate.TerraformStateGitReadinessChecker{
 		DB: statusstore.SQLQueryer{DB: sqlDB},
 	}
-	planner.BackendFacts = postgres.TerraformDriftOverlay{
-		Store:  postgres.NewFactStore(postgres.SQLDB{DB: sqlDB}).WithInstruments(instruments).WithLogger(logger),
-		Caller: pgtfstate.TerraformBackendCallerWorkflowCoordinator,
+	planner.BackendFacts = clouddrift.TerraformDriftOverlay{
+		DB:          postgres.SQLDB{DB: sqlDB},
+		Instruments: instruments,
+		Logger:      logger,
+		Caller:      pgtfstate.TerraformBackendCallerWorkflowCoordinator,
 	}
 }
 

@@ -7,28 +7,13 @@ workflows:
   branches:
   - main
   paths:
-  - go/internal/storage/postgres/**
-  - go/go.mod
-  - go/go.sum
-  - specs/live-tests.v1.yaml
-  - specs/ci/live-tests.d/**
-  - specs/ci-gates.v1.yaml
-  - specs/ci/gates.d/**
-  - scripts/lib/live_postgres_migrations.py
-  - scripts/lib/live_tests_registry.py
-  - scripts/ci/go-mod-download-retry.sh
-  - scripts/ci/install-apt-packages.sh
-  - scripts/run/live-postgres-migrations.sh
-  - scripts/tests/test-live-postgres-migrations.py
-  - scripts/tests/test-run-live-postgres-migrations.sh
-  - scripts/tests/testdata/live-postgres-migrations-fake-docker.sh
-  - scripts/tests/testdata/live-postgres-migrations-fake-go.sh
-  - .github/workflows/live-postgres.yml
-  - .github/workflows/required-gates.yml
-  - specs/ci/pr-workflows.d/live-postgres.yml
   - .github/actions/postgres-scheduled-bulk/action.yml
   - .github/actions/postgres-scheduled-readiness/action.yml
   - .github/actions/postgres-scheduled-storage/action.yml
+  - .github/workflows/live-postgres.yml
+  - .github/workflows/required-gates.yml
+  - go/go.mod
+  - go/go.sum
   - go/internal/app/reducer/graph/orphan_sweep_wiring.go
   - go/internal/app/reducer/maintenance/package_manifest_backfill.go
   - go/internal/app/reducer/maintenance/package_manifest_backfill_cancel_live_test.go
@@ -52,6 +37,7 @@ workflows:
   - go/internal/reducer/workload/cross/repo/*.go
   - go/internal/runtime/freshness/aws/*.go
   - go/internal/runtime/schedule/*.go
+  - go/internal/storage/postgres/**
   - go/internal/storage/postgres/*fixture*test.go
   - go/internal/storage/postgres/ack_supersession_assertions_test.go
   - go/internal/storage/postgres/activation/*.go
@@ -75,8 +61,15 @@ workflows:
   - go/internal/storage/postgres/client_loss_lock_release_live_test.go
   - go/internal/storage/postgres/cloud/dns/*.go
   - go/internal/storage/postgres/cloud/dns/store_live_test.go
-  - go/internal/storage/postgres/cloud_inventory_evidence_sql.go
-  - go/internal/storage/postgres/cloud_inventory_identity_decode.go
+  - go/internal/storage/postgres/cloud/drift/multi_cloud_runtime_evidence_sql.go
+  - go/internal/storage/postgres/cloud/drift/overlay_backend_canonical_live_test.go
+  - go/internal/storage/postgres/cloud/drift/repo_reopen_pending_live_test.go
+  - go/internal/storage/postgres/cloud/drift/repo_reopen_trigger_live_test.go
+  - go/internal/storage/postgres/cloud/drift/repo_reopen_trigger_perf_live_helpers_test.go
+  - go/internal/storage/postgres/cloud/evidence/inventory_identity_decode.go
+  - go/internal/storage/postgres/cloud/evidence/inventory_sql.go
+  - go/internal/storage/postgres/cloud/evidence/inventory_tfstate_origins_live_helpers_test.go
+  - go/internal/storage/postgres/cloud/evidence/inventory_tfstate_origins_live_test.go
   - go/internal/storage/postgres/cloudflare/*.go
   - go/internal/storage/postgres/cloudflare/store_live_test.go
   - go/internal/storage/postgres/cloudposture/*.go
@@ -120,10 +113,6 @@ workflows:
   - go/internal/storage/postgres/domain_readiness_gates_contention_live_test.go
   - go/internal/storage/postgres/domain_readiness_gates_live_test.go
   - go/internal/storage/postgres/drain_backstop_ci_domain_family_live_test.go
-  - go/internal/storage/postgres/drift_overlay_backend_canonical_live_test.go
-  - go/internal/storage/postgres/drift_repo_reopen_pending_live_test.go
-  - go/internal/storage/postgres/drift_repo_reopen_trigger_live_test.go
-  - go/internal/storage/postgres/drift_repo_reopen_trigger_perf_live_helpers_test.go
   - go/internal/storage/postgres/fact_domain_family_sql_live_test.go
   - go/internal/storage/postgres/fact_domain_family_writers_live_test.go
   - go/internal/storage/postgres/fact_records_core_reader_pruning_live_test.go
@@ -228,8 +217,6 @@ workflows:
   - go/internal/storage/postgres/intents/lease.go
   - go/internal/storage/postgres/intents/refresh_fence_live_test.go
   - go/internal/storage/postgres/internal/pgshared/*.go
-  - go/internal/storage/postgres/inventory_tfstate_origins_live_helpers_test.go
-  - go/internal/storage/postgres/inventory_tfstate_origins_live_test.go
   - go/internal/storage/postgres/kubernetes/*.go
   - go/internal/storage/postgres/kubernetes/cross_scope_live_test.go
   - go/internal/storage/postgres/kubernetes/ownership_live_test.go
@@ -238,7 +225,6 @@ workflows:
   - go/internal/storage/postgres/migration_532_drop_obsolete_fact_indexes_live_test.go
   - go/internal/storage/postgres/migration_545_drop_retired_supply_chain_audit_and_supports_dirty_live_test.go
   - go/internal/storage/postgres/migrations/**
-  - go/internal/storage/postgres/multi_cloud_runtime_drift_evidence_sql.go
   - go/internal/storage/postgres/nvd_baseline_undrained_generation_index_live_test.go
   - go/internal/storage/postgres/observabilityassets/*.go
   - go/internal/storage/postgres/observabilityassets/store_live_test.go
@@ -308,14 +294,14 @@ workflows:
   - go/internal/storage/postgres/relationship/backstop_lease_spy_test.go
   - go/internal/storage/postgres/relationship/backstop_live_test.go
   - go/internal/storage/postgres/relationship/backstop_store.go
+  - go/internal/storage/postgres/relationship/completion_wake.go
+  - go/internal/storage/postgres/relationship/store_completion_wake_retraction_live_test.go
   - go/internal/storage/postgres/relationship_family_binary_proof_helpers_test.go
   - go/internal/storage/postgres/relationship_family_binary_proof_inputs_test.go
   - go/internal/storage/postgres/relationship_family_binary_proof_manifest_test.go
   - go/internal/storage/postgres/relationship_family_binary_proof_test.go
   - go/internal/storage/postgres/relationship_family_odu_proof_helpers_test.go
   - go/internal/storage/postgres/relationship_reference_keys_cutover_live_test.go
-  - go/internal/storage/postgres/relationship/completion_wake.go
-  - go/internal/storage/postgres/relationship/store_completion_wake_retraction_live_test.go
   - go/internal/storage/postgres/repo_dependency_dead_letter_isolation_live_test.go
   - go/internal/storage/postgres/repository_freshness_resolve_plan_live_test.go
   - go/internal/storage/postgres/repository_freshness_sql.go
@@ -436,6 +422,10 @@ workflows:
   - go/internal/workflow/component/extension/*.go
   - go/tools/cmd/golden-corpus-gate/drains_residual_breakdown_live_test.go
   - go/tools/cmd/golden-corpus-gate/testdata/**
+  - scripts/ci/go-mod-download-retry.sh
+  - scripts/ci/install-apt-packages.sh
+  - scripts/lib/live_postgres_migrations.py
+  - scripts/lib/live_tests_registry.py
   - scripts/lib/postgres_scheduled_actions.py
   - scripts/lib/postgres_scheduled_artifacts.py
   - scripts/lib/postgres_scheduled_contract.py
@@ -449,7 +439,9 @@ workflows:
   - scripts/lib/postgres_scheduled_runner.py
   - scripts/lib/postgres_scheduled_workflow.py
   - scripts/lib/reducer_contention_events.py
-  - scripts/verify/live-tests-ledger.py
+  - scripts/run/live-postgres-migrations.sh
+  - scripts/tests/suites/test-verify-live-tests-ledger.sh
+  - scripts/tests/test-live-postgres-migrations.py
   - scripts/tests/test-postgres-scheduled-contract.py
   - scripts/tests/test-postgres-scheduled-fragments.py
   - scripts/tests/test-postgres-scheduled-ledger-policy.py
@@ -458,9 +450,17 @@ workflows:
   - scripts/tests/test-postgres-scheduled-rerun.py
   - scripts/tests/test-postgres-scheduled-runner.py
   - scripts/tests/test-postgres-scheduled-workflow.py
-  - scripts/tests/suites/test-verify-live-tests-ledger.sh
+  - scripts/tests/test-run-live-postgres-migrations.sh
+  - scripts/tests/testdata/live-postgres-migrations-fake-docker.sh
+  - scripts/tests/testdata/live-postgres-migrations-fake-go.sh
+  - scripts/verify/live-tests-ledger.py
   - scripts/verify/live-tests-ledger.sh
+  - specs/ci-gates.v1.yaml
+  - specs/ci/gates.d/**
   - specs/ci/gates.d/gates-09.yaml
+  - specs/ci/live-tests.d/**
+  - specs/ci/pr-workflows.d/live-postgres.yml
+  - specs/live-tests.v1.yaml
   jobs:
   - calibration-coverage
   - calibration-shards

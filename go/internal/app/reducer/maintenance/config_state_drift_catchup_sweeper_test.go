@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	clouddrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/drift"
 	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
@@ -94,9 +94,9 @@ func TestNewConfigStateDriftCatchUpSweeperTriggerCarriesReducerCaller(t *testing
 	if !ok {
 		t.Fatalf("PendingRepoReopens = %T, want pgingestion.RepoReopenPendingDrainer", sweeper.PendingRepoReopens)
 	}
-	trigger, ok := drainer.Trigger.(postgres.ConfigStateDriftRuntimeTrigger)
+	trigger, ok := drainer.Trigger.(clouddrift.ConfigStateDriftRuntimeTrigger)
 	if !ok {
-		t.Fatalf("drainer Trigger = %T, want postgres.ConfigStateDriftRuntimeTrigger", drainer.Trigger)
+		t.Fatalf("drainer Trigger = %T, want clouddrift.ConfigStateDriftRuntimeTrigger", drainer.Trigger)
 	}
 	if got := trigger.Caller; got != pgtfstate.TerraformBackendCallerReducer {
 		t.Fatalf("drainer trigger Caller = %q, want %q", got, pgtfstate.TerraformBackendCallerReducer)

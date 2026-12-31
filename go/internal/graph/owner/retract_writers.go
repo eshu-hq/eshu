@@ -8,7 +8,7 @@ import (
 	"fmt"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	cloudevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/evidence"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -21,14 +21,14 @@ type CloudResourceRetracter struct {
 	gate        *Gate
 	deleteNodes nodeDeleteFunc
 	// requireDrained is the pre-lock admission-drain fence
-	// (postgres.RequireCloudAdmissionDrainedForScope in production; tests
+	// (cloudevidence.RequireCloudAdmissionDrainedForScope in production; tests
 	// inject a stand-in). It runs in its own short transaction before any
 	// per-uid lock so a refusal costs one index probe, not a 500-lock
 	// acquisition.
-	requireDrained func(context.Context, db.ExecQueryer, postgres.CloudAdmissionDrainFilter) error
+	requireDrained func(context.Context, db.ExecQueryer, cloudevidence.CloudAdmissionDrainFilter) error
 	// liveCheck is the in-transaction fenced liveness probe
-	// (postgres.LiveAdmissionCloudUIDsForScope in production).
-	liveCheck func(context.Context, db.ExecQueryer, postgres.CloudAdmissionDrainFilter, []string) (map[string]struct{}, error)
+	// (cloudevidence.LiveAdmissionCloudUIDsForScope in production).
+	liveCheck func(context.Context, db.ExecQueryer, cloudevidence.CloudAdmissionDrainFilter, []string) (map[string]struct{}, error)
 }
 
 // NewCloudResourceRetracter gates deleteNodes (the raw cypher writer's
@@ -38,8 +38,8 @@ func NewCloudResourceRetracter(gate *Gate, deleteNodes nodeDeleteFunc) *CloudRes
 	return &CloudResourceRetracter{
 		gate:           gate,
 		deleteNodes:    deleteNodes,
-		requireDrained: postgres.RequireCloudAdmissionDrainedForScope,
-		liveCheck:      postgres.LiveAdmissionCloudUIDsForScope,
+		requireDrained: cloudevidence.RequireCloudAdmissionDrainedForScope,
+		liveCheck:      cloudevidence.LiveAdmissionCloudUIDsForScope,
 	}
 }
 
@@ -73,13 +73,13 @@ func (w *CloudResourceRetracter) RetractDeadCloudResourceNodesForScope(
 	evidenceSource string,
 ) (int, error) {
 	provider, scopePrefix := reducercontract.CloudAdmissionFenceScope(evidenceSource, scopeID)
-	filter := postgres.CloudAdmissionDrainFilter{
+	filter := cloudevidence.CloudAdmissionDrainFilter{
 		Provider:    provider,
 		ScopePrefix: scopePrefix,
 	}
 	liveFn := w.liveCheck
 	if liveFn == nil {
-		liveFn = postgres.LiveAdmissionCloudUIDsForScope
+		liveFn = cloudevidence.LiveAdmissionCloudUIDsForScope
 	}
 	checkAlive := func(ctx context.Context, tx db.ExecQueryer, chunk []string) (map[string]struct{}, error) {
 		return liveFn(ctx, tx, filter, chunk)
@@ -102,7 +102,7 @@ func (w *CloudResourceRetracter) RetractDeadCloudResourceNodesForScope(
 // checkDrained runs the pre-lock fence in a short transaction that is always
 // rolled back: it reads nothing the retract chunk will not re-read under
 // lock, so it only exists to make a refusal cheap.
-func (w *CloudResourceRetracter) checkDrained(ctx context.Context, filter postgres.CloudAdmissionDrainFilter) error {
+func (w *CloudResourceRetracter) checkDrained(ctx context.Context, filter cloudevidence.CloudAdmissionDrainFilter) error {
 	tx, err := w.gate.database.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("graphowner: begin admission-drain check: %w", err)
@@ -110,7 +110,7 @@ func (w *CloudResourceRetracter) checkDrained(ctx context.Context, filter postgr
 	defer func() { _ = tx.Rollback() }()
 	requireDrained := w.requireDrained
 	if requireDrained == nil {
-		requireDrained = postgres.RequireCloudAdmissionDrainedForScope
+		requireDrained = cloudevidence.RequireCloudAdmissionDrainedForScope
 	}
 	if err := requireDrained(ctx, tx, filter); err != nil {
 		return fmt.Errorf("graphowner: admission-drain check for %s: %w", familyCloudResource, err)
@@ -163,7 +163,7 @@ func (w *EC2InstanceRetracter) RetractDeadEC2InstanceNodes(
 				chunkCandidates = append(chunkCandidates, c)
 			}
 		}
-		return postgres.LiveEC2PostureUIDs(ctx, tx, chunkCandidates)
+		return cloudevidence.LiveEC2PostureUIDs(ctx, tx, chunkCandidates)
 	}
 	return w.gate.RetractDeadUIDs(
 		ctx, familyEC2Instance, uids, evidenceSource,

@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	clouddrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/drift"
 	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -59,7 +60,7 @@ func newConfigStateDriftCatchUpSweeper(db *sql.DB, instruments *telemetry.Instru
 		Intents: intents,
 		PendingRepoReopens: pgingestion.RepoReopenPendingDrainer{
 			Database: execQ,
-			Trigger: postgres.ConfigStateDriftRuntimeTrigger{
+			Trigger: clouddrift.ConfigStateDriftRuntimeTrigger{
 				Queue:       intents,
 				DB:          execQ,
 				Instruments: instruments,

@@ -24,8 +24,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
+	clouddrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/drift"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 )
@@ -134,7 +134,7 @@ func (driftMismatchStubTx) Commit() error   { return nil }
 func (driftMismatchStubTx) Rollback() error { return nil }
 
 type driftMismatchInventoryLoader struct {
-	overlay postgres.TerraformDriftOverlay
+	overlay clouddrift.TerraformDriftOverlay
 	scopeID string
 	anchor  string
 }
@@ -201,8 +201,8 @@ func TestDriftOverlayGenerationMismatchClassifiedRetryableByReducer(t *testing.T
 		staleAnchor = "gen-anchor-old"
 		activeGen   = "gen-active-new"
 	)
-	overlay := postgres.TerraformDriftOverlay{
-		Store: postgres.NewFactStore(driftMismatchStubDB{active: activeGen}),
+	overlay := clouddrift.TerraformDriftOverlay{
+		DB: driftMismatchStubDB{active: activeGen},
 	}
 	handler := reducercloudinventory.CloudInventoryAdmissionHandler{
 		EvidenceLoader: driftMismatchInventoryLoader{

@@ -110,7 +110,7 @@ func gcpAndAzureDriftRows() []multicloud.Row {
 // AWS-provider orphaned row. PostgresMultiCloudRuntimeDriftEvidenceLoader's SQL
 // deliberately joins all three providers' inventory facts into one
 // cloud_resource_uid keyspace (see multiCloudSourceFactProvider in
-// go/internal/storage/postgres/multi_cloud_runtime_drift_evidence.go), so a real
+// go/internal/storage/postgres/cloud/drift/multi_cloud_runtime_evidence.go), so a real
 // scope that carries AWS facts alongside GCP/Azure facts returns AWS rows here
 // too -- this fixture reproduces that shape.
 func awsAndGCPAndAzureDriftRows() []multicloud.Row {

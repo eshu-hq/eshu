@@ -10,7 +10,7 @@ import (
 
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	clouddrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/drift"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 )
@@ -100,9 +100,9 @@ func TestBuildIngesterProjectorServiceWiresConfigStateDriftTrigger(t *testing.T)
 	if !ok {
 		t.Fatalf("WorkSource type = %T, want projectorqueue.ProjectorQueue", service.WorkSource)
 	}
-	trigger, ok := pq.ConfigStateDriftTrigger.(postgres.ConfigStateDriftRuntimeTrigger)
+	trigger, ok := pq.ConfigStateDriftTrigger.(clouddrift.ConfigStateDriftRuntimeTrigger)
 	if !ok {
-		t.Fatalf("ConfigStateDriftTrigger type = %T, want postgres.ConfigStateDriftRuntimeTrigger", pq.ConfigStateDriftTrigger)
+		t.Fatalf("ConfigStateDriftTrigger type = %T, want clouddrift.ConfigStateDriftRuntimeTrigger", pq.ConfigStateDriftTrigger)
 	}
 	if trigger.Queue == nil {
 		t.Fatal("ConfigStateDriftTrigger.Queue = nil, want wired ReducerIntentWriter")
