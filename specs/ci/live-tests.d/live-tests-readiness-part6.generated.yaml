@@ -329,7 +329,27 @@ tests:
     class: postgres_ci
     reason: "#7009 disposable PostgreSQL 18 proofs of the status summary store (also a blocking step of the reducer-contention-gate workflow, fail-closed through ESHU_REQUIRE_STATUS_SUMMARY_PROOF): missing-table and empty-table reads, migration 161 applied twice with its storage parameters, the as_of guard (with a guard-stripped RED comparator), two concurrent writers with a polling reader, single-row crash safety, and the writer advisory lock; under 1 s each on PostgreSQL 18.6"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/stored_advisory_names_live_test.go
+  - file: go/internal/storage/postgres/supply/advisory/known_exploited_fill_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12366 disposable PostgreSQL 18 proof of the known-exploited fill convergence in both directions, writer payload-vs-column parity across KEV spellings, zero-503 supports readiness throughout, and the pre-fill keyed KEV pick on the payload path; isolated bootstrapped schema from ESHU_POSTGRES_DSN and disposable database from ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DSN with its disposable opt-in"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/advisory/osv_delta_changed_names_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9777 step 2 disposable PostgreSQL proof that the changed_name fact read returns the delta feed's rows from active generations only, with the raw feed spelling and the verbatim withdrawn spelling (the intersection strict-parses it); isolated bootstrap schema"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/advisory/osv_delta_replan_burst_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9777 step 2 disposable PostgreSQL proof that a 7,352-id change burst admits without loss, drains one slot per pass to quiescence with the watermark over the drained timestamps, and costs one whole-hit-list resolve per pass; isolated bootstrap schema"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/advisory/osv_delta_replan_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9777 step 2 disposable PostgreSQL proof that the change-driven replan folds end to end: changed records union the stored names, resolve to the same owned targets the production reader and planner derive (npm scopes, Maven group:artifact via package_id, PyPI normalization, Go case, swift path), withdrawn records retract through the same path, and the drain commits exactly the covered rows with the watermark over them; isolated bootstrap schema"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/advisory/stored_names_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#9777 PostgreSQL 18.6 proof that the stored-name read returns the names Eshu holds for an advisory id from active generations only, so a record that dropped a name still re-queries the old name; isolated bootstrap schema"
@@ -353,6 +373,26 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#10643 disposable PostgreSQL 18 proof for HolderMassProbeQuery/HolderRoutingMassQuery short-circuit (One-Time Filter + 0/0 EXCEPT ALL) and WITH RECURSIVE loose index scan on migrations 380/381 (0/0 EXCEPT ALL); isolated schemas; under 1 s locally; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/impact/package_manifest_consumption_backfill_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#7088 disposable PostgreSQL 18 backfill and contention proofs (repair after ready, heavy-scope paging, scope-writer wait, 25-scope bound, concurrent idempotent passes) over the package-manifest consumption keys, enrolled in the #7529 live-postgres-readiness runner. Upper-bound timing: local sixteen-proof runner passed the five proofs in 0.62s to 1.24s each (4.2s summed; the six-test storage package ran in 7.3s test time and 16s wall with a warm build cache) on postgres:18-alpine on tmpfs on 2026-10-03; an earlier run on a loaded laptop took about 27s for the six storage proofs including compile; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/impact/package_manifest_consumption_page_fence_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#7663 disposable PostgreSQL 18 proofs of the paged rebuild's dirty fence (an old writer that began before the repair and commits behind its cursor keeps the scope dirty until a later rebuild) and of a current-version writer interleaving between pages without stale keys. Local run 1.6s each on postgres 18.6 on 2026-10-15; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/impact/package_manifest_consumption_page_lock_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#7663 disposable PostgreSQL 18 proofs that the package-consumption backfill rebuilds a 24-page scope one page per transaction (a reducer-style FK insert completes and the ingester's scope upsert stays excluded while a page is stalled), aborts with SQLSTATE 55P03 within its 5 s lock_timeout without advancing the cursor or marking ready, and rolls back only the in-flight page on a page failure or cancel before converging on the facts. Two proofs wait out the 5 s lock_timeout by design; local run 2.7s, 6.0s, and 6.7s on postgres 18.6 on 2026-10-15; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/impact/package_manifest_consumption_page_plan_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#7663 disposable PostgreSQL 18 plan proof that the backfill page query is an index scan on migration 181's partial index with no sort, sequential scan, or residual filter, with flat buffers from the first to the last page under custom and generic plans. Asserts plan shape and buffers, never wall time; local run 1.7s on postgres 18.6 on 2026-10-15"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/supply/winners/enrichment_carry_11466_live_test.go
     tag: ~

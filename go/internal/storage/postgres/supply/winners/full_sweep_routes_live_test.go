@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -42,7 +42,7 @@ func openWinnersSupportsGateLive(t *testing.T, ctx context.Context, database *sq
 	if _, err := database.ExecContext(ctx, `INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at)
 VALUES ($1, $2, $3)
 ON CONFLICT (marker_name) DO UPDATE SET completed_at = EXCLUDED.completed_at, contract_version = EXCLUDED.contract_version`,
-		postgres.SupplyChainImpactSupportsBackfillMarker, supplyfanout.SupplyChainImpactSupportsContractVersion, completedAt); err != nil {
+		supplyimpact.SupplyChainImpactSupportsBackfillMarker, supplyfanout.SupplyChainImpactSupportsContractVersion, completedAt); err != nil {
 		t.Fatalf("complete the supports marker: %v", err)
 	}
 }

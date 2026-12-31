@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 )
 
 // wiringTestDB opens read-only repeatable-read snapshots like the reducer's
@@ -73,5 +74,15 @@ func TestSupplyChainSecurityHandlersWireTheAuthorizedLoader(t *testing.T) {
 	bareWriter, ok := bare.SecurityAlertReconciliationWriter.(alert.PostgresSecurityAlertReconciliationWriter)
 	if !ok || bareWriter.ReadModel != nil {
 		t.Fatalf("bare SecurityAlertReconciliationWriter.ReadModel = %T, want nil", bareWriter.ReadModel)
+	}
+
+	if loader.FactStoreFactory == nil || loader.WithSnapshot == nil || loader.SnapshotDatabase == nil {
+		t.Fatalf("authorized loader seams not wired: factory=%v snapshot=%v db=%v",
+			loader.FactStoreFactory != nil, loader.WithSnapshot != nil, loader.SnapshotDatabase != nil)
+	}
+
+	codeBuilt := BuildCodeEvidenceHandlers(wiringTestDB{}, postgres.FactStore{}, appgraph.CanonicalWriters{}, nil, nil)
+	if _, ok := codeBuilt.AdvisoryGroupWinnersReader.(supplyimpact.WinnersReader); !ok {
+		t.Fatalf("AdvisoryGroupWinnersReader = %T, want supplyimpact.WinnersReader", codeBuilt.AdvisoryGroupWinnersReader)
 	}
 }

@@ -27,7 +27,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	supplyadvisory "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/advisory"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
@@ -64,7 +66,7 @@ func completeKeyPresenceFillMarkerForTop1(t *testing.T, h *keyedHarness) {
 (marker_name, contract_version, completed_at) VALUES ($1, $2, now())
 ON CONFLICT (marker_name) DO UPDATE SET completed_at = EXCLUDED.completed_at,
 contract_version = EXCLUDED.contract_version`,
-		postgres.SupplyChainImpactKnownExploitedFillMarker, postgres.SupplyChainImpactKnownExploitedFillContractVersion)
+		supplyadvisory.SupplyChainImpactKnownExploitedFillMarker, supplyadvisory.SupplyChainImpactKnownExploitedFillContractVersion)
 }
 
 func fullSweepAssertHealed(t *testing.T, h *keyedHarness, label string) {
@@ -221,7 +223,7 @@ func openWinnersSupportsGateLive(t *testing.T, ctx context.Context, database *sq
 	if _, err := database.ExecContext(ctx, `INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at)
 VALUES ($1, $2, $3)
 ON CONFLICT (marker_name) DO UPDATE SET completed_at = EXCLUDED.completed_at, contract_version = EXCLUDED.contract_version`,
-		postgres.SupplyChainImpactSupportsBackfillMarker, fanout.SupplyChainImpactSupportsContractVersion, completedAt); err != nil {
+		supplyimpact.SupplyChainImpactSupportsBackfillMarker, fanout.SupplyChainImpactSupportsContractVersion, completedAt); err != nil {
 		t.Fatalf("complete the supports marker: %v", err)
 	}
 }

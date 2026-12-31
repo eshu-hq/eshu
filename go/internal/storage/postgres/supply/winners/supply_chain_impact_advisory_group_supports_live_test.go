@@ -15,6 +15,7 @@ import (
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
@@ -81,7 +82,7 @@ func TestSupplyChainImpactSupportsAdvisoryGroupWinnersReadLive(t *testing.T) {
 		t.Fatalf("ResweepWinners() = %+v, %v, want a completed resweep", result, err)
 	}
 
-	got, err := postgres.NewFactStore(postgres.SQLDB{DB: db}).QualifyingAdvisoryGroupWinners(ctx, group)
+	got, err := supplyimpact.NewWinnersReader(postgres.SQLDB{DB: db}).QualifyingAdvisoryGroupWinners(ctx, group)
 	if err != nil {
 		t.Fatalf("QualifyingAdvisoryGroupWinners() error = %v", err)
 	}

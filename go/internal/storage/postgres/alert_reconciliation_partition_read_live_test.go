@@ -21,6 +21,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	securityalert "github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 )
 
 const (
@@ -184,7 +185,7 @@ func verifyScopedActiveAlertFactStreamLive(t *testing.T, ctx context.Context, db
 		   AND is_tombstone = FALSE
 		 ON CONFLICT DO NOTHING`,
 		fmt.Sprintf(`INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at) VALUES ('%s', %d, NOW()) ON CONFLICT (marker_name) DO UPDATE SET contract_version = EXCLUDED.contract_version, completed_at = NOW()`,
-			SupplyChainImpactSupportsBackfillMarker, supplyfanout.SupplyChainImpactSupportsContractVersion),
+			supplyimpact.SupplyChainImpactSupportsBackfillMarker, supplyfanout.SupplyChainImpactSupportsContractVersion),
 		`ANALYZE fact_records, security_alert_reconciliation_keys`,
 	} {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {

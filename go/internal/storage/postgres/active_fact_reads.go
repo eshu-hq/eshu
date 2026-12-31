@@ -18,8 +18,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	activefacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/active"
 	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
+	ssmhostfacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/ssmhost"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/serviceevidence"
+	supplyadvisory "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/advisory"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 )
 
 // cleanStringFilterValues lives in internal/pgshared; root callers keep the
@@ -399,4 +402,63 @@ func (s FactStore) ListScopeOverlayEnvironmentFileFacts(
 	generationID string,
 ) ([]facts.Envelope, error) {
 	return serviceevidence.NewWorkloadCandidateStore(s.database).ListScopeOverlayEnvironmentFileFacts(ctx, scopeID, generationID)
+}
+
+// ListOSPackageAdvisoryFactEnvelopes delegates cross-scope OS-package advisory
+// envelope loading to supply/advisory while preserving FactStore's protected
+// static snapshot fence for reducer callers.
+func (s FactStore) ListOSPackageAdvisoryFactEnvelopes(
+	ctx context.Context,
+	ecosystems []string,
+	packageIDs []string,
+	limit int,
+) ([]facts.Envelope, int, bool, error) {
+	return supplyadvisory.NewStore(s.database).
+		WithImpactStaticSnapshot(s.impactStaticSnapshot).
+		ListOSPackageAdvisoryFactEnvelopes(ctx, ecosystems, packageIDs, limit)
+}
+
+// ListActiveSSMHostApplicationFacts delegates active SSM host application
+// envelope loading to supply/advisory for reducer callers.
+func (s FactStore) ListActiveSSMHostApplicationFacts(
+	ctx context.Context,
+	filter ssmhostfacts.PackageFilter,
+) ([]facts.Envelope, bool, error) {
+	return supplyadvisory.NewStore(s.database).ListActiveSSMHostApplicationFacts(ctx, filter)
+}
+
+// ListScopedSupplyChainImpactFindingPackages loads the finding-row package
+// and advisory seeds of one (scope, generation) for stamped CVEs through
+// supply/evidence.
+func (s FactStore) ListScopedSupplyChainImpactFindingPackages(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+	cveIDs []string,
+) ([]contractsupply.ScopedFindingPackage, error) {
+	return supplyevidence.ListScopedSupplyChainImpactFindingPackages(ctx, s.database, s.instruments, scopeID, generationID, cveIDs)
+}
+
+// HasOutOfStampActiveSupplyChainImpactRows reports whether one (scope,
+// generation) holds an active finding row outside a stamped CVE set
+// through supply/evidence.
+func (s FactStore) HasOutOfStampActiveSupplyChainImpactRows(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+	cveIDs []string,
+) (bool, error) {
+	return supplyevidence.HasOutOfStampActiveSupplyChainImpactRows(ctx, s.database, s.instruments, scopeID, generationID, cveIDs)
+}
+
+// HasLinkedOutOfStampActiveSupplyChainImpactRows reports whether one
+// (scope, generation) holds an active linked finding row outside a stamped
+// CVE set through supply/evidence.
+func (s FactStore) HasLinkedOutOfStampActiveSupplyChainImpactRows(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+	cveIDs []string,
+) (bool, error) {
+	return supplyevidence.HasLinkedOutOfStampActiveSupplyChainImpactRows(ctx, s.database, s.instruments, scopeID, generationID, cveIDs)
 }

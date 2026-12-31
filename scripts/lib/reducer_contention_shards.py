@@ -39,6 +39,7 @@ STEP_PACKAGES: dict[str, str] = {
     "Run supply fan-out package proofs": f"{PACKAGE}/supply/fanout",
     STRESS_STEP: f"{PACKAGE}/supply/fanout",
     "Run supply evidence package proofs": f"{PACKAGE}/supply/evidence",
+    "Run supply advisory package proofs": f"{PACKAGE}/supply/advisory",
     "Run shared intents package proofs": f"{PACKAGE}/intents",
     "Run status store package proofs": f"{PACKAGE}/status/store",
     "Run generation retention package proofs": f"{PACKAGE}/retention/generation",

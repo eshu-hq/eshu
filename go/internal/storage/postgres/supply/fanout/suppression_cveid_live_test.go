@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplysuppression "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/suppression"
 )
 
 // The #10019 acceptance fixture: an OS finding keyed by the UPSTREAM CVE,
@@ -102,8 +103,8 @@ func seedSupHolder(t *testing.T, c *convergence) {
 func seedSupOperatorMutation(t *testing.T, c *convergence, suppressionID, cveID, reason string) string {
 	t.Helper()
 	authoredAt := time.Date(2026, 10, 31, 11, 30, 0, 0, time.UTC)
-	store := postgres.NewVulnerabilitySuppressionStore(postgres.SQLDB{DB: c.db})
-	result, err := store.Upsert(c.ctx, postgres.VulnerabilitySuppressionMutation{
+	store := supplysuppression.NewVulnerabilitySuppressionStore(postgres.SQLDB{DB: c.db})
+	result, err := store.Upsert(c.ctx, supplysuppression.VulnerabilitySuppressionMutation{
 		SuppressionID: suppressionID,
 		ObservedAt:    authoredAt,
 		Payload: map[string]any{

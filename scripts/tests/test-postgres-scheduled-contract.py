@@ -201,6 +201,12 @@ class PostgresScheduledContractTests(unittest.TestCase):
         ):
             self.assertIn(target, CONTRACT.PR_PATHS)
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
+        for glob in (
+            "go/internal/storage/postgres/supply/advisory/*.go",
+            "go/internal/storage/postgres/supply/impact/*.go",
+            "go/internal/storage/postgres/supply/suppression/*.go",
+        ):
+            self.assert_enrolled_globs(glob)
 
     def test_disposable_storage_admin_envs(self) -> None:
         """Keep delta-union on disposable_storage, secrets/IAM on trustchain, and workload probe on serviceevidence."""

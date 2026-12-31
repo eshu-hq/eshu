@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 )
 
 // Live proofs of the winners maintainer over the supports table (#10880 PR-C1,
@@ -94,7 +95,7 @@ func TestSupplyChainImpactWinnersResweepSupportsGateLive(t *testing.T) {
 	h.exec(`INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at)
 VALUES ($1, $2, clock_timestamp())
 ON CONFLICT (marker_name) DO UPDATE SET completed_at = EXCLUDED.completed_at, contract_version = EXCLUDED.contract_version`,
-		postgres.SupplyChainImpactSupportsBackfillMarker, supplyfanout.SupplyChainImpactSupportsContractVersion)
+		supplyimpact.SupplyChainImpactSupportsBackfillMarker, supplyfanout.SupplyChainImpactSupportsContractVersion)
 	if gate, err := h.store.WinnersSupportsGate(h.ctx); err != nil || !gate.Ready || !gate.FullNeeded {
 		t.Fatalf("gate after the marker completed = %+v, %v, want ready with a full needed", gate, err)
 	}

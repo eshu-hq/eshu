@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplysuppression "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/suppression"
 )
 
 // seedCarryMergePair seeds the suppression-carry merge world (#10408,
@@ -109,8 +110,8 @@ func (c *rekeyProof) seedCarrySuppression(id, scopeJSON, authoredAt, expiresAt, 
 	if expiresAt != "" {
 		payload["expires_at"] = expiresAt
 	}
-	store := postgres.NewVulnerabilitySuppressionStore(postgres.SQLDB{DB: c.db})
-	if _, err := store.Upsert(c.ctx, postgres.VulnerabilitySuppressionMutation{
+	store := supplysuppression.NewVulnerabilitySuppressionStore(postgres.SQLDB{DB: c.db})
+	if _, err := store.Upsert(c.ctx, supplysuppression.VulnerabilitySuppressionMutation{
 		SuppressionID: id,
 		Payload:       payload,
 		ObservedAt:    observedAt,

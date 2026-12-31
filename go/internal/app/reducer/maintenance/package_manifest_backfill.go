@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	postgresdb "github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
@@ -78,11 +79,11 @@ func RunPackageManifestConsumptionKeyBackfillWithGate(ctx context.Context, datab
 			defer release()
 			ran, err = withPackageManifestBackfillLeadership(ctx, database, func(passCtx context.Context, conn *sql.Conn) error {
 				bound := packageManifestBackfillConn{conn: conn}
-				if err := (postgres.PackageManifestConsumptionKeyBackfill{Instruments: instruments}).Run(passCtx, bound); err != nil {
+				if err := (supplyimpact.PackageManifestConsumptionKeyBackfill{Instruments: instruments}).Run(passCtx, bound); err != nil {
 					return err
 				}
 				var readyErr error
-				ready, readyErr = postgres.PackageManifestConsumptionKeysReady(passCtx, bound)
+				ready, readyErr = supplyimpact.PackageManifestConsumptionKeysReady(passCtx, bound)
 				if readyErr != nil {
 					return readyErr
 				}
@@ -96,7 +97,7 @@ func RunPackageManifestConsumptionKeyBackfillWithGate(ctx context.Context, datab
     SELECT EXTRACT(EPOCH FROM updated_at)::bigint
     FROM package_manifest_consumption_key_backfill_progress
     WHERE marker_name = $1
-), 0)`, postgres.PackageManifestConsumptionKeyBackfillMarker).Scan(&cursorUpdated); err != nil {
+), 0)`, supplyimpact.PackageManifestConsumptionKeyBackfillMarker).Scan(&cursorUpdated); err != nil {
 					sampleErr = fmt.Errorf("sample package manifest backfill cursor: %w", err)
 				}
 				return nil

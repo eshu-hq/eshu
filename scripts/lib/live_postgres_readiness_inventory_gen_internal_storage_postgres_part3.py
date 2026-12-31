@@ -32,37 +32,8 @@ TABLE = {
             "TestQueueObserverActivePrefilterDifferentialParityLive",
             "TestQueueObserverActivePrefilterSkewedExplainLive",
         ),
-        "go/internal/storage/postgres/osv_delta_changed_names_live_test.go": (
-            "TestListVulnerabilityChangedNamesLive",
-            "TestListVulnerabilityChangedNamesMalformedWithdrawnRidesLive",
-        ),
-        "go/internal/storage/postgres/osv_delta_replan_burst_live_test.go": (
-            "TestOSVDeltaReplanBurstDrainsWithoutLossLive",
-        ),
-        "go/internal/storage/postgres/osv_delta_replan_live_test.go": (
-            "TestOSVDeltaReplanFoldingDifferentialLive",
-        ),
         "go/internal/storage/postgres/package_manifest_central_pin_live_test.go": (
             "TestNotCentralVersionDeclarationSQLAgreesWithGoLive",
-        ),
-        "go/internal/storage/postgres/package_manifest_consumption_backfill_live_test.go": (
-            "TestPackageManifestConsumptionBackfillRepairsOldWriterAfterReadyLive",
-            "TestPackageManifestConsumptionBackfillPagesHeavyScopeLive",
-            "TestPackageManifestConsumptionBackfillWaitsForScopeWriterLive",
-            "TestPackageManifestConsumptionBackfillBoundsTwentyFiveScopePassLive",
-            "TestPackageManifestConsumptionBackfillConcurrentPassesAreIdempotentLive",
-        ),
-        "go/internal/storage/postgres/package_manifest_consumption_page_fence_live_test.go": (
-            "TestPackageManifestConsumptionScopeRebuildKeepsOldWriterDirtyLive",
-            "TestPackageManifestConsumptionScopeRebuildKeepsConcurrentWriterKeysLive",
-        ),
-        "go/internal/storage/postgres/package_manifest_consumption_page_lock_live_test.go": (
-            "TestPackageManifestConsumptionScopeRebuildReleasesScopeBetweenPagesLive",
-            "TestPackageManifestConsumptionScopeRebuildLockTimeoutLeavesScopeUnreadyLive",
-            "TestPackageManifestConsumptionScopeRebuildResumesAfterPageFailureAndCancelLive",
-        ),
-        "go/internal/storage/postgres/package_manifest_consumption_page_plan_live_test.go": (
-            "TestPackageManifestConsumptionScopeFactsPageUsesBackfillIndexLive",
         ),
         "go/internal/storage/postgres/package_manifest_sbt_artifact_live_test.go": (
             "TestListActivePackageManifestDependencyFactsReachesGradleAndSBTLive",

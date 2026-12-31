@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 )
 
 // TestAuthorizedImpactLoaderWithoutPolicyStateLeavesPlainWriteLive boots a
@@ -25,7 +26,7 @@ import (
 func TestAuthorizedImpactLoaderWithoutPolicyStateLeavesPlainWriteLive(t *testing.T) {
 	database, ctx := openIsolatedLiveDB(t, "onboarding_norow",
 		"set ESHU_POSTGRES_DSN and ESHU_POSTGRES_DISPOSABLE=1 to run the loader onboarding proof")
-	loader := NewAuthorizedSupplyChainImpactEvidenceLoader(SQLDB{DB: database})
+	loader := supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(SQLDB{DB: database})
 	if loader == nil {
 		t.Fatal("authorized impact loader is unavailable on a repeatable-read store")
 	}

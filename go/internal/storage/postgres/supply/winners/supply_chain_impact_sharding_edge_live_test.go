@@ -13,9 +13,9 @@ import (
 	"time"
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -157,7 +157,7 @@ func TestSupplyChainImpactWinnersResweepShardedMidFullSweepScopeAndCutoverLive(t
 	h.exec(`INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at, updated_at)
 VALUES ($1, $2, $3, $3)
 ON CONFLICT (marker_name) DO UPDATE SET contract_version = EXCLUDED.contract_version, completed_at = EXCLUDED.completed_at, updated_at = EXCLUDED.updated_at`,
-		postgres.SupplyChainImpactSupportsBackfillMarker, supplyfanout.SupplyChainImpactSupportsContractVersion, keyedNow)
+		supplyimpact.SupplyChainImpactSupportsBackfillMarker, supplyfanout.SupplyChainImpactSupportsContractVersion, keyedNow)
 
 	// (i) Start a K=16 bounded full sweep, pause after batch 1, activate scopeB/g2
 	// with 32 findings across shards, then finish the sweep and verify all 16 shards
@@ -294,7 +294,7 @@ func TestSupplyChainImpactWinnersResweepShardedOverCapAndWakeLive(t *testing.T) 
 	h.exec(`INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at, updated_at)
 VALUES ($1, $2, $3, $3)
 ON CONFLICT (marker_name) DO UPDATE SET contract_version = EXCLUDED.contract_version, completed_at = EXCLUDED.completed_at, updated_at = EXCLUDED.updated_at`,
-		postgres.SupplyChainImpactSupportsBackfillMarker, supplyfanout.SupplyChainImpactSupportsContractVersion, keyedNow)
+		supplyimpact.SupplyChainImpactSupportsBackfillMarker, supplyfanout.SupplyChainImpactSupportsContractVersion, keyedNow)
 
 	var findings []supplychaincore.SupplyChainImpactFinding
 	for i := 0; i < 40; i++ {

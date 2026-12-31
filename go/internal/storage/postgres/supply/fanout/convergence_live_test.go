@@ -18,6 +18,7 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	supplysuppression "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/suppression"
 	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
@@ -125,9 +126,9 @@ func (c *convergence) seedHolder() {
 // seedOperator creates an accepted_risk suppression for the advisory through the
 // Postgres suppression store, which writes the operator scope's generation.
 func (c *convergence) seedOperator() {
-	store := postgres.NewVulnerabilitySuppressionStore(postgres.SQLDB{DB: c.db})
+	store := supplysuppression.NewVulnerabilitySuppressionStore(postgres.SQLDB{DB: c.db})
 	authoredAt := time.Date(2026, 10, 31, 11, 30, 0, 0, time.UTC)
-	result, err := store.Upsert(c.ctx, postgres.VulnerabilitySuppressionMutation{
+	result, err := store.Upsert(c.ctx, supplysuppression.VulnerabilitySuppressionMutation{
 		SuppressionID: "suppression-9695",
 		ObservedAt:    authoredAt,
 		Payload: map[string]any{

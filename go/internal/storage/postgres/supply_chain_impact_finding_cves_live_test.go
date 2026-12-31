@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -42,7 +43,7 @@ func TestListActiveFindingCVEIDsLive(t *testing.T) {
 		cleanupFindingCVEWinnersLive(t, cleanupCtx, db)
 	})
 
-	ids, err := NewFactStore(SQLDB{DB: db}).ListActiveFindingCVEIDs(ctx)
+	ids, err := supplyimpact.NewWinnersReader(SQLDB{DB: db}).ListActiveFindingCVEIDs(ctx)
 	if err != nil {
 		t.Fatalf("ListActiveFindingCVEIDs() error = %v", err)
 	}

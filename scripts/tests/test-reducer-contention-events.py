@@ -157,6 +157,7 @@ class EventProofTest(unittest.TestCase):
             ("Run workflow control contention proofs", "workflow/control", "control", "TestControlLive", "contention-workflow_control"),
             ("Run supply fan-out package proofs", "supply/fanout", "fanout", "TestFanoutPackageLive", "contention-supply_fanout"),
             ("Run supply evidence package proofs", "supply/evidence", "evidence", "TestEvidencePackageLive", "contention-supply_evidence"),
+            ("Run supply advisory package proofs", "supply/advisory", "advisory", "TestAdvisoryPackageLive", "contention-supply_advisory"),
             ("Run projector queue contention proofs", "queue/projector", "projector", "TestProjectorQueueLive", "contention-queue_projector"),
             ("Run reducer queue contention proofs", "queue/reducer", "reducer", "TestReducerQueueLive", "contention-queue_reducer"),
             ("Run shared intents package proofs", "intents", "intents", "TestIntentsLive", "contention-intents"),

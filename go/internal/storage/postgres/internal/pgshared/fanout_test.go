@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -15,12 +16,15 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
+	factload "github.com/eshu-hq/eshu/go/internal/contract/fact/load"
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 func TestClassifyFanOutReadError(t *testing.T) {
@@ -379,5 +383,26 @@ func TestSupplyChainImpactKnownExploitedFillMarker(t *testing.T) {
 	t.Parallel()
 	if got := pgshared.SupplyChainImpactKnownExploitedFillMarker; got != "supply_chain_impact_known_exploited_fill_v1" {
 		t.Fatalf("SupplyChainImpactKnownExploitedFillMarker = %q, want supply_chain_impact_known_exploited_fill_v1", got)
+	}
+}
+
+func TestAuthorizedImpactFactStoreSeamsRegistration(t *testing.T) {
+	prev := pgshared.GetAuthorizedImpactFactStoreSeams()
+	t.Cleanup(func() { pgshared.RegisterAuthorizedImpactFactStoreSeams(prev) })
+
+	called := false
+	pgshared.RegisterAuthorizedImpactFactStoreSeams(pgshared.AuthorizedImpactFactStoreSeams{
+		FactStoreFactory: func(db.ExecQueryer, *telemetry.Instruments, *slog.Logger, db.LSNFencedReader) factload.FactLoader[facts.Envelope] {
+			called = true
+			return nil
+		},
+	})
+	got := pgshared.GetAuthorizedImpactFactStoreSeams()
+	if got.FactStoreFactory == nil {
+		t.Fatal("GetAuthorizedImpactFactStoreSeams().FactStoreFactory = nil, want registered hook")
+	}
+	_ = got.FactStoreFactory(nil, nil, nil, nil)
+	if !called {
+		t.Fatal("registered FactStoreFactory was not invoked")
 	}
 }

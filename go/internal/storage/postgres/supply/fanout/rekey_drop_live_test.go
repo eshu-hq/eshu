@@ -10,6 +10,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplysuppression "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/suppression"
 )
 
 // seedDropPair seeds the member-drop world: the committer holds a merged
@@ -130,8 +131,8 @@ func TestRekeyDropReopensFallbackSingletonHolderLive(t *testing.T) {
 func (c *rekeyProof) seedRekeyOperator(advisory string) {
 	c.t.Helper()
 	authoredAt := time.Date(2026, 10, 31, 11, 30, 0, 0, time.UTC)
-	store := postgres.NewVulnerabilitySuppressionStore(postgres.SQLDB{DB: c.db})
-	result, err := store.Upsert(c.ctx, postgres.VulnerabilitySuppressionMutation{
+	store := supplysuppression.NewVulnerabilitySuppressionStore(postgres.SQLDB{DB: c.db})
+	result, err := store.Upsert(c.ctx, supplysuppression.VulnerabilitySuppressionMutation{
 		SuppressionID: "suppression-10408",
 		ObservedAt:    authoredAt,
 		Payload: map[string]any{

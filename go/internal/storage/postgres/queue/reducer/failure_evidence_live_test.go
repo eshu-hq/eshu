@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory/group"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
@@ -439,7 +440,7 @@ func TestWinnersStaleWaitParksWakesAndDrainsLive(t *testing.T) {
 		t.Fatalf("reclaimed cycle start %v is past the waking stamp %v: the handler would re-park", reclaimed.CycleStartedAt, stamp)
 	}
 	drainHandler := advisorygroup.Handler{
-		Winners: postgres.NewFactStore(postgres.SQLDB{DB: db}),
+		Winners: supplyimpact.NewWinnersReader(postgres.SQLDB{DB: db}),
 		Writer:  failureEvidenceProofWriter{},
 	}
 	drainResult, err := drainHandler.Handle(ctx, reclaimed)

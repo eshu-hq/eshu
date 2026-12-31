@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 )
 
 // runSupplyChainImpactOwnerScopeFillScaled30kProof seeds a 30,000-row
@@ -38,7 +39,7 @@ func runSupplyChainImpactOwnerScopeFillScaled30kProof(t *testing.T, ctx context.
 	if _, err := tx.ExecContext(ctx, `
 INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at)
 VALUES ($1, $2, NOW()) ON CONFLICT (marker_name) DO UPDATE SET contract_version = EXCLUDED.contract_version, completed_at = NOW()`,
-		postgres.SupplyChainImpactSupportsBackfillMarker, supplyfanout.SupplyChainImpactSupportsContractVersion); err != nil {
+		supplyimpact.SupplyChainImpactSupportsBackfillMarker, supplyfanout.SupplyChainImpactSupportsContractVersion); err != nil {
 		t.Fatalf("seed supports marker: %v", err)
 	}
 	if _, err := tx.ExecContext(ctx, `

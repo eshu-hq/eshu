@@ -12,6 +12,7 @@ import (
 	"time"
 
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
@@ -46,7 +47,7 @@ func openAdvisoryDeferSweepProofDB(t *testing.T) (context.Context, *sql.DB) {
 // sweep, and EXPLAIN (ANALYZE, BUFFERS) using the singleton primary key.
 func TestAdvisoryGroupWinnersFullSweepStateLive(t *testing.T) {
 	ctx, db := openAdvisoryDeferSweepProofDB(t)
-	store := NewFactStore(SQLDB{DB: db})
+	store := supplyimpact.NewWinnersReader(SQLDB{DB: db})
 
 	// 1. Empty table: zero-value state and MUST NOT insert a row.
 	got, err := store.AdvisoryGroupWinnersFullSweepState(ctx)
@@ -185,7 +186,7 @@ VALUES (1, 1, 9, $1, TRUE, 1, $1, $2)`, firstDeferral.Add(-5*time.Minute), first
 
 	handlerClock := firstDeferral
 	handler := advisorygroup.Handler{
-		Winners: NewFactStore(SQLDB{DB: db}),
+		Winners: supplyimpact.NewWinnersReader(SQLDB{DB: db}),
 		Writer:  failureEvidenceProofWriter{},
 		Now:     func() time.Time { return handlerClock },
 	}

@@ -21,6 +21,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -71,7 +72,7 @@ func TestAuthorizedImpactLoaderWithoutAuthorityTablesLeavesPlainWriteLive(t *tes
 	if err := ApplyBootstrap(ctx, SQLDB{DB: isolated}); err != nil {
 		t.Fatalf("apply bootstrap schema: %v", err)
 	}
-	loader := NewAuthorizedSupplyChainImpactEvidenceLoader(SQLDB{DB: isolated})
+	loader := supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(SQLDB{DB: isolated})
 	if loader == nil {
 		t.Fatal("authorized impact loader is unavailable on a repeatable-read store")
 	}

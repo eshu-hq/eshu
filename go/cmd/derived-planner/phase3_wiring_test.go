@@ -15,6 +15,8 @@ import (
 	clouddrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/drift"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/ownedpackage"
 	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
+	supplyadvisory "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/advisory"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -214,6 +216,15 @@ func TestBuildVulnerabilityAndTerraformAdaptersWireLeafStores(t *testing.T) {
 	buildVulnerabilityAdapters(nil, vp)
 	if _, ok := vp.OwnedPackageTargetReader.(ownedpackage.Store); !ok {
 		t.Fatalf("OwnedPackageTargetReader = %T, want ownedpackage.Store", vp.OwnedPackageTargetReader)
+	}
+	if _, ok := vp.OSPackageAdvisoryTargetReader.(supplyadvisory.Store); !ok {
+		t.Fatalf("OSPackageAdvisoryTargetReader = %T, want supplyadvisory.Store", vp.OSPackageAdvisoryTargetReader)
+	}
+	if _, ok := vp.SBOMComponentAdvisoryTargetReader.(supplyadvisory.Store); !ok {
+		t.Fatalf("SBOMComponentAdvisoryTargetReader = %T, want supplyadvisory.Store", vp.SBOMComponentAdvisoryTargetReader)
+	}
+	if _, ok := vp.FindingCVEIDReader.(supplyimpact.WinnersReader); !ok {
+		t.Fatalf("FindingCVEIDReader = %T, want supplyimpact.WinnersReader", vp.FindingCVEIDReader)
 	}
 	if _, ok := vp.OSVDeltaOwnedNameResolver.(osvDeltaOwnedNameResolver); !ok {
 		t.Fatalf("OSVDeltaOwnedNameResolver = %T, want osvDeltaOwnedNameResolver", vp.OSVDeltaOwnedNameResolver)

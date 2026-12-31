@@ -19,6 +19,7 @@ import (
 	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 )
 
 // TestListActivePackageManifestDependencyFactsDeltaOverridesBasePinLive
@@ -231,7 +232,7 @@ func readManifestThroughImpactLoader(t *testing.T, f *deltaManifestFixture) ([]s
 	f.pin("scope-b", "delta-b", deltaManifestPin{factID: "delta-b-alpha", key: "content_entity:scope-b:alpha", name: "alpha", path: "web/package.json"})
 	f.activate("scope-b", "delta-b")
 
-	loader := NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(SQLDB{DB: f.database}, f.store.Instruments(), f.store.Logger())
+	loader := supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(SQLDB{DB: f.database}, f.store.Instruments(), f.store.Logger())
 	var got []string
 	engaged := false
 	if _, err := loader.ListAuthorizedSupplyChainImpactEvidence(f.ctx,
