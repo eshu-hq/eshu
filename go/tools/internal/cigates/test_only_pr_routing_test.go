@@ -273,11 +273,23 @@ func TestTestWorkflowWiresScopedGoRaceHelpers(t *testing.T) {
 		"go_race_packages: ${{ steps.go_race_scope.outputs.packages }}",
 		"run: bash scripts/tests/test-resolve-go-race-scope.sh",
 		"run: bash scripts/ci/resolve-go-race-scope.sh >> \"$GITHUB_OUTPUT\"",
-		"shard: ${{ fromJSON(needs.changes.outputs.go_race_shards || '[1,2,3,4,5,6,7,8,9,10,11,12]') }}",
+		"run: bash scripts/tests/test-run-go-race-shard-module.sh",
+		"run: bash scripts/tests/test-verify-go-race-weights.sh",
+		"name: go-race (${{ matrix.cell }})",
+		`include: ${{ fromJSON(needs.changes.outputs.go_race_shards || '[{"cell":1,"module":"main","shard":1,"total":6},{"cell":2,"module":"main","shard":2,"total":6},{"cell":3,"module":"main","shard":3,"total":6},{"cell":4,"module":"main","shard":4,"total":6},{"cell":5,"module":"main","shard":5,"total":6},{"cell":6,"module":"main","shard":6,"total":6},{"cell":7,"module":"tools","shard":1,"total":2},{"cell":8,"module":"tools","shard":2,"total":2}]') }}`,
+		"SHARD_INDEX: ${{ matrix.shard }}",
+		"SHARD_TOTAL: ${{ matrix.total }}",
+		"SHARD_MODULE: ${{ matrix.module }}",
 		"run: bash ../scripts/ci/run-go-race-shard.sh",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("test.yml missing scoped go-race wiring %q", want)
 		}
+	}
+	// Each module is its own LPT space with an explicit total. strategy.job-total
+	// counts the cells of both modules (8), so deriving a shard total from it
+	// would silently split the main module eight ways.
+	if strings.Contains(text, "strategy.job-total") {
+		t.Error("test.yml must not derive go-race SHARD_TOTAL from strategy.job-total; use matrix.total")
 	}
 }

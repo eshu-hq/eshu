@@ -8,7 +8,7 @@ The slow Go lanes keep the compiler cache between runs in
 | Job | Key | Restores | Saves |
 |---|---|---|---|
 | `go-core` | `<os>-<arch>-gobuild-<go.sum hash>` | every run | main push only |
-| `go-race` (4 shards, one key) | `<os>-<arch>-gobuildrace-<go.sum hash>`, falls back to `gobuild-` | every run | main push only |
+| `go-race` (8 shards: 6 main + 2 go/tools, one key) | `<os>-<arch>-gobuildrace-<go.sum hash>`, falls back to `gobuild-` | every run | main push only |
 | readiness shards | falls back to go-core's `gobuild-` entry | every run | never |
 
 ## Why only main push saves
