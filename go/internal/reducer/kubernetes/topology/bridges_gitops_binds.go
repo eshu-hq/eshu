@@ -215,9 +215,10 @@ func resolveBindsLiveWorkload(
 			continue
 		}
 		// Unsynced workload: only GitOps-tracked workloads whose Argo CD
-		// reference was not ambiguous and does not conflict with cluster_id
-		// may fall back to exact-name + environment binding.
-		if w.ArgoName == "" || syncs.syncAmbiguous[w.UID] {
+		// reference was not ambiguous, not refused as an unpinned opaque
+		// external cluster URL, and does not conflict with cluster_id may fall
+		// back to exact-name + environment binding.
+		if w.ArgoName == "" || syncs.syncAmbiguous[w.UID] || syncs.syncRefused[w.UID] {
 			continue
 		}
 		if !argoNameCompatibleWithCluster(w.ArgoName, w.ClusterID, syncs.knownClusters) {

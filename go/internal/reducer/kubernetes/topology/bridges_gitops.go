@@ -38,6 +38,7 @@ func resolveGitOpsBridges(ctx context.Context, lookup CrossScopeLookup, snapshot
 type argoSyncResult struct {
 	workloadApp    map[string]string
 	syncAmbiguous  map[string]bool
+	syncRefused    map[string]bool
 	crossScopeApps map[string]ArgoApplicationIdentity
 	knownClusters  []string
 }
@@ -103,6 +104,7 @@ func resolveArgoSyncs(
 
 	workloadApp := map[string]string{}
 	syncAmbiguous := map[string]bool{}
+	syncRefused := map[string]bool{}
 	crossScopeApps := map[string]ArgoApplicationIdentity{}
 	for _, w := range snapshot.Bridge.Workloads {
 		if w.ArgoName == "" {
@@ -146,6 +148,8 @@ func resolveArgoSyncs(
 		if skipReason != "" {
 			if skipReason == skipAmbiguous {
 				syncAmbiguous[w.UID] = true
+			} else if len(external) > 0 {
+				syncRefused[w.UID] = true
 			}
 			set.skip(skipReason)
 			continue
@@ -161,6 +165,7 @@ func resolveArgoSyncs(
 	return argoSyncResult{
 		workloadApp:    workloadApp,
 		syncAmbiguous:  syncAmbiguous,
+		syncRefused:    syncRefused,
 		crossScopeApps: crossScopeApps,
 		knownClusters:  knownClusters,
 	}, nil

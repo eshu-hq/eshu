@@ -577,4 +577,20 @@ func TestBindsLiveWorkloadSpokeWithoutHubApplicationPositiveNegativeAndAmbiguous
 			t.Fatalf("rows=%v ownership=%v skipped=%v, want 0 rows, 0 ownership, 1 ambiguous", got.Rows, got.Ownership, got.Skipped)
 		}
 	})
+
+	t.Run("unpinned opaque external ArgoCD app never bypasses fail-closed sync via unsynced fallback", func(t *testing.T) {
+		hubApps := []facts.Envelope{
+			argoAppInCluster(t, "hub-1", "app-opaque", "argocd", "catalog-api", argoApplicationsGVR, "https://github.com/org/unrelated.git", map[string]any{
+				"destination_server": "https://99999.gr7.us-east-1.eks.amazonaws.com",
+			}),
+		}
+		spokeSnap := build(t,
+			trackedPodInCluster(t, "spoke-b-qa", "w-opaque", "catalog-api",
+				nil, map[string]any{"app.kubernetes.io/instance": "catalog-api"}),
+		)
+		got := resolve(t, &fakeLookup{gitopsApps: hubApps, instances: instances}, spokeSnap)
+		if len(got.Rows) != 0 || len(got.Ownership) != 0 || got.Skipped[skipUnresolved] != 1 {
+			t.Fatalf("rows=%v ownership=%v skipped=%v, want 0 rows, 0 ownership, 1 unresolved", got.Rows, got.Ownership, got.Skipped)
+		}
+	})
 }
