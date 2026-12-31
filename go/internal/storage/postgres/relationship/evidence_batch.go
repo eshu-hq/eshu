@@ -28,9 +28,9 @@ import (
 
 // RetractionKindOrphanedSupersededCrossRepo is the bounded kind label recorded
 // on eshu_dp_relationship_generation_retractions_total when maintenance emits
-// a retract:repo:<repo_id> intent for an active repository generation that has
-// no deployment_mapping work item while shared_projection_acceptance still
-// points at a superseded generation (#13678).
+// a retract:repo:<repo_id> intent and successfully activates the target active
+// repository generation that has no deployment_mapping work item while
+// shared_projection_acceptance previously pointed at a superseded generation.
 const RetractionKindOrphanedSupersededCrossRepo = "orphaned_superseded_cross_repo_retracted"
 
 const listOrphanedSupersededCrossRepoSQL = `
@@ -117,11 +117,14 @@ type orphanedSupersededCrossRepoTarget struct {
 // then fences activation in relationship_generations through
 // RelationshipStore.ActivateOrphanedRetractionGeneration so GateOnActive admits
 // RepoDependencyProjectionRunner without risking superseding a newer active
-// generation. Per-scope lock contention logs a warning and continues so one
-// contended repository cannot stall the batch or downstream reopen waves.
-// RetractionKindOrphanedSupersededCrossRepo is incremented only when a
-// retraction intent was emitted. Returns 0 without opening a write transaction
-// at steady state.
+// generation. Wake-phase ActivationWakeContentionError (55P03/40P01) logs a
+// warning and continues so a wake-contended scope does not abort the remaining
+// batch or downstream reopen waves (the pre-activation per-scope rendezvous
+// advisory lock inherits activateWithConsumerWake's shared wait semantics,
+// bounded by ctx). RetractionKindOrphanedSupersededCrossRepo is incremented
+// only when a retraction intent was emitted and fenced activation succeeded;
+// fence rejections emit deferred_backfill_orphaned_cross_repo_activation_fenced.
+// Returns 0 without opening a write transaction at steady state.
 func RetractOrphanedSupersededCrossRepoDependencies(
 	ctx context.Context,
 	database db.ExecQueryer,
@@ -218,6 +221,14 @@ func RetractOrphanedSupersededCrossRepoDependencies(
 			return transitioned, fmt.Errorf("activate orphaned cross-repo retraction generation for scope %q: %w", target.scopeID, err)
 		}
 		if !activated {
+			slog.Default().InfoContext(
+				ctx,
+				"deferred_backfill_orphaned_cross_repo_activation_fenced",
+				slog.String("scope_id", target.scopeID),
+				slog.String("repo_id", target.acceptanceUnitID),
+				slog.String("generation_id", target.activeGenerationID),
+				slog.Bool("emitted_retract", emittedRetract),
+			)
 			continue
 		}
 		transitioned++
