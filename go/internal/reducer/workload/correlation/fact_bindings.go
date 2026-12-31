@@ -10,5 +10,5 @@ import "github.com/eshu-hq/eshu/go/internal/facts/contract"
 var KubernetesLiveHandleBinding = contract.Bind(contract.Binding{
 	ID: "correlation/reducer_handle_kubernetes_live", FamilyID: "kubernetes_live",
 	ReducerDir: "go/internal/reducer/workload/correlation", Symbol: "Handle",
-	Kinds: []string{"kubernetes_live.namespace", "kubernetes_live.pod_template"},
+	Kinds: []string{"kubernetes_live.namespace", "kubernetes_live.pod_template", "kubernetes_live.warning"},
 })

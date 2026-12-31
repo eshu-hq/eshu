@@ -60,9 +60,10 @@ const kubernetesWorkloadEvidenceSource = "reducer/kubernetes-workloads"
 
 // KubernetesWorkloadNodeWriter persists canonical KubernetesWorkload graph nodes
 // from extracted node rows and retracts absent prior-generation workload nodes
-// on complete cluster snapshots. Implementations MUST be idempotent by node uid
-// (the collector-emitted object_id) so reducer retries and duplicate facts
-// converge on one node rather than duplicating or fabricating graph state.
+// on complete and warning-gated partial cluster snapshots. Implementations MUST
+// be idempotent by node uid (the collector-emitted object_id) so reducer
+// retries and duplicate facts converge on one node rather than duplicating or
+// fabricating graph state.
 type KubernetesWorkloadNodeWriter interface {
 	WriteKubernetesWorkloadNodes(ctx context.Context, rows []map[string]any, evidenceSource string) error
 	RetractStaleKubernetesWorkloadNodes(ctx context.Context, clusterID, scopeID, generationID, maxSourceOrderKey, evidenceSource string) error
@@ -106,7 +107,7 @@ func (h KubernetesWorkloadMaterializationHandler) Handle(
 	ctx context.Context,
 	intent reducercontract.Intent,
 ) (reducercontract.Result, error) {
-	totalStart := time.Now()
+	totalStart := clock.System().Now()
 	if intent.Domain != reducercontract.DomainKubernetesWorkloadMaterialization {
 		return reducercontract.Result{}, fmt.Errorf(
 			"kubernetes workload materialization handler does not accept domain %q",
@@ -120,20 +121,33 @@ func (h KubernetesWorkloadMaterializationHandler) Handle(
 		return reducercontract.Result{}, fmt.Errorf("kubernetes workload materialization node writer is required")
 	}
 
-	loadStart := time.Now()
+	reconcileComplete, _ := intent.Payload["reconcile_complete"].(bool)
+	clusterID, _ := intent.Payload["cluster_id"].(string)
+	clusterID = strings.TrimSpace(clusterID)
+	if reconcileComplete && clusterID == "" {
+		return reducercontract.Result{}, fmt.Errorf("reconcile complete kubernetes workload snapshot requires cluster_id")
+	}
+
+	inspectPartialWarnings := !reconcileComplete && clusterID != ""
+	loadKinds := []string{cloud.KubernetesPodTemplateFactKind}
+	if inspectPartialWarnings {
+		loadKinds = append(loadKinds, cloud.KubernetesWarningFactKind)
+	}
+
+	loadStart := clock.System().Now()
 	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
 		intent.GenerationID,
-		[]string{cloud.KubernetesPodTemplateFactKind},
+		loadKinds,
 	)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load facts for kubernetes workload materialization: %w", err)
 	}
-	loadDuration := time.Since(loadStart)
+	loadDuration := clock.System().Now().Sub(loadStart)
 
-	extractStart := time.Now()
+	extractStart := clock.System().Now()
 	rows, quarantined, err := ExtractKubernetesWorkloadNodeRows(envelopes)
 	if err != nil {
 		// A non-decode error (transient fact-load or other fatal condition
@@ -141,61 +155,59 @@ func (h KubernetesWorkloadMaterializationHandler) Handle(
 		// the durable queue triages it correctly.
 		return reducercontract.Result{}, err
 	}
-	// Per-fact isolation: a malformed kubernetes_live.pod_template fact (a
-	// missing required object_id) is quarantined as a visible input_invalid
+	var warnings []workloadCollectionWarning
+	if inspectPartialWarnings {
+		var warningQuarantined []decode.QuarantinedFact
+		warnings, warningQuarantined, err = extractKubernetesWorkloadWarnings(envelopes)
+		if err != nil {
+			return reducercontract.Result{}, err
+		}
+		quarantined = append(quarantined, warningQuarantined...)
+	}
+	// Per-fact isolation: a malformed kubernetes_live.pod_template or
+	// kubernetes_live.warning fact is quarantined as a visible input_invalid
 	// dead-letter — counter + structured error log — while every valid fact
 	// still materializes its node below, so one bad fact never stalls the
-	// scope generation's node substrate.
+	// scope generation's node substrate (retraction fails closed whenever any
+	// fact in the generation was quarantined).
 	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainKubernetesWorkloadMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
-	reconcileComplete, _ := intent.Payload["reconcile_complete"].(bool)
-	clusterID := ""
-	if reconcileComplete {
-		clusterID, _ = intent.Payload["cluster_id"].(string)
-		clusterID = strings.TrimSpace(clusterID)
-		if clusterID == "" {
-			return reducercontract.Result{}, fmt.Errorf("reconcile complete kubernetes workload snapshot requires cluster_id")
-		}
-		for _, row := range rows {
-			rowClusterID, _ := row["cluster_id"].(string)
-			if strings.TrimSpace(rowClusterID) != clusterID {
-				return reducercontract.Result{}, fmt.Errorf(
-					"reconcile complete kubernetes workload snapshot cluster_id %q does not match row cluster_id %q",
-					clusterID,
-					strings.TrimSpace(rowClusterID),
-				)
-			}
-		}
+	if err := validateWorkloadClusterID(clusterID, rows); err != nil {
+		return reducercontract.Result{}, err
 	}
 	for _, row := range rows {
 		row["scope_id"] = intent.ScopeID
 		row["generation_id"] = intent.GenerationID
 	}
+	podTemplateFactCount := countPodTemplateFacts(envelopes)
 	maxSourceOrderKey := workloadRetractOrderKeyFence(envelopes, intent.EnqueuedAt)
-	extractDuration := time.Since(extractStart)
+	extractDuration := clock.System().Now().Sub(extractStart)
 
 	var writeDuration time.Duration
 	if len(rows) > 0 {
-		writeStart := time.Now()
+		writeStart := clock.System().Now()
 		if err := h.NodeWriter.WriteKubernetesWorkloadNodes(ctx, rows, kubernetesWorkloadEvidenceSource); err != nil {
 			return reducercontract.Result{}, fmt.Errorf("write canonical kubernetes workload nodes: %w", err)
 		}
-		writeDuration = time.Since(writeStart)
+		writeDuration = clock.System().Now().Sub(writeStart)
 
 		// Record uid-exact presence for the committed KubernetesWorkload nodes so
 		// the cross-scope secrets/IAM projection gate can prove these endpoints
 		// exist. Flag-gated: a nil PresenceWriter (the default) makes this a no-op.
 		if err := readiness.PublishEndpointPresence(
 			ctx, h.PresenceWriter,
-			readiness.KeyspaceKubernetesWorkloadUID, intent.ScopeID, rows, time.Now().UTC(),
+			readiness.KeyspaceKubernetesWorkloadUID, intent.ScopeID, rows, clock.System().Now().UTC(),
 		); err != nil {
 			return reducercontract.Result{}, fmt.Errorf("record kubernetes workload endpoint presence: %w", err)
 		}
 	}
-	reconciliationStatus := "not_requested"
-	if reconcileComplete {
-		reconciliationStatus = "suppressed_input_invalid"
-	}
-	if reconcileComplete && inputInvalidCount == 0 {
+	shouldRetract, reconciliationStatus := decideWorkloadReconciliation(
+		reconcileComplete,
+		clusterID,
+		len(rows),
+		inputInvalidCount,
+		warnings,
+	)
+	if shouldRetract {
 		retractStart := clock.System().Now()
 		if err := h.NodeWriter.RetractStaleKubernetesWorkloadNodes(
 			ctx,
@@ -208,7 +220,6 @@ func (h KubernetesWorkloadMaterializationHandler) Handle(
 			return reducercontract.Result{}, fmt.Errorf("retract stale canonical kubernetes workload nodes: %w", err)
 		}
 		writeDuration += clock.System().Now().Sub(retractStart)
-		reconciliationStatus = "applied"
 	}
 
 	// Publish the canonical-nodes-committed readiness phase only after the node
@@ -216,30 +227,30 @@ func (h KubernetesWorkloadMaterializationHandler) Handle(
 	// slice gates its projection on this phase: publishing before a successful
 	// write would let edges resolve against nodes that never committed, and not
 	// publishing on an empty generation would block the edge slice forever.
-	phasePublishStart := time.Now()
+	phasePublishStart := clock.System().Now()
 	if err := readiness.PublishIntentGraphPhase(
 		ctx,
 		h.PhasePublisher,
 		intent,
 		readiness.KeyspaceKubernetesWorkloadUID,
 		readiness.PhaseCanonicalNodesCommitted,
-		time.Now().UTC(),
+		clock.System().Now().UTC(),
 	); err != nil {
 		return reducercontract.Result{}, fmt.Errorf("publish canonical kubernetes workload nodes phase: %w", err)
 	}
-	phasePublishDuration := time.Since(phasePublishStart)
+	phasePublishDuration := clock.System().Now().Sub(phasePublishStart)
 
 	h.recordNodesMaterialized(ctx, len(rows))
 	logKubernetesWorkloadMaterializationCompleted(ctx, kubernetesWorkloadMaterializationTiming{
 		intent:               intent,
-		factCount:            len(envelopes),
+		factCount:            podTemplateFactCount,
 		nodeCount:            len(rows),
 		reconciliation:       reconciliationStatus,
 		loadDuration:         loadDuration,
 		extractDuration:      extractDuration,
 		writeDuration:        writeDuration,
 		phasePublishDuration: phasePublishDuration,
-		totalDuration:        time.Since(totalStart),
+		totalDuration:        clock.System().Now().Sub(totalStart),
 	})
 
 	return reducercontract.Result{
@@ -249,7 +260,7 @@ func (h KubernetesWorkloadMaterializationHandler) Handle(
 		EvidenceSummary: fmt.Sprintf(
 			"materialized %d canonical kubernetes workload node(s) from %d pod-template fact(s); %d input_invalid fact(s) quarantined; reconciliation=%s",
 			len(rows),
-			len(envelopes),
+			podTemplateFactCount,
 			inputInvalidCount,
 			reconciliationStatus,
 		),
@@ -427,6 +438,226 @@ func workloadRetractOrderKeyFence(envelopes []facts.Envelope, intentEnqueuedAt t
 		return intentEnqueuedAt.UTC().Format(payload.SourceOrderKeyTimestampLayout) + "}"
 	}
 	return ""
+}
+
+type workloadCollectionWarning struct {
+	clusterID     string
+	reason        string
+	resourceScope string
+}
+
+// nonWorkloadPartialWarningScopes is the closed allowlist of bare
+// kubernetes_live collector warning resource_scope values emitted by
+// eshu-collector-kubernetes-live whose RBAC denial, unavailability, or partial
+// list cannot affect kubernetes_live.pod_template completeness. All seven
+// workload scopes (pods, deployments, replicasets, statefulsets, daemonsets,
+// jobs, cronjobs), namespaces, blank scopes, and unknown scopes are
+// intentionally absent so partial-snapshot retraction fails closed.
+var nonWorkloadPartialWarningScopes = map[string]struct{}{
+	"applications":                 {},
+	"applicationsets":              {},
+	"appprojects":                  {},
+	"clusterrolebindings":          {},
+	"clusterroles":                 {},
+	"clustersecretstores":          {},
+	"compositeresourcedefinitions": {},
+	"configmaps":                   {},
+	"configurations":               {},
+	"crossplane_claims":            {},
+	"crossplane_composites":        {},
+	"crossplane_managed_resources": {},
+	"ec2nodeclasses":               {},
+	"externalsecrets":              {},
+	"gateways":                     {},
+	"grafanadashboards":            {},
+	"grafanafolders":               {},
+	"grpcroutes":                   {},
+	"helmreleases":                 {},
+	"horizontalpodautoscalers":     {},
+	"httproutes":                   {},
+	"ingresses":                    {},
+	"kustomizations":               {},
+	"networkpolicies":              {},
+	"nodepools":                    {},
+	"nodes":                        {},
+	"persistentvolumeclaims":       {},
+	"persistentvolumes":            {},
+	"poddisruptionbudgets":         {},
+	"providerconfigs":              {},
+	"rolebindings":                 {},
+	"roles":                        {},
+	"secretproviderclasses":        {},
+	"secretstores":                 {},
+	"serviceaccounts":              {},
+	"services":                     {},
+}
+
+// nonWorkloadPartialWarningGroupResources is the closed allowlist of canonical
+// "<group>/<resource>" pairs accepted when a warning resource_scope uses the
+// SDK's "<group>/<version>/<resource>" token shape. Standard workload groups
+// (core/pods, apps/deployments, apps/replicasets, apps/statefulsets,
+// apps/daemonsets, batch/jobs, batch/cronjobs), core/namespaces, and unknown
+// API groups are excluded and fail closed.
+var nonWorkloadPartialWarningGroupResources = map[string]struct{}{
+	"apiextensions.crossplane.io/compositeresourcedefinitions": {},
+	"argoproj.io/applications":                                 {},
+	"argoproj.io/applicationsets":                              {},
+	"argoproj.io/appprojects":                                  {},
+	"autoscaling/horizontalpodautoscalers":                     {},
+	"core/configmaps":                                          {},
+	"core/nodes":                                               {},
+	"core/persistentvolumeclaims":                              {},
+	"core/persistentvolumes":                                   {},
+	"core/serviceaccounts":                                     {},
+	"core/services":                                            {},
+	"external-secrets.io/clustersecretstores":                  {},
+	"external-secrets.io/externalsecrets":                      {},
+	"external-secrets.io/secretstores":                         {},
+	"gateway.networking.k8s.io/gateways":                       {},
+	"gateway.networking.k8s.io/grpcroutes":                     {},
+	"gateway.networking.k8s.io/httproutes":                     {},
+	"grafana.integreatly.org/grafanadashboards":                {},
+	"grafana.integreatly.org/grafanafolders":                   {},
+	"helm.toolkit.fluxcd.io/helmreleases":                      {},
+	"karpenter.k8s.aws/ec2nodeclasses":                         {},
+	"karpenter.sh/nodepools":                                   {},
+	"kustomize.toolkit.fluxcd.io/kustomizations":               {},
+	"networking.k8s.io/ingresses":                              {},
+	"networking.k8s.io/networkpolicies":                        {},
+	"pkg.crossplane.io/configurations":                         {},
+	"policy/poddisruptionbudgets":                              {},
+	"rbac.authorization.k8s.io/clusterrolebindings":            {},
+	"rbac.authorization.k8s.io/clusterroles":                   {},
+	"rbac.authorization.k8s.io/rolebindings":                   {},
+	"rbac.authorization.k8s.io/roles":                          {},
+	"secrets-store.csi.x-k8s.io/secretproviderclasses":         {},
+}
+
+func validateWorkloadClusterID(clusterID string, rows []map[string]any) error {
+	if clusterID == "" {
+		return nil
+	}
+	for _, row := range rows {
+		rowClusterID, _ := row["cluster_id"].(string)
+		if strings.TrimSpace(rowClusterID) != clusterID {
+			return fmt.Errorf(
+				"kubernetes workload snapshot cluster_id %q does not match row cluster_id %q",
+				clusterID,
+				strings.TrimSpace(rowClusterID),
+			)
+		}
+	}
+	return nil
+}
+
+func countPodTemplateFacts(envelopes []facts.Envelope) int {
+	count := 0
+	for _, env := range envelopes {
+		if env.FactKind == cloud.KubernetesPodTemplateFactKind {
+			count++
+		}
+	}
+	return count
+}
+
+func extractKubernetesWorkloadWarnings(
+	envelopes []facts.Envelope,
+) ([]workloadCollectionWarning, []decode.QuarantinedFact, error) {
+	var warnings []workloadCollectionWarning
+	var quarantined []decode.QuarantinedFact
+	for _, env := range envelopes {
+		if env.FactKind != cloud.KubernetesWarningFactKind || env.IsTombstone {
+			continue
+		}
+		decoded, err := schema.DecodeKubernetesLiveWarning(env)
+		if err != nil {
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
+			if fatal != nil {
+				return nil, nil, fatal
+			}
+			if isQuarantine {
+				quarantined = append(quarantined, q)
+			}
+			continue
+		}
+		warnings = append(warnings, workloadCollectionWarning{
+			clusterID:     strings.TrimSpace(decoded.ClusterID),
+			reason:        strings.TrimSpace(decoded.Reason),
+			resourceScope: strings.TrimSpace(payload.DerefString(decoded.ResourceScope)),
+		})
+	}
+	return warnings, quarantined, nil
+}
+
+func decideWorkloadReconciliation(
+	reconcileComplete bool,
+	clusterID string,
+	rowCount int,
+	inputInvalidCount int,
+	warnings []workloadCollectionWarning,
+) (bool, string) {
+	if reconcileComplete {
+		if inputInvalidCount > 0 {
+			return false, "suppressed_input_invalid"
+		}
+		return true, "applied"
+	}
+	if clusterID == "" || rowCount == 0 {
+		return false, "not_requested"
+	}
+	if inputInvalidCount > 0 {
+		return false, "suppressed_input_invalid"
+	}
+	if len(warnings) == 0 {
+		return false, "not_requested"
+	}
+	if !canRetractPartialWorkloads(clusterID, warnings) {
+		return false, "suppressed_partial_warning"
+	}
+	return true, "applied_partial"
+}
+
+func canRetractPartialWorkloads(clusterID string, warnings []workloadCollectionWarning) bool {
+	if len(warnings) == 0 {
+		return false
+	}
+	for _, w := range warnings {
+		if !warningAllowsPartialWorkloadRetract(clusterID, w) {
+			return false
+		}
+	}
+	return true
+}
+
+func warningAllowsPartialWorkloadRetract(clusterID string, w workloadCollectionWarning) bool {
+	// Every warning in a partial cluster snapshot must belong to this exact
+	// cluster before it can authorize retraction of this cluster's workloads.
+	if w.clusterID != clusterID {
+		return false
+	}
+	// invalid_owner_reference is emitted by the live collector only after
+	// emitting the workload's pod_template fact (for an unindexed controller
+	// kind on an owner edge), so it never omits a KubernetesWorkload node.
+	if w.reason == "invalid_owner_reference" {
+		return true
+	}
+	return warningScopeIsAllowedNonWorkload(w.resourceScope)
+}
+
+func warningScopeIsAllowedNonWorkload(scope string) bool {
+	if scope == "" {
+		return false
+	}
+	if !strings.Contains(scope, "/") {
+		_, allowed := nonWorkloadPartialWarningScopes[scope]
+		return allowed
+	}
+	parts := strings.Split(scope, "/")
+	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
+		return false
+	}
+	_, allowed := nonWorkloadPartialWarningGroupResources[parts[0]+"/"+parts[2]]
+	return allowed
 }
 
 // kubernetesWorkloadMaterializationTiming groups stage durations so the
