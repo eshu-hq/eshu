@@ -129,12 +129,15 @@ same structs).
 ## Entry points
 
 `Load(Paths)` runs the full pipeline and returns a `Manifest`. `Gate(Paths)`
-runs `Load` and compares the result against
-`github.com/eshu-hq/eshu-sdk/factschema/schema/*.json` via `LoadDeclaredFieldsFromSchemas`,
-returning any `Violation`s after enforcing the raw-payload convention on the
-loader, relationships, and replay surfaces. `Paths` fields default relative to
-`RepoRoot` through `ResolvePaths`, so most callers only need to supply the
-repository root.
+runs `Load`, compares handler field usage against
+`github.com/eshu-hq/eshu-sdk/factschema/schema/*.json` via
+`LoadDeclaredFieldsFromSchemas`, enforces the raw-payload convention on the
+loader, relationships, and replay surfaces, and validates bundled
+`correlation-pack/v1` YAML packs under `Paths.PacksDir` against the fact-kind
+registry, JSON Schemas, and registered graph contracts, returning any
+`Violation`s (with pack failures populating `FactKind`, `ViolationKind`, and
+`Location`). `Paths` fields default relative to `RepoRoot` through
+`ResolvePaths`, so most callers only need to supply the repository root.
 
 ## Registry v2 is additive, not required
 

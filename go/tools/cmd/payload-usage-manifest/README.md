@@ -39,9 +39,11 @@ cd go/tools && go run ./cmd/payload-usage-manifest -mode gate
 
 Runs the full derivation, compares every used field against the checked-in
 JSON Schema's declared properties
-(`github.com/eshu-hq/eshu-sdk/factschema/schema/*.json`), and exits non-zero if any handler reads
-a field its fact kind's schema does not declare. Each violation names the
-specific handler file, fact kind, and field.
+(`github.com/eshu-hq/eshu-sdk/factschema/schema/*.json`), validates bundled
+`correlation-pack/v1` YAML packs against the fact-kind registry, JSON Schemas,
+and registered graph labels/edge types, and exits non-zero on any contract
+violation. Each violation names either the specific handler file, fact kind,
+and field or the offending pack file, location, violation kind, and detail.
 
 Gate mode also enforces the raw-payload convention on the loader,
 relationships, and replay surfaces: existing raw reads are explicit exemptions,
@@ -69,9 +71,11 @@ unless it is intentionally reviewed into that shrinking list.
 ## Exit status
 
 - `0` — `generate` always succeeds if parsing succeeds; `gate` succeeds if no
-  handler reads an undeclared field.
-- `1` — a usage/parse error occurred, or (`gate` mode) one or more handlers
-  read a field absent from that fact kind's declared schema.
+  handler, raw-payload surface, or `correlation-pack/v1` pack reports a
+  contract violation.
+- `1` — a usage/parse error occurred, or (`gate` mode) one or more contract
+  violations were found (`payload-usage-manifest: N contract violation(s) found
+  (see violations above)`).
 
 ## Wiring
 
