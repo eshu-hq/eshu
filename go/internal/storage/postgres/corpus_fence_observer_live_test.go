@@ -93,7 +93,9 @@ INSERT INTO fact_work_items (
     conflict_key, status, attempt_count, payload, created_at, updated_at
 )
 SELECT 'filler-' || g, 'open-scope', 'gen-open', 'reducer', 'runtime_truth',
-       'scope', 'filler-' || g, 'succeeded', 1, '{}'::jsonb, $1, $1
+       'scope', 'filler-' || g,
+       CASE WHEN g <= 2000 THEN 'retrying' ELSE 'succeeded' END,
+       1, '{}'::jsonb, $1, $1
 FROM generate_series(1, 20000) AS g`, now); err != nil {
 		t.Fatalf("insert filler work items: %v", err)
 	}
@@ -129,8 +131,12 @@ FROM generate_series(1, 20000) AS g`, now); err != nil {
 
 	plan := explainCorpusFenceGauges(t, ctx, db, now)
 	t.Logf("corpus fence gauges plan:\n%s", plan)
-	if !strings.Contains(plan, "fact_work_items_stage_domain_status_idx") {
-		t.Fatalf("deferred probe does not plan on the stage/domain/status index:\n%s", plan)
+	usesDomainStatusIndex := strings.Contains(plan, "fact_work_items_stage_domain_status_idx") ||
+		strings.Contains(plan, "fact_work_items_reducer_active_claim_idx")
+	if !usesDomainStatusIndex ||
+		strings.Contains(plan, "Seq Scan on fact_work_items") ||
+		strings.Contains(plan, "fact_work_items_status_idx") {
+		t.Fatalf("deferred probe does not plan on a stage/domain/status reducer index:\n%s", plan)
 	}
 }
 

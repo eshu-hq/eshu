@@ -176,7 +176,7 @@ func newCompletionGuardRetireRole(t *testing.T, f publicAdvisoryProjectionFixtur
 		       UPDATE (status, current_claim_id, current_owner_id, lease_expires_at, updated_at,
 		               last_failure_class, last_failure_message, last_failure_operation, last_failure_terminal)
 		   ON workflow_work_items TO ` + quoted,
-		`GRANT SELECT (instance_id, collector_kind, enabled, deactivated_at) ON collector_instances TO ` + quoted,
+		`GRANT SELECT (instance_id, collector_kind, enabled, claims_enabled, deactivated_at) ON collector_instances TO ` + quoted,
 	}
 	if planCacheMode != "" {
 		statements = append(statements, `ALTER ROLE `+quoted+` SET plan_cache_mode = `+planCacheMode)

@@ -344,12 +344,22 @@ func containsPayloadVersion(t *testing.T, ctx context.Context, db *sql.DB, factI
 }
 
 // factStatCounters reads this backend's insert/update counters for
-// fact_records.
+// fact_records across the parent and its partition leaves (PostgreSQL records
+// partitioned-table tuple stats on the leaf partitions, not the parent).
 func factStatCounters(t *testing.T, ctx context.Context, db *sql.DB, schema string) (ins, upd, hot int64) {
 	t.Helper()
 	if err := db.QueryRowContext(
 		ctx,
-		`SELECT n_tup_ins, n_tup_upd, n_tup_hot_upd FROM pg_stat_user_tables WHERE relid = $1::regclass`,
+		`SELECT COALESCE(SUM(s.n_tup_ins), 0),
+		        COALESCE(SUM(s.n_tup_upd), 0),
+		        COALESCE(SUM(s.n_tup_hot_upd), 0)
+		 FROM pg_stat_user_tables AS s
+		 WHERE s.relid = $1::regclass
+		    OR s.relid IN (
+		        SELECT i.inhrelid
+		        FROM pg_inherits AS i
+		        WHERE i.inhparent = $1::regclass
+		    )`,
 		schema+".fact_records",
 	).Scan(&ins, &upd, &hot); err != nil {
 		t.Fatalf("read pg_stat counters: %v", err)

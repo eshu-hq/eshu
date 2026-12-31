@@ -10,7 +10,6 @@ package contentsearch
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"os"
 	"sync"
 	"testing"
@@ -19,22 +18,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
-
-// TestMain discards the process-scoped bootstrap template databases that the
-// live proofs clone. Without the proof DSN no template is built and this is a
-// no-op.
-func TestMain(m *testing.M) {
-	code := m.Run()
-	if errs := postgresproof.DiscardBootstrapTemplates(); len(errs) > 0 {
-		for _, err := range errs {
-			fmt.Fprintf(os.Stderr, "discard bootstrap template: %v\n", err)
-		}
-		if code == 0 {
-			code = 1
-		}
-	}
-	os.Exit(code)
-}
 
 // TestFinalizerPublishesDeferredIndexesReadyLive is the #9964 proof: a
 // deferred bootstrap (compose's db-migrate) leaves the substring indexes

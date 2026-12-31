@@ -8,7 +8,6 @@ Do not edit by hand; regenerate with
 TABLE = {
     "./internal/storage/postgres/contentsearch": {
         "go/internal/storage/postgres/contentsearch/finalizer_live_test.go": (
-            "TestMain",
             "TestFinalizerPublishesDeferredIndexesReadyLive",
             "TestFinalizerIgnoresTerminalNonSucceededWorkItemsLive",
             "TestFinalizerConcurrentWithEnsureLive",

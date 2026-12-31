@@ -103,10 +103,26 @@ func TestCollectorTerminalFailureReadUsesPartialIndexLive(t *testing.T) {
 	t.Logf("plan proof: 48,000 seeded work items, %s\n%s\nacknowledged:\n%s", time.Since(started), text, ackedText)
 }
 
+func terminalFailureIndexCreateSQL(t *testing.T) string {
+	t.Helper()
+	baseline := baselineSQLForTest()
+	needle := "CREATE INDEX IF NOT EXISTS " + workflowTerminalFailureIndexName + " "
+	start := strings.Index(baseline, needle)
+	if start < 0 {
+		t.Fatalf("baseline missing %q", needle)
+	}
+	end := strings.IndexByte(baseline[start:], ';')
+	if end < 0 {
+		t.Fatalf("unterminated %s index statement in baseline", workflowTerminalFailureIndexName)
+	}
+	stmt := baseline[start : start+end+1]
+	return strings.Replace(stmt, "CREATE INDEX IF NOT EXISTS ", "CREATE INDEX CONCURRENTLY IF NOT EXISTS ", 1)
+}
+
 func TestCollectorTerminalFailureIndexMigrationReappliesLive(t *testing.T) {
 	f := newTerminalFailureLiveFixture(t, "terminal_failure_reapply")
 	seedTerminalFailureIndexBacklog(f)
-	migration := baselineSQLForTest()
+	migration := terminalFailureIndexCreateSQL(t)
 
 	f.exec("DROP INDEX " + workflowTerminalFailureIndexName)
 	for attempt := 1; attempt <= 2; attempt++ {

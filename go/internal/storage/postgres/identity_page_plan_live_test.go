@@ -336,6 +336,8 @@ func TestKubernetesCorrelationOCISourceReadLive(t *testing.T) {
 	      SELECT 'kg-'||n||'-'||i, 'k8s-oci-scope-'||n, 'k8s-oci-gen-'||n||'-a', 'file', 'kg'||n||'-'||i, 'git', 'kgk'||i, now(), now(),
 	             '{"parsed_file_data":{"dockerfile_stages":[]}}'::jsonb, fact_domain_family('file')
 	      FROM generate_series(1,150) n, generate_series(1,800) i`)
+	exec(`ANALYZE ingestion_scopes`)
+	exec(`ANALYZE scope_generations`)
 	exec(`ANALYZE fact_records`)
 
 	assertIdentityPageShape(t, "kubernetes correlation oci stream",
