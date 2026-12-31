@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -21,9 +21,9 @@ import (
 // The production store the reducer hands to RegisterPostgresBackedGauges must
 // keep providing the marked-write age; the wrapper only forwards what the
 // store offers.
-var _ telemetry.ProjectorMarkedWriteObserver = (*postgres.QueueObserverStore)(nil)
+var _ telemetry.ProjectorMarkedWriteObserver = (*observer.QueueObserverStore)(nil)
 
-// scriptedMarkedWriteStore stands in for postgres.QueueObserverStore: the
+// scriptedMarkedWriteStore stands in for observer.QueueObserverStore: the
 // queue observer contracts plus the #7471 marked-write age.
 type scriptedMarkedWriteStore struct {
 	scriptedPostgresGauges

@@ -80,18 +80,18 @@ func TestIdentityEpochProbeReformulationMatchesOracleLive(t *testing.T) {
 	store := NewFactStore(SQLDB{DB: sqlDB})
 
 	// Empty set first: count 0, zero max, SHA-256 of the empty string.
-	empty, err := store.probeIdentityEpoch(ctx)
+	empty, err := store.ProbeIdentityEpoch(ctx)
 	if err != nil {
-		t.Fatalf("probeIdentityEpoch on empty set: %v", err)
+		t.Fatalf("ProbeIdentityEpoch on empty set: %v", err)
 	}
-	if empty.count != 0 {
-		t.Fatalf("empty-set count = %d, want 0", empty.count)
+	if empty.Count != 0 {
+		t.Fatalf("empty-set count = %d, want 0", empty.Count)
 	}
-	if !empty.maxObservedAt.IsZero() {
-		t.Fatalf("empty-set maxObservedAt = %v, want zero time", empty.maxObservedAt)
+	if !empty.MaxObservedAt.IsZero() {
+		t.Fatalf("empty-set maxObservedAt = %v, want zero time", empty.MaxObservedAt)
 	}
-	if want := oracleEpochFingerprint(nil); empty.activeFingerprint != want {
-		t.Fatalf("empty-set fingerprint = %q, want oracle %q", empty.activeFingerprint, want)
+	if want := oracleEpochFingerprint(nil); empty.ActiveFingerprint != want {
+		t.Fatalf("empty-set fingerprint = %q, want oracle %q", empty.ActiveFingerprint, want)
 	}
 
 	base := time.Date(2026, 3, 2, 12, 0, 0, 0, time.UTC)
@@ -140,24 +140,24 @@ func TestIdentityEpochProbeReformulationMatchesOracleLive(t *testing.T) {
 		scopeB + ":" + genB,
 		scopeZ + ":" + genZ,
 	}
-	got, err := store.probeIdentityEpoch(ctx)
+	got, err := store.ProbeIdentityEpoch(ctx)
 	if err != nil {
-		t.Fatalf("probeIdentityEpoch on shaped fixture: %v", err)
+		t.Fatalf("ProbeIdentityEpoch on shaped fixture: %v", err)
 	}
-	if got.count != 6 {
-		t.Fatalf("fixture count = %d, want 6 (3 A + 1 B + 2 Z)", got.count)
+	if got.Count != 6 {
+		t.Fatalf("fixture count = %d, want 6 (3 A + 1 B + 2 Z)", got.Count)
 	}
-	if !got.maxObservedAt.Equal(top) {
-		t.Fatalf("fixture maxObservedAt = %v, want %v", got.maxObservedAt, top)
+	if !got.MaxObservedAt.Equal(top) {
+		t.Fatalf("fixture maxObservedAt = %v, want %v", got.MaxObservedAt, top)
 	}
-	if want := oracleEpochFingerprint(coveredPairs); got.activeFingerprint != want {
-		t.Fatalf("fixture fingerprint = %q, want oracle %q", got.activeFingerprint, want)
+	if want := oracleEpochFingerprint(coveredPairs); got.ActiveFingerprint != want {
+		t.Fatalf("fixture fingerprint = %q, want oracle %q", got.ActiveFingerprint, want)
 	}
 
 	// Identity-empty activation on scope D moves nothing.
-	before, err := store.probeIdentityEpoch(ctx)
+	before, err := store.ProbeIdentityEpoch(ctx)
 	if err != nil {
-		t.Fatalf("probeIdentityEpoch before empty flip: %v", err)
+		t.Fatalf("ProbeIdentityEpoch before empty flip: %v", err)
 	}
 	if _, err := sqlDB.ExecContext(ctx,
 		`UPDATE scope_generations SET status = 'superseded', superseded_at = $2 WHERE scope_id = $1 AND generation_id = $3`,
@@ -175,9 +175,9 @@ func TestIdentityEpochProbeReformulationMatchesOracleLive(t *testing.T) {
 		scopeD, "next-"+stamp); err != nil {
 		t.Fatalf("flip to identity-empty generation: %v", err)
 	}
-	afterFlip, err := store.probeIdentityEpoch(ctx)
+	afterFlip, err := store.ProbeIdentityEpoch(ctx)
 	if err != nil {
-		t.Fatalf("probeIdentityEpoch after empty flip: %v", err)
+		t.Fatalf("ProbeIdentityEpoch after empty flip: %v", err)
 	}
 	if afterFlip != before {
 		t.Fatalf("identity-empty activation moved the epoch: before=%+v after=%+v", before, afterFlip)
@@ -185,19 +185,19 @@ func TestIdentityEpochProbeReformulationMatchesOracleLive(t *testing.T) {
 
 	// An identity fact in the newly active generation moves count and pairs.
 	seedIdentityFactAtLive(t, sqlDB, "fact-d1-"+stamp, scopeD, "next-"+stamp, top)
-	afterInsert, err := store.probeIdentityEpoch(ctx)
+	afterInsert, err := store.ProbeIdentityEpoch(ctx)
 	if err != nil {
-		t.Fatalf("probeIdentityEpoch after identity insert: %v", err)
+		t.Fatalf("ProbeIdentityEpoch after identity insert: %v", err)
 	}
 	if afterInsert == afterFlip {
 		t.Fatalf("identity insert into the active generation did not move the epoch: %+v", afterInsert)
 	}
-	if afterInsert.count != 7 {
-		t.Fatalf("post-insert count = %d, want 7", afterInsert.count)
+	if afterInsert.Count != 7 {
+		t.Fatalf("post-insert count = %d, want 7", afterInsert.Count)
 	}
 	wantPairs := append(append([]string{}, coveredPairs...), scopeD+":"+"next-"+stamp)
-	if want := oracleEpochFingerprint(wantPairs); afterInsert.activeFingerprint != want {
-		t.Fatalf("post-insert fingerprint = %q, want oracle %q", afterInsert.activeFingerprint, want)
+	if want := oracleEpochFingerprint(wantPairs); afterInsert.ActiveFingerprint != want {
+		t.Fatalf("post-insert fingerprint = %q, want oracle %q", afterInsert.ActiveFingerprint, want)
 	}
 }
 

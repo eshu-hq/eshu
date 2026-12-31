@@ -12,9 +12,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
+
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
 )
@@ -30,12 +31,12 @@ func OpenReducerQueueObserver(
 	getenv func(string) string,
 	database *sql.DB,
 	logger *slog.Logger,
-) (*postgres.QueueObserverStore, *sql.DB, func() error, error) {
+) (*observer.QueueObserverStore, *sql.DB, func() error, error) {
 	gaugeDB, closeFn, err := pgaccess.OpenStandbyGaugeReaderOrPrimary(ctx, getenv, database, logger)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	queueObserver := postgres.NewQueueObserverStore(statusstore.SQLQueryer{DB: gaugeDB})
+	queueObserver := observer.NewQueueObserverStore(statusstore.SQLQueryer{DB: gaugeDB})
 	queueObserver.Now = clock.System().Now // explicit seam (#4121); == time.Now()
 	return queueObserver, gaugeDB, closeFn, nil
 }

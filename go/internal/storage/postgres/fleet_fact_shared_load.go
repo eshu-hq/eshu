@@ -8,6 +8,8 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
@@ -72,7 +74,7 @@ func (g *sharedFleetLoadGroup) doResult(
 		if err != nil {
 			return fleetLoadResult{}, err
 		}
-		return fleetLoadResult{rows: defensiveCopyEnvelopes(res.rows), payloadBytes: res.payloadBytes}, nil
+		return fleetLoadResult{rows: liveness.DefensiveCopyEnvelopes(res.rows), payloadBytes: res.payloadBytes}, nil
 	}
 	g.mu.Lock()
 	if flight, ok := g.flights[key]; ok {
@@ -83,7 +85,7 @@ func (g *sharedFleetLoadGroup) doResult(
 				return fleetLoadResult{}, flight.err
 			}
 			return fleetLoadResult{
-				rows:         defensiveCopyEnvelopes(flight.res.rows),
+				rows:         liveness.DefensiveCopyEnvelopes(flight.res.rows),
 				payloadBytes: flight.res.payloadBytes,
 			}, nil
 		case <-ctx.Done():
@@ -116,5 +118,5 @@ func (g *sharedFleetLoadGroup) doResult(
 	if err != nil {
 		return fleetLoadResult{}, err
 	}
-	return fleetLoadResult{rows: defensiveCopyEnvelopes(res.rows), payloadBytes: res.payloadBytes}, nil
+	return fleetLoadResult{rows: liveness.DefensiveCopyEnvelopes(res.rows), payloadBytes: res.payloadBytes}, nil
 }

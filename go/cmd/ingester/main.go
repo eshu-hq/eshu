@@ -14,6 +14,8 @@ import (
 	"os/signal"
 	"syscall"
 
+	pgrecovery "github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
@@ -318,7 +320,7 @@ func buildIngesterHostedService(db *sql.DB, runner compositeRunner, tel *ingeste
 			},
 		)...,
 	)
-	recoveryStore := postgres.NewRecoveryStore(postgres.SQLDB{DB: db}, postgres.WithRecoveryInstruments(tel.instruments))
+	recoveryStore := pgrecovery.NewRecoveryStore(postgres.SQLDB{DB: db}, pgrecovery.WithRecoveryInstruments(tel.instruments))
 	recoveryHandler, err := recovery.NewHandler(recoveryStore)
 	if err != nil {
 		return app.Application{}, err

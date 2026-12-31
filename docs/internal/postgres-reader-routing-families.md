@@ -23,7 +23,7 @@ line number, so they survive edits.
 | # | Family | Moves | Stays |
 |---|--------|-------|-------|
 | 1 | Facts core | None (dropped permanently) | All loads — handler-side and in-cycle — feed just-written generation projection where read-your-writes is structural (`go/internal/storage/postgres/facts.go`: `LoadFacts`, `LoadProjectionFacts`) |
-| 16 | Readiness and observer gauges | Queue-depth and fence-count gauges (`go/internal/storage/postgres/queue_observer.go`: `QueueDepths`, `go/internal/storage/postgres/corpus_fence_observer.go`: `CorpusFenceCounts`) | Reads embedded in reducer claim SQL, and any gauge that ever gates scheduling |
+| 16 | Readiness and observer gauges | Queue-depth and fence-count gauges (`go/internal/storage/postgres/observer/queue.go`: `QueueDepths`, `go/internal/storage/postgres/observer/corpus_fence.go`: `CorpusFenceCounts`) | Reads embedded in reducer claim SQL, and any gauge that ever gates scheduling |
 | 28 | Changed-since | Query reads | Journal writes inside ack transactions |
 | 32 | Search-vector index build | Pending-scope discovery (`go/internal/storage/postgres/search/vector_scope_state.go`: `EshuSearchVectorScopeStateStore`) | Fenced batch commits (`go/internal/storage/postgres/search/vector_fenced_batch.go`: `upsertEshuSearchVectorMetadataBatchFenced`), revalidated on the writer |
 | 33 | Search documents | Query reads | Projection writes and scope-fence decisions |
@@ -57,7 +57,7 @@ and drift hooks
 dead-letter and replay handling
 (go/internal/query/admin/store/replay.go: `ReplayFailedWorkItems`,
 `go/internal/recovery/replay.go`: `ReplayStore`, `ReplayFailed`), and phase-repair queueing
-(`go/internal/storage/postgres/graph_projection_phase_repair_queue.go`: `Enqueue`, `ListDue`, `Delete`).
+(`go/internal/storage/postgres/recovery/graph_projection_phase_repair_queue.go`: `Enqueue`, `ListDue`, `Delete`).
 
 Commits and projections: ingestion commits
 (`go/internal/storage/postgres/ingestion/store.go`: `NewIngestionStore`, `CommitScopeGeneration`, `CommitClaimedScopeGeneration`), fact upserts

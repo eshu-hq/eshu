@@ -13,9 +13,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
+
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
@@ -219,7 +220,7 @@ func reducerIntentWriterWithGlobalGate(
 		return nil, errors.New("reducer admission queue depth reader database is required")
 	}
 
-	depthReader := postgres.NewQueueObserverStore(database)
+	depthReader := observer.NewQueueObserverStore(database)
 	writer := reducerAdmissionWriter{
 		inner:        inner,
 		depthReader:  depthReader,

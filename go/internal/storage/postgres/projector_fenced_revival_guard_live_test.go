@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	pgrecovery "github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
+
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 
 	"github.com/eshu-hq/eshu/go/internal/projector"
@@ -80,9 +82,9 @@ func TestPostFenceRevivalGuardChainDerivedFromShippedSQL(t *testing.T) {
 
 	// Link 3: operator replay carries the superseded-generation fence, so a
 	// post-fence replay of the surviving failed row is a counted no-op.
-	replayPredicate := buildReplayPredicate(recovery.ReplayFilter{Stage: recovery.StageProjector}, 2)
-	if !strings.Contains(replayPredicate.clause, projectorqueue.SupersededProjectorGenerationFence) {
-		t.Errorf("projector replay predicate lost the superseded-generation fence:\n%s", replayPredicate.clause)
+	replayPredicate := pgrecovery.BuildReplayPredicate(recovery.ReplayFilter{Stage: recovery.StageProjector}, 2)
+	if !strings.Contains(replayPredicate.Clause(), projectorqueue.SupersededProjectorGenerationFence) {
+		t.Errorf("projector replay predicate lost the superseded-generation fence:\n%s", replayPredicate.Clause())
 	}
 	if !strings.Contains(projectorqueue.ReplaySkippedProjectorCTE, projectorqueue.SupersededProjectorGenerationFence) {
 		t.Errorf("projector replay skip count lost the superseded-generation fence:\n%s", projectorqueue.ReplaySkippedProjectorCTE)
@@ -172,7 +174,7 @@ func TestFencedSupersededRevivalDropsAtMarkerLive(t *testing.T) {
 
 	// Operator replay: the #7130 fence leaves the fenced row terminal and
 	// counts the skip, instead of reviving it to pending.
-	replayed, err := NewRecoveryStore(SQLDB{DB: database}).ReplayFailedWorkItems(ctx,
+	replayed, err := pgrecovery.NewRecoveryStore(SQLDB{DB: database}).ReplayFailedWorkItems(ctx,
 		recovery.ReplayFilter{Stage: recovery.StageProjector}, time.Now().UTC())
 	if err != nil {
 		t.Fatalf("operator replay: %v", err)

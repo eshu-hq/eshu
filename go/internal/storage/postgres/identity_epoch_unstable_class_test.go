@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
+
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
@@ -21,11 +23,11 @@ import (
 func TestIdentityEpochUnstableFailureClassCountsClaimAttempts(t *testing.T) {
 	t.Parallel()
 
-	if got := IdentityEpochUnstableFailureClass; got != "identity_epoch_unstable" {
-		t.Fatalf("IdentityEpochUnstableFailureClass = %q, want identity_epoch_unstable", got)
+	if got := liveness.IdentityEpochUnstableFailureClass; got != "identity_epoch_unstable" {
+		t.Fatalf("liveness.IdentityEpochUnstableFailureClass = %q, want identity_epoch_unstable", got)
 	}
-	if slices.Contains(reducerqueue.NonCountingReducerRetryFailureClasses(), IdentityEpochUnstableFailureClass) {
-		t.Fatalf("%s is registered as a non-counting retry class; its retries would not consume claim attempts and would not be bounded", IdentityEpochUnstableFailureClass)
+	if slices.Contains(reducerqueue.NonCountingReducerRetryFailureClasses(), liveness.IdentityEpochUnstableFailureClass) {
+		t.Fatalf("%s is registered as a non-counting retry class; its retries would not consume claim attempts and would not be bounded", liveness.IdentityEpochUnstableFailureClass)
 	}
 	err := newIdentityLoadUnstableError(identityDiscardEpochMoved)
 	if r, ok := err.(interface{ Retryable() bool }); !ok || !r.Retryable() {
@@ -43,10 +45,10 @@ func TestIdentityEpochUnstableClassSurvivesDeadLetter(t *testing.T) {
 
 	err := newIdentityLoadUnstableError(identityDiscardEpochMoved)
 	class, _, _ := queuestore.DeadLetterTriageMetadata(err, "reduce_intent", true)
-	if class != IdentityEpochUnstableFailureClass {
-		t.Fatalf("dead-letter failure_class = %q, want %q", class, IdentityEpochUnstableFailureClass)
+	if class != liveness.IdentityEpochUnstableFailureClass {
+		t.Fatalf("dead-letter failure_class = %q, want %q", class, liveness.IdentityEpochUnstableFailureClass)
 	}
-	if got := queuestore.BoundedFailureClassLabel(class); got != IdentityEpochUnstableFailureClass {
+	if got := queuestore.BoundedFailureClassLabel(class); got != liveness.IdentityEpochUnstableFailureClass {
 		t.Fatalf("metric label = %q, want the class unchanged", got)
 	}
 }

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
+
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/handlers"
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/maintenance"
 	apptelemetry "github.com/eshu-hq/eshu/go/internal/app/reducer/telemetry"
@@ -78,10 +80,10 @@ func buildObservedReducerService(
 		Instruments: instruments,
 	}
 	intentStore := intentsstore.NewSharedIntentStore(instrumentedDB)
-	identityCache, err := postgres.NewIdentityEpochCache(
+	identityCache, err := liveness.NewIdentityEpochCache(
 		instruments,
 		identityCacheMaxBytes(getenv),
-		postgres.WithHeartbeatInterval(reducerHeartbeatInterval),
+		liveness.WithHeartbeatInterval(reducerHeartbeatInterval),
 	)
 	if err != nil {
 		return engine.Service{}, nil, nil, nil, fmt.Errorf("identity epoch cache: %w", err)

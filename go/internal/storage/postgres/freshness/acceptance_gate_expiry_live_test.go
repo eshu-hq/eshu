@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
@@ -409,8 +411,8 @@ func causalFenceRunner(database *sql.DB, queue reducerqueue.ReducerQueue, writer
 		EdgeWriter:                      writer,
 		WorkloadMaterializationReplayer: queue,
 		WorkloadReadinessPrefetch:       pgphase.NewGraphProjectionReadinessPrefetch(postgres.SQLDB{DB: database}),
-		AcceptedGen:                     postgres.NewAcceptedGenerationLookup(postgres.SQLDB{DB: database}),
-		AcceptedGenPrefetch:             postgres.NewAcceptedGenerationPrefetch(postgres.SQLDB{DB: database}),
+		AcceptedGen:                     liveness.NewAcceptedGenerationLookup(postgres.SQLDB{DB: database}),
+		AcceptedGenPrefetch:             liveness.NewAcceptedGenerationPrefetch(postgres.SQLDB{DB: database}),
 		Config: dependency.RepoDependencyProjectionRunnerConfig{
 			LeaseOwner:            "fence-runner-" + suffix,
 			PollInterval:          time.Millisecond,

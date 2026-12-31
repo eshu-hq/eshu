@@ -315,3 +315,55 @@ func TestSnapshotQueryConstants(t *testing.T) {
 	requireQueryFragments(t, "SetBoundedReadTimeoutQuery", pgshared.SetBoundedReadTimeoutQuery,
 		[]string{"set_config(", "'statement_timeout'", "current_setting('statement_timeout') = '0'", "LEAST("})
 }
+
+type wrappingRepeatableReadDB struct {
+	inner db.ExecQueryer
+}
+
+func (w *wrappingRepeatableReadDB) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	return w.inner.ExecContext(ctx, query, args...)
+}
+
+func (w *wrappingRepeatableReadDB) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	return w.inner.QueryContext(ctx, query, args...)
+}
+
+// BeginReadOnlyRepeatableRead intentionally exists on the wrapper (mirroring
+// *InstrumentedDB) so tests prove unwrapping inspects the inner handle rather
+// than trusting the wrapper's forwarding method.
+func (w *wrappingRepeatableReadDB) BeginReadOnlyRepeatableRead(context.Context) (db.Transaction, error) {
+	return nil, errors.New("not used")
+}
+
+func (w *wrappingRepeatableReadDB) UnwrapExecQueryer() db.ExecQueryer {
+	if w == nil {
+		return nil
+	}
+	return w.inner
+}
+
+func TestDatabaseSupportsReadOnlyRepeatableRead(t *testing.T) {
+	if pgshared.DatabaseSupportsReadOnlyRepeatableRead(nil) {
+		t.Fatal("nil database reported repeatable-read support")
+	}
+	if pgshared.DatabaseSupportsReadOnlyRepeatableRead(plainExecQueryer{}) {
+		t.Fatal("plain ExecQueryer reported repeatable-read support")
+	}
+	if !pgshared.DatabaseSupportsReadOnlyRepeatableRead(&fake.ExecQueryer{}) {
+		t.Fatal("fake.ExecQueryer did not report repeatable-read support")
+	}
+	var typedNil *wrappingRepeatableReadDB
+	if pgshared.DatabaseSupportsReadOnlyRepeatableRead(typedNil) {
+		t.Fatal("typed-nil wrapper reported repeatable-read support")
+	}
+	if pgshared.DatabaseSupportsReadOnlyRepeatableRead(&wrappingRepeatableReadDB{inner: plainExecQueryer{}}) {
+		t.Fatal("wrapper around plain ExecQueryer reported repeatable-read support")
+	}
+	if !pgshared.DatabaseSupportsReadOnlyRepeatableRead(&wrappingRepeatableReadDB{inner: &fake.ExecQueryer{}}) {
+		t.Fatal("wrapper around fake.ExecQueryer did not report repeatable-read support")
+	}
+	nested := &wrappingRepeatableReadDB{inner: &wrappingRepeatableReadDB{inner: &fake.ExecQueryer{}}}
+	if !pgshared.DatabaseSupportsReadOnlyRepeatableRead(nested) {
+		t.Fatal("nested wrapper around fake.ExecQueryer did not report repeatable-read support")
+	}
+}

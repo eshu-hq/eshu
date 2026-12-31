@@ -182,7 +182,7 @@ WHERE g.scope_id = $1
 // succeeded, 1} for a repo whose verdict was already "current"), which would
 // make a still-building repo's UI copy count already-finished items as
 // "items left". The status set mirrors the "not yet succeeded" set
-// generation_liveness_sql.go's drain predicates use (pending, claimed,
+// liveness/generation_sql.go's drain predicates use (pending, claimed,
 // running, retrying, failed, dead_letter) -- everything except succeeded.
 //
 // deriveRepositoryFreshnessStages (repository_freshness.go) also skips a

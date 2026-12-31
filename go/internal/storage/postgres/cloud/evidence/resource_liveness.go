@@ -32,7 +32,7 @@ const cloudRetractDefaultEC2ResourceType = "aws_ec2_instance"
 
 // cloudAdmissionNonterminalStatusList is every fact_work_items status that
 // is not terminal, spelled as the SQL IN list the fence probes. It matches
-// generation_liveness_sql.go's enumeration of the same concept (the fail path
+// liveness/generation_sql.go's enumeration of the same concept (the fail path
 // writes dead_letter, but 'failed' is listed there too and costs nothing
 // here: the (stage, domain, status, ...) index serves each value as a range,
 // so the probe never scans the terminal items the queue keeps forever). Any

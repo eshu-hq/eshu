@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
+
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
@@ -196,7 +198,7 @@ func (tx *proofDomainTx) QueryContext(_ context.Context, query string, args ...a
 	// unknown statement still falls through to the error below.
 	case query == reducerqueue.TerminalGenerationActiveWaitKeysQuery:
 		return newProofRows(nil), nil
-	case query == setGenerationFetchTimeoutQuery:
+	case query == liveness.SetGenerationFetchTimeoutQuery:
 		// #11432 per-page statement timeout: the loader closes the returned
 		// row without scanning.
 		return newProofRows(nil), nil

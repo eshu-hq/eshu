@@ -42,18 +42,18 @@ func TestProbeIdentityEpochEmptySetLive(t *testing.T) {
 	seedIngestionScopeLive(t, sqlDB, scopeID, generationID)
 	store := NewFactStore(SQLDB{DB: sqlDB})
 
-	epoch, err := store.probeIdentityEpoch(ctx)
+	epoch, err := store.ProbeIdentityEpoch(ctx)
 	if err != nil {
-		t.Fatalf("probeIdentityEpoch on empty identity set: %v", err)
+		t.Fatalf("ProbeIdentityEpoch on empty identity set: %v", err)
 	}
-	if epoch.count != 0 {
-		t.Fatalf("empty-set epoch count = %d, want 0", epoch.count)
+	if epoch.Count != 0 {
+		t.Fatalf("empty-set epoch count = %d, want 0", epoch.Count)
 	}
-	if !epoch.maxObservedAt.IsZero() {
-		t.Fatalf("empty-set epoch maxObservedAt = %v, want zero time (no identity rows exist)", epoch.maxObservedAt)
+	if !epoch.MaxObservedAt.IsZero() {
+		t.Fatalf("empty-set epoch maxObservedAt = %v, want zero time (no identity rows exist)", epoch.MaxObservedAt)
 	}
-	if epoch.activeFingerprint != emptyIdentitySetFingerprint {
-		t.Fatalf("empty-set epoch fingerprint = %q, want sha256 of empty pair set %q", epoch.activeFingerprint, emptyIdentitySetFingerprint)
+	if epoch.ActiveFingerprint != emptyIdentitySetFingerprint {
+		t.Fatalf("empty-set epoch fingerprint = %q, want sha256 of empty pair set %q", epoch.ActiveFingerprint, emptyIdentitySetFingerprint)
 	}
-	t.Logf("empty-set epoch: count=%d max_obs=%v fingerprint=%s", epoch.count, epoch.maxObservedAt, epoch.activeFingerprint)
+	t.Logf("empty-set epoch: count=%d max_obs=%v fingerprint=%s", epoch.Count, epoch.MaxObservedAt, epoch.ActiveFingerprint)
 }

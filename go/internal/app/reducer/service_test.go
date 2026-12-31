@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
+
 	"go.opentelemetry.io/otel/trace"
 
 	appgraph "github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
@@ -1309,7 +1311,7 @@ func buildReducerService(
 	tracer trace.Tracer,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
-	identityCache *postgres.IdentityEpochCache,
+	identityCache *liveness.IdentityEpochCache,
 ) (engine.Service, error) {
 	return buildReducerServiceWithLSNReader(
 		ctx, database, neo4jExec, cypherExec, intentStore,

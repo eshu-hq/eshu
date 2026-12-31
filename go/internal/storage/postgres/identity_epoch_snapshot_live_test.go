@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -99,9 +101,9 @@ func TestIdentityEpochRepeatableReadSnapshotPreventsTearingAndUnstableRetriesLiv
 	if err != nil {
 		t.Fatalf("NewInstruments: %v", err)
 	}
-	cache, err := NewIdentityEpochCache(inst, 0, WithHeartbeatInterval(30*time.Second))
+	cache, err := liveness.NewIdentityEpochCache(inst, 0, liveness.WithHeartbeatInterval(30*time.Second))
 	if err != nil {
-		t.Fatalf("NewIdentityEpochCache: %v", err)
+		t.Fatalf("liveness.NewIdentityEpochCache: %v", err)
 	}
 	cachedStore := NewFactStoreWithIdentityCache(SQLDB{DB: sqlDB}, cache)
 	uncachedStore := NewFactStore(SQLDB{DB: sqlDB})

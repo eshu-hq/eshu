@@ -812,7 +812,7 @@ internal/reducer/container/image/identity/writer_atomic.go:405:6: unreachable fu
 internal/reducer/contract/registry.go:113:22: unreachable func: HandlerFunc.Handle
 internal/reducer/contract/retract_decision.go:42:6: unreachable func: RetractReasons
 internal/reducer/domain.go:200:6: unreachable func: CanonicalWorkerLanes
-internal/reducer/engine/admission/admission.go:246:6: unreachable func: loadReducerAdmissionConfig
+internal/reducer/engine/admission/admission.go:247:6: unreachable func: loadReducerAdmissionConfig
 internal/reducer/engine/admission/depth.go:319:34: unreachable func: admissionSharedRead.waiting
 internal/reducer/engine/cross/scope/dependencies.go:114:6: unreachable func: ConsumerDomains
 internal/reducer/engine/cross/scope/readiness_floor.go:321:6: unreachable func: LogProducerNotReadyDefer
@@ -1407,8 +1407,8 @@ internal/storage/postgres/graph/owner/backfill.go:140:38: unreachable func: Grap
 internal/storage/postgres/graph/owner/backfill.go:50:6: unreachable func: NewGraphNodeOwnerBackfillStore
 internal/storage/postgres/graph/owner/backfill.go:56:38: unreachable func: GraphNodeOwnerBackfillStore.IsCloudResourceBackfillComplete
 internal/storage/postgres/graph/owner/backfill.go:79:38: unreachable func: GraphNodeOwnerBackfillStore.SeedExistingGraphNodeOwners
-internal/storage/postgres/graph_endpoint_presence.go:141:6: unreachable func: GraphEndpointPresenceSchemaSQL
-internal/storage/postgres/graph_projection_phase_repair_queue.go:121:6: unreachable func: GraphProjectionPhaseRepairQueueSchemaSQL
+internal/storage/postgres/liveness/graph_endpoint_presence.go:142:6: unreachable func: GraphEndpointPresenceSchemaSQL
+internal/storage/postgres/recovery/graph_projection_phase_repair_queue.go:121:6: unreachable func: GraphProjectionPhaseRepairQueueSchemaSQL
 internal/storage/postgres/iac/reachability.go:141:6: unreachable func: NewIaCReachabilityReader
 internal/storage/postgres/iac/reachability.go:145:32: unreachable func: IaCReachabilityStore.queryer
 internal/storage/postgres/iac/reachability.go:153:6: unreachable func: IaCReachabilitySchemaSQL
@@ -1447,7 +1447,7 @@ internal/storage/postgres/identity/local_validate.go:34:6: unreachable func: val
 internal/storage/postgres/identity/local_validate.go:47:6: unreachable func: cleanLocalIdentityHashes
 internal/storage/postgres/identity/subjects.go:375:6: unreachable func: IdentitySubjectSchemaSQL
 internal/storage/postgres/identity/subjects.go:380:32: unreachable func: IdentitySubjectStore.EnsureSchema
-internal/storage/postgres/identity_epoch_cache_wait.go:348:30: unreachable func: IdentityEpochCache.inFlightProbeWaiters
+internal/storage/postgres/liveness/identity_epoch_cache_wait.go:354:30: unreachable func: IdentityEpochCache.inFlightProbeWaiters
 internal/storage/postgres/infra/inventory/cursor.go:40:6: unreachable func: LoadCursor
 internal/storage/postgres/infra/inventory/fence.go:102:6: unreachable func: OpenWriterDB
 internal/storage/postgres/infra/inventory/fence.go:108:6: unreachable func: OpenWriterDBWithHooks
@@ -1491,10 +1491,10 @@ internal/storage/postgres/queue/reducer/batch.go:301:6: unreachable func: AckCIC
 internal/storage/postgres/queue/reopen_stamp.go:66:6: unreachable func: RequeueReasonUpsertValue
 internal/storage/postgres/rebuild/reset/claim_fence.go:158:6: unreachable func: AcquireReducerClaimFence
 internal/storage/postgres/rebuild/reset/reset.go:286:23: unreachable func: Generations.Append
-internal/storage/postgres/recovery.go:104:6: unreachable func: WithRecoveryLogger
-internal/storage/postgres/recovery.go:79:6: unreachable func: WithRefinalizeDrainTimeout
-internal/storage/postgres/recovery.go:87:6: unreachable func: WithRefinalizeDrainPollInterval
-internal/storage/postgres/reducer_input_invalid_facts.go:85:6: unreachable func: ReducerInputInvalidFactSchemaSQL
+internal/storage/postgres/recovery/store.go:104:6: unreachable func: WithRecoveryLogger
+internal/storage/postgres/recovery/store.go:79:6: unreachable func: WithRefinalizeDrainTimeout
+internal/storage/postgres/recovery/store.go:87:6: unreachable func: WithRefinalizeDrainPollInterval
+internal/storage/postgres/observer/reducer_input_invalid_facts.go:85:6: unreachable func: ReducerInputInvalidFactSchemaSQL
 internal/storage/postgres/relationship/schema.go:13:6: unreachable func: RelationshipSchemaSQL
 internal/storage/postgres/retention/cache/derive.go:275:6: unreachable func: IsContentTable
 internal/storage/postgres/retention/cache/derive.go:281:6: unreachable func: IsVolatileTable

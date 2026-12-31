@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
 	appgraph "github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
@@ -589,11 +591,11 @@ func TestNewReducerFactStoreCarriesInstrumentsAndLogger(t *testing.T) {
 		t.Fatalf("NewInstruments: %v", err)
 	}
 	logger := slog.New(slog.DiscardHandler)
-	cache, err := postgres.NewIdentityEpochCache(instruments, 0)
+	cache, err := liveness.NewIdentityEpochCache(instruments, 0)
 	if err != nil {
 		t.Fatalf("NewIdentityEpochCache: %v", err)
 	}
-	for name, cache := range map[string]*postgres.IdentityEpochCache{
+	for name, cache := range map[string]*liveness.IdentityEpochCache{
 		"plain":          nil,
 		"identity cache": cache,
 	} {

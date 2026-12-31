@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
+
 	"github.com/jackc/pgx/v5/pgconn"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -160,9 +162,9 @@ func TestIdentityEpochCacheSnapshotLoadAndProbeShareOneTransaction(t *testing.T)
 	if err != nil {
 		t.Fatalf("NewInstruments: %v", err)
 	}
-	cache, err := NewIdentityEpochCache(inst, 0)
+	cache, err := liveness.NewIdentityEpochCache(inst, 0)
 	if err != nil {
-		t.Fatalf("NewIdentityEpochCache: %v", err)
+		t.Fatalf("liveness.NewIdentityEpochCache: %v", err)
 	}
 
 	database := &fakeExecQueryer{
@@ -245,7 +247,7 @@ func (r *scriptedLSNReader) ReadAtOrAfterLSN(ctx context.Context, _ string, fn f
 }
 
 // TestIdentityEpochCacheSnapshotLSNFencedStandbyAnd40001Fallback proves that
-// when s.lsnReader is configured with IdentityEpochCache, both the epoch probe
+// when s.lsnReader is configured with liveness.IdentityEpochCache, both the epoch probe
 // and the snapshot load+probe route through ReadAtOrAfterLSN and transparently
 // recover from standby SQLSTATE 40001 on the primary.
 func TestIdentityEpochCacheSnapshotLSNFencedStandbyAnd40001Fallback(t *testing.T) {
@@ -323,9 +325,9 @@ func TestIdentityEpochCacheSnapshotProbeErrorFailsClosedWithUnstableClass(t *tes
 	if err != nil {
 		t.Fatalf("NewInstruments: %v", err)
 	}
-	cache, err := NewIdentityEpochCache(inst, 0)
+	cache, err := liveness.NewIdentityEpochCache(inst, 0)
 	if err != nil {
-		t.Fatalf("NewIdentityEpochCache: %v", err)
+		t.Fatalf("liveness.NewIdentityEpochCache: %v", err)
 	}
 	database := &fakeExecQueryer{
 		queryResponses: []queueFakeRows{
@@ -345,8 +347,8 @@ func TestIdentityEpochCacheSnapshotProbeErrorFailsClosedWithUnstableClass(t *tes
 		t.Fatalf("err %v is not retryable", err)
 	}
 	var classified interface{ FailureClass() string }
-	if !errors.As(err, &classified) || classified.FailureClass() != IdentityEpochUnstableFailureClass {
-		t.Fatalf("err %v lacks failure class %q", err, IdentityEpochUnstableFailureClass)
+	if !errors.As(err, &classified) || classified.FailureClass() != liveness.IdentityEpochUnstableFailureClass {
+		t.Fatalf("err %v lacks failure class %q", err, liveness.IdentityEpochUnstableFailureClass)
 	}
 	if database.beginReadOnlyRepeatableReadCalls != 1 || database.transactionCommitCalls != 0 || database.transactionRollbackCalls != 1 {
 		t.Fatalf("tx lifecycle begin/commit/rollback = %d/%d/%d, want 1/0/1",
@@ -422,9 +424,9 @@ func TestFactStoreIdentitySnapshotInstrumentedDBCapabilityUnwrap(t *testing.T) {
 		if err != nil {
 			t.Fatalf("NewInstruments: %v", err)
 		}
-		cache, err := NewIdentityEpochCache(inst, 0)
+		cache, err := liveness.NewIdentityEpochCache(inst, 0)
 		if err != nil {
-			t.Fatalf("NewIdentityEpochCache: %v", err)
+			t.Fatalf("liveness.NewIdentityEpochCache: %v", err)
 		}
 		inner := &fakeExecQueryer{
 			queryResponses: []queueFakeRows{

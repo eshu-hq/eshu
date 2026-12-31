@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	pgrecovery "github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
+
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/poison"
@@ -42,7 +44,7 @@ func TestReopenStampConcurrentWritersLive(t *testing.T) {
 	database, ctx := openIsolatedLiveDB(t, "reopen_race", "set ESHU_POSTGRES_DSN to run the #9320 reopen-stamp concurrency proof")
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	f := newReopenStampFixture(ctx, database, now)
-	store := NewRecoveryStore(SQLDB{DB: database})
+	store := pgrecovery.NewRecoveryStore(SQLDB{DB: database})
 
 	t.Run("two replayers split one dead-letter set", func(t *testing.T) {
 		f.scope(t, "s-two", "g-two", f.old)
@@ -178,7 +180,7 @@ SET status = $2, lease_owner = 'claimer', claim_until = $3 WHERE work_item_id = 
 		if err != nil {
 			t.Fatalf("begin: %v", err)
 		}
-		if result, err := NewRecoveryStore(tx).ReplayFailedWorkItems(ctx, filter, now.Add(time.Minute)); err != nil || result.Replayed != 1 {
+		if result, err := pgrecovery.NewRecoveryStore(tx).ReplayFailedWorkItems(ctx, filter, now.Add(time.Minute)); err != nil || result.Replayed != 1 {
 			t.Fatalf("replay in failed transaction = (%d, %v), want 1 row", result.Replayed, err)
 		}
 		if err := tx.Rollback(); err != nil {

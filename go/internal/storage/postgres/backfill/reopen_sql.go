@@ -234,9 +234,9 @@ const ScopeReplayFloorBound = scopeReplayFloorBound
 // columns from one intent: enqueueProjectorWorkQuery and the reducer batch
 // enqueue bind the pair from a single work intent (projector_queue_sql.go,
 // reducer_queue.go); the liveness re-enqueue selects both columns off the same
-// scope_generations row (generation_liveness_sql.go); and the recovery
+// scope_generations row (liveness/generation_sql.go); and the recovery
 // refinalize selects scope.scope_id with that scope's own
-// scope.active_generation_id (recovery.go).
+// scope.active_generation_id (recovery/store.go).
 //
 // If that ever broke, the failure direction is under-replay — the mismatched
 // row drops out of this listing rather than reopening spuriously — which is the

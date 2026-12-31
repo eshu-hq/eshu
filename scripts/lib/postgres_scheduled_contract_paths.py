@@ -30,7 +30,10 @@ PR_PATHS = {
     # #11185: the projector queue, Ack journal, and activation code, their harnesses and tests.
     "go/internal/storage/postgres/activation/*.go",
     "go/internal/storage/postgres/freshness/links/*.go",
-    "go/internal/storage/postgres/generation_pair_facts.go",
+    "go/internal/storage/postgres/liveness/*.go",
+    "go/internal/storage/postgres/liveness/generation_pair_facts.go",
+    "go/internal/storage/postgres/liveness/identity_epoch_cache_live_test.go",
+    "go/internal/storage/postgres/recovery/*.go",
     "go/internal/reducer/facts/load/loader.go",
     "go/internal/reducer/supplychain/core/scanner_analysis_load.go",
     "go/internal/storage/postgres/generation_retention*.go",
@@ -82,7 +85,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/pagerdutyentities/*.go",
     # projector_queue_supersession_live_test.go rides projector_queue*.go
     # above; its separate line cost the spec fragment one capped line.
-    "go/internal/storage/postgres/queue_observer_test.go",
+    "go/internal/storage/postgres/observer/queue_test.go",
     "go/internal/storage/postgres/queue/reducer/cross_scope_readiness_gate_coverage_test.go",
     "go/internal/storage/postgres/queue/reducer/domain_fairness_live_test.go",
     "go/internal/storage/postgres/queue/reducer/supersede_readiness_live_test.go",

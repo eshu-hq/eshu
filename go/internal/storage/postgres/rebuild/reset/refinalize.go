@@ -4,7 +4,7 @@
 // Refinalize coordination: the ordered prelude a rebuild-from-facts runs
 // inside its transaction before the dedup resets in reset.go.
 //
-// The caller (postgres.RecoveryStore today) owns the transaction and the
+// The caller (postgres RecoveryStore today) owns the transaction and the
 // result assembly; this package owns the statement order and the in-flight
 // reducer retirement guard, so every statement binds the one generation set read first.
 // Queryer and Rows are narrow local interfaces so this package never imports

@@ -242,3 +242,18 @@ func WithReadOnlyRepeatableRead(
 	committed = true
 	return nil
 }
+
+type execQueryerUnwrapper interface {
+	UnwrapExecQueryer() db.ExecQueryer
+}
+
+// DatabaseSupportsReadOnlyRepeatableRead reports whether database (or the
+// inner handle returned through UnwrapExecQueryer, such as *InstrumentedDB)
+// supports read-only repeatable-read snapshot transactions.
+func DatabaseSupportsReadOnlyRepeatableRead(database db.ExecQueryer) bool {
+	if unwrapper, ok := database.(execQueryerUnwrapper); ok {
+		return DatabaseSupportsReadOnlyRepeatableRead(unwrapper.UnwrapExecQueryer())
+	}
+	_, ok := database.(db.ReadOnlyRepeatableReadBeginner)
+	return ok
+}

@@ -462,3 +462,24 @@ func TestInstrumentedDB_RecordsDuration(t *testing.T) {
 		}
 	}
 }
+
+func TestInstrumentedDB_UnwrapExecQueryer(t *testing.T) {
+	var nilDB *InstrumentedDB
+	if got := nilDB.UnwrapExecQueryer(); got != nil {
+		t.Fatalf("nil InstrumentedDB.UnwrapExecQueryer() = %v, want nil", got)
+	}
+	inner := &instrumentedTestExecQueryer{}
+	wrapped := &InstrumentedDB{Inner: inner}
+	if got := wrapped.UnwrapExecQueryer(); got != inner {
+		t.Fatalf("wrapped.UnwrapExecQueryer() = %v, want inner", got)
+	}
+	if databaseSupportsReadOnlyRepeatableRead(nilDB) {
+		t.Fatal("nil InstrumentedDB reported repeatable-read support")
+	}
+	if databaseSupportsReadOnlyRepeatableRead(wrapped) {
+		t.Fatal("InstrumentedDB wrapping plain ExecQueryer reported repeatable-read support")
+	}
+	if !databaseSupportsReadOnlyRepeatableRead(&InstrumentedDB{Inner: SQLDB{}}) {
+		t.Fatal("InstrumentedDB wrapping SQLDB did not report repeatable-read support")
+	}
+}

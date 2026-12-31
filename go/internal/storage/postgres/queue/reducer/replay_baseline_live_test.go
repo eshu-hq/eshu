@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	pgrecovery "github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
@@ -55,7 +57,7 @@ INSERT INTO fact_work_items (
 	}
 
 	now := time.Now().UTC()
-	store := postgres.NewRecoveryStore(postgres.SQLDB{DB: db})
+	store := pgrecovery.NewRecoveryStore(postgres.SQLDB{DB: db})
 	result, err := store.ReplayFailedWorkItems(ctx, recovery.ReplayFilter{
 		Stage:    recovery.StageReducer,
 		ScopeIDs: []string{reducerReplayBaselineProofScope},

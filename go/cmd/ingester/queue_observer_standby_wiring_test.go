@@ -66,7 +66,7 @@ func TestIngesterQueueObserverUsesStandbyWhileAdmissionStaysOnPrimary(t *testing
 	}
 	defer func() { _ = closeGauge() }()
 	if gaugeObserver == nil {
-		t.Fatal("gaugeObserver = nil, want *postgres.QueueObserverStore")
+		t.Fatal("gaugeObserver = nil, want *observer.QueueObserverStore")
 	}
 	if gaugeDB == nil || gaugeDB == primary {
 		t.Fatalf("gaugeDB = %p, want distinct standby *sql.DB (primary=%p)", gaugeDB, primary)

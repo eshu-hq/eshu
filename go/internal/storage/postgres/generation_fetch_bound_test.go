@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
+
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -110,10 +112,10 @@ func TestListFactsGenerationFetchesInKeysetPages(t *testing.T) {
 
 	base := time.Date(2026, time.November, 1, 8, 0, 0, 0, time.UTC)
 	var first, second [][]any
-	for i := 0; i < generationFetchPageSize; i++ {
+	for i := 0; i < liveness.GenerationFetchPageSize; i++ {
 		first = append(first, generationFetchBoundRow("scope-1", "gen-1", i, base))
 	}
-	second = append(second, generationFetchBoundRow("scope-1", "gen-1", generationFetchPageSize, base))
+	second = append(second, generationFetchBoundRow("scope-1", "gen-1", liveness.GenerationFetchPageSize, base))
 	db := &fakeExecQueryer{queryResponses: []queueFakeRows{
 		{}, // per-page statement_timeout: returned row closed unscanned.
 		{rows: first},
@@ -126,7 +128,7 @@ func TestListFactsGenerationFetchesInKeysetPages(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListFacts() error = %v, want nil", err)
 	}
-	if got, want := len(loaded), generationFetchPageSize+1; got != want {
+	if got, want := len(loaded), liveness.GenerationFetchPageSize+1; got != want {
 		t.Fatalf("ListFacts() len = %d, want %d (two keyset pages)", got, want)
 	}
 	if got := db.beginReadOnlyRepeatableReadCalls; got != 1 {
@@ -180,7 +182,7 @@ func TestListFactsGenerationFetchesInKeysetPages(t *testing.T) {
 	if timeoutAt > firstPageAt {
 		t.Fatalf("statement_timeout at query %d runs after the first page fetch at %d", timeoutAt, firstPageAt)
 	}
-	wantTimeout := fmt.Sprintf("%dms", generationFetchPageTimeout.Milliseconds())
+	wantTimeout := fmt.Sprintf("%dms", liveness.GenerationFetchPageTimeout.Milliseconds())
 	if got := fmt.Sprintf("%v", db.queries[timeoutAt].args[0]); got != wantTimeout {
 		t.Fatalf("statement_timeout arg = %q, want %q", got, wantTimeout)
 	}
@@ -338,7 +340,7 @@ func TestListFactsGenerationPartialPageIsNotSuccess(t *testing.T) {
 
 	base := time.Date(2026, time.November, 1, 8, 0, 0, 0, time.UTC)
 	var first [][]any
-	for i := 0; i < generationFetchPageSize; i++ {
+	for i := 0; i < liveness.GenerationFetchPageSize; i++ {
 		first = append(first, generationFetchBoundRow("scope-1", "gen-1", i, base))
 	}
 	db := &fakeExecQueryer{queryResponses: []queueFakeRows{

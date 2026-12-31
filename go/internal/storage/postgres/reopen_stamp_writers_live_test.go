@@ -12,6 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
+	pgrecovery "github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
+
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 
 	"github.com/eshu-hq/eshu/go/internal/recovery"
@@ -144,7 +147,7 @@ func TestTerminalReopenWritersStampReopenedAtLive(t *testing.T) {
 		f.row(t, reopenStampRow{id: "r-dead", scopeID: "s-replay", generationID: "g-replay", stage: "reducer", domain: "d-replay", status: "dead_letter"})
 		f.row(t, reopenStampRow{id: "r-failed", scopeID: "s-replay", generationID: "g-replay", stage: "reducer", domain: "d-replay", status: "failed"})
 		f.row(t, reopenStampRow{id: "projector_s-replay_g-replay", scopeID: "s-replay", generationID: "g-replay", stage: "projector", domain: "source_local", status: "dead_letter"})
-		store := NewRecoveryStore(SQLDB{DB: database})
+		store := pgrecovery.NewRecoveryStore(SQLDB{DB: database})
 		for _, stage := range []recovery.Stage{recovery.StageReducer, recovery.StageProjector} {
 			if _, err := store.ReplayFailedWorkItems(ctx, recovery.ReplayFilter{Stage: stage, ScopeIDs: []string{"s-replay"}}, now); err != nil {
 				t.Fatalf("ReplayFailedWorkItems(%s) error = %v\n%s", stage, err, f.testContext(t))
@@ -172,7 +175,7 @@ func TestTerminalReopenWritersStampReopenedAtLive(t *testing.T) {
 		f.scope(t, "s-drain", "g-drain", f.old)
 		f.row(t, reopenStampRow{id: "r-drain-a", scopeID: "s-drain", generationID: "g-drain", stage: "reducer", domain: "d-drain", status: "dead_letter"})
 		f.row(t, reopenStampRow{id: "r-drain-b", scopeID: "s-drain", generationID: "g-drain", stage: "reducer", domain: "d-drain", status: "dead_letter"})
-		store := NewRecoveryStore(SQLDB{DB: database})
+		store := pgrecovery.NewRecoveryStore(SQLDB{DB: database})
 		if _, err := store.ReplayFailedWorkItems(ctx, recovery.ReplayFilter{Stage: recovery.StageReducer, ScopeIDs: []string{"s-drain"}, Limit: 1}, now); err != nil {
 			t.Fatalf("bounded ReplayFailedWorkItems() error = %v\n%s", err, f.testContext(t))
 		}
@@ -239,7 +242,7 @@ func TestTerminalReopenWritersStampReopenedAtLive(t *testing.T) {
   acceptance_unit_id, repository_id, source_run_id, generation_id, payload, created_at)
 VALUES ($1, 'wedged_domain', 'p', $2, $2, $2, 'run', $3, '{}'::jsonb, $4)`, "i-"+c.scopeID, c.scopeID, generationID, f.old)
 		}
-		result, err := NewGenerationLivenessStore(SQLDB{DB: database}).RecoverWedgedGenerations(ctx, GenerationLivenessPolicy{
+		result, err := liveness.NewGenerationLivenessStore(SQLDB{DB: database}).RecoverWedgedGenerations(ctx, liveness.GenerationLivenessPolicy{
 			ActivationDeadline: time.Hour, MaxRecoverAttempts: 3, BatchLimit: 10, ProgressWindow: 10 * time.Minute,
 		}, now)
 		if err != nil {

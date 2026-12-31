@@ -283,8 +283,15 @@ jobs:
               - 'go/internal/storage/postgres/gcp/iam/readmodel/*.go'
               - 'go/internal/storage/postgres/gcp/iam/readmodel/plans_live_test.go'
               - 'go/internal/storage/postgres/gcp/iam/readmodel/store_live_test.go'
-              - 'go/internal/storage/postgres/generation_pair_facts.go'
-              - 'go/internal/storage/postgres/generation_pair_facts_live_test.go'
+              - 'go/internal/storage/postgres/liveness/*.go'
+              - 'go/internal/storage/postgres/liveness/generation_integration_live_test.go'
+              - 'go/internal/storage/postgres/liveness/generation_pair_facts.go'
+              - 'go/internal/storage/postgres/liveness/generation_pair_facts_live_test.go'
+              - 'go/internal/storage/postgres/liveness/identity_epoch_cache_live_test.go'
+              - 'go/internal/storage/postgres/liveness/generation_progress_integration_live_test.go'
+              - 'go/internal/storage/postgres/liveness/generation_refinalize_duplicate_integration_live_test.go'
+              - 'go/internal/storage/postgres/liveness/generation_repo_dependency_integration_live_test.go'
+              - 'go/internal/storage/postgres/liveness/generation_write_time_race_live_test.go'
               - 'go/internal/storage/postgres/generation_pair_wiring_live_test.go'
               - 'go/internal/storage/postgres/generation_retention*.go'
               - 'go/internal/storage/postgres/generation_transitions_live_test.go'
@@ -406,8 +413,9 @@ jobs:
               - 'go/internal/storage/postgres/queue/reducer/supersede_readiness_live_test.go'
               - 'go/internal/storage/postgres/queue/reducer/value_flow_refresh_ack_live_test.go'
               - 'go/internal/storage/postgres/queue/reducer/zero_refresh_live_test.go'
-              - 'go/internal/storage/postgres/queue_observer_test.go'
-              - 'go/internal/storage/postgres/recovery_replay_superseded_live_test.go'
+              - 'go/internal/storage/postgres/observer/queue_test.go'
+              - 'go/internal/storage/postgres/recovery/*.go'
+              - 'go/internal/storage/postgres/recovery/replay_superseded_live_test.go'
               - 'go/internal/storage/postgres/relationship/backstop_lease_spy_test.go'
               - 'go/internal/storage/postgres/relationship/backstop_live_test.go'
               - 'go/internal/storage/postgres/relationship/backstop_store.go'
@@ -1620,6 +1628,7 @@ jobs:
             ${{ runner.temp }}/proof-bundle/readiness_b_clouddrift.jsonl
             ${{ runner.temp }}/proof-bundle/disposable_deltaunion.jsonl
             ${{ runner.temp }}/proof-bundle/readiness_b_freshness.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_b_liveness.jsonl
           if-no-files-found: error
           retention-days: 14
   calibration-shards:
@@ -2212,6 +2221,17 @@ jobs:
           selector="$(python3 ../scripts/lib/reducer_contention_shards.py --selector --step 'Run ingestion package proofs')"
           go test ./internal/storage/postgres/ingestion/ -run "${selector}" -json -race -count=1 -timeout 600s | tee "${RUNNER_TEMP}/contention-ingestion.jsonl"
           python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-ingestion.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion --select "${selector}"
+      - name: Run liveness package proofs
+        working-directory: go
+        env:
+          ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_POSTGRES_DISPOSABLE: "1"
+          ESHU_GENERATION_LIVENESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+        run: |
+          set -o pipefail
+          selector="$(python3 ../scripts/lib/reducer_contention_shards.py --selector --step 'Run liveness package proofs')"
+          go test ./internal/storage/postgres/liveness/ -run "${selector}" -json -race -count=1 -timeout 600s | tee "${RUNNER_TEMP}/contention-liveness.jsonl"
+          python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-liveness.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness --select "${selector}"
       - name: Run status store package proofs
         working-directory: go
         env:

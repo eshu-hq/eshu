@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	pgrecovery "github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
+
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -146,7 +148,7 @@ func TestActivationObligationCatalogChangedIsHeldLive(t *testing.T) {
 // obsolete, wakes nothing and completes nothing.
 func TestActivationObligationNullActivePointerIsObsoleteLive(t *testing.T) {
 	f := newActivationMatrix(t, "activation_nullptr", true)
-	if _, err := postgres.NewRecoveryStore(postgres.SQLDB{DB: f.db}).RefinalizeScopeProjections(f.ctx,
+	if _, err := pgrecovery.NewRecoveryStore(postgres.SQLDB{DB: f.db}).RefinalizeScopeProjections(f.ctx,
 		recovery.RefinalizeFilter{ScopeIDs: []string{f.scope}}, time.Now().UTC()); err != nil {
 		t.Fatalf("refinalize: %v", err)
 	}
@@ -178,7 +180,7 @@ func TestActivationObligationNullActivePointerIsObsoleteLive(t *testing.T) {
 	// re-activates G. The obsolete obligation must be owed again, and the
 	// consumer completes it without a callback (G's cross_repo_evidence phase
 	// survives the refinalize) and wakes the waiting row.
-	if _, err := postgres.NewRecoveryStore(postgres.SQLDB{DB: f.db}).RefinalizeScopeProjections(f.ctx,
+	if _, err := pgrecovery.NewRecoveryStore(postgres.SQLDB{DB: f.db}).RefinalizeScopeProjections(f.ctx,
 		recovery.RefinalizeFilter{ScopeIDs: []string{f.scope}}, time.Now().UTC()); err != nil {
 		t.Fatalf("refinalize the failed scope: %v", err)
 	}
@@ -219,7 +221,7 @@ FROM activation_obligations WHERE scope_id = $1 AND generation_id = $2`, f.scope
 	// the generation still has it and nothing is owed.
 	failAndReactivate := func() {
 		t.Helper()
-		if _, err := postgres.NewRecoveryStore(postgres.SQLDB{DB: f.db}).RefinalizeScopeProjections(f.ctx,
+		if _, err := pgrecovery.NewRecoveryStore(postgres.SQLDB{DB: f.db}).RefinalizeScopeProjections(f.ctx,
 			recovery.RefinalizeFilter{ScopeIDs: []string{f.scope}}, time.Now().UTC()); err != nil {
 			t.Fatalf("refinalize: %v", err)
 		}
@@ -227,7 +229,7 @@ FROM activation_obligations WHERE scope_id = $1 AND generation_id = $2`, f.scope
 		if err := pq.Fail(f.ctx, again, errors.New("permanent projection failure")); err != nil {
 			t.Fatalf("projector Fail: %v", err)
 		}
-		if _, err := postgres.NewRecoveryStore(postgres.SQLDB{DB: f.db}).RefinalizeScopeProjections(f.ctx,
+		if _, err := pgrecovery.NewRecoveryStore(postgres.SQLDB{DB: f.db}).RefinalizeScopeProjections(f.ctx,
 			recovery.RefinalizeFilter{ScopeIDs: []string{f.scope}}, time.Now().UTC()); err != nil {
 			t.Fatalf("refinalize the failed scope: %v", err)
 		}

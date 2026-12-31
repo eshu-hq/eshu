@@ -1,4 +1,29 @@
 tests:
+  - file: go/internal/storage/postgres/liveness/generation_integration_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "reducer-contention covers TestGenerationLivenessIntegration after the liveness subpackage extraction"
+    runner: reducer-contention
+  - file: go/internal/storage/postgres/liveness/generation_progress_integration_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "reducer-contention covers TestGenerationLivenessProgressWindow after the liveness subpackage extraction"
+    runner: reducer-contention
+  - file: go/internal/storage/postgres/liveness/generation_refinalize_duplicate_integration_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "reducer-contention covers TestGenerationLivenessRefinalizeDuplicateProjectorRow after the liveness subpackage extraction"
+    runner: reducer-contention
+  - file: go/internal/storage/postgres/liveness/generation_repo_dependency_integration_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "reducer-contention covers TestGenerationLivenessRepoDependencyOwnership after the liveness subpackage extraction"
+    runner: reducer-contention
+  - file: go/internal/storage/postgres/liveness/generation_write_time_race_live_test.go
+    tag: ~
+    class: dedicated_ci
+    reason: "reducer-contention covers TestRecoverWedgedActiveGenerationsQueryDoesNotClobberConcurrentlyRenewedLease after the liveness subpackage extraction"
+    runner: reducer-contention
   - file: go/internal/storage/postgres/readiness/wait/store_clear_fence_live_test.go
     tag: ~
     class: dedicated_ci
@@ -23,23 +48,23 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/recovery_claim_token_fence_live_test.go
+  - file: go/internal/storage/postgres/recovery/claim_token_fence_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/recovery_refinalize_claim_fence_live_test.go
+  - file: go/internal/storage/postgres/recovery/refinalize_claim_fence_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/recovery_refinalize_failed_scope_live_test.go
+  - file: go/internal/storage/postgres/recovery/refinalize_failed_scope_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/recovery_refinalize_rebuild_guard_live_test.go
+  - file: go/internal/storage/postgres/recovery/refinalize_rebuild_guard_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/recovery_replay_superseded_live_test.go
+  - file: go/internal/storage/postgres/recovery/replay_superseded_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL liveness proof"
@@ -48,15 +73,15 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/reducer_graph_drain_code_scope_live_test.go
+  - file: go/internal/storage/postgres/observer/reducer_graph_drain_code_scope_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/reducer_graph_drain_quiescence_live_test.go
+  - file: go/internal/storage/postgres/observer/reducer_graph_drain_quiescence_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/reducer_input_invalid_facts_live_test.go
+  - file: go/internal/storage/postgres/observer/reducer_input_invalid_facts_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence

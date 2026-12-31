@@ -6,6 +6,10 @@ package reducer
 import (
 	"log/slog"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
+
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	"go.opentelemetry.io/otel/trace"
@@ -62,7 +66,7 @@ type defaultHandlersInput struct {
 	relationshipStore                *pgrel.RelationshipStore
 	factStore                        *postgres.FactStore
 	graphProjectionStateStore        *phase.GraphProjectionPhaseStateStore
-	graphProjectionRepairQueue       *postgres.GraphProjectionPhaseRepairQueueStore
+	graphProjectionRepairQueue       *recovery.GraphProjectionPhaseRepairQueueStore
 	graphProjectionReadinessLookup   readiness.ReadinessLookup
 	graphProjectionReadinessPrefetch readiness.ReadinessPrefetch
 	projectedSourceEdgeStore         valueflow.ProjectedSourceEdgeStore
@@ -85,7 +89,7 @@ func buildCoreDefaultHandlers(in defaultHandlersInput) registry.DefaultHandlers 
 	relationshipGenerationActive := pgrel.NewRelationshipGenerationActiveLookup(in.relationshipStore)
 	resolutionsComplete := pgrel.NewRelationshipGenerationsCompleteLookup(in.relationshipStore)
 	incompleteScopes := pgrel.NewRelationshipGenerationsIncompleteScopesLookup(in.relationshipStore)
-	resolutionProducer := postgres.NewResolutionProducerLookup(in.database)
+	resolutionProducer := liveness.NewResolutionProducerLookup(in.database)
 	admissionDecisionWriter := handlers.NewAdmissionDecisionWriter(in.database)
 	codeCallIntentWriter := valueflow.NewCodeCallIntentWriterWithInstruments(in.database, in.instruments)
 	repoDependencyIntentWriter := intentsstore.NewSharedIntentAcceptanceWriterWithInstruments(in.database, in.instruments)
@@ -101,7 +105,7 @@ func buildCoreDefaultHandlers(in defaultHandlersInput) registry.DefaultHandlers 
 			ResolutionsCompleteLookup: resolutionsComplete,
 			IncompleteScopesLookup:    incompleteScopes,
 			ResolutionProducerLookup:  resolutionProducer,
-			CanonicalQuiescence:       postgres.NewReducerGraphDrain(in.database),
+			CanonicalQuiescence:       observer.NewReducerGraphDrain(in.database),
 			ReopenFingerprintRecorder: in.relationshipStore,
 			EdgeVerifier:              in.edgeWriterForHandlers,
 			Logger:                    in.logger,

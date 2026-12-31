@@ -99,10 +99,20 @@ tests:
     class: postgres_ci
     reason: "#9971 disposable PostgreSQL proof of per-window ownership on the real commit path: window 2 commits under its own scope without superseding window 1 (both CVEs stay visible through the shipped active_facts fence), a refused retry and a duplicate skip leave the cursor exactly where the store left it and never run the writer, and the cursor only advances through the commit-transaction compare-and-advance; wall time is logged, not gated"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/observer_active_prefilter_live_test.go
+  - file: go/internal/storage/postgres/observer/corpus_fence_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#11233 live PostgreSQL 18 differential parity and skewed-corpus EXPLAIN (ANALYZE, BUFFERS) proof under force_custom_plan and force_generic_plan for active-prefiltered queue observer and active-work summary queries"
+    reason: "#8247 disposable PostgreSQL proof that the corpus-fence gauge statement counts exactly the fence holders and the active-generation retrying resolution-not-ready consumers with the oldest deferred age, and plans on the fact_work_items stage/domain/status index at 20k filler rows; isolated schema; 3.89s locally on PostgreSQL 16; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/observer/queue_source_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "source-scoped queue observer depths and ages against live PostgreSQL; isolated schema from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/observer/reducer_claimed_expired_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "claimed-expired reducer reclaim-backlog metric against live PostgreSQL; isolated schema from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/ownedpackage/resolver_live_test.go
     tag: ~

@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
+
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
@@ -75,8 +77,8 @@ func TestProjectorStrandedRetryRecovery(t *testing.T) {
 	now := time.Now().UTC()
 
 	// FAILING side: the liveness sweep does not recover the stranded-pending item.
-	store := NewGenerationLivenessStore(SQLDB{DB: db})
-	res, err := store.RecoverWedgedGenerations(ctx, GenerationLivenessPolicy{
+	store := liveness.NewGenerationLivenessStore(SQLDB{DB: db})
+	res, err := store.RecoverWedgedGenerations(ctx, liveness.GenerationLivenessPolicy{
 		ActivationDeadline: 30 * time.Minute,
 		MaxRecoverAttempts: 5,
 		BatchLimit:         100,

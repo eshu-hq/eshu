@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	pgrecovery "github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
@@ -75,7 +77,7 @@ func TestOwnGateWaitsThroughRefinalizeReResolutionLive(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := postgres.NewRecoveryStore(postgres.SQLDB{DB: db}).RefinalizeScopeProjections(
+	if _, err := pgrecovery.NewRecoveryStore(postgres.SQLDB{DB: db}).RefinalizeScopeProjections(
 		ctx, recovery.RefinalizeFilter{ScopeIDs: []string{scope}}, clock); err != nil {
 		t.Fatalf("refinalize: %v", err)
 	}

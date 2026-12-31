@@ -27,11 +27,6 @@ TABLE = {
             "TestNVDWindowOwnershipAccumulatesAcrossWindowsLive",
             "TestNVDWindowRefusalAndSkipHoldCursorLive",
         ),
-        "go/internal/storage/postgres/observer_active_prefilter_live_test.go": (
-            "TestQueueObserverDerivedOraclePrefixGuard",
-            "TestQueueObserverActivePrefilterDifferentialParityLive",
-            "TestQueueObserverActivePrefilterSkewedExplainLive",
-        ),
         "go/internal/storage/postgres/package_manifest_central_pin_live_test.go": (
             "TestNotCentralVersionDeclarationSQLAgreesWithGoLive",
         ),
@@ -75,25 +70,6 @@ TABLE = {
         "go/internal/storage/postgres/public_advisory_projection_matrix_live_test.go": (
             "TestPublicAdvisoryProjectionUpgradeBackfillAndMixedVersionLive",
             "TestPublicAdvisoryProjectionRefusesMalformedAndWritesNothingLive",
-        ),
-        "go/internal/storage/postgres/recovery_refinalize_delta_active_fence_live_test.go": (
-            "TestRefinalizeDeltaActiveRollsBackReindexWithTheTransaction",
-            "TestRefinalizeDeltaActiveReindexLockContention",
-        ),
-        "go/internal/storage/postgres/recovery_refinalize_delta_active_live_test.go": (
-            "TestRefinalizeDeltaActiveRequestsFullReindex",
-            "TestRefinalizeDeltaActiveConvergesAcrossTwoCalls",
-        ),
-        "go/internal/storage/postgres/recovery_refinalize_fence_admission_live_test.go": (
-            "TestRefinalizeFenceAdmissionDeadlineStopsAfterFenceAcquire",
-            "TestRefinalizeFenceAdmissionPersistentHolderExhaustsWithoutConvoy",
-            "TestRefinalizeFenceAdmissionBoundsRetryBegin",
-            "TestRefinalizeFenceAdmissionCallerCancellation",
-            "TestRefinalizeFenceAdmissionWriteAndCommitFailuresKeepTheirCauses",
-        ),
-        "go/internal/storage/postgres/recovery_refinalize_lock_convoy_live_test.go": (
-            "TestRefinalizeFenceDoesNotConvoyUnrelatedQueueWrite",
-            "TestRefinalizeFenceRetryBudgetIncludesReducerDrain",
         ),
     },
 }

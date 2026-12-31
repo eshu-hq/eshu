@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	pgrecovery "github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -106,7 +108,7 @@ func TestGenerationRetentionSparesReplayedPendingFailedGenerationLive(t *testing
 	seedFailedProjectorWorkRow(t, ctx, database, supWork, supScope, supGen, "pending", 0, now.Add(-48*time.Hour))
 
 	// Replay only the replayedScope dead-letter row through the shipped RecoveryStore.
-	recoveryStore := postgres.NewRecoveryStore(postgres.SQLDB{DB: database})
+	recoveryStore := pgrecovery.NewRecoveryStore(postgres.SQLDB{DB: database})
 	replayResult, err := recoveryStore.ReplayFailedWorkItems(ctx, recovery.ReplayFilter{
 		Stage:    recovery.StageProjector,
 		ScopeIDs: []string{replayedScope},
@@ -499,7 +501,7 @@ INSERT INTO fact_records (
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				recoveryStore := postgres.NewRecoveryStore(postgres.SQLDB{DB: database})
+				recoveryStore := pgrecovery.NewRecoveryStore(postgres.SQLDB{DB: database})
 				replayRes, replayErr = recoveryStore.ReplayFailedWorkItems(ctx, recovery.ReplayFilter{
 					Stage:    recovery.StageProjector,
 					ScopeIDs: []string{scopeID},
@@ -603,7 +605,7 @@ INSERT INTO scope_generations (
 			realSupersededID, scopeID, realSupersededAt)
 		assertPendingReplayWorkStatus(t, ctx, database, workID, "superseded")
 
-		recoveryStore := postgres.NewRecoveryStore(postgres.SQLDB{DB: database})
+		recoveryStore := pgrecovery.NewRecoveryStore(postgres.SQLDB{DB: database})
 		replayRes, err := recoveryStore.ReplayFailedWorkItems(ctx, recovery.ReplayFilter{
 			Stage:    recovery.StageProjector,
 			ScopeIDs: []string{scopeID},
@@ -1272,7 +1274,7 @@ WHERE g.scope_id LIKE 'contention-scope-%'
 		wg.Add(1)
 		go func(id int) {
 			defer wg.Done()
-			recoveryStore := postgres.NewRecoveryStore(sqlDB)
+			recoveryStore := pgrecovery.NewRecoveryStore(sqlDB)
 			for iter := 0; iter < 4; iter++ {
 				for _, scopeID := range contendedScopes {
 					if _, err := recoveryStore.ReplayFailedWorkItems(ctx, recovery.ReplayFilter{

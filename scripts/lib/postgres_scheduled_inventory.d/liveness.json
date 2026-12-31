@@ -1,7 +1,7 @@
 {
-  "go/internal/storage/postgres/recovery_replay_superseded_live_test.go": {
+  "go/internal/storage/postgres/recovery/replay_superseded_live_test.go": {
     "group": "liveness",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery",
     "tests": [
       "TestReplayLeavesSupersededGenerationProjectorWork",
       "TestReplayWithOnlyFencedRowsStillReportsTheSkipCount"

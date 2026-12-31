@@ -12,8 +12,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
+
 	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
@@ -261,10 +262,10 @@ func openIngesterQueueObserver(
 	getenv func(string) string,
 	database *sql.DB,
 	logger *slog.Logger,
-) (*postgres.QueueObserverStore, *sql.DB, func() error, error) {
+) (*observer.QueueObserverStore, *sql.DB, func() error, error) {
 	gaugeDB, closeFn, err := pgaccess.OpenStandbyGaugeReaderOrPrimary(ctx, getenv, database, logger)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	return postgres.NewQueueObserverStore(statusstore.SQLQueryer{DB: gaugeDB}), gaugeDB, closeFn, nil
+	return observer.NewQueueObserverStore(statusstore.SQLQueryer{DB: gaugeDB}), gaugeDB, closeFn, nil
 }

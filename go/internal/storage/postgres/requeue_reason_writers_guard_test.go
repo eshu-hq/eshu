@@ -477,6 +477,8 @@ var requeueReasonHelperNames = map[string]bool{
 	"RequeueReasonDepth":           true,
 	"RequeueReasonOldestAge":       true,
 	"RequeueReasonDepths":          true,
+	"RequeueReasonDepthQuery":      true,
+	"RequeueReasonOldestAgeQuery":  true,
 	"RequeueReasons":               true,
 	"RequeueReasonGauges":          true,
 }

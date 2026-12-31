@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
+
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -292,7 +294,7 @@ func TestSupplyChainImpactActiveDeadLettersCountsByClassLive(t *testing.T) {
 	fanOutSeedScope(t, ctx, db, "gauge-live", "g1")
 	_ = fanOutSeedItem(t, ctx, db, "gauge-live", "g1")
 
-	got, err := postgres.NewQueueObserverStore(postgres.SQLDB{DB: db}).SupplyChainImpactActiveDeadLetters(ctx)
+	got, err := observer.NewQueueObserverStore(postgres.SQLDB{DB: db}).SupplyChainImpactActiveDeadLetters(ctx)
 	if err != nil {
 		t.Fatalf("SupplyChainImpactActiveDeadLetters() error = %v", err)
 	}

@@ -142,7 +142,7 @@ class ScheduledMatrixTest(unittest.TestCase):
              "readiness_a_ingestion", "readiness_b_ingestion",
              "readiness_a_ownedpackage", "readiness_a_relationship",
              "readiness_a_cloudevidence", "readiness_b_clouddrift",
-             "readiness_b_freshness"))
+             "readiness_b_freshness", "readiness_b_liveness"))
         self.assertNotIn("readiness", MODULE.PACKAGES)
         self.assertNotIn("readiness", MODULE.GROUP_TIMEOUTS)
         for group in MODULE.READINESS_GROUPS:

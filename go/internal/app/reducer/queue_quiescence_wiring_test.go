@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
 	appgraph "github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
@@ -30,7 +32,6 @@ import (
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	runtimeprofile "github.com/eshu-hq/eshu/go/internal/runtime/profile"
 	searchembedruntime "github.com/eshu-hq/eshu/go/internal/search/engine"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	linkstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
@@ -510,7 +511,7 @@ func TestOpenReducerQueueObserverRoutesStandbyAndFallsBackToPrimary(t *testing.T
 
 	t.Run("falls back to primary when no standby configured", func(t *testing.T) {
 		t.Parallel()
-		observer, gaugeDB, closeFn, err := apptelemetry.OpenReducerQueueObserver(
+		queueObserver, gaugeDB, closeFn, err := apptelemetry.OpenReducerQueueObserver(
 			context.Background(),
 			func(key string) string {
 				if key == "ESHU_POSTGRES_DSN" {
@@ -525,8 +526,8 @@ func TestOpenReducerQueueObserverRoutesStandbyAndFallsBackToPrimary(t *testing.T
 			t.Fatalf("apptelemetry.OpenReducerQueueObserver() error = %v, want nil", err)
 		}
 		defer func() { _ = closeFn() }()
-		if observer == nil {
-			t.Fatal("observer = nil, want *postgres.QueueObserverStore")
+		if queueObserver == nil {
+			t.Fatal("observer = nil, want *observer.QueueObserverStore")
 		}
 		if gaugeDB != primary {
 			t.Fatalf("gaugeDB = %p, want primary %p fallback", gaugeDB, primary)
@@ -535,11 +536,11 @@ func TestOpenReducerQueueObserverRoutesStandbyAndFallsBackToPrimary(t *testing.T
 
 	t.Run("routes gauge observer to distinct standby reader while leaving primary untouched", func(t *testing.T) {
 		t.Parallel()
-		var observer *postgres.QueueObserverStore
+		var queueObserver *observer.QueueObserverStore
 		var gaugeDB *sql.DB
 		var closeFn func() error
 		var err error
-		observer, gaugeDB, closeFn, err = apptelemetry.OpenReducerQueueObserver(
+		queueObserver, gaugeDB, closeFn, err = apptelemetry.OpenReducerQueueObserver(
 			context.Background(),
 			func(key string) string {
 				switch key {
@@ -560,8 +561,8 @@ func TestOpenReducerQueueObserverRoutesStandbyAndFallsBackToPrimary(t *testing.T
 			t.Fatalf("apptelemetry.OpenReducerQueueObserver(standby) error = %v, want nil", err)
 		}
 		defer func() { _ = closeFn() }()
-		if observer == nil {
-			t.Fatal("observer = nil, want *postgres.QueueObserverStore")
+		if queueObserver == nil {
+			t.Fatal("observer = nil, want *observer.QueueObserverStore")
 		}
 		if gaugeDB == nil || gaugeDB == primary {
 			t.Fatalf("gaugeDB = %p, want distinct standby *sql.DB (primary=%p)", gaugeDB, primary)
@@ -640,9 +641,9 @@ func TestRegisterReducerObservableGaugesWiresStandbyAndClosesOnRefresherStop(t *
 func TestCanonicalQuiescenceCheckerNamesItsBlockers(t *testing.T) {
 	t.Parallel()
 
-	var checker projection.CanonicalCodeQuiescenceChecker = postgres.NewReducerGraphDrain(nil)
+	var checker projection.CanonicalCodeQuiescenceChecker = observer.NewReducerGraphDrain(nil)
 	if _, ok := checker.(projection.CanonicalCodeQuiescenceDescriber); !ok {
-		t.Fatal("postgres.ReducerGraphDrain does not implement projection.CanonicalCodeQuiescenceDescriber")
+		t.Fatal("observer.ReducerGraphDrain does not implement projection.CanonicalCodeQuiescenceDescriber")
 	}
 }
 

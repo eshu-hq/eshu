@@ -23,7 +23,7 @@ import (
 )
 
 // describingQuiescence is a canonical-code quiescence checker that also names
-// its blockers, as postgres.ReducerGraphDrain does.
+// its blockers, as observer.ReducerGraphDrain does.
 type describingQuiescence struct {
 	mu          sync.Mutex
 	uncommitted bool

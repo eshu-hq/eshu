@@ -95,7 +95,7 @@ func (f *staleFenceFixture) claim(label string) projector.ScopeGenerationWork {
 }
 
 // refinalize runs the rebuild re-enqueue for one scope generation in its own
-// transaction, as RecoveryStore.RefinalizeScopeProjections does.
+// transaction, as recovery.RecoveryStore.RefinalizeScopeProjections does.
 func (f *staleFenceFixture) refinalize(scopeID, generationID string) {
 	f.t.Helper()
 	if err := f.refinalizeErr(scopeID, generationID); err != nil {

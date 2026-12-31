@@ -57,13 +57,14 @@ PROOF_STEPS = {
     "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation": ("Run generation retention package proofs",),
     "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners": ("Run supply winners package proofs",),
     "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion": ("Run ingestion package proofs",),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness": ("Run liveness package proofs",),
 }
 SUITE_SHARDS = {
     "github.com/eshu-hq/eshu/go/internal/storage/postgres": (0, 1, 2, 3),
 }
 MAX_STEP_TIMEOUT_SECONDS = 1400
 CONTRACT_STEP = "Verify contention runner contract"
-_PKG_RE = r"(\./internal/(?:storage/postgres/workflow/control|storage/postgres/intents|storage/postgres/status/store|storage/postgres/retention/generation|storage/postgres/supply/winners|storage/postgres/supply/fanout|storage/postgres/supply/evidence|storage/postgres/supply/advisory|storage/postgres/readiness/wait|storage/postgres/queue/(?:projector|reducer)|storage/postgres/ingestion|storage/postgres|query)/)"
+_PKG_RE = r"(\./internal/(?:storage/postgres/workflow/control|storage/postgres/intents|storage/postgres/liveness|storage/postgres/status/store|storage/postgres/retention/generation|storage/postgres/supply/winners|storage/postgres/supply/fanout|storage/postgres/supply/evidence|storage/postgres/supply/advisory|storage/postgres/readiness/wait|storage/postgres/queue/(?:projector|reducer)|storage/postgres/ingestion|storage/postgres|query)/)"
 GO_CAPTURE = re.compile(
     rf"^go test {_PKG_RE} "
     r"-run '([^']+)' -json -race -count=1 -timeout ([0-9]+)s(?: -v)? "

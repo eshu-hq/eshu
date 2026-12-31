@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -244,7 +246,7 @@ func assertKeysetCursorPlanSeeks(
 	}
 	if _, err := conn.ExecContext(ctx, `
 PREPARE keyset_cursor_probe (text, text, timestamptz, text, int) AS `+
-		listFactsCursorPageQuery); err != nil {
+		liveness.ListFactsCursorPageQuery); err != nil {
 		t.Fatalf("prepare cursor probe for %s plan: %v", planMode, err)
 	}
 	defer func() { _, _ = conn.ExecContext(ctx, "DEALLOCATE keyset_cursor_probe") }()

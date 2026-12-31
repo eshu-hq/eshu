@@ -73,19 +73,19 @@ internal/reducer/supplychain/advisory/group/first_underlying_data.go:57:62:cond
 internal/reducer/supplychain/advisory/group/first_underlying_data.go:59:65:cond
 internal/reducer/supplychain/advisory/group/first_underlying_data.go:94:19:cond
 internal/reducer/incident/pagerduty_topology_rows.go:113:11:bool
-internal/storage/postgres/accepted_generation.go:111:26:errwrap
-internal/storage/postgres/accepted_generation.go:118:27:errwrap
-internal/storage/postgres/accepted_generation.go:123:26:errwrap
-internal/storage/postgres/accepted_generation.go:165:10:cond
-internal/storage/postgres/accepted_generation.go:166:49:errwrap
-internal/storage/postgres/accepted_generation.go:174:11:cond
-internal/storage/postgres/accepted_generation.go:175:50:errwrap
-internal/storage/postgres/accepted_generation.go:178:29:cond
-internal/storage/postgres/accepted_generation.go:179:49:errwrap
-internal/storage/postgres/accepted_generation.go:262:10:bool
-internal/storage/postgres/accepted_generation.go:262:28:errwrap
-internal/storage/postgres/accepted_generation.go:268:11:bool
-internal/storage/postgres/accepted_generation.go:268:29:errwrap
+internal/storage/postgres/liveness/accepted_generation.go:111:26:errwrap
+internal/storage/postgres/liveness/accepted_generation.go:118:27:errwrap
+internal/storage/postgres/liveness/accepted_generation.go:123:26:errwrap
+internal/storage/postgres/liveness/accepted_generation.go:165:10:cond
+internal/storage/postgres/liveness/accepted_generation.go:166:49:errwrap
+internal/storage/postgres/liveness/accepted_generation.go:174:11:cond
+internal/storage/postgres/liveness/accepted_generation.go:175:50:errwrap
+internal/storage/postgres/liveness/accepted_generation.go:178:29:cond
+internal/storage/postgres/liveness/accepted_generation.go:179:49:errwrap
+internal/storage/postgres/liveness/accepted_generation.go:262:10:bool
+internal/storage/postgres/liveness/accepted_generation.go:262:28:errwrap
+internal/storage/postgres/liveness/accepted_generation.go:268:11:bool
+internal/storage/postgres/liveness/accepted_generation.go:268:29:errwrap
 # Audited equivalent mutant (#12568): this branch is unreachable. conn is a
 # fresh, unshared *sql.Conn, so (*sql.Conn).Raw (Go 1.26.12 database/sql) fails
 # before the callback only on a closed Conn; otherwise it returns the

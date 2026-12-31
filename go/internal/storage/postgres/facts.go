@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltaunion"
 	factstreaming "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/streaming"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -38,7 +39,7 @@ const countFactsQuery = `SELECT COUNT(*) FROM fact_records WHERE scope_id = $1 A
 // FactStore persists and loads fact records from Postgres.
 type FactStore struct {
 	database      db.ExecQueryer
-	identityCache *IdentityEpochCache
+	identityCache *liveness.IdentityEpochCache
 	// fleetShared coalesces concurrent duplicate fleet-wide fact loads
 	// (container-image SLSA actives, repository catalog) across reducer
 	// workers (#9697). It retains nothing, so sharing never serves stale
@@ -62,7 +63,7 @@ func NewFactStore(database db.ExecQueryer) *FactStore {
 
 // NewFactStoreWithIdentityCache constructs a Postgres-backed fact store with
 // the identity-fact epoch cache enabled.
-func NewFactStoreWithIdentityCache(database db.ExecQueryer, cache *IdentityEpochCache) *FactStore {
+func NewFactStoreWithIdentityCache(database db.ExecQueryer, cache *liveness.IdentityEpochCache) *FactStore {
 	return &FactStore{database: database, identityCache: cache, fleetShared: newSharedFleetLoadGroup()}
 }
 
@@ -396,4 +397,12 @@ func upsertFactBatch(ctx context.Context, database db.ExecQueryer, batch []facts
 	}
 
 	return nil
+}
+
+func (s FactStore) listFactsGeneration(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+) ([]facts.Envelope, error) {
+	return liveness.ListFactsGeneration(ctx, s.database, scopeID, generationID)
 }

@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	containerimage "github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -103,8 +105,8 @@ func TestContainerImageIdentityHandlerDecidesNothingOnATornSet(t *testing.T) {
 		t.Fatalf("Handle() error %v is not retryable", got.err)
 	}
 	var classified interface{ FailureClass() string }
-	if !errors.As(got.err, &classified) || classified.FailureClass() != IdentityEpochUnstableFailureClass {
-		t.Fatalf("Handle() error %v lacks failure class %q", got.err, IdentityEpochUnstableFailureClass)
+	if !errors.As(got.err, &classified) || classified.FailureClass() != liveness.IdentityEpochUnstableFailureClass {
+		t.Fatalf("Handle() error %v lacks failure class %q", got.err, liveness.IdentityEpochUnstableFailureClass)
 	}
 	if writer.writes != 0 {
 		t.Fatalf("decision writes = %d, want 0 (nothing is decided on a torn set)", writer.writes)
@@ -198,7 +200,7 @@ func (w *recordingKubernetesCorrelationEdgeWriter) RetractKubernetesCorrelationE
 // TestKubernetesCorrelationMaterializationIgnoresNonOCIIdentityChurn is the
 // #12231 regression: kubernetes_correlation_materialization consumes only the
 // OCI tag, manifest, and index rows of the identity set, yet it read them
-// through the shared 7-arm IdentityEpochCache. Under sustained git/cloud
+// through the shared 7-arm liveness.IdentityEpochCache. Under sustained git/cloud
 // identity churn every attempt failed identity_epoch_unstable, a counting
 // failure class, so the intent dead-lettered although no OCI evidence moved.
 // The handler must read its OCI source rows on their own consistent snapshot,

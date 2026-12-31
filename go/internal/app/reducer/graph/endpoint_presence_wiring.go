@@ -6,12 +6,13 @@ package graph
 import (
 	"log/slog"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -29,7 +30,7 @@ func endpointPresenceWiring(enabled bool, database db.ExecQueryer) (readiness.En
 	if !enabled {
 		return nil, nil
 	}
-	store := postgres.NewGraphEndpointPresenceStore(database)
+	store := liveness.NewGraphEndpointPresenceStore(database)
 	return store, store
 }
 

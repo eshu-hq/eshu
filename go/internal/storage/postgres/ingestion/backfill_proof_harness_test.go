@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -51,7 +53,7 @@ var (
 	ApplyBootstrap                            = postgres.ApplyBootstrap
 	NewIngestionStore                         = pgingestion.NewIngestionStore
 	NewRelationshipStore                      = pgrel.NewRelationshipStore
-	NewRecoveryStore                          = postgres.NewRecoveryStore
+	NewRecoveryStore                          = recovery.NewRecoveryStore
 	upsertIngestionScope                      = pgingestion.UpsertIngestionScope
 	upsertScopeGeneration                     = pgingestion.UpsertScopeGeneration
 	openDeferredPartitionMemoProofDB          = testfixtures.OpenDeferredPartitionMemoProofDB

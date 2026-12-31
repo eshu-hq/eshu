@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
@@ -57,7 +59,7 @@ func TestReducerContentionGateAckFanoutTelemetryLive(t *testing.T) {
 	assertCrossScopeConsumerState(t, ctx, database, id, "succeeded", false)
 	event := insertCrossScopeCompletionEvent(t, ctx, database, reducer.DomainCICDRunCorrelation, "claimed", "telemetry-fanout", now.Add(time.Hour), 1, now.Add(-10*time.Second))
 	lease := engine.CrossScopeCompletionLease{EventID: event, ProducerDomain: reducer.DomainCICDRunCorrelation, LeaseOwner: "telemetry-fanout", ClaimEpoch: 1, AttemptCount: 1}
-	observer := postgres.NewQueueObserverStore(postgres.SQLDB{DB: database})
+	observer := observer.NewQueueObserverStore(postgres.SQLDB{DB: database})
 	observer.Now = func() time.Time { return now }
 	// A separate reader keeps gauge callbacks from adding database timings to the
 	// measured ACK/fanout wrapper. Both collectors exercise production emission.

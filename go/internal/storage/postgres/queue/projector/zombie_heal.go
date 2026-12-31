@@ -41,7 +41,7 @@ const (
 // wrote for its generation and was refused after a successor published may
 // have retracted the successor's canonical nodes; re-driving the active
 // generation re-projects over that damage. The upsert mirrors the liveness
-// re-enqueue in generation_liveness_sql.go: same canonical work_item_id, same
+// re-enqueue in liveness/generation_sql.go: same canonical work_item_id, same
 // reopened columns, same write-time in-flight guard, ON CONFLICT DO UPDATE
 // so repeated refusals converge on one open row.
 //

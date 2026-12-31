@@ -77,7 +77,7 @@ func TestReadRepositoryFreshnessFullyBuiltGeneration(t *testing.T) {
 // observed in the live proof) leaked into the response, which would make a
 // still-building repo's UI copy count already-finished items as "items
 // left". The contract is the same "not yet succeeded" status set
-// generation_liveness_sql.go's drain predicates use.
+// liveness/generation_sql.go's drain predicates use.
 func TestRepositoryFreshnessStageCountsQueryExcludesSucceededStatus(t *testing.T) {
 	t.Parallel()
 
