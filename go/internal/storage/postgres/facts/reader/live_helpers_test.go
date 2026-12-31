@@ -68,6 +68,13 @@ func applyLiveSchema(ctx context.Context, db *sql.DB) error {
 }
 
 func applyLiveSchemaThrough(ctx context.Context, db *sql.DB, lastSuffix string) error {
+	var currentSchema string
+	if err := db.QueryRowContext(ctx, "SELECT current_schema()").Scan(&currentSchema); err == nil && currentSchema != "" {
+		_, _ = db.ExecContext(ctx, "SET search_path TO "+currentSchema+", public")
+	}
+	if _, err := db.ExecContext(ctx, "SELECT pg_advisory_xact_lock(7260006809); CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;"); err != nil {
+		return err
+	}
 	var applied []migrations.Definition
 	for _, def := range migrations.BootstrapDefinitions() {
 		if def.PublicOnly {
