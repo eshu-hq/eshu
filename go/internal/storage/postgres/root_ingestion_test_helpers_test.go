@@ -72,7 +72,6 @@ var (
 	CrossScopeCorrelationReopenDomains      = pgingestion.CrossScopeCorrelationReopenDomains
 	newSuccessorObserver                    = pgingestion.NewSuccessorObserver
 	upsertIngestionScope                    = pgingestion.UpsertIngestionScope
-	upsertIngestionScopeQuery               = pgingestion.UpsertIngestionScopeQuery
 	listLatestRelationshipFactRecordsQuery  = pgingestion.ListLatestRelationshipFactRecordsQuery
 	reprojectActiveGenerationQuery          = pgingestion.ReprojectActiveGenerationQuery
 	uncoveredProjectionWritersQuery         = pgshared.UncoveredProjectionWritersQuery

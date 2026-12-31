@@ -5,33 +5,17 @@ package postgres
 
 import (
 	"context"
-	"fmt"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // Test-local copies of leaf test helpers the root proofs still share after
 // the supply fanout/evidence split. Keep in step with the leaf originals.
-
-type fillLogEntry struct {
-	tx    int
-	query string
-	args  []any
-}
-
-func fillIDs(arg any) []string {
-	ids, ok := arg.(*array.StringArray)
-	if !ok {
-		panic(fmt.Sprintf("fill update bound %T, want *array.StringArray", arg))
-	}
-	return []string(*ids)
-}
 
 type fakeRetryLSNReader struct {
 	attempts int
@@ -72,15 +56,6 @@ func onboardingProofIntent() reducercontract.Intent {
 		GenerationID: "onboarding-proof-generation-1",
 		Domain:       reducercontract.DomainSupplyChainImpact,
 	}
-}
-
-func lessKey(a, b [3]string) bool {
-	for i := range a {
-		if a[i] != b[i] {
-			return a[i] < b[i]
-		}
-	}
-	return false
 }
 
 func checkPlainStaticLoad(t *testing.T, loaded supplychaincore.AuthorizedSupplyChainImpactLoad) {

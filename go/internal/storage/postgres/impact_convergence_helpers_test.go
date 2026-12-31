@@ -25,7 +25,6 @@ import (
 	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 	supplysuppression "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/suppression"
 	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
-	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
 // Test-local copies of the fanout convergence harness and recording fakes
@@ -335,39 +334,12 @@ VALUES ($1, $2, $3, 'reducer', 'supply_chain_impact', 'scope', $2, 'pending', 0,
 	return id
 }
 
-func seedScopeAndGen11943(t *testing.T, ctx context.Context, db *sql.DB, scopeID, genID string) {
-	t.Helper()
-	if _, err := db.ExecContext(ctx, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload) VALUES ($1, 'synthetic', 'synthetic', $1, 'synthetic', $1, NOW(), NOW(), 'active', $2, '{}'::jsonb) ON CONFLICT (scope_id) DO UPDATE SET active_generation_id = EXCLUDED.active_generation_id, status = 'active'`, scopeID, genID); err != nil {
-		t.Fatalf("seed scope %s: %v", scopeID, err)
-	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, payload) VALUES ($2, $1, 'synthetic', NOW(), NOW(), 'active', NOW(), '{}'::jsonb) ON CONFLICT (generation_id) DO UPDATE SET status = 'active'`, scopeID, genID); err != nil {
-		t.Fatalf("seed gen %s: %v", genID, err)
-	}
-}
-
 // Begin settles the supports, then opens the transaction.
 func (b supportsSettledBeginner) Begin(ctx context.Context) (db.Transaction, error) {
 	if err := settleSupportsWithBackfill(ctx, b.db); err != nil {
 		return nil, err
 	}
 	return postgres.SQLDB{DB: b.db}.Begin(ctx)
-}
-
-func open11943FullBootstrapLiveDB(t *testing.T, prefix string) (context.Context, *sql.DB) {
-	t.Helper()
-	dsn := supplyChainImpactLiveDSN(t, "#11943 Stage 2A full-bootstrap live proof")
-	db := postgresproof.OpenIsolatedSchema(t, dsn, prefix, func(ctx context.Context, database *sql.DB) error {
-		if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, postgres.SQLDB{DB: database}); err != nil {
-			return err
-		}
-		_, err := database.ExecContext(ctx, `
-CREATE TABLE IF NOT EXISTS scanner_image_result_fact_associations (finding_fact_id TEXT PRIMARY KEY);
-CREATE TABLE IF NOT EXISTS scanner_image_result_fact_classifications (finding_fact_id TEXT PRIMARY KEY, source_class TEXT NOT NULL, lifecycle TEXT NOT NULL);`)
-		return err
-	})
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	t.Cleanup(cancel)
-	return ctx, db
 }
 
 // seedLateAliasPair seeds the criterion-9 late-alias world: the committer
