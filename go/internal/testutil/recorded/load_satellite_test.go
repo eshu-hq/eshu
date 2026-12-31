@@ -104,6 +104,13 @@ func recordedLiveCases() ([]liveFileCase, []liveTreeCase) {
 				"app/controllers/admin/base.rb":              "module Admin\n  class Base < ActiveRecord::Base\n  end\nend\n",
 			},
 		},
+		{
+			pkg:         "internal/storage/postgres/activation",
+			fixturePath: "../../storage/postgres/activation/testdata/flux_source.recorded.json",
+			inlineFiles: map[string]string{
+				"clusters/prod/git-repository.yaml": "apiVersion: source.toolkit.fluxcd.io/v1\nkind: GitRepository\nmetadata:\n  name: app-source\n  namespace: flux-system\nspec:\n  interval: 1m\n  url: https://github.com/acme/payments-deploy.git\n  ref:\n    branch: main\n",
+			},
+		},
 	}
 
 	return files, trees
@@ -111,12 +118,12 @@ func recordedLiveCases() ([]liveFileCase, []liveTreeCase) {
 
 // TestRecordedSampleFixturesMatchLiveSatellite verifies at least one
 // representative fixture from every consuming package of internal/testutil/recorded
-// (all 9 packages across FileFixture and TreeFixture formats). Hermetically
+// (all 10 packages across FileFixture and TreeFixture formats). Hermetically
 // (always run, zero t.Skip), it enforces source_sha256, satellite_version,
 // content_policy_digest, payload_sha256, mutated-source rejection, and complete
 // package-table coverage. When ESHU_COLLECTOR_GIT_SATELLITE_BINARY is set
 // (wired in CI e2e-tests.yml), it additionally runs `<binary> version --json`,
-// `<binary> record -file`, and `<binary> record -tree` across all 9 packages
+// `<binary> record -file`, and `<binary> record -tree` across all 10 packages
 // and asserts payload equivalence (reflect.DeepEqual) plus full tree fact
 // envelope equivalence (collector_kind, fact_kind, stable_fact_key,
 // source_uri, source_confidence) against each committed fixture. Tree
