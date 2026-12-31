@@ -44,7 +44,10 @@ type Index struct {
 }
 
 // Rule is one pipeline step. Only the fields of its Kind may be set; the
-// validator rejects the rest.
+// validator rejects the rest. Confidence, MinConfidence, and MaxMatches are
+// pointers so an omitted field is distinguishable from an explicit zero: an
+// admit rule must state both confidences and a match rule must state
+// max_matches, and a stray zero on any other kind is still rejected.
 type Rule struct {
 	Name string   `json:"name" yaml:"name"`
 	Kind RuleKind `json:"kind" yaml:"kind"`
@@ -57,13 +60,13 @@ type Rule struct {
 	// match
 	Left       string `json:"left,omitempty" yaml:"left,omitempty"`
 	Index      string `json:"index,omitempty" yaml:"index,omitempty"`
-	MaxMatches int    `json:"max_matches,omitempty" yaml:"max_matches,omitempty"`
+	MaxMatches *int   `json:"max_matches,omitempty" yaml:"max_matches,omitempty"`
 
 	// admit
 	Match                    string     `json:"match,omitempty" yaml:"match,omitempty"`
 	When                     *Predicate `json:"when,omitempty" yaml:"when,omitempty"`
-	Confidence               float64    `json:"confidence,omitempty" yaml:"confidence,omitempty"`
-	MinConfidence            float64    `json:"min_confidence,omitempty" yaml:"min_confidence,omitempty"`
+	Confidence               *float64   `json:"confidence,omitempty" yaml:"confidence,omitempty"`
+	MinConfidence            *float64   `json:"min_confidence,omitempty" yaml:"min_confidence,omitempty"`
 	ProvisionalMinConfidence *float64   `json:"provisional_min_confidence,omitempty" yaml:"provisional_min_confidence,omitempty"`
 	GroupBy                  *Expr      `json:"group_by,omitempty" yaml:"group_by,omitempty"`
 

@@ -13,6 +13,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack/evaluator"
 )
 
+func ptr[T any](v T) *T { return &v }
+
 func loadPilot(t *testing.T, name string) pack.Pack {
 	t.Helper()
 	data, err := os.ReadFile("../testdata/aws/" + name + ".yaml")

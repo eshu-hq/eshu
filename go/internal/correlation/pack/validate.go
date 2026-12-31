@@ -297,8 +297,11 @@ func (v *validator) rule(r Rule, emitted map[string]struct{}) error {
 				return fmt.Errorf("unknown index %q", r.Index)
 			}
 		}
-		if r.MaxMatches < 1 || r.MaxMatches > min(lim.MaxMatches, HardMaxMatches) {
-			return fmt.Errorf("max_matches must be within [1,%d], got %d", min(lim.MaxMatches, HardMaxMatches), r.MaxMatches)
+		if r.MaxMatches == nil {
+			return errors.New("max_matches is required")
+		}
+		if bound := min(lim.MaxMatches, HardMaxMatches); *r.MaxMatches < 1 || *r.MaxMatches > bound {
+			return fmt.Errorf("max_matches must be within [1,%d], got %d", bound, *r.MaxMatches)
 		}
 		return nil
 	case RuleKindAdmit:
@@ -320,13 +323,18 @@ func (v *validator) admit(r Rule) error {
 	if m, ok := v.rules[r.Match]; !ok || m.Kind != RuleKindMatch {
 		return fmt.Errorf("match must name a match rule, got %q", r.Match)
 	}
-	for name, value := range map[string]float64{"confidence": r.Confidence, "min_confidence": r.MinConfidence} {
-		if !model.ConfidenceInRange(value) {
+	// Both confidences are required: an omitted one must never read as 0, which
+	// would admit at zero confidence.
+	for name, value := range map[string]*float64{"confidence": r.Confidence, "min_confidence": r.MinConfidence} {
+		if value == nil {
+			return fmt.Errorf("%s is required", name)
+		}
+		if !model.ConfidenceInRange(*value) {
 			return fmt.Errorf("%s must be a finite number within [0,1]", name)
 		}
 	}
 	if pm := r.ProvisionalMinConfidence; pm != nil {
-		if !model.ConfidenceInRange(*pm) || *pm >= r.MinConfidence {
+		if !model.ConfidenceInRange(*pm) || *pm >= *r.MinConfidence {
 			return errors.New("provisional_min_confidence must be finite, within [0,1], and below min_confidence")
 		}
 	}
@@ -467,9 +475,9 @@ func onlyFields(r Rule, allowed ...string) error {
 	}
 	present := map[string]bool{
 		"input": r.Input != "", "key": r.Key != nil, "for_each": r.ForEach != nil,
-		"left": r.Left != "", "index": r.Index != "", "max_matches": r.MaxMatches != 0,
-		"match": r.Match != "", "when": r.When != nil, "confidence": r.Confidence != 0,
-		"min_confidence": r.MinConfidence != 0, "provisional_min_confidence": r.ProvisionalMinConfidence != nil,
+		"left": r.Left != "", "index": r.Index != "", "max_matches": r.MaxMatches != nil,
+		"match": r.Match != "", "when": r.When != nil, "confidence": r.Confidence != nil,
+		"min_confidence": r.MinConfidence != nil, "provisional_min_confidence": r.ProvisionalMinConfidence != nil,
 		"group_by": r.GroupBy != nil, "from": r.From != "", "emit": len(r.Emit) > 0,
 		"for": r.For != "", "message": r.Message != "", "fields": len(r.Fields) > 0,
 	}

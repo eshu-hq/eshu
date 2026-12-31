@@ -31,9 +31,9 @@ flowchart TB
 
 | Stage | Behaviour |
 | --- | --- |
-| Join | An index bucket with one fact matches. With several, `first_writer_wins` keeps the first by `(ScopeID, ID)` and counts the rest in `Stats.Shadowed`; `mark_ambiguous` returns `ambiguous` up to `max_matches` claimants and `conflict` past it. No bucket is `missing_evidence` (`no_match`). |
+| Join | An index bucket with one fact matches. With several, `first_writer_wins` keeps the first by `(ScopeID, ID)` and counts the rest in `Stats.Shadowed`; `mark_ambiguous` returns `ambiguous` up to `max_matches` claimants and `conflict` past it. No bucket is `missing_evidence` (`no_match`). A `for_each` list longer than its bound is `conflict` (`for_each_overflow`); a missing or non-list target is `missing_evidence`. |
 | Stale | A candidate that leans on a stale fact is `stale`. |
-| Predicate | Three-valued. False is `rejected`, unknown is `missing_evidence`. `exists` is false only when the parent object is readable and lacks the key; an unreadable path is unknown. |
+| Predicate | Three-valued. False is `rejected`, unknown is `missing_evidence`. `exists` is false only when the parent object is readable and lacks the key (or the value is empty after its normalizers); an unreadable path, or a present value a normalizer cannot parse, is unknown, with or without `normalize` and `coalesce`. `coalesce` is true on its first present branch and unknown when none is present and any branch was unknown. |
 | Aggregate | `all`, `any`, `none` over a list. Empty, absent, non-list, or longer than `max` is unknown. A proven false beats an unknown element; a proven true beats an unknown element under `any`. |
 | Confidence | At or above `min_confidence` admits. In `[provisional_min_confidence, min_confidence)` is `provisional`. Below is `rejected`. |
 | Ties | Only candidates that share a `group_by` value compete. With no `group_by` a candidate competes with no one, so one-to-many joins stay intact. `abstain_ambiguous`: a strictly higher confidence wins and the rest are `superseded`; an equal top is `ambiguous`. `abstain_on_conflict`: all are `conflict`. |

@@ -42,7 +42,6 @@ reporting layer, not the orchestration layer.
   `AmbiguousCandidates`, `MissingEvidenceCandidates`, `ConflictCandidates`,
   `StaleCandidates`, `SupersededCandidates`), plus the rejection-reason counters
   `ConflictCount`, `LowConfidenceCount`, and `StructuralMismatchCount`.
-  `Summary.TotalCandidates` sums the state counters.
 - `BuildSummary(evaluation engine.Evaluation) Summary` — reduces one
   evaluation pass into the counters above. `ConflictCount` increments for
   each rejection reason `lost_tie_break`; `LowConfidenceCount` for each
@@ -64,13 +63,13 @@ reducer status surfaces, structured logs) around the summary they receive.
 ## Gotchas / invariants
 
 - `Summary.EvaluatedRules` is derived from `engine.Evaluation.OrderedRuleNames`
-  (`observability.go:20`), which reflects the sort-by-priority-then-name rule
+  (see `BuildSummary` in `observability.go`), which reflects the sort-by-priority-then-name rule
   order, not the count of rules in the source rule pack.
 - A single candidate can carry both rejection reasons `low_confidence` and
   `lost_tie_break`. `BuildSummary` walks all rejection reasons on every result,
   so one candidate can increment both `LowConfidenceCount` and `ConflictCount`.
 - Every candidate state has a counter, so nothing is dropped:
-  `TotalCandidates` equals the number of results. The legacy engine never
+  the state counters sum to the number of results. The legacy engine never
   returns `provisional` as a final state; if one reaches `BuildSummary` it is
   counted in `ProvisionalCandidates` and shows up as a pipeline bug rather than
   vanishing.

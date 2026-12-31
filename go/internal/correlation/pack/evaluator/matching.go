@@ -145,11 +145,14 @@ func (r *run) match(rule pack.Rule) []matchRecord {
 	for _, left := range r.records[rule.Left] {
 		m := matchRecord{rule: rule.Name, left: left, state: model.CandidateStateAdmitted}
 		switch {
+		case left.problem == ReasonForEachOverflow:
+			// Over-bound evidence is a conflict like max_matches, not absent evidence.
+			m.state, m.reason = model.CandidateStateConflict, left.problem
 		case left.problem != "":
 			m.state, m.reason = model.CandidateStateMissingEvidence, left.problem
 		case data == nil:
 		default:
-			r.lookup(&m, data, rule.MaxMatches)
+			r.lookup(&m, data, *rule.MaxMatches)
 		}
 		out = append(out, m)
 	}

@@ -75,20 +75,11 @@ func evalPredicate(pr pack.Predicate, e env, rc regexCache) tri {
 		}
 		return fromBool(slices.Contains(pr.Values, l))
 	case pack.PredExists:
-		// A plain reference distinguishes proven absence from an unreadable
-		// path; any other expression is present exactly when it resolves.
-		if x := *pr.Left; x.Ref != "" && len(x.Normalize) == 0 {
-			switch refState(e, x.Ref) {
-			case refPresent:
-				return triTrue
-			case refUnreadable:
-				return triUnknown
-			default:
-				return triFalse
-			}
-		}
-		_, ok := evalExpr(*pr.Left, e, rc)
-		return fromBool(ok)
+		// Presence keeps its three outcomes through normalizers and coalesce:
+		// proven absence is false, an unreadable path or unparseable value is
+		// unknown, so not(exists(...)) can never admit on corrupt evidence.
+		_, state := evalPresence(*pr.Left, e, rc)
+		return state
 	case pack.PredIsTrue:
 		l, ok := evalExpr(*pr.Left, e, rc)
 		switch {

@@ -5,6 +5,7 @@ package evaluator_test
 
 import (
 	"fmt"
+	"math"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
@@ -152,4 +153,101 @@ func TestAggregateNoneModeAndNot(t *testing.T) {
 			t.Errorf("devices %v: state = %s, want %s", fmt.Sprint(tc.devices), got, tc.want)
 		}
 	}
+}
+
+// existsPack returns the ec2_uses_profile pilot with its admit condition
+// replaced by the given predicate, so each case isolates one exists shape.
+func existsPack(t *testing.T, when pack.Predicate) pack.Pack {
+	t.Helper()
+	p := loadPilot(t, "ec2_uses_profile")
+	for i := range p.Rules {
+		if p.Rules[i].Kind == pack.RuleKindAdmit {
+			w := when
+			p.Rules[i].When = &w
+		}
+	}
+	return p
+}
+
+func notExists(x pack.Expr) pack.Predicate {
+	return pack.Predicate{Op: pack.PredNot, Of: []pack.Predicate{{Op: pack.PredExists, Left: &x}}}
+}
+
+// TestNotExistsKeepsUnreadableEvidenceUnknown pins the fail-closed contract for
+// exists when a normalizer or coalesce is attached: an unreadable path is
+// unknown, so not(exists(...)) never admits on it. Only proven absence admits.
+func TestNotExistsKeepsUnreadableEvidenceUnknown(t *testing.T) {
+	t.Parallel()
+
+	trim := []pack.Normalizer{{Op: pack.NormTrim}}
+	ref := func(path string) pack.Expr { return pack.Expr{Ref: path, Normalize: trim} }
+	nonScalar, nilValue, nan := map[string]any{"kms": []any{"k"}}, map[string]any{"kms": nil}, map[string]any{"kms": math.NaN()}
+	nonObjectParent := map[string]any{"device": "sda1"}
+	viaRef := ref("left.attributes.kms")
+	viaDevice := ref("left.attributes.device.kms")
+	viaCoalesce := pack.Expr{Coalesce: []pack.Expr{{Ref: "left.attributes.absent"}, {Ref: "left.attributes.kms"}, {Ref: "left.attributes.device.kms"}}}
+	viaCoalesceNormalized := pack.Expr{Coalesce: []pack.Expr{{Ref: "left.attributes.kms"}}, Normalize: trim}
+	for _, tc := range []struct {
+		name  string
+		x     pack.Expr
+		extra map[string]any
+	}{
+		{"ref|trim on a non-scalar value", viaRef, nonScalar},
+		{"ref|trim on nil", viaRef, nilValue},
+		{"ref|trim on NaN", viaRef, nan},
+		{"ref|trim through a non-object parent", viaDevice, nonObjectParent},
+		{"coalesce on a non-scalar value", viaCoalesce, nonScalar},
+		{"coalesce on nil", viaCoalesce, nilValue},
+		{"coalesce on NaN", viaCoalesce, nan},
+		{"coalesce through a non-object parent", viaCoalesce, nonObjectParent},
+		{"coalesce|trim on a non-scalar value", viaCoalesceNormalized, nonScalar},
+		{"coalesce|trim on nil", viaCoalesceNormalized, nilValue},
+		{"coalesce|trim on NaN", viaCoalesceNormalized, nan},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			res := mustEvaluate(t, existsPack(t, notExists(tc.x)), []evaluator.Fact{instance("acct", "inst-1", tc.extra), profile("acct", "prof-1")})
+			d := decisionByLeft(t, res, "inst-1")
+			if d.State == model.CandidateStateAdmitted {
+				t.Fatalf("not(exists(%s)) admitted on unreadable evidence %v", tc.name, tc.extra)
+			}
+			if d.State != model.CandidateStateMissingEvidence || d.Reason != evaluator.ReasonPredicateUnknown {
+				t.Fatalf("decision = %s/%s, want missing_evidence/predicate_unknown", d.State, d.Reason)
+			}
+		})
+	}
+
+	t.Run("proven absence admits and proven presence rejects", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			name  string
+			x     pack.Expr
+			extra map[string]any
+			want  model.CandidateState
+		}{
+			{"absent ref", ref("left.attributes.kms"), nil, model.CandidateStateAdmitted},
+			{"blank ref normalizes to nothing", ref("left.attributes.kms"), map[string]any{"kms": "   "}, model.CandidateStateAdmitted},
+			{"present ref", ref("left.attributes.kms"), map[string]any{"kms": " k "}, model.CandidateStateRejected},
+			{"all coalesce branches absent", pack.Expr{Coalesce: []pack.Expr{{Ref: "left.attributes.a"}, {Ref: "left.attributes.b"}}}, nil, model.CandidateStateAdmitted},
+			{"present branch outweighs an unreadable one", pack.Expr{Coalesce: []pack.Expr{{Ref: "left.attributes.kms"}, {Ref: "left.attributes.a"}}}, map[string]any{"kms": "k", "a": []any{"x"}}, model.CandidateStateRejected},
+			{"unparseable normalizer result is unknown", pack.Expr{Ref: "left.attributes.kms", Normalize: []pack.Normalizer{{Op: pack.NormARNTail}}}, map[string]any{"kms": "not-an-arn"}, model.CandidateStateMissingEvidence},
+		} {
+			res := mustEvaluate(t, existsPack(t, notExists(tc.x)), []evaluator.Fact{instance("acct", "inst-1", tc.extra), profile("acct", "prof-1")})
+			if got := decisionByLeft(t, res, "inst-1").State; got != tc.want {
+				t.Errorf("%s: state = %s, want %s", tc.name, got, tc.want)
+			}
+		}
+	})
+
+	t.Run("inside all_of an unreadable exists is missing evidence not rejected", func(t *testing.T) {
+		t.Parallel()
+		when := pack.Predicate{Op: pack.PredAllOf, Of: []pack.Predicate{
+			{Op: pack.PredExists, Left: &pack.Expr{Ref: "left.attributes.arn"}},
+			{Op: pack.PredExists, Left: &pack.Expr{Ref: "left.attributes.kms", Normalize: trim}},
+		}}
+		res := mustEvaluate(t, existsPack(t, when), []evaluator.Fact{instance("acct", "inst-1", map[string]any{"kms": []any{"k"}}), profile("acct", "prof-1")})
+		if d := decisionByLeft(t, res, "inst-1"); d.State != model.CandidateStateMissingEvidence {
+			t.Fatalf("state = %s, want missing_evidence", d.State)
+		}
+	})
 }

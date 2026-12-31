@@ -167,7 +167,7 @@ func TestEvaluateIndexConflictPolicies(t *testing.T) {
 		p := loadPilot(t, "ec2_uses_profile")
 		for i := range p.Rules {
 			if p.Rules[i].Kind == pack.RuleKindMatch {
-				p.Rules[i].MaxMatches = 2
+				p.Rules[i].MaxMatches = ptr(2)
 			}
 		}
 		res := mustEvaluate(t, p, []evaluator.Fact{instance("acct", "inst-1", nil), dup("p1"), dup("p2"), dup("p3")})
@@ -219,7 +219,7 @@ func TestEvaluateConfidenceStates(t *testing.T) {
 			p := loadPilot(t, "ec2_uses_profile")
 			for i := range p.Rules {
 				if p.Rules[i].Kind == pack.RuleKindAdmit {
-					p.Rules[i].Confidence, p.Rules[i].MinConfidence, p.Rules[i].ProvisionalMinConfidence = tc.conf, tc.min, tc.prov
+					p.Rules[i].Confidence, p.Rules[i].MinConfidence, p.Rules[i].ProvisionalMinConfidence = ptr(tc.conf), ptr(tc.min), tc.prov
 				}
 			}
 			res := mustEvaluate(t, p, facts)
@@ -246,8 +246,8 @@ func tiePack(t *testing.T, policy pack.TiePolicy, secondRuleConfidence float64) 
 			p.Rules[i].GroupBy = group
 			second := p.Rules[i]
 			second.Name = "admit-profile-role-fallback"
-			second.Confidence = secondRuleConfidence
-			second.MinConfidence = 0.5
+			second.Confidence = ptr(secondRuleConfidence)
+			second.MinConfidence = ptr(0.5)
 			p.Rules = append(p.Rules, second)
 			break
 		}
@@ -344,6 +344,9 @@ func TestEvaluateForEachBounds(t *testing.T) {
 	if n := len(intentsOfKind(over, evaluator.IntentEdge)); n != 0 {
 		t.Fatalf("over the bound emitted %d edges; overflow must abstain, never truncate", n)
 	}
+	if d := decisionByLeft(t, over, "prof-1"); d.State != model.CandidateStateConflict || d.Reason != evaluator.ReasonForEachOverflow {
+		t.Fatalf("over the bound decision = %s/%s, want conflict/for_each_overflow (over-bound evidence, not absent evidence)", d.State, d.Reason)
+	}
 	notList := []evaluator.Fact{fact("aws_iam_instance_profile", "g", "prof-1", map[string]any{"arn": profileARN, "roles": "oops"})}
 	if d := decisionByLeft(t, mustEvaluate(t, p, notList), "prof-1"); d.State != model.CandidateStateMissingEvidence {
 		t.Fatalf("non-list for_each target state = %q, want missing_evidence", d.State)
@@ -425,7 +428,7 @@ func TestEvaluateFailsClosedOnBoundsAndBadInput(t *testing.T) {
 		t.Parallel()
 		bad := p
 		bad.Rules = slices.Clone(p.Rules)
-		bad.Rules[3].Confidence = math.NaN()
+		bad.Rules[3].Confidence = ptr(math.NaN())
 		if _, err := evaluator.Evaluate(bad, nil); !errors.Is(err, pack.ErrInvalid) {
 			t.Fatalf("error = %v, want ErrInvalid", err)
 		}
@@ -596,5 +599,84 @@ func TestRetractionKeySurvivesALostJoin(t *testing.T) {
 	}
 	if d.RetractionKey != findings[0].RetractionKey {
 		t.Fatalf("lost-join retraction key = %q, want the admitted run's %q so the finding can be retracted", d.RetractionKey, findings[0].RetractionKey)
+	}
+}
+
+func TestEvaluateAdmitOnlyPackWithUnresolvedRetractionKeyDowngrades(t *testing.T) {
+	t.Parallel()
+
+	p := loadPilot(t, "ec2_uses_profile")
+	p.Rules = slices.DeleteFunc(p.Rules, func(r pack.Rule) bool {
+		return r.Kind == pack.RuleKindDerive || r.Kind == pack.RuleKindExplain
+	})
+	p.Outputs = nil
+	p.Retraction.Key = &pack.Expr{Ref: "left.attributes.retraction_seed"}
+	facts := []evaluator.Fact{instance("acct", "inst-1", nil), profile("acct", "prof-1")}
+
+	res := mustEvaluate(t, p, facts)
+	d := decisionByLeft(t, res, "inst-1")
+	if d.State != model.CandidateStateMissingEvidence || d.Reason != evaluator.ReasonOutputUnresolved {
+		t.Fatalf("decision = %s/%s, want missing_evidence/output_unresolved: an admitted decision must carry a retraction key", d.State, d.Reason)
+	}
+	for _, in := range res.Intents {
+		if in.State == model.CandidateStateAdmitted {
+			t.Fatalf("intent %+v is admitted although its retraction key is unresolved", in)
+		}
+	}
+
+	// Positive case: the same admit-only pack with a resolvable key stays admitted.
+	p.Retraction.Key = &pack.Expr{Ref: "left.id"}
+	res = mustEvaluate(t, p, facts)
+	if d := decisionByLeft(t, res, "inst-1"); d.State != model.CandidateStateAdmitted || d.RetractionKey != "inst-1" {
+		t.Fatalf("resolvable key: decision = %s key=%q, want admitted with key inst-1", d.State, d.RetractionKey)
+	}
+}
+
+// TestEvaluateUngroupedCandidateNeverJoinsAGroupByTie guards the isolation of
+// candidates without group_by: a group_by value is untrusted fact data, so one
+// that equals another candidate's decision ID must not pull that candidate into
+// a tie group.
+func TestEvaluateUngroupedCandidateNeverJoinsAGroupByTie(t *testing.T) {
+	t.Parallel()
+
+	p := loadPilot(t, "ec2_uses_profile")
+	var ungrouped pack.Rule
+	for i := range p.Rules {
+		if p.Rules[i].Kind == pack.RuleKindAdmit {
+			ungrouped = p.Rules[i]
+			grouped := ungrouped
+			grouped.Name = "admit-ec2-uses-profile-grouped"
+			grouped.GroupBy = &pack.Expr{Ref: "left.attributes.group"}
+			p.Rules = append(p.Rules, grouped)
+			break
+		}
+	}
+	profileFact := profile("acct", "prof-1")
+
+	baseline := mustEvaluate(t, p, []evaluator.Fact{instance("acct", "inst-1", nil), profileFact})
+	var victimID string
+	for _, d := range baseline.Decisions {
+		if d.Rule == ungrouped.Name {
+			victimID = d.ID
+		}
+	}
+	if victimID == "" {
+		t.Fatalf("no decision for rule %q in %+v", ungrouped.Name, baseline.Decisions)
+	}
+
+	attack := mustEvaluate(t, p, []evaluator.Fact{instance("acct", "inst-1", map[string]any{"group": victimID}), profileFact})
+	for _, d := range attack.Decisions {
+		if d.State != model.CandidateStateAdmitted {
+			t.Fatalf("decision %s (%s) = %s/%s, want admitted: a group_by value equal to another decision ID must not create competition", d.ID, d.Rule, d.State, d.Reason)
+		}
+		if d.Rule == ungrouped.Name && d.GroupKey != "" {
+			t.Errorf("ungrouped decision GroupKey = %q, want empty", d.GroupKey)
+		}
+	}
+
+	// Positive case: two candidates that really share a group_by value still compete.
+	same := mustEvaluate(t, tiePack(t, pack.TieAbstainAmbiguous, 0.95), twoRoleFacts())
+	if same.Stats.ByState[model.CandidateStateAdmitted] != 0 {
+		t.Fatalf("shared group_by no longer competes: ByState = %+v", same.Stats.ByState)
 	}
 }

@@ -80,8 +80,15 @@ caller to emit.
 
 - A JSON document is detected by a leading `{`. YAML flow mappings that start
   with `{` therefore get the stricter JSON rules.
-- `encoding/json` keeps the last of two equal keys, so the decoder walks the
-  token stream and rejects duplicates itself. `yaml.v3` rejects them natively.
+- `encoding/json` keeps the last of two equal keys and matches struct tags
+  case-insensitively (`"API_VERSION"` binds `api_version`, and `"TIE_POLICY"`
+  overwrites `tie_policy`). The decoder therefore walks the token stream
+  against the `Pack` type and rejects duplicate keys and any struct key that is
+  not an exact json tag. `yaml.v3` rejects both natively.
+- `Rule.Confidence`, `Rule.MinConfidence`, and `Rule.MaxMatches` are pointers.
+  An `admit` rule must set both confidences and a `match` rule must set
+  `max_matches`; a stray value, even `0`, on any other rule kind is rejected.
+  An explicit `0` stays in the marshaled JSON, so it matches the schema.
 - List order is part of the pack and changes the digest. Map key order does not.
 - Bounds are static as well as per node: one expression may have at most
   `HardMaxExprCost` nodes and one predicate at most `HardMaxPredicateCost`

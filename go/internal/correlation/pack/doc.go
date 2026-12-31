@@ -9,8 +9,8 @@
 // conflict policy), five kinds of rules (extract_key, match, admit, derive,
 // explain), a tie policy, a truth ceiling, hard limits, output templates, and a
 // retraction key. Decode is the only entry point that accepts bytes: it
-// rejects unknown fields, duplicate keys, trailing data, and a second YAML
-// document, applies the documented defaults, and runs Validate.
+// rejects unknown fields, duplicate or case-mismatched JSON keys, trailing data,
+// and a second YAML document, applies the documented defaults, and runs Validate.
 //
 // Validate enforces the whole contract before any evaluation: a closed set of
 // normalizers and predicate operators, finite confidences, anchored RE2

@@ -93,7 +93,8 @@ See `doc.go` for the godoc contract.
 
 ## Dependencies
 
-Standard library only (`fmt`, `strings`).
+`go/internal/correlation/model` (shared candidate and state vocabulary, used by
+`schema.go`) plus the standard library (`fmt`, `strings`).
 
 ## Telemetry
 
@@ -138,5 +139,4 @@ None. Schema and constructors only.
 - `go/internal/correlation/admission/README.md` — consumes
   `EvidenceRequirement` selectors
 - `go/internal/correlation/README.md` — pipeline overview
-- ADR: `docs/public/reference/relationship-mapping.md`
 - ADR: `docs/public/reference/relationship-mapping.md`

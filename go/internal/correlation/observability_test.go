@@ -103,7 +103,10 @@ func TestBuildSummaryCountsProvisionalStructuralAndExtendedStates(t *testing.T) 
 	if summary != want {
 		t.Fatalf("BuildSummary() = %+v, want %+v", summary, want)
 	}
-	if got, total := summary.TotalCandidates(), 10; got != total {
-		t.Fatalf("TotalCandidates() = %d, want %d (no candidate may be dropped)", got, total)
+	got := summary.AdmittedCandidates + summary.RejectedCandidates + summary.ProvisionalCandidates +
+		summary.AmbiguousCandidates + summary.MissingEvidenceCandidates + summary.ConflictCandidates +
+		summary.StaleCandidates + summary.SupersededCandidates
+	if total := 10; got != total {
+		t.Fatalf("state counters sum to %d, want %d (no candidate may be dropped)", got, total)
 	}
 }

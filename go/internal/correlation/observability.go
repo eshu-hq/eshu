@@ -10,8 +10,8 @@ import (
 
 // Summary captures lightweight counters for correlation execution reporting.
 //
-// Every admission state has its own counter, so TotalCandidates equals the
-// number of evaluated results and no state is silently dropped. The two
+// Every admission state has its own counter, so the state counters sum to the
+// number of evaluated results and no state is silently dropped. The three
 // rejection-reason counters (ConflictCount, LowConfidenceCount,
 // StructuralMismatchCount) count reasons, not candidates: one rejected candidate
 // can contribute to several.
@@ -28,14 +28,6 @@ type Summary struct {
 	ConflictCount             int
 	LowConfidenceCount        int
 	StructuralMismatchCount   int
-}
-
-// TotalCandidates returns the number of candidates counted across every
-// admission state.
-func (s Summary) TotalCandidates() int {
-	return s.AdmittedCandidates + s.RejectedCandidates + s.ProvisionalCandidates +
-		s.AmbiguousCandidates + s.MissingEvidenceCandidates + s.ConflictCandidates +
-		s.StaleCandidates + s.SupersededCandidates
 }
 
 // BuildSummary reduces one evaluation into operator-facing counters.

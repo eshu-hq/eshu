@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -59,7 +61,7 @@ func decodeYAML(data []byte) (Pack, error) {
 }
 
 func decodeJSON(data []byte) (Pack, error) {
-	if err := rejectDuplicateKeys(data); err != nil {
+	if err := checkJSONKeys(data); err != nil {
 		return Pack{}, err
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
@@ -74,15 +76,22 @@ func decodeJSON(data []byte) (Pack, error) {
 	return p, nil
 }
 
-// rejectDuplicateKeys walks the JSON token stream. encoding/json keeps the last
-// of two equal keys silently, which would let a document say one thing and
-// mean another, so a strict decoder must refuse it.
-func rejectDuplicateKeys(data []byte) error {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	return walkValue(dec)
+// checkJSONKeys walks the JSON token stream against the Pack type and rejects
+// what encoding/json would accept silently: a repeated key (it keeps the last)
+// and a key that matches a struct field only case-insensitively (it matches
+// tags with strings.EqualFold, so "API_VERSION" or "TIE_POLICY" would bind and
+// even overwrite "tie_policy"). Struct keys must equal a json tag exactly, the
+// same rule yaml.v3 KnownFields and the JSON Schema enforce.
+func checkJSONKeys(data []byte) error {
+	return walkValue(json.NewDecoder(bytes.NewReader(data)), reflect.TypeFor[Pack]())
 }
 
-func walkValue(dec *json.Decoder) error {
+// walkValue consumes one JSON value. t is the Go type it decodes into, or nil
+// when unknown, in which case only duplicate keys are checked.
+func walkValue(dec *json.Decoder, t reflect.Type) error {
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
 	tok, err := dec.Token()
 	if err != nil {
 		return err
@@ -93,28 +102,71 @@ func walkValue(dec *json.Decoder) error {
 	}
 	switch delim {
 	case '{':
-		seen := map[string]struct{}{}
-		for dec.More() {
-			keyTok, err := dec.Token()
-			if err != nil {
-				return err
-			}
-			key, _ := keyTok.(string)
-			if _, dup := seen[key]; dup {
-				return fmt.Errorf("duplicate json key %q", key)
-			}
-			seen[key] = struct{}{}
-			if err := walkValue(dec); err != nil {
-				return err
-			}
+		if err := walkObject(dec, t); err != nil {
+			return err
 		}
 	case '[':
+		var elem reflect.Type
+		if t != nil && (t.Kind() == reflect.Slice || t.Kind() == reflect.Array) {
+			elem = t.Elem()
+		}
 		for dec.More() {
-			if err := walkValue(dec); err != nil {
+			if err := walkValue(dec, elem); err != nil {
 				return err
 			}
 		}
 	}
 	_, err = dec.Token()
 	return err
+}
+
+func walkObject(dec *json.Decoder, t reflect.Type) error {
+	var (
+		fields map[string]reflect.Type
+		elem   reflect.Type
+	)
+	switch {
+	case t == nil:
+	case t.Kind() == reflect.Struct:
+		fields = jsonFields(t)
+	case t.Kind() == reflect.Map:
+		elem = t.Elem()
+	}
+	seen := map[string]struct{}{}
+	for dec.More() {
+		keyTok, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		key, _ := keyTok.(string)
+		if _, dup := seen[key]; dup {
+			return fmt.Errorf("duplicate json key %q", key)
+		}
+		seen[key] = struct{}{}
+		child := elem
+		if fields != nil {
+			ft, known := fields[key]
+			if !known {
+				return fmt.Errorf("unknown json field %q", key)
+			}
+			child = ft
+		}
+		if err := walkValue(dec, child); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// jsonFields maps each exact json tag name of a struct to its field type.
+func jsonFields(t reflect.Type) map[string]reflect.Type {
+	fields := make(map[string]reflect.Type, t.NumField())
+	for i := range t.NumField() {
+		name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ",")
+		if name == "" || name == "-" {
+			continue
+		}
+		fields[name] = t.Field(i).Type
+	}
+	return fields
 }

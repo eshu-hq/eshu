@@ -47,7 +47,10 @@ func (r *run) admitAll() []*candidate {
 		for _, m := range r.matches[rule.Match] {
 			c := r.judge(rule, m)
 			all = append(all, c)
-			if c.d.State == model.CandidateStateAdmitted {
+			// Only group_by candidates compete. A candidate without group_by never
+			// enters a group, so an untrusted group_by value cannot collide with
+			// its decision ID.
+			if c.d.State == model.CandidateStateAdmitted && rule.GroupBy != nil {
 				if _, seen := groups[c.d.GroupKey]; !seen {
 					groupOrder = append(groupOrder, c.d.GroupKey)
 				}
@@ -72,7 +75,7 @@ func (r *run) judge(rule pack.Rule, m matchRecord) *candidate {
 		Rule:          rule.Name,
 		Key:           m.left.key,
 		LeftFactID:    m.left.fact.ID,
-		Confidence:    rule.Confidence,
+		Confidence:    *rule.Confidence,
 		TruthLevel:    r.decisionTruth(m),
 		CompetingWith: m.competing,
 	}
@@ -114,8 +117,8 @@ func (r *run) judgePredicate(c *candidate) {
 		d.State, d.Reason = model.CandidateStateMissingEvidence, ReasonPredicateUnknown
 		return
 	}
-	if rule.Confidence < rule.MinConfidence {
-		if pm := rule.ProvisionalMinConfidence; pm != nil && rule.Confidence >= *pm {
+	if *rule.Confidence < *rule.MinConfidence {
+		if pm := rule.ProvisionalMinConfidence; pm != nil && *rule.Confidence >= *pm {
 			d.State, d.Reason = model.CandidateStateProvisional, ReasonBelowThreshold
 			return
 		}
@@ -129,11 +132,10 @@ func (r *run) judgePredicate(c *candidate) {
 			return
 		}
 		d.GroupKey = g
-	} else {
-		// No group_by: the candidate competes with no one. One-to-many joins
-		// (a for_each over several roles) are legitimate and must not abstain.
-		d.GroupKey = d.ID
 	}
+	// No group_by: the candidate competes with no one and GroupKey stays empty.
+	// One-to-many joins (a for_each over several roles) are legitimate and must
+	// not abstain.
 	d.State, d.Reason = model.CandidateStateAdmitted, ReasonAdmitted
 }
 

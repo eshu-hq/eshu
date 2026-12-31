@@ -100,6 +100,12 @@ func (r *run) derive(c *candidate) []Intent {
 	if d.State != model.CandidateStateAdmitted {
 		return nil
 	}
+	// Every admitted decision must be retractable, even when no derive rule
+	// fires for it: its admission_decision intent carries the same key.
+	if d.RetractionKey == "" {
+		d.State, d.Reason, d.TruthClamped = model.CandidateStateMissingEvidence, ReasonOutputUnresolved, false
+		return nil
+	}
 	var out []Intent
 	fired := []string{}
 	for _, rule := range r.p.Rules {
@@ -109,7 +115,7 @@ func (r *run) derive(c *candidate) []Intent {
 		fired = append(fired, rule.Name)
 		for _, name := range rule.Emit {
 			in, ok := r.render(c, r.outputByName(name))
-			if !ok || d.RetractionKey == "" {
+			if !ok {
 				d.State, d.Reason, d.TruthClamped = model.CandidateStateMissingEvidence, ReasonOutputUnresolved, false
 				return nil
 			}

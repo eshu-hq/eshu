@@ -14,6 +14,8 @@ import (
 
 func str(s string) *string { return &s }
 
+func ptr[T any](v T) *T { return &v }
+
 func ruleIdx(t *testing.T, p pack.Pack, name string) int {
 	t.Helper()
 	for i, r := range p.Rules {
@@ -41,11 +43,11 @@ func TestValidateRejectsContractViolations(t *testing.T) {
 		mutate func(t *testing.T, p *pack.Pack)
 		want   string
 	}{
-		{"NaN confidence", func(t *testing.T, p *pack.Pack) { p.Rules[ruleIdx(t, *p, admit)].Confidence = math.NaN() }, "confidence"},
-		{"Inf confidence", func(t *testing.T, p *pack.Pack) { p.Rules[ruleIdx(t, *p, admit)].Confidence = math.Inf(1) }, "confidence"},
-		{"NaN min confidence", func(t *testing.T, p *pack.Pack) { p.Rules[ruleIdx(t, *p, admit)].MinConfidence = math.NaN() }, "min_confidence"},
-		{"-Inf min confidence", func(t *testing.T, p *pack.Pack) { p.Rules[ruleIdx(t, *p, admit)].MinConfidence = math.Inf(-1) }, "min_confidence"},
-		{"confidence above 1", func(t *testing.T, p *pack.Pack) { p.Rules[ruleIdx(t, *p, admit)].Confidence = 1.01 }, "confidence"},
+		{"NaN confidence", func(t *testing.T, p *pack.Pack) { p.Rules[ruleIdx(t, *p, admit)].Confidence = ptr(math.NaN()) }, "confidence"},
+		{"Inf confidence", func(t *testing.T, p *pack.Pack) { p.Rules[ruleIdx(t, *p, admit)].Confidence = ptr(math.Inf(1)) }, "confidence"},
+		{"NaN min confidence", func(t *testing.T, p *pack.Pack) { p.Rules[ruleIdx(t, *p, admit)].MinConfidence = ptr(math.NaN()) }, "min_confidence"},
+		{"-Inf min confidence", func(t *testing.T, p *pack.Pack) { p.Rules[ruleIdx(t, *p, admit)].MinConfidence = ptr(math.Inf(-1)) }, "min_confidence"},
+		{"confidence above 1", func(t *testing.T, p *pack.Pack) { p.Rules[ruleIdx(t, *p, admit)].Confidence = ptr(1.01) }, "confidence"},
 		{"NaN provisional", func(t *testing.T, p *pack.Pack) {
 			nan := math.NaN()
 			p.Rules[ruleIdx(t, *p, admit)].ProvisionalMinConfidence = &nan
@@ -54,9 +56,27 @@ func TestValidateRejectsContractViolations(t *testing.T) {
 			v := 0.95
 			p.Rules[ruleIdx(t, *p, admit)].ProvisionalMinConfidence = &v
 		}, "provisional_min_confidence"},
-		{"match without max_matches", func(t *testing.T, p *pack.Pack) { p.Rules[ruleIdx(t, *p, "match-instance-to-profile")].MaxMatches = 0 }, "max_matches"},
-		{"match max_matches negative", func(t *testing.T, p *pack.Pack) { p.Rules[ruleIdx(t, *p, "match-instance-to-profile")].MaxMatches = -1 }, "max_matches"},
-		{"match max_matches above pack limit", func(t *testing.T, p *pack.Pack) { p.Rules[ruleIdx(t, *p, "match-instance-to-profile")].MaxMatches = 5 }, "max_matches"},
+		{"admit without confidence", func(t *testing.T, p *pack.Pack) { p.Rules[ruleIdx(t, *p, admit)].Confidence = nil }, "confidence is required"},
+		{"admit without min_confidence", func(t *testing.T, p *pack.Pack) { p.Rules[ruleIdx(t, *p, admit)].MinConfidence = nil }, "min_confidence is required"},
+		{"match with omitted max_matches", func(t *testing.T, p *pack.Pack) {
+			p.Rules[ruleIdx(t, *p, "match-instance-to-profile")].MaxMatches = nil
+		}, "max_matches is required"},
+		{"extract_key with stray zero confidence", func(t *testing.T, p *pack.Pack) { p.Rules[0].Confidence = ptr(0.0) }, "must not set confidence"},
+		{"extract_key with stray zero min_confidence", func(t *testing.T, p *pack.Pack) { p.Rules[0].MinConfidence = ptr(0.0) }, "must not set min_confidence"},
+		{"extract_key with stray zero max_matches", func(t *testing.T, p *pack.Pack) { p.Rules[0].MaxMatches = ptr(0) }, "must not set max_matches"},
+		{"match with stray zero confidence", func(t *testing.T, p *pack.Pack) {
+			p.Rules[ruleIdx(t, *p, "match-instance-to-profile")].Confidence = ptr(0.0)
+		}, "must not set confidence"},
+		{"admit with stray zero max_matches", func(t *testing.T, p *pack.Pack) { p.Rules[ruleIdx(t, *p, admit)].MaxMatches = ptr(0) }, "must not set max_matches"},
+		{"match without max_matches", func(t *testing.T, p *pack.Pack) {
+			p.Rules[ruleIdx(t, *p, "match-instance-to-profile")].MaxMatches = ptr(0)
+		}, "max_matches"},
+		{"match max_matches negative", func(t *testing.T, p *pack.Pack) {
+			p.Rules[ruleIdx(t, *p, "match-instance-to-profile")].MaxMatches = ptr(-1)
+		}, "max_matches"},
+		{"match max_matches above pack limit", func(t *testing.T, p *pack.Pack) {
+			p.Rules[ruleIdx(t, *p, "match-instance-to-profile")].MaxMatches = ptr(5)
+		}, "max_matches"},
 		{"limits.max_matches above hard cap", func(t *testing.T, p *pack.Pack) { p.Limits.MaxMatches = pack.HardMaxMatches + 1 }, "limits.max_matches"},
 		{"limits.max_rules zero", func(t *testing.T, p *pack.Pack) { p.Limits.MaxRules = 0 }, "limits.max_rules"},
 		{"limits.max_intents above hard cap", func(t *testing.T, p *pack.Pack) { p.Limits.MaxIntents = pack.HardMaxIntents + 1 }, "limits.max_intents"},

@@ -5,6 +5,7 @@ package pack_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -216,6 +217,59 @@ func TestPilotPacksConformToSchema(t *testing.T) {
 		if err := validateSchema(schema, schema, doc, "$"); err != nil {
 			t.Errorf("%s: %v", filepath.Base(path), err)
 		}
+	}
+}
+
+// TestExplicitZeroConfidenceSurvivesEncodingAndConformsToSchema pins the
+// pointer fields: an admit rule that states confidence 0 and min_confidence 0
+// is valid, marshals both keys (omitempty must not drop a non-nil zero), still
+// conforms to the schema, and decodes back with the zeros present.
+func TestExplicitZeroConfidenceSurvivesEncodingAndConformsToSchema(t *testing.T) {
+	t.Parallel()
+
+	p, err := pack.Decode(readPilot(t, "ec2_uses_profile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	idx := ruleIdx(t, p, "admit-ec2-uses-profile")
+	p.Rules[idx].Confidence, p.Rules[idx].MinConfidence = ptr(0.0), ptr(0.0)
+	if err := p.Validate(); err != nil {
+		t.Fatalf("Validate() with explicit zero confidences error = %v, want nil", err)
+	}
+	encoded, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(encoded, &doc); err != nil {
+		t.Fatal(err)
+	}
+	rule := doc["rules"].([]any)[idx].(map[string]any)
+	for _, key := range []string{"confidence", "min_confidence"} {
+		if v, ok := rule[key]; !ok || v != 0.0 {
+			t.Fatalf("marshaled rule %s = %v (present=%t), want explicit 0", key, v, ok)
+		}
+	}
+	schema := loadSchema(t)
+	if err := validateSchema(schema, schema, doc, "$"); err != nil {
+		t.Fatalf("explicit zero confidences violate the schema: %v", err)
+	}
+	decoded, err := pack.Decode(encoded)
+	if err != nil {
+		t.Fatalf("Decode(marshaled pack) error = %v", err)
+	}
+	if c, m := decoded.Rules[idx].Confidence, decoded.Rules[idx].MinConfidence; c == nil || m == nil || *c != 0 || *m != 0 {
+		t.Fatalf("decoded confidences = %v, %v, want explicit zeros", c, m)
+	}
+
+	// The omission the schema forbids is rejected by Go too, so both agree.
+	delete(rule, "confidence")
+	if err := validateSchema(schema, schema, doc, "$"); err == nil {
+		t.Fatal("schema accepted an admit rule without confidence")
+	}
+	omitted, _ := json.Marshal(doc)
+	if _, err := pack.Decode(omitted); !errors.Is(err, pack.ErrInvalid) {
+		t.Fatalf("Decode(admit without confidence) error = %v, want ErrInvalid", err)
 	}
 }
 

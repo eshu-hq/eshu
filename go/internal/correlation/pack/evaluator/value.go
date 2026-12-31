@@ -207,6 +207,70 @@ func evalExpr(x pack.Expr, e env, rc regexCache) (string, bool) {
 	return value, value != ""
 }
 
+// evalPresence is evalExpr with three outcomes for exists. triTrue carries the
+// resolved value; triFalse means the evidence is proven absent (missing key,
+// empty text, or an empty normalized result); triUnknown means a path was
+// unreadable (non-object parent, non-scalar, nil, NaN) or a normalizer could not
+// parse a present value. Coalesce is true on its first present branch, unknown
+// when no branch is present and any branch was unknown, and false otherwise.
+func evalPresence(x pack.Expr, e env, rc regexCache) (string, tri) {
+	var value string
+	switch {
+	case x.Ref != "":
+		switch refState(e, x.Ref) {
+		case refUnreadable:
+			return "", triUnknown
+		case refAbsent:
+			return "", triFalse
+		case refPresent:
+			raw, _ := resolve(e, x.Ref)
+			value, _ = scalar(raw)
+		}
+	case x.Literal != nil:
+		value = *x.Literal
+	case len(x.Coalesce) > 0:
+		out := triFalse
+		for _, branch := range x.Coalesce {
+			v, state := evalPresence(branch, e, rc)
+			if state == triTrue {
+				value, out = v, triTrue
+				break
+			}
+			if state == triUnknown {
+				out = triUnknown
+			}
+		}
+		if out != triTrue {
+			return "", out
+		}
+	case x.StableID != nil:
+		parts := make([]string, 0, len(x.StableID.Parts))
+		out := triTrue
+		for _, part := range x.StableID.Parts {
+			v, state := evalPresence(part, e, rc)
+			parts = append(parts, v)
+			out = allOf([]tri{out, state})
+		}
+		if out != triTrue {
+			return "", out
+		}
+		value = stableID(x.StableID.Namespace, parts)
+	}
+	if value == "" {
+		return "", triFalse
+	}
+	for _, n := range x.Normalize {
+		var ok bool
+		if value, ok = applyNormalizer(n, value, rc); !ok {
+			return "", triUnknown
+		}
+	}
+	if value == "" {
+		return "", triFalse
+	}
+	return value, triTrue
+}
+
 func applyNormalizer(n pack.Normalizer, value string, rc regexCache) (string, bool) {
 	switch n.Op {
 	case pack.NormTrim:

@@ -100,6 +100,9 @@ func TestDecodeIsStrict(t *testing.T) {
 		{"unknown nested json field", strings.Replace(validJSON, `"owner"`, `"nickname": "x", "owner"`, 1)},
 		{"duplicate json key", strings.Replace(validJSON, "{", `{"tie_policy": "abstain_on_conflict",`, 1)},
 		{"duplicate nested json key", strings.Replace(validJSON, `"owner"`, `"owner": "x", "owner"`, 1)},
+		{"case-mismatched top-level json field", strings.Replace(validJSON, `"api_version"`, `"API_VERSION"`, 1)},
+		{"case-mismatched nested json field", strings.Replace(validJSON, `"owner"`, `"OWNER"`, 1)},
+		{"case-colliding json keys", strings.Replace(validJSON, "{", `{"TIE_POLICY": "abstain_on_conflict",`, 1)},
 		{"trailing json data", validJSON + `{}`},
 		{"empty", "  \n"},
 	}
