@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package serviceevidence
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 
 	servicecatalog "github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 )
 
 func TestServiceDocumentationEvidenceLoaderScopesByServiceAndDurableIdentity(t *testing.T) {
@@ -18,13 +19,13 @@ func TestServiceDocumentationEvidenceLoaderScopesByServiceAndDurableIdentity(t *
 
 	// One bounded query per service; columns are the durable identity plus
 	// observable fields, never service_id/fact_id/generation_id.
-	queryer := &fakeQueryer{responses: []fakeRows{
-		{rows: [][]any{
+	queryer := &fake.ExecQueryer{QueryResponses: []fake.Rows{
+		{Data: [][]any{
 			// source_system, source_record_id, document_id, fact_kind, source_uri, observation_hash, source_acl_state
 			{"confluence", "section:deploy", "doc:runbook", "documentation_entity_mention", "https://wiki/runbook", "hash-1", "partial"},
 			{"git_markdown", "docs/readme.md#intro", "doc:readme", "documentation_claim_candidate", "", "", ""},
 		}},
-		{rows: [][]any{
+		{Data: [][]any{
 			{"confluence", "section:x", "doc:other", "semantic.documentation_observation", "", "hash-2", "denied"},
 		}},
 	}}
@@ -61,7 +62,7 @@ func TestServiceDocumentationEvidenceLoaderScopesByServiceAndDurableIdentity(t *
 	// The query must gate on the active generation, the documentation fact kinds,
 	// non-tombstone rows, and the per-service ref, and must NOT key on fact_id or
 	// generation_id.
-	query := queryer.queries[0]
+	query := queryer.Queries[0].Query
 	for _, want := range []string{
 		"fact_records",
 		"is_tombstone = FALSE",
@@ -113,7 +114,7 @@ func TestServiceDocumentationEvidenceLoaderBindsOnlyReferencedParameters(t *test
 func TestServiceDocumentationEvidenceLoaderEmptyServicesIsNoOp(t *testing.T) {
 	t.Parallel()
 
-	queryer := &fakeQueryer{}
+	queryer := &fake.ExecQueryer{}
 	loader := NewServiceDocumentationEvidenceLoader(queryer)
 	byService, err := loader.GetDocumentationEvidenceForServices(context.Background(), nil)
 	if err != nil {
@@ -122,8 +123,8 @@ func TestServiceDocumentationEvidenceLoaderEmptyServicesIsNoOp(t *testing.T) {
 	if len(byService) != 0 {
 		t.Fatalf("expected no records for empty service set, got %d", len(byService))
 	}
-	if len(queryer.queries) != 0 {
-		t.Fatalf("expected no query for empty service set, ran %d", len(queryer.queries))
+	if len(queryer.Queries) != 0 {
+		t.Fatalf("expected no query for empty service set, ran %d", len(queryer.Queries))
 	}
 }
 
@@ -141,5 +142,5 @@ func (q *serviceDocumentationCapturingQueryer) QueryContext(
 ) (db.Rows, error) {
 	q.query = query
 	q.args = append([]any(nil), args...)
-	return &fakeRows{}, nil
+	return &fake.Rows{}, nil
 }

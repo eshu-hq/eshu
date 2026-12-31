@@ -13,9 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/serviceevidence"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -308,7 +307,7 @@ func (q ecsBindingCensusFailQueryer) QueryContext(context.Context, string, ...an
 func TestECSBindingCensusEmptyResultIsComplete(t *testing.T) {
 	t.Parallel()
 
-	store := postgres.NewECSBindingDeclarationCensusStore(
+	store := serviceevidence.NewECSBindingDeclarationCensusStore(
 		&fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{}}}},
 		100,
 	)
@@ -329,7 +328,7 @@ func TestECSBindingCensusEmptyResultIsComplete(t *testing.T) {
 func TestECSBindingCensusQueryErrorPreservesErrorChain(t *testing.T) {
 	t.Parallel()
 
-	store := postgres.NewECSBindingDeclarationCensusStore(
+	store := serviceevidence.NewECSBindingDeclarationCensusStore(
 		ecsBindingCensusFailQueryer{err: errECSBindingCensusCause},
 		100,
 	)
@@ -344,7 +343,7 @@ func TestECSBindingCensusQueryErrorPreservesErrorChain(t *testing.T) {
 func TestECSBindingCensusScanErrorPreservesErrorChain(t *testing.T) {
 	t.Parallel()
 
-	store := postgres.NewECSBindingDeclarationCensusStore(
+	store := serviceevidence.NewECSBindingDeclarationCensusStore(
 		ecsBindingCensusFailQueryer{rows: &ecsBindingCensusFailRows{serveData: true, scanErr: errECSBindingCensusCause}},
 		100,
 	)
@@ -360,7 +359,7 @@ func TestECSBindingCensusScanErrorPreservesErrorChain(t *testing.T) {
 func TestECSBindingCensusDecodeErrorWrapsJSONCause(t *testing.T) {
 	t.Parallel()
 
-	store := postgres.NewECSBindingDeclarationCensusStore(
+	store := serviceevidence.NewECSBindingDeclarationCensusStore(
 		&fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{
 			{
 				sql.NullString{String: "repo-app", Valid: true},
@@ -387,7 +386,7 @@ func TestECSBindingCensusDecodeErrorWrapsJSONCause(t *testing.T) {
 func TestECSBindingCensusIterateErrorPreservesErrorChain(t *testing.T) {
 	t.Parallel()
 
-	store := postgres.NewECSBindingDeclarationCensusStore(
+	store := serviceevidence.NewECSBindingDeclarationCensusStore(
 		ecsBindingCensusFailQueryer{rows: &ecsBindingCensusFailRows{iterErr: errECSBindingCensusCause}},
 		100,
 	)
@@ -402,7 +401,7 @@ func TestECSBindingCensusIterateErrorPreservesErrorChain(t *testing.T) {
 func TestECSBindingCensusCloseErrorPreservesErrorChain(t *testing.T) {
 	t.Parallel()
 
-	store := postgres.NewECSBindingDeclarationCensusStore(
+	store := serviceevidence.NewECSBindingDeclarationCensusStore(
 		ecsBindingCensusFailQueryer{rows: &ecsBindingCensusFailRows{closeErr: errECSBindingCensusCause}},
 		100,
 	)

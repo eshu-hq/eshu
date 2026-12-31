@@ -356,3 +356,31 @@ func TestDefaultRawPayloadExemptionsPointAtFactsKeysSubpackage(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultRawPayloadExemptionsPointAtServiceEvidenceSubpackage(t *testing.T) {
+	t.Parallel()
+
+	vacatedStems := []string{
+		"incident_routing_evidence_loader",
+		"service_vulnerability_advisory_loader",
+	}
+	wantFiles := map[string]bool{
+		"go/internal/storage/postgres/serviceevidence/incident_routing_evidence_loader.go":      false,
+		"go/internal/storage/postgres/serviceevidence/service_vulnerability_advisory_loader.go": false,
+	}
+	for _, exemption := range defaultRawPayloadExemptions() {
+		for _, stem := range vacatedStems {
+			if strings.HasPrefix(exemption.Path, "go/internal/storage/postgres/"+stem) {
+				t.Errorf("exemption %+v still names vacated root file", exemption)
+			}
+		}
+		if _, ok := wantFiles[exemption.Path]; ok {
+			wantFiles[exemption.Path] = true
+		}
+	}
+	for path, found := range wantFiles {
+		if !found {
+			t.Errorf("missing serviceevidence exemption for %s", path)
+		}
+	}
+}

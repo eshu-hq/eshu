@@ -3,23 +3,10 @@
 
 package postgres
 
-import (
-	"context"
-
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-)
-
-// The reducer fact owner probe (#11213) needs a plain db.Queryer. These
-// transaction wrappers reach reducer fact writers but own a QueryContext of a
-// different shape, or none, so each lends the probe a read on its transaction
-// through factwrite.OwnerProbeQueryer. TestFactOwnerWriteHandlesCanProbe pins
-// them and TestEveryTransactionWrapperIsAFactOwnerWriteHandle fails when a new
-// db.Transaction wrapper is added without being listed. The AWS drift
-// admission transaction carries its own QueryFactOwners in aws/drift, the
-// container-image identity transaction carries its own in containerimage, and
-// the supply-chain impact writer transaction carries its own in supply/winners.
-
-// QueryFactOwners lends the owner probe a read on this transaction.
-func (t serviceMaterializationTx) QueryFactOwners(ctx context.Context, query string, args ...any) (db.Rows, error) {
-	return t.tx.QueryContext(ctx, query, args...)
-}
+// The reducer fact owner probe (#11213) needs a plain db.Queryer. Transaction
+// wrappers that reach reducer fact writers carry QueryFactOwners (implementing
+// factwrite.OwnerProbeQueryer) in their owning packages: aws/drift,
+// containerimage, serviceevidence, and supply/winners.
+// TestEveryTransactionWrapperIsAFactOwnerWriteHandle in
+// fact_owner_probe_handles_test.go continues to fail if a new root
+// db.Transaction wrapper is added without being listed.

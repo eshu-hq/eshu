@@ -48,6 +48,7 @@ import (
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 	pgsearch "github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/serviceevidence"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -1363,5 +1364,25 @@ func TestBuildReducerServiceWiresCollectorEvidenceSummaryStore(t *testing.T) {
 		if store.DB != database {
 			t.Fatalf("CollectorEvidenceSummaryMaintainer.%s.DB = %v, want %v", name, store.DB, database)
 		}
+	}
+}
+
+func TestBuildDefaultHandlersWiresServiceEvidenceStores(t *testing.T) {
+	t.Parallel()
+
+	database := &fakeReducerTransactionalDB{}
+	stores := newReducerProjectionStores(database, nil, nil, clock.NowFunc(time.Now), nil, nil)
+	h := buildDefaultHandlers(defaultHandlersInput{
+		database:                  database,
+		getenv:                    func(string) string { return "" },
+		relationshipStore:         stores.relationshipStore,
+		factStore:                 stores.factStore,
+		graphProjectionStateStore: stores.graphProjectionStateStore,
+	})
+	if _, ok := h.ECSBindingDeclarationCensus.(serviceevidence.ECSBindingDeclarationCensusStore); !ok {
+		t.Fatalf("ECSBindingDeclarationCensus = %T, want serviceevidence.ECSBindingDeclarationCensusStore", h.ECSBindingDeclarationCensus)
+	}
+	if _, ok := h.ServiceVulnerabilityAdvisoryLoader.(serviceevidence.ServiceVulnerabilityAdvisoryLoader); !ok {
+		t.Fatalf("ServiceVulnerabilityAdvisoryLoader = %T, want serviceevidence.ServiceVulnerabilityAdvisoryLoader", h.ServiceVulnerabilityAdvisoryLoader)
 	}
 }

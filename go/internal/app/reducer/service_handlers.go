@@ -46,6 +46,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
 	producerreadiness "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/producer"
 	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/serviceevidence"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -204,7 +205,7 @@ func attachCloudAndServiceHandlers(h *registry.DefaultHandlers, in defaultHandle
 	h.GCPCloudResourceEdgeWriter = gw.GCPCloudResourceEdge
 	h.AzureCloudResourceEdgeWriter = gw.AzureCloudResourceEdge
 	h.WorkloadCloudRelationshipEdgeWriter = gw.WorkloadCloudRelationshipEdge
-	h.ECSBindingDeclarationCensus = postgres.NewECSBindingDeclarationCensusStore(in.database, 0)
+	h.ECSBindingDeclarationCensus = serviceevidence.NewECSBindingDeclarationCensusStore(in.database, 0)
 	h.ECSBindingTfstateLookup = handlers.ECSBindingTfstateLookupFor(in.database)
 	h.ECSBindingInstanceEnvironments = appgraph.Neo4jECSBindingInstanceLookup{Reader: in.graphReader}
 	h.SecurityGroupEndpointNodeWriter = gw.SecurityGroupEndpointNode
@@ -254,7 +255,7 @@ func attachCloudAndServiceHandlers(h *registry.DefaultHandlers, in defaultHandle
 	h.ServiceIncidentEvidenceLoader = handlers.ServiceIncidentEvidenceLoaderFor(in.database)
 	h.ServiceRuntimeInstanceLoader = registry.GraphServiceRuntimeInstanceLoader{Graph: in.graphReader}
 	h.ServiceRuntimeProducerReadiness = producerreadiness.Store{DB: in.database}
-	h.ServiceVulnerabilityAdvisoryLoader = in.factStore
+	h.ServiceVulnerabilityAdvisoryLoader = serviceevidence.NewServiceVulnerabilityAdvisoryLoader(in.database, in.instruments)
 	h.ObservabilityCoverageCorrelationWriter = coverage.PostgresObservabilityCoverageCorrelationWriter{DB: in.database}
 	h.ObservabilityAssetsProjector = obsassets.NewProjector(pgobs.NewStore(in.database), in.instruments)
 	h.ObservabilityTopologyWriter = gw.ObservabilityCoverageEdge

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/serviceevidence"
 )
 
 // makeConstantObservedAtFactRows builds rows that all carry one observed_at,
@@ -435,8 +437,8 @@ VALUES ('skew-other-gen-1', '` + scopeID + `', 'gen-other-13013', 'file', 'file:
 	queries := []struct{ name, query string }{
 		{"facts_by_kind", hydrateFactsByIDsQuery},
 		{"container_image", hydrateScopeContainerImageContentEntityFactsByIDsQuery},
-		{"workload_candidate", hydrateScopeWorkloadCandidateFactsByIDsQuery},
-		{"overlay_env", hydrateScopeOverlayEnvironmentFileFactsByIDsQuery},
+		{"workload_candidate", serviceevidence.HydrateScopeWorkloadCandidateFactsByIDsQuery},
+		{"overlay_env", serviceevidence.HydrateScopeOverlayEnvironmentFileFactsByIDsQuery},
 		{"code_import", hydrateScopeCodeImportFileFactsByIDsQuery},
 	}
 

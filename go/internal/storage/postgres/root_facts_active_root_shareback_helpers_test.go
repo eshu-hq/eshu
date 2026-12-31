@@ -127,7 +127,8 @@ func scopedReconciliationWant(
 		if err := json.Unmarshal([]byte(row.Payload), &payload); err != nil {
 			t.Fatalf("decode oracle payload: %v", err)
 		}
-		if !slices.Contains(filter.RepositoryIDs, payloadString(payload, "repository_id")) {
+		repoID, _ := payload["repository_id"].(string)
+		if !slices.Contains(filter.RepositoryIDs, strings.TrimSpace(repoID)) {
 			continue
 		}
 		if row.Kind != facts.ReducerSupplyChainImpactFindingFactKind ||

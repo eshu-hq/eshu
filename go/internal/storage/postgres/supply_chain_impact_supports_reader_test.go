@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	securityalert "github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/serviceevidence"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -63,8 +64,7 @@ func TestSupportsReadersCountServedOnce(t *testing.T) {
 
 	t.Run("service vulnerability advisory loader", func(t *testing.T) {
 		inst, reader := supportsReaderMetrics(t)
-		store := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{{}}})
-		store.instruments = inst
+		store := serviceevidence.NewServiceVulnerabilityAdvisoryLoader(&fakeExecQueryer{queryResponses: []queueFakeRows{{}}}, inst)
 		if _, err := store.GetSupplyChainAdvisoriesForRepos(context.Background(), []string{"repo-a"}); err != nil {
 			t.Fatalf("GetSupplyChainAdvisoriesForRepos() error = %v, want nil", err)
 		}
@@ -121,13 +121,12 @@ func TestSupportsDrainRecordsRawRowsPerReader(t *testing.T) {
 	t.Parallel()
 
 	inst, reader := supportsReaderMetrics(t)
-	store := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{
+	store := serviceevidence.NewServiceVulnerabilityAdvisoryLoader(&fakeExecQueryer{queryResponses: []queueFakeRows{
 		{rows: [][]any{
 			supportsPageRowForTest("fact-1", false, ""),
 			supportsPageRowForTest("fact-2", true, `{"repository_id":"repo-a"}`),
 		}},
-	}})
-	store.instruments = inst
+	}}, inst)
 	if _, err := store.GetSupplyChainAdvisoriesForRepos(context.Background(), []string{"repo-a"}); err != nil {
 		t.Fatalf("GetSupplyChainAdvisoriesForRepos() error = %v, want nil", err)
 	}
@@ -144,10 +143,9 @@ func TestSupportsDrainRecordsDurationPerReader(t *testing.T) {
 	t.Parallel()
 
 	inst, reader := supportsReaderMetrics(t)
-	store := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{
+	store := serviceevidence.NewServiceVulnerabilityAdvisoryLoader(&fakeExecQueryer{queryResponses: []queueFakeRows{
 		{rows: [][]any{supportsPageRowForTest("fact-2", true, `{"repository_id":"repo-a"}`)}},
-	}})
-	store.instruments = inst
+	}}, inst)
 	if _, err := store.GetSupplyChainAdvisoriesForRepos(context.Background(), []string{"repo-a"}); err != nil {
 		t.Fatalf("GetSupplyChainAdvisoriesForRepos() error = %v, want nil", err)
 	}
@@ -185,7 +183,7 @@ func TestSupportsDrainRecordsOneSamplePerServiceCatalogCall(t *testing.T) {
 	t.Parallel()
 
 	inst, reader := supportsReaderMetrics(t)
-	store := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{
+	store := serviceevidence.NewServiceVulnerabilityAdvisoryLoader(&fakeExecQueryer{queryResponses: []queueFakeRows{
 		{rows: [][]any{
 			supportsPageRowForTest("fact-1", true, `{"repository_id":"repo-a"}`),
 			supportsPageRowForTest("fact-2", false, ""),
@@ -196,8 +194,7 @@ func TestSupportsDrainRecordsOneSamplePerServiceCatalogCall(t *testing.T) {
 			supportsPageRowForTest("fact-5", true, `{"repository_id":"repo-c"}`),
 			supportsPageRowForTest("fact-6", false, ""),
 		}},
-	}})
-	store.instruments = inst
+	}}, inst)
 	if _, err := store.GetSupplyChainAdvisoriesForRepos(context.Background(), []string{"repo-a", "repo-b", "repo-c"}); err != nil {
 		t.Fatalf("GetSupplyChainAdvisoriesForRepos() error = %v, want nil", err)
 	}
@@ -218,15 +215,14 @@ func TestSupportsDrainRecordsPartialSampleWhenAServiceCallFails(t *testing.T) {
 		fullPage = append(fullPage, supportsPageRowForTest(fmt.Sprintf("fact-b-%04d", i), false, ""))
 	}
 	inst, reader := supportsReaderMetrics(t)
-	store := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{
+	store := serviceevidence.NewServiceVulnerabilityAdvisoryLoader(&fakeExecQueryer{queryResponses: []queueFakeRows{
 		{rows: [][]any{
 			supportsPageRowForTest("fact-1", true, `{"repository_id":"repo-a"}`),
 			supportsPageRowForTest("fact-2", false, ""),
 		}},
 		{rows: fullPage}, // repository b: a full raw page, so its drain continues
 		{err: errors.New("deadline exceeded")},
-	}})
-	store.instruments = inst
+	}}, inst)
 	if _, err := store.GetSupplyChainAdvisoriesForRepos(context.Background(), []string{"repo-a", "repo-b"}); err == nil {
 		t.Fatal("GetSupplyChainAdvisoriesForRepos() error = nil, want the page failure")
 	}

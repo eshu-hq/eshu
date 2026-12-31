@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package serviceevidence
 
 import (
 	"context"
@@ -14,7 +14,22 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
+
+// WorkloadCandidateStore serves the workload candidate precondition probe and
+// projected scope-local candidate and overlay-environment file reads over the
+// shared query surface.
+type WorkloadCandidateStore struct {
+	database db.Queryer
+}
+
+// NewWorkloadCandidateStore constructs a read-only workload candidate store
+// over the shared query surface.
+func NewWorkloadCandidateStore(database db.Queryer) WorkloadCandidateStore {
+	return WorkloadCandidateStore{database: database}
+}
 
 // workloadCandidatePreconditionQuery reports whether one scope generation
 // holds the preconditions candidate extraction needs: a repository fact
@@ -137,7 +152,7 @@ const workloadCandidatePreconditionSQL = `SELECT EXISTS (
 // ScopeMayHoldWorkloadCandidates implements
 // factload.WorkloadCandidateProbe for the workload projection input
 // loader's bulk-load pre-gate (#9697).
-func (s FactStore) ScopeMayHoldWorkloadCandidates(
+func (s WorkloadCandidateStore) ScopeMayHoldWorkloadCandidates(
 	ctx context.Context,
 	scopeID string,
 	generationID string,
@@ -268,7 +283,9 @@ WHERE scope_id = $1 AND generation_id = $2
 ORDER BY observed_at ASC, fact_id ASC
 `
 
-const hydrateScopeWorkloadCandidateFactsByIDsQuery = workloadCandidateProjectedSelectPrefixSQL + `
+// HydrateScopeWorkloadCandidateFactsByIDsQuery hydrates one chunk of projected
+// workload-candidate facts by fact_id within a scope generation.
+const HydrateScopeWorkloadCandidateFactsByIDsQuery = workloadCandidateProjectedSelectPrefixSQL + `
     SELECT` + projectedCodeFactBaseColumnsSQL + `
     FROM fact_records
     WHERE (domain_family = 'code' OR domain_family IS NULL)
@@ -331,7 +348,9 @@ WHERE scope_id = $1 AND generation_id = $2
 ORDER BY observed_at ASC, fact_id ASC
 `
 
-const hydrateScopeOverlayEnvironmentFileFactsByIDsQuery = overlayEnvironmentProjectedSelectPrefixSQL + `
+// HydrateScopeOverlayEnvironmentFileFactsByIDsQuery hydrates one chunk of
+// projected overlay-environment file facts by fact_id within a scope generation.
+const HydrateScopeOverlayEnvironmentFileFactsByIDsQuery = overlayEnvironmentProjectedSelectPrefixSQL + `
     SELECT` + projectedCodeFactBaseColumnsSQL + `
     FROM fact_records
     WHERE (domain_family = 'code' OR domain_family IS NULL)
@@ -350,40 +369,40 @@ var (
 		label:          "scope workload candidate facts",
 		firstPageQuery: listScopeWorkloadCandidateFactsFirstPageQuery,
 		tailKeysQuery:  listScopeWorkloadCandidateTailKeysQuery,
-		hydrateQuery:   hydrateScopeWorkloadCandidateFactsByIDsQuery,
+		hydrateQuery:   HydrateScopeWorkloadCandidateFactsByIDsQuery,
 	}
 	overlayEnvironmentFileFactQueries = projectedScopeFactQueries{
 		label:          "scope overlay environment file facts",
 		firstPageQuery: listScopeOverlayEnvironmentFileFactsFirstPageQuery,
 		tailKeysQuery:  listScopeOverlayEnvironmentFileTailKeysQuery,
-		hydrateQuery:   hydrateScopeOverlayEnvironmentFileFactsByIDsQuery,
+		hydrateQuery:   HydrateScopeOverlayEnvironmentFileFactsByIDsQuery,
 	}
 )
 
 // ListScopeWorkloadCandidateFacts loads one scope generation's "repository"
 // facts verbatim and its "file" facts projected in SQL to the exact fields
 // ExtractWorkloadCandidates and extractAPIEndpointSignals read (#13003).
-func (s FactStore) ListScopeWorkloadCandidateFacts(
+func (s WorkloadCandidateStore) ListScopeWorkloadCandidateFacts(
 	ctx context.Context,
 	scopeID string,
 	generationID string,
 ) ([]facts.Envelope, error) {
-	return s.listScopeProjectedCodeFacts(ctx, scopeID, generationID, listFactsByKindPageSize, workloadCandidateFactQueries)
+	return s.listScopeProjectedCodeFacts(ctx, scopeID, generationID, pgshared.ListFactsByKindPageSize, workloadCandidateFactQueries)
 }
 
 // ListScopeOverlayEnvironmentFileFacts loads one scope generation's "file"
 // facts projected in SQL to repo_id, relative_path, and the three
 // parsed_file_data namespace buckets ExtractOverlayEnvironmentsFromEnvelopes
 // reads (#13003).
-func (s FactStore) ListScopeOverlayEnvironmentFileFacts(
+func (s WorkloadCandidateStore) ListScopeOverlayEnvironmentFileFacts(
 	ctx context.Context,
 	scopeID string,
 	generationID string,
 ) ([]facts.Envelope, error) {
-	return s.listScopeProjectedCodeFacts(ctx, scopeID, generationID, listFactsByKindPageSize, overlayEnvironmentFileFactQueries)
+	return s.listScopeProjectedCodeFacts(ctx, scopeID, generationID, pgshared.ListFactsByKindPageSize, overlayEnvironmentFileFactQueries)
 }
 
-func (s FactStore) listScopeProjectedCodeFacts(
+func (s WorkloadCandidateStore) listScopeProjectedCodeFacts(
 	ctx context.Context,
 	scopeID string,
 	generationID string,
@@ -399,7 +418,7 @@ func (s FactStore) listScopeProjectedCodeFacts(
 		return nil, nil
 	}
 	if pageSize <= 0 {
-		pageSize = listFactsByKindPageSize
+		pageSize = pgshared.ListFactsByKindPageSize
 	}
 
 	firstPage, err := s.queryProjectedCodeFactsPage(ctx, queries.label, queries.firstPageQuery, pageSize, scopeID, generationID, pageSize)
@@ -432,7 +451,7 @@ func (s FactStore) listScopeProjectedCodeFacts(
 	return loaded, nil
 }
 
-func (s FactStore) queryProjectedCodeFactsPage(
+func (s WorkloadCandidateStore) queryProjectedCodeFactsPage(
 	ctx context.Context,
 	label string,
 	query string,
@@ -459,7 +478,7 @@ func (s FactStore) queryProjectedCodeFactsPage(
 	return loaded, nil
 }
 
-func (s FactStore) queryProjectedCodeFactTailKeys(
+func (s WorkloadCandidateStore) queryProjectedCodeFactTailKeys(
 	ctx context.Context,
 	label string,
 	query string,

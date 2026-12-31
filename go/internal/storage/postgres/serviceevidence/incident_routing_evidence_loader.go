@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres //nolint:dirgate // #6693 checklist step 39 moves this file to facts/incident_routing_evidence.go; not yet executed
+package serviceevidence
 
 import (
 	"context"
@@ -14,7 +14,33 @@ import (
 	incident "github.com/eshu-hq/eshu/go/internal/contract/incident"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
+
+// SeedFactLister loads one scope generation's source facts filtered by fact
+// kind. Root storage/postgres.FactStore satisfies it directly.
+type SeedFactLister interface {
+	ListFactsByKind(ctx context.Context, scopeID, generationID string, factKinds []string) ([]facts.Envelope, error)
+}
+
+// IncidentRoutingEvidenceLoader loads the raw incident-context and routing
+// facts via SeedFactLister plus declared PagerDuty routing evidence from
+// content_entities for PagerDuty incident-routing graph materialization.
+type IncidentRoutingEvidenceLoader struct {
+	database   db.Queryer
+	seedLister SeedFactLister
+}
+
+// NewIncidentRoutingEvidenceLoader binds the incident-routing evidence loader.
+func NewIncidentRoutingEvidenceLoader(
+	database db.Queryer,
+	seedLister SeedFactLister,
+) IncidentRoutingEvidenceLoader {
+	return IncidentRoutingEvidenceLoader{
+		database:   database,
+		seedLister: seedLister,
+	}
+}
 
 const listIncidentRoutingDeclaredEvidenceQuery = `
 SELECT
@@ -45,11 +71,14 @@ ORDER BY repo_id ASC, relative_path ASC, start_line ASC, entity_id ASC
 // never invent a wrong correlation. The fact payloads themselves are handed back
 // undecoded so a malformed required field surfaces as a per-fact input_invalid
 // dead-letter in the reducer, not a silent empty read here.
-func (s FactStore) LoadIncidentRoutingRawEvidence(
+func (l IncidentRoutingEvidenceLoader) LoadIncidentRoutingRawEvidence(
 	ctx context.Context,
 	scopeID string,
 	generationID string,
 ) (incident.IncidentRoutingRawEvidence[facts.Envelope], error) {
+	if l.seedLister == nil {
+		return incident.IncidentRoutingRawEvidence[facts.Envelope]{}, fmt.Errorf("incident routing seed fact lister is required")
+	}
 	// The repository kind rides along only so the reducer can detect a git
 	// delta generation (delta_generation on the repository fact) and skip
 	// read-model pruning for it; the routing builders ignore it.
@@ -57,7 +86,7 @@ func (s FactStore) LoadIncidentRoutingRawEvidence(
 		[]string{factsincident.IncidentRecordFactKind, factsincident.IncidentAlertFactKind, factload.FactKindRepository},
 		factsincident.IncidentRoutingFactKinds()...,
 	)
-	envelopes, err := s.ListFactsByKind(ctx, scopeID, generationID, factKinds)
+	envelopes, err := l.seedLister.ListFactsByKind(ctx, scopeID, generationID, factKinds)
 	if err != nil {
 		return incident.IncidentRoutingRawEvidence[facts.Envelope]{}, err
 	}
@@ -70,7 +99,7 @@ func (s FactStore) LoadIncidentRoutingRawEvidence(
 		return incident.IncidentRoutingRawEvidence[facts.Envelope]{Facts: envelopes}, nil
 	}
 
-	declared, err := s.loadIncidentRoutingDeclaredEvidence(ctx, serviceNames)
+	declared, err := l.loadIncidentRoutingDeclaredEvidence(ctx, serviceNames)
 	if err != nil {
 		return incident.IncidentRoutingRawEvidence[facts.Envelope]{}, err
 	}
@@ -81,18 +110,18 @@ func (s FactStore) LoadIncidentRoutingRawEvidence(
 	}, nil
 }
 
-func (s FactStore) loadIncidentRoutingDeclaredEvidence(
+func (l IncidentRoutingEvidenceLoader) loadIncidentRoutingDeclaredEvidence(
 	ctx context.Context,
 	serviceNames []string,
 ) ([]incident.IncidentRoutingDeclaredEvidence, error) {
 	if len(serviceNames) == 0 {
 		return nil, nil
 	}
-	if s.database == nil {
+	if l.database == nil {
 		return nil, fmt.Errorf("incident routing declaration database is required")
 	}
 
-	rows, err := s.database.QueryContext(ctx, listIncidentRoutingDeclaredEvidenceQuery, serviceNames)
+	rows, err := l.database.QueryContext(ctx, listIncidentRoutingDeclaredEvidenceQuery, serviceNames)
 	if err != nil {
 		return nil, fmt.Errorf("list incident routing declared evidence: %w", err)
 	}

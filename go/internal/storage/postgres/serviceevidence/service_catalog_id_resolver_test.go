@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package serviceevidence
 
 import (
 	"context"
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 )
 
 func TestServiceCatalogIDResolverResolvesUniqueCatalogService(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeExecQueryer{
-		queryResponses: []queueFakeRows{
-			{rows: [][]any{{"component:default/checkout"}}},
+	db := &fake.ExecQueryer{
+		QueryResponses: []fake.Rows{
+			{Data: [][]any{{"component:default/checkout"}}},
 		},
 	}
 	resolver := NewServiceCatalogIDResolver(db)
@@ -27,10 +29,10 @@ func TestServiceCatalogIDResolverResolvesUniqueCatalogService(t *testing.T) {
 	if got != "component:default/checkout" {
 		t.Fatalf("catalog service id = %q, want component:default/checkout", got)
 	}
-	if len(db.queries) != 1 {
-		t.Fatalf("queries = %d, want one bounded resolve", len(db.queries))
+	if len(db.Queries) != 1 {
+		t.Fatalf("queries = %d, want one bounded resolve", len(db.Queries))
 	}
-	if got := db.queries[0].args[0]; got != "workload:checkout" {
+	if got := db.Queries[0].Args[0]; got != "workload:checkout" {
 		t.Fatalf("resolve arg = %v, want the workload id", got)
 	}
 }
@@ -38,7 +40,7 @@ func TestServiceCatalogIDResolverResolvesUniqueCatalogService(t *testing.T) {
 func TestServiceCatalogIDResolverBlankWorkloadIsNoOp(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeExecQueryer{}
+	db := &fake.ExecQueryer{}
 	resolver := NewServiceCatalogIDResolver(db)
 
 	got, err := resolver.ResolveCatalogServiceID(context.Background(), "   ")
@@ -48,8 +50,8 @@ func TestServiceCatalogIDResolverBlankWorkloadIsNoOp(t *testing.T) {
 	if got != "" {
 		t.Fatalf("catalog service id = %q, want empty for blank workload", got)
 	}
-	if len(db.queries) != 0 {
-		t.Fatalf("queries = %d, want no query for blank workload", len(db.queries))
+	if len(db.Queries) != 0 {
+		t.Fatalf("queries = %d, want no query for blank workload", len(db.Queries))
 	}
 }
 
@@ -59,7 +61,7 @@ func TestServiceCatalogIDResolverUnresolvedIsEmptyNotError(t *testing.T) {
 	// No admissible correlation row: the resolver returns an empty id and a nil
 	// error so the caller leaves the section unsupported rather than fabricating
 	// a false "no incidents" attribution.
-	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{}}}}
+	db := &fake.ExecQueryer{QueryResponses: []fake.Rows{{Data: [][]any{}}}}
 	resolver := NewServiceCatalogIDResolver(db)
 
 	got, err := resolver.ResolveCatalogServiceID(context.Background(), "workload:orphan")
@@ -77,9 +79,9 @@ func TestServiceCatalogIDResolverFailsClosedOnAmbiguity(t *testing.T) {
 	// A workload that maps to more than one active catalog service is ambiguous;
 	// the resolver must fail closed so the caller never attributes service-scoped
 	// evidence (incidents) to the wrong catalog service.
-	db := &fakeExecQueryer{
-		queryResponses: []queueFakeRows{
-			{rows: [][]any{
+	db := &fake.ExecQueryer{
+		QueryResponses: []fake.Rows{
+			{Data: [][]any{
 				{"component:default/checkout"},
 				{"component:default/checkout-legacy"},
 			}},
@@ -101,9 +103,9 @@ func TestServiceCatalogIDResolverDuplicateRowsForSameIDIsNotAmbiguous(t *testing
 
 	// Repeated rows for the same catalog service id collapse to one resolution;
 	// only more than one DISTINCT catalog service is ambiguous.
-	db := &fakeExecQueryer{
-		queryResponses: []queueFakeRows{
-			{rows: [][]any{
+	db := &fake.ExecQueryer{
+		QueryResponses: []fake.Rows{
+			{Data: [][]any{
 				{"component:default/checkout"},
 				{"component:default/checkout"},
 			}},
@@ -123,7 +125,7 @@ func TestServiceCatalogIDResolverDuplicateRowsForSameIDIsNotAmbiguous(t *testing
 func TestServiceCatalogIDResolverQueryErrorPropagates(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{err: errors.New("connection reset")}}}
+	db := &fake.ExecQueryer{QueryResponses: []fake.Rows{{FailWith: errors.New("connection reset")}}}
 	resolver := NewServiceCatalogIDResolver(db)
 
 	if _, err := resolver.ResolveCatalogServiceID(context.Background(), "workload:checkout"); err == nil {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package serviceevidence
 
 import (
 	"context"
@@ -14,10 +14,10 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-
 	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 )
 
 // Helper file for TestScopeMayHoldWorkloadCandidatesDifferentialLive in
@@ -324,14 +324,14 @@ INSERT INTO fact_records (
 		}
 	}
 
-	store := NewFactStore(SQLDB{DB: db})
+	store := NewWorkloadCandidateStore(liveSQLDB{DB: db})
 	gotCandFacts, err := store.listScopeProjectedCodeFacts(ctx, "scope-proj", "gen-proj", 2, workloadCandidateFactQueries)
 	if err != nil {
 		t.Fatalf("ListScopeWorkloadCandidateFacts(pageSize=2): %v", err)
 	}
-	fullCandFacts, err := store.ListFactsByKind(ctx, "scope-proj", "gen-proj", []string{"repository", "file"})
+	fullCandFacts, err := listFullFactsByKindForTest(ctx, db, "scope-proj", "gen-proj", []string{"repository", "file"})
 	if err != nil {
-		t.Fatalf("ListFactsByKind(repository,file): %v", err)
+		t.Fatalf("listFullFactsByKindForTest(repository,file): %v", err)
 	}
 	if len(gotCandFacts) != len(fullCandFacts) {
 		t.Fatalf("candidate row count = %d, want %d", len(gotCandFacts), len(fullCandFacts))
@@ -368,9 +368,9 @@ INSERT INTO fact_records (
 	if err != nil {
 		t.Fatalf("ListScopeOverlayEnvironmentFileFacts(pageSize=2): %v", err)
 	}
-	fullFiles, err := store.ListFactsByKind(ctx, "scope-proj", "gen-proj", []string{"file"})
+	fullFiles, err := listFullFactsByKindForTest(ctx, db, "scope-proj", "gen-proj", []string{"file"})
 	if err != nil {
-		t.Fatalf("ListFactsByKind(file): %v", err)
+		t.Fatalf("listFullFactsByKindForTest(file): %v", err)
 	}
 	gotOverlayEnvs := workload.ExtractOverlayEnvironmentsFromEnvelopes(gotOverlayFacts)
 	wantOverlayEnvs := workload.ExtractOverlayEnvironmentsFromEnvelopes(fullFiles)
@@ -412,10 +412,10 @@ INSERT INTO fact_records (
 		{"candidate_precondition_probe", workloadCandidatePreconditionSQL, probeArgs},
 		{"candidate_first_page", listScopeWorkloadCandidateFactsFirstPageQuery, []any{"scope-proj", "gen-proj", 100}},
 		{"candidate_tail_keys", listScopeWorkloadCandidateTailKeysQuery, []any{"scope-proj", "gen-proj", base, "f-01-repo"}},
-		{"candidate_hydrate", hydrateScopeWorkloadCandidateFactsByIDsQuery, []any{[]string{"f-02-k8s-argo"}, "scope-proj", "gen-proj"}},
+		{"candidate_hydrate", HydrateScopeWorkloadCandidateFactsByIDsQuery, []any{[]string{"f-02-k8s-argo"}, "scope-proj", "gen-proj"}},
 		{"overlay_first_page", listScopeOverlayEnvironmentFileFactsFirstPageQuery, []any{"scope-proj", "gen-proj", 100}},
 		{"overlay_tail_keys", listScopeOverlayEnvironmentFileTailKeysQuery, []any{"scope-proj", "gen-proj", base, "f-02-k8s-argo"}},
-		{"overlay_hydrate", hydrateScopeOverlayEnvironmentFileFactsByIDsQuery, []any{[]string{"f-02-k8s-argo"}, "scope-proj", "gen-proj"}},
+		{"overlay_hydrate", HydrateScopeOverlayEnvironmentFileFactsByIDsQuery, []any{[]string{"f-02-k8s-argo"}, "scope-proj", "gen-proj"}},
 	} {
 		t.Run("plan_"+tc.name, func(t *testing.T) {
 			if tc.name == "candidate_precondition_probe" {
@@ -449,8 +449,8 @@ INSERT INTO fact_records (
 
 func runProjectedWorkloadNullDomainFamilyParityLive(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
-	if err := setupCoreReaderUnpartitionedNullableSchema(ctx, db); err != nil {
-		t.Fatalf("setupCoreReaderUnpartitionedNullableSchema: %v", err)
+	if err := setupUnpartitionedNullableSchemaForTest(ctx, db); err != nil {
+		t.Fatalf("setupUnpartitionedNullableSchemaForTest: %v", err)
 	}
 	base := time.Date(2026, time.August, 2, 12, 0, 0, 0, time.UTC)
 	if _, err := db.ExecContext(ctx, `
@@ -475,7 +475,7 @@ INSERT INTO fact_records (
 		base, base.Add(time.Second), base.Add(2*time.Second)); err != nil {
 		t.Fatalf("seed nullable rows: %v", err)
 	}
-	store := NewFactStore(SQLDB{DB: db})
+	store := NewWorkloadCandidateStore(liveSQLDB{DB: db})
 	cands, err := store.listScopeProjectedCodeFacts(ctx, "scope-null", "gen-null", 1, workloadCandidateFactQueries)
 	if err != nil {
 		t.Fatalf("nullable ListScopeWorkloadCandidateFacts: %v", err)
@@ -512,4 +512,193 @@ func logExplainAnalyzeBuffers(t *testing.T, ctx context.Context, db *sql.DB, lab
 		lines = append(lines, line)
 	}
 	t.Logf("EXPLAIN (ANALYZE, BUFFERS) %s:\n%s", label, strings.Join(lines, "\n"))
+}
+
+func listFullFactsByKindForTest(
+	ctx context.Context,
+	db *sql.DB,
+	scopeID string,
+	generationID string,
+	kinds []string,
+) ([]facts.Envelope, error) {
+	rows, err := db.QueryContext(ctx, `
+SELECT
+    fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+    collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
+    COALESCE(source_uri, ''), COALESCE(source_record_id, ''), observed_at, is_tombstone, payload
+FROM fact_records
+WHERE scope_id = $1 AND generation_id = $2 AND fact_kind = ANY($3::text[])
+ORDER BY observed_at ASC, fact_id ASC`, scopeID, generationID, kinds)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var loaded []facts.Envelope
+	for rows.Next() {
+		env, scanErr := backfill.ScanFactEnvelope(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		loaded = append(loaded, env)
+	}
+	return loaded, rows.Err()
+}
+
+func setupUnpartitionedNullableSchemaForTest(ctx context.Context, db *sql.DB) error {
+	ddl := []string{
+		`CREATE TABLE ingestion_scopes (
+			scope_id TEXT PRIMARY KEY, scope_kind TEXT NOT NULL, source_system TEXT NOT NULL,
+			source_key TEXT NOT NULL, collector_kind TEXT NOT NULL DEFAULT 'unknown',
+			partition_key TEXT NOT NULL DEFAULT '', active_generation_id TEXT NULL,
+			observed_at TIMESTAMPTZ NOT NULL, ingested_at TIMESTAMPTZ NOT NULL,
+			status TEXT NOT NULL DEFAULT 'active', payload JSONB NOT NULL DEFAULT '{}'::jsonb
+		)`,
+		`CREATE TABLE scope_generations (
+			generation_id TEXT PRIMARY KEY,
+			scope_id TEXT NOT NULL REFERENCES ingestion_scopes(scope_id) ON DELETE CASCADE,
+			trigger_kind TEXT NOT NULL, observed_at TIMESTAMPTZ NOT NULL, ingested_at TIMESTAMPTZ NOT NULL,
+			status TEXT NOT NULL, activated_at TIMESTAMPTZ NULL, superseded_at TIMESTAMPTZ NULL,
+			payload JSONB NOT NULL DEFAULT '{}'::jsonb
+		)`,
+		`CREATE TABLE fact_records (
+			fact_id TEXT PRIMARY KEY,
+			scope_id TEXT NOT NULL REFERENCES ingestion_scopes(scope_id) ON DELETE CASCADE,
+			generation_id TEXT NOT NULL REFERENCES scope_generations(generation_id) ON DELETE CASCADE,
+			fact_kind TEXT NOT NULL, domain_family TEXT NULL, stable_fact_key TEXT NOT NULL,
+			schema_version TEXT NOT NULL DEFAULT '0.0.0', collector_kind TEXT NOT NULL DEFAULT 'unknown',
+			fencing_token BIGINT NOT NULL DEFAULT 0, source_confidence TEXT NOT NULL DEFAULT 'unknown',
+			source_system TEXT NOT NULL, source_fact_key TEXT NOT NULL,
+			source_uri TEXT NULL, source_record_id TEXT NULL,
+			observed_at TIMESTAMPTZ NOT NULL, ingested_at TIMESTAMPTZ NOT NULL,
+			is_tombstone BOOLEAN NOT NULL DEFAULT FALSE, payload JSONB NOT NULL DEFAULT '{}'::jsonb
+		)`,
+		`CREATE INDEX fact_records_scope_generation_keyset_idx ON fact_records (scope_id, generation_id, observed_at ASC, fact_id ASC)`,
+	}
+	for _, stmt := range ddl {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func verifySkewedHydrateGenericPlansForTest(
+	ctx context.Context,
+	t *testing.T,
+	db *sql.DB,
+	scopeID string,
+	genID string,
+	sampleIDs []string,
+	partitioned bool,
+) {
+	t.Helper()
+	for _, stmt := range []string{
+		`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+SELECT 'scope-noise-' || i, 'git', 'git', 'k-' || i, 'git', 'pk-noise-' || i, now(), now(), 'active', 'gen-noise-' || i
+FROM generate_series(1, 1000) AS i ON CONFLICT DO NOTHING`,
+		`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+SELECT 'gen-noise-' || i, 'scope-noise-' || i, 'poll', now(), now(), 'active'
+FROM generate_series(1, 1000) AS i ON CONFLICT DO NOTHING`,
+		`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+VALUES ('gen-other-13013', '` + scopeID + `', 'poll', now(), now(), 'superseded') ON CONFLICT DO NOTHING`,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind, fencing_token, source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+SELECT 'skew-noise-' || i || '-' || k, 'scope-noise-' || i, 'gen-noise-' || i, 'file',
+       'file:noise:' || i || ':' || k, '1.0.0', 'git', 1, 'high', 'git', 'noise-' || i || '-' || k,
+       now(), now(), FALSE, '{}'::jsonb, 'code'
+FROM generate_series(1, 1000) AS i, generate_series(1, 2) AS k`,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind, fencing_token, source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+VALUES ('skew-other-gen-1', '` + scopeID + `', 'gen-other-13013', 'file', 'file:other-gen', '1.0.0', 'git', 1, 'high', 'git', 'other-gen', now(), now(), FALSE, '{}'::jsonb, 'code')`,
+		`ANALYZE fact_records`,
+	} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("seed post-524 skewed fixture: %v", err)
+		}
+	}
+
+	probeIDs := append(append([]string(nil), sampleIDs...), "skew-noise-1-1", "skew-other-gen-1")
+	execArgs := fmt.Sprintf("ARRAY['%s']::text[], '%s', '%s'", strings.Join(probeIDs, "','"), scopeID, genID)
+	queries := []struct{ name, query string }{
+		{"workload_candidate", HydrateScopeWorkloadCandidateFactsByIDsQuery},
+		{"overlay_env", HydrateScopeOverlayEnvironmentFileFactsByIDsQuery},
+	}
+
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatalf("acquire conn: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := conn.ExecContext(ctx, `SET plan_cache_mode = force_generic_plan`); err != nil {
+		t.Fatalf("SET force_generic_plan: %v", err)
+	}
+	wantPK := "fact_records_pkey"
+	if partitioned {
+		wantPK = "fact_records_code_pkey"
+	}
+	for _, tc := range queries {
+		plan, bufs := explainPreparedJSONBuffersForTest(ctx, t, conn, "skew_"+tc.name, "(text[], text, text)", tc.query, execArgs)
+		if !strings.Contains(plan, "$1") {
+			t.Fatalf("%s did not produce a generic plan:\n%s", tc.name, plan)
+		}
+		if strings.Contains(plan, "scope_generation_idx") || strings.Contains(plan, "scope_id_generation_id") {
+			t.Fatalf("%s regressed to scope_generation scan:\n%s", tc.name, plan)
+		}
+		if strings.Contains(plan, "Seq Scan") {
+			t.Fatalf("%s used Seq Scan:\n%s", tc.name, plan)
+		}
+		if !strings.Contains(plan, wantPK) {
+			t.Fatalf("%s missing %q:\n%s", tc.name, wantPK, plan)
+		}
+		rows, err := conn.QueryContext(ctx, tc.query, probeIDs, scopeID, genID)
+		if err != nil {
+			t.Fatalf("%s query error: %v", tc.name, err)
+		}
+		gotCount := 0
+		for rows.Next() {
+			env, scanErr := backfill.ScanFactEnvelope(rows)
+			if scanErr != nil {
+				_ = rows.Close()
+				t.Fatalf("%s scan error: %v", tc.name, scanErr)
+			}
+			if env.ScopeID != scopeID || env.GenerationID != genID {
+				_ = rows.Close()
+				t.Fatalf("%s leaked foreign row %s (%s/%s)", tc.name, env.FactID, env.ScopeID, env.GenerationID)
+			}
+			gotCount++
+		}
+		_ = rows.Close()
+		if gotCount != len(sampleIDs) {
+			t.Fatalf("%s returned %d rows, want %d", tc.name, gotCount, len(sampleIDs))
+		}
+		t.Logf("#13013 skewed generic-plan PK (%s, partitioned=%v): buffers=%d rows=%d", tc.name, partitioned, bufs, gotCount)
+	}
+}
+
+func explainPreparedJSONBuffersForTest(
+	ctx context.Context,
+	t *testing.T,
+	conn *sql.Conn,
+	name string,
+	paramTypes string,
+	query string,
+	execArgs string,
+) (string, int64) {
+	t.Helper()
+	if _, err := conn.ExecContext(ctx, "PREPARE "+name+" "+paramTypes+" AS "+query); err != nil {
+		t.Fatalf("PREPARE %s: %v", name, err)
+	}
+	defer func() { _, _ = conn.ExecContext(ctx, "DEALLOCATE "+name) }()
+	var raw string
+	if err := conn.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) EXECUTE "+name+"("+execArgs+")").Scan(&raw); err != nil {
+		t.Fatalf("EXPLAIN EXECUTE %s: %v", name, err)
+	}
+	var parsed []struct {
+		Plan struct {
+			SharedHitBlocks  int64 `json:"Shared Hit Blocks"`
+			SharedReadBlocks int64 `json:"Shared Read Blocks"`
+		} `json:"Plan"`
+	}
+	if err := json.Unmarshal([]byte(raw), &parsed); err != nil || len(parsed) == 0 {
+		t.Fatalf("parse EXPLAIN JSON (%s): err=%v raw=%s", name, err, raw)
+	}
+	return raw, parsed[0].Plan.SharedHitBlocks + parsed[0].Plan.SharedReadBlocks
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package serviceevidence
 
 import (
 	"context"
@@ -149,7 +149,7 @@ VALUES
 		}
 	}
 
-	store := NewFactStore(SQLDB{DB: db})
+	store := NewWorkloadCandidateStore(liveSQLDB{DB: db})
 
 	matrix := []struct {
 		name       string
@@ -212,7 +212,7 @@ func TestScopeMayHoldWorkloadCandidatesDifferentialLive(t *testing.T) {
 	ctx, db := openCandidateProbeSchema(t, "eshu_9986_candidate_differential_live", 240*time.Second)
 	cases := probeDiffCases()
 	seedProbeDiffCases(ctx, t, db, cases)
-	store := NewFactStore(SQLDB{DB: db})
+	store := NewWorkloadCandidateStore(liveSQLDB{DB: db})
 	keys := array.StringArray(factload.WorkloadCandidateSignalKeys)
 
 	var falseNegatives, falsePositives, extractTrue, probeTrue, baselineTrue, baselineFalsePositive int
@@ -445,13 +445,13 @@ func TestListScopeWorkloadCandidateAndOverlayFactsParityLive(t *testing.T) {
 	} else {
 		ctx, db = openCandidateProbeIsolatedSchema(t, schema, 120*time.Second)
 	}
-	if err := ApplyBootstrap(ctx, db); err != nil {
-		t.Fatalf("ApplyBootstrap: %v", err)
+	if err := applyLiveBootstrap(ctx, db); err != nil {
+		t.Fatalf("applyLiveBootstrap: %v", err)
 	}
 	runProjectedWorkloadCandidateAndOverlayParityLive(t, ctx, db)
 
 	t.Run("skewed_hydrate_generic_plan_pk", func(t *testing.T) {
-		verifySkewedScopeHydrateGenericPlansLive(ctx, t, db, "scope-proj", "gen-proj", []string{"f-02-k8s-argo", "f-03-openapi-fw"}, true)
+		verifySkewedHydrateGenericPlansForTest(ctx, t, db, "scope-proj", "gen-proj", []string{"f-02-k8s-argo", "f-03-openapi-fw"}, true)
 	})
 
 	t.Run("null_domain_family_parity", func(t *testing.T) {

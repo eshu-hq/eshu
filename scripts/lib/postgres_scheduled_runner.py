@@ -59,6 +59,7 @@ GROUP_TIMEOUTS = {
     # -race locally; keep 10m timeout on its trustchain package group.
     "disposable_storage": "10m",
     "trustchain": "10m",
+    "serviceevidence": "10m",
     "ack_family": "10m",
 }
 GROUP_TIMEOUTS.update(BULK_GROUP_TIMEOUTS)

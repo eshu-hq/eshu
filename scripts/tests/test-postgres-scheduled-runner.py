@@ -447,36 +447,28 @@ class ScheduledRunnerTest(unittest.TestCase):
                     MODULE.verify_hosted_environment(manifest)
 
     def test_disposable_storage_and_trustchain_group_timeouts_are_10m(self) -> None:
-        self.assertEqual((MODULE.GROUP_TIMEOUTS.get("disposable_storage"), MODULE.GROUP_TIMEOUTS.get("trustchain")), ("10m", "10m"))
-        self.assertIn("TestSecretsIAMTrustChainExpansionScaledBeforeAfterLive", MODULE.group_selector(MODULE.load_inventory(), "trustchain"))
+        self.assertEqual([MODULE.GROUP_TIMEOUTS.get(g) for g in ("disposable_storage", "trustchain", "serviceevidence")], ["10m", "10m", "10m"])
+        inv = MODULE.load_inventory()
+        for grp, name in (("trustchain", "TestSecretsIAMTrustChainExpansionScaledBeforeAfterLive"), ("serviceevidence", "TestScopeMayHoldWorkloadCandidatesLive")):
+            self.assertIn(name, MODULE.group_selector(inv, grp))
 
     def test_claim_reducer_group_timeout_is_10m(self) -> None:
         self.assertEqual(MODULE.GROUP_TIMEOUTS.get("claim_reducer"), "10m")
 
     def test_fanout_ingestion_group_timeout_and_selector(self) -> None:
         self.assertEqual(MODULE.GROUP_TIMEOUTS.get("fanout_ingestion"), "15m")
-        sel = MODULE.group_selector(MODULE.load_inventory(), "fanout_ingestion")
-        self.assertIn("TestCorrelationReopenPerDrainCostProof", sel)
+        self.assertIn("TestCorrelationReopenPerDrainCostProof", MODULE.group_selector(MODULE.load_inventory(), "fanout_ingestion"))
 
     def test_readiness_a_ownedpackage_and_relationship_fragments(self) -> None:
         inventory = MODULE.load_inventory()
         MODULE.verify_inventory(ROOT, inventory)
         for group, expected_path, expected_test in (
-            (
-                "readiness_a_ownedpackage",
-                "go/internal/storage/postgres/ownedpackage/targets_domain_family_live_test.go",
-                "TestOwnedPackageTargetsDomainFamilyPruningLive",
-            ),
-            (
-                "readiness_a_relationship",
-                "go/internal/storage/postgres/relationship/backstop_live_test.go",
-                "TestOption2ABackstopSteadyStateZeroProbeZeroReopenAndZeroIdleLeasesLive",
-            ),
+            ("readiness_a_ownedpackage", "go/internal/storage/postgres/ownedpackage/targets_domain_family_live_test.go", "TestOwnedPackageTargetsDomainFamilyPruningLive"),
+            ("readiness_a_relationship", "go/internal/storage/postgres/relationship/backstop_live_test.go", "TestOption2ABackstopSteadyStateZeroProbeZeroReopenAndZeroIdleLeasesLive"),
         ):
             with self.subTest(group=group):
                 self.assertEqual(inventory[expected_path]["group"], group)
-                sel = MODULE.group_selector(inventory, group)
-                self.assertIn(expected_test, sel)
+                self.assertIn(expected_test, MODULE.group_selector(inventory, group))
 
 
 if __name__ == "__main__":

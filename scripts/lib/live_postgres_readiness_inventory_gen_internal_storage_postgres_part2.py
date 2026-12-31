@@ -7,14 +7,6 @@ Do not edit by hand; regenerate with
 
 TABLE = {
     "./internal/storage/postgres": {
-        "go/internal/storage/postgres/ecs_binding_declaration_census_live_test.go": (
-            "TestECSBindingCensusReadsActiveDeclarationsLive",
-            "TestECSBindingCensusCeilingReportsIncompleteLive",
-            "TestECSBindingCensusReadsFilteredClosureLive",
-            "TestECSBindingCensusPlanIsIndexBackedLive",
-            "TestECSBindingVetoThroughRealStoreLive",
-            "TestECSBindingCensusEntityTypesMatchSQL",
-        ),
         "go/internal/storage/postgres/fact_id_owner_guard_bench_live_test.go": (
             "TestFactOwnerGuardExplainLive",
             "TestFactOwnerGuardCostMixesLive",

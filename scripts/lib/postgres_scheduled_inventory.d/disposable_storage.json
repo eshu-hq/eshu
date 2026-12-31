@@ -36,14 +36,5 @@
     "tests": [
       "TestListSSMHostFactEnvelopesReturnsActiveInstanceRowsLive"
     ]
-  },
-  "go/internal/storage/postgres/workload_candidate_precondition_live_test.go": {
-    "group": "disposable_storage",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestListScopeWorkloadCandidateAndOverlayFactsParityLive",
-      "TestScopeMayHoldWorkloadCandidatesDifferentialLive",
-      "TestScopeMayHoldWorkloadCandidatesLive"
-    ]
   }
 }

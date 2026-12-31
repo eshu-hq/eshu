@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	pgobs "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets"
 	pgpd "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/serviceevidence"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -28,6 +29,9 @@ func TestBuildReducerIncidentRoutingHandlersWiresReadModelProjector(t *testing.T
 	inst := &telemetry.Instruments{}
 	handlers := BuildIncidentRoutingHandlers(database, postgres.FactStore{}, appgraph.CanonicalWriters{}, inst)
 
+	if _, ok := handlers.IncidentRoutingEvidenceLoader.(serviceevidence.IncidentRoutingEvidenceLoader); !ok {
+		t.Fatalf("IncidentRoutingEvidenceLoader = %T, want serviceevidence.IncidentRoutingEvidenceLoader", handlers.IncidentRoutingEvidenceLoader)
+	}
 	projector, ok := handlers.IncidentReadModelProjector.(*incidentreadmodel.Projector)
 	if !ok {
 		t.Fatalf("IncidentReadModelProjector = %T, want *readmodel.Projector", handlers.IncidentReadModelProjector)
@@ -62,5 +66,20 @@ func TestObservabilityAssetsProjectorStoreRequiresBeginner(t *testing.T) {
 	}
 	if _, ok := store.DB.(db.Beginner); !ok {
 		t.Fatalf("store database %T cannot begin a transaction", store.DB)
+	}
+}
+
+func TestServiceMaterializationWiringUsesServiceEvidenceSubpackage(t *testing.T) {
+	t.Parallel()
+
+	database := &postgres.InstrumentedDB{Inner: postgres.SQLDB{}}
+	if writer := ServiceMaterializationWriterFor(database); writer == nil {
+		t.Fatal("ServiceMaterializationWriterFor() = nil, want non-nil writer")
+	}
+	if loader, ok := ServiceDocumentationEvidenceLoaderFor(database).(serviceevidence.ServiceDocumentationEvidenceLoader); !ok {
+		t.Fatalf("ServiceDocumentationEvidenceLoaderFor() = %T, want serviceevidence.ServiceDocumentationEvidenceLoader", loader)
+	}
+	if loader, ok := ServiceIncidentEvidenceLoaderFor(database).(serviceevidence.ServiceIncidentEvidenceLoader); !ok {
+		t.Fatalf("ServiceIncidentEvidenceLoaderFor() = %T, want serviceevidence.ServiceIncidentEvidenceLoader", loader)
 	}
 }

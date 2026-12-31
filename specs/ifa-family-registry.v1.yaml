@@ -989,7 +989,7 @@ families:
       - go/internal/reducer/incident/routing_materialization.go
       - go/internal/storage/cypher/edge/writer/incident/routing.go
       - go/internal/storage/postgres/facts_filtered.go
-      - go/internal/storage/postgres/incident_routing_evidence_loader.go
+      - go/internal/storage/postgres/serviceevidence/incident_routing_evidence_loader.go
       - scripts/lib/ifa/fault-generic-table-lock.sh
       - scripts/lib/ifa/fault-injection-incident-routing-evidence-cells.sh
       - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
