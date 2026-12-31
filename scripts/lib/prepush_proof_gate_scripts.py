@@ -3,9 +3,10 @@
 # Copyright (c) 2025-2026 eshu-hq
 #
 # Static companion-test reachability for scripts/ under scripts/tests/.
-# Reads only committed HEAD blobs via git ls-tree + batch_cat_file, extracts
-# only genuine source/exec/import/path-join edges (ignoring comments, heredocs,
-# diagnostic echo/printf/fail text, and non-path Python strings), prevents
+# Reads only committed HEAD blobs via git ls-tree + batch_cat_file, joins
+# backslash-continued shell lines, extracts only genuine source/exec/import/
+# path-join edges (ignoring comments, heredocs, diagnostic echo/printf/fail
+# text, unexecuted path assignments, and non-path Python strings), prevents
 # cross-test bleed, and fails closed on git or parse errors.
 
 import ast
@@ -16,21 +17,34 @@ RE_EXACT_SCRIPT = re.compile(r"^(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.(?:sh|py)$
 RE_SH_HEREDOC = re.compile(r"(?<!<)<<-?\s*\\?(['\"]?)([A-Za-z_][A-Za-z0-9_-]*)\1(?=\s|[;&|)#<>]|$)")
 RE_SH_INLINE_COMMENT = re.compile(r"(?:^|\s)#.*$")
 RE_SH_SOURCE = re.compile(r"^(?:source|\.)\s+(['\"]?)([^\s'\"#;&|)]+)\1(?:\s|\)|$)")
+RE_SH_SOURCE_DIRNAME = re.compile(r"^(?:source|\.)\s+\"\$\(dirname\s+[^)]+\)(/[^\s\"#;&|]+)\"(?:\s|\)|$)")
 RE_SH_VAR_ONLY = re.compile(r"^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$")
-RE_SH_EXEC = re.compile(
-    r"^(?:(?:env\s+(?:-[A-Za-z]+\s+|[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*|"
+RE_SH_ENV_PREFIX = (
+    r"(?:env\s+(?:-[A-Za-z]+\s+|[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*|"
     r"(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)+)?"
-    r"(?:bash|sh|python3|python)\s+(?:-[A-Za-z]+\s+)*)"
+)
+RE_SH_EXEC = re.compile(
+    rf"^(?:exec\s+)?{RE_SH_ENV_PREFIX}(?:bash|sh|python3|python)\s+(?:-[A-Za-z]+\s+)*"
+    r"(['\"]?)([^\s'\"#;&|)]+)\1(?:\s|\)|$)"
+)
+RE_SH_DELEGATE_EXEC = re.compile(
+    rf"^exec\s+{RE_SH_ENV_PREFIX}(?:bash|sh|python3|python)\s+(?:-[A-Za-z]+\s+)*"
     r"(['\"]?)([^\s'\"#;&|)]+)\1(?:\s|\)|$)"
 )
 RE_SH_ASSIGN = re.compile(
     r"^(?:(?:local|readonly|export)\s+)?([A-Za-z_][A-Za-z0-9_]*)=(['\"]?)([^\s'\"#;&|)]+)\2$"
 )
 RE_SH_DIRECT = re.compile(
-    r"^(['\"]?)((?:\$\{?[A-Za-z_][A-Za-z0-9_]*\}?/)*[A-Za-z0-9_./-]+\.(?:sh|py))\1(?:\s|\)|$)"
+    rf"^(?:exec\s+)?{RE_SH_ENV_PREFIX}(['\"]?)((?:\$\{{?[A-Za-z_][A-Za-z0-9_]*\}}?/)*[A-Za-z0-9_./-]+\.(?:sh|py))\1(?:\s|\)|$)"
 )
+RE_SH_DIRECT_VAR = re.compile(
+    rf"^(?:exec\s+)?{RE_SH_ENV_PREFIX}(['\"]?)\$\{{?([A-Za-z_][A-Za-z0-9_]*)\}}?\1(?:\s|\)|$)"
+)
+RE_SH_CMD_SUBST_PREFIX = re.compile(r"^(?:(?:local|readonly|export)\s+)?[A-Za-z_][A-Za-z0-9_]*=(?:\"|\')?\$\(")
 RE_UNWRAP_DEFAULT = re.compile(r"^\$\{[A-Za-z_][A-Za-z0-9_]*:-(.+)\}$")
-RE_LEADING_VAR = re.compile(r"^(?:\$\{[A-Za-z_][A-Za-z0-9_]*(?:\[0\][^}]*)?\}|\$[A-Za-z_][A-Za-z0-9_]*)(/.*)$")
+RE_LEADING_VAR = re.compile(
+    r"^(?:\$\(dirname\s+[^)]+\)|\$\{[A-Za-z_][A-Za-z0-9_]*(?:\[0\][^}]*)?\}|\$[A-Za-z_][A-Za-z0-9_]*)(/.*)$"
+)
 SCRIPT_EXTS = (".sh", ".py", ".go")
 PY_PATH_FUNCS = frozenset(
     {
@@ -63,26 +77,51 @@ def _clean_sh_token(raw):
     return tok
 
 
-def _sh_refs(text):
-    sourced, other = set(), set()
-    assigned, sourced_vars = {}, set()
+def _logical_sh_lines(text):
     heredoc_end = None
+    buf = []
     for raw in text.splitlines():
         if heredoc_end is not None:
             if raw.strip() == heredoc_end:
                 heredoc_end = None
             continue
         stripped = raw.lstrip()
-        if not stripped or stripped.startswith("#"):
+        if not buf and (not stripped or stripped.startswith("#")):
             continue
-        code = RE_SH_INLINE_COMMENT.sub("", stripped).strip()
+        trimmed = raw.rstrip()
+        if trimmed.endswith("\\") and not trimmed.endswith("\\\\"):
+            buf.append(trimmed[:-1])
+            continue
+        buf.append(raw)
+        line = " ".join(segment.strip() for segment in buf).strip()
+        buf.clear()
+        code = RE_SH_INLINE_COMMENT.sub("", line).strip()
         hm = RE_SH_HEREDOC.search(code)
         if hm:
             heredoc_end = hm.group(2)
             continue
-        for part in re.split(r";|&&|\|\|", code):
-            part = part.strip()
+        if code:
+            yield code
+    if buf:
+        code = RE_SH_INLINE_COMMENT.sub("", " ".join(segment.strip() for segment in buf)).strip()
+        if code:
+            yield code
+
+
+def _sh_refs(text, inherited_assigned=None):
+    sourced, other = set(), set()
+    assigned = dict(inherited_assigned or {})
+    sourced_vars, exec_vars = set(), set()
+    for code in _logical_sh_lines(text):
+        for raw_part in re.split(r";|&&|\|\||\|", code):
+            part = RE_SH_CMD_SUBST_PREFIX.sub("", raw_part.strip()).strip()
             if not part:
+                continue
+            m = RE_SH_SOURCE_DIRNAME.match(part)
+            if m:
+                tok = _clean_sh_token(m.group(1).lstrip("/"))
+                if tok:
+                    sourced.add(tok)
                 continue
             m = RE_SH_SOURCE.match(part)
             if m:
@@ -94,31 +133,53 @@ def _sh_refs(text):
                     if tok:
                         sourced.add(tok)
                 continue
+            m = RE_SH_DELEGATE_EXEC.match(part)
+            if m:
+                prefix = part.split(m.group(2), maxsplit=1)[0]
+                if not re.search(r"\s-[A-Za-z]*n\b", prefix):
+                    vm = RE_SH_VAR_ONLY.match(m.group(2))
+                    if vm:
+                        sourced_vars.add(vm.group(1))
+                    else:
+                        tok = _clean_sh_token(m.group(2))
+                        if tok:
+                            sourced.add(tok)
+                continue
             m = RE_SH_EXEC.match(part)
             if m:
                 prefix = part.split(m.group(2), maxsplit=1)[0]
                 if re.search(r"\s-[A-Za-z]*n\b", prefix):
                     continue
-                tok = _clean_sh_token(m.group(2))
-                if tok:
-                    other.add(tok)
+                vm = RE_SH_VAR_ONLY.match(m.group(2))
+                if vm:
+                    exec_vars.add(vm.group(1))
+                else:
+                    tok = _clean_sh_token(m.group(2))
+                    if tok:
+                        other.add(tok)
                 continue
             m = RE_SH_ASSIGN.match(part)
             if m:
                 tok = _clean_sh_token(m.group(3))
                 if tok:
                     assigned[m.group(1)] = tok
-                    other.add(tok)
                 continue
             m = RE_SH_DIRECT.match(part)
             if m:
                 tok = _clean_sh_token(m.group(2))
                 if tok:
                     other.add(tok)
+                continue
+            m = RE_SH_DIRECT_VAR.match(part)
+            if m:
+                exec_vars.add(m.group(2))
     for var in sourced_vars:
         if var in assigned:
             sourced.add(assigned[var])
-    return sourced, other
+    for var in exec_vars:
+        if var in assigned:
+            other.add(assigned[var])
+    return sourced, other, assigned
 
 
 def _iter_str_args(node):
@@ -171,8 +232,16 @@ def _py_refs(text, imports_only=False):
     return mods, files
 
 
-def filter_scripts_test_covered(repo_dir, uncovered, test_files, run_git, batch_cat_file, max_depth=2):
-    """Drop uncovered scripts/ files statically referenced by changed scripts/tests/ files."""
+def filter_scripts_test_covered(repo_dir, uncovered, test_files, run_git, batch_cat_file, max_depth=4):
+    """Drop uncovered scripts/ files statically referenced by changed scripts/tests/ files.
+
+    Traverses up to ``max_depth`` hops (default 4): seed tests follow genuine
+    source/exec/import/path-join edges (and share variable bindings with directly
+    sourced companion test files at depth 0), while non-test production scripts
+    only expand pure shell ``source``/``.``/``exec`` delegation and pure Python
+    AST ``import``/``from`` edges (no string literals, no unexecuted assignments,
+    no cross-test hopping).
+    """
     seed_tests = [t for t in test_files if t.startswith("scripts/tests/")]
     if not seed_tests or not any(u.startswith("scripts/") for u in uncovered):
         return uncovered
@@ -218,6 +287,7 @@ def filter_scripts_test_covered(repo_dir, uncovered, test_files, run_git, batch_
 
     reached = set(seed_tests)
     frontier = set(seed_tests)
+    inherited_vars = {}
     for depth in range(max_depth):
         if not frontier:
             break
@@ -240,11 +310,13 @@ def filter_scripts_test_covered(repo_dir, uncovered, test_files, run_git, batch_
                             reached.add(target)
                             nxt.add(target)
             else:
-                sourced, other = _sh_refs(text)
+                sourced, other, assigned = _sh_refs(text, inherited_vars.get(rel))
                 for tok in sourced:
                     for target in resolve_token(tok, rel):
-                        if target.startswith("scripts/tests/") and not (is_test and depth == 0):
-                            continue
+                        if target.startswith("scripts/tests/"):
+                            if not (is_test and depth == 0):
+                                continue
+                            inherited_vars.setdefault(target, {}).update(assigned)
                         if target not in reached:
                             reached.add(target)
                             nxt.add(target)
@@ -257,20 +329,5 @@ def filter_scripts_test_covered(repo_dir, uncovered, test_files, run_git, batch_
                                 reached.add(target)
                                 nxt.add(target)
         frontier = nxt
-
-    # Bounded pure-Python AST import closure for reached scripts/lib/*.py modules.
-    py_frontier = {p for p in reached if p.endswith(".py") and not p.startswith("scripts/tests/")}
-    for _ in range(2):
-        if not py_frontier:
-            break
-        nxt_py = set()
-        for rel in py_frontier:
-            mods, _ = _py_refs(all_scripts.get(rel, ""), imports_only=True)
-            for mod in mods:
-                for target in by_pymod.get(mod, ()):
-                    if not target.startswith("scripts/tests/") and target not in reached:
-                        reached.add(target)
-                        nxt_py.add(target)
-        py_frontier = nxt_py
 
     return [u for u in uncovered if u not in reached]

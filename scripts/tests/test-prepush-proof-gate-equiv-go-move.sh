@@ -410,6 +410,30 @@ def check():
 EOF
   commit_all "${dir}" "python non-standalone string spoof"
   expect_fail "${dir}" "${out}" "python non-standalone string fails closed" "[FAIL] focused-tests" "scripts/lib/demo_py_mod.py"
+
+  # RED 8: non-executed shell path assignment (rg/sed/trigger string) fails closed.
+  dir="${tmp_root}/scripts-ref-assign-only-fail" out="${tmp_root}/scripts-ref-assign-only-fail.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/scripts/lib" "${dir}/scripts/tests"
+  printf 'helper_fn() { echo ok; }\n' >"${dir}/scripts/lib/demo-helper.sh"
+  cat >"${dir}/scripts/tests/test-assign-only.sh" <<'EOF'
+target="${repo_root}/scripts/lib/demo-helper.sh"
+[[ -f "${target}" ]] && rg -q "helper_fn" "${target}"
+EOF
+  commit_all "${dir}" "non-executed path assignment spoof"
+  expect_fail "${dir}" "${out}" "non-executed path assignment fails closed" "[FAIL] focused-tests" "scripts/lib/demo-helper.sh"
+
+  # RED 9: quoted script path on backslash-continuation argument line fails closed.
+  dir="${tmp_root}/scripts-ref-cont-arg-fail" out="${tmp_root}/scripts-ref-cont-arg-fail.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/scripts/lib" "${dir}/scripts/tests"
+  printf 'helper_fn() { echo ok; }\n' >"${dir}/scripts/lib/demo-helper.sh"
+  cat >"${dir}/scripts/tests/test-cont-arg.sh" <<'EOF'
+expect_fail "${dir}" "${out}" \
+  "scripts/lib/demo-helper.sh"
+EOF
+  commit_all "${dir}" "backslash continuation arg spoof"
+  expect_fail "${dir}" "${out}" "continuation-line script arg fails closed" "[FAIL] focused-tests" "scripts/lib/demo-helper.sh"
 }
 
 test_equiv_go_doc_only_namespace() {
