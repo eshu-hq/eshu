@@ -7,6 +7,11 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 resolver="${repo_root}/scripts/ci/resolve-go-race-scope.sh"
 runner="${repo_root}/scripts/ci/run-go-race-shard.sh"
 
+# Full-mode topology: 6 main-module shards + 2 go/tools shards, each module with
+# its own explicit LPT total. `cell` keeps job names `go-race (N)`.
+full_shards='[{"cell":1,"module":"main","shard":1,"total":6},{"cell":2,"module":"main","shard":2,"total":6},{"cell":3,"module":"main","shard":3,"total":6},{"cell":4,"module":"main","shard":4,"total":6},{"cell":5,"module":"main","shard":5,"total":6},{"cell":6,"module":"main","shard":6,"total":6},{"cell":7,"module":"tools","shard":1,"total":2},{"cell":8,"module":"tools","shard":2,"total":2}]'
+changed_shards='[{"cell":1,"module":"changed","shard":1,"total":1}]'
+
 pass=0
 fail=0
 ok() {
@@ -54,19 +59,19 @@ assert_scope() {
 
 # 1. PR #11464 shape: single *_live_test.go file -> single runner, 1 package.
 assert_scope "PR #11464 single _live_test.go scopes to 1 shard and 1 pkg" \
-	pull_request changed-tests '[1]' './internal/query/supply/chain/impact' \
+	pull_request changed-tests "${changed_shards}" './internal/query/supply/chain/impact' \
 	'go/internal/query/supply/chain/impact/multi_support_parity_live_test.go'
 
 # 2. PR #11465 shape: 3 *_test.go files in same package -> deduplicated to 1 pkg.
 assert_scope "PR #11465 multiple _test.go in same pkg dedupes to 1 pkg" \
-	pull_request changed-tests '[1]' './internal/storage/postgres/supply/winners' \
+	pull_request changed-tests "${changed_shards}" './internal/storage/postgres/supply/winners' \
 	'go/internal/storage/postgres/supply/winners/keyed_export_test.go' \
 	'go/internal/storage/postgres/supply/winners/keyed_fanout_live_test.go' \
 	'go/internal/storage/postgres/supply/winners/narrow_write_proof_live_test.go'
 
 # 3. Multiple packages, all *_test.go -> sorted deduplicated list.
 assert_scope "multi-package _test.go-only PR sorts and dedupes packages" \
-	pull_request changed-tests '[1]' './internal/alpha ./internal/storage/postgres' \
+	pull_request changed-tests "${changed_shards}" './internal/alpha ./internal/storage/postgres' \
 	'go/internal/storage/postgres/a_test.go' \
 	'go/internal/alpha/a_test.go'
 
@@ -74,72 +79,72 @@ assert_scope "multi-package _test.go-only PR sorts and dedupes packages" \
 mkdir -p "${fake_repo}/go/tools/internal/beta"
 printf 'package beta\n' >"${fake_repo}/go/tools/internal/beta/b_test.go"
 assert_scope "go/tools-only _test.go scopes to tools: package" \
-	pull_request changed-tests '[1]' 'tools:./internal/beta' \
+	pull_request changed-tests "${changed_shards}" 'tools:./internal/beta' \
 	'go/tools/internal/beta/b_test.go'
 
 # 3c. Mixed go/ + go/tools/ *_test.go PR scopes both module groups.
 assert_scope "mixed go and go/tools _test.go scopes both groups" \
-	pull_request changed-tests '[1]' './internal/alpha tools:./internal/beta' \
+	pull_request changed-tests "${changed_shards}" './internal/alpha tools:./internal/beta' \
 	'go/internal/alpha/a_test.go' \
 	'go/tools/internal/beta/b_test.go'
 
 # 3d. go/tools production .go stays full.
 assert_scope "go/tools production .go stays full" \
-	pull_request full '[1,2,3,4,5,6,7,8,9,10,11,12]' '' \
+	pull_request full "${full_shards}" '' \
 	'go/tools/internal/beta/b.go'
 
-# 4. Mixed *_test.go + production .go -> full 12 shards.
+# 4. Mixed *_test.go + production .go -> full shard matrix.
 assert_scope "mixed _test.go and production .go stays full" \
-	pull_request full '[1,2,3,4,5,6,7,8,9,10,11,12]' '' \
+	pull_request full "${full_shards}" '' \
 	'go/internal/alpha/a_test.go' \
 	'go/internal/alpha/a.go'
 
-# 5. *_test.go + testdata fixture -> full 12 shards.
+# 5. *_test.go + testdata fixture -> full shard matrix.
 assert_scope "_test.go plus testdata fixture stays full" \
-	pull_request full '[1,2,3,4,5,6,7,8,9,10,11,12]' '' \
+	pull_request full "${full_shards}" '' \
 	'go/internal/alpha/a_test.go' \
 	'go/internal/alpha/testdata/sample.json'
 
-# 5b. testdata/*_test.go fixture -> full 12 shards (testdata is not a Go package).
+# 5b. testdata/*_test.go fixture -> full shard matrix (testdata is not a Go package).
 mkdir -p "${fake_repo}/go/internal/alpha/testdata"
 printf 'package sample\n' >"${fake_repo}/go/internal/alpha/testdata/fixture_test.go"
 assert_scope "go/**/testdata/*_test.go fixture fails closed to full" \
-	pull_request full '[1,2,3,4,5,6,7,8,9,10,11,12]' '' \
+	pull_request full "${full_shards}" '' \
 	'go/internal/alpha/testdata/fixture_test.go'
 
-# 6. *_test.go + markdown -> full 12 shards.
+# 6. *_test.go + markdown -> full shard matrix.
 assert_scope "_test.go plus markdown stays full" \
-	pull_request full '[1,2,3,4,5,6,7,8,9,10,11,12]' '' \
+	pull_request full "${full_shards}" '' \
 	'go/internal/alpha/a_test.go' \
 	'docs/public/guide.md'
 
-# 7. sdk/go/*_test.go -> full 12 shards (separate module).
+# 7. sdk/go/*_test.go -> full shard matrix (separate module).
 assert_scope "sdk/go _test.go stays full" \
-	pull_request full '[1,2,3,4,5,6,7,8,9,10,11,12]' '' \
+	pull_request full "${full_shards}" '' \
 	'sdk/go/collector/client_test.go'
 
 # 8. Non-PR events always stay full.
 for ev in push schedule workflow_dispatch; do
 	assert_scope "event=${ev} always stays full" \
-		"${ev}" full '[1,2,3,4,5,6,7,8,9,10,11,12]' '' \
+		"${ev}" full "${full_shards}" '' \
 		'go/internal/alpha/a_test.go'
 done
 
 # 9. Deleted package directory fails closed to full.
 assert_scope "deleted package directory fails closed to full" \
-	pull_request full '[1,2,3,4,5,6,7,8,9,10,11,12]' '' \
+	pull_request full "${full_shards}" '' \
 	'go/internal/deletedpkg/removed_test.go'
 
 # 10. Parent traversal path fails closed to full.
 assert_scope "parent traversal path fails closed to full" \
-	pull_request full '[1,2,3,4,5,6,7,8,9,10,11,12]' '' \
+	pull_request full "${full_shards}" '' \
 	'go/internal/alpha/../alpha/a_test.go'
 
 # 11. Empty diff fails closed to full.
 empty_file="${tmp}/empty.txt"
 : >"${empty_file}"
 out="$(bash "${resolver}" --event pull_request --repo-root "${fake_repo}" --changed-files "${empty_file}")"
-if [[ "${out}" == *$'scope=full'* && "${out}" == *$'shards=[1,2,3,4,5,6,7,8,9,10,11,12]'* ]]; then
+if [[ "${out}" == *$'scope=full'* && "${out}" == *"shards=${full_shards}"* ]]; then
 	ok "empty diff fails closed to full"
 else
 	bad "empty diff should fail closed to full, got: ${out}"
@@ -152,7 +157,7 @@ for i in $(seq 1 301); do
 	printf 'go/internal/alpha/f%d_test.go\n' "${i}" >>"${many_file}"
 done
 out="$(bash "${resolver}" --event pull_request --repo-root "${fake_repo}" --changed-files "${many_file}")"
-if [[ "${out}" == *$'scope=full'* && "${out}" == *$'shards=[1,2,3,4,5,6,7,8,9,10,11,12]'* ]]; then
+if [[ "${out}" == *$'scope=full'* && "${out}" == *"shards=${full_shards}"* ]]; then
 	ok ">300 files fails closed to full"
 else
 	bad ">300 files should fail closed to full, got: ${out}"
@@ -183,7 +188,7 @@ fi
 git -C "${git_repo}" checkout -q main
 git -C "${git_repo}" merge -q --no-ff pr-branch -m "merge pr"
 out="$(bash "${resolver}" --event pull_request --repo-root "${git_repo}")"
-if [[ "${out}" == *$'scope=changed-tests'* && "${out}" == *$'shards=[1]'* && "${out}" == *$'packages=./internal/alpha'* ]]; then
+if [[ "${out}" == *$'scope=changed-tests'* && "${out}" == *"shards=${changed_shards}"* && "${out}" == *$'packages=./internal/alpha'* ]]; then
 	ok "real 2-parent merge commit resolves changed-tests scope"
 else
 	bad "real 2-parent merge commit failed to resolve changed-tests, got: ${out}"
@@ -196,7 +201,7 @@ git -C "${git_repo}" commit -q -m "rename prod to test"
 git -C "${git_repo}" checkout -q main
 git -C "${git_repo}" merge -q --no-ff pr-rename-prod -m "merge rename prod"
 out="$(bash "${resolver}" --event pull_request --repo-root "${git_repo}")"
-if [[ "${out}" == *$'scope=full'* && "${out}" == *$'shards=[1,2,3,4,5,6,7,8,9,10,11,12]'* ]]; then
+if [[ "${out}" == *$'scope=full'* && "${out}" == *"shards=${full_shards}"* ]]; then
 	ok "git mv prod.go -> _test.go fails closed to full"
 else
 	bad "git mv prod.go -> _test.go must fail closed to full, got: ${out}"
@@ -214,7 +219,7 @@ git -C "${git_repo}" commit -q -m "move test across pkgs"
 git -C "${git_repo}" checkout -q main
 git -C "${git_repo}" merge -q --no-ff pr-move-test -m "merge move test"
 out="$(bash "${resolver}" --event pull_request --repo-root "${git_repo}")"
-if [[ "${out}" == *$'scope=changed-tests'* && "${out}" == *$'shards=[1]'* && "${out}" == *$'packages=./internal/alpha ./internal/beta'* ]]; then
+if [[ "${out}" == *$'scope=changed-tests'* && "${out}" == *"shards=${changed_shards}"* && "${out}" == *$'packages=./internal/alpha ./internal/beta'* ]]; then
 	ok "git mv _test.go across packages selects both source and destination"
 else
 	bad "git mv _test.go across packages must select both packages, got: ${out}"
@@ -291,12 +296,12 @@ EOF
 	PATH="${bin_dir}:${PATH}" GO_LOG_FILE="${log_file}" \
 		GO_RACE_WEIGHTS_FILE="${weights_stub}" \
 		GITHUB_EVENT_NAME=pull_request GO_RACE_SCOPE=full \
-		SHARD_INDEX=1 SHARD_TOTAL=2 \
+		SHARD_INDEX=1 SHARD_TOTAL=2 SHARD_MODULE=main \
 		bash "${runner}" >/dev/null
 	PATH="${bin_dir}:${PATH}" GO_LOG_FILE="${log_file}" \
 		GO_RACE_WEIGHTS_FILE="${weights_stub}" \
 		GITHUB_EVENT_NAME=pull_request GO_RACE_SCOPE=full \
-		SHARD_INDEX=2 SHARD_TOTAL=2 \
+		SHARD_INDEX=2 SHARD_TOTAL=2 SHARD_MODULE=main \
 		bash "${runner}" >/dev/null
 )
 shard1_line="$(sed -n '1p' "${log_file}")"
@@ -355,7 +360,7 @@ fi
 	cd "${merge_repo}/go"
 	env -u ESHU_PAGINATION_LEDGER_BASE PATH="${env_bin}:${PATH}" LEDGER_BASE_LOG="${env_log}" \
 		GO_RACE_REPO_ROOT="${merge_repo}" GO_RACE_WEIGHTS_FILE="${weights_stub}" \
-		GITHUB_EVENT_NAME=push GO_RACE_SCOPE=full SHARD_INDEX=1 SHARD_TOTAL=1 \
+		GITHUB_EVENT_NAME=push GO_RACE_SCOPE=full SHARD_INDEX=1 SHARD_TOTAL=1 SHARD_MODULE=main \
 		bash "${runner}" >/dev/null
 )
 if [[ -z "$(cat "${env_log}")" ]]; then
@@ -397,14 +402,14 @@ all_pkgs="${tmp}/all-pkgs.txt"
 } | LC_ALL=C sort -u >"${all_pkgs}"
 union_pkgs="${tmp}/union-pkgs.txt"
 : >"${union_pkgs}"
-for idx in 1 2 3 4 5 6 7 8 9 10 11 12; do
-	python3 "${selector}" --weights "${real_weights}" --shard-index "${idx}" --shard-total 12 <"${all_pkgs}" >>"${union_pkgs}"
+for idx in 1 2 3 4 5 6; do
+	python3 "${selector}" --weights "${real_weights}" --shard-index "${idx}" --shard-total 6 <"${all_pkgs}" >>"${union_pkgs}"
 done
 if diff -u "${all_pkgs}" <(LC_ALL=C sort "${union_pkgs}") >/dev/null &&
 	[[ "$(wc -l <"${all_pkgs}")" -eq "$(wc -l <"${union_pkgs}")" ]]; then
-	ok "select-go-race-shard.py forms an exact disjoint partition across all 12 shards"
+	ok "select-go-race-shard.py forms an exact disjoint partition across 6 shards"
 else
-	bad "select-go-race-shard.py partition mismatch across 12 shards"
+	bad "select-go-race-shard.py partition mismatch across 6 shards"
 fi
 
 # Verify heaviest weighted package in specs/baselines/go-race-shard-weights.tsv is separated from second-heaviest.
@@ -413,7 +418,7 @@ top_heavy="$(LC_ALL=C awk -F '\t' '!/^[[:space:]]*#/ && NF==2 { printf "%012.4f\
 heaviest_pkg="$(printf '%s\n' "${top_heavy}" | sed -n '1p' | cut -f2)"
 second_heavy_pkg="$(printf '%s\n' "${top_heavy}" | sed -n '2p' | cut -f2)"
 shard1_real="${tmp}/shard1-real.txt"
-python3 "${selector}" --weights "${real_weights}" --shard-index 1 --shard-total 12 <"${all_pkgs}" >"${shard1_real}"
+python3 "${selector}" --weights "${real_weights}" --shard-index 1 --shard-total 6 <"${all_pkgs}" >"${shard1_real}"
 if [[ -n "${heaviest_pkg}" && -n "${second_heavy_pkg}" ]] &&
 	awk -v want="${heaviest_pkg}" '$0 == want { found = 1 } END { exit !found }' "${shard1_real}" &&
 	! awk -v want="${second_heavy_pkg}" '$0 == want { found = 1 } END { exit !found }' "${shard1_real}"; then
@@ -441,40 +446,40 @@ else
 fi
 
 # 16. Fail closed on invalid shard args, compile-overhead, missing weights path, and malformed/non-finite/duplicate TSV rows.
-if python3 "${selector}" --weights "${real_weights}" --shard-index 13 --shard-total 12 <"${all_pkgs}" >/dev/null 2>&1; then
+if python3 "${selector}" --weights "${real_weights}" --shard-index 7 --shard-total 6 <"${all_pkgs}" >/dev/null 2>&1; then
 	bad "select-go-race-shard.py must reject out-of-range shard-index"
 else
 	ok "select-go-race-shard.py rejects out-of-range shard-index"
 fi
 for bad_ov in -1 nan inf -inf; do
-	if python3 "${selector}" --weights "${real_weights}" --compile-overhead "${bad_ov}" --shard-index 1 --shard-total 12 <"${all_pkgs}" >/dev/null 2>&1; then
+	if python3 "${selector}" --weights "${real_weights}" --compile-overhead "${bad_ov}" --shard-index 1 --shard-total 6 <"${all_pkgs}" >/dev/null 2>&1; then
 		bad "select-go-race-shard.py must reject invalid compile-overhead (${bad_ov})"
 	else
 		ok "select-go-race-shard.py rejects compile-overhead=${bad_ov}"
 	fi
 done
-if python3 "${selector}" --weights "${tmp}/does-not-exist.tsv" --shard-index 1 --shard-total 12 <"${all_pkgs}" >/dev/null 2>&1; then
+if python3 "${selector}" --weights "${tmp}/does-not-exist.tsv" --shard-index 1 --shard-total 6 <"${all_pkgs}" >/dev/null 2>&1; then
 	bad "select-go-race-shard.py must fail closed when explicit --weights file is missing"
 else
 	ok "select-go-race-shard.py fails closed when explicit --weights file is missing"
 fi
 bad_weights="${tmp}/bad-weights.tsv"
 printf 'malformed-line-without-tab\n' >"${bad_weights}"
-if python3 "${selector}" --weights "${bad_weights}" --shard-index 1 --shard-total 12 <"${all_pkgs}" >/dev/null 2>&1; then
+if python3 "${selector}" --weights "${bad_weights}" --shard-index 1 --shard-total 6 <"${all_pkgs}" >/dev/null 2>&1; then
 	bad "select-go-race-shard.py must fail closed on malformed weights TSV"
 else
 	ok "select-go-race-shard.py fails closed on malformed weights TSV"
 fi
 for bad_val in nan inf -inf 0 -5; do
 	printf 'github.com/eshu-hq/eshu/go/internal/a\t%s\n' "${bad_val}" >"${bad_weights}"
-	if python3 "${selector}" --weights "${bad_weights}" --shard-index 1 --shard-total 12 <"${all_pkgs}" >/dev/null 2>&1; then
+	if python3 "${selector}" --weights "${bad_weights}" --shard-index 1 --shard-total 6 <"${all_pkgs}" >/dev/null 2>&1; then
 		bad "select-go-race-shard.py must reject non-finite or non-positive weight (${bad_val})"
 	else
 		ok "select-go-race-shard.py rejects weight=${bad_val}"
 	fi
 done
 printf 'github.com/eshu-hq/eshu/go/internal/a\t10.00\ngithub.com/eshu-hq/eshu/go/internal/a\t20.00\n' >"${bad_weights}"
-if python3 "${selector}" --weights "${bad_weights}" --shard-index 1 --shard-total 12 <"${all_pkgs}" >/dev/null 2>&1; then
+if python3 "${selector}" --weights "${bad_weights}" --shard-index 1 --shard-total 6 <"${all_pkgs}" >/dev/null 2>&1; then
 	bad "select-go-race-shard.py must reject duplicate package weight entries"
 else
 	ok "select-go-race-shard.py rejects duplicate package weight entries"

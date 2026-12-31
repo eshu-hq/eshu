@@ -78,6 +78,7 @@ fi
 
 shard_index="${SHARD_INDEX:?SHARD_INDEX is required in full mode}"
 shard_total="${SHARD_TOTAL:?SHARD_TOTAL is required in full mode}"
+shard_module="${SHARD_MODULE:?SHARD_MODULE (main or tools) is required in full mode}"
 weights_file="${GO_RACE_WEIGHTS_FILE:-${repo_root}/specs/baselines/go-race-shard-weights.tsv}"
 
 run_shard() {
@@ -96,9 +97,23 @@ run_shard() {
 	printf '%s\n' "${shard_pkgs}" | xargs go test -count=1 -race -timeout 900s -p 2
 }
 
-run_shard "go"
-# The nested go/tools module is invisible to `go list ./...` from go/, so
-# full mode must shard and race-test it explicitly from its own directory.
-if [[ -f tools/go.mod ]]; then
+# Each module has its own LPT space: SHARD_INDEX/SHARD_TOTAL partition only the
+# packages of SHARD_MODULE, so the totals must come from the matrix cell, never
+# from the job count. The nested go/tools module is invisible to `go list ./...`
+# from go/, so its shards run from their own directory.
+case "${shard_module}" in
+main)
+	run_shard "go"
+	;;
+tools)
+	if [[ ! -f tools/go.mod ]]; then
+		printf 'go-race: SHARD_MODULE=tools but go/tools module not found from %s\n' "$(pwd)" >&2
+		exit 1
+	fi
 	(cd tools && run_shard "go/tools")
-fi
+	;;
+*)
+	printf 'go-race: unknown SHARD_MODULE %q (want main or tools)\n' "${shard_module}" >&2
+	exit 1
+	;;
+esac

@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
 # Resolve whether test.yml's go-race lane can run in single-runner changed-tests
 # mode (only go/**/*_test.go files changed on a pull_request) or must run the
-# full 12-shard matrix. Fails closed to full on every ambiguity.
+# full matrix of 6 main-module shards plus 2 go/tools shards. Fails closed to
+# full on every ambiguity.
 set -euo pipefail
 
-FULL_SHARDS='[1,2,3,4,5,6,7,8,9,10,11,12]'
+# Each matrix cell carries its own explicit LPT space: `module` selects the Go
+# module, `shard`/`total` are the 1-based shard and shard count inside that
+# module, and `cell` is a unique job number that keeps check names `go-race (N)`.
+# Never derive `total` from strategy.job-total: it counts cells across modules.
+MAIN_SHARDS=6
+TOOLS_SHARDS=2
 MAX_SCOPED_FILES=300
 
 event_name="${GITHUB_EVENT_NAME:-}"
@@ -40,9 +46,24 @@ while [[ $# -gt 0 ]]; do
 	esac
 done
 
+full_cells() {
+	local cell=0 shard sep=''
+	printf '['
+	for ((shard = 1; shard <= MAIN_SHARDS; shard++)); do
+		cell=$((cell + 1))
+		printf '%s{"cell":%d,"module":"main","shard":%d,"total":%d}' "${sep}" "${cell}" "${shard}" "${MAIN_SHARDS}"
+		sep=','
+	done
+	for ((shard = 1; shard <= TOOLS_SHARDS; shard++)); do
+		cell=$((cell + 1))
+		printf '%s{"cell":%d,"module":"tools","shard":%d,"total":%d}' "${sep}" "${cell}" "${shard}" "${TOOLS_SHARDS}"
+	done
+	printf ']'
+}
+
 emit_full() {
 	printf 'scope=full\n'
-	printf 'shards=%s\n' "${FULL_SHARDS}"
+	printf 'shards=%s\n' "$(full_cells)"
 	printf 'packages=\n'
 	exit 0
 }
@@ -146,5 +167,5 @@ if [[ "${#pkgs[@]}" -eq 0 ]]; then
 fi
 
 printf 'scope=changed-tests\n'
-printf 'shards=[1]\n'
+printf 'shards=%s\n' '[{"cell":1,"module":"changed","shard":1,"total":1}]'
 printf 'packages=%s\n' "${pkgs[*]}"

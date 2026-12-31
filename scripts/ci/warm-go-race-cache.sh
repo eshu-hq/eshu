@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deterministically warm the shared `go test -race` GOCACHE on main pushes.
 #
-# Building from a single dedicated warmer avoids the 12-shard save race in
+# Building from a single dedicated warmer avoids the multi-shard save race in
 # test.yml where whichever fast shard finished first locked in an immutable
 # partial cache missing heavy third-party trees (aws-sdk-go-v2, k8s.io/client-go).
 #

@@ -182,7 +182,7 @@ func TestGoBuildCacheWiring(t *testing.T) {
 
 // TestGoRaceCacheWarmParity pins CGO_CFLAGS, runs-on, and gobuildrace primary
 // cache key parity between test.yml (go-race) and maintenance-scheduled.yml so
-// warmed CGo and race artifacts hit cleanly across all 12 shards.
+// warmed CGo and race artifacts hit cleanly across every go-race shard.
 func TestGoRaceCacheWarmParity(t *testing.T) {
 	t.Parallel()
 	type parityJob struct {

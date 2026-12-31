@@ -86,6 +86,10 @@ jobs:
           filters: .github/leaf-go-race-filter.yml
       - name: Verify Go race scope contract
         run: bash scripts/tests/test-resolve-go-race-scope.sh
+      - name: Verify Go race shard module routing
+        run: bash scripts/tests/test-run-go-race-shard-module.sh
+      - name: Verify Go race shard weights and topology
+        run: bash scripts/tests/test-verify-go-race-weights.sh
       - name: Verify Go race cache warmer contract
         run: bash scripts/tests/test-warm-go-race-cache.sh
       - name: Verify GHA cache pruner contracts
@@ -353,12 +357,15 @@ jobs:
   go-race:
     if: ${{ (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['test.yml'], 'go-race'))) && ((github.event_name != 'pull_request' || ((needs.changes.outputs.code == 'true' && needs.changes.outputs.go_race == 'true') || needs.changes.outputs.lockstep == 'true')) && (github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'reuse')) }}
     needs: [changes, pr-plan]
+    # Cell name stays "go-race (N)" (N = matrix.cell) for ci-gates and gate-timing.
+    name: go-race (${{ matrix.cell }})
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.changes.outputs.go_race_shards || '[1,2,3,4,5,6,7,8,9,10,11,12]') }}
+        include: ${{ fromJSON(needs.changes.outputs.go_race_shards || '[{"cell":1,"module":"main","shard":1,"total":6},{"cell":2,"module":"main","shard":2,"total":6},{"cell":3,"module":"main","shard":3,"total":6},{"cell":4,"module":"main","shard":4,"total":6},{"cell":5,"module":"main","shard":5,"total":6},{"cell":6,"module":"main","shard":6,"total":6},{"cell":7,"module":"tools","shard":1,"total":2},{"cell":8,"module":"tools","shard":2,"total":2}]') }}
     runs-on: ubuntu-24.04
-    # Twelve LPT-balanced shards in full mode or 1 shard in changed-tests mode; -timeout 900s bounds hangs.
+    # Full mode: 6 LPT-balanced main-module shards plus 2 go/tools shards, each module with its own explicit
+    # total (never the matrix job count, which spans both modules). Changed-tests mode: 1 cell. -timeout 900s bounds hangs.
     timeout-minutes: 60
     env: {GOCACHE: /tmp/eshu-ci/go-build}
     steps:
@@ -367,7 +374,7 @@ jobs:
         with:
           fetch-depth: 2
       # Restore-only; the warm-go-race-cache job in maintenance-scheduled.yml owns deterministic main-push saves
-      # so 12 shards never race to lock in a partial single-shard cache.
+      # so the shards never race to lock in a partial single-shard cache.
       - name: Restore Go build cache
         id: gobuildrace-cache
         uses: actions/cache/restore@v6
@@ -406,11 +413,12 @@ jobs:
         run: scripts/ci/install-apt-packages.sh ripgrep
         env:
           GH_TOKEN: ${{ github.token }}
-      - name: Run Go tests with race detector (shard ${{ matrix.shard }}/${{ strategy.job-total }})
+      - name: Run Go tests with race detector (${{ matrix.module }} shard ${{ matrix.shard }}/${{ matrix.total }})
         working-directory: go
         env:
           SHARD_INDEX: ${{ matrix.shard }}
-          SHARD_TOTAL: ${{ strategy.job-total }}
+          SHARD_TOTAL: ${{ matrix.total }}
+          SHARD_MODULE: ${{ matrix.module }}
           GO_RACE_SCOPE: ${{ needs.changes.outputs.go_race_scope }}
           GO_RACE_PACKAGES: ${{ needs.changes.outputs.go_race_packages }}
           ESHU_DEPLOY_CHECKOUT: ${{ github.workspace }}/eshu-deploy
