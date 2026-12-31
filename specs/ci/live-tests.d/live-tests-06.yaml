@@ -165,7 +165,7 @@ tests:
   - file: go/internal/storage/postgres/facts/reader/plan_live_test.go
     tag: ~
     class: verified_scheduled
-    reason: "#13745 postgres-scheduled facts_reader group; live PostgreSQL EXPLAIN (ANALYZE, BUFFERS) proof that active, base, and scope reads prune to one domain_family leaf with no Seq Scan or Sort, plus a 10-generation SubPlan versus LATERAL comparison"
+    reason: "#13745 postgres-scheduled facts_reader group; live PostgreSQL EXPLAIN (ANALYZE, BUFFERS) proof that active and scope reads prune to one domain_family leaf with no Seq Scan or Sort, base reads prune to one leaf with no Seq Scan, plus a 10-generation SubPlan versus LATERAL comparison"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/supply_chain_impact_winners_full_sweep_advisory_defer_live_test.go
     tag: ~
