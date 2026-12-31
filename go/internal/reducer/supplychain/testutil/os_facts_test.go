@@ -133,3 +133,18 @@ func TestFixturePathResolvesCoreTestdata(t *testing.T) {
 		t.Fatal("fixture load through coreTestdataPath returned nothing")
 	}
 }
+
+func TestGoldenCassetteScopeIDsLoadNonEmptyEnvelopes(t *testing.T) {
+	t.Parallel()
+
+	scopeIDs := GoldenCassetteScopeIDs()
+	if len(scopeIDs) == 0 {
+		t.Fatal("GoldenCassetteScopeIDs returned empty slice")
+	}
+	for _, scopeID := range scopeIDs {
+		envs := LoadGoldenCassetteScopeEnvelopes(t, scopeID)
+		if len(envs) == 0 {
+			t.Fatalf("LoadGoldenCassetteScopeEnvelopes(%q) returned no envelopes", scopeID)
+		}
+	}
+}

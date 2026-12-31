@@ -123,3 +123,15 @@ func TestDocsSetGoGenerateDirectivePointsToExistingScript(t *testing.T) {
 		t.Fatalf("go:generate target %q missing: %v", target, err)
 	}
 }
+
+func TestDocsSetSkipsGateUsesConsolidatedCIWorkflow(t *testing.T) {
+	t.Parallel()
+
+	docsOnly := []string{"docs/public/synthetic-guide.md"}
+	if !dorny.DocsSetSkipsGate("ci.yml", "go-core", docsOnly) {
+		t.Fatal("DocsSetSkipsGate(ci.yml, go-core, docs-only) = false, want true")
+	}
+	if dorny.DocsSetSkipsGate("test.yml", "go-core", docsOnly) {
+		t.Fatal("DocsSetSkipsGate(test.yml, go-core, docs-only) = true, want false after workflow consolidation")
+	}
+}
