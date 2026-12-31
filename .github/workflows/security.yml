@@ -1,0 +1,364 @@
+name: Security
+run-name: "${{ github.event_name == 'workflow_run' && format('Security: triggered by {0} @ {1}', github.event.workflow_run.head_branch, github.event.workflow_run.head_sha) || ' ' }}"
+on:
+  workflow_call:
+    inputs:
+      plan_jobs:
+        required: true
+        type: string
+      plan_gates:
+        required: true
+        type: string
+      plan_mode:
+        required: true
+        type: string
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_run:
+    workflows: ["Docker Publish"]
+    types: [completed]
+concurrency:
+  group: ci-leaf-security-${{ github.event_name }}-${{ github.event.workflow_run.head_sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+permissions:
+  contents: read
+
+# #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
+# bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/common/cgo-cflags.sh.
+env:
+  CGO_CFLAGS: "-O2 -g -std=gnu17"
+
+jobs:
+  changes:
+    if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'changes')) && (github.event_name != 'workflow_run') }}
+    name: Detect code changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+      lockstep: ${{ steps.lockstep.outputs.lockstep }}
+      go_security: ${{ steps.go_security.outputs.go_security }}
+      go_gosec: ${{ steps.go_security.outputs.go_security == 'true' && steps.non_test.outputs.non_test == 'true' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Filter changed paths
+        id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: 'every'
+          # Shared single-source filter (#10980): the `code` block lived
+          # inline in three workflows and drifted (#5818). It is generated
+          # from specs/baselines/ci-docs-set-patterns.txt into
+          # .github/leaf-code-filter.yml; edit the specs, then regenerate.
+          filters: .github/leaf-code-filter.yml
+
+      - name: Filter lockstep test inputs
+        id: lockstep
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          # Unlike `code` above, this filter is all positives (the manifest-derived
+          # lockstep list), so it needs the default `some` quantifier: a PR touching
+          # ANY listed input must run the code-gated lanes. `every` would require a
+          # file to match all entries at once and select nothing.
+          predicate-quantifier: 'some'
+          # Shared single-source filter (#10980): the manifest-derived
+          # `lockstep` list lived inline in three workflows. It is generated
+          # from specs/baselines/ci-docs-lockstep-paths.txt into
+          # .github/leaf-lockstep-filter.yml; edit the manifest, then regenerate.
+          filters: .github/leaf-lockstep-filter.yml
+
+      - name: Filter Go security scanner inputs
+        id: go_security
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: 'some'
+          filters: |
+            go_security:
+              - 'go/**'
+              - '.github/workflows/security.yml'
+              - 'scripts/dev/precommit-go.sh'
+              - 'scripts/lib/common/go-toolchain.sh'
+              - 'scripts/lib/common/precommit-go-filecap.sh'
+              - 'scripts/lib/common/cgo-cflags.sh'
+              - 'scripts/lib/common/precommit-go-gosec.sh'
+              - 'scripts/lib/common/precommit-go-govulncheck.sh'
+              - 'scripts/lib/common/gosec-json-to-sarif.py'
+              - 'scripts/tests/test-gosec-json-to-sarif.py'
+              - 'scripts/lib/common/ci-gates-resolved-fixtures.sh'
+              - 'scripts/tests/test-precommit-go-gosec.sh'
+              - 'scripts/tests/test-precommit-go-toolchain-isolation.sh'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - 'scripts/ci/go-install-retry.sh'
+              - 'scripts/ci/govulncheck-replace-recheck.sh'
+              - 'scripts/ci/run-scan-with-tee.sh'
+              - 'scripts/tests/test-govulncheck-replace-recheck.sh'
+
+      # gosec (without -tests) excludes go/**/*_test.go by design (#8341).
+      # govulncheck stays on go_security because govulncheck-replace-recheck.sh
+      # runs advisory regression tests matching Test*GO<YYYY><NNNN> in go/**/*_test.go.
+      - name: Filter non-test files for gosec
+        id: non_test
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: 'every'
+          filters: |
+            non_test:
+              - '**'
+              - '!go/**/*_test.go'
+  trivy-fs:
+    if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'trivy-fs')) && (github.event_name != 'workflow_run') }}
+    name: Trivy filesystem scan (vuln + secret + config)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Read trivy skip-dirs from scripts/lib/common/trivy-skip-dirs.sh
+        id: skipdirs
+        shell: bash
+        run: |
+          source scripts/lib/common/trivy-skip-dirs.sh
+          dirs="$(trivy_skip_dirs_csv .)"
+          echo "dirs=${dirs}" >> "${GITHUB_OUTPUT}"
+      - name: Run Trivy filesystem scan (vuln + secret + config)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: CRITICAL,HIGH
+          limit-severities-for-sarif: true
+          exit-code: "1"
+          ignore-unfixed: true
+          format: sarif
+          output: trivy-fs.sarif
+          skip-dirs: ${{ steps.skipdirs.outputs.dirs }}
+      - name: Upload Trivy fs SARIF to GitHub Security tab
+        if: ${{ always() }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: trivy-fs.sarif
+          category: trivy-fs
+  # #10074 scope decision, extended by #12080 and #12464: this job scans the
+  # root image (ghcr.io/eshu-hq/eshu), published by docker-publish.yml with
+  # per-commit tags the resolver can follow from the triggering Publish Image
+  # run. It does not scan every image this
+  # repo publishes from a CI lane. Recorded exclusion by name: the
+  # publish-ci-service-mirrors job in docker-publish.yml publishes
+  # exactly four byte-identical, digest-verified upstream copies,
+  # ghcr.io/eshu-hq/ci-postgres-alpine, ci-postgres-bookworm,
+  # ci-neo4j-community, and ci-mirror-golang
+  # (scripts/dev/publish-ci-image-mirrors.sh publish; its verify-public
+  # mode and the verify-public-ci-service-mirrors job check the same
+  # four by digest). They are not built here, so they are not scanned
+  # here. The other five ghcr.io/eshu-hq/ci-mirror-* copies (neo4j, xx,
+  # alpine, buildkit, ubuntu) are not published by that job; they are
+  # likewise byte-identical, digest-verified upstream copies, refreshed
+  # by the manual scripts/ci/mirror-images.sh procedure
+  # (docs/internal/ci-images.md, "Refresh and proof"), and are likewise
+  # not scanned here. The document/media seed images are published from
+  # the standalone satellite repositories
+  # (eshu-hq/eshu-collector-document-import and
+  # eshu-hq/eshu-collector-media-import), with per-platform digests
+  # pinned host-side in the satellite seed pin registry. None has a
+  # per-commit CI tag from a Publish Image run for
+  # scripts/ci/resolve-image-scan-ref.sh to follow, so they are not
+  # scanned here. Images published from sibling repos are outside this
+  # job's scope.
+  trivy-image:
+    if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'trivy-image')) && (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')) }}
+    # Literal display name (not a ${{ matrix.* }} expression): the
+    # gate-registry validator only accepts literal or key names, and
+    # GitHub appends every matrix value per leg (e.g. "Trivy image scan
+    # (eshu, eshu-hq/eshu, auto)").
+    # Only main-health prefix-matches those cells (ci-gates await
+    # resolves only blocking gates and matches check names exactly, so
+    # this advisory gate is never awaited), so this umbrella name must
+    # stay a literal prefix of every cell check name.
+    name: Trivy image scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: eshu
+            repository: ${{ github.repository }}
+            tag_style: auto
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check out trusted default-branch policy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Resolve image reference from triggering workflow_run
+        id: image
+        env:
+          TRIGGER_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          TRIGGER_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          REPOSITORY: ${{ matrix.repository }}
+          TAG_STYLE: ${{ matrix.tag_style }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/ci/resolve-image-scan-ref.sh
+      - name: Run Trivy image scan
+        if: ${{ steps.image.outputs.skip != 'true' }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ steps.image.outputs.ref }}
+          severity: CRITICAL,HIGH
+          limit-severities-for-sarif: true
+          exit-code: "1"
+          ignore-unfixed: true
+          format: sarif
+          output: trivy-image-${{ matrix.image }}.sarif
+      - name: Upload Trivy image SARIF to GitHub Security tab
+        if: ${{ always() && steps.image.outputs.skip != 'true' && steps.image.outcome == 'success' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: trivy-image-${{ matrix.image }}.sarif
+          category: trivy-image-${{ matrix.image }}
+  govulncheck:
+    if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'govulncheck')) && (github.event_name != 'workflow_run' && (github.event_name != 'pull_request' || ((needs.changes.outputs.code == 'true' || needs.changes.outputs.lockstep == 'true') && needs.changes.outputs.go_security == 'true'))) }}
+    name: govulncheck (Go vulnerability database)
+    runs-on: ubuntu-24.04
+    # 30, not 20: the replaced-module re-check below compiles and runs the
+    # advisory regression tests twice on a cold Go build cache (#10212).
+    timeout-minutes: 30
+    needs: [changes]
+    permissions:
+      contents: read
+      security-events: write
+    env: {GOCACHE: /tmp/eshu-ci/go-build}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Restore Go build cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/eshu-ci/go-build
+          key: ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}-
+            ${{ runner.os }}-${{ runner.arch }}-gobuild-
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+      - name: Pre-warm Go modules
+        run: |
+          scripts/ci/go-mod-download-retry.sh
+          scripts/ci/go-mod-download-retry.sh go/tools
+      - name: Install govulncheck (@latest)
+        run: scripts/ci/go-install-retry.sh golang.org/x/vuln/cmd/govulncheck@latest
+      - name: Run govulncheck on every Go package
+        working-directory: go
+        run: |
+          set -euo pipefail
+          ../scripts/ci/run-scan-with-tee.sh govulncheck govulncheck.out \
+            'govulncheck: vulnerabilities found, see govulncheck.out above\n' \
+            -- govulncheck -scan package ./...
+      # govulncheck looks advisories up by the replacement module path, so a
+      # go.mod replace turns the scan above green whether or not the fork fixes
+      # anything. This step re-checks every replaced module against the
+      # upstream module and version go.mod requires (#10212, GO-2026-6909).
+      # govulncheck is installed at @latest above, so the script fails closed
+      # when the query output lacks the expected config envelope instead of
+      # reading a changed schema as "no advisory".
+      - name: Run govulncheck on go/tools packages
+        working-directory: go/tools
+        run: |
+          set -euo pipefail
+          ../../scripts/ci/run-scan-with-tee.sh govulncheck govulncheck-tools.out \
+            'govulncheck: vulnerabilities found, see govulncheck-tools.out above\n' \
+            -- govulncheck -scan package ./...
+      - name: Re-check replaced modules against upstream advisories
+        run: |
+          scripts/ci/govulncheck-replace-recheck.sh go
+          scripts/ci/govulncheck-replace-recheck.sh go/tools
+      - name: Upload govulncheck output as workflow artifact
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: govulncheck-output
+          path: |
+            go/govulncheck.out
+            go/tools/govulncheck-tools.out
+          if-no-files-found: ignore
+  gosec:
+    if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'gosec')) && (github.event_name != 'workflow_run' && (github.event_name != 'pull_request' || ((needs.changes.outputs.code == 'true' || needs.changes.outputs.lockstep == 'true') && needs.changes.outputs.go_gosec == 'true'))) }}
+    name: gosec (Go static analysis)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    needs: [changes]
+    permissions:
+      contents: read
+      security-events: write
+    env: {GOCACHE: /tmp/eshu-ci/go-build}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Restore Go build cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/eshu-ci/go-build
+          key: ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}-
+            ${{ runner.os }}-${{ runner.arch }}-gobuild-
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+      - name: Install gosec (pinned)
+        run: scripts/ci/go-install-retry.sh github.com/securego/gosec/v2/cmd/gosec@v2.31.0
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # Single fail-closed gosec pass over explicit `go list` package dirs:
+      # asserts Stats.files == expected, Golang errors == 0, and Issues == 0,
+      # and converts the authoritative JSON report to SARIF 2.1.0 for GitHub
+      # Code Scanning before exiting non-zero on findings.
+      - name: Run fail-closed gosec gate (explicit package dirs + SARIF)
+        env:
+          GOSEC_SARIF_OUT: go/gosec.sarif
+        run: bash scripts/dev/precommit-go.sh gosec-all
+      - name: Upload gosec SARIF to GitHub Security tab
+        if: ${{ always() && hashFiles('go/gosec.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: go/gosec.sarif
+          category: gosec

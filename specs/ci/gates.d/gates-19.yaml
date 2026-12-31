@@ -16,8 +16,7 @@ gates:
       - "scripts/tests/test-verify-parser-fuzz-coverage.sh"
       - "scripts/baselines/parser-fuzz-baseline.txt"
       - "scripts/tests/testdata/run-go-fuzz-ast-census.go"
-      - ".github/workflows/go-quality.yml"
-      - "specs/ci/pr-workflows.d/go-quality.yml"
+      - ".github/workflows/ci.yml"
       # A new Fuzz target lands in a test file; the self-test's census must
       # prove discovery finds it on the pull request that adds it.
       - "go/**/*_test.go"
@@ -25,7 +24,7 @@ gates:
       command: "bash scripts/tests/test-run-go-fuzz.sh"
       test_command: ""
     ci:
-      workflow: go-quality.yml
+      workflow: ci.yml
       job: "Go fuzz runner self-test"
     requirements:
       - go
@@ -42,10 +41,9 @@ gates:
       - "go/**"
       - "scripts/ci/run-go-fuzz.sh"
       - "scripts/ci/go-mod-download-retry.sh"
-      - ".github/workflows/go-quality.yml"
-      - "specs/ci/pr-workflows.d/go-quality.yml"
+      - ".github/workflows/ci.yml"
     ci:
-      workflow: go-quality.yml
+      workflow: ci.yml
       job: "Go fuzz"
     requirements:
       - go
@@ -154,13 +152,13 @@ gates:
       - "go/internal/storage/postgres/queue/reducer/narrow_bound.go"
       - "go/internal/storage/postgres/queue/projector/admission_budget.go"
       - "specs/queue-contract-coverage.v1.yaml"
-      - ".github/workflows/formal-tlc.yml"
-      - "specs/ci/pr-workflows.d/formal-tlc.yml"
+      - ".github/workflows/postgres-and-concurrency.yml"
+      - "specs/ci/pr-workflows.d/postgres-and-concurrency.yml"
     local:
       command: "bash scripts/verify/formal-specs.sh"
       test_command: ""
     ci:
-      workflow: formal-tlc.yml
+      workflow: postgres-and-concurrency.yml
       job: "Formal TLC model check"
     requirements:
       - network
@@ -185,13 +183,13 @@ gates:
       - "scripts/tests/test-tla-trace-convert.sh"
       - "scripts/tests/test-verify-formal-specs.sh"
       - "scripts/ci/install-tla-toolchain.sh"
-      - ".github/workflows/formal-tlc.yml"
-      - "specs/ci/pr-workflows.d/formal-tlc.yml"
+      - ".github/workflows/postgres-and-concurrency.yml"
+      - "specs/ci/pr-workflows.d/postgres-and-concurrency.yml"
     local:
       command: "bash scripts/tests/test-verify-formal-specs.sh"
       test_command: ""
     ci:
-      workflow: formal-tlc.yml
+      workflow: postgres-and-concurrency.yml
       job: "Formal TLC gate self-test"
     requirements:
       - network

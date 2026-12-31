@@ -17,7 +17,7 @@ import (
 func TestLiveBackendAggregateWiring(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..", "..", "..")
-	workflow, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "live-backend-tests.yml"))
+	workflow, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "postgres-and-concurrency.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}

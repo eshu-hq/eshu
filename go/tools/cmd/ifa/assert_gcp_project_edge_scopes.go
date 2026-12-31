@@ -14,8 +14,8 @@ import (
 )
 
 // supplyChainDemoProjectEdgeCount is the supported GCP relationship count
-// produced from testdata/cassettes/gcpcloud/supply-chain-demo.json. The
-// cassette also contains one partial relationship fact that is not materialized.
+// expected for the supply-chain-demo-project scope (excluding its one partial
+// relationship fact that is not materialized).
 const supplyChainDemoProjectEdgeCount = 123
 
 var openAssertGCPProjectEdgeScopesReader = func(ctx context.Context) (graphdump.Reader, func(), error) {

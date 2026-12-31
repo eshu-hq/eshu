@@ -36,7 +36,7 @@ func validateNeo4jLockstep(tierRef, gateRef, composeRef string) error {
 		label, ref string
 	}{
 		{"replay tier scripts/verify/replay-tier.sh", tierRef},
-		{".github/workflows/golden-corpus-gate.yml", gateRef},
+		{".github/workflows/e2e-integration.yml", gateRef},
 		{"compose/docker-compose.neo4j.yml default", composeRef},
 	}
 	var digest string
@@ -89,8 +89,8 @@ func TestNeo4jReplayTierMatchesComposeAndGoldenCorpusGate(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	gateWorkflow := readRepositoryFile(t, "../../../..", ".github/workflows/golden-corpus-gate.yml")
-	gateRef, err := extractNeo4jPin(".github/workflows/golden-corpus-gate.yml", gateWorkflow, gateNeo4jImagePattern)
+	gateWorkflow := readRepositoryFile(t, "../../../..", ".github/workflows/e2e-integration.yml")
+	gateRef, err := extractNeo4jPin(".github/workflows/e2e-integration.yml", gateWorkflow, gateNeo4jImagePattern)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestNeo4jLockstepRejectsPerturbedPin(t *testing.T) {
 	}
 
 	tierDoc := readRepositoryFile(t, "../../../..", "scripts/verify/replay-tier.sh")
-	gateDoc := readRepositoryFile(t, "../../../..", ".github/workflows/golden-corpus-gate.yml")
+	gateDoc := readRepositoryFile(t, "../../../..", ".github/workflows/e2e-integration.yml")
 	t.Run("real document parser mutants", func(t *testing.T) {
 		t.Parallel()
 		liveTier, err := extractNeo4jPin("tier", tierDoc, tierNeo4jImagePattern)

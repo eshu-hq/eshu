@@ -49,7 +49,7 @@ const hex64 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 // it passes when a snapshot loses its response_digest key altogether. The
 // collector-recorded vulnerability cassette must carry the key on every
 // vulnerability.source_snapshot, so presence is asserted here, not just
-// shape. Other cassettes (supply-chain-demo, advisorygroup) are hand-written
+// shape. Other cassettes (such as advisorygroup) are hand-written
 // and legitimately omit the field, so this holds only the recorded one.
 const recordedVulnerabilityCassette = "../../../../testdata/cassettes/vulnerabilityintelligence/vuln-collector-nvd.json"
 

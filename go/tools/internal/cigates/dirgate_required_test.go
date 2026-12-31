@@ -44,12 +44,12 @@ func TestDirgateIsRequiredOnEveryPullRequest(t *testing.T) {
 		}
 		found := false
 		for _, gate := range required {
-			if gate.Workflow == "test.yml" && gate.Job == "dirgate" && slices.Contains(gate.GateIDs, "go-dir-gate") {
+			if gate.Workflow == "ci.yml" && gate.Job == "dirgate" && slices.Contains(gate.GateIDs, "go-dir-gate") {
 				found = true
 			}
 		}
 		if !found {
-			t.Errorf("a change to %s does not require go-dir-gate on the dirgate job of test.yml", path)
+			t.Errorf("a change to %s does not require go-dir-gate on the dirgate job of ci.yml", path)
 		}
 	}
 }
@@ -66,18 +66,18 @@ func TestDirgateStaysSelectedInCISmokeMode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load(specs/ci-gates.v1.yaml): %v", err)
 	}
-	raw, err := os.ReadFile(filepath.Join(repoRoot, ".github", "workflows", "test.yml"))
+	raw, err := os.ReadFile(filepath.Join(repoRoot, ".github", "workflows", "ci.yml"))
 	if err != nil {
-		t.Fatalf("ReadFile(test.yml): %v", err)
+		t.Fatalf("ReadFile(ci.yml): %v", err)
 	}
-	testDef, ok, err := cigates.ParsePRWorkflowDefinition("test.yml", raw)
+	testDef, ok, err := cigates.ParsePRWorkflowDefinition("ci.yml", raw)
 	if err != nil || !ok {
 		t.Fatalf("ParsePRWorkflowDefinition(test.yml): ok=%v err=%v", ok, err)
 	}
 	defs := []manifest.PRWorkflowDefinition{testDef}
 	for _, path := range []string{"docs/a.md", "go/internal/telemetry/x.go"} {
 		ids, err := cigates.SelectPRGateIDs(reg, defs, []string{path}, false, "smoke", map[string][]string{
-			"test.yml": {"dirgate"},
+			"ci.yml": {"dirgate"},
 		})
 		if err != nil {
 			t.Fatalf("SelectPRGateIDs(%s, smoke): %v", path, err)

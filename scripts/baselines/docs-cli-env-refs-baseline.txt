@@ -19,7 +19,6 @@ env reference/environment-variables.md ESHU_COMMIT_WORKERS,ESHU_CONFLUENCE_API_T
 env reference/http-api/ask.md ESHU_ASK_ENABLED,ESHU_ASK_MAX_ITERATIONS,ESHU_ASK_MAX_TOOL_CALLS_PER_TURN
 env reference/http-api/dashboard-sessions.md ESHU_SAML_PROVIDERS_JSON
 env reference/http-api/status-admin.md ESHU_PROMETHEUS_METRICS_ENABLED
-env reference/local-testing/golden-corpus-gate.md ESHU_LIVE_GATE_LOCK_DIR,ESHU_SKIP_LIVE_GATE_LOCK
 env reference/mcp-tool-contract-matrix.md ESHU_ASK_ENABLED
 env reference/reducer-claim-latency-gate.md ESHU_REDUCER_CLAIM_BENCH_DSN
 env reference/security-intelligence.md ESHU_SCANNER_WORKER_CPU_MILLIS,ESHU_SCANNER_WORKER_MAX_FACTS,ESHU_SCANNER_WORKER_MAX_FILES,ESHU_SCANNER_WORKER_MAX_INPUT_BYTES,ESHU_SCANNER_WORKER_MEMORY_BYTES,ESHU_SCANNER_WORKER_TIMEOUT

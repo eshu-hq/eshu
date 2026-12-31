@@ -50,7 +50,7 @@ flowchart LR
 - [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) — the GA Go modules: 9 in total (`github.com/eshu-hq/eshu-sdk/apicontract`, `collector`, `factschema`, `otel`, `parsercontract`, `runtimecontract`, `terraformschema`, `wirecontract`, and `workflowv1`) that collectors and the other repos build on.
 - [eshu-console](https://github.com/eshu-hq/eshu-console) — the Eshu Console web app: the browser interface operators use to explore the graph, findings, and capability matrix through the read API.
 - [eshu-website](https://github.com/eshu-hq/eshu-website) — the public `geteshu.com` marketing website.
-- [eshu-e2e](https://github.com/eshu-hq/eshu-e2e) — the end-to-end test suites that exercise authentication, MCP, and the Console against a full stack.
+- [eshu-e2e](https://github.com/eshu-hq/eshu-e2e) — the out-of-tree end-to-end test suites that exercise authentication, MCP identity, and the Console against a full stack (core pipeline integration checks run in-tree via `go/tools/cmd/eshu-e2e`).
 - [eshu-local](https://github.com/eshu-hq/eshu-local) — the standalone companion binary for workspace-local SQLite code indexing, hooks, and stdio MCP without Docker (invoked directly or via `eshu local` in `eshu-cli`).
 
 ## Runtime services and workers

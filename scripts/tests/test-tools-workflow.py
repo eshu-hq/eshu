@@ -9,7 +9,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-WORKFLOW = ROOT / ".github/workflows/static-contract-gates.yml"
+WORKFLOW = ROOT / ".github/workflows/ci.yml"
 LEDGER = ROOT / "specs/ci/images.v1.json"
 RECIPE = ROOT / "scripts/ci/tools.Dockerfile"
 
@@ -26,14 +26,15 @@ def workflow() -> dict[str, object]:
 # The ledger repin checklist is: these 6 container sites + ledger digest +
 # test hardcode + per-platform inventories.
 NEW_PIN_WORKFLOWS = (
-    "maintenance-scheduled.yml",
-    "contracts.yml",
+    "maintenance.yml",
+    "ci.yml",
 )
 
 NEW_PIN_JOBS = {
-    "maintenance-scheduled.yml#tagged-builds",
-    "contracts.yml#ci-gate-registry-test",
-    "contracts.yml#ci-gate-registry",
+    "maintenance.yml#tagged-builds",
+    "ci.yml#gate",
+    "ci.yml#ci-gate-registry-test",
+    "ci.yml#ci-gate-registry",
 }
 
 
@@ -106,9 +107,9 @@ class ToolsWorkflowTest(unittest.TestCase):
         self.assertFalse(any("install-apt-packages.sh" in run for run in runs))
 
     def test_single_serial_product_contract_job(self) -> None:
-        """static-contract-gates.yml runs product contracts serially in one job."""
+        """ci.yml runs product contracts serially in the gate job."""
         wf = workflow()
-        self.assertEqual(list(wf["jobs"].keys()), ["gate"])
+        self.assertIn("gate", wf["jobs"])
         gate = wf["jobs"]["gate"]
         self.assertEqual(gate["name"], "Product Contract Gates")
         runs = "\n".join(step.get("run", "") for step in gate["steps"])

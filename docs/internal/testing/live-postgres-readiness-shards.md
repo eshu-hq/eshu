@@ -397,7 +397,7 @@ recorded in `ci-go-build-cache.md` (#9598).
 A pooled refit PR must meet these gates:
 
 - Declare the pool before the fit: every green `main` push run of
-  `live-postgres.yml` in one cache era with one runner profile, at
+  `postgres-and-concurrency.yml` in one cache era with one runner profile, at
   any inventory, six- or eight-shard, in run-ID order. The minimum is
   4 runs, there is no maximum, and no run is skipped for its outcome. If the
   pool fails the cold fit, do not re-select runs; take the failure to the

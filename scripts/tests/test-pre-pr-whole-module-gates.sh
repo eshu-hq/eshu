@@ -107,8 +107,8 @@ canonical_mini_repo="$(git -C "${mini_repo}" rev-parse --show-toplevel)"
 mkdir -p "${mini_repo}/scripts/dev" "${mini_repo}/scripts/lib/common" "${mini_repo}/.github/workflows"
 cp "${precommit_script}" "${mini_repo}/scripts/dev/precommit-go.sh"
 cp "${repo_root}/scripts/lib/common/precommit-go-filecap.sh" "${repo_root}/scripts/lib/common/go-toolchain.sh" "${repo_root}/scripts/lib/common/cgo-cflags.sh" "${repo_root}/scripts/lib/common/precommit-go-plugins.sh" "${mini_repo}/scripts/lib/common/"
-printf '%s\n' 'run: scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.0' > "${mini_repo}/.github/workflows/test.yml"
-printf '%s\n' 'run: scripts/ci/go-install-retry.sh github.com/securego/gosec/v2/cmd/gosec@v2.27.1' > "${mini_repo}/.github/workflows/security-scan.yml"
+printf '%s\n' 'run: scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.0' > "${mini_repo}/.github/workflows/ci.yml"
+printf '%s\n' 'run: scripts/ci/go-install-retry.sh github.com/securego/gosec/v2/cmd/gosec@v2.27.1' > "${mini_repo}/.github/workflows/security.yml"
 git -C "${mini_repo}" add scripts .github
 git -C "${mini_repo}" -c user.name=cache-test -c user.email=cache-test@example.invalid commit -qm init
 git -C "${mini_repo}" worktree add --detach -q "${linked_worktree}" HEAD
@@ -489,7 +489,7 @@ root = Path(sys.argv[1])
 sys.path.insert(0, str(root / "scripts/lib"))
 from replay_tier_routes import _prepr_selector
 sel = _prepr_selector((root / "scripts/dev/pre-pr.sh").read_text())
-assert sel.match(".github/workflows/golden-corpus-gate.yml")
+assert sel.match(".github/workflows/e2e-integration.yml")
 assert not sel.match("go/internal/query/foo.go")  # #13261: retired
 EOF
 rg -q 'go/go\\\.\(mod\|sum\)\$' "${script}" || fail "golden-corpus selector missing go/go.(mod|sum)"

@@ -72,9 +72,9 @@ requests. The first updates the script, its test, the crane stub, and the
 table; publish and verify from the merged `main` commit. The second, opened
 only after the public check passes, updates `specs/ci/images.v1.json` and every
 consumer pin. Consumers also pin the server version
-(`scripts/lib/ifa_scheduled_manifest.py`,
+(`go/tools/internal/conformance/runner/`,
 `scripts/lib/postgres_scheduled_manifest.py`) and the workflow hash in
-`scripts/lib/ifa_scheduled_events.py`; a search for the old digest does not
+`go/tools/internal/conformance/runner/`; a search for the old digest does not
 find all of them. Package cleanup requires a separate reviewed
 retention decision. Do not substitute a moving Docker Hub tag, an unbounded
 workflow input, or a cache-only registry reference for the verified GHCR digest.

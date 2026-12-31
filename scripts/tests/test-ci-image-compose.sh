@@ -158,27 +158,4 @@ if (
     exit 1
 fi
 eshu_ci_compose_cleanup
-# The golden gate's order is: lock, preflight, exports, a call behind a variable
-# prefix. Run the gate's own libraries in that order with the real wrapper, in a
-# script of its own so that set -e is real (a || list would switch it off).
-# The script is scripts/tests/test-ci-image-compose-golden-order.sh.
-unset ESHU_CI_COMPOSE_OVERLAY ESHU_CI_COMPOSE_SIGNATURE
-: >"${test_dir}/calls"
-repo_root="${repo_root}" TEST_HOME="${test_dir}/home" bash "${repo_root}/scripts/tests/test-ci-image-compose-golden-order.sh" \
-    >"${test_dir}/golden-order.out" 2>&1 || {
-    echo "the golden gate order (preflight, exports, prefixed up) must run through the wrapper" >&2
-    cat "${test_dir}/golden-order.out" >&2
-    exit 1
-}
-rg --quiet -e ' up -d nornicdb postgres$' -e ' up -d nornicdb postgres ' "${test_dir}/calls" || {
-    echo "the golden gate order must reach the wrapped up call" >&2
-    exit 1
-}
-# The gate shell must hold no prepared overlay: later libraries export Compose
-# variables (Ask source, metrics source) after the first call.
-if rg --quiet -e 'eshu_ci_compose_prepare' "${repo_root}/scripts/verify/golden-corpus-gate.sh" \
-    "${repo_root}"/scripts/lib/golden/corpus-*.sh; then
-    echo "the golden gate must not prepare an overlay in its own shell" >&2
-    exit 1
-fi
 echo "test-ci-image-compose: PASS"

@@ -220,7 +220,7 @@ for name in FuzzComment FuzzMultiline; do
 done
 
 # --- the workflow validates fuzz_time before GITHUB_ENV ------------------------
-workflow="${repo_root}/.github/workflows/go-quality.yml"
+workflow="${repo_root}/.github/workflows/ci.yml"
 scope="${work}/scope.sh"
 awk '
 	/^      - name: Choose fuzz scope$/ { step = 1; next }
@@ -254,8 +254,8 @@ done
 # --- a push never cancels the scheduled run ------------------------------------
 # Push cancels in progress, and push and schedule share refs/heads/main.
 # shellcheck disable=SC2016 # GitHub expressions, not to be expanded.
-rg -qxF '  group: ci-leaf-go-quality-${{ github.event_name }}-${{ github.ref }}' "${workflow}" ||
-	fail "go-quality.yml concurrency group does not separate events, so a push cancels the nightly run"
+rg -qxF '  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}' "${workflow}" ||
+	fail "ci.yml concurrency group does not separate events, so a push cancels the nightly run"
 
 # --- real repository: discovery equals an independent Go AST census --------
 # Run scripts/tests/testdata/run-go-fuzz-ast-census.go (stdlib go/parser + go/ast,

@@ -122,8 +122,7 @@ func digestFieldSegment(location string) string {
 // (as digestFieldSegment or hashesMapAlgorithm yields it) follows the naming
 // convention that makes a field a digest on its own: "digest", a "_digest"
 // or "_digests" suffix, or "digest_or_version". The plural suffix covers
-// sbomattestation's subject_digests array
-// (testdata/cassettes/sbomattestation/supply-chain-demo.json); without it,
+// sbomattestation's subject_digests array; without it,
 // digestFieldSegment reduces "...subject_digests[0]" to "subject_digests",
 // which does not end in "_digest" (singular), so isDigestField never counted
 // or checked those values at all. Bare "digests" is deliberately still not
@@ -166,8 +165,8 @@ func TestIsDigestNamedSegmentCoversPluralDigestFields(t *testing.T) {
 // TestIsDigestFieldCoversPluralArrayLocations proves the plural fix reaches
 // isDigestField end to end for the real sbomattestation shape: an array
 // index location such as "...materials[0].subject_digests[0]" must be
-// recognized as a digest field, matching the real cassette locations
-// walkJSONStrings produces for testdata/cassettes/sbomattestation.
+// recognized as a digest field, matching the attestation locations
+// walkJSONStrings produces for sbomattestation payloads.
 func TestIsDigestFieldCoversPluralArrayLocations(t *testing.T) {
 	t.Parallel()
 

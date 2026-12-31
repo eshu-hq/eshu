@@ -34,8 +34,8 @@ from postgres_scheduled_workflow import (
 
 
 INVENTORY = Path(__file__).with_name("postgres_scheduled_inventory.json")
-WORKFLOW = Path(".github/workflows/live-postgres.yml")
-FRAGMENT = Path("specs/ci/pr-workflows.d/live-postgres.yml")
+WORKFLOW = Path(".github/workflows/postgres-and-concurrency.yml")
+FRAGMENT = Path("specs/ci/pr-workflows.d/postgres-and-concurrency.yml")
 TEST_PATTERN = re.compile(r"^func (Test\w+)\(", re.MULTILINE)
 GROUP_TIMEOUTS = {
     # About 2x the slowest -race run (462 s, #11185). The group runs first in

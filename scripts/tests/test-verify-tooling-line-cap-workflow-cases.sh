@@ -18,14 +18,15 @@ tlcap_check_workflow_job() {
 			gsub(/"/, "\047", value)
 			return value
 		}
-		function plan_if(line, value, quote, expected) {
+		function plan_if(line, value, quote, expected, scheduled_expected) {
 			value = normalize_if(line)
 			quote = sprintf("%c", 39)
 			expected = "github.event_name!=" quote "pull_request" quote "||" \
 				"needs.pr-plan.result==" quote "success" quote "&&" \
 				"containsfromJSONneeds.pr-plan.outputs.jobs||" quote "{}" quote \
-				"[" quote "test.yml" quote "]," quote "scripts-file-cap" quote
-			return value == expected
+				"[" quote "ci.yml" quote "]," quote "scripts-file-cap" quote
+			scheduled_expected = "github.event_name!=" quote "schedule" quote "&&" expected
+			return value == expected || value == scheduled_expected
 		}
 		/^  scripts-file-cap:[[:space:]]*$/ { inside=1; found=1; next }
 		inside && /^  [^[:space:]#][^:]*:/ { inside=0 }
@@ -73,7 +74,7 @@ tlcap_assert_workflow_exit() {
 }
 
 test_workflow_job_is_wired() {
-	local workflow="${real_root}/.github/workflows/test.yml" dir job
+	local workflow="${real_root}/.github/workflows/ci.yml" dir job
 	dir="$(mktemp -d)"
 	scratch_dirs+=("${dir}")
 	tlcap_assert_workflow_exit "live test.yml runs the cap self-test and --all scan on the plan guard" 0 "${workflow}"

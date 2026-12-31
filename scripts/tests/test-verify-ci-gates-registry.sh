@@ -13,11 +13,11 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 script="${repo_root}/scripts/verify/ci-gates-registry.sh"
 registry="${repo_root}/specs/ci-gates.v1.yaml"
-static_contract_workflow="${repo_root}/.github/workflows/static-contract-gates.yml"
-build_test_workflow="${repo_root}/.github/workflows/test.yml"
-e2e_workflow="${repo_root}/.github/workflows/e2e-tests.yml"
-e2e_inventory="${repo_root}/specs/ci/pr-workflows.d/e2e-tests.yml"
-registry_workflow="${repo_root}/.github/workflows/contracts.yml"
+static_contract_workflow="${repo_root}/.github/workflows/ci.yml"
+build_test_workflow="${repo_root}/.github/workflows/ci.yml"
+e2e_workflow="${repo_root}/.github/workflows/e2e-integration.yml"
+e2e_inventory="${repo_root}/specs/ci/pr-workflows.d/e2e-integration.yml"
+registry_workflow="${repo_root}/.github/workflows/ci.yml"
 # Existing row-shape assertions consume a validated, temporary flat view.
 registry_root="${registry}"
 static_contract_workflow_root="${static_contract_workflow}"
@@ -26,9 +26,9 @@ trap 'rm -rf "${resolved_dir}"' EXIT
 # shellcheck source=scripts/lib/common/ci-gates-resolved-fixtures.sh
 . "${repo_root}/scripts/lib/common/ci-gates-resolved-fixtures.sh"
 ci_gates_flat_view "${registry_root}" "${resolved_dir}/ci-gates.v1.yaml" "${repo_root}"
-ci_gates_static_workflow_view "${static_contract_workflow_root}" "${resolved_dir}/static-contract-gates.yml" "${repo_root}"
+ci_gates_static_workflow_view "${static_contract_workflow_root}" "${resolved_dir}/ci.yml" "${repo_root}"
 registry="${resolved_dir}/ci-gates.v1.yaml"
-static_contract_workflow="${resolved_dir}/static-contract-gates.yml"
+static_contract_workflow="${resolved_dir}/ci.yml"
 
 fail() {
 	printf 'test-verify-ci-gates-registry: %s\n' "$*" >&2
@@ -122,25 +122,25 @@ check_parser_relationship_trigger_parity
 . "${repo_root}/scripts/tests/test-verify-ci-gates-registry-kit-pin-cases.sh"
 check_kit_pin_installer_selects_kit_gates
 
-# A change to the live backend-conformance driver must schedule the E2E
+# A change to the live E2E corpus must schedule the E2E
 # workflow that executes it and select the same registered CI-heavy gate.
 [[ -f "${e2e_workflow}" ]] || fail "missing ${e2e_workflow}"
 [[ -f "${e2e_inventory}" ]] || fail "missing ${e2e_inventory}"
-require "e2e PR inventory identity" "- file: e2e-tests.yml" "${e2e_inventory}"
-require "trusted e2e caller" "uses: ./.github/workflows/e2e-tests.yml" "${build_test_workflow}"
+require "e2e PR inventory identity" "- file: e2e-integration.yml" "${e2e_inventory}"
+require "trusted e2e caller" "uses: ./.github/workflows/e2e-integration.yml" "${build_test_workflow}"
 e2e_pull_request_paths="$(sed -n '/^  paths:/,/^  jobs:/p' "${e2e_inventory}")"
 e2e_gate="$(
-	sed -n '/^  - id: e2e-tests$/,/^  - id:/p' "${registry}"
+	sed -n '/^  - id: golden-corpus-gate-neo4j$/,/^  - id:/p' "${registry}"
 )"
-backend_conformance_script='scripts/verify/backend-conformance-live.sh'
-require_inventory_path_line "${e2e_pull_request_paths}" "${backend_conformance_script}" \
-	"e2e-tests pull_request paths omit the live backend-conformance driver"
-mutated_e2e_paths="$(printf '%s\n' "${e2e_pull_request_paths}" | rg --invert-match --fixed-strings -- "  - ${backend_conformance_script}")"
-if (require_inventory_path_line "${mutated_e2e_paths}" "${backend_conformance_script}" "seeded missing E2E path" >/dev/null 2>&1); then
-	fail "e2e inventory path assertion accepted a planted missing driver"
+e2e_corpus_path='testdata/e2e/**'
+require_inventory_path_line "${e2e_pull_request_paths}" "${e2e_corpus_path}" \
+	"e2e-integration pull_request paths omit testdata/e2e/**"
+mutated_e2e_paths="$(printf '%s\n' "${e2e_pull_request_paths}" | rg --invert-match --fixed-strings -- "  - ${e2e_corpus_path}")"
+if (require_inventory_path_line "${mutated_e2e_paths}" "${e2e_corpus_path}" "seeded missing E2E path" >/dev/null 2>&1); then
+	fail "e2e inventory path assertion accepted a planted missing path"
 fi
-require_path_line "${e2e_gate}" "${backend_conformance_script}" \
-	"e2e-tests registry triggers omit the live backend-conformance driver"
+require_path_line "${e2e_gate}" "${e2e_corpus_path}" \
+	"golden-corpus-gate-neo4j registry triggers omit testdata/e2e/**"
 
 # Unregistered-trigger false-green class (#5538/#5546, #5814): five gates
 # depend on a scripts/lib helper their own triggers omit, so a change touching
@@ -180,8 +180,7 @@ while IFS='|' read -r sourced_gate sourced_lib sourced_tier sourced_trigger; do
 		rg --fixed-strings -- "matched trigger \"${sourced_trigger}\" on path \"${sourced_lib}\"" >/dev/null ||
 		fail "${sourced_gate} selected for the wrong reason (${sourced_lib} via ${sourced_trigger})"
 done <<'SOURCED_LIB_GATES'
-ifa-determinism|scripts/lib/ifa/sql-delta-live.sh|pre-pr|scripts/lib/ifa/*-live*.sh
-ifa-fault-injection|scripts/lib/ifa/determinism-common.sh|pre-pr|
+ifa-contract-layer|go/tools/internal/conformance/runner/replay.go|pre-pr|go/tools/internal/conformance/**
 docs-build-changed|scripts/tests/test-verify-docs-build-changed-fake-uv.sh|pre-push|
 ci-gate-registry|scripts/tests/test-verify-ci-gates-registry-telemetry-cases.sh|pre-pr
 SOURCED_LIB_GATES

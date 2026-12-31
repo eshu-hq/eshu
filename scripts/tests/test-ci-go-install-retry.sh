@@ -205,8 +205,8 @@ check_workflow_wiring() {
 		return 2
 		;;
 	esac
-	if ! awk '/^  go-core:/{inside=1; next} inside && /^  [[:alnum:]_-]+:/{exit} inside {print}' "${wf_dir}/test.yml" 2>/dev/null | rg -q '^[[:space:]]+uses: \./\.github/actions/ci-go-core$'; then
-		printf '%s/test.yml go-core does not invoke the ci-go-core composite\n' "${wf_dir}"
+	if ! awk '/^  go-core:/{inside=1; next} inside && /^  [[:alnum:]_-]+:/{exit} inside {print}' "${wf_dir}/ci.yml" 2>/dev/null | rg -q '^[[:space:]]+uses: \./\.github/actions/ci-go-core$'; then
+		printf '%s/ci.yml go-core does not invoke the ci-go-core composite\n' "${wf_dir}"
 		return 1
 	fi
 	if ! rg -q '^  using: composite$' "${action}" 2>/dev/null ||
@@ -253,23 +253,23 @@ check "real workflows: no bare 'go install', go-core composite runs this mirror"
 
 # --- (i) seeded violations: the guard must fail on each planted defect in a
 #     copy of the real workflows, and pass on the unedited copy. ---
-wiring_case clean workflows/test.yml
+wiring_case clean workflows/ci.yml
 check "seeded GREEN: unedited workflow copy passes the guard" "$([ "${wiring_rc}" -eq 0 ] && echo 0 || echo 1)"
-wiring_case bare-run workflows/bench.yml sed -e "s|${benchstat_step}|run: go install foo@v1|"
+wiring_case bare-run workflows/benchmarks.yml sed -e "s|${benchstat_step}|run: go install foo@v1|"
 check "seeded RED: planted 'run: go install foo@v1' fails the guard" "$([ "${wiring_rc}" -eq 1 ] && echo 0 || echo 1)"
-wiring_case bare-spaces workflows/bench.yml sed -e "s|${benchstat_step}|run: go   install foo@v1|"
+wiring_case bare-spaces workflows/benchmarks.yml sed -e "s|${benchstat_step}|run: go   install foo@v1|"
 check "seeded RED: planted 'go   install' (extra spaces) fails the guard" "$([ "${wiring_rc}" -eq 1 ] && echo 0 || echo 1)"
 wiring_case bare-composite actions/ci-go-core/action.yml sed -e 's|run: scripts/ci/go-mod-download-retry.sh tools/golangci-lint-filelength|run: go install foo@v1|'
 check "seeded RED: bare go install in the invoked composite fails the guard" "$([ "${wiring_rc}" -eq 1 ] && echo 0 || echo 1)"
 wiring_case bare-other-composite actions/ci-verify-contracts/action.yml sed -e 's|run: scripts/tests/test-security-scan-tee-status.sh|run: go install foo@v1|'
 check "seeded RED: bare go install in another composite fails the guard" "$([ "${wiring_rc}" -eq 1 ] && echo 0 || echo 1)"
 # shellcheck disable=SC2016 # The awk program must stay literal.
-wiring_case bare-block workflows/bench.yml awk -v step="${benchstat_step}" '
+wiring_case bare-block workflows/benchmarks.yml awk -v step="${benchstat_step}" '
 	index($0, step) { sub(/run: .*/, "run: |"); print; sub(/run: \|/, "  go install foo@v1"); print; next }
 	{ print }'
 check "seeded RED: bare 'go install' inside a run: | block fails the guard" "$([ "${wiring_rc}" -eq 1 ] && echo 0 || echo 1)"
 # shellcheck disable=SC2016 # The awk program must stay literal.
-wiring_case comment-only workflows/bench.yml awk -v step="${benchstat_step}" '
+wiring_case comment-only workflows/benchmarks.yml awk -v step="${benchstat_step}" '
 	{ print }
 	index($0, step) { sub(/run: .*/, "# go install foo@v1 was the old step"); print }'
 check "seeded GREEN: a commented-out 'go install' does not trip the guard" "$([ "${wiring_rc}" -eq 0 ] && echo 0 || echo 1)"
@@ -277,7 +277,7 @@ wiring_case no-mirror actions/ci-go-core/action.yml sed -e '/run: bash scripts\/
 check "seeded RED: removing the mirror step from the composite fails the guard" "$([ "${wiring_rc}" -eq 1 ] && echo 0 || echo 1)"
 wiring_case commented-mirror actions/ci-go-core/action.yml sed -e 's|run: bash scripts/tests/test-ci-go-install-retry\.sh|# &|'
 check "seeded RED: commenting out the mirror step fails the guard" "$([ "${wiring_rc}" -eq 1 ] && echo 0 || echo 1)"
-wiring_case disconnected-owner workflows/test.yml sed -e 's|uses: \./\.github/actions/ci-go-core|uses: ./\.github/actions/other|'
+wiring_case disconnected-owner workflows/ci.yml sed -e 's|uses: \./\.github/actions/ci-go-core|uses: ./\.github/actions/other|'
 check "seeded RED: disconnecting go-core from the composite fails the guard" "$([ "${wiring_rc}" -eq 1 ] && echo 0 || echo 1)"
 wiring_rc=0
 check_workflow_wiring "${tmp_root}/does-not-exist" >/dev/null 2>&1 || wiring_rc=$?

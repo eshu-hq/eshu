@@ -33,7 +33,7 @@ func TestAgentsInvariantsLedgerGateIsPathSelected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	jobs := map[string][]string{"test.yml": {"verify-contracts"}}
+	jobs := map[string][]string{"ci.yml": {"verify-contracts"}}
 	for _, tt := range []struct {
 		path   string
 		ledger bool
@@ -70,7 +70,7 @@ func TestDocumentedMarkdownRunsTheInvariants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile("../../../../.github/workflows/test.yml")
+	raw, err := os.ReadFile("../../../../.github/workflows/ci.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestDocumentedMarkdownRunsTheInvariants(t *testing.T) {
 	if len(cited) == 0 {
 		t.Fatal("ledger cites no Markdown file")
 	}
-	jobs := map[string][]string{"test.yml": {"verify-contracts"}}
+	jobs := map[string][]string{"ci.yml": {"verify-contracts"}}
 	for path := range cited {
 		ids, err := cigates.SelectPRGateIDs(reg, nil, []string{path}, false, "full", jobs)
 		if err != nil {
@@ -125,7 +125,7 @@ func TestAgentsInvariantsLedgerGateInOtherPlanModes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	jobs := map[string][]string{"test.yml": {"verify-contracts"}}
+	jobs := map[string][]string{"ci.yml": {"verify-contracts"}}
 	// A smoke plan must know the job of every fast gate it matches.
 	owned := map[string][]string{}
 	for _, gate := range reg.Gates {
@@ -187,7 +187,7 @@ func TestAgentsInvariantsLedgerStepRunsOnlyOnPullRequests(t *testing.T) {
 	}
 
 	// Check mode reads the corpus and each evidence commit from history.
-	workflow, err := os.ReadFile("../../../../.github/workflows/test.yml")
+	workflow, err := os.ReadFile("../../../../.github/workflows/ci.yml")
 	if err != nil {
 		t.Fatal(err)
 	}

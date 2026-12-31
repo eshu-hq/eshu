@@ -501,3 +501,60 @@ func TestCheckRemoteValidationArtifactsFailsClosedOnMalformedCatalog(t *testing.
 		})
 	}
 }
+
+func TestCheckRemoteValidationArtifactsAllowsGoE2ESuccessorForHistoricalGoldenSource(t *testing.T) {
+	t.Parallel()
+	const proofBody = `schema_version: 1
+proofs:
+  - slug: prod-example
+    tier: deployed_services
+    date: "2026-08-09"
+    kind: compose_e2e
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "bash scripts/verify/golden-corpus-gate.sh; echo $?"
+    exit_code: 0
+    assertions:
+      - "cap.example returns the expected result."
+    b12_assertions:
+      - "cap.example -> mcp:example_query"
+`
+	matrix := matrixWithRemoteValidationRefs(matrixRefSpec{capability: "cap.example", ref: "prod-example"})
+
+	t.Run("accepts when go eshu-e2e successor exists", func(t *testing.T) {
+		t.Parallel()
+		repoRoot := t.TempDir()
+		writeRemoteValidationTestSource(t, repoRoot, eshuE2EEvidenceSource)
+		writeRemoteValidationProofFile(t, repoRoot, proofBody)
+		if findings := CheckRemoteValidationArtifacts(matrix, repoRoot, nil); len(findings) != 0 {
+			t.Fatalf("findings = %+v, want none when %s exists", findings, eshuE2EEvidenceSource)
+		}
+	})
+
+	t.Run("fails closed when both shell gate and go successor are absent", func(t *testing.T) {
+		t.Parallel()
+		repoRoot := t.TempDir()
+		writeRemoteValidationProofFile(t, repoRoot, proofBody)
+		findings := CheckRemoteValidationArtifacts(matrix, repoRoot, nil)
+		if len(findings) != 1 || !strings.Contains(findings[0].Reason, "does not resolve to a committed file") {
+			t.Fatalf("findings = %+v, want missing-file finding when neither source exists", findings)
+		}
+	})
+
+	t.Run("accepts on exact retirement boundary date", func(t *testing.T) {
+		t.Parallel()
+		repoRoot := t.TempDir()
+		writeRemoteValidationTestSource(t, repoRoot, eshuE2EEvidenceSource)
+		if err := validateRemoteValidationSource(repoRoot, "compose_e2e", goldenCorpusEvidenceSource, goldenCorpusRetirementDate); err != nil {
+			t.Fatalf("validateRemoteValidationSource on boundary %s = %v, want nil", goldenCorpusRetirementDate, err)
+		}
+	})
+
+	t.Run("fails closed for post-retirement date citing retired shell gate", func(t *testing.T) {
+		t.Parallel()
+		repoRoot := t.TempDir()
+		writeRemoteValidationTestSource(t, repoRoot, eshuE2EEvidenceSource)
+		if err := validateRemoteValidationSource(repoRoot, "compose_e2e", goldenCorpusEvidenceSource, "2027-01-01"); err == nil || !strings.Contains(err.Error(), "does not resolve to a committed file") {
+			t.Fatalf("validateRemoteValidationSource post-retirement = %v, want missing-file error", err)
+		}
+	})
+}

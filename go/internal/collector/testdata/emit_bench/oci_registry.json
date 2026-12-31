@@ -1,0 +1,39 @@
+{
+  "collector": "oci_registry",
+  "schema_version": "1",
+  "scopes": [
+    {
+      "scope_id": "oci_registry:ghcr.io:acme:emit-bench",
+      "source_system": "oci_registry",
+      "scope_kind": "container_registry_repository",
+      "collector_kind": "oci_registry",
+      "partition_key": "oci_registry:ghcr.io:acme:emit-bench",
+      "metadata": {
+        "registry": "ghcr.io",
+        "repository": "acme/emit-bench"
+      },
+      "generation_id": "emit-bench-oci-gen1",
+      "observed_at": "2026-06-25T00:00:00Z",
+      "trigger_kind": "snapshot",
+      "facts": [
+        {
+          "fact_kind": "oci_registry.repository",
+          "stable_fact_key": "oci_registry:ghcr.io:acme:emit-bench",
+          "schema_version": "1.0.0",
+          "collector_kind": "oci_registry",
+          "fencing_token": 1,
+          "source_confidence": "observed",
+          "payload": {
+            "collector_instance_id": "oci-emit-bench",
+            "provider": "ghcr",
+            "registry": "ghcr.io",
+            "repository": "acme/emit-bench",
+            "repository_id": "oci-registry://ghcr.io/acme/emit-bench",
+            "visibility": "public",
+            "auth_mode": "anonymous"
+          }
+        }
+      ]
+    }
+  ]
+}

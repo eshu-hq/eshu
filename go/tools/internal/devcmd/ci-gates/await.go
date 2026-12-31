@@ -378,7 +378,7 @@ func matchingChecks(gate resolvedRequiredGate, checks []checkRollup) []checkRoll
 			continue
 		}
 		if check.Workflow == gate.WorkflowName && check.Name == gate.Job ||
-			calledName != "" && check.Workflow == "Build Test" && check.Name == calledName {
+			calledName != "" && check.Workflow == "CI" && check.Name == calledName {
 			exact = append(exact, check)
 		}
 	}

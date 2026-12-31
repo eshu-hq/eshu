@@ -1,0 +1,35 @@
+{
+  "collector": "kubernetes_live",
+  "schema_version": "1",
+  "scopes": [
+    {
+      "scope_id": "kubernetes_live:cluster:emit-bench",
+      "source_system": "kubernetes_live",
+      "scope_kind": "cluster",
+      "collector_kind": "kubernetes_live",
+      "partition_key": "kubernetes_live:cluster:emit-bench",
+      "metadata": {
+        "cluster_name": "emit-bench"
+      },
+      "generation_id": "emit-bench-k8s-gen1",
+      "observed_at": "2026-06-25T00:00:00Z",
+      "trigger_kind": "snapshot",
+      "facts": [
+        {
+          "fact_kind": "kubernetes_live.pod_template",
+          "stable_fact_key": "kubernetes_live:cluster:emit-bench:deployment:default:app",
+          "schema_version": "1.0.0",
+          "collector_kind": "kubernetes_live",
+          "fencing_token": 1,
+          "source_confidence": "observed",
+          "payload": {
+            "cluster_id": "emit-bench",
+            "namespace": "default",
+            "name": "app",
+            "kind": "Deployment"
+          }
+        }
+      ]
+    }
+  ]
+}

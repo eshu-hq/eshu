@@ -1,110 +1,25 @@
 version: v1
 gates:
   - id: golden-corpus-gate-neo4j
-    name: Golden Corpus Gate on Neo4j (Docker)
+    name: End-to-end integration suite (Neo4j)
     category: exactness
     layer: truth
-    purpose: "Runs the full pipeline over the fixed golden corpus on Neo4j, the supported backend, and fails if queues don't drain or the graph differs from the snapshot."
+    purpose: "Runs the Go-native eshu-e2e integration suite over the digest-pinned verified corpus on Postgres and Neo4j."
     tier: ci-heavy
-    blocking: false
+    blocking: true
     triggers:
-      - "scripts/lib/common/cgo-cflags.sh"
-      - "scripts/lib/common/ci-gates-resolved-fixtures.sh"
-      - "go/internal/collector/**"
-      - "go/internal/projector/**"
-      - "go/internal/reducer/**"
-      - "go/internal/runtime/apicontract/**"
-      - "go/internal/relationships/**"
-      - "go/internal/contract/workload/id/**"
-      - "go/internal/storage/**"
-      - "go/go.mod"
-      - "go/go.sum"
-      - "go/cmd/bootstrap-index/**"
-      - "go/cmd/ingester/**"
-      - "go/cmd/reducer/**"
-      - "go/internal/app/reducer/**"
-      - "go/cmd/collector-*/**"
-      - "go/tools/cmd/golden-corpus-gate/**"
-      - "go/tools/cmd/mock-prometheus-mimir/**"
-      - "go/tools/cmd/mock-openai-compatible/**"
-      - "go/tools/internal/demospec/**"
-      - "go/tools/internal/goldengate/**"
-      - "go/internal/graph/**"
-      - "go/internal/graph/owner/**"
-      - "go/internal/graph/compat/**"
-      - "go/internal/graph/pressure/**"
-      - "go/internal/facts/**"
-      - "go/internal/contract/queue/**"
-      - "go/internal/replay/**"
-      - "go/internal/content/**"
-      - "go/internal/content/refs/**"
-      - "go/internal/contract/**"
-      - "go/internal/contract/pkg/identity/**"
-      - "go/internal/contract/repo/identity/**"
-      - "go/internal/contract/source/tool/**"
-      - "go/internal/env/model/**"
-      - "go/internal/correlation/exposure/**"
-      - "go/tools/internal/doctruth/**"
-      - "go/internal/correlation/**"
-      - "go/internal/contract/truth/**"
-      - "go/internal/scope/**"
-      - "go/internal/facts/envelope/**"
-      - "go/internal/contract/actions/ref/**"
-      - "go/internal/security/cipher/**"
-      - "go/internal/search/docs/**"
-      - "go/internal/search/embedder/**"
-      - "go/internal/search/provider/**"
-      - "go/internal/search/engine/**"
-      - "go/internal/search/vector/**"
-      - "go/internal/semantic/policy/**"
-      - "go/internal/semantic/profile/**"
-      - "go/internal/contract/iac/reachability/**"
-      - "go/internal/reducer/code/reachability/ruby/**"
-      - "go/internal/conformance/catalog/**"
-      - "go/internal/correlation/extraction/**"
-      - "go/internal/status/**"
-      - "go/internal/contract/build/**"
-      - "go/internal/reducer/supplychain/sbom/**"
-      - "go/internal/security/redact/uri/**"
-      - "testdata/golden/**"
-      - "testdata/cassettes/**"
+      - "go/**"
+      - "testdata/e2e/**"
       - "tests/fixtures/ecosystems/**"
-      - "specs/demo-first-answers.v1.yaml"
-      - "scripts/verify/golden-corpus-gate.sh"
-      - "scripts/tests/test-verify-golden-corpus-gate.sh"
-      - "scripts/tests/test-golden-documentation-section-reseed.sh"
-      - "scripts/tests/fixtures/golden-documentation-reseed-schema.sql"
-      - "scripts/lib/golden/corpus-*.sh"
-      - "scripts/lib/golden_corpus_identity.py"
-      - "scripts/tests/test-golden-corpus-identity.py"
-      - "scripts/verify/live-tests-ledger.py"
-      - "scripts/lib/live_tests_registry.py"
-      - "scripts/verify/live-tests-ledger.sh"
-      - "specs/live-tests.v1.yaml"
-      - "specs/ci/live-tests.d/**"
-      - "scripts/tests/test-golden-corpus-*.sh"
-      - "scripts/lib/common/live-gate-lock.sh"
-      - "scripts/ci/install-apt-packages.sh"
-      - "scripts/ci/go-mod-download-retry.sh"
-      - ".github/workflows/golden-corpus-gate.yml"
-      - "scripts/ci/compose.sh"
-      - "scripts/lib/common/ci-image-compose.sh"
-      - "scripts/lib/ci_image_compose.py"
-      - "specs/ci/images.v1.json"
-      - "scripts/lib/ci_image_compose_signature.py"
+      - ".github/workflows/e2e-integration.yml"
     local:
-      command: "ESHU_GRAPH_BACKEND=neo4j bash scripts/verify/golden-corpus-gate.sh"
-      test_command: "bash scripts/tests/test-verify-golden-corpus-gate.sh"
+      command: "cd go/tools && go run ./cmd/eshu-e2e -verify-corpus-only"
+      pre_push: deferred
+      pre_push_reason: "full Docker Postgres + Neo4j E2E runs in e2e-integration.yml; run locally with (cd go/tools && go run ./cmd/eshu-e2e)"
     ci:
-      workflow: golden-corpus-gate.yml
-      job: "corpus-gate"
-      check_names:
-        - "corpus-gate (neo4j)"
-    requirements:
-      - go
-      - docker
-    ci_only_reason: ""
-
+      workflow: e2e-integration.yml
+      job: "End-to-end integration suite (Neo4j)"
+    requirements: [docker, go]
   - id: live-backend-tests
     name: Live Backend Tests on NornicDB and Neo4j (Docker)
     category: exactness
@@ -133,7 +48,7 @@ gates:
       - "scripts/lib/common/live-gate-lock.sh"
       - "scripts/ci/install-apt-packages.sh"
       - "scripts/ci/go-mod-download-retry.sh"
-      - ".github/workflows/live-backend-tests.yml"
+      - ".github/workflows/postgres-and-concurrency.yml"
       - "scripts/ci/compose.sh"
       - "scripts/lib/common/ci-image-compose.sh"
       - "scripts/lib/ci_image_compose.py"
@@ -150,12 +65,12 @@ gates:
       "scripts/lib/live_postgres_readiness_inventory_gen_*.py": "python3 scripts/generate/live-postgres-readiness.py"
       "scripts/lib/live_postgres_readiness_inventory_helpers.py": "python3 scripts/generate/live-postgres-readiness.py"
       "scripts/lib/common/live-postgres-readiness-env.sh": "python3 scripts/generate/live-postgres-readiness.py"
-      ".github/workflows/live-postgres.yml": "git show ${ESHU_REGEN_BASE:?set_ESHU_REGEN_BASE}:.github/workflows/live-postgres.yml > .github/workflows/live-postgres.yml && python3 scripts/generate/live-postgres-readiness.py"
+      ".github/workflows/postgres-and-concurrency.yml": "git show ${ESHU_REGEN_BASE:?set_ESHU_REGEN_BASE}:.github/workflows/postgres-and-concurrency.yml > .github/workflows/postgres-and-concurrency.yml && python3 scripts/generate/live-postgres-readiness.py"
     local:
       command: "bash scripts/run/live-backend-tests.sh --backend neo4j"
       test_command: "bash scripts/tests/suites/test-run-live-backend-tests.sh"
     ci:
-      workflow: live-backend-tests.yml
+      workflow: postgres-and-concurrency.yml
       job: "live-backend (nornicdb and neo4j)"
       check_names:
         - "live-backend (nornicdb and neo4j)"

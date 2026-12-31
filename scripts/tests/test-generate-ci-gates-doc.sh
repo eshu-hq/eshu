@@ -79,7 +79,7 @@ fi
 # Case 5: every one of the five Ifá gates named in the testing-story docs
 # appears in the table, by exact id.
 missing_ifa=0
-for gate_id in ifa-contract-layer ifa-determinism ifa-dead-letter-matrix ifa-fault-injection ifa-load-saturation; do
+for gate_id in ifa-contract-layer ifa-determinism ifa-fault-injection ifa-load-saturation; do
 	if ! rg -q "^\| \`${gate_id}\` \|" "${expected_path}"; then
 		missing_ifa=$((missing_ifa + 1))
 		printf '  missing gate row: %s\n' "${gate_id}" >&2
@@ -101,10 +101,10 @@ fi
 
 # Case 7: a CI-only gate (no local: block) falls back to its ci_only_reason
 # in the command cell instead of an unexplained em dash.
-if rg -q '^\| `e2e-tests` \|.*CI-only: requires Docker Compose service stack' "${expected_path}"; then
+if rg -q '^\| `delta-union-scheduled` \|.*CI-only: ' "${expected_path}"; then
 	record_pass "a CI-only registry entry explains itself in the command cell"
 else
-	record_fail "e2e-tests did not render its ci_only_reason"
+	record_fail "delta-union-scheduled did not render its ci_only_reason"
 fi
 
 # Case 8: a command containing a literal "|" (the authz-scoped-route-tests

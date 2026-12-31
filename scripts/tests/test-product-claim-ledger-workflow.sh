@@ -2,9 +2,7 @@
 set -euo pipefail
 
 repo_root="$(git rev-parse --show-toplevel)"
-workflow="${repo_root}/.github/workflows/contracts.yml"
-caller="${repo_root}/.github/workflows/test.yml"
-fragment="${repo_root}/specs/ci/pr-workflows.d/contracts.yml"
+workflow="${repo_root}/.github/workflows/ci.yml"
 
 failures=0
 
@@ -70,12 +68,7 @@ product_claims_job="$(awk '
   in_job { print }
 ' "${workflow}")"
 
-if rg -q '^  workflow_call:$' "${workflow}" &&
-  rg -q '^  synchronize: true$' "${fragment}" &&
-  rg -q '^  - product-claims$' "${fragment}" &&
-  rg -q 'call-contracts:.*uses: ./\.github/workflows/contracts.yml' "${caller}" &&
-  rg -q "if: .*contains\(fromJSON\(needs.pr-plan.outputs.workflows || '\[\]'\), 'contracts.yml'\)" "${caller}" &&
-  rg -q "if: .*contains\(fromJSON\(inputs.plan_jobs || '\[\]'\), 'product-claims'\)" "${workflow}"; then
+if rg -q "if: .*contains\(fromJSON\(needs\.pr-plan\.outputs\.jobs \|\| '\{\}'\)\['ci\.yml'\], 'product-claims'\)" "${workflow}"; then
   record_pass "planned pull requests route to the selected product claim job"
 else
   record_fail "planned pull requests route to the selected product claim job"

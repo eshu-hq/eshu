@@ -12,7 +12,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 producer="${repo_root}/scripts/run/go-benchmarks.sh"
-workflow="${repo_root}/.github/workflows/bench.yml"
+workflow="${repo_root}/.github/workflows/benchmarks.yml"
 
 fail=0
 note() { printf 'test-run-go-benchmarks: %s\n' "$*" >&2; }

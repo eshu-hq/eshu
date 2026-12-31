@@ -93,7 +93,7 @@ start_id_for_pid() {
 # The --keep marker decision lives in its own chunk (see that file's header for
 # why the compose stack, not the holder pid, is the discriminator). Resolved
 # relative to THIS file so it is found however the caller was invoked.
-. "${BASH_SOURCE[0]%/*}/../golden/corpus-keep-marker.sh"
+. "${BASH_SOURCE[0]%/*}/keep-marker.sh"
 
 # Translate the marker helper's explicit status contract into the boolean
 # refusal contract used below. Only status 10 means clear. Status 0 carries the

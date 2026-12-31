@@ -4,70 +4,45 @@
 package canonical
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"testing"
 
+	"github.com/eshu-hq/eshu-sdk/factschema/fixturepack"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
 // TestTerraformStateCassetteDecodesCleanlyThroughSeam is the durable guard
-// against the stale-cassette regression the Wave 4b typed-payload migration
-// surfaced (the same class of bug the k8s and oci_registry migrations hit
-// first): the B-7 golden-corpus cassette (testdata/cassettes/terraformstate/
-// supply-chain-demo.json) must carry the shape the CURRENT collector emitter
-// produces (the satellite Terraform-state parser), because the projector
-// now decodes each terraform_state fact through the typed factschema seam. A
-// cassette payload whose required field is absent, or whose fact_kind string
-// does not match the wire constant, dead-letters the whole fact through the
-// projector's per-fact quarantine (or never matches the extractor's switch at
-// all), producing ZERO resource/module/output nodes and a red golden-corpus
-// gate — with no unit-test signal, because the gate runs Docker.
-//
-// This test closes that gap without Docker: it reads the real checked-in
-// cassette, feeds each terraform_state fact through the SAME
-// ExtractTerraformStateRows path the projector runs, and asserts that (a) no
-// valid cassette fact is quarantined as input_invalid, and (b) every consumed
-// terraform_state kind in the cassette materializes its canonical row. If a
-// future cassette edit drifts from the collector's emit shape into a shape the
-// typed decode rejects, this fails immediately at `go test ./internal/projector`,
-// long before the Docker gate.
+// against the stale-payload regression the Wave 4b typed-payload migration
+// surfaced: every terraform_state fact (both the pinned factschema/fixturepack
+// valid payloads and the joined snapshot/resource/module/tag/output/provider
+// fixture) must decode cleanly through ExtractTerraformStateRows with zero
+// quarantined facts and materialize every consumed canonical row.
 func TestTerraformStateCassetteDecodesCleanlyThroughSeam(t *testing.T) {
 	t.Parallel()
 
-	envelopes := loadTerraformStateCassetteEnvelopes(t)
+	envelopes := terraformStateFixtureEnvelopes(t)
 	if len(envelopes) == 0 {
-		t.Fatal("cassette carried no terraform_state facts; the golden-corpus gate would project nothing")
+		t.Fatal("fixture carried no terraform_state facts")
 	}
 
-	mat := &CanonicalMaterialization{ScopeID: "cassette-tfstate-scd"}
+	mat := &CanonicalMaterialization{ScopeID: "fixture-tfstate-scd"}
 	quarantined := ExtractTerraformStateRows(mat, envelopes)
 
-	// Every valid cassette fact must decode cleanly — a quarantine here means
-	// the cassette drifted from the collector's emit shape into an
-	// input_invalid shape (the stale-cassette regression this test exists to
-	// catch).
 	if len(quarantined) != 0 {
 		for _, q := range quarantined {
-			t.Errorf("cassette fact %s (%s) quarantined as input_invalid on field %q; the cassette payload has drifted from the current collector emitter's shape — reconcile testdata/cassettes/terraformstate/supply-chain-demo.json to the satellite Terraform-state parser", q.FactID, q.FactKind, q.Field)
+			t.Errorf("fixture fact %s (%s) quarantined as input_invalid on field %q; payload drifted from the typed factschema seam", q.FactID, q.FactKind, q.Field)
 		}
 		t.FailNow()
 	}
 
-	// The cassette carries a snapshot + two ECS resources + modules + a tag
-	// observation + an output; every consumed kind must materialize so the
-	// golden-corpus gate's TerraformResource node-count check ("at least one
-	// ECS resource expected") can pass.
 	if len(mat.TerraformStateResources) == 0 {
-		t.Error("cassette resource facts did not materialize any TerraformStateResource row; the golden-corpus gate's TerraformResource node-count check would fail")
+		t.Error("resource facts did not materialize any TerraformStateResource row")
 	}
 	if len(mat.TerraformStateModules) == 0 {
-		t.Error("cassette module facts did not materialize any TerraformStateModule row")
+		t.Error("module facts did not materialize any TerraformStateModule row")
 	}
 	if len(mat.TerraformStateOutputs) == 0 {
-		t.Error("cassette output fact did not materialize a TerraformStateOutput row")
+		t.Error("output fact did not materialize a TerraformStateOutput row")
 	}
 	var sawTagJoin bool
 	for _, resource := range mat.TerraformStateResources {
@@ -76,38 +51,27 @@ func TestTerraformStateCassetteDecodesCleanlyThroughSeam(t *testing.T) {
 		}
 	}
 	if !sawTagJoin {
-		t.Error("cassette tag_observation fact did not join to any resource's TagKeyHashes")
+		t.Error("tag_observation fact did not join to any resource's TagKeyHashes")
 	}
 }
 
-// TestTerraformStateCassetteResourcesCarryDriftAttributes locks in that the
-// golden-corpus cassette's terraform_state_resource facts carry the classified
-// attributes object the CURRENT collector emits unconditionally
-// (the satellite Terraform-state parser emitResourceInstance writes
-// payload["attributes"]). The Wave 4b cassette reconciliation once dropped this
-// object; the projector ignores attributes, so no projector test caught the loss.
-// But the Postgres query-time drift loaders join Terraform state to observed
-// cloud resources on payload->'attributes'->>'arn'/'id'/'self_link'
-// (go/internal/storage/postgres/cloud/drift/multi_cloud_runtime_evidence_sql.go). A
-// resource fact with no attributes materializes a node but can never participate
-// in AWS/multi-cloud drift matching, so the cassette would silently stop
-// exercising the state/cloud drift path. This asserts every resource fact carries
-// a non-empty attributes object with at least one drift-join key, so a future
-// reconciliation that drops the field fails here rather than silently eroding
-// drift coverage.
+// TestTerraformStateCassetteResourcesCarryDriftAttributes locks in that
+// terraform_state_resource fixtures carry the classified attributes object
+// required by Postgres query-time drift loaders
+// (payload->'attributes'->>'arn'/'id'/'self_link').
 func TestTerraformStateCassetteResourcesCarryDriftAttributes(t *testing.T) {
 	t.Parallel()
 
 	driftJoinKeys := []string{"arn", "id", "self_link"}
 	var sawResource bool
-	for _, envelope := range loadTerraformStateCassetteEnvelopes(t) {
+	for _, envelope := range terraformStateJoinedFixtureEnvelopes() {
 		if envelope.FactKind != "terraform_state_resource" {
 			continue
 		}
 		sawResource = true
 		attributes, ok := envelope.Payload["attributes"].(map[string]any)
 		if !ok || len(attributes) == 0 {
-			t.Errorf("resource fact %s carries no non-empty attributes object; the Postgres drift loaders join Terraform state to cloud on payload->'attributes'->>'arn'/'id'/'self_link', so this fact can never drift-match — restore the collector-emitted attributes in testdata/cassettes/terraformstate/supply-chain-demo.json", envelope.FactID)
+			t.Errorf("resource fact %s carries no non-empty attributes object; drift loaders join on payload->'attributes'->>'arn'/'id'/'self_link'", envelope.FactID)
 			continue
 		}
 		var sawJoinKey bool
@@ -118,33 +82,24 @@ func TestTerraformStateCassetteResourcesCarryDriftAttributes(t *testing.T) {
 			}
 		}
 		if !sawJoinKey {
-			t.Errorf("resource fact %s attributes carry none of the drift-join keys %v; the cassette no longer exercises the state/cloud drift path", envelope.FactID, driftJoinKeys)
+			t.Errorf("resource fact %s attributes carry none of the drift-join keys %v", envelope.FactID, driftJoinKeys)
 		}
 	}
 	if !sawResource {
-		t.Fatal("cassette carried no terraform_state_resource facts; the drift-attributes guard exercised nothing")
+		t.Fatal("fixture carried no terraform_state_resource facts; the drift-attributes guard exercised nothing")
 	}
 }
 
 // TestTerraformStateCassetteResourceCarriesProviderBinding is the #5446
-// non-vacuous regression guard for the provider-binding pre-pass: the
-// terraformstate supply-chain-demo cassette carries a
-// terraform_state_provider_binding fact for module.ecs.aws_ecs_cluster.supply-chain-demo
-// (provider_type "aws"), which terraformStateProviderBindingsByResource joins
-// onto that resource's row by ResourceAddress. This proves the join is
-// non-vacuous through the SAME ExtractTerraformStateRows path the projector
-// runs in production and the golden-corpus gate replays -- zero without the
-// #5446 pre-pass (the field did not exist before), and zero without the new
-// cassette fact (no other resource in this cassette has a provider binding
-// fact). This is the hermetic, no-Docker counterpart to the golden-corpus
-// gate's `MATCH (r:TerraformStateResource) WHERE r.provider = 'aws' RETURN
-// count(r)` non-vacuous assertion (testdata/golden/e2e-20repo-snapshot.json's
-// rn-terraform-state-provider-binding required_node entry).
+// non-vacuous regression guard for the provider-binding pre-pass: a
+// terraform_state_provider_binding fact for
+// module.ecs.aws_ecs_cluster.supply-chain-demo (provider_type "aws") joins
+// onto that resource's row by ResourceAddress through ExtractTerraformStateRows.
 func TestTerraformStateCassetteResourceCarriesProviderBinding(t *testing.T) {
 	t.Parallel()
 
-	envelopes := loadTerraformStateCassetteEnvelopes(t)
-	mat := &CanonicalMaterialization{ScopeID: "cassette-tfstate-scd"}
+	envelopes := terraformStateFixtureEnvelopes(t)
+	mat := &CanonicalMaterialization{ScopeID: "fixture-tfstate-scd"}
 	quarantined := ExtractTerraformStateRows(mat, envelopes)
 	if len(quarantined) != 0 {
 		t.Fatalf("ExtractTerraformStateRows quarantined %d facts, want 0: %#v", len(quarantined), quarantined)
@@ -164,67 +119,177 @@ func TestTerraformStateCassetteResourceCarriesProviderBinding(t *testing.T) {
 		sawProvider = true
 	}
 	if !sawProvider {
-		t.Fatal("cassette provider_binding fact did not join to module.ecs.aws_ecs_cluster.supply-chain-demo; the golden-corpus gate's r.provider='aws' non-vacuous check would fail")
+		t.Fatal("provider_binding fact did not join to module.ecs.aws_ecs_cluster.supply-chain-demo")
 	}
 }
 
-// loadTerraformStateCassetteEnvelopes reads the real checked-in terraform_state
-// cassette and converts each recorded fact into a facts.Envelope carrying the
-// fact kind, schema version, and payload the projector's
-// ExtractTerraformStateRows consumes. It intentionally reads the same file the
-// golden-corpus gate replays, so a drift in that file is caught here.
-func loadTerraformStateCassetteEnvelopes(t *testing.T) []facts.Envelope {
+// terraformStateFixtureEnvelopes combines the joined multi-fact scope fixture
+// with every pinned valid payload in factschema/fixturepack for the
+// terraform_state_* kinds.
+func terraformStateFixtureEnvelopes(t *testing.T) []facts.Envelope {
 	t.Helper()
 
-	// This file lives at <repoRoot>/go/internal/projector/canonical/; the cassette lives
-	// at <repoRoot>/testdata/cassettes/terraformstate/supply-chain-demo.json.
-	wd, err := filepath.Abs(".")
-	if err != nil {
-		t.Fatalf("resolve absolute path: %v", err)
+	envelopes := terraformStateJoinedFixtureEnvelopes()
+	fixtureKinds := []string{
+		"terraform_state_snapshot",
+		"terraform_state_resource",
+		"terraform_state_module",
+		"terraform_state_provider_binding",
+		"terraform_state_tag_observation",
+		"terraform_state_output",
 	}
-	cassettePath := filepath.Join(wd, "..", "..", "..", "..", "testdata", "cassettes", "terraformstate", "supply-chain-demo.json")
-
-	raw, err := os.ReadFile(cassettePath)
-	if err != nil {
-		t.Fatalf("read terraform_state cassette %s: %v", cassettePath, err)
-	}
-
-	var cassette struct {
-		Scopes []struct {
-			GenerationID string `json:"generation_id"`
-			ScopeID      string `json:"scope_id"`
-			Facts        []struct {
-				FactKind      string         `json:"fact_kind"`
-				SchemaVersion string         `json:"schema_version"`
-				StableFactKey string         `json:"stable_fact_key"`
-				Payload       map[string]any `json:"payload"`
-			} `json:"facts"`
-		} `json:"scopes"`
-	}
-	if err := json.Unmarshal(raw, &cassette); err != nil {
-		t.Fatalf("unmarshal terraform_state cassette: %v", err)
-	}
-
-	var envelopes []facts.Envelope
-	for _, scope := range cassette.Scopes {
-		for i, fact := range scope.Facts {
-			envelopes = append(envelopes, facts.Envelope{
-				FactID:        terraformStateCassetteFactID(fact.FactKind, i),
-				ScopeID:       scope.ScopeID,
-				GenerationID:  scope.GenerationID,
-				FactKind:      fact.FactKind,
-				SchemaVersion: fact.SchemaVersion,
-				StableFactKey: fact.StableFactKey,
-				Payload:       fact.Payload,
-			})
+	for i, kind := range fixtureKinds {
+		payload, ok := fixturepack.ValidPayload(kind)
+		if !ok {
+			t.Fatalf("fixturepack missing valid payload for %q", kind)
 		}
+		envelopes = append(envelopes, facts.Envelope{
+			FactID:        terraformStateCassetteFactID("fixturepack:"+kind, i),
+			ScopeID:       "state_snapshot:s3:fixturepack",
+			GenerationID:  "fixturepack-tfstate-gen1",
+			FactKind:      kind,
+			SchemaVersion: "1.0.0",
+			StableFactKey: "fixturepack:" + kind,
+			Payload:       payload,
+		})
 	}
 	return envelopes
 }
 
+// terraformStateJoinedFixtureEnvelopes returns a self-consistent single-scope
+// Terraform state fixture covering snapshot, resources with drift-join
+// attributes, modules, provider binding, tag observation, and output.
+func terraformStateJoinedFixtureEnvelopes() []facts.Envelope {
+	const (
+		scopeID = "state_snapshot:s3:299b28d40110e54bf81beb51e9459bdef688dbc58419782b29aa83a5930b48a7"
+		genID   = "fixture-tfstate-scd-gen1"
+	)
+	return []facts.Envelope{
+		{
+			FactID:        terraformStateCassetteFactID("terraform_state_snapshot", 0),
+			ScopeID:       scopeID,
+			GenerationID:  genID,
+			FactKind:      "terraform_state_snapshot",
+			SchemaVersion: "1.0.0",
+			StableFactKey: "terraform_state_snapshot:snapshot",
+			Payload: map[string]any{
+				"format_version":    "1.9",
+				"terraform_version": "1.9.8",
+				"serial":            4,
+				"lineage":           "supply-chain-demo-lineage",
+				"backend_kind":      "s3",
+				"locator_hash":      "299b28d40110e54bf81beb51e9459bdef688dbc58419782b29aa83a5930b48a7",
+				"source_size_bytes": 4096,
+			},
+		},
+		{
+			FactID:        terraformStateCassetteFactID("terraform_state_resource", 1),
+			ScopeID:       scopeID,
+			GenerationID:  genID,
+			FactKind:      "terraform_state_resource",
+			SchemaVersion: "1.0.0",
+			StableFactKey: "terraform_state_resource:resource:module.ecs.aws_ecs_cluster.supply-chain-demo",
+			Payload: map[string]any{
+				"address":  "module.ecs.aws_ecs_cluster.supply-chain-demo",
+				"mode":     "managed",
+				"type":     "aws_ecs_cluster",
+				"name":     "supply-chain-demo",
+				"module":   "module.ecs",
+				"provider": `provider["registry.terraform.io/hashicorp/aws"]`,
+				"correlation_anchors": []any{
+					map[string]any{"anchor_kind": "arn", "value_hash": "anchor-hash-ecs-cluster"},
+					map[string]any{"anchor_kind": "name", "value_hash": "anchor-hash-ecs-cluster-name"},
+				},
+				"attributes": map[string]any{
+					"arn":  "arn:aws:ecs:us-east-1:123456789012:cluster/supply-chain-demo",
+					"name": "supply-chain-demo",
+				},
+			},
+		},
+		{
+			FactID:        terraformStateCassetteFactID("terraform_state_resource", 2),
+			ScopeID:       scopeID,
+			GenerationID:  genID,
+			FactKind:      "terraform_state_resource",
+			SchemaVersion: "1.0.0",
+			StableFactKey: "terraform_state_resource:resource:module.ecs.aws_ecs_service.supply-chain-demo",
+			Payload: map[string]any{
+				"address":  "module.ecs.aws_ecs_service.supply-chain-demo",
+				"mode":     "managed",
+				"type":     "aws_ecs_service",
+				"name":     "supply-chain-demo",
+				"module":   "module.ecs",
+				"provider": `provider["registry.terraform.io/hashicorp/aws"]`,
+				"correlation_anchors": []any{
+					map[string]any{"anchor_kind": "arn", "value_hash": "anchor-hash-ecs-service"},
+				},
+				"attributes": map[string]any{
+					"arn":           "arn:aws:ecs:us-east-1:123456789012:service/supply-chain-demo/supply-chain-demo",
+					"cluster":       "arn:aws:ecs:us-east-1:123456789012:cluster/supply-chain-demo",
+					"desired_count": 2,
+					"name":          "supply-chain-demo",
+				},
+			},
+		},
+		{
+			FactID:        terraformStateCassetteFactID("terraform_state_module", 3),
+			ScopeID:       scopeID,
+			GenerationID:  genID,
+			FactKind:      "terraform_state_module",
+			SchemaVersion: "1.0.0",
+			StableFactKey: "terraform_state_module:module:module.ecs:resource:module.ecs.aws_ecs_cluster.supply-chain-demo",
+			Payload: map[string]any{
+				"module_address": "module.ecs",
+				"resource_count": 1,
+			},
+		},
+		{
+			FactID:        terraformStateCassetteFactID("terraform_state_provider_binding", 4),
+			ScopeID:       scopeID,
+			GenerationID:  genID,
+			FactKind:      "terraform_state_provider_binding",
+			SchemaVersion: "1.0.0",
+			StableFactKey: "terraform_state_provider_binding:module.ecs.aws_ecs_cluster.supply-chain-demo",
+			Payload: map[string]any{
+				"resource_address":        "module.ecs.aws_ecs_cluster.supply-chain-demo",
+				"provider_address":        `provider["registry.terraform.io/hashicorp/aws"]`,
+				"provider_source_address": "registry.terraform.io/hashicorp/aws",
+				"provider_type":           "aws",
+			},
+		},
+		{
+			FactID:        terraformStateCassetteFactID("terraform_state_tag_observation", 5),
+			ScopeID:       scopeID,
+			GenerationID:  genID,
+			FactKind:      "terraform_state_tag_observation",
+			SchemaVersion: "1.0.0",
+			StableFactKey: "terraform_state_tag_observation:tag_observation:module.ecs.aws_ecs_cluster.supply-chain-demo:tags:tag-key-hash-env",
+			Payload: map[string]any{
+				"resource_address": "module.ecs.aws_ecs_cluster.supply-chain-demo",
+				"tag_source":       "tags",
+				"tag_key_hash":     "tag-key-hash-env",
+			},
+		},
+		{
+			FactID:        terraformStateCassetteFactID("terraform_state_output", 6),
+			ScopeID:       scopeID,
+			GenerationID:  genID,
+			FactKind:      "terraform_state_output",
+			SchemaVersion: "1.0.0",
+			StableFactKey: "terraform_state_output:output:ecs_cluster_arn",
+			Payload: map[string]any{
+				"name":        "ecs_cluster_arn",
+				"sensitive":   false,
+				"value_shape": "scalar",
+				"value":       "arn:aws:ecs:us-east-1:123456789012:cluster/supply-chain-demo",
+			},
+		},
+	}
+}
+
 // terraformStateCassetteFactID synthesizes a stable, unique fact id for a
-// cassette fact so a quarantine message can name the offending fact
+// fixture fact so a quarantine message can name the offending fact
 // deterministically.
 func terraformStateCassetteFactID(factKind string, index int) string {
-	return fmt.Sprintf("cassette:%s:%d", factKind, index)
+	return fmt.Sprintf("fixture:%s:%d", factKind, index)
 }

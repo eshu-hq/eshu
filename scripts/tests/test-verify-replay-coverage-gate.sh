@@ -9,8 +9,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 script="${repo_root}/scripts/verify/replay-coverage-gate.sh"
-workflow="${repo_root}/.github/workflows/replay.yml"
-pr_inventory="${repo_root}/specs/ci/pr-workflows.d/replay.yml"
+workflow="${repo_root}/.github/workflows/ci.yml"
 manifest="${repo_root}/specs/replay-coverage-manifest.v1.yaml"
 ci_gates="$(mktemp)"
 routing_scratch="$(mktemp -d)"
@@ -222,33 +221,14 @@ fi
 rg --fixed-strings --quiet -- "report at ${explicit_out}" "${explicit_log}" \
 	|| fail "explicit run did not report the explicit path"
 
-require_pr_path() {
-	local label="$1" pattern="$2"
-	rg --fixed-strings --line-regexp --quiet -- "  - ${pattern}" "${pr_inventory}" \
-		|| fail "missing ${label} in frozen PR inventory: ${pattern}"
-}
-
-# The workflow: invokes the verifier and uploads the coverage report artifact.
+# The workflow (ci.yml): invokes the verifier and uploads the coverage report artifact.
 [[ -f "${workflow}" ]] || fail "missing ${workflow}"
-[[ -f "${pr_inventory}" ]] || fail "missing ${pr_inventory}"
-rg --fixed-strings --line-regexp --quiet -- 'schema_version: 1' "${pr_inventory}" || fail "unsupported PR inventory schema"
-rg --fixed-strings --line-regexp --quiet -- '- file: replay.yml' "${pr_inventory}" || fail "wrong PR inventory workflow"
-rg --fixed-strings --line-regexp --quiet -- '  synchronize: true' "${pr_inventory}" || fail "PR inventory omits synchronize"
-require "workflow callable event" "workflow_call:" "${workflow}"
-require "trusted central caller" "uses: ./.github/workflows/replay.yml" "${repo_root}/.github/workflows/test.yml"
 require "workflow runs verifier" "scripts/verify/replay-coverage-gate.sh" "${workflow}"
 require "workflow runs blocking gate" "replay-coverage-gate.sh --blocking" "${workflow}"
 require "workflow uploads report via retry wrapper" "retry-upload-artifact" "${workflow}"
 require "workflow report name" "replay-coverage-report" "${workflow}"
 require "workflow drift guard step" "Fail on committed replay artifact drift" "${workflow}"
 require "workflow drift guard diff" "git diff --exit-code -- specs/generated/replay-coverage-report.json docs/public/reference/generated/replay-coverage.md" "${workflow}"
-# Push layer (#12285 P3): the PR-time selection above pins the frozen
-# inventory, but the post-merge main run is selected by the consolidated
-# workflow's dorny coverage filter (#13612; formerly its own push.paths).
-# Pin the stub registration inside the coverage filter block (coverage:
-# line through the tier: key) as a live list item: a workflow-wide
-# needle would still match after the entry is commented out, keeping every
-# other needle green while stub-only changes silently skip the main run.
 push_block() {
 	awk '/^            coverage:$/{show=1} show{print} show && /^            tier:$/{exit}' "$1"
 }
@@ -258,65 +238,47 @@ require_push_path() {
 	|| fail "missing ${label} in workflow coverage filter: ${pattern}"
 }
 require_push_path "workflow push watches routing stub" "scripts/tests/test-verify-replay-coverage-gate-fake-go.sh"
-# The drift guard must fire even when the verifier step fails, so the step
-# carries `if: !cancelled()`. Pin it inside the drift step's own block (name
-# line through its run line): a workflow-wide needle would still match after
-# a deletion here, and a success() swap keeps the step name and diff above.
 drift_block="$(awk '/Fail on committed replay artifact drift/{show=1} show{print} show && /git diff --exit-code/{exit}' "${workflow}")"
 printf '%s\n' "${drift_block}" | rg --fixed-strings --quiet -- 'if: ${{ !cancelled() }}' \
 	|| fail "drift step lost its if: !cancelled() guard"
-require_pr_path "workflow watches inputtape depth proofs" "go/tools/internal/replay/inputtape/**"
-require_pr_path "workflow watches schedule depth proofs" "go/tools/internal/replay/schedule/**"
-require_pr_path "workflow watches crash depth proofs" "go/tools/internal/replay/crash/**"
-require_pr_path "workflow watches budget proof artifact" "specs/capability-budget-proof.v1.yaml"
-require_pr_path "workflow watches language ledger" "specs/language-feature-parity-ledger.v1.yaml"
-require_pr_path "workflow watches ci gate registry" "specs/ci-gates.v1.yaml"
-require_pr_path "workflow watches parser fixtures" "go/tools/internal/replay/parserfixture/**"
-require_pr_path "workflow watches capability catalog" "specs/capability-catalog.v1.yaml"
-require_pr_path "workflow watches capability matrix dir" "specs/capability-matrix/**"
-require_pr_path "workflow watches product claims" "specs/product-claims.v1.yaml"
-require_pr_path "workflow watches fact-kind registry" "specs/fact-kind-registry.v1.yaml"
-require_pr_path "workflow watches golden assertions" "go/tools/internal/goldengate/**"
-require_pr_path "workflow watches CLI command tree" "go/cmd/eshu-admin/**"
-require_pr_path "workflow watches extracted CLI family packages" "go/internal/cli/**"
-require_pr_path "workflow watches ci gate loader" "go/tools/internal/cigates/**"
-require_pr_path "workflow watches authorization catalog" "specs/authorization-catalog.v1.yaml"
-require_pr_path "workflow watches authorization replay proof" "specs/authorization-replay-coverage.v1.yaml"
-require_pr_path "workflow watches cassettes" "testdata/cassettes/**"
-require_pr_path "workflow watches committed report" "specs/generated/replay-coverage-report.json"
-require_pr_path "workflow watches committed dashboard" "docs/public/reference/generated/replay-coverage.md"
-require_pr_path "workflow watches routing stub" "scripts/tests/test-verify-replay-coverage-gate-fake-go.sh"
+require_push_path "workflow watches inputtape depth proofs" "go/tools/internal/replay/inputtape/**"
+require_push_path "workflow watches schedule depth proofs" "go/tools/internal/replay/schedule/**"
+require_push_path "workflow watches crash depth proofs" "go/tools/internal/replay/crash/**"
+require_push_path "workflow watches budget proof artifact" "specs/capability-budget-proof.v1.yaml"
+require_push_path "workflow watches language ledger" "specs/language-feature-parity-ledger.v1.yaml"
+require_push_path "workflow watches ci gate registry" "specs/ci-gates.v1.yaml"
+require_push_path "workflow watches parser fixtures" "go/tools/internal/replay/parserfixture/**"
+require_push_path "workflow watches capability catalog" "specs/capability-catalog.v1.yaml"
+require_push_path "workflow watches capability matrix dir" "specs/capability-matrix/**"
+require_push_path "workflow watches product claims" "specs/product-claims.v1.yaml"
+require_push_path "workflow watches fact-kind registry" "specs/fact-kind-registry.v1.yaml"
+require_push_path "workflow watches golden assertions" "go/tools/internal/goldengate/**"
+require_push_path "workflow watches CLI command tree" "go/cmd/eshu-admin/**"
+require_push_path "workflow watches extracted CLI family packages" "go/internal/cli/**"
+require_push_path "workflow watches ci gate loader" "go/tools/internal/cigates/**"
+require_push_path "workflow watches authorization catalog" "specs/authorization-catalog.v1.yaml"
+require_push_path "workflow watches authorization replay proof" "specs/authorization-replay-coverage.v1.yaml"
+require_push_path "workflow watches cassettes" "testdata/cassettes/**"
+require_push_path "workflow watches committed report" "specs/generated/replay-coverage-report.json"
+require_push_path "workflow watches committed dashboard" "docs/public/reference/generated/replay-coverage.md"
+require_push_path "workflow watches routing stub" "scripts/tests/test-verify-replay-coverage-gate-fake-go.sh"
 
-# Seed one missing path in the same inventory parser used above.
-seeded_inventory="$(mktemp)"
-rg --invert-match --fixed-strings -- '  - go/tools/internal/replay/inputtape/**' "${pr_inventory}" >"${seeded_inventory}"
-if (pr_inventory="${seeded_inventory}"; require_pr_path "seeded inputtape proof" "go/tools/internal/replay/inputtape/**" >/dev/null 2>&1); then
-	rm -f "${seeded_inventory}"
-	fail "missing replay path passed its PR inventory guard"
+# Seed one missing path in the same push_block parser used above.
+seeded_wf="$(mktemp)"
+rg --invert-match --fixed-strings -- "              - 'go/tools/internal/replay/inputtape/**'" "${workflow}" >"${seeded_wf}"
+if (require_push_path "seeded inputtape proof" "go/tools/internal/replay/inputtape/**" "${seeded_wf}" >/dev/null 2>&1); then
+	rm -f "${seeded_wf}"
+	fail "missing replay path passed its workflow coverage filter guard"
 fi
-rm -f "${seeded_inventory}"
+rm -f "${seeded_wf}"
 
-# Same seeded-negative for the committed report path: dropping it from the
-# inventory must fail the guard, proving the drift check still selects when
-# only the artifact changes.
-seeded_inventory="$(mktemp)"
-rg --invert-match --fixed-strings -- '  - specs/generated/replay-coverage-report.json' "${pr_inventory}" >"${seeded_inventory}"
-if (pr_inventory="${seeded_inventory}"; require_pr_path "seeded committed report" "specs/generated/replay-coverage-report.json" >/dev/null 2>&1); then
-	rm -f "${seeded_inventory}"
-	fail "missing committed report path passed its PR inventory guard"
+seeded_wf="$(mktemp)"
+rg --invert-match --fixed-strings -- "              - 'specs/generated/replay-coverage-report.json'" "${workflow}" >"${seeded_wf}"
+if (require_push_path "seeded committed report" "specs/generated/replay-coverage-report.json" "${seeded_wf}" >/dev/null 2>&1); then
+	rm -f "${seeded_wf}"
+	fail "missing committed report path passed its workflow coverage filter guard"
 fi
-rm -f "${seeded_inventory}"
-
-# Same seeded-negative for the routing stub (#12285): dropping it from the
-# inventory must fail the guard, proving stub-only changes still select when
-# the fixture registration is present.
-seeded_inventory="$(mktemp)"
-rg --invert-match --fixed-strings -- '  - scripts/tests/test-verify-replay-coverage-gate-fake-go.sh' "${pr_inventory}" >"${seeded_inventory}"
-if (pr_inventory="${seeded_inventory}"; require_pr_path "seeded routing stub" "scripts/tests/test-verify-replay-coverage-gate-fake-go.sh" >/dev/null 2>&1); then
-	rm -f "${seeded_inventory}"
-	fail "missing routing stub path passed its PR inventory guard"
-fi
-rm -f "${seeded_inventory}"
+rm -f "${seeded_wf}"
 
 # Same seeded-negatives for the workflow coverage filter registration (#12285
 # P3): dropping the stub line from the filter — or commenting it out, which
@@ -370,7 +332,7 @@ require "ci registry watches committed dashboard" "docs/public/reference/generat
 require "ci registry watches routing stub" "scripts/tests/test-verify-replay-coverage-gate-fake-go.sh" "${ci_gates}"
 require "ci registry watches depth requirements" "specs/replay-depth-requirements.v1.yaml" "${ci_gates}"
 require "ci registry watches cypher retract labels" "go/internal/storage/cypher/**" "${ci_gates}"
-require_pr_path "workflow watches depth requirements" "specs/replay-depth-requirements.v1.yaml"
+require_push_path "workflow watches depth requirements" "specs/replay-depth-requirements.v1.yaml"
 # The descriptive layer and purpose fields sit between category and
 # tier; they are allowed there and nothing else is.
 if ! rg --multiline --quiet 'id: replay-coverage-gate\n    name: Replay coverage gate\n    category: exactness\n(?:    (?:layer|purpose): [^\n]*\n)*    tier: pre-pr\n    blocking: true' "${ci_gates}"; then

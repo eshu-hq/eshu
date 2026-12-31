@@ -514,3 +514,17 @@ func TestDefaultRegistryOmitsRetiredDifferentialCaptureVars(t *testing.T) {
 		}
 	}
 }
+
+func TestESHUAPIRefDescriptionNamesGoE2ERunner(t *testing.T) {
+	t.Parallel()
+	entry, ok := Default().Lookup("ESHU_API_REF")
+	if !ok {
+		t.Fatal("ESHU_API_REF missing from default registry")
+	}
+	if !strings.Contains(entry.Description, "go/tools/internal/e2e/pipeline/binaries.go") {
+		t.Fatalf("ESHU_API_REF description = %q, want reference to go/tools/internal/e2e/pipeline/binaries.go", entry.Description)
+	}
+	if strings.Contains(entry.Description, "corpus-host-helpers.sh") {
+		t.Fatalf("ESHU_API_REF description still cites retired bash helper: %q", entry.Description)
+	}
+}

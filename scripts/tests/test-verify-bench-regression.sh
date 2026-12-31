@@ -10,8 +10,8 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 script="${repo_root}/scripts/verify/bench-regression.sh"
 refresh="${repo_root}/scripts/generate/refresh-bench-baseline.sh"
-workflow="${repo_root}/.github/workflows/bench.yml"
-weekly="${repo_root}/.github/workflows/maintenance-scheduled.yml"
+workflow="${repo_root}/.github/workflows/benchmarks.yml"
+weekly="${repo_root}/.github/workflows/maintenance.yml"
 
 fail=0
 note() { printf 'test-verify-bench-regression: %s\n' "$*" >&2; }

@@ -44,7 +44,7 @@ no newer release than v1.9.9, so there is no upstream fix to take.
   `scripts/run/go-benchmarks.sh`, and `scripts/generate-*.sh`) do not export
   the flag themselves. Neither does a plain `cd go && go test ./...`. They get
   it from a workflow, from `make`, or from your environment.
-- **macOS and clang.** The `build.yml` and `macos.yml` jobs also receive the
+- **macOS and clang.** The `ci.yml` and `ci.yml` jobs also receive the
   flag. Clang lists `gnu17` among its C modes and defaults to `gnu17` when no
   `-std` is given ([Clang User's Manual](https://clang.llvm.org/docs/UsersManual.html)),
   so the flag leaves a clang compile unchanged. No macOS runner was available

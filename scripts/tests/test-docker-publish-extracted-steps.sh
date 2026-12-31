@@ -11,11 +11,11 @@ scratch="$(mktemp -d)"
 # test-verify-moved-file-refs.sh); PERF likewise. Teardown retries stay as
 # belt-and-braces.
 export GIT_TRACE2_EVENT=0 GIT_TRACE2_PERF=0
-trap 'rm -r -- "${scratch}"' EXIT
+trap 'rm -rf -- "${scratch}"' EXIT
 
 workflow_run() {
   local step="$1"
-  STEP_NAME="${step}" yq -r '.jobs[] | .steps[]? | select(.name == strenv(STEP_NAME)) | .run' "${workflow}"
+  STEP_NAME="${step}" yq -r '[.jobs[] | .steps[]? | select(.name == strenv(STEP_NAME)) | .run] | .[0]' "${workflow}"
 }
 
 # The step must be exactly this command. run_selection below runs the same command
@@ -36,7 +36,7 @@ done
 
 # #12080: the trivy-image matrix in security-scan.yml scans only the root
 # image (eshu) with tag_style auto — no extra non-root legs remain.
-security_workflow="${root}/.github/workflows/security-scan.yml"
+security_workflow="${root}/.github/workflows/security.yml"
 extra_legs="$(yq -r '.jobs."trivy-image".strategy.matrix.include[] | select(.image != "eshu") | [.image, .repository, .tag_style] | @tsv' "${security_workflow}")"
 [[ -z "${extra_legs}" ]] || {
   echo 'FAIL: unexpected non-root trivy-image legs in security-scan.yml' >&2

@@ -42,7 +42,7 @@ new_repo() {
     'scripts/lib/live_postgres_readiness_inventory_gen_cmd_a.py=a' \
     'scripts/lib/live_postgres_readiness_inventory_helpers.py=helpers' \
     'scripts/lib/common/live-postgres-readiness-env.sh=env' \
-    '.github/workflows/live-postgres.yml=workflow' \
+    '.github/workflows/postgres-and-concurrency.yml=workflow' \
     >"${dir}/scripts/plan.txt"
   python3 "${dir}/scripts/generate/live-postgres-readiness.py"
   git -C "${dir}" init -q

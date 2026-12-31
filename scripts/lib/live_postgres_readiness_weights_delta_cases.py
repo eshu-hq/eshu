@@ -392,7 +392,7 @@ class ChangeDriftNoticeTest(unittest.TestCase):
         self.assertEqual(stream.getvalue(), "")
 
 
-WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/live-postgres.yml"
+WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/postgres-and-concurrency.yml"
 
 
 # Full history (0) on a manual dispatch, depth 2 otherwise. Keep it equal to

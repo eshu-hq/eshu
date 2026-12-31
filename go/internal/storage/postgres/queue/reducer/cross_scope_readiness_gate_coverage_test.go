@@ -30,7 +30,7 @@ import (
 func TestReducerContentionPostgresProofsRunInTheReducerContentionGate(t *testing.T) {
 	t.Parallel()
 
-	workflowPath := filepath.Join("..", "..", "..", "..", "..", "..", ".github", "workflows", "reducer-contention-gate.yml")
+	workflowPath := filepath.Join("..", "..", "..", "..", "..", "..", ".github", "workflows", "postgres-and-concurrency.yml")
 	workflow, err := os.ReadFile(workflowPath)
 	if err != nil {
 		t.Fatalf("read %s: %v", workflowPath, err)

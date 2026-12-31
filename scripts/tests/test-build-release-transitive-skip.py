@@ -27,7 +27,7 @@ import sys
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _TOKEN_RE = re.compile(
-    r"\s*(?:('(?:[^']|'')*')|(==|!=|&&|\|\||!|\(|\)|,)|([A-Za-z_][A-Za-z0-9_.-]*))"
+    r"\s*(?:('(?:[^']|'')*')|(==|!=|&&|\|\||!|\(|\)|\[|\]|,)|([A-Za-z_][A-Za-z0-9_.-]*))"
 )
 
 
@@ -125,10 +125,9 @@ class _Parser:
             self.take("OP", "(")
             val = self.parse_or()
             self.take("OP", ")")
-            return val
-        if tok and tok[0] == "STR":
-            return self.take("STR")[1]
-        if tok and tok[0] == "ID":
+        elif tok and tok[0] == "STR":
+            val = self.take("STR")[1]
+        elif tok and tok[0] == "ID":
             ident = self.take("ID")[1]
             if self.peek() == ("OP", "("):
                 self.take("OP", "(")
@@ -139,15 +138,23 @@ class _Parser:
                         self.take("OP", ",")
                         args.append(self.parse_or())
                 self.take("OP", ")")
-                return self.call(ident, args)
-            if ident == "true":
-                return True
-            if ident == "false":
-                return False
-            if ident == "null":
-                return None
-            return self.lookup(ident)
-        raise ValueError(f"unexpected primary: {tok}")
+                val = self.call(ident, args)
+            elif ident == "true":
+                val = True
+            elif ident == "false":
+                val = False
+            elif ident == "null":
+                val = None
+            else:
+                val = self.lookup(ident)
+        else:
+            raise ValueError(f"unexpected primary: {tok}")
+        while self.peek() == ("OP", "["):
+            self.take("OP", "[")
+            key = self.parse_or()
+            self.take("OP", "]")
+            val = val.get(key, "") if isinstance(val, dict) else ""
+        return val
 
     def lookup(self, dotted: str):
         cur = self.env
@@ -235,30 +242,31 @@ def verify_build_workflow(doc: dict, label: str) -> list[str]:
     tag = _gh("push", "refs/tags/v0.0.3-pre-release-20")
     main = _gh("push", "refs/heads/main")
     pr = _gh("pull_request", "refs/pull/1/merge")
-    # 1. Tag push: changes skips -> build MUST run -> release MUST run when build succeeds.
-    expect(errs, jobs, "changes", tag, {}, {}, False,
-           f"{label}: expected changes to skip on tag push")
-    expect(errs, jobs, "build", tag, {}, {"changes": "skipped"}, True,
-           f"{label}: build skipped on tag push when changes was skipped")
-    expect(errs, jobs, "release", tag, {}, {"changes": "skipped", "build": "success"}, True,
-           f"{label}: release skipped on tag push when changes skipped and build succeeded")
+    # 1. Tag push: build-changes skips -> build MUST run -> release MUST run when build succeeds.
+    expect(errs, jobs, "build-changes", tag, {}, {"pr-plan": "success"}, False,
+           f"{label}: expected build-changes to skip on tag push")
+    expect(errs, jobs, "build", tag, {}, {"pr-plan": "success", "build-changes": "skipped"}, True,
+           f"{label}: build skipped on tag push when build-changes was skipped")
+    expect(errs, jobs, "release", tag, {}, {"pr-plan": "success", "build-changes": "skipped", "build": "success"}, True,
+           f"{label}: release skipped on tag push when build-changes skipped and build succeeded")
     # 2. Tag push: release MUST skip when build fails, skips, cancels, or run is cancelled.
     for res in ("failure", "skipped", "cancelled"):
-        expect(errs, jobs, "release", tag, {}, {"changes": "skipped", "build": res}, False,
+        expect(errs, jobs, "release", tag, {}, {"pr-plan": "success", "build-changes": "skipped", "build": res}, False,
                f"{label}: release ran on tag push with build={res}")
-    ok = {"changes": "skipped", "build": "success"}
+    ok = {"pr-plan": "success", "build-changes": "skipped", "build": "success"}
     expect(errs, jobs, "release", tag, {}, ok, False,
            f"{label}: release ran when workflow was cancelled", cancelled=True)
-    expect(errs, jobs, "build", tag, {}, {"changes": "skipped"}, False,
+    expect(errs, jobs, "build", tag, {}, {"pr-plan": "success", "build-changes": "skipped"}, False,
            f"{label}: build ran when workflow was cancelled", cancelled=True)
     # 3. push: main MUST never run release.
-    expect(errs, jobs, "release", main, {}, {"changes": "success", "build": "success"}, False,
+    expect(errs, jobs, "release", main, {}, {"pr-plan": "success", "build-changes": "success", "build": "success"}, False,
            f"{label}: release ran on push: main")
     # 4. pull_request MUST never run release (even if plan_jobs includes 'release').
-    for plan in ('["build"]', '["build","release"]'):
-        expect(errs, jobs, "release", pr, {"plan_jobs": plan},
-               {"changes": "skipped", "build": "success"}, False,
-               f"{label}: release ran on pull_request with plan_jobs={plan}")
+    for plan in ('{"ci.yml":["build"]}', '{"ci.yml":["build","release"]}'):
+        expect(errs, jobs, "release", pr, {},
+               {"pr-plan": "success", "build-changes": "skipped", "build": "success"}, False,
+               f"{label}: release ran on pull_request with plan_jobs={plan}",
+               outputs={"pr-plan": {"jobs": plan}})
     return errs
 
 
@@ -365,12 +373,12 @@ def verify_sibling_tag_workflows() -> list[str]:
     expect(errs, dp, "promote-moving-tags", tag, {},
            {**approved, "build-and-push-image": "success"}, False,
            "docker-publish.yml: promote-moving-tags ran on tag push", outputs=out)
-    sec = load_yaml_via_yq(REPO_ROOT / ".github" / "workflows" / "security-scan.yml")["jobs"]
+    sec = load_yaml_via_yq(REPO_ROOT / ".github" / "workflows" / "security.yml")["jobs"]
     expect(errs, sec, "changes", tag, {}, {}, True,
-           "security-scan.yml: changes skipped on tag push")
+           "security.yml: changes skipped on tag push")
     for job in ("govulncheck", "gosec"):
         expect(errs, sec, job, tag, {}, {"changes": "success"}, True,
-               f"security-scan.yml: {job} skipped on tag push")
+               f"security.yml: {job} skipped on tag push")
     return errs
 
 
@@ -422,8 +430,8 @@ def run_negative_controls(build_doc: dict) -> list[str]:
     # (d) Whitespace/equivalent form (`needs.build.result=='success'`, `cancelled() == false`) MUST pass.
     reformatted = clone_with(
         "release",
-        "${{ cancelled() == false && needs.build.result=='success' && (github.event_name != 'pull_request'"
-        " || contains(fromJSON(inputs.plan_jobs || '[]'), 'release')) && startsWith(github.ref, 'refs/tags/v') }}",
+        "${{ (github.event_name != 'schedule') && (cancelled() == false && needs.build.result=='success' && (github.event_name != 'pull_request'"
+        " || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'release'))) && startsWith(github.ref, 'refs/tags/v')) }}",
     )
     ref_errs = verify_build_workflow(reformatted, "pos-reformatted")
     if ref_errs:
@@ -451,15 +459,15 @@ def run_gate_negative_control() -> list[str]:
 
 
 def main() -> int:
-    build_path = REPO_ROOT / ".github" / "workflows" / "build.yml"
+    build_path = REPO_ROOT / ".github" / "workflows" / "ci.yml"
     build_doc = load_yaml_via_yq(build_path)
     build_text = build_path.read_text(encoding="utf-8")
     errs = (
-        verify_build_workflow(build_doc, "build.yml")
+        verify_build_workflow(build_doc, "ci.yml")
         + verify_sibling_tag_workflows()
         + run_negative_controls(build_doc)
         + run_gate_negative_control()
-        + verify_build_never_publishes(build_text, "build.yml")
+        + verify_build_never_publishes(build_text, "ci.yml")
         + run_publish_controls(build_text)
     )
     if errs:

@@ -55,7 +55,7 @@ default build.
 ### CI gate
 
 The `openapi-surface` registry entry runs in
-`.github/workflows/static-contract-gates.yml`. Relevant PR paths select the
+`.github/workflows/ci.yml`. Relevant PR paths select the
 `Verify OpenAPI gate` matrix entry, while pushes to `main` run the full matrix.
 A red selected gate blocks merge until the drift is resolved.
 

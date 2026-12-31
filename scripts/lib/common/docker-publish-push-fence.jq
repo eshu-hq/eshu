@@ -17,7 +17,7 @@
   | (if ($builds | length) == 0 then "no docker/build-push-action step found" else empty end),
     ($builds[]
       | "\(.job) / \(.name // .uses)" as $at
-      | (if inputs("push") != ["${{ github.event_name != 'pull_request' }}"]
+      | (if inputs("push") != ["${{ github.event_name != 'pull_request' }}"] and inputs("push") != [false]
          then "\($at): push input is not the no-PR fence" else empty end),
         (if inputs("outputs") != [] then "\($at): outputs input can push" else empty end),
         (if (inputs("cache-to") | all(cache_ok)) then empty

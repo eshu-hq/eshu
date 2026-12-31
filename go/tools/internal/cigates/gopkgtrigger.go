@@ -125,7 +125,7 @@ var goPackageSubcommands = map[string]struct{}{
 // in-tree go/internal/collector/repo/git package, dropping the count from 31 to 30.
 // Retiring golden-corpus-differential alongside go/internal/graph/capture and
 // statementmanifest drops the count from 30 to 29.
-const goPackageGateCount = 29
+const goPackageGateCount = 31
 
 // argTrimCutset strips shell punctuation that can adhere to a token once a
 // command is split on whitespace: quotes, and the parentheses of a subshell.

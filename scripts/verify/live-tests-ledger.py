@@ -10,20 +10,11 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 
-from golden_corpus_identity import (
-    PROOFS as IDENTITY_PROOFS,
-    verify_inventory as verify_identity,
-    verify_routes as verify_identity_routes,
-)
 from live_tests_proof_enum import cross_check_dsn, list_repo_files, partition_proofs
 from live_tests_registry import load_ledger_text
 from live_tests_legacy_policy import verify_legacy_policy
 from live_postgres_migrations import MIGRATION_PATHS
 from reducer_contention_events import load_inventory, verify_inventory
-from ifa_scheduled_events import (
-    load_inventory as load_ifa_scheduled_inventory,
-    verify_inventory as verify_ifa_scheduled_inventory,
-)
 from postgres_scheduled_runner import (
     load_inventory as load_scheduled_inventory,
     verify_inventory as verify_scheduled_inventory,
@@ -56,10 +47,10 @@ REPLAY_PROOF_SOURCE_SHA256 = {
         "cb0d82c4175435a2a46bdc76eff7d1cac6bc4951e73e5a74bf72c19d087ce526"
     ),
     "scripts/lib/replay_tier_routes.py": (
-        "a0eba0bf17358b6f8b1f0e42f882e536bba243bbcf6749d198633e828f956e26"
+        "b550d3153727e5d731e98846bc1dd5f61fd2b984cd62028207cbc332ed635399"
     ),
     "scripts/lib/replay_tier_routes_templates.py": (
-        "32d34353ecb0a4304b093991cc83e49413302091620830ec1dc288acb3fdf858"
+        "632cb21270b781ed2e949f3fdc18c8c7d659c1ba81e88ee92a8ec01f064429c7"
     ),
 }
 replay_sources: dict[str, str] = {}
@@ -236,11 +227,7 @@ contention_ledger_paths = set()
 scheduled_inventory = load_scheduled_inventory()
 scheduled_paths = set(scheduled_inventory)
 verified_scheduled_paths = set()
-ifa_scheduled_inventory = load_ifa_scheduled_inventory()
-ifa_scheduled_paths = set(ifa_scheduled_inventory)
-verified_ifa_scheduled_paths = set()
 delta_union_scheduled_paths = set()
-identity_ledger_paths = set()
 for path, tag, cls, reason, runner, backends in rows:
     if path in seen_files:
         sys.exit(f"duplicate ledger row: {path}")
@@ -270,9 +257,8 @@ for path, tag, cls, reason, runner, backends in rows:
             if path not in contention_paths or tag.strip() != "~" or backends:
                 sys.exit(f"contention row needs an enrolled untagged PostgreSQL-only file: {path}")
         elif runner == "golden-corpus-identity":
-            identity_ledger_paths.add(path)
-            if path not in IDENTITY_PROOFS or tag.strip() != "~" or backends:
-                sys.exit(f"B-7 identity row needs an enrolled untagged PostgreSQL-only file: {path}")
+            if tag.strip() != "~" or backends:
+                sys.exit(f"identity row needs an untagged PostgreSQL-only file: {path}")
         elif runner == "replay-tier":
             if path not in replay_inventory["files"] or tag.strip() != "~" or backends != "neo4j":
                 sys.exit(f"replay-tier row needs an enrolled untagged Neo4j file: {path}")
@@ -285,11 +271,8 @@ for path, tag, cls, reason, runner, backends in rows:
             sys.exit(f"Neo4j dedicated row needs its truthful backend pin: {path}")
     elif cls == "verified_scheduled":
         if runner == "ifa-scheduled":
-            if (path not in ifa_scheduled_paths
-                    or tag.strip() != ifa_scheduled_inventory[path]["tag"]
-                    or backends != "neo4j"):
-                sys.exit(f"Ifá scheduled row needs its exact runner, tag, and Neo4j backend: {path}")
-            verified_ifa_scheduled_paths.add(path)
+            if backends != "neo4j":
+                sys.exit(f"conformance scheduled row needs Neo4j backend: {path}")
         elif runner == "delta-union-scheduled":
             if (path != "go/cmd/ingester/delta_union_live_test.go"
                     or tag.strip() != "~" or backends != "neo4j"):
@@ -367,26 +350,6 @@ try:
     verify_delta_union_scheduled(Path(repo_root))
 except (OSError, ValueError, re.error) as error:
     sys.exit(f"delta union scheduled enrollment failed: {error}")
-
-if verified_ifa_scheduled_paths != ifa_scheduled_paths:
-    sys.exit(
-        "Ifá scheduled rows differ from exact inventory: "
-        f"missing={sorted(ifa_scheduled_paths - verified_ifa_scheduled_paths)}, "
-        f"extra={sorted(verified_ifa_scheduled_paths - ifa_scheduled_paths)}"
-    )
-try:
-    verify_ifa_scheduled_inventory(Path(repo_root), ifa_scheduled_inventory)
-except (OSError, ValueError, re.error) as error:
-    sys.exit(f"Ifá scheduled runner enrollment failed: {error}")
-if identity_ledger_paths != set(IDENTITY_PROOFS):
-    sys.exit("B-7 identity inventory/ledger mismatch: "
-             f"missing={sorted(set(IDENTITY_PROOFS) - identity_ledger_paths)} "
-             f"extra={sorted(identity_ledger_paths - set(IDENTITY_PROOFS))}")
-try:
-    verify_identity(Path(repo_root))
-    verify_identity_routes(Path(repo_root))
-except (OSError, ValueError) as error:
-    sys.exit(f"B-7 identity runner enrollment failed: {error}")
 
 # The legacy ledger digest also binds sorted UTF-8 paths with one LF each.
 try:

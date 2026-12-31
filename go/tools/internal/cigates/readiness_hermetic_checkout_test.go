@@ -24,7 +24,7 @@ const readinessHermeticFetchDepth = "${{ github.event_name == 'workflow_dispatch
 func TestReadinessHermeticCheckoutCanFindADispatchBase(t *testing.T) {
 	t.Parallel()
 
-	data, err := os.ReadFile(filepath.Join("..", "..", "..", "..", ".github", "workflows", "live-postgres.yml"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "..", ".github", "workflows", "postgres-and-concurrency.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}

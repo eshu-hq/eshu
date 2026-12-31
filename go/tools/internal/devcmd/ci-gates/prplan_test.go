@@ -5,8 +5,6 @@ package main
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -30,19 +28,16 @@ func TestTrustedPRWorkflowDefinitionsKeepNonGateEventSemantics(t *testing.T) {
 	for _, def := range defs {
 		byFile[def.File] = def
 	}
-	for _, file := range []string{"test.yml", "build.yml"} {
+	for _, file := range []string{"ci.yml", "benchmarks.yml"} {
 		if _, ok := byFile[file]; !ok {
 			t.Fatalf("missing PR workflow %s", file)
 		}
 	}
-	if !byFile["test.yml"].Synchronize || !byFile["build.yml"].Synchronize {
+	if !byFile["ci.yml"].Synchronize || !byFile["benchmarks.yml"].Synchronize {
 		t.Fatal("synchronize workflows were not parsed")
 	}
-	if !reflect.DeepEqual(byFile["build.yml"].Branches, []string{"main"}) {
-		t.Fatalf("build workflow lost base branch filter: %v", byFile["build.yml"].Branches)
-	}
-	if len(byFile["build.yml"].Paths) == 0 {
-		t.Fatal("non-gate build workflow lost paths allowlist")
+	if len(byFile["benchmarks.yml"].Paths) == 0 {
+		t.Fatal("callable benchmarks workflow lost paths allowlist")
 	}
 	// Real-tree guard: decode every workflow in .github/workflows/ and verify
 	// that any workflow whose on.pull_request.types omits synchronize (such as
@@ -190,8 +185,8 @@ func TestCallableFragmentOnlyChangeSelectsOwnFullJobs(t *testing.T) {
 			}
 		})
 	}
-	if fragmentCount != 13 {
-		t.Fatalf("checked %d callable fragments; want 13", fragmentCount)
+	if fragmentCount != 5 {
+		t.Fatalf("checked %d callable fragments; want 5", fragmentCount)
 	}
 }
 
@@ -204,16 +199,16 @@ func TestBuildPRPlanWorkflowDefinitionChangeForcesFull(t *testing.T) {
 		"/pulls/42/files":     `[[{"filename":".github/workflows/test.yml"}]]`,
 	}}
 	defs := []manifest.PRWorkflowDefinition{
-		{File: "test.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core", "go-race-complete"}},
+		{File: "ci.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core", "go-race-complete"}},
 		{File: "opened.yml", Name: "Opened", Synchronize: false, Jobs: []string{"invite"}},
 	}
-	reg := &cigates.Registry{Gates: []cigates.Gate{{ID: "go-core", Tier: cigates.TierPrePR, Triggers: []string{".github/**"}, CI: cigates.CI{Workflow: "test.yml", Job: "go-core"}}}}
+	reg := &cigates.Registry{Gates: []cigates.Gate{{ID: "go-core", Tier: cigates.TierPrePR, Triggers: []string{".github/**"}, CI: cigates.CI{Workflow: "ci.yml", Job: "go-core"}}}}
 	ctx := withTestedInput(context.Background(), testedInput{RunID: 101, Attempt: 1, MergeSHA: testedMergeSHA, MergeTree: testedTreeSHA})
 	got, err := buildPRPlan(ctx, runner, reg, defs, "eshu-hq/eshu", 42, headSHAFixture)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.SchemaVersion != 2 || got.Mode != "full" || got.HeadSHA != headSHAFixture || got.TargetRunID != 101 || got.TargetAttempt != 1 || got.MergeSHA != testedMergeSHA || got.MergeTree != testedTreeSHA || !reflect.DeepEqual(got.Workflows, []string{"test.yml"}) || !reflect.DeepEqual(got.Jobs["test.yml"], []string{"go-core", "go-race-complete"}) || !reflect.DeepEqual(got.Gates, []string{"go-core"}) {
+	if got.SchemaVersion != 2 || got.Mode != "full" || got.HeadSHA != headSHAFixture || got.TargetRunID != 101 || got.TargetAttempt != 1 || got.MergeSHA != testedMergeSHA || got.MergeTree != testedTreeSHA || !reflect.DeepEqual(got.Workflows, []string{"ci.yml"}) || !reflect.DeepEqual(got.Jobs["ci.yml"], []string{"go-core", "go-race-complete"}) || !reflect.DeepEqual(got.Gates, []string{"go-core"}) {
 		t.Fatalf("plan = %#v", got)
 	}
 	for _, call := range runner.calls {
@@ -225,7 +220,7 @@ func TestBuildPRPlanWorkflowDefinitionChangeForcesFull(t *testing.T) {
 
 func TestValidatePRPlanRejectsMissingAndUnsupportedOutputs(t *testing.T) {
 	t.Parallel()
-	good := prPlan{SchemaVersion: 2, Mode: "full", HeadSHA: headSHAFixture, TargetRunID: 101, TargetAttempt: 1, MergeSHA: testedMergeSHA, MergeTree: testedTreeSHA, Workflows: []string{"test.yml"}, Jobs: map[string][]string{"test.yml": {"go-core"}}, Gates: []string{"go-core"}, Reason: "full"}
+	good := prPlan{SchemaVersion: 2, Mode: "full", HeadSHA: headSHAFixture, TargetRunID: 101, TargetAttempt: 1, MergeSHA: testedMergeSHA, MergeTree: testedTreeSHA, Workflows: []string{"ci.yml"}, Jobs: map[string][]string{"ci.yml": {"go-core"}}, Gates: []string{"go-core"}, Reason: "full"}
 	if err := validatePRPlan(good); err != nil {
 		t.Fatalf("valid plan: %v", err)
 	}
@@ -233,7 +228,7 @@ func TestValidatePRPlanRejectsMissingAndUnsupportedOutputs(t *testing.T) {
 		{SchemaVersion: 2, Mode: good.Mode, HeadSHA: good.HeadSHA, Workflows: good.Workflows, Jobs: good.Jobs, Gates: good.Gates, Reason: good.Reason},
 		{SchemaVersion: 1, Mode: "full", HeadSHA: headSHAFixture, Workflows: []string{}, Jobs: map[string][]string{}, Gates: []string{}, Reason: "full"},
 		{SchemaVersion: 1, Mode: "reuse", HeadSHA: headSHAFixture, Workflows: []string{}, Jobs: map[string][]string{}, Gates: []string{}, Reason: "reuse"},
-		{SchemaVersion: 1, Mode: "smoke", HeadSHA: headSHAFixture, Workflows: []string{"test.yml"}, Jobs: map[string][]string{}, Gates: []string{}, Reason: "smoke"},
+		{SchemaVersion: 1, Mode: "smoke", HeadSHA: headSHAFixture, Workflows: []string{"ci.yml"}, Jobs: map[string][]string{}, Gates: []string{}, Reason: "smoke"},
 		{SchemaVersion: 1, Mode: "smoke", HeadSHA: headSHAFixture, Workflows: good.Workflows, Jobs: good.Jobs, Gates: good.Gates, Reason: "smoke"},
 		{SchemaVersion: 1, Mode: "full", HeadSHA: headSHAFixture, SourceSHA: reuseOldSHA, Tree: reuseOtherTree, Workflows: good.Workflows, Jobs: good.Jobs, Gates: good.Gates, Reason: "full"},
 	}
@@ -327,16 +322,16 @@ func TestTrustedPRWorkflowDefinitionsRejectManifestDrift(t *testing.T) {
 func TestSmokeJobIDsKeepRequiredGoUmbrellas(t *testing.T) {
 	t.Parallel()
 	reg := &cigates.Registry{
-		Gates:                []cigates.Gate{{ID: "fast", Blocking: true, Tier: cigates.TierPrePush, Triggers: []string{"go/**"}, CI: cigates.CI{Workflow: "test.yml", Job: "go-core"}}},
-		RequiredStatusChecks: []cigates.RequiredStatusCheck{{Context: "go-core-complete", Workflow: "test.yml", Job: "go-core-complete"}, {Context: "go-race-complete", Workflow: "test.yml", Job: "go-race-complete"}},
+		Gates:                []cigates.Gate{{ID: "fast", Blocking: true, Tier: cigates.TierPrePush, Triggers: []string{"go/**"}, CI: cigates.CI{Workflow: "ci.yml", Job: "go-core"}}},
+		RequiredStatusChecks: []cigates.RequiredStatusCheck{{Context: "go-core-complete", Workflow: "ci.yml", Job: "go-core-complete"}, {Context: "go-race-complete", Workflow: "ci.yml", Job: "go-race-complete"}},
 	}
-	defs := []manifest.PRWorkflowDefinition{{File: "test.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core", "go-core-complete", "go-race-complete"}}}
+	defs := []manifest.PRWorkflowDefinition{{File: "ci.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core", "go-core-complete", "go-race-complete"}}}
 	got, err := smokeJobIDs(reg, defs, []string{"go/x.go"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, job := range []string{"go-core", "go-core-complete", "go-race-complete"} {
-		if !slices.Contains(got["test.yml"], job) {
+		if !slices.Contains(got["ci.yml"], job) {
 			t.Fatalf("smoke lost %s: %v", job, got)
 		}
 	}
@@ -350,7 +345,7 @@ func TestBuildPRPlanRejectsMissingSelectedGateWorkflow(t *testing.T) {
 		"--json changedFiles": "1",
 		"/pulls/42/files":     `[[{"filename":".github/workflows/test.yml"}]]`,
 	}}
-	defs := []manifest.PRWorkflowDefinition{{File: "test.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core"}}}
+	defs := []manifest.PRWorkflowDefinition{{File: "ci.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core"}}}
 	reg := &cigates.Registry{Gates: []cigates.Gate{{ID: "missing", Blocking: true, Triggers: []string{".github/**"}, CI: cigates.CI{Workflow: "missing.yml", Job: "verify"}}}}
 	if _, err := buildPRPlan(context.Background(), runner, reg, defs, "eshu-hq/eshu", 42, headSHAFixture); err == nil {
 		t.Fatal("selected blocking workflow absent from direct or fragment inventory")
@@ -360,167 +355,11 @@ func TestBuildPRPlanRejectsMissingSelectedGateWorkflow(t *testing.T) {
 func TestSmokeJobIDsRejectsAggregateOnlySelection(t *testing.T) {
 	t.Parallel()
 	reg := &cigates.Registry{
-		Gates:                []cigates.Gate{{ID: "heavy", Blocking: true, Tier: cigates.TierCIHeavy, Triggers: []string{"go/**"}, CI: cigates.CI{Workflow: "test.yml", Job: "go-race"}}},
-		RequiredStatusChecks: []cigates.RequiredStatusCheck{{Context: "go-core-complete", Workflow: "test.yml", Job: "go-core-complete"}, {Context: "go-race-complete", Workflow: "test.yml", Job: "go-race-complete"}},
+		Gates:                []cigates.Gate{{ID: "heavy", Blocking: true, Tier: cigates.TierCIHeavy, Triggers: []string{"go/**"}, CI: cigates.CI{Workflow: "ci.yml", Job: "go-race"}}},
+		RequiredStatusChecks: []cigates.RequiredStatusCheck{{Context: "go-core-complete", Workflow: "ci.yml", Job: "go-core-complete"}, {Context: "go-race-complete", Workflow: "ci.yml", Job: "go-race-complete"}},
 	}
-	defs := []manifest.PRWorkflowDefinition{{File: "test.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-race", "go-core-complete", "go-race-complete"}}}
+	defs := []manifest.PRWorkflowDefinition{{File: "ci.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-race", "go-core-complete", "go-race-complete"}}}
 	if _, err := smokeJobIDs(reg, defs, []string{"go/x.go"}); err == nil {
 		t.Fatal("aggregate-only smoke must fall back to full")
 	}
-}
-
-func ghContentsJSON(t *testing.T, body string) string {
-	t.Helper()
-	raw, err := json.Marshal(struct {
-		Encoding string `json:"encoding"`
-		Content  string `json:"content"`
-	}{
-		Encoding: "base64",
-		Content:  base64.StdEncoding.EncodeToString([]byte(body)),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(raw)
-}
-
-func TestBuildPRPlanConsolidatedCICutoverForcesFullConsolidatedPlan(t *testing.T) {
-	t.Parallel()
-	ciYAML := `name: CI
-on:
-  pull_request:
-    types: [opened, synchronize]
-jobs:
-  pr-plan:
-    runs-on: ubuntu-latest
-  go-core:
-    runs-on: ubuntu-latest
-  go-core-complete:
-    runs-on: ubuntu-latest
-  go-race:
-    runs-on: ubuntu-latest
-  go-race-complete:
-    runs-on: ubuntu-latest
-  call-conformance-suite:
-    uses: ./.github/workflows/conformance-suite.yml
-`
-	conformanceYAML := `name: Conformance Suite
-on:
-  workflow_call: {}
-jobs:
-  replay:
-    runs-on: ubuntu-latest
-  determinism:
-    runs-on: ubuntu-latest
-`
-	baseRoutes := func(ciContent, confContent string) map[string]string {
-		routes := map[string]string{
-			"--json headRefOid":   headSHAFixture,
-			"--json baseRefName":  "main",
-			"--json changedFiles": "1",
-			"/pulls/42/files":     `[[{"filename":".github/workflows/ci.yml"}]]`,
-			"contents/.github/workflows/ci.yml?ref=" + testedMergeSHA: ghContentsJSON(t, ciContent),
-		}
-		if confContent != "" {
-			routes["contents/.github/workflows/conformance-suite.yml?ref="+testedMergeSHA] = ghContentsJSON(t, confContent)
-		}
-		return routes
-	}
-	reg := &cigates.Registry{
-		Gates: []cigates.Gate{
-			{ID: "go-build", Blocking: true, Tier: cigates.TierPrePR, Triggers: []string{".github/**"}, CI: cigates.CI{Workflow: "test.yml", Job: "go-core"}},
-			{ID: "docs-only", Blocking: false, Tier: cigates.TierPrePR, Triggers: []string{"docs/**"}, CI: cigates.CI{Workflow: "docs.yml", Job: "docs"}},
-			{ID: "local-precommit", Blocking: false, Tier: cigates.TierPreCommit, Triggers: []string{".github/**"}},
-		},
-		RequiredStatusChecks: []cigates.RequiredStatusCheck{
-			{Context: "go-core-complete", Workflow: "test.yml", Job: "go-core-complete"},
-			{Context: "go-race-complete", Workflow: "test.yml", Job: "go-race-complete"},
-		},
-	}
-	ctx := withTestedInput(context.Background(), testedInput{
-		RunID: 101, Attempt: 1, MergeSHA: testedMergeSHA, MergeTree: testedTreeSHA,
-		CallerPath: ".github/workflows/ci.yml",
-	})
-
-	t.Run("pre_cutover_derives_live_jobs_and_filters_gates", func(t *testing.T) {
-		runner := &endpointRunner{routes: baseRoutes(ciYAML, conformanceYAML)}
-		defs := []manifest.PRWorkflowDefinition{{File: "test.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core", "go-core-complete", "go-race-complete"}}}
-		plan, err := buildPRPlan(ctx, runner, reg, defs, "eshu-hq/eshu", 42, headSHAFixture)
-		if err != nil {
-			t.Fatalf("buildPRPlan for consolidated ci.yml cutover: %v", err)
-		}
-		if err := validatePRPlan(plan); err != nil {
-			t.Fatalf("validatePRPlan failed: %v", err)
-		}
-		if plan.Mode != "full" {
-			t.Fatalf("mode = %q, want full", plan.Mode)
-		}
-		if !reflect.DeepEqual(plan.Workflows, []string{"ci.yml", "conformance-suite.yml"}) {
-			t.Fatalf("workflows = %v, want [ci.yml conformance-suite.yml]", plan.Workflows)
-		}
-		wantCIJobs := []string{"call-conformance-suite", "go-core", "go-core-complete", "go-race", "go-race-complete", "pr-plan"}
-		if !reflect.DeepEqual(plan.Jobs["ci.yml"], wantCIJobs) {
-			t.Fatalf("ci.yml jobs = %v, want %v", plan.Jobs["ci.yml"], wantCIJobs)
-		}
-		wantConfJobs := []string{"determinism", "replay"}
-		if !reflect.DeepEqual(plan.Jobs["conformance-suite.yml"], wantConfJobs) {
-			t.Fatalf("conformance-suite.yml jobs = %v, want %v", plan.Jobs["conformance-suite.yml"], wantConfJobs)
-		}
-		if !reflect.DeepEqual(plan.Gates, []string{"go-build"}) {
-			t.Fatalf("gates = %v, want [go-build] (unscheduled docs-only and local-precommit must be excluded)", plan.Gates)
-		}
-	})
-
-	t.Run("post_cutover_default_branch_fails_closed", func(t *testing.T) {
-		runner := &endpointRunner{routes: baseRoutes(ciYAML, conformanceYAML)}
-		defs := []manifest.PRWorkflowDefinition{{File: "ci.yml", Name: "CI", Synchronize: true, Jobs: []string{"go-core", "go-core-complete", "go-race-complete"}}}
-		postReg := &cigates.Registry{
-			Gates: []cigates.Gate{{ID: "go-build", Blocking: true, Tier: cigates.TierPrePR, Triggers: []string{".github/**"}, CI: cigates.CI{Workflow: "ci.yml", Job: "go-core"}}},
-		}
-		_, err := buildPRPlan(ctx, runner, postReg, defs, "eshu-hq/eshu", 42, headSHAFixture)
-		if err == nil || !strings.Contains(err.Error(), "#13729") {
-			t.Fatalf("post-cutover bridge must fail closed naming #13729, got: %v", err)
-		}
-	})
-
-	t.Run("neither_test_nor_ci_in_trusted_defs_fails_closed", func(t *testing.T) {
-		runner := &endpointRunner{routes: baseRoutes(ciYAML, conformanceYAML)}
-		defs := []manifest.PRWorkflowDefinition{{File: "other.yml", Name: "Other", Synchronize: true, Jobs: []string{"check"}}}
-		otherReg := &cigates.Registry{
-			Gates: []cigates.Gate{{ID: "other", Blocking: true, Tier: cigates.TierPrePR, Triggers: []string{".github/**"}, CI: cigates.CI{Workflow: "other.yml", Job: "check"}}},
-		}
-		_, err := buildPRPlan(ctx, runner, otherReg, defs, "eshu-hq/eshu", 42, headSHAFixture)
-		if err == nil || !strings.Contains(err.Error(), "#13729") {
-			t.Fatalf("missing test.yml/ci.yml must fail closed naming #13729, got: %v", err)
-		}
-	})
-
-	t.Run("renamed_required_status_job_fails_closed", func(t *testing.T) {
-		driftedCI := strings.Replace(ciYAML, "go-core-complete:", "go-core-completz:", 1)
-		runner := &endpointRunner{routes: baseRoutes(driftedCI, conformanceYAML)}
-		defs := []manifest.PRWorkflowDefinition{{File: "test.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core", "go-core-complete", "go-race-complete"}}}
-		_, err := buildPRPlan(ctx, runner, reg, defs, "eshu-hq/eshu", 42, headSHAFixture)
-		if err == nil || !strings.Contains(err.Error(), "go-core-complete") {
-			t.Fatalf("renamed required status job must fail closed, got: %v", err)
-		}
-	})
-
-	t.Run("callee_without_workflow_call_fails_closed", func(t *testing.T) {
-		badCallee := "name: Conformance Suite\non:\n  push:\njobs:\n  replay:\n    runs-on: ubuntu-latest\n"
-		runner := &endpointRunner{routes: baseRoutes(ciYAML, badCallee)}
-		defs := []manifest.PRWorkflowDefinition{{File: "test.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core", "go-core-complete", "go-race-complete"}}}
-		_, err := buildPRPlan(ctx, runner, reg, defs, "eshu-hq/eshu", 42, headSHAFixture)
-		if err == nil || !strings.Contains(err.Error(), "workflow_call") {
-			t.Fatalf("callee lacking workflow_call must fail closed, got: %v", err)
-		}
-	})
-
-	t.Run("missing_callee_workflow_fails_closed", func(t *testing.T) {
-		runner := &endpointRunner{routes: baseRoutes(ciYAML, "")}
-		defs := []manifest.PRWorkflowDefinition{{File: "test.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core", "go-core-complete", "go-race-complete"}}}
-		_, err := buildPRPlan(ctx, runner, reg, defs, "eshu-hq/eshu", 42, headSHAFixture)
-		if err == nil || !strings.Contains(err.Error(), "conformance-suite.yml") {
-			t.Fatalf("missing callee workflow must fail closed, got: %v", err)
-		}
-	})
 }

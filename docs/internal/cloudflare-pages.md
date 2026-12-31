@@ -3,7 +3,7 @@
 This repository publishes one static Cloudflare Pages surface: the
 documentation site at `docs.geteshu.com`, the MkDocs Material site under
 `docs/public/`, built into the gitignored docs/site directory and deployed by
-`.github/workflows/deploy-root-docs.yml`.
+`.github/workflows/docs.yml`.
 
 The product site at `geteshu.com` moved to `eshu-hq/eshu-website` with the
 frontend extraction; its build, review gate, and Pages settings live there.
@@ -35,7 +35,7 @@ uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
 
 ### GitHub Actions Deploy (`eshu-docs`)
 
-`.github/workflows/deploy-root-docs.yml` runs `mkdocs build --strict --clean` on
+`.github/workflows/docs.yml` runs `mkdocs build --strict --clean` on
 pushes to `main` touching `docs/**` (and on manual `workflow_dispatch`). Its
 opt-in `deploy-cloudflare-pages` job publishes the built docs/site directory to the Cloudflare
 Pages project `eshu-docs` via `cloudflare/wrangler-action@v4` when enabled:

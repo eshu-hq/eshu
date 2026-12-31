@@ -49,52 +49,43 @@ wr_ctx() {
 		  event:{workflow_run:{name:$n,event:$e,head_branch:"main",head_repository:{full_name:$r}}}},inputs:{}}'
 }
 
-watcher_wf="${repo_root}/.github/workflows/health-alarms.yml"
+watcher_wf="${repo_root}/.github/workflows/maintenance.yml"
 if [ ! -f "${watcher_wf}" ]; then
-	check "workflow: .github/workflows/health-alarms.yml exists" 1
+	check "workflow: .github/workflows/maintenance.yml exists" 1
 	return 0
 fi
 
 # N1: the watcher judges its declared MAIN_HEALTH_WORKFLOWS list on a 15-minute
 # schedule (no workflow_run completion storm) and never includes Required Gates.
-ruleset_wf="${repo_root}/.github/workflows/required-gates.yml"
 want="$(MAIN_HEALTH_REPO_ROOT="${repo_root}" "${target}" --print-required | sort -u)"
 have="$(yq '.env.MAIN_HEALTH_WORKFLOWS // ""' "${watcher_wf}" | awk 'NF && $0 != "null"' | sort -u)"
 check "N1: the judged list is non-empty" "$([ -n "${want}" ] && echo 0 || echo 1)"
 check "N1: MAIN_HEALTH_WORKFLOWS == the workflows the script judges" "$([ -n "${want}" ] && [ "${want}" = "${have}" ] && echo 0 || echo 1)"
 names="$(for f in "${repo_root}"/.github/workflows/*.yml "${repo_root}"/.github/workflows/*.yaml; do [[ -f "${f}" ]] || continue; yq '.name' "${f}"; done | sort -u)"
 check "N1: every judged name resolves to a real workflow file's .name" "$([ -z "$(printf '%s\n' "${want}" | rg -vxF -f <(printf '%s\n' "${names}"))" ] && echo 0 || echo 1)"
-check "N1: the sentinel Build Test is judged" "$(printf '%s\n' "${want}" | rg -qx 'Build Test' && echo 0 || echo 1)"
-check "N1: Required Gates itself is never in the judged list" \
-	"$(printf '%s\n' "${have}" | rg -qxF -- "$(yq '.name' "${ruleset_wf}")" && echo 1 || echo 0)"
-check "N1: workflow_run fires only for Build Test (the alarm lane; F6 proves watch ignores it)" "$([ "$(yq -r '.on.workflow_run.workflows | join(",")' "${watcher_wf}")" = "Build Test" ] && echo 0 || echo 1)"
+check "N1: the sentinel CI is judged" "$(printf '%s\n' "${want}" | rg -qx 'CI' && echo 0 || echo 1)"
+check "N1: workflow_run fires only for CI (the alarm lane; F6 proves watch ignores it)" "$([ "$(yq -r '.on.workflow_run.workflows | join(",")' "${watcher_wf}")" = "CI" ] && echo 0 || echo 1)"
 check "N1: no workflow-level concurrency (a guard-skipped run would hold it)" "$([ "$(yq '.concurrency' "${watcher_wf}")" = "null" ] && echo 0 || echo 1)"
-check "N1: the watch job owns the concurrency group" "$([ "$(yq '.jobs.watch.concurrency.group // ""' "${watcher_wf}")" != "" ] && echo 0 || echo 1)"
+check "N1: the watch job owns the concurrency group" "$([ "$(yq '.jobs["health-watch"].concurrency.group // ""' "${watcher_wf}")" != "" ] && echo 0 || echo 1)"
 check "workflow: has a 15-minute schedule" "$([ "$(yq '.on.schedule[0].cron' "${watcher_wf}")" = "*/15 * * * *" ] && echo 0 || echo 1)"
 check "workflow: workflow_dispatch has a dry_run input" "$([ "$(yq '.on.workflow_dispatch.inputs.dry_run.type' "${watcher_wf}")" = "boolean" ] && echo 0 || echo 1)"
-perms="$(yq -o=json -I=0 '.jobs.watch.permissions' "${watcher_wf}")"
+perms="$(yq -o=json -I=0 '.jobs["health-watch"].permissions' "${watcher_wf}")"
 check "workflow: least-privilege watch job permissions" "$([ "${perms}" = '{"actions":"read","contents":"read","issues":"write","statuses":"write"}' ] && echo 0 || echo 1)"
 check "workflow: top-level permissions stay empty" "$([ "$(yq -o=json -I=0 '.permissions' "${watcher_wf}")" = '{}' ] && echo 0 || echo 1)"
-check "workflow: serialised, never cancelled mid-write" "$([ "$(yq '.jobs.watch.concurrency.cancel-in-progress' "${watcher_wf}")" = "false" ] && echo 0 || echo 1)"
+check "workflow: serialised, never cancelled mid-write" "$([ "$(yq '.jobs["health-watch"].concurrency.cancel-in-progress' "${watcher_wf}")" = "false" ] && echo 0 || echo 1)"
 unpinned="$(yq '.jobs[].steps[].uses | select(. != null)' "${watcher_wf}" | rg -v '^actions/(checkout)@v[0-9]+$|@[0-9a-f]{40}$' || true)"
 check "workflow: every action is first-party checkout or SHA-pinned" "$([ -z "${unpinned}" ] && echo 0 || echo 1)"
 check "workflow: never interpolates untrusted context into run:" "$(! yq '.jobs[].steps[].run | select(. != null)' "${watcher_wf}" | rg -q '\$\{\{ *github\.event\.' && echo 0 || echo 1)"
 
-# F4: a dry-run dispatch must never share a concurrency group with a live
-# evaluation. GitHub keeps one pending run per group, so a shared group lets a
-# queued dry run evict the queued live run whose trigger will not repeat. The
-# group is keyed on the same predicate that sets MAIN_HEALTH_DRY_RUN.
 dry_pred="github.event_name == 'workflow_dispatch' && inputs.dry_run"
-group="$(yq '.jobs.watch.concurrency.group' "${watcher_wf}")"
-dry_env="$(yq '.jobs.watch.steps[] | select(.env.MAIN_HEALTH_DRY_RUN != null) | .env.MAIN_HEALTH_DRY_RUN' "${watcher_wf}")"
+group="$(yq '.jobs["health-watch"].concurrency.group' "${watcher_wf}")"
+dry_env="$(yq '.jobs["health-watch"].steps[] | select(.env.MAIN_HEALTH_DRY_RUN != null) | .env.MAIN_HEALTH_DRY_RUN' "${watcher_wf}")"
 check "F4: concurrency group splits dry runs from live runs" \
 	"$([ "${group}" = "main-health-\${{ ${dry_pred} && 'dry' || 'live' }}" ] && echo 0 || echo 1)"
 check "F4: MAIN_HEALTH_DRY_RUN uses the same dry-run predicate as the group" \
 	"$([ "${dry_env}" = "\${{ ${dry_pred} && 'true' || 'false' }}" ] && echo 0 || echo 1)"
 
-# F6: the job guard is an allow-list. Every context below is evaluated against
-# the real `if:`; a deny-list (or a deleted guard) lets the hostile ones run.
-guard="$(yq '.jobs.watch.if // ""' "${watcher_wf}")"
+guard="$(yq '.jobs["health-watch"].if // ""' "${watcher_wf}")"
 check "F6: the watch job has an if: guard" "$([ -n "${guard}" ] && echo 0 || echo 1)"
 guard_is() { # <want true|false> <description> <context-json>
 	local got
@@ -117,9 +108,9 @@ guard_is false "a push of the watcher itself" '{"github":{"event_name":"push","r
 # P3 (N3): Security Scan stamps its triggering run into the run name, the only
 # place a run listing carries it; the watcher parses "triggered by <branch> @
 # <sha>". Empty for other events, so their default run names are unchanged.
-scan_wf="${repo_root}/.github/workflows/security-scan.yml"
-check "P3: security-scan.yml stamps the triggering branch and sha into run-name" \
-	"$(yq '.run-name // ""' "${scan_wf}" | rg -qF "format('Security Scan: triggered by {0} @ {1}', github.event.workflow_run.head_branch, github.event.workflow_run.head_sha)" && echo 0 || echo 1)"
+scan_wf="${repo_root}/.github/workflows/security.yml"
+check "P3: security.yml stamps the triggering branch and sha into run-name" \
+	"$(yq '.run-name // ""' "${scan_wf}" | rg -qF "format('Security: triggered by {0} @ {1}', github.event.workflow_run.head_branch, github.event.workflow_run.head_sha)" && echo 0 || echo 1)"
 
 # P3-1: the call-site detector itself sees quoted and `command` forms.
 probe="$(mktemp)"

@@ -16,7 +16,7 @@ import (
 
 func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 	root := filepath.Join("..", "..", "..", "..")
-	fragment, err := os.ReadFile(filepath.Join(root, "specs/ci/pr-workflows.d/live-postgres.yml"))
+	fragment, err := os.ReadFile(filepath.Join(root, "specs/ci/pr-workflows.d/postgres-and-concurrency.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +24,7 @@ func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 	if err != nil || len(defs) != 1 {
 		t.Fatalf("PostgreSQL fragment: definitions=%d error=%v", len(defs), err)
 	}
-	workflow, err := os.ReadFile(filepath.Join(root, ".github/workflows/live-postgres.yml"))
+	workflow, err := os.ReadFile(filepath.Join(root, ".github/workflows/postgres-and-concurrency.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 		".github/actions/postgres-scheduled-bulk/action.yml",
 		".github/actions/postgres-scheduled-readiness/action.yml",
 		".github/actions/postgres-scheduled-storage/action.yml",
-		"specs/ci/pr-workflows.d/live-postgres.yml",
+		"specs/ci/pr-workflows.d/postgres-and-concurrency.yml",
 		// #7766: a production-only retirement mark change selects its live proof.
 		"go/internal/storage/postgres/retirement/store/records.go",
 		"go/internal/storage/postgres/retirement/store/fence_attempt.go",
@@ -77,7 +77,7 @@ func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 func TestPlanPRWorkflowsPreservesSynchronizeFilters(t *testing.T) {
 	t.Parallel()
 	defs := []manifest.PRWorkflowDefinition{
-		{File: "test.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core", "go-race-complete"}},
+		{File: "ci.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core", "go-race-complete"}},
 		{File: "frontend.yml", Name: "Frontend", Synchronize: true, Paths: []string{"apps/**"}, Jobs: []string{"console"}},
 		{File: "build.yml", Name: "Docker Build", Synchronize: true, PathsIgnore: []string{"docs/**"}, Jobs: []string{"build"}},
 		{File: "discord.yml", Name: "Discord", Synchronize: false, Jobs: []string{"invite"}},
@@ -86,7 +86,7 @@ func TestPlanPRWorkflowsPreservesSynchronizeFilters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string][]string{"test.yml": {"go-core", "go-race-complete"}}
+	want := map[string][]string{"ci.yml": {"go-core", "go-race-complete"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("jobs = %#v; want %#v", got, want)
 	}
@@ -98,11 +98,11 @@ func TestPlanPRWorkflowsPreservesSynchronizeFilters(t *testing.T) {
 
 func TestPlanPRWorkflowsRejectsEmptyOrUnknownSmoke(t *testing.T) {
 	t.Parallel()
-	defs := []manifest.PRWorkflowDefinition{{File: "test.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core"}}}
+	defs := []manifest.PRWorkflowDefinition{{File: "ci.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core"}}}
 	if _, err := PlanPRWorkflows(defs, []string{"go/x.go"}, false, "main", "smoke", nil); err == nil {
 		t.Fatal("smoke without an explicit fast job must not succeed")
 	}
-	if _, err := PlanPRWorkflows(defs, []string{"go/x.go"}, false, "main", "smoke", map[string][]string{"test.yml": {"unknown"}}); err == nil {
+	if _, err := PlanPRWorkflows(defs, []string{"go/x.go"}, false, "main", "smoke", map[string][]string{"ci.yml": {"unknown"}}); err == nil {
 		t.Fatal("unknown fast job must not pass")
 	}
 	if _, err := PlanPRWorkflows(defs, []string{"go/x.go"}, false, "main", "smoke", map[string][]string{"missing.yml": {"go-core"}}); err == nil {
@@ -152,8 +152,8 @@ func TestPlanPRWorkflowsHonorsBaseBranch(t *testing.T) {
 
 func TestUnknownPRWorkflowDefinitionsForbidTransfer(t *testing.T) {
 	t.Parallel()
-	reg := &Registry{Gates: []Gate{{CI: CI{Workflow: "test.yml"}}}, NonGateWorkflows: []NonGateWorkflow{{File: "build.yml"}}}
-	known := []manifest.PRWorkflowDefinition{{File: "test.yml"}, {File: "build.yml"}}
+	reg := &Registry{Gates: []Gate{{CI: CI{Workflow: "ci.yml"}}}, NonGateWorkflows: []NonGateWorkflow{{File: "build.yml"}}}
+	known := []manifest.PRWorkflowDefinition{{File: "ci.yml"}, {File: "build.yml"}}
 	if HasUnknownPRWorkflowDefinitions(reg, known) {
 		t.Fatal("known gate and non-gate workflows were rejected")
 	}
@@ -187,7 +187,7 @@ func TestSelectPRGateIDsDistinguishesSharedJobCells(t *testing.T) {
 func TestPlanPRWorkflowsSmokeClosesFastNeedsWithoutHeavyAggregateNeeds(t *testing.T) {
 	t.Parallel()
 	def := manifest.PRWorkflowDefinition{
-		File: "test.yml", Name: "Build Test", Synchronize: true,
+		File: "ci.yml", Name: "Build Test", Synchronize: true,
 		Jobs: []string{"verify", "test-verify", "queue-selection", "go-core-complete", "go-race-complete", "go-race"},
 		JobNeeds: map[string][]string{
 			"verify":           {"test-verify"},
@@ -196,17 +196,17 @@ func TestPlanPRWorkflowsSmokeClosesFastNeedsWithoutHeavyAggregateNeeds(t *testin
 			"go-race-complete": {"go-race"},
 		},
 	}
-	fast := map[string][]string{"test.yml": {"verify", "go-core-complete", "go-race-complete"}}
+	fast := map[string][]string{"ci.yml": {"verify", "go-core-complete", "go-race-complete"}}
 	got, err := PlanPRWorkflows([]manifest.PRWorkflowDefinition{def}, []string{"go/x.go"}, false, "main", "smoke", fast)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, job := range []string{"verify", "test-verify", "queue-selection", "go-core-complete", "go-race-complete"} {
-		if !slices.Contains(got["test.yml"], job) {
+		if !slices.Contains(got["ci.yml"], job) {
 			t.Fatalf("smoke lost dependency %s: %v", job, got)
 		}
 	}
-	if slices.Contains(got["test.yml"], "go-race") {
+	if slices.Contains(got["ci.yml"], "go-race") {
 		t.Fatalf("heavy aggregate need re-admitted go-race: %v", got)
 	}
 }
@@ -214,7 +214,7 @@ func TestPlanPRWorkflowsSmokeClosesFastNeedsWithoutHeavyAggregateNeeds(t *testin
 func TestPlanPRWorkflowsMarkdownNegation(t *testing.T) {
 	t.Parallel()
 	defs := []manifest.PRWorkflowDefinition{
-		{File: "e2e-tests.yml", Name: "End-to-end Tests", Synchronize: true, Paths: []string{"go/**", "!**/*.md"}, Jobs: []string{"test"}},
+		{File: "e2e-integration.yml", Name: "End-to-end Tests", Synchronize: true, Paths: []string{"go/**", "!**/*.md"}, Jobs: []string{"test"}},
 	}
 	got, err := PlanPRWorkflows(defs, []string{"go/cmd/collector-git/README.md"}, false, "main", "full", nil)
 	if err != nil {
@@ -230,7 +230,7 @@ func TestPlanPRWorkflowsMarkdownNegation(t *testing.T) {
 		t.Fatalf("nested markdown selected heavy jobs: %#v", got)
 	}
 	got, err = PlanPRWorkflows(defs, []string{"go/cmd/collector-git/main.go"}, false, "main", "full", nil)
-	if err != nil || !slices.Equal(got["e2e-tests.yml"], []string{"test"}) {
+	if err != nil || !slices.Equal(got["e2e-integration.yml"], []string{"test"}) {
 		t.Fatalf("go source must still select the heavy workflow: %#v, %v", got, err)
 	}
 }
@@ -338,16 +338,27 @@ func TestDocsOnlyAggregateIsPlannable(t *testing.T) {
 						paths, id, gate.Workflow, gate.Job)
 				}
 			}
-			if gate.Workflow == "test.yml" {
+			if gate.Workflow == "ci.yml" {
 				if dorny.AllDocsSetChanged(paths) {
 					if _, gated := dorny.CodeGatedCIJobs[gate.Job]; gated {
-						t.Errorf("paths %v: aggregate job test.yml/%s never runs on a docs-only PR",
+						t.Errorf("paths %v: aggregate job ci.yml/%s never runs on a docs-only PR",
 							paths, gate.Job)
 					}
 				}
-				if !slices.Contains(plan["test.yml"], gate.Job) {
-					t.Errorf("paths %v: aggregate job test.yml/%s is not in the test.yml plan — never produced",
-						paths, gate.Job)
+				jobKey := gate.Job
+				for _, def := range defs {
+					if def.File == "ci.yml" {
+						for k, display := range def.JobNames {
+							if display == gate.Job {
+								jobKey = k
+								break
+							}
+						}
+					}
+				}
+				if !slices.Contains(plan["ci.yml"], jobKey) {
+					t.Errorf("paths %v: aggregate job ci.yml/%s (key %s) is not in the ci.yml plan — never produced",
+						paths, gate.Job, jobKey)
 				}
 			} else if _, ok := plan[gate.Workflow]; !ok {
 				t.Errorf("paths %v: aggregate workflow %s is not planned — call never runs",
@@ -446,7 +457,7 @@ func TestDornyRunnabilityModelsBothQuantifiers(t *testing.T) {
 func TestDocsOnlyPathsSkipHeavyFragments(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..", "..", "..")
-	files := []string{"bench.yml", "build.yml", "e2e-tests.yml", "live-backend-tests.yml"}
+	files := []string{"benchmarks.yml", "conformance-suite.yml", "e2e-integration.yml", "postgres-and-concurrency.yml"}
 	var defs []manifest.PRWorkflowDefinition
 	for _, file := range files {
 		raw, err := os.ReadFile(filepath.Join(root, "specs/ci/pr-workflows.d", file))
@@ -466,8 +477,8 @@ func TestDocsOnlyPathsSkipHeavyFragments(t *testing.T) {
 	}
 	docsJSON := []string{"docs/public/reference/code-coverage-shield.json"}
 	got, _ = PlanPRWorkflows(defs, docsJSON, false, "main", "full", nil)
-	if _, ok := got["build.yml"]; ok {
-		t.Fatalf("docs JSON must not select the build workflow: %#v", got)
+	if _, ok := got["conformance-suite.yml"]; ok {
+		t.Fatalf("docs JSON must not select the conformance workflow: %#v", got)
 	}
 	for _, probe := range [][]string{
 		{"package.json"},
@@ -476,7 +487,7 @@ func TestDocsOnlyPathsSkipHeavyFragments(t *testing.T) {
 		{"docs/public/reference/code-coverage-shield.json"},
 	} {
 		got, _ := PlanPRWorkflows(defs, probe, false, "main", "full", nil)
-		for _, heavy := range []string{"bench.yml", "build.yml", "e2e-tests.yml", "live-backend-tests.yml"} {
+		for _, heavy := range []string{"benchmarks.yml", "conformance-suite.yml", "e2e-integration.yml", "postgres-and-concurrency.yml"} {
 			if _, ok := got[heavy]; ok {
 				t.Fatalf("scoped JSON %v must not select heavy workflow %s: %#v", probe, heavy, got)
 			}
@@ -484,7 +495,7 @@ func TestDocsOnlyPathsSkipHeavyFragments(t *testing.T) {
 	}
 	pinned := []string{"specs/ci/images.v1.json"}
 	got, err := PlanPRWorkflows(defs, pinned, false, "main", "full", nil)
-	if err != nil || slices.Contains(got["e2e-tests.yml"], "test") == false {
+	if err != nil || !slices.Contains(got["e2e-integration.yml"], "e2e-neo4j") {
 		t.Fatalf("an explicitly pinned image JSON must still select e2e: %#v, %v", got, err)
 	}
 	if _, ok := got["build.yml"]; ok {
@@ -497,7 +508,7 @@ func TestDocsOnlyPathsSkipHeavyFragments(t *testing.T) {
 	}
 	goJSON := []string{"go/cmd/collector-git/config.json"}
 	got, err = PlanPRWorkflows(defs, goJSON, false, "main", "full", nil)
-	if err != nil || len(got["e2e-tests.yml"]) == 0 {
+	if err != nil || len(got["e2e-integration.yml"]) == 0 {
 		t.Fatalf("go-tree JSON stays code and must still select e2e: %#v, %v", got, err)
 	}
 	control := []string{"go/cmd/collector-git/main.go"}

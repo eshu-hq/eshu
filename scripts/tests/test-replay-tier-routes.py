@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "scripts/lib"))
 
 import replay_tier_routes as ROUTES  # noqa: E402
 
-GOLDEN_WORKFLOW = ".github/workflows/golden-corpus-gate.yml"
+GOLDEN_WORKFLOW = ".github/workflows/e2e-integration.yml"
 
 
 class ReplayTierRoutesTests(unittest.TestCase):

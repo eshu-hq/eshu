@@ -38,5 +38,5 @@ pre-pr-full: ## Like pre-pr but with whole-module race and advisory gates for pa
 security-preflight: ## Run the selected security gates (gosec/govulncheck/trivy-fs) for changed paths
 	@bash scripts/dev/security-preflight.sh
 
-prove: ## Run the credential-free Ifá conformance mirror (contract test/hermetic mirrors/coverage, plus the path-selected Docker matrix)
+prove: ## Run the credential-free conformance mirror (replay, load, corpus verification, plus path-selected Docker determinism)
 	@bash scripts/dev/prove.sh

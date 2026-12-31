@@ -1,4 +1,4 @@
-name: Publish Image
+name: Docker Publish
 on:
   push:
     tags:
@@ -44,13 +44,13 @@ env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
   # #12576: pull_request and workflow_call triggers are removed from this
-  # workflow (PR builds live in docker-publish-pr.yml); remaining
+  # workflow (read-only PR Docker builds live in ci.yml); remaining
   # github.event_name == 'pull_request' / != 'pull_request' expressions are
   # retained strictly as defense in depth.
   IMAGE_PLATFORMS: ${{ github.event_name == 'pull_request' && 'linux/amd64' || (github.event_name == 'workflow_dispatch' && (inputs.platforms || 'linux/amd64') || 'linux/amd64,linux/arm64') }}
 jobs:
   changes:
-    if: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') }}
+    if: ${{ (github.event_name != 'pull_request') && (github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -62,6 +62,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Decide release artifact lanes
         id: filter
         shell: bash
@@ -80,7 +81,7 @@ jobs:
   # against timeout-minutes (execution only); GitHub cancels the run when
   # nobody approves within 30 days.
   release-approval:
-    if: ${{ startsWith(github.ref, 'refs/tags/') && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release')) }}
+    if: ${{ (github.event_name != 'pull_request') && (startsWith(github.ref, 'refs/tags/') && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release'))) }}
     timeout-minutes: 5
     runs-on: ubuntu-24.04
     permissions:
@@ -92,7 +93,7 @@ jobs:
   build-and-push-image:
     # #12181: on tag pushes this job waits for release-approval; see that job.
     needs: [changes, release-approval]
-    if: ${{ !failure() && !cancelled() && (needs.release-approval.result == 'success' || needs.release-approval.result == 'skipped') && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' }}
+    if: ${{ (github.event_name != 'pull_request') && (!failure() && !cancelled() && (needs.release-approval.result == 'success' || needs.release-approval.result == 'skipped') && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true') }}
     env:
       LANE_APPLIES: ${{ needs.changes.outputs.image }}
     timeout-minutes: 45
@@ -239,7 +240,7 @@ jobs:
   promote-moving-tags:
     # #12181: on tag pushes this job waits for release-approval; see that job.
     needs: [changes, build-and-push-image, release-approval]
-    if: ${{ !failure() && !cancelled() && (needs.release-approval.result == 'success' || needs.release-approval.result == 'skipped') && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' && needs.build-and-push-image.result == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') }}
+    if: ${{ (github.event_name != 'pull_request') && (!failure() && !cancelled() && (needs.release-approval.result == 'success' || needs.release-approval.result == 'skipped') && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' && needs.build-and-push-image.result == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch')) }}
     timeout-minutes: 10
     runs-on: ubuntu-24.04
     permissions:
@@ -274,7 +275,7 @@ jobs:
     # #12181: the explicit status functions defeat the implicit success()
     # wrap, so the skipped release-approval gate on non-tag runs (a
     # transitive upstream via build-and-push-image) does not skip this job.
-    if: ${{ !failure() && !cancelled() && needs.build-and-push-image.result == 'success' && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' }}
+    if: ${{ (github.event_name != 'pull_request') && (!failure() && !cancelled() && needs.build-and-push-image.result == 'success' && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true') }}
     env:
       LANE_APPLIES: ${{ needs.changes.outputs.image }}
     # The scanner destination builds were removed from eshu with #9741; the
@@ -290,6 +291,8 @@ jobs:
       - name: Checkout repository
         if: ${{ env.LANE_APPLIES == 'true' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Set up Docker Buildx
         if: ${{ env.LANE_APPLIES == 'true' }}
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -344,7 +347,7 @@ jobs:
     name: Publish Release (attach image SBOM)
     # #12181: on tag pushes this job waits for release-approval; see that job.
     needs: [changes, build-and-push-image, release-approval]
-    if: ${{ !failure() && !cancelled() && (needs.release-approval.result == 'success' || needs.release-approval.result == 'skipped') && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' && needs.build-and-push-image.result == 'success' && github.ref_type == 'tag' }}
+    if: ${{ (github.event_name != 'pull_request') && (!failure() && !cancelled() && (needs.release-approval.result == 'success' || needs.release-approval.result == 'skipped') && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' && needs.build-and-push-image.result == 'success' && github.ref_type == 'tag') }}
     # Covers the 30-minute wait for build.yml's draft in release-publish.sh.
     timeout-minutes: 45
     runs-on: ubuntu-24.04

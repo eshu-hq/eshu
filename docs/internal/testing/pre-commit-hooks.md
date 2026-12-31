@@ -37,12 +37,12 @@ build as the host binary, and a mismatched toolchain fails `plugin.Open`.
 
 | Hook | Stage | Mirrors CI gate |
 | --- | --- | --- |
-| `agent-canon` | commit | `.github/workflows/contracts.yml` — AGENTS.md is the only agent canon, stays below 500 lines and within its byte cap; any CLAUDE.md is refused |
-| `agent-text-regrowth` | commit | `.github/workflows/contracts.yml` — no AGENTS.md below the repository root and no `docs/internal` agent-process page is tracked |
-| `no-ai-attribution-content` | commit | `.github/workflows/contracts.yml` — no AI-attribution markers in staged content |
-| `no-ai-attribution-message` | commit-msg | `.github/workflows/contracts.yml` — no AI-attribution markers in the commit message |
-| `no-private-identifiers-content` | commit | `.github/workflows/contracts.yml` — no environment or organization identifier in staged added lines |
-| `no-private-identifiers-message` | commit-msg | `.github/workflows/contracts.yml` — no environment or organization identifier in the commit message |
+| `agent-canon` | commit | `.github/workflows/ci.yml` — AGENTS.md is the only agent canon, stays below 500 lines and within its byte cap; any CLAUDE.md is refused |
+| `agent-text-regrowth` | commit | `.github/workflows/ci.yml` — no AGENTS.md below the repository root and no `docs/internal` agent-process page is tracked |
+| `no-ai-attribution-content` | commit | `.github/workflows/ci.yml` — no AI-attribution markers in staged content |
+| `no-ai-attribution-message` | commit-msg | `.github/workflows/ci.yml` — no AI-attribution markers in the commit message |
+| `no-private-identifiers-content` | commit | `.github/workflows/ci.yml` — no environment or organization identifier in staged added lines |
+| `no-private-identifiers-message` | commit-msg | `.github/workflows/ci.yml` — no environment or organization identifier in the commit message |
 | trailing-whitespace, end-of-file-fixer, merge-conflict, check-yaml | commit | `git diff --check`, basic hygiene |
 | check-added-large-files (≤1 MB) | commit | catches a stray committed Go build artifact |
 | `go-fmt` (`golangci-lint fmt --diff`) | commit | the gofumpt formatting gate |
@@ -51,10 +51,10 @@ build as the host binary, and a mismatched toolchain fails `plugin.Open`.
 | `no-ephemeral-docs` | commit | `scripts/verify/no-ephemeral-docs.sh` — blocks new ephemeral evidence, review, and plan files (including `go/**/evidence-*.md`) and newly added PR evidence markers in `go/**/*.md` |
 | `go-package-docs` | commit | `scripts/verify/package-docs.sh` (new packages need doc.go/README.md) |
 | `capability-surface-inventory` | commit | the `surface_stale` drift gate (run the generator after catalog/command changes) |
-| `review-attest-pre-push` | **push** | an agent push needs a matching review receipt; a human push passes automatically with a logged line and requires no key, trailer, or receipt ([details below](#review-receipt-on-agent-pushes)). CI runs the hook's hermetic self-test mirror (`contracts.yml`, `Verify ci-gate registry test mirror`); per-push receipt enforcement is local-only. |
+| `review-attest-pre-push` | **push** | an agent push needs a matching review receipt; a human push passes automatically with a logged line and requires no key, trailer, or receipt ([details below](#review-receipt-on-agent-pushes)). CI runs the hook's hermetic self-test mirror (`ci.yml`, `Verify ci-gate registry test mirror`); per-push receipt enforcement is local-only. |
 | `naming-glue-gate` | **manual** (opt-in) | model-judged glued-compound directory names (`naming.md` rule 3). It calls the DeepSeek API, so it needs a key, and it fails open without one. CI does not re-run it. |
-| `agent-doc-refs` | **manual** (opt-in) | `contracts.yml` (`Agent hygiene gate`) — every path and Go test named in `AGENTS.md` and `docs/internal/` resolves (`scripts/verify/agent-doc-refs.py`). Also a `make pre-push` floor gate. |
-| `go-dir-gate` | **manual** (opt-in) | `test.yml` / `dirgate` — Go directory-size and sibling-package naming gate (`scripts/verify/dirgate.sh`). Also a `make pre-push` floor gate. |
+| `agent-doc-refs` | **manual** (opt-in) | `ci.yml` (`Agent hygiene gate`) — every path and Go test named in `AGENTS.md` and `docs/internal/` resolves (`scripts/verify/agent-doc-refs.py`). Also a `make pre-push` floor gate. |
+| `go-dir-gate` | **manual** (opt-in) | `ci.yml` / `dirgate` — Go directory-size and sibling-package naming gate (`scripts/verify/dirgate.sh`). Also a `make pre-push` floor gate. |
 | `go-gosec` | **push** | the gosec security gate on the changed packages. Also in `make pre-push` as `gosec-changed` (#8326), so it runs twice per push (0.3-8 s for changed packages; a change to a trigger file such as `go/go.mod` scans the whole module, 40-85 s). Fails closed (#8335): a non-zero gosec exit (143 is SIGTERM), a missing, empty or unparsable result, zero files scanned, a scanned file count that differs from `go list`, or a package with Go errors fails the run. |
 | `go-telemetry-coverage` | **push** | the telemetry-coverage gate (a new metric or pipeline stage must be reflected in `docs/internal/observability/telemetry-coverage.md`, and the doc must not drift from `instruments.go`). Diffs the branch against origin/main. |
 | `docs-build-changed` | **push** | the docs build (`mkdocs build --strict` on changed docs/navigation/project-guidance files). Bounded by `ESHU_DOCS_BUILD_TIMEOUT_SECONDS` (default 600); fails closed past the bound (#7983). |
@@ -77,7 +77,7 @@ hooks use a plugin-stripped config copy.
   after seeing the hook's output. Either way CI re-checks every gate and is the
   non-bypassable source of truth.
 - Versions track CI automatically: the wrapper reads the `golangci-lint` and
-  `gosec` pins from `.github/workflows/test.yml` and `security-scan.yml`.
+  `gosec` pins from `.github/workflows/ci.yml` and `security.yml`.
 - The `no-private-identifiers` hooks scan added lines and commit messages only,
   so a file that already names an environment needs no exception. The script
   header of `scripts/verify/no-private-identifiers.sh` documents an optional
@@ -99,8 +99,8 @@ directory-size and sibling-package naming rules.
 pushes by process ancestry: human terminal pushes pass automatically with no
 API key, trailer, or receipt (even when `go` is not on `PATH`), while
 agent-harness pushes require a matching review receipt. CI re-runs
-`agent-doc-refs` in `contracts.yml` (`Agent hygiene gate`) and `go-dir-gate` in
-`test.yml` (`dirgate`), and the `make pre-push` floor runs both locally;
+`agent-doc-refs` in `ci.yml` (`Agent hygiene gate`) and `go-dir-gate` in
+`ci.yml` (`dirgate`), and the `make pre-push` floor runs both locally;
 `naming-glue-gate` is local/manual-only, and per-push receipt enforcement runs
 locally in the `pre-push` hook while CI runs its hermetic self-test mirror.
 
@@ -247,7 +247,7 @@ floor so a finding fails before the review receipt, and they run again here on
 the push. The repeat is the price of keeping no stamp. `gosec-changed` diffs against the
 merge-base with `origin/main` (the same base override the floor honors), also scans staged
 and unstaged work, and scans the whole module when `go.mod`, `go.sum`, the
-gosec scripts or `security-scan.yml` change. An unresolvable base exits 2.
+gosec scripts or `security.yml` change. An unresolvable base exits 2.
 
 gosec v2.27.1 used to skip its SSA analyzers (G115, G118, G405, G406, G407,
 G602) on `internal/storage/postgres` without saying so (#8339): it passed one
@@ -261,7 +261,7 @@ predate those commits and are not usable. The arm passes every package as an exp
 never `./...`. It still refuses a run whose scanned file count differs from the
 `go list` file count, any Go error, and a run outside the module root. The
 version extractor in `precommit-go.sh` reads the whole version token from
-`security-scan.yml`. CI runs the same whole-module arm after its SARIF upload,
+`security.yml`. CI runs the same whole-module arm after its SARIF upload,
 so findings reach the Security tab before the arm can fail the job.
 
 The gosec gate covers production code only. It runs gosec without `-tests`, by

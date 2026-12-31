@@ -1,0 +1,34 @@
+{
+  "collector": "prometheus_mimir",
+  "schema_version": "1",
+  "scopes": [
+    {
+      "scope_id": "prometheus_mimir:emit-bench",
+      "source_system": "prometheus_mimir",
+      "scope_kind": "metrics_source",
+      "collector_kind": "prometheus_mimir",
+      "partition_key": "prometheus_mimir:emit-bench",
+      "metadata": {
+        "endpoint": "https://mimir.example.test"
+      },
+      "generation_id": "emit-bench-prom-gen1",
+      "observed_at": "2026-06-25T00:00:00Z",
+      "trigger_kind": "snapshot",
+      "facts": [
+        {
+          "fact_kind": "observability.observed_target",
+          "stable_fact_key": "observability.observed_target:prometheus_mimir:emit-bench:api",
+          "schema_version": "1.0.0",
+          "collector_kind": "prometheus_mimir",
+          "fencing_token": 1,
+          "source_confidence": "observed",
+          "payload": {
+            "job": "emit-bench-api",
+            "instance": "api-0:8080",
+            "health": "up"
+          }
+        }
+      ]
+    }
+  ]
+}

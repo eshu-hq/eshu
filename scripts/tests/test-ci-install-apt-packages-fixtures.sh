@@ -47,7 +47,7 @@ record_fail() {
 # Check the owner job as well as the live composite step; a stray script name
 # elsewhere in the workflow does not establish CI coverage.
 ci_go_core_apt_mirror_wired() {
-	local root="$1" workflow="${1}/.github/workflows/test.yml"
+	local root="$1" workflow="${1}/.github/workflows/ci.yml"
 	local action="${1}/.github/actions/ci-go-core/action.yml"
 	local block
 	[ -f "${workflow}" ] && [ -f "${action}" ] || return 1
@@ -72,10 +72,10 @@ test_mirror_is_wired_into_ci() {
 
 	local fixture="${tmp_root}/apt-mirror-wiring" action workflow
 	action="${fixture}/.github/actions/ci-go-core/action.yml"
-	workflow="${fixture}/.github/workflows/test.yml"
+	workflow="${fixture}/.github/workflows/ci.yml"
 	mkdir -p "$(dirname "${action}")" "$(dirname "${workflow}")"
 	cp "${repo_root}/.github/actions/ci-go-core/action.yml" "${action}"
-	cp "${repo_root}/.github/workflows/test.yml" "${workflow}"
+	cp "${repo_root}/.github/workflows/ci.yml" "${workflow}"
 	if ! ci_go_core_apt_mirror_wired "${fixture}"; then
 		record_fail "ci-wiring: unedited fixture loses composite ownership"
 		return

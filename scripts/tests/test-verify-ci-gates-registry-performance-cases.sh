@@ -15,7 +15,6 @@ check_performance_evidence_trigger_parity() {
 
 	for perf_input in \
 		'scripts/lib/common/live-gate-lock.sh' \
-		'scripts/lib/golden/corpus-keep-marker.sh' \
 		'scripts/tests/test-verify-performance-evidence.sh'; do
 		require_path_line "${perf_gate}" "${perf_input}" \
 			"perf-evidence registry triggers omit ${perf_input}"

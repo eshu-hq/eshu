@@ -42,7 +42,7 @@ func loadAllCallableFragments(t *testing.T, root string) []manifest.PRWorkflowDe
 func TestTestOnlyPRsSkipProductionOnlyWorkflowFragments(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..", "..", "..")
-	defs := loadAllCallableFragments(t, root)
+	defs, _ := trustedPRWorkflowDefsForTest(t, root)
 
 	// PR #11464: single Postgres live test under go/internal/query/supply/chain/impact/.
 	pr11464 := []string{"go/internal/query/supply/chain/impact/multi_support_parity_live_test.go"}
@@ -85,19 +85,19 @@ func TestTestOnlyPRsSkipProductionOnlyWorkflowFragments(t *testing.T) {
 		t.Fatalf("PlanPRWorkflows(prod core): %v", err)
 	}
 	for _, want := range []string{
-		"build.yml",
-		"contracts.yml",
+		"ci.yml",
+		"benchmarks.yml",
 	} {
 		if _, ok := plannedProd[want]; !ok {
 			t.Errorf("production Go edit failed to select %s", want)
 		}
 	}
-	if !slices.Contains(plannedProd["contracts.yml"], "payload-gate") {
-		t.Error("production Go edit failed to plan the payload-gate job in contracts.yml")
+	if !slices.Contains(plannedProd["ci.yml"], "payload-gate") {
+		t.Error("production Go edit failed to plan the payload-gate job in ci.yml")
 	}
 
-	// Re-included test files for the payload-usage jobs (now in contracts.yml)
-	// and test-running workflows (e2e-tests.yml, replay.yml) must stay selected.
+	// Re-included test files for the payload-usage jobs (now in ci.yml)
+	// and test-running workflows (e2e-integration.yml, ci.yml) must stay selected.
 	for _, tc := range []struct {
 		name     string
 		path     string
@@ -106,22 +106,22 @@ func TestTestOnlyPRsSkipProductionOnlyWorkflowFragments(t *testing.T) {
 		{
 			name:     "e2e conformance live test",
 			path:     "go/internal/storage/cypher/nornic_conformance_test.go",
-			workflow: "e2e-tests.yml",
+			workflow: "e2e-integration.yml",
 		},
 		{
 			name:     "replay tier offlinetier test",
 			path:     "go/tools/internal/replay/offlinetier/postgres_test.go",
-			workflow: "replay.yml",
+			workflow: "ci.yml",
 		},
 		{
 			name:     "payload usage package test",
 			path:     "go/tools/internal/payloadusage/manifest_test.go",
-			workflow: "contracts.yml",
+			workflow: "ci.yml",
 		},
 		{
 			name:     "payload usage reducer drift test",
 			path:     "go/tools/cmd/payload-usage-manifest/payload_usage_manifest_test.go",
-			workflow: "contracts.yml",
+			workflow: "ci.yml",
 		},
 	} {
 		got, err := PlanPRWorkflows(defs, []string{tc.path}, false, "main", "full", nil)
@@ -138,7 +138,7 @@ func TestTestOnlyPRsSkipGoSecurityAndUnrelatedMCPFilters(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..", "..", "..")
 
-	secRaw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "security-scan.yml"))
+	secRaw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "security.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestTestOnlyPRsSkipGoSecurityAndUnrelatedMCPFilters(t *testing.T) {
 		t.Error("security-scan.yml gosec job must gate on go_gosec")
 	}
 
-	mcpRaw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "contracts.yml"))
+	mcpRaw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "ci.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,8 +219,8 @@ func TestTestOnlyPRsSkipGoSecurityAndUnrelatedMCPFilters(t *testing.T) {
 	if !strings.Contains(mcpText, "go_mcp: ${{ steps.go_mcp.outputs.go_mcp == 'true' && (steps.non_test.outputs.non_test == 'true' || steps.mcp_tree.outputs.mcp_tree == 'true') }}") {
 		t.Error("contracts.yml missing go_mcp combined output expression")
 	}
-	if strings.Count(mcpText, "needs.changes.outputs.go_mcp == 'true'") < 2 {
-		t.Error("contracts.yml Go MCP jobs must gate on needs.changes.outputs.go_mcp == 'true'")
+	if strings.Count(mcpText, "needs.contracts-changes.outputs.go_mcp == 'true'") < 2 {
+		t.Error("ci.yml Go MCP jobs must gate on needs.contracts-changes.outputs.go_mcp == 'true'")
 	}
 
 	// The payload-usage jobs ride the unfiltered contracts.yml caller, so
@@ -254,15 +254,15 @@ func TestTestOnlyPRsSkipGoSecurityAndUnrelatedMCPFilters(t *testing.T) {
 	if !strings.Contains(mcpText, "payload: ${{ steps.filter.outputs.payload == 'true' && (steps.non_test.outputs.non_test == 'true' || steps.payload_tree.outputs.payload_tree == 'true') }}") {
 		t.Error("contracts.yml missing payload combined output expression")
 	}
-	if strings.Count(mcpText, "needs.changes.outputs.payload == 'true'") < 2 {
-		t.Error("contracts.yml payload jobs must gate on needs.changes.outputs.payload == 'true'")
+	if strings.Count(mcpText, "needs.contracts-changes.outputs.payload == 'true'") < 2 {
+		t.Error("ci.yml payload jobs must gate on needs.contracts-changes.outputs.payload == 'true'")
 	}
 }
 
 func TestTestWorkflowWiresScopedGoRaceHelpers(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..", "..", "..")
-	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "test.yml"))
+	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "ci.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}

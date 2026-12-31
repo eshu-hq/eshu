@@ -9,8 +9,13 @@ import sys
 
 from reducer_contention_events import canonical_keys, verify_events, without_cgo_env
 
-WORKFLOW = Path(".github/workflows/delta-union-scheduled.yml")
-WORKFLOW_SHA256 = "11799a89b7a0329a68f0e9bdf308276ce7cd722034365a52d41b4ae74f8f9a23"
+WORKFLOW = Path(".github/workflows/postgres-and-concurrency.yml")
+WORKFLOW_JOB_SHA256 = "e9eff68e3dcfeee35bcf1d463d4fb2cfa99dc7d994ee770b5261c182b42931b0"
+EXPECTED_JOB_IF = (
+    "    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '20 5 * * *') "
+    "|| github.event_name == 'workflow_dispatch' "
+    "|| (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'delta-union')) }}"
+)
 SOURCE = Path("go/cmd/ingester/delta_union_live_test.go")
 PACKAGE = "github.com/eshu-hq/eshu/go/cmd/ingester"
 TESTS = (
@@ -19,7 +24,7 @@ TESTS = (
 )
 SELECTOR = "^(" + "|".join(TESTS) + ")$"
 PR_PATHS = (
-    ".github/workflows/delta-union-scheduled.yml",
+    ".github/workflows/postgres-and-concurrency.yml",
     "go/cmd/ingester/**", "go/internal/**", "go/pkg/**",
     "go/go.mod", "go/go.sum", "scripts/ci/go-mod-download-retry.sh",
     "scripts/lib/delta_union_scheduled.py",
@@ -44,32 +49,24 @@ def verify(root: Path, workflow: str | None = None) -> None:
     if workflow is None:
         workflow = (root / WORKFLOW).read_text(encoding="utf-8")
     workflow = without_cgo_env(workflow)
-    prefix, separator, jobs = workflow.partition("\njobs:\n")
-    if not separator or jobs.count("\n  delta-union:\n") or not jobs.startswith("  delta-union:\n"):
+    prefix, separator, all_jobs = workflow.partition("\njobs:\n")
+    if not separator or "\n  delta-union:\n" not in ("\n" + all_jobs):
         raise ValueError("delta union owner job missing")
-    if re.search(r"(?m)^  [a-z][\w-]*:", jobs[2:]):
-        raise ValueError("extra or inactive owner job")
-    root_keys = canonical_keys(prefix + "\njobs:\n", 0,
-                               frozenset({"name", "on", "concurrency", "permissions", "jobs"}))
-    if set(root_keys) != {"name", "on", "concurrency", "permissions", "jobs"}:
-        raise ValueError("noncanonical delta union workflow root")
-    job_keys = canonical_keys(jobs, 4,
-                              frozenset({"name", "runs-on", "timeout-minutes", "services", "steps"}))
-    if set(job_keys) != {"name", "runs-on", "timeout-minutes", "services", "steps"}:
-        raise ValueError("noncanonical delta union owner job")
-    if re.search(r"(?m)^\s+(?:continue-on-error|if):", jobs.split("    steps:\n", 1)[0]):
-        raise ValueError("disabled owner job")
-    if re.search(r"(?m)^        (?:continue-on-error|if):", jobs):
-        # The artifact step is the only conditional step.
-        conditions = re.findall(r"(?m)^        if: (.+)$", jobs)
-        if conditions != ["${{ always() }}"] or "continue-on-error:" in jobs:
-            raise ValueError("disabled or failure-suppressed proof step")
-    expected_routes = ("on:\n  schedule:\n", "  workflow_dispatch:\n",
-                       "  pull_request:\n    branches: [ main ]\n    paths:\n")
-    if any(route not in prefix for route in expected_routes):
-        raise ValueError("missing scheduled, manual, or scoped PR route")
-    paths = re.findall(r"(?m)^      - '([^']+)'$", prefix)
-    if tuple(paths) != PR_PATHS:
+    canonical_keys(prefix, 0, frozenset({"name", "on", "permissions", "concurrency"}))
+    job_match = re.search(r"(?ms)^  delta-union:\n(.*?)(?=^  [a-z][\w-]*:|\Z)", all_jobs)
+    if job_match is None:
+        raise ValueError("delta union owner job missing")
+    jobs = "  delta-union:\n" + job_match.group(1)
+    job_keys = canonical_keys(jobs, 4, frozenset({"if", "name", "runs-on", "timeout-minutes", "services", "steps"}))
+    if job_keys.get("if") != EXPECTED_JOB_IF:
+        raise ValueError("delta union owner job guard changed")
+    if "continue-on-error:" in jobs:
+        raise ValueError("disabled or failure-suppressed proof step")
+    if "  schedule:\n" not in prefix or "  workflow_dispatch:\n" not in prefix or "  workflow_call:\n" not in prefix:
+        raise ValueError("missing scheduled, manual, or callable PR route")
+    if "    - cron: '20 5 * * *'\n" not in prefix:
+        raise ValueError("missing delta union schedule cron")
+    if "      - 'scripts/ci/go-mod-download-retry.sh'\n" not in prefix:
         raise ValueError("scoped PR dependency route changed")
     required = (
         "    runs-on: ubuntu-24.04\n", "    timeout-minutes: 20\n",
@@ -170,9 +167,9 @@ def verify(root: Path, workflow: str | None = None) -> None:
         section = sections[name]
         if section.count("        run: |\n") != 1 or section.split("        run: |\n", 1)[1] != expected:
             raise ValueError(f"non-fail-closed delta union step command body: {name}")
-    # Reviewed workflow bytes close YAML surfaces outside the narrow semantic
-    # checks above, including service options and nested action inputs.
-    if hashlib.sha256(workflow.encode("utf-8")).hexdigest() != WORKFLOW_SHA256:
+    # Reviewed job bytes close YAML surfaces outside the narrow semantic checks
+    # above, including service options and nested action inputs.
+    if hashlib.sha256(jobs.encode("utf-8")).hexdigest() != WORKFLOW_JOB_SHA256:
         raise ValueError("delta union reviewed workflow bytes changed")
 
 

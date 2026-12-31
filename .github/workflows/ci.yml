@@ -1,0 +1,2778 @@
+# Rationale (folded from the former comments sidecar, #13612):
+#   - `changes` decides whether a PR changed any non-docs path; a docs-only PR
+#     skips the heavy Go lanes while docs-helm-hygiene still builds the docs.
+#     Non-PR events always run the heavy lanes, so a docs commit on main is
+#     never left unverified. `changes` must SUCCEED whenever it runs:
+#     go-core-complete/go-race-complete require its success, and a failed
+#     (not cleanly skipped) changes job would mark them skipped, which the
+#     umbrella "skipped is pass" rule would wrongly accept.
+#   - The leaf code filter uses predicate-quantifier 'every' (#5896): under
+#     dorny's default 'some', '**' matches first and every '!' negation is
+#     inert, so the filter would be exactly code: ['**'].
+name: CI
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  pull_request:
+  schedule:
+    - cron: "30 18 * * *"
+    - cron: "15 6 * * *"
+    - cron: "45 7 * * *"
+    - cron: "23 7 * * *"
+    - cron: "23 9 * * 1"
+  workflow_dispatch:
+    inputs:
+      lane:
+        description: Optional lane selector (all, factschema, product-claims, scorecard, deadcode, fuzz, mutation, race-graph-writes, coverage, tier)
+        required: false
+        default: all
+        type: string
+      fuzz_time:
+        description: Optional fuzz duration override (e.g. 5s)
+        required: false
+        default: ""
+        type: string
+      base:
+        description: Optional git base ref for mutation testing
+        required: false
+        default: ""
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+# #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
+# bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/common/cgo-cflags.sh.
+env:
+  CGO_CFLAGS: "-O2 -g -std=gnu17"
+  ESHU_QUERYPLAN_PROFILE_IMAGE: ghcr.io/eshu-hq/ci-mirror-neo4j@sha256:6c162e2432f861f2c4e3da77a6ba478e7f10e2160b870541f85294532bc6ff5f
+  ESHU_CI_IMAGES: "1"
+  POSTGRES_IMAGE: ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+  NEO4J_IMAGE: ghcr.io/eshu-hq/ci-neo4j-community@sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f
+  ESHU_XX_IMAGE: ghcr.io/eshu-hq/ci-mirror-xx@sha256:0c6a569797744e45955f39d4f7538ac344bfb7ebf0a54006a0a4297b153ccf0f
+  ESHU_GO_IMAGE: ghcr.io/eshu-hq/ci-mirror-golang@sha256:e48d0fb2a2d1aa6959b08cc4424ac6ec0f166af3812b6beec13b56dfc401c674
+  ESHU_ALPINE_IMAGE: ghcr.io/eshu-hq/ci-mirror-alpine@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+  CI_BUILDKIT_IMAGE: ghcr.io/eshu-hq/ci-mirror-buildkit@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+  IMAGE_PLATFORMS: linux/amd64
+jobs:
+  changes:
+    needs: [pr-plan]
+    if: ${{ github.event_name != 'schedule' && (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && needs.pr-plan.outputs.mode != 'reuse')) }}
+    name: Detect code changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+      lockstep: ${{ steps.lockstep.outputs.lockstep }}
+      go_core: ${{ steps.go_core.outputs.go_core }}
+      go_race: ${{ steps.go_race.outputs.go_race }}
+      go_race_scope: ${{ steps.go_race_scope.outputs.scope }}
+      go_race_shards: ${{ steps.go_race_scope.outputs.shards }}
+      go_race_packages: ${{ steps.go_race_scope.outputs.packages }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Filter changed paths
+        id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: 'every'
+          # Shared single-source filter (#10980): generated from specs/baselines/ci-docs-set-patterns.txt.
+          filters: .github/leaf-code-filter.yml
+      - name: Filter lockstep test inputs
+        id: lockstep
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: 'some'
+          # Shared single-source filter (#10980): generated from specs/baselines/ci-docs-lockstep-paths.txt.
+          filters: .github/leaf-lockstep-filter.yml
+      - name: Filter Go core inputs
+        id: go_core
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: 'some'
+          # Strict superset of all ci.yml go-core registry gate triggers.
+          filters: .github/leaf-go-core-filter.yml
+      - name: Verify Go core filter superset contract
+        run: python3 scripts/tests/test-go-core-filter-superset.py
+      - name: Filter Go race inputs
+        id: go_race
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: 'some'
+          filters: .github/leaf-go-race-filter.yml
+      - name: Verify Go race scope contract
+        run: bash scripts/tests/test-resolve-go-race-scope.sh
+      - name: Verify Go race shard module routing
+        run: bash scripts/tests/test-run-go-race-shard-module.sh
+      - name: Verify Go race shard weights and topology
+        run: bash scripts/tests/test-verify-go-race-weights.sh
+      - name: Verify Go race cache warmer contract
+        run: bash scripts/tests/test-warm-go-race-cache.sh
+      - name: Verify GHA cache pruner contracts
+        run: |
+          bash scripts/tests/test-prune-gha-codeql-caches.sh
+          bash scripts/tests/test-prune-gha-go-caches.sh
+      - name: Resolve Go race scope
+        id: go_race_scope
+        run: bash scripts/ci/resolve-go-race-scope.sh >> "$GITHUB_OUTPUT"
+  pr-plan:
+    if: ${{ github.event_name != 'schedule' }}
+    runs-on: ubuntu-24.04
+    permissions: {checks: read, contents: read, pull-requests: read, statuses: read}
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      reuse: ${{ steps.plan.outputs.reuse }}
+      head_sha: ${{ steps.plan.outputs.head_sha }}
+      source_sha: ${{ steps.plan.outputs.source_sha }}
+      tree: ${{ steps.plan.outputs.tree }}
+      workflows: ${{ steps.plan.outputs.workflows }}
+      jobs: ${{ steps.plan.outputs.jobs }}
+      gates: ${{ steps.plan.outputs.gates }}
+    steps:
+      - name: Checkout trusted default branch
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Set up Go
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        # cache: false: setup-go would store the build cache a second time in
+        # the 10 GB store (#9462). The pre-warm step below downloads modules.
+        with: {go-version-file: go/go.mod, cache-dependency-path: go/go.sum, cache: false}
+      - name: Pre-warm Go modules
+        if: ${{ github.event_name == 'pull_request' }}
+        run: scripts/ci/go-mod-download-retry.sh
+      - name: Plan PR execution from trusted policy
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" != pull_request ]]; then
+            printf '%s\n' 'mode=full' 'reuse=false' 'workflows=[]' 'jobs={}' 'gates=[]' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          ci_gates_dir=go/tools; [[ -d go/tools/internal/devcmd/ci-gates ]] || ci_gates_dir=go
+          (cd "${ci_gates_dir}" && go build -o "${RUNNER_TEMP}/ci-gates-bin" ./internal/devcmd/ci-gates)
+          "${RUNNER_TEMP}/ci-gates-bin" pr-plan \
+            --registry specs/ci-gates.v1.yaml \
+            --repo-root . \
+            --repo "${GITHUB_REPOSITORY}" \
+            --pr "${PR_NUMBER}" \
+            --head-sha "${HEAD_SHA}" > "${RUNNER_TEMP}/pr-plan.json"
+          jq -e --arg sha "${HEAD_SHA}" --argjson run_id "${GITHUB_RUN_ID}" \
+            --argjson run_attempt "${GITHUB_RUN_ATTEMPT}" -f scripts/ci/pr-plan-v2.jq \
+            "${RUNNER_TEMP}/pr-plan.json" > /dev/null
+          jq -r '"mode=\(.mode)", "reuse=\(.mode == "reuse")", "head_sha=\(.head_sha)", "source_sha=\(.source_sha // "")", "tree=\(.tree // "")", "workflows=\(.workflows | tojson)", "jobs=\(.jobs | tojson)", "gates=\(.gates | tojson)"' \
+            "${RUNNER_TEMP}/pr-plan.json" >> "$GITHUB_OUTPUT"
+          cat "${RUNNER_TEMP}/pr-plan.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Record full plan mode
+        if: ${{ steps.plan.outputs.mode == 'full' }}
+        run: test "${{ steps.plan.outputs.mode }}" = full
+      - name: Record reuse plan mode
+        if: ${{ steps.plan.outputs.mode == 'reuse' }}
+        run: test "${{ steps.plan.outputs.mode }}" = reuse
+      - name: Record smoke plan mode
+        if: ${{ steps.plan.outputs.mode == 'smoke' }}
+        run: test "${{ steps.plan.outputs.mode }}" = smoke
+  markdown-file-cap:
+    if: ${{ github.event_name != 'schedule' && (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'markdown-file-cap'))) }}
+    needs: [pr-plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Verify Markdown file cap (go/ and docs/)
+        run: |
+          scripts/tests/test-verify-markdown-line-cap.sh
+          MARKDOWN_LINE_CAP_REQUIRE_BASE=1 scripts/verify/markdown-line-cap.sh --all
+  scripts-file-cap:
+    if: ${{ github.event_name != 'schedule' && (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'scripts-file-cap'))) }}
+    needs: [pr-plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Verify scripts/ file cap
+        run: |
+          scripts/tests/test-verify-tooling-line-cap.sh
+          TOOLING_LINE_CAP_REQUIRE_BASE=1 scripts/verify/tooling-line-cap.sh --all
+  dirgate:
+    if: ${{ github.event_name != 'schedule' && (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'dirgate'))) }}
+    needs: [pr-plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache: false
+      - name: Test dirgate
+        working-directory: go/tools
+        run: go test ./internal/devcmd/dirgate/ -count=1
+      - name: Verify dirgate (derived ratchet)
+        run: bash scripts/verify/dirgate.sh --ci
+  verify-contracts:
+    if: ${{ github.event_name != 'schedule' && (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'verify-contracts'))) && (github.event_name != 'pull_request' || (needs.changes.outputs.code == 'true' || needs.changes.outputs.lockstep == 'true')) }}
+    needs: [changes, pr-plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env: {GOCACHE: /tmp/eshu-ci/go-build}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      # Read-only restore of go-core's daily gobuild cache (0 extra bytes in 10 GB store).
+      - name: Restore Go build cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/eshu-ci/go-build
+          key: ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}-
+            ${{ runner.os }}-${{ runner.arch }}-gobuild-
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: false
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462). Pre-warm below downloads the modules.
+      - name: Install ripgrep and jq
+        run: scripts/ci/install-apt-packages.sh ripgrep jq
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+      - name: Run selected contract checks
+        uses: ./.github/actions/ci-verify-contracts
+        with:
+          mode: ${{ needs.pr-plan.outputs.mode }}
+          gates: ${{ needs.pr-plan.outputs.gates }}
+  go-core:
+    if: ${{ github.event_name != 'schedule' && (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'go-core'))) && ((github.event_name != 'pull_request' || ((needs.changes.outputs.code == 'true' && needs.changes.outputs.go_core == 'true') || needs.changes.outputs.lockstep == 'true')) && (github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'reuse')) }}
+    needs: [changes, pr-plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env: {GOCACHE: /tmp/eshu-ci/go-build, GOLANGCI_LINT_CACHE: /tmp/eshu-ci/golangci-lint}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Compute UTC cache day
+        id: cache-day
+        run: printf 'day=%s\n' "$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      # Restore here, save only on main push (last step). A PR-scoped copy is
+      # visible to that PR alone but counts against the 10 GB store, and it
+      # evicted main's entry (#9598). Daily UTC rotation keeps gobuild in
+      # lockstep with golangcilint below so go/packages export data stays fresh;
+      # maintenance.yml prunes superseded gobuild entries daily.
+      - name: Restore Go build cache
+        id: gobuild-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/eshu-ci/go-build
+          key: ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}-${{ steps.cache-day.outputs.day }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}-
+            ${{ runner.os }}-${{ runner.arch }}-gobuild-
+      # cache: false because setup-go would cache `go env GOCACHE`, which is
+      # the build cache above, a second time (#9598). The pre-warm step below
+      # downloads the modules instead.
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache: false
+      # Daily main-only save (~7 MB zstd, 9x speedup on golangci-lint run ./...);
+      # PRs restore read-only. Linter config + filelength plugin hashes stay in
+      # every restore-key so stale caches never span config/plugin edits.
+      - name: Restore golangci-lint cache
+        id: golangcilint-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/eshu-ci/golangci-lint
+          key: ${{ runner.os }}-${{ runner.arch }}-golangcilint-v2.13.0-${{ hashFiles('go/.golangci.yml', 'tools/golangci-lint-filelength/*.go', 'tools/golangci-lint-filelength/go.mod', 'tools/golangci-lint-filelength/go.sum', 'tools/golangci-lint-eshu/*.go', 'tools/golangci-lint-eshu/*.txt', 'tools/golangci-lint-eshu/go.mod', 'tools/golangci-lint-eshu/go.sum') }}-${{ hashFiles('go/go.mod', 'go/go.sum') }}-${{ steps.cache-day.outputs.day }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-golangcilint-v2.13.0-${{ hashFiles('go/.golangci.yml', 'tools/golangci-lint-filelength/*.go', 'tools/golangci-lint-filelength/go.mod', 'tools/golangci-lint-filelength/go.sum', 'tools/golangci-lint-eshu/*.go', 'tools/golangci-lint-eshu/*.txt', 'tools/golangci-lint-eshu/go.mod', 'tools/golangci-lint-eshu/go.sum') }}-${{ hashFiles('go/go.mod', 'go/go.sum') }}-
+            ${{ runner.os }}-${{ runner.arch }}-golangcilint-v2.13.0-${{ hashFiles('go/.golangci.yml', 'tools/golangci-lint-filelength/*.go', 'tools/golangci-lint-filelength/go.mod', 'tools/golangci-lint-filelength/go.sum', 'tools/golangci-lint-eshu/*.go', 'tools/golangci-lint-eshu/*.txt', 'tools/golangci-lint-eshu/go.mod', 'tools/golangci-lint-eshu/go.sum') }}-
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - {name: Pre-warm Go modules, if: "${{ !cancelled() }}", run: scripts/ci/go-mod-download-retry.sh}
+      - {name: Install golangci-lint, if: "${{ !cancelled() && (needs.pr-plan.outputs.mode != 'smoke' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'go-lint') || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'go-fmt') || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'exported-doc-comments')) }}", run: scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.0}
+      - name: Run selected Go core checks
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/ci-go-core
+        env: {CI_SMOKE_GO_BUILD_FAIL_CANARY: "${{ vars.CI_SMOKE_GO_BUILD_FAIL_CANARY }}"}
+        with:
+          mode: ${{ needs.pr-plan.outputs.mode }}
+          gates: ${{ needs.pr-plan.outputs.gates }}
+      - name: Record full plan mode
+        if: ${{ github.event_name == 'pull_request' && needs.pr-plan.outputs.mode == 'full' }}
+        run: test "${{ needs.pr-plan.outputs.mode }}" = full
+      - name: Save golangci-lint cache
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.golangcilint-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/eshu-ci/golangci-lint
+          key: ${{ steps.golangcilint-cache.outputs.cache-primary-key }}
+      - name: Save Go build cache
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.gobuild-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/eshu-ci/go-build
+          key: ${{ steps.gobuild-cache.outputs.cache-primary-key }}
+  go-core-complete:
+    needs: [changes, go-core, pr-plan]
+    if: ${{ always() && github.event_name != 'schedule' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - {name: Reject failed go-core lane, run: "test \"${{ needs.go-core.result }}\" != failure || exit 1"}
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Assert go-core passed
+        env:
+          LANE: go-core
+          LANE_RESULT: ${{ needs.go-core.result }}
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          CODE_CHANGED: ${{ needs.changes.outputs.code }}
+          CORE_CHANGED: ${{ needs.changes.outputs.go_core }}
+          LOCKSTEP_CHANGED: ${{ needs.changes.outputs.lockstep }}
+          PLAN_RESULT: ${{ needs.pr-plan.result }}
+          MODE: ${{ needs.pr-plan.outputs.mode }}
+          HEAD_SHA: ${{ needs.pr-plan.outputs.head_sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SOURCE_SHA: ${{ needs.pr-plan.outputs.source_sha }}
+          TREE_SHA: ${{ needs.pr-plan.outputs.tree }}
+          SELECTED: ${{ contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'go-core') }}
+        run: bash scripts/ci/assert-go-complete.sh
+  go-race:
+    if: ${{ github.event_name != 'schedule' && (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'go-race'))) && ((github.event_name != 'pull_request' || ((needs.changes.outputs.code == 'true' && needs.changes.outputs.go_race == 'true') || needs.changes.outputs.lockstep == 'true')) && (github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'reuse')) }}
+    needs: [changes, pr-plan]
+    # Cell name stays "go-race (N)" (N = matrix.cell) for ci-gates and gate-timing.
+    name: go-race (${{ matrix.cell }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.go_race_shards || '[{"cell":1,"module":"main","shard":1,"total":6},{"cell":2,"module":"main","shard":2,"total":6},{"cell":3,"module":"main","shard":3,"total":6},{"cell":4,"module":"main","shard":4,"total":6},{"cell":5,"module":"main","shard":5,"total":6},{"cell":6,"module":"main","shard":6,"total":6},{"cell":7,"module":"tools","shard":1,"total":2},{"cell":8,"module":"tools","shard":2,"total":2}]') }}
+    runs-on: ubuntu-24.04
+    # Full mode: 6 LPT-balanced main-module shards plus 2 go/tools shards, each module with its own explicit
+    # total (never the matrix job count, which spans both modules). Changed-tests mode: 1 cell. -timeout 900s bounds hangs.
+    timeout-minutes: 60
+    env: {GOCACHE: /tmp/eshu-ci/go-build}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      # Restore-only; the warm-go-race-cache job in maintenance.yml owns deterministic main-push saves
+      # so 12 shards never race to lock in a partial single-shard cache.
+      - name: Restore Go build cache
+        id: gobuildrace-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/eshu-ci/go-build
+          # Separate key from go-core's gobuild- (#9462); warmed by the warm-go-race-cache job in maintenance.yml.
+          key: ${{ runner.os }}-${{ runner.arch }}-gobuildrace-v2-${{ hashFiles('go/go.mod', 'go/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-gobuildrace-v2-
+            ${{ runner.os }}-${{ runner.arch }}-gobuildrace-
+            ${{ runner.os }}-${{ runner.arch }}-gobuild-
+      # cache: false avoids duplicating GOCACHE in the 10 GB store (#9598).
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache: false
+      # Repointed contract tests (internal/deploy, internal/runtime,
+      # internal/cli/demo) read deploy assets from the pinned eshu-deploy
+      # checkout and fail closed without ESHU_DEPLOY_CHECKOUT (#8871).
+      - name: Check out eshu-deploy at the pinned extraction commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: eshu-hq/eshu-deploy
+          ref: d4c7a26aacb0421b57af514f685e984263966391
+          path: eshu-deploy
+      - name: Set up Helm for race tests
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.2.3
+      - name: Pre-warm Go modules
+        run: |
+          scripts/ci/go-mod-download-retry.sh
+          scripts/ci/go-mod-download-retry.sh go/tools
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Run Go tests with race detector (${{ matrix.module }} shard ${{ matrix.shard }}/${{ matrix.total }})
+        working-directory: go
+        env:
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_TOTAL: ${{ matrix.total }}
+          SHARD_MODULE: ${{ matrix.module }}
+          GO_RACE_SCOPE: ${{ needs.changes.outputs.go_race_scope }}
+          GO_RACE_PACKAGES: ${{ needs.changes.outputs.go_race_packages }}
+          ESHU_DEPLOY_CHECKOUT: ${{ github.workspace }}/eshu-deploy
+        run: bash ../scripts/ci/run-go-race-shard.sh
+  go-race-complete:
+    needs: [changes, go-race, pr-plan]
+    if: ${{ always() && github.event_name != 'schedule' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - {name: Reject failed go-race lane, run: "test \"${{ needs.go-race.result }}\" != failure || exit 1"}
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Assert go-race passed
+        env:
+          LANE: go-race
+          LANE_RESULT: ${{ needs.go-race.result }}
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          CODE_CHANGED: ${{ needs.changes.outputs.code }}
+          RACE_CHANGED: ${{ needs.changes.outputs.go_race }}
+          LOCKSTEP_CHANGED: ${{ needs.changes.outputs.lockstep }}
+          PLAN_RESULT: ${{ needs.pr-plan.result }}
+          MODE: ${{ needs.pr-plan.outputs.mode }}
+          HEAD_SHA: ${{ needs.pr-plan.outputs.head_sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SOURCE_SHA: ${{ needs.pr-plan.outputs.source_sha }}
+          TREE_SHA: ${{ needs.pr-plan.outputs.tree }}
+          SELECTED: ${{ contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'go-race') }}
+        run: bash scripts/ci/assert-go-complete.sh
+  docs-helm-hygiene:
+    if: ${{ github.event_name != 'schedule' && (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'docs-helm-hygiene'))) }}
+    needs: [pr-plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Set up Go for validated registry fragments
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' }}
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go/go.mod
+          cache: false
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Run selected docs and Helm checks
+        uses: ./.github/actions/ci-docs-helm-hygiene
+        with:
+          mode: ${{ needs.pr-plan.outputs.mode }}
+          gates: ${{ needs.pr-plan.outputs.gates }}
+      - name: Verify required hand-written doc sections
+        run: |
+          scripts/tests/test-verify-required-doc-sections.sh
+          scripts/verify/required-doc-sections.sh
+
+  contracts-changes:
+    needs: [pr-plan]
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'contracts-changes')))) }}
+    name: Detect contract changes
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      factschema: ${{ steps.filter.outputs.factschema }}
+      product_claims: ${{ steps.filter.outputs.product_claims }}
+      scorecard: ${{ steps.filter.outputs.scorecard }}
+      pagerduty: ${{ steps.filter.outputs.pagerduty }}
+      template_collector: ${{ steps.filter.outputs.template_collector }}
+      payload: ${{ steps.filter.outputs.payload == 'true' && (steps.non_test.outputs.non_test == 'true' || steps.payload_tree.outputs.payload_tree == 'true') }}
+      code: ${{ steps.code.outputs.code }}
+      lockstep: ${{ steps.lockstep.outputs.lockstep }}
+      go_mcp: ${{ steps.go_mcp.outputs.go_mcp == 'true' && (steps.non_test.outputs.non_test == 'true' || steps.mcp_tree.outputs.mcp_tree == 'true') }}
+    steps:
+      - name: Checkout repository
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Filter changed contract paths
+        id: filter
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: 'some'
+          filters: |
+            factschema:
+              - 'go/go.mod'
+              - 'go/go.sum'
+              - 'go/tools/go.mod'
+              - 'go/tools/go.sum'
+              - 'go/tools/cmd/factschema-diff/**'
+              - 'go/tools/internal/**'
+              - 'scripts/verify/factschema-diff.sh'
+              - 'scripts/tests/test-verify-factschema-diff.sh'
+              - 'scripts/ci/install-apt-packages.sh'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - '.github/workflows/ci.yml'
+            product_claims:
+              - 'README.md'
+              - 'docs/public/**'
+              - 'specs/product-claims.v1.yaml'
+              - 'specs/capability-catalog.v1.yaml'
+              - 'specs/capability-matrix.v1.yaml'
+              - 'specs/capability-matrix/**'
+              - 'go/internal/conformance/catalog/**'
+              - 'go/tools/go.mod'
+              - 'go/tools/go.sum'
+              - 'go/tools/cmd/capability-inventory/**'
+              - 'go/tools/internal/**'
+              - 'scripts/ci/install-apt-packages.sh'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - 'scripts/tests/test-product-claim-ledger-workflow.sh'
+              - '.github/workflows/ci.yml'
+            scorecard:
+              - 'examples/collector-extensions/scorecard/**'
+              - 'go/go.mod'
+              - 'go/go.sum'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - '.github/workflows/ci.yml'
+            pagerduty:
+              - 'examples/collector-extensions/pagerduty/**'
+              - 'go/go.mod'
+              - 'go/go.sum'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - '.github/workflows/ci.yml'
+            template_collector:
+              - 'templates/collector/**'
+              - 'go/go.mod'
+              - 'go/go.sum'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - '.github/workflows/ci.yml'
+            payload:
+              - 'go/internal/reducer/**'
+              - 'go/internal/projector/**'
+              - 'go/internal/storage/postgres/**'
+              - 'go/internal/relationships/**'
+              - 'go/internal/replay/**'
+              - 'go/go.mod'
+              - 'go/go.sum'
+              - 'go/tools/go.mod'
+              - 'go/tools/go.sum'
+              - 'go/tools/internal/payloadusage/**'
+              - 'go/tools/cmd/payload-usage-manifest/**'
+              - 'go/tools/internal/**'
+              - 'scripts/verify/payload-usage-manifest.sh'
+              - 'scripts/tests/test-verify-payload-usage-manifest.sh'
+              - 'scripts/lib/common/ci-gates-resolved-fixtures.sh'
+              - 'scripts/ci/install-apt-packages.sh'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - '.github/workflows/ci.yml'
+
+      # Shared leaf filters (#10980), carried over from the former MCP drift workflow:
+      # `code` (every; negations subtract) and `lockstep` (some; all positives)
+      # gate the Go-only MCP drift jobs so a docs-only PR skips them.
+      - name: Filter changed paths
+        id: code
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: 'every'
+          filters: .github/leaf-code-filter.yml
+
+      - name: Filter lockstep test inputs
+        id: lockstep
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: 'some'
+          filters: .github/leaf-lockstep-filter.yml
+
+      - name: Filter Go MCP drift inputs
+        id: go_mcp
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: 'some'
+          filters: |
+            go_mcp:
+              - 'go/**'
+              - '.github/workflows/ci.yml'
+              - 'scripts/dev/go-test-run-guard.sh'
+              - 'scripts/lib/common/go-test-run-guard.sh'
+              - 'scripts/ci/go-mod-download-retry.sh'
+
+      # Unrelated _test.go outside the MCP/payload trees cannot affect either gate.
+      - name: Filter non-test files for MCP and payload checks
+        id: non_test
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: 'every'
+          filters: |
+            non_test:
+              - '**'
+              - '!go/**/*_test.go'
+
+      - name: Filter MCP package tree
+        id: mcp_tree
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: 'some'
+          filters: |
+            mcp_tree:
+              - 'go/internal/runtime/apicontract/toolcatalog/**'
+              - 'go/internal/runtime/apicontract/resultshape/**'
+
+      - name: Filter payload-usage package tree
+        id: payload_tree
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: 'some'
+          filters: |
+            payload_tree:
+              - 'go/tools/internal/payloadusage/**'
+              - 'go/tools/cmd/payload-usage-manifest/**'
+
+  factschema-test-mirror:
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'factschema-test-mirror')) && (needs.contracts-changes.outputs.factschema == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'factschema-diff'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.factschema == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'factschema')))) }}
+    name: Verify factschema-diff test mirror
+    needs: [pr-plan, contracts-changes]
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: false
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a factschema-diff
+      # test failure that never compiled anything (#6615 follow-up to #6075).
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Run Go unit tests
+        working-directory: go/tools
+        run: go test ./cmd/factschema-diff/... -count=1
+
+      - name: Run shell test mirror
+        shell: bash
+        run: |
+          set -o pipefail
+          bash scripts/tests/test-verify-factschema-diff.sh 2>&1 | tee /tmp/factschema-diff-test.log
+
+      - name: Upload test log on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: factschema-diff-test-log
+          path: /tmp/factschema-diff-test.log
+          if-no-files-found: warn
+
+  factschema-gate:
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && needs.factschema-test-mirror.result == 'success' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'factschema-gate')) && (needs.contracts-changes.outputs.factschema == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'factschema-diff'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.factschema == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'factschema')))) }}
+    name: Verify factschema-diff gate
+    needs: [pr-plan, contracts-changes, factschema-test-mirror]
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history + origin/main ref so the default -base-ref
+          # (merge-base of HEAD against origin/main) resolves.
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: false
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a factschema-diff
+      # gate failure that never compiled anything (#6615 follow-up to #6075).
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Run factschema-diff
+        shell: bash
+        run: |
+          set -o pipefail
+          bash scripts/verify/factschema-diff.sh 2>&1 | tee /tmp/factschema-diff-gate.log
+
+      - name: Upload drift report on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: factschema-diff-report
+          path: /tmp/factschema-diff-gate.log
+          if-no-files-found: warn
+
+  product-claims:
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'product-claims')) && (needs.contracts-changes.outputs.product_claims == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'product-claim-ledger'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.product_claims == 'true') || (github.event_name == 'schedule' && github.event.schedule == '23 9 * * 1') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'product-claims')))) }}
+    name: Verify product claim ledger
+    needs: [pr-plan, contracts-changes]
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: false
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+
+      - name: Install workflow test dependencies
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a product-claim
+      # ledger drift that never ran (#6615 follow-up to #6075).
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Run product claim workflow contract mirror
+        run: scripts/tests/test-product-claim-ledger-workflow.sh
+
+      # -mode product-claims runs only the product claim ledger guard (ledger
+      # <-> marker <-> proof chain, plus the live issue-state check below). It
+      # skips the capability-state and collector-state marker scans that
+      # -mode docs also performs, because the MCP drift jobs in this workflow already run
+      # the full -mode docs scan on every PR; repeating that scan here just to
+      # reach the ledger check wasted CI time as the docs tree grew (#4073).
+      # The live issue-state check is bounded (30s) and PR-safe: it always
+      # runs here (pull_request, push, schedule, and workflow_dispatch all hit
+      # this one step) using the read-only Actions token.
+      - name: Run product-claim ledger verify
+        working-directory: go/tools
+        shell: bash
+        env:
+          ESHU_VERIFY_PRODUCT_CLAIM_ISSUES_LIVE: "1"
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          go run ./cmd/capability-inventory -mode product-claims 2>&1 | tee /tmp/product-claims.log
+
+      - name: Upload product claim report on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: product-claim-ledger-report
+          path: /tmp/product-claims.log
+          if-no-files-found: warn
+
+  scorecard-test:
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'scorecard-test')) && (needs.contracts-changes.outputs.scorecard == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'scorecard-example-conformance'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.scorecard == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'scorecard')))) }}
+    name: Scorecard example go test
+    needs: [pr-plan, contracts-changes]
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: examples/collector-extensions/scorecard/go.mod
+          cache-dependency-path: examples/collector-extensions/scorecard/go.sum
+          cache: false
+
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh examples/collector-extensions/scorecard
+
+      - name: Run scorecard example tests
+        working-directory: examples/collector-extensions/scorecard
+        run: go test ./... -count=1
+
+  scorecard-pagerduty-test:
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'scorecard-pagerduty-test')) && (needs.contracts-changes.outputs.pagerduty == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'pagerduty-example-conformance'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.pagerduty == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'scorecard')))) }}
+    name: PagerDuty example go test
+    needs: [pr-plan, contracts-changes]
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: examples/collector-extensions/pagerduty/go.mod
+          cache-dependency-path: examples/collector-extensions/pagerduty/go.sum
+          cache: false
+
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh examples/collector-extensions/pagerduty
+
+      - name: Run PagerDuty example tests
+        working-directory: examples/collector-extensions/pagerduty
+        run: go test ./... -count=1
+
+  scorecard-template-collector-test:
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'scorecard-template-collector-test')) && (needs.contracts-changes.outputs.template_collector == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'template-collector-conformance'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.template_collector == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'scorecard')))) }}
+    name: Template collector go test
+    needs: [pr-plan, contracts-changes]
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: templates/collector/go.mod
+          cache-dependency-path: templates/collector/go.sum
+          cache: false
+
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh templates/collector
+
+      - name: Run collector template tests
+        working-directory: templates/collector
+        run: go test ./... -count=1
+
+  agent-hygiene-test:
+    needs: [pr-plan]
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'agent-hygiene-test'))) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'agent-hygiene'))) }}
+    name: Agent hygiene test mirror
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # The shared agent material (skills, role bindings, harness hooks) lives
+      # in the eshu-agent-kit and is installed locally by its installer. The
+      # suites below read the installed tree, so install it first.
+      - name: Install the eshu-agent-kit
+        run: scripts/ci/install-eshu-agent-kit.sh
+
+      - name: Run test mirror
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'no-private-identifiers') }}
+        run: scripts/tests/test-verify-agent-hygiene.sh
+
+      - name: Run diff-fragment gate test mirror
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'no-diff-fragments') }}
+        run: scripts/tests/test-verify-no-diff-fragments.sh
+
+      - name: Run scope-prefix-single-source gate test mirror
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'scope-prefix-single-source') }}
+        run: scripts/tests/test-verify-scope-prefix-single-source.sh
+
+      - name: Run filename-stutter gate test mirror
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'filename-stutter') }}
+        run: scripts/tests/test-verify-filename-stutter.sh
+
+      - name: Run gitignore-rg-parity gate test mirror
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'gitignore-rg-parity') }}
+        run: scripts/tests/test-verify-gitignore-rg-parity.sh
+
+      - name: Run cgo-cflags-guard gate test mirror
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'cgo-cflags-guard') }}
+        run: scripts/tests/test-verify-cgo-cflags-guard.sh
+
+      - name: Run nornicdb-ci-off gate test mirror
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'nornicdb-ci-off') }}
+        run: python3 scripts/tests/test-verify-nornicdb-ci-off.py
+
+      - name: Run agent-doc-refs gate test mirror
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'agent-doc-refs') }}
+        run: python3 scripts/tests/test-verify-agent-doc-refs.py
+
+      - name: Run require-named-branch hook self-test
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'agent-doc-refs') }}
+        run: bash scripts/tests/test-require-named-branch.sh
+
+      - name: Run agent hooks test mirror
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' }}
+        run: scripts/tests/test-agent-hooks.sh
+
+      # The fake running gate the hook mirrors rely on must be visible to
+      # `pgrep -x ci-gates` as its own pid (#9098); a real gate on the host
+      # would otherwise hide a broken fake.
+      - name: Run agent hooks fake-gate test mirror
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' }}
+        run: scripts/tests/test-agent-hooks-fake-gate.sh
+
+      # These two were chained in the ci-gates registry's test_command but had
+      # no step here, so they ran in local promotion and NOWHERE in Actions --
+      # the registry and the workflow disagreeing is the two-layer false-green
+      # this repo has been bitten by before.
+      - name: Run goal-continue hook test mirror
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' }}
+        run: scripts/tests/test-goal-continue-hook.sh
+
+      - name: Run Codex goal-continue hook test mirror
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' }}
+        run: scripts/tests/test-codex-goal-continue-hook.sh
+
+      - name: Run goal-refresh hook test mirror
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' }}
+        run: scripts/tests/test-goal-refresh-hook.sh
+
+      - name: Run issue-capture hook test mirror
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' }}
+        run: scripts/tests/test-issue-capture-hook.sh
+
+      - name: Run Muse hooks port test mirror
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' }}
+        run: scripts/tests/test-muse-hooks.sh
+
+      # Static self-guard for the canon scripts' assertion idiom: fails if
+      # the racy printf-piped-to-quiet-rg form (#8278) reappears. Mirrors
+      # the registry test_command so local promotion and Actions agree.
+      - name: Run agent-canon pipe-idiom guard
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' }}
+        run: scripts/tests/test-verify-agent-canon-pipes.sh
+
+      - name: Run agent-text-regrowth gate test mirror
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'agent-text-regrowth') }}
+        run: scripts/tests/test-verify-agent-text-regrowth.sh
+
+  agent-hygiene:
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'agent-hygiene'))) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'agent-hygiene'))) }}
+    name: Agent hygiene gate
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    needs: [pr-plan, agent-hygiene-test]
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history so commit-message scanning over <base>..HEAD sees every
+          # commit in the PR, not a shallow tip.
+          fetch-depth: 0
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # The shared agent material (skills, role bindings, harness hooks) is
+      # installed by the eshu-agent-kit installer, never stored here. The
+      # canon gate reads the installed tree and fails without it, so install
+      # it first, at the revision this repo pins.
+      - name: Install the eshu-agent-kit
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' }}
+        run: scripts/ci/install-eshu-agent-kit.sh
+
+      - name: Shared agent canon and harness discovery
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' }}
+        run: scripts/verify/agent-canon.sh
+
+      - name: No diff fragments or conflict markers
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'no-diff-fragments') }}
+        run: scripts/verify/no-diff-fragments.sh
+
+      - name: Git repository scope prefix stays single-sourced
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'scope-prefix-single-source') }}
+        run: scripts/verify/scope-prefix-single-source.sh
+
+      - name: No AI attribution
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'no-ai-attribution') }}
+        shell: bash
+        env:
+          GITHUB_BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -o pipefail
+          scripts/verify/no-ai-attribution.sh
+
+      - name: No environment or organization identifiers
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'no-private-identifiers') }}
+        shell: bash
+        env:
+          GITHUB_BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -o pipefail
+          scripts/verify/no-private-identifiers.sh
+
+      - name: No filename or directory stutter in added/renamed paths
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'filename-stutter') }}
+        run: |
+          # PRs scan the base..head range; direct pushes scan everything
+          # pushed (before..sha). A recreated ref has no before SHA, so the
+          # HEAD~1 fallback covers only the tip there.
+          if [ -n "${{ github.base_ref }}" ]; then
+            range="origin/${{ github.base_ref }}"
+          elif [ "${{ github.event.before }}" = "0000000000000000000000000000000000000000" ]; then
+            range="HEAD~1"
+          else
+            range="${{ github.event.before }}"
+          fi
+          scripts/verify/filename-stutter.sh --range "$range"
+
+      - name: Tracked files visible to ripgrep from every search root
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'gitignore-rg-parity') }}
+        run: scripts/verify/gitignore-rg-parity.sh
+
+      - name: No non-root AGENTS.md or agent-process pages regrow
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'agent-text-regrowth') }}
+        run: scripts/verify/agent-text-regrowth.sh
+
+      - name: Go workflows and entrypoints set the cgo C dialect flag
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'cgo-cflags-guard') }}
+        run: scripts/verify/cgo-cflags-guard.sh
+
+      - name: No live NornicDB CI leg while the owner order stands
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'nornicdb-ci-off') }}
+        run: python3 scripts/verify/nornicdb-ci-off.py
+
+      - name: AGENTS.md citations resolve
+        if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'agent-doc-refs') }}
+        run: |
+          if [ -n "${{ github.base_ref }}" ]; then
+            python3 scripts/verify/agent-doc-refs.py --base "origin/${{ github.base_ref }}"
+          else
+            python3 scripts/verify/agent-doc-refs.py
+          fi
+
+  ci-gate-registry-test:
+    needs: [pr-plan]
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'ci-gate-registry-test'))) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'ci-gate-registry'))) }}
+    name: Verify ci-gate registry test mirror
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    # Go 1.26.12 and ripgrep come from the pinned image (GOTOOLCHAIN=local
+    # fails a go.mod toolchain bump until the image is rebuilt): no setup-go
+    # or apt install. The recipe additionally bakes the go/ module seed,
+    # and this pin carries that layer, so the offline probe below is
+    # expected to pass; the retry script stays as the fallback path.
+    # Repinned with the seed index for #10594.
+    container: ghcr.io/eshu-hq/ci-tools@sha256:b5772d11246a4ac413d69d1ab0adc6b356bbc976c932fe39cf5c89a51f9bad1f
+    env:
+      GOTOOLCHAIN: local
+      GOCACHE: /tmp/eshu-ci/go-build
+      GOMODCACHE: /tmp/eshu-ci/go-mod
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The recipe's seed covers the go/ module, so the probe below proves
+      # the cache with no network. On any later go.sum drift the
+      # fallback downloads with retries so a dropped proxy stream fails
+      # THERE, named for what it is, instead of surfacing as a
+      # registry-drift failure that never compiled anything (#6615
+      # follow-up to #6075). continue-on-error keeps the probe from failing
+      # the job when the fallback succeeds.
+      - name: Probe baked module seed (offline)
+        id: seed
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          cd go
+          GOPROXY=off GOMODCACHE=/opt/ci-go-mod GOFLAGS=-mod=readonly go mod verify
+
+      - name: Warm Go modules on seed miss
+        if: steps.seed.outcome != 'success'
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Run test mirror
+        run: |
+          scripts/tests/test-verify-ci-gates-registry.sh
+          scripts/tests/test-pre-pr-whole-module-gates.sh
+          scripts/tests/test-pre-push.sh
+          scripts/tests/test-go-toolchain.sh
+          scripts/tests/test-no-prepr-stamp-references.sh
+          scripts/tests/test-generate-ci-gates-doc.sh
+          scripts/tests/test-regen-conflicts.sh
+          scripts/tests/test-verify-live-required-status-checks.sh
+          scripts/tests/test-resolve-required-gates-pr.sh
+          bash scripts/tests/test-docker-publish-extracted-steps.sh
+          bash scripts/tests/test-resolve-image-scan-ref.sh
+          python3 scripts/tests/test-gate-timing.py
+          scripts/tests/test-main-health.sh
+          scripts/tests/test-dirgate-main-alarm.sh
+          (cd go/tools && go test ./internal/devcmd/ci-gates/preenqueue/... -count=1)
+          scripts/tests/test-pre-push-review-attest.sh
+          python3 scripts/tests/test-build-release-transitive-skip.py
+          bash scripts/tests/test-verify-docs-refs.sh
+          bash scripts/tests/test-build-reproducibility-image.sh
+          bash scripts/tests/test-install-eshu-agent-kit.sh
+          bash scripts/tests/test-image-overrides.sh
+          python3 scripts/tests/test-tagged-build-budget.py
+          python3 scripts/tests/test_pr_plan_filter.py
+          python3 scripts/tests/test_pr_scheduling.py
+          bash scripts/tests/test-prove.sh
+          bash scripts/tests/test-ci-image-compose.sh
+          bash scripts/tests/test-go-test-run-guard.sh
+          bash scripts/tests/test-install-local-binaries.sh
+          bash scripts/tests/test-verify-tagged-builds.sh
+          bash scripts/tests/test-gate-fetch-base-guard.sh
+          bash scripts/tests/test-demo-corpus-orchestrator.sh
+          bash scripts/tests/test-read-api-latency-core.sh
+          python3 scripts/tests/test-status-diagnostic-artifacts.py
+          python3 scripts/tests/test-status-diagnostic-resources.py
+          bash scripts/tests/test-status-diagnostic-runner.sh
+          bash scripts/tests/test-mcp-structured-consumers.sh
+          bash scripts/tests/test-mirror-images.sh
+          bash scripts/tests/test-pre-pr-docs-fastpath.sh
+          bash scripts/tests/test-pre-pr-lane.sh
+          bash scripts/tests/test-demo-corpus-loki-reconcile.sh
+          bash scripts/tests/test-extend-read-api-work-budgets.sh
+          bash scripts/tests/test-generate-remote-validation-inventory.sh
+          bash scripts/tests/test-prepush-go-test.sh
+          bash scripts/tests/test-readiness-refit-reproduce.sh
+          bash scripts/tests/test-scripts-verbs-paths.sh
+          bash scripts/tests/test-refresh-e2e-baseline.sh
+          bash scripts/tests/test-refresh-read-api-work-budgets.sh
+          bash scripts/tests/test-remote-e2e-confluence-preflight.sh
+          bash scripts/tests/test-remote-e2e-corpus-preflight.sh
+          bash scripts/tests/test-remote-e2e-observability-preflight.sh
+          bash scripts/tests/test-remote-e2e-scanner-sbom-preflight.sh
+          bash scripts/tests/test-security_intelligence_release_gate.sh
+          bash scripts/tests/test-security_intelligence_release_gate_k8s.sh
+          bash scripts/tests/test-security_intelligence_release_gate_proof_matrix.sh
+          bash scripts/tests/test-security_intelligence_release_gate_runtime.sh
+          bash scripts/tests/test-security_intelligence_standalone_boundary_docs.sh
+          bash scripts/tests/test-verify-dead-iac-compose.sh
+          bash scripts/tests/test-verify-graph-rebuild-from-facts.sh
+          bash scripts/tests/test-verify-hosted-auth-audit-proof.sh
+          bash scripts/tests/test-verify-hosted-backup-restore-proof.sh
+          bash scripts/tests/test-verify-hosted-governance-negative-leakage-proof.sh
+          bash scripts/tests/test-verify-hosted-governance-proof-artifact.sh
+          bash scripts/tests/test-verify-hosted-governance-proof.sh
+          bash scripts/tests/test-verify-hosted-governance-remote-compose-proof.sh
+          bash scripts/tests/test-verify-hosted-governance-retention-proof.sh
+          bash scripts/tests/test-verify-hosted-growth-postgres-proof.sh
+          bash scripts/tests/test-verify-k8s-two-team-governance-proof.sh
+          bash scripts/tests/test-verify-local-public-collector-proof.sh
+          bash scripts/tests/test-verify-okta-oidc-live-proof.sh
+          bash scripts/tests/test-verify-okta-saml-live-proof.sh
+          bash scripts/tests/test-verify-remote-e2e-component-extension-oci.sh
+          bash scripts/tests/test-verify-remote-e2e-component-extension.sh
+          bash scripts/tests/test-verify-remote-e2e-finite-completion.sh
+          bash scripts/tests/test-verify-remote-e2e-list-no-herestring-hang.sh
+          bash scripts/tests/test-verify-remote-e2e-pagerduty-component-extension.sh
+          bash scripts/tests/test-verify-remote-e2e-runtime-state-hosted-services.sh
+          bash scripts/tests/test-verify-remote-e2e-runtime-state.sh
+          bash scripts/tests/test-verify-remote-e2e-target-story-image-package-gaps.sh
+          bash scripts/tests/test-verify-remote-e2e-target-story-readbacks.sh
+          bash scripts/tests/test-verify-remote-e2e-target-story.sh
+          bash scripts/tests/test-verify-remote-e2e-tfstate-warnings.sh
+          bash scripts/tests/test-verify-remote-e2e-vulnerability-readbacks.sh
+          bash scripts/tests/test-verify-two-team-governance-proof.sh
+          bash scripts/tests/test-generate-docs-truth-surface.sh
+          (cd go/tools && go test ./internal/cigates -count=1)
+          python3 scripts/tests/test_pr_scheduling.py
+
+  ci-gate-registry:
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'ci-gate-registry'))) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'ci-gate-registry'))) }}
+    name: Verify ci-gate registry + drift
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    needs: [pr-plan, ci-gate-registry-test]
+    permissions:
+      contents: read
+    # Same tooling as ci-gate-registry-test above (seeded image; retry script stays
+    # fallback for go.sum drift): no setup-go or apt install.
+    container: ghcr.io/eshu-hq/ci-tools@sha256:b5772d11246a4ac413d69d1ab0adc6b356bbc976c932fe39cf5c89a51f9bad1f
+    env:
+      GOTOOLCHAIN: local
+      GOCACHE: /tmp/eshu-ci/go-build
+      GOMODCACHE: /tmp/eshu-ci/go-mod
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Same seed probe + retry-script fallback as ci-gate-registry-test above (the
+      # probe is expected to pass; the retry script carries downloads on
+      # a seed miss).
+      - name: Probe baked module seed (offline)
+        id: seed
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          cd go
+          GOPROXY=off GOMODCACHE=/opt/ci-go-mod GOFLAGS=-mod=readonly go mod verify
+
+      - name: Warm Go modules on seed miss
+        if: steps.seed.outcome != 'success'
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Verify ci-gate registry integrity and hook/workflow drift
+        run: scripts/verify/ci-gates-registry.sh --drift
+
+  mcp-tool-count:
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && (((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'mcp-tool-count'))) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'mcp-schema-drift'))) && (github.event_name == 'workflow_dispatch' || ((needs.contracts-changes.outputs.code == 'true' && needs.contracts-changes.outputs.go_mcp == 'true') || needs.contracts-changes.outputs.lockstep == 'true')))) }}
+    name: Verify ReadOnlyTools count
+    # 10 minutes (#11815): restoring the shared ~5.6 GB
+    # build cache took up to 4m27s, and the pre-warm plus test build add over a
+    # minute, so the former 5-minute cap cancelled runs whose test had passed.
+    timeout-minutes: 10
+    env: {GOCACHE: /tmp/eshu-ci/go-build}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    needs: [pr-plan, contracts-changes]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Restore Go build cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/eshu-ci/go-build
+          key: ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}-
+            ${{ runner.os }}-${{ runner.arch }}-gobuild-
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: false
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a tool-count
+      # drift that never compiled (#6615 -- the golang.org/x/net stream
+      # error that first exposed this job's missing pre-warm).
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Check ReadOnlyTools count
+        working-directory: go
+        # go_test_run_guard (#6055) runs `go test -list` first and fails
+        # loudly if the pattern matches fewer than the expected 1 test,
+        # instead of the bare `go test -run` exiting 0 on a zero-match
+        # rename/move.
+        run: ../scripts/dev/go-test-run-guard.sh 1 '^TestReadOnlyTools$' -- ./internal/runtime/apicontract/toolcatalog/ -count=1
+
+  # ── Gate 2: Capability matrix reconciliation + artifact staleness ──
+  # Runs in parallel with mcp-tool-count (no data dependency) so both
+  # failures surface in a single CI run.
+  capability-verify:
+    needs: [pr-plan]
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'capability-verify'))) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'mcp-schema-drift'))) }}
+    name: Verify capability inventory
+    timeout-minutes: 15
+    env: {GOCACHE: /tmp/eshu-ci/go-build}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Restore Go build cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/eshu-ci/go-build
+          key: ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}-
+            ${{ runner.os }}-${{ runner.arch }}-gobuild-
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: false
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a capability
+      # drift that never ran (#6615 follow-up to #6075).
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      # verify/report/generate need the satellite's served OpenAPI document
+      # plus an admin/all-scope bearer (Refs eshu-hq/eshu#9669, row 7), which
+      # this static job does not have. The stub harness points both at the
+      # offline double — the in-tree assembly behind the RequireAuth-shaped
+      # gate, the same double the capinv tests serve — and passes a live
+      # ESHU_API_BASE_URL through untouched, so the fetch path is identical
+      # either way.
+      # The verify step below depends on the stub harness, so its
+      # behavioral test runs first and fails the job fast when the double
+      # itself (not the inventory) is broken.
+      - name: Test the stub-satellite harness
+        shell: bash
+        run: bash scripts/tests/test-capability-stub-satellite.sh
+
+      - name: Run capability inventory verify
+        working-directory: go/tools
+        shell: bash
+        run: |
+          set -o pipefail
+          ../../scripts/lib/common/capability-stub-satellite.sh go run ./cmd/capability-inventory -mode verify 2>&1 | tee /tmp/capability-verify.log
+
+      - name: Check MCP resource-only demo client
+        run: python3 scripts/tests/test-verify-demo-compose-answers-call-mcp-tool.py
+
+      - name: Run capability docs and product-claim verify
+        working-directory: go/tools
+        shell: bash
+        run: |
+          set -o pipefail
+          go run ./cmd/capability-inventory -mode docs 2>&1 | tee /tmp/capability-docs.log
+
+      - name: Upload drift report on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mcp-schema-drift-report
+          path: |
+            /tmp/capability-verify.log
+            /tmp/capability-docs.log
+          if-no-files-found: warn
+
+  # ── Gate 3: Full MCP test suite ──
+  mcp-test-suite:
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && (((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'mcp-test-suite'))) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'mcp-schema-drift'))) && (github.event_name == 'workflow_dispatch' || ((needs.contracts-changes.outputs.code == 'true' && needs.contracts-changes.outputs.go_mcp == 'true') || needs.contracts-changes.outputs.lockstep == 'true')))) }}
+    name: Full MCP test suite
+    timeout-minutes: 15
+    env: {GOCACHE: /tmp/eshu-ci/go-build}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    needs: [pr-plan, contracts-changes]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Restore Go build cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/eshu-ci/go-build
+          key: ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}-
+            ${{ runner.os }}-${{ runner.arch }}-gobuild-
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: false
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as an MCP test
+      # failure that never compiled (#6615 follow-up to #6075).
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Run MCP test suite
+        working-directory: go
+        run: go test ./internal/runtime/apicontract/toolcatalog/... ./internal/runtime/apicontract/resultshape/... -count=1 -timeout 120s
+
+  payload-test-mirror:
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'payload-test-mirror')) && (needs.contracts-changes.outputs.payload == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'payload-usage-manifest'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.payload == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'payload-usage-manifest')))) }}
+    name: Verify payload-usage-manifest test mirror
+    needs: [pr-plan, contracts-changes]
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: false
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+
+      - name: Install ripgrep and jq
+        run: scripts/ci/install-apt-packages.sh ripgrep jq
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a payload-usage
+      # test failure that never compiled (#6615 follow-up to #6075).
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Run Go unit tests
+        working-directory: go/tools
+        run: go test ./internal/payloadusage/... -count=1
+      - name: Test payload-usage-manifest command (tools module)
+        working-directory: go/tools
+        run: go test ./cmd/payload-usage-manifest/... -count=1
+
+      - name: Run shell test mirror
+        shell: bash
+        run: |
+          set -o pipefail
+          bash scripts/tests/test-verify-payload-usage-manifest.sh 2>&1 | tee /tmp/payload-usage-manifest-test.log
+
+      - name: Upload test log on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: payload-usage-manifest-test-log
+          path: /tmp/payload-usage-manifest-test.log
+          if-no-files-found: warn
+
+  payload-gate:
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && needs.payload-test-mirror.result == 'success' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'payload-gate')) && (needs.contracts-changes.outputs.payload == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'payload-usage-manifest'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.payload == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'payload-usage-manifest')))) }}
+    name: Verify payload-usage-manifest gate
+    needs: [pr-plan, contracts-changes, payload-test-mirror]
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: false
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a payload-usage
+      # gate failure that never compiled (#6615 follow-up to #6075).
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Run payload-usage-manifest gate
+        shell: bash
+        run: |
+          set -o pipefail
+          bash scripts/verify/payload-usage-manifest.sh 2>&1 | tee /tmp/payload-usage-manifest-gate.log
+
+      - name: Upload gate report on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: payload-usage-manifest-report
+          path: /tmp/payload-usage-manifest-gate.log
+          if-no-files-found: warn
+
+  gate:
+    needs: [pr-plan]
+    if: ${{ (github.event_name != 'schedule') && (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'gate'))) }}
+    name: Product Contract Gates
+    timeout-minutes: 25
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    defaults: {run: {shell: bash}}
+    container: ghcr.io/eshu-hq/ci-tools@sha256:b5772d11246a4ac413d69d1ab0adc6b356bbc976c932fe39cf5c89a51f9bad1f
+    env:
+      GOTOOLCHAIN: local
+      GOCACHE: /tmp/eshu-ci/go-build
+      GOMODCACHE: /tmp/eshu-ci/go-mod
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      # Restore-only on pull requests (#9648). A main push saves a fresh copy
+      # on a miss in the last step.
+      - name: Restore static-contract cache
+        id: static-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/eshu-ci
+          key: "${{ runner.os }}-${{ runner.arch }}-go-${{ hashFiles('go/go.sum') }}"
+
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+
+      - name: Verify edge source-tool coverage
+        run: scripts/verify/edge-source-tool-coverage.sh
+
+      - name: Verify evidence continuity
+        run: scripts/verify/evidence-continuity.sh
+
+      - name: Verify collector template CI caller
+        run: bash scripts/tests/test-template-collector-caller.sh
+
+      - name: Verify docker-publish mirror-mode partition
+        run: bash scripts/tests/test-verify-docker-publish-moving-tags.sh && bash scripts/tests/test-verify-docker-publish-pr-platforms.sh && bash scripts/tests/test-promote-moving-tags.sh && bash scripts/tests/test-publish-ci-image-mirrors.sh && bash scripts/tests/test-docker-publish-ci-mirror-mode.sh && python3 scripts/tests/test-release-draft-publish.py
+
+      - name: Verify contract source-of-truth and fact-kind registry
+        run: |
+          scripts/generate/contracttest.sh
+          scripts/generate/fact-kind-registry.sh
+          git diff --exit-code -- \
+            go/internal/collector/conformance/contract/data.go \
+            go/internal/facts/fact_kind_registry.generated.go \
+            go/internal/facts/FACT_KIND_REGISTRIES.md \
+            specs/fact-kind-registry.v1.yaml \
+            specs/generated/fact-kind-registry-contracts.d
+
+      - name: Verify parser relationship kit
+        run: cd go/tools && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ../..
+
+      - name: Verify telemetry coverage
+        run: cd go/tools && go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root ../..
+
+      - name: Verify operator dashboard parity
+        run: |
+          scripts/generate/operator-dashboard.sh
+          git diff --exit-code -- docs/dashboards/eshu-operator-overview.json
+
+      - name: Verify dashboard metrics
+        run: bash scripts/verify/dashboard-metrics.sh
+
+      - name: Verify environment registry reference
+        run: scripts/verify/env-registry-doc.sh
+
+      - name: Verify docs CLI/env refs gate
+        run: bash scripts/verify/docs-cli-env-refs.sh
+
+      # #6979: feed the cassette-author identifier check from a repository
+      # secret on same-repo PRs and main pushes. Fork PRs cannot read secrets,
+      # so this step is skipped there and the gate runs canary-only.
+      - name: Provide private identifiers for cassette-author gate
+        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == 'eshu-hq/eshu' }}
+        env:
+          ESHU_PRIVATE_IDENTIFIERS: ${{ secrets.ESHU_PRIVATE_IDENTIFIERS }}
+        run: |
+          set -euo pipefail
+          [[ -n "${ESHU_PRIVATE_IDENTIFIERS}" ]] || { echo "cassette-author identifiers: ESHU_PRIVATE_IDENTIFIERS secret is empty or missing" >&2; exit 1; }
+          identifiers_file="$(mktemp -t eshu-private-identifiers.XXXXXX)"
+          printf '%s\n' "${ESHU_PRIVATE_IDENTIFIERS}" > "${identifiers_file}"
+          echo "ESHU_PRIVATE_IDENTIFIERS_FILE=${identifiers_file}" >> "${GITHUB_ENV}"
+          echo "ESHU_PRIVATE_IDENTIFIERS_REQUIRED=1" >> "${GITHUB_ENV}"
+
+      - name: Verify cassette author
+        run: bash scripts/verify/cassette-author.sh
+
+      - name: Save static-contract cache
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.static-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/eshu-ci
+          key: ${{ steps.static-cache.outputs.cache-primary-key }}
+
+  go-quality-changes:
+    needs: [pr-plan]
+    if: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'go-quality-changes'))) }}
+    name: Detect Go quality changes
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    outputs:
+      deadcode: ${{ steps.filter.outputs.deadcode }}
+      fuzz: ${{ steps.filter.outputs.fuzz }}
+      mutation: ${{ steps.filter.outputs.mutation }}
+      race_graph_writes: ${{ steps.filter.outputs.race_graph_writes }}
+    steps:
+      - name: Checkout repository
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Filter changed Go quality paths
+        id: filter
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: 'some'
+          filters: |
+            deadcode:
+              - 'go/**'
+              - 'scripts/verify/go-deadcode.sh'
+              - 'scripts/lib/common/deadcode-proc.sh'
+              - 'scripts/lib/common/deadcode-testutil.sh'
+              - 'scripts/tests/test-verify-go-deadcode.sh'
+              - 'scripts/tests/test-verify-go-deadcode-toolsmodule-cases.sh'
+              - 'scripts/tests/test-verify-go-deadcode-signals.sh'
+              - 'scripts/tests/test-verify-go-deadcode-testutil.sh'
+              - 'specs/baselines/go-deadcode-baseline.v1.txt'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - 'scripts/ci/go-install-retry.sh'
+              - 'scripts/ci/install-apt-packages.sh'
+              - '.github/workflows/ci.yml'
+              - 'specs/ci/pr-workflows.d/go-quality.yml'
+            fuzz:
+              - 'go/**'
+              - 'scripts/ci/run-go-fuzz.sh'
+              - 'scripts/tests/test-run-go-fuzz.sh'
+              - 'scripts/verify/parser-fuzz-coverage.sh'
+              - 'scripts/tests/test-verify-parser-fuzz-coverage.sh'
+              - 'scripts/baselines/parser-fuzz-baseline.txt'
+              - 'scripts/tests/testdata/run-go-fuzz-ast-census.go'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - '.github/workflows/ci.yml'
+              - 'specs/ci/pr-workflows.d/go-quality.yml'
+            mutation:
+              - 'go/**'
+              - 'tools/go-mutate/**'
+              - 'scripts/verify/go-mutation.sh'
+              - 'scripts/tests/test-verify-go-mutation.sh'
+              - 'scripts/lib/common/go-mutation-report.sh'
+              - 'scripts/tests/test-verify-go-mutation-shard-cases.sh'
+              - 'specs/baselines/go-mutation-baseline.v1.txt'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - 'scripts/lib/common/gate-fix-hint.sh'
+              - '.github/actions/retry-upload-artifact/**'
+              - '.github/workflows/ci.yml'
+              - 'specs/ci/pr-workflows.d/go-quality.yml'
+            race_graph_writes:
+              - 'go/cmd/ingester/**'
+              - 'go/cmd/projector/**'
+              - 'go/internal/storage/cypher/**'
+              - 'go/internal/reducer/**'
+              - 'go/internal/projector/**'
+              - 'go/internal/correlation/**'
+              - 'go/internal/content/shape/**'
+              - 'go/internal/relationships/**'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - '.github/workflows/ci.yml'
+              - 'specs/ci/pr-workflows.d/go-quality.yml'
+
+  deadcode-self-test:
+    if: ${{ always() && !cancelled() && needs.go-quality-changes.result != 'failure' && needs.go-quality-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'deadcode-self-test')) && (needs.go-quality-changes.outputs.deadcode == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'go-deadcode-runner'))) || (github.event_name == 'push' && needs.go-quality-changes.outputs.deadcode == 'true') || (github.event_name == 'schedule' && github.event.schedule == '15 6 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'deadcode'))) }}
+    name: Go deadcode runner self-test
+    needs: [pr-plan, go-quality-changes]
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: false
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). The fixtures need no modules.
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Install pinned deadcode
+        run: scripts/ci/go-install-retry.sh golang.org/x/tools/cmd/deadcode@v0.54.0
+
+      - name: Run the deadcode verifier self-test
+        run: bash scripts/tests/test-verify-go-deadcode.sh
+
+  deadcode:
+    if: ${{ always() && !cancelled() && needs.go-quality-changes.result != 'failure' && needs.go-quality-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'deadcode')) && (needs.go-quality-changes.outputs.deadcode == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'go-deadcode'))) || (github.event_name == 'push' && needs.go-quality-changes.outputs.deadcode == 'true') || (github.event_name == 'schedule' && github.event.schedule == '15 6 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'deadcode'))) }}
+    name: Go deadcode
+    needs: [pr-plan, go-quality-changes]
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: false
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a deadcode failure
+      # that never analyzed an input.
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Install pinned deadcode
+        run: scripts/ci/go-install-retry.sh golang.org/x/tools/cmd/deadcode@v0.54.0
+
+      # exec replaces the runner's wrapper shell with the verifier, so
+      # the cancel SIGINT/SIGTERM reaches the verifier's traps instead
+      # of dying with a wrapper that forwards nothing (#12605).
+      - name: Run the deadcode ratchet
+        run: exec bash scripts/verify/go-deadcode.sh
+
+  fuzz-self-test:
+    if: ${{ always() && !cancelled() && needs.go-quality-changes.result != 'failure' && needs.go-quality-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'fuzz-self-test')) && (needs.go-quality-changes.outputs.fuzz == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'go-fuzz-runner'))) || (github.event_name == 'push' && needs.go-quality-changes.outputs.fuzz == 'true') || (github.event_name == 'schedule' && github.event.schedule == '45 7 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'fuzz'))) }}
+    name: Go fuzz runner self-test
+    needs: [pr-plan, go-quality-changes]
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: false
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). The fixtures need no modules.
+
+      - name: Run the fuzz runner self-test
+        run: bash scripts/tests/test-run-go-fuzz.sh
+
+      - name: Run the parser fuzz coverage ratchet
+        run: bash scripts/verify/parser-fuzz-coverage.sh
+
+      - name: Run the parser fuzz coverage ratchet self-test
+        run: bash scripts/tests/test-verify-parser-fuzz-coverage.sh
+
+  fuzz:
+    if: ${{ always() && !cancelled() && needs.go-quality-changes.result != 'failure' && needs.go-quality-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'fuzz')) && (needs.go-quality-changes.outputs.fuzz == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'go-fuzz'))) || (github.event_name == 'push' && needs.go-quality-changes.outputs.fuzz == 'true') || (github.event_name == 'schedule' && github.event.schedule == '45 7 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'fuzz'))) }}
+    name: Go fuzz
+    needs: [pr-plan, go-quality-changes]
+    timeout-minutes: 75
+    runs-on: ubuntu-24.04
+    env:
+      ESHU_FUZZ_FAILURES_DIR: ${{ github.workspace }}/fuzz-failures
+    steps:
+      # Two commits: on a pull request the checkout is the merge commit, and
+      # HEAD^1 is the base it merges into, so HEAD^1..HEAD is the PR's diff;
+      # on a push to main HEAD^1 is the previous main commit.
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Choose fuzz scope
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_FUZZ_TIME: ${{ github.event.inputs.fuzz_time }}
+        run: |
+          set -euo pipefail
+          # A pull request or a push to main fuzzes what it changed, briefly;
+          # the nightly schedule and a manual dispatch fuzz every target.
+          if [[ "${EVENT_NAME}" == "pull_request" || "${EVENT_NAME}" == "push" ]]; then
+            echo "ESHU_FUZZ_CHANGED_FROM=HEAD^1" >>"${GITHUB_ENV}"
+            echo "ESHU_FUZZ_TIME=10s" >>"${GITHUB_ENV}"
+            selected="$(ESHU_FUZZ_CHANGED_FROM=HEAD^1 bash scripts/ci/run-go-fuzz.sh --list)"
+          else
+            # The dispatch input is free text: only a positive Go duration may
+            # reach GITHUB_ENV, where a newline would set another variable.
+            fuzz_time="${DISPATCH_FUZZ_TIME:-2m}"
+            if ! [[ "${fuzz_time}" =~ ^([0-9]+(\.[0-9]+)?(ms|s|m|h))+$ && "${fuzz_time}" =~ [1-9] ]]; then
+              echo "invalid fuzz_time: want a positive duration such as 90s, 2m or 1h30m" >&2
+              exit 1
+            fi
+            echo "ESHU_FUZZ_TIME=${fuzz_time}" >>"${GITHUB_ENV}"
+            selected="$(bash scripts/ci/run-go-fuzz.sh --list)"
+          fi
+          printf '%s\n' "${selected}"
+          if [[ "${selected}" == *"nothing to fuzz"* ]]; then
+            echo "run=false" >>"${GITHUB_OUTPUT}"
+          else
+            echo "run=true" >>"${GITHUB_OUTPUT}"
+          fi
+
+      - name: Set up Go
+        if: ${{ steps.scope.outputs.run == 'true' }}
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a fuzz failure
+      # that never ran an input (#6615 follow-up to #6075).
+      - name: Pre-warm Go modules
+        if: ${{ steps.scope.outputs.run == 'true' }}
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Fuzz discovered targets
+        if: ${{ steps.scope.outputs.run == 'true' }}
+        run: bash scripts/ci/run-go-fuzz.sh
+
+      - name: Upload failing fuzz inputs
+        if: ${{ failure() && steps.scope.outputs.run == 'true' }}
+        uses: ./.github/actions/retry-upload-artifact
+        with:
+          name: go-fuzz-failures-${{ github.run_id }}-${{ github.run_attempt }}
+          path: fuzz-failures/
+          if-no-files-found: warn
+          retention-days: 30
+
+  mutation-self-test:
+    if: ${{ always() && !cancelled() && needs.go-quality-changes.result != 'failure' && needs.go-quality-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'mutation-self-test')) && (needs.go-quality-changes.outputs.mutation == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'go-mutation-runner'))) || (github.event_name == 'push' && needs.go-quality-changes.outputs.mutation == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'mutation'))) }}
+    name: Go mutation runner self-test
+    needs: [pr-plan, go-quality-changes]
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: false
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). The fixtures need no modules.
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Run the mutation verifier self-test
+        run: bash scripts/tests/test-verify-go-mutation.sh
+
+  mutation-shards:
+    if: ${{ always() && !cancelled() && needs.go-quality-changes.result != 'failure' && needs.go-quality-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'mutation-shards')) && (needs.go-quality-changes.outputs.mutation == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'go-mutation'))) || (github.event_name == 'push' && needs.go-quality-changes.outputs.mutation == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'mutation'))) }}
+    name: Go mutation shard (${{ matrix.shard }}/4)
+    needs: [pr-plan, go-quality-changes]
+    strategy:
+      # One shard's failure must not discard the other shards' verdicts.
+      fail-fast: false
+      matrix:
+        # The merge job checks coverage against the count in each result
+        # file: keep this list and the "/4" below in step.
+        shard: [1, 2, 3, 4]
+    timeout-minutes: 60
+    runs-on: ubuntu-24.04
+    steps:
+      # Full history: the verifier merges-bases against the PR's base
+      # branch (origin/<base>), which a shallow checkout has not fetched.
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Choose mutation base
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          DISPATCH_BASE: ${{ github.event.inputs.base }}
+        run: |
+          set -euo pipefail
+          # Explicit base per event, never the verifier's origin/main
+          # default: a pull request diffs against its base branch, a
+          # push to main against the previous main commit, and a manual
+          # dispatch against its validated input (following the
+          # go-fuzz scope step: only a plain ref may reach GITHUB_ENV).
+          if [[ "${EVENT_NAME}" == "push" ]]; then
+            echo "ESHU_MUTATION_BASE=HEAD^1" >>"${GITHUB_ENV}"
+          elif [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
+            dispatch_base="${DISPATCH_BASE:-HEAD^1}"
+            if ! [[ "${dispatch_base}" =~ ^[A-Za-z0-9._/^~-]+$ ]]; then
+              echo "invalid base: want a plain git ref such as HEAD^1 or origin/main" >&2
+              exit 1
+            fi
+            echo "ESHU_MUTATION_BASE=${dispatch_base}" >>"${GITHUB_ENV}"
+          else
+            echo "ESHU_MUTATION_BASE=origin/${BASE_REF:-main}" >>"${GITHUB_ENV}"
+          fi
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: false
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a mutation
+      # failure that never analyzed an input.
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Run this shard's mutants
+        env:
+          ESHU_MUTATION_SHARD: ${{ matrix.shard }}/4
+          ESHU_MUTATION_RESULTS: mutation-shard-${{ matrix.shard }}.txt
+        run: bash scripts/verify/go-mutation.sh
+
+      # always(): a timed-out shard still hands its finished verdicts to
+      # the merge. overwrite: a re-run replaces the earlier attempt.
+      - name: Upload shard verdicts
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-upload-artifact
+        with:
+          name: go-mutation-shard-${{ matrix.shard }}
+          path: mutation-shard-${{ matrix.shard }}.txt
+          if-no-files-found: warn
+          overwrite: 'true'
+
+  mutation:
+    if: ${{ always() && needs.go-quality-changes.result != 'failure' && needs.go-quality-changes.result != 'cancelled' && needs.mutation-shards.result != 'skipped' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'mutation')) && (needs.go-quality-changes.outputs.mutation == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'go-mutation'))) || (github.event_name == 'push' && needs.go-quality-changes.outputs.mutation == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'mutation'))) }}
+    name: Go mutation
+    needs: [pr-plan, go-quality-changes, mutation-shards]
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Download shard verdicts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: go-mutation-shard-*
+          path: mutation-shards
+          merge-multiple: true
+
+      - name: Merge shards and apply the mutation ratchet
+        env:
+          ESHU_MUTATION_MERGE_DIR: mutation-shards
+        run: bash scripts/verify/go-mutation.sh
+
+      # After the merge, so finished verdicts print first. A shard job
+      # that did not succeed never reads as green.
+      - name: Require every shard to succeed
+        if: ${{ always() }}
+        env:
+          SHARD_RESULT: ${{ needs.mutation-shards.result }}
+        run: test "$SHARD_RESULT" = success
+
+  race-graph-writes:
+    if: ${{ always() && !cancelled() && needs.go-quality-changes.result != 'failure' && needs.go-quality-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'race-graph-writes')) && (needs.go-quality-changes.outputs.race_graph_writes == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'race-graph-writes'))) || (github.event_name == 'push' && needs.go-quality-changes.outputs.race_graph_writes == 'true') || (github.event_name == 'schedule' && github.event.schedule == '30 18 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'race-graph-writes'))) }}
+    name: Race graph writes
+    needs: [pr-plan, go-quality-changes]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # Repointed contract tests (reducer census) read deploy assets from the
+      # pinned eshu-deploy checkout and fail closed without it (#8871).
+      ESHU_DEPLOY_CHECKOUT: ${{ github.workspace }}/eshu-deploy
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check out eshu-deploy at the pinned extraction commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: eshu-hq/eshu-deploy
+          ref: d4c7a26aacb0421b57af514f685e984263966391
+          path: eshu-deploy
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: false
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a race-detector
+      # red that never ran a test (#6615 follow-up to #6075).
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Run graph-write tests with race detector
+        working-directory: go
+        run: go test -race -count=1 -timeout 600s ./cmd/ingester/... ./internal/storage/cypher/... ./internal/reducer/... ./internal/projector/... ./internal/correlation/... ./internal/content/shape/... ./internal/relationships/...
+
+  replay-changes:
+    needs: [pr-plan]
+    if: ${{ (github.event_name != 'schedule') && (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'replay-changes'))) }}
+    name: Detect replay changes
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    outputs:
+      coverage: ${{ steps.filter.outputs.coverage }}
+      tier: ${{ steps.filter.outputs.tier }}
+    steps:
+      - name: Checkout repository
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Filter changed replay paths
+        id: filter
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: 'some'
+          filters: |
+            coverage:
+              - 'go/tools/go.mod'
+              - 'go/tools/go.sum'
+              - 'go/tools/cmd/replay-coverage-gate/**'
+              - 'go/tools/internal/**'
+              - 'go/cmd/eshu-admin/**'
+              - 'go/internal/cli/**'
+              - 'go/tools/internal/replaycoverage/**'
+              - 'go/tools/internal/cigates/**'
+              - 'go/internal/runtime/apicontract/toolcatalog/**'
+              - 'go/tools/internal/replay/inputtape/**'
+              - 'go/tools/internal/replay/parserfixture/**'
+              - 'go/tools/internal/replay/schedule/**'
+              - 'go/tools/internal/replay/crash/**'
+              - 'go/tools/internal/replay/costcounting/**'
+              - 'go/internal/conformance/catalog/**'
+              - 'go/internal/facts/**'
+              - 'go/tools/internal/goldengate/**'
+              - 'go/internal/storage/cypher/**'
+              - 'specs/ci-gates.v1.yaml'
+              - 'specs/ci/gates.d/**'
+              - 'specs/capability-budget-proof.v1.yaml'
+              - 'specs/capability-catalog.v1.yaml'
+              - 'specs/replay-coverage-manifest.v1.yaml'
+              - 'specs/replay-depth-requirements.v1.yaml'
+              - 'specs/authorization-catalog.v1.yaml'
+              - 'specs/authorization-replay-coverage.v1.yaml'
+              - 'specs/parser-backing-ledger.v1.yaml'
+              - 'specs/language-feature-parity-ledger.v1.yaml'
+              - 'specs/fact-kind-registry.v1.yaml'
+              - 'specs/surface-inventory.v1.yaml'
+              - 'specs/capability-matrix.v1.yaml'
+              - 'specs/capability-matrix/**'
+              - 'specs/product-claims.v1.yaml'
+              - 'testdata/golden/e2e-20repo-snapshot.json'
+              - 'testdata/cassettes/**'
+              - 'specs/generated/replay-coverage-report.json'
+              - 'docs/public/reference/generated/replay-coverage.md'
+              - 'scripts/verify/replay-coverage-gate.sh'
+              - 'scripts/tests/test-verify-replay-coverage-gate.sh'
+              - 'scripts/lib/common/go-test-run-guard.sh'
+              - 'scripts/tests/test-verify-replay-coverage-gate-fake-go.sh'
+              - 'scripts/dev/go-test-run-guard.sh'
+              - 'scripts/lib/common/ci-gates-resolved-fixtures.sh'
+              - 'scripts/ci/install-apt-packages.sh'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - '.github/workflows/ci.yml'
+              - '.github/workflows/e2e-integration.yml'
+              - 'specs/ci/pr-workflows.d/conformance-suite.yml'
+            tier:
+              - 'go/cmd/ingester/**'
+              - 'go/internal/replay/**'
+              - 'go/tools/internal/replay/**'
+              - 'go/internal/reducer/**'
+              - 'go/internal/storage/cypher/**'
+              - 'go/internal/projector/**'
+              - 'go/internal/graph/**'
+              - 'go/internal/runtime/**'
+              - 'testdata/cassettes/replayoffline/**'
+              - 'testdata/cassettes/replaydelta/**'
+              - 'scripts/verify/replay-tier.sh'
+              - 'scripts/tests/test-verify-replay-tier.sh'
+              - 'scripts/lib/replay_tier_*'
+              - 'scripts/tests/test-replay-tier-*.py'
+              - 'scripts/verify/live-tests-ledger.py'
+              - 'specs/live-tests.v1.yaml'
+              - 'specs/ci/live-tests.d/**'
+              - 'specs/ci/gates.d/gates-15.yaml'
+              - 'scripts/lib/common/ci-gates-resolved-fixtures.sh'
+              - 'scripts/dev/pre-pr.sh'
+              - 'scripts/ci/install-apt-packages.sh'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - '.github/workflows/postgres-and-concurrency.yml'
+              - '.github/workflows/e2e-integration.yml'
+              - 'specs/ci/gates.d/gates-09.yaml'
+              - '.github/workflows/ci.yml'
+              - 'specs/ci/pr-workflows.d/conformance-suite.yml'
+
+  coverage-gate:
+    if: ${{ (github.event_name != 'schedule') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'coverage-gate')) && (needs.replay-changes.outputs.coverage == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'replay-coverage-gate'))) || (github.event_name == 'push' && needs.replay-changes.outputs.coverage == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'coverage'))) }}
+    name: coverage-gate (blocking)
+    needs: [pr-plan, replay-changes]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a coverage-gate
+      # failure that never compiled anything (#6615 follow-up to #6075).
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+      # The blocking gate now runs the mirror self-test
+      # (test-verify-replay-coverage-gate.sh via the Go mirror contract), which
+      # needs rg; carried over from the removed static-mirror job (#10988).
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Run replay coverage gate (blocking)
+        env:
+          RCOV_REPORT_OUT: specs/generated/replay-coverage-report.json
+        run: bash scripts/verify/replay-coverage-gate.sh --blocking
+      # Drift guard: the blocking run rewrites both committed C-7 artifacts
+      # in place, so any diff here means the committed bytes were stale.
+      # The verifier's unit proof (TestCommittedReportIsCurrent /
+      # TestCommittedDashboardIsCurrent) already renders-and-compares
+      # hermetically before that rewrite; this step makes the same drift
+      # visible as a named CI failure even if that ordering ever changes.
+      - name: Fail on committed replay artifact drift
+        if: ${{ !cancelled() }}
+        run: git diff --exit-code -- specs/generated/replay-coverage-report.json docs/public/reference/generated/replay-coverage.md
+      # D2: retry wrapper hardens the upload against the transient
+      # artifact-service HTML-response flake; see retry-upload-artifact.
+      # The report is a terminal regression artifact with no in-repo
+      # downstream consumer, so no always()/fallback step applies here.
+      - name: Upload coverage report
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-upload-artifact
+        with:
+          name: replay-coverage-report
+          path: specs/generated/replay-coverage-report.json
+          if-no-files-found: error
+
+  replay-tier:
+    if: ${{ (github.event_name != 'schedule') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'replay-tier')) && (needs.replay-changes.outputs.tier == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'replay-tier'))) || (github.event_name == 'push' && needs.replay-changes.outputs.tier == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'tier'))) }}
+    name: Offline replay tier vs real Neo4j
+    needs: [pr-plan, replay-changes]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: false
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+
+      - name: Install contract dependencies
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a replay-tier
+      # failure that never ran a test (#6615 follow-up to #6075).
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Verify replay tier contract
+        run: bash scripts/tests/test-verify-replay-tier.sh
+
+      - name: Run offline replay tier against real Neo4j
+        run: bash scripts/verify/replay-tier.sh
+
+  # On push: main, skip Linux+macOS release-binary builds when no Go production
+  # or build-wiring file changed (PRs already filter via pr-plan; v* tags always
+  # build unconditionally). Keeps cancel-in-progress off on push: main so a
+  # non-Go merge never cancels an in-flight Go merge's build.
+  build-changes:
+    needs: [pr-plan]
+    if: ${{ (github.event_name != 'schedule') && (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    name: Detect Go build changes
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.go_build.outputs.go_build == 'true' && steps.non_test.outputs.non_test == 'true' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Filter Go build inputs
+        id: go_build
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: 'some'
+          filters: |
+            go_build:
+              - 'go/**'
+              - '.github/workflows/ci.yml'
+              - '.github/actions/retry-upload-artifact/**'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - 'scripts/install.sh'
+              - 'scripts/tests/test-install-sh.sh'
+      - name: Filter non-test files
+        id: non_test
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: 'every'
+          filters: |
+            non_test:
+              - '**'
+              - '!go/**/*_test.go'
+              - '!**/*.md'
+
+  build:
+    # Binary builds need read access; release publishing retains write access.
+    permissions:
+      contents: read
+    needs: [pr-plan, build-changes]
+    # Fail safe toward building on push: main if the 5s changes detection job
+    # fails (e.g., fetch-depth miss on a multi-commit push or checkout flake),
+    # while keeping pull_request and v* tag gating exact.
+    if: >-
+      ${{ !cancelled() && github.event_name != 'schedule' && (needs.build-changes.result == 'success' || needs.build-changes.result == 'skipped' || needs.build-changes.result == 'failure') && (
+        (github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'build'))) ||
+        (github.event_name == 'push' && github.ref_type == 'tag') ||
+        (github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.build-changes.outputs.build == 'true' || needs.build-changes.result == 'failure'))
+      ) }}
+    name: Build ${{ matrix.artifact_name }}
+    timeout-minutes: 20
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            goos: linux
+            goarch: amd64
+            artifact_name: eshu-admin-linux-x86_64
+          - os: ubuntu-24.04-arm
+            goos: linux
+            goarch: arm64
+            artifact_name: eshu-admin-linux-arm64
+          - os: macos-latest
+            goos: darwin
+            goarch: arm64
+            artifact_name: eshu-admin-macos-arm64
+          - os: macos-latest
+            goos: darwin
+            goarch: amd64
+            artifact_name: eshu-admin-macos-x86_64
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: false
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a release-build
+      # failure that never compiled anything (#6615 follow-up to #6075).
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Build Go binaries
+        working-directory: go
+        env:
+          CGO_ENABLED: "1"
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            VERSION="${GITHUB_REF_NAME}"
+          else
+            VERSION="${GITHUB_SHA::12}"
+          fi
+          if [[ "${GOOS}" == "darwin" && "${GOARCH}" == "amd64" ]]; then
+            # Cross-compile darwin/amd64 on Apple Silicon with Apple clang; keep
+            # -O2 -g -std=gnu17 (#9066) so verify-cgo-cflags-guard.sh stays green.
+            export CGO_CFLAGS="-O2 -g -std=gnu17 -arch x86_64"
+            export CGO_LDFLAGS="-arch x86_64"
+          fi
+          go build -tags nolocalllm -trimpath -ldflags="-s -w -X github.com/eshu-hq/eshu/go/internal/contract/build.Version=${VERSION}" -o ../dist/${{ matrix.artifact_name }} ./cmd/eshu-admin
+          file "../dist/${{ matrix.artifact_name }}"
+
+      - name: Test release installer (offline)
+        run: bash scripts/tests/test-install-sh.sh
+
+      # D2: retry wrapper hardens the upload against the transient
+      # artifact-service HTML-response flake; see retry-upload-artifact.
+      - name: Upload artifact
+        uses: ./.github/actions/retry-upload-artifact
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: dist/${{ matrix.artifact_name }}
+
+  release:
+    # Explicit !cancelled() + needs.build.result == 'success' avoids GitHub
+    # Actions' implicit success() wrapper skipping `release` when upstream
+    # `changes` skips on v* tag pushes (eshu#12704).
+    if: ${{ (github.event_name != 'schedule') && (!cancelled() && needs.build.result == 'success' && (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'release'))) && startsWith(github.ref, 'refs/tags/v')) }}
+    name: Create Release
+    needs: [pr-plan, build]
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: artifacts
+
+      # D2 missing-artifact fallback: a release must never publish with a
+      # binary missing. All four matrix legs must have uploaded (needs: build),
+      # so a gap here fails the job loudly instead of shipping a partial
+      # release or going green with NOT_CHECKED unacted on.
+      - name: Guard release binaries present (missing-artifact fallback)
+        if: ${{ always() }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for asset in eshu-admin-linux-x86_64 eshu-admin-linux-arm64 eshu-admin-macos-arm64 eshu-admin-macos-x86_64; do
+            bin="artifacts/${asset}/${asset}"
+            if [ ! -f "${bin}" ]; then
+              printf '::error::release: missing expected binary %s; refusing to publish a partial release\n' "${bin}" >&2
+              missing=1
+            fi
+          done
+          [ "${missing}" -eq 0 ]
+
+      - name: Generate and verify SHA256SUMS
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          assets=(
+            eshu-admin-linux-x86_64
+            eshu-admin-linux-arm64
+            eshu-admin-macos-arm64
+            eshu-admin-macos-x86_64
+          )
+          for asset in "${assets[@]}"; do
+            cp "artifacts/${asset}/${asset}" "release-assets/${asset}"
+          done
+          (
+            cd release-assets
+            sha256sum "${assets[@]}" > SHA256SUMS
+            sha256sum -c SHA256SUMS
+          )
+          if [ ! -s release-assets/SHA256SUMS ]; then
+            printf '::error::release: release-assets/SHA256SUMS is empty\n' >&2
+            exit 1
+          fi
+          line_count="$(wc -l < release-assets/SHA256SUMS | tr -d ' ')"
+          if [ "${line_count}" -ne "${#assets[@]}" ]; then
+            printf '::error::release: expected %d lines in SHA256SUMS, got %s\n' "${#assets[@]}" "${line_count}" >&2
+            exit 1
+          fi
+          for asset in "${assets[@]}"; do
+            if ! awk -v target="${asset}" 'NF == 2 && $2 == target && length($1) == 64 && $1 ~ /^[0-9a-f]+$/ { found = 1 } END { exit !found }' release-assets/SHA256SUMS; then
+              printf '::error::release: SHA256SUMS missing valid entry for %s\n' "${asset}" >&2
+              exit 1
+            fi
+          done
+          cat release-assets/SHA256SUMS
+
+      # GitHub Immutable Releases locks a release at publish time (eshu#12715),
+      # so this job only stages a draft. docker-publish.yml attaches the image
+      # SBOM and is the only publisher.
+      - name: Stage draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/release-stage-draft.sh release-assets
+
+  macos:
+    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '23 7 * * *') || github.event_name == 'workflow_dispatch' }}
+    runs-on: macos-latest
+    # 45, not 30: `go test ./...` on macos-latest takes 25-28 minutes, so 30
+    # cancelled 3 of 20 runs at exactly 30m on 2026-09-24 (PRs #7067 twice,
+    # #7071) and made the lane a coin flip on runner speed, not a test signal.
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check out eshu-deploy at the pinned extraction commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: eshu-hq/eshu-deploy
+          ref: d4c7a26aacb0421b57af514f685e984263966391
+          path: eshu-deploy
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: false
+
+      - name: Debug info
+        run: |
+          uname -a
+          go version
+          df -h
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a macOS build/test
+      # failure that never compiled anything (#6615 follow-up to #6075).
+      - name: Pre-warm Go modules
+        run: |
+          scripts/ci/go-mod-download-retry.sh
+          scripts/ci/go-mod-download-retry.sh go/tools
+
+      # Gate scripts and Go tests that invoke the committed private-data gate
+      # library require ripgrep and bash >= 4.3 (macOS ships bash 3.2). Without
+      # both the check fails closed rather than skipping (#6987 review).
+      - name: Install ripgrep and bash
+        run: brew install ripgrep bash
+
+      - name: Build Go CLI
+        working-directory: go
+        run: |
+          VERSION="${GITHUB_SHA::12}"
+          CGO_ENABLED=1 go build -ldflags "-X github.com/eshu-hq/eshu/go/internal/contract/build.Version=${VERSION}" -o eshu-admin ./cmd/eshu-admin
+
+      - name: Run Go tests
+        working-directory: go
+        run: go test ./... -count=1 -timeout 300s
+
+      - name: Run go/tools tests
+        working-directory: go/tools
+        run: go test ./... -count=1 -timeout 300s
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-logs
+          path: |
+            ~/.eshu
+            *.log
+
+  pr-changes:
+    needs: [pr-plan]
+    if: ${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'pr-changes') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      image: ${{ steps.filter.outputs.image }}
+      apkfloors: ${{ steps.filter.outputs.apkfloors }}
+      scannerpins: ${{ steps.filter.outputs.scannerpins }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Decide release artifact lanes
+        id: filter
+        shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: bash scripts/ci/select-docker-publish-lanes.sh
+
+  verify-apk-floors:
+    needs: [pr-plan, pr-changes]
+    if: ${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'verify-apk-floors') && needs.pr-changes.outputs.apkfloors == 'true' }}
+    env:
+      LANE_APPLIES: ${{ needs.pr-changes.outputs.apkfloors }}
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Self-test the apk floor verifier
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: bash scripts/tests/test-verify-apk-floors.sh
+      - name: Verify apk floors against the Alpine repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: bash scripts/verify/apk-floors.sh
+
+  verify-scanner-digest-pins:
+    needs: [pr-plan, pr-changes]
+    if: ${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'verify-scanner-digest-pins') && needs.pr-changes.outputs.scannerpins == 'true' }}
+    env:
+      LANE_APPLIES: ${{ needs.pr-changes.outputs.scannerpins }}
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - name: Checkout repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install pinned crane
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: GOBIN="${RUNNER_TEMP}" scripts/ci/go-install-retry.sh github.com/google/go-containerregistry/cmd/crane@v0.20.6
+      - name: Self-test the scanner digest pin verifier
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: bash scripts/tests/test-verify-scanner-digest-pins.sh
+      - name: Self-test the scanner freshness signal
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: bash scripts/tests/test-check-scanner-freshness.sh
+      - name: Verify scanner digest pins against GHCR
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        env:
+          CRANE_BIN: ${{ runner.temp }}/crane
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/verify/scanner-digest-pins.sh
+
+  pr-build-image:
+    needs: [pr-plan, pr-changes]
+    if: ${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'pr-build-image') && needs.pr-changes.outputs.image == 'true' }}
+    env:
+      LANE_APPLIES: ${{ needs.pr-changes.outputs.image }}
+    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Docker Buildx
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
+      - name: Extract metadata
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=pr
+            type=sha,prefix=sha-,format=long
+      - name: Compute source date epoch
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: epoch
+        run: echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
+      - name: Pin deterministic labels
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: labels
+        run: |
+          CREATED="$(date -u -d "@${{ steps.epoch.outputs.epoch }}" '+%Y-%m-%dT%H:%M:%SZ')"
+          printf '%s\n' '${{ steps.meta.outputs.labels }}' > /tmp/labels.txt
+          sed -i "s|org\.opencontainers\.image\.created=.*|org.opencontainers.image.created=${CREATED}|" /tmp/labels.txt
+          { echo 'labels<<EOF'; cat /tmp/labels.txt; echo 'EOF'; } >> "${GITHUB_OUTPUT}"
+      - name: Build Docker image (PR read-only)
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          build-args: |
+            ESHU_XX_IMAGE=${{ env.ESHU_XX_IMAGE }}
+            ESHU_GO_IMAGE=${{ env.ESHU_GO_IMAGE }}
+            ESHU_ALPINE_IMAGE=${{ env.ESHU_ALPINE_IMAGE }}
+            ESHU_VERSION=${{ github.sha }}
+            SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.epoch }}
+          provenance: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.labels.outputs.labels }}
+          # Anonymous read-only pull of the public BuildKit cache; PR builds
+          # never export cache-to or hold packages: write.
+          cache-from: type=registry,ref=ghcr.io/eshu-hq/eshu-buildcache:runtime
+          no-cache-filters: runtime
+          platforms: ${{ env.IMAGE_PLATFORMS }}
+
+  pr-verify-reproducibility:
+    needs: [pr-plan, pr-changes, pr-build-image]
+    if: ${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'pr-verify-reproducibility') && needs.pr-changes.outputs.image == 'true' }}
+    env:
+      LANE_APPLIES: ${{ needs.pr-changes.outputs.image }}
+    timeout-minutes: 60
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Docker Buildx
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
+      - name: Compute source date epoch
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: epoch
+        run: echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
+      - name: Build image (first)
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: |
+          bash scripts/ci/build-reproducibility-image.sh /tmp/out1 "${{ steps.epoch.outputs.epoch }}"
+      - name: Self-test the runtime image tool verifier
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: bash scripts/tests/test-verify-runtime-image-tools.sh
+      - name: Verify runtime image ships required tools
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: bash scripts/verify/runtime-image-tools.sh /tmp/out1
+      - name: Build image (second, no cache)
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: |
+          bash scripts/ci/build-reproducibility-image.sh /tmp/out2 "${{ steps.epoch.outputs.epoch }}"
+      - name: Compare builds
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: |
+          (cd /tmp/out1 && find . -type f -exec sha256sum {} \; | sort -k2) > /tmp/out1.sha256
+          (cd /tmp/out2 && find . -type f -exec sha256sum {} \; | sort -k2) > /tmp/out2.sha256
+          grep './usr/local/bin/' /tmp/out1.sha256 | sort -k2 > /tmp/out1.binaries.sha256
+          grep './usr/local/bin/' /tmp/out2.sha256 | sort -k2 > /tmp/out2.binaries.sha256
+          if ! diff /tmp/out1.binaries.sha256 /tmp/out2.binaries.sha256; then
+            echo "::error::Go binaries differ across builds. Reproducibility failed."
+            exit 1
+          fi
+          echo "::notice::All Go binaries are byte-identical across builds."
+          echo "Reproducibility summary:"
+          echo "  Go binaries in /usr/local/bin: IDENTICAL"
+          echo "  Total files compared: $(wc -l < /tmp/out1.sha256)"
+          if diff /tmp/out1.sha256 /tmp/out2.sha256 > /tmp/repro.diff 2>&1; then
+            echo "  Full filesystem: IDENTICAL"
+          else
+            DIFF_COUNT=$(grep -c '^<' /tmp/repro.diff 2>/dev/null || echo 0)
+            echo "  Full filesystem: ${DIFF_COUNT} files differ (acceptable: apk-installed system package metadata variance)"
+          fi
+
+  call-postgres-and-concurrency: {needs: [pr-plan], if: "${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && needs.pr-plan.outputs.mode != 'reuse' && contains(fromJSON(needs.pr-plan.outputs.workflows || '[]'), 'postgres-and-concurrency.yml') }}", uses: ./.github/workflows/postgres-and-concurrency.yml, permissions: {contents: read}, with: {plan_jobs: "${{ toJSON(fromJSON(needs.pr-plan.outputs.jobs)['postgres-and-concurrency.yml']) }}", plan_gates: "${{ needs.pr-plan.outputs.gates }}", plan_mode: "${{ needs.pr-plan.outputs.mode }}"}}
+  call-conformance-suite: {needs: [pr-plan], if: "${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && needs.pr-plan.outputs.mode != 'reuse' && contains(fromJSON(needs.pr-plan.outputs.workflows || '[]'), 'conformance-suite.yml') }}", uses: ./.github/workflows/conformance-suite.yml, permissions: {contents: read}, with: {plan_jobs: "${{ toJSON(fromJSON(needs.pr-plan.outputs.jobs)['conformance-suite.yml']) }}", plan_gates: "${{ needs.pr-plan.outputs.gates }}", plan_mode: "${{ needs.pr-plan.outputs.mode }}"}}
+  call-e2e-integration: {needs: [pr-plan], if: "${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && needs.pr-plan.outputs.mode != 'reuse' && contains(fromJSON(needs.pr-plan.outputs.workflows || '[]'), 'e2e-integration.yml') }}", uses: ./.github/workflows/e2e-integration.yml, permissions: {contents: read}, with: {plan_jobs: "${{ toJSON(fromJSON(needs.pr-plan.outputs.jobs)['e2e-integration.yml']) }}", plan_gates: "${{ needs.pr-plan.outputs.gates }}", plan_mode: "${{ needs.pr-plan.outputs.mode }}"}}
+  call-benchmarks: {needs: [pr-plan], if: "${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && needs.pr-plan.outputs.mode != 'reuse' && contains(fromJSON(needs.pr-plan.outputs.workflows || '[]'), 'benchmarks.yml') }}", uses: ./.github/workflows/benchmarks.yml, permissions: {contents: read}, with: {plan_jobs: "${{ toJSON(fromJSON(needs.pr-plan.outputs.jobs)['benchmarks.yml']) }}", plan_gates: "${{ needs.pr-plan.outputs.gates }}", plan_mode: "${{ needs.pr-plan.outputs.mode }}"}}
+  call-security: {needs: [pr-plan], if: "${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && needs.pr-plan.outputs.mode != 'reuse' && contains(fromJSON(needs.pr-plan.outputs.workflows || '[]'), 'security.yml') }}", uses: ./.github/workflows/security.yml, permissions: {contents: read, packages: read, security-events: write}, with: {plan_jobs: "${{ toJSON(fromJSON(needs.pr-plan.outputs.jobs)['security.yml']) }}", plan_gates: "${{ needs.pr-plan.outputs.gates }}", plan_mode: "${{ needs.pr-plan.outputs.mode }}"}}

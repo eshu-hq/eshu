@@ -21,7 +21,7 @@ const docsCLIWorkflowClean = `name: Static Contract Gates
 on: [push]
 jobs:
   gate:
-    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'gate') }}
+    if: ${{ (github.event_name != 'schedule') && (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'gate'))) }}
     name: Product Contract Gates
     runs-on: ubuntu-24.04
     defaults: {run: {shell: bash}}
@@ -35,7 +35,7 @@ jobs:
 
 const (
 	docsCLIRunLine       = "        run: bash scripts/verify/docs-cli-env-refs.sh\n"
-	docsCLIJobIf         = "    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'gate') }}\n"
+	docsCLIJobIf         = "    if: ${{ (github.event_name != 'schedule') && (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'gate'))) }}\n"
 	docsCLIJobName       = "    name: Product Contract Gates\n"
 	docsCLIJobDefaults   = "    defaults: {run: {shell: bash}}\n"
 	docsCLIStepHead      = "      - name: Verify docs CLI/env refs gate\n" + docsCLIRunLine
@@ -69,7 +69,7 @@ func buildDocsCLIRepo(t *testing.T, workflow string) string {
 		[]byte(minimalPreCommit("docs-cli-env-refs")), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(wfDir, "static-contract-gates.yml"),
+	if err := os.WriteFile(filepath.Join(wfDir, "ci.yml"),
 		[]byte(workflow), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func buildDocsCLIRepo(t *testing.T, workflow string) string {
 
 // docsCLIRegistry builds the one-gate registry that arms the decoded check.
 func docsCLIRegistry() *cigates.Registry {
-	gate := gateWith("docs-cli-env-refs", "docs-cli-env-refs", "static-contract-gates.yml")
+	gate := gateWith("docs-cli-env-refs", "docs-cli-env-refs", "ci.yml")
 	gate.CI.Job = "Product Contract Gates"
 	return minimalReg([]cigates.Gate{gate}, nil, nil)
 }
@@ -200,7 +200,7 @@ func TestCheckDocsCLIEnvRefsStepSkipsWithoutGate(t *testing.T) {
 	neutered := strings.Replace(docsCLIWorkflowClean, docsCLIRunLine,
 		docsCLIRunLine+"        continue-on-error: true\n", 1)
 	root := buildDocsCLIRepo(t, neutered)
-	reg := minimalReg([]cigates.Gate{gateWith("other-gate", "other-gate", "static-contract-gates.yml")}, nil, nil)
+	reg := minimalReg([]cigates.Gate{gateWith("other-gate", "other-gate", "ci.yml")}, nil, nil)
 
 	if got := docsCLIStaticErrors(cigates.DriftCheck(root, reg)); len(got) != 0 {
 		t.Fatalf("registry without the gate: got %d errors, want 0:\n%s", len(got), strings.Join(got, "\n"))

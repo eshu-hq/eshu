@@ -269,7 +269,7 @@ func checkReadinessSplit(workflow []byte) string {
 func TestReadinessWorkflowSplit(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..", "..", "..")
-	workflow, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "live-postgres.yml"))
+	workflow, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "postgres-and-concurrency.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}

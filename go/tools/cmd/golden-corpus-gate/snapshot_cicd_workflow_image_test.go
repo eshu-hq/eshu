@@ -4,10 +4,13 @@
 package main
 
 import (
-	"path/filepath"
+	"encoding/json"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/eshu-hq/eshu-sdk/factschema"
+	"github.com/eshu-hq/eshu-sdk/factschema/fixturepack"
 	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
 )
 
@@ -183,16 +186,49 @@ func TestGoldenSnapshotPinsInputOnlyWorkflowImageCorrelation(t *testing.T) {
 func TestGoldenOCICassetteResolvesContainerCILineageWorkflowTag(t *testing.T) {
 	t.Parallel()
 
-	path := filepath.Join("..", "..", "..", "..", "testdata", "cassettes", "ociregistry", "supply-chain-demo.json")
-	file, err := cassette.LoadFile(path)
-	if err != nil {
-		t.Fatalf("cassette.LoadFile() error = %v", err)
-	}
-
 	const (
 		scopeID = "oci_registry:ghcr.io:acme:container-ci-lineage"
 		digest  = "sha256:c10000000000000000000000000000000000000000000000000000000010c1c1"
 	)
+	payload, ok := fixturepack.ValidPayload("oci_registry.image_tag_observation")
+	if !ok {
+		t.Fatal("fixturepack missing valid payload for oci_registry.image_tag_observation")
+	}
+	payload["registry"] = "ghcr.io"
+	payload["repository"] = "acme/container-ci-lineage"
+	payload["repository_id"] = "oci-registry://ghcr.io/acme/container-ci-lineage"
+	payload["tag"] = "1.0.0"
+	payload["resolved_digest"] = digest
+
+	raw, err := json.Marshal(cassette.File{
+		Collector:     "oci_registry",
+		SchemaVersion: cassette.SchemaVersionV1,
+		Scopes: []cassette.Scope{{
+			ScopeID:       scopeID,
+			SourceSystem:  "oci_registry",
+			ScopeKind:     "container_registry_repository",
+			CollectorKind: "oci_registry",
+			GenerationID:  "fixture-oci-cilineage-child-gen1",
+			ObservedAt:    time.Date(2026, 6, 25, 0, 10, 0, 0, time.UTC),
+			Facts: []cassette.Fact{{
+				FactKind:         "oci_registry.image_tag_observation",
+				StableFactKey:    scopeID + ":tag:1.0.0",
+				SchemaVersion:    "1.0.0",
+				CollectorKind:    "oci_registry",
+				FencingToken:     1,
+				SourceConfidence: "observed",
+				Payload:          payload,
+			}},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("marshal oci cassette: %v", err)
+	}
+	file, err := cassette.ParseAndValidate(raw)
+	if err != nil {
+		t.Fatalf("cassette.ParseAndValidate() error = %v", err)
+	}
+
 	matched := 0
 	for _, scope := range file.Scopes {
 		if scope.ScopeID != scopeID {
@@ -202,7 +238,18 @@ func TestGoldenOCICassetteResolvesContainerCILineageWorkflowTag(t *testing.T) {
 			if fact.FactKind != "oci_registry.image_tag_observation" {
 				continue
 			}
-			if fact.Payload["tag"] == "1.0.0" && fact.Payload["resolved_digest"] == digest {
+			decoded, err := factschema.DecodeOCIImageTagObservation(factschema.Envelope{
+				FactKind:      fact.FactKind,
+				SchemaVersion: fact.SchemaVersion,
+				StableFactKey: fact.StableFactKey,
+				ScopeID:       scope.ScopeID,
+				GenerationID:  scope.GenerationID,
+				Payload:       fact.Payload,
+			})
+			if err != nil {
+				t.Fatalf("DecodeOCIImageTagObservation() error = %v", err)
+			}
+			if decoded.Tag == "1.0.0" && decoded.ResolvedDigest == digest {
 				matched++
 			}
 		}

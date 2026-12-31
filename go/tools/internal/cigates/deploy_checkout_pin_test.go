@@ -76,7 +76,7 @@ func TestWorkflowDeployCheckoutsMatchPin(t *testing.T) {
 		}
 		for job, definition := range workflow.Jobs {
 			for index, step := range definition.Steps {
-				if filepath.Base(file) == "maintenance-scheduled.yml" && strings.Contains(step.Run, "scripts/generate/code-coverage-report.sh") {
+				if filepath.Base(file) == "maintenance.yml" && strings.Contains(step.Run, "scripts/generate/code-coverage-report.sh") {
 					generators = append(generators, generator{job, index})
 					if got := step.Env["ESHU_DEPLOY_CHECKOUT"]; got != "${{ github.workspace }}/eshu-deploy" {
 						t.Errorf("maintenance-scheduled.yml job %s generator step sets ESHU_DEPLOY_CHECKOUT=%q, want the eshu-deploy checkout", job, got)
@@ -98,7 +98,7 @@ func TestWorkflowDeployCheckoutsMatchPin(t *testing.T) {
 	}
 	for _, g := range generators {
 		if !slices.ContainsFunc(checkouts, func(c checkout) bool {
-			return c.workflow == "maintenance-scheduled.yml" && c.job == g.job && c.step < g.step && c.condition == ""
+			return c.workflow == "maintenance.yml" && c.job == g.job && c.step < g.step && c.condition == ""
 		}) {
 			t.Errorf("maintenance-scheduled.yml job %s runs the generator without an earlier, unconditional eshu-deploy checkout", g.job)
 		}
@@ -107,11 +107,11 @@ func TestWorkflowDeployCheckoutsMatchPin(t *testing.T) {
 	present := map[string]bool{}
 	for _, c := range checkouts {
 		present[c.workflow] = true
-		if c.workflow == "test.yml" {
+		if c.workflow == "ci.yml" {
 			pins[c.ref] = true
 		}
 	}
-	for _, required := range []string{"test.yml", "maintenance-scheduled.yml"} {
+	for _, required := range []string{"ci.yml", "maintenance.yml"} {
 		if !present[required] {
 			t.Errorf("%s has no eshu-deploy checkout step", required)
 		}

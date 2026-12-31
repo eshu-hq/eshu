@@ -17,13 +17,12 @@ gates:
       - "specs/baselines/go-mutation-baseline.v1.txt"
       - "tools/go-mutate/**"
       - "scripts/lib/common/gate-fix-hint.sh"
-      - ".github/workflows/go-quality.yml"
-      - "specs/ci/pr-workflows.d/go-quality.yml"
+      - ".github/workflows/ci.yml"
     local:
       command: "bash scripts/tests/test-verify-go-mutation.sh"
       test_command: ""
     ci:
-      workflow: go-quality.yml
+      workflow: ci.yml
       job: "Go mutation runner self-test"
     requirements:
       - go
@@ -47,10 +46,9 @@ gates:
       - "scripts/ci/go-mod-download-retry.sh"
       - "scripts/lib/common/gate-fix-hint.sh"
       - ".github/actions/retry-upload-artifact/**"
-      - ".github/workflows/go-quality.yml"
-      - "specs/ci/pr-workflows.d/go-quality.yml"
+      - ".github/workflows/ci.yml"
     ci:
-      workflow: go-quality.yml
+      workflow: ci.yml
       job: "Go mutation"
       check_names:
         - "Go mutation"
@@ -84,7 +82,7 @@ gates:
       command: "bash scripts/verify/non-dsn-proofs.sh"
       test_command: "python3 scripts/tests/test-non-dsn-proof-events.py"
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: "go-core"
     requirements:
       - go

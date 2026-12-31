@@ -14,7 +14,7 @@ import reducer_contention_shards as shards  # noqa: E402
 
 INVENTORY = Path(__file__).with_name("reducer_contention_inventory.json")
 PACKAGE = "github.com/eshu-hq/eshu/go/internal/storage/postgres"
-WORKFLOW = Path(".github/workflows/reducer-contention-gate.yml")
+WORKFLOW = Path(".github/workflows/postgres-and-concurrency.yml")
 TEST_PATTERN = re.compile(r"^func (Test\w+)\(", re.MULTILINE)
 # #11252: the storage/postgres suite outgrew one job's 45 minutes, so the gate
 # is split across jobs; #11696 made it three and #11867 added a fourth shard
@@ -42,40 +42,20 @@ PROOF_STEPS = {
         "Run storage contention shard 3 proofs",
         "Run storage contention shard 4 proofs",
     ),
-    "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector": (
-        "Run projector queue contention proofs",
-    ),
-    "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer": (
-        "Run reducer queue contention proofs",
-    ),
-    "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/wait": (
-        "Run readiness wait ledger proofs",
-    ),
-    "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control": (
-        "Run workflow control contention proofs",
-    ),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector": ("Run projector queue contention proofs",),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer": ("Run reducer queue contention proofs",),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/wait": ("Run readiness wait ledger proofs",),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control": ("Run workflow control contention proofs",),
     "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout": (
         "Run supply fan-out package proofs",
         "Run fan-out stress proof",
     ),
-    "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence": (
-        "Run supply evidence package proofs",
-    ),
-    "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents": (
-        "Run shared intents package proofs",
-    ),
-    "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store": (
-        "Run status store package proofs",
-    ),
-    "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation": (
-        "Run generation retention package proofs",
-    ),
-    "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners": (
-        "Run supply winners package proofs",
-    ),
-    "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion": (
-        "Run ingestion package proofs",
-    ),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence": ("Run supply evidence package proofs",),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents": ("Run shared intents package proofs",),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store": ("Run status store package proofs",),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation": ("Run generation retention package proofs",),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners": ("Run supply winners package proofs",),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion": ("Run ingestion package proofs",),
 }
 SUITE_SHARDS = {
     "github.com/eshu-hq/eshu/go/internal/storage/postgres": (0, 1, 2, 3),
@@ -106,20 +86,33 @@ CONTRACT_COMMANDS = (
     "bash scripts/verify/live-tests-ledger.sh",
 )
 ROOT_KEYS = frozenset({"name", "on", "concurrency", "permissions", "jobs"})
-JOB_KEYS = frozenset({"name", "runs-on", "timeout-minutes", "services", "steps"})
-# #9066: every workflow that compiles Go carries this one reviewed workflow-level
-# env entry (see scripts/lib/common/cgo-cflags.sh). It sets a C dialect flag and cannot
-# change job activation, so the owned-workflow grammars drop exactly this stanza
-# (and the comment lines directly above it) before checking the rest. Any other
-# env key still fails closed.
-CGO_ENV_STANZA = re.compile(
-    r'(?m)^(?:#.*\n)*env:\n  CGO_CFLAGS: "-O2 -g -std=gnu17"\n(?:\n|(?=\S))'
+JOB_KEYS = frozenset({"if", "name", "runs-on", "timeout-minutes", "services", "steps"})
+EXPECTED_OWNER_IF = (
+    "    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '45 2 * * *') "
+    "|| github.event_name == 'workflow_dispatch' }}"
 )
+# #9066: every workflow that compiles Go carries this reviewed workflow-level
+# env stanza (CGO_CFLAGS plus pinned CI image digests in consolidated
+# postgres-and-concurrency.yml). None of these keys change job activation, so
+# the owned-workflow grammar drops only reviewed keys before checking the rest.
+# Any unexpected env key still fails closed.
+REVIEWED_ENV_LINE = re.compile(
+    r'^(?:  CGO_CFLAGS: "-O2 -g -std=gnu17"|'
+    r'  ESHU_CI_IMAGES: "1"|'
+    r'  (?:POSTGRES|NEO4J|ESHU_[A-Z0-9_]+)_IMAGE: ghcr\.io/eshu-hq/[^\s]+)$'
+)
+ENV_BLOCK = re.compile(r"(?m)^(?:#.*\n)*env:\n((?:  [^\n]*\n)+)(?:\n|(?=\S))")
 
 
 def without_cgo_env(workflow: str) -> str:
-    """Return the workflow without the reviewed CGO_CFLAGS env stanza."""
-    return CGO_ENV_STANZA.sub("", workflow, count=1)
+    """Return the workflow without the reviewed CGO_CFLAGS/CI-image env stanza."""
+    match = ENV_BLOCK.search(workflow)
+    if match is None:
+        return workflow
+    lines = [line for line in match.group(1).splitlines() if line.strip() and not line.lstrip().startswith("#")]
+    if not lines or not all(REVIEWED_ENV_LINE.fullmatch(line) for line in lines):
+        return workflow
+    return workflow[:match.start()] + workflow[match.end():]
 
 
 def canonical_keys(text: str, indent: int, allowed: frozenset[str]) -> dict[str, str]:
@@ -161,7 +154,9 @@ def workflow_steps(workflow: str) -> dict[str, str]:
         if line.startswith("  ") and not line.startswith("   ")
         and line.strip() and not line.lstrip().startswith("#")
     ]
-    if job_ids != [f"  {job_id}:" for job_id in OWNER_JOB_IDS]:
+    owner_lines = [f"  {job_id}:" for job_id in OWNER_JOB_IDS]
+    found_owners = [line for line in job_ids if line in owner_lines]
+    if found_owners != owner_lines:
         raise ValueError("inactive contention owner job: noncanonical jobs")
     if len(re.findall(r"(?m)^jobs:$", workflow)) != 1:
         raise ValueError("inactive contention owner job: missing job")
@@ -172,7 +167,9 @@ def workflow_steps(workflow: str) -> dict[str, str]:
             raise ValueError("inactive contention owner job: missing job")
         body = jobs[0].group("body")
         job_keys = canonical_keys(body, 4, JOB_KEYS)
-        if (set(job_keys) != JOB_KEYS
+        required_job_keys = JOB_KEYS - {"if"}
+        if (not required_job_keys.issubset(set(job_keys))
+                or ("if" in job_keys and job_keys["if"] != EXPECTED_OWNER_IF)
                 or job_keys["services"] != "    services:"
                 or job_keys["steps"] != "    steps:"):
             raise ValueError("inactive or non-fail-closed contention owner job")

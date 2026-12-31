@@ -14,14 +14,15 @@ mdcap_check_workflow_job() {
 			gsub(/"/, "\047", value)
 			return value
 		}
-		function plan_if(line, value, quote, expected) {
+		function plan_if(line, value, quote, expected, scheduled_expected) {
 			value = normalize_if(line)
 			quote = sprintf("%c", 39)
 			expected = "github.event_name!=" quote "pull_request" quote "||" \
 				"needs.pr-plan.result==" quote "success" quote "&&" \
 				"containsfromJSONneeds.pr-plan.outputs.jobs||" quote "{}" quote \
-				"[" quote "test.yml" quote "]," quote "markdown-file-cap" quote
-			return value == expected
+				"[" quote "ci.yml" quote "]," quote "markdown-file-cap" quote
+			scheduled_expected = "github.event_name!=" quote "schedule" quote "&&" expected
+			return value == expected || value == scheduled_expected
 		}
 		/^  markdown-file-cap:[[:space:]]*$/ { inside=1; found=1; next }
 		inside && /^  [^[:space:]#][^:]*:/ { inside=0 }
@@ -60,7 +61,7 @@ run_markdown_workflow_cases() {
 	local fixture_dir fixture output status mutation
 	fixture_dir="$(mktemp -d)"
 	fixture="${fixture_dir}/valid.yml"
-	output="$(mdcap_check_workflow_job "${script_root}/../../.github/workflows/test.yml" 2>&1)"
+	output="$(mdcap_check_workflow_job "${script_root}/../../.github/workflows/ci.yml" 2>&1)"
 	status=$?
 	printf 'workflow live CLI wiring exit=%d\n%s\n' "${status}" "${output}"
 	assert_exit "${status}" 0 "live workflow always runs cap selftests and --all for docs"
@@ -85,7 +86,7 @@ name: fixture
 jobs:
   markdown-file-cap:
     needs: [pr-plan]
-    if: ${{ github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['test.yml'], 'markdown-file-cap')) }}
+    if: ${{ github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'markdown-file-cap')) }}
     runs-on: ubuntu-latest
     steps:
       - name: Verify Markdown file cap
@@ -101,7 +102,7 @@ YAML
 	awk '
 		/^  markdown-file-cap:/ {
 			print
-			print "    if: ${{ ((github.event_name != '\''pull_request'\'' || (needs.pr-plan.result == '\''success'\'' && contains(fromJSON(needs.pr-plan.outputs.jobs || '\''{}'\'')['\''test.yml'\''], '\''markdown-file-cap'\'')))) }}"
+			print "    if: ${{ ((github.event_name != '\''pull_request'\'' || (needs.pr-plan.result == '\''success'\'' && contains(fromJSON(needs.pr-plan.outputs.jobs || '\''{}'\'')['\''ci.yml'\''], '\''markdown-file-cap'\'')))) }}"
 			next
 		}
 		{ print }

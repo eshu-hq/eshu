@@ -471,7 +471,7 @@ at `2ae147cf9`). The 32 quoted `workload:` values are 13 `api-svc`, 10
 `supply-chain-demo-db`; the 6 instance values are all
 `workload-instance:deployable-source:prod` or `:stage`; the cassette's single
 value is `"workload_object_id": "workload:claim-honesty-demo"`
-(`testdata/cassettes/kuberneteslive/supply-chain-demo.json:445`).
+(formerly testdata/cassettes/kuberneteslive/supply-chain-demo.json:445, retired when unpinned collector cassettes moved to SDK fixturepack).
 
 The B-12 snapshot's own node counts are floor/ceiling ranges rather than
 per-repository lists, so it cannot independently answer the collision question;
@@ -861,7 +861,7 @@ heuristic.
   `kustomize-deployable-overlay` and `helm-umbrella-chart`, all pointing at the
   same `deployable-source` repo. (The first is underscored where its two
   siblings are hyphenated; all three are at
-  `scripts/lib/golden/corpus-fixtures.sh:29,34,41`.) One committed snapshot note
+  `go/tools/internal/e2e/corpus/:29,34,41`.) One committed snapshot note
   records a single-element resolved value, so the exact count in that fixture is
   unverified — but a slice is a slice, and a key cannot be built on a field whose
   cardinality is not one.

@@ -21,7 +21,7 @@ import re
 import sys
 
 SHARD_FILE = Path(__file__).with_name("reducer_contention_shards.json")
-WORKFLOW = Path(".github/workflows/reducer-contention-gate.yml")
+WORKFLOW = Path(".github/workflows/postgres-and-concurrency.yml")
 INVENTORY = Path(__file__).with_name("reducer_contention_inventory.json")
 PACKAGE = "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 RUN_FLAG = re.compile(r"(?<=-run ')[^']+(?=')")

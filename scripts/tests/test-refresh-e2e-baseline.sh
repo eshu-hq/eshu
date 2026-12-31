@@ -23,7 +23,7 @@ require() {
 	rg --fixed-strings --quiet -- "$2" "${script}" || fail "missing $1: $2"
 }
 require "strict mode" "set -euo pipefail"
-require "runs the gate" "scripts/verify/golden-corpus-gate.sh"
+require "runs the e2e runner" "go run ./cmd/eshu-e2e"
 require "parses the timings line" "per-phase timings:"
 require "preserves non-timing fields" "baseline_seconds ="
 require "writes the baseline" "e2e-baseline.json"

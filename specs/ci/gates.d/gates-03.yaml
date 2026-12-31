@@ -9,7 +9,7 @@ gates:
     blocking: true
     triggers:
       - "go/tools/internal/devcmd/ci-gates/**"
-      - ".github/workflows/contracts.yml"
+      - ".github/workflows/ci.yml"
       - "scripts/lib/common/ai-attribution-pattern.sh"
       - "scripts/lib/common/private-identifier-pattern.sh"
     local:
@@ -21,7 +21,7 @@ gates:
       command: "cd go/tools && go test ./internal/devcmd/ci-gates/preenqueue/... -count=1"
       test_command: "cd go/tools && go test ./internal/devcmd/ci-gates/preenqueue/... -count=1"
     ci:
-      workflow: contracts.yml
+      workflow: ci.yml
       job: "Verify ci-gate registry test mirror"
     requirements:
       - go
@@ -64,7 +64,7 @@ gates:
       pre_push: floor
       test_command: "bash scripts/tests/test-pre-push-review-attest.sh"
     ci:
-      workflow: contracts.yml
+      workflow: ci.yml
       job: "Verify ci-gate registry test mirror"
     requirements:
       - go
@@ -95,7 +95,7 @@ gates:
       command: "bash scripts/verify/edge-source-tool-coverage.sh"
       test_command: "bash scripts/tests/test-verify-edge-source-tool-coverage.sh"
     ci:
-      workflow: static-contract-gates.yml
+      workflow: ci.yml
       job: "Product Contract Gates"
     # #6615 review: verify-edge-source-tool-coverage.sh auto-discovers
     # EvidenceKind constants via rg and cross-references the classifier
@@ -124,7 +124,7 @@ gates:
     # so a spec edit that references an uncovered package fails this gate
     # instead of creating a new blind spot.
     triggers:
-      - ".github/workflows/static-contract-gates.yml"
+      - ".github/workflows/ci.yml"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci/gates.d/**"
       - "specs/evidence-continuity.v1.yaml"
@@ -148,7 +148,7 @@ gates:
       - "scripts/tests/test-verify-evidence-continuity.sh"
       - "scripts/verify/evidence-continuity.sh"
     self_test_triggers:
-      - ".github/workflows/static-contract-gates.yml"
+      - ".github/workflows/ci.yml"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci/gates.d/**"
       - "go/tools/internal/cigates/**"
@@ -168,7 +168,7 @@ gates:
       # CI with a stale proof ref this gate catches.
       pre_push: floor
     ci:
-      workflow: static-contract-gates.yml
+      workflow: ci.yml
       job: "Product Contract Gates"
     requirements:
       - go
@@ -201,7 +201,7 @@ gates:
       pre_push: floor
       test_command: "bash scripts/tests/test-verify-fact-kind-registry.sh"
     ci:
-      workflow: static-contract-gates.yml
+      workflow: ci.yml
       job: "Product Contract Gates"
     requirements:
       - go
@@ -233,7 +233,7 @@ gates:
       pre_push: floor
       test_command: "bash scripts/tests/test-verify-contracttest.sh"
     ci:
-      workflow: static-contract-gates.yml
+      workflow: ci.yml
       job: "Product Contract Gates"
     requirements:
       - go
@@ -262,7 +262,7 @@ gates:
       pre_push: floor
       test_command: "bash scripts/tests/test-verify-factschema-diff.sh"
     ci:
-      workflow: contracts.yml
+      workflow: ci.yml
       job: "Verify factschema-diff gate"
     requirements:
       - go
@@ -302,7 +302,7 @@ gates:
       pre_push: floor
       test_command: "bash scripts/tests/test-verify-payload-usage-manifest.sh"
     ci:
-      workflow: contracts.yml
+      workflow: ci.yml
       job: "Verify payload-usage-manifest gate"
     requirements:
       - go
@@ -324,7 +324,7 @@ gates:
       command: "cd examples/collector-extensions/scorecard && go test ./... -count=1"
       test_command: ""
     ci:
-      workflow: contracts.yml
+      workflow: ci.yml
       job: "Scorecard example go test"
     requirements:
       - go
@@ -346,7 +346,7 @@ gates:
       command: "cd examples/collector-extensions/pagerduty && go test ./... -count=1"
       test_command: ""
     ci:
-      workflow: contracts.yml
+      workflow: ci.yml
       job: "PagerDuty example go test"
     requirements:
       - go
@@ -368,7 +368,7 @@ gates:
       command: "cd templates/collector && go test ./... -count=1"
       test_command: ""
     ci:
-      workflow: contracts.yml
+      workflow: ci.yml
       job: "Template collector go test"
     requirements:
       - go
@@ -388,7 +388,7 @@ gates:
       command: "bash scripts/tests/test-template-collector-caller.sh"
       test_command: ""
     ci:
-      workflow: static-contract-gates.yml
+      workflow: ci.yml
       job: "Product Contract Gates"
     requirements: []
     ci_only_reason: ""

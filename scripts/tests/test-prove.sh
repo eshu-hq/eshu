@@ -69,33 +69,18 @@ rg --pcre2 --quiet '^\.PHONY:.*\bprove\b' "${makefile}" || fail "Makefile .PHONY
 rg --pcre2 --quiet '^prove:.*## ' "${makefile}" || fail "Makefile prove target must carry '## ' help text"
 require_makefile "prove target invokes prove.sh" "scripts/dev/prove.sh"
 
-# Credential-free common path: always runs, in this exact order. These pin what
-# prove.sh actually invokes. That is NOT the same as the ci-gates registry
-# command for the matching gate id -- ifa-contract-layer's local.command also
-# runs ./internal/reducer, which step_contract_layer does not. `make prove` is a
-# fast local sweep, not a stand-in for the blocking gate.
-require_code "ifa contract-layer test command" '(cd "${go_dir}/tools" && go test ./internal/ifa/... ./cmd/ifa -count=1)'
-require_code "hermetic determinism mirror invocation" "scripts/tests/test-verify-ifa-determinism.sh"
-require_code "hermetic dead-letter-matrix mirror invocation" "scripts/tests/test-verify-ifa-dead-letter-matrix.sh"
-require_code "ifa coverage reconcile invocation" "go run ./cmd/ifa coverage"
-require_code "coverage specs-dir passed as an absolute path" '-specs-dir "${repo_root}/specs"'
-require_code "coverage snapshot passed as an absolute path" '-snapshot "${repo_root}/testdata/golden/e2e-20repo-snapshot.json"'
-# This step runs `ifa coverage` in its default advisory mode, never with
-# -blocking: an uncovered surface is the expected P2+ backfill worklist, not a
-# defect, so forcing -blocking would fail every run against the still-growing
-# coverage baseline. (The blocking Ifá contract gate is the `go test` above.)
-forbid "coverage must not pass -blocking" " -blocking"
+# Credential-free common path: Go-native conformance + E2E corpus checks.
+require_code "conformance runner test command" '(cd "${go_dir}/tools" && go test ./cmd/eshu-conformance/... ./internal/conformance/... -count=1)'
+require_code "offline conformance replay invocation" "go run ./cmd/eshu-conformance replay"
+require_code "scale-lab load invocation" "go run ./cmd/eshu-conformance load"
+require_code "E2E fixture manifest verification" "go run ./cmd/eshu-e2e -verify-corpus-only"
 
-# Layer 2 selection: via `ci-gates select`, never `ci-gates run` (whose own
-# local.command for these two gate ids is the hermetic mirror above, not the
-# real Docker matrix).
+# Layer 2 selection: via `ci-gates select`, never `ci-gates run`.
 require_code "path selection via ci-gates select" "run ./internal/devcmd/ci-gates select"
 forbid "must not delegate the Docker matrix to ci-gates run" "internal/devcmd/ci-gates run"
 require_code "explain-based SELECTED parsing" "^SELECTED"
 require_code "ifa-determinism gate id read from selection" '"ifa-determinism"'
-require_code "ifa-dead-letter-matrix gate id read from selection" '"ifa-dead-letter-matrix"'
-require_code "real determinism matrix invoked directly" "scripts/verify/ifa-determinism.sh"
-require_code "real dead-letter matrix invoked directly" "scripts/verify/ifa-dead-letter-matrix.sh"
+require_code "Go-native determinism matrix invoked directly" "go run ./cmd/eshu-conformance determinism"
 
 # Select-failure guard: if `ci-gates select` itself exits non-zero (e.g. a
 # shallow/fork checkout where origin/main shares no merge-base with HEAD), the
@@ -168,40 +153,18 @@ if ! bash "${gate_selected_repro}"; then
 	fail "gate_selected regression: a genuinely SELECTED gate reported as not-selected (SIGPIPE/pipefail hazard reintroduced)"
 fi
 
-# safe_bash: scripts/verify/ifa-*.sh and scripts/lib/ifa/determinism-common.sh
-# use bash-4+-only constructs. Plain PATH-resolved "bash" is not safe to
-# assume (macOS ships /bin/bash 3.2 as the system default), and running
-# those scripts under it was observed, on this box, to make a real
-# mid-script crash get reported as a clean PASS (their own `trap cleanup
-# EXIT` handler's `$?` capture read 0, not the crash) — a false green worse
-# than deferring. prove.sh must verify a bash >= 4 before trusting this
-# layer's result, not assume the ambient PATH is safe.
-require_code "safe_bash resolves a bash >= 4 before running the real matrix" "safe_bash()"
-require_code "safe_bash checks BASH_VERSINFO" "BASH_VERSINFO[0]"
-require_code "safe_bash tries known Homebrew locations" "/opt/homebrew/bin/bash"
-require_code "bash-too-old defer status distinct from pass" "DEFER (bash too old)"
-require_code "bash-too-old guidance" "needs bash 4+"
-require_code "real matrix invoked through the resolved safe bash, not ambient PATH bash" '"${bash_bin}" "${repo_root}/${script_rel}"'
-
 # Flake policy: stated, and not contradicted by an actual retry-to-green
-# loop. Each real gate is invoked exactly once: the two hermetic mirrors each
-# have exactly one executing `bash ".../<script>"` call, and the two Layer 2
-# scripts are each dispatched through exactly one run_layer2 call (whose own
-# body contains the single shared `"${bash_bin}" "${repo_root}/${script_rel}"`
-# invocation point — through the resolved safe bash, not ambient PATH bash —
-# called at most once per script per run).
+# loop. Each Go-native step is invoked exactly once.
 require "flake policy stated" "NO retry-to-green"
 count_exact() { rg --fixed-strings --count-matches -- "$2" "${script}" 2>/dev/null || printf '0'; }
-[[ "$(count_exact _ 'bash "${repo_root}/scripts/tests/test-verify-ifa-determinism.sh"')" == "1" ]] \
-	|| fail "hermetic determinism mirror must be invoked exactly once"
-[[ "$(count_exact _ 'bash "${repo_root}/scripts/tests/test-verify-ifa-dead-letter-matrix.sh"')" == "1" ]] \
-	|| fail "hermetic dead-letter-matrix mirror must be invoked exactly once"
-[[ "$(count_exact _ 'run_layer2 "ifa-determinism"')" == "1" ]] \
-	|| fail "Layer 2 graph-determinism gate must be dispatched exactly once"
-[[ "$(count_exact _ 'run_layer2 "ifa-dead-letter-matrix"')" == "1" ]] \
-	|| fail "Layer 2 dead-letter-matrix gate must be dispatched exactly once"
-[[ "$(count_exact _ '"${bash_bin}" "${repo_root}/${script_rel}"')" == "1" ]] \
-	|| fail "run_layer2's own Docker-matrix invocation point must appear exactly once (shared by both gates, not duplicated per gate)"
+[[ "$(count_exact _ 'go run ./cmd/eshu-conformance replay')" == "1" ]] \
+	|| fail "conformance replay must be invoked exactly once"
+[[ "$(count_exact _ 'go run ./cmd/eshu-conformance load')" == "1" ]] \
+	|| fail "conformance load must be invoked exactly once"
+[[ "$(count_exact _ 'go run ./cmd/eshu-e2e -verify-corpus-only')" == "1" ]] \
+	|| fail "E2E corpus verification must be invoked exactly once"
+[[ "$(count_exact _ 'run_layer2_determinism')" -ge 2 ]] \
+	|| fail "Layer 2 determinism matrix must be defined and dispatched"
 forbid "no retry/backoff loop around a gate invocation" "for attempt in"
 forbid "no until-retry loop" "until bash"
 

@@ -20,7 +20,7 @@ import (
 // the code filter swallows but the lockstep filter selects still proves
 // full success only through actually successful lanes.
 func fullCodeApplicable(root string, paths []string, truncated bool) (bool, error) {
-	raw, err := os.ReadFile(filepath.Join(root, ".github/workflows/test.yml")) // #nosec G304 -- caller supplies a repository checkout root.
+	raw, err := os.ReadFile(filepath.Join(root, ".github/workflows/ci.yml")) // #nosec G304 -- caller supplies a repository checkout root.
 	if err != nil {
 		return false, err
 	}

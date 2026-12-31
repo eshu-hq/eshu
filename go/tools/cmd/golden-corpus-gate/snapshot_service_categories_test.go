@@ -12,6 +12,11 @@ import (
 	"github.com/eshu-hq/eshu/go/tools/internal/goldengate"
 )
 
+const (
+	goldenServiceChangedSincePriorSentinel   = "__runtime_service_changed_since_prior_generation__"
+	goldenServiceChangedSinceCurrentSentinel = "__runtime_service_changed_since_current_generation__"
+)
+
 func TestGoldenServiceCategoriesRejectDuplicateReplacement(t *testing.T) {
 	t.Parallel()
 	snapshot, err := LoadSnapshot(goldenSnapshotPath())

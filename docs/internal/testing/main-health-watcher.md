@@ -1,6 +1,6 @@
 # Main Health Watcher
 
-`.github/workflows/health-alarms.yml` tells the team when `main` is red. Before it
+`.github/workflows/maintenance.yml` tells the team when `main` is red. Before it
 existed, a required workflow could fail on `main` after two green pull requests
 merged and nobody was told: a guard-test red stayed open for 4h44m and was found
 by PR authors, and the scheduled ruleset verifier failed on every run with no
@@ -37,13 +37,13 @@ merge-queue, or release-tag run of Publish, or a late Publish of an older
 commit. Its own `head_sha` therefore does not say which image it scanned.
 Security Scan stamps the triggering run into its run name
 (`Security Scan: triggered by <branch> @ <sha>`, from `run-name` in
-`security-scan.yml`), the only place a run listing exposes it. The watcher
+`security.yml`), the only place a run listing exposes it. The watcher
 judges a `workflow_run` run only when that stamp is `main @ <tip>`, so a
 newer successful scan of a release tag's image, or of an older commit's
 image, cannot supersede a failed scan of the tip's `:main` image. A run
 without the stamp (one from before the stamp existed) falls back to its own
 `head_sha`. Pull-request and merge-queue origins are also skipped by the
-image scan's own condition in `security-scan.yml`.
+image scan's own condition in `security.yml`.
 
 ## Blocking and advisory failures
 
@@ -67,7 +67,7 @@ post-publish evidence and cannot block a merge), so a chronic image-scan
 failure alone leaves `main` green with an advisory note.
 
 The scheduled ruleset verification (`verify-live-ruleset` in
-`required-gates.yml`) does not go through the registry lookup at all: it is
+`maintenance.yml`) does not go through the registry lookup at all: it is
 not a registry gate, and the watcher treats it as blocking unconditionally.
 It checks that the live ruleset still requires the checks the registry
 declares, so a failure means merge protection itself may have drifted, and
@@ -160,7 +160,7 @@ open, update, duplicate-close, close, and status paths.
 ## Where the required workflows come from
 
 Nothing is listed in the script. The required workflows come from
-`env.MAIN_HEALTH_WORKFLOWS` in `.github/workflows/health-alarms.yml`, read by
+`env.MAIN_HEALTH_WORKFLOWS` in `.github/workflows/maintenance.yml`, read by
 `required_workflows` in `scripts/lib/common/main-health-policy.sh`.
 (`on.workflow_run.workflows` lists only `Build Test` to trigger the sibling
 `alarm` job (`dirgate-main-alarm`); `watch` runs on the `*/15 * * * *` schedule and

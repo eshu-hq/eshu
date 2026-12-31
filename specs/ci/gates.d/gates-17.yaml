@@ -16,14 +16,14 @@ gates:
       - ".agent-kit-version"
       - "scripts/ci/install-eshu-agent-kit.sh"
       - "scripts/tests/test-codex-goal-continue-hook.sh"
-      - ".github/workflows/contracts.yml"
+      - ".github/workflows/ci.yml"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci/gates.d/gates-17.yaml"
     local:
       command: "bash scripts/tests/test-codex-goal-continue-hook.sh"
       test_command: ""
     ci:
-      workflow: contracts.yml
+      workflow: ci.yml
       job: "Agent hygiene gate"
     requirements: []
     ci_only_reason: ""
@@ -37,10 +37,10 @@ gates:
     tier: ci-heavy
     blocking: false
     triggers:
-      - ".github/workflows/maintenance-scheduled.yml"
+      - ".github/workflows/maintenance.yml"
       - "scripts/ci/prune-ghcr-buildcache.sh"
     ci:
-      workflow: maintenance-scheduled.yml
+      workflow: maintenance.yml
       job: "GHCR build cache prune"
     requirements:
       - credentials
@@ -54,13 +54,13 @@ gates:
     tier: ci-heavy
     blocking: false
     triggers:
-      - ".github/workflows/maintenance-scheduled.yml"
+      - ".github/workflows/maintenance.yml"
       - "scripts/ci/prune-gha-codeql-caches.sh"
       - "scripts/tests/test-prune-gha-codeql-caches.sh"
       - "scripts/ci/prune-gha-go-caches.sh"
       - "scripts/tests/test-prune-gha-go-caches.sh"
     ci:
-      workflow: maintenance-scheduled.yml
+      workflow: maintenance.yml
       job: "GHA CodeQL cache prune"
     requirements:
       - credentials
@@ -99,7 +99,7 @@ gates:
       pre_push: floor
       test_command: "python3 scripts/tests/test-verify-agent-doc-refs.py && bash scripts/tests/test-require-named-branch.sh"
     ci:
-      workflow: contracts.yml
+      workflow: ci.yml
       job: "Agent hygiene gate"
     requirements: []
     ci_only_reason: ""
@@ -109,7 +109,6 @@ gates:
   # consolidated workflows in #13612. They were non_gate_workflows as
   # standalone files; the rows keep each job a deliberate advisory decision
   # for the job-ownership drift check instead of an unowned job.
-
   - id: live-postgres-readiness-run
     name: Live PostgreSQL readiness (nightly)
     category: exactness
@@ -118,9 +117,9 @@ gates:
     tier: ci-heavy
     blocking: false
     triggers:
-      - ".github/workflows/live-postgres.yml"
+      - ".github/workflows/postgres-and-concurrency.yml"
     ci:
-      workflow: live-postgres.yml
+      workflow: postgres-and-concurrency.yml
       job: "live-postgres-readiness (postgres18)"
       check_names:
         - "live-postgres-readiness (postgres18)"
@@ -138,9 +137,9 @@ gates:
     tier: ci-heavy
     blocking: false
     triggers:
-      - ".github/workflows/live-postgres.yml"
+      - ".github/workflows/postgres-and-concurrency.yml"
     ci:
-      workflow: live-postgres.yml
+      workflow: postgres-and-concurrency.yml
       job: "live-postgres-readiness hermetic"
     requirements:
       - go
@@ -154,11 +153,11 @@ gates:
     tier: ci-heavy
     blocking: false
     triggers:
-      - ".github/workflows/live-postgres.yml"
+      - ".github/workflows/postgres-and-concurrency.yml"
       - "scripts/lib/postgres_scheduled_*.py"
       - "scripts/lib/reducer_contention_*.py"
     ci:
-      workflow: live-postgres.yml
+      workflow: postgres-and-concurrency.yml
       job: "scheduled-aggregate"
       check_names:
         - "scheduled-aggregate"
@@ -182,9 +181,9 @@ gates:
     tier: manual
     blocking: false
     triggers:
-      - ".github/workflows/live-postgres.yml"
+      - ".github/workflows/postgres-and-concurrency.yml"
     ci:
-      workflow: live-postgres.yml
+      workflow: postgres-and-concurrency.yml
       job: "readiness-calibration coverage"
       check_names:
         - "readiness-calibration coverage"
@@ -201,9 +200,9 @@ gates:
     tier: ci-heavy
     blocking: false
     triggers:
-      - ".github/workflows/maintenance-scheduled.yml"
+      - ".github/workflows/maintenance.yml"
     ci:
-      workflow: maintenance-scheduled.yml
+      workflow: maintenance.yml
       job: "Generate Go code coverage report"
     requirements:
       - go
@@ -217,10 +216,32 @@ gates:
     tier: ci-heavy
     blocking: false
     triggers:
-      - ".github/workflows/maintenance-scheduled.yml"
+      - ".github/workflows/maintenance.yml"
     ci:
-      workflow: maintenance-scheduled.yml
+      workflow: maintenance.yml
       job: "Warm Go race build cache"
     requirements:
       - go
     ci_only_reason: "main-push-only cache warmer; never a PR gate, self-test and parity checks run in test.yml"
+
+  - id: reducer-contention-gate
+    name: Scheduled PostgreSQL reducer contention proofs
+    category: exactness
+    layer: truth
+    purpose: "Runs 4-hourly scheduled PostgreSQL contention and supply-chain storage shard proofs."
+    tier: ci-heavy
+    blocking: false
+    triggers:
+      - "go/internal/reducer/**"
+      - "go/internal/storage/postgres/**"
+      - ".github/workflows/postgres-and-concurrency.yml"
+    ci_only_reason: "scheduled/manual PostgreSQL contention suite; not a per-PR gate"
+    ci:
+      workflow: postgres-and-concurrency.yml
+      job: "reducer contention gate"
+      check_names:
+        - "reducer contention gate"
+        - "reducer contention gate (supply-chain proofs)"
+        - "reducer contention gate (storage shard 3)"
+        - "reducer contention gate (storage shard 4)"
+    requirements: [docker, go]

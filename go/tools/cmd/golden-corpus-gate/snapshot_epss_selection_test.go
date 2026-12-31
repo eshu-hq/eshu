@@ -4,10 +4,11 @@
 package main
 
 import (
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	chain "github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
 
 func TestGoldenSnapshotPinsSelectedEPSSObservation(t *testing.T) {
@@ -24,8 +25,7 @@ func TestGoldenSnapshotPinsSelectedEPSSObservation(t *testing.T) {
 		"findings[].provenance.selected_epss_score_date": "2026-06-24",
 		"findings[].epss_probability":                    "0.87345",
 		// Served value: the reducer floors the selected percentile to 0.01
-		// (#11598 Option C, applyRiskSignals), so the cassette's raw 0.99012
-		// is served as 0.99.
+		// (#11598 Option C, applyRiskSignals), so raw 0.99012 is served as 0.99.
 		"findings[].epss_percentile": "0.99",
 	}
 	for path, value := range want {
@@ -60,9 +60,8 @@ func TestGoldenSnapshotPinsSelectedEPSSObservation(t *testing.T) {
 }
 
 // TestGoldenSnapshotEPSSPercentileIsQuantizedServedValue pins the #11726
-// contract: the snapshot carries the served, 0.01-floored percentile, while
-// the cassette (source data) keeps the raw value. The reducer-side floor is
-// proven by TestGoldenCassetteDebianOSPackageChainSynthesizesFinding.
+// contract: the snapshot carries the served, 0.01-floored percentile produced
+// by the reducer from raw source percentile 0.99012.
 func TestGoldenSnapshotEPSSPercentileIsQuantizedServedValue(t *testing.T) {
 	t.Parallel()
 	snapshot, err := LoadSnapshot(goldenSnapshotPath())
@@ -73,11 +72,69 @@ func TestGoldenSnapshotEPSSPercentileIsQuantizedServedValue(t *testing.T) {
 	if got := shape.RequiredJSONValues["findings[].epss_percentile"]; got == "0.99012" {
 		t.Fatalf("snapshot pins raw EPSS percentile %v; the read model serves the 0.01-floored value (#11598)", got)
 	}
-	cassette, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "testdata", "cassettes", "vulnerabilityintelligence", "supply-chain-demo.json"))
-	if err != nil {
-		t.Fatal(err)
+
+	const scopeID = "vulnerability_intelligence:supply-chain-demo:debian-image"
+	findings := core.BuildSupplyChainImpactFindings([]facts.Envelope{
+		{
+			FactID:   "cve-00010",
+			ScopeID:  scopeID,
+			FactKind: chain.VulnerabilityCVEFactKind,
+			Payload: map[string]any{
+				"cve_id":         "CVE-2026-00010",
+				"advisory_id":    "DSA-2026-00010",
+				"source":         "debian",
+				"cvss_score":     7.5,
+				"severity_label": "HIGH",
+			},
+		},
+		{
+			FactID:   "affected-00010",
+			ScopeID:  scopeID,
+			FactKind: chain.VulnerabilityAffectedPackageFactKind,
+			Payload: map[string]any{
+				"cve_id":            "CVE-2026-00010",
+				"advisory_id":       "DSA-2026-00010",
+				"source":            "debian",
+				"package_id":        "pkg:deb/debian/openssl",
+				"purl":              "pkg:deb/debian/openssl?arch=amd64&distro=debian-12",
+				"ecosystem":         "deb",
+				"package_name":      "openssl",
+				"affected_versions": []any{"3.0.11-1~deb12u2"},
+				"fixed_versions":    []any{"3.0.11-1~deb12u3"},
+			},
+		},
+		{
+			FactID:   "os-00010",
+			ScopeID:  scopeID,
+			FactKind: chain.VulnerabilityOSPackageFactKind,
+			Payload: map[string]any{
+				"distro":                 "debian",
+				"distro_version":         "12",
+				"package_manager":        "dpkg",
+				"name":                   "openssl",
+				"arch":                   "amd64",
+				"repository_class":       "vendor",
+				"vendor_advisory_source": "debian",
+				"installed_version_raw":  "3.0.11-1~deb12u2",
+				"purl":                   "pkg:deb/debian/openssl@3.0.11-1~deb12u2?arch=amd64&distro=debian-12",
+			},
+		},
+		{
+			FactID:   "epss-00010",
+			ScopeID:  scopeID,
+			FactKind: chain.VulnerabilityEPSSScoreFactKind,
+			Payload: map[string]any{
+				"cve_id":      "CVE-2026-00010",
+				"probability": "0.87345",
+				"percentile":  "0.99012",
+				"score_date":  "2026-06-24",
+			},
+		},
+	})
+	if len(findings) != 1 {
+		t.Fatalf("findings = %d, want 1", len(findings))
 	}
-	if !strings.Contains(string(cassette), `"percentile": "0.99012"`) {
-		t.Fatal("cassette must keep the raw 0.99012 percentile as source data")
+	if got := shape.RequiredJSONValues["findings[].epss_percentile"]; got != findings[0].EPSSPercentile {
+		t.Fatalf("snapshot epss_percentile = %v, want reducer served value %q", got, findings[0].EPSSPercentile)
 	}
 }

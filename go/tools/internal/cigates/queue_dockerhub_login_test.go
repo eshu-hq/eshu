@@ -16,14 +16,15 @@ import (
 )
 
 var queueWorkflowFiles = []string{
+	"benchmarks.yml",
+	"ci.yml",
+	"conformance-suite.yml",
 	"docker-publish.yml",
-	"e2e-tests.yml",
-	"golden-corpus-gate.yml",
-	"ifa-proofs.yml",
-	"live-backend-tests.yml",
-	"live-postgres.yml",
-	"static-contract-gates.yml",
-	"test.yml",
+	"docs.yml",
+	"e2e-integration.yml",
+	"maintenance.yml",
+	"postgres-and-concurrency.yml",
+	"security.yml",
 }
 
 // Queue-path jobs carry no Docker Hub login step: every queue-path image

@@ -26,15 +26,12 @@ import (
 // without it. The one CI gate that does run the real eshu-ingester against a
 // live NornicDB, golden-corpus-gate, makes zero assertions about
 // MATCHES_STATE or config_repo_id in testdata/golden/e2e-20repo-snapshot.json
-// either -- the golden corpus's terraformstate cassette
-// (testdata/cassettes/terraformstate/supply-chain-demo.json) only carries
-// module-qualified state addresses (module.ecs.aws_ecs_cluster.*,
-// module.ecs.aws_ecs_service.*, module.ecs.aws_instance.*), and
-// canonical/terraform/state_match.go's exact-address-equality design documents that
-// a module-qualified state address never matches a bare config address by
-// design; no fixture in the corpus declares a Terraform backend matching the
-// cassette's locator either, so MATCHES_STATE ownership never resolves in
-// that live gate today. Concretely: deleting the two
+// either -- module-qualified state addresses (module.ecs.aws_ecs_cluster.*,
+// module.ecs.aws_ecs_service.*, module.ecs.aws_instance.*) never match a bare
+// config address under canonical/terraform/state_match.go's exact-address-equality
+// design; no fixture in the corpus declares a Terraform backend matching that
+// locator either, so MATCHES_STATE ownership never resolves in that live gate
+// today. Concretely: deleting the two
 // .WithTerraformState*Resolver(...) calls from openIngesterCanonicalWriter
 // (wiring_canonical_writer_open.go) leaves go build, go test
 // ./cmd/ingester/..., golangci-lint, race-graph-writes, and

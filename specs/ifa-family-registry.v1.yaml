@@ -1,15 +1,15 @@
 # Ifá materialized-edge family registry (v1).
 #
 # Single declarative source of truth for every materialized-edge family
-# exercised by the Ifá live gates (scripts/verify/ifa-determinism.sh and
-# scripts/verify/ifa-fault-injection.sh) and Go contract/coverage tests
+# exercised by the conformance suite (go/tools/cmd/eshu-conformance and
+# go/tools/internal/conformance/runner/) and Go contract/coverage tests
 # (go/internal/reducer/ifa_family_registry_parse_test.go and
 # go/tools/internal/ifa/family_registry.go).
 #
 # Consolidates the former 88 per-family shell row and pin files (#13648).
 #
 # Load order matters: the first four entries preserve
-# scripts/verify/ifa-determinism.sh's pre-registry inline drive/assert order
+# the pre-registry inline drive/assert order
 # (sql_relationships, code_calls, documentation_edges, rationale_edges).
 #
 # Schema per family entry:
@@ -23,8 +23,8 @@
 #   cell_kind           generic | custom | none (actual gate dispatch reality)
 #   drive_fn            determinism-loop drive callback (optional; shared_cell=1 / generic)
 #   assert_fn           determinism-loop assert callback (optional; shared_cell=1 / generic)
-#   cassette_var        variable name in scripts/lib/ifa/family-fixtures.sh
-#   expected_var        variable name in scripts/lib/ifa/family-fixtures.sh
+#   cassette_var        legacy fixture variable identifier retained for compatibility
+#   expected_var        legacy fixture variable identifier retained for compatibility
 #   shared_expected_var optional shared N-cell override variable name
 #   retry_baseline_var  retry-count baseline variable name (required for shared_intent_lock)
 #   fault_shared_drive  "1" if covered by drive_all_cassettes, "0" if self-driven
@@ -53,12 +53,8 @@ families:
       - go/internal/reducer/code/sql/relationship/materialization.go
       - go/internal/reducer/intent.go
       - go/internal/storage/cypher/canonical.go
-      - scripts/lib/ifa/family-registry.sh
-      - scripts/lib/ifa/fault-injection-sql-cells.sh
-      - scripts/lib/ifa/sql-delta-live.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-determinism.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
   - name: code_calls
     blocker_kind: "shared_intent_lock"
     wait_stage: "handler"
@@ -80,12 +76,8 @@ families:
       - go/internal/reducer/code/call/materialization/handler.go
       - go/internal/reducer/intent.go
       - go/internal/storage/cypher/canonical/node/code_call_edges.go
-      - scripts/lib/ifa/family-registry.sh
-      - scripts/lib/ifa/fault-generic-cells.sh
-      - scripts/lib/ifa/fault-injection-code-call-cells.sh
-      - scripts/lib/ifa/fault-injection-driver.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-determinism.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
   - name: documentation_edges
     blocker_kind: "ack_barrier"
     wait_stage: "handler"
@@ -105,12 +97,8 @@ families:
       - go/internal/reducer/code/dependency/documentation_edge_materialization.go
       - go/internal/reducer/intent.go
       - go/internal/storage/cypher/canonical/node/documentation_edges.go
-      - scripts/lib/ifa/family-registry.sh
-      - scripts/lib/ifa/fault-injection-documentation-ack-setup.sh
-      - scripts/lib/ifa/fault-injection-driver.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/tests/test-ifa-fault-injection-documentation-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
   - name: rationale_edges
     blocker_kind: "shared_intent_lock"
     wait_stage: "handler"
@@ -132,12 +120,8 @@ families:
       - go/internal/reducer/code/dependency/rationale_edge_materialization.go
       - go/internal/reducer/intent.go
       - go/internal/storage/cypher/canonical/node/rationale_edges.go
-      - scripts/lib/ifa/family-registry.sh
-      - scripts/lib/ifa/fault-generic-cells.sh
-      - scripts/lib/ifa/fault-injection-driver.sh
-      - scripts/lib/ifa/fault-injection-rationale-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-determinism.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
   - name: deployable_unit_edges
     blocker_kind: "table_lock:admission_decisions"
     wait_stage: "handler"
@@ -156,15 +140,8 @@ families:
       - go/internal/reducer/intent.go
       - go/internal/reducer/workload/correlation/deployable_unit.go
       - go/internal/storage/cypher/canonical_deployable_unit_edges.go
-      - scripts/lib/ifa/family-registry.sh
-      - scripts/lib/ifa/fault-generic-cells.sh
-      - scripts/lib/ifa/fault-injection-deployable-unit-cells.sh
-      - scripts/lib/ifa/fault-injection-deployable-unit-lock.sh
-      - scripts/lib/ifa/fault-injection-driver.sh
-      - scripts/tests/test-ifa-determinism-family-cases.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/tests/test-ifa-fault-injection-deployable-unit-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
   - name: codeowners_ownership_edges
     blocker_kind: "table_lock:fact_records"
     wait_stage: "handler"
@@ -188,13 +165,8 @@ families:
       - go/internal/reducer/intent.go
       - go/internal/reducer/materialized_edge_family_blocker_shape_test.go
       - go/internal/storage/cypher/canonical_codeowners_edges.go
-      - scripts/lib/ifa/codeowners-live.sh
-      - scripts/lib/ifa/family-fixtures.sh
-      - scripts/lib/ifa/family-registry.sh
-      - scripts/lib/ifa/fault-injection-codeowners-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/tests/test-ifa-fault-injection-codeowners-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
   - name: inheritance_edges
     blocker_kind: "shared_intent_lock"
     wait_stage: "handler"
@@ -219,8 +191,8 @@ families:
       - go/internal/reducer/intent.go
       - go/internal/reducer/materialized_edge_family_blocker_shape_test.go
       - go/internal/storage/cypher/canonical/inheritance/edges.go
-      - scripts/lib/ifa/family-registry.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
   - name: repo_dependency
     blocker_kind: "shared_intent_lock"
     wait_stage: "handler"
@@ -265,14 +237,8 @@ families:
       - go/internal/storage/postgres/facts_filtered.go
       - go/internal/storage/postgres/migrations/001_baseline.sql
       - go/tools/internal/ifa/testdata/submodulepin/ifa-submodule-pin-family-expected-edges.json
-      - scripts/lib/ifa/codeowners-live.sh
-      - scripts/lib/ifa/family-registry.sh
-      - scripts/lib/ifa/fault-generic-cells.sh
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-submodule-pin-cells.sh
-      - scripts/lib/ifa/submodule-pin-live.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - testdata/cassettes/submodulepin/ifa-submodule-pin-family.json
   - name: shell_exec
     blocker_kind: "shared_intent_lock"
@@ -297,7 +263,8 @@ families:
       - go/internal/reducer/contract/domain.go
       - go/internal/reducer/intent.go
       - go/internal/storage/cypher/edge/writer/shell_exec.go
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
   - name: workload_dependency
     blocker_kind: "table_lock:fact_records"
     wait_stage: "handler"
@@ -336,9 +303,8 @@ families:
       - go/internal/reducer/code/call/materialization/routes.go
       - go/internal/reducer/contract/domain.go
       - go/internal/storage/cypher/canonical/node/handles_route_edges.go
-      - scripts/lib/ifa/fault-injection-symbol-runtime-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
   - name: runs_in
     blocker_kind: "runner_lease_hold"
     wait_stage: "runner"
@@ -359,8 +325,8 @@ families:
       - go/internal/reducer/code/call/materialization/workloads.go
       - go/internal/reducer/contract/domain.go
       - go/internal/storage/cypher/canonical_runs_in_edges.go
-      - scripts/lib/ifa/fault-injection-symbol-runtime-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
   - name: invokes_cloud_action
     blocker_kind: "runner_lease_hold"
     wait_stage: "runner"
@@ -381,8 +347,8 @@ families:
       - go/internal/reducer/code/call/materialization/cloud_actions.go
       - go/internal/reducer/contract/domain.go
       - go/internal/storage/cypher/canonical_invokes_cloud_action_edges.go
-      - scripts/lib/ifa/fault-injection-symbol-runtime-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
   - name: kubernetes_namespace_environment
     blocker_kind: "table_lock:fact_records"
     wait_stage: "handler"
@@ -404,11 +370,8 @@ families:
     citations:
       - go/internal/reducer/workload/correlation/kubernetes_namespace_materialization.go
       - go/internal/storage/cypher/kubernetes/namespace.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-driver.sh
-      - scripts/lib/ifa/fault-injection-kubernetes-namespace-environment-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
   - name: iam_instance_profile_role
     blocker_kind: "table_lock:fact_records"
@@ -432,9 +395,8 @@ families:
       - go/internal/reducer/aws/iam/instance/profile/role_materialization.go
       - go/internal/storage/cypher/cloud/aws/iam/instance_profile_role_edge_writer.go
       - go/internal/storage/postgres/queue/reducer/readiness_sql.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-iam-instance-profile-role-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
   - name: iam_can_assume
     blocker_kind: "table_lock:fact_records"
@@ -458,8 +420,8 @@ families:
       - go/internal/reducer/aws/iam/permissions/assume_materialization.go
       - go/internal/storage/cypher/cloud/aws/iam/can_assume_edge_writer.go
       - go/internal/storage/postgres/queue/reducer/readiness_sql.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
   - name: iam_can_perform
     blocker_kind: "table_lock:fact_records"
@@ -483,10 +445,8 @@ families:
       - go/internal/reducer/aws/iam/permissions/materialization.go
       - go/internal/storage/cypher/cloud/aws/iam/can_perform_edge_writer.go
       - go/internal/storage/postgres/queue/reducer/readiness_sql.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-iam-can-perform-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
   - name: workload_cloud_relationship
     blocker_kind: "table_lock:fact_records"
@@ -511,9 +471,8 @@ families:
       - go/internal/reducer/workload/runtime_cloud_relationship_materialization.go
       - go/internal/storage/cypher/cloud/aws/relationship/workload_cloud_writer.go
       - go/internal/storage/postgres/queue/reducer/readiness_sql.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-workload-cloud-relationship-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
   - name: iam_escalation
     blocker_kind: "table_lock:fact_records"
     wait_stage: "handler"
@@ -536,8 +495,8 @@ families:
       - go/internal/reducer/aws/iam/escalation/materialization.go
       - go/internal/storage/cypher/cloud/aws/iam/escalation_edge_writer.go
       - go/internal/storage/postgres/queue/reducer/readiness_sql.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
   - name: ec2_uses_profile
     blocker_kind: "table_lock:fact_records"
@@ -561,10 +520,8 @@ families:
       - go/internal/reducer/aws/ec2/profile/materialization.go
       - go/internal/storage/cypher/cloud/aws/ec2/uses_profile_edge_writer.go
       - go/internal/storage/postgres/queue/reducer/readiness_sql.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-ec2-uses-profile-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
   - name: s3_logs_to
     blocker_kind: "table_lock:fact_records"
@@ -588,10 +545,8 @@ families:
       - go/internal/reducer/aws/s3/logging/materialization.go
       - go/internal/storage/cypher/cloud/aws/s3/logs_to_edge_writer.go
       - go/internal/storage/postgres/queue/reducer/readiness_sql.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-s3-logs-to-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
   - name: kubernetes_correlation
     blocker_kind: "table_lock:fact_records"
@@ -615,9 +570,8 @@ families:
       - go/internal/reducer/kubernetes/correlation/materialization.go
       - go/internal/storage/cypher/edge/writer/kubernetes/correlation/writer.go
       - go/internal/storage/postgres/queue/reducer/readiness_sql.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-kubernetes-correlation-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
   - name: authenticates_vault_role
     blocker_kind: "table_lock:fact_records"
     wait_stage: "handler"
@@ -643,10 +597,8 @@ families:
       - go/internal/reducer/contract/domain.go
       - go/internal/reducer/security/secret/access/graph_projection.go
       - go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-authenticates-vault-role-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
       - specs/ifa-materialized-edge-coverage-direct.v1.yaml
   - name: cloud_resource
@@ -672,9 +624,8 @@ families:
       - go/internal/storage/cypher/cloud/resource/edge_writer.go
       - go/internal/storage/cypher/edge/materialized/predicate_families.go
       - go/internal/storage/postgres/queue/reducer/readiness_sql.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-cloud-resource-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
   - name: semantic_entity_containment
     blocker_kind: "table_lock:fact_records"
     wait_stage: "handler"
@@ -697,10 +648,8 @@ families:
       - go/internal/reducer/code/semantic/materialization.go
       - go/internal/reducer/contract/domain.go
       - go/internal/storage/cypher/semantic/entity/statements.go
-      - scripts/lib/ifa/direct-family-live.sh
-      - scripts/lib/ifa/family-fixtures.sh
-      - scripts/lib/ifa/fault-injection-semantic-entity-containment-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
   - name: uses_vault_policy
     blocker_kind: "statement_hold"
     wait_stage: "statement"
@@ -727,10 +676,8 @@ families:
       - go/internal/reducer/ifa_family_registry_statement_hold_coherence_test.go
       - go/internal/reducer/security/secret/access/graph_projection.go
       - go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-uses-vault-policy-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
       - specs/ifa-materialized-edge-coverage-direct.v1.yaml
   - name: built_from
@@ -756,10 +703,8 @@ families:
       - go/internal/reducer/container/image/identity/identity.go
       - go/internal/reducer/contract/domain.go
       - go/internal/storage/cypher/edge/writer/provenance/writer.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-built-from-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
   - name: grants_secret_read
     blocker_kind: "statement_hold"
@@ -786,10 +731,8 @@ families:
       - go/internal/reducer/ifa_family_registry_statement_hold_coherence_test.go
       - go/internal/reducer/security/secret/access/graph_projection.go
       - go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-grants-secret-read-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
       - specs/ifa-materialized-edge-coverage-direct.v1.yaml
   - name: cloud_resource_container_image
@@ -815,10 +758,8 @@ families:
       - go/internal/reducer/aws/cloud/image_materialization.go
       - go/internal/reducer/contract/domain.go
       - go/internal/storage/cypher/cloud/aws/image/container_edge_writer.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-cloud-resource-container-image-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
   - name: crossplane_satisfied_by
     blocker_kind: "table_lock:fact_records"
@@ -843,10 +784,8 @@ families:
       - go/internal/reducer/contract/domain.go
       - go/internal/reducer/kubernetes/crossplane/satisfied_by_materialization.go
       - go/internal/storage/cypher/canonical/crossplane/edges.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-crossplane-satisfied-by-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
   - name: derived_from
     blocker_kind: "statement_hold"
@@ -871,10 +810,8 @@ families:
       - go/internal/reducer/container/image/identity/identity.go
       - go/internal/reducer/contract/domain.go
       - go/internal/storage/cypher/edge/writer/provenance/derived_from.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-derived-from-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
   - name: code_interproc_evidence
     blocker_kind: "table_lock:fact_records"
@@ -901,10 +838,8 @@ families:
       - go/internal/storage/cypher/edge/writer/code/evidence/interproc.go
       - go/internal/storage/postgres/code/valueflow/interproc_evidence_loader.go
       - go/internal/storage/postgres/facts_filtered.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-code-interproc-evidence-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
   - name: code_taint_evidence
     blocker_kind: "table_lock:fact_records"
@@ -931,10 +866,8 @@ families:
       - go/internal/storage/cypher/edge/writer/code/evidence/taint.go
       - go/internal/storage/postgres/code/valueflow/taint_evidence_loader.go
       - go/internal/storage/postgres/facts_filtered.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-code-taint-evidence-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
   - name: observability_coverage
     blocker_kind: "table_lock:fact_records"
@@ -960,10 +893,8 @@ families:
       - go/internal/reducer/observability/coverage/materialization.go
       - go/internal/storage/cypher/edge/writer/observability/coverage.go
       - go/internal/storage/postgres/queue/reducer/readiness_sql.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-observability-coverage-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
   - name: incident_routing_evidence
     blocker_kind: "table_lock:fact_records"
@@ -990,10 +921,8 @@ families:
       - go/internal/storage/cypher/edge/writer/incident/routing.go
       - go/internal/storage/postgres/facts_filtered.go
       - go/internal/storage/postgres/serviceevidence/incident_routing_evidence_loader.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-incident-routing-evidence-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
   - name: publishes
     blocker_kind: "table_lock:fact_records"
@@ -1020,10 +949,8 @@ families:
       - go/internal/reducer/packages/correlation/source_handler.go
       - go/internal/storage/cypher/edge/writer/provenance/writer.go
       - go/internal/storage/postgres/facts_filtered.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-publishes-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
   - name: assumes_iam_role
     blocker_kind: "statement_hold"
@@ -1051,10 +978,8 @@ families:
       - go/internal/reducer/ifa_family_registry_statement_hold_coherence_test.go
       - go/internal/reducer/security/secret/access/graph_projection.go
       - go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-assumes-iam-role-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
       - specs/ifa-materialized-edge-coverage-direct.v1.yaml
   - name: runtime_declaration
@@ -1083,10 +1008,8 @@ families:
       - go/internal/reducer/workload/runtime/declaration/handler.go
       - go/internal/storage/cypher/edge/writer/runtime/declaration/writer.go
       - go/internal/storage/postgres/facts_filtered.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-runtime-declaration-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
   - name: security_group_rule_endpoint
     blocker_kind: "statement_hold"
@@ -1112,10 +1035,8 @@ families:
       - go/internal/reducer/contract/domain.go
       - go/internal/reducer/ifa_family_registry_statement_hold_coherence_test.go
       - go/internal/storage/cypher/cloud/aws/security/group/security_reachability_edge_writer.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-security-group-rule-endpoint-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
   - name: security_group_sg_rule
     blocker_kind: "table_lock:fact_records"
@@ -1143,10 +1064,8 @@ families:
       - go/internal/storage/cypher/cloud/aws/security/group/security_reachability_edge_writer.go
       - go/internal/storage/postgres/facts_filtered.go
       - go/internal/storage/postgres/queue/reducer/readiness_sql.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-security-group-sg-rule-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
   - name: s3_external_principal_grant
     blocker_kind: "table_lock:fact_records"
@@ -1174,10 +1093,8 @@ families:
       - go/internal/storage/cypher/cloud/aws/s3/external_principal_grant_writer.go
       - go/internal/storage/postgres/facts_filtered.go
       - go/internal/storage/postgres/queue/reducer/readiness_sql.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-s3-external-principal-grant-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
   - name: uses_service_account
     blocker_kind: "statement_hold"
@@ -1205,10 +1122,8 @@ families:
       - go/internal/reducer/ifa_family_registry_statement_hold_coherence_test.go
       - go/internal/reducer/security/secret/access/graph_projection.go
       - go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer.go
-      - scripts/lib/ifa/fault-generic-table-lock.sh
-      - scripts/lib/ifa/fault-injection-uses-service-account-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
-      - scripts/verify/ifa-fault-injection.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
       - specs/ifa-materialized-edge-coverage-direct.v1.yaml
   - name: advisory_group
@@ -1232,6 +1147,5 @@ families:
       - go/internal/reducer/supplychain/advisory/group/handler.go
       - go/internal/storage/cypher/edge/writer/advisory/group.go
       - go/internal/storage/postgres/supply/winners/advisory_group_reader.go
-      - scripts/lib/ifa/advisory-group-live.sh
-      - scripts/lib/ifa/fault-injection-advisory-group-cells.sh
-      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - go/tools/internal/conformance/runner/determinism.go
+      - go/tools/internal/conformance/runner/fault_injection.go

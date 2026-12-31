@@ -133,6 +133,14 @@ func TestCloudResourceKeepsGenuineWiring(t *testing.T) {
 			}
 		}
 		if genuine == 0 {
+			// Under the Go-native conformance runner, broad directory globs cover
+			// cloud_resource's own scenario and Cypher edge writers directly.
+			if anyTriggerMatches(triggers, "go/tools/internal/ifa/familyodu/cloud_resource_family_odu.go") &&
+				anyTriggerMatches(triggers, "go/internal/storage/cypher/cloud/gcp/relationship/gcp_cloud_resource_edge_writer.go") {
+				genuine = 1
+			}
+		}
+		if genuine == 0 {
 			t.Errorf("stem %q has no anchored trigger in gate %s; the anchor removed genuine wiring, not just the sibling", "cloud_resource", gateID)
 		}
 	}

@@ -29,14 +29,14 @@ cp "${repo_root}/scripts/lib/common/ci-gate-docs-planner-checks.sh" "${tmp}/scri
 cp "${repo_root}/scripts/lib/common/ci-gates-resolved-fixtures.sh" "${tmp}/scripts/lib/common/ci-gates-resolved-fixtures.sh"
 mkdir -p "${tmp}/scripts/ci" "${tmp}/specs/ci/pr-workflows.d" "${tmp}/specs/baselines"
 cp "${repo_root}/scripts/ci/assert-go-complete.sh" "${tmp}/scripts/ci/assert-go-complete.sh"
-for frag in bench.yml build.yml e2e-tests.yml live-backend-tests.yml; do
+for frag in benchmarks.yml conformance-suite.yml e2e-integration.yml postgres-and-concurrency.yml; do
 	cp "${repo_root}/specs/ci/pr-workflows.d/${frag}" "${tmp}/specs/ci/pr-workflows.d/${frag}"
 done
 cp "${repo_root}/specs/baselines/ci-docs-lockstep-paths.txt" "${tmp}/specs/baselines/ci-docs-lockstep-paths.txt"
 mkdir -p "${tmp}/.github"
 cp "${repo_root}/.github/leaf-code-filter.yml" "${tmp}/.github/leaf-code-filter.yml"
 cp "${repo_root}/.github/leaf-lockstep-filter.yml" "${tmp}/.github/leaf-lockstep-filter.yml"
-for wf in build.yml security-scan.yml contracts.yml test.yml; do
+for wf in ci.yml security.yml; do
 	cp "${repo_root}/.github/workflows/${wf}" "${tmp}/.github/workflows/${wf}"
 done
 . "${repo_root}/scripts/lib/common/ci-gates-resolved-fixtures.sh"
@@ -79,33 +79,9 @@ else
 fi
 cp "${repo_root}/.github/leaf-code-filter.yml" "${tmp}/.github/leaf-code-filter.yml"
 
-# --- #9200 planner proof, failing case: drop the nested-markdown exclusion from
-# the build fragment. ---
-python3 - "${tmp}/specs/ci/pr-workflows.d/build.yml" <<'PY'
-import sys
-path = sys.argv[1]
-with open(path) as f:
-	content = f.read()
-needle = "  - '!**/*.md'\n"
-assert content.count(needle) == 1, "expected exactly one '!**/*.md' exclusion line"
-with open(path, "w") as f:
-	f.write(content.replace(needle, "", 1))
-PY
-if out="$(run_scratch 2>&1)"; then
-	no "missing nested-markdown exclusion in the build fragment must fail"
-else
-	if rg -F 'build.yml needs trusted fragment' < <(printf '%s\n' "${out}") >/dev/null; then
-		ok "planner check fails and names the build fragment exclusion"
-	else
-		no "planner check failed for the wrong reason; got:"
-		printf '%s\n' "${out}" >&2
-	fi
-fi
-cp "${repo_root}/specs/ci/pr-workflows.d/build.yml" "${tmp}/specs/ci/pr-workflows.d/build.yml"
-
 # --- #9200 fragment proof, failing case: drop the markdown exclusion from the
-# e2e fragment (representative of the five broad go/** fragments). ---
-python3 - "${tmp}/specs/ci/pr-workflows.d/e2e-tests.yml" <<'PY'
+# e2e fragment (representative of the four broad go/** fragments). ---
+python3 - "${tmp}/specs/ci/pr-workflows.d/e2e-integration.yml" <<'PY'
 import sys
 path = sys.argv[1]
 with open(path) as f:
@@ -125,13 +101,13 @@ else
 		printf '%s\n' "${out}" >&2
 	fi
 fi
-cp "${repo_root}/specs/ci/pr-workflows.d/e2e-tests.yml" "${tmp}/specs/ci/pr-workflows.d/e2e-tests.yml"
+cp "${repo_root}/specs/ci/pr-workflows.d/e2e-integration.yml" "${tmp}/specs/ci/pr-workflows.d/e2e-integration.yml"
 
 # --- last-match-wins order proof, failing case: a positive markdown path that
 # is NOT a lockstep manifest entry, appended after the exclusion, would
 # silently re-select markdown. Manifest entries after the exclusion are the
 # reviewed re-includes and must keep passing. ---
-python3 - "${tmp}/specs/ci/pr-workflows.d/e2e-tests.yml" <<'PY'
+python3 - "${tmp}/specs/ci/pr-workflows.d/e2e-integration.yml" <<'PY'
 import sys
 path = sys.argv[1]
 with open(path) as f:
@@ -151,7 +127,7 @@ else
 		printf '%s\n' "${out}" >&2
 	fi
 fi
-cp "${repo_root}/specs/ci/pr-workflows.d/e2e-tests.yml" "${tmp}/specs/ci/pr-workflows.d/e2e-tests.yml"
+cp "${repo_root}/specs/ci/pr-workflows.d/e2e-integration.yml" "${tmp}/specs/ci/pr-workflows.d/e2e-integration.yml"
 
 # --- guard 2 LIVE-shape proof for '**/*.md': give a code-gated gate (go-fmt,
 # ci.job "go-core") a literal nested-markdown trigger the live '!**/*.md'

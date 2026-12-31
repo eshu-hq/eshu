@@ -383,7 +383,7 @@ still carry Python source when they are not part of the deployable runtime.
 
 ## Retired Required-Gates Fan-in (Removed)
 
-`required-gates.yml` used to be a `workflow_run` fan-in that aggregated
+`maintenance.yml` used to be a `workflow_run` fan-in that aggregated
 path-selected gates and published a `required-gates-complete` status on each
 pull-request head. The aggregate job was disabled on 2026-11-03 (#9805) and the
 fan-in deleted in #10584: each merge fanned dozens of no-op runs into one

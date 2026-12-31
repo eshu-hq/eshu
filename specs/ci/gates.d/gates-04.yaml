@@ -28,7 +28,7 @@ gates:
       pre_push: floor
       test_command: ""
     ci:
-      workflow: contracts.yml
+      workflow: ci.yml
       job: "Verify capability inventory"
     requirements:
       - go
@@ -56,12 +56,12 @@ gates:
       - "scripts/dev/go-test-run-guard.sh"
       - "scripts/lib/common/go-test-run-guard.sh"
       - "scripts/ci/go-mod-download-retry.sh"
-      - ".github/workflows/contracts.yml"
+      - ".github/workflows/ci.yml"
     local:
       command: "cd go && go test ./internal/runtime/apicontract/toolcatalog/ -run '^TestReadOnlyTools$' -count=1"
       test_command: ""
     ci:
-      workflow: contracts.yml
+      workflow: ci.yml
       job: "Verify ReadOnlyTools count"
     requirements:
       - go
@@ -77,12 +77,12 @@ gates:
     triggers:
       - "go/**"
       - "scripts/ci/go-mod-download-retry.sh"
-      - ".github/workflows/contracts.yml"
+      - ".github/workflows/ci.yml"
     local:
       command: "cd go && go test ./internal/runtime/apicontract/toolcatalog/... ./internal/runtime/apicontract/resultshape/... -count=1 -timeout 120s"
       test_command: ""
     ci:
-      workflow: contracts.yml
+      workflow: ci.yml
       job: "Full MCP test suite"
     requirements:
       - go
@@ -112,7 +112,7 @@ gates:
       pre_push: floor
       test_command: ""
     ci:
-      workflow: contracts.yml
+      workflow: ci.yml
       job: "Verify capability inventory"
     requirements:
       - go
@@ -138,7 +138,7 @@ gates:
       command: "cd go/tools && go run ./cmd/capability-inventory -mode docs"
       test_command: ""
     ci:
-      workflow: contracts.yml
+      workflow: ci.yml
       job: "Verify capability inventory"
     requirements:
       - go
@@ -152,7 +152,7 @@ gates:
     tier: pre-pr
     blocking: true
     triggers:
-      - ".github/workflows/static-contract-gates.yml"
+      - ".github/workflows/ci.yml"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci/gates.d/**"
       - "docs/**/*.md"
@@ -162,7 +162,7 @@ gates:
       - "specs/parser-backing-ledger.v1.yaml"
       - "go/tools/internal/devcmd/ci-gates/**"
     self_test_triggers:
-      - ".github/workflows/static-contract-gates.yml"
+      - ".github/workflows/ci.yml"
       - "specs/ci-gates.v1.yaml"
       - "specs/parser-backing-ledger.v1.yaml"
       - "go/tools/internal/devcmd/ci-gates/**"
@@ -172,7 +172,7 @@ gates:
       pre_push: deferred
       pre_push_reason: "Measured across 67 local pre-pr gate reports: median 45s, ~6% of total selected-gates time. Still runs in `make pre-pr`/`make pre-pr-full` and blocks merge via static-contract-gates.yml (required-gates-complete)."
     ci:
-      workflow: static-contract-gates.yml
+      workflow: ci.yml
       job: "Product Contract Gates"
     requirements:
       - go
@@ -194,7 +194,7 @@ gates:
       command: "bash scripts/verify/accuracy-golden-gate.sh"
       test_command: ""
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: "verify-contracts"
     requirements:
       - go
@@ -205,30 +205,6 @@ gates:
   # scripts-only PR never plans), so a scripts/**/*.sh change selected
   # no heredoc check at all. The CLI row below is what a shell-script
   # change selects; the go test remains as the tool's self-test.
-  - id: heredoc-budget
-    name: Heredoc Budget (bash 5.1+ pipe-buffer deadlock guard)
-    category: exactness
-    layer: hygiene
-    purpose: "Blocks new bash heredocs beyond a fixed budget to prevent a known bash 5.1+ pipe-buffer deadlock."
-    tier: pre-pr
-    blocking: true
-    triggers:
-      - "scripts/**/*.sh"
-      - "scripts/baselines/heredoc-budget-baseline.txt"
-      - "go/tools/internal/devcmd/heredoc-budget/**"
-      - ".github/workflows/static-contract-gates.yml"
-    self_test_triggers:
-      - "go/tools/internal/devcmd/heredoc-budget/**"
-    local:
-      command: "cd go/tools && go run ./internal/devcmd/heredoc-budget -baseline ../../scripts/baselines/heredoc-budget-baseline.txt"
-      test_command: "cd go/tools && go test ./internal/devcmd/heredoc-budget -count=1"
-    ci:
-      workflow: static-contract-gates.yml
-      job: "Product Contract Gates"
-    requirements:
-      - go
-    ci_only_reason: ""
-
   - id: scale-corpus-suite
     name: Verify Scale Corpus Suite
     category: exactness
@@ -251,7 +227,7 @@ gates:
       command: "bash scripts/verify/scale-corpus-suite.sh"
       test_command: "bash scripts/tests/test-verify-scale-corpus-suite.sh"
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: "verify-contracts"
     requirements:
       - go
@@ -274,7 +250,7 @@ gates:
       command: "bash scripts/verify/scale-benchmark-artifact.sh"
       test_command: "bash scripts/tests/test-verify-scale-benchmark-artifact.sh"
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: "verify-contracts"
     requirements:
       - go
@@ -297,7 +273,7 @@ gates:
       command: "bash scripts/verify/capability-budget-proof.sh"
       test_command: "bash scripts/tests/test-verify-capability-budget-proof.sh"
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: "verify-contracts"
     requirements:
       - go
@@ -331,7 +307,7 @@ gates:
       command: "bash scripts/verify/collector-entrypoints-generated.sh"
       test_command: "bash scripts/tests/test-verify-collector-entrypoints-generated.sh"
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: "verify-contracts"
     requirements:
       - go
@@ -402,7 +378,7 @@ gates:
       command: "bash scripts/dev/precommit-go.sh surface"
       test_command: ""
     ci:
-      workflow: contracts.yml
+      workflow: ci.yml
       job: "Verify capability inventory"
     requirements:
       - go

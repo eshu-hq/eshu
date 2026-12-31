@@ -271,8 +271,8 @@ class EventProofTest(unittest.TestCase):
     def test_ci_wiring_selects_harness_changes(self) -> None:
         """Scheduled contention workflow stays declared in ci-gates and runs its contract self-tests."""
         root = Path(__file__).resolve().parents[2]
-        registry = (root / "specs/ci-gates.v1.yaml").read_text()
-        self.assertIn("file: reducer-contention-gate.yml", registry)
+        fragment = (root / "specs/ci/pr-workflows.d/postgres-and-concurrency.yml").read_text()
+        self.assertIn("file: postgres-and-concurrency.yml", fragment)
         workflow = (root / MODULE.WORKFLOW).read_text()
         for command in (
             "python3 scripts/tests/test-reducer-contention-events.py",

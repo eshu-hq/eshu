@@ -11,10 +11,9 @@ import (
 // ecsRunningTaskResourceTypes and lambdaFunctionResourceTypes are the closed,
 // bounded resource_type gates for the running-image CloudResource node-prop
 // enrichment (issue #5450). Each set carries two aliases deliberately: the
-// literal short form the golden-corpus awscloud cassette
-// (testdata/cassettes/awscloud/supply-chain-demo.json) and issue #5450 itself
-// name ("ecs.task" / "lambda.function"), and the AWS satellite's canonical
-// resource_type tokens ("aws_ecs_task" / "aws_lambda_function"). The reducer
+// literal short form issue #5450 names ("ecs.task" / "lambda.function"), and
+// the AWS satellite's canonical resource_type tokens ("aws_ecs_task" /
+// "aws_lambda_function"). The reducer
 // package does not import collector packages (package-boundary rule), so the
 // constants are kept here as literals; gating on both aliases
 // keeps the enrichment correct for real production resource_type values AND

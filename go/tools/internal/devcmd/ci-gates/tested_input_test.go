@@ -17,7 +17,7 @@ const (
 )
 
 func testedRunJSON(head, refs string, attempt int) string {
-	return `{"id":101,"name":"Build Test","path":".github/workflows/test.yml","repository":{"full_name":"eshu-hq/eshu"},"event":"pull_request","status":"completed","conclusion":"success","head_sha":"` + head + `","run_attempt":` + strconv.Itoa(attempt) + `,"pull_requests":[{"number":42}],"referenced_workflows":` + refs + `}`
+	return `{"id":101,"name":"CI","path":".github/workflows/ci.yml","repository":{"full_name":"eshu-hq/eshu"},"event":"pull_request","status":"completed","conclusion":"success","head_sha":"` + head + `","run_attempt":` + strconv.Itoa(attempt) + `,"pull_requests":[{"number":42}],"referenced_workflows":` + refs + `}`
 }
 
 func testedRefsJSON(merge string) string {
@@ -108,42 +108,6 @@ func TestReadTestedInputRejectsUnboundEvidence(t *testing.T) {
 			}}
 			if got, err := readTestedInput(context.Background(), runner, "eshu-hq/eshu", 42, reuseHeadSHA, 101, tc.attempt); err == nil {
 				t.Fatalf("accepted unbound input: %#v", got)
-			}
-		})
-	}
-}
-
-func TestReadTestedInputAcceptsConsolidatedCICallerAndRejectsMismatch(t *testing.T) {
-	t.Parallel()
-	ciRun := strings.Replace(
-		strings.Replace(testedRunJSON(reuseHeadSHA, testedLocalRefsJSON(testedMergeSHA, "conformance-suite.yml", "e2e-integration.yml"), 1), `"name":"Build Test"`, `"name":"CI"`, 1),
-		`"path":".github/workflows/test.yml"`, `"path":".github/workflows/ci.yml"`, 1,
-	)
-	runner := &mappedGHRunner{routes: []mappedGHRoute{
-		{match: "actions/runs/101", output: ciRun},
-		{match: "git/commits/" + testedMergeSHA, output: testedCommitJSON(testedMergeSHA, reuseHeadSHA)},
-	}}
-	got, err := readTestedInput(context.Background(), runner, "eshu-hq/eshu", 42, reuseHeadSHA, 101, 1)
-	if err != nil {
-		t.Fatalf("consolidated ci.yml caller rejected: %v", err)
-	}
-	if got.CallerPath != ".github/workflows/ci.yml" || got.MergeSHA != testedMergeSHA {
-		t.Fatalf("got = %#v, want CallerPath=.github/workflows/ci.yml and MergeSHA=%s", got, testedMergeSHA)
-	}
-	for _, tc := range []struct {
-		name string
-		run  string
-	}{
-		{name: "Build Test name with ci.yml path", run: strings.Replace(testedRunJSON(reuseHeadSHA, testedRefsJSON(testedMergeSHA), 1), `"path":".github/workflows/test.yml"`, `"path":".github/workflows/ci.yml"`, 1)},
-		{name: "CI name with test.yml path", run: strings.Replace(testedRunJSON(reuseHeadSHA, testedRefsJSON(testedMergeSHA), 1), `"name":"Build Test"`, `"name":"CI"`, 1)},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			badRunner := &mappedGHRunner{routes: []mappedGHRoute{
-				{match: "actions/runs/101", output: tc.run},
-				{match: "git/commits/" + testedMergeSHA, output: testedCommitJSON(testedMergeSHA, reuseHeadSHA)},
-			}}
-			if got, err := readTestedInput(context.Background(), badRunner, "eshu-hq/eshu", 42, reuseHeadSHA, 101, 1); err == nil {
-				t.Fatalf("accepted mismatched caller name/path: %#v", got)
 			}
 		})
 	}

@@ -1,5 +1,26 @@
 version: v1
 gates:
+  - id: e2e-tests
+    name: End-to-end fixture manifest verification
+    category: exactness
+    layer: contract
+    purpose: "Verifies the digest-pinned end-to-end corpus manifest and runs eshu-e2e unit tests with race detection."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "go/tools/cmd/eshu-e2e/**"
+      - "go/tools/internal/e2e/**"
+      - "testdata/e2e/**"
+      - "scripts/ci/go-mod-download-retry.sh"
+      - ".github/workflows/e2e-integration.yml"
+    local:
+      command: "cd go/tools && go test -race ./cmd/eshu-e2e/... ./internal/e2e/... -count=1 && go run ./cmd/eshu-e2e -verify-corpus-only"
+      pre_push: deferred
+      pre_push_reason: "runs in e2e-integration.yml on every PR and in make prove locally"
+    ci:
+      workflow: e2e-integration.yml
+      job: "Verify E2E fixture manifest"
+    requirements: [go]
   - id: parserfixture-tests
     name: Parser Fixture Replay Tests
     category: exactness
@@ -14,43 +35,11 @@ gates:
       command: "cd go/tools && go test ./internal/replay/parserfixture/... -count=1"
       test_command: ""
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: "go-race-complete"
     requirements:
       - go
     ci_only_reason: ""
-
-  - id: e2e-tests
-    name: End-to-end tests (Docker stack)
-    category: exactness
-    layer: truth
-    purpose: "Boots the full Docker service stack and checks the whole system produces the right end-to-end results."
-    tier: ci-heavy
-    blocking: true
-    triggers:
-      - "go/**"
-      - "scripts/verify/backend-conformance-live.sh"
-      - "scripts/verify/live-tests-ledger.py"
-      - "specs/live-tests.v1.yaml"
-      - "specs/ci/live-tests.d/**"
-      - "scripts/ci/go-mod-download-retry.sh"
-      - "scripts/ci/compose.sh"
-      - "scripts/lib/common/ci-image-compose.sh"
-      - "scripts/lib/ci_image_compose.py"
-      - "specs/ci/images.v1.json"
-      - "scripts/lib/ci_image_compose_signature.py"
-      - "scripts/generate/parser-admission-doc.sh"
-      - "scripts/tests/test-generate-parser-admission-doc.sh"
-    ci:
-      workflow: e2e-tests.yml
-      job: "test"
-      check_names:
-        - "test (neo4j)"
-    requirements:
-      - go
-      - docker
-      - postgres
-    ci_only_reason: "requires Docker Compose service stack"
 
   - id: trivy-image
     name: Trivy image scan (GHCR)
@@ -65,7 +54,7 @@ gates:
       - "go/**"
       - "Dockerfile"
     ci:
-      workflow: security-scan.yml
+      workflow: security.yml
       job: "Trivy image scan"
     requirements:
       - credentials
@@ -81,12 +70,12 @@ gates:
     triggers:
       - "Dockerfile"
       - ".dockerignore"
+      - ".github/workflows/ci.yml"
       - ".github/workflows/docker-publish.yml"
-      - ".github/workflows/docker-publish-pr.yml"
       - "scripts/ci/select-docker-publish-lanes.sh"
     ci:
-      workflow: docker-publish-pr.yml
-      job: "build-image"
+      workflow: ci.yml
+      job: pr-build-image
     requirements:
       - docker
     ci_only_reason: "requires hosted Docker Buildx; runs in the read-only PR workflow with push disabled"
@@ -101,14 +90,14 @@ gates:
     triggers:
       - "Dockerfile"
       - ".dockerignore"
+      - ".github/workflows/ci.yml"
       - ".github/workflows/docker-publish.yml"
-      - ".github/workflows/docker-publish-pr.yml"
       - "scripts/ci/select-docker-publish-lanes.sh"
       - "scripts/ci/build-reproducibility-image.sh"
       - "specs/ci/images.v1.json"
     ci:
-      workflow: docker-publish-pr.yml
-      job: "verify-reproducibility"
+      workflow: ci.yml
+      job: pr-verify-reproducibility
     requirements:
       - docker
     ci_only_reason: "requires two clean hosted Docker Buildx builds"
@@ -191,7 +180,9 @@ gates:
     triggers:
       - "Dockerfile"
       - ".github/workflows/docker-publish.yml"
-      - ".github/workflows/docker-publish-pr.yml"
+      - "scripts/ci/build-reproducibility-image.sh"
+      - "scripts/verify/runtime-image-tools.sh"
+      - "scripts/tests/test-verify-runtime-image-tools.sh"
       - "scripts/ci/select-docker-publish-lanes.sh"
       - "scripts/ci/go-install-retry.sh"
       - "scripts/verify/scanner-digest-pins.sh"
@@ -204,11 +195,56 @@ gates:
       - "go/internal/collector/scannercomponent/manifest.go"
       - "go/internal/collector/scannercomponent/manifest_test.go"
       - "go/internal/collector/scannercomponent/**"
+      - ".github/workflows/ci.yml"
     local:
       command: "bash scripts/tests/test-verify-scanner-digest-pins.sh && bash scripts/tests/test-check-scanner-freshness.sh"
       pre_push: floor
     ci:
-      workflow: docker-publish-pr.yml
+      workflow: ci.yml
       job: "verify-scanner-digest-pins"
     requirements: []
     ci_only_reason: ""
+
+  - id: release-binary-build
+    name: Release binary cross-platform build and publish
+    category: build
+    layer: secondary
+    purpose: "Builds cross-platform release binaries and creates GitHub Releases on version tags."
+    tier: ci-heavy
+    blocking: false
+    triggers:
+      - "go/cmd/**"
+      - "go/go.mod"
+      - "go/go.sum"
+      - ".github/workflows/ci.yml"
+    ci_only_reason: "cross-platform release build matrix runs in CI"
+    ci:
+      workflow: ci.yml
+      job: "Create Release"
+      check_names:
+        - "Detect Go build changes"
+        - "build"
+        - "Create Release"
+    requirements: [go]
+
+  - id: docker-image-reproducibility-main
+    name: Docker image reproducibility check (main push)
+    category: security
+    layer: secondary
+    purpose: "Verifies published container image reproducibility on main pushes and releases."
+    tier: ci-heavy
+    blocking: false
+    triggers:
+      - "Dockerfile"
+      - ".github/workflows/docker-publish.yml"
+      - "scripts/ci/build-reproducibility-image.sh"
+      - "scripts/verify/runtime-image-tools.sh"
+      - "scripts/tests/test-verify-runtime-image-tools.sh"
+    ci_only_reason: "verifies published registry digest on main/release push"
+    ci:
+      workflow: docker-publish.yml
+      job: "verify-reproducibility"
+      check_names:
+        - "changes"
+        - "verify-reproducibility"
+    requirements: [docker]

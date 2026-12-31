@@ -9,7 +9,7 @@ parsed by the gate and must remain present.
 ## Version pin
 
 The config is pinned to golangci-lint v2.13.0 — the exact version
-`.github/workflows/test.yml` installs via
+`.github/workflows/ci.yml` installs via
 `scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.0`
 (a `go install` that retries transient Go proxy failures).
 The custom Go plugins in `tools/golangci-lint-filelength/` and
@@ -84,7 +84,7 @@ proof through the real binary.
   (Makefile, README, source, tests)
 - `tools/golangci-lint-eshu/` — the #12384 clock/nolint/exhaustiveness
   analyzers (Makefile, README, baselines, analysistest fixtures)
-- `.github/workflows/test.yml` — the CI step that builds the plugin
+- `.github/workflows/ci.yml` — the CI step that builds the plugin
   and runs `golangci-lint run ./...`
 - [Performance Evidence Gate](../testing/performance-evidence-gate.md) —
   the evidence markers required on hot-path changes

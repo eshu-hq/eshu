@@ -237,10 +237,10 @@ offline replay validation before merge.
 
 ### Committed Recordings
 
-`testdata/cassettes/awscloud/recorded-pseudonymized.json` is a real
+`testdata/e2e/fixture-manifest.json` is a real
 `collector-aws-cloud -mode=record` capture of one account and region: 14
 services, 517 facts, recorded through record-mode pseudonymization. It is
-not replayed by the B-7 gate, which reads `supply-chain-demo.json`. It exists
+not replayed by the B-7 gate, which reads `testdata/e2e/fixture-manifest.json`. It exists
 to give replay, conformance and cardinality work input at realistic scale.
 EC2, IAM and ECR were left out to stay under the repository's 1 MB file
 limit.

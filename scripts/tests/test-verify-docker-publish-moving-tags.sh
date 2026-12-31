@@ -11,7 +11,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
 publish=".github/workflows/docker-publish.yml"
-scan=".github/workflows/security-scan.yml"
+scan=".github/workflows/security.yml"
 promote="scripts/ci/promote-moving-tags.sh"
 resolver="scripts/ci/resolve-image-scan-ref.sh"
 

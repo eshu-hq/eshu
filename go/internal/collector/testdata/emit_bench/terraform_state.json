@@ -1,0 +1,38 @@
+{
+  "collector": "terraform_state",
+  "schema_version": "1",
+  "scopes": [
+    {
+      "scope_id": "state_snapshot:s3:emit-bench",
+      "source_system": "terraform_state",
+      "scope_kind": "state_snapshot",
+      "collector_kind": "terraform_state",
+      "partition_key": "state_snapshot:s3:emit-bench",
+      "metadata": {
+        "backend_kind": "s3"
+      },
+      "generation_id": "emit-bench-tfstate-gen1",
+      "observed_at": "2026-06-25T00:00:00Z",
+      "trigger_kind": "snapshot",
+      "facts": [
+        {
+          "fact_kind": "terraform_state_snapshot",
+          "stable_fact_key": "terraform_state_snapshot:emit-bench",
+          "schema_version": "1.0.0",
+          "collector_kind": "terraform_state",
+          "fencing_token": 1,
+          "source_confidence": "observed",
+          "payload": {
+            "format_version": "1.9",
+            "terraform_version": "1.9.8",
+            "serial": 1,
+            "lineage": "emit-bench-lineage",
+            "backend_kind": "s3",
+            "locator_hash": "0000000000000000000000000000000000000000000000000000000000000001",
+            "source_size_bytes": 1024
+          }
+        }
+      ]
+    }
+  ]
+}

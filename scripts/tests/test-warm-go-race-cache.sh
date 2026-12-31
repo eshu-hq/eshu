@@ -148,6 +148,7 @@ if test_key != warm_key:
     raise SystemExit(f"gobuildrace key drift: test.yml={test_key!r} warm={warm_key!r}")
 
 warm_job = warm_yml.split("  warm-go-race-cache:", 1)[1] if "  warm-go-race-cache:" in warm_yml else warm_yml
+warm_job = re.split(r"\n  [a-z0-9-]+:", warm_job, maxsplit=1)[0]
 warm_gocache = extract_single(warm_job, r"GOCACHE:\s*([^},\s]+)", "maintenance-scheduled.yml warm job GOCACHE")
 if warm_gocache != "/tmp/eshu-ci/go-build":
     raise SystemExit(f"unexpected GOCACHE in warmer: {warm_gocache!r}")
@@ -156,8 +157,8 @@ if "GOCACHE: /tmp/eshu-ci/go-build" not in test_yml:
 ' "$1" "$2"
 }
 
-test_wf="${repo_root}/.github/workflows/test.yml"
-warm_wf="${repo_root}/.github/workflows/maintenance-scheduled.yml"
+test_wf="${repo_root}/.github/workflows/ci.yml"
+warm_wf="${repo_root}/.github/workflows/maintenance.yml"
 if check_parity "${test_wf}" "${warm_wf}"; then
 	ok "maintenance-scheduled.yml warm job matches test.yml CGO_CFLAGS, GOCACHE, and gobuildrace key"
 else

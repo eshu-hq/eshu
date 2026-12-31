@@ -1,0 +1,2582 @@
+# Consolidated live PostgreSQL and concurrency lanes:
+#   - live-postgres-migrations: blocking five-test migration fixture on PR
+#     (workflow_call) and main push (formerly Live PostgreSQL Migrations)
+#   - hermetic / readiness-plan / live-postgres-readiness-shards /
+#     live-postgres-readiness: nightly 02:15 UTC readiness proofs
+#   - scheduled-*: daily 04:35 UTC sharded live proofs, also per-PR for
+#     enrolled proofs
+#   - calibration-*: manual-only fixed 8-shard calibration, not a gate
+#   - contention-gate*: nightly 02:45 UTC real-Postgres contention proofs
+#     (TestReducerContentionPostgresProofsRunInTheReducerContentionGate and
+#     TestSupplyChainImpactLiveProofsRunInTheReducerContentionGate guard enrollment)
+name: Postgres and Concurrency
+on:
+  workflow_call:
+    inputs:
+      plan_jobs:
+        required: true
+        type: string
+      plan_gates:
+        required: true
+        type: string
+      plan_mode:
+        required: true
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - 'go/internal/storage/postgres/**'
+      - 'go/go.mod'
+      - 'go/go.sum'
+      - 'specs/live-tests.v1.yaml'
+      - 'specs/ci/live-tests.d/**'
+      - 'specs/ci-gates.v1.yaml'
+      - 'specs/ci/gates.d/**'
+      - 'scripts/lib/live_postgres_migrations.py'
+      - 'scripts/lib/live_tests_registry.py'
+      - 'scripts/ci/go-mod-download-retry.sh'
+      - 'scripts/ci/install-apt-packages.sh'
+      - 'scripts/run/live-postgres-migrations.sh'
+      - 'scripts/tests/test-live-postgres-migrations.py'
+      - 'scripts/tests/test-run-live-postgres-migrations.sh'
+      - 'scripts/tests/testdata/live-postgres-migrations-fake-docker.sh'
+      - 'scripts/tests/testdata/live-postgres-migrations-fake-go.sh'
+      - '.github/workflows/postgres-and-concurrency.yml'
+      - '.github/workflows/ci.yml'
+  schedule:
+    - cron: '15 2 * * *'
+    - cron: '45 2 * * *'
+    - cron: '35 4 * * *'
+    - cron: '20 5 * * *'
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Live PostgreSQL suite to run
+        required: false
+        default: "all"
+        type: choice
+        options:
+          - all
+          - migrations
+          - readiness
+          - scheduled
+          - calibration
+permissions:
+  contents: read
+# Workflow-level concurrency intentionally serializes scheduled crons on main
+# (cancel-in-progress is false on non-PR events).
+concurrency:
+  group: live-postgres-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
+# bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/common/cgo-cflags.sh.
+env:
+  CGO_CFLAGS: "-O2 -g -std=gnu17"
+  ESHU_CI_IMAGES: "1"
+  POSTGRES_IMAGE: ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+  NEO4J_IMAGE: ghcr.io/eshu-hq/ci-neo4j-community@sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f
+  ESHU_XX_IMAGE: ghcr.io/eshu-hq/ci-mirror-xx@sha256:0c6a569797744e45955f39d4f7538ac344bfb7ebf0a54006a0a4297b153ccf0f
+  ESHU_GO_IMAGE: ghcr.io/eshu-hq/ci-mirror-golang@sha256:e48d0fb2a2d1aa6959b08cc4424ac6ec0f166af3812b6beec13b56dfc401c674
+  ESHU_ALPINE_IMAGE: ghcr.io/eshu-hq/ci-mirror-alpine@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+  ESHU_LIVE_POSTGRES_IMAGE: ghcr.io/eshu-hq/ci-postgres-bookworm@sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c
+jobs:
+  changes:
+    if: ${{ github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'changes') }}
+    name: Detect live Postgres changes
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      migrations: ${{ steps.filter.outputs.migrations }}
+      scheduled: ${{ steps.filter.outputs.scheduled }}
+    steps:
+      - name: Checkout repository
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Filter changed paths
+        id: filter
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: 'some'
+          filters: |
+            migrations:
+              - 'go/internal/storage/postgres/**'
+              - 'go/go.mod'
+              - 'go/go.sum'
+              - 'specs/live-tests.v1.yaml'
+              - 'specs/ci/live-tests.d/**'
+              - 'specs/ci-gates.v1.yaml'
+              - 'specs/ci/gates.d/**'
+              - 'scripts/lib/live_postgres_migrations.py'
+              - 'scripts/lib/live_tests_registry.py'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - 'scripts/ci/install-apt-packages.sh'
+              - 'scripts/run/live-postgres-migrations.sh'
+              - 'scripts/tests/test-live-postgres-migrations.py'
+              - 'scripts/tests/test-run-live-postgres-migrations.sh'
+              - 'scripts/tests/testdata/live-postgres-migrations-fake-docker.sh'
+              - 'scripts/tests/testdata/live-postgres-migrations-fake-go.sh'
+              - '.github/workflows/postgres-and-concurrency.yml'
+              - '.github/workflows/ci.yml'
+              - 'specs/ci/pr-workflows.d/postgres-and-concurrency.yml'
+            scheduled:
+              - 'specs/ci/pr-workflows.d/postgres-and-concurrency.yml'
+              - '.github/actions/postgres-scheduled-bulk/action.yml'
+              - '.github/actions/postgres-scheduled-readiness/action.yml'
+              - '.github/actions/postgres-scheduled-storage/action.yml'
+              - '.github/workflows/postgres-and-concurrency.yml'
+              - 'go/go.mod'
+              - 'go/go.sum'
+              - 'go/internal/app/reducer/graph/orphan_sweep_wiring.go'
+              - 'go/internal/app/reducer/maintenance/package_manifest_backfill.go'
+              - 'go/internal/app/reducer/maintenance/package_manifest_backfill_cancel_live_test.go'
+              - 'go/internal/collector/extensionhost/awscarry/*.go'
+              - 'go/internal/reducer/container/image/identity/*.go'
+              - 'go/internal/reducer/container/image/identity/cutover_cache_postgres_live_test.go'
+              - 'go/internal/reducer/container/image/identity/cutover_postgres_live_test.go'
+              - 'go/internal/reducer/container/image/identity/held_cutover_postgres_live_test.go'
+              - 'go/internal/reducer/container/image/identity/unmapped_config_postgres_live_test.go'
+              - 'go/internal/reducer/container/image/identity/writer_atomic_multichunk_postgres_live_test.go'
+              - 'go/internal/reducer/container/image/identity/writer_atomic_postgres_live_test.go'
+              - 'go/internal/reducer/container/image/identity/writer_deadlock_postgres_live_test.go'
+              - 'go/internal/reducer/container/image/identity/writer_postgres_live_test.go'
+              - 'go/internal/reducer/facts/load/candidate_probe.go'
+              - 'go/internal/reducer/facts/load/loader.go'
+              - 'go/internal/reducer/maintenance/backstop/*.go'
+              - 'go/internal/reducer/retirement/graphadapter/*.go'
+              - 'go/internal/reducer/retirement/plan.go'
+              - 'go/internal/reducer/retirement/runner/*.go'
+              - 'go/internal/reducer/supplychain/core/scanner_analysis_load.go'
+              - 'go/internal/reducer/workload/cross/repo/*.go'
+              - 'go/internal/runtime/freshness/aws/*.go'
+              - 'go/internal/runtime/schedule/*.go'
+              - 'go/internal/storage/postgres/*fixture*test.go'
+              - 'go/internal/storage/postgres/ack_supersession_assertions_test.go'
+              - 'go/internal/storage/postgres/activation/*.go'
+              - 'go/internal/storage/postgres/active_fact_reads.go'
+              - 'go/internal/storage/postgres/active_generation_index_bench_live_test.go'
+              - 'go/internal/storage/postgres/active_work_qa_shape_proof_test.go'
+              - 'go/internal/storage/postgres/adapters_locked_write_batch.go'
+              - 'go/internal/storage/postgres/alert_reconciliation_keyed_live_test.go'
+              - 'go/internal/storage/postgres/anchor_trgm_fastupdate_live_test.go'
+              - 'go/internal/storage/postgres/argocd_scope_index_live_test.go'
+              - 'go/internal/storage/postgres/aws/cloud/*.go'
+              - 'go/internal/storage/postgres/aws/cloud/store_live_test.go'
+              - 'go/internal/storage/postgres/aws/drift/*.go'
+              - 'go/internal/storage/postgres/aws_cloud_runtime_drift_regional_scopes_live_test.go'
+              - 'go/internal/storage/postgres/backend_uid_resolver_live_test.go'
+              - 'go/internal/storage/postgres/backfill/argocd_scope_index*.go'
+              - 'go/internal/storage/postgres/backfill/targeted/*.go'
+              - 'go/internal/storage/postgres/catalog_rollup_fact_kind_capture_live_helpers_test.go'
+              - 'go/internal/storage/postgres/catalog_rollup_fact_kind_capture_live_test.go'
+              - 'go/internal/storage/postgres/client_loss_blackhole_linux_test.go'
+              - 'go/internal/storage/postgres/client_loss_lock_release_live_test.go'
+              - 'go/internal/storage/postgres/cloud/dns/*.go'
+              - 'go/internal/storage/postgres/cloud/dns/store_live_test.go'
+              - 'go/internal/storage/postgres/cloud/drift/multi_cloud_runtime_evidence_sql.go'
+              - 'go/internal/storage/postgres/cloud/drift/overlay_backend_canonical_live_test.go'
+              - 'go/internal/storage/postgres/cloud/drift/repo_reopen_pending_live_test.go'
+              - 'go/internal/storage/postgres/cloud/drift/repo_reopen_trigger_live_test.go'
+              - 'go/internal/storage/postgres/cloud/drift/repo_reopen_trigger_perf_live_helpers_test.go'
+              - 'go/internal/storage/postgres/cloud/evidence/inventory_identity_decode.go'
+              - 'go/internal/storage/postgres/cloud/evidence/inventory_sql.go'
+              - 'go/internal/storage/postgres/cloud/evidence/inventory_tfstate_origins_live_helpers_test.go'
+              - 'go/internal/storage/postgres/cloud/evidence/inventory_tfstate_origins_live_test.go'
+              - 'go/internal/storage/postgres/cloudflare/*.go'
+              - 'go/internal/storage/postgres/cloudflare/store_live_test.go'
+              - 'go/internal/storage/postgres/cloudposture/*.go'
+              - 'go/internal/storage/postgres/cloudposture/posture_exposure_contention_live_test.go'
+              - 'go/internal/storage/postgres/cloudposture/posture_exposure_live_test.go'
+              - 'go/internal/storage/postgres/cloudposture/posture_exposure_plan_live_test.go'
+              - 'go/internal/storage/postgres/cloudposture/store_live_test.go'
+              - 'go/internal/storage/postgres/code/reachability/loader_domain_tip_live_test.go'
+              - 'go/internal/storage/postgres/code/reachability/loader_domain_tip_plan_live_test.go'
+              - 'go/internal/storage/postgres/code/reachability/store_route_liveness_live_test.go'
+              - 'go/internal/storage/postgres/code/valueflow/python_reachability_fold.go'
+              - 'go/internal/storage/postgres/container_image_identity_ack_batch_exactness_live_test.go'
+              - 'go/internal/storage/postgres/container_image_identity_ack_capability_live_test.go'
+              - 'go/internal/storage/postgres/container_image_identity_claim_trigger_live_test.go'
+              - 'go/internal/storage/postgres/container_image_identity_cutover_row_guard_live_test.go'
+              - 'go/internal/storage/postgres/container_image_identity_failure_fencing_live_test.go'
+              - 'go/internal/storage/postgres/container_image_identity_legacy_cleanup_live_test.go'
+              - 'go/internal/storage/postgres/container_image_identity_support_facts_index_anchored_live_test.go'
+              - 'go/internal/storage/postgres/container_image_identity_support_snapshot_cutover_postgres_live_test.go'
+              - 'go/internal/storage/postgres/content_file_secret_lines_live_test.go'
+              - 'go/internal/storage/postgres/content_file_secret_lines_policy_live_test.go'
+              - 'go/internal/storage/postgres/content_file_secret_lines_policy_writers_live_test.go'
+              - 'go/internal/storage/postgres/cross_scope_completion_ack_atomic_postgres_live_test.go'
+              - 'go/internal/storage/postgres/cross_scope_completion_ack_horizon_postgres_live_test.go'
+              - 'go/internal/storage/postgres/cross_scope_completion_concurrency_postgres_live_test.go'
+              - 'go/internal/storage/postgres/cross_scope_completion_index_lifecycle_postgres_live_test.go'
+              - 'go/internal/storage/postgres/cross_scope_completion_postgres_live_test.go'
+              - 'go/internal/storage/postgres/cross_scope_completion_queue_lifecycle_live_test.go'
+              - 'go/internal/storage/postgres/cross_scope_completion_snapshot_postgres_live_test.go'
+              - 'go/internal/storage/postgres/cross_scope_completion_superseded_null_hash_11987_live_test.go'
+              - 'go/internal/storage/postgres/cross_scope_completion_upgrade_postgres_live_test.go'
+              - 'go/internal/storage/postgres/cross_scope_completion_workflow_image_postgres_live_test.go'
+              - 'go/internal/storage/postgres/crossplane/ledger_live_test.go'
+              - 'go/internal/storage/postgres/crossplane/query_plan_live_test.go'
+              - 'go/internal/storage/postgres/crossplane/satisfied_by_redrive_behavior_live_test.go'
+              - 'go/internal/storage/postgres/crossplane/satisfied_by_redrive_catchup_live_test.go'
+              - 'go/internal/storage/postgres/crossplane/satisfied_by_redrive_live_test.go'
+              - 'go/internal/storage/postgres/crossplane/testdata/**'
+              - 'go/internal/storage/postgres/deadclient/*.go'
+              - 'go/internal/storage/postgres/deferred_facts_hoist_compare_test.go'
+              - 'go/internal/storage/postgres/delta_union_overcap_live_test.go'
+              - 'go/internal/storage/postgres/domain_readiness_gates_contention_live_test.go'
+              - 'go/internal/storage/postgres/domain_readiness_gates_live_test.go'
+              - 'go/internal/storage/postgres/drain_backstop_ci_domain_family_live_test.go'
+              - 'go/internal/storage/postgres/fact_domain_family_sql_live_test.go'
+              - 'go/internal/storage/postgres/fact_domain_family_writers_live_test.go'
+              - 'go/internal/storage/postgres/fact_records_core_reader_pruning_live_test.go'
+              - 'go/internal/storage/postgres/fact_records_domain_family_unique_idx_live_test.go'
+              - 'go/internal/storage/postgres/fact_records_hygiene_11937_part1b_live_test.go'
+              - 'go/internal/storage/postgres/fact_records_keyset_index_live_test.go'
+              - 'go/internal/storage/postgres/fact_records_stop_write_backfill_live_helpers_test.go'
+              - 'go/internal/storage/postgres/fact_records_stop_write_backfill_live_test.go'
+              - 'go/internal/storage/postgres/facts/active/*.go'
+              - 'go/internal/storage/postgres/facts/active/security_alert_reconciliation.go'
+              - 'go/internal/storage/postgres/facts/carry/*.go'
+              - 'go/internal/storage/postgres/facts/impact/file_repo_id_live_test.go'
+              - 'go/internal/storage/postgres/facts/impact/repo_scope_probe_live_test.go'
+              - 'go/internal/storage/postgres/facts/keys/security_alert_reconciliation.go'
+              - 'go/internal/storage/postgres/facts/overlay/*.go'
+              - 'go/internal/storage/postgres/facts/ssmhost/*.go'
+              - 'go/internal/storage/postgres/facts/ssmhost/last_capture_live_test.go'
+              - 'go/internal/storage/postgres/facts/ssmhost/loader_live_test.go'
+              - 'go/internal/storage/postgres/failure_text_bound_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/*.go'
+              - 'go/internal/storage/postgres/freshness/links/changed_since_11937_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/fence_breach_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/fence_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/journal_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/journal_sweeper_lock_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/link_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/lock_timeout_cost_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/lock_timeout_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/lockclass_scan_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/plan_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/plan_stats_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/poison_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/prior_fence_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/prior_plan_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/prior_wait_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/rekey_timing_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/relationship_retention_lockclass_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/retention_bound_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/retention_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/retention_plan_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/retention_race_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/retention_timing_clone_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/retention_timing_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/scale_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/scale_proof_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/stale_stats_live_test.go'
+              - 'go/internal/storage/postgres/freshness/links/testdata/7127-ledger-retention-timing.sh'
+              - 'go/internal/storage/postgres/freshness/links/testdata/7127-link-writer-fixture.sql'
+              - 'go/internal/storage/postgres/freshness/links/testdata/7127-link-writer-scale.py'
+              - 'go/internal/storage/postgres/gcp/iam/readmodel/*.go'
+              - 'go/internal/storage/postgres/gcp/iam/readmodel/plans_live_test.go'
+              - 'go/internal/storage/postgres/gcp/iam/readmodel/store_live_test.go'
+              - 'go/internal/storage/postgres/generation_pair_facts.go'
+              - 'go/internal/storage/postgres/generation_pair_facts_live_test.go'
+              - 'go/internal/storage/postgres/generation_pair_wiring_live_test.go'
+              - 'go/internal/storage/postgres/generation_retention*.go'
+              - 'go/internal/storage/postgres/generation_transitions_live_test.go'
+              - 'go/internal/storage/postgres/generation_warning_readback_live_test.go'
+              - 'go/internal/storage/postgres/identity/*.go'
+              - 'go/internal/storage/postgres/identity_epoch_scope_gen_index_live_test.go'
+              - 'go/internal/storage/postgres/identity_epoch_snapshot_live_test.go'
+              - 'go/internal/storage/postgres/impact_supports_reader_pr_live_test.go'
+              - 'go/internal/storage/postgres/infra/inventory/derive_bench_live_test.go'
+              - 'go/internal/storage/postgres/infra/inventory/derive_live_test.go'
+              - 'go/internal/storage/postgres/infra/inventory/fence_invariant_live_test.go'
+              - 'go/internal/storage/postgres/infra/inventory/fence_live_test.go'
+              - 'go/internal/storage/postgres/infra/inventory/fence_race_live_test.go'
+              - 'go/internal/storage/postgres/infra/inventory/fence_repair_live_test.go'
+              - 'go/internal/storage/postgres/infra/inventory/fence_session_live_test.go'
+              - 'go/internal/storage/postgres/infra/inventory/fence_shapes_live_test.go'
+              - 'go/internal/storage/postgres/infra/inventory/fence_state_live_test.go'
+              - 'go/internal/storage/postgres/infra/inventory/reader_live_test.go'
+              - 'go/internal/storage/postgres/infra/inventory/reconcile_claim_live_test.go'
+              - 'go/internal/storage/postgres/infra/inventory/reconcile_cursor_live_test.go'
+              - 'go/internal/storage/postgres/infra/inventory/reconcile_live_test.go'
+              - 'go/internal/storage/postgres/infra/inventory/reconcile_plan_live_test.go'
+              - 'go/internal/storage/postgres/infra/inventory/retention_live_test.go'
+              - 'go/internal/storage/postgres/infra/inventory/retention_lock_probe_live_test.go'
+              - 'go/internal/storage/postgres/infra/inventory/retention_orphan_plan_live_test.go'
+              - 'go/internal/storage/postgres/infra/inventory/testdata/**'
+              - 'go/internal/storage/postgres/ingestion/*.go'
+              - 'go/internal/storage/postgres/ingestion/activation/*.go'
+              - 'go/internal/storage/postgres/ingestion/advisory/*.go'
+              - 'go/internal/storage/postgres/ingestion/backfill_generation_guard_lifecycle_live_test.go'
+              - 'go/internal/storage/postgres/ingestion/backfill_generation_guard_reproject_live_test.go'
+              - 'go/internal/storage/postgres/ingestion/backfill_partition_integration_test.go'
+              - 'go/internal/storage/postgres/ingestion/backfill_partition_memo_argocd_signal_live_test.go'
+              - 'go/internal/storage/postgres/ingestion/backfill_partition_memo_integration_live_test.go'
+              - 'go/internal/storage/postgres/ingestion/backfill_partition_memo_proof_helpers_test.go'
+              - 'go/internal/storage/postgres/ingestion/backfill_span_attributes_test.go'
+              - 'go/internal/storage/postgres/ingestion/batch_concurrency_reopen_live_test.go'
+              - 'go/internal/storage/postgres/ingestion/correlation_reopen_cost_proof_test.go'
+              - 'go/internal/storage/postgres/ingestion/drift_catchup_lister_live_test.go'
+              - 'go/internal/storage/postgres/ingestion/generation_projected_commit_live_test.go'
+              - 'go/internal/storage/postgres/ingestion/partition_memo_gate_reopen_integration_test.go'
+              - 'go/internal/storage/postgres/ingestion/producer_activation_domain_family_live_test.go'
+              - 'go/internal/storage/postgres/ingestion/producer_activation_lock_order_live_test.go'
+              - 'go/internal/storage/postgres/ingestion/reachability_materializer_live_test.go'
+              - 'go/internal/storage/postgres/ingestion/reopen/*.go'
+              - 'go/internal/storage/postgres/instrumented_locked_write_batch.go'
+              - 'go/internal/storage/postgres/intents/absent_acceptance_drain_live_test.go'
+              - 'go/internal/storage/postgres/intents/lease.go'
+              - 'go/internal/storage/postgres/intents/refresh_fence_live_test.go'
+              - 'go/internal/storage/postgres/internal/pgshared/*.go'
+              - 'go/internal/storage/postgres/kubernetes/*.go'
+              - 'go/internal/storage/postgres/kubernetes/cross_scope_live_test.go'
+              - 'go/internal/storage/postgres/kubernetes/ownership_live_test.go'
+              - 'go/internal/storage/postgres/kubernetes/store_live_test.go'
+              - 'go/internal/storage/postgres/migration_529_drop_leases_and_triggers_live_test.go'
+              - 'go/internal/storage/postgres/migration_532_drop_obsolete_fact_indexes_live_test.go'
+              - 'go/internal/storage/postgres/migration_545_drop_retired_supply_chain_audit_and_supports_dirty_live_test.go'
+              - 'go/internal/storage/postgres/migrations/**'
+              - 'go/internal/storage/postgres/nvd_baseline_undrained_generation_index_live_test.go'
+              - 'go/internal/storage/postgres/observabilityassets/*.go'
+              - 'go/internal/storage/postgres/observabilityassets/store_live_test.go'
+              - 'go/internal/storage/postgres/observabilityassets/store_zero_refresh_live_test.go'
+              - 'go/internal/storage/postgres/ownedpackage/targets_domain_family_live_test.go'
+              - 'go/internal/storage/postgres/pagerdutyentities/*.go'
+              - 'go/internal/storage/postgres/pagerdutyentities/store_live_test.go'
+              - 'go/internal/storage/postgres/pagerdutyentities/store_zero_refresh_live_test.go'
+              - 'go/internal/storage/postgres/projector_queue_reopen_attempt_floor_live_test.go'
+              - 'go/internal/storage/postgres/projector_queue_reopen_claim_race_live_test.go'
+              - 'go/internal/storage/postgres/projector_queue_stale_holder_fence_live_test.go'
+              - 'go/internal/storage/postgres/provenance_edge_identity_upgrade_postgres_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/*.go'
+              - 'go/internal/storage/postgres/queue/projector/ack_journal_contention_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/ack_journal_cost_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/ack_journal_equivalence_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/ack_journal_fence_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/ack_journal_inversion_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/ack_journal_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/ack_journal_sweeper_retention_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/ack_superseded_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/admission_budget_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/claim_deadlock_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/claim_fence_lifecycle_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/claim_generation_chain_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/claim_lock_skip_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/claim_maintenance_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/claim_scope_chain_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/claim_scope_fence_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/claim_sorted_lock_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/claim_source_filter_concurrency_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/claim_source_filter_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/claim_supersedable_sweep_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/claim_superseded_generation_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/dead_letter_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/delta_baseline_concurrency_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/delta_baseline_edge_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/delta_baseline_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/delta_baseline_race_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/heartbeat_superseded_live_test.go'
+              - 'go/internal/storage/postgres/queue/projector/reclaim_evidence_live_test.go'
+              - 'go/internal/storage/postgres/queue/reducer/*.go'
+              - 'go/internal/storage/postgres/queue/reducer/ack_eligible_epq_postgres_live_test.go'
+              - 'go/internal/storage/postgres/queue/reducer/ack_fk_compatibility_postgres_live_test.go'
+              - 'go/internal/storage/postgres/queue/reducer/ack_lock_order_postgres_live_test.go'
+              - 'go/internal/storage/postgres/queue/reducer/aws_cloud_image_readiness_live_test.go'
+              - 'go/internal/storage/postgres/queue/reducer/batch_claim_deadlock_12143_live_test.go'
+              - 'go/internal/storage/postgres/queue/reducer/batch_defer_stale_payload_live_test.go'
+              - 'go/internal/storage/postgres/queue/reducer/claim_bench_live_test.go'
+              - 'go/internal/storage/postgres/queue/reducer/claim_stale_gate_11234_diff_live_test.go'
+              - 'go/internal/storage/postgres/queue/reducer/claim_stale_gate_11234_plan_live_test.go'
+              - 'go/internal/storage/postgres/queue/reducer/cross_scope_readiness_gate_coverage_test.go'
+              - 'go/internal/storage/postgres/queue/reducer/cross_scope_readiness_live_test.go'
+              - 'go/internal/storage/postgres/queue/reducer/domain_fairness_live_test.go'
+              - 'go/internal/storage/postgres/queue/reducer/failure_evidence_live_test.go'
+              - 'go/internal/storage/postgres/queue/reducer/minimal_claim_schema_test.go'
+              - 'go/internal/storage/postgres/queue/reducer/pre_activation_exits_live_test.go'
+              - 'go/internal/storage/postgres/queue/reducer/pre_activation_live_test.go'
+              - 'go/internal/storage/postgres/queue/reducer/reenqueue_live_test.go'
+              - 'go/internal/storage/postgres/queue/reducer/shared_edge_target_readiness_live_test.go'
+              - 'go/internal/storage/postgres/queue/reducer/supersede_readiness_live_test.go'
+              - 'go/internal/storage/postgres/queue/reducer/value_flow_refresh_ack_live_test.go'
+              - 'go/internal/storage/postgres/queue/reducer/zero_refresh_live_test.go'
+              - 'go/internal/storage/postgres/queue_observer_test.go'
+              - 'go/internal/storage/postgres/recovery_replay_superseded_live_test.go'
+              - 'go/internal/storage/postgres/relationship/backstop_lease_spy_test.go'
+              - 'go/internal/storage/postgres/relationship/backstop_live_test.go'
+              - 'go/internal/storage/postgres/relationship/backstop_store.go'
+              - 'go/internal/storage/postgres/relationship_family_binary_proof_helpers_test.go'
+              - 'go/internal/storage/postgres/relationship_family_binary_proof_inputs_test.go'
+              - 'go/internal/storage/postgres/relationship_family_binary_proof_manifest_test.go'
+              - 'go/internal/storage/postgres/relationship_family_binary_proof_test.go'
+              - 'go/internal/storage/postgres/relationship_family_odu_proof_helpers_test.go'
+              - 'go/internal/storage/postgres/relationship_reference_keys_cutover_live_test.go'
+              - 'go/internal/storage/postgres/relationship/completion_wake.go'
+              - 'go/internal/storage/postgres/relationship/store_completion_wake_retraction_live_test.go'
+              - 'go/internal/storage/postgres/repo_dependency_dead_letter_isolation_live_test.go'
+              - 'go/internal/storage/postgres/repository_freshness_resolve_plan_live_test.go'
+              - 'go/internal/storage/postgres/repository_freshness_sql.go'
+              - 'go/internal/storage/postgres/repository_retirement*.go'
+              - 'go/internal/storage/postgres/repository_retirements_fence_capture_live_test.go'
+              - 'go/internal/storage/postgres/repository_retirements_mark_race_live_test.go'
+              - 'go/internal/storage/postgres/retention/containerimage/publish_race_live_test.go'
+              - 'go/internal/storage/postgres/retention/containerimage/sweep_live_test.go'
+              - 'go/internal/storage/postgres/retention/generation/*.go'
+              - 'go/internal/storage/postgres/retention/generation/lease_live_test.go'
+              - 'go/internal/storage/postgres/retention/generation/pending_replay_live_test.go'
+              - 'go/internal/storage/postgres/retention/statements/*.go'
+              - 'go/internal/storage/postgres/retirement/*.go'
+              - 'go/internal/storage/postgres/retirement/barrier_live_test.go'
+              - 'go/internal/storage/postgres/retirement/graph_cursor_live_test.go'
+              - 'go/internal/storage/postgres/retirement/store/*.go'
+              - 'go/internal/storage/postgres/retirement/store_live_test.go'
+              - 'go/internal/storage/postgres/schema*.go'
+              - 'go/internal/storage/postgres/scope/completion/quiescence_live_test.go'
+              - 'go/internal/storage/postgres/scoped_latest_gen_lateral_live_test.go'
+              - 'go/internal/storage/postgres/search/bm25_partition_live_test.go'
+              - 'go/internal/storage/postgres/search/bm25_plan_stability_live_test.go'
+              - 'go/internal/storage/postgres/search/bm25_posting_plan_live_test.go'
+              - 'go/internal/storage/postgres/search/index/retention/*.go'
+              - 'go/internal/storage/postgres/search/index/retention/reindex_live_test.go'
+              - 'go/internal/storage/postgres/search/partition_contention_live_test.go'
+              - 'go/internal/storage/postgres/search/partition_live_test.go'
+              - 'go/internal/storage/postgres/secret/lines/batch_bytes_live_test.go'
+              - 'go/internal/storage/postgres/secret/lines/bulk_load_lock_live_test.go'
+              - 'go/internal/storage/postgres/secret/lines/contention_live_test.go'
+              - 'go/internal/storage/postgres/secret/lines/deferred_pool_live_test.go'
+              - 'go/internal/storage/postgres/secret/lines/finalize_live_test.go'
+              - 'go/internal/storage/postgres/secret/lines/gate_live_test.go'
+              - 'go/internal/storage/postgres/secret/lines/keymove_live_test.go'
+              - 'go/internal/storage/postgres/secret/lines/lock_session_live_test.go'
+              - 'go/internal/storage/postgres/secret/lines/lost_lock_live_test.go'
+              - 'go/internal/storage/postgres/secret/lines/repair_live_test.go'
+              - 'go/internal/storage/postgres/secret/trustchain/anchor_decode.go'
+              - 'go/internal/storage/postgres/secret/trustchain/evidence_loader.go'
+              - 'go/internal/storage/postgres/secret/trustchain/expansion_live_test.go'
+              - 'go/internal/storage/postgres/secret/trustchain/scale_explain_test.go'
+              - 'go/internal/storage/postgres/secret/trustchain/scale_live_test.go'
+              - 'go/internal/storage/postgres/secret/trustchain/scale_plan_test.go'
+              - 'go/internal/storage/postgres/secret/trustchain/scale_seed_test.go'
+              - 'go/internal/storage/postgres/security/alerts/reconciliation/*.go'
+              - 'go/internal/storage/postgres/security/alerts/reconciliation/store_live_test.go'
+              - 'go/internal/storage/postgres/serviceevidence/workload_candidate_precondition.go'
+              - 'go/internal/storage/postgres/serviceevidence/workload_candidate_precondition_corpus_test.go'
+              - 'go/internal/storage/postgres/serviceevidence/workload_candidate_precondition_live_test.go'
+              - 'go/internal/storage/postgres/shared_projection_lease_batch_exec_mode_live_test.go'
+              - 'go/internal/storage/postgres/shared_projection_lease_batch_live_test.go'
+              - 'go/internal/storage/postgres/shared_projection_lease_blocked_claim_expiry_proof_test.go'
+              - 'go/internal/storage/postgres/shared_projection_lease_count_fence_live_test.go'
+              - 'go/internal/storage/postgres/shared_projection_lease_heartbeat_proof_test.go'
+              - 'go/internal/storage/postgres/shared_projection_lease_release_queue_live_test.go'
+              - 'go/internal/storage/postgres/ssm_host_fact_envelopes_live_test.go'
+              - 'go/internal/storage/postgres/state_warning_index_live_test.go'
+              - 'go/internal/storage/postgres/status/store/*.go'
+              - 'go/internal/storage/postgres/status/store/status_active_work_plan_states_test.go'
+              - 'go/internal/storage/postgres/status/store/status_active_work_plan_test.go'
+              - 'go/internal/storage/postgres/supersede_prior_failure_fidelity_live_test.go'
+              - 'go/internal/storage/postgres/supersede_prior_failure_live_test.go'
+              - 'go/internal/storage/postgres/supply/chain/index/*.go'
+              - 'go/internal/storage/postgres/supply/chain/index/concurrency_live_test.go'
+              - 'go/internal/storage/postgres/supply/chain/index/cutover_bench_live_test.go'
+              - 'go/internal/storage/postgres/supply/chain/index/legacy_retract_live_test.go'
+              - 'go/internal/storage/postgres/supply/chain/index/parity_live_test.go'
+              - 'go/internal/storage/postgres/supply/evidence/*.go'
+              - 'go/internal/storage/postgres/supply/evidence/authorized_loader_engaged_live_test.go'
+              - 'go/internal/storage/postgres/supply/evidence/owner_scope_fill_live_test.go'
+              - 'go/internal/storage/postgres/supply/fanout/*.go'
+              - 'go/internal/storage/postgres/supply/fanout/asset_dirty_triggers_consumer_live_test.go'
+              - 'go/internal/storage/postgres/supply/fanout/asset_dirty_triggers_live_test.go'
+              - 'go/internal/storage/postgres/supply/fanout/supports_page.go'
+              - 'go/internal/storage/postgres/supply/readmodel/*.go'
+              - 'go/internal/storage/postgres/supply/readmodel/coverage_sweep_live_test.go'
+              - 'go/internal/storage/postgres/supply/readmodel/store_live_test.go'
+              - 'go/internal/storage/postgres/supply/winners/*.go'
+              - 'go/internal/storage/postgres/supply/winners/supply_chain_impact_fanout_holder_watermark_live_test.go'
+              - 'go/internal/storage/postgres/supply_chain_impact_winners_full_sweep_advisory_defer_live_test.go'
+              - 'go/internal/storage/postgres/terraform/catalog/*.go'
+              - 'go/internal/storage/postgres/terraform/catalog/store_live_test.go'
+              - 'go/internal/storage/postgres/testdata/**'
+              - 'go/internal/storage/postgres/testfixtures/deferred_partition.go'
+              - 'go/internal/storage/postgres/tfstate/backend_canonical.go'
+              - 'go/internal/storage/postgres/tfstate/backend_domain_family_live_test.go'
+              - 'go/internal/storage/postgres/tfstate/cross_stack_lookup.go'
+              - 'go/internal/storage/postgres/tfstate/cross_stack_lookup_helpers.go'
+              - 'go/internal/storage/postgres/tfstate/cross_stack_lookup_live_test.go'
+              - 'go/internal/storage/postgres/tfstate/cross_stack_lookup_producer_test.go'
+              - 'go/internal/storage/postgres/tfstate/cross_stack_lookup_sql.go'
+              - 'go/internal/storage/postgres/tfstate/cross_stack_remote_state.go'
+              - 'go/internal/storage/postgres/tfstate/cross_stack_remote_state_context.go'
+              - 'go/internal/storage/postgres/tfstate/cross_stack_remote_state_fallback.go'
+              - 'go/internal/storage/postgres/tfstate/cross_stack_remote_state_select.go'
+              - 'go/internal/storage/postgres/tfstate/drift_evidence.go'
+              - 'go/internal/storage/postgres/tfstate/drift_evidence_sql.go'
+              - 'go/internal/storage/postgres/tfstate/drift_nullable_snapshot_live_test.go'
+              - 'go/internal/storage/postgres/transient_carry_*harness_test.go'
+              - 'go/internal/storage/postgres/transient_carry_expiry_live_test.go'
+              - 'go/internal/storage/postgres/transient_carry_for_share_live_test.go'
+              - 'go/internal/storage/postgres/transient_carry_live_test.go'
+              - 'go/internal/storage/postgres/transient_carry_posture_live_test.go'
+              - 'go/internal/storage/postgres/transient_carry_relationship_live_test.go'
+              - 'go/internal/storage/postgres/transient_carry_ssm_host_live_test.go'
+              - 'go/internal/storage/postgres/value_flow_refresh_fanout_live_test.go'
+              - 'go/internal/storage/postgres/vault/readmodel/*.go'
+              - 'go/internal/storage/postgres/vault/readmodel/store_live_test.go'
+              - 'go/internal/storage/postgres/workflow/control/coordinator_state.go'
+              - 'go/internal/storage/postgres/workflow/control/inserted_scopes.go'
+              - 'go/internal/storage/postgres/workflow/control/open_targets.go'
+              - 'go/internal/storage/postgres/workflow/control/schema_sql.go'
+              - 'go/internal/storage/postgres/workflow/control/store.go'
+              - 'go/internal/storage/postgres/workitem/readmodel/*.go'
+              - 'go/internal/storage/postgres/workitem/readmodel/store_live_test.go'
+              - 'go/internal/testutil/postgresproof/**'
+              - 'go/internal/workflow/component/activation/*.go'
+              - 'go/internal/workflow/component/extension/*.go'
+              - 'go/tools/cmd/golden-corpus-gate/drains_residual_breakdown_live_test.go'
+              - 'go/tools/cmd/golden-corpus-gate/testdata/**'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - 'scripts/lib/live_tests_registry.py'
+              - 'scripts/lib/postgres_scheduled_actions.py'
+              - 'scripts/lib/postgres_scheduled_artifacts.py'
+              - 'scripts/lib/postgres_scheduled_bulk.py'
+              - 'scripts/lib/postgres_scheduled_contract.py'
+              - 'scripts/lib/postgres_scheduled_contract_paths.py'
+              - 'scripts/lib/postgres_scheduled_fragments.py'
+              - 'scripts/lib/postgres_scheduled_inventory.d/**'
+              - 'scripts/lib/postgres_scheduled_inventory.json'
+              - 'scripts/lib/postgres_scheduled_manifest.py'
+              - 'scripts/lib/postgres_scheduled_matrix.py'
+              - 'scripts/lib/postgres_scheduled_preambles.py'
+              - 'scripts/lib/postgres_scheduled_runner.py'
+              - 'scripts/lib/postgres_scheduled_workflow.py'
+              - 'scripts/lib/reducer_contention_events.py'
+              - 'scripts/verify/live-tests-ledger.py'
+              - 'scripts/tests/test-postgres-scheduled-bulk-plans.golden.json'
+              - 'scripts/tests/test-postgres-scheduled-bulk.py'
+              - 'scripts/tests/test-postgres-scheduled-contract.py'
+              - 'scripts/tests/test-postgres-scheduled-fragments.py'
+              - 'scripts/tests/test-postgres-scheduled-ledger-policy.py'
+              - 'scripts/tests/test-postgres-scheduled-matrix.py'
+              - 'scripts/tests/test-postgres-scheduled-preambles.py'
+              - 'scripts/tests/test-postgres-scheduled-rerun.py'
+              - 'scripts/tests/test-postgres-scheduled-runner.py'
+              - 'scripts/tests/test-postgres-scheduled-workflow.py'
+              - 'scripts/tests/suites/test-verify-live-tests-ledger.sh'
+              - 'scripts/verify/live-tests-ledger.sh'
+              - 'specs/ci/gates.d/gates-09.yaml'
+              - 'specs/ci-gates.v1.yaml'
+              - 'specs/ci/live-tests.d/**'
+              - 'specs/live-tests.v1.yaml'
+
+  live-postgres-migrations:
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event_name == 'push' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'live-postgres-migrations') && (needs.changes.outputs.migrations == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'live-postgres-migrations'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'migrations'))) }}
+    needs: [changes]
+    name: live-postgres-migrations (postgres18)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Install ripgrep for fixture guards
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Check fail-closed migration runner
+        run: bash scripts/tests/test-run-live-postgres-migrations.sh
+
+      - name: Pull digest-pinned PostgreSQL 18.6 fixture
+        run: docker pull 'ghcr.io/eshu-hq/ci-postgres-bookworm@sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c'
+
+      - name: Run migration proofs on disposable PostgreSQL
+        run: bash scripts/run/live-postgres-migrations.sh '${{ github.run_id }}-${{ github.run_attempt }}'
+
+  hermetic:
+    if: ${{ github.event.schedule == '15 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) }}
+    name: live-postgres-readiness hermetic
+    runs-on: ubuntu-24.04
+    # The fake-Go runner checks every ledger-selected proof and its fail-closed
+    # accounting, and the shard contract checks the planner the matrix legs
+    # use. Keep them in a separate job so they cannot consume a live
+    # PostgreSQL/Neo4j leg's 30-minute budget.
+    #
+    # A job that reaches the cap is cancelled, not failed. The first step
+    # records the start time inline (it runs before checkout, so it cannot
+    # depend on a repo file) and the last step (always) writes a summary that
+    # names a cap cancel, a failure, or an early cancel (#8241). The summary
+    # step skips itself with a warning when checkout did not run, and cannot
+    # fail the job. Keep CAP_MINUTES on that step equal to this value; the
+    # cigates readiness test pins it. The self-test took about 5 minutes after
+    # #8263 and grew to 12-25 minutes by 2026-10-29 (#9582): its runner cases
+    # ran one at a time on a 4-vCPU runner and the VM speed swings about 1.7x.
+    # It now runs the per-package runner cases in a bounded pool of
+    # min(nproc, 4), and the summary names the runner CPU.
+    timeout-minutes: 30
+    steps:
+      - name: Record hermetic job start
+        run: echo "READINESS_JOB_STARTED_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
+      # Output only, no gate: the hardware a slow run drew (#9582).
+      - name: Record hermetic runner CPU
+        run: lscpu | head -20 || true; nproc
+      # The shard planner's per-change weights gate (#10171) measures this
+      # workflow's runs from the merge base with origin/main; no run here has a
+      # merge ref parent. A scheduled run on main keeps depth 2, where that base
+      # is HEAD itself (#12092). A dispatch of a branch needs full history to
+      # find origin/main and the common ancestor.
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'workflow_dispatch' && '0' || '2' }}
+
+      - name: Install ripgrep for readiness self-test checks
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Check runner fail-closed behavior
+        run: bash scripts/tests/suites/test-run-live-postgres-readiness-tests.sh
+
+      - name: Check self-test seeded violations
+        run: bash scripts/tests/test-run-live-postgres-readiness-selftest-seeds.sh
+
+      - name: Check helper source dependency
+        run: python3 scripts/tests/test-live-postgres-readiness-helper.py
+
+      - name: Check shard planner fail-closed behavior
+        run: python3 scripts/tests/test-live-postgres-readiness-shards.py
+
+      - name: Check v2 refresher provenance
+        run: python3 scripts/tests/test-live-postgres-readiness-refresh-v2.py
+
+      - name: Check refit evidence driver compat
+        run: python3 scripts/tests/test-readiness-refit-evidence.py
+
+      - name: Check calibration schedule and reader contract
+        run: python3 scripts/tests/test-live-postgres-readiness-calibration.py
+
+      - name: Check job summary classifier
+        run: bash scripts/tests/test-live-postgres-readiness-job-summary.sh
+
+      - name: Summarize hermetic job outcome
+        if: ${{ always() }}
+        env:
+          JOB_STATUS: ${{ job.status }}
+          CAP_MINUTES: '30'
+          # Warn above 20 minutes, two thirds of the cap: the headroom
+          # target of #10238.
+          READINESS_BUDGET_PERCENT: '67'
+        run: |
+          script=scripts/ci/live-postgres-readiness-job-summary.sh
+          if [ ! -f "$script" ]; then
+            echo "::warning title=hermetic job summary skipped::$script is absent (checkout did not run)"
+            exit 0
+          fi
+          bash "$script" finish || echo "::warning title=hermetic job summary failed::$script finish exited $?"
+
+  readiness-plan:
+    if: ${{ github.event.schedule == '15 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) }}
+    name: live-postgres-readiness plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Produce readiness matrix
+        id: matrix
+        run: |
+          matrix=$(python3 scripts/lib/live_postgres_readiness_shards.py matrix)
+          test -n "$matrix"
+          printf '%s' "$matrix" | python3 -m json.tool > /dev/null
+          printf 'matrix=%s\n' "$matrix" >> "$GITHUB_OUTPUT"
+
+  live-postgres-readiness-shards:
+    if: ${{ github.event.schedule == '15 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) }}
+    needs: [readiness-plan]
+    name: live-postgres-readiness (postgres18) shard (${{ matrix.shard }}/${{ matrix.total }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.readiness-plan.outputs.matrix) }}
+    # 30-minute leg budget (#7864). The ledger-selected suite grows with
+    # enrollment, so each leg runs one contiguous slice of the plan. The cuts
+    # use the same committed model in plan, runner, and aggregate. The
+    # present v2 weights file cuts eight row-aware legs; without it the
+    # matrix falls back to four v1 legs. The shard contract fails
+    # above 80% of this cap, so a near-cap leg needs a measured refit.
+    timeout-minutes: 30
+    # Leg wall is compile-dominated on cache-cold runners (measured: 472 s
+    # wall for 4 webhook-listener tests with ~0 s of test time, #9460), so
+    # the shards restore the shared plain-build cache go-core populates
+    # instead of compiling the tree six times over. Restore-only: the store
+    # is nearly full and eight shard saves would add eviction pressure for no
+    # benefit, since go-core already saves this key space. The gobuildrace-
+    # entries are not a fallback: race objects differ from plain builds
+    # (#9462), and these legs run plain `go test -count=1`.
+    env: {GOCACHE: /tmp/eshu-ci/go-build}
+    services:
+      postgres:
+        image: ghcr.io/eshu-hq/ci-postgres-bookworm@sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local-proof-only
+          POSTGRES_INITDB_ARGS: "--no-sync"
+        ports:
+          - 15432:5432
+        # 8g, not 2g (#11481): shard 2's 1M-row runtime-environment seed
+        # peaks at 5,093 MiB used in total, measured on 2026-12-04 with this
+        # image at the default max_wal_size (the split between table data,
+        # WAL, and the rest of the cluster is not recorded here); a full
+        # tmpfs stops the server mid-leg. tmpfs takes runner
+        # memory only as it fills, and the peak leaves the rest of the
+        # 16 GB runner to Neo4j and the Go linker. The cigates readiness
+        # test holds a 6g floor.
+        options: >-
+          --tmpfs /var/lib/postgresql:rw,size=8g
+          --shm-size=512m
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      neo4j:
+        image: ghcr.io/eshu-hq/ci-neo4j-community@sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f
+        env:
+          NEO4J_AUTH: neo4j/local-proof-only
+          NEO4J_PLUGINS: '[]'
+        ports:
+          - 7687:7687
+        options: >-
+          --health-cmd "cypher-shell -u neo4j -p local-proof-only 'RETURN 1'"
+          --health-interval 10s
+          --health-timeout 10s
+          --health-retries 20
+    steps:
+      # Same start record and closing summary as the hermetic job, so the run
+      # summary lists every leg's wall beside the hermetic wall (#9582).
+      - name: Record shard job start
+        run: echo "READINESS_JOB_STARTED_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
+      # Output only, no gate: records the runner CPU so job walls can be
+      # read against the hardware each shard drew (#9532). The || true keeps
+      # the step from failing if a pipefail shell is set later.
+      - name: Record runner CPU
+        run: lscpu | head -20 || true; nproc
+
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Restore Go build cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/eshu-ci/go-build
+          key: ${{ runner.os }}-${{ runner.arch }}-gobuildreadiness-${{ hashFiles('go/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-gobuild-
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          # setup-go would download a second copy of the build cache
+          # restored above (#9598). Keep this step directly after the
+          # restore, so the restore's log group holds only its own
+          # "Cache restored from key:" or "Cache not found" line, which
+          # restore_outcome (refresh_v2_pool.py, #9604) reads.
+          cache: false
+
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Install ripgrep for readiness fixture checks
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Tune ephemeral PostgreSQL for CI
+        run: >-
+          docker exec '${{ job.services.postgres.id }}' psql -v ON_ERROR_STOP=1 -U postgres -d postgres
+          -c "ALTER SYSTEM SET fsync = off;"
+          -c "ALTER SYSTEM SET synchronous_commit = off;"
+          -c "ALTER SYSTEM SET full_page_writes = off;"
+          -c "SELECT pg_reload_conf();"
+
+      - name: Run live readiness proofs
+        env:
+          # BEGIN GENERATED READINESS ENV (scripts/generate/live-postgres-readiness.py; do not hand-edit)
+          ESHU_AWS_DRIFT_ARN_PROOF_DISPOSABLE: '1'
+          ESHU_AWS_DRIFT_ARN_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_BACKFILL_BOUNDS_PROOF_DISPOSABLE: '1'
+          ESHU_BACKFILL_BOUNDS_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_CONTAINER_IMAGE_IDENTITY_EPOCH_PROOF_DISPOSABLE: '1'
+          ESHU_CONTAINER_IMAGE_IDENTITY_EPOCH_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_CONTENT_FILES_LANGUAGE_PROOF_DISPOSABLE: '1'
+          ESHU_CONTENT_FILES_LANGUAGE_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_DEFERRED_PARTITION_PROOF_DISPOSABLE: '1'
+          ESHU_DEFERRED_PARTITION_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_DRIFTED_BUCKET_SKIP_PROOF_DISPOSABLE: '1'
+          ESHU_DRIFTED_BUCKET_SKIP_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_FLUX_EVIDENCE_IDENTITY_PROOF_DISPOSABLE: '1'
+          ESHU_FLUX_EVIDENCE_IDENTITY_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_GENERATION_RETENTION_PROOF_DISPOSABLE: '1'
+          ESHU_GENERATION_RETENTION_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_GRAPH_BACKEND: neo4j
+          ESHU_IDENTITY_EPOCH_PROOF_DISPOSABLE: '1'
+          ESHU_IDENTITY_EPOCH_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_NEO4J_DATABASE: neo4j
+          ESHU_NEO4J_PASSWORD: local-proof-only
+          ESHU_NEO4J_URI: neo4j://127.0.0.1:7687
+          ESHU_NEO4J_USERNAME: neo4j
+          ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DISPOSABLE: '1'
+          ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_POISON_LIVENESS_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_POSTGRES_DISPOSABLE: '1'
+          ESHU_POSTGRES_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_POSTGRES_TEST_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_PREFETCH_BATCH_PLAN_PROOF_DISPOSABLE: '1'
+          ESHU_PREFETCH_BATCH_PLAN_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_PROJECTOR_ADMISSION_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DISPOSABLE: '1'
+          ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_PROJECTOR_SUPERSESSION_PROOF_DISPOSABLE: '1'
+          ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_REACHABILITY_COMPLETED_INDEX_PROOF_DISPOSABLE: '1'
+          ESHU_REACHABILITY_COMPLETED_INDEX_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_REACHABILITY_EDGES_SCOPE_PROOF_DISPOSABLE: '1'
+          ESHU_REACHABILITY_EDGES_SCOPE_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_REACHABILITY_IDLE_PROBE_PROOF_DISPOSABLE: '1'
+          ESHU_REACHABILITY_IDLE_PROBE_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_RECOVERY_DELTA_ACTIVE_PROOF_DISPOSABLE: '1'
+          ESHU_RECOVERY_DELTA_ACTIVE_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_REDUCER_ACK_RECLAIM_PROOF_DISPOSABLE: '1'
+          ESHU_REDUCER_ACK_RECLAIM_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE: '1'
+          ESHU_REDUCER_FAIRNESS_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_REDUCER_GATE_PRIORITY_PROOF_DISPOSABLE: '1'
+          ESHU_REDUCER_GATE_PRIORITY_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_REDUCER_HEARTBEAT_PROOF_DISPOSABLE: '1'
+          ESHU_REDUCER_HEARTBEAT_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_STATUS_SUMMARY_PROOF_DISPOSABLE: '1'
+          ESHU_STATUS_SUMMARY_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_SUPPLY_CHAIN_IMPACT_EVIDENCE_PROOF_DISPOSABLE: '1'
+          ESHU_SUPPLY_CHAIN_IMPACT_EVIDENCE_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DISPOSABLE: '1'
+          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_TARGETED_MAINTENANCE_PROOF_DISPOSABLE: '1'
+          ESHU_TARGETED_MAINTENANCE_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_TEST_CONTENT_INDEX_POSTGRES_DISPOSABLE: '1'
+          ESHU_TEST_CONTENT_INDEX_POSTGRES_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_TEST_FACT_RECORDS_AUTOVACUUM_POSTGRES_DISPOSABLE: '1'
+          ESHU_TEST_FACT_RECORDS_AUTOVACUUM_POSTGRES_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_TFSTATE_DRIFT_OVERLAY_PROOF_DISPOSABLE: '1'
+          ESHU_TFSTATE_DRIFT_OVERLAY_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          ESHU_WEBHOOK_CLAIM_LEASE_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
+          # END GENERATED READINESS ENV
+          # Behavior-gated excuse (#10054): the derived-scope plan proof only
+          # runs with ESHU_RETIREMENT_EXPLAIN=1, so it skips in the ordinary
+          # lane. Excused here following the calibration
+          # LIVE_READINESS_EXTRA_SKIP precedent; remove when the gate opens.
+          LIVE_READINESS_EXTRA_SKIP: 'TestRetirementDerivedStatementPlansLive'
+        run: bash scripts/run/live-postgres-readiness-tests.sh --shard "${{ matrix.shard }}/${{ matrix.total }}" --report readiness-shard-report.json
+
+      # D2: retry wrapper hardens the upload against the transient
+      # artifact-service HTML-response flake; see retry-upload-artifact.
+      - name: Upload shard coverage report
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-upload-artifact
+        with:
+          name: readiness-shard-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
+          path: readiness-shard-report.json
+          if-no-files-found: error
+
+      # D2: the ONE debug bundle for this workflow, hardened by the retry
+      # wrapper and gated on !cancelled(): a green run no-ops through
+      # if-no-files-found ignore, and a cancelled job never attempts upload.
+      - name: Upload failed-package event streams
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/retry-upload-artifact
+        with:
+          name: readiness-debug-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
+          path: .readiness-debug/
+          include-hidden-files: 'true'
+          if-no-files-found: ignore
+
+      - name: Summarize shard job outcome
+        if: ${{ always() }}
+        env:
+          JOB_STATUS: ${{ job.status }}
+          READINESS_JOB_LABEL: shard ${{ matrix.shard }}/${{ matrix.total }}
+          CAP_MINUTES: '30'
+        run: |
+          script=scripts/ci/live-postgres-readiness-job-summary.sh
+          if [ ! -f "$script" ]; then
+            echo "::warning title=shard job summary skipped::$script is absent (checkout did not run)"
+            exit 0
+          fi
+          bash "$script" finish || echo "::warning title=shard job summary failed::$script finish exited $?"
+
+  live-postgres-readiness:
+    if: ${{ always() && (github.event.schedule == '15 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness'))) }}
+    needs: [readiness-plan, live-postgres-readiness-shards]
+    name: live-postgres-readiness (postgres18)
+    runs-on: ubuntu-24.04
+    # The aggregator carries no proof load: it reunites every shard's
+    # reports and fails the check when any leg timed out, left no report,
+    # or covered less than the full ledger plan.
+    timeout-minutes: 10
+    steps:
+      - name: Require every shard to succeed
+        env:
+          PLAN_RESULT: ${{ needs.readiness-plan.result }}
+          SHARD_RESULT: ${{ needs.live-postgres-readiness-shards.result }}
+        run: |
+          test "$PLAN_RESULT" = success
+          test "$SHARD_RESULT" = success
+
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download run shard reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: readiness-shard-${{ github.run_id }}-*
+          path: readiness-shard-reports
+
+      - name: Verify complete readiness coverage
+        run: |
+          python3 scripts/lib/live_postgres_readiness_results.py list-packages > readiness-full.tsv
+          python3 scripts/lib/live_postgres_readiness_shards.py select --head "$(git rev-parse HEAD)" \
+            --plan readiness-full.tsv --output-dir readiness-shard-selected \
+            readiness-shard-reports/*/readiness-shard-report.json
+          python3 scripts/lib/live_postgres_readiness_shards.py verify --head "$(git rev-parse HEAD)" \
+            --plan readiness-full.tsv readiness-shard-selected/*.json
+
+      - name: Print suite summary
+        run: python3 scripts/lib/live_postgres_readiness_results.py summary
+  scheduled-setup:
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-setup') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled'))) }}
+    needs: [changes]
+    runs-on: ubuntu-24.04
+    # Enrollment gate and manifest writer. No proof load: 15 min covers
+    # checkout, module pre-warm, the three negative-case suites, and the
+    # manifest write with margin at several times the measured ~5 min.
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        env:
+          POSTGRES_DB: eshu
+          POSTGRES_USER: eshu
+          POSTGRES_PASSWORD: change-me
+        ports:
+          - 15432:5432
+        options: >-
+          --health-cmd "pg_isready -U eshu -d eshu"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+      - name: Check exact enrollment and negative cases
+        run: |
+          python3 scripts/tests/test-postgres-scheduled-bulk.py
+          python3 scripts/tests/test-postgres-scheduled-contract.py
+          python3 scripts/tests/test-postgres-scheduled-workflow.py
+          python3 scripts/tests/test-postgres-scheduled-runner.py
+          python3 scripts/tests/test-postgres-scheduled-rerun.py
+          python3 scripts/tests/test-postgres-scheduled-matrix.py
+          python3 scripts/tests/test-postgres-scheduled-fragments.py
+          python3 scripts/tests/test-postgres-scheduled-ledger-policy.py
+          python3 scripts/lib/postgres_scheduled_runner.py
+      - name: Record hosted proof manifest
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          checkout_sha="$(git rev-parse HEAD)"
+          reviewed_head_sha="${PR_HEAD_SHA:-$checkout_sha}"
+          postgres_identity="$(docker exec "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 -At -U eshu -d postgres -c 'SELECT version()')"
+          python3 scripts/lib/postgres_scheduled_runner.py \
+            --write-manifest "${RUNNER_TEMP}/manifest.json" \
+            --event "${GITHUB_EVENT_NAME}" \
+            --run-id "${GITHUB_RUN_ID}" \
+            --run-attempt "${GITHUB_RUN_ATTEMPT}" \
+            --run-url "https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}" \
+            --reviewed-head-sha "$reviewed_head_sha" \
+            --checkout-sha "$checkout_sha" \
+            --event-sha "${GITHUB_SHA}" \
+            --backend-identity "$postgres_identity"
+      - name: Upload hosted proof manifest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scheduled-proof-streams-setup-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/manifest.json
+          if-no-files-found: error
+          retention-days: 14
+  scheduled-freshness-scale:
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-freshness-scale') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled'))) }}
+    needs: [changes]
+    runs-on: ubuntu-24.04
+    # Scale chunk: the 30m-deadline scale proofs plus the retention-timing
+    # template build and the scale fixture setup, isolated from the chunks.
+    # Measured tests ~16.6m; 45 min covers the fixture load, the timing
+    # build, and a cold links-package build with margin.
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        env:
+          POSTGRES_DB: eshu
+          POSTGRES_USER: eshu
+          POSTGRES_PASSWORD: change-me
+        ports:
+          - 15432:5432
+        options: >-
+          --health-cmd "pg_isready -U eshu -d eshu"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+      - name: Create fresh freshness scale database
+        run: docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_freshness_scheduled'
+      - name: Run freshness scale proofs
+        working-directory: go
+        env:
+          ESHU_POSTGRES_TEST_DSN: postgres://eshu:change-me@localhost:15432/eshu_freshness_scheduled?sslmode=disable
+          ESHU_7127_W11_COST: "1"
+          ESHU_RETENTION_TIMING_DSN: postgres://eshu:change-me@localhost:15432/eshu_freshness_scheduled?sslmode=disable
+          ESHU_RETENTION_TIMING_LABEL: "freshness-links-scheduled"
+          ESHU_RETENTION_TIMING_FIXTURES: "link"
+          ESHU_RETENTION_TIMING_FIXTURE: "link"
+          ESHU_RETENTION_TIMING_MODE: "run"
+          ESHU_CHANGED_SINCE_LINK_SCALE_DSN: postgres://eshu:change-me@localhost:15432/eshu_freshness_scale?sslmode=disable
+          ESHU_CHANGED_SINCE_LINK_SCALE_BASE_REF: "HEAD"
+          ESHU_CHANGED_SINCE_LINK_SCALE_ROUNDS: "1"
+          ESHU_CHANGED_SINCE_LINK_SCALE_VALID_ROUNDS: "1"
+          ESHU_CHANGED_SINCE_LINK_SCALE_DEADLINE: "30m"
+          ESHU_CHANGED_SINCE_LINK_SCALE_PROOF: "p3"
+        run: |
+          set -euo pipefail
+          test -z "${GOFLAGS:-}"
+          test -z "${GOWORK:-}"
+          effective_config="$(go env GOFLAGS GOWORK)"
+          test -z "$effective_config"
+          proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+          test -z "$proof_status"
+          docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c "ALTER SYSTEM SET max_wal_size = '4GB';"
+          docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c "ALTER SYSTEM SET min_wal_size = '1GB';"
+          docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c "ALTER SYSTEM SET checkpoint_timeout = '1800s';"
+          docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c "ALTER SYSTEM SET checkpoint_completion_target = '0.9';"
+          docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c "ALTER SYSTEM SET autovacuum = 'off';"
+          docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'SELECT pg_reload_conf();'
+          test "$(docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -At -U eshu -d postgres -c 'SHOW max_wal_size')" = '4GB'
+          test "$(docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -At -U eshu -d postgres -c 'SHOW min_wal_size')" = '1GB'
+          test "$(docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -At -U eshu -d postgres -c 'SHOW checkpoint_timeout')" = '30min'
+          test "$(docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -At -U eshu -d postgres -c 'SHOW checkpoint_completion_target')" = '0.9'
+          test "$(docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -At -U eshu -d postgres -c 'SHOW autovacuum')" = 'off'
+          ESHU_RETENTION_TIMING_MODE=build go test -race -count=1 -timeout=10m ./internal/storage/postgres/freshness/links -run '^TestRetentionTimingP8$'
+          docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'DROP DATABASE IF EXISTS eshu_freshness_scale WITH (FORCE)'
+          docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_freshness_scale'
+          docker exec -i "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -q -U eshu -d eshu_freshness_scale < internal/storage/postgres/migrations/001_baseline.sql
+          docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d eshu_freshness_scale -c 'DO $do$ DECLARE r record; BEGIN FOR r IN SELECT idx.oid::regclass::text AS name FROM pg_index i JOIN pg_class idx ON idx.oid = i.indexrelid JOIN pg_class tbl ON tbl.oid = i.indrelid WHERE NOT i.indisprimary AND NOT EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conindid = i.indexrelid) AND NOT EXISTS (SELECT 1 FROM pg_inherits ih WHERE ih.inhrelid = i.indexrelid) AND (tbl.oid = to_regclass($t$fact_records$t$) OR tbl.oid IN (SELECT inhrelid FROM pg_inherits WHERE inhparent = to_regclass($t$fact_records$t$))) ORDER BY (tbl.relkind = $k$p$k$) DESC, idx.relname LOOP EXECUTE $d$DROP INDEX $d$ || r.name; END LOOP; FOR r IN SELECT tgrelid::regclass::text AS tbl, quote_ident(tgname) AS name FROM pg_trigger WHERE NOT tgisinternal AND tgname NOT LIKE $l$%changed_since%$l$ AND tgrelid IN (to_regclass($t$fact_records$t$), to_regclass($t$ingestion_scopes$t$), to_regclass($t$scope_generations$t$)) LOOP EXECUTE $dt$DROP TRIGGER $dt$ || r.name || $on$ ON $on$ || r.tbl; END LOOP; END $do$;'
+          docker exec -i "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -q -U eshu -d eshu_freshness_scale < internal/storage/postgres/freshness/links/testdata/7127-link-writer-fixture.sql
+          docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d eshu_freshness_scale -c "CREATE INDEX IF NOT EXISTS fact_records_scope_generation_idx ON fact_records (scope_id, generation_id, fact_kind, observed_at DESC)"
+          docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d eshu_freshness_scale -c "CREATE INDEX IF NOT EXISTS fact_records_scope_generation_keyset_idx ON fact_records (scope_id, generation_id, observed_at, fact_id)"
+          docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d eshu_freshness_scale -c 'ANALYZE'
+          selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group freshness_links_scale)"
+          go test -json -race -count=1 -timeout=30m ./internal/storage/postgres/freshness/links -run "${selector}" | tee "${RUNNER_TEMP}/freshness_links_scale.jsonl"
+          python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/freshness_links_scale.jsonl" --group freshness_links_scale
+          effective_config="$(go env GOFLAGS GOWORK)"
+          test -z "$effective_config"
+          proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+          test -z "$proof_status"
+      - name: Upload freshness scale proof stream
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scheduled-proof-streams-freshness-scale-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/freshness_links_scale.jsonl
+          if-no-files-found: error
+          retention-days: 14
+  scheduled-freshness-a:
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-freshness-a') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled'))) }}
+    needs: [changes]
+    runs-on: ubuntu-24.04
+    # Chunk A: 9 files / 33 tests, measured ~5.7m. 25 min covers a cold
+    # links-package build with wide margin.
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        env:
+          POSTGRES_DB: eshu
+          POSTGRES_USER: eshu
+          POSTGRES_PASSWORD: change-me
+        ports:
+          - 15432:5432
+        options: >-
+          --health-cmd "pg_isready -U eshu -d eshu"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+      - name: Create fresh freshness chunk A database
+        run: docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_freshness_a'
+      - name: Run freshness chunk A proofs
+        working-directory: go
+        env:
+          ESHU_POSTGRES_TEST_DSN: postgres://eshu:change-me@localhost:15432/eshu_freshness_a?sslmode=disable
+          ESHU_7127_W11_COST: "1"
+        run: |
+          set -euo pipefail
+          test -z "${GOFLAGS:-}"
+          test -z "${GOWORK:-}"
+          effective_config="$(go env GOFLAGS GOWORK)"
+          test -z "$effective_config"
+          proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+          test -z "$proof_status"
+          selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group freshness_links_a)"
+          go test -json -race -count=1 -timeout=10m ./internal/storage/postgres/freshness/links -run "${selector}" | tee "${RUNNER_TEMP}/freshness_links_a.jsonl"
+          python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/freshness_links_a.jsonl" --group freshness_links_a
+          effective_config="$(go env GOFLAGS GOWORK)"
+          test -z "$effective_config"
+          proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+          test -z "$proof_status"
+      - name: Upload freshness chunk A proof stream
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scheduled-proof-streams-freshness-a-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/freshness_links_a.jsonl
+          if-no-files-found: error
+          retention-days: 14
+  scheduled-freshness-b:
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-freshness-b') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled'))) }}
+    needs: [changes]
+    runs-on: ubuntu-24.04
+    # Chunk B: 9 files / 21 tests, measured ~4.3m. 25 min covers a cold
+    # links-package build with wide margin.
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        env:
+          POSTGRES_DB: eshu
+          POSTGRES_USER: eshu
+          POSTGRES_PASSWORD: change-me
+        ports:
+          - 15432:5432
+        options: >-
+          --health-cmd "pg_isready -U eshu -d eshu"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+      - name: Create fresh freshness chunk B database
+        run: docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_freshness_b'
+      - name: Run freshness chunk B proofs
+        working-directory: go
+        env:
+          ESHU_POSTGRES_TEST_DSN: postgres://eshu:change-me@localhost:15432/eshu_freshness_b?sslmode=disable
+        run: |
+          set -euo pipefail
+          test -z "${GOFLAGS:-}"
+          test -z "${GOWORK:-}"
+          effective_config="$(go env GOFLAGS GOWORK)"
+          test -z "$effective_config"
+          proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+          test -z "$proof_status"
+          selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group freshness_links_b)"
+          go test -json -race -count=1 -timeout=10m ./internal/storage/postgres/freshness/links -run "${selector}" | tee "${RUNNER_TEMP}/freshness_links_b.jsonl"
+          python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/freshness_links_b.jsonl" --group freshness_links_b
+          effective_config="$(go env GOFLAGS GOWORK)"
+          test -z "$effective_config"
+          proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+          test -z "$proof_status"
+      - name: Upload freshness chunk B proof stream
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scheduled-proof-streams-freshness-b-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/freshness_links_b.jsonl
+          if-no-files-found: error
+          retention-days: 14
+  scheduled-ack:
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-ack') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled'))) }}
+    needs: [changes]
+    runs-on: ubuntu-24.04
+    # ACK and completion proofs stay whole. #9488 measured 17.0-26.2 min, about
+    # 5 of them tests and the rest the storage -race build that scheduled-storage
+    # and scheduled-readiness also pay, so all three legs share the 40 min cap.
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        env:
+          POSTGRES_DB: eshu
+          POSTGRES_USER: eshu
+          POSTGRES_PASSWORD: change-me
+        ports:
+          - 15432:5432
+        options: >-
+          --health-cmd "pg_isready -U eshu -d eshu"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+      - name: Create fresh ACK database
+        run: docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_ack_scheduled'
+      - name: Run ACK and completion proofs
+        working-directory: go
+        env:
+          ESHU_POSTGRES_TEST_DSN: postgres://eshu:change-me@localhost:15432/eshu_ack_scheduled?sslmode=disable
+          ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_ack_scheduled?sslmode=disable
+        run: |
+          set -euo pipefail
+          test -z "${GOFLAGS:-}"
+          test -z "${GOWORK:-}"
+          effective_config="$(go env GOFLAGS GOWORK)"
+          test -z "$effective_config"
+          proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+          test -z "$proof_status"
+          selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group ack_family)"
+          go test -json -race -count=1 -timeout=10m ./internal/storage/postgres -run "${selector}" | tee "${RUNNER_TEMP}/ack_family.jsonl"
+          python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/ack_family.jsonl" --group ack_family
+          effective_config="$(go env GOFLAGS GOWORK)"
+          test -z "$effective_config"
+          proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+          test -z "$proof_status"
+      - name: Upload ACK proof stream
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scheduled-proof-streams-ack-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ack_family.jsonl
+          if-no-files-found: error
+          retention-days: 14
+      - name: Create fresh ACK reducer queue database
+        run: docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_ack_reducer_scheduled'
+      - name: Run ACK reducer queue proofs
+        working-directory: go
+        env:
+          ESHU_POSTGRES_TEST_DSN: postgres://eshu:change-me@localhost:15432/eshu_ack_reducer_scheduled?sslmode=disable
+          ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_ack_reducer_scheduled?sslmode=disable
+        run: |
+          set -euo pipefail
+          test -z "${GOFLAGS:-}"
+          test -z "${GOWORK:-}"
+          effective_config="$(go env GOFLAGS GOWORK)"
+          test -z "$effective_config"
+          proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+          test -z "$proof_status"
+          selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group ack_family_reducer)"
+          go test -json -race -count=1 -timeout=10m ./internal/storage/postgres/queue/reducer -run "${selector}" | tee "${RUNNER_TEMP}/ack_family_reducer.jsonl"
+          python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/ack_family_reducer.jsonl" --group ack_family_reducer
+          effective_config="$(go env GOFLAGS GOWORK)"
+          test -z "$effective_config"
+          proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+          test -z "$proof_status"
+      - name: Upload ACK reducer queue proof stream
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scheduled-proof-streams-ack-reducer-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ack_family_reducer.jsonl
+          if-no-files-found: error
+          retention-days: 14
+  scheduled-bulk:
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-bulk') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled'))) }}
+    needs: [changes]
+    runs-on: ubuntu-24.04
+    # Bulk leg: every family outside ACK, freshness and the root storage leg,
+    # serially on one warm cache. #9488 predicts 7.6-12.7 min of steps.
+    # 60 min covers the cold multi-package build with margin (#9492).
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        env:
+          POSTGRES_DB: eshu
+          POSTGRES_USER: eshu
+          POSTGRES_PASSWORD: change-me
+        ports:
+          - 15432:5432
+        options: >-
+          --health-cmd "pg_isready -U eshu -d eshu"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+      - name: Run bulk proof families
+        uses: ./.github/actions/postgres-scheduled-bulk
+        with:
+          postgres_container: ${{ job.services.postgres.id }}
+  scheduled-storage:
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-storage') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled'))) }}
+    needs: [changes]
+    runs-on: ubuntu-24.04
+    # Root storage leg (#9488): the five families testing ./internal/storage/postgres
+    # share its 11-21 min -race test build. #9488 predicts 16.9-29.8 min.
+    # #12599 moved the readiness halves to scheduled-readiness: with them this
+    # leg took 39m23s of its 40m cap (job 150312492808).
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        env:
+          POSTGRES_DB: eshu
+          POSTGRES_USER: eshu
+          POSTGRES_PASSWORD: change-me
+        ports:
+          - 15432:5432
+        options: >-
+          --health-cmd "pg_isready -U eshu -d eshu"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+      - name: Run storage proof families
+        uses: ./.github/actions/postgres-scheduled-storage
+        with:
+          postgres_container: ${{ job.services.postgres.id }}
+  scheduled-readiness:
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-readiness') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled'))) }}
+    needs: [changes]
+    runs-on: ubuntu-24.04
+    # Readiness leg (#12599): three readiness groups (readiness_a and
+    # readiness_b, ~340s each, plus the small #12593 readiness_c) split out of
+    # scheduled-storage, where the single readiness group reached 718.6s of
+    # its 12m go test timeout and the job 39m23s of its 40m cap. This leg pays
+    # its own ~11.8 min root storage -race build (job 150312492808) plus
+    # ~12 min of tests, so it runs ~24 min inside the same 40 min cap.
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        env:
+          POSTGRES_DB: eshu
+          POSTGRES_USER: eshu
+          POSTGRES_PASSWORD: change-me
+        ports:
+          - 15432:5432
+        options: >-
+          --health-cmd "pg_isready -U eshu -d eshu"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+      - name: Run readiness proof families
+        uses: ./.github/actions/postgres-scheduled-readiness
+        with:
+          postgres_container: ${{ job.services.postgres.id }}
+  scheduled-aggregate:
+    if: ${{ github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-aggregate')) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled')) }}
+    needs: [scheduled-setup, scheduled-freshness-scale, scheduled-freshness-a, scheduled-freshness-b, scheduled-ack, scheduled-bulk, scheduled-storage, scheduled-readiness]
+    runs-on: ubuntu-24.04
+    # Bundle assembly. No proof load and no database: 15 min covers checkout,
+    # the artifact download, exact per-leg assembly, verification, and retention.
+    # The needs list fails this job when any leg fails. Partial job reruns may
+    # reuse same-run streams from prior attempts; missing legs cannot verify.
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download proof streams
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: scheduled-proof-streams-*-${{ github.run_id }}-*
+          path: ${{ runner.temp }}/proof-streams
+          merge-multiple: false
+      - name: Assemble hosted proof bundle
+        run: |
+          python3 scripts/lib/postgres_scheduled_runner.py \
+            --assemble-proof-streams "${RUNNER_TEMP}/proof-streams" \
+            --output-proof-bundle "${RUNNER_TEMP}/proof-bundle"
+      - name: Verify hosted proof bundle
+        run: python3 scripts/lib/postgres_scheduled_runner.py --verify-proof-bundle "${RUNNER_TEMP}/proof-bundle"
+      - name: Retain hosted proof bundle
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: postgres-scheduled-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/proof-bundle/manifest.json
+            ${{ runner.temp }}/proof-bundle/artifact_sources.json
+            ${{ runner.temp }}/proof-bundle/completion.jsonl
+            ${{ runner.temp }}/proof-bundle/reachability.jsonl
+            ${{ runner.temp }}/proof-bundle/secret_lines.jsonl
+            ${{ runner.temp }}/proof-bundle/crossplane.jsonl
+            ${{ runner.temp }}/proof-bundle/infra_inventory.jsonl
+            ${{ runner.temp }}/proof-bundle/disposable_gate.jsonl
+            ${{ runner.temp }}/proof-bundle/disposable_storage.jsonl
+            ${{ runner.temp }}/proof-bundle/trustchain.jsonl
+            ${{ runner.temp }}/proof-bundle/serviceevidence.jsonl
+            ${{ runner.temp }}/proof-bundle/ack_family.jsonl
+            ${{ runner.temp }}/proof-bundle/claim.jsonl
+            ${{ runner.temp }}/proof-bundle/liveness.jsonl
+            ${{ runner.temp }}/proof-bundle/fanout.jsonl
+            ${{ runner.temp }}/proof-bundle/search.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_a.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_b.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_c.jsonl
+            ${{ runner.temp }}/proof-bundle/container_image_retention.jsonl
+            ${{ runner.temp }}/proof-bundle/containerimage.jsonl
+            ${{ runner.temp }}/proof-bundle/freshness_links_scale.jsonl
+            ${{ runner.temp }}/proof-bundle/freshness_links_a.jsonl
+            ${{ runner.temp }}/proof-bundle/freshness_links_b.jsonl
+            ${{ runner.temp }}/proof-bundle/supply_chain_index.jsonl
+            ${{ runner.temp }}/proof-bundle/search_index_retention.jsonl
+            ${{ runner.temp }}/proof-bundle/retirement_claim.jsonl
+            ${{ runner.temp }}/proof-bundle/aws_cloud.jsonl
+            ${{ runner.temp }}/proof-bundle/clouddns.jsonl
+            ${{ runner.temp }}/proof-bundle/cloudflare.jsonl
+            ${{ runner.temp }}/proof-bundle/tfstate.jsonl
+            ${{ runner.temp }}/proof-bundle/terraform_catalog.jsonl
+            ${{ runner.temp }}/proof-bundle/ssmhost.jsonl
+            ${{ runner.temp }}/proof-bundle/kubernetes_objects.jsonl
+            ${{ runner.temp }}/proof-bundle/observability_assets.jsonl
+            ${{ runner.temp }}/proof-bundle/pagerduty_entities.jsonl
+            ${{ runner.temp }}/proof-bundle/cloud_posture.jsonl
+            ${{ runner.temp }}/proof-bundle/supply_readmodel.jsonl
+            ${{ runner.temp }}/proof-bundle/supply_fanout.jsonl
+            ${{ runner.temp }}/proof-bundle/supply_evidence.jsonl
+            ${{ runner.temp }}/proof-bundle/gcp_iam_readmodel.jsonl
+            ${{ runner.temp }}/proof-bundle/vault_readmodel.jsonl
+            ${{ runner.temp }}/proof-bundle/workitem_readmodel.jsonl
+            ${{ runner.temp }}/proof-bundle/alert_reconciliation_readmodel.jsonl
+            ${{ runner.temp }}/proof-bundle/reducer_lock_session.jsonl
+            ${{ runner.temp }}/proof-bundle/claim_projector.jsonl
+            ${{ runner.temp }}/proof-bundle/claim_intents.jsonl
+            ${{ runner.temp }}/proof-bundle/claim_reducer.jsonl
+            ${{ runner.temp }}/proof-bundle/liveness_projector.jsonl
+            ${{ runner.temp }}/proof-bundle/fanout_reducer.jsonl
+            ${{ runner.temp }}/proof-bundle/ack_family_reducer.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_a_queue.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_b_queue.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_a_generation.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_b_generation.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_b_facts_impact.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_b_supply_winners.jsonl
+            ${{ runner.temp }}/proof-bundle/liveness_ingestion.jsonl
+            ${{ runner.temp }}/proof-bundle/fanout_ingestion.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_a_ingestion.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_b_ingestion.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_a_ownedpackage.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_a_relationship.jsonl
+            ${{ runner.temp }}/proof-bundle/fanout_clouddrift.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_a_cloudevidence.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_b_clouddrift.jsonl
+          if-no-files-found: error
+          retention-days: 14
+  calibration-shards:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.task == 'calibration' }}
+    name: readiness-calibration (postgres18) shard (${{ matrix.shard }}/8)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    services:
+      postgres:
+        image: ghcr.io/eshu-hq/ci-postgres-bookworm@sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local-proof-only
+        ports:
+          - 15432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      neo4j:
+        image: ghcr.io/eshu-hq/ci-neo4j-community@sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f
+        env:
+          NEO4J_AUTH: neo4j/local-proof-only
+          NEO4J_PLUGINS: '[]'
+        ports:
+          - 7687:7687
+        options: >-
+          --health-cmd "cypher-shell -u neo4j -p local-proof-only 'RETURN 1'"
+          --health-interval 10s
+          --health-timeout 10s
+          --health-retries 20
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Run fixed calibration proofs
+        shell: bash
+        run: |
+          set -euo pipefail
+          source scripts/lib/common/live-postgres-readiness-env.sh
+          primary='postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable'
+          for name in "${READINESS_DSN_VARS[@]}"; do
+            printf -v "$name" '%s' "$primary"
+            # shellcheck disable=SC2163
+            export "$name"
+          done
+          for name in "${READINESS_DISPOSABLE_VARS[@]}" "${READINESS_OPT_IN_VARS[@]}"; do
+            printf -v "$name" '%s' 1
+            # shellcheck disable=SC2163
+            export "$name"
+          done
+          export ESHU_REACHABILITY_COMPLETED_INDEX_PROOF_DSN="$primary"
+          export ESHU_REACHABILITY_COMPLETED_INDEX_PROOF_DISPOSABLE=1
+          export ESHU_GRAPH_BACKEND=neo4j ESHU_NEO4J_DATABASE=neo4j
+          export ESHU_NEO4J_URI='neo4j://127.0.0.1:7687'
+          export ESHU_NEO4J_USERNAME=neo4j ESHU_NEO4J_PASSWORD=local-proof-only
+          # Behavior-gated excuse (#10054), mirroring the acceptance lane:
+          # the derived-scope plan proof only runs with
+          # ESHU_RETIREMENT_EXPLAIN=1, so it skips in the ordinary lane.
+          # Remove when the gate opens.
+          export LIVE_READINESS_EXTRA_SKIP=TestRetirementDerivedStatementPlansLive
+          echo "calibration-start shard=${{ matrix.shard }}/8"
+          bash scripts/run/live-postgres-readiness-tests.sh --calibration \
+            --shard '${{ matrix.shard }}/8' --report calibration-shard-report.json
+      - name: Upload calibration shard report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: calibration-shard-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
+          path: calibration-shard-report.json
+          if-no-files-found: error
+      - name: Upload failed-package event streams
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: calibration-debug-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
+          path: .readiness-debug/
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+  calibration-coverage:
+    name: readiness-calibration coverage
+    needs: [calibration-shards]
+    if: ${{ always() && (github.event_name == 'workflow_dispatch' && inputs.task == 'calibration') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Require successful calibration shards
+        env:
+          SHARD_RESULT: ${{ needs.calibration-shards.result }}
+        run: test "$SHARD_RESULT" = success
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Download calibration reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: calibration-shard-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: calibration-shard-reports
+      - name: Verify fixed ordered coverage
+        run: |
+          python3 scripts/lib/live_postgres_readiness_results.py list-packages > calibration-full.tsv
+          python3 scripts/lib/live_postgres_readiness_calibration.py verify \
+            --head "$(git rev-parse HEAD)" \
+            calibration-shard-reports/*/calibration-shard-report.json < calibration-full.tsv
+
+  # The ledger validator, both seed harnesses, and the runner's static
+  # probes are cheap and need no Docker, so a broken gate fails here in
+  # seconds instead of after the heavy job below.
+  live-backend-static-mirror:
+    if: ${{ (github.event_name != 'schedule') && (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'live-backend-static-mirror')) }}
+    name: static-mirror (ledger and runner probes)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Backend stacks moved to eshu-deploy under #8871: pin drift is
+      # asserted against the pinned extraction commit.
+      - name: Check out eshu-deploy at the pinned extraction commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: eshu-hq/eshu-deploy
+          ref: d4c7a26aacb0421b57af514f685e984263966391
+          path: eshu-deploy
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Validate the live-test ledger
+        run: bash scripts/verify/live-tests-ledger.sh
+
+      # #11816: the readiness registration is derived from //eshu:readiness
+      # markers in the live test files. This regenerates it, fails on any
+      # tracked or untracked difference, and checks the postgres_ci ledger
+      # selection that the 4-hourly readiness shards otherwise fail on first.
+      # Hermetic: no Go toolchain, database or network.
+      - name: Verify live-postgres readiness registration drift
+        run: bash scripts/verify/live-postgres-readiness-drift.sh
+
+      - name: Test the readiness drift verifier
+        run: bash scripts/tests/test-verify-live-postgres-readiness-drift.sh
+
+      - name: Test the readiness generator and helpers
+        run: |
+          bash scripts/tests/test-generate-live-postgres-readiness.sh
+          python3 scripts/tests/test-live-postgres-readiness-child-env.py
+          python3 scripts/tests/test-live-postgres-readiness-gen-fragments.py
+          python3 scripts/tests/test-live-postgres-readiness-gen-render.py
+          python3 scripts/tests/test-live-postgres-readiness-gen-scan.py
+
+      # #12109: the readiness workflow runs only on a schedule or a manual
+      # dispatch, so these checkout wiring tests need a pull-request mirror.
+      - name: Test the readiness hermetic checkout wiring
+        run: python3 scripts/tests/test-live-postgres-readiness-shards.py -k WorkflowWiringTest
+
+      - name: Test the ledger validator
+        run: bash scripts/tests/suites/test-verify-live-tests-ledger.sh
+
+      - name: Test the live-backend runner
+        env:
+          ESHU_DEPLOY_CHECKOUT: ${{ github.workspace }}/eshu-deploy
+        run: |
+          bash scripts/tests/suites/test-run-live-backend-tests.sh
+          python3 scripts/tests/test-live-backend-shards.py
+          python3 scripts/tests/test-live-backend-lifecycle.py
+          python3 scripts/tests/test-live-backend-workflow.py
+          python3 scripts/tests/test-postgres-scheduled-bulk.py
+          python3 scripts/tests/test-postgres-scheduled-contract.py
+          python3 scripts/tests/test-postgres-scheduled-workflow.py
+          python3 scripts/tests/test-postgres-scheduled-preambles.py
+          python3 scripts/tests/test-postgres-scheduled-runner.py
+          python3 scripts/tests/test-postgres-scheduled-matrix.py
+          python3 scripts/tests/test-postgres-scheduled-fragments.py
+          python3 scripts/tests/test-postgres-scheduled-ledger-policy.py
+          python3 scripts/tests/test-reducer-contention-events.py
+          python3 scripts/tests/test-reducer-contention-shard-cases.py
+          python3 scripts/tests/test-reducer-contention-split-cases.py
+          python3 scripts/tests/test-delta-union-scheduled.py
+          bash scripts/tests/test-remote-e2e-hosted-compose-render.sh
+
+  live-backend-shards:
+    if: ${{ (github.event_name != 'schedule') && (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'live-backend-shards')) }}
+    name: live-backend shard (${{ matrix.shard }}/4)
+    strategy:
+      fail-fast: false
+      matrix:
+        # Shard 1/4 is the whole NornicDB leg (see partition_runs in
+        # scripts/lib/live_backend_shards.py). It is off by owner order
+        # (2026-11-05) while Neo4j is the supported backend (#7331), so only the
+        # three Neo4j shards run. To re-enable, restore [1, 2, 3, 4], drop the
+        # `--backend neo4j` and `--skip-shard 1/4` arguments in the aggregate
+        # below, and restore the `check_names` entry on the live-backend-tests
+        # registry row; see docs/internal/ci-workflow-inventory.md
+        # ("Re-enabling NornicDB CI").
+        shard: [2, 3, 4]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      # CI runners are isolated: no sibling worktree contends for the
+      # fixed host ports, so the cross-run mutex is bypassed.
+      ESHU_SKIP_LIVE_GATE_LOCK: 1
+      ESHU_LIVE_COMPOSE_PROJECT: eshu-live-backend-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Backend stacks moved to eshu-deploy under #8871. Gates check that
+      # repo out at the pinned extraction commit and address Compose files
+      # inside it.
+      - name: Check out eshu-deploy at the pinned extraction commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: eshu-hq/eshu-deploy
+          ref: d4c7a26aacb0421b57af514f685e984263966391
+          path: eshu-deploy
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Run live-backend tests on both backends
+        env:
+          ESHU_DEPLOY_CHECKOUT: ${{ github.workspace }}/eshu-deploy
+        run: bash scripts/run/live-backend-tests.sh --shard "${{ matrix.shard }}/4" --results live-backend-result.json
+
+      # D2: retry wrapper hardens the upload against the transient
+      # artifact-service HTML-response flake; see retry-upload-artifact.
+      - name: Upload exact-source shard coverage
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-upload-artifact
+        with:
+          name: live-backend-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
+          path: live-backend-result.json
+          if-no-files-found: error
+
+      - name: Tear down backend stacks
+        if: ${{ always() }}
+        run: |
+          bash scripts/ci/compose.sh -p "${ESHU_LIVE_COMPOSE_PROJECT}" -f eshu-deploy/compose/docker-compose.live-backend-nornicdb.yml -- down -v || true
+          bash scripts/ci/compose.sh -p "${ESHU_LIVE_COMPOSE_PROJECT}" -f eshu-deploy/compose/docker-compose.live-backend-neo4j.yml -- down -v || true
+
+  live-backend:
+    if: ${{ (github.event_name != 'schedule') && ((github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'live-backend')) && (always())) }}
+    name: live-backend (nornicdb and neo4j)
+    needs: [live-backend-shards]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Require every shard to succeed
+        env:
+          SHARD_RESULT: ${{ needs.live-backend-shards.result }}
+        run: |
+          test "$SHARD_RESULT" = success
+
+      - name: Check out exact source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download run coverage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: live-backend-${{ github.run_id }}-*
+          path: live-backend-reports
+
+      # D2 missing-artifact fallback: the shard result files cannot be
+      # rebuilt in this job (they were produced on other runners), so an
+      # empty download warns loudly, records NOT_CHECKED, and fails the
+      # job instead of letting the verify step go green on zero inputs.
+      - name: Guard run coverage present (missing-artifact fallback)
+        if: ${{ always() }}
+        run: |
+          set -euo pipefail
+          if compgen -G 'live-backend-reports/*/live-backend-result.json' > /dev/null; then
+            exit 0
+          fi
+          printf '::warning::live-backend: no shard coverage artifacts downloaded; coverage NOT_CHECKED, failing closed\n' >&2
+          exit 1
+
+      - name: Verify complete live-backend coverage
+        run: |
+          python3 scripts/lib/live_backend_test_targets.py specs/live-tests.v1.yaml . |
+            python3 scripts/lib/live_backend_shards.py expand --backend neo4j > live-backend-full.plan
+          python3 scripts/lib/live_backend_shards.py select --head "$(git rev-parse HEAD)" \
+            --plan live-backend-full.plan --skip-shard 1/4 --output-dir live-backend-selected \
+            live-backend-reports/*/live-backend-result.json
+          python3 scripts/lib/live_backend_shards.py verify --head "$(git rev-parse HEAD)" \
+            --plan live-backend-full.plan --skip-shard 1/4 live-backend-selected/*.json
+
+  tlc-self-test:
+    if: ${{ (github.event_name != 'schedule') && (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'tlc-self-test')) }}
+    name: Formal TLC gate self-test
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Run the seeded RED/GREEN mirror
+        run: bash scripts/tests/test-verify-formal-specs.sh
+        env:
+          ESHU_TLA_TOOLS_DIR: ${{ runner.temp }}/tla-toolchain
+
+  # One job per model (scripts/verify/formal-specs.sh --list), so a slow
+  # model gets its own runner and time limit instead of a lowered budget.
+  tlc-plan:
+    if: ${{ (github.event_name != 'schedule') && (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'tlc-plan')) }}
+    name: Formal TLC model list
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    outputs:
+      models: ${{ steps.list.outputs.models }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: List the models
+        id: list
+        run: |
+          set -euo pipefail
+          models="$(bash scripts/verify/formal-specs.sh --list | python3 -c 'import json, sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))')"
+          [[ "${models}" != "[]" ]] || { echo "no TLC models found" >&2; exit 1; }
+          echo "models=${models}" >>"${GITHUB_OUTPUT}"
+
+  tlc-model:
+    needs: [tlc-plan]
+    if: ${{ (github.event_name != 'schedule') && (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'tlc-model')) }}
+    name: TLC ${{ matrix.model }}
+    timeout-minutes: 180
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(needs.tlc-plan.outputs.models) }}
+    env:
+      ESHU_TLC_LOG_DIR: ${{ github.workspace }}/tlc-logs
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Model-check
+        run: bash scripts/verify/formal-specs.sh "${MODEL}"
+        env:
+          MODEL: ${{ matrix.model }}
+          ESHU_TLA_TOOLS_DIR: ${{ runner.temp }}/tla-toolchain
+
+      - name: Name the TLC output artifact
+        id: artifact
+        if: ${{ failure() }}
+        env:
+          MODEL: ${{ matrix.model }}
+        run: echo "name=formal-tlc-$(basename "${MODEL}" .cfg)-${{ github.run_id }}-${{ github.run_attempt }}" >>"${GITHUB_OUTPUT}"
+
+      - name: Upload TLC output
+        if: ${{ failure() }}
+        uses: ./.github/actions/retry-upload-artifact
+        with:
+          name: ${{ steps.artifact.outputs.name }}
+          path: tlc-logs/
+          if-no-files-found: warn
+          retention-days: 30
+
+  tlc-verify:
+    needs: [tlc-plan, tlc-model]
+    if: ${{ (github.event_name != 'schedule') && (always() && (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'tlc-verify'))) }}
+    name: Formal TLC model check
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require every model to pass
+        env:
+          PLAN_RESULT: ${{ needs.tlc-plan.result }}
+          MODEL_RESULT: ${{ needs.tlc-model.result }}
+        run: |
+          set -euo pipefail
+          echo "plan=${PLAN_RESULT} model=${MODEL_RESULT}"
+          [[ "${PLAN_RESULT}" == "success" && "${MODEL_RESULT}" == "success" ]]
+
+  contention-gate:
+    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '45 2 * * *') || github.event_name == 'workflow_dispatch' }}
+    name: reducer contention gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        env:
+          POSTGRES_DB: eshu
+          POSTGRES_USER: eshu
+          POSTGRES_PASSWORD: change-me
+          POSTGRES_INITDB_ARGS: "--no-sync"
+        ports:
+          - 15432:5432
+        options: >-
+          --tmpfs /var/lib/postgresql:rw,size=2g
+          --shm-size=512m
+          --health-cmd "pg_isready -U eshu -d eshu"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Verify contention runner contract
+        run: |
+          python3 scripts/lib/reducer_contention_events.py
+          python3 scripts/tests/test-reducer-contention-events.py
+          python3 scripts/tests/test-reducer-contention-ledger-policy.py
+          python3 scripts/tests/test-reducer-contention-shard-cases.py
+          python3 scripts/tests/test-reducer-contention-split-cases.py
+          bash scripts/verify/live-tests-ledger.sh
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: false
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+      - name: Tune ephemeral PostgreSQL for CI
+        run: >-
+          docker exec '${{ job.services.postgres.id }}' psql -v ON_ERROR_STOP=1 -U eshu -d postgres
+          -c "ALTER SYSTEM SET fsync = off;"
+          -c "ALTER SYSTEM SET synchronous_commit = off;"
+          -c "ALTER SYSTEM SET full_page_writes = off;"
+          -c "SELECT pg_reload_conf();"
+      - name: Run reducer contention gate
+        working-directory: go
+        env:
+          ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_POSTGRES_DISPOSABLE: "1"
+          ESHU_REQUIRE_ACTIVE_WORK_PROJECTION_PROOF: "1"
+          ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_PROJECTOR_SUPERSESSION_PROOF_DISPOSABLE: "1"
+          ESHU_REDUCER_FAIRNESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE: "1"
+          ESHU_GENERATION_LIVENESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_REDUCER_ACK_RECLAIM_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_REDUCER_ACK_RECLAIM_PROOF_DISPOSABLE: "1"
+          ESHU_SUPERSEDED_GENERATION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_POSTGRES_TEST_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_REQUIRE_SUPPLY_CHAIN_IMPACT_PROOF: "1"
+          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DISPOSABLE: "1"
+          ESHU_REQUIRE_ACCEPTANCE_MONOTONIC_PROOF: "1"
+          ESHU_REQUIRE_SERVICE_LINEAGE_SCOPE_PROOF: "1"
+          ESHU_REQUIRE_RETENTION_MIGRATED_SCHEMA_PROOF: "1"
+        run: |
+          set -o pipefail
+          selector="$(python3 ../scripts/lib/reducer_contention_shards.py --selector --step 'Run reducer contention gate')"
+          go test ./internal/storage/postgres/ -run "${selector}" -json -race -count=1 -timeout 1400s -v | tee "${RUNNER_TEMP}/contention-storage_postgres.jsonl"
+          python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-storage_postgres.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres --select "${selector}"
+      - name: Run status summary writer proofs
+        working-directory: go
+        env:
+          ESHU_STATUS_SUMMARY_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_STATUS_SUMMARY_PROOF_DISPOSABLE: "1"
+          ESHU_REQUIRE_STATUS_SUMMARY_WRITER_PROOF: "1"
+        run: go test ./internal/reducer/status/summary/ -run '^(TestWriterRowEqualsLiveStatementLive|TestWriterKilledMidPassKeepsTheOldRowLive|TestWriterCountsAGuardRejectionLive|TestWriterSkipsAMissingTableLive|TestWriterReplacesARowFromAnotherStatementLive|TestWriterPassRunsReadCommittedLive|TestSecondWriterSkipsWhileTheFirstHoldsTheLockLive|TestWritersBesideTheProductionClaimLoopLive|TestDrainActiveBackendsLive|TestReaderServesWhatTheWriterStoredEqualToLiveLive|TestReaderFallsBackAndNeverMixesWhenTheRowIsStaleLive|TestScrapeServesTheStoredRowAndNeverTheLiveStatementLive|TestScrapeStatementInventoryOnAnEmptyStoreLive|TestScrapeBytesEqualWithTheOmittedSectionsPopulatedLive|TestTerraformModelServedEqualToLiveLive|TestCoordinatorModelServedEqualToLiveLive|TestCoordinatorWritersBesideQueueTrafficLive|TestWriterKilledMidCompanionKeepsThePrimaryRowLive|TestWriterLiveProofsRunInTheReducerContentionGate|TestEnrollmentGuardRejectsAGapInTheGate|TestLiveProofMissingDSNFailsOnlyWhenRequired)$' -race -count=1 -timeout 600s -v
+      - name: Run supply fan-out package proofs
+        working-directory: go
+        env:
+          ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_POSTGRES_DISPOSABLE: "1"
+          ESHU_POSTGRES_TEST_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_REQUIRE_SUPPLY_CHAIN_IMPACT_PROOF: "1"
+          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DISPOSABLE: "1"
+        run: |
+          set -o pipefail
+          selector="$(python3 ../scripts/lib/reducer_contention_shards.py --selector --step 'Run supply fan-out package proofs')"
+          go test ./internal/storage/postgres/supply/fanout/ -run "${selector}" -json -race -count=1 -timeout 1400s | tee "${RUNNER_TEMP}/contention-supply_fanout.jsonl"
+          python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-supply_fanout.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout --select "${selector}"
+      - name: Run supply evidence package proofs
+        working-directory: go
+        env:
+          ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_POSTGRES_DISPOSABLE: "1"
+          ESHU_POSTGRES_TEST_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_REQUIRE_SUPPLY_CHAIN_IMPACT_PROOF: "1"
+          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DISPOSABLE: "1"
+        run: |
+          set -o pipefail
+          selector="$(python3 ../scripts/lib/reducer_contention_shards.py --selector --step 'Run supply evidence package proofs')"
+          go test ./internal/storage/postgres/supply/evidence/ -run "${selector}" -json -race -count=1 -timeout 900s | tee "${RUNNER_TEMP}/contention-supply_evidence.jsonl"
+          python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-supply_evidence.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence --select "${selector}"
+      - name: Run readiness wait ledger proofs
+        working-directory: go
+        env:
+          ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+        run: |
+          set -o pipefail
+          selector="$(python3 ../scripts/lib/reducer_contention_shards.py --selector --step 'Run readiness wait ledger proofs')"
+          go test ./internal/storage/postgres/readiness/wait/ -run "${selector}" -json -race -count=1 -timeout 120s | tee "${RUNNER_TEMP}/contention-readiness_wait.jsonl"
+          python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-readiness_wait.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/wait --select "${selector}"
+      - name: Run workflow control contention proofs
+        working-directory: go
+        env:
+          ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+        run: |
+          set -o pipefail
+          selector="$(python3 ../scripts/lib/reducer_contention_shards.py --selector --step 'Run workflow control contention proofs')"
+          go test ./internal/storage/postgres/workflow/control/ -run "${selector}" -json -race -count=1 -timeout 300s | tee "${RUNNER_TEMP}/contention-workflow_control.jsonl"
+          python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-workflow_control.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control --select "${selector}"
+      - name: Run shared intents package proofs
+        working-directory: go
+        env:
+          ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_GENERATION_LIVENESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_SUPERSEDED_GENERATION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_POSTGRES_DISPOSABLE: "1"
+        run: |
+          set -o pipefail
+          selector="$(python3 ../scripts/lib/reducer_contention_shards.py --selector --step 'Run shared intents package proofs')"
+          go test ./internal/storage/postgres/intents/ -run "${selector}" -json -race -count=1 -timeout 600s | tee "${RUNNER_TEMP}/contention-intents.jsonl"
+          python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-intents.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres/intents --select "${selector}"
+      - name: Run ingestion package proofs
+        working-directory: go
+        env:
+          ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_POSTGRES_DISPOSABLE: "1"
+          ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_PROJECTOR_SUPERSESSION_PROOF_DISPOSABLE: "1"
+        run: |
+          set -o pipefail
+          selector="$(python3 ../scripts/lib/reducer_contention_shards.py --selector --step 'Run ingestion package proofs')"
+          go test ./internal/storage/postgres/ingestion/ -run "${selector}" -json -race -count=1 -timeout 600s | tee "${RUNNER_TEMP}/contention-ingestion.jsonl"
+          python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-ingestion.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion --select "${selector}"
+      - name: Run status store package proofs
+        working-directory: go
+        env:
+          ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_POSTGRES_DISPOSABLE: "1"
+          ESHU_REQUIRE_ACTIVE_WORK_PROJECTION_PROOF: "1"
+        run: |
+          set -o pipefail
+          selector="$(python3 ../scripts/lib/reducer_contention_shards.py --selector --step 'Run status store package proofs')"
+          go test ./internal/storage/postgres/status/store/ -run "${selector}" -json -race -count=1 -timeout 600s | tee "${RUNNER_TEMP}/contention-status_store.jsonl"
+          python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-status_store.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store --select "${selector}"
+      - name: Run generation retention package proofs
+        working-directory: go
+        env:
+          ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_POSTGRES_DISPOSABLE: "1"
+          ESHU_REQUIRE_RETENTION_MIGRATED_SCHEMA_PROOF: "1"
+        run: |
+          set -o pipefail
+          selector="$(python3 ../scripts/lib/reducer_contention_shards.py --selector --step 'Run generation retention package proofs')"
+          go test ./internal/storage/postgres/retention/generation/ -run "${selector}" -json -race -count=1 -timeout 600s | tee "${RUNNER_TEMP}/contention-generation_retention.jsonl"
+          python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-generation_retention.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation --select "${selector}"
+      - name: Run supply winners package proofs
+        working-directory: go
+        env:
+          ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_POSTGRES_DISPOSABLE: "1"
+          ESHU_POSTGRES_TEST_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_REQUIRE_SUPPLY_CHAIN_IMPACT_PROOF: "1"
+          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DISPOSABLE: "1"
+        run: |
+          set -o pipefail
+          selector="$(python3 ../scripts/lib/reducer_contention_shards.py --selector --step 'Run supply winners package proofs')"
+          go test ./internal/storage/postgres/supply/winners/ -run "${selector}" -json -race -count=1 -timeout 1300s | tee "${RUNNER_TEMP}/contention-supply_winners.jsonl"
+          python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-supply_winners.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners --select "${selector}"
+      - name: Run projector queue contention proofs
+        working-directory: go
+        env:
+          ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_POSTGRES_DISPOSABLE: "1"
+          ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_PROJECTOR_SUPERSESSION_PROOF_DISPOSABLE: "1"
+          ESHU_POSTGRES_TEST_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_REQUIRE_SUPPLY_CHAIN_IMPACT_PROOF: "1"
+          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DISPOSABLE: "1"
+        run: |
+          set -o pipefail
+          selector="$(python3 ../scripts/lib/reducer_contention_shards.py --selector --step 'Run projector queue contention proofs')"
+          go test ./internal/storage/postgres/queue/projector/ -run "${selector}" -json -race -count=1 -timeout 600s | tee "${RUNNER_TEMP}/contention-queue_projector.jsonl"
+          python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-queue_projector.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector --select "${selector}"
+      - name: Run reducer queue contention proofs
+        working-directory: go
+        env:
+          ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_POSTGRES_DISPOSABLE: "1"
+          ESHU_REDUCER_FAIRNESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE: "1"
+          ESHU_REDUCER_ACK_RECLAIM_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_REDUCER_ACK_RECLAIM_PROOF_DISPOSABLE: "1"
+          ESHU_POSTGRES_TEST_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_REQUIRE_SUPPLY_CHAIN_IMPACT_PROOF: "1"
+          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DISPOSABLE: "1"
+        run: |
+          set -o pipefail
+          selector="$(python3 ../scripts/lib/reducer_contention_shards.py --selector --step 'Run reducer queue contention proofs')"
+          go test ./internal/storage/postgres/queue/reducer/ -run "${selector}" -json -race -count=1 -timeout 900s | tee "${RUNNER_TEMP}/contention-queue_reducer.jsonl"
+          python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-queue_reducer.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer --select "${selector}"
+      - name: Run status summary store proofs
+        working-directory: go
+        env:
+          ESHU_STATUS_SUMMARY_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_STATUS_SUMMARY_PROOF_DISPOSABLE: "1"
+          ESHU_REQUIRE_STATUS_SUMMARY_PROOF: "1"
+        run: go test ./internal/storage/postgres/status/summary/ -run 'Live$' -race -count=1 -timeout 300s -v
+
+  contention-gate-storage-b:
+    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '45 2 * * *') || github.event_name == 'workflow_dispatch' }}
+    name: reducer contention gate (supply-chain proofs)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    services:
+      postgres:
+        image: ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        env:
+          POSTGRES_DB: eshu
+          POSTGRES_USER: eshu
+          POSTGRES_PASSWORD: change-me
+          POSTGRES_INITDB_ARGS: "--no-sync"
+        ports:
+          - 15432:5432
+        options: >-
+          --tmpfs /var/lib/postgresql:rw,size=2g
+          --shm-size=512m
+          --health-cmd "pg_isready -U eshu -d eshu"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout repository (supply-chain proofs job)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go (supply-chain proofs job)
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: false
+      - name: Pre-warm Go modules (supply-chain proofs job)
+        run: scripts/ci/go-mod-download-retry.sh
+      - name: Tune ephemeral PostgreSQL for CI (supply-chain proofs job)
+        run: >-
+          docker exec '${{ job.services.postgres.id }}' psql -v ON_ERROR_STOP=1 -U eshu -d postgres
+          -c "ALTER SYSTEM SET fsync = off;"
+          -c "ALTER SYSTEM SET synchronous_commit = off;"
+          -c "ALTER SYSTEM SET full_page_writes = off;"
+          -c "SELECT pg_reload_conf();"
+      - name: Run supply-chain and holder fan-out proofs
+        working-directory: go
+        env:
+          ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_POSTGRES_DISPOSABLE: "1"
+          ESHU_REQUIRE_ACTIVE_WORK_PROJECTION_PROOF: "1"
+          ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_PROJECTOR_SUPERSESSION_PROOF_DISPOSABLE: "1"
+          ESHU_REDUCER_FAIRNESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE: "1"
+          ESHU_GENERATION_LIVENESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_REDUCER_ACK_RECLAIM_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_REDUCER_ACK_RECLAIM_PROOF_DISPOSABLE: "1"
+          ESHU_SUPERSEDED_GENERATION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_POSTGRES_TEST_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_REQUIRE_SUPPLY_CHAIN_IMPACT_PROOF: "1"
+          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DISPOSABLE: "1"
+          ESHU_REQUIRE_ACCEPTANCE_MONOTONIC_PROOF: "1"
+          ESHU_REQUIRE_SERVICE_LINEAGE_SCOPE_PROOF: "1"
+          ESHU_REQUIRE_RETENTION_MIGRATED_SCHEMA_PROOF: "1"
+        run: |
+          set -o pipefail
+          selector="$(python3 ../scripts/lib/reducer_contention_shards.py --selector --step 'Run supply-chain and holder fan-out proofs')"
+          go test ./internal/storage/postgres/ -run "${selector}" -json -race -count=1 -timeout 1400s -v | tee "${RUNNER_TEMP}/contention-storage_postgres_supply_chain.jsonl"
+          python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-storage_postgres_supply_chain.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres --select "${selector}"
+      - name: Run fan-out stress proof
+        working-directory: go
+        env:
+          ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_POSTGRES_DISPOSABLE: "1"
+          ESHU_POSTGRES_TEST_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_REQUIRE_SUPPLY_CHAIN_IMPACT_PROOF: "1"
+          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DISPOSABLE: "1"
+        run: |
+          set -o pipefail
+          selector="$(python3 ../scripts/lib/reducer_contention_shards.py --selector --step 'Run fan-out stress proof')"
+          go test ./internal/storage/postgres/supply/fanout/ -run "${selector}" -json -race -count=1 -timeout 600s -v | tee "${RUNNER_TEMP}/contention-storage_postgres_stress.jsonl"
+          python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-storage_postgres_stress.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout --select "${selector}"
+
+  contention-gate-storage-c:
+    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '45 2 * * *') || github.event_name == 'workflow_dispatch' }}
+    name: reducer contention gate (storage shard 3)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        env:
+          POSTGRES_DB: eshu
+          POSTGRES_USER: eshu
+          POSTGRES_PASSWORD: change-me
+          POSTGRES_INITDB_ARGS: "--no-sync"
+        ports:
+          - 15432:5432
+        options: >-
+          --tmpfs /var/lib/postgresql:rw,size=2g
+          --shm-size=512m
+          --health-cmd "pg_isready -U eshu -d eshu"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout repository (storage shard 3 job)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go (storage shard 3 job)
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: false
+      - name: Pre-warm Go modules (storage shard 3 job)
+        run: scripts/ci/go-mod-download-retry.sh
+      - name: Tune ephemeral PostgreSQL for CI (storage shard 3 job)
+        run: >-
+          docker exec '${{ job.services.postgres.id }}' psql -v ON_ERROR_STOP=1 -U eshu -d postgres
+          -c "ALTER SYSTEM SET fsync = off;"
+          -c "ALTER SYSTEM SET synchronous_commit = off;"
+          -c "ALTER SYSTEM SET full_page_writes = off;"
+          -c "SELECT pg_reload_conf();"
+      - name: Run storage contention shard 3 proofs
+        working-directory: go
+        env:
+          ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_POSTGRES_DISPOSABLE: "1"
+          ESHU_REQUIRE_ACTIVE_WORK_PROJECTION_PROOF: "1"
+          ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_PROJECTOR_SUPERSESSION_PROOF_DISPOSABLE: "1"
+          ESHU_REDUCER_FAIRNESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE: "1"
+          ESHU_GENERATION_LIVENESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_REDUCER_ACK_RECLAIM_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_REDUCER_ACK_RECLAIM_PROOF_DISPOSABLE: "1"
+          ESHU_SUPERSEDED_GENERATION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_POSTGRES_TEST_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_REQUIRE_SUPPLY_CHAIN_IMPACT_PROOF: "1"
+          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DISPOSABLE: "1"
+          ESHU_REQUIRE_ACCEPTANCE_MONOTONIC_PROOF: "1"
+          ESHU_REQUIRE_SERVICE_LINEAGE_SCOPE_PROOF: "1"
+          ESHU_REQUIRE_RETENTION_MIGRATED_SCHEMA_PROOF: "1"
+        run: |
+          set -o pipefail
+          selector="$(python3 ../scripts/lib/reducer_contention_shards.py --selector --step 'Run storage contention shard 3 proofs')"
+          go test ./internal/storage/postgres/ -run "${selector}" -json -race -count=1 -timeout 1400s -v | tee "${RUNNER_TEMP}/contention-storage_postgres_shard3.jsonl"
+          python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-storage_postgres_shard3.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres --select "${selector}"
+
+  contention-gate-storage-d:
+    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '45 2 * * *') || github.event_name == 'workflow_dispatch' }}
+    name: reducer contention gate (storage shard 4)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        env:
+          POSTGRES_DB: eshu
+          POSTGRES_USER: eshu
+          POSTGRES_PASSWORD: change-me
+          POSTGRES_INITDB_ARGS: "--no-sync"
+        ports:
+          - 15432:5432
+        options: >-
+          --tmpfs /var/lib/postgresql:rw,size=2g
+          --shm-size=512m
+          --health-cmd "pg_isready -U eshu -d eshu"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout repository (storage shard 4 job)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go (storage shard 4 job)
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: false
+      - name: Pre-warm Go modules (storage shard 4 job)
+        run: scripts/ci/go-mod-download-retry.sh
+      - name: Tune ephemeral PostgreSQL for CI (storage shard 4 job)
+        run: >-
+          docker exec '${{ job.services.postgres.id }}' psql -v ON_ERROR_STOP=1 -U eshu -d postgres
+          -c "ALTER SYSTEM SET fsync = off;"
+          -c "ALTER SYSTEM SET synchronous_commit = off;"
+          -c "ALTER SYSTEM SET full_page_writes = off;"
+          -c "SELECT pg_reload_conf();"
+      - name: Run storage contention shard 4 proofs
+        working-directory: go
+        env:
+          ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_POSTGRES_DISPOSABLE: "1"
+          ESHU_REQUIRE_ACTIVE_WORK_PROJECTION_PROOF: "1"
+          ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_PROJECTOR_SUPERSESSION_PROOF_DISPOSABLE: "1"
+          ESHU_REDUCER_FAIRNESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE: "1"
+          ESHU_GENERATION_LIVENESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_REDUCER_ACK_RECLAIM_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_REDUCER_ACK_RECLAIM_PROOF_DISPOSABLE: "1"
+          ESHU_SUPERSEDED_GENERATION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_POSTGRES_TEST_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_REQUIRE_SUPPLY_CHAIN_IMPACT_PROOF: "1"
+          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DISPOSABLE: "1"
+          ESHU_REQUIRE_ACCEPTANCE_MONOTONIC_PROOF: "1"
+          ESHU_REQUIRE_SERVICE_LINEAGE_SCOPE_PROOF: "1"
+          ESHU_REQUIRE_RETENTION_MIGRATED_SCHEMA_PROOF: "1"
+        run: |
+          set -o pipefail
+          selector="$(python3 ../scripts/lib/reducer_contention_shards.py --selector --step 'Run storage contention shard 4 proofs')"
+          go test ./internal/storage/postgres/ -run "${selector}" -json -race -count=1 -timeout 1400s -v | tee "${RUNNER_TEMP}/contention-storage_postgres_shard4.jsonl"
+          python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-storage_postgres_shard4.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres --select "${selector}"
+
+  delta-union:
+    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '20 5 * * *') || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'delta-union')) }}
+    name: Delta union proof vs Neo4j and PostgreSQL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: ghcr.io/eshu-hq/ci-postgres-bookworm@sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c
+        env:
+          POSTGRES_DB: eshu_delta_union
+          POSTGRES_USER: eshu
+          POSTGRES_PASSWORD: change-me
+        ports:
+          - 15432:5432
+        options: >-
+          --health-cmd "pg_isready -U eshu -d eshu_delta_union"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      neo4j:
+        image: ghcr.io/eshu-hq/ci-neo4j-community@sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f
+        env:
+          NEO4J_AUTH: none
+        ports:
+          - 17687:7687
+        options: >-
+          --health-cmd "cypher-shell -a bolt://localhost:7687 'RETURN 1'"
+          --health-interval 10s
+          --health-timeout 10s
+          --health-retries 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify delta union contract
+        run: |
+          python3 scripts/tests/test-delta-union-scheduled.py
+          python3 scripts/lib/delta_union_scheduled.py
+          bash scripts/verify/live-tests-ledger.sh
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+      - name: Record backend and checkout metadata
+        run: |
+          set -euo pipefail
+          checkout_sha="$(git rev-parse HEAD)"
+          go_version="$(go version)"
+          pg_image="$(docker inspect --format '{{.Image}}' '${{ job.services.postgres.id }}')"
+          pg_version="$(docker exec '${{ job.services.postgres.id }}' psql -U eshu -d eshu_delta_union -tAc 'SHOW server_version')"
+          neo_image="$(docker inspect --format '{{.Image}}' '${{ job.services.neo4j.id }}')"
+          neo_version="$(docker exec '${{ job.services.neo4j.id }}' cypher-shell -a bolt://localhost:7687 'CALL dbms.components() YIELD name, versions RETURN name, versions')"
+          test -n "$checkout_sha" && test -n "$go_version" && test -n "$pg_image" && test -n "$pg_version" && test -n "$neo_image" && test -n "$neo_version"
+          {
+            printf 'checkout_sha=%s\n' "$checkout_sha"
+            printf 'go_version=%s\n' "$go_version"
+            printf 'postgres_image_id=%s\n' "$pg_image"
+            printf 'postgres_version=%s\n' "$pg_version"
+            printf 'neo4j_image_id=%s\n' "$neo_image"
+            printf 'neo4j_version=%s\n' "$neo_version"
+          } > "${RUNNER_TEMP}/delta-union-meta.txt"
+      - name: Run delta union proofs
+        working-directory: go
+        env:
+          ESHU_7389_PROOF_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_delta_union?sslmode=disable
+          ESHU_NEO4J_URI: bolt://localhost:17687
+          ESHU_NEO4J_USERNAME: neo4j
+          ESHU_NEO4J_PASSWORD: change-me
+          ESHU_NEO4J_DATABASE: neo4j
+        run: |
+          set -euo pipefail
+          started=${SECONDS}
+          go test ./cmd/ingester -run '^(TestDeltaUnionProjectsFullTreeFromEmptyLive|TestDeltaUnionBaseMissingRefusesWithoutPartialLive)$' -json -race -count=1 -p 4 -timeout 12m | tee "${RUNNER_TEMP}/delta-union.jsonl"
+          python3 ../scripts/lib/delta_union_scheduled.py --events "${RUNNER_TEMP}/delta-union.jsonl"
+          printf 'proof_wall_seconds=%s\n' "$((SECONDS-started))" >> "${RUNNER_TEMP}/delta-union-meta.txt"
+      # D2: retry wrapper hardens the upload against the transient
+      # artifact-service HTML-response flake; see retry-upload-artifact.
+      # The events are a terminal proof artifact with no in-repo
+      # downstream consumer, so no always()/fallback step applies here.
+      - name: Upload delta union events
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-upload-artifact
+        with:
+          name: delta-union-events
+          path: |
+            ${{ runner.temp }}/delta-union.jsonl
+            ${{ runner.temp }}/delta-union-meta.txt
+          if-no-files-found: error

@@ -162,7 +162,7 @@ blocks 'docs/internal/observability/telemetry-coverage.md' 'telemetry-coverage-d
 # Controls: the broad arms must still catch what they legitimately own. These
 # flip to FAIL if a future mis-route is "fixed" by widening a narrow arm.
 blocks 'scripts/verify-openapi.sh' 'generator-script-discipline'
-blocks '.github/workflows/test.yml' 'generator-script-discipline'
+blocks '.github/workflows/ci.yml' 'generator-script-discipline'
 
 blocks 'go/internal/telemetry/instruments.go' 'telemetry-coverage-discipline'
 blocks 'go/internal/queue/claim.go' 'concurrency-deadlock-rigor'
@@ -396,7 +396,7 @@ fi
 # with no workflow step, so 40-odd cases ran in promotion and NOWHERE in
 # Actions. A passing test that never executes in CI is the most expensive kind
 # of green, so assert the steps rather than trusting them to stay.
-hygiene_wf="$repo_root/.github/workflows/contracts.yml"
+hygiene_wf="$repo_root/.github/workflows/ci.yml"
 for suite in \
   test-verify-agent-hygiene.sh \
   test-agent-hooks.sh \

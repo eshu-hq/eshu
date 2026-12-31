@@ -3,7 +3,7 @@
 #
 # Three subcommands share one fail-closed runner, run_gosec:
 #   gosec <files...>   changed Go files from the pre-push hook (changed packages)
-#   gosec-all          the whole module, the same packages as security-scan.yml
+#   gosec-all          the whole module, the same packages as security.yml
 #   gosec-changed      derives its own package list from the merge-base diff and
 #                      is what the registry row `gosec-changed` runs in
 #                      `make pre-push`, `make pre-pr` and `make security-preflight`
@@ -254,7 +254,7 @@ gosec_arm_changed() {
 		case "${p}" in
 			go/go.mod | go/go.sum | scripts/dev/precommit-go.sh | scripts/lib/common/precommit-go-gosec.sh \
 				| scripts/lib/common/gosec-json-to-sarif.py | scripts/ci/go-install-retry.sh \
-				| scripts/ci/go-mod-download-retry.sh | .github/workflows/security-scan.yml)
+				| scripts/ci/go-mod-download-retry.sh | .github/workflows/security.yml)
 				printf 'gosec-changed: whole-module scan, %s changed\n' "${p}"
 				run_gosec_all gosec-changed
 				return 0

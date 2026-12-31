@@ -18,7 +18,7 @@ const (
 func TestReadCurrentCalledChecksBindsForkMergeCommit(t *testing.T) {
 	t.Parallel()
 	runner := &endpointRunner{routes: map[string]string{
-		"actions/runs?":                             `[{"workflow_runs":[{"id":38768895788,"name":"Build Test","path":".github/workflows/test.yml","event":"pull_request","head_sha":"` + forkHeadSHA + `","run_attempt":2,"pull_requests":[ ],"referenced_workflows":[{"path":"eshu-hq/eshu/.github/workflows/queue-selection.yml@` + forkMergeSHA + `","sha":"` + forkMergeSHA + `","ref":"refs/pull/7818/merge"}]},{"id":38768895787,"name":"Build Test","path":".github/workflows/test.yml","event":"pull_request","head_sha":"` + forkHeadSHA + `","run_attempt":1,"pull_requests":[],"referenced_workflows":[{"path":"eshu-hq/eshu/.github/workflows/queue-selection.yml@` + forkMergeSHA + `","sha":"` + forkMergeSHA + `","ref":"refs/pull/7818/merge"}]}]}]`,
+		"actions/runs?":                             `[{"workflow_runs":[{"id":38768895788,"name":"CI","path":".github/workflows/ci.yml","event":"pull_request","head_sha":"` + forkHeadSHA + `","run_attempt":2,"pull_requests":[ ],"referenced_workflows":[{"path":"eshu-hq/eshu/.github/workflows/queue-selection.yml@` + forkMergeSHA + `","sha":"` + forkMergeSHA + `","ref":"refs/pull/7818/merge"}]},{"id":38768895787,"name":"CI","path":".github/workflows/ci.yml","event":"pull_request","head_sha":"` + forkHeadSHA + `","run_attempt":1,"pull_requests":[],"referenced_workflows":[{"path":"eshu-hq/eshu/.github/workflows/queue-selection.yml@` + forkMergeSHA + `","sha":"` + forkMergeSHA + `","ref":"refs/pull/7818/merge"}]}]}]`,
 		"/git/commits/" + forkMergeSHA:              `{"sha":"` + forkMergeSHA + `","parents":[{"sha":"` + forkBaseSHA + `"},{"sha":"` + forkHeadSHA + `"}]}`,
 		"/actions/runs/38768895788/attempts/2/jobs": `[{"jobs":[{"name":"call-frontend / console","status":"completed","conclusion":"failure","run_attempt":2}]}]`,
 		"/actions/runs/38768895788/attempts/1/jobs": `[{"jobs":[{"name":"call-frontend / console","status":"completed","conclusion":"success","run_attempt":1}]}]`,
@@ -49,7 +49,7 @@ func TestReadCurrentCalledChecksBindsRunWithoutQueueSelection(t *testing.T) {
 	refs := `[{"path":"eshu-hq/eshu/.github/workflows/build.yml@` + forkMergeSHA + `","sha":"` + forkMergeSHA + `","ref":"refs/pull/7818/merge"},` +
 		`{"path":"eshu-hq/eshu/.github/workflows/frontend.yml@` + forkMergeSHA + `","sha":"` + forkMergeSHA + `","ref":"refs/pull/7818/merge"}]`
 	runner := &endpointRunner{routes: map[string]string{
-		"actions/runs?":                             `[{"workflow_runs":[{"id":38768895788,"name":"Build Test","path":".github/workflows/test.yml","event":"pull_request","head_sha":"` + forkHeadSHA + `","run_attempt":2,"pull_requests":[ ],"referenced_workflows":` + refs + `}]}]`,
+		"actions/runs?":                             `[{"workflow_runs":[{"id":38768895788,"name":"CI","path":".github/workflows/ci.yml","event":"pull_request","head_sha":"` + forkHeadSHA + `","run_attempt":2,"pull_requests":[ ],"referenced_workflows":` + refs + `}]}]`,
 		"/git/commits/" + forkMergeSHA:              `{"sha":"` + forkMergeSHA + `","parents":[{"sha":"` + forkBaseSHA + `"},{"sha":"` + forkHeadSHA + `"}]}`,
 		"/actions/runs/38768895788/attempts/2/jobs": `[{"jobs":[{"name":"call-frontend / console","status":"completed","conclusion":"failure","run_attempt":2}]}]`,
 	}}
@@ -128,7 +128,7 @@ func TestReadCurrentCalledChecksForkBindingRefusesUntrustedEvidence(t *testing.T
 			if pr == 0 {
 				pr = 7818
 			}
-			run := `[{"workflow_runs":[{"id":38768895788,"name":"Build Test","path":".github/workflows/test.yml","event":"pull_request","head_sha":"` + forkHeadSHA + `","run_attempt":1,` + associationField + `"referenced_workflows":` + refs + `}]}]`
+			run := `[{"workflow_runs":[{"id":38768895788,"name":"CI","path":".github/workflows/ci.yml","event":"pull_request","head_sha":"` + forkHeadSHA + `","run_attempt":1,` + associationField + `"referenced_workflows":` + refs + `}]}]`
 			routes := map[string]string{
 				"actions/runs?": run,
 				"/actions/runs/38768895788/attempts/1/jobs": `[{"jobs":[{"name":"call-frontend / console","status":"completed","conclusion":"success","run_attempt":1}]}]`,

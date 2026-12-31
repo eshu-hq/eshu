@@ -13,17 +13,17 @@ import (
 	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
 )
 
-// TestCommittedRegistrySelectsIfaBlockingGate proves the blocking Ifa proof
-// gates (ifa-determinism, ifa-dead-letter-matrix) are selected for Ifa-owned
-// paths and remain blocking in the committed registry.
+// TestCommittedRegistrySelectsIfaBlockingGate proves the blocking conformance
+// gates (ifa-contract-layer, ifa-determinism, ifa-fault-injection) are selected
+// for conformance-owned paths and remain blocking in the committed registry.
 func TestCommittedRegistrySelectsIfaBlockingGate(t *testing.T) {
 	t.Parallel()
 
 	bin := buildBinary(t)
 	root := repoRoot(t)
 	paths := writePathsFile(t, t.TempDir(), []string{
-		"go/tools/internal/ifa/odu.go",
-		"go/tools/cmd/ifa/main.go",
+		"go/tools/cmd/eshu-conformance/main.go",
+		"go/tools/internal/conformance/runner/determinism.go",
 	})
 	cmd := exec.Command(
 		bin, "select",
@@ -34,7 +34,7 @@ func TestCommittedRegistrySelectsIfaBlockingGate(t *testing.T) {
 	)
 	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("select Ifa paths failed: %v\n%s", err, out)
+		t.Fatalf("select conformance paths failed: %v\n%s", err, out)
 	}
 	var result selectJSONOutput
 	if err := json.Unmarshal(out, &result); err != nil {
@@ -42,20 +42,21 @@ func TestCommittedRegistrySelectsIfaBlockingGate(t *testing.T) {
 	}
 	var found bool
 	for _, selected := range result.Selected {
-		if selected.ID == "ifa-determinism" {
+		if selected.ID == "ifa-contract-layer" {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatalf("ifa-determinism not selected for Ifa paths; output:\n%s", out)
+		t.Fatalf("ifa-contract-layer not selected for conformance paths; output:\n%s", out)
 	}
 	reg, err := cigates.Load(filepath.Join(root, "specs", "ci-gates.v1.yaml"))
 	if err != nil {
 		t.Fatalf("load committed registry: %v", err)
 	}
 	wantBlocking := map[string]bool{
-		"ifa-determinism":        false,
-		"ifa-dead-letter-matrix": false,
+		"ifa-contract-layer":  false,
+		"ifa-determinism":     false,
+		"ifa-fault-injection": false,
 	}
 	seen := map[string]bool{}
 	for _, gate := range reg.Gates {
@@ -72,7 +73,7 @@ func TestCommittedRegistrySelectsIfaBlockingGate(t *testing.T) {
 			t.Errorf("gate %q not found in ci-gates registry", id)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(root, "go", "tools", "cmd", "ifa")); err != nil {
-		t.Fatalf("cmd/ifa package missing: %v", err)
+	if _, err := os.Stat(filepath.Join(root, "go", "tools", "cmd", "eshu-conformance")); err != nil {
+		t.Fatalf("cmd/eshu-conformance package missing: %v", err)
 	}
 }

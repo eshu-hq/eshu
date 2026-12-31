@@ -11,9 +11,9 @@ Use:
   unsupported capability details
 - the `Dead-code Support` section on each parser page for root modeling,
   query evidence, checked fixtures, and bounded limitations
-- the [Parser Feature Matrix](feature-matrix.md) and
-  [Resolution Engine](../services/resolution-engine.md) for parser capabilities,
-  call/import/inheritance resolution, and SCIP evidence rules
+- Source-Language Resolver Contract
+  for call, import, inheritance, interface, overload, SCIP, and golden-audit
+  proof rules
 
 This matrix tracks the higher-level support bar for each parser beyond
 the raw capability checklist. `-` means this page does not currently make a
@@ -32,7 +32,7 @@ behavior is not supported query behavior.
 | Framework or root evidence increase | Positive, negative, and ambiguous fixtures for the exact framework root, callback, route, lifecycle hook, package export, or public API shape. |
 | Source-language relationship resolution | Resolver contract entrypoint, source-authored golden audit fixtures, no self-comparison goldens, reducer admission proof, read-surface proof, and explicit ambiguity behavior. |
 | Dead-code maturity increase | Parser root proof, query suppression or candidate proof, [Dead Code Language Maturity](../reference/dead-code-language-maturity.md) update, and exactness blockers reviewed. |
-| `fixture-backed` to `real-repo-validated` to `supported` | `fixture-backed`: parser `go test` against the language's `*_comprehensive` fixture. `real-repo-validated`: a committed dogfood script under `scripts/` plus a checked-in expected-output snapshot or cassette, with any external repo and pinned SHA recorded as provenance metadata only. `supported`: the fixture is staged in `corpus_fixtures` in `scripts/verify/golden-corpus-gate.sh` and asserted by at least one language-attributed `required_correlations` or `query_shapes` entry in the golden snapshot (`testdata/golden/e2e-20repo-snapshot.json`). |
+| `fixture-backed` to `real-repo-validated` to `supported` | `fixture-backed`: parser `go test` against the language's `*_comprehensive` fixture. `real-repo-validated`: a committed dogfood script under `scripts/` plus a checked-in expected-output snapshot or cassette, with any external repo and pinned SHA recorded as provenance metadata only. `supported`: the fixture is staged in `corpus_fixtures` in `go/tools/cmd/eshu-e2e` and asserted by at least one language-attributed `required_correlations` or `query_shapes` entry in the expected end-to-end snapshot (`testdata/golden/e2e-20repo-snapshot.json`). |
 
 Dynamic imports, plugin loading, reflection, generated code, and
 framework-specific roots remain blockers until the exact pattern has parser and
@@ -43,22 +43,22 @@ canonical relationship resolution, or end-to-end indexing.
 
 The `Real-Repo Validation` and `End-to-End Indexing` columns of the matrix below
 use a three-grade scale. The grades are defined mechanically against the live
-[Golden Corpus Gate](../reference/local-testing/golden-corpus-gate.md), not asserted by hand: a language earns `supported` only
-when its fixture is staged in `corpus_fixtures` and asserted by golden-snapshot attribution.
+end-to-end integration gate, not asserted by hand: a language earns `supported` only
+when its fixture is staged in `corpus_fixtures` and asserted by expected-snapshot attribution.
 
 - **`supported`** — the language is routed through the full live pipeline
-  (`discover -> reduce -> project -> query`) by the golden-corpus gate. A
+  (`discover -> reduce -> project -> query`) by the end-to-end integration gate. A
   language earns `supported` only when it is BOTH staged as a `corpus_fixtures`
-  entry in `scripts/verify/golden-corpus-gate.sh` AND asserted by at least one
+  entry in `go/tools/cmd/eshu-e2e` AND asserted by at least one
   language-attributed `required_correlations` or `query_shapes` entry in the
-  golden snapshot (`testdata/golden/e2e-20repo-snapshot.json`). The two columns
+  expected end-to-end snapshot (`testdata/golden/e2e-20repo-snapshot.json`). The two columns
   read this same live bar through different lenses:
-    - *End-to-End Indexing* `supported` = the fixture is staged in the golden-corpus gate and its
-      projected graph or query truth is asserted in the golden snapshot.
+    - *End-to-End Indexing* `supported` = the fixture is staged in the end-to-end integration gate and its
+      projected graph or query truth is asserted in the expected end-to-end snapshot.
     - *Real-Repo Validation* `supported` = a `corpus_fixtures` entry staged as
       its own repository in the corpus, for that language, clears the same
-      live gate with a language-attributed golden-snapshot assertion. That intersection
-      (`corpus_fixtures` staging plus golden-snapshot attribution) is the entire bar this
+      live gate with a language-attributed snapshot assertion. That intersection
+      (`corpus_fixtures` staging plus expected-snapshot attribution) is the entire bar this
       page claims here, not a fixture's internal shape or richness.
 
       By authoring convention, not as part of the checked bar above, corpus
@@ -106,8 +106,8 @@ evidence, this matrix, the language page, and
 [Dead Code Language Maturity](../reference/dead-code-language-maturity.md) when
 the change affects dead-code roots.
 
-For audited capability status and known gaps across every surface, see the
-[Capability Catalog](../reference/capability-catalog.md).
+For audited family-level closure status and bounded gaps, see
+`../reference/parity-closure-matrix.md`.
 
 ## Parser Backing Ledger
 

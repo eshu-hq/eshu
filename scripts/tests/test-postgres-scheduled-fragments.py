@@ -385,7 +385,7 @@ class InventoryFragmentTest(unittest.TestCase):
             root.mkdir()
             (root / ".gitignore").write_text("go.work\n", encoding="utf-8")
             for relative in ("go/proof_test.go", "sdk/proof.go", "scripts/ci/go-mod-download-retry.sh",
-                             ".github/workflows/live-postgres.yml"):
+                             ".github/workflows/postgres-and-concurrency.yml"):
                 target = root / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(

@@ -18,6 +18,11 @@ make pre-push
 make pre-pr
 make pre-pr-full
 
+# Conformance & E2E runners (offline + Docker)
+make prove
+(cd go/tools && go run ./cmd/eshu-conformance replay)
+(cd go/tools && go run ./cmd/eshu-e2e -verify-corpus-only)
+
 # Security preflights (when those surfaces change)
 make security-preflight
 ```

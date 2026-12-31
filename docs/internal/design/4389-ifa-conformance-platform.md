@@ -369,7 +369,7 @@ Design:
    main.go, removed when that collector was extracted to its satellite) as
    the matrix's own drive mechanism. P3 built something narrower that does
    not go through any collector binary at all: the matrix
-   (`scripts/verify/ifa-determinism.sh`) is a loop over the `ifa drive
+   (`go/tools/cmd/eshu-conformance (determinism)`) is a loop over the `ifa drive
    -cassette <file> -workers N` verb (`go/tools/cmd/ifa/drive.go`), which loads the
    cassette through `cassette.NewSource` (`drive.go:81-84`), wraps it in
    `concurrentreplay.NewSource`/`concurrentreplay.Driver{Workers: N}`
@@ -462,7 +462,7 @@ Design:
    (`fact_work_items.residual_max:0`) and perfcontract enforcement classes
    (`contract.go:6-19`) so a determinism run also proves the queue fully drained
    within the operator-gated or hermetic budget for its class. Confirmed:
-   `scripts/verify/ifa-determinism.sh` already reports each cell's own
+   `go/tools/cmd/eshu-conformance (determinism)` already reports each cell's own
    wall-clock time in its PASS line (`N=<n> digest=<digest> wall=<seconds>s`),
    not only an aggregate — the per-cell instrumentation an operator-gated
    timing budget (P4) will need is already in place; P4 still owns setting an
@@ -477,7 +477,7 @@ changes the worker-count matrix behavior Ifá asserts on.
 #### Layer 2 addendum — the single-generation finding and the tiered fixture strategy (P3 measured)
 
 **Correction (P3 measured): varying N over the demo-org cassette alone proves
-nothing about concurrency.** `testdata/cassettes/gcpcloud/supply-chain-demo.json`
+nothing about concurrency.** `testdata/e2e/fixture-manifest.json`
 is one scope, one generation, so `concurrentreplay.Driver` has exactly **one**
 work unit for any `-workers N` — the worker-interleaving counter teeth
 (`ifa_teeth_seq`, see below) was measured **byte-identical across every N** on
@@ -524,7 +524,7 @@ this platform exists to prevent.
 control stamps two build-tag-gated properties onto each GCP `CloudResource`
 row (`go/internal/reducer/cloud/gcp_resource_materialization_teeth.go`,
 `go/internal/storage/cypher/cloud/resource/node_writer_teeth.go`), read by
-`scripts/verify/ifa-determinism.sh --teeth`:
+`go/tools/cmd/eshu-conformance (determinism) --teeth`:
 
 - `r.ifa_teeth_write_order` — wall-clock nanoseconds
   (`time.Now().UnixNano()`). Two independent process starts are vanishingly
@@ -543,7 +543,7 @@ Both stamps compile to a zero-cost, zero-behavior no-op in every normal, CI,
 and production build (`!ifadeterminismteeth`: empty-string const concat plus
 an inlined no-op function, confirmed by
 `TestCanonicalCloudResourceUpsertCypherExcludesTeethClauseByDefault`); only
-`scripts/verify/ifa-determinism.sh --teeth` ever links the real stamp.
+`go/tools/cmd/eshu-conformance (determinism) --teeth` ever links the real stamp.
 
 ### Layer 3 — load and saturation (adopts the scale-lab taxonomy)
 
@@ -903,7 +903,7 @@ proving the 9-work-unit combination is genuinely N-sensitive: the SAME
 cassette pair under `-tags ifadeterminismteeth` diverges across all three
 cells (`TEETH: CAUGHT`) while the normal build stays green, catching a
 deliberately non-idempotent write; the malformed-fact leg
-(`scripts/verify/ifa-dead-letter-determinism.sh`) catches a deliberately racy
+(`go/tools/cmd/eshu-conformance (determinism -dead-letters)`) catches a deliberately racy
 dead-letter path the same way (regression tests first, and claims backed by
 the observation behind them, per the root `AGENTS.md`).
 
@@ -921,7 +921,7 @@ the common credential-free path is a `perfcontract.Threshold`
 gates (`ifa-contract-layer`, `ifa-determinism`, `ifa-dead-letter-matrix`) are
 flipped to `blocking: true` in `specs/ci-gates.v1.yaml`; the two determinism-
 matrix gates run their real Docker matrix per-PR in
-`.github/workflows/ifa-proofs.yml` (mirroring golden-corpus-gate),
+`.github/workflows/conformance-suite.yml` (mirroring golden-corpus-gate),
 satisfying the line-517 rule that the blocking flip require the N-sensitive
 Tier-2 run. Evidence: `make prove` runs credential-free and mirrors CI; the docs
 build gate passes; the blocking flip and CI wiring are recorded in
@@ -962,7 +962,7 @@ with P1 so derivation has a fully synthetic case from the start.
 - Unified gate identity across the independent gates is unproposed — a separate
   ADR if wanted, not an Ifá feature.
 - **Resolved for P3:** the worker-count matrix runs N ∈ {1, 2, 4}
-  (`scripts/verify/ifa-determinism.sh`'s `worker_counts=(1 2 4)`), matching
+  (`go/tools/cmd/eshu-conformance (determinism)`'s `worker_counts=(1 2 4)`), matching
   the design's own illustrative "N ∈ {1, 2, 4, …}" set. **Resolved for P4
   (#4397):** the `make prove` common-path timing budget is measured at 4s/4s/4s
   over three runs and recorded as a 5s `perfcontract.Threshold`

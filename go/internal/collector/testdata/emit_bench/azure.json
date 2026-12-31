@@ -1,0 +1,37 @@
+{
+  "collector": "azure",
+  "schema_version": "1",
+  "scopes": [
+    {
+      "scope_id": "azure:subscription:00000000-0000-0000-0000-000000000000",
+      "source_system": "azure",
+      "scope_kind": "cloud_subscription",
+      "collector_kind": "azure",
+      "partition_key": "azure:subscription:00000000-0000-0000-0000-000000000000",
+      "metadata": {
+        "subscription_id": "00000000-0000-0000-0000-000000000000"
+      },
+      "generation_id": "emit-bench-azure-gen1",
+      "observed_at": "2026-06-25T00:00:00Z",
+      "trigger_kind": "snapshot",
+      "facts": [
+        {
+          "fact_kind": "azure_cloud_resource",
+          "stable_fact_key": "azure:resource:emit-bench-storage",
+          "schema_version": "1.0.0",
+          "collector_kind": "azure",
+          "fencing_token": 1,
+          "source_confidence": "observed",
+          "payload": {
+            "resource_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/emit-bench/providers/Microsoft.Storage/storageAccounts/emitbench",
+            "subscription_id": "00000000-0000-0000-0000-000000000000",
+            "resource_group": "emit-bench",
+            "resource_type": "Microsoft.Storage/storageAccounts",
+            "name": "emitbench",
+            "location": "eastus"
+          }
+        }
+      ]
+    }
+  ]
+}

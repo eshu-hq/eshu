@@ -6,8 +6,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 script="${repo_root}/scripts/verify/replay-tier.sh"
-workflow="${repo_root}/.github/workflows/replay.yml"
-fragment="${repo_root}/specs/ci/pr-workflows.d/replay.yml"
+workflow="${repo_root}/.github/workflows/ci.yml"
 ci_gates="$(mktemp)"
 trap 'rm -f "${ci_gates}"' EXIT
 . "${repo_root}/scripts/lib/common/ci-gates-resolved-fixtures.sh"
@@ -144,7 +143,7 @@ gate_job_is_active() {
 	# condition — the literal false that switched the NornicDB legs off, a
 	# hardcoded true, or a selection scope — skips the proof or runs it
 	# unselected while every `run:` line stays present.
-	[[ "${if_lines}" == "    if: \${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'replay-tier') && (needs.changes.outputs.tier == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'replay-tier'))) || (github.event_name == 'push' && needs.changes.outputs.tier == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'tier')) }}" ]] || return 1
+	[[ "${if_lines}" == "    if: \${{ (github.event_name != 'schedule') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'replay-tier')) && (needs.replay-changes.outputs.tier == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'replay-tier'))) || (github.event_name == 'push' && needs.replay-changes.outputs.tier == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'tier'))) }}" ]] || return 1
 	! rg --quiet '^    continue-on-error:' <<<"${job}"
 }
 
@@ -162,7 +161,7 @@ has_workflow_wiring() {
 	# The removed queue selector must stay out: the only needs edge is the
 	# consolidated workflow's changes detector (#13612), never a selector job.
 	if [[ "$(rg --count '^    needs:' <<<"$(workflow_gate_job_block "$1")")" -ne 1 ]] \
-		|| ! rg --quiet '^    needs: \[changes\]$' <<<"$(workflow_gate_job_block "$1")"; then
+		|| ! rg --quiet '^    needs: \[pr-plan, replay-changes\]$' <<<"$(workflow_gate_job_block "$1")"; then
 		return 1
 	fi
 	if rg --quiet '^    uses: \./\.github/workflows/queue-selection\.yml$' "$1"; then
@@ -174,14 +173,17 @@ has_workflow_wiring() {
 	[[ -n "${install_line}" && -n "${test_line}" && "${install_line}" -lt "${test_line}" ]]
 }
 
-has_fragment_wiring() {
-	local path
-	rg --fixed-strings --line-regexp --quiet 'schema_version: 1' "$1" || return 1
-	rg --fixed-strings --line-regexp --quiet -- '- file: replay.yml' "$1" || return 1
-	rg --fixed-strings --line-regexp --quiet '  synchronize: true' "$1" || return 1
+has_tier_filter_wiring() {
+	local path tier_block
+	tier_block="$(awk '
+		/^            tier:$/ { in_tier = 1; next }
+		in_tier && /^            [^[:space:]]/ { exit }
+		in_tier && /^      -/ { exit }
+		in_tier { print }
+	' "$1")"
 	for path in 'go/internal/replay/**' scripts/tests/test-verify-replay-tier.sh \
 		scripts/dev/pre-pr.sh scripts/ci/install-apt-packages.sh; do
-		rg --fixed-strings --line-regexp --quiet -- "  - ${path}" "$1" || return 1
+		rg --fixed-strings --line-regexp --quiet -- "              - '${path}'" <<<"${tier_block}" || return 1
 	done
 }
 
@@ -215,7 +217,7 @@ has_prepr_selector_parity() {
 		'scripts/(verify/replay-tier|tests/test-verify-replay-tier)\.sh' \
 		'scripts/dev/pre-pr\.sh' \
 		'scripts/ci/install-apt-packages\.sh' \
-		'\.github/workflows/(replay|live-backend-tests|golden-corpus-gate)\.yml' \
+		'\.github/workflows/(ci|postgres-and-concurrency|e2e-integration)\.yml' \
 		'specs/ci/gates\.d/gates-(09|15)\.yaml'; do
 		rg --fixed-strings --quiet "${required_path}" <<<"${trigger}" || return 1
 	done
@@ -242,8 +244,8 @@ has_neo4j_image_pin "${script}" \
 [[ -f "${workflow}" ]] || fail "missing ${workflow}"
 has_workflow_wiring "${workflow}" \
 	|| fail "workflow must actively run this contract test"
-has_fragment_wiring "${fragment}" \
-	|| fail "synchronize fragment must select the replay contract"
+has_tier_filter_wiring "${workflow}" \
+	|| fail "ci.yml replay-changes tier filter must select the replay contract"
 [[ -f "${ci_gates}" ]] || fail "missing ${ci_gates}"
 has_registry_wiring "${ci_gates}" \
 	|| fail "CI gate registry must actively trigger on and run this contract test"
@@ -383,10 +385,10 @@ sed '/^[[:space:]]*run: scripts\/ci\/install-apt-packages\.sh ripgrep$/s/^/# /' 
 if has_workflow_wiring "${tmp}/workflow-no-rg"; then
 	fail "workflow must install ripgrep before running the contract test"
 fi
-sed '/^  - scripts\/ci\/install-apt-packages\.sh$/s/^/# /' \
-	"${fragment}" >"${tmp}/fragment-no-installer-trigger"
-if has_fragment_wiring "${tmp}/fragment-no-installer-trigger"; then
-	fail "fragment must trigger on its shared installer"
+sed "/^              - 'scripts\/ci\/install-apt-packages\.sh'$/s/^/# /" \
+	"${workflow}" >"${tmp}/workflow-no-installer-trigger"
+if has_tier_filter_wiring "${tmp}/workflow-no-installer-trigger"; then
+	fail "ci.yml tier filter must trigger on its shared installer"
 fi
 sed -e '/^[[:space:]]*- "scripts\/tests\/test-verify-replay-tier\.sh"$/s/^/# /' \
 	-e '/^[[:space:]]*test_command: "bash scripts\/tests\/test-verify-replay-tier\.sh"$/s/^/# /' \

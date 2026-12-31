@@ -157,8 +157,8 @@ if [[ -n "${GATE_STATUS_DIAGNOSTIC_DIR}" ]]; then
  . "${repo_root}/scripts/lib/common/status-diagnostic-runner.sh"
  status_diagnostic_capacity "${GATE_ITERATIONS}" "${GATE_RUNS}" "${GATE_CONCURRENT_REQUESTS}" || die "status diagnostic target requests exceed collector capacity or are invalid"
 fi
-# shellcheck source=scripts/lib/golden/corpus-host-helpers.sh
-. "${repo_root}/scripts/lib/golden/corpus-host-helpers.sh"
+# shellcheck source=scripts/lib/common/host-helpers.sh
+. "${repo_root}/scripts/lib/common/host-helpers.sh"
 # shellcheck source=scripts/lib/common/read-api-latency-core.sh
 . "${repo_root}/scripts/lib/common/read-api-latency-core.sh"
 

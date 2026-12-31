@@ -49,7 +49,7 @@ var verifyScriptRE = regexp.MustCompile(`scripts/verify/[\w.-]+\.sh`)
 // go/tools/internal/devcmd/ci-gates/telemetrycov (#13375).
 // The golden-corpus-differential gate left this subset when differential
 // capture was retired under the Neo4j-only backend policy.
-const scriptWorkflowSoundSubsetCount = 41
+const scriptWorkflowSoundSubsetCount = 39
 
 // runStep is the minimal shape needed to read a step's executable command.
 type runStep struct {

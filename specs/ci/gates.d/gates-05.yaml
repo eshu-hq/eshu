@@ -13,7 +13,7 @@ gates:
       - "go/tools/internal/devcmd/ci-gates/**"
       - "docs/internal/observability/telemetry-coverage.md"
       - "docs/internal/observability/telemetry-coverage-*.md"
-      - ".github/workflows/static-contract-gates.yml"
+      - ".github/workflows/ci.yml"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci/gates.d/**"
     self_test_triggers:
@@ -24,7 +24,7 @@ gates:
       pre_push_reason: "Measured across 56 local pre-push runs (p50 117s, 6,689s total): still runs via the go-telemetry-coverage pre-push hook, make pre-pr, and blocks merge via static-contract-gates.yml."
       test_command: "cd go/tools && go test ./internal/devcmd/ci-gates/telemetrycov/... -count=1"
     ci:
-      workflow: static-contract-gates.yml
+      workflow: ci.yml
       job: "Product Contract Gates"
     requirements:
       - go
@@ -45,7 +45,7 @@ gates:
       - "scripts/lib/common/operator-dashboard-*.json.tmpl"
       - "scripts/lib/common/operator-dashboard-metrics.sh"
       - "scripts/tests/test-operator-dashboard-metrics.sh"
-      - ".github/workflows/static-contract-gates.yml"
+      - ".github/workflows/ci.yml"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci/gates.d/**"
       - "scripts/tests/test-generate-operator-dashboard.sh"
@@ -61,7 +61,7 @@ gates:
       command: "bash scripts/generate/operator-dashboard.sh"
       test_command: "bash scripts/tests/test-generate-operator-dashboard.sh"
     ci:
-      workflow: static-contract-gates.yml
+      workflow: ci.yml
       job: "Product Contract Gates"
     # #6615 review: generate-operator-dashboard.sh and its sourced
     # scripts/lib/common/operator-dashboard-metrics.sh render dashboard JSON from
@@ -87,7 +87,7 @@ gates:
       - "scripts/lib/verify_dashboard_metrics.py"
       - "scripts/lib/common/gate-fix-hint.sh"
       - "scripts/tests/test-verify-dashboard-metrics.sh"
-      - ".github/workflows/static-contract-gates.yml"
+      - ".github/workflows/ci.yml"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci/gates.d/**"
     self_test_triggers:
@@ -103,7 +103,7 @@ gates:
       command: "bash scripts/verify/dashboard-metrics.sh"
       test_command: "bash scripts/tests/test-verify-dashboard-metrics.sh"
     ci:
-      workflow: static-contract-gates.yml
+      workflow: ci.yml
       job: "Product Contract Gates"
     requirements: []
     ci_only_reason: ""
@@ -133,7 +133,7 @@ gates:
       command: "bash scripts/verify/env-registry-doc.sh"
       test_command: "bash scripts/tests/test-generate-env-registry-doc.sh"
     ci:
-      workflow: static-contract-gates.yml
+      workflow: ci.yml
       job: "Product Contract Gates"
     requirements:
       - go
@@ -163,7 +163,7 @@ gates:
       - "scripts/baselines/docs-cli-env-refs-ceiling.txt"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci/gates.d/**"
-      - ".github/workflows/static-contract-gates.yml"
+      - ".github/workflows/ci.yml"
     # Keep the self-test fail-closed: it rebuilds the real CLI/checker and
     # regenerates the committed baseline, beyond the primary check's coverage.
     local:
@@ -176,7 +176,7 @@ gates:
       # `make pre-pr` runs.
       pre_push: floor
     ci:
-      workflow: static-contract-gates.yml
+      workflow: ci.yml
       job: "Product Contract Gates"
     requirements:
       - go
@@ -200,12 +200,12 @@ gates:
       - "go/internal/content/shape/**"
       - "go/internal/relationships/**"
       - "scripts/ci/go-mod-download-retry.sh"
-      - ".github/workflows/go-quality.yml"
+      - ".github/workflows/ci.yml"
     local:
       command: "cd go && go test -race -count=1 -timeout 600s ./cmd/ingester/... ./internal/storage/cypher/... ./internal/reducer/... ./internal/projector/... ./internal/correlation/... ./internal/content/shape/... ./internal/relationships/..."
       test_command: ""
     ci:
-      workflow: go-quality.yml
+      workflow: ci.yml
       job: "Race graph writes"
     requirements:
       - go
@@ -229,7 +229,7 @@ gates:
       command: "bash scripts/verify/docs-catalog.sh"
       test_command: "bash scripts/tests/test-verify-docs-catalog.sh"
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: "docs-helm-hygiene"
     requirements: []
     ci_only_reason: ""
@@ -253,7 +253,7 @@ gates:
       command: "bash scripts/verify/required-doc-sections.sh"
       test_command: "bash scripts/tests/test-verify-required-doc-sections.sh"
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: "docs-helm-hygiene"
     requirements: []
     ci_only_reason: ""

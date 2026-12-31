@@ -11,7 +11,7 @@ import subprocess
 
 import live_postgres_readiness_weights as weights
 
-WORKFLOW = ".github/workflows/live-postgres.yml"
+WORKFLOW = ".github/workflows/postgres-and-concurrency.yml"
 INVENTORY = "scripts/lib/live_postgres_readiness_inventory_generated.py"
 MODULE_DIR = "scripts/lib/"
 V1_SHARD_COUNT = 4

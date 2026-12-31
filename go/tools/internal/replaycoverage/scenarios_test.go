@@ -16,7 +16,7 @@ import (
 func testResolver(t *testing.T) (ArtifactResolver, string) {
 	t.Helper()
 	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, "testdata/cassettes/awscloud"), 0o750); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "testdata/cassettes/cloudresource"), 0o750); err != nil {
 		t.Fatalf("mkdir cassette: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(root, "fixture.json"), []byte("{}"), 0o600); err != nil {
@@ -134,7 +134,7 @@ func testResolver(t *testing.T) (ArtifactResolver, string) {
 
 func TestResolveCassetteAndFixturePaths(t *testing.T) {
 	r, _ := testResolver(t)
-	if ok, _ := r.Resolve(CoverageEntry{Scenario: ScenarioCassette, Ref: "testdata/cassettes/awscloud"}); !ok {
+	if ok, _ := r.Resolve(CoverageEntry{Scenario: ScenarioCassette, Ref: "testdata/cassettes/cloudresource"}); !ok {
 		t.Error("present cassette dir should resolve")
 	}
 	if ok, _ := r.Resolve(CoverageEntry{Scenario: ScenarioParserFixture, Ref: "fixture.json"}); !ok {

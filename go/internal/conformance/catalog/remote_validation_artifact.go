@@ -23,6 +23,8 @@ const (
 	remoteValidationTierDeployed = "deployed_services"
 	remoteValidationExitSuccess  = 0
 	goldenCorpusEvidenceSource   = "scripts/verify/golden-corpus-gate.sh"
+	eshuE2EEvidenceSource        = "go/tools/cmd/eshu-e2e/main.go"
+	goldenCorpusRetirementDate   = "2026-12-31"
 )
 
 var (
@@ -152,7 +154,7 @@ func validateRemoteValidationArtifact(
 	if *artifact.exitCode != remoteValidationExitSuccess {
 		return fmt.Errorf("exit_code is %d, want 0", *artifact.exitCode)
 	}
-	if err := validateRemoteValidationSource(repoRoot, artifact.kind, artifact.source); err != nil {
+	if err := validateRemoteValidationSource(repoRoot, artifact.kind, artifact.source, artifact.date); err != nil {
 		return err
 	}
 	if err := validateRemoteValidationCommand(artifact.command, artifact.source); err != nil {
@@ -168,7 +170,7 @@ func validateRemoteValidationArtifact(
 		capabilities,
 		artifact.b12Assertions,
 		shapeRefs,
-		artifact.source == goldenCorpusEvidenceSource,
+		artifact.source == goldenCorpusEvidenceSource || artifact.source == eshuE2EEvidenceSource,
 	); err != nil {
 		return err
 	}
@@ -411,7 +413,7 @@ func validateRemoteValidationDate(value string) error {
 	return nil
 }
 
-func validateRemoteValidationSource(repoRoot, kind, source string) error {
+func validateRemoteValidationSource(repoRoot, kind, source, date string) error {
 	if filepath.IsAbs(source) || filepath.Clean(source) != source || strings.HasPrefix(source, ".."+string(filepath.Separator)) {
 		return fmt.Errorf("source %q must be a clean repository-relative path", source)
 	}
@@ -419,9 +421,10 @@ func validateRemoteValidationSource(repoRoot, kind, source string) error {
 	switch kind {
 	case "compose_e2e":
 		base := filepath.Base(source)
-		allowed = strings.HasSuffix(base, ".sh") &&
-			((strings.HasPrefix(source, "scripts/run/") && (strings.HasPrefix(base, "remote-e2e-") || strings.Contains(base, "compose"))) ||
-				(strings.HasPrefix(source, "scripts/verify/") && (strings.HasPrefix(base, "remote-e2e-") || strings.Contains(base, "compose") || base == "golden-corpus-gate.sh")))
+		allowed = source == eshuE2EEvidenceSource ||
+			(strings.HasSuffix(base, ".sh") &&
+				((strings.HasPrefix(source, "scripts/run/") && (strings.HasPrefix(base, "remote-e2e-") || strings.Contains(base, "compose"))) ||
+					(strings.HasPrefix(source, "scripts/verify/") && (strings.HasPrefix(base, "remote-e2e-") || strings.Contains(base, "compose") || base == "golden-corpus-gate.sh"))))
 	case "deployed_e2e":
 		base := filepath.Base(source)
 		allowed = strings.HasSuffix(base, ".sh") &&
@@ -434,11 +437,17 @@ func validateRemoteValidationSource(repoRoot, kind, source string) error {
 		return fmt.Errorf("source %q is not allowed for kind %q", source, kind)
 	}
 	path := filepath.Join(repoRoot, filepath.FromSlash(source))
-	info, err := os.Lstat(path) // #nosec G304 -- source is confined to repository-relative scripts/*.sh paths
-	if err != nil || !info.Mode().IsRegular() {
-		return fmt.Errorf("source %q does not resolve to a committed file", source)
+	info, err := os.Lstat(path) // #nosec G304 -- source is confined to repository-relative allowlisted paths
+	if err == nil && info.Mode().IsRegular() {
+		return nil
 	}
-	return nil
+	if source == goldenCorpusEvidenceSource && date <= goldenCorpusRetirementDate {
+		successorPath := filepath.Join(repoRoot, filepath.FromSlash(eshuE2EEvidenceSource))
+		if succInfo, succErr := os.Lstat(successorPath); succErr == nil && succInfo.Mode().IsRegular() { // #nosec G304 -- fixed repo-relative Go successor path
+			return nil
+		}
+	}
+	return fmt.Errorf("source %q does not resolve to a committed file", source)
 }
 
 func missingCapabilityAssertions(capabilities, assertions []string) []string {

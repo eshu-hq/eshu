@@ -125,8 +125,8 @@ func isHashesMapDigestField(location string) bool {
 // each other. It is structurally blind to a truncation present in BOTH
 // copies -- which is exactly the shape #6011 took, one hand-edit propagated
 // through five separate copies of the same value. That is not hypothetical
-// for this corpus: on origin/main, the packageregistry/supply-chain-demo.json
-// cassette's lib-common hashes carried a 63-hex sha256 and a 127-hex sha512,
+// for this corpus: historically, the package_registry lib-common hashes
+// carried a 63-hex sha256 and a 127-hex sha512,
 // the committed snapshot pin carried the identical truncation, and
 // TestLoadSnapshotPackageArtifactHashesEntryMatchesCassette passed anyway --
 // the value it compared and the committed pin agreed with each other, not
@@ -203,8 +203,7 @@ func TestIsDigestFieldHandlesHashesMapShape(t *testing.T) {
 			// ("digest": {"sha256": "..."}) has a "digest"-named parent, not
 			// "hashes" -- it must route the same way a hashes-map key does, or
 			// it escapes validation entirely. This is the exact shape
-			// sbomattestation/supply-chain-demo.json's materials[0].digest and
-			// config_source.digest carry.
+			// sbomattestation materials[0].digest and config_source.digest carry.
 			name:     "DigestSet entry under a digest-named parent is checked",
 			location: "scopes[1].facts[4].payload.materials[0].digest.sha256",
 			want:     true,
@@ -313,8 +312,8 @@ func TestDigestFieldValueIsWellFormedHandlesHashesMapShape(t *testing.T) {
 		},
 		{
 			// P1-1: the DigestSet shape under a "digest"-named parent (not
-			// "hashes") must be validated at the sha256 width -- sourced from
-			// sbomattestation/supply-chain-demo.json's config_source.digest.
+			// "hashes") must be validated at the sha256 width -- matching
+			// sbomattestation config_source.digest.
 			name:     "well-formed sha256 DigestSet entry under a digest-named parent",
 			location: "scopes[1].facts[4].payload.config_source.digest.sha256",
 			value:    strings.Repeat("a", 64),

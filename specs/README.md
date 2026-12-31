@@ -61,7 +61,7 @@ are separated into three subdirectories:
   and docs prose that a single capability marker cannot prove. It binds source
   `product-claim` markers and whole-line quotes to capabilities, owner paths,
   generated surfaces, deterministic proof, catalog proof signals, semantic
-  posture, generated surface counts, and issue state. `.github/workflows/contracts.yml`
+  posture, generated surface counts, and issue state. `.github/workflows/ci.yml`
   checks it as part of the full `go/tools/cmd/capability-inventory -mode docs` scan
   and through the narrower `-mode product-claims` live issue-state check (#4073).
 - `backend-conformance.v1.yaml` defines graph-backend capability classes for
@@ -94,9 +94,9 @@ are separated into three subdirectories:
 - `ifa-family-registry.v1.yaml` is the single declarative registry of all 44
   materialized-edge families exercised by the Ifá determinism and
   fault-injection gates (#6147, consolidated from the former 88 shell row/pin
-  files in #13648). Consumed directly by `scripts/lib/ifa/family-registry.sh`,
-  `go/internal/reducer/ifa_family_registry_*_test.go`, and
-  `go/tools/internal/ifa` (`LoadFamilyRegistry`).
+  files in #13648). Consumed directly by `go/tools/internal/ifa`
+  (`LoadFamilyRegistry`) and
+  `go/internal/reducer/ifa_family_registry_*_test.go`.
 - `review-lanes.v1.yaml` is the one data source for the receipt-less review
   lanes of the pre-push hook (#12130): tier S size caps and file classes, the
   gate, hook and agent-rule path exclusions (including `.github/` and the

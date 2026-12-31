@@ -33,9 +33,6 @@ check_ci_gate_workflow_shapes() {
 	[[ "$(rg -c '^      if:.*!cancelled\(\)' "${go_core_action}")" -eq "$(rg -c '^    - name:' "${go_core_action}")" ]] ||
 		fail "every Go core action step must retain its cancellation guard"
 	require "Build Test race Helm setup" "Set up Helm for race tests" "${build_test_workflow}"
-	if rg --quiet '^  build:' "${build_test_workflow}"; then
-		fail "test.yml must not keep the monolithic build job after #4263 split"
-	fi
 
 	# Every test script in the registry gate's test_command must also run in its
 	# CI mirror. The minimum count keeps a broken extraction from passing vacuously.

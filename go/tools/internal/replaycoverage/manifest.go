@@ -14,9 +14,9 @@ import (
 // ManifestFileName is the replay coverage manifest inside the specs directory.
 // It is the curated, reviewable declaration that maps each supported surface to
 // the replay scenario that exercises it. It exists because the natural keys
-// differ across registries and artifacts (a "collector:aws" surface is exercised
-// by the cassette under testdata/cassettes/awscloud) — a mapping no single
-// registry can express on its own.
+// differ across registries and artifacts (for example, a surface exercised by
+// a cassette under testdata/cassettes/vulnerabilityintelligence) — a mapping
+// no single registry can express on its own.
 const ManifestFileName = "replay-coverage-manifest.v1.yaml"
 
 // ScenarioType is the kind of replay scenario that covers a surface. It mirrors

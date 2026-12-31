@@ -16,7 +16,7 @@ import (
 const (
 	dirgateJob = "dirgate"
 	// Pull requests may skip dirgate only when the trusted plan omits it.
-	dirgatePlanIf = "${{ github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['test.yml'], 'dirgate')) }}"
+	dirgatePlanIf = "${{ github.event_name != 'schedule' && (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'dirgate'))) }}"
 )
 
 // workflowFile is the slice of a GitHub Actions workflow the check reads.
@@ -112,7 +112,7 @@ func checkDirgateJob(content []byte) []string {
 
 func liveWorkflow(t *testing.T) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(reporoot.MustRoot(), ".github", "workflows", "test.yml"))
+	data, err := os.ReadFile(filepath.Join(reporoot.MustRoot(), ".github", "workflows", "ci.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,8 +144,8 @@ func TestWorkflowDirgateJobMutationsAreRejected(t *testing.T) {
 	cases := []struct{ name, text string }{
 		{"code-path job guard", mutate("if: "+dirgatePlanIf, "if: ${{ needs.changes.outputs.code == 'true' }}")},
 		{"missing planner success", mutate("needs.pr-plan.result == 'success' && ", "")},
-		{"missing planner selection", mutate("contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['test.yml'], 'dirgate')", "true")},
-		{"renamed planner selection", mutate("['test.yml'], 'dirgate'", "['test.yml'], 'renamed'")},
+		{"missing planner selection", mutate("contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'dirgate')", "true")},
+		{"renamed planner selection", mutate("['ci.yml'], 'dirgate'", "['ci.yml'], 'renamed'")},
 		{"merge-group-only job guard", mutate("if: "+dirgatePlanIf, "if: ${{ github.event_name == 'merge_group' }}")},
 		{"missing planner dependency", mutate("    needs: [pr-plan]\n", "")},
 		{"planner dependency swapped", mutate("    needs: [pr-plan]\n", "    needs: changes\n")},

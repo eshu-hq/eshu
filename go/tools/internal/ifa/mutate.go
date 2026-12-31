@@ -126,7 +126,7 @@ type MutatedFact struct {
 // sets across independent runs.
 //
 // src is never mutated. This exists specifically so a committed testdata
-// cassette (for example testdata/cassettes/gcpcloud/supply-chain-demo.json)
+// cassette (for example testdata/cassettes/cloudresource/ifa-cloud-resource-family.json)
 // can be loaded, mutated in memory, and written to a scratch path without ever
 // touching the checked-in file; callers must never edit a committed
 // cassette.

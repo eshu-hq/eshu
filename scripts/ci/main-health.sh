@@ -88,7 +88,7 @@ branch="${MAIN_HEALTH_BRANCH:-main}"
 dry_run="${MAIN_HEALTH_DRY_RUN:-false}"
 label="main-health"
 status_context="main-health"
-watcher_yml="${repo_root}/.github/workflows/health-alarms.yml"
+watcher_yml="${repo_root}/.github/workflows/maintenance.yml"
 registry_view_dir="$(mktemp -d)"
 registry_yml="${registry_view_dir}/ci-gates.v1.yaml"
 trap 'rm -rf "${registry_view_dir}"' EXIT

@@ -71,8 +71,8 @@ backfill worklist.
 
 ## Why a manifest (and not just the registries)
 
-The natural keys differ across registries and artifacts: the `collector:aws`
-surface is exercised by the cassette under `testdata/cassettes/awscloud`. No
+The natural keys differ across registries and artifacts: a surface can be
+exercised by a Go test file or a cassette under `testdata/cassettes/`. No
 single registry can express that mapping, so the manifest is the curated,
 reviewable bridge. It composes with — does not fork — the existing
 capability-inventory drift gate and the B-12 golden snapshot: collectors, read

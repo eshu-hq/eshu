@@ -1,0 +1,39 @@
+{
+  "collector": "aws",
+  "schema_version": "1",
+  "scopes": [
+    {
+      "scope_id": "aws:123456789012:us-east-1",
+      "source_system": "aws",
+      "scope_kind": "cloud_account_region",
+      "collector_kind": "aws",
+      "partition_key": "aws:123456789012:us-east-1",
+      "metadata": {
+        "account_id": "123456789012",
+        "region": "us-east-1"
+      },
+      "generation_id": "emit-bench-aws-gen1",
+      "observed_at": "2026-06-25T00:00:00Z",
+      "trigger_kind": "snapshot",
+      "facts": [
+        {
+          "fact_kind": "aws_resource",
+          "stable_fact_key": "aws:123456789012:us-east-1:s3:bucket:emit-bench-bucket",
+          "schema_version": "1.0.0",
+          "collector_kind": "aws",
+          "fencing_token": 1,
+          "source_confidence": "observed",
+          "payload": {
+            "arn": "arn:aws:s3:::emit-bench-bucket",
+            "resource_id": "emit-bench-bucket",
+            "resource_type": "aws_s3_bucket",
+            "name": "emit-bench-bucket",
+            "account_id": "123456789012",
+            "region": "us-east-1",
+            "service_kind": "s3"
+          }
+        }
+      ]
+    }
+  ]
+}

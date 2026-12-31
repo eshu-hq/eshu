@@ -211,8 +211,10 @@ including `.github`). This core repository holds the pure-Go fact store,
 projector, reducer, and docs. The Console source
 lives in `eshu-console` and the public website in `eshu-website`. Tree-sitter parsing and Git repository snapshotting
 run out-of-tree in `eshu-parser` and `eshu-collector-git`, and `eshu-api` owns
-the HTTP query, auth, Ask Eshu, and canonical OpenAPI surface. End-to-end
-suites live in `eshu-e2e`, and workspace-local SQLite indexing in `eshu-local`.
+the HTTP query, auth, Ask Eshu, and canonical OpenAPI surface. Browser, auth,
+and Console end-to-end suites live in `eshu-e2e` (while the self-contained core
+pipeline integration runner lives in-tree at `go/tools/cmd/eshu-e2e`), and
+workspace-local SQLite indexing lives in `eshu-local`.
 
 Collectors observe one outside system each and emit facts; none of them writes
 the graph. See the root `REPOSITORIES.md` for the grouped repository-family

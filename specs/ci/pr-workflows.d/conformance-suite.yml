@@ -1,0 +1,59 @@
+# Frozen synchronize applicability for Conformance Suite callable leaf.
+schema_version: 1
+workflows:
+- file: conformance-suite.yml
+  name: Conformance Suite
+  synchronize: true
+  paths:
+  - go/**
+  - specs/**
+  - testdata/cassettes/**
+  - testdata/e2e/**
+  - .github/workflows/conformance-suite.yml
+  - specs/ci/pr-workflows.d/conformance-suite.yml
+  - go/cmd/bootstrap-index/**
+  - go/internal/app/reducer/**
+  - go/internal/facts/**
+  - go/internal/projector/**
+  - go/internal/reducer/**
+  - go/internal/storage/cypher/**
+  - go/internal/storage/cypher/fault/**
+  - go/tools/cmd/eshu-conformance/**
+  - go/tools/internal/conformance/**
+  - go/tools/internal/ifa/**
+  - go/tools/internal/ifa/saturation/**
+  - go/tools/internal/ifa/throughput/**
+  - go/tools/internal/perfcontract/**
+  - specs/ifa-materialized-edge-coverage.v1.yaml
+  - scripts/ci/go-mod-download-retry.sh
+  - '!**/*.md'
+  - go/cmd/README.md
+  - go/internal/collector/README.md
+  - go/internal/content/artifacts/README.md
+  - go/internal/facts/FACT_KIND_REGISTRIES.md
+  - go/internal/projector/access/README.md
+  - go/internal/reducer/README.md
+  - go/internal/reducer/aws/cloud/README.md
+  - go/internal/reducer/testdata/5998-rationale-relative-path.md
+  - go/internal/runtime/README.md
+  - go/internal/runtime/testdata/8894-component-extension-activations.md
+  - go/internal/storage/cypher/cloud/aws/image/README.md
+  - go/internal/storage/postgres/collector/terminal-failure-acknowledgement.md
+  - go/internal/telemetry/README.md
+  - go/internal/workflow/cicd/README.md
+  - go/tools/cmd/ifa/README.md
+  - go/tools/internal/deploy/testdata/8871-eshu-deploy-census.md
+  - go/tools/internal/deploy/testdata/8871-eshu-deploy-contract.md
+  - go/tools/internal/ifa/README.md
+  - go/tools/internal/ifa/materializededges/README.md
+  - go/tools/internal/ifa/testdata/5998-rationale-relative-path.md
+  jobs:
+  - replay
+  - load
+  - determinism
+  - fault-injection
+  job_names:
+    replay: Conformance replay (offline)
+    load: Scale-lab load and saturation
+    determinism: Determinism matrix (N=1,2,4 + dead-letters)
+    fault-injection: Fault-injection suite (shard ${{ matrix.shard }}/4)

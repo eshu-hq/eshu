@@ -94,8 +94,9 @@ func TestCassetteFactKindsResolveDomainFamily(t *testing.T) {
 	checked := 0
 	exercised := make(map[string]map[string]struct{})
 	regressed := map[string]int{
-		"testdata/cassettes/vaultlive/supply-chain-demo.json":  0,
-		"testdata/cassettes/azurecloud/supply-chain-demo.json": 0,
+		"testdata/cassettes/authenticatesvaultrole/ifa-authenticates-vault-role-family.json": 0,
+		"testdata/cassettes/cloudresource/ifa-cloud-resource-family.json":                    0,
+		"testdata/cassettes/vulnerabilityintelligence/vuln-collector-nvd.json":               0,
 	}
 	for _, path := range paths {
 		skip := false
@@ -162,7 +163,7 @@ func TestCassetteDomainFamilyProblemsRejectsUnknownKind(t *testing.T) {
 	}}}
 	exercised := make(map[string]map[string]struct{})
 	problems := cassetteDomainFamilyProblems(
-		"testdata/cassettes/vaultlive/supply-chain-demo.json", file, exercised)
+		"testdata/cassettes/authenticatesvaultrole/ifa-authenticates-vault-role-family.json", file, exercised)
 	if len(problems) != 1 {
 		t.Fatalf("problems = %v, want the unmapped vault kind reported once", problems)
 	}
@@ -177,7 +178,7 @@ func TestCassetteDomainFamilyProblemsRejectsUnknownKind(t *testing.T) {
 		t.Fatalf("problems = %v, want the schemareplay fixture exempt", problems)
 	}
 	problems = cassetteDomainFamilyProblems(
-		"testdata/cassettes/azurecloud/supply-chain-demo.json", legacy, exercised)
+		"testdata/cassettes/cloudresource/ifa-cloud-resource-family.json", legacy, exercised)
 	if len(problems) != 1 {
 		t.Fatalf("problems = %v, want the exemption scoped to its own cassette", problems)
 	}

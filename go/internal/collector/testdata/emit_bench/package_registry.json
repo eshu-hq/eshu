@@ -1,0 +1,36 @@
+{
+  "collector": "package_registry",
+  "schema_version": "1",
+  "scopes": [
+    {
+      "scope_id": "package_registry:go:github.com/acme/emit-bench",
+      "source_system": "package_registry",
+      "scope_kind": "package_registry",
+      "collector_kind": "package_registry",
+      "partition_key": "package_registry:go:github.com/acme/emit-bench",
+      "metadata": {
+        "registry_kind": "go"
+      },
+      "generation_id": "emit-bench-pkgreg-gen1",
+      "observed_at": "2026-06-25T00:00:00Z",
+      "trigger_kind": "snapshot",
+      "facts": [
+        {
+          "fact_kind": "package_registry.package",
+          "stable_fact_key": "package_registry:go:github.com/acme/emit-bench:package",
+          "schema_version": "1.0.0",
+          "collector_kind": "package_registry",
+          "fencing_token": 1,
+          "source_confidence": "observed",
+          "payload": {
+            "registry_kind": "go",
+            "ecosystem": "go",
+            "package_id": "github.com/acme/emit-bench",
+            "raw_name": "github.com/acme/emit-bench",
+            "normalized_name": "github.com/acme/emit-bench"
+          }
+        }
+      ]
+    }
+  ]
+}

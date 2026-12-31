@@ -6,7 +6,6 @@ package gcp
 import (
 	"bytes"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -163,40 +162,6 @@ func TestDemoOrgGeneratedGCPCassetteMatchesDemoManifestArtifact(t *testing.T) {
 	}
 	if _, err := cassette.ParseAndValidate(generated.Bytes); err != nil {
 		t.Fatalf("generated cassette candidate for %s is invalid: %v", generated.ManifestPath, err)
-	}
-}
-
-func TestDemoOrgGeneratedGCPCassetteCommittedSwapRequiresGoldenGate(t *testing.T) {
-	if os.Getenv("ESHU_SYNTH_GCP_GOLDEN_SWAP") != "1" {
-		t.Skip("set ESHU_SYNTH_GCP_GOLDEN_SWAP=1 to run the operator-gated golden-corpus swap proof")
-	}
-
-	root := moduleRoot(t)
-	generated, err := GenerateDemoOrgCassette(DefaultDemoOrgProfile())
-	if err != nil {
-		t.Fatalf("GenerateDemoOrgCassette: %v", err)
-	}
-	cassettePath := filepath.Join(root, generated.ManifestPath)
-	original, err := os.ReadFile(cassettePath) // #nosec G304 -- repo-owned cassette path selected by the generator.
-	if err != nil {
-		t.Fatalf("read original cassette %s: %v", cassettePath, err)
-	}
-	t.Cleanup(func() {
-		if err := os.WriteFile(cassettePath, original, 0o644); err != nil {
-			t.Errorf("restore original cassette %s: %v", cassettePath, err)
-		}
-	})
-
-	// #nosec G306 -- operator-gated replacement of public fixture data.
-	if err := os.WriteFile(cassettePath, generated.Bytes, 0o644); err != nil {
-		t.Fatalf("write generated cassette to committed manifest path %s: %v", cassettePath, err)
-	}
-	cmd := exec.Command("bash", "scripts/verify/golden-corpus-gate.sh")
-	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "GOCACHE="+filepath.Join(root, ".gocache-golden-swap"))
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("golden-corpus swap gate failed after replacing %s:\n%s\n%v", generated.ManifestPath, string(out), err)
 	}
 }
 

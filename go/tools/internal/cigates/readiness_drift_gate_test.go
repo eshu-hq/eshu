@@ -24,8 +24,8 @@ func TestReadinessDriftGateIsSelectedOnPullRequests(t *testing.T) {
 		t.Fatalf("Load registry: %v", err)
 	}
 	const (
-		workflow = "live-backend-tests.yml"
-		job      = "static-mirror"
+		workflow = "postgres-and-concurrency.yml"
+		job      = "live-backend-static-mirror"
 		gate     = "live-backend-static-mirror"
 	)
 	selected := func(t *testing.T, path string) (bool, bool) {
@@ -57,7 +57,7 @@ func TestReadinessDriftGateIsSelectedOnPullRequests(t *testing.T) {
 		"scripts/generate/live-postgres-readiness.py",
 		"scripts/verify/live-postgres-readiness-drift.sh",
 		"scripts/tests/test-verify-live-postgres-readiness-drift.sh",
-		".github/workflows/live-postgres.yml",
+		".github/workflows/postgres-and-concurrency.yml",
 		"scripts/lib/live_postgres_readiness_weights_delta_cases.py",
 		"scripts/tests/test-live-postgres-readiness-shards.py",
 		"scripts/lib/live_postgres_readiness_weights_delta.py",

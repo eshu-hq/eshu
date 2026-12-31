@@ -9,6 +9,7 @@ import (
 	"database/sql/driver"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -113,7 +114,7 @@ func TestCassettesAreCommittedFiles(t *testing.T) {
 	t.Parallel()
 
 	for _, relative := range Cassettes {
-		path := reporoot.Join(t, "testdata", "cassettes", relative)
+		path := filepath.Join("testdata", relative)
 		if _, err := os.Stat(path); err != nil {
 			t.Fatalf("family cassette %s: %v", relative, err)
 		}

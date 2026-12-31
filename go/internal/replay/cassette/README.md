@@ -63,13 +63,8 @@ testdata/cassettes/<collector>/<recording>.json
 ```
 
 For example:
-- `testdata/cassettes/kuberneteslive/supply-chain-demo.json`
-- `testdata/cassettes/awscloud/supply-chain-demo.json`
-
-The `supply-chain-demo` recording is seeded from
-`examples/supply-chain-demo/` and captures the synthetic supply-chain-demo
-infrastructure: a Node.js app deployed to Kubernetes, backed by AWS/GCP/Azure
-resources, with Vault secrets and OCI images.
+- `testdata/cassettes/vulnerabilityintelligence/vuln-collector-nvd.json` (digest-pinned collector recording)
+- `testdata/cassettes/cloudresource/ifa-cloud-resource-family.json` (internal reducer replay family fixture)
 
 ## Wiring in a collector binary
 
@@ -79,7 +74,7 @@ Example:
 ```bash
 collector-kubernetes-live \
   -mode=cassette \
-  -cassette-file=testdata/cassettes/kuberneteslive/supply-chain-demo.json
+  -cassette-file=/path/to/recorded-cassette.json
 ```
 
 The `buildCassetteService` function in each binary's `service.go` wires

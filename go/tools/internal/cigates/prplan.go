@@ -342,7 +342,7 @@ func closeSmokeJobNeeds(def manifest.PRWorkflowDefinition, selected []string) ([
 		// These required-status aggregates intentionally accept transferred
 		// heavy results. Their `if: always()` jobs may need a skipped heavy
 		// job, but selecting that job would run the heavy lane again.
-		if def.File != "test.yml" || (job != "go-core-complete" && job != "go-race-complete") {
+		if def.File != "ci.yml" || (job != "go-core-complete" && job != "go-race-complete") {
 			for _, dependency := range def.JobNeeds[job] {
 				if err := visit(dependency); err != nil {
 					return err

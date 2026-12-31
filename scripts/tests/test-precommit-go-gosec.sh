@@ -132,9 +132,9 @@ build_fixture() {
 	printf 'package ok\n\n// Sub subtracts two ints.\nfunc Sub(a, b int) int { return a - b }\n' \
 		>"${fx}/go/internal/ok/ok2.go"
 	printf 'run: scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.0\n' \
-		>"${fx}/.github/workflows/test.yml"
+		>"${fx}/.github/workflows/ci.yml"
 	printf 'run: scripts/ci/go-install-retry.sh github.com/securego/gosec/v2/cmd/gosec@%s\n' "${gosec_version}" \
-		>"${fx}/.github/workflows/security-scan.yml"
+		>"${fx}/.github/workflows/security.yml"
 	for p in scripts/dev/precommit-go.sh scripts/lib/common/precommit-go-gosec.sh \
 		scripts/lib/common/gosec-json-to-sarif.py \
 		scripts/ci/go-install-retry.sh scripts/ci/go-mod-download-retry.sh; do
@@ -271,7 +271,7 @@ expect_no_scan "R2 gosec-changed"
 # --- R3: each whole-module trigger file widens the scan to every package, as explicit dirs
 for p in go/go.mod go/go.sum scripts/dev/precommit-go.sh scripts/lib/common/precommit-go-gosec.sh \
 	scripts/lib/common/gosec-json-to-sarif.py \
-	scripts/ci/go-install-retry.sh scripts/ci/go-mod-download-retry.sh .github/workflows/security-scan.yml; do
+	scripts/ci/go-install-retry.sh scripts/ci/go-mod-download-retry.sh .github/workflows/security.yml; do
 	topic; if [ "${p}" = go/go.mod ]; then printf '// changed\n' >>"${fx}/${p}"; else printf '# changed\n' >>"${fx}/${p}"; fi; commit_all
 	run_arm STUB_MODE=ok bash "${script}" gosec-changed
 	check "R3 gosec-changed: ${p}" 0 "whole-module scan, ${p} changed"
@@ -392,7 +392,7 @@ rg --quiet --fixed-strings -- './internal/bigpackage/' "${stub_log}" || fail "A5
 topic; touch_ok
 pseudo="v2.31.1-0.20261222000000-0123456789ab"
 printf 'run: scripts/ci/go-install-retry.sh github.com/securego/gosec/v2/cmd/gosec@%s\n' "${pseudo}" \
-	>"${fx}/.github/workflows/security-scan.yml"
+	>"${fx}/.github/workflows/security.yml"
 commit_all
 rm -f "${fx}/.git/eshu-precommit/gosec-"*
 write_stub "${fx}/.git/eshu-precommit/gosec-${pseudo}"
@@ -401,7 +401,7 @@ check "E1 gosec-changed: pseudo-version pin read whole" 0 'file(s) scanned'
 check_absent "E1" 'installing gosec'
 rg --quiet --fixed-strings -- './internal/ok/' "${stub_log}" || fail "E1: the stub pinned by the pseudo-version was not invoked"
 printf 'run: scripts/ci/go-install-retry.sh github.com/securego/gosec/v2/cmd/gosec@v2.27.1 # plain tag\n' \
-	>"${fx}/.github/workflows/security-scan.yml"
+	>"${fx}/.github/workflows/security.yml"
 rm -f "${fx}/.git/eshu-precommit/gosec-"*
 write_stub "${fx}/.git/eshu-precommit/gosec-v2.27.1"
 git -C "${fx}" add -A; git -C "${fx}" commit -q -m plain-pin

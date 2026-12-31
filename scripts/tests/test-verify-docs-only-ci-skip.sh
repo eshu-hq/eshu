@@ -26,12 +26,12 @@ cp "${repo_root}/scripts/lib/common/ci-gate-docs-planner-checks.sh" "${tmp}/scri
 cp "${repo_root}/scripts/lib/common/ci-gates-resolved-fixtures.sh" "${tmp}/scripts/lib/common/ci-gates-resolved-fixtures.sh"
 mkdir -p "${tmp}/scripts/ci" "${tmp}/specs/ci/pr-workflows.d" "${tmp}/specs/baselines"
 cp "${repo_root}/scripts/ci/assert-go-complete.sh" "${tmp}/scripts/ci/assert-go-complete.sh"
-for frag in bench.yml build.yml e2e-tests.yml live-backend-tests.yml; do cp "${repo_root}/specs/ci/pr-workflows.d/${frag}" "${tmp}/specs/ci/pr-workflows.d/${frag}"; done
+for frag in benchmarks.yml conformance-suite.yml e2e-integration.yml postgres-and-concurrency.yml; do cp "${repo_root}/specs/ci/pr-workflows.d/${frag}" "${tmp}/specs/ci/pr-workflows.d/${frag}"; done
 cp "${repo_root}/specs/baselines/ci-docs-lockstep-paths.txt" "${tmp}/specs/baselines/ci-docs-lockstep-paths.txt"
 mkdir -p "${tmp}/.github"
 cp "${repo_root}/.github/leaf-code-filter.yml" "${tmp}/.github/leaf-code-filter.yml"
 cp "${repo_root}/.github/leaf-lockstep-filter.yml" "${tmp}/.github/leaf-lockstep-filter.yml"
-for wf in build.yml security-scan.yml contracts.yml test.yml; do
+for wf in security.yml ci.yml; do
 	cp "${repo_root}/.github/workflows/${wf}" "${tmp}/.github/workflows/${wf}"
 done
 . "${repo_root}/scripts/lib/common/ci-gates-resolved-fixtures.sh"
@@ -49,31 +49,19 @@ else
 	printf '%s\n' "${out}" >&2
 fi
 
-docs_skip_mutate_disable_planned_build "${tmp}/.github/workflows/test.yml"
-if run_scratch >/dev/null 2>&1; then no 'disabled planned build caller must fail'; else ok 'disabled planned build caller fails'; fi
-cp "${repo_root}/.github/workflows/test.yml" "${tmp}/.github/workflows/test.yml"
-
-# The trusted build fragment and the selected-full Go assertion are live inputs.
-docs_skip_mutate_drop_docs_filter "${tmp}/specs/ci/pr-workflows.d/build.yml"
-if run_scratch >/dev/null 2>&1; then no 'missing trusted docs filter must fail'
-else ok 'missing trusted docs filter fails'; fi
-cp "${repo_root}/specs/ci/pr-workflows.d/build.yml" "${tmp}/specs/ci/pr-workflows.d/build.yml"
 docs_skip_mutate_drop_lane_assertion "${tmp}/scripts/ci/assert-go-complete.sh"
 if run_scratch >/dev/null 2>&1; then no 'missing selected-full assertion must fail'
 else ok 'missing selected-full assertion fails'; fi
 cp "${repo_root}/scripts/ci/assert-go-complete.sh" "${tmp}/scripts/ci/assert-go-complete.sh"
 
-docs_skip_mutate_drop_go_umbrella_call "${tmp}/.github/workflows/test.yml"
+docs_skip_mutate_drop_go_umbrella_call "${tmp}/.github/workflows/ci.yml"
 if run_scratch >/dev/null 2>&1; then no 'missing Go umbrella assertion call must fail'
 else ok 'missing Go umbrella assertion call fails'; fi
-cp "${repo_root}/.github/workflows/test.yml" "${tmp}/.github/workflows/test.yml"
+cp "${repo_root}/.github/workflows/ci.yml" "${tmp}/.github/workflows/ci.yml"
 
 # --- guard 1 (single source), failing case: repoint ONE workflow's filter
-# step at a private inline copy missing the .agents/** negation (the exact
-# #5818-shaped drift — a fix applied to one filter copy and not the shared
-# source). The consumption guard must fail even though the private bytes are
-# almost identical: private copies are the drift, not a drift symptom. ---
-python3 - "${tmp}/.github/workflows/contracts.yml" <<'PY'
+# step at a private inline copy missing the .agents/** negation. ---
+python3 - "${tmp}/.github/workflows/security.yml" <<'PY'
 import sys
 path = sys.argv[1]
 with open(path) as f:
@@ -99,7 +87,7 @@ else
 		printf '%s\n' "${out}" >&2
 	fi
 fi
-cp "${repo_root}/.github/workflows/contracts.yml" "${tmp}/.github/workflows/contracts.yml"
+cp "${repo_root}/.github/workflows/security.yml" "${tmp}/.github/workflows/security.yml"
 if run_scratch >/dev/null 2>&1; then
 	ok "guard 1 passes again after restoring the shared filter reference"
 else
@@ -225,25 +213,25 @@ fi
 # to `some`, `**` matches first and short-circuits, and the whole filter becomes
 # `code: ['**']`. Deleting this line is how #5818's ~118 wasted runner-minutes
 # come back, so it must fail loudly and name the file. ---
-python3 - "${tmp}/.github/workflows/security-scan.yml" <<'PY'
+python3 - "${tmp}/.github/workflows/security.yml" <<'PY'
 import re, sys
 path = sys.argv[1]
 content = open(path).read()
 pat = re.compile(r"^[ \t]*predicate-quantifier:.*\n", re.MULTILINE)
-assert len(pat.findall(content)) == 4, "two every plus two some lines expected in security-scan.yml"
+assert len(pat.findall(content)) == 4, "two every plus two some lines expected in security.yml"
 open(path, "w").write(pat.sub("", content, count=1))
 PY
 if out="$(run_scratch 2>&1)"; then
 	no "guard 3 should fail when a code: filter loses predicate-quantifier: 'every'"
 else
-	if rg -F 'predicate-quantifier' < <(printf '%s\n' "${out}") >/dev/null && rg -F 'security-scan.yml' < <(printf '%s\n' "${out}") >/dev/null; then
+	if rg -F 'predicate-quantifier' < <(printf '%s\n' "${out}") >/dev/null && rg -F 'security.yml' < <(printf '%s\n' "${out}") >/dev/null; then
 		ok "guard 3 fails and names the workflow that lost predicate-quantifier: 'every'"
 	else
 		no "guard 3 failed for the wrong reason; got:"
 		printf '%s\n' "${out}" >&2
 	fi
 fi
-cp "${repo_root}/.github/workflows/security-scan.yml" "${tmp}/.github/workflows/security-scan.yml"
+cp "${repo_root}/.github/workflows/security.yml" "${tmp}/.github/workflows/security.yml"
 if run_scratch >/dev/null 2>&1; then
 	ok "guard 3 passes again after restoring predicate-quantifier: 'every'"
 else
@@ -254,27 +242,27 @@ fi
 # {'every','some'} and silently falls back to `some` for anything else, so a
 # plausible-looking typo ('all', which is what the README's prose suggests) is
 # indistinguishable from deleting the line. The check must be literal. ---
-python3 - "${tmp}/.github/workflows/test.yml" <<'PY'
+python3 - "${tmp}/.github/workflows/ci.yml" <<'PY'
 import re
 import sys
 path = sys.argv[1]
 with open(path) as f:
 	content = f.read()
 pattern = re.compile(r"^([ \t]*)predicate-quantifier:.*\n", re.MULTILINE)
-assert len(pattern.findall(content)) >= 4, "one every plus at least three some lines expected in test.yml"
+assert len(pattern.findall(content)) >= 4, "one every plus at least three some lines expected in ci.yml"
 open(path, "w").write(pattern.sub(lambda m: m.group(1) + "predicate-quantifier: 'all'\n", content, count=1))
 PY
 if out="$(run_scratch 2>&1)"; then
 	no "guard 3 should fail for predicate-quantifier: 'all', which dorny treats as the default"
 else
-	if rg -F 'predicate-quantifier' < <(printf '%s\n' "${out}") >/dev/null && rg -F 'test.yml' < <(printf '%s\n' "${out}") >/dev/null; then
+	if rg -F 'predicate-quantifier' < <(printf '%s\n' "${out}") >/dev/null && rg -F 'ci.yml' < <(printf '%s\n' "${out}") >/dev/null; then
 		ok "guard 3 rejects a wrong quantifier value, not just a missing line"
 	else
 		no "guard 3 wrong-value case failed for the wrong reason; got:"
 		printf '%s\n' "${out}" >&2
 	fi
 fi
-cp "${repo_root}/.github/workflows/test.yml" "${tmp}/.github/workflows/test.yml"
+cp "${repo_root}/.github/workflows/ci.yml" "${tmp}/.github/workflows/ci.yml"
 if run_scratch >/dev/null 2>&1; then
 	ok "guard 3 passes again after restoring the correct quantifier value"
 else
@@ -285,14 +273,14 @@ fi
 # "every" identically and dorny accepts all three, so the guard must too.
 # Demanding one style would fail a PR whose filter is in fact correct. ---
 for style in "every" '"every"'; do
-	python3 - "${tmp}/.github/workflows/test.yml" "${style}" <<'PYQ'
+	python3 - "${tmp}/.github/workflows/ci.yml" "${style}" <<'PYQ'
 import re
 import sys
 path, style = sys.argv[1], sys.argv[2]
 with open(path) as f:
 	content = f.read()
 pattern = re.compile(r"^([ \t]*)predicate-quantifier:.*\n", re.MULTILINE)
-assert len(pattern.findall(content)) >= 4, "one every plus at least three some lines expected in test.yml"
+assert len(pattern.findall(content)) >= 4, "one every plus at least three some lines expected in ci.yml"
 with open(path, "w") as f:
 	f.write(pattern.sub(lambda m: m.group(1) + "predicate-quantifier: " + style + "\n", content, count=1))
 PYQ
@@ -301,24 +289,22 @@ PYQ
 	else
 		no "guard 3 must accept the valid quoting style ${style}"
 	fi
-	cp "${repo_root}/.github/workflows/test.yml" "${tmp}/.github/workflows/test.yml"
+	cp "${repo_root}/.github/workflows/ci.yml" "${tmp}/.github/workflows/ci.yml"
 done
 
 # --- guard 3, relocation case (#5956 review, codex): a file-wide search would
 # still pass if the line were moved out of the paths-filter step, or if a second
 # dorny step carried it while the `code` filter reverted to the default. Move it
 # to a sibling step in the same job and the guard must still fail. ---
-python3 - "${tmp}/.github/workflows/test.yml" <<'PYS'
+python3 - "${tmp}/.github/workflows/ci.yml" <<'PYS'
 import re, sys
 path = sys.argv[1]
 c = open(path).read()
 pat = re.compile(r"^[ \t]*predicate-quantifier:.*\n", re.MULTILINE)
-assert len(pat.findall(c)) >= 4, "one every plus at least three some lines expected in test.yml"
+assert len(pat.findall(c)) >= 4, "one every plus at least three some lines expected in ci.yml"
 open(path, "w").write(pat.sub("", c, count=1))
 PYS
-# Split across two heredocs: one 590-byte body exceeds the 512-byte
-# heredoc budget (#5074); the file mutation below is byte-identical.
-python3 - "${tmp}/.github/workflows/test.yml" <<'PYS'
+python3 - "${tmp}/.github/workflows/ci.yml" <<'PYS'
 import re, sys
 path = sys.argv[1]
 c = open(path).read()
@@ -333,14 +319,14 @@ PYS
 if out="$(run_scratch 2>&1)"; then
 	no "guard 3 should fail when the quantifier is moved out of the paths-filter step"
 else
-	if rg -F 'predicate-quantifier' < <(printf '%s\n' "${out}") >/dev/null && rg -F 'test.yml' < <(printf '%s\n' "${out}") >/dev/null; then
+	if rg -F 'predicate-quantifier' < <(printf '%s\n' "${out}") >/dev/null && rg -F 'ci.yml' < <(printf '%s\n' "${out}") >/dev/null; then
 		ok "guard 3 is scoped to the filter step, not the file — a relocated line still fails"
 	else
 		no "guard 3 relocation case failed for the wrong reason; got:"
 		printf '%s\n' "${out}" >&2
 	fi
 fi
-cp "${repo_root}/.github/workflows/test.yml" "${tmp}/.github/workflows/test.yml"
+cp "${repo_root}/.github/workflows/ci.yml" "${tmp}/.github/workflows/ci.yml"
 if run_scratch >/dev/null 2>&1; then
 	ok "guard 3 passes again after restoring the quantifier to the filter step"
 else
@@ -348,7 +334,7 @@ else
 fi
 
 # Additive dependencies must match whole job names, not a similarly named job.
-python3 - "${tmp}/.github/workflows/test.yml" <<'CASE'
+python3 - "${tmp}/.github/workflows/ci.yml" <<'CASE'
 import sys
 path = sys.argv[1]
 with open(path) as source:
@@ -362,7 +348,7 @@ if run_scratch >/dev/null 2>&1; then
 else
     ok "dependency guard rejects a similarly named dependency"
 fi
-cp "${repo_root}/.github/workflows/test.yml" "${tmp}/.github/workflows/test.yml"
+cp "${repo_root}/.github/workflows/ci.yml" "${tmp}/.github/workflows/ci.yml"
 
 # Flake regression: a producer that is still writing when `rg -q` exits must not
 # fail the guard (SIGPIPE under pipefail made job_needs report a missing gate).

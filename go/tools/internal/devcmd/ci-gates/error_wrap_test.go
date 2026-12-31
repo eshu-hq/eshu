@@ -31,7 +31,7 @@ gates:
     local:
       command: "exit 1"
     ci:
-      workflow: test.yml
+      workflow: ci.yml
       job: failing
     requirements: []
     ci_only_reason: ""
@@ -81,7 +81,7 @@ func TestRequiredPlannerGateWithResolverErrorHandling(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if err := os.WriteFile(filepath.Join(workflowDir, "test.yml"), []byte("name: Build Test\non: pull_request\njobs:\n  pr-plan: {}\n"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(workflowDir, "ci.yml"), []byte("name: CI\non: pull_request\njobs:\n  pr-plan: {}\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		return root
@@ -131,7 +131,7 @@ func (r *prBaseProbeRunner) Run(_ context.Context, args ...string) ([]byte, erro
 	case strings.Contains(joined, "--json changedFiles"):
 		return []byte("1"), nil
 	case strings.Contains(joined, "/pulls/42/files"):
-		return []byte(`[[{"filename":".github/workflows/test.yml"}]]`), nil
+		return []byte(`[[{"filename":".github/workflows/ci.yml"}]]`), nil
 	case strings.Contains(joined, "--json baseRefName"):
 		r.baseCalls++
 		if r.baseCalls == 1 {
@@ -150,14 +150,14 @@ func TestBuildPRPlanBaseReverifyErrors(t *testing.T) {
 	t.Parallel()
 
 	defs := []manifest.PRWorkflowDefinition{
-		{File: "test.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core"}},
+		{File: "ci.yml", Name: "CI", Synchronize: true, Jobs: []string{"go-core"}},
 	}
 	reg := &cigates.Registry{
 		Gates: []cigates.Gate{{
 			ID:       "go-core",
 			Tier:     cigates.TierPrePR,
 			Triggers: []string{".github/**"},
-			CI:       cigates.CI{Workflow: "test.yml", Job: "go-core"},
+			CI:       cigates.CI{Workflow: "ci.yml", Job: "go-core"},
 		}},
 	}
 	ctx := withTestedInput(context.Background(), testedInput{

@@ -6,13 +6,13 @@ package materializededges
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
+	cglob "github.com/eshu-hq/eshu/go/tools/internal/cigates/glob"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 	"github.com/eshu-hq/eshu/go/tools/internal/replaycoverage"
 )
@@ -259,47 +259,51 @@ func TestMaterializedEdgeCoverageLockstepAgainstRealSpecs(t *testing.T) {
 		if found.Local == nil || strings.TrimSpace(found.Local.Command) == "" {
 			t.Errorf("%s gate has no local command", gateID)
 		}
-		for _, trigger := range []string{
+		for _, samplePath := range []string{
 			"go/tools/internal/ifa/catalog_seed.go",
 			"go/tools/internal/ifa/code_call_family_catalog.go",
-			"go/tools/internal/ifa/testdata/rationale/**",
-			// The guards moved out of ifa (#6053), so the old per-file glob
-			// matched nothing. This asserts the trigger that actually covers
-			// them now -- dropping the dead glob without repointing here would
-			// have left both live gates un-retriggered by a guard change.
-			"go/tools/internal/ifa/materializededges/**",
-			"go/internal/reducer/code_call*.go",
-			"go/internal/storage/cypher/*code_call*.go",
+			"go/tools/internal/ifa/testdata/rationale/sample.json",
+			"go/tools/internal/ifa/materializededges/lockstep_test.go",
+			"go/internal/reducer/code_call_edges.go",
+			"go/internal/storage/cypher/code_call_writer.go",
 			"go/tools/internal/ifa/familyodu/documentation_family_odu.go",
 			"go/tools/internal/ifa/documentation_family_catalog.go",
-			"go/internal/reducer/code/dependency/documentation_edge*.go",
-			"go/internal/storage/cypher/edge/writer/*documentation*.go",
+			"go/internal/reducer/code/dependency/documentation_edge_handler.go",
+			"go/internal/storage/cypher/edge/writer/documentation_writer.go",
 			"specs/ifa-materialized-edge-coverage.v1.yaml",
-			"scripts/lib/ifa/rationale-live.sh",
-			"testdata/cassettes/rationale/**",
+			"go/tools/cmd/eshu-conformance/main.go",
+			"testdata/cassettes/rationale/sample.json",
 		} {
-			if !slices.Contains(found.Triggers, trigger) {
-				t.Errorf("%s gate does not trigger on %q; a fixture, catalog, or vacuity-guard change could keep materialized-edge coverage green without rerunning its live proof", gateID, trigger)
+			if !anyTriggerMatches(found.Triggers, samplePath) {
+				t.Errorf("%s gate does not trigger on %q; a fixture, catalog, or vacuity-guard change could keep materialized-edge coverage green without rerunning its live proof", gateID, samplePath)
 			}
 		}
-		// deployable_unit_edges (#5993) triggers: its coverage rows have landed,
-		// so this pin now keeps the ci-gates.v1.yaml trigger lists from drifting
-		// away from the family's real source paths under normal maintenance.
-		for _, trigger := range []string{
-			"go/internal/reducer/deployable_unit*.go",
+		// deployable_unit_edges (#5993) triggers: verify every real source path
+		// for the family is matched by the gate's trigger list.
+		for _, samplePath := range []string{
+			"go/internal/reducer/deployable_unit_edges.go",
 			"go/internal/storage/cypher/canonical_deployable_unit_edges.go",
 			"go/internal/storage/cypher/edge/writer/rowmaps.go",
 			"go/tools/internal/ifa/deployable_unit_family_catalog.go",
 			"go/tools/internal/ifa/familyodu/deployable_unit_family_odu.go",
-			"testdata/cassettes/deployableunit/**",
-			"go/tools/internal/ifa/testdata/deployableunit/**",
-			"go/cmd/bootstrap-index/**",
+			"testdata/cassettes/deployableunit/sample.json",
+			"go/tools/internal/ifa/testdata/deployableunit/sample.json",
+			"go/cmd/bootstrap-index/main.go",
 		} {
-			if !slices.Contains(found.Triggers, trigger) {
-				t.Errorf("%s gate does not trigger on %q; a catalog or vacuity-guard change could keep deployable_unit_edges covered without rerunning its live proof", gateID, trigger)
+			if !anyTriggerMatches(found.Triggers, samplePath) {
+				t.Errorf("%s gate does not trigger on %q; a catalog or vacuity-guard change could keep deployable_unit_edges covered without rerunning its live proof", gateID, samplePath)
 			}
 		}
 	}
+}
+
+func anyTriggerMatches(triggers []string, samplePath string) bool {
+	for _, pattern := range triggers {
+		if pattern == samplePath || cglob.Match(pattern, samplePath) {
+			return true
+		}
+	}
+	return false
 }
 
 func TestMaterializedEdgeScenarioRequirementsIncludeSQLDeltaLiveOnly(t *testing.T) {

@@ -59,7 +59,7 @@ def load_go_core_triggers(root: Path) -> set[str]:
                 continue
             wf = parse_yaml_scalar(m_wf.group(1))
             job = parse_yaml_scalar(m_job.group(1))
-            if wf != "test.yml" or job != "go-core":
+            if wf != "ci.yml" or job != "go-core":
                 continue
             gate_count += 1
             in_trigs = False
@@ -81,7 +81,7 @@ def load_go_core_triggers(root: Path) -> set[str]:
             if gate_trigs == 0:
                 raise ValueError("go-core gate missing triggers")
     if gate_count == 0:
-        raise ValueError("no test.yml go-core gates found in specs/ci/gates.d")
+        raise ValueError("no ci.yml go-core gates found in specs/ci/gates.d")
     return triggers
 
 
@@ -157,7 +157,7 @@ def check_repo(root: Path) -> list[str]:
             + ", ".join(missing)
         )
 
-    wf = (root / ".github/workflows/test.yml").read_text(encoding="utf-8")
+    wf = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     try:
         changes_block = extract_job_block(wf, "changes")
         gc_step = extract_step_by_id(changes_block, "go_core")
@@ -206,7 +206,7 @@ def run_self_tests(root: Path) -> None:
         for rel in (
             "specs/ci-gates.v1.yaml",
             ".github/leaf-go-core-filter.yml",
-            ".github/workflows/test.yml",
+            ".github/workflows/ci.yml",
         ):
             dest = scratch / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -234,7 +234,7 @@ def run_self_tests(root: Path) -> None:
             raise AssertionError("seeded RED 2 failed: negation pattern was accepted")
         flt.write_text(orig_flt, encoding="utf-8")
 
-        wf = scratch / ".github/workflows/test.yml"
+        wf = scratch / ".github/workflows/ci.yml"
         orig_wf = wf.read_text(encoding="utf-8")
 
         # Seeded RED 3: mutating predicate-quantifier: 'some' -> 'every' on go_core must fail.
@@ -270,7 +270,7 @@ def run_self_tests(root: Path) -> None:
         # Seeded RED 6: quoted workflow + new trigger after blank line in gates-01.yaml must fail.
         g1 = scratch / "specs/ci/gates.d/gates-01.yaml"
         orig_g1 = g1.read_text(encoding="utf-8")
-        mut_g1 = orig_g1.replace("      workflow: test.yml\n", '      workflow: "test.yml"\n', 1).replace(
+        mut_g1 = orig_g1.replace("      workflow: ci.yml\n", '      workflow: "ci.yml"\n', 1).replace(
             '      - "go/**"\n',
             '      - "go/**"\n\n      - "new_unlisted_go_core_input/**" # comment\n',
             1,

@@ -11,10 +11,9 @@ import (
 // the emit benchmark replays through the real Claim -> ingest -> emit-facts
 // path. CassettePath is relative to this package directory.
 //
-// Cassettes for the nine credentialed collectors are reused from the shipped,
-// golden-corpus cassettes under the repo-root testdata/cassettes tree; the
-// remaining kinds use dedicated benchmark-only cassettes under
-// testdata/emit_bench that the B-7 golden-corpus gate does not scan.
+// All collector kinds use dedicated benchmark-only cassettes under
+// testdata/emit_bench so emit benchmarks stay self-contained inside this
+// package.
 type emitBenchCase struct {
 	Kind         scope.CollectorKind
 	CassettePath string
@@ -28,13 +27,6 @@ type emitBenchExemption struct {
 	Reason string
 }
 
-// repoRootCassette builds a path to a shipped golden-corpus cassette relative
-// to this package directory (go/internal/collector). These are reused verbatim
-// and never modified by the benchmark.
-func repoRootCassette(dir string) string {
-	return "../../../testdata/cassettes/" + dir + "/supply-chain-demo.json"
-}
-
 // benchCassette builds a path to a dedicated emit-benchmark cassette.
 func benchCassette(name string) string {
 	return "testdata/emit_bench/" + name + ".json"
@@ -46,13 +38,13 @@ func benchCassette(name string) string {
 func emitBenchCases() []emitBenchCase {
 	return []emitBenchCase{
 		{Kind: scope.CollectorGit, CassettePath: benchCassette("git")},
-		{Kind: scope.CollectorAWS, CassettePath: repoRootCassette("awscloud")},
-		{Kind: scope.CollectorAzure, CassettePath: repoRootCassette("azurecloud")},
-		{Kind: scope.CollectorGCP, CassettePath: repoRootCassette("gcpcloud")},
-		{Kind: scope.CollectorTerraformState, CassettePath: repoRootCassette("terraformstate")},
+		{Kind: scope.CollectorAWS, CassettePath: benchCassette("aws")},
+		{Kind: scope.CollectorAzure, CassettePath: benchCassette("azure")},
+		{Kind: scope.CollectorGCP, CassettePath: benchCassette("gcp")},
+		{Kind: scope.CollectorTerraformState, CassettePath: benchCassette("terraform_state")},
 		{Kind: scope.CollectorDocumentation, CassettePath: benchCassette("documentation")},
-		{Kind: scope.CollectorOCIRegistry, CassettePath: repoRootCassette("ociregistry")},
-		{Kind: scope.CollectorPackageRegistry, CassettePath: repoRootCassette("packageregistry")},
+		{Kind: scope.CollectorOCIRegistry, CassettePath: benchCassette("oci_registry")},
+		{Kind: scope.CollectorPackageRegistry, CassettePath: benchCassette("package_registry")},
 		{Kind: scope.CollectorVulnerabilityIntelligence, CassettePath: benchCassette("vulnerability_intelligence")},
 		{Kind: scope.CollectorSBOMAttestation, CassettePath: benchCassette("sbom_attestation")},
 		{Kind: scope.CollectorSecurityAlert, CassettePath: benchCassette("security_alert")},
@@ -61,9 +53,9 @@ func emitBenchCases() []emitBenchCase {
 		{Kind: scope.CollectorJira, CassettePath: benchCassette("jira")},
 		{Kind: scope.CollectorScannerWorker, CassettePath: benchCassette("scanner_worker")},
 		{Kind: scope.CollectorSemanticExtraction, CassettePath: benchCassette("semantic_extraction")},
-		{Kind: scope.CollectorKubernetesLive, CassettePath: repoRootCassette("kuberneteslive")},
-		{Kind: scope.CollectorVaultLive, CassettePath: repoRootCassette("vaultlive")},
-		{Kind: scope.CollectorPrometheusMimir, CassettePath: repoRootCassette("prometheusmimir")},
+		{Kind: scope.CollectorKubernetesLive, CassettePath: benchCassette("kubernetes_live")},
+		{Kind: scope.CollectorVaultLive, CassettePath: benchCassette("vault_live")},
+		{Kind: scope.CollectorPrometheusMimir, CassettePath: benchCassette("prometheus_mimir")},
 		{Kind: scope.CollectorTempo, CassettePath: benchCassette("tempo")},
 		{Kind: scope.CollectorGrafana, CassettePath: benchCassette("grafana")},
 		{Kind: scope.CollectorLoki, CassettePath: benchCassette("loki")},

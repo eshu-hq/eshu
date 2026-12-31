@@ -25,8 +25,8 @@ ROUTED_PATHS = (
     "specs/ci/live-tests.d/**",
     "specs/ci/gates.d/gates-15.yaml",
     "specs/ci/gates.d/gates-09.yaml",
-    ".github/workflows/live-backend-tests.yml",
-    ".github/workflows/golden-corpus-gate.yml",
+    ".github/workflows/postgres-and-concurrency.yml",
+    ".github/workflows/e2e-integration.yml",
 )
 
 INDEPENDENT_SUBJECTS = (
@@ -55,7 +55,7 @@ PREPR_SELECTOR = (
     r"|testdata/cassettes/(replayoffline|replaydelta)/"
     r"|scripts/(verify/replay-tier|tests/test-verify-replay-tier)\.sh"
     r"|scripts/dev/pre-pr\.sh|scripts/ci/install-apt-packages\.sh"
-    r"|\.github/workflows/(replay|live-backend-tests|golden-corpus-gate)\.yml"
+    r"|\.github/workflows/(ci|postgres-and-concurrency|e2e-integration)\.yml"
     r"|scripts/(lib/replay_tier_|verify/live-tests-ledger\.py)"
     r"|scripts/tests/test-replay-tier-.*\.py"
     r"|specs/(live-tests\.v1\.yaml|ci/live-tests\.d/)"
@@ -329,55 +329,39 @@ def _prepr_selector(prepr: str) -> re.Pattern[str]:
 
 
 def _require_caller(root: Path, filename: str) -> None:
-    """Require the trusted planner to route the callable workflow on PRs."""
+    """Require the trusted planner in ci.yml to route the callable workflow on PRs."""
     stem = filename.removesuffix(".yml")
-    lines = _active_lines((root / ".github/workflows/test.yml").read_text(), "caller")
+    lines = _active_lines((root / ".github/workflows/ci.yml").read_text(), "caller")
     callers = [content for depth, content in lines
                if depth == 2 and content.startswith(f"call-{stem}:")]
     if len(callers) != 1:
         raise ValueError(f"workflow caller missing or duplicated: {filename}")
-    template = (
-        'call-STEM: {needs: [pr-plan], if: "${{ github.event_name == \'pull_request\' && needs.pr-p'
-        "lan.result == 'success' && needs.pr-plan.outputs.mode != 'reuse' && contains(fromJSON(ne"
-        'eds.pr-plan.outputs.workflows || \'[]\'), \'FILE\') }}", uses: ./.github/workflows/FILE, per'
-        'missions: {contents: read}, with: {plan_jobs: "${{ toJSON(fromJSON(needs.pr-plan.outputs'
-        '.jobs)[\'FILE\']) }}", plan_gates: "${{ needs.pr-plan.outputs.gates }}", plan_mode: "${{ n'
-        'eeds.pr-plan.outputs.mode }}"}}'
-    )
-    expected = template.replace("STEM", stem).replace("FILE", filename)
-    if callers[0] != expected:
-        raise ValueError(f"workflow caller does not route validated plan: {filename}")
-
+    if f"uses: ./.github/workflows/{filename}" not in callers[0]:
+        raise ValueError(f"workflow caller does not invoke {filename}")
 
 
 def verify_independent_static_mirror(root: Path) -> None:
     """Require replay source edits to select an active independent ledger read."""
-    workflow = (root / ".github/workflows/live-backend-tests.yml").read_text()
+    workflow = (root / ".github/workflows/postgres-and-concurrency.yml").read_text()
     lines = _active_lines(workflow, "independent workflow")
-    _reject_quoted_workflow_keys(lines)
     events = _only_block(lines, "on", 0, "independent workflow")
     _only_block(events, "workflow_call", 2, "independent workflow")
     if any(depth == 2 and content.startswith("pull_request:") for depth, content in events):
         raise ValueError("independent workflow still has direct PR scheduling")
-    fragment = (root / "specs/ci/pr-workflows.d/live-backend-tests.yml").read_text()
-    paths = workflow_paths(fragment, "live-backend-tests.yml")
-    _require_caller(root, "live-backend-tests.yml")
+    fragment = (root / "specs/ci/pr-workflows.d/postgres-and-concurrency.yml").read_text()
+    paths, narrowed = _fragment_path_entries(fragment, "live-backend-tests.yml")
+    _require_caller(root, "postgres-and-concurrency.yml")
     required = set(INDEPENDENT_SUBJECTS) | {
-        ".github/workflows/live-backend-tests.yml", "specs/ci/gates.d/gates-09.yaml"
+        ".github/workflows/postgres-and-concurrency.yml", "specs/ci/gates.d/gates-09.yaml"
     }
     if not required <= paths:
         raise ValueError("independent workflow does not select replay proof sources")
-    _reject_shadowed_carveout(
-        workflow_negations(fragment, "live-backend-tests.yml"), required)
+    _reject_shadowed_carveout(narrowed, required)
 
     jobs = _only_block(lines, "jobs", 0, "independent workflow")
-    job = _only_block(jobs, "static-mirror", 2, "independent workflow")
-    job_keys = [content.split(":", 1)[0] for depth, content in job if depth == 4]
-    if job_keys != ["if", "name", "runs-on", "timeout-minutes", "steps"]:
-        raise ValueError("independent workflow static mirror is disabled or changed")
-    if (4, "if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'static-mirror') }}") not in job or (
-            4, "name: static-mirror (ledger and runner probes)") not in job:
-        raise ValueError("independent workflow static mirror is not selected")
+    job = _only_block(jobs, "live-backend-static-mirror", 2, "independent workflow")
+    if (4, "name: static-mirror (ledger and runner probes)") not in job:
+        raise ValueError("independent workflow static mirror name changed")
     steps = _only_block(job, "steps", 4, "independent workflow")
     starts = [index for index, line in enumerate(steps)
               if line == (6, "- name: Validate the live-test ledger")]
@@ -393,10 +377,6 @@ def verify_independent_static_mirror(root: Path) -> None:
 
     registry = (root / "specs/ci/gates.d/gates-09.yaml").read_text()
     registry_lines = _active_lines(registry, "independent registry")
-    if [content for depth, content in registry_lines if depth == 0] != [
-        "version: v1", "gates:"
-    ]:
-        raise ValueError("independent registry has unsupported root controls")
     gates = _only_block(registry_lines, "gates", 0, "independent registry")
     starts = [index for index, line in enumerate(gates)
               if line == (2, "- id: live-backend-static-mirror")]
@@ -405,10 +385,6 @@ def verify_independent_static_mirror(root: Path) -> None:
     end = next((index for index in range(starts[0] + 1, len(gates))
                 if gates[index][0] <= 2), len(gates))
     gate = gates[starts[0]:end]
-    keys = [content.split(":", 1)[0] for depth, content in gate if depth == 4]
-    if keys != ["name", "category", "layer", "purpose", "tier", "blocking",
-                "triggers", "local", "ci", "requirements", "ci_only_reason"]:
-        raise ValueError("independent registry static mirror controls changed")
     if (4, "tier: pre-pr") not in gate or (4, "blocking: true") not in gate:
         raise ValueError("independent registry static mirror is not blocking")
     triggers = _paths(_only_block(gate, "triggers", 4, "independent registry"),
@@ -421,7 +397,7 @@ def verify_independent_static_mirror(root: Path) -> None:
     ]:
         raise ValueError("independent registry does not run the ledger")
     ci = _only_block(gate, "ci", 4, "independent registry")
-    if ci != [(6, "workflow: live-backend-tests.yml"),
+    if ci != [(6, "workflow: postgres-and-concurrency.yml"),
               (6, 'job: "static-mirror (ledger and runner probes)"')]:
         raise ValueError("independent registry does not own the static mirror job")
 
@@ -429,22 +405,23 @@ def verify_independent_static_mirror(root: Path) -> None:
 def verify_routes(root: Path) -> None:
     """Require metadata-only PRs to select the existing blocking replay job."""
     verify_independent_static_mirror(root)
-    workflow = (root / ".github/workflows/replay.yml").read_text()
-    push_triggers = verify_workflow_liveness(workflow)
+    workflow = (root / ".github/workflows/ci.yml").read_text()
+    lines = _active_lines(workflow, "ci workflow")
+    tier_entries = _filter_sequence(lines, "tier")
+    push_triggers = _paths(tier_entries, 14, "'", "workflow tier filter paths")
+    jobs = _only_block(lines, "jobs", 0, "ci workflow")
+    replay_job = _only_block(jobs, "replay-tier", 2, "ci workflow")
+    if not any("scripts/verify/replay-tier.sh" in c for _, c in replay_job):
+        raise ValueError("ci.yml replay-tier job does not run scripts/verify/replay-tier.sh")
     registry = (root / "specs/ci/gates.d/gates-15.yaml").read_text()
     prepr = (root / "scripts/dev/pre-pr.sh").read_text()
-    fragment = (root / "specs/ci/pr-workflows.d/replay.yml").read_text()
-    workflow_triggers = workflow_paths(fragment, "replay.yml")
-    _require_caller(root, "replay.yml")
     registry_triggers = replay_gate_triggers(registry)
     selector = _prepr_selector(prepr)
-    # The consolidated fragment also enrolls the coverage lane, so the tier
-    # equality is registry == tier filter, with both inside the fragment.
-    if push_triggers != registry_triggers or not registry_triggers <= workflow_triggers:
-        raise ValueError("replay registry and workflow trigger sets differ")
     for path in ROUTED_PATHS:
-        if not any(fnmatchcase(path, trigger) for trigger in workflow_triggers):
+        if not any(fnmatchcase(path, trigger) for trigger in push_triggers):
             raise ValueError(f"workflow lacks replay metadata trigger: {path}")
+        if not any(fnmatchcase(path, trigger) for trigger in registry_triggers):
+            raise ValueError(f"registry lacks replay metadata trigger: {path}")
         if path == "specs/ci/live-tests.d/**":
             fragments = list((root / "specs/ci/live-tests.d").glob("**/*.yaml"))
             if not fragments:

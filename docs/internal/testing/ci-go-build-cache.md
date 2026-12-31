@@ -2,8 +2,8 @@
 
 The slow Go lanes keep the compiler cache between runs in
 `/tmp/eshu-ci/go-build` (`GOCACHE`). Three jobs use it: `go-core` and
-`go-race` in `test.yml`, and the readiness shards in
-`live-postgres.yml`.
+`go-race` in `ci.yml`, and the readiness shards in
+`postgres-and-concurrency.yml`.
 
 | Job | Key | Restores | Saves |
 |---|---|---|---|
@@ -40,13 +40,13 @@ less pressure on the store.
 blobs, and each pull-request Docker run about 4 GB, so the Go entries were
 evicted within minutes of their save (#9632). The Docker builds (tag/dispatch
 publication in `docker-publish.yml` and read-only PR builds in
-`docker-publish-pr.yml`, #12576) now keep their cache in the GHCR package
+`ci.yml`, #12576) now keep their cache in the GHCR package
 `ghcr.io/eshu-hq/eshu-buildcache`, one fixed tag per target (`runtime`,
 `scanner-image`, `scanner-sbom`, `scanner-osruntime`):
 
 - Only a `push` event (main or tag) in `docker-publish.yml` writes the cache.
-  Pull requests run through `test.yml`'s `workflow_call` to
-  `docker-publish-pr.yml` (which omits `cache-to`), and `workflow_dispatch`
+  Pull requests run through `ci.yml`'s `workflow_call` to
+  `ci.yml` (which omits `cache-to`), and `workflow_dispatch`
   gets an empty `cache-to` and only reads, so no pull request can write a cache
   that main reads.
 - A missing cache is a plain miss, so the first build after the change and a
@@ -63,7 +63,7 @@ publication in `docker-publish.yml` and read-only PR builds in
   '{visibility,repository:.repository.full_name}'` (expected `public` and
   `eshu-hq/eshu`), and confirm that a pull-request Docker lane logs
   `importing cache manifest from ghcr.io/eshu-hq/eshu-buildcache:<target>`.
-- `maintenance-scheduled.yml` deletes untagged versions older than 7 days, in
+- `maintenance.yml` deletes untagged versions older than 7 days, in
   that package only, and always keeps the 4 newest untagged versions so a tag
   that a concurrent main push just moved is never pulled from under a running
   build. The script takes no package argument. A 404 from the package listing
@@ -116,7 +116,7 @@ modules. In go-core and go-race runs before this change, the pre-warm step
 took 14 to 26 s when setup-go missed its cache. A warm `Set up Go` took 40 to
 82 s, most of it downloading a 1.8 GB entry that held the build cache again.
 
-Since #9462 every other `setup-go` step in `test.yml` (`pr-plan`,
+Since #9462 every other `setup-go` step in `ci.yml` (`pr-plan`,
 `dirgate`, `verify-contracts`) sets `cache: false` too. They run on
 the default `GOCACHE`, so they never shared the persisted directory — but each
 PR-scoped copy still counts against the 10 GB store whose evictions were
@@ -124,12 +124,12 @@ emptying main's `gobuild-` entries. Each of those jobs already pre-warms its
 modules, so the only cost is the 14 to 26 s download on a cold runner.
 
 Since #9648 the rule holds repo-wide: every `setup-go` step in every
-workflow sets `cache: false`, except `macos.yml`. That workflow is nightly +
+workflow sets `cache: false`, except `ci.yml`. That workflow is nightly +
 `workflow_dispatch` only, never on pull requests, so it writes no PR-scoped
 copies; its key is OS-isolated (one 808 MB macOS arm64 entry on main) and
 the 45-minute job envelope was measured with a warm cache.
 
-The same issue converted `static-contract-gates.yml`'s 724 MB
+The same issue converted `ci.yml`'s 724 MB
 `Linux-X64-go-` entry to the main-push-only pattern: the gate job restores
 with `actions/cache/restore` (plus the pre-existing restore-only
 `taggedbuilds` arm) and saves once, as its last step, only when a main push
@@ -142,11 +142,11 @@ content for one key on a main push; the first finisher wins.
 `go/tools/internal/cigates/gocache_wiring_test.go` pins these rules, and
 `gocache_wiring_mutations_test.go` breaks each one — including
 `TestSetupGoCacheDisabledInTestWorkflow`, which fails any `setup-go` step in
-`test.yml` that re-enables the built-in cache,
+`ci.yml` that re-enables the built-in cache,
 `TestSetupGoCacheDisabledAllWorkflows`, which fails any re-enabled step in
 any other workflow outside the documented exceptions, and
 `TestStaticContractCacheWiring`, which fails a bare `actions/cache` step or
-an unguarded save in `static-contract-gates.yml`. Keep the restore step
+an unguarded save in `ci.yml`. Keep the restore step
 named `Restore Go build cache`, with `Set up Go` directly after it. That keeps
 each shard log's cache outcome at a fixed landmark: the
 `Cache restored from key:` or `Cache not found for input keys` line sits inside

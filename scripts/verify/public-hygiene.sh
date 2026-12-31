@@ -253,32 +253,19 @@ scan_file_content() {
     exit 2
   fi
 
-  if [ "$surface" != "workflow" ]; then
-    rg_rc=0
-    rg --no-config -n -e "$odu_re" "$filtered" >"$hits" || rg_rc=$?
-    if [ "$rg_rc" -eq 0 ]; then
-      if [ "$rel" = "$odu_allowed_doc" ]; then
-        check_odu_exception "$rel" "$filtered"
-      else
-        local sample
-        sample="$(head -n 1 "$hits")"
-        fail_msg "${rel} (${surface}): banned legacy conformance term (${sample}); use plain English ('scenario' / 'Conformance Suite')"
-      fi
-    elif [ "$rg_rc" -gt 1 ]; then
-      printf 'verify-public-hygiene: rg failed scanning legacy conformance terms in %s (exit %s)\n' "$rel" "$rg_rc" >&2
-      exit 2
-    fi
-  else
-    rg_rc=0
-    rg --no-config -n -e '(?i)\bOd[uù]\b' "$filtered" >"$hits" || rg_rc=$?
-    if [ "$rg_rc" -eq 0 ]; then
+  rg_rc=0
+  rg --no-config -n -e "$odu_re" "$filtered" >"$hits" || rg_rc=$?
+  if [ "$rg_rc" -eq 0 ]; then
+    if [ "$rel" = "$odu_allowed_doc" ]; then
+      check_odu_exception "$rel" "$filtered"
+    else
       local sample
       sample="$(head -n 1 "$hits")"
-      fail_msg "${rel} (${surface}): banned Odù/Odu term (${sample}); use plain English ('scenario' / 'Conformance Suite')"
-    elif [ "$rg_rc" -gt 1 ]; then
-      printf 'verify-public-hygiene: rg failed scanning Odù/Odu in %s (exit %s)\n' "$rel" "$rg_rc" >&2
-      exit 2
+      fail_msg "${rel} (${surface}): banned legacy conformance term (${sample}); use plain English ('scenario' / 'Conformance Suite')"
     fi
+  elif [ "$rg_rc" -gt 1 ]; then
+    printf 'verify-public-hygiene: rg failed scanning legacy conformance terms in %s (exit %s)\n' "$rel" "$rg_rc" >&2
+    exit 2
   fi
 
   sanitize_for_tracker_scan "$filtered" "$sanitized"

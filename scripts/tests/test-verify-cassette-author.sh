@@ -68,8 +68,8 @@ run_scan() {
 # One clean cassette as the scratch baseline: the planted file must be the
 # ONLY finding, so a RED here is the plant and not the baseline.
 baseline="${scratch}/baseline"
-mkdir -p "${baseline}/awscloud"
-cp "${cassettes}/awscloud/supply-chain-demo.json" "${baseline}/awscloud/"
+mkdir -p "${baseline}/vulnerabilityintelligence"
+cp "${cassettes}/vulnerabilityintelligence/vuln-collector-nvd.json" "${baseline}/vulnerabilityintelligence/"
 rc=0
 run_scan "${baseline}" "${scratch}/baseline.out" rc
 [[ "${rc}" -eq 0 ]] \
@@ -85,8 +85,8 @@ rg --quiet --fixed-strings 'WARNING ESHU_PRIVATE_IDENTIFIERS_FILE is not set' "$
 plant_red() {
 	local alt="$1" value="$2" tag="${3:-$1}" dir out
 	dir="${scratch}/red-${tag}"
-	mkdir -p "${dir}/awscloud"
-	cp "${cassettes}/awscloud/supply-chain-demo.json" "${dir}/awscloud/"
+	mkdir -p "${dir}/vulnerabilityintelligence"
+	cp "${cassettes}/vulnerabilityintelligence/vuln-collector-nvd.json" "${dir}/vulnerabilityintelligence/"
 	printf '{"value": "%s"}\n' "${value}" >"${dir}/planted.json"
 	out="${scratch}/red-${tag}.out"
 	rc=0

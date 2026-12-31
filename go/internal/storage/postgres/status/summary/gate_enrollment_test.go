@@ -25,7 +25,7 @@ type gateStep struct {
 }
 
 const (
-	contentionGateWorkflow = "../../../../../../.github/workflows/reducer-contention-gate.yml"
+	contentionGateWorkflow = "../../../../../../.github/workflows/postgres-and-concurrency.yml"
 	summaryPackageCommand  = "./internal/storage/postgres/status/summary/"
 )
 

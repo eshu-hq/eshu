@@ -3870,7 +3870,7 @@
       "proof_signals": [
         {
           "kind": "compose_e2e",
-          "ref": "scripts/verify/golden-corpus-gate.sh"
+          "ref": "go/tools/cmd/eshu-e2e"
         },
         {
           "kind": "go_test",
@@ -3948,7 +3948,7 @@
       "proof_signals": [
         {
           "kind": "compose_e2e",
-          "ref": "scripts/verify/golden-corpus-gate.sh"
+          "ref": "go/tools/cmd/eshu-e2e"
         },
         {
           "kind": "integration_test",

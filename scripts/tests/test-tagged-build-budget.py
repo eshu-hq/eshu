@@ -12,7 +12,7 @@ from typing import Any
 
 
 ROOT = Path(__file__).resolve().parents[2]
-WORKFLOW = ROOT / ".github/workflows/maintenance-scheduled.yml"
+WORKFLOW = ROOT / ".github/workflows/maintenance.yml"
 # Job 114394988120: full vet sweep passed before cache saving crossed 30m.
 OBSERVED_GATE_SECONDS = 1531
 MINIMUM_RESERVE_SECONDS = max(300, math.ceil(OBSERVED_GATE_SECONDS / 4))
@@ -39,8 +39,9 @@ class TaggedBuildBudgetTest(unittest.TestCase):
         # tagged-builds must stay fenced strictly to its cron or manual dispatch.
         self.assertEqual(
             job["if"],
-            "${{ (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'tagged-builds')) || "
-            "github.event.schedule == '15 7 * * *' }}",
+            "${{ (github.event_name != 'workflow_run') && "
+            "((github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'tagged-builds')) || "
+            "github.event.schedule == '15 7 * * *') }}",
         )
         required = OBSERVED_GATE_SECONDS + 120 + 300 + MINIMUM_RESERVE_SECONDS
         self.assertGreaterEqual(job["timeout-minutes"] * 60, required)
@@ -85,15 +86,16 @@ class TaggedBuildBudgetTest(unittest.TestCase):
                 wf = gate.get("ci", {}).get("workflow")
                 if wf:
                     tracked.add(wf)
-        self.assertIn("maintenance-scheduled.yml", tracked)
+        self.assertIn("maintenance.yml", tracked)
         wf = load_workflow()
         crons = [entry.get("cron") for entry in wf["on"]["schedule"]]
         self.assertIn("15 7 * * *", crons)
         job = wf["jobs"]["tagged-builds"]
         self.assertEqual(
             job["if"],
-            "${{ (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'tagged-builds')) || "
-            "github.event.schedule == '15 7 * * *' }}",
+            "${{ (github.event_name != 'workflow_run') && "
+            "((github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'tagged-builds')) || "
+            "github.event.schedule == '15 7 * * *') }}",
         )
         self.assertIn("tagged-builds", wf["on"]["workflow_dispatch"]["inputs"]["task"]["options"])
 

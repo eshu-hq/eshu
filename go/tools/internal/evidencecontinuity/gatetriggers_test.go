@@ -36,7 +36,7 @@ func writeGateTriggerFixture(t *testing.T, registryTriggers, filterPaths []strin
 	for _, trigger := range registryTriggers {
 		registry.WriteString("      - \"" + trigger + "\"\n")
 	}
-	registry.WriteString("    local:\n      command: \"bash scripts/verify/evidence-continuity.sh\"\n      test_command: \"bash scripts/tests/test-verify-evidence-continuity.sh\"\n    ci:\n      workflow: static-contract-gates.yml\n      job: \"Verify evidence continuity gate\"\n    requirements:\n      - go\n    ci_only_reason: \"\"\n")
+	registry.WriteString("    local:\n      command: \"bash scripts/verify/evidence-continuity.sh\"\n      test_command: \"bash scripts/tests/test-verify-evidence-continuity.sh\"\n    ci:\n      workflow: ci.yml\n      job: \"Verify evidence continuity gate\"\n    requirements:\n      - go\n    ci_only_reason: \"\"\n")
 	mustWriteFile(t, filepath.Join(root, "specs", "ci-gates.v1.yaml"), registry.String())
 
 	var workflow strings.Builder
@@ -44,7 +44,7 @@ func writeGateTriggerFixture(t *testing.T, registryTriggers, filterPaths []strin
 	for _, filterPath := range filterPaths {
 		workflow.WriteString("              - '" + filterPath + "'\n")
 	}
-	mustWriteFile(t, filepath.Join(root, ".github", "workflows", "static-contract-gates.yml"), workflow.String())
+	mustWriteFile(t, filepath.Join(root, ".github", "workflows", "ci.yml"), workflow.String())
 	return root
 }
 
@@ -271,7 +271,7 @@ func TestValidatorGateTriggerCoverage_UncoveredWorkflowFilterReported(t *testing
 	if err != nil {
 		t.Fatalf("validateGateTriggerCoverage() error = %v", err)
 	}
-	mustContainFinding(t, findings, FindingGateTriggerGap, "static-contract-gates.yml")
+	mustContainFinding(t, findings, FindingGateTriggerGap, "ci.yml")
 }
 
 // A filename-narrowed glob must not count as package coverage: it can match
@@ -315,7 +315,7 @@ func TestValidatorGateTriggerCoverage_MissingGateEntryFailsLoudly(t *testing.T) 
 		[]string{"go/internal/query/**"},
 		[]string{"go/internal/query/**"},
 	)
-	registry := "version: v1\ngates:\n  - id: some-other-gate\n    name: Some Other Gate\n    category: exactness\n    tier: pre-pr\n    blocking: true\n    triggers:\n      - \"go/internal/query/**\"\n    local:\n      command: \"bash scripts/x.sh\"\n      test_command: \"bash scripts/test-x.sh\"\n    ci:\n      workflow: static-contract-gates.yml\n      job: \"Some other gate\"\n    requirements:\n      - go\n    ci_only_reason: \"\"\n"
+	registry := "version: v1\ngates:\n  - id: some-other-gate\n    name: Some Other Gate\n    category: exactness\n    tier: pre-pr\n    blocking: true\n    triggers:\n      - \"go/internal/query/**\"\n    local:\n      command: \"bash scripts/x.sh\"\n      test_command: \"bash scripts/test-x.sh\"\n    ci:\n      workflow: ci.yml\n      job: \"Some other gate\"\n    requirements:\n      - go\n    ci_only_reason: \"\"\n"
 	mustWriteFile(t, filepath.Join(root, "specs", "ci-gates.v1.yaml"), registry)
 
 	if _, err := validateGateTriggerCoverage(root, gateTriggerContract()); err == nil {
@@ -330,7 +330,7 @@ func TestValidatorGateTriggerCoverage_MissingEvidenceFilterFailsLoudly(t *testin
 		[]string{"go/internal/query/**"},
 	)
 	workflow := "jobs:\n  changes:\n    steps:\n      - uses: dorny/paths-filter@v3\n        with:\n          filters: |\n            other:\n              - 'go/internal/query/**'\n"
-	mustWriteFile(t, filepath.Join(root, ".github", "workflows", "static-contract-gates.yml"), workflow)
+	mustWriteFile(t, filepath.Join(root, ".github", "workflows", "ci.yml"), workflow)
 
 	if _, err := validateGateTriggerCoverage(root, gateTriggerContract()); err == nil {
 		t.Fatal("expected an error for a workflow without an evidence filter")
@@ -342,7 +342,7 @@ func TestValidatorGateTriggerCoverage_MissingEvidenceFilterFailsLoudly(t *testin
 // patterns must match". oneGlobMatchesAll proves coverage under the ANY
 // reading only, so the check must refuse to evaluate under `every` rather
 // than report coverage it did not prove. Three sibling workflows already set
-// `every`, so this is one copy-paste away from static-contract-gates.yml.
+// `every`, so this is one copy-paste away from ci.yml.
 func TestValidatorGateTriggerCoverage_EveryQuantifierFailsLoudly(t *testing.T) {
 	root := writeGateTriggerFixture(
 		t,
@@ -350,7 +350,7 @@ func TestValidatorGateTriggerCoverage_EveryQuantifierFailsLoudly(t *testing.T) {
 		[]string{"go/internal/query/**", "specs/evidence-continuity.v1.yaml"},
 	)
 	workflow := "jobs:\n  changes:\n    steps:\n      - uses: dorny/paths-filter@v3\n        with:\n          predicate-quantifier: 'every'\n          filters: |\n            evidence:\n              - 'go/internal/query/**'\n              - 'specs/evidence-continuity.v1.yaml'\n"
-	mustWriteFile(t, filepath.Join(root, ".github", "workflows", "static-contract-gates.yml"), workflow)
+	mustWriteFile(t, filepath.Join(root, ".github", "workflows", "ci.yml"), workflow)
 
 	if _, err := validateGateTriggerCoverage(root, gateTriggerContract()); err == nil {
 		t.Fatal("expected an error for a workflow whose dorny step sets predicate-quantifier: every")
@@ -451,7 +451,7 @@ func TestValidatorGateTriggerCoverage_PushPathsWorkflowCoveredAndUncovered(t *te
 		wf.WriteString("      - '" + p + "'\n")
 	}
 	wf.WriteString("jobs:\n  gate:\n    steps:\n      - run: scripts/verify/evidence-continuity.sh\n")
-	mustWriteFile(t, filepath.Join(root, ".github", "workflows", "static-contract-gates.yml"), wf.String())
+	mustWriteFile(t, filepath.Join(root, ".github", "workflows", "ci.yml"), wf.String())
 
 	findings, err := validateGateTriggerCoverage(root, gateTriggerContract())
 	if err != nil {
@@ -461,7 +461,7 @@ func TestValidatorGateTriggerCoverage_PushPathsWorkflowCoveredAndUncovered(t *te
 		t.Fatalf("expected no findings for covered on.push.paths workflow, got:\n%s", FormatFindings(findings))
 	}
 
-	mustWriteFile(t, filepath.Join(root, ".github", "workflows", "static-contract-gates.yml"),
+	mustWriteFile(t, filepath.Join(root, ".github", "workflows", "ci.yml"),
 		"on:\n  push:\n    branches: [main]\n    paths:\n      - 'docs/**'\njobs:\n  gate:\n    steps:\n      - run: echo ok\n")
 	findings, err = validateGateTriggerCoverage(root, gateTriggerContract())
 	if err != nil {
@@ -469,7 +469,7 @@ func TestValidatorGateTriggerCoverage_PushPathsWorkflowCoveredAndUncovered(t *te
 	}
 	mustContainFinding(t, findings, FindingGateTriggerGap, "go/internal/query")
 
-	mustWriteFile(t, filepath.Join(root, ".github", "workflows", "static-contract-gates.yml"),
+	mustWriteFile(t, filepath.Join(root, ".github", "workflows", "ci.yml"),
 		"on:\n  workflow_dispatch:\njobs:\n  gate:\n    steps:\n      - run: echo ok\n")
 	if _, err := validateGateTriggerCoverage(root, gateTriggerContract()); err == nil {
 		t.Fatal("expected error when workflow has neither dorny filters nor on.push.paths")

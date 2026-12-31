@@ -211,14 +211,14 @@ check "broken: decision line printed" "$(out_has 'state=unknown.*action=none' &&
 
 # 8. Workflow wiring: the watcher judges completed Build Test runs on main
 #    with least-privilege permissions and never cancels an in-progress alarm.
-wf="${repo_root}/.github/workflows/health-alarms.yml"
+wf="${repo_root}/.github/workflows/maintenance.yml"
 check "wiring: workflow file exists" "$([ -f "${wf}" ] && echo 0 || echo 1)"
-check "wiring: trigger is completed Build Test runs" "$([ "$(yq -r '.["on"].workflow_run.workflows | join(",")' "${wf}")" = "Build Test" ] && [ "$(yq -r '.["on"].workflow_run.types | join(",")' "${wf}")" = "completed" ] && echo 0 || echo 1)"
+check "wiring: trigger is completed CI runs" "$([ "$(yq -r '.["on"].workflow_run.workflows | join(",")' "${wf}")" = "CI" ] && [ "$(yq -r '.["on"].workflow_run.types | join(",")' "${wf}")" = "completed" ] && echo 0 || echo 1)"
 check "wiring: trigger branch is main" "$([ "$(yq -r '.["on"].workflow_run.branches | join(",")' "${wf}")" = "main" ] && echo 0 || echo 1)"
-check "wiring: alarm job permissions are actions-read, contents-read, issues-write, pull-requests-read" "$([ "$(yq -r '.jobs.alarm.permissions.actions' "${wf}")" = "read" ] && [ "$(yq -r '.jobs.alarm.permissions.contents' "${wf}")" = "read" ] && [ "$(yq -r '.jobs.alarm.permissions.issues' "${wf}")" = "write" ] && [ "$(yq -r '.jobs.alarm.permissions["pull-requests"]' "${wf}")" = "read" ] && [ "$(yq -o=json -I=0 '.permissions' "${wf}")" = '{}' ] && echo 0 || echo 1)"
+check "wiring: alarm job permissions are actions-read, contents-read, issues-write, pull-requests-read" "$([ "$(yq -r '.jobs["health-alarm"].permissions.actions' "${wf}")" = "read" ] && [ "$(yq -r '.jobs["health-alarm"].permissions.contents' "${wf}")" = "read" ] && [ "$(yq -r '.jobs["health-alarm"].permissions.issues' "${wf}")" = "write" ] && [ "$(yq -r '.jobs["health-alarm"].permissions["pull-requests"]' "${wf}")" = "read" ] && [ "$(yq -o=json -I=0 '.permissions' "${wf}")" = '{}' ] && echo 0 || echo 1)"
 check "wiring: registry triggers cover the fake helper" "$(rg -q 'scripts/tests/gh-fake-dirgate-alarm.sh' "${repo_root}/specs/ci/gates.d/gates-02.yaml" && echo 0 || echo 1)"
 check "wiring: registry triggers cover the sourced policy lib" "$([ "$(yq -r '.gates[] | select(.id=="dirgate-main-alarm") | .triggers[]' "${repo_root}/specs/ci/gates.d/gates-02.yaml" | rg -c 'scripts/lib/common/main-health-policy.sh')" -ge 1 ] && echo 0 || echo 1)"
-check "wiring: one non-cancelling concurrency group" "$([ "$(yq -r '.jobs.alarm.concurrency.group' "${wf}")" = "dirgate-main-alarm" ] && [ "$(yq -r '.jobs.alarm.concurrency."cancel-in-progress"' "${wf}")" = "false" ] && echo 0 || echo 1)"
+check "wiring: one non-cancelling concurrency group" "$([ "$(yq -r '.jobs["health-alarm"].concurrency.group' "${wf}")" = "dirgate-main-alarm" ] && [ "$(yq -r '.jobs["health-alarm"].concurrency."cancel-in-progress"' "${wf}")" = "false" ] && echo 0 || echo 1)"
 check "wiring: the job runs the alarm script" "$(rg -q 'run: scripts/ci/dirgate-main-alarm.sh' "${wf}" && echo 0 || echo 1)"
 check "wiring: ripgrep is provisioned before the alarm runs" "$(rg -q 'install-apt-packages.sh ripgrep' "${wf}" && echo 0 || echo 1)"
 

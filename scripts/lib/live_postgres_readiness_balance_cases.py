@@ -288,7 +288,7 @@ class BalanceContractTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
 
     def test_job_cap_matches_the_workflow_timeout(self) -> None:
-        workflow = (REPO / ".github/workflows/live-postgres.yml").read_text(
+        workflow = (REPO / ".github/workflows/postgres-and-concurrency.yml").read_text(
             encoding="utf-8")
         job = workflow.split("\n  live-postgres-readiness-shards:\n", 1)[1]
         job = job.split("\n  live-postgres-readiness:\n", 1)[0]

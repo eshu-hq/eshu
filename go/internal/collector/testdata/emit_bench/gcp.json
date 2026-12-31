@@ -1,0 +1,36 @@
+{
+  "collector": "gcp",
+  "schema_version": "1",
+  "scopes": [
+    {
+      "scope_id": "gcp:project:acme-emit-bench",
+      "source_system": "gcp",
+      "scope_kind": "cloud_project",
+      "collector_kind": "gcp",
+      "partition_key": "gcp:project:acme-emit-bench",
+      "metadata": {
+        "project_id": "acme-emit-bench"
+      },
+      "generation_id": "emit-bench-gcp-gen1",
+      "observed_at": "2026-06-25T00:00:00Z",
+      "trigger_kind": "snapshot",
+      "facts": [
+        {
+          "fact_kind": "gcp_cloud_resource",
+          "stable_fact_key": "gcp:resource:acme-emit-bench:bucket",
+          "schema_version": "1.0.0",
+          "collector_kind": "gcp",
+          "fencing_token": 1,
+          "source_confidence": "observed",
+          "payload": {
+            "full_resource_name": "//storage.googleapis.com/acme-emit-bench-bucket",
+            "asset_type": "storage.googleapis.com/Bucket",
+            "project_id": "acme-emit-bench",
+            "name": "acme-emit-bench-bucket",
+            "location": "us-central1"
+          }
+        }
+      ]
+    }
+  ]
+}

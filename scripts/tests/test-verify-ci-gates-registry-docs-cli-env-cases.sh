@@ -22,8 +22,8 @@ check_docs_cli_env_refs_trigger_parity() {
     rg --fixed-strings --line-regexp '      test_command: "bash scripts/tests/test-verify-docs-cli-env-refs.sh"' >/dev/null ||
     fail "docs-cli-env-refs test_command does not run the companion suite"
   printf '%s\n' "${gate}" |
-    rg '^      workflow: static-contract-gates.yml$' >/dev/null ||
-    fail "docs-cli-env-refs ci.workflow is not static-contract-gates.yml"
+    rg '^      workflow: ci.yml$' >/dev/null ||
+    fail "docs-cli-env-refs ci.workflow is not ci.yml"
   printf '%s\n' "${gate}" |
     rg --fixed-strings --line-regexp '      job: "Product Contract Gates"' >/dev/null ||
     fail "docs-cli-env-refs ci.job is not the serial Product Contract Gates job"

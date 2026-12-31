@@ -15,7 +15,7 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 script="${repo_root}/scripts/verify/reducer-perf-gate.sh"
 refresh="${repo_root}/scripts/generate/refresh-reducer-handler-budgets.sh"
 budgets="${repo_root}/testdata/benchmarks/reducer-handler-budgets.txt"
-workflow="${repo_root}/.github/workflows/bench.yml"
+workflow="${repo_root}/.github/workflows/benchmarks.yml"
 
 fail=0
 note() { printf 'test-verify-reducer-perf-gate: %s\n' "$*" >&2; }

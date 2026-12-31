@@ -57,14 +57,37 @@ func TestDemoFirstAnswers(t *testing.T) {
 	})
 }
 
-// assertArtifactsExist fails the test if any cassette family or fixture repo
-// a question depends on does not exist on disk.
+// knownCollectorCassetteFamilies is the closed vocabulary of collector
+// cassette family identifiers that specs/demo-first-answers.v1.yaml may name.
+var knownCollectorCassetteFamilies = map[string]struct{}{
+	"awscloud":                  {},
+	"azurecloud":                {},
+	"cicdrun":                   {},
+	"gcpcloud":                  {},
+	"grafana":                   {},
+	"jira":                      {},
+	"kuberneteslive":            {},
+	"loki":                      {},
+	"ociregistry":               {},
+	"packageregistry":           {},
+	"pagerduty":                 {},
+	"prometheusmimir":           {},
+	"sbomattestation":           {},
+	"securityalerts":            {},
+	"semanticextraction":        {},
+	"tempo":                     {},
+	"terraformstate":            {},
+	"vaultlive":                 {},
+	"vulnerabilityintelligence": {},
+}
+
+// assertArtifactsExist fails the test if any collector cassette family is
+// unknown or any fixture repo a question depends on does not exist on disk.
 func assertArtifactsExist(t *testing.T, root string, q Question) {
 	t.Helper()
 	for _, family := range q.Artifacts.Cassettes {
-		cassettePath := filepath.Join(root, "testdata", "cassettes", family, "supply-chain-demo.json")
-		if _, err := os.Stat(cassettePath); err != nil {
-			t.Errorf("question %s: missing cassette artifact %s: %v", q.ID, cassettePath, err)
+		if _, ok := knownCollectorCassetteFamilies[family]; !ok {
+			t.Errorf("question %s: unknown collector cassette family %q", q.ID, family)
 		}
 	}
 	for _, repo := range q.Artifacts.Repos {

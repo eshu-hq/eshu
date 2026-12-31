@@ -92,11 +92,11 @@ and the end-to-end matrix is their gate.
 
 ## Golden Corpus On Both Backends
 
-The B-7 golden corpus gate (`scripts/verify/golden-corpus-gate.sh`) runs the
+The B-7 golden corpus gate (`go/tools/cmd/eshu-e2e`) runs the
 real pipeline end to end and diffs the graph and every HTTP/MCP query shape
 against one snapshot, `testdata/golden/e2e-20repo-snapshot.json`. It runs once
 per backend: `corpus-gate (nornicdb)` and `corpus-gate (neo4j)` in
-`golden-corpus-gate.yml`. `corpus-gate (neo4j)` blocks a merge. `corpus-gate
+`e2e-integration.yml`. `corpus-gate (neo4j)` blocks a merge. `corpus-gate
 (nornicdb)` is off in CI by owner order (2026-11-05), matching Neo4j as the
 supported backend. Locally,
 `ESHU_GRAPH_BACKEND=neo4j` selects Neo4j; see
@@ -135,9 +135,9 @@ The two-backend differential capture oracle (`differential-capture` /
 packages, and the `golden-corpus-differential` registry row) was retired once
 Neo4j became the sole supported graph backend (#7331). Per-backend truth is
 asserted by blocking Neo4j gates: B-7 (`corpus-gate (neo4j)` in
-`golden-corpus-gate.yml`, including `graph/anchor_census` and
+`e2e-integration.yml`, including `graph/anchor_census` and
 `graph/module_identity`) and the Neo4j conformance corpora
-(`TestLiveBackendConformance` in `e2e-tests.yml`). See
+(`TestLiveBackendConformance` in `e2e-integration.yml`). See
 [Golden Corpus Gate](../../public/reference/local-testing/golden-corpus-gate.md#anchor-census-and-module-identity).
 
 ## Profile Matrix
