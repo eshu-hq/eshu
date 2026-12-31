@@ -71,10 +71,12 @@ fi
 # alarm timer survives exec and default-terminates the child, so a hang exits
 # 128+14=142; timeout exits 124. Either means the self-test was still running at
 # the deadline.
-# Self-test timeout is generous (they run a verifier against several artifact
-# sets); the verifier `--list` pre-flight is short, since a healthy `--list`
-# returns in well under a second and a hanging one only needs to be detected.
-timeout_secs=30
+# Self-test timeout gives multi-fixture verifiers (such as the 31-invocation
+# k8s two-team governance self-test, ~21s CPU / ~49s under concurrent macOS
+# load) headroom while still failing closed on any bash 5.1+ `<<<` deadlock
+# (which blocks forever at 0% CPU); the verifier `--list` pre-flight stays
+# short, since a healthy `--list` returns in well under a second.
+timeout_secs=90
 preflight_secs=8
 timeout_tool=""
 timeout_is_perl=0
