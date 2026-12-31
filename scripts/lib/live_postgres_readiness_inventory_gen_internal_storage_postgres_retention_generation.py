@@ -79,6 +79,7 @@ TABLE = {
             "TestGenerationRetentionPredeletesSearchIndexBeforeTheScopeLockLive",
             "TestGenerationRetentionAdmitsOnlyDrainedGenerationsLive",
             "TestGenerationRetentionAdmitSkipsAGenerationWhoseLockIsHeldLive",
+            "TestGenerationRetentionPruneLeavesAGenerationWhoseLockIsHeldBeforeThePassLive",
             "TestGenerationRetentionCandidateReadQueryPreparesLive",
             "TestGenerationFreshnessFailsClosedForAPrunedGenerationLive",
         ),
