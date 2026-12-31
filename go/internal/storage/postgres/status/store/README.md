@@ -36,9 +36,15 @@ proven by `layering_port_test.go`.
   lease-only active shared-projection lanes in domain backlog
   aggregates, because those rows gate whether reducer-owned graph
   edges are ready for query truth.
-- Reducer rows on inactive generations are excluded from live
-  readiness through the shared active fact-work-item filter in
+- Reducer and projector rows on inactive generations are excluded from
+  live readiness through the shared active fact-work-item filter in
   `internal/pgshared`, while durable audit rows stay countable.
+- Pending `workflow_work_items` belonging to disabled, non-claiming, or
+  deactivated `collector_instances` (`NOT enabled`, `NOT claims_enabled`,
+  or `deactivated_at IS NOT NULL`) or unclaimed past the 7-day retention
+  window are excluded from coordinator pending counts,
+  `oldest_pending_age_seconds`, and collector backpressure so orphaned
+  items cannot lock status in `stalled` indefinitely.
 - Changed-since resolution failures are explicit, never confident
   emptiness: unknown scopes, unresolved since references, missing
   active generations, and non-comparable delta baselines each return

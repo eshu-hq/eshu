@@ -358,8 +358,9 @@ func listNamedCounts(
 	queryer db.Queryer,
 	query string,
 	op string,
+	args ...any,
 ) ([]shared.NamedCount, error) {
-	rows, err := queryer.QueryContext(ctx, query)
+	rows, err := queryer.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}

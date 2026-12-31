@@ -21,9 +21,11 @@
 // Status and queue writes elsewhere are retry-safe by design; these
 // readers are read-only and must stay that way. Status readers include
 // pending shared-projection intents and lease-only active
-// shared-projection lanes in domain backlog aggregates, and exclude
-// unleased reducer rows on inactive generations from live readiness
-// while preserving durable audit rows.
+// shared-projection lanes in domain backlog aggregates, exclude
+// unleased reducer and projector rows on inactive generations from live
+// readiness while preserving durable audit rows, and exclude pending
+// workflow work items belonging to disabled/non-claiming/deactivated
+// collector instances or past the 7-day abandoned-pending window.
 //
 // Helpers shared with the root package — the active fact-work-item CTE
 // family, the active collector scopes CTE, and the retention hash —

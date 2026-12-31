@@ -11,8 +11,11 @@ import (
 	"testing"
 	"time"
 
+	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
+	"github.com/eshu-hq/eshu/go/internal/status/queue"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
+	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
 // statusSemanticsAsOf is the fixed status clock for the #6794 semantics
@@ -27,10 +30,10 @@ var statusSemanticsAsOf = time.Date(2026, time.June, 1, 12, 0, 0, 0, time.UTC)
 // the pre-#6794 query shapes, so it pins the observable contract across the
 // rewrite:
 //
-//   - unleased reducer rows on an older generation than the scope's active
-//     generation are hidden (older ingested_at, or equal ingested_at with a
-//     smaller generation_id); claimed, succeeded, and non-reducer rows on that
-//     older generation stay visible;
+//   - unleased reducer and projector rows on an older generation than the
+//     scope's active generation are hidden (older ingested_at, or equal
+//     ingested_at with a smaller generation_id); claimed, succeeded, and
+//     non-reducer/non-projector rows on that older generation stay visible;
 //   - scopes with no active pointer, a pointer to a missing generation, or a
 //     pointer to another scope's generation, and generations newer than the
 //     active one keep their rows;
@@ -60,9 +63,9 @@ func TestStatusActiveWorkQueriesPreserveSemantics(t *testing.T) {
 			query: stageCountsQuery,
 			// reducer|succeeded counts 2: the fixture's w-old-succeeded plus
 			// the standing eshu:global code_value_flow_refresh singleton
-			// migration 115 seeds on every migrated database.
+			// migration 115 seeds on every migrated database. w-projector-old
+			// on superseded g-old is excluded (#13681).
 			want: []string{
-				"projector|pending|1",
 				"reducer|claimed|2",
 				"reducer|failed|1",
 				"reducer|pending|4",
@@ -78,8 +81,8 @@ func TestStatusActiveWorkQueriesPreserveSemantics(t *testing.T) {
 			// total counts every row, hidden stale rows included. The
 			// bootstrap records the 096 provenance upgrade marker, and
 			// migration 115 adds the one standing succeeded refresh row; this fixture also adds one superseded
-			// row (total 15, succeeded 2).
-			want: []string{"15|8|5|2|1|2|0|1|true|0|1800|1"},
+			// row (total 15, succeeded 2; w-projector-old excluded from outstanding/pending).
+			want: []string{"15|7|4|2|1|2|0|1|true|0|1800|1"},
 		},
 		{
 			name:  "domain backlog",
@@ -94,7 +97,6 @@ func TestStatusActiveWorkQueriesPreserveSemantics(t *testing.T) {
 				"d4|1|0|0|0|0|1800",
 				"d5|1|1|0|0|0|1800",
 				"dforeign|1|0|0|0|0|1800",
-				"dproj|1|0|0|0|0|1800",
 				"completedlease|0|1|0|0|0|0",
 				"leaseonly|0|1|0|0|0|0",
 			},
@@ -230,7 +232,7 @@ func TestActiveFactWorkItemsFormsSelectTheSameRows(t *testing.T) {
 	if len(materialized) == 0 {
 		t.Fatal("fixture selected no active work items")
 	}
-	for _, hidden := range []string{"w-old-pending", "w-old-dead", "w-tie-a"} {
+	for _, hidden := range []string{"w-old-pending", "w-old-dead", "w-projector-old", "w-tie-a"} {
 		for _, id := range materialized {
 			if id == hidden {
 				t.Fatalf("stale unleased row %s must be hidden by both forms", hidden)
@@ -465,5 +467,282 @@ func TestActiveWorkSummaryGateResolvesTableByRegclass(t *testing.T) {
 	}
 	if got := estimate(gateRegclassControl(t)); got != 0 {
 		t.Fatalf("current_schema() control estimate = %v, want 0 (no statistics in pg_catalog)", got)
+	}
+}
+
+// TestSupersededProjectorDeadLettersExcludedWhileActiveTriggersDegradedLive is
+// the #13681 regression proof: superseded-generation stage='projector'
+// dead_letter work items (both older-than-active and retired NULL-active
+// superseded generations) are excluded from active work summary counts and do
+// not degrade status health in either the grouped or detail branch, while an
+// active-generation stage='projector' dead_letter work item stays visible and
+// degrades status health.
+func TestSupersededProjectorDeadLettersExcludedWhileActiveTriggersDegradedLive(t *testing.T) {
+	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_DSN to run the #13681 superseded projector dead-letter proof")
+	}
+	ctx := context.Background()
+	conn := openStatusSemanticsSchema(ctx, t, dsn)
+	resetHistoryCase(ctx, t, conn)
+
+	historyScopes(ctx, t, conn,
+		[2]string{"s-sup", "g-sup-new"},
+		[2]string{"s-ret", ""},
+	)
+	historyGenerations(ctx, t, conn,
+		[4]string{"g-sup-old", "s-sup", "2026-10-04 00:00:00+00", "superseded"},
+		[4]string{"g-sup-new", "s-sup", "2026-10-05 00:00:00+00", "active"},
+		[4]string{"g-ret-old", "s-ret", "2026-10-04 00:00:00+00", "superseded"},
+	)
+	historyWorkRows(ctx, t, conn,
+		historyWork{
+			id: "w-proj-sup-dead", scope: "s-sup", gen: "g-sup-old",
+			stage: "projector", domain: "source_local", status: "dead_letter",
+			failureClass: "projector_error", created: historyCreated, updated: historyUpdated,
+		},
+		historyWork{
+			id: "w-proj-ret-dead", scope: "s-ret", gen: "g-ret-old",
+			stage: "projector", domain: "source_local", status: "dead_letter",
+			failureClass: "projector_error", created: historyCreated, updated: historyUpdated,
+		},
+	)
+	historyExec(ctx, t, conn, "ANALYZE")
+
+	runForcedSummary := func(threshold string) store.ActiveWorkSummary {
+		t.Helper()
+		q, err := activeWorkSummaryForcedGate(store.ActiveWorkSummaryQuery, threshold)
+		if err != nil {
+			t.Fatalf("force gate %s: %v", threshold, err)
+		}
+		rows, err := conn.QueryContext(ctx, q, historyEdgeAsOf)
+		if err != nil {
+			t.Fatalf("query forced %s: %v", threshold, err)
+		}
+		defer func() { _ = rows.Close() }()
+		out := store.ActiveWorkSummary{
+			StageCounts:    []statuspkg.StageStatusCount{},
+			DomainBacklogs: []statuspkg.DomainBacklog{},
+			Blockages:      []queue.Blockage{},
+		}
+		for rows.Next() {
+			var section, raw string
+			var ordinal int64
+			if err := rows.Scan(&section, &ordinal, &raw); err != nil {
+				t.Fatalf("scan forced %s: %v", threshold, err)
+			}
+			if err := out.Add(section, raw); err != nil {
+				t.Fatalf("decode forced %s: %v", threshold, err)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("rows forced %s: %v", threshold, err)
+		}
+		return out
+	}
+
+	// Only superseded projector dead letters exist: both grouped and detail
+	// branches must report 0 dead letters and healthy status.
+	for name, threshold := range map[string]string{"grouped": activeWorkForceGrouped, "detail": activeWorkForceDetail} {
+		sum := runForcedSummary(threshold)
+		if sum.Queue.DeadLetter != 0 {
+			t.Fatalf("%s: superseded projector dead letters leaked into Queue.DeadLetter = %d, want 0", name, sum.Queue.DeadLetter)
+		}
+		if len(sum.DomainBacklogs) != 0 {
+			t.Fatalf("%s: superseded projector dead letters leaked into DomainBacklogs = %+v, want empty", name, sum.DomainBacklogs)
+		}
+		if sum.LatestFailure != nil {
+			t.Fatalf("%s: superseded projector dead letter leaked into LatestFailure = %+v, want nil", name, sum.LatestFailure)
+		}
+		report := statuspkg.BuildReport(statuspkg.RawSnapshot{
+			AsOf:           historyEdgeAsOf,
+			StageCounts:    sum.StageCounts,
+			DomainBacklogs: sum.DomainBacklogs,
+			Queue:          sum.Queue,
+		}, statuspkg.DefaultOptions())
+		if report.Health.State != "healthy" {
+			t.Fatalf("%s: Health.State = %q (reasons=%v), want healthy", name, report.Health.State, report.Health.Reasons)
+		}
+	}
+
+	// Parity between materialized and per-row CTEs.
+	selectIDs := func(cte string) []string {
+		return statusSemanticsRows(ctx, t, conn,
+			"WITH "+cte+" SELECT work_item_id FROM active_fact_work_items ORDER BY work_item_id")
+	}
+	if got := selectIDs(pgshared.ActiveFactWorkItemsCTE); len(got) != 0 {
+		t.Fatalf("ActiveFactWorkItemsCTE visible rows = %v, want empty", got)
+	}
+	if got := selectIDs(pgshared.ActiveFactWorkItemsPerRowCTE); len(got) != 0 {
+		t.Fatalf("ActiveFactWorkItemsPerRowCTE visible rows = %v, want empty", got)
+	}
+
+	// Positive control: an active-generation projector dead letter MUST remain
+	// visible and trigger degraded health in both branches.
+	historyWorkRows(ctx, t, conn,
+		historyWork{
+			id: "w-proj-active-dead", scope: "s-sup", gen: "g-sup-new",
+			stage: "projector", domain: "source_local", status: "dead_letter",
+			failureClass: "projector_active_error", created: historyCreated, updated: historyUpdated,
+		},
+	)
+	historyExec(ctx, t, conn, "ANALYZE")
+
+	for name, threshold := range map[string]string{"grouped": activeWorkForceGrouped, "detail": activeWorkForceDetail} {
+		sum := runForcedSummary(threshold)
+		if sum.Queue.DeadLetter != 1 {
+			t.Fatalf("%s: active projector dead letter Queue.DeadLetter = %d, want 1", name, sum.Queue.DeadLetter)
+		}
+		if len(sum.DomainBacklogs) != 1 || sum.DomainBacklogs[0].Domain != "source_local" || sum.DomainBacklogs[0].DeadLetter != 1 {
+			t.Fatalf("%s: active projector dead letter DomainBacklogs = %+v, want source_local dead_letter=1", name, sum.DomainBacklogs)
+		}
+		if sum.LatestFailure == nil || sum.LatestFailure.WorkItemID != "w-proj-active-dead" {
+			t.Fatalf("%s: active projector dead letter LatestFailure = %+v, want w-proj-active-dead", name, sum.LatestFailure)
+		}
+		report := statuspkg.BuildReport(statuspkg.RawSnapshot{
+			AsOf:           historyEdgeAsOf,
+			StageCounts:    sum.StageCounts,
+			DomainBacklogs: sum.DomainBacklogs,
+			Queue:          sum.Queue,
+		}, statuspkg.DefaultOptions())
+		if report.Health.State != "degraded" {
+			t.Fatalf("%s: Health.State = %q (reasons=%v), want degraded", name, report.Health.State, report.Health.Reasons)
+		}
+	}
+}
+
+// TestWorkflowPendingExcludesDeactivatedAndAbandonedWhileActiveReportsLive is
+// the #13681 regression proof for workflow coordinator status and backpressure:
+// pending workflow_work_items belonging to disabled/non-claiming/deactivated
+// collector_instances or sitting unclaimed past the 7-day TTL are excluded
+// from pending counts, oldest_pending_age_seconds, and backpressure, while
+// pending items for active claiming instances within the 7-day window still
+// report accurately and trigger stalled health past StallAfter.
+func TestWorkflowPendingExcludesDeactivatedAndAbandonedWhileActiveReportsLive(t *testing.T) {
+	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_DSN to run the #13681 workflow stale pending proof")
+	}
+	ctx := context.Background()
+	conn := openStatusSemanticsSchema(ctx, t, dsn)
+	asOf := time.Date(2026, time.December, 31, 4, 0, 0, 0, time.UTC)
+
+	historyExec(ctx, t, conn, `
+INSERT INTO collector_instances (instance_id, collector_kind, mode, enabled, bootstrap, claims_enabled,
+  display_name, configuration, last_observed_at, deactivated_at, created_at, updated_at)
+VALUES
+  ('inst-deact', 'sbom_attestation', 'continuous', false, false, false, 'Deactivated', '{}'::jsonb, $1, $2, $3, $2),
+  ('inst-noclaim', 'git', 'continuous', true, false, false, 'NonClaiming', '{}'::jsonb, $1, NULL, $3, $1),
+  ('inst-abandoned', 'sbom_attestation', 'continuous', true, false, true, 'Abandoned', '{}'::jsonb, $1, NULL, $3, $1),
+  ('inst-active', 'git', 'continuous', true, false, true, 'Active', '{}'::jsonb, $1, NULL, $3, $1)`,
+		asOf.Add(-5*time.Minute), asOf.Add(-5*24*time.Hour), asOf.Add(-60*24*time.Hour))
+
+	historyExec(ctx, t, conn, `
+INSERT INTO workflow_runs (run_id, trigger_kind, status, created_at, updated_at)
+VALUES ('run-1', 'schedule', 'completed', $1, $1)`, asOf.Add(-60*24*time.Hour))
+
+	historyExec(ctx, t, conn, `
+INSERT INTO workflow_work_items (work_item_id, run_id, collector_kind, collector_instance_id, source_system,
+  scope_id, acceptance_unit_id, source_run_id, generation_id, status, visible_at, last_failure_class, created_at, updated_at)
+VALUES
+  ('wi-deact-old', 'run-1', 'sbom_attestation', 'inst-deact', 'sbom', 's-1', 'au-1', 'sr-1', 'g-1', 'pending', NULL, '', $1, $1),
+  ('wi-deact-fresh', 'run-1', 'sbom_attestation', 'inst-deact', 'sbom', 's-2', 'au-2', 'sr-2', 'g-2', 'pending', NULL, '', $2, $2),
+  ('wi-deact-backoff', 'run-1', 'sbom_attestation', 'inst-deact', 'sbom', 's-2b', 'au-2b', 'sr-2b', 'g-2b', 'pending', $5, 'rate_limited', $2, $2),
+  ('wi-noclaim', 'run-1', 'git', 'inst-noclaim', 'git', 's-3', 'au-3', 'sr-3', 'g-3', 'pending', NULL, '', $3, $3),
+  ('wi-abandoned', 'run-1', 'sbom_attestation', 'inst-abandoned', 'sbom', 's-4', 'au-4', 'sr-4', 'g-4', 'pending', NULL, '', $4, $4)`,
+		asOf.Add(-52*24*time.Hour),
+		asOf.Add(-2*time.Minute),
+		asOf.Add(-1*time.Hour),
+		asOf.Add(-17*24*time.Hour),
+		asOf.Add(5*time.Minute))
+
+	queryer := sqlConnQueryer{conn: conn}
+	coord, err := store.ReadCoordinatorSnapshot(ctx, queryer, asOf, workflow.SourceBackpressureConfig{})
+	if err != nil {
+		t.Fatalf("ReadCoordinatorSnapshot() error = %v", err)
+	}
+	if coord == nil {
+		t.Fatal("ReadCoordinatorSnapshot() = nil, want non-nil")
+	}
+	if coord.OldestPendingAge != 0 {
+		t.Fatalf("OldestPendingAge = %v, want 0 when only deactivated/non-claiming/abandoned pending rows exist", coord.OldestPendingAge)
+	}
+	for _, c := range coord.WorkItemStatusCounts {
+		if c.Name == "pending" && c.Count != 0 {
+			t.Fatalf("WorkItemStatusCounts[pending] = %d, want 0", c.Count)
+		}
+	}
+	if len(coord.CollectorBackpressure) != 0 {
+		t.Fatalf("CollectorBackpressure = %+v, want empty when only excluded pending rows exist", coord.CollectorBackpressure)
+	}
+	// Directly verify WorkflowCollectorBackpressureFailureClassQuery excludes
+	// deactivated pending backoff rows (wi-deact-backoff / rate_limited) so
+	// the NOT EXISTS guard is proven independent of byKey filtering.
+	var deactFailureClassRows int
+	if err := conn.QueryRowContext(
+		ctx,
+		`SELECT COUNT(*) FROM (`+store.WorkflowCollectorBackpressureFailureClassQuery+`) AS fc`,
+		asOf.UTC(),
+	).Scan(&deactFailureClassRows); err != nil {
+		t.Fatalf("count WorkflowCollectorBackpressureFailureClassQuery (deactivated only): %v", err)
+	}
+	if deactFailureClassRows != 0 {
+		t.Fatalf("WorkflowCollectorBackpressureFailureClassQuery returned %d rows for deactivated pending backoff, want 0", deactFailureClassRows)
+	}
+	report := statuspkg.BuildReport(statuspkg.RawSnapshot{
+		AsOf:        asOf,
+		Coordinator: coord,
+	}, statuspkg.DefaultOptions())
+	if report.Health.State != "healthy" {
+		t.Fatalf("Health.State = %q (reasons=%v), want healthy", report.Health.State, report.Health.Reasons)
+	}
+
+	// Positive control: a 30-minute-old pending item and a future-backoff
+	// pending item for an active claiming instance MUST be reported accurately
+	// (including FailureClassCounts) and trigger stalled health.
+	historyExec(ctx, t, conn, `
+INSERT INTO workflow_work_items (work_item_id, run_id, collector_kind, collector_instance_id, source_system,
+  scope_id, acceptance_unit_id, source_run_id, generation_id, status, visible_at, last_failure_class, created_at, updated_at)
+VALUES
+  ('wi-active-stalled', 'run-1', 'git', 'inst-active', 'git', 's-5', 'au-5', 'sr-5', 'g-5', 'pending', NULL, '', $1, $1),
+  ('wi-active-backoff', 'run-1', 'git', 'inst-active', 'git', 's-6', 'au-6', 'sr-6', 'g-6', 'pending', $2, 'upstream_timeout', $1, $1)`,
+		asOf.Add(-30*time.Minute), asOf.Add(5*time.Minute))
+
+	coord, err = store.ReadCoordinatorSnapshot(ctx, queryer, asOf, workflow.SourceBackpressureConfig{})
+	if err != nil {
+		t.Fatalf("ReadCoordinatorSnapshot() with active pending error = %v", err)
+	}
+	if coord.OldestPendingAge != 30*time.Minute {
+		t.Fatalf("OldestPendingAge = %v, want 30m", coord.OldestPendingAge)
+	}
+	pendingCount := 0
+	for _, c := range coord.WorkItemStatusCounts {
+		if c.Name == "pending" {
+			pendingCount = c.Count
+		}
+	}
+	if pendingCount != 2 {
+		t.Fatalf("WorkItemStatusCounts[pending] = %d, want 2", pendingCount)
+	}
+	if len(coord.CollectorBackpressure) != 1 ||
+		coord.CollectorBackpressure[0].CollectorInstanceID != "inst-active" ||
+		coord.CollectorBackpressure[0].Pending != 2 ||
+		coord.CollectorBackpressure[0].Retrying != 1 ||
+		coord.CollectorBackpressure[0].OldestPendingAge != 30*time.Minute {
+		t.Fatalf("CollectorBackpressure = %+v, want single inst-active row pending=2 retrying=1 age=30m", coord.CollectorBackpressure)
+	}
+	fcByName := map[string]int{}
+	for _, fc := range coord.CollectorBackpressure[0].FailureClassCounts {
+		fcByName[fc.Name] = fc.Count
+	}
+	if fcByName["upstream_timeout"] != 1 || fcByName["rate_limited"] != 0 {
+		t.Fatalf("FailureClassCounts = %+v, want upstream_timeout=1 rate_limited=0", coord.CollectorBackpressure[0].FailureClassCounts)
+	}
+	report = statuspkg.BuildReport(statuspkg.RawSnapshot{
+		AsOf:        asOf,
+		Coordinator: coord,
+	}, statuspkg.DefaultOptions())
+	if report.Health.State != "stalled" {
+		t.Fatalf("Health.State = %q (reasons=%v), want stalled", report.Health.State, report.Health.Reasons)
 	}
 }

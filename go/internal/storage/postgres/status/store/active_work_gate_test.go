@@ -31,19 +31,21 @@ import (
 // (reducerClaimReadinessRequirementsSQL enrolls aws_cloud_image_materialization),
 // #12231 (it enrolls kubernetes_topology_materialization), and #12462 (it
 // enrolls cloud_resource_ownership_correlation), #12919 (the blockage
-// fragment applies the shared #12876 observability-only exemption), and #11233
+// fragment applies the shared #12876 observability-only exemption), #11233
 // (active_work_stale_candidate_scopes gates the grouped LATERAL probe on
-// active_fact_work_items_scope_state),
+// active_fact_work_items_scope_state), and #13681 (both
+// activeFactWorkItemsScopeJoinWhere and active_work_stale_candidate_scopes
+// include stage = 'projector'),
 // so these no longer match the historical shim files byte for byte; the only
 // differences are those fragments. The measured statement has no mode section;
 // activeWorkSummaryMeasuredText removes it before hashing.
 const (
-	shimA2vThresholdSHA256     = "f2944e8375104e814d7bafcbb5b2c5bb4277306a5808c1a9493ed25f2896c2bf" // s5_a2v_T.sql, T=0.4 (#11233)
-	shimA2vForcedGroupedSHA256 = "8b8df1dda3057db0014426bba56009e09966479eb904d5a8fa7fa94f1b4e340a" // s5_a2v_g.sql (#11233)
-	shimA2vForcedDetailSHA256  = "2f77b45e25ff59849545edb190461c65c32c4240c85d0b58d4d2e33f4f18ac22" // s5_a2v_d.sql (#11233)
-	shimA2vMutDropHistorySHA   = "aa20911ed6eb6502841322ec79613e5d3fc3171fa702b7d087776354a2c21b05" // s5_mut_a2v_b_drop_hist_notin.sql (#11233)
-	shimA2vMutGateNullSHA      = "f2eb3a69d861ba93622810d7578f3782f11bace3b2040e5909b723b3eb6500b5" // s5_mut_a2v_c_gate_null.sql (#11233)
-	shimA2vMutGroupedNullSHA   = "202a56fa3b3edfc1c80d3a18875064103039c68d36ce275cd6511f88e5bd497a" // s5_mut_a2v_c2_grouped_null.sql (#11233)
+	shimA2vThresholdSHA256     = "e65f119c4e96dcec0e447696b239d478001ed79add1b50a4514896124f12a62b" // s5_a2v_T.sql, T=0.4 (#13681)
+	shimA2vForcedGroupedSHA256 = "4ba65a1291b6b6a2998eb086ba5e059b775e0d524caf20e816dc1b671d3c6e1f" // s5_a2v_g.sql (#13681)
+	shimA2vForcedDetailSHA256  = "da2f592e81314f04082de98dd42479abf75ded7f653542cdf870b09f1aa53507" // s5_a2v_d.sql (#13681)
+	shimA2vMutDropHistorySHA   = "b5e3910832c4c58d5d1a4290b0ee7ac503c2a7684d172d294a3500f3a1f166fa" // s5_mut_a2v_b_drop_hist_notin.sql (#13681)
+	shimA2vMutGateNullSHA      = "cb8e080afaf887f6967eb49608d96c9356ad8c38a7efc0c236d71809bf8b426a" // s5_mut_a2v_c_gate_null.sql (#13681)
+	shimA2vMutGroupedNullSHA   = "217ad2627721e8c03c1ece95430b57da4de238754389b5ca57c69c8ef6f51163" // s5_mut_a2v_c2_grouped_null.sql (#13681)
 )
 
 // Forced-branch threshold literals of the shim's _g/_d renderings: the MCV
