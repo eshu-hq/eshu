@@ -143,7 +143,7 @@ gate_job_is_active() {
 	# condition — the literal false that switched the NornicDB legs off, a
 	# hardcoded true, or a selection scope — skips the proof or runs it
 	# unselected while every `run:` line stays present.
-	[[ "${if_lines}" == "    if: \${{ (github.event_name != 'schedule') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'replay-tier')) && (needs.replay-changes.outputs.tier == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'replay-tier'))) || (github.event_name == 'push' && needs.replay-changes.outputs.tier == 'true') || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'tier'))) }}" ]] || return 1
+	[[ "${if_lines}" == "    if: \${{ (github.event_name != 'schedule') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'replay-tier')) && (needs.replay-changes.outputs.tier == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'replay-tier'))) || (github.event_name == 'push' && needs.replay-changes.outputs.tier == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'tier'))) }}" ]] || return 1
 	! rg --quiet '^    continue-on-error:' <<<"${job}"
 }
 

@@ -17,7 +17,7 @@ import (
 
 // contentionGateWorkflow is the blocking workflow that runs this package's
 // live proofs against its PostgreSQL service.
-var contentionGateWorkflow = filepath.Join("..", "..", "..", "..", "..", ".github", "workflows", "reducer-contention-gate.yml")
+var contentionGateWorkflow = filepath.Join("..", "..", "..", "..", "..", ".github", "workflows", "postgres-and-concurrency.yml")
 
 // packageTestPath is how the gate's go test invocation names this package.
 const packageTestPath = "./internal/reducer/status/summary/"

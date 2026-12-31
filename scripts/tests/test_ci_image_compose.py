@@ -61,6 +61,11 @@ class CiImageComposeTest(unittest.TestCase):
                                               else runtime_allowlist)}),
             encoding="utf-8",
         )
+        if environment is None:
+            environment = {
+                k: v for k, v in os.environ.items()
+                if k != "ESHU_CI_IMAGES" and not k.endswith("_IMAGE")
+            }
         return subprocess.run(
             ["python3", str(SCRIPT), "--root", str(self.root), "--ledger", str(self.ledger)],
             input=json.dumps(config if config is not None else self.config), text=True,
@@ -89,11 +94,15 @@ class CiImageComposeTest(unittest.TestCase):
     def test_ci_mode_requires_all_matching_environment_pins(self) -> None:
         pins = {row["env"]: f"{row['destination']}@{row['digest']}" for row in self.images}
         pins["ESHU_CI_IMAGES"] = "1"
-        missing_pins = {**os.environ, "ESHU_CI_IMAGES": "1"}
+        base_env = {
+            k: v for k, v in os.environ.items()
+            if k != "ESHU_CI_IMAGES" and not k.endswith("_IMAGE")
+        }
+        missing_pins = {**base_env, "ESHU_CI_IMAGES": "1"}
         self.assertNotEqual(self.render(environment=missing_pins).returncode, 0)
-        self.assertEqual(self.render(environment={**os.environ, **pins}).returncode, 0)
+        self.assertEqual(self.render(environment={**base_env, **pins}).returncode, 0)
         pins["ESHU_GO_IMAGE"] = "ghcr.io/eshu-hq/wrong@sha256:" + DIGEST
-        self.assertNotEqual(self.render(environment={**os.environ, **pins}).returncode, 0)
+        self.assertNotEqual(self.render(environment={**base_env, **pins}).returncode, 0)
 
     def test_custom_image_is_not_clobbered(self) -> None:
         config = json.loads(json.dumps(self.config))

@@ -108,6 +108,9 @@ func TestOSFixtureLoaders(t *testing.T) {
 	if len(cassette) == 0 {
 		t.Fatal("LoadGoldenCassetteScopeEnvelopes returned no envelopes")
 	}
+	if _, ok := goldenFixtureScopeByID("vulnerability_intelligence:unknown:scope"); ok {
+		t.Fatal("goldenFixtureScopeByID accepted unknown scope")
+	}
 
 	orders := EveryOrder(converted[:1])
 	if len(orders) != 1 {
