@@ -26,8 +26,10 @@ cd go/tools && go run ./cmd/eshu-conformance replay
 Runs six Docker-free cells over the bundled fixture corpus, or over `-pack
 <path>` plus companion fixtures: `schema-validation`, `positive-admission`,
 `negative-suppression`, `ambiguous-abstention`, `determinism`, and
-`retraction-lifecycle`. Use `-list-cells`, `-json`, and `-shard k/n` the same
-way as `fault-injection`.
+`retraction-lifecycle`. `-fixtures` requires `-pack`. `-pack` resolves the
+pack and fixtures from the given paths and does not need a repository
+checkout. Use `-list-cells`, `-json`, and `-shard k/n` the same way as
+`fault-injection`.
 
 ```bash
 cd go/tools && go run ./cmd/eshu-conformance correlation-dsl -list-cells

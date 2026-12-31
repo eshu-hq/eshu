@@ -10,7 +10,8 @@
 //   - correlation-dsl: Docker-free correlation-pack/v1 six-cell suite covering
 //     schema validation, positive admission, negative suppression, ambiguous
 //     abstention, permutation determinism, and retraction lifecycle. Accepts
-//     -pack, -fixtures, -json, -list-cells, and -shard.
+//     -pack, -fixtures, -json, -list-cells, and -shard. -fixtures requires
+//     -pack. External -pack runs do not require a repository checkout.
 //   - determinism: Multi-worker Postgres + Neo4j determinism matrix across
 //     freshly isolated stacks, including optional overlapping-scope contention,
 //     dead-letter equality, and negative teeth checks.

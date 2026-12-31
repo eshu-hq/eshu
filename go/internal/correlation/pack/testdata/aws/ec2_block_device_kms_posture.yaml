@@ -45,12 +45,18 @@ rules:
   - name: derive-kms-posture
     kind: derive
     from: admit-all-devices-kms-encrypted
-    emit: [kms-posture-finding]
+    emit: [kms-posture-properties, kms-posture-finding]
   - name: explain-kms-posture
     kind: explain
     for: admit-all-devices-kms-encrypted
     message: every block device reports encryption with a customer KMS key
 outputs:
+  - name: kms-posture-properties
+    kind: node_properties
+    id: {ref: left.attributes.arn}
+    properties:
+      ec2_block_device_kms_state: {literal: kms_encrypted}
+    truth_level: derived
   - name: kms-posture-finding
     kind: finding
     label: ec2_block_device_kms_posture

@@ -4,12 +4,14 @@
 package runner
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack/evaluator"
@@ -133,6 +135,9 @@ func checkRetractionLifecycle(run *correlationDSLRun) (string, error) {
 	if len(run.corpus.Retraction) == 0 {
 		return "", fmt.Errorf("retraction-lifecycle has zero cases")
 	}
+	if err := exerciseGenericWriterSurface(context.Background()); err != nil {
+		return "", err
+	}
 	for _, tc := range run.corpus.Retraction {
 		if err := runRetractionCase(run, tc); err != nil {
 			return "", err
@@ -170,6 +175,14 @@ func runRetractionCase(run *correlationDSLRun, tc correlationDSLRetract) error {
 	if retractKey == siblingKey {
 		return fmt.Errorf("%s: retract and sibling share retraction key %s", tc.ID, retractKey)
 	}
+	if err := assertExpectedRetractedKeys(tc, retractWrites); err != nil {
+		return err
+	}
+
+	writers := newWriterGraph(p.Metadata.Name)
+	if err := writers.applyResult(context.Background(), initial); err != nil {
+		return fmt.Errorf("%s: generic writers initial apply: %w", tc.ID, err)
+	}
 
 	remaining, err := evaluator.Evaluate(p, factsFromFixture(tc.RemainingFacts))
 	if err != nil {
@@ -180,12 +193,31 @@ func runRetractionCase(run *correlationDSLRun, tc correlationDSLRetract) error {
 			return fmt.Errorf("%s: tombstoned left %s was still admitted", tc.ID, tc.RetractLeftID)
 		}
 	}
+	if err := writers.retractResult(context.Background(), initial, remaining); err != nil {
+		return fmt.Errorf("%s: generic writers retract: %w", tc.ID, err)
+	}
 	graph.retractMissing(liveRetractionKeys(remaining))
 	if _, still := graph.byKey[retractKey]; still {
 		return fmt.Errorf("%s: retraction key %s was not removed", tc.ID, retractKey)
 	}
 	if _, kept := graph.byKey[siblingKey]; !kept {
 		return fmt.Errorf("%s: sibling retraction key %s was removed", tc.ID, siblingKey)
+	}
+	if p.Metadata.Name == "ec2_block_device_kms_posture" {
+		for _, in := range remaining.Intents {
+			if in.Kind == evaluator.IntentNodeProperties {
+				if err := writers.assertPrimaryProvenance(correlationDSLDefaultLabel, in.ID, false); err != nil {
+					return fmt.Errorf("%s: %w", tc.ID, err)
+				}
+			}
+		}
+		for _, in := range initial.Intents {
+			if in.Kind == evaluator.IntentNodeProperties && in.RetractionKey == retractKey {
+				if err := writers.assertPrimaryProvenance(correlationDSLDefaultLabel, in.ID, true); err != nil {
+					return fmt.Errorf("%s: %w", tc.ID, err)
+				}
+			}
+		}
 	}
 	if got := graph.writesForLeft(tc.SiblingLeftID); len(got) == 0 {
 		return fmt.Errorf("%s: sibling writes disappeared after retraction", tc.ID)
@@ -209,6 +241,26 @@ func runRetractionCase(run *correlationDSLRun, tc correlationDSLRetract) error {
 	}
 	if again != afterRetract {
 		return fmt.Errorf("%s: replaying remaining state changed the graph digest", tc.ID)
+	}
+	return nil
+}
+
+func assertExpectedRetractedKeys(tc correlationDSLRetract, retractWrites []recordedWrite) error {
+	want := append([]string(nil), tc.ExpectedRetractedKeys...)
+	if key := strings.TrimSpace(tc.ExpectedRetractionKey); key != "" {
+		want = append(want, key)
+	}
+	if len(want) == 0 {
+		return fmt.Errorf("%s: retraction case missing expected_retraction_key or expected_retracted_keys", tc.ID)
+	}
+	got := map[string]struct{}{}
+	for _, w := range retractWrites {
+		got[w.RetractionKey] = struct{}{}
+	}
+	for _, key := range want {
+		if _, ok := got[key]; !ok {
+			return fmt.Errorf("%s: expected retracted key %s was not written by left %s", tc.ID, key, tc.RetractLeftID)
+		}
 	}
 	return nil
 }

@@ -70,6 +70,17 @@ func RunCorrelationDSL(_ context.Context, opts CorrelationDSLOptions) (SuiteRepo
 	suiteStart := time.Now()
 	report := SuiteReport{Suite: correlationDSLSuite}
 
+	if opts.FixturesPath != "" && opts.PackPath == "" {
+		report.Add(CheckResult{
+			Name:       CellSchemaValidation,
+			Status:     StatusFailed,
+			DurationMs: time.Since(suiteStart).Milliseconds(),
+			Error:      "-fixtures requires -pack",
+		})
+		report.Finalize(suiteStart)
+		return report, fmt.Errorf("correlation-dsl conformance failed: -fixtures requires -pack")
+	}
+
 	loaded, err := loadCorrelationDSLRun(opts)
 	if err != nil {
 		report.Add(CheckResult{

@@ -284,3 +284,111 @@ retraction:
           roles: []
     retract_left_id: inst-1
     sibling_left_id: inst-2
+    expected_retracted_keys:
+      - ec2_uses_profile:f4caeaa9f5833b4c4fb78b4477afb270
+  - id: sibling-grant-retract
+    pack: packs/aws/s3_external_principal_grant.yaml
+    initial_facts:
+      - id: pol-1
+        kind: aws_s3_bucket_policy
+        scope_id: acct
+        attributes:
+          bucket_arn: arn:aws:s3:::data
+          account_id: "1"
+          statements:
+            - effect: Allow
+              principal_account_id: "2"
+      - id: pol-2
+        kind: aws_s3_bucket_policy
+        scope_id: acct
+        attributes:
+          bucket_arn: arn:aws:s3:::logs
+          account_id: "1"
+          statements:
+            - effect: Allow
+              principal_account_id: "3"
+      - id: b-1
+        kind: aws_s3_bucket
+        scope_id: acct
+        attributes:
+          arn: arn:aws:s3:::data
+      - id: b-2
+        kind: aws_s3_bucket
+        scope_id: acct
+        attributes:
+          arn: arn:aws:s3:::logs
+    remaining_facts:
+      - id: pol-1
+        kind: aws_s3_bucket_policy
+        scope_id: acct
+        tombstone: true
+        attributes:
+          bucket_arn: arn:aws:s3:::data
+          account_id: "1"
+          statements:
+            - effect: Allow
+              principal_account_id: "2"
+      - id: pol-2
+        kind: aws_s3_bucket_policy
+        scope_id: acct
+        attributes:
+          bucket_arn: arn:aws:s3:::logs
+          account_id: "1"
+          statements:
+            - effect: Allow
+              principal_account_id: "3"
+      - id: b-1
+        kind: aws_s3_bucket
+        scope_id: acct
+        attributes:
+          arn: arn:aws:s3:::data
+      - id: b-2
+        kind: aws_s3_bucket
+        scope_id: acct
+        attributes:
+          arn: arn:aws:s3:::logs
+    retract_left_id: pol-1
+    sibling_left_id: pol-2
+    expected_retracted_keys:
+      - s3_external_principal_grant:7a0d1ce9d8d35eb60fff755ccbb5051a
+  - id: sibling-kms-retract
+    pack: packs/aws/ec2_block_device_kms_posture.yaml
+    initial_facts:
+      - id: inst-1
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-1
+          block_devices:
+            - encrypted: true
+              kms_key_id: arn:aws:kms:us-east-1:111122223333:key/abc
+      - id: inst-2
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-2
+          block_devices:
+            - encrypted: true
+              kms_key_id: arn:aws:kms:us-east-1:111122223333:key/def
+    remaining_facts:
+      - id: inst-1
+        kind: aws_ec2_instance
+        scope_id: acct
+        tombstone: true
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-1
+          block_devices:
+            - encrypted: true
+              kms_key_id: arn:aws:kms:us-east-1:111122223333:key/abc
+      - id: inst-2
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-2
+          block_devices:
+            - encrypted: true
+              kms_key_id: arn:aws:kms:us-east-1:111122223333:key/def
+    retract_left_id: inst-1
+    sibling_left_id: inst-2
+    expected_retracted_keys:
+      - ec2_block_device_kms_posture:576a30349c57dd0365908c7a98b68ab3

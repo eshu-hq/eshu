@@ -37,12 +37,14 @@ type correlationDSLCase struct {
 }
 
 type correlationDSLRetract struct {
-	ID             string               `yaml:"id"`
-	Pack           string               `yaml:"pack"`
-	InitialFacts   []correlationDSLFact `yaml:"initial_facts"`
-	RemainingFacts []correlationDSLFact `yaml:"remaining_facts"`
-	RetractLeftID  string               `yaml:"retract_left_id"`
-	SiblingLeftID  string               `yaml:"sibling_left_id"`
+	ID                    string               `yaml:"id"`
+	Pack                  string               `yaml:"pack"`
+	InitialFacts          []correlationDSLFact `yaml:"initial_facts"`
+	RemainingFacts        []correlationDSLFact `yaml:"remaining_facts"`
+	RetractLeftID         string               `yaml:"retract_left_id"`
+	SiblingLeftID         string               `yaml:"sibling_left_id"`
+	ExpectedRetractionKey string               `yaml:"expected_retraction_key"`
+	ExpectedRetractedKeys []string             `yaml:"expected_retracted_keys"`
 }
 
 type correlationDSLFact struct {
@@ -56,81 +58,147 @@ type correlationDSLFact struct {
 }
 
 type correlationDSLRun struct {
-	root         string
-	corpus       correlationDSLCorpus
-	targetPack   string
-	targetBytes  []byte
-	bundled      bool
-	packCache    map[string]pack.Pack
-	invalidPacks []string
+	root             string
+	corpus           correlationDSLCorpus
+	targetPack       string
+	targetName       string
+	targetBytes      []byte
+	bundled          bool
+	packCache        map[string]pack.Pack
+	invalidPacks     []string
+	invalidPackBytes [][]byte
 }
 
 func loadCorrelationDSLRun(opts CorrelationDSLOptions) (*correlationDSLRun, error) {
+	packPath := strings.TrimSpace(opts.PackPath)
+	fixturesPath := strings.TrimSpace(opts.FixturesPath)
+	if fixturesPath != "" && packPath == "" {
+		return nil, fmt.Errorf("-fixtures requires -pack")
+	}
+	if packPath != "" {
+		return loadExternalCorrelationDSLRun(opts, packPath, fixturesPath)
+	}
+
 	root, err := resolveCorrelationDSLRoot(opts)
 	if err != nil {
 		return nil, err
 	}
-	run := &correlationDSLRun{
-		root:      root,
-		packCache: map[string]pack.Pack{},
-		bundled:   strings.TrimSpace(opts.PackPath) == "",
-	}
-
 	corpusPath := filepath.Join(root, "corpus.yaml")
 	corpus, err := readCorrelationDSLCorpus(corpusPath)
-	if err != nil && run.bundled {
+	if err != nil {
 		return nil, err
 	}
-	if err == nil {
-		run.corpus = corpus
-		run.invalidPacks = append([]string(nil), corpus.InvalidPacks...)
+	if len(corpus.ValidPacks) == 0 {
+		return nil, fmt.Errorf("bundled correlation-dsl corpus %s lists zero valid packs", corpusPath)
 	}
+	return &correlationDSLRun{
+		root:         root,
+		corpus:       corpus,
+		packCache:    map[string]pack.Pack{},
+		bundled:      true,
+		invalidPacks: append([]string(nil), corpus.InvalidPacks...),
+	}, nil
+}
 
-	if run.bundled {
-		if len(run.corpus.ValidPacks) == 0 {
-			return nil, fmt.Errorf("bundled correlation-dsl corpus %s lists zero valid packs", corpusPath)
-		}
-		return run, nil
-	}
-
-	packPath, err := filepath.Abs(opts.PackPath)
+func loadExternalCorrelationDSLRun(opts CorrelationDSLOptions, packPath, fixturesPath string) (*correlationDSLRun, error) {
+	absPack, err := filepath.Abs(packPath)
 	if err != nil {
 		return nil, fmt.Errorf("resolve -pack path: %w", err)
 	}
-	data, err := os.ReadFile(packPath)
+	data, err := os.ReadFile(absPack)
 	if err != nil {
-		return nil, fmt.Errorf("read -pack %s: %w", packPath, err)
+		return nil, fmt.Errorf("read -pack %s: %w", absPack, err)
 	}
-	run.targetPack = packPath
-	run.targetBytes = data
+	run := &correlationDSLRun{
+		targetPack:  absPack,
+		targetBytes: data,
+		packCache:   map[string]pack.Pack{},
+	}
+	if decoded, decodeErr := pack.Decode(data); decodeErr == nil {
+		run.targetName = decoded.Metadata.Name
+	}
 
-	fixturesPath := strings.TrimSpace(opts.FixturesPath)
 	if fixturesPath == "" {
-		fixturesPath = discoverCompanionFixtures(packPath)
+		fixturesPath = discoverCompanionFixtures(absPack)
 	}
 	if fixturesPath == "" {
-		return nil, fmt.Errorf("-pack %s has no companion fixtures; pass -fixtures or place <pack>.fixtures.yaml beside the pack", packPath)
+		return nil, fmt.Errorf("-pack %s has no companion fixtures; pass -fixtures or place <pack>.fixtures.yaml beside the pack", absPack)
 	}
-	fixtureCorpus, fixtureRoot, err := loadCompanionFixtures(fixturesPath, packPath)
+	fixtureCorpus, fixtureRoot, err := loadCompanionFixtures(fixturesPath, absPack)
 	if err != nil {
 		return nil, err
 	}
 	run.root = fixtureRoot
 	run.corpus = fixtureCorpus
-	if len(run.invalidPacks) == 0 {
-		bundledRoot, bundledErr := bundledCorrelationDSLDir(opts.RepoRoot)
-		if bundledErr == nil {
-			if bundled, readErr := readCorrelationDSLCorpus(filepath.Join(bundledRoot, "corpus.yaml")); readErr == nil {
-				run.invalidPacks = append([]string(nil), bundled.InvalidPacks...)
-				if run.root != bundledRoot {
-					for i, rel := range run.invalidPacks {
-						run.invalidPacks[i] = filepath.Join(bundledRoot, rel)
-					}
-				}
-			}
-		}
+	if len(fixtureCorpus.InvalidPacks) > 0 {
+		run.invalidPacks = append([]string(nil), fixtureCorpus.InvalidPacks...)
+	} else {
+		run.invalidPackBytes = syntheticInvalidCorrelationPacks()
+	}
+	if err := run.filterCorpusToTargetPack(); err != nil {
+		return nil, err
 	}
 	return run, nil
+}
+
+func (r *correlationDSLRun) filterCorpusToTargetPack() error {
+	var err error
+	r.corpus.Positive, err = r.filterCases(r.corpus.Positive)
+	if err != nil {
+		return err
+	}
+	r.corpus.Negative, err = r.filterCases(r.corpus.Negative)
+	if err != nil {
+		return err
+	}
+	r.corpus.Ambiguous, err = r.filterCases(r.corpus.Ambiguous)
+	if err != nil {
+		return err
+	}
+	filtered := r.corpus.Retraction[:0]
+	for _, tc := range r.corpus.Retraction {
+		ok, matchErr := r.caseTargetsTargetPack(tc.Pack)
+		if matchErr != nil {
+			return matchErr
+		}
+		if ok {
+			filtered = append(filtered, tc)
+		}
+	}
+	r.corpus.Retraction = filtered
+	return nil
+}
+
+func (r *correlationDSLRun) filterCases(cases []correlationDSLCase) ([]correlationDSLCase, error) {
+	out := make([]correlationDSLCase, 0, len(cases))
+	for _, tc := range cases {
+		ok, err := r.caseTargetsTargetPack(tc.Pack)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, tc)
+		}
+	}
+	return out, nil
+}
+
+func (r *correlationDSLRun) caseTargetsTargetPack(rel string) (bool, error) {
+	if r.targetPack == "" {
+		return true, nil
+	}
+	path := r.resolvePath(rel)
+	if rel == r.targetPack || path == r.targetPack {
+		return true, nil
+	}
+	if r.targetName == "" {
+		return false, nil
+	}
+	p, _, err := r.loadPack(rel)
+	if err != nil {
+		return false, fmt.Errorf("resolve fixture pack %s: %w", rel, err)
+	}
+	return p.Metadata.Name == r.targetName, nil
 }
 
 func resolveCorrelationDSLRoot(opts CorrelationDSLOptions) (string, error) {

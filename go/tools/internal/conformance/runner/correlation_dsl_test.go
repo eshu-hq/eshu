@@ -4,6 +4,7 @@
 package runner
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -236,4 +237,323 @@ func mutateCorpus(t *testing.T, dir string, mutate func(string) string) {
 	if err := os.WriteFile(path, []byte(mutate(string(data))), 0o644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestPilotPackCopiesMatchTestdata(t *testing.T) {
+	root, err := bundledCorrelationDSLDir("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	repoRoot := filepath.Clean(filepath.Join(root, "..", "..", "..", "..", "..", ".."))
+	srcDir := filepath.Join(repoRoot, "go", "internal", "correlation", "pack", "testdata", "aws")
+	copyDir := filepath.Join(root, "packs", "aws")
+	entries, err := os.ReadDir(srcDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 5 {
+		t.Fatalf("pilot pack count = %d, want 5", len(entries))
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		want, err := os.ReadFile(filepath.Join(srcDir, entry.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(filepath.Join(copyDir, entry.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Errorf("%s drifted from go/internal/correlation/pack/testdata/aws/%s", entry.Name(), entry.Name())
+		}
+	}
+}
+
+func TestExternalPackModeFromOutsideRepo(t *testing.T) {
+	srcRoot, err := bundledCorrelationDSLDir("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	packBytes, err := os.ReadFile(filepath.Join(srcRoot, "packs", "aws", "ec2_uses_profile.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("valid pack and companion fixtures pass 6/6", func(t *testing.T) {
+		dir := t.TempDir()
+		packPath := filepath.Join(dir, "ec2_uses_profile.yaml")
+		fixPath := filepath.Join(dir, "ec2_uses_profile.fixtures.yaml")
+		if err := os.WriteFile(packPath, packBytes, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(fixPath, []byte(externalEC2Fixtures(packPath)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir(t.TempDir())
+		report, err := RunCorrelationDSL(context.Background(), CorrelationDSLOptions{
+			PackPath:     packPath,
+			FixturesPath: fixPath,
+		})
+		if err != nil {
+			t.Fatalf("external pack run failed: %v (checks: %+v)", err, report.Checks)
+		}
+		if !report.Passed() || len(report.Checks) != 6 {
+			t.Fatalf("external pack report = %+v, want 6/6 pass", report)
+		}
+	})
+
+	t.Run("invalid unbounded pack fails closed", func(t *testing.T) {
+		dir := t.TempDir()
+		packPath := filepath.Join(dir, "unbounded.yaml")
+		fixPath := filepath.Join(dir, "unbounded.fixtures.yaml")
+		invalid, err := os.ReadFile(filepath.Join(srcRoot, "invalid", "unbounded_max_rules.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(packPath, invalid, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(fixPath, []byte(externalEC2Fixtures(packPath)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir(t.TempDir())
+		report, err := RunCorrelationDSL(context.Background(), CorrelationDSLOptions{
+			PackPath:     packPath,
+			FixturesPath: fixPath,
+		})
+		if err == nil {
+			t.Fatalf("invalid pack passed: %+v", report)
+		}
+		assertNamedCellFailed(t, report, CellSchemaValidation)
+	})
+
+	t.Run("missing companion fixtures fail closed", func(t *testing.T) {
+		dir := t.TempDir()
+		packPath := filepath.Join(dir, "ec2_uses_profile.yaml")
+		if err := os.WriteFile(packPath, packBytes, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir(t.TempDir())
+		report, err := RunCorrelationDSL(context.Background(), CorrelationDSLOptions{PackPath: packPath})
+		if err == nil {
+			t.Fatalf("missing fixtures passed: %+v", report)
+		}
+		if !strings.Contains(err.Error(), "companion fixtures") && !strings.Contains(report.Checks[0].Error, "companion fixtures") {
+			t.Fatalf("missing fixtures error = %v checks=%+v, want companion fixtures failure", err, report.Checks)
+		}
+	})
+}
+
+func TestPackModeRejectsFixturesForOtherPacks(t *testing.T) {
+	srcRoot, err := bundledCorrelationDSLDir("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	packPath := filepath.Join(dir, "s3_logs_to.yaml")
+	src, err := os.ReadFile(filepath.Join(srcRoot, "packs", "aws", "s3_logs_to.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(packPath, src, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ec2Pack := filepath.Join(dir, "ec2_uses_profile.yaml")
+	ec2Bytes, err := os.ReadFile(filepath.Join(srcRoot, "packs", "aws", "ec2_uses_profile.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ec2Pack, ec2Bytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	otherFixtures := filepath.Join(dir, "other.fixtures.yaml")
+	if err := os.WriteFile(otherFixtures, []byte(externalEC2Fixtures(ec2Pack)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	report, err := RunCorrelationDSL(context.Background(), CorrelationDSLOptions{
+		PackPath:     packPath,
+		FixturesPath: otherFixtures,
+	})
+	if err == nil {
+		t.Fatalf("-pack s3_logs_to with ec2-only fixtures passed: %+v", report)
+	}
+	for _, cell := range []string{CellPositiveAdmission, CellNegativeSuppression, CellAmbiguousAbstention, CellDeterminism, CellRetractionLifecycle} {
+		assertNamedCellFailed(t, report, cell)
+	}
+}
+
+func TestFixturesWithoutPackFailsClosed(t *testing.T) {
+	root, err := bundledCorrelationDSLDir("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, err := RunCorrelationDSL(context.Background(), CorrelationDSLOptions{FixturesPath: root})
+	if err == nil {
+		t.Fatalf("-fixtures without -pack passed: %+v", report)
+	}
+	if !strings.Contains(err.Error(), "-fixtures requires -pack") {
+		t.Fatalf("error = %v, want -fixtures requires -pack", err)
+	}
+}
+
+func TestRetractionLifecycleRejectsWrongExpectedKey(t *testing.T) {
+	root, err := bundledCorrelationDSLDir("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := copyCorpus(t, root)
+	mutateCorpus(t, dir, func(raw string) string {
+		old := "expected_retracted_keys:"
+		if !strings.Contains(raw, old) {
+			t.Fatal("retraction corpus missing expected_retracted_keys")
+		}
+		return strings.Replace(raw, "ec2_uses_profile:f4caeaa9f5833b4c4fb78b4477afb270", "ec2_uses_profile:deadbeefdeadbeefdeadbeefdeadbeef", 1)
+	})
+	assertCellFailed(t, dir, CellRetractionLifecycle, "")
+}
+
+func TestRetractionLifecycleRejectsSiblingTouch(t *testing.T) {
+	root, err := bundledCorrelationDSLDir("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := copyCorpus(t, root)
+	mutateCorpus(t, dir, func(raw string) string {
+		old := "sibling_left_id: inst-2"
+		if !strings.Contains(raw, old) {
+			t.Fatal("retraction corpus missing sibling_left_id inst-2")
+		}
+		return strings.Replace(raw, old, "sibling_left_id: inst-1", 1)
+	})
+	assertCellFailed(t, dir, CellRetractionLifecycle, "")
+}
+
+func assertNamedCellFailed(t *testing.T, report SuiteReport, cell string) {
+	t.Helper()
+	for _, c := range report.Checks {
+		if c.Name == cell {
+			if c.Status != StatusFailed {
+				t.Fatalf("cell %s status = %s, want failed; report=%+v", cell, c.Status, report)
+			}
+			return
+		}
+	}
+	t.Fatalf("cell %s missing from report %+v", cell, report)
+}
+
+func externalEC2Fixtures(packPath string) string {
+	return `schema_version: 1
+positive:
+  - id: ec2-uses-profile
+    pack: ` + packPath + `
+    facts:
+      - id: inst-1
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-1
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/web
+      - id: prof-1
+        kind: aws_iam_instance_profile
+        scope_id: acct
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/web
+          roles: []
+    expect_intent_kinds: [edge, admission_decision]
+negative:
+  - id: missing-profile
+    pack: ` + packPath + `
+    facts:
+      - id: inst-1
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-1
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/web
+    expect_state: missing_evidence
+ambiguous:
+  - id: colliding-profiles
+    pack: ` + packPath + `
+    facts:
+      - id: inst-1
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-1
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/web
+      - id: prof-a
+        kind: aws_iam_instance_profile
+        scope_id: acct
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/web
+          roles: []
+      - id: prof-b
+        kind: aws_iam_instance_profile
+        scope_id: acct
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/web
+          roles: []
+    expect_reason: index_ambiguous
+retraction:
+  - id: sibling-instance-retract
+    pack: ` + packPath + `
+    initial_facts:
+      - id: inst-1
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-1
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/web
+      - id: inst-2
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-2
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/api
+      - id: prof-1
+        kind: aws_iam_instance_profile
+        scope_id: acct
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/web
+          roles: []
+      - id: prof-2
+        kind: aws_iam_instance_profile
+        scope_id: acct
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/api
+          roles: []
+    remaining_facts:
+      - id: inst-1
+        kind: aws_ec2_instance
+        scope_id: acct
+        tombstone: true
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-1
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/web
+      - id: inst-2
+        kind: aws_ec2_instance
+        scope_id: acct
+        attributes:
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-2
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/api
+      - id: prof-1
+        kind: aws_iam_instance_profile
+        scope_id: acct
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/web
+          roles: []
+      - id: prof-2
+        kind: aws_iam_instance_profile
+        scope_id: acct
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/api
+          roles: []
+    retract_left_id: inst-1
+    sibling_left_id: inst-2
+    expected_retracted_keys:
+      - ec2_uses_profile:f4caeaa9f5833b4c4fb78b4477afb270
+`
 }

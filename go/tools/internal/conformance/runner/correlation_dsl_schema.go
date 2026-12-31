@@ -17,7 +17,7 @@ import (
 func checkSchemaValidation(run *correlationDSLRun) (string, error) {
 	valid := append([]string(nil), run.corpus.ValidPacks...)
 	if run.targetPack != "" {
-		valid = append(valid, run.targetPack)
+		valid = []string{run.targetPack}
 	}
 	if len(valid) == 0 {
 		return "", fmt.Errorf("schema-validation has zero packs to decode")
@@ -71,6 +71,12 @@ func checkSchemaValidation(run *correlationDSLRun) (string, error) {
 	}
 
 	rejected := 0
+	for i, data := range run.invalidPackBytes {
+		if _, err := pack.Decode(data); err == nil {
+			return "", fmt.Errorf("synthetic invalid pack %d decoded successfully, want rejection", i)
+		}
+		rejected++
+	}
 	for _, rel := range run.invalidPacks {
 		path := rel
 		if !filepath.IsAbs(rel) {

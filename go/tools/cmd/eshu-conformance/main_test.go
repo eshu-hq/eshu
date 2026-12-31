@@ -100,6 +100,17 @@ func TestCLICorrelationDSLListCellsJSONAndShards(t *testing.T) {
 	}
 }
 
+func TestCLICorrelationDSLFixturesRequirePack(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	err := run(context.Background(), []string{"correlation-dsl", "-fixtures", "corpus.yaml"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("correlation-dsl -fixtures without -pack succeeded, want error")
+	}
+	if !strings.Contains(err.Error(), "-fixtures requires -pack") {
+		t.Fatalf("error = %v, want -fixtures requires -pack", err)
+	}
+}
+
 func TestCLIDeterminismFlagValidation(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if err := run(context.Background(), []string{"determinism", "-workers", "0"}, &stdout, &stderr); err == nil {

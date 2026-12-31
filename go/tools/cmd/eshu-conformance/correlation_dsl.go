@@ -35,6 +35,9 @@ func runCorrelationDSLCommand(ctx context.Context, args []string, stdout, stderr
 	if fs.NArg() > 0 {
 		return fmt.Errorf("unexpected positional arguments: %v", fs.Args())
 	}
+	if fixturesPath != "" && packPath == "" {
+		return fmt.Errorf("-fixtures requires -pack")
+	}
 
 	shard, err := runner.ParseShard(shardRaw)
 	if err != nil {

@@ -45,7 +45,8 @@ and ARNs in fixtures.
 ## Write companion fixtures
 
 `eshu-conformance correlation-dsl -pack <path>` needs evaluation cases. Pass
-`-fixtures <path>`, or place one of these beside the pack:
+`-fixtures <path>`, or place one of these beside the pack. `-fixtures`
+without `-pack` fails closed.
 
 - `<pack>.fixtures.yaml`
 - `<stem>.fixtures.yaml`
@@ -59,15 +60,17 @@ The fixture document uses the same shape as the bundled corpus at
 - `negative` cases that must suppress graph writes and still emit
   `admission_decision`
 - `ambiguous` cases that must abstain with bounded `CompetingWith`
-- `retraction` cases with sibling writes, a tombstoned left fact, and a
-  remaining sibling
+- `retraction` cases with sibling writes, a tombstoned left fact, a
+  remaining sibling, and `expected_retracted_keys` naming the exact
+  `retraction_key` literals that must disappear
 
 A fact with `tombstone: true` is omitted from the remaining evaluation.
 
 ## Run the suite
 
 The suite is Docker-free and network-free. It decodes and validates the pack,
-evaluates fixtures in process, and records graph writes in memory.
+evaluates fixtures in process, and drives the generic Cypher writers against
+an in-memory recording executor.
 
 ```bash
 cd go/tools
@@ -86,7 +89,7 @@ Omit `-pack` to run the bundled corpus, including the five AWS pilot packs.
 | `negative-suppression` | Near-miss, missing, predicate-false, and stale inputs write no graph intents |
 | `ambiguous-abstention` | Colliding `mark_ambiguous` buckets and tied `group_by` confidences abstain with zero graph writes |
 | `determinism` | Reverse and shuffled fact orders produce byte-identical intent digests |
-| `retraction-lifecycle` | A tombstoned input retracts only its `retraction_key`; sibling writes stay; replay is idempotent |
+| `retraction-lifecycle` | A tombstoned input retracts only the fixture's `expected_retracted_keys`; sibling writes stay; generic Cypher writers retract the obsolete node, edge, or prefixed properties; replay is idempotent |
 
 `eshu-conformance replay` also runs the bundled `correlation-dsl` check.
 
