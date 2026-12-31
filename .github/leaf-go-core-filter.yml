@@ -56,6 +56,7 @@ go_core:
   - 'specs/ci-gates.v1.yaml'
   - 'specs/ci/gates.d/**'
   - 'specs/ifa-coverage-manifest.v1.yaml'
+  - 'specs/ifa-family-registry.v1.yaml'
   - 'specs/fact-kind-registry.v1.yaml'
   - 'specs/replay-coverage-manifest.v1.yaml'
   - 'testdata/golden/e2e-20repo-snapshot.json'
