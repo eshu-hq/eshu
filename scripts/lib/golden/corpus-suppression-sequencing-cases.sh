@@ -316,7 +316,7 @@ fi
 					printf 'case %s: stall-tail %s must carry the worker log tail\n' "${case_name}" "${stall_file}" >&2
 					return 1
 				}
-				printf '%s\n' "${leg_out}" | grep -q "suppression_stall_tail drain_state=${stall_states[${di}]} file=${worker}-suppression-${stall_states[${di}]}.stall-tail.log" || {
+				[[ "${leg_out}" == *"suppression_stall_tail drain_state=${stall_states[${di}]} file=${worker}-suppression-${stall_states[${di}]}.stall-tail.log"* ]] || {
 					printf 'case %s: want the %s %s suppression_stall_tail marker in the job log\n' "${case_name}" "${stall_states[${di}]}" "${worker}" >&2
 					return 1
 				}
@@ -335,11 +335,11 @@ fi
 				"${case_name}" "${leg_status}" "${leg_out}" >&2
 			return 1
 		}
-		printf '%s\n' "${leg_out}" | grep -q 'suppression ignored_hidden query assertion failed' || {
+		[[ "${leg_out}" == *'suppression ignored_hidden query assertion failed'* ]] || {
 			printf 'case %s: want the hidden-assert die site, got: %s\n' "${case_name}" "${leg_out}" >&2
 			return 1
 		}
-		printf '%s\n' "${leg_out}" | grep -q 'suppression_stall drain_state=ignored ' || {
+		[[ "${leg_out}" == *'suppression_stall drain_state=ignored '* ]] || {
 			printf 'case %s: want the ignored-drain suppression_stall line\n' "${case_name}" >&2
 			return 1
 		}
@@ -362,17 +362,17 @@ fi
 	# Stall diagnostic fires exactly on the slow drains: stall_want names
 	# the one stalled drain state, "any" when several stall, or "want-not".
 	if [[ "${stall_want}" == "want-not" ]]; then
-		printf '%s\n' "${leg_out}" | grep -q 'suppression_stall ' && {
+		[[ "${leg_out}" == *'suppression_stall '* ]] && {
 			printf 'case %s: want no suppression_stall line\n' "${case_name}" >&2
 			return 1
 		}
 	elif [[ "${stall_want}" == "any" ]]; then
-		printf '%s\n' "${leg_out}" | grep -q 'suppression_stall ' || {
+		[[ "${leg_out}" == *'suppression_stall '* ]] || {
 			printf 'case %s: want suppression_stall lines\n' "${case_name}" >&2
 			return 1
 		}
 	else
-		printf '%s\n' "${leg_out}" | grep -q "suppression_stall drain_state=${stall_want} " || {
+		[[ "${leg_out}" == *"suppression_stall drain_state=${stall_want} "* ]] || {
 			printf 'case %s: want the %s suppression_stall line\n' "${case_name}" "${stall_want}" >&2
 			return 1
 		}

@@ -490,4 +490,9 @@ require "populated-then-drained guard" 'require-populated-domains="repo_dependen
 	fail "golden-corpus-lock-parse-cases.sh did not run to completion (gutted, or returned early)"
 [[ "${lock_race_cases_completed:-0}" -eq 1 ]] ||
 	fail "golden-corpus-lock-race-cases.sh did not run to completion (gutted, or returned early)"
+pipe_quiet_re='(^|[^|])\|[[:space:]]*grep([[:space:]]+[^#]*?)?([[:space:]]-[A-Za-z]*q[A-Za-z]*([[:space:]]|$)|[[:space:]]--quiet([[:space:]]|$))'
+[[ "$(printf 'a | grep -qE x\na | grep -Fq x\na | grep --quiet x\na || grep -q x\n' | rg --count -- "${pipe_quiet_re}" || true)" == "3" ]] ||
+	fail "pipe-quiet guard regex failed seeded positive/negative self-check (#13728)"
+pipe_quiet_rc=0; rg --quiet -- "${pipe_quiet_re}" "${repo_root}/scripts/lib/golden/corpus-suppression-sequencing-cases.sh" || pipe_quiet_rc=$?
+((pipe_quiet_rc == 1)) || fail "corpus-suppression-sequencing-cases.sh pipe-quiet guard failed (rc=${pipe_quiet_rc}, #13728)"
 printf 'test-verify-golden-corpus-gate: pass\n'
