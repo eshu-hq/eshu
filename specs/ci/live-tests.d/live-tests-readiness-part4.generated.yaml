@@ -109,30 +109,30 @@ tests:
     class: postgres_ci
     reason: "Incremental Indexing v2 disposable PostgreSQL 18 proof for cycle-safe incremental delta chains (F->D1->D2 revert/delete parity across all 9 Postgres readers, commit-SHA cycle F(A)->D1(B)->D2(A)->D3(C), over-depth/pruned refusal, unfenced incremental filesystem chain, retention clock-skew protection across all 3 retention queries, O(changed) projector fast-path equivalence including PurgeEntities and delete-only deltas, and concurrent multi-worker contention)"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/delta_union_base_live_test.go
+  - file: go/internal/storage/postgres/deltaunion/base_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#10003 disposable PostgreSQL parity proof that the batched #7797 base rule (one base lookup and one retention probe for every scope) resolves every base shape exactly as the pre-#10003 per-scope statements did: active, completed, intact and pruned superseded bases, missing, unactivated, delta and pending generations at the commit, same-commit precedence and tie-breaks, chained and legacy commits, and a retention probe outage; each test runs in an isolated disposable schema (unique name, DROP SCHEMA cleanup); enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/delta_union_chain_live_test.go
+  - file: go/internal/storage/postgres/deltaunion/chain_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#8780 disposable PostgreSQL proof that a cumulative delta over an active delta (diffed from the newest activated full, its fence commit the active delta's) projects over that full through the production projector service and activates, with no base-missing refusal and no reindex watermark; isolated bootstrapped schema per test; wall time is logged, not gated"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/delta_union_chain_proof_live_test.go
+  - file: go/internal/storage/postgres/deltaunion/chain_proof_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#8780 disposable PostgreSQL proofs of cumulative chained deltas on the #8779 projector harness: the chained union equals a full built at the same head (content_files and the admin completeness check report complete), a burst delta diffed from a moved active is refused at preflight and the next cumulative re-diff activates, a delta fenced on an older full refuses, and a chained delta whose union base was drained fails closed with a reindex watermark; isolated bootstrapped schema per test; wall time is logged, not gated"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/delta_union_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#7797 disposable PostgreSQL proof of the delta-base union read: delta over base with tombstone and deleted-path removal, base-missing refusal, pruned-base refusal, and the independent ACTIVE snapshot; each test runs in an isolated disposable schema (unique name, DROP SCHEMA cleanup) in 0.05-0.08s locally (package 0.324s); enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/delta_union_projection_live_test.go
+  - file: go/internal/storage/postgres/deltaunion/projection_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#8779 disposable PostgreSQL proof that a git delta generation projects over its #7797 union base through the production projector service (projectorqueue.ProjectorQueue claim, union FactStore load, runtime Project, content writer, reducer queue, Ack activation) without base facts tripping the fact boundary check or re-firing base-only reducer follow-ups under either generation; isolated bootstrapped schema per test; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/deltaunion/union_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#7797 disposable PostgreSQL proof of the delta-base union read: delta over base with tombstone and deleted-path removal, base-missing refusal, pruned-base refusal, and the independent ACTIVE snapshot; each test runs in an isolated disposable schema (unique name, DROP SCHEMA cleanup) in 0.05-0.08s locally (package 0.324s); enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/fact_id_owner_guard_bench_live_test.go
     tag: ~

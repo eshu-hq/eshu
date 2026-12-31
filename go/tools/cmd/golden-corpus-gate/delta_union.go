@@ -11,6 +11,7 @@ import (
 
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgdeltaunion "github.com/eshu-hq/eshu/go/internal/storage/postgres/deltaunion"
 	gg "github.com/eshu-hq/eshu/go/tools/internal/goldengate"
 )
 
@@ -74,8 +75,8 @@ func runDeltaUnion(ctx context.Context, getenv func(string) string, r *Report) e
 		return fmt.Errorf("delta-union phase: open postgres: %w", err)
 	}
 	defer func() { _ = pgdb.Close() }()
-	store := pgstatus.NewFactStore(pgstatus.SQLDB{DB: pgdb})
-	snapshot, err := store.ReadDeltaUnionActive(ctx, nil)
+	store := pgdeltaunion.NewCompletenessStore(pgstatus.SQLDB{DB: pgdb})
+	snapshot, err := store.ReadActive(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("delta-union phase: read active: %w", err)
 	}
@@ -92,7 +93,7 @@ func runDeltaUnion(ctx context.Context, getenv func(string) string, r *Report) e
 // core; runDeltaUnion only opens the backends.
 func evaluateDeltaUnionSnapshot(
 	ctx context.Context,
-	snapshot pgstatus.DeltaUnionActiveSnapshot,
+	snapshot pgdeltaunion.ActiveSnapshot,
 	graph deltaUnionGraphFiles,
 	r *Report,
 ) error {

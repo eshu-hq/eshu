@@ -205,7 +205,7 @@ scans an entire response.
   via `go/tools/internal/demospec`, execute each question live (its `surface` or, for a
   playbook, its `surface.execute` target), and assert a populated answer.
 - `delta_union.go` — the delta-union phase: the ACTIVE side through the
-  independent SQL (`FactStore.ReadDeltaUnionActive`), the GRAPH side through
+  independent SQL (`deltaunion.CompletenessStore.ReadActive`), the GRAPH side through
   Bolt, compared by the pure `goldengate` core; a mismatch is a required
   failure.
 - `delta_readers.go` — the opt-in delta-readers phase: the fixture scope's

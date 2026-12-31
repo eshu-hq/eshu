@@ -181,9 +181,9 @@ operational lessons that future storage changes still need to respect.
   `deltaOverlayBaseGenerations` at, a `generation_id` array since; the
   derivation fails closed on a shape it cannot swap), and
   `overlayDeltaBase` (`resolveDeltaBases`, then `facts.OverlayDeltaBase`). The
-  base rule lives only in `delta_union_base.go` (`deltaUnionBaseQuery` and
-  `deltaUnionBasePrunedQuery`, batched; the projector and the successor guard
-  bind one pair). Never copy the rule, the overlay, or the target lookup into
+  base rule lives only in `deltachain` (`deltachain.BaseQuery` and
+  `deltachain.BasePrunedQuery`, batched; the projector and the successor guard
+  bind one pair), with delta-union folding and prior-link checks in `deltaunion/`. Never copy the rule, the overlay, or the target lookup into
   a reader, and keep a probe failure a refusal.
 - `ListActiveJVMReachabilityFacts` serves JVM vulnerability reachability
   enrichment after Maven or Gradle dependency evidence has already proven a

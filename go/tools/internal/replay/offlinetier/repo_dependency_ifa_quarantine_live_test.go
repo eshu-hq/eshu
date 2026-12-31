@@ -29,6 +29,7 @@ import (
 	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
@@ -57,7 +58,7 @@ func TestRepoDependencyIfaQuarantineLive(t *testing.T) {
 	defer cleanupDB()
 	database := postgres.SQLDB{DB: sqlDB}
 	store := intentsstore.NewSharedIntentStore(database)
-	gate := postgres.NewRepoDependencyAcceptanceUnitGate(database)
+	gate := freshness.NewRepoDependencyAcceptanceUnitGate(database)
 	t.Cleanup(func() {
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cleanupCancel()
@@ -249,7 +250,7 @@ func repoDependencyIfaAcceptedGeneration(rows []model.Row) model.AcceptedGenerat
 func startRepoDependencyQuarantineRunner(
 	ctx context.Context,
 	store *intentsstore.SharedIntentStore,
-	gate *postgres.RepoDependencyAcceptanceUnitGate,
+	gate *freshness.RepoDependencyAcceptanceUnitGate,
 	writer model.EdgeWriter,
 	acceptedGeneration model.AcceptedGenerationLookup,
 	owner string,
@@ -298,7 +299,7 @@ func runRepoDependencyQuarantineUntil(
 	ctx context.Context,
 	t *testing.T,
 	store *intentsstore.SharedIntentStore,
-	gate *postgres.RepoDependencyAcceptanceUnitGate,
+	gate *freshness.RepoDependencyAcceptanceUnitGate,
 	writer model.EdgeWriter,
 	acceptedGeneration model.AcceptedGenerationLookup,
 	owner string,

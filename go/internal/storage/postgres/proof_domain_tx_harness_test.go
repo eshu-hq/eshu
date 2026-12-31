@@ -20,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -465,8 +466,8 @@ func TestProofLatestRelationshipFactQueryRouting(t *testing.T) {
 		}
 	}
 	for name, query := range map[string]string{
-		"repo_resolver":  resolveRepoActiveGenerationsQuery,
-		"repo_freshness": repositoryFreshnessResolveQuery,
+		"repo_resolver":  freshness.ResolveRepoActiveGenerationsQuery,
+		"repo_freshness": freshness.RepositoryResolveQuery,
 		"generic_fact":   "SELECT fact_id FROM fact_records WHERE scope_id = $1 AND generation_id = $2",
 		"active_repo":    listActiveRepositoryFactsQuery,
 	} {

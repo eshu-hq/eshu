@@ -31,7 +31,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
     def test_repository_freshness_sql_enrolled_in_pr_paths(self) -> None:
-        target = "go/internal/storage/postgres/repository_freshness_sql.go"
+        target = "go/internal/storage/postgres/freshness/repository_sql.go"
         self.assertIn(target, CONTRACT.PR_PATHS)
         self.assertTrue((ROOT / target).is_file())
 
@@ -209,8 +209,8 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assert_enrolled_globs(glob)
 
     def test_disposable_storage_admin_envs(self) -> None:
-        """Keep delta-union on disposable_storage, secrets/IAM on trustchain, and workload probe on serviceevidence."""
-        self.assertIn("ESHU_TEST_DELTA_UNION_POSTGRES", CONTRACT.ADMIN_ENVS["disposable_storage"])
+        """Keep delta-union on disposable_deltaunion, secrets/IAM on trustchain, and workload probe on serviceevidence."""
+        self.assertIn("ESHU_TEST_DELTA_UNION_POSTGRES", CONTRACT.ADMIN_ENVS["disposable_deltaunion"])
         self.assertIn("ESHU_TEST_SECRETS_IAM_EXPANSION_POSTGRES", CONTRACT.ADMIN_ENVS["trustchain"])
         self.assertIn("ESHU_TEST_WORKLOAD_PROBE_POSTGRES", CONTRACT.ADMIN_ENVS["serviceevidence"])
 

@@ -24,6 +24,7 @@ import (
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
@@ -54,7 +55,7 @@ func TestRepoDependencyIfaProcessDeathLive(t *testing.T) {
 	db, targetDSN, cleanupDB := openRepoDependencyProcessDeathProofDB(t)
 	defer cleanupDB()
 	store := intentsstore.NewSharedIntentStore(postgres.SQLDB{DB: db})
-	gate := postgres.NewRepoDependencyAcceptanceUnitGate(postgres.SQLDB{DB: db})
+	gate := freshness.NewRepoDependencyAcceptanceUnitGate(postgres.SQLDB{DB: db})
 	baseWriter := edgewriter.NewEdgeWriter(&cypherretry.RetryingExecutor{Inner: graphExec}, 0)
 	prepareRepoDependencyQuarantinePhase(ctx, t, db, store, graphExec, odu, artifactIDs, rows)
 	t.Cleanup(func() {
@@ -162,7 +163,7 @@ func runRepoDependencyProcessDeathHelper(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 	store := intentsstore.NewSharedIntentStore(postgres.SQLDB{DB: db})
-	gate := postgres.NewRepoDependencyAcceptanceUnitGate(postgres.SQLDB{DB: db})
+	gate := freshness.NewRepoDependencyAcceptanceUnitGate(postgres.SQLDB{DB: db})
 	writer := &repoDependencyProcessDeathWriter{
 		inner: edgewriter.NewEdgeWriter(&cypherretry.RetryingExecutor{Inner: graphExec}, 0),
 	}

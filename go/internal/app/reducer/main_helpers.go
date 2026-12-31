@@ -35,6 +35,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	reachabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/reachability"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness"
 	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
@@ -298,7 +299,7 @@ func newRepoDependencyProjectionRunner(
 	return &dependency.RepoDependencyProjectionRunner{
 		IntentReader:                    intentStore,
 		LeaseManager:                    intentStore,
-		AcceptanceUnitGate:              postgres.NewRepoDependencyAcceptanceUnitGate(handlers.ReducerBeginner(database)),
+		AcceptanceUnitGate:              freshness.NewRepoDependencyAcceptanceUnitGate(handlers.ReducerBeginner(database)),
 		EdgeWriter:                      edgeWriter,
 		WorkloadMaterializationReplayer: workQueue,
 		WorkloadReadinessPrefetch:       workloadReadinessPrefetch,

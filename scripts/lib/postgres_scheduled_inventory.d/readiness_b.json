@@ -72,13 +72,6 @@
       "TestRepoDependencyDeadLetterQueueOutcomesAndExplainAgainstPostgres"
     ]
   },
-  "go/internal/storage/postgres/repository_freshness_resolve_plan_live_test.go": {
-    "group": "readiness_b",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestRepositoryFreshnessResolveNoJITAndEquivalenceLive"
-    ]
-  },
   "go/internal/storage/postgres/supply_chain_impact_winners_full_sweep_advisory_defer_live_test.go": {
     "group": "readiness_b",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

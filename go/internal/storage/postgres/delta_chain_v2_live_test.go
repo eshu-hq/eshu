@@ -28,13 +28,39 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltaunion"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
+	testdeltaunion "github.com/eshu-hq/eshu/go/internal/testutil/deltaunion"
 )
+
+func assembleDeltaUnionExpectationsForTest(snapshot deltaunion.ActiveSnapshot) []testdeltaunion.Expectation {
+	rows := make([]testdeltaunion.ActiveRow, len(snapshot.Rows))
+	for i, row := range snapshot.Rows {
+		rows[i] = testdeltaunion.ActiveRow(row)
+	}
+	deltas := make(map[string]testdeltaunion.DeltaPaths, len(snapshot.Deltas))
+	for scopeID, paths := range snapshot.Deltas {
+		var chain []testdeltaunion.ChainLink
+		if len(paths.Chain) > 0 {
+			chain = make([]testdeltaunion.ChainLink, len(paths.Chain))
+			for i, link := range paths.Chain {
+				chain[i] = testdeltaunion.ChainLink(link)
+			}
+		}
+		deltas[scopeID] = testdeltaunion.DeltaPaths{
+			BaselineCommit: paths.BaselineCommit,
+			Changed:        paths.Changed,
+			Deleted:        paths.Deleted,
+			Chain:          chain,
+		}
+	}
+	return testdeltaunion.AssembleExpectations(rows, deltas)
+}
 
 func seedV2ScopeAndGeneration(
 	t *testing.T,
@@ -466,7 +492,7 @@ func TestDeltaChainV2AllSevenReadersParityLive(t *testing.T) {
 	}
 
 	// Reader 5: ReadDeltaUnionActive + goldengate.AssembleDeltaUnionExpectations folds F -> D1 -> D2.
-	snap, err := factStore.ReadDeltaUnionActive(ctx, []string{scopeID})
+	snap, err := deltaunion.NewCompletenessStore(sqlDB).ReadActive(ctx, []string{scopeID})
 	if err != nil {
 		t.Fatalf("Reader 5 ReadDeltaUnionActive: %v", err)
 	}
@@ -1002,7 +1028,7 @@ func TestDeltaChainV2ReviewFindingsLive(t *testing.T) {
 		}
 
 		// 5. Completeness
-		snap, err := factStore.ReadDeltaUnionActive(ctx, []string{scopeID})
+		snap, err := deltaunion.NewCompletenessStore(sqlDB).ReadActive(ctx, []string{scopeID})
 		if err != nil {
 			t.Fatalf("ReadDeltaUnionActive(mixed): %v", err)
 		}
@@ -1309,7 +1335,7 @@ func TestDeltaChainV2ConcurrentMultiWorkerContentionLive(t *testing.T) {
 		go func(id int) {
 			defer wg.Done()
 			for iter := range 6 {
-				if _, err := factStore.ReadDeltaUnionActive(ctx, scopeIDs); err != nil {
+				if _, err := deltaunion.NewCompletenessStore(sqlDB).ReadActive(ctx, scopeIDs); err != nil {
 					errCh <- fmt.Errorf("reader %d iter %d ReadDeltaUnionActive: %w", id, iter, err)
 					return
 				}
@@ -1325,7 +1351,7 @@ func TestDeltaChainV2ConcurrentMultiWorkerContentionLive(t *testing.T) {
 
 	// Final convergence check: batched ReadDeltaUnionActive across all 4 scopes sees
 	// both unchanged base.go (from F) and hot.go (from D3) for every scope.
-	snap, err := factStore.ReadDeltaUnionActive(ctx, scopeIDs)
+	snap, err := deltaunion.NewCompletenessStore(sqlDB).ReadActive(ctx, scopeIDs)
 	if err != nil {
 		t.Fatalf("final ReadDeltaUnionActive: %v", err)
 	}

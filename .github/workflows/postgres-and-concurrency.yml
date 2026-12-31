@@ -227,7 +227,7 @@ jobs:
               - 'go/internal/storage/postgres/crossplane/testdata/**'
               - 'go/internal/storage/postgres/deadclient/*.go'
               - 'go/internal/storage/postgres/deferred_facts_hoist_compare_test.go'
-              - 'go/internal/storage/postgres/delta_union_overcap_live_test.go'
+              - 'go/internal/storage/postgres/deltaunion/overcap_live_test.go'
               - 'go/internal/storage/postgres/domain_readiness_gates_contention_live_test.go'
               - 'go/internal/storage/postgres/domain_readiness_gates_live_test.go'
               - 'go/internal/storage/postgres/drain_backstop_ci_domain_family_live_test.go'
@@ -420,8 +420,9 @@ jobs:
               - 'go/internal/storage/postgres/relationship/completion_wake.go'
               - 'go/internal/storage/postgres/relationship/store_completion_wake_retraction_live_test.go'
               - 'go/internal/storage/postgres/repo_dependency_dead_letter_isolation_live_test.go'
-              - 'go/internal/storage/postgres/repository_freshness_resolve_plan_live_test.go'
-              - 'go/internal/storage/postgres/repository_freshness_sql.go'
+              - 'go/internal/storage/postgres/freshness/acceptance_gate_expiry_live_test.go'
+              - 'go/internal/storage/postgres/freshness/repository_sql.go'
+              - 'go/internal/storage/postgres/freshness/resolve_plan_live_test.go'
               - 'go/internal/storage/postgres/repository_retirement*.go'
               - 'go/internal/storage/postgres/repository_retirements_fence_capture_live_test.go'
               - 'go/internal/storage/postgres/repository_retirements_mark_race_live_test.go'
@@ -1617,6 +1618,8 @@ jobs:
             ${{ runner.temp }}/proof-bundle/fanout_clouddrift.jsonl
             ${{ runner.temp }}/proof-bundle/readiness_a_cloudevidence.jsonl
             ${{ runner.temp }}/proof-bundle/readiness_b_clouddrift.jsonl
+            ${{ runner.temp }}/proof-bundle/disposable_deltaunion.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_b_freshness.jsonl
           if-no-files-found: error
           retention-days: 14
   calibration-shards:

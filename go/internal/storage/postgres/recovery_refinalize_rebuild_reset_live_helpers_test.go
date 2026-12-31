@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"hash/crc32"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/accepted"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 )
@@ -338,7 +340,7 @@ func refinalizeResetLaneRunner(
 	return &dependency.RepoDependencyProjectionRunner{
 		IntentReader:                    store,
 		LeaseManager:                    store,
-		AcceptanceUnitGate:              NewRepoDependencyAcceptanceUnitGate(SQLDB{DB: database}),
+		AcceptanceUnitGate:              freshness.NewRepoDependencyAcceptanceUnitGate(SQLDB{DB: database}),
 		EdgeWriter:                      writer,
 		WorkloadMaterializationReplayer: queue,
 		WorkloadReadinessPrefetch:       pgphase.NewGraphProjectionReadinessPrefetch(SQLDB{DB: database}),
@@ -354,4 +356,73 @@ func refinalizeResetLaneRunner(
 			PartitionCount:        partitionCount,
 		},
 	}
+}
+
+type causalFenceEdgeWriter struct {
+	mu       sync.Mutex
+	retracts int
+	writes   int
+}
+
+func (w *causalFenceEdgeWriter) RetractEdges(context.Context, string, []sharedintent.Row, string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.retracts++
+	return nil
+}
+
+func (w *causalFenceEdgeWriter) WriteEdges(context.Context, string, []sharedintent.Row, string) (sharedintent.WriteReport, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.writes++
+	return sharedintent.WriteReport{}, nil
+}
+
+func (w *causalFenceEdgeWriter) writeCount() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.writes
+}
+
+func (w *causalFenceEdgeWriter) retractCount() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.retracts
+}
+
+func startCausalFenceRunner(ctx context.Context, t *testing.T, runner *dependency.RepoDependencyProjectionRunner) func() {
+	t.Helper()
+	runCtx, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { done <- runner.Run(runCtx) }()
+	return func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Fatalf("run repo dependency projection: %v", err)
+		}
+	}
+}
+
+func waitForCausalFence(t *testing.T, ctx context.Context, ready func() bool) {
+	t.Helper()
+	deadline := time.NewTimer(5 * time.Second)
+	defer deadline.Stop()
+	for !ready() {
+		select {
+		case <-time.After(10 * time.Millisecond):
+		case <-deadline.C:
+			t.Fatal("causal fence condition did not converge")
+		case <-ctx.Done():
+			t.Fatal("causal fence context expired")
+		}
+	}
+}
+
+func sharedIntentCompleted(t *testing.T, ctx context.Context, database *sql.DB, intentID string) bool {
+	t.Helper()
+	var completed bool
+	if err := database.QueryRowContext(ctx, `SELECT completed_at IS NOT NULL FROM shared_projection_intents WHERE intent_id=$1`, intentID).Scan(&completed); err != nil {
+		t.Fatalf("read shared intent completion: %v", err)
+	}
+	return completed
 }

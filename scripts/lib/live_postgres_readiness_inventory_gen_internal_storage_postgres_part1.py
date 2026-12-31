@@ -160,26 +160,5 @@ TABLE = {
             "TestDeltaChainV2ReviewFindingsLive",
             "TestDeltaChainV2ConcurrentMultiWorkerContentionLive",
         ),
-        "go/internal/storage/postgres/delta_union_base_live_test.go": (
-            "TestResolveDeltaBasesMatchesPerScopeRuleLive",
-        ),
-        "go/internal/storage/postgres/delta_union_chain_live_test.go": (
-            "TestChainedDeltaProjectsOverNewestFullLive",
-        ),
-        "go/internal/storage/postgres/delta_union_chain_proof_live_test.go": (
-            "TestChainedDeltaUnionMatchesFullAtHeadLive",
-            "TestBurstDeltaRefusedThenCumulativeRediffActivatesLive",
-            "TestDeltaFencedOnOlderFullRefusesLive",
-            "TestChainedDeltaWithDrainedBaseFailsClosedLive",
-        ),
-        "go/internal/storage/postgres/delta_union_live_test.go": (
-            "TestFactStoreListFactsDeltaUnionLive",
-            "TestFactStoreListFactsDeltaBaseMissingLive",
-            "TestFactStoreReadDeltaUnionActiveLive",
-            "TestFactStoreListFactsPrunedBaseRefusesLive",
-        ),
-        "go/internal/storage/postgres/delta_union_projection_live_test.go": (
-            "TestDeltaGenerationProjectsOverUnionBaseLive",
-        ),
     },
 }

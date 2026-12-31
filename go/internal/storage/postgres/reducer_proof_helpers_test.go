@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -107,12 +106,6 @@ func cteBody(query, startMarker, endMarker string) string {
 
 // discardCypherExecutor accepts every write; the guard must fail the pass
 // before any deployment-source statement runs.
-type discardCypherExecutor struct{}
-
-func (discardCypherExecutor) Execute(context.Context, contractwrite.Statement) error {
-	return nil
-}
-
 // enrolledBackwardEvidenceRow is one fan-in readiness row of the enrolled
 // phase.
 func enrolledBackwardEvidenceRow() []gpphase.PhaseState {

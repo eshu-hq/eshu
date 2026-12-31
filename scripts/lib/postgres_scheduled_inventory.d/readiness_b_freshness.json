@@ -1,0 +1,17 @@
+{
+  "go/internal/storage/postgres/freshness/acceptance_gate_expiry_live_test.go": {
+    "group": "readiness_b_freshness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness",
+    "tests": [
+      "TestReducerContentionGateRepoDependencyAcceptanceUnitGateRejectsLeaseExpiredWhileWaitingForRepoLock",
+      "TestRepoDependencyRunsOnFenceComposesQueuePhaseAndProjectionLive"
+    ]
+  },
+  "go/internal/storage/postgres/freshness/resolve_plan_live_test.go": {
+    "group": "readiness_b_freshness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness",
+    "tests": [
+      "TestRepositoryFreshnessResolveNoJITAndEquivalenceLive"
+    ]
+  }
+}

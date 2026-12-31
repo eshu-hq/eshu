@@ -49,6 +49,7 @@ QUEUE_GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
     "readiness_a_relationship": readiness_envs("eshu_readiness_a_relationship_scheduled"),
     "readiness_a_cloudevidence": readiness_envs("eshu_readiness_a_cloudevidence_scheduled"),
     "readiness_b_clouddrift": readiness_envs("eshu_readiness_b_clouddrift_scheduled"),
+    "readiness_b_freshness": readiness_envs("eshu_readiness_b_freshness_scheduled"),
     "ack_family_reducer": (("ESHU_POSTGRES_DSN", "postgres://eshu:change-me@localhost:15432/eshu_ack_reducer_scheduled?sslmode=disable"),),
 }
 

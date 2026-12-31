@@ -92,15 +92,21 @@
 // targeted_candidate_lock, and generation_retention_expired_blocked keeps the
 // base full generation plus every link ingested after it or activated at or
 // after base_activated_at against pod clock skew. Incremental delta chains
-// [F, D1, ..., Dk] live in the deltachain subpackage (MaxDeltaChainDepth = 32,
+// [F, D1, ..., Dk] live in the deltachain subpackage (deltachain.MaxDepth = 32,
 // strictly backward activation chronology, visited cycle guard, batched
 // ResolveBatch in <= 2 SQL statements, mixed fenced->unfenced stepping,
 // effective live anchor file folding, and retention probing across every
-// superseded link). FactStore.LoadProjectionFacts takes the O(changed) fast
-// path only when a pending delta's immediate chain predecessor matches
-// active_generation_id and no Helm/Flux cross-file rules apply; otherwise it
-// folds the full chain. IngestionStore.DeltaChainDepth delegates to
-// deltachain.ActiveChainDepth. The same retention transaction prunes the
+// superseded link), while delta-union folding, prior-chain existence checks,
+// decision telemetry, and independent ACTIVE-side completeness reads live in
+// deltaunion (deltaunion.CompletenessStore). Repository freshness, batched page
+// selection annotation, batch repository active-generation resolution, and
+// repo-dependency acceptance-unit fencing live in freshness
+// (freshness.RepositoryFreshnessStore, freshness.PageSelectionStore,
+// freshness.RepoScopeResolver, freshness.RepoDependencyAcceptanceUnitGate).
+// FactStore.LoadProjectionFacts takes the O(changed) fast path only when a
+// pending delta's immediate chain predecessor matches active_generation_id and
+// no Helm/Flux cross-file rules apply; otherwise it folds the full chain.
+// IngestionStore.DeltaChainDepth delegates to deltachain.ActiveChainDepth. The same retention transaction prunes the
 // changed-since link ledger rows via linksfreshnessstore (counted against
 // BatchRowLimit) and deletes the three per-fact key sidecars
 // (relationship_reference_candidate_keys, package_manifest_consumption_keys,

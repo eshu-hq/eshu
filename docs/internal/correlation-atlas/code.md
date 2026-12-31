@@ -60,8 +60,8 @@ eight correlations a delta does not raise, was not determined.
   `collector/githost/cumulative_delta.go`).
 - The projector refuses a delta whose baseline commit is not the active commit
   (`DecideDeltaBaseline` in `projector/delta_baseline.go`), and one whose base
-  snapshot is missing (`storage/postgres/delta_union.go`,
-  `storage/postgres/delta_union_base.go`).
+  snapshot is missing (`storage/postgres/deltaunion/union.go`,
+  `storage/postgres/deltaunion/base.go`).
 - A correlation in another group that reads manifest rows through a refused
   delta gets a refusal, not rows. `supply_chain_impact` treats that as
   incomplete evidence: it marks the run partial and retracts nothing

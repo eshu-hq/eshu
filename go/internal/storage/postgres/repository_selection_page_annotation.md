@@ -3,7 +3,7 @@
 Companion to `README.md` for the `go/internal/storage/postgres` package:
 the batched selection-annotation read path.
 
-`repository_selection_batch.go` adds `PageSelectionStore`, the batched read
+`freshness/selection_batch.go` adds `freshness.PageSelectionStore`, the batched read
 behind the per-entry `selection` aggregate on `GET /api/v0/repositories`
 (both the content and graph paths, plus the MCP list that forwards to the
 route): one slug-resolution statement for the page's repo slugs, one

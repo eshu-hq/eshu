@@ -80,7 +80,7 @@ JOB_STEPS = {
         "Create fresh liveness database", "Run liveness proofs",
         "Create fresh fanout database", "Run fanout proofs",
         "Create fresh search database", "Run search proofs",
-        "Run disposable storage proofs", "Run trustchain proofs", "Run serviceevidence proofs", *QUEUE_STORAGE_STEPS,
+        "Run disposable storage proofs", "Run disposable deltaunion proofs", "Run trustchain proofs", "Run serviceevidence proofs", *QUEUE_STORAGE_STEPS,
         "Create fresh claim intents database", "Run claim intents proofs", *INGESTION_STORAGE_STEPS,
         "Upload storage proof streams",
     ),

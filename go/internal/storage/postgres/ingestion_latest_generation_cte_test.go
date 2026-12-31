@@ -9,6 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/targeted"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness"
 )
 
 // latestGenerationCTEQueries is the set of corpus-wide production queries that
@@ -39,11 +40,11 @@ var scopedLatestGenerationLateralQueries = map[string]string{
 	"backfill.ListKeyedUnconditionalMarkerRelationshipFactRecordsByPartitionCursorPageQuery": backfill.ListKeyedUnconditionalMarkerRelationshipFactRecordsByPartitionCursorPageQuery,
 	"backfill.ListKeyedUnconditionalMarkerCandidateKeysQuery":                                backfill.ListKeyedUnconditionalMarkerCandidateKeysQuery,
 	"backfill.ListKeyedCatalogAnchorCandidateKeysQuery":                                      backfill.ListKeyedCatalogAnchorCandidateKeysQuery,
-	"resolveRepoActiveGenerationsQuery":                                                      resolveRepoActiveGenerationsQuery,
+	"freshness.ResolveRepoActiveGenerationsQuery":                                            freshness.ResolveRepoActiveGenerationsQuery,
 	"backfill.ListArgoCDGeneratorConfigFactRecordsQuery":                                     backfill.ListArgoCDGeneratorConfigFactRecordsQuery,
 	"backfill.ListArgoCDGeneratorConfigFactRecordsFirstPageQuery":                            backfill.ListArgoCDGeneratorConfigFactRecordsFirstPageQuery,
 	"backfill.ListArgoCDGeneratorConfigFactRecordsCursorPageQuery":                           backfill.ListArgoCDGeneratorConfigFactRecordsCursorPageQuery,
-	"repositoryFreshnessResolveQuery":                                                        repositoryFreshnessResolveQuery,
+	"freshness.RepositoryResolveQuery":                                                       freshness.RepositoryResolveQuery,
 	"targeted.CatalogBaselineQuery":                                                          targeted.CatalogBaselineQuery,
 }
 

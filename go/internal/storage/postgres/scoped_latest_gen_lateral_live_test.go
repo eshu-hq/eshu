@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/targeted"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -394,8 +395,8 @@ func TestScopedLatestGenerationLateralLiveProof(t *testing.T) {
 		legacy11986ArgoCDFirstPageQuery, array.StringArray(targetRepos), 5000)
 
 	assert11986ExceptAllZero(t, ctx, db, "RepoScopeResolver",
-		resolveRepoActiveGenerationsQuery, legacy11986RepoScopeResolverQuery, array.StringArray(targetRepos))
-	resolved, err := RepoScopeResolver{DB: SQLDB{DB: db}}.ResolveRepoActiveGenerations(ctx, targetRepos)
+		freshness.ResolveRepoActiveGenerationsQuery, legacy11986RepoScopeResolverQuery, array.StringArray(targetRepos))
+	resolved, err := freshness.RepoScopeResolver{DB: SQLDB{DB: db}}.ResolveRepoActiveGenerations(ctx, targetRepos)
 	if err != nil {
 		t.Fatalf("RepoScopeResolver.ResolveRepoActiveGenerations: %v", err)
 	}
@@ -414,7 +415,7 @@ func TestScopedLatestGenerationLateralLiveProof(t *testing.T) {
 
 	for _, repoID := range targetRepos {
 		assert11986ExceptAllZero(t, ctx, db, "RepositoryFreshnessResolve/"+repoID,
-			repositoryFreshnessResolveQuery, legacy11986RepoFreshnessResolveQuery, repoID)
+			freshness.RepositoryResolveQuery, legacy11986RepoFreshnessResolveQuery, repoID)
 	}
 
 	assert11986ExceptAllZero(t, ctx, db, "AnchorFirstPage",
@@ -485,8 +486,8 @@ func TestScopedLatestGenerationLateralLiveProof(t *testing.T) {
 		{"ArgoCDCursorPage", backfill.ListArgoCDGeneratorConfigFactRecordsCursorPageQuery, argoReposSQL + ", " + cursorTimeSQL + ", 5000", check11986ArgoCDPlan},
 		{"AnchorFirstPage", backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery, anchorLikeSQL + ", 5000", check11986AnchorPlan},
 		{"AnchorCursorPage", backfill.ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery, anchorLikeSQL + ", " + cursorTimeSQL + ", 5000", check11986AnchorPlan},
-		{"RepoScopeResolver", resolveRepoActiveGenerationsQuery, argoReposSQL, check11986LateralIndexPlan},
-		{"RepositoryFreshnessResolve", repositoryFreshnessResolveQuery, "'repo-0001'::text", check11986LateralIndexPlan},
+		{"RepoScopeResolver", freshness.ResolveRepoActiveGenerationsQuery, argoReposSQL, check11986LateralIndexPlan},
+		{"RepositoryFreshnessResolve", freshness.RepositoryResolveQuery, "'repo-0001'::text", check11986LateralIndexPlan},
 		{"ActiveScopeGenerationPartitions", backfill.ActiveScopeGenerationPartitionsQuery, "", check11986LateralIndexPlan},
 		{"CatalogBaseline", targeted.CatalogBaselineQuery, "'fp-current'::text, ARRAY['git-repository-scope:repo-0001']::text[]", check11986LateralIndexPlan},
 		{"ActiveRepositoryGenerations", backfill.ActiveRepositoryGenerationsQuery, "", check11986LateralIndexPlan},

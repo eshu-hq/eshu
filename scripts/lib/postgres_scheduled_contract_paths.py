@@ -111,7 +111,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/relationship/backstop_lease_spy_test.go",
     "go/internal/storage/postgres/relationship/backstop_store.go",
     "go/internal/storage/postgres/relationship/completion_wake.go",
-    "go/internal/storage/postgres/repository_freshness_sql.go",
+    "go/internal/storage/postgres/freshness/repository_sql.go",
     "go/internal/storage/postgres/repository_retirement*.go",
     "go/internal/storage/postgres/retirement/*.go",
     "go/internal/storage/postgres/retirement/store/*.go",
