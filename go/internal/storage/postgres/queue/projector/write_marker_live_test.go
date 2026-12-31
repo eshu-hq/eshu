@@ -169,11 +169,16 @@ func TestProjectorHeartbeatWriteGateRowsLive(t *testing.T) {
 	const newer = `
 INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
 VALUES ('gen-il-newer', 'scope-hb', 'push', now() - interval '20 minutes', now() - interval '20 minutes', 'pending');`
+	const supersedePub = `
+UPDATE scope_generations SET status = 'superseded', superseded_at = now() - interval '35 minutes'
+WHERE generation_id = 'gen-pub';`
+	const pointActiveToGenIL = `
+UPDATE ingestion_scopes SET active_generation_id = 'gen-il' WHERE scope_id = 'scope-hb';`
 	for _, tc := range []struct {
-		name, generation, extra string
-		wantSuperseded          bool
-		wantClass               string
-		wantGenerationLocked    bool
+		name, before, generation, extra string
+		wantSuperseded                  bool
+		wantClass                       string
+		wantGenerationLocked            bool
 	}{
 		{name: "T1_steady_state_no_newer", generation: "'pending', NULL", wantGenerationLocked: false},
 		{
@@ -185,10 +190,13 @@ VALUES ('gen-il-newer', 'scope-hb', 'push', now() - interval '20 minutes', now()
 			name: "T4_own_generation_superseded_marker_set", generation: "'superseded', now() - interval '1 minute'",
 			wantSuperseded: true, wantClass: ProjectorHeartbeatGenerationSupersededClass, wantGenerationLocked: true,
 		},
-		{name: "E_active_reprojection_marker_set_newer_pending", generation: "'active', now() - interval '1 minute'", extra: newer},
+		{
+			name: "E_active_reprojection_marker_set_newer_pending", before: supersedePub,
+			generation: "'active', now() - interval '1 minute'", extra: pointActiveToGenIL + newer,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			control := heartbeatProofDB(t, `
+			control := heartbeatProofDB(t, tc.before+`
 INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, projection_write_started_at)
 VALUES ('gen-il', 'scope-hb', 'push', now() - interval '30 minutes', now() - interval '30 minutes', `+tc.generation+`);`+tc.extra+`
 INSERT INTO fact_work_items (
