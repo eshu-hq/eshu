@@ -39,9 +39,9 @@ on:
       - main
     paths:
       - go/**
-      - scripts/run-go-benchmarks.sh
-      - scripts/verify-bench-regression.sh
-      - scripts/refresh-bench-baseline.sh
+      - scripts/run/go-benchmarks.sh
+      - scripts/verify/bench-regression.sh
+      - scripts/generate/refresh-bench-baseline.sh
       - scripts/ci/install-apt-packages.sh
       - scripts/ci/go-mod-download-retry.sh
       - scripts/ci/go-install-retry.sh
@@ -59,7 +59,7 @@ permissions:
 
 # #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
 # bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
-# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/cgo-cflags.sh.
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/common/cgo-cflags.sh.
 env:
   CGO_CFLAGS: "-O2 -g -std=gnu17"
 
@@ -152,7 +152,7 @@ jobs:
       - name: Compare current benchmarks against committed baseline
         env:
           # Advisory comparison only: keep this runner-bounded sample in lockstep
-          # with scripts/refresh-bench-baseline.sh so baseline refresh and PR/current
+          # with scripts/generate/refresh-bench-baseline.sh so baseline refresh and PR/current
           # generation have the same shape without exceeding CI budget.
           BENCH_TIME: 100ms
           BENCH_COUNT: 1
@@ -161,7 +161,7 @@ jobs:
           # Advisory until the baseline is recaptured on this runner class by the
           # weekly bench-baseline-refresh workflow; then set to true to block.
           BENCH_REGRESSION_ENFORCE: false
-        run: scripts/verify-bench-regression.sh
+        run: scripts/verify/bench-regression.sh
 
       - name: Upload current benchmark results
         if: always()
@@ -211,11 +211,11 @@ jobs:
         env:
           # Same count/benchtime the budgets were captured with so the median
           # comparison is like-for-like. Keep in lockstep with
-          # scripts/refresh-reducer-handler-budgets.sh.
+          # scripts/generate/refresh-reducer-handler-budgets.sh.
           REDUCER_PERF_BENCHTIME: 100ms
           REDUCER_PERF_COUNT: 6
           # Advisory until the budget baseline is recaptured on this runner class
           # (it was captured on darwin/arm64); then set to true to block. Refresh
-          # with scripts/refresh-reducer-handler-budgets.sh on ubuntu-24.04.
+          # with scripts/generate/refresh-reducer-handler-budgets.sh on ubuntu-24.04.
           REDUCER_PERF_ENFORCE: false
-        run: scripts/verify-reducer-perf-gate.sh
+        run: scripts/verify/reducer-perf-gate.sh

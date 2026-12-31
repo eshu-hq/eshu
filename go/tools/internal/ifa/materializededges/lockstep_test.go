@@ -275,7 +275,7 @@ func TestMaterializedEdgeCoverageLockstepAgainstRealSpecs(t *testing.T) {
 			"go/internal/reducer/code/dependency/documentation_edge*.go",
 			"go/internal/storage/cypher/edge/writer/*documentation*.go",
 			"specs/ifa-materialized-edge-coverage.v1.yaml",
-			"scripts/lib/ifa_rationale_live.sh",
+			"scripts/lib/ifa/rationale-live.sh",
 			"testdata/cassettes/rationale/**",
 		} {
 			if !slices.Contains(found.Triggers, trigger) {

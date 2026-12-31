@@ -6,7 +6,7 @@
       "id": "graph_analysis",
       "status": "owned",
       "fixture_root": "tests/fixtures/graph_analysis_compose",
-      "compose_gate": "scripts/verify_graph_analysis_compose.sh",
+      "compose_gate": "scripts/verify/graph-analysis-compose.sh",
       "expected_truth_files": [
         "tests/fixtures/product_truth/expected/graph_analysis.json"
       ],
@@ -21,7 +21,7 @@
       "id": "correlation_dsl",
       "status": "owned",
       "fixture_root": "tests/fixtures/correlation_dsl",
-      "compose_gate": "scripts/verify_correlation_dsl_compose.sh",
+      "compose_gate": "scripts/verify/correlation-dsl-compose.sh",
       "expected_truth_files": [
         "tests/fixtures/product_truth/expected/correlation_dsl.json"
       ],
@@ -40,7 +40,7 @@
       "id": "relationship_platform",
       "status": "owned",
       "fixture_root": "tests/fixtures/relationship_platform",
-      "compose_gate": "scripts/verify_relationship_platform_compose.sh",
+      "compose_gate": "scripts/verify/relationship-platform-compose.sh",
       "expected_truth_files": [
         "tests/fixtures/relationship_platform/expected_relationships.yaml",
         "tests/fixtures/product_truth/expected/relationship_platform.json"
@@ -61,7 +61,7 @@
       "id": "iac_quality.dead_iac",
       "status": "owned",
       "fixture_root": "tests/fixtures/product_truth/dead_iac",
-      "compose_gate": "scripts/verify_dead_iac_compose.sh",
+      "compose_gate": "scripts/verify/dead-iac-compose.sh",
       "expected_truth_files": [
         "tests/fixtures/product_truth/expected/dead_iac.json"
       ],
@@ -78,7 +78,7 @@
       "id": "correlation_admission_golden",
       "status": "owned",
       "fixture_root": "tests/fixtures/product_truth/correlation_admission_golden",
-      "compose_gate": "scripts/verify_correlation_admission_audit.sh",
+      "compose_gate": "scripts/verify/correlation-admission-audit.sh",
       "expected_truth_files": [
         "tests/fixtures/product_truth/expected/correlation_admission_golden.json"
       ],

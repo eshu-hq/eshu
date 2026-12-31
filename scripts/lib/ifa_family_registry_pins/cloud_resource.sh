@@ -43,7 +43,7 @@ IFA_FAMILY_PIN_ANCHOR="MERGE (source)-[rel:AWS_lambda_function_uses_execution_ro
 # driven in the determinism gate's shared N={1,2,4} cell.
 IFA_FAMILY_PIN_SHARED_CELL=1
 # cell_kind: derived from the gate's call sites -- the custom trio in
-# scripts/lib/ifa_fault_injection_cloud_resource_cells.sh, dispatched by
+# scripts/lib/ifa/fault-injection-cloud-resource-cells.sh, dispatched by
 # name. Custom rather than generic for the reason recorded in the sibling
 # kubernetes_namespace_environment pin.
 IFA_FAMILY_PIN_CELL_KIND="custom"

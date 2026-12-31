@@ -56,14 +56,14 @@ run_diff_check() {
 run_e2e() {
     (
         cd "$REPO_ROOT"
-        ./scripts/verify_relationship_platform_compose.sh
+        ./scripts/verify/relationship-platform-compose.sh
     )
 }
 
 run_fixtures() {
     (
         cd "$REPO_ROOT"
-        ./scripts/verify_product_truth_fixtures.sh
+        ./scripts/verify/product-truth-fixtures.sh
     )
 }
 

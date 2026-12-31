@@ -37,7 +37,7 @@ purpose: >
   identity endpoint. The replay-tier gate checks 28 exact tests from 24 files,
   all on Neo4j (#10223). The NornicDB backend conformance job accounts for all nine
   tests in seven exact Cypher files; Neo4j keeps the core conformance path. The
-  ledger validator (scripts/verify-live-tests-ledger.sh) fails on any live test
+  ledger validator (scripts/verify/live-tests-ledger.sh) fails on any live test
   file this ledger does not name, so a new unclassified live test can never
   pass as clean. A live test is any *_live_test.go file plus any
   *_test.go that carries a live_* build-tag atom and defines a Test func,
@@ -58,7 +58,7 @@ purpose: >
   passing seed subtest. It cannot see a test that returns early without t.Skip,
   because that still reports pass in go test -json events. It runs the entries
   in the test.yml go-core job with ESHU_* variables removed
-  (scripts/verify-non-dsn-proofs.sh). An env-gated entry is
+  (scripts/verify/non-dsn-proofs.sh). An env-gated entry is
   listed in that module's ENV_GATED_RUNNERS under a runner registered in
   RUNNERS, and checked by that runner instead; no entry is env-gated today
   (the OCR sandbox proof moved with its collector to

@@ -7,7 +7,7 @@
 # Requires: repo_root, script (the orchestrator path), snapshot, and fail().
 # shellcheck disable=SC2154,SC2016
 
-delta_reader_lib="${repo_root}/scripts/lib/golden-corpus-delta-reader.sh"
+delta_reader_lib="${repo_root}/scripts/lib/golden/corpus-delta-reader.sh"
 [[ -f "${delta_reader_lib}" ]] || fail "missing delta-reader lib: ${delta_reader_lib}"
 bash -n "${delta_reader_lib}" || fail "golden-corpus-delta-reader.sh has a syntax error"
 
@@ -123,7 +123,7 @@ delta_reader_cleanup_probe="$(mktemp -d)"
 	export ESHU_REPOS_DIR="${delta_reader_cleanup_probe}/repos"
 	log() { printf 'delta-reader-probe: %s\n' "$*" >>"${delta_reader_cleanup_probe}/log"; }
 	die() { printf 'delta-reader-probe-die: %s\n' "$*" >>"${delta_reader_cleanup_probe}/log"; return 1; }
-	# shellcheck source=scripts/lib/golden-corpus-delta-reader.sh
+	# shellcheck source=scripts/lib/golden/corpus-delta-reader.sh
 	. "${delta_reader_lib}"
 	command -v golden_delta_reader_drop_dead_shallow_lock >/dev/null 2>&1 \
 		|| fail "golden_delta_reader_sync must clean the dead collector's shallow.lock (#10270)"

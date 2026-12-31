@@ -55,9 +55,9 @@ raw transcripts stay outside the repository.
 Run:
 
 ```bash
-bash scripts/verify-scale-corpus-suite.sh
+bash scripts/verify/scale-corpus-suite.sh
 bash scripts/tests/test-verify-scale-corpus-suite.sh
-bash scripts/verify-scale-benchmark-artifact.sh
+bash scripts/verify/scale-benchmark-artifact.sh
 bash scripts/tests/test-verify-scale-benchmark-artifact.sh
 ```
 

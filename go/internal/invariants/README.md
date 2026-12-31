@@ -65,7 +65,7 @@ review and a rationale cited in its pull request.
 The message names the rule id, the removed file the rule came from, and the
 `file:line` that breaks it. Fix the import. If the rule is wrong, change its
 annotation in `specs/agents-invariant-audit/`, regenerate with
-`python3 scripts/audit-agents-invariants.py --write`, and explain why in the
+`python3 scripts/verify/audit-agents-invariants.py --write`, and explain why in the
 pull request. Never edit the ledger by hand.
 
 ## Tests

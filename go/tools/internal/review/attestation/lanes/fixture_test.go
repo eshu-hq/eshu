@@ -58,7 +58,7 @@ var conflictFiles = []string{
 	"go/pkg/conf.go", "go/pkg/conf2.go", "go/pkg/gated.go", "scripts/named.sh",
 	"go/tools/internal/review/attestation/prepush.go", "go/tools/internal/devcmd/ci-gates/review_attest.go",
 	"go/tools/internal/cigates/registry.go", "scripts/dev/bootstrap-hooks.sh",
-	"scripts/dev/pre-push-review-attest.sh", "scripts/lib/review-attest-fallback.sh",
+	"scripts/dev/pre-push-review-attest.sh", "scripts/lib/common/review-attest-fallback.sh",
 }
 
 // conflictBase is the nine-line base content of a conflict file.

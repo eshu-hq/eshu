@@ -6,7 +6,7 @@ Flags a newly introduced Go package directory whose name glues two or more
 full words together where [naming.md](../../../../../docs/internal/naming.md) rule
 3 requires nesting instead (`workloadinstance` should be
 `workload/instance`). This is the mechanical file/directory-repeat gates'
-blind spot: `scripts/verify-filename-stutter.sh` and
+blind spot: `scripts/verify/filename-stutter.sh` and
 `go/tools/internal/devcmd/dirgate`'s naming check both compare a name against its
 *parent*; neither catches a directory whose own name is a glued compound
 unrelated to its parent.
@@ -16,7 +16,7 @@ unrelated to its parent.
 This tool owns exactly one judgment call: is a newly added directory basename
 a glued compound under rule 3. It does not check identifier stutter (rule 4;
 see `revive`'s `exported` rule), file-vs-directory stutter (rule 2; see
-`scripts/verify-filename-stutter.sh`), or file placement
+`scripts/verify/filename-stutter.sh`), or file placement
 (`go/tools/internal/devcmd/dirgate`).
 
 ## Exported surface

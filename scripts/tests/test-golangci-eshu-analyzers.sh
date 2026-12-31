@@ -23,8 +23,8 @@ go_dir="${repo_root}/go"
 skip_tree=0
 [ "${1:-}" = "--skip-tree" ] && skip_tree=1
 
-# shellcheck source=scripts/lib/gate-fix-hint.sh
-. "${repo_root}/scripts/lib/gate-fix-hint.sh"
+# shellcheck source=scripts/lib/common/gate-fix-hint.sh
+. "${repo_root}/scripts/lib/common/gate-fix-hint.sh"
 
 # One owner of the pinned golangci-lint version: precommit-go.sh. Never
 # lint with an unverified $PATH golangci-lint: a dev host's copy (and its
@@ -69,15 +69,15 @@ rg --quiet 'allow-unused: false' "${go_dir}/.golangci.yml" ||
 # go/go.mod toolchain so go/packages loads the module with the right
 # compiler (#9098). The two differ on hosts whose cached binary predates
 # a go.mod bump.
-# shellcheck source=scripts/lib/precommit-go-plugins.sh
-. "${repo_root}/scripts/lib/precommit-go-plugins.sh"
+# shellcheck source=scripts/lib/common/precommit-go-plugins.sh
+. "${repo_root}/scripts/lib/common/precommit-go-plugins.sh"
 die() { gate_fail_with_fix "$1" "reinstall the pinned binary: rm it from the tool cache, then bash scripts/dev/precommit-go.sh golangci-bin"; exit 2; }
 plugin_toolchain="$(plugin_gotoolchain "${golangci_bin}")"
-# shellcheck source=scripts/lib/go-toolchain.sh
-. "${repo_root}/scripts/lib/go-toolchain.sh"
+# shellcheck source=scripts/lib/common/go-toolchain.sh
+. "${repo_root}/scripts/lib/common/go-toolchain.sh"
 lint_toolchain="$(eshu_go_toolchain "${repo_root}")"
-# shellcheck source=scripts/lib/cgo-cflags.sh
-. "${repo_root}/scripts/lib/cgo-cflags.sh"
+# shellcheck source=scripts/lib/common/cgo-cflags.sh
+. "${repo_root}/scripts/lib/common/cgo-cflags.sh"
 eshu_export_cgo_cflags
 lint_env=()
 if [ -n "${lint_toolchain}" ]; then

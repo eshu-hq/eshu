@@ -21,7 +21,7 @@ timing_case_fixture() {
 	printf 'package alpha\n' > "${fixture}/go/internal/alpha/alpha.go"
 	# A //go:build !race file keeps the plain `go test` step running for this
 	# package: pre-push skips the plain step for a changed package that the race
-	# step already covers (scripts/lib/pre-push-test-dedupe.sh), and these cases
+	# step already covers (scripts/lib/common/pre-push-test-dedupe.sh), and these cases
 	# need both tee paths exercised.
 	printf '//go:build !race\n\npackage alpha\n' > "${fixture}/go/internal/alpha/race_off_test.go"
 	git -C "${fixture}" -c core.hooksPath=/dev/null add go
@@ -45,8 +45,8 @@ rg -q '^FAIL +go test -race \(changed packages\)' "${fixture}.log" || { cat "${f
 # T2: go passes, but the timing logs cannot be written. The stand-in lib runs
 # the real init, then points both logs at a directory that does not exist.
 fixture="$(timing_case_fixture case-t2)"
-cp "${fixture}/scripts/lib/gate-timing.sh" "${fixture}/scripts/lib/gate-timing-real.sh"
-cat > "${fixture}/scripts/lib/gate-timing.sh" <<'UNWRITABLE'
+cp "${fixture}/scripts/lib/common/gate-timing.sh" "${fixture}/scripts/lib/common/gate-timing-real.sh"
+cat > "${fixture}/scripts/lib/common/gate-timing.sh" <<'UNWRITABLE'
 #!/usr/bin/env bash
 source "$(dirname "${BASH_SOURCE[0]}")/gate-timing-real.sh"
 eval "$(declare -f eshu_timing_init | sed '1s/eshu_timing_init/eshu_timing_init_real/')"

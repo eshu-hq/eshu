@@ -15,7 +15,7 @@ import (
 // TestIfaReplayDriveMirrorContract is the converted ifa-replay-drive gate
 // (#10988, part of #9315): it executes the Ifá replay-drive structural mirror
 // — bash version guard, drive/drain contract pins on
-// scripts/verify-ifa-replay-drive.sh — under `go test`, so test.yml and the
+// scripts/verify/ifa-replay-drive.sh — under `go test`, so test.yml and the
 // re-pointed static-contract cell share one runner. The script stays the
 // assertion body; the Go test is the invocation contract. A refactor that
 // drops the guard, the pid capture, or a drive/drain pin fails here exactly

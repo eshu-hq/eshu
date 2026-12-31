@@ -14,18 +14,18 @@ cat "${repo_root}/scripts/tests/test-verify-collector-entrypoints-generated-mani
 ESHU_COLLECTOR_ENTRYPOINTS_REPO_ROOT="$tmp_root" \
   ESHU_COLLECTOR_ENTRYPOINTS_GO_DIR="${repo_root}/go" \
   ESHU_COLLECTOR_ENTRYPOINTS_MANIFEST="$manifest" \
-  "${repo_root}/scripts/generate-collector-entrypoints.sh" >/tmp/eshu-entrypoints-generate.out
+  "${repo_root}/scripts/generate/collector-entrypoints.sh" >/tmp/eshu-entrypoints-generate.out
 
 ESHU_COLLECTOR_ENTRYPOINTS_REPO_ROOT="$tmp_root" \
   ESHU_COLLECTOR_ENTRYPOINTS_GO_DIR="${repo_root}/go" \
   ESHU_COLLECTOR_ENTRYPOINTS_MANIFEST="$manifest" \
-  "${repo_root}/scripts/verify-collector-entrypoints-generated.sh" >/tmp/eshu-entrypoints-verify.out
+  "${repo_root}/scripts/verify/collector-entrypoints-generated.sh" >/tmp/eshu-entrypoints-verify.out
 
 printf 'package main\n' >"${tmp_root}/go/cmd/collector-demo/main.go"
 if ESHU_COLLECTOR_ENTRYPOINTS_REPO_ROOT="$tmp_root" \
   ESHU_COLLECTOR_ENTRYPOINTS_GO_DIR="${repo_root}/go" \
   ESHU_COLLECTOR_ENTRYPOINTS_MANIFEST="$manifest" \
-  "${repo_root}/scripts/verify-collector-entrypoints-generated.sh" >/tmp/eshu-entrypoints-stale.out 2>/tmp/eshu-entrypoints-stale.err; then
+  "${repo_root}/scripts/verify/collector-entrypoints-generated.sh" >/tmp/eshu-entrypoints-stale.out 2>/tmp/eshu-entrypoints-stale.err; then
   printf 'expected stale generated collector entrypoint check to fail\n' >&2
   exit 1
 fi

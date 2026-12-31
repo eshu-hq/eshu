@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2025-2026 eshu-hq
-"""Seeded RED/GREEN tests for scripts/verify-agent-doc-refs.py.
+"""Seeded RED/GREEN tests for scripts/verify/agent-doc-refs.py.
 
 Each case builds a throwaway git repo, plants citations in an AGENTS.md, and
 asserts the gate's exit code and message. No Go build, database, or network.
@@ -13,11 +13,12 @@ import contextlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 
-GATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "verify-agent-doc-refs.py")
+GATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "verify", "agent-doc-refs.py")
 FAILS = 0
 # Owns every throwaway repo; closed at exit so no temp dir outlives the run.
 TEMP_DIRS = contextlib.ExitStack()
@@ -195,12 +196,27 @@ def main() -> int:
     found = re.search(r'^      command: (".*")$', entry, re.M)
     cmd = json.loads(found.group(1)) if found else ""
     check("registry local.command is a quoted string naming the gate script",
-          "scripts/verify-agent-doc-refs.py" in cmd, cmd)
-    shell_cmd = cmd.replace("scripts/verify-agent-doc-refs.py", f"{GATE} --root {stacked}")
+          "scripts/verify/agent-doc-refs.py" in cmd, cmd)
+    shell_cmd = cmd.replace("scripts/verify/agent-doc-refs.py", f"{GATE} --root {stacked}")
     env = {**os.environ, "ESHU_PRE_PUSH_BASE": "b"}
     p = subprocess.run(["sh", "-c", shell_cmd], capture_output=True, text=True, env=env)
     check("GREEN: the registry command honors ESHU_PRE_PUSH_BASE for a stacked branch",
           p.returncode == 0, p.stdout + p.stderr)
+
+    default_root_repo = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    p_def = subprocess.run([sys.executable, GATE], capture_output=True, text=True, cwd=default_root_repo)
+    check("GREEN: default --root resolves to repository root (not scripts/) and passes on live tree",
+          p_def.returncode == 0 and os.path.isfile(os.path.join(default_root_repo, "AGENTS.md")),
+          p_def.stdout + p_def.stderr)
+    # Also verify default --root fails closed when executed inside a repo with a broken citation.
+    def_root_bad = repo({**BASE, "docs/internal/bad.md": "See `missing/default_root_target.go`.\n"})
+    os.makedirs(os.path.join(def_root_bad, "scripts", "verify"), exist_ok=True)
+    shutil.copy2(GATE, os.path.join(def_root_bad, "scripts", "verify", "agent-doc-refs.py"))
+    p_bad = subprocess.run([sys.executable, os.path.join(def_root_bad, "scripts", "verify", "agent-doc-refs.py")],
+                           capture_output=True, text=True)
+    check("RED: default --root scans repo docs/internal/ without passing --root",
+          p_bad.returncode == 1 and "missing/default_root_target.go" in (p_bad.stdout + p_bad.stderr),
+          p_bad.stdout + p_bad.stderr)
 
     check("registry triggers include '**' so renames and moves of cited files wake the gate",
           '      - "**"\n' in entry.split("    self_test_triggers:", 1)[0], entry)
@@ -289,7 +305,7 @@ def main() -> int:
         **BASE,
         "docs/internal/old.md": "Pre-existing `go/internal/gone/preexisting.go` and `TestOldMissing`.\n",
         "specs/baselines/agent-doc-refs-baseline.tsv": (
-            "# agents_file\tkind\ttoken -- derived by scripts/verify-agent-doc-refs.py --write-baseline; never hand-edit\n"),
+            "# agents_file\tkind\ttoken -- derived by scripts/verify/agent-doc-refs.py --write-baseline; never hand-edit\n"),
     })
     commit(legacy)
     rc, out = run(legacy, "--write-baseline")

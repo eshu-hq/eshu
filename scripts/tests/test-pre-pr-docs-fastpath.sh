@@ -2,7 +2,7 @@
 # test-pre-pr-docs-fastpath.sh — table-driven test suite for the pre-pr
 # documentation-only fast-path classifier (#5721).
 #
-# Sources the real classifier (scripts/lib/pre-pr-docs-fastpath.sh) -- a test
+# Sources the real classifier (scripts/lib/common/pre-pr-docs-fastpath.sh) -- a test
 # that re-implements or text-extracts the classifier proves nothing about it.
 #
 # Two layers, because the classifier has two ways to be wrong:
@@ -43,7 +43,7 @@ export GIT_TRACE2_EVENT=0 GIT_TRACE2_PERF=0
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-lib="${repo_root}/scripts/lib/pre-pr-docs-fastpath.sh"
+lib="${repo_root}/scripts/lib/common/pre-pr-docs-fastpath.sh"
 
 if [[ ! -f "${lib}" ]]; then
 	echo "test-pre-pr-docs-fastpath: missing library at ${lib}" >&2

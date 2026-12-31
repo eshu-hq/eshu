@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Focused contract test for scripts/lib/golden-corpus-failure-diagnostics.sh
+# Focused contract test for scripts/lib/golden/corpus-failure-diagnostics.sh
 # verifying that retired differential capture staging is no longer performed
 # even when a stale ESHU_DIFFERENTIAL_CAPTURE_DIR environment variable is set.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-helper="${repo_root}/scripts/lib/golden-corpus-failure-diagnostics.sh"
+helper="${repo_root}/scripts/lib/golden/corpus-failure-diagnostics.sh"
 fixture="$(mktemp -d -t failure-diag-retired-capture.XXXXXX)"
 trap 'rm -rf "${fixture}"' EXIT
 
 fail() { printf 'test-golden-corpus-failure-diagnostics: %s\n' "$*" >&2; exit 1; }
 
-# shellcheck source=scripts/lib/golden-corpus-failure-diagnostics.sh
+# shellcheck source=scripts/lib/golden/corpus-failure-diagnostics.sh
 . "${helper}"
 
 mkdir -p "${fixture}/work/logs" "${fixture}/stale-capture" "${fixture}/tmp"

@@ -9,8 +9,8 @@
 # unavailable to one.
 #
 # FAULT CELLS LANDED (#6228 code_interproc_evidence live leaf).
-# scripts/verify-ifa-fault-injection.sh drives and asserts this row through
-# scripts/lib/ifa_fault_injection_code_interproc_evidence_cells.sh
+# scripts/verify/ifa-fault-injection.sh drives and asserts this row through
+# scripts/lib/ifa/fault-injection-code-interproc-evidence-cells.sh
 # (baseline/killworker/failgraphwrite trio, dispatched in shard order with
 # a co-location atomic group). cell_kind=custom below records the
 # hand-written dispatch; specs/ci-gates.v1.yaml gives this family
@@ -77,7 +77,7 @@ IFA_FAMILY_ANCHOR[code_interproc_evidence]="MERGE (s)-[rel:TAINT_FLOWS_TO"
 # custom, same dispatch shape as rows/12-13: hand-written cells, dispatched by
 # name. The generic table_lock path has never run live and its mandatory
 # precondition assumes a `domain` column fact_records does not have
-# (scripts/lib/ifa_fault_generic_table_lock.sh's header).
+# (scripts/lib/ifa/fault-generic-table-lock.sh's header).
 IFA_FAMILY_CELL_KIND[code_interproc_evidence]="custom"
 
 # Not a shared_intent_lock family, so no retry baseline is required. Declared

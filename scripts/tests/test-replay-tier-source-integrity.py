@@ -22,9 +22,9 @@ from replay_tier_enrollment import (  # noqa: E402
 )
 
 ROOT = Path(__file__).resolve().parents[2]
-RUNNER_PATH = "scripts/verify-replay-tier.sh"
+RUNNER_PATH = "scripts/verify/replay-tier.sh"
 INVENTORY_PATH = "scripts/lib/replay_tier_inventory.json"
-LEDGER_CHECKER_PATH = "scripts/lib/verify-live-tests-ledger.py"
+LEDGER_CHECKER_PATH = "scripts/verify/live-tests-ledger.py"
 
 
 def production_ledger_fixture(parent: Path) -> Path:
@@ -36,8 +36,8 @@ def production_ledger_fixture(parent: Path) -> Path:
                    cwd=ROOT, check=True, capture_output=True)
     with tarfile.open(archive) as source:
         source.extractall(checkout, filter="data")
-    for name in ("scripts/verify-live-tests-ledger.sh", LEDGER_CHECKER_PATH,
-                 "scripts/verify_backend_conformance_live.sh",
+    for name in ("scripts/verify/live-tests-ledger.sh", LEDGER_CHECKER_PATH,
+                 "scripts/verify/backend-conformance-live.sh",
                  "specs/ci/live-tests.d/live-tests-04.yaml",
                  "specs/ci/live-tests.d/live-tests-04b.yaml",
                  ".github/workflows/e2e-tests.yml",
@@ -87,7 +87,7 @@ def production_ledger_fixture(parent: Path) -> Path:
 def production_ledger_result(checkout: Path) -> subprocess.CompletedProcess[str]:
     """Run the production shell command against a disposable checkout."""
     return subprocess.run(
-        ("bash", "scripts/verify-live-tests-ledger.sh"), cwd=checkout,
+        ("bash", "scripts/verify/live-tests-ledger.sh"), cwd=checkout,
         env={**os.environ, "REPO_ROOT": str(checkout)},
         capture_output=True, text=True, check=False)
 
@@ -181,7 +181,7 @@ class ReplayTierSourceIntegrityTest(unittest.TestCase):
     def test_ledger_checks_subject_before_import_with_repinned_cli(self) -> None:
         """A matching source digest cannot authorize a vacuous CLI."""
         cli_source = (ROOT / "scripts/lib/replay_tier_enrollment.py").read_text()
-        ledger_source = (ROOT / "scripts/lib/verify-live-tests-ledger.py").read_text()
+        ledger_source = (ROOT / "scripts/verify/live-tests-ledger.py").read_text()
         cli_digest = hashlib.sha256(cli_source.encode()).hexdigest()
         self.assertEqual(ledger_source.count(cli_digest), 1)
         annotation_exit = cli_source.replace(
@@ -212,13 +212,14 @@ class ReplayTierSourceIntegrityTest(unittest.TestCase):
             fixture = Path(temporary)
             lib = fixture / "scripts/lib"
             lib.mkdir(parents=True)
+            (fixture / "scripts/verify").mkdir(parents=True, exist_ok=True)
             (lib / "import_time_exit.py").write_text("raise SystemExit(0)\n")
-            (fixture / "scripts/verify-replay-tier.sh").write_bytes(
-                (ROOT / "scripts/verify-replay-tier.sh").read_bytes())
+            (fixture / "scripts/verify/replay-tier.sh").write_bytes(
+                (ROOT / "scripts/verify/replay-tier.sh").read_bytes())
             (lib / "replay_tier_routes.py").write_bytes(
                 (ROOT / "scripts/lib/replay_tier_routes.py").read_bytes())
             cli = lib / "replay_tier_enrollment.py"
-            ledger = lib / "verify-live-tests-ledger.py"
+            ledger = fixture / "scripts" / "verify" / "live-tests-ledger.py"
             env = {**os.environ, "PYTHONPATH": str(lib) + os.pathsep
                    + str(ROOT / "scripts/lib")}
             for before, after in cases:
@@ -245,13 +246,14 @@ class ReplayTierSourceIntegrityTest(unittest.TestCase):
             fixture = Path(temporary)
             lib = fixture / "scripts/lib"
             lib.mkdir(parents=True)
-            (fixture / "scripts/verify-replay-tier.sh").write_bytes(
-                (ROOT / "scripts/verify-replay-tier.sh").read_bytes())
+            (fixture / "scripts/verify").mkdir(parents=True, exist_ok=True)
+            (fixture / "scripts/verify/replay-tier.sh").write_bytes(
+                (ROOT / "scripts/verify/replay-tier.sh").read_bytes())
             (lib / "replay_tier_enrollment.py").write_bytes(
                 (ROOT / "scripts/lib/replay_tier_enrollment.py").read_bytes())
             (lib / "replay_tier_routes.py").write_text(changed)
-            ledger_source = (ROOT / "scripts/lib/verify-live-tests-ledger.py").read_text()
-            ledger = lib / "verify-live-tests-ledger.py"
+            ledger_source = (ROOT / "scripts/verify/live-tests-ledger.py").read_text()
+            ledger = fixture / "scripts" / "verify" / "live-tests-ledger.py"
             ledger.write_text(ledger_source.replace(
                 digest, hashlib.sha256(changed.encode()).hexdigest()))
             env = {**os.environ, "PYTHONPATH": str(lib) + os.pathsep

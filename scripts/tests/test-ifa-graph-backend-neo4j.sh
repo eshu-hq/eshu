@@ -16,7 +16,7 @@
 #   3. semantic_entity_containment asserts the canonical-ownership .nornicdb.json
 #      expected-edge sibling on Neo4j (and on a manual NornicDB run) and falls
 #      back to the base file only when the sibling is absent;
-#   4. scripts/lib/ifa_graph_backend.sh defaults to Neo4j, maps it to the neo4j
+#   4. scripts/lib/ifa/graph-backend.sh defaults to Neo4j, maps it to the neo4j
 #      service, database and compose file, still supports a manual nornicdb run,
 #      and rejects an unknown backend.
 #
@@ -26,21 +26,21 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
-# Files whose active lines must not name NornicDB. scripts/lib/ifa_graph_backend.sh
+# Files whose active lines must not name NornicDB. scripts/lib/ifa/graph-backend.sh
 # is excluded on purpose: it owns the manual nornicdb branch.
 watched=(
 	.github/workflows/ifa-proofs.yml
-	scripts/verify-ifa-determinism.sh
-	scripts/verify-ifa-dead-letter-matrix.sh
-	scripts/verify-ifa-fault-injection.sh
-	scripts/run-ifa-scheduled-proofs.sh
-	scripts/lib/ifa_determinism_common.sh
-	scripts/lib/ifa_determinism_lifecycle.sh
-	scripts/lib/ifa_fault_injection_driver.sh
-	scripts/lib/ifa_fault_injection_common.sh
-	scripts/lib/ifa_fault_injection_cells.sh
-	scripts/lib/ifa_repo_dependency_live.sh
-	scripts/lib/ifa_deployable_unit_live.sh
+	scripts/verify/ifa-determinism.sh
+	scripts/verify/ifa-dead-letter-matrix.sh
+	scripts/verify/ifa-fault-injection.sh
+	scripts/run/ifa-scheduled-proofs.sh
+	scripts/lib/ifa/determinism-common.sh
+	scripts/lib/ifa/determinism-lifecycle.sh
+	scripts/lib/ifa/fault-injection-driver.sh
+	scripts/lib/ifa/fault-injection-common.sh
+	scripts/lib/ifa/fault-injection-cells.sh
+	scripts/lib/ifa/repo-dependency-live.sh
+	scripts/lib/ifa/deployable-unit-live.sh
 )
 
 fail() {
@@ -90,8 +90,8 @@ check_tree() {
 			;;
 		esac
 	done
-	if ! rg --quiet --fixed-strings -- ': "${ESHU_GRAPH_BACKEND:=neo4j}"' "${root}/scripts/lib/ifa_graph_backend.sh" 2>/dev/null; then
-		echo "scripts/lib/ifa_graph_backend.sh: ESHU_GRAPH_BACKEND must default to neo4j"
+	if ! rg --quiet --fixed-strings -- ': "${ESHU_GRAPH_BACKEND:=neo4j}"' "${root}/scripts/lib/ifa/graph-backend.sh" 2>/dev/null; then
+		echo "scripts/lib/ifa/graph-backend.sh: ESHU_GRAPH_BACKEND must default to neo4j"
 		count=$((count + 1))
 	fi
 	[[ "${count}" -eq 0 ]]
@@ -101,15 +101,15 @@ check_tree() {
 check_backend_lib() {
 	local root="$1" out
 	out="$(env -u ESHU_GRAPH_BACKEND bash -c 'source "$1"; ifa_graph_backend_init; echo "$ESHU_GRAPH_BACKEND $IFA_GRAPH_SERVICE $IFA_GRAPH_DATABASE $IFA_GRAPH_COMPOSE_FILE"; ifa_graph_compose_file /x' _ \
-		"${root}/scripts/lib/ifa_graph_backend.sh" 2>&1)" || { echo "backend lib default run failed: ${out}"; return 1; }
+		"${root}/scripts/lib/ifa/graph-backend.sh" 2>&1)" || { echo "backend lib default run failed: ${out}"; return 1; }
 	[[ "${out}" == $'neo4j neo4j neo4j docker-compose.neo4j.yml\n/x/compose/docker-compose.neo4j.yml' ]] \
 		|| { echo "backend lib default is not the Neo4j profile: ${out}"; return 1; }
 	out="$(ESHU_GRAPH_BACKEND=nornicdb bash -c 'source "$1"; ifa_graph_backend_init; echo "$IFA_GRAPH_SERVICE $IFA_GRAPH_DATABASE $IFA_GRAPH_COMPOSE_FILE"' _ \
-		"${root}/scripts/lib/ifa_graph_backend.sh" 2>&1)" || { echo "backend lib nornicdb run failed: ${out}"; return 1; }
+		"${root}/scripts/lib/ifa/graph-backend.sh" 2>&1)" || { echo "backend lib nornicdb run failed: ${out}"; return 1; }
 	[[ "${out}" == 'nornicdb nornic docker-compose.yaml' ]] \
 		|| { echo "manual nornicdb profile drifted: ${out}"; return 1; }
 	if ESHU_GRAPH_BACKEND=memgraph bash -c 'source "$1"; ifa_graph_backend_init' _ \
-		"${root}/scripts/lib/ifa_graph_backend.sh" >/dev/null 2>&1; then
+		"${root}/scripts/lib/ifa/graph-backend.sh" >/dev/null 2>&1; then
 		echo "backend lib accepted the unsupported backend 'memgraph'"
 		return 1
 	fi
@@ -133,12 +133,12 @@ check_containment_selection() {
 		: >"${base%.json}.nornicdb.json"
 		want="${base%.json}.nornicdb.json"
 		got="$(ESHU_GRAPH_BACKEND="${backend}" bash -c 'source "$1"; ifa_semantic_entity_containment_assert x "$2" "$3"' _ \
-			"${root}/scripts/lib/ifa_direct_family_live.sh" "${work}/bin" "${base}" 2>&1 | tail -1)"
+			"${root}/scripts/lib/ifa/direct-family-live.sh" "${work}/bin" "${base}" 2>&1 | tail -1)"
 		[[ "${got}" == "${want}" ]] || { echo "containment fixture on ${backend}: asserted '${got}', want the .nornicdb.json sibling '${want}'"; rm -rf "${work}"; return 1; }
 	done
 	rm -f "${base%.json}.nornicdb.json"
 	got="$(ESHU_GRAPH_BACKEND=neo4j bash -c 'source "$1"; ifa_semantic_entity_containment_assert x "$2" "$3"' _ \
-		"${root}/scripts/lib/ifa_direct_family_live.sh" "${work}/bin" "${base}" 2>&1 | tail -1)"
+		"${root}/scripts/lib/ifa/direct-family-live.sh" "${work}/bin" "${base}" 2>&1 | tail -1)"
 	[[ "${got}" == "${base}" ]] || { echo "containment fixture without a sibling: asserted '${got}', want the base file '${base}'"; rm -rf "${work}"; return 1; }
 	rm -rf "${work}"
 	return 0
@@ -153,7 +153,7 @@ output="$(check_containment_selection "${repo_root}")" || fail "${output}"
 # --- RED: each check fails on a planted violation ---
 scratch="$(mktemp -d -t ifa-graph-backend-guard.XXXXXX)"
 trap 'rm -rf "${scratch}"' EXIT
-for file in "${watched[@]}" scripts/lib/ifa_graph_backend.sh scripts/lib/ifa_direct_family_live.sh; do
+for file in "${watched[@]}" scripts/lib/ifa/graph-backend.sh scripts/lib/ifa/direct-family-live.sh; do
 	mkdir -p "${scratch}/base/$(dirname "${file}")"
 	cp "${repo_root}/${file}" "${scratch}/base/${file}"
 done
@@ -180,12 +180,12 @@ plant workflow-backend-flipped .github/workflows/ifa-proofs.yml \
 	's/^  ESHU_GRAPH_BACKEND: neo4j$/  ESHU_GRAPH_BACKEND: nornicdb/' "top-level env must set"
 plant workflow-backend-removed .github/workflows/ifa-proofs.yml \
 	'/^  ESHU_GRAPH_BACKEND: neo4j$/d' "top-level env must set"
-plant script-service-hardcoded scripts/verify-ifa-determinism.sh \
-	's/-- up -d "${IFA_GRAPH_SERVICE}" postgres/-- up -d nornicdb postgres/' "verify-ifa-determinism.sh: active line names NornicDB"
-plant script-restart-hardcoded scripts/lib/ifa_fault_injection_common.sh \
-	's/-- restart "${IFA_GRAPH_SERVICE}"/-- restart nornicdb/' "ifa_fault_injection_common.sh: active line names NornicDB"
-plant scheduled-runner-image scripts/run-ifa-scheduled-proofs.sh \
-	's#^image="ghcr.io/eshu-hq/ci-neo4j-community@#image="ghcr.io/eshu-hq/nornicdb-amd64-cpu@#' "run-ifa-scheduled-proofs.sh: active line names NornicDB"
+plant script-service-hardcoded scripts/verify/ifa-determinism.sh \
+	's/-- up -d "${IFA_GRAPH_SERVICE}" postgres/-- up -d nornicdb postgres/' "scripts/verify/ifa-determinism.sh: active line names NornicDB"
+plant script-restart-hardcoded scripts/lib/ifa/fault-injection-common.sh \
+	's/-- restart "${IFA_GRAPH_SERVICE}"/-- restart nornicdb/' "scripts/lib/ifa/fault-injection-common.sh: active line names NornicDB"
+plant scheduled-runner-image scripts/run/ifa-scheduled-proofs.sh \
+	's#^image="ghcr.io/eshu-hq/ci-neo4j-community@#image="ghcr.io/eshu-hq/nornicdb-amd64-cpu@#' "scripts/run/ifa-scheduled-proofs.sh: active line names NornicDB"
 plant scheduled-workflow-name .github/workflows/ifa-proofs.yml \
 	's/vs Neo4j and PostgreSQL/vs NornicDB and PostgreSQL/' "ifa-proofs.yml: active line names NornicDB"
 plant workflow-logs-wrong-compose-file .github/workflows/ifa-proofs.yml \
@@ -194,16 +194,16 @@ plant workflow-down-wrong-compose-file .github/workflows/ifa-proofs.yml \
 	's#FAULT_COMPOSE_PROJECT\}" -f eshu-deploy/compose/docker-compose\.neo4j\.yml -- down#FAULT_COMPOSE_PROJECT}" -f eshu-deploy/compose/docker-compose.yaml -- down#' "names the NornicDB compose file docker-compose.yaml"
 plant workflow-compose-without-file .github/workflows/ifa-proofs.yml \
 	's#\(DEADLETTER_MATRIX_COMPOSE_PROJECT\}"\) -f eshu-deploy/compose/docker-compose\.neo4j\.yml#\1#' "does not name docker-compose.neo4j.yml"
-plant script-compose-file-nornic scripts/lib/ifa_fault_injection_common.sh \
+plant script-compose-file-nornic scripts/lib/ifa/fault-injection-common.sh \
 	's#^\(.*\)bash scripts/ci/compose.sh#\1docker-compose.yaml bash scripts/ci/compose.sh#' "names the NornicDB compose file docker-compose.yaml"
-plant lib-default-flipped scripts/lib/ifa_graph_backend.sh \
+plant lib-default-flipped scripts/lib/ifa/graph-backend.sh \
 	's/ESHU_GRAPH_BACKEND:=neo4j/ESHU_GRAPH_BACKEND:=nornicdb/' "must default to neo4j"
 
 # The commented explanation of the retired variant must stay allowed, so a
 # comment that names NornicDB is not a violation.
 mkdir -p "${scratch}/comment"
 cp -R "${scratch}/base/." "${scratch}/comment/"
-printf '# NornicDB was retired from this gate by owner order 2026-11-05.\n' >>"${scratch}/comment/scripts/verify-ifa-determinism.sh"
+printf '# NornicDB was retired from this gate by owner order 2026-11-05.\n' >>"${scratch}/comment/scripts/verify/ifa-determinism.sh"
 output="$(check_tree "${scratch}/comment")" || fail "a comment naming NornicDB was flagged: ${output}"
 
 # check_containment_selection RED: the pre-fix selection (sibling only on a
@@ -211,8 +211,8 @@ output="$(check_tree "${scratch}/comment")" || fail "a comment naming NornicDB w
 mkdir -p "${scratch}/selection-nornic-only"
 cp -R "${scratch}/base/." "${scratch}/selection-nornic-only/"
 sed -i.bak -e 's/^\tif \[\[ -f "${expected_edges%.json}.nornicdb.json" \]\]; then$/\tif [[ "${ESHU_GRAPH_BACKEND:-}" == "nornicdb" \&\& -f "${expected_edges%.json}.nornicdb.json" ]]; then/' \
-	"${scratch}/selection-nornic-only/scripts/lib/ifa_direct_family_live.sh"
-if cmp -s "${scratch}/base/scripts/lib/ifa_direct_family_live.sh" "${scratch}/selection-nornic-only/scripts/lib/ifa_direct_family_live.sh"; then
+	"${scratch}/selection-nornic-only/scripts/lib/ifa/direct-family-live.sh"
+if cmp -s "${scratch}/base/scripts/lib/ifa/direct-family-live.sh" "${scratch}/selection-nornic-only/scripts/lib/ifa/direct-family-live.sh"; then
 	fail "RED case selection-nornic-only: the mutation changed nothing (stale guard)"
 fi
 if output="$(check_containment_selection "${scratch}/selection-nornic-only")"; then
@@ -223,14 +223,14 @@ fi
 # check_backend_lib RED: a default flipped to nornicdb and a lib that accepts anything.
 mkdir -p "${scratch}/lib-default"
 cp -R "${scratch}/base/." "${scratch}/lib-default/"
-sed -i.bak -e 's/ESHU_GRAPH_BACKEND:=neo4j/ESHU_GRAPH_BACKEND:=nornicdb/' "${scratch}/lib-default/scripts/lib/ifa_graph_backend.sh"
+sed -i.bak -e 's/ESHU_GRAPH_BACKEND:=neo4j/ESHU_GRAPH_BACKEND:=nornicdb/' "${scratch}/lib-default/scripts/lib/ifa/graph-backend.sh"
 if check_backend_lib "${scratch}/lib-default" >/dev/null; then
 	fail "RED case lib-default: check_backend_lib passed a nornicdb default"
 fi
 mkdir -p "${scratch}/lib-lenient"
 cp -R "${scratch}/base/." "${scratch}/lib-lenient/"
-sed -i.bak -e 's/^\t\treturn 1$/\t\treturn 0/' "${scratch}/lib-lenient/scripts/lib/ifa_graph_backend.sh"
-if cmp -s "${scratch}/base/scripts/lib/ifa_graph_backend.sh" "${scratch}/lib-lenient/scripts/lib/ifa_graph_backend.sh"; then
+sed -i.bak -e 's/^\t\treturn 1$/\t\treturn 0/' "${scratch}/lib-lenient/scripts/lib/ifa/graph-backend.sh"
+if cmp -s "${scratch}/base/scripts/lib/ifa/graph-backend.sh" "${scratch}/lib-lenient/scripts/lib/ifa/graph-backend.sh"; then
 	fail "RED case lib-lenient: the mutation changed nothing (stale guard)"
 fi
 if check_backend_lib "${scratch}/lib-lenient" >/dev/null; then

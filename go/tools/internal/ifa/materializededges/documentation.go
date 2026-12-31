@@ -27,7 +27,7 @@ import (
 // Same split the SQL and code-call families use, and for the same reason.
 //
 // This is the SAME file the live gate scripts pass to `eshu-ifa assert-edges`
-// (scripts/lib/ifa_documentation_live.sh), in the shared ExpectedEdge
+// (scripts/lib/ifa/documentation-live.sh), in the shared ExpectedEdge
 // {relationship_type, source_entity_id, target_entity_id} shape LoadExpectedEdges
 // reads -- not a family-specific schema. A prior version of this file used its
 // own 3-field {section_uid, target_entity_id, target_kind} schema pointed at a

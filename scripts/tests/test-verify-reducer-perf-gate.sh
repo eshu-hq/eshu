@@ -12,8 +12,8 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-script="${repo_root}/scripts/verify-reducer-perf-gate.sh"
-refresh="${repo_root}/scripts/refresh-reducer-handler-budgets.sh"
+script="${repo_root}/scripts/verify/reducer-perf-gate.sh"
+refresh="${repo_root}/scripts/generate/refresh-reducer-handler-budgets.sh"
 budgets="${repo_root}/testdata/benchmarks/reducer-handler-budgets.txt"
 workflow="${repo_root}/.github/workflows/bench.yml"
 
@@ -63,7 +63,7 @@ rg -q "BenchmarkValueFlowFixpoint" "${budgets}"; check "budgets cover a value-fl
 
 # --- Workflow wiring ----------------------------------------------------------
 [[ -f "${workflow}" ]]; check "bench.yml exists" $?
-rg -q "verify-reducer-perf-gate.sh" "${workflow}"; check "bench.yml runs the reducer perf gate" $?
+rg -q "scripts/verify/reducer-perf-gate.sh" "${workflow}"; check "bench.yml runs the reducer perf gate" $?
 rg -q "test-verify-reducer-perf-gate.sh" "${workflow}"; check "bench.yml runs this mirror" $?
 rg -q "REDUCER_PERF_ENFORCE" "${workflow}"; check "bench.yml sets the enforce toggle" $?
 rg -q "pull_request" "${workflow}"; check "bench.yml triggers on pull_request" $?

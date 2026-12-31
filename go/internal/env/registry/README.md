@@ -64,7 +64,7 @@ cover.
    split config file, add that file to `coreScanFiles` so the coverage test
    protects it.
 2. Regenerate the reference doc:
-   `bash scripts/generate-env-registry-doc.sh`.
+   `bash scripts/generate/env-registry-doc.sh`.
 3. Run `go test ./internal/env/registry -count=1`. If you added a variable read
    in a `coreScanFiles` file, the coverage test enforces it is declared.
 
@@ -77,7 +77,7 @@ fails if a rendered page still carries one, so write descriptions that read
 correctly once the reference is removed.
 
 The checked-in reference is also guarded by
-`bash scripts/verify-env-registry-doc.sh` and its hermetic mirror
+`bash scripts/verify/env-registry-doc.sh` and its hermetic mirror
 `bash scripts/tests/test-generate-env-registry-doc.sh`. The verifier fails when
 `docs/public/reference/env-registry.md` or any page under
 `docs/public/reference/env-registry/` is manually edited, missing, stale

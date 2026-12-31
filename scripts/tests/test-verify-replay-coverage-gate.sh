@@ -8,7 +8,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-script="${repo_root}/scripts/verify-replay-coverage-gate.sh"
+script="${repo_root}/scripts/verify/replay-coverage-gate.sh"
 workflow="${repo_root}/.github/workflows/replay.yml"
 pr_inventory="${repo_root}/specs/ci/pr-workflows.d/replay.yml"
 manifest="${repo_root}/specs/replay-coverage-manifest.v1.yaml"
@@ -32,7 +32,7 @@ restore_routing_backup() {
 	rm -rf "${routing_scratch}" "${routing_backup}" "${dashboard_backup}"
 }
 trap 'rm -f "${ci_gates}"; restore_routing_backup' EXIT
-. "${repo_root}/scripts/lib/ci-gates-resolved-fixtures.sh"
+. "${repo_root}/scripts/lib/common/ci-gates-resolved-fixtures.sh"
 ci_gates_flat_view "${repo_root}/specs/ci-gates.v1.yaml" "${ci_gates}" "${repo_root}"
 
 fail() {
@@ -236,8 +236,8 @@ rg --fixed-strings --line-regexp --quiet -- '- file: replay.yml' "${pr_inventory
 rg --fixed-strings --line-regexp --quiet -- '  synchronize: true' "${pr_inventory}" || fail "PR inventory omits synchronize"
 require "workflow callable event" "workflow_call:" "${workflow}"
 require "trusted central caller" "uses: ./.github/workflows/replay.yml" "${repo_root}/.github/workflows/test.yml"
-require "workflow runs verifier" "scripts/verify-replay-coverage-gate.sh" "${workflow}"
-require "workflow runs blocking gate" "verify-replay-coverage-gate.sh --blocking" "${workflow}"
+require "workflow runs verifier" "scripts/verify/replay-coverage-gate.sh" "${workflow}"
+require "workflow runs blocking gate" "replay-coverage-gate.sh --blocking" "${workflow}"
 require "workflow uploads report via retry wrapper" "retry-upload-artifact" "${workflow}"
 require "workflow report name" "replay-coverage-report" "${workflow}"
 require "workflow drift guard step" "Fail on committed replay artifact drift" "${workflow}"
@@ -341,7 +341,7 @@ rm -f "${seeded_workflow}"
 # gate selection, so it must fail on the same replay coverage gaps CI rejects.
 [[ -f "${ci_gates}" ]] || fail "missing ${ci_gates}"
 require "ci registry replay gate" "id: replay-coverage-gate" "${ci_gates}"
-require "ci registry blocking command" 'command: "bash scripts/verify-replay-coverage-gate.sh --blocking"' "${ci_gates}"
+require "ci registry blocking command" 'command: "bash scripts/verify/replay-coverage-gate.sh --blocking"' "${ci_gates}"
 rg --pcre2 --quiet -- '^  - id: golden-corpus-gate-neo4j\s*$' "${ci_gates}" ||
 	fail "missing ci registry known golden proof gate: id: golden-corpus-gate-neo4j"
 require "ci registry known parser fixture proof gate" "id: parserfixture-tests" "${ci_gates}"

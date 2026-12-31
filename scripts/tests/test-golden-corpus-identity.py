@@ -14,7 +14,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-HELPER = ROOT / "scripts/lib/golden-corpus-container-image-demotion.sh"
+HELPER = ROOT / "scripts/lib/golden/corpus-container-image-demotion.sh"
 PROOFS = (
     ("github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity",
      "TestContainerImageIdentitySupportWriterRetiresPromotedDecisionOnDemotionLive"),
@@ -144,7 +144,7 @@ def ledger_result(text: str) -> subprocess.CompletedProcess[str]:
         path = Path(directory) / "ledger.yaml"
         path.write_text(text, encoding="utf-8")
         return subprocess.run(
-            ["bash", str(ROOT / "scripts/verify-live-tests-ledger.sh")],
+            ["bash", str(ROOT / "scripts/verify/live-tests-ledger.sh")],
             env={**os.environ, "REPO_ROOT": str(ROOT), "LEDGER_PATH": str(path)},
             capture_output=True, text=True, check=False,
         )
@@ -200,8 +200,8 @@ class SourceGuardTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             relatives = list(mapping) + [
-                "scripts/verify-golden-corpus-gate.sh",
-                "scripts/lib/golden-corpus-container-image-demotion.sh",
+                "scripts/verify/golden-corpus-gate.sh",
+                "scripts/lib/golden/corpus-container-image-demotion.sh",
             ]
             for relative in relatives:
                 destination = root / relative
@@ -218,7 +218,7 @@ class SourceGuardTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         verify_inventory(root)
                 path.write_text(before)
-                driver = root / "scripts/verify-golden-corpus-gate.sh"
+                driver = root / "scripts/verify/golden-corpus-gate.sh"
                 before = driver.read_text()
                 for replacement in ("# " + function, "if false; then " + function + "; fi",
                                     function + " || true", "", function + "\n" + function):
@@ -227,7 +227,7 @@ class SourceGuardTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         verify_inventory(root)
                 driver.write_text(before)
-            helper = root / "scripts/lib/golden-corpus-container-image-demotion.sh"
+            helper = root / "scripts/lib/golden/corpus-container-image-demotion.sh"
             before = helper.read_text()
             helper.write_text(before.replace(
                 '\tgolden_corpus_exact_test_passed "${proof_json}" "${test_name}" ||',
@@ -257,8 +257,8 @@ class RouteGuardTest(unittest.TestCase):
                 before.replace("  workflow_dispatch:\n", "", 1),
                 before.replace("  corpus-gate:\n", "  corpus-gate:\n    if: false\n"),
                 before.replace("  static-mirror:\n", "  static-mirror:\n    continue-on-error: true\n"),
-                before.replace("        run: bash scripts/verify-golden-corpus-gate.sh",
-                               "        run: bash scripts/verify-golden-corpus-gate.sh || true"),
+                before.replace("        run: bash scripts/verify/golden-corpus-gate.sh",
+                               "        run: bash scripts/verify/golden-corpus-gate.sh || true"),
                 before.replace("        run: bash scripts/tests/test-verify-golden-corpus-gate.sh",
                                "        run: true"),
             ]

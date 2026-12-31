@@ -82,7 +82,7 @@ class ReplayTierEnrollmentTest(unittest.TestCase):
 
     def test_runner_verifier_must_be_active(self) -> None:
         inventory = json.loads(INVENTORY.read_text(encoding="utf-8"))
-        runner = (ROOT / "scripts/verify-replay-tier.sh").read_text()
+        runner = (ROOT / "scripts/verify/replay-tier.sh").read_text()
         verify_runner(runner, inventory["selector"])
         for changed in (
             runner.replace(
@@ -244,7 +244,7 @@ class ReplayTierEnrollmentTest(unittest.TestCase):
             "backend step disabled": disabled_step(backend),
             "contract step disabled": disabled_step(contract),
             "backend command no-op": workflow_source.replace(
-                "run: bash scripts/verify-replay-tier.sh", "run: true", 1),
+                "run: bash scripts/verify/replay-tier.sh", "run: true", 1),
             "contract command no-op": workflow_source.replace(
                 "run: bash scripts/tests/test-verify-replay-tier.sh", "run: true", 1),
             "backend error ignored": workflow_source.replace(
@@ -343,7 +343,7 @@ class ReplayTierEnrollmentTest(unittest.TestCase):
             fixture = Path(temporary)
             copy_route_sources(fixture)
             for name in (*inventory["files"],
-                         "scripts/verify-replay-tier.sh",
+                         "scripts/verify/replay-tier.sh",
                          "scripts/lib/replay_tier_enrollment.py",
                          "scripts/lib/replay_tier_routes.py",
                          "scripts/lib/replay_tier_routes_templates.py"):
@@ -359,7 +359,7 @@ class ReplayTierEnrollmentTest(unittest.TestCase):
                 verify_inventory(fixture, inventory)
             shutil.copy2(ROOT / ".github/workflows/replay.yml", workflow)
             subjects = {
-                "scripts/verify-replay-tier.sh": (
+                "scripts/verify/replay-tier.sh": (
                     "\npython3 scripts/lib/replay_tier_enrollment.py --root",
                     "\nexit 0\npython3 scripts/lib/replay_tier_enrollment.py --root"),
                 "scripts/lib/replay_tier_enrollment.py": (
@@ -392,16 +392,16 @@ class ReplayTierEnrollmentTest(unittest.TestCase):
             ("specs/ci/gates.d/gates-09.yaml",
              '      - "scripts/tests/test-replay-tier-source-integrity.py"\n', ""),
             (".github/workflows/live-backend-tests.yml",
-             "        run: bash scripts/verify-live-tests-ledger.sh",
+             "        run: bash scripts/verify/live-tests-ledger.sh",
              "        run: true"),
             (".github/workflows/live-backend-tests.yml",
-             "        run: bash scripts/verify-live-tests-ledger.sh",
+             "        run: bash scripts/verify/live-tests-ledger.sh",
              "        continue-on-error: true\n"
-             "        run: bash scripts/verify-live-tests-ledger.sh"),
+             "        run: bash scripts/verify/live-tests-ledger.sh"),
             (".github/workflows/live-backend-tests.yml",
              "  static-mirror:\n", "  static-mirror:\n    if: false\n"),
             ("specs/ci/gates.d/gates-09.yaml",
-             '      command: "bash scripts/verify-live-tests-ledger.sh"',
+             '      command: "bash scripts/verify/live-tests-ledger.sh"',
              '      command: "true"'),
             ("specs/ci/gates.d/gates-09.yaml",
              "    blocking: true", "    blocking: false"),

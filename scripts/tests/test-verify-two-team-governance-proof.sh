@@ -7,10 +7,10 @@ set -euo pipefail
 # repository, an open cross-scope selector, an API/MCP parity mismatch, an open
 # unauthenticated read, and leaked registry token-hash material. This runs
 # locally with no Compose stack; the live run that produces real artifacts
-# (scripts/run-two-team-governance-proof.sh) is the operator/CI gate.
+# (scripts/run/two-team-governance-proof.sh) is the operator/CI gate.
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-two-team-governance-proof.sh"
+verifier="${repo_root}/scripts/verify/two-team-governance-proof.sh"
 fixtures="${repo_root}/tests/fixtures/governance_two_team_proof"
 
 die() {

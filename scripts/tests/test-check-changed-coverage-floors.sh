@@ -6,7 +6,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 glue="${repo_root}/scripts/ci/check-changed-coverage-floors.sh"
-verifier="${repo_root}/scripts/verify-coverage-floors.sh"
+verifier="${repo_root}/scripts/verify/coverage-floors.sh"
 
 tmp_root="$(mktemp -d)"
 trap 'rm -rf "${tmp_root}"' EXIT
@@ -38,7 +38,7 @@ chmod +x "${stub_bin}/go"
 # Fixture repo: module example.com/go, packages alpha (floor 80) and gated.
 make_repo() {
 	local dir="$1"
-	mkdir -p "${dir}/go/alpha" "${dir}/go/gated" "${dir}/specs" "${dir}/scripts/lib"
+	mkdir -p "${dir}/go/alpha" "${dir}/go/gated" "${dir}/specs" "${dir}/scripts/verify" "${dir}/scripts/lib/common"
 	printf 'module example.com/go\n\ngo 1.24\n' >"${dir}/go/go.mod"
 	printf 'package alpha\n' >"${dir}/go/alpha/a.go"
 	printf 'package gated\n' >"${dir}/go/gated/g.go"
@@ -50,9 +50,9 @@ env_gated:
 packages:
   example.com/go/alpha: 80
 YAML
-	cp "${verifier}" "${dir}/scripts/verify-coverage-floors.sh"
-	cp "${repo_root}/scripts/lib/gate-fix-hint.sh" "${dir}/scripts/lib/gate-fix-hint.sh"
-	chmod +x "${dir}/scripts/verify-coverage-floors.sh"
+	cp "${verifier}" "${dir}/scripts/verify/coverage-floors.sh"
+	cp "${repo_root}/scripts/lib/common/gate-fix-hint.sh" "${dir}/scripts/lib/common/gate-fix-hint.sh"
+	chmod +x "${dir}/scripts/verify/coverage-floors.sh"
 	git -C "${dir}" init -b main >/dev/null 2>&1
 	git -C "${dir}" -c user.email=t@t -c user.name=t add -A
 	git -C "${dir}" -c user.email=t@t -c user.name=t commit -qm base
@@ -67,7 +67,7 @@ run_glue() {
 		PATH="${stub_bin}:${PATH}" \
 			GO_STUB_ARGS="${tmp_root}/go-args.txt" \
 			GO_STUB_MODE="${GO_STUB_MODE:-pass}" \
-			ESHU_FLOORS_VERIFIER="${repo}/scripts/verify-coverage-floors.sh" \
+			ESHU_FLOORS_VERIFIER="${repo}/scripts/verify/coverage-floors.sh" \
 			"$@" >"${tmp_root}/glue.log" 2>&1
 	)
 }
@@ -150,7 +150,7 @@ status=0
 	PATH="${stub_bin}:${PATH}" \
 		GO_STUB_ARGS="${tmp_root}/go-args.txt" \
 		GO_STUB_MODE=pass \
-		ESHU_FLOORS_VERIFIER="${repo5}/scripts/verify-coverage-floors.sh" \
+		ESHU_FLOORS_VERIFIER="${repo5}/scripts/verify/coverage-floors.sh" \
 		env -u GITHUB_BASE_REF "${glue}" >"${tmp_root}/glue.log" 2>&1
 ) || status=$?
 if [[ "${status}" -eq 0 ]]; then

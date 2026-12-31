@@ -9,7 +9,7 @@
 // # Why this exists
 //
 // Two earlier gates already cover naming.md rules 2 and 3 mechanically:
-// scripts/verify-filename-stutter.sh (a file repeating its directory name, a
+// scripts/verify/filename-stutter.sh (a file repeating its directory name, a
 // directory repeating its parent's name) and go/tools/internal/devcmd/dirgate's
 // naming check (a file that belongs in a sibling subpackage). Neither
 // catches a brand-new directory whose OWN name is a glued compound
@@ -69,7 +69,7 @@
 // # Exemptions
 //
 // A glued name the owner has deliberately approved is recorded in
-// scripts/lib/naming-glue-exempt.tsv (one row per directory: repo-relative
+// scripts/lib/common/naming-glue-exempt.tsv (one row per directory: repo-relative
 // path, reason, approver or issue) instead of argued with on every commit.
 // The bar for a row is an owner decision on the cited issue: nesting the
 // compound per rule 3 must lose to another naming rule at the call site,

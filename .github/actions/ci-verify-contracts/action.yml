@@ -15,7 +15,7 @@ runs:
       shell: bash
       run: |
         scripts/tests/test-verify-codeql-setup.sh
-        scripts/verify-codeql-setup.sh
+        scripts/verify/codeql-setup.sh
     - name: Verify security-scan tee-status helper
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
@@ -32,49 +32,49 @@ runs:
       shell: bash
       run: |
         scripts/tests/test-verify-performance-evidence.sh
-        scripts/verify-performance-evidence.sh
+        scripts/verify/performance-evidence.sh
     - name: Verify scale corpus suite
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
       run: |
         scripts/tests/test-verify-scale-corpus-suite.sh
-        scripts/verify-scale-corpus-suite.sh
+        scripts/verify/scale-corpus-suite.sh
     - name: Verify scale benchmark artifact
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
       run: |
         scripts/tests/test-verify-scale-benchmark-artifact.sh
-        scripts/verify-scale-benchmark-artifact.sh
+        scripts/verify/scale-benchmark-artifact.sh
     - name: Verify capability budget proof
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
       run: |
         scripts/tests/test-verify-capability-budget-proof.sh
-        scripts/verify-capability-budget-proof.sh
+        scripts/verify/capability-budget-proof.sh
     - name: Verify package docs
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
       run: |
         scripts/tests/test-verify-package-docs.sh
-        scripts/verify-package-docs.sh
+        scripts/verify/package-docs.sh
     - name: Verify shipped migration immutability
       if: ${{ inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'migration-immutability') }}
       shell: bash
       run: |
         scripts/tests/test-verify-migration-immutability.sh
-        scripts/verify-migration-immutability.sh
+        scripts/verify/migration-immutability.sh
     - name: Verify Go license headers
       if: ${{ inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'license-header') }}
       shell: bash
       run: |
         scripts/tests/test-verify-license-header.sh
-        scripts/verify-license-header.sh
+        scripts/verify/license-header.sh
     - name: Verify generated collector entrypoints
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
       run: |
         scripts/tests/test-verify-collector-entrypoints-generated.sh
-        scripts/verify-collector-entrypoints-generated.sh
+        scripts/verify/collector-entrypoints-generated.sh
     - name: Verify rules of the removed AGENTS.md files
       if: ${{ inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'agents-invariants') }}
       shell: bash
@@ -86,12 +86,12 @@ runs:
     - name: Verify the removed AGENTS.md audit ledger
       if: ${{ github.event_name == 'pull_request' && contains(fromJSON(inputs.gates || '[]'), 'agents-invariants-ledger') }}
       shell: bash
-      run: python3 scripts/audit-agents-invariants.py --check
+      run: python3 scripts/verify/audit-agents-invariants.py --check
     - name: Verify vulnerability parity fixtures
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
-      run: scripts/verify_vulnerability_parity_fixtures.sh
+      run: scripts/verify/vulnerability-parity-fixtures.sh
     - name: Verify accuracy golden gate
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
-      run: scripts/verify_accuracy_golden_gate.sh
+      run: scripts/verify/accuracy-golden-gate.sh

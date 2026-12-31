@@ -67,7 +67,7 @@ func reportWorkResults(w io.Writer, results []RouteLatency, budgets RouteWorkBud
 		if unnamed := unnamedWorkBreaches(breaches, budgets); len(unnamed) > 0 {
 			_, _ = fmt.Fprintf(w, "  %d of these routes have no named work budget and are held to the tight default row (%s). "+
 				"If the reads are legitimate, name the route in testdata/benchmarks/read-api-route-budgets.txt, run the gate on GREEN "+
-				"with -work-report, then re-render the table: bash scripts/refresh-read-api-work-budgets.sh "+
+				"with -work-report, then re-render the table: bash scripts/generate/refresh-read-api-work-budgets.sh "+
 				"--out testdata/benchmarks/read-api-route-work-budgets.txt REPORT.json...\n",
 				len(unnamed), strings.Join(unnamed, ", "))
 		}

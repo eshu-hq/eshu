@@ -86,7 +86,7 @@ rows fail before any command runs. The resolved core order must begin with
 `go-fmt`, then `go-lint`; an unsafe order also fails before dispatch. The
 documentation-only fast lane omits this mode and retains its explicit skip report.
 
-For `bash scripts/verify-*.sh` commands, `run` resolves a bash >= 4.4 binary
+For `bash scripts/verify/*.sh` commands, `run` resolves a bash >= 4.4 binary
 (PATH, `/opt/homebrew/bin/bash`, `/usr/local/bin/bash`) and prepends its
 directory to the subprocess `PATH` so macOS system bash 3.2 does not
 false-fail scripts using `declare -A`;
@@ -356,7 +356,7 @@ ci-gates validate \
 
 Checks that every script (`command` and `test_command`) and workflow file
 referenced by the registry exists on disk. Exits non-zero and prints each broken
-reference. Used by `scripts/verify-ci-gates-registry.sh`.
+reference. Used by `scripts/verify/ci-gates-registry.sh`.
 
 It also runs `DescriptionCheck`:
 every gate must declare a `layer` and a one-line `purpose` of at most 160
@@ -399,7 +399,7 @@ There is one heading per
 non-empty layer, carrying the question that layer answers, and one bullet per
 gate with its id, blocking status and `purpose`. Gates without a layer are
 listed last under "Unlabeled", so a missing label shows up instead of being
-dropped. `scripts/generate-ci-gates-doc.sh` calls this subcommand, so the layer
+dropped. `scripts/generate/ci-gates-doc.sh` calls this subcommand, so the layer
 questions are defined once, in `internal/cigates`. It reads the registry only
 and changes nothing.
 
@@ -432,7 +432,7 @@ Runs the read-only, fail-closed eight-arm pre-merge check; see
 | --- | --- |
 | `scripts/dev/select-gates.sh` | `select` subcommand wrapper |
 | `scripts/dev/run-selected-gates.sh` | `run` subcommand wrapper |
-| `scripts/verify-ci-gates-registry.sh` | `validate` subcommand wrapper (CI integrity gate) |
+| `scripts/verify/ci-gates-registry.sh` | `validate` subcommand wrapper (CI integrity gate) |
 
 ## Ownership boundary
 

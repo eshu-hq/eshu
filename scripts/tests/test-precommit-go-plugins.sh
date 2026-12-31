@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Companion test for scripts/lib/precommit-go-plugins.sh (custom golangci-lint
+# Companion test for scripts/lib/common/precommit-go-plugins.sh (custom golangci-lint
 # plugin build+cache, #12384): pins plugin_gotoolchain's contract — a usable
 # `go` reports the toolchain release it built the host binary with, and an
 # unparseable `go version` line is rejected through die() instead of seeding
@@ -7,7 +7,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-lib="${repo_root}/scripts/lib/precommit-go-plugins.sh"
+lib="${repo_root}/scripts/lib/common/precommit-go-plugins.sh"
 
 fail() {
 	echo "test-precommit-go-plugins: FAIL: $*" >&2

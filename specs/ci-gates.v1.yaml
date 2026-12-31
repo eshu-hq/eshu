@@ -1,7 +1,7 @@
 # CI gate registry — single source of truth mapping changed paths to local/CI gates.
 # Version: v1
 # See docs/public/reference/local-testing.md for usage.
-# Managed by: scripts/verify-ci-gates-registry.sh (validate)
+# Managed by: scripts/verify/ci-gates-registry.sh (validate)
 #             scripts/dev/select-gates.sh (select)
 #             scripts/dev/run-selected-gates.sh (run)
 

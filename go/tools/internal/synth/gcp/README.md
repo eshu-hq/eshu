@@ -107,7 +107,7 @@ marshal -> `replay.Canonicalize` -> `cassette.ParseAndValidate` sequence
 `Generate` applies to its own single-scope output.
 
 Why this exists: the Ifá P3 determinism matrix
-(`scripts/verify-ifa-determinism.sh`) drives a cassette through
+(`scripts/verify/ifa-determinism.sh`) drives a cassette through
 `ifa drive -workers N` for N in {1, 2, 4}, but the recorded demo-org cassette
 (`testdata/cassettes/gcpcloud/supply-chain-demo.json`) has exactly one scope
 and one generation — `concurrentreplay.Driver` has exactly one work unit for
@@ -137,7 +137,7 @@ same order and produces byte-identical merged output
 
 `go/cmd/ifa`'s `ifa synth-cassette -seed -projects -resources -out` verb
 (`go/tools/cmd/ifa/synth_cassette.go`) is the CLI wrapper
-`scripts/verify-ifa-determinism.sh` calls to generate a scratch multi-scope
+`scripts/verify/ifa-determinism.sh` calls to generate a scratch multi-scope
 cassette per matrix run; no synth-cassette output is ever checked into
 `testdata/`.
 

@@ -8,8 +8,8 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-script="${repo_root}/scripts/verify-bench-regression.sh"
-refresh="${repo_root}/scripts/refresh-bench-baseline.sh"
+script="${repo_root}/scripts/verify/bench-regression.sh"
+refresh="${repo_root}/scripts/generate/refresh-bench-baseline.sh"
 workflow="${repo_root}/.github/workflows/bench.yml"
 weekly="${repo_root}/.github/workflows/maintenance-scheduled.yml"
 
@@ -30,7 +30,7 @@ rg -q "benchstat" "${script}"; check "gate uses benchstat" $?
 rg -q -- "-format csv" "${script}"; check "gate parses benchstat csv" $?
 rg -q "BENCH_REGRESSION_ENFORCE" "${script}"; check "gate has enforce toggle" $?
 # Clean-filter lib: keeps app log output out of the benchstat input.
-clean_lib="${repo_root}/scripts/lib/benchstat-clean.sh"
+clean_lib="${repo_root}/scripts/lib/common/benchstat-clean.sh"
 [[ -f "${clean_lib}" ]]; check "benchstat-clean lib exists" $?
 bash -n "${clean_lib}"; check "benchstat-clean lib syntax" $?
 rg -q "benchstat_clean_filter" "${script}"; check "gate filters generated current via the lib" $?
@@ -44,7 +44,7 @@ fi
 
 # Workflow wiring: PR regression job + weekly refresh schedule.
 [[ -f "${workflow}" ]]; check "bench.yml exists" $?
-rg -q "verify-bench-regression.sh" "${workflow}"; check "bench.yml runs the regression gate" $?
+rg -q "scripts/verify/bench-regression.sh" "${workflow}"; check "bench.yml runs the regression gate" $?
 if rg -q "BENCH_COUNT: 1" "${workflow}"; then
 	check "bench regression workflow uses the bounded one-pass sample" 0
 else

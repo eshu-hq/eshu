@@ -25,7 +25,7 @@ unset fixture_inventory_dupes fixture_inventory_entry fixture_inventory_dir
 # citation pointing at the file that actually defines it after the #13256 move
 # from collector/terraformstate to internal/tfstate.
 grep -Fq 'go/internal/tfstate/backend_config_local.go' \
-	"${repo_root}/scripts/lib/golden-corpus-local-backend.sh" ||
+	"${repo_root}/scripts/lib/golden/corpus-local-backend.sh" ||
 	fail "golden-corpus-local-backend.sh must cite go/internal/tfstate/backend_config_local.go"
 [[ -f "${repo_root}/go/internal/tfstate/backend_config_local.go" ]] ||
 	fail "go/internal/tfstate/backend_config_local.go cited by golden-corpus-local-backend.sh does not exist"

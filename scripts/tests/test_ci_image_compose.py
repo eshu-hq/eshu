@@ -232,7 +232,7 @@ class CiImageEntrypointTest(unittest.TestCase):
     def test_corpus_sources_its_ci_overlay_helper(self) -> None:
         """The real startup statement resolves a committed, executable helper."""
         root = SCRIPT.parents[2]
-        gate = root / "scripts/verify-golden-corpus-gate.sh"
+        gate = root / "scripts/verify/golden-corpus-gate.sh"
         calls = [line for line in gate.read_text(encoding="utf-8").splitlines()
                  if line.startswith('. "${repo_root}/scripts/lib/')
                  and "golden_corpus_preflight_ci_overlay" in line]

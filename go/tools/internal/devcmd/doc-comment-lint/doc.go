@@ -25,6 +25,6 @@
 // var spec; a group doc comment on a const or var block is checked once.
 //
 // Exit codes: 0 clean, 1 at least one placeholder, 2 usage or git error.
-// scripts/verify-exported-doc-comments.sh runs it beside revive, and
+// scripts/verify/exported-doc-comments.sh runs it beside revive, and
 // scripts/tests/test-exported-doc-comments.sh holds the seeded RED/GREEN proof.
 package main

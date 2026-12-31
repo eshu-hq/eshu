@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 # #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
 # bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
-# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/cgo-cflags.sh.
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/common/cgo-cflags.sh.
 # #12576: Read-only PR reusable workflow called by test.yml with zero write
 # scopes. Publication, signing, attestations, cache-to exports, and mirror jobs
 # live exclusively in docker-publish.yml (non-PR events only).
@@ -77,7 +77,7 @@ jobs:
         run: bash scripts/tests/test-verify-apk-floors.sh
       - name: Verify apk floors against the Alpine repository
         if: ${{ env.LANE_APPLIES == 'true' }}
-        run: bash scripts/verify-apk-floors.sh
+        run: bash scripts/verify/apk-floors.sh
   verify-scanner-digest-pins:
     needs: [changes]
     if: ${{ github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'verify-scanner-digest-pins') && needs.changes.outputs.scannerpins == 'true' }}
@@ -109,7 +109,7 @@ jobs:
         env:
           CRANE_BIN: ${{ runner.temp }}/crane
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/verify-scanner-digest-pins.sh
+        run: bash scripts/verify/scanner-digest-pins.sh
   build-image:
     needs: [changes]
     if: ${{ github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'build-image') && needs.changes.outputs.image == 'true' }}
@@ -206,7 +206,7 @@ jobs:
         run: bash scripts/tests/test-verify-runtime-image-tools.sh
       - name: Verify runtime image ships required tools
         if: ${{ env.LANE_APPLIES == 'true' }}
-        run: bash scripts/verify-runtime-image-tools.sh /tmp/out1
+        run: bash scripts/verify/runtime-image-tools.sh /tmp/out1
       - name: Build image (second, no cache)
         if: ${{ env.LANE_APPLIES == 'true' }}
         run: |

@@ -15,7 +15,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-migration-immutability.sh"
+verifier="${repo_root}/scripts/verify/migration-immutability.sh"
 migrations_dir="go/internal/storage/postgres/migrations"
 
 tmp_root="$(mktemp -d)"

@@ -861,7 +861,7 @@ heuristic.
   `kustomize-deployable-overlay` and `helm-umbrella-chart`, all pointing at the
   same `deployable-source` repo. (The first is underscored where its two
   siblings are hyphenated; all three are at
-  `scripts/lib/golden-corpus-fixtures.sh:29,34,41`.) One committed snapshot note
+  `scripts/lib/golden/corpus-fixtures.sh:29,34,41`.) One committed snapshot note
   records a single-element resolved value, so the exact count in that fixture is
   unverified — but a slice is a slice, and a key cannot be built on a field whose
   cardinality is not one.
@@ -1109,8 +1109,8 @@ retracted and rebuilt rather than rewritten in place.
 
    **If the type change is ruled out of scope**, the grep pair is still worth
    landing as a floor. The repo already has generate+verify pairs for this class
-   of drift — `generate-fact-kind-registry.sh`/`verify-fact-kind-registry.sh` and
-   `generate-env-registry-doc.sh`/`verify-env-registry-doc.sh` — and that
+   of drift — `scripts/generate/fact-kind-registry.sh`/`scripts/verify/fact-kind-registry.sh` and
+   `scripts/generate/env-registry-doc.sh`/`scripts/verify/env-registry-doc.sh` — and that
    *convention* is the thing to follow, not the `generator-script-discipline`
    skill's literal three-file template. Neither precedent uses a `lib/` chunk,
    because their source of truth is Go rather than shell data: each generator is

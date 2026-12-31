@@ -497,3 +497,33 @@ func TestUnresolvedReferencesSkipsRetiredSatelliteCommandsOnly(t *testing.T) {
 		t.Fatalf("unresolvedReferences() = %#v, want %#v", got, want)
 	}
 }
+
+func TestWriteBaselineHeaderUsesOrganizedScriptPaths(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "baseline.txt")
+	if err := writeBaseline(path, nil); err != nil {
+		t.Fatalf("writeBaseline() error = %v", err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	text := string(raw)
+	for _, want := range []string{
+		"# scripts/baselines/docs-cli-env-refs-baseline.txt",
+		"scripts/verify/docs-cli-env-refs.sh",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("baseline header missing %q:\n%s", want, text)
+		}
+	}
+	for _, stale := range []string{
+		"scripts/docs-cli-env-refs-baseline.txt",
+		"scripts/verify-docs-cli-env-refs.sh",
+	} {
+		if strings.Contains(text, stale) {
+			t.Fatalf("baseline header still contains stale path %q:\n%s", stale, text)
+		}
+	}
+}

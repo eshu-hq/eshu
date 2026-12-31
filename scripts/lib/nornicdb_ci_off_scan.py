@@ -1,4 +1,4 @@
-"""Text scanners behind scripts/verify-nornicdb-ci-off.py.
+"""Text scanners behind scripts/verify/nornicdb-ci-off.py.
 
 The guard decides which jobs are live and which registry rows are manual. This
 module answers a narrower question about one body of text: does it start a

@@ -143,8 +143,8 @@ func factKindRegistryGateProblem(registry string, fragments map[string]string) s
 		return "the registry's gate_fragments must load exactly one fact-kind-registry gate"
 	}
 	g := found[0]
-	if !g.Blocking || g.Local.Command != "bash scripts/verify-fact-kind-registry.sh" || g.Local.PrePush != "floor" {
-		return "fact-kind-registry must be blocking and run bash scripts/verify-fact-kind-registry.sh in the pre-push floor"
+	if !g.Blocking || g.Local.Command != "bash scripts/verify/fact-kind-registry.sh" || g.Local.PrePush != "floor" {
+		return "fact-kind-registry must be blocking and run bash scripts/verify/fact-kind-registry.sh in the pre-push floor"
 	}
 	// ci-gates select never runs ci-heavy or manual gates in the local lane,
 	// so either tier would deselect the gate whatever its triggers say.
@@ -236,7 +236,7 @@ func TestFactKindRegistryGateRejectsWeakenedRegistration(t *testing.T) {
 	}
 	for label, mutated := range map[string]string{
 		"not blocking":        seed("    blocking: true\n", "    blocking: false\n"),
-		"wrong command":       seed(`command: "bash scripts/verify-fact-kind-registry.sh"`, `command: "true"`),
+		"wrong command":       seed(`command: "bash scripts/verify/fact-kind-registry.sh"`, `command: "true"`),
 		"not in floor":        seed("      pre_push: floor\n", "      pre_push: pre-pr\n"),
 		"missing gate":        seed("  - id: fact-kind-registry\n", "  - id: fact-kind-registry-renamed\n"),
 		"no facts trigger":    seed("      - \"go/internal/facts/**\"\n", ""),

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Focused runtime proof tests for scripts/security_intelligence_release_gate.sh.
+# Focused runtime proof tests for scripts/verify/security-intelligence-release-gate.sh.
 
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-gate="${repo_root}/scripts/security_intelligence_release_gate.sh"
+gate="${repo_root}/scripts/verify/security-intelligence-release-gate.sh"
 
 tmp_root="$(mktemp -d)"
 # #8673: keep fixture repos out of the host git-ai daemon's Trace2 tracking.
@@ -19,7 +19,7 @@ trap 'rm -rf "${tmp_root}" 2>/dev/null || true' EXIT
 init_fake_repo() {
     local name="$1"
     local dir="${tmp_root}/${name}"
-    mkdir -p "${dir}/dest/helm/eshu" "${dir}/dest/compose" "${dir}/go/internal/storage/postgres/migrations" "${dir}/scripts" "${dir}/_bin"
+    mkdir -p "${dir}/dest/helm/eshu" "${dir}/dest/compose" "${dir}/go/internal/storage/postgres/migrations" "${dir}/scripts/verify" "${dir}/_bin"
     git -C "${dir}" init -q
     git -C "${dir}" config user.email "test@example.invalid"
     git -C "${dir}" config user.name "Eshu Runtime Gate Test"
@@ -40,11 +40,11 @@ services:
 YAML
 
     printf 'CREATE TABLE t (id int);\n' >"${dir}/go/internal/storage/postgres/migrations/001_table.sql"
-    cat >"${dir}/scripts/verify_remote_e2e_runtime_state.sh" <<'SH'
+    cat >"${dir}/scripts/verify/remote-e2e-runtime-state.sh" <<'SH'
 #!/usr/bin/env bash
 exit 0
 SH
-    chmod +x "${dir}/scripts/verify_remote_e2e_runtime_state.sh"
+    chmod +x "${dir}/scripts/verify/remote-e2e-runtime-state.sh"
 
     # Body lives in scripts/lib/ (not a heredoc): Homebrew bash >= 5.1 writes
     # the entire heredoc body to a pipe before forking the reader, and

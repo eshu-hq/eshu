@@ -14,7 +14,7 @@ parser mechanics live in `eshu-parser:java/README.md`.
 | Package detail | `eshu-parser:java/README.md` |
 | Fixture repo | `tests/fixtures/ecosystems/java_comprehensive/` |
 | Main parser tests | `eshu-parser:engine_managed_oo_test.go`, `eshu-parser:java/java_*_test.go` |
-| Runtime validation | Compose-backed fixture verification; see [Local Testing](../reference/local-testing.md), plus the offline real-repo dogfood check `scripts/dogfood-java.sh` (see [Support Maturity](#support-maturity)) |
+| Runtime validation | Compose-backed fixture verification; see [Local Testing](../reference/local-testing.md), plus the offline real-repo dogfood check `scripts/run/dogfood-java.sh` (see [Support Maturity](#support-maturity)) |
 
 ## Supported Surfaces
 
@@ -88,7 +88,7 @@ Modeled roots and evidence include:
 | Dead-code exactness | `derived`, not cleanup-safe exact truth |
 
 Real-Repo Validation earned `real-repo-validated` through a committed,
-offline-reproducible dogfood artifact: `scripts/dogfood-java.sh` runs the
+offline-reproducible dogfood artifact: `scripts/run/dogfood-java.sh` runs the
 standing `TestDogfoodJavaRealRepoSnapshot` regression test
 (`eshu-parser:java/dogfood_real_repo_test.go`) against the committed
 app-shaped corpus at `tests/fixtures/dogfood/java_real_repo` (a synthetic
@@ -100,7 +100,7 @@ against the checked-in snapshot at
 `eshu-parser:java/testdata/dogfood_real_repo_snapshot.txt`. The script
 requires no network access or Docker. End-to-end indexing stays
 `fixture-backed`: the corpus is not staged in `corpus_fixtures` in
-`scripts/verify-golden-corpus-gate.sh` and has no B-12 attribution, so it does
+`scripts/verify/golden-corpus-gate.sh` and has no B-12 attribution, so it does
 not clear the `supported` bar (see
 [Parser Support Matrix](support-maturity.md#grade-definitions)).
 

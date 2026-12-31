@@ -4,7 +4,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 verifier="${repo_root}/scripts/tests/test-context-stories-doc-split.sh"
-visible_scanner="${repo_root}/scripts/lib/context-stories-markdown-visible.awk"
+visible_scanner="${repo_root}/scripts/lib/common/context-stories-markdown-visible.awk"
 bash_bin="$BASH"
 tmp_root="$(mktemp -d)"
 trap 'rm -rf "${tmp_root}"' EXIT

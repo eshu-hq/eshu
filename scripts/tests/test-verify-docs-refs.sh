@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# test-verify-docs-refs.sh - hermetic tests for scripts/verify-docs-refs.sh,
+# test-verify-docs-refs.sh - hermetic tests for scripts/verify/docs-refs.sh,
 # the gate that fails a docs page citing a scripts/*.sh|*.py|*.awk path that
 # does not exist in the repo (#5125 workstream 3, deliverable A).
 #
@@ -9,13 +9,13 @@
 # existence-check root) and, for case 7, ESHU_DOCS_REFS_BASELINE_PATH
 # (baseline read/write location only) so a real-tree regeneration never
 # touches the committed baseline file. Cases 6-7 run against the actual repo
-# tree to prove the committed scripts/docs-refs-baseline.txt is both
+# tree to prove the committed scripts/baselines/docs-refs-baseline.txt is both
 # sufficient (case 6) and not stale (case 7). Case 10 drives the deploy
 # checkout through ESHU_DEPLOY_CHECKOUT (#9497).
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-docs-refs.sh"
+verifier="${repo_root}/scripts/verify/docs-refs.sh"
 
 command -v rg >/dev/null 2>&1 || {
   echo "test-verify-docs-refs: rg is required" >&2
@@ -118,9 +118,9 @@ test_baselined_missing_citation_passes() {
     '# Example' \
     '' \
     'Run `scripts/does-not-exist.sh` to do the thing.'
-  mkdir -p "${root}/scripts"
+  mkdir -p "${root}/scripts/baselines"
   printf '# baseline\nhow-to/example.md scripts/does-not-exist.sh\n' \
-    >"${root}/scripts/docs-refs-baseline.txt"
+    >"${root}/scripts/baselines/docs-refs-baseline.txt"
   if run_verifier "${root}" "${out}"; then
     assert_contains "verify-docs-refs: OK" "${out}" "case3: baselined missing citation passes"
   else
@@ -139,7 +139,7 @@ test_placeholder_citations_ignored() {
     '' \
     'Generic form: `scripts/<name>.sh`.' \
     'Glob form: `scripts/*.sh`.' \
-    'Prefix glob form: `scripts/verify-*.sh`.'
+    'Prefix glob form: `scripts/verify/*.sh`.'
   if run_verifier "${root}" "${out}"; then
     record_pass "case4: placeholder citations ignored (verifier exits zero)"
   else
@@ -165,7 +165,7 @@ test_update_is_idempotent() {
     '' \
     'Run `scripts/does-not-exist.sh` and `scripts/also-missing.py`.'
   run_verifier "${root}" "${out1}" -update
-  local baseline="${root}/scripts/docs-refs-baseline.txt"
+  local baseline="${root}/scripts/baselines/docs-refs-baseline.txt"
   local snap1="${tmp_root}/case5-run1-baseline.txt"
   cp "${baseline}" "${snap1}"
   run_verifier "${root}" "${out2}" -update
@@ -194,13 +194,13 @@ test_real_tree_passes_with_committed_baseline() {
 # Case 7: the committed baseline is byte-identical to a fresh regeneration
 # off the real docs tree. ESHU_DOCS_REFS_BASELINE_PATH redirects ONLY the
 # baseline read/write location to a scratch file — repo_root/docs_root stay
-# real — so this never mutates the committed scripts/docs-refs-baseline.txt.
+# real — so this never mutates the committed scripts/baselines/docs-refs-baseline.txt.
 test_real_baseline_matches_fresh_regeneration() {
   local regenerated="${tmp_root}/case7-regenerated-baseline.txt"
   local out="${tmp_root}/case7.out"
   ESHU_DOCS_REFS_BASELINE_PATH="${regenerated}" "${BASH:-bash}" "${verifier}" -update \
     >"${out}" 2>&1
-  local committed="${repo_root}/scripts/docs-refs-baseline.txt"
+  local committed="${repo_root}/scripts/baselines/docs-refs-baseline.txt"
   if [[ -f "${committed}" ]] && cmp -s "${regenerated}" "${committed}"; then
     record_pass "case7: committed baseline matches a fresh regeneration"
   else
@@ -260,10 +260,10 @@ test_fails_closed_on_bad_baseline() {
     '# Example' \
     '' \
     'No script citations here.'
-  mkdir -p "${root}/scripts"
+  mkdir -p "${root}/scripts/baselines"
 
   printf 'this-line-has-only-one-field\n' \
-    >"${root}/scripts/docs-refs-baseline.txt"
+    >"${root}/scripts/baselines/docs-refs-baseline.txt"
   if run_verifier "${root}" "${out_garbage}"; then
     record_fail "case8: garbage baseline fails closed (verifier exited zero)"
     cat "${out_garbage}" >&2
@@ -279,15 +279,15 @@ test_fails_closed_on_bad_baseline() {
     record_pass "case8: unreadable-baseline assertion skipped as root (chmod 000 cannot deny uid 0)"
   else
     printf 'how-to/example.md scripts/does-not-exist.sh\n' \
-      >"${root}/scripts/docs-refs-baseline.txt"
-    chmod 000 "${root}/scripts/docs-refs-baseline.txt"
+      >"${root}/scripts/baselines/docs-refs-baseline.txt"
+    chmod 000 "${root}/scripts/baselines/docs-refs-baseline.txt"
     if run_verifier "${root}" "${out_unreadable}"; then
       record_fail "case8: unreadable baseline fails closed (verifier exited zero)"
       cat "${out_unreadable}" >&2
     else
       record_pass "case8: unreadable baseline fails closed"
     fi
-    chmod 644 "${root}/scripts/docs-refs-baseline.txt"
+    chmod 644 "${root}/scripts/baselines/docs-refs-baseline.txt"
   fi
 }
 
@@ -303,9 +303,9 @@ test_external_refs_checked_against_deploy_checkout() {
     '# Example' \
     '' \
     'Run `"$ESHU_DEPLOY_CHECKOUT/scripts/proof-external.sh"`.'
-  mkdir -p "${root}/scripts"
+  mkdir -p "${root}/scripts/baselines"
   printf '# baseline\noperate/example.md ESHU_DEPLOY_CHECKOUT/scripts/proof-external.sh\n' \
-    >"${root}/scripts/docs-refs-baseline.txt"
+    >"${root}/scripts/baselines/docs-refs-baseline.txt"
 
   # GREEN without a checkout: the baseline stays the advisory fallback.
   if env -u ESHU_DEPLOY_CHECKOUT ESHU_DOCS_REFS_REPO_ROOT="${root}" \
@@ -374,9 +374,9 @@ test_internal_docs_citations_checked() {
   fi
   assert_contains "internal/gates/example.md" "${out}" "case11: failure names internal/ page"
   assert_contains "scripts/missing-internal.sh" "${out}" "case11: failure names missing script"
-  mkdir -p "${root}/scripts"
+  mkdir -p "${root}/scripts/baselines"
   printf '# baseline\ninternal/gates/example.md scripts/missing-internal.sh\n' \
-    >"${root}/scripts/docs-refs-baseline.txt"
+    >"${root}/scripts/baselines/docs-refs-baseline.txt"
   if run_verifier "${root}" "${out}"; then
     assert_contains "verify-docs-refs: OK" "${out}" "case11: baselined docs/internal citation passes"
   else

@@ -17,7 +17,7 @@
 # that claims before its read-model input exists -- not that the cells
 # recover a real graph, which only the live fault matrix can show.
 
-authenticates_vault_role_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_authenticates_vault_role_cells.sh"
+authenticates_vault_role_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-authenticates-vault-role-cells.sh"
 [[ -f "${authenticates_vault_role_cells_lib}" ]] || fail "missing ${authenticates_vault_role_cells_lib}"
 bash -n "${authenticates_vault_role_cells_lib}" || fail "ifa_fault_injection_authenticates_vault_role_cells.sh has a syntax error"
 

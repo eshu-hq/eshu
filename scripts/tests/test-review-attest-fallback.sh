@@ -3,7 +3,7 @@
 # Copyright (c) 2025-2026 eshu-hq
 #
 # test-review-attest-fallback.sh: runs the shell ancestry walk that the pre-push
-# adapter uses when the Go hook cannot run (scripts/lib/review-attest-fallback.sh)
+# adapter uses when the Go hook cannot run (scripts/lib/common/review-attest-fallback.sh)
 # over the same table of fake ps outputs the Go Classify test runs
 # (go/tools/internal/review/attestation/testdata/ancestry-fixtures.tsv). Both walks must
 # agree with the expected class on every row (#12130).
@@ -12,8 +12,8 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 fixtures="${root}/go/tools/internal/review/attestation/testdata/ancestry-fixtures.tsv"
 list="${root}/go/tools/internal/review/attestation/agent-executables.txt"
-# shellcheck source=lib/review-attest-fallback.sh
-. "${root}/scripts/lib/review-attest-fallback.sh"
+# shellcheck source=scripts/lib/common/review-attest-fallback.sh
+. "${root}/scripts/lib/common/review-attest-fallback.sh"
 
 unset ESHU_REVIEW_ATTEST_FORCE_AGENT
 work="$(mktemp -d)"

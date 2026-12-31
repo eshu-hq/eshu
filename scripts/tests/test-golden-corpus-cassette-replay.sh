@@ -5,8 +5,8 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-# shellcheck source=scripts/lib/golden-corpus-cassette-replay.sh
-source "${repo_root}/scripts/lib/golden-corpus-cassette-replay.sh"
+# shellcheck source=scripts/lib/golden/corpus-cassette-replay.sh
+source "${repo_root}/scripts/lib/golden/corpus-cassette-replay.sh"
 
 fail() { printf 'test-golden-corpus-cassette-replay: %s\n' "$*" >&2; exit 1; }
 die() { fail "$@"; }

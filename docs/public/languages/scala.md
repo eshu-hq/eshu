@@ -12,7 +12,7 @@ Canonical implementation: `eshu-parser:registry.go` plus the entrypoint and test
 - Unit test suite: `eshu-parser:engine_managed_oo_test.go`
 - Integration validation: compose-backed fixture verification (see
   `../reference/local-testing.md`) plus the offline real-repo dogfood check
-  (`scripts/dogfood-scala.sh`, see [Known Limitations](#known-limitations))
+  (`scripts/run/dogfood-scala.sh`, see [Known Limitations](#known-limitations))
 
 ## Capability Checklist
 | Capability | ID | Status | Extracted Bucket/Key | Required Fields | Graph Surface | Unit Coverage | Integration Coverage | Rationale |
@@ -204,7 +204,7 @@ Known limits of the sbt reading:
   dead-code API truth after queue drain. That run left no committed,
   offline-reproducible artifact, so it never backed a grade on its own.
 - Scala's Real-Repo Validation grade is `real-repo-validated`, earned
-  by a committed, offline-reproducible dogfood artifact: `scripts/dogfood-scala.sh`
+  by a committed, offline-reproducible dogfood artifact: `scripts/run/dogfood-scala.sh`
   runs the standing `TestDogfoodScalaRealRepoSnapshot` regression test
   (`eshu-parser:scala/dogfood_real_repo_test.go`) against the committed
   app-shaped corpus at `tests/fixtures/dogfood/scala_real_repo` (a synthetic
@@ -215,7 +215,7 @@ Known limits of the sbt reading:
   `eshu-parser:scala/testdata/dogfood_real_repo_snapshot.txt`. The
   script requires no network access or Docker. End-to-End Indexing stays
   `fixture-backed`: the corpus is not staged in `corpus_fixtures` in
-  `scripts/verify-golden-corpus-gate.sh` and has no B-12 attribution, so it
+  `scripts/verify/golden-corpus-gate.sh` and has no B-12 attribution, so it
   does not clear the `supported` bar (see
   [Parser Support Matrix](support-maturity.md#grade-definitions)). The
   evidence cells above cite the checked-in fixtures and tests.

@@ -12,13 +12,13 @@ gates:
       # it. A trigger glob for each forbidden path would resolve to no tracked
       # file once the text is gone, and the registry refuses such a glob.
       - "**"
-      - "scripts/verify-agent-text-regrowth.sh"
+      - "scripts/verify/agent-text-regrowth.sh"
       - "scripts/tests/test-verify-agent-text-regrowth.sh"
     self_test_triggers:
-      - "scripts/verify-agent-text-regrowth.sh"
+      - "scripts/verify/agent-text-regrowth.sh"
       - "scripts/tests/test-verify-agent-text-regrowth.sh"
     local:
-      command: "bash scripts/verify-agent-text-regrowth.sh"
+      command: "bash scripts/verify/agent-text-regrowth.sh"
       pre_push: floor
       test_command: "bash scripts/tests/test-verify-agent-text-regrowth.sh"
     ci:
@@ -38,11 +38,11 @@ gates:
     triggers:
       - "go/**"
       - "specs/agents-invariant-audit/**"
-      - "scripts/audit-agents-invariants.py"
+      - "scripts/verify/audit-agents-invariants.py"
       - "scripts/lib/agents_audit/**"
       - "scripts/tests/test-audit-agents-invariants.py"
     self_test_triggers:
-      - "scripts/audit-agents-invariants.py"
+      - "scripts/verify/audit-agents-invariants.py"
       - "scripts/lib/agents_audit/**"
       - "scripts/tests/test-audit-agents-invariants.py"
     local:
@@ -67,10 +67,10 @@ gates:
     # the head that wrote it. agents-invariants enforces the rules every time.
     triggers:
       - "specs/agents-invariant-audit/**"
-      - "scripts/audit-agents-invariants.py"
+      - "scripts/verify/audit-agents-invariants.py"
       - "scripts/lib/agents_audit/**"
     local:
-      command: "python3 scripts/audit-agents-invariants.py --check"
+      command: "python3 scripts/verify/audit-agents-invariants.py --check"
       pre_push: floor
       test_command: ""
     ci:

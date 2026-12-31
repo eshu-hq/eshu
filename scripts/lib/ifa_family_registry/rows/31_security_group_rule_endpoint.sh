@@ -8,8 +8,8 @@
 # blocker kinds are unavailable to one.
 #
 # FAULT CELLS LANDED (#6228 secgroup-pair live leaf).
-# scripts/verify-ifa-fault-injection.sh drives and asserts this row through
-# scripts/lib/ifa_fault_injection_security_group_rule_endpoint_cells.sh
+# scripts/verify/ifa-fault-injection.sh drives and asserts this row through
+# scripts/lib/ifa/fault-injection-security-group-rule-endpoint-cells.sh
 # (baseline/failgraphwrite/kill trio with the per-statement hold kill,
 # dispatched in shard order with a co-location atomic group).
 # cell_kind=custom below records the hand-written dispatch;
@@ -75,7 +75,7 @@ IFA_FAMILY_ANCHOR[security_group_rule_endpoint]="MERGE (rule)-[rel:TO]->(target)
 # custom, same dispatch shape as rows/12-13: hand-written cells, dispatched by
 # name. The generic table_lock path has never run live and its mandatory
 # precondition assumes a `domain` column fact_records does not have
-# (scripts/lib/ifa_fault_generic_table_lock.sh's header).
+# (scripts/lib/ifa/fault-generic-table-lock.sh's header).
 IFA_FAMILY_CELL_KIND[security_group_rule_endpoint]="custom"
 
 # Not a shared_intent_lock family, so no retry baseline is required. Declared

@@ -47,7 +47,7 @@ run_ifa_fault_injection_deployable_unit_kill_isolation_cases() {
 
 	local output failure_rc
 	output="$(
-		# shellcheck source=scripts/lib/ifa_fault_injection_deployable_unit_lock.sh
+		# shellcheck source=scripts/lib/ifa/fault-injection-deployable-unit-lock.sh
 		source "${deployable_unit_lock_lib}"
 		ifa_det_pg() { printf '0|0|0\n'; }
 		ifa_deployable_unit_wait_for_kill_isolation test_cell test_project 0 test_dsn test_compose 1
@@ -56,7 +56,7 @@ run_ifa_fault_injection_deployable_unit_kill_isolation_cases() {
 		|| fail "pre-kill isolation helper did not report its exact terminal state"
 
 	if (
-		# shellcheck source=scripts/lib/ifa_fault_injection_deployable_unit_lock.sh
+		# shellcheck source=scripts/lib/ifa/fault-injection-deployable-unit-lock.sh
 		source "${deployable_unit_lock_lib}"
 		ifa_det_pg() { printf '0|1|0\n'; }
 		ifa_deployable_unit_wait_for_kill_isolation test_cell test_project 0 test_dsn test_compose 1 >/dev/null 2>&1
@@ -65,7 +65,7 @@ run_ifa_fault_injection_deployable_unit_kill_isolation_cases() {
 	fi
 
 	if (
-		# shellcheck source=scripts/lib/ifa_fault_injection_deployable_unit_lock.sh
+		# shellcheck source=scripts/lib/ifa/fault-injection-deployable-unit-lock.sh
 		source "${deployable_unit_lock_lib}"
 		ifa_det_pg() { return 17; }
 		ifa_deployable_unit_wait_for_kill_isolation test_cell test_project 0 test_dsn test_compose 1 >/dev/null 2>&1
@@ -78,7 +78,7 @@ run_ifa_fault_injection_deployable_unit_kill_isolation_cases() {
 		|| fail "pre-kill isolation helper returned ${failure_rc}, want durable query exit 17"
 
 	if (
-		# shellcheck source=scripts/lib/ifa_fault_injection_deployable_unit_lock.sh
+		# shellcheck source=scripts/lib/ifa/fault-injection-deployable-unit-lock.sh
 		source "${deployable_unit_lock_lib}"
 		ifa_det_pg() { printf 'unknown\n'; }
 		ifa_deployable_unit_wait_for_kill_isolation test_cell test_project 0 test_dsn test_compose 1 >/dev/null 2>&1
@@ -86,7 +86,7 @@ run_ifa_fault_injection_deployable_unit_kill_isolation_cases() {
 		fail "pre-kill isolation helper accepted malformed durable state"
 	fi
 	if (
-		# shellcheck source=scripts/lib/ifa_fault_injection_deployable_unit_lock.sh
+		# shellcheck source=scripts/lib/ifa/fault-injection-deployable-unit-lock.sh
 		source "${deployable_unit_lock_lib}"
 		ifa_det_pg() { printf '0|0|0\n'; }
 		ifa_deployable_unit_wait_for_kill_isolation test_cell test_project 0 test_dsn test_compose '1; SELECT 1' >/dev/null 2>&1
@@ -122,7 +122,7 @@ _run_ifa_deployable_unit_blocked_claim_cases() {
 	# and no backend parked behind the holder. The old predicate accepts it.
 	local old_count
 	old_count="$(
-		# shellcheck source=scripts/lib/ifa_fault_injection_common.sh
+		# shellcheck source=scripts/lib/ifa/fault-injection-common.sh
 		source "${fault_lib}"
 		ifa_det_pg() { printf '1\n'; }
 		ifa_fault_wait_for_claimed test_project 0 test_dsn test_compose 1 deployable_unit_correlation
@@ -130,7 +130,7 @@ _run_ifa_deployable_unit_blocked_claim_cases() {
 	[[ "${old_count}" == "1" ]] \
 		|| fail "control: the retired claimed/running predicate no longer accepts the B1 transient claim (got ${old_count})"
 	if (
-		# shellcheck source=scripts/lib/ifa_fault_injection_deployable_unit_lock.sh
+		# shellcheck source=scripts/lib/ifa/fault-injection-deployable-unit-lock.sh
 		source "${deployable_unit_lock_lib}"
 		ifa_det_pg() { printf '1|0|1|0123456789abcdef0123456789abcdef 1 1790000000250000\n'; }
 		ifa_deployable_unit_wait_for_blocked_claim killworkerdeployableunit test_project 0 test_dsn test_compose 1 census_rows >/dev/null 2>&1
@@ -139,7 +139,7 @@ _run_ifa_deployable_unit_blocked_claim_cases() {
 	fi
 	local census
 	census="$(
-		# shellcheck source=scripts/lib/ifa_fault_injection_deployable_unit_lock.sh
+		# shellcheck source=scripts/lib/ifa/fault-injection-deployable-unit-lock.sh
 		source "${deployable_unit_lock_lib}"
 		ifa_det_pg() {
 			[[ "$4" == *"'admission_decisions'::regclass"* && "$4" == *"NOT lock_row.granted"* &&
@@ -158,7 +158,7 @@ _run_ifa_deployable_unit_blocked_claim_cases() {
 	local census_state
 	for census_state in "1|1|2|${killed_rows},${killed_rows/0123/4567}" "0|1|1|${killed_rows}"; do
 		if (
-			# shellcheck source=scripts/lib/ifa_fault_injection_deployable_unit_lock.sh
+			# shellcheck source=scripts/lib/ifa/fault-injection-deployable-unit-lock.sh
 			source "${deployable_unit_lock_lib}"
 			ifa_det_pg() { printf '%s\n' "${census_state}"; }
 			ifa_deployable_unit_wait_for_blocked_claim killworkerdeployableunit test_project 0 test_dsn test_compose 1 census_rows >/dev/null 2>&1
@@ -168,7 +168,7 @@ _run_ifa_deployable_unit_blocked_claim_cases() {
 	done
 
 	if ! (
-		# shellcheck source=scripts/lib/ifa_fault_injection_deployable_unit_lock.sh
+		# shellcheck source=scripts/lib/ifa/fault-injection-deployable-unit-lock.sh
 		source "${deployable_unit_lock_lib}"
 		ifa_det_pg() {
 			[[ "$4" == *"relationship_generations"* && "$4" == *"deployment_mapping"* ]] || return 1
@@ -181,7 +181,7 @@ _run_ifa_deployable_unit_blocked_claim_cases() {
 	local fence_state
 	for fence_state in '0|0' '1|1' 'unknown'; do
 		if (
-			# shellcheck source=scripts/lib/ifa_fault_injection_deployable_unit_lock.sh
+			# shellcheck source=scripts/lib/ifa/fault-injection-deployable-unit-lock.sh
 			source "${deployable_unit_lock_lib}"
 			ifa_det_pg() { printf '%s\n' "${fence_state}"; }
 			ifa_deployable_unit_wait_for_readiness_fence killworkerdeployableunit test_project 0 test_dsn test_compose 1 >/dev/null 2>&1
@@ -191,7 +191,7 @@ _run_ifa_deployable_unit_blocked_claim_cases() {
 	done
 
 	if ! (
-		# shellcheck source=scripts/lib/ifa_fault_injection_deployable_unit_lock.sh
+		# shellcheck source=scripts/lib/ifa/fault-injection-deployable-unit-lock.sh
 		source "${deployable_unit_lock_lib}"
 		ifa_det_pg() {
 			[[ "$4" == *"w.attempt_count > killed.attempt_count"* && "$4" == *"(extract(epoch FROM w.last_attempt_at) * 1000000)::bigint > killed.last_attempt_us"* ]] || return 1
@@ -203,7 +203,7 @@ _run_ifa_deployable_unit_blocked_claim_cases() {
 	fi
 	local reexec_rc=0
 	(
-		# shellcheck source=scripts/lib/ifa_fault_injection_deployable_unit_lock.sh
+		# shellcheck source=scripts/lib/ifa/fault-injection-deployable-unit-lock.sh
 		source "${deployable_unit_lock_lib}"
 		ifa_det_pg() { printf '1|0\n'; }
 		ifa_deployable_unit_assert_killed_claims_reexecuted killworkerdeployableunit test_project 0 test_dsn test_compose "${killed_rows}" >/dev/null 2>&1
@@ -211,14 +211,14 @@ _run_ifa_deployable_unit_blocked_claim_cases() {
 	[[ "${reexec_rc}" -ne 0 ]] || fail "re-execution check accepted a killed claim whose attempt was never reclaimed"
 	reexec_rc=0
 	(
-		# shellcheck source=scripts/lib/ifa_fault_injection_deployable_unit_lock.sh
+		# shellcheck source=scripts/lib/ifa/fault-injection-deployable-unit-lock.sh
 		source "${deployable_unit_lock_lib}"
 		ifa_det_pg() { return 17; }
 		ifa_deployable_unit_assert_killed_claims_reexecuted killworkerdeployableunit test_project 0 test_dsn test_compose "${killed_rows}" >/dev/null 2>&1
 	) || reexec_rc=$?
 	[[ "${reexec_rc}" -eq 17 ]] || fail "re-execution check returned ${reexec_rc} on a failed query, want 17"
 	if (
-		# shellcheck source=scripts/lib/ifa_fault_injection_deployable_unit_lock.sh
+		# shellcheck source=scripts/lib/ifa/fault-injection-deployable-unit-lock.sh
 		source "${deployable_unit_lock_lib}"
 		ifa_det_pg() { printf '1|1\n'; }
 		ifa_deployable_unit_assert_killed_claims_reexecuted killworkerdeployableunit test_project 0 test_dsn test_compose "x'); DROP TABLE t; -- 1 1" >/dev/null 2>&1

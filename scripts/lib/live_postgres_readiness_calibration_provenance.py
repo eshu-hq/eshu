@@ -35,7 +35,7 @@ def _normalized_log(log: str, number: int) -> str:
     result = []
     for line in log.splitlines():
         if match := START_RE.fullmatch(line):
-            result.append(f'{match.group(1)} ##[group]Run bash scripts/run-live-postgres-readiness-tests.sh --shard "{number}/8" --report readiness-shard-report.json')
+            result.append(f'{match.group(1)} ##[group]Run bash scripts/run/live-postgres-readiness-tests.sh --shard "{number}/8" --report readiness-shard-report.json')
         else:
             result.append(SUMMARY_RE.sub(f"readiness shard {number}/8: ", line))
     return "\n".join(result) + "\n"

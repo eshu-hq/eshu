@@ -10,7 +10,7 @@
 #       //go:build !race file (the same selection pre-pr.sh's step_test uses,
 #       minus changed packages the race pass already covers: -race runs the
 #       same tests, so a plain pass over them only repeats it; see
-#       scripts/lib/pre-push-test-dedupe.sh), then go test -race on every
+#       scripts/lib/common/pre-push-test-dedupe.sh), then go test -race on every
 #       changed Go package (no cap; ESHU_PRE_PUSH_RACE_WARN_PACKAGES,
 #       default 20, sets the package count above which it prints a warning);
 #   (b) the 800-line production Go file cap on changed files;
@@ -19,7 +19,7 @@
 #   (c2) `go vet ./...` on the exact merge of the committed HEAD with the base
 #       (origin/main unless ESHU_PRE_PUSH_BASE is set), built with
 #       `git merge-tree` into a stable directory under this worktree's git
-#       dir (scripts/lib/pre-push-merge.sh). A conflict fails closed. It is
+#       dir (scripts/lib/common/pre-push-merge.sh). A conflict fails closed. It is
 #       skipped, with a message, when the merge's Go inputs equal the base's;
 #       when HEAD already contains the base, Go inputs changed, and the worktree
 #       is clean, it skips the duplicate checkout and runs `go vet ./...`
@@ -80,30 +80,30 @@ set -uo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 go_dir="${repo_root}/go"
 precommit="${repo_root}/scripts/dev/precommit-go.sh"
-# #9066: cgo needs -std=gnu17 on GCC 15 + glibc 2.43; see scripts/lib/cgo-cflags.sh.
-# shellcheck source=../lib/cgo-cflags.sh
-source "${repo_root}/scripts/lib/cgo-cflags.sh"
+# #9066: cgo needs -std=gnu17 on GCC 15 + glibc 2.43; see scripts/lib/common/cgo-cflags.sh.
+# shellcheck source=../lib/common/cgo-cflags.sh
+source "${repo_root}/scripts/lib/common/cgo-cflags.sh"
 eshu_export_cgo_cflags
 # #9098: pin GOTOOLCHAIN to go/go.mod and clear GOROOT, so lint and gosec (and
 # the gates that inherit this env) do not run under a newer host go. Child
-# processes (precommit-go.sh, ci-gates) inherit it; see scripts/lib/go-toolchain.sh.
-# shellcheck source=../lib/go-toolchain.sh
-source "${repo_root}/scripts/lib/go-toolchain.sh"
+# processes (precommit-go.sh, ci-gates) inherit it; see scripts/lib/common/go-toolchain.sh.
+# shellcheck source=../lib/common/go-toolchain.sh
+source "${repo_root}/scripts/lib/common/go-toolchain.sh"
 eshu_export_go_toolchain "${repo_root}"
-# shellcheck source=../lib/pre-pr-lane.sh
-source "${repo_root}/scripts/lib/pre-pr-lane.sh"
-# shellcheck source=../lib/pre-pr-fixture-consumers.sh
-source "${repo_root}/scripts/lib/pre-pr-fixture-consumers.sh"
-# shellcheck source=../lib/pre-pr-test-selection.sh
-source "${repo_root}/scripts/lib/pre-pr-test-selection.sh"
-# shellcheck source=../lib/pre-pr-go-paths.sh
-source "${repo_root}/scripts/lib/pre-pr-go-paths.sh"
-# shellcheck source=../lib/pre-push-merge.sh
-source "${repo_root}/scripts/lib/pre-push-merge.sh"
-# shellcheck source=../lib/gate-timing.sh
-source "${repo_root}/scripts/lib/gate-timing.sh"
-# shellcheck source=../lib/pre-push-test-dedupe.sh
-source "${repo_root}/scripts/lib/pre-push-test-dedupe.sh"
+# shellcheck source=../lib/common/pre-pr-lane.sh
+source "${repo_root}/scripts/lib/common/pre-pr-lane.sh"
+# shellcheck source=../lib/common/pre-pr-fixture-consumers.sh
+source "${repo_root}/scripts/lib/common/pre-pr-fixture-consumers.sh"
+# shellcheck source=../lib/common/pre-pr-test-selection.sh
+source "${repo_root}/scripts/lib/common/pre-pr-test-selection.sh"
+# shellcheck source=../lib/common/pre-pr-go-paths.sh
+source "${repo_root}/scripts/lib/common/pre-pr-go-paths.sh"
+# shellcheck source=../lib/common/pre-push-merge.sh
+source "${repo_root}/scripts/lib/common/pre-push-merge.sh"
+# shellcheck source=../lib/common/gate-timing.sh
+source "${repo_root}/scripts/lib/common/gate-timing.sh"
+# shellcheck source=../lib/common/pre-push-test-dedupe.sh
+source "${repo_root}/scripts/lib/common/pre-push-test-dedupe.sh"
 
 git -C "${repo_root}" fetch --no-tags origin main >/dev/null 2>&1 || true
 # ESHU_PRE_PUSH_BASE compares against another ref, for a branch stacked on an
@@ -118,11 +118,11 @@ fi
 
 # Cross-subshell state so a failed git collector cannot silently read as
 # "nothing changed" — see pre_pr_git_state_init's own doc comment in
-# scripts/lib/pre-pr-lane.sh for why this has to be a file, not a variable.
+# scripts/lib/common/pre-pr-lane.sh for why this has to be a file, not a variable.
 pre_pr_git_state_init
 # shellcheck disable=SC2154  # pre_pr_state_dir is set by the sourced library.
 trap '[[ -n "${pre_pr_state_dir}" ]] && rm -rf "${pre_pr_state_dir}"' EXIT
-# Measurement only (scripts/lib/gate-timing.sh): one JSONL line per run, never
+# Measurement only (scripts/lib/common/gate-timing.sh): one JSONL line per run, never
 # able to change a step's result. Summary: scripts/dev/gate-timing.py summary.
 eshu_timing_init pre-push "${base}"
 
@@ -159,7 +159,7 @@ check_diff_state() {
 # step_test runs the plain `go test`. step_race below runs `go test -race` on
 # every changed package, which runs the same tests, so a changed package is left
 # out here unless a //go:build !race file means the race binary skips some of its
-# tests (scripts/lib/pre-push-test-dedupe.sh). Fixture consumers and any other
+# tests (scripts/lib/common/pre-push-test-dedupe.sh). Fixture consumers and any other
 # selected package the race run does not cover keep their plain run.
 step_test() {
 	local selected=() dirs=() d race_list="${pre_pr_state_dir}/race-dirs.txt"
@@ -344,7 +344,7 @@ step_registry_drift() {
 		printf 'ci-gate-registry already ran in the selected-gates step, and its result is counted there; not running it twice\n'
 		return 0
 	fi
-	bash "${repo_root}/scripts/verify-ci-gates-registry.sh" --drift
+	bash "${repo_root}/scripts/verify/ci-gates-registry.sh" --drift
 }
 
 # step_docs_contradiction runs the advisory docs-contradiction gate
@@ -354,7 +354,7 @@ step_registry_drift() {
 # every docs/public/**/*.md page is one cheap awk pass, and the gate itself
 # stays advisory (it only fails the run when DOCS_CONTRADICTION_ENFORCE=true).
 step_docs_contradiction() {
-	bash "${repo_root}/scripts/verify-docs-contradiction.sh"
+	bash "${repo_root}/scripts/verify/docs-contradiction.sh"
 }
 
 # Collect once upfront, purely to populate the failure marker before any step

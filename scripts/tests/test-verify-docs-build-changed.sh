@@ -12,7 +12,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-verifier="${ESHU_TEST_VERIFIER:-${repo_root}/scripts/verify-docs-build-changed.sh}"
+verifier="${ESHU_TEST_VERIFIER:-${repo_root}/scripts/verify/docs-build-changed.sh}"
 
 if [[ ! -x "${verifier}" ]]; then
   echo "test-docs-build: missing executable verifier at ${verifier}" >&2

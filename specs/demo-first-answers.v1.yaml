@@ -17,7 +17,7 @@ purpose: >
 
 design: >
   The demo corpus is the same corpus the B-7 golden-corpus gate already proves
-  (scripts/verify-golden-corpus-gate.sh), replayed as the acme org under
+  (scripts/verify/golden-corpus-gate.sh), replayed as the acme org under
   supply-chain-demo. Reusing it means every demo answer is backed by a fixture
   and a cassette that CI already runs on every PR — no separate demo-only
   seed data to keep in sync. The five-question set traces one correlation hop

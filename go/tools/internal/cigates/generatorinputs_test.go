@@ -59,7 +59,7 @@ func TestParseGeneratorInputs_TrimsAndRejectsBlanks(t *testing.T) {
 func TestCheckGeneratorInputCoverage_SeededGapFails(t *testing.T) {
 	reg := &Registry{Gates: []Gate{{
 		ID:              "live-readiness-registration-drift",
-		Triggers:        []string{"scripts/generate-live-postgres-readiness.py"},
+		Triggers:        []string{"scripts/generate/live-postgres-readiness.py"},
 		GeneratorInputs: []string{"go/**/*_test.go"},
 	}}}
 	errs := checkGeneratorInputCoverage("testdata", reg, nil)

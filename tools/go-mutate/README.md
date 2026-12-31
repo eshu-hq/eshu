@@ -1,7 +1,7 @@
 # go-mutate
 
 A standalone Go AST mutation enumerator and single-site applier. The
-mutation gate (`scripts/verify-go-mutation.sh`) lists syntactic mutation
+mutation gate (`scripts/verify/go-mutation.sh`) lists syntactic mutation
 sites on diff-changed lines, writes each mutant to a temp file, and runs
 the owning package's tests with `go test -overlay` so the mutant is
 what compiles while the tree itself is never written.

@@ -40,12 +40,12 @@ def glob_match(pattern: str, rel: str) -> bool:
 def readiness_drift_closure() -> set[str]:
     """Return the drift script, its stubs' real targets and their scripts/lib imports."""
     lib = ROOT / "scripts/lib"
-    entries = ["scripts/generate-live-postgres-readiness.py",
+    entries = ["scripts/generate/live-postgres-readiness.py",
                "scripts/lib/live_postgres_readiness_results.py",
-               "scripts/lib/verify-live-tests-ledger.py"]
-    seen = {"scripts/verify-live-postgres-readiness-drift.sh",
+               "scripts/verify/live-tests-ledger.py"]
+    seen = {"scripts/verify/live-postgres-readiness-drift.sh",
             "scripts/tests/test-verify-live-postgres-readiness-drift.sh",
-            "scripts/verify-live-tests-ledger.sh"}
+            "scripts/verify/live-tests-ledger.sh"}
     pending = list(entries)
     while pending:
         rel = pending.pop()
@@ -73,7 +73,7 @@ class FanInTest(unittest.TestCase):
         gate = registry.split("  - id: live-backend-static-mirror", 1)[1].split("\n  - id:", 1)[0]
         command = re.search(r'      test_command: "([^"\n]+)"', gate)
         self.assertIsNotNone(command)
-        expected = ["scripts/verify-live-postgres-readiness-drift.sh",
+        expected = ["scripts/verify/live-postgres-readiness-drift.sh",
                     "scripts/tests/test-verify-live-postgres-readiness-drift.sh",
                     "scripts/tests/test-generate-live-postgres-readiness.sh",
                     "scripts/tests/test-live-postgres-readiness-child-env.py",
@@ -118,7 +118,7 @@ class FanInTest(unittest.TestCase):
         mirror = source.split("  static-mirror:\n", 1)[1].split("  live-backend-shards:\n", 1)[0]
         for name, command in (
                 ("Verify live-postgres readiness registration drift",
-                 "bash scripts/verify-live-postgres-readiness-drift.sh"),
+                 "bash scripts/verify/live-postgres-readiness-drift.sh"),
                 ("Test the readiness drift verifier",
                  "bash scripts/tests/test-verify-live-postgres-readiness-drift.sh"),
                 ("Test the readiness hermetic checkout wiring",
@@ -229,7 +229,7 @@ class FanInTest(unittest.TestCase):
             subprocess.run(["git", "-C", str(root), "-c", "user.name=Fixture", "-c",
                             "user.email=fixture@example.invalid", "commit", "-q", "--allow-empty", "-m", "fixture"], check=True)
             head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
-            plan = subprocess.check_output(["bash", str(ROOT / "scripts/run-live-backend-tests.sh")],
+            plan = subprocess.check_output(["bash", str(ROOT / "scripts/run/live-backend-tests.sh")],
                                            env=dict(os.environ, ESHU_LIVE_RUNNER_SELFTEST="plan"), text=True)
             plan_path = root / "full.plan"
             plan_path.write_text(plan)

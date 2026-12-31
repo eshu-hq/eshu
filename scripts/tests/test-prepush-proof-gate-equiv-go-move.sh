@@ -434,6 +434,49 @@ expect_fail "${dir}" "${out}" \
 EOF
   commit_all "${dir}" "backslash continuation arg spoof"
   expect_fail "${dir}" "${out}" "continuation-line script arg fails closed" "[FAIL] focused-tests" "scripts/lib/demo-helper.sh"
+
+  # RED 10: quoted separator inside echo diagnostic text fails closed.
+  dir="${tmp_root}/scripts-ref-quoted-sep-fail" out="${tmp_root}/scripts-ref-quoted-sep-fail.out"
+  init_fixture_repo "${dir}" && mkdir -p "${dir}/scripts/lib" "${dir}/scripts/tests"
+  printf 'helper_fn() { echo ok; }\n' >"${dir}/scripts/lib/demo-helper.sh"
+  printf 'echo "see; bash scripts/lib/demo-helper.sh "\n' >"${dir}/scripts/tests/test-quoted-sep.sh"
+  commit_all "${dir}" "quoted separator inside echo spoof"
+  expect_fail "${dir}" "${out}" "quoted separator in echo fails closed" "[FAIL] focused-tests" "scripts/lib/demo-helper.sh"
+
+  # RED 11: later unexecuted reassignment does not cover reassigned target or drop earlier executed one.
+  dir="${tmp_root}/scripts-ref-reassign-fail" out="${tmp_root}/scripts-ref-reassign-fail.out"
+  init_fixture_repo "${dir}" && mkdir -p "${dir}/scripts/lib" "${dir}/scripts/tests"
+  printf 'echo a\n' >"${dir}/scripts/lib/exec-a.sh" && printf 'echo b\n' >"${dir}/scripts/lib/unexec-b.sh"
+  printf 'target="${repo_root}/scripts/lib/exec-a.sh"\nbash "${target}"\ntarget="${repo_root}/scripts/lib/unexec-b.sh"\n' >"${dir}/scripts/tests/test-reassign.sh"
+  commit_all "${dir}" "unexecuted variable reassignment spoof"
+  expect_fail "${dir}" "${out}" "unexecuted reassignment fails closed" "[FAIL] focused-tests" "scripts/lib/unexec-b.sh"
+  ! rg -q --fixed-strings "scripts/lib/exec-a.sh" "${out}" || fail "earlier executed target should stay covered"
+
+  # RED 12: sourced companion helper inherits source-site binding, not later reassignment.
+  dir="${tmp_root}/scripts-ref-src-snap-fail" out="${tmp_root}/scripts-ref-src-snap-fail.out"
+  init_fixture_repo "${dir}" && mkdir -p "${dir}/scripts/lib" "${dir}/scripts/tests"
+  printf 'echo a\n' >"${dir}/scripts/lib/exec-a.sh" && printf 'echo b\n' >"${dir}/scripts/lib/unexec-b.sh"
+  printf 'bash "${target}"\n' >"${dir}/scripts/tests/helper-cases.sh"
+  printf 'target="${repo_root}/scripts/lib/exec-a.sh"\nsource "${script_dir}/helper-cases.sh"\ntarget="${repo_root}/scripts/lib/unexec-b.sh"\n' >"${dir}/scripts/tests/test-main.sh"
+  commit_all "${dir}" "reassignment after sourcing helper"
+  expect_fail "${dir}" "${out}" "reassignment after sourcing helper fails closed" "[FAIL] focused-tests" "scripts/lib/unexec-b.sh"
+  ! rg -q --fixed-strings "scripts/lib/exec-a.sh" "${out}" || fail "helper-executed target should stay covered"
+
+  # RED 13: uncalled function / use-before-assignment does not credit later assignment.
+  dir="${tmp_root}/scripts-ref-uncalled-fail" out="${tmp_root}/scripts-ref-uncalled-fail.out"
+  init_fixture_repo "${dir}" && mkdir -p "${dir}/scripts/lib" "${dir}/scripts/tests"
+  printf 'echo b\n' >"${dir}/scripts/lib/unexec-b.sh"
+  printf 'f() {\n  bash "${target}"\n}\ntarget="${repo_root}/scripts/lib/unexec-b.sh"\n' >"${dir}/scripts/tests/test-uncalled.sh"
+  commit_all "${dir}" "uncalled function var ref"
+  expect_fail "${dir}" "${out}" "uncalled function var ref fails closed" "[FAIL] focused-tests" "scripts/lib/unexec-b.sh"
+
+  # GREEN 5: no-space env -uFOO_1 with underscores/digits resolves executed script.
+  dir="${tmp_root}/scripts-ref-envu-pass" out="${tmp_root}/scripts-ref-envu-pass.out"
+  init_fixture_repo "${dir}" && mkdir -p "${dir}/scripts/lib" "${dir}/scripts/tests"
+  printf 'echo ok\n' >"${dir}/scripts/lib/envu-ok.sh"
+  printf 'env -uFOO_1 bash "${repo_root}/scripts/lib/envu-ok.sh"\n' >"${dir}/scripts/tests/test-envu.sh"
+  commit_all "${dir}" "env -uFOO_1 exec"
+  expect_pass "${dir}" "${out}" "no-space env -uFOO_1 exec ref"
 }
 
 test_equiv_go_doc_only_namespace() {

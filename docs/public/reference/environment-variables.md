@@ -112,7 +112,7 @@ All hosted collectors run as extracted satellites driven by `ESHU_COLLECTOR_INST
 
 ### Compose, Remote E2E, and Live-Smoke Variables
 
-Local Compose port overrides, Postgres/Neo4j container sizing, MCP helper sync (`scripts/sync_local_compose_mcp.sh`), remote E2E verifier bounds, and maintainer-only live-smoke inputs are test and local-harness surfaces rather than production tuning knobs. See [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md), [Local Testing](local-testing.md), and Collector Live Smokes.
+Local Compose port overrides, Postgres/Neo4j container sizing, MCP helper sync (`scripts/run/sync-local-compose-mcp.sh`), remote E2E verifier bounds, and maintainer-only live-smoke inputs are test and local-harness surfaces rather than production tuning knobs. See [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md), [Local Testing](local-testing.md), and Collector Live Smokes.
 
 ## Secrets
 

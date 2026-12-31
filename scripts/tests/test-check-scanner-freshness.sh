@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # test-check-scanner-freshness.sh - hermetic tests for
-# scripts/check-scanner-freshness.sh (#9943).
+# scripts/verify/check-scanner-freshness.sh (#9943).
 # No network, no gh auth: `gh` resolves to a PATH stub serving fixture
 # workflow-run JSON, and manifests are tmp fixtures mirroring the pin leaf.
 #
@@ -17,7 +17,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
-checker="${repo_root}/scripts/check-scanner-freshness.sh"
+checker="${repo_root}/scripts/verify/check-scanner-freshness.sh"
 
 tmp_root="$(mktemp -d)"
 trap 'rm -rf "${tmp_root}"' EXIT

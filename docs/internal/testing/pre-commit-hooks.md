@@ -48,13 +48,13 @@ build as the host binary, and a mismatched toolchain fails `plugin.Open`.
 | `go-fmt` (`golangci-lint fmt --diff`) | commit | the gofumpt formatting gate |
 | `go-lint` (`golangci-lint run`) | commit | the `Lint Go` gate (errcheck, staticcheck, …) |
 | `go-file-cap` | commit | the 800-line production Go file cap (`_test.go` exempt; the `filelength` plugin) |
-| `no-ephemeral-docs` | commit | `verify-no-ephemeral-docs.sh` — blocks new ephemeral evidence, review, and plan files (including `go/**/evidence-*.md`) and newly added PR evidence markers in `go/**/*.md` |
-| `go-package-docs` | commit | `verify-package-docs.sh` (new packages need doc.go/README.md) |
+| `no-ephemeral-docs` | commit | `scripts/verify/no-ephemeral-docs.sh` — blocks new ephemeral evidence, review, and plan files (including `go/**/evidence-*.md`) and newly added PR evidence markers in `go/**/*.md` |
+| `go-package-docs` | commit | `scripts/verify/package-docs.sh` (new packages need doc.go/README.md) |
 | `capability-surface-inventory` | commit | the `surface_stale` drift gate (run the generator after catalog/command changes) |
 | `review-attest-pre-push` | **push** | an agent push needs a matching review receipt; a human push passes automatically with a logged line and requires no key, trailer, or receipt ([details below](#review-receipt-on-agent-pushes)). CI runs the hook's hermetic self-test mirror (`contracts.yml`, `Verify ci-gate registry test mirror`); per-push receipt enforcement is local-only. |
 | `naming-glue-gate` | **manual** (opt-in) | model-judged glued-compound directory names (`naming.md` rule 3). It calls the DeepSeek API, so it needs a key, and it fails open without one. CI does not re-run it. |
-| `agent-doc-refs` | **manual** (opt-in) | `contracts.yml` (`Agent hygiene gate`) — every path and Go test named in `AGENTS.md` and `docs/internal/` resolves (`scripts/verify-agent-doc-refs.py`). Also a `make pre-push` floor gate. |
-| `go-dir-gate` | **manual** (opt-in) | `test.yml` / `dirgate` — Go directory-size and sibling-package naming gate (`scripts/verify-dirgate.sh`). Also a `make pre-push` floor gate. |
+| `agent-doc-refs` | **manual** (opt-in) | `contracts.yml` (`Agent hygiene gate`) — every path and Go test named in `AGENTS.md` and `docs/internal/` resolves (`scripts/verify/agent-doc-refs.py`). Also a `make pre-push` floor gate. |
+| `go-dir-gate` | **manual** (opt-in) | `test.yml` / `dirgate` — Go directory-size and sibling-package naming gate (`scripts/verify/dirgate.sh`). Also a `make pre-push` floor gate. |
 | `go-gosec` | **push** | the gosec security gate on the changed packages. Also in `make pre-push` as `gosec-changed` (#8326), so it runs twice per push (0.3-8 s for changed packages; a change to a trigger file such as `go/go.mod` scans the whole module, 40-85 s). Fails closed (#8335): a non-zero gosec exit (143 is SIGTERM), a missing, empty or unparsable result, zero files scanned, a scanned file count that differs from `go list`, or a package with Go errors fails the run. |
 | `go-telemetry-coverage` | **push** | the telemetry-coverage gate (a new metric or pipeline stage must be reflected in `docs/internal/observability/telemetry-coverage.md`, and the doc must not drift from `instruments.go`). Diffs the branch against origin/main. |
 | `docs-build-changed` | **push** | the docs build (`mkdocs build --strict` on changed docs/navigation/project-guidance files). Bounded by `ESHU_DOCS_BUILD_TIMEOUT_SECONDS` (default 600); fails closed past the bound (#7983). |
@@ -80,7 +80,7 @@ hooks use a plugin-stripped config copy.
   `gosec` pins from `.github/workflows/test.yml` and `security-scan.yml`.
 - The `no-private-identifiers` hooks scan added lines and commit messages only,
   so a file that already names an environment needs no exception. The script
-  header of `scripts/verify-no-private-identifiers.sh` documents an optional
+  header of `scripts/verify/no-private-identifiers.sh` documents an optional
   local deny-list file for identifiers that cannot be listed in a public
   repository, and CI never sets it. No match prints its text: a hit in added
   content prints as file and line, and a hit in a commit message as
@@ -176,7 +176,7 @@ harness cannot spend a prompt token.
 checkout in two stages. Stage 1 is offline (`GOPROXY=off`, fixed in the script),
 so a cold toolchain or module cache fails in milliseconds instead of waiting on a
 network. If it builds, Go decides the push. If it fails, a shell ancestry walk
-(`scripts/lib/review-attest-fallback.sh`, reading the same basename list as Go,
+(`scripts/lib/common/review-attest-fallback.sh`, reading the same basename list as Go,
 `go/tools/internal/review/attestation/agent-executables.txt`) classifies the push:
 
 | Walk result | What happens |

@@ -19,7 +19,7 @@ field/path, at least one demonstrated correlation). It does NOT own:
 - generating or regenerating the demo corpus (that is 's generator
   work and the fixture repos under `tests/fixtures/ecosystems/`),
 - running the demo command or the guided query path,
-- proving the golden-corpus gate itself is green (`scripts/verify-golden-corpus-gate.sh`,
+- proving the golden-corpus gate itself is green (`scripts/verify/golden-corpus-gate.sh`,
   `go/cmd/golden-corpus-gate`).
 
 ## Exported surface

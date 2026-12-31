@@ -61,8 +61,8 @@ shared command boilerplate in
 with:
 
 ```bash
-scripts/generate-collector-entrypoints.sh
-scripts/verify-collector-entrypoints-generated.sh
+scripts/generate/collector-entrypoints.sh
+scripts/verify/collector-entrypoints-generated.sh
 ```
 
 The manifest owns the collector name, binary name, scope kind, auth mode, target
@@ -176,8 +176,8 @@ Use [Local Testing](../reference/local-testing.md) for the full gate map. Common
 collector gates are:
 
 ```bash
-scripts/verify-package-docs.sh
-scripts/verify-performance-evidence.sh
+scripts/verify/package-docs.sh
+scripts/verify/performance-evidence.sh
 ```
 
 For in-progress branches, pair those with the focused Go tests for the touched

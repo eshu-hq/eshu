@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Convert one NDJSON queue trace to a Trace*.tla TraceLog definition.
 
-Invoked by scripts/verify-formal-specs.sh --trace-validate (#12387) as:
+Invoked by scripts/verify/formal-specs.sh --trace-validate (#12387) as:
 
     tla_trace_convert.py <module> <trace.ndjson> <out.tla> <src.tla>
 

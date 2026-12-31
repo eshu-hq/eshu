@@ -27,7 +27,7 @@ func TestGoldenServiceChangedSinceLeafUsesRealCorpusAndReadOnlyLineage(t *testin
 	t.Parallel()
 
 	repoRoot := filepath.Join("..", "..", "..", "..")
-	helperPath := filepath.Join(repoRoot, "scripts", "lib", "golden-corpus-service-changed-since.sh")
+	helperPath := filepath.Join(repoRoot, "scripts", "lib", "golden", "corpus-service-changed-since.sh")
 	body, err := os.ReadFile(helperPath)
 	if err != nil {
 		t.Fatalf("read %s: %v", helperPath, err)

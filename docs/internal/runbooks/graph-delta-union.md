@@ -228,7 +228,7 @@ phase checks reducer outputs for one delta-active git repository instead.
 Every other corpus repository is collected in filesystem mode, which never
 produces a delta. Cassette replay can't produce one either, because it never
 sets `ScopeGeneration.IsDelta`. So the orchestrator
-(`scripts/lib/golden-corpus-delta-reader.sh`) does the following:
+(`scripts/lib/golden/corpus-delta-reader.sh`) does the following:
 
 1. It stages `tests/fixtures/golden_delta_union/base` as the bare git origin
    `acme/golden-delta-reader`.

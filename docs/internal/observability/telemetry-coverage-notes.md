@@ -52,7 +52,7 @@ prose that explains how the coverage gate reads that doc; the stage tables stay 
   2. Add a row to the matching section of the part that owns the stage,
      including the `file:line` citation to the Go file that records the
      metric. The index lists each part and the stages it holds.
-  3. Run `bash scripts/verify-markdown-line-cap.sh --all` to confirm every
+  3. Run `bash scripts/verify/markdown-line-cap.sh --all` to confirm every
      page stays under the 500-line file rule. When a part nears the cap,
      split it into a new part and link it from the index.
   4. Run the coverage verifier:

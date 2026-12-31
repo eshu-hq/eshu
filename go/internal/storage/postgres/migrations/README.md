@@ -60,7 +60,7 @@ definitions plus one committed deferred-variant body:
   Fails closed if `current_schema()` is NULL or a function is absent in
   `public`; warns and skips absent functions in isolated test schemas.
 
-Regenerate the four baseline files (`001`, `001.deferred`, `002`, `003`) with `scripts/generate-postgres-v1-baseline.sh`
+Regenerate the four baseline files (`001`, `001.deferred`, `002`, `003`) with `scripts/generate/postgres-v1-baseline.sh`
 (replays the pre-squash migrations from a git ref on the digest-pinned
 Postgres 18 image; byte-identical output). Do not hand-edit them.
 
@@ -100,7 +100,7 @@ root's `schema_bootstrap_public_only.go` adoption path all pass; see
 - **Never edit a shipped `.sql` file, for any reason, once it has merged.**
   Widen or fix behavior through a new migration file instead. The one
   historical exception class (a single in-place edit of a shipped file and
-  its restore) is enforced by `scripts/verify-migration-immutability.sh`,
+  its restore) is enforced by `scripts/verify/migration-immutability.sh`,
   which also carries the narrow, exact one-time v1.0 squash exemption:
   it fires only when every base file is deleted, `558` renames
   byte-identically to `003`, exactly the three baseline files are added

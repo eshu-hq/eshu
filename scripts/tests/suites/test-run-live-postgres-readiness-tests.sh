@@ -12,7 +12,7 @@ command -v rg >/dev/null 2>&1 || {
 }
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-runner="${repo_root}/scripts/run-live-postgres-readiness-tests.sh"
+runner="${repo_root}/scripts/run/live-postgres-readiness-tests.sh"
 seed_dir="$(mktemp -d)"
 trap 'kill $(jobs -p) 2>/dev/null || true; rm -rf "${seed_dir}" ${probe_bin:-}' EXIT
 
@@ -66,8 +66,8 @@ EOF
 chmod +x "${seed_dir}/bin/go"
 # The fake environment follows generated DSN, disposable, and opt-in lists.
 # Enrolled _DISPOSABLE twins expand to both names; twinless/reader DSNs pass through as named (schema isolation, no disposable flag).
-# shellcheck source=lib/live_postgres_readiness_env.sh
-source "${repo_root}/scripts/lib/live_postgres_readiness_env.sh"
+# shellcheck source=scripts/lib/common/live-postgres-readiness-env.sh
+source "${repo_root}/scripts/lib/common/live-postgres-readiness-env.sh"
 for var in "${READINESS_DSN_VARS[@]}"; do
   case "${var}" in
     *_READ_DSN) printf '%s\n' "${var}" >>"${fake}/envs" ;;
@@ -390,7 +390,7 @@ cp "${repo_root}/scripts/lib/live_tests_registry.py" "${tree}/scripts/lib/"
 # tree takes every one; the tree runner sources its env lists from its own
 # root, which is why env.sh is copied too.
 cp "${repo_root}"/scripts/lib/live_postgres_readiness_inventory*.py "${tree}/scripts/lib/"
-cp "${repo_root}/scripts/lib/live_postgres_readiness_env.sh" "${tree}/scripts/lib/"
+cp "${repo_root}/scripts/lib/common/live-postgres-readiness-env.sh" "${tree}/scripts/lib/"
 cp "${repo_root}/scripts/lib/live_postgres_readiness_records.py" "${tree}/scripts/lib/"
 cp "${checker}" "${tree}/scripts/lib/"
 ln -s "${repo_root}/go" "${tree}/go"
@@ -427,7 +427,7 @@ out="$(run_runner)" && fail "stale helper consumer pin passed the runner"
 [[ "${out}" == *"helper proof source changed"* && "${out}" == *"ledger selection is invalid"* ]] ||
   fail "helper dependency drift failed for another reason: ${out}"
 [[ ! -s "${fake}/calls" ]] || fail "go test ran before helper dependency rejection"
-runner="${repo_root}/scripts/run-live-postgres-readiness-tests.sh"
+runner="${repo_root}/scripts/run/live-postgres-readiness-tests.sh"
 mv "${helper_map}.clean" "${helper_map}"
 # Equal-size pin strings can leave Python's timestamp bytecode cache valid.
 # Discard only this disposable fixture cache before the clean-map GREEN case.
@@ -479,7 +479,7 @@ else
 fi
 [[ "$(wc -l <"${fake}/calls" | tr -d '[:space:]')" -eq "${dropped_packages}" ]] ||
   fail "runner package invocations differ from the verifier list: $(cat "${fake}/calls")"
-runner="${repo_root}/scripts/run-live-postgres-readiness-tests.sh"
+runner="${repo_root}/scripts/run/live-postgres-readiness-tests.sh"
 load_proofs "${checker}"
 
 # shellcheck source=scripts/tests/test-run-live-postgres-readiness-seed-cases.sh

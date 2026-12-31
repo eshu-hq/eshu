@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
-# Independent hand-derived pins for scripts/lib/ifa_family_registry.sh's
+# Independent hand-derived pins for scripts/lib/ifa/family-registry.sh's
 # per-family blocker_kind/wait_stage/wait_key/anchor/shared_cell/cell_kind
 # declarations (#6147 PR-0 family registry). This module is the INDEPENDENT
 # CHECKER: it exists to catch a registry declaration that is wrong, not to
@@ -39,7 +39,7 @@
 # back out of ifa_family_registry.sh. A check that copies its expected
 # values from the artifact it is checking can never fail, no matter what
 # the artifact says -- see
-# scripts/lib/ifa_fault_injection_deployable_unit_lock.sh:45-98 for the
+# scripts/lib/ifa/fault-injection-deployable-unit-lock.sh:45-98 for the
 # recorded history of exactly that class of mistake in this suite: a fault
 # cell whose lock target was wrong (shared_projection_intents, a table its
 # handler never writes) "proved" ordinary crash recovery while its own name
@@ -120,7 +120,7 @@ ifa_family_registry_pins_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pw
 # COMPARISON AGAINST THE REGISTRY
 # ============================================================================
 #
-# scripts/lib/ifa_family_registry.sh's real accessor API (confirmed by
+# scripts/lib/ifa/family-registry.sh's real accessor API (confirmed by
 # reading that file directly, not assumed): ifa_family_registry_names prints
 # the ordered family list one per line; ifa_family_blocker_kind /
 # ifa_family_wait_stage / ifa_family_wait_key / ifa_family_anchor /
@@ -190,7 +190,7 @@ run_ifa_family_registry_pins_cases() {
 	[[ -n "${registry_family_lib:-}" ]] \
 		|| fail "run_ifa_family_registry_pins_cases: caller did not set \${registry_family_lib}"
 	if [[ ! -f "${registry_family_lib}" ]]; then
-		fail "\${registry_family_lib} (${registry_family_lib}) does not exist -- the caller must point it at scripts/lib/ifa_family_registry.sh before sourcing this module"
+		fail "\${registry_family_lib} (${registry_family_lib}) does not exist -- the caller must point it at scripts/lib/ifa/family-registry.sh before sourcing this module"
 	fi
 	# shellcheck source=/dev/null
 	source "${registry_family_lib}"
@@ -329,7 +329,7 @@ run_ifa_family_registry_pins_cases() {
 # on-disk fixture -- not merely that the pointer NAME is declared. #6002
 # landed submodule_pin_edges with CASSETTE_VAR/EXPECTED_VAR declared in its
 # registry row and dereferenced six times in its fault cells, but never
-# ASSIGNED in scripts/lib/ifa_family_fixtures.sh: every static gate on that
+# ASSIGNED in scripts/lib/ifa/family-fixtures.sh: every static gate on that
 # branch stayed green (nothing sources ifa_family_registry.sh and
 # ifa_family_fixtures.sh together and dereferences the result) while both
 # live gates, running under `set -euo pipefail`, would have died with
@@ -343,7 +343,7 @@ run_ifa_family_registry_fixture_wiring_cases() {
 	[[ -n "${fixtures_lib:-}" ]] \
 		|| fail "run_ifa_family_registry_fixture_wiring_cases: caller did not set \${fixtures_lib}"
 	[[ -f "${fixtures_lib}" ]] \
-		|| fail "\${fixtures_lib} (${fixtures_lib}) does not exist -- the caller must point it at scripts/lib/ifa_family_fixtures.sh before sourcing this module"
+		|| fail "\${fixtures_lib} (${fixtures_lib}) does not exist -- the caller must point it at scripts/lib/ifa/family-fixtures.sh before sourcing this module"
 	# shellcheck source=/dev/null
 	source "${registry_family_lib}"
 	# shellcheck source=/dev/null

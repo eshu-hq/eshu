@@ -3,7 +3,7 @@ name: Live Backend Tests
 # Issue #6784 (epic #6788): every CI-class row from specs/live-tests.v1.yaml
 # runs against NornicDB and Neo4j. The ledger (specs/live-tests.v1.yaml)
 # decides what is blocking: promoting a test is a ledger edit, not a
-# workflow edit. scripts/run-live-backend-tests.sh gives each ledger file
+# workflow edit. scripts/run/live-backend-tests.sh gives each ledger file
 # a fresh single-service backend (down -v + up per file) because several
 # tests assert exact whole-graph counts against an empty database.
 #
@@ -38,7 +38,7 @@ permissions:
 
 # #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
 # bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
-# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/cgo-cflags.sh.
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/common/cgo-cflags.sh.
 env:
   CGO_CFLAGS: "-O2 -g -std=gnu17"
   ESHU_CI_IMAGES: "1"
@@ -76,7 +76,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       - name: Validate the live-test ledger
-        run: bash scripts/verify-live-tests-ledger.sh
+        run: bash scripts/verify/live-tests-ledger.sh
 
       # #11816: the readiness registration is derived from //eshu:readiness
       # markers in the live test files. This regenerates it, fails on any
@@ -84,7 +84,7 @@ jobs:
       # selection that the 4-hourly readiness shards otherwise fail on first.
       # Hermetic: no Go toolchain, database or network.
       - name: Verify live-postgres readiness registration drift
-        run: bash scripts/verify-live-postgres-readiness-drift.sh
+        run: bash scripts/verify/live-postgres-readiness-drift.sh
 
       - name: Test the readiness drift verifier
         run: bash scripts/tests/test-verify-live-postgres-readiness-drift.sh
@@ -182,7 +182,7 @@ jobs:
       - name: Run live-backend tests on both backends
         env:
           ESHU_DEPLOY_CHECKOUT: ${{ github.workspace }}/eshu-deploy
-        run: bash scripts/run-live-backend-tests.sh --shard "${{ matrix.shard }}/4" --results live-backend-result.json
+        run: bash scripts/run/live-backend-tests.sh --shard "${{ matrix.shard }}/4" --results live-backend-result.json
 
       # D2: retry wrapper hardens the upload against the transient
       # artifact-service HTML-response flake; see retry-upload-artifact.

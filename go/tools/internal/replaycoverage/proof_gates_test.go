@@ -39,7 +39,7 @@ func TestValidateRequiredProofGatesRejectsUnknownManifestGate(t *testing.T) {
 		Ref:          "testdata/cassettes/awscloud/supply-chain-demo.json",
 		ProofGate:    "typo-gate",
 	}}}
-	registry := replayProofRegistry(replayProofGate("golden-corpus-gate", "bash scripts/verify-golden-corpus-gate.sh", "golden-corpus-gate.yml"))
+	registry := replayProofRegistry(replayProofGate("golden-corpus-gate", "bash scripts/verify/golden-corpus-gate.sh", "golden-corpus-gate.yml"))
 
 	errs := ValidateRequiredProofGates(manifest, AuthzProofLedger{}, registry, nil, nil)
 	if len(errs) != 1 {
@@ -134,7 +134,7 @@ func TestValidateRequiredProofGatesChecksAuthzProofLedger(t *testing.T) {
 func TestRunGateDoesNotCountInvalidProofGateAsCovered(t *testing.T) {
 	inputs := gateInputs(true)
 	inputs.Manifest.Coverage[0].ProofGate = "typo-gate"
-	inputs.ProofGates = replayProofRegistry(replayProofGate("golden-corpus-gate", "bash scripts/verify-golden-corpus-gate.sh", "golden-corpus-gate.yml"))
+	inputs.ProofGates = replayProofRegistry(replayProofGate("golden-corpus-gate", "bash scripts/verify/golden-corpus-gate.sh", "golden-corpus-gate.yml"))
 
 	cov, _, gr := RunGate(inputs)
 	var aws SurfaceCoverage

@@ -9,10 +9,10 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-script="${repo_root}/scripts/verify-ifa-replay-drive.sh"
-pins_lib="${repo_root}/scripts/lib/ifa_mirror_pins.sh"
-private_data_pattern_lib="${repo_root}/scripts/lib/ifa_private_data_pattern.sh"
-dead_command_lib="${repo_root}/scripts/lib/ifa_dead_command_line.sh"
+script="${repo_root}/scripts/verify/ifa-replay-drive.sh"
+pins_lib="${repo_root}/scripts/lib/ifa/mirror-pins.sh"
+private_data_pattern_lib="${repo_root}/scripts/lib/ifa/private-data-pattern.sh"
+dead_command_lib="${repo_root}/scripts/lib/ifa/dead-command-line.sh"
 
 fail() { printf 'test-verify-ifa-replay-drive: %s\n' "$*" >&2; exit 1; }
 
@@ -33,11 +33,11 @@ bash -n "${script}" || fail "verify-ifa-replay-drive.sh has a syntax error"
 # whole-file match this used to be was satisfied by a comment, which is #6161.
 # The null-command rule the shared matcher below uses to decide a line
 # executes nothing. Sourced BEFORE the pins lib, which calls it (#6194).
-# shellcheck source=scripts/lib/ifa_dead_command_line.sh
+# shellcheck source=scripts/lib/ifa/dead-command-line.sh
 source "${dead_command_lib}"
-# shellcheck source=scripts/lib/ifa_mirror_pins.sh
+# shellcheck source=scripts/lib/ifa/mirror-pins.sh
 source "${pins_lib}"
-# shellcheck source=scripts/lib/ifa_private_data_pattern.sh
+# shellcheck source=scripts/lib/ifa/private-data-pattern.sh
 source "${private_data_pattern_lib}"
 
 # Strict mode and self-cleanup.

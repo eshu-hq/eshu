@@ -3,7 +3,7 @@
 Issue #3171 records the public-safe benchmark artifact contract for
 large-corpus ingestion, reducer, graph-write, API, and MCP proof. The contract
 lives in `specs/scale-benchmark-artifact.v1.yaml` and is checked by
-`scripts/verify-scale-benchmark-artifact.sh`.
+`scripts/verify/scale-benchmark-artifact.sh`.
 
 Use this gate after the representative corpus contract has been accepted and
 before any optimization claims readiness. The verifier does not run a benchmark
@@ -49,13 +49,13 @@ Validate the repository contract and verifier tests:
 
 ```bash
 bash scripts/tests/test-verify-scale-benchmark-artifact.sh
-bash scripts/verify-scale-benchmark-artifact.sh
+bash scripts/verify/scale-benchmark-artifact.sh
 ```
 
 Validate an operator-produced public artifact:
 
 ```bash
-bash scripts/verify-scale-benchmark-artifact.sh \
+bash scripts/verify/scale-benchmark-artifact.sh \
   --artifact scale-benchmark-artifact.json
 ```
 
@@ -63,7 +63,7 @@ Validate a per-capability budget proof artifact that binds the capability
 matrix's `p95_latency_ms` and `max_scope_size` rows to measured API/MCP evidence:
 
 ```bash
-bash scripts/verify-capability-budget-proof.sh \
+bash scripts/verify/capability-budget-proof.sh \
   --artifact capability-budget-proof.json
 ```
 
@@ -78,7 +78,7 @@ claim, or the public artifact contains private-looking data.
 Assemble an aggregate-only JSON artifact matching
 `specs/scale-benchmark-artifact.v1.yaml` from a representative or remote-proof
 run (the legacy shell helper wrappers were retired in `#13376`), then validate
-it with `bash scripts/verify-scale-benchmark-artifact.sh --artifact <path>`.
+it with `bash scripts/verify/scale-benchmark-artifact.sh --artifact <path>`.
 
 The measurements must already come from a representative or remote-proof run,
 recording numeric counts, durations, p95 latencies, backend evidence status,
@@ -92,7 +92,7 @@ and observability capture status:
 
 Keep raw logs, pprof captures, and source manifests operator-local.
 
-This gate complements `scripts/verify-performance-evidence.sh`: hot-path code
+This gate complements `scripts/verify/performance-evidence.sh`: hot-path code
 changes still need tracked benchmark or no-regression evidence in the repo,
 while this artifact gate defines the shape of the benchmark proof itself.
 The companion capability-budget proof gate consumes these aggregate benchmark

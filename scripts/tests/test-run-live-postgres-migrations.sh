@@ -3,7 +3,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-runner="${root}/scripts/run-live-postgres-migrations.sh"
+runner="${root}/scripts/run/live-postgres-migrations.sh"
 scratch="$(mktemp -d)"
 trap 'rm -rf "${scratch}"' EXIT
 mkdir -p "${scratch}/bin"

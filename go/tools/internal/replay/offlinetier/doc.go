@@ -16,7 +16,7 @@
 //
 // Activation is gated on ESHU_REPLAY_TIER_LIVE plus the standard Neo4j Bolt
 // environment (NEO4J_URI, ESHU_NEO4J_DATABASE). The companion
-// scripts/verify-replay-tier.sh starts a lean Neo4j container with plain
+// scripts/verify/replay-tier.sh starts a lean Neo4j container with plain
 // docker run, exports that environment, and runs the focused suite.
 //
 // The tier reuses existing projection code unchanged: it drives

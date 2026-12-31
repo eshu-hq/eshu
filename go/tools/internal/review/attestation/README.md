@@ -92,7 +92,7 @@ both fail the hook refuses and prints each lane's first failing criterion, the
 
 `scripts/dev/pre-push-review-attest.sh` builds `ci-gates` in two stages. Stage 1
 is offline (`GOPROXY=off`, fixed in the script), so a cold cache fails at once.
-If it builds, this package decides. If not, `scripts/lib/review-attest-fallback.sh`
+If it builds, this package decides. If not, `scripts/lib/common/review-attest-fallback.sh`
 classifies the push: no agent ancestor passes as a human push, with the stage 1
 cause logged and no network call; an agent ancestor goes to stage 2, a normal
 networked build with no timer, after which this package decides, or the push is

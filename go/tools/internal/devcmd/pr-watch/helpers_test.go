@@ -169,10 +169,10 @@ func TestReadGeneratedListFromTheCheckout(t *testing.T) {
 		t.Fatalf("a missing script must give no list, got %v", got)
 	}
 	script := "#!/usr/bin/env bash\nGENERATED=(\n  specs/a.yaml\n  # a comment\n\n  scripts/lib/gen_*.py\n)\nrest=1\n"
-	if err := os.MkdirAll(filepath.Join(dir, "scripts"), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "scripts", "verify"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "scripts", "verify-live-postgres-readiness-drift.sh"), []byte(script), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "scripts", "verify", "live-postgres-readiness-drift.sh"), []byte(script), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if want, got := []string{"specs/a.yaml", "scripts/lib/gen_*.py"}, readGeneratedList(dir); !reflect.DeepEqual(got, want) {

@@ -142,6 +142,6 @@ privacy_rules:
       aggregate handles.
 
 proof_gate:
-  command: bash scripts/verify-scale-benchmark-artifact.sh
-  artifact_command: bash scripts/verify-scale-benchmark-artifact.sh --artifact scale-benchmark-artifact.json
+  command: bash scripts/verify/scale-benchmark-artifact.sh
+  artifact_command: bash scripts/verify/scale-benchmark-artifact.sh --artifact scale-benchmark-artifact.json
   expected_result: pass

@@ -4,7 +4,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-gate="${repo_root}/scripts/security_intelligence_release_gate.sh"
+gate="${repo_root}/scripts/verify/security-intelligence-release-gate.sh"
 
 tmp_root="$(mktemp -d)"
 # #8673: keep fixture repos out of the host git-ai daemon's Trace2 tracking.

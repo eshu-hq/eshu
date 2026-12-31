@@ -12,7 +12,7 @@ import (
 // defaultExemptFile is the repo-relative ledger of owner-approved
 // glued-compound directory names, resolved against -repo-root unless
 // -exempt-file overrides it.
-const defaultExemptFile = "scripts/lib/naming-glue-exempt.tsv"
+const defaultExemptFile = "scripts/lib/common/naming-glue-exempt.tsv"
 
 // loadExemptPaths parses the exemption ledger at path: one row per exempt
 // directory, repo-relative directory path, then the reason, then the approver

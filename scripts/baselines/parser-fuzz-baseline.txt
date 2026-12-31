@@ -1,0 +1,9 @@
+# parser-fuzz-baseline.txt - grandfathered go/internal/parser packages without a
+# `func Fuzz` target in a *_test.go file (issue #12385).
+#
+# Generated from the tree; do not hand-edit. Regenerate with:
+#   scripts/verify/parser-fuzz-coverage.sh --regenerate-baseline scripts/baselines/parser-fuzz-baseline.txt
+# then restore this header (the generator writes entries only).
+# Zero grandfathered in-tree parser packages remain after go/internal/parser
+# retired to eshu-parser in #13355. Adding any new in-tree parser package
+# without a Fuzz target fails scripts/verify/parser-fuzz-coverage.sh.

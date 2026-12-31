@@ -45,15 +45,15 @@ func TestRepositoryStaticContractWorkflowRunsSerialProductContracts(t *testing.T
 	}
 	content := string(raw)
 	for _, verifier := range []string{
-		"scripts/verify-edge-source-tool-coverage.sh",
-		"scripts/verify-evidence-continuity.sh",
-		"scripts/generate-contracttest.sh",
-		"scripts/generate-fact-kind-registry.sh",
+		"scripts/verify/edge-source-tool-coverage.sh",
+		"scripts/verify/evidence-continuity.sh",
+		"scripts/generate/contracttest.sh",
+		"scripts/generate/fact-kind-registry.sh",
 		"cd go/tools && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ../..",
 		"cd go/tools && go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root ../..",
-		"scripts/generate-operator-dashboard.sh",
-		"scripts/verify-env-registry-doc.sh",
-		"scripts/verify-cassette-author.sh",
+		"scripts/generate/operator-dashboard.sh",
+		"scripts/verify/env-registry-doc.sh",
+		"scripts/verify/cassette-author.sh",
 	} {
 		if !strings.Contains(content, verifier) {
 			t.Errorf("static-contract-gates.yml missing product contract verifier %q", verifier)
@@ -80,7 +80,7 @@ func TestRepositoryStaticContractWorkflowRunsSerialProductContracts(t *testing.T
 		"go/cmd/eshu/main.go",
 		"specs/evidence-continuity.v1.yaml",
 		"scripts/verify-openapi.sh",
-		"scripts/lib/operator-dashboard-metrics.sh",
+		"scripts/lib/common/operator-dashboard-metrics.sh",
 		"templates/collector/go.mod",
 		"examples/demo/main.go",
 		"testdata/cassettes/demo.json",

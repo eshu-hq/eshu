@@ -15,7 +15,7 @@ from live_postgres_readiness_shards import _parse_json, expand_tsv
 
 MANIFEST = "specs/generated/live-postgres-readiness-calibration.v1.json"
 WORKFLOW = ".github/workflows/live-postgres.yml"
-HARNESS = "scripts/run-live-postgres-readiness-tests.sh"
+HARNESS = "scripts/run/live-postgres-readiness-tests.sh"
 ROW_SHA256 = "aa6102a72eced9500dbe00c9aed240138832b02541b811bb1cb19444f083a934"
 # No separate proposal file this round: the PR-reviewed manifest is the
 # reviewed source, so this pin equals the rows digest above.

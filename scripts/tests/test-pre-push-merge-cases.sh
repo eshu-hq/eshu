@@ -39,18 +39,18 @@ build_merge_fixture() {
 	local name="$1" scenario="$2" fixture baseline
 	fixture="${temp_root}/${name}"
 	rm -rf "${fixture}"
-	mkdir -p "${fixture}/scripts/dev" "${fixture}/scripts/lib" "${fixture}/bin" \
+	mkdir -p "${fixture}/scripts/dev" "${fixture}/scripts/verify" "${fixture}/scripts/lib/common" "${fixture}/bin" \
 		"${fixture}/go/internal/p"
 	cp "${script}" "${fixture}/scripts/dev/pre-push.sh"
-	cp "${repo_root}"/scripts/lib/pre-pr-*.sh "${fixture}/scripts/lib/"
-	cp "${repo_root}/scripts/lib/cgo-cflags.sh" "${fixture}/scripts/lib/"
-	cp "${repo_root}"/scripts/lib/pre-push-*.sh "${fixture}/scripts/lib/" 2>/dev/null || true
+	cp "${repo_root}"/scripts/lib/common/pre-pr-*.sh "${fixture}/scripts/lib/common/"
+	cp "${repo_root}/scripts/lib/common/cgo-cflags.sh" "${fixture}/scripts/lib/common/"
+	cp "${repo_root}"/scripts/lib/common/pre-push-*.sh "${fixture}/scripts/lib/common/" 2>/dev/null || true
 	write_merge_fake_go "${fixture}/bin"
 	printf '#!/usr/bin/env bash\nexit 0\n' > "${fixture}/scripts/dev/precommit-go.sh"
 	printf '#!/usr/bin/env bash\nexit 0\n' > "${fixture}/scripts/dev/run-selected-gates.sh"
-	printf '#!/usr/bin/env bash\nexit 0\n' > "${fixture}/scripts/verify-docs-contradiction.sh"
+	printf '#!/usr/bin/env bash\nexit 0\n' > "${fixture}/scripts/verify/docs-contradiction.sh"
 	chmod +x "${fixture}/scripts/dev/precommit-go.sh" "${fixture}/scripts/dev/run-selected-gates.sh" \
-		"${fixture}/scripts/verify-docs-contradiction.sh"
+		"${fixture}/scripts/verify/docs-contradiction.sh"
 	write_registry_checker "${fixture}"
 	printf 'module example.com/m\n\ngo 1.22\n' > "${fixture}/go/go.mod"
 	case "${scenario}" in
@@ -324,7 +324,7 @@ bash -c '
 	lock="$2"; racer="$3"
 	kill() { rm -f "${lock}"; ln -s "${racer}" "${lock}"; return 1; }
 	pre_push_merge_lock "${lock}"
-' _ "${repo_root}/scripts/lib/pre-push-merge.sh" "${lock_dir}/x.lock" "${live_pid}" 2>"${lock_dir}/err" || status=$?
+' _ "${repo_root}/scripts/lib/common/pre-push-merge.sh" "${lock_dir}/x.lock" "${live_pid}" 2>"${lock_dir}/err" || status=$?
 [[ "${status}" != "0" ]] || { kill "${live_pid}" 2>/dev/null; fail "case Q: a run that lost the takeover race must fail closed"; }
 [[ "$(readlink "${lock_dir}/x.lock")" == "${live_pid}" ]] || { kill "${live_pid}" 2>/dev/null; fail "case Q: the winner's lock must survive the losing run"; }
 rg -q -- "another pre-push \\(pid ${live_pid}\\) took" "${lock_dir}/err" || { kill "${live_pid}" 2>/dev/null; fail "case Q: the loser must name the run that took the lock"; }
@@ -336,6 +336,6 @@ wait "${live_pid}" 2>/dev/null || true
 # treated as acquired by linking inside it.
 mkdir "${lock_dir}/legacy.lock"
 printf '%s\n' "${dead_pid}" > "${lock_dir}/legacy.lock/pid"
-bash -c 'source "$1"; pre_push_merge_lock "$2"' _ "${repo_root}/scripts/lib/pre-push-merge.sh" "${lock_dir}/legacy.lock" 2>/dev/null || \
+bash -c 'source "$1"; pre_push_merge_lock "$2"' _ "${repo_root}/scripts/lib/common/pre-push-merge.sh" "${lock_dir}/legacy.lock" 2>/dev/null || \
 	fail "case R: a dead legacy directory lock must be cleared"
 [[ -L "${lock_dir}/legacy.lock" ]] || fail "case R: the lock must now be a pid link"

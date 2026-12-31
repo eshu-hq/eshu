@@ -13,7 +13,7 @@
 // enforces — GET /api/v0/openapi.json answers only with the expected
 // admin/all-scope bearer token and 401s otherwise — so the fetch path the
 // capability-inventory CLI exercises is identical with or without a live
-// satellite. Anything else 404s. See scripts/lib/capability-stub-satellite.sh,
+// satellite. Anything else 404s. See scripts/lib/common/capability-stub-satellite.sh,
 // the only caller, and the test double it mirrors in main_test.go
 // (newFullSurfaceSatellite).
 //

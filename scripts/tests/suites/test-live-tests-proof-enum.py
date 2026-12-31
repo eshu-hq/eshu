@@ -21,7 +21,7 @@ import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-SCRIPT = ROOT / "scripts" / "verify-live-tests-ledger.sh"
+SCRIPT = ROOT / "scripts" / "verify" / "live-tests-ledger.sh"
 sys.path.insert(0, str(ROOT / "scripts" / "lib"))
 
 from live_tests_proof_dsn import dsn_gated_proofs  # noqa: E402

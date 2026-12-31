@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # repo_root, tmp, pi_* and ok/no come from the sourcing mirror
 # test-private-identifier-path-cases.sh: seeded RED/GREEN cases for how
-# scripts/verify-no-private-identifiers.sh REPORTS the path of a hit. Sourced by
+# scripts/verify/no-private-identifiers.sh REPORTS the path of a hit. Sourced by
 # scripts/tests/test-verify-agent-hygiene.sh after test-private-identifier-cases.sh,
 # whose pi_* helpers and identifier fragments it reuses (the cases file is at
 # its line cap, so the path cases live beside it).

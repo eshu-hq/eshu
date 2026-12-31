@@ -160,7 +160,7 @@ parser-family extension.
 10. When the contribution adds a parser, extension, or file binding, add one
     file for the parser key to the git collector's content-version fixture (the
     registry fingerprint moves `GenerationContentVersion` on its own), then
-    run `scripts/generate-parser-admission-doc.sh` ([table](languages/admitted-files.md)).
+    run `scripts/generate/parser-admission-doc.sh` ([table](languages/admitted-files.md)).
     Existing repositories pick up a new name at their next reconciliation sweep.
     Do not add a name that is conventionally a credential carrier.
 

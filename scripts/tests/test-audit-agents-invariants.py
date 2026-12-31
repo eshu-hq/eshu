@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2025-2026 eshu-hq
-"""Seeded RED/GREEN tests for scripts/audit-agents-invariants.py.
+"""Seeded RED/GREEN tests for scripts/verify/audit-agents-invariants.py.
 
 Every case builds a throwaway git repository (agents_audit/testkit.py) that
 holds a small AGENTS.md corpus, a hand-written package graph, and annotation

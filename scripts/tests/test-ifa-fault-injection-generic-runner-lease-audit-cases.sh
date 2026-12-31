@@ -14,7 +14,7 @@ run_ifa_fault_injection_generic_runner_lease_audit_cases() {
 }
 
 test_ifa_runner_lease_hold_durable_reclaim_is_expiry_fenced() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_runner_wait.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-runner-wait.sh
 	source "${generic_runner_wait_lib}"
 	local FAULT_COMPOSE_PROJECT=test-project use_compose=0 ESHU_POSTGRES_DSN=test-dsn
 	local compose_file=test-compose.yml mode=capture captured=""
@@ -80,7 +80,7 @@ test_ifa_runner_lease_hold_durable_reclaim_is_expiry_fenced() (
 	mode=drop; ifa_fault_cleanup_runner_lease_audit || return 1
 	[[ "${ifa_runner_lease_audit_owned}" -eq 0 ]] || fail "runner lease audit cleanup retained ownership"
 	local cell_source
-	cell_source="$(<"${repo_root}/scripts/lib/ifa_fault_injection_symbol_runtime_cells.sh")"
+	cell_source="$(<"${repo_root}/scripts/lib/ifa/fault-injection-symbol-runtime-cells.sh")"
 	local owner_env='ESHU_SHARED_PROJECTION_LEASE_OWNER="${_IFA_SYMBOL_RUNTIME_RECLAIM_LEASE_OWNER}"' after_first
 	after_first="${cell_source#*${owner_env}}"
 	[[ "${after_first}" != "${cell_source}" && "${after_first#*${owner_env}}" != "${after_first}" ]] \
@@ -94,12 +94,12 @@ test_ifa_runner_lease_hold_durable_reclaim_is_expiry_fenced() (
 	[[ "${cell_source}" == *'ifa_fault_release_runner_lease_hold "${cell}" "${family}" "${holder_before}"'*'ifa_fault_capture_runner_partition_leases "${cell}" "${family}" "${reducer_before}"'* ]] \
 		|| fail "symbol-runtime runner cell does not release the holder before capturing the killed waiter's committed durable lease"
 	[[ "${cell_source}" != *'holder_after'* ]] || fail "replacement runner is hidden behind a second advisory holder instead of exercising the durable lease fence"
-	[[ "$(<"${repo_root}/scripts/lib/ifa_fault_injection_cleanup.sh")" == *'ifa_fault_cleanup_runner_lease_audit'* ]] \
+	[[ "$(<"${repo_root}/scripts/lib/ifa/fault-injection-cleanup.sh")" == *'ifa_fault_cleanup_runner_lease_audit'* ]] \
 		|| fail "top-level EXIT cleanup does not remove a caller-owned runner lease audit"
 )
 
 test_ifa_runner_lease_audit_rejects_pre_expiry_transition() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_runner_wait.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-runner-wait.sh
 	source "${generic_runner_wait_lib}"
 	local FAULT_COMPOSE_PROJECT=test-project use_compose=0 ESHU_POSTGRES_DSN=test-dsn
 	local compose_file=test-compose.yml pid=222 nonce=0123456789abcdef0123456789abcdef rc=0 output
@@ -117,7 +117,7 @@ test_ifa_runner_lease_audit_rejects_pre_expiry_transition() (
 test_ifa_runner_lease_audit_accepts_released_partitions_with_active_reclaims() (
 	# A later lease snapshot may show replacement owners again. The durable audit
 	# must retain the prior release for every captured partition.
-	# shellcheck source=scripts/lib/ifa_fault_generic_runner_wait.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-runner-wait.sh
 	source "${generic_runner_wait_lib}"
 	local FAULT_COMPOSE_PROJECT=test-project use_compose=0 ESHU_POSTGRES_DSN=test-dsn
 	local compose_file=test-compose.yml nonce=0123456789abcdef0123456789abcdef replacement_pid=222 captured="" partition
@@ -140,7 +140,7 @@ test_ifa_runner_lease_audit_accepts_released_partitions_with_active_reclaims() (
 )
 
 test_ifa_runner_lease_audit_rejects_missing_release_event() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_runner_wait.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-runner-wait.sh
 	source "${generic_runner_wait_lib}"
 	local FAULT_COMPOSE_PROJECT=test-project use_compose=0 ESHU_POSTGRES_DSN=test-dsn
 	local compose_file=test-compose.yml nonce=0123456789abcdef0123456789abcdef replacement_pid=222 captured="" partition rc=0 output
@@ -165,7 +165,7 @@ test_ifa_runner_lease_audit_rejects_missing_release_event() (
 test_ifa_runner_lease_audit_rejects_third_reducer_release() (
 	# The replacement transition is already proven separately. Its release must
 	# stay bound to that same process, rather than to a later third reducer.
-	# shellcheck source=scripts/lib/ifa_fault_generic_runner_wait.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-runner-wait.sh
 	source "${generic_runner_wait_lib}"
 	local FAULT_COMPOSE_PROJECT=test-project use_compose=0 ESHU_POSTGRES_DSN=test-dsn
 	local compose_file=test-compose.yml nonce=0123456789abcdef0123456789abcdef captured="" partition rc=0 output
@@ -193,7 +193,7 @@ test_ifa_runner_lease_audit_polls_until_every_release_lands() (
 	# post-expiry release for that partition has not landed yet (4|3|0). The
 	# release event is durable and monotonic, so a bounded poll proves the same
 	# claim without racing the replacement's next cycle.
-	# shellcheck source=scripts/lib/ifa_fault_generic_runner_wait.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-runner-wait.sh
 	source "${generic_runner_wait_lib}"
 	local FAULT_COMPOSE_PROJECT=test-project use_compose=0 ESHU_POSTGRES_DSN=test-dsn
 	local compose_file=test-compose.yml nonce=0123456789abcdef0123456789abcdef replacement_pid=222 captured="" partition
@@ -218,7 +218,7 @@ test_ifa_runner_lease_audit_polls_until_every_release_lands() (
 test_ifa_runner_lease_audit_pre_expiry_release_fails_without_polling() (
 	# A release recorded before the dead owner's expiry is a fence violation. It
 	# is durable, so waiting cannot clear it: the poll must fail on first sight.
-	# shellcheck source=scripts/lib/ifa_fault_generic_runner_wait.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-runner-wait.sh
 	source "${generic_runner_wait_lib}"
 	local FAULT_COMPOSE_PROJECT=test-project use_compose=0 ESHU_POSTGRES_DSN=test-dsn
 	local compose_file=test-compose.yml nonce=0123456789abcdef0123456789abcdef replacement_pid=222 captured="" partition

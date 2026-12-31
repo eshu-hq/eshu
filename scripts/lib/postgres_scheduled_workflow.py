@@ -18,7 +18,7 @@ JOB_KEYS = frozenset({"if", "runs-on", "timeout-minutes", "services", "steps", "
 STEP_KEYS = frozenset({"uses", "with", "run", "env", "working-directory", "if"})
 
 # #9066: the reviewed workflow-level CGO_CFLAGS env stanza (see
-# scripts/lib/cgo-cflags.sh and reducer_contention_events.CGO_ENV_STANZA, the same
+# scripts/lib/common/cgo-cflags.sh and reducer_contention_events.CGO_ENV_STANZA, the same
 # pattern). It cannot change job activation; any other env key still fails closed.
 CGO_ENV_STANZA = re.compile(
     r'(?m)^(?:#.*\n)*env:\n  CGO_CFLAGS: "-O2 -g -std=gnu17"\n'

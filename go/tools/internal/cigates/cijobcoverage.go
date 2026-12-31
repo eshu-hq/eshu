@@ -50,7 +50,7 @@ func ciJobGateIDs(reg *Registry) map[ciJobKey][]string {
 // DriftCheck's caller had no way to print anything but an unqualified "no
 // drift" -- true about the gates the check actually walks and silent about
 // the ones it does not (#6149 follow-up item 8 review, P2(a)). Run `bash
-// scripts/verify-ci-gates-registry.sh --drift` for the live split (the
+// scripts/verify/ci-gates-registry.sh --drift` for the live split (the
 // `ci-job-trigger-coverage` line this function's caller prints) rather than
 // trusting a count here -- this doc comment itself once restated the live
 // counts as fixed numbers, in the very file added to stop that pattern, and
@@ -92,7 +92,7 @@ func CIScriptTriggerCoverageSummary(reg *Registry) (attributable, skipped int, s
 // checkCIScriptTriggerCoverage extends checkScriptTriggerCoverage's
 // guarantee to the script CI actually executes, not only the local static
 // mirror. The two are routinely different files: ifa-determinism's CI job
-// runs the live driver scripts/verify-ifa-determinism.sh while
+// runs the live driver scripts/verify/ifa-determinism.sh while
 // local.command runs the static mirror scripts/tests/test-verify-ifa-determinism.sh
 // (specs/ci-gates.v1.yaml, ifa-determinism). checkScriptTriggerCoverage walks
 // outward only from local.command/local.test_command, so a scripts/ token
@@ -185,7 +185,7 @@ func CIScriptTriggerCoverageSummary(reg *Registry) (attributable, skipped int, s
 // as "no drift" with no scope attached -- some fraction of the registry's
 // CI-backed gates sit on a shared (workflow, job) pair and are silently
 // skipped by the exclusion above, leaving only the rest this check actually
-// attributes drift to. Run `bash scripts/verify-ci-gates-registry.sh
+// attributes drift to. Run `bash scripts/verify/ci-gates-registry.sh
 // --drift` for the live split (the `ci-job-trigger-coverage` line) rather
 // than trusting a count here -- an earlier version of this exact paragraph
 // hardcoded "40 of 93... accounts for 11... leaving only 53" instead of

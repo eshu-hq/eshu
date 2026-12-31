@@ -52,7 +52,7 @@ permissions: {}
 
 # #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
 # bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
-# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/cgo-cflags.sh.
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/common/cgo-cflags.sh.
 env:
   CGO_CFLAGS: "-O2 -g -std=gnu17"
 
@@ -102,7 +102,7 @@ jobs:
               - 'go/tools/go.sum'
               - 'go/tools/cmd/factschema-diff/**'
               - 'go/tools/internal/**'
-              - 'scripts/verify-factschema-diff.sh'
+              - 'scripts/verify/factschema-diff.sh'
               - 'scripts/tests/test-verify-factschema-diff.sh'
               - 'scripts/ci/install-apt-packages.sh'
               - 'scripts/ci/go-mod-download-retry.sh'
@@ -159,9 +159,9 @@ jobs:
               - 'go/tools/internal/payloadusage/**'
               - 'go/tools/cmd/payload-usage-manifest/**'
               - 'go/tools/internal/**'
-              - 'scripts/verify-payload-usage-manifest.sh'
+              - 'scripts/verify/payload-usage-manifest.sh'
               - 'scripts/tests/test-verify-payload-usage-manifest.sh'
-              - 'scripts/lib/ci-gates-resolved-fixtures.sh'
+              - 'scripts/lib/common/ci-gates-resolved-fixtures.sh'
               - 'scripts/ci/install-apt-packages.sh'
               - 'scripts/ci/go-mod-download-retry.sh'
               - '.github/workflows/contracts.yml'
@@ -196,8 +196,8 @@ jobs:
             go_mcp:
               - 'go/**'
               - '.github/workflows/contracts.yml'
-              - 'scripts/go-test-run-guard.sh'
-              - 'scripts/lib/go-test-run-guard.sh'
+              - 'scripts/dev/go-test-run-guard.sh'
+              - 'scripts/lib/common/go-test-run-guard.sh'
               - 'scripts/ci/go-mod-download-retry.sh'
 
       # Unrelated _test.go outside the MCP/payload trees cannot affect either gate.
@@ -321,7 +321,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          bash scripts/verify-factschema-diff.sh 2>&1 | tee /tmp/factschema-diff-gate.log
+          bash scripts/verify/factschema-diff.sh 2>&1 | tee /tmp/factschema-diff-gate.log
 
       - name: Upload drift report on failure
         if: ${{ failure() }}
@@ -609,15 +609,15 @@ jobs:
 
       - name: Shared agent canon and harness discovery
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' }}
-        run: scripts/verify-agent-canon.sh
+        run: scripts/verify/agent-canon.sh
 
       - name: No diff fragments or conflict markers
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'no-diff-fragments') }}
-        run: scripts/verify-no-diff-fragments.sh
+        run: scripts/verify/no-diff-fragments.sh
 
       - name: Git repository scope prefix stays single-sourced
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'scope-prefix-single-source') }}
-        run: scripts/verify-scope-prefix-single-source.sh
+        run: scripts/verify/scope-prefix-single-source.sh
 
       - name: No AI attribution
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'no-ai-attribution') }}
@@ -626,7 +626,7 @@ jobs:
           GITHUB_BASE_REF: ${{ github.base_ref }}
         run: |
           set -o pipefail
-          scripts/verify-no-ai-attribution.sh
+          scripts/verify/no-ai-attribution.sh
 
       - name: No environment or organization identifiers
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'no-private-identifiers') }}
@@ -635,7 +635,7 @@ jobs:
           GITHUB_BASE_REF: ${{ github.base_ref }}
         run: |
           set -o pipefail
-          scripts/verify-no-private-identifiers.sh
+          scripts/verify/no-private-identifiers.sh
 
       - name: No filename or directory stutter in added/renamed paths
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'filename-stutter') }}
@@ -650,31 +650,31 @@ jobs:
           else
             range="${{ github.event.before }}"
           fi
-          scripts/verify-filename-stutter.sh --range "$range"
+          scripts/verify/filename-stutter.sh --range "$range"
 
       - name: Tracked files visible to ripgrep from every search root
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'gitignore-rg-parity') }}
-        run: scripts/verify-gitignore-rg-parity.sh
+        run: scripts/verify/gitignore-rg-parity.sh
 
       - name: No non-root AGENTS.md or agent-process pages regrow
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'agent-text-regrowth') }}
-        run: scripts/verify-agent-text-regrowth.sh
+        run: scripts/verify/agent-text-regrowth.sh
 
       - name: Go workflows and entrypoints set the cgo C dialect flag
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'cgo-cflags-guard') }}
-        run: scripts/verify-cgo-cflags-guard.sh
+        run: scripts/verify/cgo-cflags-guard.sh
 
       - name: No live NornicDB CI leg while the owner order stands
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'nornicdb-ci-off') }}
-        run: python3 scripts/verify-nornicdb-ci-off.py
+        run: python3 scripts/verify/nornicdb-ci-off.py
 
       - name: AGENTS.md citations resolve
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'agent-doc-refs') }}
         run: |
           if [ -n "${{ github.base_ref }}" ]; then
-            python3 scripts/verify-agent-doc-refs.py --base "origin/${{ github.base_ref }}"
+            python3 scripts/verify/agent-doc-refs.py --base "origin/${{ github.base_ref }}"
           else
-            python3 scripts/verify-agent-doc-refs.py
+            python3 scripts/verify/agent-doc-refs.py
           fi
 
   ci-gate-registry-test:
@@ -763,6 +763,7 @@ jobs:
           bash scripts/tests/test-generate-remote-validation-inventory.sh
           bash scripts/tests/test-prepush-go-test.sh
           bash scripts/tests/test-readiness-refit-reproduce.sh
+          bash scripts/tests/test-scripts-verbs-paths.sh
           bash scripts/tests/test-refresh-e2e-baseline.sh
           bash scripts/tests/test-refresh-read-api-work-budgets.sh
           bash scripts/tests/test-remote-e2e-confluence-preflight.sh
@@ -840,7 +841,7 @@ jobs:
         run: scripts/ci/go-mod-download-retry.sh
 
       - name: Verify ci-gate registry integrity and hook/workflow drift
-        run: scripts/verify-ci-gates-registry.sh --drift
+        run: scripts/verify/ci-gates-registry.sh --drift
 
   mcp-tool-count:
     if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'mcp-tool-count')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'mcp-schema-drift'))) && (github.event_name == 'workflow_dispatch' || ((needs.changes.outputs.code == 'true' && needs.changes.outputs.go_mcp == 'true') || needs.changes.outputs.lockstep == 'true'))) }}
@@ -889,7 +890,7 @@ jobs:
         # loudly if the pattern matches fewer than the expected 1 test,
         # instead of the bare `go test -run` exiting 0 on a zero-match
         # rename/move.
-        run: ../scripts/go-test-run-guard.sh 1 '^TestReadOnlyTools$' -- ./internal/runtime/apicontract/toolcatalog/ -count=1
+        run: ../scripts/dev/go-test-run-guard.sh 1 '^TestReadOnlyTools$' -- ./internal/runtime/apicontract/toolcatalog/ -count=1
 
   # ── Gate 2: Capability matrix reconciliation + artifact staleness ──
   # Runs in parallel with mcp-tool-count (no data dependency) so both
@@ -949,7 +950,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          ../../scripts/lib/capability-stub-satellite.sh go run ./cmd/capability-inventory -mode verify 2>&1 | tee /tmp/capability-verify.log
+          ../../scripts/lib/common/capability-stub-satellite.sh go run ./cmd/capability-inventory -mode verify 2>&1 | tee /tmp/capability-verify.log
 
       - name: Check MCP resource-only demo client
         run: python3 scripts/tests/test-verify-demo-compose-answers-call-mcp-tool.py
@@ -1098,7 +1099,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          bash scripts/verify-payload-usage-manifest.sh 2>&1 | tee /tmp/payload-usage-manifest-gate.log
+          bash scripts/verify/payload-usage-manifest.sh 2>&1 | tee /tmp/payload-usage-manifest-gate.log
 
       - name: Upload gate report on failure
         if: ${{ failure() }}

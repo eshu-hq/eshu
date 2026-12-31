@@ -10,7 +10,7 @@ Canonical implementation: `eshu-parser:registry.go` plus the entrypoint and test
 - Entrypoint: `eshu-parser:swift_language.go`
 - Fixture repo: `tests/fixtures/ecosystems/swift_comprehensive/`
 - Unit test suite: `eshu-parser:swift/engine_swift_semantics_test.go`
-- Integration validation: compose-backed fixture verification (see `../reference/local-testing.md`) plus the offline real-repo dogfood check (`scripts/dogfood-swift.sh`, see [Known Limitations](#known-limitations))
+- Integration validation: compose-backed fixture verification (see `../reference/local-testing.md`) plus the offline real-repo dogfood check (`scripts/run/dogfood-swift.sh`, see [Known Limitations](#known-limitations))
 
 ## Capability Checklist
 | Capability | ID | Status | Extracted Bucket/Key | Required Fields | Graph Surface | Unit Coverage | Integration Coverage | Rationale |
@@ -61,7 +61,7 @@ Canonical implementation: `eshu-parser:registry.go` plus the entrypoint and test
   Objective-C runtime dispatch, and broad public API surfaces are named
   exactness blockers rather than hidden assumptions.
 - Swift's Real-Repo Validation grade is `real-repo-validated`, earned
-  by a committed, offline-reproducible dogfood artifact: `scripts/dogfood-swift.sh`
+  by a committed, offline-reproducible dogfood artifact: `scripts/run/dogfood-swift.sh`
   runs the standing `TestDogfoodSwiftRealRepoSnapshot` regression test
   (`eshu-parser:swift/dogfood_real_repo_test.go`) against the committed
   app-shaped corpus at `tests/fixtures/dogfood/swift_real_repo` (a synthetic
@@ -72,7 +72,7 @@ Canonical implementation: `eshu-parser:registry.go` plus the entrypoint and test
   `eshu-parser:swift/testdata/dogfood_real_repo_snapshot.txt`. The
   script requires no network access or Docker. End-to-End Indexing stays
   `fixture-backed`: the corpus is not staged in `corpus_fixtures` in
-  `scripts/verify-golden-corpus-gate.sh` and has no B-12 attribution, so it
+  `scripts/verify/golden-corpus-gate.sh` and has no B-12 attribution, so it
   does not clear the `supported` bar (see
   [Parser Support Matrix](support-maturity.md#grade-definitions)).
 

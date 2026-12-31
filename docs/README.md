@@ -4,8 +4,8 @@ This repository keeps durable documentation in three clear homes:
 
 | Home | Purpose |
 | --- | --- |
-| `docs/public/` | Public MkDocs site. Every `.md` file here must appear in `docs/mkdocs.yml` (`scripts/verify-docs-catalog.sh` blocks orphaned pages). |
-| `docs/internal/` | Maintainer handbooks, code-level correlation tables, and the living ADR / active-issue design core. Never commit PR proof logs, shims, probes, or arbiter rulings (`scripts/verify-no-ephemeral-docs.sh`). |
+| `docs/public/` | Public MkDocs site. Every `.md` file here must appear in `docs/mkdocs.yml` (`scripts/verify/docs-catalog.sh` blocks orphaned pages). |
+| `docs/internal/` | Maintainer handbooks, code-level correlation tables, and the living ADR / active-issue design core. Never commit PR proof logs, shims, probes, or arbiter rulings (`scripts/verify/no-ephemeral-docs.sh`). |
 | `go/<pkg>/{doc.go,README.md}` | Package-local contracts, architecture, telemetry, and contributor rules. |
 
 ## Directory Schema

@@ -16,7 +16,7 @@ import (
 func TestGoldenHarnessSeedsDeadLetterAfterFinalDrainBeforeQuery(t *testing.T) {
 	t.Parallel()
 
-	scriptPath := filepath.Join("..", "..", "..", "..", "scripts", "verify-golden-corpus-gate.sh")
+	scriptPath := filepath.Join("..", "..", "..", "..", "scripts", "verify", "golden-corpus-gate.sh")
 	body, err := os.ReadFile(scriptPath)
 	if err != nil {
 		t.Fatalf("read %s: %v", scriptPath, err)
@@ -38,7 +38,7 @@ func TestGoldenHarnessSeedsDeadLetterAfterFinalDrainBeforeQuery(t *testing.T) {
 func TestGoldenHarnessSeedsDocumentationAfterFinalDrainBeforeQuery(t *testing.T) {
 	t.Parallel()
 
-	scriptPath := filepath.Join("..", "..", "..", "..", "scripts", "verify-golden-corpus-gate.sh")
+	scriptPath := filepath.Join("..", "..", "..", "..", "scripts", "verify", "golden-corpus-gate.sh")
 	body, err := os.ReadFile(scriptPath)
 	if err != nil {
 		t.Fatalf("read %s: %v", scriptPath, err)
@@ -56,7 +56,7 @@ func TestGoldenHarnessSeedsDocumentationAfterFinalDrainBeforeQuery(t *testing.T)
 		t.Fatalf("documentation seed ordering = maintenance:%d suppression:%d seed:%d query:%d, want maintenance < suppression < seed < query", drainAt, suppressionDrainAt, seedAt, queryAt)
 	}
 
-	helperPath := filepath.Join("..", "..", "..", "..", "scripts", "lib", "golden-corpus-documentation-fixture.sh")
+	helperPath := filepath.Join("..", "..", "..", "..", "scripts", "lib", "golden", "corpus-documentation-fixture.sh")
 	helperBody, err := os.ReadFile(helperPath)
 	if err != nil {
 		t.Fatalf("read %s: %v", helperPath, err)
@@ -89,7 +89,7 @@ func TestGoldenHarnessSeedsDocumentationAfterFinalDrainBeforeQuery(t *testing.T)
 func TestGoldenDocumentationSectionReadModelFixtureUsesRegisteredContract(t *testing.T) {
 	t.Parallel()
 
-	helperPath := filepath.Join("..", "..", "..", "..", "scripts", "lib", "golden-corpus-documentation-fixture.sh")
+	helperPath := filepath.Join("..", "..", "..", "..", "scripts", "lib", "golden", "corpus-documentation-fixture.sh")
 	body, err := os.ReadFile(helperPath)
 	if err != nil {
 		t.Fatalf("read %s: %v", helperPath, err)

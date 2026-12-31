@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Test mirror and seeded RED/GREEN proof for scripts/verify-tooling-line-cap.sh
+# Test mirror and seeded RED/GREEN proof for scripts/verify/tooling-line-cap.sh
 # (issue #8221), modelled on scripts/tests/test-verify-markdown-line-cap.sh. It runs
 # the REAL CLI entry point against isolated scratch git repos, so every
 # assertion proves the production script's behavior; nothing here needs
@@ -16,7 +16,7 @@
 set -uo pipefail
 
 script_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-verify_script="${script_root}/../verify-tooling-line-cap.sh"
+verify_script="${script_root}/../verify/tooling-line-cap.sh"
 real_root="$(cd "${script_root}/../.." && pwd)"
 
 pass_count=0
@@ -47,7 +47,7 @@ new_scratch_repo() {
 	git -C "${dir}" init -q
 	git -C "${dir}" config user.email "tooling-line-cap-test@example.invalid"
 	git -C "${dir}" config user.name "tooling-line-cap-test"
-	mkdir -p "${dir}/scripts/lib"
+	mkdir -p "${dir}/scripts/lib/common"
 	printf '%s\n' "${dir}"
 }
 
@@ -254,11 +254,11 @@ test_renamed_over_cap_file_is_red_either_way() {
 	run_growth "${repo}"
 	assert "a rename that leaves the old row is red on the stale row" 1 "STALE ledger row scripts/old.sh"
 	assert "a rename that leaves the old row is red on the unpinned new path" 1 "scripts/renamed.sh has 600 lines"
-	printf '# ledger\nscripts/other.sh\t700\n' > "${repo}/scripts/lib/tooling-line-cap-grandfather.tsv"
+	printf '# ledger\nscripts/other.sh\t700\n' > "${repo}/scripts/lib/common/tooling-line-cap-grandfather.tsv"
 	commit_all "${repo}" "rename, row removed"
 	run_growth "${repo}"
 	assert "a rename with the row removed is red on the unpinned new path" 1 "scripts/renamed.sh has 600 lines"
-	printf '# ledger\nscripts/renamed.sh\t600\nscripts/other.sh\t700\n' > "${repo}/scripts/lib/tooling-line-cap-grandfather.tsv"
+	printf '# ledger\nscripts/renamed.sh\t600\nscripts/other.sh\t700\n' > "${repo}/scripts/lib/common/tooling-line-cap-grandfather.tsv"
 	commit_all "${repo}" "rename, row renamed"
 	run_growth "${repo}"
 	assert "a rename with the row renamed is refused as a NEW row" 1 "NEW ledger row scripts/renamed.sh"
@@ -292,7 +292,7 @@ test_duplicate_and_invalid_rows_are_red() {
 
 # seed_baseline_repo builds a repo whose HEAD commit carries a ledger pinning
 # scripts/old.sh at 600, tags it `base`, and prints the repo path. The ledger
-# lives in-tree at scripts/lib/tooling-line-cap-grandfather.tsv, which is where
+# lives in-tree at scripts/lib/common/tooling-line-cap-grandfather.tsv, which is where
 # the growth check reads the baseline from.
 seed_baseline_repo() {
 	local repo
@@ -300,7 +300,7 @@ seed_baseline_repo() {
 	write_lines "${repo}/scripts/old.sh" 600
 	write_lines "${repo}/scripts/other.sh" 700
 	printf '# ledger\nscripts/old.sh\t600\nscripts/other.sh\t700\n' \
-		> "${repo}/scripts/lib/tooling-line-cap-grandfather.tsv"
+		> "${repo}/scripts/lib/common/tooling-line-cap-grandfather.tsv"
 	commit_all "${repo}" baseline
 	git -C "${repo}" tag base
 	printf '%s\n' "${repo}"
@@ -309,14 +309,14 @@ seed_baseline_repo() {
 run_growth() {
 	local repo="$1"
 	TOOLING_LINE_CAP_BASE_REF=base run_gate "${repo}" \
-		"${repo}/scripts/lib/tooling-line-cap-grandfather.tsv" --all
+		"${repo}/scripts/lib/common/tooling-line-cap-grandfather.tsv" --all
 }
 
 test_new_ledger_row_is_rejected() {
 	local repo
 	repo="$(seed_baseline_repo)"
 	write_lines "${repo}/scripts/new-big.sh" 800
-	printf 'scripts/new-big.sh\t800\n' >> "${repo}/scripts/lib/tooling-line-cap-grandfather.tsv"
+	printf 'scripts/new-big.sh\t800\n' >> "${repo}/scripts/lib/common/tooling-line-cap-grandfather.tsv"
 	commit_all "${repo}" "self-exempting row"
 	run_growth "${repo}"
 	assert "a change cannot add a file together with its own ledger row" 1 "NEW ledger row scripts/new-big.sh"
@@ -327,8 +327,8 @@ test_raised_pin_is_rejected() {
 	repo="$(seed_baseline_repo)"
 	write_lines "${repo}/scripts/old.sh" 650
 	sed -i.bak 's#^scripts/old.sh\t600$#scripts/old.sh\t650#' \
-		"${repo}/scripts/lib/tooling-line-cap-grandfather.tsv"
-	rm -f "${repo}/scripts/lib/tooling-line-cap-grandfather.tsv.bak"
+		"${repo}/scripts/lib/common/tooling-line-cap-grandfather.tsv"
+	rm -f "${repo}/scripts/lib/common/tooling-line-cap-grandfather.tsv.bak"
 	commit_all "${repo}" "grow and re-pin"
 	run_growth "${repo}"
 	assert "a raised pin is the same growth wearing a ledger edit" 1 "RAISED ledger pin scripts/old.sh from 600 to 650"
@@ -340,7 +340,7 @@ test_lowered_pin_and_removed_row_are_green() {
 	write_lines "${repo}/scripts/old.sh" 550
 	write_lines "${repo}/scripts/other.sh" 300
 	printf '# ledger\nscripts/old.sh\t550\n' \
-		> "${repo}/scripts/lib/tooling-line-cap-grandfather.tsv"
+		> "${repo}/scripts/lib/common/tooling-line-cap-grandfather.tsv"
 	commit_all "${repo}" "shrink one, split the other"
 	run_growth "${repo}"
 	assert "lowering a pin and removing a row are the only legitimate edits" 0
@@ -350,9 +350,9 @@ test_unresolvable_base_is_note_then_red_when_required() {
 	local repo ledger
 	repo="$(new_scratch_repo)"
 	write_lines "${repo}/scripts/ok.sh" 10
-	printf '# ledger\n' > "${repo}/scripts/lib/tooling-line-cap-grandfather.tsv"
+	printf '# ledger\n' > "${repo}/scripts/lib/common/tooling-line-cap-grandfather.tsv"
 	commit_all "${repo}"
-	ledger="${repo}/scripts/lib/tooling-line-cap-grandfather.tsv"
+	ledger="${repo}/scripts/lib/common/tooling-line-cap-grandfather.tsv"
 	run_gate "${repo}" "${ledger}" --all
 	assert "unresolvable baseline is a NOTE locally" 0 "ledger growth not checked"
 	out="$(TOOLING_LINE_CAP_REQUIRE_BASE=1 TOOLING_LINE_CAP_REPO_ROOT="${repo}" \
@@ -429,8 +429,8 @@ test_clean_real_tree_is_green() {
 # The gate's own sources must satisfy the cap it enforces.
 test_gate_sources_are_under_the_cap() {
 	local path bad=""
-	for path in scripts/verify-tooling-line-cap.sh scripts/tests/test-verify-tooling-line-cap.sh \
-		scripts/lib/tooling-line-cap-core.sh scripts/tests/test-verify-tooling-line-cap-workflow-cases.sh; do
+	for path in scripts/verify/tooling-line-cap.sh scripts/tests/test-verify-tooling-line-cap.sh \
+		scripts/lib/common/tooling-line-cap-core.sh scripts/tests/test-verify-tooling-line-cap-workflow-cases.sh; do
 		[[ -f "${real_root}/${path}" ]] || { bad="${bad} ${path}(missing)"; continue; }
 		if (( $(awk 'END { print NR }' "${real_root}/${path}") > 500 )); then
 			bad="${bad} ${path}"

@@ -18,8 +18,8 @@
 # worker because the hold marker never appeared -- not that the cells
 # recover a real graph, which only the live fault matrix can show.
 
-assumes_iam_role_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_assumes_iam_role_cells.sh"
-assumes_iam_role_trust_chain_lib="${repo_root}/scripts/lib/ifa_fault_injection_assumes_iam_role_trust_chain.sh"
+assumes_iam_role_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-assumes-iam-role-cells.sh"
+assumes_iam_role_trust_chain_lib="${repo_root}/scripts/lib/ifa/fault-injection-assumes-iam-role-trust-chain.sh"
 [[ -f "${assumes_iam_role_cells_lib}" ]] || fail "missing ${assumes_iam_role_cells_lib}"
 bash -n "${assumes_iam_role_cells_lib}" || fail "ifa_fault_injection_assumes_iam_role_cells.sh has a syntax error"
 [[ -f "${assumes_iam_role_trust_chain_lib}" ]] || fail "missing ${assumes_iam_role_trust_chain_lib}"
@@ -482,12 +482,12 @@ test_ifa_assumes_iam_role_wait_for_hold_marker_cases() (
 # cell_kill_assumes_iam_role by name, and a rename without a dispatch
 # update would die only inside the live shard.
 test_ifa_assumes_iam_role_kill_cell_is_defined() (
-	source "${repo_root}/scripts/lib/ifa_fault_injection_hold.sh"
+	source "${repo_root}/scripts/lib/ifa/fault-injection-hold.sh"
 	source "${assumes_iam_role_cells_lib}"
 	declare -F cell_kill_assumes_iam_role >/dev/null \
 		|| fail "cell_kill_assumes_iam_role is not defined in ${assumes_iam_role_cells_lib}"
 	declare -F ifa_fault_write_hold_script >/dev/null \
-		|| fail "ifa_fault_write_hold_script is not defined in scripts/lib/ifa_fault_injection_hold.sh"
+		|| fail "ifa_fault_write_hold_script is not defined in scripts/lib/ifa/fault-injection-hold.sh"
 	declare -F ifa_fault_assert_hold_marker >/dev/null \
-		|| fail "ifa_fault_assert_hold_marker is not defined in scripts/lib/ifa_fault_injection_hold.sh"
+		|| fail "ifa_fault_assert_hold_marker is not defined in scripts/lib/ifa/fault-injection-hold.sh"
 )

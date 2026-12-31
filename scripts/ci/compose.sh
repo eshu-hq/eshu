@@ -14,8 +14,8 @@ if [[ "${1:-}" != "--" || "$#" -lt 2 ]]; then
     exit 2
 fi
 shift
-# shellcheck source=scripts/lib/ci-image-compose.sh
-source "${repo_root}/scripts/lib/ci-image-compose.sh"
+# shellcheck source=scripts/lib/common/ci-image-compose.sh
+source "${repo_root}/scripts/lib/common/ci-image-compose.sh"
 normalized_args=()
 while IFS= read -r line; do
     normalized_args+=("${line}")

@@ -6,9 +6,9 @@ workflows:
   synchronize: true
   paths:
   - go/**
-  - scripts/run-go-benchmarks.sh
-  - scripts/verify-bench-regression.sh
-  - scripts/refresh-bench-baseline.sh
+  - scripts/run/go-benchmarks.sh
+  - scripts/verify/bench-regression.sh
+  - scripts/generate/refresh-bench-baseline.sh
   - scripts/ci/install-apt-packages.sh
   - scripts/ci/go-mod-download-retry.sh
   - scripts/ci/go-install-retry.sh

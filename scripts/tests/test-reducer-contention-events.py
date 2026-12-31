@@ -287,7 +287,7 @@ class EventProofTest(unittest.TestCase):
             "python3 scripts/tests/test-reducer-contention-events.py",
             "python3 scripts/tests/test-reducer-contention-ledger-policy.py",
             "python3 scripts/lib/reducer_contention_events.py",
-            "bash scripts/verify-live-tests-ledger.sh",
+            "bash scripts/verify/live-tests-ledger.sh",
         ):
             with self.subTest(command=command):
                 self.assertIn(command, workflow)
@@ -418,8 +418,8 @@ class EventProofTest(unittest.TestCase):
                 "suppressed contract command",
                 change_step(
                     contract,
-                    "          bash scripts/verify-live-tests-ledger.sh\n",
-                    "          bash scripts/verify-live-tests-ledger.sh || true\n",
+                    "          bash scripts/verify/live-tests-ledger.sh\n",
+                    "          bash scripts/verify/live-tests-ledger.sh || true\n",
                 ),
             )
         )

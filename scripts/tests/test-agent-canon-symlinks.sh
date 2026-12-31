@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-agent-canon-symlinks.sh — seeded RED/GREEN cases proving that
-# scripts/verify-agent-canon.sh fails closed when `rg -L` exits >1 (for
+# scripts/verify/agent-canon.sh fails closed when `rg -L` exits >1 (for
 # example on a dangling symlink in .agents/skills or .opencode/agent), even
 # when a real policy violation sits beside the broken symlink. Sourced by
 # scripts/tests/test-verify-agent-hygiene.sh against its own $tmp and $canon.

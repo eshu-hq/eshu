@@ -35,8 +35,8 @@ assert_state() {
 }
 docker exec -i "${container}" psql -X -v ON_ERROR_STOP=1 -U postgres \
   < "${repo_root}/scripts/tests/fixtures/golden-documentation-reseed-schema.sql" >/dev/null
-# shellcheck source=scripts/lib/golden-corpus-documentation-fixture.sh
-source "${repo_root}/scripts/lib/golden-corpus-documentation-fixture.sh"
+# shellcheck source=scripts/lib/golden/corpus-documentation-fixture.sh
+source "${repo_root}/scripts/lib/golden/corpus-documentation-fixture.sh"
 pg 'SELECT version();'
 seed_golden_documentation_section_read_model
 assert_state 'scope-one|generation-one|Runtime readiness'

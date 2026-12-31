@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate the Ifá fault-injection shard weights from measured cell wall times.
 
-The shard partitioner (scripts/lib/ifa_fault_shard.sh) balances shards on the
+The shard partitioner (scripts/lib/ifa/fault-shard.sh) balances shards on the
 seconds each cell costs, and the shard-balance mirror turns an over-budget shard
 into a red check instead of a cancelled CI job. Those seconds used to be hand
 copied from one CI backend; this tool derives them from recorded measurements so
@@ -9,12 +9,12 @@ a backend change cannot leave a stale model behind.
 
 Inputs and outputs:
 
-* scripts/lib/ifa_fault_neo4j_walls.tsv holds one measured wall time per line:
+* scripts/lib/ifa/fault-neo4j-walls.tsv holds one measured wall time per line:
   ``cell<TAB>seconds<TAB>source``. Several lines for one cell are reduced to
   their median. The ``cell_baseline`` rows (the baseline every shard repeats)
   feed IFA_FAULT_SHARD_BASELINE_WEIGHT_SECONDS.
 * The weight block between the BEGIN/END markers in
-  scripts/lib/ifa_fault_shard_cells.sh is generated. The default weight, which a
+  scripts/lib/ifa/fault-shard-cells.sh is generated. The default weight, which a
   cell with no measurement costs, is the median of the per-cell medians.
 
 Sub-commands:
@@ -96,7 +96,7 @@ def render(default: int, baseline: int, cells: dict[str, int]) -> str:
     """Renders the generated block, markers included, newline terminated."""
     lines = [
         BEGIN,
-        "# Do not edit: change scripts/lib/ifa_fault_neo4j_walls.tsv and run",
+        "# Do not edit: change scripts/lib/ifa/fault-neo4j-walls.tsv and run",
         "#   python3 scripts/lib/ifa_fault_weights.py write",
         f"IFA_FAULT_SHARD_BASELINE_WEIGHT_SECONDS={baseline}",
         f"IFA_FAULT_CELL_DEFAULT_WEIGHT_SECONDS={default}",
@@ -131,8 +131,8 @@ def main(argv: list[str]) -> int:
     root = pathlib.Path(__file__).resolve().parent
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     parser.add_argument("command", choices=["table", "write", "check", "collect"])
-    parser.add_argument("--walls", type=pathlib.Path, default=root / "ifa_fault_neo4j_walls.tsv")
-    parser.add_argument("--cells-file", type=pathlib.Path, default=root / "ifa_fault_shard_cells.sh")
+    parser.add_argument("--walls", type=pathlib.Path, default=root / "ifa/fault-neo4j-walls.tsv")
+    parser.add_argument("--cells-file", type=pathlib.Path, default=root / "ifa/fault-shard-cells.sh")
     parser.add_argument("--log", type=pathlib.Path, help="collect: shard log with 'cell wall time' lines")
     parser.add_argument("--cell-list", type=pathlib.Path, help="collect: ordered cell names, one per line")
     parser.add_argument("--source", default="unlabeled", help="collect: label stored in the source column")

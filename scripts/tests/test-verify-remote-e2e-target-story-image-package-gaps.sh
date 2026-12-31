@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify_remote_e2e_target_story.sh"
+verifier="${repo_root}/scripts/verify/remote-e2e-target-story.sh"
 
 tmp_root="$(mktemp -d)"
 trap 'rm -rf "${tmp_root}"' EXIT
@@ -11,7 +11,7 @@ fake_bin="${tmp_root}/bin"
 state_dir="${tmp_root}/state"
 mkdir -p "${fake_bin}" "${state_dir}"
 
-cp "${repo_root}/scripts/lib/remote_e2e_target_story_fake_curl.sh" "${fake_bin}/curl"
+cp "${repo_root}/scripts/lib/common/remote-e2e-target-story-fake-curl.sh" "${fake_bin}/curl"
 chmod +x "${fake_bin}/curl"
 
 # Body lives in scripts/lib/ (not a heredoc): Homebrew bash >= 5.1 writes

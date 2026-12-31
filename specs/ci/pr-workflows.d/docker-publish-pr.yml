@@ -16,15 +16,15 @@ workflows:
   - .github/workflows/docker-publish.yml
   - .github/workflows/docker-publish-pr.yml
   - scripts/ci/select-docker-publish-lanes.sh
-  - scripts/verify-apk-floors.sh
+  - scripts/verify/apk-floors.sh
   - scripts/tests/test-verify-apk-floors.sh
   - scripts/tests/fixtures/apk-floors/**
-  - scripts/verify-runtime-image-tools.sh
+  - scripts/verify/runtime-image-tools.sh
   - scripts/tests/test-verify-runtime-image-tools.sh
-  - scripts/lib/rootfs-resolve.sh
-  - scripts/verify-scanner-digest-pins.sh
+  - scripts/lib/common/rootfs-resolve.sh
+  - scripts/verify/scanner-digest-pins.sh
   - scripts/tests/test-verify-scanner-digest-pins.sh
-  - scripts/check-scanner-freshness.sh
+  - scripts/verify/check-scanner-freshness.sh
   - scripts/tests/test-check-scanner-freshness.sh
   - scripts/ci/go-install-retry.sh
   - go/go.mod

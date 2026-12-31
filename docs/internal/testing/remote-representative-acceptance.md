@@ -15,7 +15,7 @@ After a representative stack finishes the required corpus pass, run:
 
 ```bash
 ESHU_REMOTE_E2E_CORPUS_MODE=representative \
-  scripts/verify_remote_e2e_runtime_state.sh
+  scripts/verify/remote-e2e-runtime-state.sh
 ```
 
 The verifier checks service health, runtime safety, and aggregate proof

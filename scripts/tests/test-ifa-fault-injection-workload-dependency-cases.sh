@@ -6,9 +6,9 @@
 run_ifa_fault_injection_workload_dependency_cases() {
 	local repo_root script live_lib cells_lib registry_row cassette fixture_scope fixture_generation reopen_body production_reopen_body production_reopen_query shared_set_clause prepare_body baseline_body kill_body failgraph_body post_fn_body work_items_schema queue_source readiness_source replay_source
 	repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-	script="${repo_root}/scripts/verify-ifa-fault-injection.sh"
-	live_lib="${repo_root}/scripts/lib/ifa_workload_dependency_live.sh"
-	cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_workload_dependency_cells.sh"
+	script="${repo_root}/scripts/verify/ifa-fault-injection.sh"
+	live_lib="${repo_root}/scripts/lib/ifa/workload-dependency-live.sh"
+	cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-workload-dependency-cells.sh"
 	registry_row="${repo_root}/scripts/lib/ifa_family_registry/rows/08_workload_dependency.sh"
 	cassette="${repo_root}/testdata/cassettes/workloaddependency/ifa-workload-dependency-family.json"
 	work_items_schema="${repo_root}/go/internal/storage/postgres/migrations/001_baseline.sql"
@@ -38,7 +38,7 @@ run_ifa_fault_injection_workload_dependency_cases() {
 	local output_assignment
 	output_assignment="$(
 		set -euo pipefail
-		# shellcheck source=scripts/lib/ifa_fault_injection_workload_dependency_cells.sh
+		# shellcheck source=scripts/lib/ifa/fault-injection-workload-dependency-cells.sh
 		source "${cells_lib}"
 		ifa_workload_dependency_live_reopen_materialization() {
 			printf '1|reducer_exact_work_item|pending|0'

@@ -89,20 +89,20 @@ if [[ "${with_fmt}" -eq 0 ]] && ! has_dirty_tree && [[ -f "${stamp_file}" ]]; th
 	fi
 fi
 
-# shellcheck source=../lib/cgo-cflags.sh
-source "${repo_root}/scripts/lib/cgo-cflags.sh"
+# shellcheck source=../lib/common/cgo-cflags.sh
+source "${repo_root}/scripts/lib/common/cgo-cflags.sh"
 eshu_export_cgo_cflags
-# shellcheck source=../lib/go-toolchain.sh
-source "${repo_root}/scripts/lib/go-toolchain.sh"
+# shellcheck source=../lib/common/go-toolchain.sh
+source "${repo_root}/scripts/lib/common/go-toolchain.sh"
 eshu_export_go_toolchain "${repo_root}"
-# shellcheck source=../lib/pre-pr-lane.sh
-source "${repo_root}/scripts/lib/pre-pr-lane.sh"
-# shellcheck source=../lib/pre-pr-fixture-consumers.sh
-source "${repo_root}/scripts/lib/pre-pr-fixture-consumers.sh"
-# shellcheck source=../lib/pre-pr-test-selection.sh
-source "${repo_root}/scripts/lib/pre-pr-test-selection.sh"
-# shellcheck source=../lib/pre-pr-go-paths.sh
-source "${repo_root}/scripts/lib/pre-pr-go-paths.sh"
+# shellcheck source=../lib/common/pre-pr-lane.sh
+source "${repo_root}/scripts/lib/common/pre-pr-lane.sh"
+# shellcheck source=../lib/common/pre-pr-fixture-consumers.sh
+source "${repo_root}/scripts/lib/common/pre-pr-fixture-consumers.sh"
+# shellcheck source=../lib/common/pre-pr-test-selection.sh
+source "${repo_root}/scripts/lib/common/pre-pr-test-selection.sh"
+# shellcheck source=../lib/common/pre-pr-go-paths.sh
+source "${repo_root}/scripts/lib/common/pre-pr-go-paths.sh"
 
 pre_pr_git_state_init
 # shellcheck disable=SC2154  # pre_pr_state_dir is set by pre_pr_git_state_init.

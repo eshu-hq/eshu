@@ -21,7 +21,7 @@
 # advisory_group_projection from a committed supply_chain_impact pass
 # through AdvisoryGroupProjectionEnqueuer, so the live cells invoke the
 # production winners rebuild and that enqueuer mid-drive
-# (eshu-ifa enqueue-advisory-groups, scripts/lib/ifa_advisory_group_live.sh).
+# (eshu-ifa enqueue-advisory-groups, scripts/lib/ifa/advisory-group-live.sh).
 # There is deliberately no shared_followup marker in the cassette --
 # no collector emits one for this domain (#10466 arbiter ruling).
 #
@@ -52,7 +52,7 @@ IFA_FAMILY_EXPECTED_VAR[advisory_group]="advisory_group_expected_edges"
 # writer can emit (static token, no vocabulary substitution).
 IFA_FAMILY_ANCHOR[advisory_group]="MERGE (r)-[e:AFFECTED_BY {package_id: row.package_id}]->(g)"
 # custom: hand-written trio in
-# scripts/lib/ifa_fault_injection_advisory_group_cells.sh, dispatched
+# scripts/lib/ifa/fault-injection-advisory-group-cells.sh, dispatched
 # by name. Custom rather than generic because every cell must run the
 # production winners rebuild + enqueuer between two drains, a
 # sequencing the generic table_lock path cannot express.

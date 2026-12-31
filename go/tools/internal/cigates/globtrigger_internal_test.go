@@ -128,7 +128,7 @@ func TestTrackedPaths_MatchesAnyAgreesWithMatchGlob(t *testing.T) {
 	universe := []string{
 		"go", "go/internal", "go/tools/internal/cigates", "go/tools/internal/cigates/glob/match.go",
 		"go/internal/query", "go/internal/query/openapi_types.go",
-		"scripts", "scripts/run-remote-e2e-x.sh", "scripts/lib", "scripts/lib/live-gate-lock.sh",
+		"scripts", "scripts/run-remote-e2e-x.sh", "scripts/lib", "scripts/lib/common/live-gate-lock.sh",
 		".github", ".github/workflows", ".github/workflows/test.yml",
 		"README.md", "Makefile",
 	}

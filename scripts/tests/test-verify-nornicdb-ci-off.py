@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Seeded RED/GREEN cases for scripts/verify-nornicdb-ci-off.py.
+"""Seeded RED/GREEN cases for scripts/verify/nornicdb-ci-off.py.
 
 Each case builds a small fixture repository, so the gate is proven against
 planted violations and a clean tree, then once against the committed tree.
@@ -21,7 +21,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-GATE = ROOT / "scripts/verify-nornicdb-ci-off.py"
+GATE = ROOT / "scripts/verify/nornicdb-ci-off.py"
 
 OFF_WORKFLOW = """\
 name: Fixture
@@ -33,7 +33,7 @@ jobs:
     if: ${{ false }}
     name: Offline replay vs NornicDB
     steps:
-      - run: bash scripts/verify-replay-tier.sh
+      - run: bash scripts/verify/replay-tier.sh
   e2e:
     name: test (${{ matrix.graph_backend }})
     strategy:
@@ -102,7 +102,7 @@ class NornicOffGateTest(unittest.TestCase):
         """RED: env, compose up, backend flag, and docker run all start NornicDB."""
         for line in ("ESHU_GRAPH_BACKEND: nornicdb",
                      "run: docker compose up -d nornicdb postgres",
-                     "run: bash scripts/run-live-backend-tests.sh --backend nornicdb",
+                     "run: bash scripts/run/live-backend-tests.sh --backend nornicdb",
                      "run: docker run -d ghcr.io/eshu-hq/nornicdb-amd64-cpu:x",
                      "graph_backend: [nornicdb, neo4j]"):
             with self.subTest(line=line):
@@ -169,8 +169,8 @@ class NornicOffGateTest(unittest.TestCase):
     def build_with_script(self, workflow: str, script: str) -> Path:
         """Write a fixture with one script the workflow invokes."""
         root = self.build(workflow)
-        (root / "scripts").mkdir()
-        (root / "scripts/verify-replay-tier.sh").write_text(script, encoding="utf-8")
+        (root / "scripts/verify").mkdir(parents=True, exist_ok=True)
+        (root / "scripts/verify/replay-tier.sh").write_text(script, encoding="utf-8")
         return root
 
     def test_live_job_running_a_script_that_docker_runs_nornicdb_fails(self) -> None:
@@ -178,7 +178,7 @@ class NornicOffGateTest(unittest.TestCase):
         root = self.build_with_script(REPLAY_WORKFLOW_LIVE, REPLAY_SCRIPT)
         result = self.run_gate(root)
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("scripts/verify-replay-tier.sh", result.stderr)
+        self.assertIn("scripts/verify/replay-tier.sh", result.stderr)
 
     def test_disabled_job_running_that_script_passes(self) -> None:
         """GREEN: the same script behind `if: ${{ false }}` is not a live leg."""
@@ -213,7 +213,7 @@ class NornicOffGateTest(unittest.TestCase):
         root = self.build_with_script(REPLAY_WORKFLOW_LIVE, script)
         result = self.run_gate(root)
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("scripts/verify-replay-tier.sh", result.stderr)
+        self.assertIn("scripts/verify/replay-tier.sh", result.stderr)
 
     def test_script_that_calls_a_second_script_is_followed(self) -> None:
         """RED: the start is one script deeper than the one the workflow runs."""
@@ -252,7 +252,7 @@ class NornicOffGateTest(unittest.TestCase):
     def test_python_script_that_docker_runs_nornicdb_fails(self) -> None:
         """RED: a `.py` script a live job runs is read for a docker run too."""
         workflow = REPLAY_WORKFLOW_LIVE.replace(
-            "scripts/verify-replay-tier.sh", "scripts/replay_tier.py")
+            "scripts/verify/replay-tier.sh", "scripts/replay_tier.py")
         root = self.build(workflow)
         (root / "scripts").mkdir()
         (root / "scripts/replay_tier.py").write_text(REPLAY_PY, encoding="utf-8")
@@ -263,7 +263,7 @@ class NornicOffGateTest(unittest.TestCase):
     def test_python_script_that_docker_runs_neo4j_passes(self) -> None:
         """GREEN: the same Python script against a Neo4j image is not a start."""
         workflow = REPLAY_WORKFLOW_LIVE.replace(
-            "scripts/verify-replay-tier.sh", "scripts/replay_tier.py")
+            "scripts/verify/replay-tier.sh", "scripts/replay_tier.py")
         root = self.build(workflow)
         (root / "scripts").mkdir()
         (root / "scripts/replay_tier.py").write_text(
@@ -308,7 +308,7 @@ jobs:
     if: ${{ github.event_name != 'pull_request' }}
     name: Offline replay tier
     steps:
-      - run: bash scripts/verify-replay-tier.sh
+      - run: bash scripts/verify/replay-tier.sh
 """
 
 
@@ -338,13 +338,13 @@ class RealTreeMutantTest(unittest.TestCase):
     def test_tier_script_docker_running_nornicdb_fails(self) -> None:
         """RED (review F1 mutant A, #10223 shape): the live tier job's script
         docker-runs a NornicDB image again. The scanner follows the job's
-        `run:` line into scripts/verify-replay-tier.sh, so the script path is
+        `run:` line into scripts/verify/replay-tier.sh, so the script path is
         named in the failure."""
         root = self.mutant("replay.yml", "name: Replay", "name: Replay")
         scripts = root / "scripts"
         scripts.unlink()
         shutil.copytree(ROOT / "scripts", scripts)
-        tier = scripts / "verify-replay-tier.sh"
+        tier = scripts / "verify" / "replay-tier.sh"
         text = tier.read_text(encoding="utf-8")
         old = ('NEO4J_IMAGE="ghcr.io/eshu-hq/ci-neo4j-community@sha256:'
                'eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f"')
@@ -357,7 +357,7 @@ class RealTreeMutantTest(unittest.TestCase):
         result = self.run_gate(root)
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("replay.yml/replay-tier", result.stderr)
-        self.assertIn("scripts/verify-replay-tier.sh", result.stderr)
+        self.assertIn("scripts/verify/replay-tier.sh", result.stderr)
 
     def test_tier_job_without_plan_if_still_passes(self) -> None:
         """GREEN: deleting the plan `if` leaves an unconditional job that still
@@ -409,11 +409,11 @@ class RealTreeMutantTest(unittest.TestCase):
         root_bad = self.mutant(
             "ifa-proofs.yml",
             "        run: python3 scripts/tests/test-ifa-push-paths-superset.py\n",
-            "        run: python3 scripts/tests/test-ifa-push-paths-superset.py\n      - name: Run helper\n        run: bash scripts/lib/ifa_graph_backend.sh\n",
+            "        run: python3 scripts/tests/test-ifa-push-paths-superset.py\n      - name: Run helper\n        run: bash scripts/lib/ifa/graph-backend.sh\n",
         )
         res_bad = self.run_gate(root_bad)
         self.assertEqual(res_bad.returncode, 1)
-        self.assertIn("scripts/lib/ifa_graph_backend.sh", res_bad.stderr)
+        self.assertIn("scripts/lib/ifa/graph-backend.sh", res_bad.stderr)
 
 
 def load_tests(loader: unittest.TestLoader, tests: unittest.TestSuite,

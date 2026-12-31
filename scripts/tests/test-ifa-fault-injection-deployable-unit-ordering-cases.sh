@@ -18,7 +18,7 @@ run_ifa_fault_injection_deployable_unit_ordering_cases() {
 
 	# Anchored the same way as the twenty-one-cell loop in the shard-cases
 	# module: needles carry the ifa_fault_shard_run prefix
-	# (scripts/lib/ifa_fault_shard.sh), since every dispatch line now routes
+	# (scripts/lib/ifa/fault-shard.sh), since every dispatch line now routes
 	# through that wrapper for --shard skip support. STRICTLY STRONGER than a
 	# bare-name check: an unwrapped cell would silently ignore --shard and run
 	# in every shard instead of just its own -- a real defect with no other
@@ -33,10 +33,10 @@ run_ifa_fault_injection_deployable_unit_ordering_cases() {
 
 	# The baseline cell must dispatch before both fault cells: it is the sole
 	# writer of digests[baseline_deployable_unit]
-	# (scripts/lib/ifa_fault_injection_deployable_unit_cells.sh's
+	# (scripts/lib/ifa/fault-injection-deployable-unit-cells.sh's
 	# assert_matches_baseline calls), which the two fault cells below read.
 	# This is also the co-location property the shard PARTITIONER depends on
-	# for its one atomic group (scripts/lib/ifa_fault_shard_cells.sh's
+	# for its one atomic group (scripts/lib/ifa/fault-shard-cells.sh's
 	# IFA_FAULT_ATOMIC_GROUPS): the trio must land in the same shard, in this
 	# order, or a fault cell reads an unset digests key. A line-number
 	# extraction that returns empty (rather than a real line) would otherwise

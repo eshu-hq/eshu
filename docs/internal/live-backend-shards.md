@@ -1,7 +1,7 @@
 # Live backend shard execution
 
 The live-test ledger remains the source of truth for CI coverage. The local
-command `bash scripts/run-live-backend-tests.sh --backend neo4j` runs its full
+command `bash scripts/run/live-backend-tests.sh --backend neo4j` runs its full
 plan sequentially. Every file receives a fresh database, and successful teardown
 requires the owned Compose containers and volumes to be absent.
 
@@ -20,7 +20,7 @@ per-target phase timings expose a new long pole without dropping coverage.
 For an individual shard, run:
 
 ```bash
-bash scripts/run-live-backend-tests.sh --shard 2/4 --results shard-2.json
+bash scripts/run/live-backend-tests.sh --shard 2/4 --results shard-2.json
 ```
 
 Results require managed Compose lifecycle: `--keep` and `--no-compose` cannot

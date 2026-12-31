@@ -67,7 +67,7 @@ def validate_lockstep(tier_ref: str, gate_ref: str,
         raise ValueError(
             f"replay tier NEO4J_IMAGE {tier_ref!r} differs from "
             f"golden-corpus-gate NEO4J_IMAGE {gate_ref!r}")
-    digest = digest_of("replay tier scripts/verify-replay-tier.sh", tier_ref)
+    digest = digest_of("replay tier scripts/verify/replay-tier.sh", tier_ref)
     digest_of(GOLDEN_WORKFLOW, gate_ref)
     if compose_ref is not None:
         compose_digest = digest_of(
@@ -137,8 +137,8 @@ class Neo4jPinLockstepTest(unittest.TestCase):
     def test_live_pins_in_lockstep_and_trigger_wiring(self) -> None:
         """The committed tier, B-7, and wired triggers hold one digest."""
         tier = extract_pin(
-            "scripts/verify-replay-tier.sh",
-            (ROOT / "scripts/verify-replay-tier.sh").read_text(),
+            "scripts/verify/replay-tier.sh",
+            (ROOT / "scripts/verify/replay-tier.sh").read_text(),
             TIER_PATTERN)
         gate = extract_pin(
             GOLDEN_WORKFLOW, (ROOT / GOLDEN_WORKFLOW).read_text(),
@@ -153,7 +153,7 @@ class Neo4jPinLockstepTest(unittest.TestCase):
         return ("b" if digest[0] == "a" else "a") + digest[1:]
 
     def test_tier_digest_perturbed_fails(self) -> None:
-        tier_src = (ROOT / "scripts/verify-replay-tier.sh").read_text()
+        tier_src = (ROOT / "scripts/verify/replay-tier.sh").read_text()
         live_tier = extract_pin("tier", tier_src, TIER_PATTERN)
         live_digest = digest_of("live tier", live_tier)
         mutated = tier_src.replace(live_digest, self._flip_digest(live_digest), 1)
@@ -168,7 +168,7 @@ class Neo4jPinLockstepTest(unittest.TestCase):
 
     def test_gate_digest_perturbed_fails(self) -> None:
         tier = extract_pin(
-            "tier", (ROOT / "scripts/verify-replay-tier.sh").read_text(),
+            "tier", (ROOT / "scripts/verify/replay-tier.sh").read_text(),
             TIER_PATTERN)
         gate_src = (ROOT / GOLDEN_WORKFLOW).read_text()
         live_gate = extract_pin("gate", gate_src, GATE_PATTERN)

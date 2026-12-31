@@ -116,7 +116,7 @@
 // ancestor. The logic lives in internal/review/attestation; this command only
 // parses flags.
 //
-// When a gate command shells out to "bash scripts/verify-*.sh", run resolves
+// When a gate command shells out to "bash scripts/verify/*.sh", run resolves
 // a bash >= 4.4 (checking PATH, then /opt/homebrew/bin/bash, then
 // /usr/local/bin/bash) and prepends its directory to the subprocess's PATH
 // so the inner "bash" token does not silently resolve to macOS's bash 3.2,

@@ -87,12 +87,12 @@ func TestConcurrentAppendsNeverInterleave(t *testing.T) {
 }
 
 // TestShellFallbackLogLineDecodesAsALogEntry runs the shell fallback's log
-// writer (scripts/lib/review-attest-fallback.sh) and decodes its line with the
+// writer (scripts/lib/common/review-attest-fallback.sh) and decodes its line with the
 // same type Go writes, refusing any field LogEntry does not have. A value with a
 // quote, a backslash, a newline and a tab proves the JSON escaping round-trips.
 func TestShellFallbackLogLineDecodesAsALogEntry(t *testing.T) {
 	t.Parallel()
-	lib, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "..", "scripts", "lib", "review-attest-fallback.sh"))
+	lib, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "..", "scripts", "lib", "common", "review-attest-fallback.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}

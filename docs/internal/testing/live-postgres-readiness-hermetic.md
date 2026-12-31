@@ -117,7 +117,7 @@ A standalone refit clears the warning.
 
 The readiness registration (the generated ledger rows, inventory modules, env
 file and this workflow) comes from the `//eshu:readiness` markers in the live
-test files. `scripts/verify-live-postgres-readiness-drift.sh` regenerates it,
+test files. `scripts/verify/live-postgres-readiness-drift.sh` regenerates it,
 fails on any tracked or untracked difference, then runs the ledger validator
 and `live_postgres_readiness_results.py verify-ledger`. It needs no database
 and no Go toolchain.
@@ -132,7 +132,7 @@ The same job runs the hermetic checkout wiring tests with
 `python3 scripts/tests/test-live-postgres-readiness-shards.py -k WorkflowWiringTest`,
 so a wrong `fetch-depth` fails on the pull request.
 
-To fix a failure, run `python3 scripts/generate-live-postgres-readiness.py`
+To fix a failure, run `python3 scripts/generate/live-postgres-readiness.py`
 and commit every generated file it writes, new files included. A
 `postgres_ci ledger files differ` failure means a ledger row sends a test file
 to the readiness runner but the file has no `//eshu:readiness` marker, or the

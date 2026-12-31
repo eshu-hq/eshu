@@ -18,7 +18,7 @@ rows sit at the default floor
 ([#11644](https://github.com/eshu-hq/eshu/issues/11644)).
 `GATE_WORK_BUDGETS` and `GATE_WINNERS_WORK_BUDGETS` override the paths.
 
-Both tables are rendered by `scripts/refresh-read-api-work-budgets.sh`, never by
+Both tables are rendered by `scripts/generate/refresh-read-api-work-budgets.sh`, never by
 hand, from at least two work reports per leg taken from two separately seeded
 full-corpus runs. A table that was derived from a run is not confirmed by that
 run: a third run with the committed tables must exit 0 on both legs.
@@ -35,10 +35,10 @@ uses the file it is replacing.
 ```bash
 git show HEAD:testdata/benchmarks/read-api-route-work-budgets.txt > /tmp/baseline-legacy.txt
 git show HEAD:testdata/benchmarks/read-api-route-work-budgets-winners.txt > /tmp/baseline-winners.txt
-bash scripts/refresh-read-api-work-budgets.sh --baseline /tmp/baseline-legacy.txt \
+bash scripts/generate/refresh-read-api-work-budgets.sh --baseline /tmp/baseline-legacy.txt \
   --out testdata/benchmarks/read-api-route-work-budgets.txt \
   --note 'leg=legacy commit=<sha> on origin/main <sha>' LEGACY_REPORT.json...
-bash scripts/refresh-read-api-work-budgets.sh --baseline /tmp/baseline-winners.txt \
+bash scripts/generate/refresh-read-api-work-budgets.sh --baseline /tmp/baseline-winners.txt \
   --out testdata/benchmarks/read-api-route-work-budgets-winners.txt \
   --hold-blks 'GET /api/v0/supply-chain/impact/findings/count=#10880 route V c2954693da' \
   --hold-blks 'GET /api/v0/supply-chain/impact/inventory=#10880 route V c2954693da' \

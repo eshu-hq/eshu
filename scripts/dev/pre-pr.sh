@@ -43,22 +43,22 @@ export GIT_TRACE2_EVENT=0 GIT_TRACE2_PERF=0
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 go_dir="${repo_root}/go"
 precommit="${repo_root}/scripts/dev/precommit-go.sh"
-# #9066: cgo needs -std=gnu17 on GCC 15 + glibc 2.43; see scripts/lib/cgo-cflags.sh.
-# shellcheck source=../lib/cgo-cflags.sh
-source "${repo_root}/scripts/lib/cgo-cflags.sh"
+# #9066: cgo needs -std=gnu17 on GCC 15 + glibc 2.43; see scripts/lib/common/cgo-cflags.sh.
+# shellcheck source=../lib/common/cgo-cflags.sh
+source "${repo_root}/scripts/lib/common/cgo-cflags.sh"
 eshu_export_cgo_cflags
-# shellcheck source=../lib/pre-pr-docs-fastpath.sh
-source "${repo_root}/scripts/lib/pre-pr-docs-fastpath.sh"
-# shellcheck source=../lib/pre-pr-lane.sh
-source "${repo_root}/scripts/lib/pre-pr-lane.sh"
-# shellcheck source=../lib/pre-pr-fixture-consumers.sh
-source "${repo_root}/scripts/lib/pre-pr-fixture-consumers.sh"
-# shellcheck source=../lib/pre-pr-test-selection.sh
-source "${repo_root}/scripts/lib/pre-pr-test-selection.sh"
-# shellcheck source=../lib/pre-pr-go-paths.sh
-source "${repo_root}/scripts/lib/pre-pr-go-paths.sh"
-# shellcheck source=../lib/gate-timing.sh
-source "${repo_root}/scripts/lib/gate-timing.sh"
+# shellcheck source=../lib/common/pre-pr-docs-fastpath.sh
+source "${repo_root}/scripts/lib/common/pre-pr-docs-fastpath.sh"
+# shellcheck source=../lib/common/pre-pr-lane.sh
+source "${repo_root}/scripts/lib/common/pre-pr-lane.sh"
+# shellcheck source=../lib/common/pre-pr-fixture-consumers.sh
+source "${repo_root}/scripts/lib/common/pre-pr-fixture-consumers.sh"
+# shellcheck source=../lib/common/pre-pr-test-selection.sh
+source "${repo_root}/scripts/lib/common/pre-pr-test-selection.sh"
+# shellcheck source=../lib/common/pre-pr-go-paths.sh
+source "${repo_root}/scripts/lib/common/pre-pr-go-paths.sh"
+# shellcheck source=../lib/common/gate-timing.sh
+source "${repo_root}/scripts/lib/common/gate-timing.sh"
 # Root the classifier's path-existence check at the repo, so a deleted
 # allowlisted file is recognized as deleted rather than as merely changed.
 # shellcheck disable=SC2034  # read by the sourced classifier, not by this file.
@@ -69,21 +69,21 @@ pre_pr_resolve_lane_base "${repo_root}"
 base="${PRE_PR_FASTPATH_BASE}"
 
 # Cross-subshell state for this run; see pre_pr_git_state_init in
-# scripts/lib/pre-pr-lane.sh for why the failure marker is a file and why the
+# scripts/lib/common/pre-pr-lane.sh for why the failure marker is a file and why the
 # directory is probed rather than assumed.
 pre_pr_git_state_init
 # shellcheck disable=SC2154  # pre_pr_state_dir is set by the sourced library.
 trap '[[ -n "${pre_pr_state_dir}" ]] && rm -rf "${pre_pr_state_dir}"' EXIT
 pre_pr_gate_report="${pre_pr_state_dir}/selected-gates.json"
 pre_pr_whole_module_args=()
-# Measurement only (scripts/lib/gate-timing.sh): one JSONL line per run, never
+# Measurement only (scripts/lib/common/gate-timing.sh): one JSONL line per run, never
 # able to change a step's result. It reads the report written just above.
 eshu_timing_init pre-pr "${base}"
 # shellcheck disable=SC2034  # read by the sourced gate-timing.sh, not by this file.
 ESHU_TIMING_GATE_REPORT="${pre_pr_gate_report}"
 
 # changed_go_files and changed_go_dirs now live in
-# scripts/lib/pre-pr-go-paths.sh (sourced above), shared with
+# scripts/lib/common/pre-pr-go-paths.sh (sourced above), shared with
 # scripts/dev/pre-push.sh so the two drivers select the same changed-package
 # targets from one implementation.
 
@@ -101,7 +101,7 @@ lane_input_paths() {
 }
 
 # collect_changed_paths, changed_all_files, and fixture_consumer_dirs now live
-# in scripts/lib/pre-pr-fixture-consumers.sh (sourced above), so
+# in scripts/lib/common/pre-pr-fixture-consumers.sh (sourced above), so
 # scripts/tests/test-pre-pr-fixture-consumers.sh can call fixture_consumer_dirs
 # directly against a throwaway repository and assert what it actually emits,
 # rather than text-matching its source in this file. The mapping covers the
@@ -326,13 +326,13 @@ step_live() {
 	# the demo-first-answers spec, and the gate's own scripts/workflow. Runs on
 	# Neo4j because that leg (golden-corpus-gate-neo4j) is the blocking one in CI.
 	run_or_defer golden-corpus \
-		'^(go/internal/(collector|parser|projector|reducer|query|relationships|storage|demospec|ask|askwiring)/|go/cmd/(bootstrap-index|ingester|projector|reducer|api|golden-corpus-gate|mock-prometheus-mimir|mock-openai-compatible)/|go/cmd/collector-|go/go\.(mod|sum)$|testdata/(golden|cassettes)/|tests/fixtures/ecosystems/|specs/(live-tests\.v1\.yaml|ci/live-tests\.d/)|scripts/(lib/golden_corpus_identity\.py|tests/test-golden-corpus-identity\.py|lib/verify-live-tests-ledger\.py|lib/live_tests_registry\.py|verify-live-tests-ledger\.sh)|specs/demo-first-answers\.v1\.yaml|scripts/(verify-golden-corpus-gate|tests/test-verify-golden-corpus-gate)\.sh|scripts/(lib/golden-corpus-.+|tests/test-golden-corpus-.+|lib/live-gate-lock)\.sh|\.github/workflows/golden-corpus-gate\.yml)' \
+		'^(go/internal/(collector|parser|projector|reducer|query|relationships|storage|demospec|ask|askwiring)/|go/cmd/(bootstrap-index|ingester|projector|reducer|api|golden-corpus-gate|mock-prometheus-mimir|mock-openai-compatible)/|go/cmd/collector-|go/go\.(mod|sum)$|testdata/(golden|cassettes)/|tests/fixtures/ecosystems/|specs/(live-tests\.v1\.yaml|ci/live-tests\.d/)|scripts/(lib/golden_corpus_identity\.py|tests/test-golden-corpus-identity\.py|verify/live-tests-ledger\.py|lib/live_tests_registry\.py|verify/live-tests-ledger\.sh)|specs/demo-first-answers\.v1\.yaml|scripts/(verify/golden-corpus-gate|tests/test-verify-golden-corpus-gate)\.sh|scripts/(lib/golden/corpus-.+|tests/test-golden-corpus-.+|lib/common/live-gate-lock)\.sh|\.github/workflows/golden-corpus-gate\.yml)' \
 		'docker info' \
-		env ESHU_GRAPH_BACKEND=neo4j bash "${repo_root}/scripts/verify-golden-corpus-gate.sh" || rc=1
+		env ESHU_GRAPH_BACKEND=neo4j bash "${repo_root}/scripts/verify/golden-corpus-gate.sh" || rc=1
 	run_or_defer replay-tier \
-		'^(go/cmd/(ingester|projector)/|go/internal/(replay|reducer|storage/cypher|projector|graph|runtime)/|go/tools/internal/replay/|testdata/cassettes/(replayoffline|replaydelta)/|scripts/(verify-replay-tier|tests/test-verify-replay-tier)\.sh|scripts/dev/pre-pr\.sh|scripts/ci/install-apt-packages\.sh|\.github/workflows/(replay|live-backend-tests|golden-corpus-gate)\.yml|scripts/lib/(replay_tier_|verify-live-tests-ledger\.py)|scripts/tests/test-replay-tier-.*\.py|specs/(live-tests\.v1\.yaml|ci/live-tests\.d/)|specs/ci/gates\.d/gates-(09|15)\.yaml)' \
+		'^(go/cmd/(ingester|projector)/|go/internal/(replay|reducer|storage/cypher|projector|graph|runtime)/|go/tools/internal/replay/|testdata/cassettes/(replayoffline|replaydelta)/|scripts/(verify/replay-tier|tests/test-verify-replay-tier)\.sh|scripts/dev/pre-pr\.sh|scripts/ci/install-apt-packages\.sh|\.github/workflows/(replay|live-backend-tests|golden-corpus-gate)\.yml|scripts/(lib/replay_tier_|verify/live-tests-ledger\.py)|scripts/tests/test-replay-tier-.*\.py|specs/(live-tests\.v1\.yaml|ci/live-tests\.d/)|specs/ci/gates\.d/gates-(09|15)\.yaml)' \
 		'docker info' \
-		bash "${repo_root}/scripts/verify-replay-tier.sh" || rc=1
+		bash "${repo_root}/scripts/verify/replay-tier.sh" || rc=1
 	# Go source only: a doc-adjacent edit under go/ (README.md) can't
 	# carry a gosec/govulncheck finding, so it should not trigger the heavy local
 	# security-preflight. (CI's security-scan has no path filter and remains the
@@ -354,8 +354,8 @@ step_live() {
 # plus fixture_consumer_dirs on every run, fast or full, which is what still
 # runs TestRepositoryDocumentationStandardsAreEnforced for a root
 # AGENTS.md/CLAUDE.md-only diff (eshu-hq/eshu#5935 review). The allowlist
-# classifier and the lane wiring live in scripts/lib/pre-pr-docs-fastpath.sh and
-# scripts/lib/pre-pr-lane.sh; the rules and the failure classes they guard
+# classifier and the lane wiring live in scripts/lib/common/pre-pr-docs-fastpath.sh and
+# scripts/lib/common/pre-pr-lane.sh; the rules and the failure classes they guard
 # against are documented there and in
 # docs/internal/testing/pre-pr-docs-fastpath.md.
 #
@@ -402,10 +402,10 @@ fi
 # mapping dead code for the one diff shape it exists to catch: a root-agent-
 # file-only change both qualifies for FAST and needs that guard to run
 # (eshu-hq/eshu#5935 review). See pre_pr_fast_lane_skip_steps in
-# scripts/lib/pre-pr-lane.sh for the regression guard.
+# scripts/lib/common/pre-pr-lane.sh for the regression guard.
 run_step "go test (changed packages)" step_test
 run_step "800-line Go file cap" step_filecap
-# The build-tag compile sweep (scripts/verify-tagged-builds.sh) reaches this
+# The build-tag compile sweep (scripts/verify/tagged-builds.sh) reaches this
 # gate through step_exactness, not a step of its own: it is registered as
 # `tagged-builds` in specs/ci-gates.v1.yaml at tier pre-pr, category exactness,
 # so run-selected-gates.sh picks it for any go/** diff. It had a hardcoded step

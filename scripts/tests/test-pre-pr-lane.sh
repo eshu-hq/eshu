@@ -2,7 +2,7 @@
 # test-pre-pr-lane.sh — table-driven test suite for the pre-pr lane wiring
 # (#5721).
 #
-# Sources the real library (scripts/lib/pre-pr-lane.sh). Its sibling suite,
+# Sources the real library (scripts/lib/common/pre-pr-lane.sh). Its sibling suite,
 # scripts/tests/test-pre-pr-docs-fastpath.sh, covers the allowlist classifier and
 # the base resolver. Neither of those is where the fast path went wrong: both
 # severe defects lived in the WIRING between the classifier and the gate -- a
@@ -120,7 +120,7 @@ assert_contains "paths_status_rejects_six_arguments" "${arity_msg_prefix} 6 argu
 # Never initialized: the library's source-time default has to be a refusal, not
 # an empty string, or a caller that skips the init reaches FAST with no record.
 assert_eq "uninitialized_state_is_broken" "broken" \
-	"$(bash -c 'set -u; source "$1/scripts/lib/pre-pr-lane.sh"; [[ -n "${pre_pr_state_broken}" ]] && echo broken || echo fine' _ "${suite_root}")"
+	"$(bash -c 'set -u; source "$1/scripts/lib/common/pre-pr-lane.sh"; [[ -n "${pre_pr_state_broken}" ]] && echo broken || echo fine' _ "${suite_root}")"
 
 init_state
 # shellcheck disable=SC2154  # pre_pr_state_dir/_diff_fail_marker are set by the

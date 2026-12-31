@@ -136,7 +136,7 @@ By owner order (2026-11-05, #7331) no NornicDB leg runs in CI while Neo4j is the
 supported backend. Nothing was deleted: each leg is switched off in place, with
 its original condition kept in a comment. The read-API latency cell was turned
 off the same way on 2026-11-03. A guard keeps the legs off:
-`scripts/verify-nornicdb-ci-off.py` (registry gate `nornicdb-ci-off`). It fails
+`scripts/verify/nornicdb-ci-off.py` (registry gate `nornicdb-ci-off`). It fails
 when a job that can run (its `if` is not `${{ false }}`) starts NornicDB, found
 four ways, each read from the committed files with no list of exceptions:
 
@@ -242,7 +242,7 @@ To re-enable everything, revert in this order and run each check after its step:
    or the original `if` kept in the comment next to it.
 2. Restore the registry rows (tier, `blocking`, `check_names`), then run the
    registry doc generator and the registry validator
-   (`scripts/generate-ci-gates-doc.sh`, `scripts/verify-ci-gates-registry.sh`).
+   (`scripts/generate/ci-gates-doc.sh`, `scripts/verify/ci-gates-registry.sh`).
 3. Restore the pinned shapes the guards compare against (the dormant
    NornicDB conformance helper scripts were retired in `#13372` and the
    differential-capture jobs were retired with differential statement capture
@@ -250,7 +250,7 @@ To re-enable everything, revert in this order and run each check after its step:
    `scripts/lib/replay_tier_routes.py` and its digests — stay on the Neo4j
    shape from #10223; re-enabling NornicDB does not move the replay tier.)
 4. Delete the `nornicdb-ci-off` registry row, its two steps in
-   `contracts.yml`, `scripts/verify-nornicdb-ci-off.py`, its two
+   `contracts.yml`, `scripts/verify/nornicdb-ci-off.py`, its two
    scanner modules (`scripts/lib/nornicdb_ci_off_scan.py` and
    `scripts/lib/nornicdb_ci_off_shell.py`), and its four test files
    (`scripts/tests/test-verify-nornicdb-ci-off*.py`). Do this last: until then the guard refuses any live NornicDB leg.

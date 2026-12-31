@@ -44,12 +44,12 @@ workflows:
   - testdata/cassettes/**
   - specs/generated/replay-coverage-report.json
   - docs/public/reference/generated/replay-coverage.md
-  - scripts/verify-replay-coverage-gate.sh
+  - scripts/verify/replay-coverage-gate.sh
   - scripts/tests/test-verify-replay-coverage-gate.sh
-  - scripts/lib/go-test-run-guard.sh
+  - scripts/lib/common/go-test-run-guard.sh
   - scripts/tests/test-verify-replay-coverage-gate-fake-go.sh
-  - scripts/go-test-run-guard.sh
-  - scripts/lib/ci-gates-resolved-fixtures.sh
+  - scripts/dev/go-test-run-guard.sh
+  - scripts/lib/common/ci-gates-resolved-fixtures.sh
   - scripts/ci/install-apt-packages.sh
   - scripts/ci/go-mod-download-retry.sh
   - .github/workflows/replay.yml
@@ -64,11 +64,11 @@ workflows:
   - go/internal/runtime/**
   - testdata/cassettes/replayoffline/**
   - testdata/cassettes/replaydelta/**
-  - scripts/verify-replay-tier.sh
+  - scripts/verify/replay-tier.sh
   - scripts/tests/test-verify-replay-tier.sh
   - scripts/lib/replay_tier_*
   - scripts/tests/test-replay-tier-*.py
-  - scripts/lib/verify-live-tests-ledger.py
+  - scripts/verify/live-tests-ledger.py
   - specs/live-tests.v1.yaml
   - specs/ci/live-tests.d/**
   - specs/ci/gates.d/gates-15.yaml

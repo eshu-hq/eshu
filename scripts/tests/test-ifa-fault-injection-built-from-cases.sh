@@ -16,7 +16,7 @@
 # and a teardown signalling a PID it no longer owns -- not that the cells
 # recover a real graph, which only the live fault matrix can show.
 
-built_from_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_built_from_cells.sh"
+built_from_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-built-from-cells.sh"
 [[ -f "${built_from_cells_lib}" ]] || fail "missing ${built_from_cells_lib}"
 bash -n "${built_from_cells_lib}" || fail "ifa_fault_injection_built_from_cells.sh has a syntax error"
 

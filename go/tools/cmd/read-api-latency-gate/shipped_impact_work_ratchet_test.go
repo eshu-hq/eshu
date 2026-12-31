@@ -15,7 +15,7 @@ import (
 // The winners leg measures 1,605 blocks per request since c2954693da (#10880 route V: the
 // supports readiness probe, the watermark probe, the jit=off transaction, and a second scan of
 // the canonical winners table), so its committed 2,403 is a 1.5x margin over the reading, held
-// by scripts/refresh-read-api-work-budgets.sh --hold-blks instead of the formula's 3x (4,815).
+// by scripts/generate/refresh-read-api-work-budgets.sh --hold-blks instead of the formula's 3x (4,815).
 // The fact leg reads an empty impact corpus since the PR-C2 write stop (migration 358) and
 // renders at the default floor; per the rule below it takes the winners value as its ceiling.
 // A table that carries more than its ceiling fails here, so a regeneration from a worse run

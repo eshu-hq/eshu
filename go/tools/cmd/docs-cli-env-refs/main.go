@@ -82,8 +82,8 @@ func run(ctx context.Context, args []string) error {
 	flags.SetOutput(os.Stderr)
 	flags.StringVar(&opts.docsRoot, "docs-root", "../../docs/public", "public Markdown root")
 	flags.StringVar(&opts.internalDocsRoot, "internal-docs-root", "", "optional internal Markdown root for CLI flag verification")
-	flags.StringVar(&opts.baseline, "baseline", "../../scripts/docs-cli-env-refs-baseline.txt", "burn-down baseline")
-	flags.StringVar(&opts.ceiling, "baseline-ceiling", "../../scripts/docs-cli-env-refs-ceiling.txt", "frozen initial-debt ceiling")
+	flags.StringVar(&opts.baseline, "baseline", "../../scripts/baselines/docs-cli-env-refs-baseline.txt", "burn-down baseline")
+	flags.StringVar(&opts.ceiling, "baseline-ceiling", "../../scripts/baselines/docs-cli-env-refs-ceiling.txt", "frozen initial-debt ceiling")
 	flags.StringVar(&opts.eshu, "eshu", "", "built Eshu CLI binary")
 	flags.BoolVar(&opts.update, "update", false, "regenerate the baseline")
 	flags.IntVar(&opts.pinnedSkipped, "pinned-skipped-lines", pinnedSkippedEshuLines, "exact pinned count of Eshu command lines skipped as unsupported shell forms")
@@ -442,11 +442,11 @@ func writeBaseline(path string, refs []reference) error {
 	}
 	defer func() { _ = file.Close() }()
 	header := []string{
-		"# scripts/docs-cli-env-refs-baseline.txt",
+		"# scripts/baselines/docs-cli-env-refs-baseline.txt",
 		"#",
-		"# Burn-down baseline for scripts/verify-docs-cli-env-refs.sh (#6023).",
+		"# Burn-down baseline for scripts/verify/docs-cli-env-refs.sh (#6023).",
 		"# Format: <env|flag> <docs/public-relative-page> <sorted-comma-separated-references>.",
-		"# Regenerate with: bash scripts/verify-docs-cli-env-refs.sh -update",
+		"# Regenerate with: bash scripts/verify/docs-cli-env-refs.sh -update",
 		"# Shrinking is progress; new unregistered references fail the gate.",
 		"#",
 	}

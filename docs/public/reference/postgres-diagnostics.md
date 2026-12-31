@@ -58,13 +58,13 @@ The script is read-only unless you pass `--install`.
 ```bash
 # Standard PG* variables.
 PGHOST=db.internal PGUSER=report PGDATABASE=eshu \
-  bash scripts/pg-statement-report.sh
+  bash scripts/run/pg-statement-report.sh
 
 # Or one connection string. A password in the string shows in `ps`.
-bash scripts/pg-statement-report.sh --dsn "postgresql://report@db.internal/eshu"
+bash scripts/run/pg-statement-report.sh --dsn "postgresql://report@db.internal/eshu"
 
 # First run on the primary, after the restart: create the extensions.
-bash scripts/pg-statement-report.sh --install
+bash scripts/run/pg-statement-report.sh --install
 ```
 
 `--install` runs `CREATE EXTENSION IF NOT EXISTS` for `pg_stat_statements` and
@@ -216,7 +216,7 @@ run `pg_test_timing` and measure on your own hardware before you turn it on.
 ## Latency Gate
 
 The read-api latency gate runs with its own Compose override, which sets
-`pg_stat_statements.track = all`. The supported path, `scripts/verify-read-api-latency-gate.sh`,
+`pg_stat_statements.track = all`. The supported path, `scripts/verify/read-api-latency-gate.sh`,
 always passes that override. The default stacks now preload the module, so a gate
 binary started without the override no longer fails at once. It reads
 `track = top` and misses statements that run inside functions. Always use the
@@ -239,7 +239,7 @@ Use this to find statements that stay hidden in a daily cycle.
 
 1. Apply the [server settings](#server-settings) to the primary and every
    replica. Restart each server.
-2. On the primary, run `bash scripts/pg-statement-report.sh --install`. The
+2. On the primary, run `bash scripts/run/pg-statement-report.sh --install`. The
    extension objects replicate to the replicas.
 3. On the primary and each replica, run `SELECT pg_stat_statements_reset();`.
    Note the time.
@@ -249,7 +249,7 @@ Use this to find statements that stay hidden in a daily cycle.
    ```bash
    mkdir -p pg-capture
    while true; do
-     bash scripts/pg-statement-report.sh --no-buffers \
+     bash scripts/run/pg-statement-report.sh --no-buffers \
        > "pg-capture/$(date -u +%Y%m%dT%H%M%SZ).txt" 2>&1
      sleep 3600
    done

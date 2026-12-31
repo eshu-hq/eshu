@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-capability-stub-satellite.sh — behavioral test for the offline double
-# harness in scripts/lib/capability-stub-satellite.sh.
+# harness in scripts/lib/common/capability-stub-satellite.sh.
 #
 # Vectors: the stub gates GET /api/v0/openapi.json behind the bearer (200
 # with the configured token, 401 with a wrong or missing one), 404s anything
@@ -16,7 +16,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-harness="${repo_root}/scripts/lib/capability-stub-satellite.sh"
+harness="${repo_root}/scripts/lib/common/capability-stub-satellite.sh"
 
 tmp_root="$(mktemp -d)"
 trap 'rm -rf "${tmp_root}"' EXIT

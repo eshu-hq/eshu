@@ -19,8 +19,8 @@ import (
 // can deeply compare the two representations and fail closed the moment a
 // one-sided edit lets them drift.
 //
-// Both live gate scripts (scripts/verify-ifa-determinism.sh,
-// scripts/verify-ifa-fault-injection.sh) drive this SAME cassette. The offline
+// Both live gate scripts (scripts/verify/ifa-determinism.sh,
+// scripts/verify/ifa-fault-injection.sh) drive this SAME cassette. The offline
 // extractor guard (resolveDocumentationEdgeMaterializedEdges) and the live
 // determinism/fault-injection matrices therefore assert the same committed
 // bytes rather than maintaining parallel fixtures that can drift -- the

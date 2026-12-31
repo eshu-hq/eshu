@@ -5,12 +5,12 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-script="${repo_root}/scripts/verify-replay-tier.sh"
+script="${repo_root}/scripts/verify/replay-tier.sh"
 workflow="${repo_root}/.github/workflows/replay.yml"
 fragment="${repo_root}/specs/ci/pr-workflows.d/replay.yml"
 ci_gates="$(mktemp)"
 trap 'rm -f "${ci_gates}"' EXIT
-. "${repo_root}/scripts/lib/ci-gates-resolved-fixtures.sh"
+. "${repo_root}/scripts/lib/common/ci-gates-resolved-fixtures.sh"
 ci_gates_flat_view "${repo_root}/specs/ci-gates.v1.yaml" "${ci_gates}" "${repo_root}"
 prepr="${repo_root}/scripts/dev/pre-pr.sh"
 
@@ -157,7 +157,7 @@ has_workflow_wiring() {
 	test_line="$(rg --line-number --no-heading \
 		'^[[:space:]]*run: bash scripts/tests/test-verify-replay-tier\.sh$' <<<"${job_block}" | cut -d: -f1)"
 	gate_step_is_active "$1" 'Verify replay tier contract' 'bash scripts/tests/test-verify-replay-tier.sh' || return 1
-	gate_step_is_active "$1" 'Run offline replay tier against real Neo4j' 'bash scripts/verify-replay-tier.sh' || return 1
+	gate_step_is_active "$1" 'Run offline replay tier against real Neo4j' 'bash scripts/verify/replay-tier.sh' || return 1
 	gate_job_is_active "$1" || return 1
 	# The removed queue selector must stay out: the only needs edge is the
 	# consolidated workflow's changes detector (#13612), never a selector job.
@@ -212,7 +212,7 @@ has_prepr_selector_parity() {
 		'go/internal/(replay|reducer|storage/cypher|projector|graph|runtime)/' \
 		'go/tools/internal/replay/' \
 		'testdata/cassettes/(replayoffline|replaydelta)/' \
-		'scripts/(verify-replay-tier|tests/test-verify-replay-tier)\.sh' \
+		'scripts/(verify/replay-tier|tests/test-verify-replay-tier)\.sh' \
 		'scripts/dev/pre-pr\.sh' \
 		'scripts/ci/install-apt-packages\.sh' \
 		'\.github/workflows/(replay|live-backend-tests|golden-corpus-gate)\.yml' \
@@ -325,10 +325,10 @@ if has_workflow_wiring "${tmp}/workflow"; then
 fi
 # The gate step gets the same standing negation every other guard here has. The
 # evidence for it used to be a one-time manual mutation, which is not a guard.
-sed '/^[[:space:]]*run: bash scripts\/verify-replay-tier\.sh$/s/^/# /' \
+sed '/^[[:space:]]*run: bash scripts\/verify\/replay-tier\.sh$/s/^/# /' \
 	"${workflow}" >"${tmp}/workflow-no-gate-step"
 if has_workflow_wiring "${tmp}/workflow-no-gate-step"; then
-	fail "workflow must run the live gate step (scripts/verify-replay-tier.sh)"
+	fail "workflow must run the live gate step (scripts/verify/replay-tier.sh)"
 fi
 # Present but skipped is the harder case: proof steps run unconditionally, so
 # disabling one means adding a guard while keeping its run command intact.
@@ -351,7 +351,7 @@ if has_workflow_wiring "${tmp}/workflow-disabled-contract-step"; then
 	fail "a disabled replay contract test must not satisfy the guard"
 fi
 # Non-blocking is the twin: the step runs, it fails, and the job passes anyway.
-sed '/^[[:space:]]*run: bash scripts\/verify-replay-tier\.sh$/i\
+sed '/^[[:space:]]*run: bash scripts\/verify\/replay-tier\.sh$/i\
         continue-on-error: true
 ' "${workflow}" >"${tmp}/workflow-nonblocking-gate-step"
 if has_workflow_wiring "${tmp}/workflow-nonblocking-gate-step"; then

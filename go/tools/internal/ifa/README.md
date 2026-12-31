@@ -216,7 +216,7 @@ helper with no worker, queue, or deployed-service path.
   every `relative_path` it references.
 - `MutateCassette`'s two `MutationKind` values do NOT map onto one fixed
   durable outcome. Proven empirically against a real Postgres + graph stack
-  (`scripts/verify-ifa-dead-letter-determinism.sh`), not just by reading the
+  (`scripts/verify/ifa-dead-letter-determinism.sh`), not just by reading the
   decode seam: `MutationMissingField` is QUARANTINED per fact
   (`go/internal/reducer/facts/schema/factschema_decode.go`'s `partitionDecodeFailures`) —
   metric + log, no durable `fact_work_items` row. `MutationSchemaMajor`, for a
@@ -266,7 +266,7 @@ proves in `specs/ifa-coverage-manifest.v1.yaml` only once green (C-1), and run
 
 ## `--teeth`
 
-Relocated from `scripts/verify-ifa-determinism.sh`, which was at its
+Relocated from `scripts/verify/ifa-determinism.sh`, which was at its
 500-line cap and needs the room for the families still landing.
 
 Slice scope (slice 6, "the teeth"): the determinism gate also owns --teeth, the
@@ -277,7 +277,7 @@ exactly one build-tag-gated fault: go/internal/reducer/gcp_resource_
 materialization_teeth.go stamps TWO properties onto each CloudResource row —
 `ifa_teeth_seq` (a process-global monotonic sequence number, reintroduced in
 slice 6b now that the 8-project synth-multiscope cassette the determinism gate
-drives — see `SYNTH_MULTISCOPE_PROJECTS` in scripts/verify-ifa-determinism.sh —
+drives — see `SYNTH_MULTISCOPE_PROJECTS` in scripts/verify/ifa-determinism.sh —
 makes it interleaving-sensitive again instead of inert) and `ifa_teeth_write_order` (wall-clock
 nanoseconds, the guaranteed-red floor) — and go/internal/storage/cypher/
 cloud_resource_node_writer_teeth.go appends the two matching SET clauses

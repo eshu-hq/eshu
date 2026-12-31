@@ -17,7 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
 )
 
-// The ledger of scripts/audit-agents-invariants.py holds columns derived from
+// The ledger of scripts/verify/audit-agents-invariants.py holds columns derived from
 // the head graph and line numbers of READMEs. Regenerating it is therefore
 // asked only of pull requests that change the audit files; every other pull
 // request and every push to main must not run check mode (#12036).
@@ -43,7 +43,7 @@ func TestAgentsInvariantsLedgerGateIsPathSelected(t *testing.T) {
 		{path: "go/internal/invariants/imports_test.go"},
 		{path: "specs/agents-invariant-audit/ledger.tsv", ledger: true},
 		{path: "specs/agents-invariant-audit/exceptions.tsv", ledger: true},
-		{path: "scripts/audit-agents-invariants.py", ledger: true},
+		{path: "scripts/verify/audit-agents-invariants.py", ledger: true},
 		{path: "scripts/lib/agents_audit/ledger.py", ledger: true},
 	} {
 		ids, err := cigates.SelectPRGateIDs(reg, nil, []string{tt.path}, false, "full", jobs)

@@ -94,7 +94,7 @@ func checkDirgateJob(content []byte) []string {
 		}
 		// The gate command must stand alone: a trailing `|| true` or `; true`
 		// turns a RED gate into a green step.
-		if strings.TrimSpace(step.Run) == "bash scripts/verify-dirgate.sh --ci" {
+		if strings.TrimSpace(step.Run) == "bash scripts/verify/dirgate.sh --ci" {
 			ran = true
 		}
 		if strings.TrimSpace(step.Run) == "go test ./internal/devcmd/dirgate/ -count=1" {
@@ -102,7 +102,7 @@ func checkDirgateJob(content []byte) []string {
 		}
 	}
 	if !ran {
-		problems = append(problems, "no step runs scripts/verify-dirgate.sh --ci")
+		problems = append(problems, "no step runs scripts/verify/dirgate.sh --ci")
 	}
 	if !tested {
 		problems = append(problems, "no step runs go test ./internal/devcmd/dirgate/")
@@ -152,11 +152,11 @@ func TestWorkflowDirgateJobMutationsAreRejected(t *testing.T) {
 		{"an extra dependency", mutate("    needs: [pr-plan]\n", "    needs: [pr-plan, changes]\n")},
 		{"step-level skip guard", mutate("      - name: Verify dirgate (derived ratchet)\n", "      - name: Verify dirgate (derived ratchet)\n        if: false\n")},
 		{"missing job", mutate("  "+dirgateJob+":\n", "  other-job:\n")},
-		{"dropped gate step", mutate("run: bash scripts/verify-dirgate.sh --ci", "run: echo skipped")},
-		{"commented-out gate", mutate("run: bash scripts/verify-dirgate.sh --ci", "# run: bash scripts/verify-dirgate.sh --ci\n        run: true")},
+		{"dropped gate step", mutate("run: bash scripts/verify/dirgate.sh --ci", "run: echo skipped")},
+		{"commented-out gate", mutate("run: bash scripts/verify/dirgate.sh --ci", "# run: bash scripts/verify/dirgate.sh --ci\n        run: true")},
 		{"dropped unit tests", mutate("go test ./internal/devcmd/dirgate/ -count=1", "true")},
-		{"gate result swallowed with || true", mutate("run: bash scripts/verify-dirgate.sh --ci", "run: bash scripts/verify-dirgate.sh --ci || true")},
-		{"gate result swallowed with a trailing command", mutate("run: bash scripts/verify-dirgate.sh --ci", "run: bash scripts/verify-dirgate.sh --ci; true")},
+		{"gate result swallowed with || true", mutate("run: bash scripts/verify/dirgate.sh --ci", "run: bash scripts/verify/dirgate.sh --ci || true")},
+		{"gate result swallowed with a trailing command", mutate("run: bash scripts/verify/dirgate.sh --ci", "run: bash scripts/verify/dirgate.sh --ci; true")},
 		{"job-level continue-on-error", mutate("    needs: [pr-plan]\n", "    needs: [pr-plan]\n    continue-on-error: true\n")},
 		{"step-level continue-on-error on the gate", mutate("      - name: Verify dirgate (derived ratchet)\n", "      - name: Verify dirgate (derived ratchet)\n        continue-on-error: true\n")},
 		{"step-level continue-on-error on the unit tests", mutate("      - name: Test dirgate\n", "      - name: Test dirgate\n        continue-on-error: true\n")},

@@ -144,9 +144,9 @@ operator-local configuration required to take a lane to live promotion.
 | Terraform state | `implemented` | `operator-gated` | Live collection through the extracted satellite (`eshu-hq/eshu-collector-terraform-state`); needs a state object + satellite redaction config. | Satellite activation config + state object; remote-e2e `remote-e2e-terraform-state`. |
 | AWS cloud | `implemented` | `operator-gated` | Live collection through the extracted satellite (`eshu-hq/eshu-collector-aws-cloud`); needs a read-only AWS identity. | Read-only AWS workload identity; remote-e2e `remote-e2e-aws-cloud`. [Remote E2E](../testing/remote-collector-e2e.md). |
 | webhook / freshness | `implemented` | `fixture-parity` | Fixture parity green on the intake hermetic suite; the edge is proven live through the QA satellite (8-case parity green on the satellite-to-intake-host uplink, plus live provider traffic). | Satellite `eshu-hq/eshu-webhook` + signed Git/AWS/PagerDuty/Jira sample. |
-| package registry | `implemented` | `fixture-parity` | Fixture parity green; npm public endpoint reachable. A no-credential local proof is available via the [public-collector gate](../testing/public-collector-proof.md). | None for public npm: `scripts/verify_local_public_collector_proof.sh`. JFrog feed needs `ESHU_JFROG_PACKAGE_*`. remote-e2e `remote-e2e-package-registry`. |
+| package registry | `implemented` | `fixture-parity` | Fixture parity green; npm public endpoint reachable. A no-credential local proof is available via the [public-collector gate](../testing/public-collector-proof.md). | None for public npm: `scripts/verify/local-public-collector-proof.sh`. JFrog feed needs `ESHU_JFROG_PACKAGE_*`. remote-e2e `remote-e2e-package-registry`. |
 | SBOM / attestation | `implemented` | `fixture-parity` | Fixture parity green on the cassette plus reducer tests; live attachment needs a document target. | Satellite activation (`eshu-hq/eshu-collector-sbom-attestation`) + document target. |
-| vulnerability intelligence | `implemented` | `fixture-parity` | Fixture parity green. A live remote-E2E run is already recorded (2026-06-18, `promotion_state: implemented`) in [the canonical page](../../public/reference/collector-reducer-readiness.md#vulnerability-intelligence-promotion-proof). KEV/EPSS/OSV also have a no-credential local proof via the [public-collector gate](../testing/public-collector-proof.md). | KEV/EPSS/OSV public: `scripts/verify_local_public_collector_proof.sh`. NVD key-gated (`ESHU_NVD_API_KEY`). remote-e2e `remote-e2e-vulnerability-intelligence`. |
+| vulnerability intelligence | `implemented` | `fixture-parity` | Fixture parity green. A live remote-E2E run is already recorded (2026-06-18, `promotion_state: implemented`) in [the canonical page](../../public/reference/collector-reducer-readiness.md#vulnerability-intelligence-promotion-proof). KEV/EPSS/OSV also have a no-credential local proof via the [public-collector gate](../testing/public-collector-proof.md). | KEV/EPSS/OSV public: `scripts/verify/local-public-collector-proof.sh`. NVD key-gated (`ESHU_NVD_API_KEY`). remote-e2e `remote-e2e-vulnerability-intelligence`. |
 | provider security alerts | `implemented` | `operator-gated` | Fixture parity green; live needs a GitHub token + repo allowlist (preflight gates bad access). | `ESHU_SECURITY_ALERT_GITHUB_TOKEN` + `ESHU_SECURITY_ALERT_REPOSITORY`. remote-e2e `remote-e2e-security-alert`. |
 | PagerDuty | `implemented` | `operator-gated` | Fixture parity green; live needs a PagerDuty token. | `ESHU_PAGERDUTY_LIVE=1` + token. [PagerDuty smoke](../testing/collector-live-smokes.md#pagerduty). |
 | Jira | `implemented` | `operator-gated` | Fixture parity green; live needs a Jira Cloud token. | `ESHU_JIRA_LIVE=1` + site/email/token/JQL. [Jira smoke](../testing/collector-live-smokes.md#jira). |
@@ -173,7 +173,7 @@ queue depth, and redaction spot-check results.
 - **All-collector hosted Compose proof:** follow
   [Remote Collector E2E](../testing/remote-collector-e2e.md). Bring up
   `eshu-deploy` docker-compose.remote-e2e.yaml with the private env file, then run
-  `scripts/verify_remote_e2e_runtime_state.sh` and the
+  `scripts/verify/remote-e2e-runtime-state.sh` and the
   [Remote Compose Suite Harness](../testing/remote-compose-suite-harness.md)
   to capture the aggregate, public-safe evidence manifest.
 - **Per-provider live smokes:** use
@@ -182,7 +182,7 @@ queue depth, and redaction spot-check results.
   Loki, Tempo), OCI registry providers, and the JFrog package feed.
 - **Security-intelligence proof matrix artifact:** build the public-safe
   aggregate matrix with
-  `scripts/security_intelligence_release_gate.sh --phases proof-matrix --proof-matrix /secure/local/eshu/proof-matrix.json`
+  `scripts/verify/security-intelligence-release-gate.sh --phases proof-matrix --proof-matrix /secure/local/eshu/proof-matrix.json`
   against an operator-local proof-matrix.json output, per
   [Security Intelligence Release Gate](security-intelligence-release-gate.md).
 
@@ -197,7 +197,7 @@ beyond git, no `implemented` lane had a no-credential, agent-runnable local live
 proof, even though some lanes can collect against public endpoints. That gap
 ([#3347](https://github.com/eshu-hq/eshu/issues/3347)) is now closed by the
 [No-Credential Public Collector Proof](../testing/public-collector-proof.md):
-`scripts/verify_local_public_collector_proof.sh` claim-drives the
+`scripts/verify/local-public-collector-proof.sh` claim-drives the
 workflow-coordinator against public, unauthenticated endpoints
 (CISA KEV, FIRST EPSS, OSV, public npm) and asserts fact commit, reducer drain
 to zero, and API/MCP readback with aggregate-only, public-safe output and no

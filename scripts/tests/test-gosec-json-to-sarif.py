@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for scripts/lib/gosec-json-to-sarif.py."""
+"""Unit tests for scripts/lib/common/gosec-json-to-sarif.py."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-CONVERTER = REPO_ROOT / "scripts/lib/gosec-json-to-sarif.py"
+CONVERTER = REPO_ROOT / "scripts/lib/common/gosec-json-to-sarif.py"
 
 
 def run_converter(in_path: Path, out_path: Path, base_dir: Path | None = None) -> subprocess.CompletedProcess[str]:

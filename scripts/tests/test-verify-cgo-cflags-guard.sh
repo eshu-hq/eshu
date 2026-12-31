@@ -3,10 +3,10 @@
 # test-verify-cgo-cflags-guard.sh - RED/GREEN proof for #9066.
 #
 # Three parts:
-#   1. scripts/lib/cgo-cflags.sh unit cases: append never clobbers, Go's
+#   1. scripts/lib/common/cgo-cflags.sh unit cases: append never clobbers, Go's
 #      "-O2 -g" default survives, a caller's own -std= wins, and re-applying is
 #      a no-op.
-#   2. scripts/verify-cgo-cflags-guard.sh on seeded fixture trees: a workflow
+#   2. scripts/verify/cgo-cflags-guard.sh on seeded fixture trees: a workflow
 #      that compiles Go without the flag, a clobbering CGO_CFLAGS, an
 #      unprotected `CGO_ENABLED=1 go` script, and a missing entrypoint each
 #      FAIL; the matching clean trees PASS; the real tree PASSES. This part
@@ -22,9 +22,9 @@ set -euo pipefail
 
 script_dir="$(cd "$(dirname "$0")" && pwd)"
 repo_root="$(cd "${script_dir}/../.." && pwd)"
-guard="${script_dir}/../verify-cgo-cflags-guard.sh"
-# shellcheck source=lib/cgo-cflags-guard-evasion-cases.sh
-source "${script_dir}/../lib/cgo-cflags-guard-evasion-cases.sh"
+guard="${script_dir}/../verify/cgo-cflags-guard.sh"
+# shellcheck source=scripts/lib/common/cgo-cflags-guard-evasion-cases.sh
+source "${script_dir}/../lib/common/cgo-cflags-guard-evasion-cases.sh"
 failures=0
 tmp_list="$(mktemp)"
 trap 'while IFS= read -r d; do [ -n "$d" ] && rm -rf "$d"; done <"$tmp_list"; rm -f "$tmp_list"' EXIT
@@ -44,8 +44,8 @@ expect_eq() {
 	if [ "$2" = "$3" ]; then pass "$1"; else fail "$1: want '$2' got '$3'"; fi
 }
 
-# shellcheck source=lib/cgo-cflags.sh
-source "${repo_root}/scripts/lib/cgo-cflags.sh"
+# shellcheck source=scripts/lib/common/cgo-cflags.sh
+source "${repo_root}/scripts/lib/common/cgo-cflags.sh"
 
 # ---- 1. lib unit cases ------------------------------------------------------
 # The lib seeds from the process env, then from `go env CGO_CFLAGS` (which
@@ -85,7 +85,7 @@ expect_eq "lib: process env wins over go env" "-O1 -Wall -std=gnu17" "$(lib_case
 expect_eq "lib: empty process env falls through to go env" "-O3 -std=gnu17" "$(lib_case '' '-O3')"
 expect_eq "lib: idempotent" "-O2 -g -std=gnu17" "$(lib_case '-O2 -g -std=gnu17' '-O2 -g')"
 expect_eq "lib: caller's own -std wins" "-std=c2x -O2" "$(lib_case '-std=c2x -O2' '-O2 -g')"
-expect_eq "lib: export sets the variable" "-O2 -g -std=gnu17" "$(unset CGO_CFLAGS; PATH="${fake_go_dir}:${PATH}" FAKE_GO_ENV_CGO_CFLAGS='-O2 -g' bash -c 'source "$1"; eshu_export_cgo_cflags; printf "%s" "${CGO_CFLAGS}"' _ "${repo_root}/scripts/lib/cgo-cflags.sh")"
+expect_eq "lib: export sets the variable" "-O2 -g -std=gnu17" "$(unset CGO_CFLAGS; PATH="${fake_go_dir}:${PATH}" FAKE_GO_ENV_CGO_CFLAGS='-O2 -g' bash -c 'source "$1"; eshu_export_cgo_cflags; printf "%s" "${CGO_CFLAGS}"' _ "${repo_root}/scripts/lib/common/cgo-cflags.sh")"
 
 # ---- 2. guard on seeded fixture trees --------------------------------------
 new_tree() {
@@ -93,14 +93,14 @@ new_tree() {
 	dir="$(mktemp -d)"
 	printf '%s\n' "$dir" >>"$tmp_list"
 	mkdir -p "${dir}/.github/workflows" "${dir}/scripts/lib" "${dir}/scripts/dev"
-	cp "${repo_root}/scripts/lib/cgo-cflags.sh" "${dir}/scripts/lib/"
+	cp "${repo_root}/scripts/lib/common/cgo-cflags.sh" "${dir}/scripts/lib/"
 	# Entrypoints the guard requires, in their compliant shape.
 	local f
 	for f in $(guard_entrypoints); do
 		mkdir -p "$(dirname "${dir}/${f}")"
 		case "$f" in
 		Makefile) printf 'export CGO_CFLAGS := -O2 -g -std=gnu17\n' >"${dir}/${f}" ;;
-		*) printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/cgo-cflags.sh"\neshu_export_cgo_cflags\n' >"${dir}/${f}" ;;
+		*) printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/common/cgo-cflags.sh"\neshu_export_cgo_cflags\n' >"${dir}/${f}" ;;
 		esac
 	done
 	printf '%s' "$dir"
@@ -206,7 +206,7 @@ EOF
 	check_guard "guard: CGO_ENABLED=1 go script without the lib FAILS" 1 "$t" "build-x.sh"
 
 	t="$(new_tree)"
-	printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/cgo-cflags.sh"\neshu_export_cgo_cflags\nCGO_ENABLED=1 go -C go build ./cmd/api\n' >"${t}/scripts/build-y.sh"
+	printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/common/cgo-cflags.sh"\neshu_export_cgo_cflags\nCGO_ENABLED=1 go -C go build ./cmd/api\n' >"${t}/scripts/build-y.sh"
 	check_guard "guard: CGO_ENABLED=1 go script sourcing the lib passes" 0 "$t"
 
 	t="$(new_tree)"
@@ -220,11 +220,11 @@ EOF
 	# F1 of the #9066 review: a comment that names the library must not satisfy
 	# the guard, and sourcing the library without exporting does nothing.
 	t="$(new_tree)"
-	printf '#!/usr/bin/env bash\n# #9066: see scripts/lib/cgo-cflags.sh\n# shellcheck source=../lib/cgo-cflags.sh\n# eshu_export_cgo_cflags\n' >"${t}/scripts/dev/pre-push.sh"
+	printf '#!/usr/bin/env bash\n# #9066: see scripts/lib/common/cgo-cflags.sh\n# shellcheck source=../lib/common/cgo-cflags.sh\n# eshu_export_cgo_cflags\n' >"${t}/scripts/dev/pre-push.sh"
 	check_guard "guard: entrypoint that only mentions the lib in comments FAILS" 1 "$t" "pre-push.sh"
 
 	t="$(new_tree)"
-	printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/cgo-cflags.sh"\n' >"${t}/scripts/dev/pre-pr.sh"
+	printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/common/cgo-cflags.sh"\n' >"${t}/scripts/dev/pre-pr.sh"
 	check_guard "guard: entrypoint that sources but never exports FAILS" 1 "$t" "pre-pr.sh"
 
 	t="$(new_tree)"
@@ -232,16 +232,16 @@ EOF
 	check_guard "guard: entrypoint that exports without sourcing FAILS" 1 "$t" "prove.sh"
 
 	t="$(new_tree)"
-	printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/cgo-cflags.sh"\n# eshu_export_cgo_cflags\n' >"${t}/scripts/dev/run-selected-gates.sh"
+	printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/common/cgo-cflags.sh"\n# eshu_export_cgo_cflags\n' >"${t}/scripts/dev/run-selected-gates.sh"
 	check_guard "guard: export only in a comment FAILS" 1 "$t" "run-selected-gates.sh"
 
 	# P3-f of the round 2 review: trailing comments and string text are not code.
 	t="$(new_tree)"
-	printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/cgo-cflags.sh"\ntrue # eshu_export_cgo_cflags\n' >"${t}/scripts/dev/pre-push.sh"
+	printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/common/cgo-cflags.sh"\ntrue # eshu_export_cgo_cflags\n' >"${t}/scripts/dev/pre-push.sh"
 	check_guard "guard: export only in a trailing comment FAILS" 1 "$t" "pre-push.sh"
 
 	t="$(new_tree)"
-	printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/cgo-cflags.sh" # trailing note\neshu_export_cgo_cflags # trailing note\n' >"${t}/scripts/dev/pre-push.sh"
+	printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/common/cgo-cflags.sh" # trailing note\neshu_export_cgo_cflags # trailing note\n' >"${t}/scripts/dev/pre-push.sh"
 	check_guard "guard: real source and export with trailing comments pass" 0 "$t"
 
 	t="$(new_tree)"
@@ -249,27 +249,27 @@ EOF
 	check_guard "guard: source text inside an echo string FAILS" 1 "$t" "pre-pr.sh"
 
 	t="$(new_tree)"
-	printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/cgo-cflags.sh"\necho "eshu_export_cgo_cflags"\n' >"${t}/scripts/dev/prove.sh"
+	printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/common/cgo-cflags.sh"\necho "eshu_export_cgo_cflags"\n' >"${t}/scripts/dev/prove.sh"
 	check_guard "guard: export text inside an echo string FAILS" 1 "$t" "prove.sh"
 
 	t="$(new_tree)"
-	printf '#!/usr/bin/env bash\n. "$(dirname "$0")/../lib/cgo-cflags.sh"\nif true; then eshu_export_cgo_cflags; fi\n' >"${t}/scripts/dev/run-selected-gates.sh"
+	printf '#!/usr/bin/env bash\n. "$(dirname "$0")/../lib/common/cgo-cflags.sh"\nif true; then eshu_export_cgo_cflags; fi\n' >"${t}/scripts/dev/run-selected-gates.sh"
 	check_guard "guard: dot source and an export after then pass" 0 "$t"
 
 	t="$(new_tree)"
-	printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/cgo-cflags.sh"\neshu_export_cgo_cflags() { :; }\n' >"${t}/scripts/dev/pre-pr.sh"
+	printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/common/cgo-cflags.sh"\neshu_export_cgo_cflags() { :; }\n' >"${t}/scripts/dev/pre-pr.sh"
 	check_guard "guard: redefining the export function without calling it FAILS" 1 "$t" "pre-pr.sh"
 
 	t="$(new_tree)"
-	printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/cgo-cflags.sh"\neshu_export_cgo_cflags () { :; }\n' >"${t}/scripts/dev/pre-pr.sh"
+	printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/common/cgo-cflags.sh"\neshu_export_cgo_cflags () { :; }\n' >"${t}/scripts/dev/pre-pr.sh"
 	check_guard "guard: a spaced definition name () without a call FAILS" 1 "$t" "pre-pr.sh"
 
 	t="$(new_tree)"
-	printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/cgo-cflags.sh"\nfunction eshu_export_cgo_cflags { :; }\n' >"${t}/scripts/dev/prove.sh"
+	printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/common/cgo-cflags.sh"\nfunction eshu_export_cgo_cflags { :; }\n' >"${t}/scripts/dev/prove.sh"
 	check_guard "guard: a function-keyword definition without a call FAILS" 1 "$t" "prove.sh"
 
 	t="$(new_tree)"
-	printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/cgo-cflags.sh"\neshu_export_cgo_cflags && echo "ready (ok)"\n' >"${t}/scripts/dev/run-selected-gates.sh"
+	printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/common/cgo-cflags.sh"\neshu_export_cgo_cflags && echo "ready (ok)"\n' >"${t}/scripts/dev/run-selected-gates.sh"
 	check_guard "guard: a real call followed by text with parentheses passes" 0 "$t"
 
 	t="$(new_tree)"
@@ -292,7 +292,7 @@ EOF
 	check_guard "guard: CGO_ENABLED=1 go script with a comment-only mention FAILS" 1 "$t" "build-z.sh"
 
 	t="$(new_tree)"
-	printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/cgo-cflags.sh"\nCGO_ENABLED=1 go -C go build ./cmd/api\n' >"${t}/scripts/build-w.sh"
+	printf '#!/usr/bin/env bash\nsource "$(dirname "$0")/../lib/common/cgo-cflags.sh"\nCGO_ENABLED=1 go -C go build ./cmd/api\n' >"${t}/scripts/build-w.sh"
 	check_guard "guard: CGO_ENABLED=1 go script that sources but never exports FAILS" 1 "$t" "build-w.sh"
 
 	t="$(new_tree)"
@@ -300,7 +300,7 @@ EOF
 	check_guard "guard: nested scripts/lib helper without the lib FAILS" 1 "$t" "helper.sh"
 
 	# P3-g of the round 5 review: a data file that silently loses a line must fail.
-	list_src="${repo_root}/scripts/lib/cgo-cflags-entrypoints.txt"
+	list_src="${repo_root}/scripts/lib/common/cgo-cflags-entrypoints.txt"
 	list_tmp="$(mktemp)"
 	printf '%s\n' "$list_tmp" >>"$tmp_list"
 	t="$(new_tree)"
@@ -410,12 +410,12 @@ EOF
 	fi
 fi
 
-if rg --fixed-strings --quiet 'verify-dockerhub-login.sh' "${script_dir}/../verify-cgo-cflags-guard.sh"; then
+if rg --fixed-strings --quiet 'verify-dockerhub-login.sh' "${script_dir}/../verify/cgo-cflags-guard.sh"; then
 	fail "verify-cgo-cflags-guard.sh must not cite retired verify-dockerhub-login.sh"
 fi
 
-cgo_lib_hdr="$(head -n 12 "${repo_root}/scripts/lib/cgo-cflags.sh")"
-cgo_guard_hdr="$(head -n 12 "${script_dir}/../verify-cgo-cflags-guard.sh")"
+cgo_lib_hdr="$(head -n 12 "${repo_root}/scripts/lib/common/cgo-cflags.sh")"
+cgo_guard_hdr="$(head -n 12 "${script_dir}/../verify/cgo-cflags-guard.sh")"
 if rg --fixed-strings --quiet 'go-sitter-forest/perl' <<<"${cgo_lib_hdr}" || rg --quiet '#[0-9]+' <<<"${cgo_lib_hdr}"; then
 	fail "cgo-cflags.sh header must not cite retired go-sitter-forest/perl or raw issue ticket IDs"
 elif ! rg --fixed-strings --quiet 'optional CGO builds' <<<"${cgo_lib_hdr}"; then

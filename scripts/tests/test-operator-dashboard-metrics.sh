@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2025-2026 eshu-hq
 #
-# Focused unit test for scripts/lib/operator-dashboard-metrics.sh: verifies
+# Focused unit test for scripts/lib/common/operator-dashboard-metrics.sh: verifies
 # that retired in-tree API metric variables remain absent and that every
 # declared variable in OPERATOR_DASHBOARD_METRIC_VARS resolves to a non-empty
 # eshu_dp_* metric name.
@@ -10,8 +10,8 @@
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=scripts/lib/operator-dashboard-metrics.sh
-source "${script_dir}/../lib/operator-dashboard-metrics.sh"
+# shellcheck source=scripts/lib/common/operator-dashboard-metrics.sh
+source "${script_dir}/../lib/common/operator-dashboard-metrics.sh"
 
 for retired in API_REQUEST_DURATION API_REQUEST_ERRORS; do
 	if [[ -n "${!retired:-}" ]]; then

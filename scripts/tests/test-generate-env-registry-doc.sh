@@ -7,9 +7,9 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
-generator="${repo_root}/scripts/generate-env-registry-doc.sh"
-verifier="${repo_root}/scripts/verify-env-registry-doc.sh"
-line_cap="${repo_root}/scripts/verify-markdown-line-cap.sh"
+generator="${repo_root}/scripts/generate/env-registry-doc.sh"
+verifier="${repo_root}/scripts/verify/env-registry-doc.sh"
+line_cap="${repo_root}/scripts/verify/markdown-line-cap.sh"
 ref_dir="${repo_root}/docs/public/reference"
 index_path="${ref_dir}/env-registry.md"
 pages_dir="${ref_dir}/env-registry"

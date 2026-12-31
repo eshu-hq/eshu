@@ -39,7 +39,7 @@ class IfaLedgerPolicyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             ledger = Path(directory) / "ledger.yaml"
             env = {**os.environ, "REPO_ROOT": str(ROOT), "LEDGER_PATH": str(ledger)}
-            script = ROOT / "scripts/verify-live-tests-ledger.sh"
+            script = ROOT / "scripts/verify/live-tests-ledger.sh"
             ledger.write_text(text)
             clean = subprocess.run([str(script)], env=env, capture_output=True, text=True)
             self.assertEqual(clean.returncode, 0, clean.stderr)
@@ -103,7 +103,7 @@ class IfaLedgerPolicyTest(unittest.TestCase):
             ledger.write_text(demoted)
             env = {**os.environ, "REPO_ROOT": str(ROOT), "LEDGER_PATH": str(ledger)}
             result = subprocess.run(
-                [str(ROOT / "scripts/verify-live-tests-ledger.sh")],
+                [str(ROOT / "scripts/verify/live-tests-ledger.sh")],
                 env=env, capture_output=True, text=True, check=False,
             )
             self.assertNotEqual(result.returncode, 0)
@@ -163,7 +163,7 @@ class IfaLedgerPolicyTest(unittest.TestCase):
                 with self.subTest(name=name):
                     ledger.write_text(mutated)
                     result = subprocess.run(
-                        [str(ROOT / "scripts/verify-live-tests-ledger.sh")],
+                        [str(ROOT / "scripts/verify/live-tests-ledger.sh")],
                         env=env, capture_output=True, text=True, check=False,
                     )
                     self.assertNotEqual(result.returncode, 0)

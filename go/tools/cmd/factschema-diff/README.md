@@ -90,7 +90,7 @@ required field, type, and name unchanged — are never flagged.
 
 ## Exported surface
 
-This is a command package, invoked via `scripts/verify-factschema-diff.sh`
+This is a command package, invoked via `scripts/verify/factschema-diff.sh`
 (wired into `make pre-pr` through `specs/ci-gates.v1.yaml`'s
 `factschema-diff` gate) or directly:
 

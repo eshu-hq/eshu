@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Test mirror and BITES proof for the identity-snapshot safety check in
-# scripts/verify-graph-rebuild-from-facts.sh (#4594).
+# scripts/verify/graph-rebuild-from-facts.sh (#4594).
 #
 # That gate compares two graphs by their node and edge identities. The check
 # under test is what stops it comparing identities that cannot tell anything
@@ -16,8 +16,8 @@ set -uo pipefail
 
 script_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# shellcheck source=verify-graph-rebuild-from-facts.sh
-ESHU_DR_SOURCE_ONLY=true source "${script_root}/../verify-graph-rebuild-from-facts.sh"
+# shellcheck source=scripts/verify/graph-rebuild-from-facts.sh
+ESHU_DR_SOURCE_ONLY=true source "${script_root}/../verify/graph-rebuild-from-facts.sh"
 
 # The gate sets -e for its own run; sourcing it applies that here too, and the
 # whole point of this file is to call a function that returns non-zero on
@@ -354,8 +354,8 @@ API_BASE="http://localhost:1"
 wait_for_http() { return 0; }
 # An earlier block stubbed the start orchestration; restore the real lib
 # functions under test here.
-# shellcheck source=scripts/lib/graph_rebuild_runtime.sh
-source "${script_root}/../lib/graph_rebuild_runtime.sh"
+# shellcheck source=scripts/lib/common/graph-rebuild-runtime.sh
+source "${script_root}/../lib/common/graph-rebuild-runtime.sh"
 MOCK_PS_IDS="cid-eshu"
 mock_compose() {
 	printf '%s\n' "$*" >>"${compose_mock_dir}/calls"

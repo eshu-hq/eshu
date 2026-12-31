@@ -111,11 +111,11 @@ Use a dedicated Okta test org with separate OIDC web and SAML 2.0 app integratio
 
 ```bash
 mkdir -p .proof-artifacts
-scripts/verify-okta-oidc-live-proof.sh \
+scripts/verify/okta-oidc-live-proof.sh \
   --input .proof-artifacts/okta-oidc-proof.json \
   --output-json .proof-artifacts/okta-oidc-proof.summary.json \
   --output-markdown .proof-artifacts/okta-oidc-proof.summary.md
-scripts/verify-okta-saml-live-proof.sh \
+scripts/verify/okta-saml-live-proof.sh \
   --input .proof-artifacts/okta-saml-proof.json \
   --output-json .proof-artifacts/okta-saml-proof.summary.json \
   --output-markdown .proof-artifacts/okta-saml-proof.summary.md
@@ -158,7 +158,7 @@ Run before exposing API/MCP endpoints, sharing onboarding artifacts, or enabling
 
 ```bash
 scripts/tests/test-verify-hosted-governance-proof.sh
-scripts/verify-hosted-governance-proof.sh
+scripts/verify/hosted-governance-proof.sh
 "$ESHU_DEPLOY_CHECKOUT/scripts/test-verify-hosted-security-posture.sh"
 "$ESHU_DEPLOY_CHECKOUT/scripts/verify-hosted-security-posture.sh" -f values.eshu.yaml
 helm lint "$ESHU_DEPLOY_CHECKOUT/helm/eshu" -f values.eshu.yaml
@@ -171,10 +171,10 @@ helm lint "$ESHU_DEPLOY_CHECKOUT/helm/eshu" -f values.eshu.yaml
 | Change | Minimum proof |
 | --- | --- |
 | Docs/nav only | `uv run --with mkdocs --with mkdocs-material --with pymdown-extensions mkdocs build --strict --clean --config-file docs/mkdocs.yml` and `git diff --check`. |
-| Hosted governance posture | `scripts/tests/test-verify-hosted-governance-proof.sh` and `scripts/verify-hosted-governance-proof.sh`. |
-| Scoped-token team isolation | `scripts/tests/test-verify-two-team-governance-proof.sh` (live Compose: `scripts/run-two-team-governance-proof.sh`); K8s: `scripts/tests/test-verify-k8s-two-team-governance-proof.sh` (live: `$ESHU_DEPLOY_CHECKOUT/scripts/run-k8s-two-team-governance-proof.sh`). |
-| Auth audit & revocation summaries | `scripts/tests/test-verify-hosted-auth-audit-proof.sh` and `scripts/verify-hosted-auth-audit-proof.sh --input auth-audit-proof.json --output-json auth-audit-proof.summary.json --output-markdown auth-audit-proof.summary.md`. |
-| Negative leakage across public artifacts | `scripts/tests/test-verify-hosted-governance-negative-leakage-proof.sh` and `scripts/verify-hosted-governance-negative-leakage-proof.sh --manifest leakage-proof.json --output-json leakage-proof.summary.json --output-markdown leakage-proof.summary.md`. |
+| Hosted governance posture | `scripts/tests/test-verify-hosted-governance-proof.sh` and `scripts/verify/hosted-governance-proof.sh`. |
+| Scoped-token team isolation | `scripts/tests/test-verify-two-team-governance-proof.sh` (live Compose: `scripts/run/two-team-governance-proof.sh`); K8s: `scripts/tests/test-verify-k8s-two-team-governance-proof.sh` (live: `$ESHU_DEPLOY_CHECKOUT/scripts/run-k8s-two-team-governance-proof.sh`). |
+| Auth audit & revocation summaries | `scripts/tests/test-verify-hosted-auth-audit-proof.sh` and `scripts/verify/hosted-auth-audit-proof.sh --input auth-audit-proof.json --output-json auth-audit-proof.summary.json --output-markdown auth-audit-proof.summary.md`. |
+| Negative leakage across public artifacts | `scripts/tests/test-verify-hosted-governance-negative-leakage-proof.sh` and `scripts/verify/hosted-governance-negative-leakage-proof.sh --manifest leakage-proof.json --output-json leakage-proof.summary.json --output-markdown leakage-proof.summary.md`. |
 | OIDC / SAML / token / authz runtime changes | Focused unit/integration tests + Okta live proof script (for OIDC/SAML), fail-closed metadata/cert proof (SAML), immediate revocation & API/MCP parity proof (tokens/authz), unauthorized-evidence filtering proof (authz), auth-audit, negative-leakage, and strict docs build. |
 
 Required auth-audit event families (operator-local manifest produces public-safe aggregate summary): `api_mcp_authentication`, `identity_authentication`, `mfa_lifecycle`, `session_lifecycle`, `token_lifecycle`, `idp_config_change`, `role_grant_change`, `read_authorization`, `tenant_switch`, `sensitive_data_access`, `ask_search_run`, `export`, `bootstrap`, `break_glass`, `audit_read`.

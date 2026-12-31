@@ -16,7 +16,7 @@
 # and a teardown signalling a PID it no longer owns -- not that the cells
 # recover a real graph, which only the live fault matrix can show.
 
-ec2_uses_profile_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_ec2_uses_profile_cells.sh"
+ec2_uses_profile_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-ec2-uses-profile-cells.sh"
 [[ -f "${ec2_uses_profile_cells_lib}" ]] || fail "missing ${ec2_uses_profile_cells_lib}"
 bash -n "${ec2_uses_profile_cells_lib}" || fail "ifa_fault_injection_ec2_uses_profile_cells.sh has a syntax error"
 

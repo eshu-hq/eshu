@@ -9,7 +9,7 @@ full-graph scan) or #6794 (status/readiness routes paying an expensive per-scope
 workflow was deleted in `c77c2630aa` and the latency registry rows were retired.
 The script requires Neo4j (issue #11170): Neo4j is the only supported graph
 backend, and the runner fails closed on any other backend.
-Run it with `bash scripts/verify-read-api-latency-gate.sh`. A NornicDB comparison
+Run it with `bash scripts/verify/read-api-latency-gate.sh`. A NornicDB comparison
 is a separate issue, not this gate's job.
 
 It exists because that class of regression is invisible to hermetic tests:
@@ -19,7 +19,7 @@ lanes never exercise.
 
 ## What it does
 
-`go/tools/cmd/read-api-latency-gate` (driven by `scripts/verify-read-api-latency-gate.sh`):
+`go/tools/cmd/read-api-latency-gate` (driven by `scripts/verify/read-api-latency-gate.sh`):
 
 1. Brings up the Docker Compose Postgres+Neo4j pair.
 2. Builds a deterministic seed plan (`BuildSeedPlan`) that distributes a
@@ -208,7 +208,7 @@ must not quietly stop being checked while the gate stays green.
 ## Running it
 
 ```bash
-bash scripts/verify-read-api-latency-gate.sh
+bash scripts/verify/read-api-latency-gate.sh
 ```
 
 For the supported Neo4j #7881 pilot, reserve an otherwise quiet runner and
@@ -219,7 +219,7 @@ ESHU_GRAPH_BACKEND=neo4j GATE_CONCURRENT_WORKERS=4 \
   GATE_CONCURRENT_REQUESTS=20 GATE_RUNS=3 \
   GATE_LATENCY_REPORT=/tmp/eshu-7881-api-latency.json \
   GATE_CONCURRENT_REPORT=/tmp/eshu-7881-api-concurrency.json \
-  bash scripts/verify-read-api-latency-gate.sh
+  bash scripts/verify/read-api-latency-gate.sh
 ```
 
 Record the actual Compose image digest, host load, API/MCP/Postgres/Neo4j
@@ -238,7 +238,7 @@ That time is separate from each route's latency and work budgets.
 Flags mirror the golden corpus gate's: `--keep` leaves the stack up for
 debugging a breach, `--no-compose` assumes Postgres/graph are already
 running. It shares the golden corpus gate's cross-run mutex
-(`scripts/lib/live-gate-lock.sh`), so the two Docker-heavy gates serialize
+(`scripts/lib/common/live-gate-lock.sh`), so the two Docker-heavy gates serialize
 against each other instead of contending for CPU and Docker I/O.
 
 Tunables (env, matching the script's own defaults): `GATE_POSTGRES_PORT`
@@ -316,7 +316,7 @@ statement count moves only 29.1 to 26.0, and they do not depend on runner CPU
 speed (evidence:
 (#6797)). The table is
 generated: run the gate on the runner class with `GATE_WORK_REPORT`, then
-`scripts/refresh-read-api-work-budgets.sh REPORT.json...` renders it with
+`scripts/generate/refresh-read-api-work-budgets.sh REPORT.json...` renders it with
 `calls = ceil(max*1.25)+5`, `blks = ceil(max*3.0)`, `rows = ceil(max*2.0)` over
 the GREEN maximum. The five routes the #6794 fix did not change are guards for
 future regressions; the fix pair cannot prove them RED.
@@ -347,7 +347,7 @@ route its own row: name it in `testdata/benchmarks/read-api-route-budgets.txt`
 and re-render the table:
 
 ```bash
-bash scripts/refresh-read-api-work-budgets.sh \
+bash scripts/generate/refresh-read-api-work-budgets.sh \
   --out testdata/benchmarks/read-api-route-work-budgets.txt REPORT.json...
 ```
 
@@ -359,8 +359,8 @@ into a temporary table, then append only those rows to the committed baseline:
 
 ```bash
 git show HEAD:testdata/benchmarks/read-api-route-work-budgets.txt >baseline.txt
-bash scripts/refresh-read-api-work-budgets.sh --baseline /dev/null --out rendered.txt REPORT.json...
-bash scripts/extend-read-api-work-budgets.sh \
+bash scripts/generate/refresh-read-api-work-budgets.sh --baseline /dev/null --out rendered.txt REPORT.json...
+bash scripts/generate/extend-read-api-work-budgets.sh \
   --baseline baseline.txt --rendered rendered.txt \
   --route 'GET /api/v0/example' --provenance 'GREEN reports on the enforced runner class for #ISSUE' \
   --out testdata/benchmarks/read-api-route-work-budgets.txt
@@ -383,7 +383,7 @@ status routes' `domainBacklogQuery` under their Postgres work budgets.
 
 **Producing a RED run.** For a change in this repository (the in-tree core), check
 out the commit you want to prove the gate catches in a worktree and run
-`scripts/verify-read-api-latency-gate.sh` from it: the core is built from the
+`scripts/verify/read-api-latency-gate.sh` from it: the core is built from the
 checkout. For the frozen satellite, build `eshu-api` from the
 [eshu-hq/eshu-api](https://github.com/eshu-hq/eshu-api) commit and point the
 script at it with `GATE_API_BIN=<path>`. This is a local mechanism only. To keep a stack for

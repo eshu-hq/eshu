@@ -32,7 +32,7 @@ behavior is not supported query behavior.
 | Framework or root evidence increase | Positive, negative, and ambiguous fixtures for the exact framework root, callback, route, lifecycle hook, package export, or public API shape. |
 | Source-language relationship resolution | Resolver contract entrypoint, source-authored golden audit fixtures, no self-comparison goldens, reducer admission proof, read-surface proof, and explicit ambiguity behavior. |
 | Dead-code maturity increase | Parser root proof, query suppression or candidate proof, [Dead Code Language Maturity](../reference/dead-code-language-maturity.md) update, and exactness blockers reviewed. |
-| `fixture-backed` to `real-repo-validated` to `supported` | `fixture-backed`: parser `go test` against the language's `*_comprehensive` fixture. `real-repo-validated`: a committed dogfood script under `scripts/` plus a checked-in expected-output snapshot or cassette, with any external repo and pinned SHA recorded as provenance metadata only. `supported`: the fixture is staged in `corpus_fixtures` in `scripts/verify-golden-corpus-gate.sh` and asserted by at least one language-attributed `required_correlations` or `query_shapes` entry in the B-12 snapshot (`testdata/golden/e2e-20repo-snapshot.json`). |
+| `fixture-backed` to `real-repo-validated` to `supported` | `fixture-backed`: parser `go test` against the language's `*_comprehensive` fixture. `real-repo-validated`: a committed dogfood script under `scripts/` plus a checked-in expected-output snapshot or cassette, with any external repo and pinned SHA recorded as provenance metadata only. `supported`: the fixture is staged in `corpus_fixtures` in `scripts/verify/golden-corpus-gate.sh` and asserted by at least one language-attributed `required_correlations` or `query_shapes` entry in the B-12 snapshot (`testdata/golden/e2e-20repo-snapshot.json`). |
 
 Dynamic imports, plugin loading, reflection, generated code, and
 framework-specific roots remain blockers until the exact pattern has parser and
@@ -50,7 +50,7 @@ when its fixture is staged in `corpus_fixtures` and asserted by B-12 attribution
 - **`supported`** — the language is routed through the full live pipeline
   (`discover -> reduce -> project -> query`) by the golden-corpus gate. A
   language earns `supported` only when it is BOTH staged as a `corpus_fixtures`
-  entry in `scripts/verify-golden-corpus-gate.sh` AND asserted by at least one
+  entry in `scripts/verify/golden-corpus-gate.sh` AND asserted by at least one
   language-attributed `required_correlations` or `query_shapes` entry in the
   B-12 snapshot (`testdata/golden/e2e-20repo-snapshot.json`). The two columns
   read this same live bar through different lenses:

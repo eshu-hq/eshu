@@ -224,7 +224,7 @@ exact wording and fails if they drift.
   must name the proof gate that runs it. SQL relationships has proven baseline
   and `delta_tombstone` rows under `ifa-determinism`; the matrix drives gen 2
   after gen 1 and checks the accumulated exact edge set. Its `fault` row is
-  also proven (closed): `scripts/lib/ifa_fault_injection_sql_cells.sh`'s
+  also proven (closed): `scripts/lib/ifa/fault-injection-sql-cells.sh`'s
   `cell_killworker_sql` and `cell_failgraphwrite_sql` provably target the
   `sql_relationship_materialization` / `sql_relationships` work item (a
   domain-scoped claimed-row precondition and a SQL edge MERGE anchor, not

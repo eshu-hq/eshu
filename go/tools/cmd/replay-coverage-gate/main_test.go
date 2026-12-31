@@ -57,7 +57,7 @@ gates:
     blocking: true
     triggers: ["testdata/cassettes/**"]
     local:
-      command: "bash scripts/verify-golden-corpus-gate.sh"
+      command: "bash scripts/verify/golden-corpus-gate.sh"
       test_command: "bash scripts/tests/test-verify-golden-corpus-gate.sh"
     ci:
       workflow: golden-corpus-gate.yml

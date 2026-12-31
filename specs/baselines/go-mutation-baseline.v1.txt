@@ -13,7 +13,7 @@
 # deliberately in review, then regenerate:
 #
 #   ESHU_MUTATION_FILES=<files> ESHU_MUTATION_MAX=<n> \
-#     bash scripts/verify-go-mutation.sh  # collect NEW SURVIVOR lines
+#     bash scripts/verify/go-mutation.sh  # collect NEW SURVIVOR lines
 #
 # Format: <module-relpath>:<line>:<col>:<OP>. There is no kill-rate
 # floor: the gate is this survivor ratchet (the verifier only reports a
@@ -48,10 +48,10 @@
 # Site order is file, then numeric line/col, so a regeneration's
 # first-MAX window can differ from the seed's where the cap binds:
 #
-#   Q: ESHU_MUTATION_FILES="$(cd go && rg --files internal/query -g '*auth*.go' -g '!*_test.go' | LC_ALL=C sort | paste -sd,)" ESHU_MUTATION_MAX=50 bash scripts/verify-go-mutation.sh
-#   R: ESHU_MUTATION_FILES="$(cd go && rg --files internal/reducer -g '*.go' -g '!*_test.go' | LC_ALL=C sort | paste -sd,)" ESHU_MUTATION_MAX=25 bash scripts/verify-go-mutation.sh
-#   P: ESHU_MUTATION_FILES="$(cd go && rg --files internal/projector -g '*.go' -g '!*_test.go' | LC_ALL=C sort | paste -sd,)" ESHU_MUTATION_MAX=25 bash scripts/verify-go-mutation.sh
-#   S: ESHU_MUTATION_FILES="$(cd go && rg --files internal/storage/postgres -g '*.go' -g '!*_test.go' | LC_ALL=C sort | paste -sd,)" ESHU_MUTATION_MAX=25 bash scripts/verify-go-mutation.sh
+#   Q: ESHU_MUTATION_FILES="$(cd go && rg --files internal/query -g '*auth*.go' -g '!*_test.go' | LC_ALL=C sort | paste -sd,)" ESHU_MUTATION_MAX=50 bash scripts/verify/go-mutation.sh
+#   R: ESHU_MUTATION_FILES="$(cd go && rg --files internal/reducer -g '*.go' -g '!*_test.go' | LC_ALL=C sort | paste -sd,)" ESHU_MUTATION_MAX=25 bash scripts/verify/go-mutation.sh
+#   P: ESHU_MUTATION_FILES="$(cd go && rg --files internal/projector -g '*.go' -g '!*_test.go' | LC_ALL=C sort | paste -sd,)" ESHU_MUTATION_MAX=25 bash scripts/verify/go-mutation.sh
+#   S: ESHU_MUTATION_FILES="$(cd go && rg --files internal/storage/postgres -g '*.go' -g '!*_test.go' | LC_ALL=C sort | paste -sd,)" ESHU_MUTATION_MAX=25 bash scripts/verify/go-mutation.sh
 #
 # Known limits: entries are exact addresses, so line shifts re-flag a
 # known survivor as new (and could in theory mask a shifted new one);

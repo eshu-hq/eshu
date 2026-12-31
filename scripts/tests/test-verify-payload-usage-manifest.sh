@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Test mirror for scripts/verify-payload-usage-manifest.sh. Drives the real
+# Test mirror for scripts/verify/payload-usage-manifest.sh. Drives the real
 # verify script and the real CLI (not a re-implementation of their logic)
 # against the checked-in schema (temporarily mutated and restored), proving
 # the issue #4573 fixture cases:
@@ -39,7 +39,7 @@ run_gate() {
   local out_file="$1"
   rc=0
   ESHU_PAYLOAD_USAGE_MANIFEST_REPO_ROOT="$repo_root" \
-    bash "$repo_root/scripts/verify-payload-usage-manifest.sh" </dev/null >"$out_file" 2>&1 || rc=$?
+    bash "$repo_root/scripts/verify/payload-usage-manifest.sh" </dev/null >"$out_file" 2>&1 || rc=$?
 }
 
 # --- (a) forward-safe: the real repository state passes the gate today ---
@@ -121,7 +121,7 @@ workflow="${repo_root}/.github/workflows/contracts.yml"
 fragment="${repo_root}/specs/ci/pr-workflows.d/contracts.yml"
 caller="${repo_root}/.github/workflows/test.yml"
 registry="${tmp_root}/ci-gates.flat.yaml"
-. "${repo_root}/scripts/lib/ci-gates-resolved-fixtures.sh"
+. "${repo_root}/scripts/lib/common/ci-gates-resolved-fixtures.sh"
 ci_gates_flat_view "${repo_root}/specs/ci-gates.v1.yaml" "${registry}" "${repo_root}"
 triggers_ok=0
 for watched_path in \

@@ -44,7 +44,7 @@ before collection if the retirement path stops biting.
   behaviour changes intentionally — never to paper over drift.
 - **`golden-corpus-gate`** (`go/tools/cmd/golden-corpus-gate`) is the typed,
   unit-tested assertion binary.
-- **`scripts/verify-golden-corpus-gate.sh`** is the orchestrator that brings up
+- **`scripts/verify/golden-corpus-gate.sh`** is the orchestrator that brings up
   Postgres + the graph backend, runs `bootstrap-index` and the bounded demotion
   lifecycle proof, replays the cassettes, drains the projector and reducer,
   starts `eshu-api`, and invokes the gate.
@@ -64,7 +64,7 @@ alongside `rc-1` (deployable-unit) and `rc-3` (cross-repo `DEPENDS_ON`). The
 surface without blocking.
 
 The blocking correlation set is configurable via `-required-correlations`.
-`scripts/verify-golden-corpus-gate.sh` passes `-required-correlations="all"`,
+`scripts/verify/golden-corpus-gate.sh` passes `-required-correlations="all"`,
 which single-sources the blocking set from the snapshot's own
 `required_correlations` ids: promoting a newly-added `rc-N` to blocking
 is a one-file edit to the snapshot, not also a hand-edit to a second,
@@ -108,7 +108,7 @@ slack absorbs integer-second timing jitter on the small phases.
 Recapture the baseline on the enforcement host after an intentional perf change:
 
 ```bash
-bash scripts/refresh-e2e-baseline.sh   # runs the gate, folds observed seconds in
+bash scripts/generate/refresh-e2e-baseline.sh   # runs the gate, folds observed seconds in
 ```
 
 It updates only `baseline_seconds`; `gated` flags, notes, band, slack, and the
@@ -127,7 +127,7 @@ bash scripts/tests/test-verify-golden-corpus-gate.sh
 Full live run (needs Docker):
 
 ```bash
-bash scripts/verify-golden-corpus-gate.sh
+bash scripts/verify/golden-corpus-gate.sh
 # --no-compose  assume Postgres + graph are already up
 # --keep        retain services + work dir for debugging a failure
 #               (also retains the cross-run lock - see below)
@@ -141,7 +141,7 @@ and the `neo4j` database, and every snapshot assertion is the blocking parity
 signal for AC3. Setting `ESHU_GRAPH_BACKEND` to a retired value fails closed.
 
 ```bash
-bash scripts/verify-golden-corpus-gate.sh
+bash scripts/verify/golden-corpus-gate.sh
 ```
 
 ### Anchor census and module identity

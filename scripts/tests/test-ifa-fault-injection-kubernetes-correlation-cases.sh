@@ -15,7 +15,7 @@
 # and a teardown signalling a PID it no longer owns -- not that the cells
 # recover a real graph, which only the live fault matrix can show.
 
-kubernetes_correlation_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_kubernetes_correlation_cells.sh"
+kubernetes_correlation_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-kubernetes-correlation-cells.sh"
 [[ -f "${kubernetes_correlation_cells_lib}" ]] || fail "missing ${kubernetes_correlation_cells_lib}"
 bash -n "${kubernetes_correlation_cells_lib}" || fail "ifa_fault_injection_kubernetes_correlation_cells.sh has a syntax error"
 

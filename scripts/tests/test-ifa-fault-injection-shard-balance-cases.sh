@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034,SC2154
-# The probes assign and read globals owned by scripts/lib/ifa_fault_shard.sh
+# The probes assign and read globals owned by scripts/lib/ifa/fault-shard.sh
 # and its cell roster (the weight table, the default weight, the selection
 # map), which shellcheck cannot see from this file.
-# Hermetic mirror for the WEIGHT side of scripts/lib/ifa_fault_shard.sh: the
+# Hermetic mirror for the WEIGHT side of scripts/lib/ifa/fault-shard.sh: the
 # measured per-cell weight table, the weighted shard assignment, and the
 # per-shard time budget. No Docker, no compose, no Postgres. Sourced by
 # scripts/tests/test-verify-ifa-fault-injection.sh beside the exact-cover module
@@ -30,13 +30,13 @@ test_ifa_fault_shard_balance_fail() {
 run_ifa_fault_injection_shard_balance_cases() {
 	local repo_root shard_lib
 	repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-	shard_lib="${repo_root}/scripts/lib/ifa_fault_shard.sh"
+	shard_lib="${repo_root}/scripts/lib/ifa/fault-shard.sh"
 	[[ -f "${shard_lib}" ]] || test_ifa_fault_shard_balance_fail "missing ${shard_lib}"
 
 	# The exact-cover module usually sourced the library already in this shell,
 	# and a second source dies on its readonly constants.
 	if [[ -z "${IFA_FAULT_SHARD_BUDGET_SECONDS:-}" ]]; then
-		# shellcheck source=scripts/lib/ifa_fault_shard.sh
+		# shellcheck source=scripts/lib/ifa/fault-shard.sh
 		source "${shard_lib}"
 	fi
 	local n="${IFA_FAULT_SHARD_DEFAULT_N}"
@@ -132,11 +132,11 @@ run_ifa_fault_injection_shard_balance_cases() {
 	# green on the real tree.
 	command -v python3 >/dev/null 2>&1 || test_ifa_fault_shard_balance_fail "python3 is required for the weights generator check"
 	python3 "${repo_root}/scripts/lib/ifa_fault_weights.py" check \
-		|| test_ifa_fault_shard_balance_fail "the generated weight block is stale against scripts/lib/ifa_fault_neo4j_walls.tsv"
+		|| test_ifa_fault_shard_balance_fail "the generated weight block is stale against scripts/lib/ifa/fault-neo4j-walls.tsv"
 	local scratch_cells
 	scratch_cells="$(mktemp -t ifa-fault-weights-cells.XXXXXX)"
-	sed 's/^\t\[cell_baseline_built_from\]=[0-9]*$/\t[cell_baseline_built_from]=1/' "${repo_root}/scripts/lib/ifa_fault_shard_cells.sh" >"${scratch_cells}"
-	cmp -s "${repo_root}/scripts/lib/ifa_fault_shard_cells.sh" "${scratch_cells}" && test_ifa_fault_shard_balance_fail "seeded hand edit of a generated weight changed nothing (stale mirror)"
+	sed 's/^\t\[cell_baseline_built_from\]=[0-9]*$/\t[cell_baseline_built_from]=1/' "${repo_root}/scripts/lib/ifa/fault-shard-cells.sh" >"${scratch_cells}"
+	cmp -s "${repo_root}/scripts/lib/ifa/fault-shard-cells.sh" "${scratch_cells}" && test_ifa_fault_shard_balance_fail "seeded hand edit of a generated weight changed nothing (stale mirror)"
 	python3 "${repo_root}/scripts/lib/ifa_fault_weights.py" check --cells-file "${scratch_cells}" >/dev/null 2>&1 \
 		&& test_ifa_fault_shard_balance_fail "seeded hand edit of a generated weight was accepted"
 	rm -f "${scratch_cells}"

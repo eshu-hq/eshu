@@ -33,7 +33,7 @@ const (
 
 // DemoOrgProfile is the coherent synthetic organization profile shared by the
 // demo corpus and generator regeneration path. It reserves the acme GitHub
-// identity scheme from scripts/verify-golden-corpus-gate.sh instead of
+// identity scheme from scripts/verify/golden-corpus-gate.sh instead of
 // introducing a second synthetic org.
 type DemoOrgProfile struct {
 	// Seed is the deterministic generation seed for every generated family in

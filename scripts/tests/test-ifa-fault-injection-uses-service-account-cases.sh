@@ -21,8 +21,8 @@
 # worker because the hold marker never appeared -- not that the cells
 # recover a real graph, which only the live fault matrix can show.
 
-uses_service_account_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_uses_service_account_cells.sh"
-uses_service_account_trust_chain_lib="${repo_root}/scripts/lib/ifa_fault_injection_uses_service_account_trust_chain.sh"
+uses_service_account_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-uses-service-account-cells.sh"
+uses_service_account_trust_chain_lib="${repo_root}/scripts/lib/ifa/fault-injection-uses-service-account-trust-chain.sh"
 [[ -f "${uses_service_account_cells_lib}" ]] || fail "missing ${uses_service_account_cells_lib}"
 bash -n "${uses_service_account_cells_lib}" || fail "ifa_fault_injection_uses_service_account_cells.sh has a syntax error"
 [[ -f "${uses_service_account_trust_chain_lib}" ]] || fail "missing ${uses_service_account_trust_chain_lib}"
@@ -473,7 +473,7 @@ test_ifa_uses_service_account_wait_for_hold_marker_cases() (
 # cell_kill_uses_service_account by name at promotion, and a rename without
 # a dispatch update would die only inside the live shard.
 test_ifa_uses_service_account_kill_cell_is_defined() (
-	source "${repo_root}/scripts/lib/ifa_fault_injection_hold.sh"
+	source "${repo_root}/scripts/lib/ifa/fault-injection-hold.sh"
 	source "${uses_service_account_cells_lib}"
 	declare -F cell_baseline_uses_service_account >/dev/null \
 		|| fail "cell_baseline_uses_service_account is not defined in ${uses_service_account_cells_lib}"
@@ -482,7 +482,7 @@ test_ifa_uses_service_account_kill_cell_is_defined() (
 	declare -F cell_kill_uses_service_account >/dev/null \
 		|| fail "cell_kill_uses_service_account is not defined in ${uses_service_account_cells_lib}"
 	declare -F ifa_fault_write_hold_script >/dev/null \
-		|| fail "ifa_fault_write_hold_script is not defined in scripts/lib/ifa_fault_injection_hold.sh"
+		|| fail "ifa_fault_write_hold_script is not defined in scripts/lib/ifa/fault-injection-hold.sh"
 	declare -F ifa_fault_assert_hold_marker >/dev/null \
-		|| fail "ifa_fault_assert_hold_marker is not defined in scripts/lib/ifa_fault_injection_hold.sh"
+		|| fail "ifa_fault_assert_hold_marker is not defined in scripts/lib/ifa/fault-injection-hold.sh"
 )

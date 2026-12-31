@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Regression and seeded-violation tests for scripts/verify-performance-evidence.sh
+# Regression and seeded-violation tests for scripts/verify/performance-evidence.sh
 # (PR-body enforcement; tracked files must NOT satisfy the gate).
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-performance-evidence.sh"
+verifier="${repo_root}/scripts/verify/performance-evidence.sh"
 
 tmp_root="$(mktemp -d)"
 export GIT_TRACE2_EVENT=0 GIT_TRACE2_PERF=0

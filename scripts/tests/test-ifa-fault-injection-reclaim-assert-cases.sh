@@ -23,7 +23,7 @@ run_ifa_fault_injection_reclaim_assert_cases() {
 # The case this whole change exists for: the forced expiry ran, nothing was
 # re-claimed, and the cell must NOT report success.
 test_ifa_reclaim_assert_fails_when_expiry_caused_no_reclaim() (
-	# shellcheck source=scripts/lib/ifa_fault_reclaim_assert.sh
+	# shellcheck source=scripts/lib/ifa/fault-reclaim-assert.sh
 	source "${reclaim_assert_lib}"
 	local FAULT_COMPOSE_PROJECT=test-project use_compose=0 ESHU_POSTGRES_DSN=test-dsn
 	local compose_file=test-compose.yml
@@ -36,7 +36,7 @@ test_ifa_reclaim_assert_fails_when_expiry_caused_no_reclaim() (
 )
 
 test_ifa_reclaim_assert_passes_on_strict_increase() (
-	# shellcheck source=scripts/lib/ifa_fault_reclaim_assert.sh
+	# shellcheck source=scripts/lib/ifa/fault-reclaim-assert.sh
 	source "${reclaim_assert_lib}"
 	local FAULT_COMPOSE_PROJECT=test-project use_compose=0 ESHU_POSTGRES_DSN=test-dsn
 	local compose_file=test-compose.yml observed
@@ -52,7 +52,7 @@ test_ifa_reclaim_assert_passes_on_strict_increase() (
 # Equality is not evidence. If the count did not move, no row gained a second
 # claim while this cell's expiry was in force.
 test_ifa_reclaim_assert_rejects_equal_count() (
-	# shellcheck source=scripts/lib/ifa_fault_reclaim_assert.sh
+	# shellcheck source=scripts/lib/ifa/fault-reclaim-assert.sh
 	source "${reclaim_assert_lib}"
 	local FAULT_COMPOSE_PROJECT=test-project use_compose=0 ESHU_POSTGRES_DSN=test-dsn
 	local compose_file=test-compose.yml
@@ -69,7 +69,7 @@ test_ifa_reclaim_assert_rejects_equal_count() (
 # ifa_fault_count_retried is. A domain filter here would miss the re-claim
 # whenever the reducer happened to be holding a different domain's row.
 test_ifa_reclaim_count_is_domain_agnostic() (
-	# shellcheck source=scripts/lib/ifa_fault_reclaim_assert.sh
+	# shellcheck source=scripts/lib/ifa/fault-reclaim-assert.sh
 	source "${reclaim_assert_lib}"
 	local FAULT_COMPOSE_PROJECT=test-project use_compose=0 ESHU_POSTGRES_DSN=test-dsn
 	local compose_file=test-compose.yml seen="" sql_capture
@@ -102,7 +102,7 @@ test_ifa_reclaim_count_is_domain_agnostic() (
 # ORDER BY work_item_id COLLATE "C". The forced expiry must take its row locks
 # in that same order so the two can queue but never cycle.
 test_ifa_expire_reducer_claims_locks_in_ack_order() (
-	# shellcheck source=scripts/lib/ifa_fault_reclaim_assert.sh
+	# shellcheck source=scripts/lib/ifa/fault-reclaim-assert.sh
 	source "${reclaim_assert_lib}"
 	local sql=""
 	ifa_det_pg() { sql="$4"; }
@@ -126,9 +126,9 @@ test_ifa_expire_reducer_claims_locks_in_ack_order() (
 # only time out, so it must fail at once and name the reducer's last line.
 _ifa_drain_gate_case() {
 	local case_dir="$1" gate_seconds="$2" reducer_cmd="$3"
-	# shellcheck source=scripts/lib/ifa_determinism_common.sh
+	# shellcheck source=scripts/lib/ifa/determinism-common.sh
 	source "${det_lib}"
-	# shellcheck source=scripts/lib/ifa_fault_injection_driver.sh
+	# shellcheck source=scripts/lib/ifa/fault-injection-driver.sh
 	source "${driver_lib}"
 	bin_dir="${case_dir}/bin" log_dir="${case_dir}" GATE_DRAIN_TIMEOUT=4m bg_pids=()
 	mkdir -p "${bin_dir}"

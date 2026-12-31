@@ -11,7 +11,7 @@ import (
 )
 
 // PhaseTimings is the observed per-phase wall-clock of one live pipeline run,
-// emitted by scripts/verify-golden-corpus-gate.sh as phase-timings.json. It is
+// emitted by scripts/verify/golden-corpus-gate.sh as phase-timings.json. It is
 // the B-11 (#3804) macro counterpart to the B-2 micro benchstat gate: micro
 // catches a per-function ns/op regression, macro catches a per-phase wall-clock
 // regression that no single benchmark would surface.

@@ -31,12 +31,12 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYST
 
 # shellcheck disable=SC2154  # suite_root is set by the sourcing suite.
 for _lib in pre-pr-docs-fastpath pre-pr-lane; do
-	if [[ ! -f "${suite_root}/scripts/lib/${_lib}.sh" ]]; then
+	if [[ ! -f "${suite_root}/scripts/lib/common/${_lib}.sh" ]]; then
 		echo "test-pre-pr-lane: missing library at ${suite_root}/scripts/lib/${_lib}.sh" >&2
 		exit 1
 	fi
 	# shellcheck source=/dev/null
-	source "${suite_root}/scripts/lib/${_lib}.sh"
+	source "${suite_root}/scripts/lib/common/${_lib}.sh"
 done
 
 failures=0

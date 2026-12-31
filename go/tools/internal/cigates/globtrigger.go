@@ -177,7 +177,7 @@ func loadTrackedPaths(repoRoot string) (*trackedPaths, error) {
 // hook set and the value git derives agree. Verified on the real gate in a
 // linked worktree under the full hook pair
 // (GIT_DIR=<worktree gitdir> GIT_INDEX_FILE=<same>/index
-// scripts/verify-ci-gates-registry.sh) — exit 0 / PASS, identical to a clean
+// scripts/verify/ci-gates-registry.sh) — exit 0 / PASS, identical to a clean
 // run. What the drop protects against is the OTHER GIT_DIR: a hand-exported or
 // inherited one naming a different checkout, measured above to flip the gate to
 // a false PASS.

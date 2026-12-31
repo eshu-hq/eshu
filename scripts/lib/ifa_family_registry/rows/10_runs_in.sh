@@ -34,7 +34,7 @@ IFA_FAMILY_EXPECTED_VAR[runs_in]="runs_in_expected_edges"
 IFA_FAMILY_ANCHOR[runs_in]="MERGE (func)-[rel:RUNS_IN]->(workload)"
 # custom: its baseline, graph-write-failure cell, and runner-lease
 # kill/reclaim cell are hand-written in
-# scripts/lib/ifa_fault_injection_symbol_runtime_cells.sh.
+# scripts/lib/ifa/fault-injection-symbol-runtime-cells.sh.
 IFA_FAMILY_CELL_KIND[runs_in]="custom"
 
 # NOT in drive_all_cassettes -- driven by this family's own cells via

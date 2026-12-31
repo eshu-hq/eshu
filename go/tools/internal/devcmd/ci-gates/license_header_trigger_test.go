@@ -17,11 +17,11 @@ import (
 )
 
 // licenseHeaderGateID is the registry gate whose local command is
-// scripts/verify-license-header.sh.
+// scripts/verify/license-header.sh.
 const licenseHeaderGateID = "license-header"
 
 // trackedGoFiles returns every tracked .go path in the repo, excluding
-// vendor/ to match the exclusion scripts/verify-license-header.sh applies.
+// vendor/ to match the exclusion scripts/verify/license-header.sh applies.
 //
 // This approximates, rather than reproduces, the script's own file set: the
 // script walks `rg --files -g '*.go'`, which also sees untracked files that
@@ -115,7 +115,7 @@ func TestLicenseHeaderGateTriggersCoverEveryScannedGoFile(t *testing.T) {
 			shown = shown[:10]
 		}
 		t.Errorf("gate %q triggers %v do not match %d tracked .go file(s) that "+
-			"scripts/verify-license-header.sh scans; a PR touching only one of these "+
+			"scripts/verify/license-header.sh scans; a PR touching only one of these "+
 			"would pass `make pre-pr` and first fail in CI. First offenders:\n  %s",
 			licenseHeaderGateID, triggers, len(uncovered), strings.Join(shown, "\n  "))
 	}

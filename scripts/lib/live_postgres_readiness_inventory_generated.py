@@ -2,7 +2,7 @@
 """Assembled PACKAGES for live-postgres-readiness (generated).
 
 Do not edit by hand; regenerate with
-`python3 scripts/generate-live-postgres-readiness.py`.
+`python3 scripts/generate/live-postgres-readiness.py`.
 """
 
 from live_postgres_readiness_inventory_gen_cmd_bootstrap_index import TABLE as _TABLE_00

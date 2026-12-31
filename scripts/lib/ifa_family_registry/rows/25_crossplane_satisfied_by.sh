@@ -9,8 +9,8 @@
 # unavailable to one.
 #
 # FAULT CELLS LANDED (#6228 crossplane live leaf).
-# scripts/verify-ifa-fault-injection.sh drives and asserts this row through
-# scripts/lib/ifa_fault_injection_crossplane_satisfied_by_cells.sh
+# scripts/verify/ifa-fault-injection.sh drives and asserts this row through
+# scripts/lib/ifa/fault-injection-crossplane-satisfied-by-cells.sh
 # (baseline/killworker/failgraphwrite trio, dispatched in shard order with
 # a co-location atomic group). cell_kind=custom below records the
 # hand-written dispatch; specs/ci-gates.v1.yaml gives this family
@@ -71,7 +71,7 @@ IFA_FAMILY_ANCHOR[crossplane_satisfied_by]="MERGE (claim)-[rel:SATISFIED_BY]->(x
 # custom, same dispatch shape as rows/12-13: hand-written cells, dispatched by
 # name. The generic table_lock path has never run live and its mandatory
 # precondition assumes a `domain` column fact_records does not have
-# (scripts/lib/ifa_fault_generic_table_lock.sh's header).
+# (scripts/lib/ifa/fault-generic-table-lock.sh's header).
 IFA_FAMILY_CELL_KIND[crossplane_satisfied_by]="custom"
 
 # Not a shared_intent_lock family, so no retry baseline is required. Declared

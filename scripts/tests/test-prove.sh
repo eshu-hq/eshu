@@ -94,8 +94,8 @@ forbid "must not delegate the Docker matrix to ci-gates run" "internal/devcmd/ci
 require_code "explain-based SELECTED parsing" "^SELECTED"
 require_code "ifa-determinism gate id read from selection" '"ifa-determinism"'
 require_code "ifa-dead-letter-matrix gate id read from selection" '"ifa-dead-letter-matrix"'
-require_code "real determinism matrix invoked directly" "scripts/verify-ifa-determinism.sh"
-require_code "real dead-letter matrix invoked directly" "scripts/verify-ifa-dead-letter-matrix.sh"
+require_code "real determinism matrix invoked directly" "scripts/verify/ifa-determinism.sh"
+require_code "real dead-letter matrix invoked directly" "scripts/verify/ifa-dead-letter-matrix.sh"
 
 # Select-failure guard: if `ci-gates select` itself exits non-zero (e.g. a
 # shallow/fork checkout where origin/main shares no merge-base with HEAD), the
@@ -168,7 +168,7 @@ if ! bash "${gate_selected_repro}"; then
 	fail "gate_selected regression: a genuinely SELECTED gate reported as not-selected (SIGPIPE/pipefail hazard reintroduced)"
 fi
 
-# safe_bash: scripts/verify-ifa-*.sh and scripts/lib/ifa_determinism_common.sh
+# safe_bash: scripts/verify/ifa-*.sh and scripts/lib/ifa/determinism-common.sh
 # use bash-4+-only constructs. Plain PATH-resolved "bash" is not safe to
 # assume (macOS ships /bin/bash 3.2 as the system default), and running
 # those scripts under it was observed, on this box, to make a real

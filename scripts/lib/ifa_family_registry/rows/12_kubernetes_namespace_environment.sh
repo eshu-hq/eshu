@@ -14,9 +14,9 @@
 # second-stage runner lease to hold (runner_lease_hold). Do not "fix" this row
 # by reaching for either.
 #
-# FAULT CELLS LANDED (#6309). scripts/verify-ifa-fault-injection.sh drives
+# FAULT CELLS LANDED (#6309). scripts/verify/ifa-fault-injection.sh drives
 # and asserts this row through
-# scripts/lib/ifa_fault_injection_kubernetes_namespace_environment_cells.sh
+# scripts/lib/ifa/fault-injection-kubernetes-namespace-environment-cells.sh
 # (baseline/killworker/failgraphwrite trio, dispatched in shard order with a
 # co-location atomic group). cell_kind=custom below records the hand-written
 # dispatch; specs/ci-gates.v1.yaml gives this family ifa-fault-injection
@@ -64,7 +64,7 @@ IFA_FAMILY_EXPECTED_VAR[kubernetes_namespace_environment]="kubernetes_namespace_
 IFA_FAMILY_ANCHOR[kubernetes_namespace_environment]="MERGE (n)-[env_rel:TARGETS_ENVIRONMENT]->(env)"
 # custom: hand-written cells, dispatched by name (not through the generic
 # cell_killworker_family / cell_failgraphwrite_family dispatcher).
-# scripts/lib/ifa_fault_generic_table_lock.sh's header records that no family
+# scripts/lib/ifa/fault-generic-table-lock.sh's header records that no family
 # has ever run the generic table_lock path live, and that
 # _ifa_generic_require_table_domain_written assumes the locked table carries a
 # `domain` column fact_records does not have, so the generic dispatcher would
@@ -78,7 +78,7 @@ IFA_FAMILY_CELL_KIND[kubernetes_namespace_environment]="custom"
 # the accessor is indistinguishable from a row that says "no baseline".
 IFA_FAMILY_RETRY_BASELINE_VAR[kubernetes_namespace_environment]=""
 
-# 0: drive_all_cassettes (scripts/lib/ifa_fault_injection_driver.sh) does not
+# 0: drive_all_cassettes (scripts/lib/ifa/fault-injection-driver.sh) does not
 # produce this family; each fault cell drives it through DRIVE_FN/CASSETTE_VAR
 # instead, which is why each family needs its own baseline cell.
 IFA_FAMILY_FAULT_SHARED_DRIVE[kubernetes_namespace_environment]="0"

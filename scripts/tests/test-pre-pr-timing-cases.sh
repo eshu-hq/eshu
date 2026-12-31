@@ -20,11 +20,11 @@ assert_pre_pr_timing_step() {
 	# fixture copy for a call to the real scripts/dev/pre-pr.sh driver.
 	fixture_pre_pr="${fixture}/scripts/dev/pre-pr.sh"
 	rm -rf "${fixture}"
-	mkdir -p "${fixture}/scripts/dev" "${fixture}/scripts/lib" "${fixture}/go/internal/alpha" "${fixture}/bin"
+	mkdir -p "${fixture}/scripts/dev" "${fixture}/scripts/lib/common" "${fixture}/go/internal/alpha" "${fixture}/bin"
 	cp "${script}" "${fixture}/scripts/dev/pre-pr.sh"
-	cp "${repo_root}"/scripts/lib/pre-pr-*.sh "${fixture}/scripts/lib/"
-	cp "${repo_root}/scripts/lib/cgo-cflags.sh" "${fixture}/scripts/lib/"
-	cp "${repo_root}/scripts/lib/gate-timing.sh" "${fixture}/scripts/lib/"
+	cp "${repo_root}"/scripts/lib/common/pre-pr-*.sh "${fixture}/scripts/lib/common/"
+	cp "${repo_root}/scripts/lib/common/cgo-cflags.sh" "${fixture}/scripts/lib/common/"
+	cp "${repo_root}/scripts/lib/common/gate-timing.sh" "${fixture}/scripts/lib/common/"
 	cp "${repo_root}/scripts/dev/gate-timing.py" "${fixture}/scripts/dev/"
 	cat > "${fixture}/bin/go" <<'GOSTUB'
 #!/usr/bin/env bash
@@ -42,8 +42,8 @@ exit 0
 GATE
 	chmod +x "${fixture}/scripts/dev/run-selected-gates.sh"
 	if [[ "${unwritable}" == yes ]]; then
-		cp "${fixture}/scripts/lib/gate-timing.sh" "${fixture}/scripts/lib/gate-timing-real.sh"
-		cat > "${fixture}/scripts/lib/gate-timing.sh" <<'UNWRITABLE'
+		cp "${fixture}/scripts/lib/common/gate-timing.sh" "${fixture}/scripts/lib/common/gate-timing-real.sh"
+		cat > "${fixture}/scripts/lib/common/gate-timing.sh" <<'UNWRITABLE'
 #!/usr/bin/env bash
 source "$(dirname "${BASH_SOURCE[0]}")/gate-timing-real.sh"
 eval "$(declare -f eshu_timing_init | sed '1s/eshu_timing_init/eshu_timing_init_real/')"

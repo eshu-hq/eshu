@@ -12,7 +12,7 @@ import (
 )
 
 // runLayers prints the "Gates by layer" section of the generated CI gates
-// reference (#7337). scripts/generate-ci-gates-doc.sh calls it so the layer
+// reference (#7337). scripts/generate/ci-gates-doc.sh calls it so the layer
 // questions live in one place, internal/cigates, instead of being copied
 // into the shell generator.
 func runLayers(args []string) error {

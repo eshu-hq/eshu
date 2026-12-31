@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC1090,SC2034,SC2154
-# Hermetic proof for scripts/lib/ifa_fault_generic_shared_intent_lock.sh's
+# Hermetic proof for scripts/lib/ifa/fault-generic-shared-intent-lock.sh's
 # _ifa_generic_require_intent_writer -- the MANDATORY PRECONDITION ASSERT for
 # the shared_intent_lock generic blocker mechanism.
 #
@@ -40,7 +40,7 @@ run_ifa_fault_injection_generic_shared_intent_lock_cases() {
 # as either verdict: the precondition propagates the failure instead of
 # continuing with an empty handler path.
 test_ifa_generic_intent_writer_accessor_failure_is_a_failure() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_shared_intent_lock.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-shared-intent-lock.sh
 	source "${generic_shared_intent_lock_lib}"
 	local rc=0
 
@@ -53,7 +53,7 @@ test_ifa_generic_intent_writer_accessor_failure_is_a_failure() (
 
 # An empty registered path is a missing row, not a passing family.
 test_ifa_generic_intent_writer_empty_handler_file_fails() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_shared_intent_lock.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-shared-intent-lock.sh
 	source "${generic_shared_intent_lock_lib}"
 	local rc=0 output
 
@@ -69,7 +69,7 @@ test_ifa_generic_intent_writer_empty_handler_file_fails() (
 # A registered path that does not exist is a stale row -- report it as such
 # rather than letting rg's own failure masquerade as "declares no IntentWriter".
 test_ifa_generic_intent_writer_missing_handler_file_fails() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_shared_intent_lock.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-shared-intent-lock.sh
 	source "${generic_shared_intent_lock_lib}"
 	local rc=0 output
 
@@ -85,7 +85,7 @@ test_ifa_generic_intent_writer_missing_handler_file_fails() (
 # The defect the mechanism exists to catch: a real handler file that declares
 # no IntentWriter, so a lock on shared_projection_intents cannot engage.
 test_ifa_generic_intent_writer_absent_intent_writer_fails() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_shared_intent_lock.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-shared-intent-lock.sh
 	source "${generic_shared_intent_lock_lib}"
 	local rc=0 output tmp_dir handler
 	tmp_dir="$(mktemp -d)"
@@ -111,7 +111,7 @@ test_ifa_generic_intent_writer_absent_intent_writer_fails() (
 # binary here; the assertion is that the message says INDETERMINATE and does not
 # claim anything about the handler.
 test_ifa_generic_intent_writer_unavailable_rg_is_indeterminate() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_shared_intent_lock.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-shared-intent-lock.sh
 	source "${generic_shared_intent_lock_lib}"
 	local rc=0 output tmp_dir handler
 	tmp_dir="$(mktemp -d)"
@@ -140,7 +140,7 @@ test_ifa_generic_intent_writer_unavailable_rg_is_indeterminate() (
 # difference; without it the guard can be loosened back to a substring match and
 # every other case here stays green.
 test_ifa_generic_intent_writer_mention_without_field_fails() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_shared_intent_lock.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-shared-intent-lock.sh
 	source "${generic_shared_intent_lock_lib}"
 	local rc=0 output tmp_dir handler
 	tmp_dir="$(mktemp -d)"
@@ -161,7 +161,7 @@ test_ifa_generic_intent_writer_mention_without_field_fails() (
 # The pass case has to be proven too, or a precondition that always fails would
 # satisfy every case above while making the mechanism unusable.
 test_ifa_generic_intent_writer_declared_intent_writer_passes() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_shared_intent_lock.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-shared-intent-lock.sh
 	source "${generic_shared_intent_lock_lib}"
 	local rc=0 output tmp_dir handler
 	tmp_dir="$(mktemp -d)"

@@ -28,30 +28,30 @@ export ESHU_CI_IMAGES=1
 while IFS= read -r pin; do
     export "${pin?}"
 done < <(python3 -c 'import json; x=json.load(open("specs/ci/images.v1.json")); print("\n".join("{env}={destination}@{digest}".format(**r) for r in x["images"] if r["id"] in {"postgres-alpine", "neo4j-community", "xx", "golang", "alpine"}))')
-# shellcheck source=scripts/lib/ci-image-compose.sh
-source scripts/lib/ci-image-compose.sh
-mkdir -p "${test_dir}/helper/scripts/lib" "${test_dir}/helper/specs/ci" "${test_dir}/external-stack"
-cp scripts/lib/ci-image-compose.sh "${test_dir}/helper/scripts/lib/ci-image-compose.sh"
+# shellcheck source=scripts/lib/common/ci-image-compose.sh
+source scripts/lib/common/ci-image-compose.sh
+mkdir -p "${test_dir}/helper/scripts/lib/common" "${test_dir}/helper/specs/ci" "${test_dir}/external-stack"
+cp scripts/lib/common/ci-image-compose.sh "${test_dir}/helper/scripts/lib/common/ci-image-compose.sh"
 cp scripts/lib/ci_image_compose.py "${test_dir}/helper/scripts/lib/ci_image_compose.py"
 cp specs/ci/images.v1.json "${test_dir}/helper/specs/ci/images.v1.json"
 cp scripts/lib/ci_image_compose_signature.py "${test_dir}/helper/scripts/lib/ci_image_compose_signature.py"
-signature_before="$(bash -c 'source "$1"; eshu_ci_compose_signature "$2" -f docker-compose.yaml' _ "${test_dir}/helper/scripts/lib/ci-image-compose.sh" "${test_dir}/external-stack")"
+signature_before="$(bash -c 'source "$1"; eshu_ci_compose_signature "$2" -f docker-compose.yaml' _ "${test_dir}/helper/scripts/lib/common/ci-image-compose.sh" "${test_dir}/external-stack")"
 printf '\n' >>"${test_dir}/helper/specs/ci/images.v1.json"
-signature_after="$(bash -c 'source "$1"; eshu_ci_compose_signature "$2" -f docker-compose.yaml' _ "${test_dir}/helper/scripts/lib/ci-image-compose.sh" "${test_dir}/external-stack")"
+signature_after="$(bash -c 'source "$1"; eshu_ci_compose_signature "$2" -f docker-compose.yaml' _ "${test_dir}/helper/scripts/lib/common/ci-image-compose.sh" "${test_dir}/external-stack")"
 [[ "${signature_before}" != "${signature_after}" ]] || {
     echo "helper ledger changes must invalidate an external stack overlay" >&2
     exit 1
 }
-signature_before="$(bash -c 'source "$1"; eshu_ci_compose_signature "$2" -f docker-compose.yaml' _ "${test_dir}/helper/scripts/lib/ci-image-compose.sh" "${test_dir}/external-stack")"
+signature_before="$(bash -c 'source "$1"; eshu_ci_compose_signature "$2" -f docker-compose.yaml' _ "${test_dir}/helper/scripts/lib/common/ci-image-compose.sh" "${test_dir}/external-stack")"
 printf '\n# changed helper\n' >>"${test_dir}/helper/scripts/lib/ci_image_compose_signature.py"
-signature_after="$(bash -c 'source "$1"; eshu_ci_compose_signature "$2" -f docker-compose.yaml' _ "${test_dir}/helper/scripts/lib/ci-image-compose.sh" "${test_dir}/external-stack")"
+signature_after="$(bash -c 'source "$1"; eshu_ci_compose_signature "$2" -f docker-compose.yaml' _ "${test_dir}/helper/scripts/lib/common/ci-image-compose.sh" "${test_dir}/external-stack")"
 [[ "${signature_before}" != "${signature_after}" ]] || {
     echo "signature helper mutation must invalidate prepared overlay" >&2
     exit 1
 }
-signature_before="$(bash -c 'source "$1"; eshu_ci_compose_signature "$2" -f docker-compose.yaml' _ "${test_dir}/helper/scripts/lib/ci-image-compose.sh" "${test_dir}/external-stack")"
+signature_before="$(bash -c 'source "$1"; eshu_ci_compose_signature "$2" -f docker-compose.yaml' _ "${test_dir}/helper/scripts/lib/common/ci-image-compose.sh" "${test_dir}/external-stack")"
 printf '\n# changed generator\n' >>"${test_dir}/helper/scripts/lib/ci_image_compose.py"
-signature_after="$(bash -c 'source "$1"; eshu_ci_compose_signature "$2" -f docker-compose.yaml' _ "${test_dir}/helper/scripts/lib/ci-image-compose.sh" "${test_dir}/external-stack")"
+signature_after="$(bash -c 'source "$1"; eshu_ci_compose_signature "$2" -f docker-compose.yaml' _ "${test_dir}/helper/scripts/lib/common/ci-image-compose.sh" "${test_dir}/external-stack")"
 [[ "${signature_before}" != "${signature_after}" ]] || {
     echo "overlay generator mutation must invalidate prepared overlay" >&2
     exit 1
@@ -60,10 +60,10 @@ signature_after="$(bash -c 'source "$1"; eshu_ci_compose_signature "$2" -f docke
 printf 'services:\n  extra:\n    image: $EXTRA_IMAGE\n' >"${test_dir}/external-stack/extra.yml"
 EXTRA_IMAGE=one
 export EXTRA_IMAGE
-signature_before="$(bash -c 'source "$1"; eshu_ci_compose_signature "$2" --file="$2/extra.yml"' _ "${test_dir}/helper/scripts/lib/ci-image-compose.sh" "${test_dir}/external-stack")"
+signature_before="$(bash -c 'source "$1"; eshu_ci_compose_signature "$2" --file="$2/extra.yml"' _ "${test_dir}/helper/scripts/lib/common/ci-image-compose.sh" "${test_dir}/external-stack")"
 EXTRA_IMAGE=two
 export EXTRA_IMAGE
-signature_after="$(bash -c 'source "$1"; eshu_ci_compose_signature "$2" --file="$2/extra.yml"' _ "${test_dir}/helper/scripts/lib/ci-image-compose.sh" "${test_dir}/external-stack")"
+signature_after="$(bash -c 'source "$1"; eshu_ci_compose_signature "$2" --file="$2/extra.yml"' _ "${test_dir}/helper/scripts/lib/common/ci-image-compose.sh" "${test_dir}/external-stack")"
 [[ "${signature_before}" != "${signature_after}" ]] || {
     echo "unbraced interpolation and equals-form files must invalidate a changed overlay" >&2
     exit 1
@@ -104,7 +104,7 @@ if bash scripts/ci/compose.sh -f "${test_dir}/stack.yaml" -- ps >/dev/null 2>&1;
     exit 1
 fi
 eshu_ci_compose_cleanup
-if FAKE_DOCKER_FAIL_RENDER=1 bash -c 'source scripts/lib/ci-image-compose.sh; eshu_ci_compose_prepare "$PWD" -f docker-compose.yaml' >/dev/null 2>&1; then
+if FAKE_DOCKER_FAIL_RENDER=1 bash -c 'source scripts/lib/common/ci-image-compose.sh; eshu_ci_compose_prepare "$PWD" -f docker-compose.yaml' >/dev/null 2>&1; then
     echo "failed Compose render must stop before a runtime command" >&2
     exit 1
 fi
@@ -114,7 +114,7 @@ fi
 rm -f "${test_dir}/renders"
 unset ESHU_CI_COMPOSE_OVERLAY ESHU_CI_COMPOSE_SIGNATURE
 uncovered='{"services":{"db":{"image":"redis:7"}}}'
-if FAKE_DOCKER_RENDER="${uncovered}" bash -c 'source scripts/lib/ci-image-compose.sh; eshu_ci_compose_prepare "$PWD" -f docker-compose.yaml' >/dev/null 2>&1; then
+if FAKE_DOCKER_RENDER="${uncovered}" bash -c 'source scripts/lib/common/ci-image-compose.sh; eshu_ci_compose_prepare "$PWD" -f docker-compose.yaml' >/dev/null 2>&1; then
     echo "an uncovered Docker Hub image must fail the overlay render" >&2
     exit 1
 fi
@@ -176,8 +176,8 @@ rg --quiet -e ' up -d nornicdb postgres$' -e ' up -d nornicdb postgres ' "${test
 }
 # The gate shell must hold no prepared overlay: later libraries export Compose
 # variables (Ask source, metrics source) after the first call.
-if rg --quiet -e 'eshu_ci_compose_prepare' "${repo_root}/scripts/verify-golden-corpus-gate.sh" \
-    "${repo_root}"/scripts/lib/golden-corpus-*.sh; then
+if rg --quiet -e 'eshu_ci_compose_prepare' "${repo_root}/scripts/verify/golden-corpus-gate.sh" \
+    "${repo_root}"/scripts/lib/golden/corpus-*.sh; then
     echo "the golden gate must not prepare an overlay in its own shell" >&2
     exit 1
 fi

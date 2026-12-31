@@ -35,7 +35,7 @@ on:
       - 'scripts/lib/live_tests_registry.py'
       - 'scripts/ci/go-mod-download-retry.sh'
       - 'scripts/ci/install-apt-packages.sh'
-      - 'scripts/run-live-postgres-migrations.sh'
+      - 'scripts/run/live-postgres-migrations.sh'
       - 'scripts/tests/test-live-postgres-migrations.py'
       - 'scripts/tests/test-run-live-postgres-migrations.sh'
       - 'scripts/tests/testdata/live-postgres-migrations-fake-docker.sh'
@@ -68,7 +68,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 # #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
 # bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
-# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/cgo-cflags.sh.
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/common/cgo-cflags.sh.
 env:
   CGO_CFLAGS: "-O2 -g -std=gnu17"
   ESHU_LIVE_POSTGRES_IMAGE: ghcr.io/eshu-hq/ci-postgres-bookworm@sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c
@@ -108,7 +108,7 @@ jobs:
               - 'scripts/lib/live_tests_registry.py'
               - 'scripts/ci/go-mod-download-retry.sh'
               - 'scripts/ci/install-apt-packages.sh'
-              - 'scripts/run-live-postgres-migrations.sh'
+              - 'scripts/run/live-postgres-migrations.sh'
               - 'scripts/tests/test-live-postgres-migrations.py'
               - 'scripts/tests/test-run-live-postgres-migrations.sh'
               - 'scripts/tests/testdata/live-postgres-migrations-fake-docker.sh'
@@ -545,7 +545,7 @@ jobs:
               - 'scripts/lib/postgres_scheduled_runner.py'
               - 'scripts/lib/postgres_scheduled_workflow.py'
               - 'scripts/lib/reducer_contention_events.py'
-              - 'scripts/lib/verify-live-tests-ledger.py'
+              - 'scripts/verify/live-tests-ledger.py'
               - 'scripts/tests/test-postgres-scheduled-contract.py'
               - 'scripts/tests/test-postgres-scheduled-fragments.py'
               - 'scripts/tests/test-postgres-scheduled-ledger-policy.py'
@@ -555,7 +555,7 @@ jobs:
               - 'scripts/tests/test-postgres-scheduled-runner.py'
               - 'scripts/tests/test-postgres-scheduled-workflow.py'
               - 'scripts/tests/suites/test-verify-live-tests-ledger.sh'
-              - 'scripts/verify-live-tests-ledger.sh'
+              - 'scripts/verify/live-tests-ledger.sh'
               - 'specs/ci/gates.d/gates-09.yaml'
               - 'specs/ci-gates.v1.yaml'
               - 'specs/ci/pr-workflows.d/live-postgres.yml'
@@ -599,7 +599,7 @@ jobs:
         run: docker pull 'ghcr.io/eshu-hq/ci-postgres-bookworm@sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c'
 
       - name: Run migration proofs on disposable PostgreSQL
-        run: bash scripts/run-live-postgres-migrations.sh '${{ github.run_id }}-${{ github.run_attempt }}'
+        run: bash scripts/run/live-postgres-migrations.sh '${{ github.run_id }}-${{ github.run_attempt }}'
 
   hermetic:
     if: ${{ github.event.schedule == '15 */4 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) }}
@@ -830,7 +830,7 @@ jobs:
 
       - name: Run live readiness proofs
         env:
-          # BEGIN GENERATED READINESS ENV (scripts/generate-live-postgres-readiness.py; do not hand-edit)
+          # BEGIN GENERATED READINESS ENV (scripts/generate/live-postgres-readiness.py; do not hand-edit)
           ESHU_AWS_DRIFT_ARN_PROOF_DISPOSABLE: '1'
           ESHU_AWS_DRIFT_ARN_PROOF_DSN: postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable
           ESHU_BACKFILL_BOUNDS_PROOF_DISPOSABLE: '1'
@@ -904,7 +904,7 @@ jobs:
           # lane. Excused here following the calibration
           # LIVE_READINESS_EXTRA_SKIP precedent; remove when the gate opens.
           LIVE_READINESS_EXTRA_SKIP: 'TestRetirementDerivedStatementPlansLive'
-        run: bash scripts/run-live-postgres-readiness-tests.sh --shard "${{ matrix.shard }}/${{ matrix.total }}" --report readiness-shard-report.json
+        run: bash scripts/run/live-postgres-readiness-tests.sh --shard "${{ matrix.shard }}/${{ matrix.total }}" --report readiness-shard-report.json
 
       # D2: retry wrapper hardens the upload against the transient
       # artifact-service HTML-response flake; see retry-upload-artifact.
@@ -1670,7 +1670,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          source scripts/lib/live_postgres_readiness_env.sh
+          source scripts/lib/common/live-postgres-readiness-env.sh
           primary='postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable'
           standby='postgres://postgres:local-proof-only@127.0.0.1:15433/postgres?sslmode=disable'
           for name in "${READINESS_DSN_VARS[@]}"; do
@@ -1693,7 +1693,7 @@ jobs:
           # Remove when the gate opens.
           export LIVE_READINESS_EXTRA_SKIP=TestRetirementDerivedStatementPlansLive
           echo "calibration-start shard=${{ matrix.shard }}/8"
-          bash scripts/run-live-postgres-readiness-tests.sh --calibration \
+          bash scripts/run/live-postgres-readiness-tests.sh --calibration \
             --shard '${{ matrix.shard }}/8' --report calibration-shard-report.json
       - name: Upload calibration shard report
         if: ${{ always() }}

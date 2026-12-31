@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-hosted-governance-remote-compose-proof.sh"
+verifier="${repo_root}/scripts/verify/hosted-governance-remote-compose-proof.sh"
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "${tmp_dir}"' EXIT
 
@@ -17,7 +17,7 @@ list_log="${tmp_dir}/list.log"
 bash "${verifier}" --list >"${list_log}"
 
 rg --fixed-strings --quiet "scripts/tests/test-verify-hosted-governance-proof.sh" "${list_log}"
-rg --fixed-strings --quiet "scripts/verify-hosted-governance-proof.sh" "${list_log}"
+rg --fixed-strings --quiet "scripts/verify/hosted-governance-proof.sh" "${list_log}"
 # #6055: the --list output now names the go_test_run_guard invocation (which
 # asserts a minimum matched-test count before running `go test -run`) rather
 # than a bare `go test -run` command — assert the new shape, not merely a
@@ -32,9 +32,9 @@ rg --fixed-strings --quiet "scripts/tests/test-verify-two-team-governance-proof.
 
 runtime_list_log="${tmp_dir}/runtime-list.log"
 bash "${verifier}" --list --runtime >"${runtime_list_log}"
-rg --fixed-strings --quiet "scripts/verify_remote_e2e_runtime_state.sh" "${runtime_list_log}"
+rg --fixed-strings --quiet "scripts/verify/remote-e2e-runtime-state.sh" "${runtime_list_log}"
 rg --fixed-strings --quiet "live remote Compose runtime-state proof" "${runtime_list_log}"
-rg --fixed-strings --quiet "scripts/run-two-team-governance-proof.sh" "${runtime_list_log}"
+rg --fixed-strings --quiet "scripts/run/two-team-governance-proof.sh" "${runtime_list_log}"
 rg --fixed-strings --quiet "live two-team scoped cross-scope denial proof" "${runtime_list_log}"
 
 if bash "${verifier}" --unknown >"${tmp_dir}/unknown.out" 2>"${tmp_dir}/unknown.err"; then

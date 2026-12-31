@@ -10,7 +10,7 @@ import "testing"
 // the snapshot's own required_correlations ids, so promoting an rc-N to
 // blocking is a single-file edit (the snapshot) instead of the historical
 // two-file hand-edit (snapshot plus the -required-correlations flag's
-// comma-separated mirror in scripts/verify-golden-corpus-gate.sh).
+// comma-separated mirror in scripts/verify/golden-corpus-gate.sh).
 func TestResolveBlockingCorrelationsAllDerivesFromSnapshot(t *testing.T) {
 	rcs := []RequiredCorrelation{{ID: "rc-1"}, {ID: "rc-2"}, {ID: "rc-3"}}
 	got := resolveBlockingCorrelations("all", rcs)

@@ -13,7 +13,7 @@ import (
 
 // This file, skipdirs_helper_test.go, and skipdirs_ci_test.go cover
 // CheckSkipDirsParity's four assertions after #5925's redesign and
-// #5927's tightening: the specs file is well-formed, scripts/lib/trivy-skip-dirs.sh
+// #5927's tightening: the specs file is well-formed, scripts/lib/common/trivy-skip-dirs.sh
 // (the shared derivation helper) references it exactly once,
 // scripts/dev/trivy-fs-local.sh both `source`s the HELPER exactly once and
 // calls the function it defines (trivy_skip_dirs_csv) exactly once -- not
@@ -38,7 +38,7 @@ func driftFor(root string) string {
 // (which must not count as an entry) plus two directory entries.
 const validSpecsBody = "# rationale\ntests/fixtures\nexamples\n"
 
-// validHelperScriptBody is a well-formed scripts/lib/trivy-skip-dirs.sh: it
+// validHelperScriptBody is a well-formed scripts/lib/common/trivy-skip-dirs.sh: it
 // references the specs path exactly once, and -- #5925 (single-source
 // review) F6 -- uses the same filters the real committed helper does: a
 // trailing-CR-only `sed` strip (a bare `tr -d '\r'` would also delete an
@@ -60,8 +60,8 @@ func validHelperScriptBody() string {
 // scripts/dev/trivy-fs-local.sh does.
 func validLocalScriptBody() string {
 	return "#!/usr/bin/env bash\nset -euo pipefail\n" +
-		"# mirrors scripts/lib/trivy-skip-dirs.sh\n" +
-		"source scripts/lib/trivy-skip-dirs.sh\n" +
+		"# mirrors scripts/lib/common/trivy-skip-dirs.sh\n" +
+		"source scripts/lib/common/trivy-skip-dirs.sh\n" +
 		"skip_dirs=\"$(trivy_skip_dirs_csv .)\"\n" +
 		"exec trivy fs --skip-dirs \"${skip_dirs}\" .\n"
 }
@@ -73,7 +73,7 @@ func validLocalScriptBody() string {
 func validWorkflowBody() string {
 	return "name: Security Scan\non: [push]\njobs:\n  trivy-fs:\n    runs-on: ubuntu-latest\n    steps:\n" +
 		"      - name: Read skip-dirs\n        id: skipdirs\n        shell: bash\n        run: |\n" +
-		"          source scripts/lib/trivy-skip-dirs.sh\n" +
+		"          source scripts/lib/common/trivy-skip-dirs.sh\n" +
 		"          dirs=\"$(trivy_skip_dirs_csv .)\"\n" +
 		"          echo \"dirs=${dirs}\" >> \"$GITHUB_OUTPUT\"\n" +
 		"      - uses: aquasecurity/trivy-action@master\n        with:\n" +
@@ -94,7 +94,7 @@ func writeTrivyArtifacts(t *testing.T, root, specsBody, helperBody, scriptBody, 
 		}
 	}
 	if helperBody != "" {
-		libDir := filepath.Join(root, "scripts", "lib")
+		libDir := filepath.Join(root, "scripts", "lib", "common")
 		if err := os.MkdirAll(libDir, 0o755); err != nil {
 			t.Fatal(err)
 		}

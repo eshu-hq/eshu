@@ -16,7 +16,7 @@
 # and a teardown signalling a PID it no longer owns -- not that the cells
 # recover a real graph, which only the live fault matrix can show.
 
-s3_logs_to_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_s3_logs_to_cells.sh"
+s3_logs_to_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-s3-logs-to-cells.sh"
 [[ -f "${s3_logs_to_cells_lib}" ]] || fail "missing ${s3_logs_to_cells_lib}"
 bash -n "${s3_logs_to_cells_lib}" || fail "ifa_fault_injection_s3_logs_to_cells.sh has a syntax error"
 

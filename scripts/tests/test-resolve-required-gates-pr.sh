@@ -17,7 +17,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-resolver="${repo_root}/scripts/resolve-required-gates-pr.sh"
+resolver="${repo_root}/scripts/dev/resolve-required-gates-pr.sh"
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "${tmp_dir}"' EXIT
 

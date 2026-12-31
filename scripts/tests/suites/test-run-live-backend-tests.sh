@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Static test for scripts/run-live-backend-tests.sh (#6784 slice B).
+# Static test for scripts/run/live-backend-tests.sh (#6784 slice B).
 # Exercises argument parsing (both --flag value and --flag=value forms),
 # the pinned-image drift check against the compose files, the ledger
 # target extraction, and the failure modes that must stay loud — all
@@ -9,7 +9,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-script="${repo_root}/scripts/run-live-backend-tests.sh"
+script="${repo_root}/scripts/run/live-backend-tests.sh"
 targets="${repo_root}/scripts/lib/live_backend_test_targets.py"
 ledger="${repo_root}/specs/live-tests.v1.yaml"
 # Backend stacks moved to eshu-deploy under #8871: pin drift is asserted

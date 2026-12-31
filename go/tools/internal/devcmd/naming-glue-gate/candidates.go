@@ -30,7 +30,7 @@ type Candidate struct {
 // behind GitNewDirectories, independent of git so it is unit-testable
 // without a repository.
 //
-// Filtered out, mirroring scripts/verify-filename-stutter.sh's own
+// Filtered out, mirroring scripts/verify/filename-stutter.sh's own
 // exemptions plus this gate's narrower scope:
 //   - any path under a testdata/ or fixtures/ root (fixture corpora mirror
 //     third-party conventions this repo does not control);

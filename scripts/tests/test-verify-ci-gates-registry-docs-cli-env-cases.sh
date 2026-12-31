@@ -16,7 +16,7 @@ check_docs_cli_env_refs_trigger_parity() {
     rg '^    tier: pre-pr$' >/dev/null ||
     fail "docs-cli-env-refs registry gate is not tier pre-pr"
   printf '%s\n' "${gate}" |
-    rg --fixed-strings --line-regexp '      command: "bash scripts/verify-docs-cli-env-refs.sh"' >/dev/null ||
+    rg --fixed-strings --line-regexp '      command: "bash scripts/verify/docs-cli-env-refs.sh"' >/dev/null ||
     fail "docs-cli-env-refs local.command does not run the gate script"
   printf '%s\n' "${gate}" |
     rg --fixed-strings --line-regexp '      test_command: "bash scripts/tests/test-verify-docs-cli-env-refs.sh"' >/dev/null ||
@@ -33,7 +33,7 @@ check_docs_cli_env_refs_trigger_parity() {
   # workflow must carry a live step for the same script. `require` ignores
   # commented-out lines, so commenting the step out fails here instead of
   # going dark while the registry still claims a runner.
-  require "docs-cli-env-refs CI step" "bash scripts/verify-docs-cli-env-refs.sh" "${static_contract_workflow}"
+  require "docs-cli-env-refs CI step" "bash scripts/verify/docs-cli-env-refs.sh" "${static_contract_workflow}"
 
   # The substring pin above is neuterable: a decoded continue-on-error or
   # if key on this step (or on the gate job) keeps the text present while CI
@@ -57,7 +57,7 @@ check_docs_cli_env_refs_trigger_parity() {
   # shell-shaping key (BASH_ENV, ENV, PATH, LD_PRELOAD, LD_LIBRARY_PATH,
   # SHELLOPTS, BASHOPTS). Both this suite's live validate
   # step below and
-  # scripts/verify-ci-gates-registry.sh run it via
+  # scripts/verify/ci-gates-registry.sh run it via
   # `ci-gates validate --drift`, so both verify paths enforce it. Do not
   # re-add spelling regexes here; extend the decoded check.
 

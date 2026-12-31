@@ -4,7 +4,7 @@ set -euo pipefail
 # Self-test for the PagerDuty component-extension proof verifier.
 
 repo_root="$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../.." && pwd))"
-verifier="${repo_root}/scripts/verify-remote-e2e-pagerduty-component-extension.sh"
+verifier="${repo_root}/scripts/verify/remote-e2e-pagerduty-component-extension.sh"
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "${tmp_dir}" 2>/dev/null || true' EXIT
 

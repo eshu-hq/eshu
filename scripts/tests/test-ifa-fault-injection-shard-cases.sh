@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Hermetic mirror for scripts/lib/ifa_fault_shard.sh, the fault-injection
+# Hermetic mirror for scripts/lib/ifa/fault-shard.sh, the fault-injection
 # gate's cell-shard selector. No Docker, no compose, no Postgres, no binary
 # builds -- most of this module only exercises
-# `scripts/verify-ifa-fault-injection.sh --list-cells[ --shard k/n]`, which
+# `scripts/verify/ifa-fault-injection.sh --list-cells[ --shard k/n]`, which
 # is required to be fully hermetic and to exit before the gate reaches any
 # stack setup or build step (the dispatch-anchor checks below additionally
 # read the gate script's source text directly, also hermetic). Sourced by
@@ -11,9 +11,9 @@
 #
 # THE LOAD-BEARING RULE OF THIS FILE: ifa_full_cell_list_literal below is a
 # HAND-AUTHORED LITERAL list of every cell name, typed out by a human/agent
-# reading scripts/verify-ifa-fault-injection.sh's dispatch block, NEVER
+# reading scripts/verify/ifa-fault-injection.sh's dispatch block, NEVER
 # generated from, sourced from, or derived from the gate script or
-# scripts/lib/ifa_fault_shard.sh. A check whose expected side is enumerated
+# scripts/lib/ifa/fault-shard.sh. A check whose expected side is enumerated
 # from the artifact under test compares the artifact to itself and can never
 # fail. The sibling hand-authored literal is
 # ifa_det_family_cases_hand_authored (scripts/lib/test-ifa-determinism-family-
@@ -47,8 +47,8 @@ test_ifa_fault_shard_cases_fail() {
 run_ifa_fault_injection_shard_cases() {
 	local repo_root script shard_lib workflow registry
 	repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-	script="${repo_root}/scripts/verify-ifa-fault-injection.sh"
-	shard_lib="${repo_root}/scripts/lib/ifa_fault_shard.sh"
+	script="${repo_root}/scripts/verify/ifa-fault-injection.sh"
+	shard_lib="${repo_root}/scripts/lib/ifa/fault-shard.sh"
 	workflow="${repo_root}/.github/workflows/ifa-proofs.yml"
 	registry="$(rg -l --glob "gates-*.yaml" --line-regexp "  - id: ifa-fault-injection" "${repo_root}/specs/ci/gates.d")"
 
@@ -56,7 +56,7 @@ run_ifa_fault_injection_shard_cases() {
 	[[ -f "${shard_lib}" ]] || test_ifa_fault_shard_cases_fail "missing ${shard_lib}"
 	[[ -f "${workflow}" ]] || test_ifa_fault_shard_cases_fail "missing ${workflow}"
 	[[ -f "${registry}" ]] || test_ifa_fault_shard_cases_fail "missing ${registry}"
-	local symbol_runtime_cells="${repo_root}/scripts/lib/ifa_fault_injection_symbol_runtime_cells.sh"
+	local symbol_runtime_cells="${repo_root}/scripts/lib/ifa/fault-injection-symbol-runtime-cells.sh"
 	local kill_cell
 	for kill_cell in handles_route runs_in invokes_cloud_action; do
 		rg --quiet --line-regexp -- "cell_killworker_${kill_cell}\\(\\) \\{" "${symbol_runtime_cells}" || test_ifa_fault_shard_cases_fail "missing custom symbol-runtime kill cell for ${kill_cell}"
@@ -68,7 +68,7 @@ run_ifa_fault_injection_shard_cases() {
 	bash -n "${script}" || test_ifa_fault_shard_cases_fail "verify-ifa-fault-injection.sh has a syntax error"
 	bash -n "${shard_lib}" || test_ifa_fault_shard_cases_fail "ifa_fault_shard.sh has a syntax error"
 
-	# shellcheck source=scripts/lib/ifa_fault_shard.sh
+	# shellcheck source=scripts/lib/ifa/fault-shard.sh
 	source "${shard_lib}"
 	local n="${IFA_FAULT_SHARD_DEFAULT_N}"
 
@@ -194,7 +194,7 @@ $(comm -13 <(printf '%s\n' "${dispatched_cells}") <(printf '%s\n' "${listed_cell
 	# now covers every cell in the roster.
 	# rg without --fixed-strings so ^...$ binds.
 	#
-	# Prefixed with "ifa_fault_shard_run " (scripts/lib/ifa_fault_shard.sh): every
+	# Prefixed with "ifa_fault_shard_run " (scripts/lib/ifa/fault-shard.sh): every
 	# dispatch line now routes through that wrapper so --shard can skip a cell
 	# not assigned to the requested shard, and cell_baseline runs first in every
 	# shard regardless. The end-anchor ("${cell}\$") is unchanged and still does
@@ -232,7 +232,7 @@ $(comm -13 <(printf '%s\n' "${dispatched_cells}") <(printf '%s\n' "${listed_cell
 
 	# The SQL cell is a permanent matrix member, not a temporary experiment
 	# (#5974 -- it spent months incorrectly held out on a wrong root cause;
-	# see scripts/verify-ifa-fault-injection.sh's own header for the full
+	# see scripts/verify/ifa-fault-injection.sh's own header for the full
 	# history). Pin both the invocation and the reason, so re-holding it out
 	# is a deliberate edit to a stated rule rather than a quiet deletion on a
 	# red run. Prefixed and strictly stronger for the same reason as the
@@ -241,7 +241,7 @@ $(comm -13 <(printf '%s\n' "${dispatched_cells}") <(printf '%s\n' "${listed_cell
 		|| test_ifa_fault_shard_cases_fail "cell_failgraphwrite_sql is no longer invoked via ifa_fault_shard_run in the default matrix -- missing entirely, held out (#5974), or dispatched WITHOUT the wrapper"
 
 	# GENERIC DISPATCHER DELEGATION (code_calls and rationale_edges, the two
-	# families scripts/lib/ifa_fault_generic_cells.sh's WIRING header names as
+	# families scripts/lib/ifa/fault-generic-cells.sh's WIRING header names as
 	# actually swapped onto it). Anchored multiline so each needle proves the
 	# real DELEGATION -- declaration plus body -- not merely that the wrapper
 	# function still exists. A bare substring needle like
@@ -252,8 +252,8 @@ $(comm -13 <(printf '%s\n' "${dispatched_cells}") <(printf '%s\n' "${listed_cell
 	# loop above already documents. Do not weaken these back to bare-word
 	# checks.
 	local code_call_cells_lib rationale_cells_lib
-	code_call_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_code_call_cells.sh"
-	rationale_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_rationale_cells.sh"
+	code_call_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-code-call-cells.sh"
+	rationale_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-rationale-cells.sh"
 	rg -U --fixed-strings --quiet -- $'cell_killworker_code_calls() {\n\tcell_killworker_family code_calls\n}' "${code_call_cells_lib}" \
 		|| test_ifa_fault_shard_cases_fail "code-call kill cell did not delegate to the generic shared-intent-lock dispatcher"
 	rg -U --fixed-strings --quiet -- $'cell_failgraphwrite_code_calls() {\n\tcell_failgraphwrite_family code_calls\n}' "${code_call_cells_lib}" \

@@ -147,7 +147,7 @@ docker compose --env-file path/to/private-remote-e2e.env \
 ```
 
 Then start the profile and capture proof with
-`scripts/verify_remote_e2e_runtime_state.sh` as shown on that page.
+`scripts/verify/remote-e2e-runtime-state.sh` as shown on that page.
 
 Tempo collection runs from the extracted satellite
 (`eshu-hq/eshu-collector-tempo`): the former in-tree
@@ -175,7 +175,7 @@ docker compose --env-file path/to/private-remote-e2e.env \
 ```
 
 Then start the profile and capture proof with
-`scripts/verify_remote_e2e_runtime_state.sh` as shown on that page.
+`scripts/verify/remote-e2e-runtime-state.sh` as shown on that page.
 
 Grafana, Prometheus, Mimir, Tempo, and Loki all run from their satellites
 above; there is no in-tree combined smoke command left.

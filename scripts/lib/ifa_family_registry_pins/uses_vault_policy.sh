@@ -7,7 +7,7 @@
 # citations inline, never read back out of the registry row.
 
 # Per-statement hold (seam (2) of the #8539 arbiter ruling 2026-10-21).
-# Read off scripts/lib/ifa_fault_injection_uses_vault_policy_cells.sh
+# Read off scripts/lib/ifa/fault-injection-uses-vault-policy-cells.sh
 # directly: the kill cell engages the hold-statement-before-delegation fault
 # on this family's own USES_VAULT_POLICY MERGE (cell_kill_uses_vault_policy),
 # staged behind the same trust-chain reducer + read-model banking as the
@@ -44,7 +44,7 @@ IFA_FAMILY_PIN_ANCHOR="MERGE (v)-[rel:SECRETS_IAM_USES_VAULT_POLICY]->(p)"
 IFA_FAMILY_PIN_SHARED_CELL=1
 # cell_kind: derived from the gate's call sites -- the custom
 # baseline/failgraphwrite/kill trio in
-# scripts/lib/ifa_fault_injection_uses_vault_policy_cells.sh,
+# scripts/lib/ifa/fault-injection-uses-vault-policy-cells.sh,
 # dispatched by name (#6228 slice A + #8539 seam). Custom rather
 # than generic for the reason recorded in the sibling
 # iam_instance_profile_role pin.

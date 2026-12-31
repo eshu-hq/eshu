@@ -14,15 +14,15 @@ import (
 )
 
 // verifyScriptRE captures a gate's own verify script from its local command.
-// Only `scripts/verify-*.sh` qualifies: a wrapper such as
+// Only `scripts/verify/*.sh` qualifies: a wrapper such as
 // scripts/dev/precommit-go.sh runs several gates' checks and says nothing about
 // where any one of them is enforced in CI, and a `test-verify-*.sh` harness is
 // the self-test rather than the gate.
-var verifyScriptRE = regexp.MustCompile(`scripts/verify-[\w.-]+\.sh`)
+var verifyScriptRE = regexp.MustCompile(`scripts/verify/[\w.-]+\.sh`)
 
 // scriptWorkflowSoundSubsetCount is the number of gates in the "sound
 // subset" checkVerifyScriptWorkflowMatch can validate: those whose
-// scripts/verify-*.sh is invoked by exactly one committed workflow file,
+// scripts/verify/*.sh is invoked by exactly one committed workflow file,
 // measured against specs/ci-gates.v1.yaml and .github/workflows/*.yml.
 //
 // TestScriptWorkflowSoundSubsetCount re-derives this count from the
@@ -49,7 +49,7 @@ var verifyScriptRE = regexp.MustCompile(`scripts/verify-[\w.-]+\.sh`)
 // go/tools/internal/devcmd/ci-gates/telemetrycov (#13375).
 // The golden-corpus-differential gate left this subset when differential
 // capture was retired under the Neo4j-only backend policy.
-const scriptWorkflowSoundSubsetCount = 40
+const scriptWorkflowSoundSubsetCount = 41
 
 // runStep is the minimal shape needed to read a step's executable command.
 type runStep struct {
@@ -217,7 +217,7 @@ type scriptWorkflowSoundSubsetEntry struct {
 }
 
 // scriptWorkflowSoundSubset returns, keyed by gate id, every gate in reg.Gates
-// whose scripts/verify-*.sh is invoked by exactly one committed workflow
+// whose scripts/verify/*.sh is invoked by exactly one committed workflow
 // file -- the "sound subset" checkVerifyScriptWorkflowMatch can validate. A
 // gate outside it (no host, or several) carries no correspondence signal and
 // is omitted rather than guessed.

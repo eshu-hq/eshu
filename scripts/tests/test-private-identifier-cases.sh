@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # repo_root and tmp come from the sourcing test mirror
 # test-private-identifier-cases.sh: seeded RED/GREEN cases for
-# scripts/verify-no-private-identifiers.sh. Sourced by
+# scripts/verify/no-private-identifiers.sh. Sourced by
 # scripts/tests/test-verify-agent-hygiene.sh, which supplies $repo_root, $tmp, ok()
 # and no().
 #
@@ -11,9 +11,9 @@
 # zero hits. Each case runs the gate in a throwaway git repository: RED cases
 # plant a violation and must exit non-zero, GREEN cases must exit zero.
 
-pi_gate="$repo_root/scripts/verify-no-private-identifiers.sh"
-# shellcheck source=scripts/lib/private-identifier-pattern.sh
-source "$repo_root/scripts/lib/private-identifier-pattern.sh"
+pi_gate="$repo_root/scripts/verify/no-private-identifiers.sh"
+# shellcheck source=scripts/lib/common/private-identifier-pattern.sh
+source "$repo_root/scripts/lib/common/private-identifier-pattern.sh"
 
 # Identifier fragments. The hyphen, underscore and CamelCase spellings of the
 # QA and production environment names, and the organization name.
@@ -227,7 +227,7 @@ pi_expect green "passes a commit that only removes a token line" pi_range "$d"
 
 d="$tmp/pi-green-lib"
 pi_new_repo "$d"
-pi_commit "$d" scripts/lib/private-identifier-pattern.sh "# covers ${pi_qa_h} and ${pi_org}"
+pi_commit "$d" scripts/lib/common/private-identifier-pattern.sh "# covers ${pi_qa_h} and ${pi_org}"
 pi_expect green "passes an edit to the pattern lib itself" pi_range "$d"
 
 d="$tmp/pi-green-shape"

@@ -20,7 +20,7 @@
 # as soon as the row exists) rather than the observability_coverage
 # readiness-banked shape.
 
-incident_routing_evidence_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_incident_routing_evidence_cells.sh"
+incident_routing_evidence_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-incident-routing-evidence-cells.sh"
 [[ -f "${incident_routing_evidence_cells_lib}" ]] || fail "missing ${incident_routing_evidence_cells_lib}"
 bash -n "${incident_routing_evidence_cells_lib}" || fail "ifa_fault_injection_incident_routing_evidence_cells.sh has a syntax error"
 

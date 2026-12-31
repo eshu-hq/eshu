@@ -33,7 +33,7 @@ the backbone; the count tolerances lock cardinality on top of them.
 ## How it fits the gate
 
 This command does **not** run the pipeline. The orchestrator
-`scripts/verify-golden-corpus-gate.sh` brings up Postgres + the graph backend,
+`scripts/verify/golden-corpus-gate.sh` brings up Postgres + the graph backend,
 runs `bootstrap-index` over the minimal repo corpus, replays the B-10 cassette
 collectors, drives the reducer drain, starts `eshu-api`, then invokes this
 command once per phase. Keeping the assertions here (typed, unit-tested) keeps
@@ -212,7 +212,7 @@ scans an entire response.
   active generation from Postgres and its repository's entity edges through
   Bolt, asserted by the pure `goldengate.EvaluateDeltaReaderAssertions`.
   The orchestrator drives it from
-  `scripts/lib/golden-corpus-delta-reader.sh`.
+  `scripts/lib/golden/corpus-delta-reader.sh`.
 - `report.go` — finding aggregation, severity, and rendering.
 - `anchor_census.go` — the `graph/anchor_census` check and the Bolt census
   read behind it.

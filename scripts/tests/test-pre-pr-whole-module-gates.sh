@@ -3,7 +3,7 @@
 set -euo pipefail
 
 # The fixtures run the real driver; keep their runs out of the developer's own
-# timing store (scripts/lib/gate-timing.sh).
+# timing store (scripts/lib/common/gate-timing.sh).
 export ESHU_GATE_TIMING=0
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -104,9 +104,9 @@ mini_repo="${temp_root}/repo"
 linked_worktree="${temp_root}/linked"
 git init -q "${mini_repo}"
 canonical_mini_repo="$(git -C "${mini_repo}" rev-parse --show-toplevel)"
-mkdir -p "${mini_repo}/scripts/dev" "${mini_repo}/scripts/lib" "${mini_repo}/.github/workflows"
+mkdir -p "${mini_repo}/scripts/dev" "${mini_repo}/scripts/lib/common" "${mini_repo}/.github/workflows"
 cp "${precommit_script}" "${mini_repo}/scripts/dev/precommit-go.sh"
-cp "${repo_root}/scripts/lib/precommit-go-filecap.sh" "${repo_root}/scripts/lib/go-toolchain.sh" "${repo_root}/scripts/lib/cgo-cflags.sh" "${repo_root}/scripts/lib/precommit-go-plugins.sh" "${mini_repo}/scripts/lib/"
+cp "${repo_root}/scripts/lib/common/precommit-go-filecap.sh" "${repo_root}/scripts/lib/common/go-toolchain.sh" "${repo_root}/scripts/lib/common/cgo-cflags.sh" "${repo_root}/scripts/lib/common/precommit-go-plugins.sh" "${mini_repo}/scripts/lib/common/"
 printf '%s\n' 'run: scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.0' > "${mini_repo}/.github/workflows/test.yml"
 printf '%s\n' 'run: scripts/ci/go-install-retry.sh github.com/securego/gosec/v2/cmd/gosec@v2.27.1' > "${mini_repo}/.github/workflows/security-scan.yml"
 git -C "${mini_repo}" add scripts .github
@@ -148,9 +148,9 @@ require_precommit "disabled ambient golangci cache program" 'GOLANGCI_LINT_CACHE
 parallel_run_count="$(rg --fixed-strings -c -- '--allow-parallel-runners --config "${cfg}"' "${precommit_script}")"
 [[ "${parallel_run_count}" == "2" ]] ||
 	fail "parallel-runner flag count = ${parallel_run_count}, want 2 lint entrypoints"
-# The gosec arms live in scripts/lib/precommit-go-gosec.sh (#8335): one run_gosec
+# The gosec arms live in scripts/lib/common/precommit-go-gosec.sh (#8335): one run_gosec
 # writes every arm's result under the worktree-local cache, never the shared one.
-gosec_lib="${repo_root}/scripts/lib/precommit-go-gosec.sh"
+gosec_lib="${repo_root}/scripts/lib/common/precommit-go-gosec.sh"
 # shellcheck disable=SC2016
 rg --fixed-strings --quiet -- 'out="${worktree_cache_dir}/gosec-${label}.json"' "${gosec_lib}" ||
 	fail "missing worktree-local gosec result path in ${gosec_lib}"
@@ -170,7 +170,7 @@ reject "raw build command" '( cd "${go_dir}" && go build ./... )'
 reject "raw vet command" '( cd "${go_dir}" && go vet ./... )'
 reject "duplicate package-doc step" 'step_docs()'
 reject "duplicate package-doc invocation" 'run_step "package docs"'
-reject "raw package-doc command" '"${repo_root}/scripts/verify-package-docs.sh"'
+reject "raw package-doc command" '"${repo_root}/scripts/verify/package-docs.sh"'
 require "changed verifier self-tests" '--self-tests changed'
 require "structured gate report" '--report-file "${pre_pr_gate_report}"'
 require "default blocking promotion path" 'exactness_args+=(--blocking-only)'
@@ -181,7 +181,7 @@ reject "shared parallel launcher state" "starts=()"
 reject "wait-time duration accounting" 'SECONDS - starts[i]'
 
 # ─── #5721 documentation fast-path wiring ────────────────────────────────────
-# The lane decision itself lives in scripts/lib/pre-pr-lane.sh and has its own
+# The lane decision itself lives in scripts/lib/common/pre-pr-lane.sh and has its own
 # executable suites, which drive pre_pr_decide_lane directly. What those suites
 # cannot reach is the WIRING in this file: which function supplies the changed
 # paths, and which lane value gates the Go lanes. Each is a one-line edit, none
@@ -302,10 +302,10 @@ awk '
 # call deeper. The awk-extraction mechanism has the same blind spot and an
 # extra footgun: it re-derives the function body from this file at test time,
 # so it silently stops testing anything the moment the function is defined
-# elsewhere (as it now is, in scripts/lib/pre-pr-fixture-consumers.sh).
+# elsewhere (as it now is, in scripts/lib/common/pre-pr-fixture-consumers.sh).
 #
 # fixture_consumer_dirs now lives in its own sourced-only file,
-# scripts/lib/pre-pr-fixture-consumers.sh, so
+# scripts/lib/common/pre-pr-fixture-consumers.sh, so
 # scripts/tests/test-pre-pr-fixture-consumers.sh can call it directly against a
 # throwaway repository and assert what it actually emits for all three mappings,
 # plus the absence of the retired #5939 registry/workflow workaround. That
@@ -318,10 +318,10 @@ awk '
 # fails loudly here rather than only at the next real `make pre-pr` run.
 # shellcheck disable=SC2016 # The needle must stay literal shell source.
 require "fixture-consumer mapping sourced from its own file" \
-	'source "${repo_root}/scripts/lib/pre-pr-fixture-consumers.sh"'
+	'source "${repo_root}/scripts/lib/common/pre-pr-fixture-consumers.sh"'
 # shellcheck disable=SC2016 # The needle must stay literal shell source.
 require "focused test selector sourced from its own file" \
-	'source "${repo_root}/scripts/lib/pre-pr-test-selection.sh"'
+	'source "${repo_root}/scripts/lib/common/pre-pr-test-selection.sh"'
 require "focused test step applies the behavioural selector" \
 	'done < <({ changed_go_dirs; fixture_consumer_dirs; } | pre_pr_select_test_dirs)'
 
@@ -404,11 +404,11 @@ assert_driver_lane() {
 	local shell_path="$1" lane="$2" gate_status="$3" fixture log status=0 stamp_dir head
 	fixture="${temp_root}/driver-${lane}-${gate_status}-${shell_path##*/}"
 	rm -rf "${fixture}"
-	mkdir -p "${fixture}/scripts/dev" "${fixture}/scripts/lib" "${fixture}/go" "${fixture}/bin"
+	mkdir -p "${fixture}/scripts/dev" "${fixture}/scripts/lib/common" "${fixture}/go" "${fixture}/bin"
 	cp "${script}" "${fixture}/scripts/dev/pre-pr.sh"
-	cp "${repo_root}"/scripts/lib/pre-pr-*.sh "${fixture}/scripts/lib/"
-	cp "${repo_root}/scripts/lib/cgo-cflags.sh" "${fixture}/scripts/lib/"
-	cp "${repo_root}/scripts/lib/gate-timing.sh" "${fixture}/scripts/lib/"
+	cp "${repo_root}"/scripts/lib/common/pre-pr-*.sh "${fixture}/scripts/lib/common/"
+	cp "${repo_root}/scripts/lib/common/cgo-cflags.sh" "${fixture}/scripts/lib/common/"
+	cp "${repo_root}/scripts/lib/common/gate-timing.sh" "${fixture}/scripts/lib/common/"
 	cp "${repo_root}/scripts/dev/gate-timing.py" "${fixture}/scripts/dev/"
 	mkdir -p "${fixture}/scripts/tests"
 	cp "${repo_root}"/scripts/tests/test-pre-pr-*.sh "${fixture}/scripts/tests/"

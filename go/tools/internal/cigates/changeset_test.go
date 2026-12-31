@@ -12,7 +12,7 @@ func TestIsShellScriptPath(t *testing.T) {
 	t.Parallel()
 	shell := []string{
 		"scripts/dev/pre-push.sh",
-		"scripts/lib/go-toolchain.sh",
+		"scripts/lib/common/go-toolchain.sh",
 		"go/internal/collector/repo/git/testdata/content_version/deploy.sh",
 		"run.bash",
 	}
@@ -24,7 +24,7 @@ func TestIsShellScriptPath(t *testing.T) {
 	notShell := []string{
 		"",
 		"scripts/",
-		"scripts/lib/go-toolchain.sh.bak",
+		"scripts/lib/common/go-toolchain.sh.bak",
 		"go/tools/internal/devcmd/ci-gates/main.go",
 		"specs/ci/images.v1.json",
 		"README.md",
@@ -141,7 +141,7 @@ func TestShellOnlyKeepsProvenConsumerLanes(t *testing.T) {
 	changed := []string{"scripts/dev/precommit-go.sh"}
 	for _, gate := range []Gate{
 		goLaneGate("go-fmt", "go-core", "go/**", "scripts/dev/precommit-go.sh"),
-		goLaneGate("go-lint", "go-core", "go/**", "scripts/dev/precommit-go.sh", "scripts/lib/go-toolchain.sh"),
+		goLaneGate("go-lint", "go-core", "go/**", "scripts/dev/precommit-go.sh", "scripts/lib/common/go-toolchain.sh"),
 	} {
 		if sel := selectGate(gate, changed, TierPrePR); !sel.Selected {
 			t.Errorf("lane-implementation change %v must keep selecting %q: %s", changed, gate.ID, sel.Reason)

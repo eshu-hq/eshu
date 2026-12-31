@@ -18,8 +18,8 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-generator="${repo_root}/scripts/generate-live-postgres-readiness.py"
-ledger_validator="${repo_root}/scripts/verify-live-tests-ledger.sh"
+generator="${repo_root}/scripts/generate/live-postgres-readiness.py"
+ledger_validator="${repo_root}/scripts/verify/live-tests-ledger.sh"
 
 fail() { printf 'test-generate-live-postgres-readiness: %s\n' "$*" >&2; exit 1; }
 

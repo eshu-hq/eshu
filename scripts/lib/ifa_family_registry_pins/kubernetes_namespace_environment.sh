@@ -33,9 +33,9 @@ IFA_FAMILY_PIN_ANCHOR="MERGE (n)-[env_rel:TARGETS_ENVIRONMENT]->(env)"
 # driven in the determinism gate's shared N={1,2,4} cell.
 IFA_FAMILY_PIN_SHARED_CELL=1
 # cell_kind: derived from the gate's call sites -- the custom trio in
-# scripts/lib/ifa_fault_injection_kubernetes_namespace_environment_cells.sh,
+# scripts/lib/ifa/fault-injection-kubernetes-namespace-environment-cells.sh,
 # dispatched by name (#6309). Not generic:
-# scripts/lib/ifa_fault_generic_table_lock.sh's header records that the generic
+# scripts/lib/ifa/fault-generic-table-lock.sh's header records that the generic
 # table_lock path has never run live and that its mandatory precondition
 # assumes a `domain` column fact_records lacks.
 IFA_FAMILY_PIN_CELL_KIND="custom"

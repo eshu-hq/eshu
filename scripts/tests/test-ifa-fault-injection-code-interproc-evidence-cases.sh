@@ -20,7 +20,7 @@
 # sibling): this handler carries no in-handler readiness gate before its
 # fact load, so the kill cell takes the lock first with no wait to test.
 
-ciproc_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_code_interproc_evidence_cells.sh"
+ciproc_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-code-interproc-evidence-cells.sh"
 [[ -f "${ciproc_cells_lib}" ]] || fail "missing ${ciproc_cells_lib}"
 bash -n "${ciproc_cells_lib}" || fail "ifa_fault_injection_code_interproc_evidence_cells.sh has a syntax error"
 

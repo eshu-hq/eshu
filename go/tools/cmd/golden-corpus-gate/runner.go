@@ -265,7 +265,7 @@ func splitCSV(raw string) []string {
 //     blocking. This is the single-source form: promoting an rc-N to
 //     blocking becomes a one-file edit (the snapshot) instead of the
 //     historical two-file hand-edit (the snapshot plus a duplicated
-//     comma-separated mirror in scripts/verify-golden-corpus-gate.sh that had
+//     comma-separated mirror in scripts/verify/golden-corpus-gate.sh that had
 //     to be kept in lockstep by hand on every addition).
 //   - an explicit comma-separated id list: exactly those ids block,
 //     independent of snapshot content. Kept as an escape hatch for staging a

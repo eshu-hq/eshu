@@ -1,6 +1,6 @@
 # Environment Variables: Ingester and collector framework
 
-<!-- Generated from go/internal/env/registry. Do not edit by hand; regenerate with `bash scripts/generate-env-registry-doc.sh`. -->
+<!-- Generated from go/internal/env/registry. Do not edit by hand; regenerate with `bash scripts/generate/env-registry-doc.sh`. -->
 
 The ingester's git collector, the component package manager, and the component-extension collector. This page is part of the [Environment Variable Reference](../env-registry.md), which lists every page. Run `eshu config validate` to check the current environment against the registry.
 

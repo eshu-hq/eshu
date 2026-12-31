@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2025-2026 eshu-hq
 #
-# Hermetic behavioral test for scripts/demo-corpus-orchestrator.sh wait_for_drain:
+# Hermetic behavioral test for scripts/run/demo-corpus-orchestrator.sh wait_for_drain:
 # extracts and executes wait_for_drain with a stubbed psql_scalar to prove that
 # pending supply_chain_impact_asset_dirty_triggers block convergence and that
 # convergence succeeds once dirty triggers reach 0.
@@ -10,7 +10,7 @@
 set -euo pipefail
 
 script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-target="$script_dir/../demo-corpus-orchestrator.sh"
+target="$script_dir/../run/demo-corpus-orchestrator.sh"
 
 bash -n "$target"
 

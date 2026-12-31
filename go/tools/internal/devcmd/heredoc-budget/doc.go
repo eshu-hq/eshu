@@ -40,7 +40,7 @@
 // heredocs across 56 files already exceeded the budget, and rewriting all of
 // them was out of scope for that slice. Instead, the command compares the
 // current scan against a checked-in baseline
-// (scripts/heredoc-budget-baseline.txt) and fails only on regression — a
+// (scripts/baselines/heredoc-budget-baseline.txt) and fails only on regression — a
 // brand-new file with an over-budget heredoc, or an existing baselined
 // file's over-budget count going up. A file's count staying the same or
 // going down (the expected burn-down direction) always passes.

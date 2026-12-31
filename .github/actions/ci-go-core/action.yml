@@ -140,7 +140,7 @@ runs:
     - name: Verify exported doc comments
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'exported-doc-comments')) }}
       shell: bash
-      run: bash scripts/verify-exported-doc-comments.sh
+      run: bash scripts/verify/exported-doc-comments.sh
     - name: Test exported doc comment gate
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'exported-doc-comments')) }}
       shell: bash
@@ -148,7 +148,7 @@ runs:
     - name: Verify gate fix hints
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'gate-fix-hints')) }}
       shell: bash
-      run: bash scripts/verify-gate-fix-hints.sh
+      run: bash scripts/verify/gate-fix-hints.sh
     - name: Test gate fix hints gate
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'gate-fix-hints')) }}
       shell: bash
@@ -180,7 +180,7 @@ runs:
       shell: bash
       run: |
         python3 scripts/tests/test-non-dsn-proof-events.py
-        bash scripts/verify-non-dsn-proofs.sh
+        bash scripts/verify/non-dsn-proofs.sh
     - name: Build all Go binaries
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-build')) }}
       working-directory: go

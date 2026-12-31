@@ -139,13 +139,13 @@ setup and teardown; use them instead of hand-run Compose when you need
 acceptance evidence.
 
 ```bash
-./scripts/verify_relationship_platform_compose.sh
-./scripts/verify_graph_analysis_compose.sh
-./scripts/verify_correlation_dsl_compose.sh
-./scripts/verify-graph-rebuild-from-facts.sh
+./scripts/verify/relationship-platform-compose.sh
+./scripts/verify/graph-analysis-compose.sh
+./scripts/verify/correlation-dsl-compose.sh
+./scripts/verify/graph-rebuild-from-facts.sh
 ```
 
-> **Advisory known-bad:** `verify-graph-rebuild-from-facts.sh` **does not
+> **Advisory known-bad:** `scripts/verify/graph-rebuild-from-facts.sh` **does not
 > pass today** on the established-cause failures — the `MATCH`-only `CALLS`
 > edge write, the resolver ordering, the `Module` key (the documented known
 > state in (#4594)). The
@@ -161,7 +161,7 @@ acceptance evidence.
 > this gate. Do not treat a red result here as a regression without diffing
 > it against that breakdown first.
 
-`verify-graph-rebuild-from-facts.sh` runs the disaster-recovery procedure rather
+`scripts/verify/graph-rebuild-from-facts.sh` runs the disaster-recovery procedure rather
 than a single behavior: it indexes the corpus, snapshots the identity of every
 node and edge, wipes the graph volume with Postgres preserved, reapplies graph
 schema, rebuilds every scope from the surviving facts, and asserts the rebuilt
@@ -203,11 +203,11 @@ drain to zero, and API/MCP readback with aggregate-only, public-safe output. See
 [Public Collector Proof](public-collector-proof.md).
 
 ```bash
-./scripts/verify_local_public_collector_proof.sh --check   # no Docker, no network
-./scripts/verify_local_public_collector_proof.sh           # live public proof
+./scripts/verify/local-public-collector-proof.sh --check   # no Docker, no network
+./scripts/verify/local-public-collector-proof.sh           # live public proof
 ```
 
-Use `./scripts/verify_product_truth_fixtures.sh` when changing product truth
+Use `./scripts/verify/product-truth-fixtures.sh` when changing product truth
 across graph, evidence, API, MCP, CLI, or cleanup workflows.
 
 ## Targeted Graph And Terraform Gates
@@ -230,7 +230,7 @@ Live-backend tests (the `live-backend-tests` CI gate) against fresh bare
 backends:
 
 ```bash
-bash scripts/run-live-backend-tests.sh --backend neo4j
+bash scripts/run/live-backend-tests.sh --backend neo4j
 bash scripts/tests/suites/test-run-live-backend-tests.sh
 ```
 
@@ -264,10 +264,10 @@ merge ref was built (#10131). The CI checkout keeps `HEAD^1` with
 order.
 
 On a `pull_request` run
-`verify-moved-file-refs.sh`, `ci-gates parser-relationship-kit`,
+`scripts/verify/moved-file-refs.sh`, `ci-gates parser-relationship-kit`,
 `ci-gates telemetry-coverage`,
-`verify-exported-doc-comments.sh`,
-`verify-no-ephemeral-docs.sh`, and the Markdown and tooling line-cap ledger
+`scripts/verify/exported-doc-comments.sh`,
+`scripts/verify/no-ephemeral-docs.sh`, and the Markdown and tooling line-cap ledger
 checks all follow the merge ref's first parent. Local runs keep their existing
 base, and an explicit base override or variable still wins. The docker-publish
 lane selector diffs the PR head against its branch point (the merge base with
@@ -283,7 +283,7 @@ a blocking check with a seeded RED/GREEN self-test (#12129):
 | --- | --- | --- |
 | PR text passes the publish skill's shape check | the `shape` arm of `ci-gates pre-enqueue-check` | `cd go/tools && go test ./internal/devcmd/ci-gates/preenqueue/... -count=1` |
 | No closing keyword unless the issue should close | the `closing` arm of the same script | same |
-| Every new or changed exported Go identifier has a useful doc comment | registry gate `exported-doc-comments`: `scripts/verify-exported-doc-comments.sh` | `scripts/tests/test-exported-doc-comments.sh` |
+| Every new or changed exported Go identifier has a useful doc comment | registry gate `exported-doc-comments`: `scripts/verify/exported-doc-comments.sh` | `scripts/tests/test-exported-doc-comments.sh` |
 
 `exported-doc-comments` has two parts, both scoped to lines the branch added or
 changed. revive's `exported` rule (`go/.golangci-exported.yml`) runs through
@@ -308,15 +308,15 @@ closing-keyword rule.
 
 ## Moved-File Reference Guard
 
-`scripts/verify-moved-file-refs.sh` is run manually on branches that move or
+`scripts/verify/moved-file-refs.sh` is run manually on branches that move or
 delete Go or Markdown files (it is not currently wired into `specs/ci/gates.d/`
 or CI workflows). It fails a branch that moves or deletes a Go file and leaves a
 reference pointing at the path it vacated (matching both the full `go/...` path
 and the `go/`-stripped suffix):
 
 ```bash
-bash scripts/verify-moved-file-refs.sh              # attribute against origin/main
-bash scripts/verify-moved-file-refs.sh --base <ref> # attribute against <ref>
+bash scripts/verify/moved-file-refs.sh              # attribute against origin/main
+bash scripts/verify/moved-file-refs.sh --base <ref> # attribute against <ref>
 bash scripts/tests/test-verify-moved-file-refs.sh         # Go-path mirror cases
 bash scripts/tests/test-verify-moved-file-refs-md.sh      # Markdown-path mirror cases
 ```
@@ -359,7 +359,7 @@ path-only reference survives later line drift.
 A genuinely historical reference — a recorded command transcript, or a dated
 evidence note describing the tree as it stood at the time, where repointing
 would falsify the record rather than refresh it — goes in
-`scripts/moved-file-refs-allowlist.txt` as a `<referencing-file>:<vacated-path>`
+`scripts/baselines/moved-file-refs-allowlist.txt` as a `<referencing-file>:<vacated-path>`
 line with a comment saying why, and is pruned once the vacating change merges.
 An entry exempts one referencing file naming one vacated path; it does not
 exempt that path everywhere. `CHANGELOG.md` files, top-level `testdata/`,

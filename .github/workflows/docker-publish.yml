@@ -34,7 +34,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 # #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
 # bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
-# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/cgo-cflags.sh.
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/common/cgo-cflags.sh.
 env:
   CGO_CFLAGS: "-O2 -g -std=gnu17"
   CI_BUILDKIT_IMAGE: ghcr.io/eshu-hq/ci-mirror-buildkit@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
@@ -312,7 +312,7 @@ jobs:
         # HEALTHCHECK execs curl. Assert the verifier's REQUIRED_TOOLS
         # list against the rootfs this job just built rather than the
         # Dockerfile text.
-        run: bash scripts/verify-runtime-image-tools.sh /tmp/out1
+        run: bash scripts/verify/runtime-image-tools.sh /tmp/out1
       - name: Build image (second, no cache)
         if: ${{ env.LANE_APPLIES == 'true' }}
         run: |

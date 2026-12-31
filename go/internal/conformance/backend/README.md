@@ -11,7 +11,7 @@ flowchart LR
     Parser["ParseMatrix + Matrix.Validate"]
     DefaultTests["default Go tests"]
     Corpora["DefaultReadCorpus + DefaultWriteCorpus"]
-    LiveScript["scripts/verify_backend_conformance_live.sh"]
+    LiveScript["scripts/verify/backend-conformance-live.sh"]
     Bolt["Neo4j Bolt backend"]
     Report["case results"]
 
@@ -38,7 +38,7 @@ The package keeps two contracts together:
   adapters, including atomic grouped writes and transaction-visibility cases
 
 Default Go tests validate the matrix and harness without starting Neo4j.
-`scripts/verify_backend_conformance_live.sh` turns on the opt-in live test and
+`scripts/verify/backend-conformance-live.sh` turns on the opt-in live test and
 runs the corpora against a real Neo4j Bolt endpoint.
 
 The live write corpus includes the source-local shape that matters for canonical

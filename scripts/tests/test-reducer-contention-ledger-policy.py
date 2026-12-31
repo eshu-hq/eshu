@@ -66,7 +66,7 @@ class LedgerPolicyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "ledger.yaml"
             env = {**os.environ, "REPO_ROOT": str(ROOT), "LEDGER_PATH": str(path)}
-            script = ROOT / "scripts/verify-live-tests-ledger.sh"
+            script = ROOT / "scripts/verify/live-tests-ledger.sh"
             path.write_text(text)
             result = subprocess.run([str(script)], env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -97,7 +97,7 @@ class LedgerPolicyTest(unittest.TestCase):
                 path.write_text(demoted_ledger(text, paths))
                 env = {**os.environ, "REPO_ROOT": str(ROOT), "LEDGER_PATH": str(path)}
                 result = subprocess.run(
-                    [str(ROOT / "scripts/verify-live-tests-ledger.sh")],
+                    [str(ROOT / "scripts/verify/live-tests-ledger.sh")],
                     env=env,
                     capture_output=True,
                     text=True,

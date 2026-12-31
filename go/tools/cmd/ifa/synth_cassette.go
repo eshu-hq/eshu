@@ -18,7 +18,7 @@ import (
 // "ifa synth-cassette"'s -projects/-resources defaults: a small, fast corpus
 // (4 scopes x 16 resources) suitable for a quick local check. Callers that
 // need genuinely varying worker concurrency (the Ifá P3 determinism matrix,
-// scripts/verify-ifa-determinism.sh) pass larger explicit values.
+// scripts/verify/ifa-determinism.sh) pass larger explicit values.
 const (
 	synthCassetteDefaultProjects  = 4
 	synthCassetteDefaultResources = 16

@@ -35,7 +35,7 @@ func validateNeo4jLockstep(tierRef, gateRef, composeRef string) error {
 	named := []struct {
 		label, ref string
 	}{
-		{"replay tier scripts/verify-replay-tier.sh", tierRef},
+		{"replay tier scripts/verify/replay-tier.sh", tierRef},
 		{".github/workflows/golden-corpus-gate.yml", gateRef},
 		{"compose/docker-compose.neo4j.yml default", composeRef},
 	}
@@ -83,8 +83,8 @@ func unwrapComposeNeo4jDefault(rawImage string) (string, error) {
 func TestNeo4jReplayTierMatchesComposeAndGoldenCorpusGate(t *testing.T) {
 	t.Parallel()
 
-	tierScript := readRepositoryFile(t, "../../../..", "scripts/verify-replay-tier.sh")
-	tierRef, err := extractNeo4jPin("scripts/verify-replay-tier.sh", tierScript, tierNeo4jImagePattern)
+	tierScript := readRepositoryFile(t, "../../../..", "scripts/verify/replay-tier.sh")
+	tierRef, err := extractNeo4jPin("scripts/verify/replay-tier.sh", tierScript, tierNeo4jImagePattern)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestNeo4jLockstepRejectsPerturbedPin(t *testing.T) {
 		})
 	}
 
-	tierDoc := readRepositoryFile(t, "../../../..", "scripts/verify-replay-tier.sh")
+	tierDoc := readRepositoryFile(t, "../../../..", "scripts/verify/replay-tier.sh")
 	gateDoc := readRepositoryFile(t, "../../../..", ".github/workflows/golden-corpus-gate.yml")
 	t.Run("real document parser mutants", func(t *testing.T) {
 		t.Parallel()

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # test-agent-hooks-fake-gate.sh - behavioural mirror for the fake running gate
-# in scripts/lib/agent-hooks-fake-gate.sh (#9098).
+# in scripts/lib/common/agent-hooks-fake-gate.sh (#9098).
 #
 # test-agent-hooks.sh and test-cursor-hooks.sh need a process that
 # `pgrep -x ci-gates` can see, because .claude/hooks/guard-live-gate.sh blocks
@@ -24,8 +24,8 @@ failed=0
 ok() { printf 'ok - %s\n' "$1"; passed=$((passed + 1)); }
 no() { printf 'FAIL - %s\n' "$1" >&2; failed=$((failed + 1)); }
 
-# shellcheck source=lib/agent-hooks-fake-gate.sh
-. "$repo_root/scripts/lib/agent-hooks-fake-gate.sh"
+# shellcheck source=scripts/lib/common/agent-hooks-fake-gate.sh
+. "$repo_root/scripts/lib/common/agent-hooks-fake-gate.sh"
 
 # pgrep_has PID succeeds when `pgrep -x ci-gates` lists exactly that pid.
 pgrep_has() {

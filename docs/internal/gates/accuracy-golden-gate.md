@@ -50,12 +50,12 @@ and see exactly which language or evidence kind moved.
 ## Running the gate
 
 ```bash
-scripts/verify_accuracy_golden_gate.sh
+scripts/verify/accuracy-golden-gate.sh
 # or directly:
 cd go/tools && go test ./internal/accuracygate -count=1
 ```
 
-The CI workflow runs `scripts/verify_accuracy_golden_gate.sh` as a dedicated
+The CI workflow runs `scripts/verify/accuracy-golden-gate.sh` as a dedicated
 step (`.github/workflows/test.yml`).
 
 ## Changing a floor

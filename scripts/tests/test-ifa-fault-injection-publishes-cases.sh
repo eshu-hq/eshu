@@ -20,7 +20,7 @@
 # sibling): this handler carries no in-handler readiness gate before its
 # fact load, so the kill cell takes the lock first with no wait to test.
 
-pub_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_publishes_cells.sh"
+pub_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-publishes-cells.sh"
 [[ -f "${pub_cells_lib}" ]] || fail "missing ${pub_cells_lib}"
 bash -n "${pub_cells_lib}" || fail "ifa_fault_injection_publishes_cells.sh has a syntax error"
 

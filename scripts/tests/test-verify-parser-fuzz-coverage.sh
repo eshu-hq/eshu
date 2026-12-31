@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-verify-parser-fuzz-coverage.sh - hermetic RED/GREEN mirror for
-# scripts/verify-parser-fuzz-coverage.sh (issue #12385). Builds throwaway
+# scripts/verify/parser-fuzz-coverage.sh (issue #12385). Builds throwaway
 # parser trees in a temp dir and asserts:
 #
 #   1. RED: a parser package absent from the baseline and without a Fuzz
@@ -23,7 +23,7 @@ set -euo pipefail
 export LC_ALL=C
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-parser-fuzz-coverage.sh"
+verifier="${repo_root}/scripts/verify/parser-fuzz-coverage.sh"
 
 failures=0
 fail() {
@@ -136,7 +136,7 @@ if ! cmp -s "${tree3}/regen-a.txt" "${tree3}/regen-b.txt"; then
 	fail "regeneration is not byte-for-byte idempotent"
 fi
 committed="$(mktemp "${TMPDIR:-/tmp}/parser-fuzz-committed.XXXXXX")"
-rg -v '^[[:space:]]*(#|$)' "${repo_root}/scripts/parser-fuzz-baseline.txt" | sort -u >"$committed" || true
+rg -v '^[[:space:]]*(#|$)' "${repo_root}/scripts/baselines/parser-fuzz-baseline.txt" | sort -u >"$committed" || true
 if ! cmp -s "$committed" "${tree3}/regen-a.txt"; then
 	fail "regenerated baseline drifts from the committed baseline"
 fi

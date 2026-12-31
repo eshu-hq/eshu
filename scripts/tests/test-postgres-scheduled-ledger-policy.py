@@ -43,7 +43,7 @@ class LedgerPolicyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             ledger = Path(directory) / "ledger.yaml"
             env = {**os.environ, "REPO_ROOT": str(ROOT), "LEDGER_PATH": str(ledger)}
-            script = ROOT / "scripts/verify-live-tests-ledger.sh"
+            script = ROOT / "scripts/verify/live-tests-ledger.sh"
             ledger.write_text(text)
             result = subprocess.run([str(script)], env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)

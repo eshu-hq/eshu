@@ -2,7 +2,7 @@
 """Readiness enrollment for ./internal/storage/postgres/security/alerts/retirement (generated, data only).
 
 Do not edit by hand; regenerate with
-`python3 scripts/generate-live-postgres-readiness.py`.
+`python3 scripts/generate/live-postgres-readiness.py`.
 """
 
 TABLE = {

@@ -4,7 +4,7 @@
 # inheritance_edges hand-derived pin (#5996). Sourced by
 # scripts/tests/test-ifa-family-registry-derived-pins-cases.sh, which owns the
 # hand-authored-literal rule, the totality diff, and the comparison against
-# scripts/lib/ifa_family_registry.sh -- read that file's header before touching
+# scripts/lib/ifa/family-registry.sh -- read that file's header before touching
 # this one. Every value below is HAND-TYPED literal text, derived by reading the
 # citations inline; it is never sourced, generated, or read back out of the
 # registry row.

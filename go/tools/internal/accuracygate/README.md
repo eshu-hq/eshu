@@ -70,7 +70,7 @@ history is how metrics are tracked over time.
 ```bash
 cd go/tools && go test ./internal/accuracygate -count=1
 # or the CI wrapper:
-scripts/verify_accuracy_golden_gate.sh
+scripts/verify/accuracy-golden-gate.sh
 ```
 
 The gate runs as a static-fixture Go test (no live services), so it is part of

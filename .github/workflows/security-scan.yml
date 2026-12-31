@@ -31,7 +31,7 @@ permissions:
 
 # #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
 # bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
-# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/cgo-cflags.sh.
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/common/cgo-cflags.sh.
 env:
   CGO_CFLAGS: "-O2 -g -std=gnu17"
 
@@ -87,14 +87,14 @@ jobs:
               - 'go/**'
               - '.github/workflows/security-scan.yml'
               - 'scripts/dev/precommit-go.sh'
-              - 'scripts/lib/go-toolchain.sh'
-              - 'scripts/lib/precommit-go-filecap.sh'
-              - 'scripts/lib/cgo-cflags.sh'
-              - 'scripts/lib/precommit-go-gosec.sh'
-              - 'scripts/lib/precommit-go-govulncheck.sh'
-              - 'scripts/lib/gosec-json-to-sarif.py'
+              - 'scripts/lib/common/go-toolchain.sh'
+              - 'scripts/lib/common/precommit-go-filecap.sh'
+              - 'scripts/lib/common/cgo-cflags.sh'
+              - 'scripts/lib/common/precommit-go-gosec.sh'
+              - 'scripts/lib/common/precommit-go-govulncheck.sh'
+              - 'scripts/lib/common/gosec-json-to-sarif.py'
               - 'scripts/tests/test-gosec-json-to-sarif.py'
-              - 'scripts/lib/ci-gates-resolved-fixtures.sh'
+              - 'scripts/lib/common/ci-gates-resolved-fixtures.sh'
               - 'scripts/tests/test-precommit-go-gosec.sh'
               - 'scripts/tests/test-precommit-go-toolchain-isolation.sh'
               - 'scripts/ci/go-mod-download-retry.sh'
@@ -126,11 +126,11 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-      - name: Read trivy skip-dirs from scripts/lib/trivy-skip-dirs.sh
+      - name: Read trivy skip-dirs from scripts/lib/common/trivy-skip-dirs.sh
         id: skipdirs
         shell: bash
         run: |
-          source scripts/lib/trivy-skip-dirs.sh
+          source scripts/lib/common/trivy-skip-dirs.sh
           dirs="$(trivy_skip_dirs_csv .)"
           echo "dirs=${dirs}" >> "${GITHUB_OUTPUT}"
       - name: Run Trivy filesystem scan (vuln + secret + config)

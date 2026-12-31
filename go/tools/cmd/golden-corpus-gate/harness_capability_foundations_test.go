@@ -13,7 +13,7 @@ import (
 func TestGoldenHarnessIntegratesCapabilityFoundationsInOrder(t *testing.T) {
 	t.Parallel()
 
-	scriptPath := filepath.Join("..", "..", "..", "..", "scripts", "verify-golden-corpus-gate.sh")
+	scriptPath := filepath.Join("..", "..", "..", "..", "scripts", "verify", "golden-corpus-gate.sh")
 	body, err := os.ReadFile(scriptPath)
 	if err != nil {
 		t.Fatalf("read %s: %v", scriptPath, err)
@@ -69,14 +69,14 @@ func TestGoldenHarnessRuntimeSnapshotTransformsCompose(t *testing.T) {
 	t.Parallel()
 
 	root := filepath.Join("..", "..", "..", "..")
-	suppressionBody, err := os.ReadFile(filepath.Join(root, "scripts", "lib", "golden-corpus-vulnerability-suppression.sh"))
+	suppressionBody, err := os.ReadFile(filepath.Join(root, "scripts", "lib", "golden", "corpus-vulnerability-suppression.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(suppressionBody), `local input_snapshot="$1"`) {
 		t.Fatal("suppression runtime transform must consume the caller's input snapshot")
 	}
-	metricsBody, err := os.ReadFile(filepath.Join(root, "scripts", "lib", "golden-corpus-metrics-source.sh"))
+	metricsBody, err := os.ReadFile(filepath.Join(root, "scripts", "lib", "golden", "corpus-metrics-source.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestGoldenHarnessRuntimeSnapshotTransformsCompose(t *testing.T) {
 			t.Errorf("metrics source helper missing %q", want)
 		}
 	}
-	scriptBody, err := os.ReadFile(filepath.Join(root, "scripts", "verify-golden-corpus-gate.sh"))
+	scriptBody, err := os.ReadFile(filepath.Join(root, "scripts", "verify", "golden-corpus-gate.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -59,7 +59,7 @@ Focused proof on this branch, with exit codes captured directly:
 
 Re-proved on the rebased head, after the merge with #6149 took the fault
 matrix from 15 cells to 18 and moved both gates onto
-`scripts/lib/ifa_family_fixtures.sh`. Exit codes captured directly:
+`scripts/lib/ifa/family-fixtures.sh`. Exit codes captured directly:
 
 - `go test ./cmd/ifa ./internal/ifa ./internal/reducer ./internal/collector ./internal/storage/cypher -count=1`
   — exit 0 (`cmd/ifa 3.747s`, `ifa 10.936s`, `reducer 7.689s`,
@@ -109,8 +109,8 @@ Both live gates were re-run after the rebase onto `a013fc6f9` and both passed:
 | Field | Value |
 | --- | --- |
 | Reviewed head | `c9cf0d544d4a432916d54593ebfc4e7ce5dc3bda` |
-| `scripts/verify-ifa-determinism.sh` | exit 0 |
-| `scripts/verify-ifa-fault-injection.sh` | exit 0 |
+| `scripts/verify/ifa-determinism.sh` | exit 0 |
+| `scripts/verify/ifa-fault-injection.sh` | exit 0 |
 | Run window | 2026-08-17T15:39:39Z → 2026-08-17T15:55:43Z |
 | Fault matrix cells | 18, verified two ways: the dispatch list at this head, and the run's own cell headers |
 | Determinism gate cells | 3 |
@@ -137,8 +137,8 @@ is source, not prose:
 - `go/internal/storage/cypher/retry/executor.go` —
   `isNornicDBRelationshipCreateMissingEndpoint`, folded into the existing
   relationship-snapshot guard.
-- `scripts/lib/ifa_fault_injection_common.sh` and
-  `scripts/lib/ifa_fault_injection_cells.sh` — the restart cell's bounded
+- `scripts/lib/ifa/fault-injection-common.sh` and
+  `scripts/lib/ifa/fault-injection-cells.sh` — the restart cell's bounded
   outage and its `ifa_fault_assert_retried_above` non-vacuity assertion. Cell
   bodies are gate input by definition.
 

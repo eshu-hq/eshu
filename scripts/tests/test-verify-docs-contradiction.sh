@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 #
 # test-verify-docs-contradiction.sh - hermetic tests for
-# scripts/verify-docs-contradiction.sh, the advisory gate that flags a
+# scripts/verify/docs-contradiction.sh, the advisory gate that flags a
 # docs/public page self-contradicting about the same fact (#5340).
 #
 # Cases 1-6 build a scratch docs/public tree under mktemp and point the
 # verifier at it via ESHU_DOCS_CONTRADICTION_REPO_ROOT (docs_root +
 # generated-doc-check root) so a real-tree run never touches the committed
 # baseline. Case 7 runs against the actual repo tree to prove the committed
-# scripts/docs-contradiction-baseline.txt is sufficient. Case 8 proves the
+# scripts/baselines/docs-contradiction-baseline.txt is sufficient. Case 8 proves the
 # committed baseline is not stale (byte-identical to a fresh regeneration).
 # Case 9 is the RED->GREEN proof: it reverts the two #5340 doc fixes one at a
 # time against the REAL repo tree, shows the gate would have caught each
@@ -18,7 +18,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-docs-contradiction.sh"
+verifier="${repo_root}/scripts/verify/docs-contradiction.sh"
 
 command -v rg >/dev/null 2>&1 || {
   echo "test-verify-docs-contradiction: rg is required" >&2
@@ -117,7 +117,7 @@ test_shared_anchor_contradiction_flagged() {
     '' \
     'Known limitation: widget batch resolution is not yet implemented for' \
     'dynamic paths.'
-  ESHU_DOCS_CONTRADICTION_BASELINE_PATH="${root}/scripts/docs-contradiction-baseline.txt" \
+  ESHU_DOCS_CONTRADICTION_BASELINE_PATH="${root}/scripts/baselines/docs-contradiction-baseline.txt" \
     run_verifier "${root}" "${out}" || true
   assert_contains "polarity:widget-batch-resolution" "${out}" \
     "case1: shared n-gram anchor contradiction is flagged"
@@ -138,7 +138,7 @@ test_different_subjects_not_flagged() {
     '`FooWidget::route()` is implemented for literal paths (widgets supported).' \
     '' \
     '`BarGadget::route()` value expansion is not yet implemented for gadgets.'
-  ESHU_DOCS_CONTRADICTION_BASELINE_PATH="${root}/scripts/docs-contradiction-baseline.txt" \
+  ESHU_DOCS_CONTRADICTION_BASELINE_PATH="${root}/scripts/baselines/docs-contradiction-baseline.txt" \
     run_verifier "${root}" "${out}" || true
   assert_not_contains "polarity:" "${out}" \
     "case2: different subjects (no shared anchor) is NOT flagged"
@@ -156,7 +156,7 @@ test_laravel_row_not_flagged() {
     '# Example' \
     '' \
     '`Route::group()` prefix concatenation is implemented for literal `'"'"'prefix'"'"'` array keys (nested groups supported). `Route::resource()` expansion and non-literal group prefixes are deferred.'
-  ESHU_DOCS_CONTRADICTION_BASELINE_PATH="${root}/scripts/docs-contradiction-baseline.txt" \
+  ESHU_DOCS_CONTRADICTION_BASELINE_PATH="${root}/scripts/baselines/docs-contradiction-baseline.txt" \
     run_verifier "${root}" "${out}" || true
   assert_not_contains "polarity:" "${out}" \
     "case2b: verbatim Laravel-row shape (implemented + deferred) is NOT flagged"
@@ -175,7 +175,7 @@ test_duplicate_table_row_flagged() {
     '| Kubernetes live | No hosted collector runtime or charted workload. |' \
     '| Something else | Fine. |' \
     '| Kubernetes live | Foundation plus chart exists. |'
-  ESHU_DOCS_CONTRADICTION_BASELINE_PATH="${root}/scripts/docs-contradiction-baseline.txt" \
+  ESHU_DOCS_CONTRADICTION_BASELINE_PATH="${root}/scripts/baselines/docs-contradiction-baseline.txt" \
     run_verifier "${root}" "${out}" || true
   assert_contains "duplicate-row:kubernetes-live" "${out}" \
     "case3: duplicate table-row key is flagged"
@@ -198,7 +198,7 @@ test_same_label_different_tables_not_flagged() {
     '| Name | Val |' \
     '| --- | --- |' \
     '| Foo | 2 |'
-  ESHU_DOCS_CONTRADICTION_BASELINE_PATH="${root}/scripts/docs-contradiction-baseline.txt" \
+  ESHU_DOCS_CONTRADICTION_BASELINE_PATH="${root}/scripts/baselines/docs-contradiction-baseline.txt" \
     run_verifier "${root}" "${out}" || true
   assert_not_contains "duplicate-row:" "${out}" \
     "case4: same label in two different table blocks is NOT flagged"
@@ -217,9 +217,9 @@ test_baselined_finding_passes() {
     '' \
     'Known limitation: widget batch resolution is not yet implemented for' \
     'dynamic paths.'
-  mkdir -p "${root}/scripts"
+  mkdir -p "${root}/scripts/baselines"
   printf '# baseline\nreference/example.md polarity:widget-batch-resolution\n' \
-    >"${root}/scripts/docs-contradiction-baseline.txt"
+    >"${root}/scripts/baselines/docs-contradiction-baseline.txt"
   run_verifier "${root}" "${out}"
   local rc=$?
   if [[ "${rc}" -eq 0 ]]; then
@@ -249,7 +249,7 @@ test_generated_doc_skipped() {
     '| --- | --- |' \
     '| Kubernetes live | A. |' \
     '| Kubernetes live | B. |'
-  ESHU_DOCS_CONTRADICTION_BASELINE_PATH="${root}/scripts/docs-contradiction-baseline.txt" \
+  ESHU_DOCS_CONTRADICTION_BASELINE_PATH="${root}/scripts/baselines/docs-contradiction-baseline.txt" \
     run_verifier "${root}" "${out}" || true
   assert_not_contains "generated.md" "${out}" "case6: generated doc is skipped entirely"
   assert_contains "OK:" "${out}" "case6: exits with an OK summary"
@@ -276,7 +276,7 @@ test_real_baseline_matches_fresh_regeneration() {
   local out="${tmp_root}/case8.out"
   ESHU_DOCS_CONTRADICTION_BASELINE_PATH="${regenerated}" "${BASH:-bash}" "${verifier}" -update \
     >"${out}" 2>&1
-  local committed="${repo_root}/scripts/docs-contradiction-baseline.txt"
+  local committed="${repo_root}/scripts/baselines/docs-contradiction-baseline.txt"
   if [[ -f "${committed}" ]] && cmp -s "${regenerated}" "${committed}"; then
     record_pass "case8: committed baseline matches a fresh regeneration"
   else
@@ -438,8 +438,8 @@ test_not_supported_red_green() {
     -e 's|if (n ~ / supported / \&\& n !~ / not supported / \&\& n !~ / not yet supported /) return 1|if (n ~ / supported /) return 1|' \
     -e '/if (n ~ \/ not supported \/) return 1/d' \
     -e '/if (n ~ \/ not yet supported \/) return 1/d' \
-    "${repo_root}/scripts/lib/docs-contradiction-checks.awk" >"${old_lib}"
-  if cmp -s "${old_lib}" "${repo_root}/scripts/lib/docs-contradiction-checks.awk"; then
+    "${repo_root}/scripts/lib/common/docs-contradiction-checks.awk" >"${old_lib}"
+  if cmp -s "${old_lib}" "${repo_root}/scripts/lib/common/docs-contradiction-checks.awk"; then
     record_fail "case10: could not synthesize the pre-fix checker library (sed anchors moved)"
   else
     record_pass "case10: synthesized a distinct pre-fix checker library for the RED proof"
@@ -464,9 +464,9 @@ test_internal_docs_contradiction_checked() {
   fi
   assert_contains "internal/gates/example.md polarity:widget-batch-resolution" "${out}" \
     "case11: failure names internal/ page"
-  mkdir -p "${root}/scripts"
+  mkdir -p "${root}/scripts/baselines"
   printf 'internal/gates/example.md polarity:widget-batch-resolution\n' \
-    >"${root}/scripts/docs-contradiction-baseline.txt"
+    >"${root}/scripts/baselines/docs-contradiction-baseline.txt"
   if DOCS_CONTRADICTION_ENFORCE=true run_verifier "${root}" "${out}"; then
     assert_contains "OK:" "${out}" "case11: baselined docs/internal finding passes"
   else

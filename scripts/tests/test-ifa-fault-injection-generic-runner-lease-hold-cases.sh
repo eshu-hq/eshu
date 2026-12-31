@@ -20,7 +20,7 @@ run_ifa_fault_injection_generic_runner_lease_hold_cases() {
 }
 
 test_ifa_runner_lease_hold_generic_dispatch_rejects_runner_stage() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_cells.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-cells.sh
 	source "${generic_cells_lib}"
 	local FAULT_COMPOSE_PROJECT=test-project use_compose=0
 	local ESHU_POSTGRES_DSN=test-dsn compose_file=test-compose.yml
@@ -35,11 +35,11 @@ test_ifa_runner_lease_hold_generic_dispatch_rejects_runner_stage() (
 )
 
 test_ifa_runner_lease_hold_rejects_bad_identifiers_before_sql() (
-	# shellcheck source=scripts/lib/ifa_determinism_common.sh
+	# shellcheck source=scripts/lib/ifa/determinism-common.sh
 	source "${det_lib}"
-	# shellcheck source=scripts/lib/ifa_fault_injection_common.sh
+	# shellcheck source=scripts/lib/ifa/fault-injection-common.sh
 	source "${fault_lib}"
-	# shellcheck source=scripts/lib/ifa_fault_generic_runner_wait.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-runner-wait.sh
 	source "${generic_runner_wait_lib}"
 	local use_compose=0 FAULT_COMPOSE_PROJECT=test-project ESHU_POSTGRES_DSN=test-dsn
 	local compose_file=test-compose.yml log_dir bg_pids=() rc=0 output
@@ -66,11 +66,11 @@ test_ifa_runner_lease_hold_rejects_bad_identifiers_before_sql() (
 )
 
 test_ifa_runner_lease_hold_starts_exact_transaction_lock_and_tracks_client() (
-	# shellcheck source=scripts/lib/ifa_determinism_common.sh
+	# shellcheck source=scripts/lib/ifa/determinism-common.sh
 	source "${det_lib}"
-	# shellcheck source=scripts/lib/ifa_fault_injection_common.sh
+	# shellcheck source=scripts/lib/ifa/fault-injection-common.sh
 	source "${fault_lib}"
-	# shellcheck source=scripts/lib/ifa_fault_generic_runner_wait.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-runner-wait.sh
 	source "${generic_runner_wait_lib}"
 	local use_compose=0 FAULT_COMPOSE_PROJECT=test-project ESHU_POSTGRES_DSN=test-dsn
 	local compose_file=test-compose.yml log_dir query_log client_log bg_pids=() holder_pid=""
@@ -121,11 +121,11 @@ test_ifa_runner_lease_hold_starts_exact_transaction_lock_and_tracks_client() (
 )
 
 test_ifa_runner_lease_hold_failed_confirmation_cleans_up() (
-	# shellcheck source=scripts/lib/ifa_determinism_common.sh
+	# shellcheck source=scripts/lib/ifa/determinism-common.sh
 	source "${det_lib}"
-	# shellcheck source=scripts/lib/ifa_fault_injection_common.sh
+	# shellcheck source=scripts/lib/ifa/fault-injection-common.sh
 	source "${fault_lib}"
-	# shellcheck source=scripts/lib/ifa_fault_generic_runner_wait.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-runner-wait.sh
 	source "${generic_runner_wait_lib}"
 	local use_compose=0 FAULT_COMPOSE_PROJECT=test-project ESHU_POSTGRES_DSN=test-dsn
 	local compose_file=test-compose.yml log_dir bg_pids=() holder_pid="" rc=0
@@ -150,11 +150,11 @@ test_ifa_runner_lease_hold_failed_confirmation_cleans_up() (
 )
 
 test_ifa_runner_lease_hold_release_requires_post_kill_waiter() (
-	# shellcheck source=scripts/lib/ifa_determinism_common.sh
+	# shellcheck source=scripts/lib/ifa/determinism-common.sh
 	source "${det_lib}"
-	# shellcheck source=scripts/lib/ifa_fault_injection_common.sh
+	# shellcheck source=scripts/lib/ifa/fault-injection-common.sh
 	source "${fault_lib}"
-	# shellcheck source=scripts/lib/ifa_fault_generic_runner_wait.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-runner-wait.sh
 	source "${generic_runner_wait_lib}"
 	local use_compose=0 FAULT_COMPOSE_PROJECT=test-project ESHU_POSTGRES_DSN=test-dsn
 	local compose_file=test-compose.yml log_dir events output_file bg_pids=() holder_pid="" rc=0 output
@@ -186,11 +186,11 @@ test_ifa_runner_lease_hold_release_requires_post_kill_waiter() (
 )
 
 test_ifa_runner_lease_hold_release_query_failure_cleans_up() (
-	# shellcheck source=scripts/lib/ifa_determinism_common.sh
+	# shellcheck source=scripts/lib/ifa/determinism-common.sh
 	source "${det_lib}"
-	# shellcheck source=scripts/lib/ifa_fault_injection_common.sh
+	# shellcheck source=scripts/lib/ifa/fault-injection-common.sh
 	source "${fault_lib}"
-	# shellcheck source=scripts/lib/ifa_fault_generic_runner_wait.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-runner-wait.sh
 	source "${generic_runner_wait_lib}"
 	local use_compose=0 FAULT_COMPOSE_PROJECT=test-project ESHU_POSTGRES_DSN=test-dsn
 	local compose_file=test-compose.yml log_dir events output_file bg_pids=() holder_pid="" rc=0 output
@@ -228,11 +228,11 @@ test_ifa_runner_lease_hold_release_query_failure_cleans_up() (
 )
 
 test_ifa_runner_lease_hold_release_orders_terminate_join_then_waiter_drain() (
-	# shellcheck source=scripts/lib/ifa_determinism_common.sh
+	# shellcheck source=scripts/lib/ifa/determinism-common.sh
 	source "${det_lib}"
-	# shellcheck source=scripts/lib/ifa_fault_injection_common.sh
+	# shellcheck source=scripts/lib/ifa/fault-injection-common.sh
 	source "${fault_lib}"
-	# shellcheck source=scripts/lib/ifa_fault_generic_runner_wait.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-runner-wait.sh
 	source "${generic_runner_wait_lib}"
 	local use_compose=0 FAULT_COMPOSE_PROJECT=test-project ESHU_POSTGRES_DSN=test-dsn
 	local compose_file=test-compose.yml log_dir events drain_count_file drain_query_log bg_pids=() holder_pid=""
@@ -280,11 +280,11 @@ test_ifa_runner_lease_hold_release_orders_terminate_join_then_waiter_drain() (
 )
 
 test_ifa_runner_lease_hold_release_timeout_still_untracks_client() (
-	# shellcheck source=scripts/lib/ifa_determinism_common.sh
+	# shellcheck source=scripts/lib/ifa/determinism-common.sh
 	source "${det_lib}"
-	# shellcheck source=scripts/lib/ifa_fault_injection_common.sh
+	# shellcheck source=scripts/lib/ifa/fault-injection-common.sh
 	source "${fault_lib}"
-	# shellcheck source=scripts/lib/ifa_fault_generic_runner_wait.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-runner-wait.sh
 	source "${generic_runner_wait_lib}"
 	local use_compose=0 FAULT_COMPOSE_PROJECT=test-project ESHU_POSTGRES_DSN=test-dsn
 	local compose_file=test-compose.yml log_dir output_file bg_pids=() holder_pid="" rc=0 output
@@ -315,7 +315,7 @@ test_ifa_runner_lease_hold_release_timeout_still_untracks_client() (
 )
 
 test_ifa_runner_lease_hold_negative_control_requires_holder_without_waiter() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_runner_wait.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-runner-wait.sh
 	source "${generic_runner_wait_lib}"
 	local sample query rc=0 output
 	ifa_det_pg() { query="$4"; printf '%s\n' "${sample}"; }
@@ -355,7 +355,7 @@ test_ifa_runner_lease_hold_negative_control_requires_holder_without_waiter() (
 )
 
 test_ifa_runner_lease_hold_wait_requires_pending_and_exact_waiter() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_runner_wait.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-runner-wait.sh
 	source "${generic_runner_wait_lib}"
 	local sample rc output
 	sleep() { :; }
@@ -374,7 +374,7 @@ test_ifa_runner_lease_hold_wait_requires_pending_and_exact_waiter() (
 )
 
 test_ifa_runner_lease_hold_wait_uses_fresh_sql_samples() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_runner_wait.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-runner-wait.sh
 	source "${generic_runner_wait_lib}"
 	local tmp_dir count_file rc=0 output calls
 	tmp_dir="$(mktemp -d)"; count_file="${tmp_dir}/calls"
@@ -395,7 +395,7 @@ test_ifa_runner_lease_hold_wait_uses_fresh_sql_samples() (
 )
 
 test_ifa_runner_lease_hold_query_failure_is_unknown() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_runner_wait.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-runner-wait.sh
 	source "${generic_runner_wait_lib}"
 	local rc=0 output
 	ifa_det_pg() { return 9; }
@@ -406,8 +406,8 @@ test_ifa_runner_lease_hold_query_failure_is_unknown() (
 )
 
 test_ifa_symbol_runtime_control_query_failure_is_unknown() (
-	# shellcheck source=scripts/lib/ifa_fault_injection_symbol_runtime_cells.sh
-	source "${repo_root}/scripts/lib/ifa_fault_injection_symbol_runtime_cells.sh"
+	# shellcheck source=scripts/lib/ifa/fault-injection-symbol-runtime-cells.sh
+	source "${repo_root}/scripts/lib/ifa/fault-injection-symbol-runtime-cells.sh"
 	local use_compose=0 FAULT_COMPOSE_PROJECT=test-project ESHU_POSTGRES_DSN=test-dsn
 	local compose_file=test-compose.yml rc=0 output
 	set +o pipefail

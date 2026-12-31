@@ -60,8 +60,8 @@ is self-tested independently of any running stack:
 scripts/tests/test-verify-remote-e2e-component-extension.sh
 
 # Verify a recorded proof run (artifacts captured from a stack):
-scripts/verify-remote-e2e-component-extension.sh --artifacts <run-dir>
-scripts/verify-remote-e2e-component-extension.sh --list   # show the checks
+scripts/verify/remote-e2e-component-extension.sh --artifacts <run-dir>
+scripts/verify/remote-e2e-component-extension.sh --list   # show the checks
 ```
 
 To run the proof against a live stack, layer the component-extension overlay on
@@ -81,7 +81,7 @@ docker compose \
   up -d --build
 
 # Capture runtime truth into normalized artifacts and verify them:
-scripts/run-remote-e2e-component-extension.sh --artifacts <run-dir>
+scripts/run/remote-e2e-component-extension.sh --artifacts <run-dir>
 ```
 
 `run-remote-e2e-component-extension.sh` reads the component CLI trust readback,
@@ -127,8 +127,8 @@ adapter proof closes that gap with a standalone, minimal reference image
 base) and a live verifier:
 
 ```bash
-scripts/verify-oci-scorecard-adapter.sh           # build, push, resolve digest, run isolated
-scripts/verify-oci-scorecard-adapter.sh --list    # show the checks
+scripts/verify/oci-scorecard-adapter.sh           # build, push, resolve digest, run isolated
+scripts/verify/oci-scorecard-adapter.sh --list    # show the checks
 ```
 
 The verifier builds the image, pushes it to a registry (a throwaway local
@@ -165,7 +165,7 @@ commits `dev.eshu.examples.scorecard.*` facts through `collector.ClaimedService`
 scripts/tests/test-verify-remote-e2e-component-extension-oci.sh
 
 # Full live run: registry + build/push + digest + Compose up + capture + verify:
-scripts/run-remote-e2e-component-extension-oci.sh --artifacts <run-dir>
+scripts/run/remote-e2e-component-extension-oci.sh --artifacts <run-dir>
 ```
 
 `run-remote-e2e-component-extension-oci.sh` stands up a dedicated local
@@ -185,7 +185,7 @@ the standalone verifier.
 The driver captures the shared `inventory.json`, `workflow-items.json`,
 `facts.json`, and `provenance.json` artifacts, then adds `provenance-oci.json`
 recording `adapter: oci` and the digest-pinned `oci_image`. The OCI verifier
-(`scripts/verify-remote-e2e-component-extension-oci.sh`) runs every shared check
+(`scripts/verify/remote-e2e-component-extension-oci.sh`) runs every shared check
 plus: `adapter` is `oci`, `oci_image` is digest-pinned (`repo@sha256:<64 hex>`),
 the run provenance fields are present, and the redaction canary holds over the
 OCI provenance. Scorecard facts remain source evidence only — the proof asserts

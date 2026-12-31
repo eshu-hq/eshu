@@ -42,7 +42,7 @@ mdcap_check_workflow_job() {
 		/^[[:space:]]+(run:[[:space:]]+)?(bash[[:space:]]+)?scripts\/tests\/test-verify-markdown-line-cap\.sh[[:space:]]*$/ {
 			selftest=1
 		}
-		/^[[:space:]]+(run:[[:space:]]+)?(MARKDOWN_LINE_CAP_REQUIRE_BASE=1[[:space:]]+)?(bash[[:space:]]+)?scripts\/verify-markdown-line-cap\.sh[[:space:]]+--all[[:space:]]*$/ {
+		/^[[:space:]]+(run:[[:space:]]+)?(MARKDOWN_LINE_CAP_REQUIRE_BASE=1[[:space:]]+)?(bash[[:space:]]+)?scripts\/verify\/markdown-line-cap\.sh[[:space:]]+--all[[:space:]]*$/ {
 			scan=1
 		}
 		END {
@@ -72,7 +72,7 @@ jobs:
     steps:
       - run: |
           scripts/tests/test-verify-markdown-line-cap.sh
-          MARKDOWN_LINE_CAP_REQUIRE_BASE=1 scripts/verify-markdown-line-cap.sh --all
+          MARKDOWN_LINE_CAP_REQUIRE_BASE=1 scripts/verify/markdown-line-cap.sh --all
   next-job:
     if: false
     runs-on: ubuntu-latest
@@ -91,7 +91,7 @@ jobs:
       - name: Verify Markdown file cap
         run: |
           scripts/tests/test-verify-markdown-line-cap.sh
-          MARKDOWN_LINE_CAP_REQUIRE_BASE=1 scripts/verify-markdown-line-cap.sh --all
+          MARKDOWN_LINE_CAP_REQUIRE_BASE=1 scripts/verify/markdown-line-cap.sh --all
   next-job:
     if: false
 YAML

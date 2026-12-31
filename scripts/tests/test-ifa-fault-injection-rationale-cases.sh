@@ -5,7 +5,7 @@
 # the repository's 500-line cap.
 
 test_ifa_rationale_counts_fail_closed() (
-	# shellcheck source=scripts/lib/ifa_rationale_live.sh
+	# shellcheck source=scripts/lib/ifa/rationale-live.sh
 	source "${rationale_lib}"
 	local mode rc output
 
@@ -63,7 +63,7 @@ test_ifa_rationale_counts_fail_closed() (
 )
 
 test_ifa_rationale_delta_survivor_fails_closed() (
-	# shellcheck source=scripts/lib/ifa_rationale_live.sh
+	# shellcheck source=scripts/lib/ifa/rationale-live.sh
 	source "${rationale_lib}"
 	local scratch expected dump rc
 	scratch="$(mktemp -d -t ifa-rationale-survivor.XXXXXX)"
@@ -92,11 +92,11 @@ test_ifa_rationale_delta_survivor_fails_closed() (
 )
 
 test_ifa_rationale_delta_collateral_is_symmetric() (
-	# shellcheck source=scripts/lib/ifa_determinism_common.sh
+	# shellcheck source=scripts/lib/ifa/determinism-common.sh
 	source "${det_lib}"
-	# shellcheck source=scripts/lib/ifa_fault_injection_collateral_nodes.sh
+	# shellcheck source=scripts/lib/ifa/fault-injection-collateral-nodes.sh
 	source "${collateral_nodes_lib}"
-	# shellcheck source=scripts/lib/ifa_fault_injection_delivery_cells.sh
+	# shellcheck source=scripts/lib/ifa/fault-injection-delivery-cells.sh
 	source "${delivery_cells_lib}"
 	local scratch baseline changed hostile rc wrong_generation edge_count compare_baseline compare_changed
 	scratch="$(mktemp -d -t ifa-rationale-collateral.XXXXXX)"
@@ -237,7 +237,7 @@ test_ifa_rationale_delta_collateral_is_symmetric() (
 )
 
 test_ifa_killed_child_is_joined_and_untracked() (
-	# shellcheck source=scripts/lib/ifa_determinism_common.sh
+	# shellcheck source=scripts/lib/ifa/determinism-common.sh
 	source "${det_lib}"
 	local victim_pid survivor_pid unowned_pid exited_pid
 	sleep 30 &
@@ -281,7 +281,7 @@ test_ifa_killed_child_is_joined_and_untracked() (
 )
 
 test_ifa_stop_join_failures_preserve_ownership() (
-	# shellcheck source=scripts/lib/ifa_determinism_common.sh
+	# shellcheck source=scripts/lib/ifa/determinism-common.sh
 	source "${det_lib}"
 	local event_log rc
 	event_log="$(mktemp)"
@@ -350,8 +350,8 @@ run_ifa_rationale_live_static_cases() {
 	local needle
 
 	for needle in \
-		"scripts/lib/ifa_rationale_live.sh" \
-		"scripts/lib/ifa_fault_injection_rationale_cells.sh" \
+		"scripts/lib/ifa/rationale-live.sh" \
+		"scripts/lib/ifa/fault-injection-rationale-cells.sh" \
 		'testdata/cassettes/rationale/ifa-rationale-family.json' \
 		'testdata/cassettes/rationale/ifa-rationale-family-delta.json' \
 		'go/tools/internal/ifa/testdata/rationale/ifa-rationale-family-expected-edges.json' \
@@ -394,7 +394,7 @@ run_ifa_rationale_live_static_cases() {
 			|| fail "fault common library missing generalized shared-intent helper: ${needle}"
 	done
 	# code_calls' and rationale_edges' kill/graph-fault cells moved onto the
-	# generic, registry-driven dispatcher (scripts/lib/ifa_fault_generic_cells.sh)
+	# generic, registry-driven dispatcher (scripts/lib/ifa/fault-generic-cells.sh)
 	# instead of calling the generalized shared-intent-lock/fresh-domain-guard
 	# helpers directly. The anchored delegation and registry-binding proof for
 	# both families lives in scripts/tests/test-ifa-fault-injection-shard-cases.sh
@@ -402,7 +402,7 @@ run_ifa_rationale_live_static_cases() {
 	# own dispatch-anchor checks -- not duplicated here, extracted there to
 	# keep this file under the line cap without shortening either proof.
 
-	# Needles carry the ifa_fault_shard_run prefix (scripts/lib/ifa_fault_shard.sh):
+	# Needles carry the ifa_fault_shard_run prefix (scripts/lib/ifa/fault-shard.sh):
 	# every dispatch line routes through that wrapper for --shard skip support,
 	# and the check is strictly stronger for it -- an unwrapped cell would
 	# silently ignore --shard and run in every shard instead of just its own.
@@ -463,7 +463,7 @@ run_ifa_rationale_live_static_cases() {
 	# code_call_cells_lib and rationale_cells_lib dropped out of this list:
 	# their kill/join/untrack sequence moved into the generic dispatcher's
 	# shared skeleton (_ifa_generic_cell_killworker_body,
-	# scripts/lib/ifa_fault_generic_cells.sh) along with the rest of the
+	# scripts/lib/ifa/fault-generic-cells.sh) along with the rest of the
 	# kill-worker cell body, so generic_cells_lib stands in for both --
 	# checked once, not duplicated per family, since the join/untrack call
 	# itself is family-agnostic there.

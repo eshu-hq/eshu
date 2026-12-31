@@ -31,7 +31,7 @@ repo_root="$(cd "$here/../.." && pwd)"
 # below pins this list to the gate's trigger paths, so a future canon script
 # cannot slip past unscanned.
 canon_scripts=(
-  "scripts/verify-agent-canon.sh"
+  "scripts/verify/agent-canon.sh"
   "scripts/tests/test-verify-agent-hygiene.sh"
   "scripts/tests/test-private-identifier-cases.sh"
   "scripts/tests/test-private-identifier-path-cases.sh"
@@ -39,10 +39,10 @@ canon_scripts=(
   "scripts/tests/test-agent-canon-symlinks.sh"
   # The ci-gates doc generator is an agent-canon trigger (its committed
   # table is this gate's row), so the drift check requires it here too.
-  "scripts/generate-ci-gates-doc.sh"
+  "scripts/generate/ci-gates-doc.sh"
   "scripts/tests/test-agent-skill-census-cases.sh"
   "scripts/tests/test-agent-hooks.sh"
-  "scripts/lib/agent-hooks-fake-gate.sh"
+  "scripts/lib/common/agent-hooks-fake-gate.sh"
   "scripts/tests/test-agent-hooks-fake-gate.sh"
   "scripts/tests/test-agent-hooks-gate-process-cases.sh"
   "scripts/tests/test-agent-hooks-gate-contention-cases.sh"
@@ -75,7 +75,7 @@ canon_scripts=(
 # script belongs in NEITHER list until someone classifies it here, and the
 # drift check below fails until they do.
 canon_trigger_exceptions=(
-  "scripts/verify-no-ai-attribution.sh"
+  "scripts/verify/no-ai-attribution.sh"
 )
 
 # Prints every scripts/*.sh trigger path of the agent-canon gate entry in the

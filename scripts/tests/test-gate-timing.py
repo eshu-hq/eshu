@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/dev/gate-timing.py and scripts/lib/gate-timing.sh.
+"""Tests for scripts/dev/gate-timing.py and scripts/lib/common/gate-timing.sh.
 
 Covers the local run record (pre-push / pre-pr), its fail-open behavior, the
 cross-run summary, and the CI job aggregation. Nothing here needs the network:
@@ -17,7 +17,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOL = ROOT / "scripts/dev/gate-timing.py"
-LIB = ROOT / "scripts/lib/gate-timing.sh"
+LIB = ROOT / "scripts/lib/common/gate-timing.sh"
 
 
 def load_tool():

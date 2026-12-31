@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2025-2026 eshu-hq
 #
-# Seeded RED/GREEN proof for scripts/verify-go-mutation.sh (#12386).
+# Seeded RED/GREEN proof for scripts/verify/go-mutation.sh (#12386).
 # Builds a scratch Go module (module example.test/mutseed) with one
 # well-tested function (Add: the arith mutant is killed, GREEN) and one
 # tautologically tested predicate (Allowed: the cond mutant survives,
@@ -21,7 +21,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-go-mutation.sh"
+verifier="${repo_root}/scripts/verify/go-mutation.sh"
 
 export TMPDIR="${TMPDIR:-$HOME/.cache/eshu-goal-tmp}"
 mkdir -p "${TMPDIR}"

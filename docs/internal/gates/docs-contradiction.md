@@ -23,7 +23,7 @@ docs-catalog page types.
 Run the advisory gate locally:
 
 ```bash
-bash scripts/verify-docs-contradiction.sh
+bash scripts/verify/docs-contradiction.sh
 ```
 
 Run the mirror tests:
@@ -35,7 +35,7 @@ bash scripts/tests/test-verify-docs-contradiction.sh
 Turn the same checker into a blocking gate:
 
 ```bash
-DOCS_CONTRADICTION_ENFORCE=true bash scripts/verify-docs-contradiction.sh
+DOCS_CONTRADICTION_ENFORCE=true bash scripts/verify/docs-contradiction.sh
 ```
 
 ## Checked Pages
@@ -78,18 +78,18 @@ The full anchor-matching rationale, including the noise-reduction guards
 (stripping markdown link URLs, excluding numeric tokens, capping how common
 an anchor may be, and excluding a bare single-word backtick status value like
 `` `supported` ``), is documented in the header of
-`scripts/lib/docs-contradiction-checks.awk`.
+`scripts/lib/common/docs-contradiction-checks.awk`.
 
 ## Burn-Down Baseline
 
-`scripts/docs-contradiction-baseline.txt` lists pre-existing findings on pages
+`scripts/baselines/docs-contradiction-baseline.txt` lists pre-existing findings on pages
 this gate does not yet require someone to fix, mirroring
-`scripts/docs-refs-baseline.txt`. A finding not in the baseline fails the gate
+`scripts/baselines/docs-refs-baseline.txt`. A finding not in the baseline fails the gate
 under enforcement; a baselined finding is silent; a baselined page that gets
 fixed simply drops out of a future baseline regeneration. Regenerate with:
 
 ```bash
-bash scripts/verify-docs-contradiction.sh -update
+bash scripts/verify/docs-contradiction.sh -update
 ```
 
 ## Blocking Path

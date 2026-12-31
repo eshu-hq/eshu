@@ -3,7 +3,7 @@
 # Copyright (c) 2025-2026 eshu-hq
 #
 # Seeded RED/GREEN proof for internal/testutil reachability in
-# scripts/verify-go-deadcode.sh (#12627). Builds scratch Go modules with the
+# scripts/verify/go-deadcode.sh (#12627). Builds scratch Go modules with the
 # default package set (./cmd/... ./internal/devcmd/...) and runs the real
 # deadcode binary so the scoped internal/testutil pass is proven end to end:
 #   - internal/testutil helpers called only by internal/** tests (direct,
@@ -20,7 +20,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-go-deadcode.sh"
+verifier="${repo_root}/scripts/verify/go-deadcode.sh"
 
 pass=0
 fail=0

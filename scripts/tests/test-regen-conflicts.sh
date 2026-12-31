@@ -72,7 +72,7 @@ if "${helper}" --print-map >"${real_map}" 2>/dev/null; then
 		'scripts/lib/live_postgres_readiness_inventory_generated.py' \
 		'scripts/lib/live_postgres_readiness_inventory_gen_*.py' \
 		'scripts/lib/live_postgres_readiness_inventory_helpers.py' \
-		'scripts/lib/live_postgres_readiness_env.sh' \
+		'scripts/lib/common/live-postgres-readiness-env.sh' \
 		'.github/workflows/live-postgres.yml'; do
 		if ! awk -F"${tab}" '$1==p{found=1} END{exit !found}' p="${want_path}" "${real_map}"; then
 			missing=$((missing + 1))
@@ -90,7 +90,7 @@ fi
 
 # Case 4: the readiness keys match the drift script's GENERATED list, so the
 # registry copy cannot drift from the generator's own list silently.
-drift_script="${repo_root}/scripts/verify-live-postgres-readiness-drift.sh"
+drift_script="${repo_root}/scripts/verify/live-postgres-readiness-drift.sh"
 gen_list="${tmp_root}/generated.txt"
 sed -n '/^GENERATED=(/,/^)/p' "${drift_script}" | sed '1d;$d' | tr -d ' ' | LC_ALL=C sort >"${gen_list}"
 regen_list="${tmp_root}/regen-readiness.txt"

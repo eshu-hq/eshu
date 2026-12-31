@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-refresh-read-api-work-budgets.sh - test mirror for
-# scripts/refresh-read-api-work-budgets.sh. Runs without Docker, Postgres, or a
+# scripts/generate/refresh-read-api-work-budgets.sh. Runs without Docker, Postgres, or a
 # Go build: asserts the formulas on a fixture, byte-idempotency, input-order
 # independence, and the failure paths (malformed report, no reports, nothing to
 # derive the default row from).
@@ -8,7 +8,7 @@ set -euo pipefail
 export LC_ALL=C
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-script="${repo_root}/scripts/refresh-read-api-work-budgets.sh"
+script="${repo_root}/scripts/generate/refresh-read-api-work-budgets.sh"
 work="$(mktemp -d)"
 trap 'rm -rf "${work}"' EXIT
 
@@ -432,7 +432,7 @@ unused_hold="$(run_ratcheted --baseline "${work}/baseline.txt" --hold-blks 'GET 
 
 # Regression (#13632): multiline provenance + note + hold inputs must not pass
 # literal newlines via awk -v (rejected by POSIX/BSD awk with "newline in string").
-if rg -n -- '-v[[:space:]]+(prov|acc|hld)=' "${repo_root}/scripts/refresh-read-api-work-budgets.sh" >/dev/null; then
+if rg -n -- '-v[[:space:]]+(prov|acc|hld)=' "${repo_root}/scripts/generate/refresh-read-api-work-budgets.sh" >/dev/null; then
 	fail "refresh-read-api-work-budgets.sh must pass multiline prov/acc/hld via ENVIRON, not awk -v"
 fi
 multiline_path="${PATH}"

@@ -64,8 +64,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-08"
     kind: compose_e2e
-    source: scripts/run-remote-e2e-example.sh
-    command: "bash scripts/run-remote-e2e-example.sh; echo $?"
+    source: scripts/run/remote-e2e-example.sh
+    command: "bash scripts/run/remote-e2e-example.sh; echo $?"
     assertions:
       - "cap.example returns the expected result."
     b12_assertions:
@@ -93,7 +93,7 @@ proofs:
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			repoRoot := t.TempDir()
-			writeRemoteValidationTestSource(t, repoRoot, "scripts/run-remote-e2e-example.sh")
+			writeRemoteValidationTestSource(t, repoRoot, "scripts/run/remote-e2e-example.sh")
 			writeRemoteValidationProofFile(t, repoRoot, test.body)
 			matrix := matrixWithRemoteValidationRefs(matrixRefSpec{
 				capability: "cap.example",
@@ -112,15 +112,15 @@ func TestCheckRemoteValidationArtifactsAcceptsDeployedEvidence(t *testing.T) {
 	t.Parallel()
 
 	repoRoot := t.TempDir()
-	writeRemoteValidationTestSource(t, repoRoot, "scripts/run-remote-e2e-example.sh")
+	writeRemoteValidationTestSource(t, repoRoot, "scripts/run/remote-e2e-example.sh")
 	writeRemoteValidationProofFile(t, repoRoot, `schema_version: 1
 proofs:
   - slug: prod-example
     tier: deployed_services
     date: "2026-08-08"
     kind: compose_e2e
-    source: scripts/run-remote-e2e-example.sh
-    command: "bash scripts/run-remote-e2e-example.sh; echo $?"
+    source: scripts/run/remote-e2e-example.sh
+    command: "bash scripts/run/remote-e2e-example.sh; echo $?"
     exit_code: 0
     assertions:
       - "cap.example returns a non-empty exact result through the deployed API."
@@ -154,15 +154,15 @@ func TestCheckRemoteValidationArtifactsRequiresResolvableB12Assertion(t *testing
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			repoRoot := t.TempDir()
-			writeRemoteValidationTestSource(t, repoRoot, "scripts/run-remote-e2e-example.sh")
+			writeRemoteValidationTestSource(t, repoRoot, "scripts/run/remote-e2e-example.sh")
 			writeRemoteValidationProofFile(t, repoRoot, `schema_version: 1
 proofs:
   - slug: prod-example
     tier: deployed_services
     date: "2026-08-08"
     kind: compose_e2e
-    source: scripts/run-remote-e2e-example.sh
-    command: "bash scripts/run-remote-e2e-example.sh; echo $?"
+    source: scripts/run/remote-e2e-example.sh
+    command: "bash scripts/run/remote-e2e-example.sh; echo $?"
     exit_code: 0
     assertions:
       - "cap.example returns a non-empty exact result."
@@ -181,15 +181,15 @@ func TestCheckRemoteValidationArtifactsRejectsRefusalOnlyB12Proof(t *testing.T) 
 	t.Parallel()
 
 	repoRoot := t.TempDir()
-	writeRemoteValidationTestSource(t, repoRoot, "scripts/verify-golden-corpus-gate.sh")
+	writeRemoteValidationTestSource(t, repoRoot, "scripts/verify/golden-corpus-gate.sh")
 	writeRemoteValidationProofFile(t, repoRoot, `schema_version: 1
 proofs:
   - slug: prod-example
     tier: deployed_services
     date: "2026-08-08"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "bash scripts/verify-golden-corpus-gate.sh; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "bash scripts/verify/golden-corpus-gate.sh; echo $?"
     exit_code: 0
     assertions:
       - "cap.example returns a non-empty deployed result."
@@ -213,15 +213,15 @@ func TestCheckRemoteValidationArtifactsAllowsDedicatedDeployedProofWithDefaultSt
 	t.Parallel()
 
 	repoRoot := t.TempDir()
-	writeRemoteValidationTestSource(t, repoRoot, "scripts/run-remote-e2e-example.sh")
+	writeRemoteValidationTestSource(t, repoRoot, "scripts/run/remote-e2e-example.sh")
 	writeRemoteValidationProofFile(t, repoRoot, `schema_version: 1
 proofs:
   - slug: prod-example
     tier: deployed_services
     date: "2026-08-08"
     kind: compose_e2e
-    source: scripts/run-remote-e2e-example.sh
-    command: "bash scripts/run-remote-e2e-example.sh; echo $?"
+    source: scripts/run/remote-e2e-example.sh
+    command: "bash scripts/run/remote-e2e-example.sh; echo $?"
     exit_code: 0
     assertions:
       - "cap.example returned a non-empty response from its dedicated deployed stack."
@@ -244,15 +244,15 @@ func TestCheckRemoteValidationArtifactsRequiresEverySharedCapabilityAssertion(t 
 	t.Parallel()
 
 	repoRoot := t.TempDir()
-	writeRemoteValidationTestSource(t, repoRoot, "scripts/run-remote-e2e-shared.sh")
+	writeRemoteValidationTestSource(t, repoRoot, "scripts/run/remote-e2e-shared.sh")
 	writeRemoteValidationProofFile(t, repoRoot, `schema_version: 1
 proofs:
   - slug: prod-shared
     tier: deployed_services
     date: "2026-08-08"
     kind: compose_e2e
-    source: scripts/run-remote-e2e-shared.sh
-    command: "bash scripts/run-remote-e2e-shared.sh; echo $?"
+    source: scripts/run/remote-e2e-shared.sh
+    command: "bash scripts/run/remote-e2e-shared.sh; echo $?"
     exit_code: 0
     assertions:
       - "cap.one returns a deployed result."
@@ -272,14 +272,14 @@ func TestCheckRemoteValidationArtifactsRejectsCommandThatDoesNotRunComposeSource
 	t.Parallel()
 
 	repoRoot := t.TempDir()
-	writeRemoteValidationTestSource(t, repoRoot, "scripts/run-remote-e2e-example.sh")
+	writeRemoteValidationTestSource(t, repoRoot, "scripts/run/remote-e2e-example.sh")
 	writeRemoteValidationProofFile(t, repoRoot, `schema_version: 1
 proofs:
   - slug: prod-example
     tier: deployed_services
     date: "2026-08-08"
     kind: compose_e2e
-    source: scripts/run-remote-e2e-example.sh
+    source: scripts/run/remote-e2e-example.sh
     command: "true; echo $?"
     exit_code: 0
     assertions:
@@ -301,26 +301,26 @@ func TestCheckRemoteValidationArtifactsRejectsSpoofedOrMaskedDriverExit(t *testi
 		name    string
 		command string
 	}{
-		{name: "echo only", command: "echo scripts/run-remote-e2e-example.sh; echo $?"},
-		{name: "semicolon masking", command: "bash scripts/run-remote-e2e-example.sh; true; echo $?"},
-		{name: "and masking", command: "bash scripts/run-remote-e2e-example.sh && true; echo $?"},
-		{name: "or masking", command: "bash scripts/run-remote-e2e-example.sh || true; echo $?"},
-		{name: "pipeline masking", command: "bash scripts/run-remote-e2e-example.sh | tee /tmp/proof.log; echo $?"},
-		{name: "comment masks capture", command: "bash scripts/run-remote-e2e-example.sh # proof; echo $?"},
+		{name: "echo only", command: "echo scripts/run/remote-e2e-example.sh; echo $?"},
+		{name: "semicolon masking", command: "bash scripts/run/remote-e2e-example.sh; true; echo $?"},
+		{name: "and masking", command: "bash scripts/run/remote-e2e-example.sh && true; echo $?"},
+		{name: "or masking", command: "bash scripts/run/remote-e2e-example.sh || true; echo $?"},
+		{name: "pipeline masking", command: "bash scripts/run/remote-e2e-example.sh | tee /tmp/proof.log; echo $?"},
+		{name: "comment masks capture", command: "bash scripts/run/remote-e2e-example.sh # proof; echo $?"},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			repoRoot := t.TempDir()
-			writeRemoteValidationTestSource(t, repoRoot, "scripts/run-remote-e2e-example.sh")
+			writeRemoteValidationTestSource(t, repoRoot, "scripts/run/remote-e2e-example.sh")
 			writeRemoteValidationProofFile(t, repoRoot, `schema_version: 1
 proofs:
   - slug: prod-example
     tier: deployed_services
     date: "2026-08-08"
     kind: compose_e2e
-    source: scripts/run-remote-e2e-example.sh
+    source: scripts/run/remote-e2e-example.sh
     command: "`+test.command+`"
     exit_code: 0
     assertions:
@@ -339,15 +339,15 @@ func TestCheckRemoteValidationArtifactsAcceptsDirectDriverExitCapture(t *testing
 	t.Parallel()
 
 	repoRoot := t.TempDir()
-	writeRemoteValidationTestSource(t, repoRoot, "scripts/verify-golden-corpus-gate.sh")
+	writeRemoteValidationTestSource(t, repoRoot, "scripts/verify/golden-corpus-gate.sh")
 	writeRemoteValidationProofFile(t, repoRoot, `schema_version: 1
 proofs:
   - slug: prod-example
     tier: deployed_services
     date: "2026-08-08"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "ESHU_QUERY_PROFILE=local_authoritative GATE_COMPOSE_PROJECT=proof bash scripts/verify-golden-corpus-gate.sh --verbose >/tmp/proof.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "ESHU_QUERY_PROFILE=local_authoritative GATE_COMPOSE_PROJECT=proof bash scripts/verify/golden-corpus-gate.sh --verbose >/tmp/proof.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - "cap.example returns a non-empty deployed result."
@@ -391,15 +391,15 @@ func TestCheckRemoteValidationArtifactsAcceptsDeployedKubernetesDriver(t *testin
 	t.Parallel()
 
 	repoRoot := t.TempDir()
-	writeRemoteValidationTestSource(t, repoRoot, "scripts/run-k8s-governance-proof.sh")
+	writeRemoteValidationTestSource(t, repoRoot, "scripts/run/k8s-governance-proof.sh")
 	writeRemoteValidationProofFile(t, repoRoot, `schema_version: 1
 proofs:
   - slug: prod-governance
     tier: deployed_services
     date: "2026-08-08"
     kind: deployed_e2e
-    source: scripts/run-k8s-governance-proof.sh
-    command: "bash scripts/run-k8s-governance-proof.sh; echo $?"
+    source: scripts/run/k8s-governance-proof.sh
+    command: "bash scripts/run/k8s-governance-proof.sh; echo $?"
     exit_code: 0
     assertions:
       - "governance.status returns isolated deployed results."
@@ -420,8 +420,8 @@ func TestCheckRemoteValidationArtifactsFailsClosedOnMalformedCatalog(t *testing.
     tier: deployed_services
     date: "2026-08-08"
     kind: compose_e2e
-    source: scripts/run-remote-e2e-example.sh
-    command: "bash scripts/run-remote-e2e-example.sh; echo $?"
+    source: scripts/run/remote-e2e-example.sh
+    command: "bash scripts/run/remote-e2e-example.sh; echo $?"
     exit_code: 0
     assertions:
       - "cap.example returns a deployed result."
@@ -486,7 +486,7 @@ func TestCheckRemoteValidationArtifactsFailsClosedOnMalformedCatalog(t *testing.
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			repoRoot := t.TempDir()
-			writeRemoteValidationTestSource(t, repoRoot, "scripts/run-remote-e2e-example.sh")
+			writeRemoteValidationTestSource(t, repoRoot, "scripts/run/remote-e2e-example.sh")
 			body := test.body
 			if !strings.HasPrefix(body, "schema_version:") {
 				body = "schema_version: 1\nproofs:\n" + body

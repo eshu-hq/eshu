@@ -5,7 +5,7 @@ Input is the raw log of each shard job (``gh api repos/OWNER/REPO/actions/jobs/I
 from one or more full green runs. A run is one *sample*. The refresher reads
 three line shapes the runner already prints:
 
-* ``##[group]Run bash scripts/run-live-postgres-readiness-tests.sh --shard ...``
+* ``##[group]Run bash scripts/run/live-postgres-readiness-tests.sh --shard ...``
   starts the proof step,
 * ``<Test>: PASS elapsed=<s>s`` carries one test's seconds,
 * ``live-postgres-readiness: <package> <n>/<n> PASS`` closes a package.
@@ -49,7 +49,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import live_postgres_readiness_weights as wt  # noqa: E402
 
 START_RE = re.compile(
-    r"^\ufeff?(\S+Z) ##\[group\]Run bash scripts/run-live-postgres-readiness-tests\.sh --shard")
+    r"^\ufeff?(\S+Z) ##\[group\]Run bash scripts/run/live-postgres-readiness-tests\.sh --shard")
 TEST_RE = re.compile(r"^\ufeff?(\S+Z) (Test[A-Za-z0-9_]+): PASS elapsed=([0-9.]+)s")
 PACKAGE_RE = re.compile(
     r"^\ufeff?(\S+Z) live-postgres-readiness: (\./\S+) (\d+)/(\d+) PASS")

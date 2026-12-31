@@ -13,7 +13,7 @@ import (
 
 // Paths of the four artifacts CheckSkipDirsParity wires together:
 // specs/baselines/trivy-skip-dirs.txt is the single authoritative skip-dirs list (one
-// directory per line, '#' comments allowed); scripts/lib/trivy-skip-dirs.sh is
+// directory per line, '#' comments allowed); scripts/lib/common/trivy-skip-dirs.sh is
 // the single shared derivation that reads it and prints the comma-joined
 // list; the local wrapper and the CI workflow must each be provably wired to
 // INVOKE THE HELPER, not to independently derive or hard-code a value
@@ -24,7 +24,7 @@ import (
 // sufficient to find the right step.
 const (
 	trivySkipDirsSpecPath   = "specs/baselines/trivy-skip-dirs.txt"
-	trivySkipDirsHelperPath = "scripts/lib/trivy-skip-dirs.sh"
+	trivySkipDirsHelperPath = "scripts/lib/common/trivy-skip-dirs.sh"
 	trivyLocalScriptPath    = "scripts/dev/trivy-fs-local.sh"
 	trivyCIWorkflowPath     = ".github/workflows/security-scan.yml"
 	trivyCIJobKey           = "trivy-fs"
@@ -48,7 +48,7 @@ const (
 // does not sit at column 0 of its own line -- e.g. after a `;`, `&&`, or
 // `||` on a shared line, inside a `{ }` or `( )` group written on one line,
 // after a line continuation (`\` at end of line), or inside `if …; then
-// source scripts/lib/trivy-skip-dirs.sh; fi`. None of these are hypothetical
+// source scripts/lib/common/trivy-skip-dirs.sh; fi`. None of these are hypothetical
 // shapes a real script could never take; they are ordinary bash. The
 // consequence is fail-closed and symmetric with the rest of this package's
 // design: a real committed script written in one of these forms reads as
@@ -137,7 +137,7 @@ var trivySkipDirsCsvCallRE = regexp.MustCompile(`\btrivy_skip_dirs_csv\b`)
 // "pipefail" on the line).
 var trivyPipefailRE = regexp.MustCompile(`(?m)^[ \t]*set\b[^\n#;&|]*[ \t]-[a-zA-Z]*o[a-zA-Z]*[ \t]+pipefail\b`)
 
-// CheckSkipDirsParity validates that scripts/lib/trivy-skip-dirs.sh,
+// CheckSkipDirsParity validates that scripts/lib/common/trivy-skip-dirs.sh,
 // scripts/dev/trivy-fs-local.sh, and .github/workflows/security-scan.yml's
 // trivy-fs job are all provably wired to specs/baselines/trivy-skip-dirs.txt, the
 // single authoritative skip-dirs list -- the helper being the ONE place that
@@ -164,7 +164,7 @@ var trivyPipefailRE = regexp.MustCompile(`(?m)^[ \t]*set\b[^\n#;&|]*[ \t]-[a-zA-
 // -` derivation pipeline -- identical today, but nothing enforced that, and a
 // change to one side (e.g. adding inline-comment support) would silently
 // diverge the two without failing any check: a smaller-scale version of the
-// original two-string-literals bug. scripts/lib/trivy-skip-dirs.sh (#5925 F2)
+// original two-string-literals bug. scripts/lib/common/trivy-skip-dirs.sh (#5925 F2)
 // removes that too: it is the ONE place the derivation pipeline exists, and
 // both consumers must be provably wired to INVOKE it rather than to carry
 // their own copy.
@@ -238,7 +238,7 @@ var trivyPipefailRE = regexp.MustCompile(`(?m)^[ \t]*set\b[^\n#;&|]*[ \t]-[a-zA-
 //     would and read as accepted -- it is not; a leading "/" is rejected by
 //     its own, separate check on the entry as written.
 //     (trivySkipDirsSpecEntries)
-//  2. Does scripts/lib/trivy-skip-dirs.sh reference the specs file's path
+//  2. Does scripts/lib/common/trivy-skip-dirs.sh reference the specs file's path
 //     exactly once, over whole-line-comment-stripped content?
 //     (checkFileReferencesPathOnce)
 //  3. Does scripts/dev/trivy-fs-local.sh both `source` the HELPER exactly
@@ -311,7 +311,7 @@ func CheckSkipDirsParity(repoRoot string) []error {
 // check cannot tell which reference is the real, governing one (e.g. one live
 // and one inside a branch that never executes). It answers the one remaining
 // question in this package that is genuinely a plain path reference rather
-// than a shell invocation (#5925 F2): does scripts/lib/trivy-skip-dirs.sh
+// than a shell invocation (#5925 F2): does scripts/lib/common/trivy-skip-dirs.sh
 // itself read specs/baselines/trivy-skip-dirs.txt as data (the specs path is opened as
 // a file, not sourced and called). Whether scripts/dev/trivy-fs-local.sh and
 // the CI producer step actually INVOKE the helper -- rather than merely
@@ -367,7 +367,7 @@ func stripWholeLineComments(raw []byte) []byte {
 }
 
 // checkScriptInvokesHelper reports an error unless the file at path, after
-// whole-line-comment-stripping, both `source`s scripts/lib/trivy-skip-dirs.sh
+// whole-line-comment-stripping, both `source`s scripts/lib/common/trivy-skip-dirs.sh
 // and calls the function it defines, trivy_skip_dirs_csv -- see
 // checkSourcedAndCalled for why both halves are required. It is
 // scripts/dev/trivy-fs-local.sh's half of the #5927 fix; the CI producer
@@ -405,7 +405,7 @@ func checkScriptInvokesHelper(path, fileLabel string) error {
 
 // checkSourcedAndCalled reports an error unless strippedContent -- already
 // stripped of whole-line comments -- both `source`s (or `. `s)
-// scripts/lib/trivy-skip-dirs.sh exactly once (trivySourceLineRE) AND calls
+// scripts/lib/common/trivy-skip-dirs.sh exactly once (trivySourceLineRE) AND calls
 // the function it defines, trivy_skip_dirs_csv, exactly once
 // (trivySkipDirsCsvCallRE). fileLabel names the subject in the error text: a
 // script path for checkScriptInvokesHelper's caller, or a description of the

@@ -48,7 +48,7 @@ IFA_FAMILY_EXPECTED_VAR[handles_route]="handles_route_expected_edges"
 IFA_FAMILY_ANCHOR[handles_route]="MERGE (f)-[rel:HANDLES_ROUTE]->(e)"
 # custom: this family's baseline, graph-write-failure cell, and runner-lease
 # kill/reclaim cell are hand-written in
-# scripts/lib/ifa_fault_injection_symbol_runtime_cells.sh.
+# scripts/lib/ifa/fault-injection-symbol-runtime-cells.sh.
 IFA_FAMILY_CELL_KIND[handles_route]="custom"
 
 # NOT in drive_all_cassettes -- repo convention is that fixed set is never

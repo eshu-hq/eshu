@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # test-go-test-run-guard.sh — TDD/self-test mirror for
-# scripts/lib/go-test-run-guard.sh and scripts/go-test-run-guard.sh (#6055).
+# scripts/lib/common/go-test-run-guard.sh and scripts/dev/go-test-run-guard.sh (#6055).
 #
 # This is the shared helper every `go test -run <pattern>` gate site in this
 # repo now routes through, so its own proof is the load-bearing regression
@@ -16,8 +16,8 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-lib="${repo_root}/scripts/lib/go-test-run-guard.sh"
-cli="${repo_root}/scripts/go-test-run-guard.sh"
+lib="${repo_root}/scripts/lib/common/go-test-run-guard.sh"
+cli="${repo_root}/scripts/dev/go-test-run-guard.sh"
 tmp_root="$(mktemp -d)"
 trap 'rm -rf "${tmp_root}"' EXIT
 
@@ -54,7 +54,7 @@ fail() {
 bash -n "${lib}" || fail "${lib} has a syntax error"
 bash -n "${cli}" || fail "${cli} has a syntax error"
 
-# shellcheck source=scripts/lib/go-test-run-guard.sh
+# shellcheck source=scripts/lib/common/go-test-run-guard.sh
 . "${lib}"
 
 # ── 2. A real match at/above the minimum actually RUNS the test ────────────
@@ -158,7 +158,7 @@ printf 'module example.com/nt\n\ngo 1.21\n' > "${notest_root}/go.mod"
 printf 'package nt\n\n// Thing does nothing.\nfunc Thing() {}\n' > "${notest_root}/nt/nt.go"
 
 set +e
-( cd "${notest_root}" && . "${repo_root}/scripts/lib/go-test-run-guard.sh" && \
+( cd "${notest_root}" && . "${repo_root}/scripts/lib/common/go-test-run-guard.sh" && \
 	go_test_run_guard 1 '.*' -- ./nt -count=1 ) >"${tmp_root}/last-stdout" 2>&1
 code=$?
 set -e

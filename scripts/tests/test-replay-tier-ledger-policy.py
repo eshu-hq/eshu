@@ -13,7 +13,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-VALIDATOR = ROOT / "scripts/lib/verify-live-tests-ledger.py"
+VALIDATOR = ROOT / "scripts/verify/live-tests-ledger.py"
 MANIFEST = ROOT / "specs/live-tests.v1.yaml"
 FRAGMENT = "live-tests-03b.yaml"
 

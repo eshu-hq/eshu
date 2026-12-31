@@ -83,8 +83,8 @@ func TestScriptWorkflowSoundSubsetGateFixHints(t *testing.T) {
 	if gate.Local == nil {
 		t.Fatal("gate-fix-hints gate has no local command")
 	}
-	if got := verifyScriptRE.FindString(gate.Local.Command); got != "scripts/verify-gate-fix-hints.sh" {
-		t.Errorf("gate-fix-hints verify script = %q, want %q", got, "scripts/verify-gate-fix-hints.sh")
+	if got := verifyScriptRE.FindString(gate.Local.Command); got != "scripts/verify/gate-fix-hints.sh" {
+		t.Errorf("gate-fix-hints verify script = %q, want %q", got, "scripts/verify/gate-fix-hints.sh")
 	}
 
 	subset, err := scriptWorkflowSoundSubset(repoRoot, reg)
@@ -95,8 +95,8 @@ func TestScriptWorkflowSoundSubsetGateFixHints(t *testing.T) {
 	if !ok {
 		t.Fatal("gate-fix-hints is not in the derived sound subset; the registry row or its single-workflow wiring was removed")
 	}
-	if entry.script != "scripts/verify-gate-fix-hints.sh" {
-		t.Errorf("gate-fix-hints subset script = %q, want %q", entry.script, "scripts/verify-gate-fix-hints.sh")
+	if entry.script != "scripts/verify/gate-fix-hints.sh" {
+		t.Errorf("gate-fix-hints subset script = %q, want %q", entry.script, "scripts/verify/gate-fix-hints.sh")
 	}
 	if entry.host != "test.yml" {
 		t.Errorf("gate-fix-hints subset host = %q, want %q (via the ci-go-core composite action)", entry.host, "test.yml")
@@ -105,7 +105,7 @@ func TestScriptWorkflowSoundSubsetGateFixHints(t *testing.T) {
 
 // TestScriptWorkflowSoundSubsetDashboardMetrics pins the 45->46 count move:
 // the dashboard-metrics registry row and its static-contract-gates.yml wiring
-// put scripts/verify-dashboard-metrics.sh in exactly one workflow, so it
+// put scripts/verify/dashboard-metrics.sh in exactly one workflow, so it
 // belongs to the derived sound subset.
 func TestScriptWorkflowSoundSubsetDashboardMetrics(t *testing.T) {
 	t.Parallel()
@@ -130,8 +130,8 @@ func TestScriptWorkflowSoundSubsetDashboardMetrics(t *testing.T) {
 	if gate.Local == nil {
 		t.Fatal("dashboard-metrics gate has no local command")
 	}
-	if got := verifyScriptRE.FindString(gate.Local.Command); got != "scripts/verify-dashboard-metrics.sh" {
-		t.Errorf("dashboard-metrics verify script = %q, want %q", got, "scripts/verify-dashboard-metrics.sh")
+	if got := verifyScriptRE.FindString(gate.Local.Command); got != "scripts/verify/dashboard-metrics.sh" {
+		t.Errorf("dashboard-metrics verify script = %q, want %q", got, "scripts/verify/dashboard-metrics.sh")
 	}
 
 	subset, err := scriptWorkflowSoundSubset(repoRoot, reg)
@@ -142,8 +142,8 @@ func TestScriptWorkflowSoundSubsetDashboardMetrics(t *testing.T) {
 	if !ok {
 		t.Fatal("dashboard-metrics is not in the derived sound subset")
 	}
-	if entry.script != "scripts/verify-dashboard-metrics.sh" {
-		t.Errorf("dashboard-metrics subset script = %q, want %q", entry.script, "scripts/verify-dashboard-metrics.sh")
+	if entry.script != "scripts/verify/dashboard-metrics.sh" {
+		t.Errorf("dashboard-metrics subset script = %q, want %q", entry.script, "scripts/verify/dashboard-metrics.sh")
 	}
 	if entry.host != "static-contract-gates.yml" {
 		t.Errorf("dashboard-metrics subset host = %q, want %q", entry.host, "static-contract-gates.yml")

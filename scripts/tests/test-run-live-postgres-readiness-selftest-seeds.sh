@@ -28,7 +28,7 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 selftest="tests/suites/test-run-live-postgres-readiness-tests.sh"
 prefix="test-run-live-postgres-readiness-tests: "
 events_py="scripts/lib/live_postgres_readiness_events.py"
-runner_sh="scripts/run-live-postgres-readiness-tests.sh"
+runner_sh="scripts/run/live-postgres-readiness-tests.sh"
 # tail_keep is how many verifier output lines the runner-truncates seed keeps.
 tail_keep=60
 work="$(mktemp -d)"

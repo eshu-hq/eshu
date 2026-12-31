@@ -24,7 +24,7 @@
 # codeowners_ownership_edges' row already established reads fact_records
 # first (go/internal/storage/postgres/facts_filtered.go:140
 # FactStore.ListFactsByKind). Verified against the real cell, not merely
-# analogy: scripts/lib/ifa_fault_injection_submodule_pin_cells.sh's
+# analogy: scripts/lib/ifa/fault-injection-submodule-pin-cells.sh's
 # ifa_submodule_pin_start_fact_records_lock takes `LOCK TABLE fact_records IN
 # ACCESS EXCLUSIVE MODE`, the identical mechanism codeowners_ownership_edges'
 # landed cell uses.
@@ -50,7 +50,7 @@ IFA_FAMILY_WAIT_KEY[submodule_pin_edges]="submodule_pin"
 # interim state to record here.
 #
 # The fault side is separate and is NOT drive_all_cassettes:
-# scripts/lib/ifa_fault_injection_submodule_pin_cells.sh drives its own
+# scripts/lib/ifa/fault-injection-submodule-pin-cells.sh drives its own
 # cassette from its own cells (mirroring codeowners_ownership_edges), the
 # same "a new family's own cells drive its cassette" convention every
 # FAULT_SHARED_DRIVE=0 family follows. shared_cell describes the determinism
@@ -59,8 +59,8 @@ IFA_FAMILY_SHARED_CELL[submodule_pin_edges]=1
 # Dispatch metadata for the determinism drive/assert loop. Signatures follow
 # the majority labeled shape -- ifa_submodule_pin_drive(label, bin_dir,
 # cassette, workers, log_dir) and ifa_submodule_pin_assert(label, bin_dir,
-# expected) -- verified against scripts/lib/ifa_submodule_pin_live.sh, which
-# this same change adds mirroring scripts/lib/ifa_codeowners_live.sh exactly.
+# expected) -- verified against scripts/lib/ifa/submodule-pin-live.sh, which
+# this same change adds mirroring scripts/lib/ifa/codeowners-live.sh exactly.
 IFA_FAMILY_DRIVE_FN[submodule_pin_edges]="ifa_submodule_pin_drive"
 IFA_FAMILY_ASSERT_FN[submodule_pin_edges]="ifa_submodule_pin_assert"
 IFA_FAMILY_CASSETTE_VAR[submodule_pin_edges]="submodule_pin_cassette"
@@ -74,13 +74,13 @@ IFA_FAMILY_EXPECTED_VAR[submodule_pin_edges]="submodule_pin_expected_edges"
 # one edge -- mirroring codeowners_ownership_edges' identical reasoning for
 # {pattern, source_path}. cell_kind=custom, so the live cell reads a
 # family-specific match string
-# (scripts/verify-ifa-fault-injection.sh's submodule_pin_edge_operation_match,
+# (scripts/verify/ifa-fault-injection.sh's submodule_pin_edge_operation_match,
 # a bare prefix) rather than this field -- this row still records the
 # precise anchor substring including the property map, not the bare
 # `]->(target)`, mirroring codeowners' identical field/live-string split.
 IFA_FAMILY_ANCHOR[submodule_pin_edges]="MERGE (parent)-[rel:PINS_SUBMODULE {path: row.submodule_path}]->(target)"
 # cell_kind=custom, verified against the real dispatch call site, not
-# inferred: scripts/lib/ifa_fault_injection_submodule_pin_cells.sh's three
+# inferred: scripts/lib/ifa/fault-injection-submodule-pin-cells.sh's three
 # cells are hand-written functions dispatched by name
 # (ifa_fault_shard_run cell_killworker_submodule_pin, etc.), never through
 # cell_killworker_family/cell_failgraphwrite_family.
@@ -90,7 +90,7 @@ IFA_FAMILY_ANCHOR[submodule_pin_edges]="MERGE (parent)-[rel:PINS_SUBMODULE {path
 # before the generic dispatcher existed and never migrated them (a
 # dispatch-history reason). This family is custom because the generic
 # table_lock path is PROVEN BROKEN for fact_records:
-# scripts/lib/ifa_fault_generic_table_lock.sh's
+# scripts/lib/ifa/fault-generic-table-lock.sh's
 # _ifa_generic_require_table_domain_written runs `SELECT count(*) FROM
 # <table> WHERE domain = '<wait_key>'`, assuming the locked table has a
 # domain column. fact_records does not:

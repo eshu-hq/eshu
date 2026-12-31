@@ -51,7 +51,7 @@ type trivyCIWorkflowFile struct {
 // checkCIWorkflowSkipDirsFromHelper validates that security-scan.yml's
 // trivy-fs job's trivy-action step's skip-dirs input is exactly a
 // `${{ steps.<id>.outputs.<name> }}` expression, and that the step with that
-// id both `source`s scripts/lib/trivy-skip-dirs.sh -- the shared derivation
+// id both `source`s scripts/lib/common/trivy-skip-dirs.sh -- the shared derivation
 // helper -- and calls the function it defines, trivy_skip_dirs_csv, in its
 // run: block, over whole-line-comment-stripped content (checkSourcedAndCalled,
 // #5927 review: requiring both halves of a real invocation, not merely a

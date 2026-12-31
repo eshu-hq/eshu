@@ -148,12 +148,12 @@ test_equiv_lockstep_manifest() {
 
   dir="${tmp_root}/lockstep-gen-untested" out="${tmp_root}/lockstep-gen-untested.out"
   init_fixture_repo "${dir}"
-  mkdir -p "${dir}/go/tools/internal/cigates/dorny" "${dir}/specs/baselines"
+  mkdir -p "${dir}/go/tools/internal/cigates/dorny" "${dir}/specs/baselines" "${dir}/scripts/generate"
   printf 'package dorny\nvar LockstepDocsPaths = []string{"a"}\n' >"${dir}/go/tools/internal/cigates/dorny/manifest_generated.go"
   printf 'a\n' >"${dir}/specs/baselines/ci-docs-lockstep-paths.txt"
-  printf '#!/usr/bin/env bash\nexit 0\n' >"${dir}/scripts/generate-ci-lockstep.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"${dir}/scripts/generate/ci-lockstep.sh"
   commit_all "${dir}" "untested generate-ci-lockstep.sh"
-  expect_fail "${dir}" "${out}" "untested generate-ci-lockstep.sh" "[FAIL] focused-tests" "scripts/generate-ci-lockstep.sh"
+  expect_fail "${dir}" "${out}" "untested generate-ci-lockstep.sh" "[FAIL] focused-tests" "scripts/generate/ci-lockstep.sh"
 
   dir="${tmp_root}/lockstep-deleted-manifest" out="${tmp_root}/lockstep-deleted-manifest.out"
   init_fixture_repo "${dir}"
@@ -469,7 +469,7 @@ test_lockstep_generated_path_points_to_dorny() {
     echo "FAIL: prepush-proof-gate.py LOCKSTEP_GENERATED_GO does not point to dorny/manifest_generated.go" >&2
     exit 1
   }
-  rg -Fq 'go/tools/internal/cigates/dorny/manifest_generated.go' "${repo_root}/scripts/generate-ci-lockstep.sh" || {
+  rg -Fq 'go/tools/internal/cigates/dorny/manifest_generated.go' "${repo_root}/scripts/generate/ci-lockstep.sh" || {
     echo "FAIL: generate-ci-lockstep.sh output does not point to dorny/manifest_generated.go" >&2
     exit 1
   }

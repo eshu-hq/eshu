@@ -18,7 +18,7 @@ queue, or worker behavior.
 
 The package is a command and has no exported Go API. Its godoc contract is in
 [doc.go](doc.go); callers use the `docs-cli-env-refs` binary through
-`scripts/verify-docs-cli-env-refs.sh`.
+`scripts/verify/docs-cli-env-refs.sh`.
 
 ## Dependencies
 
@@ -117,7 +117,7 @@ Both are asserted, because a number in a summary nobody checks is decoration:
   every docs PR; the floor only has to catch the failure it exists for, a
   scanner whose coverage collapsed while still exiting zero.
 
-`scripts/verify-docs-cli-env-refs.sh` reads `ESHU_DOCS_CLI_ENV_PINNED_SKIPPED_LINES`
+`scripts/verify/docs-cli-env-refs.sh` reads `ESHU_DOCS_CLI_ENV_PINNED_SKIPPED_LINES`
 and `ESHU_DOCS_CLI_ENV_MIN_ATTRIBUTED_SEGMENTS` so the companion suite can drive
 both assertions over scratch fixtures. Leaving them unset — what the real gate
 does — uses the code-owned values.
@@ -125,7 +125,7 @@ does — uses the code-owned values.
 ## Internal documentation scope
 
 When invoked with `-internal-docs-root` (defaulting to `docs/internal` on real
-runs of `scripts/verify-docs-cli-env-refs.sh`), the verifier also scans
+runs of `scripts/verify/docs-cli-env-refs.sh`), the verifier also scans
 `docs/internal/**/*.md` for `eshu` CLI command and flag references using the
 same conservative shell grammar and enforces zero-baseline CLI flag accuracy
 plus code-owned coverage pins (`internalPinnedSkippedEshuLines` and
@@ -141,8 +141,8 @@ the leading root flag but deliberately skips later command-local flags on that
 logical line. Documentation should use `eshu <command> --flag` when it needs
 complete command-local coverage.
 
-Known legacy misses live in `scripts/docs-cli-env-refs-baseline.txt`. The frozen
-`scripts/docs-cli-env-refs-ceiling.txt` records the initial debt set, so
+Known legacy misses live in `scripts/baselines/docs-cli-env-refs-baseline.txt`. The frozen
+`scripts/baselines/docs-cli-env-refs-ceiling.txt` records the initial debt set, so
 adding the same unresolved reference to both a page and the mutable baseline
 still fails. An exact code-owned count and canonical membership digest pin the
 immutable ceiling at the original 772 references. Adding, removing, or replacing

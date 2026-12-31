@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034,SC2154
 # Hermetic contract & seeded RED/GREEN tests for per-PR path-to-family fault
-# selection (scripts/lib/ifa_fault_path_select.sh, ifa_fault_path_rules.sh,
+# selection (scripts/lib/ifa/fault-path-select.sh, ifa_fault_path_rules.sh,
 # ifa_fault_resolve_shard_scope.sh) and the 1-stack vs 2-stacks trial harness
-# (scripts/bench-ifa-two-stacks.sh, ifa_fault_two_stacks_report.py) (#8791).
+# (scripts/run/bench-ifa-two-stacks.sh, ifa_fault_two_stacks_report.py) (#8791).
 # Sourced by scripts/tests/test-verify-ifa-fault-injection.sh.
 
 test_ifa_fault_path_select_fail() {
@@ -14,12 +14,12 @@ test_ifa_fault_path_select_fail() {
 run_ifa_fault_injection_path_select_cases() {
 	local repo_root script shard_lib path_select_lib path_rules_lib scope_resolver bench_script report_py workflow
 	repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-	script="${repo_root}/scripts/verify-ifa-fault-injection.sh"
-	shard_lib="${repo_root}/scripts/lib/ifa_fault_shard.sh"
-	path_select_lib="${repo_root}/scripts/lib/ifa_fault_path_select.sh"
-	path_rules_lib="${repo_root}/scripts/lib/ifa_fault_path_rules.sh"
-	scope_resolver="${repo_root}/scripts/lib/ifa_fault_resolve_shard_scope.sh"
-	bench_script="${repo_root}/scripts/bench-ifa-two-stacks.sh"
+	script="${repo_root}/scripts/verify/ifa-fault-injection.sh"
+	shard_lib="${repo_root}/scripts/lib/ifa/fault-shard.sh"
+	path_select_lib="${repo_root}/scripts/lib/ifa/fault-path-select.sh"
+	path_rules_lib="${repo_root}/scripts/lib/ifa/fault-path-rules.sh"
+	scope_resolver="${repo_root}/scripts/lib/ifa/fault-resolve-shard-scope.sh"
+	bench_script="${repo_root}/scripts/run/bench-ifa-two-stacks.sh"
 	report_py="${repo_root}/scripts/lib/ifa_fault_two_stacks_report.py"
 	workflow="${repo_root}/.github/workflows/ifa-proofs.yml"
 
@@ -37,7 +37,7 @@ run_ifa_fault_injection_path_select_cases() {
 	[[ "$(wc -l <"${bench_script}" | tr -d ' ')" -lt 500 ]] || test_ifa_fault_path_select_fail "bench-ifa-two-stacks.sh >= 500 lines"
 
 	if [[ -z "${IFA_FAULT_SHARD_BUDGET_SECONDS:-}" ]]; then
-		# shellcheck source=scripts/lib/ifa_fault_shard.sh
+		# shellcheck source=scripts/lib/ifa/fault-shard.sh
 		source "${shard_lib}"
 	fi
 	local n="${IFA_FAULT_SHARD_DEFAULT_N}"
@@ -78,11 +78,11 @@ run_ifa_fault_injection_path_select_cases() {
 		"${core_csv},cell_killworker_sql,cell_failgraphwrite_sql"
 	_check_single_family "testdata/cassettes/deployableunit/ifa-deployable-unit-family.json" \
 		"${core_csv},cell_baseline_deployable_unit,cell_killworker_deployable_unit,cell_failgraphwrite_deployable_unit"
-	_check_single_family "scripts/lib/ifa_fault_injection_uses_vault_policy_cells.sh" \
+	_check_single_family "scripts/lib/ifa/fault-injection-uses-vault-policy-cells.sh" \
 		"${core_csv},cell_baseline_uses_vault_policy,cell_kill_uses_vault_policy,cell_failgraphwrite_uses_vault_policy"
 	_check_single_family "go/internal/storage/cypher/canonical_runs_in_edges.go" \
 		"${core_csv},cell_baseline_symbol_runtime,cell_failgraphwrite_handles_route,cell_failgraphwrite_runs_in,cell_failgraphwrite_invokes_cloud_action,cell_killworker_handles_route,cell_killworker_runs_in,cell_killworker_invokes_cloud_action"
-	_check_single_family "scripts/lib/ifa_fault_injection_impact_cells.sh" \
+	_check_single_family "scripts/lib/ifa/fault-injection-impact-cells.sh" \
 		"${core_csv},cell_impact_family"
 
 	# Multi-family shared files select the union of every owning family + core.
@@ -156,9 +156,9 @@ run_ifa_fault_injection_path_select_cases() {
 	local p c
 	for p in \
 		"go/internal/reducer/engine/service.go" \
-		"scripts/lib/ifa_fault_shard.sh" \
-		"scripts/lib/ifa_fault_path_select.sh" \
-		"scripts/lib/ifa_fault_path_rules.sh" \
+		"scripts/lib/ifa/fault-shard.sh" \
+		"scripts/lib/ifa/fault-path-select.sh" \
+		"scripts/lib/ifa/fault-path-rules.sh" \
 		"go/internal/storage/postgres/queue/reducer/queue.go" \
 		"some/brand_new/unmapped_file.go"; do
 		printf '%s\n' "${p}" >"${scratch}/full.txt"
@@ -234,7 +234,7 @@ run_ifa_fault_injection_path_select_cases() {
 	# 7. Workflow wiring pins.
 	rg --fixed-strings --quiet -- 'fetch-depth: 2' "${workflow}" \
 		|| test_ifa_fault_path_select_fail "ifa-proofs.yml missing fetch-depth: 2 for PR diff"
-	rg --fixed-strings --quiet -- 'bash scripts/lib/ifa_fault_resolve_shard_scope.sh' "${workflow}" \
+	rg --fixed-strings --quiet -- 'bash scripts/lib/ifa/fault-resolve-shard-scope.sh' "${workflow}" \
 		|| test_ifa_fault_path_select_fail "ifa-proofs.yml does not invoke ifa_fault_resolve_shard_scope.sh"
 	rg --fixed-strings --quiet -- 'IFA_FAULT_EVENT: ${{ github.event_name }}' "${workflow}" \
 		|| test_ifa_fault_path_select_fail "ifa-proofs.yml does not pass IFA_FAULT_EVENT"
@@ -297,7 +297,7 @@ run_ifa_fault_injection_path_select_cases() {
 	jq -e '.summary.verdict == "KEEP_1_STACK_DEFAULT"' "${rdir}/out4.json" >/dev/null \
 		|| test_ifa_fault_path_select_fail "expected KEEP_1_STACK_DEFAULT when measured cell sets differ across legs"
 
-	rg -Fq 'go/internal/storage/postgres/intents/*.go' "${repo_root}/scripts/lib/ifa_live_gate_selector_cases.sh" \
+	rg -Fq 'go/internal/storage/postgres/intents/*.go' "${repo_root}/scripts/lib/ifa/live-gate-selector-cases.sh" \
 		|| test_ifa_fault_path_select_fail "expected intents subpackage glob in ifa_live_gate_selector_cases.sh"
 
 	printf 'test-ifa-fault-injection-path-select-cases: pass (43 families, %d core+family cells covered, seeded RED/GREEN + 2-stack dry-run proven)\n' \

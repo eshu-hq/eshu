@@ -38,7 +38,7 @@ permissions:
   contents: read
 # #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
 # bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
-# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/cgo-cflags.sh.
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/common/cgo-cflags.sh.
 env:
   CGO_CFLAGS: "-O2 -g -std=gnu17"
 jobs:
@@ -101,12 +101,12 @@ jobs:
               - 'testdata/cassettes/**'
               - 'specs/generated/replay-coverage-report.json'
               - 'docs/public/reference/generated/replay-coverage.md'
-              - 'scripts/verify-replay-coverage-gate.sh'
+              - 'scripts/verify/replay-coverage-gate.sh'
               - 'scripts/tests/test-verify-replay-coverage-gate.sh'
-              - 'scripts/lib/go-test-run-guard.sh'
+              - 'scripts/lib/common/go-test-run-guard.sh'
               - 'scripts/tests/test-verify-replay-coverage-gate-fake-go.sh'
-              - 'scripts/go-test-run-guard.sh'
-              - 'scripts/lib/ci-gates-resolved-fixtures.sh'
+              - 'scripts/dev/go-test-run-guard.sh'
+              - 'scripts/lib/common/ci-gates-resolved-fixtures.sh'
               - 'scripts/ci/install-apt-packages.sh'
               - 'scripts/ci/go-mod-download-retry.sh'
               - '.github/workflows/replay.yml'
@@ -123,15 +123,15 @@ jobs:
               - 'go/internal/runtime/**'
               - 'testdata/cassettes/replayoffline/**'
               - 'testdata/cassettes/replaydelta/**'
-              - 'scripts/verify-replay-tier.sh'
+              - 'scripts/verify/replay-tier.sh'
               - 'scripts/tests/test-verify-replay-tier.sh'
               - 'scripts/lib/replay_tier_*'
               - 'scripts/tests/test-replay-tier-*.py'
-              - 'scripts/lib/verify-live-tests-ledger.py'
+              - 'scripts/verify/live-tests-ledger.py'
               - 'specs/live-tests.v1.yaml'
               - 'specs/ci/live-tests.d/**'
               - 'specs/ci/gates.d/gates-15.yaml'
-              - 'scripts/lib/ci-gates-resolved-fixtures.sh'
+              - 'scripts/lib/common/ci-gates-resolved-fixtures.sh'
               - 'scripts/dev/pre-pr.sh'
               - 'scripts/ci/install-apt-packages.sh'
               - 'scripts/ci/go-mod-download-retry.sh'
@@ -171,7 +171,7 @@ jobs:
       - name: Run replay coverage gate (blocking)
         env:
           RCOV_REPORT_OUT: specs/generated/replay-coverage-report.json
-        run: bash scripts/verify-replay-coverage-gate.sh --blocking
+        run: bash scripts/verify/replay-coverage-gate.sh --blocking
       # Drift guard: the blocking run rewrites both committed C-7 artifacts
       # in place, so any diff here means the committed bytes were stale.
       # The verifier's unit proof (TestCommittedReportIsCurrent /
@@ -226,4 +226,4 @@ jobs:
         run: bash scripts/tests/test-verify-replay-tier.sh
 
       - name: Run offline replay tier against real Neo4j
-        run: bash scripts/verify-replay-tier.sh
+        run: bash scripts/verify/replay-tier.sh

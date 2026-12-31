@@ -19,14 +19,14 @@ export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-eshu-remote-e2e}"
 export ESHU_REMOTE_E2E_ENV_FILE="${ESHU_REMOTE_E2E_ENV_FILE:-${ESHU_DEPLOY_CHECKOUT}/.env.remote-e2e.example}"
 export ESHU_REMOTE_E2E_COMPOSE_FILES="${ESHU_DEPLOY_CHECKOUT}/compose/docker-compose.remote-e2e.yaml"
 
-scripts/verify_remote_e2e_runtime_state.sh
+scripts/verify/remote-e2e-runtime-state.sh
 ```
 
 If the run uses an additional local override file, append it with a colon:
 
 ```bash
 export ESHU_REMOTE_E2E_COMPOSE_FILES="${ESHU_DEPLOY_CHECKOUT}/compose/docker-compose.remote-e2e.yaml:/tmp/eshu-remote-e2e.override.yaml"
-scripts/verify_remote_e2e_runtime_state.sh
+scripts/verify/remote-e2e-runtime-state.sh
 ```
 
 If the run enables Grafana, Prometheus/Mimir, Loki, or Tempo, include the
@@ -35,7 +35,7 @@ checked-in observability overlay:
 ```bash
 export ESHU_REMOTE_E2E_COMPOSE_FILES="${ESHU_DEPLOY_CHECKOUT}/compose/docker-compose.remote-e2e.yaml:${ESHU_DEPLOY_CHECKOUT}/compose/docker-compose.remote-e2e.observability.yaml"
 export ESHU_REMOTE_E2E_COMPOSE_PROFILES="grafana,prometheus-mimir,loki,tempo"
-scripts/verify_remote_e2e_runtime_state.sh
+scripts/verify/remote-e2e-runtime-state.sh
 ```
 
 ## What It Checks

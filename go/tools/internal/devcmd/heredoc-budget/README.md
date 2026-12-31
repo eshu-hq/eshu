@@ -31,7 +31,7 @@ See `doc.go` for the full background and the safe alternatives
    `${var}`/`$(cmd)` substitutions in an unquoted body at runtime — see
    "Unquoted heredocs and the runtime-expansion margin" below.
 4. Compares the current per-file violation counts against a checked-in
-   baseline (`scripts/heredoc-budget-baseline.txt`) and fails only on
+   baseline (`scripts/baselines/heredoc-budget-baseline.txt`) and fails only on
    regression:
    - a file **not** in the baseline that now has 1+ over-budget heredocs, or
    - a baselined file whose over-budget count **increased**.
@@ -83,24 +83,24 @@ Run from the `go/tools` module directory:
 
 ```bash
 # Check the current tree against the baseline (exit 1 on regression).
-go run ./internal/devcmd/heredoc-budget -baseline ../../scripts/heredoc-budget-baseline.txt
+go run ./internal/devcmd/heredoc-budget -baseline ../../scripts/baselines/heredoc-budget-baseline.txt
 
 # Regenerate the baseline after fixing (or knowingly adding) heredocs.
-go run ./internal/devcmd/heredoc-budget -baseline ../../scripts/heredoc-budget-baseline.txt -update
+go run ./internal/devcmd/heredoc-budget -baseline ../../scripts/baselines/heredoc-budget-baseline.txt -update
 
 # Override the byte budget (rarely needed; 512 matches the macOS pipe buffer).
-go run ./internal/devcmd/heredoc-budget -baseline ../../scripts/heredoc-budget-baseline.txt -budget 1024
+go run ./internal/devcmd/heredoc-budget -baseline ../../scripts/baselines/heredoc-budget-baseline.txt -budget 1024
 ```
 
 The scan root is always the baseline file's own directory, so pointing
-`-baseline` at `scripts/heredoc-budget-baseline.txt` scans all of `scripts/`.
+`-baseline` at `scripts/baselines/heredoc-budget-baseline.txt` scans all of `scripts/`.
 
 On failure, stderr lists each regressed file with its baselined count and
 every current offending heredoc as `path:line body=N bytes`.
 
 ## Baseline file
 
-`scripts/heredoc-budget-baseline.txt` is `<relative/path> <count>` per line
+`scripts/baselines/heredoc-budget-baseline.txt` is `<relative/path> <count>` per line
 (plus a header comment), sorted by path, generated only via `-update` — never
 hand-edited. Zero-count entries are omitted, so burning a file's count down to
 zero and regenerating drops it from the file.

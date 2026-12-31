@@ -89,7 +89,7 @@ disable_unstable_runner_sources() {
 # sha256_command prints the sha256 tool invocation to use, preferring
 # sha256sum (the ubuntu-24.04 runners) and falling back to `shasum -a 256`
 # (macOS dev machines) -- same detection order as
-# scripts/run-two-team-governance-proof.sh.
+# scripts/run/two-team-governance-proof.sh.
 sha256_command() {
   if command -v sha256sum >/dev/null 2>&1; then
     printf 'sha256sum'

@@ -75,7 +75,7 @@ test_grandfathered_file_at_its_pin_is_green() {
 
 # A shrink passes with a NOTE rather than failing -- the deliberate
 # divergence from dirgate, which hard-fails a shrink. See
-# scripts/lib/markdown-line-cap-grandfather.tsv's header for why.
+# scripts/lib/common/markdown-line-cap-grandfather.tsv's header for why.
 test_grandfathered_shrink_is_green_with_a_note() {
 	local repo tsv
 	repo="$(new_scratch_repo)"

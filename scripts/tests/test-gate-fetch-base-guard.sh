@@ -7,7 +7,7 @@
 # so one lane's base lookup flips all lanes to shallow and fails
 # query-methodology-static until someone repairs it with --unshallow.
 #
-# eshu_gate_fetch_base (scripts/lib/gate-diff-base.sh) is the one fetch path
+# eshu_gate_fetch_base (scripts/lib/common/gate-diff-base.sh) is the one fetch path
 # the converted gates use: a full fetch in a complete clone (depth never
 # changes), a bounded --depth=1 fetch only when the clone is already shallow
 # (CI fetch-depth checkouts). This suite pins both halves behaviorally on
@@ -15,8 +15,8 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-# shellcheck source=scripts/lib/gate-diff-base.sh
-. "${repo_root}/scripts/lib/gate-diff-base.sh"
+# shellcheck source=scripts/lib/common/gate-diff-base.sh
+. "${repo_root}/scripts/lib/common/gate-diff-base.sh"
 
 tmp_root="$(mktemp -d)"
 # #8673: keep fixture repos out of the host git-ai daemon's Trace2 tracking.

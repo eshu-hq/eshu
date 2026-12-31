@@ -40,8 +40,8 @@ no newer release than v1.9.9, so there is no upstream fix to take.
   golden-corpus and Ifa build helpers. Scripts those entrypoints start inherit
   it.
 - **Not covered.** Most other scripts that run `go build`, `go test`, or
-  `go vet` (for example `scripts/verify-tagged-builds.sh`,
-  `scripts/run-go-benchmarks.sh`, and `scripts/generate-*.sh`) do not export
+  `go vet` (for example `scripts/verify/tagged-builds.sh`,
+  `scripts/run/go-benchmarks.sh`, and `scripts/generate-*.sh`) do not export
   the flag themselves. Neither does a plain `cd go && go test ./...`. They get
   it from a workflow, from `make`, or from your environment.
 - **macOS and clang.** The `build.yml` and `macos.yml` jobs also receive the
@@ -88,7 +88,7 @@ packages took 17 s. The hosted-runner cost was not measured.
 
 ## The guard
 
-`scripts/verify-cgo-cflags-guard.sh` is the `cgo-cflags-guard` gate. It fails
+`scripts/verify/cgo-cflags-guard.sh` is the `cgo-cflags-guard` gate. It fails
 when:
 
 - a workflow that compiles Go has no workflow-level `CGO_CFLAGS` with
@@ -107,7 +107,7 @@ when:
   recipe line, or `$(eval export ...)` does not count. make starts a comment at any `#`, so a `#` with
   no space before it hides the rest of the line from the guard too;
 - a script under `scripts/` that runs `CGO_ENABLED=1 go`, or a developer
-  entrypoint, lacks a non-comment line that sources `scripts/lib/cgo-cflags.sh`
+  entrypoint, lacks a non-comment line that sources `scripts/lib/common/cgo-cflags.sh`
   or a non-comment call to `eshu_export_cgo_cflags`. A comment that names the
   library does not count.
 
@@ -148,7 +148,7 @@ flag.
 
 Remove it when `go/go.mod` pins a `go-sitter-forest/perl` release that builds
 under C23. Delete the `CGO_CFLAGS` lines from the workflows and Makefile,
-delete `scripts/lib/cgo-cflags.sh` and its source lines (and the library's
+delete `scripts/lib/common/cgo-cflags.sh` and its source lines (and the library's
 trigger entries in `specs/ci/gates.d/` and `specs/ci/pr-workflows.d/`), retire the
 `cgo-cflags-guard` gate, and prove a cold-cache build without the flag on a
 host with glibc 2.43 and GCC 15 (the 24.04 runners pass either way, so they

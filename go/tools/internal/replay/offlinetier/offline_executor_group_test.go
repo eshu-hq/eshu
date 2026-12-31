@@ -286,7 +286,7 @@ func (e liveExecutor) count(ctx context.Context, cypherText string, params map[s
 
 // --- merged from offline_tier_test.go ---
 // liveTierEnv gates the real-backend offline replay tier. The companion
-// scripts/verify-replay-tier.sh sets it to 1 after the Neo4j container is
+// scripts/verify/replay-tier.sh sets it to 1 after the Neo4j container is
 // healthy and the Bolt environment is exported.
 const liveTierEnv = "ESHU_REPLAY_TIER_LIVE"
 
@@ -346,7 +346,7 @@ func TestCassetteMaterializationMapsNestedTree(t *testing.T) {
 // With a backend it fails on any mismatch and NEVER substitutes a fake graph.
 func TestOfflineReplayTierGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 (and NEO4J_URI/ESHU_NEO4J_DATABASE) to run the offline replay tier against a real Neo4j; run scripts/verify-replay-tier.sh", liveTierEnv)
+		t.Skipf("set %s=1 (and NEO4J_URI/ESHU_NEO4J_DATABASE) to run the offline replay tier against a real Neo4j; run scripts/verify/replay-tier.sh", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)

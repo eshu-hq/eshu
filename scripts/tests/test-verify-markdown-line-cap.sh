@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Test mirror and BITES proof for scripts/verify-markdown-line-cap.sh
+# Test mirror and BITES proof for scripts/verify/markdown-line-cap.sh
 # (issue #6187), modelled on the retired shell test for the dirgate ledger.
 # Exercises the REAL CLI entry point (not a reimplementation of its logic)
 # against isolated scratch git repos, so every assertion here proves the
@@ -29,7 +29,7 @@ set -uo pipefail
 export GIT_TRACE2_EVENT=0 GIT_TRACE2_PERF=0
 
 script_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-verify_script="${script_root}/../verify-markdown-line-cap.sh"
+verify_script="${script_root}/../verify/markdown-line-cap.sh"
 
 pass_count=0
 fail_count=0

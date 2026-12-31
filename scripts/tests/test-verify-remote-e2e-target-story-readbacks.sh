@@ -7,8 +7,8 @@ urlencode() {
 	jq -rn --arg value "$1" '$value|@uri'
 }
 
-# shellcheck source=scripts/lib/remote_e2e_target_story_readbacks.sh
-source "${repo_root}/scripts/lib/remote_e2e_target_story_readbacks.sh"
+# shellcheck source=scripts/lib/common/remote-e2e-target-story-readbacks.sh
+source "${repo_root}/scripts/lib/common/remote-e2e-target-story-readbacks.sh"
 
 assert_eq() {
 	local label="$1"

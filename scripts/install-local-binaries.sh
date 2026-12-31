@@ -5,9 +5,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 GO_DIR="$REPO_ROOT/go"
-# #9066: cgo needs -std=gnu17 on GCC 15 + glibc 2.43; see scripts/lib/cgo-cflags.sh.
-# shellcheck source=lib/cgo-cflags.sh
-source "$REPO_ROOT/scripts/lib/cgo-cflags.sh"
+# #9066: cgo needs -std=gnu17 on GCC 15 + glibc 2.43; see scripts/lib/common/cgo-cflags.sh.
+# shellcheck source=scripts/lib/common/cgo-cflags.sh
+source "$REPO_ROOT/scripts/lib/common/cgo-cflags.sh"
 eshu_export_cgo_cflags
 
 resolve_install_dir() {
@@ -60,7 +60,7 @@ main() {
     # launchers still
     # resolve `eshu-mcp-server` from PATH, so the installer builds the pinned
     # satellite release under that name. Same tag pin as the gates
-    # (scripts/lib/golden-corpus-host-helpers.sh); override with ESHU_MCP_REF
+    # (scripts/lib/golden/corpus-host-helpers.sh); override with ESHU_MCP_REF
     # only to measure another satellite release.
     : "${ESHU_MCP_REF:=v0.3.1}"
     MCP_SRC_DIR="$(mktemp -d)"

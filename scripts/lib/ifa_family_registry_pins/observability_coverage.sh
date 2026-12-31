@@ -41,7 +41,7 @@ IFA_FAMILY_PIN_ANCHOR="MERGE (obs)-[rel:AWS_COVERS_"
 # driven in the determinism gate's shared N={1,2,4} cell.
 IFA_FAMILY_PIN_SHARED_CELL=1
 # cell_kind: derived from the gate's call sites -- the custom trio in
-# scripts/lib/ifa_fault_injection_observability_coverage_cells.sh,
+# scripts/lib/ifa/fault-injection-observability-coverage-cells.sh,
 # dispatched by name (#6228 observability_coverage live leaf). Custom rather
 # than generic for the reason recorded in the sibling s3_logs_to pin.
 IFA_FAMILY_PIN_CELL_KIND="custom"

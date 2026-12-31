@@ -11,7 +11,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-script="${repo_root}/scripts/verify-ci-gates-registry.sh"
+script="${repo_root}/scripts/verify/ci-gates-registry.sh"
 registry="${repo_root}/specs/ci-gates.v1.yaml"
 static_contract_workflow="${repo_root}/.github/workflows/static-contract-gates.yml"
 build_test_workflow="${repo_root}/.github/workflows/test.yml"
@@ -23,8 +23,8 @@ registry_root="${registry}"
 static_contract_workflow_root="${static_contract_workflow}"
 resolved_dir="$(mktemp -d)"
 trap 'rm -rf "${resolved_dir}"' EXIT
-# shellcheck source=scripts/lib/ci-gates-resolved-fixtures.sh
-. "${repo_root}/scripts/lib/ci-gates-resolved-fixtures.sh"
+# shellcheck source=scripts/lib/common/ci-gates-resolved-fixtures.sh
+. "${repo_root}/scripts/lib/common/ci-gates-resolved-fixtures.sh"
 ci_gates_flat_view "${registry_root}" "${resolved_dir}/ci-gates.v1.yaml" "${repo_root}"
 ci_gates_static_workflow_view "${static_contract_workflow_root}" "${resolved_dir}/static-contract-gates.yml" "${repo_root}"
 registry="${resolved_dir}/ci-gates.v1.yaml"
@@ -132,7 +132,7 @@ e2e_pull_request_paths="$(sed -n '/^  paths:/,/^  jobs:/p' "${e2e_inventory}")"
 e2e_gate="$(
 	sed -n '/^  - id: e2e-tests$/,/^  - id:/p' "${registry}"
 )"
-backend_conformance_script='scripts/verify_backend_conformance_live.sh'
+backend_conformance_script='scripts/verify/backend-conformance-live.sh'
 require_inventory_path_line "${e2e_pull_request_paths}" "${backend_conformance_script}" \
 	"e2e-tests pull_request paths omit the live backend-conformance driver"
 mutated_e2e_paths="$(printf '%s\n' "${e2e_pull_request_paths}" | rg --invert-match --fixed-strings -- "  - ${backend_conformance_script}")"
@@ -180,8 +180,8 @@ while IFS='|' read -r sourced_gate sourced_lib sourced_tier sourced_trigger; do
 		rg --fixed-strings -- "matched trigger \"${sourced_trigger}\" on path \"${sourced_lib}\"" >/dev/null ||
 		fail "${sourced_gate} selected for the wrong reason (${sourced_lib} via ${sourced_trigger})"
 done <<'SOURCED_LIB_GATES'
-ifa-determinism|scripts/lib/ifa_sql_delta_live.sh|pre-pr|scripts/lib/ifa_*_live*.sh
-ifa-fault-injection|scripts/lib/ifa_determinism_common.sh|pre-pr|
+ifa-determinism|scripts/lib/ifa/sql-delta-live.sh|pre-pr|scripts/lib/ifa/*-live*.sh
+ifa-fault-injection|scripts/lib/ifa/determinism-common.sh|pre-pr|
 docs-build-changed|scripts/tests/test-verify-docs-build-changed-fake-uv.sh|pre-push|
 ci-gate-registry|scripts/tests/test-verify-ci-gates-registry-telemetry-cases.sh|pre-pr
 SOURCED_LIB_GATES

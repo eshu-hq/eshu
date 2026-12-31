@@ -7,9 +7,9 @@
 # a DIRECT-materialization family is and which blocker kinds are unavailable to
 # one.
 #
-# FAULT CELLS LANDED (#6228 fault half). scripts/verify-ifa-fault-injection.sh
+# FAULT CELLS LANDED (#6228 fault half). scripts/verify/ifa-fault-injection.sh
 # drives and asserts this row through
-# scripts/lib/ifa_fault_injection_ec2_uses_profile_cells.sh
+# scripts/lib/ifa/fault-injection-ec2-uses-profile-cells.sh
 # (baseline/killworker/failgraphwrite trio, dispatched in shard order with a
 # co-location atomic group). cell_kind=custom below records the hand-written
 # dispatch; specs/ci-gates.v1.yaml gives this family ifa-fault-injection
@@ -62,7 +62,7 @@ IFA_FAMILY_ANCHOR[ec2_uses_profile]="MERGE (source)-[rel:USES_PROFILE]->(target)
 # custom, same dispatch shape as rows/12-13: hand-written cells, dispatched by
 # name. The generic table_lock path has never run live and its mandatory
 # precondition assumes a `domain` column fact_records does not have
-# (scripts/lib/ifa_fault_generic_table_lock.sh's header).
+# (scripts/lib/ifa/fault-generic-table-lock.sh's header).
 IFA_FAMILY_CELL_KIND[ec2_uses_profile]="custom"
 
 # Not a shared_intent_lock family, so no retry baseline is required. Declared

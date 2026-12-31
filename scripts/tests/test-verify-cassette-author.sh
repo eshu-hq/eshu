@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Test mirror for scripts/verify-cassette-author.sh and its private-data scan
+# Test mirror for scripts/verify/cassette-author.sh and its private-data scan
 # (#6965 Phase 2). Seeded-violation RED/GREEN: one planted value per
 # alternative in a scratch cassette directory must fail the scan naming
 # `file:line:alternative`, the clean committed tree must pass through the real
@@ -9,8 +9,8 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-script="${repo_root}/scripts/verify-cassette-author.sh"
-lib="${repo_root}/scripts/lib/cassette_private_data_pattern.sh"
+script="${repo_root}/scripts/verify/cassette-author.sh"
+lib="${repo_root}/scripts/lib/common/cassette-private-data-pattern.sh"
 cassettes="${repo_root}/testdata/cassettes"
 
 fail() { printf 'test-verify-cassette-author: %s\n' "$*" >&2; exit 1; }
@@ -59,7 +59,7 @@ run_scan() {
 	(
 		set -euo pipefail
 		fail() { printf 'gate: %s\n' "$*" >&2; exit 1; }
-		# shellcheck source=scripts/lib/cassette_private_data_pattern.sh
+		# shellcheck source=scripts/lib/common/cassette-private-data-pattern.sh
 		source "${lib}"
 		cassette_private_data_scan "${dir}"
 	) >"${out_file}" 2>&1 || _run_scan_rc=$?

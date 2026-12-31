@@ -41,7 +41,7 @@ func TestAllBlockingGates_CoversEveryPathSelectedGate(t *testing.T) {
 	for _, changed := range [][]string{
 		{"go/tools/internal/devcmd/ci-gates/await.go"},
 		{"docs/public/guides/collector-authoring.md"},
-		{"scripts/verify-performance-evidence.sh"},
+		{"scripts/verify/performance-evidence.sh"},
 	} {
 		subset, err := reg.RequiredGates(changed)
 		if err != nil {

@@ -2,7 +2,7 @@
 # .github/workflows/); this Makefile only provides ergonomic entry points.
 # Pin the C dialect for any CGO build to gnu17 so bundled C grammar
 # headers compile cleanly on GCC 15 / glibc 2.43, which
-# defaults to C23. Same rule as scripts/lib/cgo-cflags.sh: start from the
+# defaults to C23. Same rule as scripts/lib/common/cgo-cflags.sh: start from the
 # caller's CGO_CFLAGS, then `go env CGO_CFLAGS`, then Go's -O2 -g default
 # (setting the variable replaces it), and respect a caller's own -std=.
 eshu_cgo_base := $(or $(CGO_CFLAGS),$(shell go env CGO_CFLAGS 2>/dev/null),-O2 -g)

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-preflight="${repo_root}/scripts/remote-e2e-confluence-preflight.sh"
+preflight="${repo_root}/scripts/run/remote-e2e-confluence-preflight.sh"
 
 tmp_root="$(mktemp -d)"
 trap 'rm -rf "${tmp_root}"' EXIT

@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// pageLineCount counts lines the way scripts/lib/markdown-line-cap-core.sh
+// pageLineCount counts lines the way scripts/lib/common/markdown-line-cap-core.sh
 // does (awk NR, one per record), so these tests and the CI line-cap gate agree.
 func pageLineCount(content string) int {
 	return strings.Count(content, "\n")
@@ -92,7 +92,7 @@ func TestRenderPagesIsDeterministic(t *testing.T) {
 func TestRenderPagesFormatInvariants(t *testing.T) {
 	t.Parallel()
 	marker := "Generated from go/internal/env/registry. Do not edit by hand"
-	wrapper := "regenerate with `bash scripts/generate-env-registry-doc.sh`"
+	wrapper := "regenerate with `bash scripts/generate/env-registry-doc.sh`"
 	for _, p := range mustRenderPages(t, Default()) {
 		if !strings.HasSuffix(p.Content, "\n") || strings.HasSuffix(p.Content, "\n\n") {
 			t.Errorf("%s must end with exactly one newline", p.Path)

@@ -5,7 +5,7 @@
 # Sourced by scripts/tests/test-pre-push.sh, which provides fail, build_fixture,
 # run_fixture, repo_root and temp_root. changed_go_files/changed_go_dirs keep
 # their contracts; the drivers partition the selected ./-relative dirs at
-# execution time by nearest go.mod (scripts/lib/pre-pr-go-paths.sh) and run
+# execution time by nearest go.mod (scripts/lib/common/pre-pr-go-paths.sh) and run
 # each module group from its own root, because the parent go tool cannot
 # resolve packages that live in a nested module.
 
@@ -23,8 +23,8 @@ printf 'module example.invalid/tfixture\n\ngo 1.26.10\n' > "${n1_go}/internal/fi
 saved_go_dir="${go_dir-}"
 go_dir="${n1_go}"
 unset pre_pr_nested_roots_init
-# shellcheck source=lib/pre-pr-go-paths.sh
-source "${repo_root}/scripts/lib/pre-pr-go-paths.sh"
+# shellcheck source=scripts/lib/common/pre-pr-go-paths.sh
+source "${repo_root}/scripts/lib/common/pre-pr-go-paths.sh"
 n1_roots="$(pre_pr_nested_module_roots)"
 [[ "${n1_roots}" == "$(printf 'apilib\napilib/sub')" ]] ||
 	fail "case N1: nested roots = [${n1_roots}], want apilib + apilib/sub only (go/ root excluded, testdata pruned)"

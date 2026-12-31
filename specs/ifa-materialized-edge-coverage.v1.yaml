@@ -28,7 +28,7 @@
 #     materialized edges are EXACTLY the hand-derived expected set. Digest
 #     equality across N alone cannot catch a family silently empty in ALL cells;
 #     the absolute expected set can, which is why the proof_gate is only honest
-#     with the assert-edges wiring in scripts/verify-ifa-determinism.sh.)
+#     with the assert-edges wiring in scripts/verify/ifa-determinism.sh.)
 #   - a `coverage:` row with scenario_type: fault, proof_gate: ifa-fault-injection
 #     (The 134-cell fault matrix drives the same family cassette into every
 #     cell so lease-expiry / kill-worker recovery exercises the family's real
@@ -83,7 +83,7 @@
 # rows (#5996), and the shell_exec BASELINE and FAULT rows (#6001) are proven;
 # none of those families carries a waiver. #5555
 # rebuilt both SQL cells in
-# scripts/lib/ifa_fault_injection_sql_cells.sh so they provably target the
+# scripts/lib/ifa/fault-injection-sql-cells.sh so they provably target the
 # sql_relationship_materialization / sql_relationships work item (a
 # domain-scoped claimed-row precondition and a SQL edge MERGE anchor, not
 # CloudResource). cell_killworker_sql proved green live first;
@@ -106,7 +106,7 @@
 # ("ACK backend ... blocked by holder ... after exact graph write", the real
 # reducer blocked by the holder specifically). The pre-adoption substitution is
 # kept on the record rather than erased, because it is what makes the claim
-# checkable. See scripts/lib/ifa_fault_injection_documentation_cells.sh's header
+# checkable. See scripts/lib/ifa/fault-injection-documentation-cells.sh's header
 # and go/tools/internal/ifa/testdata/5998-rationale-relative-path.md. #5998 likewise added
 # full-record rationale assertions and domain-scoped recovery cells, retiring
 # both rationale waivers. #6158 wired deployable_unit_edges' already-implemented
@@ -146,7 +146,7 @@ coverage:
     ref: "odu:ifa-sql-family-delta"
     proof_gate: ifa-determinism
   # #5555 rebuilt the SQL fault cells in
-  # scripts/lib/ifa_fault_injection_sql_cells.sh. Both are now proven live.
+  # scripts/lib/ifa/fault-injection-sql-cells.sh. Both are now proven live.
   #
   # cell_killworker_sql waits on a domain-scoped sql_relationship_materialization
   # row rather than any claimed row, and seeding a nonexistent domain makes it
@@ -204,7 +204,7 @@ coverage:
   # marker written by the fault decorator at injection time -- not read from
   # the reducer log, the #5974 failure mode -- before re-asserting the exact
   # set. #5998 also added cell_killworker_documentation, a reclaim cell for
-  # this family: scripts/lib/ifa_fault_shard.sh dispatches it in
+  # this family: scripts/lib/ifa/fault-shard.sh dispatches it in
   # IFA_FAULT_ALL_CELLS (:102) alongside cell_failgraphwrite_documentation
   # (:108), and scripts/lib/ifa_family_registry/rows/03_documentation_edges.sh:12
   # declares IFA_FAMILY_BLOCKER_KIND[documentation_edges]="ack_barrier", not
@@ -354,10 +354,10 @@ coverage:
   # synchronous read -- for the same reason. Its cells are hand-written
   # (cell_kind: custom) for a DIFFERENT reason than codeowners' row states for
   # itself, though: codeowners stays custom because #6160 hand-wired its three
-  # cells before scripts/lib/ifa_fault_generic_cells.sh existed and never
+  # cells before scripts/lib/ifa/fault-generic-cells.sh existed and never
   # migrated them. This family is custom because the generic table_lock path
   # is proven broken for fact_records --
-  # scripts/lib/ifa_fault_generic_table_lock.sh's
+  # scripts/lib/ifa/fault-generic-table-lock.sh's
   # _ifa_generic_require_table_domain_written runs `SELECT count(*) FROM
   # <table> WHERE domain = '<wait_key>'`, and fact_records has no domain
   # column: its CREATE TABLE plus four ALTER TABLE ADD COLUMN statements in
@@ -455,7 +455,7 @@ waivers:
   # that gap: cell_killworker_documentation is an ack_barrier reclaim cell
   # blocking the queue ACK itself via a BEFORE UPDATE trigger on
   # fact_work_items, not the handler, so the ~7ms handler width that defeated
-  # both earlier attempts no longer matters -- scripts/lib/ifa_fault_shard.sh
+  # both earlier attempts no longer matters -- scripts/lib/ifa/fault-shard.sh
   # dispatches it in IFA_FAULT_ALL_CELLS (:102) alongside
   # cell_failgraphwrite_documentation (:108), and
   # scripts/lib/ifa_family_registry/rows/03_documentation_edges.sh:12 declares

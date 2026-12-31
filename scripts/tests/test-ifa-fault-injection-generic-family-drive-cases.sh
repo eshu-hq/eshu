@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC1090,SC2034,SC2154
 # Hermetic proof for the registry-sourced family drive hook and the family-scoped
-# baseline key in scripts/lib/ifa_fault_generic_cells.sh.
+# baseline key in scripts/lib/ifa/fault-generic-cells.sh.
 #
 # WHY THESE EXIST. drive_all_cassettes carries a fixed family set and the repo
 # convention is that it is never extended, so a family outside it must drive its
@@ -31,10 +31,10 @@ run_ifa_fault_injection_generic_family_drive_cases() {
 
 # Shared harness: source the real helpers with the driver-owned globals stubbed.
 _ifa_generic_family_drive_case_setup() {
-	# shellcheck source=scripts/lib/ifa_fault_generic_cells.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-cells.sh
 	source "${generic_cells_lib}" 2>/dev/null || true
 	# cell_baseline_family lives in its own file since the 500-line split.
-	# shellcheck source=scripts/lib/ifa_fault_generic_baseline_cell.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-baseline-cell.sh
 	source "${generic_baseline_lib}" 2>/dev/null || true
 	# Both sources swallow errors, and the cases below assert only `rc -ne 0`.
 	# A MISSING function returns 127, which satisfies that -- so a rename, a

@@ -40,11 +40,11 @@ type matrixRefSpec struct {
 func writeRemoteValidationArtifact(t *testing.T, repoRoot, ref, capability string) {
 	t.Helper()
 	writeRemoteValidationTestSnapshot(t, repoRoot, "example_query")
-	sourceDir := filepath.Join(repoRoot, "scripts")
+	sourceDir := filepath.Join(repoRoot, "scripts", "run")
 	if err := os.MkdirAll(sourceDir, 0o755); err != nil {
 		t.Fatalf("mkdir %s: %v", sourceDir, err)
 	}
-	sourceName := "run-remote-e2e-" + ref + ".sh"
+	sourceName := "remote-e2e-" + ref + ".sh"
 	if err := os.WriteFile(filepath.Join(sourceDir, sourceName), []byte("#!/usr/bin/env bash\n"), 0o755); err != nil {
 		t.Fatalf("write source: %v", err)
 	}
@@ -58,8 +58,8 @@ proofs:
     tier: deployed_services
     date: "2025-01-01"
     kind: compose_e2e
-    source: scripts/%s
-    command: "bash scripts/%s; echo $?"
+    source: scripts/run/%s
+    command: "bash scripts/run/%s; echo $?"
     exit_code: 0
     assertions:
       - "%s returns a deployed result."

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-read-api-latency-core.sh - hermetic test for the sweep-leg bookkeeping in
-# scripts/lib/read-api-latency-core.sh (issue #11170): both legs run even when
+# scripts/lib/common/read-api-latency-core.sh (issue #11170): both legs run even when
 # the first one fails, and the gate is still red when either leg failed. Needs no
 # Docker, Postgres, or Go build: the gate binary is a stub whose exit codes the
 # test scripts leg by leg.
@@ -41,8 +41,8 @@ scenario() {
 		gate_common_args=()
 		log() { :; }
 		die() { printf 'die: %s\n' "$*" >&2; exit 1; }
-		# shellcheck source=scripts/lib/read-api-latency-core.sh
-		. "${repo_root}/scripts/lib/read-api-latency-core.sh"
+		# shellcheck source=scripts/lib/common/read-api-latency-core.sh
+		. "${repo_root}/scripts/lib/common/read-api-latency-core.sh"
 		run_sweep_leg legacy budgets.txt work.txt 2>/dev/null
 		run_sweep_leg winners budgets.txt work.txt 2>/dev/null
 		fail_if_any_leg_failed
@@ -101,8 +101,8 @@ lib_call() {
 		gate_common_args=()
 		log() { :; }
 		die() { printf 'die: %s\n' "$*" >&2; exit 1; }
-		# shellcheck source=scripts/lib/read-api-latency-core.sh
-		. "${repo_root}/scripts/lib/read-api-latency-core.sh"
+		# shellcheck source=scripts/lib/common/read-api-latency-core.sh
+		. "${repo_root}/scripts/lib/common/read-api-latency-core.sh"
 		"$@"
 	)
 }
@@ -121,8 +121,8 @@ status_log() {
 	( bin_dir="${work}/bin"; log_dir="${work}/logs"; work_dir="${work}";
 		GATE_API_PORT=18097 GATE_API_KEY=k
 		log() { printf 'log: %s\n' "$*"; }; die() { printf 'die: %s\n' "$*" >&2; exit 1; }
-		# shellcheck source=scripts/lib/read-api-latency-core.sh
-		. "${repo_root}/scripts/lib/read-api-latency-core.sh"; "$@" ) 2>&1
+		# shellcheck source=scripts/lib/common/read-api-latency-core.sh
+		. "${repo_root}/scripts/lib/common/read-api-latency-core.sh"; "$@" ) 2>&1
 }
 [[ "$(status_log findings_page_status legacy "${work}/page-empty.json")" == *"vacuous"* ]] || fail "an empty legacy page must be labelled vacuous"
 [[ "$(rc_of lib_call findings_page_status legacy "${work}/page-empty.json")" == 0 ]] || fail "labelling a vacuous page must not fail the gate"
@@ -224,8 +224,8 @@ diag_start() {
 	( bin_dir="${work}/bin"; log_dir="${work}/logs"; work_dir="${work}"
 		GATE_API_PORT=18097 GATE_API_KEY=k
 		gate_report_args=(); log() { :; }; die() { printf 'die: %s\n' "$*" >&2; exit 1; }
-		# shellcheck source=scripts/lib/read-api-latency-core.sh
-		. "${repo_root}/scripts/lib/read-api-latency-core.sh"
+		# shellcheck source=scripts/lib/common/read-api-latency-core.sh
+		. "${repo_root}/scripts/lib/common/read-api-latency-core.sh"
 		STUB_CODE=200 STUB_BODY_FILE="${work}/page-ok.json" start_satellite_api "$1"
 		printf 'report_args=%s active=%s\n' "${gate_report_args[*]:-}" "${status_diagnostic_api_active:-0}" ) 2>&1
 }
@@ -248,8 +248,8 @@ diag_stop() {
 		GATE_STATUS_DIAGNOSTIC_DIR="${work}/diag"; log() { :; }; die() { printf 'die: %s\n' "$*" >&2; exit 1; }
 		status_diagnostic_resource_stop() { printf 'resource_stop %s %s\n' "$1" "$2"; }
 		status_diagnostic_stop() { printf 'api_stop %s\n' "$1"; return "${DIAG_STOP_RC:-0}"; }
-		# shellcheck source=scripts/lib/read-api-latency-core.sh
-		. "${repo_root}/scripts/lib/read-api-latency-core.sh"
+		# shellcheck source=scripts/lib/common/read-api-latency-core.sh
+		. "${repo_root}/scripts/lib/common/read-api-latency-core.sh"
 		api_pid=4242 status_diagnostic_api_active=1 status_diagnostic_resource_pid=77
 		stop_satellite_api
 		printf 'api_pid=%s active=%s resource_pid=%s\n' "${api_pid}" "${status_diagnostic_api_active}" "${status_diagnostic_resource_pid}" ) 2>&1
@@ -265,16 +265,16 @@ bash -c 'trap "" TERM; : >"$1"; while :; do sleep 1; done' _ "${work}/sat-stubbo
 sat_stubborn=$!
 for _ in $(seq 1 50); do [[ -e "${work}/sat-stubborn.ready" ]] && break; sleep 0.1; done
 res="$( ( GATE_API_STOP_TIMEOUT=2; bin_dir="${work}/bin"; log_dir="${work}/logs"; work_dir="${work}"; log() { :; }; die() { printf 'die: %s\n' "$*" >&2; exit 1; }
-  # shellcheck source=scripts/lib/read-api-latency-core.sh
-  . "${repo_root}/scripts/lib/read-api-latency-core.sh"; api_pid="${sat_stubborn}"; stop_satellite_api ) >/dev/null 2>&1 && echo 0 || echo 1)"
+  # shellcheck source=scripts/lib/common/read-api-latency-core.sh
+  . "${repo_root}/scripts/lib/common/read-api-latency-core.sh"; api_pid="${sat_stubborn}"; stop_satellite_api ) >/dev/null 2>&1 && echo 0 || echo 1)"
 kill -9 "${sat_stubborn}" 2>/dev/null || true
 wait "${sat_stubborn}" 2>/dev/null || true
 [[ "${res}" == 1 ]] || fail "a satellite that ignores SIGTERM must make stop_satellite_api fail"
 sleep 30 &
 sat_obedient=$!
 res="$( ( GATE_API_STOP_TIMEOUT=5; bin_dir="${work}/bin"; log_dir="${work}/logs"; work_dir="${work}"; log() { :; }; die() { printf 'die: %s\n' "$*" >&2; exit 1; }
-  # shellcheck source=scripts/lib/read-api-latency-core.sh
-  . "${repo_root}/scripts/lib/read-api-latency-core.sh"; api_pid="${sat_obedient}"; stop_satellite_api; [[ -z "${api_pid}" ]] && echo cleared ) 2>/dev/null || true)"
+  # shellcheck source=scripts/lib/common/read-api-latency-core.sh
+  . "${repo_root}/scripts/lib/common/read-api-latency-core.sh"; api_pid="${sat_obedient}"; stop_satellite_api; [[ -z "${api_pid}" ]] && echo cleared ) 2>/dev/null || true)"
 kill -9 "${sat_obedient}" 2>/dev/null || true
 wait "${sat_obedient}" 2>/dev/null || true
 [[ "${res}" == cleared ]] || fail "stop_satellite_api must clear api_pid once the satellite exits"

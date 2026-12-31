@@ -79,12 +79,12 @@ service-catalog correlations stay attached as evidence, but rows without
 
 ## Harness
 
-The harness lives at `scripts/security_intelligence_release_gate.sh`. It runs
+The harness lives at `scripts/verify/security-intelligence-release-gate.sh`. It runs
 the offline phases by default; the proof-matrix, runtime, readback-proof, k8s,
 and provider phases are operator-opted into.
 
 ```bash
-scripts/security_intelligence_release_gate.sh \
+scripts/verify/security-intelligence-release-gate.sh \
   --image-tag-candidate v0.0.3-pre-release-9
 ```
 
@@ -106,9 +106,9 @@ inputs look like private data.
 | --- | --- | --- |
 | `state` | Captures commit, branch, Helm chart and app version, image tag candidate, NornicDB image and digest, schema migration count and latest file, configured remote E2E services, and scanner-worker resource-limit env vars. | `--image-tag-candidate` is required for release proof. |
 | `focused` | Runs `go test` over `./internal/reducer`, `./internal/collector/scannercomponent`, `./internal/collector/extensionhost`, `./internal/coordinator/...` (plus ./internal/query and ./internal/mcp in `eshu-api` / `eshu-mcp`). | Go toolchain. |
-| `fixtures` | Runs `scripts/verify_vulnerability_parity_fixtures.sh`. | `jq` (already required by the verifier). |
+| `fixtures` | Runs `scripts/verify/vulnerability-parity-fixtures.sh`. | `jq` (already required by the verifier). |
 | `proof-matrix` | Records an operator-local aggregate representative corpus proof. The phase requires every supported ecosystem to be covered or explicitly classified, requires Terraform/IaC, image/SBOM, and deployment evidence-family coverage, requires zero retrying/failed/dead-letter readback, captured CPU/memory, reachable pprof, captured logs, and public issue refs for nonzero mismatch classes. It rejects private repository/package/provider/path/token-looking data. | A JSON file passed with `--proof-matrix` or `ESHU_RELEASE_GATE_PROOF_MATRIX`. |
-| `runtime` | Wraps `scripts/verify_remote_e2e_runtime_state.sh`, records whether the proof is the clean-volume run or preserved-volume restart, validates aggregate clean/preserved Compose volume proof, calls the documented supply-chain endpoints with `limit=1`, captures normalized `/api/v0/index-status` queue fields, captures valid `docker stats --no-stream` CPU/memory evidence, and requires reachable pprof. Any endpoint readback error, unsafe finite-completion readback, missing verifier script, verifier non-zero exit, missing or invalid Docker CPU/memory evidence, missing pprof URL, unreachable pprof, missing volume proof, or preserved run without a prior clean evidence file fails the phase. | A running remote Compose stack. `--runtime-run-kind clean` or `--runtime-run-kind preserved`, `--runtime-volume-proof`, `--api-base-url`, and `--pprof-base-url` are required. Preserved runs also require `--previous-runtime-evidence`. `--api-key` is required when the stack uses an explicit bearer token. |
+| `runtime` | Wraps `scripts/verify/remote-e2e-runtime-state.sh`, records whether the proof is the clean-volume run or preserved-volume restart, validates aggregate clean/preserved Compose volume proof, calls the documented supply-chain endpoints with `limit=1`, captures normalized `/api/v0/index-status` queue fields, captures valid `docker stats --no-stream` CPU/memory evidence, and requires reachable pprof. Any endpoint readback error, unsafe finite-completion readback, missing verifier script, verifier non-zero exit, missing or invalid Docker CPU/memory evidence, missing pprof URL, unreachable pprof, missing volume proof, or preserved run without a prior clean evidence file fails the phase. | A running remote Compose stack. `--runtime-run-kind clean` or `--runtime-run-kind preserved`, `--runtime-volume-proof`, `--api-base-url`, and `--pprof-base-url` are required. Preserved runs also require `--previous-runtime-evidence`. `--api-key` is required when the stack uses an explicit bearer token. |
 | `readback-proof` | Records operator-local aggregate API, MCP, and CLI readback proof. Raw transcripts stay outside the public repo; the gate copies only surface status/counts, truncated/unsupported/missing/ambiguous counters, and queue-zero counters. Missing API/MCP/CLI, failed checks, nonzero retry/failed/dead-letter counts, or private-looking transcript content fails the phase. | A JSON file passed with `--readback-proof` or `ESHU_RELEASE_GATE_READBACK_PROOF`, built from bounded operator-local readback summaries. |
 | `k8s` | Captures public-safe pod/resource summaries, sanitized Helm values and deployed manifest, sanitized logs for Eshu pods, ServiceMonitor, NetworkPolicy, PodDisruptionBudget, schema-bootstrap Job status, `/admin/status` and `/api/v0/index-status` queue readback, and required pprof reachability. Missing logs, missing queue retry/dead-letter readback, missing CPU/memory snapshots, missing or unreachable pprof, missing Helm values or manifest, missing ServiceMonitor, NetworkPolicy, or PDB evidence, or degraded schema-bootstrap Job state are recorded as phase failures. | `--k8s-namespace`, `--api-base-url`, `--pprof-base-url`, `kubectl`, `curl`, and `helm`. |
 | `provider` | Records an operator-supplied aggregate-only parity comparison JSON. The harness rejects anything that contains package names, alert URLs, repository names, installation ids, or known token prefixes (`ghp_`, `github_pat_`, `glpat-`). | A JSON file containing `comparison_id` and a non-empty `totals` map of classification class to count. |
@@ -119,11 +119,11 @@ inputs look like private data.
 # offline defaults (deploy assets live in the eshu-deploy checkout;
 # the state phase fails closed without ESHU_DEPLOY_CHECKOUT)
 export ESHU_DEPLOY_CHECKOUT=/path/to/eshu-deploy
-scripts/security_intelligence_release_gate.sh \
+scripts/verify/security-intelligence-release-gate.sh \
   --image-tag-candidate v0.0.3-pre-release-9
 
 # include the runtime phase against a remote Compose stack
-scripts/security_intelligence_release_gate.sh \
+scripts/verify/security-intelligence-release-gate.sh \
   --phases state,focused,fixtures,runtime \
   --runtime-run-kind clean \
   --runtime-volume-proof ~/eshu/operator-only/clean-volume-proof.json \
@@ -133,7 +133,7 @@ scripts/security_intelligence_release_gate.sh \
   --image-tag-candidate v0.0.3-pre-release-9
 
 # everything
-scripts/security_intelligence_release_gate.sh --phases all \
+scripts/verify/security-intelligence-release-gate.sh --phases all \
   --runtime-run-kind preserved \
   --previous-runtime-evidence ~/eshu/operator-only/clean-runtime-evidence.json \
   --runtime-volume-proof ~/eshu/operator-only/preserved-volume-proof.json \
@@ -256,7 +256,7 @@ sanitized evidence file references, resource snapshot status,
 counts and sanitized evidence references.
 
 The `--api-base-url` value is normalized: a trailing `/` or `/api/v0` is
-stripped so the same env value that `verify_remote_e2e_runtime_state.sh`
+stripped so the same env value that `scripts/verify/remote-e2e-runtime-state.sh`
 expects (`ESHU_REMOTE_E2E_API_BASE_URL`, often `…/api/v0`) does not
 double-prefix the harness's hard-coded endpoint paths. Pass the base API URL
 in either shape; `evidence.json.runtime.api_base_url` records what the gate

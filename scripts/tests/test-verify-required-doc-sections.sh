@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 #
 # test-verify-required-doc-sections.sh - hermetic RED/GREEN tests for
-# scripts/verify-required-doc-sections.sh (issue #9028).
+# scripts/verify/required-doc-sections.sh (issue #9028).
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-required-doc-sections.sh"
+verifier="${repo_root}/scripts/verify/required-doc-sections.sh"
 tab=$'\t'
 page_rel="docs/public/languages/admitted-files.md"
 
@@ -40,12 +40,12 @@ write_list() {
 }
 
 # GREEN: the committed list passes on the real repository.
-run_verifier "${repo_root}" "${repo_root}/scripts/required-doc-sections.txt"
+run_verifier "${repo_root}" "${repo_root}/scripts/baselines/required-doc-sections.txt"
 [[ "${rc}" -eq 0 ]] || fail "real repository: expected exit 0, got ${rc}: ${out}"
 
 # The committed list must protect the Content store policy section.
 rg -q --fixed-strings "${page_rel}${tab}## Content store policy" \
-  "${repo_root}/scripts/required-doc-sections.txt" ||
+  "${repo_root}/scripts/baselines/required-doc-sections.txt" ||
   fail "committed list does not name '## Content store policy' for ${page_rel}"
 
 # RED: a copy of the real page without the section fails and names both.
@@ -59,7 +59,7 @@ awk '
 if cmp -s "${repo_root}/${page_rel}" "${seeded}/${page_rel}"; then
   fail "seed did not remove the section from the real page"
 fi
-run_verifier "${seeded}" "${repo_root}/scripts/required-doc-sections.txt"
+run_verifier "${seeded}" "${repo_root}/scripts/baselines/required-doc-sections.txt"
 expect_fail "section removed" "## Content store policy" "${page_rel}"
 
 # A heading that only appears inside a fenced code block does not count.

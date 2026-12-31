@@ -11,7 +11,7 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=/dev/null
 source "${repo_root}/scripts/lib/ifa_family_registry_pins/submodule_pin_edges.sh"
 # shellcheck source=/dev/null
-source "${repo_root}/scripts/lib/ifa_family_fixtures.sh"
+source "${repo_root}/scripts/lib/ifa/family-fixtures.sh"
 
 [[ "${IFA_FAMILY_PIN_BLOCKER_KIND:-}" == "table_lock:fact_records" ]]
 [[ "${IFA_FAMILY_PIN_WAIT_KEY:-}" == "submodule_pin" ]]

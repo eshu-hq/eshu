@@ -5,9 +5,9 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-script_rel="scripts/verify-docs-only-ci-skip.sh"
-# shellcheck source=scripts/lib/docs-skip-mutations.sh
-. "${repo_root}/scripts/lib/docs-skip-mutations.sh"
+script_rel="scripts/verify/docs-only-ci-skip.sh"
+# shellcheck source=scripts/lib/common/docs-skip-mutations.sh
+. "${repo_root}/scripts/lib/common/docs-skip-mutations.sh"
 
 pass=0
 fail=0
@@ -18,12 +18,12 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "${tmp}"' EXIT
 
 # --- build the scratch tree: only the files verify-docs-only-ci-skip.sh reads. ---
-mkdir -p "${tmp}/scripts/lib" "${tmp}/.github/workflows" "${tmp}/specs"
-cp "${repo_root}/${script_rel}" "${tmp}/scripts/verify-docs-only-ci-skip.sh"
-cp "${repo_root}/scripts/lib/ci-gate-predicate-quantifier.sh" "${tmp}/scripts/lib/ci-gate-predicate-quantifier.sh"
-cp "${repo_root}/scripts/lib/ci-gate-leaf-filter-refs.sh" "${tmp}/scripts/lib/ci-gate-leaf-filter-refs.sh"
-cp "${repo_root}/scripts/lib/ci-gate-docs-planner-checks.sh" "${tmp}/scripts/lib/ci-gate-docs-planner-checks.sh"
-cp "${repo_root}/scripts/lib/ci-gates-resolved-fixtures.sh" "${tmp}/scripts/lib/ci-gates-resolved-fixtures.sh"
+mkdir -p "${tmp}/scripts/verify" "${tmp}/scripts/lib/common" "${tmp}/.github/workflows" "${tmp}/specs"
+cp "${repo_root}/${script_rel}" "${tmp}/scripts/verify/docs-only-ci-skip.sh"
+cp "${repo_root}/scripts/lib/common/ci-gate-predicate-quantifier.sh" "${tmp}/scripts/lib/common/ci-gate-predicate-quantifier.sh"
+cp "${repo_root}/scripts/lib/common/ci-gate-leaf-filter-refs.sh" "${tmp}/scripts/lib/common/ci-gate-leaf-filter-refs.sh"
+cp "${repo_root}/scripts/lib/common/ci-gate-docs-planner-checks.sh" "${tmp}/scripts/lib/common/ci-gate-docs-planner-checks.sh"
+cp "${repo_root}/scripts/lib/common/ci-gates-resolved-fixtures.sh" "${tmp}/scripts/lib/common/ci-gates-resolved-fixtures.sh"
 mkdir -p "${tmp}/scripts/ci" "${tmp}/specs/ci/pr-workflows.d" "${tmp}/specs/baselines"
 cp "${repo_root}/scripts/ci/assert-go-complete.sh" "${tmp}/scripts/ci/assert-go-complete.sh"
 for frag in bench.yml build.yml e2e-tests.yml live-backend-tests.yml; do cp "${repo_root}/specs/ci/pr-workflows.d/${frag}" "${tmp}/specs/ci/pr-workflows.d/${frag}"; done
@@ -34,12 +34,12 @@ cp "${repo_root}/.github/leaf-lockstep-filter.yml" "${tmp}/.github/leaf-lockstep
 for wf in build.yml security-scan.yml contracts.yml test.yml; do
 	cp "${repo_root}/.github/workflows/${wf}" "${tmp}/.github/workflows/${wf}"
 done
-. "${repo_root}/scripts/lib/ci-gates-resolved-fixtures.sh"
+. "${repo_root}/scripts/lib/common/ci-gates-resolved-fixtures.sh"
 ci_gates_flat_view "${repo_root}/specs/ci-gates.v1.yaml" "${tmp}/specs/ci-gates.v1.yaml" "${repo_root}"
 cp "${tmp}/specs/ci-gates.v1.yaml" "${tmp}/ci-gates-flat.original.yaml"
-chmod +x "${tmp}/scripts/verify-docs-only-ci-skip.sh"
+chmod +x "${tmp}/scripts/verify/docs-only-ci-skip.sh"
 
-run_scratch() { (cd "${tmp}" && ESHU_CI_GATES_GO_REPO="${repo_root}" bash scripts/verify-docs-only-ci-skip.sh); }
+run_scratch() { (cd "${tmp}" && ESHU_CI_GATES_GO_REPO="${repo_root}" bash scripts/verify/docs-only-ci-skip.sh); }
 
 # --- baseline: the real, unmutated repo state is green. ---
 if out="$(run_scratch 2>&1)"; then

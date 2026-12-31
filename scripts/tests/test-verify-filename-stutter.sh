@@ -8,7 +8,7 @@
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "$0")" && pwd)"
-gate="${script_dir}/../verify-filename-stutter.sh"
+gate="${script_dir}/../verify/filename-stutter.sh"
 failures=0
 
 # new_repo runs inside $(...), so it cannot grow a shell array in this shell.

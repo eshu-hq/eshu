@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # test-verify-runtime-image-tools.sh - hermetic tests for
-# scripts/verify-runtime-image-tools.sh (#7762). No Docker and no network:
+# scripts/verify/runtime-image-tools.sh (#7762). No Docker and no network:
 # each case builds a synthetic image root filesystem under mktemp.
 #
 # The seeded RED/GREEN pair:
@@ -22,7 +22,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-runtime-image-tools.sh"
+verifier="${repo_root}/scripts/verify/runtime-image-tools.sh"
 
 tmp_root="$(mktemp -d)"
 trap 'rm -rf "${tmp_root}"' EXIT
@@ -72,7 +72,7 @@ expect() {
 }
 
 if [[ ! -f "${verifier}" ]]; then
-	record_fail "verifier exists at scripts/verify-runtime-image-tools.sh"
+	record_fail "verifier exists at scripts/verify/runtime-image-tools.sh"
 	printf '\n%d passed, %d failed\n' "${PASS}" "${FAIL}"
 	exit 1
 fi

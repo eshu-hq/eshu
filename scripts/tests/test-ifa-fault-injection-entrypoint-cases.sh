@@ -14,38 +14,38 @@ run_ifa_fault_entrypoint_static_cases() {
 	# Strict mode, self-cleanup, and the masking-safe bash>=4.4 guard.
 	require_line "strict mode" "set -euo pipefail"
 	require_code "exit trap" "trap cleanup EXIT"
-	require_code "sources cleanup lib" "scripts/lib/ifa_fault_injection_cleanup.sh"
+	require_code "sources cleanup lib" "scripts/lib/ifa/fault-injection-cleanup.sh"
 	require_code "bash>=4.4 guard (masking-safe)" "requires bash >= 4.4"
-	require_code "sources determinism lib" "scripts/lib/ifa_determinism_common.sh"
-	require_code "sources fault-injection lib" "scripts/lib/ifa_fault_injection_common.sh"
-	require_source_inventory "source inventory omits driver lib" "scripts/lib/ifa_fault_injection_driver.sh"
-	require_code "sources source-inventory lib" "scripts/lib/ifa_fault_injection_sources.sh"
+	require_code "sources determinism lib" "scripts/lib/ifa/determinism-common.sh"
+	require_code "sources fault-injection lib" "scripts/lib/ifa/fault-injection-common.sh"
+	require_source_inventory "source inventory omits driver lib" "scripts/lib/ifa/fault-injection-driver.sh"
+	require_code "sources source-inventory lib" "scripts/lib/ifa/fault-injection-sources.sh"
 	for source_name in \
-		ifa_fault_injection_cells.sh \
-		ifa_fault_injection_sql_cells.sh \
-		ifa_fault_generic_cells.sh \
-		ifa_fault_injection_codeowners_cells.sh \
-		ifa_fault_injection_repo_dependency_cells.sh \
-		ifa_fault_injection_submodule_pin_cells.sh \
-		ifa_inheritance_live.sh \
-		ifa_fault_injection_inheritance_cells.sh \
-		ifa_shell_exec_live.sh \
-		ifa_fault_injection_shell_exec_cells.sh \
-		ifa_symbol_runtime_live.sh \
-		ifa_fault_injection_symbol_runtime_cells.sh \
-		ifa_workload_dependency_live.sh \
-		ifa_fault_injection_workload_dependency_cells.sh; do
-		[[ "$(_ifa_count_code_matches "scripts/lib/${source_name}" "${sources_lib}")" -ge 1 ]] \
+		fault-injection-cells.sh \
+		fault-injection-sql-cells.sh \
+		fault-generic-cells.sh \
+		fault-injection-codeowners-cells.sh \
+		fault-injection-repo-dependency-cells.sh \
+		fault-injection-submodule-pin-cells.sh \
+		inheritance-live.sh \
+		fault-injection-inheritance-cells.sh \
+		shell-exec-live.sh \
+		fault-injection-shell-exec-cells.sh \
+		symbol-runtime-live.sh \
+		fault-injection-symbol-runtime-cells.sh \
+		workload-dependency-live.sh \
+		fault-injection-workload-dependency-cells.sh; do
+		[[ "$(_ifa_count_code_matches "scripts/lib/ifa/${source_name}" "${sources_lib}")" -ge 1 ]] \
 			|| fail "source-inventory lib does not source ${source_name}"
 	done
-	require_source_inventory "source inventory omits cells lib" "scripts/lib/ifa_fault_injection_cells.sh"
-	require_source_inventory "source inventory omits sql cells lib" "scripts/lib/ifa_fault_injection_sql_cells.sh"
-	require_source_inventory "source inventory omits code-call live lib" "scripts/lib/ifa_code_call_live.sh"
-	require_source_inventory "source inventory omits documentation ACK barrier lib" "scripts/lib/ifa_fault_injection_documentation_ack_barrier.sh"
-	require_source_inventory "source inventory omits code-call cells lib" "scripts/lib/ifa_fault_injection_code_call_cells.sh"
-	require_source_inventory "source inventory omits rationale live lib" "scripts/lib/ifa_rationale_live.sh"
-	require_source_inventory "source inventory omits rationale cells lib" "scripts/lib/ifa_fault_injection_rationale_cells.sh"
-	require_source_inventory "source inventory omits collateral-node lib" "scripts/lib/ifa_fault_injection_collateral_nodes.sh"
+	require_source_inventory "source inventory omits cells lib" "scripts/lib/ifa/fault-injection-cells.sh"
+	require_source_inventory "source inventory omits sql cells lib" "scripts/lib/ifa/fault-injection-sql-cells.sh"
+	require_source_inventory "source inventory omits code-call live lib" "scripts/lib/ifa/code-call-live.sh"
+	require_source_inventory "source inventory omits documentation ACK barrier lib" "scripts/lib/ifa/fault-injection-documentation-ack-barrier.sh"
+	require_source_inventory "source inventory omits code-call cells lib" "scripts/lib/ifa/fault-injection-code-call-cells.sh"
+	require_source_inventory "source inventory omits rationale live lib" "scripts/lib/ifa/rationale-live.sh"
+	require_source_inventory "source inventory omits rationale cells lib" "scripts/lib/ifa/fault-injection-rationale-cells.sh"
+	require_source_inventory "source inventory omits collateral-node lib" "scripts/lib/ifa/fault-injection-collateral-nodes.sh"
 	# Deliberately NOT a per-family enumeration: an exhaustive list here goes
 	# stale every time a family lands (this pin itself used to enumerate eight
 	# families by name and was already missing two before this fix), and
@@ -107,7 +107,7 @@ run_ifa_fault_entrypoint_static_cases() {
 # (cell_killworker_shell_exec) — a stricter mapping would have to encode that
 # translation and would red on wording changes that are not drift.
 run_ifa_fault_cell_catalog_cases() {
-	local gate="${repo_root}/scripts/verify-ifa-fault-injection.sh"
+	local gate="${repo_root}/scripts/verify/ifa-fault-injection.sh"
 	# Read the same ${cell_catalog_doc} require_catalog pins, rather than
 	# rebuilding the path here: two independent spellings of one path is how a
 	# guard ends up asserting against a file nobody else is using.

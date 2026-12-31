@@ -33,7 +33,7 @@ func repoRootDir(t *testing.T) string {
 // over the budget (or a widened unquoted body) fails this test until the
 // baseline is deliberately regenerated with -update.
 func TestCommittedBaselineMatchesWorkingTree(t *testing.T) {
-	baseline := filepath.Join(repoRootDir(t), "scripts", "heredoc-budget-baseline.txt")
+	baseline := filepath.Join(repoRootDir(t), "scripts", "baselines", "heredoc-budget-baseline.txt")
 
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"-baseline", baseline}, &stdout, &stderr); code != 0 {

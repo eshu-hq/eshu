@@ -75,7 +75,7 @@ func TestWorkflowDeployCheckoutsMatchPin(t *testing.T) {
 		}
 		for job, definition := range workflow.Jobs {
 			for index, step := range definition.Steps {
-				if filepath.Base(file) == "maintenance-scheduled.yml" && strings.Contains(step.Run, "scripts/generate-code-coverage-report.sh") {
+				if filepath.Base(file) == "maintenance-scheduled.yml" && strings.Contains(step.Run, "scripts/generate/code-coverage-report.sh") {
 					generators = append(generators, generator{job, index})
 					if got := step.Env["ESHU_DEPLOY_CHECKOUT"]; got != "${{ github.workspace }}/eshu-deploy" {
 						t.Errorf("maintenance-scheduled.yml job %s generator step sets ESHU_DEPLOY_CHECKOUT=%q, want the eshu-deploy checkout", job, got)

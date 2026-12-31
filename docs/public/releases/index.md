@@ -119,5 +119,5 @@ Source commit: `3a642b7c5da1eae9049c1f5b6369f03593ffaa7b`
 Verification covered Go package test suites (`cmd/eshu`, `cmd/api`,
 `cmd/mcp-server`, `cmd/ingester`, `internal/parser`, `internal/query`,
 `internal/reducer`, `internal/collector`, `internal/storage/cypher`),
-`helm lint deploy/helm/eshu`, `scripts/check-docs-stale.sh --all`,
+`helm lint deploy/helm/eshu`, `scripts/verify/check-docs-stale.sh --all`,
 strict `mkdocs build`, and `git diff --check`.

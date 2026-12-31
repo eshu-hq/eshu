@@ -10,7 +10,7 @@
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "$0")" && pwd)"
-gate="${script_dir}/../verify-scope-prefix-single-source.sh"
+gate="${script_dir}/../verify/scope-prefix-single-source.sh"
 failures=0
 
 # #6845: isolate scratch repos from the operator's git config. GLOBAL=/dev/null
@@ -52,8 +52,8 @@ new_repo() {
   git -C "$dir" config user.name "Test"
   git -C "$dir" config maintenance.auto false
   git -C "$dir" config gc.auto 0
-  mkdir -p "$dir/scripts"
-  cp "$gate" "$dir/scripts/verify-scope-prefix-single-source.sh"
+  mkdir -p "$dir/scripts/verify"
+  cp "$gate" "$dir/scripts/verify/scope-prefix-single-source.sh"
   printf '%s\n' "$dir"
 }
 
@@ -66,7 +66,7 @@ const driftScope = "git-repository-scope:" + "acme/app"
 EOF
 git -C "$repo" add -A
 set +e
-(cd "$repo" && ./scripts/verify-scope-prefix-single-source.sh >/dev/null 2>&1)
+(cd "$repo" && ./scripts/verify/scope-prefix-single-source.sh >/dev/null 2>&1)
 rc=$?
 set -e
 check "rejects a respelled literal in a production file" 1 "$rc"
@@ -81,7 +81,7 @@ const rawScope = `git-repository-scope:acme/app`
 EOF
 git -C "$repo" add -A
 set +e
-(cd "$repo" && ./scripts/verify-scope-prefix-single-source.sh >/dev/null 2>&1)
+(cd "$repo" && ./scripts/verify/scope-prefix-single-source.sh >/dev/null 2>&1)
 rc=$?
 set -e
 check "rejects a backtick respelling in a production file" 1 "$rc"
@@ -92,7 +92,7 @@ repo="$(new_repo)"
 printf 'package main\n\nconst driftScope = "other-prefix:" + "acme/app"\n' > "$repo/clean.go"
 git -C "$repo" add -A
 set +e
-(cd "$repo" && ./scripts/verify-scope-prefix-single-source.sh >/dev/null 2>&1)
+(cd "$repo" && ./scripts/verify/scope-prefix-single-source.sh >/dev/null 2>&1)
 rc=$?
 set -e
 check "accepts clean production source" 0 "$rc"
@@ -114,7 +114,7 @@ func TestPin(t *testing.T) {
 EOF
 git -C "$repo" add -A
 set +e
-(cd "$repo" && ./scripts/verify-scope-prefix-single-source.sh >/dev/null 2>&1)
+(cd "$repo" && ./scripts/verify/scope-prefix-single-source.sh >/dev/null 2>&1)
 rc=$?
 set -e
 check "exempts _test.go fixtures" 0 "$rc"
@@ -130,7 +130,7 @@ const GitRepositoryScopePrefix = "git-repository-scope:"
 EOF
 git -C "$repo" add -A
 set +e
-(cd "$repo" && ./scripts/verify-scope-prefix-single-source.sh >/dev/null 2>&1)
+(cd "$repo" && ./scripts/verify/scope-prefix-single-source.sh >/dev/null 2>&1)
 rc=$?
 set -e
 check "exempts the scope.go definition" 0 "$rc"
@@ -147,7 +147,7 @@ const commentedScope = "other:"
 EOF
 git -C "$repo" add -A
 set +e
-(cd "$repo" && ./scripts/verify-scope-prefix-single-source.sh >/dev/null 2>&1)
+(cd "$repo" && ./scripts/verify/scope-prefix-single-source.sh >/dev/null 2>&1)
 rc=$?
 set -e
 check "fails closed on a quoted literal in a production comment" 1 "$rc"
@@ -161,7 +161,7 @@ EOF
 printf 'package main\n' > "$repo/ok.go"
 git -C "$repo" add -A
 set +e
-(cd "$repo" && ./scripts/verify-scope-prefix-single-source.sh >/dev/null 2>&1)
+(cd "$repo" && ./scripts/verify/scope-prefix-single-source.sh >/dev/null 2>&1)
 rc=$?
 set -e
 check "ignores docs outside *.go" 0 "$rc"
@@ -173,7 +173,7 @@ printf 'package main\n\nconst stagedScope = "git-repository-scope:" + "x"\n' > "
 git -C "$repo" add -A
 printf 'package main\n\nconst stagedScope = "other:" + "x"\n' > "$repo/staged.go"
 set +e
-(cd "$repo" && ./scripts/verify-scope-prefix-single-source.sh --staged >/dev/null 2>&1)
+(cd "$repo" && ./scripts/verify/scope-prefix-single-source.sh --staged >/dev/null 2>&1)
 rc=$?
 set -e
 check "--staged reads the staged blob, not the worktree" 1 "$rc"
@@ -185,7 +185,7 @@ printf 'package main\n' > "$repo/ok.go"
 git -C "$repo" add -A
 printf 'not an index' > "$repo/.git/index"
 set +e
-(cd "$repo" && ./scripts/verify-scope-prefix-single-source.sh --staged >/dev/null 2>&1)
+(cd "$repo" && ./scripts/verify/scope-prefix-single-source.sh --staged >/dev/null 2>&1)
 rc=$?
 set -e
 if [ "$rc" = "0" ]; then

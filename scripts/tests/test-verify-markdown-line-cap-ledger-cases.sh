@@ -87,7 +87,7 @@ test_files_mode_verifies_the_ledger_with_no_markdown_paths() {
 	local repo tsv
 	repo="$(new_scratch_repo)"
 	tsv="$(write_ledger "${repo}" "go/internal/gone/README.md"$'\t'"900")"
-	run_mdcap "${repo}" "${tsv}" --files scripts/lib/markdown-line-cap-grandfather.tsv
+	run_mdcap "${repo}" "${tsv}" --files scripts/lib/common/markdown-line-cap-grandfather.tsv
 	assert_exit "${MDCAP_EXIT}" 1 "--files verifies the ledger even with no Markdown paths"
 	assert_contains "${MDCAP_OUT}" "evaluated 0 Markdown file(s) from 1 path(s)" \
 		"the run is honest that it evaluated no files"

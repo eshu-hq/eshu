@@ -358,11 +358,11 @@ func (s *execShapeChecker) Run(scriptPath, body string) (string, int, error) {
 type execPatternLoader struct{}
 
 func (p *execPatternLoader) LoadPatterns(repoRoot string) (string, string, error) {
-	ai, err := evalShellVar(filepath.Join(repoRoot, "scripts", "lib", "ai-attribution-pattern.sh"), "AI_ATTRIBUTION_PATTERN")
+	ai, err := evalShellVar(filepath.Join(repoRoot, "scripts", "lib", "common", "ai-attribution-pattern.sh"), "AI_ATTRIBUTION_PATTERN")
 	if err != nil {
 		return "", "", fmt.Errorf("load AI_ATTRIBUTION_PATTERN: %w", err)
 	}
-	priv, err := evalShellVar(filepath.Join(repoRoot, "scripts", "lib", "private-identifier-pattern.sh"), "PRIVATE_IDENTIFIER_PATTERN")
+	priv, err := evalShellVar(filepath.Join(repoRoot, "scripts", "lib", "common", "private-identifier-pattern.sh"), "PRIVATE_IDENTIFIER_PATTERN")
 	if err != nil {
 		return "", "", fmt.Errorf("load PRIVATE_IDENTIFIER_PATTERN: %w", err)
 	}

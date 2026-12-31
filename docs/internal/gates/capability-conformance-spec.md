@@ -106,11 +106,11 @@ cd go
 go test ./internal/query -run TestCapabilityMatrixMatchesYAMLContract -count=1
 go test ./internal/conformance/backend -count=1
 go test ./internal/evidencecontinuity -count=1
-../scripts/verify-evidence-continuity.sh
+../scripts/verify/evidence-continuity.sh
 go run ./cmd/eshu docs verify ../docs/internal/gates/capability-conformance-spec.md --limit 1200 --fail-on contradicted,missing_evidence
 ```
 
-Use `scripts/verify_backend_conformance_live.sh` only when backend behavior or
+Use `scripts/verify/backend-conformance-live.sh` only when backend behavior or
 backend matrix evidence changed.
 
 ## Related Docs

@@ -13,7 +13,7 @@ import (
 // This file covers checkCIWorkflowSkipDirsFromHelper: the trivy-fs job's
 // trivy-action step's skip-dirs input must be exactly a
 // `${{ steps.<id>.outputs.<name> }}` expression, and the step with that id
-// must both `source` scripts/lib/trivy-skip-dirs.sh -- the shared derivation
+// must both `source` scripts/lib/common/trivy-skip-dirs.sh -- the shared derivation
 // helper -- and call the function it defines, trivy_skip_dirs_csv, in its
 // run: block, over whole-line-comment-stripped content (checkSourcedAndCalled,
 // #5927 review) -- not merely mention the helper's path. See
@@ -87,7 +87,7 @@ func TestCheckSkipDirsParity_TwoTrivyActionStepsInJobFailsLoudly(t *testing.T) {
 	root := buildDriftRepo(t, minimalPreCommit("my-gate"), nil)
 	body := "name: Security Scan\non: [push]\njobs:\n  trivy-fs:\n    runs-on: ubuntu-latest\n    steps:\n" +
 		"      - name: Read skip-dirs\n        id: skipdirs\n        run: |\n" +
-		"          source scripts/lib/trivy-skip-dirs.sh\n" +
+		"          source scripts/lib/common/trivy-skip-dirs.sh\n" +
 		"          dirs=\"$(trivy_skip_dirs_csv .)\"\n" +
 		"          echo \"dirs=${dirs}\" >> \"$GITHUB_OUTPUT\"\n" +
 		"      - uses: aquasecurity/trivy-action@master\n        with:\n" +
@@ -136,7 +136,7 @@ func TestCheckSkipDirsParity_AppendedSkipDirsFailsLoudly(t *testing.T) {
 	root := buildDriftRepo(t, minimalPreCommit("my-gate"), nil)
 	body := "name: Security Scan\non: [push]\njobs:\n  trivy-fs:\n    runs-on: ubuntu-latest\n    steps:\n" +
 		"      - name: Read skip-dirs\n        id: skipdirs\n        run: |\n" +
-		"          source scripts/lib/trivy-skip-dirs.sh\n" +
+		"          source scripts/lib/common/trivy-skip-dirs.sh\n" +
 		"          dirs=\"$(trivy_skip_dirs_csv .)\"\n" +
 		"          echo \"dirs=${dirs}\" >> \"$GITHUB_OUTPUT\"\n" +
 		"      - uses: aquasecurity/trivy-action@master\n        with:\n" +
@@ -181,11 +181,11 @@ func TestCheckSkipDirsParity_ProducerStepAmbiguousFailsLoudly(t *testing.T) {
 	root := buildDriftRepo(t, minimalPreCommit("my-gate"), nil)
 	body := "name: Security Scan\non: [push]\njobs:\n  trivy-fs:\n    runs-on: ubuntu-latest\n    steps:\n" +
 		"      - name: First\n        id: skipdirs\n        run: |\n" +
-		"          source scripts/lib/trivy-skip-dirs.sh\n" +
+		"          source scripts/lib/common/trivy-skip-dirs.sh\n" +
 		"          dirs=\"$(trivy_skip_dirs_csv .)\"\n" +
 		"          echo \"dirs=${dirs}\" >> \"$GITHUB_OUTPUT\"\n" +
 		"      - name: Second\n        id: skipdirs\n        run: |\n" +
-		"          source scripts/lib/trivy-skip-dirs.sh\n" +
+		"          source scripts/lib/common/trivy-skip-dirs.sh\n" +
 		"          dirs=\"$(trivy_skip_dirs_csv .)\"\n" +
 		"          echo \"dirs=${dirs}\" >> \"$GITHUB_OUTPUT\"\n" +
 		"      - uses: aquasecurity/trivy-action@master\n        with:\n" +
@@ -202,7 +202,7 @@ func TestCheckSkipDirsParity_ProducerStepAmbiguousFailsLoudly(t *testing.T) {
 }
 
 // #5927 review: checkCIWorkflowSkipDirsFromHelper used to treat ANY
-// occurrence of scripts/lib/trivy-skip-dirs.sh in the producer step's run:
+// occurrence of scripts/lib/common/trivy-skip-dirs.sh in the producer step's run:
 // block as "invoking" the helper (strings.Contains), so a mention of the
 // path in a string literal or an echo -- while the step emitted a
 // hard-coded `dirs=...` -- read as wired. The producer step must now prove
@@ -248,7 +248,7 @@ func TestCheckSkipDirsParity_ProducerStepMentionsHelperOnlyInCommentFailsLoudly(
 	root := buildDriftRepo(t, minimalPreCommit("my-gate"), nil)
 	body := "name: Security Scan\non: [push]\njobs:\n  trivy-fs:\n    runs-on: ubuntu-latest\n    steps:\n" +
 		"      - name: Read skip-dirs\n        id: skipdirs\n        run: |\n" +
-		"          # scripts/lib/trivy-skip-dirs.sh\n" +
+		"          # scripts/lib/common/trivy-skip-dirs.sh\n" +
 		"          echo \"dirs=node_modules\" >> \"$GITHUB_OUTPUT\"\n" +
 		"      - uses: aquasecurity/trivy-action@master\n        with:\n" +
 		"          skip-dirs: ${{ steps.skipdirs.outputs.dirs }}\n"
@@ -274,7 +274,7 @@ func TestCheckSkipDirsParity_ProducerStepMentionsHelperInEchoFailsLoudly(t *test
 	root := buildDriftRepo(t, minimalPreCommit("my-gate"), nil)
 	body := "name: Security Scan\non: [push]\njobs:\n  trivy-fs:\n    runs-on: ubuntu-latest\n    steps:\n" +
 		"      - name: Read skip-dirs\n        id: skipdirs\n        run: |\n" +
-		"          echo \"would use scripts/lib/trivy-skip-dirs.sh\"\n" +
+		"          echo \"would use scripts/lib/common/trivy-skip-dirs.sh\"\n" +
 		"          echo \"dirs=tests/fixtures,examples\" >> \"$GITHUB_OUTPUT\"\n" +
 		"      - uses: aquasecurity/trivy-action@master\n        with:\n" +
 		"          skip-dirs: ${{ steps.skipdirs.outputs.dirs }}\n"
@@ -298,7 +298,7 @@ func TestCheckSkipDirsParity_ProducerStepSourcesHelperButNeverCallsFailsLoudly(t
 	root := buildDriftRepo(t, minimalPreCommit("my-gate"), nil)
 	body := "name: Security Scan\non: [push]\njobs:\n  trivy-fs:\n    runs-on: ubuntu-latest\n    steps:\n" +
 		"      - name: Read skip-dirs\n        id: skipdirs\n        run: |\n" +
-		"          source scripts/lib/trivy-skip-dirs.sh\n" +
+		"          source scripts/lib/common/trivy-skip-dirs.sh\n" +
 		"          echo \"dirs=tests/fixtures,examples\" >> \"$GITHUB_OUTPUT\"\n" +
 		"      - uses: aquasecurity/trivy-action@master\n        with:\n" +
 		"          skip-dirs: ${{ steps.skipdirs.outputs.dirs }}\n"
@@ -349,7 +349,7 @@ func TestCheckSkipDirsParity_ProducerStepCallsHelperTwiceFailsLoudly(t *testing.
 	root := buildDriftRepo(t, minimalPreCommit("my-gate"), nil)
 	body := "name: Security Scan\non: [push]\njobs:\n  trivy-fs:\n    runs-on: ubuntu-latest\n    steps:\n" +
 		"      - name: Read skip-dirs\n        id: skipdirs\n        shell: bash\n        run: |\n" +
-		"          source scripts/lib/trivy-skip-dirs.sh\n" +
+		"          source scripts/lib/common/trivy-skip-dirs.sh\n" +
 		"          dirs=\"$(trivy_skip_dirs_csv .)\"\n" +
 		"          dirs=\"$(trivy_skip_dirs_csv .)\"\n" +
 		"          echo \"dirs=${dirs}\" >> \"$GITHUB_OUTPUT\"\n" +
@@ -380,7 +380,7 @@ func TestCheckSkipDirsParity_ProducerStepMissingShellBashFailsLoudly(t *testing.
 	root := buildDriftRepo(t, minimalPreCommit("my-gate"), nil)
 	body := "name: Security Scan\non: [push]\njobs:\n  trivy-fs:\n    runs-on: ubuntu-latest\n    steps:\n" +
 		"      - name: Read skip-dirs\n        id: skipdirs\n        run: |\n" +
-		"          source scripts/lib/trivy-skip-dirs.sh\n" +
+		"          source scripts/lib/common/trivy-skip-dirs.sh\n" +
 		"          dirs=\"$(trivy_skip_dirs_csv .)\"\n" +
 		"          echo \"dirs=${dirs}\" >> \"$GITHUB_OUTPUT\"\n" +
 		"      - uses: aquasecurity/trivy-action@master\n        with:\n" +

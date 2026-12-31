@@ -14,40 +14,40 @@
 # demand/nightly, not on every PR.
 set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-script="${repo_root}/scripts/verify-ifa-determinism.sh"
-lib="${repo_root}/scripts/lib/ifa_determinism_common.sh"
-lifecycle_lib="${repo_root}/scripts/lib/ifa_determinism_lifecycle.sh"; code_call_lib="${repo_root}/scripts/lib/ifa_code_call_live.sh"  # packed for the 500-line cap
-delta_lib="${repo_root}/scripts/lib/ifa_sql_delta_live.sh"
-documentation_lib="${repo_root}/scripts/lib/ifa_documentation_live.sh"
-deployable_unit_lib="${repo_root}/scripts/lib/ifa_deployable_unit_live.sh"
-deployable_unit_diagnostics_lib="${repo_root}/scripts/lib/ifa_deployable_unit_live_diagnostics.sh"
-deployable_unit_converge_lib="${repo_root}/scripts/lib/ifa_deployable_unit_live_converge.sh"
-rationale_lib="${repo_root}/scripts/lib/ifa_rationale_live.sh"
-codeowners_lib="${repo_root}/scripts/lib/ifa_codeowners_live.sh"
-submodule_pin_lib="${repo_root}/scripts/lib/ifa_submodule_pin_live.sh"
-inheritance_lib="${repo_root}/scripts/lib/ifa_inheritance_live.sh"
-shell_exec_lib="${repo_root}/scripts/lib/ifa_shell_exec_live.sh"
-symbol_runtime_lib="${repo_root}/scripts/lib/ifa_symbol_runtime_live.sh"
-direct_family_lib="${repo_root}/scripts/lib/ifa_direct_family_live.sh"; direct_family_cloud_lib="${repo_root}/scripts/lib/ifa_direct_family_live_cloud_resource.sh"; direct_family_built_from_lib="${repo_root}/scripts/lib/ifa_direct_family_live_built_from.sh"; direct_family_crc_image_lib="${repo_root}/scripts/lib/ifa_direct_family_live_cloud_resource_container_image.sh"; direct_family_xplane_lib="${repo_root}/scripts/lib/ifa_direct_family_live_crossplane_satisfied_by.sh"; direct_family_derived_from_lib="${repo_root}/scripts/lib/ifa_direct_family_live_derived_from.sh"; direct_family_obscov_lib="${repo_root}/scripts/lib/ifa_direct_family_live_observability_coverage.sh"; direct_family_ciproc_lib="${repo_root}/scripts/lib/ifa_direct_family_live_code_interproc_evidence.sh"; direct_family_ctaint_lib="${repo_root}/scripts/lib/ifa_direct_family_live_code_taint_evidence.sh"; direct_family_incident_lib="${repo_root}/scripts/lib/ifa_direct_family_live_incident_routing_evidence.sh"; direct_family_pub_lib="${repo_root}/scripts/lib/ifa_direct_family_live_publishes.sh"; direct_family_rdecl_lib="${repo_root}/scripts/lib/ifa_direct_family_live_runtime_declaration.sh"; direct_family_secgroup_lib="${repo_root}/scripts/lib/ifa_direct_family_live_security_group_reachability.sh"; direct_family_s3grant_lib="${repo_root}/scripts/lib/ifa_direct_family_live_s3_external_principal_grant.sh"  # packed for the 500-line cap
-vault_family_lib="${repo_root}/scripts/lib/ifa_vault_family_live.sh"
-fixtures_lib="${repo_root}/scripts/lib/ifa_family_fixtures.sh"; fixtures_advisory_lib="${repo_root}/scripts/lib/ifa_family_fixtures_advisory_group.sh"  # advisory_group split (#10466)
+script="${repo_root}/scripts/verify/ifa-determinism.sh"
+lib="${repo_root}/scripts/lib/ifa/determinism-common.sh"
+lifecycle_lib="${repo_root}/scripts/lib/ifa/determinism-lifecycle.sh"; code_call_lib="${repo_root}/scripts/lib/ifa/code-call-live.sh"  # packed for the 500-line cap
+delta_lib="${repo_root}/scripts/lib/ifa/sql-delta-live.sh"
+documentation_lib="${repo_root}/scripts/lib/ifa/documentation-live.sh"
+deployable_unit_lib="${repo_root}/scripts/lib/ifa/deployable-unit-live.sh"
+deployable_unit_diagnostics_lib="${repo_root}/scripts/lib/ifa/deployable-unit-live-diagnostics.sh"
+deployable_unit_converge_lib="${repo_root}/scripts/lib/ifa/deployable-unit-live-converge.sh"
+rationale_lib="${repo_root}/scripts/lib/ifa/rationale-live.sh"
+codeowners_lib="${repo_root}/scripts/lib/ifa/codeowners-live.sh"
+submodule_pin_lib="${repo_root}/scripts/lib/ifa/submodule-pin-live.sh"
+inheritance_lib="${repo_root}/scripts/lib/ifa/inheritance-live.sh"
+shell_exec_lib="${repo_root}/scripts/lib/ifa/shell-exec-live.sh"
+symbol_runtime_lib="${repo_root}/scripts/lib/ifa/symbol-runtime-live.sh"
+direct_family_lib="${repo_root}/scripts/lib/ifa/direct-family-live.sh"; direct_family_cloud_lib="${repo_root}/scripts/lib/ifa/direct-family-live-cloud-resource.sh"; direct_family_built_from_lib="${repo_root}/scripts/lib/ifa/direct-family-live-built-from.sh"; direct_family_crc_image_lib="${repo_root}/scripts/lib/ifa/direct-family-live-cloud-resource-container-image.sh"; direct_family_xplane_lib="${repo_root}/scripts/lib/ifa/direct-family-live-crossplane-satisfied-by.sh"; direct_family_derived_from_lib="${repo_root}/scripts/lib/ifa/direct-family-live-derived-from.sh"; direct_family_obscov_lib="${repo_root}/scripts/lib/ifa/direct-family-live-observability-coverage.sh"; direct_family_ciproc_lib="${repo_root}/scripts/lib/ifa/direct-family-live-code-interproc-evidence.sh"; direct_family_ctaint_lib="${repo_root}/scripts/lib/ifa/direct-family-live-code-taint-evidence.sh"; direct_family_incident_lib="${repo_root}/scripts/lib/ifa/direct-family-live-incident-routing-evidence.sh"; direct_family_pub_lib="${repo_root}/scripts/lib/ifa/direct-family-live-publishes.sh"; direct_family_rdecl_lib="${repo_root}/scripts/lib/ifa/direct-family-live-runtime-declaration.sh"; direct_family_secgroup_lib="${repo_root}/scripts/lib/ifa/direct-family-live-security-group-reachability.sh"; direct_family_s3grant_lib="${repo_root}/scripts/lib/ifa/direct-family-live-s3-external-principal-grant.sh"  # packed for the 500-line cap
+vault_family_lib="${repo_root}/scripts/lib/ifa/vault-family-live.sh"
+fixtures_lib="${repo_root}/scripts/lib/ifa/family-fixtures.sh"; fixtures_advisory_lib="${repo_root}/scripts/lib/ifa/family-fixtures-advisory-group.sh"  # advisory_group split (#10466)
 require_helpers_lib="${repo_root}/scripts/tests/test-ifa-determinism-require-helpers.sh"
 family_cases_lib="${repo_root}/scripts/tests/test-ifa-determinism-family-cases.sh"
 maintenance_family_cases_lib="${repo_root}/scripts/tests/test-ifa-determinism-maintenance-family-cases.sh"; post_delta_cases_lib="${repo_root}/scripts/tests/test-ifa-determinism-post-delta-cases.sh"; direct_leaf_cases_lib="${repo_root}/scripts/tests/test-ifa-determinism-direct-leaf-cases.sh"  # packed for the 500-line cap
 registry_lockstep_cases_lib="${repo_root}/scripts/tests/test-ifa-determinism-registry-lockstep-cases.sh"
 family_registry_pins_lib="${repo_root}/scripts/tests/test-ifa-family-registry-derived-pins-cases.sh"
-teeth_cases_lib="${repo_root}/scripts/tests/test-ifa-determinism-teeth-cases.sh"; drain_dump_cases_lib="${repo_root}/scripts/tests/test-ifa-determinism-drain-dump-cases.sh"; pin_behaviour_cases_lib="${repo_root}/scripts/tests/test-ifa-determinism-pin-behaviour-cases.sh"; private_data_cases_lib="${repo_root}/scripts/tests/test-ifa-determinism-private-data-cases.sh"; private_data_pattern_lib="${repo_root}/scripts/lib/ifa_private_data_pattern.sh"; dead_command_lib="${repo_root}/scripts/lib/ifa_dead_command_line.sh"  # packed for the 500-line cap
+teeth_cases_lib="${repo_root}/scripts/tests/test-ifa-determinism-teeth-cases.sh"; drain_dump_cases_lib="${repo_root}/scripts/tests/test-ifa-determinism-drain-dump-cases.sh"; pin_behaviour_cases_lib="${repo_root}/scripts/tests/test-ifa-determinism-pin-behaviour-cases.sh"; private_data_cases_lib="${repo_root}/scripts/tests/test-ifa-determinism-private-data-cases.sh"; private_data_pattern_lib="${repo_root}/scripts/lib/ifa/private-data-pattern.sh"; dead_command_lib="${repo_root}/scripts/lib/ifa/dead-command-line.sh"  # packed for the 500-line cap
 # registry_family_lib (ifa_family_registry.sh) is used by both
 # test-ifa-determinism-family-cases.sh (the shared-cell drive/assert loop's
 # totality check) and test-ifa-family-registry-derived-pins-cases.sh (its own
 # internal source + totality check), so it is declared once here at
 # top level rather than locally in either consumer.
-registry_family_lib="${repo_root}/scripts/lib/ifa_family_registry.sh"
+registry_family_lib="${repo_root}/scripts/lib/ifa/family-registry.sh"
 workflow="${repo_root}/.github/workflows/ifa-proofs.yml"
 registry_root="${repo_root}/specs/ci-gates.v1.yaml"
 registry="$(mktemp)"
-# shellcheck source=scripts/lib/ci-gates-resolved-fixtures.sh
-. "${repo_root}/scripts/lib/ci-gates-resolved-fixtures.sh"
+# shellcheck source=scripts/lib/common/ci-gates-resolved-fixtures.sh
+. "${repo_root}/scripts/lib/common/ci-gates-resolved-fixtures.sh"
 ci_gates_flat_view "${registry_root}" "${registry}" "${repo_root}"
 trap 'rm -f "${registry}"' EXIT
 fail() { printf 'test-verify-ifa-determinism: %s\n' "$*" >&2; exit 1; }
@@ -113,7 +113,7 @@ bash -n "${registry_family_lib}" || fail "ifa_family_registry.sh has a syntax er
 # comment-immune but NOT heredoc-immune: a heredoc line equal to the needle
 # satisfies it, as the behavioural probe caught.
 # The null-command rule both counters use (#6194); see ifa_dead_command_line.sh.
-# shellcheck source=scripts/lib/ifa_dead_command_line.sh
+# shellcheck source=scripts/lib/ifa/dead-command-line.sh
 source "${dead_command_lib}"
 _ifa_det_count_code_lines_exact() {
 	local needle="$1" file="$2" n=0 line stripped heredoc=""
@@ -263,18 +263,18 @@ require_code "exit trap" "trap ifa_det_cleanup EXIT"
 # masked by the exit trap above as a false PASS. Pin the exact check so a
 # refactor cannot silently drop it.
 require_code "bash>=4.4 guard (masking-safe)" "requires bash >= 4.4"
-require_code "sources shared lib" "scripts/lib/ifa_determinism_common.sh"
-require_code "sources lifecycle lib" "scripts/lib/ifa_determinism_lifecycle.sh"
-require_code "sources SQL delta-live lib" "scripts/lib/ifa_sql_delta_live.sh"
-require_code "sources code-call live lib" "scripts/lib/ifa_code_call_live.sh"
-require_code "sources documentation live lib" "scripts/lib/ifa_documentation_live.sh"
-require_code "sources deployable-unit live lib" "scripts/lib/ifa_deployable_unit_live.sh"
-require_code "sources deployable-unit diagnostics lib" "scripts/lib/ifa_deployable_unit_live_diagnostics.sh"
-require_code "sources deployable-unit converge lib" "scripts/lib/ifa_deployable_unit_live_converge.sh"
-require_code "sources rationale live lib" "scripts/lib/ifa_rationale_live.sh"
-require_code "sources inheritance live lib" "scripts/lib/ifa_inheritance_live.sh"
-require_code "sources shell-exec live lib" "scripts/lib/ifa_shell_exec_live.sh"
-require_code "sources symbol-runtime live lib" "scripts/lib/ifa_symbol_runtime_live.sh"
+require_code "sources shared lib" "scripts/lib/ifa/determinism-common.sh"
+require_code "sources lifecycle lib" "scripts/lib/ifa/determinism-lifecycle.sh"
+require_code "sources SQL delta-live lib" "scripts/lib/ifa/sql-delta-live.sh"
+require_code "sources code-call live lib" "scripts/lib/ifa/code-call-live.sh"
+require_code "sources documentation live lib" "scripts/lib/ifa/documentation-live.sh"
+require_code "sources deployable-unit live lib" "scripts/lib/ifa/deployable-unit-live.sh"
+require_code "sources deployable-unit diagnostics lib" "scripts/lib/ifa/deployable-unit-live-diagnostics.sh"
+require_code "sources deployable-unit converge lib" "scripts/lib/ifa/deployable-unit-live-converge.sh"
+require_code "sources rationale live lib" "scripts/lib/ifa/rationale-live.sh"
+require_code "sources inheritance live lib" "scripts/lib/ifa/inheritance-live.sh"
+require_code "sources shell-exec live lib" "scripts/lib/ifa/shell-exec-live.sh"
+require_code "sources symbol-runtime live lib" "scripts/lib/ifa/symbol-runtime-live.sh"
 # Background pids must be recorded in the PARENT shell (printf -v in the lib),
 # or the cleanup trap reaps nothing on a failure path and leaks host processes.
 require_lib "parent-shell pid capture" "printf -v"
@@ -364,7 +364,7 @@ source "${registry_lockstep_cases_lib}"
 run_ifa_determinism_registry_lockstep_cases
 
 # Family-registry derived-pins cases (#6147 PR-0): independent, hand-derived
-# blocker_kind/wait_stage/wait_key pins for every family scripts/lib/ifa_family_registry.sh
+# blocker_kind/wait_stage/wait_key pins for every family scripts/lib/ifa/family-registry.sh
 # declares, proven against the reducer handler source rather than copied back
 # out of the registry -- so a wrong registry declaration is actually caught,
 # not vacuously restated. Lives in its own module (owned separately from this
@@ -471,7 +471,7 @@ run_ifa_determinism_teeth_cases; run_ifa_determinism_drain_dump_cases  # #11228 
 # against the 500-line cap and a scan plus its floor is one coherent unit.
 # Sourced HERE, not at the top, because the *_lib derivation inside it reads
 # `compgen -v`: it must see every case module's variables already bound.
-# shellcheck source=scripts/lib/ifa_private_data_pattern.sh
+# shellcheck source=scripts/lib/ifa/private-data-pattern.sh
 source "${private_data_pattern_lib}"
 # shellcheck source=scripts/tests/test-ifa-determinism-private-data-cases.sh
 source "${private_data_cases_lib}"

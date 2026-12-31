@@ -45,7 +45,7 @@ jobs_json="$(yq -o=json -I=0 'explode(.) | .jobs' "$workflow")" || {
 	printf 'docker publish workflow jobs cannot be parsed\n' >&2
 	exit 1
 }
-push_fence_jq="${ROOT}/scripts/lib/docker-publish-push-fence.jq"
+push_fence_jq="${ROOT}/scripts/lib/common/docker-publish-push-fence.jq"
 push_violations="$(jq -rs -f "${push_fence_jq}" <<<"$jobs_json")" || {
 	printf 'docker publish push fences cannot be evaluated\n' >&2
 	exit 1
@@ -71,7 +71,7 @@ pr_jobs_json="$(yq -o=json -I=0 'explode(.) | .jobs' "$pr_workflow")" || {
 	printf 'PR docker workflow jobs cannot be parsed\n' >&2
 	exit 1
 }
-pr_readonly_jq="${ROOT}/scripts/lib/docker-publish-pr-readonly.jq"
+pr_readonly_jq="${ROOT}/scripts/lib/common/docker-publish-pr-readonly.jq"
 pr_violations="$(jq -rs -f "${pr_readonly_jq}" <<<"$pr_jobs_json")" || {
 	printf 'PR docker workflow read-only check cannot be evaluated\n' >&2
 	exit 1

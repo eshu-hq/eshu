@@ -16,7 +16,7 @@
 # and a teardown signalling a PID it no longer owns -- not that the cells
 # recover a real graph, which only the live fault matrix can show.
 
-iam_instance_profile_role_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_iam_instance_profile_role_cells.sh"
+iam_instance_profile_role_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-iam-instance-profile-role-cells.sh"
 [[ -f "${iam_instance_profile_role_cells_lib}" ]] || fail "missing ${iam_instance_profile_role_cells_lib}"
 bash -n "${iam_instance_profile_role_cells_lib}" || fail "ifa_fault_injection_iam_instance_profile_role_cells.sh has a syntax error"
 

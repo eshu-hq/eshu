@@ -42,7 +42,7 @@ export ESHU_API_KEY="$(openssl rand -hex 24)"
 docker compose -f compose/docker-compose.yaml up -d
 ```
 
-For Compose, `./scripts/sync_local_compose_mcp.sh` discovers the MCP port and
+For Compose, `./scripts/run/sync-local-compose-mcp.sh` discovers the MCP port and
 token, writes the `eshu-local-compose` client entry, and probes health plus
 `tools/list`. For embedded local-owner details (including PostgreSQL 16
 fail-closed resets), see [Local MCP](../run-locally/mcp-local.md) and

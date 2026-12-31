@@ -41,4 +41,4 @@ OpenTelemetry providers or Eshu product metrics.
 
 - `go/internal/query/metrics/prometheus.go` owns the production range client.
 - `go/internal/metrics/env` selects the configured Prometheus/Mimir target.
-- `scripts/verify-golden-corpus-gate.sh` runs the deployed proof.
+- `scripts/verify/golden-corpus-gate.sh` runs the deployed proof.

@@ -68,7 +68,7 @@ readers cannot get to it from the human-first IA.
 Run the catalog verifier before changing the human docs IA:
 
 ```bash
-bash scripts/verify-docs-catalog.sh
+bash scripts/verify/docs-catalog.sh
 ```
 
 The verifier fails on:

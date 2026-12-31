@@ -3,7 +3,7 @@ set -euo pipefail
 export LC_ALL=C
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-script="${root}/scripts/extend-read-api-work-budgets.sh"
+script="${root}/scripts/generate/extend-read-api-work-budgets.sh"
 work="$(mktemp -d)"
 trap 'rm -rf "${work}"' EXIT
 fail() { printf 'test-extend-read-api-work-budgets: FAIL: %s\n' "$*" >&2; exit 1; }
