@@ -253,6 +253,7 @@ func TestFactStoreCountFactsBaseMissingRefuses(t *testing.T) {
 func TestDeltaUnionBaseQueryKeepsPartialIndexPredicates(t *testing.T) {
 	t.Parallel()
 
+	query := deltachain.BaseQuery
 	for _, fragment := range []string{
 		"scope_id = target.scope_id",
 		"is_delta = false",
@@ -261,7 +262,7 @@ func TestDeltaUnionBaseQueryKeepsPartialIndexPredicates(t *testing.T) {
 		"source_commit_sha = target.union_base_commit_sha",
 		"ORDER BY (status IN ('active', 'completed')) DESC, ingested_at DESC, generation_id DESC",
 	} {
-		if !strings.Contains(deltachain.BaseQuery, fragment) {
+		if !strings.Contains(query, fragment) {
 			t.Fatalf("deltachain.BaseQuery is missing %q", fragment)
 		}
 	}
