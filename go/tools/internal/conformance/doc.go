@@ -32,4 +32,8 @@
 // contributor swaps the cassette, the spec, and the Observe mapping for their own
 // collector's fact kinds; the replay primitive, the spec contract, and the
 // Evaluate* assertions stay shared and unchanged.
+//
+// Subpackages stack and runner extend this package with isolated Postgres and
+// Neo4j lifecycle management and the table-driven replay, determinism,
+// fault-injection, and load suites exposed by cmd/eshu-conformance.
 package conformance

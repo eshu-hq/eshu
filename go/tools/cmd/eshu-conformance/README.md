@@ -1,0 +1,64 @@
+# eshu-conformance
+
+`eshu-conformance` is Eshu's Go-native conformance verification CLI covering
+offline schema/replay checks, multi-worker graph and dead-letter determinism,
+fault-recovery injection, and scale-lab load contracts.
+
+## Subcommands
+
+### `replay`
+
+Runs offline, Docker-free verification:
+- Validates every registered fact kind's embedded JSON schema and valid/invalid
+  example payloads dynamically from `fixturepack.Kinds()`.
+- Runs typed `factschema` encode/decode round-trip checks on synthetic demo-org
+  GCP envelopes and catalog scenarios.
+- Runs the offline starter cassette conformance replay (`conformance.Run`).
+
+```bash
+cd go/tools && go run ./cmd/eshu-conformance replay
+```
+
+### `determinism`
+
+Runs the multi-worker (`-workers 1,2,4`) determinism matrix against freshly
+provisioned isolated Postgres and Neo4j containers (or external endpoints with
+`-no-docker`), asserting byte-identical canonical Neo4j graph digests and
+identical durable dead-letter sets.
+
+```bash
+cd go/tools && go run ./cmd/eshu-conformance determinism -workers 1,2,4 -projects 4 -resources 16
+```
+
+### `fault-injection`
+
+Runs eight fault-recovery verification cells (`baseline`,
+`worker-kill-mid-claim`, `forced-lease-expiry`, `transient-graph-write-failure`,
+`backend-restart-mid-drain`, `completed-unit-redelivery`, `delta-retraction`,
+`permit-pool-saturation`) in full or partitioned with `-shard k/n`. Use
+`-list-cells` to inspect the execution order hermetically without Docker.
+
+```bash
+cd go/tools && go run ./cmd/eshu-conformance fault-injection -list-cells
+cd go/tools && go run ./cmd/eshu-conformance fault-injection -shard 1/4
+```
+
+### `load`
+
+Verifies published performance-contract thresholds, scale-lab `smoke`/`small`
+throughput invariance across `N=1` and `N=4`, and permit-pool saturation bounds.
+
+```bash
+cd go/tools && go run ./cmd/eshu-conformance load -slots smoke,small
+```
+
+## Telemetry
+
+This binary is a verification CLI; it emits human-readable or `-json` structured
+conformance reports to stdout and progress diagnostics to stderr.
+
+## Testing
+
+```bash
+cd go/tools && go test -race ./cmd/eshu-conformance/... -count=1
+```

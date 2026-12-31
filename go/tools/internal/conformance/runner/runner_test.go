@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package runner
+
+import (
+	"context"
+	"slices"
+	"testing"
+)
+
+func TestParseShardValidation(t *testing.T) {
+	valid := []struct {
+		in   string
+		want Shard
+	}{
+		{"", Shard{}},
+		{"1/4", Shard{Index: 1, Total: 4}},
+		{"4/4", Shard{Index: 4, Total: 4}},
+		{"1/1", Shard{Index: 1, Total: 1}},
+	}
+	for _, tc := range valid {
+		got, err := ParseShard(tc.in)
+		if err != nil {
+			t.Errorf("ParseShard(%q) unexpected error: %v", tc.in, err)
+		}
+		if got != tc.want {
+			t.Errorf("ParseShard(%q) = %+v, want %+v", tc.in, got, tc.want)
+		}
+	}
+
+	invalid := []string{"2", "0/4", "5/4", "1/0", "-1/4", "a/4", "1/b", "1/2/3", "/4", "1/"}
+	for _, raw := range invalid {
+		if got, err := ParseShard(raw); err == nil {
+			t.Errorf("ParseShard(%q) = %+v, want error", raw, got)
+		}
+	}
+}
+
+func TestSelectFaultCellsShardsPartitionAllNonBaselineCellsExactlyOnce(t *testing.T) {
+	all := SelectFaultCells(Shard{})
+	if len(all) != 8 || all[0] != CellBaseline {
+		t.Fatalf("full cell list = %v, want 8 cells starting with baseline", all)
+	}
+
+	seen := map[string]int{}
+	for k := 1; k <= 4; k++ {
+		cells := SelectFaultCells(Shard{Index: k, Total: 4})
+		if len(cells) < 2 || cells[0] != CellBaseline {
+			t.Fatalf("shard %d/4 = %v, want baseline first plus assigned cells", k, cells)
+		}
+		for _, c := range cells[1:] {
+			seen[c]++
+		}
+	}
+	for _, cell := range nonBaselineFaultCells {
+		if seen[cell] != 1 {
+			t.Errorf("cell %q appeared %d times across 4 shards, want exactly 1", cell, seen[cell])
+		}
+	}
+}
+
+func TestRunReplayPassesOffline(t *testing.T) {
+	report, err := RunReplay(context.Background(), ReplayOptions{})
+	if err != nil {
+		t.Fatalf("RunReplay failed: %v (checks: %+v)", err, report.Checks)
+	}
+	if !report.Passed() {
+		t.Fatalf("RunReplay report status = %q, want passed", report.Status)
+	}
+	if len(report.Checks) != 4 {
+		t.Fatalf("len(Checks) = %d, want 4", len(report.Checks))
+	}
+}
+
+func TestRunLoadPassesSmokeAndSmall(t *testing.T) {
+	report, err := RunLoad(context.Background(), LoadOptions{
+		Slots: []string{"smoke", "small"},
+		Seed:  4580,
+	})
+	if err != nil {
+		t.Fatalf("RunLoad failed: %v (checks: %+v)", err, report.Checks)
+	}
+	if !report.Passed() {
+		t.Fatalf("RunLoad report status = %q, want passed", report.Status)
+	}
+	if len(report.Checks) != 4 {
+		t.Fatalf("len(Checks) = %d, want 4 (perf-contract, smoke, small, saturation)", len(report.Checks))
+	}
+}
+
+func TestResolveLoadSlotsRejectsUnknownSlot(t *testing.T) {
+	if _, err := resolveLoadSlots([]string{"nonexistent"}); err == nil {
+		t.Fatal("resolveLoadSlots accepted unknown slot, want error")
+	}
+}
+
+func TestPermitPoolSaturationHermetic(t *testing.T) {
+	detail, err := runPermitPoolSaturation(context.Background())
+	if err != nil {
+		t.Fatalf("runPermitPoolSaturation failed: %v", err)
+	}
+	if detail == "" {
+		t.Fatal("runPermitPoolSaturation returned empty detail")
+	}
+}
+
+func TestBuildDeltaRetractionCassettesSplitsProjectA(t *testing.T) {
+	dir := t.TempDir()
+	gen1, gen2, plan, err := buildDeltaRetractionCassettes(dir, 4580)
+	if err != nil {
+		t.Fatalf("buildDeltaRetractionCassettes: %v", err)
+	}
+	if gen1 == "" || gen2 == "" {
+		t.Fatal("expected non-empty cassette paths")
+	}
+	if len(plan.removed) != 2 || len(plan.survivingA) != 4 || len(plan.survivingB) != 4 {
+		t.Fatalf("unexpected retraction plan: %+v", plan)
+	}
+	for _, r := range plan.removed {
+		if slices.Contains(plan.survivingA, r) || slices.Contains(plan.survivingB, r) {
+			t.Fatalf("removed resource %q overlaps surviving sets", r)
+		}
+	}
+}

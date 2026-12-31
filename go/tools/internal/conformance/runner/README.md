@@ -1,0 +1,26 @@
+# runner — conformance verification suites
+
+`go/tools/internal/conformance/runner` implements the table-driven verification
+suites invoked by `go/tools/cmd/eshu-conformance`.
+
+## Suites
+
+| File | Entrypoint | Scope |
+|------|------------|-------|
+| `report.go` | `SuiteReport`, `CheckResult` | Shared structured pass/fail reporting for plain-text and JSON CLI output. |
+| `replay.go` | `RunReplay` | Dynamic `fixturepack.Kinds()` schema + valid/invalid fixture checks, typed `factschema` round-trip checks, catalog validation, and starter offline replay. |
+| `determinism.go` | `RunDeterminism` | Multi-worker (`N` in `{1, 2, 4}`) isolated Postgres + Neo4j determinism matrix, optional overlapping-scope contention, dead-letter equality leg, and negative teeth check. |
+| `fault_injection.go` | `RunFaultInjection`, `ParseShard`, `SelectFaultCells` | Eight consolidated fault-recovery cells partitioned across shards with fail-closed non-vacuity checks. |
+| `load.go` | `RunLoad` | Performance-contract threshold lockstep checks, scale-lab `smoke`/`small` throughput invariance, and permit-pool saturation bounds. |
+
+## Telemetry
+
+This package is a conformance runner and emits no production metrics or spans.
+Structured suite and check reports are returned to callers for human or JSON
+rendering.
+
+## Testing
+
+```bash
+cd go/tools && go test -race ./internal/conformance/runner/... -count=1
+```
