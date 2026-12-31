@@ -432,11 +432,11 @@ func writeValidatedFaultScript(path string, fs faultscript.Script) error {
 	if err != nil {
 		return fmt.Errorf("marshal fault script: %w", err)
 	}
-	if _, err := faultscript.Parse(data); err != nil {
-		return fmt.Errorf("validate fault script: %w", err)
-	}
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		return fmt.Errorf("write fault script %s: %w", path, err)
+	}
+	if _, err := faultscript.Load(path); err != nil {
+		return fmt.Errorf("validate written fault script: %w", err)
 	}
 	return nil
 }

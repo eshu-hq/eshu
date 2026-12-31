@@ -12,6 +12,7 @@
 //     dead-letter equality, and negative teeth checks.
 //   - fault-injection: Consolidated fault-recovery verification across four
 //     balanced shards with fail-closed non-vacuity assertions.
-//   - load: Performance-contract verification, scale-lab throughput invariance,
-//     and permit-pool saturation checks.
+//   - load: Performance-contract verification, smoke schema compilation,
+//     committed work-count equality across worker counts, and permit-pool
+//     saturation checks.
 package main

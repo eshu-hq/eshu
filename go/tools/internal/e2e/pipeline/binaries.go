@@ -41,8 +41,8 @@ const (
 
 	// DefaultMCPRepo is the upstream repository for eshu-mcp.
 	DefaultMCPRepo = "https://github.com/eshu-hq/eshu-mcp.git"
-	// DefaultMCPRef pins the eshu-mcp release tag used for live MCP checks.
-	DefaultMCPRef = "v0.3.1"
+	// DefaultMCPRef pins the eshu-mcp commit (v0.3.1) used for live MCP checks.
+	DefaultMCPRef = "b89c0f9e17b2bc52151d414304a0a9503bf05083"
 
 	// DefaultCLIRepo is the upstream repository for eshu-cli.
 	DefaultCLIRepo = "https://github.com/eshu-hq/eshu-cli.git"

@@ -106,6 +106,28 @@ func TestDumpLogsTailsLogFiles(t *testing.T) {
 	}
 }
 
+func TestDefaultSatelliteRefsArePinnedSHAs(t *testing.T) {
+	refs := map[string]string{
+		"DefaultGitCollectorRef": DefaultGitCollectorRef,
+		"DefaultAPIRef":          DefaultAPIRef,
+		"DefaultMCPRef":          DefaultMCPRef,
+		"DefaultCLIRef":          DefaultCLIRef,
+	}
+	for name, ref := range refs {
+		if len(ref) != 40 {
+			t.Errorf("%s = %q (len %d), want 40-char commit SHA", name, ref, len(ref))
+			continue
+		}
+		for i := 0; i < len(ref); i++ {
+			c := ref[i]
+			if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+				t.Errorf("%s = %q contains non-hex char %q", name, ref, c)
+				break
+			}
+		}
+	}
+}
+
 func TestReadFirstSQLFenceAndEmbeddedReadGrants(t *testing.T) {
 	if !strings.Contains(embeddedReadRoleSQL, `TO "eshu_api_read"`) {
 		t.Fatal("embeddedReadRoleSQL missing eshu_api_read grants")

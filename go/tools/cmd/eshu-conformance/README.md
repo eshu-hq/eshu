@@ -46,8 +46,9 @@ cd go/tools && go run ./cmd/eshu-conformance fault-injection -shard 1/4
 
 ### `load`
 
-Verifies published performance-contract thresholds, scale-lab `smoke`/`small`
-throughput invariance across `N=1` and `N=4`, and permit-pool saturation bounds.
+Verifies published performance-contract thresholds, `smoke` fact-kind schema
+compilation, `small` committed work-count equality across `N=1` and `N=4`, and
+permit-pool saturation bounds.
 
 ```bash
 cd go/tools && go run ./cmd/eshu-conformance load -slots smoke,small

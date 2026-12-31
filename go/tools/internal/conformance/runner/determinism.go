@@ -59,6 +59,9 @@ func (o *DeterminismOptions) applyDefaults() error {
 	if o.Teeth && len(o.Workers) < 2 {
 		return errors.New("determinism-teeth verification requires at least two worker counts")
 	}
+	if !o.NoDocker && len(o.Workers) < 2 {
+		return fmt.Errorf("cross-worker determinism requires at least two worker counts, got %d", len(o.Workers))
+	}
 	if o.NoDocker && (len(o.Workers) > 1 || o.DeadLetters) {
 		return errors.New("-no-docker cannot run multi-cell determinism matrices (external Postgres/Neo4j state is not wiped between cells, which would make cross-worker comparisons vacuous); omit -no-docker for isolated Docker cells or pass a single -workers value with -dead-letters=false")
 	}
@@ -235,18 +238,30 @@ func runGraphDeterminismMatrix(
 		})
 	}
 
+	if opts.NoDocker && len(snapshots) == 1 {
+		checks = append(checks, CheckResult{
+			Name:   "single-cell-smoke",
+			Status: StatusPassed,
+			Detail: fmt.Sprintf("single-cell smoke run completed for workers=%d (cross-worker determinism comparison is disabled under -no-docker)", snapshots[0].workers),
+		})
+		return checks, nil
+	}
 	checks = append(checks, compareDeterminismSnapshots(snapshots, opts.Teeth))
 	return checks, nil
 }
 
 func compareDeterminismSnapshots(snapshots []cellSnapshot, teeth bool) CheckResult {
 	start := time.Now()
-	if len(snapshots) == 0 {
+	if len(snapshots) < 2 {
+		name := "graph-digest-comparison"
+		if teeth {
+			name = "determinism-teeth-detection"
+		}
 		return CheckResult{
-			Name:       "graph-digest-comparison",
+			Name:       name,
 			Status:     StatusFailed,
 			DurationMs: time.Since(start).Milliseconds(),
-			Error:      "no snapshots captured",
+			Error:      fmt.Sprintf("cross-worker comparison requires at least 2 snapshots, got %d", len(snapshots)),
 		}
 	}
 
@@ -347,12 +362,7 @@ func runDeadLetterDeterminismMatrix(
 	}
 	logf(opts.Progress, "prepared mutated cassette for dead-letter determinism (%d fact mutated: %s)", len(targets), targets[0].StableFactKey)
 
-	type dlResult struct {
-		workers int
-		records []ifa.DeadLetterRecord
-	}
-	var results []dlResult
-
+	var results []deadLetterCellResult
 	for _, workers := range opts.Workers {
 		cellStart := time.Now()
 		name := fmt.Sprintf("dead-letter-cell-workers-%d", workers)
@@ -377,7 +387,7 @@ func runDeadLetterDeterminismMatrix(
 			})
 			return checks
 		}
-		results = append(results, dlResult{workers: workers, records: records})
+		results = append(results, deadLetterCellResult{workers: workers, records: records})
 		checks = append(checks, CheckResult{
 			Name:       name,
 			Status:     StatusPassed,
@@ -386,26 +396,42 @@ func runDeadLetterDeterminismMatrix(
 		})
 	}
 
+	checks = append(checks, compareDeadLetterResults(results))
+	return checks
+}
+
+type deadLetterCellResult struct {
+	workers int
+	records []ifa.DeadLetterRecord
+}
+
+func compareDeadLetterResults(results []deadLetterCellResult) CheckResult {
 	cmpStart := time.Now()
+	if len(results) < 2 {
+		return CheckResult{
+			Name:       "dead-letter-set-comparison",
+			Status:     StatusFailed,
+			DurationMs: time.Since(cmpStart).Milliseconds(),
+			Error:      fmt.Sprintf("dead-letter comparison requires at least 2 worker counts, got %d", len(results)),
+		}
+	}
 	ref := results[0]
 	for _, cur := range results[1:] {
 		if !ifa.DeadLetterSetsEqual(ref.records, cur.records) {
-			checks = append(checks, CheckResult{
+			return CheckResult{
 				Name:       "dead-letter-set-comparison",
 				Status:     StatusFailed,
 				DurationMs: time.Since(cmpStart).Milliseconds(),
 				Error:      fmt.Sprintf("dead-letter sets differ between workers=%d (%+v) and workers=%d (%+v)", ref.workers, ref.records, cur.workers, cur.records),
-			})
-			return checks
+			}
 		}
 	}
-	checks = append(checks, CheckResult{
+	return CheckResult{
 		Name:       "dead-letter-set-comparison",
 		Status:     StatusPassed,
 		DurationMs: time.Since(cmpStart).Milliseconds(),
 		Detail:     fmt.Sprintf("identical dead-letter set (%d row(s)) across all %d worker counts", len(ref.records), len(results)),
-	})
-	return checks
+	}
 }
 
 func executeGraphCell(

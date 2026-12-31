@@ -6,7 +6,11 @@ package runner
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/conformance/stack"
+	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
 func TestParseShardValidation(t *testing.T) {
@@ -70,6 +74,13 @@ func TestRunReplayPassesOffline(t *testing.T) {
 	}
 	if len(report.Checks) != 4 {
 		t.Fatalf("len(Checks) = %d, want 4", len(report.Checks))
+	}
+	for _, c := range report.Checks {
+		if c.Name == "catalog-payload-schemas" {
+			if !strings.Contains(c.Detail, "all ") && !strings.Contains(c.Detail, "skipped ") {
+				t.Errorf("catalog-payload-schemas detail must name skipped scenarios when not all are validated: %q", c.Detail)
+			}
+		}
 	}
 }
 
@@ -152,5 +163,39 @@ func TestPerfContractCheckFailsClosedOnUnreadableRepoRoot(t *testing.T) {
 	res := runPerfContractCheck(t.TempDir())
 	if res.Status != StatusFailed {
 		t.Fatalf("runPerfContractCheck(empty temp dir) status = %q, want %q", res.Status, StatusFailed)
+	}
+}
+
+func TestDeterminismRejectsSingleWorkerCountAndVacuousComparisons(t *testing.T) {
+	if _, err := RunDeterminism(context.Background(), DeterminismOptions{
+		Workers: []int{1},
+	}); err == nil {
+		t.Fatal("RunDeterminism accepted single worker count in Docker mode, want error")
+	}
+
+	if res := compareDeterminismSnapshots(nil, false); res.Status != StatusFailed {
+		t.Fatalf("compareDeterminismSnapshots(nil) status = %q, want failed", res.Status)
+	}
+	singleSnap := []cellSnapshot{{workers: 1, snap: stack.GraphSnapshot{Digest: "0123456789abcdef0123456789abcdef"}}}
+	if res := compareDeterminismSnapshots(singleSnap, false); res.Status != StatusFailed {
+		t.Fatalf("compareDeterminismSnapshots(1 cell) status = %q, want failed", res.Status)
+	}
+	matching := []cellSnapshot{
+		{workers: 1, snap: stack.GraphSnapshot{Digest: "0123456789abcdef0123456789abcdef"}},
+		{workers: 2, snap: stack.GraphSnapshot{Digest: "0123456789abcdef0123456789abcdef"}},
+	}
+	if res := compareDeterminismSnapshots(matching, false); res.Status != StatusPassed {
+		t.Fatalf("compareDeterminismSnapshots(2 matching) status = %q, want passed (%s)", res.Status, res.Error)
+	}
+
+	if res := compareDeadLetterResults(nil); res.Status != StatusFailed {
+		t.Fatalf("compareDeadLetterResults(nil) status = %q, want failed", res.Status)
+	}
+	rec := []ifa.DeadLetterRecord{{WorkItemID: "wi-1", Stage: "reducer", Domain: "gcp_resource_materialization", FailureClass: "schema_major"}}
+	if res := compareDeadLetterResults([]deadLetterCellResult{{workers: 1, records: rec}}); res.Status != StatusFailed {
+		t.Fatalf("compareDeadLetterResults(1 cell) status = %q, want failed", res.Status)
+	}
+	if res := compareDeadLetterResults([]deadLetterCellResult{{workers: 1, records: rec}, {workers: 2, records: rec}}); res.Status != StatusPassed {
+		t.Fatalf("compareDeadLetterResults(2 matching) status = %q, want passed (%s)", res.Status, res.Error)
 	}
 }

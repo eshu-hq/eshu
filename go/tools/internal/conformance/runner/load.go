@@ -27,9 +27,9 @@ type LoadOptions struct {
 	Seed     uint64
 }
 
-// RunLoad runs performance-contract lockstep checks, scale-lab throughput
-// invariance across worker counts (N=1 vs N=4) for requested slots, and the
-// bounded permit-pool saturation contract.
+// RunLoad runs performance-contract lockstep checks, scale-lab smoke schema
+// compilation and small committed work-count equality across worker counts
+// (N=1 vs N=4), and the bounded permit-pool saturation contract.
 func RunLoad(ctx context.Context, opts LoadOptions) (SuiteReport, error) {
 	suiteStart := time.Now()
 	report := SuiteReport{Suite: "load"}

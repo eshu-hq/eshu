@@ -198,6 +198,7 @@ func runCatalogSchemasCheck() CheckResult {
 
 	scenariosValidated := 0
 	factsValidated := 0
+	var skippedScenarios []string
 	var failures []string
 	for _, entry := range catalog {
 		rawSchemas := map[string]json.RawMessage{}
@@ -217,6 +218,7 @@ func runCatalogSchemasCheck() CheckResult {
 			})
 		}
 		if len(factsToCheck) == 0 {
+			skippedScenarios = append(skippedScenarios, entry.Odu.Name)
 			continue
 		}
 		scenariosValidated++
@@ -234,11 +236,19 @@ func runCatalogSchemasCheck() CheckResult {
 			Error:      strings.Join(failures, "; "),
 		}
 	}
+	detail := fmt.Sprintf("validated %d schema-backed facts across all %d catalog scenarios", factsValidated, len(catalog))
+	if len(skippedScenarios) > 0 {
+		sort.Strings(skippedScenarios)
+		detail = fmt.Sprintf(
+			"validated %d schema-backed facts across %d/%d catalog scenarios (skipped %d with no schema-backed facts: %s)",
+			factsValidated, scenariosValidated, len(catalog), len(skippedScenarios), strings.Join(skippedScenarios, ", "),
+		)
+	}
 	return CheckResult{
 		Name:       "catalog-payload-schemas",
 		Status:     StatusPassed,
 		DurationMs: time.Since(start).Milliseconds(),
-		Detail:     fmt.Sprintf("validated %d schema-backed facts across %d/%d catalog scenarios", factsValidated, scenariosValidated, len(catalog)),
+		Detail:     detail,
 	}
 }
 

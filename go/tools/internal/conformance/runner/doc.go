@@ -15,7 +15,8 @@
 //     across balanced shards covering worker crash recovery, forced lease
 //     expiry, transient graph write failures, backend restarts, duplicate
 //     delivery, generation delta retraction, and permit-pool backpressure.
-//   - Load (RunLoad): Scale-lab performance contract verification, hermetic
-//     multi-scope throughput invariance across worker counts, and permit-pool
-//     saturation bounds.
+//   - Load (RunLoad): Scale-lab performance contract verification, smoke
+//     fact-kind schema compilation, hermetic multi-scope committed work-count
+//     equality across worker counts (N=1 vs N=4), and permit-pool saturation
+//     bounds.
 package runner

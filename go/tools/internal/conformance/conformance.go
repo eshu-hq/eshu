@@ -118,7 +118,11 @@ func Evaluate(obs Observation, snap goldengate.Snapshot) goldengate.Report {
 		// Narrow by evidence_kinds (when present) before counting and before
 		// reading edge properties — the same edges the gate would count.
 		matches := obs.matchingCorrelationEdges(rc)
-		r.Add(goldengate.EvaluateRequiredCorrelation(rc, int64(len(matches)), true))
+		count := int64(len(matches))
+		if len(rc.EvidenceKinds) == 0 {
+			count = obs.CorrelationCount(rc.FromLabel, rc.Relationship, rc.ToLabel)
+		}
+		r.Add(goldengate.EvaluateRequiredCorrelation(rc, count, true))
 		for _, prop := range rc.RequiredEdgeProperties {
 			values := edgePropertyValues(matches, prop)
 			r.Add(goldengate.EvaluateEdgeProperty(rc, prop, values, rc.AllowedEdgePropertyValues[prop], true))

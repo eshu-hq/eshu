@@ -15,7 +15,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/tools/internal/e2e/corpus"
 	gg "github.com/eshu-hq/eshu/go/tools/internal/goldengate"
+	"github.com/eshu-hq/eshu/go/tools/internal/reporoot"
 )
 
 type fakeDrainQuerier struct {
@@ -91,6 +93,90 @@ func TestMissingSnapshotFailsClosed(t *testing.T) {
 	_, err := gg.LoadSnapshot(filepath.Join(t.TempDir(), "missing-snapshot.json"))
 	if err == nil {
 		t.Fatal("expected error loading missing snapshot")
+	}
+}
+
+func TestCommittedExpectedSnapshotMatchesFixtureManifest(t *testing.T) {
+	repoRoot, err := reporoot.Root()
+	if err != nil {
+		t.Fatalf("reporoot.Root: %v", err)
+	}
+	snapPath := filepath.Join(repoRoot, "testdata", "e2e", "expected-snapshot.json")
+	snap, err := gg.LoadSnapshot(snapPath)
+	if err != nil {
+		t.Fatalf("LoadSnapshot(%s): %v", snapPath, err)
+	}
+	manifestPath := filepath.Join(repoRoot, "testdata", "e2e", "fixture-manifest.json")
+	manifest, err := corpus.LoadManifest(manifestPath)
+	if err != nil {
+		t.Fatalf("LoadManifest(%s): %v", manifestPath, err)
+	}
+
+	if snap.CorpusID != "curated-e2e-integration" {
+		t.Errorf("snap.CorpusID = %q, want curated-e2e-integration", snap.CorpusID)
+	}
+	if len(snap.Graph.NodeCounts) == 0 || len(snap.Graph.EdgeCounts) == 0 {
+		t.Fatalf("expected non-empty graph count expectations, got nodes=%d edges=%d", len(snap.Graph.NodeCounts), len(snap.Graph.EdgeCounts))
+	}
+	if len(snap.Graph.RequiredCorrelations) == 0 || len(snap.Graph.RequiredNodes) == 0 {
+		t.Fatalf("expected non-empty required graph expectations, got correlations=%d nodes=%d", len(snap.Graph.RequiredCorrelations), len(snap.Graph.RequiredNodes))
+	}
+	for label, bounds := range snap.Graph.NodeCounts {
+		if bounds.Min < 0 || bounds.Max < bounds.Min {
+			t.Errorf("node count range for %q invalid: [%d,%d]", label, bounds.Min, bounds.Max)
+		}
+	}
+	for rel, bounds := range snap.Graph.EdgeCounts {
+		if bounds.Min < 0 || bounds.Max < bounds.Min {
+			t.Errorf("edge count range for %q invalid: [%d,%d]", rel, bounds.Min, bounds.Max)
+		}
+	}
+
+	repoCount := len(manifest.GitRepositories)
+	if repoCount == 0 {
+		t.Fatal("fixture manifest contains zero repositories")
+	}
+	repoRange, ok := snap.Graph.NodeCounts["Repository"]
+	if !ok {
+		t.Fatal("expected-snapshot.json missing Repository node_counts entry")
+	}
+	if int64(repoCount) < repoRange.Min || int64(repoCount) > repoRange.Max {
+		t.Errorf("manifest repo count %d outside snapshot Repository range [%d,%d]", repoCount, repoRange.Min, repoRange.Max)
+	}
+
+	if shape, ok := snap.QueryShapes.HTTP["GET /api/v0/repositories"]; !ok || shape.MinimumResults != repoCount {
+		t.Errorf("HTTP GET /api/v0/repositories minimum_results = %d (present=%v), want %d", shape.MinimumResults, ok, repoCount)
+	}
+	if shape, ok := snap.QueryShapes.MCP["list_indexed_repositories"]; !ok || shape.MinimumResults != repoCount {
+		t.Errorf("MCP list_indexed_repositories minimum_results = %d (present=%v), want %d", shape.MinimumResults, ok, repoCount)
+	}
+	if shape, ok := snap.QueryShapes.CLI["eshu list"]; !ok || shape.MinimumResults != repoCount {
+		t.Errorf("CLI eshu list minimum_results = %d (present=%v), want %d", shape.MinimumResults, ok, repoCount)
+	}
+
+	groupNames := map[string]bool{}
+	for _, g := range manifest.FixturePackGroups {
+		groupNames[g.Name] = true
+	}
+	for _, requiredGroup := range []string{"aws", "azure", "kubernetes"} {
+		if !groupNames[requiredGroup] {
+			t.Errorf("fixture manifest missing expected group %q required by snapshot query shapes", requiredGroup)
+		}
+	}
+	if manifest.SyntheticGCP.FactCount <= 0 {
+		t.Errorf("fixture manifest synthetic_gcp.fact_count = %d, want > 0", manifest.SyntheticGCP.FactCount)
+	}
+	for _, httpKey := range []string{
+		"GET /api/v0/cloud/inventory?provider=aws",
+		"GET /api/v0/cloud/inventory?provider=azure",
+		"GET /api/v0/cloud/inventory?provider=gcp&limit=200",
+	} {
+		if _, ok := snap.QueryShapes.HTTP[httpKey]; !ok {
+			t.Errorf("expected-snapshot.json missing HTTP query shape %q", httpKey)
+		}
+	}
+	if _, ok := snap.QueryShapes.MCP["count_kubernetes_resources"]; !ok {
+		t.Error("expected-snapshot.json missing MCP query shape count_kubernetes_resources")
 	}
 }
 
