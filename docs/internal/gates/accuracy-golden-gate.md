@@ -56,7 +56,7 @@ cd go/tools && go test ./internal/accuracygate -count=1
 ```
 
 The CI workflow runs `scripts/verify/accuracy-golden-gate.sh` as a dedicated
-step (`.github/workflows/test.yml`).
+step (`.github/workflows/ci.yml`).
 
 ## Changing a floor
 

@@ -340,7 +340,7 @@ class RealTreeMutantTest(unittest.TestCase):
         docker-runs a NornicDB image again. The scanner follows the job's
         `run:` line into scripts/verify/replay-tier.sh, so the script path is
         named in the failure."""
-        root = self.mutant("replay.yml", "name: Replay", "name: Replay")
+        root = self.mutant("ci.yml", "name: CI", "name: CI")
         scripts = root / "scripts"
         scripts.unlink()
         shutil.copytree(ROOT / "scripts", scripts)
@@ -356,7 +356,7 @@ class RealTreeMutantTest(unittest.TestCase):
             encoding="utf-8")
         result = self.run_gate(root)
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("replay.yml/replay-tier", result.stderr)
+        self.assertIn("ci.yml/replay-tier", result.stderr)
         self.assertIn("scripts/verify/replay-tier.sh", result.stderr)
 
     def test_tier_job_without_plan_if_still_passes(self) -> None:
@@ -365,55 +365,51 @@ class RealTreeMutantTest(unittest.TestCase):
         flag the live Neo4j tier for a selection-shape change; the routes guard
         owns that rejection."""
         root = self.mutant(
-            "replay.yml",
-            "    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'replay-tier') && (needs.changes.outputs.tier == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'replay-tier'))) || (github.event_name == 'push' && needs.changes.outputs.tier == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'tier')) }}\n",
+            "ci.yml",
+            "    if: ${{ (github.event_name != 'schedule') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'replay-tier')) && (needs.replay-changes.outputs.tier == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'replay-tier'))) || (github.event_name == 'push' && needs.replay-changes.outputs.tier == 'true') || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'tier'))) }}\n",
             "")
         self.assertEqual(self.run_gate(root).returncode, 0, self.run_gate(root).stderr)
 
     def test_shards_restored_to_include_nornicdb_fail(self) -> None:
         """RED (review F1 mutant B): matrix shard 1/4 is the whole NornicDB leg."""
-        root = self.mutant("live-backend-tests.yml", "shard: [2, 3, 4]",
+        root = self.mutant("postgres-and-concurrency.yml", "shard: [2, 3, 4]",
                            "shard: [1, 2, 3, 4]")
         result = self.run_gate(root)
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("live-backend-tests.yml/live-backend-shards", result.stderr)
+        self.assertIn("postgres-and-concurrency.yml/live-backend-shards", result.stderr)
         self.assertIn("shard 1/4", result.stderr)
 
     def test_only_the_nornicdb_shard_fails(self) -> None:
         """RED: the NornicDB shard alone is enough; the Neo4j shards are fine."""
-        root = self.mutant("live-backend-tests.yml", "shard: [2, 3, 4]", "shard: [1]")
+        root = self.mutant("postgres-and-concurrency.yml", "shard: [2, 3, 4]", "shard: [1]")
         self.assertEqual(self.run_gate(root).returncode, 1)
 
     def test_e2e_cell_restored_fails(self) -> None:
-        """RED: the e2e NornicDB matrix cell comes back."""
-        root = self.mutant("e2e-tests.yml", "#   - graph_backend: nornicdb",
-                           "- graph_backend: nornicdb")
-        self.assertEqual(self.run_gate(root).returncode, 1)
-
-    def test_corpus_gate_nornicdb_cell_restored_fails(self) -> None:
-        """RED: the golden-corpus-gate NornicDB matrix cell comes back."""
-        root = self.mutant("golden-corpus-gate.yml", "#   - graph_backend: nornicdb",
-                           "- graph_backend: nornicdb")
+        """RED: a re-introduced NornicDB backend step in e2e-integration.yml fails."""
+        root = self.mutant(
+            "e2e-integration.yml",
+            "        run: go run ./cmd/eshu-e2e",
+            "        run: go run ./cmd/eshu-e2e\n      - name: NornicDB\n        run: echo nornicdb",
+        )
         self.assertEqual(self.run_gate(root).returncode, 1)
 
     def test_committed_tree_copy_is_clean(self) -> None:
         """GREEN: an unmutated copy of the committed workflows passes."""
-        root = self.mutant("replay.yml", "name: Replay", "name: Replay")
+        root = self.mutant("ci.yml", "name: CI", "name: CI")
         self.assertEqual(self.run_gate(root).returncode, 0, self.run_gate(root).stderr)
 
     def test_paths_filter_script_glob_ignored_but_run_still_fails(self) -> None:
-        """GREEN/RED: dorny/paths-filter globs are data, but run: invoking ifa_graph_backend.sh fails."""
-        root = self.mutant("ifa-proofs.yml", "name: Ifa Proofs", "name: Ifa Proofs")
+        """GREEN/RED: clean conformance-suite passes, but adding a nornicdb run fails."""
+        root = self.mutant("conformance-suite.yml", "name: Conformance Suite", "name: Conformance Suite")
         res_ok = self.run_gate(root)
         self.assertEqual(res_ok.returncode, 0, res_ok.stderr)
         root_bad = self.mutant(
-            "ifa-proofs.yml",
-            "        run: python3 scripts/tests/test-ifa-push-paths-superset.py\n",
-            "        run: python3 scripts/tests/test-ifa-push-paths-superset.py\n      - name: Run helper\n        run: bash scripts/lib/ifa/graph-backend.sh\n",
+            "conformance-suite.yml",
+            "        run: go run ./cmd/eshu-conformance load -slots smoke,small",
+            "        run: go run ./cmd/eshu-conformance load -slots smoke,small\n      - name: Bad backend\n        run: echo ESHU_GRAPH_BACKEND=nornicdb",
         )
         res_bad = self.run_gate(root_bad)
         self.assertEqual(res_bad.returncode, 1)
-        self.assertIn("scripts/lib/ifa/graph-backend.sh", res_bad.stderr)
 
 
 def load_tests(loader: unittest.TestLoader, tests: unittest.TestSuite,

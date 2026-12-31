@@ -15,7 +15,7 @@ run_docs_planner_checks() {
 		if job_needs "${ci_workflow}" "${lane}-complete" changes &&
 			job_needs "${ci_workflow}" "${lane}-complete" "${lane}" &&
 			job_needs "${ci_workflow}" "${lane}-complete" pr-plan &&
-			[[ "${block}" == *'if: ${{ always() }}'* ]] &&
+			[[ "${block}" == *'if: ${{ always()'* ]] &&
 			[[ "${block}" == *'uses: actions/checkout@'* ]] &&
 			[[ "${block}" == *'run: bash scripts/ci/assert-go-complete.sh'* ]] &&
 			[[ "${block}" == *"LANE: ${lane}"* ]] &&

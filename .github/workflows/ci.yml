@@ -52,10 +52,14 @@ env:
   ESHU_XX_IMAGE: ghcr.io/eshu-hq/ci-mirror-xx@sha256:0c6a569797744e45955f39d4f7538ac344bfb7ebf0a54006a0a4297b153ccf0f
   ESHU_GO_IMAGE: ghcr.io/eshu-hq/ci-mirror-golang@sha256:e48d0fb2a2d1aa6959b08cc4424ac6ec0f166af3812b6beec13b56dfc401c674
   ESHU_ALPINE_IMAGE: ghcr.io/eshu-hq/ci-mirror-alpine@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+  CI_BUILDKIT_IMAGE: ghcr.io/eshu-hq/ci-mirror-buildkit@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+  IMAGE_PLATFORMS: linux/amd64
 jobs:
   changes:
     needs: [pr-plan]
-    if: ${{ github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && needs.pr-plan.outputs.mode != 'reuse') }}
+    if: ${{ github.event_name != 'schedule' && (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && needs.pr-plan.outputs.mode != 'reuse')) }}
     name: Detect code changes
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -117,6 +121,7 @@ jobs:
         id: go_race_scope
         run: bash scripts/ci/resolve-go-race-scope.sh >> "$GITHUB_OUTPUT"
   pr-plan:
+    if: ${{ github.event_name != 'schedule' }}
     runs-on: ubuntu-24.04
     permissions: {checks: read, contents: read, pull-requests: read, statuses: read}
     timeout-minutes: 5
@@ -180,7 +185,7 @@ jobs:
         if: ${{ steps.plan.outputs.mode == 'smoke' }}
         run: test "${{ steps.plan.outputs.mode }}" = smoke
   markdown-file-cap:
-    if: ${{ github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'markdown-file-cap')) }}
+    if: ${{ github.event_name != 'schedule' && (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'markdown-file-cap'))) }}
     needs: [pr-plan]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -198,7 +203,7 @@ jobs:
           scripts/tests/test-verify-markdown-line-cap.sh
           MARKDOWN_LINE_CAP_REQUIRE_BASE=1 scripts/verify/markdown-line-cap.sh --all
   scripts-file-cap:
-    if: ${{ github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'scripts-file-cap')) }}
+    if: ${{ github.event_name != 'schedule' && (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'scripts-file-cap'))) }}
     needs: [pr-plan]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -212,7 +217,7 @@ jobs:
           scripts/tests/test-verify-tooling-line-cap.sh
           TOOLING_LINE_CAP_REQUIRE_BASE=1 scripts/verify/tooling-line-cap.sh --all
   dirgate:
-    if: ${{ github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'dirgate')) }}
+    if: ${{ github.event_name != 'schedule' && (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'dirgate'))) }}
     needs: [pr-plan]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -232,7 +237,7 @@ jobs:
       - name: Verify dirgate (derived ratchet)
         run: bash scripts/verify/dirgate.sh --ci
   verify-contracts:
-    if: ${{ (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'verify-contracts'))) && (github.event_name != 'pull_request' || (needs.changes.outputs.code == 'true' || needs.changes.outputs.lockstep == 'true')) }}
+    if: ${{ github.event_name != 'schedule' && (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'verify-contracts'))) && (github.event_name != 'pull_request' || (needs.changes.outputs.code == 'true' || needs.changes.outputs.lockstep == 'true')) }}
     needs: [changes, pr-plan]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -271,7 +276,7 @@ jobs:
           mode: ${{ needs.pr-plan.outputs.mode }}
           gates: ${{ needs.pr-plan.outputs.gates }}
   go-core:
-    if: ${{ (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'go-core'))) && ((github.event_name != 'pull_request' || ((needs.changes.outputs.code == 'true' && needs.changes.outputs.go_core == 'true') || needs.changes.outputs.lockstep == 'true')) && (github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'reuse')) }}
+    if: ${{ github.event_name != 'schedule' && (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'go-core'))) && ((github.event_name != 'pull_request' || ((needs.changes.outputs.code == 'true' && needs.changes.outputs.go_core == 'true') || needs.changes.outputs.lockstep == 'true')) && (github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'reuse')) }}
     needs: [changes, pr-plan]
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -348,7 +353,7 @@ jobs:
           key: ${{ steps.gobuild-cache.outputs.cache-primary-key }}
   go-core-complete:
     needs: [changes, go-core, pr-plan]
-    if: ${{ always() }}
+    if: ${{ always() && github.event_name != 'schedule' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -372,7 +377,7 @@ jobs:
           SELECTED: ${{ contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'go-core') }}
         run: bash scripts/ci/assert-go-complete.sh
   go-race:
-    if: ${{ (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'go-race'))) && ((github.event_name != 'pull_request' || ((needs.changes.outputs.code == 'true' && needs.changes.outputs.go_race == 'true') || needs.changes.outputs.lockstep == 'true')) && (github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'reuse')) }}
+    if: ${{ github.event_name != 'schedule' && (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'go-race'))) && ((github.event_name != 'pull_request' || ((needs.changes.outputs.code == 'true' && needs.changes.outputs.go_race == 'true') || needs.changes.outputs.lockstep == 'true')) && (github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'reuse')) }}
     needs: [changes, pr-plan]
     # Cell name stays "go-race (N)" (N = matrix.cell) for ci-gates and gate-timing.
     name: go-race (${{ matrix.cell }})
@@ -442,7 +447,7 @@ jobs:
         run: bash ../scripts/ci/run-go-race-shard.sh
   go-race-complete:
     needs: [changes, go-race, pr-plan]
-    if: ${{ always() }}
+    if: ${{ always() && github.event_name != 'schedule' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -466,7 +471,7 @@ jobs:
           SELECTED: ${{ contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'go-race') }}
         run: bash scripts/ci/assert-go-complete.sh
   docs-helm-hygiene:
-    if: ${{ github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'docs-helm-hygiene')) }}
+    if: ${{ github.event_name != 'schedule' && (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'docs-helm-hygiene'))) }}
     needs: [pr-plan]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -2555,10 +2560,213 @@ jobs:
             ~/.eshu
             *.log
 
+  pr-changes:
+    needs: [pr-plan]
+    if: ${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'pr-changes') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      image: ${{ steps.filter.outputs.image }}
+      apkfloors: ${{ steps.filter.outputs.apkfloors }}
+      scannerpins: ${{ steps.filter.outputs.scannerpins }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Decide release artifact lanes
+        id: filter
+        shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: bash scripts/ci/select-docker-publish-lanes.sh
+
+  verify-apk-floors:
+    needs: [pr-plan, pr-changes]
+    if: ${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'verify-apk-floors') && needs.pr-changes.outputs.apkfloors == 'true' }}
+    env:
+      LANE_APPLIES: ${{ needs.pr-changes.outputs.apkfloors }}
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Self-test the apk floor verifier
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: bash scripts/tests/test-verify-apk-floors.sh
+      - name: Verify apk floors against the Alpine repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: bash scripts/verify/apk-floors.sh
+
+  verify-scanner-digest-pins:
+    needs: [pr-plan, pr-changes]
+    if: ${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'verify-scanner-digest-pins') && needs.pr-changes.outputs.scannerpins == 'true' }}
+    env:
+      LANE_APPLIES: ${{ needs.pr-changes.outputs.scannerpins }}
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - name: Checkout repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install pinned crane
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: GOBIN="${RUNNER_TEMP}" scripts/ci/go-install-retry.sh github.com/google/go-containerregistry/cmd/crane@v0.20.6
+      - name: Self-test the scanner digest pin verifier
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: bash scripts/tests/test-verify-scanner-digest-pins.sh
+      - name: Self-test the scanner freshness signal
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: bash scripts/tests/test-check-scanner-freshness.sh
+      - name: Verify scanner digest pins against GHCR
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        env:
+          CRANE_BIN: ${{ runner.temp }}/crane
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/verify/scanner-digest-pins.sh
+
+  pr-build-image:
+    needs: [pr-plan, pr-changes]
+    if: ${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'pr-build-image') && needs.pr-changes.outputs.image == 'true' }}
+    env:
+      LANE_APPLIES: ${{ needs.pr-changes.outputs.image }}
+    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Docker Buildx
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
+      - name: Extract metadata
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=pr
+            type=sha,prefix=sha-,format=long
+      - name: Compute source date epoch
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: epoch
+        run: echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
+      - name: Pin deterministic labels
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: labels
+        run: |
+          CREATED="$(date -u -d "@${{ steps.epoch.outputs.epoch }}" '+%Y-%m-%dT%H:%M:%SZ')"
+          printf '%s\n' '${{ steps.meta.outputs.labels }}' > /tmp/labels.txt
+          sed -i "s|org\.opencontainers\.image\.created=.*|org.opencontainers.image.created=${CREATED}|" /tmp/labels.txt
+          { echo 'labels<<EOF'; cat /tmp/labels.txt; echo 'EOF'; } >> "${GITHUB_OUTPUT}"
+      - name: Build Docker image (PR read-only)
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          build-args: |
+            ESHU_XX_IMAGE=${{ env.ESHU_XX_IMAGE }}
+            ESHU_GO_IMAGE=${{ env.ESHU_GO_IMAGE }}
+            ESHU_ALPINE_IMAGE=${{ env.ESHU_ALPINE_IMAGE }}
+            ESHU_VERSION=${{ github.sha }}
+            SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.epoch }}
+          provenance: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.labels.outputs.labels }}
+          # Anonymous read-only pull of the public BuildKit cache; PR builds
+          # never export cache-to or hold packages: write.
+          cache-from: type=registry,ref=ghcr.io/eshu-hq/eshu-buildcache:runtime
+          no-cache-filters: runtime
+          platforms: ${{ env.IMAGE_PLATFORMS }}
+
+  pr-verify-reproducibility:
+    needs: [pr-plan, pr-changes, pr-build-image]
+    if: ${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'pr-verify-reproducibility') && needs.pr-changes.outputs.image == 'true' }}
+    env:
+      LANE_APPLIES: ${{ needs.pr-changes.outputs.image }}
+    timeout-minutes: 60
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Docker Buildx
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
+      - name: Compute source date epoch
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        id: epoch
+        run: echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
+      - name: Build image (first)
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: |
+          bash scripts/ci/build-reproducibility-image.sh /tmp/out1 "${{ steps.epoch.outputs.epoch }}"
+      - name: Self-test the runtime image tool verifier
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: bash scripts/tests/test-verify-runtime-image-tools.sh
+      - name: Verify runtime image ships required tools
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: bash scripts/verify/runtime-image-tools.sh /tmp/out1
+      - name: Build image (second, no cache)
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: |
+          bash scripts/ci/build-reproducibility-image.sh /tmp/out2 "${{ steps.epoch.outputs.epoch }}"
+      - name: Compare builds
+        if: ${{ env.LANE_APPLIES == 'true' }}
+        run: |
+          (cd /tmp/out1 && find . -type f -exec sha256sum {} \; | sort -k2) > /tmp/out1.sha256
+          (cd /tmp/out2 && find . -type f -exec sha256sum {} \; | sort -k2) > /tmp/out2.sha256
+          grep './usr/local/bin/' /tmp/out1.sha256 | sort -k2 > /tmp/out1.binaries.sha256
+          grep './usr/local/bin/' /tmp/out2.sha256 | sort -k2 > /tmp/out2.binaries.sha256
+          if ! diff /tmp/out1.binaries.sha256 /tmp/out2.binaries.sha256; then
+            echo "::error::Go binaries differ across builds. Reproducibility failed."
+            exit 1
+          fi
+          echo "::notice::All Go binaries are byte-identical across builds."
+          echo "Reproducibility summary:"
+          echo "  Go binaries in /usr/local/bin: IDENTICAL"
+          echo "  Total files compared: $(wc -l < /tmp/out1.sha256)"
+          if diff /tmp/out1.sha256 /tmp/out2.sha256 > /tmp/repro.diff 2>&1; then
+            echo "  Full filesystem: IDENTICAL"
+          else
+            DIFF_COUNT=$(grep -c '^<' /tmp/repro.diff 2>/dev/null || echo 0)
+            echo "  Full filesystem: ${DIFF_COUNT} files differ (acceptable: apk-installed system package metadata variance)"
+          fi
+
   call-postgres-and-concurrency: {needs: [pr-plan], if: "${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && needs.pr-plan.outputs.mode != 'reuse' && contains(fromJSON(needs.pr-plan.outputs.workflows || '[]'), 'postgres-and-concurrency.yml') }}", uses: ./.github/workflows/postgres-and-concurrency.yml, permissions: {contents: read}, with: {plan_jobs: "${{ toJSON(fromJSON(needs.pr-plan.outputs.jobs)['postgres-and-concurrency.yml']) }}", plan_gates: "${{ needs.pr-plan.outputs.gates }}", plan_mode: "${{ needs.pr-plan.outputs.mode }}"}}
   call-conformance-suite: {needs: [pr-plan], if: "${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && needs.pr-plan.outputs.mode != 'reuse' && contains(fromJSON(needs.pr-plan.outputs.workflows || '[]'), 'conformance-suite.yml') }}", uses: ./.github/workflows/conformance-suite.yml, permissions: {contents: read}, with: {plan_jobs: "${{ toJSON(fromJSON(needs.pr-plan.outputs.jobs)['conformance-suite.yml']) }}", plan_gates: "${{ needs.pr-plan.outputs.gates }}", plan_mode: "${{ needs.pr-plan.outputs.mode }}"}}
   call-e2e-integration: {needs: [pr-plan], if: "${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && needs.pr-plan.outputs.mode != 'reuse' && contains(fromJSON(needs.pr-plan.outputs.workflows || '[]'), 'e2e-integration.yml') }}", uses: ./.github/workflows/e2e-integration.yml, permissions: {contents: read}, with: {plan_jobs: "${{ toJSON(fromJSON(needs.pr-plan.outputs.jobs)['e2e-integration.yml']) }}", plan_gates: "${{ needs.pr-plan.outputs.gates }}", plan_mode: "${{ needs.pr-plan.outputs.mode }}"}}
   call-benchmarks: {needs: [pr-plan], if: "${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && needs.pr-plan.outputs.mode != 'reuse' && contains(fromJSON(needs.pr-plan.outputs.workflows || '[]'), 'benchmarks.yml') }}", uses: ./.github/workflows/benchmarks.yml, permissions: {contents: read}, with: {plan_jobs: "${{ toJSON(fromJSON(needs.pr-plan.outputs.jobs)['benchmarks.yml']) }}", plan_gates: "${{ needs.pr-plan.outputs.gates }}", plan_mode: "${{ needs.pr-plan.outputs.mode }}"}}
   call-security: {needs: [pr-plan], if: "${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && needs.pr-plan.outputs.mode != 'reuse' && contains(fromJSON(needs.pr-plan.outputs.workflows || '[]'), 'security.yml') }}", uses: ./.github/workflows/security.yml, permissions: {contents: read, packages: read, security-events: write}, with: {plan_jobs: "${{ toJSON(fromJSON(needs.pr-plan.outputs.jobs)['security.yml']) }}", plan_gates: "${{ needs.pr-plan.outputs.gates }}", plan_mode: "${{ needs.pr-plan.outputs.mode }}"}}
-  call-docker-publish: {needs: [pr-plan], if: "${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && needs.pr-plan.outputs.mode != 'reuse' && contains(fromJSON(needs.pr-plan.outputs.workflows || '[]'), 'docker-publish.yml') }}", uses: ./.github/workflows/docker-publish.yml, permissions: {attestations: read, contents: read}, with: {plan_jobs: "${{ toJSON(fromJSON(needs.pr-plan.outputs.jobs)['docker-publish.yml']) }}", plan_gates: "${{ needs.pr-plan.outputs.gates }}", plan_mode: "${{ needs.pr-plan.outputs.mode }}"}}
-  call-docs: {needs: [pr-plan], if: "${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && needs.pr-plan.outputs.mode != 'reuse' && contains(fromJSON(needs.pr-plan.outputs.workflows || '[]'), 'docs.yml') }}", uses: ./.github/workflows/docs.yml, permissions: {contents: read}, with: {plan_jobs: "${{ toJSON(fromJSON(needs.pr-plan.outputs.jobs)['docs.yml']) }}", plan_gates: "${{ needs.pr-plan.outputs.gates }}", plan_mode: "${{ needs.pr-plan.outputs.mode }}"}}

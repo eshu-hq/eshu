@@ -63,7 +63,7 @@ uses it. Resolution fails when the cassette is missing or a selected scope is
 absent or empty, so a deleted recording cannot turn into a passing, empty Odù.
 Add the cassette directory to the `ifa-contract-layer` gate's triggers in
 `specs/ci/gates.d/gates-10.yaml` and to the matching path filter of the go-core job
-in `.github/leaf-go-core-filter.yml` (used by `.github/workflows/test.yml`).
+in `.github/leaf-go-core-filter.yml` (used by `.github/workflows/ci.yml`).
 
 Know what such an Odù proves. It checks the satellite's payloads and stable
 keys, not the fact ids production assigns: a replay stamps `CassetteReplay`

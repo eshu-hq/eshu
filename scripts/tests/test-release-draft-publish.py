@@ -152,7 +152,7 @@ class StageDraftTest(ReleaseCase):
         (self.tmp / "scripts").symlink_to(ROOT / "scripts")
 
     def stage(self, tag: str = TAG) -> subprocess.CompletedProcess:
-        return self.bash(run_step("build.yml", "release", "release-stage-draft.sh"), tag)
+        return self.bash(run_step("ci.yml", "release", "release-stage-draft.sh"), tag)
 
     def test_creates_prerelease_draft_with_five_assets(self) -> None:
         self.assert_ok(self.stage())
@@ -319,7 +319,7 @@ class WorkflowWiringTest(unittest.TestCase):
         self.assertIs(first["with"]["persist-credentials"], False)
 
     def test_build_release_job(self) -> None:
-        job = load_job("build.yml", "release")
+        job = load_job("ci.yml", "release")
         self.assert_checkout(job)
         self.assertNotIn("action-gh-release", json.dumps(job))
 

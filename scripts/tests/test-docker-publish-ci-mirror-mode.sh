@@ -46,8 +46,8 @@ mode_default="$(yq -r '(.on // .true) | .workflow_dispatch.inputs.mode.default /
 
 on_keys="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "on" or .key == true) | (.value | to_entries | .[].key)] | sort' "${workflow}")" ||
   fail 'workflow triggers cannot be read'
-[[ "$(jq -c . <<< "${on_keys}")" == '["push","workflow_call","workflow_dispatch"]' ]] ||
-  fail "workflow triggers differ from [push, workflow_call, workflow_dispatch]: ${on_keys}"
+[[ "$(jq -c . <<< "${on_keys}")" == '["push","workflow_dispatch"]' ]] ||
+  fail "workflow triggers differ from [push, workflow_dispatch]: ${on_keys}"
 
 push_pin="$(yq ea -o=json -I=0 '(.on // .true) | .push' "${workflow}" |
   jq -r --argjson expected '{"tags":["v*"]}' 'if . == $expected then "ok" else "shape \(tojson)" end')" ||
@@ -71,7 +71,7 @@ actual_jobs="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "jobs") | 
 partition="$(jq -r '. as $actual | $ARGS.positional as $expected
   | if ($actual | sort) == ($expected | sort) then "ok"
     else "unexpected \($actual - $expected | tojson), missing \($expected - $actual | tojson)"
-    end' --args "${expected_release_jobs[@]}" "${expected_mirror_jobs[@]}" "${expected_pr_jobs[@]}" <<< "${actual_jobs}")"
+    end' --args "${expected_release_jobs[@]}" "${expected_mirror_jobs[@]}" <<< "${actual_jobs}")"
 [[ "${partition}" == ok ]] ||
   fail "workflow jobs differ from the pinned partition: ${partition}"
 
@@ -97,11 +97,11 @@ for job in "${expected_release_jobs[@]}"; do
     fail "release job ${job} has an actions/checkout step without persist-credentials: false"
 done
 
-# ── Part 2: Read-only PR job partition inside docker-publish.yml ─────────────
-pr_jobs_json="$(yq -o=json -I=0 'explode(.) | .jobs | with_entries(select(.key | test("^(pr-|verify-apk-floors$|verify-scanner-digest-pins$)")))' "${workflow}")" ||
+# ── Part 2: Read-only PR Docker job partition inside ci.yml ──────────────────
+pr_jobs_json="$(yq -o=json -I=0 'explode(.) | .jobs | with_entries(select(.key | test("^(pr-changes|verify-apk-floors|verify-scanner-digest-pins|pr-build-image|pr-verify-reproducibility)$")))' "${caller_workflow}")" ||
   fail 'PR jobs cannot be parsed'
 for job in "${expected_pr_jobs[@]}"; do
-  cond="$(yq -r ".jobs[\"${job}\"].if // \"\"" "${workflow}")"
+  cond="$(yq -r ".jobs[\"${job}\"].if // \"\"" "${caller_workflow}")"
   [[ "${cond}" == *"github.event_name == 'pull_request'"* ]] ||
     fail "PR job ${job} must be gated to pull_request, got: ${cond}"
   case "${job}" in
@@ -110,7 +110,7 @@ for job in "${expected_pr_jobs[@]}"; do
   esac
   actual_perms="$(yq ea -o=json -I=0 \
     "[.jobs[\"${job}\"] | to_entries | .[] | select(.key == \"permissions\") | .value]" \
-    "${workflow}" | jq -c -S .)" || fail "PR ${job} permissions cannot be read"
+    "${caller_workflow}" | jq -c -S .)" || fail "PR ${job} permissions cannot be read"
   [[ "${actual_perms}" == "${expected_perms}" ]] ||
     fail "PR ${job} permissions must stay read-only (${expected_perms}), got ${actual_perms}"
   bad_checkout="$(jq -r --arg j "${job}" '
@@ -126,7 +126,7 @@ pr_readonly_violations="$(jq -rs -f "${repo_root}/scripts/lib/common/docker-publ
 [[ -z "${pr_readonly_violations}" ]] ||
   fail "PR jobs read-only invariant violated: ${pr_readonly_violations//$'\n'/; }"
 
-# ── Part 3: Central caller (ci.yml) permissions and secrets ──────────────────
+# ── Part 3: Central workflow (ci.yml) permissions and isolation from publish ─
 caller_top_perm="$(yq ea -o=json -I=0 '[to_entries | .[] | select(.key == "permissions") | .value] | .[0]' "${caller_workflow}" | jq -c -S .)" ||
   fail 'caller workflow top-level permissions cannot be read'
 [[ "${caller_top_perm}" == '{"contents":"read"}' ]] ||
@@ -137,19 +137,7 @@ caller_uses_json="$(yq ea -o=json -I=0 \
   "${caller_workflow}")" || fail 'caller workflow cannot be parsed'
 
 docker_publish_callers="$(jq -c -S '[.[] | select(.uses | ascii_downcase | test("docker-publish"))]' <<< "${caller_uses_json}")"
-[[ "${docker_publish_callers}" == '[{"key":"call-docker-publish","uses":"./.github/workflows/docker-publish.yml"}]' ]] ||
-  fail "caller workflow must have exactly one docker-publish caller (call-docker-publish -> ./.github/workflows/docker-publish.yml), got ${docker_publish_callers}"
-
-pr_caller_perms="$(yq ea -o=json -I=0 \
-  '[.jobs["call-docker-publish"] | to_entries | .[] | select(.key == "permissions") | .value]' \
-  "${caller_workflow}" | jq -c -S .)" || fail 'caller workflow call-docker-publish permissions cannot be read'
-[[ "${pr_caller_perms}" == '[{"attestations":"read","contents":"read"}]' ]] ||
-  fail "caller workflow call-docker-publish must grant no write scope (expected attestations:read, contents:read), got ${pr_caller_perms}"
-
-pr_caller_secrets="$(yq ea -o=json -I=0 \
-  '[.jobs["call-docker-publish"] | to_entries | .[] | select(.key == "secrets")] | length' \
-  "${caller_workflow}")" || fail 'caller workflow call-docker-publish secrets cannot be read'
-[[ "${pr_caller_secrets}" == "0" ]] ||
-  fail 'caller workflow call-docker-publish must not declare secrets'
+[[ "${docker_publish_callers}" == '[]' ]] ||
+  fail "ci.yml must not call write-scoped docker-publish.yml (PR Docker jobs live directly in ci.yml), got ${docker_publish_callers}"
 
 printf 'PASS: docker-publish workflow and ci.yml caller invariants hold\n'

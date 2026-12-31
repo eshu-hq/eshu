@@ -471,7 +471,7 @@ at `2ae147cf9`). The 32 quoted `workload:` values are 13 `api-svc`, 10
 `supply-chain-demo-db`; the 6 instance values are all
 `workload-instance:deployable-source:prod` or `:stage`; the cassette's single
 value is `"workload_object_id": "workload:claim-honesty-demo"`
-(`testdata/cassettes/kuberneteslive/supply-chain-demo.json:445`).
+(formerly testdata/cassettes/kuberneteslive/supply-chain-demo.json:445, retired when unpinned collector cassettes moved to SDK fixturepack).
 
 The B-12 snapshot's own node counts are floor/ceiling ranges rather than
 per-repository lists, so it cannot independently answer the collision question;

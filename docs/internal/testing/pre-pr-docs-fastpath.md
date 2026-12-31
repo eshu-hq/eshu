@@ -230,8 +230,8 @@ banner when any fast-path path is under `go/`.
 The two definitions **overlap; neither contains the other.** CI's docs-only PR
 skip, described under
 [CI workflow shape](../../public/reference/local-testing.md#ci-workflow-shape), is the `code` filter
-in `.github/workflows/test.yml` (mirrored in `security-scan.yml` and
-`contracts.yml`, with the same ignores in the `build.yml` plan
+in `.github/workflows/ci.yml` (mirrored in `security.yml` and
+`ci.yml`, with the same ignores in the `ci.yml` plan
 fragment). It negates `docs/**`, markdown at any depth (`*.md`, `**/*.md`),
 root/docs/scripts JSON (`*.json`, `docs/**/*.json`, `scripts/**/*.json`),
 `mkdocs.yml`, `.github/**/*.md`, and `.agents/**` (#9200). This local classifier:

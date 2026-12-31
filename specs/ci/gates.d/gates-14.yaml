@@ -70,10 +70,11 @@ gates:
     triggers:
       - "Dockerfile"
       - ".dockerignore"
+      - ".github/workflows/ci.yml"
       - ".github/workflows/docker-publish.yml"
       - "scripts/ci/select-docker-publish-lanes.sh"
     ci:
-      workflow: docker-publish.yml
+      workflow: ci.yml
       job: pr-build-image
     requirements:
       - docker
@@ -89,12 +90,13 @@ gates:
     triggers:
       - "Dockerfile"
       - ".dockerignore"
+      - ".github/workflows/ci.yml"
       - ".github/workflows/docker-publish.yml"
       - "scripts/ci/select-docker-publish-lanes.sh"
       - "scripts/ci/build-reproducibility-image.sh"
       - "specs/ci/images.v1.json"
     ci:
-      workflow: docker-publish.yml
+      workflow: ci.yml
       job: pr-verify-reproducibility
     requirements:
       - docker
@@ -193,11 +195,12 @@ gates:
       - "go/internal/collector/scannercomponent/manifest.go"
       - "go/internal/collector/scannercomponent/manifest_test.go"
       - "go/internal/collector/scannercomponent/**"
+      - ".github/workflows/ci.yml"
     local:
       command: "bash scripts/tests/test-verify-scanner-digest-pins.sh && bash scripts/tests/test-check-scanner-freshness.sh"
       pre_push: floor
     ci:
-      workflow: docker-publish.yml
+      workflow: ci.yml
       job: "verify-scanner-digest-pins"
     requirements: []
     ci_only_reason: ""

@@ -5,6 +5,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
 workflow="${1:-.github/workflows/docker-publish.yml}"
+pr_workflow="${2:-.github/workflows/ci.yml}"
 
 require_workflow_pattern() {
 	local pattern="$1"
@@ -54,7 +55,7 @@ if [[ -n "${push_violations}" ]]; then
 		"${push_violations//$'\n'/; }" >&2
 	exit 1
 fi
-pr_jobs_json="$(yq -o=json -I=0 'explode(.) | .jobs | with_entries(select(.key | test("^pr-")))' "$workflow")" || {
+pr_jobs_json="$(yq -o=json -I=0 'explode(.) | .jobs | with_entries(select(.key | test("^pr-(changes|build-image|verify-reproducibility)$")))' "$pr_workflow")" || {
 	printf 'PR docker workflow jobs cannot be parsed\n' >&2
 	exit 1
 }
@@ -266,11 +267,11 @@ if [[ "$#" -eq 0 ]]; then
 	# Read-only PR workflow seeded RED cases (#12576).
 	expect_pr_violation() {
 		local file="$1" reason="$2" label="$3" out
-		if cmp -s "$workflow" "$file"; then
+		if cmp -s "$pr_workflow" "$file"; then
 			printf 'seeded PR %s changed nothing\n' "$label" >&2
 			exit 1
 		fi
-		if out="$(bash "$0" "$file" 2>&1)"; then
+		if out="$(bash "$0" "$workflow" "$file" 2>&1)"; then
 			printf 'seeded PR %s was not detected\n' "$label" >&2
 			exit 1
 		fi
@@ -283,16 +284,16 @@ if [[ "$#" -eq 0 ]]; then
 		esac
 	}
 	awk '/^          push: false$/ && !done { print "          push: true"; done = 1; next } { print }' \
-		"$workflow" >"${scratch}/pr-seed.yml"
-	expect_pr_violation "${scratch}/pr-seed.yml" 'push input is not the no-PR fence' 'push: true'
+		"$pr_workflow" >"${scratch}/pr-seed.yml"
+	expect_pr_violation "${scratch}/pr-seed.yml" 'PR build push input must be false' 'push: true'
 	awk '/^          push: false$/ && !done { print; print "          cache-to: type=registry,ref=ghcr.io/eshu-hq/eshu-buildcache:runtime,mode=max"; done = 1; next } { print }' \
-		"$workflow" >"${scratch}/pr-seed.yml"
+		"$pr_workflow" >"${scratch}/pr-seed.yml"
 	expect_pr_violation "${scratch}/pr-seed.yml" 'cache-to' 'cache-to'
 	awk '/^          push: false$/ && !done { print; print "          secrets: token=${{ secrets.GITHUB_TOKEN }}"; done = 1; next } { print }' \
-		"$workflow" >"${scratch}/pr-seed.yml"
+		"$pr_workflow" >"${scratch}/pr-seed.yml"
 	expect_pr_violation "${scratch}/pr-seed.yml" 'PR build must not pass secrets' 'secrets input'
 	awk '/^  pr-build-image:$/ { print; print "    container:\n      image: alpine\n      credentials:\n        password: ${{ secrets.GITHUB_TOKEN }}"; next } { print }' \
-		"$workflow" >"${scratch}/pr-seed.yml"
+		"$pr_workflow" >"${scratch}/pr-seed.yml"
 	expect_pr_violation "${scratch}/pr-seed.yml" 'container.credentials is forbidden' 'container.credentials'
 fi
 

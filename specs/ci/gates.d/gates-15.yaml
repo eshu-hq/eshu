@@ -23,11 +23,12 @@ gates:
       - "scripts/verify/runtime-image-tools.sh"
       - "scripts/tests/test-verify-runtime-image-tools.sh"
       - "scripts/lib/common/rootfs-resolve.sh"
+      - ".github/workflows/ci.yml"
     local:
       command: "bash scripts/tests/test-verify-runtime-image-tools.sh"
       pre_push: floor
     ci:
-      workflow: docker-publish.yml
+      workflow: ci.yml
       job: pr-verify-reproducibility
     requirements: []
     ci_only_reason: ""
@@ -54,13 +55,14 @@ gates:
       - "scripts/verify/apk-floors.sh"
       - "scripts/tests/test-verify-apk-floors.sh"
       - "scripts/tests/fixtures/apk-floors/**"
+      - ".github/workflows/ci.yml"
     local:
-      # Same stage CI audits in docker-publish-pr.yml verify-apk-floors:
+      # Same stage CI audits in ci.yml verify-apk-floors:
       # the root final stage (bare invocation). Keep in sync with that job.
       command: "bash scripts/verify/apk-floors.sh"
       test_command: "bash scripts/tests/test-verify-apk-floors.sh"
     ci:
-      workflow: docker-publish.yml
+      workflow: ci.yml
       job: "verify-apk-floors"
     requirements:
       - network

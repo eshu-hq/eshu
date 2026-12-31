@@ -1,35 +1,22 @@
 name: Docs
 
 on:
-  workflow_call:
-    inputs:
-      plan_jobs:
-        required: true
-        type: string
-      plan_gates:
-        required: true
-        type: string
-      plan_mode:
-        required: true
-        type: string
   push:
     branches: [main]
     paths:
       - 'docs/**'
       - 'README.md'
       - '.github/workflows/docs.yml'
-      - 'specs/ci/pr-workflows.d/docs.yml'
   workflow_dispatch:
 
 permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   build-docs:
-    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'build-docs') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

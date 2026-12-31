@@ -15,7 +15,7 @@ import (
 
 func assertGoCoreLinterWorkflow(t *testing.T, root string) {
 	t.Helper()
-	if problem := goCoreLinterProblem(readRepositoryFile(t, root, ".github/workflows/test.yml"), readRepositoryFile(t, root, ".github/actions/ci-go-core/action.yml")); problem != "" {
+	if problem := goCoreLinterProblem(readRepositoryFile(t, root, ".github/workflows/ci.yml"), readRepositoryFile(t, root, ".github/actions/ci-go-core/action.yml")); problem != "" {
 		t.Fatal(problem)
 	}
 }
@@ -161,7 +161,7 @@ func factKindRegistryGateProblem(registry string, fragments map[string]string) s
 
 func TestGoCoreLinterRejectsDisabledOrMisplacedStep(t *testing.T) {
 	root := repositoryRoot(t)
-	workflow := readRepositoryFile(t, root, ".github/workflows/test.yml")
+	workflow := readRepositoryFile(t, root, ".github/workflows/ci.yml")
 	action := readRepositoryFile(t, root, ".github/actions/ci-go-core/action.yml")
 	condition := "${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-lint')) }}"
 	// Scope both mutations to the real "Lint Go" step: the bare "if: <cond>"
@@ -193,7 +193,7 @@ func TestGoCoreLinterRejectsDisabledOrMisplacedStep(t *testing.T) {
 
 func TestGoCoreLinterRejectsDisabledCaller(t *testing.T) {
 	root := repositoryRoot(t)
-	workflow := readRepositoryFile(t, root, ".github/workflows/test.yml")
+	workflow := readRepositoryFile(t, root, ".github/workflows/ci.yml")
 	action := readRepositoryFile(t, root, ".github/actions/ci-go-core/action.yml")
 	before := "name: Run selected Go core checks\n        if: ${{ !cancelled() }}"
 	mutated := strings.Replace(workflow, before, "name: Run selected Go core checks\n        if: ${{ false }}", 1)

@@ -56,7 +56,7 @@ imports the v2 refresher, so a change to that module now runs this test too.
 ## Capture and read evidence
 
 After the workflow is on `main`, dispatch
-`.github/workflows/live-postgres.yml` twice on the same
+`.github/workflows/postgres-and-concurrency.yml` twice on the same
 source commit. Do not rerun a single run ID as a replacement for a second run.
 Save each run under a directory named by its numeric run ID, with these files
 (illustrative layout; `<n>` runs from 1 to 8):

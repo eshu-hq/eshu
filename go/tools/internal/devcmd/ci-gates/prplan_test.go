@@ -187,8 +187,8 @@ func TestCallableFragmentOnlyChangeSelectsOwnFullJobs(t *testing.T) {
 			}
 		})
 	}
-	if fragmentCount != 7 {
-		t.Fatalf("checked %d callable fragments; want 7", fragmentCount)
+	if fragmentCount != 5 {
+		t.Fatalf("checked %d callable fragments; want 5", fragmentCount)
 	}
 }
 

@@ -81,7 +81,7 @@ without compiling or invoking any collector binary.
 ```bash
 cd go/tools
 go run ./cmd/ifa drive \
-  -cassette ../../testdata/cassettes/gcpcloud/supply-chain-demo.json \
+  -cassette ../../testdata/e2e/fixture-manifest.json \
   -workers 4
 ```
 
@@ -122,7 +122,7 @@ for what each mutation kind reaches at runtime.
 ```bash
 cd go/tools
 go run ./cmd/ifa mutate-cassette \
-  -cassette ../../testdata/cassettes/gcpcloud/supply-chain-demo.json \
+  -cassette ../../testdata/e2e/fixture-manifest.json \
   -fact-kind gcp_cloud_resource \
   -kind schema-major \
   -schema-major 99.0.0 \

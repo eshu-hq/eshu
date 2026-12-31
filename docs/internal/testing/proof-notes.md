@@ -35,7 +35,7 @@ bash scripts/verify/tagged-builds.sh ./internal/query ./cmd/reducer
 exactness gates rather than a step of its own: the gate is registered as
 `tagged-builds` at tier `pre-pr`, so `run-selected-gates.sh` picks it for any
 `go/**` diff. CI runs the same pair — mirror then gate — as the
-`Verify tagged-builds gate` row of `static-contract-gates.yml`, registered as
+`Verify tagged-builds gate` row of `ci.yml`, registered as
 `tagged-builds` in `specs/ci-gates.v1.yaml`. Its trigger is `go/**` on purpose:
 the change that breaks a tagged file is almost never a change to that file, so
 a narrower trigger would reproduce the defect. The sweep is compile-only and
