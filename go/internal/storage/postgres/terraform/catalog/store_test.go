@@ -377,9 +377,12 @@ func TestReaderGrantPredicateAppliedAcrossAllReadQueries(t *testing.T) {
 //     while NEVER filtering on raw d.source or d.raw_version so clean
 //     normalized_source rows with `?ref=${...}` remain visible (#13585, #13678).
 //  2. Projects sanitized source (stripping `?.*` when source contains `${` or
-//     `{{`) and sanitized raw_version (empty string when raw_version contains
-//     `${` or `{{`) in ungrouped reads (plain + selective CTE) and grouped
-//     source_version reads (SELECT, GROUP BY, ORDER BY, and cursor predicate).
+//     `{{`, and falling back to `d.normalized_source` when the pre-query segment
+//     still contains `${` or `{{`, such as pre-reprojection URL userinfo
+//     credentials) and sanitized raw_version (empty string when raw_version
+//     contains `${` or `{{`) in ungrouped reads (plain + selective CTE) and
+//     grouped source_version reads (SELECT, GROUP BY, ORDER BY, and cursor
+//     predicate).
 func TestReaderModuleQueriesExcludeUnresolvedInterpolationSources(t *testing.T) {
 	t.Parallel()
 
@@ -422,7 +425,7 @@ func TestReaderModuleQueriesExcludeUnresolvedInterpolationSources(t *testing.T) 
 	}
 
 	const (
-		wantSourceProjection = "CASE WHEN d.source LIKE '%${%' OR d.source LIKE '%{{%' THEN SPLIT_PART(d.source, '?', 1) ELSE d.source END AS source"
+		wantSourceProjection = "CASE WHEN d.source LIKE '%${%' OR d.source LIKE '%{{%' THEN CASE WHEN SPLIT_PART(d.source, '?', 1) LIKE '%${%' OR SPLIT_PART(d.source, '?', 1) LIKE '%{{%' THEN d.normalized_source ELSE SPLIT_PART(d.source, '?', 1) END ELSE d.source END AS source"
 		wantRawVerExpr       = "CASE WHEN d.raw_version LIKE '%${%' OR d.raw_version LIKE '%{{%' THEN '' ELSE d.raw_version END"
 		wantRawVerProjection = wantRawVerExpr + " AS raw_version"
 	)

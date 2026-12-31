@@ -246,7 +246,7 @@ func extractModules(
 			continue
 		}
 		cleanSource := sanitizeModuleSource(rawSource, normalizedSource, sourceKind)
-		if cleanSource == "" || placeholderPattern.MatchString(cleanSource) {
+		if cleanSource == "" {
 			continue
 		}
 		moduleName := textutil.FirstNonEmpty(strings.TrimSpace(stringField(item, "name")), normalizedSource)

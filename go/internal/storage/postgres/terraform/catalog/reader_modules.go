@@ -197,10 +197,13 @@ ORDER BY rr.source_repo_id ASC, rr.target_repo_id ASC, rr.resolved_id ASC`
 // whose normalized_source still carries raw HCL `${` or template `{{` tokens
 // across every ungrouped, grouped, excluded-count, and consumer-count read,
 // without dropping valid rows whose normalized_source is clean and whose raw
-// source/raw_version carried `?ref=${...}` before re-projection (#13585, #13678).
+// source/raw_version carried `?ref=${...}` or interpolated URL userinfo before
+// re-projection (#13585, #13678). When `SPLIT_PART(d.source, '?', 1)` still
+// contains `${` or `{{` (e.g. `oauth2:${var.token}@...`), projection falls back
+// to the clean `d.normalized_source` so credentials never leak.
 const (
 	unresolvedModuleInterpolationExclusionSQL = "d.normalized_source NOT LIKE '%${%' AND d.normalized_source NOT LIKE '%{{%'"
-	sanitizedModuleSourceExprSQL              = "CASE WHEN d.source LIKE '%${%' OR d.source LIKE '%{{%' THEN SPLIT_PART(d.source, '?', 1) ELSE d.source END"
+	sanitizedModuleSourceExprSQL              = "CASE WHEN d.source LIKE '%${%' OR d.source LIKE '%{{%' THEN CASE WHEN SPLIT_PART(d.source, '?', 1) LIKE '%${%' OR SPLIT_PART(d.source, '?', 1) LIKE '%{{%' THEN d.normalized_source ELSE SPLIT_PART(d.source, '?', 1) END ELSE d.source END"
 	sanitizedModuleRawVersionExprSQL          = "CASE WHEN d.raw_version LIKE '%${%' OR d.raw_version LIKE '%{{%' THEN '' ELSE d.raw_version END"
 )
 

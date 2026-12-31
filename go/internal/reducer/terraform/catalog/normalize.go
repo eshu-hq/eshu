@@ -396,7 +396,10 @@ func sanitizeModuleSource(raw, normalized, sourceKind string) string {
 		if !placeholderPattern.MatchString(rawQuery) && !strings.Contains(rawQuery, "%") {
 			return trimmed
 		}
-		return beforeQ + sanitizeQueryString(rawQuery)
+		var out strings.Builder
+		out.WriteString(beforeQ)
+		out.WriteString(sanitizeQueryString(rawQuery))
+		return out.String()
 	default:
 		if !placeholderPattern.MatchString(trimmed) {
 			return trimmed
@@ -430,7 +433,11 @@ func stripGitURLUserinfo(s string) string {
 	if host == "" {
 		return ""
 	}
-	return s[:authStart] + host + rest[authEnd:]
+	var out strings.Builder
+	out.WriteString(s[:authStart])
+	out.WriteString(host)
+	out.WriteString(rest[authEnd:])
+	return out.String()
 }
 
 func sanitizeQueryString(rawQuery string) string {
@@ -474,12 +481,20 @@ func localModuleSourceRemainder(s string) (remainder string, helperKind localMod
 		return s, localHelperNone, true
 	}
 	for _, helper := range []string{"${path.module}", "${get_terragrunt_dir()}"} {
-		if rest, matched := strings.CutPrefix(s, helper); matched && (rest == "" || strings.HasPrefix(rest, "/")) {
+		rest, matched := strings.CutPrefix(s, helper)
+		if !matched {
+			continue
+		}
+		if rest == "" || strings.HasPrefix(rest, "/") {
 			return rest, localHelperCallingDir, true
 		}
 	}
 	for _, helper := range []string{"${get_repo_root()}", "${path.root}"} {
-		if rest, matched := strings.CutPrefix(s, helper); matched && (rest == "" || strings.HasPrefix(rest, "/")) {
+		rest, matched := strings.CutPrefix(s, helper)
+		if !matched {
+			continue
+		}
+		if rest == "" || strings.HasPrefix(rest, "/") {
 			return rest, localHelperRepoRoot, true
 		}
 	}
@@ -503,7 +518,7 @@ func normalizeRepoRootLocalModuleSource(remainder string) string {
 		return "."
 	}
 	cleaned := path.Clean(rel)
-	if cleaned == "" || cleaned == "." {
+	if cleaned == "." {
 		return "."
 	}
 	return cleaned

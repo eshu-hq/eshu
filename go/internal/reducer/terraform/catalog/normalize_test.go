@@ -117,12 +117,18 @@ func TestClassifyModuleSource(t *testing.T) {
 		{"${get_repo_root()}/modules/vpc/", "modules/vpc", terraformcatalog.ModuleSourceKindLocal, ""},
 		{"${path.root}/modules/vpc", "modules/vpc", terraformcatalog.ModuleSourceKindLocal, ""},
 		{"${get_repo_root()}", ".", terraformcatalog.ModuleSourceKindLocal, ""},
+		{"${get_repo_root()}/.", ".", terraformcatalog.ModuleSourceKindLocal, ""},
 		{"${path.root}", ".", terraformcatalog.ModuleSourceKindLocal, ""},
 		{"${path.module}/modules/vpc", "./modules/vpc", terraformcatalog.ModuleSourceKindLocal, ""},
 		{"${path.module}/../shared/vpc", "../shared/vpc", terraformcatalog.ModuleSourceKindLocal, ""},
 		{"${path.module}", ".", terraformcatalog.ModuleSourceKindLocal, ""},
 		{"${get_terragrunt_dir()}/modules/vpc", "./modules/vpc", terraformcatalog.ModuleSourceKindLocal, ""},
 		{"${get_terragrunt_dir()}", ".", terraformcatalog.ModuleSourceKindLocal, ""},
+		// Helper prefixes followed by non-slash suffixes must not match as local helpers.
+		{"${path.module}-suffix", "", "", ""},
+		{"${get_terragrunt_dir()}-suffix", "", "", ""},
+		{"${get_repo_root()}_suffix", "", "", ""},
+		{"${path.root}_suffix", "", "", ""},
 		// Include-dependent Terragrunt helpers cannot be resolved without include context; leave unresolved.
 		{"${get_parent_terragrunt_dir()}/modules/vpc", "", "", ""},
 		{"${get_parent_terragrunt_dir()}", "", "", ""},
@@ -132,6 +138,7 @@ func TestClassifyModuleSource(t *testing.T) {
 		{"git::https://github.com/acme/tf-modules.git//vpc?ref=v${local.version}", "github.com/acme/tf-modules//vpc", terraformcatalog.ModuleSourceKindGit, ""},
 		{"git::https://github.com/acme/tf-modules.git//vpc?ref=v1.2.3&depth=${var.depth}", "github.com/acme/tf-modules//vpc", terraformcatalog.ModuleSourceKindGit, "v1.2.3"},
 		{"git::https://github.com/org/repo.git?depth=1&ref=${var.ref}", "github.com/org/repo", terraformcatalog.ModuleSourceKindGit, ""},
+		{"git::https://github.com/org/repo.git?depth=1&ref=%24%7Bvar.ref%7D", "github.com/org/repo", terraformcatalog.ModuleSourceKindGit, ""},
 		// Git URLs with interpolated credentials strip userinfo before checking placeholders.
 		{"git::https://oauth2:${var.token}@gitlab.com/org/repo.git?ref=v1", "gitlab.com/org/repo", terraformcatalog.ModuleSourceKindGit, "v1"},
 		{"git::https://${var.token}@github.com/acme/tf-modules.git//vpc?ref=v1.0.0", "github.com/acme/tf-modules//vpc", terraformcatalog.ModuleSourceKindGit, "v1.0.0"},
@@ -161,5 +168,114 @@ func TestClassifyModuleSource(t *testing.T) {
 			t.Fatalf("ClassifyModuleSource(%q) = (%q, %q, %q), want (%q, %q, %q)",
 				tc.raw, gotNorm, gotKind, gotRef, tc.wantNorm, tc.wantKind, tc.wantRef)
 		}
+	}
+}
+
+func TestStripGitURLUserinfo(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name string
+		raw  string
+		want string
+	}{
+		{
+			name: "interpolated credentials stripped",
+			raw:  "git::https://oauth2:${var.token}@gitlab.com/org/repo.git?ref=v1",
+			want: "git::https://gitlab.com/org/repo.git?ref=v1",
+		},
+		{
+			name: "empty authority with at-sign in path preserved",
+			raw:  "git::https:///user@host/repo.git",
+			want: "git::https:///user@host/repo.git",
+		},
+		{
+			name: "empty authority with query at-sign preserved",
+			raw:  "git::https://?ref=v1@tag",
+			want: "git::https://?ref=v1@tag",
+		},
+		{
+			name: "userinfo with empty host rejected",
+			raw:  "git::https://oauth2:@/org/repo.git",
+			want: "",
+		},
+		{
+			name: "scp syntax unchanged",
+			raw:  "git@github.com:org/repo.git",
+			want: "git@github.com:org/repo.git",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := stripGitURLUserinfo(tc.raw); got != tc.want {
+				t.Fatalf("stripGitURLUserinfo(%q) = %q, want %q", tc.raw, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSanitizeModuleSourceQueryAndFragment(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name string
+		raw  string
+		norm string
+		kind string
+		want string
+	}{
+		{
+			name: "url-encoded placeholder dropped while clean param preserved",
+			raw:  "git::https://github.com/org/repo.git?depth=1&ref=%24%7Bvar.ref%7D",
+			norm: "github.com/org/repo",
+			kind: terraformcatalog.ModuleSourceKindGit,
+			want: "git::https://github.com/org/repo.git?depth=1",
+		},
+		{
+			name: "malformed percent escape preserved when non-placeholder",
+			raw:  "git::https://github.com/org/repo.git?depth=1&bad=%ZZ",
+			norm: "github.com/org/repo",
+			kind: terraformcatalog.ModuleSourceKindGit,
+			want: "git::https://github.com/org/repo.git?depth=1&bad=%ZZ",
+		},
+		{
+			name: "clean fragment preserved when query sanitized",
+			raw:  "git::https://github.com/org/repo.git?ref=${var.ref}#readme",
+			norm: "github.com/org/repo",
+			kind: terraformcatalog.ModuleSourceKindGit,
+			want: "git::https://github.com/org/repo.git#readme",
+		},
+		{
+			name: "clean query and clean fragment preserved",
+			raw:  "git::https://github.com/org/repo.git?depth=1&ref=${var.ref}#readme",
+			norm: "github.com/org/repo",
+			kind: terraformcatalog.ModuleSourceKindGit,
+			want: "git::https://github.com/org/repo.git?depth=1#readme",
+		},
+		{
+			name: "empty trailing fragment stripped without dangling hash",
+			raw:  "git::https://github.com/org/repo.git?ref=${var.ref}#",
+			norm: "github.com/org/repo",
+			kind: terraformcatalog.ModuleSourceKindGit,
+			want: "git::https://github.com/org/repo.git",
+		},
+		{
+			name: "interpolated fragment stripped while clean query kept",
+			raw:  "git::https://github.com/org/repo.git?depth=1&ref=${var.ref}#${var.frag}",
+			norm: "github.com/org/repo",
+			kind: terraformcatalog.ModuleSourceKindGit,
+			want: "git::https://github.com/org/repo.git?depth=1",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := sanitizeModuleSource(tc.raw, tc.norm, tc.kind); got != tc.want {
+				t.Fatalf("sanitizeModuleSource(%q) = %q, want %q", tc.raw, got, tc.want)
+			}
+		})
 	}
 }
