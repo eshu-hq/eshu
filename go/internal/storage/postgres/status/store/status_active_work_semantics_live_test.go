@@ -675,6 +675,20 @@ VALUES
 	if len(coord.CollectorBackpressure) != 0 {
 		t.Fatalf("CollectorBackpressure = %+v, want empty when only excluded pending rows exist", coord.CollectorBackpressure)
 	}
+	// Directly verify WorkflowCollectorBackpressureFailureClassQuery excludes
+	// deactivated pending backoff rows (wi-deact-backoff / rate_limited) so
+	// the NOT EXISTS guard is proven independent of byKey filtering.
+	var deactFailureClassRows int
+	if err := conn.QueryRowContext(
+		ctx,
+		`SELECT COUNT(*) FROM (`+store.WorkflowCollectorBackpressureFailureClassQuery+`) AS fc`,
+		asOf.UTC(),
+	).Scan(&deactFailureClassRows); err != nil {
+		t.Fatalf("count WorkflowCollectorBackpressureFailureClassQuery (deactivated only): %v", err)
+	}
+	if deactFailureClassRows != 0 {
+		t.Fatalf("WorkflowCollectorBackpressureFailureClassQuery returned %d rows for deactivated pending backoff, want 0", deactFailureClassRows)
+	}
 	report := statuspkg.BuildReport(statuspkg.RawSnapshot{
 		AsOf:        asOf,
 		Coordinator: coord,

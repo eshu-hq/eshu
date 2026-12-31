@@ -137,8 +137,8 @@ const ActiveFactWorkItemsScopeStateCTE = `active_fact_work_items_scope_state AS 
 const ActiveFactWorkItemsFromWhere = "FROM fact_work_items AS work" + ActiveFactWorkItemsScopeJoinWhere
 
 // ActiveFactWorkItemsCTE keeps live status, drain, and observer reads from
-// reporting unleased reducer rows whose generation is older than the scope's
-// current active generation (see ActiveFactWorkItemsFromWhere).
+// reporting unleased reducer and projector rows whose generation is older than
+// the scope's current active generation (see ActiveFactWorkItemsFromWhere).
 //
 // The constant expands to two CTEs, so embed it as `WITH ` + ActiveFactWorkItemsCTE
 // followed by any further CTEs; the name active_fact_work_items_scope_state is
