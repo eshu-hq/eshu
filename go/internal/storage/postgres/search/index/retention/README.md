@@ -160,8 +160,9 @@ sequenceDiagram
   page is not enough: the re-sweep catches a row inserted behind the cursor.
 - Every batch is wait-free: before it holds any search row it takes
   `FOR KEY SHARE SKIP LOCKED` on the generation row — the lock its cache
-  invalidation needs, taken up front so the batch's lock order matches the
-  repository purge's scope cascade (generation row, then search rows) — and
+  invalidation needs, taken up front so on upgraded installs the batch's
+  lock order matches the repository purge's scope cascade (generation row,
+  then search rows) — and
   every page (terms, documents, and the superseded sweep's stats pick) locks
   the rows it deletes `FOR UPDATE SKIP LOCKED`. The purge locks the same
   rows in the opposite order without taking the per-generation advisory
@@ -181,9 +182,10 @@ sequenceDiagram
   rows; a fresh install cascades the search index tables first. The batch's
   generation-row lock is deadlock-free under both. The live test runs both
   orders (`cascade_order_fixture_test.go` rebuilds the foreign keys and asserts the
-  order). Under the fresh order a purge that arrives first deletes the terms
-  rows a batch has not yet reached, so that arrival ends `rows_held` with the
-  documents and stats rows still in place.
+  order). Under the fresh order a purge that arrives first parks on the
+  documents rows before reaching terms; the drain batch deletes the terms
+  pages it can lock and ends `rows_held` with the documents and stats rows
+  still in place until the purge is released.
 - Never run a batch inside the retention prune transaction or under its scope
   locks.
 - Accepted residual (review): the batch eligibility re-check covers
