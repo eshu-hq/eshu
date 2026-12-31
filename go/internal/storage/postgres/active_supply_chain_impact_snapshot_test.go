@@ -105,6 +105,12 @@ func TestSupplyChainImpactSnapshotRejectsLegacyOSPackageBridge(t *testing.T) {
 	}
 }
 
+type impactSnapshotTestLSNReader struct{}
+
+func (impactSnapshotTestLSNReader) ReadAtOrAfterLSN(context.Context, string, func(context.Context, db.Queryer) error) error {
+	return nil
+}
+
 func TestAuthorizedImpactFactStoreSeams(t *testing.T) {
 	t.Parallel()
 
@@ -119,15 +125,16 @@ func TestAuthorizedImpactFactStoreSeams(t *testing.T) {
 		t.Fatalf("NewInstruments: %v", err)
 	}
 	logger := slog.New(slog.DiscardHandler)
+	reader := impactSnapshotTestLSNReader{}
 	probe := &impactSnapshotProbeDB{tx: &impactSnapshotProbeTx{}}
 
-	loaded := seams.FactStoreFactory(probe, instruments, logger, nil)
+	loaded := seams.FactStoreFactory(probe, instruments, logger, reader)
 	factStore, ok := loaded.(*FactStore)
 	if !ok {
 		t.Fatalf("FactStoreFactory returned %T, want *FactStore", loaded)
 	}
-	if factStore.Instruments() != instruments || factStore.Logger() != logger {
-		t.Fatal("FactStoreFactory did not preserve instruments and logger")
+	if factStore.Instruments() != instruments || factStore.Logger() != logger || factStore.LSNFencedReader() != reader {
+		t.Fatal("FactStoreFactory did not preserve instruments, logger, and lsnReader")
 	}
 
 	if got := seams.SnapshotDatabase(loaded); got != probe {

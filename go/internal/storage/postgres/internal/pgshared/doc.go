@@ -34,7 +34,7 @@
 // SupplyChainImpactFactWriteStoppedFailureClass), the vulnerability advisory
 // factschema decode seam in factschema_decode_vulnerability_advisory.go
 // (DecodeVulnerabilityAdvisorySourceClass, AdvisorySourceClassMatches), the
-// two registration seams wired by the postgres root package at init
+// two registration seams wired by queue/reducer and supply/impact at init
 // (NewReducerBatchEnqueuer and NonCountingFailureClasses), the waiting-wake
 // requeue deferral (DeferredWakeRequeues, DeferWakeRequeues,
 // WithDeferredWakeRequeues, RecordWaitingWakeRequeue,
