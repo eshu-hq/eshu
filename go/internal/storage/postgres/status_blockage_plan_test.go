@@ -59,20 +59,23 @@ func TestBlockagePlanChecksReadOnlyTheBlockageSubtree(t *testing.T) {
 	t.Parallel()
 
 	for name, tc := range map[string]struct {
-		blocked, unrelated string
-		wantHashed         bool
-		wantLoops          int
+		blocked, unrelated       string
+		wantHashed, wantUnhashed bool
+		wantLoops                int
 	}{
-		"shipped filter":                            {hashedBlockedFilter, quietUnrelated, true, 1},
-		"shipped filter, noisy unrelated CTE":       {hashedBlockedFilter, noisyUnrelated, true, 1},
-		"unhashed filter, hashed SubPlan elsewhere": {unhashedBlockedFilter, noisyUnrelated, false, 40000},
-		"flipped join, noisy unrelated CTE":         {flippedBlockedJoin, noisyUnrelated, false, 200},
+		"shipped filter":                            {hashedBlockedFilter, quietUnrelated, true, false, 1},
+		"shipped filter, noisy unrelated CTE":       {hashedBlockedFilter, noisyUnrelated, true, false, 1},
+		"unhashed filter, hashed SubPlan elsewhere": {unhashedBlockedFilter, noisyUnrelated, false, true, 40000},
+		"flipped join, noisy unrelated CTE":         {flippedBlockedJoin, noisyUnrelated, false, false, 200},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			plan := decodeBlockagePlanFixture(t, tc.blocked, tc.unrelated)
 			if got := planFiltersByHashedSubPlan(plan); got != tc.wantHashed {
 				t.Fatalf("hashed blockage filter = %v, want %v", got, tc.wantHashed)
+			}
+			if got := planFiltersByUnhashedSubPlan(plan); got != tc.wantUnhashed {
+				t.Fatalf("unhashed blockage filter = %v, want %v", got, tc.wantUnhashed)
 			}
 			if got := maxBlockagePathLoops(plan); got != tc.wantLoops {
 				t.Fatalf("blockage-path max loops = %d, want %d", got, tc.wantLoops)
@@ -108,5 +111,8 @@ func TestBlockagePlanRootsReportAnInlinedBlockageCTE(t *testing.T) {
 	}
 	if planFiltersByHashedSubPlan(plan) {
 		t.Fatal("hashed blockage filter reported without an all_blocked subtree")
+	}
+	if planFiltersByUnhashedSubPlan(plan) {
+		t.Fatal("unhashed blockage filter reported without an all_blocked subtree")
 	}
 }
