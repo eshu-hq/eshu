@@ -24,6 +24,7 @@ const (
 	remoteValidationExitSuccess  = 0
 	goldenCorpusEvidenceSource   = "scripts/verify/golden-corpus-gate.sh"
 	eshuE2EEvidenceSource        = "go/tools/cmd/eshu-e2e/main.go"
+	goldenCorpusRetirementDate   = "2026-12-31"
 )
 
 var (
@@ -153,7 +154,7 @@ func validateRemoteValidationArtifact(
 	if *artifact.exitCode != remoteValidationExitSuccess {
 		return fmt.Errorf("exit_code is %d, want 0", *artifact.exitCode)
 	}
-	if err := validateRemoteValidationSource(repoRoot, artifact.kind, artifact.source); err != nil {
+	if err := validateRemoteValidationSource(repoRoot, artifact.kind, artifact.source, artifact.date); err != nil {
 		return err
 	}
 	if err := validateRemoteValidationCommand(artifact.command, artifact.source); err != nil {
@@ -412,7 +413,7 @@ func validateRemoteValidationDate(value string) error {
 	return nil
 }
 
-func validateRemoteValidationSource(repoRoot, kind, source string) error {
+func validateRemoteValidationSource(repoRoot, kind, source, date string) error {
 	if filepath.IsAbs(source) || filepath.Clean(source) != source || strings.HasPrefix(source, ".."+string(filepath.Separator)) {
 		return fmt.Errorf("source %q must be a clean repository-relative path", source)
 	}
@@ -440,7 +441,7 @@ func validateRemoteValidationSource(repoRoot, kind, source string) error {
 	if err == nil && info.Mode().IsRegular() {
 		return nil
 	}
-	if source == goldenCorpusEvidenceSource {
+	if source == goldenCorpusEvidenceSource && date <= goldenCorpusRetirementDate {
 		successorPath := filepath.Join(repoRoot, filepath.FromSlash(eshuE2EEvidenceSource))
 		if succInfo, succErr := os.Lstat(successorPath); succErr == nil && succInfo.Mode().IsRegular() { // #nosec G304 -- fixed repo-relative Go successor path
 			return nil

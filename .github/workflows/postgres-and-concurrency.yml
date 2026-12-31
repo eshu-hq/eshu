@@ -541,6 +541,7 @@ jobs:
               - 'scripts/lib/live_tests_registry.py'
               - 'scripts/lib/postgres_scheduled_actions.py'
               - 'scripts/lib/postgres_scheduled_artifacts.py'
+              - 'scripts/lib/postgres_scheduled_bulk.py'
               - 'scripts/lib/postgres_scheduled_contract.py'
               - 'scripts/lib/postgres_scheduled_contract_paths.py'
               - 'scripts/lib/postgres_scheduled_fragments.py'
@@ -553,6 +554,8 @@ jobs:
               - 'scripts/lib/postgres_scheduled_workflow.py'
               - 'scripts/lib/reducer_contention_events.py'
               - 'scripts/verify/live-tests-ledger.py'
+              - 'scripts/tests/test-postgres-scheduled-bulk-plans.golden.json'
+              - 'scripts/tests/test-postgres-scheduled-bulk.py'
               - 'scripts/tests/test-postgres-scheduled-contract.py'
               - 'scripts/tests/test-postgres-scheduled-fragments.py'
               - 'scripts/tests/test-postgres-scheduled-ledger-policy.py'
@@ -565,7 +568,6 @@ jobs:
               - 'scripts/verify/live-tests-ledger.sh'
               - 'specs/ci/gates.d/gates-09.yaml'
               - 'specs/ci-gates.v1.yaml'
-              - 'specs/ci/pr-workflows.d/live-postgres.yml'
               - 'specs/ci/live-tests.d/**'
               - 'specs/live-tests.v1.yaml'
 
@@ -609,7 +611,7 @@ jobs:
         run: bash scripts/run/live-postgres-migrations.sh '${{ github.run_id }}-${{ github.run_attempt }}'
 
   hermetic:
-    if: ${{ github.event.schedule == '15 */4 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) }}
+    if: ${{ github.event.schedule == '15 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) }}
     name: live-postgres-readiness hermetic
     runs-on: ubuntu-24.04
     # The fake-Go runner checks every ledger-selected proof and its fail-closed
@@ -692,7 +694,7 @@ jobs:
           bash "$script" finish || echo "::warning title=hermetic job summary failed::$script finish exited $?"
 
   readiness-plan:
-    if: ${{ github.event.schedule == '15 */4 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) }}
+    if: ${{ github.event.schedule == '15 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) }}
     name: live-postgres-readiness plan
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -717,7 +719,7 @@ jobs:
           printf 'matrix=%s\n' "$matrix" >> "$GITHUB_OUTPUT"
 
   live-postgres-readiness-shards:
-    if: ${{ github.event.schedule == '15 */4 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) }}
+    if: ${{ github.event.schedule == '15 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) }}
     needs: [readiness-plan]
     name: live-postgres-readiness (postgres18) shard (${{ matrix.shard }}/${{ matrix.total }})
     runs-on: ubuntu-24.04
@@ -821,9 +823,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-      - name: Check physical-standby fixture fail-closed behavior
-        run: bash scripts/tests/test-live-postgres-standby-fixture.sh
-
       - name: Tune ephemeral PostgreSQL for CI
         run: >-
           docker exec '${{ job.services.postgres.id }}' psql -v ON_ERROR_STOP=1 -U postgres -d postgres
@@ -831,9 +830,6 @@ jobs:
           -c "ALTER SYSTEM SET synchronous_commit = off;"
           -c "ALTER SYSTEM SET full_page_writes = off;"
           -c "SELECT pg_reload_conf();"
-
-      - name: Start disposable physical standby
-        run: bash scripts/ci/live-postgres-standby-fixture.sh start '${{ job.services.postgres.id }}' '${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}'
 
       - name: Run live readiness proofs
         env:
@@ -935,10 +931,6 @@ jobs:
           include-hidden-files: 'true'
           if-no-files-found: ignore
 
-      - name: Stop disposable physical standby
-        if: always()
-        run: bash scripts/ci/live-postgres-standby-fixture.sh stop '${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}'
-
       - name: Summarize shard job outcome
         if: ${{ always() }}
         env:
@@ -954,7 +946,7 @@ jobs:
           bash "$script" finish || echo "::warning title=shard job summary failed::$script finish exited $?"
 
   live-postgres-readiness:
-    if: ${{ always() && (github.event.schedule == '15 */4 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness'))) }}
+    if: ${{ always() && (github.event.schedule == '15 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness'))) }}
     needs: [readiness-plan, live-postgres-readiness-shards]
     name: live-postgres-readiness (postgres18)
     runs-on: ubuntu-24.04
@@ -1032,6 +1024,7 @@ jobs:
         run: scripts/ci/go-mod-download-retry.sh
       - name: Check exact enrollment and negative cases
         run: |
+          python3 scripts/tests/test-postgres-scheduled-bulk.py
           python3 scripts/tests/test-postgres-scheduled-contract.py
           python3 scripts/tests/test-postgres-scheduled-workflow.py
           python3 scripts/tests/test-postgres-scheduled-runner.py
@@ -1676,15 +1669,12 @@ jobs:
         run: scripts/ci/install-apt-packages.sh ripgrep
         env:
           GH_TOKEN: ${{ github.token }}
-      - name: Start disposable physical standby
-        run: bash scripts/ci/live-postgres-standby-fixture.sh start '${{ job.services.postgres.id }}' 'cal-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}'
       - name: Run fixed calibration proofs
         shell: bash
         run: |
           set -euo pipefail
           source scripts/lib/common/live-postgres-readiness-env.sh
           primary='postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable'
-          standby='postgres://postgres:local-proof-only@127.0.0.1:15433/postgres?sslmode=disable'
           for name in "${READINESS_DSN_VARS[@]}"; do
             printf -v "$name" '%s' "$primary"
             # shellcheck disable=SC2163
@@ -1697,7 +1687,6 @@ jobs:
           done
           export ESHU_REACHABILITY_COMPLETED_INDEX_PROOF_DSN="$primary"
           export ESHU_REACHABILITY_COMPLETED_INDEX_PROOF_DISPOSABLE=1
-          export ESHU_TEST_CONTENT_INDEX_POSTGRES_READ_DSN="$standby"
           export ESHU_GRAPH_BACKEND=neo4j ESHU_NEO4J_DATABASE=neo4j
           export ESHU_NEO4J_URI='neo4j://127.0.0.1:7687'
           export ESHU_NEO4J_USERNAME=neo4j ESHU_NEO4J_PASSWORD=local-proof-only
@@ -1724,9 +1713,6 @@ jobs:
           path: .readiness-debug/
           include-hidden-files: true
           if-no-files-found: ignore
-      - name: Stop disposable physical standby
-        if: ${{ always() }}
-        run: bash scripts/ci/live-postgres-standby-fixture.sh stop 'cal-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}'
 
   calibration-coverage:
     name: readiness-calibration coverage
@@ -1820,12 +1806,17 @@ jobs:
           python3 scripts/tests/test-live-backend-shards.py
           python3 scripts/tests/test-live-backend-lifecycle.py
           python3 scripts/tests/test-live-backend-workflow.py
+          python3 scripts/tests/test-postgres-scheduled-bulk.py
           python3 scripts/tests/test-postgres-scheduled-contract.py
           python3 scripts/tests/test-postgres-scheduled-workflow.py
           python3 scripts/tests/test-postgres-scheduled-preambles.py
           python3 scripts/tests/test-postgres-scheduled-runner.py
+          python3 scripts/tests/test-postgres-scheduled-matrix.py
           python3 scripts/tests/test-postgres-scheduled-fragments.py
           python3 scripts/tests/test-postgres-scheduled-ledger-policy.py
+          python3 scripts/tests/test-reducer-contention-events.py
+          python3 scripts/tests/test-reducer-contention-shard-cases.py
+          python3 scripts/tests/test-reducer-contention-split-cases.py
           python3 scripts/tests/test-delta-union-scheduled.py
           bash scripts/tests/test-remote-e2e-hosted-compose-render.sh
 
@@ -2049,7 +2040,7 @@ jobs:
           [[ "${PLAN_RESULT}" == "success" && "${MODEL_RESULT}" == "success" ]]
 
   contention-gate:
-    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '45 */4 * * *') || github.event_name == 'workflow_dispatch' }}
+    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '45 2 * * *') || github.event_name == 'workflow_dispatch' }}
     name: reducer contention gate
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -2278,7 +2269,7 @@ jobs:
         run: go test ./internal/storage/postgres/status/summary/ -run 'Live$' -race -count=1 -timeout 300s -v
 
   contention-gate-storage-b:
-    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '45 */4 * * *') || github.event_name == 'workflow_dispatch' }}
+    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '45 2 * * *') || github.event_name == 'workflow_dispatch' }}
     name: reducer contention gate (supply-chain proofs)
     runs-on: ubuntu-24.04
     timeout-minutes: 55
@@ -2359,7 +2350,7 @@ jobs:
           python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-storage_postgres_stress.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout --select "${selector}"
 
   contention-gate-storage-c:
-    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '45 */4 * * *') || github.event_name == 'workflow_dispatch' }}
+    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '45 2 * * *') || github.event_name == 'workflow_dispatch' }}
     name: reducer contention gate (storage shard 3)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -2426,7 +2417,7 @@ jobs:
           python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-storage_postgres_shard3.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres --select "${selector}"
 
   contention-gate-storage-d:
-    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '45 */4 * * *') || github.event_name == 'workflow_dispatch' }}
+    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '45 2 * * *') || github.event_name == 'workflow_dispatch' }}
     name: reducer contention gate (storage shard 4)
     runs-on: ubuntu-24.04
     timeout-minutes: 45

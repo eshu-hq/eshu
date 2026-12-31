@@ -42,40 +42,20 @@ PROOF_STEPS = {
         "Run storage contention shard 3 proofs",
         "Run storage contention shard 4 proofs",
     ),
-    "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector": (
-        "Run projector queue contention proofs",
-    ),
-    "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer": (
-        "Run reducer queue contention proofs",
-    ),
-    "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/wait": (
-        "Run readiness wait ledger proofs",
-    ),
-    "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control": (
-        "Run workflow control contention proofs",
-    ),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector": ("Run projector queue contention proofs",),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer": ("Run reducer queue contention proofs",),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/wait": ("Run readiness wait ledger proofs",),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control": ("Run workflow control contention proofs",),
     "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout": (
         "Run supply fan-out package proofs",
         "Run fan-out stress proof",
     ),
-    "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence": (
-        "Run supply evidence package proofs",
-    ),
-    "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents": (
-        "Run shared intents package proofs",
-    ),
-    "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store": (
-        "Run status store package proofs",
-    ),
-    "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation": (
-        "Run generation retention package proofs",
-    ),
-    "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners": (
-        "Run supply winners package proofs",
-    ),
-    "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion": (
-        "Run ingestion package proofs",
-    ),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence": ("Run supply evidence package proofs",),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents": ("Run shared intents package proofs",),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store": ("Run status store package proofs",),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation": ("Run generation retention package proofs",),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners": ("Run supply winners package proofs",),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion": ("Run ingestion package proofs",),
 }
 SUITE_SHARDS = {
     "github.com/eshu-hq/eshu/go/internal/storage/postgres": (0, 1, 2, 3),
@@ -108,7 +88,7 @@ CONTRACT_COMMANDS = (
 ROOT_KEYS = frozenset({"name", "on", "concurrency", "permissions", "jobs"})
 JOB_KEYS = frozenset({"if", "name", "runs-on", "timeout-minutes", "services", "steps"})
 EXPECTED_OWNER_IF = (
-    "    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '45 */4 * * *') "
+    "    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '45 2 * * *') "
     "|| github.event_name == 'workflow_dispatch' }}"
 )
 # #9066: every workflow that compiles Go carries this reviewed workflow-level

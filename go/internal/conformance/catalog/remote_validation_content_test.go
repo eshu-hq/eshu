@@ -539,4 +539,13 @@ proofs:
 			t.Fatalf("findings = %+v, want missing-file finding when neither source exists", findings)
 		}
 	})
+
+	t.Run("fails closed for post-retirement date citing retired shell gate", func(t *testing.T) {
+		t.Parallel()
+		repoRoot := t.TempDir()
+		writeRemoteValidationTestSource(t, repoRoot, eshuE2EEvidenceSource)
+		if err := validateRemoteValidationSource(repoRoot, "compose_e2e", goldenCorpusEvidenceSource, "2027-01-01"); err == nil || !strings.Contains(err.Error(), "does not resolve to a committed file") {
+			t.Fatalf("validateRemoteValidationSource post-retirement = %v, want missing-file error", err)
+		}
+	})
 }

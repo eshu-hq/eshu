@@ -113,8 +113,8 @@ class FanInTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0)
             local_probes = calls.read_text().splitlines()
             self.assertEqual(local_probes, expected)
-        workflow = (ROOT / ".github/workflows/live-backend-tests.yml").read_text()
-        mirror = workflow.split("  static-mirror:\n", 1)[1].split("\n  live-backend-shards:\n", 1)[0]
+        workflow = (ROOT / ".github/workflows/postgres-and-concurrency.yml").read_text()
+        mirror = workflow.split("  live-backend-static-mirror:\n", 1)[1].split("\n  live-backend-shards:\n", 1)[0]
         after_ledger = mirror.split("Verify live-postgres readiness registration drift", 1)[1]
         hosted_probes = re.findall(
             r"(?:^|\s)(?:bash|python3)\s+(scripts/(?:verify|tests)/[^\s\"']+)",

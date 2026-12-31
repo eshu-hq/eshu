@@ -1181,6 +1181,7 @@ jobs:
           bash scripts/tests/test-image-overrides.sh
           python3 scripts/tests/test-tagged-build-budget.py
           python3 scripts/tests/test_pr_plan_filter.py
+          python3 scripts/tests/test_pr_scheduling.py
           bash scripts/tests/test-prove.sh
           bash scripts/tests/test-ci-image-compose.sh
           bash scripts/tests/test-go-test-run-guard.sh

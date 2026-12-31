@@ -131,7 +131,7 @@ class SmokeGoBuildCanaryTest(unittest.TestCase):
         self.assertNotIn("vars.CI_SMOKE_GO_BUILD_FAIL_CANARY", block)
         self.assertIn("CI_PLAN_MODE: ${{ inputs.mode }}", block)
         self.assertIn("CI_PLAN_GATES: ${{ inputs.gates }}", block)
-        caller = (ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
+        caller = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         caller_step = re.search(
             r"^      - name: Run selected Go core checks\n(.*?)(?=^      - name:|^  [a-z0-9-]+:|\Z)",
             caller,
