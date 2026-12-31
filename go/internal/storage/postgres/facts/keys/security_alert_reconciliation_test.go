@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -164,5 +165,9 @@ func TestInsertSecurityAlertReconciliationKeyBatchPlaceholdersAndArgs(t *testing
 		if dbExec.calls[0].args[i] != want {
 			t.Fatalf("args[%d] = %v, want %v", i, dbExec.calls[0].args[i], want)
 		}
+	}
+	wantKinds := []string{"security_alert.repository_alert", "reducer_package_consumption_correlation"}
+	if !slices.Equal(SecurityAlertReconciliationFactKinds, wantKinds) {
+		t.Fatalf("SecurityAlertReconciliationFactKinds = %v, want %v", SecurityAlertReconciliationFactKinds, wantKinds)
 	}
 }

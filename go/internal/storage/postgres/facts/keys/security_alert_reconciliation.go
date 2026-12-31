@@ -13,7 +13,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	activefacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/active"
 )
 
 const (
@@ -23,10 +22,13 @@ const (
 	RetiredSecurityAlertKeyBackfillMarkerName = "security_alert_reconciliation_keys_v1"
 )
 
-// SecurityAlertReconciliationFactKinds aliases the reader-owned kind surface
-// in facts/active; the writer half below derives sidecar keys for exactly
-// those kinds.
-var SecurityAlertReconciliationFactKinds = activefacts.SecurityAlertReconciliationFactKinds
+// SecurityAlertReconciliationFactKinds is the shared kind surface the keyed
+// security-alert key writer and reader maintain together (aliases re-exported
+// by facts/active).
+var SecurityAlertReconciliationFactKinds = []string{
+	"security_alert.repository_alert",
+	"reducer_package_consumption_correlation",
+}
 
 // IsSecurityAlertReconciliationFactKind reports whether factKind emits alert reconciliation keys.
 func IsSecurityAlertReconciliationFactKind(factKind string) bool {

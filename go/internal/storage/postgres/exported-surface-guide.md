@@ -59,7 +59,7 @@ the concrete adapters stay here.
   `ListCICDRunFactsForRunKeys`, `ListCICDRunFactsForScopePatch`,
   `CountFacts`, `ListOSPackageAdvisoryTargets`, and
   `ListSBOMComponentAdvisoryTargets`
-- `FactStore.LoadSecretsIAMTrustChainEvidence` — expansion drives from
+- `trustchain.EvidenceLoader.LoadSecretsIAMTrustChainEvidence` (`secret/trustchain`) — expansion drives from
   migration 495's partial index over its consumed kinds, never a
   per-generation keyset sweep. `Truncated` is true only if the last
   pass finds anchors never queried; else it expanded fully (`false`).

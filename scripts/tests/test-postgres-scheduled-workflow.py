@@ -408,6 +408,18 @@ class DeclarativeAuthWorkflowTests(unittest.TestCase):
         self.assertNotIn("Create fresh declarative_auth database", steps)
         self.assertNotIn("Run declarative_auth proofs", steps)
 
+    def test_scheduled_storage_enrolls_trustchain_steps(self) -> None:
+        storage_steps = WORKFLOW.JOB_STEPS["scheduled-storage"]
+        self.assertIn("Run trustchain proofs", storage_steps)
+        self.assertLess(
+            storage_steps.index("Run disposable storage proofs"),
+            storage_steps.index("Run trustchain proofs"),
+        )
+        self.assertLess(
+            storage_steps.index("Run trustchain proofs"),
+            storage_steps.index("Upload storage proof streams"),
+        )
+
     def test_verify_trigger_rejects_dropped_scheduled_filter_path(self) -> None:
         import postgres_scheduled_runner as RUNNER
 

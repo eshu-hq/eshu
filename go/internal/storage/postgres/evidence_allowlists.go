@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	urlredact "github.com/eshu-hq/eshu/go/internal/security/redact/uri"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
 // awsCloudInventoryAttributeAllowlist is the closed image/version allowlist
@@ -195,9 +196,9 @@ func cloudInventoryAMINameRuneAllowed(r rune) bool {
 }
 
 func cloudInventoryResolveCloudflareAccountID(factKind string, decoded map[string]any) (string, bool) {
-	env := postgresFactschemaEnvelope(facts.Envelope{
+	env := pgshared.FactschemaEnvelope(facts.Envelope{
 		FactKind:      factKind,
-		SchemaVersion: postgresDefaultSchemaMajorVersion,
+		SchemaVersion: pgshared.DefaultSchemaMajorVersion,
 		Payload:       decoded,
 	})
 	switch factKind {

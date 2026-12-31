@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package trustchain
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+)
 
 // TestSecretsIAMScaleRowsExaminedCountsBitmapHeapRows proves the
 // rows-examined helper handles both exact and lossy Bitmap Heap Scan
@@ -35,7 +39,7 @@ func TestSecretsIAMScaleRowsExaminedCountsBitmapHeapRows(t *testing.T) {
 					"Plans": []any{
 						map[string]any{
 							"Node Type":    "Bitmap Index Scan",
-							"Index Name":   secretsIAMTrustChainExpansionIndexName,
+							"Index Name":   postgres.SecretsIAMTrustChainExpansionIndexName,
 							"Actual Rows":  float64(15),
 							"Actual Loops": float64(2),
 						},

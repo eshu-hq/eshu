@@ -174,6 +174,11 @@ tests:
     class: postgres_ci
     reason: "#10532 & #12884 sanctioned and automatic never-claimed retirement proofs on real PostgreSQL: terminal outcome, idempotency, gate refusals (including paused claims_enabled=false), claim-versus-retire race (operator and automatic) with exactly-once and no deadlock, held-row SKIP LOCKED, LATERAL EXPLAIN index-probe plan proof over active backlog, run-reconcile close, guard release, and status-registry/failure-read containment; isolated disposable databases, under 4 minutes locally"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/retirement/standalone_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12770 disposable PostgreSQL 18 proof for standalone non-repository collector scope retirement: validates collector_kind allowlist and orphan preconditions, fence locking, idempotency, concurrent SKIP LOCKED claim and stale-lease fencing, post-fence live-work re-validation, cumulative graph count retry accounting, full purge across cascade/explicit/sidecar tables (including vulnerability_source_state_packages) with field-level sibling scope isolation, EXPLAIN (ANALYZE, BUFFERS), and information_schema census completeness"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/retirement/store/census_live_test.go
     tag: ~
     class: postgres_ci
@@ -189,7 +194,7 @@ tests:
     class: postgres_ci
     reason: "#10820 disposable PostgreSQL 18 proof of the request-level derive advisory-lock budget: one purge request with parked holders on four repositories blocks the first three after about 10 s each and the fourth within 1 s once the 30 s budget is spent, a fifth repository with free locks completes, nothing is written for the blocked ones, the pooled lock_timeout is restored, and a re-POST purges the four once the holders end"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/retirement_table_census_live_test.go
+  - file: go/internal/storage/postgres/retirement/table_census_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#10794 retirement table census on a disposable PostgreSQL 18 schema: every scope- or repo-keyed table resolves to a census row and the seeded source_repo_id probe is reported, so a new scope-keyed migration cannot merge unclassified; each test builds its own isolated schema"
@@ -293,11 +298,6 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#9320 PostgreSQL 18.6 plan proof of migration 246: the shipped shared_projection_pending aggregate, derived from domainBacklogCTEs, reads MIN(COALESCE(reopened_at, created_at)) over 12,000 vacuumed intents with 1,500 pending across 4 domains as an Index Only Scan on shared_projection_intents_domain_pending_age_idx with Heap Fetches 0, and loses that plan when the index is dropped, so the index is load-bearing; about 2-3 s locally in an isolated schema"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/standalone_retirements_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#12770 disposable PostgreSQL 18 proof for standalone non-repository collector scope retirement: validates collector_kind allowlist and orphan preconditions, fence locking, idempotency, concurrent SKIP LOCKED claim and stale-lease fencing, post-fence live-work re-validation, cumulative graph count retry accounting, full purge across cascade/explicit/sidecar tables (including vulnerability_source_state_packages) with field-level sibling scope isolation, EXPLAIN (ANALYZE, BUFFERS), and information_schema census completeness"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/status/summary/bloat_live_test.go
     tag: ~

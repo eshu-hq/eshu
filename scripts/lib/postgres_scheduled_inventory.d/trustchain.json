@@ -1,0 +1,16 @@
+{
+  "go/internal/storage/postgres/secret/trustchain/expansion_live_test.go": {
+    "group": "trustchain",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/secret/trustchain",
+    "tests": [
+      "TestSecretsIAMTrustChainExpansionUsesPartialIndexLive"
+    ]
+  },
+  "go/internal/storage/postgres/secret/trustchain/scale_live_test.go": {
+    "group": "trustchain",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/secret/trustchain",
+    "tests": [
+      "TestSecretsIAMTrustChainExpansionScaledBeforeAfterLive"
+    ]
+  }
+}

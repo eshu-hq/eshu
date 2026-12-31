@@ -54,8 +54,10 @@
 // (UncoveredProjectionWritersQuery), the changed-since classification
 // fragments (ChangedSinceClassificationCTEs and kin), the graph-projection
 // phase-state DDL (GraphProjectionPhaseStateSchemaSQL), the fact_records
-// insert width (ColumnsPerFactRow), and the EC2 acceptance-unit prefix
-// (EC2InstanceNodeAcceptanceUnitPrefix).
+// insert width (ColumnsPerFactRow), the classified factschema decode helpers
+// (FactDecodeError, NewFactDecodeError, FactschemaEnvelope,
+// DefaultSchemaMajorVersion, PersistedVersionlessSchemaVersion), and the EC2
+// acceptance-unit prefix (EC2InstanceNodeAcceptanceUnitPrefix).
 //
 // The package is a leaf on purpose, hoisted out of the postgres root package
 // so domain clusters under internal/storage/postgres can share helpers

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package trustchain
 
 import (
 	"context"
@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	secretsiam "github.com/eshu-hq/eshu/go/internal/reducer/security/secret/access"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 )
 
 // TestVaultCloudAuthRoleContributesBridgeAnchors proves a Vault AWS/GCP auth
@@ -68,10 +69,10 @@ func TestLoadSecretsIAMTrustChainEvidenceReverseAWSAndKVv2GlobExpansion(t *testi
 	t.Parallel()
 
 	const roleARN = "arn:aws:iam::123456789012:role/ci"
-	db := &fakeExecQueryer{
-		queryResponses: []queueFakeRows{
+	db := &fake.ExecQueryer{
+		QueryResponses: []fake.Rows{
 			// Seed: aws-scope principal only (runs AFTER vault-scope).
-			{rows: [][]any{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"aws-principal",
 					"aws-scope",
@@ -81,7 +82,7 @@ func TestLoadSecretsIAMTrustChainEvidenceReverseAWSAndKVv2GlobExpansion(t *testi
 				),
 			}},
 			// Pass 1: reverse-order Vault AWS auth role.
-			{rows: [][]any{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"vault-role",
 					"vault-scope",
@@ -91,7 +92,7 @@ func TestLoadSecretsIAMTrustChainEvidenceReverseAWSAndKVv2GlobExpansion(t *testi
 				),
 			}},
 			// Pass 2: Vault ACL policy with KV v2 glob rule (path_fingerprint hashes rule path, NOT kv path).
-			{rows: [][]any{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"vault-pol",
 					"vault-scope",
@@ -101,7 +102,7 @@ func TestLoadSecretsIAMTrustChainEvidenceReverseAWSAndKVv2GlobExpansion(t *testi
 				),
 			}},
 			// Pass 3: Vault KV metadata loaded via (vault_cluster_id, mount_path) anchor.
-			{rows: [][]any{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"vault-kv",
 					"vault-kv-scope",
@@ -111,10 +112,10 @@ func TestLoadSecretsIAMTrustChainEvidenceReverseAWSAndKVv2GlobExpansion(t *testi
 				),
 			}},
 			// Pass 4: empty.
-			{rows: nil},
+			{Data: nil},
 		},
 	}
-	store := NewFactStore(db)
+	store := newTestEvidenceLoader(db)
 	envelopes, stats, err := store.LoadSecretsIAMTrustChainEvidence(context.Background(), reducercontract.Intent{
 		ScopeID:      "aws-scope",
 		GenerationID: "aws-gen",
@@ -126,14 +127,14 @@ func TestLoadSecretsIAMTrustChainEvidenceReverseAWSAndKVv2GlobExpansion(t *testi
 	if stats.LoadedFactCount != 4 || len(envelopes) != 4 {
 		t.Fatalf("loaded = %d (%d envelopes), want 4", stats.LoadedFactCount, len(envelopes))
 	}
-	if len(db.queries) < 4 {
-		t.Fatalf("queries = %d, want >= 4", len(db.queries))
+	if len(db.Queries) < 4 {
+		t.Fatalf("queries = %d, want >= 4", len(db.Queries))
 	}
-	if !slices.Contains(stringsArg(t, db.queries[1].args[1]), roleARN) {
-		t.Fatalf("pass 1 roleARNs = %#v, want %q", db.queries[1].args[1], roleARN)
+	if !slices.Contains(stringsArg(t, db.Queries[1].Args[1]), roleARN) {
+		t.Fatalf("pass 1 roleARNs = %#v, want %q", db.Queries[1].Args[1], roleARN)
 	}
-	if len(db.queries[3].args) < 8 || !slices.Contains(stringsArg(t, db.queries[3].args[7]), "vc-1|secret") {
-		t.Fatalf("pass 3 vaultKVClusterMounts = %#v, want vc-1|secret", db.queries[3].args)
+	if len(db.Queries[3].Args) < 8 || !slices.Contains(stringsArg(t, db.Queries[3].Args[7]), "vc-1|secret") {
+		t.Fatalf("pass 3 vaultKVClusterMounts = %#v, want vc-1|secret", db.Queries[3].Args)
 	}
 }
 
@@ -142,10 +143,10 @@ func TestLoadSecretsIAMTrustChainEvidenceReverseGCPFiltersUnmatchedVaultRoles(t 
 
 	email := "deployer@proj.iam.gserviceaccount.com"
 	digest := secretsiam.GCPServiceAccountEmailDigest(email)
-	db := &fakeExecQueryer{
-		queryResponses: []queueFakeRows{
+	db := &fake.ExecQueryer{
+		QueryResponses: []fake.Rows{
 			// Seed: gcp-scope trust policy only (runs AFTER vault-scope).
-			{rows: [][]any{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"gcp-trust",
 					"gcp-scope",
@@ -155,7 +156,7 @@ func TestLoadSecretsIAMTrustChainEvidenceReverseGCPFiltersUnmatchedVaultRoles(t 
 				),
 			}},
 			// Pass 1: two GCP Vault auth roles returned by cardinality($7) > 0; only one matches digest.
-			{rows: [][]any{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"vault-role-match",
 					"vault-scope",
@@ -172,10 +173,10 @@ func TestLoadSecretsIAMTrustChainEvidenceReverseGCPFiltersUnmatchedVaultRoles(t 
 				),
 			}},
 			// Pass 2: empty.
-			{rows: nil},
+			{Data: nil},
 		},
 	}
-	store := NewFactStore(db)
+	store := newTestEvidenceLoader(db)
 	envelopes, _, err := store.LoadSecretsIAMTrustChainEvidence(context.Background(), reducercontract.Intent{
 		ScopeID:      "gcp-scope",
 		GenerationID: "gcp-gen",
@@ -191,10 +192,10 @@ func TestLoadSecretsIAMTrustChainEvidenceReverseGCPFiltersUnmatchedVaultRoles(t 
 	if !slices.Contains(ids, "vault-role-match") || slices.Contains(ids, "vault-role-other") {
 		t.Fatalf("loaded fact IDs = %v, want vault-role-match and NOT vault-role-other", ids)
 	}
-	if len(db.queries) < 3 {
-		t.Fatalf("queries = %d, want >= 3", len(db.queries))
+	if len(db.Queries) < 3 {
+		t.Fatalf("queries = %d, want >= 3", len(db.Queries))
 	}
-	pass2Policies := stringsArg(t, db.queries[2].args[3])
+	pass2Policies := stringsArg(t, db.Queries[2].Args[3])
 	if !slices.Equal(pass2Policies, []string{"sha256:pol-match"}) {
 		t.Fatalf("pass 2 vaultPolicyJoinKeys = %v, want only [sha256:pol-match]", pass2Policies)
 	}

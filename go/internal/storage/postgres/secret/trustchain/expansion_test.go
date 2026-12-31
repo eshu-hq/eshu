@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package trustchain
 
 import (
 	"context"
@@ -16,6 +16,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	secretsiam "github.com/eshu-hq/eshu/go/internal/reducer/security/secret/access"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
 // TestSecretsIAMTrustChainExpansionQueriesSplitAndSelective pins the #12614
@@ -77,21 +80,21 @@ func TestSecretsIAMTrustChainExpansionQueriesSplitAndSelective(t *testing.T) {
 		t.Fatalf("first-page query carries a cursor predicate:\n%s", listActiveSecretsIAMTrustChainFactsQuery)
 	}
 	for _, kind := range secretsIAMTrustChainExpansionFactKinds {
-		if !containsSQLForTest(secretsIAMTrustChainFactRecordReadIndexesSQL, "'"+kind+"'") {
+		if !containsSQLForTest(postgres.SecretsIAMTrustChainFactRecordReadIndexesSQL, "'"+kind+"'") {
 			t.Fatalf("partial index DDL missing expansion kind %q", kind)
 		}
 		if !strings.Contains(listActiveSecretsIAMTrustChainFactsQuery, "'"+kind+"'") {
 			t.Fatalf("expansion query missing kind %q", kind)
 		}
 	}
-	if !containsSQLForTest(secretsIAMTrustChainFactRecordReadIndexesSQL, secretsIAMTrustChainExpansionIndexName) {
-		t.Fatalf("partial index DDL missing index name %q", secretsIAMTrustChainExpansionIndexName)
+	if !containsSQLForTest(postgres.SecretsIAMTrustChainFactRecordReadIndexesSQL, postgres.SecretsIAMTrustChainExpansionIndexName) {
+		t.Fatalf("partial index DDL missing index name %q", postgres.SecretsIAMTrustChainExpansionIndexName)
 	}
-	if !containsSQLForTest(secretsIAMTrustChainFactRecordReadIndexesSQL, "is_tombstone = FALSE") {
+	if !containsSQLForTest(postgres.SecretsIAMTrustChainFactRecordReadIndexesSQL, "is_tombstone = FALSE") {
 		t.Fatal("partial index DDL must exclude tombstones")
 	}
-	if containsSQLForTest(secretsIAMTrustChainFactRecordReadIndexesSQL, "INCLUDE") {
-		t.Fatalf("partial index DDL carries useless INCLUDE columns:\n%s", secretsIAMTrustChainFactRecordReadIndexesSQL)
+	if containsSQLForTest(postgres.SecretsIAMTrustChainFactRecordReadIndexesSQL, "INCLUDE") {
+		t.Fatalf("partial index DDL carries useless INCLUDE columns:\n%s", postgres.SecretsIAMTrustChainFactRecordReadIndexesSQL)
 	}
 }
 
@@ -115,9 +118,9 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceFrontierOnlyPasses(t *testing.
 			`{"service_account_join_key":"sha256:service-account","role_arn":"arn:aws:iam::123456789012:role/payments-api"}`,
 		)
 	}
-	db := &fakeExecQueryer{
-		queryResponses: []queueFakeRows{
-			{rows: [][]any{
+	db := &fake.ExecQueryer{
+		QueryResponses: []fake.Rows{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"k8s-sa",
 					"k8s-scope",
@@ -126,11 +129,11 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceFrontierOnlyPasses(t *testing.
 					`{"service_account_join_key":"sha256:service-account"}`,
 				),
 			}},
-			{rows: [][]any{irsaRow()}},
-			{rows: [][]any{irsaRow()}},
+			{Data: [][]any{irsaRow()}},
+			{Data: [][]any{irsaRow()}},
 		},
 	}
-	store := NewFactStore(db)
+	store := newTestEvidenceLoader(db)
 
 	envelopes, stats, err := store.LoadSecretsIAMTrustChainEvidence(context.Background(), reducercontract.Intent{
 		ScopeID:      "k8s-scope",
@@ -140,7 +143,7 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceFrontierOnlyPasses(t *testing.
 	if err != nil {
 		t.Fatalf("LoadSecretsIAMTrustChainEvidence() error = %v, want nil", err)
 	}
-	if got, want := len(db.queries), 3; got != want {
+	if got, want := len(db.Queries), 3; got != want {
 		t.Fatalf("QueryContext calls = %d, want %d", got, want)
 	}
 	if got, want := stats.ExpansionPasses, 2; got != want {
@@ -152,26 +155,26 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceFrontierOnlyPasses(t *testing.
 	if got, want := stats.LoadedFactCount, 2; got != want {
 		t.Fatalf("LoadedFactCount = %d, want %d", got, want)
 	}
-	if !slices.Contains(stringsArg(t, db.queries[1].args[0]), serviceAccountKey) {
-		t.Fatalf("pass 1 missing seed service-account anchor: %#v", db.queries[1].args[0])
+	if !slices.Contains(stringsArg(t, db.Queries[1].Args[0]), serviceAccountKey) {
+		t.Fatalf("pass 1 missing seed service-account anchor: %#v", db.Queries[1].Args[0])
 	}
-	if slices.Contains(stringsArg(t, db.queries[2].args[0]), serviceAccountKey) {
-		t.Fatalf("pass 2 re-queried already-expanded service-account anchor: %#v", db.queries[2].args[0])
+	if slices.Contains(stringsArg(t, db.Queries[2].Args[0]), serviceAccountKey) {
+		t.Fatalf("pass 2 re-queried already-expanded service-account anchor: %#v", db.Queries[2].Args[0])
 	}
-	if !slices.Contains(stringsArg(t, db.queries[2].args[1]), roleARN) {
-		t.Fatalf("pass 2 missing frontier role ARN anchor: %#v", db.queries[2].args[1])
+	if !slices.Contains(stringsArg(t, db.Queries[2].Args[1]), roleARN) {
+		t.Fatalf("pass 2 missing frontier role ARN anchor: %#v", db.Queries[2].Args[1])
 	}
-	if got := db.queries[1].args[8]; got != "k8s-scope" {
+	if got := db.Queries[1].Args[8]; got != "k8s-scope" {
 		t.Fatalf("pass 1 seed scope arg = %#v, want k8s-scope", got)
 	}
-	if got := db.queries[1].args[9]; got != "k8s-gen" {
+	if got := db.Queries[1].Args[9]; got != "k8s-gen" {
 		t.Fatalf("pass 1 seed generation arg = %#v, want k8s-gen", got)
 	}
-	if got, want := len(db.queries[1].args), 11; got != want {
+	if got, want := len(db.Queries[1].Args), 11; got != want {
 		t.Fatalf("pass 1 arg count = %d, want %d (no exclusion array)", got, want)
 	}
-	if got := db.queries[1].args[10]; got != listFactsByKindPageSize {
-		t.Fatalf("pass 1 limit arg = %#v, want page size %d", got, listFactsByKindPageSize)
+	if got := db.Queries[1].Args[10]; got != pgshared.ListFactsByKindPageSize {
+		t.Fatalf("pass 1 limit arg = %#v, want page size %d", got, pgshared.ListFactsByKindPageSize)
 	}
 }
 
@@ -183,9 +186,9 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceFrontierOnlyPasses(t *testing.
 func TestFactStoreLoadSecretsIAMTrustChainEvidenceNotTruncatedWhenLastPassAddsNoNewAnchors(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeExecQueryer{
-		queryResponses: []queueFakeRows{
-			{rows: [][]any{
+	db := &fake.ExecQueryer{
+		QueryResponses: []fake.Rows{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"k8s-sa",
 					"k8s-scope",
@@ -194,7 +197,7 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceNotTruncatedWhenLastPassAddsNo
 					`{"service_account_join_key":"sha256:service-account"}`,
 				),
 			}},
-			{rows: [][]any{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"k8s-irsa",
 					"k8s-scope",
@@ -203,7 +206,7 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceNotTruncatedWhenLastPassAddsNo
 					`{"service_account_join_key":"sha256:service-account","role_arn":"arn:aws:iam::123456789012:role/payments-api"}`,
 				),
 			}},
-			{rows: [][]any{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"vault-role",
 					"vault-scope",
@@ -212,7 +215,7 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceNotTruncatedWhenLastPassAddsNo
 					`{"role_join_key":"sha256:vault-role","bound_service_account_join_keys":["sha256:service-account"],"token_policy_join_keys":["sha256:vault-policy"]}`,
 				),
 			}},
-			{rows: [][]any{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"vault-policy",
 					"vault-scope",
@@ -221,7 +224,7 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceNotTruncatedWhenLastPassAddsNo
 					`{"policy_join_key":"sha256:vault-policy","rules":[{"path_fingerprint":"sha256:kv-path"}]}`,
 				),
 			}},
-			{rows: [][]any{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"vault-policy-same-anchors",
 					"vault-scope",
@@ -232,7 +235,7 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceNotTruncatedWhenLastPassAddsNo
 			}},
 		},
 	}
-	store := NewFactStore(db)
+	store := newTestEvidenceLoader(db)
 
 	_, stats, err := store.LoadSecretsIAMTrustChainEvidence(context.Background(), reducercontract.Intent{
 		ScopeID:      "k8s-scope",
@@ -251,7 +254,7 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceNotTruncatedWhenLastPassAddsNo
 	if got, want := stats.LoadedFactCount, 5; got != want {
 		t.Fatalf("LoadedFactCount = %d, want %d", got, want)
 	}
-	if got, want := len(db.queries), secretsIAMTrustChainMaxExpansionPasses+1; got != want {
+	if got, want := len(db.Queries), secretsIAMTrustChainMaxExpansionPasses+1; got != want {
 		t.Fatalf("QueryContext calls = %d, want %d", got, want)
 	}
 }
@@ -312,8 +315,8 @@ func TestSecretsIAMTrustChainExpansionKindsMatchConsumers(t *testing.T) {
 func TestFactStoreLoadSecretsIAMTrustChainEvidenceCursorPageArgs(t *testing.T) {
 	t.Parallel()
 
-	fullPage := make([][]any, 0, listFactsByKindPageSize)
-	for i := range listFactsByKindPageSize {
+	fullPage := make([][]any, 0, pgshared.ListFactsByKindPageSize)
+	for i := range pgshared.ListFactsByKindPageSize {
 		fullPage = append(fullPage, secretsIAMTrustChainFactRow(
 			fmt.Sprintf("expansion-%04d", i),
 			"other-scope",
@@ -330,9 +333,9 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceCursorPageArgs(t *testing.T) {
 			fullPage[len(fullPage)-1][col] = lastObservedAt
 		}
 	}
-	db := &fakeExecQueryer{
-		queryResponses: []queueFakeRows{
-			{rows: [][]any{
+	db := &fake.ExecQueryer{
+		QueryResponses: []fake.Rows{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"k8s-sa",
 					"k8s-scope",
@@ -341,11 +344,11 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceCursorPageArgs(t *testing.T) {
 					`{"service_account_join_key":"sha256:service-account"}`,
 				),
 			}},
-			{rows: fullPage},
-			{rows: nil},
+			{Data: fullPage},
+			{Data: nil},
 		},
 	}
-	store := NewFactStore(db)
+	store := newTestEvidenceLoader(db)
 
 	envelopes, _, err := store.LoadSecretsIAMTrustChainEvidence(context.Background(), reducercontract.Intent{
 		ScopeID:      "k8s-scope",
@@ -355,38 +358,38 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceCursorPageArgs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadSecretsIAMTrustChainEvidence() error = %v, want nil", err)
 	}
-	if got, want := len(envelopes), listFactsByKindPageSize+1; got != want {
+	if got, want := len(envelopes), pgshared.ListFactsByKindPageSize+1; got != want {
 		t.Fatalf("len(envelopes) = %d, want %d", got, want)
 	}
-	if got, want := len(db.queries), 3; got != want {
+	if got, want := len(db.Queries), 3; got != want {
 		t.Fatalf("QueryContext calls = %d, want %d (seed, first page, cursor page)", got, want)
 	}
-	firstPage := db.queries[1]
-	if firstPage.query != listActiveSecretsIAMTrustChainFactsQuery {
-		t.Fatalf("page 1 query is not the first-page statement:\n%s", firstPage.query)
+	firstPage := db.Queries[1]
+	if firstPage.Query != listActiveSecretsIAMTrustChainFactsQuery {
+		t.Fatalf("page 1 query is not the first-page statement:\n%s", firstPage.Query)
 	}
-	cursor := db.queries[2]
-	if cursor.query != listActiveSecretsIAMTrustChainFactsCursorQuery {
-		t.Fatalf("page 2 query is not the cursor statement:\n%s", cursor.query)
+	cursor := db.Queries[2]
+	if cursor.Query != listActiveSecretsIAMTrustChainFactsCursorQuery {
+		t.Fatalf("page 2 query is not the cursor statement:\n%s", cursor.Query)
 	}
-	if got, want := len(cursor.args), 13; got != want {
+	if got, want := len(cursor.Args), 13; got != want {
 		t.Fatalf("cursor arg count = %d, want %d", got, want)
 	}
 	wantObservedAt := lastObservedAt
-	wantFactID := fmt.Sprintf("expansion-%04d", listFactsByKindPageSize-1)
-	if got, ok := cursor.args[10].(time.Time); !ok || !got.Equal(wantObservedAt) {
-		t.Fatalf("cursor $11 observed_at = %#v, want %v (last row of first page)", cursor.args[10], wantObservedAt)
+	wantFactID := fmt.Sprintf("expansion-%04d", pgshared.ListFactsByKindPageSize-1)
+	if got, ok := cursor.Args[10].(time.Time); !ok || !got.Equal(wantObservedAt) {
+		t.Fatalf("cursor $11 observed_at = %#v, want %v (last row of first page)", cursor.Args[10], wantObservedAt)
 	}
-	if got := cursor.args[11]; got != wantFactID {
+	if got := cursor.Args[11]; got != wantFactID {
 		t.Fatalf("cursor $12 fact_id = %#v, want %q (last row of first page)", got, wantFactID)
 	}
-	if got := cursor.args[12]; got != listFactsByKindPageSize {
-		t.Fatalf("cursor $13 limit = %#v, want page size %d", got, listFactsByKindPageSize)
+	if got := cursor.Args[12]; got != pgshared.ListFactsByKindPageSize {
+		t.Fatalf("cursor $13 limit = %#v, want page size %d", got, pgshared.ListFactsByKindPageSize)
 	}
-	if got := cursor.args[8]; got != "k8s-scope" {
+	if got := cursor.Args[8]; got != "k8s-scope" {
 		t.Fatalf("cursor seed scope arg = %#v, want k8s-scope", got)
 	}
-	if got := cursor.args[9]; got != "k8s-gen" {
+	if got := cursor.Args[9]; got != "k8s-gen" {
 		t.Fatalf("cursor seed generation arg = %#v, want k8s-gen", got)
 	}
 }
@@ -430,17 +433,17 @@ func TestSecretsIAMTrustChainKindListsMatchExactly(t *testing.T) {
 	want := slices.Clone(secretsIAMTrustChainExpansionFactKinds)
 	slices.Sort(want)
 	var baselineSQL string
-	for _, def := range BootstrapDefinitions() {
+	for _, def := range postgres.BootstrapDefinitions() {
 		if strings.HasSuffix(def.Path, "001_baseline.sql") {
 			baselineSQL = def.SQL
 		}
 	}
 	if baselineSQL == "" {
-		t.Fatal("001 baseline missing from BootstrapDefinitions()")
+		t.Fatal("001 baseline missing from postgres.BootstrapDefinitions()")
 	}
-	start := strings.Index(baselineSQL, "CREATE INDEX IF NOT EXISTS "+secretsIAMTrustChainExpansionIndexName+" ON ")
+	start := strings.Index(baselineSQL, "CREATE INDEX IF NOT EXISTS "+postgres.SecretsIAMTrustChainExpansionIndexName+" ON ")
 	if start < 0 {
-		t.Fatalf("baseline missing %s index", secretsIAMTrustChainExpansionIndexName)
+		t.Fatalf("baseline missing %s index", postgres.SecretsIAMTrustChainExpansionIndexName)
 	}
 	baselineStmt := baselineSQL[start:]
 	if end := strings.Index(baselineStmt, ";\n"); end >= 0 {
@@ -448,7 +451,7 @@ func TestSecretsIAMTrustChainKindListsMatchExactly(t *testing.T) {
 	}
 	for name, sql := range map[string]string{
 		"expansion query": secretsIAMTrustChainExpansionSelect,
-		"bootstrap DDL":   secretsIAMTrustChainFactRecordReadIndexesSQL,
+		"bootstrap DDL":   postgres.SecretsIAMTrustChainFactRecordReadIndexesSQL,
 	} {
 		stripped := stripSQLComments(sql)
 		if got := extractFactKindINList(t, stripped); !slices.Equal(got, want) {

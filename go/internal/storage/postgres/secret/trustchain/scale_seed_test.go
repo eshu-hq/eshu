@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package trustchain
 
 import (
 	"context"
 	"database/sql"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 // Fixture floors for the scaled #12614 proof. Every value sits at or
@@ -112,7 +114,7 @@ func seedSecretsIAMScaleFixture(
 		}
 	}
 	bootstrapStarted := time.Now()
-	if err := ApplyBootstrap(ctx, SQLDB{DB: db}); err != nil {
+	if err := postgres.ApplyBootstrap(ctx, postgres.SQLDB{DB: db}); err != nil {
 		t.Fatalf("apply store bootstrap: %v", err)
 	}
 	t.Logf("scale bootstrap: elapsed=%s", time.Since(bootstrapStarted))

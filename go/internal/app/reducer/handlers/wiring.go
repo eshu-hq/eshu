@@ -42,6 +42,7 @@ import (
 	producerreadiness "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/producer"
 	completionstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/secret/trustchain"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
@@ -387,7 +388,7 @@ func BuildSupplyChainSecurityHandlers(
 		// #8827: the reconciliation waits on its own scope generation's
 		// supply_chain_impact work without spending an attempt.
 		SecurityAlertImpactProducerReadiness: producerreadiness.ImpactStore{DB: database},
-		SecretsIAMTrustChainEvidenceLoader:   factStore,
+		SecretsIAMTrustChainEvidenceLoader:   trustchain.NewEvidenceLoader(database, factStore),
 		SecretsIAMTrustChainWriter: access.PostgresSecretsIAMTrustChainWriter{
 			DB: database,
 		},

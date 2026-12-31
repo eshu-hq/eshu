@@ -12,6 +12,7 @@ import (
 	alertmatch "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity/alert"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 )
 
@@ -21,10 +22,7 @@ import (
 // TestSecurityAlertReconciliationKindFilterMatchesQuery pins both
 // directions, because a kind the query reads but the writer skips (or vice
 // versa) is a wrong answer in one direction.
-var SecurityAlertReconciliationFactKinds = []string{
-	"security_alert.repository_alert",
-	"reducer_package_consumption_correlation",
-}
+var SecurityAlertReconciliationFactKinds = factkeys.SecurityAlertReconciliationFactKinds
 
 func securityAlertReconciliationDomainFamiliesForKinds(kinds []string) ([]string, error) {
 	seen := make(map[string]bool, len(kinds))

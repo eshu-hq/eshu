@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
 
@@ -41,7 +42,7 @@ const (
 // TestLoadCoversWiredAzureKinds's byKind map) are not designed to
 // disambiguate, and would add no real coverage since the field is already
 // required and already tracked. This mirrors the established precedent in
-// secrets_iam_trust_chain_anchor_decode.go, which decodes several fact kinds
+// secret/trustchain/anchor_decode.go, which decodes several fact kinds
 // (e.g. factsidentity.AWSIAMPrincipalFactKind, already seamed by
 // go/internal/reducer/facts/schema/factschema_decode.go's decodeAWSIAMPrincipal) the same
 // way, through factschema.Decode* directly, in a file intentionally outside
@@ -49,7 +50,7 @@ const (
 
 // decodeAWSResourceForCloudInventory decodes one aws_resource envelope into
 // the typed awsv1.Resource struct through the sdk/go/factschema seam,
-// returning a self-classifying *postgresFactDecodeError when a required
+// returning a self-classifying *pgshared.FactDecodeError when a required
 // identity field (account_id, resource_id, region, resource_type) is
 // missing, JSON null, or the wrong JSON type.
 //
@@ -65,9 +66,9 @@ const (
 // object) as its stringified form, masking a malformed fact as valid data
 // instead of rejecting it.
 func decodeAWSResourceForCloudInventory(env facts.Envelope) (awsv1.Resource, error) {
-	resource, err := factschema.DecodeAWSResource(postgresFactschemaEnvelope(env))
+	resource, err := factschema.DecodeAWSResource(pgshared.FactschemaEnvelope(env))
 	if err != nil {
-		return awsv1.Resource{}, newPostgresFactDecodeError(factschema.FactKindAWSResource, err)
+		return awsv1.Resource{}, pgshared.NewFactDecodeError(factschema.FactKindAWSResource, err)
 	}
 	return resource, nil
 }
@@ -75,7 +76,7 @@ func decodeAWSResourceForCloudInventory(env facts.Envelope) (awsv1.Resource, err
 // decodeAzureCloudResourceForCloudInventory decodes one azure_cloud_resource
 // envelope into the typed azurev1.CloudResource struct through the
 // sdk/go/factschema seam, returning a self-classifying
-// *postgresFactDecodeError when a required identity field (arm_resource_id,
+// *pgshared.FactDecodeError when a required identity field (arm_resource_id,
 // resource_type, subscription_id, location) is missing, JSON null, or the
 // wrong JSON type. See decodeAWSResourceForCloudInventory's doc comment for
 // why this loader routes AWS and Azure identity resolution through the typed
@@ -83,9 +84,9 @@ func decodeAWSResourceForCloudInventory(env facts.Envelope) (awsv1.Resource, err
 // REQUIRED counterpart to AWS account_id, validated non-empty by the
 // collector emitter (azure.NewResourceEnvelope).
 func decodeAzureCloudResourceForCloudInventory(env facts.Envelope) (azurev1.CloudResource, error) {
-	resource, err := factschema.DecodeAzureCloudResource(postgresFactschemaEnvelope(env))
+	resource, err := factschema.DecodeAzureCloudResource(pgshared.FactschemaEnvelope(env))
 	if err != nil {
-		return azurev1.CloudResource{}, newPostgresFactDecodeError(factschema.FactKindAzureCloudResource, err)
+		return azurev1.CloudResource{}, pgshared.NewFactDecodeError(factschema.FactKindAzureCloudResource, err)
 	}
 	return resource, nil
 }
@@ -103,7 +104,7 @@ func decodeAzureCloudResourceForCloudInventory(env facts.Envelope) (azurev1.Clou
 // value.
 //
 // The typed decode dispatches at schema major "1"
-// (postgresDefaultSchemaMajorVersion) rather than reading
+// (pgshared.DefaultSchemaMajorVersion) rather than reading
 // fact_records.schema_version, which this loader's SQL does not select: both
 // collectors emit only major 1 today (cloud.AWSResourceSchemaVersion,
 // cloud.AzureCloudResourceSchemaVersion = "1.0.0"), and this loader already
@@ -121,7 +122,7 @@ func cloudInventoryResolveAccountID(
 	case cloud.AWSResourceFactKind:
 		resource, err := decodeAWSResourceForCloudInventory(facts.Envelope{
 			FactKind:      factKind,
-			SchemaVersion: postgresDefaultSchemaMajorVersion,
+			SchemaVersion: pgshared.DefaultSchemaMajorVersion,
 			Payload:       decoded,
 		})
 		if err != nil {
@@ -131,7 +132,7 @@ func cloudInventoryResolveAccountID(
 	case cloud.AzureCloudResourceFactKind:
 		resource, err := decodeAzureCloudResourceForCloudInventory(facts.Envelope{
 			FactKind:      factKind,
-			SchemaVersion: postgresDefaultSchemaMajorVersion,
+			SchemaVersion: pgshared.DefaultSchemaMajorVersion,
 			Payload:       decoded,
 		})
 		if err != nil {

@@ -30,20 +30,6 @@
       "TestFactStoreReadDeltaUnionActiveScopeCapLive"
     ]
   },
-  "go/internal/storage/postgres/secrets_iam_trust_chain_expansion_live_test.go": {
-    "group": "disposable_storage",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestSecretsIAMTrustChainExpansionUsesPartialIndexLive"
-    ]
-  },
-  "go/internal/storage/postgres/secrets_iam_trust_chain_scale_live_test.go": {
-    "group": "disposable_storage",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestSecretsIAMTrustChainExpansionScaledBeforeAfterLive"
-    ]
-  },
   "go/internal/storage/postgres/ssm_host_fact_envelopes_live_test.go": {
     "group": "disposable_storage",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

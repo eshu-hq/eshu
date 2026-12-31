@@ -35,6 +35,9 @@ func TestScopeRetirementRunnerForRequiresGraphWriteRowsRunner(t *testing.T) {
 	if got == nil {
 		t.Fatal("ScopeRetirementRunnerFor(valid writer) = nil, want non-nil runner")
 	}
+	if got.Store == nil {
+		t.Fatal("ScopeRetirementRunnerFor(valid writer) returned runner with nil Store")
+	}
 	if got.GraphRetractor == nil {
 		t.Fatal("ScopeRetirementRunnerFor(valid writer) returned runner with nil GraphRetractor")
 	}

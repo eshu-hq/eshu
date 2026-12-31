@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package trustchain
 
 import (
 	"context"
@@ -15,7 +15,28 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
+
+// SeedFactLister loads one scope generation's source facts filtered by fact
+// kind. Root storage/postgres.FactStore satisfies it directly.
+type SeedFactLister interface {
+	ListFactsByKind(ctx context.Context, scopeID, generationID string, factKinds []string) ([]facts.Envelope, error)
+}
+
+// EvidenceLoader loads the redaction-safe source packet for the secrets/IAM
+// trust-chain reducer by reading the triggering generation via SeedLister and
+// expanding across active generations via explicit join anchors.
+type EvidenceLoader struct {
+	database   db.Queryer
+	seedLister SeedFactLister
+}
+
+// NewEvidenceLoader binds the secrets/IAM trust-chain evidence loader.
+func NewEvidenceLoader(database db.Queryer, seedLister SeedFactLister) EvidenceLoader {
+	return EvidenceLoader{database: database, seedLister: seedLister}
+}
 
 const secretsIAMTrustChainMaxExpansionPasses = 4
 
@@ -168,14 +189,17 @@ LIMIT $13
 // generations. The returned Truncated stat is true only when the last allowed
 // pass discovers join anchors that were never queried; a last pass that adds
 // facts whose anchors were all already queried expanded fully (#12614).
-func (s FactStore) LoadSecretsIAMTrustChainEvidence(
+func (l EvidenceLoader) LoadSecretsIAMTrustChainEvidence(
 	ctx context.Context,
 	intent reducercontract.Intent,
 ) ([]facts.Envelope, secretsiamcontract.SecretsIAMTrustChainLoadStats, error) {
-	if s.database == nil {
+	if l.database == nil {
 		return nil, secretsiamcontract.SecretsIAMTrustChainLoadStats{}, fmt.Errorf("fact store database is required")
 	}
-	seed, err := s.ListFactsByKind(ctx, intent.ScopeID, intent.GenerationID, factsidentity.SecretsIAMFactKinds())
+	if l.seedLister == nil {
+		return nil, secretsiamcontract.SecretsIAMTrustChainLoadStats{}, fmt.Errorf("secrets/IAM seed fact lister is required")
+	}
+	seed, err := l.seedLister.ListFactsByKind(ctx, intent.ScopeID, intent.GenerationID, factsidentity.SecretsIAMFactKinds())
 	if err != nil {
 		return nil, secretsiamcontract.SecretsIAMTrustChainLoadStats{}, err
 	}
@@ -200,7 +224,7 @@ func (s FactStore) LoadSecretsIAMTrustChainEvidence(
 	passes := 0
 	for pass := 0; pass < secretsIAMTrustChainMaxExpansionPasses && frontier.hasAny(); pass++ {
 		passes++
-		page, err := s.listActiveSecretsIAMTrustChainFacts(
+		page, err := l.listActiveSecretsIAMTrustChainFacts(
 			ctx, frontier, intent.ScopeID, intent.GenerationID,
 		)
 		if err != nil {
@@ -234,7 +258,7 @@ func (s FactStore) LoadSecretsIAMTrustChainEvidence(
 	}, nil
 }
 
-func (s FactStore) listActiveSecretsIAMTrustChainFacts(
+func (l EvidenceLoader) listActiveSecretsIAMTrustChainFacts(
 	ctx context.Context,
 	anchors secretsIAMTrustChainAnchors,
 	seedScopeID string,
@@ -244,14 +268,14 @@ func (s FactStore) listActiveSecretsIAMTrustChainFacts(
 	var cursorObservedAt *time.Time
 	var cursorFactID string
 	for {
-		page, err := s.listActiveSecretsIAMTrustChainFactsPage(
+		page, err := l.listActiveSecretsIAMTrustChainFactsPage(
 			ctx, anchors, seedScopeID, seedGenerationID, cursorObservedAt, cursorFactID,
 		)
 		if err != nil {
 			return nil, err
 		}
 		loaded = append(loaded, page...)
-		if len(page) < listFactsByKindPageSize {
+		if len(page) < pgshared.ListFactsByKindPageSize {
 			return loaded, nil
 		}
 		last := page[len(page)-1]
@@ -261,7 +285,7 @@ func (s FactStore) listActiveSecretsIAMTrustChainFacts(
 	}
 }
 
-func (s FactStore) listActiveSecretsIAMTrustChainFactsPage(
+func (l EvidenceLoader) listActiveSecretsIAMTrustChainFactsPage(
 	ctx context.Context,
 	anchors secretsIAMTrustChainAnchors,
 	seedScopeID string,
@@ -286,13 +310,13 @@ func (s FactStore) listActiveSecretsIAMTrustChainFactsPage(
 		query = listActiveSecretsIAMTrustChainFactsCursorQuery
 		args = append(args, cursorObservedAt.UTC(), cursorFactID)
 	}
-	args = append(args, listFactsByKindPageSize)
-	rows, err := s.database.QueryContext(ctx, query, args...)
+	args = append(args, pgshared.ListFactsByKindPageSize)
+	rows, err := l.database.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list active secrets/IAM trust-chain facts: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	loaded := make([]facts.Envelope, 0, listFactsByKindPageSize)
+	loaded := make([]facts.Envelope, 0, pgshared.ListFactsByKindPageSize)
 	for rows.Next() {
 		envelope, scanErr := backfill.ScanFactEnvelope(rows)
 		if scanErr != nil {

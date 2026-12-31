@@ -59,7 +59,7 @@ var factDeleteSites = map[string]factDeleteSite{
 	"internal/storage/postgres/retirement/store:purgeDeleteScopesQuery": {pairedWith: "DeleteGenerations"},
 	// Standalone collector scope retirement purge site (#12770): deletes the
 	// scope row after factkeys.DeleteGenerations prunes its key sidecars.
-	"internal/storage/postgres:scopeRetirementDeleteScopeQuery": {pairedWith: "DeleteGenerations"},
+	"internal/storage/postgres/retirement:scopeRetirementDeleteScopeQuery": {pairedWith: "DeleteGenerations"},
 	// Reducer retires of reducer-owned kinds.
 	"internal/reducer/container/image/identity:containerImageIdentityPublishAndLegacyCleanupQuery": {kindLiteral: "reducer_container_image_identity"},
 	"internal/reducer/container/image/identity:containerImageIdentityCompletedCutoverWriteQuery":   {kindLiteral: "reducer_container_image_identity"},

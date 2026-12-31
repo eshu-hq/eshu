@@ -21,12 +21,12 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retire"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
+	pgretirement "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
 type livePGStoreAdapter struct {
-	store postgres.ScopeRetirementStore
+	store pgretirement.ScopeRetirementStore
 }
 
 func (a livePGStoreAdapter) ClaimNextPending(ctx context.Context, leaseOwner string, leaseTTL time.Duration) (*retire.PendingRetirement, error) {
@@ -50,7 +50,7 @@ func (a livePGStoreAdapter) RecordGraphRetracted(ctx context.Context, retirement
 func (a livePGStoreAdapter) PurgeStandaloneScope(ctx context.Context, retirementID, leaseOwner string) (retire.PurgeResult, error) {
 	rec, err := a.store.PurgeStandaloneScope(ctx, retirementID, leaseOwner)
 	if err != nil {
-		if errors.Is(err, postgres.ErrScopeRetirementLiveWorkAdmitted) {
+		if errors.Is(err, pgretirement.ErrScopeRetirementLiveWorkAdmitted) {
 			return retire.PurgeResult{}, fmt.Errorf("%w: %w", retire.ErrLiveWorkAdmitted, err)
 		}
 		return retire.PurgeResult{}, err
@@ -133,17 +133,17 @@ func TestRunnerEndToEndPostgresLive(t *testing.T) {
 		}
 	}
 
-	pgStore := postgres.NewScopeRetirementStore(postgres.SQLDB{DB: pgDB}, postgres.SQLDB{DB: pgDB})
+	pgStore := pgretirement.NewScopeRetirementStore(postgres.SQLDB{DB: pgDB}, postgres.SQLDB{DB: pgDB})
 	retID := "sr_e2e_pg_1"
-	fenced, err := pgStore.FenceScopes(ctx, postgres.ScopeRetirementFenceRequest{
-		Items:              []postgres.ScopeRetirementMarkItem{{RetirementID: retID, ScopeID: scopeA, ScopeIDHash: sha256Hex(scopeA)}},
-		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
+	fenced, err := pgStore.FenceScopes(ctx, pgretirement.ScopeRetirementFenceRequest{
+		Items:              []pgretirement.ScopeRetirementMarkItem{{RetirementID: retID, ScopeID: scopeA, ScopeIDHash: sha256Hex(scopeA)}},
+		ReasonCode:         pgretirement.ScopeRetirementReasonOperatorRetired,
 		ReasonHash:         sha256Hex("e2e orphan cleanup"),
 		ActorClass:         "operator",
 		ActorIDHash:        sha256Hex("op-e2e"),
 		IdempotencyKeyHash: sha256Hex("idem-e2e-" + tag),
 	})
-	if err != nil || len(fenced.Retirements) != 1 || fenced.Retirements[0].State != postgres.ScopeRetirementStatePending {
+	if err != nil || len(fenced.Retirements) != 1 || fenced.Retirements[0].State != pgretirement.ScopeRetirementStatePending {
 		t.Fatalf("FenceScopes = (%+v, %v), want 1 pending tombstone", fenced, err)
 	}
 
@@ -178,7 +178,7 @@ func TestRunnerEndToEndPostgresLive(t *testing.T) {
 	if err != nil || got == nil {
 		t.Fatalf("GetByID(%s) = (%+v, %v)", retID, got, err)
 	}
-	if got.State != postgres.ScopeRetirementStateComplete || got.Phase != postgres.ScopeRetirementPhaseComplete || got.RetiredAt == nil {
+	if got.State != pgretirement.ScopeRetirementStateComplete || got.Phase != pgretirement.ScopeRetirementPhaseComplete || got.RetiredAt == nil {
 		t.Fatalf("tombstone status = %+v, want complete/complete with retired_at", got)
 	}
 	if got.GraphNodesDeleted != 2 || got.GraphRelationshipsDeleted != 1 || got.AttemptCount != 1 {

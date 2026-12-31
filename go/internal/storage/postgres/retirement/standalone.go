@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package retirement
 
 import (
 	"context"
@@ -12,13 +12,16 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/scanner"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
-	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 )
 
 const (
+	// ScopeRetirementReasonOperatorRetired is the only reason code a standalone
+	// scope retirement tombstone accepts.
+	ScopeRetirementReasonOperatorRetired = "operator_retired"
+
 	// ScopeRetirementMaxScopes caps one standalone scope retirement request.
 	ScopeRetirementMaxScopes = 25
 
@@ -149,7 +152,7 @@ type ScopeRetirementFenceResult struct {
 func IsRepositoryScope(scopeID, scopeKind, collectorKind string) bool {
 	trimmedID := strings.TrimSpace(scopeID)
 	if strings.HasPrefix(trimmedID, scope.GitRepositoryScopePrefix) ||
-		strings.HasPrefix(trimmedID, pgshared.GoReachabilityScopePrefix) {
+		strings.HasPrefix(trimmedID, scanner.GoReachabilityScopePrefix) {
 		return true
 	}
 	kind := strings.ToLower(strings.TrimSpace(scopeKind))
@@ -351,7 +354,7 @@ func validateAndSortFenceItems(req ScopeRetirementFenceRequest) ([]ScopeRetireme
 	if len(req.Items) == 0 || len(req.Items) > ScopeRetirementMaxScopes {
 		return nil, fmt.Errorf("scope retirement fence: want 1 to %d scopes, got %d", ScopeRetirementMaxScopes, len(req.Items))
 	}
-	if req.ReasonCode != retirementstore.RetirementReasonOperatorRetired {
+	if req.ReasonCode != ScopeRetirementReasonOperatorRetired {
 		return nil, fmt.Errorf("scope retirement fence: reason %q is not operator-driven", req.ReasonCode)
 	}
 	if strings.TrimSpace(req.IdempotencyKeyHash) == "" {

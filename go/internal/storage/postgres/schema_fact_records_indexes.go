@@ -374,12 +374,12 @@ LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
 $$;
 `
 
-// secretsIAMTrustChainExpansionIndexName is the partial index backing the
+// SecretsIAMTrustChainExpansionIndexName is the partial index backing the
 // secrets/IAM trust-chain cross-scope expansion read (#12614).
-const secretsIAMTrustChainExpansionIndexName = "fact_records_secrets_iam_trust_chain_idx"
+const SecretsIAMTrustChainExpansionIndexName = "fact_records_secrets_iam_trust_chain_idx"
 
-// secretsIAMTrustChainFactRecordReadIndexesSQL serves the expansion query in
-// secrets_iam_trust_chain_evidence_loader.go. The partial predicate covers
+// SecretsIAMTrustChainFactRecordReadIndexesSQL serves the expansion query in
+// secret/trustchain/evidence_loader.go. The partial predicate covers
 // only the 18 secrets/IAM kinds below with is_tombstone = FALSE, while
 // the (observed_at, fact_id) key matches the query's ORDER BY and keyset
 // cursor, letting a page start from this index instead of driving a nested
@@ -395,7 +395,7 @@ const secretsIAMTrustChainExpansionIndexName = "fact_records_secrets_iam_trust_c
 // sorted set equality, not byte identity); drift in any one of them makes
 // the index unusable.
 // #nosec G101 -- partial-index DDL naming fact kinds, not a credential.
-const secretsIAMTrustChainFactRecordReadIndexesSQL = `
+const SecretsIAMTrustChainFactRecordReadIndexesSQL = `
 CREATE INDEX IF NOT EXISTS fact_records_secrets_iam_trust_chain_idx
     ON fact_records (observed_at ASC, fact_id ASC)
     WHERE fact_kind IN (

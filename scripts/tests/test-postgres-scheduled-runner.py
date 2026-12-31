@@ -466,8 +466,9 @@ class ScheduledRunnerTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "reviewed head SHA"):
                     MODULE.verify_hosted_environment(manifest)
 
-    def test_disposable_storage_group_timeout_is_10m(self) -> None:
-        self.assertEqual(MODULE.GROUP_TIMEOUTS.get("disposable_storage"), "10m")
+    def test_disposable_storage_and_trustchain_group_timeouts_are_10m(self) -> None:
+        self.assertEqual((MODULE.GROUP_TIMEOUTS.get("disposable_storage"), MODULE.GROUP_TIMEOUTS.get("trustchain")), ("10m", "10m"))
+        self.assertIn("TestSecretsIAMTrustChainExpansionScaledBeforeAfterLive", MODULE.group_selector(MODULE.load_inventory(), "trustchain"))
 
     def test_fanout_ingestion_group_timeout_and_selector(self) -> None:
         self.assertEqual(MODULE.GROUP_TIMEOUTS.get("fanout_ingestion"), "15m")

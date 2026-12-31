@@ -1,25 +1,25 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package retirement is the lease-claim store over the
-// repository_retirements tombstone table for the repository retirement
-// runner (#10822). It is a clean leaf of storage/postgres: it depends
-// only on the shared db contracts and never imports the parent postgres
-// package, so the parent directory gains no new files.
+// Package retirement is the Postgres persistence leaf for repository and
+// standalone collector scope retirement (#10822, #12770) plus the live
+// schema retirement table census (#10794). It is a clean leaf of
+// storage/postgres: it depends only on shared db, facts/keys, and contract
+// packages and never imports the parent postgres package.
 //
-// [Store.ClaimNext] claims one due open fenced tombstone (readmitted_at
-// IS NULL, fenced_at IS NOT NULL) in a single statement: pending,
-// blocked, or repairing_graph rows whose next_attempt_at has arrived, or
-// running rows whose lease expired (takeover). The claim increments
-// lease_epoch, the fencing token every later mutation must present, and
-// stamps takeover_at when it takes over an expired running lease.
-// Selection orders by next_attempt_at, requested_at, retirement_id and
-// locks with FOR UPDATE SKIP LOCKED, so concurrent claimers take
-// disjoint rows and never wait on each other. The claimed row carries
-// the durable resume state the stages key on, including the captured
-// graph scopes and the 2b intent barrier stamp.
+// For repository retirement, [Store.ClaimNext] claims one due open fenced
+// tombstone (readmitted_at IS NULL, fenced_at IS NOT NULL) in a single
+// statement: pending, blocked, or repairing_graph rows whose next_attempt_at
+// has arrived, or running rows whose lease expired (takeover). The claim
+// increments lease_epoch, the fencing token every later mutation must
+// present, and stamps takeover_at when it takes over an expired running
+// lease. Selection orders by next_attempt_at, requested_at, retirement_id
+// and locks with FOR UPDATE SKIP LOCKED, so concurrent claimers take
+// disjoint rows and never wait on each other. The claimed row carries the
+// durable resume state the stages key on, including the captured graph
+// scopes and the 2b intent barrier stamp.
 //
-// Every post-claim tombstone mutation ([Store.Heartbeat],
+// Every post-claim repository tombstone mutation ([Store.Heartbeat],
 // [Store.CompareAndSetPlanHash], [Store.Park], [Store.Fail],
 // [Store.AdvancePhase], [Store.StampIntentBarrier],
 // [Store.DeleteSharedIntentsBatch], [Store.AdvanceGraphCursor]) is
@@ -56,9 +56,27 @@
 // transaction-bound helpers that the parent postgres package's
 // single-transaction PurgeClaimedRetirement drives.
 //
-// The lease columns this package writes were added by migration 552;
-// the tombstone rows themselves are opened and fenced by the parent
-// postgres package (mark and phase-1 fence), which also stamps
-// fenced_at and the write-once graph capture this store returns on
-// claim.
+// For standalone non-repository collector scope retirement (#12770),
+// [ScopeRetirementStore] owns scope_retirements queries, fencing
+// ([ScopeRetirementStore.FenceScopes]), read-only preview counts
+// ([ScopeRetirementStore.PreviewScopes]), runner lease claiming
+// ([ScopeRetirementStore.ClaimNextPending]), graph-retraction progress
+// ([ScopeRetirementStore.RecordGraphRetracted]), retry backoff
+// ([ScopeRetirementStore.ScheduleRetry]), and census-derived single-tx
+// Postgres purge ([ScopeRetirementStore.PurgeStandaloneScope]).
+// [IsRepositoryScope] and [IsSupportedStandaloneCollectorKind] enforce the
+// closed standalone collector allowlist, and typed refusal sentinels
+// ([ErrScopeRetirementNotFound], [ErrScopeRetirementRepositoryScope],
+// [ErrScopeRetirementUnsupportedCollectorKind],
+// [ErrScopeRetirementHasChildren], [ErrScopeRetirementLiveWork],
+// [ErrScopeRetirementLiveWorkAdmitted], [ErrScopeRetirementAlreadyOpen],
+// [ErrScopeRetirementLeaseLost]) preserve failure classification via
+// [ScopeRetirementRefusalError].
+//
+// [RetirementCensusUnclassified] scans pg_catalog in the active schema and
+// compares every scope/repo/partition-keyed table or FK child against the
+// closed disposition table so schema drift fails the live census gate.
+//
+// The repository lease columns this package writes were added by migration
+// 552; repository tombstone rows are opened and fenced by retirement/store.
 package retirement

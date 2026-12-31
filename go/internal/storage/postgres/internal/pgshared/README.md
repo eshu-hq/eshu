@@ -109,6 +109,10 @@ the queue lane in Wave 1A-L3.
   the vulnerability advisory source-class decode seam kept in a
   `factschema_decode*.go` file so the payload-usage manifest gate discovers
   it recursively under the postgres loader subtree.
+- `FactDecodeError`, `NewFactDecodeError`, `FactschemaEnvelope`,
+  `DefaultSchemaMajorVersion`, `PersistedVersionlessSchemaVersion` —
+  classified factschema decode error wrapper and envelope adapter shared by
+  root decoders and the `secret/trustchain` leaf.
 - Registration seams wired by the postgres root package at `init`:
   - `NewReducerBatchEnqueuer` (with `ReducerBatchEnqueuer` and
     `EnqueueReducerBatch`) — lets the `supply/fanout` leaf admit reducer

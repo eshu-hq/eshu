@@ -13,7 +13,7 @@ import (
 )
 
 // retirementCensusParents mirrors the live census's parent list in
-// go/internal/storage/postgres/retirement_table_census.go: a table holding a
+// go/internal/storage/postgres/retirement/table_census.go: a table holding a
 // foreign key to one of these is retirement-relevant whatever its columns
 // are called.
 var censusMigrationParents = []string{
@@ -356,7 +356,7 @@ func parseMigrationTables(tables map[string]*censusMigrationTable, text string) 
 }
 
 // censusMigrationHit mirrors the live census predicate in
-// go/internal/storage/postgres/retirement_table_census.go: a column whose
+// go/internal/storage/postgres/retirement/table_census.go: a column whose
 // name holds repo or scope, the partition_key column, or a foreign key to
 // a retirement parent. Partition children roll up to their parent.
 func censusMigrationHit(table string, entry *censusMigrationTable) (columns []string, viaFK bool) {

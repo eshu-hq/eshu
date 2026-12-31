@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package retirement
 
 import (
 	"errors"
@@ -13,7 +13,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/retirement"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	cypherretirement "github.com/eshu-hq/eshu/go/internal/storage/cypher/retirement"
-	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 )
 
 func TestIsRepositoryScope(t *testing.T) {
@@ -72,7 +71,7 @@ func TestValidateAndSortFenceItems(t *testing.T) {
 	t.Parallel()
 
 	if _, err := validateAndSortFenceItems(ScopeRetirementFenceRequest{
-		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
+		ReasonCode:         ScopeRetirementReasonOperatorRetired,
 		IdempotencyKeyHash: "k",
 	}); err == nil {
 		t.Fatal("empty items: got nil error, want error")
@@ -82,7 +81,7 @@ func TestValidateAndSortFenceItems(t *testing.T) {
 			{RetirementID: "sr_1", ScopeID: "s_b"},
 			{RetirementID: "sr_2", ScopeID: "s_b"},
 		},
-		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
+		ReasonCode:         ScopeRetirementReasonOperatorRetired,
 		IdempotencyKeyHash: "k",
 	}); err == nil {
 		t.Fatal("duplicate scope_id: got nil error, want error")
@@ -92,7 +91,7 @@ func TestValidateAndSortFenceItems(t *testing.T) {
 			{RetirementID: "sr_2", ScopeID: "s_z"},
 			{RetirementID: "sr_1", ScopeID: "s_a"},
 		},
-		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
+		ReasonCode:         ScopeRetirementReasonOperatorRetired,
 		IdempotencyKeyHash: "k",
 	})
 	if err != nil {

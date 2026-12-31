@@ -29,7 +29,6 @@ import (
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	cypherretirement "github.com/eshu-hq/eshu/go/internal/storage/cypher/retirement"
 	sweeporphan "github.com/eshu-hq/eshu/go/internal/storage/cypher/sweep/orphan"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	taintstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/taint"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	pgretirement "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement"
@@ -149,7 +148,7 @@ func (r neo4jScopeRetractor) RetractScope(
 }
 
 type pgScopeRetireStoreAdapter struct {
-	store postgres.ScopeRetirementStore
+	store pgretirement.ScopeRetirementStore
 }
 
 func (a pgScopeRetireStoreAdapter) ClaimNextPending(
@@ -185,7 +184,7 @@ func (a pgScopeRetireStoreAdapter) PurgeStandaloneScope(
 ) (retire.PurgeResult, error) {
 	rec, err := a.store.PurgeStandaloneScope(ctx, retirementID, leaseOwner)
 	if err != nil {
-		if errors.Is(err, postgres.ErrScopeRetirementLiveWorkAdmitted) {
+		if errors.Is(err, pgretirement.ErrScopeRetirementLiveWorkAdmitted) {
 			return retire.PurgeResult{}, fmt.Errorf("%w: %w", retire.ErrLiveWorkAdmitted, err)
 		}
 		return retire.PurgeResult{}, err
@@ -227,7 +226,7 @@ func ScopeRetirementRunnerFor(
 		hostname = "reducer"
 	}
 	return &retire.Runner{
-		Store:          pgScopeRetireStoreAdapter{store: postgres.NewScopeRetirementStore(database, beginner)},
+		Store:          pgScopeRetireStoreAdapter{store: pgretirement.NewScopeRetirementStore(database, beginner)},
 		GraphRetractor: retractor,
 		Config: retire.Config{
 			LeaseOwner: fmt.Sprintf("scope-retire-runner:%s:%d", hostname, os.Getpid()),

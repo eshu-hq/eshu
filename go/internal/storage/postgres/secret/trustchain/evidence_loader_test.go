@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package trustchain
 
 import (
 	"context"
@@ -15,6 +15,7 @@ import (
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 )
 
 func TestFactStoreLoadSecretsIAMTrustChainEvidenceExpandsActiveAnchors(t *testing.T) {
@@ -23,9 +24,9 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceExpandsActiveAnchors(t *testin
 	serviceAccountKey := "sha256:service-account"
 	roleARN := "arn:aws:iam::123456789012:role/payments-api"
 	policyKey := "sha256:vault-policy"
-	db := &fakeExecQueryer{
-		queryResponses: []queueFakeRows{
-			{rows: [][]any{
+	db := &fake.ExecQueryer{
+		QueryResponses: []fake.Rows{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"k8s-sa",
 					"k8s-scope",
@@ -34,7 +35,7 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceExpandsActiveAnchors(t *testin
 					`{"service_account_join_key":"sha256:service-account"}`,
 				),
 			}},
-			{rows: [][]any{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"k8s-irsa",
 					"k8s-scope",
@@ -50,10 +51,10 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceExpandsActiveAnchors(t *testin
 					`{"role_join_key":"sha256:vault-role","bound_service_account_join_keys":["sha256:service-account"],"token_policy_join_keys":["sha256:vault-policy"]}`,
 				),
 			}},
-			{rows: nil},
+			{Data: nil},
 		},
 	}
-	store := NewFactStore(db)
+	store := newTestEvidenceLoader(db)
 
 	envelopes, stats, err := store.LoadSecretsIAMTrustChainEvidence(context.Background(), reducercontract.Intent{
 		ScopeID:      "k8s-scope",
@@ -72,10 +73,10 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceExpandsActiveAnchors(t *testin
 	if got, want := len(envelopes), 3; got != want {
 		t.Fatalf("len(envelopes) = %d, want %d", got, want)
 	}
-	if got, want := len(db.queries), 3; got != want {
+	if got, want := len(db.Queries), 3; got != want {
 		t.Fatalf("QueryContext calls = %d, want %d", got, want)
 	}
-	activeQuery := db.queries[1].query
+	activeQuery := db.Queries[1].Query
 	for _, want := range []string{
 		"scope.active_generation_id = fact.generation_id",
 		"generation.status = 'active'",
@@ -88,14 +89,14 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceExpandsActiveAnchors(t *testin
 			t.Fatalf("active query missing %q:\n%s", want, activeQuery)
 		}
 	}
-	if !slices.Contains(stringsArg(t, db.queries[1].args[0]), serviceAccountKey) {
-		t.Fatalf("first active expansion missing service account anchor: %#v", db.queries[1].args[0])
+	if !slices.Contains(stringsArg(t, db.Queries[1].Args[0]), serviceAccountKey) {
+		t.Fatalf("first active expansion missing service account anchor: %#v", db.Queries[1].Args[0])
 	}
-	if !slices.Contains(stringsArg(t, db.queries[2].args[1]), roleARN) {
-		t.Fatalf("second active expansion missing role ARN anchor: %#v", db.queries[2].args[1])
+	if !slices.Contains(stringsArg(t, db.Queries[2].Args[1]), roleARN) {
+		t.Fatalf("second active expansion missing role ARN anchor: %#v", db.Queries[2].Args[1])
 	}
-	if !slices.Contains(stringsArg(t, db.queries[2].args[3]), policyKey) {
-		t.Fatalf("second active expansion missing policy anchor: %#v", db.queries[2].args[3])
+	if !slices.Contains(stringsArg(t, db.Queries[2].Args[3]), policyKey) {
+		t.Fatalf("second active expansion missing policy anchor: %#v", db.Queries[2].Args[3])
 	}
 }
 
@@ -106,9 +107,9 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceExpandsGCPWorkloadIdentityAnch
 	emailDigest := "sha256:gcp-service-account-email"
 	subjectFingerprint := "sha256:gke-subject"
 	targetPrincipalFingerprint := "sha256:gcp-service-account"
-	db := &fakeExecQueryer{
-		queryResponses: []queueFakeRows{
-			{rows: [][]any{
+	db := &fake.ExecQueryer{
+		QueryResponses: []fake.Rows{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"k8s-gcp-binding",
 					"k8s-scope",
@@ -117,7 +118,7 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceExpandsGCPWorkloadIdentityAnch
 					`{"service_account_join_key":"sha256:service-account","gcp_service_account_email_digest":"sha256:gcp-service-account-email","gcp_workload_identity_subject_fingerprint":"sha256:gke-subject"}`,
 				),
 			}},
-			{rows: [][]any{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"gcp-trust",
 					"gcp-scope",
@@ -126,7 +127,7 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceExpandsGCPWorkloadIdentityAnch
 					`{"provider":"gcp","collector_instance_id":"collector-redacted","redaction_policy_version":"test-v1","target_principal_fingerprint":"sha256:gcp-service-account","target_service_account_email_digest":"sha256:gcp-service-account-email","role":"roles/iam.workloadIdentityUser","impersonation_mode":"workload_identity","gcp_workload_identity_subject_fingerprint":"sha256:gke-subject"}`,
 				),
 			}},
-			{rows: [][]any{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"gcp-principal",
 					"gcp-scope",
@@ -142,10 +143,10 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceExpandsGCPWorkloadIdentityAnch
 					`{"provider":"gcp","collector_instance_id":"collector-redacted","redaction_policy_version":"test-v1","principal_fingerprint":"sha256:gcp-service-account","principal_type":"service_account","role":"roles/secretmanager.secretAccessor","resource_full_resource_name":"//secretmanager.googleapis.com/projects/redacted/secrets/redacted","resource_is_secret":true}`,
 				),
 			}},
-			{rows: nil},
+			{Data: nil},
 		},
 	}
-	store := NewFactStore(db)
+	store := newTestEvidenceLoader(db)
 
 	envelopes, stats, err := store.LoadSecretsIAMTrustChainEvidence(context.Background(), reducercontract.Intent{
 		ScopeID:      "k8s-scope",
@@ -158,7 +159,7 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceExpandsGCPWorkloadIdentityAnch
 	if got, want := stats.LoadedFactCount, 4; got != want {
 		t.Fatalf("LoadedFactCount = %d, want %d; envelopes=%#v", got, want, envelopes)
 	}
-	activeQuery := db.queries[1].query
+	activeQuery := db.Queries[1].Query
 	for _, want := range []string{
 		"fact.payload->>'gcp_workload_identity_subject_fingerprint' = ANY($3::text[])",
 		"fact.payload->>'target_principal_fingerprint' = ANY($6::text[])",
@@ -169,26 +170,26 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceExpandsGCPWorkloadIdentityAnch
 			t.Fatalf("active query missing %q:\n%s", want, activeQuery)
 		}
 	}
-	if !slices.Contains(stringsArg(t, db.queries[1].args[0]), serviceAccountKey) {
-		t.Fatalf("first active expansion missing service account anchor: %#v", db.queries[1].args[0])
+	if !slices.Contains(stringsArg(t, db.Queries[1].Args[0]), serviceAccountKey) {
+		t.Fatalf("first active expansion missing service account anchor: %#v", db.Queries[1].Args[0])
 	}
-	if !slices.Contains(stringsArg(t, db.queries[1].args[2]), subjectFingerprint) {
-		t.Fatalf("first active expansion missing GCP subject anchor: %#v", db.queries[1].args[2])
+	if !slices.Contains(stringsArg(t, db.Queries[1].Args[2]), subjectFingerprint) {
+		t.Fatalf("first active expansion missing GCP subject anchor: %#v", db.Queries[1].Args[2])
 	}
-	if !slices.Contains(stringsArg(t, db.queries[1].args[6]), emailDigest) {
-		t.Fatalf("first active expansion missing GCP service-account email digest: %#v", db.queries[1].args[6])
+	if !slices.Contains(stringsArg(t, db.Queries[1].Args[6]), emailDigest) {
+		t.Fatalf("first active expansion missing GCP service-account email digest: %#v", db.Queries[1].Args[6])
 	}
-	if !slices.Contains(stringsArg(t, db.queries[2].args[5]), targetPrincipalFingerprint) {
-		t.Fatalf("second active expansion missing target principal fingerprint: %#v", db.queries[2].args[5])
+	if !slices.Contains(stringsArg(t, db.Queries[2].Args[5]), targetPrincipalFingerprint) {
+		t.Fatalf("second active expansion missing target principal fingerprint: %#v", db.Queries[2].Args[5])
 	}
 }
 
 func TestFactStoreLoadSecretsIAMTrustChainEvidenceClassifiesMalformedAnchor(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeExecQueryer{
-		queryResponses: []queueFakeRows{
-			{rows: [][]any{
+	db := &fake.ExecQueryer{
+		QueryResponses: []fake.Rows{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"aws-trust",
 					"aws-scope",
@@ -197,10 +198,10 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceClassifiesMalformedAnchor(t *t
 					`{"region":"global","provider":"aws","collector_instance_id":"collector-redacted","redaction_policy_version":"test-v1","role_arn":"arn:aws:iam::000000000000:role/redacted","policy_source":"assume_role_policy","effect":"Allow"}`,
 				),
 			}},
-			{rows: nil},
+			{Data: nil},
 		},
 	}
-	store := NewFactStore(db)
+	store := newTestEvidenceLoader(db)
 
 	_, _, err := store.LoadSecretsIAMTrustChainEvidence(context.Background(), reducercontract.Intent{
 		ScopeID:      "aws-scope",
@@ -239,9 +240,9 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceClassifiesMalformedAnchor(t *t
 func TestFactStoreLoadSecretsIAMTrustChainEvidenceSkipsMalformedNonAnchor(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeExecQueryer{
-		queryResponses: []queueFakeRows{
-			{rows: [][]any{
+	db := &fake.ExecQueryer{
+		QueryResponses: []fake.Rows{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"k8s-sa",
 					"k8s-scope",
@@ -257,10 +258,10 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceSkipsMalformedNonAnchor(t *tes
 					`{"provider":"vault"}`,
 				),
 			}},
-			{rows: nil},
+			{Data: nil},
 		},
 	}
-	store := NewFactStore(db)
+	store := newTestEvidenceLoader(db)
 
 	envelopes, stats, err := store.LoadSecretsIAMTrustChainEvidence(context.Background(), reducercontract.Intent{
 		ScopeID:      "k8s-scope",
@@ -276,7 +277,7 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceSkipsMalformedNonAnchor(t *tes
 	if got, want := len(envelopes), 2; got != want {
 		t.Fatalf("len(envelopes) = %d, want %d", got, want)
 	}
-	if got, want := len(db.queries), 2; got != want {
+	if got, want := len(db.Queries), 2; got != want {
 		t.Fatalf("QueryContext calls = %d, want %d", got, want)
 	}
 }
@@ -284,9 +285,9 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceSkipsMalformedNonAnchor(t *tes
 func TestFactStoreLoadSecretsIAMTrustChainEvidenceMarksTruncatedAtExpansionLimit(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeExecQueryer{
-		queryResponses: []queueFakeRows{
-			{rows: [][]any{
+	db := &fake.ExecQueryer{
+		QueryResponses: []fake.Rows{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"k8s-sa",
 					"k8s-scope",
@@ -295,7 +296,7 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceMarksTruncatedAtExpansionLimit
 					`{"service_account_join_key":"sha256:service-account"}`,
 				),
 			}},
-			{rows: [][]any{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"k8s-irsa",
 					"k8s-scope",
@@ -304,7 +305,7 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceMarksTruncatedAtExpansionLimit
 					`{"service_account_join_key":"sha256:service-account","role_arn":"arn:aws:iam::123456789012:role/payments-api"}`,
 				),
 			}},
-			{rows: [][]any{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"vault-role",
 					"vault-scope",
@@ -313,7 +314,7 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceMarksTruncatedAtExpansionLimit
 					`{"role_join_key":"sha256:vault-role","bound_service_account_join_keys":["sha256:service-account"],"token_policy_join_keys":["sha256:vault-policy"]}`,
 				),
 			}},
-			{rows: [][]any{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"vault-policy",
 					"vault-scope",
@@ -322,7 +323,7 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceMarksTruncatedAtExpansionLimit
 					`{"policy_join_key":"sha256:vault-policy","rules":[{"path_fingerprint":"sha256:kv-path"}]}`,
 				),
 			}},
-			{rows: [][]any{
+			{Data: [][]any{
 				secretsIAMTrustChainFactRow(
 					"vault-policy-next",
 					"vault-scope",
@@ -333,7 +334,7 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceMarksTruncatedAtExpansionLimit
 			}},
 		},
 	}
-	store := NewFactStore(db)
+	store := newTestEvidenceLoader(db)
 
 	_, stats, err := store.LoadSecretsIAMTrustChainEvidence(context.Background(), reducercontract.Intent{
 		ScopeID:      "k8s-scope",
@@ -346,7 +347,7 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceMarksTruncatedAtExpansionLimit
 	if !stats.Truncated {
 		t.Fatal("Truncated = false, want true after expansion limit adds new anchors")
 	}
-	if got, want := len(db.queries), secretsIAMTrustChainMaxExpansionPasses+1; got != want {
+	if got, want := len(db.Queries), secretsIAMTrustChainMaxExpansionPasses+1; got != want {
 		t.Fatalf("QueryContext calls = %d, want %d", got, want)
 	}
 }

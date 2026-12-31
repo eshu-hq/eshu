@@ -13,6 +13,7 @@ import (
 
 	alertmatch "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity/alert"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
@@ -455,5 +456,13 @@ func TestListActiveSecurityAlertReconciliationFactsSupportsBudgetTruncationWraps
 	}
 	if truncated.ResumeCursorFactID != "fact-a" {
 		t.Fatalf("resume cursor = %q, want fact-a (last delivered fact-stream row)", truncated.ResumeCursorFactID)
+	}
+}
+
+func TestSecurityAlertReconciliationFactKindsMatchesFactKeys(t *testing.T) {
+	t.Parallel()
+
+	if !slices.Equal(SecurityAlertReconciliationFactKinds, factkeys.SecurityAlertReconciliationFactKinds) {
+		t.Fatalf("SecurityAlertReconciliationFactKinds = %v, want %v", SecurityAlertReconciliationFactKinds, factkeys.SecurityAlertReconciliationFactKinds)
 	}
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package retirement
 
 //eshu:readiness live-postgres-readiness
 //eshu:readiness:reason #12770 disposable PostgreSQL 18 proof for standalone non-repository collector scope retirement: validates collector_kind allowlist and orphan preconditions, fence locking, idempotency, concurrent SKIP LOCKED claim and stale-lease fencing, post-fence live-work re-validation, cumulative graph count retry accounting, full purge across cascade/explicit/sidecar tables (including vulnerability_source_state_packages) with field-level sibling scope isolation, EXPLAIN (ANALYZE, BUFFERS), and information_schema census completeness
@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/retirement"
-	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 )
 
 func seedStandaloneScopeLive(
@@ -52,7 +51,7 @@ func TestScopeRetirementsEndToEndLive(t *testing.T) {
 	database, ctx := openIsolatedLiveDB(t, "scope_retire",
 		"set ESHU_POSTGRES_DSN to run standalone scope retirement live tests")
 
-	store := NewScopeRetirementStore(SQLDB{DB: database}, SQLDB{DB: database})
+	store := NewScopeRetirementStore(liveSQLDB{DB: database}, liveSQLDB{DB: database})
 	now := time.Now().UTC().Truncate(time.Microsecond)
 
 	scopeA := "oci-registry://ghcr.io/acme/retired-orphan"
@@ -162,7 +161,7 @@ func TestScopeRetirementsEndToEndLive(t *testing.T) {
 		}
 		_, fenceErr := store.FenceScopes(ctx, ScopeRetirementFenceRequest{
 			Items:              []ScopeRetirementMarkItem{{RetirementID: "sr_refused_" + tc.kind, ScopeID: tc.scopeID, ScopeIDHash: sha256HexString(tc.scopeID)}},
-			ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
+			ReasonCode:         ScopeRetirementReasonOperatorRetired,
 			ReasonHash:         sha256HexString("unsupported test"),
 			ActorClass:         "operator",
 			ActorIDHash:        sha256HexString("op-1"),
@@ -235,7 +234,7 @@ func TestScopeRetirementsEndToEndLive(t *testing.T) {
 		Items: []ScopeRetirementMarkItem{
 			{RetirementID: "sr_12770_a", ScopeID: scopeA, ScopeIDHash: sha256HexString(scopeA)},
 		},
-		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
+		ReasonCode:         ScopeRetirementReasonOperatorRetired,
 		ReasonHash:         sha256HexString("orphaned oci scope"),
 		ActorClass:         "operator",
 		ActorIDHash:        sha256HexString("op-1"),
@@ -411,7 +410,7 @@ func TestScopeRetirementsPurgeRefusesLiveWorkAdmittedAfterFenceLive(t *testing.T
 	database, ctx := openIsolatedLiveDB(t, "scope_retire_f3",
 		"set ESHU_POSTGRES_DSN to run standalone scope retirement live-work re-validation test")
 
-	store := NewScopeRetirementStore(SQLDB{DB: database}, SQLDB{DB: database})
+	store := NewScopeRetirementStore(liveSQLDB{DB: database}, liveSQLDB{DB: database})
 	now := time.Now().UTC()
 	scopeA := "oci-registry://ghcr.io/acme/late-work"
 	genA := "gen-late-1"
@@ -419,7 +418,7 @@ func TestScopeRetirementsPurgeRefusesLiveWorkAdmittedAfterFenceLive(t *testing.T
 
 	_, err := store.FenceScopes(ctx, ScopeRetirementFenceRequest{
 		Items:              []ScopeRetirementMarkItem{{RetirementID: "sr_f3_1", ScopeID: scopeA, ScopeIDHash: sha256HexString(scopeA)}},
-		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
+		ReasonCode:         ScopeRetirementReasonOperatorRetired,
 		ReasonHash:         sha256HexString("orphan"),
 		ActorClass:         "operator",
 		ActorIDHash:        sha256HexString("op-1"),
@@ -478,7 +477,7 @@ func TestScopeRetirementsPurgeRefusesLiveWorkAdmittedAfterFenceLive(t *testing.T
 		VALUES ('fwi-retry-fence-1', $1, $2, 'projector', 'oci', 'retrying', 1, $3, $3, $3)`, scopeRetry, genRetry, now)
 	if _, err := store.FenceScopes(ctx, ScopeRetirementFenceRequest{
 		Items:              []ScopeRetirementMarkItem{{RetirementID: "sr_f3_retry", ScopeID: scopeRetry, ScopeIDHash: sha256HexString(scopeRetry)}},
-		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
+		ReasonCode:         ScopeRetirementReasonOperatorRetired,
 		ReasonHash:         sha256HexString("orphan"),
 		ActorClass:         "operator",
 		ActorIDHash:        sha256HexString("op-1"),
@@ -504,14 +503,14 @@ func TestScopeRetirementsAccumulateGraphCountsAcrossRetriesLive(t *testing.T) {
 	database, ctx := openIsolatedLiveDB(t, "scope_retire_f7",
 		"set ESHU_POSTGRES_DSN to run standalone scope retirement cumulative graph count test")
 
-	store := NewScopeRetirementStore(SQLDB{DB: database}, SQLDB{DB: database})
+	store := NewScopeRetirementStore(liveSQLDB{DB: database}, liveSQLDB{DB: database})
 	now := time.Now().UTC()
 	scopeA := "pkg-registry://npm/retry-counts"
 	seedStandaloneScopeLive(t, ctx, database, scopeA, "package_registry", "package_registry", nil, "gen-f7-1", "active", now)
 
 	_, err := store.FenceScopes(ctx, ScopeRetirementFenceRequest{
 		Items:              []ScopeRetirementMarkItem{{RetirementID: "sr_f7_1", ScopeID: scopeA, ScopeIDHash: sha256HexString(scopeA)}},
-		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
+		ReasonCode:         ScopeRetirementReasonOperatorRetired,
 		ReasonHash:         sha256HexString("orphan"),
 		ActorClass:         "operator",
 		ActorIDHash:        sha256HexString("op-1"),
@@ -550,14 +549,14 @@ func TestScopeRetirementsConcurrentClaimAndStaleLeaseLive(t *testing.T) {
 	database, ctx := openIsolatedLiveDB(t, "scope_retire_f5",
 		"set ESHU_POSTGRES_DSN to run standalone scope retirement concurrency test")
 
-	store := NewScopeRetirementStore(SQLDB{DB: database}, SQLDB{DB: database})
+	store := NewScopeRetirementStore(liveSQLDB{DB: database}, liveSQLDB{DB: database})
 	now := time.Now().UTC()
 	scopeA := "oci-registry://ghcr.io/acme/race-claim"
 	seedStandaloneScopeLive(t, ctx, database, scopeA, "container_registry_repository", "oci_registry", nil, "gen-f5-1", "active", now)
 
 	_, err := store.FenceScopes(ctx, ScopeRetirementFenceRequest{
 		Items:              []ScopeRetirementMarkItem{{RetirementID: "sr_f5_1", ScopeID: scopeA, ScopeIDHash: sha256HexString(scopeA)}},
-		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
+		ReasonCode:         ScopeRetirementReasonOperatorRetired,
 		ReasonHash:         sha256HexString("race test"),
 		ActorClass:         "operator",
 		ActorIDHash:        sha256HexString("op-1"),
