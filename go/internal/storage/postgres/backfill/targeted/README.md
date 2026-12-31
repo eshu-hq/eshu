@@ -98,7 +98,7 @@ readers only (`backfill.TerraformRemoteStateRetractionFor`).
 that drops the key, an owner that moves it, a second owner that makes it
 ambiguous, an idempotent repeat, and a reader superseded mid-pass.
 
-Module-source retraction (#13678): when catalog anchors exist (`hasAnchors`),
+Module-source retraction: when catalog anchors exist (`hasAnchors`),
 the pass also installs `backfill.WithTerraformModuleSourceRetraction` over
 `closure.load` minus budget-parked partitions and partitions skipped by the
 fact loader's own memo gate (`loadSkipped`, independent of secondary reopen
