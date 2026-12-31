@@ -16,7 +16,7 @@ It also holds `CrossScopeStore`, the read-only cross-scope lookup the
   `ReplaceClusterOwnership` applies one generation's
   reducer-derived ownership rows into
   `kubernetes_live_object_ownership_current` (migration 558) and propagates
-  `owning_repo_id` into `kubernetes_live_objects_current` (#13679): it takes
+  `owning_repo_id` into `kubernetes_live_objects_current`: it takes
   the ownership cluster advisory lock, checks superseded generations, batch-upserts
   on `(cluster_id, object_id)` and retracts stale rows (complete writes delete
   scope/cluster rows outside the desired set; non-complete writes delete only

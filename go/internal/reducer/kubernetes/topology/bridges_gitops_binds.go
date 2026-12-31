@@ -305,56 +305,73 @@ func resolveBindsLiveWorkload(
 		}
 	}
 
-	if len(fallbackWorkloads) > 0 {
-		envCandidates, err := lookup.LookupWorkloadInstances(ctx, nil, sortedUnique(fallbackEnvs), sortedUnique(fallbackNames))
-		if err != nil {
-			return lookupError("workload instances by environment", err)
-		}
-		byName := map[string][]WorkloadInstanceCandidate{}
-		for _, c := range envCandidates {
-			byName[c.Name] = append(byName[c.Name], c)
-		}
-		for _, target := range fallbackWorkloads {
-			w := target.workload
-			env, bound := snapshot.Bridge.NamespaceEnvironments[ClusterNamespace{w.ClusterID, w.Namespace}]
-			rawPool := map[string]WorkloadInstanceCandidate{}
-			for _, c := range byName[w.Name] {
-				if prior, exists := rawPool[c.InstanceID]; !exists || preferWorkloadCandidate(c, prior) {
-					rawPool[c.InstanceID] = c
-				}
-			}
-			var pool map[string]WorkloadInstanceCandidate
-			if target.exactClusterOnly {
-				pool = filterWorkloadPoolByExactCluster(rawPool, w.ClusterID)
-			} else {
-				pool, _ = filterWorkloadPoolByEnv(rawPool, w.ClusterID, env, bound, false)
-			}
-			switch len(pool) {
-			case 0:
-				if target.countSkip {
-					set.skip(skipUnresolved)
-				}
-			case 1:
-				var winner WorkloadInstanceCandidate
-				for _, c := range pool {
-					winner = c
-				}
-				matchKey := winner.Environment + "/" + w.Name
-				if winner.RepoID != "" {
-					matchKey = winner.RepoID + "/" + w.Name
-				}
-				set.add(relBindsLiveWorkload, workloadLabel, w.UID, workloadInstanceLabel, winner.InstanceID,
-					resolutionWorkloadNameEnv, matchKey, optionalString(w.ClusterID))
-				workloadBoundRepo[w.UID] = winner.RepoID
-			default:
-				if target.countSkip {
-					set.skip(skipAmbiguous)
-				}
-			}
-		}
+	if err := resolveBindsLiveWorkloadFallback(ctx, lookup, snapshot, fallbackWorkloads, fallbackEnvs, fallbackNames, workloadBoundRepo, set); err != nil {
+		return err
 	}
 
 	emitWorkloadOwnership(snapshot, workloadApp, appRepos, appAmbiguous, workloadBoundRepo, set)
+	return nil
+}
+
+func resolveBindsLiveWorkloadFallback(
+	ctx context.Context,
+	lookup CrossScopeLookup,
+	snapshot Snapshot,
+	fallbackWorkloads []fallbackBindTarget,
+	fallbackEnvs []string,
+	fallbackNames []string,
+	workloadBoundRepo map[string]string,
+	set *bridgeSet,
+) error {
+	if len(fallbackWorkloads) == 0 {
+		return nil
+	}
+	envCandidates, err := lookup.LookupWorkloadInstances(ctx, nil, sortedUnique(fallbackEnvs), sortedUnique(fallbackNames))
+	if err != nil {
+		return lookupError("workload instances by environment", err)
+	}
+	byName := map[string][]WorkloadInstanceCandidate{}
+	for _, c := range envCandidates {
+		byName[c.Name] = append(byName[c.Name], c)
+	}
+	for _, target := range fallbackWorkloads {
+		w := target.workload
+		env, bound := snapshot.Bridge.NamespaceEnvironments[ClusterNamespace{w.ClusterID, w.Namespace}]
+		rawPool := map[string]WorkloadInstanceCandidate{}
+		for _, c := range byName[w.Name] {
+			if prior, exists := rawPool[c.InstanceID]; !exists || preferWorkloadCandidate(c, prior) {
+				rawPool[c.InstanceID] = c
+			}
+		}
+		var pool map[string]WorkloadInstanceCandidate
+		if target.exactClusterOnly {
+			pool = filterWorkloadPoolByExactCluster(rawPool, w.ClusterID)
+		} else {
+			pool, _ = filterWorkloadPoolByEnv(rawPool, w.ClusterID, env, bound, false)
+		}
+		switch len(pool) {
+		case 0:
+			if target.countSkip {
+				set.skip(skipUnresolved)
+			}
+		case 1:
+			var winner WorkloadInstanceCandidate
+			for _, c := range pool {
+				winner = c
+			}
+			matchKey := winner.Environment + "/" + w.Name
+			if winner.RepoID != "" {
+				matchKey = winner.RepoID + "/" + w.Name
+			}
+			set.add(relBindsLiveWorkload, workloadLabel, w.UID, workloadInstanceLabel, winner.InstanceID,
+				resolutionWorkloadNameEnv, matchKey, optionalString(w.ClusterID))
+			workloadBoundRepo[w.UID] = winner.RepoID
+		default:
+			if target.countSkip {
+				set.skip(skipAmbiguous)
+			}
+		}
+	}
 	return nil
 }
 
