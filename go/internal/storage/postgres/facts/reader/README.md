@@ -26,7 +26,7 @@ This package owns:
 - `ListFactsByKind`, the same-scope read: keyset pages per kind of one scope
   generation (`scope.go`).
 - The three page statements and their partition-pruning literal (`query.go`).
-- `DeltaBaseRefusedError` (`refusal.go`).
+- `DeltaBaseRefusedError` and `RowLimitExceededError` (`refusal.go`).
 
 It does not own `FactStore`, the per-domain loaders in `facts/active`, or the
 delta machinery in `facts/overlay`.
@@ -35,11 +35,14 @@ delta machinery in `facts/overlay`.
 
 - `FactReader` — the port: `ListFactsByKind`, `ListActiveFactsByKinds`.
 - `Reader`, `New`, `Env` — the Postgres implementation and its dependencies;
-  `Env.PageSize` bounds each keyset page.
+  `Env.PageSize` bounds each keyset page and `Env.MaxRows` (default
+  `DefaultMaxRows`, 100,000) bounds total materialized rows per call.
 - `Reader.WithSnapshot` — binds a `FactReader` to one `overlay.Snapshot`: one
   read-only repeatable-read transaction shared by every read made through it.
   The bound `FactReader` must be called serially from one goroutine.
-- `DeltaBaseRefusedError`, `DeltaBaseRefusalFailureClass` — the refusal.
+- `DeltaBaseRefusedError`, `DeltaBaseRefusalFailureClass` — delta-base refusal.
+- `DefaultMaxRows`, `RowLimitExceededError`, `RowLimitExceededFailureClass` —
+  fail-closed row-cap refusal.
 
 See `doc.go` for the full godoc contract.
 
@@ -58,10 +61,12 @@ package; `layering_port_test.go` enforces it.
 
 - Spans: one `fact_reader.active_read` event on the caller's span per
   cross-scope read (`kinds`, `pages`, `active_rows`, `returned_rows`,
-  `duration_ms`), and the overlay's `fact_reader.delta_union` event with
-  per-outcome counts.
+  `duration_ms`), `fact_reader.row_limit_exceeded` (`read`, `row_limit`) when
+  `Env.MaxRows` is exceeded, and the overlay's `fact_reader.delta_union` event
+  with per-outcome counts.
 - Logs: the overlay's refusal WARN names the scope and generation of a delta
-  base it could not resolve.
+  base it could not resolve; row-cap exhaustion emits a WARN with `read` and
+  `row_limit`.
 - Metrics: none of its own; the overlay counter is unset for this reader.
 
 ## Gotchas / invariants
@@ -90,6 +95,10 @@ package; `layering_port_test.go` enforces it.
 - Migrations `008`–`017` create the parent `ON ONLY`, build each leaf with
   `CREATE INDEX CONCURRENTLY`, and attach the leaves. Concurrent leaf builds
   do not block that leaf's writers.
+- Both reads fail closed with `*RowLimitExceededError` once more than
+  `Env.MaxRows` (default `DefaultMaxRows` = 100,000) live rows are encountered
+  across all requested kinds and keyset pages, bounding each page `LIMIT` to
+  `min(PageSize, remaining+1)` so paging stops immediately on overflow.
 - Keep `doc.go` and this `README.md` aligned with the exported contract.
 
 ## Related docs

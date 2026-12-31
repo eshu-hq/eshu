@@ -128,6 +128,26 @@ func TestListActiveFactsByKindsLive(t *testing.T) {
 			t.Fatalf("superseded generation read by id = %d rows, err %v; a same-scope read names its generation", len(other), err)
 		}
 	})
+
+	t.Run("max_rows_fails_closed_at_exact_boundary", func(t *testing.T) {
+		want := expectedActiveLive(t, db, code)
+		exact := newLiveReader(db, 500)
+		exact.env.MaxRows = want
+		got, err := exact.ListActiveFactsByKinds(ctx, []string{code})
+		if err != nil || len(got) != want {
+			t.Fatalf("MaxRows=%d got len=%d err=%v, want %d rows", want, len(got), err, want)
+		}
+
+		for _, capRows := range []int{want - 1, 1000} {
+			bounded := newLiveReader(db, 500)
+			bounded.env.MaxRows = capRows
+			_, err := bounded.ListActiveFactsByKinds(ctx, []string{code})
+			var limitErr *RowLimitExceededError
+			if !errors.As(err, &limitErr) || limitErr.Limit != capRows {
+				t.Fatalf("MaxRows=%d error = %v, want *RowLimitExceededError with Limit=%d", capRows, err, capRows)
+			}
+		}
+	})
 }
 
 // TestSharedSnapshotKeepsOnePointInTimeViewLive proves that inputs read through

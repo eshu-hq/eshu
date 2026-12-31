@@ -9,6 +9,39 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/overlay"
 )
 
+// DefaultMaxRows bounds the total live rows a single FactReader call may
+// materialize across all requested kinds and keyset pages before failing closed
+// with *RowLimitExceededError. It aligns with pack.HardMaxInputFacts so a wide
+// cross-scope or single-scope read cannot grow unboundedly in memory.
+const DefaultMaxRows = 100000
+
+// RowLimitExceededFailureClass is the durable failure_class of a FactReader
+// read that exceeded Env.MaxRows.
+const RowLimitExceededFailureClass = "fact_reader_row_limit_exceeded"
+
+// RowLimitExceededError reports that a FactReader read encountered more than
+// Limit live rows and stopped paging instead of materializing an unbounded
+// corpus in memory.
+type RowLimitExceededError struct {
+	// Read names the read that exceeded Limit ("list facts by kind",
+	// "list active facts by kind", or "list delta base facts by kind").
+	Read string
+	// Limit is the configured Env.MaxRows bound that was exceeded.
+	Limit int
+}
+
+// Error names the read and the configured row bound.
+func (e *RowLimitExceededError) Error() string {
+	return fmt.Sprintf("fact reader %s exceeded row limit %d", e.Read, e.Limit)
+}
+
+// Retryable is always false: retrying the same corpus shape hits the same
+// bound.
+func (e *RowLimitExceededError) Retryable() bool { return false }
+
+// FailureClass returns RowLimitExceededFailureClass.
+func (e *RowLimitExceededError) FailureClass() string { return RowLimitExceededFailureClass }
+
 // DeltaBaseRefusalFailureClass is the durable failure_class of a cross-scope
 // read that reached a delta-active scope whose base is missing, pruned, or
 // whose delta carries no delta_generation repository fact.

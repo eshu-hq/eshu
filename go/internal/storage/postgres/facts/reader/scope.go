@@ -23,14 +23,21 @@ func (r *Reader) ListFactsByKind(ctx context.Context, scopeID, generationID stri
 	}
 	var loaded []facts.Envelope
 	for _, kind := range kinds {
-		p := pager{queryer: r.env.DB, query: scopeQuery(kind), limit: r.env.PageSize, label: "list facts by kind"}
+		p := pager{
+			queryer:    r.env.DB,
+			query:      scopeQuery(kind),
+			limit:      r.env.PageSize,
+			maxRows:    r.env.MaxRows - len(loaded),
+			totalLimit: r.env.MaxRows,
+			label:      "list facts by kind",
+		}
 		rows, _, err := p.drain(ctx,
 			[]any{kind, scopeID, generationID, emptyCursor.observedAt, emptyCursor.factID},
 			func(last facts.Envelope) []any {
 				return []any{kind, scopeID, generationID, last.ObservedAt.UTC(), last.FactID}
 			})
 		if err != nil {
-			return nil, err
+			return nil, r.recordRowLimitExceeded(ctx, err)
 		}
 		loaded = append(loaded, rows...)
 	}

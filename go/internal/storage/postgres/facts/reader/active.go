@@ -5,6 +5,7 @@ package reader
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -45,7 +46,7 @@ func (r *Reader) ListActiveFactsByKinds(ctx context.Context, factKinds []string)
 	snapEnv := r.snapshot.Env()
 	active, pages, err := r.readKinds(ctx, kinds, nil)
 	if err != nil {
-		return nil, err
+		return nil, r.recordRowLimitExceeded(ctx, err)
 	}
 	targets, err := r.snapshot.DeltaTargets(ctx)
 	if err != nil {
@@ -58,7 +59,7 @@ func (r *Reader) ListActiveFactsByKinds(ctx context.Context, factKinds []string)
 		base, basePages, err = r.readKinds(ctx, kinds, &pairs)
 		if err != nil {
 			overlay.RecordFailure(ctx, overlayTelemetry)
-			return nil, err
+			return nil, r.recordRowLimitExceeded(ctx, err)
 		}
 		pages += basePages
 	}
@@ -71,6 +72,12 @@ func (r *Reader) ListActiveFactsByKinds(ctx context.Context, factKinds []string)
 	}
 	if err := refuseUnreachedDeltaBases(ctx, snapEnv, targets, active, base); err != nil {
 		return nil, err
+	}
+	if len(merged) > r.env.MaxRows {
+		return nil, r.recordRowLimitExceeded(ctx, &RowLimitExceededError{
+			Read:  "list active facts by kind",
+			Limit: r.env.MaxRows,
+		})
 	}
 	sortByKeyset(merged)
 	trace.SpanFromContext(ctx).AddEvent("fact_reader.active_read", trace.WithAttributes(
@@ -111,7 +118,14 @@ func (r *Reader) readKinds(ctx context.Context, kinds []string, base *candidateP
 	var loaded []facts.Envelope
 	totalPages := 0
 	for _, kind := range kinds {
-		p := pager{queryer: queryer, query: activeQuery(kind), limit: r.env.PageSize, label: "list active facts by kind"}
+		p := pager{
+			queryer:    queryer,
+			query:      activeQuery(kind),
+			limit:      r.env.PageSize,
+			maxRows:    r.env.MaxRows - len(loaded),
+			totalLimit: r.env.MaxRows,
+			label:      "list active facts by kind",
+		}
 		if base != nil {
 			p.query, p.extra, p.label = baseQuery(kind), []any{base.scopes, base.generations}, "list delta base facts by kind"
 		}
@@ -128,6 +142,26 @@ func (r *Reader) readKinds(ctx context.Context, kinds []string, base *candidateP
 		loaded = append(loaded, rows...)
 	}
 	return loaded, totalPages, nil
+}
+
+// recordRowLimitExceeded emits a span event and structured WARN when err wraps
+// *RowLimitExceededError, and returns err unchanged.
+func (r *Reader) recordRowLimitExceeded(ctx context.Context, err error) error {
+	var limitErr *RowLimitExceededError
+	if !errors.As(err, &limitErr) {
+		return err
+	}
+	trace.SpanFromContext(ctx).AddEvent("fact_reader.row_limit_exceeded", trace.WithAttributes(
+		attribute.String("read", limitErr.Read),
+		attribute.Int("row_limit", limitErr.Limit),
+	))
+	if r.env.Logger != nil {
+		r.env.Logger.WarnContext(ctx, "fact reader row limit exceeded",
+			"read", limitErr.Read,
+			"row_limit", limitErr.Limit,
+		)
+	}
+	return err
 }
 
 // sortByKeyset orders rows by (fact_kind, scope_id, generation_id,

@@ -48,6 +48,10 @@ type Env struct {
 	Logger *slog.Logger
 	// PageSize bounds each keyset page; zero selects pgshared.ListFactsByKindPageSize.
 	PageSize int
+	// MaxRows bounds the total live rows materialized by one ListFactsByKind or
+	// ListActiveFactsByKinds call across all requested kinds and pages; zero
+	// selects DefaultMaxRows.
+	MaxRows int
 }
 
 // Reader implements FactReader over Postgres.
@@ -63,6 +67,9 @@ var _ FactReader = (*Reader)(nil)
 func New(env Env) *Reader {
 	if env.PageSize <= 0 {
 		env.PageSize = pgshared.ListFactsByKindPageSize
+	}
+	if env.MaxRows <= 0 {
+		env.MaxRows = DefaultMaxRows
 	}
 	return &Reader{env: env}
 }

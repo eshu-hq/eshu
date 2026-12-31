@@ -19,6 +19,10 @@ type pager struct {
 	queryer db.Queryer
 	query   string
 	limit   int
+	// maxRows bounds how many rows this drain call may load before failing
+	// closed; totalLimit is the caller's Env.MaxRows reported in the error.
+	maxRows    int
+	totalLimit int
 	// extra binds after the page limit (the delta-base generation ids).
 	extra []any
 	label string
@@ -26,33 +30,39 @@ type pager struct {
 
 // drain reads pages starting from the first page's bind values. next maps the
 // last row of a full page to the bind values of the following page. A page
-// shorter than the limit is the last one. It returns the rows and page count.
+// shorter than the requested limit is the last one. Reading more than
+// p.maxRows fails closed with *RowLimitExceededError.
 func (p pager) drain(ctx context.Context, first []any, next func(facts.Envelope) []any) ([]facts.Envelope, int, error) {
 	var loaded []facts.Envelope
 	args := first
 	pages := 0
 	for {
-		page, err := p.page(ctx, args)
+		remaining := p.maxRows - len(loaded)
+		pageLimit := min(p.limit, remaining+1)
+		page, err := p.page(ctx, args, pageLimit)
 		if err != nil {
 			return nil, pages, err
 		}
 		pages++
+		if len(page) > remaining {
+			return nil, pages, &RowLimitExceededError{Read: p.label, Limit: p.totalLimit}
+		}
 		loaded = append(loaded, page...)
-		if len(page) < p.limit {
+		if len(page) < pageLimit {
 			return loaded, pages, nil
 		}
 		args = next(page[len(page)-1])
 	}
 }
 
-func (p pager) page(ctx context.Context, args []any) ([]facts.Envelope, error) {
-	bound := slices.Concat([]any{overlay.QueryExecMode}, args, []any{p.limit}, p.extra)
+func (p pager) page(ctx context.Context, args []any, limit int) ([]facts.Envelope, error) {
+	bound := slices.Concat([]any{overlay.QueryExecMode}, args, []any{limit}, p.extra)
 	rows, err := p.queryer.QueryContext(ctx, p.query, bound...)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", p.label, err)
 	}
 	defer func() { _ = rows.Close() }()
-	page := make([]facts.Envelope, 0, p.limit)
+	page := make([]facts.Envelope, 0, limit)
 	for rows.Next() {
 		envelope, scanErr := backfill.ScanFactEnvelope(rows)
 		if scanErr != nil {

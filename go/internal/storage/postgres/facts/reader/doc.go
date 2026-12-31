@@ -6,10 +6,10 @@
 // FactReader serves two reads from one partitioned partial index,
 // fact_records_active_fact_kind_idx (domain_family, fact_kind, scope_id,
 // generation_id, observed_at, fact_id) WHERE is_tombstone = FALSE (migrations
-// 008-017). Leading with the partition key domain_family eliminates the
-// per-row domain_family residual filter and prevents legacy queries without
-// a domain_family predicate from picking this index over partial expression
-// indexes when statistics are stale:
+// 008-017). Leading with the partition key domain_family matches the baked-in
+// partition-pruning literal and prevents legacy queries without a domain_family
+// predicate from picking this index over narrower partial expression indexes
+// when statistics are stale:
 //
 //   - ListFactsByKind reads one scope generation, the same-scope shape.
 //   - ListActiveFactsByKinds reads the active generation of every scope,
@@ -35,6 +35,11 @@
 // *DeltaBaseRefusedError; the reader never returns a scope's delta rows alone.
 // Every delta-active target that needs a base is verified even when the
 // requested kinds have zero live rows in that scope.
+//
+// Every read is bounded by Env.MaxRows (default DefaultMaxRows, 100,000 rows)
+// across all requested kinds and keyset pages, failing closed with
+// *RowLimitExceededError rather than materializing an unbounded corpus in
+// memory.
 //
 // The package is a storage leaf: it imports Postgres leaf helpers, the
 // overlay leaf, facts, and telemetry, never the storage/postgres root or an
