@@ -18,10 +18,64 @@ FROM ingestion_scopes
 GROUP BY status
 ORDER BY status
 `
+	// generationCountsQuery counts scope_generations by status while excluding
+	// superseded failed generations and >7d abandoned never-activated failed
+	// generations on vulnerability_intelligence or non-selected repository
+	// scopes with no live work (#13681). $1 is asOf.
 	generationCountsQuery = `
-SELECT status, COUNT(*) AS count
-FROM scope_generations
-GROUP BY status
+WITH failed_generations AS MATERIALIZED (
+  SELECT scope_id, generation_id, ingested_at, activated_at
+  FROM scope_generations
+  WHERE status = 'failed'
+)
+SELECT status, count
+FROM (
+  SELECT status, COUNT(*) AS count
+  FROM scope_generations
+  WHERE status <> 'failed'
+  GROUP BY status
+  UNION ALL
+  SELECT 'failed'::text AS status, COUNT(*) AS count
+  FROM failed_generations AS sg
+  JOIN LATERAL (
+    SELECT scope_id, scope_kind, active_generation_id
+    FROM ingestion_scopes
+    WHERE scope_id = sg.scope_id
+    LIMIT 1
+  ) AS s ON TRUE
+  LEFT JOIN scope_generations AS active_gen
+    ON active_gen.scope_id = s.scope_id
+   AND active_gen.generation_id = s.active_generation_id
+  WHERE NOT (
+      (
+        active_gen.generation_id IS NOT NULL
+        AND sg.generation_id <> s.active_generation_id
+        AND (
+          sg.ingested_at < active_gen.ingested_at
+          OR (sg.ingested_at = active_gen.ingested_at AND sg.generation_id < active_gen.generation_id)
+        )
+      )
+      OR (
+        s.active_generation_id IS NULL
+        AND sg.activated_at IS NULL
+        AND sg.ingested_at < $1::timestamptz - INTERVAL '7 days'
+        AND (
+          s.scope_kind = 'vulnerability_intelligence'
+          OR (
+            s.scope_kind = 'repository'
+            AND EXISTS (SELECT 1 FROM repository_selection_observations AS sel WHERE sel.scope_id = s.scope_id AND sel.state <> 'selected')
+            AND NOT EXISTS (SELECT 1 FROM repository_selection_observations AS sel WHERE sel.scope_id = s.scope_id AND sel.state = 'selected')
+          )
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM fact_work_items AS live
+          WHERE live.generation_id = sg.generation_id
+            AND live.status IN ('pending', 'claimed', 'running', 'retrying')
+        )
+      )
+    )
+  HAVING COUNT(*) > 0
+) AS generation_counts
 ORDER BY status
 `
 	// repositorySelectionCountsQuery aggregates the live repository
@@ -411,6 +465,7 @@ const ActiveWorkSummaryScopeStateCTEs = `active_work_stale_candidate_scopes AS M
 ),
 active_fact_work_items_scope_state AS MATERIALIZED (
   SELECT scope.scope_id,
+         scope.scope_kind,
          scope.active_generation_id,
          active_generation.generation_id AS present_active_generation_id,
          active_generation.ingested_at AS active_ingested_at

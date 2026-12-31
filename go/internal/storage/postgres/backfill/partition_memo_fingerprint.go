@@ -7,8 +7,22 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"sort"
+	"strconv"
 	"strings"
 )
+
+// RelationshipDiscoveryLogicVersion is the version of the cross-repo
+// relationship discovery logic (relationships.DiscoverEvidence) baked into
+// DeferredCatalogFingerprint. Bump it whenever discovery/matching semantics
+// change so existing deferred_backfill_partition_memo rows invalidate and
+// unchanged repository partitions re-evaluate under the updated rules instead
+// of retaining stale edges.
+//
+// Version history:
+//   - 1: initial catalog-only partition memo fingerprint (#3624, #5483).
+//   - 2: reject unresolved Terraform interpolation module sources and tighten
+//     local-path bare-token matching against short/generic tokens (#13678).
+const RelationshipDiscoveryLogicVersion = 2
 
 // DeferredCatalogFingerprint is a stable digest over the shared catalog-derived
 // $1/$2 query parameters (BuildDeferredScopedFactQueryParams) that every
@@ -41,6 +55,10 @@ import (
 // requirement for comparing a freshly computed fingerprint against one
 // persisted by an earlier pass).
 func DeferredCatalogFingerprint(params DeferredScopedFactQueryParams) string {
+	return deferredCatalogFingerprintWithVersion(params, RelationshipDiscoveryLogicVersion)
+}
+
+func deferredCatalogFingerprintWithVersion(params DeferredScopedFactQueryParams, logicVersion int) string {
 	nonRepoIDLike := append([]string(nil), []string(params.NonRepoIDLike)...)
 	repoIDValues := append([]string(nil), []string(params.RepoIDValues)...)
 	remoteURLs := append([]string(nil), []string(params.remoteURLs)...)
@@ -49,6 +67,11 @@ func DeferredCatalogFingerprint(params DeferredScopedFactQueryParams) string {
 	sort.Strings(remoteURLs)
 
 	var builder strings.Builder
+	if logicVersion > 1 {
+		builder.WriteString("DiscoveryLogicVersion:")
+		builder.WriteString(strconv.Itoa(logicVersion))
+		builder.WriteByte('\x00')
+	}
 	builder.WriteString("NonRepoIDLike:")
 	for _, term := range nonRepoIDLike {
 		builder.WriteString(term)

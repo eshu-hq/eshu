@@ -47,6 +47,44 @@ const ActiveFactWorkItemsScopeJoinWhere = `
     )
   )`
 
+// AbandonedHistoricalFailedWorkItemsPredicateSQL identifies unleased terminal
+// failed/dead-letter reducer or projector rows on never-activated failed
+// generations older than the 7-day failed-generation retention window whose
+// owning scope has no active generation, has no live work in progress, and is
+// either a one-shot vulnerability_intelligence scope or a repository scope no
+// longer selected upstream (#13681). Callers bind $1 as asOf (timestamptz) and
+// negate it inside AND NOT (...) alongside ActiveFactWorkItemsScopeJoinWhere.
+const AbandonedHistoricalFailedWorkItemsPredicateSQL = `work.stage IN ('reducer', 'projector')
+    AND work.status IN ('failed', 'dead_letter')
+    AND scope_state.active_generation_id IS NULL
+    AND stale_generation.status = 'failed'
+    AND stale_generation.activated_at IS NULL
+    AND stale_generation.ingested_at < $1::timestamptz - INTERVAL '7 days'
+    AND (
+      scope_state.scope_kind = 'vulnerability_intelligence'
+      OR (
+        scope_state.scope_kind = 'repository'
+        AND EXISTS (
+          SELECT 1
+          FROM repository_selection_observations AS sel
+          WHERE sel.scope_id = work.scope_id
+            AND sel.state <> 'selected'
+        )
+        AND NOT EXISTS (
+          SELECT 1
+          FROM repository_selection_observations AS sel
+          WHERE sel.scope_id = work.scope_id
+            AND sel.state = 'selected'
+        )
+      )
+    )
+    AND NOT EXISTS (
+      SELECT 1
+      FROM fact_work_items AS live
+      WHERE live.generation_id = work.generation_id
+        AND live.status IN ('pending', 'claimed', 'running', 'retrying')
+    )`
+
 // ActiveCollectorScopesCTE selects the active generation of every readiness
 // collector family. It is shared by the collector evidence summary writer in
 // the root package and the status store leaf's readiness read so the
@@ -117,6 +155,7 @@ func RetentionHashID(kind string, value string) string {
 // LIMIT 1 the planner flattened it into a full scan of scope_generations.
 const ActiveFactWorkItemsScopeStateCTE = `active_fact_work_items_scope_state AS MATERIALIZED (
   SELECT scope.scope_id,
+         scope.scope_kind,
          scope.active_generation_id,
          active_generation.generation_id AS present_active_generation_id,
          active_generation.ingested_at AS active_ingested_at

@@ -54,11 +54,10 @@ func claimPlaneGitInstance() workflowv1.CollectorInstance {
 
 func TestCoordinatorSummarySourceSHA256Unchanged(t *testing.T) {
 	t.Parallel()
-	// Pinned for the #13681 deactivated/stale pending workflow_work_items
-	// filter (previously 2caf4d87... before #13681): keep eshu-api's
-	// CoordinatorSummarySourceSHA256 in lockstep so both repos agree on the
-	// stored coordinator_snapshot definition.
-	const want = "882225cd12f85a64bca41efe24d8d48738bc0e3ae1ad0491f1c56128aa757a2d"
+	// Pinned for the #13681 deactivated/orphaned pending workflow_work_items
+	// filter (matching eshu-api's CoordinatorSummarySourceSHA256 so both repos
+	// agree on the stored coordinator_snapshot definition).
+	const want = "9780f04b0211a4dc471b7774286b1f7083eb8480f4ea3d182766f53b0310f8ea"
 	if got := CoordinatorSummarySourceSHA256(); got != want {
 		t.Fatalf("CoordinatorSummarySourceSHA256() = %q, want pinned %q", got, want)
 	}

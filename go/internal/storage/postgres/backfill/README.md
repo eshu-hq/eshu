@@ -121,7 +121,8 @@ reconciliation, plus the anchors scanner.
   until the scope regains content.
 - `BuildDeferredScopedFactQueryParams`, `DeferredScopedFactQueryParams`,
   `BuildDeferredRepoIDRegex`, `DeferredRepoIDReferenceKeys`,
-  `DeferredCatalogFingerprint`, `NewDeferredBackfillPartitionMemoStore`,
+  `DeferredCatalogFingerprint`, `RelationshipDiscoveryLogicVersion`,
+  `NewDeferredBackfillPartitionMemoStore`,
   `ApplyDeferredPartitionMemoGate`,
   `ListUnchangedPartitionsNeedingPublicationQuery` — query-arg derivation,
   memo gating, and the fan-in unchanged-partition check

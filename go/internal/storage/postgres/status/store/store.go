@@ -170,7 +170,7 @@ func (s StatusStore) ReadStatusSnapshotFiltered(
 		return statuspkg.RawSnapshot{}, err
 	}
 	q, done = s.read(ctx, statusReadGenerationCounts)
-	generationCounts, err := listNamedCounts(ctx, q, generationCountsQuery, "list generation counts")
+	generationCounts, err := listNamedCounts(ctx, q, generationCountsQuery, "list generation counts", asOf.UTC())
 	if err = done(err); err != nil {
 		return statuspkg.RawSnapshot{}, err
 	}
