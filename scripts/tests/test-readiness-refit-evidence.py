@@ -6,6 +6,8 @@ Run from the repository root: ``python3 scripts/tests/test-readiness-refit-evide
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import sys
 import tempfile
@@ -232,6 +234,36 @@ class ExcuseRegexCases(unittest.TestCase):
         elapsed = time.monotonic() - start
         self.assertEqual(names, frozenset())
         self.assertLess(elapsed, 5.0)
+
+    def test_poolcheck_accepts_allowed_events_and_rejects_pull_request(self) -> None:
+        """poolcheck honors provenance.ALLOWED_EVENTS and rejects pull_request."""
+        orig_r2 = driver.r2
+        try:
+            driver.r2 = SimpleNamespace(
+                provenance=SimpleNamespace(ALLOWED_EVENTS=provenance.ALLOWED_EVENTS),
+                _parse_shard=lambda log, number, total, excused=frozenset(), excused_packages=frozenset(): (
+                    ["p|t1"], [], (("ubuntu-24.04",), "20261129.29.1"), [frozenset({"p|t1"})]),
+            )
+            with tempfile.TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                for event, want_rc in (("push", 0), ("schedule", 0), ("workflow_dispatch", 0), ("pull_request", 1)):
+                    run_dir = base / f"1000{want_rc}{len(event)}"
+                    run_dir.mkdir(exist_ok=True)
+                    (run_dir / "jobs.json").write_text(json.dumps({
+                        "jobs": [{"name": "live-postgres-readiness (postgres18) shard (1/1)",
+                                  "head_sha": "a" * 40, "conclusion": "success"}]
+                    }))
+                    (run_dir / "run.json").write_text(json.dumps({
+                        "head_sha": "a" * 40, "head_branch": "main", "event": event,
+                        "conclusion": "success", "run_attempt": 1,
+                    }))
+                    (run_dir / "shard1.log").write_text("")
+                    buf = io.StringIO()
+                    with contextlib.redirect_stdout(buf):
+                        rc = driver.cmd_poolcheck(SimpleNamespace(runs=[run_dir]))
+                    self.assertEqual(rc, want_rc, f"event={event} out={buf.getvalue()}")
+        finally:
+            driver.r2 = orig_r2
 
 
 if __name__ == "__main__":

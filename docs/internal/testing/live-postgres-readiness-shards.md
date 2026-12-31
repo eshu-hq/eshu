@@ -321,7 +321,7 @@ when a shard job runs near its cap, or on a regular schedule. Either trigger
 shape is acceptable; the choice is the reviewer's call on the refit PR.
 
 **Provisional prices (#12081):** the 16 v2 `test_seconds` entries #12132 changed are single-sample maxima from runs 46600241841, 46895967757, 47314204300, 47348046148, 47348955816, 47373176081, 47395549964, 47401448435.
-None is a successful `main` push run, so no refit pools them. Until a refit pools four or more successful warm-era `main` push runs that all contain #12017, restore any of the 16 that it lowers or drops to the default.
+None is a successful `main` workflow run, so no refit pools them. Until a refit pools four or more successful warm-era `main` workflow runs (`push`, `schedule`, or `workflow_dispatch`) that all contain #12017, restore any of the 16 that it lowers or drops to the default.
 
 ### Pooled refit (four or more runs)
 
@@ -377,9 +377,10 @@ recorded in `ci-go-build-cache.md` (#9598).
 
 A pooled refit PR must meet these gates:
 
-- Declare the pool before the fit: every green `main` push run of
-  `postgres-and-concurrency.yml` in one cache era with one runner profile, at
-  any inventory, six- or eight-shard, in run-ID order. The minimum is
+- Declare the pool before the fit: every green `main` workflow run (`push`,
+  `schedule`, or `workflow_dispatch`) of `postgres-and-concurrency.yml` in one
+  cache era with one runner profile, at any inventory, six- or eight-shard, in
+  run-ID order. The minimum is
   4 runs, there is no maximum, and no run is skipped for its outcome. If the
   pool fails the cold fit, do not re-select runs; take the failure to the
   issue.

@@ -140,6 +140,7 @@ class EventProofTest(unittest.TestCase):
         def job(job_id: str, steps: str) -> str:
             return (
                 f"  {job_id}:\n"
+                f"{MODULE.EXPECTED_OWNER_IF}\n"
                 "    name: gate\n"
                 "    runs-on: ubuntu-24.04\n"
                 "    timeout-minutes: 45\n"
@@ -479,8 +480,13 @@ class CgoEnvAllowlistTest(unittest.TestCase):
             "|| github.event_name == 'workflow_dispatch' }}"
         )
         self.assertIn(MODULE.EXPECTED_OWNER_IF, text)
-        with self.assertRaisesRegex(ValueError, "inactive or non-fail-closed contention owner job"):
-            MODULE.workflow_steps(text.replace(MODULE.EXPECTED_OWNER_IF, unscoped, 1))
+        for label, mutated in (
+            ("unscoped dispatch", text.replace(MODULE.EXPECTED_OWNER_IF, unscoped, 1)),
+            ("deleted if line", text.replace(MODULE.EXPECTED_OWNER_IF + "\n", "", 1)),
+        ):
+            with self.subTest(label=label):
+                with self.assertRaisesRegex(ValueError, "inactive or non-fail-closed contention owner job"):
+                    MODULE.workflow_steps(mutated)
 
 
 if __name__ == "__main__":
