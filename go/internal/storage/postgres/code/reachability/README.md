@@ -26,7 +26,6 @@ the parent `postgres` package: it defines `testSuffix`,
 `openUpgradeBackfillLiveDB`, and `registerUpgradeBackfillCleanup`, and
 `testSuffix` is also used by unrelated root live tests
 (`recovery_refinalize_*`, `reducer_queue_workload_replay_live_test.go`,
-`repo_dependency_acceptance_gate_expiry_test.go`,
 `recovery_claim_token_fence_live_test.go`). This package's own external live
 test (`store_route_liveness_live_test.go`, package `reachabilitystore_test`,
 with the route-liveness and loader-gate proofs) keeps its own

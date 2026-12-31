@@ -34,7 +34,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
-	factoverlay "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/overlay"
 	factstreaming "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/streaming"
 	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion/activation"
@@ -720,6 +719,19 @@ func fullReconcileStatesEqual(got, want scope.FullReconcileState) bool {
 	return slices.Equal(got.ActiveStreamDroppedPaths, want.ActiveStreamDroppedPaths)
 }
 
+const (
+	MaxDeltaChainDepth           = deltachain.MaxDepth
+	deltaUnionTargetQuery        = deltachain.TargetQuery
+	deltaUnionBaseQuery          = deltachain.BaseQuery
+	deltaUnionBasePrunedQuery    = deltachain.BasePrunedQuery
+	deltaReadReasonBaseMissing   = deltachain.ReasonBaseMissing
+	deltaReadReasonScopeMismatch = deltachain.ReasonScopeMismatch
+)
+
+type (
+	deltaUnionCommits = deltachain.Commits
+)
+
 var (
 	securityAlertReconciliationKeyRows         = factkeys.SecurityAlertReconciliationKeyRows
 	refreshSecurityAlertReconciliationKeys     = factkeys.RefreshSecurityAlertReconciliationKeys
@@ -740,42 +752,6 @@ var (
 	refreshRelationshipReferenceCandidateKeys  = factkeys.RefreshRelationshipReferenceCandidateKeys
 	guardedFactValuesFor                       = factstreaming.GuardedFactValuesFor
 )
-
-func (s FactStore) resolveDeltaBaseAtCommit(ctx context.Context, scopeID, generationID string, commits deltachain.Commits) (string, error) {
-	resolved, err := s.resolveDeltaBases(ctx, []deltaBaseRequest{{ScopeID: scopeID, GenerationID: generationID, Commits: commits}})
-	if err != nil {
-		return "", err
-	}
-	resolution := resolved[scopeID]
-	if resolution.Refused != nil {
-		return "", resolution.Refused
-	}
-	return resolution.BaseID, nil
-}
-
-func (s FactStore) resolveDeltaBases(ctx context.Context, requests []deltaBaseRequest) (map[string]deltaBaseResolution, error) {
-	overlayReqs := make([]factoverlay.LegacyBaseRequest, len(requests))
-	for i, request := range requests {
-		overlayReqs[i] = factoverlay.LegacyBaseRequest{
-			ScopeID:      request.ScopeID,
-			GenerationID: request.GenerationID,
-			Commits:      request.Commits,
-		}
-	}
-	resolved, err := factoverlay.ResolveLegacyBases(ctx, s.overlayEnv(), overlayReqs)
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]deltaBaseResolution, len(resolved))
-	for scopeID, resolution := range resolved {
-		out[scopeID] = deltaBaseResolution{
-			BaseID:   resolution.BaseID,
-			Refused:  resolution.Refused,
-			ProbeErr: resolution.ProbeErr,
-		}
-	}
-	return out, nil
-}
 
 func (s FactStore) countGuardFacts(ctx context.Context, scopeID, generationID string) (pgshared.GuardFactCounts, bool, error) {
 	return pgshared.CountGuardFacts(ctx, s.database, s.logger, scopeID, generationID)

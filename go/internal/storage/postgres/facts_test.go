@@ -535,3 +535,107 @@ func TestUpsertFactBatchWrapsExecError(t *testing.T) {
 		t.Fatalf("upsertFacts() error = %q, want batch context", err.Error())
 	}
 }
+
+func TestFactStoreLoadProjectionFactsFullUnionAndFastPathPriorCheck(t *testing.T) {
+	t.Parallel()
+
+	observed := time.Date(2026, time.October, 10, 8, 0, 0, 0, time.UTC)
+	factRow := func(factID, gen, kind, key, payload string) []any {
+		return []any{
+			factID, "scope-1", gen, kind, key, "1.0.0", "git", int64(0), "observed",
+			"git", "fact-key", "file:///repo/path", "record-1", observed, false, []byte(payload),
+		}
+	}
+	deltaRows := [][]any{
+		factRow("delta-repo", "gen-delta-1", "repository", "repository:repo-1",
+			`{"repo_id":"repo-1","local_path":"/repos/alpha","delta_generation":true,"delta_incremental":true,"delta_relative_paths":["keep.go"],"delta_deleted_relative_paths":[]}`),
+		factRow("delta-keep", "gen-delta-1", "file", "file:repo-1:keep.go",
+			`{"repo_id":"repo-1","relative_path":"keep.go"}`),
+	}
+	baseRows := [][]any{
+		factRow("base-repo", "gen-base-1", "repository", "repository:repo-1",
+			`{"repo_id":"repo-1","local_path":"/repos/alpha"}`),
+		factRow("base-other", "gen-base-1", "file", "file:repo-1:other.go",
+			`{"repo_id":"repo-1","relative_path":"other.go"}`),
+	}
+	work := projector.ScopeGenerationWork{
+		Scope: scope.IngestionScope{ScopeID: "scope-1"},
+		Generation: scope.ScopeGeneration{
+			ScopeID:      "scope-1",
+			GenerationID: "gen-delta-1",
+			Status:       scope.GenerationStatusPending,
+			IsDelta:      true,
+		},
+	}
+
+	t.Run("full_union_bypasses_fast_path_for_pending_delta", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{
+			queryResponses: []queueFakeRows{
+				{},
+				{rows: deltaRows},
+				{rows: [][]any{{true, "commit-base", "commit-base", true, "pending", "gen-base-1"}}},
+				{rows: [][]any{
+					{"gen-base-1", false, "active", "commit-base"},
+					{"gen-delta-1", true, "pending", "commit-new"},
+				}},
+				{},
+				{rows: baseRows},
+			},
+		}
+		loaded, err := NewFactStore(db).LoadProjectionFactsFullUnion(context.Background(), work)
+		if err != nil {
+			t.Fatalf("LoadProjectionFactsFullUnion() error = %v, want nil", err)
+		}
+		if loaded.FastPath {
+			t.Fatal("LoadProjectionFactsFullUnion() returned FastPath=true, want full union")
+		}
+		if loaded.UnionBaseGenerationID != "gen-base-1" || len(loaded.Facts) != 3 {
+			t.Fatalf("loaded = (base=%q, len=%d), want (gen-base-1, 3)", loaded.UnionBaseGenerationID, len(loaded.Facts))
+		}
+	})
+
+	t.Run("fast_path_fails_closed_when_prior_facts_drained", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{
+			queryResponses: []queueFakeRows{
+				{},
+				{rows: deltaRows},
+				{rows: [][]any{{true, "commit-base", "commit-base", true, "pending", "gen-base-1"}}},
+				{rows: [][]any{
+					{"gen-base-1", false, "active", "commit-base"},
+					{"gen-delta-1", true, "pending", "commit-new"},
+				}},
+				{rows: nil},
+			},
+		}
+		_, err := NewFactStore(db).LoadProjectionFacts(context.Background(), work)
+		var missing *projector.DeltaBaseMissingError
+		if !errors.As(err, &missing) {
+			t.Fatalf("LoadProjectionFacts(drained prior) err = %v, want *projector.DeltaBaseMissingError", err)
+		}
+	})
+
+	t.Run("fast_path_succeeds_when_prior_facts_present", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{
+			queryResponses: []queueFakeRows{
+				{},
+				{rows: deltaRows},
+				{rows: [][]any{{true, "commit-base", "commit-base", true, "pending", "gen-base-1"}}},
+				{rows: [][]any{
+					{"gen-base-1", false, "active", "commit-base"},
+					{"gen-delta-1", true, "pending", "commit-new"},
+				}},
+				{rows: [][]any{{"gen-base-1"}}},
+			},
+		}
+		loaded, err := NewFactStore(db).LoadProjectionFacts(context.Background(), work)
+		if err != nil {
+			t.Fatalf("LoadProjectionFacts(present prior) err = %v, want nil", err)
+		}
+		if !loaded.FastPath || len(loaded.Facts) != 2 {
+			t.Fatalf("loaded = (FastPath=%v, len=%d), want (true, 2)", loaded.FastPath, len(loaded.Facts))
+		}
+	})
+}

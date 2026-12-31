@@ -2704,7 +2704,7 @@ type Instruments struct {
 	// /api/v0/repositories/{id}/freshness (#5143: per-repo commit receipt
 	// and build-completeness verdict).
 	//
-	// Owned by postgres.RepositoryFreshnessStore. Nil-tolerant so the store
+	// Owned by freshness.RepositoryFreshnessStore. Nil-tolerant so the store
 	// stays operable when telemetry is not wired.
 	RepositoryFreshnessQueryErrors metric.Int64Counter
 
@@ -2730,7 +2730,7 @@ type Instruments struct {
 	// RepositoryFreshnessQueryDuration measures the bounded
 	// repository-freshness Postgres composite read duration in seconds for
 	// GET /api/v0/repositories/{id}/freshness (#5143). Owned by
-	// postgres.RepositoryFreshnessStore; nil-tolerant.
+	// freshness.RepositoryFreshnessStore; nil-tolerant.
 	RepositoryFreshnessQueryDuration       metric.Float64Histogram
 	PackageRegistryObserveDuration         metric.Float64Histogram
 	PackageRegistryGenerationLag           metric.Float64Histogram

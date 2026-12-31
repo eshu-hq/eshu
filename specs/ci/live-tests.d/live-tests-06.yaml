@@ -423,7 +423,12 @@ tests:
     tag: ~
     class: scheduled
     reason: "#8659 retirement purge scale measurement live proof, untagged and gated by the ESHU_POSTGRES_DSN env Skip; not yet run against a live backend in this lane — promote to blocking with measured timing evidence"
-  - file: go/internal/storage/postgres/repository_freshness_resolve_plan_live_test.go
+  - file: go/internal/storage/postgres/freshness/acceptance_gate_expiry_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "Verified daily PostgreSQL readiness proof for RepoDependencyAcceptanceUnitGate lease expiry under lock wait and RUNS_ON causal fence composition"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/freshness/resolve_plan_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"

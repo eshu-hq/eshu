@@ -32,6 +32,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/s3/logging"
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/security/group"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/registry"
 	reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
@@ -45,7 +46,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/valueflow"
 	collectorstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/collector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 	pgsearch "github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/serviceevidence"
@@ -92,6 +95,29 @@ func TestBuildDefaultHandlersWiresValueFlowCodeCallAndLedgerStores(t *testing.T)
 	}
 	if _, ok := handlers.ProjectedSourceLedger.(valueflow.ProjectedSourceEdgeStore); !ok {
 		t.Fatalf("ProjectedSourceLedger = %T, want valueflow.ProjectedSourceEdgeStore", handlers.ProjectedSourceLedger)
+	}
+	workloadLoader, ok := handlers.WorkloadProjectionInputLoader.(reducercorr.CorrelatedWorkloadProjectionInputLoader)
+	if !ok {
+		t.Fatalf("WorkloadProjectionInputLoader = %T, want reducercorr.CorrelatedWorkloadProjectionInputLoader", handlers.WorkloadProjectionInputLoader)
+	}
+	if _, ok := workloadLoader.ScopeResolver.(freshness.RepoScopeResolver); !ok {
+		t.Fatalf("WorkloadProjectionInputLoader.ScopeResolver = %T, want freshness.RepoScopeResolver", workloadLoader.ScopeResolver)
+	}
+	runner := newRepoDependencyProjectionRunner(
+		intentsstore.NewSharedIntentStore(db),
+		db,
+		nil,
+		reducerqueue.ReducerQueue{},
+		nil,
+		nil,
+		nil,
+		dependency.RepoDependencyProjectionRunnerConfig{},
+		nil,
+		nil,
+		nil,
+	)
+	if _, ok := runner.AcceptanceUnitGate.(*freshness.RepoDependencyAcceptanceUnitGate); !ok {
+		t.Fatalf("runner.AcceptanceUnitGate = %T, want *freshness.RepoDependencyAcceptanceUnitGate", runner.AcceptanceUnitGate)
 	}
 }
 

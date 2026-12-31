@@ -23,12 +23,46 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
 	"os"
 	"testing"
 	"time"
 
+	_ "github.com/jackc/pgx/v5/stdlib"
+
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
+
+func openIngestionScopeSourceKeyTestSchema(t *testing.T, ctx context.Context, dsn string) *sql.DB {
+	t.Helper()
+	schemaName := fmt.Sprintf("ingestion_scope_key_%d", time.Now().UnixNano())
+	database, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("open postgres: %v", err)
+	}
+	database.SetMaxOpenConns(1)
+	database.SetMaxIdleConns(1)
+	t.Cleanup(func() { _ = database.Close() })
+	if err := database.PingContext(ctx); err != nil {
+		t.Fatalf("PingContext() error = %v, want nil", err)
+	}
+	if _, err := database.ExecContext(ctx, "CREATE SCHEMA "+schemaName); err != nil {
+		t.Fatalf("create schema: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = database.ExecContext(context.Background(), "DROP SCHEMA "+schemaName+" CASCADE")
+	})
+	if _, err := database.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
+		t.Fatalf("set search_path: %v", err)
+	}
+	for _, stmt := range baselineStatementsForTest() {
+		if _, err := database.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("apply baseline schema: %v", err)
+		}
+	}
+	return database
+}
 
 // TestIngestionScopeSourceKeyMatchesCatalogIDExprLiveDB upserts a
 // repository-kind scope through the real production write path
@@ -44,7 +78,7 @@ func TestIngestionScopeSourceKeyMatchesCatalogIDExprLiveDB(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	db := openRepositoryFreshnessDBIntegrationSchema(t, ctx, dsn)
+	db := openIngestionScopeSourceKeyTestSchema(t, ctx, dsn)
 
 	now := time.Date(2026, time.July, 13, 9, 0, 0, 0, time.UTC)
 	const repoID = "r_5192_live_proof"

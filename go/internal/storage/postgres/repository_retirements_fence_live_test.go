@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness"
 	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 )
 
@@ -233,7 +234,7 @@ func TestReadRepositoryFreshnessReadsTombstoneFirst(t *testing.T) {
 	t.Parallel()
 
 	queryer := &tombstoneOnlyQueryer{}
-	store := NewRepositoryFreshnessStore(queryer)
+	store := freshness.NewRepositoryFreshnessStore(queryer)
 	snapshot, err := store.ReadRepositoryFreshness(context.Background(), "PARTITION:tombstoned")
 	if err != nil {
 		t.Fatalf("ReadRepositoryFreshness: %v", err)

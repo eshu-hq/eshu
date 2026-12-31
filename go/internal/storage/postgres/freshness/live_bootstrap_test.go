@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package freshness
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"slices"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
+)
+
+type liveBootstrapTestRows struct {
+	schema string
+	read   bool
+}
+
+func (r *liveBootstrapTestRows) Next() bool {
+	if r.read {
+		return false
+	}
+	r.read = true
+	return true
+}
+
+func (r *liveBootstrapTestRows) Scan(dest ...any) error {
+	if len(dest) != 1 {
+		return fmt.Errorf("unexpected scan arity %d", len(dest))
+	}
+	p, ok := dest[0].(*string)
+	if !ok {
+		return fmt.Errorf("unexpected scan dest %T", dest[0])
+	}
+	*p = r.schema
+	return nil
+}
+
+func (r *liveBootstrapTestRows) Err() error   { return nil }
+func (r *liveBootstrapTestRows) Close() error { return nil }
+
+type liveBootstrapTestExec struct {
+	schema   string
+	queryErr error
+	queries  []string
+	executed []string
+}
+
+func (e *liveBootstrapTestExec) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+	e.queries = append(e.queries, query)
+	if e.queryErr != nil {
+		return nil, e.queryErr
+	}
+	return &liveBootstrapTestRows{schema: e.schema}, nil
+}
+
+func (e *liveBootstrapTestExec) ExecContext(_ context.Context, query string, _ ...any) (sql.Result, error) {
+	e.executed = append(e.executed, query)
+	return nil, nil
+}
+
+func TestApplyLiveBootstrapPublicOnlySelection(t *testing.T) {
+	t.Parallel()
+
+	defs := migrations.BootstrapDefinitions()
+	var baselineSQL, publicOnlySQL string
+	nonPublicCount := 0
+	for _, def := range defs {
+		switch def.Path {
+		case migrations.BaselinePath:
+			baselineSQL = def.SQL
+		case migrations.BaselinePublicOnlyPath:
+			if !def.PublicOnly {
+				t.Fatalf("expected %s to have PublicOnly=true", def.Path)
+			}
+			publicOnlySQL = def.SQL
+		}
+		if !def.PublicOnly {
+			nonPublicCount++
+		}
+	}
+	if baselineSQL == "" || publicOnlySQL == "" {
+		t.Fatalf("expected both %s and %s in BootstrapDefinitions", migrations.BaselinePath, migrations.BaselinePublicOnlyPath)
+	}
+
+	t.Run("public_schema_applies_public_only_definitions", func(t *testing.T) {
+		t.Parallel()
+		exec := &liveBootstrapTestExec{schema: "public"}
+		if err := applyLiveBootstrapWith(context.Background(), exec); err != nil {
+			t.Fatalf("applyLiveBootstrapWith(public): %v", err)
+		}
+		if len(exec.queries) != 1 || exec.queries[0] != `SELECT current_schema()` {
+			t.Fatalf("queries = %v, want [SELECT current_schema()]", exec.queries)
+		}
+		if len(exec.executed) != len(defs) {
+			t.Fatalf("executed %d definitions, want %d (including public-only)", len(exec.executed), len(defs))
+		}
+		if !slices.Contains(exec.executed, baselineSQL) {
+			t.Fatalf("missing %s SQL in public bootstrap", migrations.BaselinePath)
+		}
+		if !slices.Contains(exec.executed, publicOnlySQL) {
+			t.Fatalf("missing %s SQL in public bootstrap", migrations.BaselinePublicOnlyPath)
+		}
+	})
+
+	t.Run("isolated_schema_skips_public_only_definitions", func(t *testing.T) {
+		t.Parallel()
+		exec := &liveBootstrapTestExec{schema: "isolated_test_schema"}
+		if err := applyLiveBootstrapWith(context.Background(), exec); err != nil {
+			t.Fatalf("applyLiveBootstrapWith(isolated): %v", err)
+		}
+		if len(exec.queries) != 1 || exec.queries[0] != `SELECT current_schema()` {
+			t.Fatalf("queries = %v, want [SELECT current_schema()]", exec.queries)
+		}
+		if len(exec.executed) != nonPublicCount {
+			t.Fatalf("executed %d definitions, want %d (excluding public-only)", len(exec.executed), nonPublicCount)
+		}
+		if !slices.Contains(exec.executed, baselineSQL) {
+			t.Fatalf("missing %s SQL in isolated bootstrap", migrations.BaselinePath)
+		}
+		if slices.Contains(exec.executed, publicOnlySQL) {
+			t.Fatalf("unexpected %s SQL in isolated bootstrap", migrations.BaselinePublicOnlyPath)
+		}
+	})
+
+	t.Run("schema_query_error_aborts_before_exec", func(t *testing.T) {
+		t.Parallel()
+		wantErr := errors.New("schema probe failed")
+		exec := &liveBootstrapTestExec{queryErr: wantErr}
+		err := applyLiveBootstrapWith(context.Background(), exec)
+		if !errors.Is(err, wantErr) {
+			t.Fatalf("applyLiveBootstrapWith(error) = %v, want %v", err, wantErr)
+		}
+		if len(exec.executed) != 0 {
+			t.Fatalf("executed %d statements after schema probe failure, want 0", len(exec.executed))
+		}
+	})
+}

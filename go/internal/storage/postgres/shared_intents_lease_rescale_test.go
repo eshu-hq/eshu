@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 )
 
@@ -221,7 +222,7 @@ func TestRepoDependencyAcceptanceUnitGateOrdersLeaseTakeoverAgainstPostgres(t *t
 	defer cleanup()
 	store := intents.NewSharedIntentStore(SQLDB{DB: database})
 	txDB := &txCapturingSQLDB{SQLDB: SQLDB{DB: database}}
-	gate := NewRepoDependencyAcceptanceUnitGate(txDB)
+	gate := freshness.NewRepoDependencyAcceptanceUnitGate(txDB)
 	const (
 		domain = "repo_dependency_gate_proof"
 		repoID = "repository:gate-proof"
@@ -322,7 +323,7 @@ func TestRepoDependencyAcceptanceUnitGateConnectionLossCannotTransferActiveShard
 	defer cleanup()
 	store := intents.NewSharedIntentStore(SQLDB{DB: database})
 	txDB := &txCapturingSQLDB{SQLDB: SQLDB{DB: database}}
-	gate := NewRepoDependencyAcceptanceUnitGate(txDB)
+	gate := freshness.NewRepoDependencyAcceptanceUnitGate(txDB)
 	const (
 		domain = "repo_dependency_gate_disconnect_proof"
 		repoID = "repository:gate-disconnect-proof"

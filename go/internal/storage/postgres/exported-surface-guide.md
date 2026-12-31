@@ -350,13 +350,10 @@ the concrete adapters stay here.
 
 **Relationships & Owned Packages**
 
-- `relationship.RelationshipStore` / `relationship.NewRelationshipStore`
-  (`go/internal/storage/postgres/relationship`) — relationship evidence facts
-  and backfill
-- `ownedpackage.Store` / `ownedpackage.NewStore`
-  (`go/internal/storage/postgres/ownedpackage`) — owned-package name resolution
-  and dependency-target iteration
-- `RepoScopeResolver` — resolves scope IDs from repository identifiers
+- `relationship.RelationshipStore` (`storage/postgres/relationship`) — relationship evidence facts and backfill.
+- `ownedpackage.Store` (`storage/postgres/ownedpackage`) — owned-package name resolution and dependency-target iteration.
+- `freshness.{RepoScopeResolver,RepositoryFreshnessStore,PageSelectionStore,RepoDependencyAcceptanceUnitGate}` (`storage/postgres/freshness`) — repository freshness, selection, scope resolution, and acceptance-unit fencing.
+- `deltaunion.CompletenessStore` (`storage/postgres/deltaunion`) — ACTIVE-side delta-union completeness reads and chain union helpers.
 
 **Workflow coordination**
 

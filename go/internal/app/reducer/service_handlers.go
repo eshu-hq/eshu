@@ -40,6 +40,7 @@ import (
 	pgcloudposture "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/valueflow"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness"
 	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	pgobs "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets"
@@ -108,7 +109,7 @@ func buildCoreDefaultHandlers(in defaultHandlersInput) registry.DefaultHandlers 
 		WorkloadProjectionInputLoader: reducercorr.CorrelatedWorkloadProjectionInputLoader{
 			FactLoader:                in.factStore,
 			ResolvedLoader:            in.relationshipStore,
-			ScopeResolver:             postgres.RepoScopeResolver{DB: in.database},
+			ScopeResolver:             freshness.RepoScopeResolver{DB: in.database},
 			ResolutionActiveLookup:    relationshipGenerationActive,
 			ResolutionsCompleteLookup: resolutionsComplete,
 			IncompleteScopesLookup:    incompleteScopes,
