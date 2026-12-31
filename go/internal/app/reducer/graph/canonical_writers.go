@@ -57,9 +57,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 	k8snodewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes"
 	k8stopology "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes/topology"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	pgcloudposture "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/taint"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/valueflow"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -274,8 +274,8 @@ func NewCanonicalWritersWithGates(exec sourcecypher.Executor, reader sourcecyphe
 // idempotent startup backfills that seed the projected-edge/-node ledgers from
 // existing graph state, so each ledger is a superset of the graph at deploy
 // time.
-func SeedProjectedSourceLedgers(database db.ExecQueryer, graphReader readport.GraphQuery) (postgres.ProjectedSourceEdgeStore, error) {
-	backfillStateMarker := postgres.NewCodeValueFlowBackfillStateStore(database)
+func SeedProjectedSourceLedgers(database db.ExecQueryer, graphReader readport.GraphQuery) (valueflow.ProjectedSourceEdgeStore, error) {
+	backfillStateMarker := valueflow.NewCodeValueFlowBackfillStateStore(database)
 	backfiller := taint.InterprocProjectedEdgeBackfiller{
 		Reader:      taint.InterprocProjectedEdgeBackfillReader{Graph: graphReader},
 		Ledger:      taintstore.NewCodeInterprocProjectedEdgeStore(database),
@@ -286,7 +286,7 @@ func SeedProjectedSourceLedgers(database db.ExecQueryer, graphReader readport.Gr
 		},
 	}
 	if err := backfiller.Run(context.Background()); err != nil {
-		return postgres.ProjectedSourceEdgeStore{}, fmt.Errorf("code interproc projected edge backfill: %w", err)
+		return valueflow.ProjectedSourceEdgeStore{}, fmt.Errorf("code interproc projected edge backfill: %w", err)
 	}
 	taintNodeBackfiller := taint.ProjectedNodeBackfiller{
 		Reader:      taint.ProjectedNodeBackfillReader{Graph: graphReader},
@@ -297,9 +297,9 @@ func SeedProjectedSourceLedgers(database db.ExecQueryer, graphReader readport.Gr
 		},
 	}
 	if err := taintNodeBackfiller.Run(context.Background()); err != nil {
-		return postgres.ProjectedSourceEdgeStore{}, fmt.Errorf("code taint evidence projected node backfill: %w", err)
+		return valueflow.ProjectedSourceEdgeStore{}, fmt.Errorf("code taint evidence projected node backfill: %w", err)
 	}
-	projectedSourceEdgeStore := postgres.NewProjectedSourceEdgeStore(database)
+	projectedSourceEdgeStore := valueflow.NewProjectedSourceEdgeStore(database)
 	projectedSourceEdgeBackfiller := cloud.ProjectedSourceEdgeBackfiller{
 		Reader:      cloud.ProjectedSourceEdgeBackfillReader{Graph: graphReader},
 		Ledger:      projectedSourceEdgeStore,
@@ -313,7 +313,7 @@ func SeedProjectedSourceLedgers(database db.ExecQueryer, graphReader readport.Gr
 		},
 	}
 	if err := projectedSourceEdgeBackfiller.Run(context.Background()); err != nil {
-		return postgres.ProjectedSourceEdgeStore{}, fmt.Errorf("projected source edge backfill: %w", err)
+		return valueflow.ProjectedSourceEdgeStore{}, fmt.Errorf("projected source edge backfill: %w", err)
 	}
 	return projectedSourceEdgeStore, nil
 }

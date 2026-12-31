@@ -134,11 +134,6 @@ tests:
     class: postgres_ci
     reason: "#8779 disposable PostgreSQL proof that a git delta generation projects over its #7797 union base through the production projector service (projectorqueue.ProjectorQueue claim, union FactStore load, runtime Project, content writer, reducer queue, Ack activation) without base facts tripping the fact boundary check or re-firing base-only reducer follow-ups under either generation; isolated bootstrapped schema per test; wall time is logged, not gated"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/drifted_bucket_skip_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#7228 overfull-band-bucket skip proof, enrolled in the live-postgres-readiness runner on ESHU_DRIFTED_BUCKET_SKIP_PROOF_DSN: a 307-member bucket nominates no pairs while the same repo's small-bucket pairs are unchanged, with skipped-bucket/max-bucket/pairs-considered stats. Local run passed in 1.3s on postgres:18 on 2026-10-08; wall time is logged, not gated"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/ecs_binding_declaration_census_live_test.go
     tag: ~
     class: postgres_ci

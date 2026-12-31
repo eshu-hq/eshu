@@ -62,8 +62,8 @@ The reducer root wires `FixpointEvidenceProjector` (through the root spelling
 `MaterializationHandler` (`code/function/summary/handler.go`) calls it
 through that package's own `ValueFlowFixpointProjector` interface after
 summaries, sources, and graph ids are durably persisted, so graph projection
-cannot race ahead of that write. `internal/storage/postgres/value_flow_program_loader.go`
-and `code_interproc_evidence_loader.go` construct the concrete durable
+cannot race ahead of that write. `internal/storage/postgres/code/valueflow/program_loader.go`
+and `internal/storage/postgres/code/valueflow/interproc_evidence_loader.go` construct the concrete durable
 loaders/component store this package's types compose.
 
 ## Dependencies

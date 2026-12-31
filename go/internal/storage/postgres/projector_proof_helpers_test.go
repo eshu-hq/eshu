@@ -17,11 +17,14 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	"github.com/jackc/pgx/v5/pgconn"
 )
+
+type sharedIntentResult = fake.Result
 
 // claimMaintenanceProofDSN returns the administrative DSN the projector
 // claim proofs create their disposable databases through, or skips.

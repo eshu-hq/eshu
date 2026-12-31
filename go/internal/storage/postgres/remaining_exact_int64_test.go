@@ -16,15 +16,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 )
 
-// staticEnvelopeQueryer serves one canned result set to a db.Queryer port.
-type staticEnvelopeQueryer struct {
-	rows *fake.Rows
-}
-
-func (q staticEnvelopeQueryer) QueryContext(context.Context, string, ...any) (db.Rows, error) {
-	return q.rows, nil
-}
-
 // exactScannerExecQueryer serves one canned scanner page; writes are unused.
 type exactScannerExecQueryer struct {
 	rows *fake.Rows
@@ -57,27 +48,6 @@ func TestCanonicalizeSuppressionPayloadPreservesExactInt64(t *testing.T) {
 	}
 	if string(empty) != "{}" {
 		t.Fatalf("canonical empty payload = %s, want {}", empty)
-	}
-}
-
-// TestQueryDriftedEnvelopesPreservesExactInt64 proves the drifted-finding
-// envelope decode keeps a >2^53 payload integer exact.
-func TestQueryDriftedEnvelopesPreservesExactInt64(t *testing.T) {
-	t.Parallel()
-
-	const wantMetric int64 = 9007199254740993
-	rows := &fake.Rows{Data: [][]any{{"1.0.0", `{"exact_metric":9007199254740993}`}}}
-	store := PostgresCodeDriftedFindingStore{DB: staticEnvelopeQueryer{rows: rows}}
-	envelopes, err := store.queryDriftedEnvelopes(context.Background(), "repo-1", []string{"finding-1"})
-	if err != nil {
-		t.Fatalf("queryDriftedEnvelopes() error = %v", err)
-	}
-	if len(envelopes) != 1 {
-		t.Fatalf("queryDriftedEnvelopes() = %d envelopes, want 1", len(envelopes))
-	}
-	if got, ok := envelopes[0].Payload["exact_metric"].(int64); !ok || got != wantMetric {
-		t.Fatalf("payload[exact_metric] = %T(%v), want int64(%d)",
-			envelopes[0].Payload["exact_metric"], envelopes[0].Payload["exact_metric"], wantMetric)
 	}
 }
 

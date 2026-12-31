@@ -80,6 +80,7 @@ workflows:
   - go/internal/storage/postgres/code/reachability/loader_domain_tip_live_test.go
   - go/internal/storage/postgres/code/reachability/loader_domain_tip_plan_live_test.go
   - go/internal/storage/postgres/code/reachability/store_route_liveness_live_test.go
+  - go/internal/storage/postgres/code/valueflow/python_reachability_fold.go
   - go/internal/storage/postgres/container_image_identity_ack_batch_exactness_live_test.go
   - go/internal/storage/postgres/container_image_identity_ack_capability_live_test.go
   - go/internal/storage/postgres/container_image_identity_claim_trigger_live_test.go
@@ -237,7 +238,6 @@ workflows:
   - go/internal/storage/postgres/projector_queue_reopen_claim_race_live_test.go
   - go/internal/storage/postgres/projector_queue_stale_holder_fence_live_test.go
   - go/internal/storage/postgres/provenance_edge_identity_upgrade_postgres_live_test.go
-  - go/internal/storage/postgres/python_reachability_fold.go
   - go/internal/storage/postgres/queue/projector/*.go
   - go/internal/storage/postgres/queue/projector/ack_journal_contention_live_test.go
   - go/internal/storage/postgres/queue/projector/ack_journal_cost_live_test.go

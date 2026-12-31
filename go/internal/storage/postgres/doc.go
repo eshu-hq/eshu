@@ -64,15 +64,23 @@
 // keys are versioned and hashed before queue persistence; whole-scope domains
 // stay behind an explicit resource-scope fallback fence until partition-
 // filtered semantics are proven.
-// CodeValueFlowCurrentGenerationStore pages active repository scope generations
-// from ingestion_scopes so reducer-owned value-flow stale cleanup can run even
-// when a current generation emits no value-flow facts.
-// ValueFlowProgramInputStore loads active completed CALLS edges with repo-scoped
-// function summaries and function_sources so reducer Program assembly has
-// durable param-level source ports without reading transient parser memory.
-// ValueFlowFixpointComponentStore persists solved value-flow component results
-// by content-derived component key so unchanged components can be reused across
-// reducer restarts without widening reducer transactions around the solve.
+// valueflow.CodeValueFlowCurrentGenerationStore pages active repository scope
+// generations from ingestion_scopes so reducer-owned value-flow stale cleanup
+// can run even when a current generation emits no value-flow facts.
+// valueflow.ValueFlowProgramInputStore loads active completed CALLS edges with
+// repo-scoped function summaries (code/functions) and function_sources so
+// reducer Program assembly has durable param-level source ports without
+// reading transient parser memory.
+// valueflow.ValueFlowFixpointComponentStore persists solved value-flow
+// component results by content-derived component key so unchanged components
+// can be reused across reducer restarts without widening reducer transactions
+// around the solve. Code drifted-pair nomination and active drifted-finding
+// reads live in code/drifted (drifted.PostgresCodeDriftedEvidenceLoader,
+// drifted.PostgresCodeDriftedFindingStore), and durable function metadata
+// stores and raw function fact loaders live in code/functions
+// (functions.FunctionSummaryStore, functions.FunctionSourceStore,
+// functions.FunctionGraphIDStore, functions.SourceFactLoader,
+// functions.SummaryFactLoader).
 // collector.CollectorGenerationDeadLetterStore persists bounded commit-failure metadata
 // for generations that failed before projector work rows existed and exposes a
 // source-level replay request/completion path plus unresolved status aggregates

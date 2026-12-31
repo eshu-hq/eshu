@@ -7,8 +7,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/taint"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/cleanup"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/taint"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/valueflow"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -29,7 +29,7 @@ func CodeValueFlowStaleCleanupRunnerFor(
 	interprocLedger := taintstore.NewCodeInterprocProjectedEdgeStore(database)
 	taintLedger := taintstore.NewCodeTaintEvidenceProjectedNodeStore(database)
 	return &cleanup.Runner{
-		CurrentGenerations: postgres.NewCodeValueFlowCurrentGenerationStore(database),
+		CurrentGenerations: valueflow.NewCodeValueFlowCurrentGenerationStore(database),
 		TaintEvidence:      taintEvidence,
 		TaintWriter:        taintWriter,
 		TaintLedger:        taintLedger,

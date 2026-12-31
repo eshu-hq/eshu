@@ -354,9 +354,12 @@ Primary groups:
   reads only ready active projection scopes whose vector state is missing,
   building, failed, or on an older projection revision, bounded by the requested
   limit and vector identity.
-- `FunctionSummaryStore`, `FunctionSourceStore`, `FunctionGraphIDStore`, and
-  `ValueFlowFixpointComponentStore` persist durable value-flow inputs and solved
-  component results used by the reducer's post-summary fixpoint.
+- `functions.FunctionSummaryStore`, `functions.FunctionSourceStore`,
+  `functions.FunctionGraphIDStore` (`code/functions`), and
+  `valueflow.ValueFlowFixpointComponentStore` (`code/valueflow`) persist durable
+  value-flow inputs and solved component results used by the reducer's
+  post-summary fixpoint; code drifted-pair nomination and finding reads live in
+  `code/drifted`.
 
 ## Dependencies
 

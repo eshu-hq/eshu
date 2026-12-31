@@ -12,6 +12,7 @@ import (
 	alertmatch "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity/alert"
 	pkgowner "github.com/eshu-hq/eshu/go/internal/contract/pkg/owner"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/valueflow"
 	activefacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/active"
 	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
@@ -275,4 +276,30 @@ func (s FactStore) ListSecurityAlertPartitionFacts(
 	repositoryIDs []string,
 ) ([]facts.Envelope, error) {
 	return activefacts.ListSecurityAlertPartitionFacts(ctx, s.env(), scopeID, generationID, repositoryIDs)
+}
+
+// FoldPythonReachabilityFiles delegates Python reachability file paging and
+// folding to code/valueflow while preserving FactStore's snapshot and standby
+// routing state for supply-chain impact callers (#9860).
+func (s FactStore) FoldPythonReachabilityFiles(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+	payloadKey string,
+	payloadValues []string,
+	fold contractsupply.FileFoldSnapshot,
+) (int, int64, error) {
+	return valueflow.FoldPythonReachabilityFiles(
+		ctx,
+		valueflow.PythonReachabilityEnv{
+			DB:             s.database,
+			LSN:            s.lsnReader,
+			StaticSnapshot: s.impactStaticSnapshot,
+		},
+		scopeID,
+		generationID,
+		payloadKey,
+		payloadValues,
+		fold,
+	)
 }

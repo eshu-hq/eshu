@@ -101,20 +101,34 @@ the concrete adapters stay here.
   Reads require scope, embedding model, and vector index version, join through
   `ingestion_scopes.active_generation_id`, cap pages at 500 rows, and return
   deterministic document ordering.
-- `FunctionSummaryStore` / `NewFunctionSummaryStore` — additive durable
-  persistence for value-flow `summary.Snapshot` rows keyed by
-  generation-independent `FunctionID`. Upserts are idempotent on `function_id`
-  and reject blank repo components so future cross-repo recomposition cannot
-  silently collide.
-- `FunctionSourceStore` / `NewFunctionSourceStore` — durable value-flow source
-  ports keyed by FunctionID and parameter index; repository replacements delete
-  stale rows before idempotent upsert.
-- `FunctionGraphIDStore` / `NewFunctionGraphIDStore` — durable FunctionID to
-  graph UID mapping for post-summary `TAINT_FLOWS_TO` projection.
-- `ValueFlowFixpointComponentStore` / `NewValueFlowFixpointComponentStore` —
-  durable solved weak-component results keyed by the reducer's content-derived
-  component key. Loads are bounded to requested keys and writes converge through
+- `functions.FunctionSummaryStore` / `functions.NewFunctionSummaryStore`
+  (`code/functions`) — additive durable persistence for value-flow
+  `summary.Snapshot` rows keyed by generation-independent `FunctionID`. Upserts
+  are idempotent on `function_id` and reject blank repo components so future
+  cross-repo recomposition cannot silently collide.
+- `functions.FunctionSourceStore` / `functions.NewFunctionSourceStore`
+  (`code/functions`) — durable value-flow source ports keyed by FunctionID and
+  parameter index; repository replacements delete stale rows before idempotent
+  upsert.
+- `functions.FunctionGraphIDStore` / `functions.NewFunctionGraphIDStore`
+  (`code/functions`) — durable FunctionID to graph UID mapping for post-summary
+  `TAINT_FLOWS_TO` projection.
+- `functions.SourceFactLoader` / `functions.SummaryFactLoader` (`code/functions`)
+  and `valueflow.TaintEvidenceLoader` / `valueflow.InterprocEvidenceLoader`
+  (`code/valueflow`) — raw fact-envelope loaders over `FactStore.ListFactsByKind`.
+- `valueflow.ValueFlowFixpointComponentStore` /
+  `valueflow.NewValueFlowFixpointComponentStore` (`code/valueflow`) — durable
+  solved weak-component results keyed by the reducer's content-derived component
+  key. Loads are bounded to requested keys and writes converge through
   `ON CONFLICT (component_key) DO UPDATE`.
+- `valueflow.ValueFlowProgramInputStore` / `valueflow.CodeValueFlowBackfillStateStore` /
+  `valueflow.CodeValueFlowCurrentGenerationStore` /
+  `valueflow.ProjectedSourceEdgeStore` (`code/valueflow`) — value-flow Program
+  assembly, backfill markers, active-generation cleanup paging, and generic
+  projected-source retraction ledgers.
+- `drifted.PostgresCodeDriftedEvidenceLoader` /
+  `drifted.PostgresCodeDriftedFindingStore` (`code/drifted`) — LSH-nominated
+  drifted-pair candidate loading and active drifted finding reads.
 
 **Queue stores**
 
@@ -250,8 +264,8 @@ the concrete adapters stay here.
 - `SharedIntentAcceptanceWriter` / `NewSharedIntentAcceptanceWriter` — writes
   intent acceptance rows; `NewSharedIntentAcceptanceWriterWithInstruments` adds
   metrics
-- `CodeCallIntentWriter` / `NewCodeCallIntentWriter` — type alias for
-  `SharedIntentAcceptanceWriter`
+- `valueflow.CodeCallIntentWriter` / `valueflow.NewCodeCallIntentWriter`
+  (`code/valueflow`) — type alias for `SharedIntentAcceptanceWriter`
 - `SharedProjectionAcceptanceStore` / `NewSharedProjectionAcceptanceStore`
 
 **Status**
@@ -387,7 +401,11 @@ the concrete adapters stay here.
   `tenantstore.TenantWorkspaceGrantSchemaSQL`,
   `IdentitySubjectSchemaSQL`,
   `search.EshuSearchVectorMetadataSchemaSQL`, `search.EshuSearchVectorValuesSchemaSQL`,
-  `FunctionSummarySchemaSQL`
+  `functions.FunctionSummarySchemaSQL`, `functions.FunctionSourceSchemaSQL`,
+  `functions.FunctionGraphIDSchemaSQL`,
+  `valueflow.ValueFlowFixpointComponentSchemaSQL`,
+  `valueflow.CodeValueFlowBackfillStateSchemaSQL`,
+  `valueflow.ProjectedSourceEdgeSchemaSQL`
 
 **IaC reachability**
 

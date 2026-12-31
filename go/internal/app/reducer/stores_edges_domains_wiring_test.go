@@ -42,6 +42,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/valueflow"
 	collectorstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/collector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
@@ -70,6 +71,26 @@ func TestBuildReducerServiceWiresCodeownersOwnershipEdgeWriter(t *testing.T) {
 	}
 	if result.Status != reducer.ResultStatusSucceeded {
 		t.Fatalf("codeowners ownership execution status = %q, want %q", result.Status, reducer.ResultStatusSucceeded)
+	}
+}
+
+func TestBuildDefaultHandlersWiresValueFlowCodeCallAndLedgerStores(t *testing.T) {
+	t.Parallel()
+
+	db := &fakeReducerTransactionalDB{}
+	factStore := postgres.NewFactStore(db)
+	ledger := valueflow.NewProjectedSourceEdgeStore(db)
+	handlers := buildDefaultHandlers(defaultHandlersInput{
+		database:                 db,
+		factStore:                factStore,
+		projectedSourceEdgeStore: ledger,
+		getenv:                   func(string) string { return "" },
+	})
+	if handlers.CodeCallIntentWriter == nil {
+		t.Fatal("CodeCallIntentWriter = nil, want non-nil valueflow.CodeCallIntentWriter")
+	}
+	if _, ok := handlers.ProjectedSourceLedger.(valueflow.ProjectedSourceEdgeStore); !ok {
+		t.Fatalf("ProjectedSourceLedger = %T, want valueflow.ProjectedSourceEdgeStore", handlers.ProjectedSourceLedger)
 	}
 }
 

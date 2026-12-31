@@ -452,7 +452,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertEqual(row["tests"], ["TestSecurityAlertReconciliationAndAdvisoryLoadersEqualFactReadsPRLive"])
         spec = (ROOT / "specs/ci/pr-workflows.d/live-postgres.yml").read_text(encoding="utf-8")
         for target in ("go/internal/storage/postgres/facts/active/security_alert_reconciliation.go",
-                       "go/internal/storage/postgres/python_reachability_fold.go",
+                       "go/internal/storage/postgres/code/valueflow/python_reachability_fold.go",
                        "go/internal/storage/postgres/supply/fanout/supports_page.go", proof):
             self.assertIn(target, CONTRACT.PR_PATHS)
             self.assertIn(f"  - {target}\n", spec)

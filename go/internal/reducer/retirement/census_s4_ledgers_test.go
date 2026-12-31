@@ -91,9 +91,9 @@ var projectedSourceEdgeWriters = map[string]reducercontract.Domain{
 // projectedSourceEdgeInfraAllowlist holds the infrastructure files that
 // implement the store and generic backfiller for projected_source_edge.
 var projectedSourceEdgeInfraAllowlist = map[string]struct{}{
-	"internal/reducer/cloud/projected_source_edge_backfill.go": {},
-	"internal/reducer/contract/projected_source_ledger.go":     {},
-	"internal/storage/postgres/projected_source_edge_store.go": {},
+	"internal/reducer/cloud/projected_source_edge_backfill.go":                {},
+	"internal/reducer/contract/projected_source_ledger.go":                    {},
+	"internal/storage/postgres/code/valueflow/projected_source_edge_store.go": {},
 }
 
 // TestProjectedSourceEdgeWritersStayNonRepositoryScoped is the fail-closed
