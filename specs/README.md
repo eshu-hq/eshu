@@ -94,9 +94,9 @@ are separated into three subdirectories:
 - `ifa-family-registry.v1.yaml` is the single declarative registry of all 44
   materialized-edge families exercised by the Ifá determinism and
   fault-injection gates (#6147, consolidated from the former 88 shell row/pin
-  files in #13648). Consumed directly by `scripts/lib/ifa/family-registry.sh`,
-  `go/internal/reducer/ifa_family_registry_*_test.go`, and
-  `go/tools/internal/ifa` (`LoadFamilyRegistry`).
+  files in #13648). Consumed directly by `go/tools/internal/ifa`
+  (`LoadFamilyRegistry`) and
+  `go/internal/reducer/ifa_family_registry_*_test.go`.
 - `review-lanes.v1.yaml` is the one data source for the receipt-less review
   lanes of the pre-push hook (#12130): tier S size caps and file classes, the
   gate, hook and agent-rule path exclusions (including `.github/` and the
